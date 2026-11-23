@@ -69,6 +69,21 @@ def to_color(c, default=None):
     return "#%02x%02x%02x" % tuple(v)
 
 
+def _bar_edges(edgecolor, kw, alpha):
+    """The edge options of bars (bar, barh), as matplotlib's: edgecolor= (or ec=), one for all the bars or a list of
+    one each, alpha= replacing an edge color's own, as a face color's; linewidth= (or lw=), one width or one each,
+    as _scalar_lw and _lw_each read it"""
+    ec = edgecolor if edgecolor is not None else kw.get("ec")
+    one = lambda c: _opaque(to_color(c)) if alpha is not None else to_color(c)
+    lwv = kw.get("linewidth", kw.get("lw"))
+    out = {"linewidth": _scalar_lw(lwv), "linewidths": _lw_each(lwv)}
+    if isinstance(ec, (list, tuple)) and ec and not isinstance(ec[0], (int, float)):
+        out["edgecolors"] = [one(c) for c in ec]
+    else:
+        out["edgecolor"] = one(ec) if ec is not None else None
+    return out
+
+
 def _opaque(css):
     """A color without its alpha: alpha= replaces a color's, as in matplotlib"""
     if isinstance(css, str):
@@ -2188,14 +2203,8 @@ class Axes:
         col = colors[0] if colors else self._color(color, True)
         if alpha is not None:
             col, colors = _opaque(col), colors and [_opaque(v) for v in colors]
-        # (a scalar edge width; a per-bar sequence isn't drawn per bar here: the default width, as before)
-        lwv = kw.get("linewidth", kw.get("lw"))
-        # (a per-bar sequence of widths, each bar its own, as matplotlib's)
-        lw = _scalar_lw(lwv)
-        lws = _lw_each(lwv)
-        p = Rects(rects, color=col, colors=colors, label=label,
-                  edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container",
-                  linewidth=lw, linewidths=lws)
+        p = Rects(rects, color=col, colors=colors, label=label, alpha=alpha, legend_role="container",
+                  **_bar_edges(edgecolor, kw, alpha))
         if tick_label is not None:
             # (matplotlib's bar: set_ticks with the labels, which replace any formatter there was)
             labels = [str(t) for t in ([tick_label] if isinstance(tick_label, str) else tick_label)]
@@ -2227,8 +2236,8 @@ class Axes:
         rects = [(l, float(yi) - height / 2, w, height) if w >= 0 else (l + w, float(yi) - height / 2, -w, height)
                  for yi, w, l in zip(ys, ws, ls_)]
         col = self._color(color, True)
-        p = Rects(rects, color=col if alpha is None else _opaque(col), label=label,
-                  edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container")
+        p = Rects(rects, color=col if alpha is None else _opaque(col), label=label, alpha=alpha, legend_role="container",
+                  **_bar_edges(edgecolor, kw, alpha))
         self._opts.setdefault("_barsh", True)
         self._opts.setdefault("_xsticky", []).extend(float(v) for v in ls_)
         return _Artist(self._add(p), "container.BarContainer")
