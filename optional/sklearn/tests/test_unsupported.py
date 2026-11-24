@@ -44,3 +44,38 @@ def routing():
 
 
 case("pipeline.routing", routing)
+
+# (step 8: cross-validation and the grid search)
+from sklearn.datasets import load_iris
+from sklearn.model_selection import GridSearchCV, cross_val_score, cross_validate
+from _knn import KNNClassifier
+
+Xi, yi = load_iris(return_X_y=True)
+
+
+def from_import():
+    # (a name outside the subset, reached by a from-import: the NotImplementedError and its message, not an
+    # ImportError)
+    try:
+        from sklearn.svm import SVC  # noqa: F401
+    except Exception as e:
+        return type(e).__name__, str(e)
+
+
+case("missing.from-import", from_import)
+case("search.grids-differing-keys", lambda: GridSearchCV(KNNClassifier(), [{"k": [1, 3]}, {"p": [1]}], cv=3).fit(Xi, yi))
+case("search.param-column-type", lambda: type(GridSearchCV(KNNClassifier(), {"k": [1, 3]}, cv=3).fit(Xi, yi)
+                                              .cv_results_["param_k"]).__name__)
+case("scorer.metric-outside", lambda: cross_val_score(KNNClassifier(), Xi, yi, cv=3, scoring="balanced_accuracy",
+                                                      error_score="raise"))
+
+
+def cv_routing():
+    sklearn.set_config(enable_metadata_routing=True)
+    try:
+        return cross_validate(KNNClassifier(), Xi, yi, cv=3)
+    finally:
+        sklearn.set_config(enable_metadata_routing=False)
+
+
+case("cross_validate.routing", cv_routing)

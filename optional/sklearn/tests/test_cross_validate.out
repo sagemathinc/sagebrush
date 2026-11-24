@@ -1,0 +1,123 @@
+== score.knn
+array([0.96666667, 0.96666667, 0.93333333, 0.96666667, 1.        ])
+== score.knn-cv3
+array([0.98, 0.98, 0.98])
+== score.knn-kfold
+array([1.        , 0.92105263, 0.97297297, 0.91891892])
+== score.wine-pipeline
+array([0.93333333, 0.97777778, 0.95454545, 0.97727273])
+== score.wine-raw
+array([0.66666667, 0.68888889, 0.63636364, 0.72727273])
+== score.dummy
+array([0.33333333, 0.33333333, 0.33333333, 0.33333333, 0.33333333])
+== score.regressor
+array([0.66291698, 0.7220688 , 0.75767985, 0.79993639])
+== score.regressor-mse
+array([-1.29856051, -1.71473003, -1.23803607, -1.492185  ])
+== score.scoring-accuracy
+array([0.66666667, 0.6440678 , 0.71186441])
+== score.scoring-f1_macro
+array([0.64789576, 0.6503876 , 0.66725275])
+== score.scoring-precision_weighted
+array([0.66567901, 0.70225989, 0.68488181])
+== score.scoring-recall_micro
+array([0.66666667, 0.6440678 , 0.71186441])
+== score.scoring-f1_weighted
+array([0.654757  , 0.66062278, 0.68948408])
+== score.scoring-r2
+array([0.47567014, 0.77948369, 0.67880402, 0.80536251, 0.83138488])
+== score.scoring-neg_mean_absolute_error
+array([-0.9094911 , -1.34993877, -0.8922471 , -0.72364471, -1.05887054])
+== score.scoring-neg_root_mean_squared_error
+array([-1.13081434, -1.69637615, -0.97772715, -0.97436577, -1.24674109])
+== score.binary-f1
+array([0.96296296, 0.91666667, 0.86956522, 1.        ])
+== score.binary-precision
+array([0.92857143, 0.91666667, 0.91666667, 1.        ])
+== score.callable
+array([3., 3., 3.])
+== score.make_scorer
+array([49., 48., 49.])
+== score.cv-list
+array([0.96])
+== validate.knn
+{'fit_time': ('times', (3,), 'float64'), 'score_time': ('times', (3,), 'float64'), 'test_score': array([0.98, 0.96, 0.98])}
+== validate.train
+{'fit_time': ('times', (3,), 'float64'), 'score_time': ('times', (3,), 'float64'), 'test_score': array([0.98, 0.94, 0.96]), 'train_score': array([1., 1., 1.])}
+== validate.multi
+{'fit_time': ('times', (3,), 'float64'), 'score_time': ('times', (3,), 'float64'), 'test_accuracy': array([0.61666667, 0.57627119, 0.79661017]), 'test_f1_macro': array([0.6047619 , 0.56273189, 0.77021379]), 'test_recall_macro': array([0.62638889, 0.55688406, 0.77412281]), 'train_accuracy': array([0.83050847, 0.87394958, 0.78991597]), 'train_f1_macro': array([0.82830256, 0.87230749, 0.7770414 ]), 'train_recall_macro': array([0.83238998, 0.87553419, 0.77575355])}
+== validate.dict
+{'fit_time': ('times', (4,), 'float64'), 'score_time': ('times', (4,), 'float64'), 'test_mse': array([-2.15031602, -1.69440148, -1.32515821, -1.65437234]), 'test_r2': array([0.66291698, 0.7220688 , 0.75767985, 0.79993639])}
+== validate.estimator
+{'estimator': ['KNNClassifier(k=4)', 'KNNClassifier(k=4)'], 'fit_time': ('times', (2,), 'float64'), 'score_time': ('times', (2,), 'float64'), 'test_score': array([0.96      , 0.94666667])}
+== validate.indices
+{'fit_time': ('times', (3,), 'float64'), 'indices': {'train': [[4, 5, 6, 7, 8, 9, 10, 11], [0, 1, 2, 3, 8, 9, 10, 11], [0, 1, 2, 3, 4, 5, 6, 7]], 'test': [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]]}, 'score_time': ('times', (3,), 'float64'), 'test_score': array([1., 1., 1.])}
+== validate.params
+{'fit_time': ('times', (4,), 'float64'), 'score_time': ('times', (4,), 'float64'), 'test_score': array([-0.23594883, -0.02149056, -0.00749403, -0.02621989])}
+== validate.groups-ignored
+({'fit_time': ('times', (3,), 'float64'), 'score_time': ('times', (3,), 'float64'), 'test_score': array([0., 0., 0.])}, [('UserWarning', 'The groups parameter is ignored by KFold')])
+== validate.callable-dict
+{'fit_time': ('times', (3,), 'float64'), 'score_time': ('times', (3,), 'float64'), 'test_a': array([3., 3., 3.]), 'test_b': array([2., 2., 2.])}
+== fail.some
+({'fit_time': ('times', (3,), 'float64'), 'score_time': ('times', (3,), 'float64'), 'test_score': array([ 0.98, -1.  , -1.  ]), 'train_score': array([ 0.95, -1.  , -1.  ])}, [('FitFailedWarning', "\n2 fits failed out of a total of 3.\nThe score on these train-test partitions for these parameters will be set to -1.0.\nIf these failures are not expected, you can try to debug them by setting error_score='raise'.\n\n")])
+== fail.some-nan
+(array([0.98,  nan,  nan]), [('FitFailedWarning', "\n2 fits failed out of a total of 3.\nThe score on these train-test partitions for these parameters will be set to nan.\nIf these failures are not expected, you can try to debug them by setting error_score='raise'.\n\n")])
+== fail.some-multi
+({'fit_time': ('times', (3,), 'float64'), 'score_time': ('times', (3,), 'float64'), 'test_accuracy': array([0.98,  nan,  nan]), 'test_f1_macro': array([0.9797235,       nan,       nan])}, [('FitFailedWarning', "\n2 fits failed out of a total of 3.\nThe score on these train-test partitions for these parameters will be set to nan.\nIf these failures are not expected, you can try to debug them by setting error_score='raise'.\n\n")])
+== fail.some-multi-score
+({'fit_time': ('times', (3,), 'float64'), 'score_time': ('times', (3,), 'float64'), 'test_accuracy': array([ 0.98, -1.  , -1.  ]), 'test_f1_macro': array([ 0.9797235, -1.       , -1.       ])}, [('FitFailedWarning', "\n2 fits failed out of a total of 3.\nThe score on these train-test partitions for these parameters will be set to -1.0.\nIf these failures are not expected, you can try to debug them by setting error_score='raise'.\n\n")])
+== fail.raise
+!! ValueError: k must be at least 1, got 0
+== fail.all
+!! ValueError: 
+All the 2 fits failed.
+It is very likely that your model is misconfigured.
+You can try to debug the error by setting error_score='raise'.
+
+
+== err.scoring
+!! InvalidParameterError: The 'scoring' parameter of cross_val_score must be a str among {'accuracy', 'adjusted_mutual_info_score', 'adjusted_rand_score', 'average_precision', 'balanced_accuracy', 'completeness_score', 'd2_absolute_error_score', 'd2_brier_score', 'd2_log_loss_score', 'explained_variance', 'f1', 'f1_macro', 'f1_micro', 'f1_samples', 'f1_weighted', 'fowlkes_mallows_score', 'homogeneity_score', 'jaccard', 'jaccard_macro', 'jaccard_micro', 'jaccard_samples', 'jaccard_weighted', 'matthews_corrcoef', 'mutual_info_score', 'neg_brier_score', 'neg_log_loss', 'neg_max_error', 'neg_mean_absolute_error', 'neg_mean_absolute_percentage_error', 'neg_mean_gamma_deviance', 'neg_mean_poisson_deviance', 'neg_mean_squared_error', 'neg_mean_squared_log_error', 'neg_median_absolute_error', 'neg_negative_likelihood_ratio', 'neg_root_mean_squared_error', 'neg_root_mean_squared_log_error', 'normalized_mutual_info_score', 'positive_likelihood_ratio', 'precision', 'precision_macro', 'precision_micro', 'precision_samples', 'precision_weighted', 'r2', 'rand_score', 'recall', 'recall_macro', 'recall_micro', 'recall_samples', 'recall_weighted', 'roc_auc', 'roc_auc_ovo', 'roc_auc_ovo_weighted', 'roc_auc_ovr', 'roc_auc_ovr_weighted', 'top_k_accuracy', 'v_measure_score'}, a callable or None. Got 'no_such_metric' instead.
+== err.scoring-list
+!! InvalidParameterError: The 'scoring' parameter of cross_val_score must be a str among {'accuracy', 'adjusted_mutual_info_score', 'adjusted_rand_score', 'average_precision', 'balanced_accuracy', 'completeness_score', 'd2_absolute_error_score', 'd2_brier_score', 'd2_log_loss_score', 'explained_variance', 'f1', 'f1_macro', 'f1_micro', 'f1_samples', 'f1_weighted', 'fowlkes_mallows_score', 'homogeneity_score', 'jaccard', 'jaccard_macro', 'jaccard_micro', 'jaccard_samples', 'jaccard_weighted', 'matthews_corrcoef', 'mutual_info_score', 'neg_brier_score', 'neg_log_loss', 'neg_max_error', 'neg_mean_absolute_error', 'neg_mean_absolute_percentage_error', 'neg_mean_gamma_deviance', 'neg_mean_poisson_deviance', 'neg_mean_squared_error', 'neg_mean_squared_log_error', 'neg_median_absolute_error', 'neg_negative_likelihood_ratio', 'neg_root_mean_squared_error', 'neg_root_mean_squared_log_error', 'normalized_mutual_info_score', 'positive_likelihood_ratio', 'precision', 'precision_macro', 'precision_micro', 'precision_samples', 'precision_weighted', 'r2', 'rand_score', 'recall', 'recall_macro', 'recall_micro', 'recall_samples', 'recall_weighted', 'roc_auc', 'roc_auc_ovo', 'roc_auc_ovo_weighted', 'roc_auc_ovr', 'roc_auc_ovr_weighted', 'top_k_accuracy', 'v_measure_score'}, a callable or None. Got ['accuracy'] instead.
+== err.multi-dup
+!! ValueError: The list/tuple elements must be unique strings of predefined scorers.  Duplicate elements were found in the given list. ['accuracy', 'accuracy']
+== err.multi-empty
+!! ValueError: The list/tuple elements must be unique strings of predefined scorers.  Empty list was given. []
+== err.multi-callable
+!! ValueError: The list/tuple elements must be unique strings of predefined scorers.  One or more of the elements were callables. Use a dict of score name mapped to the scorer callable. Got [<function accuracy_score>]
+== err.metric-as-scorer
+!! ValueError: scoring value <function accuracy_score> looks like it is a metric function rather than a scorer. A scorer should require an estimator as its first parameter. Please use `make_scorer` to convert a metric to a scorer.
+== err.cv
+!! InvalidParameterError: The 'cv' parameter of cross_val_score must be an int in the range [2, inf), an object implementing 'split' and 'get_n_splits', an iterable or None. Got 1 instead.
+== err.estimator
+!! InvalidParameterError: The 'estimator' parameter of cross_val_score must be an object implementing 'fit'. Got <object object> instead.
+== err.error_score
+!! InvalidParameterError: The 'error_score' parameter of cross_val_score must be a str among {'raise'} or an instance of 'float'. Got 'nan' instead.
+== err.verbose
+!! InvalidParameterError: The 'verbose' parameter of cross_val_score must be an int in the range [0, inf), an instance of 'bool' or an instance of 'numpy.bool'. Got -1 instead.
+== err.no-score
+!! TypeError: If no scoring is specified, the estimator passed should have a 'score' method. The estimator StandardScaler() does not.
+== scorer.names
+['accuracy', 'adjusted_mutual_info_score', 'adjusted_rand_score', 'average_precision', 'balanced_accuracy', 'completeness_score', 'd2_absolute_error_score', 'd2_brier_score', 'd2_log_loss_score', 'explained_variance', 'f1', 'f1_macro', 'f1_micro', 'f1_samples', 'f1_weighted', 'fowlkes_mallows_score', 'homogeneity_score', 'jaccard', 'jaccard_macro', 'jaccard_micro', 'jaccard_samples', 'jaccard_weighted', 'matthews_corrcoef', 'mutual_info_score', 'neg_brier_score', 'neg_log_loss', 'neg_max_error', 'neg_mean_absolute_error', 'neg_mean_absolute_percentage_error', 'neg_mean_gamma_deviance', 'neg_mean_poisson_deviance', 'neg_mean_squared_error', 'neg_mean_squared_log_error', 'neg_median_absolute_error', 'neg_negative_likelihood_ratio', 'neg_root_mean_squared_error', 'neg_root_mean_squared_log_error', 'normalized_mutual_info_score', 'positive_likelihood_ratio', 'precision', 'precision_macro', 'precision_micro', 'precision_samples', 'precision_weighted', 'r2', 'rand_score', 'recall', 'recall_macro', 'recall_micro', 'recall_samples', 'recall_weighted', 'roc_auc', 'roc_auc_ovo', 'roc_auc_ovo_weighted', 'roc_auc_ovr', 'roc_auc_ovr_weighted', 'top_k_accuracy', 'v_measure_score']
+== scorer.repr
+["make_scorer(accuracy_score, response_method='predict')", "make_scorer(mean_squared_error, greater_is_better=False, response_method='predict')", "make_scorer(f1_score, response_method='predict', pos_label=None, average=macro)", "make_scorer(precision_score, response_method='predict', average=binary)", "make_scorer(roc_auc_score, response_method=('decision_function', 'predict_proba'))", "make_scorer(log_loss, greater_is_better=False, response_method='predict_proba')"]
+== scorer.call
+0.96
+== scorer.call-weight
+0.9254979926439512
+== scorer.unknown
+!! ValueError: 'no_such_metric' is not a valid scoring value. Use sklearn.metrics.get_scorer_names() to get valid options.
+== scorer.make
+"make_scorer(accuracy_score, greater_is_better=False, response_method='predict', normalize=False)"
+== scorer.make-response
+"make_scorer(accuracy_score, response_method=('decision_function', 'predict_proba'))"
+== scorer.make-bad
+!! InvalidParameterError: The 'response_method' parameter of make_scorer must be an instance of 'list', an instance of 'tuple' or a str among {'decision_function', 'predict', 'predict_proba'}. Got 'predict_log' instead.
+== scorer.check-none
+'KNNClassifier.score'
+== scorer.check-multi
+'MultiMetricScorer("accuracy", "f1_macro")'
+== scorer.check-allow-none
+None
+== scorer.no-response
+!! AttributeError: StandardScaler has none of the following attributes: predict.

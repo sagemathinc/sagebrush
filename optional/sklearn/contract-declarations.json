@@ -68,5 +68,12 @@
     "construct": "name",
     "target": "getattr",
     "reason": "_build_repr reads each __init__ parameter, named by the signature, from the splitter itself (getattr(self, key, None)); it reads, never calls or sets"
+  },
+  {
+    "file": "py/sklearn/metrics/_sk_scorer.py",
+    "line": 10,
+    "construct": "import",
+    "target": "inspect",
+    "reason": "a scorer reads its metric's signature (inspect.signature): pos_label's default and whether it takes sample_weight decide what it passes, as scikit-learn's _BaseScorer._get_pos_label and _accept_sample_weight"
   }
 ]

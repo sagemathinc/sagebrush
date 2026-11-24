@@ -1,0 +1,141 @@
+python 3.14.4 x86_64 glibc
+package numpy 2.5.5
+package pandas 3.1.1
+package scikit-learn 1.9.1
+package scipy 1.18.1
+package joblib 1.6.0
+package threadpoolctl 3.8.0
+--
+== grid.iter
+[{'k': 1, 'p': 1}, {'k': 1, 'p': 2}, {'k': 3, 'p': 1}, {'k': 3, 'p': 2}]
+== grid.len
+6
+== grid.list
+[{'k': 1}, {'k': 3}, {'k': 5}, {'k': 2, 'p': 1}, {'k': 2, 'p': 2}, {}]
+== grid.getitem
+[{'p': 1, 'k': 1}, {'p': 2, 'k': 1}, {'p': 1, 'k': 3}, {'p': 2, 'k': 3}, {'p': 1, 'k': 5}, {'p': 2, 'k': 5}, {}]
+== grid.getitem-out
+!! IndexError: ParameterGrid index out of range
+== grid.array
+[{'k': np.int64(1)}, {'k': np.int64(2)}]
+== grid.err-str
+!! TypeError: Parameter grid for parameter 'k' needs to be a list or a numpy array, but got 'abc' (of type str) instead. Single values need to be wrapped in a list with one element.
+== grid.err-scalar
+!! TypeError: Parameter grid for parameter 'k' needs to be a list or a numpy array, but got 1 (of type int) instead. Single values need to be wrapped in a list with one element.
+== grid.err-empty
+!! ValueError: Parameter grid for parameter 'k' need to be a non-empty sequence, got: []
+== grid.err-2d
+!! ValueError: Parameter array for 'k' should be one-dimensional, got: array([[0., 0.],
+       [0., 0.]]) with shape (2, 2)
+== grid.err-type
+!! TypeError: Parameter grid should be a dict or a list, got: 1 of type int
+== grid.err-not-dict
+!! TypeError: Parameter grid is not a dict (1)
+== knn.results
+{'mean_fit_time': ('times', (8,), 'float64'), 'mean_score_time': ('times', (8,), 'float64'), 'mean_test_score': array([0.80936508, 0.72507937, 0.75904762, 0.70285714, 0.71936508,
+       0.69126984, 0.77555556, 0.70253968]), 'param_k': (8, [1, 1, 3, 3, 5, 5, 9, 9]), 'param_p': (8, [1, 2, 1, 2, 1, 2, 1, 2]), 'params': [{'k': 1, 'p': 1}, {'k': 1, 'p': 2}, {'k': 3, 'p': 1}, {'k': 3, 'p': 2}, {'k': 5, 'p': 1}, {'k': 5, 'p': 2}, {'k': 9, 'p': 1}, {'k': 9, 'p': 2}], 'rank_test_score': array([1, 4, 3, 6, 5, 8, 2, 7], dtype=int32), 'split0_test_score': array([0.83333333, 0.80555556, 0.77777778, 0.63888889, 0.75      ,
+       0.72222222, 0.80555556, 0.66666667]), 'split1_test_score': array([0.75      , 0.63888889, 0.69444444, 0.69444444, 0.66666667,
+       0.66666667, 0.69444444, 0.69444444]), 'split2_test_score': array([0.77777778, 0.66666667, 0.69444444, 0.66666667, 0.69444444,
+       0.63888889, 0.77777778, 0.69444444]), 'split3_test_score': array([0.77142857, 0.68571429, 0.77142857, 0.65714286, 0.68571429,
+       0.65714286, 0.77142857, 0.68571429]), 'split4_test_score': array([0.91428571, 0.82857143, 0.85714286, 0.85714286, 0.8       ,
+       0.77142857, 0.82857143, 0.77142857]), 'std_fit_time': ('times', (8,), 'float64'), 'std_score_time': ('times', (8,), 'float64'), 'std_test_score': array([0.05923507, 0.07691226, 0.06078474, 0.07920396, 0.04893062,
+       0.04877951, 0.04541292, 0.03590741])}
+== knn.best
+{'best_index_': np.int64(0), 'best_params_': {'k': 1, 'p': 1}, 'n_splits_': 5, 'multimetric_': False, 'best_score_': np.float64(0.8093650793650793), 'best_estimator_': 'KNNClassifier(k=1, p=1)'}
+== knn.predict
+[0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2]
+== knn.predict_proba
+array([[1., 0., 0.],
+       [1., 0., 0.],
+       [0., 1., 0.],
+       [0., 1., 0.],
+       [0., 0., 1.]])
+== knn.score
+1.0
+== knn.classes
+array([0, 1, 2])
+== knn.n_features_in
+!! AttributeError: 'KNNClassifier' object has no attribute 'n_features_in_'
+== knn.repr
+"GridSearchCV(cv=5, estimator=KNNClassifier(),\n             param_grid={'k': [1, 3, 5, 9], 'p': [1, 2]})"
+== knn.scorer
+'KNNClassifier.score'
+== knn.has
+(True, False, False)
+== reg.results
+{'mean_fit_time': ('times', (4,), 'float64'), 'mean_score_time': ('times', (4,), 'float64'), 'mean_test_score': array([-2.32553898, -2.32558812, -2.01642401, -2.47665689]), 'mean_train_score': array([ 0.        , -0.39614344, -0.86446485, -1.52996536]), 'param_k': (4, [1, 2, 4, 8]), 'params': [{'k': 1}, {'k': 2}, {'k': 4}, {'k': 8}], 'rank_test_score': array([2, 3, 1, 4], dtype=int32), 'split0_test_score': array([-1.39371904, -1.20522619, -0.82004301, -0.73604311]), 'split0_train_score': array([-0.        , -0.39358149, -0.82208041, -1.40570724]), 'split1_test_score': array([-2.11640893, -1.79319158, -1.41777439, -2.03349202]), 'split1_train_score': array([-0.        , -0.34205811, -1.13099984, -2.01731479]), 'split2_test_score': array([-1.59995999, -1.3051551 , -1.54230349, -2.19341608]), 'split2_train_score': array([-0.        , -0.57155542, -0.87237877, -1.27588141]), 'split3_test_score': array([-4.19206795, -4.99877962, -4.28557514, -4.94367636]), 'split3_train_score': array([-0.        , -0.27737874, -0.63240036, -1.42095799]), 'std_fit_time': ('times', (4,), 'float64'), 'std_score_time': ('times', (4,), 'float64'), 'std_test_score': array([1.10932627, 1.55931822, 1.33824008, 1.5323627 ]), 'std_train_score': array([0.        , 0.10932315, 0.17801257, 0.28696289])}
+== reg.best
+{'best_index_': np.int64(2), 'best_params_': {'k': 4}, 'n_splits_': 4, 'multimetric_': False, 'best_score_': np.float64(-2.0164240059585534), 'best_estimator_': 'KNNRegressor(k=4)'}
+== reg.predict
+array([ 1.41753254, -1.66180423,  1.36631618,  0.61794035,  0.80187791])
+== reg.score
+-0.7245550976255108
+== ties.results
+{'mean_fit_time': ('times', (3,), 'float64'), 'mean_score_time': ('times', (3,), 'float64'), 'mean_test_score': array([0.32      , 0.32      , 0.39333333]), 'param_strategy': (3, ['most_frequent', 'prior', 'uniform']), 'params': [{'strategy': 'most_frequent'}, {'strategy': 'prior'}, {'strategy': 'uniform'}], 'rank_test_score': array([2, 2, 1], dtype=int32), 'split0_test_score': array([0.32, 0.32, 0.4 ]), 'split1_test_score': array([0.32, 0.32, 0.38]), 'split2_test_score': array([0.32, 0.32, 0.4 ]), 'std_fit_time': ('times', (3,), 'float64'), 'std_score_time': ('times', (3,), 'float64'), 'std_test_score': array([0.        , 0.        , 0.00942809])}
+== ties.best
+{'best_index_': np.int64(2), 'best_params_': {'strategy': 'uniform'}, 'n_splits_': 3, 'multimetric_': False, 'best_score_': np.float64(0.39333333333333337), 'best_estimator_': "DummyClassifier(random_state=0, strategy='uniform')"}
+== multi.results
+{'mean_fit_time': ('times', (3,), 'float64'), 'mean_score_time': ('times', (3,), 'float64'), 'mean_test_acc': array([0.9601707 , 0.96674964, 0.96657183]), 'mean_test_f1': array([0.95984981, 0.96645049, 0.96658099]), 'param_k': (3, [1, 5, 15]), 'params': [{'k': 1}, {'k': 5}, {'k': 15}], 'rank_test_acc': array([3, 1, 2], dtype=int32), 'rank_test_f1': array([3, 2, 1], dtype=int32), 'split0_test_acc': array([0.97368421, 0.97368421, 0.94736842]), 'split0_test_f1': array([0.97333333, 0.97333333, 0.9465812 ]), 'split1_test_acc': array([0.92105263, 0.94736842, 1.        ]), 'split1_test_f1': array([0.9194847 , 0.94588745, 1.        ]), 'split2_test_acc': array([0.94594595, 0.94594595, 0.94594595]), 'split2_test_f1': array([0.9465812, 0.9465812, 0.9465812]), 'split3_test_acc': array([1.        , 1.        , 0.97297297]), 'split3_test_f1': array([1.        , 1.        , 0.97316157]), 'std_fit_time': ('times', (3,), 'float64'), 'std_score_time': ('times', (3,), 'float64'), 'std_test_acc': array([0.02958697, 0.0221478 , 0.0220942 ]), 'std_test_f1': array([0.02999684, 0.02230791, 0.02213661])}
+== multi.best
+{'best_index_': np.int64(2), 'best_params_': {'k': 15}, 'n_splits_': 4, 'multimetric_': True, 'best_score_': np.float64(0.9665809901317146), 'best_estimator_': 'KNNClassifier(k=15)'}
+== multi.score
+0.9866666666666667
+== multi.scorer
+['acc', 'f1']
+== multi.callable-refit
+{'best_index_': 0, 'best_params_': {'k': 1}, 'n_splits_': 4, 'multimetric_': True, 'best_score_': "AttributeError: 'GridSearchCV' object has no attribute 'best_score_'", 'best_estimator_': 'KNNClassifier(k=1)'}
+== multi.no-refit
+['cv_results_', 'multimetric_', 'n_splits_', 'scorer_']
+== multi.no-refit-predict
+!! AttributeError: This 'GridSearchCV' has no attribute 'predict'
+== multi.no-refit-has
+False
+== multi.refit-missing
+!! ValueError: For multi-metric scoring, the parameter refit must be set to a scorer key or a callable to refit an estimator with the best parameter setting on the whole data and make the best_* attributes available for that metric. If this is not needed, refit should be set to False explicitly. True was passed.
+== multi.refit-unknown
+!! ValueError: For multi-metric scoring, the parameter refit must be set to a scorer key or a callable to refit an estimator with the best parameter setting on the whole data and make the best_* attributes available for that metric. If this is not needed, refit should be set to False explicitly. 'r2' was passed.
+== pipe.results
+{'mean_fit_time': ('times', (8,), 'float64'), 'mean_score_time': ('times', (8,), 'float64'), 'mean_test_score': array([0.96619586, 0.74708098, 0.96629002, 0.69651601, 0.98314501,
+       0.73615819, 0.95508475, 0.69670433]), 'param_knn__k': (8, [3, 3, 3, 3, 7, 7, 7, 7]), 'param_knn__p': (8, [1, 1, 2, 2, 1, 1, 2, 2]), 'param_scale': (8, [StandardScaler(), 'passthrough', StandardScaler(), 'passthrough', StandardScaler(), 'passthrough', StandardScaler(), 'passthrough']), 'params': [{'knn__k': 3, 'knn__p': 1, 'scale': StandardScaler()}, {'knn__k': 3, 'knn__p': 1, 'scale': 'passthrough'}, {'knn__k': 3, 'knn__p': 2, 'scale': StandardScaler()}, {'knn__k': 3, 'knn__p': 2, 'scale': 'passthrough'}, {'knn__k': 7, 'knn__p': 1, 'scale': StandardScaler()}, {'knn__k': 7, 'knn__p': 1, 'scale': 'passthrough'}, {'knn__k': 7, 'knn__p': 2, 'scale': StandardScaler()}, {'knn__k': 7, 'knn__p': 2, 'scale': 'passthrough'}], 'rank_test_score': array([3, 5, 2, 8, 1, 6, 4, 7], dtype=int32), 'split0_test_score': array([0.98333333, 0.76666667, 0.96666667, 0.71666667, 0.98333333,
+       0.7       , 0.95      , 0.68333333]), 'split1_test_score': array([0.96610169, 0.69491525, 0.98305085, 0.6779661 , 1.        ,
+       0.76271186, 0.96610169, 0.74576271]), 'split2_test_score': array([0.94915254, 0.77966102, 0.94915254, 0.69491525, 0.96610169,
+       0.74576271, 0.94915254, 0.66101695]), 'std_fit_time': ('times', (8,), 'float64'), 'std_score_time': ('times', (8,), 'float64'), 'std_test_score': array([0.01395441, 0.03726625, 0.01384149, 0.01583993, 0.01383957,
+       0.02648748, 0.00779784, 0.03586594])}
+== pipe.best
+{'best_index_': np.int64(4), 'best_params_': {'knn__k': 7, 'knn__p': 1, 'scale': StandardScaler()}, 'n_splits_': 3, 'multimetric_': False, 'best_score_': np.float64(0.9831450094161959), 'best_estimator_': "Pipeline(steps=[('scale', StandardScaler()), ('knn', KNNClassifier(k=7, p=1))])"}
+== strings.results
+{'mean_fit_time': ('times', (3,), 'float64'), 'mean_score_time': ('times', (3,), 'float64'), 'mean_test_score': array([0.33333333, 0.33333333, 0.33333333]), 'param_constant': (3, [0, 1, 2]), 'param_strategy': (3, ['constant', 'constant', 'constant']), 'params': [{'constant': 0, 'strategy': 'constant'}, {'constant': 1, 'strategy': 'constant'}, {'constant': 2, 'strategy': 'constant'}], 'rank_test_score': array([1, 1, 1], dtype=int32), 'split0_test_score': array([0.34, 0.34, 0.32]), 'split1_test_score': array([0.34, 0.32, 0.34]), 'split2_test_score': array([0.32, 0.34, 0.34]), 'std_fit_time': ('times', (3,), 'float64'), 'std_score_time': ('times', (3,), 'float64'), 'std_test_score': array([0.00942809, 0.00942809, 0.00942809])}
+== strings.dtype
+(dtype('O'), dtype('int64'))
+== list.results
+{'mean_fit_time': ('times', (3,), 'float64'), 'mean_score_time': ('times', (3,), 'float64'), 'mean_test_score': array([0.96      , 0.96666667, 0.98      ]), 'param_k': (3, [1, 3, 5]), 'param_p': (3, [1, 1, 2]), 'params': [{'k': 1, 'p': 1}, {'k': 3, 'p': 1}, {'k': 5, 'p': 2}], 'rank_test_score': array([3, 2, 1], dtype=int32), 'split0_test_score': array([0.98, 0.98, 0.98]), 'split1_test_score': array([0.94, 0.96, 0.98]), 'split2_test_score': array([0.96, 0.96, 0.98]), 'std_fit_time': ('times', (3,), 'float64'), 'std_score_time': ('times', (3,), 'float64'), 'std_test_score': array([0.01632993, 0.00942809, 0.        ])}
+== list.best
+{'best_index_': np.int64(2), 'best_params_': {'k': 5, 'p': 2}, 'n_splits_': 3, 'multimetric_': False, 'best_score_': np.float64(0.98), 'best_estimator_': 'KNNClassifier(k=5)'}
+== weights.multi
+{'mean_fit_time': ('times', (2,), 'float64'), 'mean_score_time': ('times', (2,), 'float64'), 'mean_test_accuracy': array([0.46827857, 0.46827857]), 'mean_test_f1_macro': array([0.21260659, 0.21260659]), 'param_strategy': (2, ['most_frequent', 'prior']), 'params': [{'strategy': 'most_frequent'}, {'strategy': 'prior'}], 'rank_test_accuracy': array([1, 1], dtype=int32), 'rank_test_f1_macro': array([1, 1], dtype=int32), 'split0_test_accuracy': array([0.47220831, 0.47220831]), 'split0_test_f1_macro': array([0.2138322, 0.2138322]), 'split1_test_accuracy': array([0.47554362, 0.47554362]), 'split1_test_f1_macro': array([0.21485578, 0.21485578]), 'split2_test_accuracy': array([0.45708376, 0.45708376]), 'split2_test_f1_macro': array([0.20913177, 0.20913177]), 'std_fit_time': ('times', (2,), 'float64'), 'std_score_time': ('times', (2,), 'float64'), 'std_test_accuracy': array([0.00803218, 0.00803218]), 'std_test_f1_macro': array([0.00249235, 0.00249235])}
+== weights.single
+({'mean_fit_time': ('times', (1,), 'float64'), 'mean_score_time': ('times', (1,), 'float64'), 'mean_test_score': array([0.46827857]), 'param_strategy': (1, ['most_frequent']), 'params': [{'strategy': 'most_frequent'}], 'rank_test_score': array([1], dtype=int32), 'split0_test_score': array([0.47220831]), 'split1_test_score': array([0.47554362]), 'split2_test_score': array([0.45708376]), 'std_fit_time': ('times', (1,), 'float64'), 'std_score_time': ('times', (1,), 'float64'), 'std_test_score': array([0.00803218])}, [])
+== fail.some
+({'mean_fit_time': ('times', (2,), 'float64'), 'mean_score_time': ('times', (2,), 'float64'), 'mean_test_score': array([-1.        ,  0.97333333]), 'param_k': (2, [0, 3]), 'params': [{'k': 0}, {'k': 3}], 'rank_test_score': array([2, 1], dtype=int32), 'split0_test_score': array([-1.  ,  0.98]), 'split1_test_score': array([-1.  ,  0.96]), 'split2_test_score': array([-1.  ,  0.98]), 'std_fit_time': ('times', (2,), 'float64'), 'std_score_time': ('times', (2,), 'float64'), 'std_test_score': array([0.        , 0.00942809])}, [('FitFailedWarning', "\n3 fits failed out of a total of 6.\nThe score on these train-test partitions for these parameters will be set to -1.\nIf these failures are not expected, you can try to debug them by setting error_score='raise'.\n\n")])
+== fail.raise
+!! ValueError: k must be at least 1, got 0
+== callable.best
+{'best_index_': np.int64(0), 'best_params_': {'k': 1}, 'n_splits_': 3, 'multimetric_': False, 'best_score_': np.float64(-1.0), 'best_estimator_': 'KNNClassifier(k=1)'}
+== no-refit.best
+{'best_index_': np.int64(1), 'best_params_': {'k': 4}, 'n_splits_': 3, 'multimetric_': False, 'best_score_': np.float64(0.9866666666666667), 'best_estimator_': "AttributeError: 'GridSearchCV' object has no attribute 'best_estimator_'"}
+== no-refit.score
+!! AttributeError: This GridSearchCV instance was initialized with `refit=False`. score is available only after refitting on the best parameters. You can refit an estimator manually using the `best_params_` attribute
+== err.cv
+!! InvalidParameterError: The 'cv' parameter of GridSearchCV must be an int in the range [2, inf), an object implementing 'split' and 'get_n_splits', an iterable or None. Got 1 instead.
+== err.scoring
+!! InvalidParameterError: The 'scoring' parameter of GridSearchCV must be a str among {'accuracy', 'adjusted_mutual_info_score', 'adjusted_rand_score', 'average_precision', 'balanced_accuracy', 'completeness_score', 'd2_absolute_error_score', 'd2_brier_score', 'd2_log_loss_score', 'explained_variance', 'f1', 'f1_macro', 'f1_micro', 'f1_samples', 'f1_weighted', 'fowlkes_mallows_score', 'homogeneity_score', 'jaccard', 'jaccard_macro', 'jaccard_micro', 'jaccard_samples', 'jaccard_weighted', 'matthews_corrcoef', 'mutual_info_score', 'neg_brier_score', 'neg_log_loss', 'neg_max_error', 'neg_mean_absolute_error', 'neg_mean_absolute_percentage_error', 'neg_mean_gamma_deviance', 'neg_mean_poisson_deviance', 'neg_mean_squared_error', 'neg_mean_squared_log_error', 'neg_median_absolute_error', 'neg_negative_likelihood_ratio', 'neg_root_mean_squared_error', 'neg_root_mean_squared_log_error', 'normalized_mutual_info_score', 'positive_likelihood_ratio', 'precision', 'precision_macro', 'precision_micro', 'precision_samples', 'precision_weighted', 'r2', 'rand_score', 'recall', 'recall_macro', 'recall_micro', 'recall_samples', 'recall_weighted', 'roc_auc', 'roc_auc_ovo', 'roc_auc_ovo_weighted', 'roc_auc_ovr', 'roc_auc_ovr_weighted', 'top_k_accuracy', 'v_measure_score'}, a callable, an instance of 'list', an instance of 'tuple', an instance of 'dict' or None. Got 'nope' instead.
+== err.param-grid
+!! InvalidParameterError: The 'param_grid' parameter of GridSearchCV must be an instance of 'dict' or an instance of 'list'. Got 'k' instead.
+== err.bad-param
+!! ValueError: Invalid parameter 'q' for estimator KNNClassifier(). Valid parameters are: ['k', 'p'].
+== err.unfitted
+!! NotFittedError: This GridSearchCV instance is not fitted yet. Call 'fit' with appropriate arguments before using this estimator.
+== err.unfitted-features
+!! AttributeError: GridSearchCV object has no n_features_in_ attribute.
+== get_params
+['cv', 'error_score', 'estimator', 'estimator__k', 'estimator__p', 'n_jobs', 'param_grid', 'pre_dispatch', 'refit', 'return_train_score', 'scoring', 'verbose']

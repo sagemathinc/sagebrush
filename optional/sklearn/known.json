@@ -60,6 +60,31 @@
       "case": "pipeline.routing",
       "printed": "!! NotImplementedError: sklearn's metadata routing is not in Sagebrush's sklearn 0.x subset",
       "reason": "metadata routing (enable_metadata_routing=True) is not in the subset; with it off, parameters pass to steps by stepname__parameter, as in scikit-learn"
+    },
+    {
+      "case": "missing.from-import",
+      "printed": "('NotImplementedError', \"sklearn.svm.SVC is not in Sagebrush's sklearn 0.x subset\")",
+      "reason": "a name outside the subset reached by a from-import raises the NotImplementedError with its message (the module's lookup raises the builtin class, not one that is also an AttributeError, which a from-import would turn into a bare ImportError); scikit-learn has the class"
+    },
+    {
+      "case": "search.grids-differing-keys",
+      "printed": "!! NotImplementedError: sklearn.model_selection.GridSearchCV over a list of grids in which some candidate lacks a parameter is not in Sagebrush's sklearn 0.x subset: its cv_results_ masks that parameter with numpy.ma, which Sagebrush's numpy doesn't have yet",
+      "reason": "a list of grids in which some candidate lacks a parameter: scikit-learn's cv_results_ masks that parameter's column with numpy.ma, which Sagebrush's numpy doesn't have yet, so the search refuses before fitting rather than fill the gaps"
+    },
+    {
+      "case": "search.param-column-type",
+      "printed": "'ndarray'",
+      "reason": "each param_<name> column of cv_results_ is a plain numpy array (object dtype for strings and estimators) holding the same values, where scikit-learn's is a numpy.ma.MaskedArray with nothing masked"
+    },
+    {
+      "case": "scorer.metric-outside",
+      "printed": "!! NotImplementedError: sklearn.metrics.balanced_accuracy_score is not in Sagebrush's sklearn 0.x subset",
+      "reason": "every scorer name scikit-learn has is accepted, but one whose metric is outside the subset (here balanced_accuracy_score) raises NotImplementedError naming the metric when it scores"
+    },
+    {
+      "case": "cross_validate.routing",
+      "printed": "!! NotImplementedError: sklearn's metadata routing is not in Sagebrush's sklearn 0.x subset",
+      "reason": "metadata routing is not in the subset: cross_validate and the search refuse to run with enable_metadata_routing=True rather than route differently"
     }
   ],
   "tolerances": [

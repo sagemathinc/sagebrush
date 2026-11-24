@@ -355,6 +355,53 @@ class _SkHasMethod(_Constraint):
         return f"an object implementing {self.name!r}"
 
 
+class _SkHasMethods(_Constraint):
+    """HasMethods(names) for several methods, each read by its reader in reads (static attribute accesses)."""
+
+    def __init__(self, names, reads):
+        super().__init__()
+        self.names = names
+        self.reads = reads
+
+    def is_satisfied_by(self, val):
+        for read in self.reads:
+            try:
+                if not callable(read(val)):
+                    return False
+            except AttributeError:
+                return False
+        return True
+
+    def __str__(self):
+        if len(self.names) == 1:
+            methods = f"{self.names[0]!r}"
+        else:
+            methods = f"{', '.join([repr(m) for m in self.names[:-1]])} and {self.names[-1]!r}"
+        return f"an object implementing {methods}"
+
+
+class _IterablesNotString(_Constraint):
+    """Constraint representing iterables that are not strings."""
+
+    def is_satisfied_by(self, val):
+        from collections.abc import Iterable
+        return isinstance(val, Iterable) and not isinstance(val, str)
+
+    def __str__(self):
+        return "an iterable"
+
+
+class _CVObjects(_SkAnyOf):
+    def __init__(self):
+        super().__init__()
+        self._constraints = [
+            Interval(numbers.Integral, 2, None, closed="left"),
+            _SkHasMethods(["split", "get_n_splits"], [lambda v: v.split, lambda v: v.get_n_splits]),
+            _IterablesNotString(),
+            _NoneConstraint(),
+        ]
+
+
 class Hidden:
     """Class encapsulating a constraint not meant to be exposed to the user."""
 
@@ -376,7 +423,9 @@ def make_constraint(constraint):
         return _NoneConstraint()
     if isinstance(constraint, type):
         return _InstancesOf(constraint)
-    if isinstance(constraint, (Interval, StrOptions, Options, _SkHasMethod)):
+    if isinstance(constraint, str) and constraint == "cv_object":
+        return _CVObjects()
+    if isinstance(constraint, (Interval, StrOptions, Options, _SkHasMethod, _SkHasMethods)):
         return constraint
     if isinstance(constraint, str) and constraint == "boolean":
         return _Booleans()
@@ -420,3 +469,12 @@ def validate_parameter_constraints(parameter_constraints, params, caller_name):
             raise InvalidParameterError(
                 f"The {param_name!r} parameter of {caller_name} must be {constraints_str}. Got {param_val!r} instead."
             )
+
+
+def validate_call(caller_name, parameter_constraints, params):
+    """A function's parameter checks, as scikit-learn's validate_params decorator makes them (skipped under
+    skip_parameter_validation)."""
+    from .._sk_config import get_config
+    if get_config()["skip_parameter_validation"]:
+        return
+    validate_parameter_constraints(parameter_constraints, params, caller_name)

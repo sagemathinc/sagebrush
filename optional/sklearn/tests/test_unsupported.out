@@ -22,3 +22,13 @@ dtype('<U2')
 !! NotImplementedError: sklearn.pipeline.Pipeline(memory=...) is not in Sagebrush's sklearn 0.x subset
 == pipeline.routing
 !! NotImplementedError: sklearn's metadata routing is not in Sagebrush's sklearn 0.x subset
+== missing.from-import
+('NotImplementedError', "sklearn.svm.SVC is not in Sagebrush's sklearn 0.x subset")
+== search.grids-differing-keys
+!! NotImplementedError: sklearn.model_selection.GridSearchCV over a list of grids in which some candidate lacks a parameter is not in Sagebrush's sklearn 0.x subset: its cv_results_ masks that parameter with numpy.ma, which Sagebrush's numpy doesn't have yet
+== search.param-column-type
+'ndarray'
+== scorer.metric-outside
+!! NotImplementedError: sklearn.metrics.balanced_accuracy_score is not in Sagebrush's sklearn 0.x subset
+== cross_validate.routing
+!! NotImplementedError: sklearn's metadata routing is not in Sagebrush's sklearn 0.x subset
