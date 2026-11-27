@@ -3829,7 +3829,7 @@
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
   "reason": "scikit-learn's tree parameters and arrays by their names (max_depth, max_features, threshold) and their tests: the reference's own logic, ported line by line; nothing here refuses anything"
  },
- "engine/skltree/src/fit.rs :: fit_bytes :: let nodes = crate::tree::node_bound(usize::try_from(n).ok()?, max_depth, usize::try_from(min_samples_leaf).ok()?) as u64; #0": {
+ "engine/skltree/src/fit.rs :: fit_bytes :: let nodes = crate::tree::node_bound(usize::try_from(n).ok()?, max_depth, usize::try_from(min_samples_leaf).unwrap_or(usize::MAX)) as u64; #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -3864,6 +3864,11 @@
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
   "reason": "scikit-learn's tree parameters and arrays by their names (max_depth, max_features, threshold) and their tests: the reference's own logic, ported line by line; nothing here refuses anything"
  },
+ "engine/skltree/src/fit.rs :: the_admitted_bytes_bound_what_a_fit_holds :: assert!(fit_bytes(1000, 10, 1, 3, 10, u64::MAX).is_some()); #0": {
+  "class": "none",
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "tests of the node bound and the admitted bytes at and past usize's width (wasm32's 32 bits) and a saturated min_samples_leaf; refuse nothing themselves"
+ },
  "engine/skltree/src/fit.rs :: the_admitted_bytes_bound_what_a_fit_holds :: assert!(fit_bytes(u64::MAX / 2, 3, 1, 1, 10, 1).is_none()); #0": {
   "class": "none",
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
@@ -3873,6 +3878,16 @@
   "class": "none",
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
   "reason": "scikit-learn's tree parameters and arrays by their names (max_depth, max_features, threshold) and their tests: the reference's own logic, ported line by line; nothing here refuses anything"
+ },
+ "engine/skltree/src/fit.rs :: the_node_bound_never_shifts_past_the_targets_width :: assert_eq!(crate::tree::node_bound(100, 10, usize::MAX), 1); #0": {
+  "class": "none",
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "tests of the node bound and the admitted bytes at and past usize's width (wasm32's 32 bits) and a saturated min_samples_leaf; refuse nothing themselves"
+ },
+ "engine/skltree/src/fit.rs :: the_node_bound_never_shifts_past_the_targets_width :: for d in [8, 31, 32, 61, 62, 63, u64::from(usize::BITS), 2 << 31, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "tests of the node bound and the admitted bytes at and past usize's width (wasm32's 32 bits) and a saturated min_samples_leaf; refuse nothing themselves"
  },
  "engine/skltree/src/oracle_tests.rs :: every_tree_matches_scikit_learn :: const NAMES: [&str; 11] = [\"children_left\", \"children_right\", \"feature\", \"threshold\", \"impurity\", \"n_node_samples\", \"weighted_n_node_samples\", \"missing_go_to_left\", \"value\", \"importances\", \"apply\"]; #0": {
   "class": "none",
@@ -4169,7 +4184,7 @@
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
   "reason": "a fit's admitted memory: its bytes bound (fit_bytes, from node_bound: the most nodes a tree on n samples can have under max_depth and min_samples_leaf) charged page-rounded against the kernel's footprint bound B before the fit; MemoryError through memoryGuard (design note sklearn-trees r3 section 6)"
  },
- "engine/skltree/src/tree.rs :: node_bound :: if max_depth < 62 { #0": {
+ "engine/skltree/src/tree.rs :: node_bound :: if max_depth < u64::from(usize::BITS) - 1 { #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -4194,15 +4209,33 @@
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
   "reason": "scikit-learn's tree parameters and arrays by their names (max_depth, max_features, threshold) and their tests: the reference's own logic, ported line by line; nothing here refuses anything"
  },
+ "engine/skltree/src/wasm.rs :: skt_fit :: let threshold = |v: f64| int(v).map(|u| usize::try_from(u).unwrap_or(usize::MAX)); #0": {
+  "class": "none",
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "a sample threshold (min_samples_split, min_samples_leaf) beyond the target's usize saturated to usize::MAX, which no node's sample count reaches: the same tree, not a narrowed value; refuses nothing"
+ },
  "engine/skltree/src/wasm.rs :: skt_fit :: max_depth: int(max_depth)?, #0": {
   "class": "none",
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
   "reason": "scikit-learn's tree parameters and arrays by their names (max_depth, max_features, threshold) and their tests: the reference's own logic, ported line by line; nothing here refuses anything"
  },
- "engine/skltree/src/wasm.rs :: skt_fit :: max_features: int(max_features)? as usize, #0": {
+ "engine/skltree/src/wasm.rs :: skt_fit :: max_features: exact(max_features)?, #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "the kernel's ABI: a handle as a positive i32, and a fit's parameters inside scikit-learn's own ranges (Python validates them first with scikit-learn's messages); a protocol check, not a cap on any computation"
+ },
+ "engine/skltree/src/wasm.rs :: skt_fit :: min_samples_leaf: threshold(min_samples_leaf)?, #0": {
   "class": "none",
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
-  "reason": "scikit-learn's tree parameters and arrays by their names (max_depth, max_features, threshold) and their tests: the reference's own logic, ported line by line; nothing here refuses anything"
+  "reason": "a sample threshold (min_samples_split, min_samples_leaf) beyond the target's usize saturated to usize::MAX, which no node's sample count reaches: the same tree, not a narrowed value; refuses nothing"
+ },
+ "engine/skltree/src/wasm.rs :: skt_fit :: min_samples_split: threshold(min_samples_split)?, #0": {
+  "class": "none",
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "a sample threshold (min_samples_split, min_samples_leaf) beyond the target's usize saturated to usize::MAX, which no node's sample count reaches: the same tree, not a narrowed value; refuses nothing"
  },
  "engine/skltree/src/wasm.rs :: skt_fit :: pub extern \"C\" fn skt_fit(ds: u32, sw: u32, classes: u32, kind: u32, max_depth: f64, min_samples_split: f64, min_samples_leaf: f64, min_weight_leaf: f64, max_features: f64, min_impurity_decrease: f64, seed: u32) -> i32 { #0": {
   "class": "none",
@@ -14388,6 +14421,26 @@
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
   "reason": "scikit-learn's tree parameters and arrays by their names (max_depth, max_features, threshold) and their tests: the reference's own logic, ported line by line; nothing here refuses anything"
  },
+ "src/runtime/skltree.ts :: cap :: const cap = (v: number) => (v > key.n + 2 ? key.n + 2 : v); #0": {
+  "class": "none",
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "scikit-learn's tree parameters, converted before any buffer is made; a depth or sample threshold beyond n_samples clamped to n_samples + 2, which grows the same tree (no node holds more samples or reaches that depth); refuses nothing"
+ },
+ "src/runtime/skltree.ts :: cap :: const md = cap(maxDepth === null || maxDepth === undefined ? 2 ** 31 - 1 : num(maxDepth)); #0": {
+  "class": "none",
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "scikit-learn's tree parameters, converted before any buffer is made; a depth or sample threshold beyond n_samples clamped to n_samples + 2, which grows the same tree (no node holds more samples or reaches that depth); refuses nothing"
+ },
+ "src/runtime/skltree.ts :: cap :: const mf = num(maxFeatures), mid = num(minImpurityDecrease), sd = num(seed) >>> 0; #0": {
+  "class": "none",
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "scikit-learn's tree parameters, converted before any buffer is made; a depth or sample threshold beyond n_samples clamped to n_samples + 2, which grows the same tree (no node holds more samples or reaches that depth); refuses nothing"
+ },
+ "src/runtime/skltree.ts :: cap :: const mss = cap(num(minSamplesSplit)), msl = cap(num(minSamplesLeaf)), mwl = num(minWeightLeaf); #0": {
+  "class": "none",
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "scikit-learn's tree parameters, converted before any buffer is made; a depth or sample threshold beyond n_samples clamped to n_samples + 2, which grows the same tree (no node holds more samples or reaches that depth); refuses nothing"
+ },
  "src/runtime/skltree.ts :: fit :: function fit(token: any, sampleWeight: any, nClasses: any, criterion: any, maxDepth: any, minSamplesSplit: any, minSamplesLeaf: any, minWeightLeaf: any, maxFeatures: any, minImpurityDecrease: any, seed: any): any { #0": {
   "class": "none",
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
@@ -14399,16 +14452,6 @@
   "reason": "scikit-learn's tree parameters and arrays by their names (max_depth, max_features, threshold) and their tests: the reference's own logic, ported line by line; nothing here refuses anything"
  },
  "src/runtime/skltree.ts :: floats :: Obj.dictSet(d, \"threshold\", floats(3, [nodes])); #0": {
-  "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
-  "reason": "scikit-learn's tree parameters and arrays by their names (max_depth, max_features, threshold) and their tests: the reference's own logic, ported line by line; nothing here refuses anything"
- },
- "src/runtime/skltree.ts :: num :: const md = maxDepth === null || maxDepth === undefined ? 2 ** 31 - 1 : num(maxDepth); #0": {
-  "class": "none",
-  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
-  "reason": "scikit-learn's tree parameters and arrays by their names (max_depth, max_features, threshold) and their tests: the reference's own logic, ported line by line; nothing here refuses anything"
- },
- "src/runtime/skltree.ts :: num :: const t = guarded(k, what, () => k.skt_fit(key.h, sw, cls, kind, md, num(minSamplesSplit), num(minSamplesLeaf), num(minWeightLeaf), num(maxFeatures), num(minImpurityDecrease), num(seed) >>> 0)); #0": {
   "class": "none",
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
   "reason": "scikit-learn's tree parameters and arrays by their names (max_depth, max_features, threshold) and their tests: the reference's own logic, ported line by line; nothing here refuses anything"

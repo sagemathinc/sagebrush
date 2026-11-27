@@ -193,16 +193,21 @@ pub extern "C" fn skt_fit(ds: u32, sw: u32, classes: u32, kind: u32, max_depth: 
             let counts = counts.as_deref().unwrap_or(&[]);
             let mut n_classes = Vec::new();
             n_classes.try_reserve_exact(counts.len()).map_err(|_| Error::Memory)?;
+            // (a count or size that the target's usize can't hold: 32 bits on wasm32; a sample threshold beyond it
+            // acts as usize::MAX does, since no node holds more samples than that; a feature or class count
+            // beyond it is out of range)
+            let exact = |v: f64| int(v).and_then(|u| usize::try_from(u).map_err(|_| Error::Params));
+            let threshold = |v: f64| int(v).map(|u| usize::try_from(u).unwrap_or(usize::MAX));
             for &c in counts {
-                n_classes.push(int(c)? as usize);
+                n_classes.push(exact(c)?);
             }
             let p = crate::fit::FitParams {
                 kind,
                 max_depth: int(max_depth)?,
-                min_samples_split: int(min_samples_split)? as usize,
-                min_samples_leaf: int(min_samples_leaf)? as usize,
+                min_samples_split: threshold(min_samples_split)?,
+                min_samples_leaf: threshold(min_samples_leaf)?,
                 min_weight_leaf,
-                max_features: int(max_features)? as usize,
+                max_features: exact(max_features)?,
                 min_impurity_decrease,
                 seed,
             };

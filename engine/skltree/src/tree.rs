@@ -44,7 +44,9 @@ pub fn node_bound(n_eff: usize, max_depth: u64, min_samples_leaf: usize) -> usiz
     }
     let leaves = (n_eff / min_samples_leaf.max(1)).max(1);
     let mut bound = 2 * leaves - 1;
-    if max_depth < 62 {
+    // (a depth's 2^(max_depth + 1) - 1 nodes, while that fits the target's usize: 32 bits on wasm32; a deeper
+    // limit doesn't bind before the leaves' bound does)
+    if max_depth < u64::from(usize::BITS) - 1 {
         bound = bound.min((1usize << (max_depth + 1)) - 1);
     }
     bound
@@ -152,7 +154,7 @@ pub fn build(input: Inputs, splitter: &mut Splitter, p: &Params) -> Result<Tree,
         let weighted_n_node_samples = splitter.node_reset(input, r.start, r.end);
         let mut is_leaf = r.depth >= p.max_depth
             || n_node_samples < p.min_samples_split
-            || n_node_samples < 2 * p.min_samples_leaf
+            || n_node_samples < p.min_samples_leaf.saturating_mul(2)
             || weighted_n_node_samples < 2.0 * p.min_weight_leaf;
         if first {
             parent_record.impurity = splitter.criterion.node_impurity();

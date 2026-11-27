@@ -79,7 +79,7 @@ pub fn fit(d: &Dataset, sample_weight: Option<&[f64]>, n_classes: &[usize], p: &
 /// the importances.  An upper bound: n stands for the positive-weight samples.  (usize counted at 8 bytes)
 pub fn fit_bytes(n: u64, f: u64, n_outputs: u64, stride: u64, max_depth: u64, min_samples_leaf: u64) -> Option<u64> {
     let s = n_outputs.checked_mul(stride)?;
-    let nodes = crate::tree::node_bound(usize::try_from(n).ok()?, max_depth, usize::try_from(min_samples_leaf).ok()?) as u64;
+    let nodes = crate::tree::node_bound(usize::try_from(n).ok()?, max_depth, usize::try_from(min_samples_leaf).unwrap_or(usize::MAX)) as u64;
     let per_node = 57u64.checked_add(s.checked_mul(8)?)?;
     let sw = n.checked_mul(8)?;
     // samples 8n, feature_values 4n, the swap buffers 8n + 4n
@@ -140,5 +140,18 @@ mod tests {
         let b = fit_bytes(1000, 10, 1, 3, u64::from(u32::MAX), 1).unwrap();
         // 1999 nodes at 57 + 24 bytes, the buffers, the weights
         assert!(b >= 1999 * 81 + 1000 * 32);
+        // (a min_samples_leaf beyond the target's usize admits as a stump would, not refused)
+        assert!(fit_bytes(1000, 10, 1, 3, 10, u64::MAX).is_some());
+    }
+
+    #[test]
+    fn the_node_bound_never_shifts_past_the_targets_width() {
+        // (depths at and beyond usize's width, wasm32's 32 bits included, leave the leaves' bound)
+        for d in [8, 31, 32, 61, 62, 63, u64::from(usize::BITS), 2 << 31, u64::MAX] {
+            assert_eq!(crate::tree::node_bound(100, d, 1), 199, "depth {d}");
+        }
+        assert_eq!(crate::tree::node_bound(100, 2, 1), 7);
+        // (a saturated min_samples_leaf: one leaf)
+        assert_eq!(crate::tree::node_bound(100, 10, usize::MAX), 1);
     }
 }

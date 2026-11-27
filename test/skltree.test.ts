@@ -233,6 +233,90 @@ assert "released" in raises(ValueError, lambda: skltree.fit(ds, n_classes=[3], *
 `);
 });
 
+test("fit: the target's width: deep limits grow the unlimited tree; sample thresholds above 2**32 keep the root a leaf; a feature count above it is refused", () => {
+  run(`
+# (100 samples, so depths 31 to 63 reach the kernel unclamped: a depth beyond n_samples + 2 is clamped first)
+X = np.arange(100, dtype=np.float32)[:, None]
+y = ((np.arange(100) // 7) % 2).astype(np.float64)[:, None]
+ds = skltree.dataset(X, y)
+kw = dict(n_classes=[2], criterion="gini", max_features=1, seed=1)
+ref = skltree.fit(ds, **kw)
+assert ref["node_count"] > 3
+# (2**(d + 1) overflowed wasm32's usize from depth 31: the bound collapsed and the build stopped)
+for d in (31, 32, 63, 101, 2**60):
+    t = skltree.fit(ds, max_depth=d, **kw)
+    assert t["node_count"] == ref["node_count"] and list(t["children_left"]) == list(ref["children_left"]), d
+    assert list(t["threshold"]) == list(ref["threshold"]), d
+# (a threshold above 2**32 narrowed to its low bits: 2**32 + 2 became 2 and the root split)
+assert skltree.fit(ds, min_samples_split=2, **kw)["node_count"] == ref["node_count"]
+assert skltree.fit(ds, min_samples_split=4, **kw)["node_count"] > 1
+for v in (101, 2**32 + 2, 2**53 + 2, 2**60):
+    assert skltree.fit(ds, min_samples_split=v, **kw)["node_count"] == 1, v
+    assert skltree.fit(ds, min_samples_leaf=v, **kw)["node_count"] == 1, v
+# (and 2**32 + 1 features wrapped to a valid 1)
+assert "out of range" in raises(ValueError, lambda: skltree.fit(ds, n_classes=[2], criterion="gini", max_features=2**32 + 1, seed=1))
+ds.release()
+`);
+});
+
+test("fit: a parameter that can't be converted raises before any buffer is made, and the next fit still works", () => {
+  run(`
+X = np.arange(12, dtype=np.float32).reshape(6, 2)
+y = np.array([[0.0], [1.0], [1.0], [2.0], [0.0], [1.0]])
+ds = skltree.dataset(X, y)
+kw = dict(n_classes=[3], criterion="gini", max_features=2)
+s = st()
+for bad in (dict(min_samples_split="x", seed=1), dict(min_samples_leaf="x", seed=1), dict(min_weight_leaf="x", seed=1),
+            dict(min_impurity_decrease="x", seed=1), dict(seed="x")):
+    raises(ValueError, lambda: skltree.fit(ds, np.ones(6), **kw, **bad))
+    # (the weights' and the counts' buffers were made first, and stranded)
+    assert st()["live"] == s["live"] and st()["gen"] == s["gen"], (bad, s, st())
+t = skltree.fit(ds, np.ones(6), seed=1, **kw)
+assert t["node_count"] >= 3 and st()["live"] == s["live"]
+ds.release()
+`);
+});
+
+// (apply's polls: a Stop requested at its first)
+function armApplyPoll(): () => void {
+  const poll = O.pollInterrupt;
+  let armed = true;
+  O.pollInterrupt = () => {
+    const caller = String(new Error().stack).split("\n")[2] ?? "";
+    if (armed && caller.includes("skltree.js") && /\bat apply \(/.test(caller)) {
+      armed = false;
+      requestCtrlC();
+    }
+    return poll();
+  };
+  return () => (O.pollInterrupt = poll);
+}
+
+test("Stop while applying a tree: a stump's rows poll too, as a branching tree's walk does", () => {
+  for (const [what, y] of [["a stump (constant y)", "np.zeros((20000, 1))"], ["a branching tree", "(np.arange(20000) % 2).astype(np.float64)[:, None]"]]) {
+    run(`
+X = np.arange(20000, dtype=np.float32)[:, None]
+ds = skltree.dataset(X, ${y})
+t = skltree.fit(ds, n_classes=[2], criterion="gini", max_features=1, seed=1)
+ds.release()
+assert (t["node_count"] == 1) == ${what.startsWith("a stump") ? "True" : "False"}
+`);
+    const restore = armApplyPoll();
+    try {
+      run(`
+X = np.arange(20000, dtype=np.float32)[:, None]
+ds = skltree.dataset(X, ${y})
+t = skltree.fit(ds, n_classes=[2], criterion="gini", max_features=1, seed=1)
+ds.release()
+raises(KeyboardInterrupt, lambda: skltree.apply(t, X))
+assert len(skltree.apply(t, X)) == 20000
+`);
+    } finally {
+      restore();
+    }
+  }
+});
+
 test("fit: a very wide y (200000 outputs) is fitted, not a stack overflow from its class counts", () => {
   run(`
 o = 200000

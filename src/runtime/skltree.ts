@@ -394,10 +394,17 @@ function fit(token: any, sampleWeight: any, nClasses: any, criterion: any, maxDe
   if (classes !== null && classes.length !== key.o) Obj.raise(Obj.T.ValueError, `n_classes has ${classes.length} entries; y has ${key.o} outputs`);
   // (not Math.max(...classes): one argument an output overflows the stack for a very wide y)
   const stride = classes === null ? 1 : classes.reduce((m, c) => Math.max(m, c), -Infinity);
-  const md = maxDepth === null || maxDepth === undefined ? 2 ** 31 - 1 : num(maxDepth);
+  // (every scalar converted before a buffer is allocated: a conversion that raises strands nothing.  A depth or a
+  // sample threshold beyond n_samples acts on every node as n_samples + 2 does, no node holding more samples or
+  // reaching that depth: clamped, so a large valid value never reaches the kernel's exact-integer limit; + 2 keeps
+  // min_samples_split at least 2)
+  const cap = (v: number) => (v > key.n + 2 ? key.n + 2 : v);
+  const md = cap(maxDepth === null || maxDepth === undefined ? 2 ** 31 - 1 : num(maxDepth));
+  const mss = cap(num(minSamplesSplit)), msl = cap(num(minSamplesLeaf)), mwl = num(minWeightLeaf);
+  const mf = num(maxFeatures), mid = num(minImpurityDecrease), sd = num(seed) >>> 0;
   const what = `Fitting a tree on ${key.n} samples by ${key.f} features`;
   const k = K!;
-  const fb = k.skt_fit_bytes(key.n, key.f, key.o, stride, md, num(minSamplesLeaf));
+  const fb = k.skt_fit_bytes(key.n, key.f, key.o, stride, md, msl);
   if (fb < 0) memoryGuard(what, 2n ** 64n, skltreeBound(), WHO);
   admit(k, what, BigInt(fb) + 8n * BigInt(key.n + key.o), FIT_ALLOCATIONS);
   const sw = bufferIn(k, "sample_weight", sampleWeight, key.n);
@@ -409,7 +416,7 @@ function fit(token: any, sampleWeight: any, nClasses: any, criterion: any, maxDe
     if (K === k && sw) k.skt_buffer_release(sw);
     throw e;
   }
-  const t = guarded(k, what, () => k.skt_fit(key.h, sw, cls, kind, md, num(minSamplesSplit), num(minSamplesLeaf), num(minWeightLeaf), num(maxFeatures), num(minImpurityDecrease), num(seed) >>> 0));
+  const t = guarded(k, what, () => k.skt_fit(key.h, sw, cls, kind, md, mss, msl, mwl, mf, mid, sd));
   if (t < 0) {
     if (t === -2) refused(k, what);
     const row = k.skt_detail_row(), col = k.skt_detail_col();
@@ -448,6 +455,8 @@ function apply(left: any, right: any, feature: any, threshold: any, mgl: any, X:
       node = v !== v ? (M[node] ? L[node] : R[node]) : v <= T[node] ? L[node] : R[node];
       if ((++steps & 4095) === 0) O.pollInterrupt();
     }
+    // (a row counts as a step too: a stump's rows never enter the walk, and the Rust apply ticks once a row)
+    if ((++steps & 4095) === 0) O.pollInterrupt();
     out.data[i] = node;
   }
   return out;
