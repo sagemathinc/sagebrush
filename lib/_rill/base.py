@@ -11,8 +11,9 @@ Each builtin is called as f(session, call, args) with args a list of
 
 import math
 
-from . import factors, fmt, lists, mem
+from . import factors, fmt, frames, lists, mem
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
+from .frames import data_frame, dim_, head, ncol, nrow, order, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
@@ -529,6 +530,10 @@ def print_value(sess, v, digits=None):
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
         return
+    if frames.is_df(v):
+        with mem.reserve(frames.print_reservation_cells(v), "character"):
+            frames.print_df(v, sess.write_out, opts)
+        return
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
@@ -755,6 +760,13 @@ FORMALS = {
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
                    required=("x", "breaks")),
+    "data.frame": Closure(DOTS, "row.names", "check.rows", "check.names", "fix.empty.names", "stringsAsFactors"),
+    "nrow": Closure("x"),
+    "ncol": Closure("x"),
+    "dim": Primitive("x"),
+    "head": Closure("x", DOTS),
+    "tail": Closure("x", DOTS),
+    "order": Closure(DOTS, "na.last", "decreasing", "method"),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
@@ -819,6 +831,14 @@ BUILTINS["is.ordered"] = is_ordered
 BUILTINS["droplevels"] = droplevels
 BUILTINS["as.vector"] = as_vector
 BUILTINS["cut"] = cut
+# A3: data frames (frames.py)
+BUILTINS["data.frame"] = data_frame
+BUILTINS["nrow"] = nrow
+BUILTINS["ncol"] = ncol
+BUILTINS["dim"] = dim_
+BUILTINS["head"] = head
+BUILTINS["tail"] = tail
+BUILTINS["order"] = order
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
 # base's constants (values, not functions)
