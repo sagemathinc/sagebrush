@@ -96,6 +96,56 @@
    "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
    "sha256": "edf4b5f6a469f742e6bf8c35f6fee42d44e23108b80eeb02f898a5672e966310"
   },
+  "rill-tests/df/test_1.R#df-10": {
+   "class": "not-implemented",
+   "reason": "aggregate() (A3: merge and aggregate)",
+   "sha256": "361cba33e2b2b41a778ebd604ed3b517aabe5b40b6c71c4be75afa1619db4357"
+  },
+  "rill-tests/df/test_1.R#df-11": {
+   "class": "not-implemented",
+   "reason": "the mtcars dataset (A3: datasets)",
+   "sha256": "399c666a756fe33ab586cb7cea37e206555ca929e2a839f3f2723c3f35438a8d"
+  },
+  "rill-tests/df/test_1.R#df-12": {
+   "class": "not-implemented",
+   "reason": "the mtcars dataset and table() (A3: datasets)",
+   "sha256": "fa32a3d5c10a553fc94a9e693b489b630d4c62b5e3b93ee1c69e61776c814c77"
+  },
+  "rill-tests/df/test_1.R#df-13": {
+   "class": "not-implemented",
+   "reason": "colMeans() and sapply() (A3: apply family)",
+   "sha256": "22169b08e41fab1d551f779a88e2a7c8acf5b79ce933411b05c68f5c0ca8ad26"
+  },
+  "rill-tests/df/test_1.R#df-15": {
+   "class": "not-implemented",
+   "reason": "the iris dataset (A3: datasets)",
+   "sha256": "4b57d6de674d22367004ae1eb909abc7c4ef128b13edc99e828fd663ae40af66"
+  },
+  "rill-tests/df/test_1.R#df-16": {
+   "class": "not-implemented",
+   "reason": "the mtcars dataset and tapply() (A3: datasets)",
+   "sha256": "2096efcb07119c268928b41b93b533aa4801b940267dcb3981de7609e9eeb370"
+  },
+  "rill-tests/df/test_1.R#df-17": {
+   "class": "not-implemented",
+   "reason": "subset(), which evaluates its condition in the frame (A3: subset)",
+   "sha256": "667361dbd982b2f87dc79eaec859c87c497f89b1b4fe5a6215629dec4bb54225"
+  },
+  "rill-tests/df/test_1.R#df-5": {
+   "class": "not-implemented",
+   "reason": "summary() of a data frame (A3: str and summary)",
+   "sha256": "5b2735b9fa2f6af45033895dff8975e2fc2675b00b4475b80a0f30656382a924"
+  },
+  "rill-tests/df/test_1.R#df-6": {
+   "class": "not-implemented",
+   "reason": "replacement assignment df$z <- (A3: replacement forms)",
+   "sha256": "d289d42f55940bb2be481e12e9dc2a82529dcf8272cb1b9f7013a6cd8f3d8e84"
+  },
+  "rill-tests/df/test_1.R#df-8": {
+   "class": "not-implemented",
+   "reason": "str() of a data frame (A3: str and summary)",
+   "sha256": "5396f62dc0fdeb99084c85b8ec8b22e4bc5abb25b2b0c390e654f5b1b449a4cf"
+  },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
