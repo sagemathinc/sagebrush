@@ -178,6 +178,27 @@ case("err.inf", lambda: DecisionTreeClassifier().fit(np.array([[1.0], [np.inf]])
 case("err.y-nan", lambda: DecisionTreeRegressor().fit(np.array([[1.0], [2.0]]), [0.0, np.nan]))
 case("err.continuous", lambda: DecisionTreeClassifier().fit(wine.data, wine.data[:, 0]))
 case("err.weights-zero", lambda: DecisionTreeClassifier().fit(iris.data, iris.target, sample_weight=np.zeros(150)))
+# (the node arrays are writable, and the importances follow edits to them, as _tree.pyx computes them from the
+# arrays on each call: a pruned root is a stump, of no importance; a split's impurity edited moves its share)
+def edited(edit):
+    est = DecisionTreeClassifier(random_state=0).fit(iris.data, iris.target)
+    edit(est.tree_)
+    return {"importances": est.feature_importances_.tolist(),
+            "raw": est.tree_.compute_feature_importances(normalize=False).tolist(),
+            "predict": digest(est.predict(iris.data))}
+
+
+def prune_root(t):
+    t.children_left[0] = -1
+    t.children_right[0] = -1
+
+
+def double_root_impurity(t):
+    t.impurity[0] = t.impurity[0] * 2
+
+
+case("edit.prune-root", lambda: edited(prune_root))
+case("edit.root-impurity", lambda: edited(double_root_impurity))
 case("err.weights-shape", lambda: DecisionTreeClassifier().fit(iris.data, iris.target, sample_weight=np.ones(10)))
 case("err.weights-nan", lambda: DecisionTreeClassifier().fit(iris.data, iris.target, sample_weight=np.full(150, np.nan)))
 case("err.not-fitted", lambda: DecisionTreeClassifier().predict(iris.data))

@@ -62,7 +62,6 @@ class Tree:
         self.weighted_n_node_samples = grown["weighted_n_node_samples"]
         self.missing_go_to_left = grown["missing_go_to_left"]
         self.value = grown["value"]
-        self._sk_importances = grown["importances"]
 
     @property
     def n_leaves(self):
@@ -91,9 +90,17 @@ class Tree:
 
     def compute_feature_importances(self, normalize=True):
         """Computes the importance of each feature (aka variable)."""
-        # (the kernel's: each split's weighted impurity decrease added to its feature in node order, each entry
-        # then divided by the root's weighted_n_node_samples)
-        importances = np.array(self._sk_importances, dtype=np.float64)
+        # (as _tree.pyx's, from the node arrays as they are now, so an edited tree's importances follow its edits:
+        # each split's weighted impurity decrease, w * impurity minus the left's minus the right's, added to its
+        # feature in node order, each entry then divided by the root's weighted_n_node_samples)
+        left, right = self.children_left, self.children_right
+        w, imp = self.weighted_n_node_samples, self.impurity
+        split = np.nonzero(left != -1)[0]
+        l, r = left[split], right[split]
+        decrease = w[split] * imp[split] - w[l] * imp[l] - w[r] * imp[r]
+        # (bincount adds each node's decrease to its feature's sum in node order, from 0.0, as the loop does)
+        importances = np.bincount(self.feature[split], weights=decrease, minlength=self.n_features)
+        importances = importances / w[0]
         if normalize:
             normalizer = np.sum(importances)
             if normalizer > 0.0:

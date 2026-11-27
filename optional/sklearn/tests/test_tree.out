@@ -300,6 +300,10 @@ array([1.33333333, 0.66666667, 0.66666667, 1.33333333])
 !! ValueError: Unknown label type: continuous. Maybe you are trying to fit a classifier, which expects discrete classes on a regression target with continuous values.
 == err.weights-zero
 !! ValueError: Sample weights must contain at least one non-zero number.
+== edit.prune-root
+{'importances': [0.0, 0.026666666666666665, 0.12811191626409013, 0.8452214170692431], 'raw': [0.0, 0.008888888888888889, 0.04270397208803005, 0.2817404723564144], 'predict': ('int64', (150,), '655a3ef0465a9f30')}
+== edit.root-impurity
+{'importances': [0.0, 0.0066666666666666645, 0.032027979066022526, 0.9613053542673108], 'raw': [0.0, 0.008888888888888889, 0.04270397208803005, 1.2817404723564148], 'predict': ('int64', (150,), '734737f111629912')}
 == err.weights-shape
 !! ValueError: sample_weight.shape == (10,), expected (150,)!
 == err.weights-nan
