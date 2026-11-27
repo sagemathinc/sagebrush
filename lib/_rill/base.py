@@ -11,8 +11,9 @@ Each builtin is called as f(session, call, args) with args a list of
 
 import math
 
-from . import factors, fmt, frames, lists, mem
+from . import factors, fmt, frames, lists, mem, summaries
 from .strs import str_
+from .summaries import summary_
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
 from .frames import data_frame, dim_, head, ncol, nrow, order, tail
 from .lists import double_bracket, is_list, list_, unlist_
@@ -531,6 +532,11 @@ def print_value(sess, v, digits=None):
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
         return
+    if summaries.is_summary_default(v) or summaries.is_summary_table(v):
+        with mem.reserve(0, "character", extra_bytes=summaries.print_reservation_chars(v)):
+            (summaries.print_summary_table if summaries.is_summary_table(v) else summaries.print_summary_default)(
+                v, sess.write_out, opts)
+        return
     if frames.is_df(v):
         with mem.reserve(frames.print_reservation_cells(v), "character"):
             frames.print_df(v, sess.write_out, opts)
@@ -769,6 +775,7 @@ FORMALS = {
     "tail": Closure("x", DOTS),
     "order": Closure(DOTS, "na.last", "decreasing", "method"),
     "str": Closure("object", DOTS),
+    "summary": Closure("object", DOTS),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
@@ -841,8 +848,9 @@ BUILTINS["dim"] = dim_
 BUILTINS["head"] = head
 BUILTINS["tail"] = tail
 BUILTINS["order"] = order
-# A3: str (strs.py)
+# A3: str and summary (strs.py, summaries.py)
 BUILTINS["str"] = str_
+BUILTINS["summary"] = summary_
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
 # base's constants (values, not functions)

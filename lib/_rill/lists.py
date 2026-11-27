@@ -107,7 +107,10 @@ def double_bracket(sess, call, args):
     if is_list:
         _only_names(x, "[[")
     elif x.attrs and set(x.attrs) != {"names"}:
-        raise NotSupported("[[ on a vector with attributes other than names")
+        # (a vector's summary has no [[ method of its own: its element comes out plain, R 4.5.3)
+        from .summaries import is_summary_default
+        if not is_summary_default(x):
+            raise NotSupported("[[ on a vector with attributes other than names")
     n = len(x.data)
     e = i.data[0]
     if i.type == "logical" and e is None:

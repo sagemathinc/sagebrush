@@ -131,11 +131,6 @@
    "reason": "subset(), which evaluates its condition in the frame (A3: subset)",
    "sha256": "667361dbd982b2f87dc79eaec859c87c497f89b1b4fe5a6215629dec4bb54225"
   },
-  "rill-tests/df/test_1.R#df-5": {
-   "class": "not-implemented",
-   "reason": "summary() of a data frame (A3: str and summary)",
-   "sha256": "5b2735b9fa2f6af45033895dff8975e2fc2675b00b4475b80a0f30656382a924"
-  },
   "rill-tests/df/test_1.R#df-6": {
    "class": "not-implemented",
    "reason": "replacement assignment df$z <- (A3: replacement forms)",
@@ -150,11 +145,6 @@
    "class": "not-implemented",
    "reason": "table() (A3, after lists: a table's dimnames are a list)",
    "sha256": "12a6b8c74743e137f979359e1748a3fc53f0dbb6ac7b0bf1bfe2b38b58339a13"
-  },
-  "rill-tests/fac/test_1.R#fac-4": {
-   "class": "not-implemented",
-   "reason": "summary() of a factor (A3: summary)",
-   "sha256": "6392001defea63e5a0ec7efd3aae5244a2aa97adc44fd3a1b8c2f17ece35625e"
   },
   "rill-tests/fac/test_1.R#fac-5": {
    "class": "not-implemented",
