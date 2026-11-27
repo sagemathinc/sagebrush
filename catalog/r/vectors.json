@@ -1,0 +1,247 @@
+[
+  {
+    "name": "c",
+    "kind": "function",
+    "signature": "(...)",
+    "summary": "Combines its arguments into one vector of their most general type, keeping or making names.",
+    "doc": "The type is the highest of the arguments' in the order logical, integer, double, complex, character. NULL arguments are dropped, and c() alone is NULL. An argument name becomes the element's name, numbered for a vector of several elements, and prefixes the element names it already has.",
+    "examples": [
+      {
+        "code": "c(1, 2, 3)",
+        "expected": "[1] 1 2 3\n"
+      },
+      {
+        "code": "c(1, \"a\", TRUE)",
+        "expected": "[1] \"1\"    \"a\"    \"TRUE\"\n"
+      },
+      {
+        "code": "c(x = 1, y = 2, 3)",
+        "expected": "x y   \n1 2 3 \n"
+      },
+      {
+        "code": "c(a = 1:2)",
+        "expected": "a1 a2 \n 1  2 \n"
+      }
+    ],
+    "differs": [
+      "Lists, calls and values with attributes other than names are refused.",
+      "The recursive = and use.names = arguments are not recognized: they are combined as named elements."
+    ],
+    "status": "partial",
+    "see_also": [
+      "length",
+      "names",
+      ":"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "vectors"
+    ]
+  },
+  {
+    "name": "length",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The number of elements of a vector (0 for NULL).",
+    "examples": [
+      {
+        "code": "length(1:10)",
+        "expected": "[1] 10\n"
+      },
+      {
+        "code": "length(NULL)",
+        "expected": "[1] 0\n"
+      }
+    ],
+    "differs": [
+      "Only vectors and NULL: the length of a call or name is refused.",
+      "Setting it (length(x) <- n) is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "c"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "vectors"
+    ]
+  },
+  {
+    "name": "names",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "A vector's element names as a character vector, or NULL when it has none.",
+    "examples": [
+      {
+        "code": "names(c(a = 1, b = 2))",
+        "expected": "[1] \"a\" \"b\"\n"
+      },
+      {
+        "code": "names(1:3)",
+        "expected": "NULL\n"
+      }
+    ],
+    "differs": [
+      "Setting names (names(x) <- value) is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "c",
+      "["
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "vectors"
+    ]
+  },
+  {
+    "name": "logical",
+    "kind": "function",
+    "signature": "(length = 0)",
+    "summary": "A new logical vector of the given length, every element FALSE.",
+    "doc": "`length` must be a single non-negative number.",
+    "examples": [
+      {
+        "code": "logical(3)",
+        "expected": "[1] FALSE FALSE FALSE\n"
+      },
+      {
+        "code": "logical(0)",
+        "expected": "logical(0)\n"
+      }
+    ],
+    "differs": [
+      "A length given as a string that is not a number gives a zero-length vector, where R stops with an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "as.logical",
+      "is.logical"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "vectors"
+    ]
+  },
+  {
+    "name": "integer",
+    "kind": "function",
+    "signature": "(length = 0)",
+    "summary": "A new integer vector of the given length, every element 0L.",
+    "doc": "`length` must be a single non-negative number.",
+    "examples": [
+      {
+        "code": "integer(2)",
+        "expected": "[1] 0 0\n"
+      },
+      {
+        "code": "integer(0)",
+        "expected": "integer(0)\n"
+      }
+    ],
+    "differs": [
+      "A length given as a string that is not a number gives a zero-length vector, where R stops with an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "as.integer",
+      "is.integer"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "vectors"
+    ]
+  },
+  {
+    "name": "numeric",
+    "aliases": [
+      "double"
+    ],
+    "kind": "function",
+    "signature": "(length = 0)",
+    "summary": "A new double vector of the given length, every element 0.",
+    "doc": "`length` must be a single non-negative number. `double()` is the same function.",
+    "examples": [
+      {
+        "code": "numeric(3)",
+        "expected": "[1] 0 0 0\n"
+      },
+      {
+        "code": "numeric(0)",
+        "expected": "numeric(0)\n"
+      }
+    ],
+    "differs": [
+      "A length given as a string that is not a number gives a zero-length vector, where R stops with an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "as.numeric",
+      "is.numeric"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "vectors"
+    ]
+  },
+  {
+    "name": "character",
+    "kind": "function",
+    "signature": "(length = 0)",
+    "summary": "A new character vector of the given length, every element \"\".",
+    "doc": "`length` must be a single non-negative number.",
+    "examples": [
+      {
+        "code": "character(2)",
+        "expected": "[1] \"\" \"\"\n"
+      },
+      {
+        "code": "character(0)",
+        "expected": "character(0)\n"
+      }
+    ],
+    "differs": [
+      "A length given as a string that is not a number gives a zero-length vector, where R stops with an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "as.character",
+      "is.character"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "vectors"
+    ]
+  },
+  {
+    "name": "complex",
+    "kind": "function",
+    "signature": "(length.out = 0, real = numeric(), imaginary = numeric(), modulus = 1, argument = 0)",
+    "summary": "Builds complex numbers from real and imaginary parts, or from modulus and argument.",
+    "doc": "With only length.out it gives that many zeros. The parts are recycled to the longest of them and length.out.",
+    "examples": [
+      {
+        "code": "complex(real = 1, imaginary = 2)",
+        "expected": "[1] 1+2i\n"
+      },
+      {
+        "code": "complex(3, real = 1:3)",
+        "expected": "[1] 1+0i 2+0i 3+0i\n"
+      },
+      {
+        "code": "complex(modulus = 2, argument = pi/2)",
+        "expected": "[1] 1.224647e-16+2i\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "as.complex",
+      "is.complex"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "vectors"
+    ]
+  }
+]

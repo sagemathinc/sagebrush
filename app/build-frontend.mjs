@@ -47,7 +47,7 @@ if (!checkOnly) {
   cpSync(join(src, "board"), join(out, "board"), { recursive: true });
   cpSync(join(src, "sagebrush-notebook.js"), join(out, "sagebrush-notebook.js"));
   // (the other modes' documentation indexes, for the notebook's search box, where built)
-  for (const f of ["docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json"]) if (existsSync(join(src, f))) cpSync(join(src, f), join(out, f));
+  for (const f of ["docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", "docs-index-r.json"]) if (existsSync(join(src, f))) cpSync(join(src, f), join(out, f));
   // the examples gallery (app/build-examples.ts: its pages and catalog, as the site's, in app/dist/examples/), so
   // File > Examples… opens the gallery's panel here too: the only list of examples, in every context
   const ex = spawnSync("bun", [join(here, "build-examples.ts"), out], { stdio: "inherit" });

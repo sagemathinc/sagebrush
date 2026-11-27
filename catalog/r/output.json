@@ -1,0 +1,134 @@
+[
+  {
+    "name": "print",
+    "kind": "function",
+    "signature": "(x, digits = NULL, ...)",
+    "summary": "Prints a value as the prompt shows it and returns it invisibly.",
+    "doc": "`digits` (1 to 22) is the number of significant digits for this call, overriding options(digits).",
+    "examples": [
+      {
+        "code": "print(c(1.123456789, 2))",
+        "expected": "[1] 1.123457 2.000000\n"
+      },
+      {
+        "code": "print(1/3, digits = 3)",
+        "expected": "[1] 0.333\n"
+      },
+      {
+        "code": "x <- print(2); x",
+        "expected": "[1] 2\n[1] 2\n"
+      }
+    ],
+    "differs": [
+      "Only vectors, NULL and quoted calls print: printing a function is refused.",
+      "Other arguments of print.default, such as quote = FALSE and right =, are accepted but ignored."
+    ],
+    "status": "partial",
+    "see_also": [
+      "cat",
+      "options"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "output"
+    ]
+  },
+  {
+    "name": "cat",
+    "kind": "function",
+    "signature": "(..., sep = \" \")",
+    "summary": "Writes its arguments' elements as plain text, separated by sep, with no newline added.",
+    "doc": "Strings are written without quotes or escapes. Put \"\\n\" at the end to finish the line.",
+    "examples": [
+      {
+        "code": "cat(\"hi\", 3, \"\\n\")",
+        "expected": "hi 3 \n"
+      },
+      {
+        "code": "cat(1:3, sep = \", \"); cat(\"\\n\")",
+        "expected": "1, 2, 3\n"
+      },
+      {
+        "code": "cat(TRUE, NA, 2.5, \"\\n\")",
+        "expected": "TRUE NA 2.5 \n"
+      }
+    ],
+    "differs": [
+      "file =, fill =, labels = and append = are refused.",
+      "sep must be one string: a vector of separators is refused.",
+      "Complex numbers are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "print"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "output"
+    ]
+  },
+  {
+    "name": "invisible",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Returns its argument without the prompt printing it.",
+    "examples": [
+      {
+        "code": "invisible(5)",
+        "expected": ""
+      },
+      {
+        "code": "x <- invisible(5); x",
+        "expected": "[1] 5\n"
+      },
+      {
+        "code": "print(invisible(2))",
+        "expected": "[1] 2\n"
+      }
+    ],
+    "differs": [
+      "invisible() with no argument is an error, where R returns NULL."
+    ],
+    "status": "partial",
+    "see_also": [
+      "print"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "output"
+    ]
+  },
+  {
+    "name": "options",
+    "kind": "function",
+    "signature": "(...)",
+    "summary": "Sets the session's printing options and returns their old values invisibly.",
+    "doc": "`digits` is the number of significant digits printed (1 to 22, default 7); `scipen` biases printing toward fixed notation (positive) or scientific notation (negative).",
+    "examples": [
+      {
+        "code": "options(digits = 3); pi",
+        "expected": "[1] 3.14\n"
+      },
+      {
+        "code": "options(scipen = 100); 1e10",
+        "expected": "[1] 10000000000\n"
+      },
+      {
+        "code": "options(digits = 30)",
+        "expected": "Error in options(digits = 30) : \n  invalid 'digits' parameter, allowed 1...22\n"
+      }
+    ],
+    "differs": [
+      "Only digits and scipen can be set; any other option, an unnamed argument and options() alone (listing them all) are refused.",
+      "The old values it returns can't be printed yet (they are a list)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "print"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "output"
+    ]
+  }
+]

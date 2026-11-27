@@ -233,6 +233,11 @@ try {
   check(/\bsvd\(/.test(svd[0]?.[0]) && svd[0][1] === "partly", "MATLAB's svd is Partly, first: " + JSON.stringify(svd.slice(0, 2)));
   r = await tool({ query: "fir1", language: "matlab" });
   check(/^fir1  \[Not yet\]/m.test(r.text) && r.text.includes("request it: " + ask("MATLAB", "fir1")), "search_docs gives agents fir1's status and its request: " + JSON.stringify(r.text.slice(0, 200)));
+  // (R's functions, which no notebook runs yet, are the agents' search's: marked [R], and an absent one with what to use)
+  r = await tool({ query: "integer division", language: "r" });
+  check(/^x %\/% y  \[R\]  \[Partly\]/m.test(r.text), "search_docs finds R mode's functions, marked [R]: " + JSON.stringify(r.text.slice(0, 200)));
+  r = await tool({ query: "data.frame", language: "r" });
+  check(/^data\.frame\(.*\)  \[R\]  \[Not yet\]\n  instead: Python mode's pandas\.DataFrame/m.test(r.text) && r.text.includes("request it: " + ask("R", "data.frame")), "and one it lacks as Not yet, with what to use instead: " + JSON.stringify(r.text.slice(0, 300)));
   answer = true;
   await ev(`(window.sagebrush.notebook.load({ mode: "python", cells: [] }), 1)`);
   await until(`window.sagebrush.notebook.mode === "python"`);

@@ -1,0 +1,602 @@
+[
+  {
+    "name": "+",
+    "kind": "operator",
+    "signature": "x + y\n+x",
+    "summary": "Adds numbers element by element, recycling the shorter vector; unary + returns its operand.",
+    "doc": "Logical operands count as 0 and 1. Two integers give an integer, and a sum past the integer range is NA with a warning; anything with a double gives a double, anything with a complex number a complex. A length that does not divide the other warns. The result keeps the names of the longer operand (of the first when they are as long). Character operands are an error.",
+    "examples": [
+      {
+        "code": "c(1, 2, 3) + 10",
+        "expected": "[1] 11 12 13\n"
+      },
+      {
+        "code": "1:3 + 1:2",
+        "expected": "[1] 2 4 4\nWarning message:\nIn 1:3 + 1:2 :\n  longer object length is not a multiple of shorter object length\n"
+      },
+      {
+        "code": "2147483647L + 1L",
+        "expected": "[1] NA\nWarning message:\nIn 2147483647L + 1L : NAs produced by integer overflow\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names (matrices, factors, dates) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "-",
+      "*",
+      "/"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "arithmetic"
+    ]
+  },
+  {
+    "name": "-",
+    "kind": "operator",
+    "signature": "x - y\n-x",
+    "summary": "Subtracts element by element, or negates its one operand.",
+    "doc": "The same types and recycling as `+`. Negating a logical gives an integer.",
+    "examples": [
+      {
+        "code": "10 - 1:3",
+        "expected": "[1] 9 8 7\n"
+      },
+      {
+        "code": "-c(a = 1, b = -2)",
+        "expected": " a  b \n-1  2 \n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names (matrices, factors, dates) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "+"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "arithmetic"
+    ]
+  },
+  {
+    "name": "*",
+    "kind": "operator",
+    "signature": "x * y",
+    "summary": "Multiplies element by element, recycling the shorter vector.",
+    "doc": "The same types and recycling as `+`; integer products past the integer range are NA with a warning. This is not the matrix product.",
+    "examples": [
+      {
+        "code": "1:4 * 2",
+        "expected": "[1] 2 4 6 8\n"
+      },
+      {
+        "code": "(1+2i) * (3-1i)",
+        "expected": "[1] 5+5i\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names (matrices, factors, dates) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "+",
+      "/"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "arithmetic"
+    ]
+  },
+  {
+    "name": "/",
+    "kind": "operator",
+    "signature": "x / y",
+    "summary": "Divides element by element; the result is always double (or complex).",
+    "doc": "Division by zero follows IEEE arithmetic: a nonzero number over 0 is Inf or -Inf, and 0/0 is NaN.",
+    "examples": [
+      {
+        "code": "1:6 / 2",
+        "expected": "[1] 0.5 1.0 1.5 2.0 2.5 3.0\n"
+      },
+      {
+        "code": "c(1, -1, 0) / 0",
+        "expected": "[1]  Inf -Inf  NaN\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names (matrices, factors, dates) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "%/%",
+      "%%"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "arithmetic"
+    ]
+  },
+  {
+    "name": "^",
+    "kind": "operator",
+    "signature": "x ^ y",
+    "summary": "Raises each element to a power; the result is double (or complex).",
+    "doc": "`1 ^ y` and `x ^ 0` are 1 even when the other operand is NA or NaN. A negative base with a non-integer power is NaN. Note that `-1 ^ 0.5` parses as `-(1 ^ 0.5)`.",
+    "examples": [
+      {
+        "code": "2 ^ 10",
+        "expected": "[1] 1024\n"
+      },
+      {
+        "code": "c(4, 9) ^ 0.5",
+        "expected": "[1] 2 3\n"
+      },
+      {
+        "code": "(-8) ^ (1/3)",
+        "expected": "[1] NaN\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names (matrices, factors, dates) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "*"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "arithmetic"
+    ]
+  },
+  {
+    "name": "%%",
+    "kind": "operator",
+    "signature": "x %% y",
+    "summary": "The remainder after floored division; it takes the sign of the divisor.",
+    "doc": "For integers, `x %% 0L` is NA; for doubles, `x %% 0` is NaN. Complex operands are an error.",
+    "examples": [
+      {
+        "code": "-7 %% 3",
+        "expected": "[1] 2\n"
+      },
+      {
+        "code": "c(5.5, 7) %% 2",
+        "expected": "[1] 1.5 1.0\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names (matrices, factors, dates) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "%/%"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "arithmetic"
+    ]
+  },
+  {
+    "name": "%/%",
+    "kind": "operator",
+    "signature": "x %/% y",
+    "summary": "Integer division: the quotient rounded down to a whole number.",
+    "doc": "Two integers give an integer (NA for a zero divisor); doubles give a whole-valued double. `(x %/% y) * y + x %% y` gives back x.",
+    "examples": [
+      {
+        "code": "7 %/% 2",
+        "expected": "[1] 3\n"
+      },
+      {
+        "code": "-7 %/% 2",
+        "expected": "[1] -4\n"
+      },
+      {
+        "code": "5L %/% 0L",
+        "expected": "[1] NA\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names (matrices, factors, dates) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "%%",
+      "/"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "arithmetic"
+    ]
+  },
+  {
+    "name": "==",
+    "kind": "operator",
+    "signature": "x == y",
+    "summary": "Tests each pair of elements for equality, giving TRUE, FALSE or NA.",
+    "doc": "Operands are first coerced to a common type (logical, integer, double, complex, then character), so `1 == \"1\"` is TRUE. A comparison with NA or NaN is NA. Recycles like the arithmetic operators.",
+    "examples": [
+      {
+        "code": "1:3 == c(1, 5, 3)",
+        "expected": "[1]  TRUE FALSE  TRUE\n"
+      },
+      {
+        "code": "c(\"a\", \"b\") == \"b\"",
+        "expected": "[1] FALSE  TRUE\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names (factors, dates, matrices) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "!=",
+      "<"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "comparison"
+    ]
+  },
+  {
+    "name": "!=",
+    "kind": "operator",
+    "signature": "x != y",
+    "summary": "Tests each pair of elements for inequality, giving TRUE, FALSE or NA.",
+    "examples": [
+      {
+        "code": "c(1, 2, NA) != 2",
+        "expected": "[1]  TRUE FALSE    NA\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names (factors, dates, matrices) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "=="
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "comparison"
+    ]
+  },
+  {
+    "name": "<",
+    "kind": "operator",
+    "signature": "x < y",
+    "summary": "Tests whether each element is less than the other operand's, numerically or in string order.",
+    "doc": "Strings compare in a collation that ignores case first (\"a\" sorts before \"B\"). Complex numbers have no order and are an error.",
+    "examples": [
+      {
+        "code": "c(1, 5, 3) < 3",
+        "expected": "[1]  TRUE FALSE FALSE\n"
+      },
+      {
+        "code": "\"apple\" < \"Banana\"",
+        "expected": "[1] TRUE\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names (factors, dates, matrices) are refused.",
+      "String collation follows a fixed case-insensitive-first rule, not the session's locale."
+    ],
+    "status": "partial",
+    "see_also": [
+      ">",
+      "<="
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "comparison"
+    ]
+  },
+  {
+    "name": ">",
+    "kind": "operator",
+    "signature": "x > y",
+    "summary": "Tests whether each element is greater than the other operand's.",
+    "examples": [
+      {
+        "code": "c(1, NA, 3) > 2",
+        "expected": "[1] FALSE    NA  TRUE\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names (factors, dates, matrices) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "<",
+      ">="
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "comparison"
+    ]
+  },
+  {
+    "name": "<=",
+    "kind": "operator",
+    "signature": "x <= y",
+    "summary": "Tests whether each element is less than or equal to the other operand's.",
+    "examples": [
+      {
+        "code": "1:5 <= 3",
+        "expected": "[1]  TRUE  TRUE  TRUE FALSE FALSE\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names (factors, dates, matrices) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "<"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "comparison"
+    ]
+  },
+  {
+    "name": ">=",
+    "kind": "operator",
+    "signature": "x >= y",
+    "summary": "Tests whether each element is greater than or equal to the other operand's.",
+    "examples": [
+      {
+        "code": "c(2.5, 3, 3.5) >= 3",
+        "expected": "[1] FALSE  TRUE  TRUE\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names (factors, dates, matrices) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      ">"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "comparison"
+    ]
+  },
+  {
+    "name": "!",
+    "kind": "operator",
+    "signature": "!x",
+    "summary": "Logical negation of each element; numbers count as TRUE unless zero.",
+    "examples": [
+      {
+        "code": "!c(TRUE, FALSE, NA)",
+        "expected": "[1] FALSE  TRUE    NA\n"
+      },
+      {
+        "code": "!0:2",
+        "expected": "[1]  TRUE FALSE FALSE\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "&",
+      "|"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "logic"
+    ]
+  },
+  {
+    "name": "&",
+    "kind": "operator",
+    "signature": "x & y",
+    "summary": "Element-wise logical AND, with NA where the answer is unknown.",
+    "doc": "FALSE & NA is FALSE, TRUE & NA is NA. Both operands are always evaluated; for a single condition use `&&`.",
+    "examples": [
+      {
+        "code": "c(TRUE, NA, FALSE) & c(TRUE, TRUE, NA)",
+        "expected": "[1]  TRUE    NA FALSE\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "&&",
+      "|"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "logic"
+    ]
+  },
+  {
+    "name": "|",
+    "kind": "operator",
+    "signature": "x | y",
+    "summary": "Element-wise logical OR, with NA where the answer is unknown.",
+    "examples": [
+      {
+        "code": "c(TRUE, FALSE, NA) | c(FALSE, FALSE, FALSE)",
+        "expected": "[1]  TRUE FALSE    NA\n"
+      }
+    ],
+    "differs": [
+      "Operands with attributes other than names are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "||",
+      "&"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "logic"
+    ]
+  },
+  {
+    "name": "&&",
+    "kind": "operator",
+    "signature": "x && y",
+    "summary": "Scalar AND that stops early: y is evaluated only when x is not FALSE.",
+    "doc": "Each operand must be a single logical or number; a longer one is an error.",
+    "examples": [
+      {
+        "code": "TRUE && NA",
+        "expected": "[1] NA\n"
+      },
+      {
+        "code": "FALSE && undefined_name",
+        "expected": "[1] FALSE\n"
+      },
+      {
+        "code": "c(TRUE, FALSE) && TRUE",
+        "expected": "Error in c(TRUE, FALSE) && TRUE : \n  'length = 2' in coercion to 'logical(1)'\n"
+      }
+    ],
+    "differs": [
+      "A zero-length operand, or a second operand that is a string or another non-numeric type, is refused instead of giving R's error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "&",
+      "||"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "logic"
+    ]
+  },
+  {
+    "name": "||",
+    "kind": "operator",
+    "signature": "x || y",
+    "summary": "Scalar OR that stops early: y is evaluated only when x is not TRUE.",
+    "examples": [
+      {
+        "code": "FALSE || TRUE",
+        "expected": "[1] TRUE\n"
+      },
+      {
+        "code": "TRUE || undefined_name",
+        "expected": "[1] TRUE\n"
+      },
+      {
+        "code": "NA || TRUE",
+        "expected": "[1] TRUE\n"
+      }
+    ],
+    "differs": [
+      "A zero-length operand, or a second operand that is a string or another non-numeric type, is refused instead of giving R's error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "|",
+      "&&"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "logic"
+    ]
+  },
+  {
+    "name": ":",
+    "kind": "operator",
+    "signature": "from:to",
+    "summary": "The sequence from `from` to `to` in steps of 1 (or -1); integer when `from` is a whole number.",
+    "doc": "Only the first element of each end is used (with a warning for longer ones). An NA end, or an infinite one, is an error.",
+    "examples": [
+      {
+        "code": "1:5",
+        "expected": "[1] 1 2 3 4 5\n"
+      },
+      {
+        "code": "5:1",
+        "expected": "[1] 5 4 3 2 1\n"
+      },
+      {
+        "code": "1.5:4",
+        "expected": "[1] 1.5 2.5 3.5\n"
+      }
+    ],
+    "differs": [
+      "A zero-length end is refused instead of giving R's error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "c"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "vectors"
+    ]
+  },
+  {
+    "name": "[",
+    "kind": "operator",
+    "signature": "x[i]",
+    "summary": "Selects elements of a vector by position, negative position, name or logical mask.",
+    "doc": "Positions past the end and NA give NA; a logical index is recycled; `x[]` is all of x. Names are kept.",
+    "examples": [
+      {
+        "code": "x <- c(10, 20, 30); x[2]",
+        "expected": "[1] 20\n"
+      },
+      {
+        "code": "x <- c(10, 20, 30); x[-1]",
+        "expected": "[1] 20 30\n"
+      },
+      {
+        "code": "x <- c(a = 1, b = 2); x[c(\"b\", \"z\")]",
+        "expected": "   b <NA> \n   2   NA \n"
+      },
+      {
+        "code": "x <- 1:5; x[x > 2]",
+        "expected": "[1] 3 4 5\n"
+      }
+    ],
+    "differs": [
+      "Only vectors with one index: matrices, lists, data frames and the drop = and exact = arguments are not supported yet.",
+      "Assigning into a selection (x[i] <- value) is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "$",
+      "names"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "indexing"
+    ]
+  },
+  {
+    "name": "$",
+    "kind": "operator",
+    "signature": "x$name",
+    "summary": "Extracts a named component of a list or environment; on an atomic vector it is an error.",
+    "examples": [
+      {
+        "code": "x <- c(a = 1, b = 2); x$a",
+        "expected": "Error in x$a : $ operator is invalid for atomic vectors\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's R has no lists or environments yet, so x$name is always the error for atomic vectors."
+    ],
+    "status": "partial",
+    "see_also": [
+      "["
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "indexing"
+    ]
+  }
+]

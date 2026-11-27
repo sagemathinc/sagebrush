@@ -223,6 +223,7 @@ test("docsearch: the real system's names, after the documented results", async (
   assert.equal(web.findArea(order([["bb", "Matrix sums"], ["aa", "Matrix tools"]]), "matrix")?.id, "bb");
   // (stop words in the query are ignored, so a query mixing them with an area's words finds it)
   assert.deepEqual(["the linear algebra", "elliptic curves and", "number of the theory"].map(area), ["linear-algebra", "elliptic-curves", "number-theory"]);
-  // (the page's languages each have a file, and nothing else)
-  assert.deepEqual(Object.keys(web.DOC_UPSTREAM).sort(), Object.keys(web.DOC_INDEX).sort());
+  // (the page's languages each have a file, and nothing else; R's index has none yet: its list, catalog/rill, waits
+  // for an R notebook, web/upstream-names.mts UPSTREAM_MODES)
+  assert.deepEqual(Object.keys(web.DOC_UPSTREAM).sort(), Object.keys(web.DOC_INDEX).filter((l) => l !== "r").sort());
 });

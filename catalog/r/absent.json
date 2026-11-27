@@ -1,0 +1,316 @@
+[
+  {
+    "name": "sum",
+    "kind": "function",
+    "signature": "(..., na.rm = FALSE)",
+    "summary": "The sum of all the values in its arguments.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Python mode's sum() or numpy.sum",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
+    "name": "mean",
+    "kind": "function",
+    "signature": "(x, ...)",
+    "summary": "The arithmetic mean of a vector.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Python mode's numpy.mean or statistics.mean",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
+    "name": "seq",
+    "kind": "function",
+    "signature": "(from, to, by, length.out)",
+    "summary": "A regular sequence with a given step or length.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "the : operator for steps of 1, scaled with * and +: (0:4) * 0.5",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "vectors"
+    ]
+  },
+  {
+    "name": "rep",
+    "kind": "function",
+    "signature": "(x, times, each, length.out)",
+    "summary": "Repeats the elements of a vector.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "c() with the value written out, or Python mode's numpy.repeat and numpy.tile",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "vectors"
+    ]
+  },
+  {
+    "name": "paste",
+    "kind": "function",
+    "signature": "(..., sep = \" \", collapse = NULL)",
+    "summary": "Joins strings element by element, optionally collapsing them into one.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "cat() with sep = for output; Python mode's str.join for strings",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "strings"
+    ]
+  },
+  {
+    "name": "sqrt",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The square root of each element.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "x ^ 0.5",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "arithmetic"
+    ]
+  },
+  {
+    "name": "matrix",
+    "kind": "function",
+    "signature": "(data, nrow, ncol, byrow = FALSE)",
+    "summary": "Arranges a vector into a matrix.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "MATLAB mode's matrices, or Python mode's numpy.array",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "list",
+    "kind": "function",
+    "signature": "(...)",
+    "summary": "A list: a vector whose elements may be of any type.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "separate variables, or a named vector when the values share a type",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "lists"
+    ]
+  },
+  {
+    "name": "data.frame",
+    "kind": "function",
+    "signature": "(..., stringsAsFactors = FALSE)",
+    "summary": "A table of columns of equal length, one variable per column.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Python mode's pandas.DataFrame",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "data frames"
+    ]
+  },
+  {
+    "name": "lapply",
+    "kind": "function",
+    "signature": "(X, FUN, ...)",
+    "summary": "Applies a function to each element of a vector or list, giving a list.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "vectorized operators on the whole vector, or a list comprehension in Python mode",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "functional"
+    ]
+  },
+  {
+    "name": "sapply",
+    "kind": "function",
+    "signature": "(X, FUN, ...)",
+    "summary": "Applies a function to each element and simplifies the results to a vector or matrix.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "vectorized operators on the whole vector, or a list comprehension in Python mode",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "functional"
+    ]
+  },
+  {
+    "name": "vapply",
+    "kind": "function",
+    "signature": "(X, FUN, FUN.VALUE, ...)",
+    "summary": "Applies a function to each element, checking each result against a template.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "vectorized operators on the whole vector, or a list comprehension in Python mode",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "functional"
+    ]
+  },
+  {
+    "name": "apply",
+    "kind": "function",
+    "signature": "(X, MARGIN, FUN, ...)",
+    "summary": "Applies a function over the rows or columns of a matrix.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Python mode's numpy functions with axis =",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "functional"
+    ]
+  },
+  {
+    "name": "mapply",
+    "kind": "function",
+    "signature": "(FUN, ..., MoreArgs = NULL)",
+    "summary": "Applies a function to the elements of several vectors in parallel.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "vectorized operators, which already work element by element",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "functional"
+    ]
+  },
+  {
+    "name": "lm",
+    "kind": "function",
+    "signature": "(formula, data, ...)",
+    "summary": "Fits a linear model by least squares.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Python mode's numpy.linalg.lstsq, or statsmodels-style fitting with numpy",
+    "upstream": "stats::lm",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
+    "name": "glm",
+    "kind": "function",
+    "signature": "(formula, family = gaussian, data, ...)",
+    "summary": "Fits a generalized linear model.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Python mode's scikit-learn LogisticRegression or numpy",
+    "upstream": "stats::glm",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
+    "name": "plot",
+    "kind": "function",
+    "signature": "(x, y, ...)",
+    "summary": "Draws a scatter or line plot of its arguments.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Python mode's matplotlib.pyplot.plot, or MATLAB mode's plot",
+    "upstream": "base::plot",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "graphics"
+    ]
+  },
+  {
+    "name": "hist",
+    "kind": "function",
+    "signature": "(x, breaks = \"Sturges\", ...)",
+    "summary": "Draws a histogram of a numeric vector.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Python mode's matplotlib.pyplot.hist",
+    "upstream": "graphics::hist",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "graphics"
+    ]
+  },
+  {
+    "name": "rnorm",
+    "kind": "function",
+    "signature": "(n, mean = 0, sd = 1)",
+    "summary": "Random numbers from a normal distribution.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Python mode's numpy.random.default_rng().normal",
+    "upstream": "stats::rnorm",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "random numbers"
+    ]
+  },
+  {
+    "name": "read.csv",
+    "kind": "function",
+    "signature": "(file, header = TRUE, sep = \",\", ...)",
+    "summary": "Reads a CSV file into a data frame.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Python mode's pandas.read_csv or csv module",
+    "upstream": "utils::read.csv",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "%in%",
+    "kind": "operator",
+    "signature": "x %in% table",
+    "summary": "TRUE for each element of x that occurs in table.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "x == value for one value, combined with |",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "vectors"
+    ]
+  },
+  {
+    "name": "[[",
+    "kind": "operator",
+    "signature": "x[[i]]",
+    "summary": "Extracts a single element of a vector or list.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "x[i] with one position or name",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "indexing"
+    ]
+  }
+]

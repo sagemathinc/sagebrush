@@ -1,0 +1,491 @@
+[
+  {
+    "name": "as.logical",
+    "kind": "function",
+    "signature": "(x, ...)",
+    "summary": "Converts to logical: numbers are TRUE unless zero, and strings such as \"TRUE\", \"T\", \"false\" are read.",
+    "doc": "A string that is not one of R's spellings of TRUE or FALSE gives NA. Names are dropped.",
+    "examples": [
+      {
+        "code": "as.logical(0:2)",
+        "expected": "[1] FALSE  TRUE  TRUE\n"
+      },
+      {
+        "code": "as.logical(c(\"TRUE\", \"yes\", \"T\", \"false\"))",
+        "expected": "[1]  TRUE    NA  TRUE FALSE\n"
+      }
+    ],
+    "differs": [
+      "Only atomic vectors: lists, factors and raw vectors are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "is.logical"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "as.integer",
+    "kind": "function",
+    "signature": "(x, ...)",
+    "summary": "Converts to integer, truncating doubles toward zero; out-of-range values and unreadable strings become NA.",
+    "examples": [
+      {
+        "code": "as.integer(c(2.7, -2.7))",
+        "expected": "[1]  2 -2\n"
+      },
+      {
+        "code": "as.integer(\"12\")",
+        "expected": "[1] 12\n"
+      },
+      {
+        "code": "as.integer(\"x\")",
+        "expected": "[1] NA\nWarning message:\nNAs introduced by coercion \n"
+      }
+    ],
+    "differs": [
+      "Only atomic vectors: lists, factors and raw vectors are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "is.integer"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "as.numeric",
+    "aliases": [
+      "as.double"
+    ],
+    "kind": "function",
+    "signature": "(x, ...)",
+    "summary": "Converts to double; strings are parsed as numbers and those that can't be become NA with a warning.",
+    "doc": "`as.double()` is the same function. Surrounding spaces in a string are allowed. Names are dropped.",
+    "examples": [
+      {
+        "code": "as.numeric(\"3.5\")",
+        "expected": "[1] 3.5\n"
+      },
+      {
+        "code": "as.numeric(c(\"1e3\", \" 2 \", \"abc\"))",
+        "expected": "[1] 1000    2   NA\nWarning message:\nNAs introduced by coercion \n"
+      }
+    ],
+    "differs": [
+      "Only atomic vectors: lists, factors and raw vectors are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "is.numeric"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "as.character",
+    "kind": "function",
+    "signature": "(x, ...)",
+    "summary": "Converts to strings; doubles are written with up to 15 significant digits.",
+    "examples": [
+      {
+        "code": "as.character(c(1, 2.5, 1e6))",
+        "expected": "[1] \"1\"     \"2.5\"   \"1e+06\"\n"
+      },
+      {
+        "code": "as.character(1/3)",
+        "expected": "[1] \"0.333333333333333\"\n"
+      },
+      {
+        "code": "as.character(TRUE)",
+        "expected": "[1] \"TRUE\"\n"
+      }
+    ],
+    "differs": [
+      "Only atomic vectors: lists, factors and raw vectors are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "is.character"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "as.complex",
+    "kind": "function",
+    "signature": "(x, ...)",
+    "summary": "Converts to complex numbers with a zero imaginary part.",
+    "examples": [
+      {
+        "code": "as.complex(2)",
+        "expected": "[1] 2+0i\n"
+      },
+      {
+        "code": "as.complex(c(TRUE, NA))",
+        "expected": "[1] 1+0i   NA\n"
+      }
+    ],
+    "differs": [
+      "Converting strings to complex numbers (as.complex(\"1+2i\")) is refused.",
+      "Only atomic vectors: lists and raw vectors are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "complex"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "is.numeric",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "TRUE for an integer or double vector, FALSE otherwise.",
+    "examples": [
+      {
+        "code": "is.numeric(1L)",
+        "expected": "[1] TRUE\n"
+      },
+      {
+        "code": "is.numeric(\"1\")",
+        "expected": "[1] FALSE\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "as.numeric"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "is.character",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "TRUE for a character vector.",
+    "examples": [
+      {
+        "code": "is.character(\"a\")",
+        "expected": "[1] TRUE\n"
+      },
+      {
+        "code": "is.character(1)",
+        "expected": "[1] FALSE\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "as.character"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "is.logical",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "TRUE for a logical vector (NA alone is logical).",
+    "examples": [
+      {
+        "code": "is.logical(NA)",
+        "expected": "[1] TRUE\n"
+      },
+      {
+        "code": "is.logical(0)",
+        "expected": "[1] FALSE\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "as.logical"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "is.integer",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "TRUE for an integer vector; numbers typed without L are doubles.",
+    "examples": [
+      {
+        "code": "is.integer(1)",
+        "expected": "[1] FALSE\n"
+      },
+      {
+        "code": "is.integer(1L)",
+        "expected": "[1] TRUE\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "as.integer"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "is.double",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "TRUE for a double vector.",
+    "examples": [
+      {
+        "code": "is.double(1)",
+        "expected": "[1] TRUE\n"
+      },
+      {
+        "code": "is.double(1:2)",
+        "expected": "[1] FALSE\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "is.complex",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "TRUE for a complex vector.",
+    "examples": [
+      {
+        "code": "is.complex(1i)",
+        "expected": "[1] TRUE\n"
+      },
+      {
+        "code": "is.complex(1)",
+        "expected": "[1] FALSE\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "as.complex"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "is.null",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "TRUE only for NULL.",
+    "examples": [
+      {
+        "code": "is.null(NULL)",
+        "expected": "[1] TRUE\n"
+      },
+      {
+        "code": "is.null(c())",
+        "expected": "[1] TRUE\n"
+      },
+      {
+        "code": "is.null(0)",
+        "expected": "[1] FALSE\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "is.na",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Marks each element that is missing (NA), counting NaN as missing too.",
+    "doc": "Keeps the names of x. is.na(NULL) is logical(0).",
+    "examples": [
+      {
+        "code": "is.na(c(1, NA, NaN))",
+        "expected": "[1] FALSE  TRUE  TRUE\n"
+      },
+      {
+        "code": "is.na(c(a = NA, b = 2))",
+        "expected": "    a     b \n TRUE FALSE \n"
+      }
+    ],
+    "differs": [
+      "Only atomic vectors and NULL: lists are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "is.nan"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "is.nan",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Marks each element that is NaN; NA is not NaN.",
+    "examples": [
+      {
+        "code": "is.nan(c(1, NA, NaN))",
+        "expected": "[1] FALSE FALSE  TRUE\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "is.na"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "is.finite",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Marks each element that is neither infinite nor missing.",
+    "examples": [
+      {
+        "code": "is.finite(c(1, Inf, NA, -2))",
+        "expected": "[1]  TRUE FALSE FALSE  TRUE\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "is.infinite"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "is.infinite",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Marks each element that is Inf or -Inf.",
+    "examples": [
+      {
+        "code": "is.infinite(c(1, -Inf, NA))",
+        "expected": "[1] FALSE  TRUE FALSE\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "is.finite"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "is.vector",
+    "kind": "function",
+    "signature": "(x, mode = \"any\")",
+    "summary": "TRUE for a vector with no attributes but names, optionally of a given mode.",
+    "examples": [
+      {
+        "code": "is.vector(1:3)",
+        "expected": "[1] TRUE\n"
+      },
+      {
+        "code": "is.vector(1:3, mode = \"character\")",
+        "expected": "[1] FALSE\n"
+      },
+      {
+        "code": "is.vector(quote(x))",
+        "expected": "[1] FALSE\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's R has no lists, so mode = \"list\" is always FALSE."
+    ],
+    "status": "partial",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "raw",
+    "kind": "function",
+    "signature": "(length = 0)",
+    "summary": "A vector of raw bytes; raw vectors are not supported yet.",
+    "examples": [
+      {
+        "code": "raw(2)",
+        "expected": "Error: Sagebrush's R doesn't support raw vectors yet\n"
+      }
+    ],
+    "differs": [
+      "Raw vectors are not implemented: the call is refused."
+    ],
+    "status": "stub-error",
+    "alternative": "integer vectors with values 0 to 255",
+    "see_also": [
+      "as.raw"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  },
+  {
+    "name": "as.raw",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Converts to raw bytes; raw vectors are not supported yet.",
+    "examples": [
+      {
+        "code": "as.raw(255)",
+        "expected": "Error: Sagebrush's R doesn't support raw vectors yet\n"
+      }
+    ],
+    "differs": [
+      "Raw vectors are not implemented: the call is refused."
+    ],
+    "status": "stub-error",
+    "alternative": "as.integer, keeping values from 0 to 255",
+    "see_also": [
+      "raw"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "types"
+    ]
+  }
+]

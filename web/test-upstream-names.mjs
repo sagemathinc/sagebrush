@@ -193,7 +193,8 @@ const LAZY = literal("LAZY"), SHELL = literal("SHELL");
 ok(files.every((f) => LAZY.includes(f)) && !SHELL.some((p) => p.startsWith("docs-")), "the files are LAZY (kept once used), not in the shell every visitor downloads");
 const inv = JSON.parse(readFileSync(dist("offline-inventory.json"), "utf8"));
 const docs = inv.items.find((it) => it.id === "docs");
-ok(docs?.files === 4 + files.length, `the "docs" offline item holds the indexes and the files: ${docs?.files} files`);
+// (five indexes: Sage's, Python's, MATLAB's, Magma's and R's)
+ok(docs?.files === 5 + files.length, `the "docs" offline item holds the indexes and the files: ${docs?.files} files`);
 
 // the names stay out: the CLI bundle (the npm package's sagebrush.cjs), the Python package, the app and the indexes
 // (names only the files have, and a list's own header; the CLI's page, index.html, names the files, not their names)

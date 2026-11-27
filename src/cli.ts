@@ -79,7 +79,7 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            search the documentation of every function (name, signature,
            docstring): what Sagebrush can do; obj? in a session shows one.
            --mode: that language's functions (default: Sage's library,
-           which Python mode imports too)
+           which Python mode imports too; --mode r: R mode's)
   --install-jupyter-kernel [--user | --sys-prefix | --prefix DIR] [--mode sage|python|magma|matlab|all]
                            [--figures auto|svg|png|both]
            register Sagebrush as a Jupyter kernel (no Python needed); --figures:

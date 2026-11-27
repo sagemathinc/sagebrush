@@ -8,9 +8,10 @@ method of the Sage library, its signature and its docstring.
                                          default) the Sage library; python
                                          Python mode's numpy, scipy and
                                          standard library (lib/_python_docsearch.py);
-                                         magma and matlab the functions those
+                                         magma, matlab and r the functions those
                                          modes bind (lib/_magma_docsearch.py,
-                                         lib/_matlab_docsearch.py)
+                                         lib/_matlab_docsearch.py,
+                                         lib/_rill_docsearch.py)
     sagebrush -m _pyjs_docsearch --index the index as JSON (sagebrush.space and
                                          the MCP server's search_docs tool)
 
@@ -33,10 +34,10 @@ _INDEX = None
 _OTHER = {}  # mode -> its index
 
 # --mode: the language whose functions are searched, and its index's module
-MODES = {"sage": None, "python": "_python_docsearch", "magma": "_magma_docsearch", "matlab": "_matlab_docsearch"}
+MODES = {"sage": None, "python": "_python_docsearch", "magma": "_magma_docsearch", "matlab": "_matlab_docsearch", "r": "_rill_docsearch"}
 
 
-MODE_TITLES = {None: "Sage", "sage": "Sage", "python": "Python", "magma": "Magma", "matlab": "MATLAB"}
+MODE_TITLES = {None: "Sage", "sage": "Sage", "python": "Python", "magma": "Magma", "matlab": "MATLAB", "r": "R"}
 
 
 def request_url(mode, name):
@@ -148,7 +149,7 @@ def index_for(mode=None):
         try:
             module = __import__(MODES[mode])
         except ImportError:
-            # (the CPython package has no Magma or MATLAB index)
+            # (the CPython package has no Magma, MATLAB or R index)
             raise ValueError("this installation has no %s index" % mode)
         _OTHER[mode] = module.build_index()
     return _OTHER[mode]
@@ -237,7 +238,7 @@ def search(query, limit=20, mode=None):
 
 
 # (each mode's prompt and continuation, for an example's code)
-PROMPTS = {None: ("sage: ", "....:"), "sage": ("sage: ", "....:"), "python": (">>> ", "..."), "matlab": (">> ", None), "magma": ("> ", None)}
+PROMPTS = {None: ("sage: ", "....:"), "sage": ("sage: ", "....:"), "python": (">>> ", "..."), "matlab": (">> ", None), "magma": ("> ", None), "r": ("> ", None)}
 
 
 def prompted(code, first=">>> ", cont="..."):

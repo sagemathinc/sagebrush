@@ -1,0 +1,336 @@
+[
+  {
+    "name": "<-",
+    "kind": "operator",
+    "signature": "name <- value\nvalue -> name",
+    "summary": "Assigns a value to a variable; the value is returned invisibly.",
+    "doc": "The target may be a name or a single string. Wrap the assignment in parentheses to print the value.",
+    "examples": [
+      {
+        "code": "x <- c(1, 2); x",
+        "expected": "[1] 1 2\n"
+      },
+      {
+        "code": "(y <- 5)",
+        "expected": "[1] 5\n"
+      },
+      {
+        "code": "1 -> z; z",
+        "expected": "[1] 1\n"
+      }
+    ],
+    "differs": [
+      "Replacement forms such as x[i] <- v, names(x) <- v and length(x) <- n are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "=",
+      "<<-"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "language"
+    ]
+  },
+  {
+    "name": "=",
+    "kind": "operator",
+    "signature": "name = value",
+    "summary": "Assigns a value to a variable at the top level, like <-.",
+    "examples": [
+      {
+        "code": "x = y = 2; x",
+        "expected": "[1] 2\n"
+      }
+    ],
+    "differs": [
+      "Replacement forms such as x[i] = v are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "<-"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "language"
+    ]
+  },
+  {
+    "name": "<<-",
+    "kind": "operator",
+    "signature": "name <<- value",
+    "summary": "Assigns in an enclosing environment; at the top level it sets a global variable.",
+    "examples": [
+      {
+        "code": "x <- 1; x <<- 2; x",
+        "expected": "[1] 2\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's R has no functions yet, so there is only the global environment to assign in.",
+      "Replacement forms such as x[i] <<- v are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "<-"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "language"
+    ]
+  },
+  {
+    "name": "(",
+    "kind": "operator",
+    "signature": "(expr)",
+    "summary": "Groups an expression; its value is printed even when the expression is invisible.",
+    "examples": [
+      {
+        "code": "(x <- 3)",
+        "expected": "[1] 3\n"
+      },
+      {
+        "code": "(1 + 2) * 3",
+        "expected": "[1] 9\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "{"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "language"
+    ]
+  },
+  {
+    "name": "{",
+    "kind": "operator",
+    "signature": "{ expr1; expr2; ... }",
+    "summary": "Evaluates expressions in turn and returns the value of the last one (NULL when empty).",
+    "examples": [
+      {
+        "code": "{x <- 1; x + 1}",
+        "expected": "[1] 2\n"
+      },
+      {
+        "code": "{}",
+        "expected": "NULL\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "("
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "language"
+    ]
+  },
+  {
+    "name": "quote",
+    "kind": "function",
+    "signature": "(expr)",
+    "summary": "Returns its argument unevaluated, as a call or a name.",
+    "examples": [
+      {
+        "code": "quote(x + y * 2)",
+        "expected": "x + y * 2\n"
+      },
+      {
+        "code": "quote(f(a, b = 1))",
+        "expected": "f(a, b = 1)\n"
+      }
+    ],
+    "differs": [
+      "Calls and names can be printed but not yet taken apart, evaluated or combined (eval, length of a call, c() of a call are refused)."
+    ],
+    "status": "partial",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "language"
+    ]
+  },
+  {
+    "name": "if",
+    "kind": "keyword",
+    "signature": "if (cond) expr\nif (cond) expr else alt",
+    "summary": "Evaluates one branch or the other depending on a single TRUE or FALSE condition.",
+    "examples": [
+      {
+        "code": "if (TRUE) 1",
+        "expected": "Error: Sagebrush's R doesn't support 'if' yet\n"
+      }
+    ],
+    "differs": [
+      "Not implemented yet: control flow and functions are planned for R mode."
+    ],
+    "status": "stub-error",
+    "alternative": "an element-wise choice with logical indexing, x[cond]",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "control flow"
+    ]
+  },
+  {
+    "name": "for",
+    "kind": "keyword",
+    "signature": "for (var in seq) expr",
+    "summary": "Runs a body once for each element of a vector, binding a loop variable.",
+    "examples": [
+      {
+        "code": "for (i in 1:3) print(i)",
+        "expected": "Error: Sagebrush's R doesn't support 'for' yet\n"
+      }
+    ],
+    "differs": [
+      "Not implemented yet: control flow and functions are planned for R mode."
+    ],
+    "status": "stub-error",
+    "alternative": "vectorized arithmetic on the whole vector, such as (1:3)^2",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "control flow"
+    ]
+  },
+  {
+    "name": "while",
+    "kind": "keyword",
+    "signature": "while (cond) expr",
+    "summary": "Repeats a body as long as a condition stays TRUE.",
+    "examples": [
+      {
+        "code": "while (FALSE) 1",
+        "expected": "Error: Sagebrush's R doesn't support 'while' yet\n"
+      }
+    ],
+    "differs": [
+      "Not implemented yet: control flow and functions are planned for R mode."
+    ],
+    "status": "stub-error",
+    "alternative": "vectorized arithmetic on a whole vector",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "control flow"
+    ]
+  },
+  {
+    "name": "repeat",
+    "kind": "keyword",
+    "signature": "repeat expr",
+    "summary": "Repeats a body until break is called inside it.",
+    "examples": [
+      {
+        "code": "repeat break",
+        "expected": "Error: Sagebrush's R doesn't support 'repeat' yet\n"
+      }
+    ],
+    "differs": [
+      "Not implemented yet: control flow and functions are planned for R mode."
+    ],
+    "status": "stub-error",
+    "alternative": "vectorized arithmetic on a whole vector",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "control flow"
+    ]
+  },
+  {
+    "name": "function",
+    "kind": "keyword",
+    "signature": "function(args) body",
+    "summary": "Creates a function with the given formal arguments and body.",
+    "examples": [
+      {
+        "code": "f <- function(x) x + 1",
+        "expected": "Error: Sagebrush's R doesn't support 'function' yet\n"
+      }
+    ],
+    "differs": [
+      "Not implemented yet: control flow and functions are planned for R mode."
+    ],
+    "status": "stub-error",
+    "alternative": "a top-level expression with variables, re-run with new values",
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "functions"
+    ]
+  },
+  {
+    "name": "pi",
+    "kind": "constant",
+    "signature": "",
+    "summary": "The ratio of a circle's circumference to its diameter, as a double.",
+    "examples": [
+      {
+        "code": "pi",
+        "expected": "[1] 3.141593\n"
+      },
+      {
+        "code": "print(pi, digits = 10)",
+        "expected": "[1] 3.141592654\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "print"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "constants"
+    ]
+  },
+  {
+    "name": "T",
+    "kind": "constant",
+    "signature": "",
+    "summary": "A variable that holds TRUE by default; unlike the literal TRUE it can be reassigned.",
+    "examples": [
+      {
+        "code": "T",
+        "expected": "[1] TRUE\n"
+      },
+      {
+        "code": "T <- 0; T",
+        "expected": "[1] 0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "F"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "constants"
+    ]
+  },
+  {
+    "name": "F",
+    "kind": "constant",
+    "signature": "",
+    "summary": "A variable that holds FALSE by default; unlike the literal FALSE it can be reassigned.",
+    "examples": [
+      {
+        "code": "F",
+        "expected": "[1] FALSE\n"
+      },
+      {
+        "code": "c(T, F)",
+        "expected": "[1]  TRUE FALSE\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "T"
+    ],
+    "upstream_version": "R 4.5.3",
+    "tags": [
+      "constants"
+    ]
+  }
+]

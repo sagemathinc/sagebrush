@@ -7,15 +7,18 @@
 // - MATLAB's: its built-ins (docs-index-matlab.json, lib/_matlab_docsearch.py).
 // - Magma's: the intrinsics Magma mode binds (docs-index-magma.json,
 //   lib/_magma_docsearch.py).
+// - R's: the functions R mode has, its catalog (docs-index-r.json,
+//   lib/_rill_docsearch.py).
 // - Python's: numpy, scipy and the standard library as Sagebrush has them
 //   (docs-index-python.json, lib/_python_docsearch.py).
 // Ranked as lib/_pyjs_docsearch.py ranks: every word must match; the name
 // counts most.  A language without an index has none (null).
 
 /** Each language's index, a file at the site's root. */
-export const DOC_INDEX: Record<string, string> = { sage: "docs-index.json", python: "docs-index-python.json", matlab: "docs-index-matlab.json", magma: "docs-index-magma.json" };
+export const DOC_INDEX: Record<string, string> = { sage: "docs-index.json", python: "docs-index-python.json", matlab: "docs-index-matlab.json", magma: "docs-index-magma.json", r: "docs-index-r.json" };
 
-/** Each language's real system's names that its index lacks (web/upstream-names.mts), fetched with its index. */
+/** Each language's real system's names that its index lacks (web/upstream-names.mts), fetched with its index (none
+ * for R's yet: its list waits for an R notebook). */
 export const DOC_UPSTREAM: Record<string, string> = { sage: "docs-upstream-sage.json", python: "docs-upstream-python.json", matlab: "docs-upstream-matlab.json", magma: "docs-upstream-magma.json" };
 
 /** An index entry, as the build writes it (catalog/SCHEMA.md), and what the search reads of it. */
@@ -171,7 +174,7 @@ export function docStatus(e: DocEntry): "works" | "partly" | "not-yet" | null {
 export const STATUS_WORDS = { works: "Works", partly: "Partly", "not-yet": "Not yet" } as const;
 
 /** The languages' names in a request's title and form. */
-export const REQUEST_MODE: Record<string, string> = { sage: "Sage", python: "Python", magma: "Magma", matlab: "MATLAB" };
+export const REQUEST_MODE: Record<string, string> = { sage: "Sage", python: "Python", magma: "Magma", matlab: "MATLAB", r: "R" };
 
 // (as encodeURIComponent, and lib/_pyjs_docsearch.py's request_url, which must give the same bytes)
 const enc = (s: string) => encodeURIComponent(s);
@@ -191,8 +194,8 @@ export function requestUrl(lang: string, name: string): string {
 }
 
 /** The examples of a docstring as code: the sage: lines (with their ....:
- * continuations); for MATLAB's, the lines after its prompt, >>; for Magma's,
- * the lines after its prompt, "> ". */
+ * continuations); for MATLAB's, the lines after its prompt, >>; for Magma's
+ * and R's, the lines after their prompt, "> ". */
 export function docExamples(doc: string, lang: string): string {
   const out: string[] = [];
   for (const line of doc.split("\n")) {
@@ -201,7 +204,7 @@ export function docExamples(doc: string, lang: string): string {
       if (line.startsWith(">> ")) out.push(line.slice(3));
       continue;
     }
-    if (lang === "magma") {
+    if (lang === "magma" || lang === "r") {
       if (t.startsWith("> ")) out.push(t.slice(2));
       continue;
     }

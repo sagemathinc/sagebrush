@@ -6465,6 +6465,30 @@
   "owner": "python (@sagebrush-python)",
   "reason": "CPython's code, no size bound: _compare_digest's TypeError for operands neither two str nor buffers (CPython's message); hmac.py's except clauses for OpenSSL's UnsupportedDigestmodError, unreachable here (no _hashlib)"
  },
+ "lib/_rill_examples.py ::  :: LIMIT = 1 << 20 #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "R mode (the function catalog)",
+  "reason": "R mode's catalog example runner keeps the first megabyte an example prints (as lib/_matlab_examples.py's _Capped does): a tool's display bound, never a user's computation"
+ },
+ "lib/_rill_examples.py :: run.write :: if n[0] < LIMIT: #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "R mode (the function catalog)",
+  "reason": "R mode's catalog example runner keeps the first megabyte an example prints (as lib/_matlab_examples.py's _Capped does): a tool's display bound, never a user's computation"
+ },
+ "lib/_rill_examples.py :: run.write :: s = s[:LIMIT - n[0]] #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "R mode (the function catalog)",
+  "reason": "R mode's catalog example runner keeps the first megabyte an example prints (as lib/_matlab_examples.py's _Capped does): a tool's display bound, never a user's computation"
+ },
  "lib/_sage_combinat.py :: Partitions :: \"\"\"The partitions of n (keywords length, max_part, min_part). #0": {
   "class": "none",
   "owner": "Sage kernel (@sagebrush-sage2)",

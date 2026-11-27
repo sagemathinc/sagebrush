@@ -127,7 +127,7 @@ test("an entry links to the lines of lib/ that implement it, at the commit given
 
 test("catalog coverage is reported per mode", () => {
   const cov = JSON.parse(cli(["-m", "_catalog", "--coverage"]));
-  assert.deepEqual(Object.keys(cov), ["python", "sage", "magma", "matlab"]);
+  assert.deepEqual(Object.keys(cov), ["python", "sage", "magma", "matlab", "r"]);
   assert.ok(cov.python.entries >= 380 && cov.python.with_examples === cov.python.entries - cov.python.absent);
   console.log("catalog coverage: " + JSON.stringify(cov));
 });
@@ -151,6 +151,17 @@ test("Python mode's search index: the catalog's entries whole, then every other 
   // (names other modules define, imported into these, are not theirs)
   assert.equal(by("scipy.integrate.bisect_left"), undefined);
   assert.equal(by("functools.RLock"), undefined);
+});
+
+test("R mode's search index: the catalog's entries, each example after R's prompt; sagebrush --search --mode r finds them", () => {
+  const index = JSON.parse(cli(["-m", "_rill_docsearch", "--index"]));
+  assert.ok(index.length >= 80, "entries: " + index.length);
+  const by = (n: string) => index.find((e: any) => e.name === n);
+  assert.equal(by("%/%").module, "r");
+  assert.match(by("%/%").doc, /\n\nExamples:\n\n> 7 %\/% 2\n\[1\] 3\n/);
+  assert.equal(by("data.frame").status, "absent");
+  const out = cli(["--search", "integer division", "--mode", "r"]);
+  assert.match(out, /^x %\/% y    \[r\]    \[partial\]\n    Integer division: .*\n    > 7 %\/% 2\n    \[1\] 3\n/m, out);
 });
 
 test("the CPython package searches Python mode's index it ships (docs-index-python.json), as made by the CLI", () => {

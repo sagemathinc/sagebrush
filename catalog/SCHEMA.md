@@ -3,8 +3,8 @@
 Every function, class, method or constant an agent can use in a Sagebrush
 mode has one **entry**. The entries are what `sb --search`, the MCP
 `search_docs` tool and the site's search show. CI runs every example on every
-runtime and compares the output. The same schema serves all four modes:
-`python`, `sage`, `magma` and `matlab`.
+runtime and compares the output. The same schema serves all five modes:
+`python`, `sage`, `magma`, `matlab` and `r`.
 
 Entries also describe what Sagebrush lacks. A commonly wanted upstream name
 that is not implemented gets an entry with status `absent` and a nearest
@@ -50,7 +50,7 @@ two-space indentation, and keys are in the order below, so diffs stay small.
 | `name` | yes | The full public name as code in the mode spells it: `numpy.linalg.solve`, `EllipticCurve`, `ClassGroup`, `cumsum`. A method is `Receiver.method`, the receiver named as code makes it: the public constructor where there is one (`EllipticCurve.rank`, `matrix.det`, `NumberField.class_group`, not the class that happens to implement it), else the type as `type(x).__name__` prints it (`Integer.factor`, `Expression.reduce_trig`). The implementing class's name may go in `aliases` (`EllipticCurve_rational_field.rank`), and the full upstream path in `upstream`. |
 | `aliases` | no | Other names of the same thing, which the entry covers whole: `["derivative"]` for `diff`, `["numpy.amax"]` for `numpy.max`, or the global form of a method (`["factor"]` for `Integer.factor`). Search finds the entry by them, and gate 2 counts them as covered. An alias is no other entry's name in the mode. |
 | `kind` | yes | A parent or other value bound to a name (Sage's `QQ`, `ZZ`, `pi`) is a `constant`; a constructor (`GF`, `PolynomialRing`, `matrix`) is a `function`; a class an agent subclasses or tests with `isinstance` is a `class`. Otherwise: `function`, `procedure` (a Magma call that changes its `~x` arguments), `class`, `method`, `attribute`, `constant`, `module`, `operator` or `keyword`. |
-| `signature` | yes | The call form in the mode's own syntax. Python: `(a, b, axis=None)`. Sage: `(E, p)`. MATLAB: `[y1,...] = f(x)`. Magma: `(<MtrxS> a) -> RngElt`, or `(<RngIntElt> n : Proof := true) -> BoolElt` with parameters after `:`; the argument types tell the entries of one name apart, and the return type is optional. A signature that starts with `(` is shown after the name; any other form is a whole call form, shown as written (MATLAB's `M = max(A)`). Optional parts go in `[ ]`. Several call forms of one function with one meaning go one per line (`"M = max(A)\nM = max(A, [], dim)\n[M, I] = max(___)"`); a form with a meaning of its own is an entry of its own. Use `""` for a constant, module or keyword. |
+| `signature` | yes | The call form in the mode's own syntax. Python: `(a, b, axis=None)`. Sage: `(E, p)`. MATLAB: `[y1,...] = f(x)`. R: `(x, na.rm = FALSE)`, or for an operator its call form, `x %% y`. Magma: `(<MtrxS> a) -> RngElt`, or `(<RngIntElt> n : Proof := true) -> BoolElt` with parameters after `:`; the argument types tell the entries of one name apart, and the return type is optional. A signature that starts with `(` is shown after the name; any other form is a whole call form, shown as written (MATLAB's `M = max(A)`). Optional parts go in `[ ]`. Several call forms of one function with one meaning go one per line (`"M = max(A)\nM = max(A, [], dim)\n[M, I] = max(___)"`); a form with a meaning of its own is an entry of its own. Use `""` for a constant, module or keyword. |
 | `summary` | yes | One sentence, at most 150 characters, in our own words. This is what search results show. |
 | `doc` | no | Markdown, in our own words (clean room: never copied from upstream documentation). It covers arguments, return value, errors and edge cases. Math goes between `$...$`. |
 | `examples` | yes: at least one, except for `absent` | Each is `{"code", "expected"}`, run as described below. |
@@ -85,6 +85,7 @@ then the error:
 - **sage**: as a `sage:` prompt prints, after Sage's preparser (`2^3` and `1/2` mean what they mean in Sage): the value of each top-level expression statement, as a doctest block shows it. Most examples end with one expression.
 - **magma**: what Magma code prints (`print`, or a statement ending without `;` showing its value, as Magma's REPL does).
 - **matlab**: what the MATLAB command window shows, `ans = ...` included, with the mode's display format.
+- **r**: what `sagebrush --r -c CODE` prints, stdout and stderr in the order written, as Rscript prints a program: each visible top-level value as R's prompt shows it, then a warning's or an error's text (`lib/_rill_examples.py`).
 
 An example that draws shows, where the graphic is displayed, one line per
 figure that it made or changed, in the form `[figure N: DESCRIPTION]`. N
@@ -111,7 +112,9 @@ rule: **python** and **sage**, only the last line of the traceback
 (`"NotImplementedError: ... is not implemented in Sagebrush\n"`); **magma**,
 the whole error text (the `>>` source line, the caret line, `Runtime error in
 'Trace': Bad argument types` and the `Argument types given:` line);
-**matlab**, the `Error using ...` text the command window shows.
+**matlab**, the `Error using ...` text the command window shows; **r**, the
+`Error in <call> : ...` lines R writes (Rscript's closing `Execution halted`
+left out), or Sagebrush's `Error: Sagebrush's R doesn't support ... yet`.
 Examples must be deterministic. Seed random generators, and leave out
 timings and memory addresses. Keep them short: they are read by agents, and
 CI runs them on every runtime. Only the first example appears in `sb --search`

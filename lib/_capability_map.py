@@ -205,15 +205,30 @@ def matlab_rows():
     return rows
 
 
+def r_rows():
+    """R mode's catalog entries (lib/_rill_docsearch.py) by their first tag, those that work: the absent and
+    stub-error ones are the search's, with their alternative, not the map's"""
+    import _rill_docsearch
+    by = {}
+    for e in _rill_docsearch.build_index():
+        if e.get("status") in ("full", "partial"):
+            by.setdefault((e.get("tags") or ["language"])[0], []).append(e)
+    queries = {"types": "convert", "vectors": "vector", "arithmetic": "element", "language": "assigns",
+               "comparison": "tests", "logic": "logical", "output": "print", "constants": "pi", "indexing": "selects"}
+    rows = [(a, es, queries.get(a, a.split()[0])) for a, es in by.items()]
+    rows.sort(key=lambda r: -len(r[1]))
+    return rows
+
+
 def build():
     """The capability map, as Markdown."""
     import _magma_docsearch
     out = ["# What Sagebrush can do", "",
            "Generated from Sagebrush's search indexes (`sagebrush -m _capability_map`). Each area gives a search to",
            "start from: it finds some of the area's functions, not necessarily all of them. Search with",
-           "`sagebrush --search WORDS --mode sage|python|magma|matlab` from a shell, or read the JSON indexes",
+           "`sagebrush --search WORDS --mode sage|python|magma|matlab|r` from a shell, or read the JSON indexes",
            "(`docs-index.json` for the Sage library; `docs-index-python.json` for Python mode's libraries;",
-           "`docs-index-magma.json`; `docs-index-matlab.json`). The search box at https://sagebrush.space searches",
+           "`docs-index-magma.json`; `docs-index-matlab.json`; `docs-index-r.json`). The search box at https://sagebrush.space searches",
            "in the notebook's language.", ""]
     rows = sage_rows()
     out += ["## Sage and Python", "",
@@ -243,6 +258,13 @@ def build():
             % sum(len(r[1]) for r in rows),
             "results with GNU Octave's on the cases they cover.", ""]
     out += _table(rows, "matlab") + [""]
+    rows = r_rows()
+    out += ["## R", "",
+            "R mode (`--r`, `.R` files; the CLI only, no notebook yet): a subset of R, %d operators, functions and"
+            % sum(len(r[1]) for r in rows),
+            "constants on atomic vectors; the tests compare their examples' output with R's. What R has and",
+            "Sagebrush's R doesn't implement yet says so when it is called.", ""]
+    out += _table(rows, "r") + [""]
     return "\n".join(out)
 
 
