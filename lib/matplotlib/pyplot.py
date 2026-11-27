@@ -77,11 +77,37 @@ def _bar_edges(edgecolor, kw, alpha):
     one = lambda c: _opaque(to_color(c)) if alpha is not None else to_color(c)
     lwv = kw.get("linewidth", kw.get("lw"))
     out = {"linewidth": _scalar_lw(lwv), "linewidths": _lw_each(lwv)}
-    if isinstance(ec, (list, tuple)) and ec and not isinstance(ec[0], (int, float)):
+    if _color_list(ec):
         out["edgecolors"] = [one(c) for c in ec]
     else:
         out["edgecolor"] = one(ec) if ec is not None else None
     return out
+
+
+def _color_list(c):
+    """Whether c is a list of colors, one per bar, rather than one color: a color matplotlib reads whole (a name,
+    an RGB(A) tuple, or a (color, alpha) pair such as ("blue", 0.5)) is one"""
+    if not isinstance(c, (list, tuple)) or not c:
+        return False
+    try:
+        _to_rgba(c)
+        return False
+    except (ValueError, TypeError):
+        return True
+
+
+def _hist_edges(edgecolor, kw):
+    """hist's edge options for its one dataset: a list of colors or widths gives one per dataset, as matplotlib's,
+    so the dataset's style (the first) is every bin's"""
+    kw = dict(kw)
+    ec = edgecolor if edgecolor is not None else kw.pop("ec", None)
+    if ec is not None and _color_list(ec):
+        ec = ec[0]
+    for k in ("linewidth", "lw"):
+        v = kw.get(k)
+        if isinstance(v, (list, tuple)) or hasattr(v, "tolist"):
+            kw[k] = _list(v)[0]
+    return ec, kw
 
 
 def _opaque(css):
@@ -2273,16 +2299,17 @@ class Axes:
             x = sets[0]
         counts, edges = self._hist_counts(x, bins, range, density, cumulative, weights)
         col = self._color(color) if alpha is None else _opaque(self._color(color))
-        self._hist_draw(counts, edges, col, alpha, label[0] if label else None, edgecolor, histtype)
+        self._hist_draw(counts, edges, col, alpha, label[0] if label else None, edgecolor, histtype, kw=kw)
         import sys
         np = sys.modules.get("numpy")
         if np is not None:  # as matplotlib: arrays (without making numpy a dependency)
             counts, edges = np.array(counts), np.array(edges)
         return counts, edges, _Artist(self._prims[-1], "container.BarContainer")
 
-    def _hist_draw(self, counts, edges, col, alpha, label, edgecolor, histtype, rects=None, base=None):
+    def _hist_draw(self, counts, edges, col, alpha, label, edgecolor, histtype, rects=None, base=None, kw=None):
         """a histogram's bars (rects as (x, y, width, height), the full bins unless given), its step outline, or
-        its filled step (stepfilled); base: the heights a stacked step stands on (the previous dataset's tops)"""
+        its filled step (stepfilled); base: the heights a stacked step stands on (the previous dataset's tops); kw:
+        one dataset's keywords, its bars' edges then as bar's (_bar_edges, a list one per dataset, _hist_edges)"""
         nb = len(counts)
         if histtype in ("step", "stepfilled"):
             # (matplotlib's step path: from the base at the first edge, along the tops, down to the base at the
@@ -2310,8 +2337,9 @@ class Axes:
             if rects is None:
                 rects = [(edges[i], 0, edges[i + 1] - edges[i], counts[i]) for i in builtin_range(nb)]
             # (matplotlib's: the label on the first bar, and a BarContainer)
-            self._add(Rects(rects, color=col, alpha=alpha, label=label, edgecolor=to_color(edgecolor),
-                            legend_role="both" if label is not None else "container"))
+            edge = _bar_edges(*_hist_edges(edgecolor, kw), alpha) if kw is not None else {"edgecolor": to_color(edgecolor)}
+            self._add(Rects(rects, color=col, alpha=alpha, label=label,
+                            legend_role="both" if label is not None else "container", **edge))
         self._opts.setdefault("_bars", True)
         self._opts.setdefault("_ysticky", []).append(0.0)
 
