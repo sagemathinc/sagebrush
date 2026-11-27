@@ -1871,7 +1871,8 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
         panel._fig = (width, height)
         panel._legend_box = None
         if panel.options.get("exact"):
-            s, d = panel.svg(fx * width, top + fy * (height - top), fw * width, fh * (height - top))
+            # (exactly where it was put, in the whole figure: a figure title takes no room from it, as matplotlib's)
+            s, d = panel.svg(fx * width, fy * height, fw * width, fh * height)
         else:
             s, d = panel.svg(fx * width + 4, top + fy * (height - top) + 2, fw * width - 8, fh * (height - top) - 4)
         body.append(s)

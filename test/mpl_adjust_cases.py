@@ -60,6 +60,31 @@ fig3, ax3 = plt.subplots()
 show("a second figure's adjust", fig2)
 show("a third figure, made after it", fig3)
 
+# the tick locator follows the adjusted size: a narrowed axis gets fewer ticks, a widened one more (matplotlib's
+# get_tick_space), a multi-column grid's wspace included
+def ticks(name, fig):
+    print(name)
+    for i, ax in enumerate(fig.axes):
+        print("  %d x %s y %s" % (i, [float(v) for v in ax.get_xticks()], [float(v) for v in ax.get_yticks()]))
+
+
+fig, axs = plt.subplots(1, 3)
+for ax in axs:
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 100)
+ticks("subplots(1, 3) ticks, the default parameters", fig)
+fig.subplots_adjust(wspace=1.5)
+ticks("narrowed by wspace=1.5", fig)
+fig.subplots_adjust(left=0.02, right=0.98, wspace=0.02)
+ticks("widened by left, right and wspace", fig)
+plt.close(fig)
+fig, ax = plt.subplots()
+ax.set_xlim(0, 100)
+ax.set_ylim(0, 100)
+fig.subplots_adjust(left=0.45, right=0.55, bottom=0.45, top=0.55)
+ticks("one Axes squeezed to a tenth each way", fig)
+plt.close(fig)
+
 for bad in ({"left": 0.6, "right": 0.5}, {"bottom": 0.9, "top": 0.2}, {"left": 0.5, "right": 0.5}):
     fig, ax = plt.subplots()
     try:

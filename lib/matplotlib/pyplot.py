@@ -1354,10 +1354,18 @@ class Axes:
         tick labels' size (x) or 2 (y), the size in pixels.  The length is
         that of these axes in matplotlib's layout: on a grid, its default
         subplot parameters (left 0.125, right 0.9, bottom 0.11, top 0.88,
-        wspace and hspace 0.2), as if tight_layout were not called."""
+        wspace and hspace 0.2), as if tight_layout were not called; once
+        subplots_adjust set them, those."""
         W, H = self.figure._size
         _, _, w, h = self._rect
         grid = getattr(self, "_grid", None)
+        fig = self.figure
+        if getattr(fig, "_subplotpars", None) is not None and not getattr(self, "_cbs", None) and getattr(self, "_cb_of", None) is None:
+            # (once subplots_adjust set the figure's subplot parameters: these axes' own size there, as _placed puts them)
+            from matplotlib._axes_geometry import position, _uses_grid
+            if _uses_grid(self):
+                bb = position(self, original=True)
+                w, h, grid = bb.x1 - bb.x0, bb.y1 - bb.y0, None
         if grid is not None and not self._opts.get("exact"):
             nr, nc = grid
             w *= nc * (0.9 - 0.125) / (nc + 0.2 * (nc - 1))

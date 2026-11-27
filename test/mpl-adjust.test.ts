@@ -15,22 +15,27 @@ test("subplots_adjust moves the grid's Axes as matplotlib's: all six parameters,
   assert.equal(run([TEST + "mpl_adjust_cases.py"]), oracle["mpl_adjust_cases.py"]);
 });
 
-test("after subplots_adjust each Axes' plot area is drawn at its position, whatever its labels' widths", () => {
+test("after subplots_adjust each Axes' plot area is drawn at its position, whatever its labels' widths, a figure title's too, in a saved figure and an animation's frame", () => {
   const out = run(["-c", `
 import re, matplotlib.pyplot as plt
-fig, axs = plt.subplots(2, 2, figsize=(6.4, 4.8))
-for k, ax in enumerate(axs.flat):
-    ax.plot([0, 1], [0, 10 ** (3 * k)])
-    ax.set_title("t%d" % k)
-    ax.set_ylabel("y")
-fig.subplots_adjust(left=0.2, right=0.95, bottom=0.1, top=0.9, wspace=0.4, hspace=0.5)
-s = fig._svg(background=False)
-clips = re.findall(r'<clipPath id="[^"]*"><rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"', s)
-for ax, c in zip(fig.axes, clips):
-    b = ax.get_position()
-    want = (b.x0 * 640, (1 - b.y1) * 480, b.width * 640, b.height * 480)
-    print(all(abs(float(a) - w) < 0.01 for a, w in zip(c, want)))
-print(len(clips))
+for title in (None, "A figure title"):
+    fig, axs = plt.subplots(2, 2, figsize=(6.4, 4.8))
+    for k, ax in enumerate(axs.flat):
+        ax.plot([0, 1], [0, 10 ** (3 * k)])
+        ax.set_title("t%d" % k)
+        ax.set_ylabel("y")
+    if title:
+        fig.suptitle(title)
+    fig.subplots_adjust(left=0.2, right=0.95, bottom=0.1, top=0.9, wspace=0.4, hspace=0.5)
+    for s in (fig._svg(background=False), fig._frame()[0]):
+        clips = re.findall(r'<clipPath id="[^"]*"><rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"', s)
+        ok = len(clips) == 4
+        for ax, c in zip(fig.axes, clips):
+            b = ax.get_position()
+            want = (b.x0 * 640, (1 - b.y1) * 480, b.width * 640, b.height * 480)
+            ok = ok and all(abs(float(a) - w) < 0.01 for a, w in zip(c, want))
+        print(title, ok)
+    plt.close(fig)
 `]);
-  assert.deepEqual(out.trim().split("\n"), ["True", "True", "True", "True", "4"]);
+  assert.deepEqual(out.trim().split("\n"), ["None True", "None True", "A figure title True", "A figure title True"]);
 });
