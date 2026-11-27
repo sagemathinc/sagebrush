@@ -397,11 +397,16 @@ function fit(token: any, sampleWeight: any, nClasses: any, criterion: any, maxDe
   // (every scalar converted before a buffer is allocated: a conversion that raises strands nothing.  A depth or a
   // sample threshold beyond n_samples acts on every node as n_samples + 2 does, no node holding more samples or
   // reaching that depth: clamped, so a large valid value never reaches the kernel's exact-integer limit; + 2 keeps
-  // min_samples_split at least 2)
+  // min_samples_split at least 2.  The sizes are checked as exact integers first, as the kernel checks them: a
+  // fraction or an infinity, of any size, is refused, never clamped into range)
+  const whole = (v: number) => {
+    if (!(Number.isInteger(v) && v >= 0)) Obj.raise(Obj.T.ValueError, FIT_ERRORS[-9]);
+    return v;
+  };
   const cap = (v: number) => (v > key.n + 2 ? key.n + 2 : v);
-  const md = cap(maxDepth === null || maxDepth === undefined ? 2 ** 31 - 1 : num(maxDepth));
-  const mss = cap(num(minSamplesSplit)), msl = cap(num(minSamplesLeaf)), mwl = num(minWeightLeaf);
-  const mf = num(maxFeatures), mid = num(minImpurityDecrease), sd = num(seed) >>> 0;
+  const md = cap(whole(maxDepth === null || maxDepth === undefined ? 2 ** 31 - 1 : num(maxDepth)));
+  const mss = cap(whole(num(minSamplesSplit))), msl = cap(whole(num(minSamplesLeaf))), mwl = num(minWeightLeaf);
+  const mf = whole(num(maxFeatures)), mid = num(minImpurityDecrease), sd = num(seed) >>> 0;
   const what = `Fitting a tree on ${key.n} samples by ${key.f} features`;
   const k = K!;
   const fb = k.skt_fit_bytes(key.n, key.f, key.o, stride, md, msl);

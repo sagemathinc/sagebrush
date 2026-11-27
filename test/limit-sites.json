@@ -14426,20 +14426,29 @@
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
   "reason": "scikit-learn's tree parameters, converted before any buffer is made; a depth or sample threshold beyond n_samples clamped to n_samples + 2, which grows the same tree (no node holds more samples or reaches that depth); refuses nothing"
  },
- "src/runtime/skltree.ts :: cap :: const md = cap(maxDepth === null || maxDepth === undefined ? 2 ** 31 - 1 : num(maxDepth)); #0": {
-  "class": "none",
+ "src/runtime/skltree.ts :: cap :: const md = cap(whole(maxDepth === null || maxDepth === undefined ? 2 ** 31 - 1 : num(maxDepth))); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
-  "reason": "scikit-learn's tree parameters, converted before any buffer is made; a depth or sample threshold beyond n_samples clamped to n_samples + 2, which grows the same tree (no node holds more samples or reaches that depth); refuses nothing"
+  "reason": "the kernel's ABI from the runtime: a fit's sizes checked as non-negative exact integers before any buffer is made, as the kernel checks them (Python validates first, with scikit-learn's messages); a protocol check; a valid size beyond n_samples is clamped to n_samples + 2, the same tree"
  },
- "src/runtime/skltree.ts :: cap :: const mf = num(maxFeatures), mid = num(minImpurityDecrease), sd = num(seed) >>> 0; #0": {
-  "class": "none",
+ "src/runtime/skltree.ts :: cap :: const mf = whole(num(maxFeatures)), mid = num(minImpurityDecrease), sd = num(seed) >>> 0; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
-  "reason": "scikit-learn's tree parameters, converted before any buffer is made; a depth or sample threshold beyond n_samples clamped to n_samples + 2, which grows the same tree (no node holds more samples or reaches that depth); refuses nothing"
+  "reason": "the kernel's ABI from the runtime: a fit's sizes checked as non-negative exact integers before any buffer is made, as the kernel checks them (Python validates first, with scikit-learn's messages); a protocol check; a valid size beyond n_samples is clamped to n_samples + 2, the same tree"
  },
- "src/runtime/skltree.ts :: cap :: const mss = cap(num(minSamplesSplit)), msl = cap(num(minSamplesLeaf)), mwl = num(minWeightLeaf); #0": {
-  "class": "none",
+ "src/runtime/skltree.ts :: cap :: const mss = cap(whole(num(minSamplesSplit))), msl = cap(whole(num(minSamplesLeaf))), mwl = num(minWeightLeaf); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
-  "reason": "scikit-learn's tree parameters, converted before any buffer is made; a depth or sample threshold beyond n_samples clamped to n_samples + 2, which grows the same tree (no node holds more samples or reaches that depth); refuses nothing"
+  "reason": "the kernel's ABI from the runtime: a fit's sizes checked as non-negative exact integers before any buffer is made, as the kernel checks them (Python validates first, with scikit-learn's messages); a protocol check; a valid size beyond n_samples is clamped to n_samples + 2, the same tree"
  },
  "src/runtime/skltree.ts :: fit :: function fit(token: any, sampleWeight: any, nClasses: any, criterion: any, maxDepth: any, minSamplesSplit: any, minSamplesLeaf: any, minWeightLeaf: any, maxFeatures: any, minImpurityDecrease: any, seed: any): any { #0": {
   "class": "none",

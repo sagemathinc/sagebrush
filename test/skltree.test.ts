@@ -253,6 +253,10 @@ assert skltree.fit(ds, min_samples_split=4, **kw)["node_count"] > 1
 for v in (101, 2**32 + 2, 2**53 + 2, 2**60):
     assert skltree.fit(ds, min_samples_split=v, **kw)["node_count"] == 1, v
     assert skltree.fit(ds, min_samples_leaf=v, **kw)["node_count"] == 1, v
+# (the clamp is for exact integers only: a fraction or an infinity, above the clamp or below it, is still refused)
+for name in ("max_depth", "min_samples_split", "min_samples_leaf", "max_features"):
+    for v in (100.5, 1000.5, float("inf"), 2.5, -1):
+        assert "out of range" in raises(ValueError, lambda: skltree.fit(ds, **dict(kw, **{name: v}))), (name, v)
 # (and 2**32 + 1 features wrapped to a valid 1)
 assert "out of range" in raises(ValueError, lambda: skltree.fit(ds, n_classes=[2], criterion="gini", max_features=2**32 + 1, seed=1))
 ds.release()
