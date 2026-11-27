@@ -141,11 +141,6 @@
    "reason": "replacement assignment df$z <- (A3: replacement forms)",
    "sha256": "d289d42f55940bb2be481e12e9dc2a82529dcf8272cb1b9f7013a6cd8f3d8e84"
   },
-  "rill-tests/df/test_1.R#df-8": {
-   "class": "not-implemented",
-   "reason": "str() of a data frame (A3: str and summary)",
-   "sha256": "5396f62dc0fdeb99084c85b8ec8b22e4bc5abb25b2b0c390e654f5b1b449a4cf"
-  },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",

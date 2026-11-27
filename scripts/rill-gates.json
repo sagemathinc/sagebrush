@@ -278,6 +278,10 @@
    "decision": "refused",
    "why": "raw vectors are deferred (A1.2's scope note): an R-level refusal before any effect (gate:raw vectors)"
   },
+  "builtin:str": {
+   "decision": "internal",
+   "why": "writes to the session's output only"
+  },
   "builtin:tail": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
