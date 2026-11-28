@@ -44,3 +44,9 @@ for dt in ("float64", "float32", "complex128", "int64", "uint8", "bool"):
         def fl(dt=dt, v=v):
             a = np.zeros(2, dtype=dt); a.fill(v); return a
         show(f"fill {v!r} {dt}", fl)
+# an ndarray is one scalar to fill too (only a 0-d one, or a size-1 one's truth into bool); a complex into a real dtype
+for dt in ("float64", "float32", "complex128", "int64", "uint8", "bool"):
+    for v in (np.array([2.5]), np.array([1.0, 2.0]), np.array([[0.0]]), np.array(7), np.array([], float), 1j, 1.5, True):
+        def fl(dt=dt, v=v):
+            a = np.zeros(2, dtype=dt); a.fill(v); return a
+        show(f"fill {type(v).__name__} {np.ndim(v)}-d {np.size(v)} {dt}", fl)
