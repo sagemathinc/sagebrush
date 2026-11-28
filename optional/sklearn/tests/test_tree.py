@@ -179,7 +179,8 @@ case("err.y-nan", lambda: DecisionTreeRegressor().fit(np.array([[1.0], [2.0]]), 
 case("err.continuous", lambda: DecisionTreeClassifier().fit(wine.data, wine.data[:, 0]))
 case("err.weights-zero", lambda: DecisionTreeClassifier().fit(iris.data, iris.target, sample_weight=np.zeros(150)))
 # (the node arrays are writable, and the importances follow edits to them, as _tree.pyx computes them from the
-# arrays on each call: a pruned root is a stump, of no importance; a split's impurity edited moves its share)
+# arrays on each call: a pruned root's own split no longer counts, while the nodes its arrays still store below it
+# do, since the loop visits every stored node; a split's impurity edited moves its share)
 def edited(edit):
     est = DecisionTreeClassifier(random_state=0).fit(iris.data, iris.target)
     edit(est.tree_)
