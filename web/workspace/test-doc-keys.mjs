@@ -60,7 +60,11 @@ window.account = (fills, account = ACCT) => {
   const keys = new Map();
   epochs.api = {
     account,
-    chain: async () => ({ head: epochs.head, currentEpoch: epochs.currentEpoch }),
+    // (ahead: a newer chain the server has and this device hasn't verified yet; only a refreshed read takes it)
+    chain: async (refresh) => {
+      if (refresh) { epochs.refreshes = (epochs.refreshes ?? 0) + 1; if (epochs.ahead) { Object.assign(epochs, epochs.ahead); epochs.ahead = null; } }
+      return { head: epochs.head, currentEpoch: epochs.currentEpoch };
+    },
     epochKeys: async (n) => {
       if (epochs.missing.has(n) || !(n in fills)) return null;
       if (!keys.has(n)) keys.set(n, await e2e.deriveEpochKeys(new Uint8Array(32).fill(fills[n]), account, n));
@@ -196,15 +200,15 @@ try {
   {
     const r = await P.ev(`(async () => {
       const st = store(), a = account(${J(FILLS)}), p = K.docKeys({ epochs: a.api, declarations: st.api });
-      st.stale = 1; st.onStale = () => { a.head = "h-removal"; a.currentEpoch = 2; };
+      st.stale = 1; st.onStale = () => { a.ahead = { head: "h-removal", currentEpoch: 2 }; };
       const g = await p.current(${J(DOC)});
-      const once = { epoch: g.keyEpoch, declares: st.calls.declare, decls: st.decls.map((d) => [d.keyEpoch, d.head]) };
+      const once = { epoch: g.keyEpoch, declares: st.calls.declare, decls: st.decls.map((d) => [d.keyEpoch, d.head]), refreshes: a.refreshes ?? 0 };
       const st2 = store(), b = account(${J(FILLS)}), q = K.docKeys({ epochs: b.api, declarations: st2.api });
       st2.stale = 2;
       const twice = await code(() => q.current(${J(DOC)}));
       return { once, twice, declares2: st2.calls.declare };
     })()`);
-    ok(r.once.epoch === 2 && r.once.declares === 2 && J(r.once.decls) === J([[2, "h-removal"]]), "K-10: a declaration refused stale is minted again under the chain read afresh (the new epoch, declared at the new head)", r);
+    ok(r.once.epoch === 2 && r.once.declares === 2 && J(r.once.decls) === J([[2, "h-removal"]]) && r.once.refreshes === 1, "K-10: a declaration refused stale is minted again under the chain read afresh: one refresh, which alone sees the newer head (the new epoch, declared at it)", r);
     ok(r.twice === "stale" && r.declares2 === 2, "K-10: only once: a second stale refusal fails the sealing", r);
   }
 
