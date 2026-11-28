@@ -24,7 +24,7 @@
 //         or bun runs too; any other repo file must be one REVIEWED below, whose text must not name an installer;
 //         a file under build/ or release/ is this job's own output;
 //       the commands of PLAIN (cd, echo, grep, cat, test, ...), which neither run another program nor fetch or
-//         write anything;
+//         write anything (not even through their arguments: sort -o and uniq's output operand keep those two out);
 //     every other head fails: another installer, eval, exec, sudo, env, xargs, find, sed, awk, a variable, and
 //     everything that downloads, uploads or writes files (git, gh, curl, wget, aws, tar, cp, mv, chmod, zip, ...);
 //     and a redirection writes only to /dev/null, /dev/stdout, /dev/stderr, $GITHUB_OUTPUT or $GITHUB_STEP_SUMMARY
@@ -82,6 +82,8 @@ export const REVIEWED = {
 };
 // steps and repo shell scripts outside the grammar, reviewed, by the sha256 of their exact text: what each runs
 export const STEP_REVIEWED = {
+  "3a895ce148fb48db073145ccd13788b246efaba63968cc0c73cedeff5fdc4218":
+    "package.json build, tsc -p .: the lockfile's TypeScript compiler, writing the project's own outDir",
   "253f8a1aa4069437f1be2486710390d4b1dfc4283bb6780cbf8b28eacaf10ba2":
     ".github/actions/wasm-modules, install the artifact: [ and echo, then node scripts/wasm-artifact.mjs (REVIEWED)",
   "da8f2a013961c32541f9a87aac3f697c04c3e8653a53e4a88ee9f7d808138d7b":
@@ -102,9 +104,10 @@ export const STEP_REVIEWED = {
     "windows-signing-check.yml check, check the signature (pwsh): the runner's own signtool verify, Get-AuthenticodeSignature, Get-FileHash, Out-File",
 };
 // commands that neither run another program nor fetch or write anything (they read, and print to standard output).
-// Everything that downloads, uploads or writes files (git, gh, curl, wget, aws, tar, cp, mv, chmod, zip, ...) is
+// Everything that downloads, uploads or writes files (git, gh, curl, wget, aws, tar, cp, mv, chmod, zip, sort and
+// uniq (sort -o, uniq's output operand), tsc, ...) is
 // deliberately absent: a step that uses one is in STEP_REVIEWED, so each download or change is reviewed once.
-export const PLAIN = new Set(["cd", "echo", "printf", "ls", "cat", "test", "[", "true", "false", "grep", "head", "tail", "wc", "sort", "uniq", "sha256sum", "shasum", "md5sum", "jq", "date", "sleep", "export", "exit", "diff", "cmp", "basename", "dirname", "realpath", "readlink", "du", "df", "stat", "pwd", "set", "tsc"]);
+export const PLAIN = new Set(["cd", "echo", "printf", "ls", "cat", "test", "[", "true", "false", "grep", "head", "tail", "wc", "sha256sum", "shasum", "md5sum", "jq", "date", "sleep", "export", "exit", "diff", "cmp", "basename", "dirname", "realpath", "readlink", "du", "df", "stat", "pwd", "set"]);
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a
 // later step's environment and PATH, are not here)
 const REDIRECT_OK = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "$GITHUB_OUTPUT", "${GITHUB_OUTPUT}", "$GITHUB_STEP_SUMMARY", "${GITHUB_STEP_SUMMARY}"]);
