@@ -581,6 +581,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           pull=false
           track='(. // []) | any(.[]; . == "track-pull")'
@@ -588,7 +589,7 @@ jobs:
           need_gh() { command -v gh > /dev/null || { echo "::error::size-gate: gh is missing, so $1 can't be read"; exit 1; }; }
           accepted() {
             need_gh "the comments of #$1"
-            printf '%s' "$2" | grep -Eq '^[0-9a-f]{40}$' || { echo "::error::size-gate: #$1's head ($2) isn't a sha"; exit 1; }
+            [[ "$2" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::size-gate: #$1's head ($2) isn't a sha"; exit 1; }
             bodies=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$1/comments" --jq '[.[] | select(.author_association == "OWNER" or .author_association == "MEMBER") | .body]') || { echo "::error::size-gate: reading the comments of #$1 failed"; exit 1; }
             printf '%s' "$bodies" | jq -s -e --arg want "size-accepted $2" '(add // []) | any(.[]; sub("\\s+$"; "") == $want)' > /dev/null
           }
@@ -603,7 +604,17 @@ jobs:
               if printf '%s' "$labels" | jq -e "$track" > /dev/null; then pull=true
               else
                 head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$n" --jq '.head.sha') || { echo "::error::size-gate: reading the head of #$n failed"; exit 1; }
-                if accepted "$n" "$head"; then pull=true; echo "size accepted at $head"; fi
+                if accepted "$n" "$head"; then
+                  # (the queue squashes, so the accepted head is bound to the measured commit by its content: that
+                  # commit's tree must be the accepted head merged onto the queue entry's base, so an acceptance of
+                  # any other head can't excuse it)
+                  [[ "$QUEUE_BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::size-gate: the queue entry's base ($QUEUE_BASE) isn't a sha"; exit 1; }
+                  git cat-file -e "$head^{commit}" 2> /dev/null || git fetch -q origin "$head" || { echo "::error::size-gate: $head can't be fetched"; exit 1; }
+                  want=$(git merge-tree --write-tree "$QUEUE_BASE" "$head") || { echo "::error::size-gate: $head doesn't merge onto $QUEUE_BASE here"; exit 1; }
+                  got=$(git rev-parse "$GITHUB_SHA^{tree}") || { echo "::error::size-gate: the queued commit's tree can't be read"; exit 1; }
+                  [ "$want" = "$got" ] || { echo "::error::size-gate: the queued commit $GITHUB_SHA isn't the accepted head $head merged onto $QUEUE_BASE"; exit 1; }
+                  pull=true; echo "size accepted at $head"
+                fi
               fi
             fi
           fi
