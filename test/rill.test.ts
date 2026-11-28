@@ -169,7 +169,7 @@ print(json.dumps(r))
 // (cat's join, measured: what it allocates for long character arguments, a newline separator, NULL and a
 // zero-length argument, never more than it reserved; on the host's CPython, whose tracemalloc counts every
 // allocation, with Rill's sources as Sagebrush runs them)
-test("§8.5: cat's measured peak stays within its reservation (long strings, newline sep, NULL, zero-length)", () => {
+test("§8.5: cat's measured peak stays within its reservation (long strings, newline sep, NULL, zero-length, wide characters)", () => {
   const src = `
 import json, sys, tracemalloc
 sys.path.insert(0, "lib")
@@ -182,6 +182,9 @@ s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse('a <- c("%s", "%s", "%s")' % ("a" * L, "b" * L, "c" * L))[0])
 s.evaluate(parse('b <- c("%s", "%s")' % ("d" * L, "e" * L))[0])
 s.evaluate(parse("n <- c(1.5, 2.25, 1e-20)")[0])
+s.evaluate(parse('w <- c("%s", "%s")' % ("f" * L, "g" * L))[0])
+s.evaluate(parse('u2 <- "\\u0100"')[0])
+s.evaluate(parse('u4 <- "\\U0001F642"')[0])
 mem.SMALL_BYTES = 0
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -201,7 +204,8 @@ def measured(sess, args):
         tracemalloc.stop()
 B._cat = measured
 out = {}
-for code in ['cat(a, b, sep = "\\n")', 'cat(a, NULL, b, character(0), sep = "--")', 'cat(NULL, a, n, b)']:
+for code in ['cat(a, b, sep = "\\n")', 'cat(a, NULL, b, character(0), sep = "--")', 'cat(NULL, a, n, b)',
+             'cat(w, u2, sep = "\\n")', 'cat(w, u4, sep = "\\n")', 'cat(w, sep = u4)', 'cat(u4, w, n)']:
     reserved[0] = peak[0] = 0
     s.evaluate(parse(code)[0])
     out[code] = [peak[0], reserved[0]]
@@ -210,7 +214,7 @@ print(json.dumps(out))
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
   for (const [code, [peak, reserved]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
-    assert.ok(peak > 1000000, `${code}: the measure saw the output (${peak})`);
+    assert.ok(peak > 400000, `${code}: the measure saw the output (${peak})`);
     assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
   }
 });

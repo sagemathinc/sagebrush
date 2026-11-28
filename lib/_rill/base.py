@@ -585,17 +585,34 @@ def _cat_reservation(args, sep):
     list of the pieces they are joined from (an element, a separator before it, and the final newline: PIECE_BYTES
     each, with the list's growth) and the output they are joined into, with its final newline when sep has one and
     the string's own header, reserved before any is built (§8.5)."""
-    count, chars, seps = 0, 0, 0
+    count, chars, seps, width = 0, 0, 0, _char_bytes(sep)
     for name, v in args:
         # (every argument but sep is printed: a named one went to `...`, e.g. cat(1, se = "-"))
         if name != "sep" and isinstance(v, RVector):
             count += len(v.data)
             # (a separator per element, and one more for a zero-length argument, which writes only its separator)
             seps += len(v.data) or 1
-            chars += sum(len(e) for e in v.data if e is not None) if v.type == "character" else 24 * len(v.data)
+            if v.type == "character":
+                for e in v.data:
+                    if e is not None:
+                        chars += len(e)
+                        width = max(width, _char_bytes(e))
+            else:
+                chars += 24 * len(v.data)
     pieces = count + seps + 1
-    return mem.reserve(0, "character", (count, "character"),
-                       extra_bytes=chars + seps * len(sep) + ("\n" in sep) + PIECE_BYTES * pieces + JOIN_BYTES)
+    # (the output stores every character at the widest piece's size, so one wide character, in an element or in
+    # sep, widens all of it: two 100000-character elements and a U+1F642 make an 800000-byte string)
+    out = width * (chars + seps * len(sep) + ("\n" in sep))
+    return mem.reserve(0, "character", (count, "character"), extra_bytes=out + PIECE_BYTES * pieces + JOIN_BYTES)
+
+
+def _char_bytes(s):
+    """The bytes per character of a string like s in CPython's compact storage: 1 below U+0100, 2 below U+10000,
+    else 4."""
+    if s.isascii():
+        return 1
+    m = ord(max(s))
+    return 1 if m < 0x100 else 2 if m < 0x10000 else 4
 
 
 def cat(sess, call, args):
