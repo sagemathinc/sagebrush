@@ -1425,10 +1425,12 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         "primes" => primes_op(v),
         "progress_tables" => serde_json::from_str(&sagebrush_interrupt::progress::tables_json()).map_err(|e| e.to_string()),
         "progress_selftest" => progress_selftest(v),
-        // (tests only: an op whose factoring raises a failed proved invariant,
-        // so call()'s reply to one is tested end to end)
+        // (tests only, compiled into test builds alone: an op whose factoring
+        // raises a failed proved invariant, so call()'s reply to one is
+        // tested end to end; a guard, not a "name" arm, as it is no entry
+        // point of the shipped engine, which web/interrupt-census.mjs lists)
         #[cfg(test)]
-        "selftest_internal" => Err(sagebrush_poly::Budget::unlimited().internal("a test's invariant").to_string()),
+        f if f == "selftest_internal" => Err(sagebrush_poly::Budget::unlimited().internal("a test's invariant").to_string()),
         "perm_group" => perm_group(v),
         "perm_group_named" => perm_group_named(v),
         "characters" => {
