@@ -461,6 +461,9 @@ def selftest_pow():
          "(0,%x,-47,53)" % 7684006504512089, None),
         # (an exact power, 2^-28 to the 201/4 = 2^-1407: never certified, so never passed)
         ("mpf_pow (0,1,-28,1) (0,c9,-2,8) 53 u", "(0,1,-1406,1)", "(0,1,-1407,1)", None),
+        # (and the reverse: the exact power as the reference, a value one unit above it as the core; with no
+        # error bound the widened ends would round alike and certify that value)
+        ("mpf_pow (0,1,-28,1) (0,c9,-2,8) 53 u", "(0,1,-1407,1)", "(0,%x,-1459,53)" % 4503599627370497, None),
         # (a negative base, a zero base and another operation are outside the rule)
         ("mpf_pow (1,3,0,2) (0,1,-1,1) 53 u", REF, CORE, None),
         ("mpf_pow (0,0,0,0) (0,1,-1,1) 53 u", REF, CORE, None),
@@ -472,7 +475,12 @@ def selftest_pow():
         if got != want:
             bad += 1
             print("selftest pow: %s, ref %s, core %s: %r, want %r" % (case, ref, core, got, want))
-    print("selftest pow: %d rows, %d wrong" % (len(rows), bad))
+    # (an exact power is never certified: its true value is a representable end of every widened interval)
+    from mpmath.libmp import round_up
+    if pow_rounded((0, 1, -28, 1), (0, 201, -2, 8), 53, round_up) is not None:
+        bad += 1
+        print("selftest pow: the exact power 2^-1407 was certified")
+    print("selftest pow: %d rows, %d wrong" % (len(rows) + 1, bad))
     return 1 if bad else 0
 
 
