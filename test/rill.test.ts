@@ -287,6 +287,10 @@ cases = {
   "xa[[3]] <- 7L": 50 * 32 + 50 * 32 + 32,
   'wa["a1"] <- 1': 51 * 64 + 50 * 32 + 64 + 51 * 32 + 51 * 136,
   "names(xb) <- ch": 50 * 136,
+  # (the incomparables' keys, held with the rest)
+  "unique(x, incomparables = y)": 50 * 32 * 3 + 50 * 8,
+  "duplicated(x, incomparables = y)": 50 * 8 + 50 * 32 * 2,
+  "match(x, y, incomparables = j)": 50 * 32 * 6,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)

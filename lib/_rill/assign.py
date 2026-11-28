@@ -125,7 +125,8 @@ def _assign_empty(x, i, v, call):
     if not isinstance(x, RVector):
         raise NotSupported("replacing in this kind of value")
     vt = v.type if isinstance(v, RVector) else None
-    if not x.data and (vt is None or vt == x.type):
+    if not x.data and vt == x.type:
+        # (a zero-length x and a zero-length value of its type: as it is; NULL still checks the selection)
         return x
     n = len(x.data)
     li = len(i.data) if isinstance(i, RVector) else n
@@ -134,9 +135,17 @@ def _assign_empty(x, i, v, call):
         pos, added = _assign_positions(i, x, call)
         if pos or added:
             raise RError("replacement has length zero", call)
-        if rtype == x.type:
+        # (a logical subscript longer than x still grows it, with NA: x[c(FALSE, FALSE, FALSE, FALSE)] <- NULL)
+        grow = len(i.data) - n if isinstance(i, RVector) and i.type == "logical" and len(i.data) > n else 0
+        if rtype == x.type and not grow:
             return x
-        return RVector(rtype, _coerce(x, rtype), dict(x.attrs) if x.attrs else None)
+        data = list(x.data) if rtype == x.type else _coerce(x, rtype)
+        data.extend(itertools.repeat(None, grow))
+        out = RVector(rtype, data)
+        nm = _names(x)
+        if nm is not None:
+            out.attrs = {"names": RVector("character", list(nm.data) + [""] * grow)}
+        return out
 
 
 def subassign(sess, call, args):
@@ -217,13 +226,13 @@ def subassign2(sess, call, args):
         where = "OneIndex <real>" if i.type == "double" else "integerOneIndex"
         k, n = int(e), len(x.data)
         if k < 0:
-            # (a negative index must leave exactly one element: x[[-1]] on two elements is the second)
-            left = [p for p in (1, 2) if p <= n and p != -k] if n <= 2 else None
-            if left is None or (len(left) > 1) or (-k > n and n > 1):
-                raise RError("attempt to select more than one element in " + where, call)
-            if not left:
+            # (a negative index must leave exactly one element, so only of two: x[[-1]] is the second; of one
+            # element or none, R's "less than one"; of more, or past the end, "more than one", R 4.5.3)
+            if n <= 1:
                 raise RError("attempt to select less than one element in " + where, call)
-            i = RVector("integer", [left[0]])
+            if n > 2 or -k > 2:
+                raise RError("attempt to select more than one element in " + where, call)
+            i = RVector("integer", [3 + k])
         elif k < 1:
             raise RError("attempt to select less than one element in " + where, call)
     elif i.type != "character":

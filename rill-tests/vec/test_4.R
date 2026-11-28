@@ -108,3 +108,20 @@ which(c(a = TRUE, b = FALSE, c = TRUE), useNames = FALSE); which(c(TRUE, FALSE),
 order(c(2, NA, 1), na.last = FALSE); order(c(2, NA, 1), na.last = NA); order(c(2, NA, 1), na.last = TRUE); order(c(2, 1), method = "radix"); order(c(3, NA, 1, 2), decreasing = TRUE, na.last = FALSE)
 #-- diff-extra-arguments
 diff(1:5, foo = 1)
+#-- incomparables-coercion
+match(1L, 1:2, incomparables = 1.9); match(1, 1:2, incomparables = 1.9); match("1", c("1", "2"), incomparables = 1); match(1, 1:2, incomparables = TRUE); match(1, 1:2, incomparables = NA); match(c(1, NA), c(NA, 1), incomparables = NA)
+unique(1:3, incomparables = NA); unique(c(1, NA, NA), incomparables = NA); unique(1:3, incomparables = TRUE); unique(c(1L, 1L), incomparables = 1.9); duplicated(c("a", "a"), incomparables = 1); unique(1:3, incomparables = NaN)
+#-- unique-nmax
+unique(1:3, nmax = NA); unique(c(1, 2, 1), nmax = 1)
+#-- unique-error-nmax
+unique(1:3, nmax = 0)
+#-- duplicated-error-nmax
+duplicated(1:3, nmax = -1)
+#-- order-method
+order(c(2, 1), method = "shell"); order(c(2, 1), method = "radix"); order(c(2, 1), method = "auto"); order(c("b", "a"), method = "shell")
+#-- order-error-method
+order(c(2, 1), method = "bogus")
+#-- order-error-method-na
+order(c(2, 1), method = NA)
+#-- order-error-method-length
+order(c(2, 1), method = c("radix", "shell"))

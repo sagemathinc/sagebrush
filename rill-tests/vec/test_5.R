@@ -109,3 +109,16 @@ x <- 1:3; x[[0L]] <- 1L
 x <- 1:3; i <- 0L; x[{i <- i + 1L; i}][1] <- 9L; x; i
 x <- 1:3; i <- 0L; x[{i <- i + 1L; i + 1L}][1] <- {i <- i + 10L; 9L}; x; i
 x <- c(a = 1, b = 2); i <- 0L; names(x)[{i <- i + 1L; i}] <- "z"; x; i
+#-- subassign-empty-value-edges
+x <- 1:3; x[c(FALSE, FALSE, FALSE, FALSE)] <- integer(0); x; y <- 1:3; y[c(FALSE, FALSE, FALSE, FALSE)] <- NULL; y; z <- 1:3; z[c(FALSE, FALSE, FALSE, FALSE)] <- character(0); z
+w <- integer(0); w[c(FALSE, FALSE)] <- integer(0); w; v <- NULL; v[c(FALSE, FALSE)] <- integer(0); v; u <- integer(0); u[0] <- NULL; u; t <- NULL; t[1] <- NULL; t; s <- integer(0); s[1] <- integer(0); s
+#-- subassign-error-empty-null
+x <- integer(0); x[1] <- NULL
+#-- subassign-error-empty-other-type
+x <- integer(0); x[1] <- numeric(0)
+#-- subassign2-error-negative-one-element
+x <- 1L; x[[-2]] <- 9L
+#-- subassign2-error-negative-one-element-integer
+x <- 1L; x[[-2L]] <- 9L
+#-- subassign2-error-negative-empty
+x <- integer(0); x[[-1]] <- 9L
