@@ -984,10 +984,20 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   // __slots__, as CPython's type_new: its names, mangled, become member
   // descriptors; the instances have no __dict__ unless a slot or a base
   // gives them one
+  const best = bestBase(bases);
   let slotNames: string[] | null = null, slotDict = false;
   if (ns.has("__slots__")) {
     const sv = ns.get("__slots__");
     const items = typeof unbox(sv) === "string" ? [sv] : O.toArray(sv);
+    // (nonempty __slots__ on a variable-size builtin base, as CPython's type_new: its TypeError, before any item is
+    // looked at; a library class that emulates a C type's extra fields, time.struct_time's, says so with
+    // __sagebrush_native_slots__, taken out of the namespace here)
+    // (the marker honoured only in the library's own time module, while the library runs it; any slot counts,
+    // __dict__ and __weakref__ too)
+    const nativeSlots = ns.has("__sagebrush_native_slots__") && (module === "time" || module === "_pytime") && nativeSlotsOK.depth > 0;
+    ns.delete("__sagebrush_native_slots__");
+    const solid0 = solidBase(best);
+    if (items.length && !nativeSlots && (solid0 === T.int || solid0 === T.tuple || solid0 === T.bytes)) raise(T.TypeError, `nonempty __slots__ not supported for subtype of '${best.$name}'`);
     const baseDict = bases.some(givesDict);
     slotNames = [];
     for (const it of items) {
@@ -1005,30 +1015,10 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
       slotNames.push(n.startsWith("__") && !n.endsWith("__") && owner !== "" ? `_${owner}${n}` : n);
     }
     for (const n of slotNames) if (ns.has(n)) raise(T.ValueError, `'${n}' in __slots__ conflicts with class variable`);
-    // (nonempty __slots__ on a variable-size builtin base, as CPython's type_new: its TypeError; a library class that
-    // emulates a C type's extra fields, time.struct_time's, says so with __sagebrush_native_slots__, taken out of the
-    // namespace here)
-    // (the marker honoured only in the library's own time module; any slot counts, __dict__ and __weakref__ too)
-    const nativeSlots = ns.has("__sagebrush_native_slots__") && (module === "time" || module === "_pytime");
-    ns.delete("__sagebrush_native_slots__");
-    const solid0 = solidBase(bases.length ? bases[0] : object);
-    if (items.length && !nativeSlots && (solid0 === T.int || solid0 === T.tuple || solid0 === T.bytes)) raise(T.TypeError, `nonempty __slots__ not supported for subtype of '${bases[0].$name}'`);
-  }
-  // (several bases whose instance layouts can't be one, as CPython's best_base: a class with slots of its own beside a
-  // base with another layout; only where a slotted class is involved, the builtin bases' own checks being elsewhere)
-  if (bases.length > 1) {
-    const solids = bases.map(solidBase);
-    if (solids.some((c: any) => c.$slotLayout === true)) {
-      let winner = solids[0];
-      for (const c of solids.slice(1)) {
-        if (winner.$mro.includes(c)) continue;
-        if (c.$mro.includes(winner)) winner = c;
-        else raise(T.TypeError, "multiple bases have instance lay-out conflict");
-      }
-    }
   }
   const cls = objectType(name, bases.length ? bases : [object], ns, module);
   (cls as any).$heap = true;
+  (cls as any).$bestBase = best;
   if (slotNames !== null) {
     for (const n of slotNames) ns.set(n, new PyMember(cls, n));
     if (!slotDict && !bases.some(givesDict)) (cls as any).$noDict = true;
@@ -1071,17 +1061,37 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   return cls;
 }
 
+// (the time module's factory running lib/_pytime.py: only then is __sagebrush_native_slots__ honoured, so a user's
+// class naming the time module can't claim it)
+export const nativeSlotsOK = { depth: 0 };
+// (CPython's best_base: the base whose solid base is the most derived of all the bases'; several whose layouts can't
+// be one, its TypeError, only where a slotted class is involved, the builtin bases' own checks being elsewhere)
+function bestBase(bases: any[]): any {
+  if (!bases.length) return object;
+  const solids = bases.map(solidBase);
+  const slotted = solids.some((c: any) => c.$slotLayout === true);
+  let best = bases[0], winner = solids[0];
+  for (let i = 1; i < bases.length; i++) {
+    const c = solids[i];
+    if (winner.$mro.includes(c)) continue;
+    if (c.$mro.includes(winner)) {
+      winner = c;
+      best = bases[i];
+    } else if (slotted) raise(T.TypeError, "multiple bases have instance lay-out conflict");
+  }
+  return best;
+}
 // (a base whose instances carry a dict: a class without __slots__ of its own (or with __dict__ in them), or a builtin
 // exception type, whose instances keep their attributes)
 function givesDict(b: any): boolean {
   return b.$heap === true ? b.$noDict !== true : b.$mro.includes(T.BaseException);
 }
-// (CPython's solid_base: the nearest class along the first bases that adds an instance layout, a class with slots of
+// (CPython's solid_base: the nearest class along the best bases that adds an instance layout, a class with slots of
 // its own, else the builtin base; the builtin exceptions share BaseException's)
 function solidBase(c: any): any {
   while (c.$heap === true) {
     if (c.$slotLayout === true) return c;
-    c = c.$bases[0] ?? object;
+    c = c.$bestBase ?? c.$bases[0] ?? object;
   }
   return c.$mro.includes(T.BaseException) ? T.BaseException : c;
 }
@@ -3554,10 +3564,12 @@ const genResult = (r: IteratorResult<any>) => {
 method(generator, "__iter__", (g: Generator) => g);
 method(generator, "__next__", (g: Generator) => genResult(O.genStep(g, false, undefined)));
 method(generator, "send", (g: Generator, v: any) => genResult(O.genStep(g, false, v)));
-method(generator, "throw", (g: any, e: any, v: any = undefined, _tb: any = undefined) => {
+method(generator, "throw", (g: any, e: any, v: any = undefined, tb: any = undefined) => {
   let x: any;
-  const args = v === undefined ? [e] : [e, v];
+  const args = v === undefined ? [e] : tb === undefined ? [e, v] : [e, v, tb];
   try {
+    // (a third argument other than None: CPython's TypeError, checked first; no Sagebrush object is a traceback)
+    if (tb !== undefined && tb !== null) raise(T.TypeError, "throw() third argument must be a traceback object");
     x = throwable(e, v);
   } catch (err: any) {
     // Invalid here, but a delegate's throw() may accept it: send a TypeError

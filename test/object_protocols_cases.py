@@ -207,3 +207,27 @@ show("F6 no __exit__", lambda: (lambda C: exec("with C(): pass", {"C": C}))(type
 import time
 st = time.localtime(0)
 show("struct_time fields", lambda: (len(st), st.tm_year >= 1969, type(st.tm_gmtoff).__name__, hasattr(type(st), '__sagebrush_native_slots__')))
+# generator.throw's third argument: None, else a traceback (none here) or CPython's TypeError
+def fresh():
+    yield 1
+for tb in [1, 'bad', object(), None]:
+    show(f"throw tb {type(tb).__name__}", lambda tb=tb: fresh().throw(ValueError, 'x', tb))
+# the solid base along the best base, not the first: an empty-slotted or plain first base beside int, tuple, bytes
+for base in (int, tuple, bytes):
+    class Empty: __slots__ = ()
+    class DictOnly: __slots__ = ('__dict__',)
+    class Plain: pass
+    for first in (Empty, DictOnly, Plain):
+        show(f"slots after {first.__name__} {base.__name__}", lambda base=base, first=first: type('C', (first, base), {'__slots__': ('x',)}).__name__)
+        show(f"dict slot after {first.__name__} {base.__name__}", lambda base=base, first=first: type('C', (first, base), {'__slots__': ('__dict__',)}).__name__)
+class Slot: __slots__ = ('x',)
+class Plain2: pass
+for bs in [(Plain2, Slot), (Slot, Plain2)]:
+    C = type('C', bs, {})
+    show(f"layout via {bs[0].__name__}", lambda C=C: type('D', (C, int), {}).__name__)
+    show(f"layout via {bs[0].__name__} reversed", lambda C=C: type('D', (int, C), {}).__name__)
+    show(f"layout via {bs[0].__name__} with Slot", lambda C=C: type('D', (C, Slot), {}).__name__)
+# the native-slots marker is the library's: a user's class naming the time module gets CPython's TypeError
+for mn in ['time', '_pytime', 'elsewhere']:
+    show(f"marker module {mn}", lambda mn=mn: type('C', (tuple,), {'__module__': mn, '__slots__': ('x',), '__sagebrush_native_slots__': True}).__name__)
+show("struct_time after", lambda: (len(time.gmtime(0)), time.gmtime(0).tm_year))
