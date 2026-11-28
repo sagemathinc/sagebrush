@@ -23,11 +23,16 @@
 //         never pnpm exec): a repo shell script is read in the same grammar, a package.json script that npm, pnpm
 //         or bun runs too; any other repo file must be one REVIEWED below, whose text must not name an installer;
 //         a file under build/ or release/ is this job's own output;
-//       the plain commands of PLAIN (cd, echo, git, gh, curl, aws, ...), none of which runs another program;
-//     every other head (another installer, eval, exec, sudo, env, xargs, find, sed, awk, a variable, ...) fails;
+//       the commands of PLAIN (cd, echo, grep, cat, test, ...), which neither run another program nor fetch or
+//         write anything;
+//     every other head fails: another installer, eval, exec, sudo, env, xargs, find, sed, awk, a variable, and
+//     everything that downloads, uploads or writes files (git, gh, curl, wget, aws, tar, cp, mv, chmod, zip, ...);
+//     and a redirection writes only to /dev/null, /dev/stdout, /dev/stderr, $GITHUB_OUTPUT or $GITHUB_STEP_SUMMARY
+//     ($GITHUB_ENV and $GITHUB_PATH set a later step's environment and PATH: never);
 //   - a step, or a repo shell script, that needs more is in STEP_REVIEWED, by the sha256 of its exact text, with what
-//     it runs; an edited one is no longer there, and fails until it is reviewed again.  A pwsh (or any other shell's)
-//     step is only ever accepted that way.
+//     it runs, fetches and writes; an edited one is no longer there, and fails until it is reviewed again.  That is
+//     the only way a download, an upload or a file write enters a job that can write, so a reviewer sees each one
+//     once.  A pwsh (or any other shell's) step is only ever accepted that way.
 // Every recursive entry (a reusable workflow, a local action, a script, a package.json script) counts against one
 // depth limit (DEPTH).  Not covered: what a reviewed script's imports do, the runner image and the tools it has
 // installed, and the dependencies a pinned package resolves (pip; npm's lockfile installs pin theirs).
@@ -92,13 +97,17 @@ export const STEP_REVIEWED = {
   "d3934fad438bd0a8d492359f7811e6f5c329138189116e271b351bda55e59557":
     "windows-signing-check.yml check, the environment's names (pwsh): reads environment variables and matches a pattern; runs nothing",
   "516164c91ccfea2904e9651dd91818f5f19ef03060f14f762b912d9aaed1ce17":
-    "windows-signing-check.yml check, build the throwaway executable (Windows PowerShell): New-Item, Add-Type compiling four lines of C# here, Get-AuthenticodeSignature",
+    "windows-signing-check.yml check, build the throwaway executable (Windows PowerShell): New-Item, Add-Type compiling one line of C# here, Get-AuthenticodeSignature",
   "d5f3b4e63b729922592c7639529a9264743b8d935fb28df19edb0e7d71bfaa18":
     "windows-signing-check.yml check, check the signature (pwsh): the runner's own signtool verify, Get-AuthenticodeSignature, Get-FileHash, Out-File",
 };
-// commands that run no other program and install nothing (git and gh fetch data only; curl, wget and aws download or
-// upload files, which nothing here then runs unless it is a file this guard checks)
-export const PLAIN = new Set(["cd", "echo", "printf", "mkdir", "rm", "cp", "mv", "ls", "cat", "test", "[", "true", "false", "grep", "head", "tail", "wc", "sort", "uniq", "tee", "touch", "chmod", "ln", "xz", "zip", "unzip", "gzip", "gunzip", "tar", "sha256sum", "shasum", "md5sum", "git", "gh", "curl", "wget", "aws", "jq", "date", "sleep", "export", "exit", "diff", "cmp", "basename", "dirname", "realpath", "readlink", "du", "df", "stat", "mktemp", "pwd", "set", "tsc"]);
+// commands that neither run another program nor fetch or write anything (they read, and print to standard output).
+// Everything that downloads, uploads or writes files (git, gh, curl, wget, aws, tar, cp, mv, chmod, zip, ...) is
+// deliberately absent: a step that uses one is in STEP_REVIEWED, so each download or change is reviewed once.
+export const PLAIN = new Set(["cd", "echo", "printf", "ls", "cat", "test", "[", "true", "false", "grep", "head", "tail", "wc", "sort", "uniq", "sha256sum", "shasum", "md5sum", "jq", "date", "sleep", "export", "exit", "diff", "cmp", "basename", "dirname", "realpath", "readlink", "du", "df", "stat", "pwd", "set", "tsc"]);
+// where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a
+// later step's environment and PATH, are not here)
+const REDIRECT_OK = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "$GITHUB_OUTPUT", "${GITHUB_OUTPUT}", "$GITHUB_STEP_SUMMARY", "${GITHUB_STEP_SUMMARY}"]);
 const INSTALLER_TEXT = /(?:^|[\s"'`(,\[])(?:npm|npx|pnpm|yarn|bunx|pip3?|uvx?|pipx|corepack|cargo|gem|brew|apt-get|conda)["'`]?\s*,?\s*\[?\s*["'`]?(?:install|i|add|dlx|exec|ci|x)\b|\bnpx\s|\bbunx\s|\buvx\s/m;
 const GENERATED = /^(build|release)\//;
 const OTHER_INSTALLERS = new Set(["corepack", "uv", "uvx", "pipx", "cargo", "go", "gem", "conda", "mamba", "micromamba", "brew", "apt", "apt-get", "dnf", "yum", "apk", "snap", "choco", "winget", "nix", "nix-env", "sdk", "rustup", "volta", "nvm", "fnm", "asdf", "mise", "easy_install"]);
@@ -123,6 +132,7 @@ export function canWrite(job, doc) {
 export function parse(script) {
   const commands = [];
   let words = [];
+  let redirs = []; // this command's redirection targets
   let word = null; // {text, expands}
   let quote = null;
   let redirect = false; // the next word is a redirection's target
@@ -130,8 +140,10 @@ export function parse(script) {
   const fail = (what) => ({ error: what });
   const endWord = () => {
     if (word !== null) {
-      if (redirect) redirect = false;
-      else words.push(word);
+      if (redirect) {
+        if (redirect === "out") redirs.push(word);
+        redirect = false;
+      } else words.push(word);
     }
     word = null;
   };
@@ -139,10 +151,12 @@ export function parse(script) {
     endWord();
     if (redirect) return "a redirection with no target";
     if (words.length) {
+      words.redirects = redirs;
       commands.push(words);
       opPending = false;
-    }
+    } else if (redirs.length) return "a redirection with no command";
     words = [];
+    redirs = [];
     return null;
   };
   const add = (c, expands = false) => {
@@ -226,7 +240,7 @@ export function parse(script) {
         continue;
       }
       i = j - 1;
-      redirect = true;
+      redirect = c === ">" ? "out" : "in";
       continue;
     }
     if (";&(){}".includes(c)) return fail(`"${c}" (the grammar has only && || and |)`);
@@ -355,6 +369,7 @@ class Checker {
     const w = words.map((x) => x.text);
     const show = `"${w.join(" ")}"`;
     const bad = (msg) => this.err(at, `${show}: ${msg}`);
+    for (const r of words.redirects ?? []) if (!REDIRECT_OK.has(r.text)) bad(`a redirection to ${r.text}, a write the guard doesn't decide (a step that writes files is in STEP_REVIEWED)`);
     if (words[0].expands) return bad("a command named by an expansion");
     const head = w[0];
     const name = head.split("/").pop();
@@ -373,10 +388,7 @@ class Checker {
       return file(head);
     }
     if (OTHER_INSTALLERS.has(name)) return bad(`${name}, an installer the guard doesn't model`);
-    if (PLAIN.has(name)) {
-      if (name === "gh" && sub === "extension") return bad("gh extension, which installs code");
-      return;
-    }
+    if (PLAIN.has(name)) return;
     switch (name) {
       case "npm":
         if (["install", "i", "add"].includes(sub) && global) return needExact(args(2));
