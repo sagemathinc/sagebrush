@@ -40,6 +40,7 @@ import { FleetError, enc, refuse } from "./bytes.mjs";
 import { canonText, parseCanonical, SIGNED_MAX } from "./canonical.mjs";
 import { AUDIENCES } from "./envelope.mjs";
 import { SKEW_MS, parseSig, verifyRequest } from "./request.mjs";
+import { SOURCE_FAIL_LIMIT, SOURCE_WINDOW_MS, sourceAdmit, sourceFail, sourceFailRate } from "./source-rate.mjs";
 
 export const CHAIN_ROUTE = "/api/fleet/v1/host/chain";
 /** §1.8: the device-chain entries one page holds. */
@@ -50,7 +51,9 @@ export const CHAIN_READ_MS = 10_000;
 /** §5.3: nonces are kept 10 minutes. */
 export const CHAIN_NONCE_KEEP_MS = 600_000;
 export const CHAIN_RATE_HOST = Object.freeze({ limit: 60, windowMs: 60_000 });
-export const CHAIN_RATE_SOURCE = Object.freeze({ limit: 600, windowMs: 60_000 });
+// (failed authentications per source address, before any work: see source-rate.mjs; honest hosts behind one address
+//  are charged to their own host buckets, never to this one)
+export const CHAIN_RATE_SOURCE = Object.freeze({ limit: SOURCE_FAIL_LIMIT, windowMs: SOURCE_WINDOW_MS });
 
 const COUNT = /^(0|[1-9][0-9]{0,15})$/;
 const STATUS = Object.freeze({
@@ -111,10 +114,13 @@ export async function handleChainRead({ method, target, scheme, source, header, 
   if (scheme !== "https") return bare(403);
   if (!(body instanceof Uint8Array)) return bare(400);
   let h, f, after, now;
+  let authed = false, srcRate = null;
+  const srcKey = `chain-src:${source}`;
   try {
     if (body.length !== 0) refuse("bad_form", "a chain read has no body");
-    // (before authentication: a per-source bucket; nothing else is written for an unauthenticated request)
-    if (!(await ctx.bucket(`chain-src:${source}`, CHAIN_RATE_SOURCE.limit, CHAIN_RATE_SOURCE.windowMs))) return rateRefusal(CHAIN_RATE_SOURCE);
+    // (before any work: the source's failed-authentication bound, charged below only if authentication fails)
+    srcRate = sourceFailRate(ctx);
+    if (!(await sourceAdmit(ctx, srcKey, srcRate))) return rateRefusal(srcRate);
     // 1. the form: the target, then the header (gen=0 is the header's bad_form), then a host read's fields
     after = parseChainTarget(target);
     if (typeof header !== "string") refuse("bad_form", "no Sagebrush-Sig header");
@@ -124,7 +130,7 @@ export async function handleChainRead({ method, target, scheme, source, header, 
     // request is refused for what it is, whatever the store would say
     now = sample(ctx);
     if (!AUDIENCES.includes(ctx.aud)) refuse("bad_audience");
-    if (Math.abs(Number(p.ts) - now) > SKEW_MS) return refusal("clock_skew", { service_time_ms: now, skew_ms: Number(p.ts) - now });
+    if (Math.abs(Number(p.ts) - now) > SKEW_MS) { await sourceFail(ctx, srcKey, srcRate); return refusal("clock_skew", { service_time_ms: now, skew_ms: Number(p.ts) - now }); }
     // 4-5. the host and its generation, the signature: core verifyRequest, unchanged (its aud and window checks repeat
     // the above on the same sample)
     h = await ctx.host(p.host);
@@ -146,11 +152,13 @@ export async function handleChainRead({ method, target, scheme, source, header, 
         },
       });
     } catch (e) {
-      if (e instanceof FleetError && e.code === "clock_skew") return refusal("clock_skew", { service_time_ms: now, skew_ms: Number(p.ts) - now });
+      if (e instanceof FleetError && e.code === "clock_skew") { await sourceFail(ctx, srcKey, srcRate); return refusal("clock_skew", { service_time_ms: now, skew_ms: Number(p.ts) - now }); }
       throw e;
     }
+    authed = true;
     if (!(await ctx.bucket(`chain-host:${f.host}`, CHAIN_RATE_HOST.limit, CHAIN_RATE_HOST.windowMs))) return rateRefusal(CHAIN_RATE_HOST);
   } catch (e) {
+    if (!authed && srcRate) await sourceFail(ctx, srcKey, srcRate);
     const code = e instanceof FleetError ? e.code : null;
     if (code === null || !Object.hasOwn(STATUS, code)) return bare(500);
     return refusal(code);
