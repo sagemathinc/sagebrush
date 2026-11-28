@@ -27,11 +27,12 @@ formatC(c(1, NA), flag = "-#", width = 5); formatC(c("ab", NA), flag = "-+", wid
 formatC(c(1L, NA), flag = "#-", width = 5); formatC(c("ab", NA), flag = "+", width = -5); formatC(c(1, NA), flag = "-", width = -5)
 sprintf("[%-05f|%0-6f|%-05d|%-05s]", Inf, NaN, NA_integer_, NA)
 #-- format-formatC-display-width
-formatC(c("日本", "abc")); formatC(c("日本", "a"), width = 5); formatC(c("日本", "a"), flag = "-"); format(c("日本", "abc"))
-format("日本", width = 5); format(c("日本", NA)); formatC(c("é", "ab")); format(c("é", "ab")); format(c("é", "ab"))
+formatC(c("\u65e5\u672c", "abc")); formatC(c("\u65e5\u672c", "a"), width = 5); formatC(c("\u65e5\u672c", "a"), flag = "-"); format(c("\u65e5\u672c", "abc"))
+format("\u65e5\u672c", width = 5); format(c("\u65e5\u672c", NA)); formatC(c("e\u0301", "ab")); format(c("e\u0301", "ab")); format(c("\u00e9", "ab"))
 formatC(c("a\\b", "abcd")); formatC(c("a\"b", "abcd")); format(c("a\\b", "abcd")); format(c("a\tb", "abcde")); formatC(c("a\001b", "abcdef"))
-formatC(c("a\tb", "abcde")); formatC(c("​", "ab")); formatC(c("\U0001F600", "abc"))
+formatC(c("a\tb", "abcde")); formatC(c("\u200b", "ab")); formatC(c("\U0001F600", "abc"))
 #-- format-formatC-escape-widths
-nchar(formatC(c("￿", "abc"))); nchar(format(c("￿", "abc"))); nchar(formatC(c("￾", "abc"))); nchar(format(c("﷐", "abc")))
-nchar(formatC(c("\U0010FFFF", "abc"))); nchar(formatC(c("͸", "abc"))); nchar(formatC(c("", "abc"))); nchar(formatC(c("\U0001FFFE", "abc")))
-nchar(formatC(c("퟿", "abc"))); nchar(formatC(c("\u0080", "abc"))); nchar(formatC(c("\u009f", "abc"))); nchar(formatC(c("­", "abc"))); nchar(formatC(c(" ", "abc")))
+nchar(formatC(c("\uffff", "abc"))); nchar(format(c("\uffff", "abc"))); nchar(formatC(c("\ufffe", "abc"))); nchar(format(c("\ufffe", "abc"))); nchar(formatC(c("\ufdd0", "abc"))); nchar(format(c("\ufdd0", "abc")))
+nchar(formatC(c("\U0010FFFF", "abc"))); nchar(format(c("\U0010FFFF", "abc"))); nchar(formatC(c("\u0378", "abc"))); nchar(format(c("\u0378", "abc"))); nchar(formatC(c("\ue000", "abc"))); nchar(format(c("\ue000", "abc")))
+nchar(formatC(c("\U0001FFFE", "abc"))); nchar(format(c("\U0001FFFE", "abc"))); nchar(formatC(c("\ud7ff", "abc"))); nchar(format(c("\ud7ff", "abc"))); nchar(formatC(c("\u0080", "abc"))); nchar(format(c("\u0080", "abc")))
+nchar(formatC(c("\u009f", "abc"))); nchar(format(c("\u009f", "abc"))); nchar(formatC(c("\u00ad", "abc"))); nchar(format(c("\u00ad", "abc"))); nchar(formatC(c("\u2028", "abc"))); nchar(format(c("\u2028", "abc")))
