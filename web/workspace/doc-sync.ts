@@ -282,9 +282,10 @@ export class DocSync {
       const items = a.items as Record<string, unknown>[];
       if (!items.length) return true;
       // (with no cursor, the chain from the epoch's seed at the seq its first batch has: a cleared document's epoch
-      // begins at its root's seq, not at 1. That seq needs no word of the server's: the epoch's first batch is the only
-      // one whose chain is chainNext(seed, ...), with its seq inside that hash, and every later one chains from the batch
-      // before it, so a page that doesn't start at the epoch's first batch fails the check)
+      // begins at its root's seq, not at 1. The chain is consistency, not authentication: it is unkeyed, over values the
+      // server gives. With an honest server, only the epoch's first batch chains from the seed (its seq inside that
+      // hash), so a page that doesn't start there fails; a server that withholds batches on purpose isn't caught here,
+      // as it wasn't from seq 0 either)
       const first = items[0].seq;
       if (!cursor && !(Number.isSafeInteger(first) && (first as number) >= 1)) return this.stop(id, "chain", "a pull's first batch has no seq", conn);
       const from: ChainState = cursor ? { seq: cursor.after, recv: cursor.recv, chain: fromHex(cursor.chain) } : chainStartAt(link.owner, id, epoch, first as number);
