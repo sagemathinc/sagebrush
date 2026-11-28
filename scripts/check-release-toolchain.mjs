@@ -9,6 +9,8 @@
 //   - a local composite action (uses: ./...) and a local reusable workflow (jobs.<id>.uses: ./...) are read and
 //     checked as part of the calling job, to a bounded depth; a remote reusable workflow, or a local action that
 //     isn't composite, fails;
+//   - no Actions cache is restored (actions/cache, actions/cache/restore, a setup action's cache): any job of the
+//     repository can write one, a read-only job running unpinned code included;
 //   - a container or service image is pinned by digest (@sha256:...);
 //   - each command of a bash step (sh steps the same; pwsh and other shells: any installer word fails) is read after
 //     its environment assignments and wrappers (sudo, env, time, nice, nohup, command, exec, timeout, xargs):
@@ -38,6 +40,18 @@ export const SETUP = {
   "oven-sh/setup-bun": "bun-version",
   "pnpm/action-setup": "version",
 };
+// how each setup action is kept from restoring an Actions cache: a cache is written by any job of the repository,
+// a read-only one included (its permissions don't govern cache writes), so a job that can write restores none
+const NO_CACHE = {
+  "actions/setup-node": (w) => w.cache === undefined || w.cache === "" || "no cache input",
+  "actions/setup-python": (w) => w.cache === undefined || w.cache === "" || "no cache input",
+  "actions/setup-java": (w) => w.cache === undefined || w.cache === "" || "no cache input",
+  "actions/setup-go": (w) => w.cache === false || w.cache === "false" || "cache: false (its default is true)",
+  "denoland/setup-deno": (w) => w.cache === undefined || w.cache === false || w.cache === "false" || "no cache, or cache: false",
+  "oven-sh/setup-bun": (w) => w["no-cache"] === true || w["no-cache"] === "true" || 'no-cache: "true" (it caches its download by default)',
+  "pnpm/action-setup": () => true,
+};
+const CACHE_ACTIONS = new Set(["actions/cache", "actions/cache/restore"]);
 const LOOKS_SETUP = /(^|\/)(setup-|action-setup|.*-toolchain)/;
 // repo files a job that can write runs, reviewed: they fetch nothing at run time (their text is checked for an
 // installer's name on every run, so a new one is reviewed again)
@@ -257,6 +271,9 @@ class Checker {
       return this.steps(`${at} -> ${file}`, action.runs.steps ?? [], depth + 1, undefined);
     }
     const repo = u.split("@")[0].split("/").slice(0, 2).join("/");
+    if (CACHE_ACTIONS.has(u.split("@")[0])) return this.err(at, `${u.split("@")[0]} restores an Actions cache, which any job of the repository can have written`);
+    const cacheOk = NO_CACHE[repo]?.(step.with ?? {});
+    if (typeof cacheOk === "string") this.err(at, `${repo} may restore an Actions cache (which any job can have written): it needs ${cacheOk}`);
     const input = SETUP[repo];
     if (input !== undefined) {
       const v = step.with?.[input];
