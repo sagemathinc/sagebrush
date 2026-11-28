@@ -942,8 +942,8 @@ def mpci_factorial(z, prec): return mpci_gamma(z, prec, type=1)
 # value. So, in this module only, each such function's floor and ceiling are
 # checked (exp, log, atan, atan2, pi, gamma, rgamma, loggamma): the function
 # at prec + 64 and prec + 128 bits, raised until the two agree within 2 units
-# in the first one's last place, and the endpoint moved outward one unit in
-# its own last place until that value is at least 4 of those units inside it.
+# in the first one's last place; an endpoint not at least 4 of those units
+# outside that value becomes it, so widened, rounded outward (one rounding).
 # An endpoint the check cannot place inside is always moved. A function's
 # exact values (exp(0) = 1, log(1) = 0, atan(0) = 0, atan2(0, x > 0) = 0) and
 # a zero, infinity or nan are kept. Wherever the directed value was already
@@ -956,14 +956,6 @@ if BACKEND == 'sagebrush':
 
     def _mpi_ulp(v, prec):
         sign, man, exp, bc = v
-        return from_man_exp(MPZ_ONE, exp + bc - prec)
-
-    # (one unit in the last place of the prec-bit number next to v, below it when down: toward
-    # zero from a power of two, the binade below's, half v's own)
-    def _mpi_step(v, prec, down):
-        sign, man, exp, bc = v
-        if man == 1 and bool(sign) != down:
-            return from_man_exp(MPZ_ONE, exp + bc - 1 - prec)
         return from_man_exp(MPZ_ONE, exp + bc - prec)
 
     def _mpi_outward(f, rounding, prec, exact_ok=False):
@@ -981,14 +973,16 @@ if BACKEND == 'sagebrush':
                 break
             wp *= 2
         margin = mpf_shift(_mpi_ulp(h1, wp), 2)
+        # (an endpoint not past the bound becomes the bound rounded outward: the prec-bit number
+        # next to it on the outside, in one rounding, whatever the endpoint's distance or sign)
         if rounding == round_floor:
             bound = mpf_sub(h2, margin)
-            while mpf_gt(v, bound):
-                v = mpf_sub(v, _mpi_step(v, prec, True), prec, round_floor)
+            if mpf_gt(v, bound):
+                v = mpf_pos(bound, prec, round_floor)
         else:
             bound = mpf_add(h2, margin)
-            while mpf_lt(v, bound):
-                v = mpf_add(v, _mpi_step(v, prec, False), prec, round_ceiling)
+            if mpf_lt(v, bound):
+                v = mpf_pos(bound, prec, round_ceiling)
         return v
 
     _upstream_exp, _upstream_log, _upstream_atan = mpf_exp, mpf_log, mpf_atan

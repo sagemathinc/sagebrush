@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 // mpmath's iv intervals contain the true value (design/mpmath-core.md: iv is a rigorous enclosure): libmpi.py's
 // 'sagebrush' branch checks the floor and ceiling of exp, log, atan, atan2, pi, gamma, rgamma and loggamma at
-// prec + 64 and + 128 bits
+// prec + 64 and + 128 bits, and rounds the bound outward once where an endpoint isn't past it,
 // and moves an endpoint outward until that value is safely inside. Upstream mpmath 1.3.0 trusts the directed
 // rounding, which can land on the wrong side: iv.log(1 + 2**-21) at 24 bits was [floor, floor], below the true
 // value. The 'python' backend, the rollback, keeps upstream's intervals: its counts show the cases are live.
@@ -39,6 +39,18 @@ near ties, gamma : 1440 cases, 0 miss
 near ties, rgamma : 1440 cases, 0 miss
 near ties, loggamma : 1440 cases, 0 miss
 near ties, factorial : 1440 cases, 0 miss
+outward c 10 from (1, 1, -20, 1) : True (0, 51, -10, 6)
+outward c 10 from (0, 1, -40, 1) : True (0, 51, -10, 6)
+outward f 10 from (0, 1, 0, 1) : True (0, 815, -14, 10)
+outward f 10 from (0, 1, 40, 1) : True (0, 815, -14, 10)
+outward c 24 from (1, 1, -20, 1) : True (0, 13364615, -28, 24)
+outward c 24 from (0, 1, -40, 1) : True (0, 13364615, -28, 24)
+outward f 24 from (0, 1, 0, 1) : True (0, 6682307, -27, 23)
+outward f 24 from (0, 1, 40, 1) : True (0, 6682307, -27, 23)
+outward c 53 from (1, 1, -20, 1) : True (0, 7175072721580207, -57, 53)
+outward c 53 from (0, 1, -40, 1) : True (0, 7175072721580207, -57, 53)
+outward f 53 from (0, 1, 0, 1) : True (0, 3587536360790103, -56, 52)
+outward f 53 from (0, 1, 40, 1) : True (0, 3587536360790103, -56, 52)
 `);
 });
 
@@ -61,5 +73,6 @@ near ties, gamma : 1440 cases, 10 miss
 near ties, rgamma : 1440 cases, 10 miss
 near ties, loggamma : 1440 cases, 364 miss
 near ties, factorial : 1440 cases, 0 miss
+outward: the python backend has no outward correction
 `);
 });

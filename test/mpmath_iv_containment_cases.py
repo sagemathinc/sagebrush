@@ -67,3 +67,19 @@ for prec in [2, 3, 5, 8, 16, 24, 53, 64]:
                     gbad[name] += 1
 for name in gfns:
     print("near ties,", name, ":", gcnt[name], "cases,", gbad[name], "miss")
+# the outward correction itself, given an endpoint far on the wrong side of exp(-3): a ceiling of the wrong
+# sign (-2^-20) or far below (2^-40), a floor far above (1, 2^40). The bound is rounded outward once, so each
+# returns at once with the prec-bit number next to exp(-3) on the endpoint's side (a stepping correction never
+# returned from the wrong sign, and took about 2^prec steps a binade from the others)
+if mpmath.libmp.BACKEND == "sagebrush":
+    from mpmath.libmp import libmpi as M
+    from mpmath.libmp import from_int, from_man_exp, mpf_exp, round_ceiling, round_floor
+    for prec in (10, 24, 53):
+        for rnd, bads in ((round_ceiling, (from_man_exp(-1, -20), from_man_exp(1, -40))),
+                          (round_floor, (from_man_exp(1, 0), from_man_exp(1, 40)))):
+            for bad in bads:
+                f = lambda p, r, bad=bad, prec=prec: bad if p == prec else mpf_exp(from_int(-3), p, r)
+                v = M._mpi_outward(f, rnd, prec)
+                print("outward", rnd, prec, "from", bad, ":", v == mpf_exp(from_int(-3), prec, rnd), v)
+else:
+    print("outward: the python backend has no outward correction")
