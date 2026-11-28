@@ -97,10 +97,10 @@
    "stdout": "[1] Inf Inf Inf Inf   0   0 Inf\n[1] Inf Inf Inf\n[1] -Inf -Inf  NaN  NaN  Inf\n"
   },
   {
-   "id": "known-extended-extremes",
+   "id": "intdiv-quotient-branches",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] TRUE TRUE\n"
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
   },
   {
    "id": "known-na-nan-vector-order",

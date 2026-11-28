@@ -86,11 +86,6 @@
    "reason": "lists: options()'s value printed (A1.6)",
    "sha256": "e996e7bc861af8a4c5b1ec3140fc965f8d8093f19fde737a6826e2bebf0dd3c2"
   },
-  "rill-tests/arith/test_2.R#known-extended-extremes": {
-   "class": "extended-precision",
-   "reason": "%/% with a quotient near or past 2^53: R 4.5.3 on x86-64 can differ from Rill's 80-bit model by one ulp (14 of 8,006 pairs over three review grids)",
-   "sha256": "58c31a7a54e17e8a3b863ce2b943b2c0ef91bab0f3047922b2f785ea37c720a4"
-  },
   "rill-tests/arith/test_2.R#known-na-nan-vector-order": {
    "class": "loop-order",
    "reason": "NaN against NA in vector + and *: R picks the NaN or the NA by operand lengths and types, not by the scalar rule (the left one) that Rill keeps",

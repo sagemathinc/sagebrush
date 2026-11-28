@@ -257,7 +257,7 @@ For each case, the comparison covers three things, byte for byte:
 
 ### 7.3 Known differences, enforced both ways (T3)
 
-`rill-tests/KNOWN.json` is machine-readable. Each entry holds a case id, a reason class (`layout-undocumented`, `rng-stream`, `lapack-rounding`, `not-implemented`, `extended-precision`, `loop-order`, …), one line of reason, and the sha256 of **our** current output for that case.
+`rill-tests/KNOWN.json` is machine-readable. Each entry holds a case id, a reason class (`layout-undocumented`, `rng-stream`, `lapack-rounding`, `not-implemented`, `loop-order`, …), one line of reason, and the sha256 of **our** current output for that case.
 
 A listed case still runs, and the test checks two things:
 

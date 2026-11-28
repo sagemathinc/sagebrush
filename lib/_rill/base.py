@@ -215,13 +215,20 @@ def _dbl_mod(a, b):
 
 
 def _dbl_intdiv(a, b):
-    """R's %/% of finite doubles with a finite quotient: the floor of (a - a %% b) / b, taken in 80-bit extended
-    precision and rounded to double (so 1 %/% 0.1 is 9, as 1 %% 0.1 is 0.1 short of 1, and 10.2 %/% 2.8 is 3)."""
+    """R's %/% of finite doubles with a finite quotient (R 4.5.3 on x86-64), with q = a/b in double: floor(q) when |q|
+    passes 2^63; the floor of the 80-bit quotient when |q| < 1 (so -1e-300 %/% 1e300 is -1, though q is -0 in double);
+    otherwise floor(q) plus the floor of t/b, where t = a - floor(q)*b, each step in 80-bit extended precision, as %%
+    corrects its remainder (so 1 %/% 0.1 is 9, 1 being just under ten 0.1s, and 10.2 %/% 2.8 is 3)."""
     if _exact_ints(a, b):
         return float(int(a) // int(b))
-    nr, er = _x_of(-_dbl_mod(a, b))
-    q = _x_div(_x_add(_x_of(a), (nr, er)), _x_of(b))
-    return float(math.floor(_x_double(q)))
+    if abs(a / b) > _TWO63:
+        return float(math.floor(a / b))
+    nb, eb = _x_of(b)
+    if abs(a / b) < 1:
+        return float(_x_floor(_x_div(_x_of(a), (nb, eb))))
+    fq = math.floor(a / b)
+    t = _x_add(_x_of(a), _x_round(-fq * nb, eb))
+    return float(fq + _x_floor(_x_div(t, (nb, eb))))
 
 
 _TWO63 = 2.0 ** 63

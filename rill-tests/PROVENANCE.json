@@ -27,8 +27,8 @@
   },
   "rill-tests/arith/test_2.R": {
    "cases": 21,
-   "out_sha256": "1d140c4985553b0461b07ba565bd409a62272586f65d2d003b514d980e0e16b7",
-   "r_sha256": "6ea63cbd9b3aebfeb41b683aa1f81dddac24af73e0e7c9d7ef0e1e2a2336dae5"
+   "out_sha256": "c38c0850dd4e2307f4baf5272076607ec668876147998d9f16c1578223d04566",
+   "r_sha256": "d857f6a6b0000ee110224fb393bb17522a160bf650077489d3431d3ae337a782"
   },
   "rill-tests/core/test_1.R": {
    "cases": 103,
