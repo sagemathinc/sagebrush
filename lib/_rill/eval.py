@@ -198,7 +198,8 @@ class Session:
             for lv in levels:
                 f = self.builtins.get(lv.fn.name + "<-")
                 if f is None:
-                    raise RError('could not find function "%s<-"' % lv.fn.name, e)
+                    # (R's message, with the note for a replacement function R has and Rill doesn't yet)
+                    raise RError('could not find function "%s<-"' % lv.fn.name + _later(lv.fn.name + "<-"), e)
                 setters.append(f)
             n = len(levels)
             # levels[0] is the outermost call, levels[-1] the one on x itself; objs[k] is what level k works on
