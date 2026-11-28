@@ -205,8 +205,11 @@ def _parallel_build_estimators(n_estimators, ensemble, X, y, sample_weight, seed
     requires_feature_indexing = bootstrap_features or max_features != n_features
 
     # (the members fit on X itself share its one copy in the decision-tree kernel; members fit on their own
-    # columns each make their own, in their own fit)
-    shared = None if requires_feature_indexing or not check_input else _SkShared(X, y)
+    # columns each make their own, in their own fit, and so does every member of a tree class whose fit or _fit
+    # is overridden: its own fit runs)
+    shared = None
+    if not requires_feature_indexing and check_input and ensemble.estimator_._sk_standard_fit():
+        shared = _SkShared(X, y)
 
     # Build estimators
     estimators = []

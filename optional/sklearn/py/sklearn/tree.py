@@ -246,6 +246,9 @@ class BaseDecisionTree(MultiOutputMixin, BaseEstimator):
         data = self._sk_input(X, y, check_input, missing_values_in_feature_mask)
         return self._sk_grow(data, sample_weight, random_state)
 
+    # (this module's _fit itself, for _sk_standard_fit: a subclass that overrides _fit no longer has it as _fit)
+    _sk_own_fit = _fit
+
     def _sk_input(self, X, y, check_input, missing_values_in_feature_mask):
         # (the part of scikit-learn's _fit that doesn't depend on sample_weight, in its order: the validated input,
         # the output settings, the encoded classes and the class weights. A bagging ensemble computes it once for
@@ -405,6 +408,13 @@ class BaseDecisionTree(MultiOutputMixin, BaseEstimator):
             self.classes_ = self.classes_[0]
 
         return self
+
+    def _sk_standard_fit(self):
+        # (whether this estimator's fit and _fit are this module's own: only then is a bagging member's fit on the
+        # shared X and y exactly _sk_fit_shared; a subclass that overrides either is fit through its own public fit,
+        # as scikit-learn's bagging fits every member)
+        cls = type(self)
+        return cls.fit in (DecisionTreeClassifier.fit, DecisionTreeRegressor.fit) and cls._fit is cls._sk_own_fit
 
     @_fit_context(prefer_skip_nested_validation=True)
     def _sk_fit_shared(self, shared, sample_weight):

@@ -110,6 +110,29 @@ case("reg.weights", lambda: fitted(BaggingRegressor(n_estimators=5, random_state
 case("reg.multi", lambda: fitted(BaggingRegressor(n_estimators=4, random_state=0), wine.data, np.column_stack([yr, wine.data[:, 3]])))
 case("reg.multi-predict", lambda: digest(BaggingRegressor(n_estimators=4, random_state=0).fit(wine.data, np.column_stack([yr, wine.data[:, 3]])).predict(wine.data)))
 case("reg.tree-params", lambda: fitted(BaggingRegressor(DecisionTreeRegressor(min_samples_leaf=3), n_estimators=4, max_samples=0.8, random_state=0), wine.data, yr))
+
+
+# (a tree subclass's own fit runs for every member, on all columns and on each member's own, as scikit-learn's
+# bagging calls each member's public fit; a subclass that keeps fit shares the one copy, with the same trees)
+class DoubledRegressor(DecisionTreeRegressor):
+    def fit(self, X, y, sample_weight=None, check_input=True):
+        self.doubled_ = True
+        return super().fit(X, 2.0 * np.asarray(y), sample_weight=sample_weight, check_input=check_input)
+
+
+class PlainRegressor(DecisionTreeRegressor):
+    pass
+
+
+def overridden(est, max_features):
+    bag = BaggingRegressor(est, n_estimators=4, max_features=max_features, random_state=0).fit(wine.data, yr)
+    return {"members": members(bag), "predict": digest(bag.predict(wine.data)),
+            "doubled": [getattr(e, "doubled_", False) for e in bag.estimators_]}
+
+
+for cid, est in (("overridden-fit", DoubledRegressor()), ("plain-subclass", PlainRegressor())):
+    for mf in (1.0, 0.5):
+        case(f"reg.{cid}-max_features-{mf}", lambda est=est, mf=mf: overridden(est, mf))
 case("reg.column-y", lambda: digest(BaggingRegressor(n_estimators=3, random_state=0).fit(wine.data, yr[:, None]).predict(wine.data)))
 
 # sample_without_replacement: each method, and "auto"'s three regimes
