@@ -114,25 +114,52 @@ export async function grantedAgentCount(db: D1, fleet: string, host: string): Pr
 /**
  * A request's source for the per-source bound (SEC W1): an IPv4 address as itself; an IPv6 address by its /64 (the
  * first four groups, expanded), so one machine rotating through its /64 is one source; an IPv4-mapped IPv6 address as
- * its IPv4 address. Anything else is "unknown" (one shared bucket).
+ * its IPv4 address, in any of its written forms (::ffff:a.b.c.d, ::ffff:hhhh:hhhh, fully expanded). Anything that
+ * isn't one strict address is "unknown" (one shared bucket).
  * The input is trusted only because the fleet routes are reached through Cloudflare's edge, which sets
  * cf-connecting-ip itself: any other path to them (a service binding, a preview route, a forwarding Worker) must set
  * the source itself or be refused.
  */
 export function sourceOf(ip: string | null): string {
   if (!ip || ip.length > 64) return "unknown";
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return ip;
-  const v6 = ip.toLowerCase().split("%")[0];
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(v6);
-  if (mapped) return mapped[1];
-  if (!/^[0-9a-f:]+$/.test(v6) || (v6.match(/::/g) ?? []).length > 1) return "unknown";
-  const [head, tail] = v6.includes("::") ? v6.split("::") : [v6, null];
-  const h = head ? head.split(":") : [];
-  const t = tail ? tail.split(":") : [];
-  const fill = tail === null ? 0 : 8 - h.length - t.length;
-  const groups = [...h, ...Array(Math.max(fill, 0)).fill("0"), ...t];
-  if (groups.length !== 8 || groups.some((g) => g.length === 0 || g.length > 4)) return "unknown";
-  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
+  const v4 = ipv4Octets(ip);
+  if (v4) return v4.join(".");
+  const pct = ip.indexOf("%");
+  if (pct === 0 || pct === ip.length - 1) return "unknown"; // (a zone id, when present, is non-empty)
+  const g = ipv6Groups((pct < 0 ? ip : ip.slice(0, pct)).toLowerCase());
+  if (!g) return "unknown";
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255].join(".");
+  return `${g.slice(0, 4).map((x) => x.toString(16)).join(":")}::/64`;
+}
+
+/** Dotted-quad IPv4: four decimal octets of at most 255, no leading zeros. Else null. */
+function ipv4Octets(s: string): number[] | null {
+  const p = s.split(".");
+  return p.length === 4 && p.every((o) => /^(0|[1-9][0-9]{0,2})$/.test(o) && Number(o) <= 255) ? p.map(Number) : null;
+}
+
+/** An IPv6 address (lowercase, no zone) as its 8 groups: at most one "::" standing for at least one group, 1-4 hex
+ * digits per group, and a dotted IPv4 only as the last 32 bits. Else null. */
+function ipv6Groups(s: string): number[] | null {
+  const halves = s.split("::");
+  if (halves.length > 2) return null;
+  const part = (text: string, last: boolean): number[] | null => {
+    if (text === "") return [];
+    const items = text.split(":"), out: number[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const v4 = last && i === items.length - 1 ? ipv4Octets(items[i]) : null;
+      if (v4) out.push((v4[0] << 8) | v4[1], (v4[2] << 8) | v4[3]);
+      else if (/^[0-9a-f]{1,4}$/.test(items[i])) out.push(parseInt(items[i], 16));
+      else return null;
+    }
+    return out;
+  };
+  const head = part(halves[0], halves.length === 1);
+  if (!head) return null;
+  if (halves.length === 1) return head.length === 8 ? head : null;
+  const tail = part(halves[1], true);
+  if (!tail || head.length + tail.length > 7) return null;
+  return [...head, ...Array(8 - head.length - tail.length).fill(0), ...tail];
 }
 
 /** bucket(key, limit, window_ms): at most `limit` trues for `key` in ANY window of `window_ms`, across instances. */

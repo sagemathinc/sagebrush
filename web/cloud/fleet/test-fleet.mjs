@@ -357,6 +357,15 @@ await reset();
     ["::ffff:198.51.100.7", "198.51.100.7"],
     ["fe80::1%eth0", "fe80:0:0:0::/64"],
     [null, "unknown"], ["", "unknown"], ["not an address", "unknown"], ["1:2:3:4:5:6:7:8:9", "unknown"], ["1::2::3", "unknown"],
+    // a mapped address is its IPv4 address in every written form (Codex), never one shared ::/64 or "unknown"
+    ["::ffff:c633:6407", "198.51.100.7"], ["0:0:0:0:0:ffff:198.51.100.7", "198.51.100.7"],
+    ["0000:0000:0000:0000:0000:FFFF:C633:6407", "198.51.100.7"], ["::FFFF:198.51.100.7", "198.51.100.7"],
+    ["::", "0:0:0:0::/64"], ["::0.0.0.0", "0:0:0:0::/64"], ["FE80::1%ETH0", "fe80:0:0:0::/64"],
+    // one strict parse: a "::" standing for no group, a stray colon, an IPv4 tail anywhere but the end, leading-zero
+    // or out-of-range octets, an empty zone id, or surrounding space: "unknown"
+    ...["1:2:3:4::5:6:7:8", "::1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7:8::", ":1:2:3:4:5:6:7", "1:2:3:4:5:6:7:", "1.2.3.4::",
+      "::1.2.3.4:5", "01.2.3.4", "1.2.3.256", "::ffff:01.2.3.4", "::ffff:1.2.3", "12345::", "fe80::1%", "%eth0", ":::",
+      "1.2.3.4%eth0", " 1.2.3.4", "1.2.3.4 "].map((ip) => [ip, "unknown"]),
   ];
   for (const [ip, want] of cases) ok(sourceOf(ip) === want, `sourceOf(${JSON.stringify(ip)}) is ${want}`, sourceOf(ip));
   ok(sourceOf("2001:db8:1:2::a") === sourceOf("2001:db8:1:2:dead:beef:0:1"), "two addresses in one /64 share one source (SEC W1)");
