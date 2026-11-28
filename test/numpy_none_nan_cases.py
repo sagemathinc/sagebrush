@@ -56,3 +56,13 @@ for dt in ("float64", "float32", "int64", "int8", "uint8", "uint64", "bool", "co
         def fl(dt=dt, v=v):
             a = np.zeros((2, 2), dtype=dt); a.fill(v); return a
         show(f"fill {type(v).__name__} {v} {dt}", fl)
+# by the value's type ancestry, not its name: a NumPy complex scalar's subclass is cast, a Python complex subclass
+# named like a NumPy type refused
+class complex64(complex): pass
+class Derived128(np.complex128): pass
+class Derived64(np.complex64): pass
+for dt in ("float64", "int8", "uint64", "bool"):
+    for v in (complex64(1 + 2j), Derived128(3 - 1j), Derived64(2 + 5j)):
+        def fl(dt=dt, v=v):
+            a = np.zeros(2, dtype=dt); a.fill(v); return a
+        show(f"fill {type(v).__name__} {dt}", fl)
