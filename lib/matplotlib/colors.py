@@ -47,6 +47,23 @@ class Colormap:
         """a custom colormap's table of N colors, RGBA (None: none)"""
         return None
 
+    def reversed(self, name=None):
+        # (one of matplotlib's own by name: its reversal, also its own, "_r", or its table reversed under the name
+        # given (viridis_r's "viridis_r_r"); a bare Colormap has none, as matplotlib's base class)
+        from _graphics import cmap_size, cmap_table
+        if type(self) is not Colormap or not isinstance(self.name, str) or cmap_size(self.name) is None:
+            raise NotImplementedError()
+        if name is None and cmap_size(self.name + "_r") is not None:
+            return Colormap(self.name + "_r")
+        return ListedColormap(list(reversed(cmap_table(self.name))), name=self.name + "_r" if name is None else name)
+
+    def resampled(self, lutsize):
+        from _graphics import cmap_size
+        if type(self) is not Colormap or not isinstance(self.name, str) or cmap_size(self.name) is None:
+            raise NotImplementedError()
+        raise NotImplementedError("Colormap.resampled: matplotlib's own colormaps resampled to another number of "
+                                  "colors are not supported in Sagebrush yet")
+
     def _table_color(self, t):
         # (a custom colormap's color at t for drawing: its table's entry, as a CSS color, each channel rounded to a
         # byte, as _graphics.colormap draws a built-in one)
@@ -102,6 +119,15 @@ class ListedColormap(Colormap):
 
     def _color(self, t):
         return self._table_color(t)
+
+    def resampled(self, lutsize):
+        import numpy as np
+        return ListedColormap(self(np.linspace(0, 1, lutsize)), name=self.name)
+
+    def reversed(self, name=None):
+        if name is None:
+            name = self.name + "_r"
+        return ListedColormap(list(reversed(self.colors)), name=name)
 
 
 def _create_lookup_table(N, data, gamma=1.0):
@@ -185,6 +211,22 @@ class LinearSegmentedColormap(Colormap):
 
     def _color(self, t):
         return self._table_color(t)
+
+    def set_gamma(self, gamma):
+        self._gamma = gamma
+        self._lut = None
+
+    def resampled(self, lutsize):
+        # (matplotlib's: the same segments at lutsize entries, its gamma not carried)
+        return LinearSegmentedColormap(self.name, self._segmentdata, lutsize)
+
+    def reversed(self, name=None):
+        if name is None:
+            name = self.name + "_r"
+        data_r = {key: ((lambda x, f=data: f(1 - x)) if callable(data) else
+                        [(1.0 - x, y1, y0) for x, y0, y1 in reversed(data)])
+                  for key, data in self._segmentdata.items()}
+        return LinearSegmentedColormap(name, data_r, self.N, self._gamma)
 
 
 def _sanitize_extrema(ex):

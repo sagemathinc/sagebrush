@@ -1,12 +1,13 @@
 # matplotlib's custom colormaps as matplotlib's (the Codex audit R02b): ListedColormap and
 # LinearSegmentedColormap.from_list from named, hex and RGBA colors; their lookup of floats, integer indices, values
 # out of range and NaN; bytes, alpha, the source colors' alpha and the input's shape; N (cycled or cut) and gamma;
-# LinearSegmentedColormap from segment data (rows or callables), with its errors.
+# LinearSegmentedColormap from segment data (rows or callables), with its errors; set_gamma, resampled and reversed.
 # test/mpl-oracle.json records what CPython with matplotlib prints (test/mpl_oracle_gen.py), which
 # test/mpl-colormap.test.ts compares Sagebrush's with.
 import warnings
 import numpy as np
-from matplotlib.colors import ListedColormap, LinearSegmentedColormap
+import matplotlib
+from matplotlib.colors import Colormap, ListedColormap, LinearSegmentedColormap
 
 warnings.simplefilter("ignore")
 
@@ -88,5 +89,40 @@ show("segments None", lambda: LinearSegmentedColormap("b", None)(0.5))
 show("from_list pairs", lambda: LinearSegmentedColormap.from_list("p", [(0.0, "red"), (0.3, "green"), (1.0, "blue")], N=8)(X9))
 show("from_list pairs not increasing", lambda: LinearSegmentedColormap.from_list("p", [(0.0, "red"), (0.5, "green"), (0.3, "blue")]))
 show("from_list not iterable", lambda: LinearSegmentedColormap.from_list("p", 5))
-print("listed name", ListedColormap(["red"]).name)
+
+
+# set_gamma remakes the table; resampled keeps the segments at a new N (not the gamma); reversed reverses the
+# segments (the callables at 1 - x), named name + "_r"; ListedColormap's resampled samples its colors, reversed
+# reverses them; matplotlib's own reversed by name, or under the name given
+def described(c):
+    return (type(c).__name__, c.name, c.N, np.round(np.asarray(c(X9)), 12).tolist())
+
+
+m = LinearSegmentedColormap("s", CDA, 6, 2.0)
+
+
+def set_gamma():
+    k = LinearSegmentedColormap("s", CD, 6)
+    k(0.3)
+    k.set_gamma(3.0)
+    return described(k)
+
+
+print("set_gamma", set_gamma())
+print("segments reversed", described(m.reversed()))
+print("segments reversed named", described(m.reversed("zz")))
+print("segments resampled", described(m.resampled(4)))
+print("callables reversed", described(LinearSegmentedColormap("f", CDF, 5).reversed()))
+print("from_list reversed", described(LinearSegmentedColormap.from_list("p", ["red", "blue"], N=5, gamma=2.0).reversed()))
+L = ListedColormap(["red", (0.0, 1.0, 0.0, 0.5), "blue"])
+print("listed name", L.name)
+print("listed reversed", described(L.reversed()))
+print("listed resampled", described(L.resampled(5)))
+print("listed resampled 1", described(L.resampled(1)))
+for name in ("viridis", "jet", "viridis_r"):
+    r = matplotlib.colormaps[name].reversed()
+    print("own reversed %s" % name, r.name, r.N, np.round(np.asarray(r(X9)), 12).tolist())
+r = matplotlib.colormaps["jet"].reversed("jj")
+print("own reversed named", r.name, r.N, np.round(np.asarray(r(X9)), 12).tolist())
+show("bare reversed", lambda: Colormap("foo").reversed())
 
