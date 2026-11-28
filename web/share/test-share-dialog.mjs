@@ -591,6 +591,12 @@ try {
     await sleep(500);
     const zafter = await q.ev("({ prep: window.__prep, dl: window.__dl, text: document.querySelector('#dldepsgo').textContent, result: document.querySelector('#dldepsresult').textContent })");
     ok(zheld.prep === 1 && /Preparing/.test(zheld.text) && zheld.dl === 0 && zafter.prep === 1 && zafter.dl.length === 1 && /\.zip$/.test(zafter.dl[0]) && zafter.text === "Download .zip", "Download .zip clicked twice while the notebook's images are read: reserved at the first, one .zip, then idle again", { zheld, zafter });
+    // (and a read of the images that fails: the .zip let go, Download idle and enabled again, and the dialog says so)
+    await q.ev("window.sagebrush.notebook.imagesReady = () => Promise.reject(new Error('unreadable')); window.__dl = []; true");
+    await q.ev("document.querySelector('#dldepsresult').textContent = ''; document.querySelector('#dldepsgo').click()");
+    await q.until("/^Couldn't read/.test(document.querySelector('#dldepsresult').textContent)", 5000).catch(() => {});
+    const zfailed = await q.ev("({ text: document.querySelector('#dldepsgo').textContent, disabled: document.querySelector('#dldepsgo').disabled, said: document.querySelector('#dldepsresult').textContent, dl: window.__dl.length })");
+    ok(zfailed.text === "Download .zip" && !zfailed.disabled && zfailed.dl === 0 && /^Couldn't read the notebook's images: unreadable\. Nothing was downloaded\.$/.test(zfailed.said), "...and when reading the images fails, Download .zip is let go (idle and enabled again), nothing is downloaded, and the dialog says so", zfailed);
     await q.ev("window.sagebrush.notebook.imagesReady = window.__ready");
     await q.ev("document.querySelector('#dldepsdlg').close(); HTMLAnchorElement.prototype.click = window.__aclick");
     await raw("Target.closeTarget", { targetId: q.targetId });
