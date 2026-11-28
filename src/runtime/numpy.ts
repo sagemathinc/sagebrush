@@ -1030,6 +1030,17 @@ function noneInto(dt: DType, v: any): boolean {
 function hasNone(v: any): boolean {
   return v === null || (isSeq(v) && seqItems(v).some(hasNone));
 }
+// (ndarray.fill's value is one scalar, as NumPy's: a list, tuple or range is no array there; into bool its truth,
+// into a float dtype NumPy's ValueError, into a complex or integer one the scalar conversion's TypeError)
+function fillValue(dt: DType, v: any): NDArray {
+  if (isSeq(v)) {
+    if (dt.kind === "b") return fromPy(O.truth(v), dt);
+    if (dt.kind === "f") raise(T.ValueError, "setting an array element with a sequence.");
+    if (dt.cplx) raise(T.TypeError, `must be real number, not ${typeName(v)}`);
+    raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(v)}'`);
+  }
+  return noneInto(dt, v) ? fromPy(v, dt) : operand(v).arr;
+}
 function toC(v: any): [number, number] {
   // (None into a complex dtype is NaN in both parts, as NumPy converts it)
   if (v === null) return [NaN, NaN];
@@ -5362,7 +5373,7 @@ newBuiltinModule("_numpy", (m) => {
     [order[i], order[j]] = [order[j], order[i]];
     return tr(a, order);
   });
-  M("fill", (a: NDArray, v: any) => (isS(a) ? strSetitem(a, Obj.Ellipsis, v) : isO(a) ? (writable(a), loop1(a.shape, a.strides, a.offset, (p) => (a.data[p] = v))) : assign(a, noneInto(a.dt, v) ? fromPy(v, a.dt) : operand(v).arr), null));
+  M("fill", (a: NDArray, v: any) => (isS(a) ? strSetitem(a, Obj.Ellipsis, v) : isO(a) ? (writable(a), loop1(a.shape, a.strides, a.offset, (p) => (a.data[p] = v))) : assign(a, fillValue(a.dt, v)), null));
   M("conj", (a: NDArray) => conj(a));
   M("conjugate", (a: NDArray) => conj(a));
   M("view", (a: NDArray) => {

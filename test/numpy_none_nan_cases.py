@@ -38,3 +38,9 @@ show("full None no dtype", lambda: np.full(2, None))
 show("array [None, 1j] complex", lambda: np.array([None, 1j], dtype=complex))
 show("nan sum", lambda: np.array([np.nansum(np.array([None, 1.0, 2.0], dtype=float))]))
 show("isnan", lambda: np.isnan(np.array([None, 1.0], dtype=float)))
+# fill's value is one scalar: a list or tuple, with None in it or not, is its truth into bool, else an error
+for dt in ("float64", "float32", "complex128", "int64", "uint8", "bool"):
+    for v in ([None], [1], (2,), [1, 2], [[None]], [], range(2), None, True):
+        def fl(dt=dt, v=v):
+            a = np.zeros(2, dtype=dt); a.fill(v); return a
+        show(f"fill {v!r} {dt}", fl)
