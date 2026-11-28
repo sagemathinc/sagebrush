@@ -50,3 +50,9 @@ for dt in ("float64", "float32", "complex128", "int64", "uint8", "bool"):
         def fl(dt=dt, v=v):
             a = np.zeros(2, dtype=dt); a.fill(v); return a
         show(f"fill {type(v).__name__} {np.ndim(v)}-d {np.size(v)} {dt}", fl)
+# a NumPy complex scalar is cast into a real dtype (its real part), a Python complex refused
+for dt in ("float64", "float32", "int64", "int8", "uint8", "uint64", "bool", "complex64"):
+    for v in (np.complex128(1 + 2j), np.complex64(2 - 3j), np.complex128(3 + 0j), 2j, complex(4, 0)):
+        def fl(dt=dt, v=v):
+            a = np.zeros((2, 2), dtype=dt); a.fill(v); return a
+        show(f"fill {type(v).__name__} {v} {dt}", fl)
