@@ -63,3 +63,37 @@ unique(c(1, NA, 1, NaN, NA, NaN)); unique(c(a = 1, b = 1)); unique(c(-0, 0)); du
 match(c(1, NA, NaN), c(NaN, NA, 1)); match("1", 1); match(1L, 1.0); match(c(2, 5), 1:3, nomatch = 0); NA %in% c(1, NA); NaN %in% NA; match(TRUE, 1); match(-0, 0); 1.5 %in% 1:2; match(NULL, 1:3); match(1:3, NULL)
 #-- which-names-na
 which(c(a = TRUE, b = FALSE, c = NA, d = TRUE)); which(logical(0)); which(NA); which(c(FALSE, FALSE))
+#-- vecops-named-arguments
+diff(lag = 2, x = 1:6); sort(decreasing = TRUE, x = c(2L, 1L, 3L)); match(table = c(2L, 1L), x = c(1L, 2L)); which(x = c(FALSE, TRUE)); unique(x = c(1, 1, 2))
+#-- range-finite
+range(c(2L, 4L), finite = FALSE); range(c(1, Inf), finite = TRUE); range(c(NA, 1, Inf, -Inf, NaN, 3), finite = TRUE); range(c(NA, 1), finite = FALSE); typeof(range(c(2L, 4L), finite = TRUE))
+range(c("b", "a"), finite = TRUE); range(c(2L, NA), finite = TRUE); range(c("b", NA), finite = TRUE); range(9, 10, "5"); range(c(b = 3, a = 1))
+#-- vecops-null
+cumsum(NULL); cumprod(NULL); cummax(NULL); cummin(NULL); diff(NULL); which.max(NULL); which.min(NULL); unique(NULL); duplicated(NULL); sort(NULL); any(NULL); all(NULL); match(NULL, NULL); NULL %in% 1
+#-- which-error-null
+which(NULL)
+#-- order-error-null
+order(NULL)
+#-- order-error-null-second
+order(1:2, NULL)
+#-- diff-lag-coercion
+diff(1:6, lag = 1.5); diff(1:6, differences = 2.5); diff(1:6, lag = TRUE); diff(1:6, lag = Inf); diff(1:6, differences = Inf); diff(1:6, lag = 1e10)
+#-- diff-error-lag-half
+diff(1:6, lag = 0.5)
+#-- diff-error-lag-length
+diff(1:6, lag = c(1, 2))
+#-- diff-na-nan
+diff(c(NA_real_, NaN)); diff(c(NaN, NA_real_)); diff(c(1, NA, NaN, 2)); diff(c(NA, 1L))
+#-- match-nomatch-coercion
+match(2, 1, nomatch = NaN); match(2, 1, nomatch = 2.7); match(2, 1, nomatch = -2.7); match(2, 1, nomatch = TRUE); match(2, 1, nomatch = c(1, 2)); match(2, 1, nomatch = integer(0))
+#-- match-nomatch-range
+match(2, 1, nomatch = Inf)
+#-- match-nomatch-large
+match(2, 1, nomatch = 2147483648)
+#-- match-complex-nan
+match(NaN+1i, NaN+1i); duplicated(c(NaN+1i, NaN+1i)); length(unique(c(NaN+1i, NaN+1i))); match(c(NaN+1i, NaN+2i), c(NaN+2i, NaN+1i)); match(-0+0i, 0+0i)
+#-- sort-complex-na
+length(sort(c(NaN+1i, 2+0i))); sort(c(2+0i, NaN+1i, 1+0i)); order(c(2+0i, NaN+1i, 1+0i))
+#-- cumulative-signed-zero
+1/cumsum(-0); 1/cumsum(c(-0, -0)); 1/cumsum(c(0, -0)); 1/cumprod(c(1, -0)); 1/cumprod(-0)
+1/cummin(c(-0, 0)); 1/cummin(c(0, -0)); 1/cummax(c(0, -0)); 1/cummax(c(-0, 0)); 1/cummax(c(-0, -1, 0)); 1/cummin(c(0, 1, -0))

@@ -66,19 +66,24 @@ def _assign_positions(i, x, call):
         return list(range(len(x.data))), {}
     if isinstance(i, RVector) and i.type == "character":
         nm = _names(x)
+        # (an empty name never matches, not even an empty name of x: each "" adds an element, R 4.5.3)
         where = {}
         if nm is not None:
             for k, s in enumerate(nm.data):
-                if s is not None and s not in where:
+                if s is not None and s != "" and s not in where:
                     where[s] = k
         out, added, n = [], {}, len(x.data)
         for s in i.data:
             if s is None:
                 raise NotSupported("an NA name in a replacement")
-            if s not in where:
-                where[s] = n + len(added)
-                added[where[s]] = s
-            out.append(where[s])
+            if s == "" or s not in where:
+                p = n + len(added)
+                added[p] = s
+                if s != "":
+                    where[s] = p
+                out.append(p)
+            else:
+                out.append(where[s])
         return out, added
     if isinstance(i, RVector) and i.type in ("logical", "integer", "double"):
         return _positions(i, x, call), {}
@@ -112,14 +117,39 @@ def _size_bound(i, n):
     return n
 
 
+def _assign_empty(x, i, v, call):
+    """x[i] <- a zero-length value (R 4.5.3): NULL, or a zero-length x and a value of its type, stay as they are;
+    else nothing may be selected (an NA position counts), and x takes the higher type."""
+    if x is NULL:
+        return NULL
+    if not isinstance(x, RVector):
+        raise NotSupported("replacing in this kind of value")
+    vt = v.type if isinstance(v, RVector) else None
+    if not x.data and (vt is None or vt == x.type):
+        return x
+    n = len(x.data)
+    li = len(i.data) if isinstance(i, RVector) else n
+    rtype = _higher(x.type, vt) if vt else x.type
+    with mem.reserve(n, rtype, (max(li, n), "integer"), *([(n + li, "integer")] if isinstance(i, RVector) and i.type == "character" else [])):
+        pos, added = _assign_positions(i, x, call)
+        if pos or added:
+            raise RError("replacement has length zero", call)
+        if rtype == x.type:
+            return x
+        return RVector(rtype, _coerce(x, rtype), dict(x.attrs) if x.attrs else None)
+
+
 def subassign(sess, call, args):
     """`[<-`(x, i, value)."""
     if len(args) > 3:
         raise NotSupported("[<- with %d subscripts" % (len(args) - 2))
-    x = _target(args[0][1], call)
     # (x[] <- v: no subscript, all of x)
     i = args[1][1] if len(args) == 3 else MISSING
-    value = _value(args[-1][1], call)
+    raw = args[-1][1]
+    if raw is NULL or (isinstance(raw, RVector) and not raw.data):
+        return _assign_empty(args[0][1], i, raw, call)
+    x = _target(args[0][1], call)
+    value = _value(raw, call)
     n = len(x.data)
     li = len(i.data) if isinstance(i, RVector) else n
     m = len(value.data)
@@ -148,6 +178,9 @@ def subassign(sess, call, args):
         if pos and len(pos) % m:
             sess.warn("number of items to replace is not a multiple of replacement length", call)
         size = max(n, max(pos, default=-1) + 1)
+        if isinstance(i, RVector) and i.type == "logical":
+            # (a logical subscript longer than x grows it to the subscript's length, R 4.5.3)
+            size = max(size, len(i.data))
         data = list(x.data) if x.type == rtype else _coerce(x, rtype)
         data.extend(itertools.repeat(None, size - n))
         vals = value.data if value.type == rtype else _coerce(value, rtype)
@@ -181,9 +214,18 @@ def subassign2(sess, call, args):
         e = i.data[0]
         if e is None or (isinstance(e, float) and (e != e or math.isinf(e))):
             raise NotSupported("[[<- with an NA subscript")
-        if int(e) < 1:
-            raise RError("attempt to select less than one element in OneIndex <real>" if i.type == "double"
-                         else "attempt to select less than one element in OneIndex", call)
+        where = "OneIndex <real>" if i.type == "double" else "integerOneIndex"
+        k, n = int(e), len(x.data)
+        if k < 0:
+            # (a negative index must leave exactly one element: x[[-1]] on two elements is the second)
+            left = [p for p in (1, 2) if p <= n and p != -k] if n <= 2 else None
+            if left is None or (len(left) > 1) or (-k > n and n > 1):
+                raise RError("attempt to select more than one element in " + where, call)
+            if not left:
+                raise RError("attempt to select less than one element in " + where, call)
+            i = RVector("integer", [left[0]])
+        elif k < 1:
+            raise RError("attempt to select less than one element in " + where, call)
     elif i.type != "character":
         raise NotSupported("[[<- with a %s subscript" % i.type)
     return subassign(sess, call, [args[0], (None, i), ("value", value)])

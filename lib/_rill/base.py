@@ -700,7 +700,7 @@ FORMALS = {
     "which": Closure("x", required=("x",)),
     "which.max": Closure("x", required=("x",)),
     "which.min": Closure("x", required=("x",)),
-    "range": Closure(DOTS, "na.rm"),
+    "range": Closure(DOTS, "na.rm", "finite"),
     "cumsum": Primitive("x"),
     "cumprod": Primitive("x"),
     "cummax": Primitive("x"),

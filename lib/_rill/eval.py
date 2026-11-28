@@ -177,9 +177,10 @@ class Session:
 
     def _replace(self, e, st, val, konts):
         """One step of `f(x, ...) <- value` (R's *tmp* rewrite, design §8.3): st is None when the value has just
-        been evaluated; then each level's arguments are evaluated in turn (the next one returned, its value
-        coming back here); then the getters run inward and the "f<-" builtins outward, and the variable is
-        assigned only at the end, so a failure leaves it as it was.  Returns (the next expression or None, st)."""
+        been evaluated.  Then the getters run outward from x (every level but the outermost), and the "f<-"
+        builtins from the outermost level back to x; each step evaluates its own arguments afresh just before it
+        runs, as R does (R 4.5.3: x[a][b][c] <- v evaluates v, a, b, c, b, a).  The variable is assigned only at
+        the end, so a failure leaves it as it was.  Returns (the next expression or None, st)."""
         if st is None:
             levels, t = [], e.args[0][1]
             while isinstance(t, Lang):
@@ -199,37 +200,47 @@ class Session:
                 if f is None:
                     raise RError('could not find function "%s<-"' % lv.fn.name, e)
                 setters.append(f)
-            x = self.lookup(var)
-            pending = [(k, j) for k, lv in enumerate(levels) for j in range(1, len(lv.args))]
-            st = {"value": val, "levels": levels, "setters": setters, "var": var, "x": x,
-                  "pending": pending, "args": [[] for _ in levels], "at": None}
+            n = len(levels)
+            # levels[0] is the outermost call, levels[-1] the one on x itself; objs[k] is what level k works on
+            objs = [None] * n
+            objs[-1] = self.lookup(var)
+            steps = [("get", k) for k in range(n - 1, 0, -1)] + [("set", k) for k in range(n)]
+            st = {"value": val, "new": val, "levels": levels, "setters": setters, "var": var, "objs": objs,
+                  "steps": steps, "cur": None, "pending": [], "args": [], "at": None}
         else:
             k, j = st["at"]
-            st["args"][k].append((st["levels"][k].args[j][0], val))
-        nxt = self._repl_next(st)
-        if nxt is not None:
-            konts.append(("repl", e, st))
-            return nxt, st
-        levels, args = st["levels"], st["args"]
-        # the object each level replaces in: the variable for the innermost, a getter's value outward
-        objs = [None] * len(levels)
-        objs[-1] = st["x"]
-        for k in range(len(levels) - 1, 0, -1):
-            getter = self.function(levels[k].fn.name, e)
-            objs[k - 1] = self._apply(getter, e, [(None, objs[k])] + args[k])
-        new = st["value"]
-        for k in range(len(levels)):
-            new = self._apply(st["setters"][k], e, [(None, objs[k])] + args[k] + [("value", new)])
-        self.globals[st["var"]] = new
-        return None, st
+            st["args"].append((st["levels"][k].args[j][0], val))
+        while True:
+            nxt = self._repl_next(st)
+            if nxt is not None:
+                konts.append(("repl", e, st))
+                return nxt, st
+            if st["cur"] is not None:
+                what, k = st["cur"]
+                lv, objs = st["levels"][k], st["objs"]
+                if what == "get":
+                    objs[k - 1] = self._apply(self.function(lv.fn.name, e), e, [(None, objs[k])] + st["args"])
+                else:
+                    st["new"] = self._apply(st["setters"][k], e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
+                st["cur"] = None
+            if not st["steps"]:
+                self.globals[st["var"]] = st["new"]
+                return None, st
+            st["cur"] = st["steps"].pop(0)
+            k = st["cur"][1]
+            st["pending"] = list(range(1, len(st["levels"][k].args)))
+            st["args"] = []
 
     def _repl_next(self, st):
-        """The next replacement argument to evaluate (an empty one, as in x[] <- v, is taken as it is)."""
+        """The current step's next argument to evaluate (an empty one, as in x[] <- v, is taken as it is)."""
+        if st["cur"] is None:
+            return None
+        k = st["cur"][1]
         while st["pending"]:
-            k, j = st["pending"].pop(0)
+            j = st["pending"].pop(0)
             a = st["levels"][k].args[j][1]
             if a is MISSING:
-                st["args"][k].append((st["levels"][k].args[j][0], MISSING))
+                st["args"].append((st["levels"][k].args[j][0], MISSING))
                 continue
             st["at"] = (k, j)
             return a

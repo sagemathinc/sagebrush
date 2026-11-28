@@ -66,14 +66,19 @@ def _flag(v, what, call):
 
 
 def _is_na(e):
+    """is.na(): NA, NaN, or a complex number with a part NaN."""
+    if isinstance(e, complex):
+        return e.real != e.real or e.imag != e.imag
     return e is None or (isinstance(e, float) and e != e)
 
 
 # ---------------------------------------------------------------- which
 
 def which(sess, call, args):
-    x = _vec(args[0][1], "which")
-    if x.type != "logical":
+    x = _arg(args, "x")
+    if x is NULL or not isinstance(x, RVector) or x.type != "logical":
+        if x is not NULL and not isinstance(x, RVector):
+            raise NotSupported("which() of this kind of value")
         raise RError("argument to 'which' is not logical", call)
     nm = _names(x)
     # (the result's length counted first: the positions are read twice, never listed)
@@ -84,7 +89,7 @@ def which(sess, call, args):
 
 
 def _which_extreme(args, which_, call):
-    x = _vec(args[0][1], which_)
+    x = _vec(_arg(args, "x"), which_)
     if x.type not in ("logical", "integer", "double"):
         raise NotSupported("%s() of a %s vector" % (which_, x.type))
     nm = _names(x)
@@ -109,24 +114,48 @@ def which_min(sess, call, args):
 
 
 def range_(sess, call, args):
+    """range(..., na.rm, finite): the arguments combined as c() combines them (range(9, 10, "5") is "10" "9"),
+    then min and max of that; finite = TRUE drops NA, NaN and the infinities from numbers, and is na.rm for
+    strings (R 4.5.3)."""
+    from .base import combine
     from .summary import max_, min_
-    before = len(sess.warnings)
-    lo = min_(sess, call, args)
-    hi = max_(sess, call, args)
-    if len(sess.warnings) > before:
-        # (R warns twice, from min and max: several warnings in one statement are refused for now)
-        del sess.warnings[before:]
-        raise NotSupported("range() with nothing to compare")
-    t = lo.type if ORDER.index(lo.type) >= ORDER.index(hi.type) else hi.type
-    with mem.reserve(2, t):
-        return RVector(t, [lo.data[0], hi.data[0]])
+    na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
+    finite = _flag(_arg(args, "finite"), "finite", call)
+    vals = [(None, v) for name, v in args if name not in ("na.rm", "finite")]
+    x = combine(sess, call, vals) if vals else NULL
+    if x is NULL:
+        x = RVector("logical", [])
+    if not isinstance(x, RVector):
+        raise NotSupported("range() of this kind of value")
+    n = len(x.data)
+    # (the combined vector, and the finite copy, held while min and max run)
+    with mem.reserve(n, x.type, *([(n, x.type)] if finite else [])):
+        if finite and x.type in ("logical", "integer", "double"):
+            x = RVector(x.type, [e for e in x.data if not _is_na(e) and not (isinstance(e, float) and math.isinf(e))])
+        elif finite:
+            na_rm = True
+        rest = [("na.rm", RVector("logical", [na_rm]))]
+        before = len(sess.warnings)
+        lo = min_(sess, call, [(None, x)] + rest)
+        hi = max_(sess, call, [(None, x)] + rest)
+        if len(sess.warnings) > before:
+            # (R warns twice, from min and max: several warnings in one statement are refused for now)
+            del sess.warnings[before:]
+            raise NotSupported("range() with nothing to compare")
+        t = lo.type if ORDER.index(lo.type) >= ORDER.index(hi.type) else hi.type
+        with mem.reserve(2, t):
+            return RVector(t, [lo.data[0], hi.data[0]])
 
 
 # ---------------------------------------------------------------- cumulative
 
 def _cumulative(sess, call, args, op):
     from .summary import _LD
-    x = _vec(args[0][1], op)
+    x = _arg(args, "x")
+    if x is NULL:
+        # (R 4.5.3: cumsum(NULL), cummax(NULL) and the others are numeric(0))
+        return RVector("double", [])
+    x = _vec(x, op)
     if x.type in ("character", "complex"):
         raise NotSupported("%s() of a %s vector" % (op, x.type))
     n = len(x.data)
@@ -145,7 +174,8 @@ def _cumulative(sess, call, args, op):
                     nan = True
                     out.append(math.nan)
                     continue
-                acc = e if acc is None else (max(acc, e) if op == "cummax" else min(acc, e))
+                # (a tie takes the new element: cummin(c(0, -0)) ends in -0, R 4.5.3)
+                acc = e if acc is None or (e >= acc if op == "cummax" else e <= acc) else acc
                 out.append(float(acc) if rtype == "double" else int(acc))
             elif rtype == "integer":
                 acc = int(e) + (acc or 0)
@@ -158,7 +188,11 @@ def _cumulative(sess, call, args, op):
             else:
                 # (NaN and the infinities go through the extended arithmetic: Inf - Inf is NaN from there)
                 v = _LD.of(float(e))
-                acc = v if acc is None else (acc.add(v) if op == "cumsum" else acc.mul(v))
+                # (a sum starts from +0, so cumsum(-0) is 0; a product from its first factor)
+                if acc is None:
+                    acc = _LD().add(v) if op == "cumsum" else v
+                else:
+                    acc = acc.add(v) if op == "cumsum" else acc.mul(v)
                 out.append(acc.to_double())
         return _with(rtype, out, list(nm.data) if nm is not None else None)
 
@@ -179,26 +213,50 @@ def cummin(sess, call, args):
     return _cumulative(sess, call, args, "cummin")
 
 
-def _int_arg(v, call):
-    if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 and v.data[0] is not None:
+def _int_arg(v, what, call):
+    """diff's lag or differences: one number, truncated (1.5 is 1, TRUE is 1, Inf is no element left), at least
+    1 (R 4.5.3)."""
+    if isinstance(v, RVector) and v.type == "character":
+        raise NotSupported("diff() with a character %s" % what)
+    if isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1:
         e = v.data[0]
-        if e == e and not math.isinf(e) and e == int(e) and e >= 1:
-            return int(e)
+        if e is None or e != e:
+            raise NotSupported("diff() with an NA %s" % what)
+        if e >= 1:
+            return math.inf if math.isinf(e) else int(e)
     from .values import Lang, sym
     e = RError("'lag' and 'differences' must be integers >= 1", Lang(sym("diff.default"), call.args))
     e.frames = ("diff", "diff.default")
     raise e
 
 
+def _minus(b, a, rtype):
+    """b - a as R's arithmetic gives it: the later operand's NA or NaN first (diff(c(NA, NaN)) is NaN)."""
+    if rtype == "integer":
+        return None if (a is None or b is None) else b - a
+    if b is None or b != b:
+        return b
+    if a is None or a != a:
+        return a
+    return b - a
+
+
 def diff(sess, call, args):
-    x = _vec(args[0][1], "diff")
+    x = _arg(args, "x")
+    if x is NULL:
+        return NULL
+    x = _vec(x, "diff")
     if x.type in ("character", "complex"):
         raise NotSupported("diff() of a %s vector" % x.type)
-    lag = 1 if _arg(args, "lag") is None else _int_arg(_arg(args, "lag"), call)
-    times = 1 if _arg(args, "differences") is None else _int_arg(_arg(args, "differences"), call)
+    for name, _ in args:
+        if name not in ("x", "lag", "differences"):
+            raise NotSupported("diff() with other arguments")
+    lag = 1 if _arg(args, "lag") is None else _int_arg(_arg(args, "lag"), "lag", call)
+    times = 1 if _arg(args, "differences") is None else _int_arg(_arg(args, "differences"), "differences", call)
     nm = _names(x)
     n = len(x.data)
-    left = max(0, n - lag * times)
+    span = lag * times
+    left = 0 if math.isinf(span) else max(0, n - span)
     if left == 0:
         # (nothing left: x[0], of x's own type, R 4.5.3)
         return _with(x.type, [], [] if nm is not None else None)
@@ -208,7 +266,7 @@ def diff(sess, call, args):
         data = [None if e is None else (float(e) if rtype == "double" else int(e)) for e in x.data]
         overflowed = 0
         for _ in range(times):
-            data = [None if (a is None or b is None) else b - a for a, b in zip(data, itertools.islice(data, lag, None))]
+            data = [_minus(b, a, rtype) for a, b in zip(data, itertools.islice(data, lag, None))]
             if rtype == "integer" and any(e is not None and not -INT_MAX <= e <= INT_MAX for e in data):
                 overflowed += 1
                 for k, e in enumerate(data):
@@ -229,10 +287,17 @@ def _DIFF_CALL():
 
 # ---------------------------------------------------------------- matching
 
+def _part(v):
+    return "NaN" if v != v else (0.0 if v == 0 else v)
+
+
 def _key(e, t):
-    """An element as a matching key: NA and NaN each match only themselves."""
+    """An element as a matching key: NA and NaN each match only themselves; a complex number by its parts, an NaN
+    part matching an NaN part (match(NaN+1i, NaN+1i) is 1) and -0 matching 0."""
     if e is None:
         return ("NA",)
+    if isinstance(e, complex):
+        return ("C", _part(e.real), _part(e.imag))
     if isinstance(e, float) and e != e:
         return ("NaN",)
     if t == "double" and e == 0:
@@ -261,14 +326,28 @@ def _match_reserve(x, table, rtype):
     return mem.reserve(len(x.data), rtype, (len(x.data), t), (len(table.data), t), (len(table.data), "integer"))
 
 
+def _as_int1(sess, v, call):
+    """as.integer(v)[1] for match's nomatch: NA for none, NaN or NA; truncated; outside the integer range NA, with
+    R's warning (R 4.5.3)."""
+    if not (isinstance(v, RVector) and v.type in ("logical", "integer", "double")):
+        raise NotSupported("match(nomatch =) other than a number")
+    if not v.data:
+        return None
+    e = v.data[0]
+    if e is None or e != e:
+        return None
+    if isinstance(e, float) and (math.isinf(e) or not -2147483648.0 < e < 2147483648.0):
+        sess.warn("NAs introduced by coercion to integer range", call)
+        return None
+    return int(e)
+
+
 def match(sess, call, args):
-    x, table = _vec(args[0][1], "match"), _vec(_arg(args, "table", NULL) if len(args) > 1 else NULL, "match")
+    x, table = _vec(_arg(args, "x"), "match"), _vec(_arg(args, "table", NULL), "match")
     nomatch = _arg(args, "nomatch")
     nm = None
     if nomatch is not None:
-        if not (isinstance(nomatch, RVector) and nomatch.type in ("logical", "integer", "double") and len(nomatch.data) == 1):
-            raise NotSupported("match(nomatch =) other than one number")
-        nm = nomatch.data[0] if nomatch.data[0] is None else int(nomatch.data[0])
+        nm = _as_int1(sess, nomatch, call)
     for name, _ in args:
         if name not in ("x", "table", "nomatch"):
             raise NotSupported("match() with %s =" % name)
@@ -283,7 +362,7 @@ def in_(sess, call, args):
 
 
 def duplicated(sess, call, args):
-    x = _vec(args[0][1], "duplicated")
+    x = _vec(_arg(args, "x"), "duplicated")
     seen = set()
     with mem.reserve(len(x.data), "logical", (len(x.data), x.type)):
         out = []
@@ -295,7 +374,7 @@ def duplicated(sess, call, args):
 
 
 def unique(sess, call, args):
-    x = args[0][1]
+    x = _arg(args, "x")
     if x is NULL:
         return NULL
     x = _vec(x, "unique")
@@ -373,7 +452,11 @@ def _order_of(x, decreasing):
 
 
 def sort(sess, call, args):
-    x = args[0][1]
+    for name, _ in args:
+        if name not in ("x", "decreasing", "na.last"):
+            # (R passes the rest to sort.int: method, partial, or R's "unused argument" error)
+            raise NotSupported("sort() with %s" % ("%s =" % name if name else "more arguments"))
+    x = _arg(args, "x")
     if x is NULL:
         return NULL
     x = _vec(x, "sort")
@@ -405,6 +488,9 @@ def order(sess, call, args):
             raise NotSupported("order() with %s =" % name)
     if not keys:
         return RVector("integer", [])
+    for k, v in enumerate(keys):
+        if v is NULL:
+            raise RError("argument %d is not a vector" % (k + 1), call)
     vs = [_vec(v, "order") for v in keys]
     n = len(vs[0].data)
     if any(len(v.data) != n for v in vs):

@@ -264,7 +264,8 @@ cases = {
   "which(lx)": 25 * 32,
   "which.max(z)": 32,
   "which.max(w)": 32 + 136,
-  "range(z)": 2 * 64,
+  # (range combines its arguments as c() does: that copy, the result and its widest operand, is the peak)
+  "range(z)": 50 * 64 * 2,
   "cumsum(z)": 50 * 64,
   "cumsum(x)": 50 * 32,
   "cumprod(x)": 50 * 64,

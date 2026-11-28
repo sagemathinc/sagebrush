@@ -82,3 +82,30 @@ x
 x <- 1:3; x[5] <- 9L; x; y <- c(a = 1, b = 2); y["c"] <- 3; y; y[c("a", "d")] <- c(10, 40); y; z <- 1:6; z[c(TRUE, FALSE)] <- 0L; z; z[-1] <- 7L; z
 v <- c(1, 2, 3); v[2] <- "a"; v; w <- 1:3; w[2] <- 2.5; w; u <- 1:3; u[NA] <- 5L; u; t <- 1:4; t[c(1, NA)] <- 0L; t; q <- 1:3; q[0] <- 9L; q; r <- 1:3; r[[2]] <- 20L; r
 s <- c(a = 1); s[["b"]] <- 2; s; n <- 1:3; names(n) <- c("x", "y"); n; names(n) <- NULL; n; m <- 1:3; m[4:6] <- 1:2; m
+#-- subassign-zero-length-value
+x <- 1:3; x[0] <- integer(0); x; x[0] <- character(0); x; typeof(x); y <- integer(0); y[2] <- integer(0); y; z <- NULL; z[2] <- integer(0); z
+w <- 1:3; w[FALSE] <- integer(0); w; v <- 1:3; v[-(1:3)] <- integer(0); v; u <- NULL; u[0] <- character(0); u; t <- integer(0); t[] <- integer(0); t
+#-- subassign-error-zero-length-selected
+x <- 1:3; x[c(TRUE, FALSE)] <- integer(0)
+#-- subassign-error-zero-length-na
+x <- 1:3; x[NA] <- integer(0)
+#-- subassign-error-zero-length-type
+x <- integer(0); x[2] <- character(0)
+#-- subassign-logical-grow
+x <- 1:3; x[c(FALSE, FALSE, FALSE, FALSE)] <- 9L; x; y <- integer(0); y[c(TRUE, FALSE)] <- 9L; y; z <- c(a = 1); z[c(FALSE, TRUE, FALSE)] <- 2; z
+#-- subassign-empty-names
+x <- 1:2; names(x) <- c("", ""); x[""] <- 9L; x; length(x); y <- 1:2; y[c("", "")] <- 3:4; y; length(y); z <- c(a = 1); z[c("b", "b", "")] <- c(2, 3, 4); z
+#-- subassign2-negative
+x <- 1:2; x[[-1]] <- 9L; x; y <- 1:2; y[[-2L]] <- 9L; y; z <- 1:2; z[[-1.5]] <- 7L; z; w <- c(a = 1, b = 2); w[[-1]] <- 9; w
+#-- subassign2-error-negative-more
+x <- 1:3; x[[-1]] <- 9L
+#-- subassign2-error-negative-more-integer
+x <- 1:3; x[[-1L]] <- 9L
+#-- subassign2-error-negative-less
+x <- 1L; x[[-1]] <- 9L
+#-- subassign2-error-zero-integer
+x <- 1:3; x[[0L]] <- 1L
+#-- subassign-nested-order
+x <- 1:3; i <- 0L; x[{i <- i + 1L; i}][1] <- 9L; x; i
+x <- 1:3; i <- 0L; x[{i <- i + 1L; i + 1L}][1] <- {i <- i + 10L; 9L}; x; i
+x <- c(a = 1, b = 2); i <- 0L; names(x)[{i <- i + 1L; i}] <- "z"; x; i
