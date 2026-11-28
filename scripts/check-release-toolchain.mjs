@@ -29,9 +29,9 @@
 //     everything that downloads, uploads or writes files (git, gh, curl, wget, aws, tar, cp, mv, chmod, zip, ...);
 //     a redirection (on any command, an assignment alone and cd included) writes only to /dev/null, /dev/stdout,
 //     /dev/stderr, $GITHUB_OUTPUT or $GITHUB_STEP_SUMMARY ($GITHUB_ENV and $GITHUB_PATH set a later step's
-//     environment and PATH: never); a leading NAME=value has no expansion and sets no PROTECTED name (GITHUB_*,
-//     RUNNER_*, PATH, HOME, the tools' configuration variables), so those destinations can't be rebound; and export,
-//     set, printf and every other builtin that sets variables or options aren't heads (a step uses its env: block);
+//     environment and PATH: never); no command assigns a variable (NAME=value, alone or before a command), and
+//     export, set, printf and every other builtin that sets variables or options aren't heads, so neither the
+//     redirection targets nor any tool's configuration can be rebound (a step uses its env: block);
 //   - a step, or a repo shell script, that needs more is in STEP_REVIEWED, by the sha256 of its exact text, with what
 //     it runs, fetches and writes; an edited one is no longer there, and fails until it is reviewed again.  That is
 //     the only way a download, an upload or a file write enters a job that can write, so a reviewer sees each one
@@ -106,20 +106,18 @@ export const STEP_REVIEWED = {
   "d5f3b4e63b729922592c7639529a9264743b8d935fb28df19edb0e7d71bfaa18":
     "windows-signing-check.yml check, check the signature (pwsh): the runner's own signtool verify, Get-AuthenticodeSignature, Get-FileHash, Out-File",
 };
-// commands that neither run another program nor fetch or write anything, nor change the shell's own state (they
+// commands that neither run another program nor fetch or write anything, nor change the shell's own state or the
+// clock, nor hand off to a pager or helper (date, which can set the clock, and diff, whose --paginate runs pr, are
+// absent; so is shasum, a Perl program) (they
 // read, and print to standard output; cd only moves, and every redirection is checked).  export, set, printf,
 // read, declare and the other builtins that set variables or options are absent: a step sets variables in its
 // env: block, or is in STEP_REVIEWED.
 // Everything that downloads, uploads or writes files (git, gh, curl, wget, aws, tar, cp, mv, chmod, zip, sort and
 // uniq (sort -o, uniq's output operand), tsc, ...) is
 // deliberately absent: a step that uses one is in STEP_REVIEWED, so each download or change is reviewed once.
-export const PLAIN = new Set(["cd", "echo", "ls", "cat", "test", "[", "true", "false", "grep", "head", "tail", "wc", "sha256sum", "shasum", "md5sum", "jq", "date", "sleep", "exit", "diff", "cmp", "basename", "dirname", "realpath", "readlink", "du", "df", "stat", "pwd"]);
+export const PLAIN = new Set(["cd", "echo", "ls", "cat", "test", "[", "true", "false", "grep", "head", "tail", "wc", "sha256sum", "md5sum", "jq", "sleep", "exit", "cmp", "basename", "dirname", "realpath", "readlink", "du", "df", "stat", "pwd"]);
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a
 // later step's environment and PATH, are not here)
-// names a step may not set (by NAME=value or export): the runner's own (GITHUB_*, RUNNER_*: among them the files
-// REDIRECT_OK names), PATH and HOME, and the environment that npm, pnpm, bun, yarn, pip, python, node, deno and the
-// shell read their configuration or code from
-const PROTECTED = /^(GITHUB_|RUNNER_|ACTIONS_|NPM_CONFIG_|npm_config_|PNPM_|BUN_|YARN_|PIP_|PYTHON|UV_|DENO_|NODE_|BASH_|LD_)|^(PATH|HOME|ENV|IFS|CDPATH|SHELLOPTS|PS4|TMPDIR|XDG_CONFIG_HOME|XDG_DATA_HOME|XDG_CACHE_HOME)$/;
 const REDIRECT_OK = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "$GITHUB_OUTPUT", "${GITHUB_OUTPUT}", "$GITHUB_STEP_SUMMARY", "${GITHUB_STEP_SUMMARY}"]);
 const INSTALLER_TEXT = /(?:^|[\s"'`(,\[])(?:npm|npx|pnpm|yarn|bunx|pip3?|uvx?|pipx|corepack|cargo|gem|brew|apt-get|conda)["'`]?\s*,?\s*\[?\s*["'`]?(?:install|i|add|dlx|exec|ci|x)\b|\bnpx\s|\bbunx\s|\buvx\s/m;
 const GENERATED = /^(build|release)\//;
@@ -370,11 +368,12 @@ class Checker {
       // writes through them as much as any other)
       const shown = `"${words.map((x) => x.text).join(" ")}"`;
       for (const r of words.redirects ?? []) if (!REDIRECT_OK.has(r.text)) this.err(at, `${shown}: a redirection to ${r.text}, a write the guard doesn't decide (a step that writes files is in STEP_REVIEWED)`);
-      while (words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0].text)) {
-        const a = words.shift();
-        const name = a.text.split("=")[0];
-        if (PROTECTED.test(name)) this.err(at, `${shown}: sets ${name}, which names where the runner or a tool reads or writes (it can't be rebound)`);
-        if (a.expands) this.err(at, `${shown}: the assignment ${a.text} has an expansion (set variables in the step's env: block)`);
+      // (no assignment at all, alone or before a command: which variables a tool reads its configuration or code
+      // from (NODE_OPTIONS, PERL5OPT, GCONV_PATH, ...) is the tool's, not this file's, so a step sets variables in
+      // its env: block, or is in STEP_REVIEWED)
+      if (words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0].text)) {
+        this.err(at, `${shown}: the assignment ${words[0].text} (set variables in the step's env: block)`);
+        continue;
       }
       if (!words.length) continue;
       if (words[0].text === "cd") {
