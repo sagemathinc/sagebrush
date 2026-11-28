@@ -75,6 +75,9 @@ def _is_na(e):
 # ---------------------------------------------------------------- which
 
 def which(sess, call, args):
+    # (arr.ind and useNames change nothing for a vector: names are kept, R 4.5.3)
+    for name in ("arr.ind", "useNames"):
+        _flag(_arg(args, name), name, call)
     x = _arg(args, "x")
     if x is NULL or not isinstance(x, RVector) or x.type != "logical":
         if x is not NULL and not isinstance(x, RVector):
@@ -248,9 +251,7 @@ def diff(sess, call, args):
     x = _vec(x, "diff")
     if x.type in ("character", "complex"):
         raise NotSupported("diff() of a %s vector" % x.type)
-    for name, _ in args:
-        if name not in ("x", "lag", "differences"):
-            raise NotSupported("diff() with other arguments")
+    # (other arguments go to diff's ..., which ignores them, R 4.5.3)
     lag = 1 if _arg(args, "lag") is None else _int_arg(_arg(args, "lag"), "lag", call)
     times = 1 if _arg(args, "differences") is None else _int_arg(_arg(args, "differences"), "differences", call)
     nm = _names(x)
@@ -342,15 +343,38 @@ def _as_int1(sess, v, call):
     return int(e)
 
 
+def _incomparables(v, what):
+    """The incomparables argument: None for none (FALSE or NULL), else its vector."""
+    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "logical" and v.data == [False]):
+        return None
+    if not isinstance(v, RVector):
+        raise NotSupported("%s(incomparables =) of this kind" % what)
+    return v
+
+
+def _incomparable_keys(inc, t):
+    """incomparables' elements as matching keys, coerced to the comparison's type t."""
+    from .base import coerce
+    return set(_key(e, t) for e in (inc.data if inc.type == t else coerce(inc, t)))
+
+
 def match(sess, call, args):
     x, table = _vec(_arg(args, "x"), "match"), _vec(_arg(args, "table", NULL), "match")
     nomatch = _arg(args, "nomatch")
     nm = None
     if nomatch is not None:
         nm = _as_int1(sess, nomatch, call)
-    for name, _ in args:
-        if name not in ("x", "table", "nomatch"):
-            raise NotSupported("match() with %s =" % name)
+    inc = _incomparables(_arg(args, "incomparables"), "match")
+    if inc is not None:
+        # (an element of x among incomparables matches nothing: match(1, 1:2, incomparables = 1) is NA)
+        t = x.type if ORDER.index(x.type) >= ORDER.index(table.type) else table.type
+        t = t if ORDER.index(t) >= ORDER.index(inc.type) else inc.type
+        bad = _incomparable_keys(inc, t)
+        from .base import coerce
+        xs = x.data if x.type == t else coerce(x, t)
+        with _match_reserve(x, table, "integer"):
+            return RVector("integer", [nm if _key(e, t) in bad or p is None else p
+                                       for e, p in zip(xs, _match_positions(x, table))])
     with _match_reserve(x, table, "integer"):
         return RVector("integer", [p if p is not None else nm for p in _match_positions(x, table)])
 
@@ -361,16 +385,29 @@ def in_(sess, call, args):
         return RVector("logical", [p is not None for p in _match_positions(x, table)])
 
 
+def _dup_flags(sess, call, args, what):
+    """(x, the duplicated() flags, in x's order): fromLast scans from the end; an incomparable value is never a
+    duplicate; nmax is only a hint; anything else goes to ..., which ignores it (R 4.5.3)."""
+    x = _vec(_arg(args, "x"), what)
+    from_last = _flag(_arg(args, "fromLast"), "fromLast", call)
+    inc = _incomparables(_arg(args, "incomparables"), what)
+    bad = _incomparable_keys(inc, x.type) if inc is not None else ()
+    n = len(x.data)
+    seen = set()
+    out = [False] * n
+    for k in (range(n - 1, -1, -1) if from_last else range(n)):
+        key = _key(x.data[k], x.type)
+        if key in bad:
+            continue
+        out[k] = key in seen
+        seen.add(key)
+    return x, out
+
+
 def duplicated(sess, call, args):
     x = _vec(_arg(args, "x"), "duplicated")
-    seen = set()
     with mem.reserve(len(x.data), "logical", (len(x.data), x.type)):
-        out = []
-        for e in x.data:
-            k = _key(e, x.type)
-            out.append(k in seen)
-            seen.add(k)
-        return RVector("logical", out)
+        return RVector("logical", _dup_flags(sess, call, args, "duplicated")[1])
 
 
 def unique(sess, call, args):
@@ -378,15 +415,10 @@ def unique(sess, call, args):
     if x is NULL:
         return NULL
     x = _vec(x, "unique")
-    seen = set()
-    with mem.reserve(len(x.data), x.type, (len(x.data), x.type)):
-        out = []
-        for e in x.data:
-            k = _key(e, x.type)
-            if k not in seen:
-                seen.add(k)
-                out.append(e)
-        return RVector(x.type, out)
+    # (the result, the keys seen and the flags)
+    with mem.reserve(len(x.data), x.type, (len(x.data), x.type), (len(x.data), "logical")):
+        _, dup = _dup_flags(sess, call, args, "unique")
+        return RVector(x.type, [e for e, d in zip(x.data, dup) if not d])
 
 
 # ---------------------------------------------------------------- any and all
@@ -483,8 +515,19 @@ def sort(sess, call, args):
 def order(sess, call, args):
     keys = [v for name, v in args if name is None]
     decreasing = _flag(_arg(args, "decreasing"), "decreasing", call)
+    na_last = _arg(args, "na.last")
+    if na_last is None:
+        na_where = "last"
+    elif isinstance(na_last, RVector) and na_last.type == "logical" and len(na_last.data) == 1:
+        na_where = {True: "last", False: "first", None: "drop"}[na_last.data[0]]
+    else:
+        raise NotSupported("order(na.last =) of this kind")
+    method = _arg(args, "method")
+    if method is not None and any(isinstance(v, RVector) and v.type == "character" for v in keys):
+        # (R's radix method sorts strings in the C locale's order)
+        raise NotSupported("order(method =) of strings")
     for name, _ in args:
-        if name not in (None, "decreasing"):
+        if name not in (None, "decreasing", "na.last", "method"):
             raise NotSupported("order() with %s =" % name)
     if not keys:
         return RVector("integer", [])
@@ -496,10 +539,11 @@ def order(sess, call, args):
     if any(len(v.data) != n for v in vs):
         raise RError("argument lengths differ", call)
     if len(vs) == 1:
-        # (the result, the positions and the sort keys)
+        # (the result, the positions and the sort keys; NA last, first or dropped)
         with mem.reserve(n, "integer", (n, "integer"), (n, vs[0].type)):
             good, bad = _order_of(vs[0], decreasing)
-            return RVector("integer", [k + 1 for k in itertools.chain(good, bad)])
+            parts = {"last": (good, bad), "first": (bad, good), "drop": (good,)}[na_where]
+            return RVector("integer", [k + 1 for k in itertools.chain(*parts)])
     if any(_is_na(e) for v in vs for e in v.data):
         raise NotSupported("order() of several keys with NA")
     fs = [_sort_key(v.type) for v in vs]

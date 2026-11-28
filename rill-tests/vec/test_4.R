@@ -97,3 +97,14 @@ length(sort(c(NaN+1i, 2+0i))); sort(c(2+0i, NaN+1i, 1+0i)); order(c(2+0i, NaN+1i
 #-- cumulative-signed-zero
 1/cumsum(-0); 1/cumsum(c(-0, -0)); 1/cumsum(c(0, -0)); 1/cumprod(c(1, -0)); 1/cumprod(-0)
 1/cummin(c(-0, 0)); 1/cummin(c(0, -0)); 1/cummax(c(0, -0)); 1/cummax(c(-0, 0)); 1/cummax(c(-0, -1, 0)); 1/cummin(c(0, 1, -0))
+#-- unique-duplicated-options
+duplicated(c(1, 2, 1), fromLast = TRUE); unique(c(1, 2, 1), fromLast = TRUE); unique(c(a = 1, b = 2, c = 1), fromLast = TRUE); duplicated(c(NA, 1, NA), fromLast = TRUE)
+unique(c(1, 2, 1), nmax = 5); unique(c(1, 2, 1), incomparables = 1); duplicated(c(1, 2, 1), incomparables = FALSE); duplicated(c(1, 1, 2, 2), incomparables = 2); unique(c(1, 2, 1), foo = 1)
+#-- match-incomparables
+match(1, 1:2, incomparables = NULL); match(1, 1:2, incomparables = 1); match(c(1, 2, 3), c(3, 2, 1), incomparables = c(2, 3)); match(1:3, 1:3, nomatch = 0L, incomparables = 2L)
+#-- which-options
+which(c(a = TRUE, b = FALSE, c = TRUE), useNames = FALSE); which(c(TRUE, FALSE), arr.ind = FALSE); which(c(a = TRUE), arr.ind = TRUE)
+#-- order-na-last
+order(c(2, NA, 1), na.last = FALSE); order(c(2, NA, 1), na.last = NA); order(c(2, NA, 1), na.last = TRUE); order(c(2, 1), method = "radix"); order(c(3, NA, 1, 2), decreasing = TRUE, na.last = FALSE)
+#-- diff-extra-arguments
+diff(1:5, foo = 1)
