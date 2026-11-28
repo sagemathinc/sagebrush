@@ -29,8 +29,9 @@
 //     everything that downloads, uploads or writes files (git, gh, curl, wget, aws, tar, cp, mv, chmod, zip, ...);
 //     a redirection (on any command, an assignment alone and cd included) writes only to /dev/null, /dev/stdout,
 //     /dev/stderr, $GITHUB_OUTPUT or $GITHUB_STEP_SUMMARY ($GITHUB_ENV and $GITHUB_PATH set a later step's
-//     environment and PATH: never); and no assignment or export sets a PROTECTED name (GITHUB_*, RUNNER_*, PATH, HOME,
-//     the tools' configuration variables), so those destinations can't be rebound; printf -v is refused;
+//     environment and PATH: never); a leading NAME=value has no expansion and sets no PROTECTED name (GITHUB_*,
+//     RUNNER_*, PATH, HOME, the tools' configuration variables), so those destinations can't be rebound; and export,
+//     set, printf and every other builtin that sets variables or options aren't heads (a step uses its env: block);
 //   - a step, or a repo shell script, that needs more is in STEP_REVIEWED, by the sha256 of its exact text, with what
 //     it runs, fetches and writes; an edited one is no longer there, and fails until it is reviewed again.  That is
 //     the only way a download, an upload or a file write enters a job that can write, so a reviewer sees each one
@@ -105,11 +106,14 @@ export const STEP_REVIEWED = {
   "d5f3b4e63b729922592c7639529a9264743b8d935fb28df19edb0e7d71bfaa18":
     "windows-signing-check.yml check, check the signature (pwsh): the runner's own signtool verify, Get-AuthenticodeSignature, Get-FileHash, Out-File",
 };
-// commands that neither run another program nor fetch or write anything (they read, and print to standard output).
+// commands that neither run another program nor fetch or write anything, nor change the shell's own state (they
+// read, and print to standard output; cd only moves, and every redirection is checked).  export, set, printf,
+// read, declare and the other builtins that set variables or options are absent: a step sets variables in its
+// env: block, or is in STEP_REVIEWED.
 // Everything that downloads, uploads or writes files (git, gh, curl, wget, aws, tar, cp, mv, chmod, zip, sort and
 // uniq (sort -o, uniq's output operand), tsc, ...) is
 // deliberately absent: a step that uses one is in STEP_REVIEWED, so each download or change is reviewed once.
-export const PLAIN = new Set(["cd", "echo", "printf", "ls", "cat", "test", "[", "true", "false", "grep", "head", "tail", "wc", "sha256sum", "shasum", "md5sum", "jq", "date", "sleep", "export", "exit", "diff", "cmp", "basename", "dirname", "realpath", "readlink", "du", "df", "stat", "pwd", "set"]);
+export const PLAIN = new Set(["cd", "echo", "ls", "cat", "test", "[", "true", "false", "grep", "head", "tail", "wc", "sha256sum", "shasum", "md5sum", "jq", "date", "sleep", "exit", "diff", "cmp", "basename", "dirname", "realpath", "readlink", "du", "df", "stat", "pwd"]);
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a
 // later step's environment and PATH, are not here)
 // names a step may not set (by NAME=value or export): the runner's own (GITHUB_*, RUNNER_*: among them the files
@@ -367,12 +371,10 @@ class Checker {
       const shown = `"${words.map((x) => x.text).join(" ")}"`;
       for (const r of words.redirects ?? []) if (!REDIRECT_OK.has(r.text)) this.err(at, `${shown}: a redirection to ${r.text}, a write the guard doesn't decide (a step that writes files is in STEP_REVIEWED)`);
       while (words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0].text)) {
-        const name = words.shift().text.split("=")[0];
+        const a = words.shift();
+        const name = a.text.split("=")[0];
         if (PROTECTED.test(name)) this.err(at, `${shown}: sets ${name}, which names where the runner or a tool reads or writes (it can't be rebound)`);
-      }
-      if (words[0]?.text === "export" || (words[0]?.text === "printf" && words.some((x) => x.text.startsWith("-v")))) {
-        if (words[0].text === "printf") this.err(at, `${shown}: printf -v, which sets a variable`);
-        else for (const x of words.slice(1)) if (PROTECTED.test(x.text.split("=")[0]) || x.text.startsWith("-")) this.err(at, `${shown}: export ${x.text}, a name the runner or a tool reads (or an option): never rebound`);
+        if (a.expands) this.err(at, `${shown}: the assignment ${a.text} has an expansion (set variables in the step's env: block)`);
       }
       if (!words.length) continue;
       if (words[0].text === "cd") {
