@@ -27,9 +27,9 @@ def _float(a):
 
 
 def _single(*xs):
-    """True when every input is float32: NumPy's float32 LAPACK then gives float32 results (complex64 for complex
-    ones); Sagebrush computes in float64 and gives the results back in single precision at the boundary"""
-    return all(isinstance(x, (_np.ndarray, _np.floating)) and x.dtype == _np.float32 for x in xs)
+    """True when every input, as an array (a list of float32 values too), is float32: NumPy's result type is then
+    single precision; it computes in double and casts the results back, and so does Sagebrush"""
+    return all(_np.asarray(x).dtype == _np.float32 for x in xs)
 
 
 def _to_single(r):
@@ -42,6 +42,20 @@ def _to_single(r):
         if r.dtype == _np.complex128:
             return r.astype(_np.complex64) if isinstance(r, _np.ndarray) else _np.complex64(r)
     return r
+
+
+def _matmul32(a, b):
+    """a @ b for float32 matrices as NumPy's float32 matmul (BLAS sgemm) gives it: each entry accumulated over k in
+    order, each step a fused multiply-add rounded to float32 (the product of two float32 values is exact in
+    float64; the sum, rounded to float64 and then to float32, can differ from one fused rounding only in rare
+    halfway cases)"""
+    if a.shape[-1] == 0:
+        return _np.zeros(a.shape[:-1] + b.shape[-1:], dtype=_np.float32)
+    f8 = _np.float64
+    acc = (a[..., :, 0, None].astype(f8) * b[..., None, 0, :].astype(f8)).astype(_np.float32)
+    for k in range(1, a.shape[-1]):
+        acc = (a[..., :, k, None].astype(f8) * b[..., None, k, :].astype(f8) + acc).astype(_np.float32)
+    return acc
 
 
 def _single_out(r, *inputs):
@@ -156,6 +170,9 @@ def solve(a, b):
 def _solve(a, b):
     a, b = _float(a), _float(b)
     _square(a)
+    if b.ndim == 0:
+        raise ValueError("solve: Input operand 1 does not have enough dimensions (has 0, gufunc core with signature "
+                         "(m,m),(m,n)->(m,n) requires 2)")
     if a.ndim == 2:
         return _L.solve(a, b)
     m = a.shape[-1]
@@ -381,11 +398,15 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=None):
         # nonempty matrices takes NumPy's ordinary path, and comes back float64, float32 for float32)
         keep = a.shape[-1] * a.shape[-2] == 0
         return _np.zeros(a.shape[:-2] + (a.shape[-1], a.shape[-2]), dtype=a0.dtype if keep else _np.float32 if _single(a0) else _np.float64)
-    u, s, vh = svd(a, full_matrices=False)
-    cutoff = rtol * _np.max(s, axis=-1, keepdims=True)
-    sinv = _np.where(s > cutoff, 1.0 / _np.where(s > cutoff, s, 1.0), 0.0)
-    r = _np.matmul(_np.swapaxes(vh, -1, -2) * sinv[..., None, :], _np.swapaxes(u, -1, -2))
-    return _to_single(r) if _single(a0) else r
+    # (NumPy's cast points: the factors in the result's precision, the cutoff in double, 1/s in the factors'
+    # precision, then vh^T (s u^T))
+    single = _single(a0)
+    u, s, vh = svd(a0 if single else a, full_matrices=False)
+    cutoff = _np.asarray(rtol, dtype=_np.float64) * _np.max(s, axis=-1, keepdims=True)
+    large = s > cutoff
+    sinv = _np.where(large, 1 / _np.where(large, s, 1), 0).astype(s.dtype)
+    v, w = _np.swapaxes(vh, -1, -2), sinv[..., :, None] * _np.swapaxes(u, -1, -2)
+    return _matmul32(v, w) if single else _np.matmul(v, w)
 
 
 def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
@@ -463,7 +484,9 @@ def norm(x, ord=None, axis=None, keepdims=False):
         if ord == 1:
             return _np.sum(a, axis=axis, keepdims=keepdims)
         return _np.sum(a ** ord, axis=axis, keepdims=keepdims) ** (1.0 / ord)
-    r0, r1 = axis
+    # (the two axes as non-negative indices, as NumPy's normalize_axis_index makes them: the 1 and inf norms
+    # reduce one axis and then index the other)
+    r0, r1 = (ax + x.ndim if -x.ndim <= ax < 0 else ax for ax in axis)
     a = _np.abs(x)
     if ord is None or ord == "fro":
         r = _np.sqrt(_np.sum(a * a, axis=axis))
@@ -509,13 +532,17 @@ def cond(x, p=None):
 
 
 def _cond(x, p=None):
+    x0 = _np.asarray(x)
     x = _float(x)
     if x.ndim >= 2 and x.shape[-1] * x.shape[-2] == 0:
         raise LinAlgError("cond is not defined on empty arrays")
+    # (NumPy's cast points: the singular values in the result's precision, then divided; else the input's norm in
+    # its own precision times the inverse's, the inverse computed in double)
+    xr = x0 if _single(x0) else x
     if p is None or p in (2, -2):
-        s = svd(x, compute_uv=False)
+        s = svd(xr, compute_uv=False)
         return s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
-    return norm(x, p, axis=(-2, -1)) * norm(inv(x), p, axis=(-2, -1))
+    return norm(xr, p, axis=(-2, -1)) * norm(_inv(x), p, axis=(-2, -1))
 
 
 def multi_dot(arrays, *, out=None):
