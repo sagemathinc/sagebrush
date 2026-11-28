@@ -4,10 +4,9 @@
 // - none, and the server's E2E routes off (404: every site but DEV for now) or the account's key chain empty (it
 //   hasn't turned end-to-end encryption on): plain sync, as before. (A browser with no E2E state can't tell that from a
 //   server that lies about it: the residual the plan notes name, closed by M1b's setup of a new browser)
-// - a chain, and this browser has a device for the account, verified under its pin: sealed sync,
-//   with the device's keys and the sealing kit (sagebrush-e2e.js, fetched only then), once file contents are sealed
-//   too (CONTENT_SEALED). Until then (only the index is sealed; a file's bytes and their SHA-256 would go up
-//   as they are) no sync, with the reason;
+// - a chain, and this browser has a device for the account, verified under its pin: sealed sync, with the device's
+//   keys and the sealing kit (sagebrush-e2e.js, fetched only then), which seals the index, file contents (e2e PR 3b)
+//   and notebooks' patches (doc-keys.ts) alike (CONTENT_SEALED; while it was false, no sync, with the reason);
 // - a chain, and no device here (another browser turned it on, or this one was reset): no sync here, and a reason to
 //   show. Never plain sync into an account whose index is sealed.
 // - the chain or this browser's E2E state unreadable (offline, a 5xx), or this device's chain refused (forked): no sync here either,
@@ -29,7 +28,7 @@ export const UNREADABLE = "Sync couldn't check your account's end-to-end keys; i
 export const CONTENTS_PENDING = "This account is end-to-end encrypted, and this browser can't sync encrypted file contents yet, so sync is off here for now. Your files stay in this browser.";
 /** Whether the sync client seals file contents (blobs) and notebooks' patches as well as the index: until it does, no
  * page starts a client for an end-to-end account (startSync refuses one too). */
-export const CONTENT_SEALED = false;
+export const CONTENT_SEALED = true;
 export const WRONG_ACCOUNT = "The server answered with another account's encryption keys, so this browser stopped syncing to keep your files safe.";
 export const DOWNGRADED = "The server says this account isn't end-to-end encrypted, but this browser syncs it encrypted, so it won't sync it in the clear. Reset this device if you turned encryption off.";
 
