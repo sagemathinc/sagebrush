@@ -76,6 +76,8 @@ T.connect = async (dev, account) => {
   });
   return true;
 };
+/** A message of the harness's own on this device's account socket (case C's clear), and its answer. */
+T.raw = (m) => new Promise((answer) => { const req = ++T.req; T.pending.set(req, answer); T.ws.send(J({ ...m, req })); });
 T.disconnect = async () => { T.ws?.close(); await new Promise((r) => setTimeout(r, 50)); return true; };
 
 /** A notebook's store, loaded (a new notebook made from `cells`, or the one this device has). */
