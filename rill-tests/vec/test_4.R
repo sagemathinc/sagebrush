@@ -53,3 +53,13 @@ x <- diff(c(5L, NA, 2147483647L, -2147483647L)); x
 which.max(c(1, NaN, 3)); which.max(c(NaN, NaN)); which.min(c(TRUE, FALSE)); which.max(c(-0, 0)); which.max(c(a = 1, b = 3, c = 3))
 #-- range-edges
 range(c(3, NA, 1)); range(c(3, NA, 1), na.rm = TRUE); range(c(NaN, 1)); range(c("b", "a")); range(1:3, 7)
+#-- sort-na-names-types
+sort(c(3, NA, 1)); sort(c(3, NA, 1), na.last = TRUE); sort(c(b = 2, a = 1, c = 2)); sort(c(b = 2, a = 1, c = 2), decreasing = TRUE); sort(c(TRUE, FALSE, NA)); sort(c("b", "A", "a", "B")); sort(c(NaN, 1, NA, -Inf)); sort(c(NaN, 1, NA), na.last = TRUE)
+#-- order-na-keys
+order(c(3, NA, 1)); order(c(3, NA, 1), decreasing = TRUE); order(c(2, 1, 2), c(1, 2, 0)); order(c("b", "a", "B")); order(c(NaN, NA, 1)); order(c(2, 2, 1), decreasing = TRUE)
+#-- unique-duplicated-na-nan
+unique(c(1, NA, 1, NaN, NA, NaN)); unique(c(a = 1, b = 1)); unique(c(-0, 0)); duplicated(c(1, NA, 1, NaN, NA)); unique(c("a", NA, "a")); unique(c(TRUE, NA, TRUE)); unique(integer(0))
+#-- match-types-na
+match(c(1, NA, NaN), c(NaN, NA, 1)); match("1", 1); match(1L, 1.0); match(c(2, 5), 1:3, nomatch = 0); NA %in% c(1, NA); NaN %in% NA; match(TRUE, 1); match(-0, 0); 1.5 %in% 1:2; match(NULL, 1:3); match(1:3, NULL)
+#-- which-names-na
+which(c(a = TRUE, b = FALSE, c = NA, d = TRUE)); which(logical(0)); which(NA); which(c(FALSE, FALSE))

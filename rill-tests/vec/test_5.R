@@ -78,3 +78,7 @@ x <- 1:3
 print(x[2] <- 5L)
 (x[3] <- 7L)
 x
+#-- subassign-mixed
+x <- 1:3; x[5] <- 9L; x; y <- c(a = 1, b = 2); y["c"] <- 3; y; y[c("a", "d")] <- c(10, 40); y; z <- 1:6; z[c(TRUE, FALSE)] <- 0L; z; z[-1] <- 7L; z
+v <- c(1, 2, 3); v[2] <- "a"; v; w <- 1:3; w[2] <- 2.5; w; u <- 1:3; u[NA] <- 5L; u; t <- 1:4; t[c(1, NA)] <- 0L; t; q <- 1:3; q[0] <- 9L; q; r <- 1:3; r[[2]] <- 20L; r
+s <- c(a = 1); s[["b"]] <- 2; s; n <- 1:3; names(n) <- c("x", "y"); n; names(n) <- NULL; n; m <- 1:3; m[4:6] <- 1:2; m
