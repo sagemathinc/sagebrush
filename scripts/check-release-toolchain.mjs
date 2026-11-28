@@ -25,7 +25,7 @@
 //         never pnpm exec): a repo shell script is read in the same grammar, a package.json script that npm, pnpm
 //         or bun runs too; any other repo file must be one REVIEWED below, whose text must not name an installer;
 //         a file under build/ or release/ is this job's own output;
-//       the commands of PLAIN (cd, echo, grep, cat, test, ...), which neither run another program nor fetch or
+//       the commands of PLAIN (cd, echo, grep, cat, ...), which neither run another program nor fetch or
 //         write anything (not even through their arguments: sort -o and uniq's output operand keep those two out);
 //     every other head fails: another installer, eval, exec, sudo, env, xargs, find, sed, awk, a variable, and
 //     everything that downloads, uploads or writes files (git, gh, curl, wget, aws, tar, cp, mv, chmod, zip, ...);
@@ -114,14 +114,15 @@ export const STEP_REVIEWED = {
 };
 // commands that neither run another program nor fetch or write anything, nor change the shell's own state or the
 // clock, nor hand off to a pager or helper (date, which can set the clock, and diff, whose --paginate runs pr, are
-// absent; so is shasum, a Perl program) (they
+// absent; so is shasum, a Perl program; test and [, whose array subscripts are evaluated as arithmetic, which can
+// assign; and df, whose --sync flushes writes) (they
 // read, and print to standard output; cd only moves, and every redirection is checked).  export, set, printf,
 // read, declare and the other builtins that set variables or options are absent: a step sets variables in its
 // env: block, or is in STEP_REVIEWED.
 // Everything that downloads, uploads or writes files (git, gh, curl, wget, aws, tar, cp, mv, chmod, zip, sort and
 // uniq (sort -o, uniq's output operand), tsc, ...) is
 // deliberately absent: a step that uses one is in STEP_REVIEWED, so each download or change is reviewed once.
-export const PLAIN = new Set(["cd", "echo", "ls", "cat", "test", "[", "true", "false", "grep", "head", "tail", "wc", "sha256sum", "md5sum", "jq", "sleep", "exit", "cmp", "basename", "dirname", "realpath", "readlink", "du", "df", "stat", "pwd"]);
+export const PLAIN = new Set(["cd", "echo", "ls", "cat", "true", "false", "grep", "head", "tail", "wc", "sha256sum", "md5sum", "jq", "sleep", "exit", "cmp", "basename", "dirname", "realpath", "readlink", "du", "stat", "pwd"]);
 // the environment variables a job that can write may set in an env: block (workflow, job, step, a local action's
 // step, a container's or service's), each reviewed: what reads it.  Values are free (env: is how a step takes a
 // ${{ }} value); any other name fails, since which variables a tool reads its configuration or code from (BASH_ENV,
