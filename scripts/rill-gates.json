@@ -70,6 +70,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:[[": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:^": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -174,6 +178,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:is.list": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:is.logical": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -210,7 +218,23 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:list": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:logical": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:max": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:mean": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:min": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -238,9 +262,49 @@
    "decision": "internal",
    "why": "writes to the session's output only"
   },
+  "builtin:prod": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:raw": {
    "decision": "refused",
    "why": "raw vectors are deferred (A1.2's scope note): an R-level refusal before any effect (gate:raw vectors)"
+  },
+  "builtin:rep": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rep_len": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rev": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:seq": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:seq_along": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:seq_len": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:sum": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:typeof": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:unlist": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   },
   "builtin:|": {
    "decision": "internal",
@@ -290,6 +354,10 @@
    "decision": "internal",
    "why": "the memory guard's refusal and wording"
   },
+  "import:fractions": {
+   "decision": "internal",
+   "why": "exact arithmetic only (mean's exact sum)"
+  },
   "import:math": {
    "decision": "internal",
    "why": "arithmetic only"
@@ -326,7 +394,15 @@
    "decision": "internal",
    "why": "a constant R value"
   },
+  "value:LETTERS": {
+   "decision": "internal",
+   "why": "a constant R value"
+  },
   "value:T": {
+   "decision": "internal",
+   "why": "a constant R value"
+  },
+  "value:letters": {
    "decision": "internal",
    "why": "a constant R value"
   },
