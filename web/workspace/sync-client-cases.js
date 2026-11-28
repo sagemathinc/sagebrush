@@ -5000,6 +5000,20 @@ async function sealedDocFrames() {
   const l3 = link(() => ({ t: "presence", state: { cursor: [9, 9] } }));
   const p3 = await plain["ask"](l3, 5, { t: "presence", state: { cursor: [1, 2] } });
   check(J(l3.sent) === J(["presence"]) && p3.t === "presence", "sealed doc frames: a plaintext DocSync is unchanged (the control): " + J({ sent: l3.sent, p3 }));
+  // (and a presence frame pushed on a sealed client's account connection: dropped by the dispatcher, with no effect on
+  // the connection, the notebooks' sync or what the page shows)
+  const id = await account();
+  const f = await sealedFixture(id);
+  const w = await fresh();
+  const ds = new W.DocSync({ keys: { ...keys, account: f.provider.account } });
+  const c = client(w, { e2e: { keys: f.provider, kit: f.kit }, docs: ds });
+  check(await until(() => settled(w, c)), "sealed doc frames: a sealed client synced");
+  const before = J({ connects: c.stats.connects, state: c.status.state, ns: c.status.ns, waiting: c.status.waiting, events: ds.events.length, stopped: ds.stopped.size });
+  const sent = await ctl("frame", { frame: { t: "presence", doc: "d0c5d0c5d0c5", state: { cursor: [3, 4], label: "pushed in the clear" } } });
+  await sleep(500);
+  const after = J({ connects: c.stats.connects, state: c.status.state, ns: c.status.ns, waiting: c.status.waiting, events: ds.events.length, stopped: ds.stopped.size });
+  check(sent.sent >= 1 && after === before && c.debug().halted === undefined, "sealed doc frames: a presence frame pushed on a sealed client's account connection is dropped, with no effect: " + J({ sent, before, after }));
+  await stop(c);
 }
 async function sealedSend() {
   const id = await account();
