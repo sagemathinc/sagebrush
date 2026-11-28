@@ -185,6 +185,10 @@ s.evaluate(parse("n <- c(1.5, 2.25, 1e-20)")[0])
 s.evaluate(parse('w <- c("%s", "%s")' % ("f" * L, "g" * L))[0])
 s.evaluate(parse('u2 <- "\\u0100"')[0])
 s.evaluate(parse('u4 <- "\\U0001F642"')[0])
+from _rill.values import RVector
+s.globals["many"] = RVector("character", ["a"] * (L // 2))
+s.globals["w2"] = RVector("character", ["\\u0100" * L])
+s.globals["nas"] = RVector("character", [None] * (L // 2) + ["x" * L])
 mem.SMALL_BYTES = 0
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -205,7 +209,8 @@ def measured(sess, args):
 B._cat = measured
 out = {}
 for code in ['cat(a, b, sep = "\\n")', 'cat(a, NULL, b, character(0), sep = "--")', 'cat(NULL, a, n, b)',
-             'cat(w, u2, sep = "\\n")', 'cat(w, u4, sep = "\\n")', 'cat(w, sep = u4)', 'cat(u4, w, n)']:
+             'cat(w, u2, sep = "\\n")', 'cat(w, u4, sep = "\\n")', 'cat(w, sep = u4)', 'cat(u4, w, n)',
+             'cat(many, sep = u4)', 'cat(w2, u4)', 'cat(nas, sep = "")']:
     reserved[0] = peak[0] = 0
     s.evaluate(parse(code)[0])
     out[code] = [peak[0], reserved[0]]
@@ -234,6 +239,8 @@ s.evaluate(parse("w <- c(a = z)")[0])
 s.evaluate(parse("j <- 50:1")[0])
 s.evaluate(parse("t10 <- 1:10")[0])
 s.evaluate(parse("t100 <- 1:100")[0])
+s.evaluate(parse('u4 <- "\\U0001F642"')[0])
+s.evaluate(parse('nq <- c("ab", NA)')[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -248,6 +255,10 @@ cases = {
   "cat(x)": 50 * 136 + 24 * 50 + 50 + 10 * (50 + 50 + 1) + 128,
   # (a zero-length argument writes its separator alone: one more separator's text and piece, 51 in all)
   "cat(x, character(0))": 50 * 136 + 24 * 50 + 51 + 10 * (50 + 51 + 1) + 128,
+  # (a 4-byte sep widens the whole output, its separators too: 4 bytes for each element character and each sep)
+  "cat(x, sep = u4)": 50 * 136 + 4 * (24 * 50 + 50) + 10 * (50 + 50 + 1) + 128,
+  # (an NA element prints as NA: its two characters are in the output)
+  "cat(nq)": 2 * 136 + (2 + 2) + 2 + 10 * (2 + 2 + 1) + 128,
   "print(x)": 50 * 136 + 24 * 50 + 2 * (50 * (24 + 1) + 50 * len("[50] ")),
   # (grader's M5) doubles at their own cost: the result and both operands coerced
   "z + z": 50 * 64 * 3,

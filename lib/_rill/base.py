@@ -594,7 +594,9 @@ def _cat_reservation(args, sep):
             seps += len(v.data) or 1
             if v.type == "character":
                 for e in v.data:
-                    if e is not None:
+                    if e is None:
+                        chars += 2  # (printed as NA)
+                    else:
                         chars += len(e)
                         width = max(width, _char_bytes(e))
             else:
