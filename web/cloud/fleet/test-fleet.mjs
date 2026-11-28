@@ -364,7 +364,7 @@ await reset();
     // one strict parse: a "::" standing for no group, a stray colon, an IPv4 tail anywhere but the end, leading-zero
     // or out-of-range octets, an empty zone id, or surrounding space: "unknown"
     ...["1:2:3:4::5:6:7:8", "::1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7:8::", ":1:2:3:4:5:6:7", "1:2:3:4:5:6:7:", "1.2.3.4::",
-      "::1.2.3.4:5", "01.2.3.4", "1.2.3.256", "::ffff:01.2.3.4", "::ffff:1.2.3", "12345::", "fe80::1%", "%eth0", ":::",
+      "::1.2.3.4:5", "01.2.3.4", "1.2.3.256", "::ffff:01.2.3.4", "::ffff:1.2.3", "12345::", "fe80::1%", "%eth0", "fe80::1%one%two", "fe80::1%%", ":::",
       "1.2.3.4%eth0", " 1.2.3.4", "1.2.3.4 "].map((ip) => [ip, "unknown"]),
   ];
   for (const [ip, want] of cases) ok(sourceOf(ip) === want, `sourceOf(${JSON.stringify(ip)}) is ${want}`, sourceOf(ip));

@@ -125,7 +125,8 @@ export function sourceOf(ip: string | null): string {
   const v4 = ipv4Octets(ip);
   if (v4) return v4.join(".");
   const pct = ip.indexOf("%");
-  if (pct === 0 || pct === ip.length - 1) return "unknown"; // (a zone id, when present, is non-empty)
+  // (a zone id, when present, is non-empty and has no further "%")
+  if (pct === 0 || pct === ip.length - 1 || ip.indexOf("%", pct + 1) >= 0) return "unknown";
   const g = ipv6Groups((pct < 0 ? ip : ip.slice(0, pct)).toLowerCase());
   if (!g) return "unknown";
   if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255].join(".");
