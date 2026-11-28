@@ -136,8 +136,22 @@ class CloningToDoubled(DecisionTreeRegressor):
         return DoubledRegressor(**self.get_params())
 
 
+class CloningToWrapped(DecisionTreeRegressor):
+    # (a clone of the standard class whose fit, assigned on the instance, doubles y)
+    def __sklearn_clone__(self):
+        est = DecisionTreeRegressor(**self.get_params())
+        fit = est.fit
+
+        def doubled(X, y, sample_weight=None, check_input=True):
+            est.doubled_ = True
+            return fit(X, 2.0 * np.asarray(y), sample_weight=sample_weight, check_input=check_input)
+
+        est.fit = doubled
+        return est
+
+
 for cid, est in (("overridden-fit", DoubledRegressor()), ("plain-subclass", PlainRegressor()),
-                 ("clone-hook", CloningToDoubled())):
+                 ("clone-hook", CloningToDoubled()), ("instance-fit", CloningToWrapped())):
     for mf in (1.0, 0.5):
         case(f"reg.{cid}-max_features-{mf}", lambda est=est, mf=mf: overridden(est, mf))
 case("reg.column-y", lambda: digest(BaggingRegressor(n_estimators=3, random_state=0).fit(wine.data, yr[:, None]).predict(wine.data)))

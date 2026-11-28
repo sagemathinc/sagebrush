@@ -14,6 +14,7 @@ import warnings
 from math import ceil
 from numbers import Integral, Real
 
+from types import MethodType as _sk_MethodType
 import numpy as np
 
 from ._sk_missing import missing as _sk_missing
@@ -413,8 +414,10 @@ class BaseDecisionTree(MultiOutputMixin, BaseEstimator):
         # (whether this estimator's fit and _fit are this module's own: only then is a bagging member's fit on the
         # shared X and y exactly _sk_fit_shared; a subclass that overrides either is fit through its own public fit,
         # as scikit-learn's bagging fits every member)
-        cls = type(self)
-        return cls.fit in (DecisionTreeClassifier.fit, DecisionTreeRegressor.fit) and cls._fit is cls._sk_own_fit
+        # (as the instance resolves them, so a fit or _fit assigned on the instance itself counts: a bound method
+        # equals another of the same function on the same object, and nothing else)
+        bound = [_sk_MethodType(f, self) for f in (DecisionTreeClassifier.fit, DecisionTreeRegressor.fit)]
+        return self.fit in bound and self._fit == _sk_MethodType(type(self)._sk_own_fit, self)
 
     @_fit_context(prefer_skip_nested_validation=True)
     def _sk_fit_shared(self, shared, sample_weight):
