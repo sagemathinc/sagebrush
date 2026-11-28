@@ -157,7 +157,7 @@ test("the exemption list's reach (bench/mpmath/exempt-141.json): each pattern ma
   // (the correctly rounded rule, mpmath/mpmath#1251: a mismatch passes only where the core is right)
   assert.ok(selftest.includes("selftest correctly rounded: 11 rows, 0 wrong"));
   // (the directed power rule, #2411: only the certified directed rounding passes, where the reference's isn't)
-  assert.ok(selftest.includes("selftest pow: 14 rows, 0 wrong"));
+  assert.ok(selftest.includes("selftest pow: 16 rows, 0 wrong"));
   // (judge-pow on conformance rows: the right core value passes; the reference's value, one unit above the
   // right one, a nearest row and a pow-one-zero row fail)
   const key = "53u neg.__rpow__(intbig)", ref = "mpf(0,1a452e06e6b9cf,-62,35)", right = "mpf(0,1a452e06e6b9d,-5e,31)";

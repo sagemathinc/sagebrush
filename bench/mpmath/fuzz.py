@@ -386,7 +386,7 @@ POW_ID = "mpmath-pow-directed-side"
 def pow_rounded(s, t, prec, rnd):
     """the directed rounding of s^t (s > 0, both finite mpf tuples) at prec, certified, or None"""
     import mpmath
-    from mpmath.libmp import mpf_pos
+    from mpmath.libmp import mpf_exp, mpf_log, mpf_mul, mpf_pos
     keep = mpmath.mp.prec
     try:
         # (the bits of |t log s|'s integer part: an absolute error in it is a relative one in the result)
@@ -395,8 +395,10 @@ def pow_rounded(s, t, prec, rnd):
         wp = prec + 64 + mag.bit_length() + 32
         for _ in range(5):
             mpmath.mp.prec = wp
-            L = mpmath.mpf(t) * mpmath.log(mpmath.mpf(s))
-            v = mpmath.exp(L)
+            # (log and the product on the exact operands, each rounded once at wp: an operand converted to
+            # wp bits first would carry an error of |t| 2^-wp in t log s, which the bound doesn't cover)
+            L = mpmath.mpf(mpf_mul(t, mpf_log(s, wp), wp))
+            v = mpmath.mpf(mpf_exp(L._mpf_, wp))
             m = (abs(L) + 2) * mpmath.mpf(2) ** (8 - wp)
             a, b = mpf_pos((v * (1 - m))._mpf_, prec, rnd), mpf_pos((v * (1 + m))._mpf_, prec, rnd)
             if a == b:
@@ -451,6 +453,12 @@ def selftest_pow():
          "(0,%x,-94,49)" % 0x1a452e06e6b9d, POW_ID),
         ("mpf_pow (0,%x,0,159) (1,%x,-53,52) 53 u" % (3 ** 100, 2573485501354569), "(0,%x,-94,49)" % 0x1a452e06e6b9d,
          "(0,%x,-98,53)" % 0x1a452e06e6b9cf, None),
+        # (a base with more bits than the working precision near 1, and a large t: 1 + 2^-118 + 2^-160 to the
+        # 2^120, rounded up at 53 bits; with the base rounded to wp first, a value 6988 units low was certified)
+        ("mpf_pow (0,%x,-160,161) (0,1,120,1) 53 u" % ((1 << 160) + (1 << 42) + 1), "(0,%x,-47,53)" % 7684006504512089,
+         "(0,%x,-47,53)" % 7684006504519077, POW_ID),
+        ("mpf_pow (0,%x,-160,161) (0,1,120,1) 53 u" % ((1 << 160) + (1 << 42) + 1), "(0,%x,-47,53)" % 7684006504519077,
+         "(0,%x,-47,53)" % 7684006504512089, None),
         # (an exact power, 2^-28 to the 201/4 = 2^-1407: never certified, so never passed)
         ("mpf_pow (0,1,-28,1) (0,c9,-2,8) 53 u", "(0,1,-1406,1)", "(0,1,-1407,1)", None),
         # (a negative base, a zero base and another operation are outside the rule)
