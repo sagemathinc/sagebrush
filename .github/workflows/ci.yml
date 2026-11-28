@@ -582,6 +582,7 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           QUEUE_REF: ${{ github.event.merge_group.head_ref }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_TARGET: ${{ github.event.merge_group.base_ref }}
         run: |
           pull=false
           track='(. // []) | any(.[]; . == "track-pull")'
@@ -605,15 +606,26 @@ jobs:
               else
                 head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$n" --jq '.head.sha') || { echo "::error::size-gate: reading the head of #$n failed"; exit 1; }
                 if accepted "$n" "$head"; then
-                  # (the queue squashes, so the accepted head is bound to the measured commit by its content: that
-                  # commit's tree must be the accepted head merged onto the queue entry's base, so an acceptance of
-                  # any other head can't excuse it)
+                  # (only a group of this one pull request: the queue builds cumulative groups, and the gate measures
+                  # a group against its base, so an entry built on another entry would have one acceptance cover the
+                  # other's growth; growth-accepted pull requests merge alone, as track pulls do.  The entry is alone
+                  # when its base is the target branch's head)
                   [[ "$QUEUE_BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::size-gate: the queue entry's base ($QUEUE_BASE) isn't a sha"; exit 1; }
-                  git cat-file -e "$head^{commit}" 2> /dev/null || git fetch -q origin "$head" || { echo "::error::size-gate: $head can't be fetched"; exit 1; }
-                  want=$(git merge-tree --write-tree "$QUEUE_BASE" "$head") || { echo "::error::size-gate: $head doesn't merge onto $QUEUE_BASE here"; exit 1; }
-                  got=$(git rev-parse "$GITHUB_SHA^{tree}") || { echo "::error::size-gate: the queued commit's tree can't be read"; exit 1; }
-                  [ "$want" = "$got" ] || { echo "::error::size-gate: the queued commit $GITHUB_SHA isn't the accepted head $head merged onto $QUEUE_BASE"; exit 1; }
-                  pull=true; echo "size accepted at $head"
+                  [[ "$QUEUE_TARGET" =~ ^refs/heads/[A-Za-z0-9._/-]+$ ]] || { echo "::error::size-gate: the queue's target ($QUEUE_TARGET) isn't a branch"; exit 1; }
+                  tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${QUEUE_TARGET#refs/}" --jq '.object.sha') || { echo "::error::size-gate: reading $QUEUE_TARGET failed"; exit 1; }
+                  [[ "$tip" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::size-gate: $QUEUE_TARGET's head ($tip) isn't a sha"; exit 1; }
+                  if [ "$tip" != "$QUEUE_BASE" ]; then
+                    echo "::warning::size-gate: #$n is accepted at $head, but its queue entry is built on another entry ($QUEUE_BASE, not $QUEUE_TARGET's head $tip): enforced; a size-accepted pull request merges alone"
+                  else
+                    # (the queue squashes, so the accepted head is bound to the measured commit by its content: that
+                    # commit's tree must be the accepted head merged onto the queue entry's base, so an acceptance of
+                    # any other head can't excuse it)
+                    git cat-file -e "$head^{commit}" 2> /dev/null || git fetch -q origin "$head" || { echo "::error::size-gate: $head can't be fetched"; exit 1; }
+                    want=$(git merge-tree --write-tree "$QUEUE_BASE" "$head") || { echo "::error::size-gate: $head doesn't merge onto $QUEUE_BASE here"; exit 1; }
+                    got=$(git rev-parse "$GITHUB_SHA^{tree}") || { echo "::error::size-gate: the queued commit's tree can't be read"; exit 1; }
+                    [ "$want" = "$got" ] || { echo "::error::size-gate: the queued commit $GITHUB_SHA isn't the accepted head $head merged onto $QUEUE_BASE"; exit 1; }
+                    pull=true; echo "size accepted at $head"
+                  fi
                 fi
               fi
             fi

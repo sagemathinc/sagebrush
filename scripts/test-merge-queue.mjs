@@ -90,7 +90,7 @@ console.log('PASS: required workflow triggers and aggregate failure/skip guards'
 path=""; jqf="."
 while [ $# -gt 0 ]; do case "$1" in api|--paginate) ;; --jq) shift; jqf="$1" ;; *) path="$1" ;; esac; shift; done
 case "$path" in *"$STUB_FAIL") [ -n "$STUB_FAIL" ] && exit 1 ;; esac
-case "$path" in */labels) data="$STUB_LABELS" ;; */comments) data="$STUB_COMMENTS" ;; */pulls/*) data="$STUB_PULL" ;; *) exit 1 ;; esac
+case "$path" in */labels) data="$STUB_LABELS" ;; */comments) data="$STUB_COMMENTS" ;; */pulls/*) data="$STUB_PULL" ;; */git/ref/heads/master) data="$STUB_REF" ;; *) exit 1 ;; esac
 printf '%s' "$data" | jq -rc "$jqf"
 `, { mode: 0o755 });
   // (git merge-tree --write-tree BASE HEAD: STUB_MERGED, or fails if unset; git rev-parse SHA^{tree}: STUB_TREE)
@@ -118,7 +118,8 @@ esac
   const QREF = 'refs/heads/gh-readonly-queue/master/pr-1697-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   // (the queued commit is the accepted head merged onto the entry's base: the same tree)
   const TREE = '1111111111111111111111111111111111111111';
-  const QUEUED = { QUEUE_BASE: 'a'.repeat(40), GITHUB_SHA: 'b'.repeat(40), STUB_MERGED: TREE, STUB_TREE: TREE };
+  // (and alone in its group: its base is master's head)
+  const QUEUED = { QUEUE_BASE: 'a'.repeat(40), QUEUE_TARGET: 'refs/heads/master', STUB_REF: JSON.stringify({ object: { sha: 'a'.repeat(40) } }), GITHUB_SHA: 'b'.repeat(40), STUB_MERGED: TREE, STUB_TREE: TREE };
   const label = (names) => names.map((name) => ({ name }));
   const comments = (...cs) => JSON.stringify(cs.map(([body, author_association = 'MEMBER']) => ({ body, author_association })));
   // (both ways at once: a pull request's run, and the queue's run of that pull request)
@@ -147,6 +148,13 @@ esac
     [comments([`I think size-accepted ${HEAD}`]), 'text before it'], [comments([` size-accepted ${HEAD}`]), 'a leading space'],
     [comments([`size-accepted  ${HEAD}`]), 'two spaces'], [comments([`> size-accepted ${HEAD}`]), 'a quote of it']])
     both([], cs, false, what);
+  // a cumulative group: the entry is built on an earlier entry, not on master's head, so its acceptance would cover the
+  // earlier entry's growth too: enforced (a size-accepted pull request merges alone)
+  {
+    const q = { EVENT: 'merge_group', QUEUE_REF: QREF, ...QUEUED, STUB_LABELS: '[]', STUB_PULL: JSON.stringify({ head: { sha: HEAD } }), STUB_COMMENTS: comments([`size-accepted ${HEAD}`]) };
+    assert.equal(pull(q), 'pull=true', 'the queue: a single-entry group with a matching acceptance');
+    assert.equal(pull({ ...q, STUB_REF: JSON.stringify({ object: { sha: 'c'.repeat(40) } }) }), 'pull=false', 'the queue: the second entry of a two-entry group, accepted, is enforced');
+  }
   // fail closed: a comments, labels or pull call that fails, a head that isn't a sha
   for (const [env, what] of [[{ EVENT: 'pull_request', LABELS: '[]', PR_NUMBER: '1697', PR_HEAD: HEAD, STUB_FAIL: '/comments' }, 'the comments call fails'],
     [{ EVENT: 'pull_request', LABELS: '[]', PR_NUMBER: '1697', PR_HEAD: 'not-a-sha', STUB_COMMENTS: '[]' }, "the pull request's head isn't a sha"],
@@ -158,7 +166,8 @@ esac
     // tree is another; or the head doesn't merge onto the base here; or no base, or no tree)
     ...[[{ STUB_TREE: '2'.repeat(40) }, 'the queued commit is another head merged'], [{ STUB_MERGED: '' }, "the head doesn't merge onto the base"],
       [{ QUEUE_BASE: '' }, 'no queue base'], [{ QUEUE_BASE: `${'a'.repeat(40)}\nx` }, 'a base with another line'], [{ STUB_TREE: '' }, "the queued commit's tree can't be read"],
-      [{ STUB_NO_COMMIT: '1', STUB_NO_FETCH: '1' }, "the accepted head isn't here and can't be fetched"]]
+      [{ STUB_NO_COMMIT: '1', STUB_NO_FETCH: '1' }, "the accepted head isn't here and can't be fetched"],
+      [{ STUB_REF: '' }, "the target branch's head can't be read"], [{ STUB_FAIL: '/git/ref/heads/master' }, "the target branch's read fails"], [{ QUEUE_TARGET: 'refs/heads/x y' }, "a target that isn't a branch name"]]
       .map(([over, what]) => [{ EVENT: 'merge_group', QUEUE_REF: QREF, ...QUEUED, ...over, STUB_LABELS: '[]', STUB_PULL: JSON.stringify({ head: { sha: HEAD } }), STUB_COMMENTS: comments([`size-accepted ${HEAD}`]) }, what])])
     assert.notEqual(run(env).status, 0, `fails closed: ${what}`);
   // (a push, or a queue ref that names no pull request, is never excused)

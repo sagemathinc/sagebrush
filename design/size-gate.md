@@ -73,7 +73,12 @@ the head's full 40-hex sha. It must be made by a member of the organization. The
 gate reads the comments from the API when it runs, never from the event's
 payload, and matches them against the head that run measures: the pull request's
 head, or, in the merge queue, the queued pull request's head. A new push needs a
-new acceptance. The `size-accepted` label is only a marker for people and no
+new acceptance. In the queue, an acceptance counts only for a group of that one
+pull request. Its entry must be built on the target branch's head, and the
+queued commit's tree must be the accepted head merged onto it. The queue builds
+cumulative groups, so an acceptance in a later entry would otherwise cover an
+earlier entry's growth too. A size-accepted pull request therefore merges alone,
+as a track pull does. The `size-accepted` label is only a marker for people and no
 longer counts, because it carried over to a later push (#2315, Nov 28 2026). If
 the comments or the head can't be read, the gate fails.
 
