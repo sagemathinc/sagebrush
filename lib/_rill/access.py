@@ -68,6 +68,8 @@ def names_(sess, call, args):
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
     if len(args) > 2:
+        if isinstance(args[0][1], RVector) and "dim" in (args[0][1].attrs or {}):
+            raise NotSupported("indexing a matrix by row and column")
         raise RError("incorrect number of dimensions", call)
     if isinstance(args[0][1], RList):
         from .lists import index_list
