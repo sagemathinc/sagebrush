@@ -115,6 +115,9 @@ export async function grantedAgentCount(db: D1, fleet: string, host: string): Pr
  * A request's source for the per-source bound (SEC W1): an IPv4 address as itself; an IPv6 address by its /64 (the
  * first four groups, expanded), so one machine rotating through its /64 is one source; an IPv4-mapped IPv6 address as
  * its IPv4 address. Anything else is "unknown" (one shared bucket).
+ * The input is trusted only because the fleet routes are reached through Cloudflare's edge, which sets
+ * cf-connecting-ip itself: any other path to them (a service binding, a preview route, a forwarding Worker) must set
+ * the source itself or be refused.
  */
 export function sourceOf(ip: string | null): string {
   if (!ip || ip.length > 64) return "unknown";
