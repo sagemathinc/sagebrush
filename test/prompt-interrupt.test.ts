@@ -238,9 +238,11 @@ test("-i: Ctrl-C reaches the program, then the prompt, with the program's names"
   const dir = mkdtempSync(join(tmpdir(), "sb-prompt-int-"));
   try {
     const f = join(dir, "prog.py");
-    writeFileSync(f, "done = 0\nwhile True:\n    done += 1\n");
+    writeFileSync(f, "done = 0\nprint('looping', flush=True)\nwhile True:\n    done += 1\n");
     const r = await prompt(["-i", f], [
-      { wait: 2500 },
+      // (the program is running its loop, however long startup takes on a loaded runner: not a fixed delay)
+      { until: /looping\n/, ms: 30000 },
+      { wait: 500 },
       { press: true },
       { until: /KeyboardInterrupt\n>>> $/ },
       { send: "print('done', done > 0)\r" },
