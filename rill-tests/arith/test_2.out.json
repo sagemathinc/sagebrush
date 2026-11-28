@@ -99,8 +99,8 @@
   {
    "id": "known-extended-extremes",
    "status": 0,
-   "stderr": "Warning message:\nprobable complete loss of accuracy in modulus \n",
-   "stdout": "[1] TRUE TRUE TRUE TRUE\n"
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE\n"
   },
   {
    "id": "known-na-nan-vector-order",
@@ -113,6 +113,18 @@
    "status": 0,
    "stderr": "Warning messages:\n1: probable complete loss of accuracy in modulus \n2: probable complete loss of accuracy in modulus \n",
    "stdout": ""
+  },
+  {
+   "id": "mod-divisor-past-2-63-dividend-larger",
+   "status": 0,
+   "stderr": "Warning message:\nprobable complete loss of accuracy in modulus \nWarning message:\nprobable complete loss of accuracy in modulus \nWarning message:\nprobable complete loss of accuracy in modulus \nWarning message:\nprobable complete loss of accuracy in modulus \nWarning message:\nprobable complete loss of accuracy in modulus \n",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "mod-extended-ties-to-even",
+   "status": 0,
+   "stderr": "Warning message:\nprobable complete loss of accuracy in modulus \n",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n"
   }
  ],
  "file": "rill-tests/arith/test_2.R",

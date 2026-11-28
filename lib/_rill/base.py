@@ -190,8 +190,8 @@ def _dbl_op(op, a, b):
 def _dbl_mod(a, b):
     """R's %% of two doubles (R 4.5.3 on x86-64): NaN for a NaN, an infinite dividend or a zero divisor; by an infinite
     divisor, the dividend when its sign is the divisor's (a zero keeping its own sign), else the divisor; NaN when a/b
-    overflows. A divisor beyond 2^63 in size gives the truncated remainder, moved by the divisor when the signs
-    differ (so 1.1 %% -1e300 is -1e300; a zero dividend keeps its sign there, (-0) %% 1e300 being -0, any other zero
+    overflows. A divisor beyond 2^63 in size and larger than the dividend gives the dividend, or the dividend plus the
+    divisor when the signs differ (so 1.1 %% -1e300 is -1e300; a zero dividend keeps its sign there, (-0) %% 1e300 being -0, any other zero
     result being +0). Otherwise, with q = floor(a/b) in double, t = a - q*b and then t - floor(t/b)*b, each step in
     80-bit extended precision (so 1 %% 0.1 is 0.1 short of 1 and 1e-300 %% -1 is 0), a zero result being +0."""
     if a != a or b != b or b == 0 or math.isinf(a):
@@ -200,7 +200,7 @@ def _dbl_mod(a, b):
         return a if a == 0 or (a > 0) == (b > 0) else b
     if math.isinf(a / b):
         return math.nan
-    if abs(b) > _TWO63:
+    if abs(b) > _TWO63 and abs(a) < abs(b):
         r = math.fmod(a, b)
         if r != 0 and (r < 0) != (b < 0):
             r = _x_double(_x_add(_x_of(r), _x_of(b)))
