@@ -28,7 +28,7 @@ core.useSchemas((n) => SCHEMAS[n]);
 // (store.ts's units, bundled as the Worker bundles them)
 const tmp = mkdtempSync(join(tmpdir(), "fleet-store-"));
 writeFileSync(join(tmp, "store.mjs"), execFileSync("bun", ["build", join(here, "store.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
-const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, issueLease, readDecision, bucket } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
+const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, issueLease, readDecision, bucket, peekBucket, grantedAgentCount, sourceOf } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
 rmSync(tmp, { recursive: true, force: true });
 const AUD = "https://dev.sagebrush.space";
 const SITE = "https://fleet.test";
@@ -324,6 +324,42 @@ await reset();
   for (let i = 0; i < 5; i++) got.push(await bucket(d1, "k", 3, 60_000, 1_000_000 + i, core.newId()));
   ok(JSON.stringify(got) === "[true,true,true,false,false]", "F-10: at most 3 in the window", got);
   ok((await bucket(d1, "k", 3, 60_000, 1_000_000 + 60_000, core.newId())) === true, "F-10: the window slides: the first hit has left it");
+}
+
+// ---- the failure-charged source bound and the per-host lease budget (sagebrush-agent #212): peek, the granted count, the source key
+await reset();
+{
+  const d1 = await mf.getD1Database("FLEET_DB");
+  const n = async (k) => (await d1.prepare("SELECT COUNT(*) AS n FROM fleet_bucket_hits WHERE key = ?1").bind(k).first()).n;
+  ok((await peekBucket(d1, "p", 2, 60_000, 1_000_000)) === true && (await n("p")) === 0, "peek: under the limit, and it writes nothing");
+  await bucket(d1, "p", 2, 60_000, 1_000_000, core.newId()); await bucket(d1, "p", 2, 60_000, 1_000_001, core.newId());
+  ok((await peekBucket(d1, "p", 2, 60_000, 1_000_002)) === false && (await n("p")) === 2, "peek: at the limit, false; it reads the rows bucket() counts");
+  ok((await peekBucket(d1, "p", 2, 60_000, 1_000_000 + 60_000)) === true, "peek: the window slides as bucket()'s does");
+  const f = core.newId(), h = core.newId(), other = core.newId();
+  for (const [host, revoked] of [[h, 0], [h, 0], [h, 0], [h, 1], [other, 0]]) {
+    await d1.prepare("INSERT INTO fleet_agents (agent, fleet, host, entry_gen, revoked) VALUES (?1, ?2, ?3, 1, ?4)").bind(core.newId(), f, host, revoked).run();
+  }
+  ok((await grantedAgentCount(d1, f, h)) === 3, "the granted count: the host's bound agents, revoked ones not counted");
+  ok((await grantedAgentCount(d1, f, core.newId())) === 0, "the granted count: 0 for a host with none");
+  // (this file's D1 has migration 0001 only: 0008 applies on top of it, as its CREATE INDEX IF NOT EXISTS allows)
+  const M8 = readFileSync(join(here, "migrations/0008_fleet_agents_by_host.sql"), "utf8");
+  for (const stmt of M8.replace(/--[^\n]*/g, "").split(";").map((x) => x.trim()).filter(Boolean)) await d1.prepare(stmt).run();
+  ok((await grantedAgentCount(d1, f, h)) === 3, "the granted count is unchanged with the index in place");
+  const idx = await d1.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'fleet_agents_by_host'").first();
+  ok(idx?.name === "fleet_agents_by_host", "migration 0008: the index on fleet_agents (fleet, host) exists");
+  const cases = [
+    ["198.51.100.7", "198.51.100.7"],
+    ["2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"],
+    ["2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"],
+    ["2001:0db8:0001:0002::1", "2001:db8:1:2::/64"],
+    ["2001:db8::1", "2001:db8:0:0::/64"],
+    ["::1", "0:0:0:0::/64"],
+    ["::ffff:198.51.100.7", "198.51.100.7"],
+    ["fe80::1%eth0", "fe80:0:0:0::/64"],
+    [null, "unknown"], ["", "unknown"], ["not an address", "unknown"], ["1:2:3:4:5:6:7:8:9", "unknown"], ["1::2::3", "unknown"],
+  ];
+  for (const [ip, want] of cases) ok(sourceOf(ip) === want, `sourceOf(${JSON.stringify(ip)}) is ${want}`, sourceOf(ip));
+  ok(sourceOf("2001:db8:1:2::a") === sourceOf("2001:db8:1:2:dead:beef:0:1"), "two addresses in one /64 share one source (SEC W1)");
 }
 
 await mf.dispose();

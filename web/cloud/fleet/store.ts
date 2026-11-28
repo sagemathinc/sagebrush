@@ -91,6 +91,47 @@ export function readDecision(rows: unknown, leaseId: string): { ok: true } | { r
   return r.decided === "ok" ? { ok: true } : { refused: r.decided };
 }
 
+/**
+ * peekBucket(key, limit, window_ms): true while `key` is under `limit` in the window, writing nothing: the same rows
+ * bucket() counts (the fleet core's ctx.peek, sagebrush-agent #212's failure-charged source bound). A peek and the
+ * later charge aren't one transaction, so concurrent failures can pass the limit by at most the number in flight;
+ * that bound is accepted (SEC W2).
+ */
+export async function peekBucket(db: D1, key: string, limit: number, windowMs: number, now: number): Promise<boolean> {
+  const r = await db.prepare("SELECT COUNT(*) AS n FROM fleet_bucket_hits WHERE key = ?1 AND t > ?2 - ?3").bind(key, now, windowMs).first<{ n: number }>();
+  return (r?.n ?? 0) < limit;
+}
+
+/**
+ * The agents currently bound to a host and not revoked: the binding lease issuance checks (SEC W3). The lease
+ * service scales the host's lease budget with it (sagebrush-agent #212's ctx.grantedAgents).
+ */
+export async function grantedAgentCount(db: D1, fleet: string, host: string): Promise<number> {
+  const r = await db.prepare("SELECT COUNT(*) AS n FROM fleet_agents WHERE fleet = ?1 AND host = ?2 AND revoked = 0").bind(fleet, host).first<{ n: number }>();
+  return r?.n ?? 0;
+}
+
+/**
+ * A request's source for the per-source bound (SEC W1): an IPv4 address as itself; an IPv6 address by its /64 (the
+ * first four groups, expanded), so one machine rotating through its /64 is one source; an IPv4-mapped IPv6 address as
+ * its IPv4 address. Anything else is "unknown" (one shared bucket).
+ */
+export function sourceOf(ip: string | null): string {
+  if (!ip || ip.length > 64) return "unknown";
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return ip;
+  const v6 = ip.toLowerCase().split("%")[0];
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(v6);
+  if (mapped) return mapped[1];
+  if (!/^[0-9a-f:]+$/.test(v6) || (v6.match(/::/g) ?? []).length > 1) return "unknown";
+  const [head, tail] = v6.includes("::") ? v6.split("::") : [v6, null];
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const fill = tail === null ? 0 : 8 - h.length - t.length;
+  const groups = [...h, ...Array(Math.max(fill, 0)).fill("0"), ...t];
+  if (groups.length !== 8 || groups.some((g) => g.length === 0 || g.length > 4)) return "unknown";
+  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
+}
+
 /** bucket(key, limit, window_ms): at most `limit` trues for `key` in ANY window of `window_ms`, across instances. */
 export async function bucket(db: D1, key: string, limit: number, windowMs: number, now: number, id: string): Promise<boolean> {
   const res = await db.batch([
