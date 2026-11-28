@@ -386,6 +386,10 @@
    "decision": "internal",
    "why": "exact arithmetic only (mean's exact sum)"
   },
+  "import:itertools": {
+   "decision": "internal",
+   "why": "iteration over R values only (chain, islice, repeat: building results without copies)"
+  },
   "import:math": {
    "decision": "internal",
    "why": "arithmetic only"

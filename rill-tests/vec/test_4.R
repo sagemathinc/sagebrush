@@ -37,3 +37,19 @@ sort(c(b = 2, a = 1)); sort(c(b = 2, a = 1, c = 3), decreasing = TRUE); order(c(
 sort(c(TRUE, FALSE, TRUE)); sort(integer(0)); typeof(sort(c(2L, 1L))); sort(c(3L, 1L, 2L)); sort(c("b", "a", "c"))
 #-- order-keys
 order(c(2, 1, 2), c(3, 2, 1)); order(c("b", "a", "b"), c(2, 9, 1))
+#-- cumsum-nan-na
+cumsum(c(1, NaN, 2)); cumsum(c(1, NA, 2)); cumsum(c(NaN, NA, 1)); cumsum(c(NA, NaN, 1)); cumsum(c(Inf, -Inf, 1)); cumsum(c(1, Inf, 2))
+cumprod(c(2, NaN, 3)); cumprod(c(Inf, 0, 1)); cumprod(c(0, Inf)); cumprod(c(1, NA, NaN)); cumsum(c(TRUE, NA))
+#-- cumulative-extended-range
+cumsum(c(1e308, 1e308, -1e308)); cumprod(c(1e-300, 1e-300, 1e300)); print(cumprod(c(1e300, 1e300, 1e-300)), digits = 17); cumsum(c(1, 2^-60, -1)) == c(1, 1, 2^-60)
+#-- cummax-nan-na
+cummax(c(1, NaN, 2)); cummax(c(1, NA, 2)); cummax(c(NaN, NA, 1)); cummax(c(NA, NaN, 1)); cummin(c(3, NaN, 1)); cummax(c(TRUE, FALSE)); cummax(c(a = 1L, b = 3L, c = 2L))
+#-- diff-edges
+diff(c(1, NA, 3)); diff(c(1, NaN, 3)); diff(c(Inf, Inf)); diff(1:10, lag = 2, differences = 2); diff(c(TRUE, FALSE)); diff(TRUE)
+diff(c(1, 2), lag = 3); typeof(diff(1:2, lag = 3)); diff(c(a = 1, b = 2), lag = 3); diff(c(a = 1, b = 4, c = 9))
+#-- diff-integer-overflow
+x <- diff(c(5L, NA, 2147483647L, -2147483647L)); x
+#-- which-max-edges
+which.max(c(1, NaN, 3)); which.max(c(NaN, NaN)); which.min(c(TRUE, FALSE)); which.max(c(-0, 0)); which.max(c(a = 1, b = 3, c = 3))
+#-- range-edges
+range(c(3, NA, 1)); range(c(3, NA, 1), na.rm = TRUE); range(c(NaN, 1)); range(c("b", "a")); range(1:3, 7)

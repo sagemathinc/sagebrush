@@ -11,9 +11,14 @@ copy on modify), and a refusal leaves the variable as it was.  What R does, obse
 - `x[[i]] <- value`: one position or name, one value.
 - `names(x) <- value`: as character, padded with NA; NULL removes them.
 
-Lists are r3's (lists.py): their branches go on top of these.
+Lists have their own module (lists.py): their branches go on top of these.
+
+Memory (design section 8.5): each reserves its whole peak first, in one reservation: the result (sized by an
+upper bound read from the subscript, before anything is built), its names, the positions, the value coerced, and
+for names a subscript's name index.
 """
 
+import itertools
 import math
 
 from . import mem
@@ -91,6 +96,22 @@ def _kind(v):
     return "list"
 
 
+def _size_bound(i, n):
+    """An upper bound of x[i] <- v's result length, read from the subscript without building anything: the
+    highest positive position, a logical subscript's length, or every name new."""
+    if isinstance(i, RVector) and i.type in ("integer", "double"):
+        top = n
+        for e in i.data:
+            if e is not None and e == e and not math.isinf(e) and e >= 1:
+                top = max(top, int(e))
+        return top
+    if isinstance(i, RVector) and i.type == "logical":
+        return max(n, len(i.data))
+    if isinstance(i, RVector) and i.type == "character":
+        return n + len(i.data)
+    return n
+
+
 def subassign(sess, call, args):
     """`[<-`(x, i, value)."""
     if len(args) > 3:
@@ -100,28 +121,42 @@ def subassign(sess, call, args):
     i = args[1][1] if len(args) == 3 else MISSING
     value = _value(args[-1][1], call)
     n = len(x.data)
-    bound = max(n, len(i.data) if isinstance(i, RVector) else n)
-    with mem.reserve(bound, "integer"):
-        pos, added = _assign_positions(i, x, call)
-    if any(p is None for p in pos):
-        if len(value.data) > 1:
-            raise RError("NAs are not allowed in subscripted assignments", call)
-        pos = [p for p in pos if p is not None]
+    li = len(i.data) if isinstance(i, RVector) else n
     m = len(value.data)
-    if pos and len(pos) % m:
-        sess.warn("number of items to replace is not a multiple of replacement length", call)
     rtype = _higher(x.type, value.type)
-    size = max([n] + [p + 1 for p in pos])
+    by_name = isinstance(i, RVector) and i.type == "character"
     nm = _names(x)
-    extra = [(size, "character")] if (nm is not None or added) else []
-    with mem.reserve(size, rtype, *extra):
-        data = list(_coerce(x, rtype)) + [None] * (size - n)
-        vals = _coerce(value, rtype)
+    bound = _size_bound(i, n)
+    # (the whole peak: the result, the positions, the value coerced, a name subscript's index, the names)
+    extra = [(max(li, n), "integer"), (m, rtype)]
+    if by_name:
+        extra.append((n + li, "integer"))
+    if nm is not None or by_name:
+        extra.append((bound, "character"))
+    with mem.reserve(bound, rtype, *extra):
+        pos, added = _assign_positions(i, x, call)
+        if any(p is None for p in pos):
+            if m > 1:
+                raise RError("NAs are not allowed in subscripted assignments", call)
+            # (an NA subscript writes nothing: dropped in place)
+            w = 0
+            for p in pos:
+                if p is not None:
+                    pos[w] = p
+                    w += 1
+            del pos[w:]
+        if pos and len(pos) % m:
+            sess.warn("number of items to replace is not a multiple of replacement length", call)
+        size = max(n, max(pos, default=-1) + 1)
+        data = list(x.data) if x.type == rtype else _coerce(x, rtype)
+        data.extend(itertools.repeat(None, size - n))
+        vals = value.data if value.type == rtype else _coerce(value, rtype)
         for k, p in enumerate(pos):
             data[p] = vals[k % m]
         out = RVector(rtype, data)
         if nm is not None or added:
-            names = (list(nm.data) if nm is not None else [""] * n) + [""] * (size - n)
+            names = list(nm.data) if nm is not None else [""] * n
+            names.extend(itertools.repeat("", size - n))
             for p, s in added.items():
                 names[p] = s
             out.attrs = {"names": RVector("character", names)}
@@ -168,7 +203,9 @@ def names_assign(sess, call, args):
         raise NotSupported("names<- with this kind of value")
     if len(value.data) > n:
         raise RError("'names' attribute [%d] must be the same length as the vector [%d]" % (len(value.data), n), call)
+    # (the names, built in place from the value coerced)
     with mem.reserve(n, "character"):
-        names = list(_coerce(value, "character")) + [None] * (n - len(value.data))
+        names = list(value.data) if value.type == "character" else _coerce(value, "character")
+        names.extend(itertools.repeat(None, n - len(value.data)))
         attrs["names"] = RVector("character", names)
         return RVector(x.type, x.data, attrs)
