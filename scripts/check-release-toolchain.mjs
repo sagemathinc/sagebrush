@@ -2,34 +2,43 @@
 // The toolchain of every job that can write (a release's contents, a package registry through OIDC, ...) is pinned
 // to exact versions, as its actions are pinned to commits (scripts/check-action-pins.mjs): an action's commit doesn't
 // pin the node, npm or deno it then installs.  A job can write when its permissions, or else the workflow's, grant any
-// `write`, or neither states any (the token's default is then the repository's setting, not this file).  In such a
-// job, and in everything it delegates to, failing closed on what the guard can't resolve:
+// `write`, or neither states any (the token's default is then the repository's setting, not this file).  Such a job,
+// and what it delegates to, is held to a small, checkable form, and anything else fails:
 //   - each setup action (SETUP below) names its version input, an exact X.Y.Z string; an action whose name looks
 //     like a toolchain setup and isn't in SETUP fails, so a new one is decided here;
-//   - a local composite action (uses: ./...) and a local reusable workflow (jobs.<id>.uses: ./...) are read and
-//     checked as part of the calling job, to a bounded depth; a remote reusable workflow, or a local action that
-//     isn't composite, fails;
 //   - no Actions cache is restored (actions/cache, actions/cache/restore, a setup action's cache): any job of the
 //     repository can write one, a read-only job running unpinned code included;
 //   - a container or service image is pinned by digest (@sha256:...);
-//   - each command of a bash step (sh steps the same; pwsh and other shells: any installer word fails) is read after
-//     its environment assignments and wrappers (sudo, env, time, nice, nohup, command, exec, timeout, xargs):
-//       npm, pnpm, bun, yarn, npx, bunx, pip and deno take only the forms MODELLED below, a package fetched by name
-//         at an exact version (name@X.Y.Z; pip: name==X.Y.Z, or a literal local path, or --require-hashes -r);
-//       every other installer (corepack, uv, uvx, pipx, cargo, go, gem, conda, brew, apt-get, ...), a download piped
-//         into a shell, eval and source, and a command named by a variable fail;
-//       a package.json script run (npm/pnpm/bun run X) is read as a command; a repo shell script it runs is read;
-//         any other repo file it runs (node, bun, python, deno) must be one REVIEWED below, whose text must not name
-//         an installer; a file under build/ or release/ is this job's own output.
-// Not covered: what a reviewed script's imports do, the runner image and the tools it has installed, and the
-// dependencies a pinned package resolves (pip; npm's lockfile installs pin theirs).
+//   - a local composite action (uses: ./...) and a local reusable workflow (jobs.<id>.uses: ./...) are checked as
+//     part of the calling job; a remote reusable workflow, or a local action that isn't composite, fails;
+//   - a run step's script (bash or sh) is read in a small grammar: simple commands (leading NAME=value assignments,
+//     words, single- and double-quoted literals, $NAME and ${NAME}, redirections to a word), one per line, joined by
+//     && || and |, and # comments.  Anything else fails: ; & ( ) { } and backquotes, $( ) and every other expansion,
+//     heredocs, a backslash outside double quotes (so line continuations), an unterminated quote.  Each command's
+//     head must be one this file decides:
+//       npm, pnpm, bun, yarn, npx, bunx, pip and deno in the forms below: a lockfile install (npm ci,
+//         --frozen-lockfile), a package fetched by name at an exact version (name@X.Y.Z; pip: name==X.Y.Z, a literal
+//         local path, or --require-hashes -r), and their non-installing subcommands;
+//       node, bun, deno, python, bash and sh running a file (never inline code: node -e/-p, python -c/-m, sh -c;
+//         never pnpm exec): a repo shell script is read in the same grammar, a package.json script that npm, pnpm
+//         or bun runs too; any other repo file must be one REVIEWED below, whose text must not name an installer;
+//         a file under build/ or release/ is this job's own output;
+//       the plain commands of PLAIN (cd, echo, git, gh, curl, aws, ...), none of which runs another program;
+//     every other head (another installer, eval, exec, sudo, env, xargs, find, sed, awk, a variable, ...) fails;
+//   - a step, or a repo shell script, that needs more is in STEP_REVIEWED, by the sha256 of its exact text, with what
+//     it runs; an edited one is no longer there, and fails until it is reviewed again.  A pwsh (or any other shell's)
+//     step is only ever accepted that way.
+// Every recursive entry (a reusable workflow, a local action, a script, a package.json script) counts against one
+// depth limit (DEPTH).  Not covered: what a reviewed script's imports do, the runner image and the tools it has
+// installed, and the dependencies a pinned package resolves (pip; npm's lockfile installs pin theirs).
 //   bun scripts/check-release-toolchain.mjs [files...]   (default: .github/workflows/*.yml)
 // scripts/test-check-release-toolchain.mjs runs it on planted workflows first.
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname, normalize, relative, isAbsolute } from "node:path";
 
 const EXACT = /^\d+\.\d+\.\d+$/;
-const DEPTH = 6;
+export const DEPTH = 6;
 // owner/repo of each setup action, and the input that names its version
 export const SETUP = {
   "actions/setup-node": "node-version",
@@ -53,8 +62,8 @@ const NO_CACHE = {
 };
 const CACHE_ACTIONS = new Set(["actions/cache", "actions/cache/restore"]);
 const LOOKS_SETUP = /(^|\/)(setup-|action-setup|.*-toolchain)/;
-// repo files a job that can write runs, reviewed: they fetch nothing at run time (their text is checked for an
-// installer's name on every run, so a new one is reviewed again)
+// repo files (not shell scripts) a job that can write runs, reviewed: they fetch nothing at run time.  Their text is
+// checked for an installer's name on every run, so a new one is reviewed again.
 export const REVIEWED = {
   "scripts/wasm-artifact.mjs": "checks and copies an artifact this run built",
   "scripts/wasm-fetch.mjs": "downloads the pinned modules and checks each sha256 against wasm/pins.json",
@@ -66,12 +75,35 @@ export const REVIEWED = {
   "cdn/smoke.mjs": "loads the bundle just built",
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
 };
+// steps and repo shell scripts outside the grammar, reviewed, by the sha256 of their exact text: what each runs
+export const STEP_REVIEWED = {
+  "253f8a1aa4069437f1be2486710390d4b1dfc4283bb6780cbf8b28eacaf10ba2":
+    ".github/actions/wasm-modules, install the artifact: [ and echo, then node scripts/wasm-artifact.mjs (REVIEWED)",
+  "da8f2a013961c32541f9a87aac3f697c04c3e8653a53e4a88ee9f7d808138d7b":
+    "release.yml release, require green full CI: gh api and [ only",
+  "f493f21f9609c1d69221b53a07892ae53529bac80aae5213596fea74b06eb950":
+    "release.yml release, build the bundle and executables: node scripts/build-cli.mjs, bun web/build.ts, node web/test-cli-assets.mjs (REVIEWED), the executables just built (build/), and mkdir, cp, zip, unzip, grep, xz, sha256sum, ls",
+  "ea20d3521513bc5fdd24db0c204a110bb392cbb152a0d07317b65aeaac60c0f4":
+    "release.yml release, upload to R2: aws s3 (a shell function over it), curl of this release's own files from get.sagebrush.space, checked with sha256sum -c; awk only to list SHA256SUMS's names; nothing downloaded is run",
+  "d8246b6f00258812d35d1a269b1e131ed1fe6361456e177195b7ae9cd0c998fa":
+    "release.yml release, publish to npm: node cdn/build.mjs and cdn/smoke.mjs, bun build.mjs in packages/sagebrush-board (REVIEWED), node -p reading package.json, npm view and npm publish --provenance (a shell function over it), grep",
+  "98d1e73848372234c4b50e7987b9138be7130679f48e2310f925976b6dff0cbc":
+    "release.yml release, GitHub release: gh release view and gh release create only",
+  "d3934fad438bd0a8d492359f7811e6f5c329138189116e271b351bda55e59557":
+    "windows-signing-check.yml check, the environment's names (pwsh): reads environment variables and matches a pattern; runs nothing",
+  "516164c91ccfea2904e9651dd91818f5f19ef03060f14f762b912d9aaed1ce17":
+    "windows-signing-check.yml check, build the throwaway executable (Windows PowerShell): New-Item, Add-Type compiling four lines of C# here, Get-AuthenticodeSignature",
+  "d5f3b4e63b729922592c7639529a9264743b8d935fb28df19edb0e7d71bfaa18":
+    "windows-signing-check.yml check, check the signature (pwsh): the runner's own signtool verify, Get-AuthenticodeSignature, Get-FileHash, Out-File",
+};
+// commands that run no other program and install nothing (git and gh fetch data only; curl, wget and aws download or
+// upload files, which nothing here then runs unless it is a file this guard checks)
+export const PLAIN = new Set(["cd", "echo", "printf", "mkdir", "rm", "cp", "mv", "ls", "cat", "test", "[", "true", "false", "grep", "head", "tail", "wc", "sort", "uniq", "tee", "touch", "chmod", "ln", "xz", "zip", "unzip", "gzip", "gunzip", "tar", "sha256sum", "shasum", "md5sum", "git", "gh", "curl", "wget", "aws", "jq", "date", "sleep", "export", "exit", "diff", "cmp", "basename", "dirname", "realpath", "readlink", "du", "df", "stat", "mktemp", "pwd", "set", "tsc"]);
 const INSTALLER_TEXT = /(?:^|[\s"'`(,\[])(?:npm|npx|pnpm|yarn|bunx|pip3?|uvx?|pipx|corepack|cargo|gem|brew|apt-get|conda)["'`]?\s*,?\s*\[?\s*["'`]?(?:install|i|add|dlx|exec|ci|x)\b|\bnpx\s|\bbunx\s|\buvx\s/m;
 const GENERATED = /^(build|release)\//;
 const OTHER_INSTALLERS = new Set(["corepack", "uv", "uvx", "pipx", "cargo", "go", "gem", "conda", "mamba", "micromamba", "brew", "apt", "apt-get", "dnf", "yum", "apk", "snap", "choco", "winget", "nix", "nix-env", "sdk", "rustup", "volta", "nvm", "fnm", "asdf", "mise", "easy_install"]);
-const ANY_INSTALLER = new Set([...OTHER_INSTALLERS, "npm", "npx", "pnpm", "yarn", "bun", "bunx", "pip", "pip3", "deno"]);
-const WRAPPERS = new Set(["sudo", "env", "time", "nice", "nohup", "command", "exec", "timeout", "xargs", "stdbuf", "builtin"]);
-const KEYWORDS = new Set(["if", "then", "else", "elif", "do", "while", "until", "!", "fi", "done", "esac", ";;"]);
+
+const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 
 function defaultFiles(root = ".") {
   const wf = join(root, ".github/workflows");
@@ -86,117 +118,125 @@ export function canWrite(job, doc) {
   return Object.values(p).some((v) => v === "write");
 }
 
-// the commands of a script, as bash splits them: words, quotes removed (a quoted string is one word, read only for
-// its command substitutions), split at newlines, ; && || | & ( ) { } and backquotes, with each $(...) its own
-// command; with each, the words of the commands piped into it (for a download piped into a shell)
-function commands(script) {
-  const out = [];
+// A script in the small grammar: {commands: [[word, ...], ...]} with each word's text and whether it has an
+// expansion, or {error} naming the first construct outside it.
+export function parse(script) {
+  const commands = [];
   let words = [];
-  let word = null;
-  let piped = [];
-  let pipeNext = false;
-  const subst = []; // for each open $(...): whether it began inside double quotes
+  let word = null; // {text, expands}
   let quote = null;
+  let redirect = false; // the next word is a redirection's target
+  let opPending = false; // a && || | waiting for its right-hand command
+  const fail = (what) => ({ error: what });
   const endWord = () => {
-    if (word !== null) words.push(word);
+    if (word !== null) {
+      if (redirect) redirect = false;
+      else words.push(word);
+    }
     word = null;
   };
-  const endCommand = (pipe = false) => {
+  const endCommand = () => {
     endWord();
-    if (words.length) out.push({ words, piped: pipeNext ? piped : [] });
-    if (pipe) {
-      piped = (pipeNext ? piped : []).concat(words);
-      pipeNext = true;
-    } else if (words.length) pipeNext = false;
+    if (redirect) return "a redirection with no target";
+    if (words.length) {
+      commands.push(words);
+      opPending = false;
+    }
     words = [];
+    return null;
   };
-  const add = (c) => (word = (word ?? "") + c);
-  const s = script.replace(/\\\n/g, " ");
+  const add = (c, expands = false) => {
+    opPending = false;
+    word = word ?? { text: "", expands: false };
+    word.text += c;
+    if (expands) word.expands = true;
+  };
+  const s = script;
   for (let i = 0; i < s.length; i++) {
-    const c = s[i], two = s.slice(i, i + 2);
+    const c = s[i];
     if (quote === "'") {
       if (c === "'") quote = null;
       else add(c);
       continue;
     }
-    if (c === "\\") {
-      add(s[++i] ?? "");
+    if (c === "$") {
+      const m = s.slice(i).match(/^\$(?:([A-Za-z_][A-Za-z0-9_]*)|\{([A-Za-z_][A-Za-z0-9_]*)\}|([0-9?#@*]))/);
+      if (!m) return fail(`the expansion ${JSON.stringify(s.slice(i, i + 3))} (only $NAME and \${NAME})`);
+      add(m[0], true);
+      i += m[0].length - 1;
       continue;
     }
-    if (two === "${") {
-      let depth = 0, j = i;
-      for (; j < s.length; j++) {
-        if (s[j] === "{") depth++;
-        else if (s[j] === "}" && --depth === 0) break;
-      }
-      add(s.slice(i, j + 1));
-      i = j;
-      continue;
-    }
-    if (two === "$(" && s[i + 2] !== "(") {
-      subst.push(quote === '"');
-      quote = null;
-      endCommand();
-      i++;
-      continue;
-    }
+    if (c === "`") return fail("a backquote");
     if (quote === '"') {
       if (c === '"') quote = null;
-      else add(c);
+      else if (c === "\\") {
+        const n = s[i + 1];
+        if (n === "\n" || n === undefined) return fail("a backslash continuation");
+        if ('"\\$`'.includes(n)) {
+          add(n);
+          i++;
+        } else add(c);
+      } else add(c);
       continue;
     }
     if (c === "'" || c === '"') {
       quote = c;
-      word = word ?? "";
+      opPending = false;
+      word = word ?? { text: "", expands: false };
       continue;
     }
+    if (c === "\\") return fail(s[i + 1] === "\n" ? "a backslash continuation" : "a backslash outside double quotes");
     if (c === "#" && word === null) {
       while (i < s.length && s[i] !== "\n") i++;
-      endCommand();
+      i--;
       continue;
     }
-    if (c === ")" && subst.length) {
-      endCommand();
-      if (subst.pop()) quote = '"';
-      continue;
-    }
-    if (two === "&&" || two === "||") {
-      endCommand();
-      i++;
-      continue;
-    }
-    if (c === "|") {
-      endCommand(true);
-      continue;
-    }
-    if ("\n;&(){}`".includes(c)) {
-      endCommand();
+    if (c === "\n") {
+      if (opPending) continue;
+      const e = endCommand();
+      if (e) return fail(e);
       continue;
     }
     if (c === " " || c === "\t") {
       endWord();
       continue;
     }
+    const two = s.slice(i, i + 2);
+    if (two === "&&" || two === "||" || (c === "|" && s[i + 1] !== "&")) {
+      endWord();
+      if (!words.length) return fail(`${c === "|" && two !== "||" ? "|" : two} with no command before it`);
+      const e = endCommand();
+      if (e) return fail(e);
+      opPending = true;
+      if (two === "&&" || two === "||") i++;
+      continue;
+    }
+    if (c === ">" || c === "<") {
+      if (two === "<<") return fail("a heredoc");
+      if (s[i + 1] === "(") return fail("a process substitution");
+      // (a file descriptor number just before it is part of the redirection)
+      if (word !== null && /^\d+$/.test(word.text) && !word.expands) word = null;
+      else endWord();
+      let j = i + 1;
+      if (c === ">" && s[j] === ">") j++;
+      if (s[j] === "&") {
+        const m = s.slice(j + 1).match(/^\d+/);
+        if (!m) return fail("a redirection to & without a file descriptor");
+        i = j + m[0].length;
+        continue;
+      }
+      i = j - 1;
+      redirect = true;
+      continue;
+    }
+    if (";&(){}".includes(c)) return fail(`"${c}" (the grammar has only && || and |)`);
     add(c);
   }
-  endCommand();
-  return out;
-}
-
-// a command's own words: environment assignments, wrappers (and their options) and shell keywords dropped
-function strip(words) {
-  let w = words.slice();
-  for (;;) {
-    if (w.length && KEYWORDS.has(w[0])) w = w.slice(1);
-    else if (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w = w.slice(1);
-    else if (w.length && WRAPPERS.has(w[0])) {
-      const wrapper = w[0];
-      w = w.slice(1);
-      while (w.length && w[0].startsWith("-")) w = w.slice(["-n", "-u", "-I", "-L", "-P", "-s", "-k"].includes(w[0]) ? 2 : 1);
-      if (wrapper === "timeout" && w.length && /^\d/.test(w[0])) w = w.slice(1);
-    } else break;
-  }
-  return w;
+  if (quote) return fail("an unterminated quote");
+  if (opPending && !words.length && word === null) return fail("a && || or | with no command after it");
+  const e = endCommand();
+  if (e) return fail(e);
+  return { commands };
 }
 
 const exactNpm = (spec) => {
@@ -219,6 +259,11 @@ class Checker {
   err(where, msg) {
     this.errors.push(`${where}: ${msg}`);
   }
+  deep(where, depth) {
+    if (depth <= DEPTH) return false;
+    this.err(where, `nested past the guard's depth (${DEPTH})`);
+    return true;
+  }
   repoPath(p, cwd) {
     for (const base of [cwd, "."]) {
       const rel = normalize(join(base, p));
@@ -228,7 +273,7 @@ class Checker {
   }
 
   job(where, job, doc, depth) {
-    if (depth > DEPTH) return this.err(where, "nested past the guard's depth");
+    if (this.deep(where, depth)) return;
     this.jobs++;
     for (const [what, c] of [["container", job.container], ...Object.entries(job.services ?? {}).map(([n, s]) => [`service ${n}`, s])]) {
       if (c === undefined) continue;
@@ -251,7 +296,7 @@ class Checker {
     steps.forEach((step, k) => {
       const at = `${where}, step ${k + 1}${step?.name ? ` (${step.name})` : ""}`;
       if (typeof step?.uses === "string") this.uses(at, step, depth);
-      if (typeof step?.run === "string") this.run(at, step.run, step.shell ?? shell, ".", depth);
+      if (typeof step?.run === "string") this.script(at, step.run, step.shell ?? shell ?? "bash", ".", depth, "step");
     });
   }
 
@@ -262,7 +307,7 @@ class Checker {
       return;
     }
     if (u.startsWith("./")) {
-      if (depth >= DEPTH) return this.err(at, `the local action ${u} is nested past the guard's depth`);
+      if (this.deep(`${at} (the local action ${u})`, depth + 1)) return;
       const dir = u.replace(/^\.\//, "").replace(/\/$/, "");
       const file = ["action.yml", "action.yaml"].map((f) => join(dir, f)).find((f) => existsSync(join(this.root, f)));
       if (!file) return this.err(at, `the local action ${u} has no action.yml`);
@@ -284,58 +329,60 @@ class Checker {
     }
   }
 
-  run(at, script, shell, cwd, depth) {
-    const sh = (shell ?? "bash").split(/\s+/)[0];
-    if (!["bash", "sh"].includes(sh)) {
-      // (a shell the guard doesn't parse: no installer may appear in it at all)
-      for (const { words } of commands(script)) {
-        const w = strip(words.map((x) => x.replace(/^&$/, "")).filter(Boolean));
-        if (w.length && ANY_INSTALLER.has(w[0].split(/[\\/]/).pop().replace(/\.(exe|cmd)$/, ""))) this.err(at, `"${words.join(" ")}": an installer in a ${sh} step, which the guard doesn't parse`);
-      }
-      return;
-    }
-    for (const { words, piped } of commands(script)) {
-      const w = strip(words);
-      if (!w.length) continue;
-      if (w[0] === "cd" && w[1] && !w[1].includes("$")) {
-        cwd = normalize(join(cwd, w[1]));
+  // a script (a step's, a repo shell script's, a package.json script's): in STEP_REVIEWED, or in the grammar
+  script(at, text, shell, cwd, depth, what) {
+    if (this.deep(at, depth)) return;
+    if (sha256(text) in STEP_REVIEWED) return;
+    const sh = String(shell).split(/\s+/)[0];
+    const hint = `(or put it in STEP_REVIEWED: ${sha256(text)})`;
+    if (!["bash", "sh"].includes(sh)) return this.err(at, `a ${sh} ${what}, which the guard doesn't parse, not in STEP_REVIEWED ${hint}`);
+    const p = parse(text);
+    if (p.error) return this.err(at, `the ${what} is outside the guard's grammar: ${p.error} ${hint}`);
+    for (const words of p.commands) {
+      const assigns = [];
+      while (words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0].text)) assigns.push(words.shift());
+      if (!words.length) continue;
+      if (words[0].text === "cd") {
+        if (words.length !== 2 || words[1].expands) return this.err(at, `"cd ${words.slice(1).map((w) => w.text).join(" ")}": cd to one literal directory only`);
+        cwd = normalize(join(cwd, words[1].text));
         continue;
       }
-      this.command(at, w, words, piped, cwd, depth);
+      this.command(at, words, cwd, depth);
     }
   }
 
-  command(at, w, words, piped, cwd, depth) {
-    const show = `"${words.join(" ")}"`;
+  command(at, words, cwd, depth) {
+    const w = words.map((x) => x.text);
+    const show = `"${w.join(" ")}"`;
     const bad = (msg) => this.err(at, `${show}: ${msg}`);
-    const name = w[0].split("/").pop();
+    if (words[0].expands) return bad("a command named by an expansion");
+    const head = w[0];
+    const name = head.split("/").pop();
     const args = (from) => w.slice(from).filter((x) => !x.startsWith("-"));
-    if (/^\$/.test(w[0])) return bad("a command named by a variable, which the guard can't resolve");
-    if (["eval", "source", "."].includes(w[0])) {
-      if (w[0] !== "eval" && w[1]) return this.file(at, w[1], [], cwd, depth, show);
-      return bad("eval, which the guard can't read");
-    }
-    if (["sh", "bash", "zsh", "dash"].includes(name) && piped.some((x) => /^(curl|wget)$/.test(x.split("/").pop()))) return bad("a download piped into a shell");
-    if (["sh", "bash", "zsh"].includes(name)) {
-      if (w[1] === "-c" && w[2]) return this.run(at, w.slice(2).join(" "), "bash", cwd, depth + 1);
-      const f = w.slice(1).find((x) => !x.startsWith("-"));
-      return f ? this.file(at, f, [], cwd, depth, show) : bad("a shell reading its script from input, which the guard can't read");
-    }
-    if (OTHER_INSTALLERS.has(name)) return bad(`${name}, an installer the guard doesn't model`);
     const global = w.includes("-g") || w.includes("--global");
     const sub = w[1];
-    const needExact = (specs, how = "name@X.Y.Z") => {
-      if (!specs.length) return bad("no package named, which the guard can't resolve");
-      for (const s of specs) if (!exactNpm(s)) bad(`fetches ${s}, not ${how}`);
+    const needExact = (specs) => {
+      if (!specs.length) return bad("no package named");
+      for (const s of specs) if (!exactNpm(s)) bad(`fetches ${s}, not name@X.Y.Z`);
     };
     const script = (pm, s) => this.packageScript(at, s, cwd, depth, show, pm);
+    const file = (f) => this.file(at, f, cwd, depth, show);
+    // (a path as the head: a repo script or this job's own output, or a tool by path)
+    if (head.includes("/") && !/^pip3?(\.\d+)?$/.test(name)) {
+      if (isAbsolute(head)) return bad("a program by absolute path, which the guard doesn't decide");
+      return file(head);
+    }
+    if (OTHER_INSTALLERS.has(name)) return bad(`${name}, an installer the guard doesn't model`);
+    if (PLAIN.has(name)) {
+      if (name === "gh" && sub === "extension") return bad("gh extension, which installs code");
+      return;
+    }
     switch (name) {
       case "npm":
         if (["install", "i", "add"].includes(sub) && global) return needExact(args(2));
-        if (sub === "ci" || ["publish", "view", "pack", "version", "whoami", "ls", "--version", "-v", "config", "help"].includes(sub)) return;
-        if (sub === "exec") return needExact(args(2).slice(0, 1));
+        if (["ci", "publish", "view", "pack", "version", "whoami", "--version", "-v"].includes(sub)) return;
         if (["run", "run-script"].includes(sub)) return script("npm", args(2)[0]);
-        if (["test", "start"].includes(sub)) return script("npm", sub);
+        if (sub === "test") return script("npm", "test");
         return bad(`npm ${sub ?? ""}, a form the guard doesn't model`);
       case "npx":
       case "bunx":
@@ -344,10 +391,9 @@ class Checker {
         if (["install", "i"].includes(sub) && !global && args(2).length === 0) return w.includes("--frozen-lockfile") ? undefined : bad("pnpm install without --frozen-lockfile");
         if (["add", "install", "i"].includes(sub) && global) return needExact(args(2));
         if (sub === "dlx") return needExact(args(2).slice(0, 1));
-        if (["exec", "store", "--version", "-v", "publish", "pack", "why", "list", "ls"].includes(sub)) return;
+        if (["--version", "-v", "publish", "pack"].includes(sub)) return;
         if (sub === "run") return script("pnpm", args(2)[0]);
         if (sub === "test") return script("pnpm", "test");
-        if (sub && !sub.startsWith("-")) return script("pnpm", sub);
         return bad(`pnpm ${sub ?? ""}, a form the guard doesn't model`);
       case "yarn":
         if (sub === "global" && w[2] === "add") return needExact(args(3));
@@ -357,53 +403,64 @@ class Checker {
         if (["add", "install", "i"].includes(sub) && global) return needExact(args(2));
         if (sub === "x") return needExact(args(2).slice(0, 1));
         if (["build", "test", "--version", "-v"].includes(sub)) return;
-        if (sub === "run") return /[./]/.test(args(2)[0] ?? "") ? this.file(at, args(2)[0], [], cwd, depth, show) : script("bun", args(2)[0]);
-        if (sub && !sub.startsWith("-")) return this.file(at, sub, [], cwd, depth, show);
+        if (sub === "run") return /[./]/.test(args(2)[0] ?? "") ? file(args(2)[0]) : script("bun", args(2)[0]);
+        if (sub && !sub.startsWith("-")) return file(sub);
         return bad(`bun ${sub ?? ""}, a form the guard doesn't model`);
       case "deno": {
-        if (["install", "add", "upgrade", "outdated", "remove", "uninstall"].includes(sub)) return bad(`deno ${sub}, a form the guard doesn't model`);
+        if (!["run", "compile", "test", "check"].includes(sub)) return bad(`deno ${sub ?? ""}, a form the guard doesn't model`);
         for (const a of w.slice(2)) if (/^(npm:|jsr:|https?:)/.test(a) && !/@\d+\.\d+\.\d+(\/|$)/.test(a)) bad(`fetches ${a}, not at an exact version`);
-        const f = ["run", "compile", "test", "check"].includes(sub) ? args(2).find((a) => !/^(npm:|jsr:|https?:)/.test(a)) : null;
-        return f ? this.file(at, f, [], cwd, depth, show) : undefined;
+        const f = args(2).find((a) => !/^(npm:|jsr:|https?:)/.test(a));
+        return f ? file(f) : args(2).length ? undefined : bad("deno with no file or package");
+      }
+      case "node": {
+        const opts = w.slice(1).filter((x) => x.startsWith("-"));
+        const bannedOpt = opts.find((o) => /^(-e|-p|--eval|--print|-r|--require|--import|--loader|--experimental-loader|-i|--interactive)(=|$)/.test(o));
+        if (bannedOpt) return bad(`node ${bannedOpt}: inline or preloaded code, which the guard doesn't read`);
+        const f = w.slice(1).find((x) => !x.startsWith("-"));
+        return f ? file(f) : bad("node reading its program from input");
+      }
+      case "bash":
+      case "sh": {
+        const opts = w.slice(1).filter((x) => x.startsWith("-"));
+        if (opts.some((o) => o.includes("c") || o.includes("s"))) return bad(`${name} ${opts.join(" ")}: inline code or input, which the guard doesn't read`);
+        const f = w.slice(1).find((x) => !x.startsWith("-"));
+        return f ? file(f) : bad(`${name} reading its script from input`);
       }
     }
-    // pip, pip3, a venv's bin/pip, python -m pip
-    let i = -1;
-    if (/^pip3?(\.\d+)?$/.test(name)) i = 1;
-    else if (/^python3?(\.\d+)?$/.test(name) && w[1] === "-m" && /^pip3?$/.test(w[2])) i = 3;
-    if (i >= 0) return this.pip(bad, w.slice(i));
+    if (/^pip3?(\.\d+)?$/.test(name)) return this.pip(bad, w.slice(1));
     if (/^python3?(\.\d+)?$/.test(name)) {
-      if (w[1] === "-m" || w[1] === "-c") return;
-      return w[1] ? this.file(at, w[1], [], cwd, depth, show) : bad("python reading its program from input");
-    }
-    if (["node", "tsx", "ts-node"].includes(name)) {
-      if (["-e", "-p", "--eval", "--print", "--version", "-v"].includes(w[1])) return;
+      const opts = w.slice(1).filter((x) => x.startsWith("-"));
+      if (opts.some((o) => !["-u", "-I", "-B", "-E", "-s"].includes(o))) return bad(`python ${opts.join(" ")}: inline code or a module, which the guard doesn't read`);
       const f = w.slice(1).find((x) => !x.startsWith("-"));
-      return f ? this.file(at, f, [], cwd, depth, show) : undefined;
+      return f ? file(f) : bad("python reading its program from input");
     }
-    // a repo file run directly (./x.sh, scripts/x.sh)
-    if (w[0].includes("/") && !w[0].startsWith("/usr/") && !w[0].startsWith("/bin/")) return this.file(at, w[0], [], cwd, depth, show);
+    return bad(`${name}, a command head the guard doesn't decide`);
   }
 
   pip(bad, w) {
     const sub = w[0];
-    if (["list", "show", "freeze", "--version", "check", "help"].includes(sub)) return;
+    if (["list", "show", "freeze", "--version", "check"].includes(sub)) return;
     if (sub !== "install") return bad(`pip ${sub ?? ""}, a form the guard doesn't model`);
     const hashes = w.includes("--require-hashes");
     const SIMPLE = new Set(["-q", "--quiet", "-qq", "--no-deps", "--require-hashes", "--no-cache-dir", "--disable-pip-version-check", "--only-binary=:all:", "--no-build-isolation", "-U", "--upgrade", "--force-reinstall", "--no-index", "--isolated"]);
+    let named = 0;
     for (let k = 1; k < w.length; k++) {
       const a = w[k];
       if (["-r", "--requirement", "-c", "--constraint"].includes(a)) {
         if (!hashes) bad(`${a} without --require-hashes: its packages' versions aren't the guard's to see`);
         k++;
+        named++;
       } else if (["-i", "--index-url", "--extra-index-url", "-f", "--find-links", "-e", "--editable", "-t", "--target", "--prefix", "--root", "--src"].includes(a)) {
         bad(`pip option ${a}, which the guard doesn't model (an index, a link, an editable install, a target)`);
         k++;
       } else if (a.startsWith("-")) {
-        if (!SIMPLE.has(a)) bad(`pip option ${a}, which the guard doesn't model (an index, a link, an editable install)`);
-      } else if (!exactPip(a)) bad(`fetches ${a}, not name==X.Y.Z or a literal local path`);
+        if (!SIMPLE.has(a)) bad(`pip option ${a}, which the guard doesn't model`);
+      } else {
+        named++;
+        if (!exactPip(a)) bad(`fetches ${a}, not name==X.Y.Z or a literal local path`);
+      }
     }
-    if (w.slice(1).every((a) => a.startsWith("-"))) bad("no package named, which the guard can't resolve");
+    if (!named) bad("no package named");
   }
 
   packageScript(at, s, cwd, depth, show, pm) {
@@ -411,23 +468,18 @@ class Checker {
     const pj = this.repoPath("package.json", cwd);
     const body = pj && JSON.parse(readFileSync(join(this.root, pj), "utf8")).scripts?.[s];
     if (typeof body !== "string") return this.err(at, `${show}: ${pm} runs "${s}", which isn't a script of ${pj ?? "a package.json"} the guard can read`);
-    if (depth >= DEPTH) return this.err(at, `${show}: nested past the guard's depth`);
-    this.run(`${at} -> ${pj} "${s}"`, body, "bash", dirname(pj), depth + 1);
+    this.script(`${at} -> ${pj} "${s}"`, body, "bash", dirname(pj), depth + 1, "package.json script");
   }
 
-  file(at, f, _args, cwd, depth, show) {
+  file(at, f, cwd, depth, show) {
     if (/[$`*?]/.test(f)) return this.err(at, `${show}: runs ${f}, which the guard can't resolve`);
     const rel = this.repoPath(f, cwd);
     if (!rel) {
-      const built = normalize(join(cwd, f));
-      if (GENERATED.test(built) || GENERATED.test(normalize(f))) return;
+      if (GENERATED.test(normalize(join(cwd, f))) || GENERATED.test(normalize(f))) return;
       return this.err(at, `${show}: runs ${f}, which isn't a repo file the guard can read`);
     }
-    if (/\.(sh|bash)$/.test(rel)) {
-      if (depth >= DEPTH) return this.err(at, `${show}: nested past the guard's depth`);
-      return this.run(`${at} -> ${rel}`, readFileSync(join(this.root, rel), "utf8"), "bash", dirname(rel), depth + 1);
-    }
-    if (!(rel in REVIEWED)) return this.err(at, `${show}: runs ${rel}, which isn't in the guard's REVIEWED list (a script it delegates to must fetch nothing at run time)`);
+    if (/\.(sh|bash)$/.test(rel)) return this.script(`${at} -> ${rel}`, readFileSync(join(this.root, rel), "utf8"), "bash", dirname(rel), depth + 1, "script");
+    if (!(rel in REVIEWED)) return this.err(at, `${show}: runs ${rel}, which isn't in the guard's REVIEWED list (a file it delegates to must fetch nothing at run time)`);
     if (INSTALLER_TEXT.test(readFileSync(join(this.root, rel), "utf8"))) this.err(at, `${show}: ${rel} is REVIEWED but now names an installer: review it again`);
   }
 }
@@ -448,6 +500,6 @@ if (import.meta.main) {
   const files = process.argv.slice(2).length ? process.argv.slice(2) : defaultFiles();
   const { errors, jobs } = check(files);
   for (const e of errors) console.log(e);
-  console.log(errors.length ? `${errors.length} mutable or unresolved toolchain inputs in jobs that can write` : `ok: ${jobs} jobs that can write, every toolchain input exact (${files.length} workflows)`);
+  console.log(errors.length ? `${errors.length} toolchain inputs not shown exact in jobs that can write` : `ok: ${jobs} jobs that can write, every toolchain input exact (${files.length} workflows)`);
   process.exit(errors.length ? 1 : 0);
 }
