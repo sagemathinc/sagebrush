@@ -125,3 +125,13 @@ order(c(2, 1), method = "bogus")
 order(c(2, 1), method = NA)
 #-- order-error-method-length
 order(c(2, 1), method = c("radix", "shell"))
+#-- incomparables-logical
+match(TRUE, TRUE, incomparables = 0.5); unique(c(TRUE, TRUE), incomparables = 0.5); duplicated(c(FALSE, FALSE), incomparables = 0.5); duplicated(c(FALSE, FALSE), incomparables = 0)
+#-- nmax-coercion
+duplicated(1:3, nmax = -Inf); unique(c(1, 1), nmax = 1.5)
+#-- unique-error-nmax-half
+unique(1:3, nmax = 0.5)
+#-- order-method-default
+order(3:1, method = NULL); order(3:1, method = c("auto", "shell", "radix")); order(3:1, method = "rad")
+#-- order-error-method-two
+order(3:1, method = c("auto", "shell"))

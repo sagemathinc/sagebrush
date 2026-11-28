@@ -359,6 +359,36 @@
    "status": 1,
    "stderr": "Error in match.arg(method) : 'arg' must be of length 1\nCalls: order -> match.arg\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "incomparables-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] TRUE TRUE\n[1] FALSE  TRUE\n[1] FALSE FALSE\n"
+  },
+  {
+   "id": "nmax-coercion",
+   "status": 0,
+   "stderr": "Warning message:\nIn duplicated.default(1:3, nmax = -Inf) :\n  NAs introduced by coercion to integer range\n",
+   "stdout": "[1] FALSE FALSE FALSE\n[1] 1\n"
+  },
+  {
+   "id": "unique-error-nmax-half",
+   "status": 1,
+   "stderr": "Error in unique.default(1:3, nmax = 0.5) : 'nmax' must be positive\nCalls: unique -> unique.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-method-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2 1\n[1] 3 2 1\n[1] 3 2 1\n"
+  },
+  {
+   "id": "order-error-method-two",
+   "status": 1,
+   "stderr": "Error in match.arg(method) : 'arg' must be of length 1\nCalls: order -> match.arg\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/vec/test_4.R",

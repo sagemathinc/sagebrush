@@ -352,14 +352,20 @@ def _incomparables(v, what):
     return v
 
 
-def _nmax(v, what, call):
-    """nmax: only a hint, but 0 or below is R's error (NA is no hint)."""
+def _nmax(sess, v, what, call):
+    """nmax: only a hint, taken as an integer: NA is no hint, an infinite or out-of-range double is NA with R's
+    warning, and below 1 once truncated (0.5 included) is R's error (R 4.5.3)."""
     if v is None:
         return
     if not (isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1):
         raise NotSupported("%s(nmax =) of this kind" % what)
     e = v.data[0]
-    if e is not None and e == e and e <= 0:
+    if e is None or e != e:
+        return
+    if isinstance(e, float) and (math.isinf(e) or not -2147483648.0 < e < 2147483648.0):
+        sess.warn("NAs introduced by coercion to integer range", call)
+        return
+    if int(e) < 1:
         raise RError("'nmax' must be positive", call)
 
 
@@ -379,8 +385,8 @@ def _incomparable_keys(inc, t):
             elif math.isinf(e) or not -2147483648.0 < e < 2147483648.0:
                 raise NotSupported("incomparables outside the integer range")
             else:
-                v = int(e)
-                keys.add(_key(v != 0 if t == "logical" else v, t))
+                # (to logical, any non-zero is TRUE, 0.5 included; to integer, truncated)
+                keys.add(_key(e != 0 if t == "logical" else int(e), t))
         return keys
     raise NotSupported("incomparables of a higher type than x (%s for %s)" % (inc.type, t))
 
@@ -418,7 +424,7 @@ def _dup_flags(sess, call, args, what):
     duplicate; nmax is only a hint; anything else goes to ..., which ignores it (R 4.5.3)."""
     x = _vec(_arg(args, "x"), what)
     from_last = _flag(_arg(args, "fromLast"), "fromLast", call)
-    _nmax(_arg(args, "nmax"), what, call)
+    _nmax(sess, _arg(args, "nmax"), what, call)
     inc = _incomparables(_arg(args, "incomparables"), what)
     bad = _incomparable_keys(inc, x.type) if inc is not None else ()
     n = len(x.data)
@@ -550,7 +556,9 @@ def sort(sess, call, args):
 def _order_method(v, call):
     """order's method, checked as R's match.arg checks it (errors under Calls: order -> match.arg)."""
     from .values import Lang, sym
-    if v is None:
+    choices = ("auto", "shell", "radix")
+    # (none, NULL or the whole choices vector: the first, as match.arg takes it)
+    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "character" and tuple(v.data) == choices):
         return "auto"
     where = Lang(sym("match.arg"), [(None, sym("method"))])
 
@@ -562,7 +570,6 @@ def _order_method(v, call):
         raise fail("'arg' must be NULL or a character vector")
     if len(v.data) != 1:
         raise fail("'arg' must be of length 1")
-    choices = ("auto", "shell", "radix")
     hits = [c for c in choices if v.data[0] is not None and c.startswith(v.data[0])] if v.data[0] else []
     if len(hits) != 1:
         raise fail("'arg' should be one of \u201cauto\u201d, \u201cshell\u201d, \u201cradix\u201d")
