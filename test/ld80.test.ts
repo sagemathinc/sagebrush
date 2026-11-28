@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import * as LD from "../src/runtime/ld80";
 
@@ -124,6 +125,15 @@ test("ld80's operations give the exact extended value, not only the double it ro
   assert.deepEqual(exact(LD.divInt(ld((1n << 64n) - 1n), 3)), [12297829382473034410n, -1]);
   assert.deepEqual(exact(LD.divInt(ld(1n), 2 ** 40 + 1)), [18446744073692774400n, -104]);
   assert.deepEqual(exact(LD.divInt(ld(-5n), 6)), [-15372286728091293013n, -64]);
+  // (div, of two extended values, gives the same quotients; 1/15 again needs its sticky bit)
+  assert.deepEqual(exact(LD.div(ld(1n), ld(15n))), [9838263505978427529n, -67]);
+  assert.deepEqual(exact(LD.div(ld(1n), ld(3n))), [12297829382473034411n, -65]);
+  assert.deepEqual(exact(LD.div(ld(3n), ld(10n))), [11068046444225730970n, -65]);
+  assert.deepEqual(exact(LD.div(ld(-5n), ld(6n))), [-15372286728091293013n, -64]);
+  assert.deepEqual(exact(LD.div(ld(5n), ld(-6n))), [-15372286728091293013n, -64]);
+  // (floorOf toward minus infinity, exactly: -7/2 is -4, 7/2 is 3)
+  assert.deepEqual(exact(LD.floorOf(ld(-7n, -1))), [-4n, 0]);
+  assert.deepEqual(exact(LD.floorOf(ld(7n, -1))), [3n, 0]);
   // add and mul: 1 + 2^-64 is a tie, to the even 1; 1 + 3 * 2^-64 rounds up; (2^64 - 1)^2 = 2^128 - 2^65 + 1 rounds to (2^64 - 2) * 2^64
   const one = LD.fromDouble(1);
   assert.deepEqual(exact(LD.add(one, LD.fromDouble(2 ** -64))), [1n << 63n, -63]);
@@ -148,12 +158,39 @@ test("Stop in either pass: a KeyboardInterrupt within 1024 elements of the reque
   stopped(LD.mean, 8192 + 2049);
 });
 
+test("ld80's mod and intdiv give R's %% and %/% bit for bit: 20,000 formula pairs and the edge rows", () => {
+  // (test/ld80-modulo-oracle.json, written by test/ld80_modulo_oracle.R from R 4.5.3 x86-64 Linux: the MD5
+  // of R's results on pairs that formula makes, which this makes again exactly, then each edge row in hex)
+  const fx = JSON.parse(readFileSync(join(root, "test/ld80-modulo-oracle.json"), "utf8"));
+  const N: number = fx.n, out = new Float64Array(2 * N);
+  for (let i = 0; i < N; i++) {
+    const a = (i % 2 === 0 ? 1 : -1) * (1 + ((i * 7919) % 4096) / 4096) * 2 ** (((i * 31) % 120) - 60);
+    const eq = i % 3 === 0 ? 50 + (i % 17) : ((i * 37) % 1100) - 940;
+    const b = (Math.floor(i / 2) % 2 === 0 ? 1 : -1) * a / (2 ** eq * (1 + ((i * 104729) % 4096) / 4096));
+    out[2 * i] = LD.intdiv(a, b);
+    out[2 * i + 1] = LD.mod(a, b);
+  }
+  assert.equal(N, 20000);
+  assert.equal(createHash("md5").update(Buffer.from(out.buffer)).digest("hex"), fx.md5);
+  const z = (s: string) => (s === "-0x0p+0" ? -0 : s === "0x0p+0" ? 0 : hex(s)!);
+  for (const [a, b, q, m] of fx.rows as string[][]) {
+    assert.ok(Object.is(LD.intdiv(z(a), z(b)), z(q)), `${a} %/% ${b}: R ${q}, the kernel ${LD.intdiv(z(a), z(b))}`);
+    assert.ok(Object.is(LD.mod(z(a), z(b)), z(m)), `${a} %% ${b}: R ${m}, the kernel ${LD.mod(z(a), z(b))}`);
+  }
+  assert.equal(fx.rows.length, 22);
+  // (outside the domain, the caller's: NaN)
+  for (const [a, b] of [[1, 0], [Infinity, 2], [1, NaN], [1e308, 1e-308]]) {
+    assert.ok(Number.isNaN(LD.mod(a, b)) && Number.isNaN(LD.intdiv(a, b)), `${a}, ${b}`);
+  }
+});
+
 test("ld80 from Python: the private module _ld80", () => {
   const src = [
     "import _ld80",
     "print(_ld80.sum([0.1, 0.2, 0.3]), _ld80.sum((1e308, 1e308, -1e308)), _ld80.prod([True, 3, 2.5]))",
     "print(_ld80.mean([1e20, 1, -1e20]), _ld80.cumsum([1.0, 2.0**-60, -1.0]), _ld80.cumprod([1e300, 1e300, 1e-300]))",
     "print(_ld80.sum([1.0, None, float('nan')]), _ld80.mean([None]))",
+    "print(_ld80.mod(5.5, -0.25), _ld80.intdiv(0.3, -2), _ld80.mod(-0.0, 2.0**70), _ld80.intdiv(-0.0, 2))",
     "for bad in ('ab', [1, 'x'], 5):",
     "    try: _ld80.sum(bad)",
     "    except TypeError as e: print('TypeError', e)",
@@ -165,6 +202,7 @@ test("ld80 from Python: the private module _ld80", () => {
     "(0.6, -1) (1e+308, -1) (7.5, -1)\n" +
       "(0.0, -1) ([1.0, 1.0, 8.673617379884035e-19], -1) ([1e+300, inf, 1.0000000000000002e+300], -1)\n" +
       "(nan, 1) (nan, 0)\n" +
+      "0.0 -1.0 -0.0 0.0\n" +
       "TypeError _ld80 takes a list or a tuple, not str\n" +
       "TypeError _ld80 takes floats, ints, bools or None, not str\n" +
       "TypeError _ld80 takes a list or a tuple, not int\n",
