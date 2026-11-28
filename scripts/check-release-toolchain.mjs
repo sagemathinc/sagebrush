@@ -9,6 +9,8 @@
 //   - no Actions cache is restored (actions/cache, actions/cache/restore, a setup action's cache): any job of the
 //     repository can write one, a read-only job running unpinned code included;
 //   - a container or service image is pinned by digest (@sha256:...);
+//   - each name an env: block sets (the workflow's, the job's, a step's, a local action's step's, a container's or
+//     service's) is in ENV_REVIEWED, with what reads it; values are free;
 //   - a local composite action (uses: ./...) and a local reusable workflow (jobs.<id>.uses: ./...) are checked as
 //     part of the calling job; a remote reusable workflow, or a local action that isn't composite, fails;
 //   - a run step's script (bash or sh) is read in a small grammar: simple commands (leading NAME=value assignments,
@@ -116,6 +118,25 @@ export const STEP_REVIEWED = {
 // uniq (sort -o, uniq's output operand), tsc, ...) is
 // deliberately absent: a step that uses one is in STEP_REVIEWED, so each download or change is reviewed once.
 export const PLAIN = new Set(["cd", "echo", "ls", "cat", "test", "[", "true", "false", "grep", "head", "tail", "wc", "sha256sum", "md5sum", "jq", "sleep", "exit", "cmp", "basename", "dirname", "realpath", "readlink", "du", "df", "stat", "pwd"]);
+// the environment variables a job that can write may set in an env: block (workflow, job, step, a local action's
+// step, a container's or service's), each reviewed: what reads it.  Values are free (env: is how a step takes a
+// ${{ }} value); any other name fails, since which variables a tool reads its configuration or code from (BASH_ENV,
+// NODE_OPTIONS, LD_PRELOAD, npm_config_*, PYTHONPATH, PERL5OPT, GIT_*, ...) is the tool's to say.
+export const ENV_REVIEWED = {
+  GH_TOKEN: "gh's token (release.yml: the CI-green check and the GitHub release)",
+  AWS_ACCESS_KEY_ID: "the aws CLI's R2 credentials (release.yml, upload to R2)",
+  AWS_SECRET_ACCESS_KEY: "the aws CLI's R2 credentials (release.yml, upload to R2)",
+  AWS_DEFAULT_REGION: "the aws CLI's region, auto for R2",
+  AWS_REQUEST_CHECKSUM_CALCULATION: "the aws CLI's checksum mode, as R2 needs",
+  AWS_RESPONSE_CHECKSUM_VALIDATION: "the aws CLI's checksum mode, as R2 needs",
+  R2_ACCOUNT_ID: "read by the upload step's own script to build the R2 endpoint",
+  TENANT: "read by the Windows signing check's own pwsh script",
+  CLIENT: "read by the Windows signing check's own pwsh script",
+  ENDPOINT: "read by the Windows signing check's own pwsh script",
+  ACCOUNT: "read by the Windows signing check's own pwsh script",
+  PROFILE: "read by the Windows signing check's own pwsh script",
+  ALLOW_FRESH: "read by the wasm-modules action's own install step",
+};
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a
 // later step's environment and PATH, are not here)
 const REDIRECT_OK = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "$GITHUB_OUTPUT", "${GITHUB_OUTPUT}", "$GITHUB_STEP_SUMMARY", "${GITHUB_STEP_SUMMARY}"]);
@@ -297,9 +318,18 @@ class Checker {
     return null;
   }
 
+  env(where, env) {
+    if (env === undefined || env === null) return;
+    if (typeof env !== "object") return this.err(where, `an env: that isn't a mapping (${JSON.stringify(env)}), which the guard can't read`);
+    for (const name of Object.keys(env)) if (!Object.hasOwn(ENV_REVIEWED, name)) this.err(where, `env: sets ${name}, which isn't in ENV_REVIEWED (a variable a job that can write sets is reviewed: what reads it)`);
+  }
+
   job(where, job, doc, depth) {
     if (this.deep(where, depth)) return;
     this.jobs++;
+    this.env(`${where} (the workflow's env:)`, doc.env);
+    this.env(`${where} (the job's env:)`, job.env);
+    for (const [what, c] of [["container", job.container], ...Object.entries(job.services ?? {}).map(([n, s]) => [`service ${n}`, s])]) if (c && typeof c === "object") this.env(`${where} (the ${what}'s env:)`, c.env);
     for (const [what, c] of [["container", job.container], ...Object.entries(job.services ?? {}).map(([n, s]) => [`service ${n}`, s])]) {
       if (c === undefined) continue;
       const image = typeof c === "string" ? c : c?.image;
@@ -320,6 +350,7 @@ class Checker {
   steps(where, steps, depth, shell) {
     steps.forEach((step, k) => {
       const at = `${where}, step ${k + 1}${step?.name ? ` (${step.name})` : ""}`;
+      this.env(`${at} (its env:)`, step?.env);
       if (typeof step?.uses === "string") this.uses(at, step, depth);
       if (typeof step?.run === "string") this.script(at, step.run, step.shell ?? shell ?? "bash", ".", depth, "step");
     });
