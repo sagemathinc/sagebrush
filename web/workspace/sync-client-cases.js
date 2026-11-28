@@ -4980,6 +4980,41 @@ async function sealedDocsRefused() {
     await stop(c);
   }
 }
+// (an end-to-end DocSync's frames, an allowlist: presence, or any frame not listed, is never sent, so nothing reaches the
+// link; an answer of any other kind is dropped, unread. A plaintext DocSync is as it was. The SEC ruling on presence,
+// P1 and P2)
+async function sealedDocFrames() {
+  const keys = { account: "a".repeat(64), current: async () => { throw new Error("no patch is sealed in this case"); }, find: async () => null };
+  const link = (answer) => { const sent = []; return { sent, owner: "b".repeat(64), reserve: () => sent.length + 1, ask: async (req, m) => { sent.push(m.t); return answer(m); } }; };
+  const sealed = new W.DocSync({ keys }), plain = new W.DocSync({});
+  const l1 = link(() => ({ t: "ack" }));
+  const p1 = await sealed["ask"](l1, 1, { t: "presence", state: { cursor: [1, 2], text: "a selection's words" } });
+  const p2 = await sealed["ask"](l1, 2, { t: "doc_hello", name: "anything not listed" });
+  check(p1.t === "error" && p1.code === "invalid" && p2.t === "error" && l1.sent.length === 0, "sealed doc frames: presence, or any frame not listed, is never sent by an end-to-end DocSync (nothing reaches the link): " + J({ p1, p2, sent: l1.sent }));
+  const kinds = [];
+  for (const t of ["doc_claim", "batch", "pull"]) kinds.push((await sealed["ask"](l1, 3, { t })).t);
+  check(J(l1.sent) === J(["doc_claim", "batch", "pull"]) && kinds.every((k) => k === "ack"), "sealed doc frames: its claims, batches and pulls go as before: " + J({ sent: l1.sent, kinds }));
+  const l2 = link(() => ({ t: "presence", state: { cursor: [9, 9], label: "injected" } }));
+  const a2 = await sealed["ask"](l2, 4, { t: "pull" });
+  check(a2.t === "error" && a2.code === "invalid" && a2.state === undefined, "sealed doc frames: an answer that is presence (or any kind not listed) is dropped, unread: " + J(a2));
+  const l3 = link(() => ({ t: "presence", state: { cursor: [9, 9] } }));
+  const p3 = await plain["ask"](l3, 5, { t: "presence", state: { cursor: [1, 2] } });
+  check(J(l3.sent) === J(["presence"]) && p3.t === "presence", "sealed doc frames: a plaintext DocSync is unchanged (the control): " + J({ sent: l3.sent, p3 }));
+  // (and a presence frame pushed on a sealed client's account connection: dropped by the dispatcher, with no effect on
+  // the connection, the notebooks' sync or what the page shows)
+  const id = await account();
+  const f = await sealedFixture(id);
+  const w = await fresh();
+  const ds = new W.DocSync({ keys: { ...keys, account: f.provider.account } });
+  const c = client(w, { e2e: { keys: f.provider, kit: f.kit }, docs: ds });
+  check(await until(() => settled(w, c)), "sealed doc frames: a sealed client synced");
+  const before = J({ connects: c.stats.connects, state: c.status.state, ns: c.status.ns, waiting: c.status.waiting, events: ds.events.length, stopped: ds.stopped.size });
+  const sent = await ctl("frame", { frame: { t: "presence", doc: "d0c5d0c5d0c5", state: { cursor: [3, 4], label: "pushed in the clear" } } });
+  await sleep(500);
+  const after = J({ connects: c.stats.connects, state: c.status.state, ns: c.status.ns, waiting: c.status.waiting, events: ds.events.length, stopped: ds.stopped.size });
+  check(sent.sent >= 1 && after === before && c.debug().halted === undefined, "sealed doc frames: a presence frame pushed on a sealed client's account connection is dropped, with no effect: " + J({ sent, before, after }));
+  await stop(c);
+}
 async function sealedSend() {
   const id = await account();
   const f = await sealedFixture(id);
@@ -6314,7 +6349,7 @@ async function docKeyExact() {
   await stop(b2);
 }
 
-const CASES = { docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyWrapper, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Poll, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Wire, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
+const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyWrapper, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Poll, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Wire, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
 
