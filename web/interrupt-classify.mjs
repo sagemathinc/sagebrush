@@ -207,13 +207,24 @@ export function needsLeakConfirm(leak) {
     leak.growth_kb > leak.allowed_kb
   );
 }
-// first: the short check's failing result; samples: the confirming session's.  An unmeasured confirmation keeps the
-// failure (a leak is never cleared by missing evidence).
-export function confirmLeak(first, samples, measure = "rss") {
+// first: the short check's failing result; samples: the confirming session's; cells: its trials, classified.  Only
+// complete, healthy evidence replaces the failure: one live sample for each of the CONFIRM_REPS repeats in order (a
+// session that ended early, or whose last sample was read while the target was exiting, didn't measure the window),
+// a valid leak result, and every confirming trial passing as a row's cells do.  Anything less keeps the failure (a
+// leak is never cleared by missing or broken evidence: Codex on #2478).
+export function confirmLeak(first, samples, measure = "rss", cells = []) {
   const firstOf = { from: first.from, to: first.to, growth_kb: first.growth_kb, allowed_kb: first.allowed_kb };
+  const stands = (why) => ({ ...first, confirm: { measured: false, why: `${why}: the first result stands`, ...(cells.length ? { cells } : {}) } });
+  const complete = samples.length === CONFIRM_REPS && samples.every((x, k) => x.i === k + 1 && !x.exiting && !x.sample_error);
+  if (!complete) {
+    const last = samples.at(-1);
+    return stands(`the confirming series has ${samples.length} of ${CONFIRM_REPS} repeats` + (last?.exiting ? ", the last read while the target was exiting" : last?.sample_error ? ", a sample unread" : ""));
+  }
+  const own = rowOutcome(cells, true);
+  if (cells.length !== CONFIRM_REPS || own !== "PASS") return stands(`the confirming trials are ${cells.length} of ${CONFIRM_REPS}, ${own}`);
   const second = leakCheck(samples, CONFIRM_REPS, measure, CONFIRM_FROM);
-  if (second == null) return { ...first, confirm: { measured: false, why: `the confirming series (${CONFIRM_REPS} repeats, from ${CONFIRM_FROM}) wasn't measured: the first result stands` } };
-  return { ...second, check: "short, confirmed", confirm: { measured: true, first: firstOf } };
+  if (second == null || second.invalid) return stands(`the confirming series (${CONFIRM_REPS} repeats, from ${CONFIRM_FROM}) wasn't measured` + (second?.why ? `: ${second.why}` : ""));
+  return { ...second, check: "short, confirmed", confirm: { measured: true, first: firstOf, cells } };
 }
 
 // A final sample read while the target was shutting down in user space, before the kernel's exit starts: its threads

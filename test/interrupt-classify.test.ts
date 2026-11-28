@@ -708,6 +708,8 @@ test("leak check from a case's leak_from: a one-time heap step before it passes,
 
 test("an RSS growth failure of the short check is confirmed on a longer series: a plateau passes, a per-repeat leak still fails", () => {
   const ser = (rss: number[], threads = 8) => JSON.stringify(rss.map((r, k) => ({ i: k + 1, rss_kb: r, threads })));
+  // (the confirming session's trials, classified: ten passing cells, or with one changed)
+  const cells = (n = 10, at = -1, outcome = "PASS") => JSON.stringify(Array.from({ length: n }, (_, k) => ({ cell: "confirm", i: k + 1, outcome: k === at ? outcome : "PASS" })));
   assert.deepEqual(run(`[CONFIRM_REPS, CONFIRM_FROM]`), [10, 6]);
   // (E3a on track/math 689e4757, CI run 46159713325: the allocator's one climb split over repeats 5 and 6)
   const e3aFail = [506708, 544432, 545600, 559964, 605680, 669480];
@@ -728,7 +730,7 @@ test("an RSS growth failure of the short check is confirmed on a longer series: 
     [506708, 544432, 545600, 559964, 605680, 669480, 669600, 669550, 670100, 669900],
     [595832, 733756, 728432, 726872, 766676, 766752, 766800, 766700, 767000, 766900],
   ]) {
-    const r = run(`confirmLeak(${JSON.stringify(first)}, ${ser(plateau)})`);
+    const r = run(`confirmLeak(${JSON.stringify(first)}, ${ser(plateau)}, "rss", ${cells()})`);
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.equal(r.check, "short, confirmed");
     assert.deepEqual([r.from, r.to], [6, 10]);
@@ -740,13 +742,30 @@ test("an RSS growth failure of the short check is confirmed on a longer series: 
     const leak = Array.from({ length: 10 }, (_, k) => 5e5 + k * rate);
     const short = run(`leakCheck(${ser(leak.slice(0, 6))}, 20, "rss", 4)`);
     assert.equal(short.ok, false, "the short check fails it");
-    const r = run(`confirmLeak(${JSON.stringify(short)}, ${ser(leak)})`);
+    const r = run(`confirmLeak(${JSON.stringify(short)}, ${ser(leak)}, "rss", ${cells()})`);
     assert.equal(r.ok, false, `a ${rate} KB a repeat leak must still fail: ${JSON.stringify(r)}`);
     assert.ok(r.growth_kb > r.allowed_kb);
   }
   // (a confirming series that changes its threads fails; one that can't be measured keeps the first failure)
-  assert.equal(run(`confirmLeak(${JSON.stringify(first)}, ${ser([6e5, 6e5, 6e5, 6e5, 6e5, 6e5, 6e5, 6e5, 6e5, 6e5])}.map((x, k) => k === 9 ? { ...x, threads: 9 } : x))`).ok, false);
-  const unmeasured = run(`confirmLeak(${JSON.stringify(first)}, ${ser([6e5, 6e5, 6e5])})`);
-  assert.equal(unmeasured.ok, false);
-  assert.equal(unmeasured.confirm.measured, false);
+  const flat = Array(10).fill(6e5);
+  assert.equal(run(`confirmLeak(${JSON.stringify(first)}, ${ser(flat)}.map((x, k) => k === 9 ? { ...x, threads: 9 } : x), "rss", ${cells()})`).ok, false);
+  const stands = (r: any, what: string) => {
+    assert.equal(r.ok, false, `${what}: ${JSON.stringify(r)}`);
+    assert.equal(r.confirm.measured, false, what);
+    assert.deepEqual([r.from, r.to, r.growth_kb], [4, 6, 109516], `${what}: the first result stands`);
+  };
+  // (a truncated confirmation, at every repeat it could end on: a flat series of 1 to 9 repeats never clears the
+  // failure, though from 7 on leakCheck alone would measure a window (Codex on #2478))
+  for (let n = 0; n < 10; n++) stands(run(`confirmLeak(${JSON.stringify(first)}, ${ser(flat.slice(0, n))}, "rss", ${cells(n)})`), `${n} of 10 repeats`);
+  // (the last sample read while the target was exiting, or a sample unread: repeat 10 wasn't measured)
+  stands(run(`confirmLeak(${JSON.stringify(first)}, ${ser(flat)}.map((x, k) => k === 9 ? { ...x, exiting: true } : x), "rss", ${cells()})`), "an exiting last sample");
+  stands(run(`confirmLeak(${JSON.stringify(first)}, ${ser(flat)}.map((x, k) => k === 7 ? { ...x, sample_error: "EIO" } : x), "rss", ${cells()})`), "a sample error");
+  // (a repeat missing or out of order)
+  stands(run(`confirmLeak(${JSON.stringify(first)}, ${ser(flat)}.map((x, k) => k === 4 ? { ...x, i: 7 } : x), "rss", ${cells()})`), "a repeat out of order");
+  // (the confirming trials: a failed, invalid or malformed Stop, one missing, or none given, keeps the failure)
+  for (const [at, outcome] of [[3, "FAIL"], [9, "INVALID"], [0, "MALFORMED"]] as const) stands(run(`confirmLeak(${JSON.stringify(first)}, ${ser(flat)}, "rss", ${cells(10, at, outcome)})`), `a ${outcome} trial`);
+  stands(run(`confirmLeak(${JSON.stringify(first)}, ${ser(flat)}, "rss", ${cells(9)})`), "9 trials");
+  stands(run(`confirmLeak(${JSON.stringify(first)}, ${ser(flat)})`), "no trials");
+  // (and the complete, healthy flat series does clear it)
+  assert.equal(run(`confirmLeak(${JSON.stringify(first)}, ${ser(flat)}, "rss", ${cells()})`).ok, true);
 });

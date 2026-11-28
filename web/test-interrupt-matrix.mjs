@@ -427,7 +427,9 @@ async function runHost(host) {
     // an allocator plateau climbs once, a leak keeps growing; confirmLeak, interrupt-classify.mjs)
     if (MODE !== "full" && needsLeakConfirm(leak0) && !overBudget()) {
       const cr = await run("leak-confirm", Array(CONFIRM_REPS).fill(dr), leakAt ? leakAt.s : cal.s);
-      leak0 = confirmLeak(leak0, cr.samples, c.leak_measure ?? "rss");
+      // (its trials judged as the repeats' are, so a failed or malformed Stop can't supply a passing confirmation)
+      const confirmCells = cr.trials.map((t) => ({ cell: "confirm", i: t.i, delay_ms: dr, ...(leakAt ? { s: leakAt.s } : {}), ...cls(t, dr) }));
+      leak0 = confirmLeak(leak0, cr.samples, c.leak_measure ?? "rss", confirmCells);
       // (the confirming session's processes count too: one that outlived its kill fails the row)
       left = [...cal.attempts, ...sessions].flatMap((x) => x.left ?? []);
     }
