@@ -130,7 +130,14 @@ def overridden(est, max_features):
             "doubled": [getattr(e, "doubled_", False) for e in bag.estimators_]}
 
 
-for cid, est in (("overridden-fit", DoubledRegressor()), ("plain-subclass", PlainRegressor())):
+class CloningToDoubled(DecisionTreeRegressor):
+    # (a standard fit, whose clone is a DoubledRegressor: each member's own class decides)
+    def __sklearn_clone__(self):
+        return DoubledRegressor(**self.get_params())
+
+
+for cid, est in (("overridden-fit", DoubledRegressor()), ("plain-subclass", PlainRegressor()),
+                 ("clone-hook", CloningToDoubled())):
     for mf in (1.0, 0.5):
         case(f"reg.{cid}-max_features-{mf}", lambda est=est, mf=mf: overridden(est, mf))
 case("reg.column-y", lambda: digest(BaggingRegressor(n_estimators=3, random_state=0).fit(wine.data, yr[:, None]).predict(wine.data)))

@@ -204,12 +204,12 @@ def _parallel_build_estimators(n_estimators, ensemble, X, y, sample_weight, seed
     bootstrap_features = ensemble.bootstrap_features
     requires_feature_indexing = bootstrap_features or max_features != n_features
 
-    # (the members fit on X itself share its one copy in the decision-tree kernel; members fit on their own
-    # columns each make their own, in their own fit, and so does every member of a tree class whose fit or _fit
-    # is overridden: its own fit runs)
+    # (the members fit on X itself share its one copy in the decision-tree kernel, made for the first of them;
+    # members fit on their own columns each make their own, in their own fit, and so does every member, as cloned,
+    # of a tree class whose fit or _fit is overridden: its own fit runs.  The member decides, not the template,
+    # since a __sklearn_clone__ may return another class)
+    shareable = not requires_feature_indexing and check_input
     shared = None
-    if not requires_feature_indexing and check_input and ensemble.estimator_._sk_standard_fit():
-        shared = _SkShared(X, y)
 
     # Build estimators
     estimators = []
@@ -241,7 +241,9 @@ def _parallel_build_estimators(n_estimators, ensemble, X, y, sample_weight, seed
 
             # Row sampling by setting sample_weight (a decision tree consumes sample_weight)
             indices_as_sample_weight = np.bincount(indices, minlength=n_samples)
-            if shared is not None:
+            if shareable and _sk_is_tree(estimator) and estimator._sk_standard_fit():
+                if shared is None:
+                    shared = _SkShared(X, y)
                 estimator._sk_fit_shared(shared, indices_as_sample_weight)
             else:
                 X_ = X[:, features] if requires_feature_indexing else X

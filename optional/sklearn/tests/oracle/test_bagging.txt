@@ -180,6 +180,10 @@ False
 {'members': {'n': 4, 'trees': '77029459b7a0f704', 'node_counts': [179, 197, 193, 191], 'features': '958c5464e2602712', 'samples': '21cf56adcdab1fee', 'seeds': [2087557356, 132990059, 1109697837, 123230084]}, 'predict': ('float64', (178,), '645341c3535bc836'), 'doubled': [False, False, False, False]}
 == reg.plain-subclass-max_features-0.5
 {'members': {'n': 4, 'trees': '798dc63bc4508d5c', 'node_counts': [213, 225, 189, 213], 'features': 'e2eccae1fbaf473e', 'samples': 'effae66a303d8973', 'seeds': [2087557356, 132990059, 1109697837, 123230084]}, 'predict': ('float64', (178,), 'f22e23f0ac609c2f'), 'doubled': [False, False, False, False]}
+== reg.clone-hook-max_features-1.0
+{'members': {'n': 4, 'trees': '0c4e977d067146ec', 'node_counts': [179, 197, 193, 191], 'features': '958c5464e2602712', 'samples': '21cf56adcdab1fee', 'seeds': [2087557356, 132990059, 1109697837, 123230084]}, 'predict': ('float64', (178,), '788b23d4970a6acd'), 'doubled': [True, True, True, True]}
+== reg.clone-hook-max_features-0.5
+{'members': {'n': 4, 'trees': '5cc1d771c34ca097', 'node_counts': [213, 225, 189, 213], 'features': 'e2eccae1fbaf473e', 'samples': 'effae66a303d8973', 'seeds': [2087557356, 132990059, 1109697837, 123230084]}, 'predict': ('float64', (178,), '072b00dd27b1b0e6'), 'doubled': [True, True, True, True]}
 == reg.column-y
 ('float64', (178,), '0a58a5503bd1f1b1')
 == swr.100.1.auto
