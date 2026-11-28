@@ -1034,8 +1034,9 @@ function hasNone(v: any): boolean {
 // into a float dtype NumPy's ValueError, into a complex or integer one the scalar conversion's TypeError; an
 // ndarray of one or more dimensions likewise, a size-1 one's truth into bool; a Python complex into a real dtype
 // float()'s or int()'s TypeError, a NumPy complex scalar cast, its real part, as NumPy's)
-// (a NumPy complex scalar: an instance of numpy.complexfloating, a subclass's too, whatever its name)
-const isNpComplex = (v: any): boolean => Obj.isinstance(v, Obj.getattr(Obj.hooks.importModule("numpy"), "complexfloating"));
+// (a NumPy complex scalar: an instance of numpy.complexfloating, a subclass's too, whatever its name; the library's
+// own class found along the value's MRO, so rebinding np.complexfloating changes nothing)
+const isNpComplex = (v: any): boolean => Obj.typeOf(v).$mro.some((c: any) => c.$name === "complexfloating" && c.$dict.get("__module__") === "numpy");
 function fillValue(dt: DType, v: any): NDArray {
   if (v instanceof NDArray && v.ndim > 0) {
     if (dt.cplx) raise(T.TypeError, "only 0-dimensional arrays can be converted to Python scalars");
@@ -1043,8 +1044,8 @@ function fillValue(dt: DType, v: any): NDArray {
     return v;
   }
   if (v instanceof PyComplex && !dt.cplx && dt.kind !== "b" && !isNpComplex(v)) {
-    if (dt.kind === "f") raise(T.TypeError, "float() argument must be a string or a real number, not 'complex'");
-    raise(T.TypeError, "int() argument must be a string, a bytes-like object or a real number, not 'complex'");
+    if (dt.kind === "f") raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(v)}'`);
+    raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(v)}'`);
   }
   if (isSeq(v)) {
     if (dt.kind === "b") return fromPy(O.truth(v), dt);

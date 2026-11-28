@@ -66,3 +66,24 @@ for dt in ("float64", "int8", "uint64", "bool"):
         def fl(dt=dt, v=v):
             a = np.zeros(2, dtype=dt); a.fill(v); return a
         show(f"fill {type(v).__name__} {dt}", fl)
+# the refusal names the value's own type, a subclass's too
+class MyC(complex): pass
+for dt in ("float64", "int8"):
+    for v in (MyC(1 + 2j), complex64(3j), 2j):
+        a = np.zeros(2, dtype=dt)
+        try:
+            a.fill(v)
+            print("fill message", type(v).__name__, dt, "|", a.tolist())
+        except TypeError as e:
+            print("fill message", type(v).__name__, dt, "|", e)
+# the class is the library's: rebinding np.complexfloating changes nothing
+saved = np.complexfloating
+for bound in (complex, float):
+    np.complexfloating = bound
+    try:
+        for v in (1 + 2j, np.complex128(1 + 2j)):
+            def fl(v=v):
+                a = np.zeros(2); a.fill(v); return a
+            show(f"fill rebound {bound.__name__} {type(v).__name__}", fl)
+    finally:
+        np.complexfloating = saved
