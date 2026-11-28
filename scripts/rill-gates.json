@@ -70,6 +70,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:[[": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:^": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -154,6 +158,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:is.list": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:is.logical": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -179,6 +187,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:length": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:list": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -251,6 +263,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:typeof": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:unlist": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -342,7 +358,15 @@
    "decision": "internal",
    "why": "a constant R value"
   },
+  "value:LETTERS": {
+   "decision": "internal",
+   "why": "a constant R value"
+  },
   "value:T": {
+   "decision": "internal",
+   "why": "a constant R value"
+  },
+  "value:letters": {
    "decision": "internal",
    "why": "a constant R value"
   },
