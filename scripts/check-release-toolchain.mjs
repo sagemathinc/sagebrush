@@ -34,7 +34,10 @@
 //     environment and PATH: never); no command assigns a variable (NAME=value, alone or before a command), and
 //     export, set, printf and every other builtin that sets variables or options aren't heads, so neither the
 //     redirection targets nor any tool's configuration can be rebound (a step uses its env: block);
-//   - a step, or a repo shell script, that needs more is in STEP_REVIEWED, by the sha256 of its exact text, with what
+//   - a step whose shell line is anything but none, bash, sh or GitHub's own forms of them (bash -e {0}, ...), or that
+//     has a working-directory, is only accepted by STEP_REVIEWED;
+//   - a step, or a repo shell script, that needs more is in STEP_REVIEWED, by the sha256 of its shell line, working
+//     directory and exact text (reviewKey), with what
 //     it runs, fetches and writes; an edited one is no longer there, and fails until it is reviewed again.  That is
 //     the only way a download, an upload or a file write enters a job that can write, so a reviewer sees each one
 //     once.  A pwsh (or any other shell's) step is only ever accepted that way.
@@ -85,27 +88,28 @@ export const REVIEWED = {
   "cdn/smoke.mjs": "loads the bundle just built",
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
 };
-// steps and repo shell scripts outside the grammar, reviewed, by the sha256 of their exact text: what each runs
+// steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
+// the exact text): what each runs
 export const STEP_REVIEWED = {
-  "3a895ce148fb48db073145ccd13788b246efaba63968cc0c73cedeff5fdc4218":
+  "ef0f1bf0cdebcdde1bb92469e1483c5485024719b02aef470ad6b848793f8612":
     "package.json build, tsc -p .: the lockfile's TypeScript compiler, writing the project's own outDir",
-  "253f8a1aa4069437f1be2486710390d4b1dfc4283bb6780cbf8b28eacaf10ba2":
+  "a728012c2b6aa5b125daa467198423608a0b24c61b37123aa61b26fbb0e55887":
     ".github/actions/wasm-modules, install the artifact: [ and echo, then node scripts/wasm-artifact.mjs (REVIEWED)",
-  "da8f2a013961c32541f9a87aac3f697c04c3e8653a53e4a88ee9f7d808138d7b":
+  "ae039083bcb79e22740be026f9375d1f6a26955be096d34012e26e05d2c6b8f5":
     "release.yml release, require green full CI: gh api and [ only",
-  "f493f21f9609c1d69221b53a07892ae53529bac80aae5213596fea74b06eb950":
+  "94a02dc26588be5cfba93a82a6a887f075194bf568d4b4f27a45875e602ceec9":
     "release.yml release, build the bundle and executables: node scripts/build-cli.mjs, bun web/build.ts, node web/test-cli-assets.mjs (REVIEWED), the executables just built (build/), and mkdir, cp, zip, unzip, grep, xz, sha256sum, ls",
-  "ea20d3521513bc5fdd24db0c204a110bb392cbb152a0d07317b65aeaac60c0f4":
+  "bce9b02efbe64e216db57f18e8a4468b10603262da5288d2dff9c160ca6f4f41":
     "release.yml release, upload to R2: aws s3 (a shell function over it), curl of this release's own files from get.sagebrush.space, checked with sha256sum -c; awk only to list SHA256SUMS's names; nothing downloaded is run",
-  "d8246b6f00258812d35d1a269b1e131ed1fe6361456e177195b7ae9cd0c998fa":
+  "1a2b4d72e63fb611d79ef7174731851d74b9c3f573aea713259f5153e5a2b8da":
     "release.yml release, publish to npm: node cdn/build.mjs and cdn/smoke.mjs, bun build.mjs in packages/sagebrush-board (REVIEWED), node -p reading package.json, npm view and npm publish --provenance (a shell function over it), grep",
-  "98d1e73848372234c4b50e7987b9138be7130679f48e2310f925976b6dff0cbc":
+  "2457163b9e5330f540ce8c948c26b7f03c029498debcb060c9a6a5fc9fa85f32":
     "release.yml release, GitHub release: gh release view and gh release create only",
-  "d3934fad438bd0a8d492359f7811e6f5c329138189116e271b351bda55e59557":
+  "dd042cc6ef2aedf8d920c1212dd674753b6284004a3c4341ab2ee740d80a949d":
     "windows-signing-check.yml check, the environment's names (pwsh): reads environment variables and matches a pattern; runs nothing",
-  "516164c91ccfea2904e9651dd91818f5f19ef03060f14f762b912d9aaed1ce17":
+  "5275a349991251bed35079076593250005df1bd1a44bd0314d1fdf3d3b2007ff":
     "windows-signing-check.yml check, build the throwaway executable (Windows PowerShell): New-Item, Add-Type compiling one line of C# here, Get-AuthenticodeSignature",
-  "d5f3b4e63b729922592c7639529a9264743b8d935fb28df19edb0e7d71bfaa18":
+  "b357a2671b57e7049d442b4e756b1ea5ccf7e55baf2ed830ba973c4bd1fc7b31":
     "windows-signing-check.yml check, check the signature (pwsh): the runner's own signtool verify, Get-AuthenticodeSignature, Get-FileHash, Out-File",
 };
 // commands that neither run another program nor fetch or write anything, nor change the shell's own state or the
@@ -145,6 +149,12 @@ const GENERATED = /^(build|release)\//;
 const OTHER_INSTALLERS = new Set(["corepack", "uv", "uvx", "pipx", "cargo", "go", "gem", "conda", "mamba", "micromamba", "brew", "apt", "apt-get", "dnf", "yum", "apk", "snap", "choco", "winget", "nix", "nix-env", "sdk", "rustup", "volta", "nvm", "fnm", "asdf", "mise", "easy_install"]);
 
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
+// a STEP_REVIEWED key: the shell line (a step's, as written, "" for none; "script" for a repo shell script or a
+// package.json script), the working directory and the exact text
+export const reviewKey = (shell, wd, text) => sha256(`${shell ?? ""}\0${wd ?? ""}\0${text}`);
+// the shell lines a step in the grammar may have: none (bash), bash or sh by name, and GitHub's own expansions of
+// them; any other (bash --rcfile ..., bash -c ...) is only by STEP_REVIEWED
+const GRAMMAR_SHELLS = new Set(["", "bash", "sh", "bash -e {0}", "bash --noprofile --norc -eo pipefail {0}", "sh -e {0}"]);
 
 function defaultFiles(root = ".") {
   const wf = join(root, ".github/workflows");
@@ -344,15 +354,16 @@ class Checker {
       for (const [n, j] of Object.entries(called?.jobs ?? {})) if (j && typeof j === "object") this.job(`${where} -> ${path}: job ${n}`, j, called, depth + 1);
       return;
     }
-    this.steps(where, job.steps ?? [], depth, job.defaults?.run?.shell ?? doc.defaults?.run?.shell);
+    const run = { ...(doc.defaults?.run ?? {}), ...(job.defaults?.run ?? {}) };
+    this.steps(where, job.steps ?? [], depth, run.shell, run["working-directory"]);
   }
 
-  steps(where, steps, depth, shell) {
+  steps(where, steps, depth, shell, wd) {
     steps.forEach((step, k) => {
       const at = `${where}, step ${k + 1}${step?.name ? ` (${step.name})` : ""}`;
       this.env(`${at} (its env:)`, step?.env);
       if (typeof step?.uses === "string") this.uses(at, step, depth);
-      if (typeof step?.run === "string") this.script(at, step.run, step.shell ?? shell ?? "bash", ".", depth, "step");
+      if (typeof step?.run === "string") this.script(at, step.run, step.shell ?? shell, ".", depth, "step", step["working-directory"] ?? wd);
     });
   }
 
@@ -386,12 +397,18 @@ class Checker {
   }
 
   // a script (a step's, a repo shell script's, a package.json script's): in STEP_REVIEWED, or in the grammar
-  script(at, text, shell, cwd, depth, what) {
+  // (a step's key covers its shell line and working directory with its text, so changing either drops the review)
+  script(at, text, shell, cwd, depth, what, wd) {
     if (this.deep(at, depth)) return;
-    if (sha256(text) in STEP_REVIEWED) return;
-    const sh = String(shell).split(/\s+/)[0];
-    const hint = `(or put it in STEP_REVIEWED: ${sha256(text)})`;
-    if (!["bash", "sh"].includes(sh)) return this.err(at, `a ${sh} ${what}, which the guard doesn't parse, not in STEP_REVIEWED ${hint}`);
+    const key = reviewKey(what === "step" ? shell : "script", what === "step" ? wd : undefined, text);
+    if (key in STEP_REVIEWED) return;
+    const hint = `(or put it in STEP_REVIEWED: ${key})`;
+    if (what === "step" && !GRAMMAR_SHELLS.has(shell ?? "")) {
+      const sh = String(shell).split(/\s+/)[0];
+      if (["bash", "sh"].includes(sh)) return this.err(at, `the shell line ${JSON.stringify(shell)}, which isn't one the guard reads steps under (${[...GRAMMAR_SHELLS].filter(Boolean).join("; ")}), not in STEP_REVIEWED ${hint}`);
+      return this.err(at, `a ${sh} ${what}, which the guard doesn't parse, not in STEP_REVIEWED ${hint}`);
+    }
+    if (what === "step" && wd !== undefined) return this.err(at, `a working-directory (${wd}), which the guard doesn't follow, not in STEP_REVIEWED ${hint}`);
     const p = parse(text);
     if (p.error) return this.err(at, `the ${what} is outside the guard's grammar: ${p.error} ${hint}`);
     for (const words of p.commands) {
