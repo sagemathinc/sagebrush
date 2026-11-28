@@ -143,7 +143,9 @@ def _columns(s):
             w += 1
         else:
             k = uchar.klass(o)
-            w += len(fmt._escape_cp(o)) if k == 3 else k
+            # (U+FFFE and U+FFFF are measured as their three bytes' escapes, \xef\xbf\xbf: R 4.5.3, nchar(format(
+            # c("\uffff", "abc"))[2]) is 12)
+            w += (12 if o in (0xFFFE, 0xFFFF) else len(fmt._escape_cp(o))) if k == 3 else k
     return w
 
 

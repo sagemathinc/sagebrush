@@ -31,3 +31,7 @@ formatC(c("日本", "abc")); formatC(c("日本", "a"), width = 5); formatC(c("�
 format("日本", width = 5); format(c("日本", NA)); formatC(c("é", "ab")); format(c("é", "ab")); format(c("é", "ab"))
 formatC(c("a\\b", "abcd")); formatC(c("a\"b", "abcd")); format(c("a\\b", "abcd")); format(c("a\tb", "abcde")); formatC(c("a\001b", "abcdef"))
 formatC(c("a\tb", "abcde")); formatC(c("​", "ab")); formatC(c("\U0001F600", "abc"))
+#-- format-formatC-escape-widths
+nchar(formatC(c("￿", "abc"))); nchar(format(c("￿", "abc"))); nchar(formatC(c("￾", "abc"))); nchar(format(c("﷐", "abc")))
+nchar(formatC(c("\U0010FFFF", "abc"))); nchar(formatC(c("͸", "abc"))); nchar(formatC(c("", "abc"))); nchar(formatC(c("\U0001FFFE", "abc")))
+nchar(formatC(c("퟿", "abc"))); nchar(formatC(c("\u0080", "abc"))); nchar(formatC(c("\u009f", "abc"))); nchar(formatC(c("­", "abc"))); nchar(formatC(c(" ", "abc")))

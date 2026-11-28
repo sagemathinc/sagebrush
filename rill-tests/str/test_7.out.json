@@ -41,6 +41,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"日本\" \" abc\"\n[1] \" 日本\" \"    a\"\n[1] \"日本\" \"a   \"\n[1] \"日本\" \"abc \"\n[1] \"日本 \"\n[1] \"日本\" \"NA  \"\n[1] \" é\" \"ab\"\n[1] \"é \" \"ab\"\n[1] \"é \" \"ab\"\n[1] \"a\\\\b\" \"abcd\"\n[1] \" a\\\"b\" \"abcd\" \n[1] \"a\\\\b\" \"abcd\"\n[1] \"a\\tb \" \"abcde\"\n[1] \"a\\001b\" \"abcdef\"\n[1] \" a\\tb\" \"abcde\"\n[1] \"  ​\" \"ab\"\n[1] \" 😀\" \"abc\"\n"
+  },
+  {
+   "id": "format-formatC-escape-widths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1 12\n[1]  1 12\n[1]  1 12\n[1] 1 6\n[1]  1 10\n[1] 1 6\n[1] 3 3\n[1]  1 10\n[1] 1 6\n[1] 1 6\n[1] 1 6\n[1] 3 3\n[1] 1 6\n"
   }
  ],
  "file": "rill-tests/str/test_7.R",
