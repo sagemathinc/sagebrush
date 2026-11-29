@@ -1,6 +1,6 @@
 # test_real_field_rounding: recorded deviations from Sage 10.10
 
-test_real_field_rounding.out is SageMath 10.10's output (the project's oracle, /scratch/sage-oracle); every line is Sage's, verbatim. No statement was dropped.
+test_real_field_rounding.out is SageMath 10.10's output (the project's oracle); every line is Sage's, verbatim. No statement was dropped.
 
 ## RR's and CC's transcendental functions: faithfully rounded, not correctly rounded
 
