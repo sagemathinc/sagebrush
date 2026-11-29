@@ -320,7 +320,12 @@ pub fn factor_squarefree(f: &[FInt], root_bound: &BigInt) -> Result<Vec<FPoly>, 
     let deg = (f.len() - 1) as u64;
     let shifts = deg.saturating_mul(deg).saturating_add(1);
     for t in 0..shifts as i64 {
-        sagebrush_interrupt::check();
+        {
+            // (a shift is a norm and a modular gcd: each one asks a
+            // WebAssembly host for Stop, in a phase the tests count)
+            let _p = sagebrush_interrupt::enter("hmf shift");
+            sagebrush_interrupt::check_coarse();
+        }
         let k = if t % 2 == 1 { (t + 1) / 2 } else { -(t / 2) };
         // f_k(x) = f(x - k w)
         let kw = FInt::new(BigInt::zero(), BigInt::from(-k));
