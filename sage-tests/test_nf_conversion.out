@@ -14,4 +14,13 @@ TypeError
 TypeError
 TypeError
 TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+t + 3 3*t 3/2*a
+[False, False, False, False, False, False, False, False, False, True]
+[False, False, False, False, False, False, True]
+5 2/3
 3 2/3 a

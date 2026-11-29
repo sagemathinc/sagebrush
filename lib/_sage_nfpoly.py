@@ -576,6 +576,11 @@ class Polynomial_nf:
             if b.degree() > 0 and b.variable_name() != R._name:
                 return None
             return Polynomial_nf(R, b.list())
+        # (an element of another number field doesn't coerce, though K(x)
+        # converts a rational one: mixed arithmetic is coercion, as Sage)
+        import _sage_nf
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base:
+            return None
         try:
             return Polynomial_nf(R, [R._base(b)])
         except (TypeError, ValueError, ZeroDivisionError):

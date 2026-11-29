@@ -298,7 +298,13 @@ class NumberField_absolute:
         sa = _sa()
         if S is self or S is sa.ZZ or S is sa.QQ or S is int:
             return True
-        if isinstance(S, NumberField_absolute):
+        if isinstance(S, NumberField_absolute) or S in (bool, float, complex):
+            return False
+        # (no inexact parent, real or complex, and neither QQbar nor AA, maps
+        # into a number field, embedded or not)
+        if getattr(S, "is_exact", None) is not None and not S.is_exact():
+            return False
+        if S is getattr(sa, "QQbar", None) or S is getattr(sa, "AA", None):
             return False
         raise NotImplementedError("has_coerce_map_from: a number field knows its maps from itself, ZZ, QQ and other number fields")
 
@@ -1234,7 +1240,13 @@ class NumberFieldElement:
 
     def __rtruediv__(self, other):
         _refuse_inexact(self, other, "/", True)
-        return self._K(other) * ~self
+        # (by coercion, as the other operations: another field's element is
+        # refused, though K(x) converts a rational one)
+        try:
+            o = self._coerce(other)
+        except TypeError:
+            return NotImplemented
+        return o * ~self
 
     def __xor__(self, other):
         # plain Python (sagebrush.sage under CPython): ^ is xor, with the
