@@ -1820,7 +1820,8 @@ def _index_multi(s, idx, pos=None):
     S[i][j]...; an element that can't be indexed is Magma's "Bad argument
     types".  Anything else (a matrix) takes the indices together."""
     if isinstance(s, _smat.Matrix):
-        return _matrix_entry(s, idx, pos)  # (A[i, j]: an entry)
+        # (A[i, j]: an entry, in A's ring: a rational one integral too)
+        return _in_ring(s.base_ring(), _matrix_entry(s, idx, pos))
     if isinstance(s, _MFFMat):
         return _matrix_entry(s.M, idx, pos)
     if not isinstance(s, (MSeq, MRange, MTuple, list, str, MSet)):
@@ -6816,13 +6817,26 @@ def _nonzero_poly(name, f):
         raise _arg_error(name, "Argument 1 is not non-zero")
 
 
+def _null_coefficients(f):
+    """The zero polynomial's coefficients: [] in its coefficient ring (the
+    integers, the rationals, a finite field), as Magma's, so its Universe is
+    that ring; a plain [] where Sagebrush names no such ring."""
+    try:
+        return MSeq([], CoefficientRing(f))
+    except MagmaError:
+        return MSeq([])
+
+
 def Coefficients(f):
     if _cyc_elt(f):
         raise _bad_types("Coefficients", (f,))
     if isinstance(f, _MFFPoly):
-        return MSeq(f.p._c)
-    # (the zero polynomial's are [], as Magma's)
-    return MSeq(_m_num(c) for c in ([] if f.is_zero() else f.list()))
+        return MSeq(f.p._c) if f.p._c else _null_coefficients(f)
+    if f.is_zero():
+        # (the zero polynomial's are [], in its coefficient ring, as Magma's:
+        # Universe(Coefficients(P!0)) is that ring, never a null sequence)
+        return _null_coefficients(f)
+    return MSeq((_poly_coeff(f, c) for c in f.list()), CoefficientRing(f) if f.parent().base_ring() == _sp.QQ else None)
 
 
 def Coefficient(f, i):
@@ -6831,7 +6845,7 @@ def Coefficient(f, i):
     if isinstance(f, _MFFPoly):
         return f.p._c[i] if i < len(f.p._c) else f.R.F.K(0)
     l = f.list()
-    return _m_num(l[i]) if i < len(l) else 0
+    return _poly_coeff(f, l[i] if i < len(l) else 0)
 
 
 def LeadingCoefficient(f):
@@ -6840,7 +6854,7 @@ def LeadingCoefficient(f):
             raise _arg_error("LeadingCoefficient", "Argument 1 is not non-zero")
         return f.p._c[-1]
     _nonzero_poly("LeadingCoefficient", f)
-    return _m_num(f.leading_coefficient()) if isinstance(f, _sp.Polynomial) else f
+    return _poly_coeff(f, f.leading_coefficient()) if isinstance(f, _sp.Polynomial) else f
 
 
 def Evaluate(f, x):
@@ -6986,6 +7000,20 @@ def IsIrreducible(f):
     if isinstance(f, _sp.Polynomial) and f.degree() < 1:
         return False  # (a constant polynomial is not, as Magma has it)
     return f.is_irreducible()
+
+
+def _in_ring(R, c):
+    """c, an integer or rational from a structure over the ring R, as an
+    element of R: over the rationals a Rational even when integral (its
+    parent the Rational Field, Magma's FldRatElt: Coefficient(2*x, 1) is a
+    unit), over the integers an integer."""
+    if R == _sp.QQ and isinstance(c, (int, _Fraction)) and not isinstance(c, bool):
+        return _qelt(c)
+    return _m_num(c)
+
+
+def _poly_coeff(f, c):
+    return _in_ring(f.parent().base_ring(), c) if isinstance(f, _sp.Polynomial) else _m_num(c)
 
 
 def _m_num(c):
@@ -7736,11 +7764,11 @@ def _gcd(name, args):
     if any(isinstance(a, _MFFPoly) for a in args):
         return _ffp_gcd(args, name=name)
     if any(isinstance(a, _sp.Polynomial) for a in args):
-        args = _zq_items(list(args), "'%s'" % name)  # (Z[x]'s with Q[x]'s: in Q[x])
+        args = _zq_lift(_zq_items(list(args), "'%s'" % name))  # (Z[x]'s with Q[x]'s: in Q[x])
         g = args[0]
         for a in args[1:]:
             g = g.gcd(a)
-        return g
+        return _zq_normal(g)
     if not all(_int(a) for a in args):
         # (integers only, as Magma's: [RngIntElt] is SeqEnum[Cat], never a
         # Python error)
@@ -7751,6 +7779,30 @@ def _gcd(name, args):
     for a in args:
         g = _math.gcd(g, int(a))
     return g
+
+
+def _zq_lift(items):
+    """Gcd's and Lcm's integer or rational operands among polynomials, put
+    in the polynomials' own ring (Lcm(x+1, 2) over the integers is 2*x+2 in
+    Z[x], as Magma's: never computed through a ring over the rationals)."""
+    P = next(x.parent() for x in items if isinstance(x, _sp.Polynomial))
+    return [x if isinstance(x, _sp.Polynomial) else P([x]) for x in items]
+
+
+def _zq_normal(f):
+    """A polynomial gcd or lcm over the integers or the rationals as Magma
+    returns it, its unique normalized associate: monic over the rationals,
+    a positive leading coefficient over the integers (Gcd(-2*x-2, 0) is
+    2*x+2), 0 as is (checked against Magma 2.18). Sage-mode gcds keep
+    Sage's rule."""
+    if not isinstance(f, _sp.Polynomial) or f.is_zero():
+        return f
+    b = f.parent().base_ring()
+    if b == _sp.QQ:
+        return f.monic()
+    if b == _sp.ZZ and f.leading_coefficient() < 0:
+        return -f
+    return f
 
 
 def Gcd(*args):
@@ -7783,7 +7835,14 @@ def _lcm(name, args):
     if not all(_int(a) or isinstance(a, _sp.Polynomial) for a in args):
         raise _bad_types(name, given)
     if any(isinstance(a, _sp.Polynomial) for a in args):
-        return _sa.lcm(*_zq_items(list(args), "'%s'" % name))  # (Z[x]'s with Q[x]'s: in Q[x])
+        args = _zq_lift(_zq_items(list(args), "'%s'" % name))  # (Z[x]'s with Q[x]'s: in Q[x])
+        # (a fold, one of them too: Lcm([f]) is f normalized, never the lcm
+        # of its coefficients; 0 with a 0 among them, never a division by
+        # the zero gcd)
+        l = args[0]
+        for a in args[1:]:
+            l = l * 0 if (l.is_zero() or a.is_zero()) else (l * a).quo_rem(l.gcd(a))[0]
+        return _zq_normal(l)
     # (a fold, nonnegative, 0 with a 0 among them, as Magma's: Lcm([-5]) is 5)
     l = 1
     for a in args:
@@ -8708,8 +8767,16 @@ def Valuation(n, p):
         # (Magma's is Infinity, which Sagebrush doesn't have)
         raise MagmaError("Valuation of 0 (Infinity in Magma) is not supported yet", "'Valuation'")
     if isinstance(n, _Fraction) and not isinstance(n, int):
-        return _sa.valuation(n.numerator, p) - _sa.valuation(n.denominator, p)
-    return _sa.valuation(n, p)
+        v = _sa.valuation(n.numerator, p) - _sa.valuation(n.denominator, p)
+    else:
+        v = _sa.valuation(n, p)
+    if isinstance(p, int) and not isinstance(p, bool) and isinstance(n, (int, _Fraction)) and not isinstance(n, bool):
+        # (and the unit part n / p^v, Magma's second value: v, u :=
+        # Valuation(12, 2) is 2, 3, and of 12/5 it is 2, 3/5; printed, the
+        # valuation only)
+        u = _Fraction(n) / _Fraction(p) ** v
+        return _multi([v, _m_num(u) if isinstance(n, int) else _qelt(u)], show=1)
+    return v
 
 
 def Numerator(x):
@@ -10743,7 +10810,9 @@ def Norm(x, sub=None):
     if _is_ff(x):
         return _ff_absolute("Norm", x)
     if isinstance(x, _snf.NumberFieldElement):
-        return _m_num(x.norm())
+        # (a rational: of an element of a field over the rationals, a
+        # FldRatElt even when integral, as Magma's)
+        return _in_ring(_sp.QQ, x.norm()) if isinstance(x.parent(), _snf.NumberField_absolute) else _m_num(x.norm())
     if isinstance(x, (int, _Fraction)) and not isinstance(x, bool):
         return x  # (the norm of an integer or rational is itself, as Magma's)
     return x * x
@@ -10767,7 +10836,7 @@ def _trace_ff_relative(x, F):
 
 @_signature("Trace", "FldAlgElt", ret="RngElt")
 def _trace_nf(x):
-    return _m_num(x.trace())
+    return _in_ring(_sp.QQ, x.trace()) if isinstance(x.parent(), _snf.NumberField_absolute) else _m_num(x.trace())
 
 
 @_signature("Trace", "MtrxS", ret="RngElt")
