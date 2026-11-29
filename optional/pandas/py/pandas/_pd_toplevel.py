@@ -103,7 +103,7 @@ def _verify(index):
             dups[lab] = True
         seen[lab] = True
     if dups:
-        raise ValueError("Indexes have overlapping values: %r" % (Index(list(dups)),))
+        raise ValueError("Indexes have overlapping values: %r" % (Index(list(dups), tupleize_cols=False),))
 
 
 def _concat_rows(objs, join, ignore_index, sort):
@@ -118,7 +118,7 @@ def _concat_rows(objs, join, ignore_index, sort):
         return Series._pd_new(col, index, names[0] if all(n == names[0] for n in names[1:]) else None)
     # (a Series among frames is one column, named after it or 0)
     frames = [o if isinstance(o, DataFrame) else
-              DataFrame._pd_new([o._pd_col.copy()], Index([0 if o.name is None else o.name]), o.index.copy()) for o in objs]
+              DataFrame._pd_new([o._pd_col.copy()], Index([0 if o.name is None else o.name], tupleize_cols=False), o.index.copy()) for o in objs]
     labels = CB.join_labels([f.columns for f in frames], join, sort)
     if labels is None:
         columns = frames[0].columns.copy()
@@ -140,7 +140,7 @@ def _concat_rows(objs, join, ignore_index, sort):
             cols.append(CB.join_columns(parts))
     n = sum(len(f) for f in frames)
     index = default_index(n) if ignore_index else CB.join_indexes([f.index for f in frames])
-    return DataFrame._pd_new(cols, columns if isinstance(columns, Index) else Index(columns), index)
+    return DataFrame._pd_new(cols, columns if isinstance(columns, Index) else Index(columns, tupleize_cols=False), index)
 
 
 def _concat_columns(objs, join, ignore_index, sort):
@@ -163,7 +163,7 @@ def _concat_columns(objs, join, ignore_index, sort):
         for lab, c in pieces:
             labels.append(lab)
             cols.append(c.copy() if rows is None else _aligned(c, o.index, index))
-    columns = default_index(len(cols)) if ignore_index else Index(labels)
+    columns = default_index(len(cols)) if ignore_index else Index(labels, tupleize_cols=False)
     return DataFrame._pd_new(cols, columns, index)
 
 

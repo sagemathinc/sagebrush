@@ -79,18 +79,18 @@ def _label_index(col, labels, full, prefix):
     if not labels:
         return default_index(0)
     if prefix is not None:
-        return Index(labels)
+        return Index(labels, tupleize_cols=False)
     if col.dtype == "object" and not all(is_missing(v) for v in full):
         # (an object column's values: an object Index, as pandas' categories of it are)
-        return Index(labels, dtype=object)
+        return Index(labels, dtype=object, tupleize_cols=False)
     if isinstance(col, CT.CatColumn):
         # (pandas makes a CategoricalIndex, of the categories' own values: int categories stay ints beside a nan)
         if len(full) > len(col.dtype.categories) and col.dtype.categories.dtype == "int64":
-            return Index(labels, dtype=object)
+            return Index(labels, dtype=object, tupleize_cols=False)
     elif not (col.dtype is STR or col.dtype == DT or str(col.dtype) in _LABEL_DTYPES):
         raise NotImplementedError("pandas: get_dummies of a Series of dtype %s without a prefix is not in Sagebrush's "
                                   "pandas 0.x subset" % col.dtype)
-    return Index(labels, dtype=Index(full).dtype)
+    return Index(labels, dtype=Index(full, tupleize_cols=False).dtype, tupleize_cols=False)
 
 
 def get_dummies(data, prefix=None, prefix_sep="_", dummy_na=False, columns=None, sparse=False, drop_first=False,
@@ -117,7 +117,7 @@ def get_dummies(data, prefix=None, prefix_sep="_", dummy_na=False, columns=None,
             want = list(columns)
             absent = [lab for lab in want if lab not in names]
             if absent and len(absent) == len(want):
-                raise KeyError("None of [%r] are in the [columns]" % (Index(want),))
+                raise KeyError("None of [%r] are in the [columns]" % (Index(want, tupleize_cols=False),))
             if absent:
                 raise KeyError("%r not in index" % (absent,))
             # (every column with a label given: repeated labels are all encoded, as pandas selects them)
@@ -158,7 +158,7 @@ def get_dummies(data, prefix=None, prefix_sep="_", dummy_na=False, columns=None,
             ls, cs, full = _encode(f._pd_cols[j], p, sep, dummy_na, drop_first, d)
             labels += ls
             cols += cs
-        return DataFrame._pd_new(cols, Index(labels) if labels else default_index(0), f._pd_index.copy())
+        return DataFrame._pd_new(cols, Index(labels, tupleize_cols=False) if labels else default_index(0), f._pd_index.copy())
     # (columns= means nothing for a Series: pandas ignores it)
     if isinstance(data, Series):
         col, index = data._pd_col, data._pd_index.copy()

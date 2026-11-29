@@ -512,6 +512,31 @@
       "reason": "this argument of a supported method is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
+      "case": "align.index-of-tuples",
+      "message": "pandas.Index of tuples (pandas makes a MultiIndex) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas infers a MultiIndex from a list of tuples given to Index, which isn't in the subset; it raises before building a flat Index of tuples (an index= list of tuples stays flat, as in pandas)"
+    },
+    {
+      "case": "align.series-dict-tuple-keys",
+      "message": "pandas.Index of tuples (pandas makes a MultiIndex) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a dict whose keys are all tuples gives pandas a MultiIndex, which isn't in the subset; it raises before any work"
+    },
+    {
+      "case": "align.frame-dict-tuple-keys",
+      "message": "pandas.Index of tuples (pandas makes a MultiIndex) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a dict whose keys are all tuples gives pandas MultiIndex columns, which aren't in the subset; it raises before any work"
+    },
+    {
+      "case": "align.sort-tuples-among-labels",
+      "message": "pandas: sorting labels that mix tuples with other values (pandas' lexsort of tuples) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligned labels that don't compare, the first a tuple, are sorted by pandas' lexsort of the tuples' elements; refused rather than ordered otherwise"
+    },
+    {
+      "case": "align.mask-repeated-labels",
+      "message": "pandas: a boolean Series indexer with a different, repeated index is not in Sagebrush's pandas 0.x subset",
+      "reason": "a boolean Series mask with repeated labels other than the object's goes through pandas' non-unique indexer, which isn't in the subset; it raises before any work"
+    },
+    {
       "case": "param.loc-step-slice",
       "message": "pandas: a label slice with a step is not in Sagebrush's pandas 0.x subset",
       "reason": "this argument of a supported method is outside M1's frozen support table (plan r7 C4); it raises before any work"

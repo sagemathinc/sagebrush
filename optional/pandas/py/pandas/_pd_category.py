@@ -51,7 +51,7 @@ class CategoricalDtype(object):
     def __init__(self, categories=None, ordered=False):
         from ._pd_index import Index
         if categories is not None:
-            categories = categories if isinstance(categories, Index) else Index(list(categories))
+            categories = categories if isinstance(categories, Index) else Index(list(categories), tupleize_cols=False)
             if not categories.is_unique:
                 raise ValueError("Categorical categories must be unique")
             if any(is_missing(v) for v in categories.tolist()):
@@ -188,7 +188,7 @@ def encode(values, dtype=None):
     ordered = dtype.ordered if isinstance(dtype, CategoricalDtype) else False
     cats = dtype.categories if isinstance(dtype, CategoricalDtype) else None
     if cats is None:
-        cats = Index(sorted_unique(values)) if values else Index([], dtype=object)
+        cats = Index(sorted_unique(values), tupleize_cols=False) if values else Index([], dtype=object)
         if cats.dtype == "object" and not len(cats):
             cats = Index([], dtype=object)
     lookup = dict((v, i) for i, v in enumerate(cats.tolist()))

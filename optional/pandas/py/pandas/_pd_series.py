@@ -86,11 +86,12 @@ class Series(object):
         if isinstance(data, DataFrame):
             raise _unsupported("Series(DataFrame)")
         if isinstance(data, Series):
+            # (pandas' reindex: positional where the labels are equal; the Index shared, as pandas shares it)
             if index is not None:
-                col = data._pd_reindex(ensure_index(index))._pd_col
-                idx = ensure_index(index)
+                idx = index if isinstance(index, Index) else ensure_index(index)
+                col = data._pd_reindex(idx)._pd_col
             else:
-                col, idx = data._pd_col.copy(), data._pd_index.copy()
+                col, idx = data._pd_col.copy(), data._pd_index
             if dtype is not None:
                 col = _astype(col, dtype)
             if name is None:
@@ -463,22 +464,21 @@ class Series(object):
             return self._pd_col, other._pd_col, self._pd_index.copy(), name
         if not self._pd_index.is_unique or not other._pd_index.is_unique:
             raise _unsupported("%s of Series with other, repeated labels" % owner)
-        from . import _pd_combine as CB
-        labels = CB.join_labels([self._pd_index, other._pd_index], "outer", True)
-        return self._pd_aligned(labels), other._pd_aligned(labels), labels, name
+        from ._pd_align import join_outer
+        labels = join_outer(self._pd_index, other._pd_index)
+        left = self._pd_col if labels is self._pd_index else self._pd_aligned(labels)
+        return left, other._pd_aligned(labels), labels.copy(), name
 
     def _pd_aligned(self, labels):
         """The column at labels (pandas' reindex for arithmetic): a float
         column keeps its dtype (float32 too) with NaN at labels it hasn't;
         others as _pd_reindex gives them."""
+        from ._pd_align import get_indexer
+        # (the labels as pandas' join matches them: equal values, after both indexes take a common dtype)
+        found = get_indexer(self._pd_index, labels, rule=False)
         if self._pd_col.dtype not in FLOATS:
-            return self._pd_reindex(labels)._pd_col
-        positions = []
-        for lab in labels.tolist():
-            try:
-                positions.append(self._pd_index._pd_positions(lab))
-            except KeyError:
-                positions.append(None)
+            return _filled_take(self._pd_col, found)
+        positions = [None if p == -1 else p for p in found]
         v = self._pd_col._pd_values
         out = np.full(len(positions), np.nan, dtype=self._pd_col.dtype)
         for k, p in enumerate(positions):
@@ -710,28 +710,15 @@ class Series(object):
         return self._pd_take(positions)
 
     def _pd_reindex(self, index):
-        from . import _pd_category as CT
-        positions = []
-        for lab in index.tolist():
-            try:
-                p = self._pd_index._pd_positions(lab)
-            except KeyError:
-                positions.append(-1)
-                continue
-            if isinstance(p, list):
-                raise ValueError("cannot reindex on an axis with duplicate labels")
-            positions.append(p)
-        col = self._pd_col
-        if isinstance(col, CT.CatColumn):
-            # (a category stays one: its codes taken, -1 for a missing label)
-            pos = np.asarray(positions, dtype=np.int64)
-            codes = np.full(len(pos), -1, dtype=col._pd_codes.dtype)
-            codes[pos >= 0] = col._pd_codes[pos[pos >= 0]]
-            return Series._pd_new(CT.CatColumn(col.dtype, codes), index, self._pd_name)
-        vals = [float("nan") if p < 0 else col.value(p) for p in positions]
-        # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
-        return Series._pd_new(column_from(vals, col.dtype if col.dtype in FLOATS else None) if vals else col.take([]),
-                              index, self._pd_name)
+        """This Series on other labels, as pandas' reindex: the values as they
+        are where the labels are equal (ValueError for repeated labels
+        otherwise), else each label's value (pandas' get_indexer: a bool label
+        never matches a numeric index), missing where it has none."""
+        from ._pd_align import reindex_positions
+        positions = reindex_positions(self._pd_index, index)
+        if positions is None:
+            return Series._pd_new(self._pd_col.copy(), index, self._pd_name)
+        return Series._pd_new(_filled_take(self._pd_col, positions), index, self._pd_name)
 
     def _pd_select(self, positions, scalar):
         if scalar:
@@ -750,6 +737,7 @@ class Series(object):
         return X.loc_positions(self._pd_index, key)
 
     def __getitem__(self, key):
+        key = X.apply_if_callable(key, self)
         return self._pd_select(*self._pd_getitem_positions(key))
 
     def __setitem__(self, key, value):
@@ -937,7 +925,7 @@ class Series(object):
         vname = name if name is not RS.NO_VALUE else (0 if self._pd_name is None else self._pd_name)
         iname = self._pd_index.name if self._pd_index.name is not None else ("index" if vname != "index" else "level_0")
         cols = [self._pd_index._pd_column().copy(), self._pd_col.copy()]
-        return DataFrame._pd_new(cols, Index([iname, vname]), default_index(len(self)))
+        return DataFrame._pd_new(cols, Index([iname, vname], tupleize_cols=False), default_index(len(self)))
 
     def apply(self, func, convert_dtype=None, args=(), *, by_row="compat", **kwargs):
         """func of each value, as a new Series (the dtype inferred from the
@@ -1260,7 +1248,7 @@ def _stacked(cols, dtype):
 def _grown_index(index, label):
     # (index with label appended, as pandas' insert: an object index stays one)
     obj = index._pd_column().dtype == "object"
-    return Index(index.tolist() + [label], dtype="object" if obj else None, name=index.name)
+    return Index(index.tolist() + [label], dtype="object" if obj else None, name=index.name, tupleize_cols=False)
 
 
 def _unbox_0d(value):
@@ -1351,6 +1339,34 @@ def _sample_positions(n, k, frac, replace, weights, random_state, axis, ignore_i
     return [int(i) for i in rs.permutation(n)[:k]]
 
 
+def _filled_take(col, positions):
+    """col at positions (-1: a missing value), as pandas' take with fill: the
+    dtype kept where nothing is missing (int8 stays int8); else a float or
+    str column keeps its dtype, an object one stays object, a datetime one
+    takes NaT, others infer (an int column becomes float64, a bool one
+    object)."""
+    from . import _pd_category as CT
+    from ._pd_datetime import NAT_INT
+    if not len(positions):
+        return col.take([])
+    if all(p >= 0 for p in positions):
+        return col.take(positions)
+    if isinstance(col, CT.CatColumn):
+        # (a category stays one: its codes taken, -1 for a missing label)
+        pos = np.asarray(positions, dtype=np.int64)
+        codes = np.full(len(pos), -1, dtype=col._pd_codes.dtype)
+        codes[pos >= 0] = col._pd_codes[pos[pos >= 0]]
+        return CT.CatColumn(col.dtype, codes)
+    if col.dtype is DT:
+        v = col._pd_values
+        return Column(DT, np.array([NAT_INT if p < 0 else int(v[p]) for p in positions], dtype=np.int64))
+    vals = [float("nan") if p < 0 else col.value(p) for p in positions]
+    if col.dtype is STR or col.dtype == "object":
+        return Column(col.dtype, vals)
+    # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
+    return column_from(vals, col.dtype if col.dtype in FLOATS else None)
+
+
 class _SeriesILoc(object):
     __slots__ = ("_pd_obj",)
 
@@ -1359,7 +1375,10 @@ class _SeriesILoc(object):
 
     def __getitem__(self, key):
         s = self._pd_obj
-        return s._pd_select(*X.iloc_positions(key, len(s), labels=s._pd_index))
+        k = X.apply_if_callable(key, s)
+        if k is not key and isinstance(k, tuple):
+            raise ValueError("Returning a tuple from a callable with iloc is not allowed.")
+        return s._pd_select(*X.iloc_positions(k, len(s), labels=s._pd_index))
 
     def __setitem__(self, key, value):
         s = self._pd_obj
@@ -1381,7 +1400,7 @@ class _SeriesLoc(object):
 
     def __getitem__(self, key):
         s = self._pd_obj
-        return s._pd_select(*X.loc_positions(s._pd_index, key))
+        return s._pd_select(*X.loc_positions(s._pd_index, X.apply_if_callable(key, s), read=True))
 
     def __setitem__(self, key, value):
         self._pd_obj._pd_set_loc(key, value)
