@@ -7066,7 +7066,26 @@ def _m_num(c):
     return c
 
 
-def Roots(f, R=None):
+def Roots(f, R=None, *, Max=None):
+    return _roots_upto(_roots(f, R), Max)
+
+
+def _roots_upto(out, k):
+    """The roots, at most k of them when k is given (Magma's parameter):
+    none for k <= 0 and all when k is at least their number, as Magma's;
+    a k between (which of them Magma picks) is refused."""
+    if k is None or not out:
+        return out
+    if not _int(k):
+        raise MagmaError("Bad type for parameter", "'Roots'", True)
+    if k <= 0:
+        return MSeq([], getattr(out, "universe", None))
+    if k >= len(out):
+        return out
+    raise MagmaError("Roots with fewer roots asked for than there are is not supported yet", "'Roots'")
+
+
+def _roots(f, R=None):
     if isinstance(f, _MFFPoly):
         return _ffp_roots(f, R)
     if not isinstance(f, _sp.Polynomial):
@@ -7118,7 +7137,13 @@ def _factorization(n):
     return _multi([MSeq(MTuple([p, e]) for p, e in F), 1 if n > 0 else -1], show=1)
 
 
-Factorization = Factorisation = _factorization
+def _factorization_al(n, *, Al=None):
+    # (Magma's Al, the algorithm: any is accepted and the factorization is
+    # the same, the one Sagebrush computes)
+    return _factorization(n)
+
+
+Factorization = Factorisation = _factorization_al
 
 
 # ------------------------------------------------------------------ polynomials over finite fields
@@ -11399,6 +11424,27 @@ def _mmat(M):
     return _MMatrix(M._base, M._rows, M.ncols())
 
 
+def _matrix_entries(m, n, ent, err):
+    """Matrix(R, m, n, Q)'s Q in Magma's other documented forms, as a flat
+    list of m*n entries: a sequence of m rows of length n ([[1, 2], [3,
+    4]]), or a sequence of triples <i, j, x> (the other entries 0; a later
+    triple for the same place wins). Anything else is returned as is."""
+    items = list(ent)
+    if items and all(isinstance(t, MTuple) and len(t) == 3 for t in items):
+        out = [0] * (m * n)
+        for t in items:
+            i, j, x = t
+            if not (_int(i) and _int(j)) or not (1 <= i <= m and 1 <= j <= n):
+                raise err("Illegal matrix entry index")
+            out[(i - 1) * n + (j - 1)] = x
+        return out
+    if items and all(isinstance(r, (MSeq, list)) for r in items):
+        if len(items) != m or any(len(r) != n for r in items):
+            raise err("Sequence should have length %d" % (m * n))
+        return [x for r in items for x in r]
+    return ent
+
+
 def Matrix(*args):
     R = None
     if args and isinstance(args[0], _MFinField):
@@ -11421,6 +11467,7 @@ def Matrix(*args):
             # (rows and columns bounded too: a matrix with no columns has no
             # entries but still a row for each, HARD-DE1-1)
             raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'Matrix'")
+        ent = _matrix_entries(m, n, ent, err)
         k = size(ent)
         if k == 0:
             # (an empty sequence: with a ring, the zero matrix; without
@@ -11665,6 +11712,8 @@ def _ffm_matrix(F, args):
             # (rows and columns bounded too: a matrix with no columns has no
             # entries but still a row for each, HARD-DE1-1)
             raise MagmaError("a matrix of more than %d entries, rows or columns is not supported yet" % _COLLECT_MAX, "'Matrix'")
+        if not isinstance(Q, MRange):
+            Q = _matrix_entries(m, n, Q, err)
         # (its length first: a long range is never expanded)
         k = Q.size() if isinstance(Q, MRange) else len(Q)
         if k != m * n and k != 0:
@@ -12095,11 +12144,17 @@ def LLL(M, *, Delta=None):
     return _multi([_mmat(M.LLL())], show=1)
 
 
-def Determinant(M):
+def Determinant(M, *, Divisor=None, Proof=None):
+    """The determinant; Divisor (a known divisor of it) and Proof are
+    accepted, as Magma's, and need nothing here: the computation is exact."""
     if isinstance(M, _MFFMat):
         _ffm_square(M, "Determinant")
         _ffm_elim(M, "Determinant")
         return M.M.det()
+    if not isinstance(M, _smat.Matrix):
+        raise _bad_types("Determinant", (M,))
+    if M.nrows() != M.ncols():
+        raise _arg_error("Determinant", "Argument 1 is not square")
     return M.det()
 
 
@@ -12126,6 +12181,8 @@ def Rank(x):
         return x.M.rank()
     if isinstance(x, _smat.Matrix):
         return x.rank()
+    if not hasattr(x, "rank"):
+        raise _bad_types("Rank", (x,))  # (Rank(1): Magma's, never a Python error)
     return x.rank()
 
 

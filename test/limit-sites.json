@@ -5999,6 +5999,16 @@
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
+ "lib/_magma.py :: Roots :: def Roots(f, R=None, *, Max=None): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots (a name, not a resource bound)"
+ },
+ "lib/_magma.py :: Roots :: return _roots_upto(_roots(f, R), Max) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots (a name, not a resource bound)"
+ },
  "lib/_magma.py :: RootsInSplittingField :: then L of at most EMBED_MAX elements (ff.embed_max, unlimited by default; #0": {
   "class": "none",
   "owner": "finite fields + configuration"

@@ -1,0 +1,43 @@
+
+>> Rank(1);
+       ^
+Runtime error in 'Rank': Bad argument types
+Argument types given: RngIntElt
+
+
+>> Resultant(1,2);
+            ^
+Runtime error in 'Resultant': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+
+>> Determinant(Matrix(Integers(),2,3,[1,2,3,4,5,6]));
+              ^
+Runtime error in 'Determinant': Argument 1 is not square
+
+
+>> Determinant(Matrix(Rationals(),1,2,[1,2]));
+              ^
+Runtime error in 'Determinant': Argument 1 is not square
+
+[]
+[ <-1, 1>, <1, 1> ]
+[ <-1, 1>, <1, 1> ]
+[
+    <t + 2, 1>,
+    <t + 3, 1>
+]
+1
+[]
+2
+2
+2
+1
+[0 5]
+[0 0]
+[1 2]
+[3 4]
+[  7   0   0]
+[  0   0 1/2]
+[1 2]
+[3 4]
