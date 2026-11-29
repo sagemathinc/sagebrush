@@ -463,6 +463,11 @@ def digits(n, base=10, digits=None, padto=0):
         ([4, 3, 2, 1], [0, 1, 0, 1], ['7', 'D', '3', 'A'])
         sage: ZZ(-123).digits(), ZZ(-10).digits(10, padto=4), ZZ(1).digits(2, padto=3)
         ([-3, -2, -1], [0, -1, 0, 0], [1, 0, 0])
+        sage: try:  # the padded length, admitted first
+        ....:     ZZ(1).digits(padto=10^15)
+        ....: except MemoryError as e:
+        ....:     print(type(e).__name__, e.allowance_for)
+        SagebrushMemoryError one list
     """
     return _sa().digits(n, base, digits, padto)
 

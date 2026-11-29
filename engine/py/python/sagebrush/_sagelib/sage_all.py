@@ -2859,6 +2859,16 @@ def valuation(n, p):
     return v
 
 
+def _admit_list(what, need):
+    """Admit a result of need bytes against a quarter of the heap figure
+    (the memory guards' allowance for one list), before it is built."""
+    import _capacity
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard(what, need, limit, "one list")
+
+
 def digits(n, base=10, digits=None, padto=0):
     """The digits of n in base, least significant first (as in Sage); digits=: the symbols to use
     for 0, 1, ... (n.digits(base=16, digits="0123456789ABCDEF")).
@@ -2883,7 +2893,12 @@ def digits(n, base=10, digits=None, padto=0):
     while m:
         m, d = divmod(m, base)
         out.append(sign * d)
-    out += [0] * (int(padto) - len(out))
+    pad = int(padto) - len(out)
+    if pad > 0:
+        # (the padded length is the caller's number, not the input's size:
+        # admitted first, ZZ(1).digits(padto=10^10) refused)
+        _admit_list("%d digits" % int(padto), 8 * int(padto))
+        out += [0] * pad
     return out if digits is None else [digits[d] for d in out]
 
 
@@ -3775,8 +3790,22 @@ def CRT_basis(moduli):
 
         sage: CRT_basis([3, 5])
         [10, 6]
+
+    The k values are the size of the moduli's product: admitted first::
+
+        sage: import _capacity; f = _capacity.heap_figure; _capacity.heap_figure = lambda: 4 * 1000
+        sage: try:
+        ....:     CRT_basis(primes_first_n(40))
+        ....: except MemoryError as e:
+        ....:     print(type(e).__name__, e.allowance_for)
+        SagebrushMemoryError one list
+        sage: _capacity.heap_figure = f
     """
     moduli = list(moduli)
+    # (k values the size of the moduli's product: quadratic in the input,
+    # admitted before any is built)
+    bits = sum(int(m).bit_length() for m in moduli)
+    _admit_list("A CRT basis of %d moduli of %d bits in all" % (len(moduli), bits), len(moduli) * (bits // 8 + 32))
     M = prod(moduli)
     out = []
     for m in moduli:
