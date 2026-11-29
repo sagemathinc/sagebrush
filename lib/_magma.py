@@ -8033,6 +8033,9 @@ def _xgcd_seq(name, Q):
     Magma 2.18) for at most two of them; for more, which coefficients
     Magma gives is not pinned (not those of a fold of two-argument Xgcds):
     refused in words."""
+    if (Q.size() if isinstance(Q, MRange) else len(Q)) > 2:
+        # (its length first: a range is never listed, Xgcd([1..10^12]))
+        raise MagmaError("%s of a sequence of more than two integers is not supported yet" % name, "'%s'" % name)
     items = list(Q)
     if not all(_int(x) for x in items):
         raise _bad_types(name, (Q,))
@@ -8044,7 +8047,6 @@ def _xgcd_seq(name, Q):
     if len(items) == 2:
         g, s, t = _sa.xgcd(int(items[0]), int(items[1]))
         return _multi([g, MSeq([s, t])])
-    raise MagmaError("%s of a sequence of more than two integers is not supported yet" % name, "'%s'" % name)
 
 
 def _poly_xgcd(name, a, b):
