@@ -15,25 +15,38 @@ print(matrix(K, [[L(1), L(2)], [L(3), L(4)]]).det())
 print(K['t']([L(3), L(2)])(K.gen()))
 print(K.has_coerce_map_from(L), K.has_coerce_map_from(QQ), K.has_coerce_map_from(ZZ), K.has_coerce_map_from(K))
 
-def refused(f):
+def refused(f, what=""):
     try:
         f()
-        print("no error")
+        print(what, "no error")
     except TypeError:
-        print("TypeError")
+        print(what, "TypeError")
 
-refused(lambda: K.coerce(L(3)))
-refused(lambda: a + L(3))
-refused(lambda: K(b))
-refused(lambda: QQ(b))
-refused(lambda: K(F.gen()))
+refused(lambda: K.coerce(L(3)), 'K.coerce(L(3))')
+refused(lambda: a + L(3), 'a + L(3)')
+refused(lambda: K(b), 'K(b)')
+refused(lambda: QQ(b), 'QQ(b)')
+refused(lambda: K(F.gen()), 'K(F.gen())')
 # mixed arithmetic stays coercion: K[t] with L's elements, and L(3)/a
 R.<t> = K[]
-refused(lambda: t + L(3))
-refused(lambda: t * L(3))
-refused(lambda: L(3) + t)
-refused(lambda: L(3) / a)
-refused(lambda: a / L(3))
+refused(lambda: t + L(3), 't + L(3)')
+refused(lambda: t * L(3), 't * L(3)')
+refused(lambda: L(3) + t, 'L(3) + t')
+refused(lambda: L(3) / a, 'L(3) / a')
+refused(lambda: a / L(3), 'a / L(3)')
+refused(lambda: t - L(3), 't - L(3)')
+refused(lambda: L(3) - t, 'L(3) - t')
+refused(lambda: t / L(3), 't / L(3)')
+refused(lambda: L(3) / t, 'L(3) / t')
+refused(lambda: t // L(3), 't // L(3)')
+print(t // L(3), (t^2 + 1) // L(2))
+refused(lambda: t % L(3), 't % L(3)')
+# conversions into K[t] stay explicit and work
+print(R(L(3)), R([L(3), L(2)]))
+# a plain Python Fraction has no canonical map (QQ's elements do)
+from fractions import Fraction
+refused(lambda: K.coerce(Fraction(int(3), int(2))), 'K.coerce(Fraction(int(3), int(2)))')
+print(K.has_coerce_map_from(Fraction), K.coerce(QQ(3/2)), K(Fraction(int(3), int(2))))
 print(t + 3, t * K(L(3)), K(L(3)) / a)
 print([K.has_coerce_map_from(S) for S in (RR, CC, RDF, CDF, QQbar, AA, float, complex, bool, int)])
 E.<r> = NumberField(x^2 - 2, embedding=1.4)

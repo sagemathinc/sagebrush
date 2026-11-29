@@ -688,16 +688,31 @@ class Polynomial_nf:
         return Polynomial_nf(self._ring, q), Polynomial_nf(self._ring, a[:db])
 
     def __floordiv__(self, b):
+        # (Sage's t // L(3) converts a rational element of another number
+        # field, unlike +, -, *, / and %; as Sage)
+        import _sage_nf
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
+            b = self._ring._base(b)
+        if self._coerce(b) is None:
+            return NotImplemented
         return self.quo_rem(b)[0]
 
     def __rfloordiv__(self, b):
-        return self._coerce(b).quo_rem(self)[0]
+        b2 = self._coerce(b)
+        if b2 is None:
+            return NotImplemented
+        return b2.quo_rem(self)[0]
 
     def __mod__(self, b):
+        if self._coerce(b) is None:
+            return NotImplemented
         return self.quo_rem(b)[1]
 
     def __rmod__(self, b):
-        return self._coerce(b).quo_rem(self)[1]
+        b2 = self._coerce(b)
+        if b2 is None:
+            return NotImplemented
+        return b2.quo_rem(self)[1]
 
     def __truediv__(self, b):
         _refuse_inexact(self, b, "/")
@@ -716,8 +731,12 @@ class Polynomial_nf:
 
     def __rtruediv__(self, b):
         _refuse_inexact(self, b, "/", True)
+        # (by coercion, as the other operations, not the ring's conversion)
+        b2 = self._coerce(b)
+        if b2 is None:
+            return NotImplemented
         import _sage_frac
-        return _sage_frac.FractionFieldElement(self._ring(b), self)
+        return _sage_frac.FractionFieldElement(b2, self)
 
     def __eq__(self, b):
         if _inexact_number(b):

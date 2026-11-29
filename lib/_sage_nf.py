@@ -298,7 +298,7 @@ class NumberField_absolute:
         sa = _sa()
         if S is self or S is sa.ZZ or S is sa.QQ or S is int:
             return True
-        if isinstance(S, NumberField_absolute) or S in (bool, float, complex):
+        if isinstance(S, NumberField_absolute) or S in (bool, float, complex, _F):
             return False
         # (no inexact parent, real or complex, and neither QQbar nor AA, maps
         # into a number field, embedded or not)
@@ -323,8 +323,12 @@ class NumberField_absolute:
                 par = x.parent()
             except TypeError:
                 par = None
-        if (isinstance(x, (int, _F)) and not isinstance(x, bool)) or par is sa.ZZ or par is sa.QQ:
+        # (a Python int, or an element of ZZ or QQ: a plain fractions.Fraction
+        # has no canonical map, as in Sage)
+        if (isinstance(x, int) and not isinstance(x, bool)) or par is sa.ZZ or par is sa.QQ:
             return self(x)
+        if isinstance(x, (_F, bool, float, complex)):
+            raise TypeError("no canonical coercion from %s to %s" % (type(x), self))
         raise NotImplementedError("coerce: a number field coerces its own elements, integers and rationals")
 
     # ---- the user's coordinates (on 1, alpha, alpha^2, ...) and the model's (on 1, y, y^2, ..., y = d alpha)
