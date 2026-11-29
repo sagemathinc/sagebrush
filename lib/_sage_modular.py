@@ -1133,7 +1133,14 @@ class ModularSymbols:
             # (from the space's presentation alone: T_2's charpoly for its
             # length took 48 s at N = 5003, B19-F5)
             from _sagebrush_lib._engine import call, chi_arg
-            self._dim = int(call("modsym_dim", n=self._N, k=self._k, chi=chi_arg(self._chi), sign=self._sign)["dim"])
+            try:
+                self._dim = int(call("modsym_dim", n=self._N, k=self._k, chi=chi_arg(self._chi), sign=self._sign)["dim"])
+            except ValueError as e:
+                # TODO(2026-11-29): remove this fallback once wasm/pins.json
+                # pins an engine with modsym_dim (the pinned one predates it)
+                if "unknown fn 'modsym_dim'" not in str(e):
+                    raise
+                self._dim = len(self._hecke(2)) - 1
         return self._dim
 
     def rank(self):
