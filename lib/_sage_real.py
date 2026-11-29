@@ -2883,14 +2883,20 @@ class RealNumberMP:
             1.2599210498948731647672106073
             sage: RealField(7, rnd='RNDZ')(1/64).nth_root(3).exact_rational()
             1/4
+            sage: RealField(60)('-0').nth_root(2), RealField(60)('-inf').nth_root(3)
+            (-0.00000000000000000, -infinity)
         """
         n = int(n)
         R = self._R
-        if self._special or not self._m or n <= 0 or (self._m < 0 and not n % 2):
-            if self._m < 0 and n % 2:
-                return -((-self).nth_root(n))
-            H = RealField(R._prec + 30)
-            return R((H(self).log() / n).exp())
+        if n <= 0:
+            raise ValueError("n must be positive")
+        if self._special == "nan":
+            return self
+        if (self._m < 0 or self._special == "-inf") and not n % 2:
+            raise ValueError("taking an even root of a negative number")
+        if self._special or not self._m:
+            # +-0 and +-infinity are their own roots (-0 too for an even n)
+            return self
         # exp(log|x| / n) with its sign, rounded once in R's direction (not
         # negated after rounding |x|'s root, which flips a directed mode), and
         # an exact root found exact (B77 item 24: RNDZ (1/64)^(1/3) was 127/512)
