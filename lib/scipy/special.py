@@ -146,11 +146,15 @@ def _ufunc(name, nin, real, cplx=None, work=None):
     return f
 
 
-def _guard(name, fn, pole=None, domain=None):
+def _guard(name, fn, pole=None, domain=None, nan_pole=None):
     """fn's value, SciPy's at a pole (pole(*args), default nan) or outside the
-    domain (nan), and NotImplementedError where Sagebrush computes no value."""
+    domain (nan), and NotImplementedError where Sagebrush computes no value.
+    nan_pole(*args), when given, is checked before a NaN argument gives nan:
+    a pole that SciPy finds first."""
 
     def g(*a):
+        if nan_pole is not None and nan_pole(*a):
+            return _INF
         if any(v != v for v in a):
             return _NAN
         if domain is not None and not domain(*a):
@@ -378,8 +382,14 @@ def _betaln(a, b):
     return float(_S.betaln(a, b))
 
 
-beta = _ufunc("beta", 2, _guard("beta", _beta, pole=lambda a, b: _INF))
-betaln = _ufunc("betaln", 2, _guard("betaln", _betaln, pole=lambda a, b: _INF))
+def _beta_nan_pole(a, b):
+    # (Cephes's beta and lbeta test for a nonpositive integer argument before any NaN, and
+    # beta_negint's pole test fails for a NaN: B(0, nan) = B(nan, -2) = B(-inf, nan) = inf)
+    return (a != a or b != b) and any(x == -_INF or _is_nonpos_int(x) for x in (a, b))
+
+
+beta = _ufunc("beta", 2, _guard("beta", _beta, pole=lambda a, b: _INF, nan_pole=_beta_nan_pole))
+betaln = _ufunc("betaln", 2, _guard("betaln", _betaln, pole=lambda a, b: _INF, nan_pole=_beta_nan_pole))
 
 
 def _gammainc(a, x):
