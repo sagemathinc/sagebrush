@@ -587,6 +587,11 @@
       "reason": "after an integer and a missing value too: pandas makes a str, uint64 or object column; Sagebrush has none of them for it, so it is refused rather than made a float column"
     },
     {
+      "case": "csv.beyond-uint64-before-float",
+      "message": "pandas.read_csv: the integer 18446744073709551616 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
+      "reason": "an integer beyond uint64 before a float's text makes pandas' uint64 parse overflow, and the column is a str of every text, a missing value's text included; Sagebrush doesn't keep those texts, so it is refused rather than made a float column"
+    },
+    {
       "case": "csv.int64-beyond-2-53",
       "message": "int64 values beyond 2**53 are not supported yet",
       "reason": "pandas computes the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far (a numpy follow-up in this lane), so the value is refused rather than rounded"

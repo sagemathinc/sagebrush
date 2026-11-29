@@ -1582,3 +1582,131 @@
 ('float64', [9.223372036854776e+18], [])
 == past 2**53 float64 '-0\n9007199254740993'
 ('float64', [-0.0, 9007199254740992.0], [])
+== bom after cr 'a,b\r\ufeff,1,2\n' {'skiprows': [1]}
+([('a', 'str', ['1']), ('b', 'str', ['2'])], (1, 2), [nan], 'str', [])
+== bom after cr 'a,b\r\ufeff,1,2\n' {}
+([('a', 'str', ['1']), ('b', 'str', ['2'])], (1, 2), [nan], 'str', [])
+== bom after cr 'a,b\n\ufeff,1,2\n' {}
+([('a', 'str', ['1']), ('b', 'str', ['2'])], (1, 2), ['\ufeff'], 'str', [])
+== bom after cr 'a,b\r\ufeff1,2\n' {}
+([('a', 'str', ['1']), ('b', 'str', ['2'])], (1, 2), [0], 'int64', [])
+== bom after cr 'a,b\r\n\ufeff1,2\n' {}
+([('a', 'str', ['\ufeff1']), ('b', 'str', ['2'])], (1, 2), [0], 'int64', [])
+== bom after cr '"a\r",b\r\ufeff1,2\n' {}
+([('a\r', 'str', ['1']), ('b', 'str', ['2'])], (1, 2), [0], 'int64', [])
+== index second 'a,b\n1e20,2\n' {'dtype': {-2: 'int64'}}
+!! ValueError: Trying to coerce float values to integers
+== index second 'a,b\n-1e20,2\n' {'dtype': {-2: 'int64'}}
+!! ValueError: Trying to coerce float values to integers
+== index second 'a,b\n1e18,2\n' {'dtype': {-2: 'int64'}}
+([('b', 'int64', [2])], 'Index', 'str', 'Index', [1000000000000000000], 'int64', 'a', [])
+== index second 'a,b\n001,2\n' {'dtype': {'a': 'str', 0: 'int64'}}
+([('b', 'int64', [2])], 'Index', 'str', 'Index', [1], 'int64', 'a', [])
+== index second 'a,b\nx,2\n' {'dtype': {'a': 'str', 0: 'int64'}}
+!! ValueError: invalid literal for int() with base 10: 'x'
+== index second 'a,b\n001,2\n' {'dtype': {'a': 'str', 0: 'float64'}}
+([('b', 'int64', [2])], 'Index', 'str', 'Index', [1.0], 'float64', 'a', [])
+== index second 'a,b\n001,2\n' {'dtype': {'a': 'str', 0: 'bool'}}
+([('b', 'int64', [2])], 'Index', 'str', 'Index', [True], 'bool', 'a', [])
+== index second 'a,b\nTrue,2\n' {'dtype': {'a': 'str', 0: 'bool'}}
+([('b', 'int64', [2])], 'Index', 'str', 'Index', [True], 'bool', 'a', [])
+== index second 'a,b\n1.5,2\n' {'dtype': {'a': 'str', 0: 'int64'}}
+!! ValueError: invalid literal for int() with base 10: '1.5'
+== index second 'a,b\nNA,2\n' {'dtype': {'a': 'str', 0: 'float64'}}
+([('b', 'int64', [2])], 'Index', 'str', 'Index', [nan], 'float64', 'a', [])
+== index second 'a,b\nTrue,2\nFalse,3\n' {'na_values': [0]}
+([('b', 'int64', [2, 3])], 'Index', 'str', 'Index', [True, True], 'bool', 'a', [])
+== index second 'a,b\nTrue,2\nFalse,3\n' {'na_values': [1]}
+([('b', 'int64', [2, 3])], 'Index', 'str', 'Index', [True, False], 'bool', 'a', [])
+== index second 'a,b\nTrue,2\nNA,3\nFalse,4\n' {'na_values': [0]}
+([('b', 'int64', [2, 3, 4])], 'Index', 'str', 'Index', [1.0, nan, nan], 'float64', 'a', [])
+== beyond uint64 'NA\n18446744073709551616\n1.5' int64
+!! OverflowError: Overflow
+== beyond uint64 '18446744073709551616\n1.5' int64
+!! OverflowError: Overflow
+== beyond uint64 '1.5\n18446744073709551616'
+('float64', [1.5, 1.8446744073709552e+19], [])
+== beyond uint64 '1.5\n18446744073709551616' int64
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== beyond uint64 '1.5\nNA\n18446744073709551616'
+('float64', [1.5, nan, 1.8446744073709552e+19], [])
+== beyond uint64 '1.5\nNA\n18446744073709551616' int64
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== beyond uint64 '9223372036854775808\n18446744073709551616\n1.5' int64
+!! OverflowError: Overflow
+== beyond uint64 '9223372036854775808\n1.5\n18446744073709551616'
+('float64', [9.223372036854776e+18, 1.5, 1.8446744073709552e+19], [])
+== beyond uint64 '9223372036854775808\n1.5\n18446744073709551616' int64
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== dropped fields 'a\n1,x\n' {'dtype': {1: 'float64'}}
+!! ValueError: could not convert string to float: 'x'
+== dropped fields 'a\n1,9223372036854775808\n' {}
+([('a', 'int64', [1])], 'Index', 'str', 'RangeIndex', [0], 'int64', None, [('ParserWarning', 'Length of header or names does not match length of data. This leads to a loss of data with index_col=False.')])
+== dropped fields 'a\n1,x\n' {'dtype': {'a': 'float64'}}
+([('a', 'float64', [1.0])], 'Index', 'str', 'RangeIndex', [0], 'int64', None, [('ParserWarning', 'Length of header or names does not match length of data. This leads to a loss of data with index_col=False.')])
+== dropped fields 'a\n1,x\n' {'dtype': {0: 'float64', 1: 'int64'}}
+!! ValueError: invalid literal for int() with base 10: 'x'
+== dropped fields 'a\n1,x\n' {'dtype': {1: 'object'}}
+([('a', 'int64', [1])], 'Index', 'str', 'RangeIndex', [0], 'int64', None, [('ParserWarning', 'Length of header or names does not match length of data. This leads to a loss of data with index_col=False.')])
+== usecols none index ',b\n1,2\n' {'index_col': 0}
+([], 'Index', 'object', 'Index', [], 'object', None, [])
+== usecols none index 'a,b\n1,2\n' {'nrows': 0, 'dtype': {'a': 'str'}, 'index_col': 0}
+([], 'Index', 'object', 'Index', [], 'str', 'a', [])
+== usecols none index 'a,b\n1,2\n' {'dtype': {'a': 'str'}, 'index_col': 0}
+([], 'Index', 'object', 'Index', [], 'str', 'a', [])
+== usecols none index 'a,b\n1,2\n' {'dtype': 'float64', 'index_col': 0}
+([], 'Index', 'object', 'Index', [], 'float64', 'a', [])
+== usecols none index 'a,b\n1,2\n' {'dtype': {0: 'int64'}, 'index_col': 0}
+([], 'Index', 'object', 'Index', [], 'int64', 'a', [])
+== usecols none index 'a,b\n1,2\n' {'index_col': 'b'}
+([], 'Index', 'object', 'Index', [], 'object', 'b', [])
+== quoted line ends '"1\r"'
+('int64', [1], [])
+== quoted line ends '"1\r"' int64
+('int64', [1], [])
+== quoted line ends '"1\n"'
+('int64', [1], [])
+== quoted line ends '"1\n"' int64
+('int64', [1], [])
+== quoted line ends '"\r1"'
+('int64', [1], [])
+== quoted line ends '"\r1"' int64
+('int64', [1], [])
+== quoted line ends '"1\r\n"'
+('int64', [1], [])
+== quoted line ends '"1\r\n"' int64
+('int64', [1], [])
+== quoted line ends '"1.5\r"'
+('float64', [1.5], [])
+== quoted line ends '"1.5\r"' int64
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== quoted line ends '"1 \r"'
+('int64', [1], [])
+== quoted line ends '"1 \r"' int64
+('int64', [1], [])
+== quoted line ends '"True\r"'
+('str', ['True\r'], [])
+== quoted line ends '"True\r"' int64
+!! ValueError: invalid literal for int() with base 10: 'True\r'
+== quoted line ends '"1\r2"'
+('str', ['1\r2'], [])
+== quoted line ends '"1\r2"' int64
+!! ValueError: invalid literal for int() with base 10: '1\r2'
+== quoted line ends '"\n-1\n"'
+('int64', [-1], [])
+== quoted line ends '"\n-1\n"' int64
+('int64', [-1], [])
+== quoted line ends '"inf\r"'
+('str', ['inf\r'], [])
+== quoted line ends '"inf\r"' int64
+!! ValueError: invalid literal for int() with base 10: 'inf\r'
+== empty input {'header': 0, 'names': ['a', 'b'], 'usecols': ['a']}
+([('a', 'object', [])], 'Index', 'str', 'RangeIndex', [], 'int64', None, [])
+== empty input {'header': 0, 'names': ['a', 'b']}
+([('a', 'object', []), ('b', 'object', [])], 'Index', 'str', 'RangeIndex', [], 'int64', None, [])
+== empty input {'header': 0}
+!! EmptyDataError: No columns to parse from file
+== empty input {'header': 1, 'names': ['a']}
+([('a', 'object', [])], 'Index', 'str', 'RangeIndex', [], 'int64', None, [])
+== empty input {'header': 0, 'names': ['a'], 'index_col': 0}
+([], 'Index', 'object', 'Index', [], 'object', 'a', [])

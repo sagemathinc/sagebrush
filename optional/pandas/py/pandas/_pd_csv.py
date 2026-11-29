@@ -57,8 +57,9 @@ _DEFAULT_NA = frozenset([
     "1.#IND", "1.#QNAN", "<NA>", "N/A", "NA", "NULL", "NaN", "None", "n/a",
     "nan", "null",
 ])
-# (pandas' C parser: a boolean is true or false in any case, nothing around it; its numbers may have ASCII spaces, tabs,
-# vertical tabs and form feeds around them, but not inf and infinity, which are matched as words)
+# (pandas' C parser: a boolean is true or false in any case, nothing around it; its numbers may have C's isspace()
+# around them (spaces, tabs, line ends, vertical tabs, form feeds: a quoted field's line end too), but not inf and
+# infinity, which are matched as words)
 _TRUES = frozenset(["True", "TRUE", "true"])
 _FALSES = frozenset(["False", "FALSE", "false"])
 
@@ -79,7 +80,7 @@ def _boolean(text, ci=True):
     return None
 
 
-_WS = r"[ \t\v\f]*"
+_WS = r"[ \t\n\v\f\r]*"
 _INT = _WS + r"[+-]?[0-9]+" + _WS
 _FLOAT = (r"(?:" + _WS + r"[+-]?(?:[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?)" + _WS
           + r"|[+-]?(?:inf|infinity))")
@@ -182,6 +183,18 @@ def _make_budget(who="read_csv"):
 
 # --- column builders -------------------------------------------------------
 
+def _wide_first(texts):
+    # (an integer beyond uint64 among texts before the first that isn't an integer)
+    if max(map(len, texts)) < 20:
+        return False
+    for t in texts:
+        if not _INT_RE.fullmatch(t):
+            return False
+        if int(t) > _U64_MAX:
+            return True
+    return False
+
+
 class _Builder(object):
     """One column's values while parsing: 'empty' (only missing so far),
     'int', 'float', 'bool' or 'str'; or a forced dtype."""
@@ -214,7 +227,8 @@ class _Builder(object):
         self.forced = forced
         self.j = j
         self.big = None         # (an integer outside int64, while no text has come)
-        self.bigs = 0           # (which such integers: 1 positive within uint64, 2 negative, 4 beyond uint64)
+        self.bigs = 0           # (which such integers: 1 positive within uint64, 2 negative, 4 beyond uint64, 8 one
+                                # beyond uint64 before any float's text: pandas' uint64 parse overflows first)
         self.chunks = None      # [(position, joined original texts)] of non-canonical chunks
 
     # (growth, preflighted)
@@ -355,7 +369,7 @@ class _Builder(object):
     def _mark_big(self, text):
         v = int(text)
         if v > _U64_MAX:
-            self.bigs |= 4
+            self.bigs |= 4 if self.fl else 12
         elif v < _I64_MIN:
             self.bigs |= 2
         elif v > _I64_MAX:
@@ -511,6 +525,11 @@ class _Builder(object):
                     for t in texts:
                         self.add(t, False)
                     return
+                if not self.fl and not ints and _wide_first(texts):
+                    # (an integer beyond uint64 before the first float's text: pandas' uint64 parse overflows first)
+                    for t in texts:
+                        self.add(t, False)
+                    return
                 vals = list(map(float, texts))
                 if st == "empty":
                     self._start_float_after_na()
@@ -584,13 +603,15 @@ class _Builder(object):
             if d == "int64":
                 # (pandas: a float's text makes the column float64, a negative or wider integer overflows int64 and
                 # uint64, and uint64 has no missing value)
+                if self.bigs & 8:
+                    raise OverflowError("Overflow")
                 if self.fl:
                     raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
                 # (one beyond uint64 overflows it; negative and positive ones together, or a missing value, are
                 # numpy's refusal of the object array; negative ones alone overflow int64)
                 if self.bigs & 4:
                     raise OverflowError("Overflow")
-                if self.bigs == 3:
+                if self.bigs & 3 == 3:
                     raise ValueError("Cannot convert to numerical dtype")
                 if self.bigs & 2:
                     raise OverflowError("Overflow")
@@ -749,9 +770,12 @@ class _Builder(object):
             self.lst = None
             return col
         if st == "str":
-            if self.big is not None and self.fl and not self.bigs & 4:
-                # (integers outside int64 with a float's text and no integer beyond uint64: pandas parses floats)
+            if self.big is not None and self.fl and not self.bigs & 8:
+                # (integers outside int64 with a float's text before any integer beyond uint64: pandas parses floats)
                 return self._big_floats()
+            if self.big is not None and self.fl and not any(isinstance(v, float) for v in self.lst):
+                # (one beyond uint64 before a float's text, no missing value: pandas keeps the texts)
+                return self._finish_list(STR)
             if self.big is not None:
                 raise NotImplementedError("pandas.read_csv: the integer %s is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset" % self.big)
             return self._finish_list(STR)
@@ -863,6 +887,11 @@ class _Reader(object):
         # a blank line's too, over the reads so far)
         q, sep, st = self.q, self.sep, self.lead
         for c in s:
+            if st == 4:
+                # (after a \r tokenizer.c ends the line at the next character: a BOM starting the next read is
+                # still dropped)
+                self.lead = -1
+                return
             if st == 2:
                 if c == q:
                     st = 3
@@ -870,9 +899,12 @@ class _Reader(object):
             if st == 3 and c == q:
                 st = 2
                 continue
-            if c == "\n" or c == "\r":
+            if c == "\n":
                 self.lead = -1
                 return
+            if c == "\r":
+                st = 4
+                continue
             st = 0 if c == sep else (2 if st == 0 and c == q else 1)
         self.lead = st
 
@@ -1568,59 +1600,91 @@ def _dtype_arg(d):
         raise TypeError("Cannot interpret '%r' as a data type" % (d,))
 
 
-def _index_column(col, convert=True, na_f=None):
+def _index_column(col, convert=True, na_f=None, budget=None):
     """An index column as pandas' index conversion leaves it: with convert,
     an object column of numbers (booleans with missing values, or blocks of
     different dtypes) is numeric, as pandas' maybe_convert_numeric: float64
     with a float among them, else int64, True 1; then with na_f, a number
-    equal to a numeric missing-value marker is missing."""
-    if convert and col.dtype == "object" and len(col):
+    equal to a numeric missing-value marker is missing, and a boolean equal
+    to one True (pandas puts NaN into the bool array).  Each new array is
+    charged before it is made."""
+    b = budget if budget is not None else _NoBudget()
+    n = len(col)
+    if convert and col.dtype == "object" and n:
         v = col._pd_values
         if not any(isinstance(x, str) for x in v):
+            b.charge(8 * n, "the index's conversion")
             if any(isinstance(x, float) for x in v):
                 col = Column("float64", np.array([float(x) for x in v], dtype=np.float64))
             else:
                 col = Column("int64", np.array([int(x) for x in v], dtype=np.int64))
-    if na_f and col.dtype in ("int64", "float64"):
-        hit = np.isin(col._pd_values, np.array(sorted(na_f), dtype=np.float64))
+    if na_f and col.dtype in ("int64", "float64", "bool"):
+        arr = col._pd_values
+        hit = np.isin(arr.astype(np.float64) if col.dtype == "bool" else arr, np.array(sorted(na_f), dtype=np.float64))
         if hit.any():
-            arr = _f64(col._pd_values)
+            if col.dtype == "bool":
+                b.charge(n, "the index's missing values")
+                arr = arr.copy()
+                arr[hit] = True
+                return Column("bool", arr)
+            b.charge(8 * n, "the index's missing values")
+            arr = _f64(arr)
             arr[hit] = np.nan
             col = Column("float64", arr)
     return col
 
 
-def _cast_index(col, d):
-    """The index column cast to a dict dtype's entry, as pandas' astype of the index."""
+def _cast_index(col, d, budget):
+    """The index column cast to a dict dtype's entry, as pandas' astype of the index (strings converted as Python
+    converts them), its output charged before it is made."""
     v = col._pd_values
+    n = len(v)
     vals = v.tolist() if isinstance(v, np.ndarray) else list(v)
-    if d is STR:
-        return Column(STR, [x if isinstance(x, str) or (isinstance(x, float) and x != x) else str(x) for x in vals])
-    if d == "object":
-        return Column("object", vals)
+    if d is STR or d == "object":
+        if d == "object" or col.dtype is STR:
+            budget.charge(_list_charge(n), "the index's cast")
+            return Column(d, vals)
+        texts = [x if isinstance(x, str) or (isinstance(x, float) and x != x) else str(x) for x in vals]
+        budget.charge(_list_charge(n) + sum(_string_charge(len(t)) for t in texts if isinstance(t, str)), "the index's cast")
+        return Column(STR, texts)
     if col.dtype in ("int64", "float64", "bool"):
+        arr = np.asarray(v)
+        budget.charge((1 if d == "bool" else 8) * n, "the index's cast")
         if d == "float64":
-            return Column("float64", _f64(np.asarray(v)))
+            return Column("float64", _f64(arr))
         if d == "bool":
-            return Column("bool", np.asarray(v).astype(bool))
+            return Column("bool", arr.astype(bool))
         if d == "int64":
-            arr = np.asarray(v)
             if col.dtype == "float64":
                 if np.isnan(arr).any():
                     raise _unsupported("an index of missing values cast to int64")
-                if not bool((arr == np.floor(arr)).all()):
+                if not bool(((arr == np.floor(arr)) & (arr >= -2.0 ** 63) & (arr < 2.0 ** 63)).all()):
                     raise ValueError("Trying to coerce float values to integers")
             return Column("int64", arr.astype(np.int64))
+    if col.dtype is STR or col.dtype == "object":
+        # (strings: Python's int() and float() of each, a missing value NaN; bool() is a non-empty string's truth)
+        if d == "bool":
+            budget.charge(n, "the index's cast")
+            return Column("bool", np.array([True if isinstance(x, float) else bool(x) for x in vals], dtype=bool))
+        if d == "float64":
+            budget.charge(8 * n, "the index's cast")
+            return Column("float64", np.array([float(x) for x in vals], dtype=np.float64))
+        if d == "int64" and not any(isinstance(x, float) for x in vals):
+            budget.charge(8 * n, "the index's cast")
+            out = [int(x) for x in vals]
+            if min(out) < _I64_MIN or max(out) > _I64_MAX:
+                raise _unsupported("an index of integers outside int64")
+            return Column("int64", np.array(out, dtype=np.int64))
     if col.dtype == d:
         return col
     raise _unsupported("an index of %s cast to %s by a dict dtype" % (col.dtype, d))
 
 
-def _range_or_index(col, name, convert=True, na_f=None):
+def _range_or_index(col, name, convert=True, na_f=None, budget=None):
     """The index from an index_col column: a RangeIndex for at least two
     evenly spaced int64 labels (pandas' maybe_sequence_to_range), the column
     first converted as _index_column."""
-    col = _index_column(col, convert, na_f)
+    col = _index_column(col, convert, na_f, budget)
     if col.dtype == "int64" and len(col) >= 2:
         # (read in place, one label at a time: no uncharged copy of the
         # column; astra's PD626-3)
@@ -1822,7 +1886,10 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         if hdr is None:
             if header and seen:
                 raise ParserError("Passed header=%d but only %d lines in file" % (header, seen))
-            raise EmptyDataError("No columns to parse from file")
+            if names is None:
+                raise EmptyDataError("No columns to parse from file")
+            # (no header row, but names: pandas' empty frame of them)
+            hdr = []
         hdr_len = len(hdr)
         if names is None:
             # (an index column whose header is empty has no name, as pandas' unnamed_cols)
@@ -1930,7 +1997,29 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
     def new_builders():
         return ([_Builder(budget, forced_for(j), pos[j], na_f) for j in keep]
                 + ([_Builder(budget, idx_forced, idx_pos, na_f)] if leading else [])
-                + [_Builder(budget, scalar, p, na_f) for p in extra])
+                + [_Builder(budget, extra_forced(p), p, na_f) for p in extra])
+
+    def extra_forced(p):
+        # (a dropped field's dtype: the scalar dtype, or a dict's entry for its position)
+        if isinstance(dtype, dict):
+            if p not in dtype:
+                return None
+            d = _parsed_dtype(resolve_dtype(dtype[p]))
+            return STR if d == "object" else d
+        return scalar
+
+    def finish_all(bs):
+        # (a dropped field's column that Sagebrush can't build (pandas' uint64 or object) is dropped all the same)
+        out = []
+        for i, b in enumerate(bs):
+            if i < len(bs) - len(extra):
+                out.append(b.finish())
+            else:
+                try:
+                    out.append(b.finish())
+                except NotImplementedError:
+                    out.append(Column("object", []))
+        return out
 
     builders = new_builders()
     blocks = []
@@ -1974,7 +2063,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         nonlocal builders, in_block, count
         while rows:
             if in_block == block:
-                blocks.append([b.finish() for b in builders])
+                blocks.append(finish_all(builders))
                 builders = new_builders()
                 in_block = 0
             room = block - in_block
@@ -2007,7 +2096,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         if len(out) != len(oob):
             raise _unsupported("usecols positions past the labels, within the data's fields")
         raise ParserError("Defining usecols with out-of-bounds indices is not allowed. %r are out of bounds." % (out,))
-    cols = [b.finish() for b in builders]
+    cols = finish_all(builders)
     builders = None
     if blocks:
         blocks.append(cols)
@@ -2030,14 +2119,19 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         # (no columns kept: no rows either, as pandas': usecols=[] is (0, 0), an index_col's index empty)
         count = 0
         if index_col is not None:
+            # (the index's label, None for an unnamed header, and its dtype's empty column)
             if isinstance(index_col, int):
-                name = labels[index_col]
+                labels[index_col]
+                j = index_col % passed
             elif index_col in labels:
-                name = index_col
+                j = labels.index(index_col)
             else:
                 raise ValueError("Index %s invalid" % index_col)
+            icol = _empty_column(forced_for(j, False))
+            index = Index(None, name=None if j in unnamed else labels[j])
+            index._pd_col = icol
             from ._pd_frame import DataFrame
-            return DataFrame._pd_new([], Index([], dtype="object"), Index([], dtype="object", name=name))
+            return DataFrame._pd_new([], Index([], dtype="object"), index)
     if count == 0 and (leading or (usecols is None and width > passed and not no_index)):
         # (no rows read: pandas' empty frame has the labels, and no index)
         leading = 0
@@ -2092,9 +2186,9 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         if leading:
             index = _range_or_index(icol, name, False)
         else:
-            icol = _index_column(icol, not (scalar == "object" and count), na_f)
+            icol = _index_column(icol, not (scalar == "object" and count), na_f, budget)
             if cast is not None and count:
-                icol = _cast_index(icol, cast)
+                icol = _cast_index(icol, cast, budget)
             index = _range_or_index(icol, name, False)
         index._pd_budget = budget
     else:

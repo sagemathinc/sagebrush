@@ -257,3 +257,38 @@ for text in ("9223372036854775808\n18446744073709551616", "18446744073709551616\
     case("wide int64 %r" % text, lambda: col("a\n%s\n" % text, dtype="int64"))
 for text in ("9007199254740993", "9007199254740993\nNA", "9007199254740993\n1.5", "-9007199254740993", "9223372036854775807", "-0\n9007199254740993"):
     case("past 2**53 float64 %r" % text, lambda: col("a\n%s\n" % text, dtype="float64"))
+
+# a second review's findings: a BOM after a lone \r at a read's end, an index cast out of int64's range, a dict
+# dtype's position entry casting a str index, an integer beyond uint64 before a float's text, a numeric marker on a
+# boolean index, the dtype of dropped fields, usecols=[] with an index, quoted line ends around numbers, and an
+# empty input with header=0 and names
+for text, kw in (("a,b\r﻿,1,2\n", {"skiprows": [1]}), ("a,b\r﻿,1,2\n", {}), ("a,b\n﻿,1,2\n", {}), ("a,b\r﻿1,2\n", {}),
+                 ("a,b\r\n﻿1,2\n", {}), ('"a\r",b\r﻿1,2\n', {})):
+    case("bom after cr %r %r" % (text, kw), lambda: tail(Short(text, 1), dtype="str", **kw))
+for text, kw in (("a,b\n1e20,2\n", {"dtype": {-2: "int64"}}), ("a,b\n-1e20,2\n", {"dtype": {-2: "int64"}}), ("a,b\n1e18,2\n", {"dtype": {-2: "int64"}}),
+                 ("a,b\n001,2\n", {"dtype": {"a": "str", 0: "int64"}}), ("a,b\nx,2\n", {"dtype": {"a": "str", 0: "int64"}}),
+                 ("a,b\n001,2\n", {"dtype": {"a": "str", 0: "float64"}}), ("a,b\n001,2\n", {"dtype": {"a": "str", 0: "bool"}}),
+                 ("a,b\nTrue,2\n", {"dtype": {"a": "str", 0: "bool"}}), ("a,b\n1.5,2\n", {"dtype": {"a": "str", 0: "int64"}}),
+                 ("a,b\nNA,2\n", {"dtype": {"a": "str", 0: "float64"}}), ("a,b\nTrue,2\nFalse,3\n", {"na_values": [0]}),
+                 ("a,b\nTrue,2\nFalse,3\n", {"na_values": [1]}), ("a,b\nTrue,2\nNA,3\nFalse,4\n", {"na_values": [0]})):
+    case("index second %r %r" % (text, kw), lambda: res(text, index_col=0, **kw))
+for text in ("NA\n18446744073709551616\n1.5", "18446744073709551616\n1.5", "1.5\n18446744073709551616", "1.5\nNA\n18446744073709551616",
+             "9223372036854775808\n18446744073709551616\n1.5", "9223372036854775808\n1.5\n18446744073709551616"):
+    # (one beyond uint64 before a float's text is pandas' str of the texts, missing values' too: refused here)
+    if text.startswith("1.5") or text.endswith("18446744073709551616"):
+        case("beyond uint64 %r" % text, lambda: col("a\n%s\n" % text))
+    case("beyond uint64 %r int64" % text, lambda: col("a\n%s\n" % text, dtype="int64"))
+for text, kw in (("a\n1,x\n", {"dtype": {1: "float64"}}), ("a\n1,9223372036854775808\n", {}), ("a\n1,x\n", {"dtype": {"a": "float64"}}),
+                 ("a\n1,x\n", {"dtype": {0: "float64", 1: "int64"}}), ("a\n1,x\n", {"dtype": {1: "object"}})):
+    case("dropped fields %r %r" % (text, kw), lambda: res(text, index_col=False, **kw))
+for text, kw in ((",b\n1,2\n", {}), ("a,b\n1,2\n", {"nrows": 0, "dtype": {"a": "str"}}), ("a,b\n1,2\n", {"dtype": {"a": "str"}}),
+                 ("a,b\n1,2\n", {"dtype": "float64"}), ("a,b\n1,2\n", {"dtype": {0: "int64"}}), ("a,b\n1,2\n", {"index_col": "b"})):
+    kw = dict(kw)
+    kw.setdefault("index_col", 0)
+    case("usecols none index %r %r" % (text, kw), lambda: res(text, usecols=[], **kw))
+for v in ('"1\r"', '"1\n"', '"\r1"', '"1\r\n"', '"1.5\r"', '"1 \r"', '"True\r"', '"1\r2"', '"\n-1\n"', '"inf\r"'):
+    case("quoted line ends %r" % v, lambda: col("a\n%s\n" % v))
+    case("quoted line ends %r int64" % v, lambda: col("a\n%s\n" % v, dtype="int64"))
+for kw in ({"header": 0, "names": ["a", "b"], "usecols": ["a"]}, {"header": 0, "names": ["a", "b"]}, {"header": 0},
+           {"header": 1, "names": ["a"]}, {"header": 0, "names": ["a"], "index_col": 0}):
+    case("empty input %r" % (kw,), lambda: res("", **kw))

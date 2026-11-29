@@ -242,6 +242,8 @@ case("csv.below-int64", lambda: rc("a\n-9223372036854775809\n"))
 # (after an integer and a missing value too: pandas' str or object, so refused, not a float column)
 for text in ("1\nNA\n18446744073709551615", "1\nNA\n-9223372036854775809", "NA\n1\n18446744073709551615"):
     case("csv.wide-after-na %r" % text, lambda: pd.read_csv(io.StringIO("a\n%s\n" % text)))
+# (an integer beyond uint64 before a float's text: pandas' str of every text, a missing value's included)
+case("csv.beyond-uint64-before-float", lambda: rc("a\nNA\n18446744073709551616\n1.5\n"))
 case("csv.int64-beyond-2-53", lambda: rc("a\n9007199254740993\n"))
 case("csv.skip_blank_lines", lambda: rc("a\n1\n", skip_blank_lines=False))
 case("csv.engine", lambda: rc("a\n1\n", engine="python"))
