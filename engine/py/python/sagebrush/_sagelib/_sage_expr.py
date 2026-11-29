@@ -2660,12 +2660,18 @@ def _implied(kind, d):
     or neither (None)."""
     if not _ASSUMPTIONS:
         return None
-    d = d.expand()
     boxes = _var_boxes()
     # (while assumptions are active every variable is real, as Maxima's
     # domain is: assume(x > y) gives x^2 >= 0)
     for n_ in d._names():
         boxes.setdefault(n_, (-_INF, True, _INF, True))
+    # the expression as it is first: sound on its tree, and it decides
+    # (x + 1)^N > 0 without building the expansion; expanded only when that
+    # is undecided (x - x, a fact's multiple)
+    v = _iv_decides(_interval(d, boxes), kind)
+    if v is not None:
+        return v
+    d = d.expand()
     v = _iv_decides(_interval(d, boxes), kind)
     if v is not None:
         return v
