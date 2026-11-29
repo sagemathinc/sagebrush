@@ -701,7 +701,7 @@ def outer(sess, call, args):
         return _make(r.type, r.data, nx, ny, xn, yn)
 
 
-# the builtins base.py registers, by R name (each reached through base._from_mat at its first call)
+# the builtins base.py registers, by R name (each reached through base._lazy at its first call)
 ENTRIES = {
     "matrix": matrix,
     "t": t,

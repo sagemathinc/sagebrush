@@ -957,30 +957,43 @@ PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
 
-# ---------------------------------------------------------------- matrices
-# (mat.py, imported at the first call: Rill's start doesn't carry it, design §6.1's rill-more group)
+# ---------------------------------------------------------------- matrices and distributions
+# (mat.py and dist.py, each imported at its first call: Rill's start doesn't carry them, design §6.1's rill-more
+# group)
 
-def _from_mat(name):
-    """The builtin `name` of mat.py, which is imported at its first call."""
+def _lazy(module, name):
+    """The builtin `name` of mat.py or dist.py, the module imported at its first call."""
     def run(sess, call, args):
-        from .mat import ENTRIES
+        if module == "mat":
+            from .mat import ENTRIES
+        else:
+            from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
     return run
 
 
-matrix_ = _from_mat("matrix")
-t_ = _from_mat("t")
-matprod_ = _from_mat("%*%")
-crossprod_ = _from_mat("crossprod")
-tcrossprod_ = _from_mat("tcrossprod")
-cbind_ = _from_mat("cbind")
-rbind_ = _from_mat("rbind")
-solve_ = _from_mat("solve")
-det_ = _from_mat("det")
-chol_ = _from_mat("chol")
-chol2inv_ = _from_mat("chol2inv")
-diag_ = _from_mat("diag")
-outer_ = _from_mat("outer")
+matrix_ = _lazy("mat", "matrix")
+t_ = _lazy("mat", "t")
+matprod_ = _lazy("mat", "%*%")
+crossprod_ = _lazy("mat", "crossprod")
+tcrossprod_ = _lazy("mat", "tcrossprod")
+cbind_ = _lazy("mat", "cbind")
+rbind_ = _lazy("mat", "rbind")
+solve_ = _lazy("mat", "solve")
+det_ = _lazy("mat", "det")
+chol_ = _lazy("mat", "chol")
+chol2inv_ = _lazy("mat", "chol2inv")
+diag_ = _lazy("mat", "diag")
+outer_ = _lazy("mat", "outer")
+dnorm_ = _lazy("dist", "dnorm")
+pnorm_ = _lazy("dist", "pnorm")
+qnorm_ = _lazy("dist", "qnorm")
+dunif_ = _lazy("dist", "dunif")
+punif_ = _lazy("dist", "punif")
+qunif_ = _lazy("dist", "qunif")
+dexp_ = _lazy("dist", "dexp")
+pexp_ = _lazy("dist", "pexp")
+qexp_ = _lazy("dist", "qexp")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -1070,6 +1083,15 @@ FORMALS = {
     "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
     "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
+    "dnorm": Closure("x", "mean", "sd", "log", required=("x",)),
+    "pnorm": Closure("q", "mean", "sd", "lower.tail", "log.p", required=("q",)),
+    "qnorm": Closure("p", "mean", "sd", "lower.tail", "log.p", required=("p",)),
+    "dunif": Closure("x", "min", "max", "log", required=("x",)),
+    "punif": Closure("q", "min", "max", "lower.tail", "log.p", required=("q",)),
+    "qunif": Closure("p", "min", "max", "lower.tail", "log.p", required=("p",)),
+    "dexp": Closure("x", "rate", "log", required=("x",)),
+    "pexp": Closure("q", "rate", "lower.tail", "log.p", required=("q",)),
+    "qexp": Closure("p", "rate", "lower.tail", "log.p", required=("p",)),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
@@ -1133,6 +1155,15 @@ BUILTINS["chol"] = chol_
 BUILTINS["chol2inv"] = chol2inv_
 BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
+BUILTINS["dnorm"] = dnorm_
+BUILTINS["pnorm"] = pnorm_
+BUILTINS["qnorm"] = qnorm_
+BUILTINS["dunif"] = dunif_
+BUILTINS["punif"] = punif_
+BUILTINS["qunif"] = qunif_
+BUILTINS["dexp"] = dexp_
+BUILTINS["pexp"] = pexp_
+BUILTINS["qexp"] = qexp_
 # A3: factors (factors.py)
 BUILTINS["factor"] = factor
 BUILTINS["ordered"] = ordered
