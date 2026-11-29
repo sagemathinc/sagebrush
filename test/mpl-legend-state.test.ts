@@ -43,3 +43,31 @@ for xs, ys, lim in (([.85, 1], [.9, 1], True), ([0, 1], [1, 0], False), ([0, 1],
     plt.close(fig)`]);
   assert.equal(out, "upper left\nupper right\nupper left\n");
 });
+
+test("patch swatches as the patch is when the legend is made: no fill, its edge, a face changed before", () => {
+  // (matplotlib 3.11.2: a transparent swatch with a red edge; cyan with a red edge)
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+def swatch(fig):
+    g = fig._svg().split('class="sb-legend"')[1]
+    return re.search(r'width="22" height="10" fill="([^"]+)"[^>]*? stroke="([^"]+)"', g).groups()
+fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, fill=False, facecolor="blue", edgecolor="red", label="R")); ax.legend(); print(swatch(fig))
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="blue", edgecolor="red", label="R")); p.set_facecolor("cyan"); ax.legend(); p.set_facecolor("green"); print(swatch(fig))`]);
+  assert.equal(out, "('none', 'red')\n('cyan', 'red')\n");
+});
+
+test("loc='best' within a bbox_to_anchor box, counting reference lines and each bar, as matplotlib's", () => {
+  // (matplotlib 3.11.2: upper right, lower left, upper right)
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+def corner(fig):
+    s = fig._svg()
+    x, y, w, h = (float(v) for v in re.search(r'class="sb-legend"><rect x="([-\\d.]+)" y="([-\\d.]+)" width="([\\d.]+)" height="([\\d.]+)"', s).groups())
+    L, T, W, H = (float(v) for v in re.search(r'<rect x="([\\d.]+)" y="([\\d.]+)" width="([\\d.]+)" height="([\\d.]+)" fill="none"', s).groups())
+    return ("upper" if y < T + H / 3 else "lower" if y + h > T + 2 * H / 3 else "center") + " " + ("left" if x < L + W / 3 else "right" if x + w > L + 2 * W / 3 else "center")
+fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.plot([.2, .4], [.2, .2], label="L"); ax.legend(loc="best", bbox_to_anchor=(.2, .2, .6, .6)); print(corner(fig))
+fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.axhline(.965, label="L"); ax.legend(loc="best"); print(corner(fig))
+fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.bar([.06, .96], [.29, .025], width=.04, bottom=.7, label="Tall and short bars"); ax.legend(loc="best"); print(corner(fig))`]);
+  assert.equal(out, "upper right\nlower left\nupper right\n");
+});

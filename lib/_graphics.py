@@ -1754,12 +1754,29 @@ class Panel:
                 verts += [q for q in pts if q is not None]
                 if isinstance(p, Line):
                     segs += [(a, b) for a, b in zip(pts, pts[1:]) if a is not None and b is not None]
-            elif isinstance(p, (Rects, Polygon, Patches)):
+            elif isinstance(p, Rects):
+                # (each bar its own box, as matplotlib's patches)
+                for x, y, w_, h_ in p.rects:
+                    a, c = P.map(x, y, clamp=False), P.map(x + w_, y + h_, clamp=False)
+                    if a is not None and c is not None:
+                        boxes.append((min(a[0], c[0]), min(a[1], c[1]), max(a[0], c[0]), max(a[1], c[1])))
+            elif isinstance(p, (Polygon, Patches)):
                 b = p.bbox()
                 if b is not None:
                     a, c = P.map(b[0], b[2], clamp=False), P.map(b[1], b[3], clamp=False)
                     if a is not None and c is not None:
                         boxes.append((min(a[0], c[0]), min(a[1], c[1]), max(a[0], c[0]), max(a[1], c[1])))
+            elif isinstance(p, AxLine) and math.isfinite(p.value):
+                # (a reference line: a segment across its span of the axes, as matplotlib's line in axes coordinates)
+                f0, f1 = p.span
+                if p.vertical:
+                    q = P.map(p.value, P.ylo, clamp=False)
+                    if q is not None:
+                        segs.append(((q[0], P.top + P.h * (1 - f0)), (q[0], P.top + P.h * (1 - f1))))
+                else:
+                    q = P.map(P.xlo, p.value, clamp=False)
+                    if q is not None:
+                        segs.append(((P.left + P.w * f0, q[1]), (P.left + P.w * f1, q[1])))
 
         def crosses(a, b, x0, y0, x1, y1):
             # (a segment meeting the box: an end inside, or crossing one of its sides)
@@ -1811,13 +1828,19 @@ class Panel:
         anchor = o.get("legend_anchor")
         if anchor is not None and not isinstance(loc, tuple):
             # (bbox_to_anchor: the legend's loc corner or side at that point, or within that box (x, y, width,
-            # height), in axes fractions, borderaxespad inside it, as matplotlib's; outside the axes as well)
+            # height), in axes fractions, borderaxespad inside it, as matplotlib's; outside the axes as well; 'best'
+            # scored within that box)
             bx, bw = P.left + anchor[0] * P.w, (anchor[2] * P.w if len(anchor) == 4 else 0.0)
             bh = anchor[3] * P.h if len(anchor) == 4 else 0.0
             by = P.top + (1 - anchor[1]) * P.h - bh
             pad = o.get("legend_pad", 0.5 * 10 * 100 / 72)
-            lx = bx + pad if "left" in loc else bx + bw - w - pad if "right" in loc else bx + (bw - w) / 2
-            ly = by + pad if "upper" in loc else by + bh - h - pad if "lower" in loc else by + (bh - h) / 2
+
+            def place_in(loc):
+                return (bx + pad if "left" in loc else bx + bw - w - pad if "right" in loc else bx + (bw - w) / 2,
+                        by + pad if "upper" in loc else by + bh - h - pad if "lower" in loc else by + (bh - h) / 2)
+            if loc == "best":
+                loc = self._best_legend_loc(P, place_in, w, h)
+            lx, ly = place_in(loc)
         elif isinstance(loc, tuple):  # (its lower left corner at axes fractions)
             lx, ly = P.left + loc[0] * P.w, P.top + (1 - loc[1]) * P.h - h
         else:
@@ -1853,10 +1876,12 @@ class Panel:
             elif p.kind == "points":
                 out.append(_marker(p.options.get("marker", "o"), lx + 18, cy, 3.5, to_color(p.options.get("color"), "#1f77b4")))
             else:
-                ec = to_color(p.options.get("legend_edge"))  # (a swatch's outline, if its entry asks for one)
+                # (a swatch's outline, if its entry asks for one or the patch has an edge; a patch not filled, none)
+                ec = to_color(p.options.get("legend_edge") or (p.options.get("edgecolor") if p.kind == "polygon" else None))
+                fc = "none" if p.kind == "polygon" and p.options.get("fill") is False else c
                 out.append('<rect x="%s" y="%s" width="22" height="10" fill="%s"%s%s/>' % (
-                    _fmt(lx + 7), _fmt(cy - 5), c, ' fill-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else "",
-                    ' stroke="%s" stroke-width="1"' % _esc(ec) if ec else ""))
+                    _fmt(lx + 7), _fmt(cy - 5), fc, ' fill-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else "",
+                    ' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt(p.options.get("thickness", 1))) if ec else ""))
             out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="11">%s</text>' % (_fmt(lx + 35), _fmt(cy), mk.svg(s, 11) if mk else _rich(s)))
         out.append("</g>")
         return "".join(out)

@@ -1,7 +1,7 @@
 # matplotlib's legends as matplotlib's (the Codex audit B90, items 13, 24 and 25): a legend() call refused (a bad loc
 # or bbox_to_anchor) leaving the legend there was; the Legend legend() returns and get_legend() gives (its texts and
 # title as Text objects, set_title, set_visible, remove, legend_handles), plt.legend() too; a polygon fill() made or a
-# patch as a handle.  test/mpl-oracle.json records what CPython with matplotlib prints (test/mpl_oracle_gen.py),
+# patch as a handle; each Legend keeping its own state.  test/mpl-oracle.json records what CPython with matplotlib prints (test/mpl_oracle_gen.py),
 # which test/mpl-legend-state.test.ts compares Sagebrush's with.
 import warnings
 import matplotlib.pyplot as plt
@@ -75,3 +75,34 @@ r("patch handle given", rect2)
 def pltleg():
     plt.figure(); plt.plot([0, 1], label="a"); leg = plt.legend(); return type(leg).__name__, texts(leg)
 r("plt.legend", pltleg)
+
+
+# a refused call leaving the legend where it was; a replaced Legend changing only itself; the same Text and handle
+# objects each time; remove() of a replaced Legend; cla()
+class Bad:
+    def __str__(self): raise ValueError("no title")
+def refused():
+    fig, ax = plt.subplots(); ax.plot([0, 1], label="a"); leg = ax.legend(loc="upper right", bbox_to_anchor=(.25, .25))
+    try: ax.legend(title=Bad())
+    except ValueError as e: print("  error:", e)
+    cur = ax.get_legend()
+    return cur is leg, texts(cur), cur.get_title().get_text()
+r("refused title keeps legend", refused)
+def replaced():
+    fig, ax = plt.subplots(); ax.plot([0, 1], label="a")
+    old = ax.legend(["old"]); new = ax.legend(["new"], title="New")
+    old.get_texts()[0].set_text("edited"); old.set_title("Edited"); old.set_visible(False)
+    cur = ax.get_legend()
+    return cur is new, texts(cur), cur.get_title().get_text(), cur.get_visible(), texts(old), old.get_title().get_text(), old.get_visible()
+r("replaced legend", replaced)
+def same():
+    fig, ax = plt.subplots(); ax.plot([0, 1], label="a"); leg = ax.legend()
+    return leg.get_texts()[0] is leg.get_texts()[0], leg.get_title() is leg.get_title(), leg.legend_handles[0] is leg.legend_handles[0]
+r("same objects", same)
+def removed_old():
+    fig, ax = plt.subplots(); ax.plot([0, 1], label="a"); old = ax.legend(["old"]); new = ax.legend(["new"]); old.remove()
+    return ax.get_legend() is new
+r("removing a replaced legend", removed_old)
+def cla():
+    fig, ax = plt.subplots(); ax.plot([0, 1], label="a"); ax.legend(); ax.cla(); return ax.get_legend()
+r("cla", cla)

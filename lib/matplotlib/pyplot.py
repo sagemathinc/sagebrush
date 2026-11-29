@@ -1300,32 +1300,19 @@ class Axes:
                 loc = _LEGEND_LOCS[loc]
             else:
                 raise ValueError("loc must be string, coordinate tuple, or an integer 0-10, not %r" % (loc,))
-        if anchor is not None:
-            self._opts["legend_anchor"] = tuple(anchor)
-        else:
-            self._opts.pop("legend_anchor", None)
-        if pad is not None:
-            self._opts["legend_pad"] = float(pad) * 10 * PT  # (in font sizes: the legend's 10 points)
-        else:
-            self._opts.pop("legend_pad", None)
-        if title is not None:
-            self._opts["legend_title"] = str(title)
-        else:
-            self._opts.pop("legend_title", None)
-        self._opts["legend"] = True
+        # (every value made before the Axes changes: a title whose str() fails leaves the legend there was)
+        title = None if title is None else str(title)
+        pad = None if pad is None else float(pad) * 10 * PT  # (in font sizes: the legend's 10 points)
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
-        self._opts["legend_entries"] = [(_snapshot(p), s) for p, s in entries]
-        if loc is not None:
-            self._opts["legend_loc"] = loc
-        else:
-            self._opts.pop("legend_loc", None)
         from matplotlib.legend import Legend
-        leg = self.__dict__["_legend_obj"] = Legend(self)
+        leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
+                     None if anchor is None else tuple(anchor), pad)
+        self.__dict__["_legend_obj"] = leg
         return leg
 
     def get_legend(self):
         """The Legend legend() made, or None."""
-        return self.__dict__.get("_legend_obj") if self._opts.get("legend_entries") is not None else None
+        return self.__dict__.get("_legend_obj")
 
     def set_aspect(self, aspect, **kw):
         """'auto', 'equal' or a number; adjustable= 'box' (the default) or 'datalim'."""
@@ -1365,6 +1352,7 @@ class Axes:
 
     def cla(self):
         self._prims, self._opts, self._ci, self._pi = [], {}, 0, 0
+        self.__dict__.pop("_legend_obj", None)
         # (a shared axis keeps its sharing, as matplotlib's: an Axes that
         # joined another takes that one's view again; the one the others
         # joined puts the view of them all back to (0, 1), autoscaled again
@@ -1456,6 +1444,9 @@ class Axes:
         for k, v in self._style.items():
             if not k.startswith("_"):
                 o.setdefault(k, v)
+        leg = self.__dict__.get("_legend_obj")
+        if leg is not None:
+            o.update(leg._options())
         if o.get("legend") is None:
             o["legend"] = False  # matplotlib shows a legend only when asked
         prims = [p for p in self._prims if not p.options.get("hidden")]

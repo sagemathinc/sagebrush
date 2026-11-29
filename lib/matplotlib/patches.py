@@ -45,26 +45,48 @@ class Patch:
     def set_label(self, s):
         self._label = s
 
+    def _drawn(self):
+        # (the shape add_patch drew, whose options the setters change too: the patch as drawn, as matplotlib's)
+        return getattr(self, "_prim", None)
+
     def set_facecolor(self, c):
         self._face = c
+        if self._drawn() is not None and c is not None:
+            from _graphics import to_color
+            self._drawn().options["color"] = to_color(c)
 
     def set_edgecolor(self, c):
         self._edge = c
+        if self._drawn() is not None:
+            from _graphics import to_color
+            o = self._drawn().options
+            if c is None:
+                o.pop("edgecolor", None)
+            else:
+                o["edgecolor"] = to_color(c)
+                o.setdefault("thickness", float(self._lw) if self._lw is not None else 1.0)
 
     def set_color(self, c):
-        self._face = self._edge = c
+        self.set_facecolor(c)
+        self.set_edgecolor(c)
 
     def set_alpha(self, a):
         self._alpha = a
+        if self._drawn() is not None:
+            self._drawn().options["alpha"] = a
 
     def set_fill(self, b):
         self._fill = bool(b)
+        if self._drawn() is not None:
+            self._drawn().options["fill"] = bool(b)
 
     def get_fill(self):
         return self._fill
 
     def set_linewidth(self, w):
         self._lw = w
+        if self._drawn() is not None and self._drawn().options.get("edgecolor") is not None:
+            self._drawn().options["thickness"] = float(w)
 
 
 class Rectangle(Patch):
