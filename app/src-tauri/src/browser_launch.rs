@@ -127,7 +127,8 @@ pub fn with_fds(cmd: &mut std::process::Command, pair: PipePair) {
     use std::os::fd::AsRawFd;
     use std::os::unix::process::CommandExt;
     // (the highest descriptor number this process may hold, read here, before the fork: the system's own per-process
-    //  limit, min of the soft RLIMIT_NOFILE and the kernel's maximum on macOS)
+    //  limit, min of the soft RLIMIT_NOFILE and the kernel's maximum on macOS.  The app never lowers RLIMIT_NOFILE, so
+    //  no descriptor it holds is numbered at or above this)
     // SAFETY: getdtablesize takes nothing and returns a number.
     let table = unsafe { libc::getdtablesize() };
     // SAFETY: the closure runs in the forked child before exec; it calls only fcntl and dup2, which are

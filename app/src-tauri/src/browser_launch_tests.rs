@@ -82,7 +82,9 @@ enum Setup {
     Collide(i32, i32),
     /// The caller's descriptors churned (many opened and closed) between with_fds and spawn.
     Churn,
-    /// The parent holds a file and a connected TCP socket without close-on-exec (as non-std code may) when it spawns.
+    /// The parent holds a file and a connected TCP socket without close-on-exec (as non-std code may) when it spawns:
+    /// the socket on the table's last number in the parent, and on fd 5 in the child (put there before with_fds runs),
+    /// so both ends of the sweep's range are seen.
     Leak,
 }
 
@@ -95,16 +97,19 @@ fn inheritable(fd: &impl std::os::fd::AsRawFd) {
 
 /// A child's view of its fds 3 and 4, proved through the intended ends: a marker sent on the parent's end of fd 3 must
 /// come back, changed, on the parent's end of fd 4 (so the child's 3 and 4 are the pair, not reused numbers); then the
-/// descriptors above 4 it holds (/dev/fd), and whether its fd 4 alone kept the pipe's write end open: the child closes
+/// descriptors above 4 it holds (/dev/fd: 5 to 32, and the table's last number), and whether its fd 4 alone kept the pipe's write end open: the child closes
 /// 4, then waits 3 s; the parent must see EOF within 2 s.  Returns (the listing, the echo, EOF in time).
 #[cfg(unix)]
 fn child_view(setup: Setup) -> (String, String, bool) {
     use std::io::{Read, Write};
     use std::os::fd::AsRawFd;
     use std::os::unix::process::CommandExt;
-    let (chrome, sidecar) = debugging_pipes().unwrap();
+    let (mut chrome, sidecar) = debugging_pipes().unwrap();
+    // SAFETY: getdtablesize takes nothing and returns a number.
+    let last = unsafe { libc::getdtablesize() } - 1;
     let mut cmd = std::process::Command::new("/bin/sh");
-    cmd.args(["-c", "read l <&3; printf 'echo:%s;' \"$l\" >&4; for f in 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32; do [ -e /dev/fd/$f ] && printf '%s ' $f; done >&2; exec 4>&-; sleep 3"]);
+    cmd.env("LAST", last.to_string());
+    cmd.args(["-c", "read l <&3; printf 'echo:%s;' \"$l\" >&4; for f in 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 $LAST; do [ -e /dev/fd/$f ] && printf '%s ' $f; done >&2; exec 4>&-; sleep 3"]);
     cmd.stderr(std::process::Stdio::piped());
     let mut _leaked: Vec<Box<dyn std::any::Any>> = Vec::new();
     match setup {
@@ -125,13 +130,35 @@ fn child_view(setup: Setup) -> (String, String, bool) {
         }
         Setup::Plain => with_fds(&mut cmd, chrome),
         Setup::Leak => {
-            with_fds(&mut cmd, chrome);
+            use std::os::fd::FromRawFd;
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let sock = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
             let file = std::fs::File::open("/dev/null").unwrap();
             inheritable(&sock);
             inheritable(&file);
-            _leaked = vec![Box::new(listener), Box::new(sock), Box::new(file)];
+            // (the socket again on the table's last number, a number nothing else in this process uses; dup2 leaves it
+            //  inheritable)
+            // SAFETY: dup2 onto a free number; the new descriptor is owned by `high` from here.
+            let high = unsafe {
+                assert_eq!(libc::dup2(sock.as_raw_fd(), last), last);
+                std::os::fd::OwnedFd::from_raw_fd(last)
+            };
+            // (the pair's ends moved to 64 and up, so neither can be fd 5, which the child's first step overwrites)
+            let up = |fd: &std::os::fd::OwnedFd| {
+                // SAFETY: F_DUPFD_CLOEXEC on a descriptor we own; the new one is owned by the result.
+                let n = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 64) };
+                assert!(n >= 64);
+                unsafe { std::os::fd::OwnedFd::from_raw_fd(n) }
+            };
+            chrome = PipePair { child_fd3: up(&chrome.child_fd3), child_fd4: up(&chrome.child_fd4) };
+            // (in the child, before with_fds's step: the socket onto fd 5, inheritable)
+            let raw = sock.as_raw_fd();
+            // SAFETY: test-only, in the child before exec: dup2 only.
+            unsafe {
+                cmd.pre_exec(move || if libc::dup2(raw, 5) < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) });
+            }
+            with_fds(&mut cmd, chrome);
+            _leaked = vec![Box::new(listener), Box::new(sock), Box::new(file), Box::new(high)];
         }
         Setup::Churn => {
             with_fds(&mut cmd, chrome);
@@ -218,16 +245,28 @@ fn a_child_inherits_no_descriptor_the_parent_left_open_across_exec() {
     let (plain, _, _) = child_view(Setup::Plain);
     let (seen, echo, eof) = child_view(Setup::Leak);
     assert_eq!(echo, "ok");
-    assert_eq!(seen, plain, "the parent's inheritable file and socket aren't in the child");
+    assert_eq!(seen, plain, "the parent's inheritable file and socket aren't in the child, on fd 5 or the last number");
     assert!(eof);
-    // (the control: a plain spawn, no with_fds, does inherit them, so the row above can fail)
+    // (the control: without with_fds the same socket, on fd 5 and on the table's last number, is inherited, so the row
+    //  above can fail at either end of the sweep's range)
+    use std::os::fd::{AsRawFd, FromRawFd};
+    use std::os::unix::process::CommandExt;
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let sock = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    inheritable(&sock);
-    use std::os::fd::AsRawFd;
-    let n = sock.as_raw_fd();
-    let ok = std::process::Command::new("/bin/sh").args(["-c", &format!("[ -e /dev/fd/{n} ]")]).status().unwrap().success();
-    assert!(ok, "without with_fds the socket on fd {n} is inherited");
+    // SAFETY: getdtablesize, then dup2 onto the free last number, owned by `_high` from here.
+    let last = unsafe { libc::getdtablesize() } - 1;
+    let _high = unsafe {
+        assert_eq!(libc::dup2(sock.as_raw_fd(), last), last);
+        std::os::fd::OwnedFd::from_raw_fd(last)
+    };
+    let raw = sock.as_raw_fd();
+    let mut cmd = std::process::Command::new("/bin/sh");
+    cmd.args(["-c", &format!("[ -e /dev/fd/5 ] && [ -e /dev/fd/{last} ]")]);
+    // SAFETY: test-only, in the child before exec: dup2 only.
+    unsafe {
+        cmd.pre_exec(move || if libc::dup2(raw, 5) < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) });
+    }
+    assert!(cmd.status().unwrap().success(), "without with_fds the socket on fd 5 and fd {last} is inherited");
 }
 
 #[cfg(target_os = "macos")]
