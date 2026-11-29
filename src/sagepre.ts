@@ -6,6 +6,8 @@
 //
 //   [a..b], [a,b..c], (a..b)   ellipsis_range(a,Ellipsis,b), ellipsis_iter(...)
 //   100r, 1.5r                 raw Python literals: 100, 1.5
+//   2j, 1e-400j                ComplexNumber(0, '2'), ComplexNumber(0, '1e-400')
+//   2jr, 2rj                   a raw Python complex literal: 2j
 //   1.5, 2e3                   RealNumber('1.5'), RealNumber('2e3')
 //   12.factor()                (12).factor()
 //   R.0                        R.gen(0)
@@ -213,15 +215,18 @@ export function parseEllipsis(code: string): string {
 
 // A number not preceded by an identifier character (of any script: xʹ2 is a
 // name) or a dot.
-const NUM = /(?<![\p{L}\p{N}\p{Mn}_.\0])((?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([rRjJ]?)(?![\p{L}\p{N}_])/gu;
+const NUM = /(?<![\p{L}\p{N}\p{Mn}_.\0])((?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([jJ][rR]|[rR][jJ]|[rRjJ]|)(?![\p{L}\p{N}_])/gu;
 
 /** Numeric literals: raw suffixes, reals as RealNumber, 12.factor(). */
 export function preparseNumbers(code: string): string {
-  // 12.factor() -> (12).factor(), but not 1.e5 or 1.5
-  code = code.replace(/(?<![\p{L}\p{N}\p{Mn}_.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)/gu, "($1).");
+  // 12.factor() -> (12).factor(), but not 1.e5, 1.5 or 3.j
+  code = code.replace(/(?<![\p{L}\p{N}\p{Mn}_.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)(?![jJ][rR]?(?![\p{L}\p{N}_]))/gu, "($1).");
   return code.replace(NUM, (all, num: string, suffix: string) => {
     if (suffix === "r" || suffix === "R") return num; // a raw Python literal
-    if (suffix) return all; // complex: Python's
+    if (suffix.length === 2) return num + "j"; // 2jr: a raw Python complex
+    // (an imaginary literal is Sage's, as its preparser makes it: not a Python complex, which rounds 1e-400j to 0 and
+    // 1e400j to infj before Sage sees it)
+    if (suffix) return `ComplexNumber(0, '${num}')`;
     if (/^0[xXoObB]/.test(num)) return all;
     if (/[.eE]/.test(num)) return `RealNumber('${num.replace(/_/g, "")}')`;
     return num;
@@ -231,13 +236,23 @@ export function preparseNumbers(code: string): string {
 // (names as Python allows them: letters of any script, e.g. the reactive
 // notebook's page-order scoping renames K to Kʹ2)
 const GENS = /^(\s*)([\p{L}_][\p{L}\p{N}_]*)\.<\s*([\p{L}_][\p{L}\p{N}_\s,]*)>\s*=\s*(.+?)\s*$/u;
-function generators(line: string): string {
+function generators(line: string, lits?: string[]): string {
+  // (a comment after the declaration stays after it: P.<t> = QQ[]  # c; it
+  // was part of the constructor, which then took no names)
+  const hash = commentStart(line, lits);
+  if (hash < 0) return generatorsCode(line);
+  const code = line.slice(0, hash).trimEnd();
+  const out = generatorsCode(code);
+  return out === code ? line : out + line.slice(hash);
+}
+
+function generatorsCode(line: string): string {
   const m = GENS.exec(line);
   if (!m) {
     // (a declaration after other statements on the line, as Sage allows:
     // z = 1; R.<t> = PolynomialRing(QQ))
     const cut = line.includes(".<") ? topLevelSemicolon(line) : -1;
-    return cut < 0 ? line : line.slice(0, cut + 1) + " " + generators(line.slice(cut + 1).trimStart());
+    return cut < 0 ? line : line.slice(0, cut + 1) + " " + generatorsCode(line.slice(cut + 1).trimStart());
   }
   const [, indent, name, gens, all] = m;
   const names = gens.split(",").map((g) => g.trim()).filter(Boolean);
@@ -247,7 +262,7 @@ function generators(line: string): string {
   const tuple = `(${names.map((n) => `'${shown(n)}'`).join(", ")},)`;
   const cut = topLevelSemicolon(all);
   // (and the following statements: R.<x> = QQ[]; S.<y> = QQ[])
-  const rest = cut < 0 ? "" : "; " + generators(all.slice(cut + 1).trimStart());
+  const rest = cut < 0 ? "" : "; " + generatorsCode(all.slice(cut + 1).trimStart());
   let rhs = (cut < 0 ? all : all.slice(0, cut)).trimEnd();
   if (rhs.endsWith("[[]]")) rhs = rhs.slice(0, -4) + `[[${names.map((n) => `'${shown(n)}'`).join(", ")}]]`;
   else if (rhs.endsWith("[]")) rhs = rhs.slice(0, -2) + `[${tuple}]`;
@@ -299,7 +314,15 @@ function topLevelSemicolon(s: string): number {
 const CALC = /^(\s*)([\p{L}_][\p{L}\p{N}_]*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$/u;
 function calculus(line: string, lits?: string[]): string {
   const m = CALC.exec(line);
-  if (!m) return line;
+  if (!m) {
+    // (a definition after other statements on the line, as Sage allows:
+    // z = 1; f(t) = t^2)
+    const cut = topLevelSemicolon(line);
+    if (cut < 0) return line;
+    const tail = line.slice(cut + 1).trimStart();
+    const out = calculus(tail, lits);
+    return out === tail ? line : line.slice(0, cut + 1) + " " + out;
+  }
   const [, indent, f, args, rhs] = m;
   const vars = args.split(",").map((v) => v.trim());
   if (!vars.every((v) => /^[\p{L}_][\p{L}\p{N}_]*$/u.test(v))) return line;
@@ -327,7 +350,7 @@ export function preparse(source: string): string {
   if (!/\.\.|\d|\.<|\)\s*=(?!=)/.test(source)) return source;
   const [code, lits] = stripLiterals(source);
   let L = expression(code);
-  L = L.split("\n").map((line) => calculus(generators(line), lits)).join("\n");
+  L = L.split("\n").map((line) => calculus(generators(line, lits), lits)).join("\n");
   // f-strings: their fields are code (prefix letters stay before the placeholder)
   return L.replace(/([rRbBuUfF]*)\0(\d+)\0/g, (_, prefix: string, k: string) =>
     prefix + (/[fF]/.test(prefix) ? preparseFString(lits[+k], (c) => expression(stripLiterals(c)[0]) === c ? c : restore(expression(stripLiterals(c)[0]), stripLiterals(c)[1])) : lits[+k]));

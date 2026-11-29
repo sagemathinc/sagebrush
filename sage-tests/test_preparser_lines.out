@@ -1,0 +1,26 @@
+t t t^2 + 1
+Univariate Polynomial Ring in u over Rational Field u^3
+Multivariate Polynomial Ring in a, b over Finite Field of size 5 a*b + 1
+Power Series Ring in s over Rational Field 1 - s + s^2 - s^3 + s^4 - s^5 + s^6 - s^7 + s^8 - s^9 + s^10 - s^11 + s^12 - s^13 + s^14 - s^15 + s^16 - s^17 + s^18 - s^19 + O(s^20)
+Multivariate Polynomial Ring in x0, x1 over Integer Ring x0 + x1
+Univariate Polynomial Ring in v over Rational Field Univariate Polynomial Ring in w over Finite Field of size 2 (using GF2X) v + 1 w + 1
+10
+7
+1 Univariate Polynomial Ring in t2 over Rational Field t2^2
+2 9 t |--> t^2
+13 Univariate Polynomial Ring in c over Finite Field of size 7 c^7
+5
+5
+Univariate Polynomial Ring in e over Rational Field e
+[1, 2] 3
+Univariate Polynomial Ring in α over Rational Field α^2
+Univariate Polynomial Ring in t3 over Rational Field t3^2
+9 θ |--> θ^2
+Multivariate Polynomial Ring in β, γ over Finite Field of size 3 β*γ
+3
+2.00000000000000*I 2.00000000000000*I 1.50000000000000*I 0.500000000000000*I 3.00000000000000*I 2000.00000000000*I 10.0000000000000*I
+True Complex Field with 53 bits of precision 4.00000000000000 -4.00000000000000 1.00000000000000 + 2.00000000000000*I 0.500000000000000 + 1.50000000000000*I
+1.0000000000000000000000000001*I Complex Field with 99 bits of precision
+Complex Field with 139 bits of precision Complex Field with 53 bits of precision
+1.00000000000000 + 2.00000000000000*I Complex Field with 100 bits of precision
+2j <class 'complex'> 2j 2j (1+1.5j)

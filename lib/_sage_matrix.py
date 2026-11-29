@@ -4315,7 +4315,42 @@ class ComplexNumber(complex):
         1.00000000000000 + 2.00000000000000*I
         sage: z * z, z.abs(), z.real(), z.imag()
         (-3.00000000000000 + 4.00000000000000*I, 2.23606797749979, 1.00000000000000, 2.00000000000000)
+
+    Called as Sage's ComplexNumber(real, imag), which the preparser makes of an imaginary literal (2j is
+    ComplexNumber(0, '2')): a part given as a string sets the precision, max(min_prec, floor(3.32192 * its length))
+    bits, as Sage's::
+
+        sage: ComplexNumber(0, '2'), ComplexNumber(1, 2), 2j, 1.5j + 1/2
+        (2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, 2.00000000000000*I, 0.500000000000000 + 1.50000000000000*I)
+        sage: z = 1.0000000000000000000000000001j; z, z.parent()
+        (1.0000000000000000000000000001*I, Complex Field with 99 bits of precision)
+        sage: (2j).norm(), 2jr
+        (4.00000000000000, 2j)
+        sage: 1e400j  # sagebrush only (Sage: 1.00000000000000e400*I)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: CC(1.00000000000000e400): complex numbers beyond the range of doubles are not available in sagebrush yet
     """
+
+    def __new__(cls, real=0, imag=None, min_prec=53):
+        if not (isinstance(real, str) or isinstance(imag, str)):
+            return complex.__new__(cls, real) if imag is None else complex.__new__(cls, real, imag)
+        import _sage_real
+        prec = max([int(min_prec)] + [int(len(x) * 3.32192) for x in (real, imag) if isinstance(x, str)])
+        R = _sage_real.RealField(prec)
+        part = lambda x: R(x.replace("_", "")) if isinstance(x, str) else R(x)
+        return _sage_real.ComplexField(prec)(part(real), part(0 if imag is None else imag))
+
+    def norm(self):
+        """The norm, real^2 + imag^2, as Sage's.
+
+        EXAMPLES::
+
+            sage: CC(3, 4).norm()
+            25.0000000000000
+        """
+        z = complex(self)
+        return _sa().RealNumber(z.real * z.real + z.imag * z.imag)
 
     def _latex_(self):
         """As Sage's latex() of an element of CC: i for I, an exponent as a power of ten, an infinity \\infty.

@@ -9,6 +9,8 @@ literals are Sage Integers, so 2/3 is exact).
 
     [a..b], [a,b..c], (a..b)   ellipsis_range(a,Ellipsis,b), ellipsis_iter(...)
     100r, 1.5r                 raw Python literals: 100, 1.5
+    2j, 1e-400j                ComplexNumber(0, '2'), ComplexNumber(0, '1e-400')
+    2jr, 2rj                   a raw Python complex literal: 2j
     7, 0x1f                    Integer(7), Integer(0x1f)
     1.5, 2e3                   RealNumber('1.5'), RealNumber('2e3')
     a^b, a^^b                  a**b, a ^ b (xor)
@@ -117,19 +119,23 @@ def _ellipsis(code):
 
 
 # a number not preceded by an identifier character, a dot or a placeholder
-_NUM = re.compile(r"(?<![\w.\0])((?:0[xXoObB][0-9a-fA-F_]+)|(?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([rRjJ]?)(?!\w)")
+_NUM = re.compile(r"(?<![\w.\0])((?:0[xXoObB][0-9a-fA-F_]+)|(?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([jJ][rR]|[rR][jJ]|[rRjJ]|)(?!\w)")
 
 
 def _numbers(code):
-    # 12.factor() -> (12).factor(), but not 1.e5 or 1.5
-    code = re.sub(r"(?<![\w.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)", r"(\1).", code)
+    # 12.factor() -> (12).factor(), but not 1.e5, 1.5 or 3.j
+    code = re.sub(r"(?<![\w.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)(?![jJ][rR]?(?!\w))", r"(\1).", code)
 
     def num(m):
         lit, suffix = m.group(1), m.group(2)
         if suffix in ("r", "R"):
             return lit
+        if len(suffix) == 2:
+            return lit + "j"  # 2jr: a raw Python complex
         if suffix:
-            return m.group(0)  # complex: Python's
+            # (an imaginary literal is Sage's, as its preparser makes it: not a Python complex, which rounds 1e-400j to 0
+            # and 1e400j to infj before Sage sees it; a hex, octal or binary one stays, as Python refuses it)
+            return m.group(0) if re.match(r"0[xXoObB]", lit) else "ComplexNumber(0, '%s')" % lit
         if re.match(r"0[xXoObB]", lit):
             return "Integer(%s)" % lit
         if re.search(r"[.eE]", lit):
@@ -143,7 +149,8 @@ def _powers(code):
     return code.replace("^^", "\1").replace("^", "**").replace("\1", "^")
 
 
-_GENS = re.compile(r"^(\s*)([A-Za-z_]\w*)\.<\s*([A-Za-z_][\w\s,]*)>\s*=\s*(.+?)\s*$")
+# (names as Python allows them: letters of any script, P.<α> = QQ[])
+_GENS = re.compile(r"^(\s*)([^\W\d]\w*)\.<\s*([^\W\d][\w\s,]*)>\s*=\s*(.+?)\s*$")
 
 
 def _top_semicolon(s):
@@ -158,10 +165,31 @@ def _top_semicolon(s):
     return -1
 
 
-def _generators(line):
+def _trailing_comment(line, lits):
+    # (the line without its comment, and the comment: a placeholder of a literal starting with '#', last on the line)
+    c = re.search(r"\s*(\0(\d+)\0)\s*$", line)
+    if c and lits and lits[int(c.group(2))].startswith("#"):
+        return line[:c.start()], c.group(1)
+    return line, ""
+
+
+def _generators(line, lits=()):
+    # (a comment after the declaration stays after it: P.<t> = QQ[]  # c)
+    code, comment = _trailing_comment(line, lits)
+    out = _generators_code(code)
+    return line if out == code else out + comment
+
+
+def _generators_code(line):
     m = _GENS.match(line)
     if not m:
-        return line
+        # (a declaration after other statements on the line, as Sage allows: z = 1; P.<t> = QQ[])
+        cut = _top_semicolon(line) if ".<" in line else -1
+        if cut < 0:
+            return line
+        tail = line[cut + 1:].lstrip()
+        out = _generators_code(tail)
+        return line if out == tail else line[:cut + 1] + " " + out
     indent, name, gens, rhs_all = m.groups()
     names = [g.strip() for g in gens.split(",") if g.strip()]
     tup = "(%s,)" % ", ".join("'%s'" % g for g in names)
@@ -179,20 +207,26 @@ def _generators(line):
         rhs = rhs[:-1] + ", names=%s)" % tup
     if rest:
         # the following statements: R.<x> = QQ[]; S.<y> = QQ[]
-        rest = "; " + _generators(rest[1:].lstrip())
+        rest = "; " + _generators_code(rest[1:].lstrip())
     return "%s%s = %s; (%s,) = %s._first_ngens(%d)%s" % (indent, name, rhs, ", ".join(names), name, len(names), rest)
 
 
-_CALC = re.compile(r"^(\s*)([A-Za-z_]\w*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$")
+_CALC = re.compile(r"^(\s*)([^\W\d]\w*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$")
 
 
 def _calculus(line, lits=()):
     m = _CALC.match(line)
     if not m:
-        return line
+        # (a definition after other statements on the line, as Sage allows: z = 1; f(t) = t^2)
+        cut = _top_semicolon(line)
+        if cut < 0:
+            return line
+        tail = line[cut + 1:].lstrip()
+        out = _calculus(tail, lits)
+        return line if out == tail else line[:cut + 1] + " " + out
     indent, f, args, expr = m.groups()
     vs = [v.strip() for v in args.split(",")]
-    if not all(re.match(r"^[A-Za-z_]\w*$", v) for v in vs):
+    if not all(re.match(r"^[^\W\d]\w*$", v) for v in vs):
         return line
     # f(x) = x^2  # a comment: the comment stays after the definition
     comment = ""
@@ -252,7 +286,7 @@ def preparse(source):
     """Sage source to Python source (for `from sagebrush.sage import *`)."""
     code, lits = _strip(source)
     code = _expression(code)
-    code = "\n".join(_calculus(_generators(line), lits) for line in code.split("\n"))
+    code = "\n".join(_calculus(_generators(line, lits), lits) for line in code.split("\n"))
 
     def lit(m):
         prefix, k = m.group(1), int(m.group(2))
