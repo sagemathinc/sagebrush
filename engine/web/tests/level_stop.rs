@@ -24,7 +24,7 @@ fn level_sized_work_stops_promptly() {
     let p1 = P1List::new(5040);
     let (total, coarse) = (hooks::total(), hooks::coarse());
     hooks::reset();
-    assert_eq!(p1.len(), 16128, "psi(5040)");
+    assert_eq!(p1.len(), 13824, "psi(5040)");
     assert_eq!((total, coarse), (steps.div_ceil(1024), steps.div_ceil(65536)));
     sagebrush_interrupt::request();
     let r = catch(|| P1List::new(5040).len());
