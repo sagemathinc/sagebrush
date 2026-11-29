@@ -542,7 +542,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         // by anyone, gives another digest, which this doesn't approve)
         const sh = gate.shipped?.();
         if (sh && digest && !mayRun(digest)) {
-          if (shippedDigest?.doc !== sh) shippedDigest = { doc: sh, digest: await codeDigest(withPreviews(sh, codeOrder(sh), byPage), sh, sh.mode ?? "python", sh.seed ?? SEED) };
+          // (as the board shows it: cleaned, as every document it shows is)
+          if (shippedDigest?.doc !== sh) { const c = cleanDoc(sh); shippedDigest = { doc: sh, digest: await codeDigest(withPreviews(c, codeOrder(c), byPage), c, c.mode ?? "python", c.seed ?? SEED) }; }
           if (shippedDigest.digest === digest && approve(digest)) gate.approved?.();
         }
         const prev = await before;
