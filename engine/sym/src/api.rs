@@ -46,6 +46,32 @@ pub fn parse_int(t: &str) -> Option<BigInt> {
     Some(n)
 }
 
+/// A RealField(p) or ComplexField(p) number's wire form, out of line: enc and
+/// Dec::expr recurse once per level of the expression, and their frames stay
+/// as small as before these numbers (a 2000-deep sqrt chain fits the wasm stack).
+#[inline(never)]
+fn enc_mp(n: &Num, s: &mut String) {
+    match n {
+        Num::Mp(x) => {
+            let _ = write!(s, "m{};", x.wire());
+        }
+        Num::Mpc(x) => {
+            let _ = write!(s, "w{};", x.wire());
+        }
+        _ => unreachable!(),
+    }
+}
+
+/// The number of an 'm' or 'w' wire form, out of line (as enc_mp).
+#[inline(never)]
+fn dec_mp(c: u8, h: &str) -> Num {
+    if c == b'm' {
+        Num::mp(crate::mpnum::Mp::from_wire(h).unwrap_or_else(|| bad()))
+    } else {
+        Num::mpc(crate::mpnum::Mpc::from_wire(h).unwrap_or_else(|| bad()))
+    }
+}
+
 fn enc(e: &Expr, s: &mut String) {
     match &e.kind {
         Kind::Num(Num::Exact(a, b)) => {
@@ -76,14 +102,9 @@ fn enc(e: &Expr, s: &mut String) {
                 let _ = write!(s, "h{:x},{:x};", a.to_bits(), b.to_bits());
             }
         },
-        // m: a real of RealField(p), p != 53 (mpnum's wire form)
-        Kind::Num(Num::Mp(x)) => {
-            let _ = write!(s, "m{};", x.wire());
-        }
-        // w: a number of ComplexField(p), p != 53 (its parts' wire forms)
-        Kind::Num(Num::Mpc(x)) => {
-            let _ = write!(s, "w{};", x.wire());
-        }
+        // m: a real of RealField(p), p != 53 (mpnum's wire form); w: a number
+        // of ComplexField(p), p != 53 (its parts' wire forms)
+        Kind::Num(n @ (Num::Mp(_) | Num::Mpc(_))) => enc_mp(n, s),
         Kind::Sym(n) => {
             let _ = write!(s, "s{}:{}", n.len(), n);
         }
@@ -252,13 +273,9 @@ impl<'a> Dec<'a> {
                 let k = if c == b'g' { crate::num::Fk::CC } else { crate::num::Fk::CDF };
                 raw(Kind::Num(Num::Float(p(a), p(b), k)))
             }
-            b'm' => {
+            c @ (b'm' | b'w') => {
                 let h = self.until(b';');
-                raw(Kind::Num(Num::mp(crate::mpnum::Mp::from_wire(h).unwrap_or_else(|| bad()))))
-            }
-            b'w' => {
-                let h = self.until(b';');
-                raw(Kind::Num(Num::mpc(crate::mpnum::Mpc::from_wire(h).unwrap_or_else(|| bad()))))
+                raw(Kind::Num(dec_mp(c, h)))
             }
             b's' => raw(Kind::Sym(self.name().into())),
             b'c' => raw(Kind::Const(match self.next() {
