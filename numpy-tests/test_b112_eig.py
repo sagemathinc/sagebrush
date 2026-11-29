@@ -45,6 +45,11 @@ for e in range(-300, 301, 20):
         w, v = L.eigh(A)
         r = np.max(np.abs(A @ v - v * w)) / np.max(np.abs(A))
         print("eigh", e, " ".join(f(z / s) for z in w), bool(r < 1e-12), " ".join(f(z / s) for z in L.eigvalsh(A)))
+# above the range, always scaled: unscaled, this one came back finite and wrong (+-8e307)
+A = np.array([[8e307, 1e308], [1e308, -8e307]])
+w, v = L.eigh(A)
+print("eigh 8e307", [f(x) for x in w], [f(x) for x in L.eigvalsh(A)], bool(np.max(np.abs(A @ v - v * w)) / 1e308 < 1e-15),
+      sorted(f(z.real) for z in L.eigvals(A)))
 for s in (1e308, 1.7e308, 5e-324, 1e-310):
     print("eigh edge", s, L.eigh(np.array([[0, s], [s, 0]])).eigenvalues.tolist(), L.eigvalsh(np.array([[0.0, s], [s, 0]])).tolist())
 # a matrix above the range that needs no scaling keeps its small eigenvalues (dgeev's scaling gives 1.1 * 2^-510 or 0)
@@ -102,6 +107,16 @@ A[1, 1:3] = -2.0 ** -1022
 A[2, 2] = 2
 chk("svd 2^-1022", A)
 chk("svd 2^-1022 T", A.T.copy())
+A = np.eye(16, 15, k=-1)
+A[0, 0] = 1
+A[1, :3] = 2.0 ** -536
+A[2, 2] = 2
+chk("svd 2^-536", A)
+chk("svd 2^-536 T", A.T.copy())
+# with a block beside it: Sagebrush keeps 1e-310 (dlasv2); NumPy's dbdsdc gives 1e-310 or 0 by platform
+s = L.svd(np.array([[1e-310, 0, 0], [1e-310, 1, 0], [0, 0, 2]]), compute_uv=False)
+print("svd block", s[:2].tolist(), s[2] == 0 or abs(s[2] / 1e-310 - 1) < 1e-6)
+chk("svd block", np.array([[1e-310, 0, 0], [1e-310, 1, 0], [0, 0, 2]]))
 # a small singular value of a two-column matrix to its relative accuracy (dlasv2), not 0 or its absolute error
 for A in ([[1e-310, 0], [1e-310, 1]], [[1e-17, 0], [1e-17, 1]], [[1, 1e-17], [0, 1e-17]], [[1e-310, 1], [0, 0]], [[2, 3], [1e-300, 1e-300]],
           [[1e-310, 0], [1e-310, 1], [0, 0], [0, 0], [0, 0]], [[1, 1e-20], [1, -1e-20]], [[1e-30, 1], [0, 1e-30]], [[1e-310, 1e-310], [0, 1]]):
@@ -157,6 +172,16 @@ for A in ([[nan]], [[inf]], [[-inf]], [[1.0, nan], [0, 1]], [[inf, 0], [0, 1]], 
     r = run("rank nonfinite", lambda: L.matrix_rank(A))
     if r is not None:
         print("rank", r)
+# U and Vh of an Inf: permutations (dbdsqr's sort of the scaled diagonal) when the Infs are on the diagonal, NaN for
+# an Inf off it (where NumPy's are wholly NaN); pinv follows (0 or NaN)
+for A in ([[inf]], [[inf], [0]], [[inf, 0]], [[inf], [0], [0], [0], [0]], [[0, 0, 0], [0, inf, 0], [0, 0, inf]], [[1, 0, 0], [0, inf, 0], [0, 0, 1]],
+          [[inf, 0, 0, 0], [0, inf, 0, 0]], [[inf, 1], [1, 1]], [[0, inf], [0, 1]], [[1, 1], [1, inf]], [[inf, inf], [1, 1]], [[1, 2], [3, inf], [5, 6]],
+          [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, inf, 0], [0, 0, 0, 1]]):
+    A = np.array(A, float)
+    for fm in (True, False):
+        u, s, vh = L.svd(A, full_matrices=fm)
+        print("svd inf", A.tolist(), fm, s.tolist(), u.tolist(), vh.tolist())
+    print("pinv inf", L.pinv(A).tolist())
 run("cond 1-d", lambda: L.cond(np.array([1.0])))
 for p in (None, -2):
     run("cond 1-d", lambda: L.cond(np.array([1.0]), p))

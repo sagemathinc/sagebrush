@@ -337,12 +337,12 @@ def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
 
 
 def _svd_nonfinite(a, full_matrices, compute_uv):
-    """svd of a stack with a NaN or an Inf somewhere, as NumPy 2.5.1's: a NaN
-    anywhere is LinAlgError("SVD did not converge") (dgesdd refuses it); a
-    matrix with an Inf and no NaN has every singular value NaN (dgesdd scales
-    it by 0: Inf * 0), and no error. Its U and Vh are LAPACK's arithmetic on
-    that NaN matrix; here they are the identity's columns, as NumPy's are for
-    [[inf]] and diag(inf, 1) (so pinv gives 0 and matrix_rank 0, as there)."""
+    """svd of a stack with a NaN or an Inf, as NumPy 2.5.1's: a NaN is
+    LinAlgError (dgesdd refuses it). A matrix with an Inf and no NaN has NaN
+    singular values: dgesdd scales it by 0, NaN at each Inf, 0 elsewhere.
+    Infs on the diagonal only: U and Vh permutations, dbdsqr's sort of that
+    diagonal (NaN compares false; 1 x 1: U = -1, NaN's sign bit on x86);
+    elsewhere they are NaN (NumPy's are NaN, or partly)."""
     if _np.isnan(a).any():
         raise LinAlgError("SVD did not converge")
 
@@ -354,7 +354,20 @@ def _svd_nonfinite(a, full_matrices, compute_uv):
         s = _np.full(k, _np.nan)
         if not compute_uv:
             return s
-        return (_np.eye(r, r if full_matrices else k), s, _np.eye(c if full_matrices else k, c))
+        u, v = _np.eye(r), _np.eye(c)
+        if (~_np.isfinite(m) & ~_np.eye(r, c, dtype=bool)).any():
+            u[:], v[:] = _np.nan, _np.nan
+        elif k == 1:
+            u[0, 0] = -1.0
+        else:
+            z = _np.isfinite(_np.diagonal(m)).tolist()
+            p = list(range(k))
+            for i in range(k - 1):
+                j = max([0] + [j for j in range(1, k - i) if z[0] and z[j]])
+                e = k - 1 - i
+                z[j], z[e], p[j], p[e] = z[e], z[j], p[e], p[j]
+            u[:, :k], v[:k] = u[:, p], v[p]
+        return (u if full_matrices else u[:, :k], s, v if full_matrices else v[:k])
     r = _stacked(one, a)
     return r if not compute_uv else SVDResult(*r)
 

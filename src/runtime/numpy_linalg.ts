@@ -72,11 +72,9 @@ function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number
   return { sign: L.sign, d: L.lu, s: n + 1 };
 }
 
-// (the last LinAlgError raised here: rangeScaled retries a solve that raised it, and only it)
-let lastLinAlgError: unknown = null;
 function linalgError(msg: string): never {
   const E = (globalThis as any).__npLinAlgError;
-  if (E) throw (lastLinAlgError = Obj.markRaised(Obj.callObj(E, [msg])));
+  if (E) throw Obj.markRaised(Obj.callObj(E, [msg]));
   return raise(T.ValueError, msg);
 }
 
@@ -132,34 +130,25 @@ function ldexp(x: number, k: number): number {
   return x;
 }
 
-// LAPACK's scaling of a matrix into a safe range around an eigen solver (dgeev, dsyevd), with solve(A) the solver
-// and finite(r) whether its result r is finite. When the largest |entry| is finite, nonzero and below lo, A is
-// scaled up by 2^k bringing it into [lo, 2 lo) (exact; LAPACK's dlascl brings it to lo); above hi, A is solved as
-// it is first, and scaled down by 2^k bringing that entry into [hi, 2 hi) only when that solve overflows (a
-// non-finite result, or a LinAlgError): scaling down pushes small entries below the normal range, and a matrix
-// that needs no scaling keeps what master gave it (diag(1.1 * 2^1023, 2^-510) its 2^-510; dgeev's scaling gives
-// 1.1 * 2^-510, and 2^-515 would be 0: B112 review). Returns [r, k]; the caller scales r's eigenvalues by 2^-k.
-function rangeScaled<R>(A: Float64Array, lo: number, hi: number, solve: (A: Float64Array) => R, finite: (r: R) => boolean): [R, number] {
+// LAPACK's scaling of a matrix into a safe range before an eigen solver (dgeev, dsyevd): when the largest |entry|
+// is finite, nonzero and outside [lo, hi] (powers of two), A is scaled in place by 2^k bringing it into [lo, 2 lo)
+// or [hi, 2 hi), and k is returned (the caller scales the eigenvalues by 2^-k); else 0, and nothing is scaled. As
+// dlascl brings it to the edge, but by a power of two: exact (but for entries pushed below the normal range), and
+// never further than dlascl's factor, so nothing LAPACK keeps is lost (diag(1.1 * 2^1023, 2^-510) keeps 2^-510).
+// Always, when outside: a matrix solved unscaled can come back finite and wrong ([[8e307, 1e308], [1e308, -8e307]]
+// gave +-8e307 for +-1.28e308: B112 review).
+function rangeScale(A: Float64Array, lo: number, hi: number): number {
   let big = 0;
   for (let i = 0; i < A.length; i++) {
     const a = Math.abs(A[i]);
     if (a > big) big = a;
-    else if (a !== a) return [solve(A), 0];
+    else if (a !== a) return 0;
   }
-  if (big === 0 || big === Infinity || (big >= lo && big <= hi)) return [solve(A), 0];
-  if (big > hi) {
-    try {
-      const r = solve(Float64Array.from(A));
-      if (finite(r)) return [r, 0];
-    } catch (e) {
-      if (e !== lastLinAlgError) throw e;
-    }
-  }
+  if (big === 0 || big === Infinity || (big >= lo && big <= hi)) return 0;
   const k = big > hi ? ilogb(hi) - ilogb(big) : ilogb(lo) - ilogb(big);
   for (let i = 0; i < A.length; i++) A[i] = ldexp(A[i], k);
-  return [solve(A), k];
+  return k;
 }
-const allFinite = (...xs: ArrayLike<number>[]) => xs.every((x) => { for (let i = 0; i < x.length; i++) if (x[i] - x[i] !== 0) return false; return true; });
 
 // Euclidean norm of x[off + i*stride], i < n, scaled to avoid overflow (as dnrm2).
 function nrm2(x: Float64Array, off: number, n: number, stride: number): number {
@@ -1120,6 +1109,36 @@ function eigNormalize(n: number, d: number[], e: number[], V: number[][]): [Floa
 // SingularValueDecomposition (public domain).  Returns U's columns, S, V's columns.
 const SUBNORMAL = 2 ** -1022;
 
+// Whether the kernel's SVD [U's columns, S, V's columns] of the m x n A (row-major) holds: A x = U (S (V^T x)) for two
+// fixed vectors x, to 2^-30 |S| |x|_1 (O(m n), against the SVD's O(m n^2)). The kernel forms its reflections as this
+// file did before the subnormal-norm ones; subnormals that arise only in the bidiagonalization (entries of 2^-536:
+// 2.414 became 2.337, B112 review) give a non-orthogonal reflection and a wrong SVD, which fails this, and then the
+// code below runs. A NaN or an Inf in A: the kernel's result as it was.
+function svdHolds(A: Float64Array, m: number, n: number, [U, S, V]: [Float64Array[], Float64Array, Float64Array[]]): boolean {
+  let smax = 0;
+  for (let i = 0; i < A.length; i++) if (A[i] - A[i] !== 0) return true;
+  for (let j = 0; j < n; j++) smax = Math.max(smax, Math.abs(S[j]));
+  const y = new Float64Array(m), t = new Float64Array(n);
+  for (let probe = 0; probe < 2; probe++) {
+    let x1 = 0;
+    const x = Float64Array.from({ length: n }, (_, j) => { const v = probe ? Math.cos(1 + 3 * j) : 1 / (1 + j); x1 += Math.abs(v); return v; });
+    for (let j = 0; j < n; j++) {
+      let d = 0;
+      for (let i = 0; i < n; i++) d += V[j][i] * x[i];
+      t[j] = d * S[j];
+    }
+    y.fill(0);
+    for (let j = 0; j < n; j++) { const c = U[j], tj = t[j]; if (tj !== 0) for (let i = 0; i < m; i++) y[i] += c[i] * tj; }
+    const tol = 2 ** -30 * smax * x1;
+    for (let i = 0; i < m; i++) {
+      let ax = 0;
+      for (let j = 0; j < n; j++) ax += A[i * n + j] * x[j];
+      if (!(Math.abs(ax - y[i]) <= tol)) return false;
+    }
+  }
+  return true;
+}
+
 // LAPACK's dlasv2: the SVD of the upper triangular [[f, g], [0, h]]: [ssmin, ssmax, snr, csr, snl, csl], with
 // [[csl, snl], [-snl, csl]] [[f, g], [0, h]] [[csr, -snr], [snr, csr]] = diag(ssmax, ssmin), |ssmax| >= |ssmin|,
 // each singular value to high relative accuracy
@@ -1189,7 +1208,7 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
   for (let i = 0; i < Ain.length && !sub; i++) { const x = Math.abs(Ain[i]); sub = x !== 0 && x < 2 ** -960; }
   const r = sub ? null : wasmSVD(Ain, m, n);
   if (r === "noconv") linalgError("SVD did not converge");
-  if (r) return r;
+  if (r && svdHolds(Ain, m, n, r)) return r;
   const A: Float64Array[] = [];
   for (let i = 0; i < m; i++) A.push(Ain.slice(i * n, i * n + n));
   const nu = Math.min(m, n);
@@ -1294,26 +1313,6 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     V[k][k] = 1;
   }
   const pp = p - 1, eps = 2 ** -52, tiny = 2 ** -966;
-  // (two columns: the 2 x 2 bidiagonal [[s0, e0], [0, s1]] whose diagonal entry the tests below would set to 0 (below
-  // eps |e0|) is done by LAPACK's dlasv2 instead, as dbdsqr does a 2 x 2, keeping that singular value to its
-  // relative accuracy: [[1e-310, 0], [1e-310, 1]] gave 0 for 1e-310 (B112 review). Other matrices are unchanged)
-  if (n === 2 && p === 2 && e[0] !== 0 && !(Math.abs(e[0]) <= tiny + eps * (Math.abs(s[0]) + Math.abs(s[1]))) &&
-      ((s[0] !== 0 && Math.abs(s[0]) <= tiny + eps * Math.abs(e[0])) || (s[1] !== 0 && Math.abs(s[1]) <= tiny + eps * Math.abs(e[0])))) {
-    const [ssmin, ssmax, snr, csr, snl, csl] = dlasv2(s[0], e[0], s[1]);
-    for (let i = 0; i < m; i++) {
-      const u0 = U[i][0], u1 = U[i][1];
-      U[i][0] = csl * u0 + snl * u1;
-      U[i][1] = -snl * u0 + csl * u1;
-    }
-    for (let i = 0; i < n; i++) {
-      const v0 = V[i][0], v1 = V[i][1];
-      V[i][0] = csr * v0 + snr * v1;
-      V[i][1] = -snr * v0 + csr * v1;
-    }
-    s[0] = ssmax;
-    s[1] = ssmin;
-    e[0] = 0;
-  }
   let iter = 0;
   while (p > 0) {
     let k: number, kase: number;
@@ -1322,6 +1321,33 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
       if (Math.abs(e[k]) <= tiny + eps * (Math.abs(s[k]) + Math.abs(s[k + 1]))) {
         e[k] = 0;
         break;
+      }
+    }
+    // (a 2 x 2 block [[s0, e0], [0, s1]] at the end whose nonzero diagonal entry the test below would set to 0 (below
+    // eps |e0|) is done by LAPACK's dlasv2, as dbdsqr does a 2 x 2: that singular value keeps its relative accuracy
+    // ([[1e-310, 0], [1e-310, 1]] gave 0 for 1e-310, with a third column too: B112 review). Where the WebAssembly
+    // kernel could run instead (m n^2 >= 2000), only below the test's absolute part (2^-966), so that matrices it
+    // gives the same bits for still get them)
+    if (k === p - 3 && p >= 2) {
+      const j = p - 2, ej = Math.abs(e[j]);
+      const tj = ej + (j !== k + 1 ? Math.abs(e[j - 1]) : 0), tj1 = Math.abs(e[p - 1]) + ej;
+      const lost = (x: number, t: number) => x !== 0 && Math.abs(x) <= tiny + eps * t && (m * n * n < 2000 || Math.abs(x) <= tiny);
+      if (lost(s[j], tj) || lost(s[j + 1], tj1)) {
+        const [ssmin, ssmax, snr, csr, snl, csl] = dlasv2(s[j], e[j], s[j + 1]);
+        for (let i = 0; i < m; i++) {
+          const u0 = U[i][j], u1 = U[i][j + 1];
+          U[i][j] = csl * u0 + snl * u1;
+          U[i][j + 1] = -snl * u0 + csl * u1;
+        }
+        for (let i = 0; i < n; i++) {
+          const v0 = V[i][j], v1 = V[i][j + 1];
+          V[i][j] = csr * v0 + snr * v1;
+          V[i][j + 1] = -snr * v0 + csr * v1;
+        }
+        s[j] = ssmax;
+        s[j + 1] = ssmin;
+        e[j] = 0;
+        continue;
       }
     }
     if (k === p - 2) kase = 4;
@@ -1734,8 +1760,8 @@ newBuiltinModule("_nplinalg", (m) => {
     }
     // (scaled into a safe range, as dsyevd: max|a| outside [sqrt(safmin/eps), its inverse] = [2^-485, 2^485], and the
     // eigenvalues scaled back: [[0, 1e308], [1e308, 0]] gave -inf: B112)
-    const solve = (M: Float64Array): [Float64Array, Float64Array] => (n ? symEig(M, n) : [new Float64Array(0), new Float64Array(0)]);
-    const [[w, v], k] = finite ? rangeScaled(S, 2 ** -485, 2 ** 485, solve, (r) => allFinite(r[0], r[1])) : [solve(S), 0];
+    const k = finite ? rangeScale(S, 2 ** -485, 2 ** 485) : 0;
+    const [w, v] = n ? symEig(S, n) : [new Float64Array(0), new Float64Array(0)];
     if (k) for (let i = 0; i < n; i++) w[i] = ldexp(w[i], -k);
     return tuple([out(w, [n]), out(v, [n, n])]);
   });
@@ -1750,7 +1776,8 @@ newBuiltinModule("_nplinalg", (m) => {
     // (scaled into a safe range, as dgeev: max|a| outside [sqrt(safmin)/eps, its inverse] = [2^-459, 2^459], and the
     // eigenvalues scaled back; the eigenvectors, normalized, are unchanged. Without it the iteration underflowed
     // (1e-200 i gave 0) or overflowed (1e200 i gave inf i): B112)
-    const [[wr, wi, vecs], k] = rangeScaled(A, 2 ** -459, 2 ** 459, (M) => genEig(M, n, nobalance === true), (r) => allFinite(...r));
+    const k = rangeScale(A, 2 ** -459, 2 ** 459);
+    const [wr, wi, vecs] = genEig(A, n, nobalance === true);
     const cplx = wi.some((v) => v !== 0);
     if (k) for (let i = 0; i < n; i++) {
       wr[i] = ldexp(wr[i], -k);
