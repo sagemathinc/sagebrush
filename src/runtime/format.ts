@@ -236,6 +236,9 @@ export function formatExp(x: number, p: number, upper = false, alt = false): str
 
 function formatGeneral(x: number, p: number, upper: boolean, alt: boolean, noneType: boolean): string {
   if (p === 0) p = 1;
+  // (a double's exact decimal expansion has at most 767 significant digits: past 800, without '#', the digits
+  // beyond are zeros that are dropped, and the notation is the same, so a huge precision costs nothing)
+  if (!alt && p > 800) p = 800;
   const [, k] = sciDigits(x, p - 1);
   let s: string;
   // (the omitted type switches to exponent notation one digit sooner than 'g', as CPython's ADD_DOT_0: at k >= p - 1)
@@ -524,6 +527,10 @@ interface Spec {
 
 // (a run of decimal digits, Unicode ones too (CPython's Py_UNICODE_TODECIMAL), as its value: each digit's value is
 // its distance from the start of its run of ten)
+// (Unicode 16's decimal digits, CPython 3.14's: the engine's, but for Unicode 17's U+11DE0..U+11DE9, as types.ts's ND)
+const ND_ONE = "(?![\\u{11DE0}-\\u{11DE9}])\\p{Nd}";
+export const ND_RUN = new RegExp(`^(?:${ND_ONE})+$`, "u");
+
 export function decimalValue(ds: string): number {
   return Number(decimalInt(ds));
 }
@@ -545,8 +552,9 @@ export function decimalInt(ds: string): any {
 // (tn: the type named in an invalid spec's error, as CPython 3.14's; the grouping checked against the
 // presentation type, or the object's default one, as its parse_internal_render_format_spec checks it: ',' with
 // decimal and float types only, '_' with those and b, o, x, X)
+const SPEC = new RegExp(`^(?:(.)?([<>=^]))?([-+ ])?(z)?(#)?(0)?((?:${ND_ONE})+)?([,_])?(?:\\.((?:${ND_ONE})*)([,_])?)?([bcdeEfFgGnosxX%])?$`, "su");
 function parseSpec(spec: string, tn: string): Spec {
-  const m = /^(?:(.)?([<>=^]))?([-+ ])?(z)?(#)?(0)?(\p{Nd}+)?([,_])?(?:\.(\p{Nd}*)([,_])?)?([bcdeEfFgGnosxX%])?$/su.exec(spec);
+  const m = SPEC.exec(spec);
   if (m === null) raise(T.ValueError, `Invalid format specifier '${spec}' for object of type '${tn}'`);
   if (m[9] === "" && m[10] === undefined) raise(T.ValueError, "Format specifier missing precision");
   const t = m[11] ?? (tn === "str" ? "s" : tn === "int" || tn === "bool" ? "d" : "");
@@ -666,6 +674,8 @@ function floatBody(x: number, s: Spec, tn: string, complex = false): [boolean, s
   const a = Math.abs(x);
   const p = s.precision;
   if (!(complex ? "eEfFgGn" : "eEfFgGn%").includes(s.type)) raise(T.ValueError, `Unknown format code '${s.type}' for object of type '${tn}'`);
+  // (CPython 3.14.10's: a precision past INT_MAX - 1024 refused, before anything is allocated)
+  if (p > 2147482623) raise(T.ValueError, "precision too big");
   let body: string;
   if (!Number.isFinite(a)) {
     body = a !== a ? "nan" : "inf";
@@ -789,7 +799,7 @@ export function format(v: any, spec: string): string {
 // The builtin format(v, spec): format()'s result, but a __format__'s str subclass result kept as returned (str's own
 // __format__ returns a str subclass's instance itself where it pads and cuts nothing, as CPython's)
 export function formatObj(v: any, spec: any): any {
-  if (typeof v === "object" && v !== null && !(v instanceof FloatBox) && !isPyInt(v)) {
+  if ((typeof v === "object" || typeof v === "function") && v !== null && !(v instanceof FloatBox) && !isPyInt(v)) {
     const f = lookupSpecial(v, "__format__");
     if (f !== undefined) {
       const r = f(v, spec);
@@ -808,7 +818,10 @@ export function fcat(...parts: any[]): string {
 
 // ascii(x): repr(x), its non-ASCII code points escaped
 export function ascii(x: any): string {
-  return repr(x).replace(/[^\x00-\x7f]/gu, (c) => {
+  return asciiEscape(repr(x));
+}
+function asciiEscape(s: string): string {
+  return s.replace(/[^\x00-\x7f]/gu, (c) => {
     const n = c.codePointAt(0)!;
     return n <= 0xff ? "\\x" + n.toString(16).padStart(2, "0") : n <= 0xffff ? "\\u" + n.toString(16).padStart(4, "0") : "\\U" + n.toString(16).padStart(8, "0");
   });
@@ -816,12 +829,32 @@ export function ascii(x: any): string {
 
 // (an f-string's field: its format result, a str subclass's instance kept as the builtin format() keeps it, which an
 // f-string of that one field gives, as CPython's FORMAT_WITH_SPEC; fcat joins the payloads)
-export function fmt(v: any, conv: string | null, spec: string): any {
-  if (conv === "r") v = repr(v);
-  else if (conv === "s") v = str(v);
-  else if (conv === "a") v = ascii(v);
+export function fmt(v: any, conv: string | null, spec: any): any {
+  if (conv !== null) v = convert(v, conv);
   else if (spec === "" && typeof v === "string") return v;
-  return conv === null ? formatObj(v, spec) : format(v, spec);
+  return formatObj(v, spec);
+}
+
+// A replacement field's conversion, as CPython's do_conversion: !r and !s their hook's result as returned (a str
+// subclass's instance kept, so its own __format__ formats it), !a that result if it is all ASCII, else the escaped
+// text; a builtin value's as repr(), str() and ascii() give it
+export function convert(v: any, conv: string): any {
+  if (conv !== "r" && conv !== "s" && conv !== "a") raise(T.ValueError, `Unknown conversion specifier ${conv}`);
+  if ((typeof v === "object" || typeof v === "function") && v !== null && !(v instanceof FloatBox) && !(v instanceof StrLayout && conv === "s")) {
+    // (object's own __str__ is the repr, its result as returned; only a hook a class defines can return a str
+    // subclass's instance: a builtin type's is repr()'s and str()'s, which know its forms)
+    const t = typeOf(v);
+    const name = conv === "s" && lookupType(t, "__str__") !== lookupType(T.object, "__str__") ? "__str__" : "__repr__";
+    const hook = lookupType(t, name);
+    const f = hook === undefined || hook === null || (typeof hook === "function" && hook.$builtinMethod === true) ? undefined : lookupSpecial(v, name);
+    if (f !== undefined) {
+      const r = f(v);
+      if (r instanceof StrLayout) return conv === "a" && /[^\x00-\x7f]/.test(r.$v as string) ? asciiEscape(r.$v as string) : r;
+      if (typeof r !== "string") raise(T.TypeError, `${name} returned non-string (type ${typeName(r)})`);
+      return conv === "a" ? asciiEscape(r) : r;
+    }
+  }
+  return conv === "r" ? repr(v) : conv === "s" ? str(v) : ascii(v);
 }
 
 // ------------------------------------------------------------------ str % args

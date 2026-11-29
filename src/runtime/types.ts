@@ -14,7 +14,7 @@ import {
 import * as O from "./ops";
 import * as UC from "./unicodecs";
 import * as AC from "./argconv";
-import { repr, str, ascii, decimalInt, formatObj, defaultRepr, dictRepr, setRepr, format, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
+import { repr, str, ascii, decimalInt, formatObj, convert, ND_RUN, defaultRepr, dictRepr, setRepr, format, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
 export function method(cls: PyType, name: string, f: any, s: Signature | null = null) {
@@ -1761,7 +1761,15 @@ method(int, "__int__", exactInt);
 method(int, "__float__", (x: any) => O.mkfloat(O.fv(x)!));
 method(int, "__repr__", (x: any) => repr(unbox(x)));
 method(int, "__hash__", (x: any) => O.hashExact(unbox(x)));
-method(int, "__format__", (x: any, spec: string) => format(x, spec));
+// (an int subclass's instance given directly, int.__format__(I(7), ''): str(self), its own __str__, as CPython's
+// empty spec; else by its value; a spec not a str is CPython's TypeError)
+function numberFormat(x: any, spec: any): string {
+  const sp = unbox(spec);
+  if (typeof sp !== "string") raise(T.TypeError, `__format__() argument must be str, not ${typeName(spec)}`);
+  return x instanceof PrimBox && sp === "" ? str(x) : format(unbox(x), sp);
+}
+method(int, "__format__", (x: any, spec: any) => numberFormat(x, spec));
+int.$dict.get("__format__").$keepsBox = true;
 method(int, "is_integer", () => true);
 method(int, "as_integer_ratio", (x: any) => tuple([x, 1]));
 // (to_bytes and from_bytes: byteorder a str, "little" or "big", as
@@ -1896,7 +1904,9 @@ method(float, "__floor__", (x: any) => intCall(Math.floor(O.fv(x)!)));
 method(float, "__ceil__", (x: any) => intCall(Math.ceil(O.fv(x)!)));
 method(float, "__repr__", (x: any) => floatRepr(O.fv(x)!));
 method(float, "__hash__", (x: any) => O.hashExact(unbox(x))); // (a subclass's __hash__ calling float.__hash__(self) recursed)
-method(float, "__format__", (x: any, spec: string) => format(x, spec));
+// (likewise a float subclass's instance)
+method(float, "__format__", (x: any, spec: any) => numberFormat(x, spec));
+float.$dict.get("__format__").$keepsBox = true;
 method(float, "as_integer_ratio", (x: any) => {
   let v = O.fv(x)!;
   if (!Number.isFinite(v)) raise(v !== v ? T.ValueError : T.OverflowError, `cannot convert ${v !== v ? "NaN" : "Infinity"} to integer ratio`);
@@ -2494,7 +2504,7 @@ export function strFormat(s: string, args: any[] | null, kw: any): any {
     if (first === "") {
       if (auto < 0) raise(T.ValueError, "cannot switch from manual field specification to automatic field numbering");
       first = auto++;
-    } else if (/^\p{Nd}+$/u.test(first)) {
+    } else if (ND_RUN.test(first)) {
       if (auto > 0) raise(T.ValueError, "cannot switch from automatic field numbering to manual field specification");
       auto = -1;
       first = decimalInt(first);
@@ -2517,7 +2527,7 @@ export function strFormat(s: string, args: any[] | null, kw: any): any {
       }
       const b = /^\[([^\]]+)\]/.exec(rest);
       if (!b) raise(T.ValueError, "Only '.' or '[' may follow ']' in format field specifier");
-      v = O.getitem(v, /^\p{Nd}+$/u.test(b[1]) ? decimalInt(b[1]) : b[1]);
+      v = O.getitem(v, ND_RUN.test(b[1]) ? decimalInt(b[1]) : b[1]);
       rest = rest.slice(b[0].length);
     }
     return v;
@@ -2563,18 +2573,20 @@ export function strFormat(s: string, args: any[] | null, kw: any): any {
           if (after < field.length && field[after] !== ":") raise(T.ValueError, "expected ':' after conversion specifier");
           spec = field.slice(after + 1);
         } else if (field[k] === ":") spec = field.slice(k + 1);
+        // (as CPython's output_markup: the lookup, then the conversion, then the nested spec)
         let v = lookup(field.slice(0, k));
+        if (conv !== "") v = convert(v, conv);
         if (spec.includes("{")) {
           if (depth >= 1) raise(T.ValueError, "Max string recursion exceeded");
           spec = expand(spec, depth + 1);
         }
-        if (conv === "r") v = repr(v);
-        else if (conv === "a") v = ascii(v);
-        else if (conv === "s") v = str(v);
-        else if (conv !== "") raise(T.ValueError, `Unknown conversion specifier ${conv}`);
-        // (a format string that is one field alone gives that field's result, a str subclass's instance kept, as
-        // CPython's writer hands back the one string it was given)
-        if (depth === 0 && i === 0 && j === t.length) return formatObj(v, spec);
+        // (the last piece, with nothing written before it, and itself not empty: that field's result, a str
+        // subclass's instance kept, as CPython's writer hands back the one string it was given)
+        if (depth === 0 && j === t.length && r === "") {
+          const o = formatObj(v, spec);
+          if ((typeof o === "string" ? o : o.$v) !== "") return o;
+          return "";
+        }
         // (a field's ends are seams: no lone surrogates joined)
         seams.push(r.length);
         r += format(v, spec);

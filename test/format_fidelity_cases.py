@@ -162,3 +162,140 @@ import string
 show("Formatter {:#}", lambda: string.Formatter().format("{:#}", 1e20))
 show("Formatter {:0=5,}", lambda: string.Formatter().format("{:0=5,}", 42))
 show("Formatter TagI", lambda: string.Formatter().format("{}", TagI(1)))
+# the lookup, then the conversion, then the nested spec (each a user callback, in CPython's order)
+calls = []
+
+
+class Loud:
+    def __init__(self, name):
+        self.name = name
+
+    def __str__(self):
+        calls.append("str " + self.name)
+        return self.name
+
+    def __format__(self, spec):
+        calls.append("format " + self.name + " " + spec)
+        return format(self.name, spec)
+
+
+show("'{0!q:{missing}}'.format(1)", lambda: "{0!q:{missing}}".format(1))
+show("'{0!s:{1}}'.format(Loud('a'), Loud('3'))", lambda: ("{0!s:{1}}".format(Loud("a"), Loud("3")), calls[:]))
+calls.clear()
+show("'{0:{1}}'.format(Loud('a'), Loud('3'))", lambda: ("{0:{1}}".format(Loud("a"), Loud("3")), calls[:]))
+# Unicode 16's digits only, CPython 3.14's; a precision past a C int
+for s in ("\U00011de5", "\U00011de0", "\U00016d75", ".\U00011de1f"):
+    show(f"format(1, {s!a})", lambda: format(1, s))
+    show(f"'{{0[{s!a}]}}'.format", lambda: ("{0[" + s + "]}").format({s: "key"}))
+for s in (".2147483648g", ".2147483648f", ".2147483648", ".9223372036854775807e", ".٢١٤٧٤٨٣٦٤٨g"):
+    fm(1.0, s)
+    fm(1, s)
+    fm(1j, s)
+fm(1.0, ".2147483647g")
+fm(1.0, ".2147482624g")
+fm(1.0, ".2147482623g")
+
+
+# the writer's boundaries: the last piece with nothing written before, itself not empty
+class Text(str):
+    pass
+
+
+class Fx:
+    def __init__(self, r):
+        self.r = r
+
+    def __repr__(self):
+        return "Fx(%r)" % (self.r,)
+
+    def __format__(self, spec):
+        return self.r
+
+
+for f, args in (("{}{}", ("", Fx(Text("x")))), ("{}", (Fx(Text("")),)), ("{}{}", (Fx(Text("x")), "")), ("{}{}", (Fx(Text("")), Fx(Text("y")))),
+                ("x{}", (Fx(Text("y")),)), ("{}x", (Fx(Text("y")),)), ("{}{}{}", ("", "", Fx(Text("z")))), ("{{}}{}", (Fx(Text("w")),))):
+    show(f"{f!r}.format{args!r}", lambda: f.format(*args))
+
+
+class Meta(type):
+    def __format__(cls, spec):
+        return Text("meta " + spec)
+
+
+class WithMeta(metaclass=Meta):
+    pass
+
+
+show("format(WithMeta, 'q')", lambda: format(WithMeta, "q"))
+show("format(WithMeta)", lambda: format(WithMeta))
+
+
+class Width:
+    def __format__(self, spec):
+        return Text(">4")
+
+
+show("f'{\"x\"!s:{Width()}}'", lambda: f"{'x'!s:{Width()}}")
+show("f'{\"x\"!r:{Width()}}'", lambda: f"{'x'!r:{Width()}}")
+show("f'{\"x\"!a:{Width()}}'", lambda: f"{'x'!a:{Width()}}")
+show("f'{\"x\":{Width()}}'", lambda: f"{'x':{Width()}}")
+show("'{0!s:{1}}'.format('x', Width())", lambda: "{0!s:{1}}".format("x", Width()))
+
+
+# !r, !s and !a keep their hook's str subclass result, whose __format__ then formats it
+class Conv(str):
+    def __format__(self, spec):
+        return "converted " + spec
+
+
+class R:
+    def __repr__(self):
+        return Conv("x")
+
+    def __str__(self):
+        return Conv("s")
+
+
+class RU:
+    def __repr__(self):
+        return Conv("é")
+
+
+for f in ("{!a:>2}", "{!r:>2}", "{!s:>2}", "{!a}", "{!r}", "{!s}"):
+    show(f"{f!r}.format(R())", lambda: f.format(R()))
+    show(f"{f!r}.format(RU())", lambda: f.format(RU()))
+show("f'{R()!a:>2}'", lambda: f"{R()!a:>2}")
+show("f'{R()!r:>3}'", lambda: f"{R()!r:>3}")
+show("f'{R()!s}'", lambda: f"{R()!s}")
+show("f'{RU()!a:>2}'", lambda: f"{RU()!a:>2}")
+show("'{!s}'.format(Text('t'))", lambda: "{!s}".format(Text("t")))
+show("'{!r}'.format(Text('t'))", lambda: "{!r}".format(Text("t")))
+
+
+class BadRepr:
+    def __repr__(self):
+        return 5
+
+
+show("'{!r}'.format(BadRepr())", lambda: "{!r}".format(BadRepr()))
+show("f'{BadRepr()!r}'", lambda: f"{BadRepr()!r}")
+# int's and float's own __format__ given a subclass's instance directly
+for v in (TagI(7), TagF(2.5), PlainI(3)):
+    t = int if isinstance(v, int) else float
+    show(f"{t.__name__}.__format__({type(v).__name__}, '')", lambda: t.__format__(v, ""))
+    show(f"{t.__name__}.__format__({type(v).__name__}, '>5')", lambda: t.__format__(v, ">5"))
+show("int.__format__(True, '')", lambda: int.__format__(True, ""))
+show("int.__format__(7, Text(''))", lambda: int.__format__(7, Text("")))
+show("float.__format__(1.5, 1)", lambda: float.__format__(1.5, 1))
+# a huge precision without '#': the exact digits, nothing more
+for v in (1.0, 0.1, 5e-324, 1.7976931348623157e308, -2.5e-5, 123456789.125):
+    for s in (".800g", ".801g", ".2000g", ".1000000", ".767G", ".766", ".2147482623"):
+        show(f"len(format({v!r}, {s!r}))", lambda: (len(format(v, s)), format(v, s)[:30], format(v, s)[-12:]))
+# builtins' own forms through the conversions
+for f in ("{!r}", "{!s}", "{!a}", "{!r:>30}"):
+    show(f"{f!r}.format(len)", lambda: f.format(len))
+    show(f"{f!r}.format(int)", lambda: f.format(int))
+    show(f"{f!r}.format([1, 'é'])", lambda: f.format([1, "é"]))
+    show(f"{f!r}.format(ValueError('x'))", lambda: f.format(ValueError("x")))
+show("f'{len!r}'", lambda: f"{len!r}")
+show("f'{None!r} {...!r} {NotImplemented!s}'", lambda: f"{None!r} {...!r} {NotImplemented!s}")
