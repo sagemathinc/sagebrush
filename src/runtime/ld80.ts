@@ -9,8 +9,9 @@
 // that is None or NaN, or a NaN made on the way (Inf - Inf, 0 * Inf), at the element that made it; from there
 // the results are NaN.  R keeps the first missing value met, so the caller, which knows which of its elements
 // were NA, decides between NA and NaN from that index.  No NaN payload travels through here.  Each pass
-// over a buffer polls for Stop every 1024 elements (a KeyboardInterrupt).  Several
-// arguments (R's sum(a, b)) are the caller's to combine, in double: each is one buffer.
+// over a buffer polls for Stop every 1024 elements (a KeyboardInterrupt).  Several arguments (R's sum(a, b))
+// are the caller's to combine, in double: each is one buffer.  mod and intdiv are R's %% and %/% of two
+// doubles, NaN outside the domain they take (finite a and b, b nonzero, a / b finite).
 
 import * as Obj from "./object";
 import * as O from "./ops";
@@ -112,6 +113,25 @@ export function divInt(x: LD, n: number): LD {
   // (a sticky bit below the quotient's: an inexact quotient never looks like a tie)
   const m = (q << 1n) | (r !== 0n ? 1n : 0n);
   return round(x.num < 0n ? -m : m, x.exp - k - 1);
+}
+
+/** x / y, both finite and y nonzero, rounded once. */
+export function div(x: LD, y: LD): LD {
+  if (x.num === 0n) return zero(sign(x) !== sign(y));
+  const ax = x.num < 0n ? -x.num : x.num, ay = y.num < 0n ? -y.num : y.num;
+  const k = BITS + 2 + bitLength(ay);
+  const q = (ax << BigInt(k)) / ay;
+  const r = (ax << BigInt(k)) - q * ay;
+  // (a sticky bit below the quotient's, as divInt's)
+  const m = (q << 1n) | (r !== 0n ? 1n : 0n);
+  return round(sign(x) !== sign(y) ? -m : m, x.exp - y.exp - k - 1);
+}
+
+/** The largest integer at most x (finite), exactly: an integer of at most 64 bits is in the format. */
+export function floorOf(x: LD): LD {
+  if (x.num === 0n || x.exp >= 0) return x;
+  // (BigInt's >> rounds toward minus infinity, a floor)
+  return round(x.num >> BigInt(-x.exp), 0, x.neg);
 }
 
 const view = new DataView(new ArrayBuffer(8));
@@ -218,6 +238,42 @@ export function mean(xs: any[]): [number, number] {
   return [toDouble(add(s, divInt(t, n))), -1];
 }
 
+// ------------------------------------------------------------------ R's %% and %/% of two doubles
+
+const TWO63 = 2 ** 63;
+const ld = fromDouble;
+const sub = (x: LD, y: LD) => add(x, negate(y));
+const plusZero = (v: number) => (v === 0 ? 0 : v);
+
+/** R's a %% b (R 4.5.3 x86-64, observed): for finite a and b, b nonzero and a / b finite, else NaN (the
+ * caller's cases).  A divisor past 2^63 with a smaller dividend gives the dividend, plus b in the extended
+ * format when their signs differ (a zero dividend keeps its sign); otherwise the remainder is corrected
+ * once: q = floor(a / b) in double, t = a - q b, and t - floor(t / b) b, each step rounded to the extended
+ * format, a zero being +0. */
+export function mod(a: number, b: number): number {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b === 0 || !Number.isFinite(a / b)) return NaN;
+  if (Math.abs(b) > TWO63 && Math.abs(a) < Math.abs(b)) {
+    if (a === 0 || a < 0 === b < 0) return a;
+    return toDouble(add(ld(a), ld(b)));
+  }
+  const q = Math.floor(a / b), B = ld(b);
+  const t = sub(ld(a), mul(ld(q), B));
+  return plusZero(toDouble(sub(t, mul(floorOf(div(t, B)), B))));
+}
+
+/** R's a %/% b, on mod's domain (else NaN), with q2 = a / b in double: past 2^63, floor(q2); below 1 in
+ * magnitude, the floor of the extended-format quotient; otherwise floor(q2) plus the floor of t / b in the
+ * extended format, t = a - floor(q2) b as in mod.  Never -0. */
+export function intdiv(a: number, b: number): number {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b === 0 || !Number.isFinite(a / b)) return NaN;
+  const q2 = a / b, B = ld(b);
+  if (Math.abs(q2) > TWO63) return plusZero(Math.floor(q2));
+  if (Math.abs(q2) < 1) return plusZero(toDouble(floorOf(div(ld(a), B))));
+  const fq = Math.floor(q2);
+  const t = sub(ld(a), mul(ld(fq), B));
+  return plusZero(toDouble(add(ld(fq), floorOf(div(t, B)))));
+}
+
 newBuiltinModule("_ld80", (m) => {
   const pair = (v: number, at: number) => Obj.tuple([O.fbox(v), at]);
   const list = (vs: number[], at: number) => Obj.tuple([vs.map(O.fbox), at]);
@@ -226,4 +282,8 @@ newBuiltinModule("_ld80", (m) => {
   m.mean = Obj.builtin((xs: any) => pair(...mean(buffer(xs))), "mean");
   m.cumsum = Obj.builtin((xs: any) => list(...cumulative(buffer(xs), "sum")), "cumsum");
   m.cumprod = Obj.builtin((xs: any) => list(...cumulative(buffer(xs), "prod")), "cumprod");
+  const two = (f: (a: number, b: number) => number, name: string) =>
+    Obj.builtin((a: any, b: any) => O.fbox(f(element(a), element(b))), name);
+  m.mod = two(mod, "mod");
+  m.intdiv = two(intdiv, "intdiv");
 });
