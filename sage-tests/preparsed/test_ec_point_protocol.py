@@ -1,5 +1,5 @@
 # Generated from ../test_ec_point_protocol.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_3 = Integer(3); _sage_const_101 = Integer(101)# Elliptic-curve points as Sage's group elements: truth value, parent, the
+_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_3 = Integer(3); _sage_const_101 = Integer(101); _sage_const_6 = Integer(6); _sage_const_2p0 = RealNumber('2.0')# Elliptic-curve points as Sage's group elements: truth value, parent, the
 # integer 0 as the identity in sums and differences, torsion-group
 # elements and their zero, a rational curve's base ring, and the Frobenius
 # polynomial and point counts over extensions from the trace, against Sage.
@@ -53,3 +53,21 @@ show(lambda: EllipticCurve(GF(_sage_const_5 ), [_sage_const_1 , _sage_const_1 ])
 F = EllipticCurve(GF(_sage_const_5 ), [_sage_const_1 , _sage_const_1 ])
 Q = F(_sage_const_0 , _sage_const_1 )
 print(Q - _sage_const_0 , _sage_const_0  - Q, Q + _sage_const_0 , _sage_const_0  + Q, sum([Q, Q]), bool(F(_sage_const_0 )))
+
+# torsion elements in the group's basis: tuple(g), building from the
+# generators' coefficients, iteration, membership; no xy() or len()
+for lab in ['11a1', '15a1', '14a1', '37a1']:
+    U = EllipticCurve(lab).torsion_subgroup()
+    print(lab, [tuple(h) for h in U.gens()], [tuple(x) for x in U], all(parent(x) == U for x in U))
+U = EllipticCurve('15a1').torsion_subgroup()
+print(U([_sage_const_1 , _sage_const_0 ]), U([_sage_const_0 , _sage_const_1 ]), U([_sage_const_1 , _sage_const_3 ]), U([_sage_const_5 , _sage_const_6 ]), U((_sage_const_1 , _sage_const_1 )), parent(U([_sage_const_1 , _sage_const_3 ])) == U)
+show(lambda: U([_sage_const_1 ]))
+V = EllipticCurve('37a1').torsion_subgroup()
+print(V(V(_sage_const_0 )), V([]), tuple(V(_sage_const_0 )), parent(next(iter(T))) == T)
+show(lambda: g.xy())
+print(g[_sage_const_0 ], list(g), g in g.parent(), g.element().xy())
+show(lambda: len(g))
+print(P in parent(P), P in D(_sage_const_0 ).parent(), _sage_const_0  in parent(P), P.parent().base_ring(), F(_sage_const_0 ).parent().base_ring())
+for n in [True, QQ(_sage_const_2 ), _sage_const_2p0 , Mod(_sage_const_2 , _sage_const_7 )]:
+    print(F.count_points(n))
+show(lambda: F.count_points(QQ(_sage_const_3 ) / _sage_const_2 ))

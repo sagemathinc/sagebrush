@@ -228,7 +228,24 @@ class EllipticCurveTorsionSubgroup_with_category:
         return [i * h1 + j * h2 for i in range(2) for j in range(n1)]
 
     def __iter__(self):
-        return iter(self.points())
+        # (the group's elements, in the order of points(); points() stay
+        # points of the curve's group, as in Sage)
+        return iter([self._element(p) for p in self.points()])
+
+    def _coordinates(self, Q):
+        """Q's coordinates in Sage's basis of this group: (k,) for k g, Z/2 x
+        Z/n by the basis points() lists, () for the trivial group."""
+        k = self.points().index(Q.element())
+        if not self._gens:
+            return ()
+        if len(self._gens) == 1:
+            return (k,)
+        n = self._inv[-1]
+        return (k // n, k % n)
+
+    def __contains__(self, Q):
+        from _sage_modular import EllipticCurvePoint
+        return isinstance(Q, EllipticCurvePoint) and Q._group == self
 
     def _element(self, Q):
         # (an element of this group: its parent is the group, as in Sage)
@@ -246,11 +263,21 @@ class EllipticCurveTorsionSubgroup_with_category:
             ((0 : 1 : 0), True)
         """
         from _sage_modular import EllipticCurvePoint
+        if isinstance(P, (list, tuple)):
+            # (coefficients of the generators gens(), as in Sage: T([1, 3])
+            # is g0 + 3 g1)
+            if len(P) != len(self._gens):
+                raise TypeError("x must be a list of the right length")
+            Q = self._E(0)
+            for c, g in zip(P, self._gens):
+                Q = Q + _exact_coefficient(c) * g
+            return self._element(Q)
         # (a point of infinite order is refused, with the group wrapper's
         # coercion message; the identity is an element, as in Sage 10.10,
         # B26-F4, except that a trivial group refuses the point object E(0)
-        # while it takes the integer 0, as Sage 10.10 does)
-        if not self._gens and isinstance(P, EllipticCurvePoint):
+        # while it takes the integer 0 and its own elements, as Sage 10.10
+        # does)
+        if not self._gens and isinstance(P, EllipticCurvePoint) and P._group != self:
             raise TypeError("unable to find a common ring for all elements")
         Q = self._E(P)
         if not Q.has_finite_order():
@@ -262,6 +289,14 @@ class EllipticCurveTorsionSubgroup_with_category:
 
     def __hash__(self):
         return hash(("torsion", tuple(self._E._a)))
+
+
+def _exact_coefficient(c):
+    from _sage_ec_ff import _exact_integer
+    v = _exact_integer(c)
+    if v is None:
+        raise TypeError("unable to convert %s to an element of Integer Ring" % (c,))
+    return v
 
 
 def _pt(E, P):

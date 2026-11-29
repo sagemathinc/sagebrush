@@ -3569,19 +3569,41 @@ class EllipticCurvePoint:
             sage: (3*EllipticCurve('37a1')(0, 0)).xy()
             (-1, -1)
         """
+        if self._group is not None:
+            # (a torsion subgroup's element has group coordinates, no xy, as
+            # in Sage; element() is the point)
+            raise AttributeError("'EllipticCurveTorsionSubgroup_with_category.element_class' object has no attribute 'xy'")
+        return self._affine()
+
+    def _affine(self):
         if self._P is None:
             raise ZeroDivisionError("the point at infinity has no affine coordinates")
         return (self._coord(self._P[0]), self._coord(self._P[1]))
 
-    def __getitem__(self, i):
+    def _coords(self):
+        # (a torsion element: its coordinates in the group's basis, as in
+        # Sage's tuple(g); a point: projective (x : y : z))
+        if self._group is not None:
+            return self._group._coordinates(self)
         if self._P is None:
-            return [self._coord(0), self._coord(1), self._coord(0)][i]
-        return [self._coord(self._P[0]), self._coord(self._P[1]), self._coord(1)][i]
+            return (self._coord(0), self._coord(1), self._coord(0))
+        return (self._coord(self._P[0]), self._coord(self._P[1]), self._coord(1))
+
+    def __getitem__(self, i):
+        return self._coords()[i]
+
+    def __iter__(self):
+        return iter(self._coords())
+
+    def __len__(self):
+        if self._group is not None:
+            raise TypeError("object of type 'EllipticCurveTorsionSubgroup_with_category.element_class' has no len()")
+        return 3
 
     def __repr__(self):
         if self._P is None:
             return "(0 : 1 : 0)"
-        x, y = self.xy()
+        x, y = self._affine()
         return "(%s : %s : 1)" % (x, y)
 
     def order(self):

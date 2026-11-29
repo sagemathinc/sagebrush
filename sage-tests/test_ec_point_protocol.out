@@ -26,3 +26,19 @@ Rational Field Rational Field Rational Field
 3 [0, 1, 0, 1, 1] x^2 + 2*x + 3 6 6 [6, 12, 18, 96, 246] -2
 ValueError
 (0 : 1 : 1) (0 : 4 : 1) (0 : 1 : 1) (0 : 1 : 1) (4 : 2 : 1) False
+11a1 [(1,)] [(0,), (1,), (2,), (3,), (4,)] True
+15a1 [(0, 3), (1, 2)] [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1), (1, 2), (1, 3)] True
+14a1 [(1,)] [(0,), (1,), (2,), (3,), (4,), (5,)] True
+37a1 [] [()] True
+(-2 : 3 : 1) (-1 : 0 : 1) (8 : 18 : 1) (-2 : 3 : 1) (8 : 18 : 1) True
+TypeError
+(0 : 1 : 0) (0 : 1 : 0) () True
+AttributeError
+1 [1] True (5, 5)
+TypeError
+True False False Rational Field Finite Field of size 5
+9
+[9, 27]
+[9, 27]
+[9, 27]
+TypeError

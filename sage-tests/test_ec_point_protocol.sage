@@ -52,3 +52,21 @@ show(lambda: EllipticCurve(GF(5), [1, 1]).count_points(0))
 F = EllipticCurve(GF(5), [1, 1])
 Q = F(0, 1)
 print(Q - 0, 0 - Q, Q + 0, 0 + Q, sum([Q, Q]), bool(F(0)))
+
+# torsion elements in the group's basis: tuple(g), building from the
+# generators' coefficients, iteration, membership; no xy() or len()
+for lab in ['11a1', '15a1', '14a1', '37a1']:
+    U = EllipticCurve(lab).torsion_subgroup()
+    print(lab, [tuple(h) for h in U.gens()], [tuple(x) for x in U], all(parent(x) == U for x in U))
+U = EllipticCurve('15a1').torsion_subgroup()
+print(U([1, 0]), U([0, 1]), U([1, 3]), U([5, 6]), U((1, 1)), parent(U([1, 3])) == U)
+show(lambda: U([1]))
+V = EllipticCurve('37a1').torsion_subgroup()
+print(V(V(0)), V([]), tuple(V(0)), parent(next(iter(T))) == T)
+show(lambda: g.xy())
+print(g[0], list(g), g in g.parent(), g.element().xy())
+show(lambda: len(g))
+print(P in parent(P), P in D(0).parent(), 0 in parent(P), P.parent().base_ring(), F(0).parent().base_ring())
+for n in [True, QQ(2), 2.0, Mod(2, 7)]:
+    print(F.count_points(n))
+show(lambda: F.count_points(QQ(3) / 2))

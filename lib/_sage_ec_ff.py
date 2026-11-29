@@ -306,6 +306,33 @@ def _count(C):
     return _mestre(C)
 
 
+def _exact_integer(x):
+    """x as an int when it is exactly an integer (a bool, an int, an integral
+    rational or real, a residue by its lift); None otherwise."""
+    from fractions import Fraction
+    if isinstance(x, (bool, int)):
+        return int(x)
+    if isinstance(x, str):
+        return None
+    num, den = getattr(x, "numerator", None), getattr(x, "denominator", None)
+    if callable(num) and callable(den):
+        return int(num()) if int(den()) == 1 else None
+    if isinstance(x, (Fraction, float)):
+        q = Fraction(x)
+        return int(q) if q.denominator == 1 else None
+    if callable(getattr(x, "is_integer", None)):
+        try:
+            return int(x) if x.is_integer() else None
+        except (TypeError, ValueError, OverflowError):
+            return None
+    if callable(getattr(x, "lift", None)):
+        try:
+            return int(x)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
 class EllipticCurvePointSet:
     """The group of points of an elliptic curve over GF(p).
 
@@ -329,6 +356,21 @@ class EllipticCurvePointSet:
 
     def __call__(self, *args):
         return self._E(*args)
+
+    def __contains__(self, P):
+        # (a point of this curve, as in Sage: not the integer 0, nor a point
+        # of another curve)
+        return getattr(P, "curve", None) is not None and not isinstance(P, int) and P.curve() == self._E
+
+    def base_ring(self):
+        """The curve's field: QQ, or GF(p).
+
+        EXAMPLES::
+
+            sage: EllipticCurve('37a1')(0).parent().base_ring()
+            Rational Field
+        """
+        return self._E.base_ring()
 
     def zero(self):
         return self._E(0)
@@ -762,8 +804,13 @@ class EllipticCurve_finite_field:
             sage: E = EllipticCurve(GF(5), [1, 1]); E.count_points(), E.count_points(3)
             (9, [9, 27, 108])
         """
-        if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        # (an exact integer, as in Sage: True, QQ(2) and 2.0 are 1, 2, 2)
+        v = _exact_integer(n)
+        if v is None:
+            raise TypeError("n must be a positive integer")
+        if v < 1:
             raise ValueError("n must be a positive integer")
+        n = v
         sa = _sa()
         if n == 1:
             return self.order()
