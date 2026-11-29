@@ -1,0 +1,73 @@
+eig-symmetric-option | [-1.0, 1.0]
+eig-bad-keyword | TypeError eigenvalues() got an unexpected keyword argument 'unrecognized'
+eig-homogeneous | [(2.0, 1.0)]
+eig-tol | [(1.0, 2)]
+eig-parent | [(2.0, Complex Double Field)]
+eig-order | [1.0, -1.0]
+eig-zero-empty | []
+eig-nonsquare | ValueError matrix must be square, not 1 x 2
+eig-empty-nonsquare | ValueError matrix must be square, not 0 x 3
+eig-inf | ValueError array must not contain infs or NaNs
+eig-nan | ValueError array must not contain infs or NaNs
+eig-RR-parent | [(2.00000000000000000, Complex Field with 64 bits of precision)]
+eig-RR-extend | [-1.00000000000000000*I, 1.00000000000000000*I]
+eig-RR-repeated | [1.00000000000000000, 1.00000000000000000]
+eig-RR-extend-real | [1.00000000000000000, 1.00000000000000000]
+eig-RR-unknown-algorithm | ValueError algorithm value not recognized
+RR-overflow-solve | (1.00000000000000)
+RR-underflow-solve | (1.00000000000000)
+RR-left-overflow | (1.00000000000000)
+solve-RR-square-singular | (1.00000000000000, 0.000000000000000)
+solve-literal-right | TypeError the second argument must be a vector or a matrix
+solve-literal-left | AttributeError 'list' object has no attribute 'transpose'
+solve-check | (0.5)
+solve-extend | (0.5)
+solve-inconsistent | [2.0]
+solve-underdetermined | [1.0, 1.0]
+solve-CDF-underdetermined | 1.414213562373
+solve-square-singular | LinAlgError A singular matrix detected: slice(s) [0] are singular.
+solve-RDF-mixed-real | Real Double Field
+solve-RDF-mixed-complex | (0.5*I)
+solve-CDF | (-1.0*I)
+solve-left-exact-B | [0.5]
+solve-nan-B | ValueError array must not contain infs or NaNs
+solve-inf-B | ValueError array must not contain infs or NaNs
+solve-empty-rhs | []
+solve-empty | ()
+solve-empty-left | ()
+solve-wrong-rhs | ValueError number of rows of self must equal degree of right-hand side
+LU-RDF | ([1.0], [1.0], [2.0])
+LU-CDF | ([1.0], [1.0], [1.0*I])
+LU-RR | TypeError base ring of the matrix must be exact, not Real Field with 53 bits of precision
+cond-RDF | 2.0000000000000004
+cond-CDF | 2.0000000000000004
+norm-fro | ValueError matrix norm 'p' must be +/- infinity, 'frob' or an integer, not fro
+norm-nuc | ValueError matrix norm 'p' must be +/- infinity, 'frob' or an integer, not nuc
+norm-neg-infinity | 4.0
+norm-empty | 0.0
+norm-frob | 2.0
+norm-inf-float | 2.0
+norm-inf | 2.0
+norm-fraction | ValueError matrix norm 'p' must be +/- infinity, 'frob' or an integer, not 1.5
+norm-CDF | 1.0
+norm-RR-frob | 1.4142135623730951
+norm-RR-negative | None
+norm-RR-overflow | ValueError array must not contain infs or NaNs
+RR-singular-values-wide | [2.00000000000000000]
+RR-singular-values-tall | [0.000000000000000000, 2.00000000000000000]
+RR-singular-values-order | [1.00000000000000000, 2.00000000000000000]
+sv-CDF | [1.0]
+sv-eps | [0.0]
+sv-auto | [2.0, 0.0]
+SVD-empty-wide | [(0, 1), (0, 1), (1, 0)]
+SVD-empty-tall | [(1, 0), (1, 0), (0, 1)]
+QR-empty-tall | [(1, 1), (1, 0)]
+SVD-immutable | True
+QR-immutable | True
+SVD-factor-mutation | ValueError matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+QR-factor-mutation | ValueError matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+QR-nonfinite | ValueError array must not contain infs or NaNs
+SVD-nonfinite | ValueError array must not contain infs or NaNs
+QR-RR | NotImplementedError QR decomposition is implemented over exact rings, try CDF for numerical results, not Real Field with 53 bits of precision
+QR-RR-full | NotImplementedError QR decomposition is implemented over exact rings, try CDF for numerical results, not Real Field with 53 bits of precision
+QR-RR-empty | NotImplementedError QR decomposition is implemented over exact rings, try CDF for numerical results, not Real Field with 53 bits of precision

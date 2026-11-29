@@ -1,0 +1,101 @@
+# Matrices over RDF and CDF (Sage's Matrix_double_dense: LAPACK) and over RR (Sage's generic matrices: the
+# field's own arithmetic), as Sage 10.10 (audit B105): eigenvalue options and parents, solve_right and
+# solve_left (an LU solve for a square matrix, the minimum-norm least squares solution otherwise, elimination
+# in the field over RR), LU, condition numbers, norm orders, singular values and their cutoff, factors'
+# shapes and immutability, and the errors for nonfinite entries.  Values that agree with Sage's only to
+# within rounding are printed rounded.  (An inconsistent system over RR is a ValueError, where Sage returns
+# an unchecked solution: the deliberate deviation of test_realfield_matrix.deviations.md, pinned in
+# test/sage-mpmat.test.ts.)
+def probe(label, f):
+    try:
+        print(label, "|", repr(f()).replace("\n", " / "))
+    except Exception as e:
+        print(label, "|", type(e).__name__, str(e).replace("\n", " / "))
+def spectra(A, **kwargs):
+    return [(x, x.parent()) for x in A.eigenvalues(**kwargs)]
+def solo(F, x):
+    return matrix(F, [[F(x)]])
+def rounded(v):
+    return [round(float(x), 12) for x in v]
+def mutable(k):
+    F = getattr(solo(RDF, 2), k)()[0]
+    F[0, 0] = 9
+    return F
+# eigenvalues
+probe("eig-symmetric-option", lambda: rounded(matrix(RDF, [[0, 10], [1, 0]]).eigenvalues(algorithm="symmetric")))
+probe("eig-bad-keyword", lambda: solo(RDF, 2).eigenvalues(unrecognized=True))
+probe("eig-homogeneous", lambda: solo(RDF, 2).eigenvalues(homogeneous=True))
+probe("eig-tol", lambda: identity_matrix(RDF, 2).eigenvalues(tol=0.1))
+probe("eig-parent", lambda: spectra(solo(RDF, 2)))
+probe("eig-order", lambda: matrix(RDF, [[0, 1], [1, 0]]).eigenvalues())
+probe("eig-zero-empty", lambda: matrix(RDF, 0, 0).eigenvalues())
+probe("eig-nonsquare", lambda: matrix(RDF, 1, 2, [1, 2]).eigenvalues())
+probe("eig-empty-nonsquare", lambda: matrix(RDF, 0, 3).eigenvalues())
+probe("eig-inf", lambda: solo(RDF, float("inf")).eigenvalues())
+probe("eig-nan", lambda: solo(RDF, float("nan")).eigenvalues())
+probe("eig-RR-parent", lambda: spectra(solo(RR, 2)))
+probe("eig-RR-extend", lambda: matrix(RR, [[0, 1], [-1, 0]]).eigenvalues(extend=False))
+probe("eig-RR-repeated", lambda: matrix(RR, [[1, 1], [0, 1]]).eigenvalues())
+probe("eig-RR-extend-real", lambda: matrix(RR, [[1, 1], [0, 1]]).eigenvalues(extend=False))
+probe("eig-RR-unknown-algorithm", lambda: matrix(RR, [[1]]).eigenvalues(algorithm="unknown"))
+# solutions
+probe("RR-overflow-solve", lambda: matrix(RR, [[RR("1e310")]]).solve_right(vector(RR, [RR("1e310")])))
+probe("RR-underflow-solve", lambda: matrix(RR, [[RR("1e-330")]]).solve_right(vector(RR, [RR("1e-330")])))
+probe("RR-left-overflow", lambda: matrix(RR, [[RR("1e310")]]).solve_left(vector(RR, [RR("1e310")])))
+probe("solve-RR-square-singular", lambda: matrix(RR, [[1, 1], [1, 1]]).solve_right(vector(RR, [1, 1])))
+probe("solve-literal-right", lambda: solo(RDF, 2).solve_right([1]))
+probe("solve-literal-left", lambda: solo(RDF, 2).solve_left([1]))
+probe("solve-check", lambda: solo(RDF, 2).solve_right(vector(RDF, [1]), check=False))
+probe("solve-extend", lambda: solo(RDF, 2).solve_left(vector(RDF, [1]), extend=False))
+probe("solve-inconsistent", lambda: rounded(matrix(RDF, [[1], [1]]).solve_right(vector(RDF, [1, 3]))))
+probe("solve-underdetermined", lambda: rounded(matrix(RDF, [[1, 1]]).solve_right(vector(RDF, [2]))))
+probe("solve-CDF-underdetermined", lambda: round(float(matrix(CDF, [[1, CDF(0, 1)]]).solve_right(vector(CDF, [2])).norm()), 12))
+probe("solve-square-singular", lambda: matrix(RDF, [[1, 1], [1, 1]]).solve_right(vector(RDF, [1, 1])))
+probe("solve-RDF-mixed-real", lambda: solo(RDF, 2).solve_right(vector(RR, [1])).base_ring())
+probe("solve-RDF-mixed-complex", lambda: solo(RDF, 2).solve_right(vector(CDF, [CDF(0, 1)])))
+probe("solve-CDF", lambda: solo(CDF, CDF(0, 1)).solve_right(vector(CDF, [1])))
+probe("solve-left-exact-B", lambda: solo(RDF, 2).solve_left(matrix(QQ, [[1]])))
+probe("solve-nan-B", lambda: solo(RDF, 2).solve_right(vector(RDF, [float("nan")])))
+probe("solve-inf-B", lambda: solo(RDF, 2).solve_right(vector(RDF, [float("inf")])))
+probe("solve-empty-rhs", lambda: solo(RDF, 2).solve_right(matrix(RDF, 1, 0)))
+probe("solve-empty", lambda: matrix(RDF, 0, 0).solve_right(vector(RDF, [])))
+probe("solve-empty-left", lambda: matrix(RDF, 0, 0).solve_left(vector(RDF, [])))
+probe("solve-wrong-rhs", lambda: solo(RDF, 2).solve_right(vector(RDF, [])))
+# LU and condition numbers
+probe("LU-RDF", lambda: solo(RDF, 2).LU())
+probe("LU-CDF", lambda: solo(CDF, CDF(0, 1)).LU())
+probe("LU-RR", lambda: solo(RR, 2).LU())
+probe("cond-RDF", lambda: identity_matrix(RDF, 2).condition())
+probe("cond-CDF", lambda: identity_matrix(CDF, 2).condition())
+# norms
+probe("norm-fro", lambda: solo(RDF, 2).norm("fro"))
+probe("norm-nuc", lambda: solo(RDF, 2).norm("nuc"))
+probe("norm-neg-infinity", lambda: matrix(RDF, [[1, 3], [2, 6]]).norm(-Infinity))
+probe("norm-empty", lambda: matrix(RDF, 0, 0).norm())
+probe("norm-frob", lambda: solo(RDF, 2).norm("frob"))
+probe("norm-inf-float", lambda: solo(RDF, 2).norm(float("inf")))
+probe("norm-inf", lambda: solo(RDF, 2).norm(Infinity))
+probe("norm-fraction", lambda: solo(RDF, 2).norm(RDF(1.5)))
+probe("norm-CDF", lambda: solo(CDF, CDF(0, 1)).norm())
+probe("norm-RR-frob", lambda: identity_matrix(RR, 2).norm("frob"))
+probe("norm-RR-negative", lambda: solo(RR, 2).norm(-1))
+probe("norm-RR-overflow", lambda: matrix(RR, [[RR("1e310")]]).norm())
+# singular values, SVD and QR
+probe("RR-singular-values-wide", lambda: matrix(RR, 1, 2, [2, 0]).singular_values())
+probe("RR-singular-values-tall", lambda: matrix(RR, 2, 1, [2, 0]).singular_values())
+probe("RR-singular-values-order", lambda: diagonal_matrix(RR, [1, 2]).singular_values())
+probe("sv-CDF", lambda: solo(CDF, CDF(0, 1)).singular_values())
+probe("sv-eps", lambda: solo(RDF, 1).singular_values(eps=2))
+probe("sv-auto", lambda: matrix(RDF, [[1, 1], [1, 1]]).singular_values(eps="auto"))
+probe("SVD-empty-wide", lambda: [(x.nrows(), x.ncols()) for x in matrix(RDF, 0, 1).SVD()])
+probe("SVD-empty-tall", lambda: [(x.nrows(), x.ncols()) for x in matrix(RDF, 1, 0).SVD()])
+probe("QR-empty-tall", lambda: [(x.nrows(), x.ncols()) for x in matrix(RDF, 1, 0).QR()])
+probe("SVD-immutable", lambda: solo(RDF, 2).SVD()[0].is_immutable())
+probe("QR-immutable", lambda: solo(RDF, 2).QR()[0].is_immutable())
+probe("SVD-factor-mutation", lambda: mutable("SVD"))
+probe("QR-factor-mutation", lambda: mutable("QR"))
+probe("QR-nonfinite", lambda: matrix(RDF, [[RDF(float("inf"))]]).QR())
+probe("SVD-nonfinite", lambda: matrix(RDF, [[RDF(float("inf"))]]).SVD())
+probe("QR-RR", lambda: solo(RR, 2).QR())
+probe("QR-RR-full", lambda: solo(RR, 2).QR(full=False))
+probe("QR-RR-empty", lambda: matrix(RR, 0, 0).QR())

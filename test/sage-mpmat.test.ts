@@ -69,8 +69,9 @@ test("an inconsistent, numerically singular system raises, where Sage returns an
   // (sage-tests/test_realfield_matrix.deviations.md: Sage 10.9's solve_right
   // turns its check off over an inexact ring and returns (1, 0) here; the
   // consistent system's solution is Sage's, in sage-tests/test_realfield_matrix)
+  // (RR, 53 bits, too, and an overdetermined system: both by the field's elimination, as Sage's generic matrices)
   const out = sage(`
-for p in [64, 333]:
+for p in [53, 64, 333]:
     R = RealField(p)
     S = matrix(R, [[1, 2], [2, 4]])
     for b in [vector(R, [1, 3]), matrix(R, [[1, 0], [3, 0]])]:
@@ -78,8 +79,12 @@ for p in [64, 333]:
             print(p, S.solve_right(b))
         except ValueError as e:
             print(p, "ValueError:", e)
+    try:
+        print(p, matrix(R, [[1], [1]]).solve_right(vector(R, [1, 3])))
+    except ValueError as e:
+        print(p, "ValueError:", e)
 `);
-  assert.deepEqual(out, [64, 64, 333, 333].map((p) => `${p} ValueError: matrix equation has no solutions`));
+  assert.deepEqual(out, [53, 53, 53, 64, 64, 64, 333, 333, 333].map((p) => `${p} ValueError: matrix equation has no solutions`));
 });
 
 test("solve_right rounds in the field's direction (RealField(p, rnd=...)), not to nearest", () => {

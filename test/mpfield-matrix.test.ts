@@ -23,32 +23,38 @@ test("determinants and solutions over RealField(p) have the field's precision, n
 test("numpy-only methods over RealField(p) and ComplexField(p), p > 53, are refused, not computed in doubles", () => {
   const src = "R = RealField(200); A = matrix(R, 4, 4, [R(i + j + 1).sqrt() for i in range(4) for j in range(4)])\n" +
     "C = ComplexField(100); B = matrix(C, 2, 2, [1, C(0, 1), 2, 3])\n" +
-    "for M in (A, B):\n for m in ('eigenvalues', 'eigenvectors_right', 'eigenmatrix_right', 'SVD', 'singular_values', 'QR', 'norm', 'numpy'):\n" +
+    "for M in (A, B):\n for m in ('eigenvalues', 'eigenvectors_right', 'eigenmatrix_right', 'SVD', 'singular_values', 'QR', 'numpy'):\n" +
     "  try:\n   getattr(M, m)(); print(m, 'computed')\n  except NotImplementedError:\n   print(m, 'refused')\n" +
+    // (norm is Sage's generic one, in RDF whatever the field's precision, as Sage computes it)
+    "print(A.norm().parent(), A.norm('frob') == RDF(sum(x^2 for x in A.list()).sqrt()), B.norm(1), B.norm(-1))\n" +
     "print(A.is_symmetric(), matrix(R, [[1, R(2).sqrt()], [R(2).sqrt() + R(2)^-150, 1]]).is_symmetric())\n" +
     // (53 bits stay on numpy, as before)
     "print(matrix(RDF, [[1, 2], [3, 4]]).det(), matrix(RR, 4, 4, [i + (i % 5 == 0) for i in range(16)]).det(), len(matrix(RDF, [[2, 1], [1, 2]]).eigenvalues()))\n";
   const lines = cli(src).trim().split("\n");
-  assert.equal(lines.length, 18);
-  for (const l of lines.slice(0, 16)) assert.match(l, / refused$/, l);
-  assert.equal(lines[16], "True False");
-  assert.equal(lines[17], "-2.0 -49.0000000000000 2");
+  assert.equal(lines.length, 17);
+  for (const l of lines.slice(0, 14)) assert.match(l, / refused$/, l);
+  assert.equal(lines[14], "Real Double Field True 4.0 None");
+  assert.equal(lines[15], "True False");
+  assert.equal(lines[16], "-2.0 -49.0000000000000 2");
 });
 
 test("solve_right and solve_left read a right-hand side boundedly and check the entries actually read", () => {
   // (astra's CORR-476-1: a list subclass whose len() says 2 but which
   // iterates ten entries, or one, was solved with the extra entries dropped
-  // or the missing equation ignored; Sage refuses any list with TypeError,
-  // sagebrush refuses these with the ValueError of a wrong-sized vector)
+  // or the missing equation ignored; Sage refuses any list over a numerical
+  // field, as here: TypeError on the right, AttributeError on the left;
+  // over GF(7) and QQbar sagebrush refuses these with the ValueError of a
+  // wrong-sized vector)
   const src = "class L(list):\n def __init__(self, n): list.__init__(self, [1, 2]); self.n = n\n def __iter__(self): return iter(range(self.n))\n" +
     "for F in (RealField(100), GF(7), QQbar):\n A = identity_matrix(F, 2)\n" +
     " for n in (10, 1, 3, 2):\n  for how in ('right', 'left'):\n" +
     "   try: print(F, n, how, list(getattr(A, 'solve_' + how)(L(n))))\n" +
-    "   except ValueError as e: print(F, n, how, 'ValueError:', e)\n";
+    "   except (ValueError, TypeError, AttributeError) as e: print(F, n, how, type(e).__name__ + ':', e)\n";
   const lines = cli(src).trim().split("\n");
   assert.equal(lines.length, 24);
   for (const l of lines) {
-    if (/ 2 (right|left) /.test(l)) assert.match(l, / \[0, 1\]$|\[0\.0+, 1\.0+\]$/, l);
+    if (l.startsWith("Real Field")) assert.match(l, / right TypeError: the second argument must be a vector or a matrix$| left AttributeError: 'L' object has no attribute 'transpose'$/, l);
+    else if (/ 2 (right|left) /.test(l)) assert.match(l, / \[0, 1\]$|\[0\.0+, 1\.0+\]$/, l);
     else assert.match(l, /ValueError: number of (rows|columns) of self must equal degree of right-hand side$/, l);
   }
 });

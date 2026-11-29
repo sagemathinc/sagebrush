@@ -9079,6 +9079,16 @@
   "owner": "algebraic numbers",
   "row": "inv-18"
  },
+ "lib/_sage_rdf.py :: _generic_QR :: raise NotImplementedError(\"QR decomposition is implemented over exact rings, try CDF for numerical results, not %s\" % M._base) #0": {
+  "class": "coverage",
+  "owner": "Sage numerical matrices",
+  "reason": "Sage's own refusal of QR over inexact rings other than RDF and CDF (same message): an unsupported feature in Sage too, not a cap"
+ },
+ "lib/_sage_rdf.py :: _generic_eigenvalues :: raise NotImplementedError(\"eigenvalues with algorithm=%r over %r are not available in sagebrush yet\" % (algorithm, M._base)) #0": {
+  "class": "coverage",
+  "owner": "Sage numerical matrices",
+  "reason": "the eigenvalue algorithms flint, mpmath, pari and sage over RR, CC and RealField(p) (Sage's PARI default is computed): an unsupported feature, not a cap"
+ },
  "lib/_sage_real.py ::  :: _CPOW_SCALE_MAX = 512 #0": {
   "class": "2+3",
   "owner": "real/complex arithmetic",

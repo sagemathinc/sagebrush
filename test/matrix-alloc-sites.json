@@ -1016,6 +1016,10 @@
  "lib/_sage_padic.py: padic_matrix :: comprehension :: range(m)": 2,
  "lib/_sage_padic.py: padic_matrix :: comprehension :: range(n)": 1,
  "lib/_sage_rdf.py: _from_array :: constructor :: _sage_ffmat.FFMatrix(b, rows, a.shape[1] if len(a.shape) > 1 else 0)": 1,
+ "lib/_sage_rdf.py: _solve_right :: constructor :: _sage_ffmat.FFMatrix(P, A, n)": 1,
+ "lib/_sage_rdf.py: _solve_right :: constructor :: _sage_ffmat.FFMatrix(P, X, k)": 1,
+ "lib/_sage_rdf.py: _solve_right :: constructor :: _sage_ffmat.FFMatrix(P, b, k)": 1,
+ "lib/_sage_rdf.py: _zero :: constructor :: _sage_ffmat.FFMatrix(base, [[z] * n for _ in range(m)], n)": 1,
  "lib/_sbx.py: _dec_magma :: constructor :: M.Matrix(M.Integers() if x[\"ring\"] == \"ZZ\" else M.Rationals(), _rows(x[\"shape\"], flat))": 1,
  "lib/_sbx.py: _dec_magma :: constructor :: M.Matrix(M.Integers(), _rows(shape, flat))": 1,
  "lib/_sbx.py: _dec_magma :: constructor :: M.Matrix(_rows(shape, flat))": 1

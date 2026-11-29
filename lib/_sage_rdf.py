@@ -1246,20 +1246,216 @@ def _no_generalized(args, kwds):
         _sage_matrix_more.refuse_generalized_numeric()
 
 
-def _eigenvalues(M, *args, **kwds):
-    """The eigenvalues, in the order LAPACK gives them."""
-    _no_generalized(args, kwds)
+# Sage's numerical matrices are of two kinds.  Over RDF and CDF they are
+# Matrix_double_dense: eigenvalues, SVD, QR, LU, solutions, norms and
+# condition numbers by SciPy's LAPACK, which first checks that the entries
+# are finite.  Over RR, CC and RealField(p) they are generic matrices:
+# solutions by Gaussian elimination in the field's own arithmetic,
+# eigenvalues from PARI, and no QR, LU or condition number.
+
+_NONFINITE = "array must not contain infs or NaNs"
+_SINGULAR = "A singular matrix detected: slice(s) [0] are singular."
+
+
+def _dd(M):
+    """Whether M is over RDF or CDF (Sage's Matrix_double_dense)."""
+    return M._base is RDF or M._base is CDF
+
+
+def _finite(*arrays):
+    # (SciPy's check_finite, which Sage's LAPACK calls have)
     np = _np()
-    w = _eig(np, _array(M))[0]
-    out = []
-    real = all(abs(complex(x).imag) == 0 for x in w.tolist())
-    for x in w.tolist():
-        z = complex(x)
-        if real and not _is_complex_base(M._base):
-            out.append(M._base(z.real) if M._base is not RDF else RealDoubleElement(z.real))
+    for a in arrays:
+        if a.size and not bool(np.isfinite(a).all()):
+            raise ValueError(_NONFINITE)
+
+
+def _frozen(*ms):
+    # (Sage's factors are immutable: they are cached)
+    for m in ms:
+        m.set_immutable()
+    return ms
+
+
+def _cx(a):
+    return a.dtype.kind == "c"
+
+
+def _embed(a):
+    """A complex array a as the real [[Re a, -Im a], [Im a, Re a]]: its
+    solutions, inverse and singular values (each twice) are a's, so the
+    real kernels answer for complex matrices."""
+    np = _np()
+    return np.vstack([np.hstack([a.real, -a.imag]), np.hstack([a.imag, a.real])])
+
+
+def _solve_array(a, b):
+    """x with a x = b: an LU solve for a square a (Sage's LinAlgError when
+    it is singular), else the minimum-norm least squares solution (SciPy's
+    lstsq: singular values below eps times the largest count as zero)."""
+    np = _np()
+    n = a.shape[1]
+    cx = _cx(a) or _cx(b)
+    if cx:
+        a, b = _embed(a.astype(complex)), np.vstack([b.real, b.imag])
+    if a.shape[0] == a.shape[1]:
+        try:
+            x = np.linalg.solve(a, b)
+        except np.linalg.LinAlgError:
+            raise np.linalg.LinAlgError(_SINGULAR)
+    else:
+        x = np.linalg.lstsq(a, b, rcond=np.finfo(float).eps)[0]
+    return x[:n] + 1j * x[n:] if cx else x
+
+
+def _svals(a):
+    """The singular values of a, largest first."""
+    np = _np()
+    if _cx(a):
+        return np.linalg.svd(_embed(a), compute_uv=False).tolist()[::2]
+    return np.linalg.svd(a, compute_uv=False).tolist()
+
+
+def _inv_array(a):
+    np = _np()
+    if not _cx(a):
+        return np.linalg.inv(a)
+    n = a.shape[0]
+    e = np.linalg.inv(_embed(a))
+    return e[:n, :n] + 1j * e[n:, :n]
+
+
+def _eigh_values(a):
+    """The eigenvalues of the Hermitian matrix in a's lower triangle (and
+    the real parts of its diagonal), ascending, as LAPACK's eigh."""
+    np = _np()
+    if not _cx(a):
+        return np.linalg.eigvalsh(a).tolist()
+    low = np.tril(a, -1)
+    h = low + low.conj().T + np.diag(a.diagonal().real)
+    return np.linalg.eigvalsh(_embed(h)).tolist()[::2]
+
+
+def _scalar(cls, z):
+    z = complex(z)
+    return CDF(z.real, z.imag) if cls is CDF else RDF(z.real)
+
+
+def _zero(base, m, n):
+    import _sage_ffmat
+    _sage_ffmat._admit_size(base, m, n)
+    z = base.zero()
+    return _sage_ffmat.FFMatrix(base, [[z] * n for _ in range(m)], n)
+
+
+def _p_order(p, what, extra=""):
+    """Sage's matrix norm order p as NumPy's: +-inf, "fro" for "frob",
+    None for "sv" (when extra names it), else an integer among -2, -1, 1, 2."""
+    import _sage_ffmat
+    s = _sage_ffmat._inf_sign(p)
+    if s:
+        return s * float("inf")
+    if isinstance(p, str) and p == "frob":
+        return "fro"
+    if extra and isinstance(p, str) and p == "sv":
+        return None
+    try:
+        q = int(_sa().ZZ(p))
+    except (TypeError, ValueError, ArithmeticError):
+        raise ValueError("%s 'p' must be +/- infinity, 'frob'%s or an integer, not %s" % (what, extra, p))
+    if q not in (-2, -1, 1, 2):
+        raise ValueError("%s integer values of 'p' must be -2, -1, 1 or 2, not %s" % (what, p))
+    return q
+
+
+def _dd_eigenvalues(M, other=None, *, algorithm="default", tol=None, homogeneous=False):
+    """The eigenvalues of a matrix over RDF or CDF, as Sage: in CDF, in
+    LAPACK's order (algorithm="default"); in RDF, ascending, of the
+    symmetric or Hermitian matrix in the lower triangle
+    (algorithm="symmetric" or "hermitian"); (alpha, beta) pairs with
+    homogeneous=True; (eigenvalue, multiplicity) pairs, grouped within tol,
+    when tol is given.
+
+    EXAMPLES::
+
+        sage: A = matrix(RDF, [[2, 10], [0, 3]])
+        sage: A.eigenvalues(algorithm="symmetric"), [e.parent() for e in matrix(RDF, [[2]]).eigenvalues()]
+        ([2.0, 3.0], [Complex Double Field])
+        sage: matrix(RDF, [[2]]).eigenvalues(homogeneous=True), identity_matrix(RDF, 2).eigenvalues(tol=0.1)
+        ([(2.0, 1.0)], [(1.0, 2)])
+    """
+    np = _np()
+    if isinstance(other, str):
+        raise TypeError("other should be None or a square matrix")
+    if algorithm not in ("default", "symmetric", "hermitian"):
+        raise ValueError("algorithm must be 'default', 'symmetric', or 'hermitian', not {0}".format(algorithm))
+    if not M.is_square():
+        raise ValueError("matrix must be square, not %s x %s" % (M.nrows(), M.ncols()))
+    if other is not None and not other.is_square():
+        raise ValueError("other matrix must be square, not %s x %s" % (other.nrows(), other.ncols()))
+    if algorithm == "symmetric":
+        for X in (M, other):
+            if X is not None and any(complex(x).imag != 0 for r in X.rows() for x in r):
+                raise TypeError("cannot apply symmetric algorithm to matrix with complex entries")
+        algorithm = "hermitian"
+    if homogeneous:
+        tol = None
+    if tol is not None:
+        try:
+            tol = float(tol)
+        except (ValueError, TypeError):
+            raise TypeError("tolerance parameter must be a real number, not {0}".format(tol))
+        if tol < 0:
+            raise ValueError("tolerance parameter must be positive, not {0}".format(tol))
+    if M.nrows() == 0:
+        return []
+    a = _array(M)
+    if algorithm == "hermitian" and _cx(a) and not any(complex(x).imag != 0 for r in M._rows for x in r):
+        a = a.real
+    _finite(a)
+    if other is not None:
+        _finite(_array(other))
+        _no_generalized((other,), {})
+    if algorithm == "default":
+        cls, w = CDF, [complex(x) for x in _eig(np, a)[0].tolist()]
+    else:
+        cls, w = RDF, _eigh_values(a)
+    if homogeneous:
+        return [(_scalar(cls, x), _scalar(cls, 1)) for x in w]
+    if tol is None:
+        return [_scalar(cls, x) for x in w]
+    groups = []  # [sum, count, average], as Sage groups them
+    for e in w:
+        at, best = None, tol
+        for i, g in enumerate(groups):
+            d = abs(g[2] - e)
+            if d < best:
+                at, best = i, d
+        if at is None:
+            groups.append([e, 1, e])
         else:
-            out.append(CDF(z.real, z.imag) if M._base in (RDF, CDF) else _sa().CC(z.real, z.imag))
-    return out
+            g = groups[at]
+            g[0] += e
+            g[1] += 1
+            g[2] = g[0] / g[1]
+    return [(_scalar(cls, avg), m) for _, m, avg in groups]
+
+
+def _generic_eigenvalues(M, extend=True, algorithm=None):
+    """The eigenvalues over RR, CC or RealField(p), as Sage's generic
+    matrices: PARI's roots of the characteristic polynomial, at 64 bits
+    (in ComplexField(64) whatever extend says), the real ones first and
+    ascending.  Here from LAPACK's eigenvalues in doubles."""
+    if algorithm in ("sage", "flint", "mpmath", "pari"):
+        raise NotImplementedError("eigenvalues with algorithm=%r over %r are not available in sagebrush yet" % (algorithm, M._base))
+    if algorithm not in (None, "pari_charpoly"):
+        raise ValueError("algorithm value not recognized")
+    np = _np()
+    w = [complex(x) for x in _eig(np, _array(M))[0].tolist()]
+    C = _sa().ComplexField(64)
+    real = sorted(z.real for z in w if z.imag == 0)
+    cplx = sorted((z for z in w if z.imag != 0), key=lambda z: (z.real, z.imag))
+    return [C(x) for x in real] + [C(z.real, z.imag) for z in cplx]
 
 
 def _eigenvectors_right(M, *args, **kwds):
@@ -1285,7 +1481,8 @@ def _pairs(M, w, v):
     base = M._base if real or _is_complex_base(M._base) else (CDF if M._base is RDF else _sa().CC)
     for j, lam in enumerate(ws):
         vec = [_elt(base, r[j]) for r in vs]
-        out.append((_elt(base, lam), [_sa().vector(base, vec)], 1))
+        # (over RDF and CDF the eigenvalues are in CDF, as Sage's)
+        out.append((_scalar(CDF, lam) if _dd(M) else _elt(base, lam), [_sa().vector(base, vec)], 1))
     return out
 
 
@@ -1293,8 +1490,6 @@ def _eigenmatrix_right(M, other=None):
     _no_generalized((other,), {})
     np = _np()
     w, v = _eig(np, _array(M))
-    n = len(w.tolist())
-    import _sage_ffmat
     base = M._base
     D = _from_array(base, np.diag(w))
     P = _from_array(base, v)
@@ -1302,49 +1497,413 @@ def _eigenmatrix_right(M, other=None):
 
 
 def _SVD(M):
-    """(U, S, V) with self = U S V^*."""
+    """(U, S, V), immutable, with self = U*S*V^* (Sage's shapes for an
+    empty matrix: U and S of self's, V of its transpose's).
+
+    EXAMPLES::
+
+        sage: U, S, V = matrix(RDF, [[2]]).SVD(); S, U.is_immutable()
+        ([2.0], True)
+        sage: [(X.nrows(), X.ncols()) for X in matrix(RDF, 0, 1).SVD()]
+        [(0, 1), (0, 1), (1, 0)]
+    """
     np = _np()
-    u, s, vh = np.linalg.svd(_array(M))
     m, n = M.nrows(), M.ncols()
+    if m == 0 or n == 0:
+        return _zero(M._base, m, n), _zero(M._base, m, n), _zero(M._base, n, m)
+    a = _array(M)
+    _finite(a)
+    u, s, vh = np.linalg.svd(a)
     S = np.zeros((m, n))
     for i, x in enumerate(s.tolist()):
         S[i][i] = x
-    V = vh.conj().T if _is_complex_base(M._base) else vh.T
-    return _from_array(M._base, u), _from_array(M._base, S), _from_array(M._base, V)
+    V = vh.conj().T if _cx(a) else vh.T
+    return _frozen(_from_array(M._base, u), _from_array(M._base, S), _from_array(M._base, V))
 
 
-def _singular_values(M):
+def _dd_singular_values(M, eps=None):
+    """The singular values in RDF, largest first; those not above eps (a
+    number, or "auto": 2 max(m, n) machine epsilon times the largest) as 0.
+
+    EXAMPLES::
+
+        sage: matrix(RDF, [[1, 1], [1, 1]]).singular_values(eps="auto"), matrix(RDF, [[1]]).singular_values(eps=2)
+        ([2.0, 0.0], [0.0])
+    """
     np = _np()
-    return [RealDoubleElement(x) for x in np.linalg.svd(_array(M), compute_uv=False).tolist()]
+    m, n = M.nrows(), M.ncols()
+    sv = []
+    if m and n:
+        a = _array(M)
+        _finite(a)
+        sv = [RDF(x) for x in _svals(a)]
+    if eps is None:
+        return sv
+    if isinstance(eps, str) and eps == "auto":
+        eps = 2 * max(m, n) * float(np.finfo(float).eps) * sv[0]
+    eps = RDF(eps)
+    rank = 0
+    while rank < len(sv) and sv[rank] > eps:
+        rank += 1
+    return sv[:rank] + [RDF(0)] * (len(sv) - rank)
 
 
-def _QR(M):
-    np = _np()
-    q, r = np.linalg.qr(_array(M), mode="complete")
-    return _from_array(M._base, q), _from_array(M._base, r)
-
-
-def _norm(M, p=2):
-    np = _np()
-    a = _array(M)
-    if p == "frob" or p == "fro":
-        return RealDoubleElement(float(np.linalg.norm(a, "fro")))
-    if p == _Infinity_sym():
-        return RealDoubleElement(float(np.linalg.norm(a, np.inf)))
-    return RealDoubleElement(float(np.linalg.norm(a, p)))
-
-
-def _Infinity_sym():
-    return float("inf")
-
-
-def _solve_right(M, b):
-    np = _np()
+def _generic_singular_values(M):
+    """Over RR, CC and RealField(p), as Sage's generic matrices: the square
+    roots of the eigenvalues of A*A^H (PARI's, at 64 bits: ascending, one
+    for each row), in RealField(64).  Here A*A^H is computed in the field,
+    scaled by a power of 2 into the doubles' range for LAPACK's eigh."""
     import _sage_ffmat
-    if isinstance(b, _sage_ffmat.FFMatrix):
-        return _from_array(M._base, np.linalg.solve(_array(M), _array(b)))
-    x = np.linalg.solve(_array(M), np.array([complex(t) if _is_complex_base(M._base) else float(t) for t in b]))
-    return _sa().vector(M._base, [_elt(M._base, t) for t in x.tolist()])
+    np = _np()
+    R = M._base
+    rows = M._rows
+    _sage_ffmat._admit_size(R, len(rows), len(rows))  # (A*A^H's size before it is built)
+    cx = _is_complex_base(R)
+    conj = (lambda x: x.conjugate()) if cx else (lambda x: x)
+    zero = R.zero()
+    H = []
+    for r in rows:
+        H.append([sum((x * conj(y) for x, y in zip(r, s)), zero) for s in rows])
+    R64 = _sa().RealField(64)
+    if not H:
+        return []
+    big = max(abs(x) for r in H for x in r)
+    e = 0
+    if big and big == big and big != big * 2:
+        e = int(R64(big).log2().floor())
+    sc = R(2) ** (-e)
+    a = np.array([[complex(x * sc) if cx else float(x * sc) for x in r] for r in H])
+    w = sorted(_eigh_values(a))
+    s = R64(2) ** e
+    return [max(R64(x) * s, R64.zero()).sqrt() for x in w]
+
+
+def _dd_QR(M):
+    """(Q, R), immutable, with self = Q*R (Q unitary, R upper triangular),
+    as Sage's (LAPACK's Householder QR).
+
+    EXAMPLES::
+
+        sage: Q, R = matrix(RDF, [[3, 1], [4, 2]]).QR(); (Q*R - matrix(RDF, [[3, 1], [4, 2]])).norm() < 1e-14, R.is_immutable()
+        (True, True)
+    """
+    np = _np()
+    m, n = M.nrows(), M.ncols()
+    if m == 0 or n == 0:
+        return _sa().identity_matrix(M._base, m), _zero(M._base, m, n)
+    a = _array(M)
+    _finite(a)
+    q, r = np.linalg.qr(a, mode="complete")
+    return _frozen(_from_array(M._base, q), _from_array(M._base, r))
+
+
+def _generic_QR(M, full=True):
+    raise NotImplementedError("QR decomposition is implemented over exact rings, try CDF for numerical results, not %s" % M._base)
+
+
+def _dd_LU(M):
+    """(P, L, U), immutable, with self = P*L*U: P a permutation matrix, L
+    lower triangular with ones on its diagonal, U upper triangular, by
+    LAPACK's partial pivoting (getrf), as Sage's (SciPy's lu).
+
+    EXAMPLES::
+
+        sage: P, L, U = matrix(RDF, [[1, 2], [3, 4]]).LU(); P, L, U
+        (
+        [0.0 1.0]  [               1.0                0.0]  [               3.0                4.0]
+        [1.0 0.0], [0.3333333333333333                1.0], [               0.0 0.6666666666666667]
+        )
+    """
+    np = _np()
+    base = M._base
+    m, n = M.nrows(), M.ncols()
+    if m == 0 or n == 0:
+        P = _sa().identity_matrix(base, m)
+        U = _zero(base, m, n)
+        _frozen(P, U)
+        return P, P, U
+    a = _array(M)
+    _finite(a)
+    cx = _cx(a)
+    a = a.copy()
+    k = min(m, n)
+    perm = list(range(m))
+    for j in range(k):
+        col = a[j:, j]
+        # (LAPACK's pivot: the first largest |re| + |im|)
+        p = j + int(np.argmax(np.abs(col.real) + np.abs(col.imag) if cx else np.abs(col)))
+        if p != j:
+            a[[j, p]] = a[[p, j]]
+            perm[j], perm[p] = perm[p], perm[j]
+        if a[j, j] != 0 and j + 1 < m:
+            a[j + 1:, j] = a[j + 1:, j] * (1 / a[j, j])
+        if j + 1 < m and j + 1 < n:
+            a[j + 1:, j + 1:] = a[j + 1:, j + 1:] - np.outer(a[j + 1:, j], a[j, j + 1:])
+    dt = complex if cx else float
+    L = np.zeros((m, k), dtype=dt)
+    U = np.zeros((k, n), dtype=dt)
+    for i in range(m):
+        for j in range(min(i, k)):
+            L[i, j] = a[i, j]
+        if i < k:
+            L[i, i] = 1
+            for j in range(i, n):
+                U[i, j] = a[i, j]
+    Pm = np.zeros((m, m), dtype=dt)
+    for i, r in enumerate(perm):
+        Pm[r, i] = 1
+    return _frozen(_from_array(base, Pm), _from_array(base, L), _from_array(base, U))
+
+
+def _generic_LU(M, pivot=None, format="plu"):
+    if pivot not in [None, "partial", "nonzero"]:
+        raise ValueError("pivot strategy must be None, 'partial' or 'nonzero', not {0}".format(pivot))
+    if format not in ["compact", "plu"]:
+        raise ValueError("format must be 'plu' or 'compact', not {0}".format(format))
+    raise TypeError("base ring of the matrix must be exact, not {0}".format(M._base))
+
+
+def _condition(M, p="frob"):
+    """The condition number ||A|| ||A^-1|| in the norm p ("frob", the
+    default, +-Infinity, -2, -1, 1, 2, or "sv": the ratio of the extreme
+    singular values), as Sage's (NumPy's cond): +Infinity for a singular
+    matrix.
+
+    EXAMPLES::
+
+        sage: identity_matrix(RDF, 2).condition(), matrix(RDF, [[1, 1], [1, 1]]).condition(1)
+        (2.0000000000000004, +Infinity)
+    """
+    np = _np()
+    if not M.is_square() and not (isinstance(p, str) and p == "sv"):
+        raise TypeError("matrix must be square if p is not 'sv', not %s x %s" % (M.nrows(), M.ncols()))
+    q = _p_order(p, "condition number", ", 'sv'")
+    a = _array(M)
+    if a.size == 0:
+        raise np.linalg.LinAlgError("cond is not defined on empty arrays")
+    nan, inf = float("nan"), float("inf")
+
+    def ratio(x, y):
+        return x / y if y else (nan if x == 0 or x != x else inf)
+    if q is None or q == 2 or q == -2:
+        s = _svals(a)
+        c = ratio(s[-1], s[0]) if q == -2 else ratio(s[0], s[-1])
+    else:
+        try:
+            c = float(np.linalg.norm(a, q)) * float(np.linalg.norm(_inv_array(a), q))
+        except np.linalg.LinAlgError:
+            c = nan
+    # (NumPy: NaN as infinity, unless the matrix has a NaN)
+    if c != c and bool(np.isfinite(a).all()):
+        c = inf
+    return _sa().Infinity if c == inf else RDF(c)
+
+
+def _dd_norm(M, p=2):
+    """The matrix norm for p = 2 (the largest singular value), 1, -1, -2,
+    +-Infinity or "frob", as Sage's (NumPy's norm).
+
+    EXAMPLES::
+
+        sage: A = matrix(RDF, [[1, 3], [2, 6]]); A.norm(-Infinity), A.norm(1), A.norm("frob")
+        (4.0, 9.0, 7.0710678118654755)
+    """
+    np = _np()
+    q = _p_order(p, "matrix norm")
+    a = _array(M)
+    if (q == 2 or q == -2) and _cx(a):
+        if not a.size:
+            return RDF(0.0)
+        s = _svals(a)
+        return RDF(s[0] if q == 2 else s[-1])
+    return RDF(float(np.linalg.norm(a, q)))
+
+
+def _generic_norm(M, p=2):
+    """Over RR, CC and RealField(p), as Sage's generic norm: in RDF, the
+    square root of the largest singular value of A^H A over CDF for p = 2,
+    the largest column or row sum for 1 or +Infinity, the Frobenius norm
+    for "frob", and None for any other p."""
+    import _sage_ffmat
+    np = _np()
+    m, n = M.nrows(), M.ncols()
+    if m == 0 or n == 0:
+        return RDF(0)
+    if not isinstance(p, str) and _sage_ffmat._inf_sign(p) == 0 and p == 2:
+        a = np.array([[complex(x) for x in r] for r in M._rows])
+        if not any(complex(x).imag for r in M._rows for x in r):
+            a = a.real
+        h = (a.conj().T if _cx(a) else a.T) @ a
+        _finite(h)
+        return RDF(max(_svals(h))).sqrt()
+    A = [[RDF(abs(complex(x))) for x in r] for r in M._rows]
+    if not isinstance(p, str) and _sage_ffmat._inf_sign(p) == 0 and p == 1:
+        return max(sum(A[i][j] for i in range(m)) for j in range(n))
+    if _sage_ffmat._inf_sign(p) > 0:
+        return max(sum(r) for r in A)
+    if isinstance(p, str) and p == "frob":
+        return sum(x ** 2 for r in A for x in r).sqrt()
+    return None
+
+
+# ------------------------------------------------------------------ solutions
+
+def _solve_field(K, L):
+    """Where a matrix over the numerical field K and a right-hand side over
+    L meet, as Sage's coercion: their common numerical field, else K (ZZ
+    and QQ, and what sagebrush converts into K)."""
+    import _sage_ffmat
+    if L is K or _sage_ffmat._ring_class(L) != "num":
+        return K
+    return _sage_ffmat._num_pushout(K, L)
+
+
+def _spp_echelon(rows, ncols):
+    """(reduced row echelon form, pivot columns) as Sage's echelonize over
+    an inexact field (scaled partial pivoting): in each column the pivot is
+    the entry largest relative to its row's largest entry at the start; its
+    row is scaled by the pivot's inverse, then subtracted from the others,
+    from the pivot's column on, in the field's own arithmetic."""
+    A = [list(r) for r in rows]
+    nr = len(A)
+    scale = []
+    for r in A:
+        s = 0
+        for x in r[:ncols]:
+            t = abs(x)
+            if t > s:
+                s = t
+        scale.append(s)
+    start = 0
+    piv = []
+    for c in range(ncols):
+        best, top = start - 1, 0
+        for r in range(start, nr):
+            if scale[r]:
+                t = abs(A[r][c]) / scale[r]
+                if t > top:
+                    top, best = t, r
+        if not top:
+            continue
+        piv.append(c)
+        inv = 1 / A[best][c]
+        A[best] = A[best][:c] + [x * inv for x in A[best][c:]]
+        A[best], A[start] = A[start], A[best]
+        scale[best], scale[start] = scale[start], scale[best]
+        row = A[start]
+        for i in range(nr):
+            if i != start and A[i][c]:
+                f = -A[i][c]
+                A[i] = A[i][:c] + [x + f * y for x, y in zip(A[i][c:], row[c:])]
+        start += 1
+    return A, piv
+
+
+def _field_solve(A, n, B, k, F, consistent=True):
+    """X (n x k rows) with A X = B over an inexact field F, as Sage's
+    generic solve_right: for a square A of full rank (by the echelon form)
+    the echelon form of [A | B]; else the square system on A's pivot
+    columns and their pivot rows, the other unknowns 0.  Sage checks
+    nothing over an inexact ring and so solves only some of an
+    inconsistent system's equations; here a residual beyond rounding (in
+    some equation, more than 2^(8 - prec) (n + 1) times the sum of its
+    terms' sizes) is the ValueError Sage gives over QQ (a deliberate
+    deviation: sage-tests/test_realfield_matrix.deviations.md)."""
+    m = len(A)
+    if m == n and len(_spp_echelon(A, n)[1]) == m:
+        D = _spp_echelon([a + b for a, b in zip(A, B)], n + k)[0]
+        return [r[n:] for r in D]
+    pc = _spp_echelon(A, n)[1]
+    sub = [[r[c] for c in pc] for r in A]
+    pr = _spp_echelon([[sub[i][j] for i in range(m)] for j in range(len(pc))], m)[1]
+    X = _field_solve([sub[i] for i in pr], len(pc), [B[i] for i in pr], k, F, False)
+    Y = [[F.zero()] * k for _ in range(n)]
+    for i, c in enumerate(pc):
+        Y[c] = X[i]
+    if consistent:
+        import _sage_ffmat
+        R = _sage_ffmat._real_field(F) if _is_complex_base(F) else F
+        u = R(2) ** (8 - int(F.precision())) * (n + 1)
+        for a, b in zip(A, B):
+            for j in range(k):
+                terms = [x * y[j] for x, y in zip(a, Y)]
+                if abs(sum(terms, -b[j])) > u * sum((abs(t) for t in terms), abs(b[j])):
+                    raise ValueError("matrix equation has no solutions")
+    return Y
+
+
+def _solve_right(M, B, check=True, extend=True):
+    """x with M x = B, B a vector or a matrix, as Sage: over RDF and CDF by
+    LAPACK (an LU solve for a square matrix, LinAlgError when it is
+    singular; otherwise the minimum-norm least squares solution); over RR,
+    CC and RealField(p) by Gaussian elimination in the field's own
+    arithmetic (an inconsistent system is a ValueError there, where Sage
+    returns an unchecked solution).  B moves to the common field first.
+
+    EXAMPLES::
+
+        sage: matrix(RDF, [[1, 0, 0], [0, 1, 0]]).solve_right(vector(RDF, [1, 2]))
+        (1.0, 2.0, 0.0)
+        sage: matrix(RR, [[RR("1e310")]]).solve_right(vector(RR, [RR("1e310")]))
+        (1.00000000000000)
+        sage: matrix(RR, [[1, 1], [1, 1]]).solve_right(vector(RR, [1, 1]))
+        (1.00000000000000, 0.000000000000000)
+    """
+    import _sage_ffmat
+    try:
+        L = B.base_ring()
+    except AttributeError:
+        raise TypeError("the second argument must be a vector or a matrix")
+    is_vec = not callable(getattr(B, "nrows", None))
+    m, n = M.nrows(), M.ncols()
+    if is_vec:
+        if m != B.degree():
+            raise ValueError("number of rows of self must equal degree of right-hand side")
+        k = 1
+    else:
+        if m != B.nrows():
+            raise ValueError("number of rows of self must equal number of rows of right-hand side")
+        k = B.ncols()
+    P = _solve_field(M._base, L)
+    _sage_ffmat._admit_size(P, max(m, n), k)
+    e = [P(x) for x in B.list()]
+    b = [e[i * k:(i + 1) * k] for i in range(m)]
+    A = M._rows if P is M._base else [[P(x) for x in r] for r in M._rows]
+    if P is RDF or P is CDF:
+        if m == 0 or n == 0 or k == 0:
+            X = [[P.zero()] * k for _ in range(n)]
+        else:
+            np = _np()
+            dt = complex if P is CDF else float
+            a = np.array([[dt(x) for x in r] for r in A], dtype=dt)
+            bb = np.array([[dt(x) for x in r] for r in b], dtype=dt)
+            _finite(a, bb)
+            X = [[_scalar(P, t) for t in r] for r in _solve_array(a, bb).tolist()]
+    else:
+        X = None
+        if _sage_ffmat._mp_field(P) and m == n:
+            # (RealField(p), p > 53: the multiprecision core's LU, None when singular)
+            x = _sage_ffmat._mp(_sage_ffmat.FFMatrix(P, A, n), "solve_right", _sage_ffmat.FFMatrix(P, b, k))
+            X = None if x is None else x._rows
+        if X is None:
+            X = _field_solve(A, n, b, k, P)
+    if is_vec:
+        return _sa().vector(P, [r[0] for r in X])
+    return _sage_ffmat.FFMatrix(P, X, k)
+
+
+def _solve_left(M, B, check=True, extend=True):
+    """x with x M = B, as Sage: the transpose's solve_right."""
+    if not callable(getattr(B, "nrows", None)) and callable(getattr(B, "base_ring", None)):
+        try:
+            return _solve_right(M.transpose(), B, check, extend)
+        except ValueError as e:
+            raise e.__class__(str(e).replace("row", "column"))
+    t = B.transpose()
+    try:
+        return _solve_right(M.transpose(), t, check, extend).transpose()
+    except ValueError as e:
+        raise e.__class__(str(e).replace("row", "column"))
 
 
 def _numpy(M, dtype=None):
@@ -1359,9 +1918,28 @@ def _diagonal(M):
     return [M._rows[i][i] for i in range(min(M.nrows(), M.ncols()))]
 
 
+def _by_kind(double, generic):
+    # (Sage's method over RDF and CDF, or its generic matrices' over RR, CC and RealField(p))
+    return lambda M, *a, **k: (double if _dd(M) else generic)(M, *a, **k)
+
+
+# (each named as Sage's method, which errors such as an unexpected keyword argument name)
+for _name, _f in [("eigenvalues", _dd_eigenvalues), ("eigenvalues", _generic_eigenvalues), ("SVD", _SVD),
+                  ("singular_values", _dd_singular_values), ("singular_values", _generic_singular_values),
+                  ("QR", _dd_QR), ("QR", _generic_QR), ("LU", _dd_LU), ("LU", _generic_LU), ("condition", _condition),
+                  ("norm", _dd_norm), ("norm", _generic_norm), ("solve_right", _solve_right), ("solve_left", _solve_left)]:
+    _f.__name__ = _f.__qualname__ = _name
+del _name, _f
+
 NUMERIC = {
-    "eigenvalues": _eigenvalues, "eigenvectors_right": _eigenvectors_right, "eigenvectors_left": _eigenvectors_left,
-    "right_eigenvectors": _eigenvectors_right, "left_eigenvectors": _eigenvectors_left,
-    "eigenmatrix_right": _eigenmatrix_right, "SVD": _SVD, "singular_values": _singular_values, "QR": _QR,
-    "norm": _norm, "numpy": _numpy, "is_symmetric": _is_symmetric,
+    "eigenvalues": _by_kind(_dd_eigenvalues, _generic_eigenvalues), "eigenvectors_right": _eigenvectors_right,
+    "eigenvectors_left": _eigenvectors_left, "right_eigenvectors": _eigenvectors_right, "left_eigenvectors": _eigenvectors_left,
+    "eigenmatrix_right": _eigenmatrix_right, "SVD": _SVD, "singular_values": _by_kind(_dd_singular_values, _generic_singular_values),
+    "QR": _by_kind(_dd_QR, _generic_QR), "LU": _by_kind(_dd_LU, _generic_LU), "condition": _condition,
+    "norm": _by_kind(_dd_norm, _generic_norm), "numpy": _numpy, "is_symmetric": _is_symmetric,
 }
+
+# methods that answer (as Sage) over RealField(p) and ComplexField(p) of any precision
+_ANY_PRECISION = frozenset(["QR", "LU", "norm"])
+# methods only RDF and CDF matrices have in Sage
+_DOUBLE_ONLY = frozenset(["condition"])
