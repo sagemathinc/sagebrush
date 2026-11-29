@@ -62,6 +62,7 @@ _LINE_RE = re.compile(r"\r\n|\r|\n")
 _LINE_END_RE = re.compile(r"(\r\n|\r|\n)")
 
 _I64_MIN, _I64_MAX = -(2 ** 63), 2 ** 63 - 1
+_U64_MAX = 2 ** 64 - 1
 _EXACT = 2 ** 53
 
 _SUPPORTED = frozenset(["sep", "header", "names", "index_col", "usecols", "na_values",
@@ -157,7 +158,7 @@ class _Builder(object):
     'int', 'float', 'bool' or 'str'; or a forced dtype."""
 
     __slots__ = ("state", "n", "nums", "cap", "charged", "raw", "widen_at", "lst", "lcap",
-                 "lcharged", "has_na", "na_before", "budget", "forced", "j", "big", "chunks", "cast", "na_f")
+                 "lcharged", "has_na", "na_before", "budget", "forced", "j", "big", "chunks", "cast", "na_f", "fl")
 
     def __init__(self, budget, forced, j, na_f=frozenset()):
         # (a forced int64 or float64 column is inferred, then cast as pandas does: '1.0' is the int 1, 'TRUE' the
@@ -166,6 +167,7 @@ class _Builder(object):
         if self.cast is not None:
             forced = None
         self.na_f = na_f        # (the numeric missing-value markers, as floats: a float column's equal values are NaN)
+        self.fl = False         # (a float's text seen, not an integer's: pandas parses the column as floats)
         self.state = "empty" if forced is None else "forced"
         self.n = 0
         self.nums = None        # array('q') or array('d')
@@ -310,6 +312,8 @@ class _Builder(object):
         self._list_append(self._new_str(text))
 
     def _add_float(self, text):
+        if not self.fl and not _INT_RE.fullmatch(text):
+            self.fl = True
         v = float(text)
         if repr(v) != text:
             self._keep_raw(self.n, text)
@@ -463,6 +467,8 @@ class _Builder(object):
                 vals = list(map(float, texts))
                 if st == "empty":
                     self._start_float_after_na()
+                if not self.fl and not _INTS_RE.fullmatch(joined):
+                    self.fl = True
                 self._keep_chunk(joined, "\n".join(map(repr, vals)) == joined)
                 self._num_extend(vals)
                 return
@@ -527,7 +533,7 @@ class _Builder(object):
         if self.state == "str" and self.big is not None:
             # (integers outside int64: pandas' uint64, a float64 column's floats, or its int64 refusal)
             if d == "int64":
-                if self.big.startswith("-"):
+                if self.big.startswith("-") or int(self.big) > _U64_MAX:
                     raise OverflowError("Overflow")
                 raise ValueError("cannot safely convert passed user dtype of int64 for uint64 dtyped data in column %d" % j)
             vals = [v if isinstance(v, float) else float(v) for v in self.lst]
@@ -537,20 +543,14 @@ class _Builder(object):
         col = self._finish_inferred()
         dt, v = col.dtype, col._pd_values
         if dt == d:
+            if d == "float64" and self.widen_at:
+                _negative_zeros(v[:self.widen_at], raw, chunks)
             return self._masked(col) if d == "float64" else col
         if dt in ("int64", "bool") and d == "float64":
             arr = np.asarray(v).astype(np.float64)
             if dt == "int64":
                 # (an integer's float is its text's, except a zero's sign: '-0' is -0.0, as pandas' float parser)
-                zeros = set(np.flatnonzero(arr == 0).tolist())
-                if zeros:
-                    for pos, text in (raw or {}).items():
-                        if pos in zeros and text.strip().startswith("-"):
-                            arr[pos] = -0.0
-                    for start, joined in chunks or ():
-                        for k, text in enumerate(joined.split("\n")):
-                            if start + k in zeros and text.strip().startswith("-"):
-                                arr[start + k] = -0.0
+                _negative_zeros(arr, raw, chunks)
             return self._masked(Column("float64", arr))
         if dt == "bool":
             return Column("int64", np.asarray(v).astype(np.int64))
@@ -606,7 +606,18 @@ class _Builder(object):
             self.nums = None
             b.release(self.charged + 8 * n)
             self.charged = 0
-            return self._masked(col) if st == "float" and self.cast is None else col
+            if st == "float" and self.cast is None:
+                # (pandas parses a column of integers and missing values as int64, then makes it float64: its
+                # missing values match by text alone, and '-0' is 0.0; a column with a float's text is parsed as
+                # floats: '-0' is -0.0, an integer's too, and a value equal to a numeric marker is missing)
+                arr = col._pd_values
+                if not self.fl:
+                    arr[arr == 0] = 0.0
+                    return col
+                if self.widen_at:
+                    _negative_zeros(arr[:self.widen_at], self.raw, self.chunks)
+                return self._masked(col)
+            return col
         if st == "bool":
             if self.has_na:
                 return self._finish_list("object")
@@ -1027,9 +1038,9 @@ def read_csv(filepath_or_buffer, *, sep=",", header="infer", names=None, index_c
     na = set(_DEFAULT_NA) if keep_default_na else set()
     if na_values is not None:
         if isinstance(na_values, str):
-            na.add(na_values)
+            na.update(_na_texts([na_values]))
         elif isinstance(na_values, (list, tuple, set)):
-            na.update(str(v) for v in na_values)
+            na.update(_na_texts(na_values))
         else:
             raise _unsupported("na_values of type %s" % type(na_values).__name__)
     if index_col is not None and index_col is not False and (isinstance(index_col, bool) or not isinstance(index_col, (int, str))):
@@ -1127,6 +1138,39 @@ class _Rows(object):
         r, n = self.rows[self.pos], self.nums[self.pos]
         self.pos += 1
         return r, n
+
+
+def _negative_zeros(arr, raw, chunks):
+    # (the zeros among arr whose original text is negative made -0.0)
+    zeros = set(np.flatnonzero(arr == 0).tolist())
+    if not zeros:
+        return
+    for pos, text in (raw or {}).items():
+        if pos in zeros and text.strip().startswith("-"):
+            arr[pos] = -0.0
+    for start, joined in chunks or ():
+        for k, text in enumerate(joined.split("\n")):
+            if start + k in zeros and text.strip().startswith("-"):
+                arr[start + k] = -0.0
+
+
+def _na_texts(values):
+    # (pandas' _stringify_na_values: each marker's str, and an integral number's integer and float texts too:
+    # na_values=[0.0] makes '0' missing, na_values=['-0'] '0' and '0.0'; and a number's int() text, so that
+    # na_values=[1.5] makes '1' missing, as pandas 3.1)
+    for x in values:
+        yield str(x)
+        try:
+            v = float(x)
+            if v == int(v):
+                yield "%d.0" % int(v)
+                yield "%d" % int(v)
+        except (ValueError, OverflowError, TypeError):
+            pass
+        try:
+            yield "%d" % int(x)
+        except (ValueError, OverflowError, TypeError):
+            pass
 
 
 def _na_floats(na):

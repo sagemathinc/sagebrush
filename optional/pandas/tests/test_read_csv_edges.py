@@ -61,3 +61,20 @@ case("na_values 0, forced float64", lambda: read("a\n0\n1\n", na_values=["0"], d
 case("bool index with missing", lambda: read("a,b\nTrue,x\n,y\n", index_col=0).index)
 case("bool index", lambda: read("a,b\nTrue,x\nFalse,y\n", index_col=0).index)
 case("int index with missing", lambda: read("a,b\n1,x\n,y\n", index_col=0).index)
+
+
+# na_values as pandas matches them: a column of integers (and missing values) by text alone, where '-0' is 0.0 and a
+# float marker contributes its integer's text (and int()'s: [1.5] makes '1' missing); a column with a float's text by
+# value too, where '-0' is -0.0
+def zeros(v):
+    return ["-0.0" if x == 0 and str(x).startswith("-") else x for x in v]
+
+
+for text in ("0\n-0\n1", "-0\n0", "0\n-0", "NA\n-0\n1", "1\nNA\n-0", "0\n-0\n0.0\n-0.0\n0e5\n1", "-0\n0.5",
+             "-0\nNA\n0.5", "-0\n1\n0.5"):
+    for nv in ([0], ["0"], [0.0], ["-0"], [1], [True], [1.5], ["1e0"]):
+        case("na_values %r on %r" % (nv, text), lambda: zeros(read("a\n%s\n" % text, na_values=nv)["a"].tolist()))
+case("na_values padded text", lambda: read("a\n 0\n1\n", na_values=[0])["a"].tolist())
+case("forced float64, -0 before NA", lambda: zeros(read("a\n0\n-0\nNA\n", dtype="float64")["a"].tolist()))
+case("forced float64, -0 before a float", lambda: zeros(read("a\n-0\n1\n0.5\n", dtype="float64")["a"].tolist()))
+case("forced int64 past uint64", lambda: read("a\n18446744073709551616\n", dtype="int64"))

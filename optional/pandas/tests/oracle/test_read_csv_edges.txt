@@ -175,3 +175,155 @@ Index([1.0, nan], dtype='float64', name='a')
 Index([True, False], dtype='bool', name='a')
 == int index with missing
 Index([1.0, nan], dtype='float64', name='a')
+== na_values [0] on '0\n-0\n1'
+[nan, 0.0, 1.0]
+== na_values ['0'] on '0\n-0\n1'
+[nan, 0.0, 1.0]
+== na_values [0.0] on '0\n-0\n1'
+[nan, 0.0, 1.0]
+== na_values ['-0'] on '0\n-0\n1'
+[nan, nan, 1.0]
+== na_values [1] on '0\n-0\n1'
+[0.0, 0.0, nan]
+== na_values [True] on '0\n-0\n1'
+[0.0, 0.0, nan]
+== na_values [1.5] on '0\n-0\n1'
+[0.0, 0.0, nan]
+== na_values ['1e0'] on '0\n-0\n1'
+[0.0, 0.0, nan]
+== na_values [0] on '-0\n0'
+[0.0, nan]
+== na_values ['0'] on '-0\n0'
+[0.0, nan]
+== na_values [0.0] on '-0\n0'
+[0.0, nan]
+== na_values ['-0'] on '-0\n0'
+[nan, nan]
+== na_values [1] on '-0\n0'
+[0, 0]
+== na_values [True] on '-0\n0'
+[0, 0]
+== na_values [1.5] on '-0\n0'
+[0, 0]
+== na_values ['1e0'] on '-0\n0'
+[0, 0]
+== na_values [0] on '0\n-0'
+[nan, 0.0]
+== na_values ['0'] on '0\n-0'
+[nan, 0.0]
+== na_values [0.0] on '0\n-0'
+[nan, 0.0]
+== na_values ['-0'] on '0\n-0'
+[nan, nan]
+== na_values [1] on '0\n-0'
+[0, 0]
+== na_values [True] on '0\n-0'
+[0, 0]
+== na_values [1.5] on '0\n-0'
+[0, 0]
+== na_values ['1e0'] on '0\n-0'
+[0, 0]
+== na_values [0] on 'NA\n-0\n1'
+[nan, 0.0, 1.0]
+== na_values ['0'] on 'NA\n-0\n1'
+[nan, 0.0, 1.0]
+== na_values [0.0] on 'NA\n-0\n1'
+[nan, 0.0, 1.0]
+== na_values ['-0'] on 'NA\n-0\n1'
+[nan, nan, 1.0]
+== na_values [1] on 'NA\n-0\n1'
+[nan, 0.0, nan]
+== na_values [True] on 'NA\n-0\n1'
+[nan, 0.0, nan]
+== na_values [1.5] on 'NA\n-0\n1'
+[nan, 0.0, nan]
+== na_values ['1e0'] on 'NA\n-0\n1'
+[nan, 0.0, nan]
+== na_values [0] on '1\nNA\n-0'
+[1.0, nan, 0.0]
+== na_values ['0'] on '1\nNA\n-0'
+[1.0, nan, 0.0]
+== na_values [0.0] on '1\nNA\n-0'
+[1.0, nan, 0.0]
+== na_values ['-0'] on '1\nNA\n-0'
+[1.0, nan, nan]
+== na_values [1] on '1\nNA\n-0'
+[nan, nan, 0.0]
+== na_values [True] on '1\nNA\n-0'
+[nan, nan, 0.0]
+== na_values [1.5] on '1\nNA\n-0'
+[nan, nan, 0.0]
+== na_values ['1e0'] on '1\nNA\n-0'
+[nan, nan, 0.0]
+== na_values [0] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[nan, nan, nan, nan, nan, 1.0]
+== na_values ['0'] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[nan, nan, nan, nan, nan, 1.0]
+== na_values [0.0] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[nan, nan, nan, nan, nan, 1.0]
+== na_values ['-0'] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[nan, nan, nan, nan, nan, 1.0]
+== na_values [1] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[0.0, '-0.0', 0.0, '-0.0', 0.0, nan]
+== na_values [True] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[0.0, '-0.0', 0.0, '-0.0', 0.0, nan]
+== na_values [1.5] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[0.0, '-0.0', 0.0, '-0.0', 0.0, nan]
+== na_values ['1e0'] on '0\n-0\n0.0\n-0.0\n0e5\n1'
+[0.0, '-0.0', 0.0, '-0.0', 0.0, nan]
+== na_values [0] on '-0\n0.5'
+[nan, 0.5]
+== na_values ['0'] on '-0\n0.5'
+[nan, 0.5]
+== na_values [0.0] on '-0\n0.5'
+[nan, 0.5]
+== na_values ['-0'] on '-0\n0.5'
+[nan, 0.5]
+== na_values [1] on '-0\n0.5'
+['-0.0', 0.5]
+== na_values [True] on '-0\n0.5'
+['-0.0', 0.5]
+== na_values [1.5] on '-0\n0.5'
+['-0.0', 0.5]
+== na_values ['1e0'] on '-0\n0.5'
+['-0.0', 0.5]
+== na_values [0] on '-0\nNA\n0.5'
+[nan, nan, 0.5]
+== na_values ['0'] on '-0\nNA\n0.5'
+[nan, nan, 0.5]
+== na_values [0.0] on '-0\nNA\n0.5'
+[nan, nan, 0.5]
+== na_values ['-0'] on '-0\nNA\n0.5'
+[nan, nan, 0.5]
+== na_values [1] on '-0\nNA\n0.5'
+['-0.0', nan, 0.5]
+== na_values [True] on '-0\nNA\n0.5'
+['-0.0', nan, 0.5]
+== na_values [1.5] on '-0\nNA\n0.5'
+['-0.0', nan, 0.5]
+== na_values ['1e0'] on '-0\nNA\n0.5'
+['-0.0', nan, 0.5]
+== na_values [0] on '-0\n1\n0.5'
+[nan, 1.0, 0.5]
+== na_values ['0'] on '-0\n1\n0.5'
+[nan, 1.0, 0.5]
+== na_values [0.0] on '-0\n1\n0.5'
+[nan, 1.0, 0.5]
+== na_values ['-0'] on '-0\n1\n0.5'
+[nan, 1.0, 0.5]
+== na_values [1] on '-0\n1\n0.5'
+['-0.0', nan, 0.5]
+== na_values [True] on '-0\n1\n0.5'
+['-0.0', nan, 0.5]
+== na_values [1.5] on '-0\n1\n0.5'
+['-0.0', nan, 0.5]
+== na_values ['1e0'] on '-0\n1\n0.5'
+['-0.0', nan, 0.5]
+== na_values padded text
+[0, 1]
+== forced float64, -0 before NA
+[0.0, '-0.0', nan]
+== forced float64, -0 before a float
+['-0.0', 1.0, 0.5]
+== forced int64 past uint64
+!! OverflowError: Overflow
