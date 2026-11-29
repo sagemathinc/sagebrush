@@ -835,11 +835,21 @@ fn json_skip(b: &[u8], i: &mut usize) -> bool {
 /// [p, a_p] as a serde_json Value is an array (32) holding two Values (64),
 /// and the JSON Vec of values grows by doubling too (32 more); its text is
 /// at most 45 characters (48), twice for the reply String's doubling.
+/// The bytes of one entry of `characters` beyond its generators: a JSON
+/// object of five keys (a map node and key strings each, ~64 bytes per key),
+/// its three scalars and the "chi" array, and its text (about 100
+/// characters), twice for the doublings of the output Vec and the reply.
+const CHAR_ENTRY_BYTES: u64 = 2 * (5 * 64 + 4 * 32 + 128);
+/// Per generator: three arrays hold it (gens twice, vals twice: 32 bytes
+/// a Value each) and its text (up to 9 digits), doubled likewise.
+const CHAR_GEN_BYTES: u64 = 2 * (4 * 32 + 2 * 12);
+
 const AP_ENTRY_BYTES: u64 = 2 * 24 + 32 + 64 + 32 + 2 * 48;
 
 thread_local! {
-    /// The reservations of the a_p lists' sieve and result, held until
-    /// call() has serialized the reply (ap_bound pushes; call() clears).
+    /// The reservations of the a_p lists' sieve and result, and of the
+    /// Dirichlet characters' tables and entries, held until call() has
+    /// serialized the reply (ap_bound and `characters` push; call() clears).
     static AP_HELD: std::cell::RefCell<Vec<sagebrush_ledger::Reservation>> = const { std::cell::RefCell::new(Vec::new()) };
     /// Set by an export's new_run, taken by the call() it makes: the reply
     /// goes to the host's buffer.
@@ -1416,16 +1426,25 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             if n > 10_000_000 {
                 return Err("characters: the modulus must be at most 10^7".into());
             }
+            // the group's tables, one character's and the orbit flags are
+            // reserved before they exist, and each orbit's entry and text as
+            // it is added, held until the reply is text (AP_HELD)
+            let bytes = sagebrush_modsym::dirichlet::group_bytes(n).saturating_add(n);
+            let mut held = sagebrush_ledger::reserve("characters", bytes).map_err(|e| format!("characters: {} bytes refused: {:?}", bytes, e))?;
             let g = DirichletGroup::new(n);
             let mut seen = vec![false; g.order() as usize];
             let mut out = vec![];
+            let entry = CHAR_ENTRY_BYTES.saturating_add(CHAR_GEN_BYTES.saturating_mul(g.gens.len() as u64));
             for c in 0..g.order() {
+                sagebrush_modsym::dirichlet::poll(c);
                 if seen[c as usize] {
                     continue;
                 }
+                held.grow("characters", entry).map_err(|e| format!("characters: {} more bytes refused: {:?}", entry, e))?;
                 let vec = g.vector(c);
                 let chi = g.character(&vec);
                 for j in 1..=chi.order {
+                    sagebrush_modsym::dirichlet::poll(j);
                     if sagebrush_modsym::p1::gcd(j, chi.order) == 1 {
                         let w: Vec<u64> = vec.iter().map(|&x| x * j).collect();
                         seen[g.index(&w) as usize] = true;
@@ -1435,6 +1454,7 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                 out.push(json!({ "order": chi.order, "conductor": chi.conductor(), "even": chi.is_even(),
                                  "gens": g.gens.clone(), "vals": vals.clone(), "chi": [chi.order, g.gens.clone(), vals] }));
             }
+            AP_HELD.with(|h| h.borrow_mut().push(held));
             Ok(json!(out))
         }
         "dims" => {
