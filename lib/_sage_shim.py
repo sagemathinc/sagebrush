@@ -95,8 +95,9 @@ class _SageModule(types.ModuleType):
             return self.__all__
         if name.startswith("__"):
             raise AttributeError(name)
-        if name == "sage":
-            # sage_all adds this to __all__ when it starts with the shim installed.
+        if name == "sage" and self.__name__ == "sage.all":
+            # sage_all adds this to __all__ when it starts with the shim installed;
+            # only sage.all has it (from sage import sage is an ImportError, as Sage's).
             return __import__("sage")
         if (name.islower() and name != "all" and self.__name__ in _PREFER_SUBMODULE
                 and _child_exists(self.__name__, name)):

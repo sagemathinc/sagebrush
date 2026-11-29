@@ -4,9 +4,9 @@ CHILDREN = {}
 for _entry in """\
 :
 algebras all all_cmdline all_test arith calculus categories cli coding combinat config config_test conftest cpython crypto data_structures databases
-doctest dynamics env ext features functions game_theory games geometry graphs groups homology interacts interfaces knots lfunctions libs logic
-manifolds matrix matroids misc modular modules monoids numerical parallel plot probability quadratic_forms quivers repl rings sandpiles sat schemes
-sets stats structure symbolic tensor tests topology typeset version
+doctest dynamics env ext ext_data features functions game_theory games geometry graphs groups homology interacts interfaces knots lfunctions libs
+logic manifolds matrix matroids misc modular modules monoids numerical parallel plot probability quadratic_forms quivers repl rings sandpiles sat
+schemes sets stats structure symbolic tensor tests topology typeset version
 
 .algebras:
 affine_nil_temperley_lieb all askey_wilson associated_graded catalog cellular_basis clifford_algebra clifford_algebra_element cluster_algebra
@@ -222,7 +222,9 @@ all conway cremona cubic_hecke_db cunningham_tables db_class_polynomials db_modu
 stein_watkins symbolic_data
 
 .doctest:
-__main__ all check_tolerance control external fixtures forker marked_output parsing parsing_test reporting rif_tol sources test util
+__main__ all check_tolerance control external fixtures forker marked_output parsing parsing_test reporting rif_tol sources test tests util
+
+.doctest.tests:
 
 .dynamics:
 all arithmetic_dynamics cellular_automata complex_dynamics finite_dynamical_system finite_dynamical_system_catalog
@@ -242,6 +244,53 @@ fast_callable fast_eval interpreters memory
 
 .ext.interpreters:
 all wrapper_cc wrapper_cdf wrapper_el wrapper_py wrapper_rdf wrapper_rr
+
+.ext_data:
+doctest gap graphs kenzo magma mwrank nbconvert pari singular threejs valgrind
+
+.ext_data.doctest:
+invalid
+
+.ext_data.doctest.invalid:
+
+.ext_data.gap:
+joyner
+
+.ext_data.gap.joyner:
+
+.ext_data.graphs:
+
+.ext_data.kenzo:
+
+.ext_data.magma:
+latex sage
+
+.ext_data.magma.latex:
+
+.ext_data.magma.sage:
+
+.ext_data.mwrank:
+
+.ext_data.nbconvert:
+postprocess
+
+.ext_data.pari:
+buzzard dokchitser simon
+
+.ext_data.pari.buzzard:
+
+.ext_data.pari.dokchitser:
+
+.ext_data.pari.simon:
+
+.ext_data.singular:
+function_field
+
+.ext_data.singular.function_field:
+
+.ext_data.threejs:
+
+.ext_data.valgrind:
 
 .features:
 all bitness bliss brial build_feature cddlib coxeter3 csdp cython databases dot2tex dvipng ecm ffmpeg flatter four_ti_2 fricas gap gfan giac
@@ -494,9 +543,9 @@ sage_timeit_class sage_unittest sagedoc sagedoc_conf sageinspect search session 
 test_class_pickling test_nested_class timing trace unknown verbose viewer weak_dict
 
 .modular:
-abvar all arithgroup btquotients buzzard congroup congroup_element cusps cusps_nf dims dirichlet etaproducts hecke hypergeometric_misc
-hypergeometric_motive local_comp modform modform_hecketriangle modsym multiple_zeta multiple_zeta_F_algebra overconvergent pollack_stevens
-quasimodform quatalg ssmod
+abvar all arithgroup btquotients buzzard congroup congroup_element cusps cusps_nf dims dirichlet drinfeld_modform etaproducts hecke
+hypergeometric_misc hypergeometric_motive local_comp modform modform_hecketriangle modsym multiple_zeta multiple_zeta_F_algebra overconvergent
+pollack_stevens quasimodform quatalg ssmod
 
 .modular.abvar:
 abvar abvar_ambient_jacobian abvar_newform all constructor cuspidal_subgroup finite_subgroup homology homspace lseries morphism torsion_point
@@ -508,6 +557,9 @@ congroup_sl2z farey_symbol tests
 
 .modular.btquotients:
 all btquotient pautomorphicform
+
+.modular.drinfeld_modform:
+all congroup_gamma0 element ring tutorial
 
 .modular.hecke:
 algebra all ambient_module degenmap element hecke_operator homspace module morphism submodule
@@ -736,7 +788,9 @@ hom_sum hom_velusqrt homset isogeny_class isogeny_small_degree jacobian kodaira_
 modular_parametrization padic_lseries padics period_lattice period_lattice_region saturation sha_tate weierstrass_morphism weierstrass_transform
 
 .schemes.generic:
-algebraic_scheme all ambient_space divisor divisor_group glue homset hypersurface morphism point scheme spec
+algebraic_scheme all ambient_space divisor divisor_group glue homset hypersurface morphism notes point scheme spec
+
+.schemes.generic.notes:
 
 .schemes.hyperelliptic_curves:
 all constructor hypellfrob hyperelliptic_finite_field hyperelliptic_g2 hyperelliptic_generic hyperelliptic_padic_field hyperelliptic_rational_field

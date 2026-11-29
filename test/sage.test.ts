@@ -83,6 +83,12 @@ import sage.all as sage_all_module
 ns = {}
 exec("from sage.all import *", ns)
 print(hasattr(sage_all_module, "cmath"), "cmath" in ns)
+import sage.ext_data as ext_data, sage.ext_data.gap
+print(ext_data.__name__, hasattr(ext_data, "__path__"), sage.ext_data.gap.__name__)
+try:
+    exec("from sage import sage as m", {})
+except ImportError as e:
+    print(type(e).__name__, e.name, e.name_from)
 `;
   // Sage 10.10 exposes both constructors (ClasscallMetaclass, True, True).
   // Sagebrush refuses them like missing exports; the other rows match Sage 10.10.
@@ -101,6 +107,9 @@ print(hasattr(sage_all_module, "cmath"), "cmath" in ns)
     "True True True",
     "1",
     "False False",
+    // (Sage 10.10's namespace packages are modules too; only sage.all has the root's name)
+    "sage.ext_data True sage.ext_data.gap",
+    "ImportError sage sage",
     "",
   ].join("\n"));
 });
