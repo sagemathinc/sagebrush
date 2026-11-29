@@ -7,6 +7,9 @@ An element is p^v u + O(p^(v + r)):
     relative precision r (absolute precision v + r);
   * r = 0, u = 0: an inexact zero O(p^v), known to be 0 modulo p^v;
   * r = None: the exact zero (v = None, u = 0).
+Sage's remainder at an inexact-zero cut can retain v and r > 0 with
+u = 0. It carries the cut's valuation and relative precision separately.
+
 Every operation takes `cap`, the relative precision cap of its result's
 ring, and returns every p-adic digit its inputs determine, up to the cap
 (stated at each function); the few places where Sage reports fewer digits
@@ -106,7 +109,7 @@ class Padic:
 
     def lift(self):
         """p^v u as an int (v >= 0) or Fraction; 0 for zeros."""
-        if self.is_zero():
+        if not self.u:
             return 0
         if self.v >= 0:
             return self.u * self.p ** self.v
