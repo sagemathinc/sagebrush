@@ -8,7 +8,7 @@ export type HostStatus = "pairing" | "online" | "offline";
 export interface Host { id: string; name: string; kind: "computer" | "vm"; os: string; status: HostStatus; cpus: number; memGiB: number; load: number; lastSeen: number; paired: number }
 export type PoolState = "ok" | "login-expired" | "exhausted";
 export interface Pool { id: string; provider: "Claude" | "Codex"; plan: string; seats: number; state: PoolState; resetAt: number; spentUsd: number; capUsd: number }
-export type AgentStatus = "starting" | "working" | "idle" | "needs-approval" | "blocked" | "stopped" | "archived";
+export type AgentStatus = "starting" | "working" | "idle" | "needs-approval" | "blocked" | "paused" | "stopped" | "archived";
 export type Permissions = "ask" | "edits" | "trusted";
 export interface Agent {
   id: string; name: string; provider: "Claude" | "Codex"; model: string; hostId: string; poolId: string; status: AgentStatus;
@@ -185,6 +185,9 @@ export class Mock {
     if (this.seatsUsed(pool.id) >= pool.seats) return "No free seat in its pool.";
     a.status = "idle"; a.blocked = undefined; a.activity = "ready"; this.alog(a, "restarted"); this.log("you", "restarted agent", a.name); this.emit();
   }
+  /** Pause: the running turn finishes, then nothing new starts until resume (sends refused meanwhile). */
+  pause(id: string) { const a = this.agent(id); if (!a || ["stopped", "archived", "paused"].includes(a.status)) return; const busy = a.status === "working" || a.status === "needs-approval"; this.alog(a, "paused"); this.log("you", "paused agent", a.name); if (busy) (a as Agent & { pauseAfter?: true }).pauseAfter = true; else { a.status = "paused"; a.activity = "paused"; } this.emit(); }
+  resume(id: string) { const a = this.agent(id) as (Agent & { pauseAfter?: true }) | undefined; if (!a) return; delete a.pauseAfter; if (a.status === "paused") { a.status = "idle"; a.activity = "ready"; } this.alog(a, "resumed"); this.log("you", "resumed agent", a.name); this.emit(); }
   archive(id: string) { const a = this.agent(id); if (!a) return; this.finishOpen(a, "interrupted"); a.status = "archived"; a.activity = "archived"; this.alog(a, "archived"); this.log("you", "archived agent", a.name); this.emit(); }
   setTurnLimit(id: string, n: number) { const a = this.agent(id); if (!a) return; this.log("you", "set turn limit", a.name, `${a.turnLimit} -> ${n}`); a.turnLimit = n; if (a.status === "blocked" && a.blocked === "turn limit" && a.turns < n) this.unblock(a); this.emit(); }
   setPermissions(id: string, p: Permissions) { const a = this.agent(id); if (!a) return; this.log("you", "changed permissions", a.name, p); a.permissions = p; this.emit(); }
@@ -213,6 +216,7 @@ export class Mock {
     const a = this.agent(id); if (!a) return;
     if (a.status === "stopped" || a.status === "archived") return "This agent is stopped: restart it to send.";
     if (a.status === "blocked") return `This agent is blocked (${a.blocked}).`;
+    if (a.status === "paused") return "This agent is paused: resume it to send.";
     if (a.status === "working" || a.status === "needs-approval") return "It's working: wait for this turn to end, or stop it.";
     if (a.turns >= a.turnLimit) { this.block(a, "turn limit"); this.emit(); return `It reached its turn limit (${a.turnLimit}): raise it to go on.`; }
     a.thread.entries.push({ kind: "user", id: uid("u"), text, mode: "sent", time: this.now });
@@ -285,6 +289,7 @@ export class Mock {
         const usd = (inT * (a.provider === "Claude" ? 15 : 5) + outT * (a.provider === "Claude" ? 75 : 20)) / 1e6;
         a.costUsd += usd; this.pool(a.poolId)!.spentUsd += usd;
         a.status = a.turns >= a.turnLimit ? "blocked" : "idle"; a.blocked = a.turns >= a.turnLimit ? "turn limit" : undefined; a.activity = a.blocked ? "blocked: turn limit" : "idle";
+        if ((a as Agent & { pauseAfter?: true }).pauseAfter && a.status === "idle") { delete (a as Agent & { pauseAfter?: true }).pauseAfter; a.status = "paused"; a.activity = "paused"; }
         this.alog(a, `turn finished (${inT} in, ${outT} out, $${usd.toFixed(3)})`);
       });
       run();

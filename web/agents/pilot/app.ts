@@ -3,7 +3,7 @@
 // it, and a sidebar of agents with the chat filling the page. Everything is played on a fake clock: the top bar's
 // speed control and the Scenarios menu drive it, so every flow (and every error) can be tried in a minute.
 import { Mock, type Agent, type Host, type Pool, type Permissions } from "./stub";
-import { turnNode, userNode } from "../../workspace/agent-chat/view";
+import { mountChat } from "./chat/index";
 
 const B = new Mock();
 const $ = (sel: string, el: ParentNode = document) => el.querySelector(sel) as HTMLElement;
@@ -57,7 +57,7 @@ function poolCard(p: Pool) {
     <div class="muted">${usd(p.spentUsd)} of ${usd(p.capUsd)} this month</div>
   </div>`;
 }
-const STATUS_WORD: Record<string, string> = { starting: "starting", working: "working", idle: "idle", "needs-approval": "needs you", blocked: "blocked", stopped: "stopped", archived: "archived" };
+const STATUS_WORD: Record<string, string> = { starting: "starting", working: "working", idle: "idle", "needs-approval": "needs you", blocked: "blocked", paused: "paused", stopped: "stopped", archived: "archived" };
 function agentRow(a: Agent) {
   const h = B.host(a.hostId), p = B.pool(a.poolId);
   return `<tr data-open="${a.id}" class="${state.selected === a.id ? "sel" : ""}">
@@ -114,7 +114,7 @@ function pane(a: Agent | undefined) {
     : a.status === "needs-approval" ? `<div class="banner warn">Waiting for you: see the request below.</div>` : dead ? `<div class="banner">${a.status === "archived" ? "Archived: read-only." : "Stopped."}</div>` : "";
   const tabs = (["chat", "log", "usage", "settings"] as const).map((t) => `<button data-tab="${t}" class="${state.tab === t ? "on" : ""}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("");
   let body = "";
-  if (state.tab === "chat") body = `<div class="chat" id="chat"></div>${dead ? "" : `<form class="composer" id="compose"><textarea id="text" rows="2" placeholder="Message ${esc(a.name)}… (Enter to send)"></textarea><button class="primary">Send</button></form>`}`;
+  if (state.tab === "chat") body = `<div class="chat-slot" id="chat-slot"></div>`;
   else if (state.tab === "log") body = `<pre class="log">${a.log.map((l) => `${clock(l.t)}  ${esc(l.line)}`).join("\n")}</pre>`;
   else if (state.tab === "usage") body = `<div class="usage"><div class="kpi"><b>${usd(a.costUsd)}</b><span>cost</span></div><div class="kpi"><b>${a.turns}/${a.turnLimit}</b><span>turns</span></div><div class="kpi"><b>${(a.tokensIn / 1000).toFixed(1)}k</b><span>tokens in</span></div><div class="kpi"><b>${(a.tokensOut / 1000).toFixed(1)}k</b><span>tokens out</span></div></div>
     <table class="agents"><thead><tr><th>Turn</th><th>Started</th><th>Tokens in/out</th><th>Outcome</th></tr></thead><tbody>${a.thread.entries.filter((e) => e.kind === "turn").map((e, i) => e.kind === "turn" ? `<tr><td>${i + 1}</td><td>${clock(e.started)}</td><td>${e.usage ? `${e.usage.input_tokens} / ${e.usage.output_tokens}` : "…"}</td><td>${e.outcome ?? "running"}</td></tr>` : "").join("")}</tbody></table>`;
@@ -189,30 +189,27 @@ function auditDialog() {
 function toast(s: string) { state.toast = s; render(); setTimeout(() => { if (state.toast === s) { state.toast = ""; render(); } }, 3500); }
 
 // ---- render: the page from the backend's state (the chat keeps its scroll; an open dialog is left alone)
-let lastChatKey = "";
+// (the conversation pane, chat/: one host element kept across renders, moved into the Chat tab's slot after each one,
+//  and mounted again only when another agent is chosen; the pane redraws itself from the backend)
+const chatHost = document.createElement("div");
+chatHost.className = "chat-host";
+let mounted: { id: string; pane: { dispose(): void } } | null = null;
+function placeChat() {
+  const slot = document.getElementById("chat-slot");
+  if (!slot || !B.agent(state.selected)) { if (mounted) { mounted.pane.dispose(); mounted = null; chatHost.replaceChildren(); } return; }
+  if (!mounted || mounted.id !== state.selected) {
+    mounted?.pane.dispose();
+    chatHost.replaceChildren();
+    mounted = { id: state.selected, pane: mountChat(chatHost, state.selected, B) };
+  }
+  slot.append(chatHost);
+}
 function render() {
   const root = $("#app");
-  const scroll = (document.getElementById("chat")?.scrollTop ?? 0), atBottom = (() => { const c = document.getElementById("chat"); return !c || c.scrollTop + c.clientHeight >= c.scrollHeight - 30; })();
-  const focusText = document.activeElement?.id === "text" ? (document.getElementById("text") as HTMLTextAreaElement).value : null;
   const menuEl = document.getElementById("scenmenu"), menuOpen = !!menuEl && !menuEl.hidden;
   root.innerHTML = topbar() + (state.view === "fleet" ? `<div class="fleetwrap ${state.selected ? "with-pane" : ""}">${fleet()}${state.selected ? pane(B.agent(state.selected)) : ""}</div>` : chatView()) + (state.toast ? `<div class="toast">${esc(state.toast)}</div>` : "");
   if (menuOpen) $("#scenmenu").hidden = false;
-  const a = B.agent(state.selected), chat = document.getElementById("chat");
-  if (a && chat) {
-    const hooks = { answer: (att: string, ok: boolean | "turn") => B.answer(a.id, att, ok !== false), openArtifact() {}, md };
-    const where = `on ${B.host(a.hostId)?.name ?? "its host"}`;
-    for (const e of a.thread.entries) {
-      const node = e.kind === "user" ? userNode(e, md) : turnNode(a.thread, e, hooks);
-      // (the view says "on your computer" for a live turn: here, the agent's own host)
-      const tag = node.querySelector(".demo");
-      if (tag) tag.textContent = where;
-      chat.append(node);
-    }
-    const key = a.id + ":" + a.thread.applied_seq;
-    chat.scrollTop = atBottom || key.split(":")[0] !== lastChatKey.split(":")[0] ? chat.scrollHeight : scroll;
-    lastChatKey = key;
-  }
-  if (focusText !== null) { const t = document.getElementById("text") as HTMLTextAreaElement | null; if (t) { t.value = focusText; t.focus(); } }
+  placeChat();
 }
 let pending = false;
 B.on(() => { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; if (!document.querySelector("dialog[open]")) render(); else { const c = document.getElementById("clk"); if (c) c.textContent = clock(B.now); } }); });
@@ -221,7 +218,7 @@ B.on(() => { if (pending) return; pending = true; requestAnimationFrame(() => { 
 document.addEventListener("click", (ev) => {
   const t = ev.target as HTMLElement, el = t.closest("[data-view],[data-open],[data-act],[data-answer],[data-tab],[data-login],[data-raise],[data-scen],#pair,#new,#audit-btn,#scen,#close-pane") as HTMLElement | null;
   if (!el) { if (!t.closest(".menu")) { const m = document.getElementById("scenmenu"); if (m) m.hidden = true; } return; }
-  if (el.closest("dialog")) return;
+  if (el.closest("dialog") || el.closest(".chat-host")) return;
   ev.preventDefault();
   const d = el.dataset;
   if (d.view) { state.view = d.view as View; localStorage.setItem("pilot-view", state.view); if (state.view === "chat" && !state.selected) state.selected = B.agents[0]?.id ?? ""; }
@@ -257,9 +254,6 @@ document.addEventListener("change", (ev) => {
   else return;
   render();
 });
-const submit = () => { const t = document.getElementById("text") as HTMLTextAreaElement | null; if (!t || !t.value.trim()) return; const r = B.send(state.selected, t.value.trim()); if (typeof r === "string") return toast(r); t.value = ""; render(); };
-document.addEventListener("submit", (ev) => { if ((ev.target as HTMLElement).id === "compose") { ev.preventDefault(); submit(); } });
-document.addEventListener("keydown", (ev) => { if ((ev.target as HTMLElement).id === "text" && ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); submit(); } });
 if (state.view === "chat") state.selected = B.agents[0]?.id ?? "";
 render();
 (window as unknown as { pilot: Mock }).pilot = B;
