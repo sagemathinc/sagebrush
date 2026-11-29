@@ -59,3 +59,23 @@ sprintf(c(NA, "%d"), 1L, 2L)
 sprintf("x", 1, integer(0)); sprintf("x", integer(0))
 #-- sprintf-error-before-unused-warning
 sprintf("%d", "a", 1)
+#-- sprintf-unrecognised-before-later-shortage
+sprintf(c("%", "%d"))
+#-- sprintf-type-error-before-shortage
+sprintf("%d %d", "a")
+#-- sprintf-shortage-after-valid-conversion
+sprintf("%s %d", "a")
+#-- sprintf-shortage-in-later-element
+sprintf(c("%d", "%d %d"), 1:2)
+#-- sprintf-shortage-before-later-unrecognised
+sprintf(c("%d %d", "%"), 1L)
+#-- sprintf-shortage-na-format-first
+sprintf(c(NA, "%d"))
+#-- sprintf-shortage-zero-length
+sprintf("%d %d", integer(0))
+#-- sprintf-unknown-before-later-shortage
+sprintf(c("%q", "%s"))
+#-- sprintf-unrecognised-before-two-shortages
+sprintf(c("%", "%d %d"), 1L)
+#-- sprintf-type-error-before-unrecognised
+sprintf("%d %", "a")

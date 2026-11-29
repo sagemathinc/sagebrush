@@ -570,6 +570,8 @@ def sprintf(sess, call, args):
     for v in vals:
         if not isinstance(v, RVector):
             raise NotSupported("sprintf() of this kind of value")
+        if v.type not in _USE:
+            raise NotSupported("sprintf() of %s values" % v.type)
     lens = [len(fmt_v.data)] + [len(v.data) for v in vals]
     if min(lens) == 0:
         return RVector("character", [])
@@ -587,8 +589,6 @@ def sprintf(sess, call, args):
             raise NotSupported("sprintf() with * widths or numbered arguments")
         parsed.append(_chunks(f))
     used = max((sum(1 for p in ps if not isinstance(p, (str, tuple))) for ps in parsed if ps), default=0)
-    if used > len(vals):
-        raise RError("too few arguments", call)
     sargs = [_Arg(v) for v in vals]
     first = [True]
 
@@ -604,6 +604,10 @@ def sprintf(sess, call, args):
             elif isinstance(p, tuple):
                 raise RError("unrecognised format specification '%s'" % p[1], call)
             else:
+                # (a conversion with no argument left errs when it is reached, after the elements and conversions
+                # before it: R 4.5.3, sprintf(c("%", "%d")) is the "%" error, sprintf("%d %d", "a") the "%d" one)
+                if k == len(sargs):
+                    raise RError("too few arguments", call)
                 if first[0] and i == 0:
                     sargs[k].convert(sess, call, p.group(0), p.group("conv"))
                 out.extend(sargs[k].pieces(i, p, call))

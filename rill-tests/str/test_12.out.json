@@ -173,6 +173,66 @@
    "status": 1,
    "stderr": "Error in sprintf(\"%d\", \"a\", 1) : \n  invalid format '%d'; use format %s for character objects\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "sprintf-unrecognised-before-later-shortage",
+   "status": 1,
+   "stderr": "Error in sprintf(c(\"%\", \"%d\")) : unrecognised format specification '%'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-type-error-before-shortage",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%d %d\", \"a\") : \n  invalid format '%d'; use format %s for character objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-shortage-after-valid-conversion",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%s %d\", \"a\") : too few arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-shortage-in-later-element",
+   "status": 1,
+   "stderr": "Error in sprintf(c(\"%d\", \"%d %d\"), 1:2) : too few arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-shortage-before-later-unrecognised",
+   "status": 1,
+   "stderr": "Error in sprintf(c(\"%d %d\", \"%\"), 1L) : too few arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-shortage-na-format-first",
+   "status": 1,
+   "stderr": "Error in sprintf(c(NA, \"%d\")) : too few arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-shortage-zero-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "sprintf-unknown-before-later-shortage",
+   "status": 1,
+   "stderr": "Error in sprintf(c(\"%q\", \"%s\")) : unrecognised format specification '%q'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-unrecognised-before-two-shortages",
+   "status": 1,
+   "stderr": "Error in sprintf(c(\"%\", \"%d %d\"), 1L) : \n  unrecognised format specification '%'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-type-error-before-unrecognised",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%d %\", \"a\") : \n  invalid format '%d'; use format %s for character objects\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/str/test_12.R",
