@@ -28,7 +28,7 @@ core.useSchemas((n) => SCHEMAS[n]);
 // (store.ts's units, bundled as the Worker bundles them)
 const tmp = mkdtempSync(join(tmpdir(), "fleet-store-"));
 writeFileSync(join(tmp, "store.mjs"), execFileSync("bun", ["build", join(here, "store.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
-const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, LEASE_NONCE_KEEP_MS, LEASE_NONCE_SWEEP, LEASE_NONCE_GUARD_MS, LEASE_ISSUE_DEADLINE_MS, issueLease, readDecision, bucket, peekBucket, grantedAgentCount, sourceOf } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
+const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, LEASE_NONCE_KEEP_MS, LEASE_NONCE_SWEEP, LEASE_NONCE_GUARD_MS, LEASE_ISSUE_DEADLINE_MS, LEASE_CLOCK_MARGIN_MS, issueLease, readDecision, bucket, peekBucket, grantedAgentCount, sourceOf } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
 rmSync(tmp, { recursive: true, force: true });
 const AUD = "https://dev.sagebrush.space";
 const SITE = "https://fleet.test";
@@ -351,7 +351,7 @@ await reset();
 // queued in D1 (its `now` is old when it runs), and a request stalled past the issue deadline (refused before its batch)
 await reset();
 {
-  ok(LEASE_ISSUE_DEADLINE_MS === 60_000 && LEASE_NONCE_GUARD_MS === 2 * core.LEASE_SKEW_MS + LEASE_ISSUE_DEADLINE_MS, "F-17: the guard is 2 x the core's skew plus the issue deadline", { LEASE_NONCE_GUARD_MS });
+  ok(LEASE_ISSUE_DEADLINE_MS === 60_000 && LEASE_CLOCK_MARGIN_MS === 60_000 && LEASE_NONCE_GUARD_MS === 2 * core.LEASE_SKEW_MS + LEASE_ISSUE_DEADLINE_MS + LEASE_CLOCK_MARGIN_MS, "F-17: the guard is 2 x the core's skew plus the issue deadline plus the clock margin", { LEASE_NONCE_GUARD_MS });
   ok(LEASE_NONCE_GUARD_MS < LEASE_NONCE_KEEP_MS, "F-17: the guard is inside the retention window, so a timely batch always passes the floor");
   const MIN = 60_000, T = Date.now() + 30 * 24 * 60 * MIN; // (a clock of its own, well past every other row's)
   const floor = async () => (await all("SELECT cut FROM lease_nonce_floor WHERE id = 1"))[0].cut;

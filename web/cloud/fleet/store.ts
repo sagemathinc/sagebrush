@@ -44,9 +44,11 @@ export const LEASE_ISSUE_DEADLINE_MS = 60_000;
 /** How far below the batch's `now` the nonce floor must be for the batch to reserve its nonce (#2539 SEC hold). A copy of
  * a request decided at t has at_ms <= t + LEASE_SKEW_MS, passed its check at c <= at_ms + LEASE_SKEW_MS, and samples
  * now <= c + LEASE_ISSUE_DEADLINE_MS; so its original row was created at t >= now - LEASE_NONCE_GUARD_MS, and it can
- * only have been swept if the floor is at or above that. test-fleet.mjs checks this is 2 x the core's LEASE_SKEW_MS
- * plus the deadline. */
-export const LEASE_NONCE_GUARD_MS = 2 * 300_000 + LEASE_ISSUE_DEADLINE_MS;
+ * only have been swept if the floor is at or above that. t, now and each sweep's cut come from different Worker
+ * instances' clocks, so the guard carries LEASE_CLOCK_MARGIN_MS for their difference. test-fleet.mjs checks this is
+ * 2 x the core's LEASE_SKEW_MS plus the deadline plus the margin. */
+export const LEASE_CLOCK_MARGIN_MS = 60_000;
+export const LEASE_NONCE_GUARD_MS = 2 * 300_000 + LEASE_ISSUE_DEADLINE_MS + LEASE_CLOCK_MARGIN_MS;
 
 // ---- leases.issue: the seven statements of one batch (§2), each with its own bindings
 //   (reserve binds ?4 = now, ?5 = now - LEASE_NONCE_GUARD_MS; sweep binds ?1 = now - LEASE_NONCE_KEEP_MS,
