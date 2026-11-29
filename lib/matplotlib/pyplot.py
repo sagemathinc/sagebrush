@@ -914,7 +914,12 @@ class Axes:
             name = cmap or "viridis"
             from _graphics import cmap_table
             tab = cmap_table(name) if isinstance(name, str) else None
-            if tab is not None:
+            t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape) + 0.5
+            if not isinstance(name, str) and hasattr(name, "_table"):
+                # (a colormap object, matplotlib's own or a custom one: its pixels as matplotlib draws them,
+                # cmap(norm(A), bytes=True), each color's alpha kept; NaN and +-inf, which imshow masks, transparent)
+                px = np.asarray(name(np.where(np.isfinite(F), t, np.nan), bytes=True), dtype=np.uint8)
+            elif tab is not None:
                 # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
                 n = len(tab)
                 lut = np.zeros((n + 1, 4), dtype=np.uint8)
@@ -926,11 +931,12 @@ class Axes:
                 for i in builtin_range(256):
                     r, g, b = _rgb(colormap(i / 255, name))
                     lut[i] = (r, g, b, 255)
-            # (matplotlib: index floor(N t), t clipped to [0, 1]; NaN, the "bad" color, transparent)
-            t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape) + 0.5
-            idx = np.clip(np.floor(np.where(np.isfinite(t), t, 0.0) * n), 0, n - 1).astype(int)
-            idx = np.where(np.isnan(F), n, idx)
-            px = lut[idx]
+            if isinstance(name, str) or not hasattr(name, "_table"):
+                # (matplotlib: index floor(N t), t clipped to [0, 1]; NaN and +-inf, which imshow masks, the "bad"
+                # color, transparent)
+                idx = np.clip(np.floor(np.where(np.isfinite(t), t, 0.0) * n), 0, n - 1).astype(int)
+                idx = np.where(np.isfinite(F), idx, n)
+                px = lut[idx]
         if alpha is not None:
             px[:, :, 3] = (px[:, :, 3].astype(float) * float(alpha)).astype(np.uint8)
         sharp = interpolation in (None, "nearest", "none", "antialiased", "auto")
