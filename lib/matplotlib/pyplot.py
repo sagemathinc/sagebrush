@@ -238,6 +238,19 @@ def _same_limits(lo, hi, axis):
                       % axis, UserWarning, stacklevel=3)
 
 
+def _snapshot(p):
+    """a copy of the primitive p with its options as they are now: what a legend draws its swatch from"""
+    import copy
+    q = copy.copy(p)
+    q.options = type(p.options)(p.options)
+    return q
+
+
+def _handle_artist(p):
+    """the artist for a primitive a legend shows, as its legend_handles lists it"""
+    return Line2D(p) if p.kind == "line" else _Artist(p, {"axline": "lines.Line2D"}.get(p.kind, "patches.Rectangle"))
+
+
 def _handle_prim(h):
     """The primitive a legend handle (what plot, bar, axhline... returned) draws"""
     if isinstance(h, ErrorbarContainer):
@@ -660,7 +673,7 @@ class Axes:
         if edge is not None:
             opts["edgecolor"] = edge
             opts["thickness"] = float(p._lw) if p._lw is not None else 1.0
-        self._add(Polygon([v[0] for v in vs], [v[1] for v in vs], **opts))
+        p._prim = self._add(Polygon([v[0] for v in vs], [v[1] for v in vs], **opts))
         p.axes = self
         return p
 
@@ -1240,7 +1253,8 @@ class Axes:
     def legend(self, *args, loc=None, **kw):
         """A legend of the labelled artists (labels starting with _ left out),
         or legend(labels), legend(handles, labels), legend(handles=...),
-        as matplotlib's; its entries are those of the moment it is called."""
+        as matplotlib's; its entries are those of the moment it is called,
+        each artist as it is then.  Returns the Legend (matplotlib.legend)."""
         handles, labels = kw.pop("handles", None), kw.pop("labels", None)
         if len(args) == 1:
             labels = args[0]
@@ -1263,12 +1277,31 @@ class Axes:
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
         if kw:
             raise NotImplementedError("legend(): %s not supported by sagebrush's matplotlib" % ", ".join(sorted(kw)))
+        # (everything checked before the Axes changes: a call refused leaves the legend there was, as matplotlib's)
         if anchor is not None:
             # (bbox_to_anchor: a point (x, y) or a box (x, y, width, height), in axes fractions)
-            a = [float(v) for v in (anchor.bounds if hasattr(anchor, "bounds") else anchor)]
-            if len(a) not in (2, 4):
-                raise ValueError("Invalid bbox: %r" % (anchor,))
-            self._opts["legend_anchor"] = tuple(a)
+            anchor = [float(v) for v in (anchor.bounds if hasattr(anchor, "bounds") else anchor)]
+            if len(anchor) not in (2, 4):
+                # (matplotlib's Bbox.from_bounds(x0, y0, width, height) of what was given)
+                if len(anchor) > 4:
+                    raise TypeError("Bbox.from_bounds() takes 4 positional arguments but %d were given" % len(anchor))
+                miss = ["'%s'" % n for n in ("x0", "y0", "width", "height")[len(anchor):]]
+                names = miss[0] if len(miss) == 1 else " and ".join(miss) if len(miss) == 2 else ", ".join(miss[:-1]) + ", and " + miss[-1]
+                raise TypeError("Bbox.from_bounds() missing %d required positional argument%s: %s"
+                                % (len(miss), "" if len(miss) == 1 else "s", names))
+        if loc is not None:
+            # (as matplotlib checks it; "best" placed where it covers the least data)
+            if isinstance(loc, str):
+                if loc not in _LEGEND_LOCS:
+                    raise ValueError("%r is not a valid value for loc." % loc)
+            elif isinstance(loc, (tuple, list)) and len(loc) == 2:
+                loc = (float(loc[0]), float(loc[1]))
+            elif isinstance(loc, int) and not isinstance(loc, bool) and 0 <= loc < len(_LEGEND_LOCS):
+                loc = _LEGEND_LOCS[loc]
+            else:
+                raise ValueError("loc must be string, coordinate tuple, or an integer 0-10, not %r" % (loc,))
+        if anchor is not None:
+            self._opts["legend_anchor"] = tuple(anchor)
         else:
             self._opts.pop("legend_anchor", None)
         if pad is not None:
@@ -1280,19 +1313,19 @@ class Axes:
         else:
             self._opts.pop("legend_title", None)
         self._opts["legend"] = True
-        self._opts["legend_entries"] = entries
+        # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
+        self._opts["legend_entries"] = [(_snapshot(p), s) for p, s in entries]
         if loc is not None:
-            # (as matplotlib checks it; "best" is drawn upper right)
-            if isinstance(loc, str):
-                if loc not in _LEGEND_LOCS:
-                    raise ValueError("%r is not a valid value for loc." % loc)
-            elif isinstance(loc, (tuple, list)) and len(loc) == 2:
-                loc = (float(loc[0]), float(loc[1]))
-            elif isinstance(loc, int) and not isinstance(loc, bool) and 0 <= loc < len(_LEGEND_LOCS):
-                loc = _LEGEND_LOCS[loc]
-            else:
-                raise ValueError("loc must be string, coordinate tuple, or an integer 0-10, not %r" % (loc,))
-            self._opts["legend_loc"] = loc if loc != "best" else "upper right"
+            self._opts["legend_loc"] = loc
+        else:
+            self._opts.pop("legend_loc", None)
+        from matplotlib.legend import Legend
+        leg = self.__dict__["_legend_obj"] = Legend(self)
+        return leg
+
+    def get_legend(self):
+        """The Legend legend() made, or None."""
+        return self.__dict__.get("_legend_obj") if self._opts.get("legend_entries") is not None else None
 
     def set_aspect(self, aspect, **kw):
         """'auto', 'equal' or a number; adjustable= 'box' (the default) or 'datalim'."""

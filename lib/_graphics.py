@@ -1742,6 +1742,51 @@ class Panel:
                 out.append('<g font-size="%s"%s>%s</g>' % (_fmt(ts), _fill(c), "".join(lb)))
         return "".join(out)
 
+    def _best_legend_loc(self, P, place, w, h):
+        """matplotlib's loc 'best' (Legend._find_best_position): of its locations in order, the first whose box
+        covers the fewest data vertices, markers and line segments (and bars' boxes)"""
+        verts, segs, boxes = [], [], []
+        for p in self.primitives:
+            if p.options.get("hidden"):
+                continue
+            if isinstance(p, (Line, Points)):
+                pts = [P.map(x, y, clamp=False) for x, y in zip(p.xs, p.ys)]
+                verts += [q for q in pts if q is not None]
+                if isinstance(p, Line):
+                    segs += [(a, b) for a, b in zip(pts, pts[1:]) if a is not None and b is not None]
+            elif isinstance(p, (Rects, Polygon, Patches)):
+                b = p.bbox()
+                if b is not None:
+                    a, c = P.map(b[0], b[2], clamp=False), P.map(b[1], b[3], clamp=False)
+                    if a is not None and c is not None:
+                        boxes.append((min(a[0], c[0]), min(a[1], c[1]), max(a[0], c[0]), max(a[1], c[1])))
+
+        def crosses(a, b, x0, y0, x1, y1):
+            # (a segment meeting the box: an end inside, or crossing one of its sides)
+            if x0 <= a[0] <= x1 and y0 <= a[1] <= y1 or x0 <= b[0] <= x1 and y0 <= b[1] <= y1:
+                return True
+            def cut(p, q, r, s):
+                d = (q[0] - p[0]) * (s[1] - r[1]) - (q[1] - p[1]) * (s[0] - r[0])
+                if d == 0:
+                    return False
+                t = ((r[0] - p[0]) * (s[1] - r[1]) - (r[1] - p[1]) * (s[0] - r[0])) / d
+                u = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / d
+                return 0 <= t <= 1 and 0 <= u <= 1
+            corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            return any(cut(a, b, corners[i], corners[(i + 1) % 4]) for i in range(4))
+        best, best_bad = "upper right", None
+        for loc in LEGEND_LOCS[1:]:
+            x0, y0 = place(loc)
+            x1, y1 = x0 + w, y0 + h
+            bad = sum(1 for v in verts if x0 <= v[0] <= x1 and y0 <= v[1] <= y1)
+            bad += sum(1 for a, b in segs if crosses(a, b, x0, y0, x1, y1))
+            bad += sum(1 for b in boxes if b[0] < x1 and b[2] > x0 and b[1] < y1 and b[3] > y0)
+            if best_bad is None or bad < best_bad:
+                best, best_bad = loc, bad
+                if bad == 0:
+                    break
+        return best
+
     def _legend_svg(self, P):
         o = self.options
         if o.get("legend") is False:
@@ -1780,8 +1825,13 @@ class Panel:
             # doesn't name: "center right" is halfway up, "upper center"
             # halfway across)
             pad = o.get("legend_pad", 8)
-            lx = P.left + pad if "left" in loc else P.left + P.w - w - pad if "right" in loc else P.left + (P.w - w) / 2
-            ly = P.top + P.h - h - pad if "lower" in loc else P.top + pad if "upper" in loc else P.top + (P.h - h) / 2
+
+            def place(loc):
+                return (P.left + pad if "left" in loc else P.left + P.w - w - pad if "right" in loc else P.left + (P.w - w) / 2,
+                        P.top + P.h - h - pad if "lower" in loc else P.top + pad if "upper" in loc else P.top + (P.h - h) / 2)
+            if loc == "best":
+                loc = self._best_legend_loc(P, place, w, h)
+            lx, ly = place(loc)
         self._legend_box = (lx, ly, w, h)  # (render_svg widens the figure to a legend outside it)
         out = ['<g class="sb-legend"><rect x="%s" y="%s" width="%s" height="%s" rx="3" style="fill: var(--sb-legend-bg, #fff)" fill-opacity="0.85" stroke="currentColor" stroke-opacity="0.25"/>' % (
             _fmt(lx), _fmt(ly), _fmt(w), _fmt(h))]
