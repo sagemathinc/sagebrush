@@ -112,6 +112,10 @@ class Series(object):
                 col, idx = column_from([], dtype), default_index(0)
             else:
                 idx = ensure_index(index) if index is not None else default_index(1)
+                from ._pd_datetime import NaT
+                if data is NaT and dtype is None:
+                    # (NaT alone, repeated: pandas' datetime64[ns], a unit this subset doesn't hold)
+                    raise NotImplementedError("pandas: a Series of NaT given as a scalar (a datetime64[ns] column) is not in Sagebrush's pandas 0.x subset")
                 col = column_from([data if data is not None else float("nan")] * len(idx), dtype)
         else:
             if isinstance(data, Index):

@@ -354,7 +354,7 @@ def _checked(t, y, mo, d, h=0, mi=0, sec=0, us=0):
 
 # (what pandas 3.1 reads a string alone in, without a format: its ISO 8601 reader takes a month or day of
 # one digit; then M/D/YYYY and YYYYMMDD)
-_ISO_ALONE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?)?")
+_ISO_ALONE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{2})|[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?)?")
 _YMD_ALONE = re.compile(r"(\d{4})(\d{2})(\d{2})")
 _MDY_ALONE = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})")
 # (words dateutil reads as part of a time: a string with one isn't refused as having no digit)
@@ -406,14 +406,20 @@ def _parse(s):
     if m:
         # (a year, or a year and month: pandas' ISO 8601 reader, the first of the period)
         y, mo = int(m.group(1)), int(m.group(2) or 1)
-        if y < 1 or not 1 <= mo <= 12:
-            raise _subset("reading the time %r (a month past 12 or the year 0)" % s[:60])
-        return datetime(y, mo, 1)
-    m = _ISO_ALONE.fullmatch(t) or _YMD_ALONE.fullmatch(t)
+        if y < 1:
+            raise _subset("a time outside the years 1685 to 2255")
+        return _checked(t, y, mo, 1)
+    m = _ISO_ALONE.fullmatch(t)
     if m:
         g = m.groups()
-        rest = [int(x) for x in g[3:6] if x is not None] + ([int(g[6].ljust(6, "0"))] if len(g) > 6 and g[6] else [])
+        if g[3] is not None:
+            # (an hour alone, after T or a space)
+            return _checked(t, int(g[0]), int(g[1]), int(g[2]), int(g[3]))
+        rest = [int(x) for x in g[4:7] if x is not None] + ([int(g[7].ljust(6, "0"))] if g[7] else [])
         return _checked(t, int(g[0]), int(g[1]), int(g[2]), *rest)
+    m = _YMD_ALONE.fullmatch(t)
+    if m:
+        return _checked(t, *[int(x) for x in m.groups()])
     d = _delimited(t)
     if d is not None:
         return d
@@ -435,7 +441,14 @@ def _guess(s):
             raise _unparsed(s)
         return None
     g = _GUESS_ISO.fullmatch(core)
-    if g:
+    gh = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})([T ])(\d{2})", core)
+    if gh:
+        # (an hour alone, after T or one space)
+        y, mo, d, h = int(gh.group(1)), int(gh.group(2)), int(gh.group(3)), int(gh.group(5))
+        if y < 1 or not 1 <= mo <= 12 or not 1 <= d <= _days_in(y, mo) or h > 23:
+            return None
+        fmt = "%Y-%m-%d" + gh.group(4) + "%H"
+    elif g:
         y, mo, d = int(g.group(1)), int(g.group(2)), int(g.group(3))
         if y < 1 or not 1 <= mo <= 12 or not 1 <= d <= _days_in(y, mo):
             return None
@@ -937,7 +950,7 @@ def index_column(vals, dtype_given=False):
             # (whole floats as integers of the dtype's unit)
             if not (float(v) - float(v) == 0 and float(v) == int(float(v))):
                 raise _subset("DatetimeIndex of a fractional or infinite number with dtype=")
-            out.append(_in_range(int(float(v))))
+            out.append(NAT_INT if float(v) == -_I64 else _in_range(int(float(v))))
         elif _is_number(v):
             out.append(_number_us(v, None, "list", "raise"))
         else:
@@ -1008,6 +1021,8 @@ def _assemble(arg, errors):
         raise _subset("to_datetime of a frame with a %s column (pandas' to_numeric)" % dt)
 
     fields = []
+    # (columns pandas adds as timedeltas once the dates are made: (name, microseconds or None per row) or (name, "bool"))
+    late = []
     for field, default in (("year", 2000), ("month", 1), ("day", 1), ("h", 0), ("m", 0), ("s", 0)):
         name = rev.get(field)
         if name is None:
@@ -1015,10 +1030,20 @@ def _assemble(arg, errors):
             continue
         kind, vals = column(name)
         if field in ("h", "m", "s"):
+            scale = {"h": 3600, "m": 60, "s": 1}[field] * 10 ** 6
             if kind == "f" and all(v - v == 0 and v == int(v) for v in vals):
                 vals = [int(v) for v in vals]
+            elif kind == "f" and all(v != v or (v - v == 0 and v == int(v)) for v in vals):
+                # (with NaN: pandas adds the column as a timedelta after the date, NaT where missing)
+                late.append((name, [None if v != v else int(v) * scale for v in vals]))
+                fields.append([0] * n)
+                continue
+            elif kind == "b":
+                late.append((name, "bool"))
+                fields.append([0] * n)
+                continue
             elif kind != "i":
-                raise _subset("to_datetime of a frame with a fractional, missing or bool %s (a timedelta)" % name)
+                raise _subset("to_datetime of a frame with a fractional %s (a timedelta)" % name)
             if any(not -2 ** 31 <= v < 2 ** 31 for v in vals):
                 raise _subset("to_datetime of a frame with a %s past int32 (a timedelta)" % name)
             fields.append(vals)
@@ -1046,14 +1071,16 @@ def _assemble(arg, errors):
                     out.append(int(vals[i]))
             vals = out
         fields.append(vals)
-    extra = []
     for u, scale in (("ms", 1000), ("us", 1)):
         name = rev.get(u)
         if name is not None:
             kind, vals = column(name)
-            if kind != "i":
-                raise _subset("to_datetime of a frame with a fractional, missing or bool %s (a timedelta)" % name)
-            extra.append([v * scale for v in vals])
+            if kind == "b":
+                late.append((name, "bool"))
+            elif kind == "i" or all(v != v or (v - v == 0 and v == int(v)) for v in vals):
+                late.append((name, [None if v != v else int(v) * scale for v in vals]))
+            else:
+                raise _subset("to_datetime of a frame with a fractional %s (a datetime64[ns] result)" % name)
     out = []
     for i in range(n):
         if bad[i]:
@@ -1068,8 +1095,12 @@ def _assemble(arg, errors):
                 raise ValueError("cannot assemble the datetimes: invalid or out-of-bounds date \"%s\"" % txt)
             out.append(NAT_INT)
             continue
-        us = (_civil_days(y, mo, d) * 86400 + h * 3600 + mi * 60 + sec) * 10 ** 6 + sum(e[i] for e in extra)
-        out.append(_in_range(us))
+        out.append((_civil_days(y, mo, d) * 86400 + h * 3600 + mi * 60 + sec) * 10 ** 6)
+    for name, add in late:
+        if add == "bool":
+            raise ValueError("cannot assemble the datetimes [%s]: dtype bool cannot be converted to timedelta64[ns]" % name)
+        out = [NAT_INT if u == NAT_INT or a is None else u + a for u, a in zip(out, add)]
+    out = [u if u == NAT_INT else _in_range(u) for u in out]
     return Series._pd_new(Column(DT, np.array(out, dtype=np.int64)), df.index.copy(), None)
 
 
@@ -1156,11 +1187,17 @@ def _td_us(v, unit, scalar, errors):
         return None
     if isinstance(v, (float, np.floating)):
         x = float(v)
+        if x == -_I64:
+            # (int64's minimum: NaT)
+            return None
         if -_I64 <= x < _I64 and x == int(x):
             return int(x) * _UNITS[unit]
         if not -_I64 <= x < _I64:
-            if errors == "coerce":
+            if errors == "coerce" and scalar:
                 return None
+            if errors == "coerce":
+                # (a list's or array's infinite or overflowing float: NaT in pandas' datetime64[ns])
+                raise _subset("to_datetime of numbers past datetime64's range with errors='coerce' (a datetime64[ns] result)")
             raise _subset("to_datetime of a number past datetime64's range with an origin")
         if not scalar:
             raise _subset("to_datetime of a list with a fractional number (a datetime64[ns] result)")

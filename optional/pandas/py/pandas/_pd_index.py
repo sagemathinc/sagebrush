@@ -531,6 +531,9 @@ def _label_period(label):
     if m:
         mo, d, y, h, mi, sec = m.groups()
         reso = "day" if h is None else "minute" if sec is None else "second"
+        if int(mo) > 12 and int(d) <= 12:
+            # (D/M/YYYY when the first number can't be a month, as pandas' delimited-date reader)
+            mo, d = d, mo
         try:
             return (_valid(label, (int(y), int(mo), int(d)), [int(h or 0), int(mi or 0), int(sec or 0), 0]), reso)
         except ValueError:

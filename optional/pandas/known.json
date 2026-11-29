@@ -818,7 +818,7 @@
     },
     {
       "case": "dt.fields-fractional-hour",
-      "message": "pandas: to_datetime of a frame with a fractional, missing or bool hour (a timedelta) is not in Sagebrush's pandas 0.x subset",
+      "message": "pandas: to_datetime of a frame with a fractional hour (a timedelta) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas 3.1 adds a fractional hour, minute or second column as a timedelta, giving datetime64[ns]; only datetime64[us] is kept here"
     },
     {
@@ -860,6 +860,26 @@
       "case": "dt.fillna-dict-mixed",
       "message": "pandas: Series.fillna of a datetime column with a dict of mixed values is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas 3.1 makes the dict a Series and fills from its array, whose dtype for numbers mixed with strings this subset doesn't infer; refused rather than guess the filled values"
+    },
+    {
+      "case": "dt.frame-rows-nat",
+      "message": "pandas: data of only missing values with NaT (a datetime64[s] column) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 makes a datetime64[s] column of rows whose values in it are all missing with NaT; only datetime64[us] is kept here"
+    },
+    {
+      "case": "dt.series-nat-scalar",
+      "message": "pandas: a Series of NaT given as a scalar (a datetime64[ns] column) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 makes datetime64[ns] of NaT given as a scalar; only datetime64[us] is kept here"
+    },
+    {
+      "case": "dt.origin-inf-list-coerce",
+      "message": "pandas: to_datetime of numbers past datetime64's range with errors='coerce' (a datetime64[ns] result) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 makes NaT of an infinite float in a list with an origin under errors='coerce', in a datetime64[ns] result; only datetime64[us] is kept here"
+    },
+    {
+      "case": "dt.fields-fractional-ms",
+      "message": "pandas: to_datetime of a frame with a fractional ms (a datetime64[ns] result) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 adds a fractional ms or us column as a timedelta, giving datetime64[ns]; only datetime64[us] is kept here"
     },
     {
       "case": "xl.skiprows-list-nrows",

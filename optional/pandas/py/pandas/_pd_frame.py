@@ -219,12 +219,12 @@ class DataFrame(object):
                 raise _unsupported("DataFrame of rows of different lengths (deprecated in pandas 3)")
             if columns is not None and len(ensure_index(columns)) != m:
                 raise ValueError("%d columns passed, passed data had %d columns" % (len(ensure_index(columns)), m))
-            cols = [column_from([r[j] for r in rows], want) for j in range(m)]
+            cols = [column_from([r[j] for r in rows], want, strict=True) for j in range(m)]
             self._pd_init_checked(cols, columns, index, len(rows))
             return
         if any(isinstance(r, (list, tuple, dict, Series, np.ndarray)) for r in rows):
             raise _unsupported("DataFrame of a list mixing rows and values")
-        self._pd_init_checked([column_from(rows, want)], columns, index, len(rows))
+        self._pd_init_checked([column_from(rows, want, strict=True)], columns, index, len(rows))
 
     @classmethod
     def _pd_new(cls, cols, columns, index):

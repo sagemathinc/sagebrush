@@ -69,7 +69,7 @@
 == dt.fields-ns
 !! NotImplementedError: pandas: to_datetime of a frame with nanoseconds (a datetime64[ns] result) is not in Sagebrush's pandas 0.x subset
 == dt.fields-fractional-hour
-!! NotImplementedError: pandas: to_datetime of a frame with a fractional, missing or bool hour (a timedelta) is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas: to_datetime of a frame with a fractional hour (a timedelta) is not in Sagebrush's pandas 0.x subset
 == dt.now
 !! NotImplementedError: pandas: to_datetime of 'now' (the current time) is not in Sagebrush's pandas 0.x subset
 == dt.past-exact-2255
@@ -86,6 +86,14 @@
 !! NotImplementedError: pandas.DataFrame.sum(axis=None) is not in Sagebrush's pandas 0.x subset
 == dt.fillna-dict-mixed
 !! NotImplementedError: pandas: Series.fillna of a datetime column with a dict of mixed values is not in Sagebrush's pandas 0.x subset
+== dt.frame-rows-nat
+!! NotImplementedError: pandas: data of only missing values with NaT (a datetime64[s] column) is not in Sagebrush's pandas 0.x subset
+== dt.series-nat-scalar
+!! NotImplementedError: pandas: a Series of NaT given as a scalar (a datetime64[ns] column) is not in Sagebrush's pandas 0.x subset
+== dt.origin-inf-list-coerce
+!! NotImplementedError: pandas: to_datetime of numbers past datetime64's range with errors='coerce' (a datetime64[ns] result) is not in Sagebrush's pandas 0.x subset
+== dt.fields-fractional-ms
+!! NotImplementedError: pandas: to_datetime of a frame with a fractional ms (a datetime64[ns] result) is not in Sagebrush's pandas 0.x subset
 == c3.series-str-to_numpy-object
 !! NotImplementedError: pandas.Series.to_numpy(dtype=) with dtype=object (Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == c3.series-object-to_numpy

@@ -276,3 +276,14 @@ case("review2.dti-series-name", lambda: [pd.DatetimeIndex(pd.Series(pd.to_dateti
 for f in ["sum", "mean", "min", "max"]:
     case("review2.skipna-%s" % f, lambda: [warned(lambda: getattr(sn, f)(skipna=None)), warned(lambda: getattr(pd.Series([1.0, None]), f)(skipna=1)),
                                            warned(lambda: getattr(pd.DataFrame({"a": [1.0, None]}), f)(skipna="x")), getattr(pd.Series([1.0, None]), f)(skipna=np.bool_(False))])
+
+# third review of the B88 PR: day-first partial labels, a dict of integers past int64 filling times, int64's
+# minimum as NaT in DatetimeIndex and Series with dtype=, an ISO hour in DatetimeIndex
+sd = pd.Series([10, 20, 30], index=pd.DatetimeIndex(["2020-02-13 00:00", "2020-02-13 01:00", "2020-02-14 00:00"]))
+case("review3.partial-day-first", lambda: [sd.loc["13/2/2020"], sd.loc[:"13/2/2020"], sd.loc["2/13/2020"], sd.loc["13/2/2020 01:00"]])
+for i, v in enumerate([{1: 2 ** 64 + 13}, {0: 1, 1: 2 ** 64 + 13}, {1: -2 ** 63 - 1}, {0: 1, 1: 2 ** 63}, {1: 2 ** 63}]):
+    case("review3.fillna-big-%d" % i, lambda: warned(lambda: s3.fillna(v).tolist() if i != 1 and i != 3 else sn.fillna(v).tolist()))
+case("review3.nat-sentinel", lambda: [pd.DatetimeIndex([float(-(2 ** 63)), 1.0], dtype="datetime64[us]"), pd.Series([-(2 ** 63), 1], dtype="datetime64[us]"),
+                                      pd.Series([float(-(2 ** 63)), 1.0], dtype="datetime64[us]")])
+case("review3.dti-hour", lambda: [pd.DatetimeIndex(["2020-01-01T01"]), pd.DatetimeIndex(["2020-01-01 01"]), pd.Timestamp("2020-01-01T23")])
+case("review3.dti-hour-25", lambda: pd.Timestamp("2020-01-01T25"))

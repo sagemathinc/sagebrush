@@ -187,3 +187,18 @@ case("review2.list-overflow-coerce", lambda: [pd.to_datetime([1, 10 ** 15], unit
 case("review2.list-overflow", lambda: pd.to_datetime([1, 10 ** 15], unit="s"))
 case("review2.year-month", lambda: [pd.to_datetime(["2020-01", "2020-02"]), pd.to_datetime("2020-01"), pd.to_datetime(["2020-1", "2020-02"]), pd.Timestamp("2020-01"), pd.Timestamp("2020")])
 case("review2.year-month-mismatch", short(lambda: pd.to_datetime(["2020-01", "2020-02-03"])))
+
+# third review of the B88 PR: int64's minimum as a float with an origin, a month past 12 read alone, an ISO
+# hour, date fields with whole-float or missing milliseconds
+case("review3.origin-float-nat", lambda: pd.to_datetime([float(-(2 ** 63)), 1.0], unit="us", origin="2000-01-01"))
+case("review3.year-month-13", warned(lambda: [pd.to_datetime(["2020-13", "2020-01"], errors="coerce"), short(lambda: pd.to_datetime(["2020-13", "2020-01"]))(),
+                                               short(lambda: pd.to_datetime("2020-13"))(), short(lambda: pd.to_datetime("2020-00"))()]))
+case("review3.hour", warned(lambda: [pd.to_datetime("2020-01-01T01"), pd.to_datetime(["2020-01-01T01", "2020-01-02T03"]), pd.to_datetime(["2020-01-01 01", "2020-01-02 03"]),
+                                     pd.to_datetime(["x", "2020-01-01T01"], errors="coerce"), short(lambda: pd.to_datetime(["2020-01-01T01", "2020-01-02"]))()]))
+case("review3.fields-ms", lambda: [pd.to_datetime({"year": [2020], "month": [1], "day": [1], "ms": [1.0]}), pd.to_datetime({"year": [2020], "month": [1], "day": [1], "ms": [np.nan]}),
+                                   pd.to_datetime({"year": [2020, 2020], "month": [1, 1], "day": [1, 1], "ms": [1.0, np.nan], "us": [2.0, 3.0]}),
+                                   pd.to_datetime({"year": [2020], "month": [1], "day": [1], "us": [np.nan]}),
+                                   pd.to_datetime({"year": [2020, 2020], "month": [1, 1], "day": [1, 2], "hour": [np.nan, 25.0]})])
+case("review3.fields-bool-ms", lambda: pd.to_datetime({"year": [2020], "month": [1], "day": [1], "ms": [True]}))
+case("review3.fields-bool-hour", lambda: pd.to_datetime({"year": [2020], "month": [1], "day": [1], "hour": [True]}))
+case("review3.fields-bool-after-date", lambda: pd.to_datetime({"year": [2020], "month": [13], "day": [1], "ms": [True]}))

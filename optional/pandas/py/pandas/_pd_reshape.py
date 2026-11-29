@@ -78,11 +78,14 @@ def _mapped_times(col, labels, mapping):
         kind = "ndarray"
         # (integers stay integers (int64) when the dict has every label, so no NaN comes in; else float64)
         ints = all(isinstance(v, (int, np.integer)) for v in vals) and all(hashable(lab) and lab in mapping for lab in labels)
+        # (an integer past int64 and uint64: pandas' object array, the values as they are)
+        big = any(isinstance(v, int) and not -2 ** 63 <= v < 2 ** 64 for v in vals)
 
         def got(lab):
             if not (hashable(lab) and lab in mapping):
                 return float("nan")
-            return int(mapping[lab]) if ints else float(mapping[lab])
+            v = mapping[lab]
+            return v if big else int(v) if ints else float(v)
     elif all(v is None for v in vals):
         kind = "ndarray"
 

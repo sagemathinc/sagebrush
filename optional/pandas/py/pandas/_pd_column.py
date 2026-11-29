@@ -180,6 +180,9 @@ def _dt_value(v):
         return to_us(v)
     if isinstance(v, (int, np.integer)) or (isinstance(v, (float, np.floating)) and v == v and float(v).is_integer()):
         us = int(v)
+        if us == NAT_INT:
+            # (int64's minimum: NaT)
+            return NAT_INT
         if not -(2 ** 53) < us < 2 ** 53:
             raise NotImplementedError("pandas: a time outside the years 1685 to 2255 is not in Sagebrush's pandas 0.x subset")
         return us
