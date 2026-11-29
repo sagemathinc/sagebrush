@@ -20,6 +20,8 @@ from .access import (as_character, as_complex, as_double, as_integer, as_logical
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
 from .assign import names_assign, subassign, subassign2
+from .strings import (LETTERS, MONTH_NAME, format_, formatC, letters, nchar, paste, paste0, sprintf, substr, tolower,
+                      toupper)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
@@ -948,6 +950,20 @@ FORMALS = {
     "sort": Closure("x", "decreasing", "na.last", DOTS, required=("x",)),
     "order": Closure(DOTS, "na.last", "decreasing", "method"),
     "options": Closure(DOTS),
+    # A3 strings (strings.py), as R 4.5.3 declares them (format's are format.default's, which R dispatches to)
+    "paste": Closure(DOTS, "sep", "collapse", "recycle0"),
+    "paste0": Closure(DOTS, "collapse", "recycle0"),
+    "nchar": Closure("x", "type", "allowNA", "keepNA", required=("x",)),
+    "toupper": Closure("x", required=("x",)),
+    "tolower": Closure("x", required=("x",)),
+    "substr": Closure("x", "start", "stop", required=("x", "start", "stop")),
+    "sprintf": Closure("fmt", DOTS, required=("fmt",)),
+    "format": Closure("x", "trim", "digits", "nsmall", "justify", "width", "na.encode", "scientific", "big.mark",
+                      "big.interval", "small.mark", "small.interval", "decimal.mark", "zero.print", "drop0trailing",
+                      DOTS, required=("x",)),
+    "formatC": Closure("x", "width", "digits", "format", "flag", "mode", "big.mark", "big.interval", "small.mark",
+                       "small.interval", "decimal.mark", "preserve.width", "zero.print", "replace.zero",
+                       "drop0trailing", required=("x",)),
     "factor": Closure("x", "levels", "labels", "exclude", "ordered", "nmax"),
     "ordered": Closure("x", "levels", "labels", "exclude", "nmax"),
     "levels": Primitive("x"),
@@ -1027,6 +1043,16 @@ BUILTINS["[["] = double_bracket
 BUILTINS["unlist"] = unlist_
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
+# A3 strings (strings.py)
+BUILTINS["paste"] = paste
+BUILTINS["paste0"] = paste0
+BUILTINS["nchar"] = nchar
+BUILTINS["toupper"] = toupper
+BUILTINS["tolower"] = tolower
+BUILTINS["substr"] = substr
+BUILTINS["sprintf"] = sprintf
+BUILTINS["format"] = format_
+BUILTINS["formatC"] = formatC
 # A3: sequences and repetition (seqrep.py), summaries (summary.py)
 BUILTINS["seq"] = seq
 BUILTINS["seq_len"] = seq_len
@@ -1077,8 +1103,6 @@ METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default"), "dif
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default")}
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
-# (base's letters and LETTERS: the 26 lowercase and uppercase Latin letters)
-LOWER_LETTERS = RVector("character", list("abcdefghijklmnopqrstuvwxyz"))
-UPPER_LETTERS = RVector("character", list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
-VALUES["letters"] = LOWER_LETTERS
-VALUES["LETTERS"] = UPPER_LETTERS
+VALUES["letters"] = letters
+VALUES["LETTERS"] = LETTERS
+VALUES["month.name"] = MONTH_NAME
