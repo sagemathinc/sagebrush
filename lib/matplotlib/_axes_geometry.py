@@ -401,19 +401,30 @@ def set_adjustable(ax, adjustable):
 
 def autoscale(ax, enable, axis, tight=None):
     """Axes.autoscale: on (the limits from the data again, in the axis's
-    current direction) or off (the current limits kept); tight=True: that
-    axis's margins 0 first, as matplotlib's."""
+    current direction) or off (the current limits kept); None leaves it on or
+    off as it is (and both axes, as matplotlib's, whatever axis says);
+    tight=True: that axis's margins 0 first, as matplotlib's.
+    An axis shared with other Axes changes for all of them; one without data
+    keeps its view, as matplotlib's autoscale_view."""
     for a in ("x", "y"):
-        if axis not in ("both", a):
+        # (enable None: both axes, whatever axis says, as matplotlib's)
+        if axis not in ("both", a) and enable is not None:
+            continue
+        group = ax._group(a)
+        if tight and enable is not False:
+            for g in group:
+                g._opts[a + "margin"] = 0.0
+        if enable is None and ax._opts.get("_" + a + "fixed"):
             continue
         if enable or enable is None:
-            if tight:
-                ax._opts[a + "margin"] = 0.0
             # (an inverted axis stays inverted, as matplotlib's autoscale_view keeps the direction)
             lo, hi = ax.get_xlim() if a == "x" else ax.get_ylim()
             for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed"):
                 ax._opts.pop(k, None)
             ax._opts[a + "invert"] = bool(hi < lo)
+            i = 0 if a == "x" else 2
+            if not any(b is not None and b[i] is not None for g in group for b in (p.bbox() for p in g._prims)):
+                ax._opts["_" + a + "view"] = (lo, hi)
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
             # left to turn them again)
@@ -421,6 +432,7 @@ def autoscale(ax, enable, axis, tight=None):
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)
+        ax._sync(a)
 
 
 def axis_equal(ax, arg):
