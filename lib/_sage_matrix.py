@@ -3879,6 +3879,20 @@ def _hnf_pair(a, b):
     return (s * sa, t * sb), (sa * (-b // g), A // g)
 
 
+def _hnf_pairs_admit(M):
+    """The entries of _hnf_pairs' [A | I] after a column, admitted by the
+    memory guard: Sage's pairwise steps don't reduce the rows below until the
+    end, so their sizes can grow fast.  Their bytes (their bits, twice for a
+    step's new rows, and an object each) against a quarter of the heap
+    (_capacity.heap_figure, the guards' figure)."""
+    need = sum(2 * (x.bit_length() // 8) + 32 for row in M for x in row)
+    import _capacity
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("The Hermite form's transformation of a %d x %d integer matrix (its entries' growth)" % (len(M), len(M[0]) - len(M) if M else 0), need, limit, "one matrix")
+
+
 def _hnf_pairs(a, m, n):
     """(H, U), U a = H in Hermite form, by Sage's steps for a tall integer
     matrix of full column rank: for each column, the pivot row meets each
@@ -3904,6 +3918,7 @@ def _hnf_pairs(a, m, n):
             M[r] = [-x for x in M[r]]
         pivots.append((r, c))
         r += 1
+        _hnf_pairs_admit(M)
     for r, c in pivots:
         for k in range(r):
             q = M[k][c] // M[r][c]
