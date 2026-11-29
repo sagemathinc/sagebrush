@@ -173,6 +173,11 @@ def _bitop(name, rev=False):
         except NotImplementedError:
             if isinstance(other, ndarray) or not isinstance(other, int):
                 raise
+            if not isinstance(other, generic):
+                # (a Python int takes the scalar's dtype, NumPy's OverflowError outside its range)
+                info = iinfo(type(self))
+                if not info.min <= other <= info.max:
+                    raise OverflowError("Python integer %d out of bounds for %s" % (other, dtype(type(self)).name))
             a, b = (other, self) if rev else (self, other)
             dt = result_type(a, b)
             bits = dt.itemsize * 8
@@ -785,6 +790,10 @@ _FLOAT_OUT = frozenset(["true_divide", "arctan2", "heaviside", "hypot", "copysig
                         "exp2", "expm1", "log", "log2", "log10", "log1p", "sin", "cos", "tan", "arcsin", "arccos",
                         "arctan", "sinh", "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "deg2rad", "rad2deg", "rint",
                         "fabs"])
+# (the ufuncs whose left-out lanes are given 1s before computing: power, whose integer loop refuses a negative
+# exponent, and those whose loops keep floating-point flags)
+_LANE_SAFE = frozenset(["power", "multiply", "true_divide", "add", "subtract", "reciprocal", "exp", "sin", "cos", "sinh",
+                        "cosh", "tan", "tanh"])
 _BITWISE = frozenset(["bitwise_and", "bitwise_or", "bitwise_xor", "invert", "left_shift", "right_shift"])
 
 
@@ -933,7 +942,22 @@ class ufunc:
     def __repr__(self):
         return "<ufunc '%s'>" % self.__name__
 
-    def __call__(self, *args, out=None, dtype=None, where=True, casting="same_kind", **kw):
+    def __call__(self, *args, out=None, **kw):
+        # (with out=, a FloatingPointError np.errstate's 'raise' gives comes after out is written, as NumPy's)
+        if out is None and len(args) == self.nin:
+            return self._call(*args, **kw)
+        _np._fp_defer(True)
+        try:
+            r = self._call(*args, out=out, **kw)
+        except BaseException:
+            _np._fp_defer(False)
+            raise
+        msg = _np._fp_defer(False)
+        if msg is not None:
+            raise FloatingPointError(msg)
+        return r
+
+    def _call(self, *args, out=None, dtype=None, where=True, casting="same_kind", **kw):
         if len(args) != self.nin:
             if len(args) == self.nin + 1 and out is None:
                 out = args[-1]
@@ -948,10 +972,11 @@ class ufunc:
             where = False  # (NumPy's: None computes no lane, out left as it is)
         if dtype is None:
             args = self._bool_loop(args)
-        if where is not True and self._op == "power":
+        if where is not True and self._op in _LANE_SAFE:
             # (a lane where= leaves out is never computed, as NumPy's: an integer power's negative exponent there no
-            # refusal; an array operand's (a list's or tuple's too) left-out lanes given the exponent and base 1, which
-            # raise nothing; the operands admitted first, a weak scalar out of its dtype's range NumPy's OverflowError)
+            # refusal, a floating-point error there no warning (nor, under np.errstate's 'raise', an error); an array
+            # operand's (a list's or tuple's too) left-out lanes given the exponent and base 1, which raise nothing;
+            # the operands admitted first, a weak scalar out of its dtype's range NumPy's OverflowError)
             m = asarray(where)
             if m.dtype.kind == "b":
                 args = tuple(asarray(x) if isinstance(x, (list, tuple)) else x for x in args)
@@ -970,7 +995,7 @@ class ufunc:
                 # (a scalar operand is in every lane: given as 1 only when no lane is computed)
                 none = not m.any()
                 args = tuple(_np.where3(m, x, array(1, dtype=x.dtype)) if isinstance(x, ndarray)
-                             else type(x)(1) if none and isinstance(x, (_builtins.int, _builtins.float)) and not isinstance(x, _builtins.bool)
+                             else type(x)(1) if none and isinstance(x, (_builtins.int, _builtins.float, _builtins.complex)) and not isinstance(x, _builtins.bool)
                              else x for x in args)
         if dtype is not None:
             # (the loop is resolved from dtype before computing, as NumPy's:
@@ -1171,7 +1196,7 @@ class ufunc:
         if self._op in quick and (initial is None or masked) and not (dtype is not None and _wraps_in(self._op, dt)):
             # (a sum without an identity starts from its first element: a product's 1 changes nothing; a where= mask
             # goes to the functions that take it, #2088)
-            kw = {"initial": None} if first and self._op == "add" else {}
+            kw = {"initial": None} if first and self._op in ("add", "multiply") else {}
             if congruent:
                 kw["dtype"] = dt
             if masked:
@@ -1337,13 +1362,27 @@ acos, asin, atan, atan2 = arccos, arcsin, arctan, arctan2
 acosh, asinh, atanh = arccosh, arcsinh, arctanh
 
 
-def float_power(x, y):
+class _FloatPower(ufunc):
     """np.float_power: power in NumPy's two loops of it, float64 and complex128, a complex operand (complex64 too, or a
-    Python complex) choosing complex128"""
-    real = (_builtins.bool, _builtins.int, _builtins.float)
-    cplx = _builtins.any(isinstance(v, _builtins.complex) or (not isinstance(v, real) and asarray(v).dtype.kind == "c")
-                         for v in (x, y))
-    return power(x, y, dtype=complex128 if cplx else float64)
+    Python complex) choosing complex128; its warnings named float_power"""
+
+    def _call(self, *args, dtype=None, **kw):
+        if dtype is None:
+            real = (_builtins.bool, _builtins.int, _builtins.float)
+            cplx = _builtins.any(isinstance(v, _builtins.complex) or (not isinstance(v, real) and asarray(v).dtype.kind == "c")
+                                 for v in args[:2])
+            dtype = complex128 if cplx else float64
+        elif _dtype_of(dtype) not in (_dtype_of("float64"), _dtype_of("complex128")):
+            raise TypeError("No loop matching the specified signature and casting was found for ufunc float_power")
+        old = _np._fp_label("float_power")
+        try:
+            return ufunc._call(self, *args, dtype=dtype, **kw)
+        finally:
+            _np._fp_label(old)
+
+
+_FloatPower.__name__ = _FloatPower.__qualname__ = "ufunc"  # (NumPy's type of it: type(np.float_power).__name__)
+float_power = _FloatPower("float_power", 2, op="power")
 
 
 def conjugate(x):
@@ -1695,14 +1734,17 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
 def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     # (initial starts the product, as NumPy's reduction: not a last factor)
     a = asarray(a)
-    if initial is None:
+    # (an explicit initial=None: no identity, so the product starts from the first element (a complex
+    # (inf + 0j) stays inf + 0j, not (1 + 0j) (inf + 0j) = inf + nan j))
+    first = initial is None
+    if first:
         _no_identity(a, axis, where, "multiply")
     if initial is _NoValue:
         initial = None
     # (where=, #1944: the mask checked here, then the runtime's product folds the kept elements only, from the identity
     # or initial, in the order NumPy's iterator takes for the input, the result and the mask)
     m = None if where is True else _where_mask(a, where, axis)
-    r = _np.prod(a, axis, keepdims, dtype, initial, m)
+    r = _np.prod(a, axis, keepdims, dtype, initial, m, first)
     return _out(r, out, "reduce")
 
 

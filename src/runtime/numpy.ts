@@ -732,16 +732,25 @@ let fpFlags = 0;
 let divideMode = "warn", overMode = "warn";
 // (a Python operator on NumPy scalars: NumPy's scalar math names its operation "scalar multiply" ...)
 let fpScalar = false;
+// (a ufunc with out=: NumPy writes out before its FloatingPointError, so the error waits in fpPending until lib/numpy
+// has stored the result (fpDefer counts the nested calls that defer it))
+let fpDefer = 0, fpPending: string | null = null;
+// (the name a ufunc computed by another's loop gives its warnings: float_power's, computed by power's)
+let fpLabel: string | null = null;
 function fpReport(label: string): void {
   const flags = fpFlags;
   fpFlags = 0;
   if (flags === 0) return;
-  const name = (fpScalar ? "scalar " : "") + label;
+  const name = (fpScalar ? "scalar " : "") + (fpLabel ?? label);
   const kinds: [number, string, string, string][] = [[FPE_DIVIDE, divideMode, "divide", "divide by zero encountered in"],
     [FPE_OVERFLOW, overMode, "over", "overflow encountered in"], [FPE_INVALID, invalidMode, "invalid", "invalid value encountered in"]];
   for (const [bit, mode, kind, msg] of kinds) {
     if (!(flags & bit) || mode === "ignore") continue;
-    if (mode === "raise") raise(T.FloatingPointError, `${msg} ${name}`);
+    if (mode === "raise") {
+      if (fpDefer === 0) raise(T.FloatingPointError, `${msg} ${name}`);
+      fpPending ??= `${msg} ${name}`;
+      return;
+    }
     if (mode !== "warn") raise(T.NotImplementedError, `np.errstate: ${kind}=${JSON.stringify(mode)} is not supported yet`);
     Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [`${msg} ${name}`, T.RuntimeWarning, 2]);
   }
@@ -1726,7 +1735,7 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   // (complex: with the floating-point flags of NumPy's loops, fpReport)
   add: { f: (x, y) => x + y, c: (a, b, c, d) => [fadd(a, c), fadd(b, d)] },
   subtract: { f: (x, y) => x - y, c: (a, b, c, d) => [fsub(a, c), fsub(b, d)], noBool: true },
-  multiply: { f: (x, y) => x * y, c: (a, b, c, d) => cmul(a, b, c, d) },
+  multiply: { f: (x, y) => x * y, c: cmulLoop },
   true_divide: { f: (x, y) => x / y, out: "float", c: cdiv },
   floor_divide: { f: (x, y) => fdivmod(x, y)[0], int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
   remainder: { f: (x, y) => fdivmod(x, y)[1], int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
@@ -1782,12 +1791,62 @@ function cdiv(a: number, b: number, c: number, d: number): [number, number] {
 // NumPy's cmul: the product as written, no fused multiply-add, with the floating-point flags it raises (inf * 0 and
 // inf - inf invalid, a finite product past the largest double an overflow: fpReport)
 const cmul = (ar: number, ai: number, br: number, bi: number): [number, number] => [fsub(fmul(ar, br), fmul(ai, bi)), fadd(fmul(ar, bi), fmul(ai, br))];
+// (complex64's cmul and cdiv, as NumPy's single-precision npy_cpowf and its complex64 product compute them: each
+// product, sum and quotient rounded to float32, with the flags that raises ((2e19 + 2e19j)^2 is nan + inf j there,
+// with 'overflow' and 'invalid'))
+function f32op(r: number, x: number, y: number, div = false): number {
+  if (r !== r) {
+    if (x === x && y === y) fpFlags |= FPE_INVALID;
+  } else if (div && y === 0) {
+    if (x - x === 0) fpFlags |= FPE_DIVIDE;
+  } else if (r - r !== 0 && x - x === 0 && y - y === 0) fpFlags |= FPE_OVERFLOW;
+  return r;
+}
+const fmul32 = (x: number, y: number): number => f32op(Math.fround(x * y), x, y);
+const fadd32 = (x: number, y: number): number => f32op(Math.fround(x + y), x, y);
+const fsub32 = (x: number, y: number): number => fadd32(x, -y);
+const fdiv32 = (x: number, y: number): number => f32op(Math.fround(x / y), x, y, true);
+const cmul32 = (ar: number, ai: number, br: number, bi: number): [number, number] => [fsub32(fmul32(ar, br), fmul32(ai, bi)), fadd32(fmul32(ar, bi), fmul32(ai, br))];
+function cdiv32(a: number, b: number, c: number, d: number): [number, number] {
+  const ac = Math.abs(c), ad = Math.abs(d);
+  if (ac !== ac || ad !== ad) fpFlags |= FPE_INVALID;
+  if (ac >= ad) {
+    if (ac === 0 && ad === 0) return [fdiv32(a, ac), fdiv32(b, ad)];
+    const rat = fdiv32(d, c), scl = fdiv32(1, fadd32(c, fmul32(d, rat)));
+    return [fmul32(fadd32(a, fmul32(b, rat)), scl), fmul32(fsub32(b, fmul32(a, rat)), scl)];
+  }
+  const rat = fdiv32(c, d), scl = fdiv32(1, fadd32(d, fmul32(c, rat)));
+  return [fmul32(fadd32(fmul32(a, rat), b), scl), fmul32(fsub32(fmul32(b, rat), a), scl)];
+}
+// The flags of NumPy's elementwise complex multiply loop, which on x86-64 hardware with FMA (NumPy's X86_V3 loops)
+// computes ar br - ai bi and ar bi + ai br as fused multiply-adds of ai bi and ai br: an inf * 0 there raises
+// 'invalid' only when the addend is no NaN, so 1j (inf + nan j) is silent; the value is cmul's (the fused one differs
+// from it only in the last bit of some finite results). A Python operator on NumPy scalars is NumPy's scalar math,
+// which doesn't fuse: cmul's flags.
+function fmaFlags(x: number, y: number, z: number): void {
+  if (x !== x || y !== y || z !== z) return;
+  const p = x * y;
+  if (p !== p || (isInfN(p) && isInfN(z) && p !== z)) fpFlags |= FPE_INVALID;
+  else if (x - x === 0 && y - y === 0 && z - z === 0 && !isFinN(p + z)) fpFlags |= FPE_OVERFLOW;
+}
+function cmulLoop(ar: number, ai: number, br: number, bi: number): [number, number] {
+  if (fpScalar) return cmul(ar, ai, br, bi);
+  const p = fmul(ai, bi), q = fmul(ai, br);
+  fmaFlags(ar, br, -p);
+  fmaFlags(ar, bi, q);
+  // (and, as NumPy's loop is measured to (NumPy 2.5 on x86-64 with FMA), 'invalid' for a first operand with both parts
+  // infinite times one with a NaN part)
+  if (isInfN(ar) && isInfN(ai) && (br !== br || bi !== bi)) fpFlags |= FPE_INVALID;
+  return [ar * br - p, ar * bi + q];
+}
 // a ** b as NumPy's npy_cpow (npymath/npy_math_complex.c.src): 0 ** b is 0
 // for b with a positive real part, else NaN; an integer exponent below 100
 // in magnitude by its unrolled 1, 2 and 3 (which keep infinities and signed
 // zeros: no product with 1 + 0j), else binary powering from 1 with cmul,
 // and Smith's cdiv for a negative one
-function cpow(a: number, b: number, c: number, d: number): [number, number] {
+function cpow(a: number, b: number, c: number, d: number, f32 = false): [number, number] {
+  // (complex64: npy_cpowf's products and quotient in single precision)
+  const mul = f32 ? cmul32 : cmul, div = f32 ? cdiv32 : cdiv;
   if (c === 0 && d === 0) return [1, 0];
   if (a === 0 && b === 0) {
     // (NumPy raises 'invalid' for a zero to a power whose real part is not positive)
@@ -1800,19 +1859,19 @@ function cpow(a: number, b: number, c: number, d: number): [number, number] {
   if (d === 0 && c !== c) fpFlags |= FPE_INVALID;
   if (d === 0 && Number.isInteger(c) && c > -100 && c < 100) {
     if (c === 1) return [a, b];
-    if (c === 2) return cmul(a, b, a, b);
+    if (c === 2) return mul(a, b, a, b);
     if (c === 3) {
-      const [sr, si] = cmul(a, b, a, b);
-      return cmul(a, b, sr, si);
+      const [sr, si] = mul(a, b, a, b);
+      return mul(a, b, sr, si);
     }
     let n = Math.abs(c), mask = 1, rr = 1, ri = 0, pr = a, pi = b;
     for (;;) {
-      if (n & mask) [rr, ri] = cmul(rr, ri, pr, pi);
+      if (n & mask) [rr, ri] = mul(rr, ri, pr, pi);
       mask <<= 1;
       if (n < mask) break;
-      [pr, pi] = cmul(pr, pi, pr, pi);
+      [pr, pi] = mul(pr, pi, pr, pi);
     }
-    return c < 0 ? cdiv(1, 0, rr, ri) : [rr, ri];
+    return c < 0 ? div(1, 0, rr, ri) : [rr, ri];
   }
   // (other exponents: NumPy calls the C library's cpow, glibc's on Linux: cexp(b * clog(a)), the product C's complex
   // multiplication (libgcc's __muldc3))
@@ -2126,12 +2185,13 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const ad = a.data, bd = b.data, od = res.data, ost = res.strides, oo = res.offset;
   const contigOut = res.isC() && oo === 0;
   if (ct.cplx) {
-    const fc = spec.c;
-    if (!fc) return raise(T.TypeError, `ufunc '${ufuncLabel(op)}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
+    const fc0 = spec.c;
+    if (!fc0) return raise(T.TypeError, `ufunc '${ufuncLabel(op)}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
     // (the floating-point flags the loop raises, fpReport; a complex64 result past float32's range an overflow too)
     fpFlags = 0;
     const f32 = rt === D.complex64;
+    const fc = f32 && op === "power" ? (p: number, q: number, u: number, v: number) => cpow(p, q, u, v, true) : fc0;
     loop2(shape, sa, a.offset, sb, b.offset, (p, q, k) => {
       const r = fc(ac ? ad[2 * p] : ad[p], ac ? ad[2 * p + 1] : 0, bc ? bd[2 * q] : bd[q], bc ? bd[2 * q + 1] : 0);
       if (rt.cplx) {
@@ -3023,7 +3083,7 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
 // np.array([[1e-200, 1e200], [1e-200, 1e200]], dtype=complex).T NumPy gives
 // 1+0j and this 0j (as the real fold does for a real array), a known
 // traversal-order limitation.
-function complexProd(a: NDArray, axes: number[] | null, keepdims: boolean, rt: DType, init: [number, number] | null = null, mask: NDArray | null = null): NDArray {
+function complexProd(a: NDArray, axes: number[] | null, keepdims: boolean, rt: DType, init: [number, number] | null = null, mask: NDArray | null = null, first = false): NDArray {
   // (prod passes a complex operand in a real dtype as its real parts, with NumPy's ComplexWarning; never here)
   if (a.dt.cplx && !rt.cplx) raise(T.TypeError, `prod: a complex array multiplied in the real dtype ${rt.name} would lose its imaginary parts; take .real first`);
   const nd = a.ndim;
@@ -3035,8 +3095,10 @@ function complexProd(a: NDArray, axes: number[] | null, keepdims: boolean, rt: D
   const out = empty(outShape, rt);
   const f32 = rt === D.complex64;
   const cin = a.dt.cplx, d = a.data, o = out.data;
-  // (the products' floating-point flags, NumPy's warnings "... encountered in reduce": fpReport)
+  // (the products' floating-point flags, NumPy's warnings "... encountered in reduce": fpReport; complex64's in
+  // single precision, each product and sum rounded as NumPy's loop rounds it: cmul32)
   fpFlags = 0;
+  const mul = f32 ? cmul32 : cmul;
   const val = (p: number): [number, number] => {
     const xr = cin ? d[2 * p] : d[p], xi = cin ? d[2 * p + 1] : 0;
     return f32 ? [Math.fround(xr), Math.fround(xi)] : [xr, xi];
@@ -3051,8 +3113,7 @@ function complexProd(a: NDArray, axes: number[] | null, keepdims: boolean, rt: D
       loop2(rshape, rst, p0, rmst, m0, (p, q) => {
         if (!md[q]) return;
         const [xr, xi] = val(p);
-        [re, im] = cmul(re, im, xr, xi);
-        if (f32) [re, im] = [Math.fround(re), Math.fround(im)];
+        [re, im] = mul(re, im, xr, xi);
       });
       o[2 * r] = re;
       o[2 * r + 1] = im;
@@ -3062,12 +3123,15 @@ function complexProd(a: NDArray, axes: number[] | null, keepdims: boolean, rt: D
   }
   loop1(kshape, kst, off, (p0, r) => {
     // (from multiply's identity 1 + 0j, as NumPy's reduction of a ufunc with one (so (1 + 0j) (inf + 0j) is
-    // inf + nan j, with NumPy's 'invalid'), or from initial)
+    // inf + nan j, with NumPy's 'invalid'), or from initial; with initial=None, from the first element)
     let [re, im] = init ? (f32 ? [Math.fround(init[0]), Math.fround(init[1])] : init) : [1, 0];
+    let copy = first && !init;
     loop1(rshape, rst, p0, (p) => {
       const [xr, xi] = val(p);
-      [re, im] = cmul(re, im, xr, xi);
-      if (f32) [re, im] = [Math.fround(re), Math.fround(im)];
+      if (copy) {
+        [re, im] = [xr, xi];
+        copy = false;
+      } else [re, im] = mul(re, im, xr, xi);
     });
     o[2 * r] = re;
     o[2 * r + 1] = im;
@@ -3432,7 +3496,7 @@ function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray
         const s = p + i * st, xr0 = cin ? t.data[2 * s] : t.data[s], xi0 = cin ? t.data[2 * s + 1] : 0;
         const xr = f32 ? Math.fround(xr0) : xr0, xi = f32 ? Math.fround(xi0) : xi0;
         if (i === 0) [re, im] = [xr, xi];
-        else if (isProd) [re, im] = cmul(re, im, xr, xi);
+        else if (isProd) [re, im] = f32 ? cmul32(re, im, xr, xi) : cmul(re, im, xr, xi);
         else [re, im] = [re + xr, im + xi];
         if (f32) [re, im] = [Math.fround(re), Math.fround(im)];
         const d = q + i * ost;
@@ -5418,6 +5482,24 @@ newBuiltinModule("_numpy", (m) => {
   fn("_set_invalid_mode", (mode: any) => ((invalidMode = String(mode)), null));
   // (its 'divide' and 'over' modes, for the loops that keep floating-point flags: fpReport)
   fn("_set_fp_modes", (divide: any, over: any) => ((divideMode = String(divide)), (overMode = String(over)), null));
+  fn("_fp_label", (name: any) => {
+    const old = fpLabel;
+    fpLabel = name === null || name === undefined ? null : String(name);
+    return old;
+  });
+  // (on: defer a FloatingPointError (fpPending); off: end one deferral, giving the pending error's message, or None,
+  // when the outermost ends)
+  fn("_fp_defer", (on: any) => {
+    if (on) {
+      fpDefer++;
+      return null;
+    }
+    fpDefer = Math.max(0, fpDefer - 1);
+    if (fpDefer > 0) return null;
+    const msg = fpPending;
+    fpPending = null;
+    return msg;
+  });
   // (the name a cast's warning gives its operation; returns the one it replaces)
   fn("_cast_label", (name: any) => {
     const old = castLabel;
@@ -5966,7 +6048,7 @@ newBuiltinModule("_numpy", (m) => {
     if (a.dt !== D.float64 || !a.isC() || a.size === 0) return null;
     return 0 + pairwiseSqDev(a.data, a.offset, a.size, toNum(m));
   });
-  fn("prod", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, initial: any = null, where: any = null) => {
+  fn("prod", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, initial: any = null, where: any = null, first: any = false) => {
     let x = asarray(a);
     const rt = dtype !== null ? toDtype(dtype) : sumType(x.dt);
     // (a complex operand in a real dtype: its real parts with NumPy's ComplexWarning, as sum's (a bool dtype both parts))
@@ -5982,7 +6064,7 @@ newBuiltinModule("_numpy", (m) => {
 
     // (complex: real and imaginary parts multiplied together; a real fold
     // read only the real parts)
-    if (x.dt.cplx || rt.cplx) return finish(complexProd(x, axesArg(axis, x.ndim), !!keepdims, rt, initial === null ? null : toC(initial), m), axis, !!keepdims);
+    if (x.dt.cplx || rt.cplx) return finish(complexProd(x, axesArg(axis, x.ndim), !!keepdims, rt, initial === null ? null : toC(initial), m, !!first), axis, !!keepdims);
     // (in rt, as NumPy's multiply loop: each element cast to rt, each product
     // rounded to it or wrapped to its integer width; from initial, in the
     // reduced elements' memory order: prodReduce)
