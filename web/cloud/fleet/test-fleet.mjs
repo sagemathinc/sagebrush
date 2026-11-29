@@ -300,6 +300,7 @@ for (const [name, trigger, setup] of [
   ["the clock's update", "CREATE TRIGGER t_fail BEFORE UPDATE ON lease_clock BEGIN SELECT RAISE(ABORT, 'injected'); END", "renewed"],
   ["the pending gate's settle", "CREATE TRIGGER t_fail BEFORE DELETE ON lease_pending BEGIN SELECT RAISE(ABORT, 'injected'); END", "moved"],
   ["the nonce sweep", "CREATE TRIGGER t_fail BEFORE DELETE ON lease_nonces BEGIN SELECT RAISE(ABORT, 'injected'); END", "expired"],
+  ["the nonce floor", "CREATE TRIGGER t_fail BEFORE UPDATE ON lease_nonce_floor BEGIN SELECT RAISE(ABORT, 'injected'); END", "expired"],
 ]) {
   await reset();
   let q = await request();
@@ -318,18 +319,22 @@ for (const [name, trigger, setup] of [
   ok(JSON.stringify(await rows()) === JSON.stringify(before), `F-14 a failure at ${name}: the batch rolled back whole`, { before, after: await rows() });
 }
 
-// ---- F-15: any one of the six statements failing, the read and the sweep included, rolls back nonce, clock and pending: the store
-// throws (the handler's 503) and nothing changed. (A statement is swapped for one that fails at run time.)
-for (let failAt = 0; failAt < 6; failAt++) {
+// ---- F-15: any one of the seven statements failing, the read, the sweep and the floor included, rolls back nonce, clock,
+// pending and floor: the store throws (the handler's 503) and nothing changed. (A statement is swapped for one that fails at
+// run time; an expired nonce is present, so the sweep and the floor would change something.)
+const floorNow = async () => (await all("SELECT cut FROM lease_nonce_floor WHERE id = 1"))[0].cut;
+ok(ISSUE_SQL && Object.keys(ISSUE_SQL).length === 7, "F-15: the batch has seven statements", Object.keys(ISSUE_SQL));
+for (let failAt = 0; failAt < 7; failAt++) {
   await reset();
   await exec("INSERT INTO lease_pending (agent, from_host, to_host, transfer, acked) VALUES (?1, ?2, ?3, ?4, 1)", agent, hostB, hostA, core.b64(new Uint8Array(32)));
+  await exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms, v) VALUES (?1, ?2, ?3, 'ok', 1, 2)", hostB, core.b64(new Uint8Array(16).fill(13)), core.newId());
   const q = await request();
   const d = { fleet, agent, host: hostA, host_key: hosts[hostA].fingerprint, gen: 3, nonce: q.body.nonce, request: q.outstanding.request, lease_id: core.newId(), ttl_ms: TTL, now: Date.now() };
-  const before = JSON.stringify(await rows());
+  const before = JSON.stringify({ ...(await rows()), floor: await floorNow() });
   const injected = { prepare: (s) => db.prepare(s), batch: (stmts) => { const broken = [...stmts]; broken[failAt] = db.prepare("SELECT json_extract('broken', '$')"); return db.batch(broken); } };
   let threw = false;
   try { await issueLease(injected, d); } catch { threw = true; }
-  ok(threw && JSON.stringify(await rows()) === before, `F-15: statement ${failAt + 1} failing rolls back nonce, clock and pending`, await rows());
+  ok(threw && JSON.stringify({ ...(await rows()), floor: await floorNow() }) === before, `F-15: statement ${failAt + 1} failing rolls back nonce, clock, pending and floor`, await rows());
 }
 
 // ---- F-16 (B08 F1): the batch deletes expired lease nonces: a row older than LEASE_NONCE_KEEP_MS goes, one exactly that
@@ -442,6 +447,12 @@ await reset();
   ok((await rows()).nonces === 0 && (await rows()).clock.length === 0, "F-18: past the deadline: nothing written", await rows());
   const q2 = await request();
   ok((await hostAccepts(await sendWith(q2.bytes, { "x-test-issue-deadline": "5000" }), q2)) === "ok", "F-18: within the deadline: granted");
+  // (a stall long before the batch, in the handler's chain read: the deadline runs from the request's arrival, so it counts)
+  await reset();
+  const q3 = await request();
+  const r3 = await sendWith(q3.bytes, { "x-test-issue-deadline": "50", "x-test-stall-chain": "200" });
+  ok(r3.status === 503 && (await r3.arrayBuffer()).byteLength === 0, "F-18: a stall in the chain read past the deadline: 503, unsigned", r3.status);
+  ok((await rows()).nonces === 0 && (await rows()).clock.length === 0, "F-18: a stall in the chain read: nothing written", await rows());
 }
 
 // ---- F-10: the rate buckets: exactly the limit in a window, across calls

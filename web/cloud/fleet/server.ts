@@ -62,6 +62,8 @@ export interface FleetHooks {
   beforeIssue?: (db: D1) => Promise<void>;
   /** the issue deadline (test-entry.ts only: a short one, so a test can pass it without waiting a minute) */
   issueDeadlineMs?: number;
+  /** runs before the handler's chain read (test-entry.ts only: a stall well before the batch) */
+  beforeChain?: () => Promise<void>;
   /** the pairing routes' seams (pairing.ts) */
   pairing?: PairingHooks;
 }
@@ -101,6 +103,7 @@ export async function handleFleet(req: Request, env: FleetEnv, hooks: FleetHooks
       return r && { fleet: r.fleet, sign_key: core.unb64(r.sign_key, 32), fingerprint: r.fingerprint, revoked: r.revoked === 1 };
     },
     chain: async (fleet: string) => {
+      if (hooks.beforeChain) await hooks.beforeChain();
       const entries = await chainEntries(db, fleet);
       if (entries.length === 0) return null;
       return core.replayChain(entries.map((e) => core.enc(e)), { aud: env.FLEET_AUD, fleet });
