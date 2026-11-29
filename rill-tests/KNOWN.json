@@ -425,6 +425,11 @@
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
    "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
+  },
+  "rill-tests/vec/test_3.R#complex-na-part-sum": {
+   "class": "not-implemented",
+   "reason": "complex numbers keep NA and NaN apart in each part, which Rill's complex elements don't yet (A1.6)",
+   "sha256": "180525b53100d6c407a8e8438877e069881edd8ffb84c5e983992adc476f9444"
   }
  }
 }
