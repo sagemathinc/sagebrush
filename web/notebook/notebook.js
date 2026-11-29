@@ -1028,6 +1028,13 @@ export function createNotebook(root, opts = {}) {
     if (!viaWave) clear();
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
     cell.ranText = code;
+    // (a blank cell runs nothing and isn't counted, as in Jupyter: its output cleared, no execution count; not in the
+    // reactive notebook or a remote wave, whose runs the engine plans)
+    if (!code.trim() && !reactive() && !viaWave) {
+      clear();
+      cell.n.textContent = "[ ]";
+      return Promise.resolve({ ok: true, ms: 0 });
+    }
     if (!kernel) {
       clear();
       appendText(cell.out, "(no kernel: this notebook cannot run code)\n", true);
