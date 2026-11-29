@@ -47,6 +47,13 @@ for e in range(-300, 301, 20):
         print("eigh", e, " ".join(f(z / s) for z in w), bool(r < 1e-12), " ".join(f(z / s) for z in L.eigvalsh(A)))
 for s in (1e308, 1.7e308, 5e-324, 1e-310):
     print("eigh edge", s, L.eigh(np.array([[0, s], [s, 0]])).eigenvalues.tolist(), L.eigvalsh(np.array([[0.0, s], [s, 0]])).tolist())
+# a matrix above the range that needs no scaling keeps its small eigenvalues (dgeev's scaling gives 1.1 * 2^-510 or 0)
+for d in (2.0 ** -510, 2.0 ** -515, 2.0 ** -536, 1e-300):
+    w = L.eigvals(np.diag([1.1 * 2.0 ** 1023, d]))
+    wh = L.eigvalsh(np.diag([1.1 * 2.0 ** 1023, d]))
+    # (Sagebrush keeps d exactly; NumPy's scaled dgeev and dsyevd give d, about 1.1 d or 0, depending on the rounding)
+    near = lambda x: x == 0 or abs(x / d - 1) < 1e-6 or abs(x / d - 1.1) < 0.01
+    print("eig big+small", near(float(min(abs(w)))), near(float(min(wh))), f(max(abs(w)) / 2.0 ** 1023), f(max(wh) / 2.0 ** 1023))
 for t in (1e155, 1e-162):
     w = L.eigvals(np.array([[0, -t], [t, 0]]))
     print("eigvals", t, [f(x) for x in sorted((z / t).imag for z in w)])
@@ -87,6 +94,21 @@ for tag, j in (("svd col", 0), ("svd row", 1), ("svd plain", 2)):
     chk(tag + " T", A.T.copy())
 for e in (-300, -200, 200, 300):
     chk("svd scale %d" % e, M3 * 10.0 ** e)
+# subnormals that arise only in the bidiagonalization (entries 2^-1022): the WebAssembly kernel made 2.414 into 3.166
+A = np.eye(16, 15, k=-1)
+A[0, 0] = 1
+A[0, 1:3] = 2.0 ** -1022
+A[1, 1:3] = -2.0 ** -1022
+A[2, 2] = 2
+chk("svd 2^-1022", A)
+chk("svd 2^-1022 T", A.T.copy())
+# a small singular value of a two-column matrix to its relative accuracy (dlasv2), not 0 or its absolute error
+for A in ([[1e-310, 0], [1e-310, 1]], [[1e-17, 0], [1e-17, 1]], [[1, 1e-17], [0, 1e-17]], [[1e-310, 1], [0, 0]], [[2, 3], [1e-300, 1e-300]],
+          [[1e-310, 0], [1e-310, 1], [0, 0], [0, 0], [0, 0]], [[1, 1e-20], [1, -1e-20]], [[1e-30, 1], [0, 1e-30]], [[1e-310, 1e-310], [0, 1]]):
+    A = np.array(A, float)
+    s = L.svd(A, compute_uv=False)
+    print("svd small", f(s[0]), f(s[1] / s[0] if s[1] else 0) if s[1] < 1e-100 else f(round(s[1] / s[0], 12)))
+    chk("svd small", A)
 
 # svd(hermitian=True): eigh of the lower triangle, |eigenvalues| descending, the signs (copysign) in Vh
 for A in ([[0.0, 1], [0, 0]], [[0.0, 0], [1, 0]], [[1.0, 2], [2, -3]], [[2.0, 1, 0], [1, -5, 0], [0, 0, 0]], [[1.0, 0, 0], [0, -1, 0], [0, 0, 3]],
@@ -114,13 +136,31 @@ for u in ("x", "", "UL", "lower"):
     run("UPLO %r h" % u, lambda: L.eigvalsh(U2, UPLO=u))
 run("UPLO bad array", lambda: L.eigh([1.0, 2], UPLO="q"))
 
-# the SVD of a NaN or an Inf: LinAlgError, as dgesdd refuses it; cond gives NaN (Inf without a NaN)
-for A in ([[nan]], [[inf]], [[1.0, nan], [0, 1]], [[1.0, 0, 0], [0, -inf, 0]], [[[1.0, 0], [0, 1]], [[nan, 0], [0, 1]]]):
+# the SVD of a NaN or an Inf, as NumPy 2.5.1's: a NaN anywhere is LinAlgError (dgesdd refuses it); a matrix with an
+# Inf and no NaN has NaN singular values and no error (its U and Vh are LAPACK's arithmetic on NaN: only their
+# shapes here). cond follows svd (a NaN raises; an Inf's NaN ratio is Inf), and so do pinv and matrix_rank
+for A in ([[nan]], [[inf]], [[-inf]], [[1.0, nan], [0, 1]], [[inf, 0], [0, 1]], [[1.0, 0, 0], [0, -inf, 0]], [[1.0, 2], [3, inf], [5, 6]],
+          [[[1.0, 0], [0, 1]], [[nan, 0], [0, 1]]], [[[1.0, 0], [0, 2]], [[inf, 0], [0, 1]]]):
     A = np.array(A)
     for uv in (False, True):
-        run("svd nonfinite", lambda: L.svd(A, compute_uv=uv))
-    run("svdvals nonfinite", lambda: L.svdvals(A))
-    print("cond", A.shape, L.cond(A), L.cond(A, -2))
+        for fm in (True, False):
+            r = run("svd nonfinite", lambda: L.svd(A, full_matrices=fm, compute_uv=uv))
+            if r is not None:
+                print("svd nonfinite", A.shape, uv, fm, [x.shape for x in r] if uv else r.tolist(), r[1].tolist() if uv else "")
+    r = run("svdvals nonfinite", lambda: L.svdvals(A))
+    if r is not None:
+        print("svdvals nonfinite", r.tolist())
+    for p in (None, 2, -2):
+        r = run("cond nonfinite", lambda: L.cond(A, p))
+        if r is not None:
+            print("cond", A.shape, p, r)
+    r = run("rank nonfinite", lambda: L.matrix_rank(A))
+    if r is not None:
+        print("rank", r)
+run("cond 1-d", lambda: L.cond(np.array([1.0])))
+for p in (None, -2):
+    run("cond 1-d", lambda: L.cond(np.array([1.0]), p))
+print("pinv inf", L.pinv(np.array([[inf]])).tolist(), L.pinv(np.array([[inf, 0], [0, 1]])).tolist())
 print("svd empty stack", [x.shape for x in L.svd(np.full((0, 2, 2), nan))])
 print("cond zero", L.cond(np.zeros((2, 2))), L.cond(np.array([[[1.0, 0], [0, 0]], [[2, 0], [0, 1]]])).tolist())
 
@@ -159,6 +199,9 @@ for A in ([[inf]], [[nan]], [[2.0]], [[-2.0]], [[2.0], [0]], [[1.0, 2, 3], [0, -
         q, r = L.qr(A, mode=mode)
         print("qr", A.tolist(), mode, np.abs(q).tolist(), q.shape, r.tolist(), r.shape)
     print("qr r", L.qr(A, mode="r").tolist())
+# below the diagonal R is +0 whatever zero A has there
+r = L.qr(np.array([[1.0, 0.0], [-0.0, 2.0]]), mode="r")
+print("qr -0", np.signbit(r).tolist(), np.signbit(L.qr(np.array([[1.0, 0.0], [-0.0, 2.0]]))[1]).tolist())
 
 # float32 in, float32 (complex64) out
 F = np.array([[2.0, 1], [1, 3]], dtype=np.float32)
@@ -168,4 +211,6 @@ print("f32 svd", [x.dtype for x in L.svd(F)], L.svd(F, compute_uv=False).dtype, 
 print("f32 qr", [x.dtype for x in L.qr(F)], L.qr(F, mode="r").dtype, [x.dtype for x in L.qr(F, mode="complete")])
 print("f32 chol", L.cholesky(F).dtype, L.cholesky(F, upper=True).round(5).tolist())
 print("f32 stack", [x.dtype for x in L.svd(np.stack([F, F]))], L.eigh(np.stack([F, F])).eigenvalues.dtype, [x.dtype for x in L.svd(np.zeros((0, 2, 2), np.float32))])
+print("f32 array-like", L.qr([[np.float32(4)]])[0].dtype, L.qr([[np.float32(4)]], mode="r").dtype, L.cholesky([[np.float32(4)]]).dtype,
+      L.svd([[np.float32(4)]])[1].dtype, L.eigh([[np.float32(4)]])[0].dtype)
 print("int eig", [x.dtype for x in L.eigh(np.eye(2, dtype=np.int32))], L.svd(np.eye(2, dtype=np.int64), compute_uv=False).dtype)

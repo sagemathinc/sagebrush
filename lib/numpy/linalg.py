@@ -157,6 +157,7 @@ def matrix_power(a, n):
 
 
 def cholesky(a, *, upper=False):
+    a = _np.asarray(a)
     L = _chol(a, upper, True)
     return L.astype(_np.float32) if _single(a) else L
 
@@ -327,12 +328,35 @@ def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
     single = _single(a)
     a = _float(a)
     if a.ndim >= 2 and not _L.allfinite(a):
-        # (LAPACK's dgesdd refuses a NaN (and an Inf, scaled to NaN), and NumPy reports it so)
-        raise LinAlgError("SVD did not converge")
-    r = _svd(a, full_matrices, compute_uv)
+        r = _svd_nonfinite(a, full_matrices, compute_uv)
+    else:
+        r = _svd(a, full_matrices, compute_uv)
     if single:
         return r.astype(_np.float32) if not compute_uv else SVDResult(*(x.astype(_np.float32) for x in r))
     return r
+
+
+def _svd_nonfinite(a, full_matrices, compute_uv):
+    """svd of a stack with a NaN or an Inf somewhere, as NumPy 2.5.1's: a NaN
+    anywhere is LinAlgError("SVD did not converge") (dgesdd refuses it); a
+    matrix with an Inf and no NaN has every singular value NaN (dgesdd scales
+    it by 0: Inf * 0), and no error. Its U and Vh are LAPACK's arithmetic on
+    that NaN matrix; here they are the identity's columns, as NumPy's are for
+    [[inf]] and diag(inf, 1) (so pinv gives 0 and matrix_rank 0, as there)."""
+    if _np.isnan(a).any():
+        raise LinAlgError("SVD did not converge")
+
+    def one(m):
+        if _L.allfinite(m):
+            return _svd1(m, full_matrices, compute_uv)
+        r, c = m.shape
+        k = min(r, c)
+        s = _np.full(k, _np.nan)
+        if not compute_uv:
+            return s
+        return (_np.eye(r, r if full_matrices else k), s, _np.eye(c if full_matrices else k, c))
+    r = _stacked(one, a)
+    return r if not compute_uv else SVDResult(*r)
 
 
 def _svd(a, full_matrices=True, compute_uv=True):
@@ -353,6 +377,7 @@ def svdvals(x):
 
 
 def qr(a, mode="reduced"):
+    a = _np.asarray(a)
     single = _single(a)
     a = _float(a)
 
@@ -504,13 +529,9 @@ def cond(x, p=None):
     if x.ndim >= 2 and x.shape[-1] * x.shape[-2] == 0:
         raise LinAlgError("cond is not defined on empty arrays")
     if p is None or p in (2, -2):
-        # (as NumPy's: the singular values NaN, not an error, for a matrix with a NaN or an Inf (its failed gufunc's
-        # output); a NaN ratio Inf unless the matrix has a NaN)
-        bad = ~_np.asarray(_np.isfinite(x).all(axis=(-2, -1)))
-        if bad.any():
-            s = _np.where(bad[..., None], _np.nan, _svd(_np.where(bad[..., None, None], 0.0, x), compute_uv=False))
-        else:
-            s = _svd(x, compute_uv=False)
+        # (as NumPy 2.5.1's: svd's singular values (its errors: fewer than 2 dimensions, a NaN; an Inf gives NaN), and
+        # a NaN ratio Inf unless the matrix has a NaN)
+        s = svd(x, compute_uv=False)
         with _np.errstate(all="ignore"):
             r = s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
         nan_mask = _np.isnan(r) & ~_np.asarray(_np.isnan(x).any(axis=(-2, -1)))

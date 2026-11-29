@@ -72,9 +72,11 @@ function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number
   return { sign: L.sign, d: L.lu, s: n + 1 };
 }
 
+// (the last LinAlgError raised here: rangeScaled retries a solve that raised it, and only it)
+let lastLinAlgError: unknown = null;
 function linalgError(msg: string): never {
   const E = (globalThis as any).__npLinAlgError;
-  if (E) throw Obj.markRaised(Obj.callObj(E, [msg]));
+  if (E) throw (lastLinAlgError = Obj.markRaised(Obj.callObj(E, [msg])));
   return raise(T.ValueError, msg);
 }
 
@@ -130,23 +132,34 @@ function ldexp(x: number, k: number): number {
   return x;
 }
 
-// LAPACK's scaling of a matrix into a safe range before an eigen solver (dgeev, dsyevd): when the largest |entry|
-// is finite, nonzero and outside [lo, hi] (powers of two), A is scaled in place by 2^k, k bringing that entry just
-// inside the range's nearer edge, as dlascl brings it to the edge (a power of two: exact but for entries pushed
-// below the normal range; no further, so a graded matrix's small entries keep what bits they can), and k is
-// returned; else 0, and nothing is scaled.
-function rangeScale(A: Float64Array, lo: number, hi: number): number {
+// LAPACK's scaling of a matrix into a safe range around an eigen solver (dgeev, dsyevd), with solve(A) the solver
+// and finite(r) whether its result r is finite. When the largest |entry| is finite, nonzero and below lo, A is
+// scaled up by 2^k bringing it into [lo, 2 lo) (exact; LAPACK's dlascl brings it to lo); above hi, A is solved as
+// it is first, and scaled down by 2^k bringing that entry into [hi, 2 hi) only when that solve overflows (a
+// non-finite result, or a LinAlgError): scaling down pushes small entries below the normal range, and a matrix
+// that needs no scaling keeps what master gave it (diag(1.1 * 2^1023, 2^-510) its 2^-510; dgeev's scaling gives
+// 1.1 * 2^-510, and 2^-515 would be 0: B112 review). Returns [r, k]; the caller scales r's eigenvalues by 2^-k.
+function rangeScaled<R>(A: Float64Array, lo: number, hi: number, solve: (A: Float64Array) => R, finite: (r: R) => boolean): [R, number] {
   let big = 0;
   for (let i = 0; i < A.length; i++) {
     const a = Math.abs(A[i]);
     if (a > big) big = a;
-    else if (a !== a) return 0;
+    else if (a !== a) return [solve(A), 0];
   }
-  if (big === 0 || big === Infinity || (big >= lo && big <= hi)) return 0;
-  const k = big > hi ? ilogb(hi) - ilogb(big) - 1 : ilogb(lo) - ilogb(big);
+  if (big === 0 || big === Infinity || (big >= lo && big <= hi)) return [solve(A), 0];
+  if (big > hi) {
+    try {
+      const r = solve(Float64Array.from(A));
+      if (finite(r)) return [r, 0];
+    } catch (e) {
+      if (e !== lastLinAlgError) throw e;
+    }
+  }
+  const k = big > hi ? ilogb(hi) - ilogb(big) : ilogb(lo) - ilogb(big);
   for (let i = 0; i < A.length; i++) A[i] = ldexp(A[i], k);
-  return k;
+  return [solve(A), k];
 }
+const allFinite = (...xs: ArrayLike<number>[]) => xs.every((x) => { for (let i = 0; i < x.length; i++) if (x[i] - x[i] !== 0) return false; return true; });
 
 // Euclidean norm of x[off + i*stride], i < n, scaled to avoid overflow (as dnrm2).
 function nrm2(x: Float64Array, off: number, n: number, stride: number): number {
@@ -1106,11 +1119,74 @@ function eigNormalize(n: number, d: number[], e: number[], V: number[][]): [Floa
 // bidiagonalization, then implicit shifted QR on the bidiagonal), as JAMA's
 // SingularValueDecomposition (public domain).  Returns U's columns, S, V's columns.
 const SUBNORMAL = 2 ** -1022;
+
+// LAPACK's dlasv2: the SVD of the upper triangular [[f, g], [0, h]]: [ssmin, ssmax, snr, csr, snl, csl], with
+// [[csl, snl], [-snl, csl]] [[f, g], [0, h]] [[csr, -snr], [snr, csr]] = diag(ssmax, ssmin), |ssmax| >= |ssmin|,
+// each singular value to high relative accuracy
+function dlasv2(f: number, g: number, h: number): number[] {
+  const sign = (a: number, b: number) => (b < 0 || Object.is(b, -0) ? -Math.abs(a) : Math.abs(a));
+  let ft = f, fa = Math.abs(ft), ht = h, ha = Math.abs(h);
+  let pmax = 1;
+  const swap = ha > fa;
+  if (swap) {
+    pmax = 3;
+    [ft, ht] = [ht, ft];
+    [fa, ha] = [ha, fa];
+  }
+  const gt = g, ga = Math.abs(gt);
+  let ssmin: number, ssmax: number, clt: number, crt: number, slt: number, srt: number;
+  if (ga === 0) {
+    ssmin = ha;
+    ssmax = fa;
+    clt = 1;
+    crt = 1;
+    slt = 0;
+    srt = 0;
+  } else {
+    let gasmal = true;
+    ssmin = ssmax = clt = crt = slt = srt = 0;
+    if (ga > fa) {
+      pmax = 2;
+      if (fa / ga < 2 ** -53) {
+        gasmal = false;
+        ssmax = ga;
+        ssmin = ha > 1 ? fa / (ga / ha) : (fa / ga) * ha;
+        clt = 1;
+        slt = ht / gt;
+        srt = 1;
+        crt = ft / gt;
+      }
+    }
+    if (gasmal) {
+      const d = fa - ha;
+      let l = d === fa ? 1 : d / fa;
+      const m = gt / ft;
+      let t = 2 - l;
+      const mm = m * m, tt = t * t, s = Math.sqrt(tt + mm);
+      const r = l === 0 ? Math.abs(m) : Math.sqrt(l * l + mm);
+      const a = 0.5 * (s + r);
+      ssmin = ha / a;
+      ssmax = fa * a;
+      if (mm === 0) t = l === 0 ? sign(2, ft) * sign(1, gt) : gt / sign(d, ft) + m / t;
+      else t = (m / (s + t) + m / (r + l)) * (1 + a);
+      l = Math.sqrt(t * t + 4);
+      crt = 2 / l;
+      srt = t / l;
+      clt = (crt + srt * m) / a;
+      slt = ((ht / ft) * srt) / a;
+    }
+  }
+  const [csl, snl, csr, snr] = swap ? [srt, crt, slt, clt] : [clt, slt, crt, srt];
+  const tsign = pmax === 1 ? sign(1, csr) * sign(1, csl) * sign(1, f) : pmax === 2 ? sign(1, snr) * sign(1, csl) * sign(1, g) : sign(1, snr) * sign(1, snl) * sign(1, h);
+  return [sign(ssmin, tsign * sign(1, f) * sign(1, h)), sign(ssmax, tsign), snr, csr, snl, csl];
+}
 function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float64Array, Float64Array[]] {
   // (the WebAssembly kernel has the same operations as this code had before its subnormal-norm reflections, below:
-  // a matrix with a subnormal entry, where such a norm can arise, is done here)
+  // a matrix with an entry below 2^-960 is done here. A subnormal norm then needs the reflections to cancel below
+  // eps times entries that are all at least 2^-960, that is to exactly 0, which takes no reflection; but an entry
+  // near 2^-1022, normal or not, can give one (B112 review: 2^-1022 entries, 2.414 became 3.166 on the kernel))
   let sub = false;
-  for (let i = 0; i < Ain.length && !sub; i++) { const x = Math.abs(Ain[i]); sub = x !== 0 && x < SUBNORMAL; }
+  for (let i = 0; i < Ain.length && !sub; i++) { const x = Math.abs(Ain[i]); sub = x !== 0 && x < 2 ** -960; }
   const r = sub ? null : wasmSVD(Ain, m, n);
   if (r === "noconv") linalgError("SVD did not converge");
   if (r) return r;
@@ -1218,6 +1294,26 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     V[k][k] = 1;
   }
   const pp = p - 1, eps = 2 ** -52, tiny = 2 ** -966;
+  // (two columns: the 2 x 2 bidiagonal [[s0, e0], [0, s1]] whose diagonal entry the tests below would set to 0 (below
+  // eps |e0|) is done by LAPACK's dlasv2 instead, as dbdsqr does a 2 x 2, keeping that singular value to its
+  // relative accuracy: [[1e-310, 0], [1e-310, 1]] gave 0 for 1e-310 (B112 review). Other matrices are unchanged)
+  if (n === 2 && p === 2 && e[0] !== 0 && !(Math.abs(e[0]) <= tiny + eps * (Math.abs(s[0]) + Math.abs(s[1]))) &&
+      ((s[0] !== 0 && Math.abs(s[0]) <= tiny + eps * Math.abs(e[0])) || (s[1] !== 0 && Math.abs(s[1]) <= tiny + eps * Math.abs(e[0])))) {
+    const [ssmin, ssmax, snr, csr, snl, csl] = dlasv2(s[0], e[0], s[1]);
+    for (let i = 0; i < m; i++) {
+      const u0 = U[i][0], u1 = U[i][1];
+      U[i][0] = csl * u0 + snl * u1;
+      U[i][1] = -snl * u0 + csl * u1;
+    }
+    for (let i = 0; i < n; i++) {
+      const v0 = V[i][0], v1 = V[i][1];
+      V[i][0] = csr * v0 + snr * v1;
+      V[i][1] = -snr * v0 + csr * v1;
+    }
+    s[0] = ssmax;
+    s[1] = ssmin;
+    e[0] = 0;
+  }
   let iter = 0;
   while (p > 0) {
     let k: number, kase: number;
@@ -1529,7 +1625,8 @@ newBuiltinModule("_nplinalg", (m) => {
       const qc = complete ? r : Math.min(r, c), rr = qc;
       const Q = new Float64Array(r * qc), R = new Float64Array(rr * c);
       for (let i = 0; i < Math.min(r, qc); i++) Q[i * qc + i] = 1;
-      R.set(A.subarray(0, Math.min(rr, r) * c));
+      // (A's upper part: below the diagonal R is +0, as LAPACK's, whatever zero A has there)
+      for (let i = 0; i < Math.min(rr, r); i++) for (let j = i; j < c; j++) R[i * c + j] = A[i * c + j];
       return tuple([out(Q, [r, qc]), out(R, [rr, c])]);
     }
     const [Q, R, qc] = qr(A, r, c, !!complete);
@@ -1547,7 +1644,7 @@ newBuiltinModule("_nplinalg", (m) => {
     if (upperTrapezoid(A, r, c)) {
       // (Q = I, as qr's: C = B's first rr rows, R = A's)
       const R = new Float64Array(rr * c);
-      R.set(A.subarray(0, Math.min(rr, r) * c));
+      for (let i = 0; i < Math.min(rr, r); i++) for (let j = i; j < c; j++) R[i * c + j] = A[i * c + j];
       return tuple([out(B.subarray(0, rr * nb), [rr, nb]), out(R, [rr, c])]);
     }
     const [C, R] = qrQtb(A, r, c, B, nb, !!complete);
@@ -1635,10 +1732,10 @@ newBuiltinModule("_nplinalg", (m) => {
       const [w, v] = symEig2Nonfinite(S[0], S[2], S[3], values === true);
       return tuple([out(w, [2]), out(v, [2, 2])]);
     }
-    // (scaled into a safe range first, as dsyevd: max|a| outside [sqrt(safmin/eps), its inverse] = [2^-485, 2^485]
-    // is brought near 1, and the eigenvalues scaled back: [[0, 1e308], [1e308, 0]] gave -inf: B112)
-    const k = finite ? rangeScale(S, 2 ** -485, 2 ** 485) : 0;
-    const [w, v] = n ? symEig(S, n) : [new Float64Array(0), new Float64Array(0)];
+    // (scaled into a safe range, as dsyevd: max|a| outside [sqrt(safmin/eps), its inverse] = [2^-485, 2^485], and the
+    // eigenvalues scaled back: [[0, 1e308], [1e308, 0]] gave -inf: B112)
+    const solve = (M: Float64Array): [Float64Array, Float64Array] => (n ? symEig(M, n) : [new Float64Array(0), new Float64Array(0)]);
+    const [[w, v], k] = finite ? rangeScaled(S, 2 ** -485, 2 ** 485, solve, (r) => allFinite(r[0], r[1])) : [solve(S), 0];
     if (k) for (let i = 0; i < n; i++) w[i] = ldexp(w[i], -k);
     return tuple([out(w, [n]), out(v, [n, n])]);
   });
@@ -1650,11 +1747,10 @@ newBuiltinModule("_nplinalg", (m) => {
     const [A, n, c] = mat(a);
     if (n !== c) linalgError("Last 2 dimensions of the array must be square");
     for (const v of A) if (!Number.isFinite(v)) linalgError("Array must not contain infs or NaNs");
-    // (scaled into a safe range first, as dgeev: max|a| outside [sqrt(safmin)/eps, its inverse] = [2^-459, 2^459]
-    // is brought near 1, and the eigenvalues scaled back; the eigenvectors, normalized, are unchanged. Without it the
-    // iteration underflowed (1e-200 i gave 0) or overflowed (1e200 i gave inf i): B112)
-    const k = rangeScale(A, 2 ** -459, 2 ** 459);
-    const [wr, wi, vecs] = genEig(A, n, nobalance === true);
+    // (scaled into a safe range, as dgeev: max|a| outside [sqrt(safmin)/eps, its inverse] = [2^-459, 2^459], and the
+    // eigenvalues scaled back; the eigenvectors, normalized, are unchanged. Without it the iteration underflowed
+    // (1e-200 i gave 0) or overflowed (1e200 i gave inf i): B112)
+    const [[wr, wi, vecs], k] = rangeScaled(A, 2 ** -459, 2 ** 459, (M) => genEig(M, n, nobalance === true), (r) => allFinite(...r));
     const cplx = wi.some((v) => v !== 0);
     if (k) for (let i = 0; i < n; i++) {
       wr[i] = ldexp(wr[i], -k);
