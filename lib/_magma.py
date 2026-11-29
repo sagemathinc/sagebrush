@@ -7764,7 +7764,7 @@ def _gcd(name, args):
     if any(isinstance(a, _MFFPoly) for a in args):
         return _ffp_gcd(args, name=name)
     if any(isinstance(a, _sp.Polynomial) for a in args):
-        args = _zq_items(list(args), "'%s'" % name)  # (Z[x]'s with Q[x]'s: in Q[x])
+        args = _zq_lift(_zq_items(list(args), "'%s'" % name))  # (Z[x]'s with Q[x]'s: in Q[x])
         g = args[0]
         for a in args[1:]:
             g = g.gcd(a)
@@ -7779,6 +7779,14 @@ def _gcd(name, args):
     for a in args:
         g = _math.gcd(g, int(a))
     return g
+
+
+def _zq_lift(items):
+    """Gcd's and Lcm's integer or rational operands among polynomials, put
+    in the polynomials' own ring (Lcm(x+1, 2) over the integers is 2*x+2 in
+    Z[x], as Magma's: never computed through a ring over the rationals)."""
+    P = next(x.parent() for x in items if isinstance(x, _sp.Polynomial))
+    return [x if isinstance(x, _sp.Polynomial) else P([x]) for x in items]
 
 
 def _zq_normal(f):
@@ -7827,7 +7835,7 @@ def _lcm(name, args):
     if not all(_int(a) or isinstance(a, _sp.Polynomial) for a in args):
         raise _bad_types(name, given)
     if any(isinstance(a, _sp.Polynomial) for a in args):
-        args = _zq_items(list(args), "'%s'" % name)  # (Z[x]'s with Q[x]'s: in Q[x])
+        args = _zq_lift(_zq_items(list(args), "'%s'" % name))  # (Z[x]'s with Q[x]'s: in Q[x])
         # (a fold, one of them too: Lcm([f]) is f normalized, never the lcm
         # of its coefficients; 0 with a 0 among them, never a division by
         # the zero gcd)
