@@ -9,8 +9,9 @@ What R prints, observed:
   overflows, the same at half scale (seq(-1e308, 1e308, by = 1e308) is
   -1e308 0 1e308).  A span under 100 * 2^-52 of the larger end gives `from`;
   (to - from)/by past 2^31 - 1 is R's "'by' argument is much too small".
-  Integer when from, to and by are all integer or logical, else double.  Equal ends give `to` in from's
-  type, whatever the step but NaN or NA (seq(TRUE, 1, by = 1) is TRUE, seq(1, 1, by = Inf) is 1).
+  Integer when from, to and by are all integer or logical, else double.  Equal ends give `from` itself
+  (its type and name) for any one step but NaN or NA (seq(TRUE, 1, by = 1) is TRUE, seq(1, 1, by = Inf)
+  is 1); equal zero ends give `to` itself whatever the step (seq(FALSE, 0L, by = NA) is 0L).
 - seq(..., length.out =): evenly spaced, from + i*by, the last element `to`
   itself when both ends are given, and the first `from` itself (a -0 kept).
   With both ends, one or two elements are the ends themselves, in the higher
@@ -168,13 +169,17 @@ def _seq_by(from_, to, by, call):
     a = 1.0 if from_ is None else _scalar(from_, "from", mc)
     b = 1.0 if to is None else _scalar(to, "to", mc)
     if a == b:
-        # (equal ends: `to`, in from's type, whatever by is but NaN or NA (R 4.5.3: seq(TRUE, 1, by = 1) is TRUE,
-        # seq(1L, 1, by = 1) integer, seq(1, 1, by = Inf) 1, and seq(-0, 0, by = 1) is +0, seq(0, -0, by = 1) -0)
+        # (equal ends, R 4.5.3: zero ends give `to` itself, its type, sign and name, whatever by is, even NA or of
+        # length 2: seq(FALSE, 0L, by = NA) is 0L, seq(-0, 0, by = 1) +0, seq(0, -0, by = 1) -0; other equal ends
+        # give `from` itself for any one by but NaN or NA: seq(TRUE, 1, by = Inf) is TRUE, seq(c(a = 1), 1, by = 1)
+        # keeps "a")
+        if a == 0:
+            return _end(to)
         if isinstance(by, RVector) and by.type in ORDER and len(by.data) == 1:
             e = by.data[0]
             if e is None or e != e:
                 raise _seq_error("invalid '(to - from)/by'", call)
-            return _one(from_.type if from_ is not None else "double", b)
+            return _end(from_) if from_ is not None else _one("double", a)
     s = _scalar(by, "by", mc)
     as_int = _int_like(from_) and _int_like(to) and _int_like(by)
     delta = b - a
@@ -214,6 +219,16 @@ def _one(rtype, a):
 
 
 _CONV = {"logical": bool, "integer": int, "double": float}
+
+
+def _end(v):
+    """A copy of a seq end (one element), with its name."""
+    nm = _names(v)
+    with mem.reserve(1, v.type, *([(1, "character")] if nm is not None else [])):
+        out = RVector(v.type, list(v.data))
+        if nm is not None:
+            out.attrs = {"names": RVector("character", list(nm.data))}
+        return out
 
 
 def _seq_length(from_, to, by, lo, n, call):
@@ -435,6 +450,16 @@ def rep(sess, call, args):
 
 def rep_len(sess, call, args):
     x, lo = _arg(args, "x"), _arg(args, "length.out")
+    one = isinstance(lo, RVector) and len(lo.data) == 1 and lo.type in ORDER
+    e = _number(lo.data[0]) if one else None
+    if is_factor(x) and (e is None or math.isinf(e) or e <= -1):
+        # (a factor's rep_len is rep(x, length.out =), R 4.5.3: an NA or NaN length is ignored, giving x itself;
+        # rep's other cases, its warnings and errors under rep.default, aren't modelled yet)
+        if not one or e is not None:
+            raise NotSupported("rep_len() of a factor with this length.out")
+        extra = [(len(v.data), "character") for v in x.attrs.values()]
+        with mem.reserve(len(x.data), x.type, *extra):
+            return RVector(x.type, list(x.data), {k: RVector("character", list(v.data)) for k, v in x.attrs.items()})
     n = None
     if isinstance(lo, RVector) and len(lo.data) == 1 and lo.type in ORDER:
         e = _number(lo.data[0])

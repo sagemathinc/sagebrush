@@ -125,6 +125,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1]  -1e+00  1e-100\n[1]  1e+00 1e-100\n[1]  -1.5e+00  1.0e-100\n[1]  1e+100  -2e+00\n[1]      NA  1e-100  -1e+00\n[1]   -Inf 1e-100  1e+00\n[1] -1e+00  1e-99\n      a       b \n -1e+00  1e-100 \n[1]  1e-300  -2e+05   3e+00\n"
+  },
+  {
+   "id": "seq-equal-zero-ends-any-by",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] FALSE\n[1] \"double\"\n[1] \"logical\"\n[1] 0\n[1] 0\n[1] 0\n[1] 0\n[1] -Inf\n[1] Inf\n"
+  },
+  {
+   "id": "seq-equal-ends-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\nNULL\na \n1 \n[1] \"b\"\nNULL\nb \n0 \n"
+  },
+  {
+   "id": "seq-equal-ends-by-length-two",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 1, by = c(1, 2)) : 'by' must be of length 1\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "seq-equal-ends-by-empty",
+   "status": 1,
+   "stderr": "Error in seq.default(TRUE, 1L, by = numeric(0)) : \n  'by' must be of length 1\nCalls: seq -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rep-len-factor-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\nLevels: a b\n[1] a b\nLevels: a b\np \na \nLevels: a\n"
   }
  ],
  "file": "rill-tests/vec/test_4.R",

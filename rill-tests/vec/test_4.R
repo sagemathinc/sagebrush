@@ -81,3 +81,16 @@ c(-Inf, 1e-100, 1)
 c(-1, 1e-99)
 c(a = -1, b = 1e-100)
 c(1e-300, -2e5, 3)
+#-- seq-equal-zero-ends-any-by
+typeof(seq(FALSE, 0L, by = 1L)); seq(FALSE, FALSE, by = 1); typeof(seq(0L, 0, by = 1)); typeof(seq(0, FALSE, by = 1))
+seq(0, 0, by = NA); seq(0, 0, by = c(1, 2)); seq(0, 0, by = numeric(0)); seq(0L, 0L, by = NaN)
+1/seq(FALSE, -0, by = NA); 1/seq(-0, 0, by = c(1, 2))
+#-- seq-equal-ends-names
+names(seq(c(a = 1L), 1, by = 1)); names(seq(1, c(a = 1), by = 1)); seq(c(a = 1), c(b = 1), by = 1)
+names(seq(0, c(b = 0), by = 1)); names(seq(c(a = 0), 0, by = 1)); seq(c(a = 0L), c(b = 0L), by = NA)
+#-- seq-equal-ends-by-length-two
+seq(1, 1, by = c(1, 2))
+#-- seq-equal-ends-by-empty
+seq(TRUE, 1L, by = numeric(0))
+#-- rep-len-factor-na
+rep_len(factor(c("a", "b")), NA); rep_len(factor(c("a", "b")), NaN); rep_len(factor(c(p = "a")), NA_integer_)
