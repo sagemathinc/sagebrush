@@ -57,21 +57,21 @@
    "old": "(a, shape=, order=, *, newshape=, copy=)",
    "new": "(a, /, shape, order=, *, copy=)",
    "reason": "NumPy's own reshape signature (NumPy 2.5.1): newshape, removed from NumPy 2.5, is gone, shape is required, a is positional-only and copy keyword-only. reshape(a, newshape=(2, 2)) is now NumPy's TypeError (unexpected keyword argument 'newshape'); every call NumPy 2.5.1 accepts keeps its meaning (B114).",
-   "pr": 0
+   "pr": 2699
   },
   {
    "name": "numpy.hsplit",
    "old": "(ary, n)",
    "new": "(ary, indices_or_sections)",
    "reason": "NumPy's own parameter name (NumPy 2.5.1). Only a keyword call hsplit(a, n=2) changes, which NumPy rejects too (unexpected keyword argument 'n'); positional calls are unchanged (B114).",
-   "pr": 0
+   "pr": 2699
   },
   {
    "name": "numpy.vsplit",
    "old": "(ary, n)",
    "new": "(ary, indices_or_sections)",
    "reason": "NumPy's own parameter name (NumPy 2.5.1). Only a keyword call vsplit(a, n=2) changes, which NumPy rejects too (unexpected keyword argument 'n'); positional calls are unchanged (B114).",
-   "pr": 0
+   "pr": 2699
   }
  ]
 }
