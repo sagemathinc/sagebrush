@@ -463,6 +463,12 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // its rebuild, so a retry's head would be this save's own value)
     const heads = before?.heads ?? this.history.heads(), under = before?.under ?? this.kind.fromRecords(this.history.committed());
     const next = this.history.mergedWith(doc, base), merged = this.withValue(doc, next);
+    // (the merge held to its own rule, by content hash and not by the kind's record compare: with nothing from elsewhere
+    // since `base` (the head's value is the base's), what it keeps is exactly the document saved. So a record compare
+    // that misses a change (nested keys left out of it) refuses the save, with nothing written, rather than keeping the
+    // old value and answering saved)
+    if (!base?.noVersions && (await hashOf(this.kind, under)) === (await hashOf(this.kind, base)) && (await hashOf(this.kind, merged)) !== (await hashOf(this.kind, doc)))
+      return { refused: "the history would have kept another value than this save's: nothing was written" };
     const intent = { srev: doc.baseRev ?? null, value: this.textOf(merged) };
     this.patches.intent = intent;
     let env;
