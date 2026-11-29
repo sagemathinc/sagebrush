@@ -3,7 +3,8 @@
 Status: draft r4 for review by ENGINE and NUMERIC (Nov 29, 2026). r2 answers ENGINE's E1-E7 on r1, r3 NUMERIC's
 N1-N5, and r4 the Codex review's seven items on r1 (K1-K6; K7, cache lifecycle, is r2's E1 and E2), both lanes' notes
 on r3, the numpy question, and NUMERIC's N6 on r4 (the embedded-field precision wording). r5 answers the Codex review's K5 and K7 on r4
-(terminal negatives, the exception table, the registration lifecycle) and K6's wording. It is a design. No
+(terminal negatives, the exception table, the registration lifecycle) and K6's wording, with ENGINE's E8 (no lookup
+before a parent's freeze). It is a design. No
 code lands with it.
 
 **Goal.** Sagebrush's Sage layer has one framework that decides, for any two objects, whether and where they can be
@@ -155,9 +156,16 @@ bound or a reentrancy guard (§9). Such an answer is a refusal of this search, n
 lookup searches again.
 
 **The lifecycle (K7).** A parent's coercion data is everything discovery reads about it: its
-`_coerce_map_from_`, its registered embeddings and its declared sources. That data is fixed when the parent's
-constructor returns. `register_embedding` and declaring a source work only while the constructor runs, and raise
-afterwards (`RuntimeError: coercion data of <R> is frozen`).
+`_coerce_map_from_`, its registered embeddings and its declared sources.
+- **The registration phase.** A constructor registers all of it first, then calls `_freeze_coercion_()`, before anything
+  else it does can reach the model. `register_embedding` and declaring a source work only before the freeze, and raise
+  afterwards (`RuntimeError: coercion data of <R> is frozen`).
+- **No lookup before the freeze (E8).** Any discovery, action or pushout lookup that involves a parent not yet frozen
+  raises a typed `CoercionException("<R> is still being constructed")`, which is never cached. So no cache entry can
+  ever be computed from incomplete data.
+- **What a constructor can still do before its freeze:** build its own elements (`_element_constructor_`), use
+  same-parent arithmetic (the fast path, which never enters the model), and call an explicit Map it holds (checking an
+  embedding by applying the map it was given). None of these touch discovery.
 - A number field's embedding is given to its constructor (`NumberField(f, embedding=r)`), so this costs nothing in use.
 - Consequence: no registration can come after a lookup that involved the parent. A cached answer, positive or negative,
   for a map, an action or a pushout is therefore never stale, and no cache needs invalidating or an epoch.
@@ -165,7 +173,9 @@ afterwards (`RuntimeError: coercion data of <R> is frozen`).
   - before and after: the constructor registers the embedding, and the first lookup sees it;
   - late: `register_embedding` after construction raises, and every earlier and later answer is the same;
   - after eviction: an evicted entry recomputes to the same answer;
-  - a depth-bound refusal is not cached: the next lookup, with a higher bound in the test, succeeds.
+  - a depth-bound refusal is not cached: the next lookup, with a higher bound in the test, succeeds;
+  - a constructor that triggers a lookup on itself before its freeze raises the typed CoercionException, and after
+    construction the same lookup gives the frozen data's answer (E8).
 
 **Determinism (E2).** The answer for (R, S) is a function of the declared rules alone. It never depends on session
 history or search order:
@@ -498,7 +508,8 @@ The B12 grid is rerun after each PR, with the per-observation diff above.
   - C10 through `int()` (gives 0, not 3), and C11 iterating a polynomial constant (gives a 1x2 matrix);
   - a terminal negative treated as None (X1's composite $SR \leftarrow K$ appears);
   - `register_embedding` allowed after construction (the late-registration row);
-  - a depth-bound refusal cached as a negative (the higher-bound row then fails).
+  - a depth-bound refusal cached as a negative (the higher-bound row then fails);
+  - a lookup allowed, and cached, before a parent's freeze (the E8 row then caches a stale answer).
 
 ## 12. Open questions for review
 
