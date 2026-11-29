@@ -11,7 +11,8 @@ Each builtin is called as f(session, call, args) with args a list of
 
 import math
 
-from . import fmt, lists, mem
+from . import factors, fmt, lists, mem
+from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
@@ -665,12 +666,26 @@ def print_value(sess, v, digits=None):
         sess.write_out(fmt.deparse(v) + "\n")
         return
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"], sess.options["width"])
+    if factors.is_factor(v):
+        _print_factor(sess, v, opts)
+        return
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
+
+
+def _print_factor(sess, v, opts):
+    labels = factors.labels_of(v)
+    names = v.attrs.get("names")
+    # (the labels as strings, laid out as a character vector of them would be: its own reservation)
+    with _print_reservation(RVector("character", ["<NA>" if s is None else s for s in labels],
+                                    {"names": names} if names is not None else None)):
+        if fmt.print_factor(labels, factors.levels_of(v), "ordered" in v.attrs["class"].data,
+                            names.data if names is not None else None, sess.write_out, opts) is None:
+            raise NotSupported("printing a factor whose levels are wider than the line")
 
 
 def _print_list(sess, v, opts):
@@ -914,6 +929,16 @@ FORMALS = {
     "max": Closure(DOTS, "na.rm"),
     "mean": Closure("x", "trim", "na.rm", DOTS, required=("x",)),
     "options": Closure(DOTS),
+    "factor": Closure("x", "levels", "labels", "exclude", "ordered", "nmax"),
+    "ordered": Closure("x", "levels", "labels", "exclude", "nmax"),
+    "levels": Primitive("x"),
+    "nlevels": Closure("x", required=("x",)),
+    "is.factor": Closure("x", required=("x",)),
+    "is.ordered": Closure("x", required=("x",)),
+    "droplevels": Closure("x", DOTS, required=("x",)),
+    "as.vector": Closure("x", "mode", required=("x",)),
+    "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
+                   required=("x", "breaks")),
     "list": Closure(DOTS),
     "is.list": Primitive("x"),
     "unlist": Closure("x", "recursive", "use.names", required=("x",)),
@@ -966,6 +991,16 @@ BUILTINS["is.finite"] = is_finite
 BUILTINS["is.infinite"] = is_infinite
 BUILTINS["is.vector"] = is_vector
 BUILTINS["options"] = options
+# A3: factors (factors.py)
+BUILTINS["factor"] = factor
+BUILTINS["ordered"] = ordered
+BUILTINS["levels"] = levels
+BUILTINS["nlevels"] = nlevels
+BUILTINS["is.factor"] = is_factor_
+BUILTINS["is.ordered"] = is_ordered
+BUILTINS["droplevels"] = droplevels
+BUILTINS["as.vector"] = as_vector
+BUILTINS["cut"] = cut
 # A3: lists (lists.py)
 BUILTINS["list"] = list_
 BUILTINS["is.list"] = is_list
