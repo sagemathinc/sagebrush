@@ -89,10 +89,7 @@ def concat(objs, *, axis=0, join="outer", ignore_index=False, keys=None, levels=
         if verify_integrity:
             _verify(out.index)
         return out
-    out = _concat_columns(objs, join, ignore_index, sort)
-    if verify_integrity:
-        _verify(out.columns)
-    return out
+    return _concat_columns(objs, join, ignore_index, sort, verify_integrity)
 
 
 def _verify(index):
@@ -146,50 +143,66 @@ def _concat_rows(objs, join, ignore_index, sort):
     return DataFrame._pd_new(cols, columns if isinstance(columns, Index) else Index(columns), index)
 
 
-def _concat_columns(objs, join, ignore_index, sort):
+def _concat_columns(objs, join, ignore_index, sort, verify_integrity):
     from ._pd_frame import DataFrame
+    from ._pd_series import Series
     from ._pd_index import Index, default_index
     from . import _pd_combine as CB
     rows = CB.join_labels([o.index for o in objs], join, sort)
     index = objs[0].index.copy() if rows is None else rows
-    cols, labels = [], []
+    pieces, labels = [], []
     unnamed = 0
     for o in objs:
         if isinstance(o, DataFrame):
-            pieces = [(lab, c) for lab, c in zip(o.columns.tolist(), o._pd_cols)]
+            pieces.extend((c, o.index) for c in o._pd_cols)
+            labels.extend(o.columns.tolist())
         else:
             if o.name is None:
                 lab, unnamed = unnamed, unnamed + 1
             else:
                 lab = o.name
-            pieces = [(lab, o._pd_col)]
-        for lab, c in pieces:
+            pieces.append((o._pd_col, o.index))
             labels.append(lab)
-            cols.append(c.copy() if rows is None else _aligned(c, o.index, index))
-    columns = default_index(len(cols)) if ignore_index else Index(labels)
+    columns = default_index(len(pieces)) if ignore_index else Index(labels)
+    series = all(isinstance(o, Series) for o in objs)
+    # (pandas 3.1's concat of only Series ignores verify_integrity; a frame among them checks the columns, before
+    # any row is aligned)
+    if verify_integrity and not series:
+        _verify(columns)
+    # (an object is reindexed unless its index is the result's -- pandas' intersection of several indexes has
+    # each label once -- and one with a repeated label can't be, even where the result has none of its labels)
+    if rows is not None or (join == "inner" and len(objs) > 1):
+        if not all(o.index.is_unique for o in objs):
+            if series:
+                raise ValueError("cannot reindex on an axis with duplicate labels")
+            from .errors import InvalidIndexError
+            raise InvalidIndexError("Reindexing only valid with uniquely valued Index objects")
+    cols = [c.copy() if rows is None else _aligned(c, old, index) for c, old in pieces]
     return DataFrame._pd_new(cols, columns, index)
 
 
 def _aligned(col, old, new):
-    # (col, labelled by old, at the labels of new: missing values where old hasn't one)
+    # (col, labelled by old (each label once), at the labels of new: missing values where old hasn't one)
     from ._pd_column import column_from
+    from ._pd_dtypes import FLOATS, STR
+    from . import _pd_category as CT
     positions = []
     for lab in new.tolist():
         try:
-            p = old._pd_positions(lab)
+            positions.append(old._pd_positions(lab))
         except KeyError:
             positions.append(None)
-            continue
-        if isinstance(p, list):
-            from .errors import InvalidIndexError
-            raise InvalidIndexError("Reindexing only valid with uniquely valued Index objects")
-        positions.append(p)
     if all(p is not None for p in positions):
         return col.take(positions)
-    # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
-    from ._pd_dtypes import FLOATS
-    return column_from([float("nan") if p is None else col.value(p) for p in positions],
-                       col.dtype if col.dtype in FLOATS else None)
+    if isinstance(col, CT.CatColumn):
+        # (a category stays one: its codes taken, -1 for a missing label)
+        return CT.CatColumn(col.dtype, np.array([-1 if p is None else col._pd_codes[p] for p in positions],
+                                                dtype=col._pd_codes.dtype))
+    # (a float, str or object column keeps its dtype, NaN being one of its values, and an object one its values
+    # as they are (None stays None): float32 stays float32, as pandas's; another dtype becomes the one NaN makes)
+    vals = col.tolist()
+    keep = col.dtype in FLOATS or col.dtype is STR or col.dtype == "object"
+    return column_from([float("nan") if p is None else vals[p] for p in positions], col.dtype if keep else None)
 
 
 def melt(frame, id_vars=None, value_vars=None, var_name=None, value_name="value", col_level=None, ignore_index=True):
