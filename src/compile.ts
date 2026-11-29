@@ -800,7 +800,7 @@ export const OPT_VIRTUAL = "/$pyjs/optional";
 export type ChunkFetch = (ref: ChunkRef, what: string) => Uint8Array;
 let optional: { plan: SetPlan; fetch: ChunkFetch } | null = null;
 const optKeys = new Map<string, { id: string; path: string }>(); // mounted file -> its package and path in it
-const optPre = new Map<string, { module: string; code: string; lineMap: number[] }>(); // file + "\0py"/"\0sage"
+const optPre = new Map<string, { module: string; code: string; lineMap: unknown[] }>(); // file + "\0py"/"\0sage"
 const optMounted = new Map<string, string>(); // package id -> its Python root
 const optModules = new WeakMap<object, string>(); // a module object the set's files made -> its package id
 // The set's first use, said once: the first time any of its packages is

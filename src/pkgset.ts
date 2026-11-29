@@ -542,7 +542,7 @@ export interface PreEntry {
   sage: boolean;
   path: string;
   code: string;
-  lineMap: number[]; // per line, expanded from its stored form (src/linemap.ts)
+  lineMap: unknown[];
 }
 export interface PreChunk {
   kind: "pre";
