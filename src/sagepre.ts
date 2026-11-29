@@ -240,35 +240,51 @@ function generators(line: string, lits?: string[]): string {
   // (a comment after the declaration stays after it: P.<t> = QQ[]  # c; it
   // was part of the constructor, which then took no names)
   const hash = commentStart(line, lits);
-  if (hash < 0) return generatorsCode(line);
-  const code = line.slice(0, hash).trimEnd();
-  const out = generatorsCode(code);
-  return out === code ? line : out + line.slice(hash);
+  const code = hash < 0 ? line : line.slice(0, hash).trimEnd();
+  if (!code.includes(".<")) return line;
+  // (each statement of the line, as Sage: z = 1; P.<t> = QQ[]; S.<u> = QQ[])
+  const parts = statements(code);
+  const out = parts.map(generator);
+  return out.every((o, i) => o === parts[i]) ? line : out.join(";") + (hash < 0 ? "" : line.slice(hash));
 }
 
-function generatorsCode(line: string): string {
-  const m = GENS.exec(line);
-  if (!m) {
-    // (a declaration after other statements on the line, as Sage allows:
-    // z = 1; R.<t> = PolynomialRing(QQ))
-    const cut = line.includes(".<") ? topLevelSemicolon(line) : -1;
-    return cut < 0 ? line : line.slice(0, cut + 1) + " " + generatorsCode(line.slice(cut + 1).trimStart());
-  }
+function generator(stmt: string): string {
+  const m = GENS.exec(stmt);
+  if (!m) return stmt;
   const [, indent, name, gens, all] = m;
   const names = gens.split(",").map((g) => g.trim()).filter(Boolean);
   // (the generators' printed names are as written: the reactive notebook's
   // page-order scoping binds aʹ2 to a generator still called a)
-  const shown = (n: string) => n.replace(/\u02b9\d+$/, "");
+  const shown = (n: string) => n.replace(/ʹ\d+$/, "");
   const tuple = `(${names.map((n) => `'${shown(n)}'`).join(", ")},)`;
-  const cut = topLevelSemicolon(all);
-  // (and the following statements: R.<x> = QQ[]; S.<y> = QQ[])
-  const rest = cut < 0 ? "" : "; " + generatorsCode(all.slice(cut + 1).trimStart());
-  let rhs = (cut < 0 ? all : all.slice(0, cut)).trimEnd();
+  let rhs = all.trimEnd();
   if (rhs.endsWith("[[]]")) rhs = rhs.slice(0, -4) + `[[${names.map((n) => `'${shown(n)}'`).join(", ")}]]`;
   else if (rhs.endsWith("[]")) rhs = rhs.slice(0, -2) + `[${tuple}]`;
   else if (rhs.endsWith("()")) rhs = rhs.slice(0, -1) + `names=${tuple})`;
   else if (rhs.endsWith(")")) rhs = rhs.slice(0, -1) + `, names=${tuple})`;
-  return `${indent}${name} = ${rhs}; (${names.join(", ")},) = ${name}._first_ngens(${names.length})${rest}`;
+  return `${indent}${name} = ${rhs}; (${names.join(", ")},) = ${name}._first_ngens(${names.length})`;
+}
+
+/** A line's statements: split at each ';' outside brackets and strings (and
+ *  before a comment), in one pass; joined with ';' they are the line again. */
+function statements(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0, quote = "", at = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = "";
+    } else if (c === "'" || c === '"') quote = c;
+    else if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth--;
+    else if (c === ";" && depth === 0) {
+      out.push(s.slice(at, i));
+      at = i + 1;
+    } else if (c === "#") break;
+  }
+  out.push(s.slice(at));
+  return out;
 }
 
 /** The index of a '#' starting a comment (outside strings), or -1; with
@@ -292,48 +308,25 @@ function commentStart(s: string, lits?: string[]): number {
   return -1;
 }
 
-/** The index of the first ';' outside brackets and strings, or -1. */
-function topLevelSemicolon(s: string): number {
-  let depth = 0;
-  let quote = "";
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (quote) {
-      if (c === "\\") i++;
-      else if (c === quote) quote = "";
-    } else if (c === "'" || c === '"') quote = c;
-    else if (c === "(" || c === "[" || c === "{") depth++;
-    else if (c === ")" || c === "]" || c === "}") depth--;
-    else if (c === ";" && depth === 0) return i;
-    else if (c === "#") return -1;
-  }
-  return -1;
-}
-
 // f(x,y) = expr at the start of a statement (Sage's preparse_calculus).
 const CALC = /^(\s*)([\p{L}_][\p{L}\p{N}_]*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$/u;
 function calculus(line: string, lits?: string[]): string {
-  const m = CALC.exec(line);
-  if (!m) {
-    // (a definition after other statements on the line, as Sage allows:
-    // z = 1; f(t) = t^2)
-    const cut = topLevelSemicolon(line);
-    if (cut < 0) return line;
-    const tail = line.slice(cut + 1).trimStart();
-    const out = calculus(tail, lits);
-    return out === tail ? line : line.slice(0, cut + 1) + " " + out;
-  }
-  const [, indent, f, args, rhs] = m;
+  // (a comment after the definition stays after it: f(x) = x^2  # c)
+  const hash = commentStart(line, lits);
+  const code = hash < 0 ? line : line.slice(0, hash);
+  // (each statement of the line, as Sage: z = 1; f(t) = t^2; g(u) = u)
+  const parts = statements(code);
+  const out = parts.map(definition);
+  return out.every((o, i) => o === parts[i]) ? line : out.join(";") + (hash < 0 ? "" : "  " + line.slice(hash));
+}
+
+function definition(stmt: string): string {
+  const m = CALC.exec(stmt);
+  if (!m) return stmt;
+  const [, indent, f, args, expr] = m;
   const vars = args.split(",").map((v) => v.trim());
-  if (!vars.every((v) => /^[\p{L}_][\p{L}\p{N}_]*$/u.test(v))) return line;
-  // f(x) = x^2; f: the definition ends at a top-level ';' or a comment
-  const hash = commentStart(rhs, lits);
-  const body = hash < 0 ? rhs : rhs.slice(0, hash);
-  const comment = hash < 0 ? "" : "  " + rhs.slice(hash);
-  const semi = topLevelSemicolon(body);
-  const expr = semi < 0 ? body : body.slice(0, semi);
-  const rest = semi < 0 ? "" : body.slice(semi);
-  return `${indent}__tmp__=var("${vars.join(",")}"); ${f} = symbolic_expression(${expr.trim()}).function(${vars.join(",")})${rest}${comment}`;
+  if (!vars.every((v) => /^[\p{L}_][\p{L}\p{N}_]*$/u.test(v))) return stmt;
+  return `${indent}__tmp__=var("${vars.join(",")}"); ${f} = symbolic_expression(${expr.trim()}).function(${vars.join(",")})`;
 }
 
 function expression(code: string): string {

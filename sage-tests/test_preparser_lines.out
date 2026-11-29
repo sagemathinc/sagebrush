@@ -13,6 +13,10 @@ Univariate Polynomial Ring in v over Rational Field Univariate Polynomial Ring i
 5
 Univariate Polynomial Ring in e over Rational Field e
 [1, 2] 3
+2 3
+0 5 3
+Univariate Polynomial Ring in r over Rational Field r + 1 2
+9 0
 Univariate Polynomial Ring in α over Rational Field α^2
 Univariate Polynomial Ring in t3 over Rational Field t3^2
 9 θ |--> θ^2
@@ -24,3 +28,7 @@ True Complex Field with 53 bits of precision 4.00000000000000 -4.00000000000000 
 Complex Field with 139 bits of precision Complex Field with 53 bits of precision
 1.00000000000000 + 2.00000000000000*I Complex Field with 100 bits of precision
 2j <class 'complex'> 2j 2j (1+1.5j)
+2621 3106 3102
+1.0000000000000000000000000000 + 2.0000000000000000000000000000*I Complex Field with 100 bits of precision Complex Field with 60 bits of precision
+Complex Field with 20 bits of precision Complex Field with 53 bits of precision
+25.0000000000000 1.01000000000000e308 0.0500000000000000 2.25000000000000 4.00000000000000 0.000000000000000

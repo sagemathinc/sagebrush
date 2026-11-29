@@ -153,16 +153,20 @@ def _powers(code):
 _GENS = re.compile(r"^(\s*)([^\W\d]\w*)\.<\s*([^\W\d][\w\s,]*)>\s*=\s*(.+?)\s*$")
 
 
-def _top_semicolon(s):
-    depth = 0
+def _statements(s):
+    """A line's statements: split at each ';' outside brackets (string literals are placeholders by now), in one
+    pass; joined with ';' they are the line again."""
+    out, depth, at = [], 0, 0
     for i, c in enumerate(s):
         if c in "([{":
             depth += 1
         elif c in ")]}":
             depth -= 1
         elif c == ";" and depth == 0:
-            return i
-    return -1
+            out.append(s[at:i])
+            at = i + 1
+    out.append(s[at:])
+    return out
 
 
 def _trailing_comment(line, lits):
@@ -176,26 +180,21 @@ def _trailing_comment(line, lits):
 def _generators(line, lits=()):
     # (a comment after the declaration stays after it: P.<t> = QQ[]  # c)
     code, comment = _trailing_comment(line, lits)
-    out = _generators_code(code)
-    return line if out == code else out + comment
+    if ".<" not in code:
+        return line
+    # (each statement of the line, as Sage: z = 1; P.<t> = QQ[]; S.<u> = QQ[])
+    parts = _statements(code)
+    out = [_generator(p) for p in parts]
+    return line if out == parts else ";".join(out) + comment
 
 
-def _generators_code(line):
-    m = _GENS.match(line)
+def _generator(stmt):
+    m = _GENS.match(stmt)
     if not m:
-        # (a declaration after other statements on the line, as Sage allows: z = 1; P.<t> = QQ[])
-        cut = _top_semicolon(line) if ".<" in line else -1
-        if cut < 0:
-            return line
-        tail = line[cut + 1:].lstrip()
-        out = _generators_code(tail)
-        return line if out == tail else line[:cut + 1] + " " + out
-    indent, name, gens, rhs_all = m.groups()
+        return stmt
+    indent, name, gens, rhs = m.groups()
     names = [g.strip() for g in gens.split(",") if g.strip()]
     tup = "(%s,)" % ", ".join("'%s'" % g for g in names)
-    cut = _top_semicolon(rhs_all)
-    rest = "" if cut < 0 else rhs_all[cut:]
-    rhs = (rhs_all if cut < 0 else rhs_all[:cut]).rstrip()
     if rhs.endswith("[[]]"):
         # R.<t> = QQ[[]]: power series
         rhs = rhs[:-4] + "[[%s]]" % ", ".join("'%s'" % g for g in names)
@@ -205,39 +204,30 @@ def _generators_code(line):
         rhs = rhs[:-1] + "names=%s)" % tup
     elif rhs.endswith(")"):
         rhs = rhs[:-1] + ", names=%s)" % tup
-    if rest:
-        # the following statements: R.<x> = QQ[]; S.<y> = QQ[]
-        rest = "; " + _generators_code(rest[1:].lstrip())
-    return "%s%s = %s; (%s,) = %s._first_ngens(%d)%s" % (indent, name, rhs, ", ".join(names), name, len(names), rest)
+    return "%s%s = %s; (%s,) = %s._first_ngens(%d)" % (indent, name, rhs, ", ".join(names), name, len(names))
 
 
 _CALC = re.compile(r"^(\s*)([^\W\d]\w*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$")
 
 
 def _calculus(line, lits=()):
-    m = _CALC.match(line)
+    # (a comment after the definition stays after it: f(x) = x^2  # c)
+    code, comment = _trailing_comment(line, lits)
+    # (each statement of the line, as Sage: z = 1; f(t) = t^2; g(u) = u)
+    parts = _statements(code)
+    out = [_definition(p) for p in parts]
+    return line if out == parts else ";".join(out) + ("  " + comment if comment else "")
+
+
+def _definition(stmt):
+    m = _CALC.match(stmt)
     if not m:
-        # (a definition after other statements on the line, as Sage allows: z = 1; f(t) = t^2)
-        cut = _top_semicolon(line)
-        if cut < 0:
-            return line
-        tail = line[cut + 1:].lstrip()
-        out = _calculus(tail, lits)
-        return line if out == tail else line[:cut + 1] + " " + out
+        return stmt
     indent, f, args, expr = m.groups()
     vs = [v.strip() for v in args.split(",")]
     if not all(re.match(r"^[^\W\d]\w*$", v) for v in vs):
-        return line
-    # f(x) = x^2  # a comment: the comment stays after the definition
-    comment = ""
-    c = re.search(r"\s*(\0(\d+)\0)\s*$", expr)
-    if c and lits and lits[int(c.group(2))].startswith("#"):
-        expr, comment = expr[:c.start()], "  " + c.group(1)
-    # f(x) = x^2; f: the definition ends at a top-level ';'
-    cut = _top_semicolon(expr)
-    rest = "" if cut < 0 else expr[cut:]
-    expr = expr if cut < 0 else expr[:cut]
-    return '%s__tmp__=var("%s"); %s = symbolic_expression(%s).function(%s)%s%s' % (indent, ",".join(vs), f, expr.strip(), ",".join(vs), rest, comment)
+        return stmt
+    return '%s__tmp__=var("%s"); %s = symbolic_expression(%s).function(%s)' % (indent, ",".join(vs), f, expr.strip(), ",".join(vs))
 
 
 def _expression(code):

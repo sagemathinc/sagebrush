@@ -7950,6 +7950,21 @@
   "owner": "Sage-mode complex numbers (CC's double range)",
   "reason": "ComplexNumber's documentation of CC's refusal of values past the double range or subnormal as doubles (Sagebrush only, where Sage gives the value): examples, not limits"
  },
+ "lib/_sage_matrix.py :: ComplexNumber.norm :: NotImplementedError: CC(1.00000000000000e-200).norm(): complex numbers beyond the range of doubles are not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "ComplexNumber.norm's documentation of CC's refusal of norms past the double range (Sagebrush only, where Sage gives the value): examples, not limits"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber.norm :: NotImplementedError: CC(1.00000000000000e200).norm(): complex numbers beyond the range of doubles are not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "ComplexNumber.norm's documentation of CC's refusal of norms past the double range (Sagebrush only, where Sage gives the value): examples, not limits"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber.norm :: raise NotImplementedError(\"CC(%r).norm(): complex numbers beyond the range of doubles are not available in sagebrush yet\" % (self,)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "CC holds doubles: a norm past their range, or subnormal as one, is refused instead of rounded to infinity or 0; an unsupported range, not a cap"
+ },
  "lib/_sage_matrix.py :: Matrix :: NotImplementedError: non-integral exponents not supported #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
