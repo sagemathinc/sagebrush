@@ -2612,15 +2612,35 @@ def _factor_trial(n, limit):
     unit = -1 if n < 0 else 1
     n = abs(n)
     out = []
-    p = 2
-    while p <= limit and p * p <= n:
+    # the primes up to min(limit, 2^20), by a sieve
+    small = min(limit, 1 << 20)
+    sieve = bytearray([1]) * (small + 1)
+    sieve[0:2] = b"\x00\x00"
+    for i in range(2, _math.isqrt(small) + 1):
+        if sieve[i]:
+            sieve[i * i::i] = bytes(len(range(i * i, small + 1, i)))
+    for p in range(2, small + 1):
+        if not sieve[p]:
+            continue
+        if p * p > n:
+            break
         if n % p == 0:
             e = 0
             while n % p == 0:
                 n //= p
                 e += 1
             out.append((p, e))
-        p = next_prime(p)
+    if limit > small and n > 1 and small * small < n and not is_prime(n):
+        # (a limit past 2^20: trial division to it gives the same answer as
+        # the full factorization of what is left, with its primes above the
+        # limit kept together as one cofactor; a prime left is its own)
+        rest = 1
+        for q, e in factor(n):
+            if q <= limit:
+                out.append((q, e))
+            else:
+                rest *= q ** e
+        n = rest
     if n > 1:
         # (the cofactor: a prime when it is below the square of the last
         # prime tried, else left as it is)

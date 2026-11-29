@@ -10714,10 +10714,20 @@
   "owner": "integer factorization",
   "reason": "Sage's factor(n, limit=L) parameter: trial division up to the bound the caller asks for (and its documentation); the API's own argument, refusing nothing"
  },
- "lib/sage_all.py :: _factor_trial :: while p <= limit and p * p <= n: #0": {
+ "lib/sage_all.py :: _factor_trial :: if limit > small and n > 1 and small * small < n and not is_prime(n): #0": {
   "class": "none",
   "owner": "integer factorization",
-  "reason": "Sage's factor(n, limit=L) parameter: trial division up to the bound the caller asks for (and its documentation); the API's own argument, refusing nothing"
+  "reason": "factor(n, limit=L): the caller's trial-division bound, the full factorization when L^2 >= n, a sieve of the primes up to min(L, 2^20), and past 2^20 the remaining part's full factorization with the primes above L folded into the cofactor (same answers)"
+ },
+ "lib/sage_all.py :: _factor_trial :: if q <= limit: #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "factor(n, limit=L): the caller's trial-division bound, the full factorization when L^2 >= n, a sieve of the primes up to min(L, 2^20), and past 2^20 the remaining part's full factorization with the primes above L folded into the cofactor (same answers)"
+ },
+ "lib/sage_all.py :: _factor_trial :: small = min(limit, 1 << 20) #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "factor(n, limit=L): the caller's trial-division bound, the full factorization when L^2 >= n, a sieve of the primes up to min(L, 2^20), and past 2^20 the remaining part's full factorization with the primes above L folded into the cofactor (same answers)"
  },
  "lib/sage_all.py :: _int_base :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
   "class": "1",
