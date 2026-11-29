@@ -258,8 +258,9 @@ def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
 
 def _print_named(strs, names, write, opts):
     """A named vector: rows of names over rows of values, every column the widest name or value, right-justified,
-    each followed by a space; as many columns as fit in `width`."""
-    shown = ["<NA>" if nm is None else nm for nm in names]
+    each followed by a space; as many columns as fit in `width`.  Names are escaped as print() escapes a string,
+    without quotes (R 4.5.3: a name "\n" prints as \n, a backslash as \\)."""
+    shown = ["<NA>" if nm is None else escape_string(nm, "") for nm in names]
     w = 0
     for s in strs:
         w = max(w, width(s))
