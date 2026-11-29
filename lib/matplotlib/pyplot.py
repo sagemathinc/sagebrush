@@ -914,12 +914,17 @@ class Axes:
             name = cmap or "viridis"
             from _graphics import cmap_table
             tab = cmap_table(name) if isinstance(name, str) else None
-            if tab is not None:
+            if tab is None and not isinstance(name, str) and hasattr(name, "_table"):
+                # (a colormap object: one of matplotlib's own, its exact table; a custom one, its own table of N
+                # colors, each with its alpha)
+                tab = name._exact() or name._table()
+            if tab:
                 # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
                 n = len(tab)
                 lut = np.zeros((n + 1, 4), dtype=np.uint8)
                 for i in builtin_range(n):
-                    lut[i] = tuple(int(v * 255) for v in tab[i]) + (255,)
+                    row = tuple(tab[i])
+                    lut[i] = tuple(int(v * 255) for v in row[:3]) + (int(row[3] * 255) if len(row) > 3 else 255,)
             else:
                 n = 256
                 lut = np.zeros((257, 4), dtype=np.uint8)
