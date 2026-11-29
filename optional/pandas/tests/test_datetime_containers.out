@@ -2020,3 +2020,109 @@ dtype: int64
            t  n
 0 2020-01-01  0
 1        NaT  1
+== review.columns-partial
+
+   2020-01-01 00:00:00  2020-01-01 01:00:00
+0                    0                    1
+== review.columns-partial-one
+
+   2020-01-01
+0           0
+== review.columns-partial-month
+
+   2020-01-01 00:00:00  2020-01-01 01:00:00  2020-01-02 00:00:00
+0                    0                    1                    2
+== review.columns-exact
+
+0    0
+Name: 2020-01-01 00:00:00, dtype: int64
+== review.columns-missing
+!! KeyError: '2021-01-01'
+== review.get_loc-repeated
+[slice(0, 2, None), array([ True, False,  True]), 1, array([False,  True,  True]), array([ True, False,  True])]
+== review.get_loc-repeated-index
+[slice(0, 2, None), array([ True, False,  True]), slice(0, 2, None), array([False,  True,  True]), array([ True,  True, False])]
+== review.dti-of-index
+[DatetimeIndex(['2020-01-01'], dtype='datetime64[us]', freq=None), DatetimeIndex(['2020-01-01'], dtype='datetime64[us]', name='n', freq=None), DatetimeIndex(['2020-01-02'], dtype='datetime64[us]', name='s', freq=None)]
+== review.dti-ints
+[DatetimeIndex([       '1970-01-01 00:00:00', '1970-01-01 00:00:00.000001',
+               '1969-12-31 23:59:59.999999'],
+              dtype='datetime64[us]', freq=None), DatetimeIndex(['1970-01-01 00:00:00', '1970-01-01 00:00:00.000001'],
+              dtype='datetime64[us]', freq=None), DatetimeIndex(['NaT', '1970-01-01 00:00:00.000005'], dtype='datetime64[us]',
+              freq=None)]
+== review.dti-none
+!! TypeError: DatetimeIndex(...) must be called with a collection of some kind, None was passed
+== review.dti-empty-us
+[DatetimeIndex([], dtype='datetime64[us]', freq=None), DatetimeIndex(['NaT'], dtype='datetime64[us]', freq=None)]
+== review.fillna-dict-0
+[0    2020-01-01 00:00:00
+1                    NaN
+dtype: object, [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict-1
+[0    2020-01-01 00:00:00
+1                   None
+dtype: object, [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict-2
+[0   2020-01-01
+1          NaT
+dtype: datetime64[us], []]
+== review.fillna-dict-3
+[0    2020-01-01 00:00:00
+1                    NaN
+dtype: object, [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict-4
+[0    2020-01-01 00:00:00
+1                    5.0
+dtype: object, [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict-5
+[0   2020-01-01
+1          NaT
+dtype: datetime64[us], []]
+== review.fillna-dict-6
+[0    2020-01-01 00:00:00
+1                      x
+dtype: object, [('Pandas4Warning', "'StringArray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict-7
+[0    2020-01-01 00:00:00
+1                      x
+dtype: object, [('Pandas4Warning', "'StringArray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict3-0
+[0    2020-01-01 00:00:00
+1                      x
+2                    NaN
+dtype: object, [('Pandas4Warning', "'StringArray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict3-1
+[0    2020-01-01 00:00:00
+1             2020-01-02
+2                      x
+dtype: object, [('Pandas4Warning', "'StringArray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict3-2
+[0   2020-01-01
+1   2020-01-02
+2          NaT
+dtype: datetime64[us], []]
+== review.fillna-dict3-3
+[0    2020-01-01 00:00:00
+1    2020-01-02 00:00:00
+2                      x
+dtype: object, [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict3-4
+[0   2020-01-01
+1   2020-01-02
+2          NaT
+dtype: datetime64[us], []]
+== review.fillna-dict-no-missing
+[0   2020-01-01
+dtype: datetime64[us], []]
+== review.set-lowercase-t
+
+0   2020-01-01 00:00:00
+1   2020-01-01 01:02:03
+dtype: datetime64[us]
+== review.fillna-lowercase-t
+
+0   2020-01-01 00:00:00
+1   2020-01-01 01:02:03
+dtype: datetime64[us]
+== review.timestamp-lowercase-t
+Timestamp('2020-01-01 01:02:03')

@@ -74,6 +74,18 @@
 !! NotImplementedError: pandas: to_datetime of 'now' (the current time) is not in Sagebrush's pandas 0.x subset
 == dt.past-exact-2255
 !! NotImplementedError: pandas: a time outside the years 1685 to 2255 is not in Sagebrush's pandas 0.x subset
+== dt.dti-empty
+!! NotImplementedError: pandas: a DatetimeIndex with no time to the microsecond (pandas makes datetime64[s] of none, only NaT or dates) is not in Sagebrush's pandas 0.x subset
+== dt.dti-only-nat
+!! NotImplementedError: pandas: a DatetimeIndex with no time to the microsecond (pandas makes datetime64[s] of none, only NaT or dates) is not in Sagebrush's pandas 0.x subset
+== dt.dti-ints-ns
+!! NotImplementedError: pandas: to_datetime of a number without a unit (pandas reads it as nanoseconds) is not in Sagebrush's pandas 0.x subset
+== dt.frame-axis-none
+!! NotImplementedError: pandas.DataFrame.mean(axis=None) is not in Sagebrush's pandas 0.x subset
+== frame.sum-axis-none
+!! NotImplementedError: pandas.DataFrame.sum(axis=None) is not in Sagebrush's pandas 0.x subset
+== dt.fillna-dict-mixed
+!! NotImplementedError: pandas: Series.fillna of a datetime column with a dict of mixed values is not in Sagebrush's pandas 0.x subset
 == c3.series-str-to_numpy-object
 !! NotImplementedError: pandas.Series.to_numpy(dtype=) with dtype=object (Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == c3.series-object-to_numpy

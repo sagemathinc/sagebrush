@@ -286,3 +286,19 @@ dtype: datetime64[us]]
 
 0   1684-12-31
 dtype: datetime64[us]
+== review.year-order
+[Timestamp('2020-10-18 00:00:00'), Timestamp('2001-10-18 00:00:00'), Timestamp('2020-10-18 00:00:00')]
+== review.inferred-numbers
+[[DatetimeIndex(['2020-01-01', '2020-01-02'], dtype='datetime64[us]', freq=None), DatetimeIndex(['2020-01-01', '2020-01-02'], dtype='datetime64[us]', freq=None), DatetimeIndex(['2020-01-01', 'NaT'], dtype='datetime64[us]', freq=None), DatetimeIndex(['2020-01-01', 'NaT'], dtype='datetime64[us]', freq=None), DatetimeIndex(['2020-01-01', 'NaT'], dtype='datetime64[us]', freq=None), DatetimeIndex(['2020-01-01', '2021-01-01'], dtype='datetime64[us]', freq=None)], [('Pandas4Warning', "Parsing integer or float values with a format in to_datetime is deprecated. In a future version these will be interpreted as epochs via the 'unit' keyword instead. Cast them to strings first to retain the current behavior."), ('Pandas4Warning', "Parsing integer or float values with a format in to_datetime is deprecated. In a future version these will be interpreted as epochs via the 'unit' keyword instead. Cast them to strings first to retain the current behavior."), ('Pandas4Warning', "Parsing integer or float values with a format in to_datetime is deprecated. In a future version these will be interpreted as epochs via the 'unit' keyword instead. Cast them to strings first to retain the current behavior."), ('Pandas4Warning', "Parsing integer or float values with a format in to_datetime is deprecated. In a future version these will be interpreted as epochs via the 'unit' keyword instead. Cast them to strings first to retain the current behavior."), ('Pandas4Warning', "Parsing integer or float values with a format in to_datetime is deprecated. In a future version these will be interpreted as epochs via the 'unit' keyword instead. Cast them to strings first to retain the current behavior."), ('Pandas4Warning', "Parsing integer or float values with a format in to_datetime is deprecated. In a future version these will be interpreted as epochs via the 'unit' keyword instead. Cast them to strings first to retain the current behavior.")]]
+== review.inferred-number-error
+'ValueError: time data "5" doesn\'t match format "%Y-%m-%d"'
+== review.origin-overflow-coerce
+NaT
+== review.origin-overflow
+!! OutOfBoundsTimedelta: Cannot cast 10000000000.5 from s to 'ns' without overflow.
+== review.int-nat
+[DatetimeIndex(['NaT', '1970-01-01'], dtype='datetime64[us]', freq=None), DatetimeIndex(['NaT', '1970-01-01'], dtype='datetime64[us]', freq=None), NaT, DatetimeIndex(['NaT', '1970-01-01'], dtype='datetime64[us]', freq=None), DatetimeIndex(['NaT', '1970-01-01'], dtype='datetime64[us]', freq=None)]
+== review.lowercase-t
+[[DatetimeIndex(['NaT', '2020-01-01 01:02:03'], dtype='datetime64[us]', freq=None), Timestamp('2020-01-01 01:02:03')], [('UserWarning', 'Could not infer format, so each element will be parsed individually, falling back to `dateutil`. To ensure parsing is consistent and as-expected, please specify a format.')]]
+== review.year-alone
+[Timestamp('2020-01-01 00:00:00'), DatetimeIndex(['2020-01-01', '2021-01-01'], dtype='datetime64[us]', freq=None)]

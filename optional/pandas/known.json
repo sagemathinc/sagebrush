@@ -832,6 +832,36 @@
       "reason": "the last days of 2255 are past 2**53 microseconds from 1970, where the int64 microseconds stop being exact here"
     },
     {
+      "case": "dt.dti-empty",
+      "message": "pandas: a DatetimeIndex with no time to the microsecond (pandas makes datetime64[s] of none, only NaT or dates) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 makes datetime64[s] of a DatetimeIndex with no values, only missing values or dates (without dtype=); only datetime64[us] is kept here"
+    },
+    {
+      "case": "dt.dti-only-nat",
+      "message": "pandas: a DatetimeIndex with no time to the microsecond (pandas makes datetime64[s] of none, only NaT or dates) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 makes datetime64[s] of a DatetimeIndex of only missing values (without dtype=); only datetime64[us] is kept here"
+    },
+    {
+      "case": "dt.dti-ints-ns",
+      "message": "pandas: to_datetime of a number without a unit (pandas reads it as nanoseconds) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 reads integers given to DatetimeIndex without dtype= as nanoseconds (datetime64[ns]); only microseconds are kept here"
+    },
+    {
+      "case": "dt.frame-axis-none",
+      "message": "pandas.DataFrame.mean(axis=None) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 reduces every value of the frame to one scalar, a numpy datetime64 for times, which Sagebrush's numpy lacks; refused rather than reduce each column"
+    },
+    {
+      "case": "frame.sum-axis-none",
+      "message": "pandas.DataFrame.sum(axis=None) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 reduces every value of the frame to one scalar with its own dtype and summation order; refused rather than reduce each column"
+    },
+    {
+      "case": "dt.fillna-dict-mixed",
+      "message": "pandas: Series.fillna of a datetime column with a dict of mixed values is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 makes the dict a Series and fills from its array, whose dtype for numbers mixed with strings this subset doesn't infer; refused rather than guess the filled values"
+    },
+    {
       "case": "xl.skiprows-list-nrows",
       "message": "pandas: read_excel(skiprows=<a list>, nrows=) is not in Sagebrush's pandas 0.x subset",
       "reason": "with a list of rows to skip and nrows, which rows pandas reads depends on its parser's read-ahead past the header; refused rather than read a different count"

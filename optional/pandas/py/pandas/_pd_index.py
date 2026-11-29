@@ -197,8 +197,19 @@ class Index(object):
     def get_loc(self, key):
         p = self._pd_positions(key)
         if isinstance(p, list):
-            raise NotImplementedError("pandas: Index.get_loc of a repeated label is not in Sagebrush's pandas 0.x subset")
+            return _repeated_loc(p, len(self), self._pd_increasing())
         return p
+
+    def _pd_increasing(self):
+        # (pandas' is_monotonic_increasing, for a repeated label's get_loc: None where this subset doesn't say)
+        from ._pd_dtypes import STR
+        col = self._pd_column()
+        if not (col.dtype is STR or col.dtype in ("int64", "float64")):
+            return None
+        vals = self.tolist()
+        if any(is_missing(v) for v in vals):
+            return False
+        return all(vals[i] <= vals[i + 1] for i in range(len(vals) - 1))
 
     def __contains__(self, key):
         try:
@@ -294,10 +305,18 @@ class DatetimeIndex(Index):
         if freq is not None:
             raise NotImplementedError("pandas: DatetimeIndex(freq=) is not in Sagebrush's pandas 0.x subset")
         _check_dti_dtype(dtype)
+        if data is None:
+            raise TypeError("DatetimeIndex(...) must be called with a collection of some kind, None was passed")
+        from ._pd_series import Series
+        if isinstance(data, (Index, Series)) and (data._pd_column() if isinstance(data, Index) else data._pd_col).dtype is not DT:
+            # (an Index or Series of other values: converted as a list's, its name kept)
+            if name is None:
+                name = data.name
+            data = data.tolist()
         if not isinstance(data, (Index, Column)):
             # (each string read alone, as pandas' DatetimeIndex does: no format inferred from the first)
             from ._pd_datetime import index_column
-            data = index_column([] if data is None else list(data))
+            data = index_column(list(data), dtype is not None)
         Index.__init__(self, data, None, copy, name)
         if self._pd_col.dtype is not DT:
             raise TypeError("DatetimeIndex needs times, got %s" % (self._pd_col.dtype,))
@@ -418,11 +437,22 @@ class DatetimeIndex(Index):
         if isinstance(p, range):
             # (a partial label on a monotonic index: pandas' slice; otherwise the positions, as its array)
             return slice(np.int64(p.start), np.int64(p.stop), None)
-        if isinstance(p, list) and isinstance(key, str):
+        if isinstance(p, list) and isinstance(key, str) and self._pd_partial_label(key):
             return np.array(p, dtype=np.int64)
         if isinstance(p, list):
-            raise NotImplementedError("pandas: Index.get_loc of a repeated label is not in Sagebrush's pandas 0.x subset")
+            return _repeated_loc(p, len(self), self._pd_increasing())
         return p
+
+    def _pd_increasing(self):
+        return _monotonic(self._pd_col._pd_values.tolist())[0]
+
+    def _pd_partial_label(self, label):
+        # (whether a string label is coarser than the index's resolution: a period, not one time)
+        try:
+            got = _label_period(label)
+        except ValueError:
+            return False
+        return got is not None and got[0] is not NaT and _RESO_RANK[got[1]] > _RESO_RANK[resolution(self._pd_col._pd_values.tolist())]
 
     def __contains__(self, key):
         try:
@@ -548,6 +578,21 @@ def _monotonic(vals):
     inc = all(vals[i] <= vals[i + 1] for i in range(len(vals) - 1))
     dec = all(vals[i] >= vals[i + 1] for i in range(len(vals) - 1))
     return inc, dec
+
+
+def _repeated_loc(positions, n, increasing):
+    """get_loc of a label found at several positions, as pandas' index
+    engine: on a monotonic increasing index the slice of them, else a bool
+    mask."""
+    import numpy as np
+    if increasing is None:
+        raise NotImplementedError("pandas: Index.get_loc of a repeated label is not in Sagebrush's pandas 0.x subset")
+    if increasing:
+        return slice(positions[0], positions[-1] + 1, None)
+    mask = np.zeros(n, dtype=bool)
+    for i in positions:
+        mask[i] = True
+    return mask
 
 
 def from_key(us):

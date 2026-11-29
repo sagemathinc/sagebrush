@@ -164,3 +164,17 @@ case("fields.int32", lambda: pd.to_datetime({"year": np.array([2020], dtype=np.i
 case("fields.empty", lambda: pd.to_datetime({"year": [], "month": [], "day": []}))
 case("fields.format-unit-ignored", lambda: [pd.to_datetime({"year": [2020], "month": [1], "day": [2]}, format="%Y"), pd.to_datetime({"year": [2020], "month": [1], "day": [2]}, unit="s")])
 case("fields.old-year", lambda: pd.to_datetime({"year": [1684], "month": [12], "day": [31]}))
+
+# review of the B88 PR: the last of %Y and %y sets the year; numbers among strings in an inferred format; an
+# origin past timedelta64's range; int64's minimum as NaT; a lowercase t read alone
+case("review.year-order", lambda: [pd.to_datetime("2001-20-10-18", format="%Y-%y-%m-%d"), pd.to_datetime("20-2001-10-18", format="%y-%Y-%m-%d"), pd.to_datetime("2001-10-18-20", format="%Y-%m-%d-%y")])
+case("review.inferred-numbers", warned(lambda: [pd.to_datetime(["20200101", 20200102], errors="coerce"), pd.to_datetime(["20200101", np.int64(20200102)]),
+                                                 pd.to_datetime(["2020-01-01", 5], errors="coerce"), pd.to_datetime(["2020-01-01", 5.5], errors="coerce"),
+                                                 pd.to_datetime(["2020", 2021.0], errors="coerce"), pd.to_datetime(["2020", 2021])]))
+case("review.inferred-number-error", short(lambda: pd.to_datetime(["2020-01-01", 5])))
+case("review.origin-overflow-coerce", lambda: pd.to_datetime(10000000000.5, unit="s", origin="2000-01-01", errors="coerce"))
+case("review.origin-overflow", lambda: pd.to_datetime(10000000000.5, unit="s", origin="2000-01-01"))
+case("review.int-nat", lambda: [pd.to_datetime([-(2 ** 63), 0], unit="us"), pd.to_datetime([-(2 ** 63), 0], unit="s"), pd.to_datetime(-(2 ** 63), unit="us"),
+                                pd.to_datetime(np.array([-(2 ** 63), 0]), unit="ms"), pd.to_datetime([float(-(2 ** 63)), 0.0], unit="us")])
+case("review.lowercase-t", warned(lambda: [pd.to_datetime(["x", "2020-01-01t01:02:03"], errors="coerce"), pd.to_datetime("2020-01-01t01:02:03")]))
+case("review.year-alone", lambda: [pd.to_datetime("2020"), pd.to_datetime(["2020", "2021"])])

@@ -308,6 +308,11 @@ class OutOfBoundsDatetime(ValueError):
     datetime64's range."""
 
 
+class OutOfBoundsTimedelta(ValueError):
+    """pandas' OutOfBoundsTimedelta (pandas.errors): a number past
+    timedelta64's range."""
+
+
 # (the strings pandas 3.1 reads as NaT as they stand, unstripped: tslibs' nat_strings, and '')
 _NAT_STRINGS = ("NaT", "nat", "NAT", "nan", "NaN", "NAN")
 _DIGITS = "0123456789"
@@ -349,7 +354,7 @@ def _checked(t, y, mo, d, h=0, mi=0, sec=0, us=0):
 
 # (what pandas 3.1 reads a string alone in, without a format: its ISO 8601 reader takes a month or day of
 # one digit; then M/D/YYYY and YYYYMMDD)
-_ISO_ALONE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?)?")
+_ISO_ALONE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?)?")
 _YMD_ALONE = re.compile(r"(\d{4})(\d{2})(\d{2})")
 _MDY_ALONE = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})")
 # (words dateutil reads as part of a time: a string with one isn't refused as having no digit)
@@ -448,6 +453,10 @@ def _guess(s):
             fmt = "%d/%m/%Y"
         else:
             return None
+    elif re.fullmatch(r"\d{4}", core):
+        if int(core) < 1:
+            return None
+        fmt = "%Y"
     elif _YMD_ALONE.fullmatch(core):
         y, mo, d = [int(x) for x in _YMD_ALONE.fullmatch(core).groups()]
         if y < 1 or not 1 <= mo <= 12 or not 1 <= d <= _days_in(y, mo):
@@ -683,7 +692,13 @@ def _strptime(s, fmt, rx, iso):
     if len(f) > 6:
         raise _subset("a time with more than six digits of seconds' fraction (a datetime64[ns] result)")
     us = int(f.ljust(6, "0"))
-    y = int(g["Y"]) if g.get("Y") else (2000 + int(g["y"]) if int(g["y"]) < 69 else 1900 + int(g["y"])) if g.get("y") else 1900
+    # (the fields in the format's order: the last of %Y and %y sets the year)
+    y = 1900
+    for k, x in g.items():
+        if x is not None and k == "Y":
+            y = int(x)
+        elif x is not None and k == "y":
+            y = 2000 + int(x) if int(x) < 69 else 1900 + int(x)
     hms = (int(g.get("H") or 0), int(g.get("M") or 0), int(g.get("S") or 0), us)
     if g.get("j"):
         # (a day of the year: counted from 1 January, into the next year past its end, as pandas' strptime)
@@ -751,7 +766,9 @@ def _number_us(v, unit, kind, errors):
         if x != x:
             return NAT_INT
         if -_I64 <= x < _I64 and x == int(x):
-            # (whole numbers go as integers, to the requested unit, then microseconds)
+            # (whole numbers go as integers, to the requested unit, then microseconds; int64's minimum is NaT)
+            if x == -_I64:
+                return NAT_INT
             us = int(x) * _UNITS[unit]
         elif kind == "scalar":
             ns = _float_ns(x, unit, True)
@@ -771,6 +788,8 @@ def _number_us(v, unit, kind, errors):
             # (pandas 3.1 makes a list with a fractional number datetime64[ns]: not here)
             raise _subset("to_datetime of a list with a fractional number (a datetime64[ns] result)")
     else:
+        if int(v) == -_I64:
+            return NAT_INT
         us = int(v) * _UNITS[unit]
     if not -_I64 <= us < _I64 and kind == "scalar" and errors == "coerce":
         # (past datetime64[us]: pandas' OutOfBoundsDatetime, so NaT)
@@ -819,6 +838,12 @@ def _convert(vals, kind, fmt, unit, errors):
             fmt = _guess(vals[first])
             if fmt is not None:
                 rx, iso = _compile(fmt)
+                if any(_is_number(v) and not is_missing(v) for v in vals):
+                    # (numbers among them are parsed as text in that format, as with a format given)
+                    from .errors import Pandas4Warning
+                    warnings.warn("Parsing integer or float values with a format in to_datetime is deprecated. In a future version these "
+                                  "will be interpreted as epochs via the 'unit' keyword instead. Cast them to strings first to retain the "
+                                  "current behavior.", Pandas4Warning, stacklevel=3)
             elif any(not _null(v) for v in vals[first + 1:]):
                 warnings.warn("Could not infer format, so each element will be parsed individually, falling back to `dateutil`. "
                               "To ensure parsing is consistent and as-expected, please specify a format.", UserWarning, stacklevel=3)
@@ -839,14 +864,12 @@ def _convert(vals, kind, fmt, unit, errors):
                 continue
             if isinstance(v, str) and fmt is not None:
                 d = _strptime(v, fmt, rx, iso)
-            elif _is_number(v) and explicit:
+            elif _is_number(v) and fmt is not None:
                 t = _num_text(v, kind)
                 d = NaT if t is None else _strptime(t, fmt, rx, iso)
             elif isinstance(v, str):
                 d = _parse(v)
             elif _is_number(v):
-                if fmt is not None:
-                    raise _subset("to_datetime of a number among strings (pandas parses its text)")
                 us = _number_us(v, unit, kind, errors)
                 if us != NAT_INT:
                     us_reso = True
@@ -869,26 +892,39 @@ def _convert(vals, kind, fmt, unit, errors):
     return np.array(out, dtype=np.int64)
 
 
-def index_column(vals):
+def index_column(vals, dtype_given=False):
     """The column DatetimeIndex(values) holds: each string read alone, as
-    pandas' DatetimeIndex does (no format inferred from the first)."""
+    pandas' DatetimeIndex does (no format inferred from the first); with
+    dtype='datetime64[us]', integers are microseconds.  Without a dtype,
+    values with no time to the microsecond (none, only missing values or
+    dates) are pandas' datetime64[s]: refused."""
     from ._pd_column import Column
     from ._pd_dtypes import is_missing
     out = []
+    us_reso = dtype_given
     for v in vals:
         if v is None or v is NaT or is_missing(v):
             out.append(NAT_INT)
-        elif isinstance(v, (Timestamp, datetime)):
+            continue
+        if isinstance(v, (Timestamp, datetime)):
             out.append(as_us(v))
         elif isinstance(v, date):
             out.append(as_us(datetime(v.year, v.month, v.day)))
+            continue
         elif isinstance(v, str):
             d = _parse(v)
             out.append(NAT_INT if d is NaT else as_us(d))
+            if d is NaT:
+                continue
+        elif isinstance(v, (int, np.integer)) and not isinstance(v, (bool, np.bool_)) and dtype_given:
+            out.append(NAT_INT if int(v) == -_I64 else _in_range(int(v)))
         elif _is_number(v):
             out.append(_number_us(v, None, "list", "raise"))
         else:
             raise TypeError("<class '%s'> is not convertible to datetime" % type(v).__name__)
+        us_reso = True
+    if not us_reso:
+        raise _subset("a DatetimeIndex with no time to the microsecond (pandas makes datetime64[s] of none, only NaT or dates)")
     return Column(DT, np.array(out, dtype=np.int64))
 
 
@@ -1109,6 +1145,11 @@ def _td_us(v, unit, scalar, errors):
         if not scalar:
             raise _subset("to_datetime of a list with a fractional number (a datetime64[ns] result)")
         a, b = _float_ns(x, unit, False), _float_ns(x, unit, True)
+        if a is None or b is None:
+            # (to_timedelta's cast to nanoseconds overflows: NaT under coerce)
+            if errors == "coerce":
+                return None
+            raise OutOfBoundsTimedelta("Cannot cast %s from %s to 'ns' without overflow." % (v, unit))
         if a != b or a % 1000:
             raise _subset("to_datetime of a number below a microsecond (a nanosecond result)")
         return a // 1000

@@ -220,3 +220,43 @@ for vals in [[dt.datetime(2020, 1, 1, 0, 0, 0, 1000)], [dt.datetime(2020, 1, 1),
     case("display.index-%s" % len(vals), lambda: pd.DatetimeIndex(vals))
     case("display.index-labels-%s" % len(vals), lambda: pd.Series(range(len(vals)), index=pd.DatetimeIndex(vals)))
     case("display.frame-%s" % len(vals), lambda: pd.DataFrame({"t": vals, "n": range(len(vals))}))
+
+# review of the B88 PR: partial labels selecting columns, a repeated label's get_loc, DatetimeIndex of an
+# Index, of integers with dtype=, filling with a dict, strings with a lowercase t
+cols = pd.DatetimeIndex(["2020-01-01 00:00", "2020-01-01 01:00", "2020-01-02 00:00"])
+case("review.columns-partial", lambda: pd.DataFrame([[0, 1, 2]], columns=cols)["2020-01-01"])
+case("review.columns-partial-one", lambda: pd.DataFrame([[0, 1, 2]], columns=pd.DatetimeIndex(["2020-01-01 00:00", "2020-01-02 01:00", "2020-01-03 00:00"]))["2020-01-01"])
+case("review.columns-partial-month", lambda: pd.DataFrame([[0, 1, 2]], columns=cols)["2020-01"])
+case("review.columns-exact", lambda: pd.DataFrame([[0, 1, 2]], columns=pd.DatetimeIndex(["2020-01-01", "2020-01-02", "2020-01-03"]))["2020-01-01"])
+case("review.columns-missing", lambda: pd.DataFrame([[0, 1, 2]], columns=cols)["2021-01-01"])
+case("review.get_loc-repeated", lambda: [pd.DatetimeIndex(["2020-01-01", "2020-01-01", "2020-01-02"]).get_loc("2020-01-01"),
+                                         pd.DatetimeIndex(["2020-01-01", "2020-01-02", "2020-01-01"]).get_loc("2020-01-01"),
+                                         pd.DatetimeIndex(["2020-01-01", "2020-01-02", "2020-01-01"]).get_loc("2020-01-02"),
+                                         pd.DatetimeIndex(["2020-01-02", "2020-01-01", "2020-01-01"]).get_loc(pd.Timestamp("2020-01-01")),
+                                         pd.DatetimeIndex(["2020-01-01", None, "2020-01-01"]).get_loc("2020-01-01")])
+case("review.get_loc-repeated-index", lambda: [pd.Index([1, 1, 2]).get_loc(1), pd.Index([1, 2, 1]).get_loc(1), pd.Index(["a", "a", "b"]).get_loc("a"),
+                                               pd.Index([2.0, 1.0, 1.0]).get_loc(1.0), pd.Index([1.0, 1.0, np.nan]).get_loc(1.0)])
+case("review.dti-of-index", lambda: [pd.DatetimeIndex(pd.Index(["2020-01-01"]), dtype="datetime64[us]"), pd.DatetimeIndex(pd.Index(["2020-01-01"], name="n")),
+                                     pd.DatetimeIndex(pd.Series(["2020-01-02"], name="s"))])
+case("review.dti-ints", lambda: [pd.DatetimeIndex([0, 1, -1], dtype="datetime64[us]"), pd.DatetimeIndex(np.array([0, 1]), dtype="datetime64[us]"),
+                                 pd.DatetimeIndex([-(2 ** 63), 5], dtype="datetime64[us]")])
+case("review.dti-none", lambda: pd.DatetimeIndex(None))
+case("review.dti-empty-us", lambda: [pd.DatetimeIndex([], dtype="datetime64[us]"), pd.DatetimeIndex([None], dtype="datetime64[us]")])
+sn = pd.Series(pd.to_datetime(["2020-01-01", None]))
+s3 = pd.Series(pd.to_datetime(["2020-01-01", None, None]))
+for i, v in enumerate([{1: np.nan}, {1: None}, {1: pd.NaT}, {0: np.nan}, {1: 5}, {1: "NaT"}, {1: "x"}, {1: "x", 0: "y"}]):
+    case("review.fillna-dict-%d" % i, lambda: warned(lambda: sn.fillna(v)))
+for i, v in enumerate([{1: "x", 2: None}, {1: "2020-01-02", 2: "x"}, {1: "2020-01-02", 2: None}, {1: pd.Timestamp("2020-01-02"), 2: "x"}, {1: "2020-01-02", 2: np.nan}]):
+    case("review.fillna-dict3-%d" % i, lambda: warned(lambda: s3.fillna(v)))
+case("review.fillna-dict-no-missing", lambda: warned(lambda: pd.Series(pd.to_datetime(["2020-01-01"])).fillna({0: 5})))
+
+
+def set_t():
+    s = sn.copy()
+    s.iloc[1] = "2020-01-01t01:02:03"
+    return s
+
+
+case("review.set-lowercase-t", set_t)
+case("review.fillna-lowercase-t", lambda: sn.fillna("2020-01-01t01:02:03"))
+case("review.timestamp-lowercase-t", lambda: pd.Timestamp("2020-01-01t01:02:03"))

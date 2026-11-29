@@ -401,6 +401,9 @@ class DataFrame(object):
     # --- reductions --------------------------------------------------------
 
     def _pd_reduce(self, op, axis, skipna, numeric_only, kwargs, min_count=0):
+        if axis is None:
+            # (pandas reduces every value of the frame to one scalar: not here)
+            raise _unsupported("DataFrame.%s(axis=None)" % op)
         R.check_args("DataFrame.%s" % op, axis, kwargs, min_count)
         keep = [j for j, c in enumerate(self._pd_cols)
                 if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
@@ -423,19 +426,19 @@ class DataFrame(object):
             col = column_from(vals) if vals else Column("float64" if op != "count" else "int64", np.array([], dtype=np.float64))
         return Series._pd_new(col, labels)
 
-    def sum(self, axis=None, skipna=True, numeric_only=False, min_count=0, **kwargs):
+    def sum(self, axis=0, skipna=True, numeric_only=False, min_count=0, **kwargs):
         return self._pd_reduce("sum", axis, skipna, numeric_only, kwargs, min_count)
 
-    def mean(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def mean(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("mean", axis, skipna, numeric_only, kwargs)
 
-    def min(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def min(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("min", axis, skipna, numeric_only, kwargs)
 
-    def max(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def max(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("max", axis, skipna, numeric_only, kwargs)
 
-    def count(self, axis=None, numeric_only=False):
+    def count(self, axis=0, numeric_only=False):
         return self._pd_reduce("count", axis, True, numeric_only, {})
 
     def _pd_truth(self, op, axis, bool_only, skipna, kwargs):
@@ -498,7 +501,11 @@ class DataFrame(object):
             return X.loc_positions(self._pd_columns, key)
         if isinstance(key, tuple):
             raise _unsupported("DataFrame[tuple]")
-        p = self._pd_columns._pd_positions(key)
+        # (DatetimeIndex columns read a string label with its resolution, as .loc does: a coarser one is every
+        # column in its period, a frame even for one)
+        from ._pd_index import DatetimeIndex
+        cs = self._pd_columns
+        p = cs._pd_loc(key) if isinstance(cs, DatetimeIndex) else cs._pd_positions(key)
         return ([p], True) if not isinstance(p, list) else (p, False)
 
     def __getitem__(self, key):
