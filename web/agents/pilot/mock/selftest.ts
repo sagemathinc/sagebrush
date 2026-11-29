@@ -86,6 +86,12 @@ const local = f.messages.filter((m) => m.route === "local");
 ok(local.length >= 4, "team: the agents message each other over the local bus", f.messages.map((m) => [m.from.name, m.route]));
 ok(f.agents.filter((x) => ["coordinator", "implementer", "tester"].includes(x.name)).every((x) => x.usage.turns >= 1), "team: every member ran a turn");
 
+// an op the page signed itself: no mock "confirm on your device" step
+const before = f.approvals.length;
+const team1 = f.agents.find((x) => x.name === "tester")!;
+await settle(f.act("agent.pause", { agent: team1.id, signedBy: "page" }), 1500);
+ok(f.approvals.length === before && f.agents.find((x) => x.id === team1.id)!.state === "paused", "signedBy page: no approval step, the op applies", { before, after: f.approvals.length });
+
 // a page-signed op recorded with its receipt
 const r = await f.act("ops.record-signed", { op: "approve", subject: "helper", statement: "approve npm install", keyId: "k1", sig: "c2ln" }) as { receipt: unknown };
 ok(r.receipt && f.audit.at(-1)!.receipt?.keyId === "k1", "a page-signed op is recorded with its receipt");

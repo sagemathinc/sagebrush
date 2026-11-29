@@ -83,8 +83,10 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
   };
   const person = { kind: "person" as const, name: "you (this browser)" };
 
-  /** A person-signed op: shown as "confirm on your device", signed after a moment (the real one is a device key). */
-  const signed = (op: Approval["op"], subject: string, summary: string) => new Promise<void>((resolve) => {
+  /** A person-signed op: shown as "confirm on your device", signed after a moment (the real one is a device key). When
+   * the page signed it itself (act's { signedBy: "page" }), nothing is shown: the page records it (ops.record-signed). */
+  let byPage = false;
+  const signed = (op: Approval["op"], subject: string, summary: string) => byPage ? Promise.resolve() : new Promise<void>((resolve) => {
     const a: Approval = { id: id("ap"), op, subject, summary, state: "awaiting-device", at: now() };
     approvals.push(a); emit({ type: "approval", approval: { ...a } });
     at(700, () => { a.state = "signed"; emit({ type: "approval", approval: { ...a } }); record(person, op, subject, summary, true); resolve(); });
@@ -432,7 +434,9 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
     act(op, args = {}) {
       const f = ops[op];
       if (!f) return Promise.reject({ code: "bad_op", message: `no op ${op}` } satisfies ActError);
-      try { return Promise.resolve(f(args)).catch((e) => Promise.reject(toErr(e))); } catch (e) { return Promise.reject(toErr(e)); }
+      // (every op calls signed() before its first await, so the flag covers exactly this call)
+      byPage = args.signedBy === "page";
+      try { return Promise.resolve(f(args)).catch((e) => Promise.reject(toErr(e))); } catch (e) { return Promise.reject(toErr(e)); } finally { byPage = false; }
     },
     scenario: (name) => { try { scenario(name); } catch (e) { throw toErr(e); } },
     scenarios: SCENARIOS,

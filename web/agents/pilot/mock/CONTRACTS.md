@@ -38,7 +38,7 @@ const test = createMockFleet({ manual: true });     // tests: test.clock.advance
 
 ## Acting
 
-`fleet.act(op, args)` returns a Promise. It resolves with the op's result, or rejects with `{ code, message }`, which the UI shows as is.
+`fleet.act(op, args)` returns a Promise. It resolves with the op's result, or rejects with `{ code, message }`, which the UI shows as is. Any op marked person-signed below takes `signedBy: "page"` in its args when the page signed it with its own device key: the mock then skips its own "confirm on your device" step (the page records the op with `ops.record-signed`).
 
 | op | args | result | person-signed |
 |---|---|---|---|
