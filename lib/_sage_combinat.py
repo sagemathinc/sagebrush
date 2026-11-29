@@ -347,6 +347,27 @@ class Partition:
         return [_Z(v) for v in self._p]
 
 
+# (bytes of one level of an enumeration stack: the level's iterator and its
+# entries in the parallel lists and the result.  Measured in pyjs as peak
+# memory at depths 10^5 and 3 * 10^5: about 150 to 270 for compositions and
+# 550 for partitions, so 600)
+_STACK_LEVEL_BYTES = 600
+
+
+def _admit_depth(depth, what):
+    """Refuse an enumeration stack past a quarter of the memory figure,
+    checked every 1024 levels: its depth follows the integer n
+    (Compositions(n) is n levels deep before its first element), not an
+    input's size."""
+    if depth & 1023 == 0:
+        import _capacity
+        need = (depth + 1024) * _STACK_LEVEL_BYTES
+        limit = _capacity.heap_figure() // 4
+        if need > limit:
+            import _memguard
+            raise _memguard.memory_guard(what, need, limit, "one enumeration")
+
+
 def _partitions(n, maxp, length=None, minp=1):
     """The partitions of n with parts in [minp, maxp] (and length parts),
     in decreasing lexicographic order, by an explicit stack (one level per
@@ -383,6 +404,7 @@ def _partitions(n, maxp, length=None, minp=1):
             its.append(parts(rem, k, ln))
             rems.append(rem)
             lens.append(ln)
+            _admit_depth(len(its), "The partitions of %d (a stack %d parts deep)" % (n, len(its)))
 
 
 class Partitions:
@@ -491,6 +513,7 @@ class Compositions:
             else:
                 its.append(iter(range(1, rem + 1)))
                 rems.append(rem)
+                _admit_depth(len(its), "The compositions of %d (a stack %d parts deep)" % (n, len(its)))
 
     def list(self):
         return list(self)

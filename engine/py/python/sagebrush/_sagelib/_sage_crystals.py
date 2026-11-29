@@ -189,8 +189,20 @@ class Word:
             sage: [Word(w).is_lyndon() for w in ['', 'a', 'ab', 'ba', 'aab', 'abab']]
             [False, True, True, False, True, False]
         """
+        # (one pass, as in Duval's factorization: k is the position in the
+        # current period; a smaller letter ahead ends it, O(n))
         w = self._w
-        return bool(w) and all(w < w[i:] for i in range(1, len(w)))
+        if not w:
+            return False
+        k = 0
+        for j in range(1, len(w)):
+            if w[k] < w[j]:
+                k = 0
+            elif w[k] == w[j]:
+                k += 1
+            else:
+                return False
+        return k == 0
 
     def __str__(self):
         """The letters alone, as Sage's str(w) (repr(w) is "word: ...").
