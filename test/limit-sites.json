@@ -7347,6 +7347,11 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  },
+ "lib/_sage_expr.py :: _symbolic_sum :: return f.limit(**{vn: a}) #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a mathematical limit (the summand's value at an infinity), not a cap"
+ },
  "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage kernel (@sagebrush-sage2)",
