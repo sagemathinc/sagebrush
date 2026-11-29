@@ -113,6 +113,9 @@ k^2 ['n^2 - 6*n + 9', '2*n^2 - 10*n + 13', '3*n^2 - 12*n + 14', '4*n^2 - 12*n + 
 (1/k, k, +Infinity, +Infinity) -> 0
 (x, k, +Infinity, +Infinity) -> x
 (0, k, +Infinity, +Infinity) -> 0
+(k*x, k, -Infinity, -Infinity) -> RuntimeError indeterminate expression: infinity * f(x) encountered.
+(k/x, k, +Infinity, +Infinity) -> RuntimeError indeterminate expression: infinity * f(x) encountered.
+(k + x, k, -Infinity, -Infinity) -> -Infinity
 (k, k, -2.00000000000000, 2) -> 0
 (k, k, -2.00000000000000, 3) -> 3.0
 (k, k, -1.50000000000000, 1.50000000000000) -> 0

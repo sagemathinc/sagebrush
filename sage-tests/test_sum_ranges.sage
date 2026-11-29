@@ -43,7 +43,7 @@ for c in [(k,k,1,2500.0), (k,k,0,1e6+0.0), (1,k,0,1e6+0.0), (1,k,1,3000.0), (k^2
 # a float end summed exactly below 2^61 terms; from 2^61 terms on, Maxima's float closed form. One term at an infinity is
 # the summand's value there; a float sum of 0 is the exact 0.
 for c in [(1,k,0,2.0^61+1024), (k,k,0,2.0^61+1024), (1,k,0,2.0^62-2048), (1,k,1,2.0^62-1024),
-          (k,k,-oo,-oo), (1,k,oo,oo), (k,k,oo,oo), (k^2,k,-oo,-oo), (k^3,k,-oo,-oo), (2^k,k,-oo,-oo), (2^k,k,oo,oo), (1/k,k,oo,oo), (x,k,oo,oo), (0,k,oo,oo),
+          (k,k,-oo,-oo), (1,k,oo,oo), (k,k,oo,oo), (k^2,k,-oo,-oo), (k^3,k,-oo,-oo), (2^k,k,-oo,-oo), (2^k,k,oo,oo), (1/k,k,oo,oo), (x,k,oo,oo), (0,k,oo,oo), (x*k,k,-oo,-oo), (k/x,k,oo,oo), (x+k,k,-oo,-oo),
           (k,k,-2.0,2), (k,k,-2.0,3), (k,k,-1.5,1.5), (k-2,k,1.0,3), (k^2-4,k,-2.0,2), (k^3,k,-2.0,2), (1.0*k,k,-2,2), (k*x,k,-2.0,2), (k-1.5,k,1,2), (k,k,-2.0,2.0)]:
     try:
         r = sum(*c); print(c, '->', r)

@@ -44,7 +44,7 @@ for c in [(k,k,_sage_const_1 ,_sage_const_2500p0 ), (k,k,_sage_const_0 ,_sage_co
 # a float end summed exactly below 2^61 terms; from 2^61 terms on, Maxima's float closed form. One term at an infinity is
 # the summand's value there; a float sum of 0 is the exact 0.
 for c in [(_sage_const_1 ,k,_sage_const_0 ,_sage_const_2p0 **_sage_const_61 +_sage_const_1024 ), (k,k,_sage_const_0 ,_sage_const_2p0 **_sage_const_61 +_sage_const_1024 ), (_sage_const_1 ,k,_sage_const_0 ,_sage_const_2p0 **_sage_const_62 -_sage_const_2048 ), (_sage_const_1 ,k,_sage_const_1 ,_sage_const_2p0 **_sage_const_62 -_sage_const_1024 ),
-          (k,k,-oo,-oo), (_sage_const_1 ,k,oo,oo), (k,k,oo,oo), (k**_sage_const_2 ,k,-oo,-oo), (k**_sage_const_3 ,k,-oo,-oo), (_sage_const_2 **k,k,-oo,-oo), (_sage_const_2 **k,k,oo,oo), (_sage_const_1 /k,k,oo,oo), (x,k,oo,oo), (_sage_const_0 ,k,oo,oo),
+          (k,k,-oo,-oo), (_sage_const_1 ,k,oo,oo), (k,k,oo,oo), (k**_sage_const_2 ,k,-oo,-oo), (k**_sage_const_3 ,k,-oo,-oo), (_sage_const_2 **k,k,-oo,-oo), (_sage_const_2 **k,k,oo,oo), (_sage_const_1 /k,k,oo,oo), (x,k,oo,oo), (_sage_const_0 ,k,oo,oo), (x*k,k,-oo,-oo), (k/x,k,oo,oo), (x+k,k,-oo,-oo),
           (k,k,-_sage_const_2p0 ,_sage_const_2 ), (k,k,-_sage_const_2p0 ,_sage_const_3 ), (k,k,-_sage_const_1p5 ,_sage_const_1p5 ), (k-_sage_const_2 ,k,_sage_const_1p0 ,_sage_const_3 ), (k**_sage_const_2 -_sage_const_4 ,k,-_sage_const_2p0 ,_sage_const_2 ), (k**_sage_const_3 ,k,-_sage_const_2p0 ,_sage_const_2 ), (_sage_const_1p0 *k,k,-_sage_const_2 ,_sage_const_2 ), (k*x,k,-_sage_const_2p0 ,_sage_const_2 ), (k-_sage_const_1p5 ,k,_sage_const_1 ,_sage_const_2 ), (k,k,-_sage_const_2p0 ,_sage_const_2p0 )]:
     try:
         r = sum(*c); print(c, '->', r)

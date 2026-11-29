@@ -4149,6 +4149,18 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         Traceback (most recent call last):
         ...
         ValueError: Computation failed since Maxima requested additional constraints; using the 'assume' command before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for more details)
+
+    A float end with a whole length below 2^61 is summed exactly, the length
+    counted from the ends' exact values (Sage adds these terms one by one, and
+    doesn't finish them); from 2^61 terms on the sum is the float closed form.
+    Near 2^61 terms Sage 10.10 can answer 0 instead (sum(1, k, 0, 2.0^61),
+    sum(1, k, 1, 2^61 - 1 + 0.0), sum(k, k, 1, 2^61 + 0.0)); here those stay
+    the float closed form::
+
+        sage: symbolic_sum(1, k, 1, 2.0^60), symbolic_sum(1, k, 1, 1e17)  # sagebrush only
+        (1152921504606846976, 100000000000000000)
+        sage: symbolic_sum(1, k, 0, 2.0^61)  # sagebrush only
+        2.305843009213694e+18
     """
     r = _symbolic_sum(f, v, a, b, algorithm, hold)
     # (a float value is Maxima's float, a double: printed as RDF prints it, sum(k, k, 1.5, 3) is 4.0, and kept a
@@ -4161,6 +4173,12 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     return r
 
 
+def _sum_end_q(t):
+    """An end of a sum's range as an exact rational: a float as the double it is."""
+    import sage_all as _sa
+    return _sa.QQ(_Fraction(float(t))) if t._s[:1] in "fdh" else _sa.QQ(t)
+
+
 def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     import sage_all as _sa
     f, v = _expr(f), _expr(v)
@@ -4169,7 +4187,11 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     if str(a) == str(b) and str(a) in ("+Infinity", "-Infinity"):
         # (one term, at an infinity: the summand's value there, as Maxima's, sum(k^2, k, -oo, -oo) is +Infinity,
         # sum(2^k, k, -oo, -oo) 0, sum(1, k, oo, oo) 1)
-        return f.limit(**{vn: a})
+        r = f.limit(**{vn: a})
+        if r._names() and "Infinity" in str(r):
+            # (an infinite multiple of the other variables, as Sage refuses it: sum(x*k, k, -oo, -oo))
+            raise RuntimeError("indeterminate expression: infinity * f(x) encountered.")
+        return r
     inf = str(b) == "+Infinity"
     # the range a, a + 1, ..., up to b, as Maxima's (and Sage's): when b - a is a number, floor(b - a) + 1 terms,
     # none when it is negative (sum(1, k, 3, 1) and sum(k, k, n + 3, n) are 0, not -1 and -2*n - 3), from a itself
@@ -4182,7 +4204,12 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
             d = None  # (-oo - (-oo): no length; the constant summand is handled below)
         if d is not None and not d._names():
             try:
-                q = _sa.QQ(d) if d._s[:1] not in "fdh" else _sa.QQ(_Fraction(float(d)))
+                if not a._names() and not b._names():
+                    # (exactly, from the ends' own values: b - a in doubles is off past 2^53, sum(1, k, 1, 2.0^60)
+                    # has 2^60 terms, not 2^60 + 1)
+                    q = _sum_end_q(b) - _sum_end_q(a)
+                else:
+                    q = _sa.QQ(d) if d._s[:1] not in "fdh" else _sa.QQ(_Fraction(float(d)))
                 count, d_int = int(q.floor()) + 1, q.denominator() == 1
             except (TypeError, ValueError, OverflowError):
                 # (an irrational length, sum(k, k, 0, pi) has 4 terms; an infinite one: none when it is -oo,
