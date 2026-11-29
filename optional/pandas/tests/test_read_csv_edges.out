@@ -519,3 +519,33 @@ Index([1.0, nan], dtype='float64', name='a')
 !! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
 == wide after a float
 [1.0, nan, 1.8446744073709552e+19]
+== dtype {'a': 'float64'} on 'a,a\n' {}
+((0, 2), ['float64', 'object'], ['a', 'a.1'])
+== dtype {'a': 'str'} on 'a,a\n' {}
+((0, 2), ['str', 'object'], ['a', 'a.1'])
+== dtype {'Unnamed: 0': 'float64'} on 'a,a\n' {}
+((0, 2), ['object', 'object'], ['a', 'a.1'])
+== dtype {'a': 'float64'} on 'a,a\n1,2\n' {'nrows': 0}
+((0, 2), ['float64', 'object'], ['a', 'a.1'])
+== dtype {'a': 'str'} on 'a,a\n1,2\n' {'nrows': 0}
+((0, 2), ['str', 'object'], ['a', 'a.1'])
+== dtype {'Unnamed: 0': 'float64'} on 'a,a\n1,2\n' {'nrows': 0}
+((0, 2), ['object', 'object'], ['a', 'a.1'])
+== dtype {'a': 'float64'} on 'a,a,a.1\n' {}
+((0, 3), ['float64', 'object', 'object'], ['a', 'a.2', 'a.1'])
+== dtype {'a': 'str'} on 'a,a,a.1\n' {}
+((0, 3), ['str', 'object', 'object'], ['a', 'a.2', 'a.1'])
+== dtype {'Unnamed: 0': 'float64'} on 'a,a,a.1\n' {}
+((0, 3), ['object', 'object', 'object'], ['a', 'a.2', 'a.1'])
+== dtype {'a': 'float64'} on ',Unnamed: 0\n' {}
+((0, 2), ['object', 'object'], ['Unnamed: 0.1', 'Unnamed: 0'])
+== dtype {'a': 'str'} on ',Unnamed: 0\n' {}
+((0, 2), ['object', 'object'], ['Unnamed: 0.1', 'Unnamed: 0'])
+== dtype {'Unnamed: 0': 'float64'} on ',Unnamed: 0\n' {}
+((0, 2), ['object', 'float64'], ['Unnamed: 0.1', 'Unnamed: 0'])
+== dtype {'a': 'float64'} on 'a,a\n1,2\n' {}
+((1, 2), ['float64', 'float64'], ['a', 'a.1'])
+== dtype {'a': 'str'} on 'a,a\n1,2\n' {}
+((1, 2), ['str', 'str'], ['a', 'a.1'])
+== dtype {'Unnamed: 0': 'float64'} on 'a,a\n1,2\n' {}
+((1, 2), ['int64', 'int64'], ['a', 'a.1'])

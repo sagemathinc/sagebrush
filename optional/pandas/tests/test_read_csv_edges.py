@@ -107,3 +107,8 @@ for text in ("1\nNA\n18446744073709551615", "1\nNA\n-9223372036854775809", "NA\n
         case("wide %r %s" % (text, dt), lambda: read("a\n%s\n" % text, dtype=dt)["a"].tolist())
 # (with no dtype: pandas' str or object column, refused here, test_unsupported.py; a float's text first makes floats)
 case("wide after a float", lambda: read("a\n1.0\nNA\n18446744073709551615\n")["a"].tolist())
+
+# a dict dtype carried to a renamed column only when rows are read: pandas' frame of no rows doesn't carry it
+for text, kw in (("a,a\n", {}), ("a,a\n1,2\n", {"nrows": 0}), ("a,a,a.1\n", {}), (",Unnamed: 0\n", {}), ("a,a\n1,2\n", {})):
+    for d in ({"a": "float64"}, {"a": "str"}, {"Unnamed: 0": "float64"}):
+        case("dtype %r on %r %r" % (d, text, kw), lambda: shape_dtypes(read(text, dtype=d, **kw)))

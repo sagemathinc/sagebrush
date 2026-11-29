@@ -1287,13 +1287,14 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             raise _unsupported("usecols mixing names and positions")
     kept_labels = [labels[j] for j in keep]
 
-    def forced_for(j):
+    def forced_for(j, carry=True):
         if dtype is None:
             return None
         if isinstance(dtype, dict):
-            # (a renamed column takes its original label's dtype unless its own name has one, as pandas')
+            # (a renamed column takes its original label's dtype unless its own name has one, as pandas' when rows
+            # are read; its frame of no rows doesn't carry it)
             lab = labels[j]
-            if lab not in dtype and j in renamed:
+            if carry and lab not in dtype and j in renamed:
                 lab = renamed[j]
             if lab in dtype:
                 return _parsed_dtype(resolve_dtype(dtype[lab]))
@@ -1349,7 +1350,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         count = 0
     if count == 0:
         # (no rows: each column empty, of its forced dtype if it has one, else object, as pandas')
-        cols = [_empty_column(forced_for(j)) for j in keep]
+        cols = [_empty_column(forced_for(j, False)) for j in keep]
 
     index = default_index(count)
     if index_col is not None:
