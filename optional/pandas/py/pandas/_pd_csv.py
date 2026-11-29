@@ -558,7 +558,7 @@ class _Builder(object):
             arr = np.asarray(v)
             if np.isnan(arr).any():
                 raise ValueError("Integer column has NA values in column %d" % j)
-            if not (np.all(arr == np.floor(arr)) and np.all(np.abs(arr) < 2.0 ** 63)):
+            if not (np.all(arr == np.floor(arr)) and np.all((arr >= -2.0 ** 63) & (arr < 2.0 ** 63))):
                 raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
             return Column("int64", arr.astype(np.int64))
         if dt == "object":
@@ -922,13 +922,18 @@ def _digits(k):
     return n
 
 
-def _mangle(labels, budget):
+def _mangle(labels, budget, renamed=None):
     """The header's labels, an empty one named 'Unnamed: i' and a repeated
-    one 'x.1', 'x.2', ... as pandas does.  Every growth is preflighted
-    (daybreak3's #626 finding): the output list's slots first, then each new
-    label string before it is made and each entry of the names seen before
-    it is added; a refusal returns everything charged here.  The seen names'
-    entries are returned at the end, the output's stay (the labels are kept)."""
+    one 'x.1', 'x.2', ... as pandas 3.1's mangle_dupe_names: the named
+    columns first, then the unnamed, and a candidate already among the
+    labels skipped, so a,a,a.1 is a, a.2, a.1 and ,Unnamed: 0 is
+    Unnamed: 0.1, Unnamed: 0.  Every growth is preflighted (daybreak3's
+    #626 finding): the output list's slots first, then each new label
+    string before it is made and each entry of the names seen before it is
+    added; a refusal returns everything charged here.  The seen names'
+    entries are returned at the end, the output's stay (the labels are kept).
+    With renamed (a dict), each renamed position's label before it, charged
+    and kept: a dict dtype's entry for it is the renamed column's too."""
     charged = 0
     seen_charge = 0
     try:
@@ -936,47 +941,61 @@ def _mangle(labels, budget):
         budget.charge(c, "the column labels")
         charged += c
         out = []
-        seen = {}
-        # (every label the header itself has is reserved, as pandas 3.1's: a,a,a.1 is a, a.2, a.1, so a repeated a
-        # never takes the name of a later column)
-        c = _RAW_ENTRY * len(labels)
-        budget.charge(c, "the column labels")
-        charged += c
-        seen_charge += c
-        reserved = set(lab for lab in labels if lab != "" and lab is not None)
+        unnamed = []
         for i, lab in enumerate(labels):
             if lab == "" or lab is None:
                 c = _string_charge(9 + _digits(i))
                 budget.charge(c, "a column label")
                 charged += c
                 lab = "Unnamed: %d" % i
-            if lab in seen:
-                k = seen[lab]
-                while True:
+                unnamed.append(i)
+            out.append(lab)
+        # (the labels as they stand, with their multiplicities: pandas' `col in names`; and pandas' counts)
+        c = _RAW_ENTRY * len(out)
+        budget.charge(c, "the column labels")
+        charged += c
+        seen_charge += c
+        present = {}
+        for lab in out:
+            present[lab] = present.get(lab, 0) + 1
+        counts = {}
+        first = set(unnamed)
+        for i in [i for i in range(len(out)) if i not in first] + unnamed:
+            lab = out[i]
+            k = counts.get(lab, 0)
+            new = lab
+            if k > 0:
+                while k > 0:
+                    counts[lab] = k + 1
                     c = _string_charge(len(lab) + 1 + _digits(k))
                     budget.charge(c, "a column label")
                     charged += c
                     new = "%s.%d" % (lab, k)
-                    if new not in seen and new not in reserved:
-                        break
-                    # (a name already taken: dropped, its reference first,
-                    # then its charge; daybreak3's r2 note)
-                    new = None
-                    budget.release(c)
-                    charged -= c
-                    k += 1
+                    if new in present:
+                        k += 1
+                    else:
+                        k = counts.get(new, 0)
+                    if k > 0:
+                        # (a name already taken: dropped, its reference first,
+                        # then its charge; daybreak3's r2 note)
+                        new = None
+                        budget.release(c)
+                        charged -= c
+                if present[lab] == 1:
+                    del present[lab]
+                else:
+                    present[lab] -= 1
+                present[new] = present.get(new, 0) + 1
+                if renamed is not None:
+                    budget.charge(_RAW_ENTRY, "the column labels")
+                    charged += _RAW_ENTRY
+                    renamed[i] = lab
+                out[i] = new
+            if new not in counts:
                 budget.charge(_RAW_ENTRY, "the column labels")
                 charged += _RAW_ENTRY
                 seen_charge += _RAW_ENTRY
-                seen[lab] = k + 1
-                seen[new] = 1
-                lab = new
-            else:
-                budget.charge(_RAW_ENTRY, "the column labels")
-                charged += _RAW_ENTRY
-                seen_charge += _RAW_ENTRY
-                seen[lab] = 1
-            out.append(lab)
+            counts[new] = k + 1
     except BaseException:
         budget.release(charged)
         raise
@@ -1192,6 +1211,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
     src = _Rows(reader, skip, skip_n)
 
     # the header
+    renamed = {} if isinstance(dtype, dict) else None
     first = fline = None
     if header is not None:
         seen = 0
@@ -1205,7 +1225,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             if header and seen:
                 raise ParserError("Passed header=%d but only %d lines in file" % (header, seen))
             raise EmptyDataError("No columns to parse from file")
-        labels = list(names) if names is not None else _mangle(hdr, budget)
+        labels = list(names) if names is not None else _mangle(hdr, budget, renamed)
     else:
         first, fline = src.next_row()
         if first is None:
@@ -1240,7 +1260,10 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         if dtype is None:
             return None
         if isinstance(dtype, dict):
+            # (a renamed column takes its original label's dtype unless its own name has one, as pandas')
             lab = labels[j]
+            if lab not in dtype and j in renamed:
+                lab = renamed[j]
             if lab in dtype:
                 return _parsed_dtype(resolve_dtype(dtype[lab]))
             return None

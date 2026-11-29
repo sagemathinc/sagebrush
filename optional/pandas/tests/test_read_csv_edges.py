@@ -78,3 +78,18 @@ case("na_values padded text", lambda: read("a\n 0\n1\n", na_values=[0])["a"].tol
 case("forced float64, -0 before NA", lambda: zeros(read("a\n0\n-0\nNA\n", dtype="float64")["a"].tolist()))
 case("forced float64, -0 before a float", lambda: zeros(read("a\n-0\n1\n0.5\n", dtype="float64")["a"].tolist()))
 case("forced int64 past uint64", lambda: read("a\n18446744073709551616\n", dtype="int64"))
+
+# pandas 3.1's mangle_dupe_names: the named columns before the unnamed, so a generated 'Unnamed: i' never takes an
+# existing label; and a dict dtype's entry for a label is its renamed copies' too
+for head in (",Unnamed: 0", ",Unnamed: 0,Unnamed: 0", "Unnamed: 1,", "a,,a,Unnamed: 1", ",,Unnamed: 1,Unnamed: 0.1",
+             "a,a,a.1,a.2,a", "x.1,x,x,x.1", "Unnamed: 0,", ",a,Unnamed: 0.1,Unnamed: 0"):
+    case("header %s" % head, lambda: read(head + "\n" + ",".join(str(i) for i in range(head.count(",") + 1)) + "\n").columns.tolist())
+case("usecols beside an unnamed column", lambda: read(",Unnamed: 0\n1,2\n", usecols=["Unnamed: 0"]))
+for d in ({"a": "float64"}, {"a.1": "float64"}, {"a": "float64", "a.2": "str"}):
+    case("dtype %r on a,a,a.1" % (d,), lambda: shape_dtypes(read("a,a,a.1\n1,2,3\n", dtype=d)))
+case("dtype for an unnamed column", lambda: shape_dtypes(read(",x\n1,2\n", dtype={"Unnamed: 0": "float64"})))
+
+# int64's endpoints from a float's text
+for text in ("-9223372036854775808.0", "-9.223372036854776e18", "-9223372036854775808\n1.0", "9.223372036854776e18",
+             "-9223372036854777856.0"):
+    case("dtype int64 %r" % text, lambda: read("a\n%s\n" % text, dtype="int64")["a"].tolist())
