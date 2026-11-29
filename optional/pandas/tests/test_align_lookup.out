@@ -1211,3 +1211,49 @@ dtype: int64
 
    (a, 0)  (b, 1)
 0       1       1
+== missing-labels.reindex-none-nat
+[20, 10]
+== missing-labels.mask-none-nat
+[10]
+== missing-labels.equals-none-nan
+True
+== missing-labels.equals-none-nat
+False
+== missing-labels.equals-nan-nat
+False
+== missing-labels.reindex-none-nan
+[1]
+== missing-labels.tuple-unique
+True
+== missing-labels.tuple-get-none
+0
+== missing-labels.tuple-get-tuple
+1
+== missing-labels.tuple-nan-unique
+True
+== dict-of-dicts.none-nan
+([nan, nan], [[1, 2]], 'float64')
+== dict-of-dicts.nan-none-str
+([nan, nan, 'a'], [[1, 2, 3]], 'str')
+== dict-of-dicts.two
+([nan, 'x', nan], [[1, 2, 1], [3.0, nan, 3.0]], 'str')
+== dict-of-dicts.str-none
+(['x', nan], [[1, 2]], 'str')
+== dict-of-dicts.int-none
+([1.0, nan], [[1, 2]], 'float64')
+== columns-index.kept
+(True, 'cols', 'rows')
+== columns-index.missing-key
+(['y', 'z'], 'cols', [2], [nan])
+== columns-index.range
+([0, 1], 'r', 'RangeIndex')
+== columns-index.list
+(['x'], None)
+== object-mask.iloc-index
+[10]
+== object-mask.loc-index
+[10]
+== object-mask.bracket-index
+[10]
+== object-mask.iloc-array
+[10]

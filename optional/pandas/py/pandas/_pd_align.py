@@ -21,7 +21,7 @@ import warnings
 import numpy as np
 
 from ._pd_dtypes import STR, INTS, FLOATS, is_missing
-from ._pd_datetime import DT
+from ._pd_datetime import DT, NaT
 
 __all__ = ["check_scalar", "get_indexer", "join_outer", "union_indexes", "reindex_positions", "same_labels"]
 
@@ -109,7 +109,8 @@ def get_indexer(index, labels, rule=True):
 
 def same_labels(a, b):
     """pandas' Index.equals: the same length and equal labels, missing
-    values matching (array_equivalent; a bool equals 0 or 1)."""
+    values matching (array_equivalent: None and NaN each other, NaT only
+    NaT; a bool equals 0 or 1)."""
     if len(a) != len(b):
         return False
     av, bv = a.tolist(), b.tolist()
@@ -117,6 +118,9 @@ def same_labels(a, b):
         return True
     for x, y in zip(av, bv):
         if is_missing(x) and is_missing(y):
+            # (array_equivalent: NaT matches only NaT; None and NaN match each other)
+            if (x is NaT) != (y is NaT):
+                return False
             continue
         try:
             if not (x == y):
@@ -331,17 +335,18 @@ def _name(a, b):
 
 
 def _union_with_duplicates(lv, rv):
+    from ._pd_index import NAN_KEY as _NAN_KEY
     # (each label as many times as the side with more of it has it, in order of first appearance)
     def counts(vals):
         c = {}
         for v in vals:
-            k = ("NaN",) if is_missing(v) else v
+            k = _NAN_KEY if is_missing(v) else v
             c[k] = c.get(k, 0) + 1
         return c
     lc, rc = counts(lv), counts(rv)
     out, seen = [], set()
     for v in lv + rv:
-        k = ("NaN",) if is_missing(v) else v
+        k = _NAN_KEY if is_missing(v) else v
         if k in seen:
             continue
         seen.add(k)

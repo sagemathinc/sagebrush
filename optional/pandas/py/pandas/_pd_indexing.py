@@ -57,10 +57,25 @@ def _bool_values(key):
             return None
         return key._pd_col.tolist()
     if isinstance(key, np.ndarray):
-        return key.tolist() if str(key.dtype) == "bool" else None
+        if str(key.dtype) == "bool":
+            return key.tolist()
+        if str(key.dtype) == "object" and key.ndim == 1 and len(key):
+            # (an object array of bools only is a mask, pandas' is_bool_indexer)
+            vals = key.tolist()
+            if all(isinstance(k, (bool, np.bool_)) for k in vals):
+                return [bool(k) for k in vals]
+        return None
     if isinstance(key, Index):
-        # (a bool Index is a mask, as pandas takes it, even against bool labels)
-        return key.tolist() if key._pd_column().dtype == "bool" else None
+        # (a bool Index is a mask, as pandas takes it, even against bool labels; so is an object one of bools only,
+        # pandas' is_bool_indexer)
+        d = key._pd_column().dtype
+        if d == "bool":
+            return key.tolist()
+        if d == "object" and len(key):
+            vals = key.tolist()
+            if all(isinstance(k, (bool, np.bool_)) for k in vals):
+                return [bool(k) for k in vals]
+        return None
     if isinstance(key, list) and key and all(isinstance(k, (bool, np.bool_)) for k in key):
         return [bool(k) for k in key]
     return None
@@ -177,6 +192,12 @@ def iloc_positions(key, n, axis=0, labels=None, setting=False):
         Index, Series = _ns()
         if isinstance(key, Series):
             return _iloc_bool_series(key, n, labels, setting), False
+        if setting and isinstance(key, Index) and key._pd_column().dtype == "object":
+            # (pandas sets through numpy, which takes an object array of bools as no valid index)
+            raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or "
+                             "boolean arrays are valid indices")
+        if setting and isinstance(key, np.ndarray) and str(key.dtype) == "object":
+            raise IndexError("arrays used as indices must be of integer (or boolean) type")
         return mask_positions(key, n, what="iloc"), False
     if is_list_like(key):
         Index, Series = _ns()
