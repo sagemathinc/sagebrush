@@ -1735,6 +1735,8 @@ class Series:
             1 + 1/2*q - 1/8*q^2 + 1/16*q^3 - 5/128*q^4 + O(q^5)
             sage: R(0).sqrt(), O(q^4).sqrt()
             (0, O(q^2))
+            sage: ((1 + q)^2).sqrt(), (4*q^2).sqrt(), (1 + q).sqrt(prec=3)
+            (1 + q, 2*q, 1 + 1/2*q - 1/8*q^2 + O(q^3))
         """
         R = self._R
         if not self._c:
@@ -1747,20 +1749,42 @@ class Series:
                 raise TypeError("no conversion of this rational to integer")
             return Series(R, 0, [], self._prec // 2)
         if self._v % 2:
+            if not R._laurent:
+                raise ValueError("power series does not have a square root since it has odd valuation.")
             raise ValueError("the valuation must be even")
+        exact = self._prec is None
         c0 = self._c[0]
-        s0 = _sa().sqrt(c0) if not hasattr(c0, "sqrt") else c0.sqrt()
-        p = self._prec if self._prec is not None else (self._v + (prec or R._dp))
+        try:
+            s0 = R._base(_sa().sqrt(c0) if not hasattr(c0, "sqrt") else c0.sqrt())
+        except (TypeError, ValueError):
+            # (no root of the leading coefficient in the base: Sage's refusal)
+            raise ValueError("unable to take the square root of %s" % c0) from None
+        if exact and self._v == 0 and len(self._c) == 1:
+            # (an exact constant: its root, exactly, whatever prec, as Sage's)
+            return Series(R, 0, [s0], None)
+        if exact and prec is not None and int(prec) <= 0:
+            raise ValueError("N (=%d) must be a positive integer" % int(prec))
+        # (an exact series: to relative precision prec, or the ring's default;
+        # a finite one keeps its own, whatever prec, as Sage's)
+        p = self._prec if not exact else (self._v + (int(prec) if prec is not None else R._dp))
         rel = p - self._v
+        self._admit_terms(rel, "sqrt")
         a = self._c + [R._zero()] * rel
         b = [R._zero()] * rel
-        b[0] = R._base(s0)
+        b[0] = s0
         two_b0 = 2 * b[0]
         for n in range(1, rel):
             s = a[n]
             for k in range(1, n):
                 s = s - b[k] * b[n - k]
             b[n] = R._div(s, two_b0)
+        if exact:
+            # (Sage's exact answer: the root's terms, exactly, when only the
+            # leading one was asked for, or when their square is the series'
+            # terms below q^rel)
+            t = Series(R, self._v // 2, b, None)
+            if rel == 1 or t * t == Series(R, self._v, self._c[:max(0, rel - self._v)], None):
+                return t
         return Series(R, self._v // 2, b, self._v // 2 + rel)
 
     def reverse(self, precision=None):
