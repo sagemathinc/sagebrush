@@ -8969,6 +8969,16 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: RealNumberMP.nextabove :: return RealNumberMP(R, -((1 << p) - 1), _EMAX - p) #0": {
+  "class": "none",
+  "owner": "Sage-mode real numbers (MPFR's exponent range)",
+  "reason": "nextabove at the ends of MPFR's exponent range (the largest finite number, -oo's neighbour): Sage's values, not a cap"
+ },
+ "lib/_sage_real.py :: RealNumberMP.nextabove :: return RealNumberMP(R, 0, 0, \"+inf\") if m == (1 << p) - 1 and e == _EMAX - p else RealNumberMP(R, m + 1, e) #0": {
+  "class": "none",
+  "owner": "Sage-mode real numbers (MPFR's exponent range)",
+  "reason": "nextabove at the ends of MPFR's exponent range (the largest finite number, -oo's neighbour): Sage's values, not a cap"
+ },
  "lib/_sage_real.py :: _real_complex_pow :: if _cpow_scale(a, b) >= _CPOW_SCALE_MAX: #0": {
   "class": "2+3",
   "owner": "real/complex arithmetic",
