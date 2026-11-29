@@ -702,10 +702,27 @@ B.builtins.__pyjs_sage_displayhook__ = Obj.builtin((v: any) => Obj.callObj(B.bui
 // when there is one; otherwise the text repr is printed.  R.host is also
 // reachable from Python as __pyjs_host__(op, *args) for things like
 // interact's output routing.
+// (in IPython's order, its DisplayFormatter's: a value's _repr_*_ methods may depend on one another's effects)
 const RICH: [string, string][] = [
-  ["_repr_svg_", "image/svg+xml"], ["_repr_png_", "image/png"], ["_repr_jpeg_", "image/jpeg"], ["_repr_html_", "text/html"],
-  ["_repr_markdown_", "text/markdown"], ["_repr_latex_", "text/latex"], ["_repr_json_", "application/json"],
+  ["_repr_html_", "text/html"], ["_repr_markdown_", "text/markdown"], ["_repr_svg_", "image/svg+xml"], ["_repr_png_", "image/png"],
+  ["_repr_jpeg_", "image/jpeg"], ["_repr_latex_", "text/latex"], ["_repr_json_", "application/json"],
 ];
+/** A formatter's call, as IPython's catch_format_error makes it: an exception it raises is reported (its traceback on
+ * stderr) and that format is left out, the others still tried and the cell going on; NotImplementedError says it has
+ * no such format, quietly; anything not an Exception (KeyboardInterrupt, SystemExit) goes on up. null when left out. */
+function formatterCall(f: any): any {
+  try {
+    return Obj.callObj(f, []);
+  } catch (e) {
+    if (!Obj.isinstance(e, T.Exception)) throw e;
+    if (!Obj.isinstance(e, T.NotImplementedError)) {
+      B.stdout.flush();
+      B.stderr.write(formatException(e));
+      B.stderr.flush();
+    }
+    return null;
+  }
+}
 function base64(b: Uint8Array): string {
   let s = "";
   for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
@@ -749,7 +766,7 @@ export function mimeBundle(v: any): Record<string, string> | null {
   const meta: Record<string, unknown> = {};
   const mb = Obj.getattr(v, "_repr_mimebundle_", null);
   if (mb !== null) {
-    let r = Obj.callObj(mb, []);
+    let r = formatterCall(mb);
     if (r !== null && !(r instanceof Obj.PyDict)) {
       // (data, metadata), the metadata keyed by MIME type
       const [data, md] = O.toArray(r);
@@ -767,7 +784,7 @@ export function mimeBundle(v: any): Record<string, string> | null {
     if (mime in out) continue;
     const f = Obj.getattr(v, method, null);
     if (f === null) continue;
-    let r = Obj.callObj(f, []);
+    let r = formatterCall(f);
     // (IPython's (data, metadata) from a _repr_*_ method: the metadata is this MIME type's)
     if (r !== null && Obj.typeOf(r) === T.tuple && O.toArray(r).length === 2) {
       const [data, md] = O.toArray(r);
