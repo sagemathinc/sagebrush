@@ -35,22 +35,6 @@ def _is_scalar(v):
     return X.is_scalar_key(v) and not isinstance(v, (Index, Series, DataFrame))
 
 
-def _union(indexes):
-    """The union of differently-labelled indexes, sorted where it can be
-    (pandas' default for dict-of-Series alignment)."""
-    seen = {}
-    for idx in indexes:
-        for lab in idx.tolist():
-            if lab not in seen:
-                seen[lab] = True
-    labels = list(seen)
-    try:
-        labels = sorted(labels)
-    except TypeError:
-        pass
-    return Index(labels)
-
-
 def _common_dtype(cols):
     """The dtype of a row (or a transposed column) across columns."""
     ds = [c.dtype for c in cols]
@@ -63,6 +47,27 @@ def _common_dtype(cols):
         # float32 but with int32 float64)
         return str(np.result_type(*ds))
     return "object"
+
+
+def _category_row(cols, i):
+    """A row through category columns, as pandas' common dtype gives it: a
+    category where every column has one equal CategoricalDtype, else the
+    values in the common dtype of the categories' dtypes and the other
+    columns'."""
+    from . import _pd_category as CT
+    first = cols[0]
+    if all(isinstance(c, CT.CatColumn) and c.dtype == first.dtype for c in cols):
+        cats = first.dtype.categories.tolist()
+        codes = []
+        for c in cols:
+            k = int(c._pd_codes[i])
+            codes.append(-1 if k < 0 else cats.index(c.dtype.categories.tolist()[k]))
+        return CT.CatColumn(first.dtype, np.array(codes, dtype=first._pd_codes.dtype))
+    plain = [c.decoded() if isinstance(c, CT.CatColumn) else c for c in cols]
+    ds = [c.dtype.categories._pd_column().dtype if isinstance(c, CT.CatColumn) else c.dtype for c in cols]
+    d = ds[0] if all(x == ds[0] for x in ds) else (str(np.result_type(*ds)) if all(x in INTS or x in FLOATS for x in ds)
+                                                  else "object")
+    return _column_of(_row_values(plain, i, d), d)
 
 
 def _row_values(cols, i, dtype):
@@ -94,7 +99,7 @@ class DataFrame(object):
             labels = [] if columns is None else list(ensure_index(columns).tolist())
             idx = default_index(0) if index is None else ensure_index(index)
             cols = [column_from([float("nan")] * len(idx) if len(idx) else [], want) for _ in labels]
-            self._pd_init(cols, Index(labels) if columns is not None else _empty_columns(), idx)
+            self._pd_init(cols, Index(labels, tupleize_cols=False) if columns is not None else _empty_columns(), idx)
             return
         if isinstance(data, DataFrame):
             if index is not None or columns is not None:
@@ -104,9 +109,10 @@ class DataFrame(object):
             return
         if isinstance(data, Series):
             label = 0 if data.name is None else data.name
-            s = data if index is None else data._pd_reindex(ensure_index(index))
+            # (the Series' Index, or the one given, shared as pandas shares it)
+            s = data if index is None else data._pd_reindex(index if isinstance(index, Index) else ensure_index(index))
             col = _astype(s._pd_col, want) if want else s._pd_col.copy()
-            self._pd_init([col], Index([label]), s._pd_index.copy())
+            self._pd_init([col], Index([label], tupleize_cols=False), s._pd_index)
             if columns is not None:
                 raise _unsupported("DataFrame(Series, columns=)")
             return
@@ -157,14 +163,20 @@ class DataFrame(object):
         vals = dict(data)
         series = [v for k, v in vals.items() if k in keys and isinstance(v, Series)]
         dicts = [v for k, v in vals.items() if k in keys and isinstance(v, dict)]
+        only_dicts = bool(dicts) and not series
         if dicts:
             series = series + [Series(v) for v in dicts]
             vals = dict((k, Series(v) if isinstance(v, dict) else v) for k, v in vals.items())
         if index is not None:
-            idx = ensure_index(index)
+            idx = index if isinstance(index, Index) else ensure_index(index)
+        elif only_dicts:
+            # (pandas' union_indexes of the dicts' keys: in order of first appearance, unsorted)
+            from ._pd_align import _unique
+            idx = Index(_unique([lab for s in series for lab in s.index.tolist()]), tupleize_cols=False)
         elif series:
-            first = series[0].index
-            idx = first.copy() if all(s.index.equals(first) for s in series) else _union([s.index for s in series])
+            # (pandas' union_indexes, sorted; the first Series' Index itself where all are equal)
+            from ._pd_align import union_indexes
+            idx = union_indexes([s.index for s in series])
         else:
             lengths = [len(v) for k, v in vals.items() if k in keys and not _is_scalar(v)]
             if not lengths:
@@ -193,7 +205,8 @@ class DataFrame(object):
                 if len(col) != n:
                     raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
                 cols.append(col)
-        self._pd_init(cols, Index(keys) if keys else _empty_columns(), idx)
+        # (dict keys that are all tuples: pandas makes a MultiIndex of them, refused; columns= stays flat)
+        self._pd_init(cols, Index(keys, tupleize_cols=columns is None) if keys else _empty_columns(), idx)
 
     def _pd_from_list(self, rows, index, columns, want):
         if not rows:
@@ -461,6 +474,9 @@ class DataFrame(object):
     def _pd_row_series(self, i, cols=None):
         js = list(range(len(self._pd_cols))) if cols is None else cols
         sel = [self._pd_cols[j] for j in js]
+        from . import _pd_category as CT
+        if sel and any(isinstance(c, CT.CatColumn) for c in sel):
+            return Series._pd_new(_category_row(sel, i), self._pd_columns._pd_take(js), self._pd_index[i])
         d = _common_dtype(sel)
         return Series._pd_new(_column_of(_row_values(sel, i, d), d), self._pd_columns._pd_take(js), self._pd_index[i])
 
@@ -478,20 +494,21 @@ class DataFrame(object):
         """Columns for df[key] with a label or a list of labels."""
         X.refuse_categorical_key(key)
         if X.is_list_like(key):
-            return X.loc_positions(self._pd_columns, key)
+            return X.loc_positions(self._pd_columns, key, "columns")
         if isinstance(key, tuple):
             raise _unsupported("DataFrame[tuple]")
         p = self._pd_columns._pd_positions(key)
         return ([p], True) if not isinstance(p, list) else (p, False)
 
     def __getitem__(self, key):
+        key = X.apply_if_callable(key, self)
         if isinstance(key, DataFrame):
             raise _unsupported("DataFrame[DataFrame] (where)")
         if isinstance(key, slice):
             rows = X.getitem_slice_positions(self._pd_index, key)
             return self._pd_take_rows(rows)
         if X.is_bool_key(key):
-            return self._pd_take_rows(X.mask_positions(key, len(self), self._pd_index))
+            return self._pd_take_rows(X.mask_positions(key, len(self), self._pd_index, frame_key=True))
         cols, scalar = self._pd_col_positions(key)
         if scalar:
             return self._pd_column_series(cols[0])
@@ -672,7 +689,7 @@ class DataFrame(object):
             if name in labels:
                 raise ValueError("cannot insert %s, already exists" % (name,))
             cols = [self._pd_index._pd_column().copy()] + cols
-            columns = Index([name] + labels)
+            columns = Index([name] + labels, tupleize_cols=False)
         else:
             columns = self._pd_columns.copy()
         out = DataFrame._pd_new(cols, columns, default_index(len(self)))
@@ -869,7 +886,7 @@ class DataFrame(object):
         if index:
             sizes = [INF.index_nbytes(self._pd_index)] + sizes
             labels = ["Index"] + labels
-        return Series._pd_new(Column("int64", np.array(sizes, dtype=np.int64)), Index(labels) if index else self._pd_columns.copy())
+        return Series._pd_new(Column("int64", np.array(sizes, dtype=np.int64)), Index(labels, tupleize_cols=False) if index else self._pd_columns.copy())
 
     def info(self, verbose=None, buf=None, max_cols=None, memory_usage=None, show_counts=None):
         return INF.frame_info(self, verbose, buf, max_cols, memory_usage, show_counts)
@@ -1203,7 +1220,8 @@ class DataFrame(object):
             p = None
         if p is None:
             self._pd_cols.append(col)
-            self._pd_columns = Index(self._pd_columns.tolist() + [label]) if len(self._pd_columns) or not isinstance(self._pd_columns, RangeIndex) else Index([label])
+            self._pd_columns = Index(self._pd_columns.tolist() + [label], tupleize_cols=False) \
+                if len(self._pd_columns) or not isinstance(self._pd_columns, RangeIndex) else Index([label], tupleize_cols=False)
         elif isinstance(p, list):
             raise _unsupported("setting a duplicated column label")
         else:
@@ -1248,7 +1266,7 @@ class DataFrame(object):
             except (TypeError, ValueError):
                 cols.append(column_from(old + [v]))
         self._pd_cols = cols
-        self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
+        self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name, tupleize_cols=False)
 
     @property
     def loc(self):
@@ -1301,6 +1319,13 @@ class _FrameILoc(object):
 
     def __getitem__(self, key):
         f = self._pd_obj
+        if isinstance(key, tuple):
+            key = tuple(X.apply_if_callable(k, f) for k in key)
+        else:
+            k = X.apply_if_callable(key, f)
+            if k is not key and isinstance(k, tuple):
+                raise ValueError("Returning a tuple from a callable with iloc is not allowed.")
+            key = k
         rk, ck = _split(key)
         rows, rs = X.iloc_positions(rk, len(f))
         # (a column out of bounds says numpy's message only after a scalar row, as pandas: df.iloc[0, 5];
@@ -1324,9 +1349,10 @@ class _FrameLoc(object):
 
     def __getitem__(self, key):
         f = self._pd_obj
+        key = tuple(X.apply_if_callable(k, f) for k in key) if isinstance(key, tuple) else X.apply_if_callable(key, f)
         rk, ck = _split(key)
-        rows, rs = X.loc_positions(f._pd_index, rk)
-        cols, cs = X.loc_positions(f._pd_columns, ck)
+        rows, rs = X.loc_positions(f._pd_index, rk, read=True)
+        cols, cs = X.loc_positions(f._pd_columns, ck, "columns", read=True)
         return f._pd_select(rows, rs, cols, cs)
 
     def __setitem__(self, key, value):

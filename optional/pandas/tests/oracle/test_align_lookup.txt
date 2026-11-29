@@ -1,0 +1,1231 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== float-labels-on-range
+
+0.0    7.0
+1.0    NaN
+dtype: float64
+== float-labels-on-int
+
+4.0    2.0
+2.5    NaN
+dtype: float64
+== int-labels-on-float
+
+1    1.0
+2    NaN
+dtype: float64
+== bool-labels-on-int
+
+False    1.0
+True     2.0
+2        NaN
+dtype: float64
+== int-labels-on-bool
+
+0   NaN
+5   NaN
+dtype: float64
+== bool-labels-on-object
+
+False    1
+a        2
+dtype: int64
+== equal-labels-positional
+
+0    1
+1    2
+dtype: int64
+== column-bool-into-int
+
+    x
+0 NaN
+2 NaN
+== column-bool-into-object
+
+     x
+0  7.0
+a  NaN
+== column-float-into-bool
+
+        x
+False NaN
+True  NaN
+== column-float-into-range
+
+     x
+0  8.0
+1  NaN
+2  7.0
+== dict-frame-float-index
+
+       x
+1.0  8.0
+5.0  NaN
+== loc-range-0
+np.int64(10)
+== loc-range-0.0
+np.int64(10)
+== loc-range-False
+!! KeyError: 'False: boolean label can not be used without a boolean index'
+== loc-range-np-int8
+np.int64(10)
+== loc-range-np-False
+!! KeyError: np.False_
+== loc-range-list-0.0
+
+0    10
+dtype: int64
+== loc-range-list-0
+
+0    10
+dtype: int64
+== loc-range-list-0-1.0
+
+0    10
+1    20
+dtype: int64
+== getitem-range-False
+!! KeyError: False
+== contains-range-False
+False
+== contains-range-0
+True
+== loc-bool-0
+!! KeyError: 0
+== loc-bool-0.0
+!! KeyError: 0.0
+== loc-bool-False
+np.int64(10)
+== loc-bool-np-int8
+!! KeyError: np.int8(0)
+== loc-bool-np-False
+np.int64(10)
+== loc-bool-list-0.0
+!! KeyError: "None of [Index([0.0], dtype='float64')] are in the [index]"
+== loc-bool-list-0
+!! KeyError: "None of [Index([0], dtype='int64')] are in the [index]"
+== loc-bool-list-0-1.0
+!! KeyError: "None of [Index([0.0, 1.0], dtype='float64')] are in the [index]"
+== getitem-bool-False
+np.int64(10)
+== contains-bool-False
+True
+== contains-bool-0
+False
+== loc-object-0
+np.int64(10)
+== loc-object-0.0
+np.int64(10)
+== loc-object-False
+!! KeyError: 'False: boolean label can not be used without a boolean index'
+== loc-object-np-int8
+np.int64(10)
+== loc-object-np-False
+np.int64(10)
+== loc-object-list-0.0
+
+0    10
+dtype: int64
+== loc-object-list-0
+
+0    10
+dtype: int64
+== loc-object-list-0-1.0
+!! KeyError: '[1.0] not in index'
+== getitem-object-False
+np.int64(10)
+== contains-object-False
+True
+== contains-object-0
+True
+== loc-object-bool-0
+np.int64(10)
+== loc-object-bool-0.0
+np.int64(10)
+== loc-object-bool-False
+!! KeyError: 'False: boolean label can not be used without a boolean index'
+== loc-object-bool-np-int8
+np.int64(10)
+== loc-object-bool-np-False
+np.int64(10)
+== loc-object-bool-list-0.0
+!! KeyError: "None of [Index([0.0], dtype='float64')] are in the [index]"
+== loc-object-bool-list-0
+!! KeyError: "None of [Index([0], dtype='int64')] are in the [index]"
+== loc-object-bool-list-0-1.0
+!! KeyError: "None of [Index([0.0, 1.0], dtype='float64')] are in the [index]"
+== getitem-object-bool-False
+np.int64(10)
+== contains-object-bool-False
+True
+== contains-object-bool-0
+True
+== frame-column-False
+!! KeyError: False
+== frame-column-0.0
+
+0    1
+Name: 0, dtype: int64
+== frame-loc-column-False
+!! KeyError: 'False: boolean label can not be used without a boolean index'
+== frame-bool-columns-0
+!! KeyError: 0
+== drop-range-0.0
+
+1    2
+dtype: int64
+== drop-bool-0
+!! KeyError: '[0] not found in axis'
+== set-bool-index-1.0
+
+False    1
+True     7
+dtype: int64
+== set-bool-index-2
+
+False    1
+True     2
+2        7
+dtype: int64
+== set-range-0.0
+
+0    7
+1    2
+dtype: int64
+== set-int-np-False
+
+0        1
+1        2
+False    7
+dtype: int64
+== add-fill [0, 'x']+[1, 'y']
+
+0    1.0
+1    1.0
+x    2.0
+y    2.0
+dtype: float64
+== add [0, 'x']+[1, 'y']
+
+0   NaN
+1   NaN
+x   NaN
+y   NaN
+dtype: float64
+== eq [0, 'x']+[1, 'y']
+
+0    False
+1    False
+x    False
+y    False
+dtype: bool
+== frame [0, 'x']+[1, 'y']
+!! TypeError: '<' not supported between instances of 'str' and 'int'
+== add-fill ['x', 0]+['y', 1]
+
+0    2.0
+1    2.0
+x    1.0
+y    1.0
+dtype: float64
+== add ['x', 0]+['y', 1]
+
+0   NaN
+1   NaN
+x   NaN
+y   NaN
+dtype: float64
+== eq ['x', 0]+['y', 1]
+
+0    False
+1    False
+x    False
+y    False
+dtype: bool
+== frame ['x', 0]+['y', 1]
+!! TypeError: '<' not supported between instances of 'int' and 'str'
+== add-fill [0, 'x', nan]+[1, 'y']
+
+0      1.0
+1      1.0
+x      2.0
+y      2.0
+NaN    3.0
+dtype: float64
+== add [0, 'x', nan]+[1, 'y']
+
+0     NaN
+1     NaN
+x     NaN
+y     NaN
+NaN   NaN
+dtype: float64
+== eq [0, 'x', nan]+[1, 'y']
+
+0      False
+1      False
+x      False
+y      False
+NaN    False
+dtype: bool
+== frame [0, 'x', nan]+[1, 'y']
+!! TypeError: '<' not supported between instances of 'str' and 'int'
+== add-fill [2, 'b', 1.5]+['a', 0, True]
+
+0       2.0
+True    3.0
+1.5     3.0
+2       1.0
+a       1.0
+b       2.0
+dtype: float64
+== add [2, 'b', 1.5]+['a', 0, True]
+
+0      NaN
+True   NaN
+1.5    NaN
+2      NaN
+a      NaN
+b      NaN
+dtype: float64
+== eq [2, 'b', 1.5]+['a', 0, True]
+
+0       False
+True    False
+1.5     False
+2       False
+a       False
+b       False
+dtype: bool
+== frame [2, 'b', 1.5]+['a', 0, True]
+!! TypeError: '<' not supported between instances of 'str' and 'int'
+== add-fill ['b', 'a']+['c']
+
+a    2.0
+b    1.0
+c    1.0
+dtype: float64
+== add ['b', 'a']+['c']
+
+a   NaN
+b   NaN
+c   NaN
+dtype: float64
+== eq ['b', 'a']+['c']
+
+a    False
+b    False
+c    False
+dtype: bool
+== frame ['b', 'a']+['c']
+
+     p    q
+a  2.0  NaN
+b  1.0  NaN
+c  NaN  1.0
+== add-fill [3, 1]+[2]
+
+1    2.0
+2    1.0
+3    1.0
+dtype: float64
+== add [3, 1]+[2]
+
+1   NaN
+2   NaN
+3   NaN
+dtype: float64
+== eq [3, 1]+[2]
+
+1    False
+2    False
+3    False
+dtype: bool
+== frame [3, 1]+[2]
+
+     p    q
+1  2.0  NaN
+2  NaN  1.0
+3  1.0  NaN
+== add-fill [1, 'a']+[None, 'b']
+
+1      1.0
+a      2.0
+b      2.0
+NaN    1.0
+dtype: float64
+== add [1, 'a']+[None, 'b']
+
+1     NaN
+a     NaN
+b     NaN
+NaN   NaN
+dtype: float64
+== eq [1, 'a']+[None, 'b']
+
+1      False
+a      False
+b      False
+NaN    False
+dtype: bool
+== frame [1, 'a']+[None, 'b']
+!! TypeError: '<' not supported between instances of 'str' and 'int'
+== add-fill [True, 'a']+[0, 'b']
+
+0       1.0
+True    1.0
+a       2.0
+b       2.0
+dtype: float64
+== add [True, 'a']+[0, 'b']
+
+0      NaN
+True   NaN
+a      NaN
+b      NaN
+dtype: float64
+== eq [True, 'a']+[0, 'b']
+
+0       False
+True    False
+a       False
+b       False
+dtype: bool
+== frame [True, 'a']+[0, 'b']
+!! TypeError: '<' not supported between instances of 'str' and 'bool'
+== add-fill [1, 2]+['a']
+
+1    1.0
+2    2.0
+a    1.0
+dtype: float64
+== add [1, 2]+['a']
+
+1   NaN
+2   NaN
+a   NaN
+dtype: float64
+== eq [1, 2]+['a']
+
+1    False
+2    False
+a    False
+dtype: bool
+== frame [1, 2]+['a']
+!! TypeError: '<' not supported between instances of 'str' and 'int'
+== add-fill ['a']+[1, 2]
+
+a    1.0
+1    1.0
+2    2.0
+dtype: float64
+== add ['a']+[1, 2]
+
+a   NaN
+1   NaN
+2   NaN
+dtype: float64
+== eq ['a']+[1, 2]
+
+a    False
+1    False
+2    False
+dtype: bool
+== frame ['a']+[1, 2]
+!! TypeError: '<' not supported between instances of 'int' and 'str'
+== add-fill [1.5, 'a']+[1, 'b']
+
+1      1.0
+1.5    1.0
+a      2.0
+b      2.0
+dtype: float64
+== add [1.5, 'a']+[1, 'b']
+
+1     NaN
+1.5   NaN
+a     NaN
+b     NaN
+dtype: float64
+== eq [1.5, 'a']+[1, 'b']
+
+1      False
+1.5    False
+a      False
+b      False
+dtype: bool
+== frame [1.5, 'a']+[1, 'b']
+!! TypeError: '<' not supported between instances of 'str' and 'float'
+== add-fill [False, True]+[2]
+
+False    1.0
+True     2.0
+2        1.0
+dtype: float64
+== add [False, True]+[2]
+
+False   NaN
+True    NaN
+2       NaN
+dtype: float64
+== eq [False, True]+[2]
+
+False    False
+True     False
+2        False
+dtype: bool
+== frame [False, True]+[2]
+
+         p    q
+False  1.0  NaN
+True   2.0  NaN
+2      NaN  1.0
+== add-fill [0, 'x']+[0, 'x', 'y']
+
+0    2.0
+x    4.0
+y    3.0
+dtype: float64
+== add [0, 'x']+[0, 'x', 'y']
+
+0    2.0
+x    4.0
+y    NaN
+dtype: float64
+== eq [0, 'x']+[0, 'x', 'y']
+
+0     True
+x     True
+y    False
+dtype: bool
+== frame [0, 'x']+[0, 'x', 'y']
+!! TypeError: '<' not supported between instances of 'str' and 'int'
+== add-fill [2, 1, 'a']+[2, 1, 'a', 3]
+
+1    4.0
+2    2.0
+3    4.0
+a    6.0
+dtype: float64
+== add [2, 1, 'a']+[2, 1, 'a', 3]
+
+1    4.0
+2    2.0
+3    NaN
+a    6.0
+dtype: float64
+== eq [2, 1, 'a']+[2, 1, 'a', 3]
+
+1     True
+2     True
+3    False
+a     True
+dtype: bool
+== frame [2, 1, 'a']+[2, 1, 'a', 3]
+!! TypeError: '<' not supported between instances of 'str' and 'int'
+== add-fill [2, 1]+[3, 0]
+
+0    2.0
+1    2.0
+2    1.0
+3    1.0
+dtype: float64
+== add [2, 1]+[3, 0]
+
+0   NaN
+1   NaN
+2   NaN
+3   NaN
+dtype: float64
+== eq [2, 1]+[3, 0]
+
+0    False
+1    False
+2    False
+3    False
+dtype: bool
+== frame [2, 1]+[3, 0]
+
+     p    q
+0  NaN  2.0
+1  2.0  NaN
+2  1.0  NaN
+3  NaN  1.0
+== add-fill [nan, 1.0]+[2.0]
+
+1.0    2.0
+2.0    1.0
+NaN    1.0
+dtype: float64
+== add [nan, 1.0]+[2.0]
+
+1.0   NaN
+2.0   NaN
+NaN   NaN
+dtype: float64
+== eq [nan, 1.0]+[2.0]
+
+1.0    False
+2.0    False
+NaN    False
+dtype: bool
+== frame [nan, 1.0]+[2.0]
+
+       p    q
+1.0  2.0  NaN
+2.0  NaN  1.0
+NaN  1.0  NaN
+== add-fill [b'a', 'a']+['b']
+
+b'a'    1.0
+a       2.0
+b       1.0
+dtype: float64
+== add [b'a', 'a']+['b']
+
+b'a'   NaN
+a      NaN
+b      NaN
+dtype: float64
+== eq [b'a', 'a']+['b']
+
+b'a'    False
+a       False
+b       False
+dtype: bool
+== frame [b'a', 'a']+['b']
+!! TypeError: '<' not supported between instances of 'str' and 'bytes'
+== add-fill [0, 2]+[False, True]
+
+0       2.0
+True    2.0
+2       2.0
+dtype: float64
+== add [0, 2]+[False, True]
+
+0       2.0
+True    NaN
+2       NaN
+dtype: float64
+== eq [0, 2]+[False, True]
+
+0        True
+True    False
+2       False
+dtype: bool
+== frame [0, 2]+[False, True]
+
+        p    q
+0     1.0  1.0
+True  NaN  2.0
+2     2.0  NaN
+== add-fill [False, True]+[0, 2]
+
+False    2.0
+True     2.0
+2        2.0
+dtype: float64
+== add [False, True]+[0, 2]
+
+False    2.0
+True     NaN
+2        NaN
+dtype: float64
+== eq [False, True]+[0, 2]
+
+False     True
+True     False
+2        False
+dtype: bool
+== frame [False, True]+[0, 2]
+
+         p    q
+False  1.0  1.0
+0      1.0  1.0
+True   2.0  NaN
+2      NaN  2.0
+== add-fill [True]+[1.0, 3.0]
+
+1.0    2.0
+3.0    2.0
+dtype: float64
+== add [True]+[1.0, 3.0]
+
+1.0    2.0
+3.0    NaN
+dtype: float64
+== eq [True]+[1.0, 3.0]
+
+1.0     True
+3.0    False
+dtype: bool
+== frame [True]+[1.0, 3.0]
+
+        p    q
+True  1.0  1.0
+1.0   1.0  1.0
+3.0   NaN  2.0
+== add-fill [1.0, 2.5]+[1, 3]
+
+1.0    2.0
+2.5    2.0
+3.0    2.0
+dtype: float64
+== add [1.0, 2.5]+[1, 3]
+
+1.0    2.0
+2.5    NaN
+3.0    NaN
+dtype: float64
+== eq [1.0, 2.5]+[1, 3]
+
+1.0     True
+2.5    False
+3.0    False
+dtype: bool
+== frame [1.0, 2.5]+[1, 3]
+
+       p    q
+1.0  1.0  1.0
+2.5  2.0  NaN
+3.0  NaN  2.0
+== add-fill ['b', 1]+[1, 'b']
+
+1    3.0
+b    3.0
+dtype: float64
+== add ['b', 1]+[1, 'b']
+
+1    3.0
+b    3.0
+dtype: float64
+== eq ['b', 1]+[1, 'b']
+
+1    False
+b    False
+dtype: bool
+== frame ['b', 1]+[1, 'b']
+!! TypeError: '<' not supported between instances of 'int' and 'str'
+== add-fill ['b', 1]+[]
+
+1    2.0
+b    1.0
+dtype: float64
+== add ['b', 1]+[]
+
+1   NaN
+b   NaN
+dtype: float64
+== eq ['b', 1]+[]
+
+1    False
+b    False
+dtype: bool
+== frame ['b', 1]+[]
+!! TypeError: '<' not supported between instances of 'int' and 'str'
+== finding-11
+
+0    7.0
+1    4.0
+x    8.0
+y    3.0
+dtype: float64
+== ranges RangeIndex(start=0, stop=3, step=1)+RangeIndex(start=2, stop=5, step=1)
+RangeIndex(start=0, stop=5, step=1)
+== frame ranges RangeIndex(start=0, stop=3, step=1)+RangeIndex(start=2, stop=5, step=1)
+RangeIndex(start=0, stop=5, step=1)
+== ranges RangeIndex(start=0, stop=3, step=1)+RangeIndex(start=5, stop=8, step=1)
+Index([0, 1, 2, 5, 6, 7], dtype='int64')
+== frame ranges RangeIndex(start=0, stop=3, step=1)+RangeIndex(start=5, stop=8, step=1)
+Index([0, 1, 2, 5, 6, 7], dtype='int64')
+== ranges RangeIndex(start=0, stop=3, step=1)+Index([2, 1, 0], dtype='int64')
+RangeIndex(start=0, stop=3, step=1)
+== frame ranges RangeIndex(start=0, stop=3, step=1)+Index([2, 1, 0], dtype='int64')
+RangeIndex(start=0, stop=3, step=1)
+== ranges Index([2, 1, 0], dtype='int64')+RangeIndex(start=0, stop=3, step=1)
+Index([0, 1, 2], dtype='int64')
+== frame ranges Index([2, 1, 0], dtype='int64')+RangeIndex(start=0, stop=3, step=1)
+Index([0, 1, 2], dtype='int64')
+== ranges RangeIndex(start=0, stop=6, step=2)+RangeIndex(start=1, stop=7, step=2)
+RangeIndex(start=0, stop=6, step=1)
+== frame ranges RangeIndex(start=0, stop=6, step=2)+RangeIndex(start=1, stop=7, step=2)
+RangeIndex(start=0, stop=6, step=1)
+== ranges RangeIndex(start=0, stop=3, step=1)+Index([3, 4], dtype='int64')
+RangeIndex(start=0, stop=5, step=1)
+== frame ranges RangeIndex(start=0, stop=3, step=1)+Index([3, 4], dtype='int64')
+RangeIndex(start=0, stop=5, step=1)
+== ranges Index([3, 4], dtype='int64')+RangeIndex(start=0, stop=3, step=1)
+Index([0, 1, 2, 3, 4], dtype='int64')
+== frame ranges Index([3, 4], dtype='int64')+RangeIndex(start=0, stop=3, step=1)
+Index([0, 1, 2, 3, 4], dtype='int64')
+== ranges RangeIndex(start=0, stop=3, step=1)+Index([1.0], dtype='float64')
+RangeIndex(start=0, stop=3, step=1)
+== frame ranges RangeIndex(start=0, stop=3, step=1)+Index([1.0], dtype='float64')
+Index([0.0, 1.0, 2.0], dtype='float64')
+== ranges Index([1.0], dtype='float64')+RangeIndex(start=0, stop=3, step=1)
+Index([0.0, 1.0, 2.0], dtype='float64')
+== frame ranges Index([1.0], dtype='float64')+RangeIndex(start=0, stop=3, step=1)
+Index([0.0, 1.0, 2.0], dtype='float64')
+== ranges RangeIndex(start=0, stop=2, step=1)+RangeIndex(start=0, stop=0, step=1)
+RangeIndex(start=0, stop=2, step=1)
+== frame ranges RangeIndex(start=0, stop=2, step=1)+RangeIndex(start=0, stop=0, step=1)
+RangeIndex(start=0, stop=2, step=1)
+== ranges RangeIndex(start=0, stop=0, step=1)+Index([2, 1], dtype='int64')
+RangeIndex(start=1, stop=3, step=1)
+== frame ranges RangeIndex(start=0, stop=0, step=1)+Index([2, 1], dtype='int64')
+Index([2, 1], dtype='int64')
+== ranges Index([0, 1], dtype='int64')+RangeIndex(start=0, stop=3, step=1)
+Index([0, 1, 2], dtype='int64')
+== frame ranges Index([0, 1], dtype='int64')+RangeIndex(start=0, stop=3, step=1)
+Index([0, 1, 2], dtype='int64')
+== ranges RangeIndex(start=0, stop=3, step=1)+Index(['a'], dtype='str')
+Index([0, 1, 2, 'a'], dtype='object')
+== frame ranges RangeIndex(start=0, stop=3, step=1)+Index(['a'], dtype='str')
+Index([0, 1, 2, 'a'], dtype='object')
+== ranges RangeIndex(start=0, stop=3, step=1)+RangeIndex(start=1, stop=3, step=1)
+RangeIndex(start=0, stop=3, step=1)
+== frame ranges RangeIndex(start=0, stop=3, step=1)+RangeIndex(start=1, stop=3, step=1)
+RangeIndex(start=0, stop=3, step=1)
+== ranges Index(['b', 1], dtype='object')+Index([], dtype='object')
+Index([1, 'b'], dtype='object')
+== frame ranges Index(['b', 1], dtype='object')+Index([], dtype='object')
+!! TypeError: '<' not supported between instances of 'int' and 'str'
+== names-left
+'p'
+== names-right
+'q'
+== names-unnamed-right
+'p'
+== names-empty-left
+'q'
+== frame-arith-mixed-rows
+
+    v
+0 NaN
+1 NaN
+x NaN
+== dicts-first-appearance
+
+     a    b
+y  1.0  NaN
+x  2.0  4.0
+z  NaN  3.0
+== dup-reindex
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dup-equal-axis
+
+0    4
+1    7
+1    9
+dtype: int64
+== dup-equal-index
+
+0    4
+1    7
+1    9
+dtype: int64
+== dup-reordered
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dup-frame-index
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dup-frame-union
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dup-column
+!! ValueError: cannot reindex on an axis with duplicate labels
+== int8-reordered
+
+b    9
+a    4
+dtype: int8
+== int8-frame
+
+c    int8
+dtype: object
+== int8-column
+
+x    int8
+dtype: object
+== int8-missing
+
+b    9.0
+z    NaN
+dtype: float64
+== int8-arith
+
+a     5
+b    10
+dtype: int8
+== object-reordered
+dtype('O')
+== object-missing
+
+1      2
+5    NaN
+dtype: object
+== bool-missing
+
+1    False
+5      NaN
+dtype: object
+== float32-missing
+
+1    2.0
+5    NaN
+dtype: float32
+== uint8-missing
+
+1    2.0
+5    NaN
+dtype: float64
+== str-all-missing
+
+5    NaN
+dtype: str
+== mask-loc-aligned
+
+b    20
+dtype: int64
+== mask-getitem-aligned
+
+b    20
+dtype: int64
+== mask-unalignable
+!! IndexingError: Unalignable boolean Series provided as indexer (index of the boolean Series and of the indexed object do not match).
+== mask-extra-labels
+
+b    20
+dtype: int64
+== mask-short
+!! IndexingError: Unalignable boolean Series provided as indexer (index of the boolean Series and of the indexed object do not match).
+== mask-nan-labels
+
+NaN    1
+dtype: int64
+== mask-nan-float
+
+0.0    1
+dtype: int64
+== mask-equal-bool-labels
+
+0    1
+dtype: int64
+== mask-frame-getitem
+(   a
+y  2, [('UserWarning', 'Boolean Series key will be reindexed to match DataFrame index.')])
+== mask-frame-loc
+(   a
+y  2, [])
+== mask-frame-loc-column
+
+y    2
+Name: a, dtype: int64
+== iloc [0.9]
+
+0    7
+dtype: int64
+== iloc [1.0]
+
+1    8
+dtype: int64
+== iloc [0.5, 1.7]
+
+0    7
+1    8
+dtype: int64
+== iloc array([0.9])
+
+0    7
+dtype: int64
+== iloc [True, 0]
+
+1    8
+0    7
+dtype: int64
+== iloc [np.float64(1.2)]
+
+1    8
+dtype: int64
+== iloc [-0.5]
+
+0    7
+dtype: int64
+== iloc [1.9999]
+
+1    8
+dtype: int64
+== iloc [2.5]
+!! IndexError: positional indexers are out-of-bounds
+== iloc [-1.5]
+
+1    8
+dtype: int64
+== iloc [-2.5]
+
+0    7
+dtype: int64
+== iloc [np.int8(1)]
+
+1    8
+dtype: int64
+== iloc [0, 1.5]
+
+0    7
+1    8
+dtype: int64
+== iloc ['1']
+
+1    8
+dtype: int64
+== iloc ['a']
+!! ValueError: invalid literal for int() with base 10: np.str_('a')
+== iloc [0, 'a']
+!! ValueError: invalid literal for int() with base 10: np.str_('a')
+== iloc [nan]
+!! IndexError: positional indexers are out-of-bounds
+== iloc [1.5, nan]
+!! IndexError: positional indexers are out-of-bounds
+== iloc [1e+20]
+!! IndexError: positional indexers are out-of-bounds
+== iloc-frame-floats
+
+   a
+0  1
+== iloc-frame-column-floats
+
+   a
+0  1
+1  2
+== iloc-index-floats
+
+0    7
+dtype: int64
+== callable-loc
+
+0    7
+dtype: int64
+== callable-iloc
+
+1    8
+dtype: int64
+== callable-getitem
+
+1    8
+dtype: int64
+== callable-loc-scalar
+np.int64(8)
+== callable-iloc-scalar
+np.int64(8)
+== callable-iloc-tuple
+!! ValueError: Returning a tuple from a callable with iloc is not allowed.
+== callable-frame-getitem
+
+0    3
+1    4
+Name: b, dtype: int64
+== callable-frame-loc
+
+   a  b
+1  2  4
+== callable-frame-loc-tuple
+
+   b
+0  3
+== callable-frame-iloc
+
+   a  b
+1  2  4
+== callable-frame-iloc-tuple
+np.int64(3)
+== callable-frame-iloc-returns-tuple
+!! ValueError: Returning a tuple from a callable with iloc is not allowed.
+== row-category
+
+x    a
+Name: 0, dtype: category
+Categories (2, str): ['a', 'b']
+== row-category-cats
+['a', 'b']
+== row-category-loc
+
+x    b
+Name: 1, dtype: category
+Categories (2, str): ['a', 'b']
+== row-two-same
+
+x    a
+y    a
+Name: 0, dtype: category
+Categories (2, str): ['a', 'b']
+== row-two-other
+
+x    a
+y    a
+Name: 0, dtype: str
+== row-ordered
+
+x    a
+y    a
+Name: 0, dtype: str
+== row-with-int
+
+x    a
+y    1
+Name: 0, dtype: object
+== row-with-str
+
+x    a
+y    a
+Name: 0, dtype: str
+== row-int-categories
+
+x    2
+Name: 1, dtype: category
+Categories (2, int64): [1, 2]
+== row-missing
+
+x    NaN
+Name: 1, dtype: category
+Categories (1, str): ['a']
+== row-reordered-categories
+
+x    b
+y    b
+Name: 1, dtype: category
+Categories (2, str): ['a', 'b']
+== range iloc[1:2]
+'RangeIndex(start=12, stop=14, step=2)'
+== range iloc[[1]]
+'RangeIndex(start=12, stop=14, step=2)'
+== range iloc[1:3]
+'RangeIndex(start=12, stop=16, step=2)'
+== range iloc[::2]
+'RangeIndex(start=10, stop=16, step=4)'
+== range iloc[::-1]
+'RangeIndex(start=14, stop=8, step=-2)'
+== range iloc[::-2]
+'RangeIndex(start=14, stop=8, step=-4)'
+== range head(1)
+'RangeIndex(start=10, stop=12, step=2)'
+== range tail(1)
+'RangeIndex(start=14, stop=16, step=2)'
+== range loc[12:12]
+'RangeIndex(start=12, stop=14, step=2)'
+== range loc[20:30]
+'RangeIndex(start=16, stop=16, step=2)'
+== range iloc[[2,0]]
+'RangeIndex(start=14, stop=6, step=-4)'
+== range iloc[[0,2]]
+'RangeIndex(start=10, stop=18, step=4)'
+== range iloc[[0,0]]
+"Index([10, 10], dtype='int64')"
+== range iloc[2:1]
+'RangeIndex(start=14, stop=12, step=2)'
+== range iloc[5:9]
+'RangeIndex(start=16, stop=16, step=2)'
+== range iloc[[]]
+'RangeIndex(start=0, stop=0, step=1)'
+== range mask
+'RangeIndex(start=12, stop=16, step=2)'
+== range mask-one
+'RangeIndex(start=14, stop=16, step=2)'
+== range [1:2]
+'RangeIndex(start=12, stop=14, step=2)'
+== range iloc[-1:]
+'RangeIndex(start=14, stop=16, step=2)'
+== range frame iloc[1:2]
+'RangeIndex(start=12, stop=14, step=2)'
+== range frame iloc[::2]
+'RangeIndex(start=10, stop=16, step=4)'
+== keyerror loc
+!! KeyError: "None of [Index(['b'], dtype='str')] are in the [index]"
+== keyerror getitem
+!! KeyError: "None of [Index(['b'], dtype='str')] are in the [index]"
+== keyerror frame-columns
+!! KeyError: "None of [Index(['z'], dtype='str')] are in the [columns]"
+== keyerror frame-loc-columns
+!! KeyError: "None of [Index(['z'], dtype='str')] are in the [columns]"
+== keyerror frame-loc-rows
+!! KeyError: "None of [Index(['z'], dtype='str')] are in the [index]"
+== keyerror partial
+!! KeyError: "['z'] not in index"
+== keyerror mixed
+!! KeyError: "None of [Index(['b', 'c', 1], dtype='object')] are in the [index]"
+== keyerror ints
+!! KeyError: "None of [Index([1, 2], dtype='int64')] are in the [index]"
+== keyerror array
+!! KeyError: "None of [Index(['b'], dtype='str')] are in the [index]"
+== keyerror named-index
+!! KeyError: "None of [Index(['b'], dtype='str', name='q')] are in the [index]"
+== keyerror series
+!! KeyError: "None of [Index(['b'], dtype='str')] are in the [index]"
+== keyerror nan
+!! KeyError: "None of [Index([nan], dtype='float64')] are in the [index]"
+== keyerror range
+!! KeyError: "None of [Index([0, 1], dtype='int64')] are in the [index]"
+== keyerror float
+!! KeyError: "None of [Index([1.5], dtype='float64')] are in the [index]"
+== keyerror none
+!! KeyError: "None of [Index([None], dtype='object')] are in the [index]"
+== keyerror partial-repeated
+!! KeyError: "['b', 1] not in index"
+== keyerror partial-float
+!! KeyError: '[1.0] not in index'
+== keyerror bool-index
+!! KeyError: "None of [Index([0.0, 1.0], dtype='float64')] are in the [index]"
+== shared-dict-of-series
+(True, 'after')
+== shared-series
+True
+== shared-frame-of-series
+True
+== shared-two-same
+True
+== shared-two-equal
+True
+== shared-index-given
+True
+== shared-series-index-given
+True
+== shared-with-list
+True
+== not-shared-copy
+False
+== reindexed-name
+None
+== flat-tuple-index-series
+
+(a, 0)    1
+dtype: int64
+== flat-tuple-index-frame
+
+        (b, 1)
+(a, 0)       1
+== flat-tuple-index-lookup
+
+(b, 1)    2
+dtype: int64
+== flat-tuple-column-empty-frame
+
+   (a, 0)
+0       1
+== flat-tuple-column-added
+
+   (a, 0)  (b, 1)
+0       1       1

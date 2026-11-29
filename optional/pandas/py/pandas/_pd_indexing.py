@@ -12,12 +12,30 @@ key selected one item (so the result drops that axis).
 """
 
 import bisect
+import warnings
 
 import numpy as np
 
 from ._pd_dtypes import is_missing
 
 __all__ = ["is_list_like", "is_bool_key", "iloc_positions", "loc_positions", "getitem_slice_positions"]
+
+
+class Run(list):
+    """A slice's positions: a list, which also keeps the range they came
+    from (a RangeIndex slices itself by it, as pandas' _getitem_slice)."""
+
+    __slots__ = ("_pd_range",)
+
+    def __init__(self, r):
+        list.__init__(self, r)
+        self._pd_range = r
+
+
+def apply_if_callable(key, obj):
+    """pandas' com.apply_if_callable: a callable key is called with the
+    object first."""
+    return key(obj) if callable(key) else key
 
 
 def _ns():
@@ -49,11 +67,25 @@ def is_bool_key(key):
     return _bool_values(key) is not None
 
 
-def mask_positions(key, n, index=None, what="Item"):
-    """The positions a bool mask selects; a Series mask must have index."""
+def mask_positions(key, n, index=None, what="Item", frame_key=False):
+    """The positions a bool mask selects; a Series mask with other labels is
+    aligned on index first (pandas' check_bool_indexer: IndexingError where
+    one of index's labels isn't among the mask's; df[mask] warns)."""
     Index, Series = _ns()
     if isinstance(key, Series) and index is not None and not key.index.equals(index):
-        raise NotImplementedError("pandas: a boolean Series indexer with a different index is not in Sagebrush's pandas 0.x subset")
+        if not key.index.is_unique:
+            raise NotImplementedError("pandas: a boolean Series indexer with a different, repeated index is not in "
+                                      "Sagebrush's pandas 0.x subset")
+        if frame_key:
+            warnings.warn("Boolean Series key will be reindexed to match DataFrame index.", UserWarning, stacklevel=3)
+        from ._pd_align import get_indexer
+        hits = get_indexer(key.index, index)
+        if any(h == -1 for h in hits):
+            from .errors import IndexingError
+            raise IndexingError("Unalignable boolean Series provided as indexer (index of the boolean Series and of "
+                                "the indexed object do not match).")
+        vals = key._pd_col.tolist()
+        return [i for i, h in enumerate(hits) if vals[h]]
     vals = _bool_values(key)
     if len(vals) != n:
         if isinstance(key, Series) or what == "Item":
@@ -92,7 +124,7 @@ def iloc_positions(key, n, axis=0):
             if part is not None and not _is_int(part):
                 raise TypeError("cannot do positional indexing on RangeIndex with these indexers [%s] of type %s"
                                 % (part, type(part).__name__))
-        return list(range(*key.indices(n))), False
+        return Run(range(*key.indices(n))), False
     if is_bool_key(key):
         Index, Series = _ns()
         if isinstance(key, Series):
@@ -101,33 +133,86 @@ def iloc_positions(key, n, axis=0):
     if is_list_like(key):
         Index, Series = _ns()
         vals = key.tolist() if isinstance(key, (np.ndarray, Index, Series)) else list(key)
+        ints = _positions_of(vals)
         out = []
-        for k in vals:
-            if not _is_int(k):
-                raise IndexError(".iloc requires numeric indexers, got %r" % (vals,))
-            k = int(k)
-            if k < -n or k >= n:
+        for k in ints:
+            if k is None or k < -n or k >= n:
                 raise IndexError("positional indexers are out-of-bounds")
             out.append(k % n if k < 0 else k)
         return out, False
     raise TypeError("Cannot index by location index with a non-integer key")
 
 
-def _label_list(index, labels):
+def _positions_of(vals):
+    """A list of positions as pandas' take casts it to intp: floats
+    truncated toward 0 (NaN, infinities and floats past int64 with numpy's
+    cast warning, then out of bounds: None), bools as 0 and 1, strings parsed
+    as ints (all values then strings, numpy's str array)."""
+    if any(isinstance(k, str) for k in vals):
+        out = []
+        for k in vals:
+            t = k if isinstance(k, str) else str(k)
+            try:
+                out.append(int(t))
+            except ValueError:
+                raise ValueError("invalid literal for int() with base 10: np.str_(%r)" % (t,)) from None
+        return out
+    out = []
+    bad = False
+    for k in vals:
+        if isinstance(k, (bool, np.bool_)) or _is_int(k):
+            out.append(int(k))
+        elif isinstance(k, (float, np.floating)):
+            f = float(k)
+            if f != f or f in (float("inf"), float("-inf")) or not -2.0 ** 63 <= f < 2.0 ** 63:
+                bad = True
+                out.append(None)
+            else:
+                out.append(int(f))
+        else:
+            raise IndexError(".iloc requires numeric indexers, got %r" % (vals,))
+    if bad:
+        warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=4)
+    return out
+
+
+def _key_index(key, labels):
+    # (the key as pandas' message shows it: an Index as given, a Series' values with its name, else an Index of them)
+    Index, Series = _ns()
+    if isinstance(key, Index):
+        return key
+    if isinstance(key, Series):
+        return Index(key._pd_col, name=key.name)
+    return Index(list(labels), tupleize_cols=False)
+
+
+def _label_list(index, labels, key=None, axis_name="index"):
+    """The positions of a list of labels (pandas' get_indexer rules: no bool
+    label matches a numeric index); KeyError for missing ones, with pandas'
+    messages."""
+    from ._pd_align import get_indexer
+    Index, Series = _ns()
+    hits = get_indexer(index, key if isinstance(key, Index) else labels)
     out = []
     missing = []
-    for lab in labels:
-        try:
-            p = index._pd_positions(lab)
-        except KeyError:
-            missing.append(lab)
-            continue
+    for k, p in enumerate(hits):
         if isinstance(p, list):
             out.extend(p)
+        elif p == -1:
+            missing.append(k)
         else:
             out.append(p)
     if missing:
-        raise KeyError("%r not in index" % (missing,))
+        shown = _key_index(labels if key is None else key, labels)
+        if len(missing) == len(hits):
+            raise KeyError("None of [%r] are in the [%s]" % (shown, axis_name))
+        conv = shown.tolist()
+        not_found = []
+        for k in missing:
+            v = conv[k]
+            if not any(v is w or v == w or (missing_value(v) and missing_value(w)) for w in not_found):
+                not_found.append(v)
+        raise KeyError("%r not in index" % (not_found,))
     return out
 
 
@@ -173,11 +258,13 @@ def label_slice_positions(index, key):
         raise NotImplementedError("pandas: a label slice with a step is not in Sagebrush's pandas 0.x subset")
     start = 0 if key.start is None else _slice_bound(index, key.start, "left")
     stop = len(index) if key.stop is None else _slice_bound(index, key.stop, "right")
-    return list(range(start, max(start, stop)))
+    return Run(range(start, stop))
 
 
-def loc_positions(index, key):
-    """Positions for .loc[key] on an axis with this index."""
+def loc_positions(index, key, axis_name="index", read=False):
+    """Positions for .loc[key] on an axis with this index (axis_name for
+    pandas' KeyError of labels none of which it has; read: a .loc read,
+    which refuses a Python bool label on a non-bool index as pandas does)."""
     Index, Series = _ns()
     refuse_categorical_key(key)
     if isinstance(key, slice):
@@ -186,10 +273,13 @@ def loc_positions(index, key):
         return mask_positions(key, len(index), index, what="loc"), False
     if is_list_like(key):
         vals = key.tolist() if isinstance(key, (np.ndarray, Index, Series)) else list(key)
-        return _label_list(index, vals), False
+        return _label_list(index, vals, key, axis_name), False
     if isinstance(key, tuple):
         raise NotImplementedError("pandas: a tuple label is not in Sagebrush's pandas 0.x subset")
-    p = index._pd_positions(key)
+    if read and isinstance(key, bool) and index._pd_column().dtype != "bool":
+        raise KeyError("%s: boolean label can not be used without a boolean index" % (key,))
+    # (setting through a bool index matches a number equal to 0 or 1, as pandas' setitem does; reads don't)
+    p = index._pd_lookup(key) if not read and index._pd_column().dtype == "bool" else index._pd_positions(key)
     if isinstance(p, list):
         return p, False
     return [p], True
@@ -200,7 +290,7 @@ def getitem_slice_positions(index, key):
     float64 index too (pandas 3); by label otherwise."""
     parts = [x for x in (key.start, key.stop, key.step) if x is not None]
     if all(_is_int(x) for x in parts):
-        return list(range(*key.indices(len(index))))
+        return Run(range(*key.indices(len(index))))
     return label_slice_positions(index, key)
 
 
@@ -213,3 +303,6 @@ def is_scalar_key(key):
 
 def missing(v):
     return is_missing(v)
+
+
+missing_value = missing

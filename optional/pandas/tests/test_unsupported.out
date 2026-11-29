@@ -394,6 +394,16 @@
 !! NotImplementedError: pandas: a tuple label is not in Sagebrush's pandas 0.x subset
 == param.loc-step-slice
 !! NotImplementedError: pandas: a label slice with a step is not in Sagebrush's pandas 0.x subset
+== align.index-of-tuples
+!! NotImplementedError: pandas.Index of tuples (pandas makes a MultiIndex) is not in Sagebrush's pandas 0.x subset
+== align.series-dict-tuple-keys
+!! NotImplementedError: pandas.Index of tuples (pandas makes a MultiIndex) is not in Sagebrush's pandas 0.x subset
+== align.frame-dict-tuple-keys
+!! NotImplementedError: pandas.Index of tuples (pandas makes a MultiIndex) is not in Sagebrush's pandas 0.x subset
+== align.sort-tuples-among-labels
+!! NotImplementedError: pandas: sorting labels that mix tuples with other values (pandas' lexsort of tuples) is not in Sagebrush's pandas 0.x subset
+== align.mask-repeated-labels
+!! NotImplementedError: pandas: a boolean Series indexer with a different, repeated index is not in Sagebrush's pandas 0.x subset
 == csv.sep-regex
 !! NotImplementedError: pandas.read_csv(sep='\\s+' (only a one-character separator)) is not in Sagebrush's pandas 0.x subset
 == csv.sep-none

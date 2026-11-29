@@ -1,0 +1,248 @@
+# Label lookup and alignment as pandas 3.1.0 does them (B115): which labels
+# match (an integral float matches an int label, a bool never matches a
+# numeric index), the order of aligned labels (mixed labels sorted numbers
+# first), duplicates, boolean Series masks, positional lists of floats,
+# callable keys, a category row, RangeIndex slices, pandas' KeyError messages
+# and the constructors' shared Index.
+import warnings
+import numpy as np
+import pandas as pd
+from _cases import case
+
+
+def warned(fn):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        out = fn()
+    return out, [(x.category.__name__, str(x.message)) for x in w]
+
+
+def S(labels, values=None, **kw):
+    return pd.Series(list(range(1, len(labels) + 1)) if values is None else values, index=labels, **kw)
+
+
+# --- which labels match ------------------------------------------------------
+case("float-labels-on-range", lambda: pd.Series(pd.Series([7]), index=[0.0, 1.0]))
+case("float-labels-on-int", lambda: pd.Series(S([3, 4]), index=[4.0, 2.5]))
+case("int-labels-on-float", lambda: pd.Series(S([1.0, 2.5]), index=[1, 2]))
+case("bool-labels-on-int", lambda: pd.Series(S([0, 1]), index=[False, True, 2]))
+case("int-labels-on-bool", lambda: pd.Series(S([False, True]), index=[0, 5]))
+case("bool-labels-on-object", lambda: pd.Series(S([0, "a"]), index=[False, "a"]))
+case("equal-labels-positional", lambda: pd.Series(S([False, True]), index=[0, 1]))
+
+
+def set_column(index, value):
+    d = pd.DataFrame(index=index)
+    d["x"] = value
+    return d
+
+
+case("column-bool-into-int", lambda: set_column([0, 2], pd.Series([7], index=[False])))
+case("column-bool-into-object", lambda: set_column(pd.Index([0, "a"]), pd.Series([7], index=[False])))
+case("column-float-into-bool", lambda: set_column([False, True], pd.Series([7, 8], index=[1.0, 0])))
+case("column-float-into-range", lambda: set_column(pd.RangeIndex(3), pd.Series([7, 8], index=[2.0, 0.0])))
+case("dict-frame-float-index", lambda: pd.DataFrame({"x": pd.Series([7, 8])}, index=[1.0, 5.0]))
+
+s2 = pd.Series([10, 20])
+sb = pd.Series([10, 20], index=[False, True])
+so = pd.Series([10, 20], index=[0, "a"])
+sob = pd.Series([10, 20], index=pd.Index([False, True], dtype=object))
+for nm, ser in [("range", s2), ("bool", sb), ("object", so), ("object-bool", sob)]:
+    for kname, key in [("0", 0), ("0.0", 0.0), ("False", False), ("np-int8", np.int8(0)), ("np-False", np.False_),
+                       ("list-0.0", [0.0]), ("list-0", [0]), ("list-0-1.0", [0, 1.0])]:
+        case("loc-%s-%s" % (nm, kname), lambda: ser.loc[key])
+    case("getitem-%s-False" % nm, lambda: ser[False])
+    case("contains-%s-False" % nm, lambda: False in ser)
+    case("contains-%s-0" % nm, lambda: 0 in ser)
+case("frame-column-False", lambda: pd.DataFrame({0: [1], 1: [2]})[False])
+case("frame-column-0.0", lambda: pd.DataFrame({0: [1], 1: [2]})[0.0])
+case("frame-loc-column-False", lambda: pd.DataFrame({0: [1], 1: [2]}).loc[:, False])
+case("frame-bool-columns-0", lambda: pd.DataFrame({False: [1], True: [2]})[0])
+case("drop-range-0.0", lambda: pd.Series([1, 2]).drop([0.0]))
+case("drop-bool-0", lambda: sb.drop(0))
+
+
+def set_label(index, key):
+    s = pd.Series([1, 2], index=index)
+    s.loc[key] = 7
+    return s
+
+
+case("set-bool-index-1.0", lambda: set_label([False, True], 1.0))
+case("set-bool-index-2", lambda: set_label([False, True], 2))
+case("set-range-0.0", lambda: set_label(None, 0.0))
+case("set-int-np-False", lambda: set_label([0, 1], np.False_))
+
+# --- the order of aligned labels ----------------------------------------------
+pairs = [([0, "x"], [1, "y"]), (["x", 0], ["y", 1]), ([0, "x", np.nan], [1, "y"]), ([2, "b", 1.5], ["a", 0, True]),
+         (["b", "a"], ["c"]), ([3, 1], [2]), ([1, "a"], [None, "b"]), ([True, "a"], [0, "b"]), ([1, 2], ["a"]),
+         (["a"], [1, 2]), ([1.5, "a"], [1, "b"]), ([False, True], [2]), ([0, "x"], [0, "x", "y"]),
+         ([2, 1, "a"], [2, 1, "a", 3]), ([2, 1], [3, 0]), ([np.nan, 1.0], [2.0]), ([b"a", "a"], ["b"]),
+         ([0, 2], [False, True]), ([False, True], [0, 2]), ([True], [1.0, 3.0]), ([1.0, 2.5], [1, 3]),
+         (["b", 1], [1, "b"]), (["b", 1], [])]
+for a, b in pairs:
+    tag = "%r+%r" % (a, b)
+    case("add-fill " + tag, lambda: S(a, dtype=float).add(S(b, dtype=float), fill_value=0))
+    case("add " + tag, lambda: S(a, dtype=float) + S(b, dtype=float))
+    case("eq " + tag, lambda: S(a, dtype=float).eq(S(b, dtype=float)))
+    case("frame " + tag, lambda: pd.DataFrame({"p": S(a, dtype=float), "q": S(b, dtype=float)}))
+case("finding-11", lambda: pd.Series([7, 8], index=[0, "x"]).add(pd.Series([4, 3], index=[1, "y"]), fill_value=0))
+
+R = pd.RangeIndex
+for a, b in [(R(3), R(2, 5)), (R(3), R(5, 8)), (R(3), pd.Index([2, 1, 0])), (pd.Index([2, 1, 0]), R(3)),
+             (R(0, 6, 2), R(1, 7, 2)), (R(3), pd.Index([3, 4])), (pd.Index([3, 4]), R(3)), (R(3), pd.Index([1.0])),
+             (pd.Index([1.0]), R(3)), (R(2), R(0)), (R(0), pd.Index([2, 1])), (pd.Index([0, 1]), R(3)),
+             (R(3), pd.Index(["a"])), (R(3), R(1, 3)), (pd.Index(["b", 1]), pd.Index([], dtype=object))]:
+    case("ranges %r+%r" % (a, b), lambda: (pd.Series(np.arange(len(a)) + 1.0, index=a) +
+                                          pd.Series(np.arange(len(b)) + 1.0, index=b)).index)
+    case("frame ranges %r+%r" % (a, b), lambda: pd.DataFrame({"p": pd.Series(np.arange(len(a)) + 1.0, index=a),
+                                                             "q": pd.Series(np.arange(len(b)) + 1.0, index=b)}).index)
+pa = pd.Series([1, 2], index=pd.Index(["a", "b"], name="p"))
+pb = pd.Series([1], index=pd.Index(["c"], name="q"))
+case("names-left", lambda: (pa + pb).index.name)
+case("names-right", lambda: (pb + pa).index.name)
+case("names-unnamed-right", lambda: (pa + pd.Series([1], index=["c"])).index.name)
+case("names-empty-left", lambda: (pd.Series([], index=pd.Index([], name="p", dtype=object), dtype=float) + pb).index.name)
+case("frame-arith-mixed-rows", lambda: pd.DataFrame({"v": [1.0, 2.0]}, index=[0, "x"]) +
+     pd.DataFrame({"v": [3.0]}, index=[1]))
+case("dicts-first-appearance", lambda: pd.DataFrame({"a": {"y": 1, "x": 2}, "b": {"z": 3, "x": 4}}))
+
+# --- duplicates -------------------------------------------------------------
+s3 = pd.Series([4, 7, 9], index=[0, 1, 1])
+case("dup-reindex", lambda: pd.Series(s3, index=[0]))
+case("dup-equal-axis", lambda: pd.Series(s3, index=[0, 1, 1]))
+case("dup-equal-index", lambda: pd.Series(s3, index=pd.Index([0, 1, 1])))
+case("dup-reordered", lambda: pd.Series(s3, index=[1, 0, 1]))
+case("dup-frame-index", lambda: pd.DataFrame({"x": s3}, index=[0]))
+case("dup-frame-union", lambda: pd.DataFrame({"x": s3, "y": pd.Series([1], index=[0])}))
+case("dup-column", lambda: set_column([0], s3))
+
+# --- dtypes kept by alignment ---------------------------------------------------
+i8 = pd.Series([4, 9], index=["a", "b"]).astype("int8")
+case("int8-reordered", lambda: pd.Series(i8, index=["b", "a"]))
+case("int8-frame", lambda: pd.DataFrame({"c": i8}, index=["b", "a"]).dtypes)
+case("int8-column", lambda: set_column(["b", "a"], i8).dtypes)
+case("int8-missing", lambda: pd.Series(i8, index=["b", "z"]))
+case("int8-arith", lambda: i8 + pd.Series([1, 1], index=["b", "a"]).astype("int8"))
+case("object-reordered", lambda: pd.Series(pd.Series([1, 2], dtype=object), index=[1, 0]).dtype)
+case("object-missing", lambda: pd.Series(pd.Series([1, 2], dtype=object), index=[1, 5]))
+case("bool-missing", lambda: pd.Series(pd.Series([True, False]), index=[1, 5]))
+case("float32-missing", lambda: pd.Series(pd.Series([1.5, 2]).astype("float32"), index=[1, 5]))
+case("uint8-missing", lambda: pd.Series(pd.Series([1, 2]).astype("uint8"), index=[1, 5]))
+case("str-all-missing", lambda: pd.Series(pd.Series(["a"]), index=[5]))
+
+# --- boolean Series masks ---------------------------------------------------------
+sm = pd.Series([10, 20], index=["a", "b"])
+case("mask-loc-aligned", lambda: sm.loc[pd.Series([True, False], index=["b", "a"])])
+case("mask-getitem-aligned", lambda: sm[pd.Series([True, False], index=["b", "a"])])
+case("mask-unalignable", lambda: sm.loc[pd.Series([True, False], index=["b", "c"])])
+case("mask-extra-labels", lambda: sm.loc[pd.Series([True, False, True], index=["b", "a", "c"])])
+case("mask-short", lambda: sm.loc[pd.Series([True], index=["b"])])
+case("mask-nan-labels", lambda: pd.Series([1, 2], index=[np.nan, "a"]).loc[pd.Series([True, False], index=[np.nan, "a"])])
+case("mask-nan-float", lambda: pd.Series([1, 2], index=[0.0, np.nan]).loc[pd.Series([False, True], index=[np.nan, 0.0])])
+case("mask-equal-bool-labels", lambda: pd.Series([1, 2]).loc[pd.Series([True, False], index=[False, True])])
+dm = pd.DataFrame({"a": [1, 2]}, index=["x", "y"])
+mm = pd.Series([True, False], index=["y", "x"])
+case("mask-frame-getitem", lambda: warned(lambda: dm[mm]))
+case("mask-frame-loc", lambda: warned(lambda: dm.loc[mm]))
+case("mask-frame-loc-column", lambda: dm.loc[mm, "a"])
+
+# --- positional lists of floats -----------------------------------------------------
+sp = pd.Series([7, 8])
+for k in [[0.9], [1.0], [0.5, 1.7], np.array([0.9]), [True, 0], [np.float64(1.2)], [-0.5], [1.9999], [2.5], [-1.5],
+          [-2.5], [np.int8(1)], [0, 1.5], ["1"], ["a"], [0, "a"]]:
+    case("iloc %r" % (k,), lambda: sp.iloc[k])
+for k in [[np.nan], [1.5, np.nan], [1e20]]:
+    case("iloc %r" % (k,), lambda: warned(lambda: sp.iloc[k]))
+case("iloc-frame-floats", lambda: pd.DataFrame({"a": [1, 2]}).iloc[[0.9]])
+case("iloc-frame-column-floats", lambda: pd.DataFrame({"a": [1, 2]}).iloc[:, [0.9]])
+case("iloc-index-floats", lambda: sp.iloc[pd.Index([0.9])])
+
+# --- callable keys -------------------------------------------------------------------
+dc = pd.DataFrame({"a": [1, 2], "b": [3, 4]})
+case("callable-loc", lambda: sp.loc[lambda s: [0]])
+case("callable-iloc", lambda: sp.iloc[lambda s: [1]])
+case("callable-getitem", lambda: sp[lambda s: s > 7])
+case("callable-loc-scalar", lambda: sp.loc[lambda s: 1])
+case("callable-iloc-scalar", lambda: sp.iloc[lambda s: 1])
+case("callable-iloc-tuple", lambda: sp.iloc[lambda s: (0,)])
+case("callable-frame-getitem", lambda: dc[lambda f: "b"])
+case("callable-frame-loc", lambda: dc.loc[lambda f: f.a > 1])
+case("callable-frame-loc-tuple", lambda: dc.loc[lambda f: [0], lambda f: ["b"]])
+case("callable-frame-iloc", lambda: dc.iloc[lambda f: [1]])
+case("callable-frame-iloc-tuple", lambda: dc.iloc[lambda f: 0, lambda f: 1])
+case("callable-frame-iloc-returns-tuple", lambda: dc.iloc[lambda f: (0, 1)])
+
+# --- a row through category columns ---------------------------------------------------
+cat = pd.Series(["a", "b"], dtype="category")
+case("row-category", lambda: pd.DataFrame({"x": cat}).iloc[0])
+case("row-category-cats", lambda: pd.DataFrame({"x": cat}).iloc[0].cat.categories.tolist())
+case("row-category-loc", lambda: pd.DataFrame({"x": cat}).loc[1])
+case("row-two-same", lambda: pd.DataFrame({"x": cat, "y": cat}).iloc[0])
+case("row-two-other", lambda: pd.DataFrame({"x": cat, "y": pd.Series(["a", "c"], dtype="category")}).iloc[0])
+case("row-ordered", lambda: pd.DataFrame({"x": cat, "y": cat.astype(pd.CategoricalDtype(["a", "b"], ordered=True))}).iloc[0])
+case("row-with-int", lambda: pd.DataFrame({"x": cat, "y": [1, 2]}).iloc[0])
+case("row-with-str", lambda: pd.DataFrame({"x": cat, "y": ["a", "b"]}).iloc[0])
+case("row-int-categories", lambda: pd.DataFrame({"x": pd.Series([1, 2], dtype="category")}).iloc[1])
+case("row-missing", lambda: pd.DataFrame({"x": pd.Series(["a", None], dtype="category")}).iloc[1])
+case("row-reordered-categories", lambda: pd.DataFrame({"x": cat, "y": cat.astype(pd.CategoricalDtype(["b", "a"]))}).iloc[1])
+
+# --- RangeIndex slices -------------------------------------------------------------------
+sr = pd.Series([4, 7, 9], index=pd.RangeIndex(10, 16, 2))
+for nm, fn in [("iloc[1:2]", lambda: sr.iloc[1:2]), ("iloc[[1]]", lambda: sr.iloc[[1]]), ("iloc[1:3]", lambda: sr.iloc[1:3]),
+               ("iloc[::2]", lambda: sr.iloc[::2]), ("iloc[::-1]", lambda: sr.iloc[::-1]), ("iloc[::-2]", lambda: sr.iloc[::-2]),
+               ("head(1)", lambda: sr.head(1)), ("tail(1)", lambda: sr.tail(1)), ("loc[12:12]", lambda: sr.loc[12:12]),
+               ("loc[20:30]", lambda: sr.loc[20:30]), ("iloc[[2,0]]", lambda: sr.iloc[[2, 0]]), ("iloc[[0,2]]", lambda: sr.iloc[[0, 2]]),
+               ("iloc[[0,0]]", lambda: sr.iloc[[0, 0]]), ("iloc[2:1]", lambda: sr.iloc[2:1]), ("iloc[5:9]", lambda: sr.iloc[5:9]),
+               ("iloc[[]]", lambda: sr.iloc[[]]), ("mask", lambda: sr[sr > 5]), ("mask-one", lambda: sr[sr > 8]),
+               ("[1:2]", lambda: sr[1:2]), ("iloc[-1:]", lambda: sr.iloc[-1:]),
+               ("frame iloc[1:2]", lambda: pd.DataFrame({"x": sr}).iloc[1:2]), ("frame iloc[::2]", lambda: pd.DataFrame({"x": sr}).iloc[::2])]:
+    case("range " + nm, lambda: repr(fn().index))
+
+# --- pandas' KeyError messages ----------------------------------------------------------
+sk = pd.Series([7], index=["a"])
+dk = pd.DataFrame({"a": [1], "b": [2]})
+for nm, fn in [("loc", lambda: sk.loc[["b"]]), ("getitem", lambda: sk[["b"]]), ("frame-columns", lambda: dk[["z"]]),
+               ("frame-loc-columns", lambda: dk.loc[:, ["z"]]), ("frame-loc-rows", lambda: dk.loc[["z"]]),
+               ("partial", lambda: dk[["a", "z"]]), ("mixed", lambda: sk.loc[["b", "c", 1]]), ("ints", lambda: sk.loc[[1, 2]]),
+               ("array", lambda: sk.loc[np.array(["b"])]), ("named-index", lambda: sk.loc[pd.Index(["b"], name="q")]),
+               ("series", lambda: sk.loc[pd.Series(["b"])]), ("nan", lambda: sk.loc[[np.nan]]), ("range", lambda: sk.loc[range(2)]),
+               ("float", lambda: pd.Series([1], index=[0]).loc[[1.5]]), ("none", lambda: sk.loc[[None]]),
+               ("partial-repeated", lambda: sk.loc[["a", "b", "b", 1]]), ("partial-float", lambda: pd.Series([1], index=[0.5]).loc[[0.5, 1]]),
+               ("bool-index", lambda: sb.loc[[0, 1.0]])]:
+    case("keyerror " + nm, fn)
+
+# --- the constructors share the Index ----------------------------------------------------
+def renamed_shared():
+    s = pd.Series([1], index=pd.Index(["a"], name="before"))
+    d = pd.DataFrame({"x": s})
+    d.index.name = "after"
+    return d.index is s.index, s.index.name
+
+
+case("shared-dict-of-series", renamed_shared)
+s5 = pd.Series([1], index=pd.Index(["a"], name="b"))
+s6 = pd.Series([2], index=pd.Index(["a"], name="b"))
+case("shared-series", lambda: pd.Series(s5).index is s5.index)
+case("shared-frame-of-series", lambda: pd.DataFrame(s5).index is s5.index)
+case("shared-two-same", lambda: pd.DataFrame({"x": s5, "y": s5}).index is s5.index)
+case("shared-two-equal", lambda: pd.DataFrame({"x": s5, "y": s6}).index is s5.index)
+case("shared-index-given", lambda: pd.DataFrame({"x": s5}, index=s5.index).index is s5.index)
+case("shared-series-index-given", lambda: pd.Series(s5, index=s5.index).index is s5.index)
+case("shared-with-list", lambda: pd.DataFrame({"x": s5, "y": [2]}).index is s5.index)
+case("not-shared-copy", lambda: s5.copy().index is s5.index)
+case("reindexed-name", lambda: pd.Series(s5, index=["a"]).index.name)
+
+# --- an Index of tuples ------------------------------------------------------------------
+case("flat-tuple-index-series", lambda: pd.Series([1], index=[("a", 0)]))
+case("flat-tuple-index-frame", lambda: pd.DataFrame([[1]], index=[("a", 0)], columns=[("b", 1)]))
+case("flat-tuple-index-lookup", lambda: pd.Series([1, 2], index=[("a", 0), ("b", 1)]).loc[[("b", 1)]])
+
+
+def tuple_column(frame, label):
+    frame[label] = 1
+    return frame
+
+
+case("flat-tuple-column-empty-frame", lambda: tuple_column(pd.DataFrame(index=[0]), ("a", 0)))
+case("flat-tuple-column-added", lambda: tuple_column(pd.DataFrame([[1]], columns=[("a", 0)]), ("b", 1)))

@@ -1,0 +1,506 @@
+"""Label lookup and alignment as pandas 3.1.0's Index does them, in one
+place (B115):
+
+- get_indexer: the positions of a list of labels, pandas' Index.get_indexer.
+  A bool target never matches a numeric index's labels, nor a numeric target
+  a boolean index's (pandas' _should_compare: an object index of bools counts
+  as boolean); otherwise labels match when equal (0.0 is 0, a bool in an
+  object index is 0 or 1), NaN matching NaN.
+- check_scalar: a single label's type, as pandas' index engines check it
+  (a numeric index takes numbers only, never a bool; a bool index only bools).
+- join_outer: the labels Series and DataFrame arithmetic align on, pandas'
+  Index.join(how="outer"): increasing labels merged, others united and sorted
+  by pandas' safe_sort (numbers before strings before missing values when
+  they don't compare), or left unsorted where they can't be.
+- union_indexes: the row labels of DataFrame(dict of Series), pandas'
+  union_indexes.
+"""
+
+import warnings
+
+import numpy as np
+
+from ._pd_dtypes import STR, INTS, FLOATS, is_missing
+from ._pd_datetime import DT
+
+__all__ = ["check_scalar", "get_indexer", "join_outer", "union_indexes", "reindex_positions", "same_labels"]
+
+
+def _ns():
+    from ._pd_index import Index, RangeIndex, DatetimeIndex
+    return Index, RangeIndex, DatetimeIndex
+
+
+def _dtype(index):
+    return index._pd_column().dtype
+
+
+def _is_bool_value(v):
+    return isinstance(v, (bool, np.bool_))
+
+
+def _real_numeric(d):
+    return d in INTS or d in FLOATS
+
+
+def _inferred_boolean(index):
+    d = _dtype(index)
+    if d == "bool":
+        return True
+    if d == "object" and len(index):
+        return all(_is_bool_value(v) for v in index.tolist())
+    return False
+
+
+def comparable(index, target):
+    """pandas' Index._should_compare: whether index's labels can equal any of
+    target's."""
+    if _inferred_boolean(target) and _real_numeric(_dtype(index)):
+        return False
+    if _inferred_boolean(index) and _real_numeric(_dtype(target)):
+        return False
+    return True
+
+
+def check_scalar(index, key):
+    """KeyError for a label of a type the index's engine refuses: pandas'
+    numeric indexes take ints and floats (never a bool), a bool index only
+    bools; other indexes look any label up."""
+    d = _dtype(index)
+    if _real_numeric(d):
+        if _is_bool_value(key) or not isinstance(key, (int, float, np.integer, np.floating)):
+            raise KeyError(key)
+    elif d == "bool":
+        if not _is_bool_value(key):
+            raise KeyError(key)
+
+
+def as_target(labels):
+    """labels as an Index (pandas' ensure_index: a list stays flat)."""
+    Index, _, _ = _ns()
+    if isinstance(labels, Index):
+        return labels
+    return Index(list(labels), tupleize_cols=False)
+
+
+def _lookup(index):
+    _, _, DatetimeIndex = _ns()
+    # (a DatetimeIndex parses each label as a time, as its own lookup does)
+    return index._pd_positions if isinstance(index, DatetimeIndex) else index._pd_lookup
+
+
+def get_indexer(index, labels, rule=True):
+    """Each label's position in index (a list for a repeated label), -1 where
+    it has none; with rule, pandas' _should_compare first (a bool target and a
+    numeric index never match)."""
+    tgt = as_target(labels)
+    labs = tgt.tolist()
+    if rule and not comparable(index, tgt):
+        return [-1] * len(labs)
+    look = _lookup(index)
+    out = []
+    for lab in labs:
+        try:
+            out.append(look(lab))
+        except (KeyError, TypeError):
+            out.append(-1)
+    return out
+
+
+def same_labels(a, b):
+    """pandas' Index.equals: the same length and equal labels, missing
+    values matching (array_equivalent; a bool equals 0 or 1)."""
+    if len(a) != len(b):
+        return False
+    av, bv = a.tolist(), b.tolist()
+    if av == bv:
+        return True
+    for x, y in zip(av, bv):
+        if is_missing(x) and is_missing(y):
+            continue
+        try:
+            if not (x == y):
+                return False
+        except Exception:
+            return False
+    return True
+
+
+def reindex_positions(source, target):
+    """The positions of target's labels in source, as pandas' Index.reindex
+    gives them: None when the two are equal (the values kept as they are),
+    ValueError for repeated labels otherwise, else get_indexer's (-1 where
+    missing)."""
+    if same_labels(source, target):
+        return None
+    if not source.is_unique:
+        raise ValueError("cannot reindex on an axis with duplicate labels")
+    return get_indexer(source, target)
+
+
+# --- sorting, as pandas' safe_sort and Index.sort_values -----------------------
+
+def _np_sorted(values):
+    """values sorted as numpy's argsort sorts an object array: for up to 16
+    values its insertion sort (so the first pair that doesn't compare raises
+    the same TypeError), beyond that Python's sort."""
+    if len(values) > 16:
+        return sorted(values)
+    out = list(values)
+    for i in range(1, len(out)):
+        v = out[i]
+        j = i
+        while j > 0 and v < out[j - 1]:
+            out[j] = out[j - 1]
+            j -= 1
+        out[j] = v
+    return out
+
+
+def _is_int_value(v):
+    return isinstance(v, (int, np.integer)) and not _is_bool_value(v)
+
+
+def _is_float_value(v):
+    return isinstance(v, (float, np.floating))
+
+
+def _mixed_integer(values):
+    """pandas' infer_dtype(values, skipna=False) == 'mixed-integer'."""
+    if not values:
+        return False
+    if _is_int_value(values[0]):
+        if all(_is_int_value(v) for v in values):
+            return False
+        if all(_is_int_value(v) or _is_float_value(v) for v in values):
+            return False
+        return True
+    if _is_float_value(values[0]) and all(_is_int_value(v) or _is_float_value(v) for v in values):
+        return False
+    if isinstance(values[0], str) and all(isinstance(v, str) for v in values):
+        return False
+    if _is_bool_value(values[0]) and all(_is_bool_value(v) for v in values):
+        return False
+    return any(_is_int_value(v) for v in values)
+
+
+def _sort_mixed(values):
+    # (pandas' _sort_mixed: numbers, then strings, then missing values)
+    strs = [v for v in values if isinstance(v, str)]
+    nulls = [v for v in values if not isinstance(v, str) and is_missing(v)]
+    nums = [v for v in values if not isinstance(v, str) and not is_missing(v)]
+    return _np_sorted(nums) + _np_sorted(strs) + nulls
+
+
+def _na_last(values):
+    present = [v for v in values if not is_missing(v)]
+    return sorted(present) + [v for v in values if is_missing(v)]
+
+
+def safe_sort(values, dtype):
+    """pandas' safe_sort of a union's labels; TypeError where they can't be
+    sorted."""
+    if dtype != "object":
+        return _na_last(values)
+    if _mixed_integer(values):
+        return _sort_mixed(values)
+    try:
+        return _np_sorted(values)
+    except TypeError:
+        if values and isinstance(values[0], tuple):
+            raise NotImplementedError("pandas: sorting labels that mix tuples with other values (pandas' lexsort of "
+                                      "tuples) is not in Sagebrush's pandas 0.x subset") from None
+        return _sort_mixed(values)
+
+
+def sort_values(values, dtype):
+    """pandas' Index.sort_values: missing values last, the rest sorted
+    (TypeError where they don't compare)."""
+    if dtype != "object":
+        return _na_last(values)
+    return _np_sorted([v for v in values if not is_missing(v)]) + [v for v in values if is_missing(v)]
+
+
+def _maybe_try_sort(values, dtype, sort):
+    if sort is False:
+        return values
+    try:
+        return safe_sort(values, dtype)
+    except TypeError as err:
+        if sort is True:
+            raise
+        warnings.warn("%s, sort order is undefined for incomparable objects." % (err,), RuntimeWarning, stacklevel=4)
+    return values
+
+
+# --- unions and joins ---------------------------------------------------------
+
+def common_dtype(da, db):
+    """pandas' common dtype of two indexes' labels."""
+    if da == db:
+        return da
+    if _real_numeric(da) and _real_numeric(db):
+        return str(np.result_type(da, db))
+    return "object"
+
+
+def _union_dtype(a, b):
+    # (pandas' _find_common_type_compat: an empty RangeIndex or object index takes the other's dtype)
+    _, RangeIndex, _ = _ns()
+    da, db = _dtype(a), _dtype(b)
+    if not len(a) and (isinstance(a, RangeIndex) or da == "object"):
+        return db
+    if not len(b) and (isinstance(b, RangeIndex) or db == "object"):
+        return da
+    return common_dtype(da, db)
+
+
+def _cast(index, dtype):
+    """index's labels in dtype (an Index; a RangeIndex stays one in int64)."""
+    Index, RangeIndex, _ = _ns()
+    if _dtype(index) == dtype:
+        return index
+    labels = index.tolist()
+    if dtype in FLOATS:
+        labels = [float(v) for v in labels]
+    return _make(labels, dtype, index.name)
+
+
+def _make(labels, dtype, name):
+    Index, _, _ = _ns()
+    from ._pd_column import column_from
+    from ._pd_column import Column
+    if dtype == "object":
+        return Index(Column("object", list(labels)), name=name)
+    if dtype in INTS and dtype != "int64":
+        return Index(Column(dtype, np.array(list(labels), dtype=dtype)), name=name)
+    return Index(column_from(list(labels), dtype), name=name)
+
+
+def _monotonic(index):
+    vals = index.tolist()
+    if any(is_missing(v) for v in vals):
+        return False
+    try:
+        return all(vals[i] <= vals[i + 1] for i in range(len(vals) - 1))
+    except TypeError:
+        return False
+
+
+def _libjoin(index):
+    # (pandas' _can_use_libjoin: increasing labels, and not a RangeIndex)
+    _, RangeIndex, _ = _ns()
+    return not isinstance(index, RangeIndex) and _monotonic(index)
+
+
+def _merge(lv, rv):
+    """pandas' outer_join_indexer of two increasing lists: equal labels once
+    (the left one); TypeError where two labels don't compare."""
+    out = []
+    i = j = 0
+    while i < len(lv) and j < len(rv):
+        a, b = lv[i], rv[j]
+        if a == b:
+            out.append(a)
+            i += 1
+            j += 1
+        elif a < b:
+            out.append(a)
+            i += 1
+        else:
+            out.append(b)
+            j += 1
+    return out + lv[i:] + rv[j:]
+
+
+def _shallow(this, labels, dtype, name):
+    """The union's labels as an index of this' kind: after a RangeIndex, a
+    RangeIndex where integer labels are evenly spaced (one label: this' step)."""
+    _, RangeIndex, _ = _ns()
+    if isinstance(this, RangeIndex) and dtype == "int64" and labels:
+        if len(labels) == 1:
+            return RangeIndex(labels[0], labels[0] + this.step, this.step, name=name)
+        d = labels[1] - labels[0]
+        if d != 0 and all(labels[k + 1] - labels[k] == d for k in range(len(labels) - 1)):
+            return RangeIndex(labels[0], labels[-1] + d, d, name=name)
+    return _make(labels, dtype, name)
+
+
+def _name(a, b):
+    return a.name if a.name == b.name else None
+
+
+def _union_with_duplicates(lv, rv):
+    # (each label as many times as the side with more of it has it, in order of first appearance)
+    def counts(vals):
+        c = {}
+        for v in vals:
+            k = ("NaN",) if is_missing(v) else v
+            c[k] = c.get(k, 0) + 1
+        return c
+    lc, rc = counts(lv), counts(rv)
+    out, seen = [], set()
+    for v in lv + rv:
+        k = ("NaN",) if is_missing(v) else v
+        if k in seen:
+            continue
+        seen.add(k)
+        out.extend([v] * max(lc.get(k, 0), rc.get(k, 0)))
+    return out
+
+
+def _union_labels(this, that, sort):
+    """pandas' Index._union of two indexes of one dtype: their labels."""
+    lv, rv = this.tolist(), that.tolist()
+    dtype = _dtype(this)
+    if sort in (None, True) and (this.is_unique or that.is_unique) and _libjoin(this) and _libjoin(that):
+        try:
+            return _merge(lv, rv)
+        except TypeError:
+            known = set(lv)
+            return lv + [x for x in rv if x not in known]
+    if not that.is_unique:
+        return _maybe_try_sort(_union_with_duplicates(lv, rv), dtype, sort)
+    missing = [p for p, k in enumerate(get_indexer(this, that)) if k == -1]
+    return _maybe_try_sort(lv + [rv[p] for p in missing], dtype, sort)
+
+
+def union(this, that, sort=None):
+    """pandas' Index.union(that, sort)."""
+    if _dtype(this) != _dtype(that):
+        dtype = _union_dtype(this, that)
+        return union(_cast(this, dtype), _cast(that, dtype), sort)
+    dtype = _dtype(this)
+    name = _name(this, that)
+    if not len(that) or same_labels(this, that):
+        if sort is True:
+            return _make(sort_values(this.tolist(), dtype), dtype, name)
+        return _renamed(this, name)
+    if not len(this):
+        if sort is True:
+            return _make(sort_values(that.tolist(), dtype), dtype, name)
+        return _renamed(that, name)
+    return _shallow(this, _union_labels(this, that, sort), dtype, name)
+
+
+def _taken_sorted(index):
+    """index with its labels in increasing order (TypeError where they don't
+    compare), as pandas' join of an empty index takes it."""
+    if _monotonic(index):
+        return index
+    vals = index.tolist()
+    if _dtype(index) == "object":
+        return _make(sort_values(vals, "object"), "object", index.name)
+    present = [p for p in range(len(vals)) if not is_missing(vals[p])]
+    order = sorted(present, key=lambda p: vals[p]) + [p for p in range(len(vals)) if is_missing(vals[p])]
+    return index._pd_take(order)
+
+
+def join_outer(left, right):
+    """The labels two Series (or frames) align on, pandas' Index.join(how=
+    "outer") with both indexes unique and unequal: left itself where its
+    labels are the result, in order (pandas keeps the left operand's index
+    then), else the joined Index."""
+    _, RangeIndex, _ = _ns()
+    if not len(left) or not len(right):
+        try:
+            if isinstance(left, RangeIndex) and not isinstance(right, RangeIndex) and _dtype(right) in INTS:
+                right = _shallow(left, right.tolist(), "int64", right.name)
+            if len(right):
+                if isinstance(right, RangeIndex) and not isinstance(left, RangeIndex) and _dtype(left) in INTS:
+                    left = _shallow(right, left.tolist(), "int64", left.name)
+                return _taken_sorted(right)
+            return _taken_sorted(left)
+        except TypeError:
+            pass
+    this, that = left, right
+    if _dtype(left) != _dtype(right):
+        dtype = _union_dtype(left, right)
+        this, that = _cast(left, dtype), _cast(right, dtype)
+    dtype = _dtype(this)
+    if _monotonic(this) and _monotonic(that):
+        if _libjoin(this) and _libjoin(that):
+            try:
+                merged = _merge(this.tolist(), that.tolist())
+            except TypeError:
+                merged = None
+            if merged is not None:
+                if _same_order(merged, this.tolist()):
+                    return left
+                if _same_order(merged, that.tolist()):
+                    return _renamed(that, left.name)
+                return _make(merged, dtype, left.name)
+        elif isinstance(this, RangeIndex) and (isinstance(that, RangeIndex) or dtype == "int64"):
+            return _renamed(union(this, that, None), left.name)
+    if same_labels(this, that) and _monotonic(this):
+        return left
+    try:
+        out = union(this, that, True)
+    except TypeError:
+        out = union(this, that, None)
+        try:
+            out = _make(safe_sort(out.tolist(), dtype), dtype, out.name)
+        except TypeError:
+            pass
+    return _renamed(out, left.name)
+
+
+def _renamed(index, name):
+    if index.name == name:
+        return index
+    out = index.copy()
+    out.name = name
+    return out
+
+
+def _same_order(a, b):
+    return len(a) == len(b) and all(x is y or x == y for x, y in zip(a, b))
+
+
+def union_indexes(indexes):
+    """The row labels of DataFrame(dict of Series) (pandas' union_indexes with
+    sort=True): all equal, the first; all plain Index objects, the first's
+    distinct labels then the others' new ones, sorted (TypeError where they
+    don't compare); otherwise one Index.union after another."""
+    Index, _, _ = _ns()
+    first = indexes[0]
+    if len(indexes) == 1:
+        return first
+    if all(type(ix) is Index for ix in indexes):
+        if all(same_labels(ix, first) for ix in indexes[1:]):
+            out = first
+        else:
+            dtype = _dtype(first)
+            for ix in indexes[1:]:
+                dtype = common_dtype(dtype, _dtype(ix))
+            inds = [_cast(ix, dtype) for ix in indexes]
+            seen = _unique(inds[0].tolist())
+            known = _make(seen, dtype, None)
+            # (pandas appends the others into an Index that infers its dtype again: object ints are int64 there, which
+            # an object index of bools then never matches)
+            other = [v for ix in inds[1:] for v in ix.tolist()]
+            hits = get_indexer(known, other)
+            diff = _unique([v for v, k in zip(other, hits) if k == -1])
+            out = _make(sort_values(seen + diff, dtype), dtype, None)
+        names = [ix.name for ix in indexes]
+        name = names[0] if all(n == names[0] for n in names[1:]) else None
+        return _renamed(out, name)
+    out = first
+    for ix in indexes[1:]:
+        out = union(out, ix, None)
+    return out
+
+
+def _unique(vals):
+    out, seen, nan = [], set(), False
+    for v in vals:
+        if is_missing(v):
+            if not nan:
+                nan = True
+                out.append(v)
+            continue
+        if v in seen:
+            continue
+        seen.add(v)
+        out.append(v)
+    return out

@@ -9,7 +9,7 @@ from ._pd_dtypes import INTS, FLOATS
 from ._pd_datetime import DT, NAT_INT
 from . import _pd_indexing as X
 
-__all__ = ["join_dtype", "join_columns", "join_indexes", "join_labels", "keep_positions", "kept_index", "count_values"]
+__all__ = ["join_dtype", "join_columns", "join_indexes", "join_labels", "align_labels", "keep_positions", "kept_index", "count_values"]
 
 
 def join_dtype(dtypes, gap):
@@ -142,7 +142,19 @@ def join_labels(indexes, how, sort):
             labels = sorted(labels)
         except TypeError:
             pass
-    return Index(labels, name=_common_name(indexes))
+    return Index(labels, name=_common_name(indexes), tupleize_cols=False)
+
+
+def align_labels(a, b):
+    """The labels arithmetic aligns two axes on, pandas' Index.join(how=
+    "outer") (see _pd_align.join_outer); None where they are a's own."""
+    if a.equals(b):
+        return None
+    if a.is_unique and b.is_unique:
+        from ._pd_align import join_outer
+        out = join_outer(a, b)
+        return None if out is a else out
+    return join_labels([a, b], "outer", True)
 
 
 def _keys(index):

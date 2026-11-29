@@ -440,7 +440,7 @@ class SeriesGroupBy(_GroupBy):
         g = self._pd_groups
         s = self._pd_obj
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.name, s.name if name is None else name]),
+            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.name, s.name if name is None else name], tupleize_cols=False),
                                      default_index(len(g.keys)))
         return Series._pd_new(col, g.index(), s.name if name is None else name)
 
@@ -574,7 +574,7 @@ class DataFrameGroupBy(_GroupBy):
         f = self._pd_obj
         labels = f.columns._pd_take(js)
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.name] + labels.tolist()),
+            return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.name] + labels.tolist(), tupleize_cols=False),
                                      default_index(len(g.keys)))
         return DataFrame._pd_new(cols, labels, g.index())
 
@@ -599,7 +599,7 @@ class DataFrameGroupBy(_GroupBy):
         g = self._pd_groups
         col = Column("int64", np.array([len(p) for p in g.positions], dtype=np.int64))
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.name, "size"]), default_index(len(g.keys)))
+            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.name, "size"], tupleize_cols=False), default_index(len(g.keys)))
         return Series._pd_new(col, g.index(), None)
 
     def count(self):
@@ -697,7 +697,7 @@ class DataFrameGroupBy(_GroupBy):
         from ._pd_frame import DataFrame
         g = self._pd_groups
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.name] + names), default_index(len(g.keys)))
+            return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.name] + names, tupleize_cols=False), default_index(len(g.keys)))
         return DataFrame._pd_new(cols, Index(names), g.index())
 
 

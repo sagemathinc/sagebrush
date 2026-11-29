@@ -220,6 +220,15 @@ case("param.sample-unseeded-random_state", lambda: s.sample(1, random_state=np.r
 case("param.to_string", lambda: df.to_string(index=False))
 case("param.loc-tuple-label", lambda: s.loc[("a", "b")])
 case("param.loc-step-slice", lambda: pd.Series([1, 2, 3], index=["a", "b", "c"]).loc["a":"c":2])
+# (B115: where pandas infers a MultiIndex from tuples, refused rather than built flat; a list of tuples given as an
+# index stays flat, as in pandas)
+case("align.index-of-tuples", lambda: pd.Index([("a", 0)]))
+case("align.series-dict-tuple-keys", lambda: pd.Series({("a", 0): 1}))
+case("align.frame-dict-tuple-keys", lambda: pd.DataFrame({("a", 0): [1]}))
+case("align.sort-tuples-among-labels", lambda: pd.Series([1.0, 2.0], index=pd.Index([(1, 2), "a"], dtype=object)) +
+     pd.Series([3.0], index=["b"]))
+case("align.mask-repeated-labels", lambda: pd.Series([10, 20], index=["a", "b"]).loc[
+     pd.Series([True, False, True], index=["b", "a", "a"])])
 
 
 def rc(text, **kw):
