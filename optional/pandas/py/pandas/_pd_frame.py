@@ -404,7 +404,7 @@ class DataFrame(object):
         if axis is None:
             # (pandas reduces every value of the frame to one scalar: not here)
             raise _unsupported("DataFrame.%s(axis=None)" % op)
-        R.check_args("DataFrame.%s" % op, axis, kwargs, min_count)
+        R.check_args("DataFrame.%s" % op, axis, kwargs, min_count, skipna)
         keep = [j for j, c in enumerate(self._pd_cols)
                 if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
         vals = [R.reduce_column(self._pd_cols[j], op, skipna) for j in keep]

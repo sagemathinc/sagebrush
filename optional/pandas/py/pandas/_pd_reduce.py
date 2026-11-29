@@ -30,7 +30,10 @@ def _unsupported(what):
     return NotImplementedError("pandas.%s is not in Sagebrush's pandas 0.x subset" % what)
 
 
-def check_args(name, axis, kwargs, min_count=0):
+def check_args(name, axis, kwargs, min_count=0, skipna=True):
+    # (pandas' validate_bool_kwarg: skipna a bool (numpy's too))
+    if not isinstance(skipna, (bool, np.bool_)):
+        raise ValueError('For argument "skipna" expected type bool, received type %s.' % type(skipna).__name__)
     if kwargs:
         raise _unsupported("%s(%s=)" % (name, ", ".join(sorted(kwargs))))
     if axis not in (None, 0, "index"):

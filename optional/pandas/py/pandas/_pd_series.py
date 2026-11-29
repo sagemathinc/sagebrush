@@ -266,19 +266,19 @@ class Series(object):
     # --- reductions --------------------------------------------------------
 
     def sum(self, axis=None, skipna=True, numeric_only=False, min_count=0, **kwargs):
-        R.check_args("Series.sum", axis, kwargs, min_count)
+        R.check_args("Series.sum", axis, kwargs, min_count, skipna)
         return R.reduce_column(self._pd_col, "sum", skipna)
 
     def mean(self, axis=None, skipna=True, numeric_only=False, **kwargs):
-        R.check_args("Series.mean", axis, kwargs)
+        R.check_args("Series.mean", axis, kwargs, 0, skipna)
         return R.reduce_column(self._pd_col, "mean", skipna)
 
     def min(self, axis=None, skipna=True, numeric_only=False, **kwargs):
-        R.check_args("Series.min", axis, kwargs)
+        R.check_args("Series.min", axis, kwargs, 0, skipna)
         return R.reduce_column(self._pd_col, "min", skipna)
 
     def max(self, axis=None, skipna=True, numeric_only=False, **kwargs):
-        R.check_args("Series.max", axis, kwargs)
+        R.check_args("Series.max", axis, kwargs, 0, skipna)
         return R.reduce_column(self._pd_col, "max", skipna)
 
     def count(self):

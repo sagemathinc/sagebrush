@@ -2144,3 +2144,38 @@ dtype: datetime64[us]
 dtype: datetime64[us]
 == review.timestamp-lowercase-t
 Timestamp('2020-01-01 01:02:03')
+== review2.partial-lowercase-t
+[2020-01-01 01:02:00    10
+2020-01-01 01:02:03    20
+dtype: int64, 2020-01-01 01:02:00    10
+2020-01-01 01:02:03    20
+dtype: int64, 2020-01-01 01:02:00    10
+2020-01-01 01:02:03    20
+2020-01-01 01:03:00    30
+dtype: int64, True]
+== review2.fillna-ints-0
+[[Timestamp('2020-01-01 00:00:00'), 9007199254740993], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review2.fillna-ints-1
+[[Timestamp('2020-01-01 00:00:00'), 9007199254740992.0], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review2.fillna-ints-2
+[[Timestamp('2020-01-01 00:00:00'), 3.0], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review2.fillna-ints-3
+[[Timestamp('2020-01-01 00:00:00'), 3], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review2.fillna-ints-labels
+[[[Timestamp('2020-01-01 00:00:00'), 3], [Timestamp('2020-01-01 00:00:00'), 3.0]], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling."), ('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review2.dti-floats
+[DatetimeIndex([       '1970-01-01 00:00:00', '1970-01-01 00:00:00.000001',
+               '1969-12-31 23:59:59.999999'],
+              dtype='datetime64[us]', freq=None), DatetimeIndex(['NaT', '1970-01-01 00:00:00.000001'], dtype='datetime64[us]',
+              freq=None), DatetimeIndex(['1970-01-01 00:00:00', '1970-01-01 00:00:00.000002'],
+              dtype='datetime64[us]', freq=None)]
+== review2.dti-series-name
+['date', 'x']
+== review2.skipna-sum
+[['!! ValueError: For argument "skipna" expected type bool, received type NoneType.', []], ['!! ValueError: For argument "skipna" expected type bool, received type int.', []], ['!! ValueError: For argument "skipna" expected type bool, received type str.', []], np.float64(nan)]
+== review2.skipna-mean
+[['!! ValueError: For argument "skipna" expected type bool, received type NoneType.', []], ['!! ValueError: For argument "skipna" expected type bool, received type int.', []], ['!! ValueError: For argument "skipna" expected type bool, received type str.', []], np.float64(nan)]
+== review2.skipna-min
+[['!! ValueError: For argument "skipna" expected type bool, received type NoneType.', []], ['!! ValueError: For argument "skipna" expected type bool, received type int.', []], ['!! ValueError: For argument "skipna" expected type bool, received type str.', []], np.float64(nan)]
+== review2.skipna-max
+[['!! ValueError: For argument "skipna" expected type bool, received type NoneType.', []], ['!! ValueError: For argument "skipna" expected type bool, received type int.', []], ['!! ValueError: For argument "skipna" expected type bool, received type str.', []], np.float64(nan)]

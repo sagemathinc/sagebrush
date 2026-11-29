@@ -308,11 +308,11 @@ class DatetimeIndex(Index):
         if data is None:
             raise TypeError("DatetimeIndex(...) must be called with a collection of some kind, None was passed")
         from ._pd_series import Series
-        if isinstance(data, (Index, Series)) and (data._pd_column() if isinstance(data, Index) else data._pd_col).dtype is not DT:
-            # (an Index or Series of other values: converted as a list's, its name kept)
+        if isinstance(data, Series) or (isinstance(data, Index) and data._pd_column().dtype is not DT):
+            # (a Series, or an Index of other values: converted as a list's, its name kept)
             if name is None:
                 name = data.name
-            data = data.tolist()
+            data = data._pd_col.copy() if isinstance(data, Series) and data._pd_col.dtype is DT else data.tolist()
         if not isinstance(data, (Index, Column)):
             # (each string read alone, as pandas' DatetimeIndex does: no format inferred from the first)
             from ._pd_datetime import index_column
@@ -489,7 +489,7 @@ _RESO_RANK = {"us": 1, "ms": 2, "second": 3, "minute": 4, "hour": 5, "day": 6, "
 
 # (the label forms pandas reads with their resolution, as parse_datetime_string_with_reso gives it: ISO dates
 # and times cut at any field, YYYY/MM[/DD], M/D/YYYY and YYYYMMDD)
-_ISO = re.compile(r"(\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2})(?:[T ](?:(\d{2})|(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,9}))?)?))?)?)?")
+_ISO = re.compile(r"(\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2})(?:[Tt ](?:(\d{2})|(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,9}))?)?))?)?)?")
 _MDY = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})(?: (\d{1,2}):(\d{2})(?::(\d{2}))?)?")
 _COMPACT = re.compile(r"(\d{4})(\d{2})(\d{2})")
 

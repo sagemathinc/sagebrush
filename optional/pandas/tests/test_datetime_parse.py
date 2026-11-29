@@ -178,3 +178,12 @@ case("review.int-nat", lambda: [pd.to_datetime([-(2 ** 63), 0], unit="us"), pd.t
                                 pd.to_datetime(np.array([-(2 ** 63), 0]), unit="ms"), pd.to_datetime([float(-(2 ** 63)), 0.0], unit="us")])
 case("review.lowercase-t", warned(lambda: [pd.to_datetime(["x", "2020-01-01t01:02:03"], errors="coerce"), pd.to_datetime("2020-01-01t01:02:03")]))
 case("review.year-alone", lambda: [pd.to_datetime("2020"), pd.to_datetime(["2020", "2021"])])
+
+# second review of the B88 PR: int64's minimum with an origin, past datetime64[us] in a list, a year and month
+case("review2.origin-int-nat", lambda: [pd.to_datetime([-2 ** 63, 1], unit="us", origin="2000-01-01"), pd.to_datetime(-2 ** 63, unit="us", origin="2000-01-01")])
+case("review2.list-overflow-coerce", lambda: [pd.to_datetime([1, 10 ** 15], unit="s", errors="coerce"), pd.to_datetime(np.array([1, 10 ** 15]), unit="s", errors="coerce"),
+                                              pd.to_datetime([1, 10 ** 15 * 1.0], unit="s", errors="coerce"), pd.to_datetime([1, 10 ** 19], unit="s", errors="coerce"),
+                                              pd.to_datetime([1, 10 ** 14], unit="D", errors="coerce"), pd.to_datetime([1, 10 ** 15], unit="s", origin="2000-01-01", errors="coerce")])
+case("review2.list-overflow", lambda: pd.to_datetime([1, 10 ** 15], unit="s"))
+case("review2.year-month", lambda: [pd.to_datetime(["2020-01", "2020-02"]), pd.to_datetime("2020-01"), pd.to_datetime(["2020-1", "2020-02"]), pd.Timestamp("2020-01"), pd.Timestamp("2020")])
+case("review2.year-month-mismatch", short(lambda: pd.to_datetime(["2020-01", "2020-02-03"])))

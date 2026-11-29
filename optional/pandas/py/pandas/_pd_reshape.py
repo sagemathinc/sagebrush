@@ -76,9 +76,13 @@ def _mapped_times(col, labels, mapping):
             return float("nan") if kind == "StringArray" and D.is_missing(v) else v
     elif all(_number(v) for v in vals):
         kind = "ndarray"
+        # (integers stay integers (int64) when the dict has every label, so no NaN comes in; else float64)
+        ints = all(isinstance(v, (int, np.integer)) for v in vals) and all(hashable(lab) and lab in mapping for lab in labels)
 
         def got(lab):
-            return float(mapping[lab]) if hashable(lab) and lab in mapping else float("nan")
+            if not (hashable(lab) and lab in mapping):
+                return float("nan")
+            return int(mapping[lab]) if ints else float(mapping[lab])
     elif all(v is None for v in vals):
         kind = "ndarray"
 

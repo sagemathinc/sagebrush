@@ -260,3 +260,19 @@ def set_t():
 case("review.set-lowercase-t", set_t)
 case("review.fillna-lowercase-t", lambda: sn.fillna("2020-01-01t01:02:03"))
 case("review.timestamp-lowercase-t", lambda: pd.Timestamp("2020-01-01t01:02:03"))
+
+# second review of the B88 PR: a lowercase t in a partial label, a dict of integers filling times, DatetimeIndex
+# of whole floats with dtype= and of a named datetime Series, skipna's type
+sl = pd.Series([10, 20, 30], index=pd.DatetimeIndex(["2020-01-01 01:02:00", "2020-01-01 01:02:03", "2020-01-01 01:03:00"]))
+case("review2.partial-lowercase-t", lambda: [sl.loc["2020-01-01t01:02"], sl.loc[:"2020-01-01t01:02"], sl.loc["2020-01-01t01"], "2020-01-01t01:02" in sl.index])
+for i, v in enumerate([{0: 0, 1: 2 ** 53 + 1}, {1: 2 ** 53 + 1}, {1: 3, 0: 2.5}, {1: np.int64(3), 0: np.int64(1)}]):
+    case("review2.fillna-ints-%d" % i, lambda: warned(lambda: sn.fillna(v).tolist()))
+case("review2.fillna-ints-labels", lambda: warned(lambda: [pd.Series(pd.to_datetime(["2020-01-01", None]), index=["a", "b"]).fillna({"a": 1, "b": 3}).tolist(),
+                                                          pd.Series(pd.to_datetime(["2020-01-01", None]), index=["a", "b"]).fillna({"b": 3, "c": 4}).tolist()]))
+case("review2.dti-floats", lambda: [pd.DatetimeIndex([0.0, 1.0, -1.0], dtype="datetime64[us]"), pd.DatetimeIndex([np.nan, 1.0], dtype="datetime64[us]"),
+                                    pd.DatetimeIndex(np.array([0.0, 2.0]), dtype="datetime64[us]")])
+case("review2.dti-series-name", lambda: [pd.DatetimeIndex(pd.Series(pd.to_datetime(["2020-01-01"]), name="date")).name,
+                                         pd.DatetimeIndex(pd.Series(pd.to_datetime(["2020-01-01"]), name="date"), name="x").name])
+for f in ["sum", "mean", "min", "max"]:
+    case("review2.skipna-%s" % f, lambda: [warned(lambda: getattr(sn, f)(skipna=None)), warned(lambda: getattr(pd.Series([1.0, None]), f)(skipna=1)),
+                                           warned(lambda: getattr(pd.DataFrame({"a": [1.0, None]}), f)(skipna="x")), getattr(pd.Series([1.0, None]), f)(skipna=np.bool_(False))])

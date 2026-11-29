@@ -402,6 +402,13 @@ def _parse(s):
         raise DateParseError("Unable to parse datetime string: %s" % s)
     if t in _NAT_STRINGS:
         raise _subset("reading %r (NaT text with spaces around it)" % s)
+    m = re.fullmatch(r"(\d{4})(?:-(\d{1,2}))?", t)
+    if m:
+        # (a year, or a year and month: pandas' ISO 8601 reader, the first of the period)
+        y, mo = int(m.group(1)), int(m.group(2) or 1)
+        if y < 1 or not 1 <= mo <= 12:
+            raise _subset("reading the time %r (a month past 12 or the year 0)" % s[:60])
+        return datetime(y, mo, 1)
     m = _ISO_ALONE.fullmatch(t) or _YMD_ALONE.fullmatch(t)
     if m:
         g = m.groups()
@@ -457,6 +464,11 @@ def _guess(s):
         if int(core) < 1:
             return None
         fmt = "%Y"
+    elif re.fullmatch(r"\d{4}-\d{1,2}", core):
+        y, mo = [int(x) for x in core.split("-")]
+        if y < 1 or not 1 <= mo <= 12:
+            return None
+        fmt = "%Y-%m"
     elif _YMD_ALONE.fullmatch(core):
         y, mo, d = [int(x) for x in _YMD_ALONE.fullmatch(core).groups()]
         if y < 1 or not 1 <= mo <= 12 or not 1 <= d <= _days_in(y, mo):
@@ -791,9 +803,12 @@ def _number_us(v, unit, kind, errors):
         if int(v) == -_I64:
             return NAT_INT
         us = int(v) * _UNITS[unit]
-    if not -_I64 <= us < _I64 and kind == "scalar" and errors == "coerce":
-        # (past datetime64[us]: pandas' OutOfBoundsDatetime, so NaT)
-        return NAT_INT
+    if not -_I64 <= us < _I64:
+        # (past datetime64[us]: pandas' OutOfBoundsDatetime, NaT under coerce)
+        if errors == "coerce":
+            return NAT_INT
+        if kind == "list" and not isinstance(v, (float, np.floating)):
+            raise OutOfBoundsDatetime("cannot convert input %d with the unit '%s'" % (int(v), unit))
     return _in_range(us)
 
 
@@ -918,6 +933,11 @@ def index_column(vals, dtype_given=False):
                 continue
         elif isinstance(v, (int, np.integer)) and not isinstance(v, (bool, np.bool_)) and dtype_given:
             out.append(NAT_INT if int(v) == -_I64 else _in_range(int(v)))
+        elif isinstance(v, (float, np.floating)) and dtype_given:
+            # (whole floats as integers of the dtype's unit)
+            if not (float(v) - float(v) == 0 and float(v) == int(float(v))):
+                raise _subset("DatetimeIndex of a fractional or infinite number with dtype=")
+            out.append(_in_range(int(float(v))))
         elif _is_number(v):
             out.append(_number_us(v, None, "list", "raise"))
         else:
@@ -1153,7 +1173,13 @@ def _td_us(v, unit, scalar, errors):
         if a != b or a % 1000:
             raise _subset("to_datetime of a number below a microsecond (a nanosecond result)")
         return a // 1000
-    return int(v) * _UNITS[unit]
+    if int(v) == -_I64:
+        # (int64's minimum: NaT)
+        return None
+    us = int(v) * _UNITS[unit]
+    if not -_I64 <= us < _I64 and errors == "coerce":
+        return None
+    return us
 
 
 def _with_origin(arg, origin, unit, errors):
