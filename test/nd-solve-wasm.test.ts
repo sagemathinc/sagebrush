@@ -13,6 +13,9 @@ import { join } from "node:path";
 const root = join(__dirname, "..", "..");
 const bytes = readFileSync(join(root, "wasm", "sagebrush-nd.wasm"));
 const PAGE = 65536;
+// (the host's Stop flag, as src/runtime/nd.ts supplies it: no Stop unless a test asks for one)
+let pollAnswer = 0;
+const POLLS = WebAssembly.Module.imports(new WebAssembly.Module(bytes)).some((i) => i.module === "sb" && i.name === "poll");
 const BASE = 8 << 20, STACK = 1 << 20, ARENA = 16 << 20;
 // (engine/nd/src/lu.rs tests::SOLVE_FNV: the seeded 120 x 120 system, 3 right-hand sides, no-FMA family)
 const SOLVE_FNV = 0xd44c10badbe88400n;
@@ -25,7 +28,7 @@ type Exports = { __stack_pointer: WebAssembly.Global; nd_solve(desc: number): nu
 
 function instance(pages: number) {
   const memory = new WebAssembly.Memory({ initial: pages, maximum: 65536, shared: true });
-  const ex = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory } }).exports as unknown as Exports;
+  const ex = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory }, sb: { poll: () => pollAnswer } }).exports as unknown as Exports;
   return { memory, ex };
 }
 const SCRATCH_LEN = instance(256).ex.nd_info(0);
@@ -317,4 +320,34 @@ test("nd_solve (gesv): the signed-zero system factors to A's own bits, its -0s i
   assert.ok(negZeros > 1000);
   const differ = [...lu.keys()].filter((i) => !Object.is(lu[i], A[i]));
   assert.deepEqual(differ.slice(0, 5), [], `${differ.length} factor elements differ from A's bits (first at ${differ[0]}: ${lu[differ[0]]} vs ${A[differ[0]]})`);
+});
+
+// A Stop (the module's sb.poll answering 1, at the solve's first poll point): nd_solve accepts the job (1) and
+// reports 5, interrupted, with column 0, structure 0 and rcond NaN; the outputs are left unfinished, and the same
+// solve run again with no Stop gives the native family's bits. (A module pinned before its sb.poll import has no
+// poll to answer: this waits for the one that does.)
+test("nd_solve: a Stop reports 5 (interrupted), and the next solve gives the native family's bits", { skip: POLLS ? false : "the pinned module has no sb.poll import yet" }, () => {
+  const [n, r] = [120, 3];
+  for (const stop of [1, 0]) {
+    const L = layout(n, r, n, n, 0, GESV);
+    const { memory, ex } = instance(Math.ceil(L.hi / PAGE) + 1);
+    const f64 = new Float64Array(memory.buffer), u32 = new Uint32Array(memory.buffer);
+    f64.set(seeded(n * n, { s: 2027 }), L.a / 8);
+    f64.set(seeded(n * r, { s: 2028 }), L.b / 8);
+    u32.set(L.words, BASE / 4);
+    pollAnswer = stop;
+    try {
+      assert.equal(ex.nd_solve(BASE), 1);
+    } finally {
+      pollAnswer = 0;
+    }
+    const rep = u32.slice(L.report / 4, L.report / 4 + REPORT_WORDS);
+    if (stop) {
+      assert.deepEqual([rep[0], rep[1], rep[4]], [5, 0, 0], "interrupted");
+      assert.ok(Number.isNaN(rcondAt(u32, L.report)));
+    } else {
+      assert.equal(rep[0], 1);
+      assert.equal(fnv(f64.slice(L.b / 8, L.b / 8 + n * r)), SOLVE_FNV);
+    }
+  }
 });

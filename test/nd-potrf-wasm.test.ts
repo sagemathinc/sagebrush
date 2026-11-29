@@ -12,6 +12,9 @@ import { join } from "node:path";
 const root = join(__dirname, "..", "..");
 const bytes = readFileSync(join(root, "wasm", "sagebrush-nd.wasm"));
 const PAGE = 65536;
+// (the host's Stop flag, as src/runtime/nd.ts supplies it: no Stop unless a test asks for one)
+let pollAnswer = 0;
+const POLLS = WebAssembly.Module.imports(new WebAssembly.Module(bytes)).some((i) => i.module === "sb" && i.name === "poll");
 const BASE = 8 << 20, ARENA = 16 << 20;
 // (engine/nd/src/chol.rs tests::POTRF_FNV: R's upper triangles of the seeded 120 x 120 and 131 x 131 SPD
 // matrices, column by column, no-FMA family)
@@ -23,7 +26,7 @@ type Exports = { __stack_pointer: WebAssembly.Global; nd_potrf(desc: number): nu
 
 function instance(pages: number) {
   const memory = new WebAssembly.Memory({ initial: pages, maximum: 65536, shared: true });
-  const ex = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory } }).exports as unknown as Exports;
+  const ex = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory }, sb: { poll: () => pollAnswer } }).exports as unknown as Exports;
   return { memory, ex };
 }
 const SCRATCH_LEN = instance(256).ex.nd_info(0);
@@ -215,4 +218,20 @@ test("each export that reads a descriptor checks its region (desc_region_of) bef
     assert.ok(read > 0, `${name}: no descriptor read found`);
     assert.ok(check > 0 && check < read, `${name}: the descriptor is read before its region is checked`);
   }
+});
+
+// A Stop (sb.poll answering 1): nd_potrf accepts the job (1) and reports 3, interrupted, column 0; the same
+// factorization with no Stop is then factored as before. (Waits for a module with the sb.poll import.)
+test("nd_potrf: a Stop reports 3 (interrupted), and the next factorization is factored", { skip: POLLS ? false : "the pinned module has no sb.poll import yet" }, () => {
+  const A = spd(120, 2029);
+  pollAnswer = 1;
+  let stopped;
+  try {
+    stopped = factor(A, 120);
+  } finally {
+    pollAnswer = 0;
+  }
+  assert.deepEqual([stopped.rep[0], stopped.rep[1]], [3, 0], "interrupted");
+  const again = factor(A, 120);
+  assert.deepEqual([again.rep[0], again.rep[1]], [1, 0], "factored");
 });
