@@ -75,7 +75,8 @@ test("precompiled library modules: a run-length lineMap is used, malformed runs 
 });
 
 test("generated code has no leading indentation, and keeps one JS line per entry of its lineMap", () => {
-  const c = compile("def f(x):\n    for i in range(x):\n        if i:\n            yield i\n", "/tmp/m.py", "m");
+  // (a loop, whose interrupt poll had its own two spaces, a with statement's cleanup, a try/else flag)
+  const c = compile("def f(x):\n    for i in range(x):\n        if i:\n            yield i\n    while x:\n        x -= 1\n    with open('f') as h:\n        pass\n    try:\n        pass\n    except E:\n        pass\n    else:\n        pass\n", "/tmp/m.py", "m");
   assert.equal(c.code.split("\n").filter((l) => /^\s/.test(l)).length, 0);
   assert.equal(c.lineMap.length, lineMapLength(c.code));
 });

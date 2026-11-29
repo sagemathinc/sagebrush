@@ -597,8 +597,8 @@ export class Emitter {
     this.w(`${tv} = ${th} !== null ? (R.fileOnceS.v = ${es}, R.fileOnceEnd(${th})) : ${call}(${tobj}, ${es});`);
     this.indent--;
     this.w(`} finally {`);
-    this.w(`  if (${th} !== null) { R.fileOnceAbort(${th}); ${th} = null; }`);
-    this.w(`  ${tobj} = undefined;`);
+    this.w(`${PAD}if (${th} !== null) { R.fileOnceAbort(${th}); ${th} = null; }`);
+    this.w(`${PAD}${tobj} = undefined;`);
     this.w("}");
     if (after !== null) after(tv);
     return true;
@@ -970,7 +970,7 @@ export class Emitter {
       case "While":
         return this.loop(st.orelse, () => {
           this.w(`while (${this.bool(st.test)}) {`);
-          this.w(`  ${INTR_CHECK}`);
+          this.w(`${PAD}${INTR_CHECK}`);
           this.block(st.body);
           this.w("}");
         });
@@ -1293,7 +1293,7 @@ export class Emitter {
       if (ok !== null) this.w(`${ok} = false;`);
       this.w("try {");
       this.block(st.body);
-      if (ok !== null) this.w(`  ${ok} = true;`);
+      if (ok !== null) this.w(`${PAD}${ok} = true;`);
       this.fn.assigned = new Set(before);
       const e = this.temp();
       this.w(`} catch (${e}_) {`);
