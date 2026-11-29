@@ -1,0 +1,230 @@
+# Reductions' where=, initial=, out= and dtype= (B74): a where mask of any/all and of the logical, bitwise and
+# identity-less ufuncs' reduce; initial converted to the result's dtype as NumPy packs it (int() into an integer
+# dtype, its errors), not promoting it; add/multiply reduce of bools and small ints in the default integer; the
+# ufuncs' identities (hypot's, bitwise_and's, logaddexp's) as a reduction's start; out= checked for its shape before
+# anything is computed, the loop resolved from out's dtype (a float32 sum into a float64 out adds in float64), an
+# identity-less reduction into an out of another dtype in NumPy's two steps (the first element cast into out, the
+# rest folded from it); var/std computing in their dtype; and the signed zero a tie of maximum/minimum/fmax/fmin
+# leaves in short contiguous runs (longer runs depend on NumPy's SIMD dispatch, not printed here).
+import numpy as np
+import warnings
+
+A = np.array
+
+
+def fmt(r):
+    if isinstance(r, np.ndarray):
+        if r.dtype.kind == "f":
+            return "array(%s, %s, signs=%s)" % (r.tolist(), r.dtype, np.signbit(r).astype(int).tolist())
+        return "array(%s, %s)" % (r.tolist(), r.dtype)
+    if isinstance(r, np.floating):
+        return "%s(%r, sign=%d)" % (type(r).__name__, float(r), np.signbit(r))
+    return "%s(%r)" % (type(r).__name__, r)
+
+
+def show(label, f, out=None):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            r = f()
+            s = fmt(r) + ("" if out is None else " is out: %s" % (r is out))
+        except Exception as e:
+            s = "%s: %s" % (type(e).__name__, e)
+    if out is not None:
+        s += " | out " + fmt(out)
+    print(label, "->", s, [str(m.message) for m in w])
+
+
+def with_out(label, f, out):
+    show(label, lambda: f(out), out)
+
+
+print("== any/all and the logical reductions take where=")
+show("any([True], where=False)", lambda: np.any([True], where=False))
+show("all([False], where=False)", lambda: np.all([False], where=False))
+show("any 2d axis 0 where", lambda: np.any([[True, False], [False, False]], axis=0, where=[[False, True], [True, True]]))
+show("any keepdims where", lambda: np.any([[1, 0], [0, 0]], axis=1, keepdims=True, where=[True, False]))
+show("all float where", lambda: np.all(A([0.0, np.nan]), where=[False, True]))
+show("any complex where", lambda: np.any(A([1j, 0]), where=[False, True]))
+show("any where None", lambda: np.any([1, 0], where=None))
+show("any 0-d where False", lambda: np.any(A(1), where=False))
+show("any where wrong shape", lambda: np.any([1, 0], where=[True] * 3))
+show("any where int array", lambda: np.any([1, 0], where=A([1, 0])))
+with_out("any out where", lambda o: np.any([[1, 0], [0, 0]], axis=1, out=o, where=[False, True]), A([7, 7]))
+show("logical_or.reduce where", lambda: np.logical_or.reduce([True], where=False))
+show("logical_or.reduce ints where", lambda: np.logical_or.reduce(A([0, 3]), where=[True, False]))
+show("logical_and.reduce where", lambda: np.logical_and.reduce([False], where=[False]))
+show("logical_and.reduce where initial", lambda: np.logical_and.reduce(A([0, 3]), where=[False, True], initial=0))
+show("logical_or.reduce where initial", lambda: np.logical_or.reduce(A([0, 3]), where=[True, False], initial=True))
+show("logical_or.reduce floats where", lambda: np.logical_or.reduce(A([0.0, 3.0]), where=[True, False]))
+show("logical_xor.reduce where", lambda: np.logical_xor.reduce(A([1, 1, 1]), where=[True, False, True]))
+show("logical_or.reduce where initial=None", lambda: np.logical_or.reduce([0, 0], where=[False, False], initial=None))
+show("logical_xor.reduce complex", lambda: np.logical_xor.reduce(A([1.5 + 0j, 0j, 2j])))
+
+print("== a where mask in the other ufuncs' reduce")
+show("subtract where initial", lambda: np.subtract.reduce([2, 1], where=[False, True], initial=0))
+show("subtract where no initial", lambda: np.subtract.reduce([2, 1], where=[False, True]))
+show("subtract where axis 1", lambda: np.subtract.reduce([[2, 1], [5, 7]], axis=1, where=[[False, True], [True, True]], initial=10))
+show("subtract where axis 0 float initial", lambda: np.subtract.reduce([[2, 1], [5, 7]], axis=0, where=[[False, True], [True, True]], initial=10.5))
+show("bitwise_or where", lambda: np.bitwise_or.reduce(A([1, 2, 4]), where=[True, False, True]))
+show("bitwise_and where none kept", lambda: np.bitwise_and.reduce(A([1, 3, 5], np.uint8), where=[False, False, False]))
+show("bitwise_and where none kept int8", lambda: np.bitwise_and.reduce(A([1, 3, 5], np.int8), where=[False, False, False]))
+show("hypot where", lambda: np.hypot.reduce(A([[3.0, 4.0], [1, 1]]), axis=1, where=[[True, False], [True, True]]))
+show("true_divide where initial", lambda: np.true_divide.reduce([2, 4], where=[True, True], initial=1))
+show("add where initial int8", lambda: np.add.reduce(A([1, 2], np.int8), where=[False, True], initial=5))
+show("maximum where no initial", lambda: np.maximum.reduce([3.0, 4.0, 5.0], where=[False, False, True]))
+
+print("== initial is converted to the result's dtype, not promoting it")
+show("sum([1], initial=0.5)", lambda: np.sum([1], initial=0.5))
+show("sum uint8 initial 1.5", lambda: np.sum(A([1], np.uint8), initial=1.5))
+show("sum bool initial 2.5", lambda: np.sum(A([True]), initial=2.5))
+show("sum complex initial 2.5", lambda: np.sum(A([1j]), initial=2.5))
+show("sum 2d initial", lambda: np.sum(A([[1.0, 2], [3, 4]]), axis=0, initial=0.5))
+show("sum int8 axis 1 initial 300", lambda: np.sum(A([[1, 2], [3, 4]], np.int8), axis=1, initial=300))
+show("sum where initial", lambda: np.sum(A([1, 2, 3]), where=[True, False, True], initial=0.5))
+show("sum dtype float32 initial", lambda: np.sum(A([1, 2, 3]), dtype=np.float32, initial=0.5))
+show("prod dtype int8 initial", lambda: np.prod(A([1, 2, 3]), dtype=np.int8, initial=0.5))
+show("prod bool initial", lambda: np.prod(A([True]), initial=2.5))
+for ini in [0.5, -1, 2 ** 70, 1.5, True, None, 1j, "a", "12", [1], np.float64(2.5), np.int64(3)]:
+    show("sum uint8 initial %r" % (ini,), lambda: np.sum(A([1], np.uint8), initial=ini))
+    show("sum int initial %r" % (ini,), lambda: np.sum([1], initial=ini))
+    show("max int initial %r" % (ini,), lambda: np.max([2], initial=ini))
+    show("add.reduce int8 initial %r" % (ini,), lambda: np.add.reduce(A([1], np.int8), initial=ini))
+    show("subtract.reduce int8 initial %r" % (ini,), lambda: np.subtract.reduce(A([1], np.int8), initial=ini))
+    show("sum float initial %r" % (ini,), lambda: np.sum(A([1.0]), initial=ini))
+for z in [0.0, -0.0]:
+    for arr in [[-0.0], [0.0], [-0.0, -0.0], [-0.0] * 9, [-0.0] * 20, []]:
+        show("sum %r initial %r" % (arr[:2], z), lambda: np.sum(A(arr), initial=z))
+        show("sum float32 %r initial %r" % (arr[:2], z), lambda: np.sum(A(arr, np.float32), initial=z))
+show("sum [-0.0]", lambda: np.sum(A([-0.0])))
+show("sum axis 0 initial -0.0", lambda: np.sum(A([[-0.0, -0.0]]), axis=0, initial=-0.0))
+show("sum axis 1 initial -0.0", lambda: np.sum(A([[-0.0, -0.0]]), axis=1, initial=-0.0))
+show("sum where initial -0.0", lambda: np.sum(A([-0.0, 1.0]), where=[True, False], initial=-0.0))
+
+print("== add and multiply reduce bools and small ints in the default integer")
+show("add.reduce int8 initial", lambda: np.add.reduce(A([127, 127], np.int8), initial=1))
+for d in ["bool", "int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64", "float32"]:
+    a = A([1, 1], dtype=d)
+    for op in ["add", "multiply", "maximum", "minimum", "bitwise_or", "logical_or", "floor_divide"]:
+        show("%s.reduce %s" % (op, d), lambda: getattr(np, op).reduce(a))
+        show("%s.reduce %s initial 1" % (op, d), lambda: getattr(np, op).reduce(a, initial=1))
+show("bitwise_or.reduce float32", lambda: np.bitwise_or.reduce(A([1.0, 2.0], np.float32)))
+show("floor_divide bool initial 300", lambda: np.floor_divide.reduce(A([True, True]), initial=300))
+show("subtract bool initial", lambda: np.subtract.reduce(A([True, True]), initial=1))
+show("equal.reduce ints", lambda: np.equal.reduce(A([1, 1])))
+show("equal.reduce bools initial", lambda: np.equal.reduce(A([True, True, False]), initial=False))
+show("power initial", lambda: np.power.reduce(A([2, 3]), initial=2.5))
+show("add.reduce axis=() int8", lambda: np.add.reduce(A([5, 3], np.int8), axis=()))
+show("add.reduce axis=() initial", lambda: np.add.reduce(A([5, 3], np.int8), axis=(), initial=1))
+
+print("== the ufuncs' identities")
+for u in [np.add, np.multiply, np.subtract, np.maximum, np.fmax, np.logical_or, np.logical_and, np.logical_xor,
+          np.bitwise_or, np.bitwise_and, np.bitwise_xor, np.hypot, np.logaddexp, np.power, np.true_divide]:
+    print(u.__name__, "identity", repr(u.identity))
+show("hypot.reduce([-3.])", lambda: np.hypot.reduce([-3.0]))
+show("hypot.reduce empty", lambda: np.hypot.reduce(A([])))
+show("hypot.reduce empty 2d", lambda: np.hypot.reduce(np.zeros((0, 2)), axis=0))
+show("hypot.reduce axis=()", lambda: np.hypot.reduce(A([-3.0]), axis=()))
+show("logaddexp.reduce empty", lambda: np.logaddexp.reduce(A([])))
+show("bitwise_and.reduce empty uint8", lambda: np.bitwise_and.reduce(A([], np.uint8)))
+show("bitwise_and.reduce initial -1 uint8", lambda: np.bitwise_and.reduce(A([7, 3], np.uint8), initial=-1))
+
+print("== several axes, 0-d operands")
+show("subtract axis=None 2d", lambda: np.subtract.reduce(A([[1.25, -2.75], [0.5, 0.5]])), )
+show("subtract axis None 2d", lambda: np.subtract.reduce(A([[1.25, -2.75], [0.5, 0.5]]), axis=None))
+show("subtract axis (0, 1)", lambda: np.subtract.reduce(A([[1.25, -2.75], [0.5, 0.5]]), axis=(0, 1)))
+show("equal axis None 2d", lambda: np.equal.reduce(np.ones((2, 2), bool), axis=None))
+show("bitwise_or axis (0, 1)", lambda: np.bitwise_or.reduce(A([[5, 3], [8, 16]], np.int8), axis=(0, 1)))
+show("subtract 0-d", lambda: np.subtract.reduce(A(5.0)))
+show("subtract 0-d initial", lambda: np.subtract.reduce(A(5.0), initial=1))
+show("subtract 0-d keepdims", lambda: np.subtract.reduce(A(5.0), keepdims=True))
+show("subtract 0-d where False", lambda: np.subtract.reduce(A(5.0), where=False, initial=1))
+show("subtract axis=()", lambda: np.subtract.reduce(A([5.0, 3]), axis=()))
+show("subtract axis=() initial", lambda: np.subtract.reduce(A([5.0, 3]), axis=(), initial=1))
+show("fmax 0-d", lambda: np.fmax.reduce(A(5.0)))
+show("fmax ints", lambda: np.fmax.reduce(A([3, 5, 1])))
+show("fmax ints initial", lambda: np.fmax.reduce(A([3, 5, 1]), initial=7))
+show("fmin int8", lambda: np.fmin.reduce(A([1, -2], np.int8)))
+show("fmax bools", lambda: np.fmax.reduce(A([True, False])))
+show("fmax empty", lambda: np.fmax.reduce(A([])))
+show("fmax empty initial", lambda: np.fmax.reduce(A([]), initial=3))
+show("fmax all NaN", lambda: np.fmax.reduce(A([np.nan, np.nan])))
+show("fmax initial NaN", lambda: np.fmax.reduce(A([3.0, 5, 1]), initial=np.nan))
+
+print("== out= is checked first, and resolves the loop")
+with_out("sum float32 into float64 out", lambda o: np.sum(A([1e8, 1, -1e8], np.float32), out=o), A(9.0))
+with_out("prod float32 into float64 out", lambda o: np.prod(A([1e30, 1e30, 1e-30], np.float32), out=o), A(9.0))
+with_out("sum wrong ndim out", lambda o: np.sum([1, 2], out=o), A([8, 9]))
+with_out("sum keepdims wrong out", lambda o: np.sum(A([[1, 2]]), axis=1, keepdims=True, out=o), A([8, 9]))
+with_out("prod wrong out", lambda o: np.prod([1, 2], out=o), A([8, 9]))
+with_out("sum int8 into int8 out", lambda o: np.sum(A([100, 100], np.int8), out=o), A(9, np.int8))
+with_out("sum float32 into int16 out", lambda o: np.sum(A([1.5, 1.5], np.float32), out=o), A(9, np.int16))
+with_out("prod float32 into int16 out", lambda o: np.prod(A([1.5, 1.5], np.float32), out=o), A(9, np.int16))
+with_out("max wrong out", lambda o: np.max(A([1.0, 2.0]), out=o), A([8.0, 9.0]))
+with_out("min keepdims scalar out", lambda o: np.min(A([[1.0, 2.0]]), keepdims=True, out=o), A(9.0))
+with_out("nanmax wrong out", lambda o: np.nanmax(A([1.0, 2.0]), out=o), A([8.0, 9.0]))
+with_out("nanmin wrong out", lambda o: np.nanmin(A([0, 127]), out=o), A([[9]]))
+with_out("any wrong out", lambda o: np.any(A([0, -1, 2], np.int16), out=o), np.full((2, 3), 9, np.int16))
+with_out("all wrong out", lambda o: np.all(np.ones((2, 2, 2)), out=o), A([9, 9], np.int16))
+with_out("var wrong out", lambda o: np.var(A([1.0, 2.0]), keepdims=True, out=o), np.full((2, 3), 9.0))
+with_out("mean where out wrong", lambda o: np.mean(A([3, 2], np.int16), keepdims=True, where=[True, False], out=o), A([9, 9, 9], np.int8))
+with_out("maximum.reduce where out wrong", lambda o: np.maximum.reduce(A([[1.0, 2.0]]), initial=0, where=A([[True, False]]), out=o), A([9, 9, 9]))
+with_out("subtract into int16 out", lambda o: np.subtract.reduce(A([1.25, -2.75], np.float32), out=o), A(9, np.int16))
+with_out("subtract 3 into int16 out", lambda o: np.subtract.reduce(A([1.25, -2.75, 0.5], np.float32), out=o), A(9, np.int16))
+with_out("divide into int16 out", lambda o: np.true_divide.reduce(A([7.5, 2.0], np.float32), out=o), A(9, np.int16))
+with_out("subtract axis 0 into int16 out", lambda o: np.subtract.reduce(A([[1.25, -2.75], [0.5, 0.5]], np.float32), out=o), A([9, 9], np.int16))
+with_out("subtract axis 1 into int16 out", lambda o: np.subtract.reduce(A([[1.25, -2.75], [0.5, 0.5]], np.float32), axis=1, out=o), A([9, 9], np.int16))
+with_out("subtract keepdims into int16 out", lambda o: np.subtract.reduce(A([[1.25, 2.5]], np.float32), axis=1, keepdims=True, out=o), np.zeros((1, 1), np.int16))
+with_out("subtract one element into int16 out", lambda o: np.subtract.reduce(A([2.5], np.float32), out=o), A(3, np.int16))
+with_out("subtract empty into out", lambda o: np.subtract.reduce(np.zeros(0, np.float32), out=o), A(3, np.int16))
+with_out("power into int64 out", lambda o: np.power.reduce(A([1.5, 2.0, 2.0]), out=o), A(3))
+with_out("subtract int16 into int8 out", lambda o: np.subtract.reduce(A([100, -100], np.int16), out=o), A(9, np.int8))
+with_out("add int8 into int16 out", lambda o: np.add.reduce(A([100, 100], np.int8), out=o), A(9, np.int16))
+with_out("add float32 into int16 out", lambda o: np.add.reduce(A([1.5, 1.5], np.float32), out=o), A(0, np.int16))
+with_out("multiply float32 into int16 out", lambda o: np.multiply.reduce(A([1.5, 1.5], np.float32), out=o), A(0, np.int16))
+with_out("add int8 into int8 out initial", lambda o: np.add.reduce(A([100, 100], np.int8), out=o, initial=1), A(0, np.int8))
+with_out("add float32 into int16 out initial", lambda o: np.add.reduce(A([1.5, 1.5], np.float32), out=o, initial=1.5), A(0, np.int16))
+with_out("subtract float32 into int16 out initial", lambda o: np.subtract.reduce(A([1.5, 1.5], np.float32), out=o, initial=1.5), A(0, np.int16))
+with_out("subtract into int16 out where", lambda o: np.subtract.reduce(A([1.5, 1.5], np.float32), out=o, where=[False, True], initial=4.5), A(0, np.int16))
+with_out("true_divide ints into int out", lambda o: np.true_divide.reduce(A([8, 2]), out=o), A(0))
+with_out("logical_or into float64 out", lambda o: np.logical_or.reduce(A([[100, 3], [0, 0]], np.uint8), axis=0, out=o), A([9.0, 9.0]))
+with_out("logical_and into bool out", lambda o: np.logical_and.reduce(np.ones((2, 2), np.uint8), axis=None, out=o), A(True))
+with_out("bitwise_or into float out", lambda o: np.bitwise_or.reduce(A([3, 100, 2], np.int16), out=o), A([9.0, 9.0]))
+with_out("bitwise_and float dtype", lambda o: np.bitwise_and.reduce(A([1.0, 2.0]), dtype=np.float64, out=o), A([[True]]))
+with_out("subtract axis None 2d into out", lambda o: np.subtract.reduce(np.ones((2, 2)), axis=None, dtype=np.float32, out=o), np.full((2, 3), 9, np.int16))
+with_out("fmin keepdims out of 1", lambda o: np.fmin.reduce(A([3], np.int8), axis=-1, keepdims=True, out=o), A([9, 9]))
+with_out("max (0, 2) keepdims out", lambda o: np.max(np.zeros((0, 2), np.int16), axis=(0, 1), keepdims=True, initial=-1, out=o), A(True))
+with_out("fmin (0, 2) axis 0 out", lambda o: np.fmin.reduce(np.zeros((0, 2), bool), axis=0, dtype=np.float32, out=o), A([9, 9, 9], np.int8))
+with_out("add axis None keepdims out", lambda o: np.add.reduce(A([3, 3, 3, 3, 0], np.int32), axis=None, keepdims=True, initial=2, out=o), A([9, 9, 9]))
+
+print("== var and std compute in their dtype")
+show("var int16", lambda: np.var([0, 2, 3], dtype="int16"))
+show("var int16 axis", lambda: np.var([[0, 2, 3], [1, 1, 7]], axis=1, dtype="int16"))
+show("var int32 ddof", lambda: np.var([0, 2, 3, 9], dtype="int32", ddof=1))
+show("var float32 of float64", lambda: np.var(A([0.1, 0.2, 0.7]), dtype=np.float32))
+show("var float64 of float32", lambda: np.var(A([0.1, 0.2, 0.7], np.float32), dtype=np.float64))
+show("std int16", lambda: np.std([0, 2, 3], dtype="int16"))
+show("std int16 axis", lambda: np.std([[0, 2, 3], [1, 1, 7]], axis=1, dtype="int16"))
+show("std float32", lambda: np.std(A([0.1, 0.2, 0.7]), dtype=np.float32))
+show("mean int16", lambda: np.mean([0, 2, 3], dtype="int16"))
+
+print("== signed zeros of a tie in short runs")
+for d in ["float64", "float32"]:
+    for arr in [[0.0, -0.0], [-0.0, 0.0], [0.0, 0.0, -0.0], [-0.0, 0.0, 0.0], [0.0, -0.0, 0.0], [0.0, -0.0, 1.0], [-0.0, 1.0, 0.0],
+                [np.nan, 0.0, -0.0], [0.0, np.nan, -0.0], [-0.0, np.nan, 0.0]]:
+        a = A(arr, d)
+        line = []
+        for name, f in [("fmin.reduce", np.fmin.reduce), ("fmax.reduce", np.fmax.reduce), ("minimum.reduce", np.minimum.reduce),
+                        ("maximum.reduce", np.maximum.reduce), ("min", np.min), ("max", np.max), ("nanmin", np.nanmin),
+                        ("nanmax", np.nanmax)]:
+            r = f(a)
+            line.append("%s=%s" % (name, "nan" if np.isnan(r) else ("-" if np.signbit(r) else "+") + repr(abs(float(r)))))
+        print(d, arr, " ".join(line))
+    for ini in [0.0, -0.0]:
+        for arr in [[0.0], [-0.0], [0.0, -0.0], [-0.0, 0.0]]:
+            a = A(arr, d)
+            print(d, "initial", ini, arr, [int(np.signbit(f(a, initial=ini))) for f in (np.fmin.reduce, np.fmax.reduce, np.minimum.reduce, np.maximum.reduce)])
+    print(d, "rows", np.signbit(np.fmax.reduce(A([[0.0, -0.0, 0.0], [-0.0, 0.0, -0.0]], d), axis=0)).tolist(),
+          np.signbit(np.fmin.reduce(A([[0.0, -0.0], [-0.0, 0.0]], d), axis=1)).tolist(),
+          np.signbit(np.maximum.reduce(A([[0.0, -0.0], [-0.0, 0.0]], d), axis=0)).tolist())
+print(np.signbit(np.fmin.reduce(A([0.0, -0.0], dtype="float32"))))
