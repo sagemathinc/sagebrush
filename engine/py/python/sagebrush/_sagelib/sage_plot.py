@@ -285,6 +285,8 @@ class Graphics(_InlineFigure):
         bases = ()
         if isinstance(sc, (tuple, list)):
             sc, bases = (sc[0], tuple(sc[1:])) if sc else (None, ())
+            if any(float(v) <= 1 for v in bases):
+                raise ValueError("The base of the logarithm must be greater than 1")
         if sc in ("loglog", "semilogx"):
             p["xscale"] = "log"
             if bases:
@@ -389,6 +391,17 @@ class Graphics(_InlineFigure):
             sage: 'data-xlog="1"' in svg, '>2<tspan' in svg, '>10<tspan' in svg  # sagebrush only
             (True, True, False)
             sage: 'data-xr="-0.04 2.04" data-yr="-0.04 2.04"' in point((1, 1))._svg()  # sagebrush only
+            True
+
+        A base must be greater than 1, as Sage's; one near 1 has its ticks
+        thinned to about a dozen, as matplotlib's::
+
+            sage: line([(1, 1), (10, 2)])._with_options({'scale': ('semilogx', 1)})._svg()
+            Traceback (most recent call last):
+            ...
+            ValueError: The base of the logarithm must be greater than 1
+            sage: svg = line([(1, 1), (10, 2)])._with_options({'scale': ('semilogx', 1 + 1e-9)})._svg()
+            sage: 0 < svg.count('font-size="70%"') <= 13  # sagebrush only
             True
 
         Shown as a PNG, it has the dpi and transparency given, as Sage's (drawn

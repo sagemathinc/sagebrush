@@ -1418,7 +1418,10 @@ def _mpl_labels(vals):
 def _log_ticks(lo, hi, base=10.0):
     lb = math.log(base)
     a, b = math.floor(math.log(lo) / lb + 1e-9), math.ceil(math.log(hi) / lb - 1e-9)
-    return [base ** k for k in range(a, b + 1) if lo * (1 - 1e-9) <= base ** k <= hi * (1 + 1e-9)]
+    # (every k-th power, at most about a dozen, as matplotlib's LogLocator
+    # thins them: a base near 1 has millions of powers in a decade)
+    step = max(1, -(-(b - a + 1) // 12))
+    return [base ** k for k in range(a, b + 1, step) if lo * (1 - 1e-9) <= base ** k <= hi * (1 + 1e-9)]
 
 
 def _pow10_label(v, base=10.0):
