@@ -187,7 +187,7 @@ def number_of_partitions(n):
     """
     n = _int(n)
     if n < 0:
-        return _Z(0)
+        raise ValueError("n (=%d) must be a nonnegative integer" % n)
     p = [1] + [0] * n
     for k in range(1, n + 1):
         for m in range(k, n + 1):

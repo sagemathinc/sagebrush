@@ -41,7 +41,7 @@ __all__ = [
     "sigma", "euler_phi", "moebius", "gcd", "lcm", "xgcd", "inverse_mod", "power_mod", "crt",
     "prime_divisors", "prime_factors", "random_prime", "Primes", "randrange", "choice", "sample",
     "kronecker_symbol", "kronecker", "legendre_symbol", "jacobi_symbol",
-    "binomial", "factorial", "fibonacci", "catalan_number",
+    "binomial", "multinomial", "quadratic_residues", "factorial", "fibonacci", "catalan_number",
     # enumerative combinatorics (lib/_sage_combinat.py)
     "Partition", "Partitions", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations",
     "number_of_partitions", "stirling_number1", "stirling_number2", "bell_number", "tmp_filename", "tmp_dir", "isqrt", "sqrt", "srange", "xsrange", "prod", "continued_fraction",
@@ -3095,17 +3095,63 @@ def inverse_mod(a, m):
     For integers, as Sage: in 0, ..., |m| - 1 for a negative modulus too,
     0 modulo +-1, ZeroDivisionError when there is none::
 
-        sage: inverse_mod(3, -7), inverse_mod(5, -1)
-        (5, 0)
+        sage: inverse_mod(3, -7), inverse_mod(5, -1), inverse_mod(-1, 0)
+        (5, 0, -1)
     """
     if isinstance(a, int) and isinstance(m, int):
         if abs(m) == 1:
             return 0
+        if m == 0 and abs(a) == 1:
+            # (the units of the integers: modulo 0, Sage's inverse is a itself)
+            return Integer(a)
         try:
             return pow(a, -1, abs(m))
         except ValueError:
             raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m)) from None
     return pow(a, -1, m)
+
+
+def multinomial(*ks):
+    """The multinomial coefficient (k_1 + ... + k_n)! / (k_1! ... k_n!), of the
+    numbers or of one list of them, as a product of binomials, as in Sage
+    (so a negative or rational k follows binomial's rules).
+
+    EXAMPLES::
+
+        sage: multinomial([1, 2, 3]), multinomial(1, 2, 3), multinomial([])
+        (60, 60, 1)
+    """
+    if len(ks) == 1 and isinstance(ks[0], (list, tuple)):
+        ks = ks[0]
+    if not ks:
+        return 1
+    s, r = 0, 1
+    for k in ks:
+        s = s + k
+        r = r * binomial(s, k)
+    return r
+
+
+def quadratic_residues(n):
+    """The squares modulo |n|, sorted, as Sage's (int(n) of a real n).
+
+    EXAMPLES::
+
+        sage: quadratic_residues(5), quadratic_residues(-12)
+        ([0, 1, 4], [0, 1, 4, 9])
+    """
+    n = abs(int(n))
+    if n == 0:
+        raise ZeroDivisionError("division by zero")
+    # (the list of up to n // 2 + 1 residues, admitted by the memory guard
+    # before it is made: an upper estimate of 64 bytes for each)
+    need = 64 * (n // 2 + 1)
+    import _capacity
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("quadratic_residues(%d) (up to %d residues)" % (n, n // 2 + 1), need, limit, "one list")
+    return [Integer(r) for r in sorted({x * x % n for x in range(n // 2 + 1)})]
 
 
 def power_mod(a, k, m):
