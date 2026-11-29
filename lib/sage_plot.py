@@ -346,14 +346,8 @@ class Graphics(_InlineFigure):
         return self._svg()
 
     def _sagebrush_png_(self, scale):
-        """Shown as a PNG: at the dpi and transparency given, as Sage's
-        (drawn at scale times its pixels, for a sharp screen, and shown at
-        figsize*dpi)::
-
-            sage: G = line([(0, 0), (1, 1)])._with_options(dict(figsize=(2, 1), dpi=50, transparent=True, axes=False))
-            sage: png, size = G._sagebrush_png_(1); size, int.from_bytes(png[16:20], 'big'), int.from_bytes(png[20:24], 'big')  # sagebrush only
-            ((100.0, 50.0), 100, 50)
-        """
+        # (shown as a PNG: at the dpi and transparency given, as Sage's; drawn
+        # at scale times its pixels, for a sharp screen, shown at figsize*dpi)
         import _graphics
         svg = self._sagebrush_svg_()
         w, h = _graphics.svg_size(svg)
@@ -376,12 +370,6 @@ class Graphics(_InlineFigure):
         EXAMPLES::
 
             sage: plot(sin(x), (x, 0, 1)).show()  # random
-        """
-        _show(self._with_options(options), "plot")
-
-    def _with_options(self, options):
-        """The graphics show(**options) draws: self with the options added,
-        keeping the range set_axes_range saved (which a sum doesn't carry).
 
         Its axes are Sage's: each linear range widened by axes_pad (0.02 by
         default) of it each way, a saved or given range too; flip_x and
@@ -402,6 +390,23 @@ class Graphics(_InlineFigure):
             (True, True, False)
             sage: 'data-xr="-0.04 2.04" data-yr="-0.04 2.04"' in point((1, 1))._svg()  # sagebrush only
             True
+
+        Shown as a PNG, it has the dpi and transparency given, as Sage's (drawn
+        at twice its pixels for a sharp screen, shown at figsize*dpi)::
+
+            sage: G = line([(0, 0), (1, 1)])._with_options(dict(figsize=(2, 1), dpi=50, transparent=True, axes=False))
+            sage: png, size = G._sagebrush_png_(1); size, int.from_bytes(png[16:20], 'big'), int.from_bytes(png[20:24], 'big')  # sagebrush only
+            ((100.0, 50.0), 100, 50)
+            sage: import zlib; i = png.index(b'IDAT'); n = int.from_bytes(png[i - 4:i], 'big')
+            sage: png[25], zlib.decompressobj().decompress(png[i + 4:i + 4 + n])[4]  # RGBA; the corner's alpha  # sagebrush only
+            (6, 0)
+        """
+        _show(self._with_options(options), "plot")
+
+    def _with_options(self, options):
+        """The graphics show(**options) draws: self with the options added,
+        keeping the range set_axes_range saved (which a sum doesn't carry).
+
         """
         g = self
         if options:
