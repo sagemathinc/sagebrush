@@ -510,8 +510,6 @@ True
 ('IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices', ((2, 1), [0, 1], ['a'], [[1, 2]], ['int64']), [])
 == row.dict-int-key-bool-columns
 ('ok', ((2, 2), [0, 1], [False, True], [[1.0, nan], [2.0, nan]], ['float64', 'float64']), [])
-== mask2d.frame-iloc-nan-float
-('ok', ((2, 2), [0, 1], ['a', 'b'], [[nan, 2.0], [nan, 4.0]], ['float64', 'float64']), [])
 == mask2d.frame-iloc-none-float
 ('IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed', ((2, 2), [0, 1], ['a', 'b'], [[1.0, 2.0], [3.0, 4.0]], ['float64', 'float64']), [])
 == mask2d.frame-iloc-nan-mixed

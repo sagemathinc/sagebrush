@@ -1288,10 +1288,13 @@ class DataFrame(object):
             # (pandas fills the True cells of one block in order, and refuses a list for several blocks)
             raise _unsupported("DataFrame%s[2-D bool array] = a list-like (pandas' result depends on its internal "
                                "blocks)" % ("" if via == "[]" else ".iloc"))
-        one_float = len(set(str(c.dtype) for c in self._pd_cols)) == 1 and self._pd_cols[0].dtype in FLOATS
-        if via != "[]" and is_missing(value) and not (one_float and isinstance(value, float)):
-            # (pandas sets a missing value through numpy into one float block's True cells, and refuses it for
-            # other frames; a frame of one float dtype is taken as one block)
+        if via != "[]" and is_missing(value):
+            one_float = len(set(str(c.dtype) for c in self._pd_cols)) == 1 and self._pd_cols[0].dtype in FLOATS
+            if one_float and isinstance(value, float):
+                # (pandas sets NaN through numpy into the True cells of a frame held as one float block, and raises
+                # for the same columns in several blocks; Sagebrush doesn't track pandas' blocks, so it refuses)
+                raise _unsupported("DataFrame.iloc[2-D bool array] = NaN on float columns (pandas' result depends "
+                                   "on its internal blocks)")
             raise IndexError("too many indices for array: array is 1-dimensional, but 2 were indexed")
         done = []
         try:

@@ -328,7 +328,6 @@ t("float-positions.frame-iloc", lambda: DataFrame({"a": [1, 2]}), I([0.5], 5))
 # a number is no label of a bool column index when matching a dict row
 t("row.dict-int-key-bool-columns", lambda: DataFrame([[1, 2]], columns=[False, True]), L(1, {0: 7}))
 # .iloc[2-D mask] = NaN on a frame of float columns (one block): the True cells
-t("mask2d.frame-iloc-nan-float", lambda: DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]}), I(m2(), np.nan))
 t("mask2d.frame-iloc-none-float", lambda: DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]}), I(m2(), None))
 t("mask2d.frame-iloc-nan-mixed", lambda: DataFrame({"a": [1.0, 2.0], "b": ["x", "y"]}), I(m2(), np.nan))
 # a new column from a 0-d array or a dict (a Series of its keys)
