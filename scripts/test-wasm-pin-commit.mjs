@@ -120,6 +120,27 @@ try {
   ok(git("rev-parse", "HEAD") !== pin, "(the re-run's pin commit is another commit with the same pins)");
   ok(again.action === "current" && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === pin && hub.calls.filter((a) => a[1] !== "graphql" && a[1] !== "-X").length === 1 && mutations().length === 0, "the same pins already in the open pull request: nothing pushed, nothing queued again");
 
+  // the same pins in the pull request's head, but with another file too (a writer's push to pins/auto): not reused,
+  // replaced by this run's pins-only commit (SEC N1)
+  {
+    const other = join(dir, "writer");
+    execFileSync("git", ["clone", "-q", "-b", "pins/auto", remote, other], { env: gitEnv });
+    const gw = gitIn(other);
+    writeFileSync(join(other, "extra.txt"), "not a pin\n");
+    gw("add", "-A");
+    gw("commit", "-qm", "the same pins and another file");
+    gw("push", "-q", "origin", "HEAD:refs/heads/pins/auto");
+    hub.prs[0].head = { sha: gw("rev-parse", "HEAD") };
+    hub.prs[0].queued = hub.prs[0].head.sha;
+    git("reset", "-q", "--hard", sha);
+    hub.calls = [];
+    const rerun2 = { ...run, GITHUB_RUN_ID: "47" };
+    const w = pinCommit(artifact(rerun2), { root: repo, env: rerun2, gh });
+    const now = gitIn(remote)("rev-parse", "refs/heads/pins/auto");
+    ok(w.action === "queued" && now === git("rev-parse", "HEAD") && gitIn(remote)("diff", "--name-only", `${now}^`, now) === "wasm/pins.json" && hub.prs[0].queued === now, "the same pins with another file in the head: replaced by the pins-only pin commit, which is queued");
+    ok(JSON.stringify(mutations()) === JSON.stringify(["dequeuePullRequest", "disablePullRequestAutoMerge", "enablePullRequestAutoMerge"]), "...through the force-update path, never queuing the writer's head");
+  }
+
   // a newer build (another source on master): dequeue, auto-merge off, force-update, the same pull request, queued anew
   writeFileSync(join(repo, "engine", "lib.rs"), "fn f() { 2; }\n");
   git("commit", "-qam", "another engine change");
