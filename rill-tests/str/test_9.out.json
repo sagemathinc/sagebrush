@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "affix-named-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] FALSE  TRUE\n"
+  },
+  {
+   "id": "substring-empty-first-error",
+   "status": 1,
+   "stderr": "Error in substring(\"abc\", integer(0)) : invalid substring arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "substring-empty-last-error",
+   "status": 1,
+   "stderr": "Error in substring(\"abc\", 1, integer(0)) : invalid substring arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "substring-empty-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter(0)\n"
+  },
+  {
+   "id": "factor-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"bcdef\" \"a \"   \n[1] \"abcdef\" \"a\"     \n[1] \"ab\" \" a\"\n[1] \"abcdef\" \" a \"   \n[1] \"ABCDEF\" \" A \"   \n[1] \"abcdef\" \" a \"   \n[1] \"2\" \"1\"\n[1] \"abcdef\" \" a    \"\n[1] \"a  \" \"NA \" \"bcd\"\n[1] \"ab\" NA  \n"
+  },
+  {
+   "id": "factor-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \" \"\n[1] \"x \" \" y\"\n[1] \"x\" \"y\"\n[1] \"X \" \" Y\"\n[1] \"x \" \" y\"\n[1] \"x \" \" y\"\n   a    b \n\"x \" \" y\" \n"
+  },
+  {
+   "id": "factor-nchar-error",
+   "status": 1,
+   "stderr": "Error in nchar(factor(\"ab\")) : 'nchar()' requires a character vector\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "positions-outside-integer-range",
+   "status": 0,
+   "stderr": "Warning message:\nIn substring(\"abc\", 2147483648) :\n  NAs introduced by coercion to integer range\nWarning message:\nIn substring(\"abc\", 1, 2147483648) :\n  NAs introduced by coercion to integer range\nWarning message:\nIn substr(\"abc\", 2147483648, 3) :\n  NAs introduced by coercion to integer range\nWarning message:\nIn substr(\"abc\", 1, Inf) : NAs introduced by coercion to integer range\nWarning message:\nIn substring(\"abc\", -Inf) : NAs introduced by coercion to integer range\nWarning message:\nIn substr(\"abc\", 1, -2147483649) :\n  NAs introduced by coercion to integer range\n",
+   "stdout": "[1] NA\n[1] NA\n[1] NA\n[1] NA\n[1] NA\n[1] NA\n[1] NA\n[1] \"ab\"\n"
+  },
+  {
+   "id": "positions-outside-range-warn-per-argument",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In substr(\"abc\", 2147483648, 2147483649) :\n  NAs introduced by coercion to integer range\n2: In substr(\"abc\", 2147483648, 2147483649) :\n  NAs introduced by coercion to integer range\nWarning message:\nIn substring(c(\"abc\", \"de\"), c(1, 2147483648, 3e+09)) :\n  NAs introduced by coercion to integer range\n",
+   "stdout": "[1] \"abc\" NA    NA   \n"
+  }
+ ],
+ "file": "rill-tests/str/test_9.R",
+ "format": "rill-out",
+ "v": 1
+}
