@@ -829,10 +829,12 @@ class Rects(Primitive):
         self.rects = [tuple(float(v) for v in r) for r in rects]
 
     def bbox(self):
-        if not self.rects:
+        # (a rectangle with a NaN or infinite corner adds nothing, as matplotlib's path of it)
+        rects = [r for r in self.rects if all(math.isfinite(v) for v in (r[0], r[1], r[0] + r[2], r[1] + r[3]))]
+        if not rects:
             return None
-        xs = [r[0] for r in self.rects] + [r[0] + r[2] for r in self.rects]
-        ys = [r[1] for r in self.rects] + [r[1] + r[3] for r in self.rects]
+        xs = [r[0] for r in rects] + [r[0] + r[2] for r in rects]
+        ys = [r[1] for r in rects] + [r[1] + r[3] for r in rects]
         return (min(xs), max(xs), min(ys), max(ys))
 
     def svg(self, P):
@@ -1338,12 +1340,16 @@ def _mpl_sticky_bounds(lo, hi, stickies):
     return (below[-1] if below else None), (above[0] if above else None)
 
 
-def _mpl_autoscale(lo, hi, margin, stickies=()):
+def _mpl_autoscale(lo, hi, margin, stickies=(), nonfinite=False):
     """matplotlib's autoscaled view of the data range lo..hi (None: no data):
     the locator's nonsingular, the margins (not past a sticky value), then
-    its view_limits'"""
+    its view_limits'.  No data is 0 to 1, the view never autoscaled; nonfinite:
+    plotted data without a finite point, which autoscales from (-inf, inf),
+    -0.05 to 0.05 before the margins, as matplotlib's"""
     if lo is None:
-        return 0.0, 1.0
+        if not nonfinite:
+            return 0.0, 1.0
+        lo, hi = -math.inf, math.inf
     lo, hi = _mpl_nonsingular(lo, hi, 0.05)
     lob, hib = _mpl_sticky_bounds(lo, hi, stickies)
     d = (hi - lo) * margin
@@ -1600,10 +1606,13 @@ class Panel:
         mx, my = mpl and not xlog, mpl and not ylog
         # (sticky values, as a bar's base: the margins stop there, as matplotlib's sticky edges)
         sx, sy = o.get("xsticky") or (), o.get("ysticky") or ()
+        # (a line, markers, bars or patches without a finite point: matplotlib autoscales from nothing finite)
+        nonfinite = mpl and any(isinstance(p, (Line, Points, Rects, Polygon, Patches, Segments)) and p.bbox() is None
+                                for p in self.primitives)
         if mx:
-            xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx)
+            xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx, nonfinite)
         if my:
-            ylo, yhi = _mpl_autoscale(ylo, yhi, m_y, sy)
+            ylo, yhi = _mpl_autoscale(ylo, yhi, m_y, sy, nonfinite)
         if mpl and xlog:
             xlo, xhi = _mpl_log_autoscale(xlo, xhi, m_x, sx)
             m_x = 0.0

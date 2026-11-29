@@ -238,6 +238,41 @@ def _same_limits(lo, hi, axis):
                       % axis, UserWarning, stacklevel=3)
 
 
+def _lim_args(axis, lo, hi, kw):
+    """set_xlim/set_ylim's arguments as matplotlib's: (lo, hi) as one pair, the aliases xmin/xmax (ymin/ymax), emit,
+    auto (default False), any other keyword a TypeError; a NaN or infinite limit refused.  Returns (lo, hi, auto)."""
+    from numbers import Real
+    names = ("left", "right", "xmin", "xmax") if axis == "x" else ("bottom", "top", "ymin", "ymax")
+    if hi is None and isinstance(lo, (tuple, list)):
+        lo, hi = lo
+    kw = dict(kw)
+    kw.pop("emit", None)
+    auto = kw.pop("auto", False)
+    vmin, vmax = kw.pop(names[2], None), kw.pop(names[3], None)
+    if kw:
+        raise TypeError("_AxesBase.set_%slim() got an unexpected keyword argument '%s'" % (axis, next(iter(kw))))
+    if vmin is not None:
+        if lo is not None:
+            raise TypeError("Cannot pass both '%s' and '%s'" % (names[0], names[2]))
+        lo = vmin
+    if vmax is not None:
+        if hi is not None:
+            raise TypeError("Cannot pass both '%s' and '%s'" % (names[1], names[3]))
+        hi = vmax
+    for v in (lo, hi):
+        if isinstance(v, Real) and not math.isfinite(v):
+            raise ValueError("Axis limits cannot be NaN or Inf")
+    return lo, hi, auto
+
+
+def _lim_result(log, given, kept, view):
+    """set_xlim's result as matplotlib's: the new limits, floats; on a log axis each one given and kept as it was
+    given (2, not 2.0), as its LogLocator leaves them"""
+    if not log:
+        return view
+    return tuple(g if g is not None and k is not None and g == k and g == v else v for g, k, v in zip(given, kept, view))
+
+
 def _handle_prim(h):
     """The primitive a legend handle (what plot, bar, axhline... returned) draws"""
     if isinstance(h, ErrorbarContainer):
@@ -386,11 +421,13 @@ class Axes:
 
     def _add(self, p):
         self._prims.append(p)
-        # (new data autoscales again: a view set_xticks widened is forgotten,
-        # by the Axes sharing it too)
-        for a in ("x", "y"):
-            for ax in self._group(a):
-                ax._opts.pop("_" + a + "view", None)
+        # (new data autoscales again: a view set_xticks widened, or set_xlim(auto=True) set, is forgotten, by the
+        # Axes sharing it too; data without a finite value on an axis keeps its view, as matplotlib's autoscale_view)
+        b = p.bbox()
+        for i, a in ((0, "x"), (2, "y")):
+            if b is not None and b[i] is not None:
+                for ax in self._group(a):
+                    ax._opts.pop("_" + a + "view", None)
         return p
 
     # ------------------------------------------------------------ sharing
@@ -1077,18 +1114,16 @@ class Axes:
         return cs
 
     def set_xlim(self, left=None, right=None, **kw):
-        if isinstance(left, (tuple, list)):
-            left, right = left
+        left, right, auto = _lim_args("x", left, right, kw)
         _same_limits(left, right, "x")
-        self._set_lim("x", left, right)
+        return _lim_result(self.get_xscale() == "log", (left, right), self._set_lim("x", left, right, auto), self.get_xlim())
 
     def set_ylim(self, bottom=None, top=None, **kw):
-        if isinstance(bottom, (tuple, list)):
-            bottom, top = bottom
+        bottom, top, auto = _lim_args("y", bottom, top, kw)
         _same_limits(bottom, top, "y")
-        self._set_lim("y", bottom, top)
+        return _lim_result(self.get_yscale() == "log", (bottom, top), self._set_lim("y", bottom, top, auto), self.get_ylim())
 
-    def _set_lim(self, a, lo, hi):
+    def _set_lim(self, a, lo, hi, auto=False):
         # (a nonpositive limit of a log axis: matplotlib's warning, and that limit ignored, the view's kept)
         if self._opts.get(a + "scale") == "log" and any(v is not None and v <= 0 for v in (lo, hi)):
             import warnings
@@ -1096,6 +1131,23 @@ class Axes:
             view = self.get_xlim() if a == "x" else self.get_ylim()
             lo = view[0] if lo is not None and lo <= 0 else lo
             hi = view[1] if hi is not None and hi <= 0 else hi
+        # (auto: True autoscales the axis again from the next data, the limits given its view until then; None keeps
+        # it as it was, autoscaling or not; False, the default, stops it, as matplotlib's)
+        if auto is None:
+            auto = not self._opts.get("_" + a + "fixed")
+        if auto:
+            view = self.get_xlim() if a == "x" else self.get_ylim()
+            lo = view[0] if lo is None else lo
+            hi = view[1] if hi is None else hi
+            for k in (a + "min", a + "max", "_" + a + "fixed"):
+                self._opts.pop(k, None)
+            self._opts[a + "invert"] = bool(hi < lo)
+            self._opts["_" + a + "view"] = (lo, hi)
+            self._sync(a)
+            return lo, hi
+        if lo is None and hi is None:
+            # (no limits and auto False: the axis stops autoscaling where it is, as matplotlib's set_xlim())
+            lo, hi = self.get_xlim() if a == "x" else self.get_ylim()
         # (an axis inverted by invert_xaxis/invert_yaxis while autoscaled:
         # the limit not given is the view's, as matplotlib's, and the given
         # ones say the direction from then on)
@@ -1120,6 +1172,7 @@ class Axes:
             self._opts[a + "max"] = hi
         self._opts.pop("_" + a + "view", None)
         self._sync(a)
+        return lo, hi
 
     def _invert(self, a):
         # (as matplotlib's Axis.set_inverted: limits that were set are
@@ -2018,13 +2071,13 @@ yscale = _forward("set_yscale")
 def xlim(*args, **kw):
     if not args and not kw:
         return gca().get_xlim()
-    gca().set_xlim(*args, **kw)
+    return gca().set_xlim(*args, **kw)
 
 
 def ylim(*args, **kw):
     if not args and not kw:
         return gca().get_ylim()
-    gca().set_ylim(*args, **kw)
+    return gca().set_ylim(*args, **kw)
 
 
 def xticks(ticks=None, labels=None, **kw):
