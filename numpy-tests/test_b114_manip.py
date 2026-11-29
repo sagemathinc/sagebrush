@@ -410,3 +410,12 @@ show("transpose negative", lambda: np.transpose(m, (-1, 0)))
 show("transpose array", lambda: np.transpose(m, np.array([1, 0])))
 show("empty reversed strides", lambda: np.arange(1)[:0][::-1].T.strides)
 show("empty slice strides", lambda: (np.arange(4)[1:1:-1].strides, np.arange(4)[:0:-1].strides, np.arange(4)[3:1:-1].strides))
+
+# Old Sagebrush keywords, removed to match NumPy 2.5.1 (core-api-changes.json): each is a TypeError.
+for name, f in [("reshape(newshape=)", lambda: np.reshape(np.arange(4), newshape=(2, 2))),
+                ("hsplit(n=)", lambda: np.hsplit(np.arange(4), n=2)),
+                ("vsplit(n=)", lambda: np.vsplit(np.arange(4).reshape(2, 2), n=2))]:
+    try:
+        print(name, f())
+    except TypeError as e:
+        print(name, "TypeError", e)
