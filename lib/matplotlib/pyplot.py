@@ -914,7 +914,8 @@ class Axes:
             name = cmap or "viridis"
             from _graphics import cmap_table
             tab = cmap_table(name) if isinstance(name, str) else None
-            t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape) + 0.5
+            # (equal color limits: matplotlib's Normalize gives 0, the first color)
+            t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape)
             if not isinstance(name, str) and hasattr(name, "_table"):
                 # (a colormap object, matplotlib's own or a custom one: its pixels as matplotlib draws them,
                 # cmap(norm(A), bytes=True), each color's alpha kept; NaN and +-inf, which imshow masks, transparent)
@@ -945,11 +946,20 @@ class Axes:
         self._add(prim)
         # (the axes' limits are the extent: y inverted when bottom > top, as with origin 'upper')
         # (and not an earlier invert_xaxis/invert_yaxis: the extent's limits are set, as matplotlib's)
-        self._opts.update({"xmin": left, "xmax": right, "ymin": bottom, "ymax": top, "margins": 0, "xinvert": False, "yinvert": False})
+        # (the extent's limits, its directions too, on an axis still autoscaling; one whose limits were set
+        # keeps them, as matplotlib's)
+        for a, lo_, hi_ in (("x", left, right), ("y", bottom, top)):
+            if not self._opts.get("_" + a + "fixed"):
+                self._opts.update({a + "min": lo_, a + "max": hi_, a + "invert": False})
+        self._opts["margins"] = 0
         self._opts["_image"] = True
         if aspect in (None, "equal") or isinstance(aspect, (int, float)):
-            self._opts["aspect_ratio"] = 1 if aspect in (None, "equal") else float(aspect)
+            self._opts["aspect_ratio"] = 1.0 if aspect in (None, "equal") else float(aspect)
             self._opts["fit_aspect"] = True
+        elif isinstance(aspect, str) and aspect == "auto":
+            # (aspect='auto': the data fills the Axes box, an earlier aspect dropped, as matplotlib's)
+            self._opts.pop("aspect_ratio", None)
+            self._opts.pop("fit_aspect", None)
         art = _Artist(prim, "image.AxesImage")
         art.cmap, art._clim = (cmap or "viridis"), (lo, hi)
         art.get_clim = lambda: art._clim
@@ -1093,6 +1103,9 @@ class Axes:
             view = self.get_xlim() if a == "x" else self.get_ylim()
             lo = view[0] if lo is None else lo
             hi = view[1] if hi is None else hi
+        # (limits set: the axis no longer autoscales, as matplotlib's set_xlim; an image keeps them)
+        if lo is not None or hi is not None:
+            self._opts["_" + a + "fixed"] = True
         if lo is not None:
             self._opts[a + "min"] = lo
         if hi is not None:
@@ -1311,7 +1324,7 @@ class Axes:
 
     def autoscale(self, enable=True, axis="both", tight=None):
         from matplotlib._axes_geometry import autoscale
-        autoscale(self, enable, axis)
+        autoscale(self, enable, axis, tight)
 
     def axis(self, arg=None, **kw):
         if arg == "off":

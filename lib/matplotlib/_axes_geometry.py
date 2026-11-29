@@ -399,20 +399,27 @@ def set_adjustable(ax, adjustable):
     ax._opts["_adjustable"] = adjustable
 
 
-def autoscale(ax, enable, axis):
-    """Axes.autoscale: on (the limits from the data again) or off (the
-    current limits kept)."""
+def autoscale(ax, enable, axis, tight=None):
+    """Axes.autoscale: on (the limits from the data again, in the axis's
+    current direction) or off (the current limits kept); tight=True: that
+    axis's margins 0 first, as matplotlib's."""
     for a in ("x", "y"):
         if axis not in ("both", a):
             continue
-        if enable:
-            for k in (a + "min", a + "max", "_" + a + "view"):
+        if enable or enable is None:
+            if tight:
+                ax._opts[a + "margin"] = 0.0
+            # (an inverted axis stays inverted, as matplotlib's autoscale_view keeps the direction)
+            lo, hi = ax.get_xlim() if a == "x" else ax.get_ylim()
+            for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed"):
                 ax._opts.pop(k, None)
+            ax._opts[a + "invert"] = bool(hi < lo)
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
             # left to turn them again)
             lo, hi = ax.get_xlim() if a == "x" else ax.get_ylim()
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
+            ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)
 
 
