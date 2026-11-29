@@ -1,5 +1,5 @@
 # Rill corpus: the numeric summaries and cumulative functions on factors, and their trim and na.rm forms.
-# Each case runs in a fresh R session; its recorded output is test_6.out.json (run.py --regen).
+# Each case runs in a fresh R session; its recorded output is test_7.out.json (run.py --regen).
 #-- mean-factor
 mean(factor("a"))
 #-- mean-ordered

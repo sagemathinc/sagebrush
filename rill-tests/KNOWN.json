@@ -496,12 +496,12 @@
    "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
    "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
   },
-  "rill-tests/vec/test_6.R#max-ordered": {
+  "rill-tests/vec/test_7.R#max-ordered": {
    "class": "not-implemented",
    "reason": "max, min and range of an ordered factor (a factor result), deferred by A3's scope (A1.6)",
    "sha256": "53536ef6cc1e448e3766be19ba73dfd1c387ec0d01927cb1b6485968b2fb25a8"
   },
-  "rill-tests/vec/test_6.R#range-factor-not-first": {
+  "rill-tests/vec/test_7.R#range-factor-not-first": {
    "class": "not-implemented",
    "reason": "c() of a factor with other values (range combines its arguments as c() does), deferred by A3's scope (A1.6)",
    "sha256": "26272bb3827f2e1bc2817b0832d17c2e496210466e8f9ff69ee554454f0e4a6e"
