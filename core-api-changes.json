@@ -58,7 +58,7 @@
    "new": "(absent)",
    "upstream": "NumPy 2.5.1",
    "reason": "Never a class upstream: in NumPy, numpy.polynomial.polynomial is a module, and it is now NumPy's own module here (recorded as the module numpy.polynomial.polynomial, its polyval and polyfit kept, widened to NumPy's signatures). The recorded class was Sagebrush's stand-in for that module, a class of two static methods, so every call it took is still valid (B86).",
-   "pr": 0
+   "pr": 2653
   }
  ]
 }
