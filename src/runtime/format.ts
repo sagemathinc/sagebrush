@@ -701,6 +701,8 @@ export function formatComplex(re: number, im: number, spec: string): string {
 }
 
 export function format(v: any, spec: string): string {
+  // (a str subclass's spec by its payload)
+  if ((spec as any) instanceof StrLayout) spec = (spec as any).$v;
   if (typeof v === "string") {
     if (spec === "") return v;
     const s = parseSpec(spec, "str");
