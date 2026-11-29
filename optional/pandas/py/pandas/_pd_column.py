@@ -142,26 +142,123 @@ def _holdable(dtype, v):
             return as_us(v)
         raise TypeError("Invalid value '%s' for dtype 'datetime64[us]'" % (v,))
     if dtype in SMALL_INTS:
-        raise NotImplementedError("pandas: setting a value in a%s %s column is not in Sagebrush's pandas 0.x subset" % ("n" if dtype.startswith("int") else "", dtype))
+        # (pandas 3.1: an integer, or an integral float, within the type's range; anything else its TypeError)
+        if isinstance(v, (int, np.integer, float, np.floating)) and not isinstance(v, (bool, np.bool_)):
+            if isinstance(v, (float, np.floating)) and not (v == v and float(v).is_integer()):
+                raise _invalid(v, dtype)
+            info = np.iinfo(dtype)
+            if info.min <= int(v) <= info.max:
+                return int(v)
+        raise _invalid(v, dtype)
     return v
 
 
 _I64 = (-(2 ** 63), 2 ** 63 - 1)
 
 
-def set_values(col, positions, values):
-    """Set values (a list, one per position) at positions in col, in place,
-    with pandas 3.1's rules; returns the column, a new float64 one when a
-    missing value goes into int64."""
+def _holdable_float_in_int64(v):
+    # (an integral float beyond int64: pandas' ValueError, as for an int beyond it)
+    if isinstance(v, (float, np.floating)) and v == v and float(v).is_integer() and not _I64[0] <= int(v) <= _I64[1]:
+        raise ValueError("Invalid integer data type 'O'.")
+
+
+def prepare_set(col, positions, values, shown=None, upcast_missing=False, listed=False):
+    """Check that values (a list, one per position) can be set at positions
+    in col, with pandas 3.1's rules, without changing col; returns what
+    commit_set needs. A missing value turns an integer column into a new
+    float64 one (upcast_missing: a missing scalar does so even for no
+    position, as pandas' .loc/.iloc do). shown: the list-like value as given,
+    for pandas' message about it ("Invalid value '[1.5, 2]' ..."); listed:
+    that value is a list or tuple, whose missing values an integer column
+    refuses (pandas' TypeError) where an array's or a Series' make it
+    float64."""
     d = col.dtype
-    if d == "int64" and any(is_missing(v) for v in values):
+    if listed and d in INTS and any(is_missing(v) for v in values):
+        raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, d))
+    if d in INTS and (upcast_missing or any(is_missing(v) for v in values)):
         col = Column("float64", col._pd_values.astype("float64"))
         d = "float64"
-    held = [_holdable(d, v) for v in values]
+    try:
+        if d == "int64":
+            for v in values:
+                _holdable_float_in_int64(v)
+        held = [_holdable(d, v) for v in values]
+    except (TypeError, ValueError):
+        if shown is None:
+            raise
+        if d is STR:
+            raise TypeError("Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).") from None
+        raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, d)) from None
     vals = col._pd_values
-    for p, v in zip(positions, held):
-        vals[p] = v
+    if isinstance(vals, np.ndarray):
+        # (the values as the column's own array first: a value numpy can't hold yet is refused here, before any is
+        # written)
+        held = np.array(held, dtype=vals.dtype) if held else None
+    return col, positions, held
+
+
+def commit_set(prepared):
+    col, positions, held = prepared
+    vals = col._pd_values
+    if isinstance(vals, np.ndarray):
+        if positions:
+            vals[np.asarray(positions, dtype=np.int64)] = held
+    else:
+        for p, v in zip(positions, held):
+            vals[p] = v
     return col
+
+
+def set_values(col, positions, values, shown=None, upcast_missing=False, listed=False):
+    """Set values (a list, one per position) at positions in col, in place,
+    with pandas 3.1's rules; returns the column, a new float64 one when a
+    missing value goes into an integer column. Nothing is written unless
+    every value can be."""
+    return commit_set(prepare_set(col, positions, values, shown, upcast_missing, listed))
+
+
+def _fits_int(d, v):
+    # (v an integer, or an integral finite float, within the integer type d's range)
+    if isinstance(v, (bool, np.bool_)) or not isinstance(v, (int, np.integer, float, np.floating)):
+        return False
+    if isinstance(v, (float, np.floating)) and not (v == v and float(v).is_integer()):
+        return False
+    lo, hi = _I64 if d == "int64" else (int(np.iinfo(d).min), int(np.iinfo(d).max))
+    return lo <= int(v) <= hi
+
+
+def enlarge_column(col, v):
+    """col with the value v appended (a new column), as pandas 3.1's setting
+    with enlargement makes it (.loc[new_label] = v), and the message of its
+    Pandas4Warning when the column's dtype can't hold v (None if none): an
+    integer column keeps its type for an integer or integral float that fits
+    it (a missing value makes it float64, without a warning), a bool column
+    takes a missing value as NaN in an object column."""
+    from ._pd_category import CatColumn
+    d = col.dtype
+    old = col.tolist()
+    if isinstance(col, CatColumn):
+        new = column_from(old + [v])
+    elif d in INTS and is_missing(v):
+        return column_from(old + [float("nan")], "float64"), None
+    elif d in INTS and _fits_int(d, v):
+        return Column(d, np.array(old + [int(v)], dtype=d)), None
+    elif d in FLOATS and is_missing(v):
+        return column_from(old + [float("nan")], d), None
+    elif d == "bool" and is_missing(v):
+        new = Column("object", old + [float("nan")])
+    else:
+        try:
+            new = column_from(old + [v], d if infer([v]) == d or (d in FLOATS and infer([v]) in ("int64", "float64")) else None)
+        except (TypeError, ValueError):
+            new = column_from(old + [v])
+    msg = None
+    if not isinstance(col, CatColumn) and new.dtype != d and (d in INTS or d in FLOATS or d == "bool" or d is STR or d is DT):
+        nd = new.dtype
+        msg = ("Setting an item of incompatible dtype is deprecated and will raise an error in a future version of "
+               "pandas. The existing dtype %s cannot hold the value being set, so the result has dtype %s. Cast the "
+               "object to %s before this operation to retain the current behavior." % (d, nd, nd))
+    return new, msg
 
 
 def _as_values(data):

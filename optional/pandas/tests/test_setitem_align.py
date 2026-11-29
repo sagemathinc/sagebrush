@@ -1,0 +1,268 @@
+# Setting values, pandas 3.1's rules (B115): a Series or dict value aligned
+# on the labels it is set to, a dict row, the first column of an empty frame,
+# masks (2-D arrays, bool Index, bool Series by .iloc), missing labels in an
+# object index, a value per column, 0-d arrays, smaller integer columns, the
+# dtypes of setting with enlargement and their warnings, pandas' messages
+# about a list-like value, and what an error leaves set.
+import warnings
+import numpy as np
+import pandas as pd
+from pandas import Series, DataFrame, Index
+from _cases import case
+
+
+def state(o):
+    if isinstance(o, Series):
+        return (o.index.tolist(), o.tolist(), str(o.dtype))
+    return (o.shape, o.index.tolist(), o.columns.tolist(), [o.iloc[:, i].tolist() for i in range(o.shape[1])],
+            [str(t) for t in o.dtypes])
+
+
+def attempt(make, fn):
+    """fn(obj) on a new obj: the error (or 'ok'), the object's state after
+    it, and the warnings, each as (class name, message)."""
+    o = make()
+    with warnings.catch_warnings(record=True) as ws:
+        warnings.simplefilter("always")
+        try:
+            fn(o)
+            err = "ok"
+        except Exception as e:
+            err = "%s: %s" % (type(e).__name__, e)
+    return err, state(o), [(w.category.__name__, str(w.message)) for w in ws]
+
+
+def L(k, v):
+    return lambda o: o.loc.__setitem__(k, v)
+
+
+def I(k, v):
+    return lambda o: o.iloc.__setitem__(k, v)
+
+
+def B(k, v):
+    return lambda o: o.__setitem__(k, v)
+
+
+def s_ab():
+    return Series([1, 2], index=["a", "b"])
+
+
+def s3():
+    return Series([1, 2, 3])
+
+
+def s12():
+    return Series([1, 2])
+
+
+def d_xy():
+    return DataFrame({"x": [1], "y": [2]})
+
+
+def d_ab():
+    return DataFrame({"a": [1, 2], "b": [3, 4]})
+
+
+def t(cid, make, fn):
+    case(cid, lambda: attempt(make, fn))
+
+
+# a Series or dict value, aligned on the labels set (.loc), by position (.iloc, [] with a list or slice)
+t("align.loc-list", s_ab, L(["a", "b"], Series([30, 40], index=["b", "a"])))
+t("align.loc-list-missing", s_ab, L(["a", "b"], Series([30, 40], index=["b", "c"])))
+t("align.loc-one-missing", s_ab, L(["a"], Series([30], index=["z"])))
+t("align.loc-slice", s_ab, L(slice("a", "b"), Series([30, 40], index=["b", "a"])))
+t("align.loc-label", s_ab, L("a", Series([30, 40], index=["b", "a"])))
+t("align.loc-label-one", s_ab, L("a", Series([30], index=["a"])))
+t("align.loc-all", s12, L(slice(None), Series([30, 40], index=[1, 0])))
+t("align.loc-mask", s3, L(s3() > 1, Series([20, 30], index=[2, 1])))
+t("align.loc-extra-labels", s12, L([0], Series([1, 2], index=[1, 0])))
+t("align.loc-repeated-value-labels", s12, L([0, 1], Series([1, 2], index=[0, 0])))
+t("align.loc-repeated-target", lambda: Series([7, 8], index=["a", "a"]), L(["a"], Series([1], index=["a"])))
+t("align.loc-empty-value", s12, L([0, 1], Series([], dtype="int64")))
+t("align.loc-empty-selection", s12, L([], Series([5, 6])))
+t("align.loc-str", lambda: Series(["a", "b"]), L([0, 1], Series(["x", "y"], index=[1, 0])))
+t("align.loc-dict", s_ab, L(["a", "b"], {"b": 1, "a": 2}))
+t("align.iloc-dict", s_ab, I([0, 1], {"b": 1, "a": 2}))
+t("align.iloc-series-positional", s12, I([0, 1], Series([30, 40], index=[1, 0])))
+t("align.iloc-series-other-labels", s12, I([0, 1], Series([1, 2], index=["x", "y"])))
+t("align.iloc-mask-positional", s3, I(np.array([True, False, True]), Series([30, 40], index=[2, 0])))
+t("align.bracket-mask", s3, lambda s: s.__setitem__(s > 1, Series([10, 20, 30], index=[2, 1, 0])))
+t("align.bracket-mask-short", s3, lambda s: s.__setitem__(s > 1, Series([20, 30], index=[2, 1])))
+t("align.bracket-mask-missing", s3, lambda s: s.__setitem__(s > 1, Series([5], index=[2])))
+t("align.bracket-mask-float", s12, lambda s: s.__setitem__(s > 1, Series([2.5], index=[1])))
+t("align.bracket-array-mask", s12, B(np.array([True, False]), Series([5, 6], index=[1, 0])))
+t("align.bracket-list-mask", s12, B([True, False], Series([5, 6], index=[1, 0])))
+t("align.bracket-list-positional", s_ab, B(["a", "b"], Series([30, 40], index=["b", "a"])))
+t("align.bracket-slice-positional", s3, B(slice(0, 2), Series([30, 40], index=[1, 0])))
+t("align.bracket-label-slice-positional", s_ab, B(slice("a", "b"), Series([30, 40], index=["b", "a"])))
+t("align.bracket-label", s12, B(0, Series([5], index=[0])))
+t("align.frame-loc-column", lambda: DataFrame({"x": [1, 2]}, index=["a", "b"]), L((slice(None), "x"), Series([30, 40], index=["b", "a"])))
+t("align.frame-loc-rows-column", lambda: DataFrame({"x": [1, 2]}, index=["a", "b"]), L((["a", "b"], "x"), Series([30, 40], index=["b", "a"])))
+t("align.frame-loc-mask-column", lambda: DataFrame({"x": [1, 2]}), lambda d: d.loc.__setitem__((d.x > 0, "x"), Series([30, 40], index=[1, 0])))
+t("align.frame-loc-row", d_xy, L(0, Series([30, 40], index=["y", "x"])))
+t("align.frame-loc-row-columns", lambda: DataFrame({"x": [1, 2], "y": [3, 4]}), L((0, ["x", "y"]), Series([30, 40], index=["y", "x"])))
+t("align.frame-loc-rows-columns", lambda: DataFrame({"x": [1, 2], "y": [3, 4]}), L((slice(None), ["x", "y"]), Series([30, 40], index=[1, 0])))
+t("align.frame-loc-cell", lambda: DataFrame({"a": [1, 2]}), L((0, "a"), Series([5])))
+t("align.frame-bracket-column", lambda: DataFrame({"x": [1, 2]}), B("x", Series([30, 40], index=[1, 0])))
+t("align.frame-bracket-new-column-missing", lambda: DataFrame({"x": [1, 2]}), B("z", Series([30], index=[1])))
+t("align.frame-iloc-row-positional", d_xy, I(0, Series([30, 40], index=["y", "x"])))
+t("align.frame-iloc-dict-row", lambda: DataFrame({"x": [1, 2], "y": [3, 4]}), I(0, {"y": 7, "x": 8}))
+t("align.frame-loc-row-dict-two-dtypes", lambda: DataFrame({"x": [1, 2], "y": [3.5, 4]}), L(0, {"y": 7}))
+
+# a new row from a dict or Series: aligned on the columns, missing where it has no value
+t("row.dict", d_xy, L(1, {"y": 7}))
+t("row.dict-extra-key", d_xy, L(1, {"y": 7, "z": 3}))
+t("row.dict-str-float", lambda: DataFrame({"x": ["a"], "y": [2.5]}), L(1, {"y": 7}))
+t("row.dict-integral-float", d_xy, L(1, {"x": 2.0, "y": 3}))
+t("row.dict-bool", lambda: DataFrame({"x": [True], "y": [2]}), L(1, {"y": 5}))
+t("row.series", d_xy, L(1, Series({"y": 7, "z": 3})))
+t("row.series-full", d_xy, L(1, Series({"y": 5, "x": 3})))
+t("row.series-float-str", lambda: DataFrame({"x": [1], "y": ["a"]}), L(1, Series({"x": 2.0})))
+t("row.series-str", lambda: DataFrame({"x": [1], "y": ["a"]}), L(1, Series({"y": "b", "x": 3})))
+t("row.series-repeated", d_xy, L(1, Series([1, 2], index=["x", "x"])))
+t("row.empty-frame-dict", lambda: DataFrame(columns=["x", "y"]), L(1, {"y": 5}))
+t("row.empty-frame-series", lambda: DataFrame(columns=["x", "y"]), L(1, Series({"y": 5})))
+t("row.empty-frame-list", lambda: DataFrame(columns=["x", "y"]), L(1, [1, "a"]))
+t("row.no-columns-dict", DataFrame, L(1, {"y": 5}))
+t("row.list-mismatched", d_xy, L(1, [2, 3, 4]))
+t("row.list-float", d_xy, L(1, [2.0, 3.5]))
+t("row.list-two-warnings", d_xy, L(1, [2.5, "a"]))
+t("row.array", d_xy, L(1, np.array([2.5, 3])))
+
+# the first column of a frame without rows gives it its labels
+t("empty.series", DataFrame, B("x", Series([7], index=["a"])))
+t("empty.loc-series", DataFrame, L((slice(None), "x"), Series([7], index=["a"])))
+t("empty.with-columns", lambda: DataFrame(columns=["y"]), B("x", Series([7], index=["a"])))
+t("empty.with-columns-loc", lambda: DataFrame(columns=["y"]), L((slice(None), "x"), Series([7], index=["a"])))
+t("empty.with-columns-list", lambda: DataFrame(columns=["y"]), B("x", [1, 2]))
+t("empty.empty-value", DataFrame, B("x", Series([], dtype="int64")))
+t("empty.array", DataFrame, B("x", np.array([5, 6])))
+case("empty.index-name-of-value", lambda: (lambda d: (d.__setitem__("x", Series([7], index=Index(["a"], name="n"))), d.index.name)[1])(DataFrame()))
+case("empty.index-name-kept", lambda: (lambda d: (d.__setitem__("x", Series([7], index=Index(["a"], name="n"))), d.index.name)[1])(DataFrame(index=Index([], name="q"))))
+case("empty.list-rangeindex", lambda: (lambda d: (d.__setitem__("x", [5, 6]), type(d.index).__name__)[1])(DataFrame()))
+case("empty.series-rangeindex", lambda: (lambda d: (d.__setitem__("x", Series([5, 6])), type(d.index).__name__)[1])(DataFrame()))
+for dt in ["int64", "float64", "bool", "str", "object", "float32", "int8"]:
+    t("empty.other-column-" + dt, lambda dt=dt: DataFrame({"y": Series([], dtype="int64").astype(dt)}), B("x", Series([7], index=["a"])))
+
+# masks: a 2-D bool array by .loc (the rows with a True), a bool Index
+t("mask.2d", s12, L(np.array([[True, True], [False, False]]), 7))
+t("mask.2d-both", s12, L(np.array([[False, True], [True, False]]), 7))
+t("mask.2d-second", s12, L(np.array([[False, False], [True, False]]), 7))
+t("mask.2d-length", s3, L(np.array([[True, True], [False, False]]), 7))
+t("mask.2d-bracket", s12, B(np.array([[True, True], [False, False]]), 7))
+t("mask.2d-iloc", s12, I(np.array([[True, True], [False, False]]), 7))
+t("mask.bool-index-bool-labels", lambda: Series([1, 2], index=[False, True]), L(Index([True, False]), 7))
+case("mask.bool-index-bool-labels-get", lambda: Series([1, 2], index=[False, True]).loc[Index([True, False])].tolist())
+t("mask.bool-index-loc", s12, L(Index([True, False]), 7))
+t("mask.bool-index-bracket", s12, B(Index([True, False]), 7))
+t("mask.bool-index-iloc", s12, I(Index([True, False]), 7))
+
+# .iloc with a bool Series: selecting aligns it on integer labels; setting takes it by position
+case("iloc-series.get", lambda: Series([7, 8]).iloc[Series([True, False])].tolist())
+case("iloc-series.get-reordered", lambda: Series([7, 8]).iloc[Series([True, False], index=[1, 0])].tolist())
+case("iloc-series.get-labels", lambda: Series([7, 8], index=[5, 6]).iloc[Series([True, False], index=[6, 5])].tolist())
+case("iloc-series.get-str-mask", lambda: Series([7, 8], index=["a", "b"]).iloc[Series([True, False], index=["b", "a"])].tolist())
+case("iloc-series.get-str-labels", lambda: Series([7, 8], index=["a", "b"]).iloc[Series([True, False])].tolist())
+case("iloc-series.get-short", lambda: Series([7, 8]).iloc[Series([True])].tolist())
+case("iloc-series.frame-get", lambda: DataFrame({"a": [7, 8]}).iloc[Series([True, False])].a.tolist())
+case("iloc-series.frame-get-labels", lambda: DataFrame({"a": [7, 8]}, index=[5, 6]).iloc[Series([True, False])].a.tolist())
+case("iloc-series.frame-get-columns", lambda: DataFrame({"a": [7], "b": [8]}).iloc[:, Series([True, False])].columns.tolist())
+t("iloc-series.set", lambda: Series([7, 8]), I(Series([True, False]), 9))
+t("iloc-series.set-str-mask", lambda: Series([7, 8], index=["a", "b"]), I(Series([True, False], index=["b", "a"]), 9))
+t("iloc-series.set-reordered", lambda: Series([7, 8]), I(Series([True, False], index=[1, 0]), 9))
+t("iloc-series.set-short", lambda: Series([7, 8]), I(Series([True]), 9))
+t("iloc-series.set-long", lambda: Series([7, 8]), I(Series([True, False, True]), 9))
+t("iloc-series.frame-set", lambda: DataFrame({"a": [7, 8]}), I(Series([True, False]), 9))
+t("iloc-series.frame-set-columns", lambda: DataFrame({"a": [7], "b": [8]}), I((0, Series([True, False])), 9))
+
+# None, NaN and NaT are distinct labels of an object index
+def s_none_nan():
+    return Series([1, 2], index=Index([None, np.nan], dtype="object"))
+
+
+t("object-missing.none", s_none_nan, L(None, 7))
+t("object-missing.nan", s_none_nan, L(np.nan, 7))
+t("object-missing.bracket-none", s_none_nan, B(None, 7))
+t("object-missing.list-none", s_none_nan, L([None], 7))
+t("object-missing.new-nan", lambda: Series([1, 2], index=Index([None, "a"], dtype="object")), L(np.nan, 7))
+case("object-missing.get-none", lambda: s_none_nan().loc[None])
+case("object-missing.get-nat", lambda: Series([1, 2, 3], index=Index([None, np.nan, pd.NaT], dtype="object")).loc[pd.NaT])
+case("object-missing.nan-only-none", lambda: Series([1, 2], index=Index([np.nan, "a"], dtype="object")).loc[None])
+case("object-missing.is-unique", lambda: Index([None, np.nan], dtype="object").is_unique)
+
+# a value per column, repeated down the rows
+t("per-column.loc", d_ab, L((slice(None), ["a", "b"]), [7, 8]))
+t("per-column.iloc", d_ab, I((slice(None), [0, 1]), [7, 8]))
+t("per-column.array", d_ab, L((slice(None), ["a", "b"]), np.array([7, 8])))
+t("per-column.rows", lambda: DataFrame({"a": [1, 2, 5], "b": [3, 4, 6]}), L(([0, 1], ["a", "b"]), [7, 8]))
+t("per-column.mask", d_ab, B(np.array([True, True]), [7, 8]))
+t("per-column.one-row", d_ab, L(([0], ["a", "b"]), [7, 8]))
+t("per-column.rows-of-values", d_ab, L((slice(None), ["a", "b"]), [[7, 8], [9, 10]]))
+
+# a 0-d array is its scalar
+t("0d.iloc", s12, I(0, np.array(9)))
+t("0d.loc", s12, L(0, np.array(9)))
+t("0d.list", s12, I([0, 1], np.array(9)))
+t("0d.frame", lambda: DataFrame({"a": [1, 2]}), I((0, 0), np.array(9)))
+t("0d.float", s12, I(0, np.array(9.5)))
+
+
+# smaller integer columns keep their dtype
+def s8(dt="int8"):
+    return lambda: Series([1]).astype(dt)
+
+
+for i, (dt, v) in enumerate([("int8", 3), ("int8", 300), ("int8", 3.0), ("int8", 3.5), ("int8", np.nan), ("uint8", -1),
+                             ("int8", True), ("int16", "a"), ("int8", np.int64(5)), ("int8", None), ("int8", np.float32(2)),
+                             ("int8", -128), ("uint16", 70000), ("int8", np.int16(300)), ("int8", 300.0), ("int8", np.inf),
+                             ("uint32", 2 ** 32 - 1), ("int32", -2 ** 31)]):
+    t("small-int.%s-%d" % (dt, i), s8(dt), I(0, v))
+t("small-int.list", lambda: Series([1, 2]).astype("int32"), I([0, 1], [5, 2 ** 40]))
+t("small-int.loc-enlarge", s8(), L(1, 5))
+t("small-int.frame", lambda: DataFrame({"a": [1]}).astype("int8"), L((0, "a"), 5))
+t("small-int.missing-list", lambda: Series([1, 2]).astype("int16"), I([0, 1], [None, 2]))
+
+# setting with enlargement: the dtype kept where it holds the value, else pandas' Pandas4Warning
+for i, (dt, v) in enumerate([("int8", 5), ("int8", 300), ("int8", 2.0), ("int8", 2.5), ("int64", 2.5), ("int64", None),
+                             ("int64", "x"), ("bool", 1), ("float64", True), ("str", 5), ("int64", True), ("float32", 2.5),
+                             ("int8", np.nan), ("int32", 5), ("uint8", -1), ("int64", 2.0), ("bool", None), ("float32", None),
+                             ("int8", 300.0), ("int64", np.float64(2.0)), ("int64", np.inf), ("object", None), ("str", None),
+                             ("bool", False), ("int8", np.int64(5)), ("float32", 5)]):
+    t("enlarge.%s-%d" % (dt, i), lambda dt=dt: Series([1]).astype(dt), L(1, v))
+t("enlarge.datetime-number", lambda: Series(pd.to_datetime(["2024-01-01"])), L(1, 5))
+
+# missing values: an integer column becomes float64, by .loc and .iloc even when nothing is selected
+t("missing.iloc-nothing", lambda: Series([1]), I([], None))
+t("missing.loc-mask-nothing", s12, lambda s: s.loc.__setitem__(s > 5, None))
+t("missing.bracket-mask-nothing", s12, lambda s: s.__setitem__(s > 5, np.nan))
+t("missing.list-int64", s12, I([0, 1], [None, 2]))
+t("missing.list-nan-int8", lambda: Series([1, 2]).astype("int8"), I([0, 1], [np.nan, 2]))
+t("missing.array-nan-int8", lambda: Series([1, 2]).astype("int8"), I([0, 1], np.array([np.nan, 2])))
+t("missing.scalar-int8", lambda: Series([1, 2]).astype("int8"), I([0, 1], np.nan))
+t("missing.aligned-int8", lambda: Series([1, 2]).astype("int8"), L([0, 1], Series([5], index=[1])))
+t("missing.frame-cell-int32", lambda: DataFrame({"a": [1, 2]}).astype("int32"), L((0, "a"), np.nan))
+t("missing.frame-list-int32", lambda: DataFrame({"a": [1, 2]}).astype("int32"), L((slice(None), "a"), [np.nan, 1]))
+
+# pandas' messages about a list-like value it can't set
+t("message.list", s12, I([0, 1], [1.5, 2]))
+t("message.tuple", s12, I([0, 1], (1.5, 2)))
+t("message.array", s12, I([0, 1], np.array([1.5, 2])))
+t("message.series-iloc", s12, I([0, 1], Series([1.5, 2])))
+t("message.series-loc", s12, L([0, 1], Series([1.5, 2])))
+t("message.list-str", s12, I([0, 1], ["x", 2]))
+t("message.str-column", lambda: Series(["a", "b"]), I([0, 1], ["x", 2]))
+t("message.bool-column", lambda: Series([True, False]), I([0, 1], [True, 2]))
+t("message.frame-column", lambda: DataFrame({"a": [1, 2], "b": [1.0, 2.0]}), L((slice(None), "a"), [1.5, 2]))
+t("message.frame-rows", lambda: DataFrame({"a": [1, 2], "b": [1.0, 2.0]}), L(([0, 1], "a"), [1.5, 2]))
+t("message.bracket-mask", s12, lambda s: s.__setitem__(s > 0, [1.5, 2]))
+t("message.bracket-slice", s12, B(slice(0, 2), [1.5, 2]))
+t("message.range", lambda: Series([True, False]), I([0, 1], range(2)))
+t("message.one", s12, I([0], [1.5]))
+t("message.one-at-label", s12, I(0, [1.5]))
+t("message.beyond-int64", s12, L([0, 1], [1, 2 ** 63]))
+t("message.float-beyond-int64", s12, I(0, 1e30))
+
+# an error in one column leaves the columns before it set, as pandas' column-by-column setting does
+t("partial.frame-row", lambda: DataFrame({"a": [1, 2], "b": ["x", "y"]}), I((0, slice(None)), [7, 8]))

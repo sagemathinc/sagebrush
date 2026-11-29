@@ -897,11 +897,6 @@
       "reason": "a smaller integer dtype (int8 to int32, uint8 to uint32) comes only from astype for now; constructing one from values, with pandas' range checks, is outside the subset"
     },
     {
-      "case": "d1.small-int-setitem",
-      "message": "pandas: setting a value in a uint8 column is not in Sagebrush's pandas 0.x subset",
-      "reason": "setting a value in a smaller integer column needs numpy's casting rules for that dtype, outside the subset; it raises before any change"
-    },
-    {
       "case": "d1.sort_values-key",
       "message": "pandas.Series.sort_values(axis=, key=) is not in Sagebrush's pandas 0.x subset",
       "reason": "sort_values' key= (a function of the column) and axis=1 are outside the subset; they raise before any work"
@@ -1210,6 +1205,46 @@
       "case": "reach.take-kwargs",
       "message": "pandas.Series.take(**kwargs) is not in Sagebrush's pandas 0.x subset",
       "reason": "take's extra keywords (is_copy and others pandas has deprecated or removed) are outside the subset; it raises before any work"
+    },
+    {
+      "case": "set.enlarge-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas appends the label 2**53 + 1 to the int64 index; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the setting is refused, and the Series is left as it was (its index and values both made before either is committed)"
+    },
+    {
+      "case": "set.frame-row-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas appends the row label 2**53 + 1 to the int64 index; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the setting is refused, and the frame is left as it was"
+    },
+    {
+      "case": "set.frame-column-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas adds the column label 2**53 + 1 to the int64 columns; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the setting is refused, and the frame is left as it was"
+    },
+    {
+      "case": "set.values-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas sets the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the setting is refused, and no value is written (every value is checked before the first is)"
+    },
+    {
+      "case": "set.frame-values-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas sets the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the setting is refused, and no column is written (every column's values are checked before any is)"
+    },
+    {
+      "case": "set.frame-one-dtype-aligned-missing",
+      "message": "pandas.setting a dict or Series value with labels missing from it into a frame whose columns are all int64 (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset",
+      "reason": "when a frame's columns share one integer (or bool) dtype pandas may hold them in one block, and then sets a dict or Series value whose own values fit that block as a whole: a label missing from the value makes every column float64. A frame of the same columns in several blocks changes only the column given the missing value. Sagebrush doesn't track pandas' blocks, so it refuses rather than give one of the two"
+    },
+    {
+      "case": "set.enlarge-0d-array",
+      "message": "pandas.Series.loc[new label] = a 0-d array (pandas stores the array itself, in an object column) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 stores the 0-d array itself as the new element of an object column (with a Pandas4Warning), where it sets an existing element to the array's scalar; Sagebrush refuses that form rather than store another value"
+    },
+    {
+      "case": "set.iloc-mask-repeated-labels",
+      "message": "pandas: .iloc with a boolean Series of repeated labels is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas aligns a boolean Series given to .iloc on the axis' labels, every match of a repeated label taken; Sagebrush aligns only a mask of distinct labels and refuses the rest"
     }
   ],
   "value_divergences": [

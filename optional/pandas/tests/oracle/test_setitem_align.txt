@@ -1,0 +1,422 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== align.loc-list
+('ok', (['a', 'b'], [40, 30], 'int64'), [])
+== align.loc-list-missing
+('ok', (['a', 'b'], [nan, 30.0], 'float64'), [])
+== align.loc-one-missing
+('ok', (['a', 'b'], [nan, 2.0], 'float64'), [])
+== align.loc-slice
+('ok', (['a', 'b'], [40, 30], 'int64'), [])
+== align.loc-label
+('ok', (['a', 'b'], [40, 2], 'int64'), [])
+== align.loc-label-one
+('ok', (['a', 'b'], [30, 2], 'int64'), [])
+== align.loc-all
+('ok', ([0, 1], [40, 30], 'int64'), [])
+== align.loc-mask
+('ok', ([0, 1, 2], [1, 30, 20], 'int64'), [])
+== align.loc-extra-labels
+('ok', ([0, 1], [2, 2], 'int64'), [])
+== align.loc-repeated-value-labels
+('ValueError: cannot reindex on an axis with duplicate labels', ([0, 1], [1, 2], 'int64'), [])
+== align.loc-repeated-target
+('ok', (['a', 'a'], [1, 1], 'int64'), [])
+== align.loc-empty-value
+('ok', ([0, 1], [nan, nan], 'float64'), [])
+== align.loc-empty-selection
+('ok', ([0, 1], [1, 2], 'int64'), [])
+== align.loc-str
+('ok', ([0, 1], ['y', 'x'], 'str'), [])
+== align.loc-dict
+('ok', (['a', 'b'], [2, 1], 'int64'), [])
+== align.iloc-dict
+('ok', (['a', 'b'], [2, 1], 'int64'), [])
+== align.iloc-series-positional
+('ok', ([0, 1], [30, 40], 'int64'), [])
+== align.iloc-series-other-labels
+('ok', ([0, 1], [1, 2], 'int64'), [])
+== align.iloc-mask-positional
+('ok', ([0, 1, 2], [30, 2, 40], 'int64'), [])
+== align.bracket-mask
+('ok', ([0, 1, 2], [1, 20, 10], 'int64'), [])
+== align.bracket-mask-short
+('ok', ([0, 1, 2], [1, 30, 20], 'int64'), [])
+== align.bracket-mask-missing
+('ok', ([0, 1, 2], [1.0, nan, 5.0], 'float64'), [])
+== align.bracket-mask-float
+("TypeError: Invalid value '[2.5]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== align.bracket-array-mask
+('ok', ([0, 1], [6, 2], 'int64'), [])
+== align.bracket-list-mask
+('ok', ([0, 1], [6, 2], 'int64'), [])
+== align.bracket-list-positional
+('ok', (['a', 'b'], [30, 40], 'int64'), [])
+== align.bracket-slice-positional
+('ok', ([0, 1, 2], [30, 40, 3], 'int64'), [])
+== align.bracket-label-slice-positional
+('ok', (['a', 'b'], [30, 40], 'int64'), [])
+== align.bracket-label
+('ok', ([0, 1], [5, 2], 'int64'), [])
+== align.frame-loc-column
+('ok', ((2, 1), ['a', 'b'], ['x'], [[40, 30]], ['int64']), [])
+== align.frame-loc-rows-column
+('ok', ((2, 1), ['a', 'b'], ['x'], [[40, 30]], ['int64']), [])
+== align.frame-loc-mask-column
+('ok', ((2, 1), [0, 1], ['x'], [[40, 30]], ['int64']), [])
+== align.frame-loc-row
+('ok', ((1, 2), [0], ['x', 'y'], [[40], [30]], ['int64', 'int64']), [])
+== align.frame-loc-row-columns
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[40, 2], [30, 4]], ['int64', 'int64']), [])
+== align.frame-loc-rows-columns
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[40, 30], [40, 30]], ['int64', 'int64']), [])
+== align.frame-loc-cell
+('ValueError: Incompatible indexer with Series', ((2, 1), [0, 1], ['a'], [[1, 2]], ['int64']), [])
+== align.frame-bracket-column
+('ok', ((2, 1), [0, 1], ['x'], [[40, 30]], ['int64']), [])
+== align.frame-bracket-new-column-missing
+('ok', ((2, 2), [0, 1], ['x', 'z'], [[1, 2], [nan, 30.0]], ['int64', 'float64']), [])
+== align.frame-iloc-row-positional
+('ok', ((1, 2), [0], ['x', 'y'], [[30], [40]], ['int64', 'int64']), [])
+== align.frame-iloc-dict-row
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[8, 2], [7, 4]], ['int64', 'int64']), [])
+== align.frame-loc-row-dict-two-dtypes
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[nan, 2.0], [7.0, 4.0]], ['float64', 'float64']), [])
+== row.dict
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[1.0, nan], [2, 7]], ['float64', 'int64']), [])
+== row.dict-extra-key
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[1.0, nan], [2, 7]], ['float64', 'int64']), [])
+== row.dict-str-float
+('ok', ((2, 2), [0, 1], ['x', 'y'], [['a', nan], [2.5, 7.0]], ['str', 'float64']), [])
+== row.dict-integral-float
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[1, 2], [2, 3]], ['int64', 'int64']), [])
+== row.dict-bool
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[True, nan], [2, 5]], ['object', 'int64']), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.')])
+== row.series
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[1.0, nan], [2, 7]], ['float64', 'int64']), [])
+== row.series-full
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[1, 3], [2, 5]], ['int64', 'int64']), [])
+== row.series-float-str
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[1, 2], ['a', nan]], ['int64', 'str']), [])
+== row.series-str
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[1, 3], ['a', 'b']], ['int64', 'str']), [])
+== row.series-repeated
+('ValueError: cannot reindex on an axis with duplicate labels', ((1, 2), [0], ['x', 'y'], [[1], [2]], ['int64', 'int64']), [])
+== row.empty-frame-dict
+('ok', ((1, 2), [1], ['x', 'y'], [[nan], [5]], ['float64', 'int64']), [])
+== row.empty-frame-series
+('ok', ((1, 2), [1], ['x', 'y'], [[nan], [5.0]], ['float64', 'float64']), [])
+== row.empty-frame-list
+('ok', ((1, 2), [1], ['x', 'y'], [[1], ['a']], ['int64', 'str']), [])
+== row.no-columns-dict
+('ok', ((1, 0), [1], [], [], []), [])
+== row.list-mismatched
+('ValueError: cannot set a row with mismatched columns', ((1, 2), [0], ['x', 'y'], [[1], [2]], ['int64', 'int64']), [])
+== row.list-float
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[1, 2], [2.0, 3.5]], ['int64', 'float64']), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.')])
+== row.list-two-warnings
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[1.0, 2.5], [2, 'a']], ['float64', 'object']), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'), ('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.')])
+== row.array
+('ok', ((2, 2), [0, 1], ['x', 'y'], [[1.0, 2.5], [2, 3]], ['float64', 'int64']), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.')])
+== empty.series
+('ok', ((1, 1), ['a'], ['x'], [[7]], ['int64']), [])
+== empty.loc-series
+('ok', ((1, 1), ['a'], ['x'], [[7]], ['int64']), [])
+== empty.with-columns
+('ok', ((1, 2), ['a'], ['y', 'x'], [[nan], [7]], ['object', 'int64']), [])
+== empty.with-columns-loc
+('ok', ((1, 2), ['a'], ['y', 'x'], [[nan], [7]], ['object', 'int64']), [])
+== empty.with-columns-list
+('ok', ((2, 2), [0, 1], ['y', 'x'], [[nan, nan], [1, 2]], ['object', 'int64']), [])
+== empty.empty-value
+('ok', ((0, 1), [], ['x'], [[]], ['int64']), [])
+== empty.array
+('ok', ((2, 1), [0, 1], ['x'], [[5, 6]], ['int64']), [])
+== empty.index-name-of-value
+'n'
+== empty.index-name-kept
+'q'
+== empty.list-rangeindex
+'RangeIndex'
+== empty.series-rangeindex
+'RangeIndex'
+== empty.other-column-int64
+('ok', ((1, 2), ['a'], ['y', 'x'], [[nan], [7]], ['float64', 'int64']), [])
+== empty.other-column-float64
+('ok', ((1, 2), ['a'], ['y', 'x'], [[nan], [7]], ['float64', 'int64']), [])
+== empty.other-column-bool
+('ok', ((1, 2), ['a'], ['y', 'x'], [[nan], [7]], ['object', 'int64']), [])
+== empty.other-column-str
+('ok', ((1, 2), ['a'], ['y', 'x'], [[nan], [7]], ['str', 'int64']), [])
+== empty.other-column-object
+('ok', ((1, 2), ['a'], ['y', 'x'], [[nan], [7]], ['object', 'int64']), [])
+== empty.other-column-float32
+('ok', ((1, 2), ['a'], ['y', 'x'], [[nan], [7]], ['float32', 'int64']), [])
+== empty.other-column-int8
+('ok', ((1, 2), ['a'], ['y', 'x'], [[nan], [7]], ['float64', 'int64']), [])
+== mask.2d
+('ok', ([0, 1], [7, 2], 'int64'), [])
+== mask.2d-both
+('ok', ([0, 1], [7, 7], 'int64'), [])
+== mask.2d-second
+('ok', ([0, 1], [1, 7], 'int64'), [])
+== mask.2d-length
+('IndexError: Boolean index has wrong length: 2 instead of 3', ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask.2d-bracket
+('ValueError: Array conditional must be same shape as self', ([0, 1], [1, 2], 'int64'), [])
+== mask.2d-iloc
+('ValueError: Cannot set values with ndim > 1', ([0, 1], [1, 2], 'int64'), [])
+== mask.bool-index-bool-labels
+('ok', ([False, True], [7, 2], 'int64'), [])
+== mask.bool-index-bool-labels-get
+[1]
+== mask.bool-index-loc
+('ok', ([0, 1], [7, 2], 'int64'), [])
+== mask.bool-index-bracket
+('ok', ([0, 1], [7, 2], 'int64'), [])
+== mask.bool-index-iloc
+('ok', ([0, 1], [7, 2], 'int64'), [])
+== iloc-series.get
+[7]
+== iloc-series.get-reordered
+[8]
+== iloc-series.get-labels
+[8]
+== iloc-series.get-str-mask
+!! ValueError: iLocation based boolean indexing cannot use an indexable as a mask
+== iloc-series.get-str-labels
+!! IndexingError: Unalignable boolean Series provided as indexer (index of the boolean Series and of the indexed object do not match).
+== iloc-series.get-short
+!! IndexingError: Unalignable boolean Series provided as indexer (index of the boolean Series and of the indexed object do not match).
+== iloc-series.frame-get
+[7]
+== iloc-series.frame-get-labels
+!! IndexingError: Unalignable boolean Series provided as indexer (index of the boolean Series and of the indexed object do not match).
+== iloc-series.frame-get-columns
+!! IndexingError: Unalignable boolean Series provided as indexer (index of the boolean Series and of the indexed object do not match).
+== iloc-series.set
+('ok', ([0, 1], [9, 8], 'int64'), [])
+== iloc-series.set-str-mask
+('ok', (['a', 'b'], [9, 8], 'int64'), [])
+== iloc-series.set-reordered
+('ok', ([0, 1], [9, 8], 'int64'), [])
+== iloc-series.set-short
+('IndexError: boolean index did not match indexed array along axis 0; size of axis is 2 but size of corresponding boolean axis is 1', ([0, 1], [7, 8], 'int64'), [])
+== iloc-series.set-long
+('IndexError: boolean index did not match indexed array along axis 0; size of axis is 2 but size of corresponding boolean axis is 3', ([0, 1], [7, 8], 'int64'), [])
+== iloc-series.frame-set
+('ok', ((2, 1), [0, 1], ['a'], [[9, 8]], ['int64']), [])
+== iloc-series.frame-set-columns
+('ok', ((1, 2), [0], ['a', 'b'], [[9], [8]], ['int64', 'int64']), [])
+== object-missing.none
+('ok', ([None, nan], [7, 2], 'int64'), [])
+== object-missing.nan
+('ok', ([None, nan], [1, 7], 'int64'), [])
+== object-missing.bracket-none
+('ok', ([None, nan], [7, 2], 'int64'), [])
+== object-missing.list-none
+('ok', ([None, nan], [7, 2], 'int64'), [])
+== object-missing.new-nan
+('ok', ([None, 'a', nan], [1, 2, 7], 'int64'), [])
+== object-missing.get-none
+np.int64(1)
+== object-missing.get-nat
+np.int64(3)
+== object-missing.nan-only-none
+!! KeyError: None
+== object-missing.is-unique
+True
+== per-column.loc
+('ok', ((2, 2), [0, 1], ['a', 'b'], [[7, 7], [8, 8]], ['int64', 'int64']), [])
+== per-column.iloc
+('ok', ((2, 2), [0, 1], ['a', 'b'], [[7, 7], [8, 8]], ['int64', 'int64']), [])
+== per-column.array
+('ok', ((2, 2), [0, 1], ['a', 'b'], [[7, 7], [8, 8]], ['int64', 'int64']), [])
+== per-column.rows
+('ok', ((3, 2), [0, 1, 2], ['a', 'b'], [[7, 7, 5], [8, 8, 6]], ['int64', 'int64']), [])
+== per-column.mask
+('ok', ((2, 2), [0, 1], ['a', 'b'], [[7, 7], [8, 8]], ['int64', 'int64']), [])
+== per-column.one-row
+('ok', ((2, 2), [0, 1], ['a', 'b'], [[7, 2], [8, 4]], ['int64', 'int64']), [])
+== per-column.rows-of-values
+('ok', ((2, 2), [0, 1], ['a', 'b'], [[7, 9], [8, 10]], ['int64', 'int64']), [])
+== 0d.iloc
+('ok', ([0, 1], [9, 2], 'int64'), [])
+== 0d.loc
+('ok', ([0, 1], [9, 2], 'int64'), [])
+== 0d.list
+('ok', ([0, 1], [9, 9], 'int64'), [])
+== 0d.frame
+('ok', ((2, 1), [0, 1], ['a'], [[9, 2]], ['int64']), [])
+== 0d.float
+("TypeError: Invalid value '9.5' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== small-int.int8-0
+('ok', ([0], [3], 'int8'), [])
+== small-int.int8-1
+("TypeError: Invalid value '300' for dtype 'int8'", ([0], [1], 'int8'), [])
+== small-int.int8-2
+('ok', ([0], [3], 'int8'), [])
+== small-int.int8-3
+("TypeError: Invalid value '3.5' for dtype 'int8'", ([0], [1], 'int8'), [])
+== small-int.int8-4
+('ok', ([0], [nan], 'float64'), [])
+== small-int.uint8-5
+("TypeError: Invalid value '-1' for dtype 'uint8'", ([0], [1], 'uint8'), [])
+== small-int.int8-6
+("TypeError: Invalid value 'True' for dtype 'int8'", ([0], [1], 'int8'), [])
+== small-int.int16-7
+("TypeError: Invalid value 'a' for dtype 'int16'", ([0], [1], 'int16'), [])
+== small-int.int8-8
+('ok', ([0], [5], 'int8'), [])
+== small-int.int8-9
+('ok', ([0], [nan], 'float64'), [])
+== small-int.int8-10
+('ok', ([0], [2], 'int8'), [])
+== small-int.int8-11
+('ok', ([0], [-128], 'int8'), [])
+== small-int.uint16-12
+("TypeError: Invalid value '70000' for dtype 'uint16'", ([0], [1], 'uint16'), [])
+== small-int.int8-13
+("TypeError: Invalid value '300' for dtype 'int8'", ([0], [1], 'int8'), [])
+== small-int.int8-14
+("TypeError: Invalid value '300.0' for dtype 'int8'", ([0], [1], 'int8'), [])
+== small-int.int8-15
+("TypeError: Invalid value 'inf' for dtype 'int8'", ([0], [1], 'int8'), [])
+== small-int.uint32-16
+('ok', ([0], [4294967295], 'uint32'), [])
+== small-int.int32-17
+('ok', ([0], [-2147483648], 'int32'), [])
+== small-int.list
+("TypeError: Invalid value '[5, 1099511627776]' for dtype 'int32'", ([0, 1], [1, 2], 'int32'), [])
+== small-int.loc-enlarge
+('ok', ([0, 1], [1, 5], 'int8'), [])
+== small-int.frame
+('ok', ((1, 1), [0], ['a'], [[5]], ['int8']), [])
+== small-int.missing-list
+("TypeError: Invalid value '[None, 2]' for dtype 'int16'", ([0, 1], [1, 2], 'int16'), [])
+== enlarge.int8-0
+('ok', ([0, 1], [1, 5], 'int8'), [])
+== enlarge.int8-1
+('ok', ([0, 1], [1, 300], 'int64'), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.')])
+== enlarge.int8-2
+('ok', ([0, 1], [1, 2], 'int8'), [])
+== enlarge.int8-3
+('ok', ([0, 1], [1.0, 2.5], 'float64'), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.')])
+== enlarge.int64-4
+('ok', ([0, 1], [1.0, 2.5], 'float64'), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.')])
+== enlarge.int64-5
+('ok', ([0, 1], [1.0, nan], 'float64'), [])
+== enlarge.int64-6
+('ok', ([0, 1], [1, 'x'], 'object'), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.')])
+== enlarge.bool-7
+('ok', ([0, 1], [True, 1], 'object'), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.')])
+== enlarge.float64-8
+('ok', ([0, 1], [1.0, True], 'object'), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.')])
+== enlarge.str-9
+('ok', ([0, 1], ['1', 5], 'object'), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.')])
+== enlarge.int64-10
+('ok', ([0, 1], [1, True], 'object'), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.')])
+== enlarge.float32-11
+('ok', ([0, 1], [1.0, 2.5], 'float32'), [])
+== enlarge.int8-12
+('ok', ([0, 1], [1.0, nan], 'float64'), [])
+== enlarge.int32-13
+('ok', ([0, 1], [1, 5], 'int32'), [])
+== enlarge.uint8-14
+('ok', ([0, 1], [1, -1], 'int64'), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.')])
+== enlarge.int64-15
+('ok', ([0, 1], [1, 2], 'int64'), [])
+== enlarge.bool-16
+('ok', ([0, 1], [True, nan], 'object'), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.')])
+== enlarge.float32-17
+('ok', ([0, 1], [1.0, nan], 'float32'), [])
+== enlarge.int8-18
+('ok', ([0, 1], [1.0, 300.0], 'float64'), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.')])
+== enlarge.int64-19
+('ok', ([0, 1], [1, 2], 'int64'), [])
+== enlarge.int64-20
+('ok', ([0, 1], [1.0, inf], 'float64'), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.')])
+== enlarge.object-21
+('ok', ([0, 1], [1, None], 'object'), [])
+== enlarge.str-22
+('ok', ([0, 1], ['1', nan], 'str'), [])
+== enlarge.bool-23
+('ok', ([0, 1], [True, False], 'bool'), [])
+== enlarge.int8-24
+('ok', ([0, 1], [1, 5], 'int8'), [])
+== enlarge.float32-25
+('ok', ([0, 1], [1.0, 5.0], 'float32'), [])
+== enlarge.datetime-number
+('ok', ([0, 1], [Timestamp('2024-01-01 00:00:00'), 5], 'object'), [('Pandas4Warning', 'Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype datetime64[us] cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.')])
+== missing.iloc-nothing
+('ok', ([0], [1.0], 'float64'), [])
+== missing.loc-mask-nothing
+('ok', ([0, 1], [1.0, 2.0], 'float64'), [])
+== missing.bracket-mask-nothing
+('ok', ([0, 1], [1, 2], 'int64'), [])
+== missing.list-int64
+("TypeError: Invalid value '[None, 2]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== missing.list-nan-int8
+("TypeError: Invalid value '[nan, 2]' for dtype 'int8'", ([0, 1], [1, 2], 'int8'), [])
+== missing.array-nan-int8
+('ok', ([0, 1], [nan, 2.0], 'float64'), [])
+== missing.scalar-int8
+('ok', ([0, 1], [nan, nan], 'float64'), [])
+== missing.aligned-int8
+('ok', ([0, 1], [nan, 5.0], 'float64'), [])
+== missing.frame-cell-int32
+('ok', ((2, 1), [0, 1], ['a'], [[nan, 2.0]], ['float64']), [])
+== missing.frame-list-int32
+("TypeError: Invalid value '[nan, 1]' for dtype 'int32'", ((2, 1), [0, 1], ['a'], [[1, 2]], ['int32']), [])
+== message.list
+("TypeError: Invalid value '[1.5, 2]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== message.tuple
+("TypeError: Invalid value '(1.5, 2)' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== message.array
+("TypeError: Invalid value '[1.5 2. ]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== message.series-iloc
+("TypeError: Invalid value '[1.5 2. ]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== message.series-loc
+("TypeError: Invalid value '[1.5 2. ]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== message.list-str
+("TypeError: Invalid value '['x', 2]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== message.str-column
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1], ['a', 'b'], 'str'), [])
+== message.bool-column
+("TypeError: Invalid value '[True, 2]' for dtype 'bool'", ([0, 1], [True, False], 'bool'), [])
+== message.frame-column
+("TypeError: Invalid value '[1.5, 2]' for dtype 'int64'", ((2, 2), [0, 1], ['a', 'b'], [[1, 2], [1.0, 2.0]], ['int64', 'float64']), [])
+== message.frame-rows
+("TypeError: Invalid value '[1.5, 2]' for dtype 'int64'", ((2, 2), [0, 1], ['a', 'b'], [[1, 2], [1.0, 2.0]], ['int64', 'float64']), [])
+== message.bracket-mask
+("TypeError: Invalid value '[1.5 2. ]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== message.bracket-slice
+("TypeError: Invalid value '[1.5, 2]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== message.range
+("TypeError: Invalid value 'range(0, 2)' for dtype 'bool'", ([0, 1], [True, False], 'bool'), [])
+== message.one
+("TypeError: Invalid value '[1.5]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== message.one-at-label
+("TypeError: Invalid value '[1.5]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== message.beyond-int64
+("TypeError: Invalid value '[1, 9223372036854775808]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== message.float-beyond-int64
+("ValueError: Invalid integer data type 'O'.", ([0, 1], [1, 2], 'int64'), [])
+== partial.frame-row
+("TypeError: Invalid value '8' for dtype 'str'. Value should be a string or missing value, got 'int' instead.", ((2, 2), [0, 1], ['a', 'b'], [[7, 2], ['x', 'y']], ['int64', 'str']), [])

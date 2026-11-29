@@ -4,6 +4,8 @@ A Series is one column (_pd_column), an Index and a name.  Everything
 derived from a Series is an eager copy (Copy-on-Write, r7 §C3).
 """
 
+import warnings
+
 import numpy as np
 
 from ._pd_errors import unsupported_name
@@ -751,11 +753,23 @@ class Series(object):
         return self._pd_select(*self._pd_getitem_positions(key))
 
     def __setitem__(self, key, value):
+        if _is_2d_bool(key):
+            raise ValueError("Array conditional must be same shape as self")
         if X.is_scalar_key(key):
             self._pd_set_labels(key, value)
             return
         positions, scalar = self._pd_getitem_positions(key)
-        self._pd_set_positions(positions, value)
+        shown = None
+        if isinstance(value, Series) and X.is_bool_key(key):
+            # (s[mask] = a Series: pandas' where, the Series aligned on all of this one's labels)
+            value = _align_rhs(value, self._pd_index)._pd_take(positions)
+        elif X.is_bool_key(key) and isinstance(value, (list, tuple)) and value and \
+                all(isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_)) for v in value):
+            # (where's message shows a list of numbers as the array it makes)
+            shown = str(np.array(list(value)))
+        # (a mask's list value goes through pandas' where, as an array: its missing values make an integer
+        # column float64)
+        self._pd_set_positions(positions, value, shown=shown, listed=False if X.is_bool_key(key) else None)
 
     def _pd_set_labels(self, key, value):
         try:
@@ -767,23 +781,65 @@ class Series(object):
 
     def _pd_enlarge(self, label, value):
         from . import _pd_category as CT
+        from ._pd_column import enlarge_column
         if isinstance(value, CT.Categorical):
             raise CT.refuse("setting values from a Categorical")
+        if isinstance(value, np.ndarray) and value.ndim == 0:
+            raise _unsupported("Series.loc[new label] = a 0-d array (pandas stores the array itself, in an object column)")
         if not _is_scalar(value):
             raise ValueError("setting an array element with a sequence.")
-        # (a new label: appended, the dtype kept where the value fits)
-        vals = self.tolist() + [value]
-        dt = self._pd_col.dtype
-        try:
-            col = column_from(vals, dt if infer([value]) == dt or (dt in FLOATS and infer([value]) in ("int64", "float64")) else None)
-        except (TypeError, ValueError):
-            col = column_from(vals)
-        self._pd_col = col
-        self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
+        # (a new label: appended, the dtype kept where the value fits; the new index and column made before either
+        # is committed, so a refusal leaves the Series as it was)
+        index = _grown_index(self._pd_index, label)
+        col, msg = enlarge_column(self._pd_col, value)
+        self._pd_col, self._pd_index = col, index
+        if msg is not None:
+            from .errors import Pandas4Warning
+            warnings.warn(msg, Pandas4Warning, stacklevel=4)
 
-    def _pd_set_positions(self, positions, value):
+    def _pd_set_positions(self, positions, value, upcast_missing=False, shown=None, listed=None):
+        """Set value at positions: a scalar for each, or a list-like with one
+        value per position. upcast_missing (.loc and .iloc): a missing scalar
+        makes an integer column float64 even when no position is selected;
+        shown, listed: as prepare_set takes them (by default from value)."""
+        value = _unbox_0d(value)
         values = _broadcast(value, len(positions))
-        self._pd_col = set_values(self._pd_col, positions, values)
+        if shown is None and not _is_scalar(value):
+            shown = _shown(value)
+        upcast = upcast_missing and _is_scalar(value) and is_missing(value)
+        if listed is None:
+            listed = isinstance(value, (list, tuple))
+        self._pd_col = set_values(self._pd_col, positions, values, shown, upcast, listed)
+
+    def _pd_set_loc(self, key, value):
+        """s.loc[key] = value (pandas' rules for the key and for a Series or
+        dict value, aligned on the labels it is set to)."""
+        if _is_2d_bool(key):
+            positions, scalar = _mask_2d_positions(key, len(self)), False
+        elif X.is_scalar_key(key):
+            try:
+                positions, scalar = X.loc_positions(self._pd_index, key)
+            except KeyError:
+                self._pd_enlarge(key, value)
+                return
+        else:
+            positions, scalar = X.loc_positions(self._pd_index, key)
+        if isinstance(value, (Series, dict)):
+            if scalar and self._pd_col.dtype == "object":
+                # (one label of an object Series takes the Series itself as its value, as pandas' _align_series)
+                self._pd_col = set_values(self._pd_col, positions, [value if isinstance(value, Series) else Series(value)])
+                return
+            value = self._pd_aligned_value(positions, scalar, value)
+        self._pd_set_positions(positions, value, True)
+
+    def _pd_aligned_value(self, positions, scalar, value):
+        # (pandas' _align_series: the value's labels matched to the ones set; nothing set when no label is)
+        if not positions:
+            return []
+        if scalar:
+            ser = _align_rhs(value, self._pd_index)
+            return ser._pd_col.value(positions[0])
+        return _align_rhs(value, self._pd_index._pd_take(positions))
 
     @property
     def loc(self):
@@ -1201,6 +1257,53 @@ def _stacked(cols, dtype):
     return a
 
 
+def _grown_index(index, label):
+    # (index with label appended, as pandas' insert: an object index stays one)
+    obj = index._pd_column().dtype == "object"
+    return Index(index.tolist() + [label], dtype="object" if obj else None, name=index.name)
+
+
+def _unbox_0d(value):
+    # (a 0-d array is the scalar it holds, as pandas sets it)
+    if isinstance(value, np.ndarray) and value.ndim == 0:
+        return value[()]
+    return value
+
+
+def _is_2d_bool(key):
+    return isinstance(key, np.ndarray) and key.ndim == 2 and str(key.dtype) == "bool"
+
+
+def _mask_2d_positions(key, n):
+    """.loc[2-D bool array] = value on a Series: the rows with a True
+    coordinate, as pandas sets them (its length that of the first axis)."""
+    rows = key.tolist()
+    if len(rows) != n:
+        raise IndexError("Boolean index has wrong length: %d instead of %d" % (len(rows), n))
+    return [i for i, r in enumerate(rows) if any(r)]
+
+
+def _align_rhs(value, target):
+    """A Series (or a dict, as a Series) value for the labels target, as
+    pandas' _align_series: the value itself when its labels are target's
+    (or target is empty), else reindexed on them (missing where absent)."""
+    ser = value if isinstance(value, Series) else Series(value)
+    if not len(target) or ser.index.equals(target):
+        return ser
+    return ser._pd_reindex(target)
+
+
+def _shown(value):
+    """A list-like value as pandas' message about it shows it: a list, tuple
+    or range as Python prints it, an array (or a numeric Series' values) as
+    numpy prints it; None when another form would be needed."""
+    if isinstance(value, (list, tuple, range, np.ndarray)):
+        return str(value)
+    if isinstance(value, Series) and isinstance(value._pd_col._pd_values, np.ndarray) and value._pd_col.dtype is not DT:
+        return str(value._pd_col._pd_values)
+    return None
+
+
 def _broadcast(value, n):
     from ._pd_frame import DataFrame
     from . import _pd_category as CT
@@ -1256,12 +1359,18 @@ class _SeriesILoc(object):
 
     def __getitem__(self, key):
         s = self._pd_obj
-        return s._pd_select(*X.iloc_positions(key, len(s)))
+        return s._pd_select(*X.iloc_positions(key, len(s), labels=s._pd_index))
 
     def __setitem__(self, key, value):
         s = self._pd_obj
-        positions, scalar = X.iloc_positions(key, len(s))
-        s._pd_set_positions(positions, value)
+        value = _unbox_0d(value)
+        if isinstance(key, np.ndarray) and key.ndim > 1:
+            raise ValueError("Cannot set values with ndim > 1")
+        positions, scalar = X.iloc_positions(key, len(s), setting=True)
+        if isinstance(value, dict):
+            # (a dict is aligned on the labels even by .iloc, as pandas does; a Series isn't)
+            value = s._pd_aligned_value(positions, scalar, value)
+        s._pd_set_positions(positions, value, True)
 
 
 class _SeriesLoc(object):
@@ -1275,12 +1384,7 @@ class _SeriesLoc(object):
         return s._pd_select(*X.loc_positions(s._pd_index, key))
 
     def __setitem__(self, key, value):
-        s = self._pd_obj
-        if X.is_scalar_key(key):
-            s._pd_set_labels(key, value)
-            return
-        positions, scalar = X.loc_positions(s._pd_index, key)
-        s._pd_set_positions(positions, value)
+        self._pd_obj._pd_set_loc(key, value)
 
 
 def diff_column(col, periods):

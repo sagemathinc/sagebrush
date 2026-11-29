@@ -40,6 +40,9 @@ def _bool_values(key):
         return key._pd_col.tolist()
     if isinstance(key, np.ndarray):
         return key.tolist() if str(key.dtype) == "bool" else None
+    if isinstance(key, Index):
+        # (a bool Index is a mask, as pandas takes it, even against bool labels)
+        return key.tolist() if key._pd_column().dtype == "bool" else None
     if isinstance(key, list) and key and all(isinstance(k, (bool, np.bool_)) for k in key):
         return [bool(k) for k in key]
     return None
@@ -73,9 +76,54 @@ def _is_int(k):
     return isinstance(k, (int, np.integer)) and not isinstance(k, (bool, np.bool_))
 
 
-def iloc_positions(key, n, axis=0):
+def _integer_labels(index):
+    # (pandas' inferred_type "integer": int labels, none of them bool)
+    d = index._pd_column().dtype
+    if d in ("int64", "int8", "int16", "int32", "uint8", "uint16", "uint32"):
+        return True
+    vals = index.tolist()
+    return d == "object" and bool(vals) and all(_is_int(v) for v in vals)
+
+
+def _iloc_bool_series(key, n, labels, setting):
+    """.iloc with a bool Series, as pandas 3.1: setting takes its values by
+    position (numpy's length check); selecting needs integer labels on the
+    mask, which is then aligned on the axis' labels (pandas'
+    check_bool_indexer), else pandas' ValueError."""
+    vals = key._pd_col.tolist()
+    if setting:
+        if len(vals) != n:
+            raise IndexError("boolean index did not match indexed array along axis 0; size of axis is %d but size of "
+                             "corresponding boolean axis is %d" % (n, len(vals)))
+        return [i for i, b in enumerate(vals) if b]
+    if labels is None or not _integer_labels(key.index):
+        raise ValueError("iLocation based boolean indexing cannot use an indexable as a mask")
+    if not key.index.equals(labels):
+        from .errors import IndexingError
+        aligned = []
+        for lab in labels.tolist():
+            try:
+                p = key.index._pd_positions(lab)
+            except (KeyError, TypeError):
+                p = None
+            if p is None:
+                raise IndexingError("Unalignable boolean Series provided as indexer (index of the boolean Series and "
+                                    "of the indexed object do not match).")
+            if isinstance(p, list):
+                raise NotImplementedError("pandas: .iloc with a boolean Series of repeated labels is not in "
+                                          "Sagebrush's pandas 0.x subset")
+            aligned.append(vals[p])
+        vals = aligned
+    if len(vals) != n:
+        raise IndexError("Boolean index has wrong length: %d instead of %d" % (len(vals), n))
+    return [i for i, b in enumerate(vals) if b]
+
+
+def iloc_positions(key, n, axis=0, labels=None, setting=False):
     """Positions for .iloc[key] on an axis of length n (axis 1: a frame's
-    columns, whose out-of-bounds message is numpy's)."""
+    columns, whose out-of-bounds message is numpy's); labels: the axis'
+    labels, which a bool Series mask is aligned on when selecting; setting:
+    the key is for setting values."""
     if isinstance(key, tuple):
         from .errors import IndexingError
         raise IndexingError("Too many indexers")
@@ -96,7 +144,7 @@ def iloc_positions(key, n, axis=0):
     if is_bool_key(key):
         Index, Series = _ns()
         if isinstance(key, Series):
-            raise ValueError("iLocation based boolean indexing cannot use an indexable as a mask")
+            return _iloc_bool_series(key, n, labels, setting), False
         return mask_positions(key, n, what="iloc"), False
     if is_list_like(key):
         Index, Series = _ns()
