@@ -256,6 +256,10 @@ s.evaluate(parse("lz <- list(z, z, z)")[0])
 s.evaluate(parse('ch <- c("b", "a")')[0])
 s.evaluate(parse("cz <- complex(real = z, imaginary = 1)")[0])
 s.evaluate(parse("e0 <- integer(0)")[0])
+s.evaluate(parse("lx <- x > 25")[0])
+s.evaluate(parse("xa <- x")[0])
+s.evaluate(parse("xb <- x")[0])
+s.evaluate(parse("wa <- w")[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -335,6 +339,42 @@ cases = {
   "mean(cz)": 128,
   "mean(z, trim = 0.1)": 50 * 64 + 64,
   "mean(z, trim = 0.5)": 50 * 64 + 64,
+  # the vector operations and replacement, one case for each branch: the result and its names, and the copies
+  # each holds while it works (the next difference, coerced operands and the table's index, positions and sort
+  # keys); a replacement's target keeps its size, so both runs reserve the same
+  "which(lx)": 25 * 32,
+  "which.max(z)": 32,
+  "which.max(w)": 32 + 136,
+  # (range combines its arguments as c() does: that copy, the result and its widest operand, is the peak)
+  "range(z)": 50 * 64 * 2,
+  "cumsum(z)": 50 * 64,
+  "cumsum(x)": 50 * 32,
+  "cumprod(x)": 50 * 64,
+  "cummax(w)": 50 * 64 + 50 * 136,
+  "diff(z)": 50 * 64 * 2,
+  "diff(w)": 50 * 64 * 2 + 49 * 136,
+  "diff(x, lag = 2, differences = 2)": 50 * 32 * 2,
+  "match(x, y)": 50 * 32 * 4,
+  "x %in% y": 50 * 8 + 50 * 32 * 3,
+  "duplicated(x)": 50 * 8 + 50 * 32,
+  "unique(x)": 50 * 32 * 2 + 50 * 8,
+  "any(lx)": 8,
+  "all(lx)": 8,
+  "sort(z)": 50 * 64 + 50 * 32 + 50 * 64,
+  "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 136,
+  "order(z)": 50 * 32 * 2 + 50 * 64,
+  "order(x, y)": 50 * 32 * 2 + 50 * 32 * 2,
+  # (strings: the sort keys are the strings' collation keys, held as character elements)
+  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136,
+  "order(ch)": 2 * 32 * 2 + 2 * 136,
+  "xa[j] <- 0L": 50 * 32 + 50 * 32 + 32,
+  "xa[[3]] <- 7L": 50 * 32 + 50 * 32 + 32,
+  'wa["a1"] <- 1': 51 * 64 + 50 * 32 + 64 + 51 * 32 + 51 * 136,
+  "names(xb) <- ch": 50 * 136,
+  # (the incomparables' keys, held with the rest)
+  "unique(x, incomparables = y)": 50 * 32 * 3 + 50 * 8,
+  "duplicated(x, incomparables = y)": 50 * 8 + 50 * 32 * 2,
+  "match(x, y, incomparables = j)": 50 * 32 * 6,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
