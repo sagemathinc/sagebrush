@@ -61,6 +61,10 @@ class Graphics(_InlineFigure):
     def __init__(self, primitives=None, **options):
         self._primitives = list(primitives or [])
         self._options = {}
+        # (what the setters axes() and axes_labels() set: their getters read
+        # only this, as Sage's; a constructor's axes=, axes_labels= and
+        # xmin= are options for show())
+        self._getters = {}
         self._extra = {}
         self._set(options)
 
@@ -75,10 +79,13 @@ class Graphics(_InlineFigure):
             return NotImplemented
         g = Graphics(self._primitives + other._primitives)
         g._options = dict(self._options)
-        for k, v in other._options.items():
-            if k == "aspect_ratio" and g._options.get(k) not in (None, "automatic"):
-                continue
-            g._options[k] = v
+        g._options.update(other._options)
+        g._getters = dict(self._getters)
+        g._getters.update(other._getters)
+        # (as Sage: the larger of the aspect ratios given, a float)
+        ars = [float(a) for a in (self.aspect_ratio(), other.aspect_ratio()) if a not in (None, "automatic")]
+        if ars:
+            g._options["aspect_ratio"] = max(ars)
         return g
 
     def __radd__(self, other):
@@ -126,11 +133,11 @@ class Graphics(_InlineFigure):
         EXAMPLES::
 
             sage: G = plot(x, (x, 0, 1)); G.axes_labels(['x', 'y']); G.axes_labels()
-            ['x', 'y']
+            ('x', 'y')
         """
         if l is None:
-            return self._options.get("axes_labels")
-        self._options["axes_labels"] = list(l)
+            return self._getters.get("axes_labels")
+        self._options["axes_labels"] = self._getters["axes_labels"] = tuple(l)
 
     def axes(self, show=None):
         """Show the axes (or not), or say whether they are shown.
@@ -141,8 +148,8 @@ class Graphics(_InlineFigure):
             False
         """
         if show is None:
-            return self._options.get("axes", True)
-        self._options["axes"] = bool(show)
+            return self._getters.get("axes", True)
+        self._options["axes"] = self._getters["axes"] = bool(show)
 
     def set_axes_range(self, xmin=None, xmax=None, ymin=None, ymax=None):
         """Set the ranges of the axes.
@@ -183,8 +190,6 @@ class Graphics(_InlineFigure):
         for k in r:
             if k in ar:
                 r[k] = ar[k]
-            elif k in self._options:
-                r[k] = float(self._options[k])
         return r
 
     def _bound(self, k, v):
@@ -228,6 +233,11 @@ class Graphics(_InlineFigure):
             {'xmax': 2.0, 'xmin': 0.0, 'ymax': 3.0, 'ymin': 0.0}
         """
         bb = Panel(self._primitives).data_bbox()
+        lines = [q.minmax() for q in self._primitives if isinstance(q, Line)]
+        if bb and any(lines):
+            # (a line's extent is Sage's, its infinities and NaNs included)
+            boxes = [b for b in lines if b] + [q.bbox() for q in self._primitives if not isinstance(q, Line) and q.bbox()]
+            bb = tuple(f(v for v in (b[i] for b in boxes) if v is not None) for i, f in enumerate((min, max, min, max)))
         if not bb:
             # (as Sage: an empty Graphics is -1..1, integers)
             return {"xmin": -1, "xmax": 1, "ymin": -1, "ymax": 1}
@@ -424,6 +434,182 @@ def _callable(f):
     return lambda t: c
 
 
+# (the errors a sampled function may raise and have its point left out, as
+# in Sage; any other error propagates)
+_PLOT_ERRORS = (ArithmeticError, TypeError, ValueError)
+
+
+def _plot_value(f, t):
+    """f(t) as a float, None where it is not finite; f's errors propagate."""
+    y = f(t)
+    if isinstance(y, complex):
+        if abs(y.imag) > 1e-12:
+            return None
+        y = y.real
+    y = float(y)
+    return y if math.isfinite(y) else None
+
+
+def _plot_jitter():
+    """The randomize option's random number in [0, 1): Sagebrush's random()
+    (Python's, seeded by set_random_seed), the one place to change it."""
+    import random as _random
+    return _random.random()
+
+
+# (about the bytes one sample takes, [t, y] in its list: what a plot's samples
+# are admitted at)
+_SAMPLE_BYTES = 100
+
+
+def _admit_samples(count):
+    """Admit count samples against a quarter of the heap figure (the memory
+    guards' allowance for one list): plot_points and adaptive_recursion are
+    the user's, and refinement can double the samples at each level."""
+    import _capacity
+    need, limit = count * _SAMPLE_BYTES, _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("%d plot samples" % count, need, limit, "one list")
+
+
+def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
+    """Sage's samples of f over [a, b]: a list of [t, y] (y None where f
+    fails or is not finite).
+
+    The points are a + i*delta, delta = (b - a)/(plot_points - 1), the
+    interior ones each moved by (random() - 1/2)*delta when randomize is
+    true (random() is Sagebrush's, seeded by set_random_seed, whose stream
+    differs from Sage's), with the points extra.  Where f raises at an end point, it is tried again
+    delta/100, 2*delta/100, ..., 98*delta/100 inside it.  Each interval whose
+    ends are both finite gets its midpoint where the midpoint's value differs
+    from the mean of the ends' by more than tolerance*delta, recursively, to
+    recursion levels; a midpoint where f fails is kept (and splits the curve).
+    Fewer than 2 points are the two ends, as in Sage.  The samples are
+    admitted as they grow (_admit_samples), every 2^16 midpoints.
+    """
+    n = max(2, int(plot_points))
+    _admit_samples(n + len(extra))
+    delta = (b - a) / (n - 1)
+    ts = [[a + i * delta, 0] for i in range(n)]
+    ts[0][1], ts[-1][1] = -1, 1
+    if randomize:
+        for i in range(1, n - 1):
+            ts[i][0] += (_plot_jitter() - 0.5) * delta
+    ts += [[e, 0] for e in extra]
+    ts.sort(key=lambda q: q[0])
+
+    def ev(t):
+        try:
+            return _plot_value(f, t)
+        except _PLOT_ERRORS:
+            return False
+
+    data = []
+    for t, end in ts:
+        y = ev(t)
+        if y is False and end:
+            # (an end point where f raises: tried again just inside it)
+            for j in range(1, 99):
+                tj = t - end * delta * j / 100
+                y = ev(tj)
+                if y is not False:
+                    t = tj
+                    break
+        data.append([t, None if y is False else y])
+
+    count = [n + len(extra)]
+
+    def refine(p, q, level):
+        if level >= recursion:
+            return []
+        count[0] += 1
+        if not count[0] & 0xFFFF:
+            _admit_samples(count[0])
+        m = [(p[0] + q[0]) / 2, None]
+        y = ev(m[0])
+        if y is False or y is None:
+            return [m]
+        m[1] = y
+        if abs((p[1] + q[1]) / 2 - y) > tolerance * delta:
+            return refine(p, m, level + 1) + [m] + refine(m, q, level + 1)
+        return []
+
+    out = data[:1]
+    for p, q in zip(data, data[1:]):
+        if p[1] is not None and q[1] is not None:
+            out += refine(p, q, 0)
+        out.append(q)
+    return out
+
+
+def _pieces(data, exclude, poles=False):
+    """Sage's curve over the samples data, [(t, x, y), ...] with the points
+    where the function failed left out and their t in exclude: a list of
+    pieces, each a list of points or a pole's (x0, x1, y0, y1).
+
+    One pass over the intervals with the excluded values in order: an
+    interval t0 < e <= t1 for the next excluded e drops both its points and
+    splits the curve there (an e no interval contains holds up the ones after
+    it, as in Sage).  With poles, so does an interval where y changes sign
+    and the segment is within 1e-4 radians of vertical; poles == 'show' adds
+    the pole's dashed segment.
+    """
+    exclude = sorted(exclude)
+    j = 0
+    out, cur = [], list(data[:1])
+    for p, q in zip(data, data[1:]):
+        cut = pole = False
+        if j < len(exclude) and p[0] < exclude[j] <= q[0]:
+            j += 1
+            cut = True
+        elif poles and ((p[2] > 0 and q[2] < 0) or (p[2] < 0 and q[2] > 0)) and \
+                abs(math.atan2(abs(q[2] - p[2]), q[1] - p[1]) - math.pi / 2) < 1e-4:
+            cut = pole = True
+        if not cut:
+            cur.append(q)
+            continue
+        if cur and cur[-1] is p:
+            cur.pop()
+        out.append(cur)
+        if pole and poles == "show":
+            out.append((p[1], q[1], p[2], q[2]))
+        cur = []
+    out.append(cur)
+    return [c for c in out if c]
+
+
+def _sampled(f, a, b, p, log=False, y_of=None):
+    """plot()'s samples of f over [a, b] with the options p (popped): the
+    points where f is finite, [(t, x, y)], and the t to split the curve at
+    (the excluded ones and those where f failed).  log: sampled in log t (the
+    'semilogx' and 'loglog' scales); y_of: the parametric plot's second
+    function, at each such t (its errors propagate, as in Sage)."""
+    n = p.pop("plot_points", 200)
+    tolerance = p.pop("adaptive_tolerance", 0.01)
+    recursion = p.pop("adaptive_recursion", 5)
+    randomize = p.pop("randomize", True)
+    exclude = p.pop("exclude", None)
+    exclude = [] if exclude is None else [float(e) for e in (exclude if isinstance(exclude, (list, tuple)) else [exclude])]
+    # (each excluded e is sampled at e - eps and e + eps, eps = (b - a)/1000)
+    eps = 0.001 * (b - a)
+    extra = [v for e in exclude for v in (e - eps, e + eps)]
+    g = f
+    if log:
+        # (sampled in log x, the excluded points too, as Sage, which then
+        # splits the curve at none of them)
+        g = lambda t: f(math.exp(t))
+        a, b = math.log(a), math.log(b)
+        extra = [math.log(v) for v in extra if v > 0]
+        exclude = []
+    data = _sample(g, a, b, n, tolerance, recursion, randomize, extra)
+    bad = [t for t, y in data if y is None]
+    good = [(t, math.exp(t) if log else t, y) for t, y in data if y is not None]
+    if y_of is not None:
+        good = [(t, x, float(y_of(t))) for t, _, x in good]
+    return good, bad + exclude
+
+
 def _range(args, kw):
     """Sage's ways to give a range: (a, b), (x, a, b), a, b, or xmin=/xmax=."""
     if len(args) == 1 and isinstance(args[0], (tuple, list)):
@@ -489,6 +675,47 @@ def plot(f, *args, **options):
         sage: f(x) = x^2
         sage: plot(f, (x, 0, 1)), plot(sin(x), (x, 0, 1))
         (Graphics object consisting of 1 graphics primitive, Graphics object consisting of 1 graphics primitive)
+
+    The samples are Sage's: xmin + i*delta, refined where the curve bends by
+    more than adaptive_tolerance*delta; the curve splits where the function
+    fails or at an excluded point::
+
+        sage: K = dict(plot_points=3, adaptive_recursion=0, randomize=False)
+        sage: list(plot(lambda z: z, xmax=2, **K)[0].xdata)
+        [-1.0, 0.5, 2.0]
+        sage: list(plot(lambda z: z*z, (0, 2), plot_points=3, adaptive_recursion=1, adaptive_tolerance=.1, randomize=False)[0].xdata)
+        [0.0, 0.5, 1.0, 1.5, 2.0]
+        sage: [list(p.xdata) for p in plot(lambda z: z, (0, 1), exclude=[.5], **K)]
+        [[0.0], [0.501, 1.0]]
+        sage: len(plot(lambda z: 1/z, (-1, 1), **K)), len(plot(lambda z: z, (1, 0), **K))
+        (0, 0)
+        sage: list(plot(lambda z: z, (1, 100), scale='semilogx', **K)[0].xdata)
+        [1.0, 10.000000000000002, 100.00000000000004]
+
+    With randomize=True (the default) each interior sample moves by
+    (random() - 1/2)*delta, as in Sage, but with Sagebrush's random(), whose
+    stream differs from Sage's (Sage: 0.31979364098031554 here)::
+
+        sage: set_random_seed(107); plot(lambda z: z, (0, 1), plot_points=3, adaptive_recursion=0)[0].xdata[1]  # sagebrush only
+        0.3732409798346791
+
+    Fewer than two points are the two ends, as in Sage; the samples are
+    admitted against the memory as refinement adds them::
+
+        sage: list(plot(lambda z: z, (0, 1), plot_points=1, adaptive_recursion=0)[0].xdata)
+        [0.0, 1.0]
+        sage: def refused(**kw):
+        ....:     try:
+        ....:         plot(sin, (0, 1000), **kw)
+        ....:     except MemoryError as e:
+        ....:         return type(e).__name__
+        sage: refused(plot_points=10^12)  # sagebrush only
+        'SagebrushMemoryError'
+        sage: import _capacity; h = _capacity.heap_figure
+        sage: _capacity.heap_figure = lambda: 4 * 100 * 70000
+        sage: refused(adaptive_recursion=30, adaptive_tolerance=0)  # sagebrush only
+        'SagebrushMemoryError'
+        sage: _capacity.heap_figure = h
     """
     # (a symbolic expression's own plot() is this function, so it is
     # sampled here, not dispatched back)
@@ -507,66 +734,52 @@ def plot(f, *args, **options):
             g = g + plot(fi, *args, **o)
         return g
     gopts, p = _split(options)
-    if "xmin" in options and not args:
-        a, b = float(gopts.pop("xmin")), float(gopts.pop("xmax", 1))
+    if ("xmin" in options or "xmax" in options) and not args:
+        a, b = float(gopts.pop("xmin", -1)), float(gopts.pop("xmax", 1))
     else:
         a, b = _range(args, p)
+    if a == b:
+        raise ValueError("plot start point and end point must be different")
+    if a > b:
+        # (Sage samples nothing over a reversed range)
+        return Graphics([], **gopts)
     fn = _callable(f)
-    xs, ys = adaptive_sample(fn, a, b, p.pop("plot_points", 200), p.pop("adaptive_tolerance", 0.01),
-                             p.pop("adaptive_recursion", 5))
-    p.pop("randomize", None)
-    exclude = p.pop("exclude", None)
-    if exclude is not None:
-        # break the curve at each excluded point
-        ex = sorted(float(e) for e in (exclude if isinstance(exclude, (list, tuple)) else [exclude]))
-        nx, ny = [], []
-        for i, (x, y) in enumerate(zip(xs, ys)):
-            for e in ex:
-                if i and xs[i - 1] < e < x:
-                    nx.append(e)
-                    ny.append(None)
-            nx.append(x)
-            ny.append(None if x in ex else y)
-        xs, ys = nx, ny
-    if p.pop("detect_poles", False):
-        # a sign change with a jump of more than half the y range is taken
-        # as a vertical asymptote: no segment across it
-        fin = [y for y in ys if y is not None]
-        span = (max(fin) - min(fin)) if fin else 0
-        nx, ny = [], []
-        for i, (x, y) in enumerate(zip(xs, ys)):
-            if i and y is not None and ny and ny[-1] is not None and (y > 0) != (ny[-1] > 0) and abs(y - ny[-1]) > span / 2:
-                nx.append((x + nx[-1]) / 2)
-                ny.append(None)
-            nx.append(x)
-            ny.append(y)
-        xs, ys = nx, ny
+    good, cuts = _sampled(fn, a, b, p, log=gopts.get("scale") in ("semilogx", "loglog"))
+    pieces = _pieces(good, cuts, p.pop("detect_poles", False))
     fill = p.pop("fill", None)
     fillcolor = p.pop("fillcolor", None)
     fillalpha = p.pop("fillalpha", 0.5)
     lo = _line_options(p)
     prims = []
-    if fill not in (None, False):
-        if fill in (True, "axis"):
-            base = [0.0] * len(xs)
-        elif fill == "min":
-            m = min(y for y in ys if y is not None)
-            base = [m] * len(xs)
-        elif fill == "max":
-            m = max(y for y in ys if y is not None)
-            base = [m] * len(xs)
-        elif callable(fill) or hasattr(fill, "_fast_callable"):
+    if fill not in (None, False) and good:
+        # (Sage's fill: the samples, from the base at the first x to the base
+        # at the last; with a function, its values back along the samples)
+        pts = [(x, y) for _, x, y in good]
+        if callable(fill) or hasattr(fill, "_fast_callable"):
             fb = _callable(fill)
-            base = [fb(t) for t in xs]
+            poly = [(x, float(fb(x))) for x, _ in pts][::-1] + pts
         else:
-            base = [float(fill)] * len(xs)
-        pts = [(t, y) for t, y in zip(xs, ys) if y is not None]
-        bpts = [(t, bv) for t, bv, y in zip(xs, base, ys) if y is not None]
-        poly = pts + bpts[::-1]
+            ys = [y for _, y in pts]
+            base = 0.0 if fill in (True, "axis") else min(ys) if fill == "min" else max(ys) if fill == "max" else float(fill)
+            poly = [(pts[0][0], base)] + pts + [(pts[-1][0], base)]
         prims.append(Polygon([q[0] for q in poly], [q[1] for q in poly],
                              color=fillcolor or lo["color"], alpha=fillalpha))
-    prims.append(Line(xs, ys, **lo))
+    prims += _piece_lines(pieces, lo)
     return Graphics(prims, **gopts)
+
+
+def _piece_lines(pieces, lo):
+    """The curve's lines (and its poles' dashed segments, Sage's light gray);
+    the legend label on the last line only, as Sage."""
+    out = []
+    plain = dict(lo, legend_label=None)
+    last = max([i for i, c in enumerate(pieces) if not isinstance(c, tuple)], default=-1)
+    for i, c in enumerate(pieces):
+        if isinstance(c, tuple):
+            out.append(Line(c[:2], c[2:], color="#ccc", thickness=1.5, linestyle="--"))
+        else:
+            out.append(Line([q[1] for q in c], [q[2] for q in c], **(lo if i == last else plain)))
+    return out
 
 
 def parametric_plot(funcs, *args, **options):
@@ -579,22 +792,29 @@ def parametric_plot(funcs, *args, **options):
         sage: parametric_plot((cos(t), sin(t)), (t, 0, 2*pi))
         Graphics object consisting of 1 graphics primitive
     """
+    if len(funcs) == 3:
+        # (a curve in space, as Sage)
+        from sage_plot3d import parametric_plot3d
+        return parametric_plot3d(funcs, *args, **options)
     gopts, p = _split(options)
     a, b = _range(args, p)
     fx, fy = (_callable(f) for f in funcs)
-    n = p.pop("plot_points", 400)
-    ts = [a + (b - a) * i / (n - 1) for i in range(n)]
-    xs, ys = [], []
-    for t in ts:
-        try:
-            xs.append(fx(t))
-            ys.append(fy(t))
-        except (ValueError, ZeroDivisionError, OverflowError):
-            xs.append(None)
-            ys.append(None)
+    # (sampled as Sage does: the first function refined, the second taken at
+    # its samples)
+    good, cuts = _sampled(fx, a, b, p, y_of=fy)
+    p.pop("detect_poles", None)
+    fill = p.pop("fill", None)
+    fillcolor = p.pop("fillcolor", None)
+    fillalpha = p.pop("fillalpha", 0.5)
+    lo = _line_options(p)
+    prims = []
+    if fill not in (None, False) and good:
+        # (the region the curve encloses)
+        prims.append(Polygon([q[1] for q in good], [q[2] for q in good], color=fillcolor or lo["color"], alpha=fillalpha))
+    prims += _piece_lines(_pieces(good, cuts), lo)
     # (Sage's parametric plots have aspect ratio 1.0, W42)
     gopts.setdefault("aspect_ratio", 1.0)
-    return Graphics([Line(xs, ys, **_line_options(p))], **gopts)
+    return Graphics(prims, **gopts)
 
 
 def polar_plot(r, *args, **options):
@@ -608,28 +828,39 @@ def polar_plot(r, *args, **options):
     gopts, p = _split(options)
     a, b = _range(args, p)
     fr = _callable(r)
-    n = p.pop("plot_points", 400)
-    xs, ys = [], []
-    for i in range(n):
-        t = a + (b - a) * i / (n - 1)
-        try:
-            rv = fr(t)
-            xs.append(rv * math.cos(t))
-            ys.append(rv * math.sin(t))
-        except (ValueError, ZeroDivisionError, OverflowError):
-            xs.append(None)
-            ys.append(None)
+    good, cuts = _sampled(fr, a, b, p)
+    p.pop("detect_poles", None)
+    good = [(t, rv * math.cos(t), rv * math.sin(t)) for t, _, rv in good]
     gopts.setdefault("aspect_ratio", 1.0)
-    return Graphics([Line(xs, ys, **_line_options(p))], **gopts)
+    return Graphics(_piece_lines(_pieces(good, cuts), _line_options(p)), **gopts)
 
 
-def _pairs(data):
+def _pairs(data, joined=False):
+    """list_plot's points, as Sage reads its data: a dict's items (sorted
+    when joined), a NumPy array's rows, a list of reals against 0, 1, 2,
+    ...; otherwise each entry a point, a number z the point (re z, im z)."""
     if isinstance(data, dict):
-        data = sorted(data.items())
+        data = sorted(data.items()) if joined else list(data.items())
+    if type(data).__module__ == "numpy":
+        data = data.tolist()
     data = list(data)
     if data and not isinstance(data[0], (tuple, list)):
-        return [(i, y) for i, y in enumerate(data)]
-    return [tuple(q)[:2] for q in data]
+        try:
+            return [(i, float(y)) for i, y in enumerate(data)]
+        except (TypeError, ValueError):
+            pass
+    out = []
+    for q in data:
+        if isinstance(q, (tuple, list)):
+            out.append(tuple(q))
+        else:
+            z = complex(q)
+            out.append((z.real, z.imag))
+    return out
+
+
+def _is3d(pts):
+    return bool(pts) and isinstance(pts[0], (tuple, list)) and len(pts[0]) == 3
 
 
 def list_plot(data, plotjoined=False, **options):
@@ -641,15 +872,46 @@ def list_plot(data, plotjoined=False, **options):
         Graphics object consisting of 1 graphics primitive
         sage: list_plot([(0, 0), (1, 1), (2, 4)], plotjoined=True)
         Graphics object consisting of 1 graphics primitive
+
+    Complex numbers are points (re z, im z), as soon as one entry is not
+    real; a NumPy array's rows are points::
+
+        sage: P = list_plot([1+2*I, 3], plotjoined=True); list(P[0].xdata), list(P[0].ydata)
+        ([1.0, 3.0], [2.0, 0.0])
+        sage: import numpy as np
+        sage: P = list_plot(np.array([[1, 2]])); list(P[0].xdata), list(P[0].ydata)
+        ([1.0], [2.0])
+        sage: P = list_plot([(1, 2), 3]); list(P[0].xdata), list(P[0].ydata)
+        ([1.0, 3.0], [2.0, 0.0])
     """
-    pts = _pairs(data)
+    pts = _pairs(data, plotjoined)
     if plotjoined:
         return line(pts, **options)
     return point(pts, **options)
 
 
+def line2d(points, **options):
+    """A line through the points in the plane (their coordinates floats).
+
+    EXAMPLES::
+
+        sage: line2d([(0, 'bad')])
+        Traceback (most recent call last):
+        ...
+        ValueError: could not convert string to float: 'bad'
+        sage: P = line2d([(0, 1), (2, oo)]); list(P[0].ydata)
+        [1.0, inf]
+    """
+    gopts, p = _split(options)
+    pts = list(points)
+    if not pts:
+        # (Sage: no points, no primitive)
+        return Graphics([], **gopts)
+    return Graphics([Line([float(q[0]) for q in pts], [float(q[1]) for q in pts], **_line_options(p))], **gopts)
+
+
 def line(points, **options):
-    """A line through the points.
+    """A line through the points; in space for points (x, y, z).
 
     EXAMPLES::
 
@@ -657,16 +919,20 @@ def line(points, **options):
         Graphics object consisting of 1 graphics primitive
         sage: line([])
         Graphics object consisting of 0 graphics primitives
+        sage: line([(1, 2, 3), (4, 5, 6)])
+        Graphics3d Object
+
+    Its extent is Sage's: a NaN after the first value is passed over, an
+    infinity counts::
+
+        sage: line([(0, 1), (2, float('nan'))]).get_minmax_data()
+        {'xmax': 2.0, 'xmin': 0.0, 'ymax': 2.0, 'ymin': 0.0}
     """
-    gopts, p = _split(options)
     pts = list(points)
-    if not pts:
-        # (Sage: no points, no primitive)
-        return Graphics([], **gopts)
-    return Graphics([Line([q[0] for q in pts], [q[1] for q in pts], **_line_options(p))], **gopts)
-
-
-line2d = line
+    if _is3d(pts):
+        from sage_plot3d import line3d
+        return line3d(pts, **options)
+    return line2d(pts, **options)
 
 
 def point(points, **options):
@@ -677,6 +943,10 @@ def point(points, **options):
         sage: point((1, 2)), point([(0, 0), (1, 1)], size=30)
         (Graphics object consisting of 1 graphics primitive, Graphics object consisting of 1 graphics primitive)
     """
+    if isinstance(points, (tuple, list)) and len(points) == 3 and not isinstance(points[0], (tuple, list)) or _is3d(list(points)):
+        # (a point in space, as Sage)
+        from sage_plot3d import point3d
+        return point3d(points, **options)
     gopts, p = _split(options)
     if isinstance(points, (tuple, list)) and len(points) == 2 and not isinstance(points[0], (tuple, list)):
         points = [points]
@@ -763,8 +1033,11 @@ def polygon(points, **options):
         sage: 'width="95.5" height="460"' in line([(0, 0), (1, 20)], aspect_ratio=1)._svg()  # sagebrush only
         True
     """
-    gopts, p = _split(options)
     pts = list(points)
+    if _is3d(pts):
+        from sage_plot3d import polygon3d
+        return polygon3d(pts, **options)
+    gopts, p = _split(options)
     o = {"color": _color(p), "alpha": p.pop("alpha", None), "fill": p.pop("fill", True),
          "edgecolor": p.pop("edgecolor", None), "thickness": p.pop("thickness", 1),
          "legend_label": p.pop("legend_label", None)}

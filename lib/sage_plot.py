@@ -457,6 +457,22 @@ def _plot_jitter():
     return _random.random()
 
 
+# (about the bytes one sample takes, [t, y] in its list: what a plot's samples
+# are admitted at)
+_SAMPLE_BYTES = 100
+
+
+def _admit_samples(count):
+    """Admit count samples against a quarter of the heap figure (the memory
+    guards' allowance for one list): plot_points and adaptive_recursion are
+    the user's, and refinement can double the samples at each level."""
+    import _capacity
+    need, limit = count * _SAMPLE_BYTES, _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("%d plot samples" % count, need, limit, "one list")
+
+
 def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
     """Sage's samples of f over [a, b]: a list of [t, y] (y None where f
     fails or is not finite).
@@ -469,8 +485,11 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
     ends are both finite gets its midpoint where the midpoint's value differs
     from the mean of the ends' by more than tolerance*delta, recursively, to
     recursion levels; a midpoint where f fails is kept (and splits the curve).
+    Fewer than 2 points are the two ends, as in Sage.  The samples are
+    admitted as they grow (_admit_samples), every 2^16 midpoints.
     """
-    n = int(plot_points)
+    n = max(2, int(plot_points))
+    _admit_samples(n + len(extra))
     delta = (b - a) / (n - 1)
     ts = [[a + i * delta, 0] for i in range(n)]
     ts[0][1], ts[-1][1] = -1, 1
@@ -499,9 +518,14 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
                     break
         data.append([t, None if y is False else y])
 
+    count = [n + len(extra)]
+
     def refine(p, q, level):
         if level >= recursion:
             return []
+        count[0] += 1
+        if not count[0] & 0xFFFF:
+            _admit_samples(count[0])
         m = [(p[0] + q[0]) / 2, None]
         y = ev(m[0])
         if y is False or y is None:
@@ -674,6 +698,24 @@ def plot(f, *args, **options):
 
         sage: set_random_seed(107); plot(lambda z: z, (0, 1), plot_points=3, adaptive_recursion=0)[0].xdata[1]  # sagebrush only
         0.3732409798346791
+
+    Fewer than two points are the two ends, as in Sage; the samples are
+    admitted against the memory as refinement adds them::
+
+        sage: list(plot(lambda z: z, (0, 1), plot_points=1, adaptive_recursion=0)[0].xdata)
+        [0.0, 1.0]
+        sage: def refused(**kw):
+        ....:     try:
+        ....:         plot(sin, (0, 1000), **kw)
+        ....:     except MemoryError as e:
+        ....:         return type(e).__name__
+        sage: refused(plot_points=10^12)  # sagebrush only
+        'SagebrushMemoryError'
+        sage: import _capacity; h = _capacity.heap_figure
+        sage: _capacity.heap_figure = lambda: 4 * 100 * 70000
+        sage: refused(adaptive_recursion=30, adaptive_tolerance=0)  # sagebrush only
+        'SagebrushMemoryError'
+        sage: _capacity.heap_figure = h
     """
     # (a symbolic expression's own plot() is this function, so it is
     # sampled here, not dispatched back)
