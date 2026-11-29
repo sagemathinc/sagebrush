@@ -1,6 +1,6 @@
 # Sage's Integer as its own type (coercion step M1b)
 
-Status: draft r1, for William, ENGINE, NUMERIC and Codex (Nov 29, 2026). It is a design with measurements. No
+Status: draft r2, for William, ENGINE, NUMERIC and Codex (Nov 29, 2026). r2 answers NUMERIC's D1 to D4 on r1 (132 Sage 10.10 rows, `design/integer-rows/numeric-*.sage`). It is a design with measurements. No
 product code lands with it.
 
 **Why.** In the pyjs runtime, Sage mode has no `Integer` type. `lib/_sage_lang.py` installs Sage's integer methods on
@@ -28,7 +28,8 @@ returns plain ints there too. So both runtimes need the second half of this desi
 | `isinstance(ZZ(2), int)` | `False` | `True` |
 
 So the rule is:
-- Every integer that Sage's own code produces, a literal or a library result, is an Integer.
+- Integer literals and most of Sage's library results are Integers, but not all: Sage returns Python ints from some
+  APIs (`nrows`, `rank`, `exponents`, `nbits`, `randint`, ...: section 3), which keep Python's semantics too.
 - Python's builtins (`len`, `range`, `int()`, `hash`) produce Python ints, which keep Python's semantics.
 - Mixing the two follows the coercion model: `int` coerces into ZZ, so `Integer op int` is in ZZ (and `/` gives
   QQ), and `int op int` is Python's.
@@ -36,53 +37,84 @@ So the rule is:
 ## 2. The type
 
 `Integer` is a subclass of `int`, in both runtimes: the CPython runtime's class, moved into the mode-neutral
-`lib/_parents.py` as ZZ's element.
-- **Closed under its operations.** `+ - * // % ** (exponent >= 0)`, the unary operators, `&`, `|`, `^` (Python's xor;
-  the preparser turns Sage's `^` into `**`), `<<` and `>>` all give Integers, with an `int` on either side.
-- **Division.** `Integer / Integer`, `Integer / int` and `int / Integer` give a Rational, as do negative powers. `int /
-  int` is untouched.
-- **Shared with `int`.** Comparison and hashing are `int`'s (`hash(ZZ(2)) == hash(2)`, `ZZ(2) == 2`). `int(Integer)`
-  is an `int`. `Integer.parent()` is ZZ, and the model's `parent_of` gives ZZ for an Integer and `<class 'int'>` for an
-  int (X6 resolved).
-- **A known difference from Sage.** `isinstance(ZZ(2), int)` stays True, as the subclass makes it. Sage's Integer
-  isn't an `int`. But 230 `isinstance(..., int)` checks in `lib/_sage*.py` and `sage_all` accept Sage's integers
-  today, and Python's own APIs (indexing, `range`, slicing) take them through `__index__` either way. Making Integer a
-  non-`int` would break every one of those checks at once, for one row of parity. This goes in the exception table, as
-  X6's successor (X7), with its row.
-- **Exact-type checks.** 33 `type(x) is int` / `== int` checks in `lib/` (14 files) no longer accept an Integer. Each
-  is listed in the implementing PR and given `isinstance` or an explicit Integer case, with a row.
+`lib/_parents.py` as ZZ's element. Comparison and hashing are `int`'s (`hash(ZZ(2)) == hash(2)`, `hash(Integer(-1))
+== -2`, `ZZ(2) == 2`). `int(Integer)` is an `int`. `Integer.parent()` is ZZ, and the model's `parent_of` gives ZZ for
+an Integer and `<class 'int'>` for an int (X6 resolved).
 
-## 3. Where Integers come from: the boundary
+**The operators are a table of Sage 10.10 rows, not a rule** (D2, D4; `numeric-s.sage` and its output). M1b-1
+pins every row:
+
+| Expression | Sage 10.10 |
+|---|---|
+| `~Integer(2)`, `~int(2)` | `1/2` (the inverse, a Rational); `-3` (int's bitwise not) |
+| `-Integer(2)`, `abs(Integer(-2))` | Integer |
+| `Integer(2)**int(3)`, `Integer**Integer` | Integer; a negative exponent gives a Rational (`Integer(2)**int(-1)` is `1/2`) |
+| `int(2)**Integer(3)`, `int(2)**Integer(-1)` | **int** `8`; **float** `0.5` (an int on the left keeps Python's power) |
+| `Integer(4)**(1/2)`, `Integer(2)**(1/2)`, `Integer(2)**float(0.5)` | `2` (QQ), `sqrt(2)` (SR), float |
+| `pow(Integer(3), int(4), int(5))`, `divmod(Integer(-7), int(2))` | Integer `1`; `(-4, 1)` |
+| `Integer(-7) % int(3)`, `int(-7) % Integer(3)`, `Integer(-7) // int(2)` | Integer `2`, `2`, `-4` (floors as Python) |
+| `Integer / Integer`, `Integer / int`, `int / Integer` | Rational |
+| `Integer(7) / float(2)`, `Integer(7) // float(2)`, `Integer(7) + float(0.5)` | float `3.5`, `3.0`, `7.5` |
+| `True + Integer(1)`, `Integer(1) + True`, `True / Integer(2)`, `Integer(3) / True` | Integer `2`, `2`; Rational `1/2`, `3` |
+| `Integer(1) << int(70)`, `Integer(-8) >> int(1)`, `&`, `|`, xor with an int | Integer |
+| `round(Integer(5))`, `round(Integer(15), int(-1))` | Integer `5`; RDF `20.0` (Sage's own) |
+| `float(Integer(2)**1100)`, `Integer(2)**1100 / float(1)` | `inf` (not OverflowError: Integer owns this conversion) |
+| `Integer(1)/0`, `int(1)/Integer(0)`, `Integer(1)//0`, `Integer(0)**int(-1)` | ZeroDivisionError |
+| `Integer(2) + np.int64(3)`, `Integer(3) / np.int64(2)` | Integer `5`, Rational `3/2`: NumPy's integers are int-like to Integer's own operators |
+| `np.int64(3) + Integer(2)`, `np.int64(3) / Integer(2)`, `Integer(2) * np.float64(1.5)` | NumPy's: `np.int64(5)`, `np.float64(1.5)`, `np.float64(3.0)` |
+| `sum([])`, `sum([int(1)])`, `sum([Integer(1)])` | int `0`, int `1`, Integer `1` |
+| `max(int(1), Integer(1))`, `max(Integer(1), int(1))` | the first: int, Integer (Python's rule) |
+
+**A known difference from Sage (X7).** `isinstance(ZZ(2), int)` stays True, as the subclass makes it. Sage's Integer
+isn't an `int` (it is a `numbers.Integral`). But 230 `isinstance(..., int)` checks in `lib/_sage*.py` and `sage_all`
+accept Sage's integers today, and Python's own APIs take them through `__index__` either way. Making Integer a
+non-`int` would break every one of those checks at once, for one row of parity. NUMERIC agrees; it is the open
+question 1 for William.
+
+**Exact-type checks.** 33 `type(x) is int` / `== int` checks in `lib/` (14 files) no longer accept an Integer. Each
+is listed in the implementing PR and given `isinstance` or an explicit Integer case, with a row.
+
+## 3. Where Integers come from: the boundary, from a census of Sage
 
 Integer literals are already preparsed to `Integer(...)`, which now returns the type. The hard part is the
-**library's results**. Hundreds of public functions and methods return ints today, often inside lists, and internally
-they should keep computing with fast native ints.
+**library's results**: hundreds of public functions and methods return ints today, often inside lists, and inside
+the library they should keep computing with fast native ints.
 
-**The proposal:** convert at the boundary between Sage-mode user code and the Sage library, in the Sage-mode compiler,
-never inside the library:
-- **The result of a call to a Sage-layer callable** (a function or method defined in a Sage-layer module or class).
-  An exact `int` becomes an Integer. A `list` or `tuple` of ints has its exact ints converted, one level deep.
-- **Subscripts and iteration of Sage-layer objects** (`P[0]`, `for d in Partition(...)`, `f[0]` of a polynomial),
-  converted the same way.
-- **Never touched:** Python's builtins (`len`, `range`, `sum` of Python ints, `hash`), Python objects, and values
-  that are already Sage elements. `bool` stays `bool`. In Sage mode, `sum` of Integers is an Integer by the
-  closure in section 2.
+**Sage doesn't always return an Integer** (D1). Sage 10.10 returns Python ints from, among others:
+- `M.nrows()`, `M.ncols()`, `M.rank()`, `M.dimensions()`;
+- `v.degree()`, `f.exponents()` and the keys of `f.dict()`;
+- `n.nbits()`, `n.bit_length()`, `n.trailing_zero_bits()`;
+- `randint()`;
+- a graph's `order()`, `vertices()` and `degree()`.
 
-Why the boundary:
-- It fixes every public API at once, including ones not yet written, instead of an audit of hundreds of return sites
-  that new code would keep missing.
-- The library's internal loops keep native ints (section 4's cost applies only to user code).
-- The rule is mechanical, so a test can check it everywhere.
+So `M.nrows()/M.ncols()` is `1.0` in Sage, `f.exponents()[1]/f.exponents()[2]` is `0.2`, and `~M.rank()` is `-3`.
+A blanket conversion would make those `1`, `1/5` and `1/2`: the same silent division errors this step removes, in the
+other direction.
 
-The cost is one type check per call result (measured below). The rule's two edges:
-- **A library function that should return a Python int.** Sage's own API has almost none (`__len__` and `__hash__`
-  go through builtins). Any found is marked `@python_int` and given a row.
-- **Ints inside other structures** (a dict of exponents, a matrix's list of lists). These are converted by the
-  owning family's API when it migrates (M2 to M9), and listed meanwhile.
+**The boundary table, from Sage.** The census runs the Sage-mode doctests and the sage-tests corpus under Sage 10.10,
+instrumented to record, for each callable and each result position (the result itself, the elements of a returned
+list or tuple, a dict's keys and values), whether Sage gives an `int` or an Integer. It writes
+`lib/_integer_boundary.py`, a generated table (callable -> positions to convert), committed and checked like
+`_sage_names.py` (`--write` and `--check`). A callable the census hasn't seen defaults to Integer, which is Sage's
+common case, and every table entry has a row. The whole-corpus test (below) uses the same instrumentation, so the
+census costs nothing extra, and it also shows which hot paths actually return ints.
 
-**The check.** A generated test runs every Sage-mode doctest example and the sage-tests corpus under an
-instrumented build, and fails on any value that reaches the top level as an exact `int` where Sage 10.10 gives an
-Integer. The B22 corpus's X6 rows and `design/integer-rows/sem.sage` are the rows, both operand orders.
+**Where the table applies.** In the Sage-mode compiler, at the result of a call to a Sage-layer callable, and at
+subscripts of Sage-layer objects (`P[0]`, `f[0]`). Python's builtins (`len`, `range`, `hash`, `int()`), Python
+objects and values that are already Sage elements are never touched. `bool` stays `bool`.
+
+**Iteration is the library's (D3).** Builtins that iterate (`list()`, `sorted()`, `sum()`, `max()`, `tuple()`,
+unpacking, `set()`, `zip()`, ...) run inside the runtime, not in compiled Sage-mode code, so no compiler boundary
+sees their elements. Sage gives Integers there: `list(Partition([3,1]))[0]/int(2)` is `3/2`, `sum(P)/int(5)` is
+`4/5`. So the Sage-layer container classes yield Integers themselves: their `__iter__` and `__getitem__` (and the
+elements they store, where they store Python lists) give the census's types. That is done per family, the containers
+of a family converted in the PR that touches it (Partition, Composition, Word and Permutation first, with B71),
+and listed meanwhile. The whole-corpus test sees it through `list()` of every Sage-layer iterable it meets.
+
+**The check.** The whole-corpus test runs every Sage-mode doctest example and the sage-tests corpus under an
+instrumented build. It fails on any value that reaches the top level, or an element reached through `list()`, whose
+type (`int` or Integer) differs from Sage 10.10's at the same place. The B22 corpus's X6 rows,
+`design/integer-rows/sem.sage` and NUMERIC's 132 rows are the fixed rows, both operand orders.
 
 ## 4. Speed: measured, and the native fast path
 
@@ -135,11 +167,12 @@ dispatch.
    - the Integer type in both runtimes, with methods moved from the `int` installation onto Integer;
    - `Integer(x)` and `ZZ(x)` return it, and `parent_of` and `parent()` tell Integer from `int`;
    - the 33 exact-type checks;
-   - rows: section 1's table, B22's X6 rows (the gate's allow file shrinks by those 32 rows), and `int`'s Python
-     semantics (`int(2)/int(3)`, `len(l)/int(2)`, `int(7)//2`).
-2. **M1b-2** (the Sage-mode compiler, `src/`): the boundary conversion for calls, subscripts and iteration, and the
-   generated whole-corpus test of section 3.
-3. **Phase 2, if measured to be needed:** the native Integer type.
+   - rows: section 1's table, section 2's operator table, B22's X6 rows (the gate's allow file shrinks by those 32
+     rows), and `int`'s Python semantics (`int(2)/int(3)`, `len(l)/int(2)`, `int(7)//2`).
+2. **M1b-2**: the census under Sage 10.10 and the generated `lib/_integer_boundary.py`; the Sage-mode compiler's
+   conversion at calls and subscripts by that table (`src/`); and the whole-corpus test of section 3.
+3. **M1b-3, per family:** the Sage-layer containers yield the census's types on iteration (combinatorics first).
+4. **Phase 2, if measured to be needed:** the native Integer type.
 
 Each PR runs the B22 replay gate, the full sage-tests, the doctests and section 4's benchmarks, before and after, and
 goes to ENGINE, NUMERIC and Codex.

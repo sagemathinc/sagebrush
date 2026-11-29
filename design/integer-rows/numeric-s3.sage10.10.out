@@ -1,0 +1,13 @@
+M.nrows()/M.ncols() -> float 1.0
+~M.rank() -> int -3
+f.exponents()[1]/f.exponents()[2] -> float 0.2
+list(P)[0]/int(2) -> Rational 3/2
+type(list(P)[0]) -> str 'Integer'
+sorted(P)[0]/int(2) -> Rational 1/2
+a,b=P; a/int(2) -> Rational 3/2
+sum(P)/int(5) -> Rational 4/5
+max(P)/int(2) -> Rational 3/2
+dict(f.dict()) -> list ['int', 'int', 'int']
+type(M.list()[0]) -> str 'Integer'
+type(list(M)[0][0]) -> str 'Integer'
+type(next(iter(srange(3)))) -> str 'Integer'
