@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+
+// Known differences: 'singular-verdict differs from OpenBLAS-FMA' (B112). np.linalg's LU at n <= 33 is left-looking
+// in OpenBLAS getf2's order and grouping, in plain double arithmetic (src/runtime/numpy_linalg.ts getf2). NumPy's
+// OpenBLAS kernels fuse some multiply-adds (CPU-specific), so on a few exactly singular (rank-deficient) matrices
+// the last pivot rounds differently: one side gets an exact zero pivot (LinAlgError('Singular matrix'), det 0), the
+// other a tiny nonzero one (a solution). Of 3,000 rank-deficient integer matrices (n = 2..8), these 14 (all n = 8)
+// are the ones where the verdicts differ; none of 1,000 nonsingular ones (n <= 33) is called singular by either.
+// numpy: NumPy 2.5's verdict (scipy-openblas 0.3.34, Haswell kernels); ours: Sagebrush's, held here so that a
+// change in it is seen. The default path and the one without WebAssembly agree (both run this LU).
+const CLI = join(__dirname, "..", "src", "cli.js");
+const ROWS: { A: number[][]; numpy: string; ours: string }[] = [
+  { A: [[7, -2, -2, -8, 12, 5, -5, -11], [-4, -6, 2, -5, 10, 3, -6, -3], [3, 3, -6, -2, -4, 2, 13, -6], [11, 3, -16, -4, -12, 8, 7, 0], [-3, 2, 9, 4, 6, -3, -6, 3], [-2, -3, -11, -4, -10, 3, 15, -3], [2, 4, -7, 3, -13, 2, 7, 7], [-11, 6, 5, 12, -13, -4, 8, 17]], numpy: "solution", ours: "singular" },
+  { A: [[-1, 1, -1, -4, -4, -4, -2, 1], [0, 0, 3, 4, 5, -6, -1, 1], [4, -4, 0, 2, -1, 5, -2, 2], [4, 2, -2, -4, -3, 1, -2, -4], [4, 2, 1, 0, 2, -5, -3, -3], [2, -1, -4, -4, 4, -2, -2, 5], [-1, -3, 1, 1, -4, -5, 1, 5], [-3, 4, 0, -5, 4, -4, -2, 1]], numpy: "solution", ours: "singular" },
+  { A: [[4, 7, 0, 1, -9, 3, 1, 0], [-9, -15, -6, -8, 12, 0, 0, -7], [-5, -7, -12, -10, 18, -2, 4, 1], [-15, -19, 0, -5, 6, -1, 0, -6], [-7, -10, 6, 1, -9, 3, -3, -9], [12, 4, 15, 13, -9, 1, -12, -8], [5, 6, 15, 15, 6, -11, -5, 14], [-7, -9, -6, -7, 6, 1, 2, -4]], numpy: "solution", ours: "singular" },
+  { A: [[4, -10, 6, -3, 12, -7, 5, -15], [7, 1, 13, 10, -2, 5, -10, 14], [-7, 2, 3, 2, 1, -5, 3, 14], [6, -7, 0, -4, 15, -12, -5, -1], [1, 12, -7, -2, -15, -11, -9, 9], [-4, 12, 0, -5, -20, -27, 3, -2], [18, -11, 12, 4, 15, 0, -13, -5], [-6, 0, -12, -6, 9, -6, 0, 9]], numpy: "solution", ours: "singular" },
+  { A: [[-1, 3, 5, -4, 0, 13, -2, 15], [0, 2, -22, 11, 11, -20, 1, 9], [1, -4, 1, -6, -5, 6, -17, 17], [9, -4, -17, -16, 15, -8, 5, -4], [0, -23, 18, -15, -13, 18, 10, -12], [-4, 3, 0, 5, 7, -6, 30, -22], [-6, -2, -4, 10, 0, -9, 12, -5], [8, -9, 3, -5, 1, 4, -3, 1]], numpy: "singular", ours: "solution" },
+  { A: [[2, 3, 5, 1, -2, -4, -4, -3], [5, 0, 3, 1, 2, -5, 1, -3], [-5, 1, 1, -1, 1, 0, -1, 2], [1, -1, 4, -4, -3, 2, -1, -5], [-3, -4, 5, -3, 2, -5, 3, 1], [-2, 4, -3, -2, -3, 2, 4, 4], [-1, 2, 0, -1, -5, -1, 3, 4], [2, -4, 0, 2, 10, 2, -6, -8]], numpy: "solution", ours: "singular" },
+  { A: [[-9, 1, -13, 7, 12, 9, 2, 9], [-13, 18, -3, 5, 2, -3, -9, 3], [7, 1, 12, -15, 10, 14, 6, 1], [-13, 11, -4, 21, -4, 4, -5, -4], [-8, 13, 0, -3, -13, -7, -2, -4], [2, -7, -9, -8, 9, -7, -1, 11], [-6, 8, -1, -9, 10, 0, -5, 13], [6, -3, 12, 1, -1, 11, 4, -6]], numpy: "solution", ours: "singular" },
+  { A: [[4, -2, 1, 4, 0, -1, 4, -4], [-3, -2, -3, -2, 2, 4, -2, 1], [4, 4, 3, -1, 0, 1, -5, -3], [-1, 1, 3, -5, -2, 1, 3, 3], [-4, -4, 2, -4, 2, 4, 4, 4], [5, -6, -1, 6, 2, 2, 6, -7], [-2, -5, 3, 1, 5, 0, 5, 3], [-5, 3, 2, 0, 2, -1, 2, 0]], numpy: "solution", ours: "singular" },
+  { A: [[6, -4, 5, 0, 4, -9, 3, -8], [1, 1, 2, 2, 1, -11, 2, -4], [-2, 2, -1, 2, -6, 12, 2, 3], [-4, 1, 5, 10, -6, -14, 13, -8], [3, 8, 3, 6, -5, -10, 4, -5], [6, -1, 7, 6, -8, 10, 11, -8], [4, -6, 6, 2, 2, -7, 7, -9], [-7, -6, 1, 4, -5, 9, 9, 0]], numpy: "solution", ours: "singular" },
+  { A: [[-4, 0, -1, -5, 1, 3, -1, -1], [5, 5, -2, -2, 1, -3, -5, -1], [2, -2, -5, -1, 1, 3, 7, -9], [-2, 1, 2, 1, 4, 2, 4, 4], [4, 4, 3, -2, -2, 2, 0, -4], [-4, -4, 1, 2, 0, 5, -3, 2], [2, -4, 3, -2, -1, 4, 3, 3], [3, -1, -2, 2, 0, 0, 4, -4]], numpy: "solution", ours: "singular" },
+  { A: [[-11, -7, -1, -11, -5, 10, 5, 3], [-1, -5, 9, 1, 1, -4, -9, 3], [-10, -8, 6, -11, 3, 9, -6, 9], [6, 12, -14, 1, 5, 5, 10, -3], [-3, -9, 15, 0, 2, -5, -15, 6], [-1, -5, 7, 2, -3, -5, -5, 0], [13, 17, -15, 8, 7, -1, 9, -6], [-9, -15, 19, -5, 0, -2, -17, 9]], numpy: "solution", ours: "singular" },
+  { A: [[-3, 8, -1, -2, -1, -10, -8, -4], [-12, -4, -5, 7, 4, -12, 4, 13], [-1, -6, -3, -7, 10, -7, -1, 11], [-3, 12, -1, -6, -7, -12, 7, -2], [0, -13, -3, 4, 4, 7, 4, 14], [-11, -2, -7, 9, 0, -11, -6, 13], [-5, -8, 2, 9, 9, 2, -1, -1], [4, -4, 0, -4, -2, 6, 13, 6]], numpy: "solution", ours: "singular" },
+  { A: [[-1, 7, -14, 16, 7, 3, -12, -3], [1, 4, -1, 8, 4, -14, -10, -6], [1, 10, -19, 3, -7, 8, 10, -8], [2, -6, -2, -10, -7, 5, 13, 1], [3, -6, 7, 6, 12, -4, -10, 0], [8, -18, -12, -5, -9, -4, 6, -6], [-9, 0, 5, -10, -11, -1, 1, 13], [-3, 3, -16, 1, -10, -15, -2, -1]], numpy: "solution", ours: "singular" },
+  { A: [[17, -1, -3, 23, 2, -7, -7, -17], [-5, -7, 1, 15, -9, 10, -12, -4], [-10, -6, -12, -9, -5, 7, -10, 8], [-4, -17, 10, 10, -1, 12, 4, 3], [3, 11, 13, -4, 2, -1, 4, 4], [6, 7, -9, 0, 0, -15, -13, -3], [-1, 0, 11, -11, 7, 15, 25, 6], [0, -7, 4, 28, -11, 11, -17, -11]], numpy: "singular", ours: "solution" },
+];
+
+for (const env of [{}, { SAGEBRUSH_NO_WASM: "1" }]) {
+  test(`singular-verdict differs from OpenBLAS-FMA: the 14 known rows keep Sagebrush's verdicts${"SAGEBRUSH_NO_WASM" in env ? " (no WebAssembly)" : ""}`, () => {
+    const code = [
+      "import json, numpy as np",
+      `rows = json.loads(${JSON.stringify(JSON.stringify(ROWS.map((r) => r.A)))})`,
+      "for A in rows:",
+      "    A = np.array(A, dtype=float)",
+      "    try:",
+      "        np.linalg.solve(A, np.ones(len(A)))",
+      "        v = 'solution'",
+      "    except np.linalg.LinAlgError as e:",
+      "        v = 'singular' if str(e) == 'Singular matrix' else str(e)",
+      "    print(v, np.linalg.det(A) == 0)",
+    ].join("\n");
+    const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8", env: { ...process.env, ...env } });
+    assert.deepEqual(out.trim().split("\n"), ROWS.map((r) => `${r.ours} ${r.ours === "singular" ? "True" : "False"}`));
+    // (each row is a known difference: NumPy's verdict is the other one)
+    for (const r of ROWS) assert.notEqual(r.numpy, r.ours);
+  });
+}

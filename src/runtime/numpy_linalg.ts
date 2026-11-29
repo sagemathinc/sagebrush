@@ -155,51 +155,30 @@ function nrm2(x: Float64Array, off: number, n: number, stride: number): number {
 
 // ------------------------------------------------------------------ LU
 
-// At or below this n, the LU is OpenBLAS's unblocked getf2, operation for operation (getf2() below): what NumPy's
-// dgetrf runs there (OpenBLAS's getrf_single factors a matrix unblocked while its blocking, min(m, n) / 2 rounded
-// up to the GEMM kernel's 8 columns, is at most 16), so an exactly singular matrix gets NumPy's exact zero pivot
-// (B112: [[-1,-1,0],[-3,0,2],[2,-1,-2]] is singular to NumPy, while elimination in another order leaves 3.3e-16).
-// Above it, the elimination below (and engine/nd's from LU_ND_MIN), as before.
+// At or below this n, the LU is left-looking in the order of OpenBLAS's unblocked getf2 (getf2() below), which
+// NumPy's dgetrf runs there (OpenBLAS's getrf_single factors a matrix unblocked while its blocking, min(m, n) / 2
+// rounded up to the GEMM kernel's 8 columns, is at most 16), in plain double arithmetic: an exactly singular matrix
+// gets an exact zero pivot where NumPy's does (B112: [[-1,-1,0],[-3,0,2],[2,-1,-2]] is singular to NumPy, while the
+// right-looking order leaves 3.3e-16). The order only, not the bits: CPU kernels may fuse multiply-adds, so a few
+// singular verdicts can differ (test/numpy-b112-lu-known.test.ts lists such rows). Above it, the elimination below
+// (and engine/nd's from LU_ND_MIN), as before.
 export const LU_GETF2_MAX = 33;
 const DBL_MIN = 2.2250738585072014e-308;
-
-// fma(a, b, c), a * b + c rounded once: the product exactly (Dekker), then the sum (exact in all but vanishingly
-// rare double-rounding cases); where the split can't be exact (huge, tiny or nonfinite operands), a * b + c
-function fma(a: number, b: number, c: number): number {
-  const p = a * b;
-  const ap = Math.abs(p);
-  if (!(ap < 1e300 && ap > 1e-280) || !(Math.abs(c) < 1e300) || !(Math.abs(a) < 1e150) || !(Math.abs(b) < 1e150)) return p + c;
-  const ca = 134217729 * a, ah = ca - (ca - a), al = a - ah;
-  const cb = 134217729 * b, bh = cb - (cb - b), bl = b - bh;
-  const e = ah * bh - p + ah * bl + al * bh + al * bl;
-  const s = p + c, bb = s - p, t = p - (s - bb) + (c - bb);
-  return s + (t + e);
-}
-
-// fma(a, b, c) with b's split (bh + bl = b, |b| < 1e150) given
-function fmaSplit(a: number, b: number, bh: number, bl: number, c: number): number {
-  const p = a * b;
-  const ap = Math.abs(p);
-  if (!(ap < 1e300 && ap > 1e-280) || !(Math.abs(c) < 1e300) || !(Math.abs(a) < 1e150)) return p + c;
-  const ca = 134217729 * a, ah = ca - (ca - a), al = a - ah;
-  const e = ah * bh - p + ah * bl + al * bh + al * bl;
-  const s = p + c, bb = s - p, t = p - (s - bb) + (c - bb);
-  return s + (t + e);
-}
 
 function allFinite(x: Float64Array): boolean {
   for (let i = 0; i < x.length; i++) if (x[i] - x[i] !== 0) return false;
   return true;
 }
 
-// OpenBLAS's getf2 (lapack/getf2/getf2_k.c) on the row-major n x n A, with the Haswell kernels' summation orders
-// (ddot's strided loop, dgemv_n's 4-row blocks and their 4-column FMA groups): left-looking, column j updated by
-// the interchanges so far, its U part by dot products with L's rows, its L part by one matrix-vector product, then
-// the pivot (the first largest |a|) and the scaling by its reciprocal. Nothing is skipped for a zero multiplier, so
-// an Inf or NaN reaches what LAPACK's arithmetic reaches. As OpenBLAS: a zero pivot is recorded and its column left
-// as it is; a NaN pivot is neither swapped nor divided by; an infinite one zeroes its column (its reciprocal is 0,
-// and OpenBLAS's scal by 0 stores zeros). Below LAPACK's safe minimum the column is divided by the pivot, as LAPACK's
-// dgetf2 does (OpenBLAS's getf2 leaves that column unswapped and unscaled; not followed).
+// The left-looking LU of OpenBLAS's getf2 (lapack/getf2/getf2_k.c) on the row-major n x n A, its sums grouped as
+// its BLAS kernels group them (ddot's strided loop, two partial sums; dgemv_n's 4-row blocks, columns in groups of
+// 4, 2, 1), in plain double arithmetic: column j updated by the interchanges so far, its U part by dot products with
+// L's rows, its L part by one matrix-vector product, then the pivot (the first largest |a|) and the scaling by its
+// reciprocal. Nothing is skipped for a zero multiplier, so an Inf or NaN reaches what LAPACK's arithmetic reaches.
+// As OpenBLAS: a zero pivot is recorded and its column left as it is; a NaN pivot is neither swapped nor divided by;
+// an infinite one zeroes its column (its reciprocal is 0, and OpenBLAS's scal by 0 stores zeros). Below LAPACK's
+// safe minimum the column is divided by the pivot, as LAPACK's dgetf2 does (OpenBLAS's getf2 leaves that column
+// unswapped and unscaled; not followed).
 function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean } {
   const a = Float64Array.from(A);
   const ipiv = new Int32Array(n);
@@ -226,25 +205,17 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
       for (; k < i; k++) t1 += a[k * n + j] * a[ri + k];
       a[ri + j] -= t1 + t2;
     }
-    // b[j:n] -= A[j:n, 0:j] b[0:j] (dgemv_n: rows in blocks of 4, columns in groups of 4, 2, 1; the last n mod 4
-    // rows each by one running sum)
+    // b[j:n] -= A[j:n, 0:j] b[0:j] (dgemv_n's grouping: rows in blocks of 4, columns in groups of 4, 2, 1; the last
+    // n mod 4 rows each by one running sum)
     if (j > 0) {
       const m = n - j, mm = m - (m & 3), r1 = j + mm;
-      // (column group by column group, each row's updates in the kernel's order; x2's and x3's splits for the
-      // exact products once per group)
+      // (column group by column group, each row's updates in the kernel's order)
       let c = 0;
       for (; c + 4 <= j; c += 4) {
         const x0 = a[c * n + j], x1 = a[(c + 1) * n + j], x2 = a[(c + 2) * n + j], x3 = a[(c + 3) * n + j];
-        const safe = Math.abs(x2) < 1e150 && Math.abs(x3) < 1e150;
-        const c2 = 134217729 * x2, x2h = c2 - (c2 - x2), x2l = x2 - x2h;
-        const c3 = 134217729 * x3, x3h = c3 - (c3 - x3), x3l = x3 - x3h;
         for (let r = j; r < r1; r++) {
           const ro = r * n;
-          const a2 = a[ro + c + 2], a3 = a[ro + c + 3];
-          const t =
-            (safe ? fmaSplit(a2, x2, x2h, x2l, a[ro + c] * x0) : fma(a2, x2, a[ro + c] * x0)) +
-            (safe ? fmaSplit(a3, x3, x3h, x3l, a[ro + c + 1] * x1) : fma(a3, x3, a[ro + c + 1] * x1));
-          a[ro + j] -= t;
+          a[ro + j] -= a[ro + c] * x0 + a[ro + c + 2] * x2 + (a[ro + c + 1] * x1 + a[ro + c + 3] * x3);
         }
       }
       if (j & 2) {

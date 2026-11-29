@@ -34,6 +34,8 @@ show("singular slogdet", lambda: L.slogdet(A))
 show("singular inv", lambda: L.inv(A))
 
 # many exactly singular integer matrices (rank deficient by construction), n = 2..4: NumPy's verdict, and det 0
+# (Sagebrush's LU follows OpenBLAS's order in plain double arithmetic; the rows where NumPy's fused multiply-adds
+# give the other verdict are listed in test/numpy-b112-lu-known.test.ts, 'singular-verdict differs from OpenBLAS-FMA')
 seed = [12345]
 
 
