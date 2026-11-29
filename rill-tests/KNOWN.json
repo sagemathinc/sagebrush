@@ -109,7 +109,7 @@
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
-   "sha256": "8d201146cee379845bd7e734f4a6b358461a093cac573cb1da37a6363887d441"
+   "sha256": "c864a38cd33c57ccc013461225136855a2c624cb6070cdc7effa922ebd093d15"
   },
   "rill-tests/fac/test_1.R#fac-3": {
    "class": "not-implemented",
