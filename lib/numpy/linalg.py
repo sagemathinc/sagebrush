@@ -157,7 +157,8 @@ def matrix_power(a, n):
 
 
 def cholesky(a, *, upper=False):
-    return _chol(a, upper, True)
+    L = _chol(a, upper, True)
+    return L.astype(_np.float32) if _single(a) else L
 
 
 def _chol(a, upper, numpy_nan):
@@ -247,15 +248,39 @@ def eigvals(a):
     return eig(a)[0]
 
 
+def _uplo(UPLO):
+    # (NumPy's: either case, anything else a ValueError, checked before the array is looked at)
+    UPLO = UPLO.upper()
+    if UPLO not in ("L", "U"):
+        raise ValueError("UPLO argument must be 'L' or 'U'")
+    return UPLO
+
+
+def _single(a):
+    """float32 when NumPy computes a's decomposition in single precision (a float32 array): Sagebrush computes in
+    float64 and rounds the results to float32, as NumPy returns them."""
+    return getattr(a, "dtype", None) == _np.float32
+
+
 def eigh(a, UPLO="L"):
+    return _eigh(a, UPLO, False)
+
+
+def _eigh(a, UPLO, _values):
+    UPLO = _uplo(UPLO)
+    a = _np.asarray(a)
+    single = _single(a)
     a = _float(a)
     _square(a)
-    w, v = _stacked(lambda m: _L.eigh(m, UPLO == "U"), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
+    w, v = _stacked(lambda m: _L.eigh(m, UPLO == "U", _values), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
+    if single:
+        w, v = w.astype(_np.float32), v.astype(_np.float32)
     return EighResult(w, v)
 
 
 def eigvalsh(a, UPLO="L"):
-    return eigh(a, UPLO)[0]
+    # (the eigenvalues as eigh's, but for a 2 x 2 with a NaN or an Inf, where LAPACK's values-only path differs)
+    return _eigh(a, UPLO, True)[0]
 
 
 def _svd1(m, full, uv):
@@ -266,7 +291,53 @@ def _svd1(m, full, uv):
     return u, _ldexp(s, -k), vh
 
 
+def _svd_hermitian(a, compute_uv=True):
+    """The SVD of the Hermitian (real symmetric) matrices a (..., N, N), as
+    NumPy's svd(a, hermitian=True): from eigh of the lower triangle (only it
+    is read), the singular values the eigenvalues' absolute values in
+    descending order, U the eigenvectors in that order and Vh = (U * sign)^T,
+    the signs (copysign(1, eigenvalue), as NumPy 2's) moved into Vh.
+    full_matrices plays no part. For pinv's and matrix_rank's
+    hermitian=True too."""
+    if not compute_uv:
+        s = _np.abs(eigvalsh(a))
+        return _np.sort(s, axis=-1)[..., ::-1]
+    s, u = eigh(a)
+    sgn = _np.copysign(1.0, s)
+    s = _np.abs(s)
+    sidx = _np.argsort(s, axis=-1)[..., ::-1]
+    # (take_along_axis on the last axis, by rows of the flattened stack)
+    n = s.shape[-1]
+    if s.size == 0:
+        return SVDResult(u, s, _np.swapaxes(u, -1, -2))
+    rows = _np.arange(s.size // n)[:, None]
+    idx = sidx.reshape(-1, n)
+    sgn = sgn.reshape(-1, n)[rows, idx].reshape(s.shape)
+    s = s.reshape(-1, n)[rows, idx].reshape(s.shape)
+    ut = _np.swapaxes(u, -1, -2).reshape(-1, n, n)[rows, idx]
+    u = _np.swapaxes(ut.reshape(u.shape), -1, -2)
+    vt = _np.swapaxes(u * sgn[..., None, :], -1, -2)
+    return SVDResult(u, s, vt)
+
+
 def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
+    a = _np.asarray(a)
+    if hermitian:
+        return _svd_hermitian(a, compute_uv)
+    single = _single(a)
+    a = _float(a)
+    if a.ndim >= 2 and not _L.allfinite(a):
+        # (LAPACK's dgesdd refuses a NaN (and an Inf, scaled to NaN), and NumPy reports it so)
+        raise LinAlgError("SVD did not converge")
+    r = _svd(a, full_matrices, compute_uv)
+    if single:
+        return r.astype(_np.float32) if not compute_uv else SVDResult(*(x.astype(_np.float32) for x in r))
+    return r
+
+
+def _svd(a, full_matrices=True, compute_uv=True):
+    """svd in float64, a NaN or an Inf passed through to the results rather
+    than refused (MATLAB's norm, cond and svd, and Sage's, call this)."""
     a = _float(a)
     if not compute_uv:
         return _stacked(lambda m: _svd1(m, False, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
@@ -282,6 +353,7 @@ def svdvals(x):
 
 
 def qr(a, mode="reduced"):
+    single = _single(a)
     a = _float(a)
 
     def qr1(m):
@@ -292,6 +364,8 @@ def qr(a, mode="reduced"):
         k = min(m, n)
         return [((m, m) if mode == "complete" else (m, k), dt), ((m, n) if mode == "complete" else (k, n), dt)]
     q, r = _stacked(qr1, a, empty=qr_empty)
+    if single:
+        q, r = q.astype(_np.float32), r.astype(_np.float32)
     if mode == "r":
         return r
     return QRResult(q, r)
@@ -430,8 +504,20 @@ def cond(x, p=None):
     if x.ndim >= 2 and x.shape[-1] * x.shape[-2] == 0:
         raise LinAlgError("cond is not defined on empty arrays")
     if p is None or p in (2, -2):
-        s = svd(x, compute_uv=False)
-        return s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
+        # (as NumPy's: the singular values NaN, not an error, for a matrix with a NaN or an Inf (its failed gufunc's
+        # output); a NaN ratio Inf unless the matrix has a NaN)
+        bad = ~_np.asarray(_np.isfinite(x).all(axis=(-2, -1)))
+        if bad.any():
+            s = _np.where(bad[..., None], _np.nan, _svd(_np.where(bad[..., None, None], 0.0, x), compute_uv=False))
+        else:
+            s = _svd(x, compute_uv=False)
+        with _np.errstate(all="ignore"):
+            r = s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
+        nan_mask = _np.isnan(r) & ~_np.asarray(_np.isnan(x).any(axis=(-2, -1)))
+        if nan_mask.any():
+            r = _np.where(nan_mask, _np.inf, r)
+            r = r if r.ndim else _np.float64(float(r))
+        return r
     return norm(x, p, axis=(-2, -1)) * norm(inv(x), p, axis=(-2, -1))
 
 

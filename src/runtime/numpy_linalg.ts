@@ -119,6 +119,35 @@ function ilogb(x: number): number {
   return -1075 + (mhi ? 64 - Math.clz32(mhi) : 32 - Math.clz32(lo));
 }
 
+// x * 2^k for any integer k: in steps of 2^1000, so 2^k itself never overflows or underflows (exact unless the
+// result is subnormal or overflows; going down, the small step first, so a subnormal result is rounded once)
+function ldexp(x: number, k: number): number {
+  while (k > 1000) { x *= 2 ** 1000; k -= 1000; }
+  if (k >= -1000) return x * 2 ** k;
+  const s = Math.ceil((-k - 1000) / 1000);
+  x *= 2 ** (k + 1000 * s);
+  for (let i = 0; i < s; i++) x *= 2 ** -1000;
+  return x;
+}
+
+// LAPACK's scaling of a matrix into a safe range before an eigen solver (dgeev, dsyevd): when the largest |entry|
+// is finite, nonzero and outside [lo, hi] (powers of two), A is scaled in place by 2^k, k bringing that entry just
+// inside the range's nearer edge, as dlascl brings it to the edge (a power of two: exact but for entries pushed
+// below the normal range; no further, so a graded matrix's small entries keep what bits they can), and k is
+// returned; else 0, and nothing is scaled.
+function rangeScale(A: Float64Array, lo: number, hi: number): number {
+  let big = 0;
+  for (let i = 0; i < A.length; i++) {
+    const a = Math.abs(A[i]);
+    if (a > big) big = a;
+    else if (a !== a) return 0;
+  }
+  if (big === 0 || big === Infinity || (big >= lo && big <= hi)) return 0;
+  const k = big > hi ? ilogb(hi) - ilogb(big) - 1 : ilogb(lo) - ilogb(big);
+  for (let i = 0; i < A.length; i++) A[i] = ldexp(A[i], k);
+  return k;
+}
+
 // Euclidean norm of x[off + i*stride], i < n, scaled to avoid overflow (as dnrm2).
 function nrm2(x: Float64Array, off: number, n: number, stride: number): number {
   let big = 0;
@@ -259,6 +288,15 @@ function qrQtb(A: Float64Array, m: number, n: number, B: Float64Array, nb: numbe
   const C = new Float64Array(rr * nb);
   for (let i = 0; i < rr; i++) for (let c = 0; c < nb; c++) C[i * nb + c] = bcols[c][i];
   return [C, qrR(cols, m, n, rr)];
+}
+
+// Whether the m x n A (row-major) is upper triangular (trapezoidal): then every Householder vector LAPACK's dgeqrf
+// makes is of a column whose part below the diagonal is 0, for which dlarfg takes tau = 0, the identity, whatever
+// the diagonal is (Inf and NaN included), and Q = I, R = A, as NumPy's qr gives them (qr([[inf]]) was
+// ([[-1]], [[nan]]), qr([[2]]) ([[-1]], [[-2]]): B112). Other matrices keep the reflections they had.
+function upperTrapezoid(A: Float64Array, m: number, n: number): boolean {
+  for (let i = 1; i < m; i++) for (let j = 0, e = Math.min(i, n); j < e; j++) if (A[i * n + j] !== 0) return false;
+  return true;
 }
 
 // R (rr x n, row-major) from qrFactor()'s columns
@@ -466,6 +504,90 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
     for (let k = 0; k < n; k++) vec[k * n + dst] = V[k][src];
   });
   return [w, vec];
+}
+
+// eigh of a 2 x 2 symmetric matrix [[a, b], [b, c]] with a NaN or an Inf, as LAPACK's dsyevd (so NumPy's eigh) gives
+// it, step by step (B112): dsyevd's scaling (max|entry| is NaN when any is, so nothing is scaled; else Inf, and
+// the matrix is multiplied by sigma = rmax / Inf = 0: an Inf becomes NaN, every finite entry 0, and the eigenvalues
+// are multiplied by 1 / sigma = Inf at the end); dsytrd, the identity at n = 2 (d = (a, c), e = b); dsteqr: b
+// negligible (0, or the test with a NaN, false) leaves the diagonal and the identity, else one 2 x 2 rotation by
+// dlaev2, whose NaN comparisons all fail (OpenBLAS's LAPACK, whose dlaev2 takes rt = |2b| sqrt(2) when |a - c| is
+// NaN: NumPy's eigh([[nan, .5], [.5, 2.5]]) is (-sqrt(.5), sqrt(.5)), its vectors NaN); then the selection sort,
+// which swaps only when d2 < d1. dsterf (eigvalsh, values): no test finds b negligible, a NaN being in the block
+// (it has no b = 0 shortcut), and its 2 x 2 is dlae2 (dlaev2's eigenvalues) of a, sqrt(b^2) and c (b = 0 with
+// a NaN on the diagonal gives (0, -0)), its sort dlasrt's, likewise swapping only when d2 < d1.
+function symEig2Nonfinite(a: number, b: number, c: number, values = false): [number[], number[]] {
+  const anrm = a !== a || b !== b || c !== c ? NaN : Infinity;
+  const scaled = anrm === Infinity;
+  if (scaled) {
+    a *= 0;
+    b *= 0;
+    c *= 0;
+  }
+  let d1 = a, d2 = c;
+  // Z, row-major
+  let z = [1, 0, 0, 1];
+  const eps = 2 ** -53;
+  const tst = Math.abs(b);
+  if (values) b = Math.sqrt(b * b);
+  if (values || !(tst === 0 || tst <= Math.sqrt(Math.abs(a)) * Math.sqrt(Math.abs(c)) * eps)) {
+    // (dlaev2(a, b, c): rt1, rt2 and the rotation (cs1, sn1); dlasr applies it to the identity's two columns)
+    const sm = a + c, df = a - c, adf = Math.abs(df), tb = b + b, ab = Math.abs(tb);
+    const [acmx, acmn] = Math.abs(a) > Math.abs(c) ? [a, c] : [c, a];
+    let rt: number;
+    if (adf > ab) rt = adf * Math.sqrt(1 + (ab / adf) * (ab / adf));
+    else if (adf < ab) rt = ab * Math.sqrt(1 + (adf / ab) * (adf / ab));
+    else rt = ab * Math.SQRT2;
+    let rt1: number, rt2: number, sgn1: number;
+    if (sm < 0) {
+      rt1 = 0.5 * (sm - rt);
+      sgn1 = -1;
+      rt2 = (acmx / rt1) * acmn - (b / rt1) * b;
+    } else if (sm > 0) {
+      rt1 = 0.5 * (sm + rt);
+      sgn1 = 1;
+      rt2 = (acmx / rt1) * acmn - (b / rt1) * b;
+    } else {
+      rt1 = 0.5 * rt;
+      rt2 = -0.5 * rt;
+      sgn1 = 1;
+    }
+    let cs: number, sgn2: number;
+    if (df >= 0) {
+      cs = df + rt;
+      sgn2 = 1;
+    } else {
+      cs = df - rt;
+      sgn2 = -1;
+    }
+    let cs1: number, sn1: number;
+    if (Math.abs(cs) > ab) {
+      const ct = -tb / cs;
+      sn1 = 1 / Math.sqrt(1 + ct * ct);
+      cs1 = ct * sn1;
+    } else if (ab === 0) {
+      cs1 = 1;
+      sn1 = 0;
+    } else {
+      const tn = -cs / tb;
+      cs1 = 1 / Math.sqrt(1 + tn * tn);
+      sn1 = tn * cs1;
+    }
+    if (sgn1 === sgn2) [cs1, sn1] = [-sn1, cs1];
+    // (dlasr 'R', 'V', 'B' on columns 1, 2 of the identity: column 2 = c z2 - s z1, column 1 = s z2 + c z1)
+    z = [sn1 * 0 + cs1 * 1, cs1 * 0 - sn1 * 1, sn1 * 1 + cs1 * 0, cs1 * 1 - sn1 * 0];
+    d1 = rt1;
+    d2 = rt2;
+  }
+  if (d2 < d1) {
+    [d1, d2] = [d2, d1];
+    z = [z[1], z[0], z[3], z[2]];
+  }
+  if (scaled) {
+    d1 *= Infinity;
+    d2 *= Infinity;
+  }
+  return [[d1, d2], z];
 }
 
 // ------------------------------------------------------------------ general eigenproblem (orthes + hqr2)
@@ -983,8 +1105,13 @@ function eigNormalize(n: number, d: number[], e: number[], V: number[][]): [Floa
 // Golub-Kahan-Reinsch SVD of an m x n matrix with m >= n (Householder
 // bidiagonalization, then implicit shifted QR on the bidiagonal), as JAMA's
 // SingularValueDecomposition (public domain).  Returns U's columns, S, V's columns.
+const SUBNORMAL = 2 ** -1022;
 function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float64Array, Float64Array[]] {
-  const r = wasmSVD(Ain, m, n);
+  // (the WebAssembly kernel has the same operations as this code had before its subnormal-norm reflections, below:
+  // a matrix with a subnormal entry, where such a norm can arise, is done here)
+  let sub = false;
+  for (let i = 0; i < Ain.length && !sub; i++) { const x = Math.abs(Ain[i]); sub = x !== 0 && x < SUBNORMAL; }
+  const r = sub ? null : wasmSVD(Ain, m, n);
   if (r === "noconv") linalgError("SVD did not converge");
   if (r) return r;
   const A: Float64Array[] = [];
@@ -999,7 +1126,17 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     if (k < nct) {
       for (let i = k; i < m; i++) work[i] = A[i][k];
       s[k] = nrm2(work, k, m - k, 1);
-      if (s[k] !== 0) {
+      if (s[k] !== 0 && s[k] < SUBNORMAL) {
+        // (a subnormal norm has too few bits for x / |x| to be a unit vector, and the reflection made from it is not
+        // orthogonal: [[1e-322, 5e-323], [5e-323, 1]] had 1.0009 for 1. So x / |x| is formed from x * 2^600, exact,
+        // as dlarfg rescales a tiny column, and |x| rounded once: B112)
+        for (let i = k; i < m; i++) work[i] = A[i][k] * 2 ** 600;
+        let sc = nrm2(work, k, m - k, 1);
+        if (A[k][k] < 0) sc = -sc;
+        for (let i = k; i < m; i++) A[i][k] = work[i] / sc;
+        A[k][k] += 1;
+        s[k] = sc * 2 ** -600;
+      } else if (s[k] !== 0) {
         if (A[k][k] < 0) s[k] = -s[k];
         for (let i = k; i < m; i++) A[i][k] /= s[k];
         A[k][k] += 1;
@@ -1018,7 +1155,15 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     if (k < nct) for (let i = k; i < m; i++) U[i][k] = A[i][k];
     if (k < nrt) {
       e[k] = nrm2(e, k + 1, n - k - 1, 1);
-      if (e[k] !== 0) {
+      if (e[k] !== 0 && e[k] < SUBNORMAL) {
+        // (the row's reflection likewise, from e * 2^600)
+        for (let i = k + 1; i < n; i++) e[i] *= 2 ** 600;
+        let sc = nrm2(e, k + 1, n - k - 1, 1);
+        if (e[k + 1] < 0) sc = -sc;
+        for (let i = k + 1; i < n; i++) e[i] /= sc;
+        e[k + 1] += 1;
+        e[k] = sc * 2 ** -600;
+      } else if (e[k] !== 0) {
         if (e[k + 1] < 0) e[k] = -e[k];
         for (let i = k + 1; i < n; i++) e[i] /= e[k];
         e[k + 1] += 1;
@@ -1251,13 +1396,15 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
     for (let i = 0; i < M; i++) Uo[i * N + dst] = Wcols[src][i];
     for (let i = 0; i < N; i++) Vo[i * N + dst] = Vcols[src][i];
   });
-  // complete zero columns of U to an orthonormal set
+  // complete zero columns of U to an orthonormal set (each unit vector orthogonalized twice against the columns
+  // kept: once, it is orthogonal only to about eps / its residual's norm, 1.8e-8 when e_0 was nearly in their span:
+  // B105 #7; twice is enough)
   for (let j = 0; j < N; j++) {
     if (So[j] > 0) continue;
     for (let e = 0; e < M; e++) {
       const col = new Float64Array(M);
       col[e] = 1;
-      for (let k = 0; k < N; k++) {
+      for (let pass = 0; pass < 2; pass++) for (let k = 0; k < N; k++) {
         if (k === j || (So[k] === 0 && k > j)) continue;
         let dot = 0;
         for (let i = 0; i < M; i++) dot += Uo[i * N + k] * col[i];
@@ -1282,6 +1429,14 @@ newBuiltinModule("_nplinalg", (m) => {
   const fn = (name: string, f: any) => (m[name] = Obj.builtin(f, name));
   fn("set_error", (cls: any) => ((globalThis as any).__npLinAlgError = cls, null));
   fn("wasm", () => wasmKernels());
+  // whether every element of the float64 array a (any shape) is finite: svd's refusal of a NaN or an Inf, a loop
+  // rather than np.isfinite's temporary array
+  fn("allfinite", (a: NDArray) => {
+    const c = ascontig(a.dt.name === "float64" ? a : npcopy(a, F64()));
+    const d = c.data, n = a.size;
+    for (let i = 0; i < n; i++) if (d[i] - d[i] !== 0) return false;
+    return true;
+  });
   fn("wasm_fma", () => wasmFusedFMA());
   fn("det", (a: NDArray) => {
     // (mat's two copies, LU's working copy and WebAssembly's; on engine/nd, A as contiguous float64, A and the
@@ -1370,6 +1525,13 @@ newBuiltinModule("_nplinalg", (m) => {
     const q0 = complete ? r0 : Math.min(r0, c0);
     work(3 * r0 * c0 + 3 * r0 * q0 + 3 * q0 * c0, "qr");
     const [A, r, c] = mat(a);
+    if (upperTrapezoid(A, r, c)) {
+      const qc = complete ? r : Math.min(r, c), rr = qc;
+      const Q = new Float64Array(r * qc), R = new Float64Array(rr * c);
+      for (let i = 0; i < Math.min(r, qc); i++) Q[i * qc + i] = 1;
+      R.set(A.subarray(0, Math.min(rr, r) * c));
+      return tuple([out(Q, [r, qc]), out(R, [rr, c])]);
+    }
     const [Q, R, qc] = qr(A, r, c, !!complete);
     return tuple([out(Q, [r, qc]), out(R, [complete ? r : Math.min(r, c), c])]);
   });
@@ -1382,6 +1544,12 @@ newBuiltinModule("_nplinalg", (m) => {
     work(4 * r0 * c0 + 4 * r0 * bc + 3 * rr * (c0 + bc), "qr");
     const [A, r, c] = mat(sa);
     const [B, , nb] = mat(sb);
+    if (upperTrapezoid(A, r, c)) {
+      // (Q = I, as qr's: C = B's first rr rows, R = A's)
+      const R = new Float64Array(rr * c);
+      R.set(A.subarray(0, Math.min(rr, r) * c));
+      return tuple([out(B.subarray(0, rr * nb), [rr, nb]), out(R, [rr, c])]);
+    }
     const [C, R] = qrQtb(A, r, c, B, nb, !!complete);
     return tuple([out(C, [rr, nb]), out(R, [rr, c])]);
   });
@@ -1411,12 +1579,14 @@ newBuiltinModule("_nplinalg", (m) => {
       const F: Float64Array | number | null = ndCholesky(c.data.subarray(0, n * n), n);
       if (F !== null) {
         if (typeof F !== "number") return out(F, [n, n]);
-        // (engine/nd refuses a NaN pivot; NumPy's rule passes it: the loop below then gives OpenBLAS's NaN pattern, the
-        // trailing triangle from that pivot. Only a refused matrix with a NaN in it takes this path. An indexed loop,
-        // not .some: a callback per element costs about 10x on this refusal path, daybreak4 PERF-P1)
-        let nan = false;
-        if (nanPivots) for (let i = 0, d = c.data, m = n * n; i < m; i++) if (d[i] !== d[i]) { nan = true; break; }
-        if (!nan) linalgError("Matrix is not positive definite");
+        // (engine/nd refuses a NaN pivot, and an Inf's pivots (Inf - Inf, 0 * Inf: NaN); NumPy's rule passes a NaN
+        // pivot and MATLAB's an Inf one: the loop below then gives OpenBLAS's NaN pattern, the trailing triangle from
+        // that pivot (for 4 I with one Inf off the diagonal, NumPy's factor, not a refusal: B112). Only a refused
+        // matrix with a NaN or an Inf in it takes this path. An indexed loop, not .some: a callback per element costs
+        // about 10x on this refusal path, daybreak4 PERF-P1)
+        let nonfinite = false;
+        for (let i = 0, d = c.data, m = n * n; i < m; i++) if (d[i] - d[i] !== 0) { nonfinite = true; break; }
+        if (!nonfinite) linalgError("Matrix is not positive definite");
       }
     }
     const [A, n] = mat(a);
@@ -1447,7 +1617,8 @@ newBuiltinModule("_nplinalg", (m) => {
     const p = ndPath();
     return tuple([p.path, p.kernel, p.why, CHOL_ND_MIN, LU_ND_MIN, ndWarmState(), ndMemoryMax()]);
   });
-  fn("eigh", (a: NDArray, upper: any) => {
+  // (values: eigvalsh's call, whose eigenvalues of a 2 x 2 with a NaN or an Inf are dsterf's, not dsteqr's)
+  fn("eigh", (a: NDArray, upper: any, values: any = false) => {
     // (mat's copies, the symmetric copy, the eigenvectors in and out of
     // WebAssembly, the outputs)
     const [r0, c0] = dims(a);
@@ -1456,7 +1627,19 @@ newBuiltinModule("_nplinalg", (m) => {
     // use one triangle, as LAPACK (UPLO='L' by default)
     const S = new Float64Array(n * n);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) S[i * n + j] = upper ? (i <= j ? A[i * n + j] : A[j * n + i]) : i >= j ? A[i * n + j] : A[j * n + i];
+    // (n = 1: dsyevd's own case, before anything else: the eigenvalue is the entry, NaN or Inf too, the vector 1)
+    if (n === 1) return tuple([out([S[0]], [1]), out([1], [1, 1])]);
+    let finite = true;
+    for (let i = 0; i < n * n && finite; i++) finite = S[i] - S[i] === 0;
+    if (!finite && n === 2) {
+      const [w, v] = symEig2Nonfinite(S[0], S[2], S[3], values === true);
+      return tuple([out(w, [2]), out(v, [2, 2])]);
+    }
+    // (scaled into a safe range first, as dsyevd: max|a| outside [sqrt(safmin/eps), its inverse] = [2^-485, 2^485]
+    // is brought near 1, and the eigenvalues scaled back: [[0, 1e308], [1e308, 0]] gave -inf: B112)
+    const k = finite ? rangeScale(S, 2 ** -485, 2 ** 485) : 0;
     const [w, v] = n ? symEig(S, n) : [new Float64Array(0), new Float64Array(0)];
+    if (k) for (let i = 0; i < n; i++) w[i] = ldexp(w[i], -k);
     return tuple([out(w, [n]), out(v, [n, n])]);
   });
   fn("eig", (a: NDArray, nobalance: any) => {
@@ -1467,8 +1650,16 @@ newBuiltinModule("_nplinalg", (m) => {
     const [A, n, c] = mat(a);
     if (n !== c) linalgError("Last 2 dimensions of the array must be square");
     for (const v of A) if (!Number.isFinite(v)) linalgError("Array must not contain infs or NaNs");
+    // (scaled into a safe range first, as dgeev: max|a| outside [sqrt(safmin)/eps, its inverse] = [2^-459, 2^459]
+    // is brought near 1, and the eigenvalues scaled back; the eigenvectors, normalized, are unchanged. Without it the
+    // iteration underflowed (1e-200 i gave 0) or overflowed (1e200 i gave inf i): B112)
+    const k = rangeScale(A, 2 ** -459, 2 ** 459);
     const [wr, wi, vecs] = genEig(A, n, nobalance === true);
     const cplx = wi.some((v) => v !== 0);
+    if (k) for (let i = 0; i < n; i++) {
+      wr[i] = ldexp(wr[i], -k);
+      wi[i] = ldexp(wi[i], -k);
+    }
     if (!cplx) {
       const vr = new Float64Array(n * n);
       for (let k = 0; k < n * n; k++) vr[k] = vecs[2 * k];
