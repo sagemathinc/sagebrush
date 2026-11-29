@@ -112,6 +112,9 @@ jobs:
       # checked: ci.yml has no paths filter and this job no tier condition)
       - name: every action pinned to a commit (scripts/check-action-pins.mjs, on its fixtures first)
         run: bun scripts/test-check-action-pins.mjs && bun scripts/check-action-pins.mjs
+      # (and the toolchain they install, in every job that can write: an action's commit doesn't pin it)
+      - name: exact toolchain versions in jobs that can write (scripts/check-release-toolchain.mjs, planted cases first)
+        run: bun scripts/test-check-release-toolchain.mjs && bun scripts/check-release-toolchain.mjs
       # (the suites name their jobs in "// ci:" headers, not the workflows: a suite without one, or a target no
       # workflow runs, fails here, in the job every run has)
       - name: test discovery (scripts/web-tests.mjs check)
@@ -1604,6 +1607,12 @@ jobs:
         run: rm -f engine/target/tmp/smith-estimate-rows.txt
       - working-directory: engine
         run: cargo test --workspace --exclude sagebrush-flint --exclude sagebrush-oracle
+      # (the ledger's audit allocator is a test-only feature: its test files are cfg-gated on it,
+      # so the workspace run above runs none of them; each is a binary of its own, the audit's
+      # counters being process-wide)
+      - name: the ledger's audit allocator tests (feature ledger-audit)
+        working-directory: engine
+        run: cargo test -p sagebrush-ledger --features ledger-audit --test alloc --test alloc_moving
       # The report, pass or fail: its rows per corpus and seed in the job summary, the file
       # itself as an artifact.  Report-only: a missing report (the test isn't on this branch)
       # is a line in the summary, never a failure.

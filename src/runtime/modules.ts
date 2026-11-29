@@ -579,7 +579,13 @@ dictSet(sysModules, "builtins", builtins);
 // public names (struct_time, gmtime, localtime, mktime, strftime and the
 // rest), so a script named time.py does not hide it
 newBuiltinModule("time", (m) => {
-  const py = importModule("_pytime");
+  Ty.nativeSlotsOK.depth++;
+  let py: any;
+  try {
+    py = importModule("_pytime");
+  } finally {
+    Ty.nativeSlotsOK.depth--;
+  }
   for (const k of Object.keys(py)) {
     if (k.startsWith("_") && k !== "__doc__" && k !== "__getattr__") continue;
     m[k] = py[k];
