@@ -266,7 +266,13 @@ class NumberField_absolute:
         """
         if isinstance(x, NumberFieldElement):
             if x._K is not self:
-                raise TypeError("no coercion between different number fields")
+                # (a conversion, not a coercion, as Sage: an element of another
+                # field converts when it is rational, through Q's inclusion in
+                # every field; otherwise no natural embedding is chosen.  The
+                # coercions between unrelated fields stay refused)
+                if all(c == 0 for c in x._c[1:]):
+                    return self(x._c[0])
+                raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
             return x
         if isinstance(x, (list, tuple)):
             c = self._from_user([_F(a) for a in x])
@@ -276,6 +282,38 @@ class NumberField_absolute:
         if isinstance(x, Polynomial):
             return self(x.list())
         return self._element_class(self, [_F(x)] + [_F(0)] * (self._n - 1))
+
+    def has_coerce_map_from(self, S):
+        """Whether there is a canonical map from S: the field itself, ZZ and QQ
+        (and their Python types); not another number field, whose elements
+        convert (K(x), when rational) but don't coerce, as in Sage.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2); L.<b> = NumberField(x^3 - 3)
+            sage: K.has_coerce_map_from(QQ), K.has_coerce_map_from(L)
+            (True, False)
+        """
+        sa = _sa()
+        if S is self or S is sa.ZZ or S is sa.QQ or S is int:
+            return True
+        if isinstance(S, NumberField_absolute):
+            return False
+        raise NotImplementedError("has_coerce_map_from: a number field knows its maps from itself, ZZ, QQ and other number fields")
+
+    def coerce(self, x):
+        """x by the canonical map into this field: an element of the field, an
+        integer or a rational; an element of another number field is refused
+        (K(x) converts it when it is rational), as in Sage."""
+        if isinstance(x, NumberFieldElement):
+            if x._K is self:
+                return x
+            raise TypeError("no canonical coercion from %s to %s" % (x._K, self))
+        sa = _sa()
+        if isinstance(x, (int, sa.Integer, sa.Rational, _F)) and not isinstance(x, bool):
+            return self(x)
+        raise NotImplementedError("coerce: a number field coerces its own elements, integers and rationals")
 
     # ---- the user's coordinates (on 1, alpha, alpha^2, ...) and the model's (on 1, y, y^2, ..., y = d alpha)
     def _from_user(self, c):
@@ -1015,6 +1053,12 @@ class NumberFieldElement:
             Number Field in a with defining polynomial x^3 - 2
         """
         return self._K
+
+    def _rational_(self):
+        """The element as a rational, for QQ(self) (refused unless it is one)."""
+        if any(c != 0 for c in self._c[1:]):
+            raise TypeError("Unable to coerce %s to a rational" % (self,))
+        return self._c[0]
 
     def list(self):
         """The coordinates on the power basis 1, a, a^2, ...
