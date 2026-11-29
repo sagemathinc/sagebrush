@@ -141,6 +141,11 @@
    "reason": "several warnings in one statement (A1.4)",
    "sha256": "ec44a94d9ee911cb1ce57aa22e87fec625bffdc71388d8e792c34e503f0f8d83"
   },
+  "rill-tests/distributions/test_3.R#dist3-33": {
+   "class": "not-implemented",
+   "reason": "qbinom() of a log probability below log(2^-1022), where R's own binomial tails can underflow with warnings (A3)",
+   "sha256": "d32c656d93e4c594382dd67d072a8b907369617f873f1e404add59dffcd61b2a"
+  },
   "rill-tests/distributions/test_3.R#dist3-4": {
    "class": "not-implemented",
    "reason": "several warnings in one statement (A1.4)",
@@ -155,6 +160,11 @@
    "class": "not-implemented",
    "reason": "a binomial or Poisson tail of more than 200,000 terms (a size or lambda with a standard deviation past about 2e4) needs the incomplete beta or gamma function (A3)",
    "sha256": "33345d77c574ac942b5615ce4661050d963d3218ed6f5e73de9cde536d6b9dfc"
+  },
+  "rill-tests/distributions/test_3.R#dist3-61": {
+   "class": "not-implemented",
+   "reason": "qbinom() of a log probability below log(2^-1022), where R's own binomial tails can underflow with warnings (A3)",
+   "sha256": "d32c656d93e4c594382dd67d072a8b907369617f873f1e404add59dffcd61b2a"
   },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",

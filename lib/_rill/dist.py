@@ -411,6 +411,7 @@ _SFERR = (0.0, 0.08106146679532726, 0.0413406959554093, 0.02767792568499834, 0.0
           0.006408994188004207, 0.0059513701127588475, 0.005554733551962801)
 _S0, _S1, _S2, _S3, _S4 = 1 / 12, 1 / 360, 1 / 1260, 1 / 1680, 1 / 1188
 LN_2PI = 1.837877066409345483560659472811  # log(2 pi)
+LOG_DBL_MIN = -708.3964185322641  # log(2^-1022)
 # (a tail that would take more terms than this is refused rather than summed: the terms run to about ten standard
 # deviations past the mode)
 MAX_TERMS = 200000
@@ -420,6 +421,7 @@ _notes = []  # warnings a kernel raises for one element, given by _apply in orde
 def _stirlerr(n):
     if n <= 15:
         return _SFERR[int(n)]
+    n = float(n)
     nn = n * n
     if n > 500:
         return (_S0 - _S1 / nn) / n
@@ -432,10 +434,13 @@ def _stirlerr(n):
 
 def _bd0(x, m):
     """x log(x / m) + m - x, by its series in v = (x - m) / (x + m) when x is near m."""
-    if abs(x - m) < 0.1 * (x + m):
-        v = (x - m) / (x + m)
+    t = x + m
+    # (past the doubles, x + m is taken in halves, which round the same)
+    near = abs(x - m) < 0.1 * t if t < INF else abs(x - m) < 0.2 * (0.5 * x + 0.5 * m)
+    if near:
+        v = (x - m) / t if t < INF else (0.5 * (x - m)) / (0.5 * x + 0.5 * m)
         s = (x - m) * v
-        ej = 2 * x * v
+        ej = 2 * (x * v)
         v = v * v
         for j in range(1, 1000):
             ej *= v
@@ -475,44 +480,78 @@ def _dpois_raw(x, lam, log_):
     if x == 0:
         return -lam if log_ else math.exp(-lam)
     f = -_stirlerr(x) - _bd0(x, lam)
+    r = 2 * math.pi * x
+    if r == INF:
+        # (2 pi x past the doubles: its square root in two factors)
+        return f - 0.5 * (LN_2PI + math.log(x)) if log_ else math.exp(f) / (math.sqrt(2 * math.pi) * math.sqrt(x))
     if log_:
-        return f - 0.5 * math.log(2 * math.pi * x)
-    return math.exp(f) / math.sqrt(2 * math.pi * x)
+        return f - 0.5 * math.log(r)
+    return math.exp(f) / math.sqrt(r)
 
 
-def _tail(lpmf, x, mode, hi, lower, log_p):
+def _tail(pmf, x, mode, hi, lower, log_p):
     """P(X <= x) (lower) or P(X > x), for integer 0 <= x < hi, of a unimodal distribution on 0..hi: the side away
-    from the mode summed from x outward (in logs, until a term is 2^-65 of the first), the other its complement."""
+    from the mode summed from x outward (until a term is 2^-65 of the first), the other its complement.  pmf(k, log_)
+    gives a probability or its log; the sum is of the probabilities themselves unless the first underflows, so that a
+    small tail isn't a log taken back (which costs its log's size in epsilons)."""
     first, step, end = (x, -1, -1) if x < mode else (x + 1, 1, hi + 1)
-    m = lpmf(first)
+    t0 = pmf(first, False)
+    in_logs = t0 < 1e-300
+    m = pmf(first, True) if in_logs else t0
 
     def rest():
-        # (the terms after the first, relative to it, streamed: only fsum's partial sums are kept)
+        # (the terms after the first, streamed: only fsum's partial sums are kept)
         k = first + step
         for _ in range(MAX_TERMS):
             if k == end:
                 return
-            l = lpmf(k)
-            if l < m - 45.0:
+            t = pmf(k, in_logs)
+            if (t < m - 45.0) if in_logs else (t < m * 2.0 ** -65):
                 return
-            yield math.exp(l - m)
+            yield math.exp(t - m) if in_logs else t
             k += step
         raise NotSupported("a binomial or Poisson tail of more than %d terms" % MAX_TERMS)
-    s = m + math.log(math.fsum(itertools.chain((1.0,), rest()))) if m > -INF else -INF
-    s = min(s, 0.0)
-    if lower == (x < mode):
-        return s if log_p else math.exp(s)
-    return _log1mexp(s) if log_p else -math.expm1(s)
+    small = lower == (x < mode)
+    if in_logs:
+        s = m + math.log(math.fsum(itertools.chain((1.0,), rest()))) if m > -INF else -INF
+        s = min(s, 0.0)
+        if small:
+            return s if log_p else math.exp(s)
+        return _log1mexp(s) if log_p else -math.expm1(s)
+    s = min(math.fsum(itertools.chain((t0,), rest())), 1.0)
+    if small:
+        return _ln(s) if log_p else s
+    return _ln1p(-s) if log_p else 1.0 - s
 
 
 def _binom_tail(x, n, p, lower, log_p):
     q = 1.0 - p
     mode = min(n, math.floor((n + 1) * p))
-    return _tail(lambda k: _dbinom_raw(k, n, p, q, True), x, mode, n, lower, log_p)
+    l1q = math.log1p(-p)
+
+    def pmf(k, log_):
+        if k <= 20 and n * p < 1:
+            # (a small mean: n! / (k! (n - k)!) p^k (1 - p)^(n - k) as a product, accurate to a few epsilons where the
+            # saddle point's logs are large)
+            c = 1.0
+            for i in range(int(k)):
+                c = c * (n - i) / (i + 1)
+            if log_:
+                return math.log(c) + k * math.log(p) + (n - k) * l1q
+            return c * p ** k * math.exp((n - k) * l1q)
+        return _dbinom_raw(k, n, p, q, log_)
+    return _tail(pmf, x, mode, n, lower, log_p)
 
 
 def _pois_tail(x, lam, lower, log_p):
-    return _tail(lambda k: _dpois_raw(k, lam, True), x, math.floor(lam), INF, lower, log_p)
+    def pmf(k, log_):
+        if k <= 20 and lam < 1:
+            # (a small mean: lam^k e^-lam / k!, as for the binomial)
+            if log_:
+                return k * math.log(lam) - lam - math.lgamma(k + 1)
+            return lam ** k * math.exp(-lam) / math.factorial(int(k))
+        return _dpois_raw(k, lam, log_)
+    return _tail(pmf, x, math.floor(lam), INF, lower, log_p)
 
 
 def _search(tail, mu, sigma, gamma, hi, p, lower, log_p):
@@ -525,10 +564,18 @@ def _search(tail, mu, sigma, gamma, hi, p, lower, log_p):
         t = tail(y)
         if lower:
             return t >= (p - 2 * EPS * abs(p) if log_p else p * (1 - 8 * EPS))
-        return t <= (p + 1.5 * EPS * abs(p) if log_p else p * (1 + 8 * EPS))
+        if log_p:
+            return t <= p + 1.5 * EPS * abs(p)
+        # (where the fuzz would reach 1, R takes none: a tail equal to p is not enough there)
+        return t <= p * (1 + 8 * EPS) if p * (1 + 8 * EPS) < 1 else t < p
     z = _qnorm_std(p, lower, log_p)
     g = mu + sigma * (z + gamma * (z * z - 1) / 6)
-    y = min(max(math.floor(g + 0.5), 0), hi) if g == g and not math.isinf(g) else math.floor(mu)
+    # (the guess rounded to the nearest integer, keeping its sign: a guess just below 0 is R's -0, its answer when
+    # the search doesn't move from it)
+    if g != g or math.isinf(g):
+        g = mu
+    y = math.copysign(float(round(g)), g)
+    y = 0.0 if y < 0 else min(y, hi)
     step = 1
     if ok(y):
         good, bad = y, -1
@@ -573,12 +620,12 @@ def dbinom(x, n, p, log_):
         return -INF if log_ else 0.0
     if x < 0 or math.isinf(x):
         return -INF if log_ else 0.0
-    x = round(x)
+    x = float(round(x))
     if math.isinf(n):
         # (an infinite size: all mass at 0 when p is 0, else none at any finite x)
         return (0.0 if x == 0 else -INF) if log_ and p == 0 else (1.0 if x == 0 else 0.0) if p == 0 else \
             (-INF if log_ else 0.0)
-    n = round(n)
+    n = float(round(n))
     if x > n:
         return -INF if log_ else 0.0
     return _dbinom_raw(x, n, p, 1.0 - p, log_)
@@ -592,7 +639,7 @@ def pbinom(x, n, p, lower, log_p):
         return NAN
     if x < 0:
         return _logp(0.0, lower, log_p)
-    n = round(n)
+    n = float(round(n))
     # (q to the integer below it, though within 1e-7 of the one above counts as that one)
     x = math.floor(x + 1e-7) if not math.isinf(x) else INF
     if x >= n or p == 0:
@@ -605,7 +652,7 @@ def pbinom(x, n, p, lower, log_p):
 def qbinom(pr, n, p, lower, log_p):
     if not _in01(pr, log_p) or math.isinf(n):
         return NAN
-    n = round(n)
+    n = float(round(n))
     if n < 0 or not 0 <= p <= 1:
         return NAN
     side = _at01(pr, lower, log_p)
@@ -615,6 +662,9 @@ def qbinom(pr, n, p, lower, log_p):
         return 0.0
     if p == 1:
         return float(n)
+    if log_p and pr < LOG_DBL_MIN:
+        # (R's own binomial tails underflow there, with warnings and quantiles that depend on where they do)
+        raise NotSupported("qbinom() of a log probability below log(2^-1022)")
     sigma = math.sqrt(n * p * (1 - p))
     return _search(lambda y: _binom_tail(y, n, p, lower, log_p), n * p, sigma, (1 - 2 * p) / sigma, n, pr,
                    lower, log_p)
@@ -628,18 +678,23 @@ def dpois(x, lam, log_):
         return -INF if log_ else 0.0
     if x < 0 or math.isinf(x) or math.isinf(lam):
         return -INF if log_ else 0.0
+    # (rounded first: x within the tolerance of 0 is 0)
+    x = float(round(x))
     if lam == 0:
         return (0.0 if x == 0 else -INF) if log_ else (1.0 if x == 0 else 0.0)
-    return _dpois_raw(round(x), lam, log_)
+    return _dpois_raw(x, lam, log_)
 
 
 def ppois(x, lam, lower, log_p):
     if lam < 0:
         return NAN
-    if x < 0 or math.isinf(lam):
+    # (in R's order: an infinite q has all the mass below it, even for an infinite lambda)
+    if x < 0:
         return _logp(0.0, lower, log_p)
-    if lam == 0 or math.isinf(x):
+    if math.isinf(x) or lam == 0:
         return _logp(1.0, lower, log_p)
+    if math.isinf(lam):
+        return _logp(0.0, lower, log_p)
     # (as pbinom: q within 1e-7 below an integer counts as it)
     return _pois_tail(int(math.floor(x + 1e-7)), lam, lower, log_p)
 

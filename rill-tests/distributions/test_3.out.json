@@ -329,6 +329,60 @@
    "status": 1,
    "stderr": "Warning message:\nIn qpois(0.5, 3, log.p = NA) : NaNs produced\nWarning message:\nIn dbinom(1, 5, 0.5, log = \"TRUE\") : NAs introduced by coercion\nError in ppois(\"2\", 3) : Non-numeric argument to mathematical function\nExecution halted\n",
    "stdout": "[1] NaN\n[1] -1.856298\n"
+  },
+  {
+   "id": "dist3-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0\n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "dist3-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "dist3-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3678794\n[1] 1.261566e-78\n[1] 3.989423e-78\n[1] 0.7357589\n[1] 0.3678794\n"
+  },
+  {
+   "id": "dist3-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9217\n[1] 32\n[1] 0\n"
+  },
+  {
+   "id": "dist3-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9893\n[1] 107\n"
+  },
+  {
+   "id": "dist3-61",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In qbinom(-1000, 10000, 0.9, lower.tail = FALSE, log.p = TRUE) :\n  pbeta(*, log.p=TRUE) -> bpser(a=9982, b=19, x=0.9,...) underflow to -Inf\n2: In qbinom(-1000, 10000, 0.9, lower.tail = FALSE, log.p = TRUE) :\n  pbeta(*, log.p=TRUE) -> bpser(a=9981, b=20, x=0.9,...) underflow to -Inf\n",
+   "stdout": "[1] 9980\n"
+  },
+  {
+   "id": "dist3-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 0\n[1] TRUE\n"
+  },
+  {
+   "id": "dist3-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]    1   14 1434\n[1] -2766.28\n"
+  },
+  {
+   "id": "dist3-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0 0\n[1] \"0\"  \"-0\" \"-0\"\n[1] \"-0\"\n"
   }
  ],
  "file": "rill-tests/distributions/test_3.R",

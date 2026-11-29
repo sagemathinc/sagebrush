@@ -110,3 +110,21 @@ dbinom(0:2, c(2, 4), c(0.5, 0.25, 0.1))
 pbinom(3e11, 1e12, 0.3)
 #-- dist3-55
 qpois(0.5, 3, log.p = NA); dbinom(1, 5, 0.5, log = "TRUE"); ppois("2", 3)
+#-- dist3-56
+dpois(1e-10, 0); dpois(1e-10, 0, log = TRUE); dbinom(1e-10, 5, 0); dbinom(5 - 1e-10, 5, 1)
+#-- dist3-57
+ppois(Inf, Inf); ppois(Inf, Inf, lower.tail = FALSE); ppois(Inf, Inf, log.p = TRUE); ppois(-1, Inf)
+#-- dist3-58
+dbinom(1, 1e155, 1e-155); dpois(1e155, 1e155); dpois(1e154, 1e154); pbinom(1, 1e155, 1e-155); dbinom(1, 1e300, 1e-300)
+#-- dist3-59
+qpois(0.999999999999999, 10000, lower.tail = FALSE); qpois(0.999999999999999, 100, lower.tail = FALSE); qbinom(0.999999999999999, 10, 0.5, lower.tail = FALSE)
+#-- dist3-60
+qbinom(-700, 1e4, 0.9, lower.tail = FALSE, log.p = TRUE); qbinom(-700, 1e4, 0.1, log.p = TRUE)
+#-- dist3-61
+qbinom(-1000, 1e4, 0.9, lower.tail = FALSE, log.p = TRUE)
+#-- dist3-62
+qbinom(c(1e-16, 1e-15, 5e-15, 1e-14), 10, 1e-15, lower.tail = FALSE); pbinom(0, 10, 1e-15, lower.tail = FALSE) > 0
+#-- dist3-63
+qpois(c(-800, -10000, -1e6), 1e-300, lower.tail = FALSE, log.p = TRUE); ppois(3, 1e-300, lower.tail = FALSE, log.p = TRUE)
+#-- dist3-64
+x <- c(0.5, 1e-6, 5e-324); qpois(0.5, x, lower.tail = FALSE); sprintf("%.17g", qpois(0.5, x, lower.tail = FALSE)); sprintf("%.17g", qpois(0.9, 1, lower.tail = FALSE))
