@@ -135,9 +135,19 @@ def image_rgba(F, cmap, lo, hi):
     """The colors of a grid F of reals (a 2D numpy array) as matplotlib's imshow
     draws them, an (h, w, 4) uint8 array: each value through the colormap's N
     colors between lo and hi (index floor(N t), t clipped to [0, 1]; constant
-    data, lo = hi, the first color), NaN (the "bad" color) transparent.  pyplot's imshow and Sage's matrix_plot share it."""
+    data, lo = hi, the first color), NaN and +-inf (the "bad" color) transparent;
+    a colormap object draws from its own table, its alpha kept.  pyplot's imshow and Sage's matrix_plot share it."""
     import numpy as np
     name = cmap or "viridis"
+    # (matplotlib's Normalize: vmin above vmax refused, and constant data, vmin
+    # equal to vmax, all 0, the colormap's first color)
+    if lo > hi:
+        raise ValueError("minvalue must be less than or equal to maxvalue")
+    t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape)
+    if not isinstance(name, str) and hasattr(name, "_table"):
+        # (a colormap object, matplotlib's own or a custom one: its pixels as matplotlib draws them,
+        # cmap(norm(A), bytes=True), each color's alpha kept; NaN and +-inf, which imshow masks, transparent)
+        return np.asarray(name(np.where(np.isfinite(F), t, np.nan), bytes=True), dtype=np.uint8)
     tab = cmap_table(name) if isinstance(name, str) else None
     if tab is not None:
         # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
@@ -151,13 +161,9 @@ def image_rgba(F, cmap, lo, hi):
         for i in range(256):
             r, g, b = rgb_bytes(colormap(i / 255, name))
             lut[i] = (r, g, b, 255)
-    # (matplotlib's Normalize: vmin above vmax refused, and constant data, vmin
-    # equal to vmax, all 0, the colormap's first color)
-    if lo > hi:
-        raise ValueError("minvalue must be less than or equal to maxvalue")
-    t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape)
+    # (index floor(N t), t clipped to [0, 1]; NaN and +-inf, which imshow masks, the "bad" color, transparent)
     idx = np.clip(np.floor(np.where(np.isfinite(t), t, 0.0) * n), 0, n - 1).astype(int)
-    idx = np.where(np.isnan(F), n, idx)
+    idx = np.where(np.isfinite(F), idx, n)
     return lut[idx]
 
 

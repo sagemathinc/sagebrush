@@ -5,7 +5,7 @@
    "check": "if (INTR[0] & 17) interrupted();",
    "valid": true,
    "sites": 4,
-   "sha": "57c7557f9fa52a8b"
+   "sha": "a115103accd7f237"
   },
   "pollSites": {
    "crmath.ts": 5,

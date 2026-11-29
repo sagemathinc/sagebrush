@@ -946,6 +946,28 @@ test("master's pin commit (a push to master changing only wasm/pins.json): no te
   }
 });
 
+test("the pin's own merge queue group (its whole diff is wasm/pins.json): no test runs again; the modules' build and check stay", () => {
+  const group = { GITHUB_EVENT_NAME: "merge_group" };
+  const o = classify(["wasm/pins.json"], "", group);
+  assert.equal(o.pin_group, "true");
+  const kept = new Set(["wasm_build", "pin_commit", "pin_group", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested"]);
+  for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
+  assert.deepEqual([o.wasm_build, o.pin_commit], ["true", "false"]);
+  // (the pins and one other file, a group that deletes or renames them, a pull request or push of the pins: the usual
+  // selection, a merge group's full tier included)
+  for (const [files, env, full] of [
+    [["wasm/pins.json", "src/x.ts"], group, "true"],
+    [["wasm/pins.json", "README.md"], group, "true"],
+    [["wasm/pins.json", "wasm/pins.old.json"], group, "true"],
+    [["wasm/pins.json"], {}, undefined],
+    [["wasm/pins.json"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }, undefined],
+  ] as const) {
+    const f = classify([...files], "", { ...env });
+    assert.equal(f.pin_group, "false", `${files.join()} ${JSON.stringify(env)}`);
+    if (full) assert.equal(f.full, full, `${files.join()} ${JSON.stringify(env)}`);
+  }
+});
+
 test("latex_budget: a pull request changing the LaTeX group's inputs keeps web-artifacts, light or not; nothing else does", () => {
   for (const files of [["web/latex/split.ts"], ["scripts/latex-group.mjs"], ["web/workspace/paths.ts"], ["web/build.ts"]]) {
     assert.equal(classify(files).latex_budget, "true", files.join());
