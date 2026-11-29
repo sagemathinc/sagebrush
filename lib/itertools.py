@@ -37,6 +37,16 @@ def _nopickle(self, *args):
     raise TypeError("cannot pickle %r object" % ("itertools." + t.__name__ if t.__module__ == "itertools" else t.__qualname__))
 
 
+def _admit(nbytes, what, allowance_for):
+    # (a size made at once, against half the session heap: past it, the memory
+    # guards' error, never the heap running out)
+    import sys
+    room = getattr(sys, "_sagebrush_heap_limit", 1 << 30) // 2
+    if nbytes > room:
+        import _memguard
+        raise _memguard.memory_guard(what, nbytes, room, allowance_for)
+
+
 def _ssize(x):
     # (an argument CPython takes as a Py_ssize_t: an index through its type's
     # slot, in its range)
@@ -49,8 +59,9 @@ def _ssize(x):
 class count:
     """Return a count object whose .__next__() method returns consecutive values."""
 
-    # (CPython's two modes: an int start with a step of int value 1 counts in
-    # ints (count(False) is 0, 1, ...); any other start or step counts by +,
+    # (CPython's two modes: an int start in Py_ssize_t's range with a step of int
+    # value 1 counts in ints (count(False) is 0, 1, ...); any other start or
+    # step (an int subclass's start past that range too) counts by +,
     # never +=, the next value made before the current one is returned, so
     # an error from + leaves the count where it was)
     __slots__ = ("_cnt", "_step", "_fast")
@@ -60,7 +71,7 @@ class count:
         if not _is_number(start) or not _is_number(step):
             raise TypeError("a number is required")
         self = object.__new__(cls)
-        self._fast = isinstance(start, int) and isinstance(step, int) and step == 1
+        self._fast = isinstance(start, int) and -9223372036854775808 <= start <= _SSIZE_HI and isinstance(step, int) and step == 1
         self._cnt = int(start) if self._fast else start
         self._step = step
         return self
@@ -80,19 +91,15 @@ class count:
         return "%s(%r, %r)" % (name, self._cnt, self._step)
 
 
-def _index(x, msg):
-    # (as CPython's islice: any failure of the index protocol, a result out
-    # of range included, is this ValueError; the error itself, whatever it
-    # was, cleared)
-    if x is None:
-        return None
+def _cssize(x):
+    # (CPython's PyNumber_AsSsize_t with its error cleared, as islice reads its
+    # arguments: any failure of the index protocol, a result out of range
+    # included, is -1, the error gone; the caller raises after)
     try:
         v = _operator.index(x)
     except BaseException:
-        raise ValueError(msg) from None
-    if v > _SSIZE_HI:
-        raise ValueError(msg)
-    return v
+        return -1
+    return v if -9223372036854775808 <= v <= _SSIZE_HI else -1
 
 
 class cycle:
@@ -395,25 +402,23 @@ but returns an iterator."""
             raise TypeError("islice expected at most 4 arguments, got %d" % (len(args) + 1))
         stop_msg = "Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize."
         idx_msg = "Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize."
+        # (in CPython's order: start, then stop (its failure refused at once),
+        # then both checked, then step; -1 is CPython's None, so a stop of -1
+        # given is refused as a stop, any other negative one as an index)
         start, step = 0, 1
         if len(args) == 1:
-            stop = _index(args[0], stop_msg)
+            stop = None if args[0] is None else _cssize(args[0])
         else:
-            stop = _index(args[1], stop_msg)
-            start = _index(args[0], idx_msg)
-            if len(args) == 3 and args[2] is not None:
-                try:
-                    step = _operator.index(args[2])
-                except BaseException:
-                    step = 0
-                if step < 1 or step > _SSIZE_HI:
-                    raise ValueError("Step for islice() must be a positive integer or None.")
-        # (CPython's -1 is its None: a stop of -1 given is refused as a stop,
-        # any other negative one as an index)
+            start = 0 if args[0] is None else _cssize(args[0])
+            stop = None if args[1] is None else _cssize(args[1])
         if stop == -1:
             raise ValueError(stop_msg)
-        if (start is not None and start < 0) or (stop is not None and stop < -1):
+        if start < 0 or (stop is not None and stop < -1):
             raise ValueError(idx_msg)
+        if len(args) == 3 and args[2] is not None:
+            step = _cssize(args[2])
+        if step < 1:
+            raise ValueError("Step for islice() must be a positive integer or None.")
         self = object.__new__(cls)
         self._it = iter(iterable)
         self._next = 0 if start is None else start
@@ -533,16 +538,12 @@ def _tee_from(it):
 
 def tee(iterable, n=2):
     """Returns a tuple of n independent iterators."""
-    import sys
     n = _ssize(n)
     if n < 0:
         raise ValueError("n must be >= 0")
     # (n copies are n objects, about 128 bytes each: past half the heap, the
     # memory guards' error, never the heap running out)
-    room = getattr(sys, "_sagebrush_heap_limit", 1 << 30) // 2
-    if n * 128 > room:
-        import _memguard
-        raise _memguard.memory_guard("tee() of %d copies" % n, n * 128, room, "tee()'s copies")
+    _admit(n * 128, "tee() of %d copies" % n, "tee()'s copies")
     if n == 0:
         return ()
     first = _tee_from(iter(iterable))
@@ -681,6 +682,12 @@ class product(_Gen):
         repeat = _ssize(repeat)
         if repeat < 0:
             raise ValueError("repeat argument cannot be negative")
+        # (CPython's: the pools' count past what a pointer array can hold an
+        # OverflowError; past the heap, the memory guards' error)
+        npools = len(iterables) * repeat
+        if npools > _SSIZE_HI // 8:
+            raise OverflowError("repeat argument too large")
+        _admit(npools * 8, "product() of %d pools" % npools, "product()'s pools")
         pools = [tuple(pool) for pool in iterables] * repeat if repeat != 0 else []
         return _made(cls, _product(pools))
 
@@ -868,6 +875,8 @@ class batched:
         it = self._it
         if it is None:
             raise StopIteration
+        # (a batch of n made at once, as CPython's: past the heap, the memory guards' error)
+        _admit(self._n * 8, "batched() of batches of %d" % self._n, "a batched() batch")
         batch = []
         try:
             while len(batch) < self._n:

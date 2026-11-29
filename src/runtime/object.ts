@@ -1929,6 +1929,37 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
   return d.$m.delete(e);
 }
 
+// OrderedDict.move_to_end's move: the entry of key k, its stored key kept, to the end (or the front); false if
+// there is no such key. (Its key's hash made once, as a lookup's.)
+export function dictMoveToEnd(d: PyDict, k: any, last: boolean): boolean {
+  let mk: any;
+  if (typeof k === "string") mk = d.$m.has(k) ? k : undefined;
+  else {
+    strOnly(d, k);
+    const p = primitiveKey(k);
+    if (p !== undefined && d.$m.has(p)) mk = p;
+    else if (p === undefined || (typeof p !== "string" && p !== null && d.$buckets !== null)) {
+      const h = keyHash(d, k);
+      mk = d.$buckets === null ? undefined : bucketEntry(d, k, false, h);
+      if (mk === undefined && p === undefined) mk = numAlias(d, k, h);
+    }
+  }
+  if (mk === undefined) return false;
+  const v = d.$m.get(mk);
+  if (d.$it !== null) beforeDelete(d.$it);
+  if (last) {
+    d.$m.delete(mk);
+    d.$m.set(mk, v);
+  } else {
+    const rest = [...d.$m].filter(([m]) => m !== mk);
+    d.$m.clear();
+    d.$m.set(mk, v);
+    for (const [m, w] of rest) d.$m.set(m, w);
+  }
+  d.$nidx = null;
+  return true;
+}
+
 // Convert a Map key back to the Python key object.
 export function dictKeyOf(d: PyDict, mk: any): any {
   if (mk !== null && typeof mk === "object") return mk.k;

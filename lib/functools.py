@@ -628,7 +628,8 @@ def _lru_cache_wrapper(user_function, maxsize, typed, _CacheInfo):
     if not callable(user_function):
         raise TypeError("the first argument must be callable")
     if maxsize is not None:
-        maxsize = int(maxsize)
+        # (its value read directly, never an int subclass's __int__)
+        maxsize = int.__index__(maxsize)
         if maxsize > 9223372036854775807:
             raise OverflowError("Python int too large to convert to C ssize_t")
     typed = bool(typed)

@@ -2,7 +2,7 @@
 
 import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
-import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
+import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, isinstance, dictSet, dictGet, dictDelete, dictMoveToEnd, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
 import { INTR, INTR_GRADING } from "./interrupt";
 import { fullGc } from "./gc";
@@ -1706,6 +1706,11 @@ newBuiltinModule("_pyjs_types", (m) => {
     (tp as any).$tpName = name;
     return null;
   }, "c_name");
+  // (OrderedDict.move_to_end's move, its stored key kept: object.ts dictMoveToEnd; False when the key is absent)
+  m.dict_move_to_end = builtin((d: any, k: any, last: any) => {
+    if (!(d instanceof PyDict)) raise(T.TypeError, "dict_move_to_end(dict, key, last)");
+    return dictMoveToEnd(d, k, O.truth(last));
+  }, "dict_move_to_end");
   // (found, value): (False, None) when no class in the MRO has it
   m.lookup = builtin((tp: any, name: any) => {
     if (typeof name !== "string" || !isType(tp)) raise(T.TypeError, "lookup(type, str)");

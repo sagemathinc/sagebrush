@@ -380,3 +380,57 @@ for t, args in ((repeat, (1, 2)), (accumulate, ([1, 2],)), (compress, ("ab", [0,
                 (dropwhile, (bool, [1, 0, 1])), (filterfalse, (None, [1, 0])), (cycle, ("ab",)), (chain, ("ab", "c"))):
     sub = type("S" + t.__name__, (t,), {})
     show(f"subclass of {t.__name__}", lambda: (type(sub(*args)).__name__, [x[0] if t is groupby else x for x in islice(sub(*args), 4)]))
+
+
+# count of an int subclass's start past Py_ssize_t: by its own +
+class BigI(int):
+    def __add__(self, o):
+        return 13
+
+
+show("count of an int subclass past ssize", lambda: [(type(x).__name__, int(x)) for x in islice(count(BigI(2**63 + 2)), 3)])
+show("count of an int subclass within ssize", lambda: [(type(x).__name__, int(x)) for x in islice(count(BigI(5)), 3)])
+show("count from 2**63 - 1", lambda: list(islice(count(2**63 - 1), 3)))
+show("count from -2**63 - 1", lambda: list(islice(count(-2**63 - 1), 3)))
+
+# islice's argument order: start, then stop, then the step
+log = []
+
+
+class Logged:
+    def __init__(self, name, v):
+        self.name, self.v = name, v
+
+    def __index__(self):
+        log.append(self.name)
+        if isinstance(self.v, BaseException):
+            raise self.v
+        return self.v
+
+    def __repr__(self):
+        return self.name
+
+
+for args in ((Logged("start", -1), 5, Logged("step", 1)), (Logged("start", 1), Logged("stop", -1), Logged("step", 1)),
+             (Logged("start", ValueError()), Logged("stop", 3), Logged("step", 1)), (Logged("start", 1), Logged("stop", 3), Logged("step", 0)),
+             (Logged("start", 1), Logged("stop", KeyboardInterrupt()), Logged("step", 1)), (Logged("stop", KeyboardInterrupt()),)):
+    log.clear()
+    def go():
+        try:
+            return list(islice(range(5), *args))
+        except ValueError as e:
+            return ("ValueError", e.__context__)
+    show(f"islice order {args!r}", lambda: (go(), list(log)))
+
+# product and batched at the sizes CPython can't allocate
+import sys
+for args, kw in (([], {"repeat": sys.maxsize}), ([[1]], {"repeat": sys.maxsize}), ([[1], [2]], {"repeat": sys.maxsize // 2}), ([[]], {"repeat": 2**60})):
+    show(f"product({len(args)} iterables, {kw})", lambda: type(product(*args, **kw)).__name__)
+for n in (sys.maxsize, 2**60):
+    def go():
+        try:
+            return next(batched([1], n))
+        except MemoryError:
+            return "MemoryError"
+    show(f"next(batched([1], {n}))", go)
+show("batched([1], sys.maxsize) made", lambda: type(batched([1], sys.maxsize)).__name__)

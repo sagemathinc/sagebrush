@@ -199,3 +199,51 @@ d = D([1])
 d.append(d)
 show("deque subclass containing itself", lambda: repr(d))
 show("deque subclass repr", lambda: (repr(D()), repr(D([D([1])], 4)), repr(deque([D()]))))
+# OrderedDict views see a moved key too, both ways
+for view in ("keys", "values", "items"):
+    for rev in (False, True):
+        o = OrderedDict.fromkeys("abc")
+        v = getattr(o, view)()
+        it = reversed(v) if rev else iter(v)
+        first = next(it)
+        o.move_to_end("b", last=rev)
+        out = []
+        for _ in range(3):
+            try:
+                out.append(next(it))
+            except BaseException as e:
+                out.append("!" + type(e).__name__)
+        show(f"OrderedDict {view}() {'reversed' if rev else 'forward'}, a key moved", lambda: (first, out))
+o = OrderedDict([(1, "a"), (2, "b")])
+o.move_to_end(1.0)
+show("move_to_end(1.0) keeps the key 1", lambda: (list(o), [type(k).__name__ for k in o]))
+o = OrderedDict([(1, "a"), (2, "b"), (3, "c")])
+o.move_to_end(3.0, last=False)
+show("move_to_end(3.0, last=False) keeps the key 3", lambda: (list(o), [type(k).__name__ for k in o]))
+o = OrderedDict.fromkeys("abc")
+show("OrderedDict views", lambda: (list(o.keys()), list(o.values()), list(o.items()), list(reversed(o.items())), o.keys() == {"a", "b", "c"}, len(o.items()), ("a", None) in o.items()))
+
+
+# int subclass sizes read by value, never by __int__
+class I9(int):
+    def __int__(self):
+        return 9
+
+
+show("deque maxlen I9(2)", lambda: (lambda d: (d.maxlen, list(d)))(deque(range(4), I9(2))))
+show("lru_cache(I9(2)) maxsize", lambda: lru_cache(I9(2))(int).cache_info().maxsize)
+
+
+# deque + and defaultdict | without a subclass's own extend and update
+class DE(deque):
+    def extend(self, it):
+        raise ValueError("extend")
+
+
+class DU(defaultdict):
+    def update(self, *a, **k):
+        raise ValueError("update")
+
+
+show("DE([1]) + deque([2])", lambda: DE([1]) + deque([2]))
+show("{'a': 1} | DU(int, b=2)", lambda: (lambda r: (type(r).__name__, dict(r), r.default_factory))({"a": 1} | DU(int, b=2)))

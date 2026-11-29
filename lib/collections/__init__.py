@@ -143,7 +143,9 @@ class deque:
         if maxlen is not None:
             if not isinstance(maxlen, int):
                 raise TypeError("an integer is required")
-            # (a Py_ssize_t, as CPython's: past its range an OverflowError, either sign)
+            # (a Py_ssize_t, as CPython's PyLong_AsSsize_t: its value read directly, never an int subclass's
+            # __int__; past its range an OverflowError, either sign)
+            maxlen = int.__index__(maxlen)
             if not -9223372036854775808 <= maxlen <= 9223372036854775807:
                 raise OverflowError("Python int too large to convert to C ssize_t")
             if maxlen < 0:
@@ -160,8 +162,7 @@ class deque:
             self._state = 0
         else:
             deque.clear(self)
-        # (kept as a Py_ssize_t is: an int, deque([], True).maxlen == 1)
-        self._maxlen = None if maxlen is None else int(maxlen)
+        self._maxlen = maxlen
         deque.extend(self, iterable)
 
     @property
@@ -407,7 +408,7 @@ class deque:
         if not isinstance(other, deque):
             raise TypeError('can only concatenate deque (not "%s") to deque' % type(other).__name__)
         d = deque.copy(self)
-        d.extend(other)
+        deque.extend(d, other)
         return d
 
     def __iadd__(self, other):
@@ -595,6 +596,35 @@ class _odict_iterator:
 _odict_iterator.__name__ = _odict_iterator.__qualname__ = "odict_iterator"
 
 
+# (an OrderedDict's views iterate through its own iterators, so they see its moves too, as CPython's odict views)
+class _odict_keys(_collections_abc.KeysView):
+    __slots__ = ()
+
+    def __reversed__(self):
+        return reversed(self._mapping)
+
+
+class _odict_values(_collections_abc.ValuesView):
+    __slots__ = ()
+
+    def __reversed__(self):
+        for key in reversed(self._mapping):
+            yield self._mapping[key]
+
+
+class _odict_items(_collections_abc.ItemsView):
+    __slots__ = ()
+
+    def __reversed__(self):
+        for key in reversed(self._mapping):
+            yield (key, self._mapping[key])
+
+
+for _c, _n in ((_odict_keys, "odict_keys"), (_odict_values, "odict_values"), (_odict_items, "odict_items")):
+    _c.__name__ = _c.__qualname__ = _n
+del _c, _n
+
+
 class OrderedDict(dict):
     # (its iterators' mutation count kept in a slot, out of its __dict__)
     __slots__ = ("__dict__", "_od_state")
@@ -619,22 +649,39 @@ class OrderedDict(dict):
         end = next(dict.__reversed__(self) if last else dict.__iter__(self))
         if end is key or end == key:
             return
-        value = dict.pop(self, key)
-        _od_bump(self)
-        if last:
-            dict.__setitem__(self, key, value)
+        # (the entry moved with its stored key, as CPython's: move_to_end(1.0) keeps the key 1; under CPython, which
+        # runs this module in some tests, by the stored key found)
+        try:
+            from _pyjs_types import dict_move_to_end
+        except ImportError:
+            stored = next(k for k in dict.__iter__(self) if k is key or k == key)
+            value = dict.pop(self, key)
+            if last:
+                dict.__setitem__(self, stored, value)
+            else:
+                items = list(dict.items(self))
+                dict.clear(self)
+                dict.__setitem__(self, stored, value)
+                for k, v in items:
+                    dict.__setitem__(self, k, v)
         else:
-            items = list(self.items())
-            dict.clear(self)
-            dict.__setitem__(self, key, value)
-            for k, v in items:
-                dict.__setitem__(self, k, v)
+            dict_move_to_end(self, key, last)
+        _od_bump(self)
 
     def __iter__(self):
         return _odict_iterator(self, dict.__iter__(self))
 
     def __reversed__(self):
         return _odict_iterator(self, dict.__reversed__(self))
+
+    def keys(self):
+        return _odict_keys(self)
+
+    def values(self):
+        return _odict_values(self)
+
+    def items(self):
+        return _odict_items(self)
 
     def __eq__(self, other):
         if isinstance(other, OrderedDict):
@@ -707,7 +754,7 @@ class defaultdict(dict):
         if not isinstance(other, dict):
             return NotImplemented
         new = self.__class__(self.default_factory, other)
-        new.update(self)
+        dict.update(new, self)
         return new
 
 
