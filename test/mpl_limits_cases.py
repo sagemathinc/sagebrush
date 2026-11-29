@@ -2,8 +2,10 @@
 # xmin/xmax/ymin/ymax and their errors, unknown keywords, the limits returned; auto=True (autoscaling again from the
 # next data, the limits a view until then), auto=None, auto=False and a bare set_xlim(); NaN and infinite limits
 # refused; plotted data without a finite point (-0.055 to 0.055, a view set before kept), lines, markers, bars,
-# histograms and error bars among them; shared axes and pyplot's xlim/ylim.  test/mpl-oracle.json records what CPython
-# with matplotlib prints (test/mpl_oracle_gen.py), which test/mpl-limits.test.ts compares Sagebrush's with.
+# histograms and error bars among them; shared axes and pyplot's xlim/ylim; axhline/axvline autoscaling their axis
+# only for a value outside its bounds; autoscale() of an axis without data (kept if set, else -0.055 to 0.055).
+# test/mpl-oracle.json records what CPython with matplotlib prints (test/mpl_oracle_gen.py), which
+# test/mpl-limits.test.ts compares Sagebrush's with.
 import warnings
 warnings.simplefilter("ignore")
 import numpy as np
@@ -110,3 +112,32 @@ def types():
 types()
 r("bare set_xlim then imshow", lambda ax: (ax.set_xlim(), ax.imshow([[0, 1], [1, 0]]))[0])
 r("auto True then imshow", lambda ax: (ax.plot([0, 4], [0, 1]), ax.set_xlim(20, 30, auto=True), ax.imshow([[0, 1], [1, 0]], extent=(1, 3, 0, 2)))[1])
+
+
+# axhline/axvline, and autoscale() of an axis without data
+def run(label, f):
+    fig, ax = plt.subplots()
+    f(ax)
+    print(label, t(ax.get_xlim()), t(ax.get_ylim()))
+    plt.close(fig)
+run("axhline inside", lambda ax: ax.axhline(0.5))
+run("axhline outside", lambda ax: ax.axhline(5))
+run("axvline inside", lambda ax: ax.axvline(0.3))
+run("axvline outside", lambda ax: ax.axvline(-2))
+run("plot then axhline inside", lambda ax: (ax.plot([0, 10], [0, 10]), ax.axhline(3)))
+run("plot then axhline outside", lambda ax: (ax.plot([0, 10], [0, 10]), ax.axhline(20)))
+run("axhline inside then plot", lambda ax: (ax.axhline(0.5), ax.plot([2, 3], [2, 3])))
+run("axhline inside then plot below", lambda ax: (ax.axhline(0.5), ax.plot([2, 3], [2, 3]), ax.plot([0, 1], [5, 6])))
+run("axhline then autoscale", lambda ax: (ax.axhline(0.5), ax.autoscale()))
+run("axhline on fixed", lambda ax: (ax.set_ylim(0, 2), ax.axhline(5)))
+run("two axhlines inside", lambda ax: (ax.axhline(0.2), ax.axhline(0.8)))
+run("axhline inside, set_xlim auto", lambda ax: (ax.set_xlim(2, 4, auto=True), ax.axvline(3), ax.plot([0, 10], [0, 1])))
+run("axhline edge", lambda ax: ax.axhline(1.0))
+run("inverted then axhline inside", lambda ax: (ax.invert_yaxis(), ax.axhline(0.5)))
+run("empty autoscale", lambda ax: ax.autoscale())
+run("set (0,1) then autoscale", lambda ax: (ax.set_xlim(0, 1), ax.autoscale(axis="x")))
+run("text then autoscale", lambda ax: (ax.text(.5, .5, "t"), ax.autoscale()))
+run("empty autoscale tight", lambda ax: ax.autoscale(tight=True))
+run("set (10, 5) then autoscale", lambda ax: (ax.set_xlim(10, 5), ax.autoscale(axis="x")))
+run("set (1, 0) then autoscale", lambda ax: (ax.set_xlim(1, 0), ax.autoscale(axis="x")))
+run("empty autoscale then plot", lambda ax: (ax.autoscale(), ax.plot([2, 3], [2, 3])))

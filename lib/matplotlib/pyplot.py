@@ -850,7 +850,17 @@ class Axes:
                    color_given=given, linestyle=o["linestyle"], thickness=o["linewidth"] * PT, alpha=o["alpha"], label=o["label"],
                    label_given=o["label_given"],
                    hidden=not o["visible"])
-        return _AxLine2D(self._add(p))
+        # (matplotlib autoscales the line's axis only for a value outside its current bounds; inside them the view
+        # stays until other data autoscales it, the line's value counted then)
+        a = "x" if vertical else "y"
+        view = self.get_xlim() if vertical else self.get_ylim()
+        inside = min(view) <= float(v) <= max(view)
+        art = _AxLine2D(self._add(p))
+        if inside:
+            for ax in self._group(a):
+                if not ax._opts.get("_" + a + "fixed") and ax._opts.get(a + "min") is None and ax._opts.get(a + "max") is None:
+                    ax._opts["_" + a + "view"] = view
+        return art
 
     def text(self, x, y, s, fontsize=10, color=None, ha="left", va="baseline", rotation=0, transform=None, **kw):
         # (ax.transAxes: axes fractions, wherever the limits are when it is

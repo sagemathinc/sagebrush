@@ -424,6 +424,13 @@ def autoscale(ax, enable, axis, tight=None):
             ax._opts[a + "invert"] = bool(hi < lo)
             i = 0 if a == "x" else 2
             if not any(b is not None and b[i] is not None for g in group for b in (p.bbox() for p in g._prims)):
+                # (no data: a view set before kept, as matplotlib's mutated viewLim; the initial 0 to 1 autoscaled
+                # from nothing finite, -0.05 to 0.05 and the margins)
+                if (lo, hi) == (0.0, 1.0):
+                    from _graphics import _mpl_autoscale
+                    m = ax._opts.get(a + "margin")
+                    lo, hi = _mpl_autoscale(None, None, ax._opts.get("margins", 0.05) if m is None else m, (), True)
+                    ax._opts[a + "invert"] = False
                 ax._opts["_" + a + "view"] = (lo, hi)
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
