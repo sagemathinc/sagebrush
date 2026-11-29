@@ -23,19 +23,22 @@ test("determinants and solutions over RealField(p) have the field's precision, n
 test("numpy-only methods over RealField(p) and ComplexField(p), p > 53, are refused, not computed in doubles", () => {
   const src = "R = RealField(200); A = matrix(R, 4, 4, [R(i + j + 1).sqrt() for i in range(4) for j in range(4)])\n" +
     "C = ComplexField(100); B = matrix(C, 2, 2, [1, C(0, 1), 2, 3])\n" +
-    "for M in (A, B):\n for m in ('eigenvalues', 'eigenvectors_right', 'eigenmatrix_right', 'SVD', 'singular_values', 'QR', 'numpy'):\n" +
+    "for M in (A, B):\n for m in ('eigenvectors_right', 'eigenmatrix_right', 'SVD', 'QR', 'numpy'):\n" +
     "  try:\n   getattr(M, m)(); print(m, 'computed')\n  except NotImplementedError:\n   print(m, 'refused')\n" +
     // (norm is Sage's generic one, in RDF whatever the field's precision, as Sage computes it)
     "print(A.norm().parent(), A.norm('frob') == RDF(sum(x^2 for x in A.list()).sqrt()), B.norm(1), B.norm(-1))\n" +
+    // (eigenvalues and singular values as Sage's generic ones, at 64 bits, from the exact characteristic polynomial)
+    "print(B.eigenvalues(), B.singular_values()[0].parent())\n" +
     "print(A.is_symmetric(), matrix(R, [[1, R(2).sqrt()], [R(2).sqrt() + R(2)^-150, 1]]).is_symmetric())\n" +
     // (53 bits stay on numpy, as before)
     "print(matrix(RDF, [[1, 2], [3, 4]]).det(), matrix(RR, 4, 4, [i + (i % 5 == 0) for i in range(16)]).det(), len(matrix(RDF, [[2, 1], [1, 2]]).eigenvalues()))\n";
   const lines = cli(src).trim().split("\n");
-  assert.equal(lines.length, 17);
-  for (const l of lines.slice(0, 14)) assert.match(l, / refused$/, l);
-  assert.equal(lines[14], "Real Double Field True 4.0 None");
-  assert.equal(lines[15], "True False");
-  assert.equal(lines[16], "-2.0 -49.0000000000000 2");
+  assert.equal(lines.length, 14);
+  for (const l of lines.slice(0, 10)) assert.match(l, / refused$/, l);
+  assert.equal(lines[10], "Real Double Field True 4.0 None");
+  assert.equal(lines[11], "[0.727980350485931036 - 0.786151377757423286*I, 3.27201964951406896 + 0.786151377757423286*I] Real Field with 64 bits of precision");
+  assert.equal(lines[12], "True False");
+  assert.equal(lines[13], "-2.0 -49.0000000000000 2");
 });
 
 test("solve_right and solve_left read a right-hand side boundedly and check the entries actually read", () => {

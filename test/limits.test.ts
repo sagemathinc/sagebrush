@@ -414,6 +414,24 @@ test("matrix.charpoly_work is admitted before any exact work: a 1 x N and an n x
   assert.deepEqual(large, Array(3).fill("AssertionError exact work before admission"));
 });
 
+test("matrix.charpoly_work is one budget for the whole route: repeated eigenvalues refuse before Yun's decomposition when only the sum exceeds the limit", () => {
+  // (a 6 x 6 matrix of two equal wide 3 x 3 blocks: base 8,713,864, Yun 1,440,000; each fits 9,000,000, the sum
+  // 10,153,864 doesn't; _squarefree, Yun's routine, is patched to fail if it is reached)
+  const src = "import _sage_rdf as S\n" +
+    "def boom(*a, **k): raise AssertionError('Yun reached')\n" +
+    "S._squarefree = boom\n" +
+    "B = [[RR(2) ** 300, 3, 5], [7, RR(2) ** -300, 11], [13, 17, 19]]\n" +
+    "A = matrix(RR, [r + [0] * 3 for r in B] + [[0] * 3 + r for r in B])\n" +
+    "w, E = S._exponents(A._rows, False); b = S._bit_bound(RR, E)\n" +
+    "print(S._spectrum_work(6, b), S._yun_work(6, b))\n" +
+    "try: A.eigenvalues(); print('computed')\n" +
+    "except (NotImplementedError, AssertionError) as e: print(type(e).__name__, e)\n";
+  const at = (limit: number) => run(["--limits", file("yun-" + limit + ".json", `{"matrix.charpoly_work": ${limit}}`), "--sage", "-c", src]).stdout.trim().split("\n");
+  assert.deepEqual(at(9000000), ["8713864 1440000",
+    "NotImplementedError the eigenvalues of a 6 x 6 matrix whose entries span more than the doubles' range (with repeated eigenvalues) is beyond the limit matrix.charpoly_work (estimated work 10153864 > 9000000)"]);
+  assert.deepEqual(at(10153864), ["8713864 1440000", "AssertionError Yun reached"]);
+});
+
 test("sagebrush.limit: unlimited by default (infinity)", () => {
   assert.equal(run(["-c", limitShow]).stdout, "inf inf\n");
 });

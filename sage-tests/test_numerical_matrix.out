@@ -100,3 +100,9 @@ RR-eig-doubles | [-0.372281323269, 5.372281323269]
 RR-eig-imaginary | [5.00000000000000000, -3.00000000000000000*I, 3.00000000000000000*I]
 cond-inf-orders | [0.0, 0.0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
 cond-CDF-inf-orders | [0.0, 0.0, +Infinity]
+R100-eig | [(-0.372281323269014330, Complex Field with 64 bits of precision), (5.37228132326901433, Complex Field with 64 bits of precision)]
+R100-singular-values | ([0.365966190626257820, 5.46498570421904265], Real Field with 64 bits of precision)
+R500-eig | [(-0.372281323269014330, Complex Field with 64 bits of precision), (5.37228132326901433, Complex Field with 64 bits of precision)]
+R500-singular-values | ([0.365966190626257820, 5.46498570421904265], Real Field with 64 bits of precision)
+C100-eig | [2.00000000000000000, 1.00000000000000000*I]
+C100-singular-values | [0.874032048897642142, 2.28824561127073719]

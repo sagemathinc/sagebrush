@@ -134,3 +134,10 @@ probe("RR-eig-doubles", lambda: [round(float(x), 13) for x in matrix(RR, [[1, 2]
 probe("RR-eig-imaginary", lambda: matrix(RR, block_diagonal_matrix([matrix(QQ, [[0, 3], [-3, 0]]), matrix(QQ, [[5]])]).rows()).eigenvalues())
 probe("cond-inf-orders", lambda: [matrix(RDF, [[float("inf"), 0], [0, 1]]).condition(p) for p in [-1, -Infinity, 1, Infinity, "frob", 2, -2, "sv"]])
 probe("cond-CDF-inf-orders", lambda: [matrix(CDF, [[float("inf"), 0], [0, 1]]).condition(p) for p in [-1, -Infinity, 1]])
+# RealField(p) and ComplexField(p) of more than 53 bits: eigenvalues and singular values as Sage's generic ones
+# (at 64 bits), from the exact characteristic polynomial
+for p in [100, 500]:
+    probe("R%d-eig" % p, lambda: spectra(matrix(RealField(p), [[1, 2], [3, 4]])))
+    probe("R%d-singular-values" % p, lambda: (lambda s: (s, s[0].parent()))(matrix(RealField(p), [[1, 2], [3, 4]]).singular_values()))
+probe("C100-eig", lambda: matrix(ComplexField(100), [[ComplexField(100)(0, 1), 1], [0, 2]]).eigenvalues())
+probe("C100-singular-values", lambda: matrix(ComplexField(100), [[ComplexField(100)(0, 1), 1], [0, 2]]).singular_values())

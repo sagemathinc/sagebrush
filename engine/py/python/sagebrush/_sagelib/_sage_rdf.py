@@ -1800,16 +1800,17 @@ def _poly_roots(c, real, C):
     return roots
 
 
-def _exact_spectrum(rows, cx, b, what):
+def _exact_spectrum(rows, cx, b, what, base):
     """The eigenvalues of the square matrix rows (over RR, CC or
     RealField(p)), from its characteristic polynomial computed exactly from
     the entries' exact values, its squarefree factors' roots by Laguerre's
     iteration at the precision their coefficients' range needs plus 128
     bits: exact zero and repeated roots, and roots of every size in the
     field's exponent range.  Its work is admitted by the caller first
-    (_spectrum_work, for entries of at most b bits), and Yun's
-    decomposition's, when it is needed, here before it (_yun_work), within
-    the limit matrix.charpoly_work."""
+    (base: _spectrum_work, for entries of at most b bits, with what else
+    the caller charged), and Yun's decomposition's, when it is needed, here
+    before it: base + _yun_work within the limit matrix.charpoly_work (one
+    budget for the whole route)."""
     A = [[_exact(x, cx) for x in r] for r in rows]
     roots = []
     c = _charpoly_dyadic(A, cx)
@@ -1818,7 +1819,7 @@ def _exact_spectrum(rows, cx, b, what):
     if _coprime_mod(c, cx):
         parts = [(c, 1)]
     else:
-        _spectrum_admit(_yun_work(len(rows), b), what + " (with repeated eigenvalues)")
+        _spectrum_admit(base + _yun_work(len(rows), b), what + " (with repeated eigenvalues)")
         parts = _squarefree(c)
     for f, m in parts:
         sizes = [abs(t.re) + abs(t.im) if cx else abs(t) for t in f if t]
@@ -1847,10 +1848,12 @@ def _generic_eigenvalues(M, extend=True, algorithm=None):
     part, then their real part, each pair's negative one first; with
     "flint" or "mpmath" in ComplexField of the field's precision.
     LAPACK's eigenvalues in doubles, of the matrix scaled by a power of 2;
-    when its entries span more than that keeps (_exponents), or over a complex
-    field, from the exact characteristic polynomial (_exact_spectrum),
-    within the limit matrix.charpoly_work."""
-    if algorithm in ("sage", "pari"):
+    when its entries span more than that keeps (_exponents), over a complex
+    field, or over a field of more than 53 bits (whose entries the doubles
+    would round), from the exact characteristic polynomial
+    (_exact_spectrum), within the limit matrix.charpoly_work."""
+    mp = int(M._base.precision()) > 53
+    if algorithm in ("sage", "pari") or (mp and algorithm in ("flint", "mpmath")):
         # ('pari': PARI's mateigen gives exact eigenvalues, in ZZ or a number field, where it finds them)
         raise NotImplementedError("eigenvalues with algorithm=%r over %r are not available in sagebrush yet" % (algorithm, M._base))
     if algorithm not in (None, "pari_charpoly", "flint", "mpmath"):
@@ -1860,12 +1863,14 @@ def _generic_eigenvalues(M, extend=True, algorithm=None):
     if M.is_square() and M.nrows() == 0:
         return []
     wide, E = _exponents(M._rows, cx) if M.is_square() else (False, 0)
-    if M.is_square() and (cx or wide):
+    if M.is_square() and (cx or wide or mp):
         # (and over CC and ComplexField(p): LAPACK's complex eigenvalues aren't in sagebrush's numpy)
         n = M.nrows()
-        what = "the eigenvalues of a %d x %d matrix %s" % (n, n, "over %r" % (M._base,) if cx else "whose entries span more than the doubles' range")
-        _spectrum_admit(_spectrum_work(n, _bit_bound(M._base, E)), what)
-        real, cplx = _sorted_spectrum(_exact_spectrum(M._rows, cx, _bit_bound(M._base, E), what))
+        what = "the eigenvalues of a %d x %d matrix %s" % (n, n, "over %r" % (M._base,) if cx or mp else "whose entries span more than the doubles' range")
+        b = _bit_bound(M._base, E)
+        base = _spectrum_work(n, b)
+        _spectrum_admit(base, what)
+        real, cplx = _sorted_spectrum(_exact_spectrum(M._rows, cx, b, what, base))
         return [C(x) for x in real] + [C(z) for z in cplx]
     np = _np()
     a, e = _scaled_array(M._rows, M._base)
@@ -1979,7 +1984,8 @@ def _generic_singular_values(M):
     scaled by a power of 2 (accurate to about eps times the largest; the
     square roots of A*A^H's eigenvalues in doubles were only to about
     sqrt(eps) times it), with a 0 for each row past the columns; or, when
-    A's entries span more than the doubles keep (_exponents), from the exact
+    A's entries span more than the doubles keep (_exponents) or the field
+    has more than 53 bits (the doubles would round them), from the exact
     characteristic polynomial of A*A^H formed in the field
     (_exact_spectrum), within the limit matrix.charpoly_work.  (Where
     PARI's roots are exact zeros for integral entries, the doubles give
@@ -1993,7 +1999,8 @@ def _generic_singular_values(M):
         return []
     cx = _is_complex_base(R)
     wide, E = _exponents(rows, cx)
-    if not wide:
+    # (over a field of more than 53 bits the doubles would round the entries: the exact route)
+    if not wide and int(R.precision()) <= 53:
         if not n:
             return [R64.zero()] * m
         a, e = _scaled_array(rows, R)
@@ -2003,19 +2010,30 @@ def _generic_singular_values(M):
         return [R64.zero()] * (m - len(w)) + w
     # (admitted from A's shape and exponents, before A*A^H is formed: its
     # entries have exponents at most 2 E + log2(n) + 1, at 64 bits)
-    what = "the singular values of a %d x %d matrix whose entries span more than the doubles' range" % (m, n)
-    bh = _bit_bound(_sa().RealField(64), 2 * E + n.bit_length() + 1)
-    _spectrum_admit(_square_work(m, n, cx) + _spectrum_work(m, bh), what)
+    what = "the singular values of a %d x %d matrix %s" % (m, n, "whose entries span more than the doubles' range" if wide else "over %r" % (R,))
+    bh = _square_bits(R, cx, E, n)
+    base = _square_work(m, n, R, cx) + _spectrum_work(m, bh)
+    _spectrum_admit(base, what)
     _sage_ffmat._admit_size(R, m, m)  # (A*A^H's size before it is built)
-    w = [R64(z.real()) for z in _exact_spectrum(_hermitian_square(rows, R, cx), cx, bh, what)]
+    w = [R64(z.real()) for z in _exact_spectrum(_hermitian_square(rows, R, cx), cx, bh, what, base)]
     return [max(x, R64.zero()).sqrt() for x in sorted(w)]
 
 
-def _square_work(m, n, cx):
+def _square_work(m, n, R, cx):
     """The work of reading A's m n entries exactly and of _hermitian_square:
-    m^2 n products in the field (4 real ones for a complex field), each
-    about 64 units of _spectrum_work (bench/sage-charpoly-work)."""
-    return 64 * (4 if cx else 1) * (m * m * n + m * n)
+    m^2 n products in the field at its precision p (4 real ones for a
+    complex field), each about 64 (1 + p / 64)^2 units of _spectrum_work
+    (bench/sage-charpoly-work)."""
+    w = 1 + int(R.precision()) // 64
+    return 64 * w * w * (4 if cx else 1) * (m * m * n + m * n)
+
+
+def _square_bits(R, cx, E, n):
+    """An upper bound on the bits of A*A^H's exact entries from
+    _hermitian_square, for A's entries' binary exponents at most E in size:
+    exponents at most 2 E + log2(n) + 1, at R's precision (at 64 bits over
+    a complex field, whose parts are rounded to ComplexField(64))."""
+    return _bit_bound(_sa().RealField(max(64, int(R.precision())) if not cx else 64), 2 * E + n.bit_length() + 1)
 
 
 def _hermitian_square(rows, R, cx):
@@ -2427,6 +2445,6 @@ NUMERIC = {
 }
 
 # methods that answer (as Sage) over RealField(p) and ComplexField(p) of any precision
-_ANY_PRECISION = frozenset(["QR", "LU", "norm"])
+_ANY_PRECISION = frozenset(["QR", "LU", "norm", "eigenvalues", "singular_values"])
 # methods only RDF and CDF matrices have in Sage
 _DOUBLE_ONLY = frozenset(["condition"])

@@ -24,10 +24,14 @@ def entries(rng, count, E, F):
     out = []
     for i in range(count):
         k = -E // 2 if i == 0 else (E // 2 if i == 1 else rng.randint(-E // 2, E // 2))
-        x = RR(rng.uniform(0.5, 1)) * RR(2) ** k * rng.choice([-1, 1])
         if F is CC:
+            x = RR(rng.uniform(0.5, 1)) * RR(2) ** k * rng.choice([-1, 1])
             y = RR(rng.uniform(0.5, 1)) * RR(2) ** rng.randint(-E // 2, E // 2)
             x = CC(x, y)
+        else:
+            # (a full mantissa at F's precision)
+            p = int(F.precision())
+            x = (F(rng.getrandbits(p) | (1 << (p - 1))) / F(2) ** p) * F(2) ** k * rng.choice([-1, 1])
         out.append(x)
     rng.shuffle(out)
     return out
@@ -51,13 +55,13 @@ def case(kind, F, m, n, E, seed):
         t = time.time()
         A.eigenvalues()
     else:
-        bh = S._bit_bound(RealField(64), 2 * e + n.bit_length() + 1)
-        units = S._square_work(m, n, cx) + S._spectrum_work(m, bh)
+        bh = S._square_bits(F, cx, e, n)
+        units = S._square_work(m, n, F, cx) + S._spectrum_work(m, bh)
         t = time.time()
         A.singular_values()
     dt = time.time() - t
-    exact = wide or (cx and kind.startswith("eig"))
-    print(json.dumps({"kind": kind, "field": "CC" if cx else "RR", "m": m, "n": n, "E": E, "exact_route": exact,
+    exact = wide or (cx and kind.startswith("eig")) or F.precision() > 53
+    print(json.dumps({"kind": kind, "field": "CC" if cx else ("RR" if F is RR else "R%d" % F.precision()), "m": m, "n": n, "E": E, "exact_route": exact,
                       "units": units, "seconds": round(dt, 4), "us_per_unit": round(dt / units * 1e6, 4)}))
     sys.stdout.flush()
 
@@ -75,6 +79,9 @@ GROUPS = {
     "svd-rr-6": [("svd", RR, 6, n, 600) for n in (6, 64)],
     "svd-cc": [("svd", CC, m, n, E) for m in (1, 2, 3) for n in (1, 64, 1024) for E in (600, 1200)],
     "svd-cc-4": [("svd", CC, 4, n, 600) for n in (4, 64)],
+    # RealField(p) precision decades (more than 53 bits: always the exact route)
+    "eig-prec": [("eig", RealField(p), k, k, E) for p in (100, 500, 2000, 10000) for k in (3, 6) for E in (8, 600)],
+    "svd-prec": [("svd", RealField(p), m, n, E) for p in (53, 100, 500, 2000, 10000) for m in (2, 4) for n in (4, 64) for E in (8, 600)],
 }
 
 # (a warm-up call first: the first one's imports aren't the route's work)
