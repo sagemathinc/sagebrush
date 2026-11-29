@@ -119,7 +119,7 @@ const RANGE: Record<string, [number, number]> = Obj.table({
 // Python type objects that name dtypes (float -> float64, np.float64 -> float64, ...).
 const typeDtypes = new Map<any, DType>();
 
-export function toDtype(x: any, dflt: DType | null = null): DType {
+export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false): DType {
   if (x === null || x === undefined) {
     if (dflt) return dflt;
     return D.float64;
@@ -127,11 +127,15 @@ export function toDtype(x: any, dflt: DType | null = null): DType {
   if (x instanceof DType) return x;
   if (x instanceof NDArray) return x.dt;
   if (typeof x === "string") {
-    const s = x.replace(/^[<>=|]/, "");
-    const n = ALIASES[s];
+    // (one byte-order character, and only before a type code ('<i4', '>f8', '|b1', '=?'): never before a name
+    // ('<int32') or another order character ('><i4'), which NumPy doesn't understand)
+    const ordered = /^[<>=|]/.test(x);
+    const s = ordered ? x.slice(1) : x;
+    const n = ordered && !/^[A-Za-z?]\d*$/.test(s) ? undefined : ALIASES[s];
     // (byte order: Sagebrush's arrays are native, little-endian; an explicit big-endian order on a multi-byte type is
-    // refused, never ignored, where an array would claim it (np.frombuffer reads big-endian data into a native array))
-    if (n && x.startsWith(">") && D[n] && D[n].itemsize > 1) raise(T.NotImplementedError, `non-native byte order dtype '${x}' is not supported yet`);
+    // refused, never ignored, where an array would claim it (np.frombuffer, bigEndianOk, reads big-endian data into a
+    // native array))
+    if (n && !bigEndianOk && x.startsWith(">") && D[n] && D[n].itemsize > 1) raise(T.NotImplementedError, `non-native byte order dtype '${x}' is not supported yet`);
     if (n === "float16") refuseF16(`dtype '${x}'`);
     // (NumPy's longdouble is x87 extended precision, 80 bits: not float64)
     if (n === "longdouble" || n === "clongdouble") return raise(T.NotImplementedError, `dtype '${x}': ${n} (extended precision) is not supported yet`) as never;
@@ -301,13 +305,28 @@ export const ARRAY_LIMITS = { elements: 2 ** 32, bytes: 2 ** 32 };
 // Magma: code uses the memory the computer has, the operating system the limit; the largest safe
 // integer rather than Infinity, since the admission counts in BigInt)
 if (nativeHost()) ARRAY_LIMITS.bytes = Number.MAX_SAFE_INTEGER;
+// NumPy's limit on an array's size (PyArray_NewFromDescr's): itemsize times the product of the nonzero dimensions past
+// the largest intp, so a shape with a zero dimension can still be too big, as NumPy's
+const INTP_MAX = 2n ** 63n - 1n;
+// (its one loop over the dimensions, first to last, a zero skipped: a negative one refused where it is met, and the
+// running product past intp where it is met, so (2**40, 2**40, -1) is too big and (2**62, -1) negative, as NumPy's)
+function arrayTooBig(shape: readonly (number | bigint)[], itemsize: number): void {
+  let bytes = BigInt(itemsize);
+  for (const d0 of shape) {
+    const d = BigInt(d0);
+    if (d === 0n) continue;
+    if (d < 0n) raise(T.ValueError, "negative dimensions are not allowed");
+    bytes *= d;
+    if (bytes > INTP_MAX) raise(T.ValueError, "array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.");
+  }
+}
 export function admitArray(shape: readonly (number | bigint)[], dt: DType, scratch = 0): void {
-  // (NumPy's limit of 64 dimensions first, before any storage is asked for)
+  // (NumPy's limit of 64 dimensions first, before any storage is asked for; then its dimensions' loop, arrayTooBig)
   if (shape.length > MAX_DIMS) tooManyDims(shape.length);
+  arrayTooBig(shape, dt.itemsize);
   let n = 1n;
   for (const d of shape) n *= typeof d === "bigint" ? d : BigInt(d);
   const bytes = n * BigInt(dt.itemsize);
-  if (bytes > 2n ** 63n - 1n) raise(T.ValueError, "array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.");
   if (n > BigInt(ARRAY_LIMITS.elements) || bytes + BigInt(scratch) > BigInt(ARRAY_LIMITS.bytes)) {
     const dims = shape.map((d) => String(typeof d === "bigint" ? d : BigInt(d)));
     raise(T.MemoryError, `Unable to allocate ${sizeString(bytes)} for an array with shape (${dims.join(", ")}${dims.length === 1 ? "," : ""}) and data type ${dt.name}`);
@@ -567,7 +586,9 @@ function broadcastShapes(...shapes: number[][]): number[] {
   }
   return out;
 }
-const shapeStr = (s: number[]) => (s.length === 1 ? `(${s[0]},)` : `(${s.join(",")})`);
+// (a dimension as its exact integer: a double past 2**53 printed by BigInt, never as "4611686018427388000")
+const dimStr = (d: number | bigint) => BigInt(d).toString();
+const shapeStr = (s: readonly (number | bigint)[]) => (s.length === 1 ? `(${dimStr(s[0])},)` : `(${s.map(dimStr).join(",")})`);
 
 // A contiguous copy in C order (or `a` itself when it already is one).
 export function ascontig(a: NDArray): NDArray {
@@ -1218,18 +1239,40 @@ function pyScalarOf(dt: DType, data: any, p: number): any {
   return ctor ? Obj.callObj(ctor, [v]) : v;
 }
 const intOf = (x: number) => (Number.isSafeInteger(x) ? x : O.normBig(BigInt(x)));
-// (NumPy's limits on any array, a view included)
-function tooBig(shape: number[], itemsize: number): void {
-  // (its iterator's limit first: the running product of the dimensions, first to last, past the largest intp before a
-  // zero dimension makes it 0; then the array's: itemsize times the product of the nonzero dimensions, as NumPy's)
-  const MAX = 2n ** 63n - 1n;
-  let run = 1n, bytes = BigInt(itemsize);
+// (NumPy's limits on a view (broadcast_to's): its iterator's first, the running product of the dimensions, first to
+// last, past the largest intp before a zero dimension makes it 0; then the array's, arrayTooBig. Exact, in BigInt)
+function tooBig(shape: readonly (number | bigint)[], itemsize: number): void {
+  let run = 1n;
   for (const d of shape) {
     run *= BigInt(d);
-    if (run > MAX) raise(T.ValueError, "iterator is too large");
+    if (run > INTP_MAX) raise(T.ValueError, "iterator is too large");
   }
-  for (const d of shape) if (d !== 0) bytes *= BigInt(d);
-  if (bytes > MAX) raise(T.ValueError, "array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.");
+  arrayTooBig(shape, itemsize);
+}
+// (an integer argument exactly: a Python int as BigInt, never rounded through a double)
+function intBig(x: any): bigint {
+  const v = Obj.unbox(x);
+  return typeof v === "bigint" ? v : BigInt(intNum(x));
+}
+// A shape argument's dimensions exactly, as NumPy's PyArray_IntpConverter reads them: more than 64 refused first, then
+// each past intp ("Maximum allowed dimension exceeded"), in order
+function shapeBig(s: any): bigint[] {
+  const xs: any[] = Array.isArray(s) ? s : s instanceof NDArray ? tolist(ravel(s)) : [s];
+  if (xs.length > MAX_DIMS) tooManyDims(xs.length);
+  return xs.map((x) => {
+    const b = intBig(x);
+    if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.ValueError, "Maximum allowed dimension exceeded");
+    return b;
+  });
+}
+// Exact dimensions as a shape of doubles, the shapes Sagebrush's arrays keep: one a double doesn't hold exactly (past
+// 2**53, 2**53 + 1 say) is refused, never rounded, after NumPy's own checks on the exact values have passed
+function shapeNums(dims: readonly bigint[]): number[] {
+  return dims.map((d) => {
+    const n = Number(d);
+    if (BigInt(n) !== d) raise(T.NotImplementedError, `the dimension ${d} is past 2**53 and not a double's integer: exact 64-bit dimensions are not supported yet (the int64 storage project, #2637)`);
+    return n;
+  });
 }
 // (the product of shape and a factor as a Python int, exact: by BigInt where the double product leaves the safe integers)
 function exactCount(shape: number[], factor: number): any {
@@ -1562,13 +1605,13 @@ function reshape(a: NDArray, shape: number[]): NDArray {
 // the same shape is a view; one unknown (negative) dimension is solved; then a view where the strides allow it
 // in the order asked for ('C' or 'F'; _attempt_nocopy_reshape), else a copy in that order. copy: 0 when needed,
 // 1 always, 2 never (NumPy's error). (The runtime's own reshape, above, keeps giving C-contiguous results.)
-function npShapeStr(vals: number[]): string {
+function npShapeStr(vals: readonly (number | bigint)[]): string {
   // (NumPy's convert_shape_to_string: leading unknown dimensions dropped, later ones named newaxis)
   let i = 0;
   while (i < vals.length && vals[i] < 0) i++;
   if (i === vals.length) return "()";
-  let s = `(${vals[i++]}`;
-  for (; i < vals.length; i++) s += vals[i] < 0 ? ",newaxis" : `,${vals[i]}`;
+  let s = `(${dimStr(vals[i++])}`;
+  for (; i < vals.length; i++) s += vals[i] < 0 ? ",newaxis" : `,${dimStr(vals[i])}`;
   return s + (vals.length === 1 ? ",)" : ")");
 }
 function nocopyStrides(a: NDArray, dims: number[], f: boolean): number[] | null {
@@ -1604,6 +1647,34 @@ function nocopyStrides(a: NDArray, dims: number[], f: boolean): number[] | null 
   if (f && ni >= 1) last *= dims[ni - 1];
   for (let nk = ni; nk < dims.length; nk++) ns[nk] = last;
   return ns;
+}
+// NumPy's checks on a reshape's exact dimensions, in its order (PyArray_Newshape and _fix_unknown_dimension): the
+// same shape passes; the known dimensions' running product past intp is a mismatch, as is a size they don't make; a
+// second unknown dimension is refused where it is met; then the new array's size limit. Only then is a dimension a
+// double doesn't hold refused (shapeNums)
+function reshapeCheck(shape: readonly number[], itemsize: number, dims: readonly bigint[]): number[] {
+  if (dims.length === shape.length && dims.every((d, i) => d === BigInt(shape[i]))) return shape.slice();
+  let n = 1n;
+  for (const d of shape) n *= BigInt(d);
+  const mismatch = () => raise(T.ValueError, `cannot reshape array of size ${n} into shape ${npShapeStr(dims)}`);
+  const out = dims.slice();
+  let unknown = -1, known = 1n;
+  for (let i = 0; i < dims.length; i++) {
+    if (dims[i] < 0n) {
+      if (unknown >= 0) raise(T.ValueError, "can only specify one unknown dimension");
+      unknown = i;
+    } else {
+      known *= dims[i];
+      if (known > INTP_MAX) mismatch();
+    }
+  }
+  if (unknown >= 0) {
+    if (known === 0n || n % known !== 0n) mismatch();
+    out[unknown] = n / known;
+  } else if (known !== n) mismatch();
+  arrayTooBig(out, itemsize);
+  shapeNums(out);
+  return shapeNums(dims);
 }
 function reshapeNp(a: NDArray, shape: number[], order: string, copyMode: number, copyC: (x: NDArray) => NDArray = (x) => copy(x)): NDArray {
   const f = order === "F";
@@ -5179,11 +5250,11 @@ newBuiltinModule("_numpy", (m) => {
   for (const k of Object.keys(D)) m["dtype_" + k] = D[k];
 
   // ndarray
-  const A = Ty.builtinTypeFor("ndarray", NDArray, "numpy", (shape: any, dtype: any = null) => empty(shapeArg(shape), toDtype(dtype ?? null)));
+  const A = Ty.builtinTypeFor("ndarray", NDArray, "numpy", (shape: any, dtype: any = null) => emptyOf(shapeBig(shape), toDtype(dtype ?? null)));
   const M = (name: string, f: any, s: Obj.Signature | null = null) => Ty.method(A, name, f, s);
   Ty.bindClass(StrArray, A);
   Ty.bindClass(ObjArray, A);
-  Ty.getset(A, "shape", (a: NDArray) => tuple(a.shape.slice()), (a: NDArray, v: any) => {
+  Ty.getset(A, "shape", (a: NDArray) => tuple(a.shape.map(intOf)), (a: NDArray, v: any) => {
     const r: any = isS(a) ? strReshape(a, shapeArg(v)) : isO(a) ? objReshape(a, shapeArg(v)) : reshape(a, shapeArg(v));
     if (r.data !== a.data) raise(T.AttributeError, "Incompatible shape for in-place modification. Use `.reshape()` to make a copy with the desired shape.");
     a.shape = r.shape;
@@ -5283,7 +5354,7 @@ newBuiltinModule("_numpy", (m) => {
     return c;
   });
   Ty.getset(A, "__array_priority__", () => 0);
-  M("__len__", (a: NDArray) => (a.ndim === 0 ? raise(T.TypeError, "len() of unsized object") : a.shape[0]));
+  M("__len__", (a: NDArray) => (a.ndim === 0 ? raise(T.TypeError, "len() of unsized object") : intOf(a.shape[0])));
   M("__getitem__", (a: NDArray, k: any) => (isS(a) ? strGetitem(a, k) : isO(a) ? objGetitem(a, k) : getitem(a, k)));
   M("__setitem__", (a: NDArray, k: any, v: any) => (isS(a) ? strSetitem(a, k, v) : isO(a) ? objSetitem(a, k, v) : setitem(a, k, v), null));
   M("__iter__", (a: NDArray) => {
@@ -5406,7 +5477,7 @@ newBuiltinModule("_numpy", (m) => {
   M("reshape", (a: NDArray, ...s: any[]) => rs(a, shapeArg(s.length === 1 ? s[0] : tuple(s))));
   M("ravel", (a: NDArray) => rs(a, [a.size]));
   M("flatten", (a: NDArray) => cp(rs(a, [a.size])));
-  M("transpose", (a: NDArray, ...axes: any[]) => tr(a, axes.length === 0 || (axes.length === 1 && axes[0] === null) ? null : shapeArg(axes.length === 1 ? axes[0] : tuple(axes))));
+  M("transpose", (a: NDArray, ...axes: any[]) => tr(a, axes.length === 0 || (axes.length === 1 && axes[0] === null) ? null : permArg(axes.length === 1 ? axes[0] : tuple(axes))));
   M("swapaxes", (a: NDArray, x: any, y: any) => {
     const order = a.shape.map((_, i) => i);
     const i = normAxis(Number(x), a.ndim, "axis1"), j = normAxis(Number(y), a.ndim, "axis2");
@@ -5422,10 +5493,19 @@ newBuiltinModule("_numpy", (m) => {
   });
   m.ndarray = A;
 
-  const shapeArg = (s: any): number[] => {
+  // (transpose's axes, as JS numbers)
+  const permArg = (s: any): number[] => {
     if (Array.isArray(s)) return s.map((x: any) => intNum(x));
     if (s instanceof NDArray) return tolist(ravel(s)).map((x: any) => intNum(x));
     return [intNum(s)];
+  };
+  // (a shape: NumPy's checks on its exact dimensions, then a shape of doubles, one a double doesn't hold refused)
+  const shapeArg = (s: any): number[] => shapeNums(shapeBig(s));
+  // (a new array of a shape's exact dimensions: NumPy's checks, negative dimensions, its size limit and the memory
+  // admission, on the exact values first; only then a dimension a double doesn't hold is refused)
+  const emptyOf = (dims: bigint[], dt: DType): NDArray => {
+    admitArray(dims, dt);
+    return empty(shapeNums(dims), dt);
   };
   const conj = (a: NDArray) => {
     if (!a.dt.cplx) return copy(a);
@@ -5459,18 +5539,18 @@ newBuiltinModule("_numpy", (m) => {
     // (an object array's elements start as None, as NumPy's)
     if (objSpec(dtype)) return objEmpty(shapeArg(shape));
     const sd = strSpec(dtype);
-    return sd !== null ? strFull(shapeArg(shape), "", sd.n ? sd : strDtype(1)) : empty(shapeArg(shape), toDtype(dtype));
+    return sd !== null ? strFull(shapeArg(shape), "", sd.n ? sd : strDtype(1)) : emptyOf(shapeBig(shape), toDtype(dtype));
   });
   fn("zeros", (shape: any, dtype: any = null) => {
     if (objSpec(dtype)) return objFull(shapeArg(shape), 0);
     const sd = strSpec(dtype);
-    return sd !== null ? strFull(shapeArg(shape), "", sd.n ? sd : strDtype(1)) : empty(shapeArg(shape), toDtype(dtype));
+    return sd !== null ? strFull(shapeArg(shape), "", sd.n ? sd : strDtype(1)) : emptyOf(shapeBig(shape), toDtype(dtype));
   });
   fn("ones", (shape: any, dtype: any = null) => {
     if (objSpec(dtype)) return objFull(shapeArg(shape), 1);
     const sd = strSpec(dtype);
     if (sd !== null) return strFull(shapeArg(shape), "1", sd.n ? sd : strDtype(1));
-    const a = empty(shapeArg(shape), toDtype(dtype));
+    const a = emptyOf(shapeBig(shape), toDtype(dtype));
     if (a.dt.cplx) for (let k = 0; k < a.size; k++) a.data[2 * k] = 1;
     else a.data.fill(1);
     return a;
@@ -5488,21 +5568,21 @@ newBuiltinModule("_numpy", (m) => {
     if (sd !== null || (dtype === null && strArg(value))) return strFull(shapeArg(shape), value, sd);
     if (strArg(value)) {
       // (strings into a numeric dtype: parsed, as NumPy's np.full(2, '5', dtype=int))
-      const a = empty(shapeArg(shape), toDtype(dtype));
+      const a = emptyOf(shapeBig(shape), toDtype(dtype));
       assign(a, strFromPy(value, dtype) as NDArray);
       return a;
     }
     // (a Python value into int64/uint64 converted once, by the admission; a float one cast, as NumPy's copyto
     // (casting='unsafe') casts it, #2149)
     if (dtype !== null && ((isWide(toDtype(dtype)) && !(value instanceof NDArray) && !isPyFloat(value)) || noneInto(toDtype(dtype), value))) {
-      const a = empty(shapeArg(shape), toDtype(dtype));
+      const a = emptyOf(shapeBig(shape), toDtype(dtype));
       assign(a, fromPy(value, a.dt));
       return a;
     }
     const v = operand(value);
     // (a Python int discovered as an array's element is: uint64 past int64, #2031)
     const dt = dtype !== null ? toDtype(dtype) : v.weak ? pyIntDtype(v.weak) : v.arr.dt;
-    const a = empty(shapeArg(shape), dt);
+    const a = emptyOf(shapeBig(shape), dt);
     assign(a, isWide(dt) && !(value instanceof NDArray) && !isPyFloat(value) ? fromPy(value, dt) : v.arr);
     return a;
   });
@@ -5712,31 +5792,49 @@ newBuiltinModule("_numpy", (m) => {
   fn("cumprod", (a: any, axis: any = null, dtype: any = null) => cumulative(asarray(a), opt(axis), true, opt(dtype)));
   fn("reshape", (a: any, shape: any, order: any = "C", copyMode: any = 0) => {
     const o = String(order), c = Number(copyMode);
-    if (a instanceof StrArray) return strView(reshapeNp(N(a), shapeArg(shape), o, c, (x) => N(strCopy(strView(x)))));
-    if (a instanceof ObjArray) return objView(reshapeNp(NO(a), shapeArg(shape), o, c, (x) => NO(objCopy(objView(x)))));
-    return reshapeNp(asarray(a), shapeArg(shape), o, c);
+    const dims = shapeBig(shape);
+    if (a instanceof StrArray) return strView(reshapeNp(N(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => N(strCopy(strView(x)))));
+    if (a instanceof ObjArray) return objView(reshapeNp(NO(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => NO(objCopy(objView(x)))));
+    const x = asarray(a);
+    return reshapeNp(x, reshapeCheck(x.shape, x.dt.itemsize, dims), o, c);
   });
-  fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : shapeArg(axes)));
+  fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : permArg(axes)));
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
   fn("copy", (a: any) => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) : copy(asarray(a))));
   // raw bytes in and out (little-endian, or '>' dtypes byte-swapped)
   fn("frombuffer", (buffer: any, dtype: any = null, count: any = -1, offset: any = 0) => {
     const spec = typeof dtype === "string" ? dtype : null;
-    const big = spec !== null && spec.startsWith(">");
     // (big-endian data read into a native array: its dtype and tobytes are native, a documented deviation from NumPy,
-    // whose result keeps the '>' order)
-    const dt = toDtype(big ? spec!.slice(1) : dtype, D.float64);
+    // whose result keeps the '>' order. The whole string is read as a dtype, so only a valid one is: '><i4' is not
+    // understood, as NumPy's)
+    const dt = toDtype(dtype, D.float64, true);
+    const big = spec !== null && spec.startsWith(">");
+    // (count and offset as C ssize_t, then NumPy's PyArray_FromBuffer checks in its order, exactly: the offset within
+    // the buffer, then the count, its count * itemsize C's, wrapping past intp, before the array's own limit)
+    const ssize = (v: any): bigint => {
+      const b = intBig(v);
+      if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.OverflowError, "Python int too large to convert to C ssize_t");
+      return b;
+    };
+    const cnt = ssize(count), offB = ssize(offset);
     const raw0 = O.bufferOf(buffer);
     if (raw0 === undefined) raise(T.TypeError, "a bytes-like object is required");
     const raw = raw0!;
-    const off = Number(offset);
+    const ts = BigInt(raw.length);
+    if (offB < 0n || offB > ts) raise(T.ValueError, `offset must be non-negative and no greater than buffer length (${raw.length})`);
+    const off = Number(offB);
     const isz = dt.itemsize;
-    let n = Number(count);
-    if (n < 0) {
+    let n: number;
+    if (cnt < 0n) {
       if ((raw.length - off) % isz) raise(T.ValueError, "buffer size must be a multiple of element size");
       n = (raw.length - off) / isz;
+    } else {
+      // (the wrapped product equals the exact one up to intp: past it, an array too big, unless the wrap is larger
+      // than the buffer)
+      if (ts - offB < BigInt.asIntN(64, cnt * BigInt(isz))) raise(T.ValueError, "buffer is smaller than requested size");
+      if (cnt * BigInt(isz) > INTP_MAX) raise(T.ValueError, "array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.");
+      n = Number(cnt);
     }
-    if (off + n * isz > raw.length) raise(T.ValueError, "buffer is smaller than requested size");
     // (admitted before anything is allocated, as every array: daybreak2's
     // LIMIT-PR55-2; int64 and uint64 in one allocation, the output, read
     // from the buffer in place, each value kept only if a double holds it
@@ -5805,14 +5903,19 @@ newBuiltinModule("_numpy", (m) => {
     return concat(arrs, intNum(axis));
   });
   fn("broadcast_to", (a: any, shape: any) => {
+    // (NumPy's limits on the exact dimensions, with the dtype's own itemsize (a str array's 4 bytes a character),
+    // before a dimension a double doesn't hold is refused)
     if (a instanceof StrArray) {
-      const sh = shapeArg(shape);
+      const big = shapeBig(shape);
+      tooBig(big, a.dt.itemsize);
+      const sh = shapeNums(big);
       const v = new StrArray(a.dt, a.data, sh, bstrides(N(a), sh), a.offset, a.base ?? a);
       v.ro = true;
       return v;
     }
-    const x = asarray(a), sh = shapeArg(shape);
-    tooBig(sh, x.dt.itemsize);
+    const x = asarray(a), big = shapeBig(shape);
+    tooBig(big, x.dt.itemsize);
+    const sh = shapeNums(big);
     // read-only, as in NumPy: a write would change every repeated element
     const v = new NDArray(x.dt, x.data, sh, bstrides(x, sh), x.offset, x.base ?? x);
     v.ro = true;

@@ -30,3 +30,90 @@ for shape in ((2**62, 2, 0), (0, 2**62, 4), (0, 2**61, 3), (2**62, 0, 4), (2**62
             print(shape, dt, b.size, b.nbytes)
         except ValueError as e:
             print(shape, dt, "ValueError", e)
+
+
+def show(label, f):
+    try:
+        r = f()
+        if isinstance(r, tuple):
+            print(label, "->", r)
+        else:
+            print(label, "->", r.shape if r.ndim < 5 else r.ndim, r.size, r.nbytes, type(r.size).__name__)
+    except (ValueError, TypeError, OverflowError, MemoryError) as e:
+        print(label, type(e).__name__, e)
+
+
+# np.frombuffer reads one byte-order character, only before a type code: '><i4', '>>i4', '|>i4', '<int32' and the
+# like are not understood (TypeError), as NumPy's
+data = bytes.fromhex("0000000100000002")
+prefixes = ("", ">", "<", "=", "|", "!", "><", ">>", "<>", "|>", ">|", "=>", ">=", "<<", "||", "==", "<=", "|<", " >", "> ",
+            "^", "@", "@>", ">!", "!>", ">>>")
+for pre in prefixes:
+    for base in ("i4", "u1", "i1", "b1", "f8", "u2", "int32", "float64", "xx", "?", "B", "c8", "i8", "u8", "f4", "bool", "d",
+                 "D", "F", "f", "l", "q", "u4", "i2", "c16"):
+        show(("frombuffer", pre + base), lambda: np.frombuffer(data, pre + base))
+        try:
+            print(np.frombuffer(data, pre + base).tolist())
+        except (TypeError, ValueError):
+            pass
+    for base in ("u1", "b1", "?", "B", "int32", "i4", "f8", "int8"):
+        if pre != ">" or base in ("u1", "b1", "?", "B", "int8"):
+            show(("array", pre + base), lambda: np.array([1, 2], dtype=pre + base))
+
+# np.frombuffer's count and offset as NumPy's: C ssize_t, the offset within the buffer, then count * itemsize (C's,
+# wrapping past intp) against the buffer, then the array's own limit
+for c in (-1, -2, 0, 8, 9, 2**53 + 1, 2**61 + 1, 2**61 + 2, 2**62, 2**63 - 1, 2**63, -2**63, -2**63 - 1):
+    for dt in ("int8", "int16", "float64"):
+        show(("frombuffer count", c, dt), lambda: np.frombuffer(b"\0" * 8, dt, count=c))
+for off in (-1, 0, 8, 9, 2**53 + 1, 2**63, -2**63 - 1):
+    show(("frombuffer offset", off), lambda: np.frombuffer(b"\0" * 8, "int8", offset=off))
+
+# a view's size limit with the dtype's real itemsize: a str array's 4 bytes a character, so (2**31, 2**31) of 'U1' is
+# too big; the nonzero dimensions count, a zero one too
+for dt in ("U1", "U3", "int8", "float64"):
+    z = np.array("a", dtype=dt) if dt[0] == "U" else np.zeros((), dt)
+    for shape in ((2**31, 2**31), (0, 2**31, 2**31), (2**31, 2**31, 0), (2**62,), (2**61,), (2**60,), (0, 2**62), (2**62, 0),
+                  (2**61, 0, 2), (2**30, 2**30, 0, 4)):
+        show((dt, shape), lambda: np.broadcast_to(z, shape))
+
+# sizes exact past 2**53 where a double holds each dimension (2**53 + 2, 2**62 + 2**10), and NumPy's checks in its
+# order: more than 64 dimensions, then a negative one (broadcast_to's own check comes first), then one past intp, then
+# the iterator's limit, then the array's
+i8 = np.zeros((), "int8")
+for shape in ((2**53 + 2,), (3, 2**53 + 2), (2**62 + 2**10,), (2**62 + 2**10, 1), (2**63,), (2**64,), (2**32, 2**32),
+              (2**32, 2**32) + (1,) * 63, (2**32, 2**32) + (1,) * 62, (1,) * 65, (-1,) + (1,) * 65, (-1, 2**63), (2**63, -1),
+              (2**40, 2**40, -1), (0,) + (1,) * 64, (2**33, 2**33, 0), (2**62, 2, 0), (2**62, 1), (3, 2**62), (-2**63 - 1,)):
+    show(("broadcast_to", shape), lambda: np.broadcast_to(i8, shape))
+z3 = np.zeros(3)
+for shape in ((2,) + (1,) * 64, (2**63,), (2**63, 4), (2**63, 3)):
+    show(("broadcast_to (3,)", shape), lambda: np.broadcast_to(z3, shape))
+for shape in ((2**32, 2**32) + (1,) * 63, (1,) * 65, (-1,) + (1,) * 65, (-1, 2**63), (2**63, -1), (2**40, 2**40, -1),
+              (2**62, 2, 0), (0, 2**62, 4), (2**63 - 1,), (2**63,), (2**62, 2), (2**61, 2, 0), (2**60, 2**4, 0), (2**61, 0, 4),
+              (-1,), (3, -2), (2**62, -1), (-1, 2**62, 4), (2**53 + 1,), (2**53 + 1, 2**20), (2**63,) + (1,) * 64, (-2**63 - 1,),
+              (-2**63,)):
+    for f in ("empty", "zeros", "ones"):
+        show((f, shape), lambda: getattr(np, f)(shape, "int8"))
+    show(("full", shape), lambda: np.full(shape, 1, "int16"))
+    show(("reshape", shape), lambda: np.zeros(0, "int8").reshape(shape))
+    # (a view NumPy makes whose dimension a double doesn't hold, (2**63 - 1,) or (2**53 + 1,), Sagebrush refuses:
+    # test/numpy-byteorder.test.ts)
+    if shape not in ((2**63 - 1,), (2**53 + 1,)):
+        show(("broadcast_arrays", shape), lambda: np.broadcast_arrays(i8, np.broadcast_to(i8, shape))[0])
+for a in (np.zeros(0, "int8"), np.zeros(1, "int8"), np.zeros(6, "int8"), np.zeros(0, "float64")):
+    for shape in ((2**62, 4), (2**62, 4, 1), (2**63 - 1, 2**63 - 1), (2**32 + 1, 2**32 - 1), (-1, 2**62, 4), (2**62, 4, -1),
+                  (2**62, 2), (2**61, 0, 8), (0, 2**62, 4), (0, 2**61, 4), (-1, 0, 2**62, 4), (3, 2**64 + 2), (2**64 + 6,), (-1, -1),
+                  (-1, 2**62), (2**62, 4, -1, -1), (0, 2**62, 2), (0, -1, 2**62), (1,) * 65, (0, 2**63)):
+        show(("reshape", a.size, a.dtype.name, shape), lambda: a.reshape(shape))
+
+# np.broadcast_shapes as NumPy's: each shape read in turn (64 dimensions, intp, then negative), the mismatch, then
+# np.broadcast's limit on the result ("broadcast dimensions too large."), its dimensions exact
+for shapes in ([(2**62, 2)], [(2**62, 2, 0)], [(0, 2**62, 4)], [(2**63 - 1,)], [(2**63 - 1, 1), (1, 2)], [(2**62, 1), (1, 2)],
+               [(2**62, 1), (1, 2), (0, 1, 1)], [(-1,)], [(-1,) + (1,) * 65], [(1,) * 65, (-1,)], [(3,), (4,)], [(3,), (-1,)],
+               [(2**62, 2), (3,)], [(2**63,)], [(0, 2**62, 2, 2)], [(2**62, 2, 2, 0)], [(2**53 + 1,), (1,)],
+               [(2**53 + 1,), (2**53 + 1, 1)], [(2**53 + 1, 3)], [5, (2, 1)], [()]):
+    show(("broadcast_shapes", shapes), lambda: np.broadcast_shapes(*shapes))
+for z, shape, other in ((i8, (2**62, 1), np.zeros((1, 2))), (i8, (2**61, 1), np.zeros((1, 2))), (i8, (2**61, 1), np.zeros((1, 2), "int16")),
+                       (np.array("a"), (2**60, 1), np.zeros((1, 2), "int8")), (np.array("a"), (2**59, 1), np.zeros((1, 2), "int8"))):
+    show(("broadcast_arrays", str(z.dtype), str(other.dtype), shape), lambda: tuple(x.shape for x in np.broadcast_arrays(np.broadcast_to(z, shape), other)))
+b = np.broadcast_to(i8, (2**62, 1))
+print(len(b), b.shape, type(b.shape[0]).__name__, np.shape(b), b.size, b.nbytes)

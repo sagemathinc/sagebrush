@@ -38,3 +38,50 @@ print(np.load(f).tolist())
 `);
   assert.equal(out, "[1, 2, -2] int32 0100000002000000feffffff\n[1.5] [1]\n[1, 2, -2]\n");
 });
+
+// Sagebrush's shapes are doubles: a dimension a double doesn't hold exactly (2**53 + 1, 2**63 - 1) is refused, never
+// rounded (NumPy makes these views, of size 9007199254740993 or 9223372036854775807), once NumPy's own checks on the
+// exact values have passed: a shape NumPy refuses gets NumPy's error, not the refusal. Exact 64-bit dimensions wait on
+// the int64 storage project (#2637).
+test("a dimension a double doesn't hold is refused after NumPy's checks, never rounded", () => {
+  const out = py(`
+import numpy as np
+i8 = np.zeros((), 'int8')
+for f in (lambda: np.broadcast_to(i8, (2**53 + 1,)), lambda: np.broadcast_to(i8, (2**63 - 1,)),
+          lambda: np.broadcast_to(i8, (2**63 - 1, 1)), lambda: np.broadcast_to(i8, (2**53 + 1, 0)),
+          lambda: np.broadcast_to(np.zeros((), 'float64'), (2**53 + 1,)), lambda: np.broadcast_to(np.zeros((), 'int16'), (2**62 - 1,)),
+          lambda: np.empty((2**53 + 1, 0), 'int8'), lambda: np.zeros(0, 'int8').reshape((2**53 + 1, 0)),
+          lambda: np.broadcast_arrays(np.broadcast_to(i8, (2**53 + 1, 1)), np.zeros((1, 1)))):
+    try:
+        print("made", f())
+    except NotImplementedError as e:
+        print("NotImplementedError", str(e).split(" is ")[0])
+# (NumPy's errors where NumPy refuses, the exact values checked first)
+for f in (lambda: np.broadcast_to(i8, (2**53 + 1, 2**20)), lambda: np.broadcast_to(np.zeros((), 'int16'), (2**62 + 1,)),
+          lambda: np.empty((2**53 + 1,), 'int8'), lambda: np.zeros(0, 'int8').reshape((2**53 + 1,)), lambda: np.broadcast_to(i8, (2**63,))):
+    try:
+        f()
+    except (ValueError, MemoryError) as e:
+        print(type(e).__name__, e)
+`);
+  const refused = ["9007199254740993", "9223372036854775807", "9223372036854775807", "9007199254740993", "9007199254740993", "4611686018427387903",
+    "9007199254740993", "9007199254740993", "9007199254740993"].map((d) => `NotImplementedError the dimension ${d}\n`).join("");
+  assert.equal(out, refused + [
+    "ValueError iterator is too large",
+    "ValueError array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.",
+    "MemoryError Unable to allocate 8.00 PiB for an array with shape (9007199254740993,) and data type int8",
+    "ValueError cannot reshape array of size 0 into shape (9007199254740993,)",
+    "ValueError Maximum allowed dimension exceeded",
+  ].map((s) => s + "\n").join(""));
+});
+
+test("the refusal names the int64 storage project", () => {
+  const out = py(`
+import numpy as np
+try:
+    np.broadcast_to(np.int8(1), (2**53 + 1,))
+except NotImplementedError as e:
+    print(e)
+`);
+  assert.equal(out, "the dimension 9007199254740993 is past 2**53 and not a double's integer: exact 64-bit dimensions are not supported yet (the int64 storage project, #2637)\n");
+});

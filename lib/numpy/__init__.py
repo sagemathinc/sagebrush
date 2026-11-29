@@ -2905,6 +2905,9 @@ def broadcast_to(array, shape, subok=False):
         raise ValueError("cannot broadcast a non-scalar to a scalar array")
     if _builtins.any(n < 0 for n in target):
         raise ValueError("all elements of broadcast shape must be non-negative")
+    # (the iterator's shape argument read as NumPy reads it: more than 64 dimensions, then one past intp, refused
+    # before the operand is matched against it)
+    _shape_dims(target)
     if a.ndim > len(target):
         raise ValueError("input operand has more dimensions than allowed by the axis remapping")
     for n, t in zip(a.shape[::-1], target[::-1]):
@@ -2919,15 +2922,31 @@ def broadcast_arrays(*args, subok=False):
     return [broadcast_to(a, shape) for a in args]
 
 
+def _shape_dims(shape):
+    # (a shape's dimensions as NumPy's PyArray_IntpConverter reads them: more than 64 refused first, then each in
+    # turn, an integer within intp)
+    if len(shape) > 64:
+        raise ValueError("maximum supported dimension for an ndarray is currently 64, found %d" % len(shape))
+    dims = tuple(_operator.index(n) for n in shape)
+    for n in dims:
+        if n > 9223372036854775807 or n < -9223372036854775808:
+            raise ValueError("Maximum allowed dimension exceeded")
+    return dims
+
+
 def broadcast_shapes(*args):
-    shapes = [_shape(s) for s in args]
-    # (NumPy makes an empty array of each shape first)
-    if _builtins.any(n < 0 for s in shapes for n in s):
-        raise ValueError("negative dimensions are not allowed")
+    # (NumPy makes an empty array of each shape first, in turn: its dimensions read, then any negative refused)
+    shapes = []
+    for s in args:
+        s = _shape_dims(_shape(s))
+        if _builtins.any(n < 0 for n in s):
+            raise ValueError("negative dimensions are not allowed")
+        shapes.append(s)
     # (NumPy's message where shapes don't broadcast, #1908: its broadcast iterator walks the result's dimensions from
     # the first, and in each the arguments in order, and names the first that disagrees and the one that set that
     # dimension's size)
     nd = _builtins.max([len(s) for s in shapes], default=0)
+    out = []
     for i in range(nd):
         size, src = 1, None
         for j, s in enumerate(shapes):
@@ -2939,7 +2958,15 @@ def broadcast_shapes(*args):
             elif s[k] != size:
                 raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg "
                                  "%d with shape %s and arg %d with shape %s." % (src, tuple(shapes[src]), j, tuple(s)))
-    return _np.broadcast_shapes(*shapes)
+        out.append(size)
+    # (then np.broadcast's limit: the result's running product, first to last, past intp before a zero dimension makes
+    # it 0. The dimensions are Python ints, exact past 2**53)
+    run = 1
+    for n in out:
+        run *= n
+        if run > 9223372036854775807:
+            raise ValueError("broadcast dimensions too large.")
+    return tuple(out)
 
 
 def append(arr, values, axis=None):
