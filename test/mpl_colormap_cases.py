@@ -128,3 +128,24 @@ r = matplotlib.colormaps["jet"].reversed("jj")
 print("own reversed named", r.name, r.N, np.round(np.asarray(r(X9)), 12).tolist())
 show("bare reversed", lambda: Colormap("foo").reversed())
 
+# a map of no colors (resampled to 0): only matplotlib's extremes, every value but NaN its starting fill, a list's
+# (0, 0, 0, 0), a segment map's (1, 1, 1, 1); NaN (0, 0, 0, 0); alpha for all but NaN; segment rows can't fill no
+# entries (matplotlib's ValueError)
+L0 = ListedColormap(["red", "blue"]).resampled(0)
+print("listed resampled 0 N", L0.N, np.asarray(L0.colors).shape)
+for x in (0.0, 0.5, 1.0, -1.0, 2.0, float("nan"), 0, 1, -1, 5, True, False):
+    show("listed resampled 0 %r" % (x,), lambda: L0(x))
+show("listed resampled 0 array", lambda: L0(np.array([[0.0, 0.5], [np.nan, 2.0]])))
+show("listed resampled 0 alpha", lambda: L0(np.array([np.nan, 0.5]), alpha=0.5))
+show("listed resampled 0 bytes alpha", lambda: L0(np.array([np.nan, 0.5]), alpha=0.5, bytes=True))
+show("listed resampled 0 then 3", lambda: L0.resampled(3)(X9))
+show("listed resampled 0 reversed", lambda: L0.reversed()(0.5))
+show("listed resampled 1", lambda: ListedColormap(["red", "blue"]).resampled(1)(X9))
+C0 = LinearSegmentedColormap("c", {"red": lambda x: x, "green": lambda x: x, "blue": lambda x: x}, 0)
+for x in (0.5, float("nan"), 0, 3, -2):
+    show("callables N=0 %r" % (x,), lambda: C0(x))
+show("callables N=0 alpha", lambda: C0(np.array([np.nan, 0.5, 4]), alpha=0.3))
+show("segments resampled 0", lambda: LinearSegmentedColormap("s", CD).resampled(0)(0.5))
+show("from_list N=0", lambda: LinearSegmentedColormap.from_list("f", ["red", "blue"], N=0)(0.5))
+show("listed of no colors", lambda: ListedColormap([])(np.array([0.5, np.nan])))
+
