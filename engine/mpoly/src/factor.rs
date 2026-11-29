@@ -529,7 +529,9 @@ pub fn factor_z(f: &ZPoly) -> Result<(BigInt, Vec<(ZPoly, u32)>), String> {
 
 /// The bytes reserved per dense slot of the input (crate::dense_slots): the
 /// images dense in one variable (univ, eval_univ: integers; the square-free
-/// test's words), about this many copies of an integer's size each.
+/// test's words), about this many copies of an integer's size each.  The
+/// integer's struct, not its limbs: a gate against dense images an exponent
+/// blows up (Codex EN11d C7), a lower bound, not the call's peak memory.
 const DENSE_BYTES: u64 = 4 * std::mem::size_of::<BigInt>() as u64;
 
 /// As [`factor_z`], every univariate factorization (of images, contents and
