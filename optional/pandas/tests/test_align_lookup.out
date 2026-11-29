@@ -1299,3 +1299,49 @@ True
 (True, True)
 == empty-frame.dtype-given
 ['float64']
+== none-label.reindex-float
+[nan, 20.0]
+== none-label.reindex-float-one
+[nan]
+== none-label.add
+([1.0, 'x', nan, None], [10.0, 40.0, 20.0, 30.0])
+== none-label.reindex-object-to-float
+[nan, nan]
+== none-label.reindex-str
+[nan, 20.0]
+== union-missing.frame
+(['a', None, nan, NaT], [3.0, 1.0, 2.0, nan], [12.0, nan, 11.0, 10.0])
+== union-missing.add
+(['a', None, nan, NaT], [15.0, 1.0, 13.0, 10.0])
+== join-order.nat
+(['a', 'b', NaT], [2.0, 10.0, 1.0])
+== join-order.none
+(['a', 'b', None], [2.0, 10.0, 1.0])
+== join-order.nan
+(['a', 'b', nan], [2.0, 10.0, 1.0])
+== join-order.nat-none
+(['a', 'b', NaT, None], [3.0, 10.0, 1.0, 2.0])
+== series-key.object-ints-bool-index
+[10, 20]
+== series-key.object-index-ints-bool-index
+[10, 20]
+== series-key.int64-bool-index
+!! KeyError: "None of [Index([0, 1], dtype='int64')] are in the [index]"
+== series-key.list-bool-index
+!! KeyError: "None of [Index([0, 1], dtype='int64')] are in the [index]"
+== dict-columns.int-key-bool-column
+([0], [False], [[nan]], ['object'])
+== dict-columns.mixed
+([0], [1, False], [[8], [nan]], ['int64', 'object'])
+== dict-columns.float-key
+([0], [1], [[7]], ['int64'])
+== dict-columns.bool-key-int-column
+([], [1], [[]], ['object'])
+== columns-index.dicts
+(True, 'cols')
+== columns-index.lists
+(True, 'cols')
+== columns-index.array
+(True, 'cols')
+== columns-index.empty
+(True, 'cols')

@@ -171,14 +171,33 @@ class DataFrame(object):
     def _pd_from_dict(self, data, index, columns, want):
         keys = list(data.keys())
         if columns is not None:
-            keys = ensure_index(columns).tolist()
-        vals = dict(data)
-        series = [v for k, v in vals.items() if k in keys and isinstance(v, Series)]
-        dicts = [v for k, v in vals.items() if k in keys and isinstance(v, dict)]
+            # (pandas' Series(data, index=columns): the dict's keys matched to the columns by its lookup rules, a bool
+            # key never a number column)
+            # (pandas' dict_to_mgr: each column looked up among the dict's keys as an Index, by get_loc: a number
+            # index's engine takes no bool label, a bool index's no number)
+            from ._pd_align import check_scalar
+            cidx = columns if isinstance(columns, Index) else ensure_index(columns)
+            keys = cidx.tolist()
+            raw = list(data.values())
+            dkeys = Index(list(data.keys()), tupleize_cols=False) if data else Index([], dtype="object")
+            vals = {}
+            for j, lab in enumerate(keys):
+                try:
+                    check_scalar(dkeys, lab)
+                    p = dkeys.get_loc(lab)
+                except (KeyError, TypeError):
+                    continue
+                vals[j] = raw[p]
+        else:
+            vals = dict((j, v) for j, v in enumerate(data.values()))
+        slots = list(range(len(keys)))
+        # (vals: the value of each column, by its position among keys; absent where the dict has none)
+        series = [vals[j] for j in slots if j in vals and isinstance(vals[j], Series)]
+        dicts = [vals[j] for j in slots if j in vals and isinstance(vals[j], dict)]
         only_dicts = bool(dicts) and not series
         if dicts:
             series = series + [Series(v) for v in dicts]
-            vals = dict((k, Series(v) if isinstance(v, dict) and k in keys else v) for k, v in vals.items())
+            vals = dict((j, Series(v) if isinstance(v, dict) else v) for j, v in vals.items())
         if index is not None:
             idx = index if isinstance(index, Index) else ensure_index(index)
         elif only_dicts:
@@ -197,9 +216,9 @@ class DataFrame(object):
             from ._pd_align import union_indexes
             idx = union_indexes([s.index for s in series])
         else:
-            lengths = [len(v) for k, v in vals.items() if k in keys and not _is_scalar(v)]
+            lengths = [len(v) for j, v in vals.items() if not _is_scalar(v)]
             if not lengths:
-                if any(k in vals for k in keys):
+                if vals:
                     raise ValueError("If using all scalar values, you must pass an index")
                 lengths = [0]
             if any(n != lengths[0] for n in lengths):
@@ -207,11 +226,11 @@ class DataFrame(object):
             idx = default_index(lengths[0])
         n = len(idx)
         cols = []
-        for k in keys:
-            if k not in vals:
+        for j in slots:
+            if j not in vals:
                 cols.append(column_from([float("nan")] * n, want if want else "object"))
                 continue
-            v = vals[k]
+            v = vals[j]
             if isinstance(v, Series):
                 s = v if v.index.equals(idx) else v._pd_reindex(idx)
                 col = s._pd_col.copy()
@@ -231,7 +250,8 @@ class DataFrame(object):
 
     def _pd_from_list(self, rows, index, columns, want):
         if not rows:
-            self._pd_init([], _empty_columns() if columns is None else ensure_index(columns), default_index(0) if index is None else ensure_index(index))
+            self._pd_init([], _empty_columns() if columns is None else columns if isinstance(columns, Index) else ensure_index(columns),
+                          default_index(0) if index is None else index if isinstance(index, Index) else ensure_index(index))
             if columns is not None:
                 self._pd_cols = [column_from([], want) for _ in range(len(self._pd_columns))]
             return
@@ -242,7 +262,8 @@ class DataFrame(object):
                     keys[k] = True
             labels = list(keys) if columns is None else ensure_index(columns).tolist()
             cols = [column_from([r.get(k, float("nan")) for r in rows], want) for k in labels]
-            self._pd_init_checked(cols, labels, index, len(rows))
+            # (an Index given as columns= is the frame's own, as pandas keeps it)
+            self._pd_init_checked(cols, columns if isinstance(columns, Index) else labels, index, len(rows))
             return
         if all(isinstance(r, (list, tuple)) for r in rows):
             m = len(rows[0])
@@ -1226,7 +1247,8 @@ class DataFrame(object):
         if isinstance(key, slice) or X.is_bool_key(key):
             rows = X.getitem_slice_positions(self._pd_index, key) if isinstance(key, slice) \
                 else X.mask_positions(key, len(self), self._pd_index)
-            self._pd_set(rows, list(range(len(self._pd_cols))), value)
+            self._pd_set(rows, list(range(len(self._pd_cols))), value,
+                         full=isinstance(key, slice) and _all_rows(rows, len(self)))
             return
         if X.is_list_like(key):
             raise _unsupported("DataFrame[list of labels] = value")
@@ -1283,10 +1305,11 @@ class DataFrame(object):
             self._pd_cols[p] = col
 
     def _pd_set_where(self, key, value, via):
-        """df[mask] = value and df.iloc[mask] = value for a 2-D bool array of
-        the frame's shape: each cell where the mask is True, a scalar value
-        as pandas sets it (a missing one by [] makes an integer column
-        float64; .iloc refuses it as numpy does)."""
+        """df[mask] = value for a 2-D bool array of the frame's shape: each
+        cell where the mask is True, a scalar value as pandas' where sets it
+        (a missing one makes an integer column float64). df.iloc[mask] =
+        value: numpy's IndexError, or a refusal where pandas' result depends
+        on its blocks."""
         from ._pd_column import prepare_set, commit_set
         shape = (len(self), len(self._pd_cols))
         rows = key.tolist()
@@ -1302,13 +1325,27 @@ class DataFrame(object):
             # (pandas fills the True cells of one block in order, and refuses a list for several blocks)
             raise _unsupported("DataFrame%s[2-D bool array] = a list-like (pandas' result depends on its internal "
                                "blocks)" % ("" if via == "[]" else ".iloc"))
-        if via != "[]" and is_missing(value):
-            one_float = len(set(str(c.dtype) for c in self._pd_cols)) == 1 and self._pd_cols[0].dtype in FLOATS
-            if one_float and isinstance(value, float):
-                # (pandas sets NaN through numpy into the True cells of a frame held as one float block, and raises
-                # for the same columns in several blocks; Sagebrush doesn't track pandas' blocks, so it refuses)
-                raise _unsupported("DataFrame.iloc[2-D bool array] = NaN on float columns (pandas' result depends "
-                                   "on its internal blocks)")
+        if via != "[]":
+            # (pandas sets through numpy into the True cells of a frame it holds as one block that can hold the value,
+            # and raises numpy's IndexError otherwise: always for columns of several dtypes, and for a value the
+            # dtype can't hold; for columns of one dtype that can, the result depends on how pandas holds them, so it
+            # is refused)
+            from ._pd_column import _holdable
+            dts = set(str(c.dtype) for c in self._pd_cols)
+            holds = False
+            if len(dts) == 1:
+                d = self._pd_cols[0].dtype
+                if is_missing(value):
+                    holds = d in FLOATS and isinstance(value, float)
+                else:
+                    try:
+                        _holdable(d, value)
+                        holds = True
+                    except (TypeError, ValueError, NotImplementedError):
+                        holds = False
+            if holds:
+                raise _unsupported("DataFrame.iloc[2-D bool array] = a value on columns of one dtype (pandas' result "
+                                   "depends on its internal blocks)")
             raise IndexError("too many indices for array: array is 1-dimensional, but 2 were indexed")
         done = []
         try:
@@ -1361,7 +1398,7 @@ class DataFrame(object):
         raise _unsupported("setting a dict or Series value with labels missing from it into a frame whose columns "
                            "are all %s (pandas' result depends on its internal blocks)" % (d,))
 
-    def _pd_set(self, rows, cols, value, rs=False, cs=False, via=None):
+    def _pd_set(self, rows, cols, value, rs=False, cs=False, via=None, full=False):
         """Set the cells rows x cols (rs, cs: a scalar key on that axis) with
         pandas 3.1's rules: value a scalar, a list per row (one column), a
         value per column (repeated down the rows), or a list of rows; a dict,
@@ -1379,7 +1416,9 @@ class DataFrame(object):
             if not nr or not nc:
                 # (nothing selected: pandas sets nothing, whatever the value's own values)
                 return
-            self._pd_refuse_block_upcast(value, aligned)
+            if not cs:
+                # (pandas sets one column by itself, never through its block)
+                self._pd_refuse_block_upcast(value, aligned)
             value = aligned
         plan = []  # (column position, values, shown, listed): prepare_set's arguments
         if _is_scalar(value):
@@ -1410,7 +1449,7 @@ class DataFrame(object):
         done = []
         try:
             for j, vs, shown, listed in plan:
-                done.append((j, prepare_set(self._pd_cols[j], rows, vs, shown, False, listed)))
+                done.append((j, prepare_set(self._pd_cols[j], rows, vs, shown, False, listed, full)))
         except NotImplementedError:
             raise
         except Exception:
@@ -1518,6 +1557,17 @@ def _all_missing(col, n):
     raise _unsupported("giving rows to an empty frame with a %s column" % (d,))
 
 
+def _all_rows(rows, n):
+    # (a slice's positions that are every row, in order: pandas' full setter)
+    return list(rows) == list(range(n))
+
+
+def _refuse_2d_in_tuple(key):
+    # (a 2-D bool array with another key: numpy's IndexError, as pandas gives it)
+    if isinstance(key, tuple) and len(key) == 2 and any(_is_2d_bool(k) for k in key):
+        raise IndexError("too many indices for array: array is 2-dimensional, but 3 were indexed")
+
+
 def _empty_columns():
     return RangeIndex(0, 0)
 
@@ -1562,10 +1612,11 @@ class _FrameILoc(object):
         if _is_2d_bool(key):
             f._pd_set_where(key, _unbox_0d(value), "iloc")
             return
+        _refuse_2d_in_tuple(key)
         rk, ck = _split(key)
         rows, rs = X.iloc_positions(rk, len(f), setting=True)
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1, setting=True)
-        f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "iloc")
+        f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "iloc", full=isinstance(rk, slice) and _all_rows(rows, len(f)))
 
 
 class _FrameLoc(object):
@@ -1588,8 +1639,7 @@ class _FrameLoc(object):
             # (the rows of the mask's True coordinates, every column, as pandas sets them)
             f._pd_set(_mask_2d_positions(key, len(f)), list(range(len(f._pd_cols))), _unbox_0d(value), False, False, "loc")
             return
-        if isinstance(key, tuple) and len(key) == 2 and _is_2d_bool(key[0]):
-            raise IndexError("too many indices for array: array is 2-dimensional, but 3 were indexed")
+        _refuse_2d_in_tuple(key)
         rk, ck = _split(key)
         # (a new column label with all rows: added, as df[label] = value)
         if X.is_scalar_key(ck) and ck not in f._pd_columns:
@@ -1604,4 +1654,4 @@ class _FrameLoc(object):
             raise _unsupported("DataFrame.loc[new_label, columns] = value")
         rows, rs = X.loc_positions(f._pd_index, rk)
         cols, cs = X.loc_positions(f._pd_columns, ck)
-        f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "loc")
+        f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "loc", full=isinstance(rk, slice) and _all_rows(rows, len(f)))

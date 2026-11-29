@@ -1283,8 +1283,13 @@
     },
     {
       "case": "set.frame-iloc-2d-mask-nan-float",
-      "message": "pandas.DataFrame.iloc[2-D bool array] = NaN on float columns (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas sets NaN through numpy into the True cells of a frame whose float columns it holds as one block, and raises IndexError for the same columns held in several blocks (columns added later); Sagebrush doesn't track pandas' blocks and can't tell the two apart, so it refuses both rather than give one of them"
+      "message": "pandas.DataFrame.iloc[2-D bool array] = a value on columns of one dtype (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas sets a value through a 2-D bool mask into the True cells of columns it holds as one block that can hold the value, and raises numpy's IndexError for the same columns held in several blocks (columns added later); Sagebrush doesn't track pandas' blocks and can't tell the two apart, so for columns of one dtype that holds the value it refuses both rather than give one of them (columns of several dtypes, and values the dtype can't hold, give pandas' IndexError)"
+    },
+    {
+      "case": "set.frame-iloc-2d-mask-one-dtype",
+      "message": "pandas.DataFrame.iloc[2-D bool array] = a value on columns of one dtype (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas sets a value through a 2-D bool mask into the True cells of columns it holds as one block that can hold the value, and raises numpy's IndexError for the same columns held in several blocks (columns added later); Sagebrush doesn't track pandas' blocks and can't tell the two apart, so for columns of one dtype that holds the value it refuses both rather than give one of them (columns of several dtypes, and values the dtype can't hold, give pandas' IndexError)"
     }
   ],
   "value_divergences": [

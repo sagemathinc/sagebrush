@@ -139,12 +139,15 @@ def _integer_labels(index):
 
 
 def _float_positions_error(key):
-    # (setting goes through numpy, which takes no float positions: pandas' IndexError where reading truncates them)
+    # (setting goes through numpy, which takes only integer positions: pandas' IndexError for floats, strings and
+    # object-dtype keys, where reading converts them)
     Index, Series = _ns()
     if isinstance(key, np.ndarray) and key.dtype.kind == "f":
         raise IndexError("arrays used as indices must be of integer (or boolean) type")
+    obj = (isinstance(key, Index) and key._pd_column().dtype == "object") or \
+        (isinstance(key, Series) and key._pd_col.dtype == "object")
     vals = key.tolist() if isinstance(key, (np.ndarray, Index, Series)) else list(key)
-    if any(isinstance(k, (float, np.floating)) for k in vals):
+    if obj or any(not _is_int(k) for k in vals):
         raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or "
                          "boolean arrays are valid indices")
 
@@ -298,6 +301,9 @@ def _label_list(index, labels, key=None, axis_name="index"):
     messages."""
     from ._pd_align import get_indexer
     Index, Series = _ns()
+    if isinstance(key, Series) and key._pd_col.dtype == "object":
+        # (an object Series key's labels stay object: its ints may match a bool index, an int64 Series' never)
+        key = Index(key._pd_col)
     hits = get_indexer(index, key if isinstance(key, Index) else labels)
     out = []
     missing = []

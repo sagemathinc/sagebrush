@@ -428,10 +428,6 @@ True
 ("TypeError: Invalid value '2.5' for dtype 'int64'", ((2, 2), [0, 1], ['a', 'b'], [[1, 2], [3.5, 4.0]], ['int64', 'float64']), [])
 == mask2d.frame-bracket-none-true
 ('ok', ((2, 2), [0, 1], ['a', 'b'], [[1, 2], [3.5, 4.0]], ['int64', 'float64']), [])
-== mask2d.frame-iloc
-('ok', ((2, 2), [0, 1], ['a', 'b'], [[9, 2], [9, 4]], ['int64', 'int64']), [])
-== mask2d.frame-iloc-diagonal
-('ok', ((2, 2), [0, 1], ['a', 'b'], [[9, 2], [3, 9]], ['int64', 'int64']), [])
 == mask2d.frame-iloc-short
 ('IndexError: boolean index did not match indexed array along axis 0; size of axis is 2 but size of corresponding boolean axis is 1', ((2, 2), [0, 1], ['a', 'b'], [[1, 2], [3, 4]], ['int64', 'int64']), [])
 == mask2d.frame-iloc-missing
@@ -524,3 +520,117 @@ True
 ('ok', ((2, 2), [0, 1], ['a', 'b'], [[1, 2], [nan, 8.0]], ['int64', 'float64']), [])
 == new-column.dict-labels
 ('ok', ((2, 2), [0, 1], ['a', 'b'], [[1, 2], [7, 8]], ['int64', 'int64']), [])
+== full.loc-series-columns
+("TypeError: Invalid value '[nan nan]' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.loc-dict-columns
+("TypeError: Invalid value '[nan nan]' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.loc-series-rows
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[8, 7], [8.0, 7.0]], ['int64', 'float64']), [])
+== full.loc-columns-series
+("TypeError: Invalid value '[nan nan]' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.loc-series-float
+("TypeError: Invalid value '[8.5 nan]' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.loc-rows-series
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[7, 8], [7.0, 8.0]], ['int64', 'float64']), [])
+== full.loc-some-rows
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[nan, 3.0], [nan, 5.0]], ['float64', 'float64']), [])
+== full.loc-one-row
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[7, 3], [8.0, 5.0]], ['int64', 'float64']), [])
+== full.loc-nan
+("TypeError: Invalid value 'nan' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.label-slice-nan
+("TypeError: Invalid value 'nan' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.iloc-nan
+("TypeError: Invalid value 'nan' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.iloc-slice-nan
+("TypeError: Invalid value 'nan' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.frame-nan
+("TypeError: Invalid value 'nan' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.bracket-slice-nan
+("TypeError: Invalid value 'nan' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.rows-list-nan
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[nan, nan], [4.0, 5.0]], ['float64', 'float64']), [])
+== full.none
+("TypeError: Invalid value 'None' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.list-nan
+("TypeError: Invalid value '[nan, 1]' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.array-nan
+("TypeError: Invalid value '[nan  1.]' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.series-missing
+("TypeError: Invalid value '[ 1. nan]' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.one-dtype-series-missing
+("TypeError: Invalid value '[ 1. nan]' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4, 5]], ['int64', 'int64']), [])
+== full.float-column-nan
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [nan, nan]], ['int64', 'float64']), [])
+== full.scalar-float
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 2], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.series-float-values
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[7, 8], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.bool-nan
+("TypeError: Invalid value 'nan' for dtype 'bool'", ((2, 2), [0, 1], ['b', 'y'], [[True, False], [1.0, 2.0]], ['bool', 'float64']), [])
+== list-floats.frame-full
+("TypeError: Invalid value '[2.0, 3.0]' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== list-floats.frame-mixed
+("TypeError: Invalid value '[2.0, 3]' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== list-floats.frame-rows
+("TypeError: Invalid value '[2.0, 3.0]' for dtype 'int64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== list-floats.frame-rows-array
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== list-floats.series
+("TypeError: Invalid value '[2.0, 3.0]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== list-floats.series-full
+("TypeError: Invalid value '[2.0, 3.0]' for dtype 'int64'", ([0, 1], [1, 2], 'int64'), [])
+== list-floats.series-full-nan
+('ok', ([0, 1], [nan, nan], 'float64'), [])
+== list-floats.float-column
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [1.0, 2.0]], ['int64', 'float64']), [])
+== positions.iloc-str
+('IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices', ([0, 1], [10, 20], 'int64'), [])
+== positions.iloc-object-index
+('IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices', ([0, 1], [10, 20], 'int64'), [])
+== positions.iloc-object-series
+('IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices', ([0, 1], [10, 20], 'int64'), [])
+== positions.iloc-int-index
+('ok', ([0, 1], [55, 55], 'int64'), [])
+== positions.iloc-int-series
+('ok', ([0, 1], [55, 20], 'int64'), [])
+== positions.iloc-numpy-int
+('ok', ([0, 1], [55, 20], 'int64'), [])
+== positions.frame-iloc-str
+('IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices', ((2, 1), [0, 1], ['a'], [[1, 2]], ['int64']), [])
+== mask2d.iloc-with-column
+('IndexError: too many indices for array: array is 2-dimensional, but 3 were indexed', ((2, 2), [0, 1], ['a', 'b'], [[1, 2], [3, 4]], ['int64', 'int64']), [])
+== mask2d.iloc-with-row
+('IndexError: too many indices for array: array is 2-dimensional, but 3 were indexed', ((2, 2), [0, 1], ['a', 'b'], [[1, 2], [3, 4]], ['int64', 'int64']), [])
+== mask2d.loc-with-columns
+('IndexError: too many indices for array: array is 2-dimensional, but 3 were indexed', ((2, 2), [0, 1], ['a', 'b'], [[1, 2], [3, 4]], ['int64', 'int64']), [])
+== mask2d.iloc-mixed-diagonal
+('IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed', ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== mask2d.iloc-mixed
+('IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed', ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== mask2d.iloc-mixed-str
+('IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed', ((2, 2), [0, 1], ['x', 'y'], [[2, 3], ['p', 'q']], ['int64', 'str']), [])
+== mask2d.iloc-int-nan
+('IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed', ((2, 2), [0, 1], ['a', 'b'], [[1, 2], [3, 4]], ['int64', 'int64']), [])
+== mask2d.bracket-mixed-diagonal
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[8, 3], [4.0, 8.0]], ['int64', 'float64']), [])
+== mask2d.series-iloc
+('ValueError: Cannot set values with ndim > 1', ([0, 1], [1, 2], 'int64'), [])
+== where-align.0
+('ok', ([0, 1], [9, 2], 'int64'), [])
+== where-align.1
+('ok', ([0, 1], [9, 2], 'int64'), [])
+== where-align.2
+('ok', ([0, 1], [9, 2], 'int64'), [])
+== where-align.3
+('ok', ([0, 1], [8, 2], 'int64'), [])
+== where-align.4
+('ok', ([0, 1], [nan, 2.0], 'float64'), [])
+== where-align.5
+('ok', ([0, 1], [nan, nan], 'float64'), [])
+== where-align.6
+('ok', ([0, 1], [9, 2], 'int64'), [])
+== where-align.mask-other-labels
+('ok', ([0, 1], [1.0, nan], 'float64'), [])
+== where-align.mask-positional-labels
+('ok', ([0, 1], [9.0, nan], 'float64'), [])

@@ -99,8 +99,13 @@ def get_indexer(index, labels, rule=True):
     if rule and not comparable(index, tgt):
         return [-1] * len(labs)
     look = _lookup(index)
+    obj = _dtype(index) == "object"
     out = []
     for lab in labs:
+        if lab is None and not obj:
+            # (pandas' get_indexer: None is no label of a float, str or other typed index, though get_loc finds NaN)
+            out.append(-1)
+            continue
         try:
             out.append(look(lab))
         except (KeyError, TypeError):
@@ -148,7 +153,11 @@ def reindex_positions(source, target):
 def _np_sorted(values):
     """values sorted as numpy's argsort sorts an object array: for up to 16
     values its insertion sort (so the first pair that doesn't compare raises
-    the same TypeError), beyond that Python's sort."""
+    the same TypeError), beyond that Python's sort. NaT compares only with
+    times (pandas' NaT gives NotImplemented otherwise)."""
+    from ._pd_datetime import is_time
+    if any(v is NaT for v in values) and any(v is not NaT and not is_time(v) for v in values):
+        raise TypeError("'<' not supported between instances of 'NaTType' and another type")
     if len(values) > 16:
         return sorted(values)
     out = list(values)
@@ -623,7 +632,7 @@ def union_indexes(indexes, sort=True, report=False):
             for ix in indexes[1:]:
                 dtype = common_dtype(dtype, _dtype(ix))
             inds = [_cast(ix, dtype) for ix in indexes]
-            obj = report and dtype == "object"
+            obj = dtype == "object"
             seen = _unique(inds[0].tolist(), obj)
             known = _make(seen, dtype, None)
             # (pandas appends the others into an Index that infers its dtype again: object ints are int64 there, which
@@ -644,19 +653,14 @@ def union_indexes(indexes, sort=True, report=False):
 
 
 def _unique(vals, obj=False):
-    # (obj: an object index's unique, None, NaN and NaT each a label of its own)
+    # (obj: labels of an object index, whose None, NaN and NaT are three labels)
     from ._pd_index import _key
-    out, seen, nan = [], set(), False
+    out, seen, nan = [], set(), set()
     for v in vals:
         if is_missing(v):
-            if obj:
-                k = _key(v, True)
-                if k not in seen:
-                    seen.add(k)
-                    out.append(v)
-                continue
-            if not nan:
-                nan = True
+            k = _key(v, obj)
+            if k not in nan:
+                nan.add(k)
                 out.append(v)
             continue
         if v in seen:

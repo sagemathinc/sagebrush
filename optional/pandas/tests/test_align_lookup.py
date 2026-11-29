@@ -315,3 +315,35 @@ case("empty-frame.indexes-kept", lambda: (lambda d: (d.index is ri, d.columns is
 case("empty-frame.list-columns", lambda: (lambda d: (d.index is ri, d.columns.tolist(), d.columns.name))(pd.DataFrame(index=ri, columns=["x"])))
 case("frame.indexes-kept", lambda: (lambda d: (d.index is ri, d.columns is rc))(pd.DataFrame([[1]], index=ri, columns=rc)))
 case("empty-frame.dtype-given", lambda: [str(t) for t in pd.DataFrame(index=[0], columns=["x"], dtype="float64").dtypes])
+# None is no label of a typed index when reindexing (get_loc finds NaN; get_indexer doesn't)
+s5 = lambda: pd.Series([10, 20], index=[1.0, np.nan])
+case("none-label.reindex-float", lambda: pd.Series(s5(), index=pd.Index([None, np.nan], dtype=object)).tolist())
+case("none-label.reindex-float-one", lambda: pd.Series(s5(), index=pd.Index([None], dtype=object)).tolist())
+case("none-label.add", lambda: (lambda r: (r.index.tolist(), r.tolist()))(s5().add(pd.Series([30, 40], index=pd.Index([None, "x"], dtype=object)), fill_value=0)))
+case("none-label.reindex-object-to-float", lambda: pd.Series(pd.Series([10, 20], index=pd.Index([None, "a"], dtype=object)), index=[np.nan, 1.0]).tolist())
+case("none-label.reindex-str", lambda: pd.Series(pd.Series([10, 20], index=["a", None]), index=pd.Index([None, np.nan], dtype=object)).tolist())
+# None, NaN and NaT stay three labels in a union of object indexes, missing labels sorted last
+p6 = lambda: pd.Series([1, 2, 3], index=pd.Index([None, np.nan, "a"], dtype=object))
+q6 = lambda: pd.Series([10, 11, 12], index=pd.Index([pd.NaT, np.nan, "a"], dtype=object))
+case("union-missing.frame", lambda: (lambda d: (d.index.tolist(), d["p"].tolist(), d["q"].tolist()))(pd.DataFrame({"p": p6(), "q": q6()})))
+case("union-missing.add", lambda: (lambda r: (r.index.tolist(), r.tolist()))(p6().add(q6(), fill_value=0)))
+for nm, lab in [("nat", pd.NaT), ("none", None), ("nan", np.nan)]:
+    case("join-order.%s" % nm, lambda lab=lab: (lambda r: (r.index.tolist(), r.tolist()))(pd.Series([1, 2], index=pd.Index([lab, "a"], dtype=object)).add(pd.Series([10], index=["b"]), fill_value=0)))
+case("join-order.nat-none", lambda: (lambda r: (r.index.tolist(), r.tolist()))(pd.Series([1, 2, 3], index=pd.Index([pd.NaT, None, "a"], dtype=object)).add(pd.Series([10], index=["b"]), fill_value=0)))
+# a Series key keeps its dtype: an object Series of ints matches a bool index, an int64 one doesn't
+s8 = lambda: pd.Series([10, 20], index=[False, True])
+case("series-key.object-ints-bool-index", lambda: s8().loc[pd.Series([0, 1], dtype=object)].tolist())
+case("series-key.object-index-ints-bool-index", lambda: s8().loc[pd.Index([0, 1], dtype=object)].tolist())
+case("series-key.int64-bool-index", lambda: s8().loc[pd.Series([0, 1])].tolist())
+case("series-key.list-bool-index", lambda: s8().loc[[0, 1]].tolist())
+# DataFrame(dict, columns=): each column looked up among the dict's keys by get_loc
+fr2 = lambda d: (d.index.tolist(), d.columns.tolist(), [d[c].tolist() for c in d.columns], [str(t) for t in d.dtypes])
+case("dict-columns.int-key-bool-column", lambda: fr2(pd.DataFrame({0: [7]}, columns=[False], index=[0])))
+case("dict-columns.mixed", lambda: fr2(pd.DataFrame({0: [7], 1: [8]}, columns=[1, False])))
+case("dict-columns.float-key", lambda: fr2(pd.DataFrame({1.0: [7]}, columns=[1])))
+case("dict-columns.bool-key-int-column", lambda: fr2(pd.DataFrame({True: [7]}, columns=[1])))
+# the Index given as columns= stays the frame's for rows of dicts, lists and arrays
+c10 = pd.Index(["x"], name="cols")
+for nm, mk in [("dicts", lambda: pd.DataFrame([{"x": 1}], columns=c10)), ("lists", lambda: pd.DataFrame([[1]], columns=c10)),
+               ("array", lambda: pd.DataFrame(np.array([[1]]), columns=c10)), ("empty", lambda: pd.DataFrame([], columns=c10))]:
+    case("columns-index.%s" % nm, lambda mk=mk: (lambda d: (d.columns is c10, d.columns.name))(mk()))

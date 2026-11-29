@@ -119,7 +119,9 @@
 == set.dict-of-dicts-missing-with-nat
 !! NotImplementedError: pandas.an index inferred from missing labels with NaT (pandas makes it datetime64[s]) is not in Sagebrush's pandas 0.x subset
 == set.frame-iloc-2d-mask-nan-float
-!! NotImplementedError: pandas.DataFrame.iloc[2-D bool array] = NaN on float columns (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas.DataFrame.iloc[2-D bool array] = a value on columns of one dtype (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset
+== set.frame-iloc-2d-mask-one-dtype
+!! NotImplementedError: pandas.DataFrame.iloc[2-D bool array] = a value on columns of one dtype (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset
 == set.iloc-mask-repeated-labels
 !! NotImplementedError: pandas: .iloc with a boolean Series of repeated labels is not in Sagebrush's pandas 0.x subset
 == name.pd.NA
