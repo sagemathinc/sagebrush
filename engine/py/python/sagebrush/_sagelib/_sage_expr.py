@@ -994,10 +994,12 @@ class Expression:
             ((), Ambient free module of rank 0 over the principal ideal domain Integer Ring)
             sage: (x^2 + y^3).gradient([y]), SR(5).gradient()
             ((3*y^2), ())
+            sage: (x^2 + y^3).gradient(v for v in [y, x])
+            (3*y^2, 2*x)
         """
         from _sage_matrix import vector
         # (only None means all the variables: an empty list asks for no derivatives, a vector of rank 0 over ZZ)
-        vs = self.variables() if vars is None else vars
+        vs = self.variables() if vars is None else list(vars)
         if not len(vs):
             from _sage_poly import ZZ
             return vector(ZZ, [])
