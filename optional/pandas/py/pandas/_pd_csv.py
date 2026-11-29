@@ -8,9 +8,13 @@ skipped), reading 64 KiB blocks.  The builders replace
 pandas/_libs/parsers.pyx's type inference, as measured on the oracle:
 
 - a column is int64 while every value is an integer, float64 once a value
-  is a float or missing, bool while every value is True/true/TRUE or
-  False/false/FALSE (object with a missing value), and str otherwise, with
-  every value's original text (spaces included);
+  is a float or missing, bool while every value is true or false in any
+  case (object with a missing value), and str otherwise, with every value's
+  original text (spaces included); a number may have ASCII spaces, tabs,
+  vertical tabs and form feeds around it;
+- a large column is inferred a block of rows at a time (pandas' low_memory
+  blocks, sized by the table's width), the blocks' columns then joined: a
+  mix of dtypes is object, with pandas' DtypeWarning;
 - '' and pandas' default NA strings are missing (keep_default_na), plus
   na_values;
 - an integer outside int64 (pandas' uint64 or object) is NotImplementedError.
@@ -29,10 +33,11 @@ cap (32 MiB) applies only under a finite limit; the 1 MiB field cap always.
 
 import array
 import re
+import warnings
 
 import numpy as np
 
-from .errors import EmptyDataError, ParserError
+from .errors import DtypeWarning, EmptyDataError, ParserError, ParserWarning
 from ._pd_column import Column
 from ._pd_dtypes import STR, resolve_dtype
 from ._pd_datetime import DT
@@ -50,14 +55,36 @@ _DEFAULT_NA = frozenset([
     "1.#IND", "1.#QNAN", "<NA>", "N/A", "NA", "NULL", "NaN", "None", "n/a",
     "nan", "null",
 ])
-_TRUE = frozenset(["True", "true", "TRUE"])
-_FALSE = frozenset(["False", "false", "FALSE"])
+# (pandas' C parser: a boolean is true or false in any case, nothing around it; its numbers may have ASCII spaces, tabs,
+# vertical tabs and form feeds around them, but not inf and infinity, which are matched as words)
+_TRUES = frozenset(["True", "TRUE", "true"])
+_FALSES = frozenset(["False", "FALSE", "false"])
 
-_INT_RE = re.compile(r"[ \t]*[+-]?[0-9]+[ \t]*")
-_FLOAT_RE = re.compile(r"[ \t]*[+-]?(?:[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?|inf|infinity)[ \t]*", re.I)
-_INTS_RE = re.compile(r"[ \t]*[+-]?[0-9]+[ \t]*(?:\n[ \t]*[+-]?[0-9]+[ \t]*)*")
-_FLOATS_RE = re.compile(r"[ \t]*[+-]?(?:[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?|inf|infinity)[ \t]*"
-                        r"(?:\n[ \t]*[+-]?(?:[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?|inf|infinity)[ \t]*)*", re.I)
+
+def _boolean(text, ci=True):
+    """True or False for a boolean's text, else None: any case for the C parser's (ci), pandas' True/TRUE/true and
+    False/FALSE/false for its index conversion."""
+    if ci:
+        if len(text) == 4 and text.lower() == "true":
+            return True
+        if len(text) == 5 and text.lower() == "false":
+            return False
+        return None
+    if text in _TRUES:
+        return True
+    if text in _FALSES:
+        return False
+    return None
+
+
+_WS = r"[ \t\v\f]*"
+_INT = _WS + r"[+-]?[0-9]+" + _WS
+_FLOAT = (r"(?:" + _WS + r"[+-]?(?:[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?)" + _WS
+          + r"|[+-]?(?:inf|infinity))")
+_INT_RE = re.compile(_INT)
+_FLOAT_RE = re.compile(_FLOAT, re.I)
+_INTS_RE = re.compile(_INT + r"(?:\n" + _INT + r")*")
+_FLOATS_RE = re.compile(_FLOAT + r"(?:\n" + _FLOAT + r")*", re.I)
 _LINE_RE = re.compile(r"\r\n|\r|\n")
 _LINE_END_RE = re.compile(r"(\r\n|\r|\n)")
 
@@ -158,12 +185,13 @@ class _Builder(object):
     'int', 'float', 'bool' or 'str'; or a forced dtype."""
 
     __slots__ = ("state", "n", "nums", "cap", "charged", "raw", "widen_at", "lst", "lcap",
-                 "lcharged", "has_na", "na_before", "budget", "forced", "j", "big", "chunks", "cast", "na_f", "fl")
+                 "lcharged", "has_na", "na_before", "budget", "forced", "j", "big", "chunks", "cast", "na_f", "fl", "ci")
 
-    def __init__(self, budget, forced, j, na_f=frozenset()):
-        # (a forced int64 or float64 column is inferred, then cast as pandas does: '1.0' is the int 1, 'TRUE' the
-        # float 1.0, and '1_000' pandas' refusal)
-        self.cast = forced if forced in ("int64", "float64") else None
+    def __init__(self, budget, forced, j, na_f=frozenset(), ci=True):
+        # (a forced int64, float64 or bool column is inferred, then cast as pandas does: '1.0' is the int 1, 'TRUE'
+        # the float 1.0, '1' True, and '1_000' pandas' refusal)
+        self.cast = forced if forced in ("int64", "float64", "bool") else None
+        self.ci = ci            # (booleans in any case: the C parser's; pandas' index conversion has three spellings)
         if self.cast is not None:
             forced = None
         self.na_f = na_f        # (the numeric missing-value markers, as floats: a float column's equal values are NaN)
@@ -271,10 +299,10 @@ class _Builder(object):
             if na:
                 self.has_na = True
                 self._list_append(float("nan"))
-            elif text in _TRUE or text in _FALSE:
+            elif _boolean(text, self.ci) is not None:
                 if text != "True" and text != "False":
                     self._keep_raw(self.n, text)
-                self._list_append(text in _TRUE)
+                self._list_append(_boolean(text, self.ci))
             else:
                 self._bool_to_str()
                 self._list_append(self._new_str(text))
@@ -297,7 +325,7 @@ class _Builder(object):
         elif _INT_RE.fullmatch(text) or _FLOAT_RE.fullmatch(text):
             self._start_float_after_na()
             self._add_float(text)
-        elif text in _TRUE or text in _FALSE:
+        elif _boolean(text, self.ci) is not None:
             self.state = "bool"
             self._start_list_after_na()
             self.has_na = self.na_before > 0
@@ -437,15 +465,6 @@ class _Builder(object):
             if not _I64_MIN <= v <= _I64_MAX:
                 raise OverflowError("Python int too large to convert to C long")
             self._list_append(v)
-        elif d == "bool":
-            if na:
-                raise ValueError("Bool column has NA values in column %d" % self.j)
-            if text in _TRUE or text.strip() == "1":
-                self._list_append(True)
-            elif text in _FALSE or text.strip() == "0":
-                self._list_append(False)
-            else:
-                raise _unsupported("dtype=bool with the value %r" % text)
 
     # (a chunk of one column's fields at once: one regex over the joined
     # texts, then map(); any chunk it can't decide goes value by value)
@@ -543,6 +562,8 @@ class _Builder(object):
         if self.cast is None or self.n == 0:
             return self._finish_inferred()
         d, j = self.cast, self.j
+        if d == "bool":
+            return self._cast_bool()
         if self.state == "str" and self.big is not None:
             # (integers outside int64: pandas' uint64, a float64 column's floats, or its int64 refusal)
             if d == "int64":
@@ -610,6 +631,35 @@ class _Builder(object):
                     raise ValueError("invalid literal for int() with base 10: %r" % x) from None
                 raise ValueError("could not convert string to float: %r" % x) from None
         raise ValueError("cannot safely convert passed user dtype of %s for object dtyped data in column %d" % (d, j))
+
+    def _cast_bool(self):
+        """A forced bool column: pandas parses booleans (missing values its refusal), else infers the column and
+        casts it, only 0 and 1 (as numbers) being safe; the refusal names the inferred dtype (integers with missing
+        values are int64 there, as pandas' int parser has them before it widens)."""
+        st, j = self.state, self.j
+
+        def unsafe(what):
+            return ValueError("cannot safely convert passed user dtype of bool for %s dtyped data in column %d" % (what, j))
+
+        if st == "str" and self.big is not None:
+            if self.fl:
+                raise unsafe("float64")
+            if any(isinstance(v, float) for v in self.lst) or self.big.startswith("-") or int(self.big) > _U64_MAX:
+                raise unsafe("object")
+            raise unsafe("uint64")
+        if st == "empty" or (st == "bool" and self.has_na):
+            raise ValueError("Bool column has NA values in column %d" % j)
+        if st == "str":
+            raise unsafe("object")
+        if st == "float" and not self.fl:
+            raise unsafe("int64")
+        col = self._finish_inferred()
+        if col.dtype == "bool":
+            return col
+        arr = self._masked(col)._pd_values
+        if bool(((arr == 0) | (arr == 1)).all()):
+            return Column("bool", arr != 0)
+        raise unsafe(col.dtype)
 
     def _masked(self, col):
         # (a float column's values equal to a numeric missing-value marker are missing, as pandas' float parser:
@@ -1058,14 +1108,30 @@ def read_csv(filepath_or_buffer, *, sep=",", header="infer", names=None, index_c
         raise _unsupported("quotechar=%r" % (quotechar,))
     if parse_dates is not False:
         raise _unsupported("parse_dates=%r" % (parse_dates,))
+    if names is not None:
+        # (pandas' _validate_names: len() first, so names=5 is Python's TypeError)
+        if len(names) != len(set(names)):
+            raise ValueError("Duplicate names are not allowed.")
+        if isinstance(names, (str, bytes, set, frozenset)):
+            raise ValueError("Names should be an ordered collection.")
+        names = list(names)
     if header == "infer":
         header = None if names is not None else 0
-    if header is not None and (not isinstance(header, int) or isinstance(header, bool) or header < 0):
-        raise _unsupported("header=%r" % (header,))
-    if names is not None:
-        names = list(names)
-        if len(set(names)) != len(names):
-            raise ValueError("Duplicate names are not allowed.")
+    elif header is not None:
+        # (pandas' validate_header_arg)
+        if isinstance(header, (bool, np.bool_)):
+            raise TypeError("Passing a bool to header is invalid. Use header=None for no header or header=int or "
+                            "list-like of ints to specify the row(s) making up the column names")
+        if isinstance(header, (int, np.integer)):
+            if header < 0:
+                raise ValueError("Passing negative integer to header is invalid. For no header, use header=None instead")
+            header = int(header)
+        elif isinstance(header, (list, tuple)):
+            raise _unsupported("header=%r" % (header,))
+        else:
+            raise ValueError("header must be integer or list of integers")
+    if usecols is not None:
+        usecols = _usecols_arg(usecols)
     if nrows is not None:
         # (pandas' validate_integer: an integral float is its int (int(inf) is Python's OverflowError, int(nan) its
         # ValueError), a bool or any other non-integer is refused)
@@ -1095,10 +1161,12 @@ def read_csv(filepath_or_buffer, *, sep=",", header="infer", names=None, index_c
             raise _unsupported("na_values of type %s" % type(na_values).__name__)
     if index_col is not None and index_col is not False and (isinstance(index_col, bool) or not isinstance(index_col, (int, str))):
         raise _unsupported("index_col=%r (only one column)" % (index_col,))
-    if index_col is False:
-        index_col = None
-    if dtype is not None and not isinstance(dtype, dict):
-        resolve_dtype(dtype)
+    if isinstance(dtype, dict):
+        # (pandas reads every entry's dtype, a column's or not)
+        for d in dtype.values():
+            _dtype_arg(d)
+    elif dtype is not None:
+        _dtype_arg(dtype)
 
     budget = _make_budget()
     read, close = _open(filepath_or_buffer)
@@ -1110,7 +1178,56 @@ def read_csv(filepath_or_buffer, *, sep=",", header="infer", names=None, index_c
             close()
 
 
-def _range_or_index(col, name):
+_USECOLS_MSG = "'usecols' must either be list-like of all strings, all unicode, all integers or a callable."
+
+
+def _usecols_arg(usecols):
+    """usecols as pandas' _validate_usecols_arg: list-like, all strings or all integers (no bools), as a list without
+    repeats; a callable is refused."""
+    if callable(usecols):
+        raise _unsupported("usecols=<a callable>")
+    if isinstance(usecols, (str, bytes)) or not isinstance(usecols, (list, tuple, set, frozenset, range, dict, np.ndarray)):
+        raise ValueError(_USECOLS_MSG)
+    out = []
+    for u in usecols:
+        if isinstance(u, np.integer):
+            u = int(u)
+        elif isinstance(u, np.str_):
+            u = str(u)
+        if u not in out:
+            out.append(u)
+    if not (all(isinstance(u, int) and not isinstance(u, bool) for u in out) or all(isinstance(u, str) for u in out)):
+        raise ValueError(_USECOLS_MSG)
+    return out
+
+
+# (dtype names pandas understands that the parser doesn't build: numpy's and pandas' extension dtypes; any other
+# string is pandas' TypeError, as numpy's)
+_NP_DTYPE_RE = re.compile(
+    r"[<>=|]?(?:[?bBhHiIlLqQpPefdgFDGSUVOMmac][0-9]*|(?:u?int|float|complex|bool|object|str|bytes|void|datetime64|"
+    r"timedelta64|longlong|ulonglong|short|ushort|intc|uintc|intp|uintp|byte|ubyte|half|single|double|longdouble|"
+    r"csingle|cdouble|clongdouble|str_|bytes_|object_|bool_)[0-9]*)(?:\[[^\]]*\])?")
+_PD_DTYPE_RE = re.compile(
+    r"U?Int(?:8|16|32|64)|Float(?:32|64)|boolean|string(?:\[[a-z]+\])?|category|[Pp]eriod\[[^\]]*\]|"
+    r"[Ii]nterval(?:\[.*\])?|Sparse(?:\[.*\])?|(?:datetime64|M8)\[[^\]]*\]|.+\[pyarrow\]")
+
+
+def _dtype_arg(d):
+    """A dtype argument's validity, as pandas_dtype's: an unknown name or a number is its TypeError (the dtypes
+    the parser doesn't build are refused where a column has them)."""
+    try:
+        resolve_dtype(d)
+        return
+    except NotImplementedError:
+        pass
+    if isinstance(d, str):
+        if not (_NP_DTYPE_RE.fullmatch(d) or _PD_DTYPE_RE.fullmatch(d)):
+            raise TypeError("data type %r not understood" % (d,))
+    elif isinstance(d, (int, float)) and not isinstance(d, bool):
+        raise TypeError("Cannot interpret '%r' as a data type" % (d,))
+
+
+def _range_or_index(col, name, convert=True):
     """The index from an index_col column: a RangeIndex for at least two
     evenly spaced int64 labels (pandas' maybe_sequence_to_range)."""
     if col.dtype == "int64" and len(col) >= 2:
@@ -1121,7 +1238,7 @@ def _range_or_index(col, name):
         step = int(v[1]) - int(v[0])
         if step != 0 and all(int(v[i + 1]) - int(v[i]) == step for i in range(n - 1)):
             return RangeIndex(int(v[0]), int(v[n - 1]) + step, step, name=name)
-    if col.dtype == "object" and any(isinstance(x, bool) for x in col._pd_values):
+    if convert and col.dtype == "object" and any(isinstance(x, bool) for x in col._pd_values):
         # (bools with missing labels: pandas' index conversion makes them float64, True 1.0)
         if all(isinstance(x, bool) or x != x for x in col._pd_values):
             col = Column("float64", np.array([float(x) for x in col._pd_values], dtype=np.float64))
@@ -1238,12 +1355,76 @@ def _empty_column(d):
     return Column(d, np.array([], dtype=d))
 
 
+def _block_rows(width):
+    # (pandas' C parser converts a column a block of rows at a time (low_memory): the largest power of two below
+    # 2**20 // the table's width, as its buffer_lines)
+    h = (1 << 20) // max(width, 1)
+    n = 1
+    while n * 2 < h:
+        n *= 2
+    return n
+
+
+def _join_blocks(parts, budget):
+    """One column from its blocks' columns, as pandas' _concatenate_chunks: one dtype stays, int64 with float64 is
+    float64, any other mix object (each value as its block parsed it), then str when every value is a string or
+    missing; and whether the blocks' dtypes differed into object or str (pandas' DtypeWarning)."""
+    dts = []
+    for c in parts:
+        if c.dtype not in dts:
+            dts.append(c.dtype)
+    n = sum(len(c) for c in parts)
+    if len(dts) == 1 or all(d in ("int64", "float64") for d in dts):
+        d = dts[0] if len(dts) == 1 else "float64"
+        if d in ("int64", "float64", "bool"):
+            budget.charge((1 if d == "bool" else 8) * n, "a column's blocks joined")
+            col = Column(d, np.concatenate([np.asarray(c._pd_values).astype(d) for c in parts]))
+            budget.release(sum((1 if c.dtype == "bool" else 8) * len(c) for c in parts))
+            return col, False
+        budget.charge(_list_charge(n), "a column's blocks joined")
+        out = []
+        for c in parts:
+            out.extend(c._pd_values)
+        return Column(d, out), False
+    budget.charge(_list_charge(n) + 32 * n, "a column's blocks joined")
+    out = []
+    for c in parts:
+        v = c._pd_values
+        out.extend(v.tolist() if isinstance(v, np.ndarray) else v)
+    if all(isinstance(x, str) or (isinstance(x, float) and x != x) for x in out):
+        return Column(STR, out), True
+    return Column("object", out), True
+
+
+def _reinfer(col, budget, na, na_f):
+    """An index column read as object (a scalar dtype='object'): pandas' index conversion infers it again from its
+    strings, as the parser does but with three spellings of a boolean."""
+    b = _Builder(budget, None, 0, na_f, ci=False)
+    for x in col._pd_values:
+        if isinstance(x, str):
+            b.add(x, x in na)
+        else:
+            b.add("", True)
+    return b.finish()
+
+
+def _charge_columns(labels, budget):
+    for lab in labels:
+        budget.charge(1024 + (_string_charge(len(lab)) if isinstance(lab, str) else 0), "a column")
+
+
 def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, skip, skip_n, budget):
     src = _Rows(reader, skip, skip_n)
+    no_index = index_col is False
+    if no_index:
+        index_col = None
 
-    # the header
+    # the header, and the first data row: pandas' table width is the widest of the header row, the names and the
+    # first data row (pandas' _get_header)
     renamed = {} if isinstance(dtype, dict) else None
-    first = fline = None
+    hdr_len = 0
+    unnamed = frozenset()
+    labels = None
     if header is not None:
         seen = 0
         for _ in range(header):
@@ -1256,35 +1437,73 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             if header and seen:
                 raise ParserError("Passed header=%d but only %d lines in file" % (header, seen))
             raise EmptyDataError("No columns to parse from file")
-        labels = list(names) if names is not None else _mangle(hdr, budget, renamed)
-    else:
-        first, fline = src.next_row()
+        hdr_len = len(hdr)
+        if names is None:
+            # (an index column whose header is empty has no name, as pandas' unnamed_cols)
+            unnamed = frozenset(i for i, lab in enumerate(hdr) if lab == "")
+            labels = _mangle(hdr, budget, renamed)
+        else:
+            labels = list(names)
+        _charge_columns(labels, budget)
+    first, fline = src.next_row()
+    if labels is None:
         if first is None:
             if names is None:
                 raise EmptyDataError("No columns to parse from file")
             labels = list(names)
         else:
             labels = list(names) if names is not None else list(range(len(first)))
-    width = len(labels)
-    for lab in labels:
-        budget.charge(1024 + (_string_charge(len(lab)) if isinstance(lab, str) else 0), "a column")
-
-    # usecols: which positions to keep
-    if usecols is None:
-        keep = list(range(width))
+        _charge_columns(labels, budget)
+    passed = len(labels)
+    if first is None:
+        width = passed
     else:
-        uc = list(usecols)
-        if all(isinstance(u, int) and not isinstance(u, bool) for u in uc):
-            if [u for u in uc if u >= width or u < 0]:
-                raise _unsupported("usecols positions outside the columns")
-            keep = sorted(set(uc))
-        elif all(isinstance(u, str) for u in uc):
-            missing = [u for u in uc if u not in labels]
+        width = max(hdr_len, len(first), len(names) if names is not None else 0)
+
+    # an implicit index: a table wider than its labels makes the first field the index (pandas' leading_cols),
+    # unless index_col=False (the extra fields dropped) or usecols
+    leading = 0
+    if usecols is not None:
+        if not no_index and len(usecols) != passed:
+            if names is None and len(usecols) < passed:
+                if width > passed:
+                    raise _unsupported("usecols with an implicit index column (a first row with more fields than the header)")
+            elif passed != width:
+                raise ValueError("Number of passed names did not match number of header fields in the file")
+    elif width > passed and not no_index:
+        leading = width - passed
+        if leading > 1:
+            raise _unsupported("an implicit index of %d columns (a first row with %d more fields than the header)" % (leading, leading))
+    idx_pos = None
+    if leading:
+        if index_col is None:
+            idx_pos = 0
+        elif isinstance(index_col, int) and 0 <= index_col <= passed:
+            idx_pos = index_col
+        else:
+            raise _unsupported("index_col=%r with an implicit index column (a first row with one more field than the header)" % (index_col,))
+        pos = [p for p in range(width) if p != idx_pos]
+    else:
+        pos = list(range(passed))
+
+    # usecols: which labels to keep (pandas: positions past the labels are out of bounds past the widest row)
+    oob = []
+    if usecols is None:
+        keep = list(range(passed))
+    elif usecols and isinstance(usecols[0], int):
+        if passed < len(usecols):
+            missing = [u for u in sorted(usecols) if u not in labels]
             if missing:
                 raise ValueError("Usecols do not match columns, columns expected but not found: %r" % (missing,))
-            keep = sorted(labels.index(u) for u in set(uc))
-        else:
-            raise _unsupported("usecols mixing names and positions")
+        if [u for u in usecols if u < 0]:
+            raise _unsupported("usecols with a negative position")
+        oob = sorted(u for u in usecols if u >= passed)
+        keep = sorted(u for u in usecols if u < passed)
+    else:
+        missing = [u for u in usecols if u not in labels]
+        if missing:
+            raise ValueError("Usecols do not match columns, columns expected but not found: %r" % (missing,))
+        keep = sorted(labels.index(u) for u in usecols)
     kept_labels = [labels[j] for j in keep]
 
     def forced_for(j, carry=True):
@@ -1292,47 +1511,93 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             return None
         if isinstance(dtype, dict):
             # (a renamed column takes its original label's dtype unless its own name has one, as pandas' when rows
-            # are read; its frame of no rows doesn't carry it)
+            # are read; its frame of no rows doesn't carry it; then a column's position, as pandas')
             lab = labels[j]
             if carry and lab not in dtype and j in renamed:
                 lab = renamed[j]
             if lab in dtype:
                 return _parsed_dtype(resolve_dtype(dtype[lab]))
+            if pos[j] in dtype:
+                return _parsed_dtype(resolve_dtype(dtype[pos[j]]))
             return None
         return _parsed_dtype(resolve_dtype(dtype))
 
+    scalar = None if dtype is None or isinstance(dtype, dict) else _parsed_dtype(resolve_dtype(dtype))
     na_f = frozenset(_na_floats(na))
-    builders = [_Builder(budget, forced_for(j), j, na_f) for j in keep]
+    reads = [pos[j] for j in keep] + ([idx_pos] if leading else [])
+    last = max(reads) if reads else -1
+    # (the warning names: a column's position and label, the implicit index's position alone)
+    names_of = [(pos[j], labels[j]) for j in keep] + ([(idx_pos, None)] if leading else [])
+
+    if isinstance(dtype, dict):
+        # (the implicit index has no label: its position's entry, as pandas')
+        idx_forced = _parsed_dtype(resolve_dtype(dtype[idx_pos])) if leading and idx_pos in dtype else None
+    else:
+        idx_forced = scalar
+
+    def new_builders():
+        return ([_Builder(budget, forced_for(j), pos[j], na_f) for j in keep]
+                + ([_Builder(budget, idx_forced, idx_pos, na_f)] if leading else []))
+
+    builders = new_builders()
+    blocks = []
+    block = _block_rows(width)
+    in_block = 0
     count = 0
-    all_cols = keep == list(range(width))
+    widest = max(hdr_len, len(first)) if first is not None else hdr_len
+    # (index_col=False and extra fields: pandas warns of their loss, unless there is one extra field and it is
+    # always empty or missing)
+    lost = no_index and width > passed and usecols is None
+    tail = [lost and width > passed + 1]
+    check_tail = lost and width == passed + 1
 
     def add_rows(rows, nums):
+        nonlocal widest
         lens = set(map(len, rows))
-        if max(lens) > width:
+        top = max(lens)
+        if top > widest:
+            widest = top
+        if top > width and usecols is None:
             for i, r in enumerate(rows):
                 if len(r) > width:
-                    if count == 0 and i == 0 and len(r) == width + 1 and index_col is None:
-                        raise _unsupported("an implicit index column (a first row with one more field than the header)")
                     raise ParserError("Error tokenizing data. C error: Expected %d fields in line %d, saw %d\n" % (width, nums[i], len(r)))
-        if lens == {width}:
-            cols = list(zip(*rows)) if width else []
-            for k, j in enumerate(keep):
-                builders[k].add_many(cols[j], na)
-            return
-        # (short rows: the missing fields are missing values)
-        for k, j in enumerate(keep):
-            b = builders[k]
+        if check_tail and not tail[0] and top == width:
             for r in rows:
-                if j < len(r):
-                    t = r[j]
-                    b.add(t, t in na)
-                else:
-                    b.add("", True)
+                if len(r) == width and r[-1] != "" and r[-1] not in na:
+                    tail[0] = True
+                    break
+        if not reads:
+            return
+        if min(lens) > last:
+            # (every field read is in every row: zip stops at the shortest)
+            cols = list(zip(*rows))
+            for b, p in zip(builders, reads):
+                b.add_many(cols[p], na)
+            return
+        # (short rows: a missing field is an empty one, a missing value unless '' isn't one)
+        for b, p in zip(builders, reads):
+            for r in rows:
+                t = r[p] if p < len(r) else ""
+                b.add(t, t in na)
 
-    if first is not None:
-        if nrows is None or nrows > 0:
-            add_rows([first], [fline])
-            count = 1
+    def feed(rows, nums):
+        nonlocal builders, in_block, count
+        while rows:
+            if in_block == block:
+                blocks.append([b.finish() for b in builders])
+                builders = new_builders()
+                in_block = 0
+            room = block - in_block
+            if len(rows) > room:
+                part, pnums, rows, nums = rows[:room], nums[:room], rows[room:], nums[room:]
+            else:
+                part, pnums, rows = rows, nums, None
+            add_rows(part, pnums)
+            in_block += len(part)
+            count += len(part)
+
+    if first is not None and (nrows is None or nrows > 0):
+        feed([first], [fline])
     while nrows is None or count < nrows:
         b = src.batch()
         if b is None:
@@ -1340,35 +1605,93 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         rows, nums = b
         if nrows is not None and count + len(rows) > nrows:
             rows, nums = rows[:nrows - count], nums[:nrows - count]
-        add_rows(rows, nums)
-        count += len(rows)
+        feed(rows, nums)
 
+    if usecols is not None and width > widest:
+        # (with usecols the rows aren't padded: pandas compares its width with the widest row)
+        raise ParserError("Too many columns specified: expected %d and found %d" % (width, widest))
+    if oob:
+        if not count:
+            raise _unsupported("usecols positions past the labels, with no rows")
+        out = [u for u in oob if u >= widest]
+        if len(out) != len(oob):
+            raise _unsupported("usecols positions past the labels, within the data's fields")
+        raise ParserError("Defining usecols with out-of-bounds indices is not allowed. %r are out of bounds." % (out,))
     cols = [b.finish() for b in builders]
     builders = None
+    if blocks:
+        blocks.append(cols)
+        cols = []
+        mixed = []
+        for k in range(len(blocks[0])):
+            col, mix = _join_blocks([blk[k] for blk in blocks], budget)
+            cols.append(col)
+            if mix:
+                mixed.append(names_of[k])
+        blocks = None
+        if mixed:
+            mixed.sort(key=lambda m: m[0])
+            warnings.warn("Columns (%s) have mixed types. Specify dtype option on import or set low_memory=False."
+                          % ", ".join("%d" % p if lab is None else "%d: %s" % (p, lab) for p, lab in mixed),
+                          DtypeWarning, stacklevel=4)
     if not keep:
         # (no columns kept: no rows either, as pandas': usecols=[] is (0, 0))
         count = 0
+    if count == 0 and leading:
+        # (no rows read: pandas' empty frame has the labels, and no index)
+        leading = 0
+        index_col = None
+        kept_labels = list(labels)
+        keep = list(range(passed))
     if count == 0:
         # (no rows: each column empty, of its forced dtype if it has one, else object, as pandas')
-        cols = [_empty_column(forced_for(j, False)) for j in keep]
+        cols = [_empty_column(forced_for(j, False)) for j in keep] + ([_empty_column(idx_forced)] if leading else [])
+    if tail[0]:
+        warnings.warn("Length of header or names does not match length of data. This leads to a loss of data with "
+                      "index_col=False.", ParserWarning, stacklevel=4)
 
-    index = default_index(count)
-    if index_col is not None:
+    index = None
+    if leading:
+        icol, name = cols.pop(), None
+        if scalar == "object":
+            # (an implicit index of strings read as object is str, as pandas' Index of them)
+            v = icol._pd_values
+            if any(isinstance(x, str) for x in v) and all(isinstance(x, str) or x != x for x in v):
+                icol = Column(STR, v)
+    elif index_col is not None:
         if isinstance(index_col, int):
-            if not 0 <= index_col < len(kept_labels):
+            if not -len(kept_labels) <= index_col < len(kept_labels):
                 raise IndexError("list index out of range")
-            pos = index_col
+            k = index_col % len(kept_labels)
         else:
             if index_col not in kept_labels:
                 raise ValueError("Index %s invalid" % index_col)
-            pos = kept_labels.index(index_col)
-        index = _range_or_index(cols[pos], kept_labels[pos])
+            k = kept_labels.index(index_col)
+        j = keep[k]
+        if isinstance(dtype, dict) and labels[j] in dtype and pos[j] != labels[j] and pos[j] in dtype:
+            # (pandas applies the label's entry to the column and the position's to the index made of it)
+            raise _unsupported("dtype with entries for both a column's label and its position")
+        icol = cols.pop(k)
+        name = None if keep[k] in unnamed else kept_labels[k]
+        del kept_labels[k]
+    if leading or index_col is not None:
+        if scalar == "object" and count and not leading:
+            # (pandas converts the index column itself: '1' is the integer 1 when dtype='object')
+            icol = _reinfer(icol, budget, na, na_f)
+            if icol.dtype == "int64" and na_f:
+                # (and a number equal to a numeric missing-value marker is missing, an integer's too)
+                hit = np.isin(icol._pd_values, np.array(sorted(na_f), dtype=np.float64))
+                if hit.any():
+                    arr = icol._pd_values.astype(np.float64)
+                    arr[hit] = np.nan
+                    icol = Column("float64", arr)
+        if scalar == "object" and count and not leading:
+            index = _range_or_index(icol, name, False)
+        else:
+            index = _range_or_index(icol, name)
         index._pd_budget = budget
-        del cols[pos]
-        del kept_labels[pos]
-    from ._pd_frame import DataFrame
-    if header is None and names is None and all_cols and index_col is None:
-        columns = RangeIndex(0, width)
     else:
-        columns = Index(kept_labels) if kept_labels else RangeIndex(0, 0)
+        index = default_index(count)
+    from ._pd_frame import DataFrame
+    columns = Index(kept_labels) if kept_labels else Index([], dtype="object")
     return DataFrame._pd_new(cols, columns, index)

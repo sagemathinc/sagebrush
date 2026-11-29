@@ -1,0 +1,190 @@
+# read_csv's type inference and option handling, as pandas' C parser (the B89 review): a padded missing field is
+# the empty string when '' isn't a missing value, booleans in any case, numbers with ASCII whitespace around them,
+# a forced bool cast from the inferred column, a large column inferred a block of rows at a time (object and a
+# DtypeWarning when the blocks disagree), the index column inferred again under dtype='object', an implicit index
+# from a table wider than its labels (index_col=False dropping the extra fields with a ParserWarning), usecols
+# accepting rows with extra fields, negative index positions, the validation of header, names, usecols and dtype,
+# an unnamed index column without a name, and an integer column axis.
+import io
+import warnings
+import pandas as pd
+from _cases import case
+
+
+def read(text, **kw):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        f = pd.read_csv(io.StringIO(text), **kw)
+    return f, [(x.category.__name__, str(x.message)) for x in w]
+
+
+def res(text, **kw):
+    f, ws = read(text, **kw)
+    return ([(c, str(f[c].dtype), f[c].tolist()) for c in f.columns], type(f.columns).__name__, str(f.columns.dtype),
+            type(f.index).__name__, f.index.tolist(), str(f.index.dtype), f.index.name, ws)
+
+
+def col(text, **kw):
+    f, ws = read(text, **kw)
+    return (str(f["a"].dtype), f["a"].tolist(), ws)
+
+
+# a padded missing field: '' unless '' is a missing value
+for text in ("a,b\n1\n", "a,b\n1\n2,3\n", "a,b,c\n1\n", "a,b\n1,\n", "a,b\n,1\n", "a,b\nx\n"):
+    for kw in ({}, {"keep_default_na": False}, {"keep_default_na": False, "na_values": ["x"]},
+               {"keep_default_na": False, "na_values": [""]}, {"na_values": ["x"]}):
+        case("pad %r %r" % (text, kw), lambda: res(text, **kw))
+case("pad forced str", lambda: res("a,b\n1\n", keep_default_na=False, dtype="str"))
+case("pad forced float", lambda: res("a,b\n1\n", keep_default_na=False, dtype={"b": "float64"}))
+case("pad forced int", lambda: res("a,b\n1\n", dtype={"b": "int64"}))
+
+# booleans: true and false in any case, nothing around them
+for v in ("TrUe", "tRUE", "true", "TRUE", "True", "FaLsE", "fALSE", "FALSE", " True", "True ", "\tTrue", "True\v",
+          "t", "yes", "TrUe\nFalse", "TrUe\nNA", "trUE\nx", "TRUE\n1"):
+    case("bool %r" % v, lambda: col("a\n%s\n" % v))
+    case("bool %r float64" % v, lambda: col("a\n%s\n" % v, dtype="float64"))
+    case("bool %r object" % v, lambda: col("a\n%s\n" % v, dtype="object"))
+    case("bool %r int64" % v, lambda: col("a\n%s\n" % v, dtype="int64"))
+case("bool header", lambda: res("TrUe,b\n1,2\n", header=None))
+case("bool index", lambda: res("a,b\nTrUe,1\nfalse,2\n", index_col=0))
+
+# numbers: spaces, tabs, vertical tabs and form feeds around them (not inside, not around inf)
+for ws in ("\v", "\f", "\t", " ", "\x1c", "\x85", "\xa0"):
+    for v in ("1%s", "%s1", "1.5%s", "%s-1", "1e3%s", "-%s1", "1%s2", "%sinf", "inf%s", "%sTrue", "%s", "1%s\n2.5"):
+        t = v % ws
+        case("ws %r" % t, lambda: col("a,b\n%s,x\n" % t))
+        case("ws %r int64" % t, lambda: col("a,b\n%s,x\n" % t, dtype={"a": "int64"}))
+        case("ws %r float64" % t, lambda: col("a,b\n%s,x\n" % t, dtype={"a": "float64"}))
+for v in ("inf", "-inf", "+inf", "Infinity", "-INFINITY", "INF", "1\vinf", " 1 \n 2 ", "\v1\v\n\f2\f"):
+    case("num %r" % v, lambda: col("a\n%s\n" % v))
+
+# a forced bool: booleans, else the inferred column cast, only 0 and 1 safe
+for v in ("1\nTrue", "1", "0", "1\n0", "2", "-1", "1.0", "0.0", "0.5", "1e0", "-0", "01", " 1", "inf", "1\nNA", "1.0\nNA",
+          "NA", "NA\nNA", "nan", "True\nNA", "NA\nTrue", "x\nNA", "NA\nx", "x", "True\nx", "True\n1", "True\nFalse",
+          "TrUe\nfalse", "9223372036854775808", "18446744073709551615", "-9223372036854775809",
+          "1\n9223372036854775808", "9223372036854775808\nNA", "1.5\n9223372036854775808"):
+    case("forced bool %r" % v, lambda: res("a,b\n" + "".join(x + ",0\n" for x in v.split("\n")), dtype={"a": "bool"}))
+case("forced bool keep_default_na", lambda: res("a\nNA\n", dtype="bool", keep_default_na=False))
+case("forced bool empty", lambda: res("a\n", dtype="bool"))
+case("forced bool padded", lambda: res("a,b\n1\n", dtype="bool"))
+case("forced bool padded keep_default_na", lambda: res("a,b\nTrue\n", dtype="bool", keep_default_na=False))
+case("forced bool na_values", lambda: res("a\nTrue\nFalse\n", dtype="bool", na_values=["False"]))
+case("forced bool index", lambda: res("a,b\n1,2\n", dtype="bool", index_col=0))
+
+# a large column, a block of rows at a time: the blocks' dtypes joined (a 1024-label header makes the blocks 512
+# rows; usecols keeps the rows short)
+W, B = 1024, 512
+H = ",".join("c%d" % i for i in range(W)) + "\n"
+
+
+def blocks(text, column="c0", **kw):
+    f, ws = read(text, **kw)
+    v = f[column]
+    return (str(v.dtype), [(type(x).__name__, x) for x in (v.iloc[0], v.iloc[B - 1], v.iloc[B], v.iloc[-1])], ws)
+
+
+for a, b in (("1", "1.5"), ("1", "True"), ("True", "NA"), ("x", "1"), ("x", "NA"), ("NA", "x"), ("1", "NA"),
+             ("True\nNA", "True"), ("1\nNA", "x"), ("x", "x"), ("TRUE", "false"), ("-0\n1.5", "1")):
+    case("blocks %r %r" % (a, b), lambda: blocks(H + (a + "\n") * (B // (a.count("\n") + 1)) + (b + "\n") * 3, usecols=["c0"]))
+T = H + "1\n" * B + "x\n"
+case("blocks forced str", lambda: blocks(T, usecols=["c0"], dtype="str"))
+case("blocks forced object", lambda: blocks(T, usecols=["c0"], dtype="object"))
+case("blocks index", lambda: (lambda f, ws: (str(f.index.dtype), f.index[0], f.index[-1], ws, f.columns))(*read(T, usecols=["c0"], index_col=0)))
+case("blocks nrows", lambda: str(read(T, usecols=["c0"], nrows=B)[0]["c0"].dtype))
+case("blocks blank lines", lambda: blocks(H + "1\n\n" * B + "x\n", usecols=["c0"]))
+T2 = H + "1,2\n" * B + "x,y\n"
+case("blocks second column", lambda: blocks(T2, "c1", usecols=["c1"]))
+case("blocks two columns", lambda: blocks(T2, "c1", usecols=["c1", "c0"]))
+case("blocks one column", lambda: blocks("a\n" + "1\n" * 524288 + "007x\n", "a"))
+
+# the index column under a scalar dtype='object': pandas infers it again (three spellings of a boolean)
+for vals in (["1"], ["x"], ["1.5"], ["True"], ["TrUe"], ["true", "FALSE"], ["NA"], ["007"], [" 1"], ["\v1"],
+             ["1e5"], ["inf"], [" inf"], ["1_0"], ["-0"], ["1", "1.5"], ["1", "x"], ["1", "NA"], ["True", "NA"],
+             ["True", "1"], ["1", "2"], ["", "1"], ["0x10"], ["+1"]):
+    t = "a,b\n" + "".join('"%s",%d\n' % (v, i) for i, v in enumerate(vals))
+    case("object index %r" % vals, lambda: res(t, dtype="object", index_col=0))
+    case("object index %r na_values" % vals, lambda: res(t, dtype="object", index_col=0, na_values=["1"]))
+    case("object index %r keep_default_na" % vals, lambda: res(t, dtype="object", index_col=0, keep_default_na=False))
+for kw in ({"dtype": "str"}, {"dtype": "float64"}, {"dtype": "int64"}, {"dtype": {"a": "object"}}, {"dtype": {"a": "str"}},
+           {"dtype": {"b": "object"}}, {"dtype": "object", "index_col": "b"}, {"dtype": "object", "usecols": ["a", "b"]},
+           {"dtype": {0: "object"}}, {"dtype": {1: "str"}}):
+    kw = dict(kw)
+    kw.setdefault("index_col", 0)
+    case("index dtype %r" % kw, lambda: res("a,b\n1,2\n", **kw))
+case("object index alone", lambda: res("a\n1\n", dtype="object", index_col=0))
+case("object index no rows", lambda: res("a,b\n", dtype="object", index_col=0))
+case("object implicit index", lambda: res("a\n1,2\n", dtype="object"))
+
+# a dict dtype keyed by position: a column's label first, then its position
+for text, kw in (("a,b\n1,2\n", {"dtype": {1: "str"}}), ("a,b\n1,2\n", {"dtype": {1: "str"}, "usecols": ["b"]}),
+                 ("a,b\n1,2\n", {"dtype": {0: "str"}, "usecols": ["b"]}), ("a\n1,2\n", {"dtype": {0: "str"}}),
+                 ("a\n1,2\n", {"dtype": {1: "str"}}), ("1,2\n", {"header": None, "names": ["x", "y"], "dtype": {1: "str"}}),
+                 ("1,2\n", {"header": None, "names": [5, 6], "dtype": {1: "str"}}), ("1,2\n", {"header": None, "dtype": {1: "str"}}),
+                 ("a,a\n1,2\n", {"dtype": {1: "str"}}), ("a,b\n1,2\n", {"dtype": {1: "str", "b": "float64"}}),
+                 ("a,b\n1,2\n", {"dtype": {"b": "float64", 1: "str"}}), ("a,b\n1,2\n", {"dtype": {5: "str"}}),
+                 ("a,b\n1,2\n", {"dtype": {-1: "str"}}), ("a,b\n1,2\n", {"dtype": {1: "str"}, "index_col": 1}),
+                 ("a,b\n1,2\n", {"dtype": {"b": "str"}, "index_col": 1})):
+    case("dtype position %r %r" % (text, kw), lambda: res(text, **kw))
+
+# an implicit index: one more field than the labels
+for text, kw in (("a\n1,2\n", {}), ("a\n1,2\n", {"index_col": 0}), ("a\n1,2\n", {"index_col": 1}),
+                 ("a\n1,2\n", {"index_col": False}), ("a\n1,2\n3,4\n", {}), ("a\n1,2\n3\n", {}),
+                 ("a\n1,2\n3\n", {"index_col": False}), ("a\n1,2\n3,4,5\n", {}), ("a\n1,2\n3,4,5\n", {"index_col": False}),
+                 ("a\n1,2,3\n", {"index_col": False}), ("a\n1,\n", {}), ("a\n1,\n", {"index_col": False}),
+                 ("a\n1,\n2,\n", {"index_col": False, "keep_default_na": False}), ("a\n1,\n2,3\n", {"index_col": False}),
+                 ("a,b\n1\n", {"header": 0, "names": ["x"]}), ("a,b\n1,2\n", {"header": 0, "names": ["x"]}),
+                 ("a,b\n1,2\n", {"header": 0, "names": ["x"], "index_col": False}),
+                 ("a,b\n1,2\n", {"header": 0, "names": ["x"], "index_col": 0}), ("a,b\n1,2\n", {"names": ["x"]}),
+                 ("1,2\n", {"header": None, "names": ["x"]}), ("1,2\n3,4\n", {"header": None, "names": ["x"], "index_col": False}),
+                 ("a\n1,2\n", {"usecols": ["a"]}), ("a\n1,2\n", {"usecols": [0]}), ("a\n1,2\n", {"dtype": {"a": "str"}}),
+                 ("a\n1,2\n", {"dtype": "str"}), ("a\nx,2\n2,3\n", {}), ("a\n1,2\n", {"nrows": 1}), ("a\n,2\n", {}),
+                 ("a\n1,2\n", {"names": ["p"], "header": 0}), ("a\n1,2\n3,4\n5,6\n", {}), ("a,b\n1,2,3\n4,5,6\n", {}),
+                 ("a\n1,2\n", {"dtype": "bool"}), ("a\n1,2\n", {"nrows": 0}), ("a\n1,2\n", {"skiprows": [1]}),
+                 ("a\n1,2\n", {"index_col": 0, "nrows": 0}), ("a\n1,2\n", {"index_col": False, "nrows": 0}),
+                 ("a\n,2\n", {"dtype": "object"}), ("a\nx,2\n,3\n", {"dtype": "object"}), ("a\n,2\n", {"dtype": "str"}), ("a,b\n1,2,3\n", {}), ("1,2,3\n", {"names": ["x", "y"]})):
+    case("implicit %r %r" % (text, kw), lambda: res(text, **kw))
+
+# usecols: rows with extra fields accepted; positions past the fields refused as pandas does
+for text, kw in (("a\n1\n2,3\n", {"usecols": ["a"]}), ("a\n1\n2,3,4,5\n", {"usecols": ["a"]}), ("a\n1\n2,3\n", {"usecols": [0]}),
+                 ("a,b\n1\n2,3,4\n", {"usecols": ["b"]}), ("a\n1,2\n2,3,4\n", {"usecols": ["a"]}), ("a\n1\n", {"usecols": [1]}),
+                 ("a\n1\n", {"usecols": [0, 1, 5]}), ("1\n", {"header": None, "usecols": [0, 1]}), ("a\n1\n", {"usecols": [2, 1]}),
+                 ("1\n2,3\n", {"header": None, "usecols": [0]}), ("a,b\n1\n", {"names": ["x", "y", "z"], "usecols": [0]}),
+                 ("a,b\n1,2\n", {"names": ["x"], "usecols": [0]}), ("a,b\n1,2\n", {"names": ["x"], "header": 0, "usecols": [0]}),
+                 ("a,b\n1,2\n", {"names": ["x"], "header": 0, "usecols": ["x"]}),
+                 ("a,b,c\n1,2,3\n", {"names": ["x", "y"], "header": 0, "usecols": ["x"]}),
+                 ("a,b,c\n1,2,3\n", {"names": ["x", "y"], "header": 0, "usecols": [0, 1]}), ("a,b\n1,2\n", {"usecols": {"a"}}),
+                 ("a,b\n1,2\n", {"usecols": ("b",)}), ("a,b\n1,2\n", {"usecols": []}), ("a,b\n1,2\n", {"usecols": ["c"]}),
+                 ("a,b\n1,2\n", {"usecols": [0], "index_col": 0}), ("a,b\n1,2\n", {"usecols": ["b", "b"]})):
+    case("usecols %r %r" % (text, kw), lambda: res(text, **kw))
+
+# index_col: negative positions, and an unnamed index column
+for text, kw in (("a\n1\n", {"index_col": -1}), ("a,b\n1,2\n", {"index_col": -1}), ("a,b\n1,2\n", {"index_col": -2}),
+                 ("a,b\n1,2\n", {"index_col": -3}), ("a,b\n1,2\n", {"index_col": 2}), ("a,b\n1,2\n", {"index_col": -1, "usecols": ["b"]}),
+                 ("a,b,c\n1,2,3\n", {"index_col": -1, "usecols": ["a", "c"]}), ("a,b,c\n1,2,3\n", {"index_col": 1, "usecols": ["a", "c"]}),
+                 ("a,b,c\n1,2,3\n", {"index_col": 2, "usecols": ["a", "c"]}), ("a,b,c\n1,2,3\n", {"index_col": "b", "usecols": ["a", "c"]}),
+                 ("1,2\n", {"header": None, "index_col": -1}), (",a\n1,2\n", {"index_col": 0}), ("x,a\n1,2\n", {"index_col": 0}),
+                 (",\n1,2\n", {"index_col": 0}), (",a\n1,2\n", {"index_col": "Unnamed: 0"}), (",a\n1,2\n", {}), (",a\n1,2\n", {"index_col": 1}),
+                 ("a,\n1,2\n", {"index_col": 1}), (",a,\n1,2,3\n", {"index_col": 0}), (",a,\n1,2,3\n", {"index_col": 2}),
+                 (",,a\n1,2,3\n", {"index_col": 1}), (",a\n1,2\n", {"index_col": 0, "names": ["", "a"], "header": 0}),
+                 (",a\n", {"index_col": 0}), (",a\n1,2\n3,4\n", {"index_col": -2})):
+    case("index_col %r %r" % (text, kw), lambda: res(text, **kw))
+
+# the column axis: integers without a header, an empty object Index when no column is left
+for text, kw in (("1\n", {"header": None}), ("1,2\n", {"header": None}), ("1\n", {"header": None, "index_col": 0}),
+                 ("1,2\n", {"header": None, "index_col": 0}), ("1,2\n", {"header": None, "index_col": 1}), ("a\n1\n", {"index_col": 0}),
+                 ("a,b\n1,2\n", {"index_col": 0, "usecols": ["a"]}), ("1,2\n", {"header": None, "usecols": [1]}),
+                 ("1,2,3\n", {"header": None, "usecols": [0, 2]}), ("a\n", {"index_col": 0}), ("a\n1\n", {"usecols": []}),
+                 ("", {"names": ["x"], "index_col": 0}), ("1\n", {"header": None, "usecols": []}), ("1,2\n", {"header": None, "names": [5, 6]}),
+                 ("1\n", {"header": None, "index_col": False}), ("1\n", {"header": None, "nrows": 0})):
+    case("columns %r %r" % (text, kw), lambda: res(text, **kw))
+
+# header, names, usecols and dtype validation
+for kw in ({"header": -1}, {"header": True}, {"header": False}, {"header": "x"}, {"header": 1.0}, {"header": -1, "names": ["x"]},
+           {"names": "a"}, {"names": "aa"}, {"names": {"a"}}, {"names": {"a": 1}}, {"names": ("x",)}, {"names": 5},
+           {"names": ["x", "x"]}, {"names": b"a"}, {"names": [1]}, {"names": range(1)},
+           {"usecols": "a"}, {"usecols": 5}, {"usecols": ["a", 0]}, {"usecols": [True]}, {"usecols": [0.0]}, {"usecols": [None]},
+           {"dtype": {"b": "bad"}}, {"dtype": {"a": "bad"}}, {"dtype": "bad"}, {"dtype": {"b": "int8"}}, {"dtype": {"b": "category"}},
+           {"dtype": {"b": "datetime64[ns]"}}, {"dtype": {"b": "Int64"}}, {"dtype": {"b": "string"}}, {"dtype": {"b": int}},
+           {"dtype": {"b": 5}}, {"dtype": {"b": 1.5}}, {"dtype": {"b": None}}, {"dtype": {"b": "bad"}, "usecols": ["a"]},
+           {"dtype": {0: "str"}}, {"dtype": {1: "str"}}, {"dtype": {"b": "boolean"}}, {"dtype": {"b": "i4"}}, {"dtype": {"b": "U"}}):
+    case("validate %r" % (kw,), lambda: res("a\n1\n", **kw))

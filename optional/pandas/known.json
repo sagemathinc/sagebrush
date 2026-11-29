@@ -527,14 +527,44 @@
       "reason": "this read_csv argument value is outside read_csv's frozen parameter list (plan r7 C4, M1 r1 3.2); it raises before reading"
     },
     {
-      "case": "csv.implicit-index",
-      "message": "pandas.read_csv(an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset",
-      "reason": "this read_csv argument value is outside read_csv's frozen parameter list (plan r7 C4, M1 r1 3.2); it raises before reading"
+      "case": "csv.implicit-multiindex",
+      "message": "pandas.read_csv(an implicit index of 2 columns (a first row with 2 more fields than the header)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a first row with two or more fields beyond the labels makes pandas' implicit MultiIndex, which Sagebrush doesn't have; one extra field (an implicit index) is read"
     },
     {
-      "case": "csv.names-fewer",
-      "message": "pandas.read_csv(an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset",
-      "reason": "this read_csv argument value is outside read_csv's frozen parameter list (plan r7 C4, M1 r1 3.2); it raises before reading"
+      "case": "csv.implicit-index-label",
+      "message": "pandas.read_csv(index_col='a' with an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "with an implicit index, pandas reads index_col by position among the fields; a label (pandas' KeyError) is refused"
+    },
+    {
+      "case": "csv.implicit-index-usecols",
+      "message": "pandas.read_csv(usecols with an implicit index column (a first row with more fields than the header)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas' result here depends on its parser's internals (leading columns, usecols positions, dtype lookups); refused rather than guessed"
+    },
+    {
+      "case": "csv.usecols-negative",
+      "message": "pandas.read_csv(usecols with a negative position) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas reads a negative usecols position as no column, keeping the labels with no rows; refused rather than read nothing silently"
+    },
+    {
+      "case": "csv.usecols-past-labels",
+      "message": "pandas.read_csv(usecols positions past the labels, within the data's fields) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas' result here depends on its parser's internals (leading columns, usecols positions, dtype lookups); refused rather than guessed"
+    },
+    {
+      "case": "csv.usecols-past-labels-no-rows",
+      "message": "pandas.read_csv(usecols positions past the labels, with no rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas' result here depends on its parser's internals (leading columns, usecols positions, dtype lookups); refused rather than guessed"
+    },
+    {
+      "case": "csv.usecols-callable",
+      "message": "pandas.read_csv(usecols=<a callable>) is not in Sagebrush's pandas 0.x subset",
+      "reason": "usecols as a function: only a list of names or of positions is read here"
+    },
+    {
+      "case": "csv.dtype-label-and-position",
+      "message": "pandas.read_csv(dtype with entries for both a column's label and its position) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas applies the label's entry to the column and the position's entry to an index made of it; refused rather than guessed"
     },
     {
       "case": "csv.uint64",
@@ -610,11 +640,6 @@
       "case": "csv.dtype-category",
       "message": "pandas: the category dtype is not in Sagebrush's pandas 0.x subset yet",
       "reason": "read_csv doesn't build category columns while parsing in the subset yet (astype('category') after reading does); it raises before any work"
-    },
-    {
-      "case": "csv.usecols-mixed",
-      "message": "pandas.read_csv(usecols mixing names and positions) is not in Sagebrush's pandas 0.x subset",
-      "reason": "this read_csv argument value is outside read_csv's frozen parameter list (plan r7 C4, M1 r1 3.2); it raises before reading"
     },
     {
       "case": "csv.binary-file",

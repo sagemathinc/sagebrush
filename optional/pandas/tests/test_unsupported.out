@@ -398,10 +398,22 @@
 !! NotImplementedError: pandas.read_csv(sep='\\s+' (only a one-character separator)) is not in Sagebrush's pandas 0.x subset
 == csv.sep-none
 !! NotImplementedError: pandas.read_csv(sep=None (only a one-character separator)) is not in Sagebrush's pandas 0.x subset
-== csv.implicit-index
-!! NotImplementedError: pandas.read_csv(an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset
-== csv.names-fewer
-!! NotImplementedError: pandas.read_csv(an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset
+== csv.implicit-multiindex
+!! NotImplementedError: pandas.read_csv(an implicit index of 2 columns (a first row with 2 more fields than the header)) is not in Sagebrush's pandas 0.x subset
+== csv.implicit-index-label
+!! NotImplementedError: pandas.read_csv(index_col='a' with an implicit index column (a first row with one more field than the header)) is not in Sagebrush's pandas 0.x subset
+== csv.implicit-index-usecols
+!! NotImplementedError: pandas.read_csv(usecols with an implicit index column (a first row with more fields than the header)) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-negative
+!! NotImplementedError: pandas.read_csv(usecols with a negative position) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-past-labels
+!! NotImplementedError: pandas.read_csv(usecols positions past the labels, within the data's fields) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-past-labels-no-rows
+!! NotImplementedError: pandas.read_csv(usecols positions past the labels, with no rows) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-callable
+!! NotImplementedError: pandas.read_csv(usecols=<a callable>) is not in Sagebrush's pandas 0.x subset
+== csv.dtype-label-and-position
+!! NotImplementedError: pandas.read_csv(dtype with entries for both a column's label and its position) is not in Sagebrush's pandas 0.x subset
 == csv.uint64
 !! NotImplementedError: pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.below-int64
@@ -432,8 +444,6 @@
 !! NotImplementedError: pandas.read_csv(na_values of type dict) is not in Sagebrush's pandas 0.x subset
 == csv.dtype-category
 !! NotImplementedError: pandas: the category dtype is not in Sagebrush's pandas 0.x subset yet
-== csv.usecols-mixed
-!! NotImplementedError: pandas.read_csv(usecols mixing names and positions) is not in Sagebrush's pandas 0.x subset
 == csv.binary-file
 !! NotImplementedError: pandas.read_csv(a binary file object) is not in Sagebrush's pandas 0.x subset
 == csv.quotechar-sep
