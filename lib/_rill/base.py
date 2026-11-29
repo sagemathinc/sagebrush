@@ -538,7 +538,8 @@ def print_value(sess, v, digits=None):
         _print_factor(sess, v, opts)
         return
     if frames.is_df(v):
-        with mem.reserve(frames.print_reservation_cells(v), "character"):
+        strings, extra = frames.print_need(v)
+        with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
             frames.print_df(v, sess.write_out, opts)
         return
     if isinstance(v, RList):

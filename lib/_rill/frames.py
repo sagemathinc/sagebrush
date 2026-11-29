@@ -179,19 +179,21 @@ def _row_names_arg(v, n, call):
 
 def _cells(col, opts):
     """A column's cells as print.data.frame shows them: numbers in their common layout, strings unquoted and a
-    factor's labels, with <NA> for a missing string or level."""
+    factor's labels, each escaped as print() escapes a string (a newline is \\n), with <NA> for a missing string
+    or level (R 4.5.3)."""
     f = _factors()
     if f.is_factor(col):
-        return ["<NA>" if s is None else s for s in f.labels_of(col)]
+        return ["<NA>" if s is None else fmt.escape_string(s, "") for s in f.labels_of(col)]
     if col.type == "character":
-        return ["<NA>" if s is None else s for s in col.data]
+        return ["<NA>" if s is None else fmt.escape_string(s, "") for s in col.data]
     return fmt.format_elements(col, False, opts)
 
 
 def print_df(df, write, opts):
     k = len(df.data)
     n = nrow_of(df)
-    names = df.attrs["names"].data
+    # (column and row names escaped too, unquoted, R 4.5.3)
+    names = [fmt.escape_string(s, "") for s in df.attrs["names"].data]
     if k == 0:
         write("data frame with 0 columns and %d rows\n" % n)
         return
@@ -199,7 +201,7 @@ def print_df(df, write, opts):
         fmt.print_value(RVector("character", list(names)), write, opts, quote=False)  # (the names, unquoted)
         write("<0 rows> (or 0-length row.names)\n")
         return
-    rn = [str(s) for s in df.attrs["row.names"].data]
+    rn = [fmt.escape_string(str(s), "") for s in df.attrs["row.names"].data]
     rw = max(fmt.width(s) for s in rn)
     cols = []
     for nm, col in zip(names, df.data):
@@ -221,10 +223,41 @@ def print_df(df, write, opts):
         i = j
 
 
-def print_reservation_cells(df):
-    """The cells print_df lays out: every cell's string (24 characters a number, a string its length), the row
-    names, held with the block's lines."""
-    return sum(len(c.data) for c in df.data) * 2
+def print_need(df):
+    """print_df's peak as (strings, bytes beyond them), computed in running scalars before anything is built: a
+    string per cell, row name and column name, each at most its escaped bound (a string ten times its length, a
+    number 24 characters, as print() of a vector, base._print_need), and the laid-out lines, every column at its
+    widest bound and the row names repeated in each block (at most one block per column), held twice (the lines
+    and their join)."""
+    from .base import ESCAPE_BOUND
+    f = _factors()
+    n, k = nrow_of(df), len(df.data)
+    chars = 0
+    rw = 0
+    for s in df.attrs["row.names"].data:
+        x = ESCAPE_BOUND * len(str(s))
+        chars += x
+        rw = max(rw, x)
+    line = 0
+    for nm, col in zip(df.attrs["names"].data, df.data):
+        w = ESCAPE_BOUND * len(nm)
+        chars += w
+        if f.is_factor(col):
+            # (each cell one of the levels, or <NA>)
+            cw = max([4] + [ESCAPE_BOUND * len(l) for l in f.levels_of(col)])
+            chars += cw * n
+        elif col.type == "character":
+            cw = 0
+            for e in col.data:
+                x = 4 if e is None else ESCAPE_BOUND * len(e)
+                chars += x
+                cw = max(cw, x)
+        else:
+            cw = {"logical": 5, "complex": 50}.get(col.type, 24)
+            chars += cw * n
+        line += 1 + max(w, cw)
+    laid_out = (n + 1) * (k * rw + line)
+    return n * k + n + k, chars + 2 * laid_out
 
 
 # ---------------------------------------------------------------- $ and [[
@@ -353,12 +386,15 @@ def index_df(df, args, call):
     if len(pos) != 2:
         raise RError("incorrect number of dimensions", call)
     i, j = pos
-    rows = _rows_index(df, i, call)
-    if rows is None:
-        raise NotSupported("selecting rows with a mask longer than the frame")
     cs = _cols_index(df, j, call)
     names = df.attrs["names"].data
-    with mem.reserve(len(rows) * max(1, len(cs)), "character", (len(rows), "integer")):
+    # (the rows picked are at most the frame's rows or the index's length: their positions, then a cell for each
+    # picked row of each column and its row name, reserved before any of them is built, §8.5)
+    bound = max(nrow_of(df), len(i.data) if isinstance(i, RVector) else 0)
+    with mem.reserve(bound * max(1, len(cs)), "character", (bound, "integer"), (bound, "character")):
+        rows = _rows_index(df, i, call)
+        if rows is None:
+            raise NotSupported("selecting rows with a mask longer than the frame")
         if drop is None:
             drop = len(cs) == 1 and j is not MISSING
         if drop and len(cs) == 1:
@@ -419,9 +455,12 @@ def _head_tail(sess, call, args, tail):
     else:
         raise NotSupported("head()/tail() of this kind of value")
     k = min(n, total) if n >= 0 else max(total + n, 0)
-    rows = list(range(total - k, total)) if tail else list(range(k))
+    # (the k positions and the index made of them, before the selection reserves its own result, §8.5)
+    with mem.reserve(k, "integer", (k, "integer")):
+        rows = list(range(total - k, total)) if tail else list(range(k))
+        index = RVector("integer", [r + 1 for r in rows])
     if is_df(x):
-        return index_df(x, [(None, x), (None, RVector("integer", [r + 1 for r in rows])), (None, MISSING)], call) \
+        return index_df(x, [(None, x), (None, index), (None, MISSING)], call) \
             if rows else make_df([_take(c, []) for c in x.data], list(x.attrs["names"].data),
                                  RVector("integer", []))
     picked = _take(x, rows)
@@ -440,6 +479,10 @@ def tail(sess, call, args):
 
 
 # ---------------------------------------------------------------- order
+
+# the bytes a string's collation key holds per character: a primary and a case weight (collate.key)
+COLLATE_KEY_BYTES = 16
+
 
 def order(sess, call, args):
     """order(..., na.last = TRUE, decreasing = FALSE): the permutation that sorts by the first key, ties by the
@@ -467,7 +510,10 @@ def order(sess, call, args):
     n = len(cols[0].data)
     if any(len(c.data) != n for c in cols):
         raise RError("argument lengths differ", call)
-    with mem.reserve(n, "integer", (n * len(cols), "double")):
+    # (the permutation, a key per value of each column, and a string's collation key: two weights per character,
+    # collate.key; all before any is built, §8.5)
+    key_chars = sum(len(e) for c in cols if c.type == "character" for e in c.data if e is not None)
+    with mem.reserve(n, "integer", (n * len(cols), "double"), extra_bytes=COLLATE_KEY_BYTES * key_chars):
         def key_of(c, e):
             if e is None or (c.type == "double" and e != e):
                 return None

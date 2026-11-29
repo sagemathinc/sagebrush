@@ -196,6 +196,7 @@ s.evaluate(parse("lz <- list(z, z, z)")[0])
 s.evaluate(parse('ch <- c("b", "a")')[0])
 s.evaluate(parse("cz <- complex(real = z, imaginary = 1)")[0])
 s.evaluate(parse("e0 <- integer(0)")[0])
+s.evaluate(parse("d <- data.frame(x, z)")[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -267,6 +268,15 @@ cases = {
   "mean(cz)": 128,
   "mean(z, trim = 0.1)": 50 * 64 + 64,
   "mean(z, trim = 0.5)": 50 * 64 + 64,
+  # (data frames) data.frame: every column at n cells and the factors' codes; d[j, ]: the picked rows' positions,
+  # their cells and row names, bounded by the frame's rows; head: its index, then the selection (the larger);
+  # order of strings: the permutation, a key per value and the collation key's two weights per character;
+  # print: a string per cell, row name and column name, their escaped bounds, and the laid-out lines, twice
+  "data.frame(x, z)": 50 * 2 * 136 + 50 * 32,
+  "d[j, ]": 50 * 2 * 136 + 50 * 32 + 50 * 136,
+  "head(d)": 50 * 2 * 136 + 50 * 32 + 50 * 136,
+  "order(ch)": 2 * 32 + 2 * 64 + 16 * 2,
+  "print(d)": (100 + 50 + 2) * 136 + (10 * 91 + 10 * 2 + 24 * 50 * 2) + 2 * (51 * (2 * 20 + 2 * (1 + 24))),
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
