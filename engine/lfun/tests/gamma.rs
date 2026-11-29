@@ -76,14 +76,14 @@ fn the_audit_witness() {
     assert!((g - want).abs() < 1e-12 * want.abs(), "{:?}", g);
 }
 
-// Codex EN09 F1: ln |z| past the largest double (|z| itself overflows), and of a z near 1 with a
-// tiny part
+// Codex EN09 F1: ln |z| past the largest double (|z| itself overflows), and below the
+// smallest normal one (|z| underflows)
 #[test]
 fn ln_of_extreme_arguments() {
     let l = C64::new(f64::MAX, f64::MAX).ln();
     assert!((l.re - 710.1292864836639).abs() < 1e-12 && (l.im - std::f64::consts::FRAC_PI_4).abs() < 1e-15, "{:?}", l);
-    let l = C64::new(1.0, 1e-12).ln();
-    assert!((l.re / 5e-25 - 1.0).abs() < 1e-12, "{:?}", l);
+    let l = C64::new(1e-310, 1e-310).ln();
+    assert!((l.re - (-713.4548052378742)).abs() < 1e-12, "{:?}", l);
     // a real argument: ln |x| itself
     assert_eq!(C64::new(-7.5, 0.0).ln().re, 7.5f64.ln());
 }
