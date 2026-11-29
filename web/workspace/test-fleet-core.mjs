@@ -19,36 +19,38 @@ let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 
 // ---- the mirror: the upstream commit and each file's sha256 there (a new upstream version means new pins, reviewed)
-const UPSTREAM = "c24d74038257cb560b7cbb54a87c7469b31b506e";
+const UPSTREAM = "5d5fbdae37043c8a65a2e538b9e7351331784f78";
 const PINS = {
+  "core/agent-bounds.mjs": ["lib/fleet/core/agent-bounds.mjs", "08f32d2e71fc1e325f5b59d27bfa6d8834f58af4413d96da1d556ba144e167e4"],
+  "core/source-rate.mjs": ["lib/fleet/core/source-rate.mjs", "a289ba01df6f8c9d25c0b51cba86d3f033bf94c5710a321b00498df199ab87b3"],
   "core/bytes.mjs": ["lib/fleet/core/bytes.mjs", "be5c199fcadf375336c49dae692fce6af96644af6f98b11161a4fb0d65eaaf6b"],
   "core/canon.mjs": ["lib/fleet/core/canon.mjs", "d9b7831f6772f6010689ecb74a8727280470e8e1437a2166fc0fd6b1728f08e8"],
   "core/canonical.mjs": ["lib/fleet/core/canonical.mjs", "7943e0fe146f6ad12a802e9cab7f9284a7879f0181ee9adcf2ae024ad9e819e3"],
-  "core/chain-service.mjs": ["lib/fleet/core/chain-service.mjs", "ccbebba30754c45d88f3c8ed80408707a3c0116f121e631aa5d4abb274c8647e"],
-  "core/grant-service.mjs": ["lib/fleet/core/grant-service.mjs", "5adf702a20d28aeee3b0194f9aad12e35f283c0437006e7358b252ec8ad7653e"],
+  "core/chain-service.mjs": ["lib/fleet/core/chain-service.mjs", "c1284c852aef91359fcc1740470586a21c97bc2b3b7b04ddc0398bba51d20716"],
+  "core/grant-service.mjs": ["lib/fleet/core/grant-service.mjs", "8027bec36df5fd7604a7e6d41cbd960be9a15e806e716a3aa913ee7f2663ff29"],
   "core/chain.mjs": ["lib/fleet/core/chain.mjs", "774c2e7478d475c7e66ab0172d219a287d934b4efb4ebc3cbb62d10b6ec6e16e"],
   "core/control.mjs": ["lib/fleet/core/control.mjs", "32ff93c76b65e19b3a5e6189fd118ae7860ecfbae70c22a1c0469e246379165b"],
   "core/crypto.mjs": ["lib/fleet/core/crypto.mjs", "34d85de82f75c4bbae276d7fb24fddce0b8fd576825298fbe452535db12557b4"],
   "core/ed25519.mjs": ["lib/fleet/core/ed25519.mjs", "63420ae7dd5f17d159e56bc3a0ad91a3e96269a7eedf56196da2599a3a05c4ad"],
-  "core/envelope.mjs": ["lib/fleet/core/envelope.mjs", "a75fdd24675a12377dfba1a2e1f2c38c846e61f1b80e0914afa988bc7501d2e5"],
+  "core/envelope.mjs": ["lib/fleet/core/envelope.mjs", "26c79fb8b50d47933035e4c97c4a21de4e4cb8899fcc528ae7f6be44c818ae90"],
   "core/hpke.mjs": ["lib/fleet/core/hpke.mjs", "38d2ac452098e275b423a8530fb62c2cc113c6f4493cbefa397aa92dd40bf6d1"],
-  "core/index.mjs": ["lib/fleet/core/index.mjs", "b4c13f9a14e6eb0ff08f0c0a14109e48c11840f81065fcd08854de702c9e6f8e"],
-  "core/lease-service.mjs": ["lib/fleet/core/lease-service.mjs", "b92c721e5718c2e27a983ef8612b4a1a8741443ab4797a1503f9682881fa244b"],
+  "core/index.mjs": ["lib/fleet/core/index.mjs", "00b8e257ed9478824255a0a257458d3336111e07e15d56a0a3e2607dea4be84a"],
+  "core/lease-service.mjs": ["lib/fleet/core/lease-service.mjs", "ca270a7a38ab52d4c140de94f0b7bbcf41ea8dee87d86567c49038a5e48ed874"],
   "core/recovery.mjs": ["lib/fleet/core/recovery.mjs", "a636cdaab732d71eeb24c241cd6f0c61b5d1634bafd5992675976083e36a90ff"],
   "core/relay.mjs": ["lib/fleet/core/relay.mjs", "c30eab74b5305ae0e0194e76555ed11bee3a2768c12ba95c599145fd74138c2a"],
   "core/request.mjs": ["lib/fleet/core/request.mjs", "004c275e22bb893d8f59192a18d8cb7d8ad21bdf040ebe4920bd940051615636"],
   "core/schema.mjs": ["lib/fleet/core/schema.mjs", "f7e0c255623d3bfad7212c147dbe2ee6bc3a36b6c06c8879f000c1efdb52e495"],
   "core/schemas.mjs": ["lib/fleet/core/schemas.mjs", "871a9e3278d9312d82eb4871fc267e204bb5df7af587a3d1f1005571724135d1"],
   "core/sealed.mjs": ["lib/fleet/core/sealed.mjs", "bd9d9843486dd5a70061bc30c4db2defaa1afbada4fdaa52401361d53ba52fb5"],
-  "core/verify.mjs": ["lib/fleet/core/verify.mjs", "bc45d490a510a5c8fa2f9c145083b3747157cd2e4d3859ad69ecee30e42ed17b"],
-  "core/webcrypto.mjs": ["lib/fleet/core/webcrypto.mjs", "82f5b25fcd77710fa75f18c65df00dbea5be223315ff4f32308f3164acb0e61b"],
+  "core/verify.mjs": ["lib/fleet/core/verify.mjs", "4d2b91fdc17d3543688d485da8f5d5b2bc51f56fff9d3697ff6649097d9d33fc"],
+  "core/webcrypto.mjs": ["lib/fleet/core/webcrypto.mjs", "4d5cad6661951bd2800bea78892a1df6acc48ec493104de1607db174ef114799"],
   "core/worker.mjs": ["lib/fleet/core/worker.mjs", "9471ad45d78b0a423ac64a07d1ee02c73b5e6241d11f11f40e6daf070801633f"],
-  "fleet.schema.json": ["schema/fleet/fleet.schema.json", "e74f056439d6d360c525529e90bd945e9dd9e2edb9e299d384a5f9fce8ff887e"],
+  "fleet.schema.json": ["schema/fleet/fleet.schema.json", "391e4a190f0b638ce93dfbde9a120364649c76a2fadc3c05e69778857f8d8a92"],
   "reasons.json": ["schema/fleet/reasons.json", "6131d4c662bd7247aa2cfb041bc5eb6449c9fcc734259f991c2d46854b88d83e"],
-  "fleet-fixtures.json": ["test/fixtures/fleet-fixtures.json", "5c5ecf60b381360f0d05fe2eab3ad02a544e2c68d58cba795c749cbdbaf64129"],
+  "fleet-fixtures.json": ["test/fixtures/fleet-fixtures.json", "633ae280ed7995d96eccd1e7255d7a236cba7a97fa78b901cac7ffa90c543217"],
   "fleet-hpke-fixtures.json": ["test/fixtures/fleet-hpke-fixtures.json", "2c4d640af72ee2514c33930763dd17521b73ca50e231fdc0cb8d54915e16736c"],
   "hpke-x25519-sha256-aes256gcm.json": ["test/fixtures/hpke-x25519-sha256-aes256gcm.json", "054c8e53704afdc91aae501f96ee964828c78fd4581e5894d21593b93a066d8e"],
-  "fleet-fixture-cases.mjs": ["test/fleet-fixture-cases.mjs", "02e79a5991335ed6f798e67cb334353bf6f7139c8e23bfad15555e01bb9c4661"],
+  "fleet-fixture-cases.mjs": ["test/fleet-fixture-cases.mjs", "fcfba0d36c88f25df18e7a4f829449dc64fd0011ace6d6875749a638d9817e60"],
 };
 const OWN = ["install.ts"]; // (the page's own file in fleet/; everything else there is upstream's)
 const sha = (b) => createHash("sha256").update(b).digest("hex");
@@ -204,12 +206,12 @@ const settle = async (P, before) => { for (const t = Date.now(); P.loads === bef
 const page = async () => { const P = await B.tab(); const n = P.loads; await P.send("Page.navigate", { url: site + "/" }); await settle(P, n); return P; };
 const err = (P, expr) => P.ev(`(async () => { try { await (${expr}); return null; } catch (e) { return String(e?.message ?? e); } })()`);
 // (the count is pinned so a group of cases that stopped running shows up, not only a case that fails)
-const CASES = 204, HPKE_VECTOR = 260, HPKE_CASES = 34;
+const CASES = 251, HPKE_VECTOR = 260, HPKE_CASES = 34;
 try {
   {
     const P = await page();
     const r = await P.ev(`fc.checkFixtures(fc.fleetCore(), F).then((r) => ({ n: r.n, bad: r.bad }))`);
-    ok(r.n === CASES && r.bad.length === 0, `C-1: all ${CASES} of the agent's fixture cases agree in Chromium (canonical, base64url, ids, ed25519, chain, service keys, lease keys, envelopes, grants, grant acks, host ops, approvals, transfers, leases, fence acks, fleet fingerprints)`, r);
+    ok(r.n === CASES && r.bad.length === 0, `C-1: all ${CASES} of the agent's fixture cases agree in Chromium (canonical, base64url, ids, ed25519, chain, service keys, lease keys, envelopes, grants, grant acks, host ops, approvals, transfers, leases, fence acks, fleet fingerprints, agent messages, agent replies)`, r);
     // (the small-order forgery: R = identity and S = 0 under a small-order key. Chromium's own verify may accept it;
     //  the core refuses it before WebCrypto is asked. The platform's answer is printed, not asserted: it may change)
     const so = await P.ev(`(async () => { const c = F.ed25519.find((c) => /small-order/.test(c.name)); const core = fc.fleetCore(); const k = core.unb64(c.public, 32), m = core.unb64(c.msg_b64), s = core.unb64(c.sig, 64);
