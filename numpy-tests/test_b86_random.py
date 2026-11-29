@@ -324,8 +324,19 @@ def state_after(st):
     return out, s[1][:3].tolist(), s[2:], r.random()
 for name, st in [("key -1", ("MT19937", [-1] * 624, 624, 1, 5.0)), ("key 2**32", ("MT19937", [2**32] * 624, 624, 0, 0.0)),
                  ("key late", ("MT19937", [7] * 3 + [-1] * 621, 624, 0, 0.0)), ("key float", ("MT19937", [1.5] * 624, 624, 0, 0.0)),
-                 ("key float array", ("MT19937", np.arange(624.0), 624, 0, 0.0)), ("pos 625", ("MT19937", np.arange(624), 625, 0, 0.0)),
-                 ("pos -1", ("MT19937", np.arange(624), -1, 0, 0.0)), ("pos float", ("MT19937", np.arange(624), 1.5, 0, 0.0)),
+                 ("key float array", ("MT19937", np.arange(624.0), 624, 0, 0.0)), ("pos str", ("MT19937", np.arange(624), "3", 0, 0.0)),
+                 ("pos float", ("MT19937", np.arange(624), 1.5, 0, 0.0)), ("key str", ("MT19937", [7] * 8 + ["1"] + [7] * 615, 624, 0, 0.0)),
+                 ("key None", ("MT19937", [7] * 8 + [None] + [7] * 615, 624, 0, 0.0)), ("gauss None", ("MT19937", np.arange(624), 3, 1, None)),
+                 ("key np float", ("MT19937", [np.float64(2.5)] * 624, 624, 0, 0.0)), ("gauss f32", ("MT19937", np.arange(624), 3, 1, np.float32(1.5))),
                  ("gauss str", ("MT19937", np.arange(624), 3, 0, "x")), ("pos 3", ("MT19937", np.arange(624), 3, 1, 0.5))]:
     print("set_state", name, state_after(st))
 case("g.random range size", g0, lambda g: g.random(range(2, 4)).shape)
+case("g.integers array one value list", g0, lambda g: g.integers([2**62], [2**62 + 1]))
+case("r.randint array one value list", r0, lambda r: r.randint([2**62], [2**62 + 1]))
+plain("G(array(['10']))", lambda: G(np.array(["10"])).random())
+plain("G(array(['0x10', '5']))", lambda: G(np.array(["0x10", "5"])).random())
+case("g.random empty 2**53+2", g0, lambda g: g.random((0, 2**53 + 2)).shape)
+case("g.choice range size noreplace", g0, lambda g: g.choice(8, range(2, 4), replace=False))
+case("g.choice range size", g0, lambda g: g.choice(8, range(2, 4)))
+case("r.choice range size noreplace", r0, lambda r: r.choice(8, range(2, 4), replace=False))
+case("g.choice range size weighted", g0, lambda g: g.choice(8, range(1, 3), replace=False, p=[.125] * 8))

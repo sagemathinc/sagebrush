@@ -37,7 +37,7 @@ def _nonneg_dim(n):
         raise ValueError("negative dimensions are not allowed")
     if n > 2**63 - 1:
         raise ValueError("Maximum allowed dimension exceeded")
-    if n > 2**53:
+    if float(n) != n:
         # (a shape's lengths are doubles in Sagebrush: refused, never rounded)
         raise NotImplementedError("dimensions beyond 2**53 are not supported yet")
     return n
@@ -181,7 +181,7 @@ def _int_values(x):
     # (a bound's shape and its values as Python ints, truncated, a scalar never made an array)
     if _scalar(x):
         return (), [int(x)]
-    a = _np.asarray(x)
+    a = x if isinstance(x, _np.ndarray) else _np.asarray(x, dtype=object)
     return a.shape, [int(v) for v in a.ravel().tolist()]
 
 
@@ -348,24 +348,22 @@ class RandomState:
                 st["has_gauss"] = state[3]
                 st["gauss"] = state[4]
         # (in NumPy's order: the Gaussian cache set first, then the key element by element (a value outside uint32
-        # refused, those before it kept), then the position)
+        # or not an integer refused, those before it kept), then the position, unchecked, as NumPy 2.5.1)
         gauss = st.get("gauss", 0.0)
         if isinstance(gauss, (str, bytes, complex)) or not isinstance(gauss, (int, float, _np.number)):
             raise TypeError("must be real number, not %s" % type(gauss).__name__)
         _r.set_gauss(self._g, int(st.get("has_gauss", 0)), float(gauss))
         key, words = st["state"]["key"], []
-        for i in range(624):
-            v = int(key[i])
-            if v < 0 or v > 0xFFFFFFFF:
-                _r.set_key(self._g, words)
-                raise OverflowError("can't convert negative value to uint32_t" if v < 0 else
-                                    "value too large to convert to uint32_t")
-            words.append(v)
-        _r.set_key(self._g, words)
-        pos = _operator.index(st["state"]["pos"])
-        if not 0 <= pos <= 624:
-            raise ValueError("state position must be between 0 and 624")
-        _r.set_pos(self._g, pos)
+        try:
+            for i in range(624):
+                v = _cint(key[i])
+                if v < 0 or v > 0xFFFFFFFF:
+                    raise OverflowError("can't convert negative value to uint32_t" if v < 0 else
+                                        "value too large to convert to uint32_t")
+                words.append(v)
+        finally:
+            _r.set_key(self._g, words)
+        _r.set_pos(self._g, _cint(st["state"]["pos"]))
 
     def random_sample(self, size=None):
         return _r.doubles(self._g, _size(size))
@@ -495,7 +493,7 @@ class RandomState:
             else:
                 idx = self.permutation(pop_size)[:size]
                 if shape is not None:
-                    idx = idx.reshape(shape)
+                    idx = idx.reshape(_size(shape))
         if shape is None and isinstance(idx, _np.ndarray):
             idx = idx.item(0)
         if a.ndim == 0:
@@ -510,6 +508,13 @@ class RandomState:
         # (NumPy's: 32-bit words, little-endian, cut to length)
         n = _nwords(length)
         return self.randint(0, 4294967296, size=n, dtype=_np.uint32).astype("<u4").tobytes()[:length]
+
+
+def _cint(v):
+    # (a C integer as Cython converts it: through __int__, a string or None refused)
+    if v is None or isinstance(v, (str, bytes, complex)):
+        raise TypeError("an integer is required")
+    return int(v)
 
 
 def _nwords(length):
@@ -540,7 +545,7 @@ def _weighted_noreplace(rand, p, size, shape):
         raise ValueError("Fewer non-zero entries in p than size")
     n_uniq = 0
     p = p.copy()
-    found = _np.zeros(shape if shape is not None else (), dtype=_np.int64)
+    found = _np.zeros(_size(shape) or (), dtype=_np.int64)
     flat = found.reshape(-1)
     while n_uniq < size:
         x = rand(size - n_uniq)
@@ -707,7 +712,7 @@ def _entropy_words(entropy):
 def _coerce_words(x, inner):
     if isinstance(x, str):
         try:
-            x = int(x, 16) if x.startswith("0x") else int(x, 10)
+            x = int(str(x), 16) if x.startswith("0x") else int(str(x), 10)
         except ValueError:
             raise ValueError("unrecognized seed string") from None
     if isinstance(x, _np.bool_):
@@ -908,7 +913,7 @@ class Generator:
                 idx = _weighted_noreplace(lambda m: self.random((m,)), p, k, size)
             else:
                 idx = _np.array(_r.choice_noreplace(self._g, n, k, shuffle), dtype=_np.int64)
-                idx = idx.reshape(size) if size is not None else idx[0]
+                idx = idx.reshape(_size(size)) if size is not None else idx[0]
         if whole:
             # (the draws are the population's elements, never made as an array; one draw
             # is a Python int, as NumPy's)
