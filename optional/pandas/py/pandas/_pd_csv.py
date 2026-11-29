@@ -958,7 +958,7 @@ def _mangle(labels, budget, renamed=None):
     one 'x.1', 'x.2', ... as pandas 3.1's mangle_dupe_names: the named
     columns first, then the unnamed, and a candidate already among the
     labels skipped, so a,a,a.1 is a, a.2, a.1 and ,Unnamed: 0 is
-    Unnamed: 0.1, Unnamed: 0.  Every growth is preflighted (daybreak3's
+    Unnamed: 0.1, Unnamed: 0.  Every growth is preflighted (the review's
     #626 finding): the output list's slots first, then each new label
     string before it is made and each entry of the names seen before it is
     added; a refusal returns everything charged here.  The seen names'
@@ -1008,7 +1008,7 @@ def _mangle(labels, budget, renamed=None):
                         k = counts.get(new, 0)
                     if k > 0:
                         # (a name already taken: dropped, its reference first,
-                        # then its charge; daybreak3's r2 note)
+                        # then its charge; the r2 review's note)
                         new = None
                         budget.release(c)
                         charged -= c
