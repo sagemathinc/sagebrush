@@ -340,3 +340,142 @@ for label, f in (("[x] == [x]", lambda: [x] == [x]), ("math.nan in [math.nan]", 
                  ("{'a': x} == {'a': x}", lambda: {"a": x} == {"a": x}), ("sorted tuples with a shared NaN", lambda: sorted([(x, 1), (x, 0), (0, 2)])),
                  ("x == x", lambda: x == x), ("x != x", lambda: x != x), ("[x] != [x]", lambda: [x] != [x]), ("(x,) == (x,)", lambda: (x,) == (x,))):
     show(label, f)
+
+
+# a NotImplemented from __lt__: CPython's listsort calls __lt__ directly, then the full comparison
+class NI:
+    calls = []
+
+    def __init__(self, v):
+        self.v = v
+        self.n = 0
+
+    def __lt__(self, o):
+        NI.calls.append("lt")
+        self.n += 1
+        if self.n == 1:
+            return NotImplemented
+        return self.v < o.v
+
+    def __gt__(self, o):
+        NI.calls.append("gt")
+        return False
+
+    def __repr__(self):
+        return str(self.v)
+
+
+NI.calls = []
+show("sort with a NotImplemented first", lambda: (sorted([NI(2), NI(1)]), NI.calls))
+NI.calls = []
+show("sort tuples with a NotImplemented first", lambda: ([t[0] for t in sorted([(NI(2),), (NI(1),)])], NI.calls))
+NI.calls = []
+show("sort mixed types with a NotImplemented first", lambda: (sorted([NI(2), NI(1), NI(0)], key=lambda v: v if v.v else (v,)), NI.calls))
+
+
+# a hash returning an int subclass of value -1: -2, found in sets and dicts
+class NegH(int):
+    pass
+
+
+class KH:
+    def __hash__(self):
+        return NegH(-1)
+
+    def __eq__(self, o):
+        return o == -2 or isinstance(o, KH)
+
+
+show("hash(KH())", lambda: hash(KH()))
+show("KH() in {-2}", lambda: KH() in {-2})
+show("len({-2, KH()})", lambda: len({-2, KH()}))
+show("{-2: 'v'}[KH()]", lambda: {-2: "v"}[KH()])
+
+
+class KH1:
+    def __hash__(self):
+        return -1
+
+    def __eq__(self, o):
+        return o == -2
+
+
+show("KH1() in {-2}", lambda: KH1() in {-2})
+
+
+# bytearray against buffers: an exporter's __buffer__, a strided view, a released view
+class Exporter:
+    log = []
+
+    def __buffer__(self, flags):
+        Exporter.log.append("buffer")
+        return memoryview(b"b")
+
+    def __release_buffer__(self, view):
+        Exporter.log.append("release")
+
+
+show("bytearray(b'a') < Exporter()", lambda: (bytearray(b"a") < Exporter(), Exporter.log))
+show("bytearray(b'a') < strided view", lambda: bytearray(b"a") < memoryview(b"bxc")[::2])
+show("bytearray(b'b') == strided view", lambda: bytearray(b"b") == memoryview(b"bxc")[::2])
+mv = memoryview(b"a")
+mv.release()
+show("bytearray(b'a') == released view", lambda: bytearray(b"a") == mv)
+show("bytearray(b'a') == array('b', [97])", lambda: __import__("array").array("b", [97]) == bytearray(b"a"))
+
+# an array's items are fresh objects: a NaN never equal
+from array import array
+x = float("nan")
+a = array("d", [x])
+show("array NaN", lambda: (a == a, x in a, a.count(x), a == array("d", [x]), array("d", [1.0]) == array("d", [1.0])))
+show("array index NaN", lambda: a.index(x))
+
+# a list iterator exhausted during a sort stays exhausted
+a = [2, 1]
+it = iter(a)
+seen = []
+a.sort(key=lambda v: (seen.append(next(it, None)), v)[1])
+show("list iterator exhausted during sort", lambda: (seen, a, list(it)))
+
+
+# sorted()'s length hint: a metaclass's __len__, a hint that changes __next__
+class MetaLen(type):
+    def __iter__(cls):
+        print("meta iter")
+        return iter([2, 1])
+
+    def __len__(cls):
+        print("meta len")
+        raise ValueError("length")
+
+
+class WithMetaLen(metaclass=MetaLen):
+    pass
+
+
+show("sorted(class with a metaclass __len__)", lambda: sorted(WithMetaLen))
+
+
+class SelfIter:
+    def __iter__(self):
+        print("iter")
+        return self
+
+    def __next__(self):
+        type(self).__next__ = SelfIter.done
+        return 2
+
+    def done(self):
+        raise StopIteration
+
+    def __length_hint__(self):
+        print("hint")
+        type(self).__next__ = SelfIter.one
+        return 1
+
+    def one(self):
+        type(self).__next__ = SelfIter.done
+        return 1
+
+
+show("sorted(an iterator whose hint changes __next__)", lambda: sorted(SelfIter()))

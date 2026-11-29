@@ -100,24 +100,24 @@ function binarySort(ms: State, lo: number, n: number, ok: number): void {
 function gallopLeft(lt: (x: any, y: any) => boolean, key: any, a: any[], base: number, n: number, hint: number): number {
   let lastofs = 0, ofs = 1;
   if (lt(a[base + hint], key)) {
-    const maxofs = n - hint;
-    while (ofs < maxofs) {
+    const edge = n - hint;
+    while (ofs < edge) {
       if (lt(a[base + hint + ofs], key)) {
         lastofs = ofs;
         ofs = ofs * 2 + 1;
       } else break;
     }
-    if (ofs > maxofs) ofs = maxofs;
+    if (ofs > edge) ofs = edge;
     lastofs += hint;
     ofs += hint;
   } else {
-    const maxofs = hint + 1;
-    while (ofs < maxofs) {
+    const edge = hint + 1;
+    while (ofs < edge) {
       if (lt(a[base + hint - ofs], key)) break;
       lastofs = ofs;
       ofs = ofs * 2 + 1;
     }
-    if (ofs > maxofs) ofs = maxofs;
+    if (ofs > edge) ofs = edge;
     const k = lastofs;
     lastofs = hint - ofs;
     ofs = hint - k;
@@ -135,25 +135,25 @@ function gallopLeft(lt: (x: any, y: any) => boolean, key: any, a: any[], base: n
 function gallopRight(lt: (x: any, y: any) => boolean, key: any, a: any[], base: number, n: number, hint: number): number {
   let lastofs = 0, ofs = 1;
   if (lt(key, a[base + hint])) {
-    const maxofs = hint + 1;
-    while (ofs < maxofs) {
+    const edge = hint + 1;
+    while (ofs < edge) {
       if (lt(key, a[base + hint - ofs])) {
         lastofs = ofs;
         ofs = ofs * 2 + 1;
       } else break;
     }
-    if (ofs > maxofs) ofs = maxofs;
+    if (ofs > edge) ofs = edge;
     const k = lastofs;
     lastofs = hint - ofs;
     ofs = hint - k;
   } else {
-    const maxofs = n - hint;
-    while (ofs < maxofs) {
+    const edge = n - hint;
+    while (ofs < edge) {
       if (lt(key, a[base + hint + ofs])) break;
       lastofs = ofs;
       ofs = ofs * 2 + 1;
     }
-    if (ofs > maxofs) ofs = maxofs;
+    if (ofs > edge) ofs = edge;
     lastofs += hint;
     ofs += hint;
   }

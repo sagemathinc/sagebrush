@@ -1153,10 +1153,11 @@ function cmpResult(c: number, op: string): boolean {
   }
 }
 
-export function seqCmp(a: any[], b: any[], op: string): any {
+// (identity false: items made fresh at each read, as an array's, compared by value alone, so a NaN is never equal)
+export function seqCmp(a: any[], b: any[], op: string, identity = true): any {
   const n = Math.min(a.length, b.length);
   for (let i = 0; i < n; i++) {
-    if (a[i] === b[i] || eqBool(a[i], b[i])) continue;
+    if (identity ? a[i] === b[i] || eqBool(a[i], b[i]) : truth(eq(a[i], b[i]))) continue;
     if (op === "__eq__") return false;
     if (op === "__ne__") return true;
     return richCompare(a[i], b[i], op);
@@ -1398,7 +1399,7 @@ const builtinSlot = (t: any, name: string): boolean => {
   return true;
 };
 export function lengthHint(x: any): void {
-  if (x === null || typeof x !== "object") return;
+  if (x === null || (typeof x !== "object" && typeof x !== "function")) return;
   const t: any = typeOf(x);
   if (builtinSlot(t, "__len__") && builtinSlot(t, "__length_hint__")) return;
   let n: number | bigint | undefined;
@@ -1600,9 +1601,10 @@ export function hashAny(x: any): number {
     if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeOf(x).$name}'`);
     let r = f(x);
     if (r instanceof PrimBox && typeof r.$v !== "string" && typeOf(r).$mro.includes(T.int)) r = r.$v;
-    if (typeof r === "number" && isInt(r)) return r;
+    // (-1 made -2, as hash() gives it: a set or dict finds the key by the same hash)
+    if (typeof r === "number" && isInt(r)) return r === -1 ? -2 : r;
     if (typeof r === "boolean") return +r;
-    if (typeof r === "bigint") return inHash64(r) ? Number(r) : hashInt(r);
+    if (typeof r === "bigint") return inHash64(r) ? (r === -1n ? -2 : Number(r)) : hashInt(r);
     raise(T.TypeError, "__hash__ method should return an integer");
   }
   return id(x) / 32;
@@ -1684,12 +1686,17 @@ hooks.eq = eqBool;
 // Every iterator answers $next(), returning DONE when exhausted.  Compiled
 // for-loops call $next() directly; no {value, done} objects are allocated.
 
+// (exhausted for good once it has said so, as CPython's listiterator drops its list)
+const NO_ITEMS: any[] = [];
 export class ListIter {
   i = 0;
   constructor(public a: any[]) {}
   $next(): any {
     const a = this.a;
-    return this.i < a.length ? a[this.i++] : DONE;
+    if (this.i < a.length) return a[this.i++];
+    this.a = NO_ITEMS;
+    this.i = 0;
+    return DONE;
   }
 }
 export class RangeIter {
@@ -2058,14 +2065,26 @@ export function delegateTo(g: any): any {
 export const lastStop: { e: any } = { e: null };
 
 // Any object implementing __next__.
+// (its __next__ looked up again when its class has changed since, as CPython's slot_tp_iternext finds the
+// current one: a __next__ replaced mid-iteration is the one called next)
 export class ProtoIter {
   nx: any;
+  t: any;
+  ver: number;
   constructor(public o: any) {
-    const f = lookupType(typeOf(o), "__next__");
+    this.t = typeOf(o);
+    this.ver = this.t.$ver;
+    const f = lookupType(this.t, "__next__");
     if (f === undefined) raise(T.TypeError, `iter() returned non-iterator of type '${typeName(o)}'`);
     this.nx = typeof f === "function" ? dunderFn(f) : f;
   }
   $next(): any {
+    const t = this.t;
+    if (t.$ver !== this.ver) {
+      this.ver = t.$ver;
+      const f = lookupType(t, "__next__");
+      if (f !== undefined) this.nx = typeof f === "function" ? dunderFn(f) : f;
+    }
     try {
       return this.nx(this.o);
     } catch (e: any) {

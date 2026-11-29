@@ -2598,10 +2598,7 @@ export function sortList(a: any[], key: any, reverse: any): void {
     if (keys !== items) keys.reverse();
     items.reverse();
   }
-  let lt: (x: any, y: any) => boolean;
-  if (keys.every((k) => typeof k === "number")) lt = (x, y) => x < y;
-  else if (keys.every((k) => typeof k === "string")) lt = (x, y) => O.strCmp(x, y) < 0;
-  else lt = (x, y) => O.truth(O.lt(x, y));
+  const lt = sortCompare(keys);
   let failed = false;
   try {
     timsort(keys, keys === items ? null : items, lt);
@@ -2615,6 +2612,43 @@ export function sortList(a: any[], key: any, reverse: any): void {
     for (const v of items) a.push(v);
     if (modified && !failed) raise(T.ValueError, "list modified during sort");
   }
+}
+
+// The comparison CPython's listsort picks from its keys' types (unsafe_*_compare): all of one type, that type's
+// own __lt__ called directly, a NotImplemented from it then the full comparison (unsafe_object_compare); all
+// non-empty exact tuples, the tuples' (unsafe_tuple_compare: the first item that differs by ==, at index 0 compared
+// the way the first items' types choose); else the full comparison (safe_object_compare). Numbers and strs, whose
+// `<` is the same either way, directly.
+function sortCompare(keys: any[]): (x: any, y: any) => boolean {
+  const safe = (x: any, y: any) => O.truth(O.lt(x, y));
+  if (keys.length === 0) return safe;
+  if (keys.every((k) => typeof k === "number")) return (x, y) => x < y;
+  if (keys.every((k) => typeof k === "string")) return (x, y) => O.strCmp(x, y) < 0;
+  const isTup = (k: any) => Array.isArray(k) && (k as any).$t === true && typeOf(k) === tupleType && k.length > 0;
+  const inTuples = keys.every(isTup);
+  const firsts = inTuples ? keys.map((k) => k[0]) : keys;
+  const t = typeOf(firsts[0]);
+  const sameType = firsts.every((k) => typeOf(k) === t);
+  let byType: (x: any, y: any) => boolean = safe;
+  if (sameType && t !== tupleType) {
+    const f = lookupType(t, "__lt__");
+    if (typeof f === "function") {
+      const call = dunderFn(f);
+      byType = (x, y) => {
+        if (typeOf(x) !== t) return safe(x, y);
+        const r = call(x, y);
+        return r === NotImplemented ? safe(x, y) : O.truth(r);
+      };
+    }
+  }
+  if (!inTuples) return byType;
+  return (x: any, y: any) => {
+    const n = Math.min(x.length, y.length);
+    let i = 0;
+    while (i < n && O.eqBool(x[i], y[i])) i++;
+    if (i >= n) return x.length < y.length;
+    return i === 0 ? byType(x[0], y[0]) : safe(x[i], y[i]);
+  };
 }
 
 // list(x): anything but an exact list or tuple copied through its iterator, its own __iter__ if it has one, after
@@ -3354,6 +3388,27 @@ for (const bt of [bytesType, bytearray]) {
   method(bt, "endswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").endsWith(decode(x, "latin1")));
   method(bt, "join", (b: PyBytes, items: any) => new (bt === bytesType ? PyBytes : PyByteArray)(encode(O.toArray(items).map((x: PyBytes) => decode(x, "latin1")).join(decode(b, "latin1")), "latin1").a));
 }
+// A buffer as PyObject_GetBuffer(PyBUF_SIMPLE) gives one, for a comparison: contiguous (a strided or released
+// memoryview: none), a Python-level exporter's (PEP 688) through its __buffer__(0), released after with
+// __release_buffer__; any failure is none, its error cleared, as bytearray_richcompare clears it
+function simpleBuffer(s: any): Uint8Array | undefined {
+  if (s instanceof PyBytes) return s.a.subarray(0, s.n);
+  const v = O.bufferViewOf(s);
+  if (v !== undefined) return v;
+  try {
+    // (a buffer that isn't simple, a strided view, or one released: none)
+    if (O.bufferOf(s) !== undefined || lookupType(typeOf(s), "__buffer__") === undefined) return undefined;
+    const view = O.lookupSpecial(s, "__buffer__")(s, 0);
+    if (typeOf(view) !== T.memoryview) return undefined;
+    const buf = O.bufferViewOf(view)?.slice();
+    if (lookupType(typeOf(s), "__release_buffer__") !== undefined) O.lookupSpecial(s, "__release_buffer__")(s, view);
+    return buf;
+  } catch (e) {
+    if (e === null || typeof e !== "object" || !isinstance(e, T.BaseException) || isinstance(e, T.KeyboardInterrupt)) throw e;
+    return undefined;
+  }
+}
+
 // bytes' comparisons, as CPython's bytes_richcompare: a bytes (a subclass's instance too) against a bytes, else
 // NotImplemented; bytearray's, as bytearray_richcompare: against any buffer but a str. The contents compared here,
 // so a subclass's own override is reached by the reflected dispatch (richCompare), not bypassed.
@@ -3367,7 +3422,7 @@ for (const [op, test] of [["__eq__", (c: number) => c === 0], ["__ne__", (c: num
   method(bytesType, op, (b: PyBytes, o: any) => (o instanceof PyBytes && !(o instanceof PyByteArray) ? test(bytesOrder(b.a.subarray(0, b.n), o.a.subarray(0, o.n))) : NotImplemented));
   method(bytearray, op, (b: PyBytes, o: any) => {
     if (typeof o === "string" || o instanceof StrLayout) return NotImplemented;
-    const y = O.bufferOf(o);
+    const y = simpleBuffer(o);
     return y === undefined ? NotImplemented : test(bytesOrder(b.a.subarray(0, b.n), y));
   });
 }
