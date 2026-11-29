@@ -539,11 +539,13 @@ def _binom_tail(x, n, p, lower, log_p):
         if k <= 20 and n * p < 1:
             # (a small mean: the product of (n - i) p / (i + 1), times (1 - p)^(n - k), accurate to a few epsilons
             # where the saddle point's logs are large; each factor near the mean, so none overflows)
+            if log_:
+                # (in logs throughout: the product itself can underflow while its log is ordinary)
+                return math.fsum(math.log(n - i) - math.log(i + 1) for i in range(int(k))) + k * math.log(p) + \
+                    (n - k) * l1q
             c = 1.0
             for i in range(int(k)):
                 c = c * ((n - i) * p) / (i + 1)
-            if log_:
-                return _ln(c) + (n - k) * l1q
             return c * math.exp((n - k) * l1q)
         return _dbinom_raw(k, n, p, q, log_)
     return _tail(pmf, x, mode, n, lower, log_p)

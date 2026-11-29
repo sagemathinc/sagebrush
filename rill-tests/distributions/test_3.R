@@ -146,3 +146,7 @@ qbinom(2e-15, 2, 1e-15, lower.tail = FALSE)
 qpois(-1e-300, 1e-300, log.p = TRUE)
 #-- dist3-73
 qbinom(0.5, 1e16, 0.9999999999999999)
+#-- dist3-74
+pbinom(1, 10, 1e-200 / 10, lower.tail = FALSE, log.p = TRUE); pbinom(18, 100, 1e-16 / 100, lower.tail = FALSE, log.p = TRUE); pbinom(17, 100, 1e-17 / 100, lower.tail = FALSE, log.p = TRUE)
+pbinom(3, 50, 1e-90, lower.tail = FALSE, log.p = TRUE); pbinom(0, 10, 1e-200, lower.tail = FALSE, log.p = TRUE); ppois(5, 1e-70, lower.tail = FALSE, log.p = TRUE)
+pbinom(18, 100, 1e-18, lower.tail = FALSE); pbinom(2, 1e6, 1e-120, lower.tail = FALSE, log.p = TRUE)
