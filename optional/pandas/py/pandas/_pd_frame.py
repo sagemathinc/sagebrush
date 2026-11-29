@@ -24,6 +24,9 @@ from . import _pd_combine as CB
 from . import _pd_info as INF
 from . import _pd_stats as ST
 
+# (an argument not given at all, where pandas tells it from an explicit None: lib.no_default)
+_NO_DEFAULT = object()
+
 __all__ = ["DataFrame"]
 
 
@@ -189,7 +192,7 @@ class DataFrame(object):
                 cols.append(column_from([v] * n, want))
             else:
                 # (an empty list is float64 here, numpy's empty array; a Series of one is object)
-                col = column_from(v, want if want or not isinstance(v, (list, tuple)) or len(v) else "float64")
+                col = column_from(v, want if want or not isinstance(v, (list, tuple)) or len(v) else "float64", strict=True)
                 if len(col) != n:
                     raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
                 cols.append(col)
@@ -207,7 +210,7 @@ class DataFrame(object):
                 for k in r:
                     keys[k] = True
             labels = list(keys) if columns is None else ensure_index(columns).tolist()
-            cols = [column_from([r.get(k, float("nan")) for r in rows], want) for k in labels]
+            cols = [column_from([r.get(k, float("nan")) for r in rows], want, strict=True) for k in labels]
             self._pd_init_checked(cols, labels, index, len(rows))
             return
         if all(isinstance(r, (list, tuple)) for r in rows):
@@ -216,12 +219,12 @@ class DataFrame(object):
                 raise _unsupported("DataFrame of rows of different lengths (deprecated in pandas 3)")
             if columns is not None and len(ensure_index(columns)) != m:
                 raise ValueError("%d columns passed, passed data had %d columns" % (len(ensure_index(columns)), m))
-            cols = [column_from([r[j] for r in rows], want) for j in range(m)]
+            cols = [column_from([r[j] for r in rows], want, strict=True) for j in range(m)]
             self._pd_init_checked(cols, columns, index, len(rows))
             return
         if any(isinstance(r, (list, tuple, dict, Series, np.ndarray)) for r in rows):
             raise _unsupported("DataFrame of a list mixing rows and values")
-        self._pd_init_checked([column_from(rows, want)], columns, index, len(rows))
+        self._pd_init_checked([column_from(rows, want, strict=True)], columns, index, len(rows))
 
     @classmethod
     def _pd_new(cls, cols, columns, index):
@@ -385,18 +388,35 @@ class DataFrame(object):
             raise _unsupported("DataFrame.transpose(*args)")
         d = _common_dtype(self._pd_cols)
         cols = [_column_of(_row_values(self._pd_cols, i, d), d) for i in range(len(self))]
+        if d == "object":
+            # (pandas transposes a mixed frame through an object array: a numeric or bool column's numpy scalars
+            # become Python's int, float and bool there, an object column's values stay as they are)
+            plain = [j for j, c in enumerate(self._pd_cols) if not c.is_list and c.dtype is not DT
+                     and (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool")]
+            for c in cols:
+                for j in plain:
+                    c._pd_values[j] = c._pd_values[j].item()
         return DataFrame._pd_new(cols, self._pd_index.copy(), self._pd_columns.copy())
 
     # --- reductions --------------------------------------------------------
 
     def _pd_reduce(self, op, axis, skipna, numeric_only, kwargs, min_count=0):
-        R.check_args("DataFrame.%s" % op, axis, kwargs, min_count)
+        if axis is None:
+            # (pandas reduces every value of the frame to one scalar: not here)
+            raise _unsupported("DataFrame.%s(axis=None)" % op)
+        R.check_args("DataFrame.%s" % op, axis, kwargs, min_count, skipna)
         keep = [j for j, c in enumerate(self._pd_cols)
                 if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
         vals = [R.reduce_column(self._pd_cols[j], op, skipna) for j in keep]
         labels = self._pd_columns._pd_take(keep)
         if op == "count":
             col = Column("int64", np.array([int(v) for v in vals], dtype=np.int64))
+        elif keep and all(self._pd_cols[j].dtype is DT for j in keep):
+            # (times alone: a datetime64[us] Series of their min, max or mean, NaT where a column has none)
+            col = Column(DT, np.array([to_us(v) for v in vals], dtype=np.int64))
+        elif any(self._pd_cols[j].dtype is DT for j in keep):
+            # (times with other columns: an object Series of the Timestamps (NaT) and the others' results)
+            col = Column("object", list(vals))
         elif numeric_only and any(self._pd_cols[j].dtype == "float64" for j in keep) and op in ("sum", "mean"):
             col = Column("float64", np.array([float(v) for v in vals], dtype=np.float64))
         elif vals and all(isinstance(v, np.float32) for v in vals):
@@ -406,19 +426,19 @@ class DataFrame(object):
             col = column_from(vals) if vals else Column("float64" if op != "count" else "int64", np.array([], dtype=np.float64))
         return Series._pd_new(col, labels)
 
-    def sum(self, axis=None, skipna=True, numeric_only=False, min_count=0, **kwargs):
+    def sum(self, axis=0, skipna=True, numeric_only=False, min_count=0, **kwargs):
         return self._pd_reduce("sum", axis, skipna, numeric_only, kwargs, min_count)
 
-    def mean(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def mean(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("mean", axis, skipna, numeric_only, kwargs)
 
-    def min(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def min(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("min", axis, skipna, numeric_only, kwargs)
 
-    def max(self, axis=None, skipna=True, numeric_only=False, **kwargs):
+    def max(self, axis=0, skipna=True, numeric_only=False, **kwargs):
         return self._pd_reduce("max", axis, skipna, numeric_only, kwargs)
 
-    def count(self, axis=None, numeric_only=False):
+    def count(self, axis=0, numeric_only=False):
         return self._pd_reduce("count", axis, True, numeric_only, {})
 
     def _pd_truth(self, op, axis, bool_only, skipna, kwargs):
@@ -481,7 +501,11 @@ class DataFrame(object):
             return X.loc_positions(self._pd_columns, key)
         if isinstance(key, tuple):
             raise _unsupported("DataFrame[tuple]")
-        p = self._pd_columns._pd_positions(key)
+        # (DatetimeIndex columns read a string label with its resolution, as .loc does: a coarser one is every
+        # column in its period, a frame even for one)
+        from ._pd_index import DatetimeIndex
+        cs = self._pd_columns
+        p = cs._pd_loc(key) if isinstance(cs, DatetimeIndex) else cs._pd_positions(key)
         return ([p], True) if not isinstance(p, list) else (p, False)
 
     def __getitem__(self, key):
@@ -499,18 +523,20 @@ class DataFrame(object):
 
     # --- time series (design-pandas-xlsx-timeseries PR A) --------------------
 
-    def dropna(self, *, axis=0, how=None, thresh=None, subset=None, inplace=_INPLACE, ignore_index=False):
+    def dropna(self, *, axis=0, how=_NO_DEFAULT, thresh=_NO_DEFAULT, subset=None, inplace=_INPLACE, ignore_index=False):
         """The rows without a missing value (how='any'), with at least one
         value (how='all'), or with at least `thresh` values, counting the
         `subset` columns only if given."""
         inplace = inplace_given(inplace, "DataFrame.dropna")
         if axis not in (0, "index", "rows") or ignore_index:
             raise _unsupported("DataFrame.dropna(axis=, ignore_index=)")
-        if how is not None and thresh is not None:
+        # (as pandas 3.1: how and thresh given at all, None too, are both refused; a thresh is compared with each
+        # row's count as given (1.5 keeps the rows with 2 values, None or NaN none); how is checked after it)
+        if how is not _NO_DEFAULT and thresh is not _NO_DEFAULT:
             raise TypeError("You cannot set both the how and thresh arguments at the same time.")
-        if how is None:
+        if how is _NO_DEFAULT:
             how = "any"
-        if how not in ("any", "all"):
+        if thresh is _NO_DEFAULT and how not in ("any", "all"):
             raise ValueError("invalid how option: %s" % (how,))
         if subset is None:
             js = list(range(len(self._pd_cols)))
@@ -530,8 +556,18 @@ class DataFrame(object):
         present = np.zeros(len(self), dtype=np.int64)
         for j in js:
             present = present + (~self._pd_cols[j].isna()).astype(np.int64)
-        need = len(js) if thresh is None and how == "any" else 1 if thresh is None else int(thresh)
-        keep = [i for i, k in enumerate(present.tolist()) if k >= need]
+        if thresh is not _NO_DEFAULT:
+            if isinstance(thresh, str):
+                raise TypeError("Invalid comparison between dtype=int64 and str")
+            if thresh is None or is_missing(thresh):
+                keep = []
+            elif not isinstance(thresh, (int, float, np.integer, np.floating)):
+                raise _unsupported("DataFrame.dropna(thresh=) of type %s" % type(thresh).__name__)
+            else:
+                keep = [i for i, k in enumerate(present.tolist()) if k >= thresh]
+        else:
+            need = len(js) if how == "any" else 1
+            keep = [i for i, k in enumerate(present.tolist()) if k >= need]
         out = self._pd_take_rows(keep)
         if inplace:
             self._pd_init(out._pd_cols, out._pd_columns, out._pd_index)

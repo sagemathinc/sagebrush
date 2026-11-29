@@ -136,17 +136,66 @@ def _holdable(dtype, v):
             return v
         raise _invalid(v, dtype)
     if dtype is DT:
-        if is_missing(v):
-            return NAT_INT
-        if is_time(v):
-            return as_us(v)
-        raise TypeError("Invalid value '%s' for dtype 'datetime64[us]'" % (v,))
+        # (a time, a missing value or a string pandas reads as a time ('NaT' and '' missing))
+        u = dt_fill_value(v)
+        if u is None:
+            raise TypeError("Invalid value '%s' for dtype 'datetime64[us]'" % (v,))
+        return u
     if dtype in SMALL_INTS:
         raise NotImplementedError("pandas: setting a value in a%s %s column is not in Sagebrush's pandas 0.x subset" % ("n" if dtype.startswith("int") else "", dtype))
     return v
 
 
 _I64 = (-(2 ** 63), 2 ** 63 - 1)
+
+
+def dt_fill_value(v):
+    """The microseconds of a value set or filled into a datetime64[us]
+    column: a time, a missing value, or a string read as one time (NaT for
+    'NaT' and ''); None for anything else (a string that isn't a time too)."""
+    if is_missing(v):
+        return NAT_INT
+    if is_time(v):
+        return as_us(v)
+    if isinstance(v, str):
+        from ._pd_datetime import Timestamp, NaT
+        try:
+            t = Timestamp(v)
+        except ValueError:
+            return None
+        return NAT_INT if t is NaT else as_us(t)
+    return None
+
+
+def _dt_value(v):
+    # (a value of the data of a datetime64[us] column made with that dtype, as pandas' array_to_datetime reads
+    # each one: a string as one time (a format of its own), an integer (or an integral float) as microseconds,
+    # a date as its midnight)
+    from datetime import date
+    if isinstance(v, str):
+        from ._pd_datetime import Timestamp, NaT
+        t = Timestamp(v)
+        return NAT_INT if t is NaT else as_us(t)
+    if isinstance(v, (bool, np.bool_)):
+        return to_us(v)
+    if isinstance(v, (int, np.integer)) or (isinstance(v, (float, np.floating)) and v == v and float(v).is_integer()):
+        us = int(v)
+        if us == NAT_INT:
+            # (int64's minimum: NaT)
+            return NAT_INT
+        if not -(2 ** 53) < us < 2 ** 53:
+            raise NotImplementedError("pandas: a time outside the years 1685 to 2255 is not in Sagebrush's pandas 0.x subset")
+        return us
+    if isinstance(v, (float, np.floating)) and v == v:
+        raise NotImplementedError("pandas: a fractional number as a datetime64[us] value is not in Sagebrush's pandas 0.x subset")
+    if isinstance(v, date) and not is_time(v):
+        return as_us(datetime_of(v))
+    return to_us(v)
+
+
+def datetime_of(d):
+    from datetime import datetime
+    return datetime(d.year, d.month, d.day)
 
 
 def set_values(col, positions, values):
@@ -175,10 +224,10 @@ def _as_values(data):
     raise NotImplementedError("pandas: data of type %s is not in Sagebrush's pandas 0.x subset" % type(data).__name__)
 
 
-def column_from(data, dtype=None):
+def column_from(data, dtype=None, strict=False):
     """A new Column from a list, tuple, range or 1-D numpy array (always a
     copy, never the caller's storage), with pandas 3.1's inference or the
-    dtype given."""
+    dtype given; strict for a constructor's data (see infer)."""
     from . import _pd_category as CT
     if isinstance(data, CT.Categorical):
         if dtype is None or CT.is_category(dtype):
@@ -211,7 +260,9 @@ def column_from(data, dtype=None):
         return _cast_list(data.tolist(), want)
     values = _as_values(data)
     if want is None:
-        want = infer(values)
+        # (strict: data a constructor was given, where what pandas makes datetime64[s] or timedelta64[us] of is
+        # refused)
+        want = infer(values, strict)
     return _cast_list(values, want)
 
 
@@ -243,7 +294,7 @@ def _cast_list(values, want):
     if want is STR or isinstance(want, StringDtype):
         return Column(STR, [float("nan") if is_missing(v) else str(v) for v in values])
     if want is DT:
-        return Column(DT, np.array([to_us(v) for v in values], dtype=np.int64))
+        return Column(DT, np.array([_dt_value(v) for v in values], dtype=np.int64))
     if want in SMALL_INTS:
         raise NotImplementedError("pandas: dtype %s from values is not in Sagebrush's pandas 0.x subset (astype gives one)" % want)
     return Column("object", list(values))
@@ -290,6 +341,9 @@ def astype_column(col, dtype):
     if d is DT or want is DT:
         if want is DT:
             return column_from(col.tolist(), DT)
+        if want == "object":
+            # (the Timestamps, NaT for a missing one)
+            return Column("object", col.tolist())
         raise NotImplementedError("pandas: astype of a datetime64[us] column is not in Sagebrush's pandas 0.x subset")
     if want is STR:
         # (a float32's text is its own shortest repr, as numpy's str of the scalar)

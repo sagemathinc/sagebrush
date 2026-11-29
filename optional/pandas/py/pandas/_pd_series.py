@@ -97,11 +97,11 @@ class Series(object):
             keys = list(data.keys())
             if index is None:
                 idx = Index(keys) if keys else default_index(0)
-                col = column_from(list(data.values()), dtype)
+                col = column_from(list(data.values()), dtype, strict=True)
             else:
                 idx = ensure_index(index)
                 vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
-                col = column_from(vals, dtype)
+                col = column_from(vals, dtype, strict=True)
         elif isinstance(data, CT.Categorical):
             col = column_from(data, dtype)
             idx = default_index(len(col)) if index is None else ensure_index(index)
@@ -112,11 +112,15 @@ class Series(object):
                 col, idx = column_from([], dtype), default_index(0)
             else:
                 idx = ensure_index(index) if index is not None else default_index(1)
+                from ._pd_datetime import NaT
+                if data is NaT and dtype is None:
+                    # (NaT alone, repeated: pandas' datetime64[ns], a unit this subset doesn't hold)
+                    raise NotImplementedError("pandas: a Series of NaT given as a scalar (a datetime64[ns] column) is not in Sagebrush's pandas 0.x subset")
                 col = column_from([data if data is not None else float("nan")] * len(idx), dtype)
         else:
             if isinstance(data, Index):
                 data = data._pd_column()
-            col = data.copy() if isinstance(data, Column) else column_from(data, dtype)
+            col = data.copy() if isinstance(data, Column) else column_from(data, dtype, strict=True)
             if isinstance(data, Column) and dtype is not None:
                 col = _astype(col, dtype)
             if index is None:
@@ -266,19 +270,19 @@ class Series(object):
     # --- reductions --------------------------------------------------------
 
     def sum(self, axis=None, skipna=True, numeric_only=False, min_count=0, **kwargs):
-        R.check_args("Series.sum", axis, kwargs, min_count)
+        R.check_args("Series.sum", axis, kwargs, min_count, skipna)
         return R.reduce_column(self._pd_col, "sum", skipna)
 
     def mean(self, axis=None, skipna=True, numeric_only=False, **kwargs):
-        R.check_args("Series.mean", axis, kwargs)
+        R.check_args("Series.mean", axis, kwargs, 0, skipna)
         return R.reduce_column(self._pd_col, "mean", skipna)
 
     def min(self, axis=None, skipna=True, numeric_only=False, **kwargs):
-        R.check_args("Series.min", axis, kwargs)
+        R.check_args("Series.min", axis, kwargs, 0, skipna)
         return R.reduce_column(self._pd_col, "min", skipna)
 
     def max(self, axis=None, skipna=True, numeric_only=False, **kwargs):
-        R.check_args("Series.max", axis, kwargs)
+        R.check_args("Series.max", axis, kwargs, 0, skipna)
         return R.reduce_column(self._pd_col, "max", skipna)
 
     def count(self):

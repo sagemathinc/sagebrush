@@ -1,0 +1,2192 @@
+== reduce.min
+[Timestamp('2020-01-01 00:00:00'), 'Timestamp']
+== reduce.min-skipna-false
+[NaT, 'NaTType']
+== reduce.min-empty
+[NaT, 'NaTType']
+== reduce.min-all-nat
+[NaT, 'NaTType']
+== reduce.max
+[Timestamp('2020-01-03 00:00:00'), 'Timestamp']
+== reduce.max-skipna-false
+[NaT, 'NaTType']
+== reduce.max-empty
+[NaT, 'NaTType']
+== reduce.max-all-nat
+[NaT, 'NaTType']
+== reduce.mean
+[Timestamp('2020-01-02 00:00:00'), 'Timestamp']
+== reduce.mean-skipna-false
+[NaT, 'NaTType']
+== reduce.mean-empty
+[NaT, 'NaTType']
+== reduce.mean-all-nat
+[NaT, 'NaTType']
+== reduce.sum
+!! TypeError: 'DatetimeArray' with dtype datetime64[us] does not support operation 'sum'
+== reduce.sum-skipna-false
+!! TypeError: 'DatetimeArray' with dtype datetime64[us] does not support operation 'sum'
+== reduce.count
+np.int64(2)
+== reduce.mean-fraction
+Timestamp('2020-05-02 09:00:00.166666')
+== reduce.mean-truncated
+Timestamp('2020-07-02 00:00:00.000001')
+== reduce.mean-before-1970
+Timestamp('1970-01-01 00:00:00')
+== frame.min
+
+t    1970-01-01 00:00:00
+u    2020-01-01 00:00:00
+v                      1
+dtype: object
+== frame.min-times
+
+t   1970-01-01
+u   2020-01-01
+dtype: datetime64[us]
+== frame.min-times-skipna-false
+
+t          NaT
+u   2020-01-01
+dtype: datetime64[us]
+== frame.min-numeric-only
+
+v    1
+dtype: int64
+== frame.max
+
+t    1970-01-01 00:00:00
+u    2021-06-30 00:00:00
+v                      2
+dtype: object
+== frame.max-times
+
+t   1970-01-01
+u   2021-06-30
+dtype: datetime64[us]
+== frame.max-times-skipna-false
+
+t          NaT
+u   2021-06-30
+dtype: datetime64[us]
+== frame.max-numeric-only
+
+v    2
+dtype: int64
+== frame.mean
+
+t    1970-01-01 00:00:00
+u    2020-09-30 00:00:00
+v                    1.5
+dtype: object
+== frame.mean-times
+
+t   1970-01-01
+u   2020-09-30
+dtype: datetime64[us]
+== frame.mean-times-skipna-false
+
+t          NaT
+u   2020-09-30
+dtype: datetime64[us]
+== frame.mean-numeric-only
+
+v    1.5
+dtype: float64
+== frame.sum
+!! TypeError: 'DatetimeArray' with dtype datetime64[us] does not support operation 'sum'
+== frame.sum-numeric-only
+
+v    3
+dtype: int64
+== frame.count
+
+t    1
+u    2
+v    2
+dtype: int64
+== frame.min-mixed-str
+
+t    2020-01-01 00:00:00
+s                      a
+dtype: object
+== label.hourly-loc[2020]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+2020-02-01 00:00:00    3
+dtype: int64
+== label.hourly-[2020]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+2020-02-01 00:00:00    3
+dtype: int64
+== label.hourly-in[2020]
+True
+== label.hourly-loc[2020-01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+dtype: int64
+== label.hourly-[2020-01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+dtype: int64
+== label.hourly-in[2020-01]
+True
+== label.hourly-loc[2020-01-01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+dtype: int64
+== label.hourly-[2020-01-01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+dtype: int64
+== label.hourly-in[2020-01-01]
+True
+== label.hourly-loc[2020-01-02]
+
+2020-01-02    2
+dtype: int64
+== label.hourly-[2020-01-02]
+
+2020-01-02    2
+dtype: int64
+== label.hourly-in[2020-01-02]
+True
+== label.hourly-loc[2020-01-01 01]
+np.int64(1)
+== label.hourly-[2020-01-01 01]
+np.int64(1)
+== label.hourly-in[2020-01-01 01]
+True
+== label.hourly-loc[2020-01-01T01:00]
+np.int64(1)
+== label.hourly-[2020-01-01T01:00]
+np.int64(1)
+== label.hourly-in[2020-01-01T01:00]
+True
+== label.hourly-loc[2020-01-01 01:00:00]
+np.int64(1)
+== label.hourly-[2020-01-01 01:00:00]
+np.int64(1)
+== label.hourly-in[2020-01-01 01:00:00]
+True
+== label.hourly-loc[2019]
+!! KeyError: '2019'
+== label.hourly-[2019]
+!! KeyError: '2019'
+== label.hourly-in[2019]
+False
+== label.hourly-loc[2022]
+!! KeyError: '2022'
+== label.hourly-[2022]
+!! KeyError: '2022'
+== label.hourly-in[2022]
+False
+== label.hourly-loc[2020-06]
+
+Series([], dtype: int64)
+== label.hourly-[2020-06]
+
+Series([], dtype: int64)
+== label.hourly-in[2020-06]
+True
+== label.hourly-loc[2020-01-01 00:00:00.000]
+np.int64(0)
+== label.hourly-[2020-01-01 00:00:00.000]
+np.int64(0)
+== label.hourly-in[2020-01-01 00:00:00.000]
+True
+== label.hourly-loc[2020/01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+dtype: int64
+== label.hourly-[2020/01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+dtype: int64
+== label.hourly-in[2020/01]
+True
+== label.hourly-loc[1/2/2020]
+
+2020-01-02    2
+dtype: int64
+== label.hourly-[1/2/2020]
+
+2020-01-02    2
+dtype: int64
+== label.hourly-in[1/2/2020]
+True
+== label.hourly-loc[20200102]
+
+2020-01-02    2
+dtype: int64
+== label.hourly-[20200102]
+
+2020-01-02    2
+dtype: int64
+== label.hourly-in[20200102]
+True
+== label.hourly-loc[xx]
+!! KeyError: 'xx'
+== label.hourly-[xx]
+!! KeyError: 'xx'
+== label.hourly-in[xx]
+False
+== slice.hourly-loc[None:2020-01-01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+dtype: int64
+== slice.hourly-[None:2020-01-01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+dtype: int64
+== slice.hourly-loc[2020-01-01:None]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+2020-02-01 00:00:00    3
+2021-03-01 00:00:00    4
+dtype: int64
+== slice.hourly-[2020-01-01:None]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+2020-02-01 00:00:00    3
+2021-03-01 00:00:00    4
+dtype: int64
+== slice.hourly-loc[2020-01:2020-01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+dtype: int64
+== slice.hourly-[2020-01:2020-01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+dtype: int64
+== slice.hourly-loc[2020-01-02:2020]
+
+2020-01-02    2
+2020-02-01    3
+dtype: int64
+== slice.hourly-[2020-01-02:2020]
+
+2020-01-02    2
+2020-02-01    3
+dtype: int64
+== slice.hourly-loc[2019:2020-01-01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+dtype: int64
+== slice.hourly-[2019:2020-01-01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+dtype: int64
+== slice.hourly-loc[None:2020-01-03]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+dtype: int64
+== slice.hourly-[None:2020-01-03]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+dtype: int64
+== slice.hourly-loc[2020-01-01 00:30:None]
+
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+2020-02-01 00:00:00    3
+2021-03-01 00:00:00    4
+dtype: int64
+== slice.hourly-[2020-01-01 00:30:None]
+
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+2020-02-01 00:00:00    3
+2021-03-01 00:00:00    4
+dtype: int64
+== slice.hourly-loc[2021:2020]
+
+Series([], dtype: int64)
+== slice.hourly-[2021:2020]
+
+Series([], dtype: int64)
+== slice.hourly-loc[2020-02-01:2020-01-01]
+
+Series([], dtype: int64)
+== slice.hourly-[2020-02-01:2020-01-01]
+
+Series([], dtype: int64)
+== slice.hourly-loc[2020-01-01:2021-03-01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+2020-02-01 00:00:00    3
+2021-03-01 00:00:00    4
+dtype: int64
+== slice.hourly-[2020-01-01:2021-03-01]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+2020-01-02 00:00:00    2
+2020-02-01 00:00:00    3
+2021-03-01 00:00:00    4
+dtype: int64
+== slice.hourly-loc[None:2019]
+
+Series([], dtype: int64)
+== slice.hourly-[None:2019]
+
+Series([], dtype: int64)
+== slice.hourly-loc[xx:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [xx] of type str
+== slice.hourly-[xx:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [xx] of type str
+== slice.hourly-ts-and-str
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+dtype: int64
+== frame-label.hourly-loc[2020-01]
+
+                     a
+2020-01-01 00:00:00  0
+2020-01-01 01:00:00  1
+2020-01-02 00:00:00  2
+== frame-label.hourly-loc[:2020-01-01]
+
+                     a
+2020-01-01 00:00:00  0
+2020-01-01 01:00:00  1
+== frame-label.hourly-[2020-01:2020-01]
+
+                     a
+2020-01-01 00:00:00  0
+2020-01-01 01:00:00  1
+2020-01-02 00:00:00  2
+== frame-label.hourly-loc[2020-01-01,a]
+
+2020-01-01 00:00:00    0
+2020-01-01 01:00:00    1
+Name: a, dtype: int64
+== label.daily-loc[2020]
+
+2020-01-01    0
+2020-01-02    1
+2020-02-01    2
+dtype: int64
+== label.daily-[2020]
+
+2020-01-01    0
+2020-01-02    1
+2020-02-01    2
+dtype: int64
+== label.daily-in[2020]
+True
+== label.daily-loc[2020-01]
+
+2020-01-01    0
+2020-01-02    1
+dtype: int64
+== label.daily-[2020-01]
+
+2020-01-01    0
+2020-01-02    1
+dtype: int64
+== label.daily-in[2020-01]
+True
+== label.daily-loc[2020-01-01]
+np.int64(0)
+== label.daily-[2020-01-01]
+np.int64(0)
+== label.daily-in[2020-01-01]
+True
+== label.daily-loc[2020-01-02]
+np.int64(1)
+== label.daily-[2020-01-02]
+np.int64(1)
+== label.daily-in[2020-01-02]
+True
+== label.daily-loc[2020-01-01 01]
+!! KeyError: '2020-01-01 01'
+== label.daily-[2020-01-01 01]
+!! KeyError: '2020-01-01 01'
+== label.daily-in[2020-01-01 01]
+False
+== label.daily-loc[2020-01-01T01:00]
+!! KeyError: '2020-01-01T01:00'
+== label.daily-[2020-01-01T01:00]
+!! KeyError: '2020-01-01T01:00'
+== label.daily-in[2020-01-01T01:00]
+False
+== label.daily-loc[2020-01-01 01:00:00]
+!! KeyError: '2020-01-01 01:00:00'
+== label.daily-[2020-01-01 01:00:00]
+!! KeyError: '2020-01-01 01:00:00'
+== label.daily-in[2020-01-01 01:00:00]
+False
+== label.daily-loc[2019]
+!! KeyError: '2019'
+== label.daily-[2019]
+!! KeyError: '2019'
+== label.daily-in[2019]
+False
+== label.daily-loc[2022]
+!! KeyError: '2022'
+== label.daily-[2022]
+!! KeyError: '2022'
+== label.daily-in[2022]
+False
+== label.daily-loc[2020-06]
+
+Series([], dtype: int64)
+== label.daily-[2020-06]
+
+Series([], dtype: int64)
+== label.daily-in[2020-06]
+True
+== label.daily-loc[2020-01-01 00:00:00.000]
+np.int64(0)
+== label.daily-[2020-01-01 00:00:00.000]
+np.int64(0)
+== label.daily-in[2020-01-01 00:00:00.000]
+True
+== label.daily-loc[2020/01]
+
+2020-01-01    0
+2020-01-02    1
+dtype: int64
+== label.daily-[2020/01]
+
+2020-01-01    0
+2020-01-02    1
+dtype: int64
+== label.daily-in[2020/01]
+True
+== label.daily-loc[1/2/2020]
+np.int64(1)
+== label.daily-[1/2/2020]
+np.int64(1)
+== label.daily-in[1/2/2020]
+True
+== label.daily-loc[20200102]
+np.int64(1)
+== label.daily-[20200102]
+np.int64(1)
+== label.daily-in[20200102]
+True
+== label.daily-loc[xx]
+!! KeyError: 'xx'
+== label.daily-[xx]
+!! KeyError: 'xx'
+== label.daily-in[xx]
+False
+== slice.daily-loc[None:2020-01-01]
+
+2020-01-01    0
+dtype: int64
+== slice.daily-[None:2020-01-01]
+
+2020-01-01    0
+dtype: int64
+== slice.daily-loc[2020-01-01:None]
+
+2020-01-01    0
+2020-01-02    1
+2020-02-01    2
+2021-03-01    3
+dtype: int64
+== slice.daily-[2020-01-01:None]
+
+2020-01-01    0
+2020-01-02    1
+2020-02-01    2
+2021-03-01    3
+dtype: int64
+== slice.daily-loc[2020-01:2020-01]
+
+2020-01-01    0
+2020-01-02    1
+dtype: int64
+== slice.daily-[2020-01:2020-01]
+
+2020-01-01    0
+2020-01-02    1
+dtype: int64
+== slice.daily-loc[2020-01-02:2020]
+
+2020-01-02    1
+2020-02-01    2
+dtype: int64
+== slice.daily-[2020-01-02:2020]
+
+2020-01-02    1
+2020-02-01    2
+dtype: int64
+== slice.daily-loc[2019:2020-01-01]
+
+2020-01-01    0
+dtype: int64
+== slice.daily-[2019:2020-01-01]
+
+2020-01-01    0
+dtype: int64
+== slice.daily-loc[None:2020-01-03]
+
+2020-01-01    0
+2020-01-02    1
+dtype: int64
+== slice.daily-[None:2020-01-03]
+
+2020-01-01    0
+2020-01-02    1
+dtype: int64
+== slice.daily-loc[2020-01-01 00:30:None]
+
+2020-01-02    1
+2020-02-01    2
+2021-03-01    3
+dtype: int64
+== slice.daily-[2020-01-01 00:30:None]
+
+2020-01-02    1
+2020-02-01    2
+2021-03-01    3
+dtype: int64
+== slice.daily-loc[2021:2020]
+
+Series([], dtype: int64)
+== slice.daily-[2021:2020]
+
+Series([], dtype: int64)
+== slice.daily-loc[2020-02-01:2020-01-01]
+
+Series([], dtype: int64)
+== slice.daily-[2020-02-01:2020-01-01]
+
+Series([], dtype: int64)
+== slice.daily-loc[2020-01-01:2021-03-01]
+
+2020-01-01    0
+2020-01-02    1
+2020-02-01    2
+2021-03-01    3
+dtype: int64
+== slice.daily-[2020-01-01:2021-03-01]
+
+2020-01-01    0
+2020-01-02    1
+2020-02-01    2
+2021-03-01    3
+dtype: int64
+== slice.daily-loc[None:2019]
+
+Series([], dtype: int64)
+== slice.daily-[None:2019]
+
+Series([], dtype: int64)
+== slice.daily-loc[xx:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [xx] of type str
+== slice.daily-[xx:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [xx] of type str
+== slice.daily-ts-and-str
+
+2020-01-01    0
+dtype: int64
+== frame-label.daily-loc[2020-01]
+
+            a
+2020-01-01  0
+2020-01-02  1
+== frame-label.daily-loc[:2020-01-01]
+
+            a
+2020-01-01  0
+== frame-label.daily-[2020-01:2020-01]
+
+            a
+2020-01-01  0
+2020-01-02  1
+== frame-label.daily-loc[2020-01-01,a]
+np.int64(0)
+== label.unsorted-loc[2020]
+
+2020-02-01    0
+2020-01-01    1
+2020-01-02    2
+dtype: int64
+== label.unsorted-[2020]
+
+2020-02-01    0
+2020-01-01    1
+2020-01-02    2
+dtype: int64
+== label.unsorted-in[2020]
+True
+== label.unsorted-loc[2020-01]
+
+2020-01-01    1
+2020-01-02    2
+dtype: int64
+== label.unsorted-[2020-01]
+
+2020-01-01    1
+2020-01-02    2
+dtype: int64
+== label.unsorted-in[2020-01]
+True
+== label.unsorted-loc[2020-01-01]
+np.int64(1)
+== label.unsorted-[2020-01-01]
+np.int64(1)
+== label.unsorted-in[2020-01-01]
+True
+== label.unsorted-loc[2020-01-02]
+np.int64(2)
+== label.unsorted-[2020-01-02]
+np.int64(2)
+== label.unsorted-in[2020-01-02]
+True
+== label.unsorted-loc[2020-01-01 01]
+!! KeyError: '2020-01-01 01'
+== label.unsorted-[2020-01-01 01]
+!! KeyError: '2020-01-01 01'
+== label.unsorted-in[2020-01-01 01]
+False
+== label.unsorted-loc[2020-01-01T01:00]
+!! KeyError: '2020-01-01T01:00'
+== label.unsorted-[2020-01-01T01:00]
+!! KeyError: '2020-01-01T01:00'
+== label.unsorted-in[2020-01-01T01:00]
+False
+== label.unsorted-loc[2020-01-01 01:00:00]
+!! KeyError: '2020-01-01 01:00:00'
+== label.unsorted-[2020-01-01 01:00:00]
+!! KeyError: '2020-01-01 01:00:00'
+== label.unsorted-in[2020-01-01 01:00:00]
+False
+== label.unsorted-loc[2019]
+
+Series([], dtype: int64)
+== label.unsorted-[2019]
+
+Series([], dtype: int64)
+== label.unsorted-in[2019]
+True
+== label.unsorted-loc[2022]
+
+Series([], dtype: int64)
+== label.unsorted-[2022]
+
+Series([], dtype: int64)
+== label.unsorted-in[2022]
+True
+== label.unsorted-loc[2020-06]
+
+Series([], dtype: int64)
+== label.unsorted-[2020-06]
+
+Series([], dtype: int64)
+== label.unsorted-in[2020-06]
+True
+== label.unsorted-loc[2020-01-01 00:00:00.000]
+np.int64(1)
+== label.unsorted-[2020-01-01 00:00:00.000]
+np.int64(1)
+== label.unsorted-in[2020-01-01 00:00:00.000]
+True
+== label.unsorted-loc[2020/01]
+
+2020-01-01    1
+2020-01-02    2
+dtype: int64
+== label.unsorted-[2020/01]
+
+2020-01-01    1
+2020-01-02    2
+dtype: int64
+== label.unsorted-in[2020/01]
+True
+== label.unsorted-loc[1/2/2020]
+np.int64(2)
+== label.unsorted-[1/2/2020]
+np.int64(2)
+== label.unsorted-in[1/2/2020]
+True
+== label.unsorted-loc[20200102]
+np.int64(2)
+== label.unsorted-[20200102]
+np.int64(2)
+== label.unsorted-in[20200102]
+True
+== label.unsorted-loc[xx]
+!! KeyError: 'xx'
+== label.unsorted-[xx]
+!! KeyError: 'xx'
+== label.unsorted-in[xx]
+False
+== slice.unsorted-loc[None:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-[None:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-loc[2020-01-01:None]
+
+2020-02-01    0
+2020-01-01    1
+2020-01-02    2
+2021-03-01    3
+dtype: int64
+== slice.unsorted-[2020-01-01:None]
+
+2020-02-01    0
+2020-01-01    1
+2020-01-02    2
+2021-03-01    3
+dtype: int64
+== slice.unsorted-loc[2020-01:2020-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-[2020-01:2020-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-loc[2020-01-02:2020]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-[2020-01-02:2020]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-loc[2019:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-[2019:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-loc[None:2020-01-03]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-[None:2020-01-03]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-loc[2020-01-01 00:30:None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-[2020-01-01 00:30:None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-loc[2021:2020]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-[2021:2020]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-loc[2020-02-01:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-[2020-02-01:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-loc[2020-01-01:2021-03-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-[2020-01-01:2021-03-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-loc[None:2019]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-[None:2019]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.unsorted-loc[xx:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [xx] of type str
+== slice.unsorted-[xx:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [xx] of type str
+== slice.unsorted-ts-and-str
+!! KeyError: "Cannot get right slice bound for non-monotonic index with a missing label '2020-01-01'. Either sort the index or specify an existing label."
+== frame-label.unsorted-loc[2020-01]
+
+            a
+2020-01-01  1
+2020-01-02  2
+== frame-label.unsorted-loc[:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== frame-label.unsorted-[2020-01:2020-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== frame-label.unsorted-loc[2020-01-01,a]
+np.int64(1)
+== label.decreasing-loc[2020]
+
+2020-02-01    1
+2020-01-02    2
+2020-01-01    3
+dtype: int64
+== label.decreasing-[2020]
+
+2020-02-01    1
+2020-01-02    2
+2020-01-01    3
+dtype: int64
+== label.decreasing-in[2020]
+True
+== label.decreasing-loc[2020-01]
+
+2020-01-02    2
+2020-01-01    3
+dtype: int64
+== label.decreasing-[2020-01]
+
+2020-01-02    2
+2020-01-01    3
+dtype: int64
+== label.decreasing-in[2020-01]
+True
+== label.decreasing-loc[2020-01-01]
+np.int64(3)
+== label.decreasing-[2020-01-01]
+np.int64(3)
+== label.decreasing-in[2020-01-01]
+True
+== label.decreasing-loc[2020-01-02]
+np.int64(2)
+== label.decreasing-[2020-01-02]
+np.int64(2)
+== label.decreasing-in[2020-01-02]
+True
+== label.decreasing-loc[2020-01-01 01]
+!! KeyError: '2020-01-01 01'
+== label.decreasing-[2020-01-01 01]
+!! KeyError: '2020-01-01 01'
+== label.decreasing-in[2020-01-01 01]
+False
+== label.decreasing-loc[2020-01-01T01:00]
+!! KeyError: '2020-01-01T01:00'
+== label.decreasing-[2020-01-01T01:00]
+!! KeyError: '2020-01-01T01:00'
+== label.decreasing-in[2020-01-01T01:00]
+False
+== label.decreasing-loc[2020-01-01 01:00:00]
+!! KeyError: '2020-01-01 01:00:00'
+== label.decreasing-[2020-01-01 01:00:00]
+!! KeyError: '2020-01-01 01:00:00'
+== label.decreasing-in[2020-01-01 01:00:00]
+False
+== label.decreasing-loc[2019]
+!! KeyError: '2019'
+== label.decreasing-[2019]
+!! KeyError: '2019'
+== label.decreasing-in[2019]
+False
+== label.decreasing-loc[2022]
+!! KeyError: '2022'
+== label.decreasing-[2022]
+!! KeyError: '2022'
+== label.decreasing-in[2022]
+False
+== label.decreasing-loc[2020-06]
+
+Series([], dtype: int64)
+== label.decreasing-[2020-06]
+
+Series([], dtype: int64)
+== label.decreasing-in[2020-06]
+True
+== label.decreasing-loc[2020-01-01 00:00:00.000]
+np.int64(3)
+== label.decreasing-[2020-01-01 00:00:00.000]
+np.int64(3)
+== label.decreasing-in[2020-01-01 00:00:00.000]
+True
+== label.decreasing-loc[2020/01]
+
+2020-01-02    2
+2020-01-01    3
+dtype: int64
+== label.decreasing-[2020/01]
+
+2020-01-02    2
+2020-01-01    3
+dtype: int64
+== label.decreasing-in[2020/01]
+True
+== label.decreasing-loc[1/2/2020]
+np.int64(2)
+== label.decreasing-[1/2/2020]
+np.int64(2)
+== label.decreasing-in[1/2/2020]
+True
+== label.decreasing-loc[20200102]
+np.int64(2)
+== label.decreasing-[20200102]
+np.int64(2)
+== label.decreasing-in[20200102]
+True
+== label.decreasing-loc[xx]
+!! KeyError: 'xx'
+== label.decreasing-[xx]
+!! KeyError: 'xx'
+== label.decreasing-in[xx]
+False
+== slice.decreasing-loc[None:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-[None:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-loc[2020-01-01:None]
+
+2021-03-01    0
+2020-02-01    1
+2020-01-02    2
+2020-01-01    3
+dtype: int64
+== slice.decreasing-[2020-01-01:None]
+
+2021-03-01    0
+2020-02-01    1
+2020-01-02    2
+2020-01-01    3
+dtype: int64
+== slice.decreasing-loc[2020-01:2020-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-[2020-01:2020-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-loc[2020-01-02:2020]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-[2020-01-02:2020]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-loc[2019:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-[2019:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-loc[None:2020-01-03]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-[None:2020-01-03]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-loc[2020-01-01 00:30:None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-[2020-01-01 00:30:None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-loc[2021:2020]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-[2021:2020]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-loc[2020-02-01:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-[2020-02-01:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-loc[2020-01-01:2021-03-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-[2020-01-01:2021-03-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-loc[None:2019]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-[None:2019]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.decreasing-loc[xx:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [xx] of type str
+== slice.decreasing-[xx:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [xx] of type str
+== slice.decreasing-ts-and-str
+
+Series([], dtype: int64)
+== frame-label.decreasing-loc[2020-01]
+
+            a
+2020-01-02  2
+2020-01-01  3
+== frame-label.decreasing-loc[:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== frame-label.decreasing-[2020-01:2020-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== frame-label.decreasing-loc[2020-01-01,a]
+np.int64(3)
+== label.nat-loc[2020]
+
+2020-01-01    0
+2020-01-02    2
+dtype: int64
+== label.nat-[2020]
+
+2020-01-01    0
+2020-01-02    2
+dtype: int64
+== label.nat-in[2020]
+True
+== label.nat-loc[2020-01]
+
+2020-01-01    0
+2020-01-02    2
+dtype: int64
+== label.nat-[2020-01]
+
+2020-01-01    0
+2020-01-02    2
+dtype: int64
+== label.nat-in[2020-01]
+True
+== label.nat-loc[2020-01-01]
+np.int64(0)
+== label.nat-[2020-01-01]
+np.int64(0)
+== label.nat-in[2020-01-01]
+True
+== label.nat-loc[2020-01-02]
+np.int64(2)
+== label.nat-[2020-01-02]
+np.int64(2)
+== label.nat-in[2020-01-02]
+True
+== label.nat-loc[2020-01-01 01]
+!! KeyError: '2020-01-01 01'
+== label.nat-[2020-01-01 01]
+!! KeyError: '2020-01-01 01'
+== label.nat-in[2020-01-01 01]
+False
+== label.nat-loc[2020-01-01T01:00]
+!! KeyError: '2020-01-01T01:00'
+== label.nat-[2020-01-01T01:00]
+!! KeyError: '2020-01-01T01:00'
+== label.nat-in[2020-01-01T01:00]
+False
+== label.nat-loc[2020-01-01 01:00:00]
+!! KeyError: '2020-01-01 01:00:00'
+== label.nat-[2020-01-01 01:00:00]
+!! KeyError: '2020-01-01 01:00:00'
+== label.nat-in[2020-01-01 01:00:00]
+False
+== label.nat-loc[2019]
+
+Series([], dtype: int64)
+== label.nat-[2019]
+
+Series([], dtype: int64)
+== label.nat-in[2019]
+True
+== label.nat-loc[2022]
+
+Series([], dtype: int64)
+== label.nat-[2022]
+
+Series([], dtype: int64)
+== label.nat-in[2022]
+True
+== label.nat-loc[2020-06]
+
+Series([], dtype: int64)
+== label.nat-[2020-06]
+
+Series([], dtype: int64)
+== label.nat-in[2020-06]
+True
+== label.nat-loc[2020-01-01 00:00:00.000]
+np.int64(0)
+== label.nat-[2020-01-01 00:00:00.000]
+np.int64(0)
+== label.nat-in[2020-01-01 00:00:00.000]
+True
+== label.nat-loc[2020/01]
+
+2020-01-01    0
+2020-01-02    2
+dtype: int64
+== label.nat-[2020/01]
+
+2020-01-01    0
+2020-01-02    2
+dtype: int64
+== label.nat-in[2020/01]
+True
+== label.nat-loc[1/2/2020]
+np.int64(2)
+== label.nat-[1/2/2020]
+np.int64(2)
+== label.nat-in[1/2/2020]
+True
+== label.nat-loc[20200102]
+np.int64(2)
+== label.nat-[20200102]
+np.int64(2)
+== label.nat-in[20200102]
+True
+== label.nat-loc[xx]
+!! KeyError: 'xx'
+== label.nat-[xx]
+!! KeyError: 'xx'
+== label.nat-in[xx]
+False
+== slice.nat-loc[None:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-[None:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-loc[2020-01-01:None]
+
+2020-01-01    0
+2020-01-02    2
+dtype: int64
+== slice.nat-[2020-01-01:None]
+
+2020-01-01    0
+2020-01-02    2
+dtype: int64
+== slice.nat-loc[2020-01:2020-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-[2020-01:2020-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-loc[2020-01-02:2020]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-[2020-01-02:2020]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-loc[2019:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-[2019:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-loc[None:2020-01-03]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-[None:2020-01-03]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-loc[2020-01-01 00:30:None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-[2020-01-01 00:30:None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-loc[2021:2020]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-[2021:2020]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-loc[2020-02-01:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-[2020-02-01:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-loc[2020-01-01:2021-03-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-[2020-01-01:2021-03-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-loc[None:2019]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-[None:2019]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== slice.nat-loc[xx:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [xx] of type str
+== slice.nat-[xx:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [xx] of type str
+== slice.nat-ts-and-str
+!! KeyError: "Cannot get right slice bound for non-monotonic index with a missing label '2020-01-01'. Either sort the index or specify an existing label."
+== frame-label.nat-loc[2020-01]
+
+            a
+2020-01-01  0
+2020-01-02  2
+== frame-label.nat-loc[:2020-01-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== frame-label.nat-[2020-01:2020-01]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== frame-label.nat-loc[2020-01-01,a]
+np.int64(0)
+== label.list-exact
+
+2020-01-01    1
+dtype: int64
+== label.get_loc-partial
+slice(np.int64(0), np.int64(2), None)
+== label.get_loc-exact
+1
+== label.get_loc-partial-empty
+slice(np.int64(4), np.int64(4), None)
+== label.get_loc-partial-unsorted
+array([1, 2])
+== label.get_loc-partial-decreasing
+slice(np.int64(2), np.int64(4), None)
+== label.get_loc-missing
+!! KeyError: '2019'
+== label.set-loc
+
+2020-01-01 00:00:00    9
+2020-01-01 01:00:00    9
+2020-01-02 00:00:00    3
+dtype: int64
+== label.set-slice
+
+2020-01-01 00:00:00    9
+2020-01-01 01:00:00    9
+2020-01-02 00:00:00    3
+dtype: int64
+== label.set-item
+
+2020-01-01 00:00:00    9
+2020-01-01 01:00:00    9
+2020-01-02 00:00:00    3
+dtype: int64
+== label.repeated
+
+2020-01-01    1
+2020-01-01    2
+dtype: int64
+== label.repeated-slice
+
+2020-01-01    1
+2020-01-01    2
+dtype: int64
+== label.repeated-month
+
+2020-01-01    1
+2020-01-01    2
+2020-01-02    3
+dtype: int64
+== label.before-1685
+!! KeyError: '1684'
+== slice.before-1685
+
+2020-01-01 00:00:00    1
+2020-01-01 01:00:00    2
+2020-01-02 00:00:00    3
+dtype: int64
+== slice.one-missing-stop
+
+2020-01-01    1
+dtype: int64
+== slice.missing-start
+
+2024-01-03    8
+dtype: int64
+== slice.missing-start-open
+
+2024-01-03    8
+dtype: int64
+== slice.missing-both
+
+2024-01-01    7
+dtype: int64
+== slice.missing-start-frame
+
+            a
+2024-01-03  8
+== nat.with-nat-in-NaT
+True
+== nat.with-nat-in-None
+True
+== nat.with-nat-in-nan
+True
+== nat.with-nat-loc-NaT
+np.int64(1)
+== nat.with-nat-loc-str
+np.int64(1)
+== nat.without-nat-in-NaT
+False
+== nat.without-nat-in-None
+False
+== nat.without-nat-in-nan
+False
+== nat.without-nat-loc-NaT
+!! KeyError: NaT
+== nat.without-nat-loc-str
+!! KeyError: 'NaT'
+== dtype.dti-datetime64[us]
+DatetimeIndex(['2020-01-01'], dtype='datetime64[us]', freq=None)
+== dtype.dti-M8[us]
+DatetimeIndex(['2020-01-01'], dtype='datetime64[us]', freq=None)
+== dtype.dti-int64
+!! ValueError: Unexpected value for 'dtype': 'int64'. Must be 'datetime64[s]', 'datetime64[ms]', 'datetime64[us]', 'datetime64[ns]' or DatetimeTZDtype'.
+== dtype.dti-int64
+!! ValueError: Unexpected value for 'dtype': 'int64'. Must be 'datetime64[s]', 'datetime64[ms]', 'datetime64[us]', 'datetime64[ns]' or DatetimeTZDtype'.
+== dtype.dti-object
+!! ValueError: Unexpected value for 'dtype': 'object'. Must be 'datetime64[s]', 'datetime64[ms]', 'datetime64[us]', 'datetime64[ns]' or DatetimeTZDtype'.
+== dtype.dti-float64
+!! ValueError: Unexpected value for 'dtype': 'float64'. Must be 'datetime64[s]', 'datetime64[ms]', 'datetime64[us]', 'datetime64[ns]' or DatetimeTZDtype'.
+== dtype.dti-str
+!! ValueError: Unexpected value for 'dtype': 'str'. Must be 'datetime64[s]', 'datetime64[ms]', 'datetime64[us]', 'datetime64[ns]' or DatetimeTZDtype'.
+== dtype.dti-category
+!! ValueError: Unexpected value for 'dtype': 'category'. Must be 'datetime64[s]', 'datetime64[ms]', 'datetime64[us]', 'datetime64[ns]' or DatetimeTZDtype'.
+== dtype.dti-datetime64
+!! ValueError: Passing in 'datetime64' dtype with no precision is not allowed. Please pass in 'datetime64[ns]' instead.
+== dtype.dti-datetime64[D]
+!! ValueError: Unexpected value for 'dtype': 'datetime64[D]'. Must be 'datetime64[s]', 'datetime64[ms]', 'datetime64[us]', 'datetime64[ns]' or DatetimeTZDtype'.
+== dtype.dti-timedelta64[us]
+!! ValueError: Unexpected value for 'dtype': 'timedelta64[us]'. Must be 'datetime64[s]', 'datetime64[ms]', 'datetime64[us]', 'datetime64[ns]' or DatetimeTZDtype'.
+== dtype.index-of-dti-object
+Index([2020-01-01 03:00:00], dtype='object')
+== dtype.index-of-dti-object-item
+Timestamp('2020-01-01 00:00:00')
+== dtype.index-of-timestamps-object
+Index([2020-01-01 00:00:00, 2020-01-02 03:00:00], dtype='object')
+== dtype.index-of-dti-same
+DatetimeIndex(['2020-01-01'], dtype='datetime64[us]', freq=None)
+== dtype.index-strings
+DatetimeIndex(['2020-01-01', 'NaT'], dtype='datetime64[us]', freq=None)
+== dtype.series-astype-object
+['Timestamp', 'NaTType']
+== dropna.[('thresh', 1.5)]
+[0]
+== dropna.[('thresh', 2.0)]
+[0]
+== dropna.[('thresh', 0.5)]
+[0, 1]
+== dropna.[('thresh', -1)]
+[0, 1, 2]
+== dropna.[('thresh', np.float64(1.5))]
+[0]
+== dropna.[('thresh', True)]
+[0, 1]
+== dropna.[('thresh', None)]
+[]
+== dropna.[('thresh', nan)]
+[]
+== dropna.[('thresh', 3.5)]
+[]
+== dropna.[('thresh', '1')]
+!! TypeError: Invalid comparison between dtype=int64 and str
+== dropna.[('how', None)]
+!! ValueError: invalid how option: None
+== dropna.[('how', 'any'), ('thresh', None)]
+!! TypeError: You cannot set both the how and thresh arguments at the same time.
+== dropna.[('how', None), ('thresh', None)]
+!! TypeError: You cannot set both the how and thresh arguments at the same time.
+== dropna.[('how', None), ('thresh', 1)]
+!! TypeError: You cannot set both the how and thresh arguments at the same time.
+== dropna.[('subset', ['t', 'v']), ('thresh', 1.5)]
+[0]
+== dropna.[('how', 'all'), ('subset', 'w')]
+[0]
+== dropna.series-how-none
+
+0    1.0
+dtype: float64
+== transpose.types
+['Timestamp', 'int', 'float', 'bool', 'str', 'float']
+== transpose.values
+
+                     0
+t  2020-01-01 00:00:00
+n                    1
+x                  1.5
+b                 True
+s                    a
+f                  2.5
+== transpose.str-int
+'int'
+== transpose.row-keeps-numpy
+'int64'
+== dtype.series-'2020-01-01'
+
+0   2020-01-01
+dtype: datetime64[us]
+== dtype.series-'2020-01-01 01:02:03.000004'
+
+0   2020-01-01 01:02:03.000004
+dtype: datetime64[us]
+== dtype.series-'NaT'
+
+0   NaT
+dtype: datetime64[us]
+== dtype.series-''
+
+0   NaT
+dtype: datetime64[us]
+== dtype.series-None
+
+0   NaT
+dtype: datetime64[us]
+== dtype.series-nan
+
+0   NaT
+dtype: datetime64[us]
+== dtype.series-2.0
+
+0   1970-01-01 00:00:00.000002
+dtype: datetime64[us]
+== dtype.series-np.int64(3)
+
+0   1970-01-01 00:00:00.000003
+dtype: datetime64[us]
+== dtype.series--1
+
+0   1969-12-31 23:59:59.999999
+dtype: datetime64[us]
+== dtype.series-True
+!! TypeError: <class 'bool'> is not convertible to datetime
+== dtype.series-Timestamp('2020-01-01 00:00:00')
+
+0   2020-01-01
+dtype: datetime64[us]
+== dtype.series-datetime.datetime(2020, 1, 1, 0, 0)
+
+0   2020-01-01
+dtype: datetime64[us]
+== dtype.series-datetime.date(2020, 1, 2)
+
+0   2020-01-02
+dtype: datetime64[us]
+== dtype.series-'xx'
+!! DateParseError: Unknown datetime string format, unable to parse: xx
+== dtype.series-mixed
+
+0   2020-01-01 00:00:00.000000
+1   2020-01-02 00:00:00.000000
+2                          NaT
+3   1970-01-01 00:00:00.000005
+dtype: datetime64[us]
+== dtype.series-formats
+
+0   2020-01-01
+1   2020-01-02
+dtype: datetime64[us]
+== dtype.series-array
+
+0   1970-01-01 00:00:00.000001
+1   1970-01-01 00:00:00.000002
+dtype: datetime64[us]
+== dtype.frame
+[dtype('<M8[us]')]
+== dtype.astype-str
+
+0   2020-01-01
+1   2020-01-02
+dtype: datetime64[us]
+== dtype.astype-int
+
+0   1970-01-01 00:00:00.000001
+1   1970-01-01 00:00:00.000002
+dtype: datetime64[us]
+== set.iloc-'2020-01-02'
+
+0   2020-01-02
+1          NaT
+dtype: datetime64[us]
+== set.iloc-'2020-01-02 03:04'
+
+0   2020-01-02 03:04:00
+1                   NaT
+dtype: datetime64[us]
+== set.iloc-'NaT'
+
+0   NaT
+1   NaT
+dtype: datetime64[us]
+== set.iloc-''
+
+0   NaT
+1   NaT
+dtype: datetime64[us]
+== set.iloc-'xx'
+!! TypeError: Invalid value 'xx' for dtype 'datetime64[us]'
+== set.iloc-1
+!! TypeError: Invalid value '1' for dtype 'datetime64[us]'
+== set.iloc-datetime.date(2020, 1, 3)
+!! TypeError: Invalid value '2020-01-03' for dtype 'datetime64[us]'
+== set.loc-'2020-01-02'
+
+0   2020-01-01
+1   2020-01-02
+dtype: datetime64[us]
+== set.loc-'2020-01-02 03:04'
+
+0   2020-01-01 00:00:00
+1   2020-01-02 03:04:00
+dtype: datetime64[us]
+== set.loc-'NaT'
+
+0   2020-01-01
+1          NaT
+dtype: datetime64[us]
+== set.loc-''
+
+0   2020-01-01
+1          NaT
+dtype: datetime64[us]
+== set.loc-'xx'
+!! TypeError: Invalid value 'xx' for dtype 'datetime64[us]'
+== set.loc-1
+!! TypeError: Invalid value '1' for dtype 'datetime64[us]'
+== set.loc-datetime.date(2020, 1, 3)
+!! TypeError: Invalid value '2020-01-03' for dtype 'datetime64[us]'
+== set.item-'2020-01-02'
+
+0   2020-01-01
+1   2020-01-02
+dtype: datetime64[us]
+== set.item-'2020-01-02 03:04'
+
+0   2020-01-01 00:00:00
+1   2020-01-02 03:04:00
+dtype: datetime64[us]
+== set.item-'NaT'
+
+0   2020-01-01
+1          NaT
+dtype: datetime64[us]
+== set.item-''
+
+0   2020-01-01
+1          NaT
+dtype: datetime64[us]
+== set.item-'xx'
+!! TypeError: Invalid value 'xx' for dtype 'datetime64[us]'
+== set.item-1
+!! TypeError: Invalid value '1' for dtype 'datetime64[us]'
+== set.item-datetime.date(2020, 1, 3)
+!! TypeError: Invalid value '2020-01-03' for dtype 'datetime64[us]'
+== set.frame-loc
+
+           t
+0 2020-01-05
+1        NaT
+== fillna.'2020-01-02'
+[0   2020-01-01
+1   2020-01-02
+dtype: datetime64[us], []]
+== fillna.'2020-01-02 03:04:05.5'
+[0   2020-01-01 00:00:00.000
+1   2020-01-02 03:04:05.500
+dtype: datetime64[us], []]
+== fillna.'NaT'
+[0   2020-01-01
+1          NaT
+dtype: datetime64[us], []]
+== fillna.''
+[0   2020-01-01
+1          NaT
+dtype: datetime64[us], []]
+== fillna.'1/2/2020'
+[0   2020-01-01
+1   2020-01-02
+dtype: datetime64[us], []]
+== fillna.'xx'
+[0    2020-01-01 00:00:00
+1                     xx
+dtype: object, [('Pandas4Warning', "'str' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== fillna.1
+[0    2020-01-01 00:00:00
+1                      1
+dtype: object, [('Pandas4Warning', "'int' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== fillna.datetime.date(2020, 1, 3)
+[0    2020-01-01 00:00:00
+1             2020-01-03
+dtype: object, [('Pandas4Warning', "'date' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== fillna.frame
+
+           t
+0 2020-01-01
+1 2020-01-02
+== fillna.frame-dict
+
+           t
+0 2020-01-01
+1 2020-01-02
+== compare.__eq__-'NaT'
+[False, False]
+== compare.__ne__-'NaT'
+[True, True]
+== compare.__lt__-'NaT'
+[False, False]
+== compare.__ge__-'NaT'
+[False, False]
+== compare.__eq__-''
+[False, False]
+== compare.__ne__-''
+[True, True]
+== compare.__lt__-''
+[False, False]
+== compare.__ge__-''
+[False, False]
+== compare.__eq__-'nan'
+[False, False]
+== compare.__ne__-'nan'
+[True, True]
+== compare.__lt__-'nan'
+[False, False]
+== compare.__ge__-'nan'
+[False, False]
+== compare.__eq__-'NaN'
+[False, False]
+== compare.__ne__-'NaN'
+[True, True]
+== compare.__lt__-'NaN'
+[False, False]
+== compare.__ge__-'NaN'
+[False, False]
+== compare.__eq__-'None'
+[False, False]
+== compare.__ne__-'None'
+[True, True]
+== compare.__lt__-'None'
+!! TypeError: Invalid comparison between dtype=datetime64[us] and str
+== compare.__ge__-'None'
+!! TypeError: Invalid comparison between dtype=datetime64[us] and str
+== compare.__eq__-'xx'
+[False, False]
+== compare.__ne__-'xx'
+[True, True]
+== compare.__lt__-'xx'
+!! TypeError: Invalid comparison between dtype=datetime64[us] and str
+== compare.__ge__-'xx'
+!! TypeError: Invalid comparison between dtype=datetime64[us] and str
+== compare.__eq__-'2020-01-01'
+[True, False]
+== compare.__ne__-'2020-01-01'
+[False, True]
+== compare.__lt__-'2020-01-01'
+[False, False]
+== compare.__ge__-'2020-01-01'
+[True, False]
+== compare.list-nat-strings
+[False, True]
+== nat-order.NaT<1
+!! TypeError: '<' not supported between instances of 'NaTType' and 'int'
+== nat-order.1<NaT
+!! TypeError: '<' not supported between instances of 'int' and 'NaTType'
+== nat-order.NaT<=1
+!! TypeError: '<=' not supported between instances of 'NaTType' and 'int'
+== nat-order.1<=NaT
+!! TypeError: '<=' not supported between instances of 'int' and 'NaTType'
+== nat-order.NaT>1
+!! TypeError: '>' not supported between instances of 'NaTType' and 'int'
+== nat-order.1>NaT
+!! TypeError: '>' not supported between instances of 'int' and 'NaTType'
+== nat-order.NaT>=1
+!! TypeError: '>=' not supported between instances of 'NaTType' and 'int'
+== nat-order.1>=NaT
+!! TypeError: '>=' not supported between instances of 'int' and 'NaTType'
+== nat-order.NaT==1
+False
+== nat-order.1==NaT
+False
+== nat-order.NaT!=1
+True
+== nat-order.1!=NaT
+True
+== nat-order.NaT<1.5
+!! TypeError: '<' not supported between instances of 'NaTType' and 'float'
+== nat-order.1.5<NaT
+!! TypeError: '<' not supported between instances of 'float' and 'NaTType'
+== nat-order.NaT<=1.5
+!! TypeError: '<=' not supported between instances of 'NaTType' and 'float'
+== nat-order.1.5<=NaT
+!! TypeError: '<=' not supported between instances of 'float' and 'NaTType'
+== nat-order.NaT>1.5
+!! TypeError: '>' not supported between instances of 'NaTType' and 'float'
+== nat-order.1.5>NaT
+!! TypeError: '>' not supported between instances of 'float' and 'NaTType'
+== nat-order.NaT>=1.5
+!! TypeError: '>=' not supported between instances of 'NaTType' and 'float'
+== nat-order.1.5>=NaT
+!! TypeError: '>=' not supported between instances of 'float' and 'NaTType'
+== nat-order.NaT==1.5
+False
+== nat-order.1.5==NaT
+False
+== nat-order.NaT!=1.5
+True
+== nat-order.1.5!=NaT
+True
+== nat-order.NaT<'a'
+!! TypeError: '<' not supported between instances of 'NaTType' and 'str'
+== nat-order.'a'<NaT
+!! TypeError: '<' not supported between instances of 'str' and 'NaTType'
+== nat-order.NaT<='a'
+!! TypeError: '<=' not supported between instances of 'NaTType' and 'str'
+== nat-order.'a'<=NaT
+!! TypeError: '<=' not supported between instances of 'str' and 'NaTType'
+== nat-order.NaT>'a'
+!! TypeError: '>' not supported between instances of 'NaTType' and 'str'
+== nat-order.'a'>NaT
+!! TypeError: '>' not supported between instances of 'str' and 'NaTType'
+== nat-order.NaT>='a'
+!! TypeError: '>=' not supported between instances of 'NaTType' and 'str'
+== nat-order.'a'>=NaT
+!! TypeError: '>=' not supported between instances of 'str' and 'NaTType'
+== nat-order.NaT=='a'
+False
+== nat-order.'a'==NaT
+False
+== nat-order.NaT!='a'
+True
+== nat-order.'a'!=NaT
+True
+== nat-order.NaT<None
+!! TypeError: '<' not supported between instances of 'NaTType' and 'NoneType'
+== nat-order.None<NaT
+!! TypeError: '<' not supported between instances of 'NoneType' and 'NaTType'
+== nat-order.NaT<=None
+!! TypeError: '<=' not supported between instances of 'NaTType' and 'NoneType'
+== nat-order.None<=NaT
+!! TypeError: '<=' not supported between instances of 'NoneType' and 'NaTType'
+== nat-order.NaT>None
+!! TypeError: '>' not supported between instances of 'NaTType' and 'NoneType'
+== nat-order.None>NaT
+!! TypeError: '>' not supported between instances of 'NoneType' and 'NaTType'
+== nat-order.NaT>=None
+!! TypeError: '>=' not supported between instances of 'NaTType' and 'NoneType'
+== nat-order.None>=NaT
+!! TypeError: '>=' not supported between instances of 'NoneType' and 'NaTType'
+== nat-order.NaT==None
+False
+== nat-order.None==NaT
+False
+== nat-order.NaT!=None
+True
+== nat-order.None!=NaT
+True
+== nat-order.NaT<nan
+!! TypeError: '<' not supported between instances of 'NaTType' and 'float'
+== nat-order.nan<NaT
+!! TypeError: '<' not supported between instances of 'float' and 'NaTType'
+== nat-order.NaT<=nan
+!! TypeError: '<=' not supported between instances of 'NaTType' and 'float'
+== nat-order.nan<=NaT
+!! TypeError: '<=' not supported between instances of 'float' and 'NaTType'
+== nat-order.NaT>nan
+!! TypeError: '>' not supported between instances of 'NaTType' and 'float'
+== nat-order.nan>NaT
+!! TypeError: '>' not supported between instances of 'float' and 'NaTType'
+== nat-order.NaT>=nan
+!! TypeError: '>=' not supported between instances of 'NaTType' and 'float'
+== nat-order.nan>=NaT
+!! TypeError: '>=' not supported between instances of 'float' and 'NaTType'
+== nat-order.NaT==nan
+False
+== nat-order.nan==NaT
+False
+== nat-order.NaT!=nan
+True
+== nat-order.nan!=NaT
+True
+== nat-order.NaT<NaT
+False
+== nat-order.NaT<NaT
+False
+== nat-order.NaT<=NaT
+False
+== nat-order.NaT<=NaT
+False
+== nat-order.NaT>NaT
+False
+== nat-order.NaT>NaT
+False
+== nat-order.NaT>=NaT
+False
+== nat-order.NaT>=NaT
+False
+== nat-order.NaT==NaT
+False
+== nat-order.NaT==NaT
+False
+== nat-order.NaT!=NaT
+True
+== nat-order.NaT!=NaT
+True
+== nat-order.NaT<Timestamp('2020-01-01 00:00:00')
+False
+== nat-order.Timestamp('2020-01-01 00:00:00')<NaT
+False
+== nat-order.NaT<=Timestamp('2020-01-01 00:00:00')
+False
+== nat-order.Timestamp('2020-01-01 00:00:00')<=NaT
+False
+== nat-order.NaT>Timestamp('2020-01-01 00:00:00')
+False
+== nat-order.Timestamp('2020-01-01 00:00:00')>NaT
+False
+== nat-order.NaT>=Timestamp('2020-01-01 00:00:00')
+False
+== nat-order.Timestamp('2020-01-01 00:00:00')>=NaT
+False
+== nat-order.NaT==Timestamp('2020-01-01 00:00:00')
+False
+== nat-order.Timestamp('2020-01-01 00:00:00')==NaT
+False
+== nat-order.NaT!=Timestamp('2020-01-01 00:00:00')
+True
+== nat-order.Timestamp('2020-01-01 00:00:00')!=NaT
+True
+== nat-order.NaT<datetime.datetime(2020, 1, 1, 0, 0)
+False
+== nat-order.datetime.datetime(2020, 1, 1, 0, 0)<NaT
+False
+== nat-order.NaT<=datetime.datetime(2020, 1, 1, 0, 0)
+False
+== nat-order.datetime.datetime(2020, 1, 1, 0, 0)<=NaT
+False
+== nat-order.NaT>datetime.datetime(2020, 1, 1, 0, 0)
+False
+== nat-order.datetime.datetime(2020, 1, 1, 0, 0)>NaT
+False
+== nat-order.NaT>=datetime.datetime(2020, 1, 1, 0, 0)
+False
+== nat-order.datetime.datetime(2020, 1, 1, 0, 0)>=NaT
+False
+== nat-order.NaT==datetime.datetime(2020, 1, 1, 0, 0)
+False
+== nat-order.datetime.datetime(2020, 1, 1, 0, 0)==NaT
+False
+== nat-order.NaT!=datetime.datetime(2020, 1, 1, 0, 0)
+True
+== nat-order.datetime.datetime(2020, 1, 1, 0, 0)!=NaT
+True
+== nat-order.NaT<datetime.date(2020, 1, 1)
+!! TypeError: Cannot compare NaT with datetime.date object
+== nat-order.datetime.date(2020, 1, 1)<NaT
+!! TypeError: Cannot compare NaT with datetime.date object
+== nat-order.NaT<=datetime.date(2020, 1, 1)
+!! TypeError: Cannot compare NaT with datetime.date object
+== nat-order.datetime.date(2020, 1, 1)<=NaT
+!! TypeError: Cannot compare NaT with datetime.date object
+== nat-order.NaT>datetime.date(2020, 1, 1)
+!! TypeError: Cannot compare NaT with datetime.date object
+== nat-order.datetime.date(2020, 1, 1)>NaT
+!! TypeError: Cannot compare NaT with datetime.date object
+== nat-order.NaT>=datetime.date(2020, 1, 1)
+!! TypeError: Cannot compare NaT with datetime.date object
+== nat-order.datetime.date(2020, 1, 1)>=NaT
+!! TypeError: Cannot compare NaT with datetime.date object
+== nat-order.NaT==datetime.date(2020, 1, 1)
+False
+== nat-order.datetime.date(2020, 1, 1)==NaT
+False
+== nat-order.NaT!=datetime.date(2020, 1, 1)
+True
+== nat-order.datetime.date(2020, 1, 1)!=NaT
+True
+== fields.year
+Index([2020.0, nan], dtype='float64')
+== fields.year-without-nat
+Index([2020], dtype='int32')
+== fields.month
+Index([3.0, nan], dtype='float64')
+== fields.month-without-nat
+Index([3], dtype='int32')
+== fields.day
+Index([4.0, nan], dtype='float64')
+== fields.day-without-nat
+Index([4], dtype='int32')
+== timestamp.day_of_week
+2
+== timestamp.dayofweek
+[2, [('Pandas4Warning', 'Timestamp.dayofweek is deprecated and will be removed in a future version. Use Timestamp.day_of_week instead.')]]
+== timestamp.day_of_year
+61
+== timestamp.dayofyear
+[61, [('Pandas4Warning', 'Timestamp.dayofyear is deprecated and will be removed in a future version. Use Timestamp.day_of_year instead.')]]
+== timestamp.weekday
+2
+== timestamp.isoweekday
+3
+== timestamp.isoformat-auto
+'2020-01-01T12:00:00.123456'
+== timestamp.isoformat-hours
+'2020-01-01T12'
+== timestamp.isoformat-minutes
+'2020-01-01T12:00'
+== timestamp.isoformat-seconds
+'2020-01-01T12:00:00'
+== timestamp.isoformat-milliseconds
+'2020-01-01T12:00:00.123'
+== timestamp.isoformat-microseconds
+'2020-01-01T12:00:00.123456'
+== timestamp.isoformat-nanoseconds
+'2020-01-01T12:00:00.123456000'
+== timestamp.isoformat-xx
+!! ValueError: Unknown timespec value
+== timestamp.isoformat-sep
+'2020-01-01 12:00:00'
+== timestamp.lt-date
+!! TypeError: Cannot compare Timestamp with datetime.date. Use ts == pd.Timestamp(date) or ts.date() == date instead.
+== timestamp.date-gt
+!! TypeError: Cannot compare Timestamp with datetime.date. Use ts == pd.Timestamp(date) or ts.date() == date instead.
+== timestamp.eq-date
+False
+== timestamp.lt-int
+!! TypeError: '<' not supported between instances of 'Timestamp' and 'int'
+== display.series-1
+
+0   2020-01-01 00:00:00.001
+dtype: datetime64[us]
+== display.index-1
+DatetimeIndex(['2020-01-01 00:00:00.001000'], dtype='datetime64[us]', freq=None)
+== display.index-labels-1
+
+2020-01-01 00:00:00.001    0
+dtype: int64
+== display.frame-1
+
+                        t  n
+0 2020-01-01 00:00:00.001  0
+== display.series-2
+
+0   2020-01-01 00:00:00.000
+1   2020-01-01 00:00:00.001
+dtype: datetime64[us]
+== display.index-2
+DatetimeIndex(['2020-01-01 00:00:00', '2020-01-01 00:00:00.001000'],
+              dtype='datetime64[us]', freq=None)
+== display.index-labels-2
+
+2020-01-01 00:00:00.000    0
+2020-01-01 00:00:00.001    1
+dtype: int64
+== display.frame-2
+
+                        t  n
+0 2020-01-01 00:00:00.000  0
+1 2020-01-01 00:00:00.001  1
+== display.series-2
+
+0   2020-01-01 00:00:00.000000
+1   2020-01-01 00:00:00.001500
+dtype: datetime64[us]
+== display.index-2
+DatetimeIndex(['2020-01-01 00:00:00', '2020-01-01 00:00:00.001500'],
+              dtype='datetime64[us]', freq=None)
+== display.index-labels-2
+
+2020-01-01 00:00:00.000000    0
+2020-01-01 00:00:00.001500    1
+dtype: int64
+== display.frame-2
+
+                           t  n
+0 2020-01-01 00:00:00.000000  0
+1 2020-01-01 00:00:00.001500  1
+== display.series-2
+
+0   2020-01-01 00:00:01
+1                   NaT
+dtype: datetime64[us]
+== display.index-2
+DatetimeIndex(['2020-01-01 00:00:01', 'NaT'], dtype='datetime64[us]', freq=None)
+== display.index-labels-2
+
+2020-01-01 00:00:01    0
+NaT                    1
+dtype: int64
+== display.frame-2
+
+                    t  n
+0 2020-01-01 00:00:01  0
+1                 NaT  1
+== display.series-2
+
+0   2020-01-01 05:00:00
+1                   NaT
+dtype: datetime64[us]
+== display.index-2
+DatetimeIndex(['2020-01-01 05:00:00', 'NaT'], dtype='datetime64[us]', freq=None)
+== display.index-labels-2
+
+2020-01-01 05:00:00    0
+NaT                    1
+dtype: int64
+== display.frame-2
+
+                    t  n
+0 2020-01-01 05:00:00  0
+1                 NaT  1
+== display.series-2
+
+0   2020-01-01 00:00:00.123
+1   2020-01-01 00:00:00.010
+dtype: datetime64[us]
+== display.index-2
+DatetimeIndex(['2020-01-01 00:00:00.123000', '2020-01-01 00:00:00.010000'],
+              dtype='datetime64[us]', freq=None)
+== display.index-labels-2
+
+2020-01-01 00:00:00.123    0
+2020-01-01 00:00:00.010    1
+dtype: int64
+== display.frame-2
+
+                        t  n
+0 2020-01-01 00:00:00.123  0
+1 2020-01-01 00:00:00.010  1
+== display.series-2
+
+0   2020-01-01
+1          NaT
+dtype: datetime64[us]
+== display.index-2
+DatetimeIndex(['2020-01-01', 'NaT'], dtype='datetime64[us]', freq=None)
+== display.index-labels-2
+
+2020-01-01    0
+NaT           1
+dtype: int64
+== display.frame-2
+
+           t  n
+0 2020-01-01  0
+1        NaT  1
+== review.columns-partial
+
+   2020-01-01 00:00:00  2020-01-01 01:00:00
+0                    0                    1
+== review.columns-partial-one
+
+   2020-01-01
+0           0
+== review.columns-partial-month
+
+   2020-01-01 00:00:00  2020-01-01 01:00:00  2020-01-02 00:00:00
+0                    0                    1                    2
+== review.columns-exact
+
+0    0
+Name: 2020-01-01 00:00:00, dtype: int64
+== review.columns-missing
+!! KeyError: '2021-01-01'
+== review.get_loc-repeated
+[slice(0, 2, None), array([ True, False,  True]), 1, array([False,  True,  True]), array([ True, False,  True])]
+== review.get_loc-repeated-index
+[slice(0, 2, None), array([ True, False,  True]), slice(0, 2, None), array([False,  True,  True]), array([ True,  True, False])]
+== review.dti-of-index
+[DatetimeIndex(['2020-01-01'], dtype='datetime64[us]', freq=None), DatetimeIndex(['2020-01-01'], dtype='datetime64[us]', name='n', freq=None), DatetimeIndex(['2020-01-02'], dtype='datetime64[us]', name='s', freq=None)]
+== review.dti-ints
+[DatetimeIndex([       '1970-01-01 00:00:00', '1970-01-01 00:00:00.000001',
+               '1969-12-31 23:59:59.999999'],
+              dtype='datetime64[us]', freq=None), DatetimeIndex(['1970-01-01 00:00:00', '1970-01-01 00:00:00.000001'],
+              dtype='datetime64[us]', freq=None), DatetimeIndex(['NaT', '1970-01-01 00:00:00.000005'], dtype='datetime64[us]',
+              freq=None)]
+== review.dti-none
+!! TypeError: DatetimeIndex(...) must be called with a collection of some kind, None was passed
+== review.dti-empty-us
+[DatetimeIndex([], dtype='datetime64[us]', freq=None), DatetimeIndex(['NaT'], dtype='datetime64[us]', freq=None)]
+== review.fillna-dict-0
+[0    2020-01-01 00:00:00
+1                    NaN
+dtype: object, [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict-1
+[0    2020-01-01 00:00:00
+1                   None
+dtype: object, [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict-2
+[0   2020-01-01
+1          NaT
+dtype: datetime64[us], []]
+== review.fillna-dict-3
+[0    2020-01-01 00:00:00
+1                    NaN
+dtype: object, [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict-4
+[0    2020-01-01 00:00:00
+1                    5.0
+dtype: object, [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict-5
+[0   2020-01-01
+1          NaT
+dtype: datetime64[us], []]
+== review.fillna-dict-6
+[0    2020-01-01 00:00:00
+1                      x
+dtype: object, [('Pandas4Warning', "'StringArray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict-7
+[0    2020-01-01 00:00:00
+1                      x
+dtype: object, [('Pandas4Warning', "'StringArray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict3-0
+[0    2020-01-01 00:00:00
+1                      x
+2                    NaN
+dtype: object, [('Pandas4Warning', "'StringArray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict3-1
+[0    2020-01-01 00:00:00
+1             2020-01-02
+2                      x
+dtype: object, [('Pandas4Warning', "'StringArray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict3-2
+[0   2020-01-01
+1   2020-01-02
+2          NaT
+dtype: datetime64[us], []]
+== review.fillna-dict3-3
+[0    2020-01-01 00:00:00
+1    2020-01-02 00:00:00
+2                      x
+dtype: object, [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review.fillna-dict3-4
+[0   2020-01-01
+1   2020-01-02
+2          NaT
+dtype: datetime64[us], []]
+== review.fillna-dict-no-missing
+[0   2020-01-01
+dtype: datetime64[us], []]
+== review.set-lowercase-t
+
+0   2020-01-01 00:00:00
+1   2020-01-01 01:02:03
+dtype: datetime64[us]
+== review.fillna-lowercase-t
+
+0   2020-01-01 00:00:00
+1   2020-01-01 01:02:03
+dtype: datetime64[us]
+== review.timestamp-lowercase-t
+Timestamp('2020-01-01 01:02:03')
+== review2.partial-lowercase-t
+[2020-01-01 01:02:00    10
+2020-01-01 01:02:03    20
+dtype: int64, 2020-01-01 01:02:00    10
+2020-01-01 01:02:03    20
+dtype: int64, 2020-01-01 01:02:00    10
+2020-01-01 01:02:03    20
+2020-01-01 01:03:00    30
+dtype: int64, True]
+== review2.fillna-ints-0
+[[Timestamp('2020-01-01 00:00:00'), 9007199254740993], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review2.fillna-ints-1
+[[Timestamp('2020-01-01 00:00:00'), 9007199254740992.0], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review2.fillna-ints-2
+[[Timestamp('2020-01-01 00:00:00'), 3.0], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review2.fillna-ints-3
+[[Timestamp('2020-01-01 00:00:00'), 3], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review2.fillna-ints-labels
+[[[Timestamp('2020-01-01 00:00:00'), 3], [Timestamp('2020-01-01 00:00:00'), 3.0]], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling."), ('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review2.dti-floats
+[DatetimeIndex([       '1970-01-01 00:00:00', '1970-01-01 00:00:00.000001',
+               '1969-12-31 23:59:59.999999'],
+              dtype='datetime64[us]', freq=None), DatetimeIndex(['NaT', '1970-01-01 00:00:00.000001'], dtype='datetime64[us]',
+              freq=None), DatetimeIndex(['1970-01-01 00:00:00', '1970-01-01 00:00:00.000002'],
+              dtype='datetime64[us]', freq=None)]
+== review2.dti-series-name
+['date', 'x']
+== review2.skipna-sum
+[['!! ValueError: For argument "skipna" expected type bool, received type NoneType.', []], ['!! ValueError: For argument "skipna" expected type bool, received type int.', []], ['!! ValueError: For argument "skipna" expected type bool, received type str.', []], np.float64(nan)]
+== review2.skipna-mean
+[['!! ValueError: For argument "skipna" expected type bool, received type NoneType.', []], ['!! ValueError: For argument "skipna" expected type bool, received type int.', []], ['!! ValueError: For argument "skipna" expected type bool, received type str.', []], np.float64(nan)]
+== review2.skipna-min
+[['!! ValueError: For argument "skipna" expected type bool, received type NoneType.', []], ['!! ValueError: For argument "skipna" expected type bool, received type int.', []], ['!! ValueError: For argument "skipna" expected type bool, received type str.', []], np.float64(nan)]
+== review2.skipna-max
+[['!! ValueError: For argument "skipna" expected type bool, received type NoneType.', []], ['!! ValueError: For argument "skipna" expected type bool, received type int.', []], ['!! ValueError: For argument "skipna" expected type bool, received type str.', []], np.float64(nan)]
+== review3.partial-day-first
+[2020-02-13 00:00:00    10
+2020-02-13 01:00:00    20
+dtype: int64, 2020-02-13 00:00:00    10
+2020-02-13 01:00:00    20
+dtype: int64, 2020-02-13 00:00:00    10
+2020-02-13 01:00:00    20
+dtype: int64, np.int64(20)]
+== review3.fillna-big-0
+[[Timestamp('2020-01-01 00:00:00'), 18446744073709551629, nan], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review3.fillna-big-1
+[[Timestamp('2020-01-01 00:00:00'), 18446744073709551629], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review3.fillna-big-2
+[[Timestamp('2020-01-01 00:00:00'), -9223372036854775809, nan], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review3.fillna-big-3
+[[Timestamp('2020-01-01 00:00:00'), 9223372036854775808], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review3.fillna-big-4
+[[Timestamp('2020-01-01 00:00:00'), 9.223372036854776e+18, nan], [('Pandas4Warning', "'ndarray' is not supported as a fill value for datetime64[us] dtype. In a future version, calling fillna with an incompatible value will raise. Explicitly cast to a common dtype before filling.")]]
+== review3.nat-sentinel
+[DatetimeIndex(['NaT', '1970-01-01 00:00:00.000001'], dtype='datetime64[us]',
+              freq=None), 0                          NaT
+1   1970-01-01 00:00:00.000001
+dtype: datetime64[us], 0                          NaT
+1   1970-01-01 00:00:00.000001
+dtype: datetime64[us]]
+== review3.dti-hour
+[DatetimeIndex(['2020-01-01 01:00:00'], dtype='datetime64[us]', freq=None), DatetimeIndex(['2020-01-01 01:00:00'], dtype='datetime64[us]', freq=None), Timestamp('2020-01-01 23:00:00')]
+== review3.dti-hour-25
+!! DateParseError: hour must be in 0..23, not 25: 2020-01-01T25
