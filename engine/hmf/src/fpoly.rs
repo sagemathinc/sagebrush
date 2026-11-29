@@ -296,6 +296,32 @@ pub fn gcd_with_z(f: &[FInt], h: &[BigInt], root_bound: &BigInt) -> Result<FPoly
     Err("the gcd over F did not stabilize".into())
 }
 
+/// How many shifts Trager's search tries for a polynomial of degree `deg`:
+/// deg^2 + 1, saturating at u64::MAX (see factor_squarefree).  A u64 count
+/// iterated as u64: a cast to i64 made the range empty past 2^63, and the
+/// search then answered "not squarefree" without trying a shift (the
+/// review of EN08-p2's fix).
+pub(crate) fn shift_count(deg: usize) -> u64 {
+    let d = deg as u64;
+    d.saturating_mul(d).saturating_add(1)
+}
+
+/// The t-th shift k = 0, 1, -1, 2, -2, ...: for t < u64::MAX it lies in
+/// (-2^63, 2^63), so it is always an i64.
+pub(crate) fn shift_at(t: u64) -> i64 {
+    if t % 2 == 1 {
+        t.div_ceil(2) as i64
+    } else {
+        -((t / 2) as i64)
+    }
+}
+
+/// The shifts the search tries for degree `deg`, in order: the first
+/// shift_count(deg) values of shift_at.
+pub(crate) fn shift_sequence(deg: usize) -> impl Iterator<Item = i64> {
+    (0..shift_count(deg)).map(shift_at)
+}
+
 /// The irreducible factors over F of a monic squarefree f in O_F[x], monic
 /// in O_F[x] (Gauss's lemma: O_F is integrally closed), where every root of
 /// f has absolute value at most root_bound under both embeddings. Trager's
@@ -317,16 +343,14 @@ pub fn factor_squarefree(f: &[FInt], root_bound: &BigInt) -> Result<Vec<FPoly>, 
     // root only when k (w - w') = r' - s for roots s of f and r' of its
     // conjugate (w != w'): at most n^2 values of k.  So one of the first
     // n^2 + 1 shifts works, and if none does f is not squarefree.
-    let deg = (f.len() - 1) as u64;
-    let shifts = deg.saturating_mul(deg).saturating_add(1);
-    for t in 0..shifts as i64 {
+    let shifts = shift_count(f.len() - 1);
+    for k in shift_sequence(f.len() - 1) {
         {
             // (a shift is a norm and a modular gcd: each one asks a
             // WebAssembly host for Stop, in a phase the tests count)
             let _p = sagebrush_interrupt::enter("hmf shift");
             sagebrush_interrupt::check_coarse();
         }
-        let k = if t % 2 == 1 { (t + 1) / 2 } else { -(t / 2) };
         // f_k(x) = f(x - k w)
         let kw = FInt::new(BigInt::zero(), BigInt::from(-k));
         let fk = shift(&f, &kw);
@@ -336,7 +360,7 @@ pub fn factor_squarefree(f: &[FInt], root_bound: &BigInt) -> Result<Vec<FPoly>, 
             continue;
         }
         // |w| < 2 under both embeddings
-        let bound = root_bound + BigInt::from(2 * k.abs());
+        let bound = root_bound + BigInt::from(k.abs()) * BigInt::from(2);
         let mut out = vec![];
         for (h, e) in sagebrush_poly::try_factor(&n).map_err(|e| e.to_string())?.1 {
             if e != 1 {
@@ -403,6 +427,21 @@ mod tests {
         // x^2 - 5 = (x - (2w - 1))(x + (2w - 1)) over F
         let g = vec![fi(-5, 0), fi(0, 0), fi(1, 0)];
         assert_eq!(factor_squarefree(&g, &BigInt::from(3)).unwrap().len(), 2);
+    }
+
+    // The search's shifts are counted and iterated in u64: past degree
+    // 3037000499, deg^2 + 1 exceeds i64::MAX, and a cast to i64 made the
+    // range empty (the review of EN08-p2's fix)
+    #[test]
+    fn shift_sequence_is_representable() {
+        assert_eq!(shift_sequence(3).collect::<Vec<_>>(), vec![0, 1, -1, 2, -2, 3, -3, 4, -4, 5]);
+        let d = 3_037_000_500usize;
+        assert_eq!(shift_count(d), 9_223_372_037_000_250_001);
+        assert_eq!(shift_sequence(d).take(3).collect::<Vec<_>>(), vec![0, 1, -1]);
+        #[cfg(target_pointer_width = "64")]
+        assert_eq!(shift_count(usize::MAX), u64::MAX);
+        assert_eq!(shift_at(u64::MAX - 1), -i64::MAX);
+        assert_eq!(shift_at(u64::MAX - 2), i64::MAX);
     }
 
     #[test]
