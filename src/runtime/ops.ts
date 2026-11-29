@@ -1198,7 +1198,8 @@ export function richCompare(a: any, b: any, op: string): any {
       default: return na > nb && setSubset(b, a);
     }
   }
-  if (a instanceof PyBytes && b instanceof PyBytes) {
+  // (exact bytes and bytearrays: a subclass's instance goes through its type's methods, its own override first)
+  if (a instanceof PyBytes && b instanceof PyBytes && (typeOf(a) === T.bytes || typeOf(a) === T.bytearray) && (typeOf(b) === T.bytes || typeOf(b) === T.bytearray)) {
     const n = Math.min(a.n, b.n);
     let c = 0;
     for (let i = 0; i < n && c === 0; i++) c = a.a[i] - b.a[i];
@@ -1210,7 +1211,9 @@ export function richCompare(a: any, b: any, op: string): any {
   }
   const ta = typeOf(a), tb = typeOf(b);
   const rop = REFLECT[op];
-  const reflectedFirst = ta !== tb && tb.$mro.includes(ta) && lookupType(tb, rop) !== lookupType(ta, rop);
+  // (the right operand's type a proper subtype of the left's: its reflected method first, overridden or inherited,
+  // as CPython's do_richcompare, which asks only that the subtype have a tp_richcompare)
+  const reflectedFirst = ta !== tb && tb.$mro.includes(ta) && typeDunder(tb, rop) !== undefined;
   const left = () => {
     const f = typeDunder(ta, op);
     return f === undefined ? NotImplemented : f(a, b);
@@ -1280,9 +1283,12 @@ function defaultEq(t: any): boolean {
   t.$eqDefault = lookupType(t, "__eq__") === objectEq && lookupType(t, "__ne__") === objectNe;
   return t.$eqDefault;
 }
-// Equality as a JS boolean, with Python's identity shortcut for containers.
+// Equality as a JS boolean, with Python's identity shortcut for containers: identity as `is` has it, so a NaN is
+// itself ([x] == [x], math.nan in [math.nan], a shared NaN in tuple ordering, as CPython's). A float is a JS number
+// here, without an identity of its own, so every NaN is one object: two NaNs computed apart are equal inside a
+// container too, where CPython's are not (a documented deviation: design/python-deviations.md).
 export function eqBool(a: any, b: any): boolean {
-  if (a === b) return typeof a !== "number" || a === a;
+  if (a === b || (a !== a && b !== b && typeof a === "number" && typeof b === "number")) return true;
   return truth(eq(a, b));
 }
 export function is(a: any, b: any): boolean {
@@ -1500,7 +1506,9 @@ export function hashExact(x: any): any {
     // (cls is typeOf(x))
     const f = hashSlot(x, cls);
     if (f !== undefined && f !== objectHash && f !== NONE_WRAPPED.__hash__) {
-      const r = f(x);
+      let r = f(x);
+      // (an int subclass's instance by its value: CPython's slot_tp_hash takes any int)
+      if (r instanceof PrimBox && typeof r.$v !== "string" && typeOf(r).$mro.includes(T.int)) r = r.$v;
       // (as CPython's slot_tp_hash: a result in the hash's 64-bit range is the hash, -1 made -2; a larger one is hashed)
       if (typeof r === "bigint") return inHash64(r) ? normBig(r === -1n ? -2n : r) : normBig(hashIntExact(r));
       if (typeof r === "boolean") return +r;
@@ -1590,7 +1598,8 @@ export function hashAny(x: any): number {
   const f = hashSlot(x, typeOf(x));
   if (f !== undefined && f !== objectHash) {
     if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeOf(x).$name}'`);
-    const r = f(x);
+    let r = f(x);
+    if (r instanceof PrimBox && typeof r.$v !== "string" && typeOf(r).$mro.includes(T.int)) r = r.$v;
     if (typeof r === "number" && isInt(r)) return r;
     if (typeof r === "boolean") return +r;
     if (typeof r === "bigint") return inHash64(r) ? Number(r) : hashInt(r);

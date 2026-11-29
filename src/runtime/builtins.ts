@@ -378,8 +378,9 @@ class CompSum {
 }
 const HALF_SAFE = 2 ** 52;
 
+// (the list made as list(it) makes it, its length hint asked: CPython's PySequence_List)
 function sorted(it: any, key: any = null, reverse: any = false) {
-  const a = O.toArray(it);
+  const a = Ty.listOf(it);
   Ty.sortList(a, key, reverse);
   return a;
 }

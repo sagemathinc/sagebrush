@@ -12,6 +12,7 @@ import {
   callDescrHook, callDescrGet,
 } from "./object";
 import * as O from "./ops";
+import { timsort } from "./listsort";
 import * as UC from "./unicodecs";
 import * as AC from "./argconv";
 import { repr, str, defaultRepr, dictRepr, setRepr, format, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
@@ -2563,16 +2564,8 @@ export function strFormat(s: string, args: any[], kw: any): string {
 
 // ------------------------------------------------------------------ list, tuple
 
-// (anything but an exact list or tuple is copied through its iterator, its
-// own __iter__ if it has one, after which its length hint is asked, as
-// CPython's list_extend does)
-const list = builtinType("list", [object], (x: any = undefined) => {
-  if (x === undefined) return [];
-  if (Array.isArray(x) && (typeOf(x) === list || typeOf(x) === tupleType)) return O.toArray(x);
-  const it = O.iter(x);
-  O.lengthHint(x);
-  return O.toArray(it);
-});
+// (listOf: through its iterator, then its length hint)
+const list = builtinType("list", [object], (x: any = undefined) => (x === undefined ? [] : listOf(x)));
 // (tuple(x) is x itself only for an exact tuple: a subclass's instance is
 // copied into a new exact tuple through its iterator, its own __iter__ if
 // it has one, as CPython's tuple_new does)
@@ -2580,22 +2573,57 @@ const tupleType = builtinType("tuple", [object], (x: any = undefined) =>
   x === undefined ? tuple([]) : Array.isArray(x) && (x as any).$t === true && typeOf(x) === tupleType ? x : tuple(O.toArray(Array.isArray(x) ? O.iter(x) : x)),
 );
 
-// Stable sort using only `<`, like CPython.  reverse=True keeps equal
-// elements in their original order (reverse, sort, reverse).
+// list.sort as CPython 3.14's listsort: reverse read as a truth value once (sorted()'s and sort()'s argument
+// parsing); the list empty while it sorts, so a key or a comparison sees [] and a mutation of the list is its
+// ValueError at the end (a list left with items; CPython's also catches an append undone, by its allocation); the
+// keys made in order, then reversed with the items for reverse=True; CPython's timsort (listsort.ts), so the same
+// comparisons in the same order: an inconsistent or partial order gives CPython's result, and a comparison that
+// raises leaves the items where CPython's merges leave them (reversed back for reverse=True).
 export function sortList(a: any[], key: any, reverse: any): void {
-  const n = a.length;
-  let keys = a;
-  if (key !== null && key !== undefined) keys = a.map((v) => callObj(key, [v]));
-  const idx = Array.from({ length: n }, (_, i) => i);
-  if (O.truth(reverse)) idx.reverse();
-  let cmp: (i: number, j: number) => number;
-  if (keys.every((k) => typeof k === "number")) cmp = (i, j) => (keys[i] < keys[j] ? -1 : keys[j] < keys[i] ? 1 : 0);
-  else if (keys.every((k) => typeof k === "string")) cmp = (i, j) => Math.sign(O.strCmp(keys[i], keys[j]));
-  else cmp = (i, j) => (O.truth(O.lt(keys[i], keys[j])) ? -1 : O.truth(O.lt(keys[j], keys[i])) ? 1 : 0);
-  idx.sort(cmp);
-  if (O.truth(reverse)) idx.reverse();
-  const vals = idx.map((i) => a[i]);
-  for (let i = 0; i < n; i++) a[i] = vals[i];
+  const rev = O.truth(reverse);
+  const items = a.slice();
+  a.length = 0;
+  let keys = items;
+  try {
+    if (key !== null && key !== undefined) {
+      keys = new Array(items.length);
+      for (let i = 0; i < items.length; i++) keys[i] = callObj(key, [items[i]]);
+    }
+  } catch (e) {
+    a.length = 0;
+    for (const v of items) a.push(v);
+    throw e;
+  }
+  if (rev) {
+    if (keys !== items) keys.reverse();
+    items.reverse();
+  }
+  let lt: (x: any, y: any) => boolean;
+  if (keys.every((k) => typeof k === "number")) lt = (x, y) => x < y;
+  else if (keys.every((k) => typeof k === "string")) lt = (x, y) => O.strCmp(x, y) < 0;
+  else lt = (x, y) => O.truth(O.lt(x, y));
+  let failed = false;
+  try {
+    timsort(keys, keys === items ? null : items, lt);
+  } catch (e) {
+    failed = true;
+    throw e;
+  } finally {
+    const modified = a.length !== 0;
+    if (rev) items.reverse();
+    a.length = 0;
+    for (const v of items) a.push(v);
+    if (modified && !failed) raise(T.ValueError, "list modified during sort");
+  }
+}
+
+// list(x): anything but an exact list or tuple copied through its iterator, its own __iter__ if it has one, after
+// which its length hint is asked, as CPython's list_extend does (sorted()'s PySequence_List too)
+export function listOf(x: any): any[] {
+  if (Array.isArray(x) && (typeOf(x) === list || typeOf(x) === tupleType)) return O.toArray(x);
+  const it = O.iter(x);
+  O.lengthHint(x);
+  return O.toArray(it);
 }
 
 method(list, "append", (a: any[], x: any) => {
@@ -3320,12 +3348,28 @@ for (const bt of [bytesType, bytearray]) {
   method(bt, "__iter__", (b: PyBytes) => new O.BytesIter(b));
   method(bt, "__getitem__", (b: PyBytes, k: any) => O.getitem(b, k));
   method(bt, "__repr__", (b: PyBytes) => repr(b));
-  method(bt, "__eq__", (b: PyBytes, o: any) => (o instanceof PyBytes ? O.eq(b, o) : NotImplemented));
   method(bt, "count", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).filter((v) => v === Number(x)).length : decode(b, "latin1").split(decode(x, "latin1")).length - 1));
   method(bt, "find", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).indexOf(Number(x)) : decode(b, "latin1").indexOf(decode(x, "latin1"))));
   method(bt, "startswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").startsWith(decode(x, "latin1")));
   method(bt, "endswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").endsWith(decode(x, "latin1")));
   method(bt, "join", (b: PyBytes, items: any) => new (bt === bytesType ? PyBytes : PyByteArray)(encode(O.toArray(items).map((x: PyBytes) => decode(x, "latin1")).join(decode(b, "latin1")), "latin1").a));
+}
+// bytes' comparisons, as CPython's bytes_richcompare: a bytes (a subclass's instance too) against a bytes, else
+// NotImplemented; bytearray's, as bytearray_richcompare: against any buffer but a str. The contents compared here,
+// so a subclass's own override is reached by the reflected dispatch (richCompare), not bypassed.
+const bytesOrder = (x: Uint8Array, y: Uint8Array): number => {
+  const n = Math.min(x.length, y.length);
+  for (let i = 0; i < n; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
+};
+for (const [op, test] of [["__eq__", (c: number) => c === 0], ["__ne__", (c: number) => c !== 0], ["__lt__", (c: number) => c < 0],
+  ["__le__", (c: number) => c <= 0], ["__gt__", (c: number) => c > 0], ["__ge__", (c: number) => c >= 0]] as const) {
+  method(bytesType, op, (b: PyBytes, o: any) => (o instanceof PyBytes && !(o instanceof PyByteArray) ? test(bytesOrder(b.a.subarray(0, b.n), o.a.subarray(0, o.n))) : NotImplemented));
+  method(bytearray, op, (b: PyBytes, o: any) => {
+    if (typeof o === "string" || o instanceof StrLayout) return NotImplemented;
+    const y = O.bufferOf(o);
+    return y === undefined ? NotImplemented : test(bytesOrder(b.a.subarray(0, b.n), y));
+  });
 }
 method(bytesType, "__hash__", (b: PyBytes) => O.hashAny(decode(b, "latin1")) ^ 0x5bd1e995);
 method(bytesType, "__getnewargs__", (b: PyBytes) => tuple([new PyBytes(b.a.slice(0, b.n))]));
