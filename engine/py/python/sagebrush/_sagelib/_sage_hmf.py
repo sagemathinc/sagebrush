@@ -184,6 +184,24 @@ class SqrtFiveIdeal:
         sage: I.norm()  # sagebrush only
         4
 
+    Equality and set membership in either order agree with Sage 10.10::
+
+        sage: from _sage_hmf import SqrtFiveIdeal  # sagebrush only
+        sage: J = SqrtFiveIdeal([[0, 2]]); K = J.gen().parent()  # sagebrush only
+        sage: I = K.ideal(2)  # sagebrush only
+        sage: I == J, J == I, I != J, J != I, I in {J}, J in {I}  # sagebrush only
+        (True, True, False, False, True, True)
+        sage: P = K.prime_above(2)  # sagebrush only
+        sage: P == J, J == P, P in {J}, J in {P}  # sagebrush only
+        (True, True, True, True)
+        sage: L = SqrtFiveIdeal([[3, 1]])  # sagebrush only
+        sage: sorted((P == L, L == P, P in {L}, L in {P}) for P in K.primes_above(11))  # sagebrush only
+        [(False, False, False, False), (True, True, True, True)]
+        sage: for I in [K.ideal(0), QuadraticField(5).ideal(2)]:  # sagebrush only
+        ....:     print(I == J, J == I, I in {J}, J in {I})
+        False False False False
+        False False False False
+
     Coordinates and exponents must be integers; nothing is truncated::
 
         sage: from _sage_hmf import HilbertModularForms  # sagebrush only
@@ -378,6 +396,15 @@ class SqrtFiveIdeal:
     __rmul__ = __mul__
 
     def __eq__(self, other):
+        from _sage_nf import NumberFieldIdeal, PrimeIdeal
+        if isinstance(other, (NumberFieldIdeal, PrimeIdeal)):
+            if other.number_field() is not _field() or other.norm() != self._norm:
+                return False
+            # Equal-index lattices coincide if they contain the generators.
+            # The HNF basis is (a, 0), (b, c).
+            a, b, c = self._hnf
+            return all(v % c == 0 and (u - (v // c) * b) % a == 0
+                       for u, v in map(_elt_pair, other.gens()))
         try:
             other = _ideal(other)
         except (TypeError, ValueError):
@@ -388,7 +415,7 @@ class SqrtFiveIdeal:
         return not self == other
 
     def __hash__(self):
-        return hash(("SqrtFiveIdeal", self._hnf))
+        return hash(("ideal", self.norm()))
 
 
 def primes_of_bounded_norm(B):
