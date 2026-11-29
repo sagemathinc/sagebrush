@@ -2,7 +2,7 @@
 
 Status: draft r4 for review by ENGINE and NUMERIC (Nov 29, 2026). r2 answers ENGINE's E1-E7 on r1, r3 NUMERIC's
 N1-N5, and r4 the Codex review's seven items on r1 (K1-K6; K7, cache lifecycle, is r2's E1 and E2), both lanes' notes
-on r3, and the numpy question. It is a design. No
+on r3, the numpy question, and NUMERIC's N6 on r4 (the embedded-field precision wording). It is a design. No
 code lands with it.
 
 **Goal.** Sagebrush's Sage layer has one framework that decides, for any two objects, whether and where they can be
@@ -44,7 +44,7 @@ Symptoms, from 40 Sage 10.10 rows run through Sagebrush at e61da3a1. 20 of the 4
 - **The Magma layer loses parents** (#2535). Integral rationals collapse to `int`, so in Magma mode
   `IsUnit(Coefficient(2*x, 1))` is false where Magma says true.
 
-Rows: the probe scripts rows1 to rows8 and their outputs (Sage 10.10, and Sagebrush at e61da3a1) are in
+Rows: the probe scripts rows1 to rows10 and their outputs (Sage 10.10, and Sagebrush at e61da3a1) are in
 `design/coercion-rows/`.
 
 ## 2. Concepts, as Sage defines them
@@ -333,9 +333,14 @@ Comparison `==`:
 ## 7. Embeddings and number fields
 
 - `NumberField(f, embedding=r)` registers a coercion $K \to$ **RLF** (the Real Lazy Field) through that root, or $K
-  \to$ **CLF** for a complex root. This is never a map to a fixed RR or CC (K2): the lazy codomain keeps the field's
-  exact value, so each target gets its own precision. `E + RealField(100)` is in RealField(100) with 100 correct bits,
-  and `E + AA` is exact. Sage's `coerce_embedding().codomain()` is RLF or CLF (N3). Everything else follows
+  \to$ **CLF** for a complex root. This is never a map to a fixed RR or CC (K2): the lazy codomain keeps the exact
+  element, so each target precision evaluates it there.
+  - Sage evaluates the element's polynomial at the embedding by Horner in RealField(p). That is within a few ulps,
+    not correctly rounded, and Sagebrush keeps parity with it (the #2439 ruling, N6).
+  - Row (rows10): for $\sqrt 2$ in E, `c + RealField(100)(0)` is `1.4142135623730950488016887242108`, one ulp
+    ($1.58 \cdot 10^{-30}$) above `RealField(100)(2).sqrt()`. M4 keeps this row, so the conversion can't silently become
+    correctly rounded.
+  - `E + AA` is exact. Sage's `coerce_embedding().codomain()` is RLF or CLF (N3). Everything else follows
   from RLF's and CLF's own coercions, and from AA and QQbar accepting embedded fields:
   - **a real-embedded E** goes into RR, RealField(100), RIF, RBF, AA, QQbar, RLF and SR, in both orders;
   - **a complex-embedded G**:
