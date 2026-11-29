@@ -29,6 +29,82 @@ test("sage mode: exact rationals and sage_all", () => {
   assert.equal(cli("-c", "print(2^3, 2/4)"), "1 0.5\n");
 });
 
+test("Sage imports refuse missing names without creating modules", () => {
+  const src = `
+import importlib, sys, types
+import sage.rings as rings
+import sage.rings.lazy_series_ring as lazy
+
+def imported(module, name):
+    ns = {}
+    try:
+        exec(f"from {module} import {name} as value", ns)
+    except ImportError as e:
+        print(type(e).__name__, e.name, e.name_from, name in str(e), "value" in ns)
+    else:
+        value = ns["value"]
+        print(type(value).__name__, isinstance(value, type), callable(value))
+
+def missing_module(name):
+    try:
+        importlib.import_module(name)
+    except ModuleNotFoundError as e:
+        print(type(e).__name__, e.name, name in str(e), name in sys.modules)
+    else:
+        print("module imported", name)
+
+imported(lazy.__name__, "LazyPowerSeriesRing")
+print(hasattr(lazy, "LazyPowerSeriesRing"))
+try:
+    lazy.LazyPowerSeriesRing
+except AttributeError as e:
+    print(type(e).__name__, lazy.__name__ in str(e), "LazyPowerSeriesRing" in str(e))
+imported("sage.combinat.species.library", "SetSpecies")
+
+imported(lazy.__name__, "no_such_sage_export")
+imported(rings.__name__, "no_such_sage_export")
+print(hasattr(lazy, "no_such_sage_export"), hasattr(rings, "no_such_sage_export"))
+missing_module(lazy.__name__ + ".LazyPowerSeriesRing")
+missing_module(rings.__name__ + ".no_such_sage_export")
+try:
+    import sage.rings.lazy_series_ring.LazyPowerSeriesRing
+except ModuleNotFoundError as e:
+    print(type(e).__name__, e.name)
+
+from sage.rings import ideal, polynomial
+from sage.graphs.graph import Graph
+from sage.rings.power_series_ring import PowerSeriesRing
+print(isinstance(ideal, types.ModuleType), callable(ideal), hasattr(polynomial, "__path__"), hasattr(lazy, "__path__"))
+from sage.all import QQ, sage as sage_root
+print(sage_root is sys.modules["sage"], isinstance(Graph, type), isinstance(Graph({0: [1]}), Graph))
+z = PowerSeriesRing(QQ, 'z').gen()
+print((1 + z)(z**2)[2])
+import sage.all as sage_all_module
+ns = {}
+exec("from sage.all import *", ns)
+print(hasattr(sage_all_module, "cmath"), "cmath" in ns)
+`;
+  // Sage 10.10 exposes both constructors (ClasscallMetaclass, True, True).
+  // Sagebrush refuses them like missing exports; the other rows match Sage 10.10.
+  assert.equal(cli("--sage", "-c", src), [
+    "ImportError sage.rings.lazy_series_ring LazyPowerSeriesRing True False",
+    "False",
+    "AttributeError True True",
+    "ImportError sage.combinat.species.library SetSpecies True False",
+    "ImportError sage.rings.lazy_series_ring no_such_sage_export True False",
+    "ImportError sage.rings no_such_sage_export True False",
+    "False False",
+    "ModuleNotFoundError sage.rings.lazy_series_ring.LazyPowerSeriesRing True False",
+    "ModuleNotFoundError sage.rings.no_such_sage_export True False",
+    "ModuleNotFoundError sage.rings.lazy_series_ring.LazyPowerSeriesRing",
+    "True False True False",
+    "True True True",
+    "1",
+    "False False",
+    "",
+  ].join("\n"));
+});
+
 test("hash of a float, int or str subclass calling the base __hash__", () => {
   // (a Sage real literal is a float subclass whose __hash__ calls
   // float.__hash__(self), which dispatched back to it: RecursionError)
