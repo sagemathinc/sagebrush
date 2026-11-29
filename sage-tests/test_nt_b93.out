@@ -99,3 +99,6 @@ RDF(2.50000000000000).xgcd(RDF(5)) | (1.0, 0.4, 0.0) | [Real Double Field, Real 
 gcd(float(2.50000000000000), float(5)) | 1.0 | Real Double Field
 xgcd(float(2), ZZ(4)) | (2.0, 1.0, 0.0) | [Real Double Field, Real Double Field, Real Double Field]
 xgcd(ZZ(-2), float(4)) | (2.0, -1.0, 0.0) | [Real Double Field, Real Double Field, Real Double Field]
+lcm(float(2.00000000000000), float(4.00000000000000)) | 4 | Integer Ring
+lcm(float(0.500000000000000), float(1.00000000000000)) | ERR TypeError | unable to find lcm of 0.5 and 1.0
+lcm(float(6.00000000000000), float(4.00000000000000)) | 12 | Integer Ring

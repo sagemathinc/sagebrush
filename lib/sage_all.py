@@ -2879,9 +2879,12 @@ def lcm(*args):
     if len(args) == 1:
         args = tuple(args[0])
     if len(args) == 2 and (_real_kind(args[0]) is not None or _real_kind(args[1]) is not None):
-        # (in a real field: RDF for floats, as Sage's gcd(-2.0, 4.0) is 2.0
-        # and gcd(0.5, 1.0) is 1.0)
-        return _xgcd_real(args[0], args[1], _real_kind(args[0]), _real_kind(args[1]))[0]
+        # (reals: the integers' lcm of integral ones, as Sage's lcm(2.0,
+        # 4.0) is 4; no lcm of others)
+        fs = [float(a) for a in args]
+        if not all(_math.isfinite(t) and t == int(t) for t in fs):
+            raise TypeError("unable to find lcm of %s and %s" % (args[0], args[1]))
+        return _math.lcm(int(fs[0]), int(fs[1]))
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:

@@ -59,3 +59,5 @@ for a, b in [(0.5,1),(-2,4),(3,6),(2.5,5)]:
     show("gcd(float(%s), float(%s))" % (a, b), lambda: gcd(float(a), float(b)))
 show("xgcd(float(2), ZZ(4))", lambda: xgcd(float(2), ZZ(4)))
 show("xgcd(ZZ(-2), float(4))", lambda: xgcd(ZZ(-2), float(4)))
+for a, b in [(2.0, 4.0), (0.5, 1.0), (6.0, 4.0)]:
+    show("lcm(float(%s), float(%s))" % (a, b), lambda: lcm(float(a), float(b)))
