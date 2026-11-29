@@ -236,8 +236,38 @@ def _rgamma(x):
         return 0.0
     if x == _INF:
         return 0.0
+    if abs(x) < 2.0 ** -56:
+        # (1/Gamma(x) = x + gamma x^2 + O(x^3), where Gamma itself overflows: x at a subnormal x)
+        return x + _S._EULER_GAMMA * x * x
+    if x > 170 or x < -169:
+        return _rgamma_far(x)
     g = _gamma_real(x)
     return 1.0 / g
+
+
+def _rgamma_far(x):
+    # (where Gamma(x) or 1/Gamma(x) leaves the normal doubles: Gamma(y0) at y0 in (159, 160] times the exact product
+    # (y0)(y0 + 1)...(x - 1), as a Fraction, rounded once (subnormal results too); below 0 by the reflection
+    # 1/Gamma(x) = sin(pi x) Gamma(1 - x) / pi, DLMF 5.5.3.  (x - n and y0 + k are exact: all in [128, 256).)
+    from fractions import Fraction
+    if x >= 190:
+        return 0.0  # (1/Gamma(190) is below 1e-350)
+    if x <= -190:
+        # (|sin(pi x)| is at least pi 2^-45 at a non-integral double here, and Gamma(191) above 1e350)
+        return _math.copysign(_INF, _S._sinpi(x))
+    y = x if x > 0 else 1 - x
+    n = int(_math.ceil(y)) - 160
+    y0 = y - n
+    prod = Fraction(_S.gamma(y0))
+    for k in range(n):
+        prod *= Fraction(y0 + k)
+    try:
+        if x > 0:
+            return float(1 / prod)
+        s = _S._sinpi(x)
+        return float(Fraction(s) * prod / Fraction(_math.pi))
+    except OverflowError:
+        return _math.copysign(_INF, s)
 
 
 rgamma = _ufunc("rgamma", 1, _guard("rgamma", _rgamma, pole=lambda x: 0.0),

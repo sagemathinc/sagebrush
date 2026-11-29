@@ -96,3 +96,61 @@ except ValueError as e:
   ].join("\n"));
 });
 
+
+
+test("scipy.special.rgamma, the gamma and beta quantiles at subnormal probabilities, and the F density where SciPy's or Sagebrush's earlier value is wrong: mpmath's, correctly rounded (B29 F1-F3)", () => {
+  // (rgamma past Gamma's range: 1/Gamma(172) is 1/171!, subnormal, where SciPy gives 0, and 1/Gamma(-180.5) overflows
+  // to -inf; chi2.isf(q, 2) is -2 log q exactly, solved on the log tail so a subnormal q is not a rounded staircase;
+  // the F density where n x/m overflows (its log finite) and where its large terms cancelled (SciPy's last digits
+  // wrong too).  Each [call, mpmath's 150-digit value rounded once, bound]: a quantile within 4e-15 relative of
+  // max(1, |log q|), a log density 4e-15 of max(1, |value|), a density 4e-15 relative of max(1, |log density|),
+  // rgamma 4e-16 relative or one subnormal step; an infinite or zero value exactly)
+  const cases: [string, string, string][] = [
+    ["sp.rgamma(1e-310)", "1e-310", "4.94e-324"],
+    ["sp.rgamma(-1e-310)", "-1e-310", "4.94e-324"],
+    ["sp.rgamma(5e-324)", "5e-324", "4.94e-324"],
+    ["sp.rgamma(172.0)", "8.05790039644312e-310", "4.94e-324"],
+    ["sp.rgamma(175.25)", "4.2812577e-317", "4.94e-324"],
+    ["sp.rgamma(177.5)", "3.8e-322", "4.94e-324"],
+    ["sp.rgamma(178.0)", "3e-323", "4.94e-324"],
+    ["sp.rgamma(190.0)", "0.0", "0"],
+    ["sp.rgamma(-180.5)", "-inf", "0"],
+    ["sp.rgamma(-170.5)", "-3.018649650835054e+307", "1.21e+292"],
+    ["sp.rgamma(-169.5)", "1.770469003422319e+305", "7.08e+289"],
+    ["sp.rgamma(-175.5)", "inf", "0"],
+    ["sp.rgamma(-184.1)", "-inf", "0"],
+    ["sp.rgamma(171.5)", "1.054477740057499e-308", "4.94e-324"],
+    ["st.chi2.isf(1e-320, 2)", "1473.6544817819479", "4.34e-09"],
+    ["st.chi2.isf(5e-324, 2)", "1488.8801438427624", "4.43e-09"],
+    ["st.chi2.isf(1e-310, 2)", "1427.6027576563083", "4.08e-09"],
+    ["sp.gammainccinv(3, 1e-320)", "749.3752422953545", "2.21e-09"],
+    ["sp.betaincinv(200, 5, 1e-318)", "0.023495146500706988", "6.88e-14"],
+    ["st.t.ppf(2e-322, 12325.812135642305)", "-39.54723881730145", "1.17e-10"],
+    ["st.f.logpdf(1e+302, 10000, 0.0002)", "-704.6614398566807", "2.82e-12"],
+    ["st.f.pdf(1e+302, 10000, 0.0002)", "9.320196316625938e-307", "2.63e-318"],
+    ["st.f.logpdf(1e+20, 1000000.0, 1)", "-69.99649157302605", "2.8e-13"],
+    ["st.f.pdf(1e+20, 1000000.0, 1)", "3.989421806658751e-31", "1.12e-43"],
+    ["st.f.logpdf(1.0, 1000000.0, 1000000.0)", "5.295669315217519", "2.12e-14"],
+    ["st.f.pdf(1.0, 1000000.0, 1000000.0)", "199.47109033293754", "4.23e-12"],
+    ["st.f.logpdf(1.0001, 10000000.0, 10000000.0)", "6.434363341604846", "2.57e-14"],
+    ["st.f.pdf(1.0001, 10000000.0, 10000000.0)", "622.8858910666311", "1.6e-11"],
+    ["st.f.logpdf(1.7e+308, 2, 3)", "-1773.3034294628003", "7.09e-12"],
+    ["st.f.pdf(1.7e+308, 2, 3)", "0.0", "0"],
+    ["st.f.logpdf(0.99, 31, 31.5)", "0.11054846076484665", "4e-15"],
+    ["st.f.pdf(0.99, 31, 31.5)", "1.1168904731072378", "4.47e-15"],
+  ];
+  const got: string[] = JSON.parse(py(`
+import json
+import scipy.special as sp, scipy.stats as st
+print(json.dumps([repr(float(eval(c))) for c in ${JSON.stringify(cases.map((c) => c[0]))}]))
+`));
+  const bad: string[] = [];
+  cases.forEach(([expr, truth, bound], i) => {
+    // (Python's repr of an infinity is inf, not JavaScript's Infinity)
+    const num = (r: string) => (r === "inf" ? Infinity : r === "-inf" ? -Infinity : Number(r));
+    const v = num(got[i]), t = num(truth);
+    if (!(Number.isFinite(t) && t !== 0 ? Math.abs(v - t) <= Number(bound) : v === t)) bad.push(`${expr}: ${got[i]} vs mpmath ${truth}`);
+  });
+  assert.deepEqual(bad, []);
+  assert.equal(cases.length, 32);
+});

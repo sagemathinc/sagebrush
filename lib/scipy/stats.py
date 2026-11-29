@@ -530,6 +530,45 @@ t = t_gen()
 
 # ------------------------------------------------------------------ F
 
+def _f_logpdf(z, n, m, old):
+    """the F density's log at 0 < z < inf (old: SciPy's formula's value, n/2 log(n/m) + (n/2 - 1) log z -
+    (n + m)/2 log1p(u) - log B(n/2, m/2), u = n z/m).  As the beta density's: with w = n z/(n z + m), f(z) =
+    w^(n/2) (1 - w)^(m/2) / (B(n/2, m/2) z).  For n/2, m/2 >= 15 near the mean, w within half of
+    a/(a + b) of it, by DiDonato and Morris's cancellation-free prefactor (lib/_special_ibeta.py's
+    _betainc_logpre): there n/2 log w and log B(n/2, m/2) are large and cancel.  Else for u > 1 from 1/u:
+    -(n + m)/2 log1p(1/u) - m/2 log u - log B - log z, with log u from logs where u or n/m leaves the
+    doubles' normal range, so that n z/m doesn't overflow (B29 F3) and the large terms (n/2) log u don't
+    cancel; for u <= 1 SciPy's formula, whose (n/2 - 1) log z keeps a small z's digits"""
+    a, b = n / 2, m / 2
+    q = n / m
+    u = q * z
+    if _TINY <= q < _INF and _TINY <= u < _INF:
+        lu = _math.log(u)
+        w, c = (u / (1 + u), 1 / (1 + u)) if u <= 1 else (1 / (1 + 1 / u), (1 / u) / (1 + 1 / u))
+    else:
+        lu = _math.log(n) - _math.log(m) + _math.log(z)
+        u = _math.exp(lu) if lu < 709 else _INF
+        w = c = None
+    if a >= 15 and b >= 15 and w is not None:
+        x0, y0 = a / (a + b), b / (a + b)
+        d = w - x0 if w <= 0.5 else y0 - c
+        if abs(d) <= 0.5 * min(x0, y0):
+            import _special_ibeta
+            return _special_ibeta._betainc_logpre(a, b, w, c) - _math.log(z)
+    if u <= 1:
+        return old
+    r = 1 / u if u < _INF else _math.exp(-lu)
+    return -(a + b) * _math.log1p(r) - b * lu - _special_betaln(a, b) - _math.log(z)
+
+
+_TINY = 2.2250738585072014e-308
+
+
+def _special_betaln(a, b):
+    import _special
+    return _special._betaln_pos(a, b)
+
+
 class f_gen(rv_continuous):
     """the F distribution: cdf I_w(dfn/2, dfd/2), w = dfn x/(dfn x + dfd), and
     sf I_(1-w)(dfd/2, dfn/2) with 1 - w = dfd/(dfn x + dfd) formed directly"""
@@ -541,10 +580,18 @@ class f_gen(rv_continuous):
         return 0.0, _INF
 
     def _logpdf(self, z, dfn, dfd):
-        # (n/2 log(n/m) + (n/2 - 1) log z - (n + m)/2 log1p(n z/m) - log B(n/2, m/2): the large terms
-        # m/2 log m and (n + m)/2 log(m + n z) cancelled analytically)
-        n, m = dfn, dfd
-        return _sc.xlogy(n / 2, n / m) + _sc.xlogy(n / 2 - 1, z) - (n + m) / 2 * np.log1p(n * z / m) - _sc.betaln(n / 2, m / 2)
+        # (at the support's ends, 0 and inf, SciPy's formula, n/2 log(n/m) + (n/2 - 1) log z - (n + m)/2
+        # log1p(n z/m) - log B(n/2, m/2), whose values there are SciPy's; inside, _f_logpdf)
+        n, m = np.broadcast_arrays(*[np.asarray(v, dtype=float) for v in (dfn, dfd)])
+        z = np.broadcast_to(np.asarray(z, dtype=float), n.shape)
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            out = _sc.xlogy(n / 2, n / m) + _sc.xlogy(n / 2 - 1, z) - (n + m) / 2 * np.log1p(n * z / m) - _sc.betaln(n / 2, m / 2)
+        out = np.array(out, dtype=float)
+        inner = (z > 0) & (z < _INF) & (n > 0) & (n < _INF) & (m > 0) & (m < _INF)
+        if np.any(inner):
+            out[inner] = [_f_logpdf(zi, ni, mi, oi) for zi, ni, mi, oi in
+                          zip(z[inner].tolist(), n[inner].tolist(), m[inner].tolist(), out[inner].tolist())]
+        return out[()] if out.ndim == 0 else out
 
     def _pdf(self, z, dfn, dfd):
         return np.exp(self._logpdf(z, dfn, dfd))
