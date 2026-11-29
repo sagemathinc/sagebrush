@@ -431,7 +431,7 @@ class Axes:
         Axes sharing it."""
         for ax in self._group(a):
             if ax is not self:
-                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view"):
+                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view", "_" + a + "fixed"):
                     if k in self._opts:
                         ax._opts[k] = self._opts[k]
                     else:
@@ -952,6 +952,8 @@ class Axes:
         for a, lo_, hi_ in (("x", left, right), ("y", bottom, top)):
             if not self._opts.get("_" + a + "fixed"):
                 self._opts.update({a + "min": lo_, a + "max": hi_, a + "invert": False})
+                self._opts.pop("_" + a + "view", None)
+                self._sync(a)
         self._opts["margins"] = 0
         self._opts["_image"] = True
         if aspect in (None, "equal") or isinstance(aspect, (int, float)):
@@ -1080,15 +1082,15 @@ class Axes:
         if isinstance(left, (tuple, list)):
             left, right = left
         _same_limits(left, right, "x")
-        self._set_lim("x", left, right)
+        self._set_lim("x", left, right, kw.get("auto", False))
 
     def set_ylim(self, bottom=None, top=None, **kw):
         if isinstance(bottom, (tuple, list)):
             bottom, top = bottom
         _same_limits(bottom, top, "y")
-        self._set_lim("y", bottom, top)
+        self._set_lim("y", bottom, top, kw.get("auto", False))
 
-    def _set_lim(self, a, lo, hi):
+    def _set_lim(self, a, lo, hi, auto=False):
         # (a nonpositive limit of a log axis: matplotlib's warning, and that limit ignored, the view's kept)
         if self._opts.get(a + "scale") == "log" and any(v is not None and v <= 0 for v in (lo, hi)):
             import warnings
@@ -1111,8 +1113,8 @@ class Axes:
             view = self.get_xlim() if a == "x" else self.get_ylim()
             lo = view[0] if lo is None else lo
             hi = view[1] if hi is None else hi
-        # (limits set: the axis no longer autoscales, as matplotlib's set_xlim; an image keeps them)
-        if lo is not None or hi is not None:
+        # (limits set: the axis no longer autoscales, as matplotlib's set_xlim, unless auto=True; an image keeps them)
+        if (lo is not None or hi is not None) and not auto:
             self._opts["_" + a + "fixed"] = True
         if lo is not None:
             self._opts[a + "min"] = lo

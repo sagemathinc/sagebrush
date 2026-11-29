@@ -1,6 +1,8 @@
 # Axes view state as matplotlib 3.11.2's (the Codex audit B36, F1-F4): autoscale(tight=True) setting that axis's
 # margins to 0; imshow keeping limits set by set_xlim/set_ylim or autoscale(False); imshow(aspect='auto') dropping an
-# earlier aspect; autoscale() keeping an axis's direction (an image's reversed extent, an inverted axis).
+# earlier aspect; autoscale() keeping an axis's direction (an image's reversed extent, an inverted axis); and
+# autoscale(enable=None) (a fixed axis left fixed; both axes, whatever axis says), set_xlim(auto=True)
+# before imshow, tight and fixed limits on shared axes, autoscale() of an axis without data keeping its view.
 # test/mpl-axes-view.test.ts compares the output with matplotlib's.
 import matplotlib
 matplotlib.use("Agg")
@@ -44,3 +46,29 @@ case("inverted line autoscale", lambda ax: (ax.plot([0, 1], [0, 1]), ax.invert_x
 case("set_xlim reversed then autoscale", lambda ax: (ax.plot([0, 1], [0, 1]), ax.set_xlim(1, 0), ax.autoscale(), r(ax.get_xlim()))[3])
 case("set_xlim then autoscale x", lambda ax: (ax.plot([0, 1], [0, 1]), ax.set_xlim(5, 9), ax.autoscale(axis="x"), r(ax.get_xlim()))[3])
 case("partial xlim", lambda ax: (ax.plot([0, 1], [0, 1]), ax.set_xlim(left=-2), ax.plot([0, 3], [0, 3]), r(ax.get_xlim()))[3])
+# autoscale(enable=None) and set_xlim(auto=True)
+case("enable None fixed", lambda ax: (ax.plot([0, 1], [0, 1]), ax.set_xlim(10, 5), ax.autoscale(enable=None, axis="x"), r(ax.get_xlim()), r(ax.get_ylim()))[3:])
+case("enable None tight fixed", lambda ax: (ax.plot([0, 1], [0, 1]), ax.set_xlim(10, 5), ax.autoscale(enable=None, axis="x", tight=True), r(ax.get_xlim()), r(ax.get_ylim()))[3:])
+case("enable None tight", lambda ax: (ax.plot([0, 1], [0, 1]), ax.autoscale(enable=None, axis="x", tight=True), r(ax.get_xlim()), r(ax.get_ylim()))[2:])
+case("enable None then data", lambda ax: (ax.plot([0, 1], [0, 1]), ax.set_xlim(10, 5), ax.autoscale(enable=None), ax.plot([0, 3], [0, 3]), r(ax.get_xlim()), r(ax.get_ylim()))[4:])
+case("auto True then imshow", lambda ax: (ax.plot([0, 4], [0, 1]), ax.set_xlim(20, 30, auto=True), ax.imshow([[0, 1], [1, 0]], extent=(1, 3, 0, 2)), r(ax.get_xlim()), r(ax.get_ylim()))[3:])
+# an axis without data keeps its view
+case("no data reversed autoscale", lambda ax: (ax.set_xlim(10, 5), ax.autoscale(axis="x"), r(ax.get_xlim()))[2])
+case("no data autoscale then data", lambda ax: (ax.set_xlim(10, 5), ax.autoscale(axis="x"), ax.plot([0, 1], [0, 1]), r(ax.get_xlim()), r(ax.get_ylim()))[3:])
+case("no data autoscale both", lambda ax: (ax.set_xlim(2, 3), ax.set_ylim(4, 7), ax.autoscale(), r(ax.get_xlim()), r(ax.get_ylim()))[3:])
+# shared axes
+def shared(label, f, **kw):
+    fig, (a1, a2) = plt.subplots(1, 2, **kw)
+    try:
+        f(a1, a2)
+        out = (r(a1.get_xlim()), r(a1.get_ylim()), r(a2.get_xlim()), r(a2.get_ylim()))
+    except Exception as e:
+        out = "%s: %s" % (type(e).__name__, e)
+    print(label, out)
+    plt.close(fig)
+shared("shared tight", lambda a1, a2: (a1.plot([0, 1], [0, 1]), a1.autoscale(axis="x", tight=True)), sharex=True)
+shared("shared tight, other data", lambda a1, a2: (a1.plot([0, 1], [0, 1]), a2.plot([0, 2], [0, 1]), a1.autoscale(axis="x", tight=True)), sharex=True)
+shared("shared tight y", lambda a1, a2: (a1.plot([0, 1], [0, 1]), a1.autoscale(axis="y", tight=True)), sharey=True)
+shared("shared fixed, imshow on the other", lambda a1, a2: (a1.set_xlim(0, 10), a2.imshow([[0, 1], [1, 0]])), sharex=True)
+shared("shared imshow", lambda a1, a2: a2.imshow([[0, 1], [1, 0]]), sharex=True)
+shared("shared fixed, imshow, data", lambda a1, a2: (a1.set_xlim(0, 10), a2.imshow([[0, 1], [1, 0]]), a1.plot([0, 30], [0, 1])), sharex=True)
