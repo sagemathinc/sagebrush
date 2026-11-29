@@ -36,7 +36,9 @@ def join_dtype(dtypes, gap):
 def join_columns(parts):
     """One column of parts end to end: each part a Column, or an int (that
     many missing values, for an object that hasn't the column)."""
-    gap = any(not isinstance(p, Column) and p > 0 for p in parts)
+    # (an object without the column is a gap even with no rows, as pandas 3.1's concat: its missing column's
+    # float64 joins the dtypes, so int64 becomes float64 and bool object)
+    gap = any(not isinstance(p, Column) for p in parts)
     d = join_dtype([p.dtype for p in parts if isinstance(p, Column)], gap)
     if d in INTS or d in FLOATS or d == "bool":
         arrays = [p._pd_values.astype(d) if isinstance(p, Column) else np.full(p, np.nan, dtype=d) for p in parts if not isinstance(p, int) or p]

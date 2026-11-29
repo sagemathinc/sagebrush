@@ -1248,6 +1248,11 @@ def _sample_positions(n, k, frac, replace, weights, random_state, axis, ignore_i
     return [int(i) for i in rs.permutation(n)[:k]]
 
 
+def _one_axis(key):
+    # (a one-item tuple is the one axis's key, as pandas': s.iloc[(0,)] is s.iloc[0])
+    return key[0] if isinstance(key, tuple) and len(key) == 1 else key
+
+
 class _SeriesILoc(object):
     __slots__ = ("_pd_obj",)
 
@@ -1256,11 +1261,11 @@ class _SeriesILoc(object):
 
     def __getitem__(self, key):
         s = self._pd_obj
-        return s._pd_select(*X.iloc_positions(key, len(s)))
+        return s._pd_select(*X.iloc_positions(_one_axis(X.apply_callable(key, s)), len(s)))
 
     def __setitem__(self, key, value):
         s = self._pd_obj
-        positions, scalar = X.iloc_positions(key, len(s))
+        positions, scalar = X.iloc_positions(_one_axis(X.apply_callable(key, s)), len(s))
         s._pd_set_positions(positions, value)
 
 
@@ -1272,10 +1277,11 @@ class _SeriesLoc(object):
 
     def __getitem__(self, key):
         s = self._pd_obj
-        return s._pd_select(*X.loc_positions(s._pd_index, key))
+        return s._pd_select(*X.loc_positions(s._pd_index, X.apply_callable(key, s)))
 
     def __setitem__(self, key, value):
         s = self._pd_obj
+        key = X.apply_callable(key, s)
         if X.is_scalar_key(key):
             s._pd_set_labels(key, value)
             return

@@ -132,7 +132,10 @@ def _concat_rows(objs, join, ignore_index, sort):
                 try:
                     p = f.columns._pd_positions(lab)
                 except KeyError:
-                    parts.append(len(f))
+                    # (a frame with no columns at all is left out, as pandas' concat: concat([a, DataFrame()])
+                    # keeps a's dtypes; one with other columns but no rows still joins its missing column's dtype)
+                    if len(f) or len(f._pd_cols):
+                        parts.append(len(f))
                     continue
                 if isinstance(p, list):
                     raise _unsupported("concat of frames with a repeated column label")
