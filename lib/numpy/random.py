@@ -523,7 +523,6 @@ class Generator:
                 raise ValueError("a must be a sequence or an integer, not %s" % type(a)) from None
             if n <= 0 and drawn:
                 raise ValueError("a must be a positive integer unless no samples are taken")
-            pop = _np.arange(n)
         else:
             n = pop.shape[axis]
             if n == 0 and drawn:
@@ -545,8 +544,9 @@ class Generator:
             idx = _np.array(_r.choice_noreplace(self._g, n, k, shuffle), dtype=_np.int64)
             idx = idx.reshape(size) if size is not None else idx[0]
         if whole:
-            # (one draw from an integer population is a Python int, as NumPy's)
-            return int(idx) if size is None else pop[idx]
+            # (the draws are the population's elements, never made as an array; one draw
+            # is a Python int, as NumPy's)
+            return int(idx) if size is None else _np.asarray(idx, _np.int64)
         if axis % pop.ndim == 0:
             return pop[idx]
         return pop.take(idx, axis=axis % pop.ndim)

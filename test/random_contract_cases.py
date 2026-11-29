@@ -112,4 +112,5 @@ CASES = [
     ("ch-float", "out = g().choice(2.5)"),
     ("ch-noreplace-int", "out = g().choice(3, 2, replace=False).tolist()"),
     ("ch-int-types", "out = [type(g().choice(5)).__name__, type(g().choice(5, replace=False)).__name__, type(g().choice(5, p=[0.2] * 5)).__name__, type(g().choice([1, 2, 3])).__name__, type(g().choice(5, size=())).__name__]"),
+    ("ch-int-huge", "r = g(); out = [r.choice(10**10), r.choice(10**10, 3).tolist(), g().choice(10**10, 2, replace=False).tolist(), str(r.choice(10**10, 2).dtype)]"),
 ]

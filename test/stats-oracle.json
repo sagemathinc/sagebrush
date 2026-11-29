@@ -186,5 +186,6 @@
 "ch-str": {"error": "ValueError", "message": "a must be a sequence or an integer, not <class 'str'>"},
 "ch-float": {"error": "ValueError", "message": "a must be a sequence or an integer, not <class 'float'>"},
 "ch-noreplace-int": [1, 2],
-"ch-int-types": ["int", "int", "int", "int64", "ndarray"]
+"ch-int-types": ["int", "int", "int", "int64", "ndarray"],
+"ch-int-huge": [6369616873, [2697867137, 409735239, 165276355], [2697867137, 6369616872], "int64"]
 }}
