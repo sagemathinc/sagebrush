@@ -10,7 +10,7 @@
 // The handler holds every rule; this file supplies its ctx: the Worker's clock, the body read with a cap and a
 // deadline, the scheme and the source address, the D1 store (store.ts) and the lease key. It logs nothing.
 import { fleetCore } from "../../workspace/fleet/install.ts";
-import { bucket, chainEntries, chainPage, grantRead, hostGen, hostRow, issueLease, spendRequestNonce, type D1 } from "./store.ts";
+import { bucket, chainEntries, chainPage, grantRead, grantedAgentCount, hostGen, hostRow, issueLease, peekBucket, sourceOf, spendRequestNonce, type D1 } from "./store.ts";
 import { handlePerson, type PersonDeps } from "./person.ts";
 import { handlePairing, type PairingHooks } from "./pairing.ts";
 import type { ShareEnv } from "../share/server.ts";
@@ -102,6 +102,8 @@ export async function handleFleet(req: Request, env: FleetEnv, hooks: FleetHooks
     },
     leaseKey,
     bucket: (key: string, limit: number, windowMs: number) => bucket(db, key, limit, windowMs, Date.now(), core.newId()),
+    peek: (key: string, limit: number, windowMs: number) => peekBucket(db, key, limit, windowMs, Date.now()),
+    grantedAgents: (fleet: string, host: string) => grantedAgentCount(db, fleet, host),
     leases: {
       issue: async (d: Parameters<typeof issueLease>[1]) => {
         if (hooks.beforeIssue) await hooks.beforeIssue(db);
@@ -113,7 +115,7 @@ export async function handleFleet(req: Request, env: FleetEnv, hooks: FleetHooks
     method: req.method,
     target: url.pathname + url.search,
     scheme: url.protocol === "https:" ? "https" : url.protocol.replace(/:$/, ""),
-    source: req.headers.get("cf-connecting-ip") ?? "unknown",
+    source: sourceOf(req.headers.get("cf-connecting-ip")),
     body,
   }, ctx);
   return new Response(r.body.length ? r.body : null, { status: r.status, headers: r.headers });
@@ -136,6 +138,7 @@ async function chainRead(req: Request, url: URL, env: FleetEnv): Promise<Respons
     },
     currentGen: (fleet: string, host: string) => hostGen(db, fleet, host),
     bucket: (key: string, limit: number, windowMs: number) => bucket(db, key, limit, windowMs, Date.now(), core.newId()),
+    peek: (key: string, limit: number, windowMs: number) => peekBucket(db, key, limit, windowMs, Date.now()),
     nonces: { spend: (d: { fleet: string; host: string; nonce: string; now: number }) => spendRequestNonce(db, d, core.CHAIN_NONCE_KEEP_MS) },
     chain: { page: (fleet: string, after: number, max: number) => chainPage(db, fleet, after, max) },
   };
@@ -143,7 +146,7 @@ async function chainRead(req: Request, url: URL, env: FleetEnv): Promise<Respons
     method: req.method,
     target: url.pathname + url.search,
     scheme: url.protocol === "https:" ? "https" : url.protocol.replace(/:$/, ""),
-    source: req.headers.get("cf-connecting-ip") ?? "unknown",
+    source: sourceOf(req.headers.get("cf-connecting-ip")),
     header: req.headers.get("sagebrush-sig"),
     body,
   }, ctx);
@@ -171,6 +174,7 @@ async function grantReadRoute(req: Request, url: URL, env: FleetEnv): Promise<Re
     },
     currentGen: (fleet: string, host: string) => hostGen(db, fleet, host),
     bucket: (key: string, limit: number, windowMs: number) => bucket(db, key, limit, windowMs, Date.now(), core.newId()),
+    peek: (key: string, limit: number, windowMs: number) => peekBucket(db, key, limit, windowMs, Date.now()),
     nonces: { spend: (d: { fleet: string; host: string; nonce: string; now: number }) => spendRequestNonce(db, d, core.CHAIN_NONCE_KEEP_MS) },
     grant: { read: (fleet: string, host: string, gen: number | null) => grantRead(db, fleet, host, gen) },
   };
@@ -178,7 +182,7 @@ async function grantReadRoute(req: Request, url: URL, env: FleetEnv): Promise<Re
     method: req.method,
     target: url.pathname + url.search,
     scheme: url.protocol === "https:" ? "https" : url.protocol.replace(/:$/, ""),
-    source: req.headers.get("cf-connecting-ip") ?? "unknown",
+    source: sourceOf(req.headers.get("cf-connecting-ip")),
     header: req.headers.get("sagebrush-sig"),
     body,
   }, ctx);

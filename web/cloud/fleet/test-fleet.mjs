@@ -1,6 +1,6 @@
 // ci: web-sync.1 order=13
 // Tests for the fleet Worker (web/cloud/fleet/): the execution-lease endpoint mounted over a real D1 (FLEET_DB) in
-// Miniflare, the five-statement batch through D1's own transaction, and every lease checked by the host's verifier. The
+// Miniflare, the six-statement batch through D1's own transaction, and every lease checked by the host's verifier. The
 // first-lease gate's NULL traps are run against SQLite tables WITHOUT the migration's constraints (node:sqlite), since
 // the migration itself refuses the NULLs they need. store.ts is bundled with bun (as the Worker is) to test its units.
 //   node web/cloud/fleet/test-fleet.mjs
@@ -28,7 +28,7 @@ core.useSchemas((n) => SCHEMAS[n]);
 // (store.ts's units, bundled as the Worker bundles them)
 const tmp = mkdtempSync(join(tmpdir(), "fleet-store-"));
 writeFileSync(join(tmp, "store.mjs"), execFileSync("bun", ["build", join(here, "store.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
-const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, issueLease, readDecision, bucket } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
+const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, LEASE_NONCE_KEEP_MS, LEASE_NONCE_SWEEP, issueLease, readDecision, bucket, peekBucket, grantedAgentCount, sourceOf } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
 rmSync(tmp, { recursive: true, force: true });
 const AUD = "https://dev.sagebrush.space";
 const SITE = "https://fleet.test";
@@ -285,6 +285,7 @@ for (const [name, trigger, setup] of [
   ["the clock's insert", "CREATE TRIGGER t_fail BEFORE INSERT ON lease_clock BEGIN SELECT RAISE(ABORT, 'injected'); END", null],
   ["the clock's update", "CREATE TRIGGER t_fail BEFORE UPDATE ON lease_clock BEGIN SELECT RAISE(ABORT, 'injected'); END", "renewed"],
   ["the pending gate's settle", "CREATE TRIGGER t_fail BEFORE DELETE ON lease_pending BEGIN SELECT RAISE(ABORT, 'injected'); END", "moved"],
+  ["the nonce sweep", "CREATE TRIGGER t_fail BEFORE DELETE ON lease_nonces BEGIN SELECT RAISE(ABORT, 'injected'); END", "expired"],
 ]) {
   await reset();
   let q = await request();
@@ -294,6 +295,7 @@ for (const [name, trigger, setup] of [
     await exec("INSERT INTO lease_pending (agent, from_host, to_host, transfer, acked) VALUES (?1, ?2, ?3, ?4, 1)", agent, hostA, hostB, core.b64(new Uint8Array(32).fill(5)));
     q = await request(hostB, { gen: 7 });
   }
+  if (setup === "expired") await exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms) VALUES (?1, ?2, ?3, 'ok', 1)", hostA, core.b64(new Uint8Array(16).fill(9)), core.newId());
   const before = await rows();
   await exec(trigger);
   const r = await send(q.bytes);
@@ -302,9 +304,9 @@ for (const [name, trigger, setup] of [
   ok(JSON.stringify(await rows()) === JSON.stringify(before), `F-14 a failure at ${name}: the batch rolled back whole`, { before, after: await rows() });
 }
 
-// ---- F-15: any one of the five statements failing, the read included, rolls back nonce, clock and pending: the store
+// ---- F-15: any one of the six statements failing, the read and the sweep included, rolls back nonce, clock and pending: the store
 // throws (the handler's 503) and nothing changed. (A statement is swapped for one that fails at run time.)
-for (let failAt = 0; failAt < 5; failAt++) {
+for (let failAt = 0; failAt < 6; failAt++) {
   await reset();
   await exec("INSERT INTO lease_pending (agent, from_host, to_host, transfer, acked) VALUES (?1, ?2, ?3, ?4, 1)", agent, hostB, hostA, core.b64(new Uint8Array(32)));
   const q = await request();
@@ -316,6 +318,31 @@ for (let failAt = 0; failAt < 5; failAt++) {
   ok(threw && JSON.stringify(await rows()) === before, `F-15: statement ${failAt + 1} failing rolls back nonce, clock and pending`, await rows());
 }
 
+// ---- F-16 (B08 F1): the batch deletes expired lease nonces: a row older than LEASE_NONCE_KEEP_MS goes, one exactly that
+// old stays, at most LEASE_NONCE_SWEEP go in one decision (the oldest first), and a nonce inside the window is still a replay
+await reset();
+{
+  ok(LEASE_NONCE_KEEP_MS === core.NONCE_KEEP_MS && LEASE_NONCE_KEEP_MS === 1_200_000, "F-16: the store's nonce retention is the core's NONCE_KEEP_MS", LEASE_NONCE_KEEP_MS);
+  ok(LEASE_NONCE_SWEEP === 16, "F-16: one decision sweeps at most 16 expired rows", LEASE_NONCE_SWEEP);
+  const now = Date.now(), cut = now - LEASE_NONCE_KEEP_MS;
+  const put = (i, created) => exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms) VALUES (?1, ?2, ?3, 'ok', ?4)", hostB, core.b64(new Uint8Array(16).fill(7).map((x, k) => (k === 0 ? i : x))), core.newId(), created);
+  for (let i = 0; i < 20; i++) await put(i, cut - 100 + i); // (20 expired: created_ms from cut - 100 to cut - 81)
+  await put(200, cut); // (exactly LEASE_NONCE_KEEP_MS old: kept)
+  const left = async () => (await all("SELECT created_ms FROM lease_nonces WHERE host = ?1 ORDER BY created_ms", hostB)).map((r) => r.created_ms);
+  // (the store's batch with a fixed now, as the handler calls it)
+  const decide = async (nonce, leaseId = core.newId()) => issueLease(db, { fleet, agent, host: hostA, host_key: hosts[hostA].fingerprint, gen: 3, nonce, request: core.b64(new Uint8Array(32).fill(1)), lease_id: leaseId, ttl_ms: TTL, now });
+  const n1 = core.b64(new Uint8Array(16).fill(41)), n2 = core.b64(new Uint8Array(16).fill(42));
+  ok((await decide(n1)).ok === true, "F-16: a decision with expired rows present is granted");
+  const after = await left();
+  ok(after.length === 5 && after[0] === cut - 100 + 16 && after.at(-1) === cut, "F-16: the 16 oldest expired rows went; the other 4 and the row exactly at the cut stayed", after);
+  ok((await all("SELECT COUNT(*) n FROM lease_nonces WHERE host = ?1 AND nonce = ?2", hostA, n1))[0].n === 1, "F-16: the decision's own nonce is kept");
+  ok((await decide(n2)).ok === true && JSON.stringify(await left()) === JSON.stringify([cut]), "F-16: the next decision takes the last 4; the row at the cut stays", await left());
+  ok((await decide(n1)).refused === "replay", "F-16: a nonce inside the window is still refused as a replay");
+  // (and through the handler: a resent request inside the window is a replay)
+  const q = await request();
+  ok((await hostAccepts(await send(q.bytes), q)) === "ok" && (await errorOf(await send(q.bytes))) === "replay", "F-16: through the endpoint, a resent request is refused as a replay");
+}
+
 // ---- F-10: the rate buckets: exactly the limit in a window, across calls
 await reset();
 {
@@ -324,6 +351,117 @@ await reset();
   for (let i = 0; i < 5; i++) got.push(await bucket(d1, "k", 3, 60_000, 1_000_000 + i, core.newId()));
   ok(JSON.stringify(got) === "[true,true,true,false,false]", "F-10: at most 3 in the window", got);
   ok((await bucket(d1, "k", 3, 60_000, 1_000_000 + 60_000, core.newId())) === true, "F-10: the window slides: the first hit has left it");
+}
+
+// ---- the failure-charged source bound and the per-host lease budget (sagebrush-agent #212): peek, the granted count, the source key
+await reset();
+{
+  const d1 = await mf.getD1Database("FLEET_DB");
+  const n = async (k) => (await d1.prepare("SELECT COUNT(*) AS n FROM fleet_bucket_hits WHERE key = ?1").bind(k).first()).n;
+  ok((await peekBucket(d1, "p", 2, 60_000, 1_000_000)) === true && (await n("p")) === 0, "peek: under the limit, and it writes nothing");
+  await bucket(d1, "p", 2, 60_000, 1_000_000, core.newId()); await bucket(d1, "p", 2, 60_000, 1_000_001, core.newId());
+  ok((await peekBucket(d1, "p", 2, 60_000, 1_000_002)) === false && (await n("p")) === 2, "peek: at the limit, false; it reads the rows bucket() counts");
+  ok((await peekBucket(d1, "p", 2, 60_000, 1_000_000 + 60_000)) === true, "peek: the window slides as bucket()'s does");
+  const f = core.newId(), h = core.newId(), other = core.newId();
+  for (const [host, revoked] of [[h, 0], [h, 0], [h, 0], [h, 1], [other, 0]]) {
+    await d1.prepare("INSERT INTO fleet_agents (agent, fleet, host, entry_gen, revoked) VALUES (?1, ?2, ?3, 1, ?4)").bind(core.newId(), f, host, revoked).run();
+  }
+  ok((await grantedAgentCount(d1, f, h)) === 3, "the granted count: the host's bound agents, revoked ones not counted");
+  ok((await grantedAgentCount(d1, f, core.newId())) === 0, "the granted count: 0 for a host with none");
+  // (this file's D1 has migration 0001 only: 0008 applies on top of it, as its CREATE INDEX IF NOT EXISTS allows)
+  const M8 = readFileSync(join(here, "migrations/0008_fleet_agents_by_host.sql"), "utf8");
+  for (const stmt of M8.replace(/--[^\n]*/g, "").split(";").map((x) => x.trim()).filter(Boolean)) await d1.prepare(stmt).run();
+  ok((await grantedAgentCount(d1, f, h)) === 3, "the granted count is unchanged with the index in place");
+  const idx = await d1.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'fleet_agents_by_host'").first();
+  ok(idx?.name === "fleet_agents_by_host", "migration 0008: the index on fleet_agents (fleet, host) exists");
+  const cases = [
+    ["198.51.100.7", "198.51.100.7"],
+    ["2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"],
+    ["2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"],
+    ["2001:0db8:0001:0002::1", "2001:db8:1:2::/64"],
+    ["2001:db8::1", "2001:db8:0:0::/64"],
+    ["::1", "0:0:0:0::/64"],
+    ["::ffff:198.51.100.7", "198.51.100.7"],
+    ["fe80::1%eth0", "fe80:0:0:0::/64"],
+    [null, "unknown"], ["", "unknown"], ["not an address", "unknown"], ["1:2:3:4:5:6:7:8:9", "unknown"], ["1::2::3", "unknown"],
+    // a mapped address is its IPv4 address in every written form (Codex), never one shared ::/64 or "unknown"
+    ["::ffff:c633:6407", "198.51.100.7"], ["0:0:0:0:0:ffff:198.51.100.7", "198.51.100.7"],
+    ["0000:0000:0000:0000:0000:FFFF:C633:6407", "198.51.100.7"], ["::FFFF:198.51.100.7", "198.51.100.7"],
+    ["::", "0:0:0:0::/64"], ["::0.0.0.0", "0:0:0:0::/64"], ["FE80::1%ETH0", "fe80:0:0:0::/64"],
+    // one strict parse: a "::" standing for no group, a stray colon, an IPv4 tail anywhere but the end, leading-zero
+    // or out-of-range octets, an empty zone id, or surrounding space: "unknown"
+    ...["1:2:3:4::5:6:7:8", "::1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7:8::", ":1:2:3:4:5:6:7", "1:2:3:4:5:6:7:", "1.2.3.4::",
+      "::1.2.3.4:5", "01.2.3.4", "1.2.3.256", "::ffff:01.2.3.4", "::ffff:1.2.3", "12345::", "fe80::1%", "%eth0", "fe80::1%one%two", "fe80::1%%", ":::",
+      "1.2.3.4%eth0", " 1.2.3.4", "1.2.3.4 ", `fe80::1%${"z".repeat(60)}`].map((ip) => [ip, "unknown"]), // (the last: past 64 characters)
+  ];
+  for (const [ip, want] of cases) ok(sourceOf(ip) === want, `sourceOf(${JSON.stringify(ip)}) is ${want}`, sourceOf(ip));
+  ok(sourceOf("2001:db8:1:2::a") === sourceOf("2001:db8:1:2:dead:beef:0:1"), "two addresses in one /64 share one source (SEC W1)");
+}
+
+// ---- S-1: each route keys its per-source bucket by sourceOf, through the real handler (TESTS): one /64 is one source,
+// a mapped address counts with its IPv4, and at the limit a second address of the /64 is refused as the same source.
+// Each request fails before authentication (a malformed body, or no header), which both the mirrored core (it charges
+// every request) and #212's (it charges a failure) count against the source.
+{
+  const hits = async (key) => (await all("SELECT COUNT(*) n FROM fleet_bucket_hits WHERE key = ?1", key))[0].n;
+  const LIMIT = 600; // (LEASE_RATE_SOURCE, CHAIN_RATE_SOURCE and GRANT_RATE_SOURCE: 600 a minute each)
+  for (const [method, path, pfx] of [["POST", "/api/fleet/v1/host/lease", "lease"], ["GET", "/api/fleet/v1/host/chain", "chain"], ["GET", "/api/fleet/v1/host/grant", "grant"]]) {
+    await db.prepare("DELETE FROM fleet_bucket_hits WHERE key LIKE ?1").bind(`${pfx}-src:%`).run();
+    const from = (ip) => dispatch(mf, SITE + path, { method, ...(method === "POST" ? { body: "x" } : {}), headers: { "cf-connecting-ip": ip } });
+    for (const ip of ["2001:db8:1:2::a", "2001:DB8:1:2:dead:beef:0:1", "::ffff:198.51.100.9", "198.51.100.9", "2001:db8:1:3::a"]) await (await from(ip)).arrayBuffer();
+    ok((await hits(`${pfx}-src:2001:db8:1:2::/64`)) === 2, `S-1 ${pfx}: two addresses in one /64 are one source`, await all("SELECT key, COUNT(*) n FROM fleet_bucket_hits WHERE key LIKE ?1 GROUP BY key", `${pfx}-src:%`));
+    ok((await hits(`${pfx}-src:198.51.100.9`)) === 2, `S-1 ${pfx}: a mapped address counts with its IPv4`);
+    ok((await hits(`${pfx}-src:2001:db8:1:3::/64`)) === 1, `S-1 ${pfx}: another /64 is another source`);
+    // fill the /64 to its limit: the next address in it is refused as the same source; another /64 isn't
+    const now = Date.now(), room = LIMIT - (await hits(`${pfx}-src:2001:db8:1:2::/64`));
+    for (let i = 0; i < room; i++) await db.prepare("INSERT INTO fleet_bucket_hits (key, t, id) VALUES (?1, ?2, ?3)").bind(`${pfx}-src:2001:db8:1:2::/64`, now - i, core.newId()).run();
+    const r = await from("2001:db8:1:2:ffff::9");
+    ok(r.status === 429, `S-1 ${pfx}: at the limit, a new address in the same /64 is refused`, `${r.status} ${await r.text()}`);
+    const o = await from("2001:db8:1:3::b");
+    ok(o.status !== 429, `S-1 ${pfx}: an address in another /64 isn't`, `${o.status}`);
+    await o.arrayBuffer();
+  }
+}
+
+// ---- I-1 (the mirror at sagebrush-agent 5d5fbdae with the Worker's peek and granted-count hooks): successful lease
+// traffic at fleet scale through the real handler and D1. 500, then 4,096 agents spread over 50 hosts, every host behind
+// ONE address (as many hosts behind one NAT or relay are), each agent leased once: every request is a lease, and the
+// source is never charged, though 4,096 is far above the source's failure bound (600 a minute). A charge per request
+// (the old core, or a Worker without peek) would refuse the 601st.
+{
+  const HOSTS = 50, rnd = () => crypto.getRandomValues(new Uint8Array(32));
+  for (const AGENTS of [500, 4096]) {
+    await reset();
+    const many = [];
+    for (let i = 0; i < HOSTS; i++) {
+      const h = core.newId(), H = await core.keyFromSeed(rnd());
+      hosts[h] = { H, fingerprint: core.b64(await core.hostFingerprint(h, H.raw, rnd())) };
+      many.push(h);
+    }
+    await db.batch(many.map((h) => db.prepare("INSERT INTO fleet_hosts (host, fleet, sign_key, fingerprint, revoked) VALUES (?1, ?2, ?3, ?4, 0)").bind(h, fleet, core.b64(hosts[h].H.raw), hosts[h].fingerprint)));
+    const granted = Array.from({ length: AGENTS }, (_, i) => [core.newId(), many[i % HOSTS]]);
+    for (let i = 0; i < granted.length; i += 500) await db.batch(granted.slice(i, i + 500).map(([a, h]) => db.prepare("INSERT INTO fleet_agents (agent, fleet, host, entry_gen, revoked) VALUES (?1, ?2, ?3, 3, 0)").bind(a, fleet, h)));
+    const leaseFor = async (a, h) => {
+      const hs = { kind: "host", id: h, alg: "ed25519", key: hosts[h].H.key };
+      const body = { fleet, aud: AUD, agent: a, host: h, gen: 3, nonce: core.b64(crypto.getRandomValues(new Uint8Array(16))), boot_id: BOOT, at_ms: Date.now() };
+      const bytes = await core.seal("sb.lease-request.v1", hs, body, hosts[h].H);
+      return { bytes, outstanding: { request: await core.sha256b64(core.signedBytes("sb.lease-request.v1", hs, body)), agent: a, gen: 3, nonce: body.nonce, boot_id: BOOT } };
+    };
+    const statuses = {}, verified = [];
+    for (let i = 0; i < granted.length; i += 32) {
+      await Promise.all(granted.slice(i, i + 32).map(async ([a, h], j) => {
+        const q = await leaseFor(a, h), r = await send(q.bytes);
+        statuses[r.status] = (statuses[r.status] ?? 0) + 1;
+        // (every 64th lease is verified as its host would; the rest are counted by status)
+        if ((i + j) % 64 === 0) verified.push(await hostAccepts(r, q, h)); else await r.arrayBuffer();
+      }));
+    }
+    const src = (await all("SELECT COUNT(*) n FROM fleet_bucket_hits WHERE key LIKE 'lease-src:%'"))[0].n;
+    const clock = (await all("SELECT COUNT(*) n FROM lease_clock"))[0].n;
+    ok(statuses[200] === AGENTS && Object.keys(statuses).length === 1, `I-1 ${AGENTS} agents x ${HOSTS} hosts behind one address: every lease issued`, statuses);
+    ok(src === 0, `I-1 ${AGENTS} agents: the source is charged nothing for successful traffic`, src);
+    ok(clock === AGENTS && verified.length > 0 && verified.every((v) => v === "ok"), `I-1 ${AGENTS} agents: one clock row per agent, and the sampled leases verify as their hosts would`, { clock, verified: verified.filter((v) => v !== "ok").slice(0, 3) });
+  }
 }
 
 await mf.dispose();

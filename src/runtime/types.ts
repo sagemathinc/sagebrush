@@ -9,6 +9,7 @@ import {
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
   dunderFn, dunderOf, setSlotMemberProto,
+  callDescrHook, callDescrGet,
 } from "./object";
 import * as O from "./ops";
 import * as UC from "./unicodecs";
@@ -983,11 +984,21 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   // __slots__, as CPython's type_new: its names, mangled, become member
   // descriptors; the instances have no __dict__ unless a slot or a base
   // gives them one
+  const best = bestBase(bases);
   let slotNames: string[] | null = null, slotDict = false;
   if (ns.has("__slots__")) {
     const sv = ns.get("__slots__");
     const items = typeof unbox(sv) === "string" ? [sv] : O.toArray(sv);
-    const baseDict = bases.some((b: any) => b.$heap === true && b.$noDict !== true);
+    // (nonempty __slots__ on a variable-size builtin base, as CPython's type_new: its TypeError, before any item is
+    // looked at; a library class that emulates a C type's extra fields, time.struct_time's, says so with
+    // __sagebrush_native_slots__, taken out of the namespace here)
+    // (the marker honoured only in the library's own time module, while the library runs it; any slot counts,
+    // __dict__ and __weakref__ too)
+    const nativeSlots = ns.has("__sagebrush_native_slots__") && (module === "time" || module === "_pytime") && nativeSlotsOK.depth > 0;
+    ns.delete("__sagebrush_native_slots__");
+    const solid0 = solidBase(best);
+    if (items.length && !nativeSlots && (solid0 === T.int || solid0 === T.tuple || solid0 === T.bytes)) raise(T.TypeError, `nonempty __slots__ not supported for subtype of '${best.$name}'`);
+    const baseDict = bases.some(givesDict);
     slotNames = [];
     for (const it of items) {
       const n = unbox(it);
@@ -1007,9 +1018,11 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   }
   const cls = objectType(name, bases.length ? bases : [object], ns, module);
   (cls as any).$heap = true;
+  (cls as any).$bestBase = best;
   if (slotNames !== null) {
     for (const n of slotNames) ns.set(n, new PyMember(cls, n));
-    if (!slotDict && bases.every((b: any) => b.$heap !== true || b.$noDict === true)) (cls as any).$noDict = true;
+    if (!slotDict && !bases.some(givesDict)) (cls as any).$noDict = true;
+    if (slotNames.length) (cls as any).$slotLayout = true;
   }
   if (cell !== undefined) cell.v = cls;
   if (dcell !== undefined) classDictHooks.bind!(dcell, cls);
@@ -1019,15 +1032,68 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   // __set_name__ hooks see the original namespace even if one changes it.
   for (const [k, v] of [...ns]) {
     if (v !== null && typeof v === "object") {
-      const sn = dunderOf(lookupType(typeOf(v), "__set_name__"));
-      if (sn !== undefined) sn(v, cls, k);
+      const sn = lookupType(typeOf(v), "__set_name__");
+      if (sn !== undefined) callDescrHook(sn, v, [cls, k]);
     }
   }
-  const parent = cls.$mro[1];
-  const isub = parent !== undefined ? lookupType(parent, "__init_subclass__") : undefined;
-  if (isub instanceof PyClassMethod) callKw(isub.f, [cls], [...kw.keys()], [...kw.values()]);
-  else if (kw.size) raise(T.TypeError, `${name}.__init_subclass__() takes no keyword arguments`);
+  // (super(cls, cls).__init_subclass__(**kw), as CPython's init_subclass: the first class after cls in its MRO that
+  // defines it, bound as super binds it (a classmethod to cls, a staticmethod's function, a descriptor's __get__
+  // with no instance, a callable object as it is); object's own takes no keywords)
+  let isub: any = undefined, isubOwner: any = undefined;
+  for (const c of cls.$mro.slice(1)) {
+    if (c.$dict.has("__init_subclass__")) {
+      isub = c.$dict.get("__init_subclass__");
+      isubOwner = c;
+      break;
+    }
+  }
+  const kwNames = [...kw.keys()], kwValues = [...kw.values()];
+  if (isub === undefined || isubOwner === object) {
+    if (kw.size) raise(T.TypeError, `${cls.$qualname ?? name}.__init_subclass__() takes no keyword arguments`);
+  } else if (isub instanceof PyClassMethod) callKw(isub.f, [cls], kwNames, kwValues);
+  // (a plain function: one set on the class after it was made, as a class body's def is a classmethod already; super
+  // passes it no instance, as CPython's)
+  else if (typeof isub === "function") callKw(isub, [], kwNames, kwValues);
+  else {
+    const g = isub !== null && typeof isub === "object" ? lookupType(typeOf(isub), "__get__") : undefined;
+    callKw(g !== undefined ? callDescrGet(g, isub, null, cls) : isub, [], kwNames, kwValues);
+  }
   return cls;
+}
+
+// (the time module's factory running lib/_pytime.py: only then is __sagebrush_native_slots__ honoured, so a user's
+// class naming the time module can't claim it)
+export const nativeSlotsOK = { depth: 0 };
+// (CPython's best_base: the base whose solid base is the most derived of all the bases'; several whose layouts can't
+// be one, its TypeError, only where a slotted class is involved, the builtin bases' own checks being elsewhere)
+function bestBase(bases: any[]): any {
+  if (!bases.length) return object;
+  const solids = bases.map(solidBase);
+  const slotted = solids.some((c: any) => c.$slotLayout === true);
+  let best = bases[0], winner = solids[0];
+  for (let i = 1; i < bases.length; i++) {
+    const c = solids[i];
+    if (winner.$mro.includes(c)) continue;
+    if (c.$mro.includes(winner)) {
+      winner = c;
+      best = bases[i];
+    } else if (slotted) raise(T.TypeError, "multiple bases have instance lay-out conflict");
+  }
+  return best;
+}
+// (a base whose instances carry a dict: a class without __slots__ of its own (or with __dict__ in them), or a builtin
+// exception type, whose instances keep their attributes)
+function givesDict(b: any): boolean {
+  return b.$heap === true ? b.$noDict !== true : b.$mro.includes(T.BaseException);
+}
+// (CPython's solid_base: the nearest class along the best bases that adds an instance layout, a class with slots of
+// its own, else the builtin base; the builtin exceptions share BaseException's)
+function solidBase(c: any): any {
+  while (c.$heap === true) {
+    if (c.$slotLayout === true) return c;
+    c = c.$bestBase ?? c.$bases[0] ?? object;
+  }
+  return c.$mro.includes(T.BaseException) ? T.BaseException : c;
 }
 
 // ------------------------------------------------------------------ exceptions
@@ -1063,11 +1129,35 @@ method(BaseException, "__repr__", (self: any) => {
   return `${typeName(self)}(${a.length === 1 ? repr(a[0]) : a.map(repr).join(", ")})`;
 });
 method(BaseException, "with_traceback", (self: any, _tb: any) => self);
-method(BaseException, "add_note", (self: any, note: string) => {
-  (self.__notes__ ??= []).push(note);
+// (as CPython's BaseException_add_note: a str (a subclass too), into __notes__, which must be a list if present)
+method(BaseException, "add_note", (self: any, ...args: any[]) => {
+  if (args.length !== 1) raise(T.TypeError, `BaseException.add_note() takes exactly one argument (${args.length} given)`);
+  const note = args[0];
+  if (!isinstance(note, T.str)) raise(T.TypeError, `add_note() argument must be str, not ${note === null ? "None" : typeName(note)}`);
+  if (self.__notes__ === undefined) self.__notes__ = [];
+  else if (!isinstance(self.__notes__, T.list)) raise(T.TypeError, "Cannot add note: __notes__ is not a list");
+  self.__notes__.push(note);
   return null;
 });
-for (const [k, v] of [["__cause__", null], ["__context__", null], ["__suppress_context__", false], ["__traceback__", null]] as const) BaseException.$dict.set(k, v);
+// (BaseException's getset descriptors, as CPython's: args any iterable stored as a tuple, never deleted; __cause__
+// and __context__ None or an exception, __cause__'s assignment setting __suppress_context__, a bool; the runtime's
+// own writes set the same properties directly)
+const noDelete = (name: string) => () => raise(T.TypeError, `${name} may not be deleted`);
+getset(BaseException, "args", (o) => o.args ?? tuple([]), (o, v) => void (o.args = tuple(O.toArray(v))), noDelete("args"));
+const excOrNone = (v: any, what: string) => {
+  if (v !== null && !isinstance(v, BaseException)) raise(T.TypeError, `exception ${what} must be None or derive from BaseException`);
+  return v;
+};
+getset(BaseException, "__cause__", (o) => o.__cause__ ?? null, (o, v) => {
+  o.__cause__ = excOrNone(v, "cause");
+  o.__suppress_context__ = true;
+}, noDelete("__cause__"));
+getset(BaseException, "__context__", (o) => o.__context__ ?? null, (o, v) => void (o.__context__ = excOrNone(v, "context")), noDelete("__context__"));
+getset(BaseException, "__suppress_context__", (o) => o.__suppress_context__ ?? false, (o, v) => {
+  if (typeof v !== "boolean") raise(T.TypeError, "attribute value type must be bool");
+  o.__suppress_context__ = v;
+}, () => raise(T.TypeError, "can't delete numeric/char attribute"));
+BaseException.$dict.set("__traceback__", null);
 
 function exc(name: string, base: PyType, extra?: (cls: PyType) => void): PyType {
   const cls = objectType(name, [base], new Map(), "builtins");
@@ -1766,6 +1856,36 @@ export function floatCall(x: any = 0): any {
 }
 const float = builtinType("float", [object], floatCall);
 bindClass(FloatBox, float);
+// float.from_number(x), as CPython 3.14's: a real number only (no str), as PyFloat_AsDouble takes it (a float
+// subclass's value, an int subclass's __float__, else __index__); an int past a double's range OverflowError; a
+// subclass called with the float
+// (an int's conversion to a double past its range: an exact int, or an int subclass through int's own __float__, as
+// PyLong_AsDouble raises; a subclass's own __float__ returning infinity is its value)
+export function intDoubleOverflow(x: any, v: number): void {
+  if (Number.isFinite(v)) return;
+  const n = x;
+  if (isinstance(n, T.int) && !isinstance(n, float) && lookupType(typeOf(n), "__float__") === lookupType(T.int, "__float__"))
+    raise(T.OverflowError, "int too large to convert to float");
+}
+// (a from_number classmethod: one positional argument, as CPython's METH_O, in its words)
+export function fromNumberMethod(owner: string, f: (cls: any, x: any) => any): PyClassMethod {
+  const fn = pyfn((cls: any, ...args: any[]) => {
+    if (args.length !== 1) raise(T.TypeError, `${owner}.from_number() takes exactly one argument (${args.length} given)`);
+    return f(cls, args[0]);
+  }, "from_number");
+  (fn as any).$kw = (pos: any[], names: string[], _values: any[]) => {
+    if (names.length) raise(T.TypeError, `${owner}.from_number() takes no keyword arguments`);
+    return fn(...pos);
+  };
+  return new PyClassMethod(fn);
+}
+float.$dict.set("from_number", fromNumberMethod("float", (cls: any, x: any) => {
+  const v = asDouble(x);
+  if (v === undefined) raise(T.TypeError, `must be real number, not ${typeName(x)}`);
+  intDoubleOverflow(x, v);
+  const r = O.mkfloat(v);
+  return cls === float ? r : callObj(cls, [r]);
+}));
 method(float, "is_integer", (x: any) => isInt(O.fv(x)!));
 method(float, "conjugate", (x: any) => x);
 method(float, "__float__", (x: any) => (typeof x === "number" || x instanceof FloatBox ? x : O.mkfloat(O.fv(x)!))); // (a subclass's value as a float)
@@ -3474,12 +3594,18 @@ method(T.reversed, "__length_hint__", (it: ReversedIter) => {
 });
 
 // `gen.throw(E)`, `gen.throw(E, v)`, `gen.throw(e)`.
+// generator.throw(typ, val) as CPython's _gen_throw normalizes it: a class with no value (or None) instantiated
+// bare, with a tuple called with its items, with an instance of it that instance, else called with the value; an
+// instance with no separate value (or None) as it is, with one CPython's TypeError
 export function throwable(e: any, v: any): any {
   if (isType(e)) {
     if (!e.$mro.includes(T.BaseException)) raise(T.TypeError, "exceptions must be classes or instances deriving from BaseException, not type");
-    return v === undefined || v === null ? e() : isinstance(v, e) ? v : e(v);
+    if (v === undefined || v === null) return e();
+    if (isinstance(v, e)) return v;
+    return isinstance(v, T.tuple) ? callObj(e, [...v]) : e(v);
   }
   if (e === null || typeof e !== "object" || !isinstance(e, T.BaseException)) raise(T.TypeError, `exceptions must be classes or instances deriving from BaseException, not ${typeName(e)}`);
+  if (v !== undefined && v !== null) raise(T.TypeError, "instance exception may not have a separate value");
   return e;
 }
 
@@ -3492,10 +3618,12 @@ const genResult = (r: IteratorResult<any>) => {
 method(generator, "__iter__", (g: Generator) => g);
 method(generator, "__next__", (g: Generator) => genResult(O.genStep(g, false, undefined)));
 method(generator, "send", (g: Generator, v: any) => genResult(O.genStep(g, false, v)));
-method(generator, "throw", (g: any, e: any, v: any = undefined) => {
+method(generator, "throw", (g: any, e: any, v: any = undefined, tb: any = undefined) => {
   let x: any;
-  const args = v === undefined ? [e] : [e, v];
+  const args = v === undefined ? [e] : tb === undefined ? [e, v] : [e, v, tb];
   try {
+    // (a third argument other than None: CPython's TypeError, checked first; no Sagebrush object is a traceback)
+    if (tb !== undefined && tb !== null) raise(T.TypeError, "throw() third argument must be a traceback object");
     x = throwable(e, v);
   } catch (err: any) {
     // Invalid here, but a delegate's throw() may accept it: send a TypeError
@@ -3518,6 +3646,7 @@ method(generator, "throw", (g: any, e: any, v: any = undefined) => {
 method(generator, "close", (g: any) => {
   if (!g.$started) {
     g.$started = true;
+    g.$finished = true;
     g.return(undefined);
     return null;
   }
@@ -3535,7 +3664,7 @@ method(generator, "close", (g: any) => {
   if (!r.done) raise(T.RuntimeError, "generator ignored GeneratorExit");
   return r.value ?? null;
 });
-getset(generator, "gi_running", () => false);
+getset(generator, "gi_running", (g: any) => g.$running === true);
 getset(generator, "__name__", (g: any) => g.$fn?.__name__ ?? "<genexpr>");
 getset(generator, "__qualname__", (g: any) => g.$fn?.__qualname__ ?? "<genexpr>");
 method(generator, "__repr__", (g: any) => `<generator object ${g.$fn?.__qualname__ ?? "<genexpr>"} at 0x${O.id(g).toString(16)}>`);
@@ -3766,8 +3895,38 @@ getset(object, "__dict__", (o) => {
     }
   }
   const fromhex = (cls: any, s: any) => {
-    if (s instanceof PyBytes) s = decode(s, "ascii");
-    if (typeof s !== "string") raise(T.TypeError, `fromhex() argument must be str, not ${typeName(s)}`);
+    // (a str, or any bytes-like object read byte by byte, as CPython 3.14's: bytes, bytearray, a memoryview, an
+    // array; a byte past ASCII is a non-hexadecimal one at its position)
+    if (typeof s !== "string" && isinstance(s, T.str)) s = unbox(s);
+    if (typeof s !== "string") {
+      // (a contiguous buffer only, as PyObject_GetBuffer's PyBUF_SIMPLE: a strided memoryview CPython's BufferError; a
+      // Python-level exporter (PEP 688) through its __buffer__(0), the view released after with __release_buffer__)
+      let buf: Uint8Array | undefined = s instanceof PyBytes ? s.a.subarray(0, s.n) : O.bufferViewOf(s);
+      if (buf === undefined && O.bufferOf(s) !== undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+      if (buf === undefined && lookupType(typeOf(s), "__buffer__") !== undefined) {
+        const exporter = s;
+        const view = O.lookupSpecial(exporter, "__buffer__")(exporter, 0);
+        if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
+        buf = O.bufferViewOf(view);
+        if (buf === undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+        buf = buf.slice();
+        // (an exception from __release_buffer__ is CPython's unraisable one: reported there, the result kept)
+        if (lookupType(typeOf(exporter), "__release_buffer__") !== undefined) {
+          try {
+            O.lookupSpecial(exporter, "__release_buffer__")(exporter, view);
+          } catch (e) {
+            // (Sagebrush has no unraisable hook: a Python exception from it lets the result stand, as CPython's; but a
+            // KeyboardInterrupt, a Stop whose flag is already consumed, goes on, so the Stop is never lost (CPython
+            // would report it as unraisable), and a runtime fault or limit, no Python exception, is never hidden)
+            if (e === null || typeof e !== "object" || !isinstance(e, T.BaseException) || isinstance(e, T.KeyboardInterrupt)) throw e;
+          }
+        }
+      }
+      if (buf === undefined) raise(T.TypeError, `fromhex() argument must be str or bytes-like, not ${typeName(s)}`);
+      let t = "";
+      for (let i = 0; i < buf.length; i++) t += String.fromCharCode(buf[i]);
+      s = t;
+    }
     // Whitespace may only separate bytes.
     const out: number[] = [];
     for (let i = 0; i < s.length; ) {
@@ -3775,12 +3934,17 @@ getset(object, "__dict__", (o) => {
         i++;
         continue;
       }
+      // (a hex digit with nothing after it: CPython 3.14's own words for an odd count)
+      if (i + 1 === s.length && /[0-9a-fA-F]/.test(s[i])) raise(T.ValueError, "fromhex() arg must contain an even number of hexadecimal digits");
       if (!/^[0-9a-fA-F]{2}$/.test(s.slice(i, i + 2))) raise(T.ValueError, `non-hexadecimal number found in fromhex() arg at position ${/[0-9a-fA-F]/.test(s[i]) ? i + 1 : i}`);
       out.push(parseInt(s.slice(i, i + 2), 16));
       i += 2;
     }
     const a = Uint8Array.from(out);
-    return cls === T.bytearray ? new PyByteArray(a) : new PyBytes(a);
+    // (as CPython's: the base's own value, else the class (a subclass of either) called with the bytes, its __new__
+    // and __init__ run)
+    if (cls === T.bytearray) return new PyByteArray(a);
+    return cls === T.bytes ? new PyBytes(a) : callObj(cls, [new PyBytes(a)]);
   };
   T.bytes.$dict.set("fromhex", new PyClassMethod(pyfn(fromhex, "fromhex")));
   T.bytearray.$dict.set("fromhex", new PyClassMethod(pyfn(fromhex, "fromhex")));
