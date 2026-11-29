@@ -201,6 +201,21 @@
    "reason": "str() and list replacement ($<-), later A3 PRs",
    "sha256": "6cdff1ae6025988583d1b31613cbcc7405f5bc2c491873d2f1edb5edd7c6e2ef"
   },
+  "rill-tests/mat/test_2.R#mat2-12": {
+   "class": "not-implemented",
+   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
+   "sha256": "14ee3c77b296cd3f7ae304df51a962fe6512f87c7a8aeacb4e206e2a55c61b10"
+  },
+  "rill-tests/mat/test_2.R#mat2-2": {
+   "class": "not-implemented",
+   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
+   "sha256": "86c917c7f11a6262cf3df507c1d4f23c0a43e3884104af7108397fe0b1b115ff"
+  },
+  "rill-tests/mat/test_2.R#mat2-42": {
+   "class": "not-implemented",
+   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
+   "sha256": "cf43a8264d646201bc676e3907ab3f43da55de53c8b7cf365d7f2e2a2f7fdc81"
+  },
   "rill-tests/parse/test_1.R#arg-empty-name": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
@@ -209,7 +224,7 @@
   "rill-tests/parse/test_1.R#bracket-missing": {
    "class": "not-implemented",
    "reason": "lists and matrices (A1.6)",
-   "sha256": "8b7aaaef1dca50c35a148bcf82ea5fe5c1e1a53b96c95206010d98acf3ef3f70"
+   "sha256": "1a2bf535b348d5a7c988f573267fbb54afb26ed66642ebb578860263ce3816cd"
   },
   "rill-tests/parse/test_1.R#dots-index": {
    "class": "not-implemented",
