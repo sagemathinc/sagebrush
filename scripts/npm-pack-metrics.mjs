@@ -236,7 +236,7 @@ export function report(merge, base, mode) {
     if (!changed.length) L.push("- no file changed size");
   }
   L.push(`- key: ${md(jcs(merge.key))}`);
-  L.push("- (CI packs with the npm bundled with the pinned Node; a release publishes with npm@latest, so the published `size` can differ by compressor and tar-header differences; `unpackedSize` and the entry count agree only when both pack the same files with the same bytes)");
+  L.push("- (CI packs with the npm bundled with the pinned Node; a release publishes with the npm release.yml pins (12.2.3), so the published `size` can differ by compressor and tar-header differences; `unpackedSize` and the entry count agree only when both pack the same files with the same bytes)");
   return [...L, ""];
 }
 
