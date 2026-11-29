@@ -48,17 +48,20 @@ def _tail_root(tail, ltail, slope, target, x, lo, hi):
     a step out of the bracket bisects it (geometrically).  Converged at the
     residual's rounding floor, a few ulps of log target, or when x stops
     moving: where the root is ill-conditioned (P ~ x^a for small a), x's
-    last steps are rounding noise, not progress.  Where the tail at x is
-    below the normal doubles, its rounded value is a staircase (a subnormal
-    target's root would stop on its plateau, B29 F2): there the tail is
-    ltail(x), its log formed without the value, and the last step at the
-    residual's floor is one more Newton step"""
+    last steps are rounding noise, not progress.  For a target below the
+    normal doubles, the tail's rounded value is a staircase (the root would
+    stop on the target's plateau, B29 F2): there, where the tail at x is
+    below the normal doubles too, the tail is ltail(x), its log formed
+    without the value, and the last step at the residual's floor is one more
+    Newton step.  A normal target's iteration is the value's alone"""
     lt = _math.log(target)
+    sub_target = target < _TINY
     for _ in range(400):
         t = tail(x)
-        if t >= _TINY:
+        if t >= _TINY or not sub_target:
             l = None
-            g = _math.log(t) - lt
+            # (0: the tail underflowed, x is too far out on its small side)
+            g = _math.log(t) - lt if t > 0 else -_math.inf
         else:
             l = ltail(x)
             # (-inf: the tail underflowed even in logs, x is too far out on its small side)
@@ -78,9 +81,10 @@ def _tail_root(tail, ltail, slope, target, x, lo, hi):
             hi = x
         nx = _math.nan
         if l is None:
-            dl = slope * x * abs(_exp_or_inf(_dtail[0](x))) / t
-            if dl != 0 and dl == dl and abs(dl) < _math.inf:
-                nx = x * _exp_or_inf(-g / dl)
+            if t > 0:
+                dl = slope * x * abs(_exp_or_inf(_dtail[0](x))) / t
+                if dl != 0 and dl == dl and abs(dl) < _math.inf:
+                    nx = x * _exp_or_inf(-g / dl)
         elif l > -_math.inf:
             dl = slope * x * _exp_or_inf(_dtail[0](x) - l)
             if dl != 0 and dl == dl and abs(dl) < _math.inf:
