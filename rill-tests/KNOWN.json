@@ -471,6 +471,11 @@
    "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
    "sha256": "169d5a04b3aacd0f9666ef1f8286e06c7747295a4748dd648835619929d5e645"
   },
+  "rill-tests/str/test_9.R#positions-outside-range-warn-per-argument": {
+   "class": "not-implemented",
+   "reason": "two warnings from one statement: Rill's core prints one per statement for now (A3: the core's warnings)",
+   "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
+  },
   "rill-tests/vec/test_3.R#complex-na-part-sum": {
    "class": "not-implemented",
    "reason": "complex numbers keep NA and NaN apart in each part, which Rill's complex elements don't yet (A1.6)",
