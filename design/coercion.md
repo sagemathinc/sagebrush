@@ -1,7 +1,8 @@
 # The coercion model: parents, elements, conversion and coercion
 
-Status: draft r3 for review by ENGINE and NUMERIC (Nov 29, 2026). r2 answers ENGINE's E1-E7 on r1, and r3 NUMERIC's
-N1-N5. It is a design. No
+Status: draft r4 for review by ENGINE and NUMERIC (Nov 29, 2026). r2 answers ENGINE's E1-E7 on r1, r3 NUMERIC's
+N1-N5, and r4 the Codex review's seven items on r1 (K1-K6; K7, cache lifecycle, is r2's E1 and E2), both lanes' notes
+on r3, and the numpy question. It is a design. No
 code lands with it.
 
 **Goal.** Sagebrush's Sage layer has one framework that decides, for any two objects, whether and where they can be
@@ -43,7 +44,7 @@ Symptoms, from 40 Sage 10.10 rows run through Sagebrush at e61da3a1. 20 of the 4
 - **The Magma layer loses parents** (#2535). Integral rationals collapse to `int`, so in Magma mode
   `IsUnit(Coefficient(2*x, 1))` is false where Magma says true.
 
-Rows: the probe scripts rows1 to rows4 and their outputs (Sage 10.10, and Sagebrush at e61da3a1) are in
+Rows: the probe scripts rows1 to rows8 and their outputs (Sage 10.10, and Sagebrush at e61da3a1) are in
 `design/coercion-rows/`.
 
 ## 2. Concepts, as Sage defines them
@@ -149,7 +150,8 @@ history or search order:
   one doesn't.
 - **A fixed choice.** When several composites or several embeddings apply, the model takes the first in declaration
   order. The declaration order is part of each family's code, not of registration time. A debug check (on in tests)
-  evaluates all candidates on sample elements, and fails if they disagree.
+  evaluates all candidates on a fixed, seeded sample of elements, so that a disagreement reproduces, and fails if they
+  disagree.
 - **Consequence:** clearing or evicting any cache entry can't change an answer, which is what makes E1's eviction safe.
 
 **Termination (E3).**
@@ -167,6 +169,9 @@ precision, matrix spaces per dimension, every pushout's result. So the pair cach
 - They are **weakly keyed**: an entry dies with either parent. Where the runtime has no usable weak references, each
   parent's cache is a bounded LRU (256 entries), under a global cap (65,536 entries) evicted oldest first.
 - The caches only memoise (see Determinism), so eviction changes speed, never answers.
+- **A cached Map must not hold its parents strongly**, or the weak keying never fires. A Map holds its domain (and
+  codomain, when it is cached under it) weakly, or the cache keeps maps apart from the parents. M1 includes the
+  $10^5$-parent test below, not a later PR.
 - The pushout cache follows the same rule.
 - Test: a loop that creates $10^5$ parents (`Zmod(n)` for $n < 10^5$, each mixed with ZZ) runs in bounded memory. Its peak
   must stay under a stated ceiling, measured on a spot VM.
@@ -178,13 +183,21 @@ When neither `R.has_coerce_map_from(S)` nor the reverse holds, the model looks f
    have no construction; they are towers of length 0.
 2. **A common base.** Find a parent $B$ that both bases coerce into, usually ZZ. Only the two bases and their own
    declared coercion targets are tried, at most 8 candidates, using §4's discovery. If none works, fail.
-3. **Merge the two lists of functors** by rank, smallest first. Where both towers apply functors of the same kind at the
-   same point, ask the two functors to merge, for example:
+3. **Merge the two towers**, from the base up, the way two sorted lists merge (K1). Each tower's own order is never
+   changed: at each step compare the next functor of each tower, and take the one of smaller rank. A global sort of
+   both towers by rank would be wrong, because a tower isn't ordered by rank. ZZ[[s]] is $\text{Completion}[s]$ (rank 4)
+   applied above $\text{Poly}[s]$ (rank 9).
+   - ZZ[[s]] and Zmod(6) (C7): Quotient (4.5) comes before Poly[s] (9), then Completion[s], giving (Z/6)[[s]].
+   - Frac(QQ[t]) and RR (C9): the shared FractionField, then Completion (4) before Poly[t] (9), then FractionField,
+     giving Frac(RR[t]).
+
+   Where both towers' next functors are of the same kind, the two functors are asked to merge, for example:
    - two `Completion[+Infinity, prec]` merge to the smaller precision;
    - two quotient functors by $n\mathbb{Z}$ and $m\mathbb{Z}$ merge to $\gcd(n, m)\mathbb{Z}$;
    - two `Poly[t]` with the same variable merge to one.
 
-   Functors that can't merge and have equal rank are ambiguous, so the pushout fails.
+   Functors that can't merge and have equal rank are ambiguous, so the pushout fails. Rows: C7 and C9, and a
+   global-sort mutant (§11).
 4. **Apply** the merged tower to $B$ to get $P$, always through each family's public constructor (`PolynomialRing`,
    `Zmod`, `RealField`, `MatrixSpace`, ...), never a private fast path. So building $P$ (a GF(q) table, a matrix space
    over a new base) passes the same admission checks and Stop polls as building it directly (E7).
@@ -204,8 +217,12 @@ When neither `R.has_coerce_map_from(S)` nor the reverse holds, the model looks f
 | `Poly[t]` / `MPoly[t,u]` | 9 | the same variable names |
 | `MatrixFunctor` | 10 | the same dimensions |
 
-**Real and complex completions (N2).** Two `Completion[+Infinity]` functors merge by type first, then precision. The
-types are MPFR (RR, RealField(p)), double (RDF), interval (RIF), ball (RBF) and lazy (RLF), and Sage 10.10 gives:
+**Real and complex completions (N2).** Two `Completion[+Infinity]` functors merge by type first, then precision.
+The types are MPFR (RR, RealField(p)), double (RDF), interval (RIF), ball (RBF) and lazy (RLF). The **pushout's type
+precedence** is: interval over MPFR (`pushout(RR, RIF)` is RIF), and MPFR over double (`pushout(RDF, RealField(100))`
+is RealField(53)), then the smaller precision. Ball and lazy are reached through their own coercions, not through this
+merge. That is the pushout's choice only. Direct coercions decide first, so `RDF + RealField(100)` is in RDF. Sage
+10.10 gives:
 - `pushout(RR, RIF)` is RIF, but `RR + RIF` is a TypeError, because RR doesn't coerce into RIF. It is a second C13-style
   row for §5 step 5.
 - `pushout(RDF, RealField(100))` is RealField(53), yet `RDF + RealField(100)` is in RDF by direct coercion. This row
@@ -260,8 +277,24 @@ Some operations aren't "convert both, then operate", for example a module elemen
 times a scalar. `get_action(R, S, op)` returns an Action or None:
 - **Scalar multiplication** on a module, matrix space or polynomial ring M over base $B$, by an element of $S$:
   - when S coerces into $B$, act directly, for example `matrix(ZZ, 2) * 2`;
-  - otherwise change the base to `pushout(B, S)` and act there. `matrix(ZZ,2,[1,2,3,4]) * (1/2)` is in
+  - otherwise change the base to $P$ = `pushout(B, S)` and act there. `matrix(ZZ,2,[1,2,3,4]) * (1/2)` is in
     `MatrixSpace(QQ, 2)`, and `vector(ZZ,[1,2]) * x` is in a module over ZZ[x] (rows1).
+  - **The guard (K3):** the scalar's parent must have a real coercion into $P$. `pushout(GF(5), QQ)` is GF(5), but QQ
+    has no coercion into GF(5), so the following are all TypeErrors in Sage 10.10 (rows7), as C13 is for `+`:
+    - `Mat(GF(5),2) * (1/2)` and `(1/2) * Mat(GF(5),2)`;
+    - `vector(GF(5),[1,2]) * (1/2)`;
+    - `GF(5)[t].gen() * (1/2)` and `Zmod(6)[t].gen() * (1/2)`.
+  - **The module's base does not need a coercion into $P$**, which differs from the Codex review's reading (K3). Sage
+    10.10 base-changes it anyway (rows8):
+    - `RIF.has_coerce_map_from(RR)` is False and `RR(1) * RIF(1)` is a TypeError;
+    - yet `Mat(RR,2) * RIF(1)`, `RIF(1) * Mat(RR,2)`, `vector(RR,[1,2]) * RIF(1)` and `RR['t'].gen() * RIF(1)` are all
+      over RIF;
+    - while `Mat(RR,2) + RIF(1)` is a TypeError.
+
+    So the action requires $S \to P$, and changes $M$'s base to $P$ by the module's own base change. This is one of the
+    §12.3 reference exceptions, pinned by these rows.
+  - Mutants: the guard dropped (the rows7 TypeErrors succeed), and a $B \to P$ requirement added (the rows8 actions
+    fail). Both are multiplication rows, which the addition grid can't catch.
 - **Powers:** an integer exponent is an action of ZZ, never a coercion of the exponent into the base, so `x^2` stays
   in $\mathbb{Z}[x]$.
 - **Integer division and `%`:** they follow the left parent's ring structure after coercion. `x//2` stays in
@@ -284,10 +317,25 @@ Comparison `==`:
 - with a common parent, compare there;
 - with none, the answer is **False, not an error**: `a == L(3)` is False and `GF(5)(1) == QQ(1)` is False (rows1, rows3).
 
+**Two conversions the rules must give, not special cases (K4):**
+- **C10: `GF(5)(SR(1/2))` is 3.** A symbolic constant is converted structurally:
+  - if it is a rational constant, its QQ value is extracted (numerator and denominator, never through `int()` or a
+    float);
+  - then QQ to GF(p) conversion takes the denominator's inverse mod $p$, and refuses (ZeroDivisionError, as Sage's) a
+    denominator divisible by $p$;
+  - an SR element that isn't a constant of a parent with a conversion into the target is a TypeError.
+- **C11: `MatrixSpace(QQ, 2)(f)`, for a constant polynomial f = 2, is $2I$.** A matrix space's `_element_constructor_`
+  decides "scalar or entries" by parent, not by iterability: an element whose parent converts into the base ring is a
+  scalar, giving that multiple of the identity (a square space), before any attempt to read it as a sequence of entries.
+  The shape is always the space's own. Sage 10.10: `MatrixSpace(QQ,2)(QQ['t,u'](2))` and `MatrixSpace(QQ,2)(QQ['t'](3))`
+  are $2I$ and $3I$, and `MatrixSpace(QQ,2)([1,2,3,4])` reads entries (rows7).
+
 ## 7. Embeddings and number fields
 
 - `NumberField(f, embedding=r)` registers a coercion $K \to$ **RLF** (the Real Lazy Field) through that root, or $K
-  \to$ **CLF** for a complex root. Sage's `coerce_embedding().codomain()` is RLF or CLF (N3). Everything else follows
+  \to$ **CLF** for a complex root. This is never a map to a fixed RR or CC (K2): the lazy codomain keeps the field's
+  exact value, so each target gets its own precision. `E + RealField(100)` is in RealField(100) with 100 correct bits,
+  and `E + AA` is exact. Sage's `coerce_embedding().codomain()` is RLF or CLF (N3). Everything else follows
   from RLF's and CLF's own coercions, and from AA and QQbar accepting embedded fields:
   - **a real-embedded E** goes into RR, RealField(100), RIF, RBF, AA, QQbar, RLF and SR, in both orders;
   - **a complex-embedded G**:
@@ -345,9 +393,15 @@ Families not yet moved keep working through a compatibility hook. When the model
   - The hook keeps a reentrancy guard per (type, type, op). A re-entry returns `NotImplemented`, giving Python's
     `TypeError` and then Sage's text, never a recursion.
   - The §4 depth counter backs it up.
-- **The check per PR is a per-observation diff, not a count.** The B12 grid runs on the PR's build and on the previous
-  PR's build. Every changed observation is listed in the PR, and each must be a fix or be named and explained. "The P2
-  count did not grow" is not enough: rows can move between wrong answers at a constant count.
+- **Bridges between families (K6).** A pair of families keeps its legacy cross-family code until **both** have
+  migrated. A family moved in M2 keeps calling a legacy partner through the hook, and the partner's legacy code stays in
+  place until its own PR. Where two families must change together (a legacy partner that would call back into the
+  model for that pair), they migrate in the same PR.
+- **The check per PR is a per-observation diff, not a count, in both operand orders.** The B12 grid runs on the PR's
+  build and on the previous PR's build, with every pair in both orders. Every changed observation is listed in the PR,
+  and each must be a fix or be named and explained. The acceptance condition is "no new disagreement with Sage 10.10
+  in either operand order". "The P2 count did not grow" is not enough: rows can move between wrong answers at a
+  constant count.
 
 | PR | Family | Acceptance rows | Notes |
 |---|---|---|---|
@@ -405,18 +459,46 @@ The B12 grid is rerun after each PR, with the per-observation diff above.
   - the precision merge taking the max (C3), and the p-adic merge taking the min (N1);
   - discovery reading another pair's cache entry (a warm-vs-cold row must fail);
   - the hook's reentrancy guard removed (a legacy-reentry row must fail with CoercionException, not loop);
-  - the action step applied to `+` (the `ZZ[x] + QQ` explain row).
+  - the action step applied to `+` (the `ZZ[x] + QQ` explain row);
+  - the towers sorted globally by rank instead of merged in order (C7, C9);
+  - the action guard dropped, and a $B \to P$ requirement added (rows7, rows8);
+  - C10 through `int()` (gives 0, not 3), and C11 iterating a polynomial constant (gives a 1x2 matrix).
 
 ## 12. Open questions for review
 
-1. **Python `int` subclasses** (numpy integers in Python mode): parent ZZ or their own type? The proposal is their own
-   type, as Sage does for numpy scalars, with a row.
+1. **numpy scalars: settled (William: "do what sage does").** Sage 10.10 (rows6, both operand orders):
+   - **Parents:** each numpy scalar type is its own parent: `parent(numpy.int64(3))` is `<class 'numpy.int64'>`.
+   - **Coercions into ZZ:** ZZ coerces from `int64`, `int32` and `uint64` (`ZZ.has_coerce_map_from(numpy.int64)` is
+     True), but not from `bool_` or `float64`.
+   - **A Sage element on the left coerces the numpy one:** `ZZ(2) + int64(3)` is 5 in ZZ, `QQ(1/2) + int64` is 7/2 in
+     QQ, and `RR(1) + int64` is in RR.
+   - **numpy on the left keeps numpy's answer:** `int64(3) + ZZ(2)` is `np.int64(5)` and `int64 + QQ(1/2)` is
+     `np.float64(3.5)`. That is numpy's own `__add__`, run first by Python. The model never takes over a left numpy
+     operand.
+   - **Polynomial rings take numpy scalars in either order:** `int64 + x` and `x + int64` are in $\mathbb{Z}[x]$, and
+     `float64 + x` is in $\mathrm{RDF}[x]$.
+   - **bool_ and float64:** `ZZ(bool_)` is a TypeError, and `ZZ(2) + bool_` and `ZZ(2) + float64` follow numpy.
+
+   So Sagebrush's numpy scalar types are their own parents. The model's table for Python types declares coercions into
+   ZZ for the integer types only, and the rows are M1's.
 2. **The uniqueness of parents** needs a cache keyed by construction arguments. Some of today's parents compare equal
    without being identical. M1 adds a `UniqueFactory`, held through weak references (E1), and the families move to it
    in their own PRs. Until then, the model keys caches on identity plus the construction key (§4, E6).
 3. **Exceptions to "never by special case":** the AA-to-double rounding difference (#2438) stays. The quadratic-field
-   coercion into RIF and CIF (§7, N4) is reproduced as a declared source, so it is not an exception. Are there others
-   to list up front?
+   coercion into RIF and CIF (§7, N4) is reproduced as a declared source, so it is not an exception.
 4. **Error-text operand order:** Sage names the operands in the order of its reflected attempt. `RR(1) + RIF(1)` says
    `... for +: 'Real Interval Field with 53 bits of precision' and 'Real Field with 53 bits of precision'`, with RIF
    first. §8 promises Sage's text, so M1 reproduces the order of the reflected attempt, with this row.
+5. **Reference-exception policy (K5).** Sage's own map table isn't a lawful coercion system everywhere:
+   - RR and RDF, and CC and CDF, coerce into each other, with left-wins (§5);
+   - an action base-changes a module whose base has no coercion into the pushout (§6, rows8);
+   - comparison is False without a common parent (§6).
+
+   The policy:
+   - Sagebrush reproduces Sage 10.10's observable answers, the B12 grid and the rows here, even where they break
+     totality or transitivity;
+   - the model never infers a map Sage doesn't have, because discovery uses declared rules only (§4);
+   - the §11 property tests (transitivity, agreement of composites) run on the grid's parents minus a listed exception
+     set;
+   - each exception has its row and its reason, and a new one enters the list only with a Sage 10.10 row in the same
+     PR.
