@@ -2,7 +2,8 @@
 # ticks kept apart from the major ones (get_xticks(minor=True), their labels, those at a major tick left out); labels
 # set with ticks following their values when the ticks change; matplotlib's errors for a label count that differs and
 # keywords without labels; labels set on the automatic ticks by position, with its warning; empty labels; fixed ticks
-# on a log axis labelled by its LogFormatterSciNotation; tick_params' axis checked.  test/mpl-oracle.json records what
+# on a log axis labelled by its LogFormatterSciNotation; tick_params' axis checked; and the cases of this change's
+# review (log axes' positional labels and minor ticks, shared minor ticks, bar labels, which=, minor rotation).  test/mpl-oracle.json records what
 # CPython with matplotlib prints (test/mpl_oracle_gen.py), which test/mpl-ticks.test.ts compares Sagebrush's with.
 import warnings
 import numpy as np
@@ -46,3 +47,43 @@ r("log fixed with labels", lambda ax: (ax.set_xscale("log"), ax.set_xticks([1, 2
 # tick_params
 r("tick_params z", lambda ax: ax.tick_params(axis="z"))
 r("tick_params x ok", lambda ax: ax.tick_params(axis="x", labelsize=8))
+
+
+# log axes' labels by position and minor ticks, a minor tick at a major one outside the view, shared minor ticks, a
+# bar's labels, the view after a label-count error, which=, minor label rotation
+def R(labels): return [t.get_rotation() for t in labels]
+def r2(label, f, n=1, **kw):
+    fig, axs = plt.subplots(1, n, **kw)
+    axs = [axs] if n == 1 else list(axs)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            out = f(*axs)
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+    print(label, out, [str(x.message)[:40] for x in w if issubclass(x.category, UserWarning)])
+    plt.close(fig)
+r2("log auto labels by position", lambda ax: (ax.set_xscale("log"), ax.set_xlim(1, 100), ax.set_xticklabels(["below", "custom1", "custom10", "custom100", "above"]), L(ax.get_xticklabels()))[3])
+r2("log auto empty labels", lambda ax: (ax.set_yscale("log"), ax.set_ylim(1, 100), ax.set_yticklabels([]), L(ax.get_yticklabels()))[3])
+r2("log minor fixed", lambda ax: (ax.set_yscale("log"), ax.set_ylim(1.5, 5), ax.set_yticks([2, 3, 4, 5], minor=True), T(ax.get_yticks(minor=True)), L(ax.get_yticklabels(minor=True)))[3:])
+r2("log minor with fixed majors", lambda ax: (ax.set_yscale("log"), ax.set_yticks([1, 10]), ax.set_ylim(1.5, 5), ax.set_yticks([2, 3, 4, 5], minor=True), T(ax.get_yticks(minor=True)), L(ax.get_yticklabels(minor=True)))[4:])
+r2("minor at a major outside the view", lambda ax: (ax.set_xticks([1.000004]), ax.set_xticks([0.999996], ["minorinside"], minor=True), ax.set_xlim(0, 1), T(ax.get_xticks(minor=True)))[3])
+r2("shared minor", lambda a, b: (a.set_xlim(0, 1), a.set_xticks([-0.53, 0.28, 1.53], ["low", "mid", "high"], minor=True), T(b.get_xlim()), T(b.get_xticks(minor=True)), L(b.get_xticklabels(minor=True)))[2:], 2, sharex=True)
+r2("bar labels replace formatter", lambda ax: (ax.set_xticks([0, 1], ["old0", "old1"]), ax.bar([1, 2], [1, 1], tick_label=["bar1", "bar2"]), ax.set_xticks([1, 2, 3]), L(ax.get_xticklabels()))[3])
+r2("count error installs ticks", lambda ax: (ax.set_xlim(0, 1), (lambda: ax.set_xticks([-1.1, 2.1], ["one"]))(), ))
+def ce(ax, minor):
+    ax.set_xlim(0, 1)
+    try: ax.set_xticks([-1.1, 2.1], ["one"], minor=minor)
+    except ValueError as e: pass
+    return T(ax.get_xlim()), T(ax.get_xticks(minor=minor))
+r2("count error view", lambda ax: ce(ax, False))
+r2("count error view minor", lambda ax: ce(ax, True))
+def wh(ax):
+    ax.set_xticks([0, 1], ["major0", "major1"]); ax.set_xticks([0.25, 0.75], ["minor1", "minor2"], minor=True)
+    return L(ax.get_xticklabels(which="both")), L(ax.get_xticklabels(minor=True, which="major")), L(ax.get_xticklabels(which="minor"))
+r2("which", wh)
+def rot(ax):
+    ax.set_xticks([0, 1], ["a", "b"], rotation=15); ax.set_xticks([0.25, 0.75], ["c", "d"], minor=True, rotation=45)
+    return R(ax.get_xticklabels()), R(ax.get_xticklabels(minor=True))
+r2("minor rotation", rot)
+r2("which bad", lambda ax: ax.get_xticklabels(which="mid"))

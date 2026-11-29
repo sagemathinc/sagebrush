@@ -40,3 +40,18 @@ s = fig._svg(); print(len(re.findall(r"v2\\.3", s)), len(re.findall(r"v4(?![0-9.
     "['2×100', '3×100', '4×100']",
     "2 6", ""].join("\n"));
 });
+
+test("drawn as matplotlib's: labels by position on a log axis, a minor tick at a major one outside the view, rotated minor labels", () => {
+  // (matplotlib 3.11.2 draws custom1, custom10, custom100 (below and above are outside the view); no minorinside; the
+  // minor labels at 45 degrees)
+  const out = run(["-c", `import re, warnings
+import matplotlib.pyplot as plt
+warnings.simplefilter("ignore")
+fig, ax = plt.subplots(); ax.set_xscale("log"); ax.set_xlim(1, 100); ax.set_xticklabels(["below", "custom1", "custom10", "custom100", "above"])
+print([re.sub("<[^>]+>", "", t) for t in re.findall(r'<text[^>]*text-anchor="middle"[^>]*>(.*?)</text>', fig._svg())])
+fig, ax = plt.subplots(); ax.set_xticks([1.000004]); ax.set_xticks([0.999996], ["minorinside"], minor=True); ax.set_xlim(0, 1)
+print("minorinside" in fig._svg())
+fig, ax = plt.subplots(); ax.set_xticks([0, 1], ["a", "b"]); ax.set_xticks([0.25, 0.75], ["c", "d"], minor=True, rotation=45)
+print(len(re.findall(r"rotate\\(-45 ", fig._svg())))`]);
+  assert.equal(out, "['custom1', 'custom10', 'custom100']\nFalse\n2\n");
+});

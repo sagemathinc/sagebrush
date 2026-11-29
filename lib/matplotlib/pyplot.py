@@ -230,6 +230,14 @@ def _line_props(kw):
     return o
 
 
+def _minor_kept(minor, major, lo, hi, log):
+    """the minor ticks not at a major one: within 1e-5 of the view, on the axis's scale, as matplotlib's
+    get_minorticklocs"""
+    tr = (lambda v: math.log10(v) if v > 0 else -math.inf) if log else (lambda v: v)
+    tol = abs(tr(hi) - tr(lo)) * 1e-5
+    return [v for v in minor if not any(abs(tr(v) - tr(m)) <= tol for m in major)]
+
+
 def _format_ticks(fmt, pos):
     """the labels a tick formatter set by set_ticks/set_ticklabels gives the ticks pos: by value ('dict'), by
     position ('pos'), or none ('null')"""
@@ -634,8 +642,8 @@ class Axes:
         p = Rects(rects, color=col, colors=colors, label=label,
                   edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container")
         if tick_label is not None:
-            self._opts["xticks"] = [float(v) for v in xs]
-            self._opts["xticklabels"] = list(tick_label)
+            # (matplotlib's bar: set_ticks with the labels, which replace any formatter there was)
+            self._set_ticks("x", [float(v) for v in xs], [str(t) for t in tick_label], {})
         self._opts.setdefault("_bars", True)
         # (each bar's base a sticky y value, as matplotlib's bar sets sticky_edges.y)
         self._opts.setdefault("_ysticky", []).extend(float(b) for b in bs)
@@ -1344,10 +1352,13 @@ class Axes:
                              "text labels and can only be used if 'labels' are passed as well." % next(iter(kw)))
         vals = [float(t) for t in ticks]
         if minor:
-            self._opts["_" + a + "minor"] = vals
+            # (the minor locator of every Axes sharing the axis, as matplotlib's shared axes share it; the view
+            # widened before the labels are checked, as matplotlib sets the locator first)
+            for ax in self._group(a):
+                ax._opts["_" + a + "minor"] = vals
+            self._ticks_view(a, vals)
             if labels is not None:
                 self._set_ticklabels(a, labels, kw, minor=True)
-            self._ticks_view(a, vals)
             return
         if self._opts.get("_" + a + "fmt") is None and self._opts.get(a + "ticklabels") is not None \
                 and self._opts.get(a + "ticks") is not None:
@@ -1355,11 +1366,11 @@ class Axes:
             self._opts["_" + a + "fmt"] = ("dict", dict(zip(self._opts[a + "ticks"], self._opts[a + "ticklabels"])))
         self._opts["_" + a + "ticks_given"] = list(ticks)
         self._opts[a + "ticks"] = vals
+        self._ticks_view(a, vals)
         if labels is not None:
             self._set_ticklabels(a, labels, kw)
         else:
             self._apply_tick_format(a)
-        self._ticks_view(a, vals)
 
     def _set_ticklabels(self, a, labels, kw, minor=False):
         # (matplotlib's Axis.set_ticklabels: no labels, every one empty; with a fixed locator, a label for each of its
@@ -1383,7 +1394,10 @@ class Axes:
                           "or using a FixedLocator. Otherwise, ticks may be mislabeled.", UserWarning, stacklevel=4)
             fmt = ("pos", labels)
         if minor:
-            self._opts["_" + a + "minorfmt"] = fmt
+            for ax in self._group(a):
+                ax._opts["_" + a + "minorfmt"] = fmt
+                if kw.get("rotation") is not None:
+                    ax._opts["_" + a + "minor_rotation"] = _rotation(kw["rotation"])
             return
         self._opts["_" + a + "fmt"] = fmt
         # (Text properties for the labels: rotation=45)
@@ -1407,22 +1421,27 @@ class Axes:
 
     def _minor_ticks(self, a):
         """the minor ticks set, without those at a major tick (within 1e-5 of the view, on the scale), as
-        matplotlib's get_minorticklocs, with their labels"""
+        matplotlib's get_minorticklocs, with their labels (by default none, on a log axis its LogFormatter's)"""
         minor = self._opts.get("_" + a + "minor")
         if not minor:
             return [], []
-        major = [float(v) for v in self._ticks(a)]
+        major = [t._v for t in self._ticklabels(a)]
         lo, hi = self.get_xlim() if a == "x" else self.get_ylim()
         log = (self.get_xscale() if a == "x" else self.get_yscale()) == "log"
-        tr = (lambda v: math.log10(v) if v > 0 else -math.inf) if log else (lambda v: v)
-        tol = abs(tr(hi) - tr(lo)) * 1e-5
-        keep = [v for v in minor if not any(abs(tr(v) - tr(m)) <= tol for m in major)]
+        keep = _minor_kept(minor, major, lo, hi, log)
         fmt = self._opts.get("_" + a + "minorfmt")
-        return keep, (_format_ticks(fmt, keep) if fmt is not None else [""] * len(keep))
+        if fmt is not None:
+            return keep, _format_ticks(fmt, keep)
+        if log:
+            from _graphics import _mpl_log_format
+            return keep, _mpl_log_format(keep, lo, hi)
+        return keep, [""] * len(keep)
 
     def _ticks_view(self, a, ticks):
+        # (the view widened, for every Axes sharing the axis)
         from matplotlib._axes_geometry import ticks_view
         ticks_view(self, a, ticks)
+        self._sync(a)
 
     def set_xticklabels(self, labels, **kw):
         kw = dict(kw)
@@ -1437,15 +1456,25 @@ class Axes:
         return ticklabels(self, a)
 
     def get_xticklabels(self, minor=False, which=None):
-        return self._minor_ticklabels("x") if minor or which == "minor" else self._ticklabels("x")
+        return self._which_ticklabels("x", minor, which)
 
     def get_yticklabels(self, minor=False, which=None):
-        return self._minor_ticklabels("y") if minor or which == "minor" else self._ticklabels("y")
+        return self._which_ticklabels("y", minor, which)
+
+    def _which_ticklabels(self, a, minor, which):
+        # (which, when given, 'major', 'minor' or 'both', over minor, as matplotlib's get_ticklabels)
+        if which is not None:
+            if which not in ("major", "minor", "both"):
+                raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
+            minor = which == "minor"
+            if which == "both":
+                return self._ticklabels(a) + self._minor_ticklabels(a)
+        return self._minor_ticklabels(a) if minor else self._ticklabels(a)
 
     def _minor_ticklabels(self, a):
         from matplotlib._axes_geometry import TickText
         pos, labs = self._minor_ticks(a)
-        rot = float(self._opts.get("xtick_rotation" if a == "x" else "_ytick_rotation") or 0)
+        rot = float(self._opts.get("_" + a + "minor_rotation") or 0)
         return [TickText(v, t, rot, a) for v, t in zip(pos, labs)]
 
     def grid(self, visible=True, **kw):
@@ -1644,7 +1673,14 @@ class Axes:
             mn = self._opts.get("_" + a + "minor")
             if mn:
                 fmt = self._opts.get("_" + a + "minorfmt")
-                o[a + "minor"] = list(zip(mn, _format_ticks(fmt, mn) if fmt is not None else [""] * len(mn)))
+                # (None: the default formatter's, none on a linear axis, the LogFormatter's on a log one)
+                o[a + "minor"] = list(zip(mn, _format_ticks(fmt, mn) if fmt is not None else [None] * len(mn)))
+                if self._opts.get("_" + a + "minor_rotation"):
+                    o[a + "minor_rotation"] = self._opts["_" + a + "minor_rotation"]
+            if self._opts.get(a + "ticklabels_pos") is not None:
+                # (how many log decades the axis has room for, for labels set by position on a log axis)
+                from matplotlib._axes_geometry import _tick_space
+                o[a + "tick_space"] = _tick_space(self, a)
         # (the axes matplotlib's "no positive values" warning was given for, until the data or the scale changes)
         o["log_warned"] = self.__dict__.setdefault("_log_warned", set())
         o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))

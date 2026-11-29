@@ -1796,6 +1796,10 @@ class Panel:
         if not hasattr(self, "_offset_text"):
             self._offset_text = {}
         self._offset_text[axis] = ""
+        # (every major tick, those outside the view too: the minor ticks at one aren't drawn)
+        if not hasattr(self, "_majors"):
+            self._majors = {}
+        self._majors[axis] = []
         bins = (self.options.get("tick_bins") or {}).get(axis)
         lo, hi = min(lo, hi), max(lo, hi)  # (an inverted axis has the same ticks)
         mk = self.options.get("markup")
@@ -1803,6 +1807,7 @@ class Panel:
         rich = lambda s: mk.svg(s, size) if mk else _rich(s)
         if positions is not None:
             pos = [float(v) for v in positions]
+            self._majors[axis] = pos
             if labels is not None:
                 labs = [rich(s) for s in labels]
             elif mpl and log:
@@ -1814,15 +1819,25 @@ class Panel:
                 step = min((abs(b - a) for a, b in zip(pos, pos[1:]) if b != a), default=None)
                 labs = [_num(v, step) for v in pos]
             return [(v, s) for v, s in zip(pos, labs) if lo - 1e-9 * abs(hi - lo) <= v <= hi + 1e-9 * abs(hi - lo)]
+        seq = self.options.get(axis + "ticklabels_pos")
+        if log and mpl and seq is not None and self.options.get(axis + "tick_space") and lo > 0:
+            # (labels set without ticks on a log axis: by position among its LogLocator's decades, those just
+            # outside the view too, as matplotlib's FixedFormatter)
+            from matplotlib._axes_geometry import _log_decades
+            every = [10.0 ** k for k in _log_decades(lo, hi, self.options[axis + "tick_space"])]
+            self._majors[axis] = every
+            labs = [rich(seq[i]) if i < len(seq) else "" for i in range(len(every))]
+            return [(t, s) for t, s in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]
         if log:
             t = _log_ticks(lo, hi)
             if len(t) >= 2:
+                self._majors[axis] = t
                 return [(v, _pow10_label(v)) for v in t]
         if bins and not log:
             # (matplotlib's AutoLocator, the ticks in the view, as its axis draws them)
             tol = (hi - lo) * 1e-10
             every = mpl_ticks(lo, hi, bins)
-            seq = self.options.get(axis + "ticklabels_pos")
+            self._majors[axis] = every
             if mpl and seq is not None:
                 # (labels set without ticks: by position among the locator's ticks, as matplotlib's FixedFormatter)
                 labs = [rich(seq[i]) if i < len(seq) else "" for i in range(len(every))]
@@ -1834,6 +1849,7 @@ class Panel:
                 return [(t, s) for t, s in zip(every, labs) if lo - tol <= t <= hi + tol]
             return [(v, _num(v)) for v in every if lo - tol <= v <= hi + tol]
         ticks, step = nice_ticks(lo, hi, target)
+        self._majors[axis] = ticks
         if mpl:
             labs, self._offset_text[axis] = _mpl_scalar_format(ticks, lo, hi)
             return list(zip(ticks, labs))
@@ -2029,7 +2045,8 @@ class Panel:
         # where a major tick is, within 1e-5 of the view on the scale)
         mrk = o.get("markup")
         mrich = (lambda t: mrk.svg(t, ts)) if mrk else (lambda t: _rich(t))
-        for a, majors in (("x", [v for v, _ in xt]), ("y", [v for v, _ in yt])):
+        majors_all = getattr(self, "_majors", {})
+        for a, majors in (("x", majors_all.get("x") or [v for v, _ in xt]), ("y", majors_all.get("y") or [v for v, _ in yt])):
             minor = o.get(a + "minor")
             if not minor:
                 continue
@@ -2037,9 +2054,13 @@ class Panel:
             tr = (lambda v: math.log10(v) if v > 0 else -math.inf) if log else (lambda v: v)
             lo_, hi_ = (P.xlo, P.xhi) if a == "x" else (P.ylo, P.yhi)
             tol = abs(tr(hi_) - tr(lo_)) * 1e-5
-            for v, lab in minor:
-                if any(abs(tr(v) - tr(m)) <= tol for m in majors):
-                    continue
+            kept = [(v, lab) for v, lab in minor if not any(abs(tr(v) - tr(m)) <= tol for m in majors)]
+            # (each label as drawn: the default formatter's none on a linear axis, the LogFormatter's on a log one)
+            dflt = _mpl_log_format([v for v, _ in kept], lo_, hi_) if log else [""] * len(kept)
+            kept = [(v, (_mathdefault_svg(d) if d else "") if lab is None else (mrich(lab) if lab else ""))
+                    for (v, lab), d in zip(kept, dflt)]
+            mrot = float(o.get(a + "minor_rotation") or 0)
+            for v, lab in kept:
                 p = P.map(v, P.ylo, clamp=False) if a == "x" else P.map(P.xlo, v, clamp=False)
                 if p is None or not (min(lo_, hi_) <= v <= max(lo_, hi_)):
                     continue
@@ -2047,18 +2068,19 @@ class Panel:
                     tick.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "2.3" if frame else "1.7"))
                     if lab and o.get("xtick_labels") is not False:
                         ly = (P.top + P.h if frame else min(max(ax_y, P.top), P.top + P.h)) + ts * 1.43
-                        labels.append('<text x="%s" y="%s" text-anchor="middle">%s</text>' % (_fmt(p[0]), _fmt(ly), mrich(lab)))
+                        rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(p[0]), _fmt(ly - ts * 0.35)) if mrot else ""
+                        labels.append('<text x="%s" y="%s" text-anchor="middle"%s>%s</text>' % (_fmt(p[0]), _fmt(ly), rot, lab))
                 elif right_y:
                     ytick.append("M%s %sh2.3" % (_fmt(P.left + P.w), _fmt(p[1])))
                     if lab:
                         ylabels.append('<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (
-                            _fmt(P.left + P.w + 6), _fmt(p[1]), mrich(lab)))
+                            _fmt(P.left + P.w + 6), _fmt(p[1]), lab))
                 else:
                     ytick.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-2.3" if frame else "-1.7"))
                     if lab and o.get("ytick_labels") is not False:
                         lx = (P.left if frame else min(max(ax_x, P.left), P.left + P.w)) - 6
                         ylabels.append('<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle">%s</text>' % (
-                            _fmt(lx), _fmt(p[1]), mrich(lab)))
+                            _fmt(lx), _fmt(p[1]), lab))
         # (matplotlib's offset texts: x at the right end below the tick labels, y above the axis's top)
         offs = getattr(self, "_offset_text", {})
         if offs.get("x") and o.get("xtick_labels") is not False:
