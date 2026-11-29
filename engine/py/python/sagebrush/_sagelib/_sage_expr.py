@@ -4149,20 +4149,44 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     a, b = _expr(a), _expr(b)
     vn = _var_name(v)
     inf = str(b) == "+Infinity"
+    # the range a, a + 1, ..., up to b, as Maxima's (and Sage's): when b - a is a number, floor(b - a) + 1 terms,
+    # none when it is negative (sum(1, k, 3, 1) and sum(k, k, n + 3, n) are 0, not -1 and -2*n - 3), from a itself
+    # (sum(k, k, 1/2, 7/2) is 1/2 + 3/2 + 5/2 + 7/2, not 1 + 2 + 3)
+    count, d_int = None, False
+    if not inf:
+        d = (b - a).expand()
+        if not d._names():
+            try:
+                q = _sa.QQ(d)
+                count, d_int = int(q.floor()) + 1, q.denominator() == 1
+            except (TypeError, ValueError):
+                try:
+                    count = int(_m.floor(float(d))) + 1
+                except (TypeError, ValueError):
+                    count = None
+        if count is not None and count <= 0:
+            return _expr(0)
     if vn not in f._names():
         if inf:
             if bool(f == 0):
                 return _expr(0)
             raise ValueError("Sum is divergent.")
+        if count is not None:
+            return f * count
         return (f * (b - a + 1)).expand() if f._names() or not f.is_numeric() else f * (b - a + 1)
-    # small numeric ranges: add the terms
-    if a.is_numeric() and b.is_numeric() and not inf:
-        lo, hi = int(a), int(b)
-        if hi - lo <= 2000:
-            r = _expr(0)
-            for i in range(lo, hi + 1):
-                r = r + f.subs({v: i})
-            return r
+    # a symbolic start with a fractional length: the same terms as up to its last one, a + floor(b - a), where the
+    # closed forms below apply (sum(2^k, k, n, n + 3/2) is 3*2^n)
+    if count is not None and not d_int and not (a.is_numeric() and b.is_numeric()):
+        b = a + (count - 1)
+    # small ranges with numeric ends: add the terms
+    if count is not None and count <= 2000 and a.is_numeric() and b.is_numeric():
+        r = _expr(0)
+        for j in range(count):
+            r = r + f.subs({v: a + j})
+        # (a float bound makes it a float sum, an element of RDF, as Maxima's answer comes back to Sage)
+        if any(t._s[:1] in "fdh" for t in (a, b)) and not r._names():
+            return _sa.RDF(r)
+        return r
     # binomial coefficients: sum binomial(n, k) x^k = (x + 1)^n
     r = _sum_binomial(f, v, a, b)
     if r is not None:
