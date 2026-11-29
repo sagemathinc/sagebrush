@@ -26,6 +26,9 @@ fn each_unchecked_length_or_count_is_a_typed_error() {
     // a missing terminator (the read stepped past the end, then sliced from there)
     malformed("n1/2");
     malformed("A2{n1/2}{n1/3");
+    // (a complex's first rational unterminated: the second read sliced from
+    // one past the end)
+    malformed("z1/2");
     // a count the remaining bytes can't hold (the items were reserved up front)
     malformed("A18446744073709551615{cp}");
     malformed("M99999999{cp}");
