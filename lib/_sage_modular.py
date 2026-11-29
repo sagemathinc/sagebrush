@@ -127,6 +127,75 @@ def _exact_int(x, what):
         raise TypeError("%s must be an integer, not %s" % (what, x))
     return int(q.numerator)
 
+
+def _is_real(x):
+    """Whether x is a float or a Sage real (RR or RealField(p))."""
+    return isinstance(x, float) or callable(getattr(x, "prec", None))
+
+
+def _exact_exponent(n):
+    """n as an int exponent: a float, a real or a non-integer is refused,
+    never truncated (B19-F1)."""
+    if isinstance(n, bool) or _is_real(n):
+        raise TypeError("the exponent must be an integer, not %s" % (n,))
+    return _exact_int(n, "the exponent")
+
+
+def _level_arg(N, positive):
+    """A level or modulus as a positive int: a non-integer is refused, not
+    truncated (Gamma0(3/2) was Gamma0(1), B19-F4), and a level <= 0 raises
+    `positive`, the error Sage raises."""
+    if isinstance(N, bool):
+        raise TypeError("no conversion of %r to an integer" % (N,))
+    try:
+        q = _qfrac(N)
+    except (TypeError, ValueError):
+        q = None
+    if q is None or q.denominator != 1:
+        raise TypeError("no conversion of this rational to integer")
+    if q.numerator <= 0:
+        raise positive
+    return int(q.numerator)
+
+
+def _residue_arg(a, n):
+    """The residue mod n of a character's argument: an integer or a residue
+    as itself, a rational with a denominator prime to n reduced exactly
+    (chi(3/2) is chi(3 * 2^-1), not chi(1), B19-F1); a float or a real is
+    refused, as Sage refuses it."""
+    if isinstance(a, bool) or isinstance(a, int):
+        return int(a)
+    if _is_real(a):
+        raise TypeError("list indices must be integers or slices, not %s" % type(a).__name__)
+    num, den = getattr(a, "numerator", None), getattr(a, "denominator", None)
+    if callable(num) and callable(den):
+        p, q = int(num()), int(den())
+    else:
+        from fractions import Fraction
+        if not isinstance(a, Fraction):
+            # (a residue Mod(a, M), or another integer-valued element)
+            return int(a)
+        p, q = a.numerator, a.denominator
+    if q == 1:
+        return p
+    if _gcd(q, n) != 1:
+        raise ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (q % n, n))
+    return p * pow(q, -1, n) % n
+
+
+def _prime_arg(p):
+    """p as an int prime for a local datum: a non-integer or a non-prime is
+    refused, not truncated (kodaira_symbol(23/2) was the symbol at 11,
+    B19-F3); 11.0 is 11, as Sage takes it."""
+    from sage_all import is_prime
+    try:
+        q = _qfrac(p)
+    except (TypeError, ValueError):
+        q = None
+    if q is None or q.denominator != 1 or not is_prime(int(q.numerator)):
+        raise TypeError("The element %s is not prime" % (p,))
+    return int(q.numerator)
+
 class _Cyc:
     """An element of Q(zeta_m) in the power basis 1, zeta_m, ...,
     zeta_m^(phi(m)-1), printed as Sage prints it (zeta_m named 'zetam')."""
@@ -449,7 +518,7 @@ class Gamma0:
         11
     """
     def __init__(self, N):
-        self._N = int(N)
+        self._N = _level_arg(N, ArithmeticError("Congruence groups only defined for positive levels."))
 
     def level(self):
         """The level N.
@@ -671,7 +740,7 @@ class DirichletCharacter:
             sage: [chi(a) for a in range(5)]
             [0, 1, zeta4, -zeta4, -1]
         """
-        k = self._log(int(a))
+        k = self._log(_residue_arg(a, self.modulus()))
         if k is None:
             return 0
         lam = self._G._lam
@@ -714,7 +783,8 @@ class DirichletCharacter:
         return DirichletCharacter(self._G, [a + b for a, b in zip(self._e, other._e)])
 
     def __pow__(self, n):
-        return DirichletCharacter(self._G, [a * int(n) for a in self._e])
+        n = _exact_exponent(n)
+        return DirichletCharacter(self._G, [a * n for a in self._e])
 
     def __invert__(self):
         return self ** -1
@@ -751,7 +821,7 @@ class DirichletGroup:
     """
 
     def __init__(self, N):
-        self._N = N = int(N)
+        self._N = N = _level_arg(N, ValueError("modulus should be positive"))
         self._gens = _unit_gens(N) if N > 2 else []
         self._gen_primes = []
         for p, e in _factor(N):
@@ -1769,7 +1839,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('11a1').kodaira_symbol(11)
             I5
         """
-        return _Printed(self._ld().get(int(p), ("I0", 0, 1))[0])
+        return _Printed(self._ld().get(_prime_arg(p), ("I0", 0, 1))[0])
 
     def tamagawa_number(self, p):
         """The Tamagawa number c_p (Tate's algorithm).
@@ -1781,7 +1851,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([0, 0, 0, -192, 512]).tamagawa_number(2)
             1
         """
-        return self._ld().get(int(p), ("I0", 0, 1))[2]
+        return self._ld().get(_prime_arg(p), ("I0", 0, 1))[2]
 
     def tamagawa_numbers(self):
         """The Tamagawa numbers at the bad primes.
@@ -2758,7 +2828,13 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('11a1').an(25)
             -4
         """
-        return self.anlist(int(n))[int(n)]
+        # (an exact index: an(5/2) was a_2, B19-F3; Sage's a_n is 0 for n <= 0)
+        if _is_real(n):
+            raise TypeError("the index must be an integer, not %s" % (n,))
+        n = _exact_int(n, "the index")
+        if n <= 0:
+            return 0
+        return self.anlist(n)[n]
 
     def sato_tate_moments(self, n, kmax=4):
         """(number of good primes p <= n, [mean (a_p^2/p)^k, k = 1..kmax]);

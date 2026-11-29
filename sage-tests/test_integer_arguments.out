@@ -1,0 +1,60 @@
+-1
+1
+1
+-1
+ZeroDivisionError
+ZeroDivisionError
+-zeta4
+-1
+zeta4
+TypeError
+TypeError
+[-1, -1, -1, 1]
+ZeroDivisionError
+TypeError
+TypeError
+TypeError
+[0, 1, -zeta4, zeta4, -1]
+[0, 1, 1, 1, 1]
+[0, 1, -1, -1, 1]
+[0, 1, -zeta4, zeta4, -1]
+[2] 1 2 2
+[2] 1 2 2
+[2] 1 2 2
+[1, 2] 2 1 3/2
+[1, 2] 2 1 3/2
+[1] 1 1 1
+[1, 2] 2 1 3/2
+ValueError
+ValueError
+[-2] -2
+[([4], 4), ([4, 2], 9/2), ([4, 2, 6], 58/13), ([4, 2, 6, 7], 415/93)]
+[([1], 1), ([2], 2), ([1, 2], 3/2), ([1, 1, 2], 5/3), ([1, 1, 1, 1, 2], 13/8)]
+[([0], 0), ([1], 1), ([0, 2], 1/2), ([0, 1, 2], 2/3), ([0, 1, 1, 2], 3/5), ([0, 1, 1, 1, 2], 5/8), ([0, 1, 1, 1, 1, 2], 8/13), ([0, 1, 1, 1, 1, 1, 1, 2], 21/34)]
+[([-1], -1), ([-1, 2], -1/2), ([-1, 3], -2/3), ([-1, 2, 2], -3/5), ([-1, 2, 1, 2], -5/8), ([-1, 2, 1, 1, 2], -8/13), ([-1, 2, 1, 1, 1, 2], -13/21), ([-1, 2, 1, 1, 1, 1, 2], -21/34), ([-1, 2, 1, 1, 1, 1, 1, 1, 2], -55/89)]
+refused
+refused
+refused
+[0, 0, 1, -2, -2, -4]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+I5 5 I5 5 I0
+TypeError
+TypeError
+TypeError
+TypeError
+ArithmeticError
+ValueError
+ArithmeticError
+ValueError
+ArithmeticError
+ValueError
+TypeError
+TypeError
+3 4 4 1

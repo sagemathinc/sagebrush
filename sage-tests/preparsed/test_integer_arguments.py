@@ -1,0 +1,64 @@
+# Generated from ../test_integer_arguments.sage by Sage's preparser (run_cpython.py --regen).
+_sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_10 = Integer(10); _sage_const_2p5 = RealNumber('2.5'); _sage_const_3p0 = RealNumber('3.0'); _sage_const_12 = Integer(12); _sage_const_11 = Integer(11); _sage_const_0 = Integer(0); _sage_const_8 = Integer(8); _sage_const_415 = Integer(415); _sage_const_93 = Integer(93); _sage_const_13 = Integer(13); _sage_const_21 = Integer(21); _sage_const_34 = Integer(34); _sage_const_55 = Integer(55); _sage_const_89 = Integer(89); _sage_const_2p0 = RealNumber('2.0'); _sage_const_25 = Integer(25); _sage_const_23 = Integer(23); _sage_const_22 = Integer(22); _sage_const_11p0 = RealNumber('11.0'); _sage_const_9 = Integer(9); _sage_const_4p0 = RealNumber('4.0')# Integer arguments checked exactly, never truncated by int(): Dirichlet
+# character values and powers, continued-fraction slices, elliptic-curve
+# coefficients and local data, and the levels of Gamma0 and DirichletGroup,
+# against Sage.  (Where Sage's error class is PARI's, only the refusal is
+# printed.)
+
+def show(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__)
+
+def refused(f):
+    try:
+        f()
+        print("answered")
+    except Exception:
+        print("refused")
+
+# a character's value at a rational is the value at its residue
+chi = DirichletGroup(_sage_const_5 ).gen()
+for a in [_sage_const_3 /_sage_const_2 , -_sage_const_7 /_sage_const_3 , _sage_const_2 /_sage_const_7 , _sage_const_4 /_sage_const_6 , _sage_const_1 /_sage_const_5 , _sage_const_2 /_sage_const_10 , _sage_const_3 , -_sage_const_1 , _sage_const_7 ]:
+    show(lambda: chi(a))
+for a in [_sage_const_2p5 , _sage_const_3p0 ]:
+    show(lambda: chi(a))
+psi = DirichletGroup(_sage_const_12 ).gen(_sage_const_1 )
+print([psi(a) for a in [_sage_const_1 /_sage_const_5 , _sage_const_5 /_sage_const_7 , _sage_const_7 /_sage_const_11 , _sage_const_11 /_sage_const_5 ]])
+show(lambda: psi(_sage_const_1 /_sage_const_3 ))
+
+# a power needs an integer exponent
+for n in [_sage_const_3 /_sage_const_2 , _sage_const_1 /_sage_const_2 , _sage_const_2p5 ]:
+    show(lambda: (chi ** n).values())
+for n in [-_sage_const_1 , _sage_const_0 , _sage_const_2 , _sage_const_3 ]:
+    print((chi ** n).values())
+
+# a slice of a finite continued fraction is in canonical form
+c = continued_fraction(_sage_const_8 /_sage_const_5 )
+for s in [slice(None, _sage_const_2 ), slice(_sage_const_1 , _sage_const_3 ), slice(None, None, _sage_const_2 ), slice(None, _sage_const_3 ), slice(-_sage_const_2 , None), slice(_sage_const_1 , _sage_const_2 ), slice(_sage_const_2 , None)]:
+    d = c[s]
+    print(list(d), len(d), d[_sage_const_0 ], d.value())
+show(lambda: c[:_sage_const_0 ])
+show(lambda: c[_sage_const_5 :_sage_const_7 ])
+d = continued_fraction(-_sage_const_7 /_sage_const_3 )[:_sage_const_2 ]
+print(list(d), d.value())
+for x in [_sage_const_415 /_sage_const_93 , _sage_const_13 /_sage_const_8 , _sage_const_21 /_sage_const_34 , -_sage_const_55 /_sage_const_89 ]:
+    c = continued_fraction(x)
+    print([(list(c[:k]), c[:k].value()) for k in range(_sage_const_1 , len(c) + _sage_const_1 )])
+
+# elliptic-curve coefficients and local data need an integer index or prime
+E = EllipticCurve('11a1')
+for n in [_sage_const_5 /_sage_const_2 , _sage_const_2p5 , _sage_const_2p0 ]:
+    refused(lambda: E.an(n))
+print([E.an(n) for n in [_sage_const_0 , -_sage_const_1 , _sage_const_1 , _sage_const_2 , _sage_const_4 /_sage_const_2 , _sage_const_25 ]])
+for p in [_sage_const_23 /_sage_const_2 , _sage_const_4 , -_sage_const_11 , _sage_const_1 ]:
+    show(lambda: E.kodaira_symbol(p))
+    show(lambda: E.tamagawa_number(p))
+print(E.kodaira_symbol(_sage_const_11 ), E.tamagawa_number(_sage_const_11 ), E.kodaira_symbol(_sage_const_22 /_sage_const_2 ), E.tamagawa_number(_sage_const_11p0 ), E.kodaira_symbol(_sage_const_2 ))
+
+# levels and moduli are positive integers
+for N in [_sage_const_3 /_sage_const_2 , _sage_const_9 /_sage_const_2 , _sage_const_0 , -_sage_const_1 , -_sage_const_5 , _sage_const_2p5 ]:
+    show(lambda: Gamma0(N).level())
+    show(lambda: DirichletGroup(N).modulus())
+print(Gamma0(_sage_const_6 /_sage_const_2 ).level(), DirichletGroup(_sage_const_8 /_sage_const_2 ).modulus(), Gamma0(_sage_const_4p0 ).level(), DirichletGroup(_sage_const_1 ).modulus())

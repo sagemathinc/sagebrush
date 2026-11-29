@@ -3908,7 +3908,10 @@ class _ContinuedFraction(tuple):
 
     def __getitem__(self, i):
         if isinstance(i, slice):
-            return _ContinuedFraction(tuple.__getitem__(self, i))
+            # (through the constructor: its canonical form, [..., a, 1] is
+            # [..., a + 1], and its refusal of an empty one, as Sage's slices;
+            # 8/5 = [1; 1, 1, 2] sliced to [1, 1] is [2], B19-F2)
+            return continued_fraction(list(tuple.__getitem__(self, i)))
         i = _cf_int(i)
         if i < 0:
             raise ValueError("n (=%d) should be positive" % i)
