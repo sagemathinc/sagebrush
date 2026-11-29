@@ -80,6 +80,25 @@ class generic:
         """The scalar's bytes in memory, as a 0-d array of its dtype holds them."""
         return array(self).tobytes(order)
 
+    def __getattr__(self, name):
+        # (the array methods and attributes a NumPy scalar has, as a 0-d array of it has them: x.ravel(), x.min())
+        a = None if name.startswith("_") or isinstance(self, str) else array(self)
+        if a is None or not hasattr(a, name):
+            raise AttributeError("'numpy.%s' object has no attribute %r" % (type(self).__name__, name))
+        return getattr(a, name)
+
+    def __iter__(self):
+        # (not iterable, as NumPy's, for all its __getitem__)
+        raise TypeError("'numpy.%s' object is not iterable" % type(self).__name__)
+
+    def __getitem__(self, key):
+        # (as NumPy's: x[()] is the scalar itself, an index of only ... and None a 0-d array's; any other refused)
+        if isinstance(key, tuple) and not key:
+            return self
+        if _builtins.all(k is None or k is Ellipsis for k in (key if isinstance(key, tuple) else (key,))):
+            return array(self)[key]
+        raise IndexError("invalid index to scalar variable.")
+
 
 class number(generic):
     __slots__ = ()
@@ -156,7 +175,7 @@ def _binop(name, rev=False):
     def f(self, other):
         if not isinstance(other, (int, float, complex, ndarray, generic)):
             return NotImplemented
-        return _np.binary(name, other, self) if rev else _np.binary(name, self, other)
+        return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
     f.__name__ = name
     return f
 
@@ -489,11 +508,54 @@ def promote_types(type1, type2):
     return _np.result_type(dtype(type1), dtype(type2))
 
 
-def can_cast(from_, to, casting="safe"):
-    a, b = dtype(from_), dtype(to)
-    if a == b or casting == "unsafe":
+# (the fewest characters a str dtype needs to hold any value of a numeric dtype, as NumPy's safe cast to str counts them)
+_STR_LEN = {"bool": 5, "int8": 4, "int16": 6, "int32": 11, "int64": 21, "uint8": 3, "uint16": 5, "uint32": 10,
+            "uint64": 20, "float32": 32, "float64": 32, "complex64": 64, "complex128": 64}
+# (the float precision, in bytes, that holds every value of an integer or float dtype exactly: NumPy's safe casts to a
+# float or complex type)
+_SAFE_FLOAT = {"int8": 4, "int16": 4, "int32": 8, "int64": 8, "uint8": 4, "uint16": 4, "uint32": 8, "uint64": 8,
+               "float32": 4, "float64": 8}
+
+
+def _cast_rule(a, b, casting):
+    """np.can_cast(a, b, casting) for dtypes a and b, NumPy's table: 'no' and 'equiv' only the same dtype; 'safe' a
+    cast that keeps every value; 'same_kind' that or a cast within a kind or to a later one (bool, a signed int (an
+    unsigned one too), float, complex), any numeric type or str to str, nothing but object to object's; 'unsafe' any.
+    A str dtype without a length is any length as the target, as the source a safe cast's only"""
+    if casting == "unsafe" or a == b:
         return True
-    return _np.result_type(a, b) == b
+    ka, kb = a.kind, b.kind
+    if ka == "U" and kb == "U":
+        return b.itemsize == 0 or casting == "same_kind" or casting == "safe" and (a.itemsize == 0 or a.itemsize <= b.itemsize)
+    if casting in ("no", "equiv"):
+        return False
+    if kb == "O":
+        return True
+    if ka in "OU":
+        return False
+    if kb == "U":
+        return casting == "same_kind" or b.itemsize == 0 or b.itemsize // 4 >= _STR_LEN[a.name]
+    if ka == "b" or ka == kb == "c" and (casting == "same_kind" or b.itemsize >= a.itemsize):
+        return True
+    if kb == "b" or ka == "c":
+        return False
+    if casting == "same_kind" and (ka == kb or ka == "u" and kb == "i" or kb in "fc"):
+        return True
+    if kb in "fc":
+        return (b.itemsize if kb == "f" else b.itemsize // 2) >= _SAFE_FLOAT[a.name]
+    # (an int to an int, a float to an int refused)
+    return ka in "iu" and (kb == ka and b.itemsize >= a.itemsize or ka == "u" and kb == "i" and b.itemsize > a.itemsize)
+
+
+def can_cast(from_, to, casting="safe"):
+    if casting not in _CASTINGS:
+        raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
+    if isinstance(from_, (_builtins.int, _builtins.float, _builtins.complex)) and not isinstance(from_, generic):
+        raise TypeError("can_cast() does not support Python ints, floats, and complex because the result used to "
+                        "depend on the value.\nThis change was part of adopting NEP 50, we may explicitly allow them "
+                        "again in the future.")
+    a = from_.dtype if isinstance(from_, (ndarray, generic)) else dtype(from_)
+    return _cast_rule(a, dtype(to), casting)
 
 
 # ------------------------------------------------------------------ creation
@@ -744,12 +806,7 @@ _BITWISE = frozenset(["bitwise_and", "bitwise_or", "bitwise_xor", "invert", "lef
 
 def _can_cast_rule(a, b, casting):
     """np.can_cast(a, b, casting) for dtypes a and b"""
-    if casting == "unsafe" or a == b:
-        return True
-    if casting == "same_kind":
-        # (a safe cast, or one to the same kind or a later one)
-        return "buifc".index(a.kind) <= "buifc".index(b.kind)
-    return casting == "safe" and can_cast(a, b)
+    return _cast_rule(a, b, casting)
 
 
 _CAST_BLOCK = 1 << 16  # (elements cast at a time by a ufunc's dtype=)
@@ -876,6 +933,66 @@ def _dtype_class(dt):
     return "<class 'numpy.dtypes.%sDType'>" % name
 
 
+def _is_weak(x):
+    """A Python int, float or complex operand: NEP 50's weak scalar, which takes the loop's dtype (a Python bool is
+    bool's)"""
+    return isinstance(x, (_builtins.int, _builtins.float, _builtins.complex)) and not isinstance(x, (_builtins.bool, generic))
+
+
+def _truth(v):
+    # (each element's own truth value, as NumPy converts a mask that isn't an array: not through a common dtype first)
+    return [_truth(e) for e in v] if isinstance(v, (list, tuple, range)) else _builtins.bool(v)
+
+
+def _ufunc_where(where, args, out):
+    """A ufunc's where=, as NumPy takes it, before any computing: None computes no lane; an array is converted to bool
+    by the safe rule (an int or float one refused), a list, tuple or range by its elements' truth values, anything else
+    by its own (True or False); a mask's shape broadcast with the operands' and out's, refused in NumPy's words"""
+    if where is None:
+        return False
+    if isinstance(where, ndarray):
+        w = where
+        if w.dtype.kind != "b":
+            raise TypeError("Cannot cast %s from %r to dtype('bool') according to the rule 'safe'"
+                            % ("scalar" if w.ndim == 0 else "array data", w.dtype))
+    elif isinstance(where, (list, tuple, range)):
+        w = array(_truth(where), dtype=bool_)
+    else:
+        return _builtins.bool(where)
+    o = out[0] if isinstance(out, tuple) else out
+    shapes = [() if isinstance(x, (_builtins.int, _builtins.float, _builtins.complex)) else asarray(x).shape for x in args]
+    shapes += ([o.shape] if isinstance(o, ndarray) else []) + [w.shape]
+    try:
+        shape = broadcast_shapes(*shapes)
+    except ValueError:
+        raise ValueError("operands could not be broadcast together with shapes %s"
+                         % "".join(_shape_text(s) + " " for s in shapes)) from None
+    if isinstance(o, ndarray) and shape != o.shape:
+        raise ValueError("non-broadcastable output operand with shape %s doesn't match the broadcast shape %s"
+                         % (_shape_text(o.shape), _shape_text(shape)))
+    return w
+
+
+# (a type-string's characters, as NumPy's signature= reads them)
+_TYPECODES = {"?": "bool", "b": "int8", "B": "uint8", "h": "int16", "H": "uint16", "i": "int32", "I": "uint32",
+              "l": "int64", "L": "uint64", "q": "int64", "Q": "uint64", "e": "float16", "f": "float32", "d": "float64",
+              "g": "longdouble", "F": "complex64", "D": "complex128", "G": "clongdouble", "O": "object"}
+
+
+def _type_code(c):
+    if c not in _TYPECODES:
+        raise ValueError("Invalid data-type for array")
+    return _dtype_of(_TYPECODES[c])
+
+
+def _weak_equiv(x, dt):
+    """A Python int, float or complex taken into a loop of dt under the 'equiv' rule: refused, in NumPy's words, unless
+    dt is its own default type (int64, float64 or complex128)"""
+    k = "int" if isinstance(x, _builtins.int) else "float" if isinstance(x, _builtins.float) else "complex"
+    if dt != _dtype_of({"int": "int64", "float": "float64", "complex": "complex128"}[k]):
+        raise TypeError("cannot cast Python %s to %s under the casting rule 'equiv'" % (k, dt.name))
+
+
 class ufunc:
     def __init__(self, name, nin, op=None, identity=None):
         self.__name__ = name
@@ -887,19 +1004,132 @@ class ufunc:
     def __repr__(self):
         return "<ufunc '%s'>" % self.__name__
 
-    def __call__(self, *args, out=None, dtype=None, where=True, casting="same_kind", **kw):
+    def _signature(self, kw, dtype):
+        """sig= or signature=, NumPy's fixed loop types, as a list of a dtype or None per operand (inputs, then the
+        output), refused in NumPy's words; None for none"""
+        if "sig" in kw and "signature" in kw:
+            raise TypeError("cannot specify both 'sig' and 'signature'")
+        if "sig" not in kw and "signature" not in kw:
+            return None
+        sig = kw.pop("sig") if "sig" in kw else kw.pop("signature")
+        if dtype is not _NoValue:
+            raise TypeError("cannot specify both 'signature' and 'dtype'")
+        n = self.nin + self.nout
+        if isinstance(sig, str) and "->" not in sig and len(sig) != 1 or isinstance(sig, str) and "->" in sig:
+            ins, _, outs = sig.partition("->")
+            if len(ins) != self.nin or len(outs) != self.nout:
+                raise ValueError("a type-string for %s, %d typecode(s) before and %d after the -> sign"
+                                 % (self.__name__, self.nin, self.nout))
+            fixed = [_type_code(c) for c in ins + outs]
+        elif isinstance(sig, (str, tuple)):
+            if isinstance(sig, str) or len(sig) == 1:
+                raise TypeError("Use `dtype` or  fill the tuple with more than one 'None'.")
+            if len(sig) != n:
+                raise ValueError("a type-tuple must be specified of length %d for ufunc '%s'" % (n, self.__name__))
+            fixed = [None if t is None else _dtype_of(t) for t in sig]
+        else:
+            raise TypeError("the signature object to ufunc must be a string or a tuple.")
+        return None if _builtins.all(t is None for t in fixed) else fixed
+
+    def _sig_loop(self, fixed, args):
+        """The loop a signature fixes, as NumPy resolves it: (the inputs' dtype, the output's), the output's None for
+        the operation's own; NumPy's TypeError where it has none. An input type fixes the others' (the operands'
+        promotion with it must give it), an output type alone the inputs' (a comparison's bool fixes nothing)"""
+        ins, o = fixed[:self.nin], fixed[self.nin]
+        given = {t for t in ins if t is not None}
+        if len(given) > 1:
+            if o is None and len(given) == len(ins) and not _builtins.any(t is None for t in ins):
+                raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s) -> None"
+                                      % (self.__name__, ", ".join(_dtype_class(t) for t in ins)))
+            raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
+        op = self._op
+        if op in _BOOL_OUT:
+            if o is not None and o.kind != "b":
+                raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
+            if not given:
+                return None, None
+            if _builtins.any(t is None for t in ins):
+                raise NotImplementedError("np.%s with a signature fixing only some of its inputs is not supported yet" % self.__name__)
+            return ins[0], None
+        t = next(iter(given)) if given else o
+        if given and _builtins.any(t is None for t in ins) and op not in _FLOAT_OUT and op != "absolute":
+            # (the operands' promotion with the fixed types in place, a Python scalar weak beside them)
+            dummies = [x if f is None and _is_weak(x) else empty((0,), f if f is not None else asarray(x).dtype)
+                       for x, f in zip(args, ins)]
+            if asarray(self._apply(dummies)).dtype != t:
+                raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
+        own = _dtype_of("float32" if t == _dtype_of("complex64") else "float64") if op == "absolute" and t.kind == "c" else t
+        if o is not None and o != own:
+            raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
+        return t, own
+
+    def _in_cast(self, args, casting):
+        """The inputs against the loop NumPy resolves for them, under a casting rule stricter than same_kind (which the
+        resolved loop always meets): each input's dtype must cast to the loop's, a Python int, float or complex
+        excepted (weak, it is of the loop's dtype), refused in NumPy's words, before anything is computed"""
+        op = self._op
+        if op in _BOOL_OUT:
+            if self.nin == 1:
+                return
+            dt = maximum._result_dtype(args)  # (the comparison's loop: the operands' promotion)
+        else:
+            # (under 'equiv' a Python int's range doesn't matter: its refusal comes first)
+            dt = self._result_dtype([0 if casting == "equiv" and _is_weak(x) and isinstance(x, _builtins.int) else x for x in args])
+            if op == "absolute" and self.nin == 1 and asarray(args[0]).dtype.kind == "c":
+                return
+        # (a weak scalar's refusal, under 'equiv', before an array's)
+        weak = [self.nin == 2 and _is_weak(x) for x in args]
+        if casting == "equiv" and op not in _BOOL_OUT:
+            for i, x in enumerate(args):
+                if weak[i]:
+                    _weak_equiv(x, dt)
+        for i, x in enumerate(args):
+            if weak[i]:
+                continue
+            src = _dtype_of("bool") if isinstance(x, _builtins.bool) else asarray(x).dtype
+            if not _cast_rule(src, dt, casting):
+                raise _UFuncTypeError("Cannot cast ufunc '%s' input %sfrom %r to %r with casting rule '%s'"
+                                      % (self.__name__, "" if self.nin == 1 else "%d " % i, src, dt, casting))
+
+    def __call__(self, *args, out=None, dtype=_NoValue, where=True, casting="same_kind", **kw):
         if len(args) != self.nin:
             if len(args) == self.nin + 1 and out is None:
                 out = args[-1]
                 args = args[:-1]
             else:
                 raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (self.__name__, self.nin, self.nin + 1, len(args)))
+        if out is None and where is True or "raise" not in (_err["divide"], _err["over"], _err["invalid"]):
+            return self._call(args, out, dtype, where, casting, kw)
+        # (under np.errstate's "raise", a call with out= or where= is checked after its result is stored, as NumPy's
+        # loop writes out before it reads the floating-point flags, and a lane where= leaves out is not computed)
+        old = _np._fp_suspend(True)
+        try:
+            r = self._call(args, out, dtype, where, casting, kw, True)
+        finally:
+            _np._fp_suspend(old)
+        return r
+
+    def _call(self, args, out, dtype, where, casting, kw, check=False):
         _out_writeable(out)
         if casting not in _CASTINGS:
             raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
-        scalars = not _builtins.any(isinstance(x, ndarray) for x in args)
-        if where is None:
-            where = False  # (NumPy's: None computes no lane, out left as it is)
+        fixed = self._signature(kw, dtype)
+        if dtype is _NoValue:
+            dtype = None
+        # (where= converted and its shape checked first, as NumPy's: None computes no lane, out left as it is)
+        if where is not True:
+            where = _ufunc_where(where, args, out)
+        if fixed is not None:
+            # (signature=: the inputs cast to the loop's type it fixes, under the casting rule, as dtype= casts them)
+            t, own = self._sig_loop(fixed, args)
+            if t is not None and (own is None or own != t):
+                # (a comparison's loop, whose output is bool, or absolute's of a complex type, whose output is real)
+                pairs = self._admit(args, t, casting)
+                _out_cast(self.__name__, own or _dtype_of("bool"), out, casting)
+                r = asarray(self._apply_cast(pairs))
+                return self._finish(r if own is None else r.astype(own), out, where, args, check)
+            if t is not None:
+                dtype = t
         if dtype is None:
             args = self._bool_loop(args)
         if where is not True and self._op == "power":
@@ -939,6 +1169,8 @@ class ufunc:
                 _out_cast(self.__name__, _dtype_of("bool"), out, casting)
                 r = self._apply(args)
         else:
+            if casting in ("no", "equiv", "safe"):
+                self._in_cast(args, casting)
             if out is not None:
                 _out_cast(self.__name__, self._result_dtype(args), out, casting)
             r = self._apply(args)
@@ -948,23 +1180,31 @@ class ufunc:
                 if r.dtype.kind in "fc" and dt.kind in "biu":
                     raise TypeError("ufunc '%s' did not contain a loop with signature matching types" % self.__name__)
                 r = r.astype(dt)
-            if scalars and r.ndim == 0:
-                r = r[()]
+        return self._finish(r, out, where, args, check)
+
+    def _finish(self, r, out, where, args, check):
+        """The result r, where= lanes kept from out, written into out if given; else a 0-d result as a scalar, as
+        NumPy's ufuncs give it. Under np.errstate's "raise", checked here when __call__ deferred it, after the store"""
+        full = r
         if where is not True:
             r = _np.where3(where, r, out if out is not None else r)
         if out is not None:
             if isinstance(out, tuple):
                 out = out[0]
             _store(out, r, self.__name__)
+            r = out
+        if check and where is not False:
+            _np._fp_check(self._op, args[0], args[1] if self.nin == 2 else None, full, None if where is True else where)
+        if out is not None:
             return out
-        return r
+        return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
 
     def _result_dtype(self, args):
         """The dtype the ufunc's loop gives for args, found before computing (no value is computed, so nothing warns):
         each operand as an empty array of its dtype, a Python scalar kept as it is (weak) beside an array"""
-        weak = _builtins.any(isinstance(x, ndarray) for x in args)
+        weak = not _builtins.all(_is_weak(x) for x in args)
         def dummy(x):
-            if weak and isinstance(x, (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex)) and not isinstance(x, generic):
+            if weak and _is_weak(x):
                 return x
             return empty((0,), asarray(x).dtype)
         return asarray(self._apply([dummy(x) for x in args])).dtype
@@ -1019,7 +1259,10 @@ class ufunc:
                 if not info.min <= x <= info.max:
                     raise OverflowError("Python integer %d out of bounds for %s" % (x, dt.name))
             # (one whose kind fits is the loop's dtype, under any casting
-            # rule: np.add(1, 1, dtype=np.float32, casting='no') is 2.0)
+            # rule: np.add(1, 1, dtype=np.float32, casting='no') is 2.0; but
+            # 'equiv' refuses a loop other than its default type)
+            if casting == "equiv":
+                _weak_equiv(x, dt)
             if dt.kind in {"b": "b", "i": "uifc", "f": "fc", "c": "c"}[k]:
                 src = dt
             elif k == "c":
@@ -1091,6 +1334,10 @@ class ufunc:
         if initial is _NoValue:
             initial = None
         a = asarray(a)
+        if dtype is None and self._op in _BOOL_OUT and self.nin == 2 and self._op not in ("logical_or", "logical_and", "logical_xor") \
+                and a.dtype.kind != "b":
+            # (a comparison's bool output is not its operands' dtype: no loop reduces them, NumPy's refusal)
+            raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
         quick = {"add": sum, "multiply": prod, "maximum": amax, "minimum": amin, "logical_and": all,
                  "logical_or": any}
         masked = where is not True and self._op in ("add", "multiply", "maximum", "minimum")
@@ -1156,6 +1403,50 @@ class ufunc:
         if keepdims:
             acc = asarray(acc).reshape((1,) * nd) if a.ndim == 1 else expand_dims(acc, axis)
         return acc
+
+    def reduceat(self, array, indices, axis=0, dtype=None, out=None):
+        """The reduction over each slice indices[i]:indices[i+1] along axis (the last one to the end; an index not
+        below the next one gives its own element), as NumPy's, each reduction as reduce makes it"""
+        if self.nin != 2:
+            raise ValueError("reduceat only supported for binary functions")
+        a = asarray(array)
+        if a.ndim == 0:
+            raise TypeError("cannot reduceat on a scalar")
+        idx = asarray(indices)
+        if idx.ndim == 0:
+            raise ValueError("object of too small depth for desired array")
+        if idx.ndim > 1:
+            raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum "
+                             "number of dimension of 1.")
+        ax = _normalize_axis_index(axis, a.ndim)
+        n = a.shape[ax]
+        idx = [int(i) for i in idx.tolist()]
+        for i in idx:
+            if not 0 <= i < n:
+                raise IndexError("index %d out-of-bounds in %s.reduceat [0, %d)" % (i, self.__name__, n))
+        def part(i, j):
+            key = [slice(None)] * a.ndim
+            key[ax] = slice(i, j)
+            return self.reduce(a[tuple(key)], axis=ax, dtype=dtype, keepdims=True)
+        if idx:
+            r = concatenate([part(i, idx[k + 1] if k + 1 < len(idx) and idx[k + 1] > i else i + 1 if k + 1 < len(idx) else n)
+                             for k, i in enumerate(idx)], axis=ax)
+        else:
+            # (no index, no slice: an empty result of the reduction's dtype)
+            shape = list(a.shape)
+            shape[ax] = 0
+            r = zeros(shape, asarray(part(0, 1)).dtype if n else a.dtype)
+        if out is not None:
+            out = _one_out(out)
+            if out.shape != r.shape:
+                if a.ndim != 1:
+                    raise NotImplementedError("%s.reduceat into an out of another shape: NumPy's refusal not supported yet" % self.__name__)
+                raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
+                                 "%s->%s %s->() %s->%s " % (_shape_text(out.shape), _shape_text(out.shape),
+                                                             _shape_text(a.shape), _shape_text(r.shape), _shape_text(r.shape)))
+            _store(out, r, "reduceat")
+            return out
+        return r
 
     def accumulate(self, a, axis=0, dtype=None, out=None):
         if asarray(a).ndim == 0:
@@ -1411,6 +1702,10 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
     casting = kw.get("casting", "same_kind")
     if casting not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
+    # (where= as the clip ufunc's, checked before computing: a lane it leaves out keeps out's element)
+    where = kw.get("where", True)
+    if where is not True:
+        where = _ufunc_where(where, [x for x in (a, a_min, a_max) if x is not None], out)
     # (strings refused: NumPy has no clip loop for them, even with no bounds)
     r = _np.numeric(a)
     if a_min is not None:
@@ -1421,6 +1716,8 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
     name = "clip" if a_min is not None and a_max is not None else "maximum" if a_min is not None else "minimum"
     # (out= takes the result's dtype only under the casting rule, as NumPy's clip ufunc's output; min and max don't warn)
     _out_cast(name, asarray(r).dtype, out, casting)
+    if where is not True and out is not None:
+        r = _np.where3(where, r, out)
     return _out(r, out, name)
 
 
@@ -1454,20 +1751,33 @@ def sinc(x):
     return sin(y) / y
 
 
-def gcd(a, b):
-    a, b = asarray(a), asarray(b)
-    shape = broadcast_shapes(a.shape, b.shape)
-    av, bv = broadcast_to(a, shape).ravel().tolist(), broadcast_to(b, shape).ravel().tolist()
-    out = array([_math.gcd(int(x), int(y)) for x, y in zip(av, bv)], dtype=result_type(a, b))
+def _gcd_lcm(name, f, a, b):
+    """np.gcd or np.lcm (f, Python's, on each pair): an integer loop only, of the operands' promoted dtype (a Python int
+    weak); anything else NumPy's UFuncTypeError, naming the operands' DTypes, a Python scalar's its own"""
+    x, y = asarray(a), asarray(b)
+    kinds = (x.dtype.kind, y.dtype.kind)
+    if "U" in kinds:
+        raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%r, %r) -> None"
+                              % (name, x.dtype, y.dtype))
+    if _builtins.any(k not in "biuO" for k in kinds) or kinds == ("b", "b"):
+        def cls(v, arr):
+            if _is_weak(v):
+                return "<class 'numpy.dtypes._Py%sDType'>" % {"int": "Long", "float": "Float", "complex": "Complex"}[type(v).__name__]
+            return _dtype_class(arr.dtype)
+        raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s, %s) -> None"
+                              % (name, cls(a, x), cls(b, y)))
+    shape = broadcast_shapes(x.shape, y.shape)
+    av, bv = broadcast_to(x, shape).ravel().tolist(), broadcast_to(y, shape).ravel().tolist()
+    out = array([f(int(p), int(q)) for p, q in zip(av, bv)], dtype=result_type(a if _is_weak(a) else x, b if _is_weak(b) else y))
     return out.reshape(shape) if shape else out[0]
+
+
+def gcd(a, b):
+    return _gcd_lcm("gcd", _math.gcd, a, b)
 
 
 def lcm(a, b):
-    a, b = asarray(a), asarray(b)
-    shape = broadcast_shapes(a.shape, b.shape)
-    av, bv = broadcast_to(a, shape).ravel().tolist(), broadcast_to(b, shape).ravel().tolist()
-    out = array([_math.lcm(int(x), int(y)) for x, y in zip(av, bv)], dtype=result_type(a, b))
-    return out.reshape(shape) if shape else out[0]
+    return _gcd_lcm("lcm", _math.lcm, a, b)
 
 
 # ------------------------------------------------------------------ reductions
@@ -3023,6 +3333,20 @@ def where(condition, x=None, y=None):
         return nonzero(condition)
     if x is None or y is None:
         raise ValueError("either both or neither of x and y should be given")
+    # (a Python int is weak, NEP 50: it takes the other's integer dtype, whose range it must fit, whichever lanes the
+    # condition picks, NumPy's OverflowError)
+    # (two Python ints are int64's)
+    ints = [v for v in (x, y) if _is_weak(v) and isinstance(v, _builtins.int)]
+    other = [v for v in (x, y) if not _is_weak(v)]
+    if ints and (len(ints) == 2 or other and asarray(other[0]).dtype.kind in "biu"):
+        top = 2 ** 63 if len(ints) == 2 else 2 ** 64
+        if not _builtins.all(-2 ** 63 <= v < top for v in ints):
+            raise OverflowError("Python int too large to convert to C long")
+        if other:
+            dt = result_type(x, y)
+            for v in ints:
+                if not iinfo(dt).min <= v <= iinfo(dt).max:
+                    raise OverflowError("Python integer %d out of bounds for %s" % (v, dt.name))
     return _np.where3(asarray(condition, bool_), x, y)
 
 
@@ -3670,9 +3994,10 @@ def select(condlist, choicelist, default=0):
     return res
 
 
-# (the floating-point error modes, as NumPy's seterr keeps them. Sagebrush's only floating-point warning is a cast's
-# 'invalid' one (#2149), so 'invalid' is passed to the runtime; the others are kept and returned, with no effect yet.
-# 'call', 'print' and 'log' for 'invalid' are refused as not supported yet)
+# (the floating-point error modes, as NumPy's seterr keeps them, passed to the runtime: a cast's 'invalid' warning
+# (#2149) follows its mode; a ufunc's divide by zero, overflow and invalid value raise FloatingPointError under "raise"
+# (B74), but issue no RuntimeWarning under "warn" yet; 'under' is kept and returned, with no effect yet. 'call', 'print'
+# and 'log' for 'invalid' are refused as not supported yet)
 _err = {"divide": "warn", "over": "warn", "under": "ignore", "invalid": "warn"}
 
 
@@ -3688,6 +4013,7 @@ def _set_err(new):
         raise NotImplementedError("np.seterr: invalid=%r is not supported yet" % (new["invalid"],))
     _err.update(new)
     _np._set_invalid_mode(new["invalid"])
+    _np._set_fp_modes(new["divide"], new["over"], new["invalid"])
 
 
 def _err_after(all, divide, over, under, invalid):

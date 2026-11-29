@@ -1,0 +1,227 @@
+# B74, the ufunc machinery: a weak Python int in np.where (NEP 50); sig=/signature=; casting= for the inputs (no,
+# equiv, safe); where= converted under the safe rule, out untouched when refused; clip's where=; np.can_cast's table;
+# np.errstate's "raise" for the ufuncs' divide by zero, overflow and invalid value; a 0-d result unwrapped; complex
+# comparisons; gcd and lcm of non-integers; ufunc.reduceat.
+import numpy as np
+import warnings
+
+warnings.simplefilter("ignore")
+
+
+def show(label, f, out=None):
+    try:
+        r = f()
+        res = "ok %r %s" % (r, type(r).__name__)
+    except Exception as e:
+        res = "%s: %s" % (type(e).__name__, e)
+    print(label, "->", res)
+    if out is not None:
+        print("   out:", repr(out))
+
+
+print("== np.where: a Python int takes the other operand's integer dtype, whose range it must fit")
+for dt in ["int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "float32", "float64", "bool"]:
+    for v in [-129, -128, -1, 0, 127, 128, 255, 256, 32768, 65536, 2 ** 31, 2 ** 32, 2 ** 70, 1.5]:
+        show("where %s %r" % (dt, v), lambda: np.where([True, False], np.array([1, 0], dtype=dt), v))
+show("where scalar", lambda: np.where(True, np.int8(1), 128))
+show("where x weak", lambda: np.where([False], 128, np.array([1], dtype="int8")))
+show("where two ints", lambda: np.where(True, 1, 2 ** 63))
+show("where object", lambda: np.where([True], np.array([1], dtype=object), 2 ** 70))
+
+print("== sig= and signature= fix the loop: the inputs cast to it under the casting rule")
+i8 = np.int8(120)
+for kw in [dict(sig="hh->h"), dict(signature="hh->h"), dict(signature=("int16", "int16", "int16")),
+           dict(signature=(None, None, "int16")), dict(signature=("int16", None, None)), dict(signature=(None, "int16", None)),
+           dict(signature=(np.int16, np.int16, np.int16)), dict(signature="ff->f"), dict(signature="dd->d"),
+           dict(signature="ll->l"), dict(signature="ii->i"), dict(signature="LL->L"), dict(signature="FF->F"),
+           dict(signature="??->?"), dict(signature="hh->d"), dict(signature="hd->d"), dict(signature="hhh"),
+           dict(signature="hh"), dict(signature="int16"), dict(signature="d"), dict(signature=("d",)),
+           dict(signature=("int16", "int16")), dict(signature="xx->x"), dict(signature=5), dict(signature=None),
+           dict(signature=["h", "h", "h"]), dict(signature="hh -> h"), dict(signature=(None, None, None)),
+           dict(signature=(None, None, int)), dict(signature=(None, None, float)), dict(signature=(None, None, "bool")),
+           dict(signature=("int16", "int8", None)), dict(sig="hh->h", signature="hh->h"),
+           dict(dtype="int16", signature="hh->h"), dict(dtype=None, signature="hh->h"),
+           dict(signature="bb->b", casting="unsafe"), dict(signature="hh->h", casting="no")]:
+    show("add %r" % (kw,), lambda: np.add(i8, i8, **kw))
+show("add int16 bb->b", lambda: np.add(np.int16(1), np.int16(2), signature="bb->b"))
+show("add float ll->l", lambda: np.add([1.5, 2.5], 1, signature="ll->l"))
+show("add float ll->l unsafe", lambda: np.add([1.5, 2.5], 1, signature="ll->l", casting="unsafe"))
+show("add weak 300 int16", lambda: np.add(np.int8(1), 300, signature=("int16", None, None)))
+show("add weak 2.5 int16", lambda: np.add(np.int8(1), 2.5, signature=("int16", None, None)))
+show("add array hh->h", lambda: np.add(np.array([100], dtype="int8"), np.int8(100), signature="hh->h"))
+o = np.zeros(1, "int8")
+show("add hh->h into int8", lambda: np.add(np.int8(1), np.int8(2), signature="hh->h", out=o), o)
+show("less hh->?", lambda: np.less(np.int8(1), np.int8(2), signature="hh->?"))
+show("less hh->h", lambda: np.less(np.int8(1), np.int8(2), signature="hh->h"))
+show("less out bool", lambda: np.less(1, 2, signature=(None, None, "bool")))
+show("logical_and hh->?", lambda: np.logical_and(np.int8(1), np.int8(2), signature="hh->?"))
+show("isnan d->?", lambda: np.isnan(np.int8(1), signature="d->?"))
+show("sqrt d->d", lambda: np.sqrt(np.int8(4), signature="d->d"))
+show("sqrt f->f", lambda: np.sqrt(np.int8(4), signature="f->f"))
+show("sqrt dd", lambda: np.sqrt(np.int8(4), signature="dd"))
+show("sqrt float32 out", lambda: np.sqrt(4, signature=(None, "float32")))
+show("sqrt int16", lambda: np.sqrt(np.int8(4), signature=("int16", None)))
+show("negative h->h", lambda: np.negative(np.int8(4), signature="h->h"))
+show("true_divide ff->f", lambda: np.true_divide(np.int8(1), np.int8(2), signature="ff->f"))
+show("true_divide hh->h", lambda: np.true_divide(np.int8(1), np.int8(2), signature="hh->h"))
+show("true_divide int16 input", lambda: np.true_divide(np.int8(1), np.int8(2), signature=("int16", None, None)))
+show("left_shift hh->h", lambda: np.left_shift(np.int8(1), np.int8(2), signature="hh->h"))
+show("absolute F->f", lambda: np.absolute(np.complex64(1j), signature="F->f"))
+show("absolute F->F", lambda: np.absolute(np.complex64(1j), signature="F->F"))
+show("absolute complex64 in", lambda: np.absolute(np.complex64(1j), signature=("complex64", None)))
+show("absolute int8 float32 out", lambda: np.absolute(np.int8(-1), signature=(None, "float32")))
+show("absolute complex128 float32 out", lambda: np.absolute(np.complex128(1j), signature=(None, "float32")))
+
+print("== casting= for the inputs: each must cast to the resolved loop's dtype (a Python int, float or complex is weak)")
+vals = ['np.int8(1)', 'np.int16(2)', 'np.uint8(3)', 'np.float32(1)', 'np.float64(2)', 'np.array([1],dtype="int8")',
+        'np.array([1.],dtype="float32")', 'np.array([1+0j],dtype="complex64")', '1', '1.5', '1j', 'True', 'np.True_']
+for c in ["no", "equiv", "safe", "same_kind", "unsafe"]:
+    for a in vals:
+        for b in vals:
+            show("add(%s, %s, %s)" % (a, b, c), lambda: np.add(eval(a), eval(b), casting=c))
+    for f in ['np.negative(np.int8(4)%s)', 'np.negative(1%s)', 'np.sqrt(1%s)', 'np.sqrt(1.5%s)', 'np.sqrt([4]%s)',
+              'np.less(np.int8(1), np.int16(2)%s)', 'np.less(1, np.int8(2)%s)', 'np.true_divide(np.int8(1), np.int8(2)%s)',
+              'np.true_divide(np.int8(1), np.int16(2)%s)', 'np.logical_and(np.int8(1), np.int8(2)%s)', 'np.add([1],[2]%s)',
+              'np.add(np.int8(1), np.int16(2), out=np.zeros(1,"int16")%s)', 'np.add(np.int8(1), np.int8(2), out=np.zeros(1,"int16")%s)',
+              'np.add(np.int16(1), np.int16(2), out=np.zeros(1,"int8")%s)', 'np.add(np.float64(1), np.float64(2), out=np.zeros(1,"int64")%s)',
+              'np.bitwise_and(np.int8(1), np.uint8(2)%s)', 'np.left_shift(np.int8(1), np.int64(2)%s)', 'np.power(np.int8(2), np.int8(2)%s)',
+              'np.absolute(np.complex64(1j)%s)', 'np.isnan(np.float32(1)%s)', 'np.maximum(np.int8(1), np.uint8(2)%s)',
+              'np.add(np.int64(1), np.uint64(2)%s)', 'np.floor(np.int8(2)%s)', 'np.add(np.bool_(1),np.bool_(1)%s)',
+              'np.add(np.int8(1), 300%s)', 'np.equal(np.int8(1), np.float32(1)%s)', 'np.add(np.float32(1), np.int16(1)%s)',
+              'np.add(np.complex64(1), np.int64(1)%s)', 'np.add(1, np.int8(2), signature="bb->b"%s)',
+              'np.add(np.array([1]), 1, dtype="int64"%s)', 'np.add(np.array([1.]), 1, dtype="float64"%s)']:
+        show(f % (", casting=%r" % c), lambda: eval(f % (", casting=%r" % c)))
+show("bogus casting", lambda: np.add(1, 2, casting="bogus"))
+
+print("== out= under same_kind for each pair of dtypes (an unsigned int into a signed one is same_kind)")
+ts = ["bool", "int8", "int16", "int64", "uint8", "uint16", "float32", "float64", "complex64", "complex128"]
+for c in ["same_kind", "safe", "no"]:
+    for a in ts:
+        row = ""
+        for b in ts:
+            try:
+                np.add(np.ones(1, a), np.ones(1, a), out=np.zeros(1, b), casting=c)
+                row += "1"
+            except TypeError:
+                row += "0"
+        print(c, a, row)
+
+print("== where=: an array must cast to bool under 'safe'; anything else by its truth values; out untouched when refused")
+for w in ['np.array([1,0], dtype="int8")', '[1,0]', '(1,0)', '[1.5,0]', '1', '0', '1.0', 'np.array([1.,0.])', 'np.True_',
+          'np.int64(1)', 'np.float64(0.)', '[True,False]', '"a"', 'None', '[None, 1]', 'np.array([True])',
+          'np.array([True,False,True])', '[[1, 0]]', 'np.array(1)', 'np.array(True)']:
+    o = np.array([8, 9])
+    show("add where=%s" % w, lambda: np.add([1, 2], 1, where=eval(w), out=o), o)
+o = np.array([8, 9])
+show("negative where int", lambda: np.negative([1, 2], where=np.array([1, 0]), out=o), o)
+show("add where int, no out", lambda: np.add([1, 2], 1, where=np.array([1, 0])))
+show("add where too long", lambda: np.add([1, 2], 1, where=[True, False, True]))
+show("negative where too long", lambda: np.negative([1, 2], where=[True, False, True]))
+show("add where too long 2d", lambda: np.add([1, 2], [[1], [2]], where=[True, False, True]))
+show("add where int casting no", lambda: np.add(np.int8(1), np.int16(2), casting="no", where=np.array([1])))
+show("add where long casting no", lambda: np.add(np.int8(1), np.int16(2), casting="no", where=[True, False, True]))
+
+print("== clip's where=: a lane it leaves out keeps out's element")
+for args in ['[1], 0, 2, where=False', '[1,5], 0, 2, where=[True,False]', '[1,5], 0, 2, where=np.array([1,0])',
+             '[1,5], 0, None, where=[False,True]', '[1,5], None, 2, where=[False,True]', '[1.5,5], 0, 2, where=[False,True]',
+             '[1,5], 0, 2, where=True', '[1,5], 0, 2, where=None']:
+    o = np.array([8, 9])[:len(eval(args.split("]")[0] + "]"))]
+    show("clip(%s)" % args, lambda: eval("np.clip(%s, out=o)" % args), o)
+show("clip where, no out", lambda: np.clip(np.array([1, 5]), 0, 2, where=True))
+
+print("== np.can_cast, NumPy's table")
+cts = ["bool", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "float32", "float64",
+       "complex64", "complex128", "object", "U", "U5", "U10", "U21", "U32", "U64"]
+for c in ["no", "equiv", "safe", "same_kind", "unsafe"]:
+    for a in cts:
+        print(c, a, "".join("1" if np.can_cast(a, b, casting=c) else "0" for b in cts))
+for args in [(1, "int8"), (1.0, "int8"), (1j, "int8"), (True, "int8"), (np.int8(1), "int16", "no"),
+             (np.array([1], dtype="int8"), "int8", "no"), ("int8", "int16", "bogus"), (np.float64(1e300), "int8"),
+             (np.dtype("int8"), np.int16), (int, float), (float, int), (bool, int), (complex, float, "same_kind"),
+             ("U5", str), (object, "U5", "same_kind")]:
+    show("can_cast%r" % (args,), lambda: np.can_cast(*args))
+
+print("== np.errstate's 'raise': FloatingPointError, NumPy's words, out written first")
+R = dict(invalid="raise", divide="raise", over="raise")
+for s in ['np.sqrt(np.array([-1.]))', 'np.sqrt(-1.)', 'np.log(np.array([0.]))', 'np.log(np.array([-1.]))', 'np.array([1.])/0',
+          'np.array([0.])/0', 'np.array([1e308])*10', 'np.float64(1e308)*10', 'np.array([1])//0', 'np.array([1])%0',
+          'np.arccos(np.array([2.]))', 'np.array([1e308])+1e308', 'np.exp(np.array([1000.]))', 'np.power(np.array([10.]),400)',
+          'np.float64(1.)/0', 'np.int64(1)//0', 'np.array([np.inf])-np.inf', 'np.divide(1.,0.)', 'np.log10(0.)',
+          'np.float32(1e38)*np.float32(10)', 'np.array([1.])%0', 'np.array([1.])//0', 'np.array([0.])//0', 'np.array([0.])**-1.',
+          'np.array([0.])**-1', 'np.reciprocal(np.array([0.]))', 'np.arctanh(np.array([1.]))', 'np.log1p(np.array([-1.]))',
+          'np.log2(np.array([0.]))', 'np.sin(np.array([np.inf]))', 'np.array([np.nan])+1', 'np.array([np.nan])<1',
+          'np.sqrt(np.array([-1+0j]))', 'np.array([0.])*np.inf', 'np.float64(0)/0', 'np.float64(1e308)+np.float64(1e308)',
+          'np.array([-128],dtype="int8")//-1', 'np.int8(127)+np.int8(1)', 'np.array([127],dtype="int8")+np.int8(1)',
+          'np.array([1])/0', 'np.exp(np.array([1000.],dtype="float32"))', 'np.array([1.],dtype="float32")/np.float32(0)',
+          'np.cosh(np.array([1000.]))', 'np.square(np.array([1e200]))', 'np.array([1e200])**2', 'np.array([1e200])**3',
+          'np.hypot(np.array([1e308]),1e308)', 'np.float32(3e38)*2', 'np.maximum(np.array([np.nan]),1)',
+          'np.tan(np.array([np.inf]))', 'np.power(np.array([-1.]),0.5)', 'np.sqrt(np.array([np.nan]))',
+          'np.log(np.array([-np.inf]))', 'np.array([1.,2.])+np.array([3.,4.])', 'np.add(np.int8(100), np.int8(100))']:
+    with np.errstate(**R):
+        show(s, lambda: eval(s))
+for m in [dict(divide="raise"), dict(invalid="raise"), dict(over="raise"), dict(all="raise"), dict(all="ignore"),
+          dict(all="warn"), dict(over="raise", invalid="raise"), dict(invalid="raise", divide="raise")]:
+    for s in ['np.array([0.])/0', 'np.array([1e308])*10', 'np.array([1., 0.])/np.array([0., 0.])',
+              'np.array([0., 1.])/np.array([0., 0.])', 'np.array([0., 1e308, 1.])*np.array([np.inf, 10, 0])']:
+        with np.errstate(**m):
+            show("%r %s" % (m, s), lambda: eval(s))
+with np.errstate(all="raise"):
+    o = np.zeros(2)
+    show("divide into out", lambda: np.divide(np.array([1., 2.]), 0, out=o), o)
+    o = np.zeros(2)
+    show("divide where", lambda: np.divide(np.array([1., 2.]), np.array([0., 1.]), out=o, where=np.array([False, True])), o)
+    o = np.zeros(2)
+    show("divide where all", lambda: np.divide(np.array([1., 2.]), np.array([0., 1.]), out=o, where=True), o)
+    o = np.zeros(2)
+    show("sqrt where", lambda: np.sqrt(np.array([-1., 4.]), out=o, where=[False, True]), o)
+    a = np.array([1., 2.])
+    try:
+        a /= 0
+    except FloatingPointError as e:
+        print("in place:", e)
+    print("   a:", repr(a))
+show("after: no raise", lambda: np.array([1.]) / 0)
+print(np.geterr())
+
+print("== a ufunc's 0-d result is a scalar unless out= is given")
+for s in ['np.add(np.array(1), 1)', 'np.sqrt(np.array(4.))', 'np.add(np.array(1), 1, out=np.array(0))', 'np.less(np.array(1), 2)',
+          'np.isnan(np.array(1.))', 'np.add(np.array(1), 1, where=True)', 'np.add(np.array(1), 1, where=np.array(True), out=np.array(5))',
+          'np.add(np.array(1), 1, dtype="int8")', 'np.add(np.array([1]), 1)', 'np.negative(np.array(1))', 'np.maximum(np.array(1), 0)',
+          'np.add(np.array(1, dtype="float32"), 1)', 'np.float64(1.5)[()]', 'np.float64(1.5).ravel()', 'np.int8(3).reshape(1)',
+          'np.float64(1.5)[0]', 'list(np.float64(1.5))', 'np.float64(1.5).foo']:
+    show(s, lambda: eval(s))
+
+print("== complex comparisons: NumPy's lexicographic order")
+n = np.nan
+cv = np.array([0, 1, 1j, 1 + 1j, -1j, complex(n, 0), complex(0, n), complex(1, n), complex(n, n), complex(np.inf, 0)], dtype=complex)
+for op in [np.less, np.less_equal, np.greater, np.greater_equal]:
+    print(op.__name__, op(cv[:, None], cv[None, :]).astype(int).tolist())
+show("less complex64", lambda: np.less(np.complex64(1j), np.complex64(2j)))
+show("operator", lambda: np.array([1j]) < 2j)
+show("operator float", lambda: np.array([1j], dtype="complex64") > np.array([1.]))
+
+print("== gcd and lcm: integer loops only")
+for f in ["gcd", "lcm"]:
+    for a, b in [("6.5", "2"), ("6", "2"), ("6.0", "4"), ("np.array([6.])", "2"), ("np.array([6])", "np.float32(2)"),
+                 ("True", "2"), ("True", "False"), ("np.array([True])", "np.array([4])"), ("1j", "2"),
+                 ("np.array([12],dtype='int8')", "8"), ("np.array([12],dtype='uint8')", "np.array([8],dtype='int8')"),
+                 ("[12, 18]", "[8, 12]"), ("np.int16(12)", "np.uint16(8)"), ("12", "-8"), ("np.array(['a'])", "2")]:
+        show("%s(%s, %s)" % (f, a, b), lambda: getattr(np, f)(eval(a), eval(b)))
+
+print("== ufunc.reduceat")
+a = np.arange(8)
+for s in ['np.add.reduceat([1], [0])', 'np.add.reduceat(a, [0,4,1,5])', 'np.multiply.reduceat(a+1, [0,3,3,6])',
+          'np.maximum.reduceat(a, [5,1])', 'np.minimum.reduceat(a, [7])', 'np.add.reduceat(np.arange(8,dtype="int8"), [0,4])',
+          'np.add.reduceat(np.ones(3,dtype=bool), [0,1])', 'np.multiply.reduceat(np.ones(3,dtype="uint8"), [0,1])',
+          'np.add.reduceat(np.arange(12).reshape(3,4), [0,2], axis=1)', 'np.add.reduceat(np.arange(12).reshape(3,4), [0,2])',
+          'np.add.reduceat(np.arange(12).reshape(3,4), [0,2], axis=-1)', 'np.add.reduceat(a, [8])', 'np.add.reduceat(a, [-1])',
+          'np.add.reduceat(a, [])', 'np.add.reduceat(a, [[0,1]])', 'np.add.reduceat(a, 0)', 'np.add.reduceat(a, [0,4], dtype="float32")',
+          'np.add.reduceat(a, [0,4], out=np.zeros(2))', 'np.add.reduceat(a, [0,4], out=np.zeros(3))', 'np.add.reduceat(np.arange(5.), [0,2])',
+          'np.subtract.reduceat(a, [0,4])', 'np.true_divide.reduceat(a+1., [0,4])', 'np.logical_or.reduceat([0,1,0], [0,2])',
+          'np.equal.reduceat([0,1,0], [0,2])', 'np.equal.reduceat([True,False,True], [0,2])', 'np.sqrt.reduceat([1], [0])',
+          'np.add.reduceat(5, [0])', 'np.add.reduceat(a, [0], axis=1)', 'np.add.reduceat(np.zeros((0,)), [0])',
+          'np.bitwise_or.reduceat(a, [0,3])', 'np.add.reduceat(a, np.array([0,4],dtype="uint8"))', 'np.add.reduceat(a, (0,4))',
+          'np.fmax.reduceat([1.,np.nan,3.], [0,1])', 'np.power.reduceat([2,3,2],[0])', 'np.add.reduceat(np.array([1+1j, 2]), [0])',
+          'np.logical_and.reduceat(np.array([1,2,0]),[0,1])', 'np.equal.reduce([0,1,0])', 'np.less.reduce([1,2])',
+          'np.equal.reduce([True,False,True])']:
+    show(s, lambda: eval(s))

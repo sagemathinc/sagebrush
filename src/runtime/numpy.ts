@@ -698,6 +698,66 @@ function warnInvalidCast(): void {
   if (invalidMode === "raise") raise(T.FloatingPointError, msg);
   Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 2]);
 }
+// (np.errstate's 'divide', 'over' and 'invalid' modes for the ufuncs, which lib/numpy's seterr keeps here: under
+// "raise" a ufunc's floating-point error is NumPy's FloatingPointError, its operands' and result's lanes checked after
+// the loop, as NumPy reads the FPU's flags; "warn" and "ignore" check nothing (NumPy's RuntimeWarning not issued yet))
+const fpMode = { divide: "warn", over: "warn", invalid: "warn" };
+let fpRaise = false; // (one of them is "raise": only then is a result checked)
+let fpSuspended = false; // (lib/numpy checks a call with where= or out= itself, after storing its result)
+let fpScalar = false; // (a NumPy scalar's operator, which NumPy's message names "scalar add")
+// (a unary function whose infinite result from a finite argument is a pole, NumPy's divide by zero, not an overflow)
+const FP_POLE: Record<string, boolean> = { log: true, log2: true, log10: true, log1p: true, arctanh: true };
+// (a's values broadcast to shape, in C order, as doubles)
+function fpValues(a: NDArray, shape: number[], dt: DType = D.float64): ArrayLike<number> {
+  const t = empty(shape, dt);
+  assign(t, a);
+  return t.data;
+}
+// NumPy's floating-point errors of op's loop on ins giving res, in its order (divide, overflow, invalid), the first
+// whose mode is "raise" raised; a lane mask leaves out is not checked. A complex loop is not checked.
+function fpCheck(op: string, ins: NDArray[], res: NDArray, mask: NDArray | null): void {
+  if (res.dt.cplx || ins.some((a) => a.dt.cplx) || res.size === 0) return;
+  const n = res.size, shape = res.shape, isFloat = res.dt.kind === "f";
+  const intDiv = res.dt.isInt && (op === "floor_divide" || op === "remainder" || op === "reciprocal");
+  const intScalar = fpScalar && res.dt.isInt && (op === "add" || op === "subtract" || op === "multiply");
+  if (!isFloat && !intDiv && !intScalar) return;
+  const rv = fpValues(res, shape), xs = ins.map((a) => fpValues(a, shape));
+  const mv = mask ? fpValues(mask, shape, D.bool) : null;
+  const x0 = xs[0], x1 = xs.length > 1 ? xs[1] : null;
+  let divide = false, over = false, invalid = false;
+  if (isFloat) {
+    for (let k = 0; k < n; k++) {
+      const r = rv[k];
+      if (Number.isFinite(r) || (mv && !mv[k])) continue;
+      const x = x0[k], y = x1 ? x1[k] : 0;
+      if (r !== r) {
+        if (x === x && y === y) invalid = true;
+      } else if (Number.isFinite(x) && Number.isFinite(y)) {
+        if (x1 ? ((op === "true_divide" || op === "floor_divide") && y === 0) || (op === "power" && x === 0 && y < 0) : FP_POLE[op] || (op === "reciprocal" && x === 0)) divide = true;
+        else over = true;
+      }
+    }
+  } else {
+    const dt = res.dt, rg = RANGE[dt.name] ?? (dt === D.int64 ? [-9223372036854775808, 9223372036854775807] : [0, 18446744073709551615]);
+    for (let k = 0; k < n; k++) {
+      if (mv && !mv[k]) continue;
+      const x = x0[k], y = x1 ? x1[k] : 0;
+      if (intDiv) {
+        if ((x1 ? y : x) === 0) divide = true;
+        else if (op === "floor_divide" && y === -1 && x === rg[0] && dt.kind === "i") over = true;
+      } else {
+        // (exact in a double for the narrow types; for 64-bit ones only a result far outside the range is sure)
+        const e = op === "add" ? x + y : op === "subtract" ? x - y : x * y;
+        const wide = dt.itemsize === 8;
+        if (wide ? e < rg[0] * 1.0000001 || e > rg[1] * 1.0000001 : e < rg[0] || e > rg[1]) over = true;
+      }
+    }
+  }
+  const label = (fpScalar ? "scalar " : "") + (op === "true_divide" ? "divide" : op);
+  if (divide && fpMode.divide === "raise") raise(T.FloatingPointError, `divide by zero encountered in ${label}`);
+  if (over && fpMode.over === "raise") raise(T.FloatingPointError, `overflow encountered in ${label}`);
+  if (invalid && fpMode.invalid === "raise") raise(T.FloatingPointError, `invalid value encountered in ${label}`);
+}
 // (NumPy's ComplexWarning, once per cast of complex values to a real dtype other than bool: the imaginary parts
 // dropped; issued through warnings.warn, which a runtime test without the interpreter replaces)
 export const castWarnings = {
@@ -1687,10 +1747,12 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   logaddexp: { f: (x, y) => { const m = Math.max(x, y); return m === -Infinity ? m : m + glibcLog1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
   equal: { f: (x, y) => +(x === y), out: "bool", c: (a, b, c, d) => [+(a === c && b === d), 0] },
   not_equal: { f: (x, y) => +(x !== y), out: "bool", c: (a, b, c, d) => [+(a !== c || b !== d), 0] },
-  less: { f: (x, y) => +(x < y), out: "bool" },
-  less_equal: { f: (x, y) => +(x <= y), out: "bool" },
-  greater: { f: (x, y) => +(x > y), out: "bool" },
-  greater_equal: { f: (x, y) => +(x >= y), out: "bool" },
+  // (complex: NumPy's lexicographic order, the real parts first, a NaN imaginary part unordered unless the real
+  // parts are equal, its CLT, CLE, CGT and CGE)
+  less: { f: (x, y) => +(x < y), out: "bool", c: (a, b, c, d) => [+((a < c && b === b && d === d) || (a === c && b < d)), 0] },
+  less_equal: { f: (x, y) => +(x <= y), out: "bool", c: (a, b, c, d) => [+((a < c && b === b && d === d) || (a === c && b <= d)), 0] },
+  greater: { f: (x, y) => +(x > y), out: "bool", c: (a, b, c, d) => [+((a > c && b === b && d === d) || (a === c && b > d)), 0] },
+  greater_equal: { f: (x, y) => +(x >= y), out: "bool", c: (a, b, c, d) => [+((a > c && b === b && d === d) || (a === c && b >= d)), 0] },
   logical_and: { f: (x, y) => +(x !== 0 && y !== 0), out: "bool" },
   logical_or: { f: (x, y) => +(x !== 0 || y !== 0), out: "bool" },
   logical_xor: { f: (x, y) => +((x !== 0) !== (y !== 0)), out: "bool" },
@@ -1906,6 +1968,15 @@ function stridedKernel(op: string): any {
 // operands unless it is one of them, laid out alike): else undefined, before
 // anything is computed.
 export function binary(op: string, x: any, y: any, out: NDArray | null = null, tryOut = false): any {
+  if (!fpRaise || fpSuspended) return binaryRaw(op, x, y, out, tryOut);
+  // (an operand out overwrites is read for the check from a copy: NumPy's out holds the result when it raises)
+  const keep = (v: any) => (out && v instanceof NDArray && v.data.buffer === out.data.buffer ? copy(v) : v);
+  const a = keep(x), b = keep(y);
+  const r = binaryRaw(op, x, y, out, tryOut);
+  if (r instanceof NDArray) fpCheck(op, [operand(a).arr, operand(b).arr], r, null);
+  return r;
+}
+function binaryRaw(op: string, x: any, y: any, out: NDArray | null = null, tryOut = false): any {
   const spec = BIN[op];
   if (out) outWritable(out);
   const A = operand(x), B = operand(y);
@@ -2213,6 +2284,7 @@ export function unary(op: string, x: any): any {
       loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = exact64(r.dt, g(BigInt(a.data[p]))) ?? wideRefuse(r.dt)));
     } else if (g === undefined && (!safe || (r.dt.kind === "u" && !allNonNeg(r)))) wideRefuse(r.dt);
   }
+  if (fpRaise && !fpSuspended && r instanceof NDArray) fpCheck(op, [operand(x).arr], r, null);
   return r;
 }
 function unaryRaw(op: string, x: any): any {
@@ -5105,6 +5177,26 @@ newBuiltinModule("_numpy", (m) => {
   const opt = (x: any) => (x === undefined ? null : x);
   // (np.seterr's 'invalid' mode, for the casts' warning)
   fn("_set_invalid_mode", (mode: any) => ((invalidMode = String(mode)), null));
+  fn("_set_fp_modes", (divide: any, over: any, invalid: any) => {
+    fpMode.divide = String(divide);
+    fpMode.over = String(over);
+    fpMode.invalid = String(invalid);
+    fpRaise = fpMode.divide === "raise" || fpMode.over === "raise" || fpMode.invalid === "raise";
+    return null;
+  });
+  // (lib/numpy's own check of a ufunc call with where= or out=: the runtime's suspended while it computes, then its
+  // result checked against its operands, a lane where= leaves out not)
+  fn("_fp_suspend", (on: any) => {
+    const old = fpSuspended;
+    fpSuspended = on === true;
+    return old;
+  });
+  fn("_fp_check", (op: string, x: any, y: any, res: any, mask: any) => {
+    if (!fpRaise) return null;
+    const ins = y === null ? [operand(x).arr] : [operand(x).arr, operand(y).arr];
+    fpCheck(op, ins, operand(res).arr, mask === null ? null : operand(mask).arr);
+    return null;
+  });
   // (the name a cast's warning gives its operation; returns the one it replaces)
   fn("_cast_label", (name: any) => {
     const old = castLabel;
@@ -5610,7 +5702,18 @@ newBuiltinModule("_numpy", (m) => {
     const r = unary(op, x);
     return x instanceof NDArray ? r : r.ndim === 0 ? pyScalarOf(r.dt, r.data, 0) : r;
   });
-  fn("binary", (op: string, x: any, y: any) => {
+  fn("binary", (op: string, x: any, y: any, scalarOp: any = false) => {
+    if (scalarOp === true && !isArrayLike(x) && !isArrayLike(y) && fpRaise) {
+      // (a NumPy scalar's operator: NumPy's floating-point error names "scalar add")
+      const old = fpScalar;
+      fpScalar = true;
+      try {
+        const r = binary(op, x, y);
+        return pyScalarOf(r.dt, r.data, 0);
+      } finally {
+        fpScalar = old;
+      }
+    }
     // (an object array: a comparison pair by pair by Python's operator; any other ufunc refused)
     if (isO(x)) return OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse();
     if (isO(y)) return OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse();
@@ -5621,7 +5724,7 @@ newBuiltinModule("_numpy", (m) => {
       if (y instanceof StrArray) return STR_CMP[op] ? strCompareOut(STR_FLIP[op], y, x, true) : strRefuse();
       const wa = pyScalar(x), wb = pyScalar(y);
       const spec = BIN[op];
-      if (wa && wb && wa.kind !== "c" && wb.kind !== "c" && spec && !spec.noBool) {
+      if (wa && wb && wa.kind !== "c" && wb.kind !== "c" && spec && !spec.noBool && !fpRaise) {
         const A = { arr: { dt: wa.dt ?? scalarDtype(wa) } as NDArray, weak: wa.dt ? null : wa };
         const B = { arr: { dt: wb.dt ?? scalarDtype(wb) } as NDArray, weak: wb.dt ? null : wb };
         let ct = resultType(A, B);
