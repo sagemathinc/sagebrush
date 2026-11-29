@@ -1,0 +1,51 @@
+# Elliptic-curve points as Sage's group elements: truth value, parent, the
+# integer 0 as the identity in sums and differences, torsion-group
+# elements and their zero, a rational curve's base ring, and the Frobenius
+# polynomial and point counts over extensions from the trace, against Sage.
+
+def show(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__)
+
+E = EllipticCurve('37a1')
+D = EllipticCurve('11a1')
+P = E(0, 0)
+
+# the identity is false, every other point true
+print(bool(E(0)), bool(P), bool(D(0)), bool(D(5, 5)), [Q for Q in [E(0), P, 2 * P, P - P] if Q])
+
+# each curve's own group of points
+print(parent(P))
+print(parent(E(0)) == parent(D(0)), parent(P) == E(0).parent(), parent(P) == parent(2 * P), P.parent() == parent(P))
+print(parent(P)(0), parent(P)(0, 0), parent(P)(1, 0), parent(D(5, 5))(0))
+
+# the integer 0 is the identity
+print(P + 0, 0 + P, P - 0, 0 - P, sum([P, P]), sum([P, P, -P]), P + ZZ(0), P + False, sum([E(0)]))
+show(lambda: P + 1)
+show(lambda: P + QQ(0))
+show(lambda: 1 - P)
+
+# torsion: the group's elements, and its zero
+T = D.torsion_subgroup()
+g = T.gens()[0]
+print(T(0), bool(T(0)), parent(T(0)) == T, parent(g) == T, parent(T.points()[1]) == D(0).parent())
+print(2 * g, parent(2 * g) == T, parent(g + g) == T, parent(-g) == T, parent(g + D(5, 5)) == T, parent(g.element()) == T)
+print(g == D(5, 5), T(D(5, 5)), parent(T(D(5, 5))) == T, g.order())
+for lab in ['14a1', '15a1', '37a1', '11a3']:
+    U = EllipticCurve(lab).torsion_subgroup()
+    print(lab, U(0), len(U.points()), [parent(h) == U for h in U.gens()])
+show(lambda: EllipticCurve('37a1').torsion_subgroup()(EllipticCurve('37a1')(0, 0)))
+
+# a rational curve's base ring
+print(E.base_ring(), EllipticCurve([1, 2]).base_ring(), E.base_field())
+
+# finite fields: the Frobenius polynomial and the counts over GF(p^k)
+for p, a in [(5, [1, 1]), (7, [0, 1]), (11, [1, 0]), (13, [2, 3]), (101, [1, 7]), (2, [1, 1, 0, 0, 1]), (3, [0, 1, 0, 1, 1])]:
+    F = EllipticCurve(GF(p), a)
+    print(p, a, F.frobenius_polynomial(), F.count_points(), F.count_points(1), F.count_points(5), F.trace_of_frobenius())
+show(lambda: EllipticCurve(GF(5), [1, 1]).count_points(0))
+F = EllipticCurve(GF(5), [1, 1])
+Q = F(0, 1)
+print(Q - 0, 0 - Q, Q + 0, 0 + Q, sum([Q, Q]), bool(F(0)))

@@ -435,7 +435,15 @@ class EllipticCurvePoint_finite_field:
             return self
         return NotImplemented
 
+    def __rsub__(self, Q):
+        # (0 - P is -P, as in Sage, B26-F3)
+        if isinstance(Q, int) and Q == 0:
+            return -self
+        return NotImplemented
+
     def __sub__(self, Q):
+        if isinstance(Q, int) and Q == 0:
+            return self
         C = self._E._C
         return EllipticCurvePoint_finite_field(self._E, C.add(self._P, C.neg(self._other(Q))))
 
@@ -730,6 +738,41 @@ class EllipticCurve_finite_field:
 
     def trace_of_frobenius(self):
         return _sa().Integer(self._p + 1 - int(self.order()))
+
+    def frobenius_polynomial(self):
+        """The characteristic polynomial x^2 - t x + p of Frobenius, t its
+        trace (B26-F6).
+
+        EXAMPLES::
+
+            sage: EllipticCurve(GF(5), [1, 1]).frobenius_polynomial()
+            x^2 + 3*x + 5
+        """
+        sa = _sa()
+        x = sa.PolynomialRing(sa.ZZ, "x").gen()
+        return x ** 2 - int(self.trace_of_frobenius()) * x + self._p
+
+    def count_points(self, n=1):
+        """The number of points over GF(p^k) for k = 1, ..., n (the number
+        itself for n = 1), from the trace: p^k + 1 - s_k, s_0 = 2, s_1 = t,
+        s_k = t s_(k-1) - p s_(k-2).  No curve over an extension is built.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(5), [1, 1]); E.count_points(), E.count_points(3)
+            (9, [9, 27, 108])
+        """
+        if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+            raise ValueError("n must be a positive integer")
+        sa = _sa()
+        if n == 1:
+            return self.order()
+        p, t = self._p, int(self.trace_of_frobenius())
+        out, s0, s1 = [], 2, t
+        for k in range(1, n + 1):
+            out.append(sa.Integer(p ** k + 1 - s1))
+            s0, s1 = s1, t * s1 - p * s0
+        return out
 
     def __iter__(self):
         return iter(self.points())
