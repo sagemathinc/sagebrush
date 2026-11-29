@@ -562,11 +562,6 @@
       "reason": "usecols as a function: only a list of names or of positions is read here"
     },
     {
-      "case": "csv.dtype-label-and-position",
-      "message": "pandas.read_csv(dtype with entries for both a column's label and its position) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas applies the label's entry to the column and the position's entry to an index made of it; refused rather than guessed"
-    },
-    {
       "case": "csv.uint64",
       "message": "pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
       "reason": "pandas makes a uint64 or object column for an integer outside int64; Sagebrush has neither, so it is refused"
@@ -588,11 +583,6 @@
     },
     {
       "case": "csv.wide-after-na 'NA\\n1\\n18446744073709551615'",
-      "message": "pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
-      "reason": "after an integer and a missing value too: pandas makes a str, uint64 or object column; Sagebrush has none of them for it, so it is refused rather than made a float column"
-    },
-    {
-      "case": "csv.wide-after-na '1\\nNA\\n18446744073709551615\\n1.5'",
       "message": "pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
       "reason": "after an integer and a missing value too: pandas makes a str, uint64 or object column; Sagebrush has none of them for it, so it is refused rather than made a float column"
     },

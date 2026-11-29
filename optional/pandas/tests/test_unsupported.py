@@ -228,8 +228,8 @@ def rc(text, **kw):
 
 case("csv.sep-regex", lambda: rc("a  b\n1  2\n", sep=r"\s+"))
 case("csv.sep-none", lambda: rc("a,b\n1,2\n", sep=None))
-# (an implicit index of more than one column is pandas' MultiIndex; with usecols, a label as index_col, a position
-# past the labels or a dtype keyed by both label and position, pandas' results depend on its internals)
+# (an implicit index of more than one column is pandas' MultiIndex; with usecols, a label as index_col or a position
+# past the labels, pandas' results depend on its internals)
 case("csv.implicit-multiindex", lambda: rc("a\n1,2,3\n"))
 case("csv.implicit-index-label", lambda: rc("a\n1,2\n", index_col="a"))
 case("csv.implicit-index-usecols", lambda: rc("a,b\n1,2,3\n", usecols=["a"]))
@@ -237,12 +237,10 @@ case("csv.usecols-negative", lambda: rc("a\n1\n", usecols=[-1]))
 case("csv.usecols-past-labels", lambda: rc("a\n1,2\n", usecols=[1]))
 case("csv.usecols-past-labels-no-rows", lambda: rc("a\n", usecols=[1]))
 case("csv.usecols-callable", lambda: rc("a,b\n1,2\n", usecols=lambda c: c == "b"))
-case("csv.dtype-label-and-position", lambda: rc("a,b\n1,2\n", dtype={"a": "float64", 0: "str"}, index_col=0))
 case("csv.uint64", lambda: rc("a\n9223372036854775808\n"))
 case("csv.below-int64", lambda: rc("a\n-9223372036854775809\n"))
 # (after an integer and a missing value too: pandas' str or object, so refused, not a float column)
-for text in ("1\nNA\n18446744073709551615", "1\nNA\n-9223372036854775809", "NA\n1\n18446744073709551615",
-             "1\nNA\n18446744073709551615\n1.5"):
+for text in ("1\nNA\n18446744073709551615", "1\nNA\n-9223372036854775809", "NA\n1\n18446744073709551615"):
     case("csv.wide-after-na %r" % text, lambda: pd.read_csv(io.StringIO("a\n%s\n" % text)))
 case("csv.int64-beyond-2-53", lambda: rc("a\n9007199254740993\n"))
 case("csv.skip_blank_lines", lambda: rc("a\n1\n", skip_blank_lines=False))

@@ -1360,3 +1360,243 @@ option display.max_colwidth 50
 ([('a', 'int64', [1])], 'Index', 'str', 'RangeIndex', [0], 'int64', None, [])
 == validate {'dtype': {'b': 'U'}}
 ([('a', 'int64', [1])], 'Index', 'str', 'RangeIndex', [0], 'int64', None, [])
+== short reads '"x\ny"\n\ufeff\n' 1
+([('x\ny', 'str', ['\ufeff'])], (1, 1), [0], 'int64', [])
+== short reads 'a\n\ufeff\n' 1
+([('a', 'str', ['\ufeff'])], (1, 1), [0], 'int64', [])
+== short reads '\ufeffa\n\ufeff1\n' 1
+([('a', 'str', ['\ufeff1'])], (1, 1), [0], 'int64', [])
+== short reads '"\ufeffx"\n1\n' 1
+([('x', 'str', ['1'])], (1, 1), [0], 'int64', [])
+== short reads 'xxx\n   tail\n' 70000
+([('a', 'str', ['xxxxxxxxxxxx', 'tail'])], (2, 1), [0, 1], 'int64', [])
+== short reads 'xxx\n \t tail\n' 69999
+([('a', 'str', ['xxxxxxxxxxxx', ' tail'])], (2, 1), [0, 1], 'int64', [])
+== short reads 'xxx\n   tail\n' 69998
+([('a', 'str', ['xxxxxxxxxxxx', '  tail'])], (2, 1), [0, 1], 'int64', [])
+== short reads 'xxxxx\n   \n1\n' 70000
+([('a', 'str', ['xxxxxxxxxxxx', '1'])], (2, 1), [0, 1], 'int64', [])
+== index blocks
+([], (513, 0), [2, 2, 1], 'int64', ['DtypeWarning'])
+== index blocks str
+([], (513, 0), [2, 2, 'x'], 'object', ['DtypeWarning'])
+== index blocks float
+([], (513, 0), [2.0, 2.0, nan], 'float64', [])
+== index dict dtype {0: 'object'} 0
+([('b', 'float64', [2.5])], 'Index', 'str', 'Index', ['001'], 'object', 'a', [])
+== index dict dtype {0: 'object'} -1
+([('a', 'str', ['001'])], 'Index', 'str', 'Index', [2.5], 'float64', 'b', [])
+== index dict dtype {0: 'object'} 1
+([('a', 'str', ['001'])], 'Index', 'str', 'Index', [2.5], 'float64', 'b', [])
+== index dict dtype {0: 'str'} 0
+([('b', 'float64', [2.5])], 'Index', 'str', 'Index', ['001'], 'str', 'a', [])
+== index dict dtype {0: 'str'} -1
+([('a', 'str', ['001'])], 'Index', 'str', 'Index', [2.5], 'float64', 'b', [])
+== index dict dtype {0: 'str'} 1
+([('a', 'str', ['001'])], 'Index', 'str', 'Index', [2.5], 'float64', 'b', [])
+== index dict dtype {0: 'float64'} 0
+([('b', 'float64', [2.5])], 'Index', 'str', 'Index', [1.0], 'float64', 'a', [])
+== index dict dtype {0: 'float64'} -1
+([('a', 'float64', [1.0])], 'Index', 'str', 'Index', [2.5], 'float64', 'b', [])
+== index dict dtype {0: 'float64'} 1
+([('a', 'float64', [1.0])], 'Index', 'str', 'Index', [2.5], 'float64', 'b', [])
+== index dict dtype {-2: 'str'} 0
+([('b', 'float64', [2.5])], 'Index', 'str', 'Index', ['1'], 'str', 'a', [])
+== index dict dtype {-2: 'str'} -1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', [2.5], 'float64', 'b', [])
+== index dict dtype {-2: 'str'} 1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', [2.5], 'float64', 'b', [])
+== index dict dtype {-1: 'str'} 0
+([('b', 'float64', [2.5])], 'Index', 'str', 'Index', [1], 'int64', 'a', [])
+== index dict dtype {-1: 'str'} -1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', ['2.5'], 'str', 'b', [])
+== index dict dtype {-1: 'str'} 1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', ['2.5'], 'str', 'b', [])
+== index dict dtype {1: 'str'} 0
+([('b', 'str', ['2.50'])], 'Index', 'str', 'Index', [1], 'int64', 'a', [])
+== index dict dtype {1: 'str'} -1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', ['2.50'], 'str', 'b', [])
+== index dict dtype {1: 'str'} 1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', ['2.50'], 'str', 'b', [])
+== index dict dtype {1: 'object'} 0
+([('b', 'str', ['2.50'])], 'Index', 'str', 'Index', [1], 'int64', 'a', [])
+== index dict dtype {1: 'object'} -1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', ['2.50'], 'object', 'b', [])
+== index dict dtype {1: 'object'} 1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', ['2.50'], 'object', 'b', [])
+== index dict dtype {-1: 'float64'} 0
+([('b', 'float64', [2.5])], 'Index', 'str', 'Index', [1], 'int64', 'a', [])
+== index dict dtype {-1: 'float64'} -1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', [2.5], 'float64', 'b', [])
+== index dict dtype {-1: 'float64'} 1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', [2.5], 'float64', 'b', [])
+== index dict dtype {-1: 'int64'} 0
+([('b', 'float64', [2.5])], 'Index', 'str', 'Index', [1], 'int64', 'a', [])
+== index dict dtype {-1: 'int64'} -1
+!! ValueError: Trying to coerce float values to integers
+== index dict dtype {-1: 'int64'} 1
+!! ValueError: Trying to coerce float values to integers
+== index dict dtype {-1: 'bool'} 0
+([('b', 'float64', [2.5])], 'Index', 'str', 'Index', [1], 'int64', 'a', [])
+== index dict dtype {-1: 'bool'} -1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', [True], 'bool', 'b', [])
+== index dict dtype {-1: 'bool'} 1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', [True], 'bool', 'b', [])
+== index dict dtype {'b': 'float64', -1: 'str'} 0
+([('b', 'float64', [2.5])], 'Index', 'str', 'Index', [1], 'int64', 'a', [])
+== index dict dtype {'b': 'float64', -1: 'str'} -1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', ['2.5'], 'str', 'b', [])
+== index dict dtype {'b': 'float64', -1: 'str'} 1
+([('a', 'int64', [1])], 'Index', 'str', 'Index', ['2.5'], 'str', 'b', [])
+== index dict dtype {'a': 'float64', 0: 'str'} 0
+([('b', 'float64', [2.5])], 'Index', 'str', 'Index', ['1.0'], 'str', 'a', [])
+== index dict dtype {'a': 'float64', 0: 'str'} -1
+([('a', 'float64', [1.0])], 'Index', 'str', 'Index', [2.5], 'float64', 'b', [])
+== index dict dtype {'a': 'float64', 0: 'str'} 1
+([('a', 'float64', [1.0])], 'Index', 'str', 'Index', [2.5], 'float64', 'b', [])
+== index dict dtype label
+([('b', 'float64', [2.5])], 'Index', 'str', 'Index', ['001'], 'str', 'a', [])
+== index dict dtype usecols
+([], 'Index', 'object', 'Index', ['2.5'], 'str', 'b', [])
+== index dict dtype usecols order
+([('b', 'float64', [2.5])], 'Index', 'str', 'Index', ['001'], 'str', 'a', [])
+== index dict dtype usecols past
+!! IndexError: list index out of range
+== index dict dtype missing
+([('b', 'int64', [1, 3])], 'Index', 'str', 'Index', [nan, '2.0'], 'str', 'a', [])
+== index dict dtype header None
+([(1, 'str', ['b', '2.50'])], 'Index', 'int64', 'Index', ['a', '001'], 'str', 0, [])
+== index dtype -1
+([('a', 'int64', [9])], 'Index', 'str', 'Index', ['1'], 'str', 'b', [])
+== index na 'a,b\nTrue,1\nFalse,2\n' {'na_values': [1], 'index_col': 0}
+([('b', 'float64', [nan, 2.0])], 'Index', 'str', 'Index', [True, False], 'bool', 'a', [])
+== index na 'a,b\n001,1\n2,2\n' {'na_values': [1], 'index_col': 0}
+([('b', 'float64', [nan, 2.0])], 'Index', 'str', 'Index', [nan, 2.0], 'float64', 'a', [])
+== index na 'a,b\n001,1\n2.5,2\n' {'na_values': [1], 'index_col': 0}
+([('b', 'float64', [nan, 2.0])], 'Index', 'str', 'Index', [nan, 2.5], 'float64', 'a', [])
+== index na 'a,b\n001,1\nNA,2\n' {'na_values': [1], 'index_col': 0}
+([('b', 'float64', [nan, 2.0])], 'Index', 'str', 'Index', [nan, nan], 'float64', 'a', [])
+== index na 'a,b\nTrue,2\n,3\nFalse,4\n' {'na_values': [1], 'index_col': 0}
+([('b', 'int64', [2, 3, 4])], 'Index', 'str', 'Index', [nan, nan, 0.0], 'float64', 'a', [])
+== index na 'a,b\nTrue,2\n,3\nFalse,4\n' {'na_values': [0], 'index_col': 0}
+([('b', 'int64', [2, 3, 4])], 'Index', 'str', 'Index', [1.0, nan, nan], 'float64', 'a', [])
+== index na 'a,b\n001,1\n2,2\n' {'na_values': ['1'], 'index_col': 0}
+([('b', 'float64', [nan, 2.0])], 'Index', 'str', 'Index', [nan, 2.0], 'float64', 'a', [])
+== index na 'a,b\n1.0,1\n2,2\n' {'na_values': [1], 'index_col': 0}
+([('b', 'float64', [nan, 2.0])], 'Index', 'str', 'Index', [nan, 2.0], 'float64', 'a', [])
+== index na 'a,b\nTrue,2\n,3\n' {'index_col': 0}
+([('b', 'int64', [2, 3])], 'Index', 'str', 'Index', [1.0, nan], 'float64', 'a', [])
+== index na 'a,b\n-0,2\n1.5,3\n' {'na_values': [0], 'index_col': 0}
+([('b', 'int64', [2, 3])], 'Index', 'str', 'Index', [nan, 1.5], 'float64', 'a', [])
+== index na 'a,b\n001,1\nNA,2\n' {'na_values': [1], 'dtype': 'object', 'index_col': 0}
+([('b', 'object', [nan, '2'])], 'Index', 'str', 'Index', [nan, nan], 'float64', 'a', [])
+== index na 'a\n001,1\n' {'na_values': [1]}
+([('a', 'float64', [nan])], 'Index', 'str', 'Index', [1], 'int64', None, [])
+== empty and extra 'a\n1,2,3\n' {'nrows': 0}
+([('a', 'object', [])], 'Index', 'str', 'RangeIndex', [], 'int64', None, [])
+== empty and extra 'a\n1,2,3\n' {'nrows': 0, 'index_col': False}
+([('a', 'object', [])], 'Index', 'str', 'RangeIndex', [], 'int64', None, [])
+== empty and extra 'a\n1,2\n' {'nrows': 0, 'index_col': False}
+([('a', 'object', [])], 'Index', 'str', 'RangeIndex', [], 'int64', None, [])
+== empty and extra 'a\n1,2,3\n' {'nrows': 0, 'index_col': 0}
+([('a', 'object', [])], 'Index', 'str', 'RangeIndex', [], 'int64', None, [])
+== empty and extra '' {'names': ['x', 'y'], 'usecols': ['x']}
+([('x', 'object', [])], 'Index', 'str', 'RangeIndex', [], 'int64', None, [])
+== empty and extra '1\n' {'names': ['x', 'y'], 'usecols': ['x']}
+!! ParserError: Too many columns specified: expected 2 and found 1
+== empty and extra '1\n' {'names': ['x', 'y'], 'usecols': ['x'], 'nrows': 0}
+([('x', 'object', [])], 'Index', 'str', 'RangeIndex', [], 'int64', None, [])
+== empty and extra 'a\n1,x\n' {'index_col': False, 'dtype': 'float64'}
+!! ValueError: could not convert string to float: 'x'
+== empty and extra 'a\n1,x\n' {'index_col': False}
+([('a', 'int64', [1])], 'Index', 'str', 'RangeIndex', [0], 'int64', None, [('ParserWarning', 'Length of header or names does not match length of data. This leads to a loss of data with index_col=False.')])
+== empty and extra 'a\n1,x,2\n' {'index_col': False, 'dtype': 'int64'}
+!! ValueError: invalid literal for int() with base 10: 'x'
+== empty and extra 'a\n1,\n' {'index_col': False, 'dtype': 'float64'}
+([('a', 'float64', [1.0])], 'Index', 'str', 'RangeIndex', [0], 'int64', None, [])
+== empty and extra 'a,b\n1,2\n' {'usecols': [], 'index_col': 0}
+([], 'Index', 'object', 'Index', [], 'object', 'a', [])
+== empty and extra 'a,b\n1,2\n' {'usecols': [], 'index_col': 'b'}
+([], 'Index', 'object', 'Index', [], 'object', 'b', [])
+== empty and extra 'a,b\n1,2\n' {'usecols': [], 'index_col': 1}
+([], 'Index', 'object', 'Index', [], 'object', 'b', [])
+== wide and float '1\n9223372036854775808\n1.5'
+('float64', [1.0, 9.223372036854776e+18, 1.5], [])
+== wide and float '1\n9223372036854775808\n1.5' float64
+('float64', [1.0, 9.223372036854776e+18, 1.5], [])
+== wide and float '1\nNA\n9223372036854775808\n1.5'
+('float64', [1.0, nan, 9.223372036854776e+18, 1.5], [])
+== wide and float '1\nNA\n9223372036854775808\n1.5' float64
+('float64', [1.0, nan, 9.223372036854776e+18, 1.5], [])
+== wide and float '1.5\n9223372036854775808'
+('float64', [1.5, 9.223372036854776e+18], [])
+== wide and float '1.5\n9223372036854775808' float64
+('float64', [1.5, 9.223372036854776e+18], [])
+== wide and float 'NA\n9223372036854775808\n1.5'
+('float64', [nan, 9.223372036854776e+18, 1.5], [])
+== wide and float 'NA\n9223372036854775808\n1.5' float64
+('float64', [nan, 9.223372036854776e+18, 1.5], [])
+== wide and float '9223372036854775808\n1.5'
+('float64', [9.223372036854776e+18, 1.5], [])
+== wide and float '9223372036854775808\n1.5' float64
+('float64', [9.223372036854776e+18, 1.5], [])
+== wide and float '-9223372036854775809\n1.5'
+('float64', [-9.223372036854776e+18, 1.5], [])
+== wide and float '-9223372036854775809\n1.5' float64
+('float64', [-9.223372036854776e+18, 1.5], [])
+== wide and float '9223372036854775808\nNA\n1.5'
+('float64', [9.223372036854776e+18, nan, 1.5], [])
+== wide and float '9223372036854775808\nNA\n1.5' float64
+('float64', [9.223372036854776e+18, nan, 1.5], [])
+== wide and float '9223372036854775808\n1e3'
+('float64', [9.223372036854776e+18, 1000.0], [])
+== wide and float '9223372036854775808\n1e3' float64
+('float64', [9.223372036854776e+18, 1000.0], [])
+== wide and float '1\n9223372036854775808\n1.5\nNA'
+('float64', [1.0, 9.223372036854776e+18, 1.5, nan], [])
+== wide and float '1\n9223372036854775808\n1.5\nNA' float64
+('float64', [1.0, 9.223372036854776e+18, 1.5, nan], [])
+== wide and float ' 9223372036854775808\n1.5'
+('float64', [9.223372036854776e+18, 1.5], [])
+== wide and float ' 9223372036854775808\n1.5' float64
+('float64', [9.223372036854776e+18, 1.5], [])
+== wide and float '1\nNA\n9223372036854775808\n1.5\n-0'
+('float64', [1.0, nan, 9.223372036854776e+18, 1.5, -0.0], [])
+== wide and float '1\nNA\n9223372036854775808\n1.5\n-0' float64
+('float64', [1.0, nan, 9.223372036854776e+18, 1.5, -0.0], [])
+== wide and float '1\nNA\n18446744073709551615\n1.5'
+('float64', [1.0, nan, 1.8446744073709552e+19, 1.5], [])
+== wide and float '1\nNA\n18446744073709551615\n1.5' float64
+('float64', [1.0, nan, 1.8446744073709552e+19, 1.5], [])
+== wide and float '18446744073709551615\n1.5'
+('float64', [1.8446744073709552e+19, 1.5], [])
+== wide and float '18446744073709551615\n1.5' float64
+('float64', [1.8446744073709552e+19, 1.5], [])
+== wide and float '9223372036854775808\n1.5\nx'
+('str', ['9223372036854775808', '1.5', 'x'], [])
+== wide and float '9223372036854775808\n1.5\nx' float64
+!! ValueError: could not convert string to float: 'x'
+== wide int64 '9223372036854775808\n18446744073709551616'
+!! OverflowError: Overflow
+== wide int64 '18446744073709551616\n9223372036854775808'
+!! OverflowError: Overflow
+== wide int64 '9223372036854775808\n-9223372036854775809'
+!! ValueError: Cannot convert to numerical dtype
+== wide int64 '-9223372036854775809\n9223372036854775808'
+!! ValueError: Cannot convert to numerical dtype
+== wide int64 '9223372036854775808\n9223372036854775809'
+!! ValueError: cannot safely convert passed user dtype of int64 for uint64 dtyped data in column 0
+== wide int64 '1\nNA\n-9223372036854775809'
+!! OverflowError: Overflow
+== past 2**53 float64 '9007199254740993'
+('float64', [9007199254740992.0], [])
+== past 2**53 float64 '9007199254740993\nNA'
+('float64', [9007199254740992.0, nan], [])
+== past 2**53 float64 '9007199254740993\n1.5'
+('float64', [9007199254740992.0, 1.5], [])
+== past 2**53 float64 '-9007199254740993'
+('float64', [-9007199254740992.0], [])
+== past 2**53 float64 '9223372036854775807'
+('float64', [9.223372036854776e+18], [])
+== past 2**53 float64 '-0\n9007199254740993'
+('float64', [-0.0, 9007199254740992.0], [])

@@ -188,3 +188,72 @@ for kw in ({"header": -1}, {"header": True}, {"header": False}, {"header": "x"},
            {"dtype": {"b": 5}}, {"dtype": {"b": 1.5}}, {"dtype": {"b": None}}, {"dtype": {"b": "bad"}, "usecols": ["a"]},
            {"dtype": {0: "str"}}, {"dtype": {1: "str"}}, {"dtype": {"b": "boolean"}}, {"dtype": {"b": "i4"}}, {"dtype": {"b": "U"}}):
     case("validate %r" % (kw,), lambda: res("a\n1\n", **kw))
+
+# a review's findings and their neighbourhood: short reads, an index of mixed blocks, a dict dtype on the index
+# (positions among the columns kept), numeric missing-value markers in the index, header-only reads, extra fields
+# parsed before index_col=False drops them, integers outside int64 among floats, and a cast past 2**53
+
+
+class Short(object):
+    """A text stream whose read() returns at most cap characters."""
+
+    def __init__(self, text, cap):
+        self.f = io.StringIO(text)
+        self.cap = cap
+
+    def read(self, n=-1):
+        return self.f.read(self.cap if n is None or n < 0 else min(n, self.cap))
+
+
+def tail(src, **kw):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        f = pd.read_csv(src, **kw)
+    return ([(c, str(f[c].dtype), [x[-12:] if isinstance(x, str) else x for x in f[c].tolist()[-3:]]) for c in f.columns],
+            f.shape, f.index.tolist()[-3:], str(f.index.dtype), [x.category.__name__ for x in w])
+
+
+for text, cap in (('"x\ny"\n﻿\n', 1), ("a\n﻿\n", 1), ("﻿a\n﻿1\n", 1), ('"﻿x"\n1\n', 1), ("a\n" + "x" * 69994 + "\n   tail\n", 70000),
+                  ("a\n" + "x" * 69994 + "\n \t tail\n", 69999), ("a\n" + "x" * 69994 + "\n   tail\n", 69998), ("a\n" + "x" * 69994 + "\n   \n1\n", 70000)):
+    case("short reads %r %d" % (text[-12:], cap), lambda: tail(Short(text, cap), dtype="str"))
+case("index blocks", lambda: tail(io.StringIO(H + "2\n" * B + "True\n"), usecols=["c0"], index_col=0))
+case("index blocks str", lambda: tail(io.StringIO(H + "2\n" * B + "x\n"), usecols=["c0"], index_col=0))
+case("index blocks float", lambda: tail(io.StringIO(H + "2\n" * B + "NA\n"), usecols=["c0"], index_col=0))
+T3 = "a,b\n001,2.50\n"
+for kw in ({0: "object"}, {0: "str"}, {0: "float64"}, {-2: "str"}, {-1: "str"}, {1: "str"}, {1: "object"}, {-1: "float64"},
+           {-1: "int64"}, {-1: "bool"}, {"b": "float64", -1: "str"}, {"a": "float64", 0: "str"}):
+    for ic in (0, -1, 1):
+        case("index dict dtype %r %r" % (kw, ic), lambda: res(T3, dtype=kw, index_col=ic))
+case("index dict dtype label", lambda: res(T3, dtype={0: "str"}, index_col="a"))
+case("index dict dtype usecols", lambda: res(T3, dtype={0: "str"}, index_col=0, usecols=["b"]))
+case("index dict dtype usecols order", lambda: res(T3, dtype={0: "str"}, index_col=0, usecols=["b", "a"]))
+case("index dict dtype usecols past", lambda: res(T3, dtype={1: "str"}, index_col=0, usecols=["b"]))
+case("index dict dtype missing", lambda: res("a,b\nNA,1\n2,3\n", dtype={-2: "str"}, index_col=-2))
+case("index dict dtype header None", lambda: res(T3, dtype={0: "str"}, index_col=0, header=None))
+case("index dtype -1", lambda: res("a,b\n9,001\n", index_col=-1, dtype={-1: "str"}))
+for text, kw in (("a,b\nTrue,1\nFalse,2\n", {"na_values": [1]}), ("a,b\n001,1\n2,2\n", {"na_values": [1]}), ("a,b\n001,1\n2.5,2\n", {"na_values": [1]}),
+                 ("a,b\n001,1\nNA,2\n", {"na_values": [1]}), ("a,b\nTrue,2\n,3\nFalse,4\n", {"na_values": [1]}), ("a,b\nTrue,2\n,3\nFalse,4\n", {"na_values": [0]}),
+                 ("a,b\n001,1\n2,2\n", {"na_values": ["1"]}), ("a,b\n1.0,1\n2,2\n", {"na_values": [1]}), ("a,b\nTrue,2\n,3\n", {}),
+                 ("a,b\n-0,2\n1.5,3\n", {"na_values": [0]}), ("a,b\n001,1\nNA,2\n", {"na_values": [1], "dtype": "object"}),
+                 ("a\n001,1\n", {"na_values": [1]})):
+    kw = dict(kw)
+    if not text.startswith("a\n"):
+        kw["index_col"] = 0
+    case("index na %r %r" % (text, kw), lambda: res(text, **kw))
+for text, kw in (("a\n1,2,3\n", {"nrows": 0}), ("a\n1,2,3\n", {"nrows": 0, "index_col": False}), ("a\n1,2\n", {"nrows": 0, "index_col": False}),
+                 ("a\n1,2,3\n", {"nrows": 0, "index_col": 0}), ("", {"names": ["x", "y"], "usecols": ["x"]}), ("1\n", {"names": ["x", "y"], "usecols": ["x"]}),
+                 ("1\n", {"names": ["x", "y"], "usecols": ["x"], "nrows": 0}), ("a\n1,x\n", {"index_col": False, "dtype": "float64"}),
+                 ("a\n1,x\n", {"index_col": False}), ("a\n1,x,2\n", {"index_col": False, "dtype": "int64"}), ("a\n1,\n", {"index_col": False, "dtype": "float64"}),
+                 ("a,b\n1,2\n", {"usecols": [], "index_col": 0}), ("a,b\n1,2\n", {"usecols": [], "index_col": "b"}), ("a,b\n1,2\n", {"usecols": [], "index_col": 1})):
+    case("empty and extra %r %r" % (text, kw), lambda: res(text, **kw))
+for text in ("1\n9223372036854775808\n1.5", "1\nNA\n9223372036854775808\n1.5", "1.5\n9223372036854775808", "NA\n9223372036854775808\n1.5",
+             "9223372036854775808\n1.5", "-9223372036854775809\n1.5", "9223372036854775808\nNA\n1.5", "9223372036854775808\n1e3",
+             "1\n9223372036854775808\n1.5\nNA", " 9223372036854775808\n1.5", "1\nNA\n9223372036854775808\n1.5\n-0",
+             "1\nNA\n18446744073709551615\n1.5", "18446744073709551615\n1.5", "9223372036854775808\n1.5\nx"):
+    case("wide and float %r" % text, lambda: col("a\n%s\n" % text))
+    case("wide and float %r float64" % text, lambda: col("a\n%s\n" % text, dtype="float64"))
+for text in ("9223372036854775808\n18446744073709551616", "18446744073709551616\n9223372036854775808", "9223372036854775808\n-9223372036854775809",
+             "-9223372036854775809\n9223372036854775808", "9223372036854775808\n9223372036854775809", "1\nNA\n-9223372036854775809"):
+    case("wide int64 %r" % text, lambda: col("a\n%s\n" % text, dtype="int64"))
+for text in ("9007199254740993", "9007199254740993\nNA", "9007199254740993\n1.5", "-9007199254740993", "9223372036854775807", "-0\n9007199254740993"):
+    case("past 2**53 float64 %r" % text, lambda: col("a\n%s\n" % text, dtype="float64"))
