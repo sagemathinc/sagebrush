@@ -74,7 +74,7 @@ import { showReloadNotice, showLossNotice, showBusyNotice, hideBusyNotice, showS
 // notice (a deletion's progress, its end) replaces or hides: board's N2 on 7e4ddd5b)
 onHistoryRefused((m: string) => showHistoryNotice(m, HISTORY_STOPPED));
 import { uploadFiles, openableAsFile, blobHead, convertCopy, MystNotebookError, pauseBoard, unpause, carryNotice, takeNotice, type DocKind } from "../workspace/upload";
-import { mayRun, testSwitch, gateHere } from "./capability";
+import { mayRun, testSwitch, gateHere, isShippedExample } from "./capability";
 import { readBundle, keepBundle } from "../notebook/bundle.js";
 import { openFilesDialog, recentOpened, recentLabel, recordOpened } from "../workspace/fileopen";
 import { langOf } from "../code/langs";
@@ -95,6 +95,9 @@ import { docSyncAllowed, followDocSync, docSyncChannel } from "../workspace/doc-
 // client, is in that copy of the page: web/build.ts)
 declare const __SB_NO_SYNC__: boolean | undefined;
 const NO_SYNC = typeof __SB_NO_SYNC__ !== "undefined" && __SB_NO_SYNC__;
+// (the examples this build ships, each file's SHA-256 by its name: web/build.ts; none in a build that doesn't list them)
+declare const __SB_SHIPPED_BOARDS__: Record<string, string> | undefined;
+const SHIPPED: Record<string, string> = typeof __SB_SHIPPED_BOARDS__ !== "undefined" ? __SB_SHIPPED_BOARDS__ : {};
 import { within } from "./idb-open";
 import { latexOn } from "../latex/boot";
 import { modeOf, modeKey, rememberMode } from "../doc-mode";
@@ -1398,13 +1401,18 @@ const host: BoardHost = {
       let notice = "";
       const url = new URL(source.startsWith("mermaid:") || source.startsWith("embedded:") ? "data:," : source, location.href);
       // (JSON, or a Mermaid flowchart, or Markdown with some, or a CoCalc whiteboard)
-      const original: BoardDoc = source.startsWith("embedded:") ? JSON.parse(embedded()!.textContent!) : source.startsWith("mermaid:") ? fromMermaid(source.slice(8)) : await fetch(url).then((r) => {
+      let fetched = null as Response | null, fetchedSha: string | null = null;
+      const original: BoardDoc = source.startsWith("embedded:") ? JSON.parse(embedded()!.textContent!) : source.startsWith("mermaid:") ? fromMermaid(source.slice(8)) : await fetch(url).then(async (r) => {
+        fetched = r;
         if (!r.ok) throw new Error(`${url.pathname}: ${r.status} ${r.statusText}`);
-        return r.text();
+        // (its bytes' SHA-256, for isShippedExample; read as r.text() would: UTF-8, a byte-order mark dropped)
+        const b = await r.arrayBuffer();
+        fetchedSha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), (x) => x.toString(16).padStart(2, "0")).join("");
+        return new TextDecoder().decode(b);
       }).then((t) => boardFromText(t, decodeURIComponent(url.pathname.split("/").pop() ?? ""), (md) => { notice = md; }));
-      // (one of the boards Sagebrush ships, from its own examples/ on this origin: its code is Sagebrush's own, approved as
-      // it was shipped, capability.ts; a copy of it changed since, by anyone, isn't)
-      if (url.origin === location.origin && url.href.startsWith(new URL("examples/", location.href).href)) shippedOriginal = original;
+      // (one of the boards Sagebrush ships, its very bytes, answered from its own URL under examples/: its code is
+      // Sagebrush's own, approved as it was shipped, capability.ts isShippedExample; a copy changed since isn't)
+      if (fetched && isShippedExample(source, location.href, fetched, fetchedSha, SHIPPED)) shippedOriginal = original;
       // (this browser's edits of it, if any)
       let saved: BoardDoc | null = null;
       try { saved = JSON.parse(localStorage.getItem(saveKey) ?? "null"); } catch {}

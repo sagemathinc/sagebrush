@@ -208,6 +208,48 @@ try {
   check(!/ADDED RAN/.test(await A.ev(outOf("added"))) && !(await A.ev(`${runBtn}.hidden`)), "…still held: the changed copy isn't the shipped example");
   await A.ev(`(localStorage.removeItem("sagebrush-board:examples/live.board.json"), 1)`);
 
+  // (SEC's and Codex's H1: what counts as shipped is what was answered, not what was asked for: the shipped example's
+  // very bytes answered through a redirect, or asked for with an escaped separator a server may decode (..%2F), or
+  // under a name the build didn't ship; or that name answered with bytes other than the shipped ones (one byte more).
+  // Each waits, its code not run (it would print 111, the steps from 27). The server's answers here are the test's own, Fetch.)
+  const shippedBytes = Buffer.from(await (await fetch(`${base}board/examples/live.board.json`)).arrayBuffer());
+  const rows = [
+    ["examples/live.board.json", ["*/board/examples/live.board.json", "*/board/zz-target.board.json"], 2, "the shipped example's bytes, answered through a redirect"],
+    ["examples/..%2Flive.board.json", ["*/board/examples/..%2Flive.board.json"], 1, "the shipped example's bytes, asked for with an escaped separator (..%2F)"],
+    ["examples/zz-unlisted.board.json", ["*/board/examples/zz-unlisted.board.json"], 1, "the shipped example's bytes, under a name the build didn't ship"],
+    ["examples/live.board.json", ["*/board/examples/live.board.json"], 1, "the shipped example's name, answered with one byte more than was shipped"],
+  ];
+  // (each from a clean slate: no board page open to save its copy as it goes, no kept copy, and no approvals, the
+  // shipped example's own included, whose code these bytes are; the approvals made before put back after)
+  const clean = async (put = null) => {
+    await A.send("Page.navigate", { url: `${base}board/examples/live.board.json` });
+    await A.until(`document.readyState === "complete"`, 15000);
+    return await A.ev(`(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("sagebrush-board:examples/")) localStorage.removeItem(k); const r = JSON.parse(localStorage.getItem("sagebrush-grants") ?? "null"); if (!r) return null; const had = r.approvals ?? null; if (${JSON.stringify(put)}) r.approvals = ${JSON.stringify(put)}; else delete r.approvals; localStorage.setItem("sagebrush-grants", JSON.stringify(r)); return had; })()`);
+  };
+  const approvalsBefore = await clean();
+  for (const [n, [src, patterns, want, what]] of rows.entries()) {
+    await clean();
+    await A.send("Fetch.enable", { patterns: patterns.map((urlPattern) => ({ urlPattern, requestStage: "Request" })) });
+    await A.send("Page.navigate", { url: `${base}board/?doc=${encodeURIComponent(src)}&runner=0` });
+    for (let done = 0, t0 = Date.now(); done < want && Date.now() - t0 < 30000; await sleep(50)) for (const h of A.held.splice(0)) {
+      const body = (n === 3 ? Buffer.concat([shippedBytes, Buffer.from(" ")]) : shippedBytes).toString("base64");
+      if (n === 0 && h.request.url.endsWith("/examples/live.board.json")) await A.send("Fetch.fulfillRequest", { requestId: h.requestId, responseCode: 302, responseHeaders: [{ name: "Location", value: `${base}board/zz-target.board.json` }] });
+      else await A.send("Fetch.fulfillRequest", { requestId: h.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body });
+      done++;
+    }
+    const shown = await A.until(`!!window.sagebrush?.board?.snapshot?.()?.doc && !!${runBtn} && !${runBtn}.hidden`, 60000);
+    await sleep(3000);
+    const outs = await A.ev(`window.sagebrush.board.outputs().then((os) => os.map((o) => String(o.output ?? "")).join(""))`);
+    check(shown && !outs.includes("111") && !(await A.ev(`${runBtn}.hidden`)), `${what}: not the shipped example, its code held, Run offered`, outs.slice(0, 200));
+    await A.send("Fetch.disable");
+    A.held.splice(0);
+  }
+  // (and, from the same clean slate, the shipped example as shipped: it runs, so what held those was the rule)
+  await clean();
+  await A.send("Page.navigate", { url: `${base}board/?doc=${encodeURIComponent("examples/live.board.json")}&runner=0` });
+  check(await A.until(`!!window.sagebrush?.board?.snapshot?.()?.doc && window.sagebrush.board.outputs().then((os) => os.map((o) => String(o.output ?? "")).join("").includes("111"))`, 90000) && await A.ev(`${runBtn}.hidden`), "…from the same clean slate, the shipped example itself: it runs, unasked");
+  await clean(approvalsBefore);
+
   // in the runner (the sandbox: nothing of the person's in reach), a change written elsewhere runs at once, unasked
   const created3 = await A.send("Target.createTarget", { url: "about:blank" });
   const R = await tab((await (async () => { for (let i = 0; i < 100; i++) { const l = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); const p = l.find((x) => x.id === created3.targetId); if (p) return p; await sleep(100); } throw new Error("tab R not found"); })()).webSocketDebuggerUrl);

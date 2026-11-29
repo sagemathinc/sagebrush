@@ -18,7 +18,7 @@ globalThis.localStorage = {
   removeItem: (k) => mem.delete(k),
 };
 const cap = await import("./capability.ts");
-const { testSwitch, gateHere } = cap;
+const { testSwitch, gateHere, isShippedExample } = cap;
 const { codeDigest, runnableOf, KINDS, approve, approved, mayRun, allowOnce, forget, forgetAll, validApprovals, mergeApprovals, APPROVALS_MAX, gateWorker, NOT_APPROVED, markStopped, wasStopped, clearStopped, SEED } = cap;
 const { BOARD_SEED } = await import("./code.ts");
 const { cleanDoc } = await import("./doc.ts");
@@ -184,6 +184,26 @@ ok(SEED === BOARD_SEED, "the digest's default seed is code.ts's BOARD_SEED");
   ok(!wasStopped("r1"), "run again: no longer");
   for (let i = 0; i < 250; i++) markStopped("b" + i);
   ok(JSON.parse(mem.get("sagebrush-board-stopped")).length === 200 && wasStopped("b249") && !wasStopped("b0"), "the stopped marks bounded (the 200 latest)");
+}
+
+// ---- one of Sagebrush's own shipped examples, exactly as answered (SEC's and Codex's H1 on #2477)
+{
+  const page = "https://sagebrush.example/board/?doc=examples/live.board.json", at = "https://sagebrush.example/board/examples/live.board.json";
+  const sha = "ab".repeat(32), shipped = { "live.board.json": sha, "x.board.json": sha };
+  const plain = { url: at, redirected: false };
+  ok(isShippedExample("examples/live.board.json", page, plain, sha, shipped), "a shipped example, its very bytes, answered from its own URL");
+  ok(!isShippedExample("examples/live.board.json", page, { url: at, redirected: true }, sha, shipped), "…not when the answer came through a redirect");
+  ok(!isShippedExample("examples/live.board.json", page, { url: "https://sagebrush.example/board/uploads/x.board.json", redirected: false }, sha, shipped), "…nor when it came from another URL");
+  ok(!isShippedExample("examples/live.board.json", page, plain, "cd".repeat(32), shipped) && !isShippedExample("examples/live.board.json", page, plain, null, shipped), "…nor when its bytes aren't the ones shipped");
+  ok(!isShippedExample("examples/other.board.json", page, { url: "https://sagebrush.example/board/examples/other.board.json", redirected: false }, sha, shipped), "…nor under a name the build didn't ship");
+  ok(!isShippedExample("examples/constructor", page, { url: "https://sagebrush.example/board/examples/constructor", redirected: false }, sha, shipped) && !isShippedExample("examples/__proto__.board.json", page, { url: "https://sagebrush.example/board/examples/__proto__.board.json", redirected: false }, sha, shipped), "…nor a name only an object's prototype has");
+  for (const src of ["examples/..%2Fother.board.json", "examples/..%2Fx.board.json", "examples/../x.board.json", "examples/a/x.board.json", "examples/%2e%2e/x.board.json", "examples/x.board.json?y=1", "examples/x.board.json#y", "examples/x.json", "examples/.x.board.json", "examples/X.board.json", "./examples/x.board.json", "/board/examples/x.board.json", "https://sagebrush.example/board/examples/x.board.json", "https://elsewhere.example/board/examples/x.board.json", "//elsewhere.example/examples/x.board.json", "examples\\x.board.json", "x.board.json", "uploads/x.board.json"]) {
+    const want = new URL(src, page).href;
+    ok(!isShippedExample(src, page, { url: want, redirected: false }, sha, shipped), `not shipped: ${JSON.stringify(src)}`);
+  }
+  ok(!isShippedExample("examples/..%2Fx.board.json", page, { url: "https://sagebrush.example/board/examples/..%2Fx.board.json", redirected: false }, sha, { ...shipped, "..%2Fx.board.json": sha }), "a name that isn't plain is never shipped, even were it listed");
+  const { SHIPPED_NAME } = cap;
+  ok(SHIPPED_NAME.test("live.board.json") && !SHIPPED_NAME.test("a%2Fb.board.json"), "the build lists only plain names (SHIPPED_NAME)");
 }
 
 // ---- a sandboxed frame, where merely reading localStorage throws: nothing approved, nothing marked, nothing thrown

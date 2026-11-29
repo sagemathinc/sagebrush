@@ -134,6 +134,21 @@ export function gateHere(o: { file: boolean; origin: string; gateOff: boolean })
   return !o.file && !o.gateOff && o.origin !== "null";
 }
 
+/** The file name of a shipped example, as the board page links it (examples/<name>): plain, so nothing a server could
+ * decode into another file (no "%", separator, query or fragment). web/build.ts lists only such names. */
+export const SHIPPED_NAME = /^[a-z0-9][a-z0-9._-]*\.board\.json$/;
+/** Whether a board the page fetched is one of Sagebrush's own shipped examples (its code then Sagebrush's: mount.ts
+ * approves it exactly as shipped; SEC's and Codex's H1 on #2477): its source exactly "examples/" and a plain name the
+ * build shipped (`shipped`, each name's file's SHA-256, compiled into the page: web/build.ts), so under the board page's
+ * own examples/; answered from that very URL and not through a redirect; and its bytes (`sha`, their SHA-256)
+ * the very bytes shipped. */
+export function isShippedExample(source: string, pageHref: string, res: { url: string; redirected: boolean }, sha: string | null, shipped: Record<string, string>): boolean {
+  const name = source.slice("examples/".length);
+  if (!source.startsWith("examples/") || !SHIPPED_NAME.test(name)) return false;
+  // (a plain name: its URL is the page's own examples/ and it)
+  return !res.redirected && res.url === new URL(source, pageHref).href && typeof sha === "string" && sha === shipped[name];
+}
+
 // ---- a board whose last run was stopped opens paused (N1)
 
 const STOPPED = "sagebrush-board-stopped";
