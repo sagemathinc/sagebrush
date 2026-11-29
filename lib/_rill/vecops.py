@@ -121,8 +121,8 @@ def range_(sess, call, args):
     then min and max of that; finite = TRUE drops NA, NaN and the infinities from numbers, and is na.rm for
     strings (R 4.5.3)."""
     from .base import combine
-    from .summary import max_, min_
-    na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
+    from .summary import factor_dispatch, max_, min_
+    factor_dispatch(call, args, "range", ("finite", "na.rm"))
     finite = _flag(_arg(args, "finite"), "finite", call)
     vals = [(None, v) for name, v in args if name not in ("na.rm", "finite")]
     x = combine(sess, call, vals) if vals else NULL
@@ -130,6 +130,7 @@ def range_(sess, call, args):
         x = RVector("logical", [])
     if not isinstance(x, RVector):
         raise NotSupported("range() of this kind of value")
+    na_rm = _range_na_rm(_arg(args, "na.rm"), x.type in ("integer", "double"), finite)
     n = len(x.data)
     # (the combined vector, and the finite copy, held while min and max run)
     with mem.reserve(n, x.type, *([(n, x.type)] if finite else [])):
@@ -150,6 +151,43 @@ def range_(sess, call, args):
             return RVector(t, [lo.data[0], hi.data[0]])
 
 
+def _range_na_rm(v, numeric, finite):
+    """range's na.rm (R 4.5.3): numbers test it as `if (na.rm)` does (unless finite = TRUE, which drops NAs
+    anyway), anything else passes it to min(); either's errors are under Calls: range -> .rangeNum."""
+    from .parse import parse
+    from .summary import truth
+    if v is None:
+        return False
+    if numeric:
+        if finite:
+            return False
+        if v is NULL or (isinstance(v, RVector) and not v.data):
+            msg = "argument is of length zero"
+        elif isinstance(v, RVector) and len(v.data) > 1:
+            msg = "the condition has length > 1"
+        else:
+            flag = truth(v)
+            if flag is not None:
+                return flag
+            missing = isinstance(v, RVector) and v.type == "logical"
+            msg = "missing value where TRUE/FALSE needed" if missing else "argument is not interpretable as logical"
+        where = "if (na.rm) x <- x[!is.na(x)]"
+    else:
+        if finite:
+            return True
+        if isinstance(v, RVector) and len(v.data) > 1:
+            msg = "'length = %d' in coercion to 'logical(1)'" % len(v.data)
+        else:
+            flag = truth(v)
+            if flag is not None:
+                return flag
+            msg = "NA in coercion to boolean"
+        where = "min(x, na.rm = na.rm)"
+    err = RError(msg, parse(where)[0])
+    err.frames = ("range", ".rangeNum")
+    raise err
+
+
 # ---------------------------------------------------------------- cumulative
 
 def _cumulative(sess, call, args, op):
@@ -159,6 +197,13 @@ def _cumulative(sess, call, args, op):
         # (R 4.5.3: cumsum(NULL), cummax(NULL) and the others are numeric(0))
         return RVector("double", [])
     x = _vec(x, op)
+    from .factors import is_factor
+    if is_factor(x):
+        # (R's cumulative functions dispatch to Math.factor, whose call is the argument as written, R 4.5.3)
+        from .values import Lang, sym
+        err = RError("\u2018%s\u2019 not meaningful for factors" % op, Lang(sym("Math.factor"), call.args))
+        err.frames = ("Math.factor",)
+        raise err
     if x.type in ("character", "complex"):
         raise NotSupported("%s() of a %s vector" % (op, x.type))
     n = len(x.data)
@@ -249,6 +294,9 @@ def diff(sess, call, args):
     if x is NULL:
         return NULL
     x = _vec(x, "diff")
+    from .factors import is_factor
+    if is_factor(x):
+        raise NotSupported("diff() of a factor")
     if x.type in ("character", "complex"):
         raise NotSupported("diff() of a %s vector" % x.type)
     # (other arguments go to diff's ..., which ignores them, R 4.5.3)
