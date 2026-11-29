@@ -3302,12 +3302,23 @@ def binomial(n, k):
         ....: except MemoryError as e:
         ....:     print(type(e).__name__, e.allowance_for)
         SagebrushMemoryError one binomial coefficient
+        sage: try:
+        ....:     binomial(10^12, 10^9)
+        ....: except MemoryError as e:
+        ....:     print(type(e).__name__, e.allowance_for)
+        SagebrushMemoryError one binomial coefficient
+        sage: binomial(10^6, 10^6 - 2)
+        499999500000
     """
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
     if isinstance(k, _Fraction) and k.denominator == 1:
         k = Integer(k.numerator)
     if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:
+        if k <= n:
+            # (the result has at most min(k, n - k) bits(n) bits: admitted as
+            # the product loop is, before math.comb builds it)
+            _binom_admit(n, min(k, n - k))
         return _math.comb(n, k)
     return _binom_general(n, k)
 
@@ -3353,7 +3364,8 @@ def _binom_general(n, k):
 
 def _binom_admit(n, k):
     """Admit the product n (n - 1) ... (n - k + 1) of an exact n and its
-    k!, or raise the memory guard's refusal: their bits, an upper estimate (n
+    k! (math.comb's too, for an integer n >= 0, with k the smaller side), or
+    raise the memory guard's refusal: their bits, an upper estimate (n
     = a/b: each factor (a - i b)/b has at most bits(a) + bits(k b) + 1 bits
     over b), as bytes three times over (the product, k!, the quotient),
     against a quarter of the heap (_capacity.heap_figure, the guards'
@@ -3361,9 +3373,10 @@ def _binom_admit(n, k):
     a, b = (n, 1) if isinstance(n, int) else (n.numerator, n.denominator)
     kb = k.bit_length()
     need = 3 * k * (abs(a).bit_length() + 2 * b.bit_length() + kb + 1) // 8
-    import _capacity, _memguard
+    import _capacity
     limit = _capacity.heap_figure() // 4
     if need > limit:
+        import _memguard
         raise _memguard.memory_guard("binomial(%s, %d) (its product of %d factors)" % (n, k, k), need, limit, "one binomial coefficient")
 
 
