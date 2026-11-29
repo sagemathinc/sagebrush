@@ -292,6 +292,9 @@ pub fn rref_mod(m: Vec<Vec<u64>>, p: u64) -> (Vec<Vec<u64>>, Vec<usize>) {
         if r == a.len() {
             break;
         }
+        // (one elimination step is rows x cols work: a Stop check each, on
+        // the calling thread, EN11d S1)
+        sagebrush_interrupt::check();
         let Some(i) = (r..a.len()).find(|&i| a[i][c] != 0) else { continue };
         a.swap(r, i);
         // Scale the pivot row to 1; it is zero left of column c.
