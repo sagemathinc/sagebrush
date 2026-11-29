@@ -721,6 +721,33 @@ fn cadd(a: C, b: C) -> C {
 fn csub(a: C, b: C) -> C {
     (a.0 - b.0, a.1 - b.1)
 }
+// 1/z without overflow or underflow of |z|^2
+fn crecip(z: C) -> C {
+    if z.0.abs() >= z.1.abs() {
+        let r = z.1 / z.0;
+        let d = 1.0 + r * r;
+        ((1.0 / z.0) / d, -(r / z.0) / d)
+    } else {
+        let r = z.0 / z.1;
+        let d = 1.0 + r * r;
+        ((r / z.1) / d, -(1.0 / z.1) / d)
+    }
+}
+// |z| past which the inverse functions take their leading asymptotic terms:
+// asinh z = ln(2z) + O(z^-2) (for re z >= 0), acosh z = ln(2z) + O(z^-2),
+// atanh z = 1/z + sign(im z) i pi/2 + O(z^-3); the next terms are below a
+// double's precision there, and the general forms overflow near the top of
+// the double range
+const HUGE: f64 = 1e100;
+fn huge(z: C) -> bool {
+    z.0.abs() > HUGE || z.1.abs() > HUGE
+}
+// ln(2z), its parts kept apart so that 2z can't overflow
+fn cln2z(z: C) -> C {
+    let l = clog(z);
+    (l.0 + std::f64::consts::LN_2, l.1)
+}
+
 // asin z = -i log(i z + sqrt(1 - z^2)) on the real axis (its cut values are
 // Sage's there); off it, Kahan's form (Branch cuts for complex elementary
 // functions, 1987) of the same principal branch, which neither squares z nor
@@ -735,6 +762,10 @@ fn casin(z: C) -> C {
         }
         let w = clog(cadd(cmul(I, z), csqrt(csub(ONE, cmul(z, z)))));
         return cmul((0.0, -1.0), w);
+    }
+    if huge(z) {
+        let w = casinh((-z.1, z.0));
+        return (w.1, -w.0);
     }
     let (a, b) = (csqrt(csub(ONE, z)), csqrt(cadd(ONE, z)));
     (z.0.atan2(a.0 * b.0 - a.1 * b.1), (a.0 * b.1 - a.1 * b.0).asinh())
@@ -751,11 +782,17 @@ fn cacos(z: C) -> C {
         }
         return csub((std::f64::consts::FRAC_PI_2, 0.0), casin(z));
     }
+    if huge(z) {
+        return csub((std::f64::consts::FRAC_PI_2, 0.0), casin(z));
+    }
     let (a, b) = (csqrt(csub(ONE, z)), csqrt(cadd(ONE, z)));
     (2.0 * a.0.atan2(b.0), (b.0 * a.1 - b.1 * a.0).asinh())
 }
 // acosh z = log(z + sqrt(z + 1) sqrt(z - 1)), Kahan's form (off the real axis)
 fn cacosh(z: C) -> C {
+    if huge(z) {
+        return cln2z(z);
+    }
     let (a, b) = (csqrt(csub(z, ONE)), csqrt(cadd(z, ONE)));
     ((a.0 * b.0 + a.1 * b.1).asinh(), 2.0 * a.1.atan2(b.0))
 }
@@ -770,6 +807,14 @@ fn casinh(z: C) -> C {
         }
         return ((y.abs()).acosh().copysign(y), std::f64::consts::FRAC_PI_2.copysign(y));
     }
+    if huge(z) {
+        // (asinh is odd: ln(2z) on the right half-plane)
+        if z.0 > 0.0 {
+            return cln2z(z);
+        }
+        let w = cln2z((-z.0, -z.1));
+        return (-w.0, -w.1);
+    }
     let w = casin((-z.1, z.0));
     (w.1, -w.0)
 }
@@ -780,6 +825,12 @@ fn casinh(z: C) -> C {
 // (near +-1, where the quotient rounds to -1 or blows up)
 fn catanh(z: C) -> C {
     let (x, y) = z;
+    if x.abs() > 1e10 || y.abs() > 1e10 {
+        // (1/z + sign(y) i pi/2: the O(z^-3) rest is below precision here, and
+        // 2y and |1 - z|^2 below would overflow near the top of the range)
+        let r = crecip(z);
+        return (r.0, std::f64::consts::FRAC_PI_2.copysign(y) + r.1);
+    }
     let d = (1.0 - x) * (1.0 - x) + y * y;
     let q = 4.0 * x / d;
     let re = if q.abs() <= 0.5 { q.ln_1p() / 4.0 } else { ((1.0 + x).hypot(y).ln() - (1.0 - x).hypot(y).ln()) / 2.0 };

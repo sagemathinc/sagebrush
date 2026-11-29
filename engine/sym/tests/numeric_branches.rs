@@ -64,6 +64,15 @@ fn complex_arguments_far_from_one_in_size_keep_finite_values() {
     close("arccos(-10^8)", (3.1415926535897931, -19.113827924512311));
     close("arcsin(10^300)", (1.5707963267948966, -691.46867507877365));
     close("log(17*10^307+17*10^307*I)", (710.07341048350821, 0.78539816339744831));
+    // the inverses near the top of the double range (their general forms
+    // overflow there): leading asymptotic terms
+    close("arcsinh(17*10^307+17*10^307*I)", (710.76655766406816, 0.78539816339744831));
+    close("arcsin(17*10^307+17*10^307*I)", (0.78539816339744831, 710.76655766406816));
+    close("arccosh(-17*10^307+17*10^307*I)", (710.76655766406816, 2.3561944901923448));
+    close("arctanh(10^308+I*10^308)", (5e-309, 1.5707963267948966));
+    // (a real part far below the imaginary one, on its own scale)
+    let x = n("arctanh(10^200+I)").0;
+    assert!((x / 1e-200 - 1.0).abs() < 1e-14, "{x:e}");
     // the same kernels just off the cuts (Sage 10.10)
     close("arcsin(2+I/1000)", (1.5702189766219321, 1.3169580893748476));
     close("arccos(2+I/1000)", (0.00057735017296462138, -1.3169580893748476));
