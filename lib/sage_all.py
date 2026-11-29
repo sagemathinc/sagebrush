@@ -130,7 +130,7 @@ def show(obj, *more, **options):
 
 _RICH_DISPLAY = ("_repr_svg_", "_repr_png_", "_repr_html_", "_repr_mimebundle_", "_ipython_display_")
 from _sage_poly import ZZ, QQ, PolynomialRing, polygen, Polynomial as _Polynomial
-from _sage_real import RealField, ComplexField, RealIntervalField, RIF
+from _sage_real import RealField, ComplexField, ComplexNumber, RealIntervalField, RIF
 true, false = True, False
 
 
@@ -455,8 +455,8 @@ def random_matrix(base, nrows, ncols=None, **kwds):
         return _sage_ffmat.random_matrix(base, nrows, ncols)
     import _sage_matrix
     return _sage_matrix.random_matrix(base, nrows, ncols, **kwds)
-from _sage_matrix import (matrix, MatrixSpace, identity_matrix, zero_matrix, diagonal_matrix, CC, ComplexNumber,
-                          vector, block_matrix, block_diagonal_matrix, column_matrix, kernel)
+from _sage_matrix import (matrix, MatrixSpace, identity_matrix, zero_matrix, diagonal_matrix, CC, vector,
+                          block_matrix, block_diagonal_matrix, column_matrix, kernel)
 Matrix = matrix
 
 

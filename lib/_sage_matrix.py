@@ -4316,67 +4316,17 @@ class ComplexNumber(complex):
         1.00000000000000 + 2.00000000000000*I
         sage: z * z, z.abs(), z.real(), z.imag()
         (-3.00000000000000 + 4.00000000000000*I, 2.23606797749979, 1.00000000000000, 2.00000000000000)
-
-    Called as Sage's ComplexNumber(real, imag), which the preparser makes of an imaginary literal (2j is
-    ComplexNumber(0, '2')): the precision is min_prec bits (53 by default), or more for a part given as a string, as
-    many bits as its length in decimal digits holds, floor(length * log2(10)), as Sage's::
-
-        sage: ComplexNumber(0, '2'), ComplexNumber(1, 2), 2j, 1.5j + 1/2
-        (2.00000000000000*I, 1.00000000000000 + 2.00000000000000*I, 2.00000000000000*I, 0.500000000000000 + 1.50000000000000*I)
-        sage: z = 1.0000000000000000000000000001j; z, z.parent()
-        (1.0000000000000000000000000001*I, Complex Field with 99 bits of precision)
-        sage: (2j).norm(), 2jr
-        (4.00000000000000, 2j)
-        sage: ComplexNumber(1, 2, min_prec=100).parent(), ComplexNumber(0, '2', min_prec=20).parent()
-        (Complex Field with 100 bits of precision, Complex Field with 20 bits of precision)
-        sage: ComplexNumber(0, '1.' + '0'*787).prec()
-        2621
-        sage: ComplexNumber(QQ(2), QQ(3)), ComplexNumber(RealField(100)(1)/3, 0).parent()
-        (2.00000000000000 + 3.00000000000000*I, Complex Field with 102 bits of precision)
-        sage: ComplexNumber(QQ(1)/3, QQ(2)/7)
-        Traceback (most recent call last):
-        ...
-        TypeError: unable to coerce to a ComplexNumber: <class 'str'>
-        sage: 1e400j  # sagebrush only (Sage: 1.00000000000000e400*I)
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: CC(1.00000000000000e400): complex numbers beyond the range of doubles are not available in sagebrush yet
-        sage: 1e-400j  # sagebrush only (Sage: 1.00000000000000e-400*I)
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: CC(1.00000000000000e-400): complex numbers beyond the range of doubles are not available in sagebrush yet
-        sage: 1e-400j == 0  # sagebrush only (Sage: False)
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: CC(1.00000000000000e-400): complex numbers beyond the range of doubles are not available in sagebrush yet
-        sage: 1e-320j  # sagebrush only (Sage: 1.00000000000000e-320*I; a subnormal double has fewer bits)
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: CC(1.00000000000000e-320): complex numbers beyond the range of doubles are not available in sagebrush yet
-        sage: CC('1e-320')  # sagebrush only (Sage: 1.00000000000000e-320)
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: CC('1e-320'): complex numbers beyond the range of doubles are not available in sagebrush yet
-        sage: 1.5e-30j, 1e-300j == 0
-        (1.50000000000000e-30*I, False)
     """
 
-    def __new__(cls, real=0, imag=None, min_prec=53):
-        sage = lambda x: x is not None and not isinstance(x, (int, float, complex, str))
-        if not any(isinstance(x, str) or sage(x) for x in (real, imag)) and min_prec == 53:
-            return complex.__new__(cls, real) if imag is None else complex.__new__(cls, real, imag)
-        import _sage_real
-        # (a Sage number is read through its printed form, as Sage reads it: QQ(1)/3 prints 1/3, which is no real
-        # number, so ComplexNumber(1/3, 0) is refused, in Sage's words, while ZZ(2), QQ(2) and RR(1.5) are read)
-        real, imag = [str(x) if sage(x) else x for x in (real, imag)]
-        for x in (real, imag):
-            if isinstance(x, str) and not _REAL_TEXT.match(x.strip()):
-                raise TypeError("unable to coerce to a ComplexNumber: <class 'str'>")
-        # (a string of n characters: the largest b with 2^b <= 10^n, exactly)
-        prec = max([int(min_prec)] + [(10 ** len(x)).bit_length() - 1 for x in (real, imag) if isinstance(x, str)])
-        R = _sage_real.RealField(prec)
-        part = lambda x: R(x.replace("_", "")) if isinstance(x, str) else R(x)
-        return _sage_real.ComplexField(prec)(part(real), part(0 if imag is None else imag))
+    def prec(self):
+        """The precision, in bits: 53, as for every element of CC.
+
+        EXAMPLES::
+
+            sage: CC(1, 2).prec(), ComplexNumber(0, '2').prec()
+            (53, 53)
+        """
+        return 53
 
     def norm(self):
         """The norm, real^2 + imag^2, as Sage's: three roundings to 53 bits (each square, then their sum), in RR,
@@ -4719,9 +4669,6 @@ CC = ComplexField_()
 
 
 _MIN_NORMAL = 2.2250738585072014e-308
-# (a real number as text, as ComplexNumber reads its parts: digits with an optional point, exponent and separators;
-# or an infinity or NaN as RR prints them)
-_REAL_TEXT = __import__("re").compile(r"^[+-]?(?:(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d+)?|infinity|inf|NaN|nan)$")
 
 
 def _beyond_doubles(x):

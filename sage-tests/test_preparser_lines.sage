@@ -72,6 +72,20 @@ try:
     ComplexNumber(QQ(1)/3, QQ(2)/7, min_prec=100)
 except TypeError as e:
     print("TypeError:", e)
+for x in [0.1r, 0.30000000000000004r, 1r, RR(1.5), RealField(100)(1)/3, int(10)**30, 1e300r]:
+    for p in [20, 53, 100]:
+        z = ComplexNumber(x, 0, min_prec=p); w = ComplexNumber(0, x, min_prec=p)
+        print(p, z.prec(), z.real().exact_rational() % 1000003, w.imag().exact_rational() % 1000003, ComplexNumber(x).prec())
+for t in ['1e1_0', 'NAN', 'nan', 'Inf', '+Infinity', '-Infinity', '+infinity', '1@2', ' 1.5 ', '\t2', '1_0', '-.5e-3', '1.5e+3', '0x10', 'abc', '', '1e', '.', 'infinity']:
+    try:
+        print(repr(t), ComplexNumber(0, t).imag(), ComplexNumber(0, t, min_prec=100).imag())
+    except (TypeError, ValueError) as e:
+        print(repr(t), type(e).__name__, e)
+for parts in [(CC(1, 2),), (complex(1, 2),), (True, False), (None,)]:
+    try:
+        print(ComplexNumber(*parts))
+    except TypeError as e:
+        print("TypeError:", e)
 print(CC(3, 4).norm(), CC(1e154, 1e153).norm(), CC(0.1, 0.2).norm(), (1.5j).norm(), CC(-2, 0).norm(), CC(0).norm())
 print([CC(a, b).norm().exact_rational() for a, b in [(0.1, 0.2), (0.3, 0.6), (0.1, 0.9), (2.3, 5.1)]])
 print(CC(10^200).norm(), CC(1/10^200).norm(), CC(1e-160).norm(), CC(1e154, 1e154).norm(), CC(1e-155, 3e-155).norm())

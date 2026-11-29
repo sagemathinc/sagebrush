@@ -21,7 +21,7 @@ NAMES = {
     'CartanType': '_sage_lie',
     'Combinations': '_sage_combinat',
     'ComplexField': '_sage_real',
-    'ComplexNumber': '_sage_matrix',
+    'ComplexNumber': '_sage_real',
     'Compositions': '_sage_combinat',
     'CuspForms': '_sage_modular',
     'CyclicPermutationGroup': 'sage_permgroup',
@@ -295,6 +295,7 @@ DEPS = {
 
 # public name -> the winning module, for names more than one Sage-layer module defines
 OVERRIDES = {
+    'ComplexNumber': '_sage_real',
     'MatrixSpace': '_sage_matrix',
     'ceil': '_sage_expr',
     'floor': '_sage_expr',
