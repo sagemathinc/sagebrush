@@ -1776,10 +1776,6 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   // fmax), so not given here exactly; Math.max and Math.min's)
   fmax: { f: (x, y) => (x !== x ? y : y !== y ? x : Math.max(x, y)), c: cmaxmin(true, true) },
   fmin: { f: (x, y) => (x !== x ? y : y !== y ? x : Math.min(x, y)), c: cmaxmin(false, true) },
-  // (fmax.reduce and fmin.reduce's step: the accumulator kept on equality, so of equal zeros the first, as NumPy's
-  // reduction; not public ufuncs)
-  fmax_reduce: { f: (x, y) => (x !== x ? y : y !== y ? x : y > x ? y : x), c: cmaxmin(true, true) },
-  fmin_reduce: { f: (x, y) => (x !== x ? y : y !== y ? x : y < x ? y : x), c: cmaxmin(false, true) },
   arctan2: { f: CR.atan2, out: "float" },
   hypot: { f: CR.hypot, out: "float" },
   copysign: { f: (x, y) => withSign(x, signBit(y)), out: "float" },
@@ -2042,15 +2038,31 @@ function ipowIn(dt: DType): Bin {
 // A 0-d operand as float32 (its value rounded to the float32 nearest)
 function asType32(x: NDArray): NDArray {
   const r = empty([], D.float32);
-  r.data[0] = Math.fround(Number(x.data[x.offset]));
+  const v = Number(x.data[x.offset]);
+  r.data[0] = Math.fround(v);
+  if (isFinN(v) && !isFinN(r.data[0])) castOverflow();
   return r;
+}
+// (a finite value past float32's range cast to it: NumPy's "overflow encountered in cast", under np.errstate's
+// 'over' mode)
+function castOverflow(): void {
+  const scalar = fpScalar;
+  fpScalar = false;
+  try {
+    fpFlags = FPE_OVERFLOW;
+    fpReport("cast");
+  } finally {
+    fpScalar = scalar;
+  }
 }
 
 // A 0-d operand as complex64 (each part rounded to the float32 nearest)
 function asComplex64(x: NDArray): NDArray {
   const r = empty([], D.complex64);
-  r.data[0] = Math.fround(Number(x.data[x.dt.cplx ? 2 * x.offset : x.offset]));
-  r.data[1] = x.dt.cplx ? Math.fround(Number(x.data[2 * x.offset + 1])) : 0;
+  const re = Number(x.data[x.dt.cplx ? 2 * x.offset : x.offset]), im = x.dt.cplx ? Number(x.data[2 * x.offset + 1]) : 0;
+  r.data[0] = Math.fround(re);
+  r.data[1] = Math.fround(im);
+  if ((isFinN(re) && !isFinN(r.data[0])) || (isFinN(im) && !isFinN(r.data[1]))) castOverflow();
   return r;
 }
 function operand(x: any): { arr: NDArray; weak: Weak | null } {
@@ -2207,7 +2219,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   // (a float ufunc of an integer array and a Python int (true_divide's float64 loop ...): the int converted to the
   // loop's float type, as NumPy's resolver takes it, with no integer range check: np.uint8(1) / -1 is -1.0)
   const floatOut = spec.out === "float" && (ct.isInt || ct.kind === "b");
-  for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && w.big !== undefined && !Number.isFinite(w.v) && (ct.kind === "f" || floatOut)) raise(T.OverflowError, "int too large to convert to float");
+  for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && w.big !== undefined && !Number.isFinite(w.v) && (ct.kind === "f" || ct.kind === "c" || floatOut)) raise(T.OverflowError, "int too large to convert to float");
   for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && ct.isInt && !floatOut) checkWeak(ct, w);
   if (spec.out === "float" && (ct.kind === "b" || ct.isInt)) ct = floatLoop(op, A, B, ct);
   if (op === "power" && ct.kind === "b") ct = D.int8;
@@ -3086,8 +3098,10 @@ function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, r
 // the complex array, pairwiseCplx)
 // (cast: the operand converted on the way, a real array into a complex dtype: NumPy's buffered loop, 8192 elements a
 // time, each converted as read)
-function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first = false, mask: NDArray | null = null, part = false, cast = false): any {
+function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first = false, mask: NDArray | null = null, part = false, cast = false, initial: bigint | null = null): any {
   const rt = dtype !== null ? toDtype(dtype) : sumType(a.dt);
+  // (integers and bools in an integer dtype: exactly, wideSum)
+  if (rt.isInt && (a.dt.isInt || a.dt.kind === "b")) return finish(wideSum(a, axesArg(axis, a.ndim), keepdims, rt, mask, initial), axis, keepdims);
   const axs = axesArg(axis, a.ndim);
   const outN = axs === null ? 1 : prod(a.shape.filter((_, i) => !axs.includes(i)));
   if (a.dt.cplx && !rt.cplx && !part) {
@@ -3145,16 +3159,15 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
     return finish(r, axis, keepdims);
   }
   if (rt === D.float32) return finish(reduceAxes(src, axesArg(axis, a.ndim), keepdims, rt, init, (x, y) => f32(x + y), part ? pairwiseCplx32 : pairwise32, first), axis, keepdims);
-  // (int64 and uint64: exactly, wideSum)
-  if (isWide(rt) && !src.dt.cplx && src.dt.kind !== "f") return finish(wideSum(src, axesArg(axis, a.ndim), keepdims, rt), axis, keepdims);
   const add = isWide(rt) ? wideAdd(rt) : (x: number, y: number) => x + y;
   return finish(reduceAxes(src, axesArg(axis, a.ndim), keepdims, rt, init, add, rt.kind === "f" ? (part ? pairwiseCplx : pairwise) : undefined, first), axis, keepdims);
 }
-// An integer sum in int64 or uint64 (of integer or bool elements): modulo 2**64, as NumPy's, which no order of
-// adding changes; in doubles while the partial sums are safe integers, past that in BigInt, so a partial sum
-// beyond 2**53 is never rounded; the result as Sagebrush's int64 arrays hold it, or refused where a double cannot
-// hold it exactly
-function wideSum(a: NDArray, axes: number[] | null, keepdims: boolean, rt: DType): NDArray {
+// An integer sum (of integer or bool elements, in an integer dtype): modulo 2**bits, as NumPy's, which no order of
+// adding changes (each element's cast to the dtype is congruent too); in doubles while the partial sums are safe
+// integers, past that in BigInt, so a partial sum beyond 2**53 is never rounded; from init (initial=, an integer
+// in the dtype's range), over the elements mask keeps (where=, the mask in a's shape); an int64 or uint64 result as
+// Sagebrush's arrays hold it, or refused where a double cannot hold it exactly
+function wideSum(a: NDArray, axes: number[] | null, keepdims: boolean, rt: DType, mask: NDArray | null = null, init: bigint | null = null): NDArray {
   const nd = a.ndim;
   const ax = axes === null ? a.shape.map((_, i) => i) : [...new Set(axes.map((x) => normAxis(x, nd)))];
   const keep = a.shape.map((_, i) => i).filter((i) => !ax.includes(i));
@@ -3163,11 +3176,12 @@ function wideSum(a: NDArray, axes: number[] | null, keepdims: boolean, rt: DType
   const out = empty(outShape, rt);
   const red = ax.slice().sort((x, y) => x - y);
   const rshape = red.map((i) => a.shape[i]), rstr = red.map((i) => a.strides[i]), kstr = keep.map((i) => a.strides[i]);
-  const d = a.data, od = out.data;
-  loop1(outShape, kstr, a.offset, (base, k) => {
-    let acc = 0, big: bigint | null = null;
-    loop1(rshape, rstr, base, (p) => {
-      const x = d[p];
+  const d = a.data, od = out.data, wide = isWide(rt), bits = BigInt(rt.itemsize * 8);
+  const md = mask?.data, mkstr = mask ? keep.map((i) => mask.strides[i]) : [], mrstr = mask ? red.map((i) => mask.strides[i]) : [];
+  const init0 = init === null ? 0 : Number.isSafeInteger(Number(init)) && BigInt(Number(init)) === init ? Number(init) : null;
+  const one = (base: number, mbase: number, k: number) => {
+    let acc = init0 ?? 0, big: bigint | null = init0 === null ? init : null;
+    const add = (x: number) => {
       if (big === null) {
         const r = acc + x;
         if (Number.isSafeInteger(r)) {
@@ -3177,9 +3191,16 @@ function wideSum(a: NDArray, axes: number[] | null, keepdims: boolean, rt: DType
         big = BigInt(acc);
       }
       big += BigInt(x);
-    });
-    od[k] = big === null ? acc + 0 : (exact64(rt, big) ?? wideRefuse(rt));
-  });
+    };
+    if (mask) loop2(rshape, rstr, base, mrstr, mbase, (p, q) => md![q] && add(d[p]));
+    else loop1(rshape, rstr, base, (p) => add(d[p]));
+    if (big === null && wide && rt.kind === "u" && acc < 0) big = BigInt(acc);
+    if (big === null) od[k] = acc + 0; // (a narrower dtype's store wraps the exact sum)
+    else if (wide) od[k] = exact64(rt, big) ?? wideRefuse(rt);
+    else od[k] = Number(rt.kind === "u" ? BigInt.asUintN(Number(bits), big) : BigInt.asIntN(Number(bits), big));
+  };
+  if (mask) loop2(outShape, kstr, a.offset, mkstr, mask.offset, (base, mbase, k) => one(base, mbase, k));
+  else loop1(outShape, kstr, a.offset, (base, k) => one(base, 0, k));
   return keepdims ? reshape(out, a.shape.map((n, i) => (ax.includes(i) ? 1 : n))) : out;
 }
 // The product of a complex array (or of one into a complex dtype) over the
@@ -3704,7 +3725,8 @@ function matmul(x: any, y: any): any {
   // (an integer product whose every product and partial sum is exact in a double (max|a| max|b| k <= 2**53, so in
   // any order of summing): the float paths below, the stores wrapping each exact sum to the dtype; else the exact
   // integer paths next)
-  const exactInDouble = ct.isInt && maxAbs(A) * maxAbs(B) * m <= 2 ** 53;
+  // (the bound itself computed in doubles, so with room for its own rounding: 2**52)
+  const exactInDouble = ct.isInt && maxAbs(A) * maxAbs(B) * m <= 2 ** 52;
   // (int64 and uint64: modulo 2**64 as NumPy's, in doubles while every product and partial sum is a safe integer,
   // past that in BigInt, so nothing is rounded; the result as an int64 array holds it, or refused)
   if (isWide(ct) && !exactInDouble) {
@@ -6204,7 +6226,9 @@ newBuiltinModule("_numpy", (m) => {
         if (ct.kind === "f") {
           const rt = spec.out === "bool" ? D.bool : ct;
           const f = spec.f;
-          // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest)
+          // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest, one
+          // past float32's range NumPy's overflow in cast)
+          if (ct === D.float32) for (const w of [wa, wb]) if (isFinN(w.v) && !isFinN(Math.fround(w.v))) castOverflow();
           const v = ct === D.float32 ? castNum(rt, f(Math.fround(wa.v), Math.fround(wb.v))) : castNum(rt, f(wa.v, wb.v));
           return pyScalarOf(rt, [v], 0);
         }
@@ -6219,7 +6243,9 @@ newBuiltinModule("_numpy", (m) => {
     }
     return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
   });
-  fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null) => sum(asarray(a), opt(axis), !!keepdims, opt(dtype), !!first, opt(mask) === null ? null : asarray(mask)));
+  // (init: initial=, an int the caller has checked is in the integer result dtype's range, added exactly)
+  fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, init: any = null) =>
+    sum(asarray(a), opt(axis), !!keepdims, opt(dtype), !!first, opt(mask) === null ? null : asarray(mask), false, false, opt(init) === null ? null : BigInt(Obj.unbox(init))));
   // sum((a - m)**2) over a whole C-contiguous float64 array, or None
   fn("sqdev_sum", (x: any, m: any) => {
     const a = asarray(x);

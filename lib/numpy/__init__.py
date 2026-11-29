@@ -264,6 +264,8 @@ class float32(float, floating):
     __hash__ = float.__hash__
 
     def __new__(cls, v=0.0):
+        if isinstance(v, ndarray) and v.ndim == 0:
+            return asarray(v, float32)[()]  # (a 0-d array: its element, a scalar, as NumPy's)
         if isinstance(v, (list, tuple, ndarray)):
             return asarray(v, float32)
         return float.__new__(cls, _f32(v))
@@ -422,6 +424,8 @@ class complex64(complex, complexfloating):
         if imag is None:
             if type(real) is complex:
                 z = real  # (an array's element, or a Python complex)
+            elif isinstance(real, ndarray) and real.ndim == 0:
+                return asarray(real, complex64)[()]  # (a 0-d array: its element, a scalar, as NumPy's)
             elif isinstance(real, (list, tuple, ndarray)):
                 return asarray(real, complex64)
             elif real is None:
@@ -1297,16 +1301,8 @@ class ufunc:
             acc = a[0] if initial is None else self(initial, a[0])
             if a.shape[0] == 1 and isinstance(acc, ndarray):
                 acc = acc.copy()  # (a view of the input otherwise: the result is new, CORR-904-1)
-            if self._op in ("fmax", "fmin") and a.dtype.kind in "fc":
-                # (NumPy's reduction keeps its accumulator on equality: of 0.0 and -0.0 the first, whatever fmax's
-                # elementwise loop gives)
-                for i in range(1, a.shape[0]):
-                    acc = _np.binary(self._op + "_reduce", acc, a[i])
-                    if isinstance(acc, ndarray) and acc.ndim == 0:
-                        acc = acc[()]
-            else:
-                for i in range(1, a.shape[0]):
-                    acc = self(acc, a[i])
+            for i in range(1, a.shape[0]):
+                acc = self(acc, a[i])
         if keepdims:
             acc = asarray(acc).reshape((1,) * nd) if a.ndim == 1 else expand_dims(acc, axis)
         return acc
@@ -1803,9 +1799,18 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
         _no_identity(a, axis, where, "add")
     # (where=: the runtime's masked sum, #2088: each run of kept elements summed as NumPy's masked loop sums it)
     m = None if where is True else _where_mask(a, where, axis)
+    # (an integer sum's initial, an int in its dtype's range: added exactly by the runtime, as the sum's start)
+    init = None
+    if isinstance(initial, float) and _math.isfinite(initial) and a.dtype.kind in "biu" and (dtype is None or _np_dtype(dtype).kind in "iu"):
+        initial = int(initial)  # (cast to the integer dtype, as NumPy casts initial: truncated)
+    if isinstance(initial, int) and a.dtype.kind in "biu":
+        rt = _np_dtype(dtype) if dtype is not None else _np_dtype("u8" if a.dtype.kind == "u" else "i8")
+        bits = 8 * rt.itemsize
+        if (rt.kind == "i" and -(1 << (bits - 1)) <= initial < (1 << (bits - 1))) or (rt.kind == "u" and 0 <= initial < (1 << bits)):
+            init = int(initial)
     # (without an identity, each sum starts from its first element, as NumPy's)
-    r = _np.sum(a, axis, keepdims, dtype, initial is None, m)
-    if initial is not None and initial is not _NoValue:
+    r = _np.sum(a, axis, keepdims, dtype, initial is None, m, init)
+    if initial is not None and initial is not _NoValue and init is None:
         r = r + initial
     return _out(r, out, "reduce")
 
@@ -2136,12 +2141,20 @@ def _truth(a):
 
 def all(a, axis=None, out=None, keepdims=False, *, where=True):
     a = asarray(a)
-    return _out(_np.all(_truth(a) if a.dtype.kind in "US" else a, axis, keepdims), out, "reduce")
+    t = _truth(a) if a.dtype.kind in "US" else a
+    if where is not True:
+        # (where=: a masked-out element counts as True, all's identity)
+        t = logical_or(t.astype(bool) if t.dtype != bool_ else t, ~_where_mask(a, where, axis))
+    return _out(_np.all(t, axis, keepdims), out, "reduce")
 
 
 def any(a, axis=None, out=None, keepdims=False, *, where=True):
     a = asarray(a)
-    return _out(_np.any(_truth(a) if a.dtype.kind in "US" else a, axis, keepdims), out, "reduce")
+    t = _truth(a) if a.dtype.kind in "US" else a
+    if where is not True:
+        # (where=: a masked-out element counts as False, any's identity)
+        t = logical_and(t.astype(bool) if t.dtype != bool_ else t, _where_mask(a, where, axis))
+    return _out(_np.any(t, axis, keepdims), out, "reduce")
 
 
 def cumsum(a, axis=None, dtype=None, out=None):
@@ -3208,6 +3221,8 @@ def where(condition, x=None, y=None):
 
 def nonzero(a):
     a = asarray(a)
+    if a.ndim == 0:
+        raise ValueError("Calling nonzero on 0d arrays is not allowed. Use np.atleast_1d(scalar).nonzero() instead.")
     return _np.nonzero(_truth(a) if a.dtype.kind in "US" else a)
 
 
@@ -3216,6 +3231,10 @@ def flatnonzero(a):
 
 
 def argwhere(a):
+    a = asarray(a)
+    if a.ndim == 0:
+        # (NumPy's: a 0-d array as a 1-d one of one element, its one index column dropped)
+        return zeros((1 if _truth(atleast_1d(a))[0] else 0, 0), int64)
     nz = nonzero(a)
     return stack(nz, axis=1) if nz else zeros((0, 0), int64)
 
@@ -3751,6 +3770,10 @@ def tensordot(a, b, axes=2):
 
 def einsum(subscripts, *operands, optimize=False):
     ops = [asarray(o) for o in operands]
+    # (every operand in the result's dtype first, as NumPy's einsum computes: int8 * int8 * int32 in int32)
+    if len(ops) > 1:
+        rdt = result_type(*ops)
+        ops = [o if o.dtype == rdt else o.astype(rdt) for o in ops]
     subscripts = subscripts.replace(" ", "")
     if "->" in subscripts:
         ins, out = subscripts.split("->")
@@ -4301,11 +4324,11 @@ def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe', 'same_value' (got %r)"
                          % (casting,))
     src = self.dtype
-    if casting in ("unsafe", "same_value") or src.kind not in "biufc":
+    if casting == "unsafe" or (casting == "same_value" and src.kind in "biufc" and _np_dtype(dtype).kind in "biufc"):
         dt = None
     else:
         dt = _np_dtype(dtype)
-        if dt.kind in "biufc" and not _can_cast_rule(src, dt, casting):
+        if not _can_astype(src, dt, casting):
             raise TypeError("Cannot cast array data from %r to %r according to the rule %r" % (src, dt, casting))
     if not copy:
         dt = _np_dtype(dtype) if dt is None else dt
@@ -4319,20 +4342,54 @@ def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
     return _np.astype(self, dtype)
 
 
+# (the characters a number's text takes at most, by dtype: NumPy's safe cast to a string dtype needs that many)
+_STR_LEN = {"b": 5, "i1": 4, "u1": 3, "i2": 6, "u2": 5, "i4": 11, "u4": 10, "i8": 21, "u8": 20, "f4": 32, "f8": 32,
+            "c8": 64, "c16": 64}
+
+
+def _can_astype(src, dt, casting):
+    """astype's casting rule (not 'unsafe'), as NumPy's can_cast, for numeric, string (U) and object dtypes: a string
+    dtype is cast to or from under 'same_value' never, under 'safe' only from a shorter one or a number whose text
+    fits, under 'same_kind' from any string or number; never to a number"""
+    if casting in ("no", "equiv"):
+        return src == dt
+    if src.kind in "biufc" and dt.kind in "biufc":
+        return _can_cast_rule(src, dt, casting)
+    if casting == "same_value":
+        return False
+    if src == dt or dt.kind == "O":
+        return True
+    if dt.kind == "U" and src.kind in "Ubiufc":
+        if casting == "same_kind" or dt.itemsize == 0:
+            return True
+        n = src.itemsize // 4 if src.kind == "U" else _STR_LEN["b" if src.kind == "b" else src.kind.replace("b", "i") + str(src.itemsize)]
+        return dt.itemsize // 4 >= n
+    return False
+
+
 def _cast_same_value(a, src, dt):
-    import warnings
-    with warnings.catch_warnings():
-        # (the conversion's own 'invalid value' warning: NumPy's same_value cast gives its ValueError instead)
-        warnings.filterwarnings("ignore", "invalid value encountered", RuntimeWarning)
+    # (the conversion's own 'invalid value' warning, or error: NumPy's same_value cast gives its ValueError instead;
+    # its other warnings, ComplexWarning, as they are)
+    _np._set_invalid_mode("ignore")
+    try:
         r = _np.astype(a, dt)
+    finally:
+        _np._set_invalid_mode(_err["invalid"])
     if src.kind == "c" and dt.kind != "c":
         if (a.imag != 0).any():
             raise ValueError("could not cast 'same_value' %s to %s%s" % (_C_NAMES[src.name], _C_NAMES[dt.name],
                                                                    ": imag is not 0" if dt.kind == "f" else ""))
         a = a.real
-    changed = r != a
-    if src.kind in "fc" and dt.kind in "fc":
-        changed &= ~(isnan(r) & isnan(a))
+    # (each part compared, a NaN equal to a NaN: (0.1+nanj) to complex64 changes its real part)
+    def differs(x, y):
+        d = x != y
+        if x.dtype.kind == "f" and y.dtype.kind == "f":
+            d &= ~(isnan(x) & isnan(y))
+        return d
+    if src.kind == "c" and dt.kind == "c":
+        changed = differs(r.real, a.real) | differs(r.imag, a.imag)
+    else:
+        changed = differs(r, a)
     if changed.any():
         raise ValueError("could not cast 'same_value' %s to %s" % (_C_NAMES[src.name], _C_NAMES[dt.name]))
     return r
@@ -4438,11 +4495,11 @@ def _m_std(self, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, whe
 
 
 def _m_all(self, axis=None, out=None, keepdims=False, *, where=True):
-    return all(self, axis, out, keepdims)
+    return all(self, axis, out, keepdims, where=where)
 
 
 def _m_any(self, axis=None, out=None, keepdims=False, *, where=True):
-    return any(self, axis, out, keepdims)
+    return any(self, axis, out, keepdims, where=where)
 
 
 def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None):

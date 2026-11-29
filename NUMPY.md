@@ -66,7 +66,7 @@ pass, and CI runs them.
   modulo $2^{32}$, and narrow integer powers square repeatedly in the dtype; an integer `matmul` whose products and
   sums all stay below $2^{53}$ in magnitude takes the float GEMM, exactly. int64 sums and matrix products are exact
   past $2^{53}$ on the way; only a result a double can't hold is refused. Of 0.0 and -0.0, `maximum` and `minimum`
-  give the second operand, as NumPy does everywhere, and `fmax.reduce` and `fmin.reduce` the first, as NumPy's.
+  give the second operand, as NumPy does everywhere.
 - **Not bit-for-bit, to rounding error only:**
   - `sinh`, `cosh`, `tanh`, `expm1`, `log10` and `cbrt`
     (`src/runtime/fdlibm.ts`). `sin`, `cos`, `tan`, `arcsin`, `arccos`,
@@ -175,10 +175,11 @@ these, not any one machine's:
   here, as does `(inf+infj) * (1+nanj)` the other way round. NumPy's reductions (`prod`), long accumulations and
   scalar math are unfused, and agree. A 2-element complex `cumprod` goes through the fused loop in NumPy, so it can
   differ in the same way. `test/numpy-b113-dispatch.test.ts` pins Sagebrush's values.
-- **fmax and fmin of 0.0 and -0.0, elementwise.** NumPy's sign depends on its vector width: the first operand in a
+- **fmax and fmin of 0.0 and -0.0, elementwise and reduced.** NumPy's sign depends on its vector width: the first operand in a
   loop's scalar tail, the second in its vector body (on AVX2, float32 arrays of 8 or more elements and float64 of
-  4 or more take the second for most elements). Sagebrush gives `Math.max`'s and `Math.min`'s (+0.0 for fmax, -0.0
-  for fmin); the reductions agree with NumPy's.
+  4 or more take the second for most elements), and so does `fmax.reduce`'s (the first of equal zeros for a short
+  array, +0.0 for `[-0.0] + [0.0] * 128`). Sagebrush gives `Math.max`'s and `Math.min`'s (+0.0 for fmax, -0.0 for
+  fmin) in both.
 - **A float cast to uint32 out of range** (NaN, -inf, below $-2^{63}$, or past $2^{32}$): NumPy's vectorized loop
   gives the elements of each 4-element block of a contiguous array other values than its scalar tail (NaN gives
   2147483648 there, 0 in the tail); Sagebrush gives every element the per-element result (see the float-to-integer

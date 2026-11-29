@@ -1,12 +1,12 @@
 # B113's dtype edge cases, as NumPy 2.5 on x86-64 Linux: 32-bit integer products modulo 2**32 (multiply, square,
 # out=, strided, dot, matmul, accumulate, at, einsum, convolve) and exact int64 dot products; narrow integer powers
 # by repeated squaring in the dtype; complex64 scalars of float32 parts; complex64 arithmetic in float32 with a weak
-# Python scalar cast first, division by Smith's method; maximum and minimum of signed zeros, fmax.reduce's; string
+# Python scalar cast first, division by Smith's method; maximum and minimum of signed zeros; string
 # truth; astype's casting= and copy=False; exact int64 sums; float ufuncs of integer arrays and Python ints; empty
 # bitwise reductions; shape checks; unique's complex NaNs and signed zeros; complex sign and isinf; single-character
 # dtype codes.
 # (Values printed by repr or float.hex, so signed zeros and last bits show; warnings as category and text.
-# Left out, as NumPy's results there depend on its build and CPU dispatch: fmax/fmin of equal zeros elementwise and
+# Left out, as NumPy's results there depend on its build and CPU dispatch: fmax/fmin of equal zeros (elementwise, and fmax.reduce's of a long array) and
 # the length-dependent SIMD casts of NaN (the vector width), and complex multiply and square where fusing their
 # products (NumPy's SIMD loop on FMA hardware) changes the result: only products the fused and unfused loops agree
 # on are here, of exact values. test/numpy-b113-dispatch.test.ts pins Sagebrush's unfused results.)
@@ -142,17 +142,16 @@ for d in ("c16", "c8"):
     show("%s add random" % d, lambda: np.add(xs, ys))
     show("%s subtract random" % d, lambda: np.subtract(xs, ys))
 
-# 5. maximum and minimum of signed zeros: the second operand; fmax.reduce and fmin.reduce: the first
+# 5. maximum and minimum of signed zeros: the second operand
 for fn in ("maximum", "minimum"):
     for d in ("f4", "f8"):
         for a, b in [(0.0, -0.0), (-0.0, 0.0)]:
             show("%s %s (%r, %r)" % (fn, d, a, b), lambda: getattr(np, fn)(A(d, [a] * 9), A(d, [b] * 9)))
             show("%s %s scalars (%r, %r)" % (fn, d, a, b), lambda: getattr(np, fn)(np.dtype(d).type(a), np.dtype(d).type(b)))
-for fn in ("maximum", "minimum", "fmax", "fmin"):
+for fn in ("maximum", "minimum"):
     for d in ("f4", "f8"):
         for x in ([0.0, -0.0], [-0.0, 0.0], [-0.0, 0.0, -0.0, 0.0], [0.0, nan, -0.0], [nan, -0.0, 0.0]):
             show("%s.reduce %s %r" % (fn, d, x), lambda: getattr(np, fn).reduce(A(d, x)))
-show("fmax.reduce axis", lambda: np.fmax.reduce(A("f8", [[0.0, -0.0], [-0.0, 0.0]]), axis=0))
 
 # 6. string truth: non-empty
 show("count_nonzero U", lambda: np.count_nonzero(A("U2", ["", "a", " ", "0"])))
@@ -248,3 +247,58 @@ show("isinf c8 scalar", lambda: np.isinf(np.complex64(1j)))
 # 14. single-character dtype codes
 for c in ("b", "h", "i", "l", "B", "H", "I", "L", "f", "d", "F", "D", "?"):
     show("dtype %r" % c, lambda: (np.dtype(c).name, np.zeros(1, c).dtype.name))
+
+# 15. review follow-ups: exact integer sums with initial= and where=, unsigned sums of negative elements, a narrow
+# dtype's sum past 2**53, einsum in the result dtype, an int64 matmul at 2**53 (one past it is refused: a double can't
+# hold it), string
+# casting rules, same_value beside a NaN, weak operands past float32's range, scalar constructors of 0-d arrays,
+# nonzero of 0-d arrays, any/all with where=
+show("sum initial exact", lambda: np.sum(A("i8", [2 ** 53, 1]), initial=-2 ** 53))
+show("sum where exact", lambda: np.sum([2 ** 53, 1, 42, -2 ** 53], where=[True, True, False, True]))
+show("sum axis initial", lambda: np.sum(A("i1", [[1, 2], [3, 4]]), axis=0, initial=5))
+show("sum axis where initial", lambda: np.sum(A("u1", [[1, 2], [3, 4]]), axis=1, where=[[True, False], [True, True]], initial=7))
+show("sum dtype i1 initial", lambda: np.sum(A("i2", [1, 2]), dtype="i1", initial=100))
+show("sum float initial", lambda: np.sum(A("i8", [1, 2]), initial=1.5))
+show("sum bool initial", lambda: np.sum(A("?", [True, True]), initial=3))
+show("sum u8 of negative", lambda: A("i8", [-4096]).sum(dtype="u8"))
+show("sum u4 of negative", lambda: A("i4", [-4096, 5]).sum(dtype="u4"))
+show("sum i1 wraps", lambda: np.sum(A("i1", [100, 100]), dtype="i1"))
+show("sum u4 past 2**53", lambda: np.sum(np.full(2 ** 21 + 2, 2 ** 32 - 1, "u4"), dtype="u4"))
+show("einsum u4 past 2**53", lambda: np.einsum("i->", np.full(2 ** 21 + 2, 2 ** 32 - 1, dtype="u4")))
+show("einsum mixed ints", lambda: np.einsum("i,i,i->", A("i1", [100]), A("i1", [100]), A("i4", [1])))
+show("einsum i1 columns", lambda: np.einsum("ij->j", A("i1", [[100, 3], [100, 4]])))
+show("mean i8 exact", lambda: np.mean(A("i8", [2 ** 53, 1, -2 ** 53])))
+show("matmul i8 at 2**53", lambda: A("i8", [[3]]) @ A("i8", [[3002399751580330]]))
+for s in ["A('U2', ['12']).astype('i8', casting='no')", "A('U3', ['123']).astype('U2', casting='safe')",
+          "A('U3', ['123']).astype('U2', casting='same_kind')", "A('U2', ['12']).astype('U3', casting='safe')",
+          "A('U2', ['ab']).astype('U2', casting='same_value')", "A('U1', ['5']).astype('i8', casting='same_value')",
+          "A('i8', [5]).astype('U21', casting='same_value')", "A('i8', [5]).astype('U21', casting='safe')",
+          "A('i8', [5]).astype('U3', casting='safe')", "A('i8', [5]).astype('U3', casting='same_kind')",
+          "A('?', [True]).astype('U5', casting='safe')", "A('?', [True]).astype('U4', casting='safe')",
+          "A('u1', [7]).astype('U3', casting='safe')", "A('f4', [7]).astype('U31', casting='safe')",
+          "A('i8', [5]).astype('U', casting='safe')", "A('U1', ['1']).astype('?', casting='same_kind')",
+          "A('U2', ['12']).astype('i8', casting='unsafe')"]:
+    show(s, lambda: eval(s))
+for v in [complex(0.1, nan), complex(nan, 0.5), complex(nan, nan), complex(0.5, nan)]:
+    show("same_value c16 -> c8 %r" % v, lambda: A("c16", [v]).astype("c8", casting="same_value"))
+show("same_value f8 nan beside change", lambda: A("f8", [nan, 0.1]).astype("f4", casting="same_value"))
+show("c8 add 2**1100", lambda: np.add(A("c8", [1 + 2j]), 2 ** 1100))
+show("c8 add 1e40", lambda: np.add(A("c8", [1 + 2j]), 1e40))
+show("c8 add complex 1e40", lambda: np.add(A("c8", [1 + 2j]), complex(1e40, 0)))
+show("f4 add 1e40", lambda: np.add(A("f4", [1]), 1e40))
+show("f4 add 2**1100", lambda: np.add(A("f4", [1]), 2 ** 1100))
+show("f4 scalar add 1e40", lambda: np.float32(1) + 1e40)
+show("f4 less 1e40", lambda: np.less(A("f4", [1]), 1e40))
+show("complex64 of 0-d", lambda: np.complex64(np.array(0.1)))
+show("complex64 of 0-d complex", lambda: np.complex64(np.array(1 + 2j)))
+show("complex64 of 1-d", lambda: np.complex64(np.array([0.1])))
+show("float32 of 0-d", lambda: np.float32(np.array(0.1)))
+for s in ["np.array('abc').nonzero()", "np.nonzero(np.array(5))", "np.array(5).nonzero()", "np.where(np.array(5))",
+          "np.argwhere(np.array(5))", "np.argwhere(np.array(0))", "np.argwhere(np.array('x'))", "np.flatnonzero(np.array(5))",
+          "np.count_nonzero(np.array('abc'))", "np.any(np.array(['x', '']), where=[False, True])",
+          "np.all(np.array(['x', '']), where=[True, False])", "np.any(np.array([['x', ''], ['', 'y']]), axis=1, where=[[False, True], [True, True]])",
+          "np.any(np.array([[1, 0], [0, 0]]), axis=0, where=[True, False])",
+          "np.all(np.array([[1, 0], [0, 0]]), axis=1, keepdims=True, where=[[True, False], [False, False]])",
+          "np.any(np.array([1.0, nan]), where=np.array([False, True]))", "np.array([0, 1]).any(where=[True, False])",
+          "np.array([0, 1]).all(where=[False, True])", "np.array(['', 'a']).any()", "np.array(['', 'a']).all()"]:
+    show(s, lambda: eval(s))
