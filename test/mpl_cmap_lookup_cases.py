@@ -3,7 +3,8 @@
 # color, not wrapped to the first); bools; floats scaled in their own dtype (float32 just below 1, 1 itself, -0.0);
 # infinities and NaN; alpha as a number or an array of the input's shape, clipped to [0, 1], NaN kept, with bytes,
 # and a wrong shape refused; for a list, a segment map, viridis and a map of no colors, then 2**63 in every
-# registered colormap.  test/mpl-oracle.json records what CPython with matplotlib prints (test/mpl_oracle_gen.py),
+# registered colormap; and a ListedColormap's colors read at its first lookup (a list or array changed before it, or
+# colors replaced, used so; not after it).  test/mpl-oracle.json records what CPython with matplotlib prints (test/mpl_oracle_gen.py),
 # which test/mpl-cmap-lookup.test.ts compares Sagebrush's with.
 import numpy as np
 import matplotlib
@@ -51,3 +52,28 @@ top = [name for name in sorted(matplotlib.colormaps)
        if not np.array_equal(matplotlib.colormaps[name](np.array([2**63], dtype=np.uint64)),
                              matplotlib.colormaps[name](np.array([1.0])))]
 print("registered colormaps", len(matplotlib.colormaps) > 150, "2**63 not their last color:", top)
+
+
+# a ListedColormap's colors read at its first lookup
+def t(c): return tuple(round(float(v), 4) for v in c)
+def a():
+    src = ['red']; m = ListedColormap(src); src[0] = 'blue'; return t(m(0))
+show("list changed", a)
+def b():
+    src = ['red', 'blue']; m = ListedColormap(src); m(0); src[0] = 'green'; return t(m(0))
+show("changed after first use", b)
+def c():
+    arr = np.array([[1.0, 0, 0, 1], [0, 0, 1, 1]]); m = ListedColormap(arr); arr[0] = (0, 1, 0, 1); return t(m(0))
+show("array changed", c)
+def d():
+    m = ListedColormap(['red', 'blue']); m.colors = ['green', 'blue']; return t(m(0))
+show("colors replaced", d)
+def e():
+    src = ['red', 'blue']; m = ListedColormap(src, N=3); src[0] = 'green'; return t(m(0)) + (m.N,)
+show("N given then changed", e)
+def f():
+    m = ListedColormap('rb'); return t(m(0)) + (m.N,)
+show("string", f)
+def g():
+    src = ['red', 'blue']; m = ListedColormap(src); src[1] = 'notacolor'; return t(m(0))
+show("bad color later", g)

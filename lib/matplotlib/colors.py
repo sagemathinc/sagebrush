@@ -155,7 +155,17 @@ class ListedColormap(Colormap):
 
     def _table(self):
         if self._rgba is None:
-            self._rgba = [to_rgba(c if isinstance(c, str) or not _iterable(c) else tuple(c)) for c in self._cs]
+            # (the colors as they are now, as matplotlib's _init reads self.colors: a list changed, or colors replaced,
+            # before the first lookup is used so; a string or colors N cycled are the list made from them)
+            if isinstance(self.colors, str):
+                # (one color string: matplotlib's to_rgba_array of it, one color, or its ValueError)
+                try:
+                    to_rgba(self.colors)
+                except ValueError:
+                    raise ValueError("%r is not a valid color value." % self.colors) from None
+            cs = self._cs if isinstance(self.colors, str) else self.colors
+            cs = cs.tolist() if hasattr(cs, "tolist") else list(cs)
+            self._rgba = [to_rgba(c if isinstance(c, str) or not _iterable(c) else tuple(c)) for c in cs]
         return self._rgba
 
     def _color(self, t):
