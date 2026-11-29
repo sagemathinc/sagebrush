@@ -174,7 +174,7 @@ class EllipticCurveTorsionSubgroup_with_category:
             sage: EllipticCurve('15a1').torsion_subgroup().gens()
             ((-2 : 3 : 1), (-1 : 0 : 1))
         """
-        return tuple(self._gens)
+        return tuple(self._element(g) for g in self._gens)
 
     def ngens(self):
         return len(self._gens)
@@ -187,7 +187,7 @@ class EllipticCurveTorsionSubgroup_with_category:
             sage: EllipticCurve('14a1').torsion_subgroup().gen(0).order()
             6
         """
-        return self._gens[i]
+        return self._element(self._gens[i])
 
     def exponent(self):
         from sage_all import Integer
@@ -230,20 +230,32 @@ class EllipticCurveTorsionSubgroup_with_category:
     def __iter__(self):
         return iter(self.points())
 
+    def _element(self, Q):
+        # (an element of this group: its parent is the group, as in Sage)
+        from _sage_modular import EllipticCurvePoint
+        return EllipticCurvePoint(self._E, Q._P, self)
+
     def __call__(self, P):
         """P as an element (a point of the curve in the group).
 
         EXAMPLES::
 
-            sage: E = EllipticCurve('14a1'); E.torsion_subgroup()(E(1, -1))
+            sage: E = EllipticCurve('14a1'); T = E.torsion_subgroup(); T(E(1, -1))
             (1 : -1 : 1)
+            sage: T(0), T(0).parent() == T
+            ((0 : 1 : 0), True)
         """
-        Q = self._E(P)
-        # (Sage 10.9 refuses the point at infinity too, and a point of
-        # infinite order, with its group wrapper's coercion message)
-        if Q.is_zero() or not Q.has_finite_order():
+        from _sage_modular import EllipticCurvePoint
+        # (a point of infinite order is refused, with the group wrapper's
+        # coercion message; the identity is an element, as in Sage 10.10,
+        # B26-F4, except that a trivial group refuses the point object E(0)
+        # while it takes the integer 0, as Sage 10.10 does)
+        if not self._gens and isinstance(P, EllipticCurvePoint):
             raise TypeError("unable to find a common ring for all elements")
-        return Q
+        Q = self._E(P)
+        if not Q.has_finite_order():
+            raise TypeError("unable to find a common ring for all elements")
+        return self._element(Q)
 
     def __eq__(self, other):
         return isinstance(other, EllipticCurveTorsionSubgroup_with_category) and other._E == self._E
