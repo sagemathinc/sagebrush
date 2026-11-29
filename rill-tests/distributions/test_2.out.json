@@ -232,7 +232,7 @@
    "id": "dist2-39",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] -Inf\n"
+   "stdout": "[1] -Inf\n[1] Inf\n[1] Inf\n        a         b \n     -Inf 0.8646647 \n"
   },
   {
    "id": "dist2-40",
@@ -245,6 +245,48 @@
    "status": 1,
    "stderr": "Error in qunif(0.5, min = factor(\"0\")) : \n  Non-numeric argument to mathematical function\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "dist2-42",
+   "status": 0,
+   "stderr": "Warning message:\nIn pexp(0.5, -Inf, log.p = TRUE) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist2-43",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(1, rate) : ‘/’ not meaningful for factors\n",
+   "stdout": " a  b \nNA NA \n"
+  },
+  {
+   "id": "dist2-44",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(1, rate) : ‘/’ not meaningful for factors\nWarning message:\nIn Ops.factor(1, rate) : ‘/’ not meaningful for factors\n",
+   "stdout": "[1] NA NA NA\n[1] NA\n"
+  },
+  {
+   "id": "dist2-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -6.05000e+307 -1.78605e+308          -Inf\n[1] -5e+15 -5e+19\n"
+  },
+  {
+   "id": "dist2-46",
+   "status": 0,
+   "stderr": "Warning message:\nIn pnorm(0.5, lower.tail = \"0x1p1024\") :\n  NAs introduced by coercion to integer range\n",
+   "stdout": "[1] 0.6914625\n"
+  },
+  {
+   "id": "dist2-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.1586553\n[1] 0.8413447\n[1] 0.2419707\n"
+  },
+  {
+   "id": "dist2-48",
+   "status": 0,
+   "stderr": "Warning message:\nIn pnorm(1, lower.tail = 0+1i) : imaginary parts discarded in coercion\n",
+   "stdout": "[1] 0.1586553\n"
   }
  ],
  "file": "rill-tests/distributions/test_2.R",

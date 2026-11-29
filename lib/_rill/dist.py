@@ -15,7 +15,7 @@ beyond its range.  The runtime's special functions
 import math
 
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import NULL, Lang, RList, RVector, sym
 from . import mem
 
 INF = float("inf")
@@ -48,6 +48,9 @@ def _number(text):
         if t.lower().lstrip("+-").startswith("0x"):
             return float.fromhex(t)
         return float(t)
+    except OverflowError:
+        # (a hexadecimal value past the doubles, 0x1p1024, is Inf, as R reads it)
+        return -INF if t.startswith("-") else INF
     except ValueError:
         return None
 
@@ -55,12 +58,18 @@ def _number(text):
 def _flag(sess, call, v, name):
     """A logical flag as R reads it: its first element as an integer, nonzero being true. A number is truncated
     (0.4 is false); a string is read as a number first; NA, NaN, NULL, a list or an empty vector is NA, which is
-    true; R's coercion warnings for a string that isn't a number and for a value past the integer range."""
+    true; R's coercion warnings for a string that isn't a number, for a complex value's discarded imaginary part
+    and for a value past the integer range."""
     if isinstance(v, RList) or v is NULL or (isinstance(v, RVector) and not v.data):
         return True
-    if not isinstance(v, RVector) or v.type == "complex":
+    if not isinstance(v, RVector):
         raise NotSupported("%s = of this kind of value" % name)
     e = v.data[0]
+    if v.type == "complex" and e is not None:
+        # (a complex flag is its real part, with R's warning when the imaginary part isn't zero)
+        if e.imag != 0:
+            sess.warn("imaginary parts discarded in coercion", call)
+        e = e.real
     if v.type == "character" and e is not None:
         e = _number(e)
         if e is None:
@@ -79,8 +88,11 @@ def _apply(sess, call, args, formals, flags, fn):
     a = dict(args)
     rate = a.get("rate")
     if isinstance(rate, RVector) and rate.attrs and "class" in rate.attrs and "factor" in rate.attrs["class"].data:
-        # (R's exponential functions divide by rate in R code, where a factor gives NA with an Ops.factor warning)
-        raise NotSupported("a factor rate")
+        # (R's exponential functions divide by rate in R code, where a factor gives Ops.factor's warning and a
+        # plain NA of the factor's length, at least 1: copied, as R 4.5.3 gives it)
+        sess.warn(chr(0x2018) + "/" + chr(0x2019) + " not meaningful for factors",
+                  Lang(sym("Ops.factor"), [(None, RVector("double", [1.0])), (None, sym("rate"))]))
+        a["rate"] = RVector("logical", [None] * max(1, len(rate.data)))
     srcs = [_numeric(a[name], call) if name in a else None for name, _ in formals]
     fl = [_flag(sess, call, a[name], name) if name in a else default for name, default in flags]
     lens = [1 if v is None else len(v.data) for v in srcs]
@@ -163,13 +175,15 @@ def _lower(x):
 
 
 def _log_lower(x):
-    """log of the standard normal's lower tail at x (-Inf where x^2 leaves the doubles)."""
-    if x < -1e154:
-        return -INF
+    """log of the standard normal's lower tail at x; -Inf only where x^2 / 2 itself leaves the doubles."""
     if x > 0:
         return math.log1p(-_lower(-x))
     if x < -2.8284271247461903:
-        return math.log(0.5 * _erfcx(-x * SQRT1_2)) - 0.5 * x * x
+        t = -x * SQRT1_2
+        # (erfcx(t) is 1 / (t sqrt(pi)) to the last bit for t past 1e8, taken as a log so it can't underflow;
+        # x^2 / 2 as (x / 2) x, which stays finite to |x| = sqrt(2) * 1.34e154)
+        lg = -math.log(t) - 0.5723649429247001 if t > 1e8 else math.log(_erfcx(t))
+        return lg - LN2 - (0.5 * x) * x
     return math.log(_lower(x))
 
 
@@ -345,8 +359,11 @@ def pexp(x, rate, lower, log_p):
     if x <= 0:
         return _logp(0.0, lower, log_p)
     if rate == -INF:
-        # (R gives -Inf, or Inf for the upper tail, here: not a probability, so refused rather than copied)
-        raise NotSupported("pexp() with rate = -Inf")
+        # (deliberately R 4.5.3's output, though not a probability: -Inf for the lower tail, NaN for its log,
+        # Inf for the upper tail and its log; the oracle is the reference, so don't "fix" it)
+        if lower:
+            return NAN if log_p else -INF
+        return INF
     u = -x / scale if scale > 0 else -INF  # (log of the upper tail; a zero scale, rate Inf, puts all mass at 0)
     if lower:
         return _log1mexp(u) if log_p else -math.expm1(u)

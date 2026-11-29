@@ -154,7 +154,28 @@ qexp(0.5, -Inf)
 dexp(1, -Inf)
 #-- dist2-39
 pexp(0.5, -Inf)
+pexp(0.5, -Inf, lower.tail = FALSE)
+pexp(0.5, -Inf, lower.tail = FALSE, log.p = TRUE)
+pexp(c(a = 0.5, b = 2), rate = c(-Inf, 1))
 #-- dist2-40
 dnorm(1, mean = factor("1"))
 #-- dist2-41
 qunif(0.5, min = factor("0"))
+#-- dist2-42
+pexp(0.5, -Inf, log.p = TRUE)
+#-- dist2-43
+dexp(c(a = 1, b = 2), rate = factor(c("1", "2")))
+#-- dist2-44
+pexp(1, rate = factor(c("1", "2", "3")))
+qexp(0.5, rate = factor(character(0)))
+#-- dist2-45
+pnorm(c(-1.1e154, -1.89e154, -1.9e154), log.p = TRUE)
+pnorm(c(-1e8, -1e10), log.p = TRUE)
+#-- dist2-46
+pnorm(0.5, lower.tail = "0x1p1024")
+#-- dist2-47
+pnorm(1, lower.tail = 0i)
+pnorm(1, lower.tail = 2+0i)
+dnorm(1, log = c(0i, 1i))
+#-- dist2-48
+pnorm(1, lower.tail = 1i)
