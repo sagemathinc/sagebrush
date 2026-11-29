@@ -749,12 +749,16 @@ const RETURNS: Record<string, [any[], string]> = {
   // (and a JSON text, as this library's IPython.display.JSON gives)
   "application/json": [[T.list, T.dict, T.str], "(<class 'list'>, <class 'dict'>)"],
 };
+// (warned through Python's warnings, as IPython warns it: its filters apply (an "error" filter raises it))
+function formatterWarning(text: string): void {
+  B.stdout.flush();
+  Obj.callObj(Obj.getattr(M.importModule("IPython.core.formatters"), "_warn"), [text]);
+  B.stderr.flush();
+}
 function returnOk(mime: string, r: any): boolean {
   const [types, said] = RETURNS[mime] ?? [[], ""];
   if (r === null || types.some((t: any) => Obj.isinstance(r, t))) return true;
-  B.stdout.flush();
-  B.stderr.write(`FormatterWarning: ${mime} formatter returned invalid type ${F.repr(Obj.typeOf(r))} (expected ${said})\n`);
-  B.stderr.flush();
+  formatterWarning(`${mime} formatter returned invalid type ${F.repr(Obj.typeOf(r))} (expected ${said})`);
   return false;
 }
 function base64(b: Uint8Array): string {
@@ -802,14 +806,11 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
   delete B.builtins.__sagebrush_note__;
   const out: Record<string, string> = {};
   const meta: Record<string, unknown> = {};
-  // (a value json can't write, or whose str() raises: that MIME type left out, its error said)
+  // (a bundle's value whose str() raises: the error goes on up and nothing is shown, as Jupyter's kernel can't send
+  //  such a bundle and stops (its JSON cleaning raising))
   const put = (mime: string, x: any) => {
-    try {
-      const s = mimeValue(x);
-      if (s !== null) out[mime] = s;
-    } catch (e) {
-      formatError(e);
-    }
+    const s = mimeValue(x);
+    if (s !== null) out[mime] = s;
   };
   const mb = formatterOf(v, "_repr_mimebundle_");
   if (mb !== null) {
@@ -823,9 +824,7 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
     if (r instanceof Obj.PyDict) {
       for (const k of O.toArray(r)) put(String(k), O.getitem(r, k));
     } else if (r !== FAILED && r !== null) {
-      B.stdout.flush();
-      B.stderr.write(`FormatterWarning: application/x-mimebundle formatter returned invalid type ${F.repr(Obj.typeOf(r))} (expected (<class 'dict'>, <class 'tuple'>))\n`);
-      B.stderr.flush();
+      formatterWarning(`application/x-mimebundle formatter returned invalid type ${F.repr(Obj.typeOf(r))} (expected (<class 'dict'>, <class 'tuple'>))`);
     }
   }
   // (text/plain first, as IPython's formatters run: a __repr__ the others depend on, or that raises (said, left out))

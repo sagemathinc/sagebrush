@@ -122,11 +122,23 @@ test("the lookup, the call's arguments, what it returns and text/plain are isola
   const five = await run(cls(`    def _repr_html_(self): return 5\n    def _repr_markdown_(self): return '**KEEP**'`));
   assert.match(five.err, /FormatterWarning: text\/html formatter returned invalid type <class 'int'>/);
   assert.deepEqual(five.shown, [{ "text/plain": "PLAIN", "text/markdown": "**KEEP**" }]);
-  // (a bundle's value whose str() raises: that type left out, said)
+  // (a bundle's value whose str() raises: the cell stops, nothing shown, as Jupyter's kernel can't send it)
   const val = await run(`class Bad:\n    def __str__(self): raise ValueError('STRINGIFY')\n` + cls(`    def _repr_mimebundle_(self, **kw): return {'text/html': Bad(), 'text/markdown': '**KEEP**'}`));
   assert.match(val.err, /ValueError: STRINGIFY/);
-  assert.equal(val.out, "CONTINUED\n");
-  assert.deepEqual(val.shown, [{ "text/markdown": "**KEEP**", "text/plain": "PLAIN" }]);
+  assert.equal(val.out, "", "the cell stopped");
+  assert.deepEqual(val.shown, []);
+  // (a FormatterWarning through warnings: recorded, ignored, or under an "error" filter raised (the cell stops))
+  const W = (filter: string) => `from IPython.display import display\nimport warnings\nclass C:\n    def __repr__(self): return 'PLAIN'\n    def _repr_html_(self): return 42\n    def _repr_markdown_(self): return '**KEEP**'\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('${filter}')\n    display(C())\nprint('CONTINUED', [x.category.__name__ for x in w])`;
+  const rec = await run(W("always"));
+  assert.equal(rec.out, "CONTINUED ['FormatterWarning']\n", "recorded");
+  assert.deepEqual(rec.shown, [{ "text/plain": "PLAIN", "text/markdown": "**KEEP**" }]);
+  const ign = await run(W("ignore"));
+  assert.equal(ign.err, "", "ignored");
+  assert.equal(ign.out, "CONTINUED []\n");
+  const err = await run(W("error"));
+  assert.match(err.err, /FormatterWarning: text\/html formatter returned invalid type <class 'int'>/);
+  assert.equal(err.out, "", "raised: the cell stopped");
+  assert.deepEqual(err.shown, []);
   // (_ipython_display_ raising: said, and the value then shown by its formatters)
   const ipd = await run(cls(`    def _ipython_display_(self): raise ValueError('IPYTHON')\n    def _repr_html_(self): return '<b>KEEP</b>'`));
   assert.match(ipd.err, /ValueError: IPYTHON/);
