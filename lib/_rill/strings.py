@@ -1,17 +1,18 @@
 """Rill's string functions (design/rill.md A3): paste, paste0, nchar, toupper,
-tolower, substr, sprintf, format and formatC, as R 4.5.3 behaves
-(rill-tests/str/).
+tolower, substr, substring, trimws, startsWith, endsWith, sprintf, format and
+formatC, as R 4.5.3 behaves (rill-tests/str/).
 
 Memory (design §8.5): each one reserves its whole peak before it builds its
 result: the result's elements, and the characters of its strings at
 CHAR_BYTES each.  Where the strings' length isn't known in advance (sprintf,
-format, formatC, substr), each string is first measured as its pieces (text,
+format, formatC, substr, substring, trimws), each string is first measured as its pieces (text,
 runs of padding, slices of strings that exist), and nothing is built until the
 reservation holds.  What isn't implemented yet is
 refused in words (NotSupported), never approximated.
 
-Names: nchar, toupper, tolower, substr, format and formatC keep x's names;
-paste and sprintf drop them (R 4.5.3).
+Names: nchar, toupper, tolower, substr, trimws, format and formatC keep x's
+names (substring too, when the result is as long as x); paste, sprintf,
+startsWith and endsWith drop them (R 4.5.3).
 """
 
 import math
@@ -35,6 +36,10 @@ def _as_chars(v, what):
         raise NotSupported("%s of this kind of value" % what)
     if v.type == "character":
         return v.data
+    from .factors import is_factor, labels_of
+    if is_factor(v):
+        # (a factor's labels, not its codes: R 4.5.3, substring(factor("abc"), 2) is "bc")
+        return labels_of(v)
     return coerce(v, "character")
 
 
@@ -43,7 +48,9 @@ def _names(v):
 
 
 def _keep_names(t, data, x):
-    nm = _names(x)
+    # (a factor's names are dropped: R 4.5.3, toupper(factor(c(a = "x"))) is "X", as as.character() gives it)
+    from .factors import is_factor
+    nm = None if is_factor(x) else _names(x)
     return RVector(t, data, {"names": nm} if nm is not None else None)
 
 
@@ -200,6 +207,9 @@ def nchar(sess, call, args):
         if _arg(args, f) is not MISSING:
             raise NotSupported("nchar(%s =)" % f)
     x = _arg(args, "x")
+    from .factors import is_factor
+    if is_factor(x):
+        raise RError("'nchar()' requires a character vector", call)
     data = _as_chars(x, "nchar()")
     with mem.reserve(len(data), "integer"):
         return _keep_names("integer", [None if s is None else len(s) for s in data], x)
@@ -246,26 +256,31 @@ toupper = _case(_upper1)
 tolower = _case(_lower1)
 
 
-def _ints(v, what):
-    """A numeric argument's elements as Python ints (None for NA), truncated toward zero as R's coercion does."""
+def _ints(v, what, sess, call):
+    """A numeric argument's elements as R's integer coercion gives them: Python ints truncated toward zero, None for
+    NA and NaN, and None with R's warning (once per argument) for a value outside integer range, infinities too
+    (R 4.5.3: substring("abc", 2147483648) is NA, "NAs introduced by coercion to integer range")."""
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
         raise NotSupported("%s of this kind of value" % what)
-    out = []
+    out, outside = [], False
     for e in v.data:
         if e is None or (isinstance(e, float) and e != e):
             out.append(None)
-        elif isinstance(e, float) and abs(e) == math.inf:
-            raise NotSupported("%s with an infinite position" % what)
+        elif isinstance(e, float) and (abs(e) == math.inf or not -_INT_MAX <= int(e) <= _INT_MAX):
+            out.append(None)
+            outside = True
         else:
             out.append(int(e))
+    if outside:
+        sess.warn("NAs introduced by coercion to integer range", call)
     return out
 
 
 def substr(sess, call, args):
     x = _arg(args, "x")
     data = _as_chars(x, "substr()")
-    start = _ints(_arg(args, "start"), "substr(start =)")
-    stop = _ints(_arg(args, "stop"), "substr(stop =)")
+    start = _ints(_arg(args, "start"), "substr(start =)", sess, call)
+    stop = _ints(_arg(args, "stop"), "substr(stop =)", sess, call)
     n = len(data)
     if n and (not start or not stop):
         raise RError("invalid substring arguments", call)
@@ -279,6 +294,86 @@ def substr(sess, call, args):
     held, build = _built(n, pieces)
     with held:
         return _keep_names("character", build(), x)
+
+
+def substring(sess, call, args):
+    """substring(text, first, last = 1000000L): substr vectorised over all three, recycled to the longest (R 4.5.3:
+    substring("abc", 1:3) is "abc" "bc" "c"); text's names are kept when the result is as long as text."""
+    x = _arg(args, "text")
+    data = _as_chars(x, "substring()")
+    first = _ints(_arg(args, "first"), "substring(first =)", sess, call)
+    last_v = _arg(args, "last")
+    last = [1000000] if last_v is MISSING else _ints(last_v, "substring(last =)", sess, call)
+    if not data:
+        return RVector("character", [])
+    if not first or not last:
+        # (R 4.5.3: substring("abc", integer(0)) is an error; substring(character(0), integer(0)) is character(0))
+        raise RError("invalid substring arguments", call)
+    n = max(len(data), len(first), len(last))
+
+    def pieces(i):
+        s, a, b = data[i % len(data)], first[i % len(first)], last[i % len(last)]
+        if s is None or a is None or b is None:
+            return None
+        a, b = max(a, 1) - 1, min(max(b, 0), len(s))
+        return [(s, a, b)] if a < b else []
+    held, build = _built(n, pieces)
+    with held:
+        return _keep_names("character", build(), x) if n == len(data) else RVector("character", build())
+
+
+# R's default whitespace for trimws, "[ \t\r\n]"
+_WS = " \t\r\n"
+
+
+def trimws(sess, call, args):
+    x = _arg(args, "x")
+    which = _arg(args, "which")
+    which = "both" if which is MISSING else _string1(which, "trimws(which =)", call)
+    if which not in ("both", "left", "right"):
+        raise NotSupported("trimws(which = \"%s\")" % which)
+    ws = _arg(args, "whitespace")
+    if ws is not MISSING and _string1(ws, "trimws(whitespace =)", call) != "[ \t\r\n]":
+        # (whitespace = is a regular expression: other ones come with Rill's regular expressions)
+        raise NotSupported("trimws(whitespace =) other than its default")
+    data = _as_chars(x, "trimws()")
+
+    def pieces(i):
+        s = data[i]
+        if s is None:
+            return None
+        a, b = 0, len(s)
+        if which != "right":
+            while a < b and s[a] in _WS:
+                a += 1
+        if which != "left":
+            while b > a and s[b - 1] in _WS:
+                b -= 1
+        return [(s, a, b)] if a < b else []
+    held, build = _built(len(data), pieces)
+    with held:
+        return _keep_names("character", build(), x)
+
+
+def _affix(test, affix_formal):
+    def affix(sess, call, args):
+        x, p = _arg(args, "x"), _arg(args, affix_formal)
+        if not (isinstance(x, RVector) and x.type == "character" and isinstance(p, RVector) and p.type == "character"):
+            raise RError("non-character object(s)", call)
+        if not x.data or not p.data:
+            return RVector("logical", [])
+        n = max(len(x.data), len(p.data))
+        with mem.reserve(n, "logical"):
+            out = []
+            for i in range(n):
+                s, a = x.data[i % len(x.data)], p.data[i % len(p.data)]
+                out.append(None if s is None or a is None else test(s, a))
+            return RVector("logical", out)
+    return affix
+
+
+startsWith = _affix(str.startswith, "prefix")
+endsWith = _affix(str.endswith, "suffix")
 
 
 # ---------------------------------------------------------------- sprintf
@@ -376,7 +471,9 @@ class _Arg:
     is "2" but sprintf(c("%f", "%d"), c(1, 2)) is an error, and sprintf(c("%s", "%d"), 1:2) too."""
 
     def __init__(self, v):
+        from .factors import is_factor, levels_of
         self.v, self.type = v, v.type
+        self.labels = levels_of(v) if is_factor(v) else None
 
     def convert(self, sess, call, spec, conv):
         v = self.v
@@ -427,7 +524,13 @@ class _Arg:
         if conv == "s":
             if t != "character":
                 raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
-            s = e if self.v.type == "character" else _as_chars(RVector(self.v.type, [e]), "sprintf()")[0]
+            if self.v.type == "character":
+                s = e
+            elif self.labels is not None:
+                # (a factor's %s is its label, its %d its code: R 4.5.3, sprintf("%s", factor("b")) is "b")
+                s = None if e is None else self.labels[e - 1]
+            else:
+                s = _as_chars(RVector(self.v.type, [e]), "sprintf()")[0]
             return _str_pieces("NA" if s is None else s, flags, width, prec)
         raise NotSupported("sprintf()'s %%%s" % conv)
 
@@ -523,6 +626,11 @@ def format_(sess, call, args):
     trim = False if trim is MISSING else (isinstance(trim, RVector) and trim.type == "logical" and trim.data == [True])
     if not isinstance(x, RVector):
         raise NotSupported("format() of this kind of value")
+    from .factors import is_factor, labels_of
+    if is_factor(x):
+        # (a factor formats as its labels, left-justified like strings, its names kept: R 4.5.3)
+        nm = _names(x)
+        x = RVector("character", labels_of(x), {"names": nm} if nm is not None else None)
     if x.type == "double":
         kind, d = fmt.real_layout(x.data)
         if kind == "f":
@@ -564,6 +672,9 @@ def formatC(sess, call, args):
     x = _arg(args, "x")
     if not isinstance(x, RVector):
         raise NotSupported("formatC() of this kind of value")
+    from .factors import is_factor
+    if is_factor(x):
+        raise NotSupported("formatC() of a factor")
     if x.type not in ("integer", "double", "character"):
         raise RError("unsupported type ", call)
     width = _arg(args, "width")
@@ -658,3 +769,4 @@ letters = RVector("character", [chr(c) for c in range(ord("a"), ord("z") + 1)])
 LETTERS = RVector("character", [chr(c) for c in range(ord("A"), ord("Z") + 1)])
 MONTH_NAME = RVector("character", ["January", "February", "March", "April", "May", "June", "July", "August", "September",
                                    "October", "November", "December"])
+MONTH_ABB = RVector("character", ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
