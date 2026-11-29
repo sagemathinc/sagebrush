@@ -1583,7 +1583,7 @@ newBuiltinModule("_nplinalg", (m) => {
         // pivot and MATLAB's an Inf one: the loop below then gives OpenBLAS's NaN pattern, the trailing triangle from
         // that pivot (for 4 I with one Inf off the diagonal, NumPy's factor, not a refusal: B112). Only a refused
         // matrix with a NaN or an Inf in it takes this path. An indexed loop, not .some: a callback per element costs
-        // about 10x on this refusal path, daybreak4 PERF-P1)
+        // about 10x on this refusal path, measured in a performance review)
         let nonfinite = false;
         for (let i = 0, d = c.data, m = n * n; i < m; i++) if (d[i] - d[i] !== 0) { nonfinite = true; break; }
         if (!nonfinite) linalgError("Matrix is not positive definite");
