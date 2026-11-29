@@ -47,6 +47,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "                               x y\n1 wwwwwwwwwwwwwwwwwwwwwwwwwwwwww 1\n"
+  },
+  {
+   "id": "df-dollar-empty-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n"
   }
  ],
  "file": "rill-tests/df/test_3.R",

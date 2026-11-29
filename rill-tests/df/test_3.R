@@ -16,3 +16,5 @@ data.frame(f = factor("a", labels = "a\nb"))
 data.frame(x = c("a", NA))
 #-- df-print-long-string
 data.frame(x = "wwwwwwwwwwwwwwwwwwwwwwwwwwwwww", y = 1)
+#-- df-dollar-empty-name
+d <- data.frame(a = 1); d$""; d[[""]]

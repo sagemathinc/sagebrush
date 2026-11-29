@@ -263,6 +263,10 @@ def print_need(df):
 # ---------------------------------------------------------------- $ and [[
 
 def dollar_df(df, name):
+    """df$name: the column of that name, else the one name it begins, else NULL; an empty name matches nothing
+    (R 4.5.3: data.frame(a = 1)$"" is NULL)."""
+    if name == "":
+        return NULL
     names = df.attrs["names"].data
     for k, nm in enumerate(names):
         if nm == name:
