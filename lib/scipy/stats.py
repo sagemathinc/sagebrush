@@ -903,6 +903,10 @@ def _binom_cdf_cmp(k, n, p, q, upper=False):
         return sign * (0 > u) - sign * (0 < u)
     if k >= n:
         return sign * ((qd > u) - (qd < u))
+    if 2 * a == d and 2 * k + 1 == n:
+        # (p = 1/2, n odd: cdf(k) + cdf(n - 1 - k) = 1, so cdf((n - 1)/2) is exactly 1/2, the tie median and
+        # interval meet at any n; no sum)
+        return sign * ((qd > 2 * u) - (qd < 2 * u))
     if k > n // 2:
         # (cdf(k) vs r is, through the other tail, cdf(n - k - 1; 1 - p) vs 1 - r, the sign reversed)
         k, a, c, u, sign = n - k - 1, c, a, qd - u, -sign

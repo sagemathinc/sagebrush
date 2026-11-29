@@ -101,16 +101,20 @@ print(len(ties) + len(med), adj, bad)
 });
 
 test("scipy.stats.binom.ppf: a tie whose exact decision is past the measured work bound is refused, never an unverified k", () => {
-  // (n = 199999, p = 1/2, q = 1/2: cdf(99999) is exactly 1/2, the bounds never separate, and the exact sum's
-  // 4e10 bit operations are above the bound)
+  // (a tie never separates the bounds, so it needs the exact sum; with the bounds set to 0 here, a tie at n = 10,
+  // p = 1/2, cdf(3) = 176/1024, is refused; and the one tie met at large n, cdf((n - 1)/2) = 1/2 for odd n at
+  // p = 1/2, is decided by symmetry at any n: the medians of 199999 and 250001)
   const out = py(`
 import scipy.stats as st
+print(st.binom.median(199999, 0.5), st.binom.median(250001, 0.5), st.binom(199999, 0.5).interval(0), st.binom.ppf(0.5, 99999, 0.5))
+st._BINOM_EXACT_EASY, st._BINOM_EXACT_WORK = 0, 0
 try:
-    print(st.binom.ppf(0.5, 199999, 0.5))
+    print(st.binom.ppf(176 / 1024, 10, 0.5))
 except NotImplementedError as e:
     print("refused:", str(e).split(";")[0])
 `);
-  assert.equal(out, "refused: scipy.stats.binom: q = 0.5 is within 2^-2000 of cdf(99999) for n = 199999, p = 0.5\n");
+  assert.equal(out, "99999.0 125000.0 (np.float64(99999.0), np.float64(99999.0)) 49999.0\n" +
+    "refused: scipy.stats.binom: q = 0.171875 is within 2^-2000 of cdf(3) for n = 10, p = 0.5\n");
 });
 
 test("scipy.stats: what Sagebrush doesn't compute raises NotImplementedError, never a guess", () => {
