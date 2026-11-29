@@ -7007,10 +7007,34 @@ def Discriminant(f):
 
 
 def Resultant(f, g):
+    ops = _zq_operands("Resultant", (f, g))
+    if ops is not None:
+        f, g = ops
+    elif not (isinstance(f, _sp.Polynomial) and isinstance(g, _sp.Polynomial)):
+        raise _bad_types("Resultant", (f, g))  # (Resultant(1, 2): Magma's, never a Python error)
     r = f.resultant(g)
     # (an element of the coefficient ring: over the rationals a FldRatElt,
     # integral too, as Magma's)
-    return _poly_coeff(f, r) if isinstance(f, _sp.Polynomial) and isinstance(r, (int, _Fraction)) else r
+    return _poly_coeff(f, r) if isinstance(r, (int, _Fraction)) else r
+
+
+def _zq_operands(name, args):
+    """Polynomials over the integers or the rationals, with integers or
+    rationals among them, in one ring, as Magma takes them: a polynomial
+    over the integers among ones over the rationals is one of those (Magma's
+    coercion), a constant a polynomial of the ring; a rational with
+    polynomials over the integers only (an integral one too), or anything
+    else, Magma's "Bad argument types".  None when no polynomial over the
+    integers or the rationals is among them."""
+    polys = [a for a in args if isinstance(a, _sp.Polynomial)]
+    if not polys or not all(_zq_poly(a) for a in polys):
+        return None
+    over_q = any(a._ring._base is _sp.QQ for a in polys)
+    for a in args:
+        if not isinstance(a, _sp.Polynomial) and (isinstance(a, bool) or not (
+                isinstance(a, int) or over_q and isinstance(a, _Fraction))):
+            raise _bad_types(name, args)
+    return _zq_lift(_zq_items(list(args), "'%s'" % name))
 
 
 def IsIrreducible(f):
@@ -7896,11 +7920,14 @@ def _xgcd(name, args):
     if len(args) != 2:
         raise _bad_types(name, args)
     a, b = args
+    ops = _zq_operands(name, args)
+    if ops is not None:
+        return _poly_xgcd(name, *ops)
     _no_rationals(name, a, b)
     if not all(_int(x) or isinstance(x, _sp.Polynomial) for x in args):
         raise _bad_types(name, args)
     if any(isinstance(x, _sp.Polynomial) for x in args):
-        return _poly_xgcd(name, *_zq_lift(_zq_items([a, b], "'%s'" % name)))
+        raise MagmaError("%s of polynomials over this ring is not supported yet" % name, "'%s'" % name)
     g, s, t = _sa.xgcd(a, b)
     return _multi([g, s, t])
 
@@ -8087,7 +8114,7 @@ _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "Normalise Normalize Numerator Orbit Orbits PrimeField Root RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabilizer Submatrix Subsets Sym Trace Vector").split())
+    "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD").split())
 _CALLPOS = []
 
 
@@ -8809,13 +8836,23 @@ def Minimum(s, *rest):
 
 def _poly_valuation(f, g):
     """Valuation(f, g) of polynomials over the integers or the rationals:
-    the largest k with g^k dividing f in f's ring, as Magma's; of 0 refused
-    (Magma's is Infinity), by a unit refused (Magma's never returns)."""
+    the largest k with g^k dividing f in f's ring, as Magma's (checked
+    against Magma 2.18): by a constant over the integers that of f's
+    content, by 0 over the rationals 0, and of f over the integers by g over
+    the rationals 0 (Magma's, g not coerced); of 0 refused (Magma's is
+    Infinity), by a unit refused (Magma's never returns), by 0 over the
+    integers refused (Magma's is an internal error)."""
     if f.is_zero():
         raise MagmaError("Valuation of 0 (Infinity in Magma) is not supported yet", "'Valuation'")
-    if g.is_zero() or g.degree() < 1:
-        raise MagmaError("Valuation by a constant polynomial is not supported yet", "'Valuation'")
     over_zz = f.parent().base_ring() == _sp.ZZ
+    if over_zz and g.parent().base_ring() != _sp.ZZ:
+        return 0
+    if g.is_zero():
+        if over_zz:
+            raise MagmaError("Valuation by 0 of a polynomial over the integers is not supported yet", "'Valuation'")
+        return 0
+    if g.degree() < 1 and (not over_zz or g.list()[0] in (1, -1)):
+        raise MagmaError("Valuation by a unit is not supported yet (Magma's never returns)", "'Valuation'")
     Q = _sp.PolynomialRing_(_sp.QQ, "$.1")
     h, d = Q(f.list()), Q(g.list())
     k = 0
@@ -12684,6 +12721,19 @@ def _guarded(name, f):
         if kw:
             _check_params(name, f, args, kw)
         return f(*args, **kw)
+
+    if name in _CALL_POS_NAMES:
+        located = intrinsic
+
+        def intrinsic(*args, **kw):
+            # (its own errors, wherever raised, at the "(" of its call, as
+            # Magma's: an error of another intrinsic it calls keeps its place)
+            try:
+                return located(*args, **kw)
+            except MagmaError as e:
+                if e.pos is None and e.where == "'%s'" % name:
+                    e.pos = _located(name)
+                raise
 
     intrinsic.__name__ = f.__name__
     intrinsic.__doc__ = f.__doc__
