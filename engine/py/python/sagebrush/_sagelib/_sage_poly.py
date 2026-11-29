@@ -655,6 +655,38 @@ class PolynomialRing_:
         """
         return 0
 
+    @property
+    def lagrange_polynomial(self):
+        """The polynomial of degree less than n through n points (QQ[x] only:
+        ZZ[x] has no such method, as in Sage).
+
+        EXAMPLES::
+
+            sage: R = QQ['x']
+            sage: R.lagrange_polynomial([(0, 1), (1, 2)]), R.lagrange_polynomial([])
+            (x + 1, 0)
+            sage: R.lagrange_polynomial([(0, 1), (1, 2), (2, 7)], algorithm='neville')
+            [7, 5*x - 3, 2*x^2 - x + 1]
+            sage: R.lagrange_polynomial([(0, 1), (0, 2)])
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: rational division by zero
+            sage: hasattr(ZZ['x'], 'lagrange_polynomial')
+            False
+            sage: try:  # Neville's row: n(n + 1)/2 coefficients, admitted first
+            ....:     R.lagrange_polynomial([(i, i) for i in range(10^5)], algorithm='neville')
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__, e.allowance_for)
+            SagebrushMemoryError one polynomial
+        """
+        if self._base is not QQ:
+            raise AttributeError("'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'")
+
+        def lagrange_polynomial(points, algorithm="divided_difference", previous_row=None):
+            return _lagrange(self, points, algorithm, previous_row, "rational division by zero",
+                             "impossible inverse in gdiv: 0")
+        return lagrange_polynomial
+
 
 _RINGS = {}
 
@@ -673,6 +705,219 @@ def _coeffs_admit(n, what):
     if need > limit:
         import _memguard
         raise _memguard.memory_guard(what, need, limit, "one polynomial")
+
+
+def _qbits(c):
+    """The bits of a rational (or integer) coefficient: numerator and
+    denominator."""
+    f = _F(c)
+    return f.numerator.bit_length() + f.denominator.bit_length()
+
+
+def _pseudo_divide(a, b, zero):
+    """Sage's pseudo-division of coefficient lists (constant first, trimmed;
+    b not empty), by the classical recurrence: while deg R >= deg b,
+    Q <- d Q + s x^k and R <- d R - s x^k b (d = lc(b), s = lc(R),
+    k = deg R - deg b), each step lowering e = deg a - deg b + 1 by one.
+    Returns (Q, R, e): Sage's answer is (d^e Q, d^e R), e < 0 included (a
+    of degree below deg b - 1)."""
+    d, db = b[-1], len(b) - 1
+    e = len(a) - db
+    Q = [zero] * max(e, 0)
+    R = list(a)
+    while R and len(R) - 1 >= db:
+        s, k = R[-1], len(R) - 1 - db
+        Q = [d * c for c in Q]
+        Q[k] = Q[k] + s
+        R = [d * c for c in R]
+        for j, bj in enumerate(b):
+            R[k + j] = R[k + j] - s * bj
+        while R and not R[-1]:
+            R.pop()
+        e -= 1
+    return Q, R, e
+
+
+def _pseudo_admit(a, b, bits):
+    """Admit the pseudo-division of the coefficient lists a by b over a ring
+    whose coefficients grow (bits(c): a coefficient's size): the quotient
+    and remainder have about len(a) coefficients, each of up to the bits of
+    a's plus e = deg a - deg b + 1 times those of b's."""
+    e = max(len(a) - len(b) + 1, 0)
+    ba = max((bits(c) for c in a), default=0)
+    bb = max((bits(c) for c in b), default=0)
+    # (in 8-byte slots, the unit of _coeffs_admit)
+    _coeffs_admit((len(a) + 1) * (1 + (ba + e * (bb + 1)) // 64 + 1),
+                  "Pseudo-division of a polynomial of degree %d by one of degree %d" % (len(a) - 1, len(b) - 1))
+
+
+def _valuation_arg(f, p, coerces):
+    """p, the argument of f.valuation(p), as an element of f's ring, checked
+    as Sage checks it: a polynomial of a ring that coerces into f's
+    (coerces(ring)) is converted, one of another ring refused; anything else
+    is not a polynomial of f's ring."""
+    R = f.parent()
+    if type(p).__name__ in ("Polynomial", "Polynomial_ff", "Polynomial_nf", "Polynomial_padic"):
+        P = p.parent()
+        if P is R:
+            return p
+        if P == R or coerces(P):
+            return R(p)
+        raise TypeError("no canonical coercion from %r to %r" % (P, R))
+    if not hasattr(p, "parent"):
+        raise AttributeError("'%s' object has no attribute 'parent'" % type(p).__name__)
+    raise TypeError("The polynomial, p, must have the same parent as self.")
+
+
+def _factor_valuation(f, p, zero_message, exact_quotient):
+    """The largest k with p^k dividing f, as Sage's f.valuation(p): f = 0
+    gives +Infinity (before p is looked at), p = 0 ZeroDivisionError, a
+    constant p ArithmeticError.  exact_quotient(g, p) is g/p when p divides
+    g, else None."""
+    if not f._c:
+        return _sa().infinity
+    if not p._c:
+        raise ZeroDivisionError(zero_message)
+    if len(p._c) == 1:
+        raise ArithmeticError("The polynomial, p, must be non-constant.")
+    k = 0
+    while True:
+        q = exact_quotient(f, p)
+        if q is None:
+            return _sa().Integer(k)
+        f, k = q, k + 1
+
+
+def _x_valuation(c):
+    """The exponent of the lowest nonzero term (+Infinity for none)."""
+    for i, a in enumerate(c):
+        if a:
+            return _sa().Integer(i)
+    return _sa().infinity
+
+
+def _lower_hull(points):
+    """The vertices of the lower convex hull of points (i, v), i increasing
+    (collinear points dropped)."""
+    hull = []
+    for pt in points:
+        while len(hull) >= 2:
+            (i0, v0), (i1, v1) = hull[-2], hull[-1]
+            if (i1 - i0) * (pt[1] - v0) - (v1 - v0) * (pt[0] - i0) > 0:
+                break
+            hull.pop()
+        hull.append(pt)
+    return hull
+
+
+def _hull_slopes(hull):
+    """[(slope, length)] of the segments of a hull, left to right."""
+    return [(_F(v1 - v0) / (i1 - i0), i1 - i0) for (i0, v0), (i1, v1) in zip(hull, hull[1:])]
+
+
+def _pari_prime(p):
+    """p as PARI's valuation takes it (an integer of absolute value at least
+    2), else PARI's domain error."""
+    q = None
+    try:
+        f = _F(p) if isinstance(p, int) or type(p).__name__ in ("Integer", "Rational") else None
+        if f is not None and f.denominator == 1 and abs(f.numerator) >= 2:
+            q = abs(f.numerator)
+    except (TypeError, ValueError):
+        pass
+    if q is None:
+        from _sage_numfun import PariError
+        raise PariError("domain error in gvaluation: p = %s" % (p,))
+    return q
+
+
+def _vp(n, p):
+    """The exponent of the integer p >= 2 in the integer n != 0."""
+    k = 0
+    while n % p == 0:
+        n //= p
+        k += 1
+    return k
+
+
+def _vq(c, p):
+    """The exponent of p in the nonzero rational c (PARI's valuation)."""
+    f = _F(c)
+    return _vp(f.numerator, p) - _vp(f.denominator, p)
+
+
+def _newton_slopes(vals, lengths):
+    """newton_slopes from the valuations of the coefficients (constant
+    first; None for a zero one), as Sage's ZZ/QQ newton_slopes (PARI's
+    newtonpoly): the valuations of the roots, one per root, from the
+    segments of the lower hull left to right; zero roots are +Infinity,
+    which only lengths=True can give ([(slope, length)])."""
+    n = len(vals) - 1
+    if n < 1:
+        return []
+    _coeffs_admit(n, "The Newton slopes of a polynomial of degree %d" % n)
+    sa = _sa()
+    k = 0
+    while vals[k] is None:
+        k += 1
+    if k and not lengths:
+        raise TypeError("Unable to coerce PARI +oo to an Integer")
+    segs = [(-s, m) for s, m in _hull_slopes(_lower_hull([(i, v) for i, v in enumerate(vals) if v is not None]))]
+    if lengths:
+        out = [(sa.infinity, sa.Integer(k))] if k else []
+        return out + [(sa.QQ(s), sa.Integer(m)) for s, m in segs]
+    return [sa.QQ(s) for s, m in segs for _ in range(m)]
+
+
+def _lagrange(R, points, algorithm, previous_row, zero_message, pari_message):
+    """R.lagrange_polynomial(points, algorithm, previous_row), as Sage's:
+    the polynomial of degree less than n through the n points (x, y) by
+    divided differences ('divided_difference', also standing for 'pari'),
+    or Neville's last row ('neville': [P_{n-1}, P_{n-2,n-1}, ...,
+    P_{0..n-1}], continuing previous_row, that of the first points).  A
+    repeated x divides by zero: ZeroDivisionError(zero_message) (pari:
+    PariError(pari_message)).  The coefficients are admitted by the memory
+    guard first (n of them; n(n+1)/2 for Neville's row)."""
+    if algorithm not in ("divided_difference", "neville", "pari"):
+        raise ValueError("algorithm can be 'divided_difference', 'neville' or 'pari'")
+    B = R.base_ring()
+    pts = list(points)
+    n = len(pts)
+    neville = algorithm == "neville"
+    _coeffs_admit(n * (n + 1) // 2 if neville else n,
+                  "Interpolating %d points%s" % (n, " by Neville's algorithm" if neville else ""))
+    xs = [B(p[0]) for p in pts]
+    ys = [B(p[1]) for p in pts]
+
+    def inv(d):
+        if not d:
+            raise ZeroDivisionError(zero_message)
+        return 1 / d
+    X = R.gen()
+    if neville:
+        prev = list(previous_row) if previous_row is not None else []
+        for k in range(len(prev), n):
+            row = [R(ys[k])]
+            for j in range(1, k + 1):
+                xa, xb = xs[k - j], xs[k]
+                row.append(((X - xa) * row[j - 1] - (X - xb) * prev[j - 1]) * inv(xb - xa))
+            prev = row
+        return prev
+    if algorithm == "pari":
+        seen = set()
+        for x in xs:
+            if repr(x) in seen:
+                from _sage_numfun import PariError
+                raise PariError(pari_message)
+            seen.add(repr(x))
+    F = list(ys)
+    for j in range(1, n):
+        for i in range(n - 1, j - 1, -1):
+            F[i] = (F[i] - F[i - 1]) * inv(xs[i] - xs[i - j])
+    P = R(0)
+    for i in range(n - 1, -1, -1):
+        P = P * (X - xs[i]) + F[i]
+    return P
 
 
 def _c_long(n):
@@ -1421,7 +1666,8 @@ class Polynomial:
             # the coefficients' number and sizes, admitted before any is
             # reduced or copied)
             m = int(R.characteristic())
-            fail = lambda c: ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (int(c.denominator) % m, m))
+            fail = lambda c: ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (int(c.denominator) % m, m)
+                                               if isinstance(R, _sage_ff.IntegerModRing_) else "division by zero in finite field")
             cs = S.from_rationals(self._c, R, [S.WORK], refuse, fail)
             return _sage_ff.PolynomialRing_ff(R, self._ring._name)(cs)
         import _sage_nfpoly
@@ -1701,6 +1947,93 @@ class Polynomial:
         r = _F(self.resultant(self.derivative())) / _F(self.leading_coefficient())
         return self._out(_norm((-1) ** (n * (n - 1) // 2) * r))
 
+    def pseudo_quo_rem(self, other):
+        """(Q, R) with d^e self = Q other + R, d the leading coefficient of
+        other and e = deg self - deg other + 1 (Sage's pseudo-division: over
+        ZZ no fraction is made; e < 0 divides by d^-e, over QQ).
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: (2 + 4*x + 6*x^2).pseudo_quo_rem(2*x + 1), (x^3 + 1).pseudo_quo_rem(2*x + 1)
+            ((12*x + 2, 6), (4*x^2 - 2*x + 1, 7))
+            sage: (2*x + 1).pseudo_quo_rem(2 + 4*x + 6*x^2), x.pseudo_quo_rem(2*x^3 + 1)
+            ((0, 2*x + 1), (0, 1/2*x))
+            sage: x.pseudo_quo_rem(0)
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: Pseudo-division by zero is not possible
+
+        The coefficients grow with e: the work is admitted by the memory
+        guard first::
+
+            sage: try:
+            ....:     x.shift(10^6).pseudo_quo_rem(2^64*x + 1)
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__, e.allowance_for)
+            SagebrushMemoryError one polynomial
+        """
+        o = self._coerce(other)
+        if o is None:
+            raise TypeError("unsupported operand parent(s) for -: '%r' and '%r'" % (self._ring, _sa().parent(other)))
+        if not o._c:
+            raise ZeroDivisionError("Pseudo-division by zero is not possible")
+        _pseudo_admit(self._c, o._c, _qbits)
+        Q, R, e = _pseudo_divide([_F(a) for a in self._c], [_F(a) for a in o._c], _F(0))
+        d = _F(o._c[-1])
+        q = d ** e
+        ring = self._ring if self._ring._base is ZZ and o._ring._base is ZZ and e >= 0 else self._qq_ring()
+        return Polynomial(ring, [c * q for c in Q]), Polynomial(ring, [c * q for c in R])
+
+    def valuation(self, p=None):
+        """The exponent of the lowest term; with a polynomial p of this ring,
+        the largest k with p^k dividing self (over ZZ, in ZZ[x]).  The zero
+        polynomial's is +Infinity.
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: ((x + 1)^3).valuation(x + 1), (x^2*(x + 1)).valuation(), R(0).valuation()
+            (3, 2, +Infinity)
+            sage: ((x + 1)^3).valuation(2*x + 2), ((2*x + 2)^3).valuation(2*x + 2)
+            (0, 3)
+            sage: ((x + 1)^3).valuation(R(2))
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: The polynomial, p, must be non-constant.
+        """
+        if p is None:
+            return _x_valuation(self._c)
+        p = _valuation_arg(self, p, lambda P: isinstance(P, PolynomialRing_) and P._name == self._ring._name
+                           and P._base is ZZ)
+        Q = self._qq_ring()
+
+        def quotient(g, h):
+            q, r = Polynomial(Q, g._c).quo_rem(Polynomial(Q, h._c))
+            if r._c or (self._ring._base is ZZ and any(not isinstance(a, int) for a in q._c)):
+                return None
+            return Polynomial(self._ring, q._c)
+        return _factor_valuation(self, p, "division by zero polynomial", quotient)
+
+    def newton_slopes(self, p, lengths=False):
+        """The p-adic valuations of the roots, from the Newton polygon of the
+        coefficients' valuations (PARI's newtonpoly, as Sage): one per root,
+        segments left to right; with lengths=True [(slope, length)].  A zero
+        root's is +Infinity, which only the lengths form can give.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]
+            sage: (25 + 5*x + x^2).newton_slopes(5), (125 + 5*x^2 + x^5).newton_slopes(5, lengths=True)
+            ([1, 1], [(1, 2), (1/3, 3)])
+            sage: (x^2/5 + 1).newton_slopes(5), (x^3 + 5*x^2).newton_slopes(5, lengths=True)
+            ([1/2, 1/2], [(+Infinity, 2), (1, 1)])
+        """
+        if len(self._c) <= 1:
+            return []
+        q = _pari_prime(p)
+        return _newton_slopes([_vq(a, q) if a else None for a in self._c], lengths)
+
     # ---- factoring
     def factor(self):
         """The factorization into irreducibles, as Sage: over ZZ the content's
@@ -1895,14 +2228,41 @@ class Polynomial:
             ([], [])
             sage: sorted((x^2 - 2).roots(QuadraticField(2, 'a')), key=str)
             [(-a, 1), (a, 1)]
+
+        In a finite field, as the polynomial over it::
+
+            sage: (x^2 - 1).roots(ring=GF(5)), (x^2 + 1).roots(GF(9, 'c'), multiplicities=False)
+            ([(4, 1), (1, 1)], [2*c + 2, c + 1])
+            sage: ZZ['x'](0).roots(GF(5))
+            Traceback (most recent call last):
+            ...
+            ValueError: roots of 0 are not defined
         """
         R = ring if ring is not None else self._ring._base
         sa = _sa()
+        import _sage_ff
+        import _sage_qqbar
+        if not self._c:
+            # (Sage's refusals of the zero polynomial's roots, by the
+            # coefficient ring and the target; in a finite field the
+            # polynomial over it refuses)
+            if self._ring._base is ZZ or R is ZZ:
+                raise ValueError("roots of 0 are not defined")
+            if R is QQ or type(R).__name__ == "NumberField_absolute":
+                raise NotImplementedError("root finding for this polynomial not implemented")
+            if R is _sage_qqbar.QQbar:
+                raise ValueError("square-free decomposition not defined for zero polynomial")
+            if R is _sage_qqbar.AA:
+                return []
+        if _sage_ff._is_ff_base(R):
+            return self.change_ring(R).roots(multiplicities=multiplicities)
+        if R is QQ and self._ring._base is ZZ:
+            # (in the order of the factors over QQ, monic: x + 1/2 before x + 3)
+            return self.change_ring(QQ).roots(multiplicities=multiplicities)
         if type(R).__name__ == "NumberField_absolute" and self._ring._base in (ZZ, QQ):
             # in a number field K: those of the polynomial over K (they were
             # always [], the rational roots' path)
             return R[self._ring._name](self).roots(multiplicities=multiplicities)
-        import _sage_qqbar
         if (R is _sage_qqbar.QQbar or R is _sage_qqbar.AA) and self._ring._base in (ZZ, QQ):
             # QQbar / AA: exact roots, real ones first (increasing), then the
             # others by real and imaginary part, as Sage lists them

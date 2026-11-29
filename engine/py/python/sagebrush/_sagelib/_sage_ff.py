@@ -3564,6 +3564,36 @@ class PolynomialRing_ff_:
         """
         return _sa().PolynomialRing(R, self._name, _internal=True)
 
+    @property
+    def lagrange_polynomial(self):
+        """The polynomial of degree less than n through n points (over a
+        field: Z/nZ[x] for composite n has no such method, as in Sage).
+
+        EXAMPLES::
+
+            sage: R = GF(5)['x']
+            sage: R.lagrange_polynomial([(0, 1), (1, 2), (2, 7)]), R.lagrange_polynomial([])
+            (2*x^2 + 4*x + 1, 0)
+            sage: R.lagrange_polynomial([(0, 1), (0, 2)])
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: inverse of Mod(0, 5) does not exist
+        """
+        B = self._base
+        if not B.is_field():
+            raise AttributeError("'PolynomialRing_dense_mod_n_with_category' object has no attribute 'lagrange_polynomial'")
+        if isinstance(B, IntegerModRing_):
+            p = int(B._n)
+            zero = "inverse of Mod(0, %d) does not exist" % p
+            pari = "impossible inverse in Fl_inv: Mod(0, %d)" % p if p < 1 << 63 else "impossible inverse in Fp_inv: Mod(%d, %d)" % (p, p)
+        else:
+            zero, pari = "division by zero in finite field", "impossible inverse in Flxq_inv: 0"
+
+        def lagrange_polynomial(points, algorithm="divided_difference", previous_row=None):
+            import _sage_poly
+            return _sage_poly._lagrange(self, points, algorithm, previous_row, zero, pari)
+        return lagrange_polynomial
+
     def variable_name(self):
         """The variable name.
 
@@ -4133,6 +4163,77 @@ class Polynomial_ff:
         z = B.zero()
         return Polynomial_ff(self._ring, [z] + [c / B(i + 1) if c else z for i, c in enumerate(self._c)])
 
+    def pseudo_quo_rem(self, other):
+        """(Q, R) with d^e self = Q other + R, d the leading coefficient of
+        other and e = deg self - deg other + 1 (Sage's pseudo-division).
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(5)[]
+            sage: (2 + 4*x + 6*x^2).pseudo_quo_rem(2*x + 1), x.pseudo_quo_rem(2*x^3 + 1)
+            ((2*x + 2, 1), (0, 3*x))
+        """
+        o = self._coerce(other)
+        if o is None:
+            raise TypeError("unsupported operand parent(s) for -: '%r' and '%r'" % (self._ring, _sa().parent(other)))
+        if not o._c:
+            raise ZeroDivisionError("Pseudo-division by zero is not possible")
+        import _sage_poly
+        Q, R, e = _sage_poly._pseudo_divide(self._c, o._c, self._ring._base.zero())
+        d = o._c[-1]
+        q = d ** e if e >= 0 else 1 / d ** -e
+        return Polynomial_ff(self._ring, [c * q for c in Q]), Polynomial_ff(self._ring, [c * q for c in R])
+
+    def valuation(self, p=None):
+        """The exponent of the lowest term; with a polynomial p of this ring,
+        the largest k with p^k dividing self.  The zero polynomial's is
+        +Infinity.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(5)[]
+            sage: ((x + 1)^3).valuation(x + 1), (x^2*(x + 1)).valuation(), R(0).valuation()
+            (3, 2, +Infinity)
+        """
+        import _sage_poly
+        if p is None:
+            return _sage_poly._x_valuation(self._c)
+        p = _sage_poly._valuation_arg(self, p, lambda P: isinstance(P, _sage_poly.PolynomialRing_)
+                                      and P._name == self._ring._name and P._base is _sage_poly.ZZ)
+
+        def quotient(g, h):
+            q, r = g.quo_rem(h)
+            return None if r._c else q
+        return _sage_poly._factor_valuation(self, p, "", quotient)
+
+    def newton_slopes(self, p, lengths=False):
+        """The slopes of the Newton polygon of the coefficients' valuations
+        at p, as Sage's (PARI's newtonpoly on residues): over GF(q) for q
+        prime and p = q or -q, a coefficient's valuation is 0, or 1 for a
+        zero one (Mod(0, q)); any other p is refused as PARI refuses it.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(5)[]
+            sage: (25 + 5*x + x^2).newton_slopes(5), (x^2 - 6*x + 5).newton_slopes(5)
+            ([1/2, 1/2], [1, 0])
+        """
+        if lengths:
+            raise NotImplementedError("newton_slopes with lengths over %r is not available in sagebrush yet" % (self._ring._base,))
+        if len(self._c) <= 1:
+            return []
+        import _sage_poly
+        from _sage_numfun import PariError
+        q = _sage_poly._pari_prime(p)
+        B = self._ring._base
+        if not isinstance(B, IntegerModRing_):
+            raise PariError("inconsistent valuation t_FFELT , t_INT")
+        if not B.is_field():
+            raise NotImplementedError("newton_slopes over %r is not available in sagebrush yet" % (B,))
+        if q != int(B._n):
+            raise PariError("inconsistent valuation t_INTMOD , t_INT")
+        return _sage_poly._newton_slopes([0 if c else 1 for c in self._c], False)
+
     def reverse(self, degree=None):
         """x^d self(1/x) for d the degree (or the given one; the terms above
         x^d dropped).
@@ -4467,7 +4568,7 @@ class Polynomial_ff:
         if not isinstance(B, (FiniteField_ext,)) and not (isinstance(B, IntegerModRing_) and B.is_field()):
             raise NotImplementedError("factorization over %r" % B)
         if not self._c:
-            raise ValueError("factorization of 0 not defined")
+            raise ArithmeticError("factorization of 0 is not defined")
         lc = self._c[-1]
         f = self.monic()
         if f.degree() == 0:

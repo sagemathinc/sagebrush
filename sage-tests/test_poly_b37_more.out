@@ -1,0 +1,1195 @@
+-- ZZ
+f.pseudo_quo_rem(2*x+1) | (12*x + 2, 6) | tuple, all in R: True
+(x^3+1).pseudo_quo_rem(2*x+1) | (4*x^2 - 2*x + 1, 7) | tuple, all in R: True
+(x^4+x^3).pseudo_quo_rem(3*x^2+1) | (9*x^2 + 9*x - 3, -9*x + 3) | tuple, all in R: True
+(x^5-3*x+7).pseudo_quo_rem(5*x^2-2*x+3) | (125*x^3 + 50*x^2 - 55*x - 52, -1814*x + 4531) | tuple, all in R: True
+(2*x+1).pseudo_quo_rem(f) | (0, 2*x + 1) | tuple, all in R: True
+x.pseudo_quo_rem(2*x^3+1) | (0, 1/2*x) | tuple, all in R: True
+(x+3).pseudo_quo_rem(3*x^4+1) | (0, 1/9*x + 1/3) | tuple, all in R: True
+R(0).pseudo_quo_rem(2*x+1) | (0, 0) | tuple, all in R: True
+R(3).pseudo_quo_rem(2*x+1) | (0, 3) | tuple, all in R: True
+R(6).pseudo_quo_rem(R(4)) | (6, 0) | tuple, all in R: True
+R(0).pseudo_quo_rem(R(2)) | (0, 0) | tuple
+(3*x^3+x).pseudo_quo_rem(R(4)) | (192*x^3 + 64*x, 0) | tuple, all in R: True
+(3*x^2+1).pseudo_quo_rem(2*x^2+x) | (3, -3*x + 2) | tuple, all in R: True
+(3*x^2+1).pseudo_quo_rem(2) | (12*x^2 + 4, 0) | tuple, all in R: True
+f.pseudo_quo_rem(R(0)) | ZeroDivisionError | Pseudo-division by zero is not possible
+f.pseudo_quo_rem(0) | ZeroDivisionError | Pseudo-division by zero is not possible
+((x+1)^3).valuation(x+1) | 3 | Integer Ring
+((x+1)^3*x^2).valuation() | 2 | Integer Ring
+((x+1)^3*x^2).valuation(x) | 2 | Integer Ring
+((x+1)^3).valuation(p=x+1) | 3 | Integer Ring
+(x^2+1).valuation(None) | 0 | Integer Ring
+R(0).valuation() | +Infinity | infinity
+R(0).valuation(x+1) | +Infinity | infinity
+R(0).valuation(R(0)) | +Infinity | infinity
+R(0).valuation(R(1)) | +Infinity | infinity
+R(6).valuation() | 0 | Integer Ring
+R(6).valuation(x) | 0 | Integer Ring
+R(12).valuation(R(2)) | ArithmeticError | The polynomial, p, must be non-constant.
+(x+1).valuation(R(3)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(5) | TypeError | The polynomial, p, must have the same parent as self.
+((x+1)^3).valuation(R(5)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(1)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(-1)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(0)) | ZeroDivisionError | division by zero polynomial
+((x^2+1)^2*(x+1)).valuation(x^2+1) | 2 | Integer Ring
+((2*x+2)^3).valuation(2*x+2) | 3 | Integer Ring
+((x+1)^3).valuation(2*x+2) | 0 | Integer Ring
+(4*x^2+4).valuation(2*x) | 0 | Integer Ring
+(x^2+1).valuation(x+1) | 0 | Integer Ring
+((x-2)^5*(x+3)).valuation(x-2) | 5 | Integer Ring
+valuation(ZZ[x] poly) | 3 | Integer Ring
+valuation(QQ[x] poly) | TypeError | no canonical coercion from Univariate Polynomial Ring in x over Rational Field to Univariate Polynomial Ring in x over Integer Ring
+valuation(B[z] poly) | TypeError | no canonical coercion from Univariate Polynomial Ring in z over Integer Ring to Univariate Polynomial Ring in x over Integer Ring
+(25+5*x+x^2).newton_slopes(5) | [1, 1] | list
+(2+x^3).newton_slopes(2) | [1/3, 1/3, 1/3] | list
+(x^2).newton_slopes(5) | TypeError | Unable to coerce PARI +oo to an Integer
+R(0).newton_slopes(5) | [] | list
+R(7).newton_slopes(5) | [] | list
+(x^4+10*x^2+25*x+3).newton_slopes(5) | [0, 0, 0, 0] | list
+(25+5*x+x^2).newton_slopes(4) | [0, 0] | list
+(x^2-6*x+5).newton_slopes(5) | [1, 0] | list
+(125+5*x^2+x^5).newton_slopes(5) | [1, 1, 1/3, 1/3, 1/3] | list
+(1+5*x^2+125*x^5).newton_slopes(5) | [-1/2, -1/2, -2/3, -2/3, -2/3] | list
+(x^3+5*x^2+25).newton_slopes(5) | [2/3, 2/3, 2/3] | list
+(x^3+5*x).newton_slopes(5) | TypeError | Unable to coerce PARI +oo to an Integer
+(x+25).newton_slopes(5) | [2] | list
+(x^4+125).newton_slopes(5) | [3/4, 3/4, 3/4, 3/4] | list
+(x^2+36*x+6).newton_slopes(6) | [1/2, 1/2] | list
+(x^2+5).newton_slopes(-5) | [1/2, 1/2] | list
+(x^2+5).newton_slopes(-1) | PariError | domain error in gvaluation: p = -1
+(x^2+5).newton_slopes(0) | PariError | domain error in gvaluation: p = 0
+(x^2+5).newton_slopes(1) | PariError | domain error in gvaluation: p = 1
+(x^2+5).newton_slopes(1/2) | PariError | domain error in gvaluation: p = 1/2
+(x^2+5).newton_slopes(2) | [0, 0] | list
+(x^2+5).newton_slopes(3) | [0, 0] | list
+(x^2/5+1).newton_slopes(5) | [1/2, 1/2] | list
+(x^2/4+x/2+3).newton_slopes(2) | [1, 1] | list
+(x^5 + 5*x^2 + 125).newton_slopes(5, lengths=True) | [(1, 2), (1/3, 3)] | list
+(125*x^5 + 5*x^2 + 1).newton_slopes(5, lengths=True) | [(-1/2, 2), (-2/3, 3)] | list
+(x + 25).newton_slopes(5, lengths=True) | [(2, 1)] | list
+(x + 1).newton_slopes(5, lengths=True) | [(0, 1)] | list
+(x^3 + 5*x).newton_slopes(5, lengths=True) | [(+Infinity, 1), (1/2, 2)] | list
+(x^3 + 5*x^2).newton_slopes(5, lengths=True) | [(+Infinity, 2), (1, 1)] | list
+(x^4 + 125).newton_slopes(5, lengths=True) | [(3/4, 4)] | list
+lagrange([(0,1),(1,2)]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(2,3)]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1),(1,2),(2,7)]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(1,2),(3,4)]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(1,5),(2,-1),(4,3),(7,0)]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([[0,1],[1,2]]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange(generator) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange(points=...) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1,2)]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,)]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1),(0,2)]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1),(0,1)]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1),(1,2),(0,1)]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1),(3,2)]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange(3 points, divided_difference) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([], divided_difference) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1)], divided_difference) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1),(0,2)], divided_difference) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange(3 points, neville) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([], neville) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1)], neville) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1),(0,2)], neville) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange(3 points, pari) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([], pari) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1)], pari) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1),(0,2)], pari) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange(3 points, foo) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([], foo) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1)], foo) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange([(0,1),(0,2)], foo) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange(neville, positional) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange(neville, previous_row=[R(5)]) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange(neville, previous_row long) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+lagrange(previous_row, divided_difference) | AttributeError | 'PolynomialRing_integral_domain_with_category' object has no attribute 'lagrange_polynomial'
+(x^2-1).roots(ring=Integer Ring) | [(1, 1), (-1, 1)] | list
+(x^2-1).roots(ring=Integer Ring, multiplicities=False) | [1, -1] | list
+(x^2+1).roots(Integer Ring) | [] | list
+(x^3+x+1).roots(Integer Ring) | [] | list
+h.roots(ring=Integer Ring) | [(-3, 1), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Integer Ring) | [(-2, 1), (1, 3)] | list
+(x^5-x).roots(ring=Integer Ring) | [(1, 1), (0, 1), (-1, 1)] | list
+R(0).roots(ring=Integer Ring) | ValueError | roots of 0 are not defined
+R(3).roots(ring=Integer Ring) | [] | list
+(5*x^2+5).roots(ring=Integer Ring) | [] | list
+(x^2-1).roots(ring=Rational Field) | [(1, 1), (-1, 1)] | list
+(x^2-1).roots(ring=Rational Field, multiplicities=False) | [1, -1] | list
+(x^2+1).roots(Rational Field) | [] | list
+(x^3+x+1).roots(Rational Field) | [] | list
+h.roots(ring=Rational Field) | [(-1/2, 1), (-3, 1), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Rational Field) | [(-2, 1), (1, 3)] | list
+(x^5-x).roots(ring=Rational Field) | [(1, 1), (0, 1), (-1, 1)] | list
+R(0).roots(ring=Rational Field) | ValueError | roots of 0 are not defined
+R(3).roots(ring=Rational Field) | [] | list
+(5*x^2+5).roots(ring=Rational Field) | [] | list
+(x^2-1).roots(ring=Finite Field of size 5) | [(4, 1), (1, 1)] | list
+(x^2-1).roots(ring=Finite Field of size 5, multiplicities=False) | [4, 1] | list
+(x^2+1).roots(Finite Field of size 5) | [(3, 1), (2, 1)] | list
+(x^3+x+1).roots(Finite Field of size 5) | [] | list
+h.roots(ring=Finite Field of size 5) | [(2, 2), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field of size 5) | [(3, 1), (1, 3)] | list
+(x^5-x).roots(ring=Finite Field of size 5) | [(0, 1), (4, 1), (3, 1), (2, 1), (1, 1)] | list
+R(0).roots(ring=Finite Field of size 5) | ValueError | roots of 0 are not defined
+R(3).roots(ring=Finite Field of size 5) | [] | list
+(5*x^2+5).roots(ring=Finite Field of size 5) | ArithmeticError | factorization of 0 is not defined
+(x^2-1).roots(ring=Finite Field of size 7) | [(6, 1), (1, 1)] | list
+(x^2-1).roots(ring=Finite Field of size 7, multiplicities=False) | [6, 1] | list
+(x^2+1).roots(Finite Field of size 7) | [] | list
+(x^3+x+1).roots(Finite Field of size 7) | [] | list
+h.roots(ring=Finite Field of size 7) | [(4, 2), (3, 2), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field of size 7) | [(5, 1), (1, 3)] | list
+(x^5-x).roots(ring=Finite Field of size 7) | [(0, 1), (6, 1), (1, 1)] | list
+R(0).roots(ring=Finite Field of size 7) | ValueError | roots of 0 are not defined
+R(3).roots(ring=Finite Field of size 7) | [] | list
+(5*x^2+5).roots(ring=Finite Field of size 7) | [] | list
+(x^2-1).roots(ring=Finite Field of size 2) | [(1, 2)] | list
+(x^2-1).roots(ring=Finite Field of size 2, multiplicities=False) | [1] | list
+(x^2+1).roots(Finite Field of size 2) | [(1, 2)] | list
+(x^3+x+1).roots(Finite Field of size 2) | [] | list
+h.roots(ring=Finite Field of size 2) | [(0, 2), (1, 3)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field of size 2) | [(0, 1), (1, 3)] | list
+(x^5-x).roots(ring=Finite Field of size 2) | [(0, 1), (1, 4)] | list
+R(0).roots(ring=Finite Field of size 2) | ValueError | roots of 0 are not defined
+R(3).roots(ring=Finite Field of size 2) | [] | list
+(5*x^2+5).roots(ring=Finite Field of size 2) | [(1, 2)] | list
+(x^2-1).roots(ring=Finite Field in c of size 3^2) | [(2, 1), (1, 1)] | list
+(x^2-1).roots(ring=Finite Field in c of size 3^2, multiplicities=False) | [2, 1] | list
+(x^2+1).roots(Finite Field in c of size 3^2) | [(2*c + 2, 1), (c + 1, 1)] | list
+(x^3+x+1).roots(Finite Field in c of size 3^2) | [(1, 1), (2*c, 1), (c + 2, 1)] | list
+h.roots(ring=Finite Field in c of size 3^2) | [(0, 1), (2*c + 2, 1), (c + 1, 1), (1, 3)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field in c of size 3^2) | [(1, 4)] | list
+(x^5-x).roots(ring=Finite Field in c of size 3^2) | [(0, 1), (2, 1), (1, 1), (2*c + 2, 1), (c + 1, 1)] | list
+R(0).roots(ring=Finite Field in c of size 3^2) | ValueError | roots of 0 are not defined
+R(3).roots(ring=Finite Field in c of size 3^2) | ArithmeticError | factorization of 0 is not defined
+(5*x^2+5).roots(ring=Finite Field in c of size 3^2) | [(2*c + 2, 1), (c + 1, 1)] | list
+(x^2-1).roots(ring=Finite Field in d of size 5^2) | [(4, 1), (1, 1)] | list
+(x^2-1).roots(ring=Finite Field in d of size 5^2, multiplicities=False) | [4, 1] | list
+(x^2+1).roots(Finite Field in d of size 5^2) | [(3, 1), (2, 1)] | list
+(x^3+x+1).roots(Finite Field in d of size 5^2) | [] | list
+h.roots(ring=Finite Field in d of size 5^2) | [(4*d + 3, 1), (d + 2, 1), (2, 2), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field in d of size 5^2) | [(3, 1), (1, 3)] | list
+(x^5-x).roots(ring=Finite Field in d of size 5^2) | [(0, 1), (4, 1), (3, 1), (2, 1), (1, 1)] | list
+R(0).roots(ring=Finite Field in d of size 5^2) | ValueError | roots of 0 are not defined
+R(3).roots(ring=Finite Field in d of size 5^2) | [] | list
+(5*x^2+5).roots(ring=Finite Field in d of size 5^2) | ArithmeticError | factorization of 0 is not defined
+(x^2-1).roots(ring=Finite Field in g of size 2^3) | [(1, 2)] | list
+(x^2-1).roots(ring=Finite Field in g of size 2^3, multiplicities=False) | [1] | list
+(x^2+1).roots(Finite Field in g of size 2^3) | [(1, 2)] | list
+(x^3+x+1).roots(Finite Field in g of size 2^3) | [(g, 1), (g^2, 1), (g^2 + g, 1)] | list
+h.roots(ring=Finite Field in g of size 2^3) | [(0, 2), (1, 3)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field in g of size 2^3) | [(0, 1), (1, 3)] | list
+(x^5-x).roots(ring=Finite Field in g of size 2^3) | [(0, 1), (1, 4)] | list
+R(0).roots(ring=Finite Field in g of size 2^3) | ValueError | roots of 0 are not defined
+R(3).roots(ring=Finite Field in g of size 2^3) | [] | list
+(5*x^2+5).roots(ring=Finite Field in g of size 2^3) | [(1, 2)] | list
+(x^2-1).roots(ring=Algebraic Field) | [(-1, 1), (1, 1)] | list
+(x^2-1).roots(ring=Algebraic Field, multiplicities=False) | [-1, 1] | list
+(x^2-2).roots(ring=Algebraic Field) | [(-1.414213562373095?, 1), (1.414213562373095?, 1)] | list
+R(0).roots(ring=Algebraic Field) | ValueError | roots of 0 are not defined
+R(3).roots(ring=Algebraic Field) | [] | list
+(x^2-2).roots(ring=Algebraic Real Field) | [(-1.414213562373095?, 1), (1.414213562373095?, 1)] | list
+R(0).roots(ring=Algebraic Real Field) | ValueError | roots of 0 are not defined
+R(3).roots(ring=Algebraic Real Field) | [] | list
+R(0).roots() | ValueError | roots of 0 are not defined
+R(0).roots(multiplicities=False) | ValueError | roots of 0 are not defined
+R(0).roots(ring=K) | ValueError | roots of 0 are not defined
+h.roots() | [(-3, 1), (1, 2)] | list
+h.roots(ring=RR) | [(-3.00000000000000, 1), (-1.41421356237310, 1), (-0.500000000000000, 1), (1.00000000000000, 2), (1.41421356237310, 1)] | list
+-- QQ
+f.pseudo_quo_rem(2*x+1) | (12*x + 2, 6) | tuple, all in R: True
+(x^3+1).pseudo_quo_rem(2*x+1) | (4*x^2 - 2*x + 1, 7) | tuple, all in R: True
+(x^4+x^3).pseudo_quo_rem(3*x^2+1) | (9*x^2 + 9*x - 3, -9*x + 3) | tuple, all in R: True
+(x^5-3*x+7).pseudo_quo_rem(5*x^2-2*x+3) | (125*x^3 + 50*x^2 - 55*x - 52, -1814*x + 4531) | tuple, all in R: True
+(2*x+1).pseudo_quo_rem(f) | (0, 2*x + 1) | tuple, all in R: True
+x.pseudo_quo_rem(2*x^3+1) | (0, 1/2*x) | tuple, all in R: True
+(x+3).pseudo_quo_rem(3*x^4+1) | (0, 1/9*x + 1/3) | tuple, all in R: True
+R(0).pseudo_quo_rem(2*x+1) | (0, 0) | tuple, all in R: True
+R(3).pseudo_quo_rem(2*x+1) | (0, 3) | tuple, all in R: True
+R(6).pseudo_quo_rem(R(4)) | (6, 0) | tuple, all in R: True
+R(0).pseudo_quo_rem(R(2)) | (0, 0) | tuple
+(3*x^3+x).pseudo_quo_rem(R(4)) | (192*x^3 + 64*x, 0) | tuple, all in R: True
+(3*x^2+1).pseudo_quo_rem(2*x^2+x) | (3, -3*x + 2) | tuple, all in R: True
+(3*x^2+1).pseudo_quo_rem(2) | (12*x^2 + 4, 0) | tuple, all in R: True
+f.pseudo_quo_rem(R(0)) | ZeroDivisionError | Pseudo-division by zero is not possible
+f.pseudo_quo_rem(0) | ZeroDivisionError | Pseudo-division by zero is not possible
+(x^3+1).pseudo_quo_rem(x/2+1) | (1/4*x^2 - 1/2*x + 1, -7/8) | tuple, all in R: True
+((x+1)^3).valuation(x+1) | 3 | Integer Ring
+((x+1)^3*x^2).valuation() | 2 | Integer Ring
+((x+1)^3*x^2).valuation(x) | 2 | Integer Ring
+((x+1)^3).valuation(p=x+1) | 3 | Integer Ring
+(x^2+1).valuation(None) | 0 | Integer Ring
+R(0).valuation() | +Infinity | infinity
+R(0).valuation(x+1) | +Infinity | infinity
+R(0).valuation(R(0)) | +Infinity | infinity
+R(0).valuation(R(1)) | +Infinity | infinity
+R(6).valuation() | 0 | Integer Ring
+R(6).valuation(x) | 0 | Integer Ring
+R(12).valuation(R(2)) | ArithmeticError | The polynomial, p, must be non-constant.
+(x+1).valuation(R(3)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(5) | TypeError | The polynomial, p, must have the same parent as self.
+((x+1)^3).valuation(R(5)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(1)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(-1)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(0)) | ZeroDivisionError | division by zero polynomial
+((x^2+1)^2*(x+1)).valuation(x^2+1) | 2 | Integer Ring
+((2*x+2)^3).valuation(2*x+2) | 3 | Integer Ring
+((x+1)^3).valuation(2*x+2) | 3 | Integer Ring
+(4*x^2+4).valuation(2*x) | 0 | Integer Ring
+(x^2+1).valuation(x+1) | 0 | Integer Ring
+((x-2)^5*(x+3)).valuation(x-2) | 5 | Integer Ring
+valuation(ZZ[x] poly) | 3 | Integer Ring
+valuation(QQ[x] poly) | 3 | Integer Ring
+valuation(B[z] poly) | TypeError | no canonical coercion from Univariate Polynomial Ring in z over Rational Field to Univariate Polynomial Ring in x over Rational Field
+(25+5*x+x^2).newton_slopes(5) | [1, 1] | list
+(2+x^3).newton_slopes(2) | [1/3, 1/3, 1/3] | list
+(x^2).newton_slopes(5) | TypeError | Unable to coerce PARI +oo to an Integer
+R(0).newton_slopes(5) | [] | list
+R(7).newton_slopes(5) | [] | list
+(x^4+10*x^2+25*x+3).newton_slopes(5) | [0, 0, 0, 0] | list
+(25+5*x+x^2).newton_slopes(4) | [0, 0] | list
+(x^2-6*x+5).newton_slopes(5) | [1, 0] | list
+(125+5*x^2+x^5).newton_slopes(5) | [1, 1, 1/3, 1/3, 1/3] | list
+(1+5*x^2+125*x^5).newton_slopes(5) | [-1/2, -1/2, -2/3, -2/3, -2/3] | list
+(x^3+5*x^2+25).newton_slopes(5) | [2/3, 2/3, 2/3] | list
+(x^3+5*x).newton_slopes(5) | TypeError | Unable to coerce PARI +oo to an Integer
+(x+25).newton_slopes(5) | [2] | list
+(x^4+125).newton_slopes(5) | [3/4, 3/4, 3/4, 3/4] | list
+(x^2+36*x+6).newton_slopes(6) | [1/2, 1/2] | list
+(x^2+5).newton_slopes(-5) | [1/2, 1/2] | list
+(x^2+5).newton_slopes(-1) | PariError | domain error in gvaluation: p = -1
+(x^2+5).newton_slopes(0) | PariError | domain error in gvaluation: p = 0
+(x^2+5).newton_slopes(1) | PariError | domain error in gvaluation: p = 1
+(x^2+5).newton_slopes(1/2) | PariError | domain error in gvaluation: p = 1/2
+(x^2+5).newton_slopes(2) | [0, 0] | list
+(x^2+5).newton_slopes(3) | [0, 0] | list
+(x^2/5+1).newton_slopes(5) | [1/2, 1/2] | list
+(x^2/4+x/2+3).newton_slopes(2) | [1, 1] | list
+(x^5 + 5*x^2 + 125).newton_slopes(5, lengths=True) | [(1, 2), (1/3, 3)] | list
+(125*x^5 + 5*x^2 + 1).newton_slopes(5, lengths=True) | [(-1/2, 2), (-2/3, 3)] | list
+(x + 25).newton_slopes(5, lengths=True) | [(2, 1)] | list
+(x + 1).newton_slopes(5, lengths=True) | [(0, 1)] | list
+(x^3 + 5*x).newton_slopes(5, lengths=True) | [(+Infinity, 1), (1/2, 2)] | list
+(x^3 + 5*x^2).newton_slopes(5, lengths=True) | [(+Infinity, 2), (1, 1)] | list
+(x^4 + 125).newton_slopes(5, lengths=True) | [(3/4, 4)] | list
+lagrange([(0,1),(1,2)]) | x + 1 | Univariate Polynomial Ring in x over Rational Field
+lagrange([]) | 0 | Univariate Polynomial Ring in x over Rational Field
+lagrange([(2,3)]) | 3 | Univariate Polynomial Ring in x over Rational Field
+lagrange([(0,1),(1,2),(2,7)]) | 2*x^2 - x + 1 | Univariate Polynomial Ring in x over Rational Field
+lagrange([(1,2),(3,4)]) | x + 1 | Univariate Polynomial Ring in x over Rational Field
+lagrange([(1,5),(2,-1),(4,3),(7,0)]) | -49/90*x^3 + 583/90*x^2 - 973/45*x + 931/45 | Univariate Polynomial Ring in x over Rational Field
+lagrange([[0,1],[1,2]]) | x + 1 | Univariate Polynomial Ring in x over Rational Field
+lagrange(generator) | x^2 | Univariate Polynomial Ring in x over Rational Field
+lagrange(points=...) | x + 1 | Univariate Polynomial Ring in x over Rational Field
+lagrange([(0,1,2)]) | 1 | Univariate Polynomial Ring in x over Rational Field
+lagrange([(0,)]) | IndexError | tuple index out of range
+lagrange([(0,1),(0,2)]) | ZeroDivisionError | rational division by zero
+lagrange([(0,1),(0,1)]) | ZeroDivisionError | rational division by zero
+lagrange([(0,1),(1,2),(0,1)]) | ZeroDivisionError | rational division by zero
+lagrange([(0,1),(3,2)]) | 1/3*x + 1 | Univariate Polynomial Ring in x over Rational Field
+lagrange(3 points, divided_difference) | 2*x^2 - x + 1 | Univariate Polynomial Ring in x over Rational Field
+lagrange([], divided_difference) | 0 | Univariate Polynomial Ring in x over Rational Field
+lagrange([(0,1)], divided_difference) | 1 | Univariate Polynomial Ring in x over Rational Field
+lagrange([(0,1),(0,2)], divided_difference) | ZeroDivisionError | rational division by zero
+lagrange(3 points, neville) | [7, 5*x - 3, 2*x^2 - x + 1] | list
+lagrange([], neville) | [] | list
+lagrange([(0,1)], neville) | [1] | list
+lagrange([(0,1),(0,2)], neville) | ZeroDivisionError | rational division by zero
+lagrange(3 points, pari) | 2*x^2 - x + 1 | Univariate Polynomial Ring in x over Rational Field
+lagrange([], pari) | 0 | Univariate Polynomial Ring in x over Rational Field
+lagrange([(0,1)], pari) | 1 | Univariate Polynomial Ring in x over Rational Field
+lagrange([(0,1),(0,2)], pari) | PariError | impossible inverse in gdiv: 0
+lagrange(3 points, foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange([], foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange([(0,1)], foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange([(0,1),(0,2)], foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange(neville, positional) | [2, x + 1] | list
+lagrange(neville, previous_row=[R(5)]) | [2, -3*x + 5] | list
+lagrange(neville, previous_row long) | [1, 2, 3] | list
+lagrange(previous_row, divided_difference) | x + 1 | Univariate Polynomial Ring in x over Rational Field
+lagrange([(1/2,1),(3,1/3)]) | -4/15*x + 17/15 | Univariate Polynomial Ring in x over Rational Field
+(x^2-1).roots(ring=Integer Ring) | [(1, 1), (-1, 1)] | list
+(x^2-1).roots(ring=Integer Ring, multiplicities=False) | [1, -1] | list
+(x^2+1).roots(Integer Ring) | [] | list
+(x^3+x+1).roots(Integer Ring) | [] | list
+h.roots(ring=Integer Ring) | [(-3, 1), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Integer Ring) | [(-2, 1), (1, 3)] | list
+(x^5-x).roots(ring=Integer Ring) | [(1, 1), (0, 1), (-1, 1)] | list
+R(0).roots(ring=Integer Ring) | ValueError | roots of 0 are not defined
+R(3).roots(ring=Integer Ring) | [] | list
+(5*x^2+5).roots(ring=Integer Ring) | [] | list
+(x^2-1/5).roots(ring=Integer Ring) | [] | list
+(x^2-1/3).roots(ring=Integer Ring) | [] | list
+(x^2-1).roots(ring=Rational Field) | [(1, 1), (-1, 1)] | list
+(x^2-1).roots(ring=Rational Field, multiplicities=False) | [1, -1] | list
+(x^2+1).roots(Rational Field) | [] | list
+(x^3+x+1).roots(Rational Field) | [] | list
+h.roots(ring=Rational Field) | [(-1/2, 1), (-3, 1), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Rational Field) | [(-2, 1), (1, 3)] | list
+(x^5-x).roots(ring=Rational Field) | [(1, 1), (0, 1), (-1, 1)] | list
+R(0).roots(ring=Rational Field) | NotImplementedError | root finding for this polynomial not implemented
+R(3).roots(ring=Rational Field) | [] | list
+(5*x^2+5).roots(ring=Rational Field) | [] | list
+(x^2-1/5).roots(ring=Rational Field) | [] | list
+(x^2-1/3).roots(ring=Rational Field) | [] | list
+(x^2-1).roots(ring=Finite Field of size 5) | [(4, 1), (1, 1)] | list
+(x^2-1).roots(ring=Finite Field of size 5, multiplicities=False) | [4, 1] | list
+(x^2+1).roots(Finite Field of size 5) | [(3, 1), (2, 1)] | list
+(x^3+x+1).roots(Finite Field of size 5) | [] | list
+h.roots(ring=Finite Field of size 5) | [(2, 2), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field of size 5) | [(3, 1), (1, 3)] | list
+(x^5-x).roots(ring=Finite Field of size 5) | [(0, 1), (4, 1), (3, 1), (2, 1), (1, 1)] | list
+R(0).roots(ring=Finite Field of size 5) | ArithmeticError | factorization of 0 is not defined
+R(3).roots(ring=Finite Field of size 5) | [] | list
+(5*x^2+5).roots(ring=Finite Field of size 5) | ArithmeticError | factorization of 0 is not defined
+(x^2-1/5).roots(ring=Finite Field of size 5) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+(x^2-1/3).roots(ring=Finite Field of size 5) | [] | list
+(x^2-1).roots(ring=Finite Field of size 7) | [(6, 1), (1, 1)] | list
+(x^2-1).roots(ring=Finite Field of size 7, multiplicities=False) | [6, 1] | list
+(x^2+1).roots(Finite Field of size 7) | [] | list
+(x^3+x+1).roots(Finite Field of size 7) | [] | list
+h.roots(ring=Finite Field of size 7) | [(4, 2), (3, 2), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field of size 7) | [(5, 1), (1, 3)] | list
+(x^5-x).roots(ring=Finite Field of size 7) | [(0, 1), (6, 1), (1, 1)] | list
+R(0).roots(ring=Finite Field of size 7) | ArithmeticError | factorization of 0 is not defined
+R(3).roots(ring=Finite Field of size 7) | [] | list
+(5*x^2+5).roots(ring=Finite Field of size 7) | [] | list
+(x^2-1/5).roots(ring=Finite Field of size 7) | [] | list
+(x^2-1/3).roots(ring=Finite Field of size 7) | [] | list
+(x^2-1).roots(ring=Finite Field of size 2) | [(1, 2)] | list
+(x^2-1).roots(ring=Finite Field of size 2, multiplicities=False) | [1] | list
+(x^2+1).roots(Finite Field of size 2) | [(1, 2)] | list
+(x^3+x+1).roots(Finite Field of size 2) | [] | list
+h.roots(ring=Finite Field of size 2) | [(0, 2), (1, 3)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field of size 2) | [(0, 1), (1, 3)] | list
+(x^5-x).roots(ring=Finite Field of size 2) | [(0, 1), (1, 4)] | list
+R(0).roots(ring=Finite Field of size 2) | ArithmeticError | factorization of 0 is not defined
+R(3).roots(ring=Finite Field of size 2) | [] | list
+(5*x^2+5).roots(ring=Finite Field of size 2) | [(1, 2)] | list
+(x^2-1/5).roots(ring=Finite Field of size 2) | [(1, 2)] | list
+(x^2-1/3).roots(ring=Finite Field of size 2) | [(1, 2)] | list
+(x^2-1).roots(ring=Finite Field in c of size 3^2) | [(2, 1), (1, 1)] | list
+(x^2-1).roots(ring=Finite Field in c of size 3^2, multiplicities=False) | [2, 1] | list
+(x^2+1).roots(Finite Field in c of size 3^2) | [(2*c + 2, 1), (c + 1, 1)] | list
+(x^3+x+1).roots(Finite Field in c of size 3^2) | [(1, 1), (2*c, 1), (c + 2, 1)] | list
+h.roots(ring=Finite Field in c of size 3^2) | [(0, 1), (2*c + 2, 1), (c + 1, 1), (1, 3)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field in c of size 3^2) | [(1, 4)] | list
+(x^5-x).roots(ring=Finite Field in c of size 3^2) | [(0, 1), (2, 1), (1, 1), (2*c + 2, 1), (c + 1, 1)] | list
+R(0).roots(ring=Finite Field in c of size 3^2) | ArithmeticError | factorization of 0 is not defined
+R(3).roots(ring=Finite Field in c of size 3^2) | ArithmeticError | factorization of 0 is not defined
+(5*x^2+5).roots(ring=Finite Field in c of size 3^2) | [(2*c + 2, 1), (c + 1, 1)] | list
+(x^2-1/5).roots(ring=Finite Field in c of size 3^2) | [(2*c + 2, 1), (c + 1, 1)] | list
+(x^2-1/3).roots(ring=Finite Field in c of size 3^2) | ZeroDivisionError | division by zero in finite field
+(x^2-1).roots(ring=Finite Field in d of size 5^2) | [(4, 1), (1, 1)] | list
+(x^2-1).roots(ring=Finite Field in d of size 5^2, multiplicities=False) | [4, 1] | list
+(x^2+1).roots(Finite Field in d of size 5^2) | [(3, 1), (2, 1)] | list
+(x^3+x+1).roots(Finite Field in d of size 5^2) | [] | list
+h.roots(ring=Finite Field in d of size 5^2) | [(4*d + 3, 1), (d + 2, 1), (2, 2), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field in d of size 5^2) | [(3, 1), (1, 3)] | list
+(x^5-x).roots(ring=Finite Field in d of size 5^2) | [(0, 1), (4, 1), (3, 1), (2, 1), (1, 1)] | list
+R(0).roots(ring=Finite Field in d of size 5^2) | ArithmeticError | factorization of 0 is not defined
+R(3).roots(ring=Finite Field in d of size 5^2) | [] | list
+(5*x^2+5).roots(ring=Finite Field in d of size 5^2) | ArithmeticError | factorization of 0 is not defined
+(x^2-1/5).roots(ring=Finite Field in d of size 5^2) | ZeroDivisionError | division by zero in finite field
+(x^2-1/3).roots(ring=Finite Field in d of size 5^2) | [(4*d + 3, 1), (d + 2, 1)] | list
+(x^2-1).roots(ring=Finite Field in g of size 2^3) | [(1, 2)] | list
+(x^2-1).roots(ring=Finite Field in g of size 2^3, multiplicities=False) | [1] | list
+(x^2+1).roots(Finite Field in g of size 2^3) | [(1, 2)] | list
+(x^3+x+1).roots(Finite Field in g of size 2^3) | [(g, 1), (g^2, 1), (g^2 + g, 1)] | list
+h.roots(ring=Finite Field in g of size 2^3) | [(0, 2), (1, 3)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field in g of size 2^3) | [(0, 1), (1, 3)] | list
+(x^5-x).roots(ring=Finite Field in g of size 2^3) | [(0, 1), (1, 4)] | list
+R(0).roots(ring=Finite Field in g of size 2^3) | ArithmeticError | factorization of 0 is not defined
+R(3).roots(ring=Finite Field in g of size 2^3) | [] | list
+(5*x^2+5).roots(ring=Finite Field in g of size 2^3) | [(1, 2)] | list
+(x^2-1/5).roots(ring=Finite Field in g of size 2^3) | [(1, 2)] | list
+(x^2-1/3).roots(ring=Finite Field in g of size 2^3) | [(1, 2)] | list
+(x^2-1).roots(ring=Algebraic Field) | [(-1, 1), (1, 1)] | list
+(x^2-1).roots(ring=Algebraic Field, multiplicities=False) | [-1, 1] | list
+(x^2-2).roots(ring=Algebraic Field) | [(-1.414213562373095?, 1), (1.414213562373095?, 1)] | list
+R(0).roots(ring=Algebraic Field) | ValueError | square-free decomposition not defined for zero polynomial
+R(3).roots(ring=Algebraic Field) | [] | list
+(x^2-2).roots(ring=Algebraic Real Field) | [(-1.414213562373095?, 1), (1.414213562373095?, 1)] | list
+R(0).roots(ring=Algebraic Real Field) | [] | list
+R(3).roots(ring=Algebraic Real Field) | [] | list
+R(0).roots() | NotImplementedError | root finding for this polynomial not implemented
+R(0).roots(multiplicities=False) | NotImplementedError | root finding for this polynomial not implemented
+R(0).roots(ring=K) | NotImplementedError | root finding for this polynomial not implemented
+h.roots() | [(-1/2, 1), (-3, 1), (1, 2)] | list
+h.roots(ring=RR) | [(-3.00000000000000, 1), (-1.41421356237310, 1), (-0.500000000000000, 1), (1.00000000000000, 2), (1.41421356237310, 1)] | list
+-- GF(5)
+f.pseudo_quo_rem(2*x+1) | (2*x + 2, 1) | tuple, all in R: True
+(x^3+1).pseudo_quo_rem(2*x+1) | (4*x^2 + 3*x + 1, 2) | tuple, all in R: True
+(x^4+x^3).pseudo_quo_rem(3*x^2+1) | (4*x^2 + 4*x + 2, x + 3) | tuple, all in R: True
+(x^5-3*x+7).pseudo_quo_rem(5*x^2-2*x+3) | (x^4 + 4*x^3 + x^2 + 4*x + 3, 2) | tuple, all in R: True
+(2*x+1).pseudo_quo_rem(f) | (0, 2*x + 1) | tuple, all in R: True
+x.pseudo_quo_rem(2*x^3+1) | (0, 3*x) | tuple, all in R: True
+(x+3).pseudo_quo_rem(3*x^4+1) | (0, 4*x + 2) | tuple, all in R: True
+R(0).pseudo_quo_rem(2*x+1) | (0, 0) | tuple, all in R: True
+R(3).pseudo_quo_rem(2*x+1) | (0, 3) | tuple, all in R: True
+R(6).pseudo_quo_rem(R(4)) | (1, 0) | tuple, all in R: True
+R(0).pseudo_quo_rem(R(2)) | (0, 0) | tuple
+(3*x^3+x).pseudo_quo_rem(R(4)) | (2*x^3 + 4*x, 0) | tuple, all in R: True
+(3*x^2+1).pseudo_quo_rem(2*x^2+x) | (3, 2*x + 2) | tuple, all in R: True
+(3*x^2+1).pseudo_quo_rem(2) | (2*x^2 + 4, 0) | tuple, all in R: True
+f.pseudo_quo_rem(R(0)) | ZeroDivisionError | Pseudo-division by zero is not possible
+f.pseudo_quo_rem(0) | ZeroDivisionError | Pseudo-division by zero is not possible
+((x+1)^3).valuation(x+1) | 3 | Integer Ring
+((x+1)^3*x^2).valuation() | 2 | Integer Ring
+((x+1)^3*x^2).valuation(x) | 2 | Integer Ring
+((x+1)^3).valuation(p=x+1) | 3 | Integer Ring
+(x^2+1).valuation(None) | 0 | Integer Ring
+R(0).valuation() | +Infinity | infinity
+R(0).valuation(x+1) | +Infinity | infinity
+R(0).valuation(R(0)) | +Infinity | infinity
+R(0).valuation(R(1)) | +Infinity | infinity
+R(6).valuation() | 0 | Integer Ring
+R(6).valuation(x) | 0 | Integer Ring
+R(12).valuation(R(2)) | ArithmeticError | The polynomial, p, must be non-constant.
+(x+1).valuation(R(3)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(5) | TypeError | The polynomial, p, must have the same parent as self.
+((x+1)^3).valuation(R(5)) | ZeroDivisionError | 
+((x+1)^3).valuation(R(1)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(-1)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(0)) | ZeroDivisionError | 
+((x^2+1)^2*(x+1)).valuation(x^2+1) | 2 | Integer Ring
+((2*x+2)^3).valuation(2*x+2) | 3 | Integer Ring
+((x+1)^3).valuation(2*x+2) | 3 | Integer Ring
+(4*x^2+4).valuation(2*x) | 0 | Integer Ring
+(x^2+1).valuation(x+1) | 0 | Integer Ring
+((x-2)^5*(x+3)).valuation(x-2) | 6 | Integer Ring
+valuation(ZZ[x] poly) | 3 | Integer Ring
+valuation(QQ[x] poly) | TypeError | no canonical coercion from Univariate Polynomial Ring in x over Rational Field to Univariate Polynomial Ring in x over Finite Field of size 5
+valuation(B[z] poly) | TypeError | no canonical coercion from Univariate Polynomial Ring in z over Finite Field of size 5 to Univariate Polynomial Ring in x over Finite Field of size 5
+(25+5*x+x^2).newton_slopes(5) | [1/2, 1/2] | list
+(2+x^3).newton_slopes(2) | PariError | inconsistent valuation t_INTMOD , t_INT
+(x^2).newton_slopes(5) | [1/2, 1/2] | list
+R(0).newton_slopes(5) | [] | list
+R(7).newton_slopes(5) | [] | list
+(x^4+10*x^2+25*x+3).newton_slopes(5) | [0, 0, 0, 0] | list
+(25+5*x+x^2).newton_slopes(4) | PariError | inconsistent valuation t_INTMOD , t_INT
+(x^2-6*x+5).newton_slopes(5) | [1, 0] | list
+(125+5*x^2+x^5).newton_slopes(5) | [1/5, 1/5, 1/5, 1/5, 1/5] | list
+(1+5*x^2+125*x^5).newton_slopes(5) | [] | list
+(x^3+5*x^2+25).newton_slopes(5) | [1/3, 1/3, 1/3] | list
+(x^3+5*x).newton_slopes(5) | [1/3, 1/3, 1/3] | list
+(x+25).newton_slopes(5) | [1] | list
+(x^4+125).newton_slopes(5) | [1/4, 1/4, 1/4, 1/4] | list
+(x^2+36*x+6).newton_slopes(6) | PariError | inconsistent valuation t_INTMOD , t_INT
+(x^2+5).newton_slopes(-5) | [1/2, 1/2] | list
+(x^2+5).newton_slopes(-1) | PariError | domain error in gvaluation: p = -1
+(x^2+5).newton_slopes(0) | PariError | domain error in gvaluation: p = 0
+(x^2+5).newton_slopes(1) | PariError | domain error in gvaluation: p = 1
+(x^2+5).newton_slopes(1/2) | PariError | domain error in gvaluation: p = 1/2
+(x^2+5).newton_slopes(2) | PariError | inconsistent valuation t_INTMOD , t_INT
+(x^2+5).newton_slopes(3) | PariError | inconsistent valuation t_INTMOD , t_INT
+lagrange([(0,1),(1,2)]) | x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange([]) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange([(2,3)]) | 3 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange([(0,1),(1,2),(2,7)]) | 2*x^2 + 4*x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange([(1,2),(3,4)]) | x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange([(1,5),(2,-1),(4,3),(7,0)]) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+lagrange([[0,1],[1,2]]) | x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange(generator) | x^2 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange(points=...) | x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange([(0,1,2)]) | 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange([(0,)]) | IndexError | tuple index out of range
+lagrange([(0,1),(0,2)]) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+lagrange([(0,1),(0,1)]) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+lagrange([(0,1),(1,2),(0,1)]) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+lagrange([(0,1),(3,2)]) | 2*x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange(3 points, divided_difference) | 2*x^2 + 4*x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange([], divided_difference) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange([(0,1)], divided_difference) | 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange([(0,1),(0,2)], divided_difference) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+lagrange(3 points, neville) | [2, 2, 2*x^2 + 4*x + 1] | list
+lagrange([], neville) | [] | list
+lagrange([(0,1)], neville) | [1] | list
+lagrange([(0,1),(0,2)], neville) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+lagrange(3 points, pari) | 2*x^2 + 4*x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange([], pari) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange([(0,1)], pari) | 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+lagrange([(0,1),(0,2)], pari) | PariError | impossible inverse in Fl_inv: Mod(0, 5)
+lagrange(3 points, foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange([], foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange([(0,1)], foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange([(0,1),(0,2)], foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange(neville, positional) | [2, x + 1] | list
+lagrange(neville, previous_row=[R(5)]) | [2, 2*x] | list
+lagrange(neville, previous_row long) | [1, 2, 3] | list
+lagrange(previous_row, divided_difference) | x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+(x^2-2).roots(ring=GF(25)) | [(4*d + 3, 1), (d + 2, 1)] | list
+(x^2-1).roots(ring=GF(5)) | [(4, 1), (1, 1)] | list
+R(0).roots() | ArithmeticError | factorization of 0 is not defined
+R(0).roots(ring=GF(25)) | ArithmeticError | factorization of 0 is not defined
+R(0).factor() | ArithmeticError | factorization of 0 is not defined
+-- GF(9)
+f.pseudo_quo_rem(2*x+1) | (1, 0) | tuple, all in R: True
+(x^3+1).pseudo_quo_rem(2*x+1) | (x^2 + x + 1, 1) | tuple, all in R: True
+(x^4+x^3).pseudo_quo_rem(3*x^2+1) | (x^4 + x^3, 0) | tuple, all in R: True
+(x^5-3*x+7).pseudo_quo_rem(5*x^2-2*x+3) | (2*x^3 + 2*x^2 + 2*x + 2, x + 1) | tuple, all in R: True
+(2*x+1).pseudo_quo_rem(f) | (2, 0) | tuple, all in R: True
+x.pseudo_quo_rem(2*x^3+1) | (0, 2*x) | tuple, all in R: True
+(x+3).pseudo_quo_rem(3*x^4+1) | (x, 0) | tuple, all in R: True
+R(0).pseudo_quo_rem(2*x+1) | (0, 0) | tuple, all in R: True
+R(3).pseudo_quo_rem(2*x+1) | (0, 0) | tuple, all in R: True
+R(6).pseudo_quo_rem(R(4)) | (0, 0) | tuple
+R(0).pseudo_quo_rem(R(2)) | (0, 0) | tuple
+(3*x^3+x).pseudo_quo_rem(R(4)) | (x, 0) | tuple, all in R: True
+(3*x^2+1).pseudo_quo_rem(2*x^2+x) | (0, 2) | tuple, all in R: True
+(3*x^2+1).pseudo_quo_rem(2) | (1, 0) | tuple, all in R: True
+f.pseudo_quo_rem(R(0)) | ZeroDivisionError | Pseudo-division by zero is not possible
+f.pseudo_quo_rem(0) | ZeroDivisionError | Pseudo-division by zero is not possible
+((x+1)^3).valuation(x+1) | 3 | Integer Ring
+((x+1)^3*x^2).valuation() | 2 | Integer Ring
+((x+1)^3*x^2).valuation(x) | 2 | Integer Ring
+((x+1)^3).valuation(p=x+1) | 3 | Integer Ring
+(x^2+1).valuation(None) | 0 | Integer Ring
+R(0).valuation() | +Infinity | infinity
+R(0).valuation(x+1) | +Infinity | infinity
+R(0).valuation(R(0)) | +Infinity | infinity
+R(0).valuation(R(1)) | +Infinity | infinity
+R(6).valuation() | +Infinity | infinity
+R(6).valuation(x) | +Infinity | infinity
+R(12).valuation(R(2)) | +Infinity | infinity
+(x+1).valuation(R(3)) | ZeroDivisionError | 
+((x+1)^3).valuation(5) | TypeError | The polynomial, p, must have the same parent as self.
+((x+1)^3).valuation(R(5)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(1)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(-1)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(0)) | ZeroDivisionError | 
+((x^2+1)^2*(x+1)).valuation(x^2+1) | 2 | Integer Ring
+((2*x+2)^3).valuation(2*x+2) | 3 | Integer Ring
+((x+1)^3).valuation(2*x+2) | 3 | Integer Ring
+(4*x^2+4).valuation(2*x) | 0 | Integer Ring
+(x^2+1).valuation(x+1) | 0 | Integer Ring
+((x-2)^5*(x+3)).valuation(x-2) | 5 | Integer Ring
+valuation(ZZ[x] poly) | 3 | Integer Ring
+valuation(QQ[x] poly) | TypeError | no canonical coercion from Univariate Polynomial Ring in x over Rational Field to Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+valuation(B[z] poly) | TypeError | no canonical coercion from Univariate Polynomial Ring in z over Finite Field in c of size 3^2 to Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+(25+5*x+x^2).newton_slopes(5) | PariError | inconsistent valuation t_FFELT , t_INT
+(2+x^3).newton_slopes(2) | PariError | inconsistent valuation t_FFELT , t_INT
+(x^2).newton_slopes(5) | PariError | inconsistent valuation t_FFELT , t_INT
+R(0).newton_slopes(5) | [] | list
+R(7).newton_slopes(5) | [] | list
+(x^4+10*x^2+25*x+3).newton_slopes(5) | PariError | inconsistent valuation t_FFELT , t_INT
+(25+5*x+x^2).newton_slopes(4) | PariError | inconsistent valuation t_FFELT , t_INT
+(x^2-6*x+5).newton_slopes(5) | PariError | inconsistent valuation t_FFELT , t_INT
+(125+5*x^2+x^5).newton_slopes(5) | PariError | inconsistent valuation t_FFELT , t_INT
+(1+5*x^2+125*x^5).newton_slopes(5) | PariError | inconsistent valuation t_FFELT , t_INT
+(x^3+5*x^2+25).newton_slopes(5) | PariError | inconsistent valuation t_FFELT , t_INT
+(x^3+5*x).newton_slopes(5) | PariError | inconsistent valuation t_FFELT , t_INT
+(x+25).newton_slopes(5) | PariError | inconsistent valuation t_FFELT , t_INT
+(x^4+125).newton_slopes(5) | PariError | inconsistent valuation t_FFELT , t_INT
+(x^2+36*x+6).newton_slopes(6) | PariError | inconsistent valuation t_FFELT , t_INT
+(x^2+5).newton_slopes(-5) | PariError | inconsistent valuation t_FFELT , t_INT
+(x^2+5).newton_slopes(-1) | PariError | domain error in gvaluation: p = -1
+(x^2+5).newton_slopes(0) | PariError | domain error in gvaluation: p = 0
+(x^2+5).newton_slopes(1) | PariError | domain error in gvaluation: p = 1
+(x^2+5).newton_slopes(1/2) | PariError | domain error in gvaluation: p = 1/2
+(x^2+5).newton_slopes(2) | PariError | inconsistent valuation t_FFELT , t_INT
+(x^2+5).newton_slopes(3) | PariError | inconsistent valuation t_FFELT , t_INT
+lagrange([(0,1),(1,2)]) | x + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([]) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([(2,3)]) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([(0,1),(1,2),(2,7)]) | 2*x^2 + 2*x + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([(1,2),(3,4)]) | x + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([(1,5),(2,-1),(4,3),(7,0)]) | ZeroDivisionError | division by zero in finite field
+lagrange([[0,1],[1,2]]) | x + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange(generator) | x^2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange(points=...) | x + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([(0,1,2)]) | 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([(0,)]) | IndexError | tuple index out of range
+lagrange([(0,1),(0,2)]) | ZeroDivisionError | division by zero in finite field
+lagrange([(0,1),(0,1)]) | ZeroDivisionError | division by zero in finite field
+lagrange([(0,1),(1,2),(0,1)]) | ZeroDivisionError | division by zero in finite field
+lagrange([(0,1),(3,2)]) | ZeroDivisionError | division by zero in finite field
+lagrange(3 points, divided_difference) | 2*x^2 + 2*x + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([], divided_difference) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([(0,1)], divided_difference) | 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([(0,1),(0,2)], divided_difference) | ZeroDivisionError | division by zero in finite field
+lagrange(3 points, neville) | [1, 2*x, 2*x^2 + 2*x + 1] | list
+lagrange([], neville) | [] | list
+lagrange([(0,1)], neville) | [1] | list
+lagrange([(0,1),(0,2)], neville) | ZeroDivisionError | division by zero in finite field
+lagrange(3 points, pari) | 2*x^2 + 2*x + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([], pari) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([(0,1)], pari) | 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([(0,1),(0,2)], pari) | PariError | impossible inverse in Flxq_inv: 0
+lagrange(3 points, foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange([], foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange([(0,1)], foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange([(0,1),(0,2)], foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange(neville, positional) | [2, x + 1] | list
+lagrange(neville, previous_row=[R(5)]) | [2, 2] | list
+lagrange(neville, previous_row long) | [1, 2, 3] | list
+lagrange(previous_row, divided_difference) | x + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+lagrange([(c,1),(c+1,c),(0,2)]) | c*x^2 + c*x + 2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+R(0).roots() | ArithmeticError | factorization of 0 is not defined
+-- Q(sqrt2)
+f.pseudo_quo_rem(2*x+1) | (12*x + 2, 6) | tuple, all in R: True
+(x^3+1).pseudo_quo_rem(2*x+1) | (4*x^2 - 2*x + 1, 7) | tuple, all in R: True
+(x^4+x^3).pseudo_quo_rem(3*x^2+1) | (9*x^2 + 9*x - 3, -9*x + 3) | tuple, all in R: True
+(x^5-3*x+7).pseudo_quo_rem(5*x^2-2*x+3) | (125*x^3 + 50*x^2 - 55*x - 52, -1814*x + 4531) | tuple, all in R: True
+(2*x+1).pseudo_quo_rem(f) | (0, 2*x + 1) | tuple, all in R: True
+x.pseudo_quo_rem(2*x^3+1) | (0, 1/2*x) | tuple, all in R: True
+(x+3).pseudo_quo_rem(3*x^4+1) | (0, 1/9*x + 1/3) | tuple, all in R: True
+R(0).pseudo_quo_rem(2*x+1) | (0, 0) | tuple, all in R: True
+R(3).pseudo_quo_rem(2*x+1) | (0, 3) | tuple, all in R: True
+R(6).pseudo_quo_rem(R(4)) | (6, 0) | tuple, all in R: True
+R(0).pseudo_quo_rem(R(2)) | (0, 0) | tuple
+(3*x^3+x).pseudo_quo_rem(R(4)) | (192*x^3 + 64*x, 0) | tuple, all in R: True
+(3*x^2+1).pseudo_quo_rem(2*x^2+x) | (3, -3*x + 2) | tuple, all in R: True
+(3*x^2+1).pseudo_quo_rem(2) | (12*x^2 + 4, 0) | tuple, all in R: True
+f.pseudo_quo_rem(R(0)) | ZeroDivisionError | Pseudo-division by zero is not possible
+f.pseudo_quo_rem(0) | ZeroDivisionError | Pseudo-division by zero is not possible
+(x^2+1).pseudo_quo_rem(a*x) | (a*x, 2) | tuple, all in R: True
+(a*x^3+x+1).pseudo_quo_rem((a+1)*x^2+3) | ((a + 2)*x, (-a - 3)*x + 2*a + 3) | tuple, all in R: True
+((x+1)^3).valuation(x+1) | 3 | Integer Ring
+((x+1)^3*x^2).valuation() | 2 | Integer Ring
+((x+1)^3*x^2).valuation(x) | 2 | Integer Ring
+((x+1)^3).valuation(p=x+1) | 3 | Integer Ring
+(x^2+1).valuation(None) | 0 | Integer Ring
+R(0).valuation() | +Infinity | infinity
+R(0).valuation(x+1) | +Infinity | infinity
+R(0).valuation(R(0)) | +Infinity | infinity
+R(0).valuation(R(1)) | +Infinity | infinity
+R(6).valuation() | 0 | Integer Ring
+R(6).valuation(x) | 0 | Integer Ring
+R(12).valuation(R(2)) | ArithmeticError | The polynomial, p, must be non-constant.
+(x+1).valuation(R(3)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(5) | TypeError | The polynomial, p, must have the same parent as self.
+((x+1)^3).valuation(R(5)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(1)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(-1)) | ArithmeticError | The polynomial, p, must be non-constant.
+((x+1)^3).valuation(R(0)) | ZeroDivisionError | division by zero polynomial
+((x^2+1)^2*(x+1)).valuation(x^2+1) | 2 | Integer Ring
+((2*x+2)^3).valuation(2*x+2) | 3 | Integer Ring
+((x+1)^3).valuation(2*x+2) | 3 | Integer Ring
+(4*x^2+4).valuation(2*x) | 0 | Integer Ring
+(x^2+1).valuation(x+1) | 0 | Integer Ring
+((x-2)^5*(x+3)).valuation(x-2) | 5 | Integer Ring
+valuation(ZZ[x] poly) | 3 | Integer Ring
+valuation(QQ[x] poly) | 3 | Integer Ring
+valuation(B[z] poly) | TypeError | no canonical coercion from Univariate Polynomial Ring in z over Number Field in a with defining polynomial t^2 - 2 to Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(25+5*x+x^2).newton_slopes(5) | [1, 1] | list
+(2+x^3).newton_slopes(2) | [1/3, 1/3, 1/3] | list
+(x^2).newton_slopes(5) | TypeError | Unable to coerce PARI +oo to an Integer
+R(0).newton_slopes(5) | [] | list
+R(7).newton_slopes(5) | [] | list
+(x^4+10*x^2+25*x+3).newton_slopes(5) | [0, 0, 0, 0] | list
+(25+5*x+x^2).newton_slopes(4) | [0, 0] | list
+(x^2-6*x+5).newton_slopes(5) | [1, 0] | list
+(125+5*x^2+x^5).newton_slopes(5) | [1, 1, 1/3, 1/3, 1/3] | list
+(1+5*x^2+125*x^5).newton_slopes(5) | [-1/2, -1/2, -2/3, -2/3, -2/3] | list
+(x^3+5*x^2+25).newton_slopes(5) | [2/3, 2/3, 2/3] | list
+(x^3+5*x).newton_slopes(5) | TypeError | Unable to coerce PARI +oo to an Integer
+(x+25).newton_slopes(5) | [2] | list
+(x^4+125).newton_slopes(5) | [3/4, 3/4, 3/4, 3/4] | list
+(x^2+36*x+6).newton_slopes(6) | [1/2, 1/2] | list
+(x^2+5).newton_slopes(-5) | [1/2, 1/2] | list
+(x^2+5).newton_slopes(-1) | PariError | domain error in gvaluation: p = -1
+(x^2+5).newton_slopes(0) | PariError | domain error in gvaluation: p = 0
+(x^2+5).newton_slopes(1) | PariError | domain error in gvaluation: p = 1
+(x^2+5).newton_slopes(1/2) | PariError | domain error in gvaluation: p = 1/2
+(x^2+5).newton_slopes(2) | [0, 0] | list
+(x^2+5).newton_slopes(3) | [0, 0] | list
+(x^2/5+1).newton_slopes(5) | [1/2, 1/2] | list
+(x^2/4+x/2+3).newton_slopes(2) | [1, 1] | list
+(x^5 + 5*x^2 + 125).newton_slopes(5, lengths=True) | TypeError | P must be an ideal
+(125*x^5 + 5*x^2 + 1).newton_slopes(5, lengths=True) | TypeError | P must be an ideal
+(x + 25).newton_slopes(5, lengths=True) | TypeError | P must be an ideal
+(x + 1).newton_slopes(5, lengths=True) | TypeError | P must be an ideal
+(x^3 + 5*x).newton_slopes(5, lengths=True) | TypeError | P must be an ideal
+(x^3 + 5*x^2).newton_slopes(5, lengths=True) | TypeError | P must be an ideal
+(x^4 + 125).newton_slopes(5, lengths=True) | TypeError | P must be an ideal
+(x^2+a).newton_slopes(2) | [0, 0] | list
+(x^2+3*a+3).newton_slopes(3) | [1/2, 1/2] | list
+(x^2+3*a*x+a+5).newton_slopes(3) | [0, 0] | list
+(x^2+5*a/3*x+a/25).newton_slopes(3) | [1, -1] | list
+(x^2+5*a/3*x+a/25).newton_slopes(5) | [-1, -1] | list
+(y^2+3*a*y+a+6).newton_slopes(3) | PariError | incorrect priority in gtopoly: variable y <= y
+(y^2+3).newton_slopes(3, lengths=True) | TypeError | P must be an ideal
+lagrange([(0,1),(1,2)]) | x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([]) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([(2,3)]) | 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([(0,1),(1,2),(2,7)]) | 2*x^2 - x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([(1,2),(3,4)]) | x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([(1,5),(2,-1),(4,3),(7,0)]) | -49/90*x^3 + 583/90*x^2 - 973/45*x + 931/45 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([[0,1],[1,2]]) | x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange(generator) | x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange(points=...) | x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([(0,1,2)]) | 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([(0,)]) | IndexError | tuple index out of range
+lagrange([(0,1),(0,2)]) | ZeroDivisionError | number field element division by zero
+lagrange([(0,1),(0,1)]) | ZeroDivisionError | number field element division by zero
+lagrange([(0,1),(1,2),(0,1)]) | ZeroDivisionError | number field element division by zero
+lagrange([(0,1),(3,2)]) | 1/3*x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange(3 points, divided_difference) | 2*x^2 - x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([], divided_difference) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([(0,1)], divided_difference) | 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([(0,1),(0,2)], divided_difference) | ZeroDivisionError | number field element division by zero
+lagrange(3 points, neville) | [7, 5*x - 3, 2*x^2 - x + 1] | list
+lagrange([], neville) | [] | list
+lagrange([(0,1)], neville) | [1] | list
+lagrange([(0,1),(0,2)], neville) | ZeroDivisionError | number field element division by zero
+lagrange(3 points, pari) | 2*x^2 - x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([], pari) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([(0,1)], pari) | 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([(0,1),(0,2)], pari) | PariError | impossible inverse in gdiv: 0
+lagrange(3 points, foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange([], foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange([(0,1)], foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange([(0,1),(0,2)], foo) | ValueError | algorithm can be 'divided_difference', 'neville' or 'pari'
+lagrange(neville, positional) | [2, x + 1] | list
+lagrange(neville, previous_row=[R(5)]) | [2, -3*x + 5] | list
+lagrange(neville, previous_row long) | [1, 2, 3] | list
+lagrange(previous_row, divided_difference) | x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([(1/2,1),(3,1/3)]) | -4/15*x + 17/15 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([(a,1),(1,2)]) | (-a - 1)*x + a + 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+lagrange([(a,1),(-a,a),(0,2)]) | (1/4*a - 3/4)*x^2 + (1/4*a - 1/2)*x + 2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(x^2-1).roots(ring=Integer Ring) | [(1, 1), (-1, 1)] | list
+(x^2-1).roots(ring=Integer Ring, multiplicities=False) | [1, -1] | list
+(x^2+1).roots(Integer Ring) | [] | list
+(x^3+x+1).roots(Integer Ring) | [] | list
+h.roots(ring=Integer Ring) | [(-3, 1), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Integer Ring) | [(-2, 1), (1, 3)] | list
+(x^5-x).roots(ring=Integer Ring) | [(1, 1), (0, 1), (-1, 1)] | list
+R(0).roots(ring=Integer Ring) | ValueError | roots of 0 are not defined
+R(3).roots(ring=Integer Ring) | [] | list
+(5*x^2+5).roots(ring=Integer Ring) | [] | list
+(x^2-1/5).roots(ring=Integer Ring) | NotImplementedError | ('embedding of {} into {} has no implemented section', Integer Ring, Number Field in a with defining polynomial t^2 - 2)
+(x^2-1/3).roots(ring=Integer Ring) | NotImplementedError | ('embedding of {} into {} has no implemented section', Integer Ring, Number Field in a with defining polynomial t^2 - 2)
+(x^2-1).roots(ring=Rational Field) | [(1, 1), (-1, 1)] | list
+(x^2-1).roots(ring=Rational Field, multiplicities=False) | [1, -1] | list
+(x^2+1).roots(Rational Field) | [] | list
+(x^3+x+1).roots(Rational Field) | [] | list
+h.roots(ring=Rational Field) | [(-1/2, 1), (-3, 1), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Rational Field) | [(-2, 1), (1, 3)] | list
+(x^5-x).roots(ring=Rational Field) | [(1, 1), (0, 1), (-1, 1)] | list
+R(0).roots(ring=Rational Field) | NotImplementedError | root finding for this polynomial not implemented
+R(3).roots(ring=Rational Field) | [] | list
+(5*x^2+5).roots(ring=Rational Field) | [] | list
+(x^2-1/5).roots(ring=Rational Field) | [] | list
+(x^2-1/3).roots(ring=Rational Field) | [] | list
+(x^2-1).roots(ring=Finite Field of size 5) | [(4, 1), (1, 1)] | list
+(x^2-1).roots(ring=Finite Field of size 5, multiplicities=False) | [4, 1] | list
+(x^2+1).roots(Finite Field of size 5) | [(3, 1), (2, 1)] | list
+(x^3+x+1).roots(Finite Field of size 5) | [] | list
+h.roots(ring=Finite Field of size 5) | [(2, 2), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field of size 5) | [(3, 1), (1, 3)] | list
+(x^5-x).roots(ring=Finite Field of size 5) | [(0, 1), (4, 1), (3, 1), (2, 1), (1, 1)] | list
+R(0).roots(ring=Finite Field of size 5) | ArithmeticError | factorization of 0 is not defined
+R(3).roots(ring=Finite Field of size 5) | [] | list
+(5*x^2+5).roots(ring=Finite Field of size 5) | ArithmeticError | factorization of 0 is not defined
+(x^2-1/5).roots(ring=Finite Field of size 5) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+(x^2-1/3).roots(ring=Finite Field of size 5) | [] | list
+(x^2-1).roots(ring=Finite Field of size 7) | [(6, 1), (1, 1)] | list
+(x^2-1).roots(ring=Finite Field of size 7, multiplicities=False) | [6, 1] | list
+(x^2+1).roots(Finite Field of size 7) | [] | list
+(x^3+x+1).roots(Finite Field of size 7) | [] | list
+h.roots(ring=Finite Field of size 7) | [(4, 2), (3, 2), (1, 2)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field of size 7) | [(5, 1), (1, 3)] | list
+(x^5-x).roots(ring=Finite Field of size 7) | [(0, 1), (6, 1), (1, 1)] | list
+R(0).roots(ring=Finite Field of size 7) | ArithmeticError | factorization of 0 is not defined
+R(3).roots(ring=Finite Field of size 7) | [] | list
+(5*x^2+5).roots(ring=Finite Field of size 7) | [] | list
+(x^2-1/5).roots(ring=Finite Field of size 7) | [] | list
+(x^2-1/3).roots(ring=Finite Field of size 7) | [] | list
+(x^2-1).roots(ring=Finite Field of size 2) | [(1, 2)] | list
+(x^2-1).roots(ring=Finite Field of size 2, multiplicities=False) | [1] | list
+(x^2+1).roots(Finite Field of size 2) | [(1, 2)] | list
+(x^3+x+1).roots(Finite Field of size 2) | [] | list
+h.roots(ring=Finite Field of size 2) | [(0, 2), (1, 3)] | list
+((x-1)^3*(x+2)).roots(ring=Finite Field of size 2) | [(0, 1), (1, 3)] | list
+(x^5-x).roots(ring=Finite Field of size 2) | [(0, 1), (1, 4)] | list
+R(0).roots(ring=Finite Field of size 2) | ArithmeticError | factorization of 0 is not defined
+R(3).roots(ring=Finite Field of size 2) | [] | list
+(5*x^2+5).roots(ring=Finite Field of size 2) | [(1, 2)] | list
+(x^2-1/5).roots(ring=Finite Field of size 2) | [(1, 2)] | list
+(x^2-1/3).roots(ring=Finite Field of size 2) | [(1, 2)] | list
+(x^2-1).roots(ring=Algebraic Field) | [(-1, 1), (1, 1)] | list
+(x^2-1).roots(ring=Algebraic Field, multiplicities=False) | [-1, 1] | list
+(x^2-2).roots(ring=Algebraic Field) | [(-1.414213562373095?, 1), (1.414213562373095?, 1)] | list
+R(0).roots(ring=Algebraic Field) | ValueError | square-free decomposition not defined for zero polynomial
+R(3).roots(ring=Algebraic Field) | [] | list
+(x^2-2).roots(ring=Algebraic Real Field) | [(-1.414213562373095?, 1), (1.414213562373095?, 1)] | list
+R(0).roots(ring=Algebraic Real Field) | ValueError | square-free decomposition not defined for zero polynomial
+R(3).roots(ring=Algebraic Real Field) | [] | list
+R(0).roots() | NotImplementedError | root finding for this polynomial not implemented
+R(0).roots(multiplicities=False) | NotImplementedError | root finding for this polynomial not implemented
+R(0).roots(ring=K) | NotImplementedError | root finding for this polynomial not implemented
+h.roots() | [(a, 1), (-1/2, 1), (-a, 1), (-3, 1), (1, 2)] | list
+h.roots(ring=RR) | [(-3.00000000000000, 1), (-1.41421356237310, 1), (-0.500000000000000, 1), (1.00000000000000, 2), (1.41421356237310, 1)] | list
+(x^2+a*x+a+1).roots(ring=Integer Ring) | NotImplementedError | ('embedding of {} into {} has no implemented section', Integer Ring, Number Field in a with defining polynomial t^2 - 2)
+((x-a)*(x-1)).roots(ring=Integer Ring) | NotImplementedError | ('embedding of {} into {} has no implemented section', Integer Ring, Number Field in a with defining polynomial t^2 - 2)
+(x^2-a).roots(ring=Integer Ring) | NotImplementedError | ('embedding of {} into {} has no implemented section', Integer Ring, Number Field in a with defining polynomial t^2 - 2)
+(x^2+a*x+a+1).roots(ring=Rational Field) | NotImplementedError | ('embedding of {} into {} has no implemented section', Rational Field, Number Field in a with defining polynomial t^2 - 2)
+((x-a)*(x-1)).roots(ring=Rational Field) | NotImplementedError | ('embedding of {} into {} has no implemented section', Rational Field, Number Field in a with defining polynomial t^2 - 2)
+(x^2-a).roots(ring=Rational Field) | NotImplementedError | ('embedding of {} into {} has no implemented section', Rational Field, Number Field in a with defining polynomial t^2 - 2)
+(x^2+a*x+a+1).roots(ring=Algebraic Field) | ValueError | need a real or complex embedding to convert a non rational element of a number field into an algebraic number
+((x-a)*(x-1)).roots(ring=Algebraic Field) | ValueError | need a real or complex embedding to convert a non rational element of a number field into an algebraic number
+(x^2-a).roots(ring=Algebraic Field) | ValueError | need a real or complex embedding to convert a non rational element of a number field into an algebraic number
+(x^2+a*x+a+1).roots(ring=Algebraic Real Field) | ValueError | need a real or complex embedding to convert a non rational element of a number field into an algebraic number
+((x-a)*(x-1)).roots(ring=Algebraic Real Field) | ValueError | need a real or complex embedding to convert a non rational element of a number field into an algebraic number
+(x^2-a).roots(ring=Algebraic Real Field) | ValueError | need a real or complex embedding to convert a non rational element of a number field into an algebraic number
+(x^2+a*x+a+1).roots(ring=Finite Field of size 5) | TypeError | Unable to coerce a + 1 to a rational
+((x-a)*(x-1)).roots(ring=Finite Field of size 5) | TypeError | Unable to coerce a to a rational
+(x^2-a).roots(ring=Finite Field of size 5) | TypeError | Unable to coerce -a to a rational
+(x^2+a*x+a+1).roots(ring=Finite Field of size 7) | TypeError | Unable to coerce a + 1 to a rational
+((x-a)*(x-1)).roots(ring=Finite Field of size 7) | TypeError | Unable to coerce a to a rational
+(x^2-a).roots(ring=Finite Field of size 7) | TypeError | Unable to coerce -a to a rational
+(x^2+a*x+a+1).roots(ring=Real Field with 53 bits of precision) | TypeError | Unable to coerce a + 1 to a rational
+((x-a)*(x-1)).roots(ring=Real Field with 53 bits of precision) | TypeError | Unable to coerce a to a rational
+(x^2-a).roots(ring=Real Field with 53 bits of precision) | TypeError | Unable to coerce -a to a rational
+(x^2+a*x+a+1).roots(ring=Complex Field with 53 bits of precision) | TypeError | Unable to coerce a + 1 to a rational
+((x-a)*(x-1)).roots(ring=Complex Field with 53 bits of precision) | TypeError | Unable to coerce a to a rational
+(x^2-a).roots(ring=Complex Field with 53 bits of precision) | TypeError | Unable to coerce -a to a rational
+(x^2+a*x+a+1).roots(ring=Number Field in a with defining polynomial t^2 - 2) | [] | list
+((x-a)*(x-1)).roots(ring=Number Field in a with defining polynomial t^2 - 2) | [(a, 1), (1, 1)] | list
+(x^2-a).roots(ring=Number Field in a with defining polynomial t^2 - 2) | [] | list
+-- 5-adic Field with capped relative precision 20
+f.newton_polygon() | Finite Newton polygon with 2 vertices: (0, 2), (2, 0) | Parent for Newton polygons
+f.newton_polygon().vertices() | [(0, 2), (2, 0)] | list
+f.newton_slopes() | [1, 1] | list
+f.newton_slopes(repetition=False) | [1] | list
+f.valuation() | 0 | Integer Ring
+f.valuation(5) | 2 | Integer Ring
+f.valuation(1) | 2 | Integer Ring
+f.valuation(1/2) | 1 | Rational Field
+f.valuation(1/3) | 2/3 | Rational Field
+f.valuation(-1) | -2 | Integer Ring
+f.valuation(0) | 0 | Integer Ring
+P(0).valuation() | +Infinity | infinity
+P(0).valuation(5) | +Infinity | infinity
+(y^3+5*y).valuation() | 1 | Integer Ring
+(25*y+125).valuation() | 0 | Integer Ring
+(25*y+125).valuation(1) | 3 | Integer Ring
+(y^2*(y+5)).valuation() | 2 | Integer Ring
+(y-y).valuation() | +Infinity | infinity
+(y-y).valuation(1) | 21 | Integer Ring
+g.newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (4, 0) | Parent for Newton polygons
+g.newton_slopes() | [0, 0, 0, 0] | list
+h.newton_polygon() | Finite Newton polygon with 3 vertices: (0, 3), (2, 1), (5, 0) | Parent for Newton polygons
+h.newton_polygon().slopes() | [-1, -1, -1/3, -1/3, -1/3] | list
+h.newton_polygon().slopes(repetition=False) | [-1, -1/3] | list
+h.newton_polygon().vertices() | [(0, 3), (2, 1), (5, 0)] | list
+h.newton_polygon().last_slope() | +Infinity | infinity
+h.newton_polygon() == h.newton_polygon() | True | bool
+h.newton_polygon() == f.newton_polygon() | False | bool
+h.newton_polygon().parent() | Parent for Newton polygons | <class 'str'>
+h.newton_slopes() | [1, 1, 1/3, 1/3, 1/3] | list
+h.newton_slopes(False) | [1, 1/3] | list
+(y^2+5*y).newton_polygon() | Finite Newton polygon with 2 vertices: (1, 1), (2, 0) | Parent for Newton polygons
+(y^2+5*y).newton_slopes() | [1] | list
+y.newton_polygon() | Finite Newton polygon with 1 vertex: (1, 0) | Parent for Newton polygons
+y.newton_slopes() | [] | list
+P(5).newton_polygon() | Finite Newton polygon with 1 vertex: (0, 1) | Parent for Newton polygons
+P(5).newton_slopes() | [] | list
+P(25).newton_polygon().vertices() | [(0, 2)] | list
+P(0).newton_polygon() | IndexError | list index out of range
+P(0).newton_slopes() | IndexError | list index out of range
+(y-y).newton_polygon() | PrecisionError | The coefficient of y^1 has not enough precision
+(y^2/5+1).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (2, -1) | Parent for Newton polygons
+(y^2/5+1).newton_slopes() | [1/2, 1/2] | list
+(y^3+5*y^2/25+5).newton_polygon() | Finite Newton polygon with 3 vertices: (0, 1), (2, -1), (3, 0) | Parent for Newton polygons
+(y^3+5*y^2/25+5).newton_slopes() | [1, 1, -1] | list
+P([25,0,1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 2), (2, 0) | Parent for Newton polygons
+P([B(0),5,1]).valuation(1) | 2 | Integer Ring
+P([B(0),1]).newton_polygon() | Finite Newton polygon with 1 vertex: (1, 0) | Parent for Newton polygons
+P([1, O(5^3), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (2, 0) | Parent for Newton polygons
+P([1, O(5^3), 1]).newton_slopes() | [0, 0] | list
+P([1, O(5^3), 1]).valuation() | 0 | Integer Ring
+P([1, O(5^3), 1]).valuation(1) | 0 | Integer Ring
+P([1, 5, O(5^3)]).newton_polygon() | PrecisionError | The coefficient of y^2 has not enough precision
+P([1, 5, O(5^3)]).newton_slopes() | PrecisionError | The coefficient of y^2 has not enough precision
+P([1, 5, O(5^3)]).valuation() | 0 | Integer Ring
+P([1, 5, O(5^3)]).valuation(1) | 0 | Integer Ring
+P([O(5^3), 1]).newton_polygon() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^3), 1]).newton_slopes() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^3), 1]).valuation() | 1 | Integer Ring
+P([O(5^3), 1]).valuation(1) | 1 | Integer Ring
+P([25, O(5), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 2), (2, 0) | Parent for Newton polygons
+P([25, O(5), 1]).newton_slopes() | [1, 1] | list
+P([25, O(5), 1]).valuation() | 0 | Integer Ring
+P([25, O(5), 1]).valuation(1) | 2 | Integer Ring
+P([125, O(5^2), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 3), (2, 0) | Parent for Newton polygons
+P([125, O(5^2), 1]).newton_slopes() | [3/2, 3/2] | list
+P([125, O(5^2), 1]).valuation() | 0 | Integer Ring
+P([125, O(5^2), 1]).valuation(1) | 2 | Integer Ring
+P([125, O(5), 1]).newton_polygon() | PrecisionError | The coefficient of y^1 has not enough precision
+P([125, O(5), 1]).newton_slopes() | PrecisionError | The coefficient of y^1 has not enough precision
+P([125, O(5), 1]).valuation() | 0 | Integer Ring
+P([125, O(5), 1]).valuation(1) | 2 | Integer Ring
+P([5, O(5^2), O(5^3), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 1), (3, 0) | Parent for Newton polygons
+P([5, O(5^2), O(5^3), 1]).newton_slopes() | [1/3, 1/3, 1/3] | list
+P([5, O(5^2), O(5^3), 1]).valuation() | 0 | Integer Ring
+P([5, O(5^2), O(5^3), 1]).valuation(1) | 1 | Integer Ring
+P([1, 1, O(5)]).newton_polygon() | PrecisionError | The coefficient of y^2 has not enough precision
+P([1, 1, O(5)]).newton_slopes() | PrecisionError | The coefficient of y^2 has not enough precision
+P([1, 1, O(5)]).valuation() | 0 | Integer Ring
+P([1, 1, O(5)]).valuation(1) | 0 | Integer Ring
+P([O(5^3), 1, 1]).newton_polygon() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^3), 1, 1]).newton_slopes() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^3), 1, 1]).valuation() | 1 | Integer Ring
+P([O(5^3), 1, 1]).valuation(1) | 1 | Integer Ring
+P([625, O(5^2), O(5), 1]).newton_polygon() | PrecisionError | The coefficient of y^1 has not enough precision
+P([625, O(5^2), O(5), 1]).newton_slopes() | PrecisionError | The coefficient of y^1 has not enough precision
+P([625, O(5^2), O(5), 1]).valuation() | 0 | Integer Ring
+P([625, O(5^2), O(5), 1]).valuation(1) | 3 | Integer Ring
+P([625, 0, O(5^3), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 4), (3, 0) | Parent for Newton polygons
+P([625, 0, O(5^3), 1]).newton_slopes() | [4/3, 4/3, 4/3] | list
+P([625, 0, O(5^3), 1]).valuation() | 0 | Integer Ring
+P([625, 0, O(5^3), 1]).valuation(1) | 3 | Integer Ring
+P([O(5^2), 1, O(5)]).newton_polygon() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^2), 1, O(5)]).newton_slopes() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^2), 1, O(5)]).valuation() | 1 | Integer Ring
+P([O(5^2), 1, O(5)]).valuation(1) | 1 | Integer Ring
+-- 5-adic Ring with capped relative precision 20
+f.newton_polygon() | Finite Newton polygon with 2 vertices: (0, 2), (2, 0) | Parent for Newton polygons
+f.newton_polygon().vertices() | [(0, 2), (2, 0)] | list
+f.newton_slopes() | [1, 1] | list
+f.newton_slopes(repetition=False) | [1] | list
+f.valuation() | 0 | Integer Ring
+f.valuation(5) | 2 | Integer Ring
+f.valuation(1) | 2 | Integer Ring
+f.valuation(1/2) | 1 | Rational Field
+f.valuation(1/3) | 2/3 | Rational Field
+f.valuation(-1) | -2 | Integer Ring
+f.valuation(0) | 0 | Integer Ring
+P(0).valuation() | +Infinity | infinity
+P(0).valuation(5) | +Infinity | infinity
+(y^3+5*y).valuation() | 1 | Integer Ring
+(25*y+125).valuation() | 0 | Integer Ring
+(25*y+125).valuation(1) | 3 | Integer Ring
+(y^2*(y+5)).valuation() | 2 | Integer Ring
+(y-y).valuation() | +Infinity | infinity
+(y-y).valuation(1) | 21 | Integer Ring
+g.newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (4, 0) | Parent for Newton polygons
+g.newton_slopes() | [0, 0, 0, 0] | list
+h.newton_polygon() | Finite Newton polygon with 3 vertices: (0, 3), (2, 1), (5, 0) | Parent for Newton polygons
+h.newton_polygon().slopes() | [-1, -1, -1/3, -1/3, -1/3] | list
+h.newton_polygon().slopes(repetition=False) | [-1, -1/3] | list
+h.newton_polygon().vertices() | [(0, 3), (2, 1), (5, 0)] | list
+h.newton_polygon().last_slope() | +Infinity | infinity
+h.newton_polygon() == h.newton_polygon() | True | bool
+h.newton_polygon() == f.newton_polygon() | False | bool
+h.newton_polygon().parent() | Parent for Newton polygons | <class 'str'>
+h.newton_slopes() | [1, 1, 1/3, 1/3, 1/3] | list
+h.newton_slopes(False) | [1, 1/3] | list
+(y^2+5*y).newton_polygon() | Finite Newton polygon with 2 vertices: (1, 1), (2, 0) | Parent for Newton polygons
+(y^2+5*y).newton_slopes() | [1] | list
+y.newton_polygon() | Finite Newton polygon with 1 vertex: (1, 0) | Parent for Newton polygons
+y.newton_slopes() | [] | list
+P(5).newton_polygon() | Finite Newton polygon with 1 vertex: (0, 1) | Parent for Newton polygons
+P(5).newton_slopes() | [] | list
+P(25).newton_polygon().vertices() | [(0, 2)] | list
+P(0).newton_polygon() | IndexError | list index out of range
+P(0).newton_slopes() | IndexError | list index out of range
+(y-y).newton_polygon() | PrecisionError | The coefficient of y^1 has not enough precision
+(y^2/5+1).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (2, -1) | Parent for Newton polygons
+(y^2/5+1).newton_slopes() | [1/2, 1/2] | list
+(y^3+5*y^2/25+5).newton_polygon() | Finite Newton polygon with 3 vertices: (0, 1), (2, -1), (3, 0) | Parent for Newton polygons
+(y^3+5*y^2/25+5).newton_slopes() | [1, 1, -1] | list
+P([25,0,1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 2), (2, 0) | Parent for Newton polygons
+P([B(0),5,1]).valuation(1) | 2 | Integer Ring
+P([B(0),1]).newton_polygon() | Finite Newton polygon with 1 vertex: (1, 0) | Parent for Newton polygons
+P([1, O(5^3), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (2, 0) | Parent for Newton polygons
+P([1, O(5^3), 1]).newton_slopes() | [0, 0] | list
+P([1, O(5^3), 1]).valuation() | 0 | Integer Ring
+P([1, O(5^3), 1]).valuation(1) | 0 | Integer Ring
+P([1, 5, O(5^3)]).newton_polygon() | PrecisionError | The coefficient of y^2 has not enough precision
+P([1, 5, O(5^3)]).newton_slopes() | PrecisionError | The coefficient of y^2 has not enough precision
+P([1, 5, O(5^3)]).valuation() | 0 | Integer Ring
+P([1, 5, O(5^3)]).valuation(1) | 0 | Integer Ring
+P([O(5^3), 1]).newton_polygon() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^3), 1]).newton_slopes() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^3), 1]).valuation() | 1 | Integer Ring
+P([O(5^3), 1]).valuation(1) | 1 | Integer Ring
+P([25, O(5), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 2), (2, 0) | Parent for Newton polygons
+P([25, O(5), 1]).newton_slopes() | [1, 1] | list
+P([25, O(5), 1]).valuation() | 0 | Integer Ring
+P([25, O(5), 1]).valuation(1) | 2 | Integer Ring
+P([125, O(5^2), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 3), (2, 0) | Parent for Newton polygons
+P([125, O(5^2), 1]).newton_slopes() | [3/2, 3/2] | list
+P([125, O(5^2), 1]).valuation() | 0 | Integer Ring
+P([125, O(5^2), 1]).valuation(1) | 2 | Integer Ring
+P([125, O(5), 1]).newton_polygon() | PrecisionError | The coefficient of y^1 has not enough precision
+P([125, O(5), 1]).newton_slopes() | PrecisionError | The coefficient of y^1 has not enough precision
+P([125, O(5), 1]).valuation() | 0 | Integer Ring
+P([125, O(5), 1]).valuation(1) | 2 | Integer Ring
+P([5, O(5^2), O(5^3), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 1), (3, 0) | Parent for Newton polygons
+P([5, O(5^2), O(5^3), 1]).newton_slopes() | [1/3, 1/3, 1/3] | list
+P([5, O(5^2), O(5^3), 1]).valuation() | 0 | Integer Ring
+P([5, O(5^2), O(5^3), 1]).valuation(1) | 1 | Integer Ring
+P([1, 1, O(5)]).newton_polygon() | PrecisionError | The coefficient of y^2 has not enough precision
+P([1, 1, O(5)]).newton_slopes() | PrecisionError | The coefficient of y^2 has not enough precision
+P([1, 1, O(5)]).valuation() | 0 | Integer Ring
+P([1, 1, O(5)]).valuation(1) | 0 | Integer Ring
+P([O(5^3), 1, 1]).newton_polygon() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^3), 1, 1]).newton_slopes() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^3), 1, 1]).valuation() | 1 | Integer Ring
+P([O(5^3), 1, 1]).valuation(1) | 1 | Integer Ring
+P([625, O(5^2), O(5), 1]).newton_polygon() | PrecisionError | The coefficient of y^1 has not enough precision
+P([625, O(5^2), O(5), 1]).newton_slopes() | PrecisionError | The coefficient of y^1 has not enough precision
+P([625, O(5^2), O(5), 1]).valuation() | 0 | Integer Ring
+P([625, O(5^2), O(5), 1]).valuation(1) | 3 | Integer Ring
+P([625, 0, O(5^3), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 4), (3, 0) | Parent for Newton polygons
+P([625, 0, O(5^3), 1]).newton_slopes() | [4/3, 4/3, 4/3] | list
+P([625, 0, O(5^3), 1]).valuation() | 0 | Integer Ring
+P([625, 0, O(5^3), 1]).valuation(1) | 3 | Integer Ring
+P([O(5^2), 1, O(5)]).newton_polygon() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^2), 1, O(5)]).newton_slopes() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^2), 1, O(5)]).valuation() | 1 | Integer Ring
+P([O(5^2), 1, O(5)]).valuation(1) | 1 | Integer Ring
+-- 5-adic Field with capped relative precision 10
+f.newton_polygon() | Finite Newton polygon with 2 vertices: (0, 2), (2, 0) | Parent for Newton polygons
+f.newton_polygon().vertices() | [(0, 2), (2, 0)] | list
+f.newton_slopes() | [1, 1] | list
+f.newton_slopes(repetition=False) | [1] | list
+f.valuation() | 0 | Integer Ring
+f.valuation(5) | 2 | Integer Ring
+f.valuation(1) | 2 | Integer Ring
+f.valuation(1/2) | 1 | Rational Field
+f.valuation(1/3) | 2/3 | Rational Field
+f.valuation(-1) | -2 | Integer Ring
+f.valuation(0) | 0 | Integer Ring
+P(0).valuation() | +Infinity | infinity
+P(0).valuation(5) | +Infinity | infinity
+(y^3+5*y).valuation() | 1 | Integer Ring
+(25*y+125).valuation() | 0 | Integer Ring
+(25*y+125).valuation(1) | 3 | Integer Ring
+(y^2*(y+5)).valuation() | 2 | Integer Ring
+(y-y).valuation() | +Infinity | infinity
+(y-y).valuation(1) | 11 | Integer Ring
+g.newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (4, 0) | Parent for Newton polygons
+g.newton_slopes() | [0, 0, 0, 0] | list
+h.newton_polygon() | Finite Newton polygon with 3 vertices: (0, 3), (2, 1), (5, 0) | Parent for Newton polygons
+h.newton_polygon().slopes() | [-1, -1, -1/3, -1/3, -1/3] | list
+h.newton_polygon().slopes(repetition=False) | [-1, -1/3] | list
+h.newton_polygon().vertices() | [(0, 3), (2, 1), (5, 0)] | list
+h.newton_polygon().last_slope() | +Infinity | infinity
+h.newton_polygon() == h.newton_polygon() | True | bool
+h.newton_polygon() == f.newton_polygon() | False | bool
+h.newton_polygon().parent() | Parent for Newton polygons | <class 'str'>
+h.newton_slopes() | [1, 1, 1/3, 1/3, 1/3] | list
+h.newton_slopes(False) | [1, 1/3] | list
+(y^2+5*y).newton_polygon() | Finite Newton polygon with 2 vertices: (1, 1), (2, 0) | Parent for Newton polygons
+(y^2+5*y).newton_slopes() | [1] | list
+y.newton_polygon() | Finite Newton polygon with 1 vertex: (1, 0) | Parent for Newton polygons
+y.newton_slopes() | [] | list
+P(5).newton_polygon() | Finite Newton polygon with 1 vertex: (0, 1) | Parent for Newton polygons
+P(5).newton_slopes() | [] | list
+P(25).newton_polygon().vertices() | [(0, 2)] | list
+P(0).newton_polygon() | IndexError | list index out of range
+P(0).newton_slopes() | IndexError | list index out of range
+(y-y).newton_polygon() | PrecisionError | The coefficient of y^1 has not enough precision
+(y^2/5+1).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (2, -1) | Parent for Newton polygons
+(y^2/5+1).newton_slopes() | [1/2, 1/2] | list
+(y^3+5*y^2/25+5).newton_polygon() | Finite Newton polygon with 3 vertices: (0, 1), (2, -1), (3, 0) | Parent for Newton polygons
+(y^3+5*y^2/25+5).newton_slopes() | [1, 1, -1] | list
+P([25,0,1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 2), (2, 0) | Parent for Newton polygons
+P([B(0),5,1]).valuation(1) | 2 | Integer Ring
+P([B(0),1]).newton_polygon() | Finite Newton polygon with 1 vertex: (1, 0) | Parent for Newton polygons
+P([1, O(5^3), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (2, 0) | Parent for Newton polygons
+P([1, O(5^3), 1]).newton_slopes() | [0, 0] | list
+P([1, O(5^3), 1]).valuation() | 0 | Integer Ring
+P([1, O(5^3), 1]).valuation(1) | 0 | Integer Ring
+P([1, 5, O(5^3)]).newton_polygon() | PrecisionError | The coefficient of y^2 has not enough precision
+P([1, 5, O(5^3)]).newton_slopes() | PrecisionError | The coefficient of y^2 has not enough precision
+P([1, 5, O(5^3)]).valuation() | 0 | Integer Ring
+P([1, 5, O(5^3)]).valuation(1) | 0 | Integer Ring
+P([O(5^3), 1]).newton_polygon() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^3), 1]).newton_slopes() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^3), 1]).valuation() | 1 | Integer Ring
+P([O(5^3), 1]).valuation(1) | 1 | Integer Ring
+P([25, O(5), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 2), (2, 0) | Parent for Newton polygons
+P([25, O(5), 1]).newton_slopes() | [1, 1] | list
+P([25, O(5), 1]).valuation() | 0 | Integer Ring
+P([25, O(5), 1]).valuation(1) | 2 | Integer Ring
+P([125, O(5^2), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 3), (2, 0) | Parent for Newton polygons
+P([125, O(5^2), 1]).newton_slopes() | [3/2, 3/2] | list
+P([125, O(5^2), 1]).valuation() | 0 | Integer Ring
+P([125, O(5^2), 1]).valuation(1) | 2 | Integer Ring
+P([125, O(5), 1]).newton_polygon() | PrecisionError | The coefficient of y^1 has not enough precision
+P([125, O(5), 1]).newton_slopes() | PrecisionError | The coefficient of y^1 has not enough precision
+P([125, O(5), 1]).valuation() | 0 | Integer Ring
+P([125, O(5), 1]).valuation(1) | 2 | Integer Ring
+P([5, O(5^2), O(5^3), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 1), (3, 0) | Parent for Newton polygons
+P([5, O(5^2), O(5^3), 1]).newton_slopes() | [1/3, 1/3, 1/3] | list
+P([5, O(5^2), O(5^3), 1]).valuation() | 0 | Integer Ring
+P([5, O(5^2), O(5^3), 1]).valuation(1) | 1 | Integer Ring
+P([1, 1, O(5)]).newton_polygon() | PrecisionError | The coefficient of y^2 has not enough precision
+P([1, 1, O(5)]).newton_slopes() | PrecisionError | The coefficient of y^2 has not enough precision
+P([1, 1, O(5)]).valuation() | 0 | Integer Ring
+P([1, 1, O(5)]).valuation(1) | 0 | Integer Ring
+P([O(5^3), 1, 1]).newton_polygon() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^3), 1, 1]).newton_slopes() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^3), 1, 1]).valuation() | 1 | Integer Ring
+P([O(5^3), 1, 1]).valuation(1) | 1 | Integer Ring
+P([625, O(5^2), O(5), 1]).newton_polygon() | PrecisionError | The coefficient of y^1 has not enough precision
+P([625, O(5^2), O(5), 1]).newton_slopes() | PrecisionError | The coefficient of y^1 has not enough precision
+P([625, O(5^2), O(5), 1]).valuation() | 0 | Integer Ring
+P([625, O(5^2), O(5), 1]).valuation(1) | 3 | Integer Ring
+P([625, 0, O(5^3), 1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 4), (3, 0) | Parent for Newton polygons
+P([625, 0, O(5^3), 1]).newton_slopes() | [4/3, 4/3, 4/3] | list
+P([625, 0, O(5^3), 1]).valuation() | 0 | Integer Ring
+P([625, 0, O(5^3), 1]).valuation(1) | 3 | Integer Ring
+P([O(5^2), 1, O(5)]).newton_polygon() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^2), 1, O(5)]).newton_slopes() | PrecisionError | The coefficient of y^0 has not enough precision
+P([O(5^2), 1, O(5)]).valuation() | 1 | Integer Ring
+P([O(5^2), 1, O(5)]).valuation(1) | 1 | Integer Ring
+-- 3-adic Field with capped relative precision 20
+f.newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (2, 0) | Parent for Newton polygons
+f.newton_polygon().vertices() | [(0, 0), (2, 0)] | list
+f.newton_slopes() | [0, 0] | list
+f.newton_slopes(repetition=False) | [0] | list
+f.valuation() | 0 | Integer Ring
+f.valuation(5) | 0 | Integer Ring
+f.valuation(1) | 0 | Integer Ring
+f.valuation(1/2) | 0 | Rational Field
+f.valuation(1/3) | 0 | Rational Field
+f.valuation(-1) | -2 | Integer Ring
+f.valuation(0) | 0 | Integer Ring
+P(0).valuation() | +Infinity | infinity
+P(0).valuation(5) | +Infinity | infinity
+(y^3+5*y).valuation() | 1 | Integer Ring
+(25*y+125).valuation() | 0 | Integer Ring
+(25*y+125).valuation(1) | 0 | Integer Ring
+(y^2*(y+5)).valuation() | 2 | Integer Ring
+(y-y).valuation() | +Infinity | infinity
+(y-y).valuation(1) | 21 | Integer Ring
+g.newton_polygon() | Finite Newton polygon with 3 vertices: (0, 1), (1, 0), (4, 0) | Parent for Newton polygons
+g.newton_slopes() | [1, 0, 0, 0] | list
+h.newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (5, 0) | Parent for Newton polygons
+h.newton_polygon().slopes() | [0, 0, 0, 0, 0] | list
+h.newton_polygon().slopes(repetition=False) | [0] | list
+h.newton_polygon().vertices() | [(0, 0), (5, 0)] | list
+h.newton_polygon().last_slope() | +Infinity | infinity
+h.newton_polygon() == h.newton_polygon() | True | bool
+h.newton_polygon() == f.newton_polygon() | False | bool
+h.newton_polygon().parent() | Parent for Newton polygons | <class 'str'>
+h.newton_slopes() | [0, 0, 0, 0, 0] | list
+h.newton_slopes(False) | [0] | list
+(y^2+5*y).newton_polygon() | Finite Newton polygon with 2 vertices: (1, 0), (2, 0) | Parent for Newton polygons
+(y^2+5*y).newton_slopes() | [0] | list
+y.newton_polygon() | Finite Newton polygon with 1 vertex: (1, 0) | Parent for Newton polygons
+y.newton_slopes() | [] | list
+P(5).newton_polygon() | Finite Newton polygon with 1 vertex: (0, 0) | Parent for Newton polygons
+P(5).newton_slopes() | [] | list
+P(25).newton_polygon().vertices() | [(0, 0)] | list
+P(0).newton_polygon() | IndexError | list index out of range
+P(0).newton_slopes() | IndexError | list index out of range
+(y-y).newton_polygon() | PrecisionError | The coefficient of y^1 has not enough precision
+(y^2/5+1).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (2, 0) | Parent for Newton polygons
+(y^2/5+1).newton_slopes() | [0, 0] | list
+(y^3+5*y^2/25+5).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (3, 0) | Parent for Newton polygons
+(y^3+5*y^2/25+5).newton_slopes() | [0, 0, 0] | list
+P([25,0,1]).newton_polygon() | Finite Newton polygon with 2 vertices: (0, 0), (2, 0) | Parent for Newton polygons
+P([B(0),5,1]).valuation(1) | 1 | Integer Ring
+P([B(0),1]).newton_polygon() | Finite Newton polygon with 1 vertex: (1, 0) | Parent for Newton polygons

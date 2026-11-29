@@ -1557,7 +1557,134 @@ class Polynomial_padic:
             return hash(self[0])
         return hash(tuple(hash(self[i]) for i in range(d + 1)))
 
+    def valuation(self, val=None):
+        """The exponent of the lowest term not zero (+Infinity for none);
+        with val, the least of v(c_i) + i val over the coefficients (an
+        inexact zero O(p^n) counting n), val being the variable's valuation.
+
+        EXAMPLES::
+
+            sage: P.<y> = Qp(5)[]
+            sage: f = 25 + 5*y + y^2
+            sage: f.valuation(), f.valuation(5), f.valuation(1/2), (y^3 + 5*y).valuation(), P(0).valuation()
+            (0, 2, 1, 1, +Infinity)
+        """
+        if val is None:
+            for i, c in enumerate(self._c):
+                if c is not None and not c.is_zero():
+                    return _sa().Integer(i)
+            return _sa().infinity
+        I = _sa().Integer
+        vs = [I(c.valuation()) + I(i) * val for i, c in enumerate(self._c) if c is not None and not c._x.is_exact_zero()]
+        return min(vs) if vs else _sa().infinity
+
+    def newton_polygon(self):
+        """The Newton polygon: the lower convex hull of the points
+        (i, v(c_i)) of the coefficients not zero.  An inexact zero
+        coefficient whose precision does not reach the polygon (at either
+        end, or below it) raises PrecisionError; the zero polynomial has no
+        polygon (Sage's IndexError).
+
+        EXAMPLES::
+
+            sage: P.<y> = Qp(5)[]
+            sage: (25 + 5*y + y^2).newton_polygon()
+            Finite Newton polygon with 2 vertices: (0, 2), (2, 0)
+            sage: (125 + 5*y^2 + y^5).newton_polygon().vertices()
+            [(0, 3), (2, 1), (5, 0)]
+        """
+        from _sage_poly import _lower_hull, _coeffs_admit
+        _coeffs_admit(len(self._c), "The Newton polygon of a polynomial of degree %d" % (len(self._c) - 1))
+        if not self._c:
+            raise IndexError("list index out of range")
+        pts = [(i, _F(int(c.valuation()))) for i, c in enumerate(self._c) if c is not None and not c.is_zero()]
+        hull = _lower_hull(pts)
+        for i, c in enumerate(self._c):
+            if c is None or c._x.is_exact_zero() or not c.is_zero():
+                continue
+            ok = False
+            for (i0, v0), (i1, v1) in zip(hull, hull[1:] if len(hull) > 1 else hull):
+                if i0 <= i <= i1:
+                    h = v0 if i1 == i0 else v0 + (v1 - v0) * _F(i - i0, i1 - i0)
+                    ok = c.valuation() >= h
+                    break
+            if not ok:
+                from _padic import PrecisionError
+                raise PrecisionError("The coefficient of %s^%d has not enough precision" % (self._R._name, i))
+        return NewtonPolygon(hull)
+
+    def newton_slopes(self, repetition=True):
+        """The valuations of the roots: the opposites of the Newton polygon's
+        slopes, each repeated by its segment's length (once with
+        repetition=False).
+
+        EXAMPLES::
+
+            sage: P.<y> = Qp(5)[]
+            sage: (25 + 5*y + y^2).newton_slopes(), (125 + 5*y^2 + y^5).newton_slopes(False)
+            ([1, 1], [1, 1/3])
+        """
+        return [-s for s in self.newton_polygon().slopes(repetition)]
+
     def _unsupported(self, *a, **k):
         raise NotImplementedError("this operation on polynomials over p-adic rings is not available in sagebrush yet")
 
     factor = roots = gcd = quo_rem = derivative = _unsupported
+
+
+class _NewtonPolygonParent:
+    def __repr__(self):
+        return "Parent for Newton polygons"
+
+
+_NEWTON_PARENT = _NewtonPolygonParent()
+
+
+class NewtonPolygon:
+    """A finite Newton polygon, by its vertices (what Polynomial_padic's
+    newton_polygon gives).
+
+    EXAMPLES::
+
+        sage: P.<y> = Qp(5)[]
+        sage: NP = (125 + 5*y^2 + y^5).newton_polygon(); NP
+        Finite Newton polygon with 3 vertices: (0, 3), (2, 1), (5, 0)
+        sage: NP.slopes(), NP.slopes(repetition=False), NP.parent()
+        ([-1, -1, -1/3, -1/3, -1/3], [-1, -1/3], Parent for Newton polygons)
+    """
+
+    def __init__(self, vertices):
+        self._v = [(int(i), _F(v)) for i, v in vertices]
+
+    def parent(self):
+        return _NEWTON_PARENT
+
+    def vertices(self):
+        """The vertices, left to right (rational coordinates)."""
+        QQ = _sa().QQ
+        return [(QQ(i), QQ(v)) for i, v in self._v]
+
+    def slopes(self, repetition=True):
+        """The slopes of the segments, left to right, each repeated by its
+        length (once with repetition=False)."""
+        from _sage_poly import _hull_slopes
+        QQ = _sa().QQ
+        return [QQ(s) for s, m in _hull_slopes(self._v) for _ in range(m if repetition else 1)]
+
+    def last_slope(self):
+        """+Infinity: a finite polygon's last side is vertical."""
+        return _sa().infinity
+
+    def __repr__(self):
+        n = len(self._v)
+        return "Finite Newton polygon with %d vert%s: %s" % (
+            n, "ex" if n == 1 else "ices", ", ".join("(%s, %s)" % (i, v) for i, v in self._v))
+
+    def __eq__(self, other):
+        return isinstance(other, NewtonPolygon) and self._v == other._v
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
+
+    def __hash__(self):
+        return hash(tuple(self._v))
