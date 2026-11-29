@@ -16,7 +16,7 @@
 //! |sigma_-(w)| = sqrt D (t = 1, D = d > 1: (1 + sqrt d)/2 + (sqrt d - 1)/2)
 //! or 2 sqrt d = sqrt D (t = 0, D = 4d).
 
-use crate::fpoly::{shift_count, shift_sequence};
+use crate::fpoly::{shift_range, shift_sequence};
 use crate::fpoly::{bitlen, coefficient_bits, pairs_needed};
 use crate::rqf::{QElt, QuadField};
 use num_integer::{Integer, Roots};
@@ -297,8 +297,8 @@ pub fn factor_squarefree(fld: &QuadField, f: &[QElt], root_bound: &BigInt) -> Re
     // root only when k (w - w') = r' - s for roots s of f and r' of its
     // conjugate (w != w'): at most n^2 values of k.  So one of the first
     // n^2 + 1 shifts works, and if none does f is not squarefree.
-    let shifts = shift_count(f.len() - 1);
-    for k in shift_sequence(f.len() - 1) {
+    let shifts = shift_range(f.len() - 1)?;
+    for k in shift_sequence(shifts) {
         {
             // (a shift is a norm and a modular gcd: each one asks a
             // WebAssembly host for Stop, in a phase the tests count)
