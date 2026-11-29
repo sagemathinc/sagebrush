@@ -143,6 +143,54 @@ a + 1.nth_root(-1.00000000000000) | a | Finite Field in a of size 2^2
 a + 1.nth_root(-1.00000000000000, all=True) | [a] | list
 a + 1.nth_root(-1.00000000000000) | a | Finite Field in a of size 2^2
 a + 1.nth_root(-1.00000000000000, all=True) | [a] | list
+0.nth_root(None) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+0.nth_root(None, all=True) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+0.nth_root('2') | TypeError | '<=' not supported between instances of 'str' and 'int'
+0.nth_root('2', all=True) | TypeError | '<=' not supported between instances of 'str' and 'int'
+1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+0.nth_root([1]) | TypeError | '<=' not supported between instances of 'list' and 'int'
+0.nth_root([1], all=True) | TypeError | '<=' not supported between instances of 'list' and 'int'
+1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+0.nth_root(True) | 0 | Finite Field in a of size 2^2
+0.nth_root(True, all=True) | [0] | list
+1.nth_root(True) | 1 | Finite Field in a of size 2^2
+1.nth_root(True, all=True) | [1] | list
+1.nth_root(True) | 1 | Finite Field in a of size 2^2
+1.nth_root(True, all=True) | [1] | list
+a.nth_root(True) | a | Finite Field in a of size 2^2
+a.nth_root(True, all=True) | [a] | list
+a + 1.nth_root(True) | a + 1 | Finite Field in a of size 2^2
+a + 1.nth_root(True, all=True) | [a + 1] | list
+a + 1.nth_root(True) | a + 1 | Finite Field in a of size 2^2
+a + 1.nth_root(True, all=True) | [a + 1] | list
 a.pth_power(0) | a | Finite Field in a of size 2^2
 (a+1).pth_power(0) | a + 1 | Finite Field in a of size 2^2
 a.pth_power(1) | a + 1 | Finite Field in a of size 2^2
@@ -304,6 +352,54 @@ a + 1.nth_root(-1.00000000000000) | a^2 + a | Finite Field in a of size 2^3
 a + 1.nth_root(-1.00000000000000, all=True) | [a^2 + a] | list
 a^2.nth_root(-1.00000000000000) | a^2 + a + 1 | Finite Field in a of size 2^3
 a^2.nth_root(-1.00000000000000, all=True) | [a^2 + a + 1] | list
+0.nth_root(None) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+0.nth_root(None, all=True) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a^2.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a^2.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+0.nth_root('2') | TypeError | '<=' not supported between instances of 'str' and 'int'
+0.nth_root('2', all=True) | TypeError | '<=' not supported between instances of 'str' and 'int'
+1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a^2.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a^2.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+0.nth_root([1]) | TypeError | '<=' not supported between instances of 'list' and 'int'
+0.nth_root([1], all=True) | TypeError | '<=' not supported between instances of 'list' and 'int'
+1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a^2.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a^2.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+0.nth_root(True) | 0 | Finite Field in a of size 2^3
+0.nth_root(True, all=True) | [0] | list
+1.nth_root(True) | 1 | Finite Field in a of size 2^3
+1.nth_root(True, all=True) | [1] | list
+1.nth_root(True) | 1 | Finite Field in a of size 2^3
+1.nth_root(True, all=True) | [1] | list
+a.nth_root(True) | a | Finite Field in a of size 2^3
+a.nth_root(True, all=True) | [a] | list
+a + 1.nth_root(True) | a + 1 | Finite Field in a of size 2^3
+a + 1.nth_root(True, all=True) | [a + 1] | list
+a^2.nth_root(True) | a^2 | Finite Field in a of size 2^3
+a^2.nth_root(True, all=True) | [a^2] | list
 a.pth_power(0) | a | Finite Field in a of size 2^3
 (a+1).pth_power(0) | a + 1 | Finite Field in a of size 2^3
 a.pth_power(1) | a^2 | Finite Field in a of size 2^3
@@ -465,6 +561,54 @@ a + 1.nth_root(-1.00000000000000) | 2*a + 2 | Finite Field in a of size 3^2
 a + 1.nth_root(-1.00000000000000, all=True) | [2*a + 2] | list
 a + 1.nth_root(-1.00000000000000) | 2*a + 2 | Finite Field in a of size 3^2
 a + 1.nth_root(-1.00000000000000, all=True) | [2*a + 2] | list
+0.nth_root(None) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+0.nth_root(None, all=True) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+2.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+2.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+0.nth_root('2') | TypeError | '<=' not supported between instances of 'str' and 'int'
+0.nth_root('2', all=True) | TypeError | '<=' not supported between instances of 'str' and 'int'
+1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+2.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+2.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+0.nth_root([1]) | TypeError | '<=' not supported between instances of 'list' and 'int'
+0.nth_root([1], all=True) | TypeError | '<=' not supported between instances of 'list' and 'int'
+1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+2.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+2.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+0.nth_root(True) | 0 | Finite Field in a of size 3^2
+0.nth_root(True, all=True) | [0] | list
+1.nth_root(True) | 1 | Finite Field in a of size 3^2
+1.nth_root(True, all=True) | [1] | list
+2.nth_root(True) | 2 | Finite Field in a of size 3^2
+2.nth_root(True, all=True) | [2] | list
+a.nth_root(True) | a | Finite Field in a of size 3^2
+a.nth_root(True, all=True) | [a] | list
+a + 1.nth_root(True) | a + 1 | Finite Field in a of size 3^2
+a + 1.nth_root(True, all=True) | [a + 1] | list
+a + 1.nth_root(True) | a + 1 | Finite Field in a of size 3^2
+a + 1.nth_root(True, all=True) | [a + 1] | list
 a.pth_power(0) | a | Finite Field in a of size 3^2
 (a+1).pth_power(0) | a + 1 | Finite Field in a of size 3^2
 a.pth_power(1) | 2*a + 1 | Finite Field in a of size 3^2
@@ -626,6 +770,54 @@ a + 1.nth_root(-1.00000000000000) | a^3 + a^2 + a | Finite Field in a of size 2^
 a + 1.nth_root(-1.00000000000000, all=True) | [a^3 + a^2 + a] | list
 a^2.nth_root(-1.00000000000000) | a^3 + a^2 + 1 | Finite Field in a of size 2^4
 a^2.nth_root(-1.00000000000000, all=True) | [a^3 + a^2 + 1] | list
+0.nth_root(None) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+0.nth_root(None, all=True) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a^2.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a^2.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+0.nth_root('2') | TypeError | '<=' not supported between instances of 'str' and 'int'
+0.nth_root('2', all=True) | TypeError | '<=' not supported between instances of 'str' and 'int'
+1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a^2.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a^2.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+0.nth_root([1]) | TypeError | '<=' not supported between instances of 'list' and 'int'
+0.nth_root([1], all=True) | TypeError | '<=' not supported between instances of 'list' and 'int'
+1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a^2.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a^2.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+0.nth_root(True) | 0 | Finite Field in a of size 2^4
+0.nth_root(True, all=True) | [0] | list
+1.nth_root(True) | 1 | Finite Field in a of size 2^4
+1.nth_root(True, all=True) | [1] | list
+1.nth_root(True) | 1 | Finite Field in a of size 2^4
+1.nth_root(True, all=True) | [1] | list
+a.nth_root(True) | a | Finite Field in a of size 2^4
+a.nth_root(True, all=True) | [a] | list
+a + 1.nth_root(True) | a + 1 | Finite Field in a of size 2^4
+a + 1.nth_root(True, all=True) | [a + 1] | list
+a^2.nth_root(True) | a^2 | Finite Field in a of size 2^4
+a^2.nth_root(True, all=True) | [a^2] | list
 a.pth_power(0) | a | Finite Field in a of size 2^4
 (a+1).pth_power(0) | a + 1 | Finite Field in a of size 2^4
 a.pth_power(1) | a^2 | Finite Field in a of size 2^4
@@ -787,6 +979,54 @@ a + 1.nth_root(-1.00000000000000) | a + 3 | Finite Field in a of size 5^2
 a + 1.nth_root(-1.00000000000000, all=True) | [a + 3] | list
 a + 3.nth_root(-1.00000000000000) | a + 1 | Finite Field in a of size 5^2
 a + 3.nth_root(-1.00000000000000, all=True) | [a + 1] | list
+0.nth_root(None) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+0.nth_root(None, all=True) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+4.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+4.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 3.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 3.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+0.nth_root('2') | TypeError | '<=' not supported between instances of 'str' and 'int'
+0.nth_root('2', all=True) | TypeError | '<=' not supported between instances of 'str' and 'int'
+1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+4.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+4.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 3.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 3.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+0.nth_root([1]) | TypeError | '<=' not supported between instances of 'list' and 'int'
+0.nth_root([1], all=True) | TypeError | '<=' not supported between instances of 'list' and 'int'
+1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+4.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+4.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 3.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 3.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+0.nth_root(True) | 0 | Finite Field in a of size 5^2
+0.nth_root(True, all=True) | [0] | list
+1.nth_root(True) | 1 | Finite Field in a of size 5^2
+1.nth_root(True, all=True) | [1] | list
+4.nth_root(True) | 4 | Finite Field in a of size 5^2
+4.nth_root(True, all=True) | [4] | list
+a.nth_root(True) | a | Finite Field in a of size 5^2
+a.nth_root(True, all=True) | [a] | list
+a + 1.nth_root(True) | a + 1 | Finite Field in a of size 5^2
+a + 1.nth_root(True, all=True) | [a + 1] | list
+a + 3.nth_root(True) | a + 3 | Finite Field in a of size 5^2
+a + 3.nth_root(True, all=True) | [a + 3] | list
 a.pth_power(0) | a | Finite Field in a of size 5^2
 (a+1).pth_power(0) | a + 1 | Finite Field in a of size 5^2
 a.pth_power(1) | 4*a + 1 | Finite Field in a of size 5^2
@@ -948,6 +1188,54 @@ a + 1.nth_root(-1.00000000000000) | 2*a^2 + a | Finite Field in a of size 3^3
 a + 1.nth_root(-1.00000000000000, all=True) | [2*a^2 + a] | list
 a^2.nth_root(-1.00000000000000) | 2*a^2 + 2*a + 1 | Finite Field in a of size 3^3
 a^2.nth_root(-1.00000000000000, all=True) | [2*a^2 + 2*a + 1] | list
+0.nth_root(None) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+0.nth_root(None, all=True) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+2.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+2.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a^2.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a^2.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+0.nth_root('2') | TypeError | '<=' not supported between instances of 'str' and 'int'
+0.nth_root('2', all=True) | TypeError | '<=' not supported between instances of 'str' and 'int'
+1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+2.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+2.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a^2.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a^2.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+0.nth_root([1]) | TypeError | '<=' not supported between instances of 'list' and 'int'
+0.nth_root([1], all=True) | TypeError | '<=' not supported between instances of 'list' and 'int'
+1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+2.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+2.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a^2.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a^2.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+0.nth_root(True) | 0 | Finite Field in a of size 3^3
+0.nth_root(True, all=True) | [0] | list
+1.nth_root(True) | 1 | Finite Field in a of size 3^3
+1.nth_root(True, all=True) | [1] | list
+2.nth_root(True) | 2 | Finite Field in a of size 3^3
+2.nth_root(True, all=True) | [2] | list
+a.nth_root(True) | a | Finite Field in a of size 3^3
+a.nth_root(True, all=True) | [a] | list
+a + 1.nth_root(True) | a + 1 | Finite Field in a of size 3^3
+a + 1.nth_root(True, all=True) | [a + 1] | list
+a^2.nth_root(True) | a^2 | Finite Field in a of size 3^3
+a^2.nth_root(True, all=True) | [a^2] | list
 a.pth_power(0) | a | Finite Field in a of size 3^3
 (a+1).pth_power(0) | a + 1 | Finite Field in a of size 3^3
 a.pth_power(1) | a + 2 | Finite Field in a of size 3^3
@@ -1109,6 +1397,54 @@ a + 1.nth_root(-1.00000000000000) | 4*a + 6 | Finite Field in a of size 7^2
 a + 1.nth_root(-1.00000000000000, all=True) | [4*a + 6] | list
 a + 4.nth_root(-1.00000000000000) | 3*a + 6 | Finite Field in a of size 7^2
 a + 4.nth_root(-1.00000000000000, all=True) | [3*a + 6] | list
+0.nth_root(None) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+0.nth_root(None, all=True) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+6.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+6.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 4.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 4.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+0.nth_root('2') | TypeError | '<=' not supported between instances of 'str' and 'int'
+0.nth_root('2', all=True) | TypeError | '<=' not supported between instances of 'str' and 'int'
+1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+6.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+6.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 4.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 4.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+0.nth_root([1]) | TypeError | '<=' not supported between instances of 'list' and 'int'
+0.nth_root([1], all=True) | TypeError | '<=' not supported between instances of 'list' and 'int'
+1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+6.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+6.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 4.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 4.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+0.nth_root(True) | 0 | Finite Field in a of size 7^2
+0.nth_root(True, all=True) | [0] | list
+1.nth_root(True) | 1 | Finite Field in a of size 7^2
+1.nth_root(True, all=True) | [1] | list
+6.nth_root(True) | 6 | Finite Field in a of size 7^2
+6.nth_root(True, all=True) | [6] | list
+a.nth_root(True) | a | Finite Field in a of size 7^2
+a.nth_root(True, all=True) | [a] | list
+a + 1.nth_root(True) | a + 1 | Finite Field in a of size 7^2
+a + 1.nth_root(True, all=True) | [a + 1] | list
+a + 4.nth_root(True) | a + 4 | Finite Field in a of size 7^2
+a + 4.nth_root(True, all=True) | [a + 4] | list
 a.pth_power(0) | a | Finite Field in a of size 7^2
 (a+1).pth_power(0) | a + 1 | Finite Field in a of size 7^2
 a.pth_power(1) | 6*a + 1 | Finite Field in a of size 7^2
@@ -1270,6 +1606,54 @@ a + 1.nth_root(-1.00000000000000) | a^2 + 4*a + 4 | Finite Field in a of size 5^
 a + 1.nth_root(-1.00000000000000, all=True) | [a^2 + 4*a + 4] | list
 a^2.nth_root(-1.00000000000000) | 2*a^2 + 3*a + 1 | Finite Field in a of size 5^3
 a^2.nth_root(-1.00000000000000, all=True) | [2*a^2 + 3*a + 1] | list
+0.nth_root(None) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+0.nth_root(None, all=True) | TypeError | '<=' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+4.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+4.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a + 1.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a^2.nth_root(None) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+a^2.nth_root(None, all=True) | TypeError | '<' not supported between instances of 'NoneType' and 'int'
+0.nth_root('2') | TypeError | '<=' not supported between instances of 'str' and 'int'
+0.nth_root('2', all=True) | TypeError | '<=' not supported between instances of 'str' and 'int'
+1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+4.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+4.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a + 1.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+a^2.nth_root('2') | TypeError | '<' not supported between instances of 'str' and 'int'
+a^2.nth_root('2', all=True) | TypeError | '<' not supported between instances of 'str' and 'int'
+0.nth_root([1]) | TypeError | '<=' not supported between instances of 'list' and 'int'
+0.nth_root([1], all=True) | TypeError | '<=' not supported between instances of 'list' and 'int'
+1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+4.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+4.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a + 1.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+a^2.nth_root([1]) | TypeError | '<' not supported between instances of 'list' and 'int'
+a^2.nth_root([1], all=True) | TypeError | '<' not supported between instances of 'list' and 'int'
+0.nth_root(True) | 0 | Finite Field in a of size 5^3
+0.nth_root(True, all=True) | [0] | list
+1.nth_root(True) | 1 | Finite Field in a of size 5^3
+1.nth_root(True, all=True) | [1] | list
+4.nth_root(True) | 4 | Finite Field in a of size 5^3
+4.nth_root(True, all=True) | [4] | list
+a.nth_root(True) | a | Finite Field in a of size 5^3
+a.nth_root(True, all=True) | [a] | list
+a + 1.nth_root(True) | a + 1 | Finite Field in a of size 5^3
+a + 1.nth_root(True, all=True) | [a + 1] | list
+a^2.nth_root(True) | a^2 | Finite Field in a of size 5^3
+a^2.nth_root(True, all=True) | [a^2] | list
 a.pth_power(0) | a | Finite Field in a of size 5^3
 (a+1).pth_power(0) | a + 1 | Finite Field in a of size 5^3
 a.pth_power(1) | 2*a^2 + 4*a + 4 | Finite Field in a of size 5^3

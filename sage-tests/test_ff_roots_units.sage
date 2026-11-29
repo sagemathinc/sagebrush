@@ -21,6 +21,10 @@ for q in [4, 8, 9, 16, 25, 27, 49, 125]:
         for x in xs:
             show("%s.nth_root(%r)" % (x, k), lambda: x.nth_root(k))
             show("%s.nth_root(%r, all=True)" % (x, k), lambda: x.nth_root(k, all=True))
+    for k in [None, '2', [1], True]:
+        for x in xs:
+            show("%s.nth_root(%r)" % (x, k), lambda: x.nth_root(k))
+            show("%s.nth_root(%r, all=True)" % (x, k), lambda: x.nth_root(k, all=True))
     for k in [0, 1, 2, 3, -1, -2, 7]:
         show("a.pth_power(%d)" % k, lambda: a.pth_power(k))
         show("(a+1).pth_power(%d)" % k, lambda: (a + 1).pth_power(k))

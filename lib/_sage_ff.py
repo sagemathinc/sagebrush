@@ -2719,10 +2719,12 @@ class FiniteFieldElement:
             (a, [])
             sage: k(1).nth_root(0), k(0).nth_root(1/2), len(k(1).nth_root(0, all=True))
             (1, 0, 8)
-            sage: GF(2^20)(1).nth_root(0, all=True)
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: nth_root(0, all=True) in a finite field of more than 1000000 elements is not supported yet
+            sage: R.<t> = GF(2)[]; K.<b> = GF(2^30, modulus=t^30 + t^6 + t^4 + t + 1)
+            sage: try:
+            ....:     K(1).nth_root(0, all=True)
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__, e.what, e.allowance_for)
+            SagebrushMemoryError The list of the 1073741823 units of Finite Field in b of size 2^30 one list
         """
         return _ff_nth_root(self, k, all)
 
@@ -2832,7 +2834,23 @@ def _ff_work(what, x):
                                        % (what, _ffsub().pnq(x.parent())[1]))
 
 
-_ROOTS_ALL = 10 ** 6  # (as the residue rings' search: IntegerMod.nth_root)
+def _ff_units_admit(K):
+    """Admit the list of K's q - 1 units (nth_root(0, all=True)), or raise
+    the memory guard's refusal: its bytes, an upper estimate of an element
+    (its object and its n coordinates, _FF_ELT_BYTES + _FF_COORD_BYTES n)
+    times q - 1, against a quarter of the heap (_capacity.heap_figure, the
+    figure the guards share)."""
+    import _capacity, _memguard
+    p, n, q = _ffsub().pnq(K)
+    need = (q - 1) * (_FF_ELT_BYTES + _FF_COORD_BYTES * n)
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        raise _memguard.memory_guard("The list of the %d units of %s" % (q - 1, K), need, limit, "one list")
+
+
+# (an element's bytes, an upper estimate: its object and its coordinate list,
+# then each coordinate, a small integer)
+_FF_ELT_BYTES, _FF_COORD_BYTES = 200, 32
 
 
 def _ff_nth_root(x, k, all):
@@ -2840,7 +2858,7 @@ def _ff_nth_root(x, k, all):
     is determined: the one root when there is exactly one (x = 0, or
     gcd(k, q - 1) = 1), ValueError "no nth root" (all=True: []) when there
     is none; k < 0 as the root of 1/x (of 0: none); k = 0: of 1, 1 (all=True:
-    every unit, in a field of at most _ROOTS_ALL elements), of anything else
+    every unit, the list admitted by _ff_units_admit), of anything else
     none; a non-integral k Sage's TypeError
     (of 0: 0, Sage's, which answers before reading k).  When there
     are several, Sage's choice (and all=True's order) follows no rule found
@@ -2856,7 +2874,9 @@ def _ff_nth_root(x, k, all):
                 return []
             raise ValueError("")
         return [x] if all else x
-    # (an integral index, or Sage's TypeError: never truncated)
+    # (an integral index, or Sage's TypeError: never truncated; a value that
+    # is no number fails Sage's first test, k < 0, with its TypeError)
+    k < 0
     k = int(_Integer(k))
     if k == 0:
         # (x^0 = 1: every unit is a root of 1, in the order of the powers of
@@ -2868,10 +2888,10 @@ def _ff_nth_root(x, k, all):
         if not all:
             return x
         K = x.parent()
-        # (all q - 1 units: listed only for fields of at most _ROOTS_ALL
-        # elements, refused past it, before any is made)
-        if int(K.order()) > _ROOTS_ALL:
-            raise NotImplementedError("nth_root(0, all=True) in a finite field of more than %d elements is not supported yet" % _ROOTS_ALL)
+        # (all q - 1 units: the list admitted against the memory guard's
+        # share of the heap before any element is made, the typed refusal
+        # past it)
+        _ff_units_admit(K)
         g = K.multiplicative_generator()
         out, y = [], K(1)
         for _ in range(int(K.order()) - 1):
