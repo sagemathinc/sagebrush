@@ -220,29 +220,83 @@ def _doubles(v):
 
 # ---------------------------------------------------------------- coercions
 
-# (R's number syntax for as.numeric: decimal or hex, with exponent; Inf, NaN; spaces around. The string "NA"
-# isn't one: as.numeric("NA") warns, R 4.5.3)
-_NUMBER = re.compile(r"^\s*[+-]?(?:(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|0[xX][0-9a-fA-F]+|Inf|inf|NaN)\s*$")
+# (R's number syntax for as.numeric, R 4.5.3: decimal or hex, with an exponent (a hex one in binary, p); Inf,
+# infinity and NaN in any case; ASCII spaces before; after, those and the Unicode spaces R strips there (not
+# U+00A0, U+2007, U+202F or U+0085).  "NA" isn't one: as.numeric("NA") warns.  An empty or all-space string is NA
+# without a warning)
+_LEAD_SPACE = " \t\n\v\f\r"
+_TRAIL_SPACE = _LEAD_SPACE + "\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a\u2028\u2029\u205f\u3000"
+_DECIMAL = re.compile(r"(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z")
+_HEX = re.compile(r"0[xX]([0-9a-fA-F]*)(\.[0-9a-fA-F]*)?(?:[pP]([+-]?[0-9]+))?\Z")
+_NAMED = {"inf": math.inf, "infinity": math.inf, "nan": math.nan}
 
 
 def _parse_number(s):
     """A string as R reads a number (None: NA; a float otherwise), or False where it isn't one."""
     if s is None:
         return None
-    if not _NUMBER.match(s):
-        return False
-    t = s.strip().lstrip("+")
-    neg = t.startswith("-")
-    body = t[1:] if neg else t
-    if body in ("Inf", "inf"):
-        x = math.inf
-    elif body == "NaN":
-        x = math.nan
-    elif body[:2] in ("0x", "0X"):
-        x = float(int(body, 16))
-    else:
+    t = s.lstrip(_LEAD_SPACE).rstrip(_TRAIL_SPACE)
+    if not t:
+        return None if not s.strip(_TRAIL_SPACE) else False
+    neg = t[0] == "-"
+    body = t[1:] if t[0] in "+-" else t
+    if body.lower() in _NAMED:
+        x = _NAMED[body.lower()]
+    elif _DECIMAL.match(body):
         x = float(body)
+    else:
+        m = _HEX.match(body)
+        if not m or (not m.group(1) and m.group(2) is None and m.group(3) is None):
+            return False
+        x = _hex_value(m.group(1), (m.group(2) or ".")[1:], int(m.group(3) or 0))
     return -x if neg else x
+
+
+def _ld(m, e):
+    """m * 2**e rounded to a 64-bit significand, ties to even (R reads hex digits in 80-bit extended precision)."""
+    b = m.bit_length()
+    if b <= 64:
+        return m, e
+    sh = b - 64
+    q, r = m >> sh, m & ((1 << sh) - 1)
+    half = 1 << (sh - 1)
+    if r > half or (r == half and q & 1):
+        q += 1
+    return q, e + sh
+
+
+def _ld_add(m, e, d, de):
+    """(m * 2**e) + (d * 2**de), rounded as _ld."""
+    if e > de:
+        m, e = m << (e - de), de
+    elif de > e:
+        d <<= de - e
+    return _ld(m + d, e)
+
+
+def _hex_value(ip, fp, p):
+    """A hex number's value, as R 4.5.3 gives it: the digits read one at a time in extended precision, each
+    fraction digit added as d / 16**k; then scaled by 2**p, exactly for p >= 0 (as.numeric("0x.8p1024") is 2^1023)
+    and as a division by the double 2**-p otherwise, which is infinite past 1023 (as.numeric("0x1p-1074") is 0, as R
+    gives it); rounded to a double once."""
+    m, e = 0, 0
+    for c in ip:
+        m, e = _ld_add(m, e + 4, int(c, 16), 0)
+    for k, c in enumerate(fp, 1):
+        m, e = _ld_add(m, e, int(c, 16), -4 * k)
+    if m == 0:
+        return 0.0
+    if p <= -1024:
+        return 0.0
+    e += p
+    if e + m.bit_length() > 1025:
+        return math.inf  # (past the double range, decided before any shift: "0x1p2147483647" is Inf)
+    if e >= 0:
+        try:
+            return float(m << e)
+        except OverflowError:
+            return math.inf
+    return m / (1 << -e)
 
 
 def _to(v, to, call, sess):
@@ -370,6 +424,9 @@ def is_vector(sess, call, args):
     m = "any" if mode is None else (mode.data[0] if isinstance(mode, RVector) and mode.type == "character" and len(mode.data) == 1 else None)
     if m is None:
         raise RError("invalid 'mode' argument", call)
+    if isinstance(x, RList):
+        # (a list is a vector, names its only allowed attribute: is.vector(list(a = 1), mode = "list"), R 4.5.3)
+        return RVector("logical", [m in ("any", "list") and not (x.attrs and set(x.attrs) != {"names"})])
     if not isinstance(x, RVector) or (x.attrs and set(x.attrs) != {"names"}):
         return RVector("logical", [False])
     want = {"any": TYPES, "numeric": ("integer", "double"), "double": ("double",), "integer": ("integer",),
@@ -389,7 +446,7 @@ def options(sess, call, args):
         if name is None:
             raise NotSupported("options() with an unnamed argument")
         if name == "digits":
-            sess.options["digits"] = _digits_option(v, call)
+            sess.options["digits"] = _digits_option(v, call, sess)
         elif name == "scipen":
             if not (isinstance(v, RVector) and len(v.data) == 1 and v.type in ("logical", "integer", "double")
                     and v.data[0] is not None and v.data[0] == v.data[0]):
