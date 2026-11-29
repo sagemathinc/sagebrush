@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 //   - in its order, HTML before SVG (a formatter may depend on another's effect);
 //   - a formatter that raises is reported, its format left out, the others still tried and the cell going on;
 //     NotImplementedError says it has no such format, quietly; KeyboardInterrupt still stops the cell.
+//   - and its lookup, its return value and text/plain (made first) the same.
 
 async function session() {
   const { notebookSession } = require("../src/notebook-session");
@@ -88,4 +89,59 @@ display(K())
 print('NOT REACHED')`);
   assert.match(ki.err, /KeyboardInterrupt/);
   assert.ok(!ki.out.includes("NOT REACHED"), "the cell stopped");
+});
+
+// (and around each call, as IPython's formatters are: Codex review of the above, its Jupyter comparisons)
+test("the lookup, the call's arguments, what it returns and text/plain are isolated too, text/plain first", async () => {
+  const run = await session();
+  const cls = (body: string) => `class C:\n    def __repr__(self): return 'PLAIN'\n${body}\nfrom IPython.display import display\ndisplay(C())\nprint('CONTINUED')`;
+  // (a formatter looked up through a property that raises: none, quietly, as get_real_method finds none)
+  for (const m of ["_repr_html_", "_repr_svg_", "_repr_json_", "_repr_mimebundle_"]) {
+    const r = await run(cls(`    def _repr_markdown_(self): return '**KEEP**'\n    @property\n    def ${m}(self): raise ValueError('LOOKUP')`));
+    assert.equal(r.err, "", `${m} by a property that raises: nothing reported`);
+    assert.equal(r.out, "CONTINUED\n", m);
+    assert.deepEqual(r.shown, [{ "text/plain": "PLAIN", "text/markdown": "**KEEP**" }], m);
+  }
+  // (_repr_mimebundle_ called with include and exclude, as IPython calls it: one without them raises TypeError, said,
+  //  even if its body would raise KeyboardInterrupt)
+  for (const body of ["raise ValueError('FAIL')", "raise KeyboardInterrupt('FAIL')"]) {
+    const r = await run(cls(`    def _repr_markdown_(self): return '**KEEP**'\n    def _repr_mimebundle_(self): ${body}`));
+    assert.match(r.err, /TypeError: .*include/, body);
+    assert.equal(r.out, "CONTINUED\n", body);
+    assert.deepEqual(r.shown, [{ "text/plain": "PLAIN", "text/markdown": "**KEEP**" }], body);
+  }
+  // (a return of the wrong type, a bundle's or a format's: left out with a FormatterWarning)
+  const one = await run(cls(`    def _repr_mimebundle_(self, **kw): return 1\n    def _repr_html_(self): return '<b>KEEP</b>'`));
+  assert.match(one.err, /FormatterWarning: application\/x-mimebundle formatter returned invalid type <class 'int'>/);
+  assert.equal(one.out, "CONTINUED\n");
+  assert.deepEqual(one.shown, [{ "text/plain": "PLAIN", "text/html": "<b>KEEP</b>" }]);
+  const bad = await run(`class Bad:\n    def __str__(self): raise ValueError('STRINGIFY')\n` + cls(`    def _repr_html_(self): return Bad()\n    def _repr_markdown_(self): return '**KEEP**'`));
+  assert.match(bad.err, /FormatterWarning: text\/html formatter returned invalid type <class '__main__.Bad'>/);
+  assert.ok(!/STRINGIFY/.test(bad.err), "its str() never called");
+  assert.deepEqual(bad.shown, [{ "text/plain": "PLAIN", "text/markdown": "**KEEP**" }]);
+  const five = await run(cls(`    def _repr_html_(self): return 5\n    def _repr_markdown_(self): return '**KEEP**'`));
+  assert.match(five.err, /FormatterWarning: text\/html formatter returned invalid type <class 'int'>/);
+  assert.deepEqual(five.shown, [{ "text/plain": "PLAIN", "text/markdown": "**KEEP**" }]);
+  // (a bundle's value whose str() raises: that type left out, said)
+  const val = await run(`class Bad:\n    def __str__(self): raise ValueError('STRINGIFY')\n` + cls(`    def _repr_mimebundle_(self, **kw): return {'text/html': Bad(), 'text/markdown': '**KEEP**'}`));
+  assert.match(val.err, /ValueError: STRINGIFY/);
+  assert.equal(val.out, "CONTINUED\n");
+  assert.deepEqual(val.shown, [{ "text/markdown": "**KEEP**", "text/plain": "PLAIN" }]);
+  // (_ipython_display_ raising: said, and the value then shown by its formatters)
+  const ipd = await run(cls(`    def _ipython_display_(self): raise ValueError('IPYTHON')\n    def _repr_html_(self): return '<b>KEEP</b>'`));
+  assert.match(ipd.err, /ValueError: IPYTHON/);
+  assert.equal(ipd.out, "CONTINUED\n");
+  assert.deepEqual(ipd.shown, [{ "text/plain": "PLAIN", "text/html": "<b>KEEP</b>" }]);
+  // (a __repr__ that raises: said, text/plain left out, the HTML shown; as a cell's value too)
+  const rep = await run(`class C:\n    def __repr__(self): raise ValueError('PLAINFAIL')\n    def _repr_html_(self): return '<b>KEEP</b>'\nfrom IPython.display import display\ndisplay(C())\nprint('CONTINUED')\nC()`);
+  assert.equal(rep.err.match(/ValueError: PLAINFAIL/g)?.length, 2, rep.err);
+  assert.equal(rep.out, "CONTINUED\n");
+  assert.deepEqual(rep.shown, [{ "text/html": "<b>KEEP</b>" }, { "text/html": "<b>KEEP</b>" }]);
+  const only = await run(`class P:\n    def __repr__(self): raise ValueError('ONLY')\nP()\n`);
+  assert.match(only.err, /ValueError: ONLY/);
+  assert.equal(only.out, "", "nothing printed for it");
+  // (text/plain made first: what the others see)
+  const ord = await run(`calls = []\nclass C:\n    def __repr__(self):\n        calls.append('plain')\n        return 'PLAIN'\n    def _repr_html_(self):\n        calls.append('html')\n        return str(calls)\n    def _repr_svg_(self): return str(calls)\nfrom IPython.display import display\ndisplay(C())`);
+  assert.equal(ord.err, "");
+  assert.deepEqual(ord.shown, [{ "text/plain": "PLAIN", "text/html": "['plain', 'html']", "image/svg+xml": "['plain', 'html']" }]);
 });
