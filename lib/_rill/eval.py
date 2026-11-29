@@ -40,6 +40,20 @@ class NotSupported(Exception):
         self.what = what
 
 
+# (the datasets package's names, also on R 4.5.3's search path and locked, recorded from R as a black box:
+# ls("package:datasets"); r_names.NAMES has the other attached packages')
+DATASETS = frozenset("""AirPassengers BJsales BJsales.lead BOD CO2 ChickWeight DNase EuStockMarkets Formaldehyde
+HairEyeColor Harman23.cor Harman74.cor Indometh InsectSprays JohnsonJohnson LakeHuron LifeCycleSavings Loblolly Nile
+Orange OrchardSprays PlantGrowth Puromycin Seatbelts Theoph Titanic ToothGrowth UCBAdmissions UKDriverDeaths UKgas
+USAccDeaths USArrests USJudgeRatings USPersonalExpenditure UScitiesD VADeaths WWWusage WorldPhones ability.cov airmiles
+airquality anscombe attenu attitude austres beaver1 beaver2 cars chickwts co2 crimtab discoveries esoph euro euro.cross
+eurodist faithful fdeaths freeny freeny.x freeny.y gait infert iris iris3 islands ldeaths lh longley lynx mdeaths
+morley mtcars nhtemp nottem npk occupationalStatus penguins penguins_raw precip presidents pressure quakes randu rivers
+rock sleep stack.loss stack.x stackloss state.abb state.area state.center state.division state.name state.region
+state.x77 sunspot.m2014 sunspot.month sunspot.year sunspots swiss treering trees uspop volcano warpbreaks
+women""".split())
+
+
 def _later(name):
     """For a name R has and Rill doesn't implement yet, the note that says so."""
     from .r_names import NAMES
@@ -65,6 +79,17 @@ class Session:
 
     def warn(self, message, call=None):
         self.warnings.append((call, message))
+
+    def _superassign_check(self, name):
+        """x <<- v at top level searches the global environment's parents (the attached packages and base), never
+        the global environment itself: a name bound there is locked, R 4.5.3's "cannot change value of locked
+        binding for 'pi'" (sum <- 2; sum <<- 3 too); any other name is assigned in the global environment.  A
+        name starting with "." may be one of base's internals, which Rill doesn't list: refused."""
+        from .r_names import NAMES
+        if name in NAMES or name in DATASETS or name in self.values or name in self.builtins:
+            raise RError("cannot change value of locked binding for '%s'" % name)
+        if name.startswith("."):
+            raise NotSupported("<<- to a name starting with '.'")
 
     # ---------------------------------------------------------------- lookup
 
@@ -129,6 +154,8 @@ class Session:
                     val = self._apply(f, e, [(None, val)])
                 elif kind == "assign":
                     _, e, name, superassign = k
+                    if superassign:
+                        self._superassign_check(name)
                     self.globals[name] = val
                     self.visible = False
                 elif kind == "paren":

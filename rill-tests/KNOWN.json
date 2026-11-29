@@ -98,8 +98,8 @@
   },
   "rill-tests/core/test_1.R#colon-chr-bad": {
    "class": "not-implemented",
-   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
-   "sha256": "0e1ace60880761d57c6bdaa37f08c8f4675223cf4f19bfc22b399ca7a04c0cc7"
+   "reason": "several warnings in one statement, after an error (A1.4)",
+   "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
   },
   "rill-tests/core/test_2.R#cat-file-effect": {
    "class": "not-implemented",
@@ -439,12 +439,12 @@
   "rill-tests/str/test_5.R#format-nsmall-inf-error": {
    "class": "not-implemented",
    "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "1ca4342e51bbafa94d7439a2feaa579a166996b09b5833210e05b753b7bfb3ee"
+   "sha256": "5472d6bbf48eca8cb787b73951d8fb57aa0c233fadd74fefe0cb0e634642af9f"
   },
   "rill-tests/str/test_5.R#format-nsmall-minus-inf-error": {
    "class": "not-implemented",
    "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "a22357bcdc638d0c4a9ca1de5fde51ef5053a7eac7af0e3a2b88e2c17091b8ff"
+   "sha256": "4a39f52d61f7f5ff5fc527640465cc0ca5121ec6ac7b76c0f80a251ad509cee7"
   },
   "rill-tests/str/test_5.R#format-nsmall-na-error": {
    "class": "not-implemented",
