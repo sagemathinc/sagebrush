@@ -357,8 +357,11 @@ def _cols_index(df, j, call):
         vals = [e for e in j.data]
         if any(e is None for e in vals):
             raise NotSupported("selecting columns with NA")
-        if any(e is not None and e < 0 and e != -math.inf for e in vals) and any(e != e or e > 0 for e in vals):
-            # (a negative with a positive, NaN or Inf: R's mixed-sign error comes first, R 4.5.3)
+        # (signs after truncation toward zero, as R takes them: -0.5 is 0; a negative with a positive, NaN or
+        # Inf is R's mixed-sign error, before "undefined columns", R 4.5.3)
+        finite = [e for e in vals if e == e and e not in (math.inf, -math.inf)]
+        if any(int(e) < 0 for e in finite) and (any(int(e) > 0 for e in finite)
+                                                or any(e != e or e == math.inf for e in vals)):
             raise RError("only 0's may be mixed with negative subscripts", call)
         if any(e == -math.inf for e in vals):
             raise NotSupported("selecting columns with -Inf")

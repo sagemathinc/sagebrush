@@ -186,6 +186,16 @@
    "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
    "sha256": "b91236497cd6ddb0691aa32a3f687e084dd28a95625b3759ff7cc107379f6413"
   },
+  "rill-tests/df/test_6.R#df-columns-fraction-inf": {
+   "class": "not-implemented",
+   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "5a44b86b73b815dd240d435506f14cd046ceba64f245b41e3486796478c97123"
+  },
+  "rill-tests/df/test_6.R#df-columns-mixed-signs": {
+   "class": "not-implemented",
+   "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "0759406848b52c32f7f89553a7b41c8e8e4afde335cfa37a16df7b0646276121"
+  },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",

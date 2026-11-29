@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "id": "df-columns-fraction-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 1\n2 2\n  a\n1 1\n2 2\n"
+  },
+  {
+   "id": "df-columns-fraction-positive",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  b\n1 3\n2 4\ndata frame with 0 columns and 2 rows\n"
+  },
+  {
+   "id": "df-columns-fraction-zeros",
+   "status": 0,
+   "stderr": "",
+   "stdout": "data frame with 0 columns and 2 rows\n  b\n1 3\n2 4\ndata frame with 0 columns and 2 rows\n"
+  },
+  {
+   "id": "df-columns-fraction-inf",
+   "status": 1,
+   "stderr": "Error in `[.data.frame`(d, c(-0.5, Inf)) : undefined columns selected\nCalls: [ -> [.data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "df-columns-mixed-signs",
+   "status": 1,
+   "stderr": "Error in `[.default`(d, c(-1, 1)) : \n  only 0's may be mixed with negative subscripts\nCalls: [ -> [.data.frame -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/df/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}
