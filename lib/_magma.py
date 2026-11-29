@@ -1820,7 +1820,8 @@ def _index_multi(s, idx, pos=None):
     S[i][j]...; an element that can't be indexed is Magma's "Bad argument
     types".  Anything else (a matrix) takes the indices together."""
     if isinstance(s, _smat.Matrix):
-        return _matrix_entry(s, idx, pos)  # (A[i, j]: an entry)
+        # (A[i, j]: an entry, in A's ring: a rational one integral too)
+        return _in_ring(s.base_ring(), _matrix_entry(s, idx, pos))
     if isinstance(s, _MFFMat):
         return _matrix_entry(s.M, idx, pos)
     if not isinstance(s, (MSeq, MRange, MTuple, list, str, MSet)):
@@ -6835,7 +6836,7 @@ def Coefficients(f):
         # (the zero polynomial's are [], in its coefficient ring, as Magma's:
         # Universe(Coefficients(P!0)) is that ring, never a null sequence)
         return _null_coefficients(f)
-    return MSeq(_m_num(c) for c in f.list())
+    return MSeq((_poly_coeff(f, c) for c in f.list()), CoefficientRing(f) if f.parent().base_ring() == _sp.QQ else None)
 
 
 def Coefficient(f, i):
@@ -6844,7 +6845,7 @@ def Coefficient(f, i):
     if isinstance(f, _MFFPoly):
         return f.p._c[i] if i < len(f.p._c) else f.R.F.K(0)
     l = f.list()
-    return _m_num(l[i]) if i < len(l) else 0
+    return _poly_coeff(f, l[i] if i < len(l) else 0)
 
 
 def LeadingCoefficient(f):
@@ -6853,7 +6854,7 @@ def LeadingCoefficient(f):
             raise _arg_error("LeadingCoefficient", "Argument 1 is not non-zero")
         return f.p._c[-1]
     _nonzero_poly("LeadingCoefficient", f)
-    return _m_num(f.leading_coefficient()) if isinstance(f, _sp.Polynomial) else f
+    return _poly_coeff(f, f.leading_coefficient()) if isinstance(f, _sp.Polynomial) else f
 
 
 def Evaluate(f, x):
@@ -6999,6 +7000,20 @@ def IsIrreducible(f):
     if isinstance(f, _sp.Polynomial) and f.degree() < 1:
         return False  # (a constant polynomial is not, as Magma has it)
     return f.is_irreducible()
+
+
+def _in_ring(R, c):
+    """c, an integer or rational from a structure over the ring R, as an
+    element of R: over the rationals a Rational even when integral (its
+    parent the Rational Field, Magma's FldRatElt: Coefficient(2*x, 1) is a
+    unit), over the integers an integer."""
+    if R == _sp.QQ and isinstance(c, (int, _Fraction)) and not isinstance(c, bool):
+        return _qelt(c)
+    return _m_num(c)
+
+
+def _poly_coeff(f, c):
+    return _in_ring(f.parent().base_ring(), c) if isinstance(f, _sp.Polynomial) else _m_num(c)
 
 
 def _m_num(c):
@@ -8752,7 +8767,7 @@ def Valuation(n, p):
         # Valuation(12, 2) is 2, 3, and of 12/5 it is 2, 3/5; printed, the
         # valuation only)
         u = _Fraction(n) / _Fraction(p) ** v
-        return _multi([v, _m_num(u) if isinstance(n, int) else u], show=1)
+        return _multi([v, _m_num(u) if isinstance(n, int) else _qelt(u)], show=1)
     return v
 
 
@@ -10787,7 +10802,9 @@ def Norm(x, sub=None):
     if _is_ff(x):
         return _ff_absolute("Norm", x)
     if isinstance(x, _snf.NumberFieldElement):
-        return _m_num(x.norm())
+        # (a rational: of an element of a field over the rationals, a
+        # FldRatElt even when integral, as Magma's)
+        return _in_ring(_sp.QQ, x.norm()) if isinstance(x.parent(), _snf.NumberField_absolute) else _m_num(x.norm())
     if isinstance(x, (int, _Fraction)) and not isinstance(x, bool):
         return x  # (the norm of an integer or rational is itself, as Magma's)
     return x * x
@@ -10811,7 +10828,7 @@ def _trace_ff_relative(x, F):
 
 @_signature("Trace", "FldAlgElt", ret="RngElt")
 def _trace_nf(x):
-    return _m_num(x.trace())
+    return _in_ring(_sp.QQ, x.trace()) if isinstance(x.parent(), _snf.NumberField_absolute) else _m_num(x.trace())
 
 
 @_signature("Trace", "MtrxS", ret="RngElt")

@@ -31,3 +31,14 @@ Rational Field
 Integer Ring
 Finite field of size 5
 0
+FldRatElt
+RngIntElt
+FldRatElt true
+FldRatElt FldRatElt
+Rational Field
+[ 2, 2 ]
+RngIntElt false Integer Ring
+FldRatElt true -2
+FldRatElt true 2
+FldRatElt true 2 1/2
+RngIntElt false
