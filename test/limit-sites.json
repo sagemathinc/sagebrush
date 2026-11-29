@@ -4326,6 +4326,36 @@
   "owner": "symbolic engine",
   "row": "inv-44"
  },
+ "engine/sym/tests/limit_identities.rs ::  :: use sagebrush_sym::{limit::{limit, Dir}, parse::parse, to_string}; #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (limits)",
+  "reason": "the word limit in a test of limit(): the function's name, not a cap"
+ },
+ "engine/sym/tests/limit_identities.rs :: trig_identity_limits :: assert!(r.is_err(), \"limit(sin(x) + cos(x), x=oo) = {:?}\", r.map(|e| to_string(&e))); #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (limits)",
+  "reason": "the word limit in a test of limit(): the function's name, not a cap"
+ },
+ "engine/sym/tests/limit_identities.rs :: trig_identity_limits :: assert_eq!(r.as_deref().ok(), Some(want), \"limit({f}, x={a})\"); #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (limits)",
+  "reason": "the word limit in a test of limit(): the function's name, not a cap"
+ },
+ "engine/sym/tests/limit_identities.rs :: trig_identity_limits :: fn trig_identity_limits() { #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (limits)",
+  "reason": "the word limit in a test of limit(): the function's name, not a cap"
+ },
+ "engine/sym/tests/limit_identities.rs :: trig_identity_limits :: let r = sagebrush_sym::err::catch(|| limit(&parse(\"sin(x) + cos(x)\"), \"x\", &parse(\"+Infinity\"), Dir::Both)); #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (limits)",
+  "reason": "the word limit in a test of limit(): the function's name, not a cap"
+ },
+ "engine/sym/tests/limit_identities.rs :: trig_identity_limits :: let r = sagebrush_sym::err::catch(|| limit(&parse(f), \"x\", &parse(a), Dir::Both)).map(|e| to_string(&e)); #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (limits)",
+  "reason": "the word limit in a test of limit(): the function's name, not a cap"
+ },
  "engine/sym/tests/stage2_interrupt.rs ::  :: use sagebrush_poly::{Budget, Limits}; #0": {
   "class": "none",
   "owner": "polynomial factorization (@sagebrush-sage2)"

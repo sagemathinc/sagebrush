@@ -342,7 +342,18 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
         Kind::Add(v) => {
             let mut ls = vec![];
             for t in v {
-                ls.push(lim(t, x, a, dir, depth + 1)?);
+                match lim(t, x, a, dir, depth + 1) {
+                    Ok(l) => ls.push(l),
+                    Err(err) => {
+                        // (terms that have no limit apart can have one together: sin(x)^2 + cos(x)^2 is 1, as Sage
+                        // finds; tried once, the identities simplified, before the term's refusal stands)
+                        let s = crate::simplify::simplify_trig(e);
+                        if s != *e {
+                            return lim(&s, x, a, dir, depth + 1).map_err(|_| err);
+                        }
+                        return Err(err);
+                    }
+                }
             }
             let s = add(ls);
             if !s.is_const(Const::Undefined) {
