@@ -67,22 +67,22 @@ function luNd(A: Float64Array, n: number, B: Float64Array | null, r: number, _wh
 // point exceptions the factorization raises in NumPy's (LAPACK's) arithmetic, which NumPy's det and slogdet report
 // (as np.errstate says): a NaN in the factors (made, or compared as a pivot), "invalid"; an Inf in the factors of a
 // finite matrix, "overflow"
-function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number; d: Float64Array; s: number; invalid: boolean; overflow: boolean } {
+function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number; d: Float64Array; s: number; fpe: number } {
   const N = nd ? luNd(view(a), n, null, 0, what) : null;
-  const scan = (x: Float64Array, finiteIn: boolean) => {
-    let invalid = false, overflow = false;
-    for (let i = 0; i < x.length; i++) {
-      const v = x[i];
-      if (v !== v) invalid = true;
-      else if (!finiteIn && (v === Infinity || v === -Infinity)) overflow = true;
-    }
-    return { invalid, overflow };
-  };
-  // (engine/nd factors only finite matrices: an Inf or NaN on its diagonal was made there)
-  if (N) return { sign: N.sign, d: N.diag, s: 1, ...scan(N.diag, false) };
+  // (engine/nd factors only finite matrices; factors with an Inf, a NaN or a tiny pivot are recomputed by lu())
+  if (N && !luOdd(N.diag, n, 1)) return { sign: N.sign, d: N.diag, s: 1, fpe: 0 };
   const [A] = mat(a);
   const L = lu(A, n);
-  return { sign: L.sign, d: L.lu, s: n + 1, ...scan(L.lu, !allFinite(A)) };
+  const finiteIn = allFinite(A);
+  let fpe = L.fpe ?? 0;
+  // (an Inf in the factors of a finite matrix: overflow; a NaN in A or in its factors: invalid)
+  for (let i = 0; i < L.lu.length; i++) {
+    const v = L.lu[i];
+    if (v !== v) fpe |= 4;
+    else if (finiteIn && (v === Infinity || v === -Infinity)) fpe |= 1;
+  }
+  if (!finiteIn) for (let i = 0; i < A.length; i++) if (A[i] !== A[i]) fpe |= 4;
+  return { sign: L.sign, d: L.lu, s: n + 1, fpe };
 }
 
 function linalgError(msg: string): never {
@@ -179,10 +179,10 @@ function allFinite(x: Float64Array): boolean {
 // an infinite one zeroes its column (its reciprocal is 0, and OpenBLAS's scal by 0 stores zeros). Below LAPACK's
 // safe minimum the column is divided by the pivot, as LAPACK's dgetf2 does (OpenBLAS's getf2 leaves that column
 // unswapped and unscaled; not followed).
-function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean } {
+function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean; fpe?: number } {
   const a = Float64Array.from(A);
-  const ipiv = new Int32Array(n);
-  let singular = false;
+  const ipiv = new Int32Array(n), col = new Float64Array(n);
+  let singular = false, fpe = 0;
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < j; i++) {
       const p = ipiv[i];
@@ -192,6 +192,7 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
         a[p * n + j] = t;
       }
     }
+    for (let i = 0; i < n; i++) col[i] = a[i * n + j];
     // U's column j above the diagonal: b[i] -= L[i, 0:i] . b[0:i] (ddot, non-unit stride: two partial sums)
     for (let i = 1; i < j; i++) {
       let t1 = 0, t2 = 0, k = 0;
@@ -234,6 +235,15 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
         a[ro + j] -= t;
       }
     }
+    // (an Inf made from finite terms: overflow, which det and slogdet report)
+    for (let r = 0; r < n; r++) {
+      const v = a[r * n + j];
+      if ((v === Infinity || v === -Infinity) && col[r] - col[r] === 0) {
+        let fin = true;
+        for (let c = 0, e = Math.min(r, j); c < e && fin; c++) fin = a[r * n + c] - a[r * n + c] === 0 && a[c * n + j] - a[c * n + j] === 0;
+        if (fin) fpe |= 1;
+      }
+    }
     let p = j, big = Math.abs(a[j * n + j]);
     for (let i = j + 1; i < n; i++) {
       const v = Math.abs(a[i * n + j]);
@@ -248,7 +258,9 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
       singular = true;
       continue;
     }
-    if (t !== t) continue;
+    // (a NaN pivot, or one below the safe minimum: neither swapped nor scaled by, as OpenBLAS's getf2 does; the
+    // interchange is still recorded, and applied to the later columns and to B)
+    if (!(Math.abs(t) >= DBL_MIN)) continue;
     if (p !== j) {
       for (let c = 0; c <= j; c++) {
         const u = a[j * n + c];
@@ -256,11 +268,19 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
         a[p * n + c] = u;
       }
     }
-    if (Math.abs(t) >= DBL_MIN) {
-      const r = 1 / t;
-      if (r === 0) for (let i = j + 1; i < n; i++) a[i * n + j] = 0;
-      else for (let i = j + 1; i < n; i++) a[i * n + j] *= r;
-    } else for (let i = j + 1; i < n; i++) a[i * n + j] /= t;
+    const r = 1 / t;
+    if (r === 0) for (let i = j + 1; i < n; i++) a[i * n + j] = 0;
+    else {
+      if (Math.abs(r) < DBL_MIN) fpe |= 2;
+      for (let i = j + 1; i < n; i++) {
+        const v = a[i * n + j], w = v * r;
+        a[i * n + j] = w;
+        if (v - v === 0 && v !== 0) {
+          if (w - w !== 0) fpe |= 1;
+          else if (Math.abs(w) < DBL_MIN) fpe |= 2;
+        }
+      }
+    }
   }
   const piv = Array.from({ length: n }, (_, i) => i);
   let sign = 1;
@@ -271,14 +291,15 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
       sign = -sign;
     }
   }
-  return { lu: a, piv, sign, singular };
+  return { lu: a, piv, sign, singular, fpe };
 }
 
-function lu(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean } {
+function lu(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean; fpe?: number } {
   if (n <= LU_GETF2_MAX) return getf2(A, n);
-  // (the WebAssembly kernel skips a zero multiplier, which an Inf or NaN must not be: those run below)
+  // (the WebAssembly kernel skips a zero multiplier, which an Inf or NaN must not be, and divides by a pivot below
+  // the safe minimum: for those (an Inf or NaN in A, or made in the factors, or such a pivot), the loop below)
   const w = allFinite(A) ? wasmLU(A, n) : null;
-  if (w) return w;
+  if (w && !luOdd(w.lu, n, n + 1)) return w;
   const a = Float64Array.from(A);
   const piv = Array.from({ length: n }, (_, i) => i);
   let sign = 1, singular = false;
@@ -291,22 +312,26 @@ function lu(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign
         p = i;
       }
     }
-    if (p !== k) {
-      for (let j = 0; j < n; j++) [a[k * n + j], a[p * n + j]] = [a[p * n + j], a[k * n + j]];
-      [piv[k], piv[p]] = [piv[p], piv[k]];
-      sign = -sign;
-    }
-    const d = a[k * n + k];
+    const d = a[p * n + k];
     if (d === 0) {
       singular = true;
       continue;
+    }
+    // (as getf2: a NaN pivot or one below the safe minimum is not swapped into place (its interchange is recorded and
+    // applied to the later columns) and its column is not scaled; an infinite one's multipliers are 0)
+    const normal = Math.abs(d) >= DBL_MIN;
+    if (p !== k) {
+      for (let j = normal ? 0 : k + 1; j < n; j++) [a[k * n + j], a[p * n + j]] = [a[p * n + j], a[k * n + j]];
+      [piv[k], piv[p]] = [piv[p], piv[k]];
+      sign = -sign;
     }
     // (a zero multiplier's row is skipped only where row k is finite: there it changes nothing, while 0 * Inf
     // and 0 * NaN are NaN, as in LAPACK's update)
     let finite = true;
     for (let j = k + 1; j < n && finite; j++) finite = a[k * n + j] - a[k * n + j] === 0;
+    const inf = normal && 1 / d === 0;
     for (let i = k + 1; i < n; i++) {
-      const f = (a[i * n + k] /= d);
+      const f = inf ? (a[i * n + k] = 0) : normal ? (a[i * n + k] /= d) : a[i * n + k];
       if (f === 0 && finite) continue;
       for (let j = k + 1; j < n; j++) a[i * n + j] -= f * a[k * n + j];
     }
@@ -314,12 +339,29 @@ function lu(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign
   return { lu: a, piv, sign, singular };
 }
 
+// Whether factors (every s-th element of d, n of them: U's diagonal) or a whole factorization hold what the
+// WebAssembly and engine/nd kernels don't compute as LAPACK does: an Inf or NaN, or a nonzero pivot below the safe
+// minimum
+function luOdd(x: Float64Array, n: number, s: number): boolean {
+  if (!allFinite(x)) return true;
+  for (let i = 0; i < n; i++) {
+    const v = Math.abs(x[i * s]);
+    if (v !== 0 && v < DBL_MIN) return true;
+  }
+  return false;
+}
+
 // X = A^-1 B from lu()'s factors: B (n x m, row-major) permuted, then the two substitutions, every term included
 // (0 * Inf and 0 * NaN are NaN, as in OpenBLAS's: solve(eye(2), [nan, 1]) is [nan, nan], B112)
 function luSolve(L: { lu: Float64Array; piv: number[] }, n: number, B: Float64Array, m: number): Float64Array {
   // (the WebAssembly kernel, the same arithmetic, skips zero factors: only for finite factors and B)
-  const w = allFinite(B) && allFinite(L.lu) ? wasmLuSolve(L, n, B, m) : null;
-  if (w) return w;
+  // (and where a pivot's reciprocal overflows, a matrix B takes the loop below: OpenBLAS's trsm multiplies by the
+  // reciprocals, its trsv for one column divides, so solve([[1e-310]], [[1e-310, 0]]) is [[inf, nan]]; and a solution
+  // with an Inf or NaN is recomputed there, where 0 * Inf is NaN)
+  let tiny = false;
+  if (m > 1) for (let k = 0; k < n && !tiny; k++) tiny = 1 / L.lu[k * n + k] - 1 / L.lu[k * n + k] !== 0 && L.lu[k * n + k] !== 0;
+  const w = !tiny && allFinite(B) && allFinite(L.lu) ? wasmLuSolve(L, n, B, m) : null;
+  if (w && allFinite(w)) return w;
   const a = L.lu;
   const x = new Float64Array(n * m);
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) x[i * m + j] = B[L.piv[i] * m + j];
@@ -336,8 +378,9 @@ function luSolve(L: { lu: Float64Array; piv: number[] }, n: number, B: Float64Ar
     }
   }
   for (let k = n - 1; k >= 0; k--) {
-    const d = a[k * n + k];
-    for (let j = 0; j < m; j++) x[k * m + j] /= d;
+    const d = a[k * n + k], rd = 1 / d;
+    if (m > 1 && rd - rd !== 0 && d === d && d !== 0) for (let j = 0; j < m; j++) x[k * m + j] *= rd;
+    else for (let j = 0; j < m; j++) x[k * m + j] /= d;
     const fin = finiteRow(k);
     for (let i = 0; i < k; i++) {
       const f = a[i * n + k];
@@ -1443,7 +1486,7 @@ newBuiltinModule("_nplinalg", (m) => {
     const nd = r0 >= LU_ND_MIN && useNd();
     work(5 * r0 * c0 + (nd ? ndScratch() : 0), "det");
     const L = detLU(a, r0, nd, "det"), r = r0;
-    let fl = (L.overflow ? 1 : 0) | (L.invalid ? 4 : 0);
+    let fl = L.fpe;
     const done = (v: number) => (!!flags ? tuple([v, fl]) : v);
     // as numpy/linalg/umath_linalg.cpp: sign * exp(sum of log|u_ii|); 0 after a zero pivot (dgetrf's info)
     let sign = L.sign, logdet = 0;
@@ -1468,7 +1511,7 @@ newBuiltinModule("_nplinalg", (m) => {
     const nd = r0 >= LU_ND_MIN && useNd();
     work(5 * r0 * c0 + (nd ? ndScratch() : 0), "slogdet");
     const L = detLU(a, r0, nd, "slogdet"), r = r0;
-    const fl = (L.overflow ? 1 : 0) | (L.invalid ? 4 : 0);
+    const fl = L.fpe;
     const done = (s: number, l: number) => (!!flags ? tuple([s, l, fl]) : tuple([s, l]));
     let sign = L.sign, logdet = 0;
     for (let i = 0; i < r; i++) if (L.d[i * L.s] === 0) return done(0, -Infinity);
@@ -1494,7 +1537,8 @@ newBuiltinModule("_nplinalg", (m) => {
     if (b2.ndim !== 2) raise(T.ValueError ?? T.TypeError, `${b2.ndim}-dimensional array given. Array must be two-dimensional`);
     const n = r0, br = b2.shape[0], bc = b2.shape[1];
     if (br !== n) raise(T.ValueError, `solve: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature (m,m),(m,n)->(m,n) (size ${br} is different from ${n})`);
-    const N = nd ? luNd(view(a), n, view(b2), bc, "solve") : null;
+    const N0 = nd ? luNd(view(a), n, view(b2), bc, "solve") : null;
+    const N = N0 && (N0.singular || (!luOdd(N0.diag, n, 1) && allFinite(N0.x))) ? N0 : null;
     if (N) {
       if (N.singular) linalgError("Singular matrix");
       return out(N.x, vec ? [n] : [n, bc]);
@@ -1513,7 +1557,8 @@ newBuiltinModule("_nplinalg", (m) => {
     if (a.ndim === 2 && r0 !== c0) linalgError("Last 2 dimensions of the array must be square");
     const nd = r0 >= LU_ND_MIN && useNd();
     work(10 * r0 * c0 + (nd ? ndScratch() : 0), "inv");
-    const N = nd ? luNd(view(a), r0, null, r0, "inv") : null;
+    const N0 = nd ? luNd(view(a), r0, null, r0, "inv") : null;
+    const N = N0 && (N0.singular || (!luOdd(N0.diag, r0, 1) && allFinite(N0.x))) ? N0 : null;
     if (N) {
       if (N.singular) linalgError("Singular matrix");
       return out(N.x, [r0, r0]);

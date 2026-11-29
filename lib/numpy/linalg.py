@@ -87,8 +87,9 @@ def _prep(name, arrays):
     complex64), any other array (an integer or bool one too) float64, and
     refuses float16 and long double; the computation is float64 either way
     ('d->d' loops, the result cast after). Then the gufunc's 'same_kind' input
-    casts: a string, bytes, object, datetime or timedelta array is refused with
-    NumPy's UFuncTypeError (nothing is converted from text)."""
+    casts: a string or object array is refused with NumPy's UFuncTypeError
+    (nothing is converted from text). (Sagebrush can't make float16, long
+    double, bytes or datetime arrays yet, nor run complex linear algebra.)"""
     single = True
     conv = False
     for a in arrays:
@@ -136,8 +137,8 @@ def _fpe(flags, op):
 
 def _cast(r, rt):
     """r (float64) as the result dtype rt, with NumPy's cast's exceptions:
-    finite values past float32's range overflow, nonzero ones rounded below its
-    smallest normal number underflow"""
+    finite values past float32's range overflow, inexact ones below its
+    smallest normal number (before rounding) underflow"""
     if rt is _np.float64:
         return r
     c = _np.asarray(r).astype(rt)
@@ -145,7 +146,7 @@ def _cast(r, rt):
     if r64.size:
         back = c.astype(_np.float64)
         flags = (1 if bool(_np.any(_np.isfinite(r64) & _np.isinf(back))) else 0) | \
-                (2 if bool(_np.any((_np.abs(back) < 2.0 ** -126) & (back != r64))) else 0)
+                (2 if bool(_np.any((_np.abs(r64) < 2.0 ** -126) & (back != r64))) else 0)
         _fpe(flags, "cast")
     return c[()] if c.ndim == 0 else c
 
@@ -314,6 +315,20 @@ class _Result(tuple):
 
     def __repr__(self):
         return "%s(%s)" % (type(self).__name__, ", ".join("%s=%r" % (f, v) for f, v in zip(self._fields, self)))
+
+    # (a named tuple's methods)
+    @classmethod
+    def _make(cls, iterable):
+        return cls(*iterable)
+
+    def _asdict(self):
+        return dict(zip(self._fields, self))
+
+    def _replace(self, **kw):
+        bad = set(kw) - set(self._fields)
+        if bad:
+            raise ValueError("Got unexpected field names: %r" % sorted(bad))
+        return type(self)(*[kw.get(f, v) for f, v in zip(self._fields, self)])
 
 
 class EigResult(_Result):

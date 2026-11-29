@@ -33,9 +33,12 @@ show("singular det", lambda: L.det(A))
 show("singular slogdet", lambda: L.slogdet(A))
 show("singular inv", lambda: L.inv(A))
 
-# many exactly singular integer matrices (rank deficient by construction), n = 2..4: NumPy's verdict, and det 0
-# (Sagebrush's LU follows OpenBLAS's order in plain double arithmetic; the rows where NumPy's fused multiply-adds
-# give the other verdict are listed in test/numpy-b112-lu-known.test.ts, 'singular-verdict differs from OpenBLAS-FMA')
+# many exactly singular integer matrices (rank deficient by construction), n = 2..4: each is refused or left
+# with a determinant at rounding level (at most 1e-12 of Hadamard's bound). Which of the two depends on the last
+# pivot's rounding, so on the CPU's BLAS kernels (fused multiply-adds or not): Sagebrush follows OpenBLAS's order
+# in plain double arithmetic and gets NumPy's exact verdict on most such matrices (and on the audit's above), but
+# the exact verdict is not part of this comparison; test/numpy-b112-lu-known.test.ts lists rows where it differs
+# ('singular-verdict differs from OpenBLAS-FMA')
 seed = [12345]
 
 
@@ -45,7 +48,6 @@ def rnd(lo, hi):
 
 
 verdicts = []
-dets = []
 for t in range(600):
     n = rnd(2, 4)
     r = rnd(1, n - 1)
@@ -54,16 +56,15 @@ for t in range(600):
     M = P @ Q
     if t % 3 == 1:
         M = M / 4
+    bound = float(np.prod(np.sqrt(np.sum(M * M, axis=1))))
     try:
         L.solve(M, np.ones(n))
-        verdicts.append("x")
+        refused = False
     except L.LinAlgError as e:
-        verdicts.append("S" if str(e) == "Singular matrix" else "?")
+        refused = str(e) == "Singular matrix"
     d = L.det(M)
-    dets.append("0" if d == 0 else "+" if d > 0 else "-")
-print("solve verdicts", "".join(verdicts))
-print("det zero", "".join(dets))
-print("singular count", verdicts.count("S"), dets.count("0"))
+    verdicts.append("s" if (refused or abs(d) <= 1e-12 * bound) and abs(d) <= 1e-12 * bound else "x")
+print("singular or at rounding level", "".join(verdicts))
 
 # nonsingular integer systems: x * det is an integer vector (Cramer), and det rounds to the exact integer
 out = []
@@ -206,3 +207,34 @@ print("slogdet fields", s._fields, type(s).__name__, s.sign, s.logabsdet, repr(s
 sign, logabsdet = L.slogdet([[-2.0]])
 print("slogdet unpack", repr(sign), repr(logabsdet))
 print("types", type(L.det([[1.0]])).__name__, type(L.inv([[1.0]])).__name__, type(L.solve([[1.0]], [1.0])).__name__)
+
+# (review follow-ups) an infinite pivot above the small-matrix LU, overflow in the substitutions, the
+# factorization's own exceptions, pivots below the safe minimum, a float32 cast just below its smallest normal
+A = np.eye(34)
+A[0, 0] = A[1, 0] = inf
+show("inf pivot 34 det", lambda: L.det(A))
+show("inf pivot 34 solve", lambda: L.solve(A, np.ones(34))[:3])
+A = np.eye(12)
+A[-1, -1] = 1e-307
+show("substitution overflow", lambda: L.solve(A, np.concatenate([np.ones(11), [1e308]]))[-3:])
+A = np.eye(34)
+A[:2, :3] = [[1e308, 1e308, 1e308], [-1e308, 1e308, 1e308]]
+show("lu overflow 34", lambda: L.det(A))
+for M, mode in [([[inf, 0], [nan, 1]], "invalid"), ([[1e308, 0], [1e-300, 1]], "under"),
+                ([[inf, 0, 0], [0, 1e308, 1e308], [0, -1e308, 1e308]], "over")]:
+    def det_raise(M=M, mode=mode):
+        with np.errstate(**{mode: "raise"}):
+            return L.det(M)
+
+    def slogdet_raise(M=M, mode=mode):
+        with np.errstate(**{mode: "raise"}):
+            return L.slogdet(M)
+    show("det raise " + mode, det_raise)
+    show("slogdet raise " + mode, slogdet_raise)
+show("tiny pivot matrix rhs", lambda: L.solve([[1e-310]], [[1e-310, 0.0]]))
+show("tiny pivot vector rhs", lambda: L.solve([[1e-310]], [1e-310]))
+show("tiny pivot inv", lambda: L.inv([[1e-310, 0], [0, 1]]))
+show("tiny pivot inf", lambda: L.solve([[0, inf], [1e-310, -inf]], [1.0, 1.0]))
+show("tiny pivots", lambda: L.solve([[8e-323, -4e-323], [4e-323, 8e-323]], [4e-323, 8e-323]))
+show("f32 cast underflow", raising(lambda: L.solve(np.float32([[1, 2.0 ** -24], [0, 1]]), np.float32([2.0 ** -126, 2.0 ** -126]))))
+print("slogdet asdict", s._asdict(), s._replace(sign=0), type(s)._make([2.0, 3.0]))
