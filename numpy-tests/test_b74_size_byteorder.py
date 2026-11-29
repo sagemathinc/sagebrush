@@ -35,11 +35,11 @@ for shape in ((2**62, 2, 0), (0, 2**62, 4), (0, 2**61, 3), (2**62, 0, 4), (2**62
 def show(label, f):
     try:
         r = f()
-        if isinstance(r, tuple):
+        if isinstance(r, (tuple, list)):
             print(label, "->", r)
         else:
             print(label, "->", r.shape if r.ndim < 5 else r.ndim, r.size, r.nbytes, type(r.size).__name__)
-    except (ValueError, TypeError, OverflowError, MemoryError) as e:
+    except (ValueError, TypeError, OverflowError, MemoryError, AttributeError) as e:
         print(label, type(e).__name__, e)
 
 
@@ -117,3 +117,72 @@ for z, shape, other in ((i8, (2**62, 1), np.zeros((1, 2))), (i8, (2**61, 1), np.
     show(("broadcast_arrays", str(z.dtype), str(other.dtype), shape), lambda: tuple(x.shape for x in np.broadcast_arrays(np.broadcast_to(z, shape), other)))
 b = np.broadcast_to(i8, (2**62, 1))
 print(len(b), b.shape, type(b.shape[0]).__name__, np.shape(b), b.size, b.nbytes)
+
+# reshape on exact sizes: a view of size d * d (past 2**53) reshaped by its exact size, and strides past 2**53 exact
+d = 1000000001
+v = np.broadcast_to(np.array(7, dtype="int8"), (d, d))
+for shape in ((-1, d), (d, -1), (d, 1, d), (1, d, d, 1), (d, d), (d, d + 1), (-1, d + 1), (2, -1)):
+    show(("reshape view", shape), lambda: v.reshape(shape))
+for shape, order in (((0, d, d), "C"), ((0, d, d), "F"), ((d, d, 0), "C"), ((d, 0, d), "F"), ((0, 2**31, 2**31), "C"),
+                     ((0, 2**31, 2**31), "F"), ((0, 2**62), "C")):
+    print("reshape strides", shape, order, np.zeros(0, "int8").reshape(shape, order=order).strides)
+
+
+# setting the shape: NumPy's reshape checks (its size limit too), its strides, and no copy
+def set_shape(a, shape):
+    a.shape = shape
+    return a.shape, a.strides
+
+
+import warnings
+warnings.simplefilter("ignore", DeprecationWarning)
+for shape in ((0, 2**62, 2), (0, 2**61, 2), (5,), (-1, 5), (-1,), (2, -1), (0, -1), (1,) * 65, (2**63,), (True,), (1.5,),
+              (0, d, d), (-1, -1), True, 1.5, None, (np.int64(0), 1), (np.array(0), 1)):
+    show(("set shape", shape), lambda: set_shape(np.empty(0, "int8"), shape))
+for shape in ((2, 3), (3, -1), (6,), (7,), (-1, 4), (3, 2, 1), (1, 6)):
+    show(("set shape (6,)", shape), lambda: set_shape(np.zeros(6), shape))
+    show(("set shape T", shape), lambda: set_shape(np.zeros((2, 3)).T, shape))
+show("set shape str", lambda: set_shape(np.array(["a", "b"]), (2, 1)))
+
+# str and object arrays: NumPy's size limit with their itemsize (4 bytes a character, 8 an object), before anything else
+for f in ("empty", "zeros", "ones"):
+    for dt in ("U1", "U3", "object", "str"):
+        for shape in ((0, 2**61 + 1), (0, 2**61), (0, 2**60), (-1,), (2**40, 2**40, -1), (1,) * 65, (2**63,), (2, 0, 3)):
+            show((f, dt, shape), lambda: getattr(np, f)(shape, dt).shape)
+        for shape in ((0, 2**60 + 1),):
+            if dt in ("U3", "object"):
+                show((f, dt, shape), lambda: getattr(np, f)(shape, dt).shape)
+for dt, value in (("U1", "a"), ("object", None), (None, "abc"), (None, None)):
+    for shape in ((0, 2**61 + 1), (0, 2**61), (0, 2**60 + 1), (-1,), (2, 3)):
+        if not (shape == (0, 2**60 + 1) and dt == "U1"):
+            show(("full", dt, value, shape), lambda: np.full(shape, value, dt).shape)
+
+
+# shape elements converted as NumPy's, each in turn: a bool refused, operator.index, then intp's range
+class Index:
+    def __index__(self):
+        return 3
+
+
+for name, shape in (("2**63, 1.5", (2**63, 1.5)), ("1.5, 2**63", (1.5, 2**63)), ("True", (True,)), ("np.True_", (np.True_,)),
+                    ("2, True", (2, True)), ("Index", (Index(),)), ("int64", (np.int64(3),)), ("0-d", (np.array(3),)),
+                    ("1-d", (np.array([3]),)), ("3.0", (3.0,)), ("-1, 1.5", (-1, 1.5)), ("2**63, True", (2**63, True))):
+    show(("broadcast_shapes", name), lambda: np.broadcast_shapes(shape))
+    if name != "Index":
+        show(("broadcast_to", name), lambda: np.broadcast_to(i8, shape).shape)
+    show(("empty", name), lambda: np.empty(shape).shape)
+    show(("reshape", name), lambda: np.zeros(3).reshape(shape).shape)
+for name, shape in (("True", True), ("np.True_", np.True_), ("1.5", 1.5), ("None", None), ("str", "3"), ("int64", np.int64(3)),
+                    ("0-d", np.array(3)), ("Index", Index())):
+    for f in ("zeros", "empty", "ones"):
+        show((f, name), lambda: getattr(np, f)(shape).shape)
+    show(("full", name), lambda: np.full(shape, 1).shape)
+    show(("reshape", name), lambda: np.zeros(3).reshape(shape).shape)
+    show(("broadcast_shapes", name), lambda: np.broadcast_shapes(shape))
+print(np.zeros((2, 3)).reshape(None).shape)
+
+# np.frombuffer's count and offset by operator.index: a 0-d integer array, an __index__ object, a NumPy integer
+for name, c in (("0-d", np.array(2)), ("Index", Index()), ("int64", np.int64(2)), ("True", True), ("1-d", np.array([2])),
+                ("2.0", 2.0), ("0-d float", np.array(2.0))):
+    show(("frombuffer count", name), lambda: np.frombuffer(b"abcd", "u1", count=c).tolist())
+    show(("frombuffer offset", name), lambda: np.frombuffer(b"abcd", "u1", offset=c).tolist())
