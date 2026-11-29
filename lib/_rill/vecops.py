@@ -558,9 +558,10 @@ def _match_arg(v, choices, formal, fn):
     """An argument checked as R's match.arg checks it against its default's choices (errors under Calls:
     fn -> match.arg): none, NULL or the whole choices vector is the first; else one string, a prefix of one."""
     from .values import Lang, sym
-    # (a named vector, even with empty names, is not the choices vector: R 4.5.3 rejects it as length 3)
+    # (only the bare choices vector: with names, even empty ones, or a dim it isn't, and R 4.5.3 rejects it for its
+    # length)
     if v is None or v is NULL or (isinstance(v, RVector) and v.type == "character" and tuple(v.data) == choices
-                                  and not (v.attrs and "names" in v.attrs)):
+                                  and not v.attrs):
         return choices[0]
     where = Lang(sym("match.arg"), [(None, sym(formal))])
 
@@ -630,27 +631,42 @@ def order(sess, call, args):
 _TIES = ("average", "first", "last", "random", "max", "min")
 
 
-def _rank_na_last(v, call, has_na):
-    """rank's na.last (R 4.5.3): one value, else stopifnot's error; with NAs to place, an NA of any type drops
-    them, "keep" keeps them as NA, another string or a list is ||'s error, and a number is TRUE unless 0."""
-    from .parse import parse
-    if v is None:
-        return "last"
-    if not isinstance(v, (RVector, RList)) or len(v.data) != 1:
+def _rank_na_last_length(v, call):
+    """rank's first check (R 4.5.3, before ties.method's): na.last is one value, else stopifnot's error."""
+    if v is not None and (not isinstance(v, (RVector, RList)) or len(v.data) != 1):
         e = RError("length(na.last) == 1L is not TRUE", call)
         e.frames = ("rank", "stopifnot")
         raise e
-    if not has_na:
+
+
+def _rank_na_last(v, has_na):
+    """Where rank puts NAs (R 4.5.3), once there are some: is.na(na.last) drops them, na.last == "keep" keeps them
+    as NA (a factor by its label, a list by its element), a number or logical is TRUE (last) unless 0 (first),
+    and anything else is ||'s error."""
+    from .factors import is_factor, labels_of
+    from .parse import parse
+    if v is None or not has_na:
         return "last"
-    x = v.data[0]
-    if isinstance(v, RVector) and (x is None or (v.type == "double" and x != x)):
+
+    def na(e):
+        if not (isinstance(e, RVector) and len(e.data) == 1):
+            return False
+        return e.data[0] is None or (e.type == "double" and e.data[0] != e.data[0])
+
+    def keep(e):
+        if not (isinstance(e, RVector) and len(e.data) == 1):
+            return False
+        return (labels_of(e)[0] if is_factor(e) else e.data[0] if e.type == "character" else None) == "keep"
+    inner = v.data[0] if isinstance(v, RList) else v
+    if na(inner):
         return "drop"
-    if isinstance(v, RVector) and v.type == "character" and v.data[0] == "keep":
+    if keep(inner):
         return "keep"
-    if not isinstance(v, RVector) or v.type == "character":
+    if isinstance(v, RList) or is_factor(v) or v.type == "character":
         e = RError("invalid 'y' type in 'x || y'", parse("NAkeep || na.last")[0])
         e.frames = ("rank",)
         raise e
+    x = v.data[0]
     if v.type == "complex" and (x.real != x.real or x.imag != x.imag):
         raise NotSupported("rank(na.last =) of this kind")
     return "last" if x != 0 else "first"
@@ -663,6 +679,8 @@ def rank(sess, call, args):
     from .factors import is_factor
     from .values import Lang, sym
     x = _arg(args, "x")
+    na_last = _arg(args, "na.last")
+    _rank_na_last_length(na_last, call)
     method = _match_arg(_arg(args, "ties.method"), _TIES, "ties.method", "rank")
     rtype = "double" if method == "average" else "integer"
     if x is NULL:
@@ -673,7 +691,6 @@ def rank(sess, call, args):
                        "Have you called 'sort' on a list?", Lang(sym("sort.list"), where))
             e.frames = ("rank", "sort.list") + ((("rev.default",) if method == "last" else ()) + ("sort.list",))
             raise e
-        _rank_na_last(_arg(args, "na.last"), call, False)
         return RVector(rtype, [])
     if not isinstance(x, RVector):
         raise NotSupported("rank() of this kind of value")
@@ -684,18 +701,23 @@ def rank(sess, call, args):
         raise NotSupported("rank(ties.method = \"random\") (it needs R's random numbers)")
     nm = _names(x)
     n = len(x.data)
+    data = x.data
     if x.type == "complex":
-        na = [e is None or e.real != e.real or e.imag != e.imag for e in x.data]
+        def missing(k):
+            e = data[k]
+            return e is None or e.real != e.real or e.imag != e.imag
     else:
-        na = [_is_na(e) for e in x.data]
-    has_na = any(na)
-    where = _rank_na_last(_arg(args, "na.last"), call, has_na)
+        def missing(k):
+            return _is_na(data[k])
     key = _sort_key(x.type)
-    good = [k for k in range(n) if not na[k]]
-    bad = [k for k in range(n) if na[k]]
-    # (the result and its names, the positions and the sort keys)
-    with mem.reserve(n, rtype, (n, "integer"), (n, x.type), *([(n, "character")] if nm is not None else [])):
-        keys = {k: key(x.data[k]) for k in good}
+    # (the whole peak, before any element is read: the ranks as built and as returned, the positions (good and
+    # bad, then those kept), the sort keys, and the names as read and as returned)
+    names_peak = [(n, "character"), (n, "character")] if nm is not None else []
+    with mem.reserve(n, rtype, (n, rtype), (n, "integer"), (n, "integer"), (n, x.type), *names_peak):
+        where = _rank_na_last(na_last, any(missing(k) for k in range(n)))
+        good = [k for k in range(n) if not missing(k)]
+        bad = [k for k in range(n) if missing(k)]
+        keys = {k: key(data[k]) for k in good}
         good.sort(key=lambda k: keys[k])
         offset = len(bad) if where == "first" else 0
         out = [None] * n
@@ -723,6 +745,6 @@ def rank(sess, call, args):
             for t, k in enumerate(bad):
                 out[k] = float(start + t + 1) if rtype == "double" else start + t + 1
         if where == "drop":
-            keep = [k for k in range(n) if not na[k]]
+            keep = sorted(keys)
             return _with(rtype, [out[k] for k in keep], [nm.data[k] for k in keep] if nm is not None else None)
         return _with(rtype, out, list(nm.data) if nm is not None else None)

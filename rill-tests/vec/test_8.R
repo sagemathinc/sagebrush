@@ -46,8 +46,22 @@ rank(1:3, ties.method = "bogus")
 rank(1:3, ties.method = "m")
 #-- rank-error-method-two
 rank(1:3, ties.method = c("first", "min"))
+#-- rank-error-method-matrix
+rank(3:1, ties.method = matrix(c("average", "first", "last", "random", "max", "min"), 2))
+#-- rank-method-matrix-one
+rank(c(2, 1, 2), ties.method = matrix("first", 1))
 #-- rank-error-method-type
 rank(1:3, ties.method = 1)
+#-- rank-na-last-list-factor
+x <- c(2, NA, 1); rank(x, na.last = list(NA)); rank(x, na.last = list(NA_real_)); rank(x, na.last = list("keep")); rank(x, na.last = factor(NA)); rank(x, na.last = factor("keep")); rank(c(2, 1), na.last = list("keep"))
+#-- rank-error-na-last-factor
+rank(c(2, NA, 1), na.last = factor("a"))
+#-- rank-error-na-last-list-one
+rank(c(2, NA, 1), na.last = list(1))
+#-- rank-error-na-last-before-method
+rank(c(2, NA, 1), na.last = NULL, ties.method = "bad")
+#-- rank-error-na-last-before-null
+rank(NULL, na.last = NULL, ties.method = "first")
 #-- rank-error-na-last-two
 rank(c(2, NA, 1), na.last = c(TRUE, FALSE))
 #-- rank-error-na-last-null

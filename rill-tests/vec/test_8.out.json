@@ -139,9 +139,51 @@
    "stdout": ""
   },
   {
+   "id": "rank-error-method-matrix",
+   "status": 1,
+   "stderr": "Error in match.arg(ties.method) : 'arg' must be of length 1\nCalls: rank -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rank-method-matrix-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1 3\n"
+  },
+  {
    "id": "rank-error-method-type",
    "status": 1,
    "stderr": "Error in match.arg(ties.method) : \n  'arg' must be NULL or a character vector\nCalls: rank -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rank-na-last-list-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n[1] 2 1\n[1]  2 NA  1\n[1] 2 1\n[1]  2 NA  1\n[1] 2 1\n"
+  },
+  {
+   "id": "rank-error-na-last-factor",
+   "status": 1,
+   "stderr": "Error in NAkeep || na.last : invalid 'y' type in 'x || y'\nCalls: rank\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rank-error-na-last-list-one",
+   "status": 1,
+   "stderr": "Error in NAkeep || na.last : invalid 'y' type in 'x || y'\nCalls: rank\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rank-error-na-last-before-method",
+   "status": 1,
+   "stderr": "Error in rank(c(2, NA, 1), na.last = NULL, ties.method = \"bad\") : \n  length(na.last) == 1L is not TRUE\nCalls: rank -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rank-error-na-last-before-null",
+   "status": 1,
+   "stderr": "Error in rank(NULL, na.last = NULL, ties.method = \"first\") : \n  length(na.last) == 1L is not TRUE\nCalls: rank -> stopifnot\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -178,7 +220,7 @@
    "id": "rank-random",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 2 1 3\n"
+   "stdout": "[1] 3 1 2\n"
   },
   {
    "id": "rank-list",

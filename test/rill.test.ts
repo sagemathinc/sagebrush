@@ -408,6 +408,11 @@ cases = {
   "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 136,
   "order(z)": 50 * 32 * 2 + 50 * 64,
   "order(x, y)": 50 * 32 * 2 + 50 * 32 * 2,
+  # (rank: the ranks as built and as returned, the positions and those kept, the keys, and the names twice)
+  "rank(z)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64,
+  'rank(x, ties.method = "min")': 50 * 32 * 2 + 50 * 32 * 2 + 50 * 32,
+  "rank(w)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64 + 50 * 136 * 2,
+  "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136,
   # (strings: the sort keys are the strings' collation keys, held as character elements)
   "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136,
   "order(ch)": 2 * 32 * 2 + 2 * 136,
@@ -446,13 +451,29 @@ for src, want in cases.items():
     except _memguard.SagebrushMemoryError as e:
         short = [e.need_bytes, e.limit_bytes]
     out[src] = [want, at, short, mem.open_bytes()]
-print(json.dumps(out))
+# (review: rank reserves before it reads an element, so a refused rank has tested none for NA)
+import _rill.vecops as vecops
+tested = [0]
+real_is_na = vecops._is_na
+def counting(e):
+    tested[0] += 1
+    return real_is_na(e)
+vecops._is_na = counting
+mem._allowance = lambda: (-1 - mem.open_bytes(), None)
+try:
+    s.evaluate(parse("rank(z)")[0])
+    guard = "admitted"
+except _memguard.SagebrushMemoryError:
+    guard = tested[0]
+vecops._is_na = real_is_na
+print(json.dumps({"peaks": out, "rankGuard": guard}))
 `);
-  for (const [src, [want, at, short, open]] of Object.entries<any>(got)) {
+  for (const [src, [want, at, short, open]] of Object.entries<any>(got.peaks)) {
     assert.equal(at, want, `${src}: the whole peak reserved (${at} of ${want})`);
     assert.deepEqual(short, [want, want - 1], `${src}: refused one byte short`);
     assert.equal(open, 0, `${src}: nothing left reserved`);
   }
+  assert.equal(got.rankGuard, 0, "rank refused before testing any element for NA");
 });
 
 // (astra's R2 residual) print pads every element to the widest: one long string among short ones must be reserved
