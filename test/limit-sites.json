@@ -3927,6 +3927,26 @@
   "class": "none",
   "owner": "polynomial factorization (@sagebrush-sage2)"
  },
+ "engine/poly/tests/cld_stop.rs ::  :: use sagebrush_poly::{try_factor_with, Budget}; #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "Stop test rows (A14): a default factoring budget and an unbounded poll chunk as the control for the exact poll count; tests only, no refusal"
+ },
+ "engine/poly/tests/cld_stop.rs :: stop_at :: assert_eq!(try_factor_with(f, &Budget::default()).unwrap().1, vec![(f.to_vec(), 1)]); #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "Stop test rows (A14): a default factoring budget and an unbounded poll chunk as the control for the exact poll count; tests only, no refusal"
+ },
+ "engine/poly/tests/cld_stop.rs :: stop_at :: assert_eq!(try_factor_with(f, &Budget::default()).unwrap().1, vec![(f.to_vec(), 1)]); #1": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "Stop test rows (A14): a default factoring budget and an unbounded poll chunk as the control for the exact poll count; tests only, no refusal"
+ },
+ "engine/poly/tests/cld_stop.rs :: stop_at :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "Stop test rows (A14): a default factoring budget and an unbounded poll chunk as the control for the exact poll count; tests only, no refusal"
+ },
  "engine/poly/tests/memory_share.rs ::  :: use sagebrush_poly::{try_factor, try_factor_with, with_default_limits, Budget, Limits, MemorySource}; #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)"
@@ -3988,6 +4008,11 @@
   "class": "none",
   "owner": "the primes engine (li, prime_pi, zeta zeros)",
   "reason": "a unit test's inputs; refuses nothing"
+ },
+ "engine/primes/tests/sieve_stop.rs :: stop_inside_a_pass_and_a_segment :: assert_eq!(marking_polls(n, 1 << 20) - marking_polls(n, u64::MAX), 5); #0": {
+  "class": "none",
+  "owner": "engine",
+  "reason": "Stop test rows (A14): a default factoring budget and an unbounded poll chunk as the control for the exact poll count; tests only, no refusal"
  },
  "engine/py/src/lib.rs :: raster_render :: const RASTER_MAX_FILE_BYTES: usize = 256 << 20; #0": {
   "class": "1+2",
@@ -9207,6 +9232,26 @@
   "owner": "python (@sagebrush-python)",
   "reason": "an option of SciPy's function that Sagebrush doesn't implement (keepdims, axis of a 2-d input, method=, permutations, trim): raised before any work, never a guessed result; not a cap"
  },
+ "lib/_scipy_stats_py.py :: _describe_masked :: for out in (mins, maxs, means, vars_, sks, kus): #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: _describe_masked :: maxs.append(float(np.max(r))) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: _describe_masked :: nobs, mins, maxs, means, vars_, sks, kus = [], [], [], [], [], [], [] #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: _describe_masked :: return DescribeResult(n_out[()] if n_out.ndim == 0 else n_out, (_out(mins, shape), _out(maxs, shape)), #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+ },
  "lib/_scipy_stats_py.py :: _rank1 :: val = {\"average\": (pos + end + 2) / 2.0, \"min\": pos + 1.0, \"max\": end + 1.0, \"dense\": float(dense)}[method] #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
@@ -9222,7 +9267,7 @@
   "owner": "python (@sagebrush-python)",
   "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
  },
- "lib/_scipy_stats_py.py :: describe :: return DescribeResult(np.int64(n), (mins, maxs), means, vars_, sk, ku) #0": {
+ "lib/_scipy_stats_py.py :: describe :: return DescribeResult(n, (mins, maxs), means, vars_, sk, ku) #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
   "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
@@ -9238,11 +9283,6 @@
   "reason": "an option of SciPy's function that Sagebrush doesn't implement (keepdims, axis of a 2-d input, method=, permutations, trim): raised before any work, never a guessed result; not a cap"
  },
  "lib/_scipy_stats_py.py :: kurtosis :: raise NotImplementedError(\"scipy.stats.kurtosis: keepdims=True is not supported in Sagebrush\") #0": {
-  "class": "coverage",
-  "owner": "python (@sagebrush-python)",
-  "reason": "an option of SciPy's function that Sagebrush doesn't implement (keepdims, axis of a 2-d input, method=, permutations, trim): raised before any work, never a guessed result; not a cap"
- },
- "lib/_scipy_stats_py.py :: levene :: raise NotImplementedError(\"scipy.stats.levene: axis and keepdims are not supported in Sagebrush\") #0": {
   "class": "coverage",
   "owner": "python (@sagebrush-python)",
   "reason": "an option of SciPy's function that Sagebrush doesn't implement (keepdims, axis of a 2-d input, method=, permutations, trim): raised before any work, never a guessed result; not a cap"
@@ -9291,6 +9331,11 @@
   "class": "coverage",
   "owner": "python (@sagebrush-python)",
   "reason": "an option of SciPy's function that Sagebrush doesn't implement (keepdims, axis of a 2-d input, method=, permutations, trim): raised before any work, never a guessed result; not a cap"
+ },
+ "lib/_scipy_stats_py.py :: spearmanr :: raise NotImplementedError(\"scipy.stats.spearmanr: 2-d samples (a matrix of the variables' correlations) are not supported in Sagebrush (give two 1-d samples)\") #0": {
+  "class": "coverage",
+  "owner": "python (@sagebrush-python)",
+  "reason": "an option of SciPy's function that Sagebrush doesn't implement (spearmanr's matrix of the variables' correlations for 2-d samples): raised before any work, never a guessed result; not a cap"
  },
  "lib/_scipy_stats_py.py :: spearmanr :: raise NotImplementedError(\"scipy.stats.spearmanr: a 2-d array of variables is not supported in Sagebrush (give two samples)\") #0": {
   "class": "coverage",
@@ -14766,6 +14811,16 @@
   "owner": "pyjs regex",
   "row": "src-9"
  },
+ "src/runtime/re.ts :: split :: const n = ssize(maxsplit); #0": {
+  "class": "none",
+  "owner": "python runtime",
+  "reason": "refuses nothing beyond CPython: the census matches 'max' in maxsplit, re.split's argument, taken by __index__ as CPython's Py_ssize_t converter takes it"
+ },
+ "src/runtime/re.ts :: ssize :: if (v > 9223372036854775807n || v < -9223372036854775808n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
+  "class": "none",
+  "owner": "python runtime",
+  "reason": "CPython's own contract, not a Sagebrush cap: re's count, maxsplit, pos and endpos are Py_ssize_t arguments, and an int outside that range is CPython's OverflowError 'Python int too large to convert to C ssize_t'"
+ },
  "src/runtime/retired-debt.ts ::  :: const MAX_SAFE = 2 ** 53 - 1; #0": {
   "class": "none",
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
@@ -14810,6 +14865,11 @@
   "class": "2",
   "owner": "pyjs containers/runtime memory",
   "row": "src-4"
+ },
+ "src/runtime/types.ts :: intDoubleOverflow :: raise(T.OverflowError, \"int too large to convert to float\"); #0": {
+  "class": "none",
+  "owner": "python runtime",
+  "reason": "CPython's own semantics, not a Sagebrush cap: from_number of an int past the largest double (int's own conversion) raises this same OverflowError as CPython 3.14's PyLong_AsDouble; no size, memory or work bound (Codex audit P01)"
  },
  "src/runtime/types.ts :: intOfScan :: const m = intDigits.max; #0": {
   "class": "2",

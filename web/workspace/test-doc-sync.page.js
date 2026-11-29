@@ -76,6 +76,8 @@ T.connect = async (dev, account) => {
   });
   return true;
 };
+/** A message of the harness's own on this device's account socket (case C's clear), and its answer. */
+T.raw = (m) => new Promise((answer) => { const req = ++T.req; T.pending.set(req, answer); T.ws.send(J({ ...m, req })); });
 T.disconnect = async () => { T.ws?.close(); await new Promise((r) => setTimeout(r, 50)); return true; };
 
 /** A notebook's store, loaded (a new notebook made from `cells`, or the one this device has). */
@@ -109,6 +111,22 @@ T.docSync = (on) => { N.DOC_SYNC.on = !!on; return N.DOC_SYNC.on; };
 T.journal = async (id) => { const js = await N.readJournal(T.hdb, id); return { start: js.start, slot: js.slot, lrows: js.lrows, cursor: js.cursor, J: js.J }; };
 T.events = () => T.ds.events.splice(0);
 T.stopped = () => Object.fromEntries(T.ds.stopped);
+/** (case C) This device's pull cursor for `id` dropped from its history (its synced history kept), and the notebook
+ * no longer stopped here: as a device whose cursor was lost. */
+T.dropCursor = async (id) => {
+  const c = (await N.readJournal(T.hdb, id)).cursor;
+  if (!c) return false;
+  const want = J(c);
+  const keys = await new Promise((ok, no) => {
+    const out = [], r = T.hdb.transaction("history").objectStore("history").openCursor();
+    r.onsuccess = () => { const k = r.result; if (!k) return ok(out); if (k.value && J(k.value.v) === want) out.push(k.primaryKey); k.continue(); };
+    r.onerror = () => no(r.error);
+  });
+  if (keys.length !== 1) return false;
+  await new Promise((ok, no) => { const tx = T.hdb.transaction("history", "readwrite"); tx.objectStore("history").delete(keys[0]); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+  T.ds.stopped.delete(id);
+  return !(await N.readJournal(T.hdb, id)).cursor;
+};
 T.close = async (id) => { await T.stores.get(id)?.release(); T.stores.delete(id); return true; };
 
 // ---- sync's local budget (journal-rows.js SYNC_DEBT), lowered for a case and restored
