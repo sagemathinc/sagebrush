@@ -311,7 +311,13 @@ class NumberField_absolute:
                 return x
             raise TypeError("no canonical coercion from %s to %s" % (x._K, self))
         sa = _sa()
-        if isinstance(x, (int, sa.Integer, sa.Rational, _F)) and not isinstance(x, bool):
+        par = None
+        if hasattr(x, "parent"):
+            try:
+                par = x.parent()
+            except TypeError:
+                par = None
+        if (isinstance(x, (int, _F)) and not isinstance(x, bool)) or par is sa.ZZ or par is sa.QQ:
             return self(x)
         raise NotImplementedError("coerce: a number field coerces its own elements, integers and rationals")
 
