@@ -9,10 +9,13 @@ r7).
   read_csv budget charges it when built, r7 §E 1a.)
 """
 
+import bisect
+import re
+
 from ._pd_errors import unsupported_name
 from ._pd_column import Column, column_from
 from ._pd_dtypes import is_missing, infer
-from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
+from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT, resolution
 
 __all__ = ["Index", "RangeIndex", "DatetimeIndex", "default_index", "ensure_index"]
 
@@ -33,10 +36,14 @@ class Index(object):
             col = data._pd_column().copy()
             if name is None:
                 name = data.name
+            if col.dtype is DT and dtype is not None and not _is_dt_dtype(dtype):
+                # (times as another dtype: object keeps their Timestamps, as pandas' Index(dti, dtype=object))
+                from ._pd_column import astype_column
+                col = astype_column(col, dtype)
         elif isinstance(data, Column):
             col = data.copy()
         else:
-            col = column_from([] if data is None else data, dtype)
+            col = column_from([] if data is None else data, dtype, strict=True)
         from ._pd_category import CatColumn, refuse
         if isinstance(col, CatColumn):
             raise refuse("an Index of category dtype (CategoricalIndex)")
@@ -231,7 +238,41 @@ class Index(object):
     __hash__ = None
 
 
+def _is_dt_dtype(dtype):
+    return dtype is DT or (isinstance(dtype, str) and dtype in ("datetime64[us]", "M8[us]", "<M8[us]"))
+
+
+_DT_DTYPE = re.compile(r"(?:datetime64|<?M8)\[(s|ms|us|ns)(, .+)?\]")
+
+
+def _check_dti_dtype(dtype):
+    # (DatetimeIndex(dtype=): datetime64[us] here; another unit, or a timezone, is outside the subset; anything
+    # else is pandas' ValueError)
+    if dtype is None or _is_dt_dtype(dtype):
+        return
+    if isinstance(dtype, str):
+        if dtype in ("datetime64", "M8", "<M8"):
+            raise ValueError("Passing in 'datetime64' dtype with no precision is not allowed. Please pass in 'datetime64[ns]' instead.")
+        m = _DT_DTYPE.fullmatch(dtype)
+        if m:
+            if m.group(2):
+                raise NotImplementedError("pandas: a DatetimeIndex with a timezone (dtype=%r) is not in Sagebrush's pandas 0.x subset" % (dtype,))
+            raise NotImplementedError("pandas: a DatetimeIndex of dtype=%r (only datetime64[us]) is not in Sagebrush's pandas 0.x subset" % (dtype,))
+    from ._pd_dtypes import resolve_dtype
+    try:
+        name = str(resolve_dtype(dtype))
+    except NotImplementedError:
+        if not isinstance(dtype, str):
+            raise
+        name = dtype
+    raise ValueError("Unexpected value for 'dtype': '%s'. Must be 'datetime64[s]', 'datetime64[ms]', 'datetime64[us]', "
+                     "'datetime64[ns]' or DatetimeTZDtype'." % name)
+
+
 def _is_times(data, dtype):
+    if dtype is not None and not _is_dt_dtype(dtype):
+        # (another dtype asked for: not an index of times, whatever the data)
+        return False
     if isinstance(data, Index):
         return data._pd_column().dtype is DT
     if isinstance(data, Column):
@@ -252,6 +293,7 @@ class DatetimeIndex(Index):
     def __init__(self, data=None, dtype=None, copy=False, name=None, freq=None):
         if freq is not None:
             raise NotImplementedError("pandas: DatetimeIndex(freq=) is not in Sagebrush's pandas 0.x subset")
+        _check_dti_dtype(dtype)
         if not isinstance(data, (Index, Column)):
             # (each string read alone, as pandas' DatetimeIndex does: no format inferred from the first)
             from ._pd_datetime import index_column
@@ -261,19 +303,142 @@ class DatetimeIndex(Index):
             raise TypeError("DatetimeIndex needs times, got %s" % (self._pd_col.dtype,))
 
     def _pd_positions(self, label):
+        # (an exact label: a time, a string read as one, or a missing value (None, NaN, NaT), which finds NaT)
         try:
-            us = _label_us(label)
+            us = NAT_INT if is_missing(label) else _label_us(label)
             return Index._pd_positions(self, from_key(us))
         except (TypeError, ValueError, KeyError):
             # (the label as given, as pandas' KeyError has it)
             raise KeyError(label) from None
 
+    def _pd_loc(self, label, raw=False):
+        """The positions of one label for [], .loc and `in`, as pandas'
+        get_loc: a string coarser than the index's resolution (a year, a month,
+        a day of an index with times of day...) is every label in that period,
+        a list even when it holds one or none (raw: a range on a monotonic
+        index, as pandas' slice); anything else is exact."""
+        if isinstance(label, str):
+            try:
+                got = _label_period(label)
+            except ValueError:
+                raise KeyError(label) from None
+            if got is not None and got[0] is not NaT:
+                t1, t2 = _period_bounds(got[0], got[1])
+                if _RESO_RANK[got[1]] > _RESO_RANK[resolution(self._pd_col._pd_values.tolist())]:
+                    got = self._pd_partial(label, t1, t2)
+                    return got if raw else list(got)
+                # (else exactly the time it names)
+                try:
+                    return Index._pd_positions(self, from_key(t1))
+                except (TypeError, ValueError, KeyError, NotImplementedError):
+                    raise KeyError(label) from None
+        return self._pd_positions(label)
+
+    def _pd_partial(self, label, t1, t2):
+        # (pandas' _partial_date_slice: on a monotonic index the labels between the bounds, a KeyError when the
+        # whole period lies before or after all of them; otherwise every label within the bounds)
+        vals = self._pd_col._pd_values.tolist()
+        inc, dec = _monotonic(vals)
+        n = len(vals)
+        if inc:
+            if n and ((t1 < vals[0] and t2 < vals[0]) or (t1 > vals[-1] and t2 > vals[-1])):
+                raise KeyError(label)
+            return range(bisect.bisect_left(vals, t1), bisect.bisect_right(vals, t2))
+        if dec:
+            if n and ((t1 > vals[0] and t2 > vals[0]) or (t1 < vals[-1] and t2 < vals[-1])):
+                raise KeyError(label)
+            up = vals[::-1]
+            return range(n - bisect.bisect_right(up, t2), n - bisect.bisect_left(up, t1))
+        return [i for i, v in enumerate(vals) if v != NAT_INT and t1 <= v <= t2]
+
+    def _pd_slice_positions(self, key):
+        """The positions of a label slice, as pandas' DatetimeIndex.slice_indexer:
+        a string end is its period's start (the slice's start) or its end (the
+        slice's stop).  With only strings and None on an index that isn't
+        monotonic increasing, the labels between those bounds, each given bound
+        having to be a label; otherwise each end found as a label or, missing,
+        by sorted position on a monotonic index."""
+        start, stop = key.start, key.stop
+        vals = self._pd_col._pd_values.tolist()
+        inc, dec = _monotonic(vals)
+        if (start is None or isinstance(start, str)) and (stop is None or isinstance(stop, str)) and not inc:
+            mask = [True] * len(vals)
+            in_index = True
+            if start is not None:
+                lo = self._pd_cast_bound(start, "left")
+                mask = [m and v != NAT_INT and lo <= v for m, v in zip(mask, vals)]
+                in_index = in_index and lo in vals
+            if stop is not None:
+                hi = self._pd_cast_bound(stop, "right")
+                mask = [m and v != NAT_INT and v <= hi for m, v in zip(mask, vals)]
+                in_index = in_index and hi in vals
+            if not in_index:
+                raise KeyError("Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.")
+            return [i for i, m in enumerate(mask) if m]
+        a = 0 if start is None else self._pd_slice_bound(start, "left", vals, inc, dec)
+        b = len(vals) if stop is None else self._pd_slice_bound(stop, "right", vals, inc, dec)
+        return list(range(a, max(a, b)))
+
+    def _pd_slice_bound(self, label, side, vals, inc, dec):
+        # (pandas' get_slice_bound: a time as any index's label; a string as its period's bound, found among the
+        # labels (repeated ones must be adjacent) or, missing, by sorted position on a monotonic index)
+        from . import _pd_indexing as X
+        if not isinstance(label, str):
+            return X.slice_bound(self, label, side)
+        us = self._pd_cast_bound(label, side)
+        hits = [i for i, v in enumerate(vals) if v == us]
+        if hits:
+            if hits != list(range(hits[0], hits[-1] + 1)):
+                raise KeyError("Cannot get %s slice bound for non-unique label: %r" % (side, label))
+            return hits[0] if side == "left" else hits[-1] + 1
+        if inc:
+            return bisect.bisect_left(vals, us) if side == "left" else bisect.bisect_right(vals, us)
+        if dec:
+            up = vals[::-1]
+            return len(vals) - (bisect.bisect_right(up, us) if side == "left" else bisect.bisect_left(up, us))
+        raise KeyError("Cannot get %s slice bound for non-monotonic index with a missing label %r. "
+                       "Either sort the index or specify an existing label." % (side, label))
+
+    def _pd_cast_bound(self, label, side):
+        # (a string slice end: its period's first microsecond (left) or last (right), as an int)
+        try:
+            got = _label_period(label)
+            if got is None:
+                return _label_us(label)
+        except ValueError:
+            raise TypeError("cannot do slice indexing on DatetimeIndex with these indexers [%s] of type str" % (label,)) from None
+        if got[0] is NaT:
+            return NAT_INT
+        t1, t2 = _period_bounds(*got)
+        return t1 if side == "left" else t2
+
+    def get_loc(self, key):
+        import numpy as np
+        p = self._pd_loc(key, raw=True)
+        if isinstance(p, range):
+            # (a partial label on a monotonic index: pandas' slice; otherwise the positions, as its array)
+            return slice(np.int64(p.start), np.int64(p.stop), None)
+        if isinstance(p, list) and isinstance(key, str):
+            return np.array(p, dtype=np.int64)
+        if isinstance(p, list):
+            raise NotImplementedError("pandas: Index.get_loc of a repeated label is not in Sagebrush's pandas 0.x subset")
+        return p
+
+    def __contains__(self, key):
+        try:
+            self._pd_loc(key)
+            return True
+        except (KeyError, TypeError, ValueError):
+            return False
+
     def _pd_field(self, f):
         import numpy as np
         from ._pd_datetime import FIELDS
-        vals = [FIELDS[f](t) for t in self.tolist() if t is not NaT]
-        if len(vals) < len(self):
-            raise NotImplementedError("pandas: DatetimeIndex.%s with NaT (a float64 index) is not in Sagebrush's pandas 0.x subset" % f)
+        ts = self.tolist()
+        if any(t is NaT for t in ts):
+            # (with NaT, pandas' float64 index: NaN for a missing time)
+            return Index(Column("float64", np.array([float("nan") if t is NaT else float(FIELDS[f](t)) for t in ts], dtype=np.float64)), name=self._pd_name)
+        vals = [FIELDS[f](t) for t in ts]
         return Index(Column("int32", np.array(vals, dtype=np.int32)), name=self._pd_name)
 
     year = property(lambda self: self._pd_field("year"))
@@ -287,6 +452,102 @@ class DatetimeIndex(Index):
     def strftime(self, date_format):
         from ._pd_dtypes import STR
         return Index(Column(STR, [float("nan") if t is NaT else t.strftime(date_format) for t in self.tolist()]), name=self._pd_name)
+
+
+# (pandas' Resolution order, finest first: a partial label is one coarser than the index's resolution)
+_RESO_RANK = {"us": 1, "ms": 2, "second": 3, "minute": 4, "hour": 5, "day": 6, "month": 7, "year": 9}
+
+# (the label forms pandas reads with their resolution, as parse_datetime_string_with_reso gives it: ISO dates
+# and times cut at any field, YYYY/MM[/DD], M/D/YYYY and YYYYMMDD)
+_ISO = re.compile(r"(\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2})(?:[T ](?:(\d{2})|(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,9}))?)?))?)?)?")
+_MDY = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})(?: (\d{1,2}):(\d{2})(?::(\d{2}))?)?")
+_COMPACT = re.compile(r"(\d{4})(\d{2})(\d{2})")
+
+
+def _label_period(label):
+    """A label string's time and resolution, (datetime, reso), as pandas
+    reads it; (NaT, None) for NaT; None for a form read only as an exact time
+    (then Timestamp() reads it); ValueError for a string that isn't a time."""
+    t = label.strip()
+    if t in ("NaT", "nat", "NAT"):
+        return (NaT, None)
+    if not t:
+        raise ValueError(label)
+    m = _ISO.fullmatch(t)
+    if m:
+        y, mo, d, h1, h, mi, sec, frac = m.groups()
+        if "/" in t and (h1 or h):
+            return None
+        if mo is None:
+            parts, reso = (int(y), 1, 1), "year"
+        elif d is None:
+            parts, reso = (int(y), int(mo), 1), "month"
+        else:
+            parts, reso = (int(y), int(mo), int(d)), "day"
+        hms = [0, 0, 0, 0]
+        if h1 is not None:
+            hms[0], reso = int(h1), "hour"
+        elif h is not None:
+            hms[0], hms[1], reso = int(h), int(mi), "minute"
+            if sec is not None:
+                hms[2], reso = int(sec), "second"
+            if frac is not None:
+                if len(frac) > 6:
+                    raise NotImplementedError("pandas: a nanosecond label (%r) is not in Sagebrush's pandas 0.x subset" % label[:60])
+                hms[3], reso = int(frac.ljust(6, "0")), "ms" if len(frac) <= 3 else "us"
+        return (_valid(label, parts, hms), reso)
+    # (M/D/YYYY and YYYYMMDD naming no such date: left to Timestamp(), which reads other orders)
+    m = _MDY.fullmatch(t)
+    if m:
+        mo, d, y, h, mi, sec = m.groups()
+        reso = "day" if h is None else "minute" if sec is None else "second"
+        try:
+            return (_valid(label, (int(y), int(mo), int(d)), [int(h or 0), int(mi or 0), int(sec or 0), 0]), reso)
+        except ValueError:
+            return None
+    m = _COMPACT.fullmatch(t)
+    if m:
+        try:
+            return (_valid(label, tuple(int(x) for x in m.groups()), [0, 0, 0, 0]), "day")
+        except ValueError:
+            return None
+    return None
+
+
+def _valid(label, ymd, hms):
+    import datetime as _dt
+    try:
+        return _dt.datetime(ymd[0], ymd[1], ymd[2], *hms)
+    except ValueError:
+        raise ValueError(label) from None
+
+
+def _period_bounds(t, reso):
+    """The first and last microsecond (ints since 1970) of the period of
+    resolution reso that starts at the datetime t."""
+    import datetime as _dt
+    epoch = _dt.datetime(1970, 1, 1)
+
+    def us_of(v):
+        d = v - epoch
+        return (d.days * 86400 + d.seconds) * 1000000 + d.microseconds
+    start = us_of(t)
+    if reso == "year":
+        end = us_of(_dt.datetime(t.year + 1, 1, 1))
+    elif reso == "month":
+        end = us_of(_dt.datetime(t.year + (t.month == 12), t.month % 12 + 1, 1))
+    else:
+        end = start + {"day": 86400 * 10 ** 6, "hour": 3600 * 10 ** 6, "minute": 60 * 10 ** 6, "second": 10 ** 6, "ms": 1000, "us": 1}[reso]
+    return start, end - 1
+
+
+def _monotonic(vals):
+    # (pandas' is_monotonic_increasing and _decreasing of a datetime index: never with NaT; one label or none is both)
+    if NAT_INT in vals:
+        return False, False
+    inc = all(vals[i] <= vals[i + 1] for i in range(len(vals) - 1))
+    dec = all(vals[i] >= vals[i + 1] for i in range(len(vals) - 1))
+    return inc, dec
 
 
 def from_key(us):

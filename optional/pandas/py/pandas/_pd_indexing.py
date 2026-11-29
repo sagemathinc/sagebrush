@@ -131,7 +131,7 @@ def _label_list(index, labels):
     return out
 
 
-def _slice_bound(index, label, side):
+def slice_bound(index, label, side):
     """The position of a label slice's start (side 'left') or its end + 1
     (side 'right')."""
     try:
@@ -171,8 +171,12 @@ def _slice_bound(index, label, side):
 def label_slice_positions(index, key):
     if key.step is not None and (not _is_int(key.step) or key.step != 1):
         raise NotImplementedError("pandas: a label slice with a step is not in Sagebrush's pandas 0.x subset")
-    start = 0 if key.start is None else _slice_bound(index, key.start, "left")
-    stop = len(index) if key.stop is None else _slice_bound(index, key.stop, "right")
+    from ._pd_index import DatetimeIndex
+    if isinstance(index, DatetimeIndex):
+        # (string ends are read with their resolution)
+        return index._pd_slice_positions(key)
+    start = 0 if key.start is None else slice_bound(index, key.start, "left")
+    stop = len(index) if key.stop is None else slice_bound(index, key.stop, "right")
     return list(range(start, max(start, stop)))
 
 
@@ -189,7 +193,9 @@ def loc_positions(index, key):
         return _label_list(index, vals), False
     if isinstance(key, tuple):
         raise NotImplementedError("pandas: a tuple label is not in Sagebrush's pandas 0.x subset")
-    p = index._pd_positions(key)
+    # (a DatetimeIndex reads a string label with its resolution: a list of every label in its period)
+    from ._pd_index import DatetimeIndex
+    p = index._pd_loc(key) if isinstance(index, DatetimeIndex) else index._pd_positions(key)
     if isinstance(p, list):
         return p, False
     return [p], True
