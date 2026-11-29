@@ -8704,6 +8704,11 @@
   "owner": "curves over QQ (@sagebrush-sage2)",
   "reason": "E.plot()'s x range (xmin/xmax, Sage's ranges), now in lib/_sage_ec_plot.py: matched words, no limit"
  },
+ "lib/_sage_modular.py :: ModularForms.__init__ :: raise NotImplementedError(\"weight must be at least 1\") #0": {
+  "class": "none",
+  "owner": "Sage-mode modular forms",
+  "reason": "Sage's own refusal of a weight below 1 (NotImplementedError: weight must be at least 1), input validation, not a cap"
+ },
  "lib/_sage_mpoly.py ::  :: _MAX_CONVERT_ENTRIES = 1 << 20 #0": {
   "class": "2",
   "owner": "multivariate polynomials",
