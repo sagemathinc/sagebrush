@@ -1,0 +1,63 @@
+# read_csv at its edges, as pandas': repeated header labels never taking a later label's name, usecols=[] with no
+# rows, skiprows counting a quoted multi-line record once, an explicit dtype kept with no rows, nrows' admission (an
+# integral float is its int, a bool is refused), a quoted empty record kept, a forced int64 or float64 dtype cast
+# from the inferred column (with pandas' messages), numeric missing-value markers matching equal floats, and a
+# boolean index column with missing labels made float64.
+import io
+import pandas as pd
+from _cases import case
+
+
+def read(text, **kw):
+    return pd.read_csv(io.StringIO(text), **kw)
+
+
+def shape_dtypes(f):
+    return (f.shape, [str(d) for d in f.dtypes.tolist()], f.columns.tolist())
+
+
+for head in ("a,a,a.1", "a,a,a", "a,a.1,a", "a,a,a.1,a.1", "b,a,a,a.1,a.2"):
+    case("header %s" % head, lambda: read(head + "\n" + ",".join(str(i) for i in range(head.count(",") + 1)) + "\n").columns.tolist())
+case("header usecols a.1", lambda: read("a,a,a.1\n10,20,30\n", usecols=["a.1"]))
+
+case("usecols empty", lambda: read("a,b\n1,2\n3,4\n", usecols=[]).shape)
+
+case("skiprows after quoted newline", lambda: read('a,b\n1,"x\ny"\n2,z\n', skiprows=[2]))
+case("skiprows the quoted record", lambda: read('a,b\n1,"x\ny"\n2,z\n', skiprows=[1]))
+case("skiprows later", lambda: read('a,b\n1,"x\ny"\n2,z\n3,w\n', skiprows=[3]))
+case("skiprows crlf", lambda: read('a,b\r\n1,"x\r\ny"\r\n2,z\r\n', skiprows=[2]))
+
+case("empty int64", lambda: shape_dtypes(read("a\n", dtype="int64")))
+case("empty dict", lambda: shape_dtypes(read("a,b\n", dtype={"a": "float64", "b": "bool"})))
+case("empty nrows 0", lambda: shape_dtypes(read("a\n1\n", nrows=0, dtype="int64")))
+case("empty str", lambda: shape_dtypes(read("a\n", dtype="str")))
+case("empty names", lambda: shape_dtypes(read("", names=["x"], dtype="int64")))
+case("empty no dtype", lambda: shape_dtypes(read("a\n")))
+
+for n in (True, False, 1.0, 2.0, 1.5, 0, 1, -1, float("inf")):
+    case("nrows %r" % (n,), lambda: read("a\n1\n2\n", nrows=n)["a"].tolist())
+
+case("quoted empty record", lambda: read('a\n""\n1\n', keep_default_na=False))
+case("quoted empty record, default NA", lambda: read('a\n""\n1\n'))
+case("blank line", lambda: read("a\n\n1\n"))
+case("quoted empty header", lambda: read('""\n1\n'))
+
+for text, dt in (("1_000", "float64"), ("1.0", "int64"), ("TRUE", "float64"), ("1_000", "int64"), (" 1", "int64"),
+                 ("1e3", "int64"), ("True", "int64"), ("1.5", "int64"), ("true", "float64"), ("x", "int64"),
+                 ("18446744073709551615", "float64"), ("18446744073709551615", "int64"), ("NA", "float64"),
+                 ("NA", "int64"), ("1\nNA", "int64"), ("TRUE\nNA", "float64"), ("TRUE\nNA", "int64"),
+                 ("1.5\nx", "float64"), ("1e400", "float64"), ("9223372036854775808", "int64"), ("1e19", "int64"),
+                 ("1\n2.5", "int64"), ("-0", "float64"), ("-0\n1", "float64"), ("True\nFalse", "int64"),
+                 ("-9223372036854775809", "int64"), ("-9223372036854775809", "float64"), ("TRUE\nx", "float64"),
+                 ("1\nTRUE", "float64"), ("007", "float64"), ("1.0\n2", "int64")):
+    case("dtype %s %r" % (dt, text), lambda: read("a\n%s\n" % text, dtype=dt)["a"].tolist())
+
+case("na_values 0 and -0", lambda: read("a\n-0\n1.5\n", na_values=["0"])["a"].tolist())
+case("na_values 0 and 0.0", lambda: read("a\n0.0\n1.5\n", na_values=["0"])["a"].tolist())
+case("na_values 0, ints", lambda: read("a\n-0\n1\n", na_values=["0"])["a"].tolist())
+case("na_values 1.5 and 1.50", lambda: read("a\n1.50\n2\n", na_values=["1.5"])["a"].tolist())
+case("na_values 0, forced float64", lambda: read("a\n0\n1\n", na_values=["0"], dtype="float64")["a"].tolist())
+
+case("bool index with missing", lambda: read("a,b\nTrue,x\n,y\n", index_col=0).index)
+case("bool index", lambda: read("a,b\nTrue,x\nFalse,y\n", index_col=0).index)
+case("int index with missing", lambda: read("a,b\n1,x\n,y\n", index_col=0).index)

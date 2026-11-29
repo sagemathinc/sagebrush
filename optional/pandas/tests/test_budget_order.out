@@ -23,13 +23,13 @@
 == mangle.zero
 ('refused', 0, 0)
 == mangle.unbudgeted
-['a', 'Unnamed: 1', 'a.1', 'a.1.1', 'Unnamed: 4', 'b', 'a.2', 'Unnamed: 7']
+['a', 'Unnamed: 1', 'a.2', 'a.1', 'Unnamed: 4', 'b', 'a.3', 'Unnamed: 7']
 == mangle.least
-1468
+2184
 == mangle.at-least
-(['a', 'Unnamed: 1', 'a.1', 'a.1.1', 'Unnamed: 4', 'b', 'a.2', 'Unnamed: 7'], 8, 668)
+(['a', 'Unnamed: 1', 'a.2', 'a.1', 'Unnamed: 4', 'b', 'a.3', 'Unnamed: 7'], 16, 584)
 == mangle.one-short
-('refused', 8, 0)
+('refused', 16, 0)
 == mangle.unique-zero
 !! ValueError: read_csv: the decoded-memory budget would be exceeded by the column labels (64 B more, 0 B in use, limit 0 B: Sagebrush's limit 'pandas.decoded_bytes')
 == chain.at-least
@@ -37,6 +37,6 @@
 == chain.one-short
 ('refused', 0)
 == chain.least-minus-kept
-4200
+8400
 == short.least-minus-kept
-300
+600
