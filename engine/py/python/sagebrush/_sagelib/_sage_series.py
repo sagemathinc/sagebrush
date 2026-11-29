@@ -1633,12 +1633,18 @@ class Series:
             1 + q + 1/2*q^2 + 1/6*q^3 + 1/24*q^4 + O(q^5)
             sage: (q + O(q^5)).exp(prec=2), q.exp(prec=0)
             (1 + q + O(q^2), O(q^0))
+            sage: try:
+            ....:     q.exp(prec=10^8)
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__, e.allowance_for)
+            SagebrushMemoryError one series
         """
         R = self._R
         p = self._target_prec(prec)
         # (in characteristic c < p the series divides by c: Sage's refusal,
         # before its constant term is looked at)
         self._divides_char(p)
+        self._admit_terms(p, "exp")
         # exp needs positive valuation: a constant term, or negative powers
         # (exp(1/x) is not a Laurent series), are refused
         if any(self._v + i <= 0 and not _is_zero(c) for i, c in enumerate(self._c)):
@@ -1678,6 +1684,7 @@ class Series:
         self._divides_char(p)
         if p <= 0:
             return Series(self._R, 0, [], 0)
+        self._admit_terms(p, "log")
         # (to the precision asked: self truncated first, so log(1 + O(q^p)) is O(q^p))
         f = Series(self._R, self._v, self._c, p)
         return (f.derivative() / f).integral()
@@ -1692,6 +1699,24 @@ class Series:
             if int(B.order()) == c:
                 raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % c)
             raise ZeroDivisionError("division by zero in finite field")
+
+    def _admit_terms(self, p, what):
+        """Admit exp's or log's p coefficients, or raise the memory guard's
+        refusal: an upper estimate of their bytes (over a field of
+        characteristic 0 the n-th has about n bits(p) bits, as 1/n! has; over a
+        finite field, its order's), twice over for the working lists, against
+        a quarter of the heap (_capacity.heap_figure, the guards' figure)."""
+        if p <= 0:
+            return
+        B = self._R._base
+        c = int(B.characteristic())
+        per = (p * p.bit_length() if not c else int(B.order()).bit_length()) // 8 + 64
+        need = 2 * p * per
+        import _capacity
+        limit = _capacity.heap_figure() // 4
+        if need > limit:
+            import _memguard
+            raise _memguard.memory_guard("%s of a series to precision %d" % (what, p), need, limit, "one series")
 
     def _target_prec(self, prec):
         """The precision of exp and log: the series' own, or prec if that is
