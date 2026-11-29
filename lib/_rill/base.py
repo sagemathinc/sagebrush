@@ -27,7 +27,7 @@ from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
                      unique, which, which_max, which_min)
 from .eval import NotSupported, RError
-from .values import NULL, Lang, RList, RVector, sym
+from .values import NULL, Lang, RList, RVector, cplx_na, cplx_of, cplx_parts, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -89,7 +89,9 @@ def _dbl_to_str(e):
 
 def coerce_elt(e, frm, to):
     if e is None:
-        return None
+        # (a missing number is complex NA with imaginary part 0, R 4.5.3: c(NA, 1i) shows complex(real=NA,
+        # imaginary=0) under dput)
+        return cplx_of(None, 0.0) if to == "complex" and frm in ("logical", "integer", "double") else None
     if frm == to:
         return e
     if to == "character":
@@ -100,7 +102,9 @@ def coerce_elt(e, frm, to):
         if frm == "double":
             return _dbl_to_str(e)
         if frm == "complex":
-            # (each part at 15 significant digits: R 4.5.3, "0.333333333333333+0i", "1e+15-0.5i")
+            # (each part at 15 significant digits: R 4.5.3, "0.333333333333333+0i", "1e+15-0.5i"; NA if a part is)
+            if cplx_na(e):
+                return None
             im = e.imag
             sign = "-" if im < 0 else "+"
             return _dbl_to_str(e.real) + sign + _dbl_to_str(abs(im)) + "i"
@@ -319,7 +323,7 @@ def arith(sess, call, args):
     if x.type == "character" or y.type == "character":
         raise RError("non-numeric argument to binary operator", call)
     if x.type == "complex" or y.type == "complex":
-        if op in ("%%", "%/%"):
+        if op in ("%%", "%/%") and x.data and y.data:
             raise RError("unimplemented complex operation")  # (R names no call here: rill-tests/print/)
         rtype = "complex"
     elif op in ("/", "^") or x.type == "double" or y.type == "double":
@@ -333,8 +337,7 @@ def arith(sess, call, args):
         if rtype == "complex":
             xd, yd = coerce(x, "complex"), coerce(y, "complex")
             for i in range(n):
-                a, b = xd[i % nx], yd[i % ny]
-                out[i] = None if a is None or b is None else _cplx_op(op, a, b)
+                out[i] = _cplx_op(op, xd[i % nx], yd[i % ny])
         elif rtype == "integer":
             flags = [False]
             xd = [None if e is None else int(e) for e in x.data]
@@ -347,11 +350,13 @@ def arith(sess, call, args):
         else:
             xd = [as_double_scalar(e, x.type) for e in x.data]
             yd = [as_double_scalar(e, y.type) for e in y.data]
-            # (a missing value against another, R 4.5.3 on x86-64: for + - * / %/% the left one decides, so NaN + NA
-            # is NaN and NA + NaN is NA, but NaN + or * an NA that was integer is NA (a logical one isn't), while
-            # NaN - / %/% NA_integer_ stay NaN; ^ the right one, NaN^NA being NA and NA^NaN NaN; %% gives NA, but NaN
-            # for NA %% 0)
+            # (a missing value against another, R 4.5.3 on x86-64: for - / %/% the left one decides, so NaN - NA is
+            # NaN and NA - NaN is NA; + the left one too when y is a single value but the right one when y is longer
+            # (NA + c(NaN, NaN) is NaN NaN), * the right one only when y is longer and the lengths differ; an NA that
+            # was integer is NA on the left, and on the right only when both are single values; ^ the right one,
+            # NaN^NA being NA and NA^NaN NaN; %% gives NA, but NaN for NA %% 0)
             y_real_na = y.type in ("double", "logical")
+            right = ny > 1 and (op == "+" or (op == "*" and nx != ny))
             lost = 0
             for i in range(n):
                 a, b = xd[i % nx], yd[i % ny]
@@ -362,8 +367,16 @@ def arith(sess, call, args):
                         out[i] = math.nan if a is None and b == 0 else None
                     elif op == "^":
                         out[i] = math.nan if b is not None and b != b else None
+                    elif op in "+*":
+                        if a is None:
+                            out[i] = math.nan if right and b != b and x.type != "integer" else None
+                        elif a != a:
+                            na = (right and y_real_na) or (not y_real_na and n == 1 and nx == 1)
+                            out[i] = None if na else math.nan
+                        else:
+                            out[i] = None
                     else:
-                        out[i] = math.nan if a is not None and a != a and (y_real_na or op not in "+*") else None
+                        out[i] = math.nan if a is not None and a != a else None
                 else:
                     out[i] = _dbl_op(op, a, b)
                     if op == "%%" and b != 0 and abs(a / b) > _TWO63 and not math.isinf(a / b):
@@ -376,63 +389,10 @@ def arith(sess, call, args):
 
 
 def _cplx_op(op, a, b):
-    """R's complex arithmetic (R 4.5.3, rill-tests/print/): division by zero gives each part's own quotient
-    ((1+2i)/0 is Inf+Infi, 0i/0 NaN+NaNi), and a power with an integral exponent is repeated multiplication."""
-    if op == "+":
-        return a + b
-    if op == "-":
-        return a - b
-    if op == "*":
-        return a * b
-    if op == "/":
-        if b == 0:
-            return complex(_dbl_op("/", a.real, 0.0), _dbl_op("/", a.imag, 0.0))
-        return a / b
-    # ^
-    if b.imag == 0 and math.isfinite(b.real) and b.real == int(b.real) and abs(b.real) <= 65536:
-        k, r, base = int(abs(b.real)), complex(1.0, 0.0), a
-        while k:
-            if k & 1:
-                r *= base
-            base *= base
-            k >>= 1
-        return r if b.real >= 0 else (complex(1.0, 0.0) / r if r != 0 else complex(math.inf, 0.0))
-    if a == 0:
-        return complex(0.0, 0.0)
-    if not (math.isfinite(b.real) and math.isfinite(b.imag)):
-        return _cpow_c(a, b)
-    try:
-        return a ** b
-    except OverflowError:
-        return _cpow_c(a, b)
-
-
-def _cpow_c(a, b):
-    """C's cpow, cexp(b * clog(a)), where Python's complex power has no answer: an infinite exponent or an
-    overflowing result.  The product is the plain one, so Inf * 0 is NaN, and cexp follows C's rules for its
-    infinite and NaN arguments (R 4.5.3: (1+1i)^Inf is Inf+NaNi, (2+0i)^-Inf is 0+0i)."""
-    lr, li = math.log(abs(a)), math.atan2(a.imag, a.real)
-    x = b.real * lr - b.imag * li
-    y = b.real * li + b.imag * lr
-    if x != x:
-        return complex(math.nan, 0.0 if y == 0 else math.nan)
-    if math.isinf(x):
-        if x < 0:
-            return complex(0.0, 0.0)
-        if y != y or math.isinf(y):
-            return complex(math.inf, math.nan)
-        if y == 0:
-            return complex(math.inf, y)
-        return complex(math.inf * math.cos(y), math.inf * math.sin(y))
-    if y != y or math.isinf(y):
-        return complex(math.nan, math.nan)
-    try:
-        m = math.exp(x)
-    except OverflowError:
-        m = math.inf
-    if y == 0:
-        return complex(m, y)
-    return complex(m * math.cos(y), m * math.sin(y))
+    """R's complex arithmetic, in cplx.py (rill-more): + and - by parts, * / ^ as R 4.5.3 computes them, a part
+    that is NA staying NA (1i + complex(real = NA, imaginary = 1) is NA with imaginary part 2)."""
+    from . import cplx
+    return cplx.op(op, a, b)
 
 
 def unary(sess, call, op, x):
@@ -443,7 +403,9 @@ def unary(sess, call, op, x):
     with mem.reserve(len(x.data), rtype, (len(x.data), rtype)):
         data = coerce(x, rtype)
         if op == "-":
-            data = [None if e is None else -e for e in data]
+            neg = lambda p: None if p is None else -p
+            # (a complex part that is NA stays NA: -complex(real = NA, imaginary = 2) is NA-2i)
+            data = [None if e is None else cplx_of(*map(neg, cplx_parts(e))) if cplx_na(e) else -e for e in data]
         return RVector(rtype, list(data), _result_attrs(len(x.data), x))
 
 
@@ -1045,15 +1007,17 @@ PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
 
-# ---------------------------------------------------------------- matrices and distributions
-# (mat.py and dist.py, each imported at its first call: Rill's start doesn't carry them, design §6.1's rill-more
-# group)
+# ---------------------------------------------------------------- matrices, distributions and complex parts
+# (mat.py, dist.py and cplx.py, each imported at its first call: Rill's start doesn't carry them, design §6.1's
+# rill-more group)
 
 def _lazy(module, name):
-    """The builtin `name` of mat.py or dist.py, the module imported at its first call."""
+    """The builtin `name` of mat.py, dist.py or cplx.py, the module imported at its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "cplx":
+            from .cplx import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1073,6 +1037,8 @@ chol_ = _lazy("mat", "chol")
 chol2inv_ = _lazy("mat", "chol2inv")
 diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
+Re_ = _lazy("cplx", "Re")
+Im_ = _lazy("cplx", "Im")
 dnorm_ = _lazy("dist", "dnorm")
 pnorm_ = _lazy("dist", "pnorm")
 qnorm_ = _lazy("dist", "qnorm")
@@ -1195,6 +1161,8 @@ FORMALS = {
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
+FORMALS["Re"] = Primitive("z")
+FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
            "is.nan", "is.finite", "is.infinite"):
     FORMALS[_f] = Primitive("x")
@@ -1234,6 +1202,8 @@ BUILTINS["is.logical"] = is_logical
 BUILTINS["is.integer"] = is_integer
 BUILTINS["is.double"] = is_double
 BUILTINS["is.complex"] = is_complex
+BUILTINS["Re"] = Re_
+BUILTINS["Im"] = Im_
 BUILTINS["is.null"] = is_null
 BUILTINS["is.na"] = is_na
 BUILTINS["is.nan"] = is_nan
