@@ -103,7 +103,9 @@ function floatLoop(op: string, a: { arr: NDArray; weak: Weak | null }, b: { arr:
 }
 const ALIASES: Record<string, string> = Obj.table({
   bool: "bool", bool_: "bool", "?": "bool", b1: "bool",
-  int8: "int8", i1: "int8", byte: "int8", int16: "int16", i2: "int16", short: "int16", int32: "int32", i4: "int32", intc: "int32",
+  int8: "int8", i1: "int8", byte: "int8", b: "int8", int16: "int16", i2: "int16", short: "int16", h: "int16", int32: "int32", i4: "int32", intc: "int32", i: "int32",
+  H: "uint16", ushort: "uint16", I: "uint32", uintc: "uint32", L: "uint64", Q: "uint64", ulong: "uint64", ulonglong: "uint64",
+  p: "int64", n: "int64", P: "uint64", N: "uint64",
   int64: "int64", i8: "int64", int: "int64", int_: "int64", intp: "int64", long: "int64", longlong: "int64", l: "int64", q: "int64",
   uint8: "uint8", u1: "uint8", ubyte: "uint8", B: "uint8", uint16: "uint16", u2: "uint16", uint32: "uint32", u4: "uint32", uint: "uint64",
   uint64: "uint64", u8: "uint64", uintp: "uint64", float16: "float16", half: "float16", f2: "float16", e: "float16",
@@ -301,6 +303,7 @@ if (nativeHost()) ARRAY_LIMITS.bytes = Number.MAX_SAFE_INTEGER;
 export function admitArray(shape: readonly (number | bigint)[], dt: DType, scratch = 0): void {
   // (NumPy's limit of 64 dimensions first, before any storage is asked for)
   if (shape.length > MAX_DIMS) tooManyDims(shape.length);
+  for (const d of shape) if (d < 0) raise(T.ValueError, "negative dimensions are not allowed");
   let n = 1n;
   for (const d of shape) n *= typeof d === "bigint" ? d : BigInt(d);
   const bytes = n * BigInt(dt.itemsize);
@@ -773,6 +776,110 @@ function fdiv(x: number, y: number): number {
   } else if (r - r !== 0 && x - x === 0 && y - y === 0) fpFlags |= FPE_OVERFLOW;
   return r;
 }
+// The same in float32, for complex64's loops, which NumPy computes in single precision: each result the double
+// result rounded (for one +, -, * or / of float32 operands, the float32 operation's correctly rounded result), its
+// overflow float32's
+function fr32(r0: number, x: number, y: number): number {
+  const r = Math.fround(r0);
+  if (r !== r) {
+    if (x === x && y === y) fpFlags |= FPE_INVALID;
+  } else if (r - r !== 0 && x - x === 0 && y - y === 0) fpFlags |= FPE_OVERFLOW;
+  return r;
+}
+const fmul32 = (x: number, y: number): number => fr32(x * y, x, y);
+const fadd32 = (x: number, y: number): number => fr32(x + y, x, y);
+const fsub32 = (x: number, y: number): number => fr32(x - y, x, y);
+function fdiv32(x: number, y: number): number {
+  const r = Math.fround(x / y);
+  if (r !== r) {
+    if (x === x && y === y) fpFlags |= FPE_INVALID;
+  } else if (y === 0) {
+    if (x - x === 0) fpFlags |= FPE_DIVIDE;
+  } else if (r - r !== 0 && x - x === 0 && y - y === 0) fpFlags |= FPE_OVERFLOW;
+  return r;
+}
+
+// x * y + z rounded once, as the hardware's fused multiply-add (ffma32: in float32), with the flags it raises (NaN
+// from operands that are not: 'invalid'; an infinite result of finite operands: 'overflow')
+const ffma = (x: number, y: number, z: number): number => fmaFlags(fma64(x, y, z), x, y, z);
+const ffma32 = (x: number, y: number, z: number): number => fmaFlags(fma32(x, y, z), x, y, z);
+function fmaFlags(r: number, x: number, y: number, z: number): number {
+  if (r !== r) {
+    if (x === x && y === y && z === z) fpFlags |= FPE_INVALID;
+  } else if (r - r !== 0 && x - x === 0 && y - y === 0 && z - z === 0) fpFlags |= FPE_OVERFLOW;
+  return r;
+}
+const FMA_F = new Float64Array(1), FMA_U = new Uint32Array(FMA_F.buffer);
+// x + y rounded to odd (Boldo and Melquiond): the nearest double if exact, else of the two doubles around the sum the
+// one whose last significand bit is 1; for finite x and y whose sum does not overflow
+function addRoundOdd(x: number, y: number): number {
+  const s = x + y, bb = s - x, e = (x - (s - bb)) + (y - bb);
+  if (e === 0) return s;
+  FMA_F[0] = s;
+  const lo = FMA_U[0];
+  if (lo & 1) return s;
+  // (one step toward the exact sum: its magnitude up if e has s's sign, else down)
+  if (s > 0 === e > 0) FMA_U[0] = lo + 1;
+  else if (lo === 0) {
+    FMA_U[0] = 0xffffffff;
+    FMA_U[1] -= 1;
+  } else FMA_U[0] = lo - 1;
+  return FMA_F[0];
+}
+// fma in float32 of float32 operands: their product is exact in a double (48 bits), its sum with z rounded to odd in
+// 53 bits, then to 24, which is the correctly rounded float32 result (53 >= 2 * 24 + 2)
+function fma32(x: number, y: number, z: number): number {
+  const p = x * y;
+  if (!(p - p === 0 && z - z === 0)) return Math.fround(p + z);
+  return Math.fround(addRoundOdd(p, z));
+}
+// fma in binary64, correctly rounded: Dekker's exact product, Knuth's exact sum and Boldo and Melquiond's sum rounded
+// to odd where nothing over- or underflows; else exactly in BigInt (fmaBig)
+function fma64(x: number, y: number, z: number): number {
+  if (!(x - x === 0 && y - y === 0)) return x * y + z; // (an infinite or NaN factor: the product is exact)
+  if (z - z !== 0) return z + z; // (z infinite or NaN, the product finite: z, or NaN)
+  const p = x * y;
+  if (p === 0 && (x === 0 || y === 0)) return p + z;
+  const ap = Math.abs(p);
+  if (!(ap >= 2 ** -968 && ap <= 2 ** 1000 && Math.abs(x) <= 2 ** 995 && Math.abs(y) <= 2 ** 995 && Math.abs(z) <= 2 ** 1000)) return fmaBig(x, y, z);
+  const cx = 134217729 * x, xh = cx - (cx - x), xl = x - xh;
+  const cy = 134217729 * y, yh = cy - (cy - y), yl = y - yh;
+  const pl = xh * yh - p + xh * yl + xl * yh + xl * yl;
+  const th = z + p, bb = th - z, tl = (z - (th - bb)) + (p - bb);
+  return th + addRoundOdd(tl, pl);
+}
+// (a finite double as m * 2**e, m a BigInt)
+function bigParts(x: number): [bigint, number] {
+  FMA_F[0] = x;
+  const hi = FMA_U[1], lo = FMA_U[0], ex = (hi >>> 20) & 0x7ff;
+  let m = (BigInt(hi & 0xfffff) << 32n) | BigInt(lo);
+  if (ex !== 0) m |= 1n << 52n;
+  return [hi >>> 31 ? -m : m, (ex === 0 ? 1 : ex) - 1075];
+}
+function fmaBig(x: number, y: number, z: number): number {
+  const [mx, ex] = bigParts(x), [my, ey] = bigParts(y), [mz, ez] = bigParts(z);
+  const mp = mx * my, ep = ex + ey, e = Math.min(ep, ez);
+  let m = (mp << BigInt(ep - e)) + (mz << BigInt(ez - e));
+  if (m === 0n) return 0; // (an exact cancellation of nonzero terms: +0 when rounding to nearest)
+  const neg = m < 0n;
+  if (neg) m = -m;
+  // (rounded to 53 significant bits, ties to even, its last bit at 2**-1074 at the least)
+  let shift = m.toString(2).length - 53, ee = e;
+  if (ee + shift < -1074) shift = -1074 - ee;
+  if (shift > 0) {
+    const s = BigInt(shift), q = m >> s, rem = m - (q << s), half = 1n << (s - 1n);
+    m = rem > half || (rem === half && (q & 1n) === 1n) ? q + 1n : q;
+    ee += shift;
+  }
+  const first = ee > 0 ? Math.min(ee, 1000) : Math.max(ee, -1000);
+  const r = Number(m) * 2 ** first * 2 ** (ee - first);
+  return neg ? -r : r;
+}
+// NumPy's complex multiply loop on x86-64 with FMA (its SIMD loop, as NumPy's builds dispatch it there): the real part
+// fma(a, c, -(b d)), the imaginary part fma(a, d, b c), each product and fused multiply-add with its flags; NumPy's
+// scalar math (a Python operator on two NumPy complex scalars) keeps cmul's unfused products
+const cmulFused = (a: number, b: number, c: number, d: number): [number, number] => [ffma(a, c, -fmul(b, d)), ffma(a, d, fmul(b, c))];
+const cmulFused32 = (a: number, b: number, c: number, d: number): [number, number] => [ffma32(a, c, -fmul32(b, d)), ffma32(a, d, fmul32(b, c))];
 
 function assign(out: NDArray, src: NDArray) {
   writable(out);
@@ -1731,10 +1838,17 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   floor_divide: { f: (x, y) => fdivmod(x, y)[0], int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
   remainder: { f: (x, y) => fdivmod(x, y)[1], int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
   power: { f: glibcPow, c: cpow, int: ipow },
-  maximum: { f: (x, y) => (x !== x || y !== y ? NaN : Math.max(x, y)), c: cmaxmin(true, false) },
-  minimum: { f: (x, y) => (x !== x || y !== y ? NaN : Math.min(x, y)), c: cmaxmin(false, false) },
+  // (equal operands, 0.0 and -0.0, give the second, as NumPy's loops (x86's maxps/minps) on every path)
+  maximum: { f: (x, y) => (x !== x || y !== y ? NaN : x > y ? x : y), c: cmaxmin(true, false) },
+  minimum: { f: (x, y) => (x !== x || y !== y ? NaN : x < y ? x : y), c: cmaxmin(false, false) },
+  // (fmax and fmin of 0.0 and -0.0: NumPy's sign depends on its SIMD loop (the vector width, the tail's scalar
+  // fmax), so not given here exactly; Math.max and Math.min's)
   fmax: { f: (x, y) => (x !== x ? y : y !== y ? x : Math.max(x, y)), c: cmaxmin(true, true) },
   fmin: { f: (x, y) => (x !== x ? y : y !== y ? x : Math.min(x, y)), c: cmaxmin(false, true) },
+  // (fmax.reduce and fmin.reduce's step: the accumulator kept on equality, so of equal zeros the first, as NumPy's
+  // reduction; not public ufuncs)
+  fmax_reduce: { f: (x, y) => (x !== x ? y : y !== y ? x : y > x ? y : x), c: cmaxmin(true, true) },
+  fmin_reduce: { f: (x, y) => (x !== x ? y : y !== y ? x : y < x ? y : x), c: cmaxmin(false, true) },
   arctan2: { f: CR.atan2, out: "float" },
   hypot: { f: CR.hypot, out: "float" },
   copysign: { f: (x, y) => withSign(x, signBit(y)), out: "float" },
@@ -1779,6 +1893,25 @@ function cdiv(a: number, b: number, c: number, d: number): [number, number] {
   const rat = fdiv(c, d), scl = fdiv(1, fadd(d, fmul(c, rat)));
   return [fmul(fadd(fmul(a, rat), b), scl), fmul(fsub(fmul(b, rat), a), scl)];
 }
+// (cdiv in float32: complex64's loop)
+function cdiv32(a: number, b: number, c: number, d: number): [number, number] {
+  const ac = Math.abs(c), ad = Math.abs(d);
+  if (ac !== ac || ad !== ad) fpFlags |= FPE_INVALID;
+  if (ac >= ad) {
+    if (ac === 0 && ad === 0) return [fdiv32(a, ac), fdiv32(b, ad)];
+    const rat = fdiv32(d, c), scl = fdiv32(1, fadd32(c, fmul32(d, rat)));
+    return [fmul32(fadd32(a, fmul32(b, rat)), scl), fmul32(fsub32(b, fmul32(a, rat)), scl)];
+  }
+  const rat = fdiv32(c, d), scl = fdiv32(1, fadd32(d, fmul32(c, rat)));
+  return [fmul32(fadd32(fmul32(a, rat), b), scl), fmul32(fsub32(fmul32(b, rat), a), scl)];
+}
+// (complex64 add, subtract, multiply and divide: NumPy's single-precision loops)
+const C32: Record<string, CBin> = {
+  add: (a, b, c, d) => [fadd32(a, c), fadd32(b, d)],
+  subtract: (a, b, c, d) => [fsub32(a, c), fsub32(b, d)],
+  multiply: cmulFused32,
+  true_divide: cdiv32,
+};
 // NumPy's cmul: the product as written, no fused multiply-add, with the floating-point flags it raises (inf * 0 and
 // inf - inf invalid, a finite product past the largest double an overflow: fpReport)
 const cmul = (ar: number, ai: number, br: number, bi: number): [number, number] => [fsub(fmul(ar, br), fmul(ai, bi)), fadd(fmul(ar, bi), fmul(ai, br))];
@@ -1907,6 +2040,18 @@ function fastScalarPower(a: NDArray, o: any): string | null {
   } else if (t === T.float && Obj.unbox(o) === 0.5 && (a.dt.kind === "f" || a.dt.cplx)) return "sqrt";
   return null;
 }
+// NumPy 2's complex sign (npy_csign): z / |z|, |z| as hypot; 0 for 0, and for an infinite |z| the infinite part's
+// sign (inf + nan j is 1 + 0j), NaN for two infinite parts; complex64's in float32 (hypotf: the double hypot of the
+// float32 parts, rounded)
+function csign(re: number, im: number, fp32 = false): [number, number] {
+  const abs = !fp32 ? CR.hypot(re, im) : isInfN(re) || isInfN(im) ? Infinity : Math.fround(Math.sqrt(re * re + im * im));
+  if (abs === 0) return [0, 0];
+  if (isInfN(abs)) {
+    if (isInfN(re)) return isInfN(im) ? [NaN, NaN] : [re > 0 ? 1 : -1, 0];
+    return [0, im > 0 ? 1 : -1];
+  }
+  return fp32 ? [Math.fround(re / abs), Math.fround(im / abs)] : [re / abs, im / abs];
+}
 // (with the floating-point flags it raises, a NaN's comparison 'invalid': fpReport)
 function crecip(a: number, b: number): [number, number] {
   if (a !== a || b !== b) fpFlags |= FPE_INVALID;
@@ -1916,6 +2061,16 @@ function crecip(a: number, b: number): [number, number] {
   }
   const r = fdiv(a, b), d = fadd(fmul(a, r), b);
   return [fdiv(r, d), fdiv(-1, d)];
+}
+// (crecip in float32: complex64's loop)
+function crecip32(a: number, b: number): [number, number] {
+  if (a !== a || b !== b) fpFlags |= FPE_INVALID;
+  if (Math.abs(b) <= Math.abs(a)) {
+    const r = fdiv32(b, a), d = fadd32(a, fmul32(b, r));
+    return [fdiv32(1, d), fdiv32(-r, d)];
+  }
+  const r = fdiv32(a, b), d = fadd32(fmul32(a, r), b);
+  return [fdiv32(r, d), fdiv32(-1, d)];
 }
 function ipow(x: number, y: number): number {
   if (y < 0) raise(T.ValueError, "Integers to negative integer powers are not allowed.");
@@ -1927,6 +2082,27 @@ function ipow(x: number, y: number): number {
   }
   return r;
 }
+// x ** y in an integer dtype of at most 32 bits, as NumPy's loop (npy_ipow): binary powering with every product
+// wrapped to 32 bits (Math.imul), so congruent to NumPy's product in the dtype modulo its width, which the store
+// takes; never a double's rounded power (3 ** 34 in uint8 is 137)
+function ipowIn(dt: DType): Bin {
+  const unsigned32 = dt === D.uint32;
+  return (x, y) => {
+    if (y < 0) raise(T.ValueError, "Integers to negative integer powers are not allowed.");
+    let r = 1, b = x | 0;
+    // (an exponent of 2**31 or more is an unsigned or int64 one: halved in doubles, exactly while it is an integer)
+    while (y >= 2147483648) {
+      if (y % 2 === 1) r = Math.imul(r, b);
+      b = Math.imul(b, b);
+      y = Math.floor(y / 2);
+    }
+    for (let e = y | 0; e !== 0; e >>>= 1) {
+      if (e & 1) r = Math.imul(r, b);
+      b = Math.imul(b, b);
+    }
+    return unsigned32 ? r >>> 0 : r;
+  };
+}
 
 // A 0-d operand as float32 (its value rounded to the float32 nearest)
 function asType32(x: NDArray): NDArray {
@@ -1935,6 +2111,13 @@ function asType32(x: NDArray): NDArray {
   return r;
 }
 
+// A 0-d operand as complex64 (each part rounded to the float32 nearest)
+function asComplex64(x: NDArray): NDArray {
+  const r = empty([], D.complex64);
+  r.data[0] = Math.fround(Number(x.data[x.dt.cplx ? 2 * x.offset : x.offset]));
+  r.data[1] = x.dt.cplx ? Math.fround(Number(x.data[2 * x.offset + 1])) : 0;
+  return r;
+}
 function operand(x: any): { arr: NDArray; weak: Weak | null } {
   if (x instanceof NDArray) return { arr: x, weak: null };
   if (x instanceof ObjArray) objRefuse();
@@ -1979,6 +2162,8 @@ const FAST_EXPR: Record<string, (x: string, y: string) => string> = {
   "power 2": (x) => `${x} * ${x}`,
   // (float32: glibc's powf, as NumPy's float32 loop calls it)
   "power float32": (x, y) => `POW(${x}, ${y})`,
+  // (an int32 or uint32 product modulo 2**32, as NumPy's loop wraps it: a double holds only 53 of a product's 64 bits)
+  "multiply32": (x, y) => `Math.imul(${x}, ${y})`,
 };
 const POW_ONE: Record<string, (x: number, y: number) => number> = {
   "power -1": (x) => 1 / x,
@@ -2084,8 +2269,11 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
       return bigMinMax(op, ct, o.arr, w.big);
     }
   }
-  for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && w.big !== undefined && !Number.isFinite(w.v) && ct.kind === "f") raise(T.OverflowError, "int too large to convert to float");
-  for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && ct.isInt) checkWeak(ct, w);
+  // (a float ufunc of an integer array and a Python int (true_divide's float64 loop ...): the int converted to the
+  // loop's float type, as NumPy's resolver takes it, with no integer range check: np.uint8(1) / -1 is -1.0)
+  const floatOut = spec.out === "float" && (ct.isInt || ct.kind === "b");
+  for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && w.big !== undefined && !Number.isFinite(w.v) && (ct.kind === "f" || floatOut)) raise(T.OverflowError, "int too large to convert to float");
+  for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && ct.isInt && !floatOut) checkWeak(ct, w);
   if (spec.out === "float" && (ct.kind === "b" || ct.isInt)) ct = floatLoop(op, A, B, ct);
   if (op === "power" && ct.kind === "b") ct = D.int8;
   const rt = spec.out === "bool" ? D.bool : ct;
@@ -2093,8 +2281,10 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   // nearest 0.1, so a float32 array times 0.1 rounds each product of two float32 values, and a comparison
   // with 0.1 compares float32 values)
   if (ct === D.float32) for (const W of [A, B]) if (W.weak && W.arr.dt !== D.float32) W.arr = asType32(W.arr);
+  // (and a complex64 loop's: a Python float or complex as the complex64 nearest, both parts float32, NEP 50)
+  if (ct === D.complex64) for (const W of [A, B]) if (W.weak && W.arr.dt !== D.complex64) W.arr = asComplex64(W.arr);
   const a = A.arr, b = B.arr;
-  const kop = op === "power" ? powerExponent(ct, b) : op; // the kernel
+  const kop = op === "power" ? powerExponent(ct, b) : op === "multiply" && (ct === D.int32 || ct === D.uint32) ? "multiply32" : op; // the kernel
   const shape = broadcastShapes(a.shape, b.shape);
   if (tryOut && (rt !== out!.dt || out!.offset !== 0 || !out!.isC() || shape.length !== out!.ndim || shape.some((v, i) => v !== out!.shape[i]))) return undefined;
   // fast paths: real dtypes whose arithmetic needs no wrapping or truncation
@@ -2126,14 +2316,18 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const ad = a.data, bd = b.data, od = res.data, ost = res.strides, oo = res.offset;
   const contigOut = res.isC() && oo === 0;
   if (ct.cplx) {
-    const fc = spec.c;
+    // (multiply: NumPy's fused loop, but for its scalar math: cmulFused; complex64 arithmetic in float32, as NumPy's
+    // loops: each operation rounded, its overflow and underflow float32's (power's general case calls the C
+    // library's cpowf, whose bits differ: computed in double, rounded))
+    const c32 = ct === D.complex64 && Object.hasOwn(C32, op);
+    const fc = c32 && !(op === "multiply" && fpScalar) ? C32[op] : op === "multiply" && !fpScalar ? cmulFused : c32 ? (a: number, b: number, c: number, d: number) => [fsub32(fmul32(a, c), fmul32(b, d)), fadd32(fmul32(a, d), fmul32(b, c))] as [number, number] : spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${ufuncLabel(op)}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
     // (the floating-point flags the loop raises, fpReport; a complex64 result past float32's range an overflow too)
     fpFlags = 0;
     const f32 = rt === D.complex64;
     loop2(shape, sa, a.offset, sb, b.offset, (p, q, k) => {
-      const r = fc(ac ? ad[2 * p] : ad[p], ac ? ad[2 * p + 1] : 0, bc ? bd[2 * q] : bd[q], bc ? bd[2 * q + 1] : 0);
+      const r = fc!(ac ? ad[2 * p] : ad[p], ac ? ad[2 * p + 1] : 0, bc ? bd[2 * q] : bd[q], bc ? bd[2 * q + 1] : 0);
       if (rt.cplx) {
         od[2 * k] = r[0];
         od[2 * k + 1] = r[1];
@@ -2143,8 +2337,8 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
     fpReport(ufuncLabel(op));
     return res;
   }
-  const f0 = kop !== op ? POW_ONE[kop] : op === "left_shift" || op === "right_shift" ? shiftLoop(op, ct.itemsize * 8)
-    : ct.isInt || ct.kind === "b" ? (spec.int ?? spec.f) : spec.f;
+  const f0 = kop === "multiply32" ? Math.imul : kop !== op ? POW_ONE[kop] : op === "left_shift" || op === "right_shift" ? shiftLoop(op, ct.itemsize * 8)
+    : op === "power" && ct.isInt && !isWide(ct) ? ipowIn(ct) : ct.isInt || ct.kind === "b" ? (spec.int ?? spec.f) : spec.f;
   const f = wide ? (x: number, y: number) => wideExact(rt, op, f0(x, y), x, y) : f0;
   const store = rt.kind === "f" || (rt.isInt && rt.ctor !== Float64Array) ? null : rt;
   if (contigOut) {
@@ -2194,10 +2388,9 @@ const UN: Record<string, { f: Un; c?: CUn; float?: boolean; keepInt?: boolean; o
   negative: { f: (x) => -x, c: (a, b) => [-a, -b], keepInt: true },
   positive: { f: (x) => x, c: (a, b) => [a, b], keepInt: true },
   absolute: { f: Math.abs, keepInt: true },
-  sign: { f: (x) => (x !== x ? NaN : x > 0 ? 1 : x < 0 ? -1 : 0), keepInt: true },
-  // (complex: NumPy's loop as written, a a - b b and a b + b a; on hardware
-  // with fused multiply-add NumPy's SIMD loop fuses them, in the last bit)
-  square: { f: (x) => x * x, c: (a, b) => [a * a - b * b, a * b + b * a], keepInt: true },
+  sign: { f: (x) => (x !== x ? NaN : x > 0 ? 1 : x < 0 ? -1 : 0), c: (a, b) => csign(a, b), keepInt: true },
+  // (complex: NumPy's SIMD loop on x86-64 with fused multiply-add, multiply's: cmulFused)
+  square: { f: (x) => x * x, c: (a, b) => cmulFused(a, b, a, b), keepInt: true },
   sqrt: { f: Math.sqrt, c: csqrt, float: true },
   cbrt: { f: FD.cbrt, float: true },
   // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)
@@ -2231,7 +2424,7 @@ const UN: Record<string, { f: Un; c?: CUn; float?: boolean; keepInt?: boolean; o
   fabs: { f: Math.abs, float: true },
   reciprocal: { f: (x) => 1 / x, c: crecip, keepInt: true },
   isnan: { f: (x) => +(x !== x), out: "bool", c: (a, b) => [+(a !== a || b !== b), 0] },
-  isinf: { f: (x) => +(x === Infinity || x === -Infinity), out: "bool" },
+  isinf: { f: (x) => +(x === Infinity || x === -Infinity), out: "bool", c: (a, b) => [+(isInfN(a) || isInfN(b)), 0] },
   isfinite: { f: (x) => +Number.isFinite(x), out: "bool", c: (a, b) => [+(Number.isFinite(a) && Number.isFinite(b)), 0] },
   signbit: { f: signBit, out: "bool" },
   logical_not: { f: (x) => +(x === 0), out: "bool", c: (a, b) => [+(a === 0 && b === 0), 0] },
@@ -2463,6 +2656,8 @@ const UN_EXPR: Record<string, string> = Obj.table({
   arcsinh: "CR.asinh(v)", arccosh: "CR.acosh(v)", arctanh: "CR.atanh(v)", floor: "Math.floor(v)", ceil: "Math.ceil(v)",
   trunc: "Math.trunc(v)", isnan: "+(v !== v)", isfinite: "+(v - v === 0)", isinf: "+(v === Infinity || v === -Infinity)",
   deg2rad: "v * (Math.PI / 180)", rad2deg: "v * (180 / Math.PI)", logical_not: "+(v === 0)",
+  // (int32 and uint32: the square modulo 2**32, as NumPy's loop wraps it)
+  square32: "Math.imul(v, v)",
 });
 const unKernels = new Map<string, any>();
 function unaryKernel(op: string, contiguous: boolean): any {
@@ -2543,8 +2738,10 @@ function unaryRaw(op: string, x: any): any {
     // (the floating-point flags the loop raises, fpReport; a complex64 result past float32's range an overflow too)
     fpFlags = 0;
     const f32 = rt === D.complex64;
+    // (complex64 square, reciprocal and sign in float32 arithmetic, as NumPy's loops; the functions call the C library)
+    const g = !f32 ? fc : op === "square" ? (x: number, y: number) => cmulFused32(x, y, x, y) : op === "reciprocal" ? crecip32 : op === "sign" ? (x: number, y: number) => csign(x, y, true) : fc;
     loop1(a.shape, a.strides, a.offset, (p, k) => {
-      const r = fc(ad[2 * p], ad[2 * p + 1]);
+      const r = g(ad[2 * p], ad[2 * p + 1]);
       if (rt.cplx) {
         od[2 * k] = r[0];
         od[2 * k + 1] = r[1];
@@ -2558,8 +2755,9 @@ function unaryRaw(op: string, x: any): any {
       && wasmUnary(op === "exp" ? "vexp" : "vlog", op === "exp" ? EXP_TABLES : LOG_TABLES, ad as Float64Array, a.offset, a.size, od as Float64Array)) return out;
   if ((op === "sin" || op === "cos") && a.dt === D.float64 && rt === D.float64 && a.isC()
       && wasmSinCos(op === "cos", CR.SINCOS_TABLE, ad as Float64Array, a.offset, a.size, od as Float64Array, op === "cos" ? CR.cos : CR.sin)) return out;
+  const sq32 = op === "square" && (rt === D.int32 || rt === D.uint32);
   if (UN_EXPR[op] && a.ndim > 0 && a.size > 0) {
-    unaryKernel(op, a.isC())(ad, a.offset, a.strides, a.shape, od, a.size);
+    unaryKernel(sq32 ? "square32" : op, a.isC())(ad, a.offset, a.strides, a.shape, od, a.size);
     // (an integer has no -0: -v at 0 is -0, which an int64 array would keep
     // and give back as -0.0, so 1 / x would be -inf)
     if (op === "negative" && rt.isInt && rt.ctor === Float64Array) for (let k = 0; k < a.size; k++) od[k] += 0;
@@ -2570,7 +2768,7 @@ function unaryRaw(op: string, x: any): any {
   // type) 'invalid' flags)
   fpFlags = 0;
   const zr = rt === D.int32 ? -2147483648 : rt === D.int64 ? -9223372036854775808 : 0;
-  const f = op === "reciprocal" && rt.isInt ? (x: number) => (x === 0 ? ((fpFlags |= FPE_DIVIDE | FPE_INVALID), zr) : Math.trunc(1 / x)) : spec.f;
+  const f = op === "reciprocal" && rt.isInt ? (x: number) => (x === 0 ? ((fpFlags |= FPE_DIVIDE | FPE_INVALID), zr) : Math.trunc(1 / x)) : sq32 ? (x: number) => Math.imul(x, x) : spec.f;
   if (rt.isInt && rt.ctor === Float64Array) loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = castNum(rt, f(ad[p]))));
   else loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = f(ad[p])));
   fpReport(op);
@@ -3010,9 +3208,42 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
     return finish(r, axis, keepdims);
   }
   if (rt === D.float32) return finish(reduceAxes(src, axesArg(axis, a.ndim), keepdims, rt, init, (x, y) => f32(x + y), part ? pairwiseCplx32 : pairwise32, first), axis, keepdims);
-  // (int64: each partial sum checked, as wideExact)
+  // (int64 and uint64: exactly, wideSum)
+  if (isWide(rt) && !src.dt.cplx && src.dt.kind !== "f") return finish(wideSum(src, axesArg(axis, a.ndim), keepdims, rt), axis, keepdims);
   const add = isWide(rt) ? wideAdd(rt) : (x: number, y: number) => x + y;
   return finish(reduceAxes(src, axesArg(axis, a.ndim), keepdims, rt, init, add, rt.kind === "f" ? (part ? pairwiseCplx : pairwise) : undefined, first), axis, keepdims);
+}
+// An integer sum in int64 or uint64 (of integer or bool elements): modulo 2**64, as NumPy's, which no order of
+// adding changes; in doubles while the partial sums are safe integers, past that in BigInt, so a partial sum
+// beyond 2**53 is never rounded; the result as Sagebrush's int64 arrays hold it, or refused where a double cannot
+// hold it exactly
+function wideSum(a: NDArray, axes: number[] | null, keepdims: boolean, rt: DType): NDArray {
+  const nd = a.ndim;
+  const ax = axes === null ? a.shape.map((_, i) => i) : [...new Set(axes.map((x) => normAxis(x, nd)))];
+  const keep = a.shape.map((_, i) => i).filter((i) => !ax.includes(i));
+  const outShape = keep.map((i) => a.shape[i]);
+  admitWork(prod(outShape) * rt.itemsize, "the reduction");
+  const out = empty(outShape, rt);
+  const red = ax.slice().sort((x, y) => x - y);
+  const rshape = red.map((i) => a.shape[i]), rstr = red.map((i) => a.strides[i]), kstr = keep.map((i) => a.strides[i]);
+  const d = a.data, od = out.data;
+  loop1(outShape, kstr, a.offset, (base, k) => {
+    let acc = 0, big: bigint | null = null;
+    loop1(rshape, rstr, base, (p) => {
+      const x = d[p];
+      if (big === null) {
+        const r = acc + x;
+        if (Number.isSafeInteger(r)) {
+          acc = r;
+          return;
+        }
+        big = BigInt(acc);
+      }
+      big += BigInt(x);
+    });
+    od[k] = big === null ? acc + 0 : (exact64(rt, big) ?? wideRefuse(rt));
+  });
+  return keepdims ? reshape(out, a.shape.map((n, i) => (ax.includes(i) ? 1 : n))) : out;
 }
 // The product of a complex array (or of one into a complex dtype) over the
 // axes: each output element the product of its reduced elements, one at a
@@ -3529,19 +3760,65 @@ function matmul(x: any, y: any): any {
   const Bb = bstrides(new NDArray(B.dt, B.data, B.shape.slice(0, -2), B.strides.slice(0, -2), B.offset), batch);
   const as0 = A.strides[A.ndim - 2], as1 = A.strides[A.ndim - 1], bs0 = B.strides[B.ndim - 2], bs1 = B.strides[B.ndim - 1];
   const ad = A.data, bd = B.data, od = out.data;
-  // (int64: each product and partial sum checked and wrapped, in order)
+  // (int64 and uint64: modulo 2**64 as NumPy's, in doubles while every product and partial sum is a safe integer,
+  // past that in BigInt, so nothing is rounded; the result as an int64 array holds it, or refused)
   if (isWide(ct)) {
     loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
       for (let i = 0; i < n; i++)
         for (let j = 0; j < p; j++) {
-          let sum = 0;
+          let sum = 0, big: bigint | null = null;
           for (let k = 0; k < m; k++) {
             const x = ad[pa + i * as0 + k * as1], y = bd[pb + k * bs0 + j * bs1];
-            const q = wideExact(ct, "multiply", x * y, x, y);
-            sum = wideExact(ct, "add", sum + q, sum, q);
+            if (big === null) {
+              const q = x * y, r = sum + q;
+              if (Number.isSafeInteger(q) && Number.isSafeInteger(r)) {
+                sum = r;
+                continue;
+              }
+              big = BigInt(sum);
+            }
+            big += BigInt(x) * BigInt(y);
           }
-          od[bk * n * p + i * p + j] = sum;
+          od[bk * n * p + i * p + j] = big === null ? sum + 0 : (exact64(ct, big) ?? wideRefuse(ct));
         }
+    });
+    return squeezeMatmul(out, a, b, ct);
+  }
+  // (int32 and uint32, or a narrower integer summed over more than 2**20 terms: each product and partial sum modulo
+  // 2**32 (Math.imul), congruent to NumPy's sum in the dtype, which the store wraps; a double sum of their products
+  // would round past 2**53, so never the float paths below)
+  if (ct.isInt && (ct.itemsize === 4 || m > 2 ** 20)) {
+    admitWork(4 * (m * p + 2 * p), "matmul");
+    // (B's block as int32 words, contiguous; two rows of the result at a time)
+    const bw = new Int32Array(m * p), r0 = new Int32Array(p), r1 = new Int32Array(p);
+    loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
+      const ob = bk * n * p;
+      for (let k = 0, t = 0; k < m; k++) for (let j = 0, y = pb + k * bs0; j < p; j++, y += bs1) bw[t++] = bd[y];
+      let i = 0;
+      for (; i + 1 < n; i += 2) {
+        r0.fill(0);
+        r1.fill(0);
+        for (let k = 0; k < m; k++) {
+          const a0 = ad[pa + i * as0 + k * as1] | 0, a1 = ad[pa + (i + 1) * as0 + k * as1] | 0, kb = k * p;
+          for (let j = 0; j < p; j++) {
+            const bv = bw[kb + j];
+            r0[j] += Math.imul(a0, bv);
+            r1[j] += Math.imul(a1, bv);
+          }
+        }
+        for (let j = 0; j < p; j++) {
+          od[ob + i * p + j] = r0[j];
+          od[ob + (i + 1) * p + j] = r1[j];
+        }
+      }
+      for (; i < n; i++) {
+        r0.fill(0);
+        for (let k = 0; k < m; k++) {
+          const a0 = ad[pa + i * as0 + k * as1] | 0, kb = k * p;
+          for (let j = 0; j < p; j++) r0[j] += Math.imul(a0, bw[kb + j]);
+        }
+        for (let j = 0; j < p; j++) od[ob + i * p + j] = r0[j];
+      }
     });
     return squeezeMatmul(out, a, b, ct);
   }
@@ -5709,10 +5986,20 @@ newBuiltinModule("_numpy", (m) => {
   });
   m.ndarray = A;
 
+  // (a dimension past what a double holds exactly is refused, never rounded (NumPy's npy_intp holds up to 2**63 - 1;
+  // past that NumPy's ValueError))
+  const dimNum = (x: any): number => {
+    const v = intNum(x);
+    if (Number.isSafeInteger(v)) return v;
+    const b = Obj.unbox(x);
+    if (typeof b === "bigint" && (b > I64MAX || b < I64MIN)) raise(T.ValueError, "Maximum allowed dimension exceeded");
+    if (typeof b === "bigint" && BigInt(v) !== b) raise(T.NotImplementedError, `an array dimension of ${b}: dimensions past 2**53 are not supported yet`);
+    return v;
+  };
   const shapeArg = (s: any): number[] => {
-    if (Array.isArray(s)) return s.map((x: any) => intNum(x));
-    if (s instanceof NDArray) return tolist(ravel(s)).map((x: any) => intNum(x));
-    return [intNum(s)];
+    if (Array.isArray(s)) return s.map((x: any) => dimNum(x));
+    if (s instanceof NDArray) return tolist(ravel(s)).map((x: any) => dimNum(x));
+    return [dimNum(s)];
   };
   const conj = (a: NDArray) => {
     if (!a.dt.cplx) return copy(a);
@@ -6177,13 +6464,19 @@ newBuiltinModule("_numpy", (m) => {
     if (strArg(x)) return strUnique(strOperand(x));
     const a = asarray(x);
     const s = copy(ravel(a));
+    // (of 0.0 and -0.0, equal, the one first in the input, as NumPy's unique (its hash table keeps the first seen);
+    // the sort puts -0.0 first)
+    let zero = 0;
+    if (a.dt.kind === "f") for (let i = 0; i < s.data.length; i++) if (s.data[i] === 0) { zero = s.data[i]; break; }
     if (!(s.data instanceof Float64Array && wasmSort(s.data))) s.data.sort();
     const d = s.data, n = d.length;
     let m = 0;
     for (let i = 0; i < n; i++) {
       const v = d[i];
       if (m === 0 || !(v === d[m - 1] || (v !== v && d[m - 1] !== d[m - 1]))) d[m++] = v;
+      else if (v === 0) d[m - 1] = zero;
     }
+    for (let i = 0; i < m; i++) if (d[i] === 0) d[i] = zero;
     const out = empty([m], a.dt);
     out.data.set(d.subarray(0, m));
     return out;
@@ -6275,6 +6568,8 @@ newBuiltinModule("_numpy", (m) => {
   fn("format_float", (x: any) => positional(toNum(x), printopts.precision, true));
   // (a float32 scalar's repr and str: f32Text)
   fn("format_f32", (x: any) => f32Text(toNum(x)));
+  // (a complex64 scalar's parts: each the float32 nearest)
+  fn("f32_pair", (re: any, im: any) => tuple([O.mkfloat(Math.fround(toNum(re))), O.mkfloat(Math.fround(toNum(im)))]));
   fn("from_flat", (data: any, shape: any, dtype: any) => {
     // a Python list of numbers -> array (fast path for lib code)
     const sh = shapeArg(shape);
