@@ -201,6 +201,11 @@ def print_value(v, write, opts=DEFAULT):
     if v is NULL:
         write("NULL\n")
         return True
+    if isinstance(v, RVector) and v.attrs and "dim" in v.attrs:
+        from .mat import dims, print_matrix
+        if dims(v) is not None and set(v.attrs) <= {"dim", "dimnames"}:
+            return print_matrix(v, write, opts)
+        return None
     if not isinstance(v, RVector) or (v.attrs and set(v.attrs) != {"names"}):
         return None
     if not v.data:

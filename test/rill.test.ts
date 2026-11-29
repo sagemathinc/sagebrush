@@ -257,6 +257,8 @@ s.evaluate(parse('ch <- c("b", "a")')[0])
 s.evaluate(parse("cz <- complex(real = z, imaginary = 1)")[0])
 s.evaluate(parse("e0 <- integer(0)")[0])
 s.evaluate(parse('fx <- factor(rep(c("a", "b"), 25))')[0])
+s.evaluate(parse("mx <- matrix(x, 5)")[0])
+s.evaluate(parse('mn <- matrix(x, 5, dimnames = list(c("a", "b", "c", "d", "e"), NULL))')[0])
 s.evaluate(parse("lx <- x > 25")[0])
 s.evaluate(parse("xa <- x")[0])
 s.evaluate(parse("xb <- x")[0])
@@ -344,6 +346,21 @@ cases = {
   "mean(cz)": 128,
   "mean(z, trim = 0.1)": 50 * 64 + 64,
   "mean(z, trim = 0.5)": 50 * 64 + 64,
+  # (#2509's review) matrices, admitted before any copy: t of a vector; matrix(); cbind/rbind (the result, its
+  # lines staged, the widest operand coerced, a label per line); %*% (the result and both operands as doubles);
+  # crossprod (the transposed copy, then the product)
+  "t(x)": 50 * 32,
+  "matrix(x, 5)": 50 * 32,
+  "cbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
+  "rbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
+  "x %*% x": 64 + 50 * 64 * 2,
+  "crossprod(x)": 64 + 50 * 64 * 2,
+  # print of a 5 x 10 matrix: a string per cell, row label and column head; the cells' bound, the heads ([,1]
+  # ... [,10]: 41 characters) and the row labels ([5,] is 4); the laid-out lines held twice, 6 lines each of the
+  # row label once per column block (at most 10), the 10 columns at 24 + 1 and their 10 separators
+  "print(mx)": 65 * 136 + 50 * 24 + 41 + 5 * 4 + 2 * (6 * (4 * 10 + 10 * 25 + 10)),
+  # (row names: each up to ten times its one character, so the label width is 10)
+  "print(mn)": 65 * 136 + 50 * 24 + 41 + 5 * 10 + 2 * (6 * (10 * 10 + 10 * 25 + 10)),
   # the vector operations and replacement, one case for each branch: the result and its names, and the copies
   # each holds while it works (the next difference, coerced operands and the table's index, positions and sort
   # keys); a replacement's target keeps its size, so both runs reserve the same
