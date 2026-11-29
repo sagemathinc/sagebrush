@@ -156,9 +156,47 @@ def _binop(name, rev=False):
     def f(self, other):
         if not isinstance(other, (int, float, complex, ndarray, generic)):
             return NotImplemented
-        return _np.binary(name, other, self) if rev else _np.binary(name, self, other)
+        # (scalar math: its floating-point warnings named "scalar multiply" ..., as NumPy's)
+        return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
     f.__name__ = name
     return f
+
+
+def _bitop(name, rev=False):
+    """an integer scalar's bitwise operator: the ufunc (_binop), or for an int64 or uint64 value past 2**53, which the
+    runtime's arrays don't hold exactly, the same exactly on the Python ints, wrapped to the result's dtype"""
+    g = _binop(name, rev)
+
+    def f(self, other):
+        try:
+            return g(self, other)
+        except NotImplementedError:
+            if isinstance(other, ndarray) or not isinstance(other, int):
+                raise
+            a, b = (other, self) if rev else (self, other)
+            dt = result_type(a, b)
+            bits = dt.itemsize * 8
+            ia, ib = int(a), int(b)
+            if name == "left_shift":
+                v = ia << ib if 0 <= ib < bits else 0
+            elif name == "right_shift":
+                v = ia >> ib if 0 <= ib < bits else (-1 if ia < 0 else 0)
+            else:
+                v = {"bitwise_and": ia & ib, "bitwise_or": ia | ib, "bitwise_xor": ia ^ ib}[name]
+            v &= (1 << bits) - 1
+            if dt.kind == "i" and v >= 1 << (bits - 1):
+                v -= 1 << bits
+            return dt.type(v)
+    f.__name__ = name
+    return f
+
+
+def _bitinvert(self):
+    try:
+        return _np.u_invert(self)
+    except NotImplementedError:
+        bits = self.dtype.itemsize * 8
+        return type(self)(~int(self) if self.dtype.kind == "i" else ~int(self) & ((1 << bits) - 1))
 
 
 def _unop(name):
@@ -278,6 +316,13 @@ for _name in _INT_NAMES:
     _cls = type(_name, (int, _base), {"__slots__": (), "__repr__": _intrepr(_name), "__new__": _int_new,
                                      "__str__": int.__repr__, "__hash__": int.__hash__})
     _arith(_cls)
+    # (the bitwise operators as NumPy's: the ufunc in the scalars' dtype (np.int8(3) << np.int8(7) is np.int8(-128)),
+    # not int's on the Python values)
+    for _py, _op in (("and", "bitwise_and"), ("or", "bitwise_or"), ("xor", "bitwise_xor"), ("lshift", "left_shift"),
+                     ("rshift", "right_shift")):
+        setattr(_cls, "__%s__" % _py, _bitop(_op))
+        setattr(_cls, "__r%s__" % _py, _bitop(_op, True))
+    _cls.__invert__ = _bitinvert
     _g[_name] = _cls
 
 
@@ -736,9 +781,10 @@ _CASTINGS = ("no", "equiv", "safe", "same_kind", "unsafe")
 # (ufuncs whose only output type is bool, a float, or an int or bool)
 _BOOL_OUT = frozenset(["equal", "not_equal", "less", "less_equal", "greater", "greater_equal", "logical_and",
                        "logical_or", "logical_xor", "isnan", "isinf", "isfinite", "signbit", "logical_not"])
-_FLOAT_OUT = frozenset(["true_divide", "arctan2", "hypot", "copysign", "logaddexp", "sqrt", "cbrt", "exp", "exp2",
-                        "expm1", "log", "log2", "log10", "log1p", "sin", "cos", "tan", "arcsin", "arccos", "arctan",
-                        "sinh", "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "deg2rad", "rad2deg", "rint", "fabs"])
+_FLOAT_OUT = frozenset(["true_divide", "arctan2", "heaviside", "hypot", "copysign", "logaddexp", "sqrt", "cbrt", "exp",
+                        "exp2", "expm1", "log", "log2", "log10", "log1p", "sin", "cos", "tan", "arcsin", "arccos",
+                        "arctan", "sinh", "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "deg2rad", "rad2deg", "rint",
+                        "fabs"])
 _BITWISE = frozenset(["bitwise_and", "bitwise_or", "bitwise_xor", "invert", "left_shift", "right_shift"])
 
 
@@ -993,7 +1039,8 @@ class ufunc:
         if (dt.kind != "b" if op in _BOOL_OUT else dt.kind in "biu" if op in _FLOAT_OUT
                 else dt.kind not in ("iu" if op in ("left_shift", "right_shift") else "biu") if op in _BITWISE
                 else dt.kind == "c" and op in ("floor_divide", "remainder")
-                or dt.kind == "b" and op in ("square", "reciprocal", "power", "floor_divide", "remainder")):
+                or dt.kind == "b" and op in ("square", "reciprocal", "power", "floor_divide", "remainder")
+                or dt.kind == "c" and op == "absolute"):
             raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
         if dt.kind == "b" and op in ("positive", "sign"):
             raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types <class 'numpy.dtypes.BoolDType'> -> None" % self.__name__)
@@ -1029,8 +1076,13 @@ class ufunc:
         else:
             x = asarray(x)
             src = x.dtype
-        if self._op == "absolute" and src == _dtype_of("complex128") and dt == _dtype_of("float64"):
-            dt = src  # (its loop of complex128 to float64)
+        if self._op == "absolute" and src.kind == "c" and dt.kind == "f" and dt.itemsize in (4, 8):
+            # (its loops of complex64 to float32 and complex128 to float64: the one dtype names as the output, where
+            # the input converts to its complex type safely, as NumPy's first pass over the loops; else a real
+            # loop's, the input cast under the casting rule (complex128 into float32 drops the imaginary parts))
+            cdt = _dtype_of("complex64" if dt.itemsize == 4 else "complex128")
+            if _can_cast_rule(src, cdt, "safe"):
+                dt = cdt
         if not _can_cast_rule(src, dt, casting):
             raise _UFuncTypeError("Cannot cast ufunc '%s' input %sfrom %r to %r with casting rule '%s'"
                             % (self.__name__, "" if self.nin == 1 else "%d " % i, src, dt, casting))
@@ -1264,7 +1316,7 @@ _BINARY = ["add", "subtract", "multiply", "true_divide", "floor_divide", "remain
            "maximum", "minimum", "fmax", "fmin", "arctan2", "hypot", "copysign", "logaddexp",
            "equal", "not_equal", "less", "less_equal", "greater", "greater_equal",
            "logical_and", "logical_or", "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor",
-           "left_shift", "right_shift"]
+           "left_shift", "right_shift", "heaviside"]
 _UNARY = ["negative", "positive", "absolute", "sign", "square", "sqrt", "cbrt", "exp", "exp2", "expm1",
           "log", "log2", "log10", "log1p", "sin", "cos", "tan", "arcsin", "arccos", "arctan", "sinh",
           "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "deg2rad", "rad2deg", "floor", "ceil",
@@ -1286,7 +1338,12 @@ acosh, asinh, atanh = arccosh, arcsinh, arctanh
 
 
 def float_power(x, y):
-    return power(_floats(x), y)
+    """np.float_power: power in NumPy's two loops of it, float64 and complex128, a complex operand (complex64 too, or a
+    Python complex) choosing complex128"""
+    real = (_builtins.bool, _builtins.int, _builtins.float)
+    cplx = _builtins.any(isinstance(v, _builtins.complex) or (not isinstance(v, real) and asarray(v).dtype.kind == "c")
+                         for v in (x, y))
+    return power(x, y, dtype=complex128 if cplx else float64)
 
 
 def conjugate(x):
@@ -1441,11 +1498,6 @@ def isposinf(x):
 
 def isneginf(x):
     return logical_and(isinf(x), less(x, 0))
-
-
-def heaviside(x1, x2):
-    x1 = _floats(x1)
-    return where(x1 < 0, 0.0, where(x1 > 0, 1.0, x2))
 
 
 def sinc(x):
@@ -3670,9 +3722,11 @@ def select(condlist, choicelist, default=0):
     return res
 
 
-# (the floating-point error modes, as NumPy's seterr keeps them. Sagebrush's only floating-point warning is a cast's
-# 'invalid' one (#2149), so 'invalid' is passed to the runtime; the others are kept and returned, with no effect yet.
-# 'call', 'print' and 'log' for 'invalid' are refused as not supported yet)
+# (the floating-point error modes, as NumPy's seterr keeps them. Sagebrush's floating-point warnings are a cast's
+# 'invalid' one (#2149) and those of the loops that keep floating-point flags (complex arithmetic, exp and the
+# trigonometric and hyperbolic functions, integer reciprocal), so 'divide', 'over' and 'invalid' are passed to the
+# runtime; 'under' is kept and returned, with no effect yet. 'call', 'print' and 'log' for 'invalid' are refused as not
+# supported yet, for 'divide' and 'over' when such a warning would be given)
 _err = {"divide": "warn", "over": "warn", "under": "ignore", "invalid": "warn"}
 
 
@@ -3688,6 +3742,7 @@ def _set_err(new):
         raise NotImplementedError("np.seterr: invalid=%r is not supported yet" % (new["invalid"],))
     _err.update(new)
     _np._set_invalid_mode(new["invalid"])
+    _np._set_fp_modes(new["divide"], new["over"])
 
 
 def _err_after(all, divide, over, under, invalid):

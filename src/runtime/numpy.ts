@@ -721,6 +721,59 @@ function warnInvalidReduce(): void {
   }
 }
 
+// NumPy's floating-point error report for the loops that keep C's exception flags here (complex multiply and its
+// products, complex exp, sin, cos, sinh, cosh, tan, tanh and power, integer reciprocal): a loop clears fpFlags, its
+// operations set the flags their C counterparts raise, and fpReport then gives one RuntimeWarning (or
+// FloatingPointError) per flag, in NumPy's order (divide, overflow, invalid), as np.errstate's modes say ('under' is
+// not kept: its default mode ignores it). Other loops keep no flags yet, so they warn of nothing.
+const FPE_DIVIDE = 1, FPE_OVERFLOW = 2, FPE_INVALID = 8;
+let fpFlags = 0;
+// (np.errstate's 'divide' and 'over' modes; 'invalid' is invalidMode, which the casts share)
+let divideMode = "warn", overMode = "warn";
+// (a Python operator on NumPy scalars: NumPy's scalar math names its operation "scalar multiply" ...)
+let fpScalar = false;
+function fpReport(label: string): void {
+  const flags = fpFlags;
+  fpFlags = 0;
+  if (flags === 0) return;
+  const name = (fpScalar ? "scalar " : "") + label;
+  const kinds: [number, string, string, string][] = [[FPE_DIVIDE, divideMode, "divide", "divide by zero encountered in"],
+    [FPE_OVERFLOW, overMode, "over", "overflow encountered in"], [FPE_INVALID, invalidMode, "invalid", "invalid value encountered in"]];
+  for (const [bit, mode, kind, msg] of kinds) {
+    if (!(flags & bit) || mode === "ignore") continue;
+    if (mode === "raise") raise(T.FloatingPointError, `${msg} ${name}`);
+    if (mode !== "warn") raise(T.NotImplementedError, `np.errstate: ${kind}=${JSON.stringify(mode)} is not supported yet`);
+    Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [`${msg} ${name}`, T.RuntimeWarning, 2]);
+  }
+}
+// (the name NumPy's warnings give a binary operation: its ufunc's)
+const ufuncLabel = (op: string): string => (op === "true_divide" ? "divide" : op);
+// x * y, x + y and x / y, each raising the flags IEEE arithmetic raises (a quiet NaN operand raises none)
+function fmul(x: number, y: number): number {
+  const r = x * y;
+  if (r !== r) {
+    if (x === x && y === y) fpFlags |= FPE_INVALID;
+  } else if (r - r !== 0 && x - x === 0 && y - y === 0) fpFlags |= FPE_OVERFLOW;
+  return r;
+}
+function fadd(x: number, y: number): number {
+  const r = x + y;
+  if (r !== r) {
+    if (x === x && y === y) fpFlags |= FPE_INVALID;
+  } else if (r - r !== 0 && x - x === 0 && y - y === 0) fpFlags |= FPE_OVERFLOW;
+  return r;
+}
+const fsub = (x: number, y: number): number => fadd(x, -y);
+function fdiv(x: number, y: number): number {
+  const r = x / y;
+  if (r !== r) {
+    if (x === x && y === y) fpFlags |= FPE_INVALID;
+  } else if (y === 0) {
+    if (x - x === 0) fpFlags |= FPE_DIVIDE;
+  } else if (r - r !== 0 && x - x === 0 && y - y === 0) fpFlags |= FPE_OVERFLOW;
+  return r;
+}
+
 function assign(out: NDArray, src: NDArray) {
   writable(out);
   // overlapping storage (a[1:] = a[:-1], a[:] = a[::-1]): read from a copy
@@ -1670,9 +1723,10 @@ function cmaxmin(isMax: boolean, skip: boolean): CBin {
   };
 }
 const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin; noBool?: boolean }> = Obj.table({
-  add: { f: (x, y) => x + y, c: (a, b, c, d) => [a + c, b + d] },
-  subtract: { f: (x, y) => x - y, c: (a, b, c, d) => [a - c, b - d], noBool: true },
-  multiply: { f: (x, y) => x * y, c: (a, b, c, d) => [a * c - b * d, a * d + b * c] },
+  // (complex: with the floating-point flags of NumPy's loops, fpReport)
+  add: { f: (x, y) => x + y, c: (a, b, c, d) => [fadd(a, c), fadd(b, d)] },
+  subtract: { f: (x, y) => x - y, c: (a, b, c, d) => [fsub(a, c), fsub(b, d)], noBool: true },
+  multiply: { f: (x, y) => x * y, c: (a, b, c, d) => cmul(a, b, c, d) },
   true_divide: { f: (x, y) => x / y, out: "float", c: cdiv },
   floor_divide: { f: (x, y) => fdivmod(x, y)[0], int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
   remainder: { f: (x, y) => fdivmod(x, y)[1], int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
@@ -1697,25 +1751,37 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   bitwise_and: { f: (x, y) => Number(BigInt.asIntN(64, BigInt(x) & BigInt(y))) },
   bitwise_or: { f: (x, y) => Number(BigInt.asIntN(64, BigInt(x) | BigInt(y))) },
   bitwise_xor: { f: (x, y) => Number(BigInt.asIntN(64, BigInt(x) ^ BigInt(y))) },
+  // (in the loop's dtype: shiftLoop)
   left_shift: { f: (x, y) => x * 2 ** y },
   right_shift: { f: (x, y) => Math.floor(x / 2 ** y) },
+  // (NumPy's npy_heaviside: NaN for NaN, 0 below zero, x2 at zero, 1 above)
+  heaviside: { f: (x, y) => (x !== x ? NaN : x === 0 ? y : x < 0 ? 0 : 1), out: "float" },
 });
+// x << y and x >> y as NumPy's integer loops (npy_lshift, npy_rshift) in a dtype of bits bits: a count that is not
+// below bits as an unsigned number (a negative one too) shifts everything out, giving 0, or for >> of a negative x -1
+function shiftLoop(op: string, bits: number): Bin {
+  return op === "left_shift" ? (x, y) => (y < 0 || y >= bits ? 0 : x * 2 ** y) : (x, y) => (y < 0 || y >= bits ? (x < 0 ? -1 : 0) : Math.floor(x / 2 ** y));
+}
 // (a + b i) / (c + d i) as NumPy's complex divide loop (umath/loops.c.src)
 // and npy_cpow's cdiv: Smith's algorithm, multiplying by the reciprocal of
 // the denominator (scl), not dividing by it, which rounds differently (an
 // ulp in about 43% of results); a zero divisor gives a / |c|, b / |d|
+// (with the floating-point flags it raises: fpReport)
 function cdiv(a: number, b: number, c: number, d: number): [number, number] {
   const ac = Math.abs(c), ad = Math.abs(d);
+  // (C's ordered comparison of a NaN raises 'invalid')
+  if (ac !== ac || ad !== ad) fpFlags |= FPE_INVALID;
   if (ac >= ad) {
-    if (ac === 0 && ad === 0) return [a / ac, b / ad];
-    const rat = d / c, scl = 1 / (c + d * rat);
-    return [(a + b * rat) * scl, (b - a * rat) * scl];
+    if (ac === 0 && ad === 0) return [fdiv(a, ac), fdiv(b, ad)];
+    const rat = fdiv(d, c), scl = fdiv(1, fadd(c, fmul(d, rat)));
+    return [fmul(fadd(a, fmul(b, rat)), scl), fmul(fsub(b, fmul(a, rat)), scl)];
   }
-  const rat = c / d, scl = 1 / (d + c * rat);
-  return [(a * rat + b) * scl, (b * rat - a) * scl];
+  const rat = fdiv(c, d), scl = fdiv(1, fadd(d, fmul(c, rat)));
+  return [fmul(fadd(fmul(a, rat), b), scl), fmul(fsub(fmul(b, rat), a), scl)];
 }
-// NumPy's cmul: the product as written, no fused multiply-add
-const cmul = (ar: number, ai: number, br: number, bi: number): [number, number] => [ar * br - ai * bi, ar * bi + ai * br];
+// NumPy's cmul: the product as written, no fused multiply-add, with the floating-point flags it raises (inf * 0 and
+// inf - inf invalid, a finite product past the largest double an overflow: fpReport)
+const cmul = (ar: number, ai: number, br: number, bi: number): [number, number] => [fsub(fmul(ar, br), fmul(ai, bi)), fadd(fmul(ar, bi), fmul(ai, br))];
 // a ** b as NumPy's npy_cpow (npymath/npy_math_complex.c.src): 0 ** b is 0
 // for b with a positive real part, else NaN; an integer exponent below 100
 // in magnitude by its unrolled 1, 2 and 3 (which keep infinities and signed
@@ -1723,7 +1789,15 @@ const cmul = (ar: number, ai: number, br: number, bi: number): [number, number] 
 // and Smith's cdiv for a negative one
 function cpow(a: number, b: number, c: number, d: number): [number, number] {
   if (c === 0 && d === 0) return [1, 0];
-  if (a === 0 && b === 0) return c > 0 ? [0, 0] : [NaN, NaN];
+  if (a === 0 && b === 0) {
+    // (NumPy raises 'invalid' for a zero to a power whose real part is not positive)
+    if (c > 0) return [0, 0];
+    fpFlags |= FPE_INVALID;
+    return [NaN, NaN];
+  }
+  // (npy_cpow's test of a real exponent for an integer, (npy_intp)c == c, raises 'invalid' for a NaN, as NumPy's
+  // x86-64 builds compare: not for an infinity or one past int64's range)
+  if (d === 0 && c !== c) fpFlags |= FPE_INVALID;
   if (d === 0 && Number.isInteger(c) && c > -100 && c < 100) {
     if (c === 1) return [a, b];
     if (c === 2) return cmul(a, b, a, b);
@@ -1740,12 +1814,82 @@ function cpow(a: number, b: number, c: number, d: number): [number, number] {
     }
     return c < 0 ? cdiv(1, 0, rr, ri) : [rr, ri];
   }
-  // (other exponents: NumPy calls the C library's cpow, glibc's on Linux,
-  // which is not ported here; this agrees with it but for the last bit or
-  // so of some results)
-  const logr = glibcLog(FD.v8hypot(a, b)), th = FD.atan2(b, a);
-  const mr = glibcExp(c * logr - d * th), ang = d * logr + c * th;
-  return [mr * FD.cos(ang), mr * FD.sin(ang)];
+  // (other exponents: NumPy calls the C library's cpow, glibc's on Linux: cexp(b * clog(a)), the product C's complex
+  // multiplication (libgcc's __muldc3))
+  const [lr, li] = gclog(a, b);
+  const [pr, pi] = muldc3(c, d, lr, li);
+  return gcexp(pr, pi);
+}
+// glibc's clog (math/s_clog_template.c) of a nonzero z: log |z| through log1p(|z|^2 - 1) / 2 near the unit circle
+// (|z|^2 - 1 exactly summed there, glibc's __x2y2m1), and for an infinite part inf, a NaN part NaN (both parts)
+function gclog(a: number, b: number): [number, number] {
+  if (a !== a || b !== b) return [isInfN(a) || isInfN(b) ? Infinity : NaN, NaN];
+  let x = Math.abs(a), y = Math.abs(b), scale = 0;
+  if (x < y) [x, y] = [y, x];
+  if (x > DBL_MAX / 2) {
+    scale = -1;
+    x /= 2;
+    y = y >= DBL_MIN * 2 ? y / 2 : 0;
+  } else if (x < DBL_MIN && y < DBL_MIN) {
+    scale = 53;
+    x *= 2 ** 53;
+    y *= 2 ** 53;
+  }
+  let re: number;
+  if (x === 1 && scale === 0) re = glibcLog1p(y * y) / 2;
+  else if (x > 1 && x < 2 && y < 1 && scale === 0) {
+    let d2m1 = (x - 1) * (x + 1);
+    if (y >= Number.EPSILON) d2m1 += y * y;
+    re = glibcLog1p(d2m1) / 2;
+  } else if (x < 1 && x >= 0.5 && y < Number.EPSILON / 2 && scale === 0) re = glibcLog1p((x - 1) * (x + 1)) / 2;
+  else if (x < 1 && x >= 0.5 && scale === 0 && x * x + y * y >= 0.5) re = glibcLog1p(x2y2m1(x, y)) / 2;
+  else re = glibcLog(CR.hypot(x, y)) - scale * Math.LN2;
+  return [re, CR.atan2(b, a)];
+}
+// x^2 + y^2 - 1 for 1 > x >= y and x^2 + y^2 >= 0.5, as glibc's __x2y2m1: the exact products' parts and -1 added
+// smallest first, each sum split exactly (Dekker), the parts sorted by magnitude again after each
+function x2y2m1(x: number, y: number): number {
+  const [xh, xl] = twoProd(x, x), [yh, yl] = twoProd(y, y);
+  const v = [xl, xh, yl, yh, -1];
+  const bySize = (p: number, q: number) => Math.abs(p) - Math.abs(q);
+  v.sort(bySize);
+  for (let i = 0; i <= 3; i++) {
+    const hi = v[i + 1] + v[i];
+    v[i] = (v[i + 1] - hi) + v[i];
+    v[i + 1] = hi;
+    const tail = v.slice(i + 1).sort(bySize);
+    for (let k = 0; k < tail.length; k++) v[i + 1 + k] = tail[k];
+  }
+  return v[4] + v[3] + v[2] + v[1] + v[0];
+}
+// (a + b i) (c + d i) as C's complex multiplication, libgcc's __muldc3: the product as written, and where both parts
+// come out NaN, the infinities a NaN hid recovered (C99 Annex G); with the flags the products raise
+function muldc3(a: number, b: number, c: number, d: number): [number, number] {
+  const ac = fmul(a, c), bd = fmul(b, d), ad = fmul(a, d), bc = fmul(b, c);
+  let x = fsub(ac, bd), y = fadd(ad, bc);
+  if (x !== x && y !== y) {
+    const isInf = (v: number) => v === Infinity || v === -Infinity;
+    const box = (v: number) => withSign(isInf(v) ? 1 : 0, signBit(v));
+    const zeroNaN = (v: number) => (v !== v ? withSign(0, signBit(v)) : v);
+    let recalc = false;
+    if (isInf(a) || isInf(b)) {
+      a = box(a), b = box(b), c = zeroNaN(c), d = zeroNaN(d);
+      recalc = true;
+    }
+    if (isInf(c) || isInf(d)) {
+      c = box(c), d = box(d), a = zeroNaN(a), b = zeroNaN(b);
+      recalc = true;
+    }
+    if (!recalc && (isInf(ac) || isInf(bd) || isInf(ad) || isInf(bc))) {
+      a = zeroNaN(a), b = zeroNaN(b), c = zeroNaN(c), d = zeroNaN(d);
+      recalc = true;
+    }
+    if (recalc) {
+      x = fmul(Infinity, fsub(fmul(a, c), fmul(b, d)));
+      y = fmul(Infinity, fadd(fmul(a, d), fmul(b, c)));
+    }
+  }
+  return [x, y];
 }
 // 1 / z as NumPy's complex reciprocal loop (umath/loops.c.src), which is
 // not cdiv(1, z): the larger part's ratio, and 1 / d and -r / d
@@ -1763,13 +1907,15 @@ function fastScalarPower(a: NDArray, o: any): string | null {
   } else if (t === T.float && Obj.unbox(o) === 0.5 && (a.dt.kind === "f" || a.dt.cplx)) return "sqrt";
   return null;
 }
+// (with the floating-point flags it raises, a NaN's comparison 'invalid': fpReport)
 function crecip(a: number, b: number): [number, number] {
+  if (a !== a || b !== b) fpFlags |= FPE_INVALID;
   if (Math.abs(b) <= Math.abs(a)) {
-    const r = b / a, d = a + b * r;
-    return [1 / d, -r / d];
+    const r = fdiv(b, a), d = fadd(a, fmul(b, r));
+    return [fdiv(1, d), fdiv(-r, d)];
   }
-  const r = a / b, d = a * r + b;
-  return [r / d, -1 / d];
+  const r = fdiv(a, b), d = fadd(fmul(a, r), b);
+  return [fdiv(r, d), fdiv(-1, d)];
 }
 function ipow(x: number, y: number): number {
   if (y < 0) raise(T.ValueError, "Integers to negative integer powers are not allowed.");
@@ -1981,18 +2127,24 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const contigOut = res.isC() && oo === 0;
   if (ct.cplx) {
     const fc = spec.c;
-    if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
+    if (!fc) return raise(T.TypeError, `ufunc '${ufuncLabel(op)}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
+    // (the floating-point flags the loop raises, fpReport; a complex64 result past float32's range an overflow too)
+    fpFlags = 0;
+    const f32 = rt === D.complex64;
     loop2(shape, sa, a.offset, sb, b.offset, (p, q, k) => {
       const r = fc(ac ? ad[2 * p] : ad[p], ac ? ad[2 * p + 1] : 0, bc ? bd[2 * q] : bd[q], bc ? bd[2 * q + 1] : 0);
       if (rt.cplx) {
         od[2 * k] = r[0];
         od[2 * k + 1] = r[1];
+        if (f32 && ((isFinN(r[0]) && !isFinN(od[2 * k])) || (isFinN(r[1]) && !isFinN(od[2 * k + 1])))) fpFlags |= FPE_OVERFLOW;
       } else od[k] = r[0];
     });
+    fpReport(ufuncLabel(op));
     return res;
   }
-  const f0 = kop !== op ? POW_ONE[kop] : ct.isInt || ct.kind === "b" ? (spec.int ?? spec.f) : spec.f;
+  const f0 = kop !== op ? POW_ONE[kop] : op === "left_shift" || op === "right_shift" ? shiftLoop(op, ct.itemsize * 8)
+    : ct.isInt || ct.kind === "b" ? (spec.int ?? spec.f) : spec.f;
   const f = wide ? (x: number, y: number) => wideExact(rt, op, f0(x, y), x, y) : f0;
   const store = rt.kind === "f" || (rt.isInt && rt.ctor !== Float64Array) ? null : rt;
   if (contigOut) {
@@ -2049,7 +2201,7 @@ const UN: Record<string, { f: Un; c?: CUn; float?: boolean; keepInt?: boolean; o
   sqrt: { f: Math.sqrt, c: csqrt, float: true },
   cbrt: { f: FD.cbrt, float: true },
   // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)
-  exp: { f: glibcExp, c: cexp, float: true },
+  exp: { f: glibcExp, c: gcexp, float: true },
   // (as math.exp2: glibc's, not JavaScript's 2 ** x)
   exp2: { f: glibcExp2, float: true },
   expm1: { f: FD.expm1, float: true },
@@ -2057,15 +2209,16 @@ const UN: Record<string, { f: Un; c?: CUn; float?: boolean; keepInt?: boolean; o
   log2: { f: CR.log2, float: true },
   log10: { f: FD.log10, float: true },
   log1p: { f: glibcLog1p, float: true },
-  sin: { f: CR.sin, c: (a, b) => (b === 0 ? [CR.sin(a), Number.isFinite(a) ? CR.cos(a) * b : b] : [hmul(CR.sin(a), b, "cosh"), hmul(CR.cos(a), b, "sinh")]), float: true },
-  cos: { f: CR.cos, c: (a, b) => (b === 0 ? [CR.cos(a), Number.isFinite(a) ? -CR.sin(a) * b : -b] : [hmul(CR.cos(a), b, "cosh"), -hmul(CR.sin(a), b, "sinh")]), float: true },
-  tan: { f: CR.tan, float: true },
+  // (complex: glibc's csin, ccos and ctan, as NumPy's loops call them on Linux: gcsin)
+  sin: { f: CR.sin, c: gcsin, float: true },
+  cos: { f: CR.cos, c: (a, b) => gccosh(-b, a), float: true },
+  tan: { f: CR.tan, c: gctan, float: true },
   arcsin: { f: CR.asin, float: true },
   arccos: { f: CR.acos, float: true },
   arctan: { f: CR.atan, float: true },
-  sinh: { f: FD.sinh, float: true },
-  cosh: { f: FD.cosh, float: true },
-  tanh: { f: FD.tanh, float: true },
+  sinh: { f: FD.sinh, c: gcsinh, float: true },
+  cosh: { f: FD.cosh, c: gccosh, float: true },
+  tanh: { f: FD.tanh, c: gctanh, float: true },
   arcsinh: { f: CR.asinh, float: true },
   arccosh: { f: CR.acosh, float: true },
   arctanh: { f: CR.atanh, float: true },
@@ -2084,19 +2237,8 @@ const UN: Record<string, { f: Un; c?: CUn; float?: boolean; keepInt?: boolean; o
   logical_not: { f: (x) => +(x === 0), out: "bool", c: (a, b) => [+(a === 0 && b === 0), 0] },
   invert: { f: (x) => -x - 1, keepInt: true },
 });
-// Complex exp, log, sin and cos without spurious overflow, cancellation or
-// NaN (the systematic review's R2-NUM-F3: log(1.3e308+1.3e308j) and
-// exp(710+pi/4 j) were inf, log(1+1e-8j).real 0, sin(711j) NaN+inf j).
-// c * cosh(y) or c * sinh(y): through e^(|y|/2) when cosh(y) would overflow,
-// and an exact zero c stays zero (signed) instead of 0 * inf = NaN.
-function hmul(c: number, y: number, f: "cosh" | "sinh"): number {
-  if (c === 0 && Number.isFinite(y)) return f === "sinh" && y < 0 ? -c : c;
-  const ay = Math.abs(y);
-  if (ay < 709 || !Number.isFinite(ay)) return c * (f === "cosh" ? FD.cosh(y) : FD.sinh(y));
-  const e = glibcExp(ay / 2);
-  const v = c * (e / 2) * e;
-  return f === "sinh" && y < 0 ? -v : v;
-}
+// Complex log without spurious overflow or cancellation (the systematic review's R2-NUM-F3: log(1.3e308+1.3e308j)
+// was inf, log(1+1e-8j).real 0).
 // a * b = p + e exactly (Veltkamp split; no fma in JavaScript)
 function twoProd(a: number, b: number): [number, number] {
   const p = a * b;
@@ -2104,15 +2246,167 @@ function twoProd(a: number, b: number): [number, number] {
   const [ah, al] = sp(a), [bh, bl] = sp(b);
   return [p, ((ah * bh - p) + ah * bl + al * bh) + al * bl];
 }
-function cexp(a: number, b: number): [number, number] {
-  // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)
-  if (b === 0) return [glibcExp(a), b];
-  if (a > 709 && a < 1420) {
-    const e = glibcExp(a / 2);
-    return [FD.cos(b) * e * e, FD.sin(b) * e * e];
+// The complex exponential, trigonometric and hyperbolic functions as glibc's cexp, csin, ccos (ccosh(i z)), csinh,
+// ccosh, ctan and ctanh (math/s_c*_template.c), which NumPy's complex loops call on Linux: C99 Annex G's special
+// values (exp(inf - inf j) is inf + nan j, sin(inf - inf j) nan + inf j), the 'invalid' flag where glibc raises it,
+// an overflow where a finite argument's result is not, and past |x| = 709 the scaling by e^709 that keeps a finite
+// result finite (fpReport)
+const T709 = 709, DBL_MIN = 2.2250738585072014e-308, DBL_MAX = Number.MAX_VALUE;
+const isInfN = (v: number) => v === Infinity || v === -Infinity;
+const isFinN = (v: number) => v - v === 0;
+// (glibc's sincos, or for a tiny |x| x and 1, as its complex functions take them)
+const gsincos = (x: number): [number, number] => (Math.abs(x) > DBL_MIN ? [CR.sin(x), CR.cos(x)] : [x, 1]);
+// (e^x (c + s i) for x > 709 (halved: e^x (c + s i) / 2): e^709 split off once or twice first, as glibc's)
+function gscaled(x: number, s: number, c: number, half: boolean): [number, number] {
+  const et = glibcExp(T709);
+  x -= T709;
+  s = fmul(s, half ? et / 2 : et), c = fmul(c, half ? et / 2 : et);
+  if (x > T709) {
+    x -= T709;
+    s = fmul(s, et), c = fmul(c, et);
   }
-  const e = glibcExp(a);
-  return [e * FD.cos(b), e * FD.sin(b)];
+  if (x > T709) return [fmul(DBL_MAX, c), fmul(DBL_MAX, s)];
+  const e = glibcExp(x);
+  return [fmul(e, c), fmul(e, s)];
+}
+function gcexp(x: number, y: number): [number, number] {
+  if (isFinN(x)) {
+    if (isFinN(y)) {
+      const [s, c] = gsincos(y);
+      if (x > T709) return gscaled(x, s, c, false);
+      const e = glibcExp(x);
+      return [fmul(e, c), fmul(e, s)];
+    }
+    fpFlags |= FPE_INVALID;
+    return [NaN, NaN];
+  }
+  if (isInfN(x)) {
+    if (isFinN(y)) {
+      const v = x < 0 ? 0 : Infinity;
+      if (y === 0) return [v, y];
+      const [s, c] = gsincos(y);
+      return [withSign(v, signBit(c)), withSign(v, signBit(s))];
+    }
+    return x > 0 ? [Infinity, fadd(y, -y)] : [0, withSign(0, signBit(y))];
+  }
+  if (y === 0) return [NaN, y];
+  if (y === y) fpFlags |= FPE_INVALID;
+  return [NaN, NaN];
+}
+function gcsinh(x0: number, y: number): [number, number] {
+  const neg = x0 < 0 || Object.is(x0, -0), x = Math.abs(x0);
+  if (isFinN(x)) {
+    if (isFinN(y)) {
+      const [s, c0] = gsincos(y), c = neg ? -c0 : c0;
+      if (x > T709) return gscaled(x, s, c, true);
+      return [fmul(FD.sinh(x), c), fmul(FD.cosh(x), s)];
+    }
+    if (x === 0) return [neg ? -0 : 0, fadd(y, -y)];
+    fpFlags |= FPE_INVALID;
+    return [NaN, NaN];
+  }
+  if (isInfN(x)) {
+    if (isFinN(y) && y !== 0) {
+      const [s, c] = gsincos(y);
+      const re = withSign(Infinity, signBit(c));
+      return [neg ? -re : re, withSign(Infinity, signBit(s))];
+    }
+    if (y === 0) return [neg ? -Infinity : Infinity, y];
+    return [Infinity, fadd(y, -y)];
+  }
+  return [NaN, y === 0 ? y : NaN];
+}
+function gccosh(x: number, y: number): [number, number] {
+  if (isFinN(x)) {
+    if (isFinN(y)) {
+      const [s, c] = gsincos(y);
+      if (Math.abs(x) > T709) return gscaled(Math.abs(x), x < 0 ? -s : s, c, true);
+      return [fmul(FD.cosh(x), c), fmul(FD.sinh(x), s)];
+    }
+    return [fadd(y, -y), x === 0 ? 0 : NaN];
+  }
+  if (isInfN(x)) {
+    if (isFinN(y) && y !== 0) {
+      const [s, c] = gsincos(y);
+      return [withSign(Infinity, signBit(c)), withSign(Infinity, signBit(s)) * withSign(1, signBit(x))];
+    }
+    if (y === 0) return [Infinity, y * withSign(1, signBit(x))];
+    return [Infinity, fadd(y, -y)];
+  }
+  return [NaN, y === 0 ? y : NaN];
+}
+function gcsin(x0: number, y: number): [number, number] {
+  const neg = x0 < 0 || Object.is(x0, -0), x = Math.abs(x0);
+  if (isFinN(y)) {
+    if (isFinN(x)) {
+      const [s0, c0] = x > DBL_MIN ? [CR.sin(x), CR.cos(x)] : [x, 1], s = neg ? -s0 : s0;
+      // (e^|y| (sin x + i cos x) / 2, cos x's sign y's)
+      if (Math.abs(y) > T709) return gscaled(Math.abs(y), y < 0 ? -c0 : c0, s, true);
+      return [fmul(FD.cosh(y), s), fmul(FD.sinh(y), c0)];
+    }
+    if (y === 0) return [fadd(x, -x), y];
+    fpFlags |= FPE_INVALID;
+    return [NaN, NaN];
+  }
+  if (isInfN(y)) {
+    if (x === 0) return [neg ? -0 : 0, y];
+    if (isFinN(x)) {
+      const [s, c] = x > DBL_MIN ? [CR.sin(x), CR.cos(x)] : [x, 1];
+      const re = withSign(Infinity, signBit(s)), im = withSign(Infinity, signBit(c));
+      return [neg ? -re : re, y < 0 ? -im : im];
+    }
+    return [fadd(x, -x), Infinity];
+  }
+  return [x === 0 ? (neg ? -0 : 0) : NaN, NaN];
+}
+// (tanh(x + y i) = (sinh x cosh x + i sin y cos y) / (sinh^2 x + cos^2 y), and past |x| = 354 its limit)
+function gctanh(x: number, y: number): [number, number] {
+  if (!isFinN(x) || !isFinN(y)) {
+    if (isInfN(x)) {
+      const re = withSign(1, signBit(x));
+      if (isFinN(y) && Math.abs(y) > 1) {
+        const [s, c] = gsincos(y);
+        return [re, withSign(0, signBit(s * c))];
+      }
+      return [re, withSign(0, signBit(y))];
+    }
+    if (y === 0) return [x, y];
+    if (isInfN(y)) fpFlags |= FPE_INVALID;
+    return [x === 0 ? x : NaN, NaN];
+  }
+  const [s, c] = gsincos(y), t = 354;
+  if (Math.abs(x) > t) {
+    const e2t = glibcExp(2 * t), ax = Math.abs(x) - t;
+    const im = (4 * s * c) / e2t;
+    return [withSign(1, signBit(x)), ax > t ? im / e2t : im / glibcExp(2 * ax)];
+  }
+  const [sh, ch] = Math.abs(x) > DBL_MIN ? [FD.sinh(x), FD.cosh(x)] : [x, 1];
+  const den = Math.abs(sh) > Math.abs(c) * Number.EPSILON ? sh * sh + c * c : c * c;
+  return [(sh * ch) / den, (s * c) / den];
+}
+function gctan(x: number, y: number): [number, number] {
+  if (!isFinN(x) || !isFinN(y)) {
+    if (isInfN(y)) {
+      let re = withSign(0, signBit(x));
+      if (isFinN(x) && Math.abs(x) > 1) {
+        const [s, c] = gsincos(x);
+        re = withSign(0, signBit(s * c));
+      }
+      return [re, withSign(1, signBit(y))];
+    }
+    if (x === 0) return [x, y];
+    if (isInfN(x)) fpFlags |= FPE_INVALID;
+    return [NaN, y === 0 ? y : NaN];
+  }
+  const [s, c] = gsincos(x), t = 354;
+  if (Math.abs(y) > t) {
+    const e2t = glibcExp(2 * t), ay = Math.abs(y) - t;
+    const re = (4 * s * c) / e2t;
+    return [ay > t ? re / e2t : re / glibcExp(2 * ay), withSign(1, signBit(y))];
+  }
+  const [sh, ch] = Math.abs(y) > DBL_MIN ? [FD.sinh(y), FD.cosh(y)] : [y, 1];
+  const den = Math.abs(sh) > Math.abs(c) * Number.EPSILON ? c * c + sh * sh : c * c;
+  return [(s * c) / den, (sh * ch) / den];
 }
 function clog(a: number, b: number): [number, number] {
   const im = FD.atan2(b, a);
@@ -2201,7 +2495,8 @@ function unaryKernel(op: string, contiguous: boolean): any {
 const UN_BIG: Record<string, (a: bigint) => bigint> = { negative: (a) => -a, positive: (a) => a, absolute: (a) => (a < 0n ? -a : a), square: (a) => a * a, invert: (a) => ~a };
 export function unary(op: string, x: any): any {
   const r = unaryRaw(op, x);
-  if (r instanceof NDArray && isWide(r.dt)) {
+  // (an integer reciprocal is exact: -1, 0, 1 or, of 0 in int64, -2**63, which a double holds)
+  if (r instanceof NDArray && isWide(r.dt) && op !== "reciprocal") {
     // (signed, safe inputs and results: exact; else UN_BIG's exact form,
     // wrapped and certified (-uint64(1) is 2**64 - 1, refused); another
     // operation only with safe inputs and results, unsigned ones >= 0)
@@ -2240,14 +2535,23 @@ function unaryRaw(op: string, x: any): any {
   const od = out.data, ad = a.data;
   if (a.dt.cplx) {
     const fc = spec.c;
-    if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
+    if (!fc) return raise(T.TypeError, `ufunc '${ufuncLabel(op)}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
+    // (NumPy's complex64 loops call glibc's single-precision functions, which round otherwise than these rounded)
+    if (a.dt === D.complex64 && (op === "sinh" || op === "cosh" || op === "tan" || op === "tanh")) {
+      raise(T.NotImplementedError, `np.${op} of complex64 (NumPy computes it in single precision, glibc's c${op}f) is not supported yet`);
+    }
+    // (the floating-point flags the loop raises, fpReport; a complex64 result past float32's range an overflow too)
+    fpFlags = 0;
+    const f32 = rt === D.complex64;
     loop1(a.shape, a.strides, a.offset, (p, k) => {
       const r = fc(ad[2 * p], ad[2 * p + 1]);
       if (rt.cplx) {
         od[2 * k] = r[0];
         od[2 * k + 1] = r[1];
+        if (f32 && ((isFinN(r[0]) && !isFinN(od[2 * k])) || (isFinN(r[1]) && !isFinN(od[2 * k + 1])))) fpFlags |= FPE_OVERFLOW;
       } else od[k] = r[0];
     });
+    fpReport(op);
     return out;
   }
   if ((op === "exp" || op === "log") && a.dt === D.float64 && rt === D.float64 && a.isC()
@@ -2261,9 +2565,15 @@ function unaryRaw(op: string, x: any): any {
     if (op === "negative" && rt.isInt && rt.ctor === Float64Array) for (let k = 0; k < a.size; k++) od[k] += 0;
     return out;
   }
-  const f = op === "reciprocal" && rt.isInt ? (x: number) => (x === 0 ? 0 : Math.trunc(1 / x)) : spec.f;
+  // (an integer's reciprocal as NumPy's loop computes it, 1.0 / x converted to the integer type: 1 / 0 is infinity,
+  // NumPy's 'divide' and (converting it, as x86-64 does, to INT32_MIN or INT64_MIN, or 0 in a narrower or unsigned
+  // type) 'invalid' flags)
+  fpFlags = 0;
+  const zr = rt === D.int32 ? -2147483648 : rt === D.int64 ? -9223372036854775808 : 0;
+  const f = op === "reciprocal" && rt.isInt ? (x: number) => (x === 0 ? ((fpFlags |= FPE_DIVIDE | FPE_INVALID), zr) : Math.trunc(1 / x)) : spec.f;
   if (rt.isInt && rt.ctor === Float64Array) loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = castNum(rt, f(ad[p]))));
   else loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = f(ad[p])));
+  fpReport(op);
   return out;
 }
 
@@ -2725,6 +3035,8 @@ function complexProd(a: NDArray, axes: number[] | null, keepdims: boolean, rt: D
   const out = empty(outShape, rt);
   const f32 = rt === D.complex64;
   const cin = a.dt.cplx, d = a.data, o = out.data;
+  // (the products' floating-point flags, NumPy's warnings "... encountered in reduce": fpReport)
+  fpFlags = 0;
   const val = (p: number): [number, number] => {
     const xr = cin ? d[2 * p] : d[p], xi = cin ? d[2 * p + 1] : 0;
     return f32 ? [Math.fround(xr), Math.fround(xi)] : [xr, xi];
@@ -2739,32 +3051,28 @@ function complexProd(a: NDArray, axes: number[] | null, keepdims: boolean, rt: D
       loop2(rshape, rst, p0, rmst, m0, (p, q) => {
         if (!md[q]) return;
         const [xr, xi] = val(p);
-        [re, im] = [re * xr - im * xi, re * xi + im * xr];
+        [re, im] = cmul(re, im, xr, xi);
         if (f32) [re, im] = [Math.fround(re), Math.fround(im)];
       });
       o[2 * r] = re;
       o[2 * r + 1] = im;
     });
+    fpReport("reduce");
     return keepdims ? reshape(out, a.shape.map((n, i) => (ax.includes(i) ? 1 : n))) : out;
   }
   loop1(kshape, kst, off, (p0, r) => {
-    // (from the first element, as NumPy's reduction: 1 only for none;
-    // initial= starts the product, as NumPy's)
-    let re = 1, im = 0, first = init === null;
-    if (init) [re, im] = f32 ? [Math.fround(init[0]), Math.fround(init[1])] : init;
+    // (from multiply's identity 1 + 0j, as NumPy's reduction of a ufunc with one (so (1 + 0j) (inf + 0j) is
+    // inf + nan j, with NumPy's 'invalid'), or from initial)
+    let [re, im] = init ? (f32 ? [Math.fround(init[0]), Math.fround(init[1])] : init) : [1, 0];
     loop1(rshape, rst, p0, (p) => {
       const [xr, xi] = val(p);
-      if (first) {
-        [re, im] = [xr, xi];
-        first = false;
-        return;
-      }
-      [re, im] = [re * xr - im * xi, re * xi + im * xr];
+      [re, im] = cmul(re, im, xr, xi);
       if (f32) [re, im] = [Math.fround(re), Math.fround(im)];
     });
     o[2 * r] = re;
     o[2 * r + 1] = im;
   });
+  fpReport("reduce");
   return keepdims ? reshape(out, a.shape.map((n, i) => (ax.includes(i) ? 1 : n))) : out;
 }
 function finish(r: NDArray, axis: any, keepdims: boolean): any {
@@ -3115,6 +3423,8 @@ function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray
     // complex: (re, im) pairs, at data[2p] and data[2p + 1]; the first is
     // copied, as NumPy does ((1 + 0j) * (inf + 1j) would be inf + nanj)
     const cin = a.dt.cplx, f32 = rt === D.complex64;
+    // (with the products' floating-point flags, NumPy's warnings "... encountered in accumulate": fpReport)
+    fpFlags = 0;
     loop2(t.shape.slice(0, -1), t.strides.slice(0, -1), t.offset, o.strides.slice(0, -1), o.offset, (p, q) => {
       let re = 0, im = 0;
       for (let i = 0; i < n; i++) {
@@ -3122,7 +3432,7 @@ function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray
         const s = p + i * st, xr0 = cin ? t.data[2 * s] : t.data[s], xi0 = cin ? t.data[2 * s + 1] : 0;
         const xr = f32 ? Math.fround(xr0) : xr0, xi = f32 ? Math.fround(xi0) : xi0;
         if (i === 0) [re, im] = [xr, xi];
-        else if (isProd) [re, im] = [re * xr - im * xi, re * xi + im * xr];
+        else if (isProd) [re, im] = cmul(re, im, xr, xi);
         else [re, im] = [re + xr, im + xi];
         if (f32) [re, im] = [Math.fround(re), Math.fround(im)];
         const d = q + i * ost;
@@ -3130,6 +3440,7 @@ function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray
         o.data[2 * d + 1] = im;
       }
     });
+    fpReport("accumulate");
     return out;
   }
   // (a complex operand in a real dtype was taken as its real parts above; never here)
@@ -5105,6 +5416,8 @@ newBuiltinModule("_numpy", (m) => {
   const opt = (x: any) => (x === undefined ? null : x);
   // (np.seterr's 'invalid' mode, for the casts' warning)
   fn("_set_invalid_mode", (mode: any) => ((invalidMode = String(mode)), null));
+  // (its 'divide' and 'over' modes, for the loops that keep floating-point flags: fpReport)
+  fn("_set_fp_modes", (divide: any, over: any) => ((divideMode = String(divide)), (overMode = String(over)), null));
   // (the name a cast's warning gives its operation; returns the one it replaces)
   fn("_cast_label", (name: any) => {
     const old = castLabel;
@@ -5610,7 +5923,8 @@ newBuiltinModule("_numpy", (m) => {
     const r = unary(op, x);
     return x instanceof NDArray ? r : r.ndim === 0 ? pyScalarOf(r.dt, r.data, 0) : r;
   });
-  fn("binary", (op: string, x: any, y: any) => {
+  // (scalar: a Python operator on NumPy scalars, whose warnings NumPy names "scalar multiply" ...)
+  fn("binary", (op: string, x: any, y: any, scalar: any = false) => {
     // (an object array: a comparison pair by pair by Python's operator; any other ufunc refused)
     if (isO(x)) return OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse();
     if (isO(y)) return OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse();
@@ -5621,7 +5935,8 @@ newBuiltinModule("_numpy", (m) => {
       if (y instanceof StrArray) return STR_CMP[op] ? strCompareOut(STR_FLIP[op], y, x, true) : strRefuse();
       const wa = pyScalar(x), wb = pyScalar(y);
       const spec = BIN[op];
-      if (wa && wb && wa.kind !== "c" && wb.kind !== "c" && spec && !spec.noBool) {
+      // (not a bitwise operation: binary() refuses its float loop, as NumPy has none)
+      if (wa && wb && wa.kind !== "c" && wb.kind !== "c" && spec && !spec.noBool && !op.startsWith("bitwise") && !op.endsWith("_shift")) {
         const A = { arr: { dt: wa.dt ?? scalarDtype(wa) } as NDArray, weak: wa.dt ? null : wa };
         const B = { arr: { dt: wb.dt ?? scalarDtype(wb) } as NDArray, weak: wb.dt ? null : wb };
         let ct = resultType(A, B);
@@ -5635,7 +5950,13 @@ newBuiltinModule("_numpy", (m) => {
         }
       }
     }
-    const r = binary(op, x, y);
+    fpScalar = !!scalar && !isArrayLike(x) && !isArrayLike(y);
+    let r: any;
+    try {
+      r = binary(op, x, y);
+    } finally {
+      fpScalar = false;
+    }
     return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null) => sum(asarray(a), opt(axis), !!keepdims, opt(dtype), !!first, opt(mask) === null ? null : asarray(mask)));

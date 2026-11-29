@@ -1,0 +1,210 @@
+# B74's elementwise special values, as NumPy 2.5.1 on Linux (glibc's complex functions): complex exp, sin, cos, sinh,
+# cosh, tan and tanh at every pair of +-0, +-1, +-inf and nan parts (C99 Annex G), with NumPy's floating-point
+# warnings; complex power at infinite and NaN parts (npy_cpow, glibc's cpow); complex prod from multiply's identity and
+# cumprod; float_power's complex loop; absolute's dtype= loop; shifts by negative and oversized counts; integer
+# reciprocal of 0; heaviside of NaN, its dtypes and scalars; integer scalars' bitwise operators.
+# (Each complex part printed by repr, so nan, inf and signed zeros show; warnings as category and text. The
+# elementwise complex multiply loop fuses on FMA hardware, which changes its flags where an operand has a NaN part:
+# those products are left out, as are float16 loops, which Sagebrush doesn't have.)
+import numpy as np, warnings
+
+inf, nan = float("inf"), float("nan")
+
+
+def fmt(r):
+    if isinstance(r, np.ndarray):
+        if r.dtype.kind == "c":
+            return "%s %s %s" % (r.dtype.name, r.shape, [(repr(complex(v).real), repr(complex(v).imag)) for v in r.ravel()])
+        return "%s %s %s" % (r.dtype.name, r.shape, r.tolist())
+    if isinstance(r, (complex, np.complexfloating)):
+        return "%s (%r, %r)" % (type(r).__name__, complex(r).real, complex(r).imag)
+    return "%s %r" % (type(r).__name__, r)
+
+
+def show(tag, f):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            r = fmt(f())
+        except Exception as e:
+            r = "!! %s %s" % (type(e).__name__, e)
+    print(tag, "|", r, [(x.category.__name__, str(x.message)) for x in w])
+
+
+parts = [0.0, -0.0, 1.0, -1.0, inf, -inf, nan]
+grid = [complex(a, b) for a in parts for b in parts]
+
+# complex functions: each value alone (a NumPy scalar), then all in one array
+for fn in ("exp", "sin", "cos", "sinh", "cosh", "tan", "tanh"):
+    f = getattr(np, fn)
+    for z in grid:
+        show("%s (%r, %r)" % (fn, z.real, z.imag), lambda: f(np.complex128(z)))
+    show("%s array" % fn, lambda: f(np.array(grid)))
+# (complex64: special values only; NumPy's single-precision functions round finite values otherwise)
+grid32 = [complex(a, b) for a in (0.0, -0.0, inf, -inf, nan) for b in (0.0, -0.0, inf, -inf, nan)]
+for fn in ("exp", "sin", "cos"):
+    show("%s complex64 array" % fn, lambda: getattr(np, fn)(np.array(grid32, np.complex64)))
+# (large arguments: glibc's scaling by e^709 and its overflow)
+show("exp large", lambda: np.exp(np.array([1000 + 1j, 710 + 0j, 1500 + 2j, 2200 + 0.5j, -1000 + 1j, 709.5 + 1j])))
+show("sin large", lambda: np.sin(np.array([1 + 1000j, 0.5 + 720j, 710j, 1 + 709.5j])))
+show("cos large", lambda: np.cos(np.array([1 + 1000j, 0.5 + 720j, 710j, 1 + 709.5j])))
+show("sinh large", lambda: np.sinh(np.array([1000 + 1j, 720 + 0.5j, 710 + 0j, -800 + 2j])))
+show("cosh large", lambda: np.cosh(np.array([1000 + 1j, 720 + 0.5j, 710 + 0j, -800 + 2j])))
+show("tanh large", lambda: np.tanh(np.array([400 + 1j, 800 + 0.5j, -360 + 2j])))
+show("tan large", lambda: np.tan(np.array([1 + 400j, 0.5 + 800j, 2 - 360j])))
+show("exp complex64 overflow", lambda: np.exp(np.array([100 + 1j, 88 + 0j], np.complex64)))
+# (the error modes)
+with np.errstate(invalid="ignore"):
+    show("errstate invalid=ignore exp", lambda: np.exp(np.complex128(complex(inf, -inf))))
+with np.errstate(invalid="raise"):
+    show("errstate invalid=raise exp", lambda: np.exp(np.complex128(complex(inf, -inf))))
+with np.errstate(over="raise"):
+    show("errstate over=raise exp", lambda: np.exp(np.array([1000 + 1j])))
+with np.errstate(over="ignore"):
+    show("errstate over=ignore exp", lambda: np.exp(np.array([1000 + 1j])))
+show("after the errstates", lambda: np.sin(np.complex128(complex(inf, -inf))))
+
+# complex power: npy_cpow's zero and integer cases, glibc's cpow (cexp(b clog(a))) for the others
+bparts = [0.0, -0.0, 1.0, -1.0, 2.0, inf, -inf, nan]
+for z in [complex(a, b) for a in bparts for b in bparts]:
+    for e in [complex(a, b) for a in (0.0, 1.0, -1.0, 2.0, 3.0, 0.5, inf, -inf, nan) for b in (0.0, -0.0, 1.0, inf, -inf, nan)]:
+        show("power (%r, %r) (%r, %r)" % (z.real, z.imag, e.real, e.imag), lambda: np.power(np.complex128(z), np.complex128(e)))
+show("power 2+1j 1+infj", lambda: np.power(np.complex128(2 + 1j), np.complex128(complex(1, inf))))
+show("power array", lambda: np.array([2 + 1j, 0.5 + 0.1j, 1 + 0j]) ** np.array([complex(inf, 0), complex(-inf, 0), complex(nan, 0)]))
+show("power finite", lambda: np.power(np.array([1 + 1j, 1.5 + 0.2j, 0.7 + 0.7j, -1 + 1j, 3 - 4j]), np.array([1j, 2 + 1j, 0.5, -1j, 0.25 + 0.5j])))
+show("power huge exponent", lambda: np.power(np.array([2 + 1j, 0.5 + 0.1j, 1 + 0j]), 1e300 + 0j))
+
+# complex prod: from multiply's identity 1 + 0j, so (1 + 0j) (inf + 0j) is inf + nan j; cumprod from the first
+special = [complex(inf, 0), complex(0, inf), complex(inf, inf), complex(-inf, 0), complex(nan, 0), complex(1, nan),
+           complex(inf, nan), 0j, complex(-0.0, -0.0), 2 + 3j, complex(-inf, -inf), complex(0, -inf)]
+for v in special:
+    show("prod (%r, %r)" % (v.real, v.imag), lambda: np.prod(np.array([v])))
+    show("prod list (%r, %r)" % (v.real, v.imag), lambda: np.prod([v]))
+    show("multiply.reduce (%r, %r)" % (v.real, v.imag), lambda: np.multiply.reduce(np.array([v])))
+    show("prod complex64 (%r, %r)" % (v.real, v.imag), lambda: np.prod(np.array([v], np.complex64)))
+    show("cumprod (%r, %r)" % (v.real, v.imag), lambda: np.cumprod(np.array([v])))
+    for u in special[:4]:
+        show("prod (%r, %r) (%r, %r)" % (v.real, v.imag, u.real, u.imag), lambda: np.prod(np.array([v, u])))
+        if v == v and u == u:
+            show("cumprod (%r, %r) (%r, %r)" % (v.real, v.imag, u.real, u.imag), lambda: np.cumprod(np.array([v, u])))
+M = np.array([[complex(inf, 0), 1], [2, complex(0, inf)]])
+show("prod axis 0", lambda: np.prod(M, axis=0))
+show("prod axis 1", lambda: np.prod(M, axis=1))
+show("cumprod axis 1", lambda: np.cumprod(M, axis=1))
+show("cumprod axis 0", lambda: np.cumprod(M, axis=0))
+show("prod initial", lambda: np.prod(np.array([complex(inf, 0)]), initial=2))
+show("prod where", lambda: np.prod(np.array([complex(inf, 0), 2]), where=[True, False]))
+show("prod empty", lambda: np.prod(np.array([], complex)))
+show("prod long", lambda: np.prod(np.array([complex(inf, 0)] * 20)))
+show("nanprod", lambda: np.nanprod(np.array([complex(inf, 0)])))
+show("prod finite", lambda: np.prod(np.array([1 + 2j, 3 - 1j, 0.5 + 0.25j, -2 + 1j])))
+with np.errstate(all="ignore"):
+    show("prod errstate ignore", lambda: np.prod([complex(inf, 0)]))
+show("scalar multiply", lambda: np.complex128(complex(inf, 0)) * np.complex128(1))
+show("scalar multiply 1j", lambda: np.complex128(complex(inf, 0)) * 1j)
+show("multiply", lambda: np.array([complex(inf, 0)]) * (1 + 0j))
+for z in grid:
+    for d in (0j, 1 + 0j, 2j, complex(inf, 0), complex(nan, 0)):
+        show("divide (%r, %r) (%r, %r)" % (z.real, z.imag, d.real, d.imag), lambda: np.divide(np.array([z]), np.array([d])))
+    show("reciprocal (%r, %r)" % (z.real, z.imag), lambda: np.reciprocal(np.array([z])))
+
+# float_power: NumPy's loops are float64 and complex128
+show("float_power complex array", lambda: np.float_power(np.array([1 + 2j]), 2))
+show("float_power complex", lambda: np.float_power(1 + 2j, 2))
+show("float_power complex64", lambda: np.float_power(np.complex64(1 + 2j), 2))
+show("float_power complex exponent", lambda: np.float_power(2, 1j))
+show("float_power int8", lambda: np.float_power(np.array([2], np.int8), np.array([3], np.int8)))
+show("float_power float32", lambda: np.float_power(np.float32(2), 3))
+show("float_power complex 0.5", lambda: np.float_power(np.array([1 + 2j]), np.array([0.5])))
+show("float_power ints", lambda: np.float_power(2, 3))
+show("float_power list", lambda: np.float_power([2, 3], -1))
+show("float_power complex 3", lambda: np.float_power(np.array([1 + 2j]), 3))
+show("float_power bool", lambda: np.float_power(True, 2))
+
+# absolute: dtype= names the output of its complex loops (complex64 to float32, complex128 to float64)
+for x, d, cast in ((np.complex64(1 + 2j), "float32", "unsafe"), (np.complex64(1 + 2j), "float64", "unsafe"),
+                   (np.complex128(1 + 2j), "float32", "unsafe"), (np.complex128(1 + 2j), "float64", "same_kind"),
+                   (np.array([3 + 4j], np.complex64), "float32", "same_kind"), (np.array([3 + 4j]), "float32", "same_kind"),
+                   (np.array([3 + 4j]), "complex128", "same_kind"), (np.array([3 + 4j], np.complex64), "float64", "same_kind"),
+                   (np.array([3 + 4j], np.complex64), "complex64", "same_kind"), (np.array([3 + 4j], np.complex64), "float64", "unsafe"),
+                   (np.array([-3.0]), "float32", "same_kind"), (np.array([-3.0]), "float32", "unsafe"), (3 + 4j, "float32", "same_kind"),
+                   (np.array([3 + 4j]), "int64", "unsafe"), (np.array([3 + 4j]), "float32", "unsafe")):
+    show("absolute %r dtype=%s casting=%s" % (x, d, cast), lambda: np.absolute(x, dtype=d, casting=cast))
+show("absolute out float32", lambda: np.absolute(np.array([3 + 4j]), out=np.zeros(1, np.float32), casting="unsafe"))
+
+# shifts: a count not below the bit width as an unsigned number (a negative one too) shifts everything out
+for t in ("int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"):
+    T = np.dtype(t).type
+    bits = np.dtype(t).itemsize * 8
+    xs = [0, 1, 3, -7, -1, 100] if t[0] == "i" else [0, 1, 3, 100, 255]
+    ss = [0, 1, 2, bits - 1, bits, bits + 1, 63, 64, 65, 100] + ([-1, -2, -64] if t[0] == "i" else [])
+    for f in ("left_shift", "right_shift"):
+        F = getattr(np, f)
+        for x in xs:
+            print(f, t, x, "scalars", [repr(F(T(x), T(s))) for s in ss])
+            print(f, t, x, "arrays", F(np.array([x] * len(ss), dtype=t), np.array(ss, dtype=t)).tolist())
+            print(f, t, x, "operator", [repr(T(x) << T(s) if f == "left_shift" else T(x) >> T(s)) for s in ss])
+show("left_shift int8 -7 -1", lambda: np.left_shift(np.int8(-7), -1))
+show("left_shift python", lambda: np.left_shift(1, 64))
+show("right_shift python", lambda: np.right_shift(-1, 64))
+show("right_shift negative count", lambda: np.right_shift(5, -1))
+show("array << 9", lambda: np.array([1], np.int8) << 9)
+show("array >> 9", lambda: np.array([-100], np.int8) >> 9)
+show("uint8 << int8", lambda: np.left_shift(np.array([1], np.uint8), np.array([9], np.int8)))
+show("int8 >> uint8", lambda: np.right_shift(np.array([-128], np.int8), np.array([200], np.uint8)))
+show("int64 << uint64", lambda: np.left_shift(np.int64(5), np.uint64(2)))
+
+# integer scalars' bitwise operators: the ufunc in their dtype
+for tag, f in (("int8 &", lambda: np.int8(-100) & np.int8(2)), ("int8 |", lambda: np.int8(-100) | np.int8(3)),
+               ("int8 ^", lambda: np.int8(-100) ^ 5), ("int8 << 2", lambda: np.int8(-100) << 2),
+               ("uint8 << uint8", lambda: np.uint8(3) << np.uint8(7)), ("3 << uint8", lambda: 3 << np.uint8(7)),
+               ("int16 << int16", lambda: np.int16(3) << np.int16(17)), ("~int8", lambda: ~np.int8(5)),
+               ("~uint8", lambda: ~np.uint8(5)), ("5 & int16", lambda: 5 & np.int16(3)),
+               ("int8 & int16 array", lambda: np.int8(3) & np.array([1, 2], np.int16)), ("int32 ^ True", lambda: np.int32(7) ^ True),
+               ("uint8 | int8", lambda: np.uint8(200) | np.int8(1)), ("int8 & 1.5", lambda: np.int8(1) & 1.5),
+               ("int8 & 300", lambda: np.int8(3) & 300), ("int64 & int64 past 2**53", lambda: np.int64(2**60 + 1) & np.int64(3)),
+               ("int64 | int past 2**53", lambda: np.int64(2**60 + 1) | 6), ("uint64 ^", lambda: np.uint64(2**64 - 1) ^ np.uint64(1)),
+               ("uint64 >>", lambda: np.uint64(2**64 - 1) >> np.uint64(60)), ("int64 >> 62", lambda: np.int64(-2**63) >> 62),
+               ("int64 << 63", lambda: np.int64(1) << 63), ("~int64 past 2**53", lambda: ~np.int64(2**60 + 1)),
+               ("~uint64 past 2**53", lambda: ~np.uint64(2**63 + 5)), ("uint64 << 3", lambda: np.uint64(2**63 + 5) << 3),
+               ("int64 >> 70", lambda: np.int64(-2**62 - 3) >> 70), ("bitwise_and float", lambda: np.bitwise_and(np.int8(1), 1.5))):
+    show(tag, f)
+
+# integer reciprocal: 1.0 / x converted to the type, 1 / 0's warnings (divide by zero, then invalid for the cast)
+for t in ("int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"):
+    T = np.dtype(t).type
+    for v in (0, 1, -1, 2, -2, 3, 127):
+        if t[0] == "u" and v < 0:
+            continue
+        show("reciprocal %s %d" % (t, v), lambda: np.reciprocal(T(v)))
+    show("reciprocal %s array" % t, lambda: np.reciprocal(np.array([0, 1, 2, 0], dtype=t)))
+show("reciprocal bool array", lambda: np.reciprocal(np.array([True, False])))
+show("reciprocal python 0", lambda: np.reciprocal(0))
+with np.errstate(divide="ignore"):
+    show("reciprocal divide=ignore", lambda: np.reciprocal(np.int32(0)))
+with np.errstate(invalid="ignore"):
+    show("reciprocal invalid=ignore", lambda: np.reciprocal(np.int32(0)))
+with np.errstate(all="raise"):
+    show("reciprocal all=raise", lambda: np.reciprocal(np.int32(0)))
+with np.errstate(invalid="raise"):
+    show("reciprocal invalid=raise", lambda: np.reciprocal(np.int32(0)))
+
+# heaviside: NaN for NaN, 0 below zero, x2 at zero, 1 above; a ufunc (float32 and float64 loops here)
+for x in (nan, -inf, -1.0, -0.0, 0.0, 1.0, inf):
+    for y in (nan, 0.5, 2.0, -0.0, inf):
+        show("heaviside %r %r" % (x, y), lambda: np.heaviside(x, y))
+show("heaviside array", lambda: np.heaviside(np.array([nan, -1, 0, 2]), 0.5))
+show("heaviside int64", lambda: np.heaviside(np.array([-1, 0, 2]), 1))
+show("heaviside int64 arrays", lambda: np.heaviside(np.array([-1, 0, 2]), np.array([3, 4, 5])))
+show("heaviside int16", lambda: np.heaviside(np.array([-1, 0, 2], np.int16), np.int16(7)))
+show("heaviside float32", lambda: np.heaviside(np.array([nan, -1, 0, 2], np.float32), np.float32(0.5)))
+show("heaviside float32 python float", lambda: np.heaviside(np.array([nan, -1, 0, 2], np.float32), 0.5))
+show("heaviside float32 float64", lambda: np.heaviside(np.array([0], np.float32), np.float64(0.5)))
+show("heaviside python ints", lambda: np.heaviside(0, 3))
+show("heaviside complex", lambda: np.heaviside(1j, 3))
+show("heaviside list", lambda: np.heaviside([-1, 0, nan], [2, 2, 2]))
+show("heaviside float64 scalar", lambda: np.heaviside(np.float64(nan), 2.0))
+show("heaviside out", lambda: np.heaviside(np.array([0.0, 1.0]), 0.5, out=np.zeros(2)))
+show("heaviside dtype", lambda: np.heaviside(np.array([0.0, 1.0]), 0.5, dtype=np.float32))
+show("heaviside where", lambda: np.heaviside(np.array([0.0, 1.0, -1.0]), 0.5, where=np.array([True, False, True]), out=np.full(3, 9.0)))
+show("heaviside type", lambda: (np.heaviside.__name__, type(np.heaviside).__name__, np.heaviside.nin))
