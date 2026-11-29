@@ -3631,7 +3631,9 @@ def EllipticCurve(x, y=None):
         # EllipticCurve(R, [a1, ...]): over QQ/ZZ below, over GF(p)/Zmod(p) in _sage_ec_ff
         from _sage_poly import QQ, ZZ
         if x is QQ or x is ZZ:
-            x, y = y, None
+            # (the field given: a real coefficient is QQ's, as QQ(RR(0.5)) is 1/2)
+            from _sage_lang import RealNumber
+            x, y = [QQ(t) if isinstance(t, RealNumber) else t for t in y], None
         elif _is_RR(x):
             import _sage_ec_rr
             return _sage_ec_rr.elliptic_curve(y)
@@ -3648,16 +3650,21 @@ def EllipticCurve(x, y=None):
                 import _sage_ec_ff
                 return _sage_ec_ff.elliptic_curve(t.parent(), x)
         # a real coefficient: the curve over its field, as Sage infers it
-        # (RR when any coefficient is in RR, the field the others coerce to)
+        # (RR when any coefficient is in RR, the field the others coerce to;
+        # a complex one makes it a curve over CC, not available yet)
         import _sage_lang
+        for t in x:
+            if isinstance(t, complex) or type(t).__name__ == "ComplexNumberMP":
+                P = t.parent() if hasattr(t, "parent") else "Complex Field with 53 bits of precision"
+                raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (P,))
         if any(isinstance(t, _sage_lang.RealNumber) for t in x):
             import _sage_ec_rr
             return _sage_ec_rr.elliptic_curve(x)
         for t in x:
             if type(t) is float:
                 raise TypeError("R (=<class 'float'>) must be a commutative ring")
-            if isinstance(t, (float, complex)) or type(t).__name__ in ("RealNumberMP", "_RealLiteralMP"):
-                P = t.parent() if hasattr(t, "parent") else "Complex Field with 53 bits of precision"
+            if isinstance(t, float) or type(t).__name__ in ("RealNumberMP", "_RealLiteralMP"):
+                P = t.parent()
                 raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (P,))
     if isinstance(x, str):
         lab = x.strip()

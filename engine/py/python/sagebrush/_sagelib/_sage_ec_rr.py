@@ -251,12 +251,19 @@ class EllipticCurve_real_field:
             Traceback (most recent call last):
             ...
             TypeError: Unable to construct a point with x in Finite Field of size 5 over Real Field with 53 bits of precision
+            sage: E.lift_x(CC(2))  # sagebrush only (Sage: a point over CC)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet
         """
         import _sage_ff
         if isinstance(x, str):
             raise AttributeError("'str' object has no attribute 'parent'")
         if isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)):
             raise TypeError("Unable to construct a point with x in %s over %s" % (x.parent(), _RR_NAME))
+        if isinstance(x, complex) or type(x).__name__ == "ComplexNumberMP":
+            # (Sage: the points over CC, on the curve extended to CC)
+            raise NotImplementedError("elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet")
         R = _RR()
         x = R(x)
         a1, a2, a3, a4, a6 = self._a
@@ -478,7 +485,11 @@ def _multiplier(n):
             return int(n)
         name = "sage.rings.rational.Rational"
     elif isinstance(n, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)):
-        return int(n.lift())
+        # (a residue, or an element of a prime field: its lift; an element
+        # of a field of q = p^k elements has none)
+        if hasattr(n, "lift"):
+            return int(n.lift())
+        name = "sage.rings.finite_rings.element_givaro.FiniteField_givaroElement"
     elif isinstance(n, (str, list, tuple)):
         raise TypeError("'<' not supported between instances of '%s' and 'int'" % type(n).__name__)
     elif isinstance(n, _sage_lang._RealLiteral):
