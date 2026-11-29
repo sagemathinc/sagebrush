@@ -57,37 +57,22 @@ print(json.dumps(out))
   assert.equal(cases.length, 48);
 });
 
-test("scipy.stats.binom.ppf at an exact cdf value is the least k with cdf(k) >= q, by exact arithmetic (isf too, SciPy's ppf(1 - q)), and a computed cdf's own quantile is its k (SciPy 1.18 is wrong in 38 + 33 of these)", () => {
+test("scipy.stats.binom.ppf is the least k with the exact cdf(k) >= q, the literal q, by exact arithmetic near a boundary (isf too, SciPy's ppf(1 - q); SciPy 1.18 is wrong in 38 + 33 of the ties)", () => {
   // (p = 1/2: each cdf(k) for n <= 40 is a sum of binomial coefficients over 2^n, exact as a double, and so is
   // 1 - cdf(k), the sf; its quantile is k; with the medians of odd n to 201, where cdf((n - 1) / 2) = 1/2
-  // exactly.  The round trip: ppf(cdf(k)) with the computed cdf, which may be a few ulps off the exact one, over
-  // n to 2000.  And literal q beside exact cdf values, where only a q equal to a computed cdf value may give
-  // the computed answer (P(X <= 2) for n = 4, p = 7/8 is 323/4096, and the next double up gives 3).  isf(sf(k))
-  // is not yet a round trip: 1 - sf(k) is not the computed cdf(k) to the last bit, #2533)
+  // exactly.  And literal q beside exact cdf values: the double nearest each and its two neighbours, for dyadic
+  // and other p.  P(X <= 2) for n = 4, p = 7/8 is 323/4096: the next doubles up give 3, though the computed cdf(2)
+  // rounds above them.  So ppf(cdf(k)) may be k + 1 while the computed cdf is a few ulps off, #2533)
   const got = py(`
 import math
+from fractions import Fraction
 import scipy.stats as st
 B = st.binom
 ties = [(sum(math.comb(n, j) for j in range(k + 1)) / 2 ** n, n, k) for n in range(2, 41) for k in range(n)]
 med = [(0.5, n, (n - 1) // 2) for n in range(3, 202, 2)]
 bad = [("ppf", q, n, k) for q, n, k in ties + med if float(B.ppf(q, n, 0.5)) != k]
 bad += [("isf", q, n, k) for q, n, k in ties if float(B.isf(1 - q, n, 0.5)) != k]
-rt = 0
-for n in (5, 50, 200, 1000, 2000):
-    for p in (0.5, 0.3, 0.01, 0.5 + 2 ** -40, 1 / 3):
-        mu, sd = n * p, math.sqrt(n * p * (1 - p))
-        for k in sorted({min(n - 1, max(0, int(mu + z * sd))) for z in (-3, -1, 0, 1, 3)}):
-            c = float(B.cdf(k, n, p))
-            if 0 < c < 1:
-                rt += 1
-                if float(B.ppf(c, n, p)) != k:
-                    bad.append(("round trip", n, p, k))
-# (literal probabilities beside an exact cdf value: the double nearest it and its two neighbours, the least k
-# with the exact cdf(k) >= q, for dyadic and other p; a q that is a computed cdf value itself is the round trip,
-# the one place the computed cdf decides)
-from fractions import Fraction
 adj = 0
-own = lambda q, n, p: any(q == float(B.cdf(j, n, p)) for j in range(n + 1))
 for p in (0.5, 0.875, 0.25, 0.3, 0.123):
     P = Fraction(p)
     for n in (2, 4, 7, 16, 40):
@@ -101,13 +86,13 @@ for p in (0.5, 0.875, 0.25, 0.3, 0.123):
                 if 0 < q < 1:
                     adj += 1
                     want = next(j for j in range(n + 1) if C[j] >= Fraction(q))
-                    if float(B.ppf(q, n, p)) != want and not own(q, n, p):
+                    if float(B.ppf(q, n, p)) != want:
                         bad.append(("adjacent", q, n, p, want))
-bad += [] if float(B.ppf(0.07885742187500001, 4, 0.875)) == 3 else [("323/4096 + ulp", 4, 0.875)]
-print(len(ties) + len(med), rt, adj, bad)
+bad += [("323/4096 above", q) for q in (0.07885742187500001, 0.07885742187500007) if float(B.ppf(q, 4, 0.875)) != 3]
+print(len(ties) + len(med), adj, bad)
 `);
-  assert.match(got, /^919 \d+ \d+ \[\]\n$/);
-  assert.ok(Number(got.split(" ")[1]) >= 90, got);
+  assert.match(got, /^919 \d+ \[\]\n$/);
+  assert.ok(Number(got.split(" ")[1]) >= 500, got);
 });
 
 test("scipy.stats: what Sagebrush doesn't compute raises NotImplementedError, never a guess", () => {

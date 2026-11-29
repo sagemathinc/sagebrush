@@ -864,7 +864,9 @@ class binom_gen(rv_discrete):
     I_p(k + 1, n - k), each computed directly (betaincc and betainc of p);
     the quantile by a search from the normal approximation, the least k with
     cdf(k) >= q, the exact cdf deciding where the computed one is within its
-    error of q (n <= 2000), except that q equal to the computed cdf(k) gives k"""
+    error of q (n <= 2000). The cdf is a few ulps from the exact value, so
+    ppf(cdf(k)) is not always k: where the computed cdf(k) is above the exact
+    one, the least k with the exact cdf(k) >= q is k + 1 (#2533)"""
     name = "binom"
     shapes = ("n", "p")
 
@@ -902,9 +904,9 @@ class binom_gen(rv_discrete):
                 c = float((self._sf if upper else self._cdf)(np.asarray(k), np.asarray(ni), np.asarray(pi_)))
                 # (within the computed cdf's error of q, the exact cdf decides: P(X <= 1) for n = 3, p = 1/2 is
                 # exactly 1/2, which a cdf rounded below 1/2 would step past, and P(X <= 2) for n = 4, p = 7/8 is
-                # 323/4096, below the next double, which a cdf rounded above it would stop at. A q that is this
-                # computed cdf(k) itself, bit for bit, gives k: the round trip ppf(cdf(k)) == k)
-                if abs(c - qi) <= 1e-9 * qi and c != qi and ni == int(ni) and ni <= _BINOM_EXACT_N:
+                # 323/4096, below the next double, which a cdf rounded above it would stop at. So q = cdf(k) as
+                # computed here may give k + 1 while that cdf is a few ulps above the exact one, #2533)
+                if abs(c - qi) <= 1e-9 * qi and ni == int(ni) and ni <= _BINOM_EXACT_N:
                     d = _binom_cdf_cmp(int(k), int(ni), pi_, qi, upper)
                     return d <= 0 if upper else d >= 0
                 return c <= qi if upper else c >= qi

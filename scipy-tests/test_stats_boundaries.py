@@ -68,5 +68,3 @@ out("binom.isf(.5, 3, .5)", lambda: st.binom.isf(0.5, 3, 0.5))
 out("binom.ppf grid", lambda: st.binom.ppf([0.001, 0.1, 0.5, 0.9, 0.999], [[10], [50], [200], [1000]], [[0.3], [0.77], [0.01], [0.4]]))
 out("binom.isf grid", lambda: st.binom.isf([0.001, 0.1, 0.5, 0.9, 0.999], [[10], [50], [200], [1000]], [[0.3], [0.77], [0.01], [0.4]]))
 out("binom.isf edges", lambda: st.binom.isf([0.0, 1.0, 1.5, -0.1], 5, 0.5))
-for n, p, k in ((5, 0.5, 1), (50, 0.3, 15), (200, 0.01, 2), (1000, 0.4, 400)):
-    out("binom.ppf(cdf(%d)), n %d, p %r" % (k, n, p), lambda: st.binom.ppf(st.binom.cdf(k, n, p), n, p))
