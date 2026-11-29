@@ -141,3 +141,6 @@ order(3:1, method = c(x = "auto", y = "shell", z = "radix"))
 m <- c("auto", "shell", "radix"); names(m) <- c("", "", ""); order(3:1, method = m)
 #-- order-method-named-scalar
 order(3:1, method = c(x = "a"))
+#-- kernel-plan-pins
+unique(c(0, -0, NA, NaN, NA, NaN)); match(c(-0, NaN, NA), c(NA, 0, NaN)); order(c(2, 1, 2, 1), decreasing = TRUE); order(c(0, -0, NA, NaN, 1)); order(c(0, -0, NA, NaN, 1), na.last = FALSE)
+cumsum(c(1, NaN, 2, NA, 3)); sum(c(2147483647L, 1L)); typeof(sum(c(2147483647L, 1L))); mean(c(NaN, NA)); mean(c(NA, NaN))
