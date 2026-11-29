@@ -547,8 +547,17 @@ def _f_logpdf(z, n, m, old):
         lu = _math.log(u)
         w, c = (u / (1 + u), 1 / (1 + u)) if u <= 1 else (1 / (1 + 1 / u), (1 / u) / (1 + 1 / u))
     else:
-        lu = _math.log(n) - _math.log(m) + _math.log(z)
-        u = _math.exp(lu) if lu < 709 else _INF
+        # (u = n z/m by whichever order keeps it a normal double, n z/m or n (z/m), so that log u keeps its digits;
+        # else from the logs)
+        exact_u = True
+        for u in (n * z / m, n * (z / m), _NAN):
+            if _TINY <= u < _INF:
+                lu = _math.log(u)
+                break
+        else:
+            exact_u = False
+            lu = _math.log(n) - _math.log(m) + _math.log(z)
+            u = _math.exp(lu) if lu < 709 else _INF
         w = c = None
     if a >= 15 and b >= 15 and w is not None:
         x0, y0 = a / (a + b), b / (a + b)
@@ -561,15 +570,30 @@ def _f_logpdf(z, n, m, old):
             return old
         # (n/m or u out of the normal doubles, where SciPy's formula takes log 0: the same formula from logs, and
         # (n + m)/2 log1p(u) as (n + m)/2 u from its log where u is that small)
-        big = _math.exp(_math.log(a + b) + lu) if u < 1e-300 else (a + b) * _math.log1p(u)
+        if u >= 1e-300:
+            big = (a + b) * _math.log1p(u)
+        elif _TINY <= n * z < _INF and n / m < _INF:
+            # ((n + m)/2 u = (n z)(1 + n/m)/2, its parts doubles)
+            big = 0.5 * (n * z) * (1 + n / m)
+        else:
+            big = _math.exp(_math.log(a + b) + lu)
         if b >= 15 and b >= 100 * a:
-            # (m/2 far above n/2: a log(n/m) - log B(a, b) by Stirling's series for log Gamma(a + b) - log Gamma(b),
-            # their a log b's cancelled analytically: a log a - log Gamma(a) - a + (a + b - 1/2) log1p(a/b)
-            # - mu(b) + mu(a + b))
+            # (m/2 far above n/2: a log(n/m) - log B(a, b) = a log a - log Gamma(a) + D, D = log Gamma(a + b)
+            # - log Gamma(b) - a log b, by Stirling's series with its large terms cancelled analytically:
+            # D = (a - 1/2) log1p(t) + a g(t) - (mu(b) - mu(a + b)), t = a/b, g(t) = (log1p(t) - t)/t, so that no
+            # term of a's size cancels (F(2, m) is -(m/2 + 1) log1p(2x/m) to its last bit at x = 5e-324))
             import _special
             mu = _special._stirling_mu
-            return (a * _math.log(a) - _math.lgamma(a) - a + (a + b - 0.5) * _math.log1p(a / b) - mu(b) + mu(a + b)
-                    + (a - 1) * _math.log(z) - big)
+            t = a / b
+            g = _special._log1pmx(t) / t if t > 1e-4 else t * (-1 / 2 + t * (1 / 3 + t * (-1 / 4 + t * (1 / 5 - t / 6))))
+            dmu = mu(b) - mu(a + b) if b < 1e10 else t / (12 * (a + b))
+            d = (a - 0.5) * _math.log1p(t) + a * g - dmu
+            head = (a * _math.log(a) - _math.lgamma(a) if a < 15
+                    else 0.5 * _math.log(a) - 0.5 * _math.log(2 * _math.pi) + a - mu(a))
+            return head + d + (a - 1) * _math.log(z) - big
+        if exact_u:
+            # (a log(n/m) + (a - 1) log z as a log u - log z, u a double: no a log z to cancel)
+            return a * lu - _math.log(z) - big - _special_betaln(a, b)
         return a * (_math.log(n) - _math.log(m)) + (a - 1) * _math.log(z) - big - _special_betaln(a, b)
     r = 1 / u if u < _INF else _math.exp(-lu)
     return -(a + b) * _math.log1p(r) - b * lu - _special_betaln(a, b) - _math.log(z)

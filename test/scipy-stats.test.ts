@@ -146,6 +146,14 @@ test("scipy.special.rgamma, the gamma and beta quantiles at subnormal probabilit
     ["st.f.pdf(1e-05, 2.0, 1e+305)", "0.9999900000499998", "4e-15"],
     ["st.f.logpdf(0.5, 40.0, 1e+308)", "-2.5950351467586352", "1.04e-14"],
     ["st.f.pdf(0.5, 40.0, 1e+308)", "0.07464325255995038", "7.75e-16"],
+    ["st.f.logpdf(5e-324, 1e+300, 1e-20)", "-3.8066680534611196e+300", "1.52e+286"],
+    ["st.f.pdf(5e-324, 1e+300, 1e-20)", "0.0", "0"],
+    ["st.f.logpdf(0.5, 1e+308, 1e-10)", "-23.02585093116289", "9.21e-14"],
+    ["st.f.pdf(0.5, 1e+308, 1e-10)", "9.999999987775682e-11", "9.21e-24"],
+    // (F(2, m)'s log density is -(m/2 + 1) log1p(2x/m): within 16 ulps of it, not the absolute floor)
+    ["st.f.logpdf(5e-324, 2.0, 1e+308)", "-5e-324", "7.91e-323"],
+    ["st.f.logpdf(5e-324, 2.0, 1e+175)", "-5e-324", "7.91e-323"],
+    ["st.f.logpdf(1e-300, 2.0, 1e+308)", "-1e-300", "2.65e-315"],
   ];
   const got: string[] = JSON.parse(py(`
 import json
@@ -160,5 +168,5 @@ print(json.dumps([repr(float(eval(c))) for c in ${JSON.stringify(cases.map((c) =
     if (!(Number.isFinite(t) && t !== 0 ? Math.abs(v - t) <= Number(bound) : v === t)) bad.push(`${expr}: ${got[i]} vs mpmath ${truth}`);
   });
   assert.deepEqual(bad, []);
-  assert.equal(cases.length, 40);
+  assert.equal(cases.length, 47);
 });
