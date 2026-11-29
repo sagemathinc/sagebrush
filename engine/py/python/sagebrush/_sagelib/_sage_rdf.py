@@ -1486,15 +1486,52 @@ def _scaled_array(rows, R):
     return np.array([[complex(x * sc) if cx else float(x * sc) for x in r] for r in rows]), e
 
 
-def _wide(rows):
-    """Whether the nonzero entries' sizes span more than 2^500: then LAPACK
-    in doubles, on the matrix scaled by a power of 2, would lose the small
-    ones to underflow (Sage's PARI works in the field's exponent range), and
-    the exact characteristic polynomial answers instead (_exact_spectrum)."""
+def _exponents(rows, cx):
+    """(wide, E) from 64-bit approximations of the entries, before any exact
+    work: whether the nonzero entries' sizes span more than 2^500 (then
+    LAPACK in doubles, on the matrix scaled by a power of 2, would lose the
+    small ones to underflow, and the exact route answers: Sage's PARI works
+    in the field's exponent range), and the largest |binary exponent| of an
+    entry (of a real or imaginary part over a complex field), which bounds
+    the entries' exact sizes (_bit_bound)."""
     R64 = _sa().RealField(64)
-    sizes = [R64(abs(x)) for r in rows for x in r if x]
-    sizes = [t for t in sizes if t == t and t != t * 2]
-    return bool(sizes) and min(sizes) < max(sizes) * R64(2) ** -500
+    sizes = []
+    for r in rows:
+        for x in r:
+            for t in ((x.real(), x.imag()) if cx else (x,)):
+                if t:
+                    a = R64(abs(t))
+                    if a == a and a != a * 2:
+                        sizes.append(a)
+    if not sizes:
+        return False, 0
+    big, small = max(sizes), min(sizes)
+    return small < big * R64(2) ** -500, max(abs(int(t.log2().floor())) for t in (big, small))
+
+
+def _bit_bound(R, E):
+    """An upper bound on the bits of the numerator and denominator of an
+    entry's exact value, for entries of R's precision and binary exponents
+    at most E in size."""
+    return int(R.precision()) + E + 2
+
+
+# a call's fixed work (conversions, the polynomials' setup), in the units of _spectrum_work
+_CALL_WORK = 10 ** 5
+# Laguerre's iterations per root at most (cubically convergent on a squarefree factor)
+_LAGUERRE_STEPS = 50
+
+
+def _spectrum_work(n, b):
+    """An upper bound on the work of _exact_spectrum for n rows of entries of
+    at most b bits (bench/sage-charpoly-work measures it): Berkowitz's n^4
+    operations on numbers of at most n b bits, and Laguerre's iterations,
+    each n operations at a precision of at most 128 + 2 n b bits (twice
+    the coefficients' range), for each of the n roots; in words of 64 bits;
+    and a call's fixed work."""
+    w = 1 + n * b // 64
+    p = 1 + (128 + 2 * n * b) // 64
+    return _CALL_WORK + n ** 4 * w + _LAGUERRE_STEPS * n * n * p * p
 
 
 class _G(object):
@@ -1543,24 +1580,22 @@ def _exact(x, cx):
     return _G(q(x.real()), q(x.imag())) if cx else q(x)
 
 
-def _bits(rows, cx):
-    """The largest numerator or denominator size, in bits, of rows' exact entries."""
-    b = 1
-    for r in rows:
-        for t in r:
-            for f in ((t.re, t.im) if cx else (t,)):
-                b = max(b, f.numerator.bit_length(), f.denominator.bit_length())
-    return b
+def _yun_work(n, b):
+    """An upper bound on the work of Yun's squarefree decomposition of the
+    exact characteristic polynomial for n rows of entries of at most b
+    bits: about n^2 steps on rationals of at most n^2 b bits, each
+    quadratic in their words (their gcds), in the units of _spectrum_work."""
+    w = 1 + n * n * b // 64
+    return n * n * w * w
 
 
-def _spectrum_admit(n, bits, what):
-    """The work of the exact route for n rows of entries of `bits` bits: n^4
-    operations on numbers of about n bits/64 words (Berkowitz's
-    characteristic polynomial), measured at 6 to 14 us each in the CLI,
-    charged against the limit matrix.charpoly_work (unlimited by default)."""
+def _spectrum_admit(work, what):
+    """Charge the exact route's work (in the units of _spectrum_work,
+    _square_work and _yun_work: at most 1.5 us each in the CLI, measured by
+    bench/sage-charpoly-work) against the limit matrix.charpoly_work
+    (unlimited by default), before any of it."""
     import _limits
     limit = _limits.finalize()["matrix.charpoly_work"]
-    work = n ** 4 * (1 + n * bits // 64)
     if work > limit:
         raise NotImplementedError("%s is beyond the limit matrix.charpoly_work (estimated work %d > %d)" % (what, work, limit))
 
@@ -1579,6 +1614,89 @@ def _charpoly_exact(A):
             v = [sum((A[i][j] * v[j] for j in range(r)), zero) for i in range(r)]
         vect = [sum((Q[t - j] * vect[j] for j in range(min(t, r) + 1)), zero) for t in range(r + 2)]
     return vect[::-1]
+
+
+class _GI(object):
+    """An exact Gaussian integer re + im*i, for _charpoly_dyadic."""
+    __slots__ = ("re", "im")
+
+    def __init__(self, re, im=0):
+        self.re, self.im = re, im
+
+    def __add__(self, o):
+        return _GI(self.re + o.re, self.im + o.im) if isinstance(o, _GI) else _GI(self.re + o, self.im)
+
+    __radd__ = __add__
+
+    def __neg__(self):
+        return _GI(-self.re, -self.im)
+
+    def __mul__(self, o):
+        if isinstance(o, _GI):
+            return _GI(self.re * o.re - self.im * o.im, self.re * o.im + self.im * o.re)
+        return _GI(self.re * o, self.im * o)
+
+    __rmul__ = __mul__
+
+
+def _charpoly_dyadic(A, cx):
+    """The characteristic polynomial (constant term first, exact) of the
+    square matrix A of exact dyadic entries (Fractions, or _G over a
+    complex field: binary floating-point values), by Berkowitz on the
+    integer matrix 2^k A, in Python integers, then scaled back."""
+    from fractions import Fraction
+    parts = [t for r in A for x in r for t in ((x.re, x.im) if cx else (x,))]
+    k = max((t.denominator.bit_length() - 1 for t in parts), default=0)
+
+    def scaled(t):
+        return t.numerator << (k - t.denominator.bit_length() + 1)
+    N = [[_GI(scaled(x.re), scaled(x.im)) if cx else scaled(x) for x in r] for r in A]
+    c = _charpoly_exact(N) if N else [1]
+    n = len(A)
+    if cx:
+        return [_G(Fraction(t.re, 1 << (k * (n - i))), Fraction(t.im, 1 << (k * (n - i)))) if isinstance(t, _GI)
+                else _G(Fraction(t, 1 << (k * (n - i)))) for i, t in enumerate(c)]
+    return [Fraction(t, 1 << (k * (n - i))) for i, t in enumerate(c)]
+
+
+# a prime p = 1 mod 4 (so i is in GF(p)), for _coprime_mod
+_P = 10 ** 18 + 9
+
+
+def _coprime_mod(c, cx):
+    """Whether the exact polynomial c (constant term first) and its
+    derivative are coprime modulo _P, with c's degree kept there: then c is
+    squarefree.  False when it can't tell."""
+    p = _P
+    s = next(x for x in (pow(g, (p - 1) // 4, p) for g in range(2, 50)) if x * x % p == p - 1)
+
+    def red(t):
+        def one(f):
+            return f.numerator % p * pow(f.denominator % p, p - 2, p) % p if f.denominator % p else None
+        if cx:
+            a, b = one(t.re), one(t.im)
+            return None if a is None or b is None else (a + b * s) % p
+        return one(t)
+    f = [red(t) for t in c]
+    if any(t is None for t in f) or not f or f[-1] == 0:
+        return False
+    g = [t * i % p for i, t in enumerate(f)][1:]
+    while g and not g[-1]:
+        g.pop()
+    a, b = f, g
+    while b:
+        inv = pow(b[-1], p - 2, p)
+        a = list(a)
+        while len(a) >= len(b):
+            q = a[-1] * inv % p
+            k = len(a) - len(b)
+            for i, t in enumerate(b):
+                a[k + i] = (a[k + i] - q * t) % p
+            a.pop()
+            while a and not a[-1]:
+                a.pop()
+        a, b = b, a
+    return len(a) == 1
 
 
 def _pdiv(a, b):
@@ -1631,7 +1749,7 @@ def _laguerre(c, x, C):
     Laguerre's iteration from x."""
     n = len(c) - 1
     ulp = _sa().RealField(C.prec())(2) ** (1 - C.prec())
-    for _ in range(500):
+    for _ in range(_LAGUERRE_STEPS):
         b, d, f = c[0], C.zero(), C.zero()
         for a in c[1:]:
             f = f * x + d
@@ -1682,17 +1800,27 @@ def _poly_roots(c, real, C):
     return roots
 
 
-def _exact_spectrum(rows, cx, what):
+def _exact_spectrum(rows, cx, b, what):
     """The eigenvalues of the square matrix rows (over RR, CC or
     RealField(p)), from its characteristic polynomial computed exactly from
     the entries' exact values, its squarefree factors' roots by Laguerre's
     iteration at the precision their coefficients' range needs plus 128
     bits: exact zero and repeated roots, and roots of every size in the
-    field's exponent range.  Within the limit matrix.charpoly_work."""
+    field's exponent range.  Its work is admitted by the caller first
+    (_spectrum_work, for entries of at most b bits), and Yun's
+    decomposition's, when it is needed, here before it (_yun_work), within
+    the limit matrix.charpoly_work."""
     A = [[_exact(x, cx) for x in r] for r in rows]
-    _spectrum_admit(len(A), _bits(A, cx), what)
     roots = []
-    for f, m in _squarefree(_charpoly_exact(A)):
+    c = _charpoly_dyadic(A, cx)
+    # (squarefree when it and its derivative are coprime modulo a prime, the
+    # usual case, at once; else Yun's decomposition over QQ)
+    if _coprime_mod(c, cx):
+        parts = [(c, 1)]
+    else:
+        _spectrum_admit(_yun_work(len(rows), b), what + " (with repeated eigenvalues)")
+        parts = _squarefree(c)
+    for f, m in parts:
         sizes = [abs(t.re) + abs(t.im) if cx else abs(t) for t in f if t]
         span = max(abs(t.numerator.bit_length() - t.denominator.bit_length()) for t in sizes) if sizes else 0
         C = _sa().ComplexField(int(128 + 2 * span))
@@ -1719,7 +1847,7 @@ def _generic_eigenvalues(M, extend=True, algorithm=None):
     part, then their real part, each pair's negative one first; with
     "flint" or "mpmath" in ComplexField of the field's precision.
     LAPACK's eigenvalues in doubles, of the matrix scaled by a power of 2;
-    when its entries span more than that keeps (_wide), or over a complex
+    when its entries span more than that keeps (_exponents), or over a complex
     field, from the exact characteristic polynomial (_exact_spectrum),
     within the limit matrix.charpoly_work."""
     if algorithm in ("sage", "pari"):
@@ -1731,10 +1859,13 @@ def _generic_eigenvalues(M, extend=True, algorithm=None):
     C = _sa().ComplexField(64 if algorithm in (None, "pari_charpoly") else int(M._base.precision()))
     if M.is_square() and M.nrows() == 0:
         return []
-    if M.is_square() and (cx or _wide(M._rows)):
+    wide, E = _exponents(M._rows, cx) if M.is_square() else (False, 0)
+    if M.is_square() and (cx or wide):
         # (and over CC and ComplexField(p): LAPACK's complex eigenvalues aren't in sagebrush's numpy)
-        what = "the eigenvalues of a %d x %d matrix %s" % (M.nrows(), M.nrows(), "over %r" % (M._base,) if cx else "whose entries span more than the doubles' range")
-        real, cplx = _sorted_spectrum(_exact_spectrum(M._rows, cx, what))
+        n = M.nrows()
+        what = "the eigenvalues of a %d x %d matrix %s" % (n, n, "over %r" % (M._base,) if cx else "whose entries span more than the doubles' range")
+        _spectrum_admit(_spectrum_work(n, _bit_bound(M._base, E)), what)
+        real, cplx = _sorted_spectrum(_exact_spectrum(M._rows, cx, _bit_bound(M._base, E), what))
         return [C(x) for x in real] + [C(z) for z in cplx]
     np = _np()
     a, e = _scaled_array(M._rows, M._base)
@@ -1848,7 +1979,7 @@ def _generic_singular_values(M):
     scaled by a power of 2 (accurate to about eps times the largest; the
     square roots of A*A^H's eigenvalues in doubles were only to about
     sqrt(eps) times it), with a 0 for each row past the columns; or, when
-    A's entries span more than the doubles keep (_wide), from the exact
+    A's entries span more than the doubles keep (_exponents), from the exact
     characteristic polynomial of A*A^H formed in the field
     (_exact_spectrum), within the limit matrix.charpoly_work.  (Where
     PARI's roots are exact zeros for integral entries, the doubles give
@@ -1861,7 +1992,8 @@ def _generic_singular_values(M):
     if not m:
         return []
     cx = _is_complex_base(R)
-    if not _wide(rows):
+    wide, E = _exponents(rows, cx)
+    if not wide:
         if not n:
             return [R64.zero()] * m
         a, e = _scaled_array(rows, R)
@@ -1869,11 +2001,30 @@ def _generic_singular_values(M):
         s = R64(2) ** e
         w = sorted(R64(x) * s for x in _svals(a))
         return [R64.zero()] * (m - len(w)) + w
+    # (admitted from A's shape and exponents, before A*A^H is formed: its
+    # entries have exponents at most 2 E + log2(n) + 1, at 64 bits)
+    what = "the singular values of a %d x %d matrix whose entries span more than the doubles' range" % (m, n)
+    bh = _bit_bound(_sa().RealField(64), 2 * E + n.bit_length() + 1)
+    _spectrum_admit(_square_work(m, n, cx) + _spectrum_work(m, bh), what)
     _sage_ffmat._admit_size(R, m, m)  # (A*A^H's size before it is built)
+    w = [R64(z.real()) for z in _exact_spectrum(_hermitian_square(rows, R, cx), cx, bh, what)]
+    return [max(x, R64.zero()).sqrt() for x in sorted(w)]
+
+
+def _square_work(m, n, cx):
+    """The work of reading A's m n entries exactly and of _hermitian_square:
+    m^2 n products in the field (4 real ones for a complex field), each
+    about 64 units of _spectrum_work (bench/sage-charpoly-work)."""
+    return 64 * (4 if cx else 1) * (m * m * n + m * n)
+
+
+def _hermitian_square(rows, R, cx):
+    """A*A^H, computed in the field (a complex one by its real and imaginary
+    parts in the real field: its exponent range, as an MPFR complex product
+    has)."""
+    import _sage_ffmat
     H = []
     if cx:
-        # (x conj(y) by its real and imaginary parts, in the real field: its
-        # exponent range, as an MPFR complex product has)
         Rr = _sage_ffmat._real_field(R)
         C64 = _sa().ComplexField(64)
         parts = [[(Rr(x.real()), Rr(x.imag())) for x in r] for r in rows]
@@ -1888,9 +2039,7 @@ def _generic_singular_values(M):
         zero = R.zero()
         for r in rows:
             H.append([sum((x * y for x, y in zip(r, s)), zero) for s in rows])
-    what = "the singular values of a matrix with %d rows whose entries span more than the doubles' range" % m
-    w = [R64(z.real()) for z in _exact_spectrum(H, cx, what)]
-    return [max(x, R64.zero()).sqrt() for x in sorted(w)]
+    return H
 
 
 def _dd_QR(M):

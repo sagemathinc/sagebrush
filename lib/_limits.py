@@ -87,10 +87,11 @@ TABLE = {
     # nocliffs r6 section 2.3); the finite value is the former MAX_LU_WORK
     "matlab.lu_work": (UNLIMITED, 10 ** 5, 2 ** 62),
     # the work of an eigenvalue or singular value computation over RR, CC or
-    # RealField(p) from the exact characteristic polynomial (when the entries
-    # span more than the doubles' range, or are complex), n^4 (1 + n b / 64)
-    # for n rows of b-bit entries, 6 to 14 us each in the CLI
-    # (_sage_rdf._spectrum_admit)
+    # RealField(p) by the exact characteristic polynomial (when the entries
+    # span more than the doubles' range, or are complex), admitted before
+    # any of it from the matrix's shape and its entries' exponents
+    # (_sage_rdf._spectrum_work, _square_work, _yun_work); at most 1.5 us a
+    # unit in the CLI (bench/sage-charpoly-work/results.md)
     "matrix.charpoly_work": (UNLIMITED, 10 ** 4, 2 ** 62),
     # the bytes pandas' read_csv may decode (optional/pandas, plan-pandas
     # r7 section E): a budget charged before every allocation of the parse,

@@ -9089,7 +9089,7 @@
   "owner": "algebraic numbers",
   "row": "inv-18"
  },
- "lib/_sage_rdf.py :: _exact_spectrum :: field's exponent range.  Within the limit matrix.charpoly_work.\"\"\" #0": {
+ "lib/_sage_rdf.py :: _exact_spectrum :: the limit matrix.charpoly_work.\"\"\" #0": {
   "class": "3",
   "disposition": {
    "3": {
@@ -9097,7 +9097,7 @@
    }
   },
   "owner": "Sage numerical matrices",
-  "reason": "the exact characteristic-polynomial route's work, charged against the opt-in limit matrix.charpoly_work (unlimited by default) and refused past a finite one"
+  "reason": "the exact characteristic-polynomial route's work, admitted from the matrix's shape and exponents before any of it against the opt-in limit matrix.charpoly_work (unlimited by default), refused past a finite one"
  },
  "lib/_sage_rdf.py :: _generic_QR :: raise NotImplementedError(\"QR decomposition is implemented over exact rings, try CDF for numerical results, not %s\" % M._base) #0": {
   "class": "coverage",
@@ -9134,7 +9134,7 @@
   "owner": "Sage numerical matrices",
   "reason": "catches the coercion model's refusal for rings it doesn't model, then solves in the matrix's field as before; it refuses nothing"
  },
- "lib/_sage_rdf.py :: _spectrum_admit :: charged against the limit matrix.charpoly_work (unlimited by default).\"\"\" #0": {
+ "lib/_sage_rdf.py :: _spectrum_admit :: (unlimited by default), before any of it.\"\"\" #0": {
   "class": "3",
   "disposition": {
    "3": {
@@ -9142,7 +9142,17 @@
    }
   },
   "owner": "Sage numerical matrices",
-  "reason": "the exact characteristic-polynomial route's work, charged against the opt-in limit matrix.charpoly_work (unlimited by default) and refused past a finite one"
+  "reason": "the exact characteristic-polynomial route's work, admitted from the matrix's shape and exponents before any of it against the opt-in limit matrix.charpoly_work (unlimited by default), refused past a finite one"
+ },
+ "lib/_sage_rdf.py :: _spectrum_admit :: bench/sage-charpoly-work) against the limit matrix.charpoly_work #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "matrix.charpoly_work"
+   }
+  },
+  "owner": "Sage numerical matrices",
+  "reason": "the exact characteristic-polynomial route's work, admitted from the matrix's shape and exponents before any of it against the opt-in limit matrix.charpoly_work (unlimited by default), refused past a finite one"
  },
  "lib/_sage_rdf.py :: _spectrum_admit :: if work > limit: #0": {
   "class": "3",

@@ -379,21 +379,39 @@ s.ready.then(() => s.handle({ id: 1, code: "${cell}" })).then(() => process.stdo
 const limitShow = "import sagebrush; print(sagebrush.limit('pandas.decoded_bytes'), sagebrush.limit('ff.work'))";
 const limitError = (arg: string) => run(["-c", `import sagebrush\ntry:\n    sagebrush.limit(${arg})\nexcept Exception as e:\n    print(type(e).__name__, e)`]);
 
-test("matrix.charpoly_work: RR eigenvalues and singular values of entries spanning more than the doubles' range are charged n^4 (1 + n b / 64) for b-bit entries, refused past a finite limit; ordinary ones stay on LAPACK", () => {
+test("matrix.charpoly_work: RR eigenvalues and singular values of entries spanning more than the doubles' range are charged from their shape and exponents, refused past a finite limit; ordinary ones stay on LAPACK", () => {
   const src = "A = diagonal_matrix(QQ, [1] * 11).change_ring(RR); A[0, 0] = RR('1e310')\n" +
     "for f in (A.eigenvalues, A.singular_values):\n try: print(f())\n except NotImplementedError as e: print(e)\n" +
     "print(matrix(RR, [[RR('1e310'), 0], [0, -RR('1e-100')]]).eigenvalues())\n" +
     "print(len(matrix(RR, 20, 20, [(i * 7 + 3) % 11 for i in range(400)]).eigenvalues()))\n";
-  const lim = file("charpoly.json", '{"matrix.charpoly_work": 10000}');
+  const lim = file("charpoly.json", '{"matrix.charpoly_work": 10000000}');
   const out = run(["--limits", lim, "--sage", "-c", src]).stdout.trim().split("\n");
   assert.deepEqual(out, [
-    "the eigenvalues of a 11 x 11 matrix whose entries span more than the doubles' range is beyond the limit matrix.charpoly_work (estimated work 2606098 > 10000)",
-    "the singular values of a matrix with 11 rows whose entries span more than the doubles' range is beyond the limit matrix.charpoly_work (estimated work 5197555 > 10000)",
+    "the eigenvalues of a 11 x 11 matrix whose entries span more than the doubles' range is beyond the limit matrix.charpoly_work (estimated work 853619117 > 10000000)",
+    "the singular values of a 11 x 11 matrix whose entries span more than the doubles' range is beyond the limit matrix.charpoly_work (estimated work 3265025334 > 10000000)",
     "[-1.00000000000000002e-100, 1.00000000000000001e310]",
     "20",
   ]);
   // (unlimited by default: the 11 x 11 one is computed, its spectrum Sage's)
   assert.equal(run(["--sage", "-c", src]).stdout.split("\n")[0], "[1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000001e310]");
+});
+
+test("matrix.charpoly_work is admitted before any exact work: a 1 x N and an n x n wide-range matrix refuse with the exact routines patched to fail", () => {
+  // (the mutant: _hermitian_square, _exact, _charpoly_exact and _exact_spectrum raise if reached; under the
+  // smallest limit both refuse with the budget's message, under a large one the patch is reached)
+  const src = "import _sage_rdf as S\n" +
+    "def boom(*a, **k): raise AssertionError('exact work before admission')\n" +
+    "for f in ('_hermitian_square', '_exact', '_charpoly_exact', '_exact_spectrum'): setattr(S, f, boom)\n" +
+    "W = matrix(RR, 1, 20000, [RR(2) ** (600 if j == 0 else -600 if j == 1 else 0) for j in range(20000)])\n" +
+    "A = diagonal_matrix(QQ, [1] * 11).change_ring(RR); A[0, 0] = RR('1e310')\n" +
+    "for f in (W.singular_values, A.eigenvalues, A.singular_values):\n" +
+    " try: f(); print('computed')\n" +
+    " except (NotImplementedError, AssertionError) as e: print(type(e).__name__, str(e)[:60])\n";
+  const small = run(["--limits", file("charpoly-min.json", '{"matrix.charpoly_work": 10000}'), "--sage", "-c", src]).stdout.trim().split("\n");
+  assert.equal(small.length, 3, small.join("\n"));
+  for (const l of small) assert.match(l, /^NotImplementedError the (singular values|eigenvalues) of a /, l);
+  const large = run(["--limits", file("charpoly-large.json", '{"matrix.charpoly_work": 1000000000000}'), "--sage", "-c", src]).stdout.trim().split("\n");
+  assert.deepEqual(large, Array(3).fill("AssertionError exact work before admission"));
 });
 
 test("sagebrush.limit: unlimited by default (infinity)", () => {

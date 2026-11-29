@@ -1,0 +1,83 @@
+"""Calibration of matrix.charpoly_work (lib/_sage_rdf.py: _spectrum_work,
+_square_work): the whole exact route's time against its charge, for
+eigenvalues and singular values over RR and CC, over the number of rows m,
+the columns n and the entries' binary exponents (their exact bit sizes),
+dense matrices whose characteristic polynomial's coefficients grow to about
+n b bits.
+
+    node dist/src/cli.js --sage bench/sage-charpoly-work/run.py GROUP
+
+GROUP is one of the names in GROUPS below (each well under a minute in the
+CLI); every line printed is one case as JSON.  bench/sage-charpoly-work/
+results.md has the table of a run and the time per charged unit."""
+import json
+import random
+import sys
+import time
+
+import _sage_rdf as S
+
+
+def entries(rng, count, E, F):
+    """count entries of F with exponents in [-E/2, E/2], the two ends both
+    present (so the span is E bits: past 500, the exact route)."""
+    out = []
+    for i in range(count):
+        k = -E // 2 if i == 0 else (E // 2 if i == 1 else rng.randint(-E // 2, E // 2))
+        x = RR(rng.uniform(0.5, 1)) * RR(2) ** k * rng.choice([-1, 1])
+        if F is CC:
+            y = RR(rng.uniform(0.5, 1)) * RR(2) ** rng.randint(-E // 2, E // 2)
+            x = CC(x, y)
+        out.append(x)
+    rng.shuffle(out)
+    return out
+
+
+def case(kind, F, m, n, E, seed):
+    rng = random.Random(seed)
+    if kind == "eig-repeated":
+        # (two equal dense blocks: a squared characteristic polynomial, Yun's route)
+        k = m // 2
+        B = entries(rng, k * k, E, F)
+        z = F(0)
+        A = matrix(F, m, m, [B[i * k + j] if i < k and j < k else (B[(i - k) * k + j - k] if i >= k and j >= k else z)
+                             for i in range(m) for j in range(m)])
+    else:
+        A = matrix(F, m, n, entries(rng, m * n, E, F))
+    cx = F is CC
+    wide, e = S._exponents(A._rows, cx)
+    if kind.startswith("eig"):
+        units = S._spectrum_work(m, S._bit_bound(F, e)) + (S._yun_work(m, S._bit_bound(F, e)) if kind == "eig-repeated" else 0)
+        t = time.time()
+        A.eigenvalues()
+    else:
+        bh = S._bit_bound(RealField(64), 2 * e + n.bit_length() + 1)
+        units = S._square_work(m, n, cx) + S._spectrum_work(m, bh)
+        t = time.time()
+        A.singular_values()
+    dt = time.time() - t
+    exact = wide or (cx and kind.startswith("eig"))
+    print(json.dumps({"kind": kind, "field": "CC" if cx else "RR", "m": m, "n": n, "E": E, "exact_route": exact,
+                      "units": units, "seconds": round(dt, 4), "us_per_unit": round(dt / units * 1e6, 4)}))
+    sys.stdout.flush()
+
+
+GROUPS = {
+    "eig-rr-small": [("eig", RR, k, k, E) for k in (2, 3, 4, 5, 6) for E in (600, 1200, 2000)],
+    "eig-rr-big": [("eig", RR, k, k, E) for k in (8, 10, 12) for E in (600, 1200)],
+    "eig-rr-repeated": [("eig-repeated", RR, k, k, E) for k in (2, 4, 6) for E in (600, 1200)],
+    "eig-cc-repeated": [("eig-repeated", CC, k, k, 600) for k in (2, 4)],
+    "eig-cc-small": [("eig", CC, k, k, E) for k in (2, 3, 4, 5) for E in (8, 600, 1200)],
+    "eig-cc-6": [("eig", CC, 6, 6, E) for E in (8, 600)],
+    "eig-cc-big": [("eig", CC, k, k, 8) for k in (8, 10, 12)],
+    "svd-rr-wide": [("svd", RR, m, n, 1200) for m in (1, 2) for n in (1, 64, 1024, 8192)],
+    "svd-rr-rows": [("svd", RR, m, n, E) for m in (3, 4, 5) for n in (4, 64) for E in (600, 1200)],
+    "svd-rr-6": [("svd", RR, 6, n, 600) for n in (6, 64)],
+    "svd-cc": [("svd", CC, m, n, E) for m in (1, 2, 3) for n in (1, 64, 1024) for E in (600, 1200)],
+    "svd-cc-4": [("svd", CC, 4, n, 600) for n in (4, 64)],
+}
+
+# (a warm-up call first: the first one's imports aren't the route's work)
+matrix(RR, [[RR(2) ** 600, 0], [0, 1]]).eigenvalues()
+for i, c in enumerate(GROUPS[sys.argv[1]]):
+    case(*c, seed=1000 * i + 7)
