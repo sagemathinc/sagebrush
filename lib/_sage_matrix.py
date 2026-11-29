@@ -4366,33 +4366,28 @@ class ComplexNumber(complex):
         return _sage_real.ComplexField(prec)(part(real), part(0 if imag is None else imag))
 
     def norm(self):
-        """The norm, real^2 + imag^2, as Sage's: rounded once, from its exact value.  A norm past the range of
-        doubles, or subnormal as one, is refused, as CC refuses such numbers.
+        """The norm, real^2 + imag^2, as Sage's: three roundings to 53 bits (each square, then their sum), in RR,
+        which reaches past the doubles' range, so the norm of a large or small CC number is not rounded to infinity
+        or 0.
 
         EXAMPLES::
 
             sage: CC(3, 4).norm(), CC(1e154, 1e153).norm(), CC(0.1, 0.2).norm()
             (25.0000000000000, 1.01000000000000e308, 0.0500000000000000)
-            sage: CC(10^200).norm()  # sagebrush only (Sage: 1.00000000000000e400)
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: CC(1.00000000000000e200).norm(): complex numbers beyond the range of doubles are not available in sagebrush yet
-            sage: CC(1/10^200).norm()  # sagebrush only (Sage: 1.00000000000000e-400)
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: CC(1.00000000000000e-200).norm(): complex numbers beyond the range of doubles are not available in sagebrush yet
+            sage: CC(10^200).norm(), CC(1/10^200).norm(), CC(1e-160).norm()
+            (1.00000000000000e400, 1.00000000000000e-400, 1.00000000000000e-320)
         """
         z = complex(self)
-        if not (_math.isfinite(z.real) and _math.isfinite(z.imag)):
-            return _sa().RealNumber(z.real * z.real + z.imag * z.imag)  # (+infinity or NaN)
-        n = _F(z.real) ** 2 + _F(z.imag) ** 2
-        try:
-            f = float(n)  # (correctly rounded)
-        except OverflowError:
-            f = float("inf")
-        if n and not _MIN_NORMAL <= f < float("inf"):
-            raise NotImplementedError("CC(%r).norm(): complex numbers beyond the range of doubles are not available in sagebrush yet" % (self,))
-        return _sa().RealNumber(f)
+        a, b = z.real, z.imag
+        if not (_math.isfinite(a) and _math.isfinite(b)):
+            return _sa().RealNumber(a * a + b * b)  # (+infinity or NaN)
+        aa, bb = a * a, b * b
+        if all(t == 0 if x == 0 else _MIN_NORMAL <= t < float("inf") for x, t in ((a, aa), (b, bb))) and aa + bb < float("inf"):
+            # (normal doubles: IEEE round-to-nearest is exactly the three roundings)
+            return _sa().RealNumber(aa + bb)
+        RR, QQ = _sa().RR, _sa().QQ
+        sq = lambda x: RR(QQ(_F(x).numerator) ** 2 / QQ(_F(x).denominator) ** 2).exact_rational()
+        return RR(sq(a) + sq(b))
 
     def _latex_(self):
         """As Sage's latex() of an element of CC: i for I, an exponent as a power of ten, an infinity \\infty.

@@ -64,3 +64,6 @@ print(ComplexNumber(0, '1.' + '0'*787).prec(), ComplexNumber(0, '1' * 935).prec(
 print(ComplexNumber(1, 2, min_prec=100), ComplexNumber(1, 2, min_prec=100).parent(), ComplexNumber(1.5, 2, min_prec=60).parent())
 print(ComplexNumber(0, '2', min_prec=20).parent(), ComplexNumber(1, 2, min_prec=53).parent())
 print(CC(3, 4).norm(), CC(1e154, 1e153).norm(), CC(0.1, 0.2).norm(), (1.5j).norm(), CC(-2, 0).norm(), CC(0).norm())
+print([CC(a, b).norm().exact_rational() for a, b in [(0.1, 0.2), (0.3, 0.6), (0.1, 0.9), (2.3, 5.1)]])
+print(CC(10^200).norm(), CC(1/10^200).norm(), CC(1e-160).norm(), CC(1e154, 1e154).norm(), CC(1e-155, 3e-155).norm())
+print([(lambda q: (q.numerator() % 1000003, q.denominator() % 1000003))(r.exact_rational()) for r in [CC(10^200).norm(), CC(1/10^200).norm(), CC(1.7976931348623157e308, 1e308).norm(), CC(7e+199, 5.999999999999999e+199).norm(), CC(2.2999999999999997e+200, 9e+199).norm(), CC(1.0000000000000001e-201, 2.0000000000000003e-201).norm(), CC(1.0000000000000001e-201, 9e-201).norm()]])
