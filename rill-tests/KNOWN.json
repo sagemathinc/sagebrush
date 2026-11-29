@@ -167,28 +167,28 @@
    "sha256": "d32c656d93e4c594382dd67d072a8b907369617f873f1e404add59dffcd61b2a"
   },
   "rill-tests/distributions/test_3.R#dist3-68": {
-   "class": "r-inexact",
-   "reason": "R's pbinom(902335, 1e6, .9) is 0x1.fffffffffffe6p-1, 1 ulp below exact ...fe7 (Rill's), so R's quantile is one step up",
+   "class": "not-implemented",
+   "reason": "R's pbinom(902335, 1e6, .9) is 0x1.fffffffffffe6p-1, 1 ulp below exact ...fe7 (Rill's), R's quantile one step up (r-inexact, A3)",
    "sha256": "89665abb92518d7b29e6a17b646b1a1f540ae1dbdeabc8d648a1d51ae0e4df12"
   },
   "rill-tests/distributions/test_3.R#dist3-69": {
-   "class": "r-inexact",
-   "reason": "R's upper pbinom(496031, 1e6, .5) is 0x1.ffffffffffff6p-1, 1 ulp below exact ...ff7 (Rill's, equal to p), so R stops two steps lower",
+   "class": "not-implemented",
+   "reason": "R's upper pbinom(496031, 1e6, .5) is 0x1.ffffffffffff6p-1, 1 ulp below exact ...ff7 (Rill's, equal to p), R stops two steps lower (r-inexact, A3)",
    "sha256": "f3f2214ed74bf6f519b9ef0a9f5d23542eb59c6d151d4494c1f047bf32f88652"
   },
   "rill-tests/distributions/test_3.R#dist3-70": {
-   "class": "r-inexact",
-   "reason": "R's upper ppois(0, 1e-300) is 0x1.56e1fc2f8f3e8p-997, 143 ulps above exact ...359 (Rill's), so R's quantile is one step up",
+   "class": "not-implemented",
+   "reason": "R's upper ppois(0, 1e-300) is 0x1.56e1fc2f8f3e8p-997, 143 ulps above exact ...359 (Rill's), R's quantile one step up (r-inexact, A3)",
    "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
   },
   "rill-tests/distributions/test_3.R#dist3-71": {
-   "class": "r-inexact",
-   "reason": "R's upper pbinom(0, 2, 1e-15) is 0x1.203af9ee75622p-49, 15 ulps above exact ...613 (Rill's within 1 ulp), so R's quantile is one step up",
+   "class": "not-implemented",
+   "reason": "R's upper pbinom(0, 2, 1e-15) is 0x1.203af9ee75622p-49, 15 ulps above exact ...613 (Rill's within 1 ulp), R's quantile one step up (r-inexact, A3)",
    "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
   },
   "rill-tests/distributions/test_3.R#dist3-72": {
-   "class": "r-inexact",
-   "reason": "R's log ppois(0, 1e-300) is -0x1.56e1fc2f8f3e8p-997, 143 ulps below exact ...359 (Rill's), so R's quantile is one step up",
+   "class": "not-implemented",
+   "reason": "R's log ppois(0, 1e-300) is -0x1.56e1fc2f8f3e8p-997, 143 ulps below exact ...359 (Rill's), R's quantile one step up (r-inexact, A3)",
    "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
   },
   "rill-tests/distributions/test_3.R#dist3-73": {
