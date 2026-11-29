@@ -386,6 +386,13 @@ def _square(v, call, method, what="'a'"):
     return d[0], v.data
 
 
+def _no_linpack(a, call, method=True):
+    """R's error for the LINPACK argument, defunct since R 3.1.0, whatever its value."""
+    if "LINPACK" in a:
+        msg = "the LINPACK argument has been defunct since R 3.1.0"
+        raise _method_error(msg, call) if method else RError(msg, call)
+
+
 def _first_zero_pivot(data, n):
     """LAPACK's partial-pivoting LU (each column's pivot the first of largest magnitude): the first column whose
     pivot is exactly 0 (1-based), or 0 when none is (the case for which a solver refused)."""
@@ -414,9 +421,19 @@ def solve(sess, call, args):
     """solve(a, b): the solution of a x = b (b a vector or a matrix), or a's inverse; on engine/nd's LU."""
     import _nplinalg
     a = dict(args)
+    _no_linpack(a, call)
     n, data = _square(a["a"], call, "solve.default")
     if n == 0:
         raise _method_error("'a' is 0-diml", call)
+    # (tol: the reciprocal condition number below which the system is refused, the machine epsilon by default;
+    # other arguments in ... are ignored, as R ignores them)
+    tol = 2.220446049250313e-16
+    if "tol" in a:
+        v = a["tol"]
+        if not (isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1 and
+                v.data[0] is not None and v.data[0] == v.data[0]):
+            raise NotSupported("solve(tol =) other than one number")
+        tol = float(v.data[0])
     b = a.get("b")
     rn, cn = dimnames(a["a"]) if dims(a["a"]) else (None, None)
     if b is not None:
@@ -426,6 +443,8 @@ def solve(sess, call, args):
         db = dims(b) or (len(b.data), 1)
         if db[0] != n:
             raise _method_error("'b' (%d x %d) must be compatible with 'a' (%d x %d)" % (db[0], db[1], n, n), call)
+        if db[1] == 0:
+            raise _method_error("no right-hand side in 'b'", call)
         if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in b.data):
             raise NotSupported("solve() with NA, NaN or Inf in b")
     m = n if b is None else (dims(b) or (len(b.data), 1))[1]
@@ -436,10 +455,9 @@ def solve(sess, call, args):
         except ValueError:
             k = _first_zero_pivot(data, n)
             raise _method_error("Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0" % (k, k), call)
-        # (R refuses a system whose reciprocal condition number, in the 1-norm, is below its tolerance, the
-        # machine epsilon: rill-tests/mat/test_3.R)
+        # (R refuses a system whose reciprocal condition number, in the 1-norm, is below tol: rill-tests/mat/)
         rcond = 1.0 / (_norm1(data, n) * _norm1(inv, n))
-        if rcond < 2.220446049250313e-16:
+        if rcond < tol:
             raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond, call)
         if b is None:
             out = inv
@@ -468,13 +486,28 @@ def det(sess, call, args):
     # (x as an array, and the factorization's own copy of it)
     with mem.reserve(1, "double", (n * n, "double"), (n * n, "double")):
         sign, logdet = _nplinalg.slogdet(_array(data, n, n))
-        return RVector("double", [float(sign) * math.exp(float(logdet)) if sign else 0.0])
+        if not sign:
+            return RVector("double", [0.0])
+        # (a modulus past the largest double is Inf, as R's exp() gives it)
+        try:
+            mod = math.exp(float(logdet))
+        except OverflowError:
+            mod = float("inf")
+        return RVector("double", [float(sign) * mod])
 
 
 def chol(sess, call, args):
     """chol(x): the upper triangular R with t(R) %*% R == x, from x's upper triangle; engine/nd's Cholesky."""
     import _nplinalg
+    a = dict(args)
     x = args[0][1]
+    _no_linpack(a, call)
+    if "pivot" in a:
+        v = a["pivot"]
+        if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
+            raise _method_error("invalid 'pivot' value", call)
+        if v.data[0]:
+            raise NotSupported("chol(pivot = TRUE)")
     if dims(x) is None:
         raise NotSupported("chol() of a vector")
     n, data = _square(x, call, "chol.default")
@@ -494,45 +527,91 @@ def chol(sess, call, args):
 
 
 def chol2inv(sess, call, args):
-    """chol2inv(x): the inverse of t(x) %*% x, x an upper triangular Cholesky factor."""
-    import _nplinalg
+    """chol2inv(x, size): the inverse of t(R) %*% R, R the leading size x size block of x's upper triangle (size
+    ncol(x) by default; a vector is one column)."""
     import _numpy
-    x = args[0][1]
-    if dims(x) is None:
-        raise NotSupported("chol2inv() of a vector")
-    n, data = _square(x, call, "chol2inv")
-    if n == 0:
+    a = dict(args)
+    x = a["x"]
+    _no_linpack(a, call, method=False)
+    if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double"):
+        raise NotSupported("chol2inv() of this kind of value")
+    _atomic(x, "chol2inv")
+    nr, nc = dims(x) or (len(x.data), 1)
+    size = nc
+    if "size" in a:
+        v = a["size"]
+        if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or not v.data:
+            raise RError("'size' argument must be a positive integer", call)
+        e = v.data[0]
+        size = 0 if e is None or e != e or not -2147483648 < e < 2147483648 else int(e)
+    if size <= 0:
         raise RError("'size' argument must be a positive integer", call)
-    # (the result; the triangle, its array and the product t(x) %*% x)
-    with mem.reserve(n * n, "double", (n * n, "double"), (n * n, "double"), (n * n, "double")):
-        up = [0.0 if (k % n) > (k // n) else float(data[k]) for k in range(n * n)]
-        r = _array(up, n, n)
-        out = _nplinalg.inv(_numpy.matmul(r.T, r)).T.ravel().tolist()
-        return _make("double", out, n, n)
+    if size > nc:
+        raise RError("'size' cannot exceed ncol(x) = %d" % nc, call)
+    if size > nr:
+        raise RError("'size' cannot exceed nrow(x) = %d" % nr, call)
+    k = size
+    block = [x.data[j * nr + i] for j in range(k) for i in range(k)]
+    if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in block):
+        raise NotSupported("chol2inv of a matrix with NA, NaN or Inf")
+    for i in range(k):
+        if block[i * k + i] == 0:
+            raise RError("element (%d, %d) is zero, so the inverse cannot be computed" % (i + 1, i + 1), call)
+    # (the result; R's inverse, by back-substitution on the triangle, and its array: inverting R, not t(R) %*% R,
+    # keeps an ill-conditioned but nonsingular factor finite, as LAPACK's inverse from the factor does)
+    with mem.reserve(k * k, "double", (k * k, "double"), (k * k, "double")):
+        u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
+        inv = [[0.0] * k for _ in range(k)]
+        for c in range(k):
+            for i in range(c, -1, -1):
+                acc = 1.0 if i == c else 0.0
+                for j in range(i + 1, c + 1):
+                    acc -= u[i][j] * inv[j][c]
+                inv[i][c] = acc / u[i][i]
+        w = _array([inv[i][j] for j in range(k) for i in range(k)], k, k)
+        # (the inverse of t(R) %*% R is inv(R) %*% t(inv(R)))
+        out = _numpy.matmul(w, w.T).T.ravel().tolist()
+        return _make("double", out, k, k)
 
 
 # ---------------------------------------------------------------- diag, outer
 
 def diag(sess, call, args):
-    """diag(x, nrow, ncol): a matrix's diagonal, an identity, or a matrix with x on its diagonal."""
+    """diag(x, nrow, ncol, names): a matrix's diagonal, an identity, or a matrix with x on its diagonal."""
     a = dict(args)
     x = a.get("x")
+    if x is NULL:
+        x = RVector("double", [])
     if x is not None and dims(x) is not None:
         _atomic(x, "diag()")
+        if "nrow" in a or "ncol" in a:
+            raise RError("'nrow' or 'ncol' cannot be specified when 'x' is a matrix", call)
         nr, nc = dims(x)
-        with mem.reserve(min(nr, nc), x.type):
-            return RVector(x.type, [x.data[i * nr + i] for i in range(min(nr, nc))])
+        m = min(nr, nc)
+        # (names from the dimnames when the row and column names agree along the diagonal, unless names = FALSE)
+        keep = a.get("names")
+        keep = not (isinstance(keep, RVector) and keep.type == "logical" and keep.data == [False])
+        rn, cn = dimnames(x)
+        names = None
+        if keep and rn is not None and cn is not None and list(rn.data[:m]) == list(cn.data[:m]):
+            names = RVector("character", list(rn.data[:m]))
+        with mem.reserve(m, x.type, *([(m, "character")] if names is not None else [])):
+            return RVector(x.type, [x.data[i * nr + i] for i in range(m)], {"names": names} if names is not None else None)
     def extent(name):
         # (coerced as matrix() coerces its extents: R's errors and warning for NA, NaN, infinite or negative)
         return _extent(sess, a[name], name, call, "diag")
     if x is None:
+        if "nrow" not in a:
+            raise RError('argument "nrow" is missing, with no default', call)
         vals, t = [1.0], "double"
         nr = extent("nrow")
     else:
-        if not isinstance(x, RVector) or x.type == "character":
+        if not isinstance(x, RVector):
             raise NotSupported("diag() of this kind of value")
         _atomic(x, "diag()")
         if len(x.data) == 1 and "nrow" not in a and "ncol" not in a:
+            if x.type == "complex":
+                raise NotSupported("diag() of a complex size")
             # (diag(n): an n x n identity, n coerced as the rows' extent)
             nr, vals, t = _extent(sess, x, "nrow", call, "diag"), [1.0], "double"
         else:
@@ -540,13 +619,15 @@ def diag(sess, call, args):
             nr = extent("nrow") if "nrow" in a else len(vals)
     nc = extent("ncol") if "ncol" in a else nr
     k = min(nr, nc)
+    if not vals and k:
+        raise RError("'x' must have positive length", call)
     zero = {"logical": False, "integer": 0, "double": 0.0, "complex": 0j}.get(t)
     if zero is None:
         raise NotSupported("diag() of this type")
     with mem.reserve(nr * nc, t):
         out = [zero] * (nr * nc)
         for i in range(k):
-            out[i * nr + i] = vals[i % len(vals)] if vals else None
+            out[i * nr + i] = vals[i % len(vals)]
         return _make(t, out, nr, nc)
 
 
@@ -567,9 +648,35 @@ def outer(sess, call, args):
             raise NotSupported("outer() of matrices")
     nx, ny = len(x.data), len(y.data)
     with mem.reserve(nx * ny, "double", (nx * ny, "double"), (nx * ny, "double")):
-        xr = RVector(x.type, [x.data[i] for j in range(ny) for i in range(nx)])
-        yr = RVector(y.type, [y.data[j] for j in range(ny) for i in range(nx)])
-        r = arith(sess, Lang(sym(f.data[0]), [(None, sym("X")), (None, sym("Y"))]), [(None, xr), (None, yr)])
+        # (R's outer multiplies in doubles: "*" of integers neither overflows nor stays integer)
+        dbl = f.data[0] == "*"
+        if dbl:
+            for v in (x, y):
+                if v.type == "complex":
+                    raise NotSupported("complex matrix products")
+                if v.type not in ("logical", "integer", "double"):
+                    # (R's own error, from the cross product its outer computes "*" with)
+                    av = lambda n: Lang(sym("as.vector"), [(None, sym(n))])
+                    err = RError("requires numeric/complex matrix/vector arguments",
+                                 Lang(sym("tcrossprod"), [(None, av("X")), (None, av("Y"))]))
+                    err.frames = ["outer"]
+                    raise err
+        tx, ty = ("double", "double") if dbl else (x.type, y.type)
+        cv = (lambda e: None if e is None else float(e)) if dbl else (lambda e: e)
+        xr = RVector(tx, [cv(x.data[i]) for j in range(ny) for i in range(nx)])
+        yr = RVector(ty, [cv(y.data[j]) for j in range(ny) for i in range(nx)])
+        # (R reports FUN's errors and warnings under FUN(X, Y, ...), called from outer)
+        op = Lang(sym(f.data[0]), [(None, sym("X")), (None, sym("Y"))])
+        fun = Lang(sym("FUN"), [(None, sym("X")), (None, sym("Y")), (None, sym("..."))])
+        seen = len(sess.warnings)
+        try:
+            r = arith(sess, op, [(None, xr), (None, yr)])
+        except RError as err:
+            if err.call is op:
+                err.call, err.frames = fun, ["outer"]
+            raise
+        finally:
+            sess.warnings[seen:] = [(fun if c is op else c, m) for c, m in sess.warnings[seen:]]
         xn = x.attrs.get("names") if x.attrs else None
         yn = y.attrs.get("names") if y.attrs else None
         return _make(r.type, r.data, nx, ny, xn, yn)

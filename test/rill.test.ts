@@ -358,11 +358,12 @@ cases = {
   # (row names: each up to ten times its one character, so the label width is 10)
   "print(mn)": 65 * 136 + 50 * 24 + 41 + 5 * 10 + 2 * (6 * (10 * 10 + 10 * 25 + 10)),
   # solve, det, chol, chol2inv and diag on a 3 x 3 matrix: the result and every array copy (solve: a, its inverse
-  # and b's array; det: a and the factorization's copy; chol and chol2inv: three n x n working copies)
+  # and b's array; det: a and the factorization's copy; chol: three n x n working copies; chol2inv: R's inverse
+  # and its array)
   "solve(sp)": 9 * 64 * 4,
   "det(sp)": 64 + 9 * 64 * 2,
   "chol(sp)": 9 * 64 * 4,
-  "chol2inv(sp)": 9 * 64 * 4,
+  "chol2inv(sp)": 9 * 64 * 3,
   "diag(sp)": 3 * 64,
   "diag(3)": 9 * 64,
   "diag(x)": 2500 * 32,

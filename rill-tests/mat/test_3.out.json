@@ -203,6 +203,120 @@
    "status": 0,
    "stderr": "",
    "stdout": "numeric(0)\n     [,1] [,2] [,3]\n     [,1] [,2] [,3]\n[1,]    0    1    1\n[2,]    0    0    2\n"
+  },
+  {
+   "id": "mat3-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] 0.25\n      [,1]  [,2]\n[1,]  1.64 -0.16\n[2,] -0.16  0.04\n     [,1]\n[1,] 0.04\n       [,1]   [,2]\n[1,]  1e+20 -1e+20\n[2,] -1e+20  1e+20\n"
+  },
+  {
+   "id": "mat3-36",
+   "status": 1,
+   "stderr": "Error in chol2inv(diag(c(2, 0))) : \n  element (2, 2) is zero, so the inverse cannot be computed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-37",
+   "status": 1,
+   "stderr": "Error in chol2inv(diag(c(2, 3)), size = 3) : \n  'size' cannot exceed ncol(x) = 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-38",
+   "status": 1,
+   "stderr": "Error in chol2inv(matrix(1:6, 2)) : 'size' cannot exceed nrow(x) = 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-39",
+   "status": 1,
+   "stderr": "Error in chol2inv(diag(c(2, 3)), size = 0) : \n  'size' argument must be a positive integer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-40",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(c(1, 2)), tol = 1) : \n  system is computationally singular: reciprocal condition number = 0.5\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1  0.0\n[2,]    0  0.5\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n"
+  },
+  {
+   "id": "mat3-42",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(2), matrix(numeric(0), 2, 0)) : \n  no right-hand side in 'b'\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-43",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(2), LINPACK = TRUE) : \n  the LINPACK argument has been defunct since R 3.1.0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-44",
+   "status": 1,
+   "stderr": "Error in chol.default(diag(2), pivot = NA) : invalid 'pivot' value\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n[1] Inf\n[1] -Inf\n"
+  },
+  {
+   "id": "mat3-46",
+   "status": 1,
+   "stderr": "Error in diag() : argument \"nrow\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-47",
+   "status": 1,
+   "stderr": "Error in diag(matrix(1:4, 2), nrow = 3) : \n  'nrow' or 'ncol' cannot be specified when 'x' is a matrix\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 4 \na b \n1 4 \n[1] 1 4\n<0 x 0 matrix>\n<0 x 0 matrix>\n"
+  },
+  {
+   "id": "mat3-49",
+   "status": 1,
+   "stderr": "Error in diag(numeric(0), 2) : 'x' must have positive length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-50",
+   "status": 0,
+   "stderr": "Warning message:\nIn FUN(X, Y, ...) : NAs produced by integer overflow\n",
+   "stdout": "[1] \"double\"\n           [,1]       [,2]\n[1,] 2500000000 2500050000\n[2,] 2500050000 2500100001\n     [,1]\n[1,]   NA\n"
+  },
+  {
+   "id": "mat3-51",
+   "status": 1,
+   "stderr": "Error in tcrossprod(as.vector(X), as.vector(Y)) : \n  requires numeric/complex matrix/vector arguments\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-52",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : non-numeric argument to binary operator\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat3-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0e+00 1e+20\n     [,1] [,2]         [,3]\n[1,]    1    0 0.000000e+00\n[2,]   -2    1 0.000000e+00\n[3,]    0    0 7.036874e+13\n"
   }
  ],
  "file": "rill-tests/mat/test_3.R",

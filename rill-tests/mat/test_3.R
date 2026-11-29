@@ -86,3 +86,54 @@ diag(1, Inf)
 diag(matrix(numeric(0), 0, 3))
 outer(numeric(0), 1:3)
 outer(1:2, 1:3, "%%")
+#-- mat3-35
+chol2inv(diag(c(2, 3)), size = 1)
+chol2inv(matrix(1:6, 3))
+chol2inv(5)
+chol2inv(matrix(c(1, 0, 1, 1e-10), 2))
+#-- mat3-36
+chol2inv(diag(c(2, 0)))
+#-- mat3-37
+chol2inv(diag(c(2, 3)), size = 3)
+#-- mat3-38
+chol2inv(matrix(1:6, 2))
+#-- mat3-39
+chol2inv(diag(c(2, 3)), size = 0)
+#-- mat3-40
+solve(diag(c(1, 2)), tol = 1)
+#-- mat3-41
+solve(diag(c(1, 2)), tol = 0.4)
+solve(diag(2), foo = 1)
+#-- mat3-42
+solve(diag(2), matrix(numeric(0), 2, 0))
+#-- mat3-43
+solve(diag(2), LINPACK = TRUE)
+#-- mat3-44
+chol(diag(2), pivot = NA)
+#-- mat3-45
+chol(diag(2), pivot = FALSE)
+det(diag(c(1e200, 1e200)))
+det(diag(c(-1e200, 1e200)))
+#-- mat3-46
+diag()
+#-- mat3-47
+diag(matrix(1:4, 2), nrow = 3)
+#-- mat3-48
+diag(matrix(1:4, 2, dimnames = list(c("a", "b"), c("a", "b"))))
+diag(matrix(1:6, 2, dimnames = list(c("a", "b"), c("a", "b", "c"))))
+diag(matrix(1:4, 2, dimnames = list(c("a", "b"), c("x", "y"))))
+diag(numeric(0))
+diag(x = NULL)
+#-- mat3-49
+diag(numeric(0), 2)
+#-- mat3-50
+typeof(outer(1:2, 1:3))
+outer(c(50000L, 50001L), c(50000L, 50001L))
+outer(2147483647L, 1L, "+")
+#-- mat3-51
+outer(c("a", "b"), 1:2)
+#-- mat3-52
+outer(c("a", "b"), 1:2, "+")
+#-- mat3-53
+c(-0, 1e20)
+solve(matrix(c(1, 2, 0, 0, 1, 0, 0, 0, 2^-46), 3))
