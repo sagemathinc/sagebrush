@@ -10808,15 +10808,30 @@
   "owner": "Sage graphics (@sagebrush-matlab)",
   "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
  },
- "lib/sage_plot.py :: Graphics._panel :: for k, v in zip((\"xmin\", \"xmax\", \"ymin\", \"ymax\"), bb)) #0": {
+ "lib/sage_plot.py :: Graphics._panel :: bb = tuple(p.get(k) for k in (\"xmin\", \"xmax\", \"ymin\", \"ymax\")) #0": {
   "class": "none",
-  "owner": "Sage graphics (@sagebrush-matlab)",
-  "reason": "xmax/ymax are a figure's axis limits (the data's ranges kept for an aspect ratio), not a cap: nothing is refused"
+  "owner": "plotting (axes ranges)",
+  "reason": "xmin/xmax/ymin/ymax range keys and the data's min/max extent, not caps"
+ },
+ "lib/sage_plot.py :: Graphics._panel :: lo, hi = (o[a + k] if o.get(a + k) is not None else mm[a + k] for k in (\"min\", \"max\")) #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges)",
+  "reason": "xmin/xmax/ymin/ymax range keys and the data's min/max extent, not caps"
+ },
+ "lib/sage_plot.py :: Graphics._panel :: mm = self.get_minmax_data() #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges)",
+  "reason": "xmin/xmax/ymin/ymax range keys and the data's min/max extent, not caps"
  },
  "lib/sage_plot.py :: Graphics._panel :: p.update(xmin=xa, xmax=xb, ymin=ya, ymax=yb, fit_aspect=True) #0": {
   "class": "none",
   "owner": "Sage graphics (@sagebrush-matlab)",
   "reason": "xmax/ymax are a figure's axis limits (the data's ranges kept for an aspect ratio), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics._panel :: p[a + \"min\"], p[a + \"max\"] = lo - d, hi + d #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges)",
+  "reason": "xmin/xmax/ymin/ymax range keys and the data's min/max extent, not caps"
  },
  "lib/sage_plot.py :: Graphics.get_minmax_data :: bb = tuple(f(v for v in (b[i] for b in boxes) if v is not None) for i, f in enumerate((min, max, min, max))) #0": {
   "class": "none",

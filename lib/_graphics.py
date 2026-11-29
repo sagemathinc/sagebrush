@@ -1415,15 +1415,17 @@ def _mpl_labels(vals):
     return out
 
 
-def _log_ticks(lo, hi):
-    a, b = math.floor(math.log10(lo) + 1e-9), math.ceil(math.log10(hi) - 1e-9)
-    return [10.0 ** k for k in range(a, b + 1) if lo * (1 - 1e-9) <= 10.0 ** k <= hi * (1 + 1e-9)]
+def _log_ticks(lo, hi, base=10.0):
+    lb = math.log(base)
+    a, b = math.floor(math.log(lo) / lb + 1e-9), math.ceil(math.log(hi) / lb - 1e-9)
+    return [base ** k for k in range(a, b + 1) if lo * (1 - 1e-9) <= base ** k <= hi * (1 + 1e-9)]
 
 
-def _pow10_label(v):
-    # (as matplotlib: 10 with the exponent raised)
-    k = int(round(math.log10(v)))
-    return '10<tspan font-size="70%%" dy="-0.55em">%s</tspan><tspan dy="0.385em">\u200b</tspan>' % (("\u2212%d" % -k) if k < 0 else k)
+def _pow10_label(v, base=10.0):
+    # (as matplotlib: the base with the exponent raised)
+    k = int(round(math.log(v) / math.log(base)))
+    return '%s<tspan font-size="70%%" dy="-0.55em">%s</tspan><tspan dy="0.385em">\u200b</tspan>' % (
+        "%g" % base, ("\u2212%d" % -k) if k < 0 else k)
 
 
 class Panel:
@@ -1436,7 +1438,8 @@ class Panel:
     ('linear' or 'log'), grid, legend (None: when labels exist; False: never),
     legend_loc, aspect_ratio (1 for equal scales), frame (a box with ticks,
     matplotlib style) or Sage's axes crossing at the origin, axes (False:
-    none), xticks/yticks (positions), xticklabels/yticklabels, margins.
+    none), xticks/yticks (positions), xticklabels/yticklabels, margins, xbase/ybase
+    (a log axis's base, 10 by default).
 
     Colors (CSS; each absent one is the page's text color, so the plot
     follows a light or dark theme): facecolor (the plot area's background),
@@ -1565,9 +1568,11 @@ class Panel:
                 labs = [_num(v, step) for v in pos]
             return [(v, s) for v, s in zip(pos, labs) if lo - 1e-9 * abs(hi - lo) <= v <= hi + 1e-9 * abs(hi - lo)]
         if log:
-            t = _log_ticks(lo, hi)
+            # (a log axis's base: xbase/ybase, 10 by default)
+            base = float(self.options.get(axis + "base") or 10)
+            t = _log_ticks(lo, hi, base)
             if len(t) >= 2:
-                return [(v, _pow10_label(v)) for v in t]
+                return [(v, _pow10_label(v, base)) for v in t]
         if bins and not log:
             # (matplotlib's AutoLocator, the ticks in the view, as its axis draws them)
             tol = (hi - lo) * 1e-10

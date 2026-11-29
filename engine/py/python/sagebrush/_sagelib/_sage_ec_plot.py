@@ -117,21 +117,22 @@ def plot(E, xmin=None, xmax=None, components='both', **args):
         else:
             I.append((xmin, xmax, '='))
 
-    from sage_plot import Graphics, line
-    from _graphics import adaptive_sample
+    from sage_plot import Graphics, line, _sample
     g = Graphics()
     plot_points = int(args.pop('plot_points', 200))
     adaptive_tolerance = args.pop('adaptive_tolerance', 0.01)
     adaptive_recursion = args.pop('adaptive_recursion', 5)
-    args.pop('randomize', None)
+    randomize = args.pop('randomize', True)
 
     def points(f, a, b):
         if a > b:
             # (Sage's generate_plot_points: no points over a reversed range, so
             # the line is empty, as plot(E, xmin=25, xmax=26)'s bounded part)
             return []
-        xs, ys = adaptive_sample(f, a, b, plot_points, adaptive_tolerance, adaptive_recursion)
-        return [(x, y) for x, y in zip(xs, ys) if y is not None]
+        # (plot()'s samples, Sage's: the grid, randomize, refinement against
+        # adaptive_tolerance times the step; the points where f fails left out)
+        data = _sample(f, a, b, plot_points, adaptive_tolerance, adaptive_recursion, randomize)
+        return [(x, y) for x, y in data if y is not None]
     for a, b, shape in I:
         v = points(f1, a, b)
         w = points(f2, a, b)

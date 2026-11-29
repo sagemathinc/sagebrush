@@ -19,13 +19,13 @@ print(sin(x^2)/x, (x + 1)^2, 2*pi)
 `);
   const lines = out.trim().split("\n");
   assert.equal(lines[0], "Graphics object consisting of 2 graphics primitives");
-  assert.match(lines[1], /^Plot: "T"; line "s" through \d+ points, 1 point; x from 0 to 6\.283/);
+  assert.match(lines[1], /^Plot: "T"; line "s" through \d+ points, 1 point; x from -0\.1257 to 6\.409/);
   assert.equal(lines[2], "True");
   assert.equal(lines[3], "sin(x^2)/x (x + 1)^2 2*pi");
   const svg = readFileSync(join(dir, "a.svg"), "utf8");
   assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
   assert.match(svg, /role="img" aria-label="Plot: &quot;T&quot;/);
-  assert.match(svg, /class="sb-panel" data-xr="0.0 6.28318/);
+  assert.match(svg, /class="sb-panel" data-xr="-0\.1256637\d* 6\.40884/);
 });
 
 test("rendering is deterministic", () => {
@@ -203,12 +203,13 @@ for g in [contour_plot(x^2 - y^2, (x, -2, 2), (y, -2, 2)), density_plot(sin(x*y)
     print(g.description())
 `);
   const lines = out.trim().split("\n");
-  assert.match(lines[0], /^Plot: contour plot of x\^2 - y\^2 with 7 levels, .*; x from -2 to 2, y from -2 to 2$/);
-  assert.match(lines[1], /^Plot: density plot of sin\(x\*y\), from -0\.99\d+ to 0\.99\d+; x from -3 to 3, y from -3 to 3$/);
-  assert.match(lines[2], /^Plot: line through \d+ points; x from -2 to 2, y from -2 to 2$/);
-  assert.match(lines[3], /^Plot: region where x\^2 \+ y\^2 < 1; x from -2 to 2, y from -2 to 2$/);
-  assert.match(lines[4], /^Plot: vector field \(-y, x\) at 400 points; x from -2 to 2, y from -2 to 2$/);
-  assert.match(lines[5], /^Plot: slope field of y' = x - y at 400 points; x from -3 to 3, y from -3 to 3$/);
+  // (the ranges padded by Sage's axes_pad, 0.02 of each span each way, as Sage 10.10 shows them)
+  assert.match(lines[0], /^Plot: contour plot of x\^2 - y\^2 with 7 levels, .*; x from -2\.08 to 2\.08, y from -2\.08 to 2\.08$/);
+  assert.match(lines[1], /^Plot: density plot of sin\(x\*y\), from -0\.99\d+ to 0\.99\d+; x from -3\.12 to 3\.12, y from -3\.12 to 3\.12$/);
+  assert.match(lines[2], /^Plot: line through \d+ points; x from -2\.08 to 2\.08, y from -2\.08 to 2\.08$/);
+  assert.match(lines[3], /^Plot: region where x\^2 \+ y\^2 < 1; x from -2\.08 to 2\.08, y from -2\.08 to 2\.08$/);
+  assert.match(lines[4], /^Plot: vector field \(-y, x\) at 400 points; x from -2\.08 to 2\.08, y from -2\.08 to 2\.08$/);
+  assert.match(lines[5], /^Plot: slope field of y' = x - y at 400 points; x from -3\.12 to 3\.12, y from -3\.12 to 3\.12$/);
 });
 
 test("an SVG's numbers are printf's two decimals, from integers in Sagebrush's Python (their text the same, tie by tie)", () => {

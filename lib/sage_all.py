@@ -111,14 +111,15 @@ def show(obj, *more, **options):
         sage: show(1, 2/3)
         1 2/3
     """
+    # (a picture is an instance of a plot module's class only once that
+    # module is loaded: show(1) doesn't load them; with more arguments, the
+    # picture is shown, as Sage's show(G, H) shows G)
+    p3, p2 = _sys0.modules.get("sage_plot3d"), _sys0.modules.get("sage_plot")
+    if p3 is not None and isinstance(obj, p3.Graphics3d):
+        return obj.show(**options)
+    if p2 is not None and isinstance(obj, (p2.Graphics, p2.GraphicsArray, p2.Animation)):
+        return p2.show(obj, **options)
     if not more:
-        # (a picture is an instance of a plot module's class only once that
-        # module is loaded: show(1) doesn't load them)
-        p3, p2 = _sys0.modules.get("sage_plot3d"), _sys0.modules.get("sage_plot")
-        if p3 is not None and isinstance(obj, p3.Graphics3d):
-            return obj.show(**options)
-        if p2 is not None and isinstance(obj, (p2.Graphics, p2.GraphicsArray, p2.Animation)):
-            return p2.show(obj, **options)
         # (a picture-like object without a LaTeX form, a graph or a
         # polyhedron: its own rich display)
         if not hasattr(obj, "_latex_") and any(hasattr(obj, m) for m in _RICH_DISPLAY):
@@ -184,6 +185,12 @@ def random():
 
         sage: 0 <= random() < 1
         True
+
+    A seed gives the same numbers in every Sagebrush session, but not
+    Sage's (0.13958728196063108 there; sage-tests/test_random_seed)::
+
+        sage: set_random_seed(107); random()  # sagebrush only
+        0.24648195966935815
     """
     import random as _r
     return _r.random()

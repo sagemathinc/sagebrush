@@ -17,7 +17,8 @@ __all__ = ["Graphics", "plot", "parametric_plot", "polar_plot", "list_plot", "li
 # Options of a whole picture (the rest belong to its primitives).
 GRAPHICS_OPTIONS = {"title", "axes_labels", "xmin", "xmax", "ymin", "ymax", "aspect_ratio",
                     "gridlines", "frame", "axes", "legend_loc", "figsize", "scale", "ticks",
-                    "tick_formatter", "fontsize", "show_legend", "dpi", "transparent", "fit_aspect"}
+                    "tick_formatter", "fontsize", "show_legend", "dpi", "transparent", "fit_aspect",
+                    "axes_pad", "flip_x", "flip_y", "fig_tight"}
 
 
 def _split(options):
@@ -280,10 +281,36 @@ class Graphics(_InlineFigure):
         if o.get("show_legend") is False:
             p["legend"] = False
         sc = o.get("scale")
+        # (a scale is its name, or (name, base) or (name, xbase, ybase), as Sage's)
+        bases = ()
+        if isinstance(sc, (tuple, list)):
+            sc, bases = (sc[0], tuple(sc[1:])) if sc else (None, ())
         if sc in ("loglog", "semilogx"):
             p["xscale"] = "log"
+            if bases:
+                p["xbase"] = float(bases[0])
         if sc in ("loglog", "semilogy"):
             p["yscale"] = "log"
+            if bases:
+                p["ybase"] = float(bases[-1] if sc == "semilogy" or len(bases) > 1 else bases[0])
+        # (Sage's axes_pad, 0.02 by default: each linear axis's range, given
+        # or the data's, widened by that fraction of it each way)
+        pad = o.get("axes_pad")
+        pad = 0.02 if pad is None else float(pad)
+        mm = self.get_minmax_data()
+        for a in ("x", "y"):
+            if p.get(a + "scale") == "log":
+                continue
+            lo, hi = (o[a + k] if o.get(a + k) is not None else mm[a + k] for k in ("min", "max"))
+            if lo is None or hi is None:
+                continue
+            lo, hi = float(lo), float(hi)
+            d = (hi - lo) * pad
+            p[a + "min"], p[a + "max"] = lo - d, hi + d
+        if o.get("flip_x"):
+            p["xinvert"] = True
+        if o.get("flip_y"):
+            p["yinvert"] = True
         t = o.get("ticks")
         if t:
             xt, yt = (list(t) + [None, None])[:2]
@@ -298,10 +325,10 @@ class Graphics(_InlineFigure):
             # draws it, cropped to the drawing: the ranges were widened to
             # the 640 x 480 canvas instead, a Riemann sum's 0..2 drawn from
             # -1.5 to 3.5)
-            bb = Panel(self._primitives).data_bbox()
-            if bb is not None and None not in bb:
-                xa, xb, ya, yb = (float(o[k]) if o.get(k) is not None else float(v)
-                                  for k, v in zip(("xmin", "xmax", "ymin", "ymax"), bb))
+            # (the padded ranges above)
+            bb = tuple(p.get(k) for k in ("xmin", "xmax", "ymin", "ymax"))
+            if None not in bb:
+                xa, xb, ya, yb = bb
                 if xb > xa and yb > ya:
                     p.update(xmin=xa, xmax=xb, ymin=ya, ymax=yb, fit_aspect=True)
                     if o.get("figsize") is None:
@@ -317,6 +344,22 @@ class Graphics(_InlineFigure):
 
     def _sagebrush_svg_(self):
         return self._svg()
+
+    def _sagebrush_png_(self, scale):
+        """Shown as a PNG: at the dpi and transparency given, as Sage's
+        (drawn at scale times its pixels, for a sharp screen, and shown at
+        figsize*dpi)::
+
+            sage: G = line([(0, 0), (1, 1)])._with_options(dict(figsize=(2, 1), dpi=50, transparent=True, axes=False))
+            sage: png, size = G._sagebrush_png_(1); size, int.from_bytes(png[16:20], 'big'), int.from_bytes(png[20:24], 'big')  # sagebrush only
+            ((100.0, 50.0), 100, 50)
+        """
+        import _graphics
+        svg = self._sagebrush_svg_()
+        w, h = _graphics.svg_size(svg)
+        dpi = float(self._options.get("dpi") or 100)
+        png = _graphics.svg_png(svg, dpi * scale, bool(self._options.get("transparent")))
+        return png, (float(w) * dpi / 100, float(h) * dpi / 100)
 
     def description(self):
         """What the picture shows, in words (also its SVG's accessible name).
@@ -334,11 +377,39 @@ class Graphics(_InlineFigure):
 
             sage: plot(sin(x), (x, 0, 1)).show()  # random
         """
+        _show(self._with_options(options), "plot")
+
+    def _with_options(self, options):
+        """The graphics show(**options) draws: self with the options added,
+        keeping the range set_axes_range saved (which a sum doesn't carry).
+
+        Its axes are Sage's: each linear range widened by axes_pad (0.02 by
+        default) of it each way, a saved or given range too; flip_x and
+        flip_y invert them; scale=('semilogx', 2) is a base-2 log axis::
+
+            sage: G = line([(0, 0), (1, 1)])
+            sage: 'data-xr="-0.02 1.02" data-yr="-0.02 1.02"' in G._svg()  # sagebrush only
+            True
+            sage: G.set_axes_range(xmin=-4)
+            sage: 'data-xr="-4.1 1.1" data-yr="-0.02 1.02"' in G._with_options({'title': 'MARK'})._svg()  # sagebrush only
+            True
+            sage: 'data-xr="1.0 -4.0" data-yr="0.0 1.0"' in G._with_options({'flip_x': True, 'axes_pad': 0})._svg()  # sagebrush only
+            True
+            sage: 'data-xr="-4.5 1.5" data-yr="-0.1 1.1"' in G._with_options({'axes_pad': .1})._svg()  # sagebrush only
+            True
+            sage: svg = line([(1, 1), (8, 2)])._with_options({'scale': ('semilogx', 2)})._svg()
+            sage: 'data-xlog="1"' in svg, '>2<tspan' in svg, '>10<tspan' in svg  # sagebrush only
+            (True, True, False)
+            sage: 'data-xr="-0.04 2.04" data-yr="-0.04 2.04"' in point((1, 1))._svg()  # sagebrush only
+            True
+        """
         g = self
         if options:
             g = self + Graphics()
             g._set(options)
-        _show(g, "plot")
+            if "_axes_range" in self.__dict__:
+                g._axes_range = dict(self._axes_range)
+        return g
 
     def save(self, filename, **options):
         """Save the graphics to a file: SVG for a .svg name, PNG for .png
@@ -1005,9 +1076,10 @@ def polygon(points, **options):
         1.0
 
     Its aspect ratio keeps the data's ranges and shapes the plot area, as
-    Sage draws it (the ranges are not widened to the canvas)::
+    Sage draws it (the ranges are not widened to the canvas, only by Sage's
+    axes_pad)::
 
-        sage: 'data-xr="0.0 4.0" data-yr="0.0 1.0"' in polygon([(0, 0), (4, 0), (0, 1)])._svg()  # sagebrush only
+        sage: 'data-xr="-0.08 4.08" data-yr="-0.02 1.02"' in polygon([(0, 0), (4, 0), (0, 1)])._svg()  # sagebrush only
         True
 
     The figure takes the plot's shape, as Sage's cropped picture does (a
@@ -1016,7 +1088,7 @@ def polygon(points, **options):
 
         sage: 'width="485" height="460"' in plot(x, (x, 0, 4), aspect_ratio=1)._svg()  # sagebrush only
         True
-        sage: 'data-xr="-1.0 4.0" data-yr="0.0 4.0"' in plot(x, (x, 0, 4), xmin=-1, aspect_ratio=1)._svg()  # sagebrush only
+        sage: 'data-xr="-1.1 4.1" data-yr="-0.08 4.08"' in plot(x, (x, 0, 4), xmin=-1, aspect_ratio=1)._svg()  # sagebrush only
         True
         sage: 'width="640" height="55.65"' in line([(0, 0), (100, 1)], aspect_ratio=1)._svg()  # sagebrush only
         True
@@ -1398,17 +1470,38 @@ def animate(frames, **kwds):
     return Animation(frames, **kwds)
 
 
-def show(obj, **options):
-    """Show a picture (or print anything else).
+def show(obj, *args, **options):
+    """Show a picture (or print anything else); with several, the first, as
+    Sage's show(G, H) shows G.
 
     EXAMPLES::
 
         sage: show(plot(x, (x, 0, 1)))  # random
+
+    A grid takes the options, as its show() does; two graphics show the
+    first::
+
+        sage: def shown(*a, **k):
+        ....:     import builtins, _graphics
+        ....:     seen, flag, hd = [], builtins.__sagebrush_doctest__, _graphics.host_display
+        ....:     builtins.__sagebrush_doctest__ = False
+        ....:     _graphics.host_display = lambda o: seen.append(o._sagebrush_svg_()) or True
+        ....:     try:
+        ....:         show(*a, **k)
+        ....:     finally:
+        ....:         builtins.__sagebrush_doctest__, _graphics.host_display = flag, hd
+        ....:     return seen
+        sage: G = line([(0, 0), (1, 1)])
+        sage: s = shown(graphics_array([G]), title='MARK', figsize=(2, 1)); len(s), 'MARK' in s[0], 'width="200" height="100"' in s[0]  # sagebrush only
+        (1, True, True)
+        sage: s = shown(G, G); len(s), 'data-xr="-0.02 1.02"' in s[0]  # sagebrush only
+        (1, True)
     """
     if isinstance(obj, Animation):
         return obj.show(**options)
     if isinstance(obj, (Graphics, GraphicsArray)):
-        return obj.show(**options) if isinstance(obj, Graphics) else obj.show()
+        # (a grid takes the options too: title and figsize, as its show())
+        return obj.show(**options)
     import builtins
     d = getattr(builtins, "__pyjs_display__", None)
     if d is not None:
