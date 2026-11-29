@@ -53,12 +53,14 @@ const toMimeKeys = (d) => {
 // (Python's json.loads also takes NaN, Infinity and -Infinity, as Python's json.dumps writes them: those as null, to test)
 const pyJson = (t) => JSON.parse(t.replace(/"(?:[^"\\]|\\.)*"|-?Infinity|NaN/g, (m) => (m[0] === '"' ? m : "null")));
 /** A v3 output's JSON (its `json` text) as nbformat 4's: the value parsed, or (with NaN or an Infinity, which JSON has no
- * value for) the text as it is. Not a JSON text, an Error, as nbformat refuses it (its json.loads raising). nbformat 5.10.4
+ * value for, or a number too big for a double, 1e400) the text as it is. Not a JSON text, an Error, as nbformat refuses it (its json.loads raising). nbformat 5.10.4
  * hands back the text unparsed even when it parses it (the NotebookNode it returns is a copy made before); the parsed
  * value is kept here on purpose: it is what upgrade_output means to give and what nbformat 4 says the key holds. */
 function v3Json(t) {
   if (typeof t !== "string") throw new Error(`an nbformat 3 output's json is JSON text, not ${t === null ? "null" : typeof t}`);
-  try { return JSON.parse(t); } catch {}
+  // (a number too big for a double, 1e400, parses to an infinity, which JSON can't write back: the text, as NaN's)
+  const finite = (v) => (typeof v === "number" ? Number.isFinite(v) : v && typeof v === "object" ? Object.values(v).every(finite) : true);
+  try { const v = JSON.parse(t); if (finite(v)) return v; return t; } catch {}
   try { pyJson(t); return t; } catch {}
   throw new Error(`an nbformat 3 output's json is not JSON: ${JSON.stringify(t.slice(0, 40))}`);
 }

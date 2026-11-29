@@ -139,6 +139,8 @@ check(J(back.cells.map((c) => [c.id, c.type ?? "code", c.code])) === J(got.cells
       check(/^an nbformat 3 output's json is not JSON: /.test(msg), `nbformat 3 ${t}: json ${J(json)} refused, as nbformat refuses it`, msg);
     }
     check(same(outOf({ output_type: t, ...n, metadata: {}, json: '{"x": NaN, "y": [-Infinity, "NaN"]}' }), top({ "application/json": '{"x": NaN, "y": [-Infinity, "NaN"]}' })), `nbformat 3 ${t}: json with NaN and -Infinity (Python's json) kept as its text`);
+    for (const json of ["1e400", "-1e400", '{"v": 1e400}', '[1, [-1e400]]'])
+      check(same(outOf({ output_type: t, ...n, metadata: {}, json }), top({ "application/json": json })), `nbformat 3 ${t}: json ${json} (past a double's range) kept as its text, not written as null`, outOf({ output_type: t, ...n, metadata: {}, json }));
     check(same(outOf({ output_type: t, ...n, metadata: {}, json: '"word"' }), top({ "application/json": "word" })), `nbformat 3 ${t}: json of a string, the string`);
     // (an unknown key into data, as nbformat moves every key but output_type, execution_count and metadata)
     check(same(outOf({ output_type: t, ...n, metadata: {}, text: "x", custom: "KEEP" }), top({ "text/plain": "x", custom: "KEEP" })), `nbformat 3 ${t}: an unknown key kept, in data`);
