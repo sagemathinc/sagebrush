@@ -59,12 +59,30 @@ fn complex_arguments_far_from_one_in_size_keep_finite_values() {
     close("log((1+I)/10^200)", (-460.17044500852916, 0.78539816339744828));
     close("arcsin(10^8+I)", (1.5707963167948966, 19.113827924512311));
     close("tanh(1000+I)", (1.0, 0.0));
+    // the real-axis cuts of arcsin and arccos far out, and |z| past the
+    // largest double while its log fits
+    close("arccos(-10^8)", (3.1415926535897931, -19.113827924512311));
+    close("arcsin(10^300)", (1.5707963267948966, -691.46867507877365));
+    close("log(17*10^307+17*10^307*I)", (710.07341048350821, 0.78539816339744831));
     // the same kernels just off the cuts (Sage 10.10)
     close("arcsin(2+I/1000)", (1.5702189766219321, 1.3169580893748476));
     close("arccos(2+I/1000)", (0.00057735017296462138, -1.3169580893748476));
     close("arcsinh(2+I/1000)", (1.4436355646215249, 0.0004472135746299908));
     close("arccosh(-2+I/1000)", (1.3169580893748476, 3.1410153034168284));
     close("arctanh(2+I/1000)", (0.54930592211195606, 1.5704629936220571));
+    // next to the branch points +-1 (where 4x/|1 - z|^2 rounds to -1)
+    close("arctanh(-1+I/10^20)", (-23.372424520220429, 0.78539816339744831));
+    close("arctan(1/10^20+I)", (0.78539816339744831, 23.372424520220429));
+    close("arctanh(-1+I/10^8)", (-9.556913962256155, 0.7853981658974483));
+    // exact points of the imaginary axis (atan's and asinh's cuts; i z is
+    // real there): Sage's values, as on master, and at 10^300
+    close("arctan(-2*I)", (-1.5707963267948966, -0.5493061443340549));
+    close("arctan(2*I)", (1.5707963267948966, 0.5493061443340549));
+    close("arctan(I/2)", (0.0, 0.5493061443340549));
+    close("arcsinh(I*10^8)", (19.113827924512311, 1.5707963267948966));
+    close("arcsinh(-2*I)", (-1.3169578969248168, -1.5707963267948966));
+    close("arcsinh(I/2)", (0.0, 0.52359877559829887));
+    close("arcsinh(I*10^300)", (691.46867507877365, 1.5707963267948966));
 }
 
 #[test]

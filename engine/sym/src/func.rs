@@ -676,14 +676,25 @@ fn cdiv(a: C, b: C) -> C {
 }
 // (|a| by hypot: the squared magnitude of a representable a can overflow or
 // underflow; on the real axis hypot is exact, so real results are unchanged)
+// (ln |a| from the larger part m and the smaller s: ln m + log1p((s/m)^2)/2,
+// or log1p((m - 1)(m + 1) + s^2)/2 for m near 1, where ln |a| is small; on
+// the real axis ln |re a| itself)
 fn clog(a: C) -> C {
-    (a.0.hypot(a.1).ln(), a.1.atan2(a.0))
+    let (m, s) = if a.0.abs() >= a.1.abs() { (a.0.abs(), a.1.abs()) } else { (a.1.abs(), a.0.abs()) };
+    let re = if s == 0.0 || m == 0.0 {
+        m.ln()
+    } else if (0.5..=2.0).contains(&m) {
+        ((m - 1.0) * (m + 1.0) + s * s).ln_1p() / 2.0
+    } else {
+        m.ln() + ((s / m) * (s / m)).ln_1p() / 2.0
+    };
+    (re, a.1.atan2(a.0))
 }
 // sqrt by the half-sum of |a| and |re a|, the other part divided from it (no
 // cancellation; the same values on the real axis, and the same sign rule:
 // a negative imaginary part, not -0, takes the lower root)
 fn csqrt(a: C) -> C {
-    let t = (a.0.abs() / 2.0 + a.0.hypot(a.1) / 2.0).sqrt();
+    let t = (a.0.abs() / 2.0 + (a.0 / 2.0).hypot(a.1 / 2.0)).sqrt();
     if t == 0.0 {
         return (0.0, 0.0);
     }
@@ -716,6 +727,12 @@ fn csub(a: C, b: C) -> C {
 // subtracts nearly equal terms
 fn casin(z: C) -> C {
     if z.1 == 0.0 {
+        // (past +-1 on the real axis Sage's values, which the log form gave
+        // there too, without its cancellation: sign(x) pi/2 - i sign(x) acosh |x|)
+        let x = z.0;
+        if x.abs() > 1.0 {
+            return (std::f64::consts::FRAC_PI_2.copysign(x), -x.abs().acosh().copysign(x));
+        }
         let w = clog(cadd(cmul(I, z), csqrt(csub(ONE, cmul(z, z)))));
         return cmul((0.0, -1.0), w);
     }
@@ -724,6 +741,14 @@ fn casin(z: C) -> C {
 }
 fn cacos(z: C) -> C {
     if z.1 == 0.0 {
+        // (past +-1: i acosh x for x > 1, pi - i acosh(-x) for x < -1, Sage's)
+        let x = z.0;
+        if x > 1.0 {
+            return (0.0, x.acosh());
+        }
+        if x < -1.0 {
+            return (std::f64::consts::PI, -(-x).acosh());
+        }
         return csub((std::f64::consts::FRAC_PI_2, 0.0), casin(z));
     }
     let (a, b) = (csqrt(csub(ONE, z)), csqrt(cadd(ONE, z)));
@@ -734,20 +759,47 @@ fn cacosh(z: C) -> C {
     let (a, b) = (csqrt(csub(z, ONE)), csqrt(cadd(z, ONE)));
     ((a.0 * b.0 + a.1 * b.1).asinh(), 2.0 * a.1.atan2(b.0))
 }
-// asinh z = -i asin(i z)
+// asinh z = -i asin(i z); on the imaginary axis (where i z is real, and
+// asin's real-axis form would cancel) Sage's values: i asin(y) for |y| <= 1,
+// sign(y) (acosh |y| + i pi/2) past the branch points
 fn casinh(z: C) -> C {
+    if z.0 == 0.0 {
+        let y = z.1;
+        if y.abs() <= 1.0 {
+            return (0.0, y.asin());
+        }
+        return ((y.abs()).acosh().copysign(y), std::f64::consts::FRAC_PI_2.copysign(y));
+    }
     let w = casin((-z.1, z.0));
     (w.1, -w.0)
 }
-// atanh z = (log(1 + z) - log(1 - z)) / 2, as Kahan: the real part by log1p
-// of one quotient, the imaginary part by one atan2 (off the real axis)
+// atanh z = (log(1 + z) - log(1 - z)) / 2, as Kahan (off the real axis): the
+// imaginary part by one atan2; the real part, log(|1 + z| / |1 - z|) / 2, by
+// log1p of 4x/|1 - z|^2 where that quotient is small (far from +-1, where the
+// two logs would cancel), else as the difference of the two logs by hypot
+// (near +-1, where the quotient rounds to -1 or blows up)
 fn catanh(z: C) -> C {
     let (x, y) = z;
     let d = (1.0 - x) * (1.0 - x) + y * y;
-    ((4.0 * x / d).ln_1p() / 4.0, (2.0 * y).atan2((1.0 - x) * (1.0 + x) - y * y) / 2.0)
+    let q = 4.0 * x / d;
+    let re = if q.abs() <= 0.5 { q.ln_1p() / 4.0 } else { ((1.0 + x).hypot(y).ln() - (1.0 - x).hypot(y).ln()) / 2.0 };
+    (re, (2.0 * y).atan2((1.0 - x) * (1.0 + x) - y * y) / 2.0)
 }
-// atan z = -i atanh(i z)
+// atan z = -i atanh(i z); on the imaginary axis Sage's values: i atanh(y)
+// for |y| < 1, sign(y) pi/2 + i atanh(1/y) past the branch points (+-i
+// themselves are poles, as before)
 fn catan(z: C) -> C {
+    if z.0 == 0.0 {
+        let y = z.1;
+        if y.abs() < 1.0 {
+            return (0.0, y.atanh());
+        }
+        if y.abs() > 1.0 {
+            return (std::f64::consts::FRAC_PI_2.copysign(y), (1.0 / y).atanh());
+        }
+        let iz = cmul(I, z);
+        return cmul((0.0, 0.5), csub(clog(csub(ONE, iz)), clog(cadd(ONE, iz))));
+    }
     let w = catanh((-z.1, z.0));
     (w.1, -w.0)
 }
