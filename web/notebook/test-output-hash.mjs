@@ -10,6 +10,9 @@
 //   5. The same display with its keys in another order: the same out.
 //   6. The journal's own record of a run (its outv kept), replayed: the same output no divergence, another a divergence.
 //   7. Two displays differing only in a Date (hashed as its toJSON): different out.
+//   8. A stream's text the same however its messages are cut; different event sequences never alike (Codex: the old
+//      format had no boundaries between events); a clear between two texts keeps them apart.
+//   9. A display's metadata counts: the same PNG shown at two sizes, two hashes.
 //   bun web/notebook/test-output-hash.mjs
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,10 +30,15 @@ try {
   const { createJournal } = await import(join(dir, "replay.mjs"));
   globalThis.document ??= { createElement: () => ({}) };
   // (a stand-in worker: every run shows one display, `shown`)
-  let shown = null, last = null;
+  // (or, with `sends`, those messages)
+  let shown = null, last = null, sends = null;
   const w = { terminate() {}, postMessage(m) {
     if (m.code === undefined) return;
-    queueMicrotask(() => { w.onmessage({ data: { id: m.id, start: true } }); w.onmessage({ data: { id: m.id, display: shown } }); w.onmessage({ data: { id: m.id, done: true, ms: 1 } }); });
+    queueMicrotask(() => {
+      w.onmessage({ data: { id: m.id, start: true } });
+      for (const x of sends ?? [{ display: shown }]) w.onmessage({ data: { id: m.id, ...x } });
+      w.onmessage({ data: { id: m.id, done: true, ms: 1 } });
+    });
   } };
   const k = new WorkerKernel({ createWorker: () => w });
   k.on("run", (r) => (last = r));
@@ -71,6 +79,19 @@ try {
   // 7. a value with toJSON (a Date, which a structured clone keeps) hashed as its JSON: two dates, two hashes
   const t1 = await run({ "application/json": { when: new Date(0) } }), t2 = await run({ "application/json": { when: new Date(86400000) } });
   check(t1.out !== t2.out, "7. displays differing only in a Date: different out", [t1.out, t2.out]);
+  // 8. a stream's text the same however its messages cut it; but no two different sequences alike (stdout "a" then
+  //    stderr "b" hashed as stdout "astderr:b" in the old format)
+  const as = async (msgs) => { sends = msgs; const r = await run(null); sends = null; return r; };
+  const cut = await as([{ stream: "stdout", text: "a" }, { stream: "stdout", text: "b" }]), whole = await as([{ stream: "stdout", text: "ab" }]);
+  check(cut.out === whole.out, "8. stdout written as 'a' then 'b', or as 'ab': the same out", [cut.out, whole.out]);
+  const mixed = await as([{ stream: "stdout", text: "a" }, { stream: "stderr", text: "b" }]), one2 = await as([{ stream: "stdout", text: "astderr:b" }]);
+  check(mixed.out !== one2.out && mixed.outOld === one2.outOld, "8. stdout 'a' then stderr 'b' against stdout 'astderr:b': different out (the old format, alike)", [mixed.out, one2.out]);
+  const split = await as([{ stream: "stdout", text: "a" }, { clear: true }, { stream: "stdout", text: "b" }]);
+  check(split.out !== whole.out, "8. text cut by a clear_output() is not one run of text", [split.out, whole.out]);
+  // 9. a picture's metadata (the size it is shown at) counts
+  const png = { "image/png": "iVBORw0KGgo=", "text/plain": "pic" };
+  const small = await as([{ display: png, metadata: { "image/png": { width: 100, height: 100 } } }]), big = await as([{ display: png, metadata: { "image/png": { width: 200, height: 200 } } }]);
+  check(small.out !== big.out, "9. the same PNG at 100x100 and at 200x200: different out", [small.out, big.out]);
   k.close();
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
