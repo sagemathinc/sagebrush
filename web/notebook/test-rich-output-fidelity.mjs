@@ -41,6 +41,8 @@ try {
   writeFileSync(join(site, "katex.css"), "");
   const files = { "/": "index.html", "/all.js": "all.js", "/page.js": "page.js", "/sagebrush-math.js": "sagebrush-math.js", "/katex/katex.min.css": "katex.css" };
   server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
+    // (the 3D viewer: a stand-in that counts its mounts, and is given a scene only if it's an object read from JSON)
+    if (new URL(req.url).pathname === "/sagebrush-viewer3d.js") return new Response("window.SagebrushViewer3d = { mount(fig, scene) { if (scene && typeof scene === 'object' && Array.isArray(scene.objects)) window.sceneMounts = (window.sceneMounts ?? 0) + 1; } };", { headers: { "content-type": "text/javascript" } });
     const f = files[new URL(req.url).pathname];
     return f ? new Response(Bun.file(join(site, f)), { headers: { "content-type": f.endsWith(".html") ? "text/html" : f.endsWith(".css") ? "text/css" : "text/javascript" } }) : new Response(null, { status: 404 });
   } });
@@ -73,6 +75,16 @@ try {
     for (const k of ["snapshot", "saved", "exported", "reloaded"]) check(canon(r[k][i]) === canon(JSON.parse(want)), `${KINDS[i]}: the ${k} outputs hold every MIME type and the metadata as given`, { want: JSON.parse(want), got: r[k][i] });
   }
   check(r?.html?.length === 6, "six rich outputs run and checked", r);
+  const s = await ev("window.runScenes()", 120000);
+  const SCENE = "application/vnd.sagebrush.scene3d+json";
+  const small = JSON.parse(s?.scenes?.[0]?.[SCENE] ?? "null");
+  check(s?.ranMounts === 2, "3D: both scenes shown in the viewer when their cells ran", s?.ranMounts);
+  for (const k of ["snapshot", "saved", "exported", "reopened", "rebuilt"]) {
+    const [a, b] = [s?.[k]?.[0]?.[0]?.data ?? {}, s?.[k]?.[1]?.[0]?.data ?? {}];
+    check(J(a[SCENE]) === J(small) && !!a["image/svg+xml"], `3D: a small scene kept, as its JSON, with its picture (${k})`, a[SCENE]);
+    check(!(SCENE in b) && !!b["image/svg+xml"], `3D: a scene over 8 MB left out, its picture kept (${k})`, Object.keys(b));
+  }
+  check(s?.reloadMounts === 1, "3D: opened again, the small scene shown in the viewer (the big one, left out, not)", s?.reloadMounts);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
