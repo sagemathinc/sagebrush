@@ -2,7 +2,8 @@
 
 Status: draft r4 for review by ENGINE and NUMERIC (Nov 29, 2026). r2 answers ENGINE's E1-E7 on r1, r3 NUMERIC's
 N1-N5, and r4 the Codex review's seven items on r1 (K1-K6; K7, cache lifecycle, is r2's E1 and E2), both lanes' notes
-on r3, the numpy question, and NUMERIC's N6 on r4 (the embedded-field precision wording). It is a design. No
+on r3, the numpy question, and NUMERIC's N6 on r4 (the embedded-field precision wording). r5 answers the Codex review's K5 and K7 on r4
+(terminal negatives, the exception table, the registration lifecycle) and K6's wording. It is a design. No
 code lands with it.
 
 **Goal.** Sagebrush's Sage layer has one framework that decides, for any two objects, whether and where they can be
@@ -89,7 +90,8 @@ class Parent:
     def coerce_map_from(self, S) -> Map | None
     def coerce(self, x)                            # TypeError: no canonical coercion from {S} to {self}
     def construction(self) -> (ConstructionFunctor, Parent) | None
-    def register_embedding(self, mor)              # a coercion from self into an ambient parent (§7)
+    def register_embedding(self, mor)              # a coercion from self into an ambient parent (§7); only while the
+                                                   # parent is being constructed (§4, the lifecycle)
     def _repr_(self) -> str                        # the parent's Sage name, used in error texts
 
 class Element:
@@ -136,12 +138,34 @@ example `("Poly", base_key, ("t",))` or `("NF", defining polynomial, generator n
 Discovery, in order:
 1. `S is R`: the identity.
 2. `R._coerce_map_from_(S)`: the family's direct rule, for example "QQ from ZZ", "$\mathbb{Q}[x]$ from anything that
-   coerces into QQ", "RealField(q) from RealField(p) when $p \ge q$", "Zmod(m) from Zmod(n) when $m \mid n$".
+   coerces into QQ", "RealField(q) from RealField(p) when $p \ge q$", "Zmod(m) from Zmod(n) when $m \mid n$". It answers
+   in three ways (K5):
+   - a Map, or True: there is a coercion;
+   - **False: a terminal negative.** There is none, and discovery stops: steps 3 and 4 never look for a composite. SR
+     answers False for an unembedded number field, so $SR \leftarrow \mathbb{Q}(t) \leftarrow K$ never composes into $SR
+     \leftarrow K$, although both of its edges exist, as in Sage 10.10 (the exception table, §12.5);
+   - None: no direct rule, and steps 3 and 4 may look.
 3. **S's registered embeddings** (§7): if S embeds into some T, and R coerces from T, the composite is a coercion.
 4. **Composites through R's declared coercion sources:** a short list per parent, searched depth-first with a depth
-   bound of 4 and a visited set.
+   bound of 4 and a visited set. A composite is accepted only if no parent on its path answers the terminal negative
+   for its own pair with S.
 
-A negative answer (None) is cached too.
+A negative answer is cached too, False and None alike. **Never cached:** a typed `CoercionException` from the depth
+bound or a reentrancy guard (§9). Such an answer is a refusal of this search, not a fact about the pair, so the next
+lookup searches again.
+
+**The lifecycle (K7).** A parent's coercion data is everything discovery reads about it: its
+`_coerce_map_from_`, its registered embeddings and its declared sources. That data is fixed when the parent's
+constructor returns. `register_embedding` and declaring a source work only while the constructor runs, and raise
+afterwards (`RuntimeError: coercion data of <R> is frozen`).
+- A number field's embedding is given to its constructor (`NumberField(f, embedding=r)`), so this costs nothing in use.
+- Consequence: no registration can come after a lookup that involved the parent. A cached answer, positive or negative,
+  for a map, an action or a pushout is therefore never stale, and no cache needs invalidating or an epoch.
+- Rows:
+  - before and after: the constructor registers the embedding, and the first lookup sees it;
+  - late: `register_embedding` after construction raises, and every earlier and later answer is the same;
+  - after eviction: an evicted entry recomputes to the same answer;
+  - a depth-bound refusal is not cached: the next lookup, with a higher bound in the test, succeeds.
 
 **Determinism (E2).** The answer for (R, S) is a function of the declared rules alone. It never depends on session
 history or search order:
@@ -379,7 +403,10 @@ defining polynomial x^2 - 2", "Real Field with 53 bits of precision".
 
 Every PR does the same things:
 - moves one family onto `Parent` and `Element`;
-- deletes that family's own cross-family dispatch;
+- deletes that family's own cross-family dispatch, **except its bridges to families not yet migrated** (K6). For
+  example, the migrated polynomial side's lift of an inexact scalar (`_inexact`, the base-extension path for RealField
+  operands) survives M2 until M3 migrates RealField. The legacy RealField side's `__add__` and `__radd__` return
+  NotImplemented for a polynomial, so the polynomial side's bridge is the one that answers (B12 grid rows 950 and 2182);
 - adds that family's B12 rows as acceptance tests;
 - reports the change in `isinstance` count and in size (§10).
 
@@ -453,7 +480,8 @@ The B12 grid is rerun after each PR, with the per-observation diff above.
   - The grid script reruns from B12's evidence directory against each PR's build.
   - Known differences are listed with their issue numbers.
 - **Properties:**
-  - coercion is transitive on the grid's parents: if R coerces from S and S from T, then R from T, and the composite
+  - coercion is transitive on the grid's parents, outside the exception table's patterns (§12.5): if R coerces from S
+    and S from T, then R from T, and the composite
     agrees with the direct map on sample elements;
   - `bin_op(x, y)` is in a parent both operands coerce into;
   - `R(x) == R.coerce(x)` whenever the coercion exists.
@@ -467,7 +495,10 @@ The B12 grid is rerun after each PR, with the per-observation diff above.
   - the action step applied to `+` (the `ZZ[x] + QQ` explain row);
   - the towers sorted globally by rank instead of merged in order (C7, C9);
   - the action guard dropped, and a $B \to P$ requirement added (rows7, rows8);
-  - C10 through `int()` (gives 0, not 3), and C11 iterating a polynomial constant (gives a 1x2 matrix).
+  - C10 through `int()` (gives 0, not 3), and C11 iterating a polynomial constant (gives a 1x2 matrix);
+  - a terminal negative treated as None (X1's composite $SR \leftarrow K$ appears);
+  - `register_embedding` allowed after construction (the late-registration row);
+  - a depth-bound refusal cached as a negative (the higher-bound row then fails).
 
 ## 12. Open questions for review
 
@@ -494,16 +525,29 @@ The B12 grid is rerun after each PR, with the per-observation diff above.
 4. **Error-text operand order:** Sage names the operands in the order of its reflected attempt. `RR(1) + RIF(1)` says
    `... for +: 'Real Interval Field with 53 bits of precision' and 'Real Field with 53 bits of precision'`, with RIF
    first. §8 promises Sage's text, so M1 reproduces the order of the reflected attempt, with this row.
-5. **Reference-exception policy (K5).** Sage's own map table isn't a lawful coercion system everywhere:
-   - RR and RDF, and CC and CDF, coerce into each other, with left-wins (§5);
-   - an action base-changes a module whose base has no coercion into the pushout (§6, rows8);
-   - comparison is False without a common parent (§6).
+5. **Reference-exception policy (K5).** Sage's own map table isn't a lawful coercion system everywhere. **The exception
+   table**, by pattern, each with its B12 rows:
+
+   | # | Exception | Sage 10.10 | B12 rows |
+   |---|---|---|---|
+   | X1 | Not transitive | $SR \leftarrow \mathrm{Frac}(F[t]) \leftarrow K$ (for F = ZZ, QQ, GF(5), and K, L the unembedded fields), with both edges True, but $SR \leftarrow K$ False. 6 triples. | C4595, C1788, C1852, C4753, C4756 and the sixth triple's |
+   | X2 | Partial maps: the Boolean is True, but coercing an element fails | fraction fields of NF polynomial rings and NF pairs (16 observations); positive characteristic into SR, such as `SR.has_coerce_map_from(GF(5))` True while coercing its unit fails (22) | C1741, C1742 and the 36 others in the findings file |
+   | X3 | Both directions | RR and RDF, CC and CDF, with left-wins (§5) | rows3 |
+   | X4 | Action base change without a coercion $B \to P$ | `Mat(RR,2) * RIF(1)` is over RIF (§6) | rows8 |
+   | X5 | Comparison without a common parent | False, not an error (§6) | rows1, rows3 |
+
+   How the model reproduces them:
+   - X1 by terminal negatives (§4 step 2): SR's rule answers False for unembedded fields;
+   - X2 by a partial Map. `has_coerce_map_from` answers True, as Sage does, and applying the map to an element it
+     doesn't cover raises Sage's TypeError. Arithmetic through such a map raises that same TypeError, so it never
+     authorizes a result Sage refuses;
+   - X3 to X5 as §5 and §6 state.
 
    The policy:
    - Sagebrush reproduces Sage 10.10's observable answers, the B12 grid and the rows here, even where they break
      totality or transitivity;
    - the model never infers a map Sage doesn't have, because discovery uses declared rules only (§4);
-   - the §11 property tests (transitivity, agreement of composites) run on the grid's parents minus a listed exception
-     set;
+   - the §11 property tests (transitivity, agreement of composites) run on the grid's parents minus exactly this
+     table's patterns X1 to X5;
    - each exception has its row and its reason, and a new one enters the list only with a Sage 10.10 row in the same
      PR.
