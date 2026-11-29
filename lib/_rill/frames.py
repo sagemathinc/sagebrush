@@ -454,31 +454,41 @@ def index_df(df, args, call):
             cs = _cols_index(df, j, call)
             return make_df([df.data[c] for c in cs], make_unique([names[c] for c in cs]), df.attrs["row.names"])
     i = pos[0]
-    # (the rows picked are at most the frame's rows or the index's length: their positions, then a cell for each
-    # picked row of each column, the copied factor levels and the row names, all before any is built, §8.5)
-    bound = max(nrow_of(df), len(i.data) if isinstance(i, RVector) else 0)
+    with _pick_reservation(df, len(i.data) if isinstance(i, RVector) else 0, cbound):
+        return _pick(df, i, j, drop, call)
+
+
+def _pick_reservation(df, ilen, cbound, *extra):
+    """df[i, j]'s whole peak: the rows picked are at most the frame's rows or the index's length; their positions,
+    a cell for each picked row of each column, the copied factor levels and the row names, the columns'
+    positions, and any `extra` the caller holds through it, reserved before any is built (§8.5)."""
+    bound = max(nrow_of(df), ilen)
     f = _factors()
     # (each selected column may be a factor whose levels are copied: the most levels, once per selected column)
     most = 0
     for c in df.data:
         if f.is_factor(c):
             most = max(most, len(f.levels_of(c)))
-    levels = most * cbound
-    with mem.reserve(bound * max(1, cbound), "character", (bound, "integer"), (bound, "character"),
-                     (cbound, "integer"), (levels, "list")):
-        cs = _cols_index(df, j, call)
-        rows = _rows_index(df, i, call)
-        if rows is None:
-            raise NotSupported("selecting rows with a mask longer than the frame")
-        if len(cs) == 1 and drop is not False:
-            return _take(df.data[cs[0]], rows)
-        picked = [_take(df.data[c], rows) for c in cs]
-        if drop and len(rows) == 1 and cs:
-            # (a list of the row's values under the columns' own names, repeated ones too, R 4.5.3)
-            return RList(picked, {"names": RVector("character", [names[c] for c in cs])})
-        rn = df.attrs["row.names"]
-        new_rn = RVector(rn.type, [rn.data[r] for r in rows])
-        return make_df(picked, make_unique([names[c] for c in cs]), new_rn)
+    return mem.reserve(bound * max(1, cbound), "character", (bound, "integer"), (bound, "character"),
+                       (cbound, "integer"), (most * cbound, "list"), *extra)
+
+
+def _pick(df, i, j, drop, call):
+    """df[i, j] inside its reservation."""
+    names = df.attrs["names"].data
+    cs = _cols_index(df, j, call)
+    rows = _rows_index(df, i, call)
+    if rows is None:
+        raise NotSupported("selecting rows with a mask longer than the frame")
+    if len(cs) == 1 and drop is not False:
+        return _take(df.data[cs[0]], rows)
+    picked = [_take(df.data[c], rows) for c in cs]
+    if drop and len(rows) == 1 and cs:
+        # (a list of the row's values under the columns' own names, repeated ones too, R 4.5.3)
+        return RList(picked, {"names": RVector("character", [names[c] for c in cs])})
+    rn = df.attrs["row.names"]
+    new_rn = RVector(rn.type, [rn.data[r] for r in rows])
+    return make_df(picked, make_unique([names[c] for c in cs]), new_rn)
 
 
 # ---------------------------------------------------------------- nrow, ncol, dim
@@ -546,20 +556,20 @@ def _head_tail(sess, call, args, tail):
     else:
         raise NotSupported("head()/tail() of this kind of value")
     k = _head_count(n, total, tail)
-    # (the k positions and the index made of them, before the selection reserves its own result, §8.5)
-    with mem.reserve(k, "integer", (k, "integer")):
-        rows = list(range(total - k, total)) if tail else list(range(k))
-        index = RVector("integer", [r + 1 for r in rows])
     if is_df(x):
-        # (a data frame's head stays a data frame, even of one column: drop = FALSE)
-        return index_df(x, [(None, x), (None, index), (None, MISSING), ("drop", RVector("logical", [False]))], call)
-    # (the result, its names and a factor's copied levels, before they are built)
+        # (one reservation for the whole peak: the k positions and the index made of them, held through the
+        # selection, and the selection's own; a data frame's head stays a data frame, even of one column)
+        with _pick_reservation(x, k, len(x.data), (k, "integer"), (k, "integer")):
+            rows = list(range(total - k, total)) if tail else list(range(k))
+            index = RVector("integer", [r + 1 for r in rows])
+            return _pick(x, index, MISSING, False, call)
+    # (one reservation: the result, its k positions, its names and a factor's copied levels, before any is built)
     f = _factors()
     levels = len(f.levels_of(x)) if f.is_factor(x) else 0
     has_names = bool(x.attrs) and x.attrs.get("names") is not None
-    with mem.reserve(k, x.type, (levels, "list"), *([(k, "character")] if has_names else [])):
+    with mem.reserve(k, x.type, (k, "integer"), (levels, "list"), *([(k, "character")] if has_names else [])):
+        rows = list(range(total - k, total)) if tail else list(range(k))
         return _head_vector(x, rows)
-
 
 def _head_vector(x, rows):
     picked = _take(x, rows)

@@ -200,6 +200,7 @@ s.evaluate(parse("d <- data.frame(x, z)")[0])
 s.evaluate(parse("jc <- c(2, 1)")[0])
 s.evaluate(parse("fz <- factor(x)")[0])
 s.evaluate(parse("dn <- data.frame(a = x, row.names = j)")[0])
+s.evaluate(parse("dfz <- data.frame(fz)")[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -278,18 +279,22 @@ cases = {
   # print: a string per cell, row name and column name, their escaped bounds, and the laid-out lines, twice
   "data.frame(x, z)": 50 * 2 * 136 + 50 * 32,
   "d[j, ]": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32,
-  "head(d)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32,
+  "head(d)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32 + 2 * 6 * 32,
   "order(ch)": 2 * 32 + 2 * 64 + 16 * 2,
   "print(d)": (100 + 50 + 2) * 136 + (10 * 91 + 10 * 2 + 24 * 50 * 2) + 2 * (51 * (2 * 20 + 2 * (1 + 24))),
   # (review) d[jc], one index: the column positions, the result's column list and names, before any is built;
   # data.frame and head of a factor: its 50 levels copied, a reference each
   "d[jc]": 2 * 8 + 2 * 32 + 2 * 136,
   "data.frame(fz)": 50 * 136 + 50 * 32 + 50 * 8,
-  "head(fz, 1)": 32 + 50 * 8,
+  "head(fz, 1)": 32 + 32 + 50 * 8,
   # (head of no rows: the same reserved selection, bounded by the frame's rows, not a copy outside it)
   "head(d, 0)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32,
   # (a nested frame with row names of its own, 50:1: they are made strings inside data.frame()'s reservation)
   "data.frame(dn)": 50 * 136 + 50 * 32 + 50 * 136,
+  # (tests review) head and tail hold their k positions and index through the selection: head(d, 50) is both;
+  # dfz[j, ] copies the factor column's 50 levels, a reference each
+  "head(d, 50)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32 + 2 * 50 * 32,
+  "dfz[j, ]": 50 * 136 + 50 * 32 + 50 * 136 + 32 + 50 * 8,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
