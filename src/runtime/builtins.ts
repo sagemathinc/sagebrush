@@ -425,54 +425,79 @@ function roundImpl(x: any, nd: any = null): any {
   return nd === null ? f(x) : f(x, nd);
 }
 
-// A metaclass's own __instancecheck__ / __subclasscheck__, if any.
-function metaCheck(spec: any, name: string): any {
-  const m = spec.$meta;
-  if (m === undefined) return undefined;
-  const f = lookupType(m, name);
-  return f === T.type.$dict.get(name) ? undefined : dunderOf(f);
+// isinstance() and issubclass() as CPython's PyObject_IsInstance and PyObject_IsSubclass: an exact match first; a
+// class whose type is exactly `type` by its real MRO (no __instancecheck__ asked); a union by its members; a tuple
+// (only a tuple) item by item; else the classinfo's own __instancecheck__ / __subclasscheck__, looked up and bound
+// as a special method (a staticmethod's too), its result's truth; without one, the real MRO, or for a class-like
+// object its __bases__ (abstract_issubclass). __subclasshook__ is ABCMeta's business, never asked here.
+const isTuple = (x: any) => Array.isArray(x) && (x as any).$t === true;
+const absent = (f: () => any): any => {
+  try {
+    return f();
+  } catch (e: any) {
+    if (e?.$cls !== undefined && isinstance(e, T.AttributeError)) return undefined;
+    throw e;
+  }
+};
+// (a class-like object's __bases__, if a tuple: CPython's abstract_get_bases)
+const basesOf = (c: any): any[] | undefined => {
+  const b = absent(() => getattr(c, "__bases__"));
+  return isTuple(b) ? b : undefined;
+};
+function abstractIssubclass(derived: any, cls: any): boolean {
+  for (;;) {
+    if (derived === cls) return true;
+    const bases = basesOf(derived);
+    if (bases === undefined || bases.length === 0) return false;
+    if (bases.length === 1) {
+      derived = bases[0];
+      continue;
+    }
+    return bases.some((b) => abstractIssubclass(b, cls));
+  }
+}
+const checkClass = (c: any, msg: string) => {
+  if (basesOf(c) === undefined) raise(T.TypeError, msg);
+};
+function objectIsinstance(x: any, spec: any): boolean {
+  if (isType(spec)) {
+    const t = typeOf(x);
+    if (t === spec || t.$mro.includes(spec)) return true;
+    const icls = absent(() => getattr(x, "__class__"));
+    return icls !== undefined && icls !== t && isType(icls) && icls.$mro.includes(spec);
+  }
+  checkClass(spec, "isinstance() arg 2 must be a type, a tuple of types, or a union");
+  const icls = absent(() => getattr(x, "__class__"));
+  return icls !== undefined && abstractIssubclass(icls, spec);
+}
+function recursiveIssubclass(c: any, spec: any): boolean {
+  if (isType(spec) && isType(c)) return c === spec || c.$mro.includes(spec);
+  checkClass(c, "issubclass() arg 1 must be a class");
+  if (!(spec instanceof Ty.PyUnion)) checkClass(spec, "issubclass() arg 2 must be a class, a tuple of classes, or a union");
+  return abstractIssubclass(c, spec);
 }
 function isinstanceImpl(x: any, spec: any): boolean {
-  if (Array.isArray(spec)) return spec.some((s) => isinstanceImpl(x, s));
-  if (!isType(spec)) {
-    const ic = dunderOf(lookupType(typeOf(spec), "__instancecheck__"));
-    if (ic !== undefined) return O.truth(ic(spec, x));
-    raise(T.TypeError, "isinstance() arg 2 must be a type, a tuple of types, or a union");
-  }
   const t = typeOf(x);
   if (t === spec) return true;
-  const mc = metaCheck(spec, "__instancecheck__");
-  if (mc !== undefined) return O.truth(mc(spec, x));
-  if (t.$mro.includes(spec) || spec === T.object) return true;
-  if (subclassHook(spec, t)) return true;
-  const advertised = getattr(x, "__class__", null);
-  if (!isType(advertised)) return false;
-  return advertised === spec || advertised.$mro.includes(spec);
-}
-// ABC-style structural checks: a class's __subclasshook__ classmethod,
-// looked up once per class version.
-function subclassHook(spec: any, c: PyType): boolean {
-  if (spec.$hookVer !== spec.$ver) {
-    spec.$hookVer = spec.$ver;
-    const h = spec.$ctor === null ? undefined : lookupType(spec, "__subclasshook__");
-    spec.$hook = h instanceof Ty.PyClassMethod && h.f.$default !== true ? h : null;
-  }
-  return spec.$hook !== null && spec.$hook.f(spec, c) === true;
+  if (isType(spec) && typeOf(spec) === T.type) return objectIsinstance(x, spec);
+  if (spec instanceof Ty.PyUnion) spec = tuple(spec.args);
+  if (isTuple(spec)) return spec.some((s: any) => isinstanceImpl(x, s));
+  const checker = O.lookupSpecial(spec, "__instancecheck__");
+  if (checker !== undefined) return O.truth(checker(spec, x));
+  return objectIsinstance(x, spec);
 }
 function issubclassImpl(c: any, spec: any): boolean {
-  if (Array.isArray(spec)) return spec.some((s) => issubclassImpl(c, s));
-  if (!isType(c) && (isType(spec) || lookupType(typeOf(spec), "__subclasscheck__") === undefined)) raise(T.TypeError, "issubclass() arg 1 must be a class");
-  if (!isType(spec)) {
-    const sc = dunderOf(lookupType(typeOf(spec), "__subclasscheck__"));
-    if (sc !== undefined) return O.truth(sc(spec, c));
-    raise(T.TypeError, "issubclass() arg 2 must be a class, a tuple of classes, or a union");
-  }
-  const mc = metaCheck(spec, "__subclasscheck__");
-  if (mc !== undefined) return O.truth(mc(spec, c));
-  return c.$mro.includes(spec) || subclassHook(spec, c);
+  if (isType(spec) && typeOf(spec) === T.type) return c === spec || recursiveIssubclass(c, spec);
+  if (spec instanceof Ty.PyUnion) spec = tuple(spec.args);
+  if (isTuple(spec)) return spec.some((s: any) => issubclassImpl(c, s));
+  const checker = O.lookupSpecial(spec, "__subclasscheck__");
+  if (checker !== undefined) return O.truth(checker(spec, c));
+  return recursiveIssubclass(c, spec);
 }
 
 hooks.isinstance = isinstanceImpl;
+hooks.realIsinstance = objectIsinstance;
+hooks.realIssubclass = recursiveIssubclass;
 hooks.issubclass = issubclassImpl;
 
 function hasattrImpl(o: any, name: string): boolean {
@@ -699,14 +724,22 @@ const isSequence = (s: any): boolean => {
   for (const c of t.$mro) {
     if (seqTypes.has(c)) return true;
     if (notSeqTypes.has(c)) return false;
+    // (a class ABCMeta marked: Sequence's subclasses and those registered with it, a mark kept however the
+    // registry is cleared later, as CPython's tp_flags)
+    if ((c as any).$collFlag !== undefined) return (c as any).$collFlag === "seq";
   }
-  return issubclassImpl(t, abcOf().Sequence);
+  abcOf();
+  return false;
 };
 const isMapping = (s: any): boolean => {
   mapTypes ??= new Set([T.dict, Ty.mappingproxy]);
   const t = typeOf(s);
-  for (const c of t.$mro) if (mapTypes.has(c)) return true;
-  return issubclassImpl(t, abcOf().Mapping);
+  for (const c of t.$mro) {
+    if (mapTypes.has(c)) return true;
+    if ((c as any).$collFlag !== undefined) return (c as any).$collFlag === "map";
+  }
+  abcOf();
+  return false;
 };
 // the values a fixed-length or starred sequence pattern takes, by iterating
 // the subject (CPython's UNPACK_SEQUENCE and UNPACK_EX; an exact list or

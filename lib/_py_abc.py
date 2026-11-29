@@ -1,5 +1,22 @@
-# Copied unchanged from CPython 3.14 Lib/_py_abc.py (PSF License; see cdn/LICENSE-CPython.txt).
+# CPython 3.14's Lib/_py_abc.py, changed to behave as its C _abc module (Modules/_abc.c), which is what CPython
+# runs (PSF License; see cdn/LICENSE-CPython.txt): a direct registration answers without caching, the nominal check
+# reads the real MRO (not a metaclass's __mro__), the subclass hook's result must be a bool or NotImplemented, and
+# the Sequence/Mapping marks for match statements (__abc_tpflags__, given by register() to the class and its
+# subclasses) stay when the registry is cleared.
 from _weakrefset import WeakSet
+
+_mro = type.__dict__["__mro__"].__get__
+
+try:
+    from _pyjs_types import set_collection_flag as _set_collection_flag, collection_flag as _collection_flag
+except ImportError:  # (CPython itself, which keeps its own flags)
+    def _set_collection_flag(cls, flag, recursive=False):
+        pass
+
+    def _collection_flag(cls):
+        return 0
+
+_COLLECTION_FLAGS = (1 << 5) | (1 << 6)  # Py_TPFLAGS_SEQUENCE, Py_TPFLAGS_MAPPING
 
 
 def get_cache_token():
@@ -35,7 +52,9 @@ class ABCMeta(type):
 
     def __new__(mcls, name, bases, namespace, /, **kwargs):
         cls = super().__new__(mcls, name, bases, namespace, **kwargs)
-        # Compute set of abstract method names
+        # Compute set of abstract method names (the class's own namespace, then
+        # the bases' abstract names still abstract here, as _abc's
+        # compute_abstract_methods)
         abstracts = {name
                      for name, value in namespace.items()
                      if getattr(value, "__isabstractmethod__", False)}
@@ -50,6 +69,13 @@ class ABCMeta(type):
         cls._abc_cache = WeakSet()
         cls._abc_negative_cache = WeakSet()
         cls._abc_negative_cache_version = ABCMeta._abc_invalidation_counter
+        # (a class asking for the Sequence or Mapping mark, which then leaves its
+        # namespace, as _abc_init)
+        if "__abc_tpflags__" in cls.__dict__:
+            flags = cls.__dict__["__abc_tpflags__"]
+            if isinstance(flags, int):
+                _set_collection_flag(cls, flags & _COLLECTION_FLAGS)
+            delattr(cls, "__abc_tpflags__")
         return cls
 
     def register(cls, subclass):
@@ -68,6 +94,13 @@ class ABCMeta(type):
             raise RuntimeError("Refusing to create an inheritance cycle")
         cls._abc_registry.add(subclass)
         ABCMeta._abc_invalidation_counter += 1  # Invalidate negative cache
+        # (the registering class's Sequence or Mapping mark, its own or inherited,
+        # given to the new virtual subclass and its subclasses)
+        for c in _mro(cls):
+            flag = _collection_flag(c)
+            if flag:
+                _set_collection_flag(subclass, flag, True)
+                break
         return subclass
 
     def _dump_registry(cls, file=None):
@@ -92,8 +125,12 @@ class ABCMeta(type):
 
     def __instancecheck__(cls, instance):
         """Override for isinstance(instance, cls)."""
-        # Inline the cache checking
-        subclass = instance.__class__
+        # Inline the cache checking (an instance whose __class__ can't be read
+        # is checked by its type)
+        try:
+            subclass = instance.__class__
+        except AttributeError:
+            subclass = type(instance)
         if subclass in cls._abc_cache:
             return True
         subtype = type(instance)
@@ -104,7 +141,10 @@ class ABCMeta(type):
                 return False
             # Fall back to the subclass check.
             return cls.__subclasscheck__(subclass)
-        return any(cls.__subclasscheck__(c) for c in (subclass, subtype))
+        result = cls.__subclasscheck__(subclass)
+        if result:
+            return result
+        return cls.__subclasscheck__(subtype)
 
     def __subclasscheck__(cls, subclass):
         """Override for issubclass(subclass, cls)."""
@@ -116,25 +156,29 @@ class ABCMeta(type):
         # Check negative cache; may have to invalidate
         if cls._abc_negative_cache_version < ABCMeta._abc_invalidation_counter:
             # Invalidate the negative cache
-            cls._abc_negative_cache = WeakSet()
+            cls._abc_negative_cache.clear()
             cls._abc_negative_cache_version = ABCMeta._abc_invalidation_counter
         elif subclass in cls._abc_negative_cache:
             return False
         # Check the subclass hook
         ok = cls.__subclasshook__(subclass)
-        if ok is not NotImplemented:
-            assert isinstance(ok, bool)
-            if ok:
-                cls._abc_cache.add(subclass)
-            else:
-                cls._abc_negative_cache.add(subclass)
-            return ok
-        # Check if it's a direct subclass
-        if cls in getattr(subclass, '__mro__', ()):
+        if ok is True:
             cls._abc_cache.add(subclass)
             return True
-        # Check if it's a subclass of a registered class (recursive)
-        for rcls in cls._abc_registry:
+        if ok is False:
+            cls._abc_negative_cache.add(subclass)
+            return False
+        if ok is not NotImplemented:
+            raise AssertionError("__subclasshook__ must return either False, True, or NotImplemented")
+        # Check if it's a direct subclass (by the real MRO, as PyType_IsSubtype)
+        if cls in _mro(subclass):
+            cls._abc_cache.add(subclass)
+            return True
+        # Check if it's a subclass of a registered class (recursive); one
+        # registered itself answers at once, uncached
+        if subclass in cls._abc_registry:
+            return True
+        for rcls in list(cls._abc_registry):
             if issubclass(subclass, rcls):
                 cls._abc_cache.add(subclass)
                 return True

@@ -2,7 +2,7 @@
 // matching JS typed array (64-bit codes in BigInt64Array/BigUint64Array), so
 // values are exact and the bytes are available for the buffer protocol.
 
-import { T, PyBytes, NotImplemented, raise, typeName, tuple, typeOf, table } from "./object";
+import { T, PyBytes, NotImplemented, raise, typeName, tuple, typeOf, table, hooks, callObj, getattr } from "./object";
 import * as O from "./ops";
 import { repr } from "./format";
 import * as Ty from "./types";
@@ -290,5 +290,8 @@ newBuiltinModule("array", (m) => {
   M("__copy__", (r: PyArray) => arrayGetitem(r, new O.PySlice(null, null, null)));
   m.array = A;
   m.ArrayType = A;
+  // (registered as a MutableSequence and a Buffer, as CPython's array module registers itself at its exec)
+  const abc = hooks.importModule("_collections_abc");
+  for (const n of ["MutableSequence", "Buffer"]) callObj(getattr(getattr(abc, n), "register"), [A]);
   m.typecodes = "bBuhHiIlLqQfd";
 });

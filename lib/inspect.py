@@ -396,11 +396,30 @@ def isroutine(object):
 
 def isabstract(object):
     """Return true if the object is an abstract base class (ABC)."""
-    # (Sagebrush's: a class is abstract when its __abstractmethods__ is not empty, which is what CPython's
-    # TPFLAGS_IS_ABSTRACT records; Sagebrush's types have no __flags__)
+    # (Sagebrush's types have no __flags__: TPFLAGS_IS_ABSTRACT is the class's own __abstractmethods__ set and
+    # true, which type's __abstractmethods__ reads, never inherited; then CPython's own fallback)
     if not isinstance(object, type):
         return False
-    return bool(getattr(object, '__abstractmethods__', None))
+    if getattr(object, '__abstractmethods__', None):
+        return True
+    import abc
+    if not issubclass(type(object), abc.ABCMeta):
+        return False
+    if hasattr(object, '__abstractmethods__'):
+        # It looks like ABCMeta.__new__ has finished running;
+        # TPFLAGS_IS_ABSTRACT should have been accurate.
+        return False
+    # It looks like ABCMeta.__new__ has not finished running yet; we're
+    # probably in __init_subclass__. We'll look for abstractmethods manually.
+    for name, value in object.__dict__.items():
+        if getattr(value, "__isabstractmethod__", False):
+            return True
+    for base in object.__bases__:
+        for name in getattr(base, "__abstractmethods__", ()):
+            value = getattr(object, name, None)
+            if getattr(value, "__isabstractmethod__", False):
+                return True
+    return False
 
 def _getmembers(object, predicate, getter):
     results = []

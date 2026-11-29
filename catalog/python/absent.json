@@ -1,0 +1,52 @@
+[
+  {
+    "name": "typing",
+    "kind": "module",
+    "signature": "import typing",
+    "summary": "Type hints at runtime: Protocol, TypeVar, Generic, get_type_hints and the rest of the typing module.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Annotations run as plain expressions; use builtin generics (list[int], dict[str, int]) and collections.abc for runtime checks."
+  },
+  {
+    "name": "annotationlib",
+    "kind": "module",
+    "signature": "import annotationlib",
+    "summary": "Python 3.14's deferred-annotation tools (get_annotations, Format, ForwardRef).",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Read __annotations__ directly."
+  },
+  {
+    "name": "type",
+    "kind": "keyword",
+    "signature": "type Alias = expression; class C[T]: ...; def f[T](x: T): ...",
+    "summary": "PEP 695 type parameter syntax and type alias statements: a SyntaxError naming the unsupported form.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Assign the alias as a plain name (Alias = int) and write generic classes without type parameters."
+  },
+  {
+    "name": "types.resolve_bases",
+    "kind": "function",
+    "signature": "types.resolve_bases(bases)",
+    "summary": "Resolves __mro_entries__ in a bases tuple, as class creation does.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Call each base's __mro_entries__(bases) yourself, or pass plain classes."
+  },
+  {
+    "name": "types.get_original_bases",
+    "kind": "function",
+    "signature": "types.get_original_bases(cls)",
+    "summary": "The bases a class was defined with, before __mro_entries__ (its __orig_bases__).",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Read cls.__dict__.get('__orig_bases__', cls.__bases__)."
+  }
+]

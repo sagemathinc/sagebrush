@@ -97,10 +97,13 @@ coroutine = type(_coro)
 _coro.close()  # Prevent ResourceWarning
 del _coro
 ## asynchronous generator ##
-# (Sagebrush has no async generators yet: their type is a placeholder,
-# which nothing is an instance of)
-class async_generator:
-    pass
+# (Sagebrush has no async generators yet: their type is types.AsyncGeneratorType's placeholder, which nothing is an
+# instance of, registered as CPython registers the real one)
+try:
+    from types import AsyncGeneratorType as async_generator
+except ImportError:
+    class async_generator:
+        pass
 
 
 ### ONE-TRICK PONIES ###
@@ -456,6 +459,12 @@ class Buffer(metaclass=ABCMeta):
         if cls is Buffer:
             return _check_methods(C, "__buffer__")
         return NotImplemented
+
+
+# (the builtin buffers: CPython's have __buffer__, which the hook finds; Sagebrush's are registered)
+Buffer.register(bytes)
+Buffer.register(bytearray)
+Buffer.register(memoryview)
 
 
 class _CallableGenericAlias(GenericAlias):

@@ -1,0 +1,353 @@
+# abc, isinstance and issubclass as CPython 3.14's (an audit's findings): an abstract class not instantiated;
+# abstract classmethods, properties and staticmethods counted; abstractness seen during class creation; the C _abc's
+# registry, caches and real-MRO check; a plain class's __subclasshook__ never asked; only tuples (and unions) as
+# classinfo; NotImplemented with no truth value; buffers, arrays and async generators registered; GenericAlias
+# keeping its args tuple; the Sequence/Mapping marks for match statements; class-like objects by __bases__; check
+# hooks bound as special methods and asked before the subject is checked.  Values and exception types compared with
+# CPython line for line by abc-isinstance.test.ts
+import abc
+import inspect
+import collections.abc as cabc
+import types
+from array import array
+
+
+def show(label, f):
+    try:
+        r = f()
+        r = f"{type(r).__name__} {r!r}"
+    except BaseException as e:
+        r = "!! " + type(e).__name__
+    print(f"{label} | {r}")
+
+
+# an abstract class is not instantiated
+class A(abc.ABC):
+    @abc.abstractmethod
+    def f(self):
+        pass
+
+
+class A2(abc.ABC):
+    @abc.abstractmethod
+    def f(self):
+        pass
+
+    @abc.abstractmethod
+    def g(self):
+        pass
+
+
+class Concrete(A):
+    def f(self):
+        return 1
+
+
+class StillAbstract(A):
+    pass
+
+
+for c in (A, A2, Concrete, StillAbstract):
+    show(f"{c.__name__}()", lambda: type(c()).__name__)
+    show(f"{c.__name__}.__abstractmethods__", lambda: sorted(c.__abstractmethods__))
+show("object.__new__(A)", lambda: object.__new__(A))
+
+
+class NoInit(abc.ABC):
+    @abc.abstractmethod
+    def f(self):
+        pass
+
+    def __init__(self, x):
+        self.x = x
+
+
+show("NoInit(1)", lambda: NoInit(1))
+
+
+class PlainAbs:
+    pass
+
+
+PlainAbs.__abstractmethods__ = frozenset({"x"})
+show("a plain class with __abstractmethods__ set", lambda: PlainAbs())
+PlainAbs.__abstractmethods__ = frozenset()
+show("then emptied", lambda: type(PlainAbs()).__name__)
+PlainAbs.__abstractmethods__ = frozenset({"y"})
+del PlainAbs.__abstractmethods__
+show("then deleted", lambda: type(PlainAbs()).__name__)
+show("type.__abstractmethods__", lambda: type.__abstractmethods__)
+show("int.__abstractmethods__", lambda: int.__abstractmethods__)
+show("Concrete.__abstractmethods__ own", lambda: "__abstractmethods__" in Concrete.__dict__)
+
+
+class Sub(Concrete):
+    pass
+
+
+show("a plain subclass's __abstractmethods__ (ABCMeta sets it)", lambda: Sub.__abstractmethods__)
+
+
+class PlainChild(PlainAbs):
+    pass
+
+
+show("a plain class's subclass __abstractmethods__", lambda: PlainChild.__abstractmethods__)
+
+
+# abstract descriptors counted
+def af(self):
+    pass
+
+
+af = abc.abstractmethod(af)
+
+
+class D(abc.ABC):
+    c = classmethod(af)
+    p = property(af)
+    s = staticmethod(af)
+    q = property(lambda self: 1, abc.abstractmethod(lambda self, v: None))
+
+
+show("D.__abstractmethods__", lambda: sorted(D.__abstractmethods__))
+show("classmethod(af).__isabstractmethod__", lambda: classmethod(af).__isabstractmethod__)
+show("staticmethod(len).__isabstractmethod__", lambda: staticmethod(len).__isabstractmethod__)
+show("property().__isabstractmethod__", lambda: property().__isabstractmethod__)
+show("D()", lambda: D())
+
+# abstractness seen during class creation
+seen = []
+
+
+class Base(abc.ABC):
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        seen.append((cls.__name__, inspect.isabstract(cls)))
+
+
+class Child(Base):
+    @abc.abstractmethod
+    def m(self):
+        pass
+
+
+class Child2(Child):
+    def m(self):
+        pass
+
+
+show("isabstract in __init_subclass__", lambda: seen)
+show("isabstract after", lambda: (inspect.isabstract(Child), inspect.isabstract(Child2), inspect.isabstract(Base), inspect.isabstract(int), inspect.isabstract(1)))
+
+
+# the registry and caches as C _abc's
+class R(abc.ABC):
+    pass
+
+
+class B:
+    pass
+
+
+class BChild(B):
+    pass
+
+
+R.register(B)
+show("issubclass(B, R)", lambda: issubclass(B, R))
+show("issubclass(BChild, R)", lambda: issubclass(BChild, R))
+R._abc_registry_clear()
+show("after clearing the registry: B", lambda: issubclass(B, R))
+show("after clearing the registry: BChild (cached)", lambda: issubclass(BChild, R))
+R._abc_caches_clear()
+show("after clearing the caches: BChild", lambda: issubclass(BChild, R))
+show("register a non-class", lambda: R.register(1))
+show("register a cycle", lambda: R.register(abc.ABC))
+show("register returns the class", lambda: R.register(B) is B)
+
+
+# the nominal check reads the real MRO
+class HideMro(abc.ABCMeta):
+    @property
+    def __mro__(cls):
+        return ()
+
+
+class HA(metaclass=HideMro):
+    pass
+
+
+class HB(HA):
+    pass
+
+
+show("issubclass(HB, HA) with a hidden __mro__", lambda: issubclass(HB, HA))
+show("isinstance(HB(), HA)", lambda: isinstance(HB(), HA))
+
+
+# a plain class's __subclasshook__ is never asked
+class Hook:
+    @classmethod
+    def __subclasshook__(cls, C):
+        return True
+
+
+show("isinstance(1, Hook)", lambda: isinstance(1, Hook))
+show("issubclass(int, Hook)", lambda: issubclass(int, Hook))
+
+
+class AbcHook(abc.ABC):
+    @classmethod
+    def __subclasshook__(cls, C):
+        return True
+
+
+show("isinstance(1, AbcHook)", lambda: isinstance(1, AbcHook))
+
+
+class BadHook(abc.ABC):
+    @classmethod
+    def __subclasshook__(cls, C):
+        return 1
+
+
+show("a hook returning 1", lambda: issubclass(int, BadHook))
+
+# classinfo: tuples and unions only
+for spec in ([int], (int,), (str, (int,)), int | str, (), [], {int}, (1,), 1, ((int,),)):
+    show(f"isinstance(1, {spec!r})", lambda: isinstance(1, spec))
+    show(f"issubclass(int, {spec!r})", lambda: issubclass(int, spec))
+
+
+# NotImplemented has no truth value
+class NIMeta(type):
+    def __instancecheck__(cls, x):
+        return NotImplemented
+
+    def __subclasscheck__(cls, x):
+        return NotImplemented
+
+
+class NIC(metaclass=NIMeta):
+    pass
+
+
+show("isinstance(1, NIC)", lambda: isinstance(1, NIC))
+show("issubclass(int, NIC)", lambda: issubclass(int, NIC))
+show("bool(NotImplemented)", lambda: bool(NotImplemented))
+show("not NotImplemented", lambda: not NotImplemented)
+show("NotImplemented if", lambda: 1 if NotImplemented else 2)
+
+# buffers, arrays, async generators
+for x in (b"", bytearray(), memoryview(b""), array("i"), "", [], 1):
+    show(f"isinstance({type(x).__name__}, Buffer)", lambda: isinstance(x, cabc.Buffer))
+show("isinstance(array('i'), MutableSequence)", lambda: isinstance(array("i"), cabc.MutableSequence))
+show("issubclass(array, Sequence)", lambda: issubclass(array, cabc.Sequence))
+show("issubclass(AsyncGeneratorType, AsyncGenerator)", lambda: issubclass(types.AsyncGeneratorType, cabc.AsyncGenerator))
+show("issubclass(AsyncGeneratorType, AsyncIterator)", lambda: issubclass(types.AsyncGeneratorType, cabc.AsyncIterator))
+
+# GenericAlias keeps its args tuple
+args = (int,)
+show("GenericAlias(list, args).__args__ is args", lambda: types.GenericAlias(list, args).__args__ is args)
+show("GenericAlias(list, int).__args__", lambda: types.GenericAlias(list, int).__args__)
+show("list[int].__args__", lambda: list[int].__args__)
+
+
+class TS(tuple):
+    pass
+
+
+ts = TS((int, str))
+show("GenericAlias(dict, a tuple subclass).__args__", lambda: (types.GenericAlias(dict, ts).__args__ is ts, type(types.GenericAlias(dict, ts).__args__).__name__))
+
+
+# the Sequence and Mapping marks stay when the registry is cleared
+class S:
+    def __len__(self):
+        return 0
+
+    def __getitem__(self, i):
+        raise IndexError
+
+
+class M:
+    pass
+
+
+def matches(x):
+    match x:
+        case [*_]:
+            return "sequence"
+        case {}:
+            return "mapping"
+        case _:
+            return "neither"
+
+
+show("S before", lambda: (issubclass(S, cabc.Sequence), matches(S())))
+cabc.Sequence.register(S)
+show("S registered", lambda: (issubclass(S, cabc.Sequence), matches(S())))
+cabc.Sequence._abc_registry_clear()
+cabc.Sequence._abc_caches_clear()
+show("S after clearing", lambda: (issubclass(S, cabc.Sequence), matches(S())))
+
+
+class SChild(S):
+    pass
+
+
+show("a subclass made after", lambda: matches(SChild()))
+cabc.Mapping.register(M)
+show("M registered", lambda: matches(M()))
+
+
+class MySeq(cabc.Sequence):
+    def __len__(self):
+        return 0
+
+    def __getitem__(self, i):
+        raise IndexError
+
+
+show("a Sequence subclass", lambda: (matches(MySeq()), "__abc_tpflags__" in cabc.Sequence.__dict__))
+show("str, bytes, dict, deque", lambda: [matches(x) for x in ("ab", b"ab", {}, __import__("collections").deque())])
+
+
+# class-like objects by __bases__; check hooks asked first
+class Proxy:
+    __bases__ = (int,)
+
+
+class ProxyNoBases:
+    pass
+
+
+show("issubclass(Proxy(), int)", lambda: issubclass(Proxy(), int))
+show("issubclass(ProxyNoBases(), int)", lambda: issubclass(ProxyNoBases(), int))
+
+
+class Unavailable:
+    @property
+    def __class__(self):
+        raise AttributeError("unavailable")
+
+
+show("isinstance with __class__ raising AttributeError", lambda: isinstance(Unavailable(), int))
+show("isinstance with __class__ raising, ABC", lambda: isinstance(Unavailable(), R))
+
+
+class StaticMeta(type):
+    __instancecheck__ = staticmethod(lambda x: True)
+    __subclasscheck__ = staticmethod(lambda x: x == 1)
+
+
+class SC(metaclass=StaticMeta):
+    pass
+
+
+show("isinstance(1, SC) with a static hook", lambda: isinstance(1, SC))
+show("issubclass(1, SC) with a static hook", lambda: issubclass(1, SC))
+show("issubclass(1, int)", lambda: issubclass(1, int))
+show("issubclass(int, 1)", lambda: issubclass(int, 1))
+show("isinstance(1, 1)", lambda: isinstance(1, 1))

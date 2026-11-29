@@ -174,6 +174,23 @@ export function typeModule(c: PyType): any {
 }
 getset(type, "__module__", typeModule, (c, v) => c.$dict.set("__module__", v));
 getset(type, "__mro__", (c) => tuple(c.$mro.slice()));
+// (a class's own __abstractmethods__, never inherited, type's itself none: CPython's type_abstractmethods; setting it
+// sets the class abstract by its truth, as type_set_abstractmethods sets Py_TPFLAGS_IS_ABSTRACT)
+getset(type, "__abstractmethods__", (c) => {
+  const v = c === type ? undefined : c.$dict.get("__abstractmethods__");
+  if (v === undefined) raise(T.AttributeError, "__abstractmethods__");
+  return v;
+}, (c, v) => {
+  const abstract = O.truth(v);
+  c.$dict.set("__abstractmethods__", v);
+  (c as any).$abstract = abstract;
+  bumpVersion(c);
+}, (c) => {
+  if (!c.$dict.has("__abstractmethods__")) raise(T.AttributeError, "__abstractmethods__");
+  c.$dict.delete("__abstractmethods__");
+  (c as any).$abstract = false;
+  bumpVersion(c);
+});
 getset(type, "__bases__", (c) => tuple(c.$bases.slice()));
 getset(type, "__base__", (c) => c.$bases[0] ?? null);
 // types.MappingProxyType: a read-only view of a mapping, as CPython's (what
@@ -280,8 +297,9 @@ function dropAnnotate(c: any): void {
 method(type, "__repr__", (c: any) => repr(c));
 method(type, "mro", (c: any) => c.$mro.slice());
 method(type, "__subclasses__", (c: any) => c.$subclasses.slice());
-method(type, "__instancecheck__", (c: any, x: any) => isinstance(x, c));
-method(type, "__subclasscheck__", (c: any, x: any) => x.$mro.includes(c));
+// (type's own: the real checks, CPython's _PyObject_RealIsInstance and _PyObject_RealIsSubclass, never a hook again)
+method(type, "__instancecheck__", (c: any, x: any) => hooks.realIsinstance(x, c));
+method(type, "__subclasscheck__", (c: any, x: any) => hooks.realIssubclass(x, c));
 T.type = type;
 type.$jsBase = TypeLayout;
 // type.__call__ creates an instance without consulting the metaclass again,
@@ -455,6 +473,8 @@ method(property, "getter", (p: PyProperty, f: any) => propCopy(p, f ?? p.fget, p
 method(property, "setter", (p: PyProperty, f: any) => propCopy(p, p.fget, f ?? p.fset, p.fdel));
 method(property, "deleter", (p: PyProperty, f: any) => propCopy(p, p.fget, p.fset, f ?? p.fdel));
 getset(property, "fget", (p) => p.fget);
+// (abstract if any accessor is, as CPython's property_get___isabstractmethod__)
+getset(property, "__isabstractmethod__", (p: PyProperty) => [p.fget, p.fset, p.fdel].some((f) => f !== null && O.truth(getattr(f, "__isabstractmethod__", false))));
 getset(property, "fset", (p) => p.fset);
 getset(property, "fdel", (p) => p.fdel);
 getset(property, "__doc__", (p) => p.doc ?? (p.fget !== null ? p.fget.__doc__ ?? null : null), (p, v) => void (p.doc = v));
@@ -482,6 +502,9 @@ method(staticmethod, "__get__", (s: PyStaticMethod, _o: any, _t: any) => s.f);
 const staticCall = method(staticmethod, "__call__", (s: PyStaticMethod, ...a: any[]) => callObj(s.f, a));
 staticCall.$kw = (pos: any[], names: string[], values: any[]) => callKw(pos[0].f, pos.slice(1), names, values);
 getset(staticmethod, "__func__", (s) => s.f);
+// (whether the wrapped function is abstract, as CPython's sm_get___isabstractmethod__: abc counts the wrapper)
+const isAbstractAttr = (f: any): boolean => f !== null && f !== undefined && O.truth(getattr(f, "__isabstractmethod__", false));
+getset(staticmethod, "__isabstractmethod__", (s: PyStaticMethod) => isAbstractAttr(s.f));
 const classmethod = builtinType("classmethod", [object], (f: any) => new PyClassMethod(f));
 bindClass(PyClassMethod, classmethod);
 {
@@ -503,6 +526,7 @@ bindClass(PyClassMethod, classmethod);
 }
 method(classmethod, "__get__", (s: PyClassMethod, o: any, t: any) => bindMethod(s.f, t === null || t === undefined ? typeOf(o) : t));
 getset(classmethod, "__func__", (s) => s.f);
+getset(classmethod, "__isabstractmethod__", (s: PyClassMethod) => isAbstractAttr(s.f));
 
 export class PySuper {
   constructor(public cls: PyType, public obj: any) {}
@@ -4406,7 +4430,8 @@ export const genericClassGetitem = new PyClassMethod(builtin((cls: any, item: an
 export const genericAliasType = builtinTypeFor("GenericAlias", PyGenericAlias, "types", (...a: any[]) => {
   if (a.length !== 2) raise(T.TypeError, `GenericAlias expected 2 arguments, got ${a.length}`);
   const [origin, args] = a;
-  return new PyGenericAlias(origin, isinstance(args, T.tuple) ? [...args] : [args]);
+  // (a tuple kept as given, so __args__ is that tuple, as CPython's ga_new)
+  return new PyGenericAlias(origin, isinstance(args, T.tuple) ? args : [args]);
 });
 T.GenericAlias = genericAliasType;
 {
