@@ -19,6 +19,16 @@ fn stopped_at<T>(k: u64, f: impl FnOnce() -> T) -> (bool, u64) {
     (r.is_err(), made)
 }
 
+/// The checks f makes when it runs to the end, no Stop armed.
+fn checks<T>(f: impl FnOnce() -> T) -> u64 {
+    hooks::reset();
+    let r = catch(f);
+    let made = hooks::total();
+    hooks::reset();
+    assert!(r.is_ok());
+    made
+}
+
 #[test]
 fn orbits_stop_midway_and_recover() {
     let (n, m) = (200_000usize, 2_000usize);
@@ -29,6 +39,13 @@ fn orbits_stop_midway_and_recover() {
     assert_eq!(stopped_at(100_000, || trivial.orbits()), (true, 100_000));
     assert_eq!(stopped_at(1_000, || cycle.orbit(0)), (true, 1_000));
     assert_eq!(stopped_at(1_000, || cycle.orbits()), (true, 1_000));
+    // once per point, to the last: a completed call makes one check a
+    // point, and a Stop armed at the last point's check stops it
+    assert_eq!(checks(|| trivial.orbits()), n as u64);
+    assert_eq!(checks(|| cycle.orbit(7)), m as u64);
+    assert_eq!(checks(|| cycle.orbits()), m as u64);
+    assert_eq!(stopped_at(m as u64, || cycle.orbit(7)), (true, m as u64));
+    assert_eq!(stopped_at(m as u64, || cycle.orbits()), (true, m as u64));
     // then the calls work: n fixed points, and one orbit of all m points
     let o = trivial.orbits();
     assert_eq!((o.len(), o[0].clone(), o[n - 1].clone()), (n, vec![0], vec![n as u32 - 1]));
