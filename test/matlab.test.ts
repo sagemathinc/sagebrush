@@ -2549,7 +2549,7 @@ test("spline and pchip refuse, before setting up slopes, more data sites times r
     "The number of sites, 3, is incompatible with the number of values, 4.", "6.25", "6.25", "2.5", "[2.5 7]"]);
 });
 
-test("spline and interp1's spline solve their tridiagonal system in its band, with numpy.linalg.solve's values: large splines are made, and a system with a site that is not finite is still solved densely", () => {
+test("spline and interp1's spline solve their tridiagonal system in its band, with their dense solve's values: large splines are made, and a system with a site that is not finite is still solved densely", () => {
   const { execFileSync } = require("node:child_process");
   const path = require("node:path");
   const cli = path.join(__dirname, "..", "src", "cli.js");
@@ -2570,7 +2570,7 @@ test("spline and interp1's spline solve their tridiagonal system in its band, wi
     "        if k: A[k, k - 1] = sub[k]",
     "        if k + 1 < n: A[k, k + 1] = sup[k]",
     "    swapped += any(abs(sub[k + 1]) > abs(diag[k]) for k in range(n - 1))",
-    "    differ += [repr(float(v)) for v in np.linalg.solve(A, np.array(r))] != [repr(v) for v in mn._tridiag_solve(sub, diag, sup, r)]",
+    "    differ += [repr(float(v)) for v in mn._dense_solve(A, np.array(r))] != [repr(v) for v in mn._tridiag_solve(sub, diag, sup, r)]",
     "print(differ, swapped > 300)",
   ].join("\n")], { encoding: "utf8", cwd: path.join(__dirname, "..", "..", "lib") }).trim();
   assert.equal(exact, "0 True");

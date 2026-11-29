@@ -63,13 +63,26 @@ function luNd(A: Float64Array, n: number, B: Float64Array | null, r: number, _wh
   return ndLu(A, n, B, r);
 }
 
-// det's and slogdet's factors of the n x n a: P's sign and U's diagonal, every s-th element of d
-function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number; d: Float64Array; s: number } {
+// det's and slogdet's factors of the n x n a: P's sign and U's diagonal, every s-th element of d; and the floating-
+// point exceptions the factorization raises in NumPy's (LAPACK's) arithmetic, which NumPy's det and slogdet report
+// (as np.errstate says): a NaN in the factors (made, or compared as a pivot), "invalid"; an Inf in the factors of a
+// finite matrix, "overflow"
+function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number; d: Float64Array; s: number; invalid: boolean; overflow: boolean } {
   const N = nd ? luNd(view(a), n, null, 0, what) : null;
-  if (N) return { sign: N.sign, d: N.diag, s: 1 };
+  const scan = (x: Float64Array, finiteIn: boolean) => {
+    let invalid = false, overflow = false;
+    for (let i = 0; i < x.length; i++) {
+      const v = x[i];
+      if (v !== v) invalid = true;
+      else if (!finiteIn && (v === Infinity || v === -Infinity)) overflow = true;
+    }
+    return { invalid, overflow };
+  };
+  // (engine/nd factors only finite matrices: an Inf or NaN on its diagonal was made there)
+  if (N) return { sign: N.sign, d: N.diag, s: 1, ...scan(N.diag, false) };
   const [A] = mat(a);
   const L = lu(A, n);
-  return { sign: L.sign, d: L.lu, s: n + 1 };
+  return { sign: L.sign, d: L.lu, s: n + 1, ...scan(L.lu, !allFinite(A)) };
 }
 
 function linalgError(msg: string): never {
@@ -142,8 +155,158 @@ function nrm2(x: Float64Array, off: number, n: number, stride: number): number {
 
 // ------------------------------------------------------------------ LU
 
+// At or below this n, the LU is OpenBLAS's unblocked getf2, operation for operation (getf2() below): what NumPy's
+// dgetrf runs there (OpenBLAS's getrf_single factors a matrix unblocked while its blocking, min(m, n) / 2 rounded
+// up to the GEMM kernel's 8 columns, is at most 16), so an exactly singular matrix gets NumPy's exact zero pivot
+// (B112: [[-1,-1,0],[-3,0,2],[2,-1,-2]] is singular to NumPy, while elimination in another order leaves 3.3e-16).
+// Above it, the elimination below (and engine/nd's from LU_ND_MIN), as before.
+export const LU_GETF2_MAX = 33;
+const DBL_MIN = 2.2250738585072014e-308;
+
+// fma(a, b, c), a * b + c rounded once: the product exactly (Dekker), then the sum (exact in all but vanishingly
+// rare double-rounding cases); where the split can't be exact (huge, tiny or nonfinite operands), a * b + c
+function fma(a: number, b: number, c: number): number {
+  const p = a * b;
+  const ap = Math.abs(p);
+  if (!(ap < 1e300 && ap > 1e-280) || !(Math.abs(c) < 1e300) || !(Math.abs(a) < 1e150) || !(Math.abs(b) < 1e150)) return p + c;
+  const ca = 134217729 * a, ah = ca - (ca - a), al = a - ah;
+  const cb = 134217729 * b, bh = cb - (cb - b), bl = b - bh;
+  const e = ah * bh - p + ah * bl + al * bh + al * bl;
+  const s = p + c, bb = s - p, t = p - (s - bb) + (c - bb);
+  return s + (t + e);
+}
+
+// fma(a, b, c) with b's split (bh + bl = b, |b| < 1e150) given
+function fmaSplit(a: number, b: number, bh: number, bl: number, c: number): number {
+  const p = a * b;
+  const ap = Math.abs(p);
+  if (!(ap < 1e300 && ap > 1e-280) || !(Math.abs(c) < 1e300) || !(Math.abs(a) < 1e150)) return p + c;
+  const ca = 134217729 * a, ah = ca - (ca - a), al = a - ah;
+  const e = ah * bh - p + ah * bl + al * bh + al * bl;
+  const s = p + c, bb = s - p, t = p - (s - bb) + (c - bb);
+  return s + (t + e);
+}
+
+function allFinite(x: Float64Array): boolean {
+  for (let i = 0; i < x.length; i++) if (x[i] - x[i] !== 0) return false;
+  return true;
+}
+
+// OpenBLAS's getf2 (lapack/getf2/getf2_k.c) on the row-major n x n A, with the Haswell kernels' summation orders
+// (ddot's strided loop, dgemv_n's 4-row blocks and their 4-column FMA groups): left-looking, column j updated by
+// the interchanges so far, its U part by dot products with L's rows, its L part by one matrix-vector product, then
+// the pivot (the first largest |a|) and the scaling by its reciprocal. Nothing is skipped for a zero multiplier, so
+// an Inf or NaN reaches what LAPACK's arithmetic reaches. As OpenBLAS: a zero pivot is recorded and its column left
+// as it is; a NaN pivot is neither swapped nor divided by; an infinite one zeroes its column (its reciprocal is 0,
+// and OpenBLAS's scal by 0 stores zeros). Below LAPACK's safe minimum the column is divided by the pivot, as LAPACK's
+// dgetf2 does (OpenBLAS's getf2 leaves that column unswapped and unscaled; not followed).
+function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean } {
+  const a = Float64Array.from(A);
+  const ipiv = new Int32Array(n);
+  let singular = false;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < j; i++) {
+      const p = ipiv[i];
+      if (p !== i) {
+        const t = a[i * n + j];
+        a[i * n + j] = a[p * n + j];
+        a[p * n + j] = t;
+      }
+    }
+    // U's column j above the diagonal: b[i] -= L[i, 0:i] . b[0:i] (ddot, non-unit stride: two partial sums)
+    for (let i = 1; i < j; i++) {
+      let t1 = 0, t2 = 0, k = 0;
+      const n1 = i & -4, ri = i * n;
+      for (; k < n1; k += 4) {
+        const m1 = a[k * n + j] * a[ri + k], m2 = a[(k + 1) * n + j] * a[ri + k + 1];
+        const m3 = a[(k + 2) * n + j] * a[ri + k + 2], m4 = a[(k + 3) * n + j] * a[ri + k + 3];
+        t1 += m1 + m3;
+        t2 += m2 + m4;
+      }
+      for (; k < i; k++) t1 += a[k * n + j] * a[ri + k];
+      a[ri + j] -= t1 + t2;
+    }
+    // b[j:n] -= A[j:n, 0:j] b[0:j] (dgemv_n: rows in blocks of 4, columns in groups of 4, 2, 1; the last n mod 4
+    // rows each by one running sum)
+    if (j > 0) {
+      const m = n - j, mm = m - (m & 3), r1 = j + mm;
+      // (column group by column group, each row's updates in the kernel's order; x2's and x3's splits for the
+      // exact products once per group)
+      let c = 0;
+      for (; c + 4 <= j; c += 4) {
+        const x0 = a[c * n + j], x1 = a[(c + 1) * n + j], x2 = a[(c + 2) * n + j], x3 = a[(c + 3) * n + j];
+        const safe = Math.abs(x2) < 1e150 && Math.abs(x3) < 1e150;
+        const c2 = 134217729 * x2, x2h = c2 - (c2 - x2), x2l = x2 - x2h;
+        const c3 = 134217729 * x3, x3h = c3 - (c3 - x3), x3l = x3 - x3h;
+        for (let r = j; r < r1; r++) {
+          const ro = r * n;
+          const a2 = a[ro + c + 2], a3 = a[ro + c + 3];
+          const t =
+            (safe ? fmaSplit(a2, x2, x2h, x2l, a[ro + c] * x0) : fma(a2, x2, a[ro + c] * x0)) +
+            (safe ? fmaSplit(a3, x3, x3h, x3l, a[ro + c + 1] * x1) : fma(a3, x3, a[ro + c + 1] * x1));
+          a[ro + j] -= t;
+        }
+      }
+      if (j & 2) {
+        const x0 = a[c * n + j], x1 = a[(c + 1) * n + j];
+        for (let r = j; r < r1; r++) a[r * n + j] -= a[r * n + c] * x0 + a[r * n + c + 1] * x1;
+        c += 2;
+      }
+      if (j & 1) {
+        const x0 = a[c * n + j];
+        for (let r = j; r < r1; r++) a[r * n + j] -= a[r * n + c] * x0;
+      }
+      for (let r = j + mm; r < n; r++) {
+        const ro = r * n;
+        let t = 0;
+        for (let c = 0; c < j; c++) t += a[ro + c] * a[c * n + j];
+        a[ro + j] -= t;
+      }
+    }
+    let p = j, big = Math.abs(a[j * n + j]);
+    for (let i = j + 1; i < n; i++) {
+      const v = Math.abs(a[i * n + j]);
+      if (v > big) {
+        big = v;
+        p = i;
+      }
+    }
+    ipiv[j] = p;
+    const t = a[p * n + j];
+    if (t === 0) {
+      singular = true;
+      continue;
+    }
+    if (t !== t) continue;
+    if (p !== j) {
+      for (let c = 0; c <= j; c++) {
+        const u = a[j * n + c];
+        a[j * n + c] = a[p * n + c];
+        a[p * n + c] = u;
+      }
+    }
+    if (Math.abs(t) >= DBL_MIN) {
+      const r = 1 / t;
+      if (r === 0) for (let i = j + 1; i < n; i++) a[i * n + j] = 0;
+      else for (let i = j + 1; i < n; i++) a[i * n + j] *= r;
+    } else for (let i = j + 1; i < n; i++) a[i * n + j] /= t;
+  }
+  const piv = Array.from({ length: n }, (_, i) => i);
+  let sign = 1;
+  for (let j = 0; j < n; j++) {
+    const p = ipiv[j];
+    if (p !== j) {
+      [piv[j], piv[p]] = [piv[p], piv[j]];
+      sign = -sign;
+    }
+  }
+  return { lu: a, piv, sign, singular };
+}
+
 function lu(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean } {
-  const w = wasmLU(A, n);
+  if (n <= LU_GETF2_MAX) return getf2(A, n);
+  // (the WebAssembly kernel skips a zero multiplier, which an Inf or NaN must not be: those run below)
+  const w = allFinite(A) ? wasmLU(A, n) : null;
   if (w) return w;
   const a = Float64Array.from(A);
   const piv = Array.from({ length: n }, (_, i) => i);
@@ -167,31 +330,47 @@ function lu(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign
       singular = true;
       continue;
     }
+    // (a zero multiplier's row is skipped only where row k is finite: there it changes nothing, while 0 * Inf
+    // and 0 * NaN are NaN, as in LAPACK's update)
+    let finite = true;
+    for (let j = k + 1; j < n && finite; j++) finite = a[k * n + j] - a[k * n + j] === 0;
     for (let i = k + 1; i < n; i++) {
       const f = (a[i * n + k] /= d);
-      if (f === 0) continue;
+      if (f === 0 && finite) continue;
       for (let j = k + 1; j < n; j++) a[i * n + j] -= f * a[k * n + j];
     }
   }
   return { lu: a, piv, sign, singular };
 }
 
+// X = A^-1 B from lu()'s factors: B (n x m, row-major) permuted, then the two substitutions, every term included
+// (0 * Inf and 0 * NaN are NaN, as in OpenBLAS's: solve(eye(2), [nan, 1]) is [nan, nan], B112)
 function luSolve(L: { lu: Float64Array; piv: number[] }, n: number, B: Float64Array, m: number): Float64Array {
-  const w = wasmLuSolve(L, n, B, m);
+  // (the WebAssembly kernel, the same arithmetic, skips zero factors: only for finite factors and B)
+  const w = allFinite(B) && allFinite(L.lu) ? wasmLuSolve(L, n, B, m) : null;
   if (w) return w;
   const a = L.lu;
   const x = new Float64Array(n * m);
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) x[i * m + j] = B[L.piv[i] * m + j];
-  for (let k = 0; k < n; k++) for (let i = k + 1; i < n; i++) {
-    const f = a[i * n + k];
-    if (f !== 0) for (let j = 0; j < m; j++) x[i * m + j] -= f * x[k * m + j];
+  // (a zero factor's row is skipped only where row k of x is finite, which it then leaves as it is)
+  const finiteRow = (k: number) => {
+    for (let j = 0; j < m; j++) if (x[k * m + j] - x[k * m + j] !== 0) return false;
+    return true;
+  };
+  for (let k = 0; k < n; k++) {
+    const fin = finiteRow(k);
+    for (let i = k + 1; i < n; i++) {
+      const f = a[i * n + k];
+      if (f !== 0 || !fin) for (let j = 0; j < m; j++) x[i * m + j] -= f * x[k * m + j];
+    }
   }
   for (let k = n - 1; k >= 0; k--) {
     const d = a[k * n + k];
     for (let j = 0; j < m; j++) x[k * m + j] /= d;
+    const fin = finiteRow(k);
     for (let i = 0; i < k; i++) {
       const f = a[i * n + k];
-      if (f !== 0) for (let j = 0; j < m; j++) x[i * m + j] -= f * x[k * m + j];
+      if (f !== 0 || !fin) for (let j = 0; j < m; j++) x[i * m + j] -= f * x[k * m + j];
     }
   }
   return x;
@@ -1283,7 +1462,9 @@ newBuiltinModule("_nplinalg", (m) => {
   fn("set_error", (cls: any) => ((globalThis as any).__npLinAlgError = cls, null));
   fn("wasm", () => wasmKernels());
   fn("wasm_fma", () => wasmFusedFMA());
-  fn("det", (a: NDArray) => {
+  // det and slogdet: with flags true, [value, exceptions] (bits 1 overflow, 2 underflow, 4 invalid, of the
+  // factorization and, for det, of its exp), which lib/numpy's det and slogdet report as NumPy's do
+  fn("det", (a: NDArray, flags: any = false) => {
     // (mat's two copies, LU's working copy and WebAssembly's; on engine/nd, A as contiguous float64, A and the
     // work in the module's memory, and its scratch)
     const [r0, c0] = dims(a);
@@ -1291,31 +1472,41 @@ newBuiltinModule("_nplinalg", (m) => {
     const nd = r0 >= LU_ND_MIN && useNd();
     work(5 * r0 * c0 + (nd ? ndScratch() : 0), "det");
     const L = detLU(a, r0, nd, "det"), r = r0;
-    // as numpy/linalg/umath_linalg.cpp: sign * exp(sum of log|u_ii|)
+    let fl = (L.overflow ? 1 : 0) | (L.invalid ? 4 : 0);
+    const done = (v: number) => (!!flags ? tuple([v, fl]) : v);
+    // as numpy/linalg/umath_linalg.cpp: sign * exp(sum of log|u_ii|); 0 after a zero pivot (dgetrf's info)
     let sign = L.sign, logdet = 0;
+    for (let i = 0; i < r; i++) if (L.d[i * L.s] === 0) return done(0);
     for (let i = 0; i < r; i++) {
       const v = L.d[i * L.s];
-      if (v === 0) return 0;
       if (v < 0) sign = -sign;
       logdet += glibcLog(Math.abs(v));
     }
-    return sign * glibcExp(logdet);
+    const v = sign * glibcExp(logdet);
+    // (exp's own: past the largest double, overflow; below the smallest normal one, underflow)
+    if (Number.isFinite(logdet)) {
+      if (!Number.isFinite(v)) fl |= 1;
+      else if (Math.abs(v) < DBL_MIN) fl |= 2;
+    }
+    return done(v);
   });
-  fn("slogdet", (a: NDArray) => {
+  fn("slogdet", (a: NDArray, flags: any = false) => {
     // (as det's)
     const [r0, c0] = dims(a);
     if (a.ndim === 2 && r0 !== c0) linalgError("Last 2 dimensions of the array must be square");
     const nd = r0 >= LU_ND_MIN && useNd();
     work(5 * r0 * c0 + (nd ? ndScratch() : 0), "slogdet");
     const L = detLU(a, r0, nd, "slogdet"), r = r0;
+    const fl = (L.overflow ? 1 : 0) | (L.invalid ? 4 : 0);
+    const done = (s: number, l: number) => (!!flags ? tuple([s, l, fl]) : tuple([s, l]));
     let sign = L.sign, logdet = 0;
+    for (let i = 0; i < r; i++) if (L.d[i * L.s] === 0) return done(0, -Infinity);
     for (let i = 0; i < r; i++) {
       const v = L.d[i * L.s];
-      if (v === 0) return tuple([0, -Infinity]);
       if (v < 0) sign = -sign;
       logdet += glibcLog(Math.abs(v));
     }
-    return tuple([sign, logdet]);
+    return done(sign, logdet);
   });
   fn("solve", (a: NDArray, b: NDArray) => {
     // (A: mat's copies, LU and WebAssembly's; B: its column copy, mat's

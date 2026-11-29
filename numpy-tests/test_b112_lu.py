@@ -1,0 +1,206 @@
+"""numpy.linalg's LU family (solve, inv, det, slogdet) against NumPy (B112):
+exact singularity as LAPACK's elimination finds it, Inf and NaN carried
+through every term, the float32 result dtype (computed in float64 and cast, as
+NumPy does), the floating-point exceptions det and slogdet report, the solve
+gufuncs' shapes and errors, input casting errors and SlogdetResult."""
+import warnings
+import numpy as np
+
+L = np.linalg
+nan, inf = np.nan, np.inf
+
+
+def show(label, f):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            r = f()
+            if isinstance(r, np.ndarray):
+                r = "%s %s %s" % (r.dtype, r.shape, r.tolist())
+            elif isinstance(r, tuple):
+                r = "%s %r" % (type(r).__name__, [(type(v).__name__, v.tolist() if isinstance(v, np.ndarray) else float(v)) for v in r])
+            elif isinstance(r, np.generic):
+                r = "%s %r" % (type(r).__name__, float(r))
+        except Exception as e:
+            r = "%s: %s" % (type(e).__name__, e)
+    print(label, "->", r, [(x.category.__name__, str(x.message)) for x in w])
+
+
+# exact singularity: the audit's matrix (row 3 is row 1 minus row 2), and its inconsistent system
+A = [[-1, -1, 0], [-3, 0, 2], [2, -1, -2]]
+show("singular solve", lambda: L.solve(A, [0, 0, 1]))
+show("singular det", lambda: L.det(A))
+show("singular slogdet", lambda: L.slogdet(A))
+show("singular inv", lambda: L.inv(A))
+
+# many exactly singular integer matrices (rank deficient by construction), n = 2..4: NumPy's verdict, and det 0
+seed = [12345]
+
+
+def rnd(lo, hi):
+    seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
+    return lo + (seed[0] >> 8) % (hi - lo + 1)
+
+
+verdicts = []
+dets = []
+for t in range(600):
+    n = rnd(2, 4)
+    r = rnd(1, n - 1)
+    P = np.array([[rnd(-3, 3) for _ in range(r)] for _ in range(n)], dtype=float)
+    Q = np.array([[rnd(-3, 3) for _ in range(n)] for _ in range(r)], dtype=float)
+    M = P @ Q
+    if t % 3 == 1:
+        M = M / 4
+    try:
+        L.solve(M, np.ones(n))
+        verdicts.append("x")
+    except L.LinAlgError as e:
+        verdicts.append("S" if str(e) == "Singular matrix" else "?")
+    d = L.det(M)
+    dets.append("0" if d == 0 else "+" if d > 0 else "-")
+print("solve verdicts", "".join(verdicts))
+print("det zero", "".join(dets))
+print("singular count", verdicts.count("S"), dets.count("0"))
+
+# nonsingular integer systems: x * det is an integer vector (Cramer), and det rounds to the exact integer
+out = []
+for t in range(200):
+    n = rnd(2, 8)
+    M = np.array([[rnd(-4, 4) for _ in range(n)] for _ in range(n)], dtype=float)
+    b = np.array([rnd(-5, 5) for _ in range(n)], dtype=float)
+    d = L.det(M)
+    if abs(d) < 0.5:
+        continue
+    x = L.solve(M, b)
+    out.append("%d:%s" % (round(d), ",".join(str(int(v)) for v in np.rint(x * round(d)))))
+print("cramer", len(out), " ".join(out[:60]))
+
+# Inf and NaN through every term (no zero multiplier skipped), with det's invalid and overflow warnings
+show("det nan", lambda: L.det([[1, nan], [0, 1]]))
+show("det nan 1x1", lambda: L.det([[nan]]))
+show("det inf", lambda: L.det([[inf, 1], [1, 1]]))
+show("det inf col", lambda: L.det([[inf, 1], [inf, 1]]))
+show("det 0 nan", lambda: L.det([[0, nan], [nan, 0]]))
+show("det nan diag", lambda: L.det(np.diag([nan, 0.0])))
+show("slogdet nan", lambda: L.slogdet([[1, nan], [0, 1]]))
+show("slogdet inf", lambda: L.slogdet([[inf]]))
+show("solve nan", lambda: L.solve(np.eye(2), [nan, 1]))
+show("solve inf", lambda: L.solve(np.eye(2), [inf, 1]))
+show("solve inf last", lambda: L.solve(np.eye(3), [1, 1, inf]))
+show("solve inf mid", lambda: L.solve(np.eye(3), [1, inf, 1]))
+show("solve inf cols", lambda: L.solve(np.eye(3), np.array([[1, 1], [inf, 1], [1, 1]])))
+show("solve tri inf", lambda: L.solve([[2, 1], [0, 0.5]], [1, inf]))
+show("solve nan A", lambda: L.solve([[1, nan], [0, 1]], [1, 1]))
+show("solve inf A", lambda: L.solve([[inf, 1], [1, 1]], [1, 1]))
+show("inv nan", lambda: L.inv([[1, nan], [0, 1]]))
+show("inv inf", lambda: L.inv([[inf]]))
+show("inv inf diag", lambda: L.inv([[1, 0], [0, inf]]))
+show("inv inf corner", lambda: L.inv([[0, 1], [1, inf]]))
+show("inv tiny", lambda: L.inv([[1e-310]]))
+show("solve 40 nan", lambda: L.solve(np.eye(40), np.concatenate([[nan], np.ones(39)]))[-3:])
+show("solve 40 inf", lambda: L.solve(np.eye(40), np.concatenate([np.ones(39), [inf]]))[:3])
+show("det 40 nan", lambda: L.det(np.eye(40) + np.diag(np.concatenate([[nan], np.zeros(39)]))))
+show("solve 300 inf", lambda: L.solve(np.eye(300), np.concatenate([[inf], np.ones(299)]))[-3:])
+show("det 300 nan", lambda: L.det(np.eye(300) + np.diag(np.concatenate([np.zeros(299), [nan]]))))
+show("det overflow", lambda: L.det(np.diag([1e200, 1e200])))
+show("det lu overflow", lambda: L.det([[1e308, 1e308], [-1e308, 1e308]]))
+show("det underflow", lambda: L.det(np.diag([1e-200, 1e-200])))
+show("slogdet big", lambda: L.slogdet(np.diag([1e200, 1e200])))
+
+
+def raising(f):
+    def g():
+        with np.errstate(all="raise"):
+            return f()
+    return g
+
+
+def ignoring(f):
+    def g():
+        with np.errstate(all="ignore"):
+            return f()
+    return g
+
+
+show("raise det over", raising(lambda: L.det(np.diag([1e200, 1e200]))))
+show("raise det under", raising(lambda: L.det(np.diag([1e-200, 1e-200]))))
+show("raise det nan", raising(lambda: L.det([[1, nan], [0, 1]])))
+show("raise slogdet nan", raising(lambda: L.slogdet([[nan]])))
+show("raise inv tiny", raising(lambda: L.inv([[1e-310]])))
+show("raise solve nan", raising(lambda: L.solve(np.eye(2), [nan, 1])))
+show("ignore det nan", ignoring(lambda: L.det([[1, nan], [0, 1]])))
+show("ignore det f32", ignoring(lambda: L.det(np.diag(np.float32([1e20, 1e20])))))
+
+# result dtypes: float32 only when every input is float32 (computed in float64, then cast, with the cast's warnings)
+f32 = np.float32([[1, 2], [3, 4]])
+show("det f32", lambda: L.det(f32))
+show("det f32 overflow", lambda: L.det(np.diag(np.float32([1e20, 1e20]))))
+show("det f32 underflow", lambda: L.det(np.diag(np.float32([1e-30, 1e-30]))))
+show("raise det f32 under", raising(lambda: L.det(np.diag(np.float32([1e-30, 1e-30])))))
+show("det f32 nan", lambda: L.det(np.float32([[1, nan], [0, 1]])))
+show("slogdet f32", lambda: L.slogdet(f32))
+show("slogdet f32 big", lambda: L.slogdet(np.diag(np.float32([1e30, 1e30, 1e30]))))
+show("inv f32", lambda: L.inv(f32))
+show("inv f32 2", lambda: L.inv(np.float32([[2]])))
+show("inv f32 overflow", lambda: L.inv(np.float32([[1e-39]])))
+show("raise inv f32", raising(lambda: L.inv(np.float32([[1e-40]]))))
+show("solve f32 f32", lambda: L.solve(f32, np.float32([1, 2])))
+show("solve f32 f64", lambda: L.solve(f32, [1.0, 2.0]))
+show("solve i32 f32", lambda: L.solve(np.int32(f32), np.float32([1, 2])))
+show("solve f32 overflow", lambda: L.solve(np.float32([[1e-30]]), np.float32([1e30])))
+show("det int8", lambda: L.det(np.int8(f32)))
+show("det bool", lambda: L.det(np.array([[True]])))
+show("det empty f32", lambda: L.det(np.zeros((0, 0), np.float32)))
+show("det empty stack f32", lambda: L.det(np.zeros((2, 0, 0), np.float32)))
+show("slogdet empty f32", lambda: L.slogdet(np.zeros((0, 0), np.float32)))
+show("inv empty f32", lambda: L.inv(np.zeros((0, 0), np.float32)))
+show("inv empty stack i", lambda: L.inv(np.zeros((2, 0, 0), np.int64)))
+show("det stack f32", lambda: L.det(np.float32([[[2]], [[3]]])))
+show("slogdet stack", lambda: L.slogdet(np.array([[[2.0]], [[-3.0]], [[0.0]]])))
+
+# uncastable inputs (float16, bytes and timedelta arrays are outside Sagebrush's numpy itself)
+show("inv str", lambda: L.inv([["1"]]))
+show("inv object", lambda: L.inv(np.array([[1]], dtype=object)))
+show("det object", lambda: L.det(np.array([[1.0]], dtype=object)))
+show("slogdet str", lambda: L.slogdet([["1"]]))
+show("solve object b", lambda: L.solve([[1.0]], np.array([1], dtype=object)))
+show("solve str a", lambda: L.solve([["1"]], [1.0]))
+show("solve str 2d", lambda: L.solve([[1.0]], [["1"]]))
+
+# the solve gufuncs: b of one dimension is a vector for each matrix; otherwise a stack of matrices
+show("solve 2d a, 3d b", lambda: L.solve([[2]], np.ones((2, 1, 1))))
+show("solve empty cols", lambda: L.solve([[[1]]], np.empty((1, 0))))
+show("solve empty stack mismatch", lambda: L.solve(np.empty((0, 1, 1)), []))
+show("solve scalar b", lambda: L.solve([[[1]]], 1))
+show("solve wrong length", lambda: L.solve(np.eye(2), [1, 2, 3]))
+show("solve wrong rows", lambda: L.solve(np.eye(2), np.ones((3, 2))))
+show("solve wrong rows 2", lambda: L.solve(np.eye(3), np.ones((2, 2))))
+show("solve stack vec", lambda: L.solve(np.ones((3, 2, 2)) + np.eye(2), np.ones(2)))
+show("solve stack vec wrong", lambda: L.solve(np.ones((2, 2, 2)), np.ones(3)))
+show("solve stack mat", lambda: L.solve(np.ones((3, 2, 2)) + np.eye(2), np.ones((2, 2))))
+show("solve broadcast", lambda: L.solve(np.ones((4, 1, 2, 2)) + np.eye(2), np.ones((3, 2, 5))).shape)
+show("solve broadcast fails", lambda: L.solve(np.ones((3, 2, 2)), np.ones((4, 2, 5))))
+show("solve broadcast fails empty", lambda: L.solve(np.ones((2, 2, 2)), np.ones((0, 2, 2))))
+show("solve broadcast fails 2", lambda: L.solve(np.zeros((2, 1, 1)), np.empty((0, 1, 3))))
+show("solve 1 stack", lambda: L.solve(np.eye(2)[None], np.ones(2)))
+show("solve 2d b stack", lambda: L.solve(np.eye(2)[None], np.ones((5, 2))))
+show("solve 0x0", lambda: L.solve(np.zeros((0, 0)), np.zeros(0)))
+show("solve 0x0 cols", lambda: L.solve(np.zeros((0, 0)), np.zeros((0, 3))))
+show("solve empty stack", lambda: L.solve(np.zeros((2, 0, 0)), np.zeros((0,))))
+show("solve empty batch", lambda: L.solve(np.zeros((0, 1, 1)), np.empty((0, 1, 3))))
+show("solve empty batch b", lambda: L.solve(np.zeros((1, 1)), np.zeros((0, 1, 3))))
+show("solve singular no cols", lambda: L.solve(np.zeros((1, 1)), np.empty((1, 0))))
+show("solve 1d a", lambda: L.solve([1], [1]))
+show("solve nonsquare", lambda: L.solve(np.ones((2, 3)), [1, 2]))
+show("inv nonsquare", lambda: L.inv(np.ones((2, 3))))
+show("inv 1d", lambda: L.inv([1.0]))
+show("det 1d", lambda: L.det([1.0]))
+show("solve stack", lambda: L.solve(np.array([[[2.0, 0], [0, 4]], [[1, 1], [0, 1]]]), np.array([[1.0, 2], [3, 4]])))
+
+# result classes
+s = L.slogdet([[1.0]])
+print("slogdet fields", s._fields, type(s).__name__, s.sign, s.logabsdet, repr(s))
+sign, logabsdet = L.slogdet([[-2.0]])
+print("slogdet unpack", repr(sign), repr(logabsdet))
+print("types", type(L.det([[1.0]])).__name__, type(L.inv([[1.0]])).__name__, type(L.solve([[1.0]], [1.0])).__name__)

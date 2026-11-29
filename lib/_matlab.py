@@ -11923,7 +11923,7 @@ def _spline_slopes(x, y, dense=None):
         r[k] = 3 * (h[k] * delta[k - 1] + h[k - 1] * delta[k])
     sub[n - 1], diag[n - 1] = h[-1] + h[-2], h[-2]
     r[n - 1] = (h[-1] ** 2 * delta[-2] + (2 * (h[-2] + h[-1]) + h[-1]) * h[-2] * delta[-1]) / (h[-2] + h[-1])
-    # (the system is tridiagonal: solved in its band, with numpy.linalg.solve's values, unless
+    # (the system is tridiagonal: solved in its band, with the dense solve's values, unless
     # an entry is not finite, whose dense results are kept)
     if all(_math.isfinite(v) for band in (sub, diag, sup) for v in band):
         import _matlab_numeric
@@ -11935,7 +11935,8 @@ def _spline_slopes(x, y, dense=None):
     for k in range(1, n - 1):
         A[k, k - 1], A[k, k], A[k, k + 1] = sub[k], diag[k], sup[k]
     A[n - 1, n - 2], A[n - 1, n - 1] = sub[n - 1], diag[n - 1]
-    return list(np.linalg.solve(A, np.array(r)))
+    import _matlab_numeric
+    return list(_matlab_numeric._dense_solve(A, np.array(r)))
 
 
 def _hermite(x, y, d, q, k=None):
