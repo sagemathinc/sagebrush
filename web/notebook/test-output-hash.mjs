@@ -13,6 +13,8 @@
 //   8. A stream's text the same however its messages are cut; different event sequences never alike (Codex: the old
 //      format had no boundaries between events); a clear between two texts keeps them apart.
 //   9. A display's metadata counts: the same PNG shown at two sizes, two hashes.
+//  10. Each part of the encoding keeps a pair apart: escaped text, the stream in a run's key, the target, a run's end.
+//  11. An empty chunk is nothing written; metadata {} is none.
 //   bun web/notebook/test-output-hash.mjs
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -92,6 +94,21 @@ try {
   const png = { "image/png": "iVBORw0KGgo=", "text/plain": "pic" };
   const small = await as([{ display: png, metadata: { "image/png": { width: 100, height: 100 } } }]), big = await as([{ display: png, metadata: { "image/png": { width: 200, height: 200 } } }]);
   check(small.out !== big.out, "9. the same PNG at 100x100 and at 200x200: different out", [small.out, big.out]);
+  // 10. each part of the encoding keeps two different outputs apart (a pair for each: escaped text, a stream's run ended
+  //     when the stream changes, its target in its key, its end marked)
+  const pairs = [
+    ["text that reads like an event (escaped)", [{ stream: "stdout", text: "x" }, { clear: true }], [{ stream: "stdout", text: "x\0\u0001clear\u0002" }]],
+    ["stdout 'a' then stderr 'b', against stdout 'ab'", [{ stream: "stdout", text: "a" }, { stream: "stderr", text: "b" }], [{ stream: "stdout", text: "ab" }]],
+    ["stdout 'x' to an interact's area, against to the cell", [{ stream: "stdout", text: "x", target: 1 }], [{ stream: "stdout", text: "x" }]],
+    ["stdout then stderr, against one stdout reading like their boundary", [{ stream: "stdout", text: "x" }, { stream: "stderr", text: "y" }], [{ stream: "stdout", text: "x\u0001stream:stderr\u0002y" }]],
+  ];
+  for (const [what, p, q] of pairs) {
+    const [hp, hq] = [await as(p), await as(q)];
+    check(hp.out !== hq.out, `10. ${what}: different out`, [hp.out, hq.out]);
+  }
+  // 11. what timing or a sender's habit alone changes doesn't count: an empty chunk, empty metadata
+  check((await as([{ stream: "stdout", text: "" }])).out === (await as([])).out, "11. an empty stdout chunk: as nothing written");
+  check((await as([{ display: png, metadata: {} }])).out === (await as([{ display: png }])).out, "11. a display with metadata {}: as one with none");
   k.close();
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

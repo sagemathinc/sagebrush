@@ -54,7 +54,9 @@ function hashEvent(r, key, text = null) {
   if (text === null) hashAdd(r.h, "\u0001" + key + "\u0002\0");
   else hashAdd(r.h, "\u0001" + key + "\u0002" + hashEsc(text) + "\0");
 }
+// (an empty chunk is nothing written: whether a flush sends one is timing, not output)
 function hashStream(r, key, text) {
+  if (text === "") return;
   if (r.hOpen !== key) { hashClose(r); hashAdd(r.h, "\u0001" + key + "\u0002"); r.hOpen = key; }
   hashAdd(r.h, hashEsc(text));
 }
@@ -372,7 +374,7 @@ export class WorkerKernel {
         if (m.start) r.t = Date.now(), r.t0 = performance.now();
         const at = m.target != null ? "@" + m.target : "";
         if (m.stream) { hashStream(r, `${at}stream:${m.stream}`, String(m.text ?? "")); hashAdd(r.hOld, `${at}${m.stream}:${m.text}`); }
-        if (m.display) { hashEvent(r, `${at}display`, canon({ data: m.display, metadata: m.metadata ?? null })); hashAdd(r.hOld, `${at}display:${canonOld(m.display)}`); }
+        if (m.display) { hashEvent(r, `${at}display`, canon({ data: m.display, metadata: m.metadata && Object.keys(m.metadata).length ? m.metadata : null })); hashAdd(r.hOld, `${at}display:${canonOld(m.display)}`); }
         if (m.interact) { hashEvent(r, `${at}interact`, canon(m.interact)); hashAdd(r.hOld, `${at}interact:${canonOld(m.interact)}`); }
         if (m.clear) { hashEvent(r, `${at}clear`); hashAdd(r.hOld, `${at}clear`); }
       }
