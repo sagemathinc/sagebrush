@@ -727,7 +727,9 @@ class Series(object):
             codes[pos >= 0] = col._pd_codes[pos[pos >= 0]]
             return Series._pd_new(CT.CatColumn(col.dtype, codes), index, self._pd_name)
         vals = [float("nan") if p < 0 else col.value(p) for p in positions]
-        return Series._pd_new(column_from(vals) if vals else col.take([]), index, self._pd_name)
+        # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
+        return Series._pd_new(column_from(vals, col.dtype if col.dtype in FLOATS else None) if vals else col.take([]),
+                              index, self._pd_name)
 
     def _pd_select(self, positions, scalar):
         if scalar:

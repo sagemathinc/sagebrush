@@ -763,28 +763,49 @@ def _binom(n, k):
 binom = _ufunc("binom", 2, _guard("binom", _binom))
 
 
-def _poch(z, m):
-    # (Pochhammer's (z)_m = Gamma(z + m) / Gamma(z))
+def _poch(a, m):
+    # (Pochhammer's (a)_m = Gamma(a + m) / Gamma(a), as Cephes's poch, SciPy's: m brought below 1 in magnitude by
+    # the recurrences (a)_m = (a + m - 1) (a)_(m-1) and (a)_m = (a)_(m+1) / (a + m), stopping at an overflow or a
+    # zero, then the gamma ratio for what remains; so an integer m of any size is a finite product where one is,
+    # poch(-200, 101) about -8.45e218)
+    r = 1.0
+    while m >= 1.0:
+        if a + m == 1:
+            break
+        m -= 1.0
+        r *= a + m
+        if not _math.isfinite(r) or r == 0:
+            break
+    while m <= -1.0:
+        if a + m == 0:
+            break
+        r /= a + m
+        m += 1.0
+        if not _math.isfinite(r) or r == 0:
+            break
     if m == 0:
-        return 1.0
-    if m == _math.floor(m) and abs(m) <= 100:
-        r = 1.0
-        if m > 0:
-            for i in range(int(m)):
-                r *= z + i
-            return r
-        for i in range(1, int(-m) + 1):
-            if z - i == 0:
-                return _INF
-            r /= z - i
         return r
-    if _is_nonpos_int(z + m):
-        return _INF if not _is_nonpos_int(z) else _NAN
-    if _is_nonpos_int(z):
+    if a > 1e4 and abs(m) <= 1:
+        return r * a ** m * (1 + m * (m - 1) / (2 * a) + m * (m - 1) * (m - 2) * (3 * m - 1) / (24 * a * a)
+                             + m * m * (m - 1) * (m - 1) * (m - 2) * (m - 3) / (48 * a * a * a))
+    if _is_nonpos_int(a + m) and not _is_nonpos_int(a) and a + m != m:
+        return _INF
+    if not _is_nonpos_int(a + m) and _is_nonpos_int(a):
         return 0.0
-    s1 = _math.copysign(1.0, _gamma_real(z + m)) if z + m < 0 else 1.0
-    s2 = _math.copysign(1.0, _gamma_real(z)) if z < 0 else 1.0
-    return s1 * s2 * _math.exp(_math.lgamma(z + m) - _math.lgamma(z))
+    # (Cephes's lgam (inf at a pole) and gammasgn (0 at a pole), and C's exp: inf past its range, so a pole or an
+    # overflow gives the IEEE inf or nan, not Python's errors)
+    def lg(x):
+        return _INF if _is_nonpos_int(x) else _math.lgamma(x)
+
+    def sg(x):
+        return 0.0 if _is_nonpos_int(x) else _gamma_sign(x)
+
+    d = lg(a + m) - lg(a)
+    try:
+        e = _math.exp(d)
+    except OverflowError:
+        e = _INF
+    return r * e * sg(a + m) * sg(a)
 
 
 poch = _ufunc("poch", 2, _guard("poch", _poch))
@@ -890,10 +911,12 @@ def factorial(n, exact=False, extend="zero"):
 # ------------------------------------------------------------------ elementary functions
 
 def _xlogy(x, y):
+    # (SciPy's: 0 where x is 0 and y is not NaN, else x log(y) with C's log, -inf at 0 and NaN below it; so a NaN
+    # x stays NaN)
     if x == 0 and y == y:
         return 0.0
     if y == 0:
-        return -_math.copysign(_INF, x) if x != 0 else 0.0
+        return x * -_INF
     if y < 0:
         return _NAN
     return x * _math.log(y)
@@ -903,14 +926,26 @@ def _xlog1py(x, y):
     if x == 0 and y == y:
         return 0.0
     if y == -1:
-        return -_math.copysign(_INF, x)
+        return x * -_INF
     if y < -1:
         return _NAN
     return x * _math.log1p(y)
 
 
-xlogy = _ufunc("xlogy", 2, _xlogy, lambda x, y: 0j if (x == 0 and y == y) else x * _cmath.log(y))
-xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) else x * _cmath.log(1 + y))
+def _c99_log(w):
+    # (C99's clog: at 0, -inf + i atan2(imag, real), so -inf + 0j, or -inf + pi j for a real -0)
+    if w == 0:
+        return complex(-_INF, _math.atan2(w.imag, w.real))
+    return _cmath.log(w)
+
+
+def _cmul_plain(x, w):
+    # (the plain complex product SciPy's loops use, (a c - b d) + (a d + b c) i: (1+0j)(-inf+0j) is -inf+nanj)
+    return complex(x.real * w.real - x.imag * w.imag, x.real * w.imag + x.imag * w.real)
+
+
+xlogy = _ufunc("xlogy", 2, _xlogy, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _c99_log(y)))
+xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _c99_log(1 + y)))
 
 
 def _expit(x):

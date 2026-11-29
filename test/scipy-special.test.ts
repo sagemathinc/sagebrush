@@ -167,3 +167,17 @@ print([float(sc.gammaincinv(M, y)) == M for y in (1e-300, 0.1, 0.5, 0.9, 1 - 1e-
   assert.equal(out.trim(), "[True, True, True, True, True] [True, True, True, True] [True, True, True]");
 });
 
+
+test("scipy.special.lpmv with an order below minus the degree: the Ferrers function, not 0 (SciPy 1.18 gives nan); the exact values, correctly rounded", () => {
+  // (DLMF 14.3.1's terminating series, exact in rationals and rounded once: P_0^(-1)(x) = sqrt((1 - x)/(1 + x)),
+  // so 1 at 0 and 1/sqrt(3) at 1/2; 0 at x = 1, inf at x = -1; an order above the degree stays 0.  The values:
+  // the series in CPython's fractions, its square root to 400 bits)
+  const out = py(`
+import scipy.special as sc
+rows = [(-1, 0, 0.0), (-1, 0, 0.5), (-2, 1, 0.3), (-5, 2, -0.7), (-4, 3, 0.99), (-3, 0, 0.25), (-6, 5, 1.0),
+        (-7, 4, -0.2), (-7, 6, 0.9999), (-3, 2, -0.999), (-2, 0, -1.0), (3, 2, 0.5)]
+print([repr(float(sc.lpmv(m, n, x))) for m, n, x in rows])
+`);
+  assert.equal(out.trim(), "['1.0', '0.5773502691896257', '0.20641025641025643', '0.2270442096800248', '1.0395885715969193e-06', " +
+    "'0.07745966692414834', '0.0', '0.0001439274046104499', '1.7535836096361842e-19', '1491.8307163043066', 'inf', '0.0']");
+});

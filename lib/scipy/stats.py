@@ -460,14 +460,29 @@ class t_gen(rv_continuous):
     function, I_(df/(df+x^2))(df/2, 1/2)/2 in the tails, and
     1/2 + I_(x^2/(df+x^2))(1/2, df/2)/2 near 0, where the first argument
     would round to 1 (DLMF 8.17.4's symmetry, each form where its argument
-    keeps its digits); the quantile by the inverse of the same form"""
+    keeps its digits); the quantile by the inverse of the same form; df = inf
+    is the standard normal, the limit, as SciPy's"""
     name = "t"
     shapes = ("df",)
+
+    def _by_df(self, finite, normal, z, df):
+        # (df = inf is the standard normal, its limit, as SciPy's; the other elements by the finite formulas)
+        inf = df == _INF
+        if not np.any(inf):
+            return finite(z, df)
+        out = np.empty(df.shape)
+        out[inf] = normal(z[inf])
+        if not np.all(inf):
+            out[~inf] = finite(z[~inf], df[~inf])
+        return out
 
     def _pdf(self, z, df):
         return np.exp(self._logpdf(z, df))
 
     def _logpdf(self, z, df):
+        return self._by_df(self._logpdf_finite, norm._logpdf, z, df)
+
+    def _logpdf_finite(self, z, df):
         # (Gamma((df+1)/2) / (sqrt(df pi) Gamma(df/2)) = 1 / (sqrt(df) B(df/2, 1/2)))
         return -0.5 * np.log(df) - _sc.betaln(df / 2, 0.5) - (df + 1) / 2 * np.log1p(z * z / df)
 
@@ -486,14 +501,23 @@ class t_gen(rv_continuous):
         return w
 
     def _cdf(self, z, df):
+        return self._by_df(self._cdf_finite, norm._cdf, z, df)
+
+    def _cdf_finite(self, z, df):
         w = self._tail(z, df)
         return np.where(z < 0, w, 1 - w)
 
     def _sf(self, z, df):
+        return self._by_df(self._sf_finite, norm._sf, z, df)
+
+    def _sf_finite(self, z, df):
         w = self._tail(z, df)
         return np.where(z > 0, w, 1 - w)
 
     def _ppf(self, q, df):
+        return self._by_df(self._ppf_finite, norm._ppf, q, df)
+
+    def _ppf_finite(self, q, df):
         # (the two tails 2 min(q, 1 - q) = I_v(df/2, 1/2), v = df/(df + x^2), so x = sqrt(df (1 - v)/v), v and 1 - v
         # each to its precision (_ibeta_root), and through log v where v underflows; near the centre,
         # |1 - 2q| = I_u(1/2, df/2), u = x^2/(df + x^2), x = sqrt(df u/(1 - u)))
@@ -516,10 +540,12 @@ class t_gen(rv_continuous):
         return -self._ppf(q, df)
 
     def _stats(self, df):
+        # (df = inf: the standard normal's 0, 1, 0, 0)
+        fin = np.where(df == _INF, 5.0, df)
         m = np.where(df > 1, 0.0, _INF)
-        v = np.where(df > 2, df / np.where(df > 2, df - 2, 1.0), np.where(df > 1, _INF, _NAN))
+        v = np.where(df == _INF, 1.0, np.where(df > 2, fin / np.where(df > 2, fin - 2, 1.0), np.where(df > 1, _INF, _NAN)))
         s = np.where(df > 3, 0.0, _NAN)
-        k = np.where(df > 4, 6.0 / np.where(df > 4, df - 4, 1.0), np.where(df > 2, _INF, _NAN))
+        k = np.where(df == _INF, 0.0, np.where(df > 4, 6.0 / np.where(df > 4, fin - 4, 1.0), np.where(df > 2, _INF, _NAN)))
         return m, v, s, k
 
     _rvs = _no_sampler("t", "standard_t")
@@ -652,7 +678,12 @@ class cauchy_gen(rv_continuous):
     name = "cauchy"
 
     def _pdf(self, z):
-        return 1.0 / (np.pi * (1.0 + z * z))
+        # (SciPy's 1/pi/(1 + z^2), which keeps pdf(1e154) = 3.183098861837906e-309, a subnormal, where
+        # 1/(pi (1 + z^2)) overflowed; and (1/pi)/|z|/|z| where z^2 itself overflows, pdf(1e155) about 3.18e-311)
+        az = np.abs(z)
+        with np.errstate(over="ignore"):
+            z2 = z * z
+            return np.where(z2 < _INF, 1.0 / np.pi / (1.0 + z2), (1.0 / np.pi) / az / az)
 
     def _logpdf(self, z):
         # (-log(pi (1 + z^2)), through log|z| where z^2 overflows)
