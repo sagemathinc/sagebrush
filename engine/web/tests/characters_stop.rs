@@ -11,6 +11,20 @@ use sagebrush_interrupt::{catch, hooks};
 
 const REQ: &str = r#"{"fn":"characters","n":1009}"#;
 
+type Entry = unsafe extern "C" fn(*const u8, usize) -> *const u8;
+
+// SAFETY: `req` is a live slice, so (ptr, len) is readable for the call, as
+// the entry points require, and the reply is read right after the call, at
+// the pointer and length the engine just returned, before any other call;
+// this binary's one test is the exports' only caller.
+#[allow(unsafe_code)]
+fn enter(f: Entry, req: &[u8]) -> Vec<u8> {
+    unsafe {
+        let p = f(req.as_ptr(), req.len());
+        std::slice::from_raw_parts(p, sagebrush_web::sb_reply_len()).to_vec()
+    }
+}
+
 #[test]
 fn characters_stop_promptly_and_recover() {
     let held = sagebrush_web::sb_outstanding_bytes();
@@ -64,6 +78,25 @@ fn characters_stop_promptly_and_recover() {
     sagebrush_ledger::hooks::set_fake_rows(None);
     // (the group's own reservation, not an orbit's growth after it)
     assert!(r.contains("characters: ") && r.contains(" bytes refused") && !r.contains("more bytes"), "{}", &r[..r.len().min(120)]);
+    assert_eq!(sagebrush_web::sb_outstanding_bytes(), held, "released after the refusal");
+
+    // an allowance the group fits but not all 30 orbit entries: refused as
+    // the entries grow, and released
+    sagebrush_ledger::hooks::set_fake_rows(Some(vec![(800_000, 0, None)]));
+    let r = sagebrush_web::call(REQ);
+    sagebrush_ledger::hooks::set_fake_rows(None);
+    assert!(r.contains("more bytes refused"), "the entries are admitted as they grow: {}", &r[..r.len().min(120)]);
+    assert_eq!(sagebrush_web::sb_outstanding_bytes(), held, "released after the entries' refusal");
+
+    // under sb_call the reservation is held while the host has the reply,
+    // and the next export releases it
+    sagebrush_ledger::hooks::set_fake_rows(Some(vec![(1 << 30, 0, None)]));
+    let reply = enter(sagebrush_web::sb_call, REQ.as_bytes());
+    assert_eq!(reply, want.as_bytes(), "sb_call gives call()'s reply");
+    assert!(sagebrush_web::sb_outstanding_bytes() > held, "held while the host has the reply");
+    enter(sagebrush_web::sb_sym_call, b"nop");
+    assert_eq!(sagebrush_web::sb_outstanding_bytes(), held, "released when the next export starts");
+    sagebrush_ledger::hooks::set_fake_rows(None);
 
     // the poll's cadence on a long loop: a check every 1024 steps, a host
     // poll every 65536th

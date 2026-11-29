@@ -839,6 +839,12 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the binary GF(p) product's peak against its reservation). Token-identical to engine/web/tests/bin_alloc.rs's audited item (same hash)."
   },
   {
+   "file": "engine/web/tests/characters_stop.rs",
+   "item": "fn enter",
+   "hash": "b8e814181881ce93229f0b0503f0e670947d1a1bbb22526a191f2705d7f88229",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: one call of a C-ABI entry point (sb_call or sb_sym_call) with a pointer and length of a live test-owned byte slice, then a copy of the reply at the pointer and length the engine just returned (sb_reply_len), before any other call; the test binary is the exports' only caller."
+  },
+  {
    "file": "engine/web/tests/divrem_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
    "hash": "3f019520e6ba19c22c010e6d78590c43f0cba957a3e8a8d0a0102e1dd8872e7a",
