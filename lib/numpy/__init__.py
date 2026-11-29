@@ -2230,11 +2230,12 @@ def _median_out(a, axis, out, keepdims):
 
 def nanmedian(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     a = asarray(a)
+    if a.size == 0:
+        # (NumPy's: an empty array's is nanmean's, given the axis argument as it came)
+        return nanmean(a, axis, out=out, keepdims=keepdims)
     # (the axes as NumPy's _ureduce reads them, once (an iterator is used up), as median's: one or several, moved last
     # and taken as one)
     axes = axis = None if axis is None else _normalize_axis_tuple(axis, a.ndim)
-    if a.size == 0:
-        return nanmean(a, axis, out=out, keepdims=keepdims)  # (NumPy's: an empty array's is nanmean's)
     ix = Ellipsis if out is None else _keepdims_out_index(out, a.ndim, axis, keepdims)
     if axis is None:
         r = median(a.ravel()[~isnan(a.ravel())])

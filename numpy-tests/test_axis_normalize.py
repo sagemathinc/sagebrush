@@ -76,3 +76,15 @@ for name, f in [("median", np.median), ("nanmedian", np.nanmedian), ("average", 
 show("average weights iter([1])", lambda: np.average(np.arange(6.0).reshape(2, 3), axis=iter([1]), weights=[1.0, 2.0, 3.0]))
 show("average weights np.int64(1)", lambda: np.average(np.arange(6.0).reshape(2, 3), axis=np.int64(1), weights=[1.0, 2.0, 3.0]))
 show("average weights axis -1 keepdims returned", lambda: np.average(np.arange(6.0).reshape(2, 3), axis=-1, weights=[1.0, 2.0, 3.0], keepdims=True, returned=True))
+
+# (nanmedian of an empty array is nanmean's, given the axis as it came; an array axis is left out: nanmean, a C
+# reduction, refuses it in other words than NumPy's)
+e = np.empty((0, 2))
+for ax in [0, 1, (0,), [0], range(1), True, 1.0, None]:
+    show("nanmedian empty axis %r" % (ax,), lambda: np.nanmedian(e, axis=ax))
+    show("nanmean empty axis %r" % (ax,), lambda: np.nanmean(e, axis=ax))
+try:
+    np.nanmedian(e, axis=np.array([0]))
+    print("nanmedian empty axis np.array([0]) -> no error")
+except Exception as err:
+    print("nanmedian empty axis np.array([0]) ->", type(err).__name__)
