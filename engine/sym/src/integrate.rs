@@ -611,7 +611,11 @@ impl<'a> Ctx<'a> {
 
     /// (r x + s)/(A x^2 + B x + C) with symbolic coefficients: a log and
     /// an arctangent (or a log) when the sign of 4AC - B^2 is clear (sums
-    /// of squares of the parameters are positive, as Maxima assumes).
+    /// of squares of the parameters are positive, as Maxima assumes).  The
+    /// square root of 4AC - B^2 may be either one: 2/s arctan((2Ax + B)/s)
+    /// and 1/s log((2Ax + B - s)/(2Ax + B + s)) are unchanged by s -> -s,
+    /// so neither needs a parameter to be real (sqrt(4 y^2) is 2 y, not
+    /// 2 |y|: arctan(x/|y|)/|y| is wrong for y = i).
     fn quadratic_param(&self, f: &Expr) -> Option<Expr> {
         let x = self.x;
         let xs = self.xs();
@@ -632,10 +636,10 @@ impl<'a> Ctx<'a> {
         }
         if !t.is_zero() {
             if positive(&disc) {
-                let sd = sqrt_pos(&disc);
+                let sd = sqrt_branch(&disc);
                 out.push(mul(vec![int(2), t, recip(&sd), fun1(Fun::Atan, &div(&lin, &sd))]));
             } else if positive(&neg(&disc)) {
-                let sd = sqrt_pos(&neg(&disc));
+                let sd = sqrt_branch(&neg(&disc));
                 out.push(mul(vec![t, recip(&sd), log(&div(&sub(&lin, &sd), &add2(&lin, &sd)))]));
             } else {
                 return None;
@@ -1495,6 +1499,24 @@ fn sqrt_pos(e: &Expr) -> Expr {
             // (asin(x/a) is not an antiderivative of 1/sqrt(a^2 - x^2) for a < 0)
             Some(k) if k % 2 == 0 && ((k / 2) % 2 == 0 || crate::domain::positive_const(&b)) => out.push(pow(&b, &int(k / 2))),
             Some(k) if k % 2 == 0 => out.push(pow(&fun1(Fun::Abs, &b), &int(k / 2))),
+            _ => out.push(sqrt(&f)),
+        }
+    }
+    mul(out)
+}
+
+/// A square root of e, for a formula that holds for either one: sqrt(c b^(2j))
+/// = sqrt(c) b^j, whatever the sign (or the reality) of b.
+fn sqrt_branch(e: &Expr) -> Expr {
+    if let Kind::Add(_) = &e.kind {
+        return sqrt(e);
+    }
+    let (c, rest) = split_coeff(e);
+    let mut out = vec![sqrt(&num(c))];
+    for f in factors(&rest) {
+        let (b, k) = base_exp(&f);
+        match k.as_i64() {
+            Some(k) if k % 2 == 0 => out.push(pow(&b, &int(k / 2))),
             _ => out.push(sqrt(&f)),
         }
     }
