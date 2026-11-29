@@ -783,7 +783,14 @@ fn cacos(z: C) -> C {
         return csub((std::f64::consts::FRAC_PI_2, 0.0), casin(z));
     }
     if huge(z) {
-        return csub((std::f64::consts::FRAC_PI_2, 0.0), casin(z));
+        // (acos z = -i ln(2z) for im z >= 0, its conjugate's conjugate below:
+        // the real part is arg z itself, which pi/2 - asin z would cancel)
+        if z.1 >= 0.0 {
+            let l = cln2z(z);
+            return (l.1, -l.0);
+        }
+        let l = cln2z((z.0, -z.1));
+        return (l.1, l.0);
     }
     let (a, b) = (csqrt(csub(ONE, z)), csqrt(cadd(ONE, z)));
     (2.0 * a.0.atan2(b.0), (b.0 * a.1 - b.1 * a.0).asinh())

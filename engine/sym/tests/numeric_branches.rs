@@ -73,6 +73,11 @@ fn complex_arguments_far_from_one_in_size_keep_finite_values() {
     // (a real part far below the imaginary one, on its own scale)
     let x = n("arctanh(10^200+I)").0;
     assert!((x / 1e-200 - 1.0).abs() < 1e-14, "{x:e}");
+    close("arccos(10^200+I)", (1e-200, -461.21016577936910));
+    close("arccos(10^200-I)", (1e-200, 461.21016577936910));
+    close("arccos(-10^200+I)", (3.1415926535897931, -461.21016577936910));
+    let x = n("arccos(10^200+I)").0;
+    assert!((x / 1e-200 - 1.0).abs() < 1e-14, "{x:e}");
     // the same kernels just off the cuts (Sage 10.10)
     close("arcsin(2+I/1000)", (1.5702189766219321, 1.3169580893748476));
     close("arccos(2+I/1000)", (0.00057735017296462138, -1.3169580893748476));
