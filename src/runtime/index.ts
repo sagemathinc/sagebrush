@@ -787,6 +787,8 @@ export function bundleMetadata(b: Record<string, string>): Record<string, unknow
   return (b as any)[META];
 }
 const META = Symbol("metadata");
+// (a bundle that _repr_mimebundle_ gave: shown as a display even if only its text/plain, as IPython shows it)
+const BUNDLED = Symbol("bundled");
 /** The line a figure left to be said under it (lib/_graphics.py InlineFigure: shown as a PNG, and why), written once
  * its display is: a host calls this after it shows a value's bundle. */
 export function sayNote(): void {
@@ -798,8 +800,8 @@ export function sayNote(): void {
 }
 /** A value's MIME bundle, as IPython's DisplayFormatter makes it: _repr_mimebundle_'s, then each format it didn't give,
  * in IPython's order (with `plain`, its text/plain first, displayText), every formatter isolated (formatterCall,
- * formatterOf, returnOk). Without `plain`, null if no format but text/plain was made; with it, {} if none was (its
- * __repr__ raised, said); null for None or a type. */
+ * formatterOf, returnOk). Without `plain`, null if no format was made; with it, {} if none was (its __repr__ raised,
+ * said); null for None or a type. */
 export function mimeBundle(v: any, plain = false): Record<string, string> | null {
   if (v === null || Obj.isType(v)) return null;
   // (a line left by a figure whose display didn't happen is dropped: only this bundle's own is said, sayNote)
@@ -827,6 +829,8 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
       formatterWarning(`application/x-mimebundle formatter returned invalid type ${F.repr(Obj.typeOf(r))} (expected (<class 'dict'>, <class 'tuple'>))`);
     }
   }
+  // (what _repr_mimebundle_ gave, even text/plain alone, is a display: BUNDLED)
+  if (Object.keys(out).length) (out as any)[BUNDLED] = true;
   // (text/plain first, as IPython's formatters run: a __repr__ the others depend on, or that raises (said, left out))
   if (plain && !("text/plain" in out)) {
     try {
@@ -853,7 +857,6 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
     put(mime, r);
   }
   if (!Object.keys(out).length) return plain ? out : null;
-  if (!plain && Object.keys(out).every((k) => k === "text/plain")) return null;
   for (const k of Object.keys(meta)) if (!(k in out)) delete meta[k];
   if (Object.keys(meta).length) (out as any)[META] = meta;
   return out;
@@ -889,7 +892,8 @@ function displayValue(v: any): boolean {
   if (host?.display) {
     const b = mimeBundle(v, true);
     if (b !== null) {
-      if (Object.keys(b).some((k) => k !== "text/plain")) {
+      // (a display if any formatter but the text one gave it something; a value's text alone printed, as before)
+      if ((b as any)[BUNDLED] || Object.keys(b).some((k) => k !== "text/plain")) {
         B.stdout.flush();
         if (host.display(b)) {
           sayNote();

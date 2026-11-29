@@ -17,7 +17,7 @@ async function session() {
     const n = ++id;
     await s.handle({ id: n, code });
     const of = (stream: string) => msgs.filter((m) => m.id === n && m.stream === stream).map((m) => m.text).join("");
-    return { out: of("stdout"), err: of("stderr"), shown: msgs.filter((m) => m.id === n && m.display).map((m) => m.display) };
+    return { out: of("stdout"), err: of("stderr"), shown: msgs.filter((m) => m.id === n && m.display).map((m) => JSON.parse(JSON.stringify(m.display))) };
   };
 }
 
@@ -156,4 +156,38 @@ test("the lookup, the call's arguments, what it returns and text/plain are isola
   const ord = await run(`calls = []\nclass C:\n    def __repr__(self):\n        calls.append('plain')\n        return 'PLAIN'\n    def _repr_html_(self):\n        calls.append('html')\n        return str(calls)\n    def _repr_svg_(self): return str(calls)\nfrom IPython.display import display\ndisplay(C())`);
   assert.equal(ord.err, "");
   assert.deepEqual(ord.shown, [{ "text/plain": "PLAIN", "text/html": "['plain', 'html']", "image/svg+xml": "['plain', 'html']" }]);
+});
+
+// (Jupyter tests review: a bundle _repr_mimebundle_ gave is a display even if it is text/plain alone, with its metadata;
+//  a value answering every name (the canary) and a formatter that isn't callable give no format)
+test("a text-only bundle from _repr_mimebundle_ is displayed; the canary and a non-callable give no format", async () => {
+  const run = await session();
+  const tp = await run(`class X:\n    def _repr_mimebundle_(self, **kw): return {'text/plain': 'TP'}\nfrom IPython.display import display\ndisplay(X())`);
+  assert.deepEqual(tp.shown, [{ "text/plain": "TP" }], "displayed, not printed");
+  assert.equal(tp.out, "");
+  const md = await run(`class Y:\n    def _repr_mimebundle_(self, **kw): return ({'text/plain': 'TP'}, {'text/plain': {'k': 1}})\nY()`);
+  assert.deepEqual(md.shown, [{ "text/plain": "TP" }]);
+  assert.equal(md.out, "");
+  const any = await run(`class A:\n    def __repr__(self): return 'PLAIN'\n    def __getattr__(self, name): return lambda *a, **k: '<b>any</b>'\nfrom IPython.display import display\ndisplay(A())`);
+  assert.deepEqual(any.shown, [], "a value answering every name: no format but its text");
+  assert.equal(any.err, "");
+  assert.equal(any.out, "PLAIN\n");
+  const attr = await run(`class B:\n    _repr_html_ = '<b>s</b>'\n    def __repr__(self): return 'PLAIN'\nfrom IPython.display import display\ndisplay(B())`);
+  assert.deepEqual(attr.shown, [], "_repr_html_ a str, not callable: not used");
+  assert.equal(attr.err, "", "…and not called (nothing reported)");
+  assert.equal(attr.out, "PLAIN\n");
+});
+
+test("the Jupyter kernel: a value whose only formatter raises posts no execute_result", async () => {
+  const { startKernel } = require("./kernel-harness");
+  const k = await startKernel([]);
+  try {
+    const ms = await k.outputs("class P:\n    def __repr__(self): raise ValueError('ONLY')\nP()");
+    assert.ok(!ms.some((m: any) => m.msg_type === "execute_result"), JSON.stringify(ms).slice(0, 400));
+    assert.ok(ms.some((m: any) => m.msg_type === "stream" && /ValueError: ONLY/.test(m.content.text)), "the error said");
+    const ok = await k.outputs("1+1");
+    assert.ok(ok.some((m: any) => m.msg_type === "execute_result" && m.content.data["text/plain"] === "2"), "a value's result still posted");
+  } finally {
+    await k.stop();
+  }
 });

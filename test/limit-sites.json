@@ -13762,6 +13762,11 @@
   "class": "2",
   "owner": "python (@sagebrush-python)"
  },
+ "src/runtime/index.ts :: formatError :: if (Obj.isinstance(e, T.NotImplementedError)) return; #0": {
+  "class": "none",
+  "owner": "the display formatters (agents UI)",
+  "reason": "IPython's catch_format_error: a formatter's NotImplementedError says it has no such format, so it is left out quietly; refuses nothing of Sagebrush's"
+ },
  "src/runtime/index.ts :: pyFrames :: captureLimit: Infinity, #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
