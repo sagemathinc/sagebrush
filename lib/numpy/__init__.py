@@ -2022,9 +2022,10 @@ def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=Tru
     _high_out(out)
     if mean is None:
         out = _reduction_out("add", a, axis, keepdims, out, where)  # (a given mean's broadcast decides out's shape)
-    if where is not True or mean is not None or dtype is not None:
+    if where is not True or mean is not None or (dtype is not None and _dtype_of(dtype).kind != "b"):
         # (a dtype computes in it, as NumPy's _var (B74): the mean converted back to it, an int16 variance of [0, 2, 3]
-        # int16(2))
+        # int16(2). A bool dtype keeps the float computation below, as NumPy 2.5.1 (the pinned NumPy) gives
+        # var([True, False, True], dtype=bool) 0.3333333333333333; NumPy 2.5.5 raises instead)
         return _var(a, axis, dtype, out, ddof, keepdims, where, mean)
     n = _count(a, axis)
     if dtype is None and a.dtype.kind in "biu":
