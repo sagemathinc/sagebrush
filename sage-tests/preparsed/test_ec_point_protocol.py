@@ -38,6 +38,9 @@ for lab in ['14a1', '15a1', '37a1', '11a3']:
     U = EllipticCurve(lab).torsion_subgroup()
     print(lab, U(_sage_const_0 ), len(U.points()), [parent(h) == U for h in U.gens()])
 show(lambda: EllipticCurve('37a1').torsion_subgroup()(EllipticCurve('37a1')(_sage_const_0 , _sage_const_0 )))
+# (a trivial torsion group takes the integer 0 but refuses the point E(0))
+show(lambda: EllipticCurve('37a1').torsion_subgroup()(EllipticCurve('37a1')(_sage_const_0 )))
+print(D.torsion_subgroup()(D(_sage_const_0 )), EllipticCurve('37a1').torsion_subgroup()(_sage_const_0 ))
 
 # a rational curve's base ring
 print(E.base_ring(), EllipticCurve([_sage_const_1 , _sage_const_2 ]).base_ring(), E.base_field())

@@ -245,10 +245,14 @@ class EllipticCurveTorsionSubgroup_with_category:
             sage: T(0), T(0).parent() == T
             ((0 : 1 : 0), True)
         """
-        Q = self._E(P)
+        from _sage_modular import EllipticCurvePoint
         # (a point of infinite order is refused, with the group wrapper's
         # coercion message; the identity is an element, as in Sage 10.10,
-        # B26-F4)
+        # B26-F4, except that a trivial group refuses the point object E(0)
+        # while it takes the integer 0, as Sage 10.10 does)
+        if not self._gens and isinstance(P, EllipticCurvePoint):
+            raise TypeError("unable to find a common ring for all elements")
+        Q = self._E(P)
         if not Q.has_finite_order():
             raise TypeError("unable to find a common ring for all elements")
         return self._element(Q)
