@@ -127,11 +127,11 @@ export function toDtype(x: any, dflt: DType | null = null): DType {
   if (x instanceof DType) return x;
   if (x instanceof NDArray) return x.dt;
   if (typeof x === "string") {
-    const s = x.replace(/^[<>=|!]/, "");
+    const s = x.replace(/^[<>=|]/, "");
     const n = ALIASES[s];
     // (byte order: Sagebrush's arrays are native, little-endian; an explicit big-endian order on a multi-byte type is
     // refused, never ignored, where an array would claim it (np.frombuffer reads big-endian data into a native array))
-    if (n && /^[>!]/.test(x) && D[n] && D[n].itemsize > 1) raise(T.NotImplementedError, `non-native byte order dtype '${x}' is not supported yet`);
+    if (n && x.startsWith(">") && D[n] && D[n].itemsize > 1) raise(T.NotImplementedError, `non-native byte order dtype '${x}' is not supported yet`);
     if (n === "float16") refuseF16(`dtype '${x}'`);
     // (NumPy's longdouble is x87 extended precision, 80 bits: not float64)
     if (n === "longdouble" || n === "clongdouble") return raise(T.NotImplementedError, `dtype '${x}': ${n} (extended precision) is not supported yet`) as never;
@@ -1218,13 +1218,18 @@ function pyScalarOf(dt: DType, data: any, p: number): any {
   return ctor ? Obj.callObj(ctor, [v]) : v;
 }
 const intOf = (x: number) => (Number.isSafeInteger(x) ? x : O.normBig(BigInt(x)));
-// (NumPy's limits on any array, a view included: its size, then size times itemsize, at most the largest intp)
+// (NumPy's limits on any array, a view included)
 function tooBig(shape: number[], itemsize: number): void {
-  let n = 1n;
-  for (const d of shape) n *= BigInt(d);
-  // (its iterator's own limit first: the element count itself past the largest intp)
-  if (n > 2n ** 63n - 1n) raise(T.ValueError, "iterator is too large");
-  if (n * BigInt(itemsize) > 2n ** 63n - 1n) raise(T.ValueError, "array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.");
+  // (its iterator's limit first: the running product of the dimensions, first to last, past the largest intp before a
+  // zero dimension makes it 0; then the array's: itemsize times the product of the nonzero dimensions, as NumPy's)
+  const MAX = 2n ** 63n - 1n;
+  let run = 1n, bytes = BigInt(itemsize);
+  for (const d of shape) {
+    run *= BigInt(d);
+    if (run > MAX) raise(T.ValueError, "iterator is too large");
+  }
+  for (const d of shape) if (d !== 0) bytes *= BigInt(d);
+  if (bytes > MAX) raise(T.ValueError, "array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.");
 }
 // (the product of shape and a factor as a Python int, exact: by BigInt where the double product leaves the safe integers)
 function exactCount(shape: number[], factor: number): any {
@@ -5717,7 +5722,7 @@ newBuiltinModule("_numpy", (m) => {
   // raw bytes in and out (little-endian, or '>' dtypes byte-swapped)
   fn("frombuffer", (buffer: any, dtype: any = null, count: any = -1, offset: any = 0) => {
     const spec = typeof dtype === "string" ? dtype : null;
-    const big = spec !== null && /^[>!]/.test(spec);
+    const big = spec !== null && spec.startsWith(">");
     // (big-endian data read into a native array: its dtype and tobytes are native, a documented deviation from NumPy,
     // whose result keeps the '>' order)
     const dt = toDtype(big ? spec!.slice(1) : dtype, D.float64);

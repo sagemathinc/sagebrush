@@ -14,3 +14,19 @@ for shape in ((1000000001, 1000000001), (3000000000, 3000000000), (2**31, 2**31,
 for spec in ("|u1", ">u1", "<u1", ">i1", ">b1", "|b1", "<i4", "=i4", "<f8", "=c16", "<u2"):
     a = np.array([1, 2, 3], dtype=spec)
     print(spec, a.dtype, a.tobytes().hex(), a.tolist())
+
+# NumPy doesn't understand the '!' prefix; and its view limits multiply the nonzero dimensions, so an empty shape can
+# still be too large
+for spec in ("!i4", "!u2", "!i1", "!b1", "!f8"):
+    for f in (lambda: np.array([1, 2], dtype=spec), lambda: np.frombuffer(b"\x00\x01\x00\x01\x00\x01\x00\x01", dtype=spec)):
+        try:
+            print(spec, f().tolist())
+        except TypeError as e:
+            print(spec, "TypeError", e)
+for shape in ((2**62, 2, 0), (0, 2**62, 4), (0, 2**61, 3), (2**62, 0, 4), (2**62, 4, 0), (2**40, 2**40, 0), (0, 2**40, 2**40), (2**61, 2, 0, 4)):
+    for dt in ("int8", "float64"):
+        try:
+            b = np.broadcast_to(np.zeros((), dtype=dt), shape)
+            print(shape, dt, b.size, b.nbytes)
+        except ValueError as e:
+            print(shape, dt, "ValueError", e)
