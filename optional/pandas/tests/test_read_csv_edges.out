@@ -349,3 +349,173 @@ Index([1.0, nan], dtype='float64', name='a')
 !! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
 == dtype int64 '-9223372036854777856.0'
 !! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 'true' na_values None
+[1.0]
+== forced int64 'true' na_values None
+[1]
+== forced float64 'true' na_values [0]
+[1.0]
+== forced int64 'true' na_values [0]
+[1]
+== forced float64 'true' na_values [1]
+[1.0]
+== forced int64 'true' na_values [1]
+[1]
+== forced float64 'true' na_values ['1.0']
+[1.0]
+== forced int64 'true' na_values ['1.0']
+[1]
+== forced float64 'False' na_values None
+[0.0]
+== forced int64 'False' na_values None
+[0]
+== forced float64 'False' na_values [0]
+[0.0]
+== forced int64 'False' na_values [0]
+[0]
+== forced float64 'False' na_values [1]
+[0.0]
+== forced int64 'False' na_values [1]
+[0]
+== forced float64 'False' na_values ['1.0']
+[0.0]
+== forced int64 'False' na_values ['1.0']
+[0]
+== forced float64 'TRUE\nfalse' na_values None
+[1.0, 0.0]
+== forced int64 'TRUE\nfalse' na_values None
+[1, 0]
+== forced float64 'TRUE\nfalse' na_values [0]
+[1.0, 0.0]
+== forced int64 'TRUE\nfalse' na_values [0]
+[1, 0]
+== forced float64 'TRUE\nfalse' na_values [1]
+[1.0, 0.0]
+== forced int64 'TRUE\nfalse' na_values [1]
+[1, 0]
+== forced float64 'TRUE\nfalse' na_values ['1.0']
+[1.0, 0.0]
+== forced int64 'TRUE\nfalse' na_values ['1.0']
+[1, 0]
+== forced float64 '-0.0' na_values None
+['-0.0']
+== forced int64 '-0.0' na_values None
+[0]
+== forced float64 '-0.0' na_values [0]
+[nan]
+== forced int64 '-0.0' na_values [0]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '-0.0' na_values [1]
+['-0.0']
+== forced int64 '-0.0' na_values [1]
+[0]
+== forced float64 '-0.0' na_values ['1.0']
+['-0.0']
+== forced int64 '-0.0' na_values ['1.0']
+[0]
+== forced float64 '-0.0\n1' na_values None
+['-0.0', 1.0]
+== forced int64 '-0.0\n1' na_values None
+[0, 1]
+== forced float64 '-0.0\n1' na_values [0]
+[nan, 1.0]
+== forced int64 '-0.0\n1' na_values [0]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '-0.0\n1' na_values [1]
+['-0.0', nan]
+== forced int64 '-0.0\n1' na_values [1]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '-0.0\n1' na_values ['1.0']
+['-0.0', nan]
+== forced int64 '-0.0\n1' na_values ['1.0']
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '0\n0.5' na_values None
+[0.0, 0.5]
+== forced int64 '0\n0.5' na_values None
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '0\n0.5' na_values [0]
+[nan, 0.5]
+== forced int64 '0\n0.5' na_values [0]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '0\n0.5' na_values [1]
+[0.0, 0.5]
+== forced int64 '0\n0.5' na_values [1]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '0\n0.5' na_values ['1.0']
+[0.0, 0.5]
+== forced int64 '0\n0.5' na_values ['1.0']
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1e0\n2' na_values None
+[1.0, 2.0]
+== forced int64 '1e0\n2' na_values None
+[1, 2]
+== forced float64 '1e0\n2' na_values [0]
+[1.0, 2.0]
+== forced int64 '1e0\n2' na_values [0]
+[1, 2]
+== forced float64 '1e0\n2' na_values [1]
+[nan, 2.0]
+== forced int64 '1e0\n2' na_values [1]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1e0\n2' na_values ['1.0']
+[nan, 2.0]
+== forced int64 '1e0\n2' na_values ['1.0']
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1.5\nNA' na_values None
+[1.5, nan]
+== forced int64 '1.5\nNA' na_values None
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1.5\nNA' na_values [0]
+[1.5, nan]
+== forced int64 '1.5\nNA' na_values [0]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1.5\nNA' na_values [1]
+[1.5, nan]
+== forced int64 '1.5\nNA' na_values [1]
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1.5\nNA' na_values ['1.0']
+[1.5, nan]
+== forced int64 '1.5\nNA' na_values ['1.0']
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== forced float64 '1\nNA' na_values None
+[1.0, nan]
+== forced int64 '1\nNA' na_values None
+!! ValueError: Integer column has NA values in column 0
+== forced float64 '1\nNA' na_values [0]
+[1.0, nan]
+== forced int64 '1\nNA' na_values [0]
+!! ValueError: Integer column has NA values in column 0
+== forced float64 '1\nNA' na_values [1]
+[nan, nan]
+== forced int64 '1\nNA' na_values [1]
+!! ValueError: Integer column has NA values in column 0
+== forced float64 '1\nNA' na_values ['1.0']
+[nan, nan]
+== forced int64 '1\nNA' na_values ['1.0']
+!! ValueError: Integer column has NA values in column 0
+== wide '1\nNA\n18446744073709551615' float64
+[1.0, nan, 1.8446744073709552e+19]
+== wide '1\nNA\n18446744073709551615' int64
+!! ValueError: Cannot convert to numerical dtype
+== wide '1\nNA\n-9223372036854775809' float64
+[1.0, nan, -9.223372036854776e+18]
+== wide '1\nNA\n-9223372036854775809' int64
+!! OverflowError: Overflow
+== wide 'NA\n1\n18446744073709551615' float64
+[nan, 1.0, 1.8446744073709552e+19]
+== wide 'NA\n1\n18446744073709551615' int64
+!! ValueError: Cannot convert to numerical dtype
+== wide '1\nNA\n18446744073709551615\n1.5' float64
+[1.0, nan, 1.8446744073709552e+19, 1.5]
+== wide '1\nNA\n18446744073709551615\n1.5' int64
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== wide '1\n2\nNA\n9223372036854775808\nx' float64
+!! ValueError: could not convert string to float: 'x'
+== wide '1\n2\nNA\n9223372036854775808\nx' int64
+!! ValueError: cannot convert float NaN to integer
+== wide '1.0\nNA\n18446744073709551615' float64
+[1.0, nan, 1.8446744073709552e+19]
+== wide '1.0\nNA\n18446744073709551615' int64
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== wide after a float
+[1.0, nan, 1.8446744073709552e+19]

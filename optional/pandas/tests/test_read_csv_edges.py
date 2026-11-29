@@ -93,3 +93,17 @@ case("dtype for an unnamed column", lambda: shape_dtypes(read(",x\n1,2\n", dtype
 for text in ("-9223372036854775808.0", "-9.223372036854776e18", "-9223372036854775808\n1.0", "9.223372036854776e18",
              "-9223372036854777856.0"):
     case("dtype int64 %r" % text, lambda: read("a\n%s\n" % text, dtype="int64")["a"].tolist())
+
+# a boolean's float isn't matched by a numeric marker; a forced int64 of integers and missing values refuses the
+# missing ones, of a float's text refuses a value matched by a marker; an integer outside int64 after missing values
+for text in ("true", "False", "TRUE\nfalse", "-0.0", "-0.0\n1", "0\n0.5", "1e0\n2", "1.5\nNA", "1\nNA"):
+    for nv in (None, [0], [1], ["1.0"]):
+        for dt in ("float64", "int64"):
+            case("forced %s %r na_values %r" % (dt, text, nv),
+                 lambda: zeros(read("a\n%s\n" % text, dtype=dt, **({} if nv is None else {"na_values": nv}))["a"].tolist()))
+for text in ("1\nNA\n18446744073709551615", "1\nNA\n-9223372036854775809", "NA\n1\n18446744073709551615",
+             "1\nNA\n18446744073709551615\n1.5", "1\n2\nNA\n9223372036854775808\nx", "1.0\nNA\n18446744073709551615"):
+    for dt in ("float64", "int64"):
+        case("wide %r %s" % (text, dt), lambda: read("a\n%s\n" % text, dtype=dt)["a"].tolist())
+# (with no dtype: pandas' str or object column, refused here, test_unsupported.py; a float's text first makes floats)
+case("wide after a float", lambda: read("a\n1.0\nNA\n18446744073709551615\n")["a"].tolist())

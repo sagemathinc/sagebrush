@@ -250,14 +250,21 @@ class _Builder(object):
             if na:
                 self._num_append(float("nan"))
             elif _FLOAT_RE.fullmatch(text):
+                if not self.fl and _INT_RE.fullmatch(text) and not _I64_MIN <= int(text) <= _I64_MAX:
+                    # (integers and missing values so far: pandas' uint64 or object, as when it comes first)
+                    self._big_int(text)
+                    return
                 self._add_float(text)
             else:
                 self._to_str()
                 self._list_append(self._new_str(text))
             return
         if st == "str":
-            if self.big is not None and not na and not _FLOAT_RE.fullmatch(text):
-                self.big = None
+            if self.big is not None and not na:
+                if not _FLOAT_RE.fullmatch(text):
+                    self.big = None
+                elif not self.fl and not _INT_RE.fullmatch(text):
+                    self.fl = True
             self._list_append(float("nan") if na else self._new_str(text))
             return
         if st == "bool":
@@ -464,10 +471,16 @@ class _Builder(object):
         elif st == "float" or st == "empty":
             joined = "\n".join(texts)
             if joined.count("\n") == len(texts) - 1 and _FLOATS_RE.fullmatch(joined):
+                ints = not self.fl and _INTS_RE.fullmatch(joined)
+                if ints and not (_I64_MIN <= min(map(int, texts)) and max(map(int, texts)) <= _I64_MAX):
+                    # (an integer outside int64 among integers and missing values: value by value, _big_int)
+                    for t in texts:
+                        self.add(t, False)
+                    return
                 vals = list(map(float, texts))
                 if st == "empty":
                     self._start_float_after_na()
-                if not self.fl and not _INTS_RE.fullmatch(joined):
+                if not self.fl and not ints:
                     self.fl = True
                 self._keep_chunk(joined, "\n".join(map(repr, vals)) == joined)
                 self._num_extend(vals)
@@ -533,8 +546,14 @@ class _Builder(object):
         if self.state == "str" and self.big is not None:
             # (integers outside int64: pandas' uint64, a float64 column's floats, or its int64 refusal)
             if d == "int64":
+                # (pandas: a float's text makes the column float64, a negative or wider integer overflows int64 and
+                # uint64, and uint64 has no missing value)
+                if self.fl:
+                    raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
                 if self.big.startswith("-") or int(self.big) > _U64_MAX:
                     raise OverflowError("Overflow")
+                if any(isinstance(v, float) for v in self.lst):
+                    raise ValueError("Cannot convert to numerical dtype")
                 raise ValueError("cannot safely convert passed user dtype of int64 for uint64 dtyped data in column %d" % j)
             vals = [v if isinstance(v, float) else float(v) for v in self.lst]
             self.lst = None
@@ -551,13 +570,23 @@ class _Builder(object):
             if dt == "int64":
                 # (an integer's float is its text's, except a zero's sign: '-0' is -0.0, as pandas' float parser)
                 _negative_zeros(arr, raw, chunks)
-            return self._masked(Column("float64", arr))
+                return self._masked(Column("float64", arr))
+            # (a boolean's 1.0 or 0.0 is not a parsed float: no numeric marker matches it, as pandas')
+            return Column("float64", arr)
         if dt == "bool":
             return Column("int64", np.asarray(v).astype(np.int64))
         if dt == "float64":
             arr = np.asarray(v)
-            if np.isnan(arr).any():
-                raise ValueError("Integer column has NA values in column %d" % j)
+            # (pandas parses integers and missing values as int64, refusing the missing ones; a column with a
+            # float's text as float64, its values equal to a numeric marker missing, then cast: a missing value
+            # can't be)
+            if not self.fl:
+                if np.isnan(arr).any():
+                    raise ValueError("Integer column has NA values in column %d" % j)
+            else:
+                self._masked(col)
+                if np.isnan(arr).any():
+                    raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
             if not (np.all(arr == np.floor(arr)) and np.all((arr >= -2.0 ** 63) & (arr < 2.0 ** 63))):
                 raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
             return Column("int64", arr.astype(np.int64))
@@ -571,6 +600,8 @@ class _Builder(object):
         # still pandas' refusal, strings not being equal to numbers)
         for x in v:
             if isinstance(x, float):
+                if d == "int64" and x != x:
+                    raise ValueError("cannot convert float NaN to integer")
                 continue
             try:
                 (int if d == "int64" else float)(x)
