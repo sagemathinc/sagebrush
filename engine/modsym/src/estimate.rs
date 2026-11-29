@@ -106,16 +106,17 @@ fn psi(n: u64) -> u64 {
 }
 
 pub fn newforms(n: u64, k: usize, bound: usize) -> NewformsEstimate {
-    use crate::dims::{dim_cusp_forms, dim_eisenstein};
-    use crate::general::Character;
-    let ms: Vec<u64> = (1..=n).filter(|m| n % m == 0).collect();
+    use crate::dims::{dim_cusp_forms_trivial, dim_eisenstein_trivial, divisors};
+    // (the divisors from n's factorization and the trivial character's
+    // dimensions from each divisor's: no table of n entries, which made this
+    // estimator itself allocate by the level, EN11c C1)
+    let ms: Vec<u64> = divisors(n);
     let mut symbols = 0f64;
     let mut sum_d3 = 0f64;
     let mut dim_top = 0u64;
     let mut cusp = std::collections::HashMap::new();
     for &m in &ms {
-        let eps = Character::trivial(m);
-        let (s, e) = (dim_cusp_forms(&eps, k), dim_eisenstein(&eps, k));
+        let (s, e) = (dim_cusp_forms_trivial(m, k), dim_eisenstein_trivial(m, k));
         cusp.insert(m, s);
         symbols += (psi(m) * (k as u64 - 1)) as f64;
         sum_d3 += ((s + e) as f64).powi(3);

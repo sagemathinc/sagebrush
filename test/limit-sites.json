@@ -8192,6 +8192,11 @@
   "owner": "raster/image I/O",
   "row": "inv-31"
  },
+ "engine/py/src/lib.rs :: rational_newforms :: let bytes = sagebrush_modsym::estimate::newforms(n, 2, usize::try_from(bound).unwrap_or(usize::MAX)).bytes.ceil() as u64; #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "usize::MAX saturates a u64 bound passed to the cost model on 32-bit targets; it caps nothing"
+ },
  "engine/raster/src/dash.rs :: compare :: fn compare(path: &Path, array: &[f32], offset: f32, width: f32, cap: LineCap, t: Transform, size: u32) -> (usize, u8) { #0": {
   "class": "none",
   "owner": "raster/image I/O"
@@ -8847,6 +8852,11 @@
   "class": "none",
   "owner": "elliptic curves (engine)",
   "reason": "moments run with kmax already bounded and its result's bytes reserved; these lines refuse nothing themselves"
+ },
+ "engine/web/src/lib.rs :: dispatch :: let bytes = sagebrush_modsym::estimate::newforms(n, 2, usize::try_from(bound).unwrap_or(usize::MAX)).bytes.ceil() as u64; #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "usize::MAX saturates a u64 bound passed to the cost model on 32-bit targets; it caps nothing"
  },
  "engine/web/src/lib.rs :: dispatch :: let kmax = size(v, \"kmax\", Some(4), 64)?; #0": {
   "class": "1",

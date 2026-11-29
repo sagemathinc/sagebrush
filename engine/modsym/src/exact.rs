@@ -40,7 +40,7 @@ pub fn factor(mut n: u64) -> Vec<(u64, u32)> {
     out
 }
 
-fn kronecker_minus(d: i64, p: u64) -> i64 {
+pub(crate) fn kronecker_minus(d: i64, p: u64) -> i64 {
     // (d/p) for d in {-1, -3}, p prime
     let p = p as i64;
     if d == -1 {
