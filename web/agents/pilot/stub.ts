@@ -13,9 +13,13 @@ export type Permissions = "ask" | "edits" | "trusted";
 export interface Agent {
   id: string; name: string; provider: "Claude" | "Codex"; model: string; hostId: string; poolId: string; status: AgentStatus;
   blocked?: string; task: string; permissions: Permissions; thread: Thread; costUsd: number; tokensIn: number; tokensOut: number;
-  turns: number; turnLimit: number; created: number; log: { t: number; line: string }[]; activity: string;
+  turns: number; turnLimit: number; created: number; log: { t: number; line: string }[]; activity: string; team?: string;
 }
-export interface Message { id: string; t: number; from: string; to: string; text: string }
+export interface Message { id: string; t: number; from: string; to: string; text: string; via: "local" | "relay" }
+/** Team mode: several agents of one owner on one host, sharing a project directory, a local message bus and local
+ *  scheduler; the cloud only pairs, relays across hosts and syncs the audit, and is never on a turn's hot path. */
+export interface Team { id: string; name: string; hostId: string; dir: string; coordinator: string; members: string[]; started: number }
+export interface FileWrite { t: number; team: string; path: string; by: string; lines: number }
 export interface AuditEntry { t: number; actor: string; action: string; target: string; detail?: string }
 
 /** The backend routes this UI calls, as the real fleet Worker / host will need them (the gap list's seed). */
@@ -49,6 +53,8 @@ export class Mock {
   agents: Agent[] = [];
   messages: Message[] = [];
   audit: AuditEntry[] = [];
+  teams: Team[] = [];
+  files: FileWrite[] = [];
   /** pending pair codes: code -> host being paired */
   private pairing = new Map<string, Host>();
   private timers: { at: number; fn: () => void }[] = [];
@@ -185,11 +191,14 @@ export class Mock {
 
   // ---- messages between agents
   postMessage(from: string, to: string, text: string) {
-    const m: Message = { id: uid("m"), t: this.now, from, to, text };
+    const fa = this.agents.find((x) => x.name === from), ta = this.agents.find((x) => x.name === to);
+    // (agents on one host talk over its local bus; across hosts, through the relay)
+    const via: Message["via"] = fa && ta && fa.hostId === ta.hostId ? "local" : "relay";
+    const m: Message = { id: uid("m"), t: this.now, from, to, text, via };
     this.messages.unshift(m);
     this.log(from, "messaged", to, text.slice(0, 60));
     const target = this.agents.find((a) => a.name === to);
-    if (target) { this.alog(target, `message from ${from}: ${text}`); if (target.status === "idle") this.at(800, () => this.send(target.id, `(message from ${from}) ${text}`, true)); }
+    if (target) { this.alog(target, `message from ${from}${via === "local" ? " (local bus)" : " (relay)"}: ${text}`); if (target.status === "idle" && !target.team) this.at(800, () => this.send(target.id, `(message from ${from}) ${text}`, true)); }
     this.emit();
   }
 
@@ -291,5 +300,90 @@ export class Mock {
       if (needs) this.waiting.set(`${a.id}:${att}`, rest);
       else rest(true);
     });
+  }
+
+  // ---- team mode (the architecture question's demo): a coordinator and two workers on one host
+  startTeam(hostId: string): string | Team {
+    const host = this.host(hostId);
+    if (!host || host.status !== "online") return "That host is offline.";
+    const team: Team = { id: uid("team"), name: "release-1.4", hostId, dir: "~/work/sagebrush", coordinator: "", members: [], started: this.now };
+    const mk = (name: string, provider: "Claude" | "Codex", poolId: string, task: string) => {
+      const a: Agent = {
+        id: uid("a"), name, provider, model: provider === "Claude" ? "claude-opus-5-5" : "gpt-5.5-codex", hostId, poolId, status: "idle", task, permissions: "trusted",
+        thread: newThread(uid("t"), name), costUsd: 0, tokensIn: 0, tokensOut: 0, turns: 0, turnLimit: 50, created: this.now, log: [], activity: "ready", team: team.id,
+      };
+      this.agents.push(a); team.members.push(a.id);
+      this.alog(a, `joined team ${team.name} in ${team.dir} (shared files, local bus)`);
+      return a;
+    };
+    const coord = mk("coordinator", "Claude", "p-claude", "Split the 1.4 release work and check it");
+    const be = mk("backend", "Codex", "p-codex", "API and tests");
+    const fe = mk("frontend", "Claude", "p-claude", "Page and copy");
+    team.coordinator = coord.id;
+    this.teams.push(team);
+    this.log("you", "started team", team.name, `${host.name}: coordinator, backend, frontend in ${team.dir}`);
+    // (the script: who does what, when; every message here goes over the host's local bus)
+    const write = (a: Agent, path: string, lines: number) => { this.files.unshift({ t: this.now, team: team.id, path, by: a.name, lines }); };
+    const turn = (a: Agent, steps: { dt: number; text?: string; tool?: [string, string, string]; file?: [string, number]; msg?: [string, string] }[], after?: () => void) => {
+      const n = (this.seq.get(a.id) ?? 0) + 1; this.seq.set(a.id, n);
+      const tid = `${a.id}-t${n}`; let t = 0, msgN = 0;
+      a.status = "working"; a.turns++;
+      this.at(t += 200, () => { this.draft(a, tid, { type: "turn_started" }); this.draft(a, tid, { type: "turn_info", model: a.model, effort: "high" }); const tt = a.thread.entries.find((e) => e.kind === "turn" && e.turn_id === tid); if (tt && tt.kind === "turn") tt.agent = a.name; this.emit(); });
+      for (const s of steps) {
+        this.at(t += s.dt, () => {
+          if (a.status === "stopped" || a.status === "archived") return;
+          if (s.text) { const id = `m${++msgN}`; this.draft(a, tid, { type: "message_revised", message: id, revision: 1 }); this.draft(a, tid, { type: "text_delta", message: id, revision: 1, text: s.text }); }
+          if (s.tool) { const c = uid("c"); a.activity = `${s.tool[1]} ${s.tool[2]}`; this.draft(a, tid, { type: "tool_call_started", call: c, tool: s.tool[0], name: s.tool[1], summary: s.tool[2] }); this.draft(a, tid, { type: "tool_call_finished", call: c, status: "ok", duration_ms: 400 + Math.floor(Math.random() * 900) }); this.alog(a, `${s.tool[1]}: ${s.tool[2]}`); }
+          if (s.file) write(a, s.file[0], s.file[1]);
+          if (s.msg) this.postMessage(a.name, s.msg[0], s.msg[1]);
+          this.emit();
+        });
+      }
+      this.at(t += 300, () => {
+        const inT = 2000 + Math.floor(Math.random() * 3000), outT = 400 + Math.floor(Math.random() * 600);
+        this.draft(a, tid, { type: "turn_usage", usage: { input_tokens: inT, output_tokens: outT } });
+        this.draft(a, tid, { type: "turn_finished", outcome: "completed" });
+        const usd = (inT * (a.provider === "Claude" ? 15 : 5) + outT * (a.provider === "Claude" ? 75 : 20)) / 1e6;
+        a.tokensIn += inT; a.tokensOut += outT; a.costUsd += usd; this.pool(a.poolId)!.spentUsd += usd;
+        if (a.status === "working") { a.status = "idle"; a.activity = "idle"; }
+        this.emit(); after?.();
+      });
+    };
+    coord.thread.entries.push({ kind: "user", id: uid("u"), text: "Ship 1.4: the new /status API with tests, and the status page that shows it.", mode: "sent", time: this.now });
+    turn(coord, [
+      { dt: 800, text: "I'll split this: backend builds GET /status with tests, frontend builds the page against it. I'll write the plan to the shared PLAN.md so both can see it.\n\n" },
+      { dt: 900, tool: ["edit", "edit", "PLAN.md"], file: ["PLAN.md", 18] },
+      { dt: 600, msg: ["backend", "Please add GET /status (uptime, version, queue depth) in api/status.ts with tests. Contract in PLAN.md."] },
+      { dt: 300, msg: ["frontend", "Please build web/status/ against the contract in PLAN.md; backend is on the API."] },
+      { dt: 400, text: "Both have their parts. I'll wait for their reports on the local bus." },
+    ], () => {
+      turn(be, [
+        { dt: 600, text: "Reading PLAN.md, then writing the handler and its tests.\n\n" },
+        { dt: 900, tool: ["read", "read", "PLAN.md"] },
+        { dt: 1200, tool: ["edit", "edit", "api/status.ts"], file: ["api/status.ts", 42] },
+        { dt: 1200, tool: ["edit", "edit", "api/status.test.ts"], file: ["api/status.test.ts", 65] },
+        { dt: 1500, tool: ["terminal", "sh", "npm test -- status"] },
+        { dt: 500, msg: ["frontend", "GET /status is in api/status.ts; it returns { uptime_s, version, queue }."] },
+        { dt: 300, msg: ["coordinator", "Done: GET /status with 6 tests, all passing."] },
+        { dt: 300, text: "Done: the handler and 6 tests; all pass." },
+      ]);
+      turn(fe, [
+        { dt: 900, text: "Starting the page from the contract in PLAN.md; I'll switch to the real handler when backend says it's in.\n\n" },
+        { dt: 1500, tool: ["edit", "edit", "web/status/page.ts"], file: ["web/status/page.ts", 88] },
+        { dt: 2600, tool: ["read", "read", "api/status.ts"] },
+        { dt: 900, tool: ["edit", "edit", "web/status/page.ts"], file: ["web/status/page.ts", 91] },
+        { dt: 900, tool: ["terminal", "sh", "npm run build"] },
+        { dt: 400, msg: ["coordinator", "Done: web/status/ reads GET /status; built, no errors."] },
+        { dt: 300, text: "Done: the status page, wired to the real API." },
+      ], () => this.at(1500, () => {
+        turn(coord, [
+          { dt: 700, tool: ["terminal", "sh", "git diff --stat && npm test"] },
+          { dt: 800, tool: ["edit", "edit", "CHANGELOG.md"], file: ["CHANGELOG.md", 6] },
+          { dt: 600, text: "Both parts are in and the whole suite passes. The release branch is ready for your review: 4 files, 1 new API, 1 new page." },
+        ]);
+      }));
+    });
+    this.emit();
+    return team;
   }
 }

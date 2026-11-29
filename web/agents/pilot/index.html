@@ -108,6 +108,13 @@
   #af { width: 100%; }
   .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #1f1d1a; color: #fff; padding: 8px 16px; border-radius: 10px; font-size: 13px; z-index: 20; }
   .small { font-size: 12px; }
+  .via { font-size: 11px; border-radius: 8px; padding: 0 6px; }
+  .via.local { background: #e6f4e4; color: var(--ok); }
+  .via.relay { background: #e3edfc; color: #1d4fa3; }
+  .banner.info { background: #eef4f1; color: var(--acc); border-radius: 8px; margin-bottom: 8px; }
+  .members { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-bottom: 8px; }
+  .member { display: block; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; text-decoration: none; color: inherit; }
+  .member:hover { background: #f4f8f6; }
 </style>
 </head>
 <body>

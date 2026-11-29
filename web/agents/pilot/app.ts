@@ -32,6 +32,7 @@ function topbar() {
       ${B.hosts.filter((h) => h.status !== "pairing").map((h) => `<button data-scen="host:${h.id}">${h.status === "offline" ? "Bring back" : "Take offline"}: ${esc(h.name)}</button>`).join("")}
       ${B.pools.map((p) => `<button data-scen="login:${p.id}">${p.state === "login-expired" ? "Restore" : "Expire"} ${p.provider} sign-in</button><button data-scen="exhaust:${p.id}">${p.state === "exhausted" ? "Reset" : "Exhaust"} ${p.provider} usage</button>`).join("")}
       ${B.agents.filter((a) => !["stopped", "archived"].includes(a.status)).map((a) => `<button data-scen="limit:${a.id}">Hit turn limit: ${esc(a.name)}</button>`).join("")}
+      <div class="h">Team mode</div>${B.hosts.filter((h) => h.status === "online").map((h) => `<button data-scen="team:${h.id}">Start a 3-agent team on ${esc(h.name)}</button>`).join("")}
       <div class="h">Demo</div><button data-scen="reset">Start over</button></div></div>
     <button id="audit-btn">Audit</button>
   </header>`;
@@ -67,6 +68,16 @@ function agentRow(a: Agent) {
     <td class="acts">${a.status === "stopped" ? `<button class="small" data-act="restart:${a.id}">Restart</button><button class="small" data-act="archive:${a.id}">Archive</button>` : a.status === "archived" ? "" : `<button class="small" data-act="stop:${a.id}">Stop</button>`}</td>
   </tr>`;
 }
+function teamCard(t: import("./stub").Team) {
+  const h = B.host(t.hostId), members = t.members.map((id) => B.agent(id)!).filter(Boolean);
+  const files = B.files.filter((f) => f.team === t.id).slice(0, 6), local = B.messages.filter((m) => m.via === "local" && members.some((a) => a.name === m.from)).length;
+  return `<div class="sechead"><h2>Team · ${esc(t.name)}</h2><span class="muted">${esc(h?.name ?? "")} · ${esc(t.dir)}</span></div>
+  <div class="card team"><div class="banner info">Team mode: these agents share <code>${esc(t.dir)}</code> and talk on the host's local bus; turns, tools and messages never wait on the cloud. This page only watches and controls.</div>
+    <div class="members">${members.map((a) => `<a href="#" data-open="${a.id}" class="member"><span class="dot ${a.status}"></span><b>${esc(a.name)}</b>${a.id === t.coordinator ? ` <span class="pill">coordinator</span>` : ""}<div class="muted act">${esc(a.activity)}</div></a>`).join("")}</div>
+    <div class="row muted">${local} local messages · ${files.length ? "shared files:" : "no file changes yet"}</div>
+    ${files.map((f) => `<div class="msgrow"><span class="muted">${clock(f.t)}</span> <code>${esc(f.path)}</code> by <b>${esc(f.by)}</b> <span class="muted">(${f.lines} lines)</span></div>`).join("")}
+  </div>`;
+}
 function approvals() {
   const open: { a: Agent; id: string; title: string; turn: string }[] = [];
   for (const a of B.agents) for (const e of a.thread.entries) if (e.kind === "turn" && !e.outcome) for (const k of Object.keys(e.attention)) { const x = e.attention[k]; if (x.state === "open") open.push({ a, id: x.id, title: x.title, turn: e.turn_id }); }
@@ -75,7 +86,7 @@ function approvals() {
 }
 function messages(limit = 6) {
   if (!B.messages.length) return `<div class="muted">No messages between agents yet.</div>`;
-  return B.messages.slice(0, limit).map((m) => `<div class="msgrow"><span class="muted">${clock(m.t)}</span> <b>${esc(m.from)}</b> → <b>${esc(m.to)}</b>: ${esc(m.text)}</div>`).join("");
+  return B.messages.slice(0, limit).map((m) => `<div class="msgrow"><span class="muted">${clock(m.t)}</span> <b>${esc(m.from)}</b> → <b>${esc(m.to)}</b> <span class="via ${m.via}" title="${m.via === "local" ? "on the host's own message bus: no cloud round trip" : "across hosts, through the relay"}">${m.via === "local" ? "local" : "relay"}</span>: ${esc(m.text)}</div>`).join("");
 }
 function fleet() {
   const shown = B.agents.filter((a) => state.showArchived || a.status !== "archived");
@@ -85,6 +96,7 @@ function fleet() {
     <section class="col agents">
       <div class="sechead"><h2>Agents</h2><label class="muted"><input type="checkbox" id="arch" ${state.showArchived ? "checked" : ""}> show archived</label><button class="small primary" id="new">+ Start an agent</button></div>
       <table class="agents"><thead><tr><th>Agent</th><th>Status</th><th>Host</th><th>Turns</th><th>Cost</th><th></th></tr></thead><tbody>${shown.map(agentRow).join("") || `<tr><td colspan=6 class="muted">No agents. Start one.</td></tr>`}</tbody></table>
+      ${B.teams.map(teamCard).join("")}
       <div class="sechead"><h2>Needs you ${needs ? `<span class="badge">${needs}</span>` : ""}</h2></div>${approvals()}
       <div class="sechead"><h2>Messages between agents</h2></div>${messages()}
     </section>
@@ -225,6 +237,7 @@ document.addEventListener("click", (ev) => {
     if (k === "host") { const h = B.host(id)!; B.setHostOnline(id, h.status === "offline"); }
     if (k === "login") B.setPoolState(id, B.pool(id)!.state === "login-expired" ? "ok" : "login-expired");
     if (k === "exhaust") B.setPoolState(id, B.pool(id)!.state === "exhausted" ? "ok" : "exhausted");
+    if (k === "team") { const r = B.startTeam(id); if (typeof r === "string") return toast(r); state.selected = r.coordinator; state.tab = "chat"; }
     if (k === "limit") { const a = B.agent(id)!; B.setTurnLimit(id, Math.max(1, a.turns)); state.selected = id; }
     $("#scenmenu").hidden = true;
   }
