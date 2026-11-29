@@ -41,8 +41,37 @@ export function modeOf(metadata) {
   return /magma/i.test(lang) ? "magma" : /matlab|octave/i.test(lang) ? "matlab" : /sage/i.test(lang) ? "sage" : "python";
 }
 
-/** One nbformat cell (4, or 3's input/prompt_number/heading) as Sagebrush's; an Error for a heading level not 1 to 6. */
-export function cellOf(c) {
+// nbformat 3's short output keys and the MIME types nbformat 4 names them by (nbformat's v4 convert.py, _mime_map)
+const V3_MIME = { text: "text/plain", html: "text/html", svg: "image/svg+xml", png: "image/png", jpeg: "image/jpeg", latex: "text/latex", json: "application/json", javascript: "application/javascript" };
+const v3Mime = (k) => (Object.hasOwn(V3_MIME, k) ? V3_MIME[k] : k);
+/** One nbformat 3 output as nbformat 4's, as nbformat's own upgrade makes it (v4 convert.py, upgrade_output): pyout is an
+ * execute_result (its prompt_number the execution_count) and it and display_data put their outputs, keyed by MIME type,
+ * in data (a JSON one parsed from its text) and their metadata's keys by MIME type too; pyerr is an error; a stream's
+ * name is its `stream`. Anything else, as it is. */
+export function upgradeV3Output(o) {
+  if (!o || typeof o !== "object") return o;
+  if (o.output_type === "pyout" || o.output_type === "display_data") {
+    const { output_type, prompt_number, metadata, ...rest } = o;
+    const data = {};
+    for (const [k, v] of Object.entries(rest)) data[v3Mime(k)] = v;
+    if (typeof data["application/json"] === "string") { try { data["application/json"] = JSON.parse(data["application/json"]); } catch {} }
+    const md = {};
+    for (const [k, v] of Object.entries(metadata && typeof metadata === "object" ? metadata : {})) md[v3Mime(k)] = v;
+    return output_type === "pyout"
+      ? { output_type: "execute_result", metadata: md, execution_count: prompt_number ?? null, data }
+      : { output_type: "display_data", metadata: md, data };
+  }
+  if (o.output_type === "pyerr") return { ...o, output_type: "error" };
+  if (o.output_type === "stream" && !("name" in o)) {
+    const { stream, ...rest } = o;
+    return { ...rest, name: stream ?? "stdout" };
+  }
+  return o;
+}
+
+/** One nbformat cell (4, or 3's input/prompt_number/heading, its outputs upgraded when `v3`) as Sagebrush's; an Error for
+ * a heading level not 1 to 6. */
+export function cellOf(c, v3 = false) {
   const t = joinText(c.source ?? c.input), src = typeof t === "string" ? t : String(t), id = validId(c.id) ? c.id : cellId();
   let md = c.metadata, ms = null;
   // (a code cell's last run time: metadata.sagebrush.ms, taken out of the metadata)
@@ -53,7 +82,10 @@ export function cellOf(c) {
     md = Object.keys(sb).length ? { ...others, sagebrush: sb } : others;
   }
   const metadata = md && typeof md === "object" && Object.keys(md).length ? { metadata: md } : {};
-  if (c.cell_type === "code") return { id, code: src, outputs: Array.isArray(c.outputs) ? c.outputs : [], n: c.execution_count ?? c.prompt_number ?? null, ...(ms != null ? { ms } : {}), ...metadata };
+  if (c.cell_type === "code") {
+    const outputs = Array.isArray(c.outputs) ? (v3 ? c.outputs.map(upgradeV3Output) : c.outputs) : [];
+    return { id, code: src, outputs, n: c.execution_count ?? c.prompt_number ?? null, ...(ms != null ? { ms } : {}), ...metadata };
+  }
   if (c.cell_type === "markdown") return { id, type: "markdown", code: src, attachments: c.attachments ?? null, ...metadata };
   // nbformat 3's heading cells are Markdown headings: a level 1 to 6, as Markdown has (none given, 1); any other refused
   // before any text is made (astra's NBF928-1: a workspace write converts under its lock)
@@ -74,7 +106,8 @@ const isNbCell = (c) => !!c && typeof c === "object" && typeof c.code !== "strin
 export function fromNbformat(doc) {
   if (!doc || typeof doc !== "object" || !Array.isArray(doc.cells) || !(doc.nbformat !== undefined || doc.cells.some(isNbCell))) return doc;
   const { nbformat: _f, nbformat_minor: minor, ...rest } = doc;
-  return { ...rest, cells: doc.cells.map((c) => (isNbCell(c) ? cellOf(c) : c)), ...(doc.nbformat === 4 && minor > 5 ? { nbformat_minor: minor } : {}) };
+  const v3 = typeof doc.nbformat === "number" && doc.nbformat < 4;
+  return { ...rest, cells: doc.cells.map((c) => (isNbCell(c) ? cellOf(c, v3) : c)), ...(doc.nbformat === 4 && minor > 5 ? { nbformat_minor: minor } : {}) };
 }
 
 /** The mode a document's metadata names by its kernel, or undefined when it names none. */

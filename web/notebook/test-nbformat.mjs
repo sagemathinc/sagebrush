@@ -96,6 +96,27 @@ check(J(back.cells.map((c) => [c.id, c.type ?? "code", c.code])) === J(got.cells
   check(new Set(many).size === 2000 && used.size === 2000, "2000 cells of one notebook: 2000 different ids, each taken into `used`");
 }
 
+// nbformat 3's outputs as nbformat 4's (Codex B06-p2 F2: they were copied unchanged into a 4.5 export, schema-invalid,
+// and pyout/pyerr didn't show). The source: a notebook nbformat 5.10.4 writes and validates as 3; the reference:
+// nbformat.convert(nb, 4)'s outputs, validated as 4. Compared as JSON with keys in any order.
+{
+  const canonOf = (v) => (Array.isArray(v) ? v.map(canonOf) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonOf(v[k])])) : v);
+  const same = (a, b) => J(canonOf(a)) === J(canonOf(b));
+  const V3 = {"nbformat": 3, "nbformat_minor": 0, "worksheets": [{"cells": [{"cell_type": "code", "language": "python", "input": "x", "prompt_number": 3, "outputs": [{"output_type": "stream", "text": "warn\n", "stream": "stderr"}, {"output_type": "pyout", "metadata": {"png": {"width": 10}}, "text": "42", "png": "iVBORw0KGgo=", "html": "<b>42</b>", "latex": "$42$", "json": "{\"a\": [1, 2]}", "prompt_number": 3}, {"output_type": "display_data", "metadata": {}, "text": "pic", "svg": "<svg/>", "javascript": "1"}, {"output_type": "pyerr", "ename": "ValueError", "evalue": "bad", "traceback": ["line 1", "line 2"]}], "collapsed": false, "metadata": {}}], "metadata": {}}], "metadata": {}};
+  const REF = [{"output_type": "stream", "text": "warn\n", "name": "stderr"}, {"output_type": "execute_result", "metadata": {"image/png": {"width": 10}}, "execution_count": 3, "data": {"text/plain": "42", "text/html": "<b>42</b>", "image/png": "iVBORw0KGgo=", "text/latex": "$42$", "application/json": {"a": [1, 2]}}}, {"output_type": "display_data", "metadata": {}, "data": {"text/plain": "pic", "image/svg+xml": "<svg/>", "application/javascript": "1"}}, {"output_type": "error", "ename": "ValueError", "evalue": "bad", "traceback": ["line 1", "line 2"]}];
+  const doc = fromFile("old.ipynb", J(V3));
+  check(same(doc.cells[0].outputs, REF), "nbformat 3: each output as nbformat 4's, as nbformat's own upgrade makes it (stream name, pyout to execute_result with its data by MIME type and parsed JSON, display_data's data, pyerr to error)", doc.cells[0].outputs);
+  const out = JSON.parse(toIpynb(doc));
+  // (a stream's text exported as nbformat's list of lines, one of its two forms: joined to compare)
+  const joined = (os) => os.map((o) => (o.output_type === "stream" && Array.isArray(o.text) ? { ...o, text: o.text.join("") } : o));
+  check(out.nbformat === 4 && same(joined(out.cells[0].outputs), REF), "nbformat 3: …and exported as 4 with those outputs", out.cells[0].outputs);
+  const viaNb = fromNbformat({ nbformat: 3, nbformat_minor: 0, metadata: {}, cells: V3.worksheets[0].cells });
+  check(same(viaNb.cells[0].outputs, REF), "nbformat 3 written as cells (fromNbformat): the same outputs", viaNb.cells[0].outputs);
+  // (nbformat 4's outputs untouched: display_data and execute_result already keep their data)
+  const v4 = fromFile("new.ipynb", J({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ cell_type: "code", id: "a", metadata: {}, source: "x", execution_count: 1, outputs: REF }] }));
+  check(same(v4.cells[0].outputs, REF), "nbformat 4: the outputs exactly as written (not upgraded again)", v4.cells[0].outputs);
+}
+
 const bad = results.filter(([ok]) => !ok);
 if (bad.length) { console.log(`FAIL: ${bad.length} of ${results.length}`); process.exit(1); }
 console.log(`ok: nbformat.js, ${results.length} checks`);
