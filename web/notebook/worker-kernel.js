@@ -393,7 +393,8 @@ export class WorkerKernel {
         else reply(null);
       }
       if (dest) {
-        if (m.stream) dest.out(m.text, m.stream === "stderr");
+        // (an empty chunk is nothing written, as the output hash takes it: not drawn, an empty <pre> being visible)
+        if (m.stream && m.text !== "") dest.out(m.text, m.stream === "stderr");
         if (m.display) dest.display(m.display, m.metadata);
         if (m.interact) dest.interact(m.interact);
         if (m.clear) dest.clear();

@@ -108,6 +108,13 @@ try {
   }
   // 11. what timing or a sender's habit alone changes doesn't count: an empty chunk, empty metadata
   check((await as([{ stream: "stdout", text: "" }])).out === (await as([])).out, "11. an empty stdout chunk: as nothing written");
+  // (and not drawn either: the sink isn't given it, an empty <pre> being visible)
+  const drawn = [];
+  const outSink = { ...sink, out: (t, e) => drawn.push([t, e]) };
+  sends = [{ stream: "stdout", text: "" }, { stream: "stderr", text: "" }, { stream: "stdout", text: "x" }];
+  await new Promise((done) => k.execute("same code", { mode: "python" }, { ...outSink, done }));
+  sends = null;
+  check(J(drawn) === J([["x", false]]), "11. empty stdout and stderr chunks: not given to the sink", drawn);
   check((await as([{ display: png, metadata: {} }])).out === (await as([{ display: png }])).out, "11. a display with metadata {}: as one with none");
   k.close();
 } catch (e) {
