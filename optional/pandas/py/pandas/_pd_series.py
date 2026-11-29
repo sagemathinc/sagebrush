@@ -100,6 +100,7 @@ class Series(object):
         elif isinstance(data, dict):
             keys = list(data.keys())
             if index is None:
+                refuse_nat_labels(keys)
                 idx = Index(keys) if keys else default_index(0)
                 col = column_from(list(data.values()), dtype)
             else:
@@ -1246,6 +1247,12 @@ def _stacked(cols, dtype):
     return a
 
 
+def refuse_nat_labels(labels):
+    # (labels all missing, one of them NaT: pandas infers a datetime64[s] index of NaT, a unit Sagebrush hasn't)
+    if labels and any(v is NaT for v in labels) and all(is_missing(v) for v in labels):
+        raise _unsupported("an index inferred from missing labels with NaT (pandas makes it datetime64[s])")
+
+
 def _grown_index(index, label):
     # (index with label appended, as pandas' insert: an object index stays one)
     obj = index._pd_column().dtype == "object"
@@ -1264,12 +1271,13 @@ def _is_2d_bool(key):
 
 
 def _mask_2d_positions(key, n):
-    """.loc[2-D bool array] = value on a Series: the rows with a True
-    coordinate, as pandas sets them (its length that of the first axis)."""
+    """.loc[2-D bool array] = value: the row of each True coordinate (a row
+    as many times as it has one), as pandas sets them (its length that of
+    the first axis)."""
     rows = key.tolist()
     if len(rows) != n:
         raise IndexError("Boolean index has wrong length: %d instead of %d" % (len(rows), n))
-    return [i for i, r in enumerate(rows) if any(r)]
+    return [i for i, r in enumerate(rows) for b in r if b]
 
 
 def _align_rhs(value, target):

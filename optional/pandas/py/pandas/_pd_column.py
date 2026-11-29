@@ -227,6 +227,23 @@ def _fits_int(d, v):
     return lo <= int(v) <= hi
 
 
+def _number_beyond_float32(v):
+    """Whether a float32 column can't take the number v when enlarged, as
+    pandas 3.1 decides: an integer not exactly a float32 (within int64), a
+    float whose float32 differs from it by more than 5e-4 (pandas'
+    maybe_downcast_numeric; an overflow to infinity does)."""
+    if isinstance(v, (bool, np.bool_)) or not isinstance(v, (int, float, np.integer, np.floating)):
+        return False
+    if isinstance(v, (int, np.integer)):
+        return _I64[0] <= int(v) <= _I64[1] and float(np.float32(float(int(v)))) != int(v)
+    x = float(v)
+    if x != x or x in (float("inf"), float("-inf")):
+        return False
+    with np.errstate(over="ignore"):
+        f = float(np.float32(x))
+    return not abs(f - x) <= 5e-4
+
+
 def enlarge_column(col, v):
     """col with the value v appended (a new column), as pandas 3.1's setting
     with enlargement makes it (.loc[new_label] = v), and the message of its
@@ -245,6 +262,8 @@ def enlarge_column(col, v):
         return Column(d, np.array(old + [int(v)], dtype=d)), None
     elif d in FLOATS and is_missing(v):
         return column_from(old + [float("nan")], d), None
+    elif d == "float32" and _number_beyond_float32(v):
+        new = column_from(old + [float(v)], "float64")
     elif d == "bool" and is_missing(v):
         new = Column("object", old + [float("nan")])
     else:

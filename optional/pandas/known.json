@@ -1260,6 +1260,26 @@
       "case": "set.iloc-mask-repeated-labels",
       "message": "pandas: .iloc with a boolean Series of repeated labels is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas aligns a boolean Series given to .iloc on the axis' labels, every match of a repeated label taken; Sagebrush aligns only a mask of distinct labels and refuses the rest"
+    },
+    {
+      "case": "set.frame-2d-mask-list",
+      "message": "pandas.DataFrame[2-D bool array] = a list-like (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas sets a list through a 2-D bool mask into the True cells of one internal block in order, and refuses it (ValueError or IndexError) for a frame of several blocks; Sagebrush doesn't track pandas' blocks, so it refuses rather than give one of the two"
+    },
+    {
+      "case": "set.frame-iloc-2d-mask-list",
+      "message": "pandas.DataFrame.iloc[2-D bool array] = a list-like (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas sets a list through a 2-D bool mask into the True cells of one internal block in order, and refuses it (ValueError or IndexError) for a frame of several blocks; Sagebrush doesn't track pandas' blocks, so it refuses rather than give one of the two"
+    },
+    {
+      "case": "set.index-of-missing-with-nat",
+      "message": "pandas.an index inferred from missing labels with NaT (pandas makes it datetime64[s]) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas infers a datetime64[s] index of NaT from labels that are all missing with a NaT among them; Sagebrush's datetimes are datetime64[us] only, so it refuses rather than make another index"
+    },
+    {
+      "case": "set.dict-of-dicts-missing-with-nat",
+      "message": "pandas.an index inferred from missing labels with NaT (pandas makes it datetime64[s]) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas infers a datetime64[s] index of NaT from labels that are all missing with a NaT among them; Sagebrush's datetimes are datetime64[us] only, so it refuses rather than make another index"
     }
   ],
   "value_divergences": [

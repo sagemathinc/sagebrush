@@ -266,3 +266,52 @@ t("message.float-beyond-int64", s12, I(0, 1e30))
 
 # an error in one column leaves the columns before it set, as pandas' column-by-column setting does
 t("partial.frame-row", lambda: DataFrame({"a": [1, 2], "b": ["x", "y"]}), I((0, slice(None)), [7, 8]))
+
+# 2-D bool masks: .loc sets the row of each True coordinate (every column of a frame), [] and .iloc on a frame
+# each True cell
+m2 = lambda: np.array([[True, True], [False, False]])
+diag = lambda: np.array([[True, False], [False, True]])
+t("mask2d.frame-loc", d_ab, L(m2(), 9))
+t("mask2d.frame-loc-diagonal", d_ab, L(diag(), 9))
+t("mask2d.frame-loc-short", d_ab, L(np.array([[True, True]]), 9))
+t("mask2d.frame-loc-list", d_ab, L(np.array([[True, False], [True, False]]), [7, 8]))
+t("mask2d.frame-loc-list-same-row", d_ab, L(m2(), [7, 8]))
+t("mask2d.frame-loc-wide", d_ab, L(np.array([[True, False, True], [False, False, False]]), 9))
+t("mask2d.frame-loc-with-column", d_ab, L((np.array([[True, False], [False, False]]), "a"), 9))
+t("mask2d.frame-bracket", d_ab, B(m2(), 9))
+t("mask2d.frame-bracket-diagonal", d_ab, B(diag(), 9))
+t("mask2d.frame-bracket-short", d_ab, B(np.array([[True, True]]), 9))
+t("mask2d.frame-bracket-missing", lambda: DataFrame({"a": [1, 2], "b": [3.5, 4]}), B(diag(), np.nan))
+t("mask2d.frame-bracket-float-into-int", lambda: DataFrame({"a": [1, 2], "b": [3.5, 4]}), B(diag(), 2.5))
+t("mask2d.frame-bracket-none-true", lambda: DataFrame({"a": [1, 2], "b": [3.5, 4]}), B(np.array([[False, False], [False, False]]), "x"))
+t("mask2d.frame-iloc", d_ab, I(m2(), 9))
+t("mask2d.frame-iloc-diagonal", d_ab, I(diag(), 9))
+t("mask2d.frame-iloc-short", d_ab, I(np.array([[True, True]]), 9))
+t("mask2d.frame-iloc-missing", d_ab, I(diag(), np.nan))
+t("mask2d.series-list-same-row", s12, L(m2(), [8, 9]))
+t("mask2d.series-list", s12, L(np.array([[True, False], [True, False]]), [8, 9]))
+t("mask2d.series-list-short", s12, L(np.array([[True, False], [True, False]]), [8]))
+t("mask2d.series-wide", s12, L(np.array([[False, False, True], [False, False, False]]), 9))
+
+# object-typed bool indexers: masks, except that .iloc sets through numpy, which refuses them
+ob = lambda: Index([True, False], dtype=object)
+t("object-mask.iloc-index-set", lambda: Series([10, 20]), I(ob(), 99))
+t("object-mask.loc-index-set", lambda: Series([10, 20]), L(ob(), 99))
+t("object-mask.bracket-index-set", lambda: Series([10, 20]), B(ob(), 99))
+t("object-mask.iloc-array-set", lambda: Series([10, 20]), I(np.array([True, False], dtype=object), 99))
+
+# a dict row: its keys matched to the columns by pandas' lookup rules
+t("row.dict-bool-key-int-columns", lambda: DataFrame([[1, 2]], columns=[0, 1]), L(1, {False: 7}))
+t("row.dict-float-key-int-columns", lambda: DataFrame([[1, 2]], columns=[0, 1]), L(1, {0.0: 7}))
+t("row.dict-true-key", lambda: DataFrame([[1, 2]], columns=[1, 2]), L(1, {True: 7}))
+
+# nothing selected: a dict or Series value sets nothing
+t("empty-selection.frame-dict", lambda: DataFrame({"a": [1, 2], "b": [3.0, 4.0]}, index=["r", "s"]), L(([], ["a", "b"]), {"b": 2.3}))
+t("empty-selection.frame-series", lambda: DataFrame({"a": [1, 2], "b": [3.0, 4.0]}, index=["r", "s"]), L(([], ["a", "b"]), Series([2.3])))
+t("empty-selection.series-dict", s12, L([], {"b": 2.3}))
+
+# a float32 column enlarged: kept where float32 holds the value (a float within 5e-4, an integer exactly), else
+# float64 with pandas' Pandas4Warning
+for i, v in enumerate([1e100, 3.5e38, 3.4e38, -1e100, float("inf"), 1e-50, np.float64(1e100), 2 ** 30 + 1, 0.1, 1e-9,
+                       1.00000001, 16777217, 1.0000001, np.float32(0.1), 5]):
+    t("float32-enlarge.%d" % i, lambda: Series([1.0], dtype="float32"), L(1, v))

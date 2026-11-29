@@ -246,3 +246,40 @@ def tuple_column(frame, label):
 
 case("flat-tuple-column-empty-frame", lambda: tuple_column(pd.DataFrame(index=[0]), ("a", 0)))
 case("flat-tuple-column-added", lambda: tuple_column(pd.DataFrame([[1]], columns=[("a", 0)]), ("b", 1)))
+
+# None and NaT are distinct missing labels when aligning (array_equivalent: NaT equals only NaT)
+def none_nat(order):
+    return pd.Index(order, dtype=object)
+
+
+case("missing-labels.reindex-none-nat", lambda: pd.Series(pd.Series([10, 20], index=none_nat([None, pd.NaT])), index=none_nat([pd.NaT, None])).tolist())
+case("missing-labels.mask-none-nat", lambda: pd.Series([10, 20], index=none_nat([None, pd.NaT]))[pd.Series([False, True], index=none_nat([pd.NaT, None]))].tolist())
+case("missing-labels.equals-none-nan", lambda: none_nat([None]).equals(none_nat([np.nan])))
+case("missing-labels.equals-none-nat", lambda: none_nat([None]).equals(none_nat([pd.NaT])))
+case("missing-labels.equals-nan-nat", lambda: none_nat([np.nan]).equals(none_nat([pd.NaT])))
+case("missing-labels.reindex-none-nan", lambda: pd.Series(pd.Series([1], index=none_nat([None])), index=none_nat([np.nan])).tolist())
+# a tuple label is never taken for a missing one
+tup = lambda: pd.Index([None, ("None",)], dtype=object, tupleize_cols=False)
+case("missing-labels.tuple-unique", lambda: tup().is_unique)
+case("missing-labels.tuple-get-none", lambda: tup().get_loc(None))
+case("missing-labels.tuple-get-tuple", lambda: tup().get_loc(("None",)))
+case("missing-labels.tuple-nan-unique", lambda: pd.Index([np.nan, ("NaN",)], dtype=object, tupleize_cols=False).is_unique)
+# a dict of dicts: the dicts' keys distinct as Python's dicts tell them, then one Index of them
+fr = lambda d: (d.index.tolist(), [d[c].tolist() for c in d.columns], str(d.index.dtype))
+case("dict-of-dicts.none-nan", lambda: fr(pd.DataFrame({"a": {None: 1, np.nan: 2}})))
+case("dict-of-dicts.nan-none-str", lambda: fr(pd.DataFrame({"a": {np.nan: 1, None: 2, "a": 3}})))
+case("dict-of-dicts.two", lambda: fr(pd.DataFrame({"a": {None: 1, "x": 2}, "b": {np.nan: 3}})))
+case("dict-of-dicts.str-none", lambda: fr(pd.DataFrame({"a": {"x": 1, None: 2}})))
+case("dict-of-dicts.int-none", lambda: fr(pd.DataFrame({"a": {1: 1, None: 2}})))
+# an Index given as columns= is the frame's columns, its name kept
+cols = pd.Index(["x"], name="cols")
+case("columns-index.kept", lambda: (lambda d: (d.columns is cols, d.columns.name, d.index.name))(pd.DataFrame({"x": [1]}, index=pd.Index(["r"], name="rows"), columns=cols)))
+case("columns-index.missing-key", lambda: (lambda d: (d.columns.tolist(), d.columns.name, d["y"].tolist(), d["z"].tolist()))(pd.DataFrame({"x": [1], "y": [2]}, columns=pd.Index(["y", "z"], name="cols"))))
+case("columns-index.range", lambda: (lambda d: (d.columns.tolist(), d.columns.name, type(d.columns).__name__))(pd.DataFrame({0: [1], 1: [2]}, columns=pd.RangeIndex(2, name="r"))))
+case("columns-index.list", lambda: (lambda d: (d.columns.tolist(), d.columns.name))(pd.DataFrame({"x": [1]}, columns=["x"])))
+# object-typed bool indexers are masks
+ob = lambda: pd.Index([True, False], dtype=object)
+case("object-mask.iloc-index", lambda: pd.Series([10, 20]).iloc[ob()].tolist())
+case("object-mask.loc-index", lambda: pd.Series([10, 20]).loc[ob()].tolist())
+case("object-mask.bracket-index", lambda: pd.Series([10, 20])[ob()].tolist())
+case("object-mask.iloc-array", lambda: pd.Series([10, 20]).iloc[np.array([True, False], dtype=object)].tolist())

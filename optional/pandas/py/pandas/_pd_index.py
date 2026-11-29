@@ -327,13 +327,30 @@ def _label_us(label):
     raise TypeError(label)
 
 
+class _MissingKey(object):
+    """A lookup map's key for missing labels: an object of its own, equal
+    only to itself, so that no label (a tuple such as ("NaN",)) can be
+    taken for it."""
+
+    __slots__ = ("_pd_what",)
+
+    def __init__(self, what):
+        self._pd_what = what
+
+    def __repr__(self):
+        return "<missing %s>" % self._pd_what
+
+
+NAN_KEY, NONE_KEY, NAT_KEY = _MissingKey("NaN"), _MissingKey("None"), _MissingKey("NaT")
+
+
 def _key(v, obj=False):
     # (NaN labels compare equal to each other in lookups, as pandas'; among object labels, pandas tells None, NaN and
     # NaT apart)
     if is_missing(v):
         if obj:
-            return ("None",) if v is None else ("NaT",) if v is NaT else ("NaN",)
-        return ("NaN",)
+            return NONE_KEY if v is None else NAT_KEY if v is NaT else NAN_KEY
+        return NAN_KEY
     return v
 
 

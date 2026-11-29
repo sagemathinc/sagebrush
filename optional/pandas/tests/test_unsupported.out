@@ -110,6 +110,14 @@
 ([1, 2], [3, 4])
 == set.enlarge-0d-array
 !! NotImplementedError: pandas.Series.loc[new label] = a 0-d array (pandas stores the array itself, in an object column) is not in Sagebrush's pandas 0.x subset
+== set.frame-2d-mask-list
+!! NotImplementedError: pandas.DataFrame[2-D bool array] = a list-like (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset
+== set.frame-iloc-2d-mask-list
+!! NotImplementedError: pandas.DataFrame.iloc[2-D bool array] = a list-like (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset
+== set.index-of-missing-with-nat
+!! NotImplementedError: pandas.an index inferred from missing labels with NaT (pandas makes it datetime64[s]) is not in Sagebrush's pandas 0.x subset
+== set.dict-of-dicts-missing-with-nat
+!! NotImplementedError: pandas.an index inferred from missing labels with NaT (pandas makes it datetime64[s]) is not in Sagebrush's pandas 0.x subset
 == set.iloc-mask-repeated-labels
 !! NotImplementedError: pandas: .iloc with a boolean Series of repeated labels is not in Sagebrush's pandas 0.x subset
 == name.pd.NA

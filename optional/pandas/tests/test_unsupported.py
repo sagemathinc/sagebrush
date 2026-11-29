@@ -85,6 +85,10 @@ d_set3 = pd.DataFrame({"x": [1, 2], "y": [3, 4]})
 case("set.frame-one-dtype-aligned-missing", lambda: d_set3.loc.__setitem__(0, {"y": 7}))
 case("set.frame-one-dtype-aligned-missing-unchanged", lambda: (d_set3["x"].tolist(), d_set3["y"].tolist()))
 case("set.enlarge-0d-array", lambda: s_set2.loc.__setitem__(5, np.array(9)))
+case("set.frame-2d-mask-list", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]}).__setitem__(np.array([[True, False], [False, True]]), [7, 8]))
+case("set.frame-iloc-2d-mask-list", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]}).iloc.__setitem__(np.array([[True, False], [False, True]]), [7, 8]))
+case("set.index-of-missing-with-nat", lambda: pd.Series({None: 1, pd.NaT: 2}))
+case("set.dict-of-dicts-missing-with-nat", lambda: pd.DataFrame({"a": {None: 1, pd.NaT: 2}}))
 case("set.iloc-mask-repeated-labels", lambda: pd.Series([7, 8]).iloc[pd.Series([True, False, True], index=[0, 1, 1])])
 
 # names outside the subset
