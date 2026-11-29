@@ -35,6 +35,5 @@ print Kernel(Matrix(Integers(),2,1,[6,4]));
 G := Kernel(Matrix(GF(7),3,2,[1,2,2,4,3,6])); print G; print Basis(G); print G.1 in G, Parent(G.1) eq G;
 print Parent(G.1 + G.2) eq G;
 K![1,0,0];
-K.3;
 _, g := Kernel(Matrix(Integers(),3,2,[1,2,2,4,3,6]));
 g(V.1);

@@ -8106,8 +8106,8 @@ def _call(pos, f, *args, **kw):
     try:
         return f(*args, **kw)
     except MagmaError as e:
-        if isinstance(f, _MCoercionMap):
-            # (a coercion map's application error is said at the call's "(", as Magma's)
+        if isinstance(f, (_MCoercionMap, _MInclusion)):
+            # (a coercion map's and an inclusion's application error is said at the call's "(", as Magma's)
             e.pos = e.pos or pos
         raise
     finally:
@@ -10975,6 +10975,8 @@ class _MVectorSpace:
     i-th unit vector; V!x, x in V, #V and Dimension(V) as Magma's (checked
     against Magma 2.18)."""
 
+    _magma_block = True  # (printed on a line of its own after other values, as Magma's)
+
     def __init__(self, base, n):
         self.base, self.n = base, n
 
@@ -11542,6 +11544,8 @@ class _MSubspace:
     integers the Hermite form of the (saturated) kernel lattice, over a
     field the reduced row echelon form."""
 
+    _magma_block = True  # (printed on a line of its own after other values, as Magma's)
+
     def __init__(self, ambient, rows):
         self.A, self.rows = ambient, [list(r) for r in rows]
         self.n, self.d = ambient.n, len(self.rows)
@@ -11643,7 +11647,7 @@ class _MSubspace:
         v = self.A._magma_coerce(x)
         if not self._reduce(list(v)):
             rhs = "[%s]" % _ext_type(x[0]) if isinstance(x, MSeq) and len(x) else _ext_type(x)
-            raise MagmaError("Result is not in the given structure\nLHS: %s\nRHS: %s" % (self._cat(), rhs), "'!'", True)
+            raise MagmaError("Result is not in the given structure\nLHS: %s\nRHS: %s" % (self._cat(), rhs), "'!'", False)
         return self._vec(list(v))
 
 

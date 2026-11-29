@@ -83,11 +83,6 @@ Runtime error in '!': Result is not in the given structure
 LHS: ModTupRng
 RHS: [RngIntElt]
 
->> K.3;
-    ^
-Runtime error in '.': Argument 2 (3) should be in the range [1 .. 2]
-
-
 >> g(V.1);
     ^
 Runtime error in map application: Could not coerce into map's domain
