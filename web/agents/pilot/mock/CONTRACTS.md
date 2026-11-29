@@ -15,7 +15,7 @@ const test = createMockFleet({ manual: true });     // tests: test.clock.advance
 | | |
 |---|---|
 | `fleet.hosts`, `agents`, `pools`, `audit`, `messages`, `pairings`, `approvals` | copies of the current state |
-| `fleet.turnEvents(agentId)` | that agent's `TurnEvent`s so far (`web/agents/events.ts`), seq 1, 2, 3...; apply them to a `Thread` with `apply()` |
+| `fleet.turnEvents(agentId)` | that agent's `TurnEvent`s so far (`web/workspace/agent-chat/events.ts`), seq 1, 2, 3...; apply them to a `Thread` with `apply()` |
 | `fleet.logs(agentId)` | the host's log lines for that agent |
 | `fleet.subscribe(fn)` | every change as a `FleetEvent`; returns an unsubscribe function |
 | `fleet.clock` | `now()`, `speed(x)`, `pause()`, `resume()`, `advance(ms)` (manual clocks) |
@@ -88,7 +88,7 @@ A turn ends with a `turn_finished` event. Its `outcome` is `completed`, `interru
 | `Pool` and `Profile` (subscriptions, logins, 5-hour utilization, reset time) | **real**: the host's pool policy and the advisor (`lib/fleet/host/pool.mjs`, `profiles.mjs`, `advisor.mjs`) |
 | `Agent` registry states (`provisioned`, `running`, `stopped`, `start_failed`, `deleted`, shown here as `archived`) | **real**: `lib/fleet/host/registry.mjs`; `idle`, `stopping` and `paused` are page states |
 | daily budget, stall window, `turn_failed` reasons `budget`, `stalled`, `stopped` | **design** (the turn runner's limits, d1-d3, both review lanes clear); no code yet |
-| `TurnEvent`s | **real** event kinds (`web/agents/events.ts`); the host turn runner that produces them for a host agent is **design** (P3) |
+| `TurnEvent`s | **real** event kinds (`web/workspace/agent-chat/events.ts`); the host turn runner that produces them for a host agent is **design** (P3) |
 | `Message`, mid-turn delivery, `in_reply_to`, acks, redelivery | **design** (M7 messages; the host side is P4) |
 | `route: "local"`, the team scenario | **design-only**: team mode doesn't exist; see the team-mode note |
 | `Approval` and signed ops (pair, widen, stop, pause, revoke) | **real** as person-signed chain ops and grants; the demo's "confirm on your device" step stands in for the device key |

@@ -1,6 +1,6 @@
 // The mock fleet's own check: every flow on a manual clock. Run: bun web/agents/pilot/mock/selftest.ts
 import { createMockFleet } from "./index.ts";
-import { apply, newThread } from "../../events.ts";
+import { apply, newThread } from "../../../workspace/agent-chat/events.ts";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, what: string, d?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", what, d === undefined ? "" : JSON.stringify(d).slice(0, 300)); } };

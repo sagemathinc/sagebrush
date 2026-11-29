@@ -1,6 +1,6 @@
 // The agent-host pilot's shared types (owner: the mock pack; the shell and the chat pane import them). Every shape is
 // the page's view of a real contract; CONTRACTS.md says, per shape, what is real today and what is design-only.
-import type { TurnEvent } from "../../events.ts";
+import type { TurnEvent } from "../../../workspace/agent-chat/events.ts";
 
 export type { TurnEvent };
 

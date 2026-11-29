@@ -1,4 +1,4 @@
-// Scripted turns for the pilot's mock fleet: each step plays as TurnEvents (events.ts) on the fake clock. A "permission"
+// Scripted turns for the pilot's mock fleet: each step plays as TurnEvents (web/workspace/agent-chat/events.ts) on the fake clock. A "permission"
 // step waits for your answer (act "agent.answer"); a "report" step is a rate-limit report, the advisor's cost measure; a
 // "message" step is one agent writing to another of this fleet.
 import type { Harness } from "./types.ts";
