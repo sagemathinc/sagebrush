@@ -116,6 +116,16 @@
    "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
    "sha256": "733032151ea9e824e6603265181dece9357edc1184d2af299cc47e61cc0ccfa8"
   },
+  "rill-tests/core/test_6.R#colon-string-underscore": {
+   "class": "not-implemented",
+   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
+   "sha256": "23978cac2c41f3e8777722140e2da88273acd7b9775dae45a2b6bca507781b67"
+  },
+  "rill-tests/core/test_6.R#colon-string-x": {
+   "class": "not-implemented",
+   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
+   "sha256": "40be4c9fe32acbdffa1cb1af34d28310005770f5d45bf70a8498978777466e26"
+  },
   "rill-tests/distributions/test_1.R#dist-14": {
    "class": "not-implemented",
    "reason": "pbinom, the binomial family's follow-up PR (A3)",

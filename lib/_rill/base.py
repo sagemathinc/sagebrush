@@ -527,19 +527,31 @@ def logic(sess, call, args):
 # ---------------------------------------------------------------- : and c
 
 def _colon_end(v, call, sess):
-    v = _vec(v)
-    if not v.data:
-        raise NotSupported("a zero-length argument of ':'")
+    """One end of `:` as a double, or None for NA: the first element of a vector, a string read as R reads a
+    number, a complex number's real part (R 4.5.3: 0i:0 is 0, 1i:3 warns), and NA for any other operand."""
+    if v is NULL or (isinstance(v, RVector) and not v.data):
+        raise RError("argument of length 0", call)
+    if not isinstance(v, RVector):
+        return None  # (R 4.5.3: quote(a):1 and list(1):3 are "NA/NaN argument")
     if len(v.data) > 1:
         sess.warn("numerical expression has %d elements: only the first used" % len(v.data), call)
     e = v.data[0]
+    if e is None:
+        return None
     if v.type == "character":
-        try:
-            return float(e) if e is not None else None
-        except ValueError:
+        from .access import _parse_number
+        x = _parse_number(e)
+        if x is False:
             sess.warn("NAs introduced by coercion")
             return None
-    return as_double_scalar(e, v.type)
+        return x
+    if v.type == "complex":
+        if e.imag != 0:
+            sess.warn("imaginary parts discarded in coercion")
+        return e.real
+    if v.type in ("logical", "integer", "double"):
+        return as_double_scalar(e, v.type)
+    raise NotSupported("this operand type of ':'")
 
 
 def colon(sess, call, args):
@@ -547,13 +559,15 @@ def colon(sess, call, args):
     b = _colon_end(args[1][1], call, sess)
     if a is None or b is None or a != a or b != b:
         raise RError("NA/NaN argument", call)
-    if math.isinf(a) or math.isinf(b):
-        raise RError("result would be too long a vector", call)
     span = abs(b - a)
-    # (R 4.5.3: -1e308:1e308 and 0:(2^52 - 1) are "result would be too long a vector")
-    if math.isinf(span) or span + COLON_FUZZ >= COLON_LONG - 1:
+    if span != span:
+        raise RError("negative length vectors are not allowed")  # (R 4.5.3: Inf:Inf, no call)
+    # (the count is |to - from| + 1 plus single precision's epsilon, summed in that order and truncated: fitted to
+    # R 4.5.3's boundary, 0:0.9999998807907103 is 0 1; a count of 2^52 or more, or an infinite one, is too long)
+    count = span + 1.0 + COLON_FUZZ
+    if count >= COLON_LONG:
         raise RError("result would be too long a vector", call)
-    n = int(math.floor(span + COLON_FUZZ)) + 1
+    n = int(count)
     step = 1 if b >= a else -1
     last = a + step * (n - 1)
     as_int = a == int(a) and -INT_MAX <= a <= INT_MAX and -INT_MAX <= last <= INT_MAX

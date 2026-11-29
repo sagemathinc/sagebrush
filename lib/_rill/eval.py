@@ -303,6 +303,13 @@ class Session:
             return "eval", args[0][1], None
         # (a call's shape is checked before any argument is evaluated, so neither R's matching error nor a
         # refusal follows an argument's effect: design §9, rill-tests/args/)
+        if name == ":" and f is self.builtins.get(":"):
+            # (R 4.5.3: `:`(1, 2, 3) is "3 arguments passed to ':' which requires 2", `:`(1, ) "argument 2 is empty")
+            if len(args) != 2:
+                raise RError("%d argument%s passed to ':' which requires 2" % (len(args), "" if len(args) == 1 else "s"), e)
+            for i, (_, v) in enumerate(args):
+                if v is MISSING:
+                    raise RError("argument %d is empty" % (i + 1), e)
         for _, v in args:
             if v is MISSING and name != "[":
                 raise NotSupported("an empty argument")
