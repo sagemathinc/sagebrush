@@ -233,6 +233,12 @@
    "status": 1,
    "stderr": "Error in options(digits = complex(real = 3, imaginary = NaN)) : \n  invalid 'digits' parameter, allowed 1...22\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "number-hex-huge-exponent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] -Inf\n[1] Inf\n[1] 0\n[1] 1.797693e+308\n"
   }
  ],
  "file": "rill-tests/print/test_2.R",

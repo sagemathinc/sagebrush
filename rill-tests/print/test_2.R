@@ -86,3 +86,5 @@ print(pi, digits = complex(real = NaN, imaginary = 0))
 print(pi, digits = complex(real = 3, imaginary = Inf))
 #-- options-digits-complex-nan
 options(digits = complex(real = 3, imaginary = NaN))
+#-- number-hex-huge-exponent
+as.numeric("0x1p2147483647"); as.numeric("-0x1p2147483647"); as.numeric("0x1p99999999999999999999"); as.numeric("0x1p-2147483647"); as.numeric("0x1.fffffffffffff7p1023")

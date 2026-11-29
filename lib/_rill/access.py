@@ -287,6 +287,8 @@ def _hex_value(ip, fp, p):
     if p <= -1024:
         return 0.0
     e += p
+    if e + m.bit_length() > 1025:
+        return math.inf  # (past the double range, decided before any shift: "0x1p2147483647" is Inf)
     if e >= 0:
         try:
             return float(m << e)
