@@ -277,3 +277,55 @@ for s in [["5"], range(3), np.uint32(5), True, np.int64(-5), "5", np.array([], d
     plain("G(%r)" % (s,), lambda: G(s).random())
 for s in [True, "5", [True, 2], np.array([[3]]), np.int64(3)]:
     plain("R(%r)" % (s,), lambda: R(s).random())
+
+# wide arrays: exact where every value of the range is a double's, never rounded
+case("g.integers wide array exact", g0, lambda g: g.integers(1 - 2**53, 2**53, size=8))
+case("r.randint wide array exact", r0, lambda r: r.randint(1 - 2**53, 2**53, size=8))
+case("g.integers wide array endpoint", g0, lambda g: g.integers(-2**53, 2**53, size=3, endpoint=True))
+case("g.integers one value 2**62", g0, lambda g: g.integers(2**62, 2**62 + 1, size=1))
+case("r.randint one value -2**63", r0, lambda r: r.randint(-2**63, -2**63 + 1, size=2))
+case("g.integers array one value 2**62", g0, lambda g: g.integers([2**62], 2**62 + 1))
+# fractional array bounds: cast after the checks, the range wrapping
+for dt in [np.uint8, np.int8, np.uint16, np.int16, np.int32, np.uint32, np.int64, np.uint64, bool]:
+    case("g.integers fractional %s" % np.dtype(dt).name, g0, lambda g: g.integers([1.5], 1.6, dtype=dt))
+    case("r.randint fractional %s" % np.dtype(dt).name, r0, lambda r: r.randint([1.5], 1.6, dtype=dt))
+case("g.integers fractional int8 negative", g0, lambda g: g.integers([-1.5], -1.4, dtype=np.int8))
+case("g.integers fractional uint16 pair", g0, lambda g: g.integers([1.5, 2.5], [1.6, 2.6], dtype=np.uint16))
+case("g.integers fractional endpoint", g0, lambda g: g.integers([1.5], 1.6, endpoint=True, dtype=np.uint8))
+case("g.integers fractional int64 wide", g0, lambda g: g.integers([1.5], 2.6))
+case("g.integers fractional bool zero", g0, lambda g: g.integers([0.5], 0.6, dtype=bool))
+# an unaligned out buffer, negative byte lengths, choice's checks, seed strings and arrays, set_state's key and
+# position, shapes
+def unaligned():
+    o = np.zeros(1)
+    o.setflags(align=False)
+    return o
+case("g.random out unaligned", g0, lambda g: g.random(out=unaligned()))
+case("g.standard_normal out unaligned", g0, lambda g: g.standard_normal(out=unaligned()))
+case("g.standard_exponential out unaligned", g0, lambda g: g.standard_exponential(out=unaligned()))
+for n in [-1, -2, -3, -4, -5, -8, -9]:
+    case("g.bytes %d" % n, g0, lambda g: g.bytes(n))
+    case("r.bytes %d" % n, r0, lambda r: r.bytes(n))
+case("g.choice p empty", g0, lambda g: g.choice(0, size=0, p=[]))
+case("r.choice p empty", r0, lambda r: r.choice(0, size=0, p=[]))
+case("g.choice size -1 noreplace", g0, lambda g: g.choice(5, size=-1, replace=False))
+case("g.choice size -1", g0, lambda g: g.choice(5, size=-1))
+case("r.choice size -1 noreplace", r0, lambda r: r.choice(5, size=-1, replace=False))
+for s in [["010"], ["0x10"], ["00"], ["a"], ["5", 1], [1, "5"], np.array([True]), [np.True_], [True], np.array([1.0])]:
+    plain("G(%r)" % (s,), lambda: G(s).random())
+def state_after(st):
+    r = R(0)
+    try:
+        r.set_state(st)
+        out = "ok"
+    except Exception as e:
+        out = "!! %s: %s" % (type(e).__name__, e)
+    s = r.get_state()
+    return out, s[1][:3].tolist(), s[2:], r.random()
+for name, st in [("key -1", ("MT19937", [-1] * 624, 624, 1, 5.0)), ("key 2**32", ("MT19937", [2**32] * 624, 624, 0, 0.0)),
+                 ("key late", ("MT19937", [7] * 3 + [-1] * 621, 624, 0, 0.0)), ("key float", ("MT19937", [1.5] * 624, 624, 0, 0.0)),
+                 ("key float array", ("MT19937", np.arange(624.0), 624, 0, 0.0)), ("pos 625", ("MT19937", np.arange(624), 625, 0, 0.0)),
+                 ("pos -1", ("MT19937", np.arange(624), -1, 0, 0.0)), ("pos float", ("MT19937", np.arange(624), 1.5, 0, 0.0)),
+                 ("gauss str", ("MT19937", np.arange(624), 3, 0, "x")), ("pos 3", ("MT19937", np.arange(624), 3, 1, 0.5))]:
+    print("set_state", name, state_after(st))
+case("g.random range size", g0, lambda g: g.random(range(2, 4)).shape)

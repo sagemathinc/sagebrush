@@ -620,11 +620,12 @@ newBuiltinModule("_nprandom", (m) => {
       return fill(size, String(dt), () => l + boundedNarrow(g, rn, nb, lem, b));
     }
     if (shape(size) === null) return offset(lo, bounded64(g, r, lem));
-    const S = BigInt(Number.MAX_SAFE_INTEGER);
+    // (every integer of [-2^53, 2^53] is a double; past it, only a range of one double's value is kept)
+    const S = 2n ** 53n, l = Number(lo), rn = Number(r);
+    if (r === 0n && BigInt(l) === lo) return fill(size, "int64", () => l);
     if (lo < -S || lo + r > S) raise(T.NotImplementedError, `${String(dt)} values beyond 2**53 are not supported yet`);
-    const l = Number(lo), rn = Number(r);
     if (rn <= 0xffffffff) return fill(size, "int64", () => l + bounded32(g, rn, lem), g, lem ? 4 : 3, l, rn);
-    return fill(size, "int64", () => l + Number(bounded64(g, r, lem)));
+    return fill(size, "int64", () => Number(lo + BigInt(bounded64(g, r, lem))));
   });
   // One integer per (low, rng) pair, as NumPy's _rand_<type>_broadcast (the 8- and 16-bit and bool buffer shared
   // across the pairs), exactly: a list of numbers, bigints past 2**53
@@ -715,11 +716,18 @@ newBuiltinModule("_nprandom", (m) => {
   fn("zig_normal", (g: PCG64, size: any) => fill(size, "float64", () => zigNormal(g), g, 6));
   fn("zig_exponential", (g: PCG64, size: any) => fill(size, "float64", () => zigExponential(g), g, 7));
   fn("get_state", (g: MT19937) => [Array.from(g.key), g.pos, g.hasGauss ? 1 : 0, g.gauss]);
-  fn("set_state", (g: MT19937, key: any, pos: any, hasGauss: any, gauss: any) => {
-    g.key.set(key.map(Number));
-    g.pos = Number(pos);
+  // RandomState.set_state in NumPy's steps: the Gaussian cache, the key's first words, the position
+  fn("set_gauss", (g: MT19937, hasGauss: any, gauss: any) => {
     g.hasGauss = !!Number(hasGauss);
     g.gauss = O.fv(gauss) ?? Number(gauss);
+    return null;
+  });
+  fn("set_key", (g: MT19937, key: any) => {
+    g.key.set(key.map(Number));
+    return null;
+  });
+  fn("set_pos", (g: MT19937, pos: any) => {
+    g.pos = Number(pos);
     return null;
   });
   fn("next32", (g: Gen) => g.next32());

@@ -37,6 +37,9 @@ def _nonneg_dim(n):
         raise ValueError("negative dimensions are not allowed")
     if n > 2**63 - 1:
         raise ValueError("Maximum allowed dimension exceeded")
+    if n > 2**53:
+        # (a shape's lengths are doubles in Sagebrush: refused, never rounded)
+        raise NotImplementedError("dimensions beyond 2**53 are not supported yet")
     return n
 
 
@@ -53,7 +56,7 @@ def _size(size):
             n = None
         if n is not None:
             return [_nonneg_dim(n)]
-    if isinstance(size, (tuple, list, str, _np.ndarray)):
+    if isinstance(size, (tuple, list, range, str, _np.ndarray)):
         return [_dim(d) for d in size]
     raise TypeError(f"expected a sequence of integers or a single integer, got '{size}'")
 
@@ -174,6 +177,34 @@ def _scalar(x):
     return isinstance(x, (int, float, _np.generic)) or (isinstance(x, _np.ndarray) and x.ndim == 0)
 
 
+def _int_values(x):
+    # (a bound's shape and its values as Python ints, truncated, a scalar never made an array)
+    if _scalar(x):
+        return (), [int(x)]
+    a = _np.asarray(x)
+    return a.shape, [int(v) for v in a.ravel().tolist()]
+
+
+def _bshape(ls, hs, shape):
+    # (the draw's shape: the bounds' broadcast, or size, which they must broadcast to)
+    if shape is None:
+        return _np.broadcast_shapes(ls, hs)
+    out = tuple(shape)
+    try:
+        _np.broadcast_shapes(ls, hs, out)
+    except ValueError:
+        raise _broadcast_error([ls, hs, out]) from None
+    return out
+
+
+def _bvalues(v, s, out):
+    # (values of shape s broadcast to out, in C order)
+    if not s:
+        return v * _math.prod(out)
+    idx = _np.broadcast_to(_np.arange(len(v)).reshape(s), out).ravel().tolist()
+    return [v[i] for i in idx]
+
+
 def _bits(dt):
     # (the width of NumPy's draws for an integer dtype: bool one bit, else its size)
     return 1 if dt.kind == "b" else 8 * dt.itemsize
@@ -213,29 +244,50 @@ def _rand_int(g, low, high, size, dt, lemire, closed):
         if shape is None:
             return dt.type(r)
         return r if r.dtype == dt else r.astype(dt)
-    # (array bounds: checked on their values, then cast (floats truncated), one draw per element of the broadcast in
-    # C order, the 8- and 16-bit and bool buffer shared)
-    la, ha = _np.asarray(low), _np.asarray(high)
-    if _np.any(la < lb):
-        raise ValueError("low is out of bounds for %s" % dt.name)
-    if _np.any(ha >= ub + 1) if closed else _np.any(ha > ub + 1):
-        raise ValueError("high is out of bounds for %s" % dt.name)
-    if _np.any(la > ha) if closed else _np.any(la >= ha):
-        raise ValueError(_bounds_error(closed, la))
-    if shape is None:
-        out = _np.broadcast_shapes(la.shape, ha.shape)
+    # (array bounds, as NumPy's _rand_<type>_broadcast: checked on their values (the 64-bit types' after the cast to
+    # integers), cast (floats truncated), then one draw per element of the broadcast in C order, the 8- and 16-bit
+    # and bool buffer shared; the range and offset wrap modulo the type's width, as C's unsigned arithmetic, so
+    # fractional bounds that truncate to an empty range draw over the whole type)
+    if bits == 64:
+        # (the 64-bit types: checked as integers, Python's, without int64 arrays, which hold doubles)
+        (ls, lv), (hs, hv) = _int_values(low), _int_values(high)
+        if any(v < lb for v in lv):
+            raise ValueError("low is out of bounds for %s" % dt.name)
+        if any(v > (ub if closed else ub + 1) for v in hv):
+            raise ValueError("high is out of bounds for %s" % dt.name)
+        out = _bshape(ls, hs, shape)
+        lows, highs = _bvalues(lv, ls, out), _bvalues(hv, hs, out)
+        if any(a > b if closed else a >= b for a, b in zip(lows, highs)):
+            raise ValueError(_bounds_error(closed, any(lows)))
     else:
-        out = tuple(shape)
-        try:
-            _np.broadcast_shapes(la.shape, ha.shape, out)
-        except ValueError:
-            raise _broadcast_error([la.shape, ha.shape, out]) from None
-    lows = [int(v) for v in _np.broadcast_to(la, out).ravel().tolist()]
-    highs = [int(v) - (not closed) for v in _np.broadcast_to(ha, out).ravel().tolist()]
-    if bits >= 32 and any(max(-a, b) > 2**53 - 1 for a, b in zip(lows, highs)):
-        raise NotImplementedError("%s values beyond 2**53 are not supported yet" % dt.name)
-    vals = _r.integers_each(g, lows, [b - a for a, b in zip(lows, highs)], bits, lemire)
-    return _np.array(vals, dtype=dt).reshape(out)
+        la, ha = _np.asarray(low), _np.asarray(high)
+        if _np.any(la < lb):
+            raise ValueError("low is out of bounds for %s" % dt.name)
+        if _np.any(ha >= ub + 1) if closed else _np.any(ha > ub + 1):
+            raise ValueError("high is out of bounds for %s" % dt.name)
+        if _np.any(la > ha) if closed else _np.any(la >= ha):
+            raise ValueError(_bounds_error(closed, la))
+        out = _bshape(la.shape, ha.shape, shape)
+        lows = [int(v) for v in _np.broadcast_to(la, out).ravel().tolist()]
+        highs = [int(v) for v in _np.broadcast_to(ha, out).ravel().tolist()]
+    highs = [b - (not closed) for b in highs]
+    width = 8 if bits == 1 else bits
+    mod = 1 << width
+    rngs = [(b - a) % mod for a, b in zip(lows, highs)]
+    if bits == 64:
+        # (int64 and uint64 arrays hold doubles: a range with an integer no double holds is refused before any draw)
+        for a, b, r in zip(lows, highs, rngs):
+            if not (b - a == r and -2**53 <= a and b <= 2**53 or r == 0 and int(float(a)) == a):
+                raise NotImplementedError("%s values beyond 2**53 are not supported yet" % dt.name)
+    vals = _r.integers_each(g, [0] * len(lows), [min(r, 1) for r in rngs] if bits == 1 else rngs, bits, lemire)
+    if bits == 1:
+        vals = [v if r else a % mod for a, r, v in zip(lows, rngs, vals)]
+    else:
+        signed = dt.kind == "i"
+        vals = [(a + v) % mod for a, v in zip(lows, vals)]
+        if signed:
+            vals = [v - mod if v >= mod >> 1 else v for v in vals]
+    return _np.array([bool(v) for v in vals] if bits == 1 else vals, dtype=dt).reshape(out)
 
 
 def _gamma(g, shape, scale, size):
@@ -295,9 +347,25 @@ class RandomState:
             if len(state) > 3:
                 st["has_gauss"] = state[3]
                 st["gauss"] = state[4]
-        key = st["state"]["key"]
-        key = [int(key[i]) for i in range(624)]
-        _r.set_state(self._g, key, int(st["state"]["pos"]), int(st.get("has_gauss", 0)), float(st.get("gauss", 0.0)))
+        # (in NumPy's order: the Gaussian cache set first, then the key element by element (a value outside uint32
+        # refused, those before it kept), then the position)
+        gauss = st.get("gauss", 0.0)
+        if isinstance(gauss, (str, bytes, complex)) or not isinstance(gauss, (int, float, _np.number)):
+            raise TypeError("must be real number, not %s" % type(gauss).__name__)
+        _r.set_gauss(self._g, int(st.get("has_gauss", 0)), float(gauss))
+        key, words = st["state"]["key"], []
+        for i in range(624):
+            v = int(key[i])
+            if v < 0 or v > 0xFFFFFFFF:
+                _r.set_key(self._g, words)
+                raise OverflowError("can't convert negative value to uint32_t" if v < 0 else
+                                    "value too large to convert to uint32_t")
+            words.append(v)
+        _r.set_key(self._g, words)
+        pos = _operator.index(st["state"]["pos"])
+        if not 0 <= pos <= 624:
+            raise ValueError("state position must be between 0 and 624")
+        _r.set_pos(self._g, pos)
 
     def random_sample(self, size=None):
         return _r.doubles(self._g, _size(size))
@@ -421,7 +489,7 @@ class RandomState:
             if size > pop_size:
                 raise ValueError("Cannot take a larger sample than population when 'replace=False'")
             elif size < 0:
-                raise ValueError("negative dimensions are not allowed")
+                raise ValueError("Negative dimensions are not allowed")
             if p is not None:
                 idx = _weighted_noreplace(self.rand, p, size, shape)
             else:
@@ -445,9 +513,10 @@ class RandomState:
 
 
 def _nwords(length):
-    # (the 32-bit words of bytes(length): (length - 1) / 4 + 1 in C's division, so one word for length 0)
-    length = _operator.index(length)
-    return 1 if length == 0 else (length - 1) // 4 + 1
+    # (the 32-bit words of bytes(length): (length - 1) / 4 + 1 in C's division, truncating toward zero, so one word
+    # for lengths 0, -1 and -2; the bytes are then cut as Python's [:length])
+    m = _operator.index(length) - 1
+    return (m // 4 if m >= 0 else -(-m // 4)) + 1
 
 
 def _swaps(x, n, js):
@@ -550,7 +619,7 @@ choice = _global.choice
 
 def _check_output(out, dt, size):
     # (NumPy's check_output, before any draw: C- or Fortran-contiguous and writable, then out's dtype, then size)
-    if not (isinstance(out, _np.ndarray) and out.flags.writeable
+    if not (isinstance(out, _np.ndarray) and out.flags.writeable and out.flags.aligned
             and (out.flags.c_contiguous or out.flags.f_contiguous)):
         raise ValueError("Supplied output array must be contiguous, writable, aligned, and in machine byte-order.")
     if out.dtype != dt:
@@ -607,7 +676,7 @@ def _check_p(p, n, legacy):
     if p.size != n:
         raise ValueError("'a' and 'p' must have same size" if legacy else "a and p must have same size")
     v = p.tolist()
-    total, c = v[0], 0.0
+    total, c = (v[0] if d else 0.0), 0.0
     for i in range(1, d):
         y = v[i] - c
         t = total + y
@@ -637,7 +706,12 @@ def _entropy_words(entropy):
 
 def _coerce_words(x, inner):
     if isinstance(x, str):
-        x = int(x, 16) if x.startswith("0x") else int(x, 8) if x.startswith("0") and len(x) > 1 else int(x)
+        try:
+            x = int(x, 16) if x.startswith("0x") else int(x, 10)
+        except ValueError:
+            raise ValueError("unrecognized seed string") from None
+    if isinstance(x, _np.bool_):
+        raise TypeError("object of type 'numpy.bool' has no len()")
     if isinstance(x, (int, _np.integer)) and not (isinstance(x, _np.ndarray)):
         x = int(x)
         if x < 0:
@@ -650,12 +724,16 @@ def _coerce_words(x, inner):
                 return words
     if isinstance(x, (float, _np.floating, _np.complexfloating)):
         raise TypeError("seed must be integer")
+    if isinstance(x, _np.generic):
+        raise TypeError("object of type 'numpy.%s' has no len()" % type(x).__name__)
     if inner:
         raise TypeError("SeedSequence does not accept nested sequences.")
     if isinstance(x, _np.ndarray) and x.ndim == 0:
         raise TypeError("len() of unsized object")
     out = []
-    for v in (x.tolist() if isinstance(x, _np.ndarray) and x.ndim == 1 else x):
+    for v in x:
+        if isinstance(x, _np.ndarray) and x.dtype == _np.bool_:
+            raise TypeError("object of type 'numpy.bool' has no len()")
         out += _coerce_words(v, True)
     return out
 
@@ -824,6 +902,8 @@ class Generator:
         else:
             if k > n:
                 raise ValueError("Cannot take a larger sample than population when replace is False")
+            elif k < 0:
+                raise ValueError("negative dimensions are not allowed")
             if p is not None:
                 idx = _weighted_noreplace(lambda m: self.random((m,)), p, k, size)
             else:
