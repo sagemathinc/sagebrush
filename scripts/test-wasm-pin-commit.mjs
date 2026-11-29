@@ -2,14 +2,15 @@
 // scripts/wasm-pin-commit.mjs, master's pin commit (design/wasm-artifacts.md section 13), on a scratch repository
 // whose origin is a local bare repository: it commits exactly wasm/pins.json for this run's build with this source,
 // as a fast-forward of the run's commit; does nothing when the pins already are that; refuses another event, another
-// checkout, another run's artifact and pins of this source with other bytes; and pushes nothing when master moved.
+// checkout, another run's artifact and pins of this source with other bytes; and, when master moved, pins on master's
+// head only when that head's own source is this run's (one more attempt when it moves again), else pushes nothing.
 //   node scripts/test-wasm-pin-commit.mjs
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pack } from "./wasm-artifact.mjs";
-import { pinCommit } from "./wasm-pin-commit.mjs";
+import { REBASES, pinCommit } from "./wasm-pin-commit.mjs";
 import { MODULES, formatPins, loadPinsSource, sha256, sourceOf } from "./wasm-modules.mjs";
 
 let failures = 0;
@@ -92,21 +93,88 @@ try {
   refused(() => pinCommit(artifact({ ...run, GITHUB_SHA: sized }), { root: repo, env: { ...run, GITHUB_SHA: sized } }), /records this source with other bytes/, "pins of this source with the build's sizes but another sha256: refused, not read as current");
   ok(git("rev-parse", "HEAD") === sized, "...and nothing committed");
 
-  // master moved past the run's commit: the push is refused, and nothing reaches master
+  // master moved past the run's commit
   writeFileSync(join(repo, "wasm", "pins.json"), formatPins(old, "f".repeat(64)));
   writeFileSync(join(repo, "engine", "lib.rs"), "fn f() { 2; }\n");
   git("commit", "-qam", "another engine change");
   git("push", "-q", "origin", "HEAD:refs/heads/master");
   const behind = git("rev-parse", "HEAD");
+  const behindSource = sourceOf(repo);
   execFileSync("git", ["clone", "-q", remote, other], { env: gitEnv });
   const g2 = gitIn(other);
-  writeFileSync(join(other, "README"), "moved\n");
-  g2("add", "-A");
-  g2("commit", "-qm", "master moves on");
+  // (another commit lands on master: `files` written in the other clone, pushed as master's new head)
+  const land = (files, msg) => {
+    g2("fetch", "-q", "origin");
+    g2("reset", "-q", "--hard", "origin/master");
+    for (const [f, t] of Object.entries(files)) {
+      mkdirSync(join(other, f, ".."), { recursive: true });
+      writeFileSync(join(other, f), t);
+    }
+    g2("add", "-A");
+    g2("commit", "-qm", msg);
+    g2("push", "-q", "origin", "HEAD:refs/heads/master");
+    return g2("rev-parse", "HEAD");
+  };
+  const reset = () => {
+    git("checkout", "-q", "--detach", behind);
+    git("reset", "-q", "--hard", behind);
+  };
+  const runAt = (opts = {}) => pinCommit(artifact({ ...run, GITHUB_SHA: behind }), { root: repo, env: { ...run, GITHUB_SHA: behind }, ...opts });
+
+  // ...by a commit that changes nothing the build reads: the pin lands on master's head, as a fast-forward of it
+  const readme = land({ README: "moved\n" }, "master moves on (no engine source)");
+  const r1 = runAt();
+  const top = gitIn(remote)("rev-parse", "master");
+  ok(r1.action === "pinned" && gitIn(remote)("rev-parse", "master^") === readme && top !== readme, "master moved on, the same source: the pin is pushed on master's head");
+  ok(gitIn(remote)("diff", "--name-only", "master^", "master") === "wasm/pins.json" && gitIn(remote)("show", "master:wasm/pins.json") === formatPins(want, behindSource).trimEnd(), "...changing exactly wasm/pins.json, to this build with this source");
+  ok(sourceOf(remote, "master") === behindSource && sourceOf(remote, "master") !== source, "...and the head's own source is the run's (recomputed from its tree)");
+
+  // ...by a commit that changes the engine source: nothing is pushed, the head's own run pins it
+  reset();
+  const eng = land({ "engine/lib.rs": "fn f() { 4; }\n" }, "master moves on (an engine change)");
+  const r2 = runAt();
+  ok(r2.action === "moved" && /another source/.test(r2.lines[0]) && gitIn(remote)("rev-parse", "master") === eng, "master moved on, another source: not pushed, master untouched (its own run pins it)");
+  // ...a build script is a source too
+  reset();
+  land({ "engine/lib.rs": "fn f() { 2; }\n", "wasm/pins.json": formatPins(old, "f".repeat(64)) }, "master: back to the run's engine");
+  const scr = land({ "scripts/build-engine.mjs": "// changed\n" }, "master moves on (a build script)");
+  const r3 = runAt();
+  ok(r3.action === "moved" && gitIn(remote)("rev-parse", "master") === scr, "master moved on, a build script changed (SOURCE_PATHS): not pushed");
+
+  // ...and its head already carries this build's pins (another run pinned it first): nothing to commit
+  reset();
+  land({ "scripts/build-engine.mjs": "" }, "x");
+  execFileSync("git", ["-C", other, "rm", "-q", "scripts/build-engine.mjs"], { env: gitEnv });
+  g2("commit", "-qm", "master: the build script as at the run");
   g2("push", "-q", "origin", "HEAD:refs/heads/master");
-  const moved = g2("rev-parse", "HEAD");
-  const m = pinCommit(artifact({ ...run, GITHUB_SHA: behind }), { root: repo, env: { ...run, GITHUB_SHA: behind } });
-  ok(m.action === "moved" && gitIn(remote)("rev-parse", "master") === moved, "master moved on: not pushed, master untouched (the newer commit's run pins it)");
+  ok(sourceOf(other) === behindSource, "(fixture: master's head has the run's source again)");
+  const pinnedHead = land({ "wasm/pins.json": formatPins(want, behindSource) }, "another run pinned this source first");
+  const r4 = runAt();
+  ok(r4.action === "current" && gitIn(remote)("rev-parse", "master") === pinnedHead, "master's head already pins this build: nothing committed or pushed");
+  // ...or pins this source with other bytes: refused, never committed over
+  reset();
+  const badHead = land({ "wasm/pins.json": formatPins(old, behindSource) }, "master's head: this source, other bytes");
+  refused(() => runAt(), /at master's head .* records this source with other bytes/, "master's head pins this source with other bytes: refused");
+  ok(gitIn(remote)("rev-parse", "master") === badHead, "...and nothing pushed");
+
+  // master moves again during each push on its head: one more attempt (REBASES in all), then it stops without a pin
+  reset();
+  land({ "wasm/pins.json": formatPins(old, "f".repeat(64)) }, "master: pins pending again");
+  let pushes = 0;
+  const racing = () => {
+    pushes++;
+    land({ [`notes/${pushes}`]: "moved\n" }, `master moves during push ${pushes}`);
+    gitIn(repo)("push", "-q", "origin", "HEAD:refs/heads/master");
+  };
+  const r5 = runAt({ push: racing });
+  const raced = gitIn(remote)("rev-parse", "master");
+  ok(r5.action === "moved" && pushes === 1 + REBASES && /kept moving/.test(r5.lines[0]), `master moves during every push: ${1 + REBASES} pushes (the run's commit, then ${REBASES} on the head), then no pin`);
+  ok(gitIn(remote)("diff", "--name-only", `${raced}^`, raced) !== "wasm/pins.json" && gitIn(remote)("show", "master:wasm/pins.json") === formatPins(old, "f".repeat(64)).trimEnd(), "...and no pin reached master");
+  // ...and when it stops moving after the first, the second attempt lands
+  reset();
+  let once = 0;
+  const r6 = runAt({ push: () => { if (once++ < 2) { land({ [`notes/r${once}`]: "x\n" }, `moves ${once}`); gitIn(repo)("push", "-q", "origin", "HEAD:refs/heads/master"); } else gitIn(repo)("push", "-q", "origin", "HEAD:refs/heads/master"); } });
+  ok(r6.action === "pinned" && gitIn(remote)("diff", "--name-only", "master^", "master") === "wasm/pins.json", "master moves during the first attempt on its head, then stops: the second attempt pins");
 
   // a push that fails for another reason fails the job
   git("reset", "-q", "--hard", behind);

@@ -558,8 +558,16 @@ this commit's build:
    - they don't record this source with other bytes (then a person must look).
 3. It writes `wasm/pins.json` for the build, with the source, and commits exactly that file.
 4. It pushes the commit as a fast-forward of the run's commit, never forced. When master has moved on, the push is
-   refused and nothing changes: the newer commit's own run pins it. Its concurrency group keeps one job at a time, and
-   the newest pending run always runs.
+   refused. The job then fetches master's head and computes that head's source from the head's own tree (never the
+   run's key carried over):
+   - **The same source** (the commits since changed nothing in `SOURCE_PATHS`): the build is that head's build too.
+     The job checks the head's pins as in step 2 and commits this build's pins on the head, exactly `wasm/pins.json`,
+     pushed as a fast-forward of the head.
+   - **Another source:** nothing is committed. The head's own run pins it.
+   - **Master moves again during that push:** one more attempt on the new head (`REBASES`, two in all). Then the job
+     stops without a pin and says so, and a later run pins.
+   Without this, pins never land while the merge queue lands commits faster than a run reaches this job (seen on
+   Nov 29, 2026). Its concurrency group keeps one job at a time, and the newest pending run always runs.
 5. The push starts the pin commit's own CI run. `ci-paths.mjs` sees a push to master changing only `wasm/pins.json`
    (`pin_commit`), so no test runs again, as for a push the merge queue already tested. Its modules are still built,
    and since its pins now record its source, the run fails unless the build equals them.
