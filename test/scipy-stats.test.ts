@@ -61,7 +61,9 @@ test("scipy.stats.binom.ppf at an exact cdf value is the least k with cdf(k) >= 
   // (p = 1/2: each cdf(k) for n <= 40 is a sum of binomial coefficients over 2^n, exact as a double, and so is
   // 1 - cdf(k), the sf; its quantile is k; with the medians of odd n to 201, where cdf((n - 1) / 2) = 1/2
   // exactly.  The round trip: ppf(cdf(k)) with the computed cdf, which may be a few ulps off the exact one, over
-  // n to 2000.  isf(sf(k)) is not yet a round trip: 1 - sf(k) is not the computed cdf(k) to the last bit, #2533)
+  // n to 2000.  And literal q beside exact cdf values, where only a q equal to a computed cdf value may give
+  // the computed answer (P(X <= 2) for n = 4, p = 7/8 is 323/4096, and the next double up gives 3).  isf(sf(k))
+  // is not yet a round trip: 1 - sf(k) is not the computed cdf(k) to the last bit, #2533)
   const got = py(`
 import math
 import scipy.stats as st
@@ -80,9 +82,31 @@ for n in (5, 50, 200, 1000, 2000):
                 rt += 1
                 if float(B.ppf(c, n, p)) != k:
                     bad.append(("round trip", n, p, k))
-print(len(ties) + len(med), rt, bad)
+# (literal probabilities beside an exact cdf value: the double nearest it and its two neighbours, the least k
+# with the exact cdf(k) >= q, for dyadic and other p; a q that is a computed cdf value itself is the round trip,
+# the one place the computed cdf decides)
+from fractions import Fraction
+adj = 0
+own = lambda q, n, p: any(q == float(B.cdf(j, n, p)) for j in range(n + 1))
+for p in (0.5, 0.875, 0.25, 0.3, 0.123):
+    P = Fraction(p)
+    for n in (2, 4, 7, 16, 40):
+        C, acc = [], Fraction(0)
+        for j in range(n + 1):
+            acc += math.comb(n, j) * P ** j * (1 - P) ** (n - j)
+            C.append(acc)
+        for k in range(n):
+            d = float(C[k])
+            for q in (math.nextafter(d, 0), d, math.nextafter(d, 1)):
+                if 0 < q < 1:
+                    adj += 1
+                    want = next(j for j in range(n + 1) if C[j] >= Fraction(q))
+                    if float(B.ppf(q, n, p)) != want and not own(q, n, p):
+                        bad.append(("adjacent", q, n, p, want))
+bad += [] if float(B.ppf(0.07885742187500001, 4, 0.875)) == 3 else [("323/4096 + ulp", 4, 0.875)]
+print(len(ties) + len(med), rt, adj, bad)
 `);
-  assert.match(got, /^919 \d+ \[\]\n$/);
+  assert.match(got, /^919 \d+ \d+ \[\]\n$/);
   assert.ok(Number(got.split(" ")[1]) >= 90, got);
 });
 
