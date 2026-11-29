@@ -16,7 +16,7 @@
    "json.ts": 3,
    "modules.ts": 8,
    "mpcore.ts": 7,
-   "numpy.ts": 2,
+   "numpy.ts": 5,
    "numpy_linalg.ts": 4,
    "ops.ts": 3,
    "raster.ts": 2,
@@ -40,8 +40,8 @@
    }
   },
   "libModules": {
-   "count": 182,
-   "sha": "5828654118ab68cb"
+   "count": 184,
+   "sha": "809f6d281bb98877"
   }
  },
  "entries": [
@@ -89,12 +89,12 @@
    "transport": "engineCall:factor_integer",
    "owner": "number theory",
    "mode": "sage",
-   "s0": 22,
+   "s0": 30,
    "smin": 12,
-   "smax": 44,
+   "smax": 37,
    "grow": {
     "kind": "log",
-    "c": 0.18
+    "c": 0.4
    },
    "setup": "n = next_prime(10**S) * next_prime(3 * 10**S)",
    "target": "_r = factor(n)",
