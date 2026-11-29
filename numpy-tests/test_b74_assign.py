@@ -178,3 +178,58 @@ for dt in ["uint8", "int8", "int64", "uint64", "float64", "bool"]:
             print("fill", a.tolist())
         except Exception as e:
             print("fill", type(e).__name__, e)
+
+
+# (an object with __array__, a list subclass too, is its array; where the view has no dimension left, one of more
+# dimensions is too deep)
+class ArrayList(list):
+    def __array__(self, dtype=None, copy=None):
+        return np.array([7, 8], dtype=dtype)
+
+
+setp("u8", np.zeros(2, dtype="uint8"), slice(None), ArrayList([[1], [2]]))
+setp("u8", np.zeros(2, dtype="uint8"), slice(None), [ArrayList([[1], [2]])])
+setp("u8 2x2", np.zeros((2, 2), dtype="uint8"), slice(None), [ArrayList([1]), ArrayList([2])])
+
+# (a sequence, arrays inside too, packed into a view of its shape in order: those before the failing element written,
+# each element converted once)
+for v in [[np.array([1, 2]), [3, 300]], [[1, 2], np.array([3, 4])], [np.array([1, 2]), np.array([300, 4])], [[1, 2.5], [1j, 4]]]:
+    setp("u8 2x2", np.full((2, 2), 9, dtype="uint8"), Ellipsis, v)
+    setp("u8 2x2", np.full((2, 2), 9, dtype="uint8"), slice(None), v)
+
+
+class Counted:
+    n = 0
+
+    def __float__(self):
+        Counted.n += 1
+        return float(Counted.n)
+
+
+for dt, w in [("float64", 1j), ("float64", 2), ("complex128", None)]:
+    Counted.n = 0
+    a = np.zeros(2, dtype=dt)
+    try:
+        a[:] = [Counted(), w]
+        print("counted", dt, a.tolist(), Counted.n)
+    except Exception as e:
+        print("counted", dt, type(e).__name__, e, a.tolist(), Counted.n)
+
+
+# (np.full: an int subclass by its own __int__, then cast)
+class Three(int):
+    def __int__(self):
+        return 3
+
+
+for v in [Three(300), I(300), Three(-1)]:
+    for dt in ["uint8", "int8", "int64", "float64"]:
+        try:
+            print("full", type(v).__name__, dt, np.full(2, v, dtype=dt).tolist())
+        except Exception as e:
+            print("full", type(v).__name__, dt, type(e).__name__, e)
+
+# (object arrays: an array value's broadcast error through an advanced index is that index's, a list's a view's)
+for v in [np.array([[1], [2]], dtype=object), np.array([[1], [2]]), [[1], [2]], np.array([1, 2, 3], dtype=object), [1, 2, 3]]:
+    for k in [[0, 1], np.array([True, True]), slice(None)]:
+        setp("obj", np.array([None, None], dtype=object), k, v)

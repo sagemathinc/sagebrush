@@ -84,3 +84,11 @@ for x, k in [(c, (np.array(False), [0, 1])), (c, ([0, 1, 2], [0, 1])), (c, ([[0]
         print("set ok")
     except Exception as e:
         print("set", type(e).__name__, e)
+# (a 0-d integer array is bounded as an integer is, though the broadcast selects nothing; other index arrays aren't)
+for x, k in [(np.empty((3, 0, 2)), (-1, np.False_, np.array(0))), (np.empty((3, 0, 2)), (-1, np.array(False), [0])), (np.empty((3, 2)), (np.array(False), [5])),
+             (np.empty((3, 2)), ([], [5])), (np.empty((3, 2)), (np.zeros((0, 1), int), [5])), (np.empty((3, 2)), (np.array(True), [5])),
+             (np.empty((3, 2)), (np.array(False), [-3])), (np.empty((3, 2)), (np.array(False), np.array(7)))]:
+    try:
+        print(x[k].shape)
+    except Exception as e:
+        print(type(e).__name__, e)

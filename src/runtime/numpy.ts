@@ -879,8 +879,16 @@ function fill(out: NDArray, x: any) {
     } else d[k] = castNum(dt, toNum(v, dt));
     k++;
   };
-  put(x);
+  try {
+    put(x);
+  } catch (e) {
+    partialFill = { out, k };
+    throw e;
+  }
 }
+// (the array a failed fill was making, and how many of its elements, in C order, it had converted: setitem writes
+// those, as NumPy packs a sequence into a view of its shape)
+let partialFill: { out: NDArray; k: number } | null = null;
 
 // NumPy 2: a Python int that does not fit the array's integer type is an error.
 // (first, as NumPy 2's: one no C long holds, OverflowError "Python int too
@@ -1394,6 +1402,17 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
   }
   const bshape = broadcastShapes(...shapes);
   const bsize = prod(bshape);
+  // (a 0-d integer array's value bounded by its axis, as an integer's is, though the broadcast selects none, as
+  // NumPy's; other index arrays' values aren't then)
+  if (bsize === 0)
+    for (const e of adv) {
+      if (e.axis < 0 || e.idx!.ndim !== 0) continue;
+      const n = a.shape[e.axis], ix = e.idx!;
+      loop1(ix.shape, ix.strides, ix.offset, (p) => {
+        const v = ix.data[p];
+        if (v < -n || v >= n) raise(T.IndexError, `index ${v} is out of bounds for axis ${e.axis} with size ${n}`);
+      });
+    }
   // (the index arrays, the output's offsets (a JS array) and the output
   // itself, admitted together first; LIMIT-PR55-3)
   const basicN = prod(ents.filter((e) => e.kind !== "adv").map((e) => (e.kind === "slice" ? e.n! : 1)));
@@ -1600,14 +1619,6 @@ function packScalar(dt: DType, v: any, fancy = false): any {
   if (!fancy && (typeName(v) === "float64" || typeName(v) === "float32" || (dt.kind === "i" && v !== null && typeof v === "object" && typeDtypes.get(Obj.typeOf(v))?.isInt))) return toNum(v, dt);
   return v;
 }
-// (a regular nested list's shape, or null)
-function seqShape(v: any): number[] | null {
-  if (!isSeq(v)) return [];
-  const items = seqItems(v);
-  const subs = items.map(seqShape);
-  if (subs.some((t) => t === null || t.length !== subs[0]!.length || t.some((n, i) => n !== subs[0]![i]))) return null;
-  return [items.length, ...(subs[0] ?? [])];
-}
 // (a value's shape broadcast into a target's, as NumPy's setitem: its leading length-1 axes beyond the target's
 // dropped; NumPy's errors, a view's (naming the value's shape so dropped) and an advanced index's)
 function intoShape(src: number[], shape: number[], fancy: boolean): void {
@@ -1626,6 +1637,13 @@ function seqTooDeep(r: IndexResult, value: any): void {
   const nd = r.view.ndim;
   const walk = (v: any, d: number): boolean => {
     if (anyArray(v)) return d + v.ndim > nd;
+    // (an object with __array__, a list subclass too, is its array, whose dimensions show only when made: where
+    // the view has none left, made to see)
+    if (hasArrayProtocol(v)) {
+      if (d < nd) return false;
+      const m = Obj.callObj(arrayMethod(v), []);
+      return anyArray(m) && m.ndim > 0;
+    }
     if (!isSeq(v)) return false;
     return d === nd || seqItems(v).some((it) => walk(it, d + 1));
   };
@@ -1649,22 +1667,17 @@ function valueInto(nd: number, key: any, r: IndexResult, fancy: boolean, src: nu
   }
   intoShape(src, "view" in r ? r.view.shape : r.shape, fancyMsg && !("view" in r));
 }
-// (a list into a view of its own shape, as NumPy packs it: element by element, in order, into the destination,
-// so those before one that fails are written; any other value, or shape, is converted first, whole)
-function packPartial(view: NDArray, value: any): void {
-  const sh = seqShape(value);
-  if (sh === null || sh.length !== view.ndim || sh.some((n, i) => n !== view.shape[i])) return;
-  const leaves: any[] = [];
-  const flat = (v: any) => (isSeq(v) ? seqItems(v).forEach(flat) : leaves.push(v));
-  flat(value);
+// (a sequence into a view of its own shape, as NumPy packs it: element by element, in order, into the
+// destination, each converted once, so those before one that fails are written; any other value, or shape, is
+// converted first, whole)
+function packPartial(view: NDArray, part: { out: NDArray; k: number } | null): void {
+  if (part === null || part.out.ndim !== view.ndim || part.out.shape.some((n, i) => n !== view.shape[i])) return;
+  const od = part.out.data, vd = view.data, w = view.dt.cplx ? 2 : 1;
   let k = 0;
-  try {
-    loop1(view.shape, view.strides, view.offset, (p) => {
-      assign(new NDArray(view.dt, view.data, [], [], p, view.base ?? view), fromPy(leaves[k++], view.dt));
-    });
-  } catch {
-    // (the element that fails: the whole conversion's error is NumPy's, raised by the caller)
-  }
+  loop1(view.shape, view.strides, view.offset, (p) => {
+    if (k < part.k) for (let j = 0; j < w; j++) vd[w * p + j] = od[w * k + j];
+    k++;
+  });
 }
 function setitem(a: NDArray, key: any, value: any) {
   writable(a);
@@ -1681,10 +1694,12 @@ function setitem(a: NDArray, key: any, value: any) {
   // real dtype; into a view, packed in place where it fits)
   else if (isSeq(value)) {
     seqTooDeep(r, value);
+    partialFill = null;
     try {
       src = fromPy(value, a.dt);
     } catch (e) {
-      if ("view" in r) packPartial(r.view, value);
+      if ("view" in r) packPartial(r.view, partialFill);
+      partialFill = null;
       throw e;
     }
   }
@@ -5047,11 +5062,11 @@ function objSetitem(a: ObjArray, key: any, value: any) {
   }
   // (the value converted with the target's object dtype, as NumPy's: ragged sequences, or those deeper than the
   // target's dimensions, stay elements; through one boolean index of the array's dimensions, only ragged ones.
-  // The broadcast error is a view's, an advanced index's too)
+  // The broadcast error is a view's, an advanced index's too unless the value is an array)
   const shape = "view" in r ? r.view.shape : r.shape, mask = !("view" in r) && isMaskIndex(a.ndim, key);
   let src = value instanceof ObjArray ? value : value instanceof NDArray || value instanceof StrArray ? toObj(value) : objFromPy(value, false, mask ? OBJ_MAXDIMS : shape.length);
   if (src.data === a.data) src = objCopy(src);
-  valueInto(a.ndim, key, r, !("view" in r), src.shape, false);
+  valueInto(a.ndim, key, r, !("view" in r), src.shape, anyArray(value));
   src = objInto(src, shape);
   const d = a.data, sd = src.data;
   if ("view" in r) {
@@ -5673,6 +5688,11 @@ newBuiltinModule("_numpy", (m) => {
     // (a Python int checked against an integer dtype, NumPy 2's OverflowError, as copyto converts it)
     // (an int subclass's instance is cast, as copyto takes it)
     if (dtype !== null && toDtype(dtype).isInt && ((typeof value === "number" && Number.isInteger(value)) || typeof value === "bigint")) toNum(value, toDtype(dtype));
+    // (an int subclass by its own __int__ if it overrides int's, then cast, as copyto converts it)
+    if (value !== null && typeof value === "object" && !typeDtypes.has(Obj.typeOf(value)) && Obj.isinstance(value, T.int)) {
+      const ownInt = Obj.lookupType(Obj.typeOf(value), "__int__");
+      if (ownInt !== undefined && ownInt !== T.int.$dict.get("__int__")) value = Ty.intCall(value);
+    }
     const v = operand(value);
     // (a Python int discovered as an array's element is: uint64 past int64, #2031)
     const dt = dtype !== null ? toDtype(dtype) : v.weak ? pyIntDtype(v.weak) : v.arr.dt;
