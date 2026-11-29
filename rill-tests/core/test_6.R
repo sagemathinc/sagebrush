@@ -79,3 +79,19 @@ list():1
 `:`(cat("A\n"), , cat("C\n"))
 #-- colon-empty-last-after-both
 `:`(cat("A\n"), cat("B\n"), )
+#-- colon-complex-nan-real
+complex(real = NaN, imaginary = 1):2
+#-- colon-list-long
+list(1, 2):1
+#-- colon-call-long
+quote(a + b):1
+#-- colon-length-before-complex
+1i:integer(0)
+#-- colon-one-length-warning
+c(1, 2):c(1, 2)
+#-- colon-length-warning-first-long
+c(1, 2, 3):c(1, 2)
+#-- colon-length-warning-second
+3:c(1, 2)
+#-- colon-arity-error-after-arg-error
+`:`(1 + "x", 2, 3)

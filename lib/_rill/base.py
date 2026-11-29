@@ -526,15 +526,22 @@ def logic(sess, call, args):
 
 # ---------------------------------------------------------------- : and c
 
-def _colon_end(v, call, sess):
+def _colon_len(v):
+    """An end's length as R counts it for `:` (a call counts its function: quote(a + b) has 3)."""
+    if v is NULL:
+        return 0
+    if isinstance(v, (RVector, RList)):
+        return len(v.data)
+    if isinstance(v, Lang):
+        return 1 + len(v.args)
+    return 1
+
+
+def _colon_end(v, sess):
     """One end of `:` as a double, or None for NA: the first element of a vector, a string read as R reads a
     number, a complex number's real part (R 4.5.3: 0i:0 is 0, 1i:3 warns), and NA for any other operand."""
-    if v is NULL or (isinstance(v, (RVector, RList)) and not v.data):
-        raise RError("argument of length 0", call)  # (R 4.5.3: NULL:1, integer(0):1, list():1)
     if not isinstance(v, RVector):
         return None  # (R 4.5.3: quote(a):1 and list(1):3 are "NA/NaN argument")
-    if len(v.data) > 1:
-        sess.warn("numerical expression has %d elements: only the first used" % len(v.data), call)
     e = v.data[0]
     if e is None:
         return None
@@ -546,8 +553,8 @@ def _colon_end(v, call, sess):
             return None
         return x
     if v.type == "complex":
-        if e.imag != e.imag:
-            return None  # (R 4.5.3: complex(real = 1, imaginary = NaN):2 is "NA/NaN argument")
+        if e.real != e.real or e.imag != e.imag:
+            return None  # (R 4.5.3: a NaN part is "NA/NaN argument", with no warning)
         if e.imag != 0:
             sess.warn("imaginary parts discarded in coercion")
         return e.real
@@ -559,8 +566,19 @@ def _colon_end(v, call, sess):
 def colon(sess, call, args):
     if len(args) != 2:
         raise RError("%d argument%s passed to ':' which requires 2" % (len(args), "" if len(args) == 1 else "s"), call)
-    a = _colon_end(args[0][1], call, sess)
-    b = _colon_end(args[1][1], call, sess)
+    x, y = args[0][1], args[1][1]
+    from .factors import is_factor
+    if is_factor(x) and is_factor(y):
+        raise NotSupported("':' of two factors (their interaction)")
+    # (R 4.5.3 checks both lengths before reading either end: 1i:integer(0) is "argument of length 0" with no
+    # warning, and c(1, 2):c(1, 2, 3) warns once, naming the first long end)
+    nx, ny = _colon_len(x), _colon_len(y)
+    if nx == 0 or ny == 0:
+        raise RError("argument of length 0", call)  # (NULL:1, integer(0):1, list():1)
+    if nx > 1 or ny > 1:
+        sess.warn("numerical expression has %d elements: only the first used" % (nx if nx > 1 else ny), call)
+    a = _colon_end(x, sess)
+    b = _colon_end(y, sess)
     if a is None or b is None or a != a or b != b:
         raise RError("NA/NaN argument", call)
     span = abs(b - a)

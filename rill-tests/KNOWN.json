@@ -116,6 +116,16 @@
    "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
    "sha256": "733032151ea9e824e6603265181dece9357edc1184d2af299cc47e61cc0ccfa8"
   },
+  "rill-tests/core/test_6.R#colon-call-long": {
+   "class": "not-implemented",
+   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
+   "sha256": "2d62b74952b43a881cdf3de38a78f205caff9f432f5d08a460d87bb1d4e7a90c"
+  },
+  "rill-tests/core/test_6.R#colon-list-long": {
+   "class": "not-implemented",
+   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
+   "sha256": "5a0937b7044365a93398dcd1e65c1ee9c75ee47fcc54ea1c895b96ec76a0a807"
+  },
   "rill-tests/core/test_6.R#colon-string-underscore": {
    "class": "not-implemented",
    "reason": "warnings reported after an error, 'In addition:' (A1.4)",

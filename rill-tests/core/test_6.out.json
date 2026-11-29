@@ -233,6 +233,54 @@
    "status": 1,
    "stderr": "Error in `:`(cat(\"A\\n\"), cat(\"B\\n\"), ) : argument 3 is empty\nExecution halted\n",
    "stdout": "A\nB\n"
+  },
+  {
+   "id": "colon-complex-nan-real",
+   "status": 1,
+   "stderr": "Error in complex(real = NaN, imaginary = 1):2 : NA/NaN argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-list-long",
+   "status": 1,
+   "stderr": "Error in list(1, 2):1 : NA/NaN argument\nIn addition: Warning message:\nIn list(1, 2):1 : numerical expression has 2 elements: only the first used\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-call-long",
+   "status": 1,
+   "stderr": "Error in quote(a + b):1 : NA/NaN argument\nIn addition: Warning message:\nIn quote(a + b):1 :\n  numerical expression has 3 elements: only the first used\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-length-before-complex",
+   "status": 1,
+   "stderr": "Error in (0+1i):integer(0) : argument of length 0\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-one-length-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn c(1, 2):c(1, 2) :\n  numerical expression has 2 elements: only the first used\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "colon-length-warning-first-long",
+   "status": 0,
+   "stderr": "Warning message:\nIn c(1, 2, 3):c(1, 2) :\n  numerical expression has 3 elements: only the first used\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "colon-length-warning-second",
+   "status": 0,
+   "stderr": "Warning message:\nIn 3:c(1, 2) : numerical expression has 2 elements: only the first used\n",
+   "stdout": "[1] 3 2 1\n"
+  },
+  {
+   "id": "colon-arity-error-after-arg-error",
+   "status": 1,
+   "stderr": "Error in 1 + \"x\" : non-numeric argument to binary operator\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/core/test_6.R",
