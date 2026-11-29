@@ -624,18 +624,31 @@ class Line(Primitive):
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
-        self.xs = [_finite(x) for x in xs]
-        self.ys = [_finite(y) for y in ys]
+        # (the coordinates as given, an infinity or NaN kept, as Sage's
+        # xdata and ydata are; drawn without the non-finite ones)
+        self._xdata, self._ydata = list(xs), list(ys)
+        self.xs = [_finite(x) for x in self._xdata]
+        self.ys = [_finite(y) for y in self._ydata]
 
     @property
     def xdata(self):
         """The x coordinates (Sage's Line.xdata)."""
-        return self.xs
+        return self._xdata
 
     @property
     def ydata(self):
         """The y coordinates (Sage's Line.ydata)."""
-        return self.ys
+        return self._ydata
+
+    def minmax(self):
+        """Sage's extent of the line: Python's min and max of its
+        coordinates (a NaN is passed over unless it comes first, and an
+        infinity counts), or None."""
+        xs = [x for x in self._xdata if x is not None]
+        ys = [y for y in self._ydata if y is not None]
+        if not xs or not ys:
+            return None
+        return (min(xs), max(xs), min(ys), max(ys))
 
     def bbox(self):
         return _bbox(self.xs, self.ys)
@@ -673,6 +686,16 @@ class Points(Primitive):
         super().__init__(**options)
         self.xs = [_finite(x) for x in xs]
         self.ys = [_finite(y) for y in ys]
+
+    @property
+    def xdata(self):
+        """The x coordinates (Sage's xdata)."""
+        return self.xs
+
+    @property
+    def ydata(self):
+        """The y coordinates (Sage's ydata)."""
+        return self.ys
 
     def bbox(self):
         return _bbox(self.xs, self.ys)
@@ -794,6 +817,16 @@ class Polygon(Primitive):
         super().__init__(**options)
         self.xs = [_finite(x) for x in xs]
         self.ys = [_finite(y) for y in ys]
+
+    @property
+    def xdata(self):
+        """The x coordinates (Sage's xdata)."""
+        return self.xs
+
+    @property
+    def ydata(self):
+        """The y coordinates (Sage's ydata)."""
+        return self.ys
 
     def bbox(self):
         return _bbox(self.xs, self.ys)
