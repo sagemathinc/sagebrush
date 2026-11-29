@@ -380,6 +380,16 @@ class SeriesRing_:
             (1 + 2*t + 3*t^2, 1 + t + t^2 + t^3 + t^4 + t^5 + t^6 + t^7 + t^8 + t^9 + t^10 + t^11 + t^12 + t^13 + t^14 + t^15 + t^16 + t^17 + t^18 + t^19 + O(t^20), 5)
             sage: L.<u> = LaurentSeriesRing(QQ); L([1], -1), L([1, 2], -1), L([1], 3)
             (u^-1, u^-1 + 2, u^3)
+            sage: R({1: 1, 3: 2}), L({-1: 1})
+            (t + 2*t^3, u^-1)
+
+        A dict's exponent span is admitted before its coefficient list is made::
+
+            sage: try:
+            ....:     R({0: 1, 10^12: 1})
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__, e.allowance_for)
+            SagebrushMemoryError one series
         """
         if self._laurent:
             n = args[0] if args else kwds.pop("n", 0)
@@ -413,7 +423,11 @@ class SeriesRing_:
                 lo = min(int(e) for e in x)
                 if lo < 0 and not self._laurent:
                     raise ValueError("series has negative valuation")
-                c = [self._base(0)] * (max(int(e) for e in x) - lo + 1)
+                span = max(int(e) for e in x) - lo + 1
+                # (the dense coefficient list spans the exponents, admitted first: R({10^9: 1}) is a
+                # 10^9-slot list from a one-entry dict)
+                _admit_slots(span, "a series from a dict of exponents")
+                c = [self._base(0)] * span
                 for e, a in x.items():
                     c[int(e) - lo] = self._base(a)
                 r = Series(self, lo, c, None)
@@ -616,6 +630,17 @@ def _sage_type_name(n):
     t = type(n).__name__
     return {"_RealLiteral": "sage.rings.real_mpfr.RealLiteral", "RealNumber": "sage.rings.real_mpfr.RealNumber",
             "Rational": "sage.rings.rational.Rational"}.get(t, t)
+
+
+def _admit_slots(n, what):
+    """Admit a list of n coefficient slots (8 bytes of reference each, twice over for the
+    working copies) against a quarter of the heap, or raise the memory guard's refusal."""
+    import _capacity
+    need = 16 * n + 64
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard(what, need, limit, "one series")
 
 
 def _is_domain(B):
@@ -1575,6 +1600,19 @@ class Series:
     __invert__ = inverse
 
     def __pow__(self, n, mod=None):
+        """self^n for an integer or rational n (a real exponent is refused, as Sage's).
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[[]]; (t^2)^(1/2), ((1 + t)^2)^(1/2), (t^2 + O(t^5))^(1/2)
+            (t, 1 + t, t + O(t^4))
+
+        A large numerator stays a series to the precision: the exactness
+        check runs only when the root fits the computed terms::
+
+            sage: ((1 + t)^(200001/2)).prec()
+            20
+        """
         if type(n).__name__ == "Rational":
             n = _F(int(n.numerator()), int(n.denominator()))
         if isinstance(n, _F) and n.denominator != 1:
@@ -1626,8 +1664,10 @@ class Series:
         p = rel if rel is not None else R._dp - ve
         g = (uP._log_impl(p) * R._base(e))._exp_impl(p)
         r = Series(S, ve, [cpow * c for c in g._c], None if g._prec is None else g._prec + ve)
-        if rel is None and e.numerator > 0:
-            # (an exact power: exact, as Sage's ((1 + x)^2)^(1/2) is 1 + x)
+        if rel is None and e.numerator > 0 and r._prec is not None and self.degree() * e.numerator < d * r._prec:
+            # (an exact power: exact, as Sage's ((1 + x)^2)^(1/2) is 1 + x; checked only when the root's
+            # degree, deg(self) a/d, is below the computed length, so self^a stays within what was
+            # admitted: (1 + x)^(200001/2) is not raised to the 200001st power)
             t = Series(S, r._v, r._c, None)
             if t ** d == Series(S, self._v, self._c, None) ** e.numerator:
                 return t
@@ -1659,10 +1699,12 @@ class Series:
         vs = [t._v for t in (self, o) if t._c]
         if not vs:
             return True
-        lo, hi = min(vs), max(t._v + len(t._c) for t in (self, o))
-        if p is not None:
-            hi = min(hi, p)
-        for e in range(lo, hi):
+        # (over the stored terms only: between them both coefficients are 0, so u^-N against u^N is
+        # two terms, not 2N)
+        es = sorted({t._v + i for t in (self, o) for i in range(len(t._c))})
+        for e in es:
+            if p is not None and e >= p:
+                break
             a, b = self._coef(e), o._coef(e)
             if not (a == b) and bool(a - b):
                 return False
