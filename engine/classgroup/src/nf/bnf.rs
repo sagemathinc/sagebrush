@@ -313,15 +313,44 @@ struct Field {
 }
 
 /// Relations from small elements of the LLL-reduced ideal with basis `ib`.
-fn relations_from(field: &Field, ib: &ZMat, budget: usize, seen: &mut HashSet<Vec<(usize, i64)>>, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> usize {
+fn relations_from(field: &Field, ib: &ZMat, budget: usize, seen: &mut Seen, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> usize {
     relations_weighted(field, ib, budget, &[], seen, rels, elems, rng)
+}
+
+/// The relations kept, by exponent vector, with the log embeddings log |sigma_j(x)| of their elements.  A vector
+/// is kept once until the search stalls; then up to `repeats` times, for elements that are not a root of unity
+/// times one kept (their log embeddings differ): two elements with one factorization differ by a unit, and a
+/// factor base with few generators has few vectors (Codex EN14-p3 F2: Phi_25's one generator gave 7 vectors
+/// for a unit rank of 9, and the rounds repeated without end).
+pub(super) struct Seen {
+    vectors: HashMap<Relation, Vec<Vec<f64>>>,
+    pub repeats: usize,
+}
+
+impl Seen {
+    pub fn new() -> Seen {
+        Seen { vectors: HashMap::new(), repeats: 1 }
+    }
+
+    /// Whether to keep an element with factorization `rel` and log embeddings `logs`.
+    pub fn admit(&mut self, rel: &Relation, logs: &[f64]) -> bool {
+        let Some(kept) = self.vectors.get_mut(rel) else {
+            self.vectors.insert(rel.clone(), vec![logs.to_vec()]);
+            return true;
+        };
+        if kept.len() >= self.repeats || kept.iter().any(|w| w.iter().zip(logs).all(|(a, b)| (a - b).abs() <= 1e-6 * (1.0 + a.abs()))) {
+            return false;
+        }
+        kept.push(logs.to_vec());
+        true
+    }
 }
 
 /// relations_from, reducing for the weighted form with log-weights s:
 /// small elements are then skewed (log |sigma_j(x)| near c - s_j), so that
 /// the units they combine to are not all small.
 #[allow(clippy::too_many_arguments)]
-fn relations_weighted(field: &Field, ib: &ZMat, budget: usize, s_log: &[f64], seen: &mut HashSet<Vec<(usize, i64)>>, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> usize {
+fn relations_weighted(field: &Field, ib: &ZMat, budget: usize, s_log: &[f64], seen: &mut Seen, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> usize {
     // log N(I) from the HNF diagonal
     let log_ni: f64 = (0..ib.len()).map(|i| ib[i][i].to_f64().unwrap_or(1.0).abs().max(1.0).ln()).sum();
     let t = crate::clock::Instant::now();
@@ -364,7 +393,11 @@ fn relations_weighted(field: &Field, ib: &ZMat, budget: usize, s_log: &[f64], se
         T_FAC.fetch_add(t.elapsed().as_nanos() as u64, Relaxed);
         N_CAND.fetch_add(1, Relaxed);
         if let Some(rel) = fe {
-            if rel.is_empty() || rel.iter().any(|&(i, _)| i >= field.generator_count) || !seen.insert(rel.clone()) {
+            if rel.is_empty() || rel.iter().any(|&(i, _)| i >= field.generator_count) {
+                continue;
+            }
+            let logs: Vec<f64> = sg.iter().enumerate().map(|(j, (re, im))| if j < field.embeddings.r1 { re.abs().max(1e-300).ln() } else { 0.5 * (re * re + im * im).max(1e-300).ln() }).collect();
+            if !seen.admit(&rel, &logs) {
                 continue;
             }
             rels.push(rel);

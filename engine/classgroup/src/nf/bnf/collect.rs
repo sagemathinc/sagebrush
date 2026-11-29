@@ -4,14 +4,14 @@ use super::*;
 pub(super) struct RelationSearch {
     pub relations: Vec<Relation>,
     pub elements: Vec<Vec<BigInt>>,
-    seen: HashSet<Relation>,
+    seen: Seen,
     rng: u64,
     pub deficient_columns: HashSet<usize>,
 }
 
 impl RelationSearch {
     pub fn new() -> Self {
-        Self { relations: vec![], elements: vec![], seen: HashSet::new(),
+        Self { relations: vec![], elements: vec![], seen: Seen::new(),
             rng: RELATION_RANDOM_SEED, deficient_columns: HashSet::new() }
     }
 
@@ -34,7 +34,8 @@ impl RelationSearch {
             let rel: Relation = idx.iter().map(|&i| (i, field.factor_base[i].e as i64)).collect();
             let mut rel = rel;
             rel.sort();
-            if rel.iter().all(|&(i, _)| i < field.generator_count) && self.seen.insert(rel.clone()) {
+            let logs: Vec<f64> = std::iter::repeat_n((p as f64).ln(), field.embeddings.r1 + field.embeddings.r2).collect();
+            if rel.iter().all(|&(i, _)| i < field.generator_count) && self.seen.admit(&rel, &logs) {
                 self.relations.push(rel);
                 self.elements.push(field.order.one().into_iter().map(|c| c * p).collect());
             }
@@ -98,6 +99,11 @@ impl RelationSearch {
             // random log-weights in [-T, T]: skewed elements give large units
             let s_log = random_weights(r1 + r2, log_weight_spread, &mut self.rng);
             relations_weighted(field, &ib, 2 * n + 4, &s_log, &mut self.seen, &mut self.relations, &mut self.elements, &mut self.rng);
+        }
+        // stalled short of `want`: the distinct factorizations ran out, so from now on a factorization may repeat
+        // with elements that differ by a unit (Seen), up to the unit rank plus one times
+        if self.relations.len() < want {
+            self.seen.repeats = self.seen.repeats.max(r1 + r2);
         }
     }
 }
