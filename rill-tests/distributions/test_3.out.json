@@ -383,6 +383,60 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 0 0 0\n[1] \"0\"  \"-0\" \"-0\"\n[1] \"-0\"\n"
+  },
+  {
+   "id": "dist3-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.6065307\n[1] 0\n[1] -6.347213\n"
+  },
+  {
+   "id": "dist3-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3047122\n[1] 0.02650338\n"
+  },
+  {
+   "id": "dist3-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.6172172\n[1] -0.9602876\n[1] 19 22\n[1] 21\n"
+  },
+  {
+   "id": "dist3-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 902336\n"
+  },
+  {
+   "id": "dist3-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 496031\n"
+  },
+  {
+   "id": "dist3-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "dist3-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "dist3-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "dist3-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1e+16\n"
   }
  ],
  "file": "rill-tests/distributions/test_3.R",

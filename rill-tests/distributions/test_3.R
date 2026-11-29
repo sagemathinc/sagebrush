@@ -128,3 +128,21 @@ qbinom(c(1e-16, 1e-15, 5e-15, 1e-14), 10, 1e-15, lower.tail = FALSE); pbinom(0, 
 qpois(c(-800, -10000, -1e6), 1e-300, lower.tail = FALSE, log.p = TRUE); ppois(3, 1e-300, lower.tail = FALSE, log.p = TRUE)
 #-- dist3-64
 x <- c(0.5, 1e-6, 5e-324); qpois(0.5, x, lower.tail = FALSE); sprintf("%.17g", qpois(0.5, x, lower.tail = FALSE)); sprintf("%.17g", qpois(0.9, 1, lower.tail = FALSE))
+#-- dist3-65
+pbinom(0, 1e155, 5e-156); qbinom(0.5, 1e155, 5e-156); pbinom(3, 1e155, 5e-156, lower.tail = FALSE, log.p = TRUE)
+#-- dist3-66
+pbinom(9999999999999998, 1e16, 0.9999999999999999); pbinom(9999999999999996, 1e16, 0.9999999999999999)
+#-- dist3-67
+pbinom(7, 10, 0.7); pbinom(7, 10, 0.7, lower.tail = FALSE, log.p = TRUE); qbinom(c(0.3, 0.9), 25, 0.8); qbinom(0.3, 25, 0.8, lower.tail = FALSE)
+#-- dist3-68
+qbinom(0.999999999999999, 1e6, 0.9)
+#-- dist3-69
+qbinom(0.999999999999999, 1e6, 0.5, lower.tail = FALSE)
+#-- dist3-70
+qpois(1e-300, 1e-300, lower.tail = FALSE)
+#-- dist3-71
+qbinom(2e-15, 2, 1e-15, lower.tail = FALSE)
+#-- dist3-72
+qpois(-1e-300, 1e-300, log.p = TRUE)
+#-- dist3-73
+qbinom(0.5, 1e16, 0.9999999999999999)

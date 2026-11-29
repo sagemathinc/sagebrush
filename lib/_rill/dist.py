@@ -505,6 +505,9 @@ def _tail(pmf, x, mode, hi, lower, log_p):
         for _ in range(MAX_TERMS):
             if k == end:
                 return
+            if k + step == k:
+                # (counts past 2^53 have no neighbours to step to)
+                break
             t = pmf(k, in_logs)
             if (t < m - 45.0) if in_logs else (t < m * 2.0 ** -65):
                 return
@@ -526,19 +529,22 @@ def _tail(pmf, x, mode, hi, lower, log_p):
 
 def _binom_tail(x, n, p, lower, log_p):
     q = 1.0 - p
+    if p > 0.5:
+        # (as the count of failures, so the counts summed stay small: P(X <= x) is P(n - X > n - x - 1))
+        x, p, q, lower = n - x - 1, q, p, not lower
     mode = min(n, math.floor((n + 1) * p))
     l1q = math.log1p(-p)
 
     def pmf(k, log_):
         if k <= 20 and n * p < 1:
-            # (a small mean: n! / (k! (n - k)!) p^k (1 - p)^(n - k) as a product, accurate to a few epsilons where the
-            # saddle point's logs are large)
+            # (a small mean: the product of (n - i) p / (i + 1), times (1 - p)^(n - k), accurate to a few epsilons
+            # where the saddle point's logs are large; each factor near the mean, so none overflows)
             c = 1.0
             for i in range(int(k)):
-                c = c * (n - i) / (i + 1)
+                c = c * ((n - i) * p) / (i + 1)
             if log_:
-                return math.log(c) + k * math.log(p) + (n - k) * l1q
-            return c * p ** k * math.exp((n - k) * l1q)
+                return _ln(c) + (n - k) * l1q
+            return c * math.exp((n - k) * l1q)
         return _dbinom_raw(k, n, p, q, log_)
     return _tail(pmf, x, mode, n, lower, log_p)
 
@@ -558,6 +564,10 @@ def _search(tail, mu, sigma, gamma, hi, p, lower, log_p):
     """The smallest integer y in 0..hi whose tail (P(X <= y), or P(X > y) when not lower) passes p, as R allows it:
     within 8 epsilon of p relative, or in logs 2 (1.5 for the upper tail); from the Cornish-Fisher guess, by doubling
     steps and then bisection."""
+    if 10 * sigma > MAX_TERMS:
+        # (the tails near the answer would each run past the cap: refused before searching)
+        raise NotSupported("a binomial or Poisson tail of more than %d terms" % MAX_TERMS)
+
     def ok(y):
         if y >= hi:
             return True
@@ -595,6 +605,9 @@ def _search(tail, mu, sigma, gamma, hi, p, lower, log_p):
                 bad, step = t, step * 2
     while good - bad > 1:
         mid = (good + bad) // 2
+        if mid == good or mid == bad:
+            # (no double between them, past 2^53)
+            break
         if ok(mid):
             good = mid
         else:
@@ -666,8 +679,11 @@ def qbinom(pr, n, p, lower, log_p):
         # (R's own binomial tails underflow there, with warnings and quantiles that depend on where they do)
         raise NotSupported("qbinom() of a log probability below log(2^-1022)")
     sigma = math.sqrt(n * p * (1 - p))
-    return _search(lambda y: _binom_tail(y, n, p, lower, log_p), n * p, sigma, (1 - 2 * p) / sigma, n, pr,
-                   lower, log_p)
+    y = _search(lambda y: _binom_tail(y, n, p, lower, log_p), n * p, sigma, (1 - 2 * p) / sigma, n, pr, lower, log_p)
+    if y > 2.0 ** 53:
+        # (past 2^53 the counts have no integer neighbours, and where R's own search lands isn't documented)
+        raise NotSupported("a binomial quantile past 2^53")
+    return y
 
 
 def dpois(x, lam, log_):
