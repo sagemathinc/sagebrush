@@ -118,6 +118,40 @@ show("fftn out", o)
 t("rfftn out", lambda: np.fft.rfftn(np.ones((2, 4)), out=np.zeros((2, 3), complex)))
 t("irfftn out", lambda: np.fft.irfftn(np.ones((2, 3)), out=np.zeros((2, 4))))
 
+# out=: a wider out gets the loop's own values; a 1-tuple; an object array; read-only; a float length equal to out's
+o = np.empty(2, complex)
+exact("fft f32 into c128", np.fft.fft(np.array([3e38, 3e38], np.float32), out=np.empty(2, np.complex128)))
+exact("fft c64 ortho into c128", np.fft.fft(np.array([3e38, 3e38], np.complex64), norm="ortho", out=np.empty(2, np.complex128)))
+exact("rfft f32 into c128", np.fft.rfft(np.arange(5, dtype=np.float32) / 3, out=np.empty(3, np.complex128)))
+exact("irfft c64 forward into f64", np.fft.irfft(np.arange(3, dtype=np.complex64) / 3, norm="forward", out=np.empty(4)))
+t("fft out tuple", lambda: np.fft.fft([1, 2], out=(o,)))
+print("fft out tuple is o", np.fft.fft([1, 2], out=(o,)) is o)
+t("fft out tuple, longer", lambda: np.fft.fft([1, 2], out=(np.empty(3, complex),)))
+t("rfft out tuple, longer", lambda: np.fft.rfft([1.0, 2, 3, 4], out=(np.empty(4, complex),)))
+t("fft out tuple of two", lambda: np.fft.fft([1, 2], out=(o, o)))
+t("fft out empty tuple", lambda: np.fft.fft([1, 2], out=()))
+t("fft out (None,)", lambda: np.fft.fft([1, 2], out=(None,)))
+t("fft out object", lambda: np.fft.fft([1, 2], out=np.empty(2, object)).astype(complex))
+t("irfft out object", lambda: np.fft.irfft([1, 2], out=np.empty(2, object)).astype(float))
+t("fft out read-only", lambda: np.fft.fft([1, 2], out=np.broadcast_to(np.array(0.), (2,))))
+t("fft out read-only complex", lambda: np.fft.fft([1, 2], out=np.broadcast_to(np.array(0j), (2,))))
+t("fftn s float, out", lambda: np.fft.fftn([1, 2], s=(2.0,), axes=(0,), out=np.empty(2, complex)))
+t("fftn s float", lambda: np.fft.fftn([1, 2], s=(2.0,), axes=(0,)))
+t("rfft n float, out", lambda: np.fft.rfft([1, 2, 3, 4], n=4.0, out=np.empty(3, complex)))
+t("irfft n float, out", lambda: np.fft.irfft([1, 2, 3], n=4.0, out=np.empty(4)))
+t("fft n 2.5, out", lambda: np.fft.fft([1, 2], n=2.5, out=np.empty(2, complex)))
+
+# values near overflow: pocketfft's order of operations says which overflow, each row by its own values
+with np.errstate(all="ignore"):
+    exact("rfft 1e308", np.fft.rfft([1e308, 0.0]))
+    exact("rfft 1e308 beside nan", np.fft.rfft([[1e308, 0.0], [np.nan, 0.0]]))
+    exact("rfft 1e308 beside 1", np.fft.rfft([[1e308, 0.0], [1.0, 0.0]]))
+    exact("fft 1e308", np.fft.fft([1e308, 1e308, 0, 0]))
+    exact("ifft 1e308", np.fft.ifft([1e308, -1e308, 1e308]))
+    exact("irfft 1e308", np.fft.irfft([1e308, 1e308, 0]))
+    exact("irfft 1e308 odd", np.fft.irfft([1e308, 1e308, 0], 5))
+    exact("rfft 1e307 x 32", np.fft.rfft(np.full(32, 1e307)))
+
 # s and axes
 t("fftn s=(-1,)", lambda: np.fft.fftn([1], s=(-1,), axes=(0,)))
 t("fftn s=(1,1) axes=(0,)", lambda: np.fft.fftn([1], s=(1, 1), axes=(0,)))
@@ -130,8 +164,12 @@ t("fft n=0", lambda: np.fft.fft([1, 2], n=0))
 t("fft empty", lambda: np.fft.fft(np.ones(0)))
 t("fft empty rows", lambda: np.fft.fft(np.ones((0, 4))))
 t("fft axis 1 of 1-d", lambda: np.fft.fft(np.ones(4), n=4, axis=1))
-t("fft norm bad", lambda: np.fft.fft(np.ones(4), norm="bad"))
-t("ifft norm bad", lambda: np.fft.ifft(np.ones(4), norm="bad"))
+# (an invalid norm: NumPy's message lost a space in _raw_fft at 2.5.1 and has it back after; the type and its start)
+for name, f in [("fft", np.fft.fft), ("ifft", np.fft.ifft), ("rfft", np.fft.rfft), ("hfft", np.fft.hfft)]:
+    try:
+        f(np.ones(4), norm="bad")
+    except ValueError as e:
+        print(name, "norm bad", str(e).startswith("Invalid norm value bad; should be \"backward\","))
 
 # input types
 t("rfft complex", lambda: np.fft.rfft([1j]))

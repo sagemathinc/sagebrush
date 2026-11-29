@@ -52,7 +52,6 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
     array is complex64 (float32 from irfft) either way."""
     if n < 1:
         raise ValueError(f"Invalid number of FFT data points ({n}) specified.")
-    n = _operator.index(n)
     if not is_forward:
         norm = _swap_direction(norm)
     rk = _real_kind(a)
@@ -63,7 +62,8 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
     elif norm == "forward":
         fct = _f32(1.0 / _f32(n)) if rk == "f4" else 1.0 / n
     else:
-        raise ValueError(f'Invalid norm value {norm}; should be "backward", "ortho" or "forward".')
+        # (NumPy 2.5.1's words here, with no space after the comma)
+        raise ValueError(f'Invalid norm value {norm}; should be "backward","ortho" or "forward".')
     if is_real:
         kind = 1 if is_forward else 2
         name = ("rfft_n_even" if n % 2 == 0 else "rfft_n_odd") if is_forward else "irfft"
@@ -71,22 +71,41 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
     else:
         kind, name, n_out = 0, "fft" if is_forward else "ifft", n
     axis = _np._normalize_axis_index(axis, a.ndim)
+    o = out
     if out is not None:
         shape = getattr(out, "shape", None)
         if shape is not None and (len(shape) != a.ndim or shape[axis] != n_out):
             raise ValueError("output array has wrong shape.")
-        if not isinstance(out, _np.ndarray):
+        # (out=(o,), as any ufunc takes it: o's length then is the transform's, unchecked, as NumPy's gufunc takes it)
+        if isinstance(out, tuple):
+            if len(out) != 1:
+                raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
+            o = out[0]
+            if o is None:
+                raise ValueError(f"{name}: Output operand 0 has core dimension 0 unspecified, with gufunc signature "
+                                 "(n),()->(m)")
+        if not isinstance(o, _np.ndarray):
             raise TypeError("return arrays must be of ArrayType")
+        if o.ndim == a.ndim and o.shape[axis] != n_out:
+            n_out = o.shape[axis]
+            n = n_out if kind != 1 else 2 * n_out - (2 if name == "rfft_n_even" else 1)
+        # (a float length that equals out's: the gufunc takes out's)
+        n, n_out = int(n), int(n_out)
+    else:
+        # (NumPy's empty_like refuses a float length)
+        n = _operator.index(n)
+        n_out = _operator.index(n_out)
     # (no loop for an object array, nor for a complex array into rfft)
     if rk == "O" or (kind == 1 and a.dtype.kind == "c"):
         raise TypeError(f"ufunc '{name}' not supported for the input types, and the inputs could not be safely "
                         "coerced to any supported types according to the casting rule ''safe''")
     single = rk == "f4" and fct != 1 and a.dtype.char == ("f" if kind == 1 else "F")
     if out is not None:
-        _np._out_cast(name, _np.dtype(("f" if kind == 2 else "F") if single else ("d" if kind == 2 else "D")), out,
-                      "same_kind")
-        _np._out_writeable(out)
-        other, mine = out.shape[:axis] + out.shape[axis + 1:], a.shape[:axis] + a.shape[axis + 1:]
+        _np._out_writeable(o)
+        if o.dtype.kind != "O":
+            _np._out_cast(name, _np.dtype(("f" if kind == 2 else "F") if single else ("d" if kind == 2 else "D")), o,
+                          "same_kind")
+        other, mine = o.shape[:axis] + o.shape[axis + 1:], a.shape[:axis] + a.shape[axis + 1:]
         if other != mine:
             # (the input broadcast to out's other dimensions, as a ufunc's operands are; else refused in the words of
             # NumPy's iterator, which shows each operand's dimensions with the transformed one moved last)
@@ -96,11 +115,11 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
             except ValueError:
                 raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
                                  "%s->%s ()->() %s->%s  and requested shape %s"
-                                 % (fmt(a.shape), fmt(mine + ("newaxis",)), fmt(out.shape),
-                                    fmt(other + (out.shape[axis],)), fmt((n_out,)))) from None
+                                 % (fmt(a.shape), fmt(mine + ("newaxis",)), fmt(o.shape),
+                                    fmt(other + (o.shape[axis],)), fmt((n_out,)))) from None
             if b != other:
                 raise ValueError("non-broadcastable output operand with shape %s [remapped to %s] doesn't match the "
-                                 "broadcast shape %s" % (fmt(out.shape), fmt((out.shape[axis],) + other[::-1]),
+                                 "broadcast shape %s" % (fmt(o.shape), fmt((o.shape[axis],) + other[::-1]),
                                                          fmt(b + (n_out,))))
             a = _np.broadcast_to(a, other[:axis] + (a.shape[axis],) + other[axis:])
     src = _np.ascontiguousarray(_np.moveaxis(a, axis, -1), dtype=_np.float64 if kind == 1 else _np.complex128)
@@ -111,12 +130,12 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
     dst = _np.empty(src.shape[:-1] + (n_out,), _np.float64 if kind == 2 else _np.complex128)
     _npfft.exec(src, dst, rows, nin, n, kind, is_forward, fct, 2 if single else 1 if rk == "f4" else 0)
     r = _np.moveaxis(dst, -1, axis)
-    if rk == "f4":
-        r = r.astype(_np.float32 if kind == 2 else _np.complex64)
-    if out is None:
-        return r
-    out[...] = r
-    return out
+    if out is not None:
+        # (the loop's result cast into out: a single-precision loop's values are float32's already, a double one's
+        # are rounded only if out is narrower)
+        o[...] = r
+        return o
+    return r.astype(_np.float32 if kind == 2 else _np.complex64) if rk == "f4" else r
 
 
 def fft(a, n=None, axis=-1, norm=None, out=None):

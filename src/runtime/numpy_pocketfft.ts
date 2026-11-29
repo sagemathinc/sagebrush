@@ -43,9 +43,11 @@ function quarterPiOver(n: number): number {
   return Number(hi) * 2 ** (e + 11);
 }
 
-// cos and sin of x in [0, pi/4], correctly rounded (glibc's, which pocketfft calls, are
-// correctly rounded but in rare cases; fdlibm's differ from them in the last bit for a few
-// percent of arguments): Taylor series in double-double arithmetic, then rounded
+// cos and sin of x in [0, pi/4], correctly rounded: Taylor series in double-double arithmetic,
+// then rounded.  pocketfft calls the C library's: glibc's are correctly rounded but for a few
+// arguments (which ones depends on its x86-64 FMA or baseline variant, and its code is LGPL, not
+// ported here), so a twiddle, and a transform's last bit at a few lengths, can differ from
+// NumPy's there; fdlibm's differ from glibc's for a few percent of arguments.
 function split(a: number): [number, number] {
   const c = 134217729 * a, h = c - (c - a);
   return [h, a - h];

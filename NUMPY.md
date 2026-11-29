@@ -129,8 +129,14 @@ pass, and CI runs them.
 - **`fft`:** `fft`/`ifft`/`rfft`/`irfft`/`fft2`/`fftn`, ..., with norms,
   `out=`, `fftfreq` and `fftshift`. float32 and complex64 arrays give
   complex64 (float32 from `irfft`), in single precision where NumPy's float32
-  loop runs; those, and transforms of inf or nan, are pocketfft's own
-  arithmetic (`numpy_pocketfft.ts`), operation for operation.
+  loop runs; those, and transforms of inf or nan or of values near
+  overflow, are pocketfft's own arithmetic (`numpy_pocketfft.ts`),
+  operation for operation. Its twiddles are correctly rounded cosines and
+  sines; NumPy's come from the C library's `sin` and `cos` (glibc's, which
+  are not correctly rounded for a few arguments, and whose x86-64 FMA
+  variant differs from its baseline one in which), so at a few lengths
+  (103, 508 and 509 among them) a result's last bit, or a tiny value that
+  should be zero, can differ from NumPy's.
 - **Polynomials:** `polyfit` (NumPy's scaled least squares), `polyval`,
   `roots`, `poly1d`, `polyder`/`polyint`, ... and `np.polynomial.Polynomial`.
 - **`np.testing`.**

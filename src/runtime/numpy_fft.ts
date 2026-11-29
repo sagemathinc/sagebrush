@@ -442,63 +442,89 @@ function pfPlan(n: number, real: boolean, single: boolean): PF.Plan {
 // (2); each times fct (applied to the real and imaginary parts, as pocketfft does, not as a complex product).
 // prec 2 is single precision (NumPy's float32 loops), 1 double precision to be rounded to single after (its float64
 // loops on float32 data: rounded, their last bits show, and their exact zeros), both pocketfft's own arithmetic,
-// operation for operation; prec 0 double precision, pocketfft's arithmetic where an inf or a nan is among the
-// values, else the faster transforms above, which agree with it to rounding.
+// operation for operation; prec 0 double precision: pocketfft's arithmetic for a row with an inf or a nan, or with
+// values large enough that a sum could overflow (where only its order of operations says which overflow), each row
+// decided by its own values; any other row through the faster transforms above, which agree with it to rounding.
 function execRows(src: Float64Array, so: number, dst: Float64Array, dO: number, R: number, nin: number, n: number,
                   kind: number, fwd: boolean, fct: number, prec: number): void {
-  const cplxIn = kind !== 1, m = Math.min(nin, n), single = prec === 2;
+  const cplxIn = kind !== 1, m = Math.min(nin, n), single = prec === 2, H = (n >> 1) + 1;
   // (kind 2 reads the first n/2+1 values only)
-  const used = kind === 2 ? Math.min(nin, (n >> 1) + 1) : m;
-  let exact = prec > 0;
-  for (let r = 0; r < R && !exact; r++) {
-    const base = (cplxIn ? 2 : 1) * (so + r * nin), len = (cplxIn ? 2 : 1) * used;
-    for (let i = 0; i < len; i++)
-      if (!Number.isFinite(src[base + i])) {
-        exact = true;
-        break;
-      }
-  }
-  const H = (n >> 1) + 1;
+  const used = kind === 2 ? Math.min(nin, H) : m;
   // (admitted before anything is allocated: the rows copied, twice that for an odd real transform's complex copy;
-  //  a row's scratch and the tables; Bluestein's buffers, powers of two past 2n, for a length with a large prime)
+  //  a row's scratch and the tables; Bluestein's buffers, powers of two past 2n, for a length with a large prime;
+  //  a byte per row)
   let mb = 1;
   if (factorize(n) === null) while (mb < 2 * n) mb *= 2;
-  const need = 8 * (3 * R * n + 10 * n + 16 * mb);
+  const need = 8 * (3 * R * n + 10 * n + 16 * mb) + R;
   cacheRoom(need);
   admitWork(cacheBytes + need, "the FFT");
+  const ex = new Uint8Array(R), big = 2 ** 1020 / n;
+  let nex = 0;
+  for (let r = 0; r < R; r++) {
+    let e = prec > 0;
+    const base = (cplxIn ? 2 : 1) * (so + r * nin), len = (cplxIn ? 2 : 1) * used;
+    for (let i = 0; i < len && !e; i++) {
+      const v = src[base + i];
+      if (!(Math.abs(v) < big)) e = true;
+    }
+    if (e) {
+      ex[r] = 1;
+      nex++;
+    }
+  }
+  if (nex < R) fastRows(src, so, dst, dO, R, nin, n, kind, fwd, fct);
+  if (nex === 0) return;
+  const at = (r: number, k: number, im: number) => (k < nin ? src[2 * (so + r * nin + k) + im] : 0);
+  const plan = pfPlan(n, kind !== 0, single), row = new Float64Array(kind === 0 ? 2 * n : n);
+  for (let r = 0; r < R; r++) {
+    if (!ex[r]) continue;
+    row.fill(0);
+    if (kind === 0) {
+      row.set(src.subarray(2 * (so + r * nin), 2 * (so + r * nin + m)));
+      PF.execC(plan, row, fct, fwd, single);
+      dst.set(row, 2 * (dO + r * n));
+    } else if (kind === 1) {
+      row.set(src.subarray(so + r * nin, so + r * nin + m));
+      PF.execR(plan, row, fct, true, single);
+      // (FFTPACK's halfcomplex order R0, R1, I1, ... unpacked; the zero frequency's imaginary part, and the
+      //  Nyquist frequency's for n even, are 0)
+      const o = 2 * (dO + r * H);
+      dst[o] = row[0];
+      dst[o + 1] = 0;
+      for (let k = 1; k < H; k++) {
+        dst[o + 2 * k] = row[2 * k - 1];
+        dst[o + 2 * k + 1] = 2 * k < n ? row[2 * k] : 0;
+      }
+    } else {
+      // (the real inverse of the first n/2+1 values: the zero frequency's imaginary part, and the Nyquist
+      //  frequency's for n even, ignored)
+      row[0] = at(r, 0, 0);
+      for (let k = 1; 2 * k < n; k++) {
+        row[2 * k - 1] = at(r, k, 0);
+        row[2 * k] = at(r, k, 1);
+      }
+      if (n % 2 === 0 && n > 1) row[n - 1] = at(r, n >> 1, 0);
+      PF.execR(plan, row, fct, false, single);
+      dst.set(row, dO + r * n);
+    }
+  }
+}
+
+// execRows's faster transforms, of every row
+function fastRows(src: Float64Array, so: number, dst: Float64Array, dO: number, R: number, nin: number, n: number,
+                  kind: number, fwd: boolean, fct: number): void {
+  const m = Math.min(nin, n), H = (n >> 1) + 1;
   if (kind === 0) {
     const x = new Float64Array(2 * R * n);
     for (let r = 0; r < R; r++) x.set(src.subarray(2 * (so + r * nin), 2 * (so + r * nin + m)), 2 * r * n);
-    if (exact) {
-      const plan = pfPlan(n, false, single);
-      for (let r = 0; r < R; r++) PF.execC(plan, x.subarray(2 * r * n, 2 * (r + 1) * n), fct, fwd, single);
-    } else {
-      complexRows(x, 0, R, n, !fwd);
-      if (fct !== 1) for (let i = 0; i < x.length; i++) x[i] *= fct;
-    }
+    complexRows(x, 0, R, n, !fwd);
+    if (fct !== 1) for (let i = 0; i < x.length; i++) x[i] *= fct;
     dst.set(x, 2 * dO);
     return;
   }
   if (kind === 1) {
     const x = new Float64Array(R * n);
     for (let r = 0; r < R; r++) x.set(src.subarray(so + r * nin, so + r * nin + m), r * n);
-    if (exact) {
-      const plan = pfPlan(n, true, single);
-      for (let r = 0; r < R; r++) {
-        const row = x.subarray(r * n, (r + 1) * n);
-        PF.execR(plan, row, fct, true, single);
-        // (FFTPACK's halfcomplex order R0, R1, I1, ... unpacked; the zero frequency's imaginary part, and the
-        //  Nyquist frequency's for n even, are 0)
-        const o = 2 * (dO + r * H);
-        dst[o] = row[0];
-        dst[o + 1] = 0;
-        for (let k = 1; k < H; k++) {
-          dst[o + 2 * k] = row[2 * k - 1];
-          dst[o + 2 * k + 1] = 2 * k < n ? row[2 * k] : 0;
-        }
-      }
-      return;
-    }
     if (n >= 2 && n % 2 === 0) rfftRows(x, 0, R, n, dst, dO);
     else {
       const z = new Float64Array(2 * R * n);
@@ -509,24 +535,8 @@ function execRows(src: Float64Array, so: number, dst: Float64Array, dO: number, 
     if (fct !== 1) for (let i = 2 * dO; i < 2 * (dO + R * H); i++) dst[i] *= fct;
     return;
   }
-  // kind 2: the real inverse of the first n/2+1 values of each row (the zero frequency's imaginary part, and the
-  // Nyquist frequency's for n even, ignored)
-  const at = (r: number, k: number, im: number) => (k < nin ? src[2 * (so + r * nin + k) + im] : 0);
-  if (exact) {
-    const plan = pfPlan(n, true, single), row = new Float64Array(n);
-    for (let r = 0; r < R; r++) {
-      row[0] = at(r, 0, 0);
-      for (let k = 1; 2 * k < n; k++) {
-        row[2 * k - 1] = at(r, k, 0);
-        row[2 * k] = at(r, k, 1);
-      }
-      if (n % 2 === 0 && n > 1) row[n - 1] = at(r, n >> 1, 0);
-      PF.execR(plan, row, fct, false, single);
-      dst.set(row, dO + r * n);
-    }
-    return;
-  }
   // (the Hermitian-symmetric spectrum rebuilt, and transformed as a complex sequence)
+  const at = (r: number, k: number, im: number) => (k < nin ? src[2 * (so + r * nin + k) + im] : 0);
   const z = new Float64Array(2 * R * n);
   for (let r = 0; r < R; r++) {
     const b = 2 * r * n;
