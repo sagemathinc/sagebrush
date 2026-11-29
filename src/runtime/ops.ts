@@ -1957,6 +1957,12 @@ export const closing: { e: any } = { e: null };
 // StopIteration escaping the body becomes RuntimeError (PEP 479), re-entry is
 // a ValueError, and a just-started generator only accepts None.
 export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any> {
+  // (a body that can run: started and not finished; an exception thrown into a new or finished generator comes
+  // back as it is, its StopIteration never PEP 479's RuntimeError, as CPython's)
+  const live = g.$started === true && g.$finished !== true;
+  // (a step into a generator that is running, a re-entrant next() from its own body: refused before anything about
+  // it changes, so the running step's state stays its own)
+  if (g.$running === true) raise(T.ValueError, "generator already executing");
   if (g.$started !== true) {
     if (!isThrow && arg !== undefined && arg !== null) raise(T.TypeError, "can't send non-None value to a just-started generator");
     g.$started = true;
@@ -1966,6 +1972,7 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
   const base = handledExceptions.length;
   if (g.$exc !== undefined) resumeOwn(g);
   let paused = false;
+  g.$running = true;
   try {
     // (next() resumes the paused yield with None, as CPython's: `sent = yield 1` is None, never undefined)
     const r = isThrow ? thrown(g, arg) : g.next(arg === undefined ? null : arg);
@@ -1973,7 +1980,7 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
     paused = !r.done;
     return r;
   } catch (e: any) {
-    if (isExc(e, T.StopIteration)) {
+    if (isExc(e, T.StopIteration) && (live || !isThrow)) {
       hooks.genRaised(e);
       const err = markRaised(T.RuntimeError(g.$async ? "coroutine raised StopIteration" : "generator raised StopIteration"));
       err.__cause__ = e;
@@ -1982,6 +1989,8 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
     if (e instanceof TypeError && /already running|is executing/.test(e.message)) raise(T.ValueError, "generator already executing");
     throw e;
   } finally {
+    g.$running = false;
+    if (!paused) g.$finished = true;
     if (handledExceptions.length > base) {
       const own = handledExceptions.splice(base);
       if (paused) g.$exc = own;
