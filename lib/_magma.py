@@ -6990,6 +6990,8 @@ def Discriminant(f):
 
 
 def Resultant(f, g):
+    if isinstance(f, _MFFPoly) or isinstance(g, _MFFPoly):
+        return _ffp_resultant(f, g)
     return f.resultant(g)
 
 
@@ -7550,6 +7552,41 @@ def _ffp_gcd(args, lcm=False, name=None):
         else:
             g = g.gcd(p)
     return _MFFPoly(R, g.monic() if g._c else g)
+
+
+def _ffp_resultant(f, g):
+    """Resultant of polynomials of one ring over a finite field (integers
+    and the field's elements among them, as constants), an element of the
+    field: by the Euclidean algorithm, Res(a, b) = (-1)^(deg a deg b)
+    lc(b)^(deg a - deg r) Res(b, r) with r = a mod b, admitted before it
+    starts (each step a division of the running degrees)."""
+    R = next(a.R for a in (f, g) if isinstance(a, _MFFPoly))
+    a, b = R._lift(f), R._lift(g)
+    if a is None or b is None:
+        raise _bad_types("Resultant", (f, g))
+    F = a.base_ring()
+    _ffp_admit(max(a.degree(), 1) * max(b.degree(), 1), R, "a resultant", "Resultant")
+    res = F(1)
+    while True:
+        if not a._c or not b._c:
+            return F(0)
+        da, db = a.degree(), b.degree()
+        if da == 0:
+            return res * a._c[-1] ** db
+        if db == 0:
+            return res * b._c[-1] ** da
+        if da < db:
+            a, b = b, a
+            if da * db % 2:
+                res = -res
+            continue
+        r = a.quo_rem(b)[1]
+        if not r._c:
+            return F(0)
+        if da * db % 2:
+            res = -res
+        res = res * b._c[-1] ** (da - r.degree())
+        a, b = b, r
 
 
 def _ffp_derivative(f, k):
@@ -11908,14 +11945,14 @@ _FF_SIGS = {
     "Integral": _P1,  # (refused in Magma's words: the characteristic is not 0)
     "Evaluate": lambda a: (len(a) == 2 and isinstance(a[0], _MFFPoly) and (isinstance(a[1], _MFFPoly) or _held(1) is None)) or None,
     "Roots": lambda a: (1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _held(1) is None)) or None,
-    "Quotrem": _ff_poly_or_scalars,
+    "Quotrem": _ff_poly_or_scalars, "Resultant": lambda a: len(a) == 2 and _ff_poly_or_scalars(a),
     # (of a matrix, or of a sequence of them, Magma has these: refused in words)
     "IsZero": lambda a: _P1(a) or (None if any(isinstance(x, _FFLIN + (MSeq, MTuple)) for x in a) else False),
     "IsOne": lambda a: _P1(a) or (None if any(isinstance(x, _FFLIN + (MSeq, MTuple)) for x in a) else False),
     "Characteristic": lambda a: (len(a) == 1 and isinstance(a[0], _MFFPolyRing)) or None,
     "FieldOfFractions": lambda a: len(a) == 1 and isinstance(a[0], _MFFPolyRing),
     "AssignNames": lambda a: len(a) == 2 and isinstance(a[0], _MFFPolyRing),
-    "Determinant": _M1, "Rank": _M1, "Transpose": _M1, "NumberOfRows": _M1, "NumberOfColumns": _M1,
+    "Determinant": _M1, "Rank": _M1, "EchelonForm": _M1, "Transpose": _M1, "NumberOfRows": _M1, "NumberOfColumns": _M1,
     "Nrows": _M1, "Ncols": _M1, "CharacteristicPolynomial": _M1, "Trace": lambda a: _M1(a) or None,
     # (of a polynomial or its ring: its signatures check the rest; of a
     # matrix, Magma has one: refused in words)
@@ -11960,8 +11997,27 @@ def HermiteForm(M):
 
 
 def EchelonForm(M):
-    # over Z the Hermite form, over Q the reduced row echelon form
-    return _multi([_mod_like(M, _mmat(M.echelon_form()))], show=1)
+    """The echelon form E (over Z the Hermite form, over a field the reduced
+    row echelon form) and the transformation T with T * M = E, as Magma's
+    (checked against Magma 2.18).  T is unique when M's rows are
+    independent; else (which of them Magma's elimination gives is not
+    pinned) assigning it is refused in words."""
+    if isinstance(M, _MFFMat):
+        _ffm_elim(M, "EchelonForm")
+        E = M.M.echelon_form()
+        T = M.M.solve_left(E) if M.M.rank() == M.nrows() else None
+        return _multi([_MFFMat(M.F, E), _MFFMat(M.F, T) if T is not None else _echelon_t_refused()], show=1)
+    E = M.echelon_form()
+    if M.rank() != M.nrows():
+        return _multi([_mod_like(M, _mmat(E)), _echelon_t_refused()], show=1)
+    T = M.solve_left(E)
+    rows = [[int(x) if M.base_ring() == _sp.ZZ else x for x in r] for r in T._rows]
+    return _multi([_mod_like(M, _mmat(E)), _MMatrix(M._base, rows, M.nrows())], show=1)
+
+
+def _echelon_t_refused():
+    return _ValueNotModelled("EchelonForm's transformation of a matrix whose rows are dependent is not supported yet",
+                             "'EchelonForm'")
 
 
 def _no_module(M, name):
@@ -12456,6 +12512,19 @@ class _IsoNotModelled:
 
     def _refuse(self, *args):
         raise MagmaError("the isomorphism IsIsomorphic returns (its second value, and printing a true result) is not supported yet", "'IsIsomorphic'")
+
+    __repr__ = __str__ = __call__ = _refuse
+
+
+class _ValueNotModelled(_IsoNotModelled):
+    """A return value Sagebrush doesn't model (its words given): refused
+    when printed, assigned or used, as IsIsomorphic's isomorphism."""
+
+    def __init__(self, msg, where):
+        self.msg, self.where = msg, where
+
+    def _refuse(self, *args):
+        raise MagmaError(self.msg, self.where)
 
     __repr__ = __str__ = __call__ = _refuse
 
