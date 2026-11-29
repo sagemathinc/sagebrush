@@ -18,5 +18,6 @@ pub mod gemm;
 pub mod lu;
 pub mod micro;
 pub mod solve;
+pub mod stop;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;

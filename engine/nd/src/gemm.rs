@@ -10,6 +10,7 @@
 
 #[allow(unused_imports)]
 use crate::micro::{Micro, Scalar, ACC_LEN};
+use crate::stop::{Poll, Stopped};
 
 /// k-block (the packed panels' depth)
 pub const KC: usize = 256;
@@ -102,17 +103,22 @@ impl Kernel {
 
     /// [`gemm_update_with`] on this kernel: C := C - A * B.
     pub fn gemm_update(self, a: &Mat, b: &Mat, c: &mut [f64], ldc: usize, scratch: &mut [f64]) -> bool {
+        Stopped::never(self.gemm_update_polled(a, b, c, ldc, scratch, Poll::NEVER))
+    }
+
+    /// [`gemm_update_polled_with`] on this kernel: C := C - A * B, asking `poll` before each MC x KC x NC block.
+    pub fn gemm_update_polled(self, a: &Mat, b: &Mat, c: &mut [f64], ldc: usize, scratch: &mut [f64], poll: Poll) -> Result<bool, Stopped> {
         match self {
             #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
-            Kernel::Scalar => gemm_update_with(&Scalar::<4, 4>, a, b, c, ldc, scratch),
+            Kernel::Scalar => gemm_update_polled_with(&Scalar::<4, 4>, a, b, c, ldc, scratch, poll),
             #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-            Kernel::Simd128 => gemm_update_with(&crate::micro::Simd128, a, b, c, ldc, scratch),
+            Kernel::Simd128 => gemm_update_polled_with(&crate::micro::Simd128, a, b, c, ldc, scratch, poll),
             #[cfg(target_arch = "x86_64")]
-            Kernel::Avx2Fma(k) => gemm_update_with(&k, a, b, c, ldc, scratch),
+            Kernel::Avx2Fma(k) => gemm_update_polled_with(&k, a, b, c, ldc, scratch, poll),
             #[cfg(target_arch = "aarch64")]
-            Kernel::Neon => gemm_update_with(&crate::micro::Neon, a, b, c, ldc, scratch),
+            Kernel::Neon => gemm_update_polled_with(&crate::micro::Neon, a, b, c, ldc, scratch, poll),
             #[cfg(test)]
-            Kernel::ScalarFma => gemm_update_with(&crate::micro::ScalarFma::<8, 6>, a, b, c, ldc, scratch),
+            Kernel::ScalarFma => gemm_update_polled_with(&crate::micro::ScalarFma::<8, 6>, a, b, c, ldc, scratch, poll),
         }
     }
 
@@ -245,7 +251,8 @@ pub fn gemm_cols(a: &Mat, b: &Mat, c_cols: &mut [f64], ldc: usize, j_begin: usiz
 /// every check comes before the first write.
 #[allow(clippy::too_many_arguments)]
 pub fn gemm_cols_with<K: Micro>(kern: &K, a: &Mat, b: &Mat, c_cols: &mut [f64], ldc: usize, j_begin: usize, j_end: usize, scratch: &mut [f64]) -> bool {
-    blocked(kern, a, b, c_cols, ldc, j_begin, j_end, scratch, false)
+    // (never polled: the threaded GEMM's host splits a product into row panels and polls between them)
+    Stopped::never(blocked(kern, a, b, c_cols, ldc, j_begin, j_end, scratch, false, Poll::NEVER))
 }
 
 /// C := C - A * B (the LU and triangular-solve update; LAPACK's dgemm with alpha = -1, beta = 1) with
@@ -253,32 +260,39 @@ pub fn gemm_cols_with<K: Micro>(kern: &K, a: &Mat, b: &Mat, c_cols: &mut [f64], 
 /// kernel's, in p order) is subtracted from C in block order, so the result has the kernel family's bits.
 /// Errors return `false` without writing anything, as [`gemm_cols_with`].
 pub fn gemm_update_with<K: Micro>(kern: &K, a: &Mat, b: &Mat, c: &mut [f64], ldc: usize, scratch: &mut [f64]) -> bool {
-    blocked(kern, a, b, c, ldc, 0, b.cols, scratch, true)
+    Stopped::never(gemm_update_polled_with(kern, a, b, c, ldc, scratch, Poll::NEVER))
 }
 
-/// The blocking for both: C's columns j_begin..j_end overwritten with A * B, or (`subtract`) decreased by it.
+/// [`gemm_update_with`], asking `poll` before each MC x KC x NC block of the product (at most 2 MC KC NC flops
+/// apart; [`crate::stop`]): `Err(Stopped)` when it says yes, C then partly updated. The same bits otherwise.
+pub fn gemm_update_polled_with<K: Micro>(kern: &K, a: &Mat, b: &Mat, c: &mut [f64], ldc: usize, scratch: &mut [f64], poll: Poll) -> Result<bool, Stopped> {
+    blocked(kern, a, b, c, ldc, 0, b.cols, scratch, true, poll)
+}
+
+/// The blocking for both: C's columns j_begin..j_end overwritten with A * B, or (`subtract`) decreased by it;
+/// `poll` asked before each A block (`Ok(false)`: refused, nothing written).
 #[allow(clippy::too_many_arguments)]
-fn blocked<K: Micro>(kern: &K, a: &Mat, b: &Mat, c_cols: &mut [f64], ldc: usize, j_begin: usize, j_end: usize, scratch: &mut [f64], subtract: bool) -> bool {
+fn blocked<K: Micro>(kern: &K, a: &Mat, b: &Mat, c_cols: &mut [f64], ldc: usize, j_begin: usize, j_end: usize, scratch: &mut [f64], subtract: bool, poll: Poll) -> Result<bool, Stopped> {
     let (mr, nr) = (K::MR, K::NR);
     // (a kernel's tile must be nonempty and fit the accumulator, checked before anything divides by it)
     if mr == 0 || nr == 0 || mr.checked_mul(nr).is_none_or(|t| t > ACC_LEN) {
-        return false;
+        return Ok(false);
     }
     let (mcb, ncb) = (mc_of(mr), nc_of(nr));
     if mcb == 0 || ncb == 0 {
-        return false;
+        return Ok(false);
     }
     let (m, k) = (a.rows, a.cols);
     if b.rows != k || j_begin > j_end || j_end > b.cols || scratch.len() < scratch_len() {
-        return false;
+        return Ok(false);
     }
     let ncols = j_end - j_begin;
     match span(m, ncols, ldc) {
         Some(need) if c_cols.len() >= need => {}
-        _ => return false,
+        _ => return Ok(false),
     }
     if m == 0 {
-        return true;
+        return Ok(true);
     }
     // C := 0, then accumulate each KC block (also covers k == 0: C = 0); or, subtracting, C as it is
     if !subtract {
@@ -287,7 +301,7 @@ fn blocked<K: Micro>(kern: &K, a: &Mat, b: &Mat, c_cols: &mut [f64], ldc: usize,
         }
     }
     if k == 0 {
-        return true;
+        return Ok(true);
     }
     let (sa, sb) = scratch.split_at_mut(MC * KC);
     let mut acc = [0.0f64; ACC_LEN];
@@ -301,6 +315,7 @@ fn blocked<K: Micro>(kern: &K, a: &Mat, b: &Mat, c_cols: &mut [f64], ldc: usize,
             let mut ic = 0;
             while ic < m {
                 let mc = mcb.min(m - ic);
+                poll.check()?;
                 pack_a::<K>(a, ic, mc, pc, kc, sa);
                 let mut jr = 0;
                 while jr < nc {
@@ -331,7 +346,7 @@ fn blocked<K: Micro>(kern: &K, a: &Mat, b: &Mat, c_cols: &mut [f64], ldc: usize,
         }
         jc += ncb;
     }
-    true
+    Ok(true)
 }
 
 /// C = A * B on the selected kernel with up to `threads` threads (natively through engine/par when the

@@ -11,11 +11,18 @@
 //! 3. **Report**: the status (solved, nearly singular: 0 < rcond < eps, singular: an exactly zero diagonal or
 //!    pivot, with X holding what division by it gives; or not computed: an Inf or NaN in A or B), rcond from
 //!    the factors ([`crate::cond`]) and the structure taken.
+//!
+//! **Stopping** ([`solve_polled`], [`crate::stop`]): the LU, Cholesky and triangular paths ask the poll at
+//! their own poll points, the lower triangular substitution every [`cols_per_poll`] right-hand sides; a yes
+//! unwinds as `Err(Stopped)` (a stopped Cholesky does not fall back to LU). The O(n^2) passes (the structure,
+//! the copies, the diagonal path and the rcond estimates) are not polled. With a poll that says no, the bits
+//! are [`solve`]'s.
 
-use crate::chol::{potrf, potrf_work_len, potrs, potrs_work_len};
+use crate::chol::{potrf_polled, potrf_work_len, potrs_polled, potrs_work_len};
 use crate::cond::{asum, cond_work_len, diagcon, gecon, lower_col, pocon, trcon};
 use crate::gemm::{scratch_len, span, Kernel};
-use crate::lu::{getrf, getrf_work_len, getrs, getrs_work_len, nonfinite, trsm_upper, Refused};
+use crate::lu::{getrf_polled, getrf_work_len, getrs_polled, getrs_work_len, nonfinite, trsm_upper, Refused};
+use crate::stop::{cols_per_poll, Poll, Stopped};
 
 /// Which solve [`solve`] does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,8 +167,43 @@ fn zero_diagonal(a: &[f64], n: usize, lda: usize) -> Option<usize> {
 /// `ipiv` holds n pivots on the LU paths; `work` holds [`solve_work_len`] elements for the mode.
 #[allow(clippy::too_many_arguments)]
 pub fn solve(kern: Kernel, mode: Mode, a: &mut [f64], n: usize, lda: usize, b: &mut [f64], r: usize, ldb: usize, ipiv: &mut [usize], work: &mut [f64]) -> Result<Report, Refused> {
+    solve_polled(kern, mode, a, n, lda, b, r, ldb, ipiv, work, Poll::NEVER).map(Stopped::never)
+}
+
+/// Why [`solve_polled`]'s body ended early: refused (before any write) or stopped.
+enum Halt {
+    Refused(Refused),
+    Stopped,
+}
+
+impl From<Refused> for Halt {
+    fn from(e: Refused) -> Self {
+        Halt::Refused(e)
+    }
+}
+
+impl From<Stopped> for Halt {
+    fn from(_: Stopped) -> Self {
+        Halt::Stopped
+    }
+}
+
+/// [`solve`], asking `poll` at the module's poll points: `Ok(Err(Stopped))` when it says yes (A, B, ipiv and
+/// work then unspecified); the same checks, refusals and bits otherwise.
+#[allow(clippy::too_many_arguments)]
+pub fn solve_polled(kern: Kernel, mode: Mode, a: &mut [f64], n: usize, lda: usize, b: &mut [f64], r: usize, ldb: usize, ipiv: &mut [usize], work: &mut [f64], poll: Poll) -> Result<Result<Report, Stopped>, Refused> {
+    match solve_halting(kern, mode, a, n, lda, b, r, ldb, ipiv, work, poll) {
+        Ok(rep) => Ok(Ok(rep)),
+        Err(Halt::Stopped) => Ok(Err(Stopped)),
+        Err(Halt::Refused(e)) => Err(e),
+    }
+}
+
+/// [`solve_polled`]'s body, its two early ends in one error type.
+#[allow(clippy::too_many_arguments)]
+fn solve_halting(kern: Kernel, mode: Mode, a: &mut [f64], n: usize, lda: usize, b: &mut [f64], r: usize, ldb: usize, ipiv: &mut [usize], work: &mut [f64], poll: Poll) -> Result<Report, Halt> {
     if mode == Mode::Gesv {
-        let status = match crate::lu::solve(kern, a, n, lda, b, r, ldb, ipiv, work)? {
+        let status = match crate::lu::solve_polled(kern, a, n, lda, b, r, ldb, ipiv, work, poll)?? {
             crate::lu::Status::Solved => Status::Solved,
             crate::lu::Status::Singular(k) => Status::Singular(k),
             crate::lu::Status::NonFinite => Status::NonFinite,
@@ -170,14 +212,14 @@ pub fn solve(kern: Kernel, mode: Mode, a: &mut [f64], n: usize, lda: usize, b: &
     }
     match (span(n, n, lda), span(n, r, ldb)) {
         (Some(na), Some(nb)) if a.len() >= na && b.len() >= nb => {}
-        _ => return Err(Refused::Layout),
+        _ => return Err(Refused::Layout.into()),
     }
     if ipiv.len() < n {
-        return Err(Refused::Pivots);
+        return Err(Refused::Pivots.into());
     }
     match solve_work_len(mode, n, r) {
         Some(need) if work.len() >= need => {}
-        _ => return Err(Refused::Work),
+        _ => return Err(Refused::Work.into()),
     }
     if n == 0 {
         return Ok(Report { status: Status::Solved, rcond: f64::INFINITY, structure: Structure::General });
@@ -200,9 +242,13 @@ pub fn solve(kern: Kernel, mode: Mode, a: &mut [f64], n: usize, lda: usize, b: &
         let z = zero_diagonal(a, n, lda);
         if sh.upper {
             let (scratch, tmp) = rest.split_at_mut(scratch_len());
-            trsm_upper(kern, a, lda, n, b, ldb, r, tmp, scratch);
+            trsm_upper(kern, a, lda, n, b, ldb, r, tmp, scratch, poll)?;
         } else {
+            let step = cols_per_poll(poll, n);
             for j in 0..r {
+                if j % step == 0 {
+                    poll.check()?;
+                }
                 lower_col(a, lda, n, &mut b[j * ldb..j * ldb + n]);
             }
         }
@@ -214,16 +260,16 @@ pub fn solve(kern: Kernel, mode: Mode, a: &mut [f64], n: usize, lda: usize, b: &
             for j in 0..n {
                 wa[j * n..(j + 1) * n].copy_from_slice(&a[j * lda..j * lda + n]);
             }
-            if potrf(kern, wa, n, n, rest)?.is_none() {
-                potrs(kern, wa, n, n, b, r, ldb, rest)?;
+            if potrf_polled(kern, wa, n, n, rest, poll)??.is_none() {
+                potrs_polled(kern, wa, n, n, b, r, ldb, rest, poll)??;
                 chol = true;
             }
         }
         if chol {
             (Structure::Spd, None, pocon(wa, n, n, sh.anorm, rest))
         } else {
-            let info = getrf(kern, a, n, n, lda, ipiv, rest)?;
-            getrs(kern, a, n, lda, ipiv, b, r, ldb, rest)?;
+            let info = getrf_polled(kern, a, n, n, lda, ipiv, rest, poll)??;
+            getrs_polled(kern, a, n, lda, ipiv, b, r, ldb, rest, poll)??;
             let rc = if info.is_some() { 0.0 } else { gecon(a, n, lda, sh.anorm, rest) };
             (if sh.spd_candidate { Structure::SpdFallback } else { Structure::General }, info, rc)
         }
@@ -242,7 +288,8 @@ mod tests {
     use super::*;
     use crate::chol::tests::spd;
     use crate::gemm::tests::{fnv, seeded};
-    use std::{vec, vec::Vec};
+    use crate::stop::tests::Counted;
+    use std::{format, vec, vec::Vec};
 
     const U: f64 = f64::EPSILON / 2.0;
 
@@ -600,6 +647,125 @@ mod tests {
             all.push(rep.rcond);
         }
         fnv(&all)
+    }
+
+    /// One polled solve with fresh copies of A and B: (A after, X, ipiv, the outcome).
+    fn polled(k: Kernel, mode: Mode, a: &[f64], b: &[f64], n: usize, r: usize, poll: Poll) -> (Vec<f64>, Vec<f64>, Vec<usize>, Result<Report, Stopped>) {
+        let (mut a2, mut x, mut ipiv) = (a.to_vec(), b.to_vec(), vec![0; n]);
+        let mut work = vec![0.0; solve_work_len(mode, n, r).unwrap()];
+        let out = solve_polled(k, mode, &mut a2, n, n.max(1), &mut x, r, n.max(1), &mut ipiv, &mut work, poll).unwrap();
+        (a2, x, ipiv, out)
+    }
+
+    fn bits(v: &[f64]) -> Vec<u64> {
+        v.iter().map(|x| x.to_bits()).collect()
+    }
+
+    /// The systems the Stop tests run: (mode, A, B, n, r) over every path, through the recursions and the split
+    /// direct substitutions (n = 64 with 2100 right-hand sides: three column chunks of [`cols_per_poll`]'s 1024).
+    fn stop_cases() -> Vec<(Mode, Vec<f64>, Vec<f64>, usize, usize)> {
+        let mut out = Vec::new();
+        for (n, r) in [(1usize, 1usize), (7, 3), (65, 1), (130, 9), (300, 2), (64, 2100)] {
+            let g = seeded(n * n, &mut (n as u32 + 300));
+            let b = seeded(n * r, &mut (r as u32 + 301));
+            let up = upper_of(&g, n);
+            let mut sing = g.clone();
+            sing[(n / 2) * n..(n / 2 + 1) * n].fill(0.0);
+            for (mode, a) in [(Mode::Gesv, g.clone()), (Mode::Matlab, g.clone()), (Mode::Matlab, sing), (Mode::Matlab, up.clone()), (Mode::Matlab, transpose(&up, n)), (Mode::Matlab, spd(n, 302))] {
+                out.push((mode, a, b.clone(), n, r));
+            }
+        }
+        out
+    }
+
+    /// A poll that always says no gives the unpolled solve's bits (A, X, ipiv, the report) on every path, though
+    /// it splits the direct substitutions; one that says yes at its k-th call stops there (asked exactly k
+    /// times: nothing polls after the yes), for every k the solve reaches (a sample on the larger ones); one
+    /// that says yes only after the last call changes nothing.
+    #[test]
+    fn a_stop_unwinds_at_its_poll_and_a_no_changes_no_bits() {
+        for k in kernels() {
+            for (mode, a, b, n, r) in stop_cases() {
+                let (a0, x0, p0, rep0) = {
+                    let (mut a2, mut x, mut ipiv) = (a.clone(), b.clone(), vec![0; n]);
+                    let mut work = vec![0.0; solve_work_len(mode, n, r).unwrap()];
+                    let rep = solve(k, mode, &mut a2, n, n, &mut x, r, n, &mut ipiv, &mut work).unwrap();
+                    (a2, x, ipiv, rep)
+                };
+                let never = Counted::new(0);
+                let ask = || never.ask();
+                let (a1, x1, p1, rep1) = polled(k, mode, &a, &b, n, r, Poll::new(&ask));
+                let what = format!("{} {mode:?} n={n} r={r} {:?}", k.name(), rep0.structure);
+                assert_eq!(bits(&a1), bits(&a0), "{what}: A");
+                assert_eq!(bits(&x1), bits(&x0), "{what}: X");
+                assert_eq!(p1, p0, "{what}: ipiv");
+                let rep1 = rep1.expect("a no never stops");
+                assert_eq!((rep1.status, rep1.structure, rep1.rcond.to_bits()), (rep0.status, rep0.structure, rep0.rcond.to_bits()), "{what}");
+                let calls = never.calls.get();
+                // (every path but the diagonal one polls)
+                assert!(calls > 0 || rep0.structure == Structure::Diagonal, "{what}: never polled");
+                let ks: Vec<usize> = if calls <= 40 { (1..=calls).collect() } else { (1..=10).chain((1..=20).map(|i| i * calls / 20)).collect() };
+                for kk in ks {
+                    let c = Counted::new(kk);
+                    let ask = || c.ask();
+                    let (_, _, _, out) = polled(k, mode, &a, &b, n, r, Poll::new(&ask));
+                    assert_eq!(out.err(), Some(Stopped), "{what}: yes at call {kk} of {calls}");
+                    assert_eq!(c.calls.get(), kk, "{what}: asked again after the yes");
+                }
+                let late = Counted::new(calls + 1);
+                let ask = || late.ask();
+                let (a2, x2, _, out) = polled(k, mode, &a, &b, n, r, Poll::new(&ask));
+                assert!(out.is_ok() && bits(&a2) == bits(&a0) && bits(&x2) == bits(&x0), "{what}: a late yes");
+            }
+        }
+    }
+
+    /// The Cholesky entry alone (nd_potrf's): a no gives potrf's bits and pivot report (positive definite and
+    /// not), a yes at call k stops there.
+    #[test]
+    fn potrf_stops_at_its_poll() {
+        for k in kernels() {
+            for n in [1usize, 7, 64, 65, 200, 333] {
+                let mut not_pd = spd(n, 400);
+                not_pd[(n - 1) * (n + 1)] = -1.0;
+                for a in [spd(n, 401), not_pd] {
+                    let mut w = vec![0.0; potrf_work_len(n).unwrap()];
+                    let mut a0 = a.clone();
+                    let info0 = crate::chol::potrf(k, &mut a0, n, n, &mut w).unwrap();
+                    let never = Counted::new(0);
+                    let ask = || never.ask();
+                    let mut a1 = a.clone();
+                    let info1 = potrf_polled(k, &mut a1, n, n, &mut w, Poll::new(&ask)).unwrap();
+                    assert_eq!((info1, bits(&a1)), (Ok(info0), bits(&a0)), "{} n={n}", k.name());
+                    let calls = never.calls.get();
+                    assert!(calls >= 1);
+                    for kk in 1..=calls.min(30) {
+                        let c = Counted::new(kk);
+                        let ask = || c.ask();
+                        let mut a2 = a.clone();
+                        assert_eq!(potrf_polled(k, &mut a2, n, n, &mut w, Poll::new(&ask)).unwrap(), Err(Stopped), "n={n} k={kk}");
+                        assert_eq!(c.calls.get(), kk);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The poll density: how often a 1000 x 1000 LU solve and a Cholesky solve ask (about 0.67 and 0.33
+    /// Gflop: the GEMM blocks, the recursion's nodes and the triangular solves' all poll).
+    #[test]
+    fn polls_are_coarse() {
+        let n = 1000;
+        for (mode, a) in [(Mode::Gesv, seeded(n * n, &mut 500)), (Mode::Matlab, spd(n, 501))] {
+            let b = seeded(n, &mut 502);
+            let c = Counted::new(0);
+            let ask = || c.ask();
+            let (_, _, _, out) = polled(Kernel::Scalar, mode, &a, &b, n, 1, Poll::new(&ask));
+            assert!(out.is_ok());
+            let calls = c.calls.get();
+            std::println!("{mode:?} n={n}: {calls} polls");
+            assert!((30..=5000).contains(&calls), "{mode:?}: {calls} polls");
+        }
     }
 
     #[test]

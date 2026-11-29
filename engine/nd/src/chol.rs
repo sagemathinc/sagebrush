@@ -14,10 +14,16 @@
 //! sqrt(a_jj - r_.j' r_.j) and row j to its right (a_j. - r_.j' R_..) / r_jj. Only the upper triangle is read
 //! or relied on. The first pivot that is not positive (or is NaN) stops the factorization: it is stored as
 //! computed, and its column is reported (dpotrf's info > 0); the caller falls back to LU.
+//!
+//! **Stopping** ([`crate::stop`]): the `_polled` entries ask their [`Poll`] at each node of the recursion
+//! (before its work: so before each unblocked block, at most about POTRF_SMALL^3 / 3 flops), at each node of
+//! the transposed solve and every [`cols_per_poll`] of its direct columns, and inside each GEMM update (per
+//! MC x KC x NC block); a yes unwinds as `Err(Stopped)`. With a poll that says no, the bits are unchanged.
 
 use crate::cond::dot;
 use crate::gemm::{scratch_len, span, Kernel, Mat};
 use crate::lu::{trsm_upper, Refused, TRSM_NARROW, TRSM_SMALL};
+use crate::stop::{cols_per_poll, Poll, Stopped};
 
 /// At or below this many columns, the Cholesky factorization is unblocked (dpotf2); above it, recursive.
 pub const POTRF_SMALL: usize = 64;
@@ -109,20 +115,22 @@ fn potf2(a: &mut [f64], lda: usize, n: usize) -> Option<usize> {
 }
 
 /// The recursive Cholesky of the n x n upper triangle (the module's steps 1-4). `work` holds a GEMM scratch,
-/// then at least 2 * (n / 2) * (n - n / 2) more elements for A12's two copies (checked by [`potrf`]).
-fn potrf_rec(kern: Kernel, a: &mut [f64], lda: usize, n: usize, work: &mut [f64]) -> Option<usize> {
+/// then at least 2 * (n / 2) * (n - n / 2) more elements for A12's two copies (checked by [`potrf`]). `poll`
+/// is asked first, then within steps 2 and 3 and by the recursive calls.
+fn potrf_rec(kern: Kernel, a: &mut [f64], lda: usize, n: usize, work: &mut [f64], poll: Poll) -> Result<Option<usize>, Stopped> {
+    poll.check()?;
     if n <= POTRF_SMALL {
-        return potf2(a, lda, n);
+        return Ok(potf2(a, lda, n));
     }
     let (n1, n2) = (n / 2, n - n / 2);
     let (left, right) = a.split_at_mut(n1 * lda);
     // 1. R11
-    if let Some(k) = potrf_rec(kern, left, lda, n1, work) {
-        return Some(k);
+    if let Some(k) = potrf_rec(kern, left, lda, n1, work, poll)? {
+        return Ok(Some(k));
     }
     // 2. A12 := R11^-T A12 (A12: rows 0..n1 of the right columns)
     let (scratch, rest) = work.split_at_mut(scratch_len());
-    trsm_upper_t(kern, left, lda, n1, right, lda, n2, rest, scratch);
+    trsm_upper_t(kern, left, lda, n1, right, lda, n2, rest, scratch, poll)?;
     // 3. A22 := A22 - A12' A12, from A12' and a copy of A12 (A12 and A22 share columns)
     let (at, rest) = rest.split_at_mut(n2 * n1);
     let (ac, _) = rest.split_at_mut(n1 * n2);
@@ -140,12 +148,12 @@ fn potrf_rec(kern: Kernel, a: &mut [f64], lda: usize, n: usize, work: &mut [f64]
         // A22[0..je, jb..je] -= A12'[0..je, :] A12[:, jb..je]
         let a12t = Mat::new(at, je, n1, n2).expect("A12' rows");
         let a12 = Mat::new(&ac[jb * n1..], n1, je - jb, n1).expect("A12 columns");
-        let ok = kern.gemm_update(&a12t, &a12, &mut a22[jb * lda..], lda, scratch);
+        let ok = kern.gemm_update_polled(&a12t, &a12, &mut a22[jb * lda..], lda, scratch, poll)?;
         debug_assert!(ok);
         jb = je;
     }
     // 4. R22
-    potrf_rec(kern, &mut right[n1..], lda, n2, work).map(|k| k + n1)
+    Ok(potrf_rec(kern, &mut right[n1..], lda, n2, work, poll)?.map(|k| k + n1))
 }
 
 /// X := R^-T X for the n x n upper triangle R (non-unit diagonal; leading dimension `ldr`) and the n x r X
@@ -153,13 +161,19 @@ fn potrf_rec(kern: Kernel, a: &mut [f64], lda: usize, n: usize, work: &mut [f64]
 /// Directly at or below [`TRSM_SMALL`] rows or [`TRSM_NARROW`] right-hand sides: x_i := (x_i - [`dot`](r_.i, x)
 /// over k < i) / r_ii, reading column i of R; otherwise it recurses: X1 := R11^-T X1, then X2 :=
 /// X2 - R12' X1 (on the GEMM layer, from copies), then X2 := R22^-T X2. `tmp` holds at least n * r elements.
+/// `poll` is asked first, by the GEMM update and the halves, and every [`cols_per_poll`] direct columns.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn trsm_upper_t(kern: Kernel, r: &[f64], ldr: usize, n: usize, x: &mut [f64], ldx: usize, nr: usize, tmp: &mut [f64], scratch: &mut [f64]) {
+pub(crate) fn trsm_upper_t(kern: Kernel, r: &[f64], ldr: usize, n: usize, x: &mut [f64], ldx: usize, nr: usize, tmp: &mut [f64], scratch: &mut [f64], poll: Poll) -> Result<(), Stopped> {
     if n == 0 || nr == 0 {
-        return;
+        return Ok(());
     }
+    poll.check()?;
     if n <= TRSM_SMALL || nr <= TRSM_NARROW {
+        let step = cols_per_poll(poll, n);
         for j in 0..nr {
+            if j > 0 && j % step == 0 {
+                poll.check()?;
+            }
             let col = &mut x[j * ldx..j * ldx + n];
             for i in 0..n {
                 let ri = &r[i * ldr..i * ldr + i + 1];
@@ -167,10 +181,10 @@ pub(crate) fn trsm_upper_t(kern: Kernel, r: &[f64], ldr: usize, n: usize, x: &mu
                 tail[0] = (tail[0] - dot(&ri[..i], head)) / ri[i];
             }
         }
-        return;
+        return Ok(());
     }
     let h = n / 2;
-    trsm_upper_t(kern, r, ldr, h, x, ldx, nr, tmp, scratch);
+    trsm_upper_t(kern, r, ldr, h, x, ldx, nr, tmp, scratch, poll)?;
     // X2 := X2 - R12' X1, R12 rows 0..h of columns h..n: its transpose and X1 copied
     let (rt, rest) = tmp.split_at_mut((n - h) * h);
     let (x1, rest) = rest.split_at_mut(h * nr);
@@ -184,9 +198,9 @@ pub(crate) fn trsm_upper_t(kern: Kernel, r: &[f64], ldr: usize, n: usize, x: &mu
     }
     let r12t = Mat::new(rt, n - h, h, n - h).expect("R12' copy");
     let x1m = Mat::new(x1, h, nr, h).expect("X1 copy");
-    let ok = kern.gemm_update(&r12t, &x1m, &mut x[h..], ldx, scratch);
+    let ok = kern.gemm_update_polled(&r12t, &x1m, &mut x[h..], ldx, scratch, poll)?;
     debug_assert!(ok);
-    trsm_upper_t(kern, &r[h + h * ldr..], ldr, n - h, &mut x[h..], ldx, nr, rest, scratch);
+    trsm_upper_t(kern, &r[h + h * ldr..], ldr, n - h, &mut x[h..], ldx, nr, rest, scratch, poll)
 }
 
 /// The workspace [`potrf`] needs for an n x n matrix; `None` on overflow. A GEMM scratch, then n * n: at each
@@ -206,6 +220,12 @@ pub fn potrs_work_len(n: usize, r: usize) -> Option<usize> {
 /// upper triangle (the strictly lower part is not meaningful afterwards). Returns the first column whose pivot
 /// is not positive (A is not positive definite; dpotrf's info > 0), or why it was refused.
 pub fn potrf(kern: Kernel, a: &mut [f64], n: usize, lda: usize, work: &mut [f64]) -> Result<Option<usize>, Refused> {
+    potrf_polled(kern, a, n, lda, work, Poll::NEVER).map(Stopped::never)
+}
+
+/// [`potrf`], asking `poll` at the module's poll points: `Ok(Err(Stopped))` when it says yes (A then
+/// unspecified); the same checks, refusals and bits otherwise.
+pub fn potrf_polled(kern: Kernel, a: &mut [f64], n: usize, lda: usize, work: &mut [f64], poll: Poll) -> Result<Result<Option<usize>, Stopped>, Refused> {
     match span(n, n, lda) {
         Some(need) if a.len() >= need => {}
         _ => return Err(Refused::Layout),
@@ -214,13 +234,20 @@ pub fn potrf(kern: Kernel, a: &mut [f64], n: usize, lda: usize, work: &mut [f64]
         Some(need) if work.len() >= need => {}
         _ => return Err(Refused::Work),
     }
-    Ok(potrf_rec(kern, a, lda, n, work))
+    Ok(potrf_rec(kern, a, lda, n, work, poll))
 }
 
 /// X = A^-1 B from [`potrf`]'s R of the n x n A: B (n x r, leading dimension `ldb`) is overwritten by X:
 /// R' Y = B, then R X = Y (dpotrs).
 #[allow(clippy::too_many_arguments)]
 pub fn potrs(kern: Kernel, rf: &[f64], n: usize, lda: usize, b: &mut [f64], r: usize, ldb: usize, work: &mut [f64]) -> Result<(), Refused> {
+    potrs_polled(kern, rf, n, lda, b, r, ldb, work, Poll::NEVER).map(Stopped::never)
+}
+
+/// [`potrs`], asking `poll` at the module's poll points: `Ok(Err(Stopped))` when it says yes (B then
+/// unspecified).
+#[allow(clippy::too_many_arguments)]
+pub fn potrs_polled(kern: Kernel, rf: &[f64], n: usize, lda: usize, b: &mut [f64], r: usize, ldb: usize, work: &mut [f64], poll: Poll) -> Result<Result<(), Stopped>, Refused> {
     match (span(n, n, lda), span(n, r, ldb)) {
         (Some(na), Some(nb)) if rf.len() >= na && b.len() >= nb => {}
         _ => return Err(Refused::Layout),
@@ -230,12 +257,10 @@ pub fn potrs(kern: Kernel, rf: &[f64], n: usize, lda: usize, b: &mut [f64], r: u
         _ => return Err(Refused::Work),
     }
     if n == 0 || r == 0 {
-        return Ok(());
+        return Ok(Ok(()));
     }
     let (scratch, tmp) = work.split_at_mut(scratch_len());
-    trsm_upper_t(kern, rf, lda, n, b, ldb, r, tmp, scratch);
-    trsm_upper(kern, rf, lda, n, b, ldb, r, tmp, scratch);
-    Ok(())
+    Ok(trsm_upper_t(kern, rf, lda, n, b, ldb, r, tmp, scratch, poll).and_then(|()| trsm_upper(kern, rf, lda, n, b, ldb, r, tmp, scratch, poll)))
 }
 
 #[cfg(test)]
@@ -424,7 +449,7 @@ pub(crate) mod tests {
                 let mut x = x0.clone();
                 let mut tmp = vec![0.0; n * n + n * nr];
                 let mut scratch = vec![0.0; scratch_len()];
-                trsm_upper_t(Kernel::Scalar, &r, n, n, &mut x, ldx, nr, &mut tmp, &mut scratch);
+                trsm_upper_t(Kernel::Scalar, &r, n, n, &mut x, ldx, nr, &mut tmp, &mut scratch, Poll::NEVER).unwrap();
                 let mut y = x0.clone();
                 for j in 0..nr {
                     for i in 0..n {
