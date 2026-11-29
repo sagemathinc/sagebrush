@@ -6716,7 +6716,7 @@
 "Combinations":{"kind":"class","since":15,"members":{"cardinality":{"kind":"function","since":15,"params":[{"default":false,"kind":"pos","name":"self","since":15}]},
 "list":{"kind":"function","since":15,"params":[{"default":false,"kind":"pos","name":"self","since":15}]}}},
 "ComplexField":{"kind":"function","since":1,"params":[{"default":true,"kind":"pos","name":"prec","since":1},{"default":true,"kind":"pos","name":"names","since":1}]},
-"ComplexNumber":{"kind":"function","since":76,"params":[{"default":false,"kind":"pos","name":"real","since":76},{"default":true,"kind":"pos","name":"imag","since":76},{"default":true,"kind":"pos","name":"min_prec","since":76}]},
+"ComplexNumber":{"kind":"function","since":76,"params":[{"default":false,"kind":"pos","name":"s_real","since":76},{"default":true,"kind":"pos","name":"s_imag","since":76},{"default":true,"kind":"pos","name":"pad","since":76},{"default":true,"kind":"pos","name":"min_prec","since":76}]},
 "Compositions":{"kind":"class","since":15,"members":{"cardinality":{"kind":"function","since":15,"params":[{"default":false,"kind":"pos","name":"self","since":15}]},
 "list":{"kind":"function","since":15,"params":[{"default":false,"kind":"pos","name":"self","since":15}]}}},
 "CuspForms":{"kind":"function","since":1,"params":[{"default":true,"kind":"pos","name":"group","since":1},{"default":true,"kind":"pos","name":"weight","since":1},{"default":true,"kind":"pos","name":"base_ring","since":1}]},

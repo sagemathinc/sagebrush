@@ -81,6 +81,53 @@ TypeError: unable to coerce to a ComplexNumber: <class 'str'>
 '1e' TypeError unable to coerce to a ComplexNumber: <class 'str'>
 '.' TypeError unable to coerce to a ComplexNumber: <class 'str'>
 'infinity' ValueError can only convert signed infinity to RR
+103 1
+53 1
+63 1
+200 1
+103 1
+144 0
+56 500003
+53 1
+53 1
+53 1
+156 993001
+'1 2' 12.0000000000000
+'1e 2' 100.000000000000
+' 1' 1.00000000000000
+'1 ' 1.00000000000000
+'\t1' 1.00000000000000
+'1\t' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'\n1' 1.00000000000000
+'1\n' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'\t1\n' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'1\t2' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'١' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'1٢' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'\xa01' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'Infinity' ValueError can only convert signed infinity to RR
+'INFINITY' ValueError can only convert signed infinity to RR
+'iNf' +infinity
+'+INFINITY' +infinity
+'+ inf' +infinity
+'- 1' -1.00000000000000
+'1 . 5' 1.50000000000000
+'_1' 1.00000000000000
+'1e+_2' 100.000000000000
+'nAn' NaN
+'@nan@' NaN
+'1@ 2' 100.000000000000
+'5.' 5.00000000000000
+'.e1' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'1e1.5' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'1,5' TypeError unable to coerce to a ComplexNumber: <class 'str'>
+'nan(abc)' NaN
+'NaN(12)' NaN
+'nan()' NaN
+'@nan@(1)' NaN
+'nan(a b)' NaN
+'-nan(x_1)' NaN
+'nan(' TypeError unable to coerce to a ComplexNumber: <class 'str'>
 TypeError: unable to coerce to a ComplexNumber: <class 'str'>
 TypeError: unable to coerce to a ComplexNumber: <class 'str'>
 TypeError: unable to coerce to a ComplexNumber: <class 'str'>

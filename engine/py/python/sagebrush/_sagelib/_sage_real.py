@@ -3783,33 +3783,35 @@ _REAL_TEXT = None
 
 
 def _complex_part(t, prec):
-    """A part of ComplexNumber, read as Sage reads it: the text of a real number (decimal digits with an optional
-    point and an exponent after e, E or @, underscores and surrounding blanks ignored; NaN; or a signed infinity, in
-    any case) rounded to prec bits; any other text is refused, in Sage's words."""
+    """A part of ComplexNumber, read as Sage reads it: spaces and underscores anywhere are dropped, other blanks only
+    at the start; then the text of a real number in ASCII digits, with an optional point and an exponent after e, E
+    or @; NaN (or @nan@, either followed by a parenthesized tag of letters, digits and underscores), or an infinity: inf in any case, signed or not, infinity in any case only signed (an
+    unsigned one is refused, as in Sage). It is rounded to prec bits; any other text is refused, in Sage's words."""
     global _REAL_TEXT
     if _REAL_TEXT is None:
         import re
-        _REAL_TEXT = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE@][+-]?\d+)?")
-    s = t.strip().replace("_", "")
+        _REAL_TEXT = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE@][+-]?[0-9]+)?")
+        globals()["_NAN_TEXT"] = re.compile(r"[+-]?(?:nan|@nan@)(?:\([0-9a-z_]*\))?")
+    s = t.replace(" ", "").replace("_", "").lstrip("\t\n\v\f\r")
     low = s.lower()
     R = RealField(prec)
-    if low in ("nan", "+nan", "-nan"):
+    if _NAN_TEXT.fullmatch(low):
         return R(float("nan"))
-    if s == "infinity":
+    if low == "infinity":
         raise ValueError("can only convert signed infinity to RR")
-    if low in ("inf", "+inf", "infinity", "+infinity", "-inf", "-infinity"):
+    if low in ("inf", "+inf", "+infinity", "-inf", "-infinity"):
         return R(float("-inf") if low.startswith("-") else float("inf"))
     if not _REAL_TEXT.fullmatch(s):
         raise TypeError("unable to coerce to a ComplexNumber: <class 'str'>")
     return R(s.replace("@", "e"))
 
 
-def ComplexNumber(real, imag=None, min_prec=53):
+def ComplexNumber(s_real, s_imag=None, pad=0, min_prec=53):
     """The complex number real + imag*I, as Sage's ComplexNumber, which the preparser makes of an imaginary literal
     (2j is ComplexNumber(0, '2')).  Each part is read through its text, as Sage reads it: a number through its
     printed form, so 0.1 is the decimal 0.1 at any precision, and QQ(1)/3, printed 1/3, is refused.  The precision
-    is min_prec bits, or more for a longer text: as many bits as its length in decimal digits holds,
-    floor(length * log2(10)).
+    is as many bits as the longest part's text holds as decimal digits, floor(length * log2(10)), plus pad, and at
+    least min_prec.
 
     EXAMPLES::
 
@@ -3855,10 +3857,12 @@ def ComplexNumber(real, imag=None, min_prec=53):
         (True, 53)
         sage: [ComplexNumber(0, t).imag() for t in ['NAN', '+Infinity', '1@2', ' 1.5 ', '1e1_0']]
         [NaN, +infinity, 100.000000000000, 1.50000000000000, 1.00000000000000e10]
+        sage: ComplexNumber(1, 2, 100).prec(), ComplexNumber(1, 2, pad=60).prec(), ComplexNumber(s_real=1, s_imag=2, pad=100, min_prec=200).prec()
+        (103, 63, 200)
     """
-    texts = [x if isinstance(x, str) else str(x) for x in ((real,) if imag is None else (real, imag))]
+    texts = [x if isinstance(x, str) else str(x) for x in ((s_real,) if s_imag is None else (s_real, s_imag))]
     # (a text of n characters: the largest b with 2^b <= 10^n, exactly)
-    prec = max([int(min_prec)] + [(10 ** len(t)).bit_length() - 1 for t in texts])
+    prec = max(int(min_prec), max((10 ** len(t)).bit_length() - 1 for t in texts) + int(pad))
     parts = [_complex_part(t, prec) for t in texts]
     return ComplexField(prec)(*parts)
 

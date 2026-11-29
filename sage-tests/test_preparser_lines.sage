@@ -81,6 +81,15 @@ for t in ['1e1_0', 'NAN', 'nan', 'Inf', '+Infinity', '-Infinity', '+infinity', '
         print(repr(t), ComplexNumber(0, t).imag(), ComplexNumber(0, t, min_prec=100).imag())
     except (TypeError, ValueError) as e:
         print(repr(t), type(e).__name__, e)
+for args, kw in [((1, 2, 100), {}), ((1, 2), {'pad': 10}), ((1, 2), {'pad': 60}), ((1, 2), {'pad': 100, 'min_prec': 200}), ((1, 2), {'pad': 100, 'min_prec': 50}),
+                 ((0, '1.' + '0'*40), {'pad': 5}), ((RR(1.5), 0), {'pad': 3}), ((1, 2), {'pad': -10}), ((1,), {'pad': 7}), ((), {'s_real': 1, 's_imag': 2}), ((0.1, 0), {'pad': 100})]:
+    z = ComplexNumber(*args, **kw); print(z.prec(), z.real().exact_rational() % 1000003)
+for t in ['1 2', '1e 2', ' 1', '1 ', '\t1', '1\t', '\n1', '1\n', '\t1\n', '1\t2', '\u0661', '1\u0662', '\u00a01', 'Infinity', 'INFINITY', 'iNf', '+INFINITY', '+ inf', '- 1', '1 . 5', '_1', '1e+_2',
+          'nAn', '@nan@', '1@ 2', '5.', '.e1', '1e1.5', '1,5', 'nan(abc)', 'NaN(12)', 'nan()', '@nan@(1)', 'nan(a b)', '-nan(x_1)', 'nan(']:
+    try:
+        print(repr(t), ComplexNumber(0, t).imag())
+    except (TypeError, ValueError) as e:
+        print(repr(t), type(e).__name__, e)
 for parts in [(CC(1, 2),), (complex(1, 2),), (True, False), (None,)]:
     try:
         print(ComplexNumber(*parts))
