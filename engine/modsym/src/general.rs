@@ -37,7 +37,7 @@ const CONV: i64 = -1;
 pub struct Character {
     pub n: u64,
     pub order: u64,
-    exps: Vec<u32>,
+    pub(crate) exps: Vec<u32>,
 }
 
 impl Character {
@@ -49,16 +49,7 @@ impl Character {
     /// From exponents: eps(m) = zeta_order^exps[m]; checks that it is a
     /// character (multiplicative, supported exactly on the units).
     pub fn from_exponents(n: u64, order: u64, exps: Vec<u32>) -> Result<Self, String> {
-        if exps.len() as u64 != n || order == 0 {
-            return Err("need one exponent per residue mod N".into());
-        }
-        for a in 0..n {
-            crate::dirichlet::poll(a);
-            let unit = gcd(a, n) == 1 || n == 1;
-            if unit != (exps[a as usize] != u32::MAX) {
-                return Err(format!("eps({}) must be defined exactly on units", a));
-            }
-        }
+        Self::defined_on_units(n, order, &exps)?;
         for a in 0..n {
             // (a row is n steps: each one asks a WebAssembly host for Stop)
             {
@@ -75,11 +66,40 @@ impl Character {
                 }
             }
         }
-        // exponents reduced mod the order: [_, 2, 2, ...] with order 2 is the
-        // trivial character, which minimal() and is_trivial() must see (the
-        // second review's R2-MOD-F4: it got cusp dimension 0 at level 11)
+        Ok(Self::reduced(n, order, exps))
+    }
+
+    /// A character the engine built from a valid one, so multiplicative by
+    /// construction (a group's values, a restriction, a generator closure
+    /// whose every edge was checked): [`from_exponents`]' checks without its
+    /// N^2 pairwise one, which made a dimension at level 50021 take 13 s.
+    ///
+    /// [`from_exponents`]: Character::from_exponents
+    pub(crate) fn from_valid_exponents(n: u64, order: u64, exps: Vec<u32>) -> Result<Self, String> {
+        Self::defined_on_units(n, order, &exps)?;
+        Ok(Self::reduced(n, order, exps))
+    }
+
+    fn defined_on_units(n: u64, order: u64, exps: &[u32]) -> Result<(), String> {
+        if exps.len() as u64 != n || order == 0 {
+            return Err("need one exponent per residue mod N".into());
+        }
+        for a in 0..n {
+            crate::dirichlet::poll(a);
+            let unit = gcd(a, n) == 1 || n == 1;
+            if unit != (exps[a as usize] != u32::MAX) {
+                return Err(format!("eps({}) must be defined exactly on units", a));
+            }
+        }
+        Ok(())
+    }
+
+    // exponents reduced mod the order: [_, 2, 2, ...] with order 2 is the
+    // trivial character, which minimal() and is_trivial() must see (the
+    // second review's R2-MOD-F4: it got cusp dimension 0 at level 11)
+    fn reduced(n: u64, order: u64, exps: Vec<u32>) -> Self {
         let exps = exps.into_iter().map(|e| if e == u32::MAX { e } else { (e as u64 % order) as u32 }).collect();
-        Ok(Character { n, order, exps })
+        Character { n, order, exps }
     }
 
     pub fn exponent(&self, m: i64) -> Option<u32> {

@@ -169,7 +169,8 @@ fn num_divisors(n: u64) -> usize {
 /// The rational old systems at level N: (a_p list, multiplicity d(N/M)).
 fn old_systems(n: u64, max_split: usize) -> Result<Vec<(std::sync::Arc<Vec<Vec<(u64, i64)>>>, usize)>, String> {
     let mut out = vec![];
-    for m in (11..n).filter(|m| n % m == 0) {
+    // (the divisors from n's factorization, not a scan of 11..n, EN11d S1)
+    for m in crate::dims::divisors(n).into_iter().filter(|&m| m >= 11 && m < n) {
         let forms = cached_forms(m, max_split)?;
         if !forms.is_empty() {
             out.push((forms, num_divisors(n / m)));
