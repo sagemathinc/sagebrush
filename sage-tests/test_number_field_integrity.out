@@ -26,3 +26,17 @@ x 3*x + 1/2 5
 ValueError No prime of degree 2 above Fractional ideal (3)
 TypeError no conversion of this rational to integer
 Fractional ideal (2, b + 1)
+[7, 7, 3] 7 [7, 7, 3]
+[(5, 1), (31, 1), (31, 1), (31, 1), (5, 2)] [(2, 1), (3, 1), (3, 1), (7, 1), (7, 1)]
+1/2 -1/2 1/2
+TypeError unable to convert (1/2, 3) to Cyclotomic Field of order 3 and degree 2
+TypeError unable to convert (1, 0) to Cyclotomic Field of order 3 and degree 2
+[True, True, True, True, True, False] [False, True, True] True
+True False True True Fractional ideal (2)
+TypeError unsupported operand parent(s) for ^: 'Monoid of ideals of Number Field in a with defining polynomial x^2 - 2' and 'Monoid of ideals of Number Field in a with defining polynomial x^2 - 2'
+TypeError no common canonical parent for objects with parents: 'Number Field in a with defining polynomial x^2 - 2' and 'Real Field with 53 bits of precision'
+NotImplementedError non-integral exponents not supported
+TypeError no common canonical parent for objects with parents: 'Number Field in a with defining polynomial x^2 - 2' and 'Real Field with 53 bits of precision'
+Cyclotomic Field of order 3 and degree 2 Cyclotomic Field of order 3 and degree 2 2 3
+TypeError unable to convert '3.0' to an integer
+TypeError unable to convert '1/1' to an integer

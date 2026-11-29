@@ -8834,6 +8834,11 @@
   "owner": "number fields (@sagebrush-sage2)",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
  },
+ "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"a non-integral power of an element of an embedded number field (a symbolic value) is not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Sage's symbolic value of a non-integral power through the field's embedding is not implemented; refused explicitly"
+ },
  "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
   "class": "none",
   "owner": "number fields",

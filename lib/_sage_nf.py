@@ -151,6 +151,17 @@ def _monic_model(c):
 
 
 
+def _integer_literal(x):
+    """Text as Sage's Integer reads it (an integer literal: '21', ' 3'); any
+    other text ('3.0', '1/1') is refused.  Anything else is returned."""
+    if isinstance(x, str):
+        try:
+            return int(x)
+        except ValueError:
+            raise TypeError("unable to convert %r to an integer" % (x,))
+    return x
+
+
 def _exact_int(x, what):
     """Convert exactly: refuse fractional coefficients and exponents."""
     q = _F(x)
@@ -271,9 +282,16 @@ class NumberField_absolute:
         if isinstance(x, tuple) and getattr(self, "_cyclotomic_order", None) is not None:
             # (a cyclotomic field reads a tuple as QQ does, (num, den): Sage's
             # CyclotomicField(3)((1, 2)) is 1/2, B100-3)
-            if len(x) != 2:
+            # (two integers, the second nonzero: (1/2, 3) and (1, 0) are refused)
+            ok = len(x) == 2
+            if ok:
+                try:
+                    num, den = (_F(v) for v in x)
+                except (TypeError, ValueError, OverflowError):
+                    ok = False
+            if not ok or num.denominator != 1 or den.denominator != 1 or den == 0:
                 raise TypeError("unable to convert %r to %s" % (x, self))
-            return self(_sa().QQ(x[0]) / _sa().QQ(x[1]))
+            return self(_sa().QQ(num) / _sa().QQ(den))
         if isinstance(x, (list, tuple)):
             c = self._from_user([_F(a) for a in x])
             c += [_F(0)] * (self._n - len(c))
@@ -325,7 +343,19 @@ class NumberField_absolute:
         # as in Sage: ZZ(1) in K, B100-7; not a real, a polynomial or text)
         if isinstance(x, NumberFieldElement):
             return x._K is self
-        return isinstance(x, (int, _F))
+        if isinstance(x, (int, _F)):
+            return True
+        from _sage_poly import Polynomial
+        if isinstance(x, Polynomial):
+            # (a constant polynomial over QQ, as Sage's K(x) == x)
+            c = x.list()
+            return len(c) <= 1 and all(isinstance(v, (int, _F)) for v in c)
+        if isinstance(x, float) or callable(getattr(x, "prec", None)):
+            # (a finite real, in a field with an embedding, where K(x) == x;
+            # NumberField(f) without one compares no reals)
+            embedded = getattr(self, "_emb", None) is not None or getattr(self, "_cyclotomic_order", None) is not None
+            return embedded and x == x and x not in (float("inf"), float("-inf"))
+        return False
 
     def _latex_(self):
         """LaTeX, as Sage writes it.
@@ -875,18 +905,21 @@ class NumberField_absolute:
         # in increasing order, as Sage's: primes_above(4) is the prime above
         # 2, B100-26; the degree an integer, B100-27)
         if degree is not None:
+            degree = _integer_literal(degree)
             d = _F(degree)
             if d.denominator != 1:
                 raise TypeError("no conversion of this rational to integer")
             degree = int(d)
-        q0 = _F(p)
+        q0 = _F(_integer_literal(p))
         if q0 == 0:
             raise ArithmeticError("the zero ideal has no prime factors")
         ells = sorted({l for m in (abs(q0.numerator), q0.denominator) if m > 1 for l, _ in _sa().factor(m)})
         out = []
         for l in ells:
             out += self._primes_above_prime(int(l), degree)
-        return out
+        # (by residue degree, then by p, as Sage lists them: above 21 in
+        # QQ(sqrt 2) the primes above 7 come before the inert 3)
+        return sorted(out, key=lambda P: (P._f, P._p))
 
     def _primes_above_prime(self, p, degree):
         def pi(q):
@@ -1236,9 +1269,17 @@ class NumberFieldElement:
         if isinstance(e, str):
             raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self._K, _sa().parent(e)))
         if isinstance(e, float) or callable(getattr(e, "prec", None)):
-            raise NotImplementedError("non-integral exponents not supported")
+            # (an integral real is "not supported", a non-integral one has no
+            # common parent, as Sage answers)
+            if e == e and e not in (float("inf"), float("-inf")) and e == int(e):
+                raise NotImplementedError("non-integral exponents not supported")
+            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self._K, _sa().parent(e)))
         q = _F(e) if not isinstance(e, int) else None
         if q is not None and q.denominator != 1:
+            if getattr(self._K, "_emb", None) is not None or getattr(self._K, "_cyclotomic_order", None) is not None:
+                # (Sage gives the symbolic value through the embedding, e.g.
+                # sqrt(I); not available here yet)
+                raise NotImplementedError("a non-integral power of an element of an embedded number field (a symbolic value) is not available in Sagebrush yet")
             raise TypeError("an embedding into RR or CC must be specified")
         e = _exact_int(e, "an exponent")
         if e < 0:
@@ -1757,6 +1798,17 @@ class PrimeIdeal:
     def _key(self):
         return (self._p, self._e, self._f, tuple(self._pi._c))
 
+    def factor(self):
+        """The factorization: the prime itself.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^2 + 5, 'a').prime_above(3).factor()
+            Fractional ideal (3, a + 1)
+        """
+        return IdealFactorization([(self, 1)])
+
     def __pow__(self, e):
         """P^e, an ideal (it was a factorization list, B100-8): (1) for e = 0;
         the rational ideal (p^k) when P is the only prime above p and e = k
@@ -1769,11 +1821,11 @@ class PrimeIdeal:
             sage: P^2, P^2 == K.ideal(2), P^0, (P^3).norm()
             (Fractional ideal (2), True, Fractional ideal (1), 8)
         """
-        if isinstance(e, bool) or not isinstance(e, int):
-            q = _F(e) if isinstance(e, _F) else None
-            if q is None or q.denominator != 1:
-                raise TypeError("unsupported operand parent(s) for ^: 'Monoid of ideals of %s' and 'Monoid of ideals of %s'" % (self._K, self._K))
-            e = int(q)
+        # (a Python or Sage integer, True too; a rational, even 2/1, is
+        # refused, as in Sage)
+        if not isinstance(e, int):
+            raise TypeError("unsupported operand parent(s) for ^: 'Monoid of ideals of %s' and 'Monoid of ideals of %s'" % (self._K, self._K))
+        e = int(e)
         if e == 1:
             return self
         if e == 0:
@@ -1824,6 +1876,9 @@ class PrimeIdealPower:
 
     def factor(self):
         return IdealFactorization([(self._P, self._k)])
+
+    def is_prime(self):
+        return False
 
     def __pow__(self, e):
         if isinstance(e, bool) or not isinstance(e, int):
@@ -2182,6 +2237,7 @@ def CyclotomicField(n, name=None, names=None):
     # (an integer order: 5/2 is refused, not truncated, B100-11; 0 is Sage's
     # universal cyclotomic field, which is not available, where it was a
     # field of degree 1, B100-9)
+    n = _integer_literal(n)
     q = _F(n) if not isinstance(n, int) else _F(int(n))
     if q.denominator != 1:
         raise TypeError("no conversion of this rational to integer")

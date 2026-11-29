@@ -852,6 +852,7 @@ SHIM_NAMES = {
     'PolynomialSequence': '_sage_mpoly',
     'Polynomial_ff': '_sage_ff',
     'PrimeIdeal': '_sage_nf',
+    'PrimeIdealPower': '_sage_nf',
     'PrincipalIdeal': '_sage_frac',
     'QuotientElement': '_sage_frac',
     'QuotientRingElement': '_sage_mpoly',

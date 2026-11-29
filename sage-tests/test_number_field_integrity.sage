@@ -59,3 +59,23 @@ print(L.primes_above(3, degree=1), L.primes_above(3, degree=2), L.primes_above(2
 show(lambda: L.prime_above(3, degree=2))
 show(lambda: L.primes_above(2, degree=1/2))
 print(L.prime_above(6))
+
+# primes above a composite by residue degree, then p; cyclotomic tuples of
+# integers only; reals in embedded fields; constant polynomials; ideal
+# methods and exponents; exponent dispatch; integer literals as text
+print([P.smallest_integer() for P in K.primes_above(21)], K.prime_above(21).smallest_integer(), [P.smallest_integer() for P in K.primes_above(7/3)])
+M = NumberField(x^3 - 2, 'c')
+print([(P.smallest_integer(), P.residue_class_degree()) for P in M.primes_above(5 * 31)], [(P.smallest_integer(), P.residue_class_degree()) for P in L.primes_above(42)])
+print(C((2, 4)), C((-3, 6)), C((1.0, 2)))
+for v in [(1/2, 3), (1, 0)]:
+    show(lambda: C(v))
+R.<w> = QQ[]
+print([v in C for v in [0.5, 0.1, RR(2).sqrt(), R(1), R(3), w]], [v in K for v in [0.5, R(1), R(1/2)]], 0.5 in QuadraticField(2))
+print((P^1).factor() == P.factor(), (Q^2).is_prime(), Q.is_prime(), P^True == P, P^int(2))
+show(lambda: P^(2/1))
+show(lambda: a^RR(0.5))
+show(lambda: a^RR(2))
+show(lambda: a^2.5)
+print(CyclotomicField('3'), CyclotomicField(' 3'), len(K.primes_above(21, degree='1')), len(K.primes_above('21')))
+show(lambda: CyclotomicField('3.0'))
+show(lambda: K.primes_above(21, degree='1/1'))
