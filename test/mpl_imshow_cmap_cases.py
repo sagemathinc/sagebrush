@@ -35,7 +35,11 @@ for label, m in maps:
     fig, ax = plt.subplots()
     ax.imshow(A, cmap=m)
     print(label, pixels(fig))
-# (infinities: +inf the last color, -inf the first, as matplotlib's over and under)
+# (infinities: masked by imshow as NaN is, the "bad" color, transparent; with a named map too; the color limits from
+# the finite values)
 fig, ax = plt.subplots()
 ax.imshow(B, cmap=ListedColormap(["red", (0, 1, 0, 0.5), "blue"]), vmin=0.0, vmax=1.0)
 print("infinities", pixels(fig))
+fig, ax = plt.subplots()
+ax.imshow(B, cmap="viridis")
+print("infinities viridis", pixels(fig))
