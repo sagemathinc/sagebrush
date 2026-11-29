@@ -91,6 +91,14 @@ try {
       return pr;
     }
     if (args[0] === "api" && /^repos\/o\/r\/pulls\?state=open&base=master&head=o:pins\/auto/.test(args[1])) return hub.prs;
+    if (args[0] === "api" && /^repos\/o\/r\/pulls\/\d+\/files\?per_page=100$/.test(args[1])) {
+      // (the pull request's files: its head's diff from its merge base with master, as GitHub lists them; or a list a
+      // row sets, for shapes a local diff can't produce, such as GitHub's one-entry rename)
+      if (hub.files) return hub.files;
+      const head = hub.prs[0].head.sha, R = gitIn(remote);
+      const base = R("merge-base", "master", head);
+      return R("diff", "--name-status", "--no-renames", base, head).split("\n").filter(Boolean).map((l) => ({ filename: l.split("\t")[1], status: l[0] === "M" ? "modified" : l[0] === "A" ? "added" : "removed" }));
+    }
     throw new Error("unexpected gh call " + JSON.stringify(args));
   };
   const mutations = () => hub.calls.filter((a) => a[1] === "graphql" && !a.some((x) => /^query=query/.test(x))).map((a) => /(dequeuePullRequest|disablePullRequestAutoMerge|enablePullRequestAutoMerge)/.exec(a.join(" "))[1]);
@@ -118,7 +126,7 @@ try {
   const rerun = { ...run, GITHUB_RUN_ID: "46" };
   const again = pinCommit(artifact(rerun), { root: repo, env: rerun, gh });
   ok(git("rev-parse", "HEAD") !== pin, "(the re-run's pin commit is another commit with the same pins)");
-  ok(again.action === "current" && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === pin && hub.calls.filter((a) => a[1] !== "graphql" && a[1] !== "-X").length === 1 && mutations().length === 0, "the same pins already in the open pull request: nothing pushed, nothing queued again");
+  ok(again.action === "current" && gitIn(remote)("rev-parse", "refs/heads/pins/auto") === pin && hub.calls.filter((a) => a[1] !== "graphql" && a[1] !== "-X").length === 2 && mutations().length === 0, "the same pins already in the open pull request: nothing pushed, nothing queued again (two reads: the list, the pull request's files)");
 
   // the same pins in the pull request's head, but with another file too (a writer's push to pins/auto): not reused,
   // replaced by this run's pins-only commit (SEC N1)
@@ -139,6 +147,47 @@ try {
     const now = gitIn(remote)("rev-parse", "refs/heads/pins/auto");
     ok(w.action === "queued" && now === git("rev-parse", "HEAD") && gitIn(remote)("diff", "--name-only", `${now}^`, now) === "wasm/pins.json" && hub.prs[0].queued === now, "the same pins with another file in the head: replaced by the pins-only pin commit, which is queued");
     ok(JSON.stringify(mutations()) === JSON.stringify(["dequeuePullRequest", "disablePullRequestAutoMerge", "enablePullRequestAutoMerge"]), "...through the force-update path, never queuing the writer's head");
+  }
+
+  // a writer's commit with another file, then a pins-only commit with these pins on top: head^..head is pins-only, but
+  // the pull request proposes more, so it is not reused (SEC N1b)
+  {
+    const other = join(dir, "writer2");
+    execFileSync("git", ["clone", "-q", "-b", "pins/auto", remote, other], { env: gitEnv });
+    const gw = gitIn(other);
+    const pinsNow = readFileSync(join(other, "wasm", "pins.json"), "utf8");
+    writeFileSync(join(other, "extra2.txt"), "not a pin\n");
+    gw("add", "-A");
+    gw("commit", "-qm", "X: another file");
+    writeFileSync(join(other, "wasm", "pins.json"), pinsNow.replace(/\n$/, "\n\n"));
+    gw("commit", "-qam", "Y: pins only");
+    writeFileSync(join(other, "wasm", "pins.json"), pinsNow);
+    gw("commit", "-qam", "Y': the same pins again, pins only");
+    gw("push", "-q", "origin", "HEAD:refs/heads/pins/auto");
+    hub.prs[0].head = { sha: gw("rev-parse", "HEAD") };
+    hub.prs[0].queued = null;
+    git("reset", "-q", "--hard", sha);
+    hub.calls = [];
+    const rerun3 = { ...run, GITHUB_RUN_ID: "48" };
+    const w = pinCommit(artifact(rerun3), { root: repo, env: rerun3, gh });
+    const now = gitIn(remote)("rev-parse", "refs/heads/pins/auto");
+    ok(w.action === "queued" && now === git("rev-parse", "HEAD") && hub.prs[0].queued === now && gitIn(remote)("diff", "--name-only", `${now}^`, now) === "wasm/pins.json", "a pins-only last commit over a writer's other commit: not reused, replaced by the pin commit, which is queued");
+  }
+
+  // GitHub's own list shapes: a rename into wasm/pins.json (one entry, status renamed: another file is gone), or one
+  // file that isn't the pins: neither is a pins-only pull request, so the pin commit replaces it
+  for (const [what, files] of [
+    ["a rename into wasm/pins.json", [{ filename: "wasm/pins.json", status: "renamed", previous_filename: "engine/lib.rs" }]],
+    ["one file that isn't the pins", [{ filename: "README", status: "modified" }]],
+  ]) {
+    git("reset", "-q", "--hard", sha);
+    hub.files = files;
+    hub.prs[0].queued = null;
+    hub.calls = [];
+    const rr = { ...run, GITHUB_RUN_ID: "49" };
+    const w = pinCommit(artifact(rr), { root: repo, env: rr, gh });
+    ok(w.action === "queued" && mutations().includes("dequeuePullRequest"), `the pull request's files ${what}: not reused, replaced by the pin commit`);
+    hub.files = null;
   }
 
   // a newer build (another source on master): dequeue, auto-merge off, force-update, the same pull request, queued anew

@@ -14,8 +14,9 @@
 //   - the pins don't record this source with other bytes (the build isn't reproducible: a person must look);
 //   - the commit changes exactly wasm/pins.json, and its parent is this run's commit.
 // Then, on the one branch the pin uses (PIN_BRANCH, written only by the pins App) and at most one pull request from it:
-//   - the open pin pull request already has this commit's pins, in a head that changes exactly wasm/pins.json: nothing to
-//     do (or, if it isn't queued, queued as that head); a head with anything more is replaced as an older pin is;
+//   - the open pin pull request already has this commit's pins and proposes exactly wasm/pins.json (its file list):
+//     nothing to do (or, if it isn't queued, queued as that head); one proposing anything more is replaced as an older
+//     pin is;
 //   - otherwise, in this order: an older pin's entry is dequeued (a refusal because it is already in a group is fine:
 //     the next step drops it from the queue anyway), its auto-merge is turned off, the branch is force-updated to this
 //     pin commit and read back, the pull request opened (or its text updated), and auto-merge turned on with
@@ -87,18 +88,13 @@ export function pinCommit(dir, { root = ROOT, env = process.env, git = realGit(r
   if (pr !== null) {
     const head = pr.head?.sha;
     if (!/^[0-9a-f]{40}$/.test(head ?? "")) throw new Error("wasm-pin-commit: the pin pull request's head can't be read");
-    // (--depth=2 only in a shallow checkout, as CI's is: the head and its parent, for the pins-only check below; in a
-    // full one a depth would make the repository shallow)
-    git(["fetch", "-q", ...(git(["rev-parse", "--is-shallow-repository"]) === "true" ? ["--depth=2"] : []), "origin", head]);
-    // (these pins already, in a head that changes exactly wasm/pins.json: anything else there, a writer's push to the
-    // branch, is replaced by this pin commit below, never queued as the pin)
-    const pinsOnly = (() => {
-      try {
-        return git(["diff", "--name-only", `${head}^`, head]) === "wasm/pins.json";
-      } catch {
-        return false;
-      }
-    })();
+    // (--depth=1 only in a shallow checkout, as CI's is: in a full one it would make the repository shallow)
+    git(["fetch", "-q", ...(git(["rev-parse", "--is-shallow-repository"]) === "true" ? ["--depth=1"] : []), "origin", head]);
+    // (these pins already, and what the pull request proposes, its whole diff from its merge base as GitHub lists it,
+    // is exactly wasm/pins.json: anything more there, a writer's push to the branch, even under a pins-only last
+    // commit, is replaced by this pin commit below, never queued as the pin)
+    const files = gh(["api", `repos/${repo}/pulls/${pr.number}/files?per_page=100`]);
+    const pinsOnly = Array.isArray(files) && files.length === 1 && files[0]?.filename === "wasm/pins.json" && files[0]?.status === "modified";
     if (pinsOnly && git(["rev-parse", `${head}:wasm/pins.json`]) === pinsBlob) {
       // (these pins already: queued, or waiting for their checks with auto-merge on; else queued now, as that head,
       // so a run whose queueing failed is completed by the next one)
