@@ -78,3 +78,21 @@ complex(real = 8.98846567431158e+307, imaginary = -2.599297264125198)^complex(re
 options(digits = 17); complex(real = 1.9870187910273671, imaginary = 0.06407302392699935)^complex(real = -0.10481695784255862, imaginary = 0.8847815506160259)
 #-- cx-pow-libm-default-digits
 complex(real = 1.9870187910273671, imaginary = 0.06407302392699935)^complex(real = -0.10481695784255862, imaginary = 0.8847815506160259)
+#-- cx-pow-zero-missing
+complex(real = 0, imaginary = 0)^NA; complex(real = 0, imaginary = 0)^NaN; complex(real = 0, imaginary = -0)^NaN; 0i^complex(real = 1, imaginary = NaN); is.na(complex(real = 0, imaginary = 0)^NA)
+#-- cx-pow-one
+complex(real = Inf, imaginary = 0)^1; Im(complex(real = NA, imaginary = 1)^1); Im(complex(real = NaN, imaginary = 1)^1); sprintf("%.17g", Im(complex(real = 1e-300, imaginary = -0)^1))
+#-- cx-pow-whole-from-one
+sprintf("%.17g", Im((-1+0i)^2)); (2+0i)^1024; complex(real = Inf, imaginary = 0)^2; is.na(complex(real = NA, imaginary = 1)^2); complex(real = 1.7976931348623157e308, imaginary = 1e-310)^2
+#-- cx-pow-na-general
+complex(real = NA, imaginary = Inf)^complex(real = 1, imaginary = NaN); complex(real = NA, imaginary = 1)^0.5; is.nan((2+1i)^NA_complex_)
+#-- cx-na-nan-order
+is.nan(complex(real = NA, imaginary = -1) * complex(real = 1e300, imaginary = NaN)); is.nan(complex(real = NaN, imaginary = NA) / complex(real = 1, imaginary = 2)); Im(complex(real = -1, imaginary = NaN) + complex(real = 2, imaginary = NA)); Re(complex(real = NaN, imaginary = 1) + complex(real = NA, imaginary = 2)); Re(complex(real = NA, imaginary = 1) + complex(real = NaN, imaginary = 2)); is.nan(Re(complex(real = NA, imaginary = 1) - complex(real = NaN, imaginary = 1)))
+#-- cx-na-nan-divide
+is.nan(c(Re(1 / complex(real = NA, imaginary = 0)), Im(1 / complex(real = NA, imaginary = 0)), Re(1 / complex(real = 0, imaginary = NA)), Im(1 / complex(real = 0, imaginary = NA))))
+#-- cx-sum-arguments
+sum(complex(real = NA, imaginary = 1), complex(real = NaN, imaginary = 1)); sum(complex(real = NaN, imaginary = 1), complex(real = NA, imaginary = 1)); sum(c(complex(real = NA, imaginary = 1), complex(real = NaN, imaginary = 1))); sum(c(complex(real = NaN, imaginary = 1), complex(real = NA, imaginary = 1)))
+#-- cx-sum-mixed
+sum(1i, NA, complex(real = NaN, imaginary = 0)); Re(sum(1i, NA_real_)); Re(sum(1i, NA_real_, complex(real = NaN, imaginary = 0))); sum(1i, NA_integer_); Re(sum(complex(real = NaN, imaginary = 0), NA_real_)); Re(sum(c(1, NA), 1i)); Re(sum(NaN, NA_real_, 1i)); Re(sum(NA_real_, NaN, 1i)); sum(complex(real = c(NA, 1), imaginary = 1), na.rm = TRUE)
+#-- cx-mean-missing
+mean(complex(real = c(NA, NaN), imaginary = 1)); mean(c(1i, NA)); is.nan(Re(mean(complex(real = c(NaN, NA), imaginary = 1))))

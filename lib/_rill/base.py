@@ -27,7 +27,7 @@ from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
                      unique, which, which_max, which_min)
 from .eval import NotSupported, RError
-from .values import NULL, Lang, RList, RVector, cplx_na, na_part, sym
+from .values import NULL, Lang, RList, RVector, cplx_na, cplx_of, cplx_parts, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -91,7 +91,7 @@ def coerce_elt(e, frm, to):
     if e is None:
         # (a missing number is complex NA with imaginary part 0, R 4.5.3: c(NA, 1i) shows complex(real=NA,
         # imaginary=0) under dput)
-        return complex(na_part(), 0.0) if to == "complex" and frm in ("logical", "integer", "double") else None
+        return cplx_of(None, 0.0) if to == "complex" and frm in ("logical", "integer", "double") else None
     if frm == to:
         return e
     if to == "character":
@@ -403,7 +403,9 @@ def unary(sess, call, op, x):
     with mem.reserve(len(x.data), rtype, (len(x.data), rtype)):
         data = coerce(x, rtype)
         if op == "-":
-            data = [None if e is None else -e for e in data]
+            neg = lambda p: None if p is None else -p
+            # (a complex part that is NA stays NA: -complex(real = NA, imaginary = 2) is NA-2i)
+            data = [None if e is None else cplx_of(*map(neg, cplx_parts(e))) if cplx_na(e) else -e for e in data]
         return RVector(rtype, list(data), _result_attrs(len(x.data), x))
 
 

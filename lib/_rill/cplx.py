@@ -1,26 +1,29 @@
 """Complex arithmetic (design/rill.md §4), loaded by base.arith at the first complex operand: R 4.5.3's
 multiplication, division and power, fitted black-box (rill-tests/arith/test_4.R), and Re() and Im().
 
-Each operation works on the parts as doubles, so that a part holding R's NA (values.na_part) stays NA as R's does.
-* is C's complex multiplication in its Annex G form; / is Smith's method with Baudin and Smith's form where the
-ratio underflows, and Annex G's recovery of infinities; ^ is a whole power by repeated multiplication, else C's
-cpow, exp(w log z), with C's complex log and exp.
+Each operation works on the parts as doubles, a missing part (R's NA) as None.  Where a step's result is NaN or NA,
+it is the first such operand's, sign included, as R's arithmetic gives on x86-64 (_nan): that is decided here, not
+left to the runtime's floating point, whose NaN payloads aren't kept in every state.  * is C's complex
+multiplication in its Annex G form; / is Smith's method with Baudin and Smith's form where the ratio underflows,
+and Annex G's recovery of infinities; ^ is a whole power by repeated multiplication, else C's cpow, exp(w log z),
+with C's complex log and exp.
 """
 
 import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import RVector, cplx_of, cplx_parts, is_na_part
+from .values import RVector, cplx_of, cplx_parts
 
 
 def op(name, a, b):
     """The complex result of a NAME b for elements a and b (None: NA_complex_)."""
     (ar, ai), (br, bi) = cplx_parts(a), cplx_parts(b)
     if name == "+":
-        return cplx_of(ar + br, ai + bi)
+        # (of two missing parts, the second operand's: R 4.5.3, Im((-1+NaNi) + (2+NAi)) is NA)
+        return cplx_of(_a(ar, br, 1), _a(ai, bi, 1))
     if name == "-":
-        return cplx_of(ar - br, ai - bi)
+        return cplx_of(_s(ar, br), _s(ai, bi))
     if name == "*":
         return cplx_of(*_cmul(ar, ai, br, bi))
     if name == "/":
@@ -36,28 +39,81 @@ def _q(n, m):
         return math.nan if n == 0 or n != n else math.copysign(math.inf, n) * math.copysign(1.0, m)
 
 
+def _nan(x, y, w):
+    """What a step on x and y gives where it gives NaN: of an NA (None) or NaN operand, x's, or y's first when w
+    (the operand order R's compiled step has, fitted: an x86-64 instruction keeps its first NaN operand), sign
+    included (C's copysign reads it); else a new NaN, which x86-64 makes negative."""
+    for v in ((y, x) if w else (x, y)):
+        if v is None or v != v:
+            return v
+    return -math.nan
+
+
+def _a(x, y, w=0):
+    if x is None or y is None:
+        return _nan(x, y, w)
+    r = x + y
+    return r if r == r else _nan(x, y, w)
+
+
+def _s(x, y, w=0):
+    if x is None or y is None:
+        return _nan(x, y, w)
+    r = x - y
+    return r if r == r else _nan(x, y, w)
+
+
+def _m(x, y, w=0):
+    if x is None or y is None:
+        return _nan(x, y, w)
+    r = x * y
+    return r if r == r else _nan(x, y, w)
+
+
+def _d(x, y, w=0):
+    if x is None or y is None:
+        return _nan(x, y, w)
+    r = _q(x, y)
+    return r if r == r else _nan(x, y, w)
+
+
+def _v(x):
+    """A part as a double for a test: NA as NaN."""
+    return math.nan if x is None else x
+
+
+def _isnan(x):
+    return x is None or x != x
+
+
 def _unit(x):
     """C's copysign(isinf(x) ? 1 : 0, x): an infinite part as a signed 1, any other as a signed 0."""
+    x = _v(x)
     return math.copysign(1.0 if math.isinf(x) else 0.0, x)
+
+
+def _zero_nan(x):
+    """Annex G's copysign(0, x) for a NaN part (NA as +0), else x."""
+    return math.copysign(0.0, _v(x)) if _isnan(x) else x
 
 
 def _cmul(a, b, c, d):
     """(a+bi)(c+di) as C's Annex G multiplication: the plain products, then, where both parts are NaN, the infinite
     operands recovered from them (Inf * (NA+1i) is NaN+Infi)."""
-    ac, bd, ad, bc = a * c, b * d, a * d, b * c
-    x, y = ac - bd, ad + bc
-    if x != x and y != y:
+    # (the operand order of each step, fitted to R 4.5.3's NA and NaN parts)
+    ac, bd, ad, bc = _m(a, c, 1), _m(b, d, 1), _m(a, d, 0), _m(b, c, 1)
+    x, y = _s(ac, bd, 0), _a(ad, bc, 1)
+    if _isnan(x) and _isnan(y):
+        inf = lambda p: p is not None and math.isinf(p)
         again = False
-        if math.isinf(a) or math.isinf(b):
-            a, b = _unit(a), _unit(b)
-            c, d = (math.copysign(0.0, c) if c != c else c), (math.copysign(0.0, d) if d != d else d)
+        if inf(a) or inf(b):
+            a, b, c, d = _unit(a), _unit(b), _zero_nan(c), _zero_nan(d)
             again = True
-        if math.isinf(c) or math.isinf(d):
-            c, d = _unit(c), _unit(d)
-            a, b = (math.copysign(0.0, a) if a != a else a), (math.copysign(0.0, b) if b != b else b)
+        if inf(c) or inf(d):
+            c, d, a, b = _unit(c), _unit(d), _zero_nan(a), _zero_nan(b)
             again = True
-        if not again and any(math.isinf(p) for p in (ac, bd, ad, bc)):
-            a, b, c, d = [math.copysign(0.0, p) if p != p else p for p in (a, b, c, d)]
+        if not again and any(inf(p) for p in (ac, bd, ad, bc)):
+            a, b, c, d = [_zero_nan(p) for p in (a, b, c, d)]
             again = True
         if again:
             x, y = math.inf * (a * c - b * d), math.inf * (a * d + b * c)
@@ -69,34 +125,38 @@ def _cdiv(a, b, c, d):
     form where the ratio underflows (a subnormal or zero ratio), the divisor halved near the top of the doubles,
     and C's Annex G recovery where both parts are NaN (1i / -0 is NaN-Infi, (2^1023+2^1023i) / itself is 1+0i)."""
     a0, b0, c0, d0 = a, b, c, d
-    if max(abs(c), abs(d)) >= _HALF_MAX:
-        a, b, c, d = a * 0.5, b * 0.5, c * 0.5, d * 0.5
-    if abs(d) <= abs(c):
-        r = _q(d, c)
-        den = c + d * r
-        if abs(r) >= _DBL_MIN:
-            x, y = _q(a + b * r, den), _q(b - a * r, den)
+    if max(abs(_v(c)), abs(_v(d))) >= _HALF_MAX:
+        a, b, c, d = _m(a, 0.5), _m(b, 0.5), _m(c, 0.5), _m(d, 0.5)
+    # (each step's operand order, the w of _nan, fitted to R 4.5.3's NA and NaN parts branch by branch; the
+    # branch by |c| < |d|, so a NaN part takes c's)
+    if not abs(_v(c)) < abs(_v(d)):
+        r = _d(d, c, 1)
+        den = _a(c, _m(d, r, 1), 1)
+        if abs(_v(r)) >= _DBL_MIN:
+            x, y = _d(_a(a, _m(b, r, 1), 1), den, 1), _d(_s(b, _m(a, r, 1), 0), den, 1)
         else:
-            x, y = _q(a + d * _q(b, c), den), _q(b - d * _q(a, c), den)
+            x, y = _d(_a(a, _m(d, _d(b, c, 0), 1), 1), den, 0), _d(_s(b, _m(d, _d(a, c, 0), 1), 0), den, 0)
     else:
-        r = _q(c, d)
-        den = c * r + d
-        if abs(r) >= _DBL_MIN:
-            x, y = _q(a * r + b, den), _q(b * r - a, den)
+        r = _d(c, d, 1)
+        den = _a(_m(c, r, 1), d, 1)
+        if abs(_v(r)) >= _DBL_MIN:
+            x, y = _d(_a(_m(a, r, 1), b, 0), den, 1), _d(_s(_m(b, r, 1), a, 0), den, 1)
         else:
-            x, y = _q(c * _q(a, d) + b, den), _q(c * _q(b, d) - a, den)
-    if x != x and y != y:
+            x, y = _d(_a(_m(c, _d(a, d, 1), 1), b, 0), den, 1), _d(_s(_m(c, _d(b, d, 1), 1), a, 0), den, 1)
+    if _isnan(x) and _isnan(y):
         a, b, c, d = a0, b0, c0, d0
-        if c == 0 and d == 0 and (a == a or b == b):
-            x, y = math.copysign(math.inf, c) * a, math.copysign(math.inf, c) * b
-        elif (math.isinf(a) or math.isinf(b)) and math.isfinite(c) and math.isfinite(d):
+        fin = lambda p: p is not None and math.isfinite(p)
+        inf = lambda p: p is not None and math.isinf(p)
+        if c == 0 and d == 0 and not (_isnan(a) and _isnan(b)):
+            x, y = _m(math.copysign(math.inf, c), a, 1), _m(math.copysign(math.inf, c), b, 1)
+        elif (inf(a) or inf(b)) and fin(c) and fin(d):
             a, b = _unit(a), _unit(b)
             x, y = math.inf * (a * c + b * d), math.inf * (b * c - a * d)
-        elif (math.isinf(c) or math.isinf(d)) and math.isfinite(a) and math.isfinite(b):
+        elif (inf(c) or inf(d)) and fin(a) and fin(b):
             c, d = _unit(c), _unit(d)
             x, y = 0.0 * (a * c + b * d), 0.0 * (b * c - a * d)
-    if any(p != 0 and abs(p) < _DBL_MIN for p in (a0, b0, c0, d0)) and \
-            any(p != p or abs(p) < _DBL_MIN for p in (x, y)):
+    sub = lambda p: p is not None and p != 0 and abs(p) < _DBL_MIN
+    if any(sub(p) for p in (a0, b0, c0, d0)) and any(_isnan(p) or abs(p) < _DBL_MIN for p in (x, y)):
         # (a subnormal part, and a quotient part that underflows to subnormal or 0, or is NaN: R rounds these in a
         # way the fit doesn't reach yet; its other quotients of subnormal parts agree but for the last digits)
         raise NotSupported("complex division with a subnormal part")
@@ -109,23 +169,34 @@ _HALF_MAX = 8.988465674311579e+307  # (the largest double / 2)
 
 def _cpow(a, b, c, d):
     """(a+bi)^(c+di) as R raises it: to the power 0, 1 even for NA; 0 to a power with an imaginary part NaN+NaNi,
-    else 0 or Inf+0i; a whole real power up to 65536 by repeated multiplication (a negative one its reciprocal);
-    otherwise C's cpow, exp((c+di) log(a+bi)) with C's complex log and exp (Inf^1i is NaN+NaNi)."""
+    to an NA or NaN power that part and 0, else 0 or Inf+0i; a whole real power up to 65536 by repeated
+    multiplication (a negative one its reciprocal); otherwise C's cpow, exp((c+di) log(a+bi)) with C's complex log
+    and exp, an NA part read as NaN (Inf^1i is NaN+NaNi)."""
     if c == 0 and d == 0:
         return 1.0, 0.0
     if a == 0 and b == 0:
         if d != 0:
             return math.nan, math.nan
+        if _isnan(c):
+            return c, 0.0  # (0^NA is NA+0i, 0^NaN NaN+0i)
         return (0.0, 0.0) if c > 0 else (math.inf, 0.0)
-    if d == 0 and math.isfinite(c) and c == int(c) and abs(c) <= 65536:
-        k, x, y, px, py = int(abs(c)), 1.0, 0.0, a, b
-        while k:
-            if k & 1:
-                x, y = _cmul(x, y, px, py)
-            k >>= 1
-            if k:
-                px, py = _cmul(px, py, px, py)
-        return _cdiv(1.0, 0.0, x, y) if c < 0 else (x, y)
+    if d == 0 and c is not None and math.isfinite(c) and c == int(c) and abs(c) <= 65536:
+        # (z^1 is z itself, its -0 and NA parts untouched; a higher power multiplies from 1 by the squares, so
+        # (-1+0i)^2 is 1+0i and (2+0i)^1024 Inf+NaNi)
+        k = int(abs(c))
+        if k == 1:
+            z = (a, b)
+        else:
+            z, px, py = (1.0, 0.0), a, b
+            while k:
+                if k & 1:
+                    z = _cmul(z[0], z[1], px, py)
+                k >>= 1
+                if k:
+                    px, py = _cmul(px, py, px, py)
+        return _cdiv(1.0, 0.0, z[0], z[1]) if c < 0 else z
+    # (C's cpow on a part that is NA reads it as NaN: (NA+Infi)^(1+NaNi) is Inf+NaNi)
+    a, b, c, d = _v(a), _v(b), _v(c), _v(d)
     lx, ly = _clog(a, b)
     return _cexp(*_cmul(c, d, lx, ly))
 
@@ -205,8 +276,7 @@ def _part(imag):
             if v.type == "complex":
                 data = []
                 for z in v.data:
-                    e = None if z is None else (z.imag if imag else z.real)
-                    data.append(None if e is None or is_na_part(e) else e)
+                    data.append(cplx_parts(z)[1 if imag else 0])
             elif imag:
                 data = [0.0] * len(v.data)
             else:

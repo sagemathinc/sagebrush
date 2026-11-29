@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector, cplx_na, is_na_part, na_part
+from .values import MISSING, NULL, RList, RVector, cplx_na, cplx_of, cplx_parts
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -209,7 +209,7 @@ def complex_(sess, call, args):
                 out.append(None)
             elif a is None or b is None:
                 # (one part missing is kept: R 4.5.3, Im(complex(real = NA, imaginary = 1)) is 1)
-                out.append(complex(na_part() if a is None else a, na_part() if b is None else b))
+                out.append(cplx_of(a, b))
             elif polar:
                 out.append(complex(a * math.cos(b), a * math.sin(b)))
             else:
@@ -404,7 +404,7 @@ def _na(e, t):
 def _nan(e, t):
     # (a complex part that is NA isn't NaN: R 4.5.3, is.nan(complex(real = NA, imaginary = 1)) is FALSE)
     return e is not None and ((t == "double" and e != e) or
-                              (t == "complex" and any(p != p and not is_na_part(p) for p in (e.real, e.imag))))
+                              (t == "complex" and any(p is not None and p != p for p in cplx_parts(e))))
 
 
 def _finite(e, t):

@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, Sym, RVector, cplx_na, is_na_part
+from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, Sym, RVector, cplx_na, cplx_parts
 
 
 class Options:
@@ -332,8 +332,8 @@ def deparse_constant(v):
             return "NA_complex_"
         if x.real != x.real or x.imag != x.imag:
             # (a part NA or NaN: R 4.5.3 writes complex(real=NA, imaginary=1), complex(real=1, imaginary=NaN))
-            part = lambda e: "NA" if is_na_part(e) else deparse_number(e)
-            return "complex(real=%s, imaginary=%s)" % (part(x.real), part(x.imag))
+            part = lambda e: "NA" if e is None else deparse_number(e)
+            return "complex(real=%s, imaginary=%s)" % tuple(part(e) for e in cplx_parts(x))
         im = x.imag
         sign = "-" if im < 0 else "+"
         return deparse_number(x.real) + sign + deparse_number(abs(im)) + "i"

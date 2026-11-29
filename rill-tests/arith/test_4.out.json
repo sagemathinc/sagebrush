@@ -233,6 +233,60 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 0.7440283+0.5140612i\n"
+  },
+  {
+   "id": "cx-pow-zero-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NaN+0i\n[1] NaN+0i\n[1] NaN+NaNi\n[1] TRUE\n"
+  },
+  {
+   "id": "cx-pow-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf+0i\n[1] 1\n[1] 1\n[1] \"-0\"\n"
+  },
+  {
+   "id": "cx-pow-whole-from-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0\"\n[1] Inf+NaNi\n[1] Inf+NaNi\n[1] TRUE\n[1] Inf+NaNi\n"
+  },
+  {
+   "id": "cx-pow-na-general",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf+NaNi\n[1] NaN+NaNi\n[1] TRUE\n"
+  },
+  {
+   "id": "cx-na-nan-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n[1] NA\n[1] NA\n[1] NaN\n[1] FALSE\n"
+  },
+  {
+   "id": "cx-na-nan-divide",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE  TRUE FALSE\n"
+  },
+  {
+   "id": "cx-sum-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN+2i\n[1] NA\n[1] NA\n[1] NaN+2i\n"
+  },
+  {
+   "id": "cx-sum-mixed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA\n[1] NaN\n[1] NA\n[1] NaN\n[1] NA\n[1] NaN\n[1] NA\n[1] 1+1i\n"
+  },
+  {
+   "id": "cx-mean-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA\n[1] TRUE\n"
   }
  ],
  "file": "rill-tests/arith/test_4.R",
