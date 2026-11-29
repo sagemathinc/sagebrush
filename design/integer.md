@@ -1,6 +1,6 @@
 # Sage's Integer as its own type (coercion step M1b)
 
-Status: draft r2, for William, ENGINE, NUMERIC and Codex (Nov 29, 2026). r2 answers NUMERIC's D1 to D4 on r1 (132 Sage 10.10 rows, `design/integer-rows/numeric-*.sage`). It is a design with measurements. No
+Status: draft r3, for William, ENGINE, NUMERIC and Codex (Nov 29, 2026). r2 answers NUMERIC's D1 to D4 on r1 (132 Sage 10.10 rows, `design/integer-rows/numeric-*.sage`); r3 its E1 and E2 on r2 (the merge order, mixed census observations). It is a design with measurements. No
 product code lands with it.
 
 **Why.** In the pyjs runtime, Sage mode has no `Integer` type. `lib/_sage_lang.py` installs Sage's integer methods on
@@ -96,7 +96,9 @@ instrumented to record, for each callable and each result position (the result i
 list or tuple, a dict's keys and values), whether Sage gives an `int` or an Integer. It writes
 `lib/_integer_boundary.py`, a generated table (callable -> positions to convert), committed and checked like
 `_sage_names.py` (`--write` and `--check`). A callable the census hasn't seen defaults to Integer, which is Sage's
-common case, and every table entry has a row. The whole-corpus test (below) uses the same instrumentation, so the
+common case, and every table entry has a row. **Mixed observations (E2):** where the census sees both `int` and
+Integer at one (callable, position), for different inputs, `--check` fails until the entry has an explicit rule
+(which input gives which, as Sage decides it) and a row for each case; the table never takes the first type it saw. The whole-corpus test (below) uses the same instrumentation, so the
 census costs nothing extra, and it also shows which hot paths actually return ints.
 
 **Where the table applies.** In the Sage-mode compiler, at the result of a call to a Sage-layer callable, and at
@@ -107,9 +109,10 @@ objects and values that are already Sage elements are never touched. `bool` stay
 unpacking, `set()`, `zip()`, ...) run inside the runtime, not in compiled Sage-mode code, so no compiler boundary
 sees their elements. Sage gives Integers there: `list(Partition([3,1]))[0]/int(2)` is `3/2`, `sum(P)/int(5)` is
 `4/5`. So the Sage-layer container classes yield Integers themselves: their `__iter__` and `__getitem__` (and the
-elements they store, where they store Python lists) give the census's types. That is done per family, the containers
-of a family converted in the PR that touches it (Partition, Composition, Word and Permutation first, with B71),
-and listed meanwhile. The whole-corpus test sees it through `list()` of every Sage-layer iterable it meets.
+elements they store, where they store Python lists) give the census's types. **A generic default first (E1):** the
+Sage-layer container classes share a base whose `__iter__` and `__getitem__` turn an exact `int` into an Integer, so
+every family yields Integers from the day `int` becomes Python's; a family then refines that by the census only
+where Sage gives a Python int. The whole-corpus test sees it through `list()` of every Sage-layer iterable it meets.
 
 **The check.** The whole-corpus test runs every Sage-mode doctest example and the sage-tests corpus under an
 instrumented build. It fails on any value that reaches the top level, or an element reached through `list()`, whose
@@ -170,8 +173,16 @@ dispatch.
    - rows: section 1's table, section 2's operator table, B22's X6 rows (the gate's allow file shrinks by those 32
      rows), and `int`'s Python semantics (`int(2)/int(3)`, `len(l)/int(2)`, `int(7)//2`).
 2. **M1b-2**: the census under Sage 10.10 and the generated `lib/_integer_boundary.py`; the Sage-mode compiler's
-   conversion at calls and subscripts by that table (`src/`); and the whole-corpus test of section 3.
-3. **M1b-3, per family:** the Sage-layer containers yield the census's types on iteration (combinatorics first).
+   conversion at calls and subscripts by that table (`src/`); the generic container default of section 3; and the
+   whole-corpus test of section 3.
+3. **M1b-3, per family:** where the census says Sage yields a Python int, the family's containers refine the default.
+
+**The merge order (E1).** Today the library's ints act as Integers, so `binomial(5,2)/factorial(3)` is `5/3`, as in
+Sage. M1b-1 alone would make `int` Python's (`int/int` a float) before anything converts the library's results, and
+that quotient, `divisors(6)[0]/divisors(6)[1]`, `list(Partition([3,1]))[0]/int(2)` and the like would become floats on
+master: silent wrong values. So M1b-1 and M1b-2 land in one merge (one PR, or M1b-1 behind a switch, off, until M1b-2
+turns it on), with the whole-corpus test green at that merge and these transition rows pinned in it. M1b-3 only
+refines types the default already gets mostly right, so it has no such window.
 4. **Phase 2, if measured to be needed:** the native Integer type.
 
 Each PR runs the B22 replay gate, the full sage-tests, the doctests and section 4's benchmarks, before and after, and
