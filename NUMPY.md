@@ -128,8 +128,15 @@ pass, and CI runs them.
   (batched) inputs.
 - **`fft`:** `fft`/`ifft`/`rfft`/`irfft`/`fft2`/`fftn`, ..., with norms,
   `fftfreq` and `fftshift`.
-- **Polynomials:** `polyfit` (NumPy's scaled least squares), `polyval`,
-  `roots`, `poly1d`, `polyder`/`polyint`, ... and `np.polynomial.Polynomial`.
+- **Polynomials:** `polyfit` (NumPy's scaled least squares, its rank cutoff,
+  covariance and RankWarning), `polyval`, `roots`, `poly`, `poly1d`,
+  `polyder`/`polyint`, ... (NumPy's code, complex coefficients kept), and
+  `np.polynomial`: NumPy's own package (`Polynomial`, `Chebyshev`,
+  `Legendre`, `Laguerre`, `Hermite`, `HermiteE` with domains and windows, and
+  their modules' functions), imported when first used, as NumPy imports it.
+  Complex companion matrices take `np.linalg.eigvals`' complex path (LAPACK's
+  `zlahqr` algorithm, in Python), and complex least squares an equivalent
+  real problem.
 - **`np.testing`.**
 - **Scalars:** NumPy 2's scalar types (`np.float64(1.5)`, `np.int64`,
   `np.True_`) print and promote as in NumPy.
@@ -143,7 +150,7 @@ pass, and CI runs them.
 - `.npz` archives and the pickle format (`np.save`/`np.load` handle `.npy`
   files of numbers and booleans, and `np.load` reads string arrays;
   `savetxt`, `loadtxt` and `genfromtxt` exist);
-- complex `linalg`;
+- complex `linalg` (other than `eigvals` and `lstsq`);
 - int64 and uint64 are exact only up to 2^53, since they are stored as
   doubles;
 - float16 (half) and longdouble: using them raises NotImplementedError, as

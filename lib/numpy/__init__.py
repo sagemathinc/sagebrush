@@ -4717,6 +4717,36 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
 from numpy import linalg, random, fft, testing  # noqa: E402
 
 
+typecodes = {"Character": "c", "Integer": "bhilqnp", "UnsignedInteger": "BHILQNP", "Float": "efdg", "Complex": "FDG",
+             "AllInteger": "bBhHiIlLqQnNpP", "AllFloat": "efdgFDG", "Datetime": "Mm", "All": "?bhilqnpBHILQNPefdgFDGSUVOMm"}
+
+
+def iterable(y):
+    try:
+        iter(y)
+    except TypeError:
+        return False
+    return True
+
+
+def common_type(*arrays):
+    # (NumPy's, numpy/lib/_type_check_impl.py: integers count as float64; no long double here)
+    is_complex = False
+    precision = 0
+    for a in arrays:
+        t = a.dtype.type
+        if iscomplexobj(a):
+            is_complex = True
+        if issubclass(t, integer):
+            p = 2
+        else:
+            p = {float16: 0, float32: 1, float64: 2, complex64: 1, complex128: 2}.get(t)
+            if p is None:
+                raise TypeError("can't get common type for non-numeric array")
+        precision = _builtins.max(precision, p)
+    return (None, complex64, complex128)[precision] if is_complex else (float16, float32, float64)[precision]
+
+
 # ------------------------------------------------------------------ polynomials (numpy/lib/_polynomial_impl.py)
 
 def sort_complex(a):
@@ -4744,112 +4774,227 @@ def vander(x, N=None, increasing=False):
     return v
 
 
-def polyval(p, x):
-    p = asarray(p)
-    x = asarray(x)
-    y = zeros_like(x) if x.dtype.kind in "fc" else zeros(x.shape, result_type(p, float64) if p.dtype.kind == "f" else p.dtype)
-    if isinstance(p, poly1d):
-        p = p.coeffs
-    for pv in p:
-        y = y * x + pv
-    return y if y.ndim else y[()]
+def mintypecode(typechars, typeset="GDFgdf", default="d"):
+    typecodes = ((isinstance(t, str) and t) or asarray(t).dtype.char for t in typechars)
+    intersection = set(t for t in typecodes if t in typeset)
+    if not intersection:
+        return default
+    if "F" in intersection and "d" in intersection:
+        return "D"
+    return _builtins.min(intersection, key="GDFgdfQqLlIiHhBb?".index)
 
 
-def polyfit(x, y, deg, rcond=None, full=False, w=None, cov=False):
-    x = _floats(x)
-    y = _floats(y)
-    order = int(deg) + 1
-    if rcond is None:
-        rcond = len(x) * finfo(float64).eps
-    lhs = vander(x, order)
-    rhs = y
-    if w is not None:
-        w = _floats(w)
-        lhs = lhs * w[:, None]
-        rhs = rhs * w if rhs.ndim == 1 else rhs * w[:, None]
-    scale = sqrt((lhs * lhs).sum(axis=0))
-    lhs = lhs / scale
-    c, resids, rank, s = linalg.lstsq(lhs, rhs, rcond)
-    c = (c.T / scale).T
-    if full:
-        return c, resids, rank, s, rcond
-    return c
+def _to_real_if_imag_zero(w, t):
+    # (NumPy's numpy/linalg/_linalg.py helper: real eigenvalues of a real matrix come back real)
+    if t.dtype.kind != "c" and all(w.imag == 0.0):
+        return w.real.astype(t.dtype)
+    return w.astype(complex64 if t.dtype in (float32, complex64) else complex128)
 
 
-def roots(p):
-    p = atleast_1d(asarray(p))
-    nz = flatnonzero(p)
-    if len(nz) == 0:
-        return array([])
-    trailing = len(p) - nz[-1] - 1
-    p = p[int(nz[0]):int(nz[-1]) + 1]
-    N = len(p)
-    if N > 1:
-        A = diag(ones(N - 2, float64), -1)
-        A[0, :] = -p[1:] / p[0]
-        r = linalg._eigvals(A)
-    else:
-        r = array([])
-    return concatenate([r, zeros(trailing, r.dtype)]) if trailing else r
-
+# The legacy polynomial routines follow NumPy's numpy/lib/_polynomial_impl.py (BSD; see NOTICE.md)
 
 def poly(seq_of_zeros):
-    a = array([1.0])
-    for z in atleast_1d(asarray(seq_of_zeros)).tolist():
-        a = convolve(a, array([1.0, -z]))
-    if a.dtype.kind == "c" and allclose(a.imag, 0):
-        a = a.real.copy()
+    seq_of_zeros = atleast_1d(seq_of_zeros)
+    sh = seq_of_zeros.shape
+    if len(sh) == 2 and sh[0] == sh[1] and sh[0] != 0:
+        seq_of_zeros = linalg.eigvals(seq_of_zeros)
+    elif len(sh) == 1:
+        dt = seq_of_zeros.dtype
+        if dt != object_:
+            seq_of_zeros = seq_of_zeros.astype(mintypecode(dt.char))
+    else:
+        raise ValueError("input must be 1d or non-empty square 2d array.")
+    if len(seq_of_zeros) == 0:
+        return 1.0
+    dt = seq_of_zeros.dtype
+    a = ones((1,), dtype=dt)
+    for zero in seq_of_zeros:
+        a = convolve(a, array([1, -zero], dtype=dt), mode="full")
+    if a.dtype.kind == "c":
+        # (the roots all complex conjugates: the polynomial is real)
+        roots = asarray(seq_of_zeros, complex)
+        if all(sort(roots) == sort(roots.conjugate())):
+            a = a.real.copy()
     return a
 
 
+def roots(p):
+    p = atleast_1d(p)
+    if p.ndim != 1:
+        raise ValueError("Input must be a rank-1 array.")
+    non_zero = nonzero(ravel(p))[0]
+    if len(non_zero) == 0:
+        return array([])
+    trailing_zeros = len(p) - non_zero[-1] - 1
+    p = p[int(non_zero[0]):int(non_zero[-1]) + 1]
+    if p.dtype.kind not in "fc":
+        p = p.astype(float)
+    N = len(p)
+    if N > 1:
+        # (the companion matrix's eigenvalues, complex for complex coefficients)
+        A = diag(ones((N - 2,), p.dtype), -1)
+        A[0, :] = -p[1:] / p[0]
+        r = _to_real_if_imag_zero(linalg.eigvals(A), A)
+    else:
+        r = array([])
+    return hstack((r, zeros(trailing_zeros, r.dtype)))
+
+
+def polyint(p, m=1, k=None):
+    m = int(m)
+    if m < 0:
+        raise ValueError("Order of integral must be positive (see polyder)")
+    if k is None:
+        k = zeros(m, float)
+    k = atleast_1d(k)
+    if len(k) == 1 and m > 1:
+        k = k[0] * ones(m, float)
+    if len(k) < m:
+        raise ValueError("k must be a scalar or a rank-1 array of length 1 or >m.")
+    truepoly = isinstance(p, poly1d)
+    p = asarray(p)
+    if m == 0:
+        return poly1d(p) if truepoly else p
+    y = concatenate((p.__truediv__(arange(len(p), 0, -1)), [k[0]]))
+    val = polyint(y, m - 1, k=k[1:])
+    return poly1d(val) if truepoly else val
+
+
+def polyder(p, m=1):
+    m = int(m)
+    if m < 0:
+        raise ValueError("Order of derivative must be positive (see polyint)")
+    truepoly = isinstance(p, poly1d)
+    p = asarray(p)
+    n = len(p) - 1
+    y = p[:-1] * arange(n, 0, -1)
+    val = p if m == 0 else polyder(y, m - 1)
+    return poly1d(val) if truepoly else val
+
+
+def polyfit(x, y, deg, rcond=None, full=False, w=None, cov=False):
+    order = int(deg) + 1
+    # (+ 0.0: float32 stays float32, and its eps sets rcond)
+    x = asarray(x) + 0.0
+    y = asarray(y) + 0.0
+    if deg < 0:
+        raise ValueError("expected deg >= 0")
+    if x.ndim != 1:
+        raise TypeError("expected 1D vector for x")
+    if x.size == 0:
+        raise TypeError("expected non-empty vector for x")
+    if y.ndim < 1 or y.ndim > 2:
+        raise TypeError("expected 1D or 2D array for y")
+    if x.shape[0] != y.shape[0]:
+        raise TypeError("expected x and y to have same length")
+    if rcond is None:
+        rcond = len(x) * finfo(x.dtype).eps
+    lhs = vander(x, order)
+    rhs = y
+    if w is not None:
+        w = asarray(w) + 0.0
+        if w.ndim != 1:
+            raise TypeError("expected a 1-d array for weights")
+        if w.shape[0] != y.shape[0]:
+            raise TypeError("expected w and y to have the same length")
+        lhs *= w[:, newaxis]
+        if rhs.ndim == 2:
+            rhs *= w[:, newaxis]
+        else:
+            rhs *= w
+    # (the columns scaled to improve the condition number)
+    scale = sqrt((lhs * lhs).sum(axis=0))
+    lhs /= scale
+    c, resids, rank, s = linalg.lstsq(lhs, rhs, rcond)
+    c = (c.T / scale).T
+    if rank != order and not full:
+        import warnings
+        warnings.warn("Polyfit may be poorly conditioned", exceptions.RankWarning, stacklevel=2)
+    if full:
+        return c, resids, rank, s, rcond
+    elif cov:
+        Vbase = linalg.inv(dot(lhs.T, lhs))
+        Vbase /= outer(scale, scale)
+        if cov == "unscaled":
+            fac = 1
+        else:
+            if len(x) <= order:
+                raise ValueError("the number of data points must exceed order to scale the covariance matrix")
+            fac = resids / (len(x) - order)
+        if y.ndim == 1:
+            return c, Vbase * fac
+        return c, Vbase[:, :, newaxis] * fac
+    return c
+
+
+def polyval(p, x):
+    p = asarray(p)
+    if isinstance(x, poly1d):
+        y = 0
+    else:
+        x = asanyarray(x)
+        y = zeros_like(x)
+    for pv in p:
+        y = y * x + pv
+    # (a 0-d result of arithmetic a scalar, as NumPy's arithmetic gives it)
+    return y[()] if len(p) and isinstance(y, ndarray) and y.ndim == 0 else y
+
+
 def polyadd(a1, a2):
-    a1, a2 = atleast_1d(asarray(a1)), atleast_1d(asarray(a2))
+    truepoly = isinstance(a1, poly1d) or isinstance(a2, poly1d)
+    a1 = atleast_1d(a1)
+    a2 = atleast_1d(a2)
     diff = len(a2) - len(a1)
-    if diff > 0:
-        a1 = concatenate([zeros(diff, a1.dtype), a1])
-    elif diff < 0:
-        a2 = concatenate([zeros(-diff, a2.dtype), a2])
-    return a1 + a2
+    if diff == 0:
+        val = a1 + a2
+    elif diff > 0:
+        val = concatenate((zeros(diff, a1.dtype), a1)) + a2
+    else:
+        val = a1 + concatenate((zeros(-diff, a2.dtype), a2))
+    return poly1d(val) if truepoly else val
 
 
 def polysub(a1, a2):
-    return polyadd(a1, -asarray(a2))
+    truepoly = isinstance(a1, poly1d) or isinstance(a2, poly1d)
+    a1 = atleast_1d(a1)
+    a2 = atleast_1d(a2)
+    diff = len(a2) - len(a1)
+    if diff == 0:
+        val = a1 - a2
+    elif diff > 0:
+        val = concatenate((zeros(diff, a1.dtype), a1)) - a2
+    else:
+        val = a1 - concatenate((zeros(-diff, a2.dtype), a2))
+    return poly1d(val) if truepoly else val
 
 
 def polymul(a1, a2):
-    return convolve(a1, a2)
+    truepoly = isinstance(a1, poly1d) or isinstance(a2, poly1d)
+    a1, a2 = poly1d(a1), poly1d(a2)
+    val = convolve(a1, a2)
+    return poly1d(val) if truepoly else val
 
 
 def polydiv(u, v):
-    u, v = atleast_1d(_floats(u)), atleast_1d(_floats(v))
-    m, n = len(u) - 1, len(v) - 1
-    scale = 1.0 / v[0]
-    q = zeros(_builtins.max(m - n + 1, 1), float64)
-    r = u.copy()
+    truepoly = isinstance(u, poly1d) or isinstance(v, poly1d)
+    u = atleast_1d(u) + 0.0
+    v = atleast_1d(v) + 0.0
+    # (w has the common type)
+    w = u[0] + v[0]
+    m = len(u) - 1
+    n = len(v) - 1
+    scale = 1. / v[0]
+    q = zeros((_builtins.max(m - n + 1, 1),), w.dtype)
+    r = u.astype(w.dtype)
     for k in range(m - n + 1):
         d = scale * r[k]
         q[k] = d
         r[k:k + n + 1] -= d * v
-    while allclose(r[0], 0, rtol=1e-14) and r.shape[-1] > 1:
+    while allclose(r[0], 0, rtol=1e-14) and (r.shape[-1] > 1):
         r = r[1:]
+    if truepoly:
+        return poly1d(q), poly1d(r)
     return q, r
-
-
-def polyder(p, m=1):
-    p = asarray(p)
-    for _ in range(m):
-        n = len(p) - 1
-        p = p[:-1] * arange(n, 0, -1)
-    return p
-
-
-def polyint(p, m=1, k=None):
-    p = _floats(p)
-    k = [0] * m if k is None else (list(k) if isinstance(k, (list, tuple)) else [k] * m)
-    for i in range(m):
-        n = len(p)
-        p = concatenate([p / arange(n, 0, -1), array([k[i]], float64)])
-    return p
 
 
 def _raise_power(astr, wrap=70):
@@ -4887,9 +5032,11 @@ class poly1d:
     def __init__(self, c_or_r, r=False, variable=None):
         if isinstance(c_or_r, poly1d):
             c_or_r = c_or_r.coeffs
-        c = poly(c_or_r) if r else atleast_1d(asarray(c_or_r))
+        c = atleast_1d(poly(c_or_r) if r else c_or_r)
+        if c.ndim > 1:
+            raise ValueError("Polynomial must be 1d only.")
         nz = flatnonzero(c)
-        self.coeffs = c[int(nz[0]):] if len(nz) else c[-1:] * 0
+        self.coeffs = c[int(nz[0]):] if len(nz) else array([0], dtype=c.dtype)
         self.variable = variable or "x"
 
     @property
@@ -5014,4 +5161,21 @@ class poly1d:
         return poly1d(polyint(self.coeffs, m, k))
 
 
-from numpy import polynomial  # noqa: E402
+
+
+def __getattr__(name):
+    # (numpy.polynomial imported when it is first used, as NumPy imports it)
+    if name == "polynomial":
+        import numpy.polynomial
+        return numpy.polynomial
+    raise AttributeError(f"module 'numpy' has no attribute {name!r}")
+
+
+# (so that `from numpy import *` gives polynomial too, as NumPy's does: the public names, and the lazy one)
+__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial"]
+
+
+# (as NumPy's numpy/lib/_polynomial_impl.py does when it is imported: every RankWarning shown)
+import warnings as _warnings  # noqa: E402
+_warnings.simplefilter("always", exceptions.RankWarning)
+del _warnings
