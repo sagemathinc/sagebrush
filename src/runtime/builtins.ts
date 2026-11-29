@@ -2,12 +2,12 @@
 
 import { writeSync, readSync } from "fs";
 import {
-  T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, lookupType, isType, raise, builtin, sig, tuple, hooks,
+  T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, StrLayout, lookupType, isType, raise, builtin, sig, tuple, hooks,
   isinstance, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
 } from "./object";
 import * as O from "./ops";
 import { consumeCtrlC } from "./interrupt";
-import { repr, str, format, formatFixed } from "./format";
+import { repr, str, format, formatFixed, formatObj, ascii } from "./format";
 import * as Ty from "./types";
 import { glibcPow } from "./libm";
 
@@ -586,14 +586,13 @@ function nextImpl(it: any, dflt: any = undefined): any {
 function powImpl(a: any, b: any, m: any = null): any {
   return O.pow(a, b, m);
 }
-function formatImpl(v: any, spec: any = ""): string {
-  return format(v, spec);
+// (spec a str, a str subclass's instance too, else CPython's TypeError; the object itself kept where CPython keeps it)
+function formatImpl(v: any, spec: any = ""): any {
+  if (typeof spec !== "string" && !(spec instanceof StrLayout)) raise(T.TypeError, `format() argument 2 must be str, not ${typeName(spec)}`);
+  return formatObj(v, spec);
 }
 function asciiImpl(x: any): string {
-  return repr(x).replace(/[^\x00-\x7f]/gu, (c) => {
-    const n = c.codePointAt(0)!;
-    return n <= 0xff ? "\\x" + n.toString(16).padStart(2, "0") : n <= 0xffff ? "\\u" + n.toString(16).padStart(4, "0") : "\\U" + n.toString(16).padStart(8, "0");
-  });
+  return ascii(x);
 }
 
 // ------------------------------------------------------------------ the builtins module

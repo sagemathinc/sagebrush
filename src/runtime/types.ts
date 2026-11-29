@@ -14,7 +14,7 @@ import {
 import * as O from "./ops";
 import * as UC from "./unicodecs";
 import * as AC from "./argconv";
-import { repr, str, defaultRepr, dictRepr, setRepr, format, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
+import { repr, str, ascii, decimalInt, formatObj, defaultRepr, dictRepr, setRepr, format, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
 export function method(cls: PyType, name: string, f: any, s: Signature | null = null) {
@@ -2455,7 +2455,7 @@ method(S, "expandtabs", (s: string, ts: any = 8) => {
 });
 method(S, "format", (s: string, ...args: any[]) => strFormat(s, args, new Map()));
 S.$dict.get("format").$kw = (pos: any[], names: string[], values: any[]) => strFormat(pos[0], pos.slice(1), new Map(names.map((n, i) => [n, values[i]])));
-method(S, "format_map", (s: string, m: any) => strFormat(s, [], m));
+method(S, "format_map", (s: string, m: any) => strFormat(s, null, m));
 method(S, "__len__", (s: string) => SP.cpLen(s));
 method(S, "__contains__", (s: string, x: any) => O.contains(s, x));
 method(S, "__getitem__", (s: string, k: any) => O.getitem(s, k));
@@ -2471,11 +2471,20 @@ method(S, "__hash__", (s: any) => O.hashAny(unbox(s)));
 method(S, "__str__", (s: any) => (s instanceof StrLayout ? s.$v : s));
 method(S, "__getnewargs__", (s: any) => tuple([unbox(s)]));
 method(S, "__repr__", (s: string) => repr(s));
-method(S, "__format__", (s: string, spec: string) => format(s, spec));
+// (a str subclass's instance itself when nonempty and the nonempty spec pads and cuts nothing: CPython's writer
+// hands back the one string it was given; a spec not a str is a TypeError)
+method(S, "__format__", (s: any, spec: any) => {
+  const v = unbox(s), sp = unbox(spec);
+  if (typeof sp !== "string") raise(T.TypeError, `__format__() argument must be str, not ${typeName(spec)}`);
+  const r = format(v, sp);
+  return s instanceof StrLayout && sp !== "" && r !== "" && r === v ? s : r;
+});
+// (its self a str subclass's instance as given, not by its value: selfChecked)
+S.$dict.get("__format__").$keepsBox = true;
 method(S, "__iter__", (s: string) => O.iter(s));
 
-// str.format: "{0.attr[key]!r:>{width}}"
-export function strFormat(s: string, args: any[], kw: any): string {
+// str.format: "{0.attr[key]!r:>{width}}"; args null for format_map, which takes no positional fields
+export function strFormat(s: string, args: any[] | null, kw: any): any {
   let out = "";
   let auto = 0;
   const lookup = (field: string): any => {
@@ -2485,12 +2494,13 @@ export function strFormat(s: string, args: any[], kw: any): string {
     if (first === "") {
       if (auto < 0) raise(T.ValueError, "cannot switch from manual field specification to automatic field numbering");
       first = auto++;
-    } else if (/^\d+$/.test(first)) {
+    } else if (/^\p{Nd}+$/u.test(first)) {
       if (auto > 0) raise(T.ValueError, "cannot switch from automatic field numbering to manual field specification");
       auto = -1;
-      first = parseInt(first);
+      first = decimalInt(first);
     }
-    if (typeof first === "number") {
+    if (typeof first !== "string") {
+      if (args === null) raise(T.ValueError, "Format string contains positional fields");
       if (first >= args.length) raise(T.IndexError, `Replacement index ${first} out of range for positional args tuple`);
       v = args[first];
     } else if (kw instanceof Map) {
@@ -2507,12 +2517,12 @@ export function strFormat(s: string, args: any[], kw: any): string {
       }
       const b = /^\[([^\]]+)\]/.exec(rest);
       if (!b) raise(T.ValueError, "Only '.' or '[' may follow ']' in format field specifier");
-      v = O.getitem(v, /^\d+$/.test(b[1]) ? parseInt(b[1]) : b[1]);
+      v = O.getitem(v, /^\p{Nd}+$/u.test(b[1]) ? decimalInt(b[1]) : b[1]);
       rest = rest.slice(b[0].length);
     }
     return v;
   };
-  const expand = (t: string, depth: number): string => {
+  const expand = (t: string, depth: number): any => {
     let r = "";
     const seams: number[] = [];
     let i = 0;
@@ -2524,23 +2534,47 @@ export function strFormat(s: string, args: any[], kw: any): string {
           i += 2;
           continue;
         }
-        let j = i + 1, level = 1;
+        // (the field name's brackets skipped whole, as CPython's MarkupIterator: '{0[}]}' looks up '}')
+        let j = i + 1, level = 1, inName = true;
         while (j < t.length && level > 0) {
-          if (t[j] === "{") level++;
+          if (inName && t[j] === "[") {
+            while (j < t.length && t[j] !== "]") j++;
+            if (j === t.length) break;
+          } else if (t[j] === "{") level++;
           else if (t[j] === "}") level--;
+          else if (level === 1 && (t[j] === ":" || t[j] === "!")) inName = false;
           j++;
         }
         if (level > 0) raise(T.ValueError, "expected '}' before end of string");
-        const m = /^([^!:]*)(?:!([rsa]))?(?::(.*))?$/s.exec(t.slice(i + 1, j - 1));
-        if (m === null) raise(T.ValueError, "invalid format string");
-        let v = lookup(m[1]);
-        let spec = m[3] ?? "";
+        // (the field name ends at the first '!' or ':' outside its brackets, as CPython's parse_field: '{0[:]}'
+        // looks up ':'; the conversion is one character, checked after the lookup)
+        const field = t.slice(i + 1, j - 1);
+        let k = 0;
+        while (k < field.length && field[k] !== "!" && field[k] !== ":") {
+          if (field[k] === "{") raise(T.ValueError, "unexpected '{' in field name");
+          if (field[k] === "[") while (k + 1 < field.length && field[k + 1] !== "]") k++;
+          k++;
+        }
+        let conv = "", spec = "";
+        if (field[k] === "!") {
+          if (k + 1 >= field.length) raise(T.ValueError, "end of string while looking for conversion specifier");
+          conv = String.fromCodePoint(field.codePointAt(k + 1)!);
+          const after = k + 1 + conv.length;
+          if (after < field.length && field[after] !== ":") raise(T.ValueError, "expected ':' after conversion specifier");
+          spec = field.slice(after + 1);
+        } else if (field[k] === ":") spec = field.slice(k + 1);
+        let v = lookup(field.slice(0, k));
         if (spec.includes("{")) {
-          if (depth > 1) raise(T.ValueError, "Max string recursion exceeded");
+          if (depth >= 1) raise(T.ValueError, "Max string recursion exceeded");
           spec = expand(spec, depth + 1);
         }
-        if (m[2] === "r" || m[2] === "a") v = repr(v);
-        else if (m[2] === "s") v = str(v);
+        if (conv === "r") v = repr(v);
+        else if (conv === "a") v = ascii(v);
+        else if (conv === "s") v = str(v);
+        else if (conv !== "") raise(T.ValueError, `Unknown conversion specifier ${conv}`);
+        // (a format string that is one field alone gives that field's result, a str subclass's instance kept, as
+        // CPython's writer hands back the one string it was given)
+        if (depth === 0 && i === 0 && j === t.length) return formatObj(v, spec);
         // (a field's ends are seams: no lone surrogates joined)
         seams.push(r.length);
         r += format(v, spec);
@@ -4118,6 +4152,26 @@ hooks.primProxy = (base: PyType): PyType => {
     }, "__format__");
     (fmtW as any).$builtinMethod = true;
     (fmtW as any).$owner = int;
+    (fmtW as any).$unboxing = true;
+    (fmtW as any).$orig = f0.$orig;
+    d.set("__format__", fmtW);
+  }
+  // (int's and float's __format__ with an empty spec is str(self), a subclass's __str__ too, as CPython's)
+  if (base === int || base === float) {
+    const f0 = d.get("__format__");
+    const fmtW = pyfn((self: any, spec: any) => (unbox(spec) === "" ? str(self) : f0(self, spec)), "__format__");
+    (fmtW as any).$builtinMethod = true;
+    (fmtW as any).$owner = base;
+    (fmtW as any).$unboxing = true;
+    (fmtW as any).$orig = f0.$orig;
+    d.set("__format__", fmtW);
+  }
+  // (str.__format__ sees the subclass's instance itself: it may hand it back)
+  if (base === S) {
+    const f0 = d.get("__format__");
+    const fmtW = pyfn((self: any, spec: any) => f0.$orig(self, spec), "__format__");
+    (fmtW as any).$builtinMethod = true;
+    (fmtW as any).$owner = S;
     (fmtW as any).$unboxing = true;
     (fmtW as any).$orig = f0.$orig;
     d.set("__format__", fmtW);

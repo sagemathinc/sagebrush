@@ -911,7 +911,8 @@ export function selfChecked(f: any): any {
   // as self by its value, as CPython's: str.__eq__(K('ab'), 'ab'), or a
   // class body's __hash__ = str.__hash__; of the other arguments only the
   // str values STR_VALUE_ARGS names, any other passed as it is)
-  const prim = cls === T.int || cls === T.float || cls === T.str;
+  // (but a method marked $keepsBox sees the box itself: str.__format__ may hand it back)
+  const prim = (cls === T.int || cls === T.float || cls === T.str) && f.$keepsBox !== true;
   const valueArgs = cls === T.str ? STR_VALUE_ARGS[f.__name__] : undefined;
   const valueKeywords = cls === T.str ? STR_VALUE_KEYWORDS[f.__name__] : undefined;
   // (argument i, self being 0, as passed on)
