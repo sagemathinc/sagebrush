@@ -3942,7 +3942,10 @@ def _hnf_pairs(a, m, n):
         for k in range(r):
             q = M[k][c] // M[r][c]
             if q:
+                # (the U part grows by each pivot's reduction: admitted too)
+                old = M[k]
                 M[k] = [x - q * y for x, y in zip(M[k], M[r])]
+                admit.step((old,), (M[k],))
     return [row[:n] for row in M], [row[n:] for row in M]
 
 
