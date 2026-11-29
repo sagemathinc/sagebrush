@@ -62,7 +62,8 @@ test("scipy.stats.binom.ppf is the least k with the exact cdf(k) >= q, the liter
   // 1 - cdf(k), the sf; its quantile is k; with the medians of odd n to 201, where cdf((n - 1) / 2) = 1/2
   // exactly.  And literal q beside exact cdf values: the double nearest each and its two neighbours, for dyadic
   // and other p.  P(X <= 2) for n = 4, p = 7/8 is 323/4096: the next doubles up give 3, though the computed cdf(2)
-  // rounds above them.  So ppf(cdf(k)) may be k + 1 while the computed cdf is a few ulps off, #2533)
+  // rounds above them.  So ppf(cdf(k)) may be k + 1 while the computed cdf is a few ulps off, #2533.  And ties
+  // past any fixed n, to n = 99999)
   const got = py(`
 import math
 from fractions import Fraction
@@ -89,10 +90,27 @@ for p in (0.5, 0.875, 0.25, 0.3, 0.123):
                     if float(B.ppf(q, n, p)) != want:
                         bad.append(("adjacent", q, n, p, want))
 bad += [("323/4096 above", q) for q in (0.07885742187500001, 0.07885742187500007) if float(B.ppf(q, 4, 0.875)) != 3]
+# (past any fixed n: exact ties at odd medians, where cdf((n - 1) / 2) = 1/2, and the next double up)
+for q, n, want in ((0.5, 2003, 1001), (0.5000000000000001, 5001, 2501), (0.5, 99999, 49999), (0.5000000000000001, 99999, 50000)):
+    if float(B.ppf(q, n, 0.5)) != want:
+        bad.append(("large n", q, n, want))
 print(len(ties) + len(med), adj, bad)
 `);
   assert.match(got, /^919 \d+ \[\]\n$/);
   assert.ok(Number(got.split(" ")[1]) >= 500, got);
+});
+
+test("scipy.stats.binom.ppf: a tie whose exact decision is past the measured work bound is refused, never an unverified k", () => {
+  // (n = 199999, p = 1/2, q = 1/2: cdf(99999) is exactly 1/2, the bounds never separate, and the exact sum's
+  // 4e10 bit operations are above the bound)
+  const out = py(`
+import scipy.stats as st
+try:
+    print(st.binom.ppf(0.5, 199999, 0.5))
+except NotImplementedError as e:
+    print("refused:", str(e).split(";")[0])
+`);
+  assert.equal(out, "refused: scipy.stats.binom: q = 0.5 is within 2^-2000 of cdf(99999) for n = 199999, p = 0.5\n");
 });
 
 test("scipy.stats: what Sagebrush doesn't compute raises NotImplementedError, never a guess", () => {
