@@ -1,8 +1,53 @@
 {
+ "engine/ap/src/quartic.rs :: is_square :: let top = u64::MAX as u128; #0": {
+  "class": "none",
+  "owner": "elliptic curves (engine)",
+  "reason": "u64::MAX and u128::MAX are the largest square root and the type's top value in is_square and its boundary test; they cap nothing"
+ },
+ "engine/ap/src/quartic.rs :: is_square_at_the_top_of_u128 :: assert_eq!(is_square(u128::MAX), None); #0": {
+  "class": "none",
+  "owner": "elliptic curves (engine)",
+  "reason": "u64::MAX and u128::MAX are the largest square root and the type's top value in is_square and its boundary test; they cap nothing"
+ },
+ "engine/ap/src/quartic.rs :: is_square_at_the_top_of_u128 :: if r * r < u128::MAX { #0": {
+  "class": "none",
+  "owner": "elliptic curves (engine)",
+  "reason": "u64::MAX and u128::MAX are the largest square root and the type's top value in is_square and its boundary test; they cap nothing"
+ },
  "engine/ap/tests/stop.rs :: traced :: let (gap, poll) = (hooks::max_gap_ns() as f64 / 1e6, hooks::max_poll_gap_ns() as f64 / 1e6); #0": {
   "class": "none",
   "owner": "remote-compute",
   "reason": "test-hook timing (longest wall-time gap between interrupt checks / simulated wasm host polls) and its readout in ap Stop pins; measures, refuses nothing"
+ },
+ "engine/arith/src/zmat.rs :: a_multiply_adds_weight_saturates_at_the_targets_usize :: assert_eq!(mul_weight(1 << 22, 1 << 22, u64::MAX), (1 << 32) + 1); #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"
+ },
+ "engine/arith/src/zmat.rs :: a_multiply_adds_weight_saturates_at_the_targets_usize :: assert_eq!(mul_weight(u64::MAX, u64::MAX, u64::MAX), u64::MAX); #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"
+ },
+ "engine/arith/src/zmat.rs :: a_multiply_adds_weight_saturates_at_the_targets_usize :: let cap32 = u32::MAX as u64; #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"
+ },
+ "engine/arith/src/zmat.rs :: mul :: let w = mul_weight(self.max_bits(), o.max_bits(), usize::MAX as u64) as usize; #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"
+ },
+ "engine/arith/src/zmat.rs :: mul_weight :: (a / 64).saturating_mul(b / 64).saturating_add(1).min(cap) #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"
+ },
+ "engine/arith/src/zmat.rs :: mul_weight :: fn mul_weight(a: u64, b: u64, cap: u64) -> u64 { #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"
  },
  "engine/arith/src/zmat.rs :: rref_multimodular :: let amax = a.max_bits() as f64; #0": {
   "class": "none",
@@ -13,6 +58,16 @@
   "class": "none",
   "owner": "exact linear algebra (engine/arith)",
   "reason": "the multimodular elimination's prime count (the largest entry's size, in a Hadamard-type bound); refuses nothing"
+ },
+ "engine/arith/src/zmat.rs :: solve :: let a_bits = a.max_bits(); #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the residual's poll weight from a's entries' sizes (max_bits, usize::MAX cap): how often Stop is polled, not a limit"
+ },
+ "engine/arith/src/zmat.rs :: solve :: let aw = if a64.is_some() { 1 } else { mul_weight(a_bits, 64, usize::MAX as u64) as usize }; #0": {
+  "class": "none",
+  "owner": "arithmetic kernels (engine/arith)",
+  "reason": "the residual's poll weight from a's entries' sizes (max_bits, usize::MAX cap): how often Stop is polled, not a limit"
  },
  "engine/ball/src/ball.rs ::  :: pub const EXP_MAX: i64 = 1 << 40; #0": {
   "class": "2+3",
@@ -128,6 +183,11 @@
   "class": "none",
   "owner": "bigint",
   "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/tests/audit_rows.rs :: bit_indices_and_shifts_past_32_bits :: for n in [1u64 << 32, (1 << 32) + 1, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "big integers (engine/bigint)",
+  "reason": "a test's inputs: bit indices and shifts at and past 32 bits, up to u64::MAX; matched text that refuses nothing"
  },
  "engine/classgroup/examples/lll_bench.rs :: main :: let b = sagebrush_poly::budget::Budget::unlimited(); #0": {
   "class": "none",
@@ -526,6 +586,11 @@
   "owner": "class group/number fields",
   "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
  },
+ "engine/classgroup/src/nf/prime.rs :: degree_24_at_a_common_index_divisor :: let (o, _) = maximal_order(&f).unwrap(); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "a test: unwrap and assertions on two fixed degree-24 fields, refuses nothing"
+ },
  "engine/classgroup/src/nf/proof.rs ::  :: impl Limits { #0": {
   "class": "3",
   "owner": "class group/number fields"
@@ -893,6 +958,16 @@
   "owner": "HMF engine",
   "row": "inv-39"
  },
+ "engine/hmf/src/fpoly.rs :: shift_sequence_is_representable :: assert_eq!(shift_at(u64::MAX - 1), -i64::MAX); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "u64::MAX, usize::MAX and i64::MAX are the shift count's saturation and the shift range's ends in a unit test of their representability; they cap nothing"
+ },
+ "engine/hmf/src/fpoly.rs :: shift_sequence_is_representable :: assert_eq!(shift_at(u64::MAX - 2), i64::MAX); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "u64::MAX, usize::MAX and i64::MAX are the shift count's saturation and the shift range's ends in a unit test of their representability; they cap nothing"
+ },
  "engine/hmf/src/newspace.rs :: op_matrix_with :: pub const MAX_OP_BOUND: u128 = 1 << 61; #0": {
   "class": "2+3",
   "owner": "HMF engine",
@@ -1062,6 +1137,16 @@
   "owner": "the L-function engine (lfun)",
   "reason": "an algorithm's convergence bound (the continued fraction converges in far fewer steps where it is used); refuses nothing a user asks for"
  },
+ "engine/lfun/src/gamma.rs :: gamma_inc :: const SERIES_LOSS_MAX: f64 = 100.0; #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "a numerical method's switch (the series' measured digit loss past which a Re a < 0 argument takes the continued fraction); refuses nothing a user asks for"
+ },
+ "engine/lfun/src/gamma.rs :: gamma_inc :: if a.re < 0.0 && loss > SERIES_LOSS_MAX { #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "a numerical method's switch (the series' measured digit loss past which a Re a < 0 argument takes the continued fraction); refuses nothing a user asks for"
+ },
  "engine/lfun/src/gamma.rs :: use_series :: pub const CF_MAX_ITER: usize = 20_000; #0": {
   "class": "none",
   "owner": "the L-function engine (lfun)",
@@ -1086,6 +1171,11 @@
   "class": "none",
   "owner": "the L-function engine (lfun)",
   "reason": "a unit test's inputs; refuses nothing"
+ },
+ "engine/lfun/tests/gamma.rs :: ln_of_extreme_arguments :: let l = C64::new(f64::MAX, f64::MAX).ln(); #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "a test input (the largest double), not a limit"
  },
  "engine/modsym/src/linalg.rs :: sparse_echelon :: pub const MAX_HECKE_PRIME: u64 = 1 << 30; #0": {
   "class": "3",
@@ -1181,6 +1271,16 @@
   "class": "none",
   "owner": "mpmath core (@sagebrush-sage2)",
   "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/src/elefun.rs :: pow_directed_side :: if next / 64 + 8 > crate::nat::max_limbs() as u64 / 4 { #0": {
+  "class": "none",
+  "owner": "mpmath core",
+  "reason": "the Ziv loop of a directed power ends before its precision would pass the session's limb limit (keeping the reference's result), and the exactness test runs only where it fits that limit: they refuse nothing"
+ },
+ "engine/mp/src/elefun.rs :: pow_is_exact :: let lim = 64 * crate::nat::max_limbs() as u64 / 2; #0": {
+  "class": "none",
+  "owner": "mpmath core",
+  "reason": "the Ziv loop of a directed power ends before its precision would pass the session's limb limit (keeping the reference's result), and the exactness test runs only where it fits that limit: they refuse nothing"
  },
  "engine/mp/src/elefun.rs :: put :: if i >= DENSE_MAX { #0": {
   "class": "none",
@@ -2344,11 +2444,6 @@
   "class": "none",
   "owner": "polynomial factorization (@sagebrush-sage2)"
  },
- "engine/poly/src/budget.rs :: name :: impl FactorLimit { #0": {
-  "class": "none",
-  "owner": "polynomial factorization",
-  "reason": "the refusal's wording (impl lines): refuses nothing"
- },
  "engine/poly/src/budget.rs :: name :: pub memory_limit: u64, #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"
@@ -2402,6 +2497,11 @@
  "engine/poly/src/budget.rs :: set_memory_limit :: pub fn set_memory_limit(&self, m: u64) { #0": {
   "class": "none",
   "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/budget.rs :: take_internal_raised :: impl FactorLimit { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the refusal's wording (impl lines): refuses nothing"
  },
  "engine/poly/src/budget.rs :: unlimited :: pub fn unlimited() -> Budget { #0": {
   "class": "2+3",
@@ -2859,7 +2959,7 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
  },
- "engine/poly/src/lib.rs ::  :: pub use budget::{with_default_limits, Budget, FactorLimit, Kind, Limits, MemorySource, Phase, INTERNAL_PREFIX, LLL_INTERNAL_PREFIX}; #0": {
+ "engine/poly/src/lib.rs ::  :: pub use budget::{take_internal_raised, with_default_limits, Budget, FactorLimit, Kind, Limits, MemorySource, Phase, INTERNAL_PREFIX, LLL_INTERNAL_PREFIX}; #0": {
   "class": "none",
   "owner": "polynomial factorization",
   "reason": "a re-export of the budget's names: refuses nothing"
@@ -4415,6 +4515,11 @@
   "class": "3",
   "owner": "polynomial factorization"
  },
+ "engine/web/src/lib.rs :: dispatch :: f if f == \"selftest_internal\" => Err(sagebrush_poly::Budget::unlimited().internal(\"a test's invariant\").to_string()), #0": {
+  "class": "none",
+  "owner": "web engine dispatch (engine/web)",
+  "reason": "a test-only op (cfg(test) guard arm) raising an internal factoring error for call()'s reply row; an unlimited budget refuses nothing"
+ },
  "engine/web/src/lib.rs :: dispatch :: let b = typed(sagebrush_classgroup::api::bnf_certify(&bigs(v.get(\"f\"))?, opt(\"norm_max\")?, opt(\"index_max\")?))?; #0": {
   "class": "none",
   "owner": "class group/number fields",
@@ -4435,6 +4540,11 @@
  "engine/web/src/lib.rs :: internal_factoring_errors_are_flagged :: assert!(r[\"error\"].as_str().unwrap().contains(\"resource limit exceeded\") && r.get(\"internal\").is_none(), \"{}\", r); #0": {
   "class": "none",
   "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/web/src/lib.rs :: internal_factoring_errors_are_flagged :: let m = sagebrush_poly::Budget::unlimited().internal(\"x divides the residual after the pre-pass\").to_string(); #0": {
+  "class": "none",
+  "owner": "engine/web (calls)",
+  "reason": "a test's internal-error message, made to check its provenance flag: refuses nothing"
  },
  "engine/web/src/lib.rs :: keeping_internal :: factor: &(dyn Fn(&[BigInt]) -> Result<Factored, sagebrush_poly::FactorLimit> + Sync), #0": {
   "class": "none",
@@ -5460,6 +5570,11 @@
   "class": "none",
   "owner": "matplotlib",
   "reason": "matched text (axis limits, a docstring) that refuses nothing"
+ },
+ "lib/_graphics.py :: _mpl_log_set_lim :: \"\"\"matplotlib's Axis._set_lim on a log axis: equal limits widened to the decades around them (LogLocator's #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "docstring: matplotlib's axis view limits, not a resource limit"
  },
  "lib/_graphics.py :: _mpl_scalar_format :: abs_min, abs_max = sorted([abs(lmin), abs(lmax)]) #0": {
   "class": "none",
@@ -6779,6 +6894,11 @@
   "owner": "visualization/display",
   "row": "inv-30"
  },
+ "lib/_matlab_plot.py :: render :: max_._opts[\"log_autoscale\"] = \"domain\" #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "a panel option naming MATLAB's log-domain rule, not a resource limit"
+ },
  "lib/_matlab_sparse.py ::  :: MAX_BAND_WORK = 1 << 29 #0": {
   "class": "2+3",
   "owner": "D0 browser interim (ruling d2): master's full and band caps and route (until every production browser's capacity covers js-heap and js-arraybuffer); and PR 2's routing floor, legacy_band_route (routing amendment r1): kept past D0 while the floor stands"
@@ -7681,6 +7801,61 @@
  "lib/_sage_ffmat.py :: _AlgCharge.row :: self.base, self.limit // mib, _HEAP_SHARE, _heap_limit() // mib), None, self.limit) #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"
+ },
+ "lib/_sage_ffmat.py :: _NFCharge :: one row of the budget and nothing is kept.\"\"\" #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _NFCharge :: operation's working copy), against the budget for one matrix.  The #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _NFCharge.__init__ :: self.limit = _heap_limit() // _HEAP_SHARE #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _NFCharge.row :: if self.total > self.limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
+ },
+ "lib/_sage_ffmat.py :: _NFCharge.row :: self.total, self.limit, \"one matrix\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "linear algebra/runtime memory",
+  "row": "inv-6"
  },
  "lib/_sage_ffmat.py :: _admit_size :: anything is built, if not; its allowance is the budget, 1/_HEAP_SHARE #0": {
   "class": "2",
@@ -14880,6 +15055,16 @@
   "class": "coverage",
   "owner": "pyjs regex",
   "row": "src-9"
+ },
+ "src/runtime/re.ts :: split :: const n = ssize(maxsplit); #0": {
+  "class": "none",
+  "owner": "python runtime",
+  "reason": "refuses nothing beyond CPython: the census matches 'max' in maxsplit, re.split's argument, taken by __index__ as CPython's Py_ssize_t converter takes it"
+ },
+ "src/runtime/re.ts :: ssize :: if (v > 9223372036854775807n || v < -9223372036854775808n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
+  "class": "none",
+  "owner": "python runtime",
+  "reason": "CPython's own contract, not a Sagebrush cap: re's count, maxsplit, pos and endpos are Py_ssize_t arguments, and an int outside that range is CPython's OverflowError 'Python int too large to convert to C ssize_t'"
  },
  "src/runtime/retired-debt.ts ::  :: const MAX_SAFE = 2 ** 53 - 1; #0": {
   "class": "none",
