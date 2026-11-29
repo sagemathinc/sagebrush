@@ -1,0 +1,28 @@
+[1/10, 3/2, 2, 1/10, 1/10, 1/999999999999999916663579392415]
+TypeError unable to convert inf to Number Field in a with defining polynomial x^2 - 2
+1/3 2*a + 1 a + 2 2*a
+1/2 2*z + 1 3/4
+TypeError unable to convert (1, 2, 3) to Cyclotomic Field of order 3 and degree 2
+TypeError unable to convert (3,) to Cyclotomic Field of order 3 and degree 2
+TypeError unable to convert () to Cyclotomic Field of order 3 and degree 2
+[True, True, True, False, True, False, False, False]
+Fractional ideal (2) True Fractional ideal (1) True 8 True True
+9 True False (Fractional ideal (3, b + 1))^2
+TypeError unsupported operand parent(s) for ^: 'Monoid of ideals of Number Field in a with defining polynomial x^2 - 2' and 'Monoid of ideals of Number Field in a with defining polynomial x^2 - 2'
+Cyclotomic Field of order 1 and degree 1 Cyclotomic Field of order 2 and degree 1 Cyclotomic Field of order 3 and degree 2 Cyclotomic Field of order 6 and degree 2
+zeta zeta3 w
+ValueError n (=-1) must be a positive integer
+TypeError no conversion of this rational to integer
+Number Field in b with defining polynomial x^2 - 2 Number Field in c with defining polynomial x^2 - 2
+TypeError NumberField() got an unexpected keyword argument 'invalid'
+2 1/2 2 1 29*a + 41 5*a - 7
+TypeError no common canonical parent for objects with parents: 'Number Field in a with defining polynomial x^2 - 2' and '<class 'str'>'
+TypeError an embedding into RR or CC must be specified
+NotImplementedError non-integral exponents not supported
+-2 0 Rational Field Rational Field -7/4 -2
+x 3*x + 1/2 5
+[Fractional ideal (2, b + 1), Fractional ideal (3, b + 1), Fractional ideal (3, b + 2)] [] [Fractional ideal (3, b + 1), Fractional ideal (3, b + 2)] [Fractional ideal (2, b + 1), Fractional ideal (3, b + 1), Fractional ideal (3, b + 2)]
+[Fractional ideal (3, b + 1), Fractional ideal (3, b + 2)] [] [] 1 2
+ValueError No prime of degree 2 above Fractional ideal (3)
+TypeError no conversion of this rational to integer
+Fractional ideal (2, b + 1)

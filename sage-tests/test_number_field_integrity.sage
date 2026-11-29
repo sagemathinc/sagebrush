@@ -1,0 +1,61 @@
+# Number fields against Sage: reals converted as the simplest rational,
+# cyclotomic tuples, membership of integers and rationals, prime ideal
+# powers as ideals, CyclotomicField's order and name, constructor keywords,
+# exponents, norms and traces in QQ, and primes above composite numbers.
+
+def show(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+
+x = polygen(QQ, 'x')
+K = NumberField(x^2 - 2, 'a')
+a = K.gen()
+
+# a real is the simplest rational at its precision
+print([K(v) for v in [0.1, 1.5, 2.0, RealField(100)(0.1), float(0.1), 1e-30]])
+show(lambda: K(float('inf')))
+print(K(1/3), K([1, 2]), K(x^2 + x), K(x^3))
+
+# a cyclotomic field reads a tuple as (numerator, denominator)
+C = CyclotomicField(3, 'z')
+print(C((1, 2)), C([1, 2]), C((3, 4)))
+for v in [(1, 2, 3), (3,), ()]:
+    show(lambda: C(v))
+
+# membership: the field's elements, integers and rationals
+print([v in K for v in [ZZ(1), 1/2, 1, 0.5, a, CyclotomicField(3).gen(), x, '1']])
+
+# a prime ideal's power is an ideal
+P = K.prime_above(2)
+print(P^2, P^2 == K.ideal(2), P^0, P^0 == K.ideal(1), (P^3).norm(), P^1 == P, (P^4) == K.ideal(4))
+L = NumberField(x^2 + 5, 'b')
+Q = L.prime_above(3)
+print((Q^2).norm(), Q^2 == Q^2, Q^2 == L.ideal(9), (Q^2).factor())
+show(lambda: P^(1/2))
+
+# CyclotomicField: the order and the name
+print(CyclotomicField(1), CyclotomicField(2), CyclotomicField(3.0), CyclotomicField(6))
+print(CyclotomicField(3, 'zeta').variable_name(), CyclotomicField(3).variable_name(), CyclotomicField(5, 'w').gen())
+show(lambda: CyclotomicField(-1))
+show(lambda: CyclotomicField(5/2))
+
+# constructor keywords
+print(NumberField(x^2 - 2, 'b', check=False), NumberField(x^2 - 2, 'c', latex_name='C'))
+show(lambda: NumberField(x^2 - 2, 'a', invalid=True))
+
+# exponents, norms and traces
+print(a^2, a^-2, a^(4/2), a^0, (a + 1)^5, (a + 1)^-3)
+show(lambda: a^'2')
+show(lambda: a^(1/2))
+show(lambda: a^2.0)
+print(a.norm(), a.trace(), parent(a.norm()), parent(a.trace()), (a + 1/2).norm(), a.absolute_norm())
+print(a.polynomial(), (3*a + 1/2).polynomial(), K(5).polynomial())
+
+# primes above composite and rational numbers, and the degree filter
+print(L.primes_above(12), L.primes_above(1), L.primes_above(-3), L.primes_above(3/2))
+print(L.primes_above(3, degree=1), L.primes_above(3, degree=2), L.primes_above(2, degree=2.0), len(K.primes_above(4)), K.primes_above(4)[0].norm())
+show(lambda: L.prime_above(3, degree=2))
+show(lambda: L.primes_above(2, degree=1/2))
+print(L.prime_above(6))
