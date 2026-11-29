@@ -3525,6 +3525,8 @@ def _eq(a, b, pos=None, op="eq"):
         if a.n != b.n:
             raise MagmaError("Could not find a covering group", "'%s'" % op, True, pos)
         return type(a) is type(b) or a.n == 3
+    if isinstance(a, _MSubspace) or isinstance(b, _MSubspace):
+        return _subspace_eq(a, b, op, pos)
     if isinstance(a, _MVectorSpace) or isinstance(b, _MVectorSpace):
         # (full vector spaces: equal of one ring and degree; another is
         # Magma's error, which names both ModTupRng when the rings differ)
@@ -5795,7 +5797,7 @@ def _type_name(x):
         return "FldQuadElt" if getattr(x.parent(), "_quadratic", False) else "FldNumElt"
     if isinstance(x, _MVector):
         return "ModTupFldElt" if x._base is _sa.QQ else "ModTupRngElt"
-    if isinstance(x, _MVectorSpace):
+    if isinstance(x, (_MVectorSpace, _MSubspace)):
         return x._cat()
     if isinstance(x, _MResElt):
         return "RngIntResElt"
@@ -5895,6 +5897,8 @@ def _ext_type(x):
         return "%s[%s]" % (_type_name(x), _ring_cat(x._base))
     if isinstance(x, _MVectorSpace):
         return "%s[%s]" % (x._cat(), _ring_cat(x.base))
+    if isinstance(x, _MSubspace):
+        return "%s[%s]" % (x._cat(), "FldFin" if x.ff else _ring_cat(x.base))
     if isinstance(x, _MModMat):
         return "%s[%s]" % (_type_name(x), _ring_cat(x.base_ring()))
     if isinstance(x, _smat.Matrix):
@@ -10694,6 +10698,8 @@ def _base_ring(name, x):
         r = zq(x.base_ring())
     elif isinstance(x, _MVector):
         r = zq(x._base)
+    elif isinstance(x, _MSubspace):
+        r = x.base if x.ff else zq(x.base)
     if r is not None:
         return r
     if x is _ZZ or isinstance(x, (_MFinField, _MResRing, RealField_, _MResElt, _Fraction, MSeq, MRange)) or _is_ff(x) or (
@@ -10736,6 +10742,9 @@ def Basis(K):
     if isinstance(K, _MVectorSpace):
         # (its unit vectors, in order, as Magma's)
         return MSeq(_unit_vectors("Basis", K), K)
+    if isinstance(K, _MSubspace):
+        # (its echelonized basis, in order, as Magma's)
+        return MSeq(K._basis(), K)
     if isinstance(K, (int, _MSymGroup, _MDihedralGroup)) and not isinstance(K, bool):
         raise _bad_types("Basis", (K,))
     raise MagmaError("Basis of a %s is not supported yet" % _type_of(K), "'Basis'")
@@ -11074,7 +11083,15 @@ class _MVector(list):
         return self[i - 1]
 
     def _magma_parent(self):
-        return _MVectorSpace(self._base, len(self))
+        S = getattr(self, "_space", None)
+        return S if S is not None else _MVectorSpace(self._base, len(self))
+
+    def _in_space(self, v, *others):
+        """v, of this vector's subspace when it and others are all of it."""
+        S = _space_of(self, *others)
+        if S is not None:
+            v._space = S
+        return v
 
     def _magma_card(self):
         raise _bad_types("#", [self])
@@ -11089,7 +11106,7 @@ class _MVector(list):
         # don't meet, as Magma's, CORR-DFC-3)
         if not isinstance(o, _MVector) or len(o) != len(self) or o._base is not self._base:
             raise _bad_types(name, [self, o])
-        return _MVector((op(a, b) for a, b in zip(self, o)), self._base)
+        return self._in_space(_MVector((op(a, b) for a, b in zip(self, o)), self._base), o)
 
     def _magma_eq(self, o, op):
         if not isinstance(o, _MVector) or o._base is not self._base:
@@ -11103,7 +11120,7 @@ class _MVector(list):
             raise MagmaError("dividing a vector over the integers, or by this, is not supported yet", "'/'", True)
         if o == 0:
             raise MagmaError("Division by zero", "'/'", True)
-        return _MVector((a / o for a in self), self._base)
+        return self._in_space(_MVector((a / o for a in self), self._base))
 
     def __add__(self, o):
         return self._with(o, lambda a, b: a + b, "+")
@@ -11112,7 +11129,7 @@ class _MVector(list):
         return self._with(o, lambda a, b: a - b, "-")
 
     def __neg__(self):
-        return _MVector((-a for a in self), self._base)
+        return self._in_space(_MVector((-a for a in self), self._base))
 
     def __mul__(self, o, left=False):
         if isinstance(o, _smat.Matrix):
@@ -11128,7 +11145,7 @@ class _MVector(list):
             if self._base is _sa.ZZ and _Fraction(o).denominator != 1:
                 types = ("FldRatElt", _ext_type(self)) if left else (_ext_type(self), "FldRatElt")
                 raise MagmaError("Arguments are not compatible\nArgument types given: %s, %s" % types, "'*'", True)
-            return _MVector((a * (int(o) if self._base is _sa.ZZ else o) for a in self), self._base)
+            return self._in_space(_MVector((a * (int(o) if self._base is _sa.ZZ else o) for a in self), self._base))
         raise _bad_types("*", [self, o])
 
     def __rmul__(self, o):
@@ -11228,6 +11245,8 @@ def _vspace_admit(V, count, where):
 def Generators(V):
     """The unit vectors of a full vector space, as a set (Magma lists them
     in an order of its own: a set of two or more is not printed)."""
+    if isinstance(V, _MSubspace):
+        return MSet(V._basis(), "set", V)
     if not isinstance(V, _MVectorSpace):
         raise MagmaError("Generators of a %s is not supported yet" % _type_of(V), "'Generators'")
     return MSet(_unit_vectors("Generators", V), "set", V)
@@ -11241,6 +11260,8 @@ def Zero(R):
         return _qelt(0)
     if isinstance(R, _MVectorSpace):
         return R._vector([0] * R.n)
+    if isinstance(R, _MSubspace) and not R.ff:
+        return R._vec([0] * R.n)
     if isinstance(R, int) and not isinstance(R, bool):
         raise _bad_types("Zero", (R,))
     raise MagmaError("Zero of a %s is not supported yet" % _type_of(R), "'Zero'")
@@ -11473,7 +11494,7 @@ class _MFFVec:
         return self.v[i - 1]
 
     def __neg__(self):
-        return _MFFVec(self.F, [-t for t in self.v])
+        return _ffv(self.F, [-t for t in self.v], _space_of(self))
 
     def _magma_parent(self):
         return _MFFVecSpace(self.F, len(self.v))
@@ -11482,6 +11503,179 @@ class _MFFVec:
         raise _bad_types("#", [self])
 
     __hash__ = None
+
+
+class _MFFSubVec(_MFFVec):
+    """A vector of a subspace over a finite field (Kernel's): its parent the
+    subspace, as Magma's."""
+
+    __slots__ = ("S",)
+
+    def __init__(self, F, v, S):
+        _MFFVec.__init__(self, F, v)
+        self.S = S
+
+    def _magma_parent(self):
+        return self.S
+
+
+def _ffv(F, v, S=None):
+    """A vector over a finite field, of the subspace S when given."""
+    return _MFFSubVec(F, v, S) if S is not None else _MFFVec(F, v)
+
+
+def _space_of(*vs):
+    """The subspace the vectors vs are all of (a sum, a difference, a
+    multiple of vectors of one subspace is of it, as Magma's), else None."""
+    S = getattr(vs[0], "S", None) if isinstance(vs[0], _MFFVec) else getattr(vs[0], "_space", None)
+    return S if S is not None and all((getattr(v, "S", None) if isinstance(v, _MFFVec) else getattr(v, "_space", None)) is S
+                                      for v in vs[1:]) else None
+
+
+class _MSubspace:
+    """A subspace (over the integers, a submodule) of a full vector space,
+    given by its echelonized basis: Magma's RSpace or vector space of a
+    degree and dimension that Kernel returns (ModTupRng over the integers,
+    ModTupFld over a field).  Printed, compared, its basis, generators and
+    vectors, membership and coercion into it as Magma's (checked against
+    Magma 2.18).  Its rows are the basis in Magma's echelon form: over the
+    integers the Hermite form of the (saturated) kernel lattice, over a
+    field the reduced row echelon form."""
+
+    def __init__(self, ambient, rows):
+        self.A, self.rows = ambient, [list(r) for r in rows]
+        self.n, self.d = ambient.n, len(self.rows)
+        self.ff = isinstance(ambient, _MFFVecSpace)
+        self.base = ambient.F if self.ff else ambient.base
+
+    def _cat(self):
+        return "ModTupRng" if not self.ff and self.base is _sa.ZZ else "ModTupFld"
+
+    def __repr__(self):
+        if self.ff:
+            ring = _gf_name(self.base)
+        else:
+            ring = "Integer Ring" if self.base is _sa.ZZ else "Rational Field"
+        kind = "RSpace" if self._cat() == "ModTupRng" else "Vector space"
+        head = "%s of degree %d, dimension %d over %s" % (kind, self.n, self.d, ring)
+        if not self.d:
+            return head
+        flat = [x for r in self.rows for x in r]
+        if self.ff:
+            cells = _cells(self.base, flat)
+        else:
+            cells = [_inline(_qelt(x) if self.base is _sa.QQ else x) for x in flat]
+            w = max(len(c) for c in cells)
+            cells = [c.rjust(w) for c in cells]
+        lines = ["(" + " ".join(cells[i * self.n:(i + 1) * self.n]) + ")" for i in range(self.d)]
+        return head + "\nEchelonized basis:\n" + "\n".join(lines)
+
+    def __eq__(self, o):
+        return isinstance(o, _MSubspace) and (o.ff, o.base, o.n, o.rows) == (self.ff, self.base, self.n, self.rows)
+
+    def __hash__(self):
+        return hash((self.n, self.d, self._cat()))
+
+    def _full(self):
+        """Whether it is its whole ambient space."""
+        return self.d == self.n and all(r[i] == (1 if i == k else 0) for k, r in enumerate(self.rows) for i in range(self.n))
+
+    def _magma_dimension(self):
+        return self.d
+
+    def _magma_degree(self):
+        return self.n
+
+    def _magma_card(self):
+        if self.ff:
+            return (self.base.p ** self.base.n) ** self.d
+        if not self.d:
+            return 1
+        raise MagmaError("Cardinality is infinite or not feasibly computable", "'#'", True)
+
+    def _vec(self, entries):
+        if self.ff:
+            return _MFFSubVec(self.base, entries, self)
+        v = _MVector(entries, self.base)
+        v._space = self
+        return v
+
+    def _magma_gen(self, i):
+        if isinstance(i, bool) or not isinstance(i, int):
+            raise _bad_types(".", (self, i))
+        if not 1 <= i <= self.d:
+            raise MagmaError("Argument 2 (%d) should be in the range [1 .. %d]" % (i, self.d), "'.'", True)
+        return self._vec(self.rows[i - 1])
+
+    def _basis(self):
+        return [self._vec(r) for r in self.rows]
+
+    def _reduce(self, x):
+        """Whether the entries x are in it: reduced by its echelon rows, a
+        pivot at a time (over the integers each pivot dividing)."""
+        x = list(x)
+        for r in self.rows:
+            c = next(i for i, t in enumerate(r) if t != 0)
+            if x[c] == 0:
+                continue
+            if not self.ff and self.base is _sa.ZZ:
+                if x[c] % r[c]:
+                    return False
+                q = x[c] // r[c]
+            else:
+                q = x[c] / r[c]
+            x = [a - q * b for a, b in zip(x, r)]
+        return all(a == 0 for a in x)
+
+    def _magma_contains(self, x):
+        if self.ff:
+            if not isinstance(x, _MFFVec):
+                raise MagmaError("Bad argument types", "'in'", True)
+            if x.F is not self.base or len(x.v) != self.n:
+                raise MagmaError("Arguments are not compatible", "'in'", True)
+            return self._reduce(x.v)
+        self.A._magma_contains(x)  # (Magma's errors for what doesn't meet its ambient space)
+        return self._reduce(list(x))
+
+    def _magma_coerce(self, x):
+        if self.ff:
+            raise MagmaError("coercion into a subspace over a finite field is not supported yet", "'!'", True)
+        v = self.A._magma_coerce(x)
+        if not self._reduce(list(v)):
+            rhs = "[%s]" % _ext_type(x[0]) if isinstance(x, MSeq) and len(x) else _ext_type(x)
+            raise MagmaError("Result is not in the given structure\nLHS: %s\nRHS: %s" % (self._cat(), rhs), "'!'", True)
+        return self._vec(list(v))
+
+
+class _MInclusion(MMap):
+    """Kernel's second value: the inclusion of the subspace into its full
+    space, printed as Magma prints it (no rule)."""
+
+    def __init__(self, S):
+        MMap.__init__(self, S, S.A)
+
+    def __repr__(self):
+        return "Mapping from: %s to %s" % (_struct_name(self.dom), _struct_name(self.cod))
+
+    def __call__(self, x):
+        S = self.dom
+        if not ((isinstance(x, _MFFVec) if S.ff else isinstance(x, _MVector)) and S._magma_contains(x)):
+            raise MagmaError("Could not coerce into map's domain", "map application")
+        return _MFFVec(S.base, x.v) if S.ff else _MVector(list(x), S.base)
+
+
+def _subspace_eq(a, b, op, pos):
+    """a eq b, one of them a subspace: of one ring and degree, equal when
+    they are the same subspace (a full space: the subspace is all of it)."""
+    ring = lambda x: x.base if isinstance(x, _MSubspace) else getattr(x, "base", getattr(x, "F", None))
+    if not all(isinstance(x, (_MSubspace, _MVectorSpace, _MFFVecSpace)) for x in (a, b)):
+        raise _bad_types(op, (a, b), pos)
+    if ring(a) is not ring(b) or a.n != b.n:
+        raise MagmaError("Arguments are not compatible\nArgument types given: %s, %s" % (_ext_type(a), _ext_type(b)), "'%s'" % op, True, pos)
+    if isinstance(a, _MSubspace) and isinstance(b, _MSubspace):
+        return a.rows == b.rows
+    S = a if isinstance(a, _MSubspace) else b
+    return S._full()
 
 
 class _MFFMat:
@@ -11728,7 +11922,7 @@ def _ffmat_op(o, a, b, pos):
     _ffmat_check has let them meet."""
     if isinstance(a, _MFFVec) or isinstance(b, _MFFVec):
         if isinstance(a, _MFFVec) and isinstance(b, _MFFVec):
-            return _MFFVec(a.F, [s + t if o == "+" else s - t for s, t in zip(a.v, b.v)])
+            return _ffv(a.F, [s + t if o == "+" else s - t for s, t in zip(a.v, b.v)], _space_of(a, b))
         if isinstance(a, _MFFVec) and isinstance(b, _MFFMat):
             _ffm_admit(len(a.v) * b.ncols(), a.F, "a product", "'*'")
             rows = b.M._rows
@@ -11736,7 +11930,7 @@ def _ffmat_op(o, a, b, pos):
             return _MFFVec(a.F, [sum((a.v[i] * rows[i][j] for i in range(len(a.v))), z) for j in range(b.ncols())])
         u = a if isinstance(a, _MFFVec) else b
         c = _ffm_scalar(u.F, b if u is a else a)
-        return _MFFVec(u.F, [c * t for t in u.v])
+        return _ffv(u.F, [c * t for t in u.v], _space_of(u))
     x = a if isinstance(a, _MFFMat) else b
     F = x.F
     if o == "^":
@@ -11952,7 +12146,7 @@ _FF_SIGS = {
     "Characteristic": lambda a: (len(a) == 1 and isinstance(a[0], _MFFPolyRing)) or None,
     "FieldOfFractions": lambda a: len(a) == 1 and isinstance(a[0], _MFFPolyRing),
     "AssignNames": lambda a: len(a) == 2 and isinstance(a[0], _MFFPolyRing),
-    "Determinant": _M1, "Rank": _M1, "EchelonForm": _M1, "Transpose": _M1, "NumberOfRows": _M1, "NumberOfColumns": _M1,
+    "Determinant": _M1, "Rank": _M1, "EchelonForm": _M1, "Kernel": _M1, "NullSpace": _M1, "Nullspace": _M1, "Transpose": _M1, "NumberOfRows": _M1, "NumberOfColumns": _M1,
     "Nrows": _M1, "Ncols": _M1, "CharacteristicPolynomial": _M1, "Trace": lambda a: _M1(a) or None,
     # (of a polynomial or its ring: its signatures check the rest; of a
     # matrix, Magma has one: refused in words)
@@ -12013,6 +12207,28 @@ def EchelonForm(M):
     T = M.solve_left(E)
     rows = [[int(x) if M.base_ring() == _sp.ZZ else x for x in r] for r in T._rows]
     return _multi([_mod_like(M, _mmat(E)), _MMatrix(M._base, rows, M.nrows())], show=1)
+
+
+def Kernel(A):
+    """The kernel of a matrix over Z, Q or a prime field, its rows' {v :
+    v * A = 0}: the subspace (over Z the submodule, its basis the Hermite
+    form of the saturated lattice) and its inclusion map into the full
+    space of degree Nrows(A), as Magma's (checked against Magma 2.18)."""
+    if isinstance(A, _MFFMat):
+        if A.F.n != 1:
+            raise MagmaError("Kernel of a matrix over a finite field not of prime order is not supported yet", "'Kernel'")
+        _ffm_elim(A, "Kernel")
+        B = A.M.left_kernel().basis_matrix()
+        K = _MSubspace(_MFFVecSpace(A.F, A.nrows()), B._rows)
+    elif isinstance(A, _smat.Matrix) and A._base in (_sa.ZZ, _sa.QQ):
+        B = A.left_kernel().basis_matrix()
+        K = _MSubspace(_MVectorSpace(A._base, A.nrows()), [[int(x) if A._base is _sa.ZZ else _Fraction(x) for x in r] for r in B._rows])
+    else:
+        raise MagmaError("Kernel of a %s is not supported yet" % _type_of(A), "'Kernel'")
+    return _multi([K, _MInclusion(K)], show=1)
+
+
+NullSpace = Nullspace = Kernel
 
 
 def _echelon_t_refused():
