@@ -62,11 +62,14 @@ fn the_sieve_runs_only_when_its_memory_is_admitted() {
     assert!(factor(&BigInt::from(n.clone())).unwrap_err().starts_with(WHAT));
     // parameters too large for any memory (siqs_with takes them as given):
     // their bound, computed without overflow, is past the total, and the
-    // reservation is refused, typed, with nothing left reserved
-    total(1 << 40);
+    // reservation is refused, typed, with nothing left reserved (a total of
+    // 2^40 bytes, or 2^30 on a 32-bit target, where the half-width is at most
+    // M_MAX = 2^30 - 8 and its bound about 2^31)
+    let big: u64 = if cfg!(target_pointer_width = "64") { 1 << 40 } else { 1 << 30 };
+    total(big);
     let base = params(n.bits() as u64);
     for par in [Params { fb_size: usize::MAX, ..base.clone() }, Params { m: usize::MAX, ..base.clone() }, Params { fb_size: usize::MAX / 3, m: usize::MAX - 3, ..base.clone() }] {
-        assert!(memory_bound_with(n.bits() as u64, &par) > 1 << 40, "{par:?}");
+        assert!(memory_bound_with(n.bits() as u64, &par) > big as u128, "{par:?}");
         let mut st = Stats::default();
         match siqs_with(&n, &par, 1, &mut st) {
             Err(EngineError::Memory(r)) => assert_eq!(r.what, WHAT),
