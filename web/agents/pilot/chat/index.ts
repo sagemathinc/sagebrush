@@ -1,0 +1,291 @@
+// The agent-hosts pilot's conversation pane (ux/agents-pilot, the chat lane's part): an agent's thread as it streams
+// (turns, thinking, tool calls with their output, diffs), its permission prompts (allow once, always, deny), the
+// messages other agents sent it or it sent (who, from which host, by which route, with a reply), and the actions a
+// person signs (approve, pause, stop, revoke, widen), each shown as the exact statement signed, signed in the page with
+// a device key, and kept as a receipt in the thread and the audit trail.
+//
+// The shell mounts it in the space under the agent's tabs and mounts it again when another agent is chosen:
+//   const pane = mountChat(el, agentId, backend);  ...  pane.dispose();
+// It reads and acts only through the backend (stub.ts now, mock/ later); it renders nothing outside `el`.
+import type { Mock, Agent, Message, Permissions } from "../stub";
+import { turnNode, userNode } from "../../../workspace/agent-chat/view";
+import type { Turn, UserEntry } from "../../../workspace/agent-chat/events";
+import { CSS } from "./style";
+import { deviceKey, sign, type Receipt } from "./sign";
+
+export type PilotBackend = Mock;
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const md = (s: string) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
+const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+const PERM_WORD: Record<Permissions, string> = { ask: "asks before every change", edits: "may edit files, asks before commands", trusted: "trusted: may edit and run" };
+const WIDER: Record<Permissions, Permissions | null> = { ask: "edits", edits: "trusted", trusted: null };
+
+// (kept across mounts, so switching agents and back keeps them: the page's own, per agent)
+const queues = new Map<string, string[]>(); // messages written while the agent worked, sent when its turn ends
+const receipts = new Map<string, Receipt[]>(); // what the person signed for this agent
+const paused = new Map<string, number>(); // agent -> its turn limit before a pause
+const drafts = new Map<string, string>(); // the composer's unsent text
+
+type Item = { key: string; t: number; sig: string; node: () => HTMLElement };
+
+export function mountChat(el: HTMLElement, agentId: string, backend: PilotBackend): { dispose(): void } {
+  if (!document.getElementById("pc-style")) {
+    const s = document.createElement("style");
+    s.id = "pc-style";
+    s.textContent = CSS;
+    document.head.append(s);
+  }
+  const B = backend;
+  const agent = () => B.agent(agentId);
+  el.classList.add("pc");
+  el.innerHTML = `<div class="pc-stream" tabindex="0" aria-live="polite"></div>
+    <button class="pc-newer" hidden>↓ New activity</button>
+    <div class="pc-queue" hidden></div>
+    <div class="pc-acts"></div>
+    <form class="pc-compose"><textarea rows="2" aria-label="Message"></textarea><button class="primary">Send</button></form>
+    <div class="pc-hint"></div>`;
+  const stream = el.querySelector<HTMLElement>(".pc-stream")!, newer = el.querySelector<HTMLButtonElement>(".pc-newer")!;
+  const queueEl = el.querySelector<HTMLElement>(".pc-queue")!, acts = el.querySelector<HTMLElement>(".pc-acts")!;
+  const form = el.querySelector<HTMLFormElement>(".pc-compose")!, text = form.querySelector("textarea")!, sendBtn = form.querySelector("button")!;
+  const hint = el.querySelector<HTMLElement>(".pc-hint")!;
+  text.value = drafts.get(agentId) ?? "";
+  text.oninput = () => drafts.set(agentId, text.value);
+
+  // ---- the stream: entries, messages and receipts in time order; only what changed is drawn again
+  const drawn = new Map<string, { sig: string; node: HTMLElement }>();
+  const replying = new Set<string>(); // message ids with an open reply box
+  const atBottom = () => stream.scrollTop + stream.clientHeight >= stream.scrollHeight - 40;
+  newer.onclick = () => { stream.scrollTop = stream.scrollHeight; newer.hidden = true; };
+  stream.addEventListener("scroll", () => { if (atBottom()) newer.hidden = true; });
+
+  // (the thread in its own order; a message or a receipt after the entry it came during: never between a person's
+  //  message and the turn answering it, never inside a turn)
+  function items(a: Agent): Item[] {
+    const out: Item[] = [], extra: Item[] = [];
+    for (const e of a.thread.entries) {
+      if (e.kind === "user") {
+        const u = e as UserEntry;
+        out.push({ key: "u:" + u.id, t: u.time, sig: u.mode + (u.receipt ?? ""), node: () => userNode(u, md) });
+      } else {
+        const turn = e as Turn;
+        out.push({ key: "t:" + turn.turn_id, t: turn.started, sig: turnSig(turn), node: () => turnView(a, turn) });
+      }
+    }
+    for (const m of B.messages) if (m.to === a.name || m.from === a.name) extra.push({ key: "m:" + m.id, t: m.t, sig: replying.has(m.id) ? "r" : "", node: () => messageView(a, m) });
+    for (const r of receipts.get(a.id) ?? []) extra.push({ key: "s:" + r.id, t: r.t, sig: "", node: () => receiptView(r) });
+    extra.sort((x, y) => x.t - y.t);
+    // (each extra goes after the last thread entry begun at or before it, and after the turn answering that entry)
+    const res: Item[] = [];
+    let j = 0;
+    for (let i = 0; i < out.length; i++) {
+      res.push(out[i]);
+      const next = out[i + 1];
+      if (next && next.key.startsWith("t:") && out[i].key.startsWith("u:")) continue;
+      while (j < extra.length && (!next || extra[j].t < next.t)) res.push(extra[j++]);
+    }
+    while (j < extra.length) res.push(extra[j++]);
+    return out.length ? res : extra;
+  }
+  function render() {
+    const a = agent();
+    if (!a) { stream.innerHTML = `<div class="pc-empty">This agent is gone.</div>`; return; }
+    const bottom = atBottom(), list = items(a);
+    let prev: HTMLElement | null = null, grew = false;
+    const keep = new Set(list.map((i) => i.key));
+    for (const [k, d] of drawn) if (!keep.has(k)) { d.node.remove(); drawn.delete(k); }
+    for (const it of list) {
+      let d = drawn.get(it.key);
+      if (!d || d.sig !== it.sig) {
+        const node = it.node();
+        if (d) d.node.replaceWith(node);
+        d = { sig: it.sig, node };
+        drawn.set(it.key, d);
+        grew = true;
+      }
+      // (in order: after the one before it)
+      const want = prev ? prev.nextSibling : stream.firstChild;
+      if (want !== d.node) stream.insertBefore(d.node, want);
+      prev = d.node;
+    }
+    if (!list.length) stream.innerHTML = `<div class="pc-empty">No turns yet. Write to ${esc(a.name)} below.</div>`;
+    if (grew) { if (bottom) stream.scrollTop = stream.scrollHeight; else newer.hidden = false; }
+    controls(a);
+  }
+  // (a turn's fingerprint: whatever its node shows)
+  const turnSig = (t: Turn) => `${t.parts.length}|${t.state}|${t.outcome ?? ""}|${t.usage?.output_tokens ?? ""}|${Object.values(t.tools).map((x) => x.status + x.output.length).join(",")}|${Object.values(t.attention).map((x) => x.state).join(",")}|${t.parts.map((p) => (p.kind === "message" ? p.text.length : p.kind === "thinking" ? p.text.length : 0)).join(",")}`;
+
+  // ---- a turn, with its prompts offered as Allow once / Allow always / Deny, each signed
+  function turnView(a: Agent, turn: Turn): HTMLElement {
+    const shown: Turn = { ...turn, attention: Object.fromEntries(Object.entries(turn.attention).map(([k, x]) => [k, { ...x, buttons: "three", turn_label: "Allow always", allow: "Allow once" }])) };
+    const node = turnNode(a.thread, shown, {
+      md,
+      openArtifact() {},
+      answer: (att, ok) => {
+        const x = turn.attention[att];
+        const always = ok === "turn", wider = WIDER[a.permissions];
+        void approve(a, att, x?.title ?? "the request", ok === false ? "deny" : always ? "always" : "once", always ? wider : null);
+      },
+    });
+    const tag = node.querySelector(".demo");
+    if (tag) tag.textContent = `on ${B.host(a.hostId)?.name ?? "its host"}`;
+    return node;
+  }
+
+  // ---- a message between agents: who sent it, from where, by which route, and a reply
+  function messageView(a: Agent, m: Message): HTMLElement {
+    const inbound = m.to === a.name, other = inbound ? m.from : m.to;
+    const peer = B.agents.find((x) => x.name === other), host = peer ? B.host(peer.hostId) : undefined;
+    const div = document.createElement("div");
+    div.className = `pc-msg ${inbound ? "in" : "out"}`;
+    div.innerHTML = `<div class="pc-msg-head"><span class="pc-dir">${inbound ? "⇠ from" : "⇢ to"}</span> <b>${esc(other)}</b>
+        <span class="pc-prov">${peer ? `${esc(peer.provider)} agent on ${esc(host?.name ?? "?")}` : other === "you" ? "you" : "not an agent of this fleet"} · fleet messages · ${hhmm(m.t)}</span></div>
+      <div class="pc-msg-body">${md(m.text)}</div>
+      <div class="pc-msg-foot">${inbound ? `Delivered to ${esc(a.name)}: it reads it at its next turn.` : `Sent by ${esc(a.name)}.`}
+        ${inbound && peer ? `<button class="small pc-reply">Reply as you</button>` : ""}</div>
+      ${replying.has(m.id) ? `<form class="pc-replybox"><textarea rows="2" placeholder="Reply to ${esc(other)}…"></textarea><div class="row"><button class="small primary">Send reply</button><button type="button" class="small pc-cancel">Cancel</button></div><div class="pc-small">Sent to ${esc(other)} as from you, not from ${esc(a.name)}.</div></form>` : ""}`;
+    div.querySelector<HTMLButtonElement>(".pc-reply")?.addEventListener("click", () => { replying.add(m.id); render(); div.isConnected && stream.querySelector<HTMLTextAreaElement>(`.pc-replybox textarea`)?.focus(); });
+    div.querySelector<HTMLButtonElement>(".pc-cancel")?.addEventListener("click", () => { replying.delete(m.id); render(); });
+    div.querySelector<HTMLFormElement>(".pc-replybox")?.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const t = div.querySelector<HTMLTextAreaElement>(".pc-replybox textarea")!.value.trim();
+      if (!t) return;
+      B.postMessage("you", other, t);
+      replying.delete(m.id);
+      render();
+    });
+    return div;
+  }
+  function receiptView(r: Receipt): HTMLElement {
+    const div = document.createElement("div");
+    div.className = `pc-receipt ${r.outcome}`;
+    div.innerHTML = `<span class="pc-seal">${r.outcome === "signed" ? "✔" : "✕"}</span><div><b>${esc(r.title)}</b> <span class="pc-small">${r.outcome === "signed" ? "signed by you" : "not signed"} · ${hhmm(r.t)}</span>
+      ${r.outcome === "signed" ? `<details><summary>What was signed</summary><pre>${esc(r.statement)}</pre><div class="pc-small">key ${esc(r.keyId)} · signature ${esc(r.sig.slice(0, 24))}… · verified ✓</div></details>` : ""}</div>`;
+    return div;
+  }
+
+  // ---- signing: the statement, a device-key signature, then the act; the receipt in the thread and the audit trail
+  async function signed(a: Agent, title: string, lines: string[], act: () => string | void): Promise<boolean> {
+    const statement = [`${title}`, ...lines, `agent: ${a.name} (${a.provider}, ${a.model})`, `host: ${B.host(a.hostId)?.name ?? "?"}`, `at: ${new Date(B.now).toISOString()}`].join("\n");
+    const r = await sign(el, title, statement, B.now);
+    if (!r) return false;
+    if (r.outcome === "signed") {
+      const err = act();
+      if (typeof err === "string") { r.outcome = "refused"; r.title = `${title}: ${err}`; }
+      B.log("you", `signed: ${title}`, a.name, `key ${r.keyId}, sig ${r.sig.slice(0, 12)}…`);
+    }
+    const list = receipts.get(a.id) ?? [];
+    list.push(r);
+    receipts.set(a.id, list);
+    render();
+    return r.outcome === "signed";
+  }
+  async function approve(a: Agent, att: string, what: string, how: "once" | "always" | "deny", wider: Permissions | null) {
+    const plain = what.replace(/`/g, "");
+    if (how === "deny") return void signed(a, `Deny: ${plain}`, ["the agent is told no and goes on without it"], () => B.answer(a.id, att, false));
+    if (how === "once") return void signed(a, `Allow once: ${plain}`, ["this request only; the next one asks again"], () => B.answer(a.id, att, true));
+    return void signed(a, `Allow always: ${plain}`, [wider ? `permissions widen: ${PERM_WORD[a.permissions]} → ${PERM_WORD[wider]}` : "already trusted"], () => { if (wider) B.setPermissions(a.id, wider); B.answer(a.id, att, true); });
+  }
+
+  // ---- the action strip and the composer: what this agent can do now, and why not when it can't
+  function controls(a: Agent) {
+    const dead = a.status === "stopped" || a.status === "archived", isPaused = paused.has(a.id);
+    const wider = WIDER[a.permissions];
+    acts.innerHTML = dead ? "" : `<span class="pc-small">${esc(PERM_WORD[a.permissions])}</span><span class="pc-sp"></span>
+      <button class="small" data-pc="pause">${isPaused ? "Resume" : "Pause"}</button>
+      ${wider ? `<button class="small" data-pc="widen" title="${esc(PERM_WORD[wider])}">Widen</button>` : ""}
+      ${a.permissions !== "ask" ? `<button class="small" data-pc="revoke" title="Back to: ${esc(PERM_WORD.ask)}">Revoke</button>` : ""}
+      <button class="small" data-pc="msg">Message an agent</button>
+      <button class="small pc-danger" data-pc="stop">Stop</button>`;
+    const q = queues.get(a.id) ?? [];
+    queueEl.hidden = !q.length;
+    queueEl.innerHTML = q.map((t, i) => `<div class="pc-q"><span class="pc-small">Queued ${i + 1}</span> ${esc(t.length > 140 ? t.slice(0, 140) + "…" : t)} <button class="small" data-unq="${i}">Remove</button></div>`).join("");
+    const busy = a.status === "working" || a.status === "needs-approval" || a.status === "starting";
+    form.hidden = dead;
+    sendBtn.textContent = busy ? "Queue" : "Send";
+    hint.textContent = dead ? (a.status === "archived" ? "Archived: read-only." : "Stopped: restart it to write to it.")
+      : a.status === "blocked" ? `Blocked (${a.blocked}): what you write is queued until it can go on.`
+      : busy ? `It's working: what you write now is queued and sent when this turn ends.` : isPaused ? "Paused: it finishes nothing new until you resume." : "Enter sends · Shift+Enter for a new line";
+    // (the queue drains itself: the next message as soon as the agent is idle and not paused)
+    if (a.status === "idle" && q.length && !isPaused) {
+      const next = q.shift()!;
+      queues.set(a.id, q);
+      const r = B.send(a.id, next);
+      if (typeof r === "string") { q.unshift(next); hint.textContent = r; }
+    }
+  }
+  acts.addEventListener("click", (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-pc]");
+    const a = agent();
+    if (!b || !a) return;
+    const op = b.dataset.pc;
+    if (op === "stop") void signed(a, "Stop the agent", ["its running turn is interrupted; it can be restarted later"], () => B.stop(a.id));
+    else if (op === "pause" && !paused.has(a.id)) void signed(a, "Pause the agent", ["it finishes its current turn and starts no new one until resumed"], () => { paused.set(a.id, a.turnLimit); B.setTurnLimit(a.id, Math.max(1, a.turns)); });
+    else if (op === "pause") void signed(a, "Resume the agent", [`turn limit back to ${paused.get(a.id)}`], () => { const n = paused.get(a.id)!; paused.delete(a.id); B.setTurnLimit(a.id, n); });
+    else if (op === "widen" && WIDER[a.permissions]) void signed(a, "Widen permissions", [`${PERM_WORD[a.permissions]} → ${PERM_WORD[WIDER[a.permissions]!]}`], () => B.setPermissions(a.id, WIDER[a.permissions]!));
+    else if (op === "revoke") void signed(a, "Revoke permissions", [`${PERM_WORD[a.permissions]} → ${PERM_WORD.ask}`, "open requests are denied"], () => { for (const e of a.thread.entries) if (e.kind === "turn" && !e.outcome) for (const x of Object.values(e.attention)) if (x.state === "open") B.answer(a.id, x.id, false); B.setPermissions(a.id, "ask"); });
+    else if (op === "msg") composeToAgent(a);
+  });
+  queueEl.addEventListener("click", (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-unq]");
+    if (!b) return;
+    const q = queues.get(agentId) ?? [];
+    q.splice(Number(b.dataset.unq), 1);
+    render();
+  });
+  function composeToAgent(a: Agent) {
+    const others = B.agents.filter((x) => x.id !== a.id && x.status !== "archived");
+    if (!others.length) { hint.textContent = "No other agent to write to."; return; }
+    const box = document.createElement("form");
+    box.className = "pc-sheet";
+    box.innerHTML = `<div class="pc-sheet-card"><h4>Message from ${esc(a.name)}</h4>
+      <label>To <select>${others.map((x) => `<option>${esc(x.name)}</option>`).join("")}</select></label>
+      <label>Text <textarea rows="3" placeholder="e.g. I changed src/parser.ts; rebase before your next commit"></textarea></label>
+      <div class="pc-small">Sent on ${esc(a.name)}'s behalf: the other agent sees it as from ${esc(a.name)}, and the audit trail says you sent it.</div>
+      <div class="row"><button class="primary small">Send</button><button type="button" class="small pc-cancel">Cancel</button></div></div>`;
+    el.append(box);
+    box.querySelector("textarea")!.focus();
+    box.querySelector(".pc-cancel")!.addEventListener("click", () => box.remove());
+    box.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const to = box.querySelector("select")!.value, t = box.querySelector("textarea")!.value.trim();
+      if (!t) return;
+      B.postMessage(a.name, to, t);
+      B.log("you", "sent on behalf of", a.name, `to ${to}`);
+      box.remove();
+      render();
+    });
+  }
+  function submit() {
+    const a = agent(), t = text.value.trim();
+    if (!a || !t) return;
+    const busy = a.status === "working" || a.status === "needs-approval" || a.status === "starting" || a.status === "blocked" || paused.has(a.id);
+    if (busy) {
+      const q = queues.get(a.id) ?? [];
+      q.push(t);
+      queues.set(a.id, q);
+    } else {
+      const r = B.send(a.id, t);
+      if (typeof r === "string") { hint.textContent = r; return; }
+    }
+    text.value = "";
+    drafts.delete(a.id);
+    render();
+    stream.scrollTop = stream.scrollHeight;
+  }
+  form.addEventListener("submit", (ev) => { ev.preventDefault(); submit(); });
+  text.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(); } });
+
+  void deviceKey(); // (made once, before the first signature is asked for)
+  let pending = false;
+  const off = B.on(() => { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; render(); }); });
+  render();
+  stream.scrollTop = stream.scrollHeight;
+  return {
+    dispose() {
+      off();
+      el.classList.remove("pc");
+      el.innerHTML = "";
+    },
+  };
+}

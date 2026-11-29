@@ -1,0 +1,102 @@
+// The conversation pane in headless Chromium, on the stub backend (chat/try.ts): a turn streams in with its tool calls,
+// a prompt is allowed once (signed), another allowed always (permissions widen, signed), a message from another agent
+// shows who sent it and from where and takes a reply, a message written while the agent works is queued and then
+// sent, and Stop is signed and shown as a receipt. `--serve` instead serves the page to look at.
+//   CHROME=chromium bun web/agents/pilot/chat/test-chat.mjs [--serve]
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const here = new URL(".", import.meta.url).pathname;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const J = JSON.stringify;
+const site = mkdtempSync(join(tmpdir(), "pc-site-")), profile = mkdtempSync(join(tmpdir(), "pc-chrome-"));
+const b = await Bun.build({ entrypoints: [join(here, "try.ts")], outdir: site, naming: "try.js", target: "browser", format: "esm" });
+if (!b.success) { console.error(b.logs); process.exit(1); }
+const agents = readFileSync(join(here, "..", "..", "index.html"), "utf8");
+const style = agents.slice(agents.indexOf("<style>") + 7, agents.indexOf("</style>"));
+const chatCss = style.split("\n").filter((l) => /^\s*(details\.tool|\.(user|turn|msg|tag|tool|out|diff|attention|att-|thinking|bubble|who|who-info|demo|meta|spinner|status|turn-error|avatar))\b/.test(l)).join("\n");
+writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><title>chat pane</title>
+<style>:root{--bg:#f7f6f2;--line:#e2dfd6;--muted:#6b6458;--code:#f0eee8;--acc:#2f5d50}body{margin:0;font:14px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg)}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 12px;cursor:pointer}button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}button.small{padding:3px 9px;font-size:13px}
+textarea,select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+#bar{padding:8px 12px;display:flex;gap:10px;align-items:center;background:#fff;border-bottom:1px solid var(--line)}#pane{height:calc(100vh - 50px);display:flex;flex-direction:column;background:#fff;max-width:760px;margin:0 auto;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+${chatCss}</style><div id="bar">Agent <select id="agent"></select> Speed <select id="speed"><option value="1">1×</option><option value="5">5×</option><option value="20" selected>20×</option></select></div><div id="pane"></div><script type="module" src="/try.js"></script>`);
+const files = { "/": "index.html", "/try.js": "try.js" };
+const server = Bun.serve({ port: process.argv.includes("--serve") ? Number(process.env.PORT ?? 8791) : 0, hostname: "127.0.0.1", fetch: (req) => { const f = files[new URL(req.url).pathname]; return f ? new Response(Bun.file(join(site, f)), { headers: { "content-type": f.endsWith(".html") ? "text/html" : "text/javascript" } }) : new Response(null, { status: 404 }); } });
+if (process.argv.includes("--serve")) { console.log(`chat pane: http://127.0.0.1:${server.port}/`); await new Promise(() => {}); }
+
+let checks = 0; const fails = [];
+const check = (ok, what, d) => { checks++; if (!ok) fails.push(what + (d === undefined ? "" : " " + J(d).slice(0, 300))); };
+let chrome, ws;
+try {
+  chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=900,1100", "about:blank"], { stdio: "ignore", detached: true });
+  let port; for (let i = 0; i < 200 && !port; i++) { try { port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { await sleep(50); } }
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json();
+  ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; setTimeout(() => no(new Error("socket")), 5000); });
+  let n = 0; const pending = new Map(), errors = [];
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) pending.get(m.id)?.(m); if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? m.params.exceptionDetails?.text); };
+  const send = (method, params = {}, ms = 15000) => new Promise((ok, no) => { const id = ++n, t = setTimeout(() => { pending.delete(id); no(new Error("CDP timeout " + method)); }, ms); pending.set(id, (m) => { clearTimeout(t); pending.delete(id); ok(m.result ?? m.error); }); ws.send(J({ id, method, params })); });
+  const ev = async (expression, ms = 15000) => { const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, ms); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
+  const until = async (expr, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
+  await send("Runtime.enable");
+  await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
+  check(await until("!!document.querySelector('.pc-stream')"), "the pane mounts");
+  await ev("pilot.speed = 20");
+  // (docs-writer: edits permission, so its command asks)
+  check(await until("document.querySelectorAll('.pc-stream details.tool').length >= 2"), "a turn streams in with its tool calls");
+  check(await until("!!document.querySelector('.pc-stream .attention.open [data-approve=\"1\"]')"), "its prompt offers Allow once");
+  check(await ev("[...document.querySelectorAll('.pc-stream .attention.open button')].map(b => b.textContent).join('|')") === "Allow always|Allow once|Deny", "…Allow always, Allow once and Deny", await ev("[...document.querySelectorAll('.pc-stream .attention.open button')].map(b => b.textContent).join('|')"));
+  await ev("document.querySelector('.pc-stream .attention.open [data-approve=\"1\"]').click()");
+  check(await until("!!document.querySelector('.pc-sheet .pc-statement')"), "Allow once opens the signing sheet");
+  const st = await ev("document.querySelector('.pc-statement').textContent");
+  check(/^Allow once: Run git commit/.test(st) && /agent: docs-writer/.test(st) && /host: This computer/.test(st), "the sheet shows the exact statement", st);
+  await ev("document.querySelector('.pc-go').click()");
+  check(await until("!!document.querySelector('.pc-receipt.signed')"), "signed: a receipt in the thread");
+  check(await until("document.querySelector('.pc-stream .attention.approved') !== null"), "…and the prompt allowed");
+  check(await ev("pilot.audit.some(x => /^signed: Allow once/.test(x.action) && /sig /.test(x.detail))"), "…and the signature in the audit trail");
+  check(await until("pilot.agents[0].status === 'idle'", 30000), "the turn finishes");
+  // (a message written while it works is queued, then sent when the turn ends)
+  await ev("(() => { const t = document.querySelector('.pc-compose textarea'); t.value = 'Also check the docs folder'; document.querySelector('.pc-compose').requestSubmit(); })()");
+  await until("pilot.agents[0].status === 'working'");
+  await ev("(() => { const t = document.querySelector('.pc-compose textarea'); t.value = 'And the changelog'; document.querySelector('.pc-compose').requestSubmit(); })()");
+  check(await ev("document.querySelector('.pc-queue')?.textContent.includes('And the changelog')"), "written while it works: queued", await ev("document.querySelector('.pc-hint').textContent"));
+  // (Allow always on the next prompt: permissions widen to trusted)
+  check(await until("!!document.querySelector('.pc-stream .attention.open [data-approve=\"turn\"]')", 30000), "the next prompt");
+  await ev("document.querySelector('.pc-stream .attention.open [data-approve=\"turn\"]').click()");
+  await until("!!document.querySelector('.pc-go')");
+  check(/permissions widen: may edit files, asks before commands → trusted/.test(await ev("document.querySelector('.pc-statement').textContent")), "Allow always says the permissions widen");
+  await ev("document.querySelector('.pc-go').click()");
+  check(await until("pilot.agents[0].permissions === 'trusted'"), "…and they do");
+  check(await until("pilot.agents[0].thread.entries.some(e => e.kind === 'user' && e.text === 'And the changelog')", 30000), "the queued message is sent when the turn ends");
+  // (a message from another agent: who, where from, by which route; a reply goes as from you)
+  await ev("pilot.postMessage('test-fixer', 'docs-writer', 'I renamed parse() to parseList(); update the README example')");
+  check(await until("!!document.querySelector('.pc-msg.in')"), "a message from another agent is shown");
+  const prov = await ev("document.querySelector('.pc-msg.in .pc-msg-head').textContent");
+  check(/from\s+test-fixer/.test(prov) && /Codex agent on build-vm-1/.test(prov) && /fleet messages/.test(prov), "…with its provenance", prov);
+  await ev("document.querySelector('.pc-msg.in .pc-reply').click()");
+  check(await until("!!document.querySelector('.pc-replybox textarea')"), "Reply opens a reply box");
+  await ev("(() => { document.querySelector('.pc-replybox textarea').value = 'Thanks, will do'; document.querySelector('.pc-replybox').requestSubmit(); })()");
+  check(await until("pilot.messages.some(m => m.from === 'you' && m.to === 'test-fixer' && m.text === 'Thanks, will do')"), "…sent to the other agent as from you");
+  // (Stop, signed; cancelling a sheet signs nothing)
+  await ev("document.querySelector('[data-pc=\"stop\"]').click()");
+  await until("!!document.querySelector('.pc-no')");
+  await ev("document.querySelector('.pc-no').click()");
+  check(await until("!!document.querySelector('.pc-receipt.declined')") && (await ev("pilot.agents[0].status")) !== "stopped", "Cancel signs nothing and does nothing");
+  await ev("document.querySelector('[data-pc=\"stop\"]').click()");
+  await until("!!document.querySelector('.pc-go')");
+  await ev("document.querySelector('.pc-go').click()");
+  check(await until("pilot.agents[0].status === 'stopped'"), "a signed Stop stops it");
+  check(await until("document.querySelector('.pc-compose').hidden && /Stopped/.test(document.querySelector('.pc-hint').textContent)"), "…and the composer says why it's gone");
+  // (switching agents and back keeps the receipts)
+  await ev("(() => { const s = document.getElementById('agent'); s.value = pilot.agents[1].id; s.onchange(); s.value = pilot.agents[0].id; s.onchange(); })()");
+  check(await until("document.querySelectorAll('.pc-receipt').length >= 4"), "receipts kept across a re-mount", await ev("document.querySelectorAll('.pc-receipt').length"));
+  const shot = await send("Page.captureScreenshot", { format: "png" });
+  if (shot?.data && process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from(shot.data, "base64"));
+  check(errors.length === 0, "no page errors", errors);
+} catch (e) { check(false, "threw: " + String(e?.stack ?? e).slice(0, 500)); }
+finally { ws?.close(); if (chrome) try { process.kill(-chrome.pid, "SIGKILL"); } catch {} server.stop(true); rmSync(site, { recursive: true, force: true }); rmSync(profile, { recursive: true, force: true }); }
+console.log(fails.length ? `FAIL: ${fails.length} of ${checks}\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
+process.exit(fails.length ? 1 : 0);

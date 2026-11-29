@@ -1,0 +1,42 @@
+// The conversation pane's own rules (classes pc-*), added once to the page by mountChat. The turn, tool, prompt and
+// diff rules are the Agents page's (the shell's chat.css); these lay out the pane and draw what it adds.
+export const CSS = `
+.pc { display: flex; flex-direction: column; min-height: 0; flex: 1; position: relative; }
+.pc-stream { flex: 1; overflow: auto; padding: 12px 14px; min-height: 0; }
+.pc-empty { color: var(--muted, #6b6458); padding: 24px 4px; }
+.pc-newer { position: absolute; left: 50%; transform: translateX(-50%); bottom: 132px; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.12); z-index: 3; }
+.pc-small { font-size: 12px; color: var(--muted, #6b6458); }
+.pc-sp { flex: 1; }
+.pc-msg { border: 1px solid var(--line, #e2dfd6); border-radius: 10px; padding: 8px 12px; margin: 10px 0; background: #fbfaf7; }
+.pc-msg.in { border-left: 3px solid #6a5acd; }
+.pc-msg.out { border-left: 3px solid #9aa3a0; margin-left: 32px; }
+.pc-msg-head { font-size: 13px; }
+.pc-dir { color: #6a5acd; font-weight: 600; }
+.pc-msg.out .pc-dir { color: #6b6458; }
+.pc-prov { font-size: 12px; color: var(--muted, #6b6458); margin-left: 4px; }
+.pc-msg-body p { margin: 4px 0; }
+.pc-msg-foot { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted, #6b6458); }
+.pc-msg-foot button { margin-left: auto; }
+.pc-replybox { margin-top: 6px; display: grid; gap: 6px; }
+.pc-replybox textarea, .pc-sheet textarea, .pc-sheet select { width: 100%; box-sizing: border-box; }
+.pc-receipt { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; margin: 8px 0; padding: 6px 10px; border-radius: 10px; background: #eef5f1; border: 1px solid #cfe3d7; }
+.pc-receipt.declined, .pc-receipt.refused { background: #f6f4ef; border-color: var(--line, #e2dfd6); }
+.pc-seal { font-weight: 700; color: #2e7d32; }
+.pc-receipt.declined .pc-seal, .pc-receipt.refused .pc-seal { color: #8a8478; }
+.pc-receipt pre, .pc-statement { background: #1f1d1a; color: #e9e6dc; padding: 8px 10px; border-radius: 8px; font-size: 12px; white-space: pre-wrap; margin: 6px 0; }
+.pc-queue { border-top: 1px solid var(--line, #e2dfd6); padding: 6px 12px; background: #fffaf0; display: grid; gap: 4px; font-size: 13px; }
+.pc-q { display: flex; gap: 8px; align-items: center; }
+.pc-q button { margin-left: auto; }
+.pc-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; border-top: 1px solid var(--line, #e2dfd6); }
+.pc-acts:empty { display: none; }
+.pc-danger { color: #b3261e; border-color: #e2b9b0; }
+.pc-compose { display: flex; gap: 8px; padding: 8px 12px 4px; }
+.pc-compose textarea { flex: 1; resize: vertical; min-height: 40px; }
+.pc-compose[hidden] { display: none; }
+.pc-hint { font-size: 12px; color: var(--muted, #6b6458); padding: 0 12px 8px; min-height: 16px; }
+.pc-sheet { position: absolute; inset: 0; background: rgba(31,29,26,.35); display: flex; align-items: flex-end; justify-content: center; z-index: 6; }
+.pc-sheet-card { background: #fff; border-radius: 14px 14px 0 0; padding: 14px 16px; width: 100%; max-width: 560px; display: grid; gap: 8px; box-shadow: 0 -6px 24px rgba(0,0,0,.15); }
+.pc-sheet-card h4 { margin: 0; font-size: 15px; }
+.pc-sheet-card label { display: grid; gap: 4px; font-size: 13px; color: var(--muted, #6b6458); }
+.pc-sheet .row, .pc-replybox .row { display: flex; gap: 8px; }
+`;
