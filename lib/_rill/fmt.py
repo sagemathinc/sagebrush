@@ -65,14 +65,14 @@ def _layout(vals, digits=None, scipen=None):
         if x < 0:
             neg = 1
         e, ns = _significant(x, digits)
-        if e >= 0:
-            left = max(left, e + 1)
+        # (the integer part's width counts each value's own sign: c(1.25, 2147483647, -2) is fixed, R 4.5.3)
+        left = max(left, (1 if x < 0 else 0) + (e + 1 if e >= 0 else 1))
         right = max(right, ns - e - 1)
         sig = max(sig, ns)
         emax, emin = max(emax, e), min(emin, e)
     if not any_fin:
         return ("f", 0), 0
-    width_f = neg + left + (right + 1 if right > 0 else 0)
+    width_f = left + (right + 1 if right > 0 else 0)
     ew = 3 if max(abs(emax), abs(emin)) >= 100 else 2
     width_e = neg + (sig + 1 if sig > 1 else sig) + 2 + ew
     if width_f <= width_e + scipen:
