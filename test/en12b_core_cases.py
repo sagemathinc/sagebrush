@@ -73,3 +73,17 @@ for name, f in [("strip", lambda: "abc".strip(S("a"))), ("lstrip", lambda: "abc"
                 ("center", lambda: "a".center(3, S("*"))), ("join", lambda: S(",").join(["a", "b"])), ("in", lambda: s in "abc"),
                 ("bad int", lambda: "abc".strip(1)), ("bad replace", lambda: "abc".replace(1, "x"))]:
     show(f"subclass {name}", f)
+# the str subclass's instance itself where CPython keeps it: partition's separator, a __format__'s spec
+sep = S("b")
+for name, f in [("partition sep", lambda: "abc".partition(sep)), ("rpartition sep", lambda: "abcb".rpartition(sep))]:
+    show(f"{name} kept", lambda: (lambda r: (type(r[1]).__name__, r[1] is sep, r[0], r[2]))(f()))
+show("partition miss", lambda: (lambda r: (type(r[0]).__name__, r))("xyz".partition(sep)))
+show("rpartition miss", lambda: (lambda r: (type(r[2]).__name__, r))("xyz".rpartition(sep)))
+spec = S("d")
+class C:
+    def __format__(self, arg):
+        return type(arg).__name__ + ":" + str(arg is spec) + ":" + arg
+show("__format__ gets the spec", lambda: format(C(), spec))
+show("__format__ via fstring", lambda: f"{C():{spec}}")
+show("__format__ via str.format", lambda: "{:{}}".format(C(), spec))
+show("__format__ plain", lambda: format(C(), "x"))

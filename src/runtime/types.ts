@@ -2362,15 +2362,18 @@ S.$dict.set("maketrans", new PyStaticMethod(pyfn((...a: any[]) => {
   }
   return d;
 }, "maketrans")));
-method(S, "partition", (s: string, sep: string) => {
-  if ((sep = needStr(sep)) === "") raise(T.ValueError, "empty separator");
+// (searched by the separator's payload; the separator itself, a str subclass's instance too, in the result, as CPython's)
+method(S, "partition", (s: string, sepArg: any) => {
+  const sep = needStr(sepArg);
+  if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.indexOf(s, sep, 0);
-  return i < 0 ? tuple([s, "", ""]) : tuple([s.slice(0, i), sep, s.slice(i + sep.length)]);
+  return i < 0 ? tuple([s, "", ""]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
-method(S, "rpartition", (s: string, sep: string) => {
-  if ((sep = needStr(sep)) === "") raise(T.ValueError, "empty separator");
+method(S, "rpartition", (s: string, sepArg: any) => {
+  const sep = needStr(sepArg);
+  if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.lastIndexOf(s, sep, s.length);
-  return i < 0 ? tuple(["", "", s]) : tuple([s.slice(0, i), sep, s.slice(i + sep.length)]);
+  return i < 0 ? tuple(["", "", s]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
 // (a str argument only: astra3 A09)
 method(S, "removeprefix", (s: string, p: any) => ((p = AC.strArg("removeprefix", "argument", p)), s.startsWith(p) && SP.onBoundaries(s, 0, p.length) ? s.slice(p.length) : s));
