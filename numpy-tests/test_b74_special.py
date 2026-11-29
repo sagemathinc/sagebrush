@@ -247,8 +247,10 @@ show("float_power where out", lambda: np.float_power([1 + 2j, 1 + 2j], 2, where=
 show("float_power warning name", lambda: np.float_power(np.array([0j]), -1 + 0j))
 show("float_power dtype float32", lambda: np.float_power(np.array([2.0]), 2, dtype=np.float32))
 show("float_power type", lambda: (np.float_power.__name__, type(np.float_power).__name__, np.float_power.nin))
-# (the elementwise complex multiply's warnings, each pair alone; and NumPy's scalar math's)
+# (the elementwise complex multiply's warnings, each pair alone, where no part is NaN: with one, NumPy's loop warns as
+# its CPU dispatch fuses it or not (NUMPY.md); and NumPy's scalar math's, which is unfused, for every pair)
 for z in grid:
     for w in grid:
-        show("multiply (%r, %r) (%r, %r)" % (z.real, z.imag, w.real, w.imag), lambda: np.multiply(np.complex128(z), np.complex128(w)))
+        if z == z and w == w:
+            show("multiply (%r, %r) (%r, %r)" % (z.real, z.imag, w.real, w.imag), lambda: np.multiply(np.complex128(z), np.complex128(w)))
         show("scalar * (%r, %r) (%r, %r)" % (z.real, z.imag, w.real, w.imag), lambda: np.complex128(z) * np.complex128(w))

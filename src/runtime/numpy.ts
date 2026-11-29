@@ -1735,7 +1735,7 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   // (complex: with the floating-point flags of NumPy's loops, fpReport)
   add: { f: (x, y) => x + y, c: (a, b, c, d) => [fadd(a, c), fadd(b, d)] },
   subtract: { f: (x, y) => x - y, c: (a, b, c, d) => [fsub(a, c), fsub(b, d)], noBool: true },
-  multiply: { f: (x, y) => x * y, c: cmulLoop },
+  multiply: { f: (x, y) => x * y, c: (a, b, c, d) => cmul(a, b, c, d) },
   true_divide: { f: (x, y) => x / y, out: "float", c: cdiv },
   floor_divide: { f: (x, y) => fdivmod(x, y)[0], int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
   remainder: { f: (x, y) => fdivmod(x, y)[1], int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
@@ -1817,27 +1817,6 @@ function cdiv32(a: number, b: number, c: number, d: number): [number, number] {
   }
   const rat = fdiv32(c, d), scl = fdiv32(1, fadd32(d, fmul32(c, rat)));
   return [fmul32(fadd32(fmul32(a, rat), b), scl), fmul32(fsub32(fmul32(b, rat), a), scl)];
-}
-// The flags of NumPy's elementwise complex multiply loop, which on x86-64 hardware with FMA (NumPy's X86_V3 loops)
-// computes ar br - ai bi and ar bi + ai br as fused multiply-adds of ai bi and ai br: an inf * 0 there raises
-// 'invalid' only when the addend is no NaN, so 1j (inf + nan j) is silent; the value is cmul's (the fused one differs
-// from it only in the last bit of some finite results). A Python operator on NumPy scalars is NumPy's scalar math,
-// which doesn't fuse: cmul's flags.
-function fmaFlags(x: number, y: number, z: number): void {
-  if (x !== x || y !== y || z !== z) return;
-  const p = x * y;
-  if (p !== p || (isInfN(p) && isInfN(z) && p !== z)) fpFlags |= FPE_INVALID;
-  else if (x - x === 0 && y - y === 0 && z - z === 0 && !isFinN(p + z)) fpFlags |= FPE_OVERFLOW;
-}
-function cmulLoop(ar: number, ai: number, br: number, bi: number): [number, number] {
-  if (fpScalar) return cmul(ar, ai, br, bi);
-  const p = fmul(ai, bi), q = fmul(ai, br);
-  fmaFlags(ar, br, -p);
-  fmaFlags(ar, bi, q);
-  // (and, as NumPy's loop is measured to (NumPy 2.5 on x86-64 with FMA), 'invalid' for a first operand with both parts
-  // infinite times one with a NaN part)
-  if (isInfN(ar) && isInfN(ai) && (br !== br || bi !== bi)) fpFlags |= FPE_INVALID;
-  return [ar * br - p, ar * bi + q];
 }
 // a ** b as NumPy's npy_cpow (npymath/npy_math_complex.c.src): 0 ** b is 0
 // for b with a positive real part, else NaN; an integer exponent below 100

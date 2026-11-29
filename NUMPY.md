@@ -151,6 +151,19 @@ pass, and CI runs them.
 - `.flat` of a noncontiguous array is a read-only copy (writing through it
   raises instead of reaching the array).
 
+### Dispatch-dependent differences
+
+NumPy's elementwise complex multiply loop is fused (multiply-adds) on x86-64
+CPUs with FMA (its X86_V3 dispatch) and unfused elsewhere. Sagebrush computes
+`ar*br - ai*bi` and `ar*bi + ai*br` unfused everywhere, values and floating-point
+warnings both. On FMA hardware NumPy then differs in the last bit of some
+finite products, and in its warnings where an operand has a NaN part: for
+example `np.multiply(1j, complex(inf, nan))` is silent there and warns
+`invalid value encountered in multiply` here, as does `(inf+infj) * (1+nanj)`
+the other way round. NumPy's reductions (`prod`), long accumulations and scalar
+math are unfused, and agree. A 2-element complex `cumprod` goes through the
+fused loop in NumPy, so it can differ in the same way.
+
 ## Speed
 
 Measured in Node against NumPy (C, OpenBLAS) on the same machine:
