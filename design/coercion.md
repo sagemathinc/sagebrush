@@ -448,16 +448,18 @@ Families not yet moved keep working through a compatibility hook. When the model
 | PR | Family | Acceptance rows | Notes |
 |---|---|---|---|
 | M1 | `_parents.py` core: Parent, Element, the model, Map, actions, pushout; ZZ, QQ, Python numbers | QQ/ZZ rows, error texts | Rationals keep their parent, which unblocks #2535's Magma migration. |
+| M1b | ZZ's element as its own `Integer` type (design/integer.md): Python's `int` keeps Python's semantics in Sage mode | X6's rows (B22's 32), `int(2)/int(3)` | William's ruling on X6 (Nov 29) |
 | M2 | univariate and multivariate polynomials over exact bases (the four implementations behind one Parent) | C1, C8, C5 (with M4), `x + y` text | `_sage_mpoly.py`'s `coerce` and `has_coerce_map_from` fold in. |
-| M3 | RR, RealField(p), CC, ComplexField(p), RDF, CDF, RIF, CIF, RBF, CBF, RLF, CLF | C3, C4, the RR/RDF tie-break, the NUMERIC review's 19-parent grid (N2, N5) | completion type precedence, then precision |
+| M3 | RR, RealField(p), CC, ComplexField(p), RDF, CDF, RIF, CIF, RBF, CBF, RLF, CLF | C3, C4, the RR/RDF tie-break, the NUMERIC review's 19-parent grid (N2, N5), B77's P1s 3, 6, 7, 8 (`CC(0,1) + RIF(0,2)` a TypeError, `RR(1)/3 == QQ(1)/3`, the smaller precision of mixed RealField/RealIntervalField sums, `CC(1,1) + pi` symbolic) | completion type precedence, then precision |
 | M4 | number fields, embeddings (through RLF/CLF), AA, QQbar | C2 with the E/G rows of §7, C5, the K/L conversion rows, the quadratic RIF/CIF rows | §7 |
 | M5 | Zmod, GF(q), extensions | C6, C10, C13 | quotient functor |
-| M6 | power series, fraction fields | C7, C9 | |
+| M6 | power series, fraction fields | C7, C9, B91's P1s 6 to 9 (series arithmetic and composition across coefficient rings, a foreign variable never renamed, equality across rings) | |
 | M7 | matrices and vectors (actions) | C11, the scalar-action rows | MatrixFunctor |
 | M8 | p-adics | C12, the precision and type merges of N1 | completion at p: the larger cap |
 | M9 | SR | C4 and SR absorption | last: SR coerces from almost everything |
+| Mp | permutation groups and their elements (the parent of a product across degrees, `SymmetricGroup(n)` into `SymmetricGroup(m)`) | B41's F2 to F4, B71's F8, B102's item 5 (`(SymmetricGroup(2)('(1,2)') * SymmetricGroup(3).one()).parent().degree()` is 3) | after M1; independent of M2 to M9 |
 
-**Order:** M1, then M2, then M3, M4 and M5 in any order, then M6 to M9. Each PR goes to ENGINE and NUMERIC review.
+**Order:** M1, M1b, then M2, then M3, M4 and M5 in any order, then M6 to M9; Mp after M1, in any order with them. Each PR goes to ENGINE and NUMERIC review.
 The B12 grid is rerun after each PR, with the per-observation diff above.
 
 **The replay gate** (from M1). `scripts/coercion_replay_gate.py BASE NEW --allow ALLOW.json --changes OUT.jsonl`

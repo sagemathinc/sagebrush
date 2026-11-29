@@ -1,0 +1,24 @@
+int(2)/int(3) | 0.6666666666666666 | float
+len([1,2,3])/2 | 3/2 | Rational
+len([1,2,3])/int(2) | 1.5 | float
+2/3 | 2/3 | Rational
+factorial(5)/7 | 120/7 | Rational
+factorial(5)/int(7) | 120/7 | Rational
+type(factorial(5)) | <class 'sage.rings.integer.Integer'> | InheritComparisonMetaclass
+type(ZZ(2)) | <class 'sage.rings.integer.Integer'> | InheritComparisonMetaclass
+type(binomial(5,2)) | <class 'sage.rings.integer.Integer'> | InheritComparisonMetaclass
+type(gcd(4,6)) | <class 'sage.rings.integer.Integer'> | InheritComparisonMetaclass
+type(len([1])) | <class 'int'> | type
+type(sum([1,2])) | <class 'sage.rings.integer.Integer'> | InheritComparisonMetaclass
+type(Partitions(5).cardinality()) | <class 'sage.rings.integer.Integer'> | InheritComparisonMetaclass
+type(matrix(ZZ,[[1,2],[3,4]]).det()) | <class 'sage.rings.integer.Integer'> | InheritComparisonMetaclass
+type(ZZ['x']([1,2])[0]) | <class 'sage.rings.integer.Integer'> | InheritComparisonMetaclass
+int(7)//int(2), int(7)^int(2) | (3, 49) | tuple
+isinstance(ZZ(2), int) | False | bool
+type(next_prime(10)) | <class 'sage.rings.integer.Integer'> | InheritComparisonMetaclass
+type(divisors(6)[0]) | <class 'sage.rings.integer.Integer'> | InheritComparisonMetaclass
+type(srange(3)[0]) | <class 'sage.rings.integer.Integer'> | InheritComparisonMetaclass
+type([1,2][0]) | <class 'sage.rings.integer.Integer'> | InheritComparisonMetaclass
+type(range(3)[0]) | <class 'int'> | type
+type(x.degree(x)) | <class 'sage.symbolic.expression.Expression'> | InheritComparisonMetaclass
+type(QQ(4).numerator()) | <class 'sage.rings.integer.Integer'> | InheritComparisonMetaclass

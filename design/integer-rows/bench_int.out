@@ -1,0 +1,31 @@
+native int: a + b, 10^5                              0.003 s
+Integer(int) with Python __add__: A + B, 10^5        0.065 s
+Integer + int: A + b, 10^5                           0.057 s
+bare int subclass (no overrides): C + D, 10^5        0.028 s
+native int: a * b, 10^5                              0.003 s
+Integer: A * B, 10^5                                 0.063 s
+native: sum(range(10^5))                             0.001 s
+Integer: sum(Integer(i) for i in range(10^5))        0.072 s
+native: loop s = s*3 % 1000003, 10^5                 0.007 s
+native: i < b compare, 10^5                          0.003 s
+Integer: A < B compare, 10^5                         0.054 s
+native: list index l[a % 10], 10^5                   0.003 s
+Integer: list index l[A % 10] (int's %), 10^5        0.028 s
+native bigint: big * big, 10^4                       0.002 s
+Integer bigint: BIG * BIG, 10^4                      0.008 s
+== CPython
+native int: a + b, 10^5                              0.006 s
+Integer(int) with Python __add__: A + B, 10^5        0.030 s
+Integer + int: A + b, 10^5                           0.031 s
+bare int subclass (no overrides): C + D, 10^5        0.005 s
+native int: a * b, 10^5                              0.004 s
+Integer: A * B, 10^5                                 0.030 s
+native: sum(range(10^5))                             0.001 s
+Integer: sum(Integer(i) for i in range(10^5))        0.036 s
+native: loop s = s*3 % 1000003, 10^5                 0.006 s
+native: i < b compare, 10^5                          0.003 s
+Integer: A < B compare, 10^5                         0.014 s
+native: list index l[a % 10], 10^5                   0.004 s
+Integer: list index l[A % 10] (int's %), 10^5        0.004 s
+native bigint: big * big, 10^4                       0.002 s
+Integer bigint: BIG * BIG, 10^4                      0.004 s

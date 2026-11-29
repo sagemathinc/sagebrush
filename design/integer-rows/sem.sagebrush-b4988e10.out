@@ -1,0 +1,24 @@
+int(2)/int(3) | 2/3 | Rational
+len([1,2,3])/2 | 3/2 | Rational
+len([1,2,3])/int(2) | 3/2 | Rational
+2/3 | 2/3 | Rational
+factorial(5)/7 | 120/7 | Rational
+factorial(5)/int(7) | 120/7 | Rational
+type(factorial(5)) | <class 'int'> | type
+type(ZZ(2)) | <class 'int'> | type
+type(binomial(5,2)) | <class 'int'> | type
+type(gcd(4,6)) | <class 'int'> | type
+type(len([1])) | <class 'int'> | type
+type(sum([1,2])) | <class 'int'> | type
+type(Partitions(5).cardinality()) | <class 'int'> | type
+type(matrix(ZZ,[[1,2],[3,4]]).det()) | <class 'int'> | type
+type(ZZ['x']([1,2])[0]) | <class 'int'> | type
+int(7)//int(2), int(7)^int(2) | (3, 49) | tuple
+isinstance(ZZ(2), int) | True | bool
+type(next_prime(10)) | <class 'int'> | type
+type(divisors(6)[0]) | <class 'int'> | type
+type(srange(3)[0]) | <class 'int'> | type
+type([1,2][0]) | <class 'int'> | type
+type(range(3)[0]) | <class 'int'> | type
+type(x.degree(x)) | <class 'int'> | type
+type(QQ(4).numerator()) | <class 'int'> | type
