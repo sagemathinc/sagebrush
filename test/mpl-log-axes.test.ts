@@ -1,0 +1,14 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// Log axes and sticky edges (test/mpl_log_axes_cases.py), against what matplotlib 3.11.2 printed for the same
+// program: limits from positive data per coordinate, a log axis's nonsingular policy and log-space margins, a
+// nonpositive log limit ignored with a warning, and bars' bases as sticky edges.
+const TEST = __dirname + "/../../test/";
+const run = (args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
+const expected = "semilogx neg x keeps y ((0.891250938, 11.220184543), (-5.0, 105.0))\nsemilogy neg y keeps x ((-5.0, 105.0), (0.891250938, 11.220184543))\nloglog mixed ((0.794328235, 125.892541179), (3.971641174, 629.462705897))\nsemilogx zero x ((0.891250938, 11.220184543), (-0.35, 7.35))\nscatter log neg ((0.891250938, 11.220184543), (-5.0, 105.0))\nsingleton ((0.079432823, 12.589254118), (-0.055, 0.055))\nsingleton 1000 ((79.432823472, 12589.254117942), (-0.055, 0.055))\nsingleton 0.5 ((0.089125094, 1.122018454), (-0.055, 0.055))\nequal pair ((0.891250938, 11.220184543), (-0.05, 1.05))\nall negative ((0.891250938, 11.220184543), (-0.05, 1.05))\nall zero ((0.891250938, 11.220184543), (-0.05, 1.05))\nset_xlim left -1 ((0.891250938, 11.220184543), (-0.05, 1.05))\nset_xlim right 0 ((0.891250938, 11.220184543), (-0.05, 1.05))\nset_xlim both bad ((0.891250938, 11.220184543), (-0.05, 1.05))\nset_xlim good ((0.1, 100.0), (-0.05, 1.05))\nset_ylim bottom 0 ((-0.05, 1.05), (0.891250938, 11.220184543))\nnormal decade ((0.891250938, 11.220184543), (-0.05, 1.05))\nwide ((0.000354813, 2818382.931264461), (-0.05, 1.05))\nempty log axis ((0.891250938, 11.220184543), (0.0, 1.0))\nbar positive ((0.51, 2.49), (0.0, 5.25))\nbar negative ((2.56, 3.44), (-5.25, 0.0))\nbar mixed ((0.51, 2.49), (-3.4, 5.4))\nbar zero tight ((9.6, 10.4), (-0.05, 0.05))\nbar zero ((9.56, 10.44), (-0.055, 0.055))\nbar bottom 2 ((0.51, 2.49), (2.0, 7.25))\nbar bottoms ((0.51, 2.49), (-1.0, 4.25))\nbarh negative ((-5.25, 0.0), (0.51, 2.49))\nbarh left 1 ((1.0, 6.25), (0.51, 2.49))\nhist ((0.9, 3.1), (0.0, 3.15))\nbar then line below ((-0.15, 3.15), (-2.35, 5.35))\nbar log y ((0.51, 2.49), (2.606326485, 57.552267866))\nbar log y bottom 1 ((0.51, 2.49), (1.0, 62.079567831))\nbar inverted ((0.51, 2.49), (5.25, 0.0))\nnonpositive xlim warning ([('UserWarning', 'Attempt to set non-positive xlim on a log-scaled axis will be ignored.')], ((0.891250938, 11.220184543), (-0.05, 1.05)))\nshared y bars ((0.0, 5.25), (0.0, 5.25))\n";
+
+test("log axes and sticky edges as matplotlib's: per-coordinate data limits, nonsingular decades, ignored nonpositive limits, bar bases", () => {
+  assert.equal(run([TEST + "mpl_log_axes_cases.py"]), expected);
+});

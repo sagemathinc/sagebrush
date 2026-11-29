@@ -444,11 +444,8 @@ class Axes:
         group = self._group(a)
         prims = [p for ax in group for p in ax._prims if not p.options.get("hidden")]
         oo = {k: v for k, v in o.items() if k not in (a + "min", a + "max", a + "invert", "aspect_ratio", "fit_aspect")}
-        bars = "_bars" if a == "y" else "_barsh"
-        if any(ax._opts.get(bars) for ax in group) and oo.get(a + "scale") != "log":
-            bb = Panel(prims).data_bbox()
-            if bb and bb[2 if a == "y" else 0] >= 0:
-                oo[a + "min"] = 0.0
+        # (every Axes' sticky values, its bars' bases, as matplotlib's sticky edges over a shared axis)
+        oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())]
         r = Panel(prims, **oo).ranges(500, 400)
         return (r[0], r[1]) if a == "x" else (r[2], r[3])
 
@@ -562,6 +559,8 @@ class Axes:
             self._opts["xticks"] = [float(v) for v in xs]
             self._opts["xticklabels"] = list(tick_label)
         self._opts.setdefault("_bars", True)
+        # (each bar's base a sticky y value, as matplotlib's bar sets sticky_edges.y)
+        self._opts.setdefault("_ysticky", []).extend(float(b) for b in bs)
         return _Artist(self._add(p), "container.BarContainer")
 
     def barh(self, y, width, height=0.8, left=None, color=None, label=None, edgecolor=None, alpha=None, **kw):
@@ -578,6 +577,7 @@ class Axes:
         p = Rects(rects, color=col if alpha is None else _opaque(col), label=label,
                   edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container")
         self._opts.setdefault("_barsh", True)
+        self._opts.setdefault("_xsticky", []).extend(float(v) for v in ls_)
         return _Artist(self._add(p), "container.BarContainer")
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
@@ -621,6 +621,7 @@ class Axes:
             self._add(Rects(rects, color=col, alpha=alpha, label=label, edgecolor=to_color(edgecolor),
                             legend_role="both" if label is not None else "container"))
         self._opts.setdefault("_bars", True)
+        self._opts.setdefault("_ysticky", []).append(0.0)
         import sys
         np = sys.modules.get("numpy")
         if np is not None:  # as matplotlib: arrays (without making numpy a dependency)
@@ -1088,6 +1089,13 @@ class Axes:
         self._set_lim("y", bottom, top)
 
     def _set_lim(self, a, lo, hi):
+        # (a nonpositive limit of a log axis: matplotlib's warning, and that limit ignored, the view's kept)
+        if self._opts.get(a + "scale") == "log" and any(v is not None and v <= 0 for v in (lo, hi)):
+            import warnings
+            warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=3)
+            view = self.get_xlim() if a == "x" else self.get_ylim()
+            lo = view[0] if lo is not None and lo <= 0 else lo
+            hi = view[1] if hi is not None and hi <= 0 else hi
         # (an axis inverted by invert_xaxis/invert_yaxis while autoscaled:
         # the limit not given is the view's, as matplotlib's, and the given
         # ones say the direction from then on)
@@ -1442,14 +1450,9 @@ class Axes:
         for a in ("x", "y"):
             if len(self._group(a)) > 1 and o.get(a + "min") is None and o.get(a + "max") is None:
                 o[a + "min"], o[a + "max"] = self._shared_limits(a, o)
-        if self._opts.get("_bars") and "ymin" not in o:
-            bb = Panel(self._prims).data_bbox()
-            if bb and bb[2] >= 0 and o.get("yscale") != "log":
-                o["ymin"] = 0.0
-        if self._opts.get("_barsh") and "xmin" not in o:
-            bb = Panel(self._prims).data_bbox()
-            if bb and bb[0] >= 0 and o.get("xscale") != "log":
-                o["xmin"] = 0.0
+        for a in ("x", "y"):
+            if self._opts.get("_" + a + "sticky"):
+                o[a + "sticky"] = list(self._opts["_" + a + "sticky"])
         return Panel(prims, **o)
 
 

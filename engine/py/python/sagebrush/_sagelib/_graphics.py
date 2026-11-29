@@ -1277,6 +1277,39 @@ def _range(lo, hi, log):
     return lo, hi
 
 
+def _mpl_decade_less(x):
+    # (matplotlib.ticker._decade_less, base 10, for x > 0: the decade below x, strictly)
+    less = 10.0 ** math.floor(math.log(x) / math.log(10.0))
+    return less / 10.0 if less == x else less
+
+
+def _mpl_decade_greater(x):
+    # (matplotlib.ticker._decade_greater, base 10, for x > 0: the decade above x, strictly)
+    greater = 10.0 ** math.ceil(math.log(x) / math.log(10.0))
+    return greater * 10.0 if greater == x else greater
+
+
+def _mpl_log_autoscale(lo, hi, margin, stickies=()):
+    """matplotlib's autoscaling of a log axis from its positive data limits: LogLocator.nonsingular (no positive
+    data 1 to 10; a single value the decades around it), then the margins in log10 space, not past a positive
+    sticky value"""
+    if lo is None or hi is None:
+        lo, hi = 1.0, 10.0
+    elif lo == hi:
+        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi)
+    lob, hib = _mpl_sticky_bounds(lo, hi, [v for v in stickies if v > 0])
+    if margin:
+        # (matplotlib's LogTransform there and back: log10, then exp(v ln 10), its inverse for base 10)
+        lt, ht = math.log10(lo), math.log10(hi)
+        d = (ht - lt) * margin
+        lo, hi = math.exp((lt - d) * math.log(10.0)), math.exp((ht + d) * math.log(10.0))
+    if lob is not None:
+        lo = max(lo, lob)
+    if hib is not None:
+        hi = min(hi, hib)
+    return lo, hi
+
+
 def _mpl_nonsingular(vmin, vmax, expander, tiny=1e-15):
     """matplotlib.transforms.nonsingular: a range widened when it is (nearly)
     a point; not finite: -expander to expander (ported from matplotlib,
@@ -1295,16 +1328,33 @@ def _mpl_nonsingular(vmin, vmax, expander, tiny=1e-15):
     return vmin, vmax
 
 
-def _mpl_autoscale(lo, hi, margin):
+def _mpl_sticky_bounds(lo, hi, stickies):
+    """matplotlib's autoscale_view sticky bounds: the largest sticky value below lo (within 1e-5 of the span) and
+    the smallest at or above hi, which the margins can't cross (a bar's base)"""
+    tol = 1e-5 * abs(hi - lo)
+    st = sorted(stickies)
+    below = [v for v in st if v < lo + tol]
+    above = [v for v in st if v >= hi - tol]
+    return (below[-1] if below else None), (above[0] if above else None)
+
+
+def _mpl_autoscale(lo, hi, margin, stickies=()):
     """matplotlib's autoscaled view of the data range lo..hi (None: no data):
-    the locator's nonsingular, the margins, then its view_limits'"""
+    the locator's nonsingular, the margins (not past a sticky value), then
+    its view_limits'"""
     if lo is None:
         return 0.0, 1.0
     lo, hi = _mpl_nonsingular(lo, hi, 0.05)
+    lob, hib = _mpl_sticky_bounds(lo, hi, stickies)
     d = (hi - lo) * margin
     if not math.isfinite(d):
         d = 0.0
-    return _mpl_nonsingular(lo - d, hi + d, 1e-12, 1e-13)
+    lo, hi = lo - d, hi + d
+    if lob is not None:
+        lo = max(lo, lob)
+    if hib is not None:
+        hi = min(hi, hib)
+    return _mpl_nonsingular(lo, hi, 1e-12, 1e-13)
 
 
 def _mpl_set_lim(lo, hi):
@@ -1433,7 +1483,10 @@ class Panel:
         o = self.options
         xlog, ylog = o.get("xscale") == "log", o.get("yscale") == "log"
         bb = self.data_bbox()
-        if xlog or ylog:  # only positive values have a place on a log axis
+        xlo, xhi, ylo, yhi = bb if bb else (None, None, None, None)
+        if xlog or ylog:
+            # (only positive values have a place on a log axis: each coordinate dropped on its own, as matplotlib's
+            # minpos data limits, so a point's other coordinate still counts on its axis)
             xs, ys = [], []
             for p in self.primitives:
                 if isinstance(p, Rects):
@@ -1442,15 +1495,27 @@ class Panel:
                     pts = zip(getattr(p, "xs", ()), getattr(p, "ys", ()))
                 for x, y in pts:
                     if x is not None and y is not None:
-                        if xlog and x <= 0 and not isinstance(p, Rects) or ylog and y <= 0 and not isinstance(p, Rects):
+                        if o.get("autoscale") != "matplotlib":
+                            # (other front ends: a point with either coordinate out of a log domain left out)
+                            if xlog and x <= 0 and not isinstance(p, Rects) or ylog and y <= 0 and not isinstance(p, Rects):
+                                continue
+                            if not (xlog and x <= 0):
+                                xs.append(x)
+                            if not (ylog and y <= 0):
+                                ys.append(y)
                             continue
-                        if not (xlog and x <= 0):
+                        if xlog and x > 0:
                             xs.append(x)
-                        if not (ylog and y <= 0):
+                        if ylog and y > 0:
                             ys.append(y)
-            if xs and ys:
-                bb = (min(xs), max(xs), min(ys), max(ys))
-        xlo, xhi, ylo, yhi = bb if bb else (None, None, None, None)
+            if o.get("autoscale") != "matplotlib":
+                if xs and ys:
+                    xlo, xhi, ylo, yhi = min(xs), max(xs), min(ys), max(ys)
+            else:
+                if xlog:
+                    xlo, xhi = (min(xs), max(xs)) if xs else (None, None)
+                if ylog:
+                    ylo, yhi = (min(ys), max(ys)) if ys else (None, None)
         m = o.get("margins", 0.0)
         # (each axis's own margin where set, as autoscale(tight=True) sets it to 0; else the shared one)
         m_x = o.get("xmargin", m) if o.get("xmargin") is not None else m
@@ -1459,10 +1524,18 @@ class Panel:
         # widened by 5%, then the margins; an axis without data is 0 to 1)
         mpl = o.get("autoscale") == "matplotlib"
         mx, my = mpl and not xlog, mpl and not ylog
+        # (sticky values, as a bar's base: the margins stop there, as matplotlib's sticky edges)
+        sx, sy = o.get("xsticky") or (), o.get("ysticky") or ()
         if mx:
-            xlo, xhi = _mpl_autoscale(xlo, xhi, m_x)
+            xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx)
         if my:
-            ylo, yhi = _mpl_autoscale(ylo, yhi, m_y)
+            ylo, yhi = _mpl_autoscale(ylo, yhi, m_y, sy)
+        if mpl and xlog:
+            xlo, xhi = _mpl_log_autoscale(xlo, xhi, m_x, sx)
+            m_x = 0.0
+        if mpl and ylog:
+            ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy)
+            m_y = 0.0
         if m_x and xlo is not None and not mx:
             if xlog:
                 f = (xhi / xlo) ** m_x
