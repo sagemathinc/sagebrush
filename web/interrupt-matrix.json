@@ -27,8 +27,8 @@
   },
   "registries": {
    "magma": {
-    "count": 189,
-    "sha": "2ee79289d53929d9"
+    "count": 191,
+    "sha": "259936e98ec0c1df"
    },
    "matlab": {
     "count": 264,
