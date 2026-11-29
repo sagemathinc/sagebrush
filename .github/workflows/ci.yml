@@ -96,6 +96,11 @@ jobs:
         with:
           node-version: 24
       - run: git diff --check
+      # (a pull request never carries an engine pin: master's CI commits it after the merge, design/wasm-artifacts.md
+      # section 13; the merge commit's first parent is the base)
+      - name: a pull request carries no engine pin (scripts/wasm-pins.mjs --pr-check)
+        if: github.event_name == 'pull_request'
+        run: node scripts/wasm-pins.mjs --pr-check
       - name: public text adds no reviewer handles or local paths
         run: node scripts/test-public-text.mjs && node scripts/public-text.mjs
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -541,7 +546,8 @@ jobs:
     if: always() && (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '')
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
-    # (pull-requests: read, only to read the track-pull or size-accepted label of a queued pull request)
+    # (pull-requests: read, only to read the track-pull label, the head and the size-accepted comments of the pull
+    # request: a pull request's issue comments are readable with it)
     permissions:
       contents: read
       pull-requests: read
@@ -567,31 +573,71 @@ jobs:
       # the track already passed this backstop against the track, and the pull sums them. With
       # the track-pull label the table is still measured and reported, but growth over the
       # backstop doesn't fail it; the merger reads every row. Missing records still fail closed.
-      # The size-accepted label is the same excuse for any pull request whose growth @sagebrush accepted after the
-      # size checklist (@sagebrush's ruling, Nov 23 2026, #1697); only he applies it.
+      # Accepted growth (the merger's ruling, Nov 23 2026, #1697; bound to a head, Nov 28 2026, after #2315) is the
+      # same excuse for one exact head: a comment by a member of the organization whose whole text is
+      # "size-accepted <the head's 40-hex sha>", read from the API when the job runs (never the event's payload), and
+      # matched against the head this run measures: the pull request's head, or in the queue the queued pull
+      # request's.  A new push needs a new acceptance; the size-accepted label no longer counts.
       - name: a track pull?
         id: track
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          # (the names as a JSON array, matched element by element: a label named "x,size-accepted" is not size-accepted)
+          # (the names as a JSON array, matched element by element: a label named "x,track-pull" is not track-pull)
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
           QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_TARGET: ${{ github.event.merge_group.base_ref }}
         run: |
           pull=false
-          excused='(. // []) | any(.[]; . == "track-pull" or . == "size-accepted")'
+          track='(. // []) | any(.[]; . == "track-pull")'
+          # (fails rather than reading "no acceptance" when the comments or the head can't be read)
+          need_gh() { command -v gh > /dev/null || { echo "::error::size-gate: gh is missing, so $1 can't be read"; exit 1; }; }
+          accepted() {
+            need_gh "the comments of #$1"
+            [[ "$2" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::size-gate: #$1's head ($2) isn't a sha"; exit 1; }
+            bodies=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$1/comments" --jq '[.[] | select(.author_association == "OWNER" or .author_association == "MEMBER") | .body]') || { echo "::error::size-gate: reading the comments of #$1 failed"; exit 1; }
+            printf '%s' "$bodies" | jq -s -e --arg want "size-accepted $2" '(add // []) | any(.[]; sub("\\s+$"; "") == $want)' > /dev/null
+          }
           if [ "$EVENT" = pull_request ]; then
-            if printf '%s' "$LABELS" | jq -e "$excused" > /dev/null; then pull=true; fi
+            if printf '%s' "$LABELS" | jq -e "$track" > /dev/null; then pull=true
+            elif [ -n "$PR_NUMBER" ] && accepted "$PR_NUMBER" "$PR_HEAD"; then pull=true; echo "size accepted at $PR_HEAD"; fi
           elif [ "$EVENT" = merge_group ]; then
             n=$(printf '%s' "$QUEUE_REF" | sed -n 's#^refs/heads/gh-readonly-queue/[^/]*/pr-\([0-9][0-9]*\)-.*#\1#p')
-            # (fails rather than reading "no label" when the labels can't be read: a missing gh or a failed call)
             if [ -n "$n" ]; then
-              command -v gh > /dev/null || { echo "::error::size-gate: gh is missing, so the queue entry's labels can't be read"; exit 1; }
+              need_gh "the queue entry's labels"
               labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$n/labels" --jq '[.[].name]') || { echo "::error::size-gate: reading the labels of #$n failed"; exit 1; }
-              if printf '%s' "$labels" | jq -e "$excused" > /dev/null; then pull=true; fi
+              if printf '%s' "$labels" | jq -e "$track" > /dev/null; then pull=true
+              else
+                head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$n" --jq '.head.sha') || { echo "::error::size-gate: reading the head of #$n failed"; exit 1; }
+                if accepted "$n" "$head"; then
+                  # (only a group of this one pull request: the queue builds cumulative groups, and the gate measures
+                  # a group against its base, so an entry built on another entry would have one acceptance cover the
+                  # other's growth; growth-accepted pull requests merge alone, as track pulls do.  The entry is alone
+                  # when its base is the target branch's head)
+                  [[ "$QUEUE_BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::size-gate: the queue entry's base ($QUEUE_BASE) isn't a sha"; exit 1; }
+                  [[ "$QUEUE_TARGET" =~ ^refs/heads/[A-Za-z0-9._/-]+$ ]] || { echo "::error::size-gate: the queue's target ($QUEUE_TARGET) isn't a branch"; exit 1; }
+                  tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${QUEUE_TARGET#refs/}" --jq '.object.sha') || { echo "::error::size-gate: reading $QUEUE_TARGET failed"; exit 1; }
+                  [[ "$tip" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::size-gate: $QUEUE_TARGET's head ($tip) isn't a sha"; exit 1; }
+                  if [ "$tip" != "$QUEUE_BASE" ]; then
+                    echo "::warning::size-gate: #$n is accepted at $head, but its queue entry is built on another entry ($QUEUE_BASE, not $QUEUE_TARGET's head $tip): enforced; a size-accepted pull request merges alone"
+                  else
+                    # (the queue squashes, so the accepted head is bound to the measured commit by its content: that
+                    # commit's tree must be the accepted head merged onto the queue entry's base, so an acceptance of
+                    # any other head can't excuse it)
+                    git cat-file -e "$head^{commit}" 2> /dev/null || git fetch -q origin "$head" || { echo "::error::size-gate: $head can't be fetched"; exit 1; }
+                    want=$(git merge-tree --write-tree "$QUEUE_BASE" "$head") || { echo "::error::size-gate: $head doesn't merge onto $QUEUE_BASE here"; exit 1; }
+                    got=$(git rev-parse "$GITHUB_SHA^{tree}") || { echo "::error::size-gate: the queued commit's tree can't be read"; exit 1; }
+                    [ "$want" = "$got" ] || { echo "::error::size-gate: the queued commit $GITHUB_SHA isn't the accepted head $head merged onto $QUEUE_BASE"; exit 1; }
+                    pull=true; echo "size accepted at $head"
+                  fi
+                fi
+              fi
             fi
           fi
-          echo "track pull: $pull"
+          echo "track pull or accepted size: $pull"
           echo "pull=$pull" >> "$GITHUB_OUTPUT"
       - name: the gate
         env:
@@ -622,7 +668,7 @@ jobs:
               # (only growth is excused: a record, recipe or toolchain problem still fails)
               if [ "$TRACK_PULL" = true ] && node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.exit(r.rows.length > 0 && r.problems.length > 0 && r.problems.every((p) => /: growth \+\d+ exceeds \d+ bytes/.test(p)) ? 0 : 1)' "$RUNNER_TEMP/size-records/size-gate.json"; then
                 echo "::warning::a track pull: growth over the backstop is reported, not enforced; the merger reads every row"
-                echo "**A track pull or accepted size (track-pull or size-accepted label): the rows above are reported, not enforced. The merger reads every row.**" >> "$GITHUB_STEP_SUMMARY"
+                echo "**A track pull (track-pull label) or accepted size (a member's size-accepted comment naming this head): the rows above are reported, not enforced. The merger reads every row.**" >> "$GITHUB_STEP_SUMMARY"
               else
                 exit 1
               fi
@@ -1696,8 +1742,9 @@ jobs:
   wasm-modules:
     needs: changes
     if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.wasm_build == 'true'
-    # (not on master's push: then its modules are what wasm-publish publishes, built on GitHub's runners)
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (never on master's push in this repository: then its modules are what wasm-publish publishes and wasm-pins pins,
+    # built on GitHub's runners whatever the runner variables; design/wasm-artifacts.md section 13)
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && 'ubuntu-24.04' || vars.SB_CI_RUNNER != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1719,9 +1766,10 @@ jobs:
         run: |
           node scripts/build-engine.mjs
           node scripts/check-engine-module.mjs wasm/sagebrush-engine.wasm
-          # (a mismatch with wasm/pins.json: labelled on a pull request, whose engine test jobs run it; every other
-          # reader of a pull request fails at install, and any other event fails here)
-          node scripts/wasm-artifact.mjs policy --allow-fresh
+          # (a mismatch with wasm/pins.json: labelled fresh while the pins are pending (they record another source: a
+          # change to the engine, before master's pin commit), and every reader uses this build; an error when they record
+          # this very source, and on a tag: design/wasm-artifacts.md section 13)
+          node scripts/wasm-artifact.mjs policy
           node scripts/wasm-artifact.mjs pack "$RUNNER_TEMP/wasm-modules"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -1730,7 +1778,8 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # Publishes this run's modules to the release bucket (design/wasm-artifacts.md section 5): only for a push to master
+  # Publishes this run's modules to the release bucket (design/wasm-artifacts.md sections 5 and 13: the pinned build,
+  # or master's build of a source whose pin is pending, which wasm-pins then commits): only for a push to master
   # and a dispatch on master, in the wasm-publish environment (deployment branches: master; the bucket credentials).
   # Track refs never reach this job or its bucket-wide credential.  Never cancelled.  Each absent key is written with
   # a conditional write and read back; a present key must match.  Then a cold client checks every pin is served.
@@ -1764,6 +1813,55 @@ jobs:
       - name: every pin of this commit is served (a cold client)
         run: node scripts/wasm-pins.mjs --verify-published
 
+  # Master's pin commit (design/wasm-artifacts.md section 13): a pull request never carries a pin, so after a push to
+  # master whose pins are pending (they record another source), this job commits wasm/pins.json for this run's build,
+  # which wasm-publish has just published and read back.  Only for a push to master in this repository, in the wasm-pins
+  # environment (deployment branches: master), which holds the pins App's key; the App is the one actor master's ruleset
+  # lets push outside the merge queue.  Without the App (vars.SB_PINS_APP_CLIENT_ID unset) the job doesn't run: master's
+  # pins then stay pending, every run builds the modules it reads, and a release refuses the commit.  The commit changes
+  # exactly wasm/pins.json and is a fast-forward of this run's commit, never forced: when master has moved on, nothing is
+  # pushed, and the newer commit's own run pins it.  Its push starts its own CI run, which builds the modules again and
+  # fails unless they equal the pins it now records (scripts/ci-paths.mjs: pin_commit, no test runs again).
+  wasm-pins:
+    needs: [wasm-modules, wasm-publish]
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: wasm-pins
+    concurrency:
+      group: wasm-pins
+      cancel-in-progress: false
+    # (the workflow's read-only token: the only write is the App's, below)
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.SB_PINS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SB_PINS_APP_KEY }}
+          # (the token: this repository's contents and nothing else, whatever more the App could grant)
+          repositories: sagebrush
+          permission-contents: write
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          token: ${{ steps.app.outputs.token }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: wasm-modules-${{ github.sha }}
+          path: ${{ runner.temp }}/wasm-modules
+      - name: commit and push this build's pins (a fast-forward of this commit, exactly wasm/pins.json)
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          id=$(gh api "/users/${SLUG}[bot]" --jq .id)
+          git config user.name "${SLUG}[bot]"
+          git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
+          node scripts/wasm-pin-commit.mjs "$RUNNER_TEMP/wasm-modules"
+
   engine-wasm:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_smoke == 'true') }}
@@ -1795,7 +1893,6 @@ jobs:
         uses: ./.github/actions/wasm-modules
         with:
           artifact: "true"
-          allow-fresh: "true"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
@@ -1820,7 +1917,7 @@ jobs:
           (cd engine && cargo build --release -p sagebrush-growth-probe --target wasm32-unknown-unknown)
           node engine/growth-probe/sweep.mjs engine/target/wasm32-unknown-unknown/release/sagebrush_growth_probe.wasm
           node engine/web/tests/wasm_designated.mjs
-          # (a stale pin: an ERROR on master pushes, dispatches, the schedule and a track's pull into master; a warning on other PRs and on track/*)
+          # (a build that differs from pins recording this very source: an ERROR on every event; from pending pins: reported)
           node scripts/check-fresh-wasm.mjs
           node scripts/third-party-notices.mjs --check
           pnpm run build
@@ -1853,7 +1950,6 @@ jobs:
       - uses: ./.github/actions/wasm-modules
         with:
           artifact: ${{ needs.wasm-modules.result == 'success' }}
-          allow-fresh: "true"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
@@ -1899,7 +1995,6 @@ jobs:
       - uses: ./.github/actions/wasm-modules
         with:
           artifact: ${{ needs.wasm-modules.result == 'success' }}
-          allow-fresh: "true"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
@@ -1938,7 +2033,6 @@ jobs:
       - uses: ./.github/actions/wasm-modules
         with:
           artifact: ${{ needs.wasm-modules.result == 'success' }}
-          allow-fresh: "true"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
