@@ -24,3 +24,12 @@ for f in fs[:4]:
     print(f, [str(sum(f, k, n + i, n + j)) for i in range(-3, 4) for j in range(-3, 4)])
 for c in [(k,k,n,n+5/2), (k^2,k,n,n+1/2), (1,k,n,n+3/2), (2^k,k,n,n+3/2), (k,k,n+1/3,n+2), (k,k,n,n-1/2)]:
     print(c, '->', sum(*c))
+for c in [(k,k,1/2,2001), (k,k,1.5,2002.0), (k^2,k,1/3,3000), (1,k,1/2,5000), (k,k,0.5,2.5), (k,k,1.5,3.5), (k,k,2.5,10^4+0.25), (2^k,k,1/2,2500), (k,k,-1/2,-3000), (k,k,n,n+2500/3)]:
+    r = sum(*c); print(c, '->', r if not hasattr(r, 'parent') else (r, r.parent()))
+for c in [(k,k,1,3), (k,k,1,10000), (1,k,1,5), (k,k,1/2,7/2), (k^2,k,n,n+2), (2^k,k,0,3), (sqrt(k),k,1,3), (k,k,3,1)]:
+    r = sum(*c); print(c, r, r.parent())
+for c in [(k,k,0,-oo), (1,k,0,-oo), (k^2,k,5,-oo), (k,k,3,5.0), (k,k,3,5.5), (k,k,1.5,3), (k,k,1.5,3.0), (1,k,0,1e20), (1,k,0,10.0), (1,k,0.5,10), (1,k,1,1e3), (k,k,1/2,3000), (k,k,0,2^62+0.0), (2^k,k,0,3.0), (k,k,1,-oo)]:
+    try:
+        r = sum(*c); print(c, '->', r, r.parent() if hasattr(r, 'parent') else type(r).__name__)
+    except Exception as e:
+        print(c, '->', type(e).__name__, str(e)[:70])

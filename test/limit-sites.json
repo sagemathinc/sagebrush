@@ -7342,6 +7342,11 @@
   "owner": "symbolic sums (@sagebrush-matlab)",
   "reason": "an unsupported case (Sage 10.10 answers ind, und or divergent by the polynomial; @sagebrush's N8 ruling), not a cap"
  },
+ "lib/_sage_expr.py :: _symbolic_sum :: raise ValueError(\"Computation failed since Maxima requested additional constraints; using the 'assume' command \" #0": {
+  "class": "coverage",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
+ },
  "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage kernel (@sagebrush-sage2)",
@@ -7371,6 +7376,11 @@
   "class": "coverage",
   "owner": "symbolic sums (@sagebrush-matlab)",
   "reason": "doctests' expected output for that refusal (the review's N11, N13, N15 pins), not a cap"
+ },
+ "lib/_sage_expr.py :: symbolic_sum :: ValueError: Computation failed since Maxima requested additional constraints; using the 'assume' command before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for more details) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  },
  "lib/_sage_expr_more.py ::  :: _EXACT_SIGN_MAX_DEGREE = 32 #0": {
   "class": "none",

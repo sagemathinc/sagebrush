@@ -4143,7 +4143,27 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         sage: r = symbolic_sum((-1)^k*k + k, k, 1, oo)
         sage: r.operands()[1:], bool(r.operands()[0] == (-1)^k*k + k)
         ([k, 1, +Infinity], True)
+        sage: symbolic_sum(k, k, 3, 1), symbolic_sum(k, k, 1/2, 7/2), symbolic_sum(k, k, 1.5, 3), symbolic_sum(k, k, 0, -oo)
+        (0, 8, 4.0, 0)
+        sage: symbolic_sum(2^k, k, -oo, 0)
+        Traceback (most recent call last):
+        ...
+        ValueError: Computation failed since Maxima requested additional constraints; using the 'assume' command before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for more details)
     """
+    r = _symbolic_sum(f, v, a, b, algorithm, hold)
+    # (a numeric value comes back to Sage as Maxima's: an exact rational one an Integer or a Rational, sum(k, k, 1, 3)
+    # is 6 in ZZ; a float one in RDF: terms from a float start, sum(k, k, 1.5, 3) is 4.0, or a closed form at a
+    # float end)
+    if isinstance(r, Expression) and r._s[:1] in "nfdh":
+        import sage_all as _sa
+        if r._s[:1] != "n":
+            return _sa.RDF(r)
+        q = _sa.QQ(r)
+        return _sa.ZZ(q) if q.denominator() == 1 else q
+    return r
+
+
+def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     import sage_all as _sa
     f, v = _expr(f), _expr(v)
     a, b = _expr(a), _expr(b)
@@ -4157,11 +4177,12 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         d = (b - a).expand()
         if not d._names():
             try:
-                q = _sa.QQ(d)
+                q = _sa.QQ(d) if d._s[:1] not in "fdh" else _sa.QQ(_Fraction(float(d)))
                 count, d_int = int(q.floor()) + 1, q.denominator() == 1
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
+                # (an infinite length: none when it is -oo, sum(k, k, 0, -oo) is 0; otherwise the forms below)
                 try:
-                    count = int(_m.floor(float(d))) + 1
+                    count = 0 if float(d) == -_m.inf else None
                 except (TypeError, ValueError):
                     count = None
         if count is not None and count <= 0:
@@ -4171,21 +4192,24 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
             if bool(f == 0):
                 return _expr(0)
             raise ValueError("Sum is divergent.")
-        if count is not None:
+        if count is not None and (count <= 2000 or not any(t._s[:1] in "fdh" for t in (a, b))):
             return f * count
         return (f * (b - a + 1)).expand() if f._names() or not f.is_numeric() else f * (b - a + 1)
-    # a symbolic start with a fractional length: the same terms as up to its last one, a + floor(b - a), where the
-    # closed forms below apply (sum(2^k, k, n, n + 3/2) is 3*2^n)
-    if count is not None and not d_int and not (a.is_numeric() and b.is_numeric()):
+    # a fractional length: the same terms as up to the last one, a + floor(b - a), where the closed forms below
+    # apply too (sum(2^k, k, n, n + 3/2) is 3*2^n; sum(k, k, 1/2, 2001) is 4004001/2)
+    if count is not None and not d_int:
         b = a + (count - 1)
+    # (from -oo: Sage's Maxima asks for the summand's sign and Sage refuses, whatever the summand: sum(2^k, k, -oo, 0)
+    # included; it was 2^+Infinity*2^(-Infinity) - 2^(-Infinity) here, and sum(k, k, -oo, 0) +Infinity)
+    if str(a) == "-Infinity":
+        raise ValueError("Computation failed since Maxima requested additional constraints; using the 'assume' command "
+                         "before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for "
+                         "more details)")
     # small ranges with numeric ends: add the terms
     if count is not None and count <= 2000 and a.is_numeric() and b.is_numeric():
         r = _expr(0)
         for j in range(count):
             r = r + f.subs({v: a + j})
-        # (a float bound makes it a float sum, an element of RDF, as Maxima's answer comes back to Sage)
-        if any(t._s[:1] in "fdh" for t in (a, b)) and not r._names():
-            return _sa.RDF(r)
         return r
     # binomial coefficients: sum binomial(n, k) x^k = (x + 1)^n
     r = _sum_binomial(f, v, a, b)
