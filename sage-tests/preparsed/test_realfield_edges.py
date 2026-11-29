@@ -1,5 +1,5 @@
 # Generated from ../test_realfield_edges.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_1000 = Integer(1000); _sage_const_80 = Integer(80); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_10 = Integer(10); _sage_const_53 = Integer(53); _sage_const_1 = Integer(1); _sage_const_4 = Integer(4); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_100 = Integer(100); _sage_const_8 = Integer(8); _sage_const_1p5 = RealNumber('1.5'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p0 = RealNumber('0.0')# RealField edges as Sage's (MPFR's): nextabove/nextbelow/ulp at powers of two, 0, infinities and NaN, at 2, 3, 10 and
+_sage_const_1000 = Integer(1000); _sage_const_80 = Integer(80); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_10 = Integer(10); _sage_const_53 = Integer(53); _sage_const_1 = Integer(1); _sage_const_4 = Integer(4); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_100 = Integer(100); _sage_const_8 = Integer(8); _sage_const_1p5 = RealNumber('1.5'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_1p0 = RealNumber('1.0'); _sage_const_2p0 = RealNumber('2.0')# RealField edges as Sage's (MPFR's): nextabove/nextbelow/ulp at powers of two, 0, infinities and NaN, at 2, 3, 10 and
 # 53 bits; sqrt of negatives under every rounding mode (nearest in the complex field); sqrt and log of -infinity and negatives.
 def ex(y):
     if y.is_infinity() or y.is_NaN():
@@ -62,4 +62,21 @@ for tag, f in [("CC(0,1)==I", lambda: CC(_sage_const_0 ,_sage_const_1 ) == I), (
                ("CC(1)==1", lambda: CC(_sage_const_1 ) == _sage_const_1 ), ("CC(0.5)==1/2", lambda: CC(_sage_const_0p5 ) == _sage_const_1 /_sage_const_2 ), ("CC(1)==sqrt(2)", lambda: CC(_sage_const_1 ) == sqrt(_sage_const_2 )),
                ("CC(2).log(2)", lambda: CC(_sage_const_2 ).log(_sage_const_2 )), ("CC(-8).log(2)", lambda: CC(-_sage_const_8 ).log(_sage_const_2 )), ("CC(-0.0).log()", lambda: CC(-_sage_const_0p0 ).log()), ("CC(0,-0.0).log()", lambda: CC(_sage_const_0 , -_sage_const_0p0 ).log()), ("CC(-0.0,-0.0).log()", lambda: CC(-_sage_const_0p0 ,-_sage_const_0p0 ).log()),
                ("RR(-1).log(e)", lambda: RR(-_sage_const_1 ).log(e)), ("RR(-1).log(2)", lambda: RR(-_sage_const_1 ).log(_sage_const_2 )), ("RR(-1).log(10)", lambda: RR(-_sage_const_1 ).log(_sage_const_10 )), ("RR(-1).log(RR(2))", lambda: RR(-_sage_const_1 ).log(RR(_sage_const_2 ))), ("RR(8).log(e)", lambda: RR(_sage_const_8 ).log(e))]:
+    show(tag, f)
+# CC == a symbolic number: True or False for the non-real numbers Sage keeps outside SR (1.0*I, either order), a relation
+# for any other (its sides shown, which hold the CC value as it is)
+t = SR.var('t')
+def kind(r):
+    return repr(r) if isinstance(r, bool) else 'relation %s, %s' % (r.lhs(), r.rhs())
+for tag, f in [("I==CC(0,1)", lambda: I == CC(_sage_const_0 ,_sage_const_1 )), ("I!=CC(0,1)", lambda: I != CC(_sage_const_0 ,_sage_const_1 )), ("CC(0,1)==1.0*I", lambda: CC(_sage_const_0 ,_sage_const_1 ) == _sage_const_1p0 *I), ("CC(1,1)==I+1.0", lambda: CC(_sage_const_1 ,_sage_const_1 ) == I + _sage_const_1p0 ),
+               ("CC(2)!=pi", lambda: CC(_sage_const_2 ) != pi), ("CC(0,1)==t", lambda: CC(_sage_const_0 ,_sage_const_1 ) == t), ("CC(0,1)!=t", lambda: CC(_sage_const_0 ,_sage_const_1 ) != t),
+               ("C100(0,1)==I", lambda: ComplexField(_sage_const_100 )(_sage_const_0 ,_sage_const_1 ) == I)]:
+    show(tag, lambda: kind(f()))
+# a logarithm's base is a real number, a symbolic one converted by its printed form; the quotient is part by part
+for tag, f in [("CC(2).log(-1)", lambda: CC(_sage_const_2 ).log(-_sage_const_1 )), ("CC(2).log(I)", lambda: CC(_sage_const_2 ).log(I)), ("CC(2).log(CC(1,1))", lambda: CC(_sage_const_2 ).log(CC(_sage_const_1 ,_sage_const_1 ))), ("CC(2).log(e)", lambda: CC(_sage_const_2 ).log(e)),
+               ("CC(2).log(sqrt(2))", lambda: CC(_sage_const_2 ).log(sqrt(_sage_const_2 ))), ("CC(2).log(SR(2))", lambda: CC(_sage_const_2 ).log(SR(_sage_const_2 ))), ("CC(2).log(SR(2.0))", lambda: CC(_sage_const_2 ).log(SR(_sage_const_2p0 ))), ("CC(2).log(1/2)", lambda: CC(_sage_const_2 ).log(_sage_const_1 /_sage_const_2 )),
+               ("CC(2).log(0)", lambda: CC(_sage_const_2 ).log(_sage_const_0 )), ("CC(2).log(1)", lambda: CC(_sage_const_2 ).log(_sage_const_1 )), ("CC(2).log(oo)", lambda: CC(_sage_const_2 ).log(oo)), ("CC(2).log(-0.0)", lambda: CC(_sage_const_2 ).log(-_sage_const_0p0 )), ("CC(2).log('2')", lambda: CC(_sage_const_2 ).log('2')),
+               ("CC(0).log(2)", lambda: CC(_sage_const_0 ).log(_sage_const_2 )), ("CC(-0.0).log(2)", lambda: CC(-_sage_const_0p0 ).log(_sage_const_2 )), ("CC(0).log(1)", lambda: CC(_sage_const_0 ).log(_sage_const_1 )), ("CC(0).log(0)", lambda: CC(_sage_const_0 ).log(_sage_const_0 )), ("CC(-1).log(1)", lambda: CC(-_sage_const_1 ).log(_sage_const_1 )), ("CC(-1).log(0)", lambda: CC(-_sage_const_1 ).log(_sage_const_0 )),
+               ("RR(-1).log(SR(2))", lambda: RR(-_sage_const_1 ).log(SR(_sage_const_2 ))), ("RR(-1).log(SR(2.0))", lambda: RR(-_sage_const_1 ).log(SR(_sage_const_2p0 ))), ("RR(-1).log(SR(1/2))", lambda: RR(-_sage_const_1 ).log(SR(_sage_const_1 /_sage_const_2 ))), ("RR(-1).log(sqrt(2))", lambda: RR(-_sage_const_1 ).log(sqrt(_sage_const_2 ))),
+               ("RR(-1).log(pi)", lambda: RR(-_sage_const_1 ).log(pi)), ("RR(-1).log(t)", lambda: RR(-_sage_const_1 ).log(t)), ("RR(2).log(sqrt(2))", lambda: RR(_sage_const_2 ).log(sqrt(_sage_const_2 ))), ("RR(-inf).log(SR(2))", lambda: RR('-infinity').log(SR(_sage_const_2 )))]:
     show(tag, f)

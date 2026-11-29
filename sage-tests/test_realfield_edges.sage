@@ -62,3 +62,20 @@ for tag, f in [("CC(0,1)==I", lambda: CC(0,1) == I), ("CC(1,2)==1+2*I", lambda: 
                ("CC(2).log(2)", lambda: CC(2).log(2)), ("CC(-8).log(2)", lambda: CC(-8).log(2)), ("CC(-0.0).log()", lambda: CC(-0.0).log()), ("CC(0,-0.0).log()", lambda: CC(0, -0.0).log()), ("CC(-0.0,-0.0).log()", lambda: CC(-0.0,-0.0).log()),
                ("RR(-1).log(e)", lambda: RR(-1).log(e)), ("RR(-1).log(2)", lambda: RR(-1).log(2)), ("RR(-1).log(10)", lambda: RR(-1).log(10)), ("RR(-1).log(RR(2))", lambda: RR(-1).log(RR(2))), ("RR(8).log(e)", lambda: RR(8).log(e))]:
     show(tag, f)
+# CC == a symbolic number: True or False for the non-real numbers Sage keeps outside SR (1.0*I, either order), a relation
+# for any other (its sides shown, which hold the CC value as it is)
+t = SR.var('t')
+def kind(r):
+    return repr(r) if isinstance(r, bool) else 'relation %s, %s' % (r.lhs(), r.rhs())
+for tag, f in [("I==CC(0,1)", lambda: I == CC(0,1)), ("I!=CC(0,1)", lambda: I != CC(0,1)), ("CC(0,1)==1.0*I", lambda: CC(0,1) == 1.0*I), ("CC(1,1)==I+1.0", lambda: CC(1,1) == I + 1.0),
+               ("CC(2)!=pi", lambda: CC(2) != pi), ("CC(0,1)==t", lambda: CC(0,1) == t), ("CC(0,1)!=t", lambda: CC(0,1) != t),
+               ("C100(0,1)==I", lambda: ComplexField(100)(0,1) == I)]:
+    show(tag, lambda: kind(f()))
+# a logarithm's base is a real number, a symbolic one converted by its printed form; the quotient is part by part
+for tag, f in [("CC(2).log(-1)", lambda: CC(2).log(-1)), ("CC(2).log(I)", lambda: CC(2).log(I)), ("CC(2).log(CC(1,1))", lambda: CC(2).log(CC(1,1))), ("CC(2).log(e)", lambda: CC(2).log(e)),
+               ("CC(2).log(sqrt(2))", lambda: CC(2).log(sqrt(2))), ("CC(2).log(SR(2))", lambda: CC(2).log(SR(2))), ("CC(2).log(SR(2.0))", lambda: CC(2).log(SR(2.0))), ("CC(2).log(1/2)", lambda: CC(2).log(1/2)),
+               ("CC(2).log(0)", lambda: CC(2).log(0)), ("CC(2).log(1)", lambda: CC(2).log(1)), ("CC(2).log(oo)", lambda: CC(2).log(oo)), ("CC(2).log(-0.0)", lambda: CC(2).log(-0.0)), ("CC(2).log('2')", lambda: CC(2).log('2')),
+               ("CC(0).log(2)", lambda: CC(0).log(2)), ("CC(-0.0).log(2)", lambda: CC(-0.0).log(2)), ("CC(0).log(1)", lambda: CC(0).log(1)), ("CC(0).log(0)", lambda: CC(0).log(0)), ("CC(-1).log(1)", lambda: CC(-1).log(1)), ("CC(-1).log(0)", lambda: CC(-1).log(0)),
+               ("RR(-1).log(SR(2))", lambda: RR(-1).log(SR(2))), ("RR(-1).log(SR(2.0))", lambda: RR(-1).log(SR(2.0))), ("RR(-1).log(SR(1/2))", lambda: RR(-1).log(SR(1/2))), ("RR(-1).log(sqrt(2))", lambda: RR(-1).log(sqrt(2))),
+               ("RR(-1).log(pi)", lambda: RR(-1).log(pi)), ("RR(-1).log(t)", lambda: RR(-1).log(t)), ("RR(2).log(sqrt(2))", lambda: RR(2).log(sqrt(2))), ("RR(-inf).log(SR(2))", lambda: RR('-infinity').log(SR(2)))]:
+    show(tag, f)

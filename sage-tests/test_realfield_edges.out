@@ -291,3 +291,38 @@ RR(-1).log(2) | 4.53236014182719*I
 RR(-1).log(10) | 1.36437635384184*I
 RR(-1).log(RR(2)) | 4.53236014182719*I
 RR(8).log(e) | 2.07944154167984
+I==CC(0,1) | True
+I!=CC(0,1) | False
+CC(0,1)==1.0*I | True
+CC(1,1)==I+1.0 | True
+CC(2)!=pi | relation 2.00000000000000, pi
+CC(0,1)==t | relation 1.00000000000000*I, t
+CC(0,1)!=t | relation 1.00000000000000*I, t
+C100(0,1)==I | True
+CC(2).log(-1) | ERR TypeError unable to coerce to a ComplexNumber: <class 'sage.rings.complex_mpfr.ComplexNumb
+CC(2).log(I) | ERR TypeError unable to convert 'I' to a real number
+CC(2).log(CC(1,1)) | ERR TypeError unable to convert '1.00000000000000+1.00000000000000*I' to a real number
+CC(2).log(e) | ERR TypeError unable to convert 'e' to a real number
+CC(2).log(sqrt(2)) | ERR TypeError unable to convert 'sqrt(2)' to a real number
+CC(2).log(SR(2)) | 1.00000000000000
+CC(2).log(SR(2.0)) | 1.00000000000000
+CC(2).log(1/2) | -1.00000000000000
+CC(2).log(0) | -0.000000000000000
+CC(2).log(1) | +infinity + NaN*I
+CC(2).log(oo) | 0.000000000000000
+CC(2).log(-0.0) | -0.000000000000000
+CC(2).log('2') | 1.00000000000000
+CC(0).log(2) | -infinity
+CC(-0.0).log(2) | -infinity + 4.53236014182719*I
+CC(0).log(1) | -infinity + NaN*I
+CC(0).log(0) | NaN
+CC(-1).log(1) | NaN + +infinity*I
+CC(-1).log(0) | -0.000000000000000
+RR(-1).log(SR(2)) | 4.53236014182719*I
+RR(-1).log(SR(2.0)) | 4.53236014182719*I
+RR(-1).log(SR(1/2)) | ERR TypeError unable to convert '1/2' to a real number
+RR(-1).log(sqrt(2)) | ERR TypeError unable to convert 'sqrt(2)' to a real number
+RR(-1).log(pi) | ERR TypeError unable to convert 'pi' to a real number
+RR(-1).log(t) | ERR TypeError unable to convert 't' to a real number
+RR(2).log(sqrt(2)) | 2.00000000000000
+RR(-inf).log(SR(2)) | +infinity + 4.53236014182719*I
