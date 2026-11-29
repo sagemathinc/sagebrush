@@ -79,7 +79,6 @@ solve-RR-GF7-rhs | TypeError no common canonical parent for objects with parents
 RR-singular-values-rank-1 | [0.000000000000000000, 0.000000000000000000, 9.16515138991168001]
 RR-singular-values-range | [1.00000000000000000, 1.00000000000000002e170]
 RR-overflow-eig | [1.00000000000000001e310]
-RR-eig-pari | [2.00000000000000000]
 RR-eig-mpmath | [-1.00000000000000*I, 1.00000000000000*I]
 RR-eig-order | [2.00000000000000000 - 1.00000000000000000*I, 2.00000000000000000 + 1.00000000000000000*I, -1.00000000000000000 - 2.00000000000000000*I, -1.00000000000000000 + 2.00000000000000000*I]
 LU-tall-shapes | [(3, 3), (3, 3), (3, 2)]
@@ -89,3 +88,15 @@ cond-CDF-inf-sv | +Infinity
 cond-nan-sv | LinAlgError SVD did not converge
 cond-nan-frob | NaN
 solve-nan-empty-rhs | ValueError array must not contain infs or NaNs
+solve-mixed-columns | [1e+300 1e-300]
+solve-tall-mixed-columns | [1e+300 1e-300]
+solve-wide-range-diagonal | [1.0, 1.0]
+solve-SR-rhs | ((0.5*x), Vector space of dimension 1 over Symbolic Ring)
+RR-singular-values-rank-1-4 | [0.000000000000000000, 0.000000000000000000, 0.000000000000000000, 51.6720427310552529]
+RR-singular-values-tiny | [9.95e-12, 10.04987562112089]
+CC-singular-values-range | [1.00000000000000000, 9.99999999999999985e199]
+RR-eig-range | [-1.00000000000000002e-100, 1.00000000000000001e310]
+RR-eig-charpoly | [-0.372281323269014330, 5.37228132326901433]
+RR-eig-imaginary | [5.00000000000000000, -3.00000000000000000*I, 3.00000000000000000*I]
+cond-inf-orders | [0.0, 0.0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+cond-CDF-inf-orders | [0.0, 0.0, +Infinity]

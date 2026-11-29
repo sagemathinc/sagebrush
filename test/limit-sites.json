@@ -9079,20 +9079,40 @@
   "owner": "algebraic numbers",
   "row": "inv-18"
  },
+ "lib/_sage_rdf.py ::  :: _CHARPOLY_MAX = 16 #0": {
+  "class": "none",
+  "owner": "Sage numerical matrices",
+  "reason": "chooses the algorithm (the characteristic polynomial in RealField(64), as Sage's PARI, up to 16 rows; LAPACK in doubles beyond): every size is answered, nothing is refused or capped"
+ },
  "lib/_sage_rdf.py :: _generic_QR :: raise NotImplementedError(\"QR decomposition is implemented over exact rings, try CDF for numerical results, not %s\" % M._base) #0": {
   "class": "coverage",
   "owner": "Sage numerical matrices",
   "reason": "Sage's own refusal of QR over inexact rings other than RDF and CDF (same message): an unsupported feature in Sage too, not a cap"
  },
- "lib/_sage_rdf.py :: _generic_eigenvalues :: raise NotImplementedError(\"eigenvalues with algorithm='pari' of a matrix with complex eigenvalues over %r are not available in sagebrush yet\" % (M._base,)) #0": {
-  "class": "coverage",
+ "lib/_sage_rdf.py :: _generic_eigenvalues :: characteristic polynomial as PARI's (_charpoly64) up to _CHARPOLY_MAX #0": {
+  "class": "none",
   "owner": "Sage numerical matrices",
-  "reason": "PARI's mateigen over RR, CC and RealField(p) with complex eigenvalues (Sage answers in a number field when the roots are exact): an unsupported feature, not a cap"
+  "reason": "chooses the algorithm (the characteristic polynomial in RealField(64), as Sage's PARI, up to 16 rows; LAPACK in doubles beyond): every size is answered, nothing is refused or capped"
  },
- "lib/_sage_rdf.py :: _generic_eigenvalues :: raise NotImplementedError(\"eigenvalues with algorithm='sage' over %r are not available in sagebrush yet\" % (M._base,)) #0": {
+ "lib/_sage_rdf.py :: _generic_eigenvalues :: if n <= _CHARPOLY_MAX and M.is_square(): #0": {
+  "class": "none",
+  "owner": "Sage numerical matrices",
+  "reason": "chooses the algorithm (the characteristic polynomial in RealField(64), as Sage's PARI, up to 16 rows; LAPACK in doubles beyond): every size is answered, nothing is refused or capped"
+ },
+ "lib/_sage_rdf.py :: _generic_eigenvalues :: raise NotImplementedError(\"eigenvalues with algorithm=%r over %r are not available in sagebrush yet\" % (algorithm, M._base)) #0": {
   "class": "coverage",
   "owner": "Sage numerical matrices",
-  "reason": "Sage's generic eigenvalue algorithm (roots of the characteristic polynomial in the field and its extension) over RR, CC and RealField(p): an unsupported feature, not a cap"
+  "reason": "the eigenvalue algorithms 'sage' and 'pari' over RR, CC and RealField(p) (PARI's mateigen answers in ZZ or a number field where it finds exact eigenvalues): an unsupported feature, not a cap"
+ },
+ "lib/_sage_rdf.py :: _generic_singular_values :: characteristic polynomial as PARI's (_charpoly64) up to _CHARPOLY_MAX #0": {
+  "class": "none",
+  "owner": "Sage numerical matrices",
+  "reason": "chooses the algorithm (the characteristic polynomial in RealField(64), as Sage's PARI, up to 16 rows; LAPACK in doubles beyond): every size is answered, nothing is refused or capped"
+ },
+ "lib/_sage_rdf.py :: _generic_singular_values :: if len(H) <= _CHARPOLY_MAX: #0": {
+  "class": "none",
+  "owner": "Sage numerical matrices",
+  "reason": "chooses the algorithm (the characteristic polynomial in RealField(64), as Sage's PARI, up to 16 rows; LAPACK in doubles beyond): every size is answered, nothing is refused or capped"
  },
  "lib/_sage_rdf.py :: _solve_field :: except NotImplementedError: #0": {
   "class": "none",
