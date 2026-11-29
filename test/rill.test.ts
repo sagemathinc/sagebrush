@@ -196,6 +196,7 @@ s.evaluate(parse("lz <- list(z, z, z)")[0])
 s.evaluate(parse('ch <- c("b", "a")')[0])
 s.evaluate(parse("cz <- complex(real = z, imaginary = 1)")[0])
 s.evaluate(parse("e0 <- integer(0)")[0])
+s.evaluate(parse('fx <- factor(rep(c("a", "b"), 25))')[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -255,6 +256,10 @@ cases = {
   "rep(e0, length.out = 50)": 50 * 32,
   "rep_len(x, 75)": 75 * 32,
   "rev(w)": 50 * 64 + 50 * 136,
+  # (B04) a factor's levels and class, copied: its 2 levels and "factor"
+  "rep(fx, 2)": 100 * 32 + 3 * 136,
+  "rep_len(fx, 75)": 75 * 32 + 3 * 136,
+  "rev(fx)": 50 * 32 + 3 * 136,
   "sum(x)": 64,
   "sum(z)": 64,
   "sum(cz)": 128,
