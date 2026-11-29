@@ -4,7 +4,10 @@
 03 dictionary holes (x - 1) * (x + 1)
 03 finite dictionary x
 03 number field dictionary x
-03 sparse parent NotImplementedError
+03 sparse parent Sparse Univariate Polynomial Ring in x over Rational Field
+03 sparse ZZ parent ('Sparse Univariate Polynomial Ring in y over Integer Ring', True, False)
+03 sparse factor ((x - 1) * (x + 1) * (x^2 - x + 1) * (x^2 + x + 1), True)
+03 sparse arithmetic (x^3 + 3*x^2 + 3*x + 1, True)
 04 nonintegral scalar TypeError
 04 nonintegral list TypeError
 04 nonintegral polynomial TypeError

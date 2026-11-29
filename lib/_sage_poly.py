@@ -472,9 +472,23 @@ class PolynomialRing_:
         Univariate Polynomial Ring in x over Integer Ring
     """
 
-    def __init__(self, base, name):
+    def __init__(self, base, name, sparse=False):
         self._base = base
         self._name = name
+        # (sparse=True: Sage's sparse parent, stored densely here; the
+        # memory guard of the dense conversion bounds a huge degree)
+        self._sparse = bool(sparse)
+
+    def is_sparse(self):
+        """Whether the ring was made with sparse=True (its polynomials are
+        stored densely in Sagebrush either way).
+
+        EXAMPLES::
+
+            sage: PolynomialRing(QQ, 'x', sparse=True).is_sparse(), QQ['x'].is_sparse()
+            (True, False)
+        """
+        return self._sparse
 
     def _repr_name(self):
         # the variable's name in printed polynomials (Magma mode's rings
@@ -482,9 +496,10 @@ class PolynomialRing_:
         return self._name
 
     def __repr__(self):
+        kind = "Sparse Univariate" if self._sparse else "Univariate"
         if self._name == "$.1":
-            return "Univariate Polynomial Ring over %r" % (self._base,)
-        return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+            return "%s Polynomial Ring over %r" % (kind, self._base)
+        return "%s Polynomial Ring in %s over %r" % (kind, self._name, self._base)
 
     def _latex_(self):
         """LaTeX, as Sage writes it.
@@ -604,6 +619,22 @@ class PolynomialRing_:
             sage: R.<x> = QQ[]
             sage: R([1, 2, 3]), R(5), R(x^2 + 1)
             (3*x^2 + 2*x + 1, 5, x^2 + 1)
+
+        An exponent dictionary is made dense, admitted against the memory
+        guard (a quarter of the heap figure where the capacity is unknown)::
+
+            sage: R({2: 1, 0: -1})
+            x^2 - 1
+            sage: import _capacity; h, g = _capacity.heap_figure, _capacity.effective_guard_bytes
+            sage: _capacity.effective_guard_bytes = lambda c: None; _capacity.heap_figure = lambda: 4 * 16 * 1000
+            sage: def refused(d):
+            ....:     try:
+            ....:         return R(d).degree()
+            ....:     except MemoryError as e:
+            ....:         return type(e).__name__
+            sage: refused({999: 1}), refused({10^6: 1})  # sagebrush only
+            (999, 'SagebrushMemoryError')
+            sage: _capacity.heap_figure, _capacity.effective_guard_bytes = h, g
         """
         if isinstance(x, Polynomial):
             # (Sage converts between univariate rings by coefficients, so
@@ -682,7 +713,10 @@ def _dense_coefficients(terms, coerce):
     need = (degree + 1) * 16
     if need:
         limit = _capacity.effective_guard_bytes(_capacity.capacity())
-        if limit is not None and need > limit:
+        if limit is None:
+            # (no capacity record: the memory guards' usual allowance)
+            limit = _capacity.heap_figure() // 4
+        if need > limit:
             raise _memguard.memory_guard("Converting this polynomial of degree %d to a dense one" % degree,
                                          need, limit, "this conversion")
     dense = [coerce(0)] * (degree + 1)
@@ -749,6 +783,8 @@ def PolynomialRing(base, *args, **kwds):
         Univariate Polynomial Ring in y over Integer Ring
         sage: PolynomialRing(QQ, 3, 'x'), PolynomialRing(QQ, 'a,b')
         (Multivariate Polynomial Ring in x0, x1, x2 over Rational Field, Multivariate Polynomial Ring in a, b over Rational Field)
+        sage: S.<t> = PolynomialRing(QQ, sparse=True); S, (t^100 - 1).degree()
+        (Sparse Univariate Polynomial Ring in t over Rational Field, 100)
     """
     import _sage_ff
     internal = kwds.pop("_internal", False)
@@ -771,8 +807,6 @@ def PolynomialRing(base, *args, **kwds):
         if not internal:
             ring_names(names, n)
         return _sage_mpoly.MPolynomialRing(base, n, names, order or "degrevlex")
-    if kwds.get("sparse"):
-        raise NotImplementedError("sparse univariate polynomial rings are not supported")
     if isinstance(names, (tuple, list)):
         names = names[0]
     if not internal:
@@ -792,9 +826,12 @@ def PolynomialRing(base, *args, **kwds):
         return _sage_rpoly.PolynomialRing_inexact(base, names)
     if base is not ZZ and base is not QQ:
         raise NotImplementedError("polynomial rings over %r are not available in sagebrush yet" % (base,))
-    key = (base._name, names)
+    # (sparse=True over ZZ and QQ: Sage's sparse parent, stored densely; over
+    # the other bases the dense ring, a recorded difference)
+    sparse = bool(kwds.get("sparse"))
+    key = (base._name, names, sparse) if sparse else (base._name, names)
     if key not in _RINGS:
-        _RINGS[key] = PolynomialRing_(base, names)
+        _RINGS[key] = PolynomialRing_(base, names, sparse)
     return _RINGS[key]
 
 

@@ -157,32 +157,43 @@ fn wide_rho(n: &BigInt) -> Result<Option<BigInt>, FactorError> {
 
     // Brent's cycle detection and batched differences use arbitrary-precision
     // residues here because the fixed-limb Montgomery path cannot hold n.
+    // Each step is about limbs^2 limb products, so the host is asked
+    // (check_coarse) once about 2^16 of them have accumulated.
     const BATCH: u64 = 128;
+    let _phase = sagebrush_interrupt::enter("wide rho");
+    let every = ((1u64 << 16) / limbs.saturating_mul(limbs)).max(1);
+    let mut since = 0u64;
+    let mut poll = || {
+        since += 1;
+        if since >= every {
+            since = 0;
+            sagebrush_interrupt::check_coarse();
+        }
+    };
     let next = |x: &BigInt| (x * x + 1u32) % n;
     let mut y = BigInt::from(2);
     let mut span = 1;
     let mut left = steps;
     while span <= left / 2 {
         let x = y.clone();
-        for i in 0..span {
-            if i % BATCH == 0 {
-                sagebrush_interrupt::check();
-            }
+        for _ in 0..span {
+            poll();
             y = next(&y);
         }
         let mut remaining = span;
         while remaining != 0 {
-            sagebrush_interrupt::check();
             let count = remaining.min(BATCH);
             let mut start = y.clone();
             let mut product = BigInt::one();
             for _ in 0..count {
+                poll();
                 y = next(&y);
                 product = (product * (&x - &y)) % n;
             }
             let d = product.gcd(n);
             if d == *n {
                 for _ in 0..count {
+                    poll();
                     start = next(&start);
                     let d = (&x - &start).gcd(n);
                     if !d.is_one() {

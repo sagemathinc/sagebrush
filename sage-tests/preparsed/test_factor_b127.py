@@ -1,5 +1,5 @@
 # Generated from ../test_factor_b127.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_65537 = Integer(65537); _sage_const_65539 = Integer(65539); _sage_const_63 = Integer(63); _sage_const_65543 = Integer(65543); _sage_const_66 = Integer(66); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_100 = Integer(100); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9)# Polynomial factorization compatibility rows from Sage 10.10.
+_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_65537 = Integer(65537); _sage_const_65539 = Integer(65539); _sage_const_63 = Integer(63); _sage_const_65543 = Integer(65543); _sage_const_66 = Integer(66); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_100 = Integer(100); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9)# Polynomial factorization compatibility rows from Sage 10.10.
 def show(label, result):
     try:
         print(label, result())
@@ -26,6 +26,9 @@ show("03 dictionary holes", lambda: Q({_sage_const_0 : -_sage_const_1 , _sage_co
 show("03 finite dictionary", lambda: P({_sage_const_1 : _sage_const_1 }).factor())
 show("03 number field dictionary", lambda: N({_sage_const_1 : _sage_const_1 }).factor())
 show("03 sparse parent", lambda: repr(PolynomialRing(QQ, 'x', sparse=True)))
+show("03 sparse ZZ parent", lambda: (repr(PolynomialRing(ZZ, 'y', sparse=True)), PolynomialRing(ZZ, 'y', sparse=True).is_sparse(), Z.is_sparse()))
+show("03 sparse factor", lambda: (PolynomialRing(QQ, 'x', sparse=True)({_sage_const_6 : _sage_const_1 , _sage_const_0 : -_sage_const_1 }).factor(), PolynomialRing(QQ, 'x', sparse=True).gen().parent().is_sparse()))
+show("03 sparse arithmetic", lambda: ((PolynomialRing(ZZ, 'x', sparse=True).gen() + _sage_const_1 )**_sage_const_3 , ((PolynomialRing(ZZ, 'x', sparse=True).gen() + _sage_const_1 )**_sage_const_3 ).parent().is_sparse()))
 show("04 nonintegral scalar", lambda: Z(QQ(_sage_const_1 )/_sage_const_2 ).factor())
 show("04 nonintegral list", lambda: Z([QQ(_sage_const_1 )/_sage_const_2 , _sage_const_1 ]).factor())
 show("04 nonintegral polynomial", lambda: Z(q + QQ(_sage_const_1 )/_sage_const_2 ).factor())
