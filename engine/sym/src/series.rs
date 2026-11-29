@@ -176,7 +176,8 @@ impl Series {
         let yn = fresh("__series_y", &avoid);
         let y = sym(&yn);
         let mut w = self.clone();
-        if w.v == 0 {
+        // (a series truncated below its first term, at a negative order, has no coefficients: nothing to remove)
+        if w.v == 0 && !w.c.is_empty() {
             w.c[0] = zero();
             w = w.normalize();
         }

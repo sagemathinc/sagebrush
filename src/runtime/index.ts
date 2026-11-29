@@ -236,16 +236,17 @@ export function yieldFrom(x: any): any {
     throw(e: any) {
       // generator.throw(typ, val): a delegate's own throw() gets the
       // arguments unchanged, as in CPython.
+      // (a GeneratorExit closes the delegate, as CPython's: never its throw(), however it was thrown in)
+      if (Obj.isinstance(e, T.GeneratorExit)) {
+        const c = Obj.getattr(target, "close", null);
+        if (c !== null) Obj.callObj(c, []);
+        throw e;
+      }
       const raw = e?.$rawThrow;
       if (raw !== undefined) {
         const t0 = Obj.getattr(target, "throw", null);
         if (t0 !== null) return step(() => Obj.callObj(t0, raw));
         if (raw.invalid) throw Obj.markRaised(Obj.T.TypeError(raw.invalid));
-      }
-      if (Obj.isinstance(e, T.GeneratorExit)) {
-        const c = Obj.getattr(target, "close", null);
-        if (c !== null) Obj.callObj(c, []);
-        throw e;
       }
       const t = Obj.getattr(target, "throw", null);
       // CPython's CLEANUP_THROW: a StopIteration thrown in at a `yield from`
@@ -272,15 +273,43 @@ export function yfr(v: any): any {
   return v ?? null;
 }
 
+// (a context manager's hooks as CPython 3.14's: __exit__ looked up and bound, then __enter__, then __enter__
+// called; each bound as a special method is (a function, a staticmethod or classmethod, a callable object, a
+// descriptor's __get__, run at the lookup). The emitted code asks for __exit__ first: withExit binds both, in that
+// order, and leaves the bound __enter__ for withEnter)
+function bindHook(m: any, name: string): (...args: any[]) => any {
+  const raw = Obj.lookupType(Obj.typeOf(m), name);
+  if (typeof raw === "function") {
+    const f = Obj.dunderFn(raw);
+    return (...args: any[]) => f(m, ...args);
+  }
+  const g = raw !== null && typeof raw === "object" ? Obj.lookupType(Obj.typeOf(raw), "__get__") : undefined;
+  const bound = g !== undefined ? Obj.callDescrGet(g, raw, m, Obj.typeOf(m)) : raw;
+  return (...args: any[]) => Obj.callObj(bound, args);
+}
+let pendingEnter: [any, (...args: any[]) => any] | null = null;
+const protocolMissing = (m: any, hook: string) => raise(T.TypeError, `'${Obj.typeOf(m).$qualname ?? typeName(m)}' object does not support the context manager protocol (missed ${hook} method)`);
+const enterMissing = (m: any) => protocolMissing(m, "__enter__");
 export function withEnter(m: any): any {
-  const f = Ty.lookupDunder(m, "__enter__");
-  if (f === undefined) raise(T.TypeError, `'${typeName(m)}' object does not support the context manager protocol`);
-  return f(m);
+  let f: (...args: any[]) => any;
+  if (pendingEnter !== null && pendingEnter[0] === m) {
+    f = pendingEnter[1];
+    pendingEnter = null;
+  } else {
+    pendingEnter = null;
+    if (Obj.lookupType(Obj.typeOf(m), "__enter__") === undefined) enterMissing(m);
+    f = bindHook(m, "__enter__");
+  }
+  return f();
 }
 export function withExit(m: any): (t: any, v: any, tb: any) => any {
-  const f = Ty.lookupDunder(m, "__exit__");
-  if (f === undefined) raise(T.TypeError, `'${typeName(m)}' object does not support the context manager protocol (missed __exit__ method)`);
-  return (t, v, tb) => f(m, t, v, tb);
+  pendingEnter = null;
+  if (Obj.lookupType(Obj.typeOf(m), "__exit__") === undefined) protocolMissing(m, "__exit__");
+  const f = bindHook(m, "__exit__");
+  if (Obj.lookupType(Obj.typeOf(m), "__enter__") === undefined) enterMissing(m);
+  const enter = bindHook(m, "__enter__");
+  pendingEnter = [m, enter];
+  return (t, v, tb) => f(t, v, tb);
 }
 
 // A bare `raise` outside any except clause of its own function: the
@@ -711,10 +740,24 @@ function base64(b: Uint8Array): string {
   for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
   return btoa(s);
 }
-function mimeValue(v: any): string | null {
+// (a JSON MIME type: application/json, or any +json one, as Jupyter's)
+const isJsonMime = (mime: string) => mime === "application/json" || /\+json$/.test(mime);
+// (json.dumps writes a NaN or an infinity as NaN, Infinity or -Infinity, which JSON hasn't: each as its repr, a string,
+// as Jupyter's message packer cleans them, jupyter_client's json_clean; the rest of the text as it is)
+const finiteJson = (t: string) => t.replace(/"(?:[^"\\]|\\.)*"|-?Infinity|NaN/g, (m) => (m[0] === '"' ? m : m === "NaN" ? '"nan"' : m[0] === "-" ? '"-inf"' : '"inf"'));
+/** A MIME value as the text a bundle carries: a string as it is, bytes as base64; a JSON MIME type's value (a dict or a
+ * list, say) as JSON, through Python's json, so None, True and quotes are JSON's (Jupyter keeps it as that object), a NaN
+ * or an infinity its repr (finiteJson); any
+ * other value, and a JSON one json can't write, its str(). */
+function mimeValue(v: any, mime = ""): string | null {
   if (v === null || v === undefined) return null;
   if (typeof v === "string") return v;
   if (v instanceof Obj.PyBytes) return base64(v.a.subarray(0, v.n));
+  if (isJsonMime(mime)) {
+    try {
+      return finiteJson(F.str(Obj.callObj(Obj.getattr(M.importModule("json"), "dumps"), [v])));
+    } catch {}
+  }
   return F.str(v);
 }
 // (a display's metadata, as Jupyter's: a PNG's width and height to show it at, say; JSON, through Python's json)
@@ -758,7 +801,7 @@ export function mimeBundle(v: any): Record<string, string> | null {
     }
     if (r instanceof Obj.PyDict) {
       for (const k of O.toArray(r)) {
-        const s = mimeValue(O.getitem(r, k));
+        const s = mimeValue(O.getitem(r, k), String(k));
         if (s !== null) out[String(k)] = s;
       }
     }
@@ -775,7 +818,7 @@ export function mimeBundle(v: any): Record<string, string> | null {
       if (m) meta[mime] = m;
       r = data;
     }
-    const s = mimeValue(r);
+    const s = mimeValue(r, mime);
     if (s !== null) out[mime] = s;
   }
   if (!Object.keys(out).length) return null;
