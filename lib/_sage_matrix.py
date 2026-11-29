@@ -4331,6 +4331,12 @@ class ComplexNumber(complex):
         (Complex Field with 100 bits of precision, Complex Field with 20 bits of precision)
         sage: ComplexNumber(0, '1.' + '0'*787).prec()
         2621
+        sage: ComplexNumber(QQ(2), QQ(3)), ComplexNumber(RealField(100)(1)/3, 0).parent()
+        (2.00000000000000 + 3.00000000000000*I, Complex Field with 102 bits of precision)
+        sage: ComplexNumber(QQ(1)/3, QQ(2)/7)
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to coerce to a ComplexNumber: <class 'str'>
         sage: 1e400j  # sagebrush only (Sage: 1.00000000000000e400*I)
         Traceback (most recent call last):
         ...
@@ -4356,9 +4362,16 @@ class ComplexNumber(complex):
     """
 
     def __new__(cls, real=0, imag=None, min_prec=53):
-        if not (isinstance(real, str) or isinstance(imag, str)) and min_prec == 53:
+        sage = lambda x: x is not None and not isinstance(x, (int, float, complex, str))
+        if not any(isinstance(x, str) or sage(x) for x in (real, imag)) and min_prec == 53:
             return complex.__new__(cls, real) if imag is None else complex.__new__(cls, real, imag)
         import _sage_real
+        # (a Sage number is read through its printed form, as Sage reads it: QQ(1)/3 prints 1/3, which is no real
+        # number, so ComplexNumber(1/3, 0) is refused, in Sage's words, while ZZ(2), QQ(2) and RR(1.5) are read)
+        real, imag = [str(x) if sage(x) else x for x in (real, imag)]
+        for x in (real, imag):
+            if isinstance(x, str) and not _REAL_TEXT.match(x.strip()):
+                raise TypeError("unable to coerce to a ComplexNumber: <class 'str'>")
         # (a string of n characters: the largest b with 2^b <= 10^n, exactly)
         prec = max([int(min_prec)] + [(10 ** len(x)).bit_length() - 1 for x in (real, imag) if isinstance(x, str)])
         R = _sage_real.RealField(prec)
@@ -4706,6 +4719,9 @@ CC = ComplexField_()
 
 
 _MIN_NORMAL = 2.2250738585072014e-308
+# (a real number as text, as ComplexNumber reads its parts: digits with an optional point, exponent and separators;
+# or an infinity or NaN as RR prints them)
+_REAL_TEXT = __import__("re").compile(r"^[+-]?(?:(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:[eE][+-]?\d+)?|infinity|inf|NaN|nan)$")
 
 
 def _beyond_doubles(x):

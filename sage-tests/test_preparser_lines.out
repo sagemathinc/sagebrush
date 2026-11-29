@@ -31,6 +31,16 @@ Complex Field with 139 bits of precision Complex Field with 53 bits of precision
 2621 3106 3102
 1.0000000000000000000000000000 + 2.0000000000000000000000000000*I Complex Field with 100 bits of precision Complex Field with 60 bits of precision
 Complex Field with 20 bits of precision Complex Field with 53 bits of precision
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+1.00000000000000 + 2.00000000000000*I Complex Field with 53 bits of precision
+2.00000000000000 + 3.00000000000000*I Complex Field with 53 bits of precision
+1.50000000000000 + 2.00000000000000*I Complex Field with 53 bits of precision
+0.333333333333333333333333333330 Complex Field with 102 bits of precision
+TypeError: unable to coerce to a ComplexNumber: <class 'str'>
 25.0000000000000 1.01000000000000e308 0.0500000000000000 2.25000000000000 4.00000000000000 0.000000000000000
 [7205759403792795/144115188075855872, 2026619832316723/4503599627370496, 3692951694443807/4503599627370496, 2202541692760883/70368744177664]
 1.00000000000000e400 1.00000000000000e-400 1.00000000000000e-320 2.00000000000000e308 1.00000000000000e-309

@@ -64,6 +64,15 @@ print(2J , type(2J ), 2J , 2J , 1.5J  + _sage_const_1 )
 print(ComplexNumber(_sage_const_0 , '1.' + '0'*_sage_const_787 ).prec(), ComplexNumber(_sage_const_0 , '1' * _sage_const_935 ).prec(), ComplexNumber(_sage_const_0 , '1' * _sage_const_934 ).prec())
 print(ComplexNumber(_sage_const_1 , _sage_const_2 , min_prec=_sage_const_100 ), ComplexNumber(_sage_const_1 , _sage_const_2 , min_prec=_sage_const_100 ).parent(), ComplexNumber(_sage_const_1p5 , _sage_const_2 , min_prec=_sage_const_60 ).parent())
 print(ComplexNumber(_sage_const_0 , '2', min_prec=_sage_const_20 ).parent(), ComplexNumber(_sage_const_1 , _sage_const_2 , min_prec=_sage_const_53 ).parent())
+for parts in [(QQ(_sage_const_1 )/_sage_const_3 , QQ(_sage_const_2 )/_sage_const_7 ), (QQ(_sage_const_1 )/_sage_const_3 ,), (_sage_const_1 , QQ(_sage_const_1 )/_sage_const_2 ), ('1', QQ(_sage_const_1 )/_sage_const_2 ), (SR(_sage_const_1 )/_sage_const_3 , _sage_const_1 ), (ZZ(_sage_const_1 ), ZZ(_sage_const_2 )), (QQ(_sage_const_2 ), QQ(_sage_const_3 )), (RR(_sage_const_1p5 ), RR(_sage_const_2 )), (RealField(_sage_const_100 )(_sage_const_1 )/_sage_const_3 , _sage_const_0 )]:
+    try:
+        z = ComplexNumber(*parts); print(z, z.parent())
+    except TypeError as e:
+        print("TypeError:", e)
+try:
+    ComplexNumber(QQ(_sage_const_1 )/_sage_const_3 , QQ(_sage_const_2 )/_sage_const_7 , min_prec=_sage_const_100 )
+except TypeError as e:
+    print("TypeError:", e)
 print(CC(_sage_const_3 , _sage_const_4 ).norm(), CC(_sage_const_1e154 , _sage_const_1e153 ).norm(), CC(_sage_const_0p1 , _sage_const_0p2 ).norm(), (_sage_const_1p5j ).norm(), CC(-_sage_const_2 , _sage_const_0 ).norm(), CC(_sage_const_0 ).norm())
 print([CC(a, b).norm().exact_rational() for a, b in [(_sage_const_0p1 , _sage_const_0p2 ), (_sage_const_0p3 , _sage_const_0p6 ), (_sage_const_0p1 , _sage_const_0p9 ), (_sage_const_2p3 , _sage_const_5p1 )]])
 print(CC(_sage_const_10 **_sage_const_200 ).norm(), CC(_sage_const_1 /_sage_const_10 **_sage_const_200 ).norm(), CC(_sage_const_1en160 ).norm(), CC(_sage_const_1e154 , _sage_const_1e154 ).norm(), CC(_sage_const_1en155 , _sage_const_3en155 ).norm())

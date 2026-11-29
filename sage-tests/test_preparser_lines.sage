@@ -63,6 +63,15 @@ print(2jr, type(2jr), 2rj, 2jR, 1.5jr + 1)
 print(ComplexNumber(0, '1.' + '0'*787).prec(), ComplexNumber(0, '1' * 935).prec(), ComplexNumber(0, '1' * 934).prec())
 print(ComplexNumber(1, 2, min_prec=100), ComplexNumber(1, 2, min_prec=100).parent(), ComplexNumber(1.5, 2, min_prec=60).parent())
 print(ComplexNumber(0, '2', min_prec=20).parent(), ComplexNumber(1, 2, min_prec=53).parent())
+for parts in [(QQ(1)/3, QQ(2)/7), (QQ(1)/3,), (1, QQ(1)/2), ('1', QQ(1)/2), (SR(1)/3, 1), (ZZ(1), ZZ(2)), (QQ(2), QQ(3)), (RR(1.5), RR(2)), (RealField(100)(1)/3, 0)]:
+    try:
+        z = ComplexNumber(*parts); print(z, z.parent())
+    except TypeError as e:
+        print("TypeError:", e)
+try:
+    ComplexNumber(QQ(1)/3, QQ(2)/7, min_prec=100)
+except TypeError as e:
+    print("TypeError:", e)
 print(CC(3, 4).norm(), CC(1e154, 1e153).norm(), CC(0.1, 0.2).norm(), (1.5j).norm(), CC(-2, 0).norm(), CC(0).norm())
 print([CC(a, b).norm().exact_rational() for a, b in [(0.1, 0.2), (0.3, 0.6), (0.1, 0.9), (2.3, 5.1)]])
 print(CC(10^200).norm(), CC(1/10^200).norm(), CC(1e-160).norm(), CC(1e154, 1e154).norm(), CC(1e-155, 3e-155).norm())
