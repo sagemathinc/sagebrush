@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+// matplotlib's ticks (test/mpl_ticks_cases.py, against what CPython with matplotlib printed: test/mpl-oracle.json):
+// minor ticks apart from the major ones, labels following their values, label-count and keyword errors, labels on the
+// automatic ticks by position, log-axis fixed ticks, tick_params' axis; and the drawn labels and marks agreeing.
+const TEST = __dirname + "/../../test/";
+const oracle = JSON.parse(readFileSync(TEST + "mpl-oracle.json", "utf8"));
+const run = (args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
+
+test("ticks as matplotlib's: minor ticks, labels by value, errors, labels by position, log formatting (test/mpl_ticks_cases.py)", () => {
+  assert.equal(run([TEST + "mpl_ticks_cases.py"]), oracle["mpl_ticks_cases.py"]);
+});
+
+test("the drawn tick labels are matplotlib's: minor ticks don't replace the major ones; labels by value, by position, log", () => {
+  // (matplotlib 3.11.2's get_xticklabels() for the same programs, drawn: each major tick's, then the minor ones')
+  const out = run(["-c", `import re, warnings
+import matplotlib.pyplot as plt
+warnings.simplefilter("ignore")
+def show(f):
+    fig, ax = plt.subplots(); f(ax)
+    print([re.sub("<[^>]+>", "", t).replace("\\u200b", "") for t in re.findall(r'<text[^>]*text-anchor="middle">(.*?)</text>', fig._svg())])
+    plt.close(fig)
+show(lambda ax: (ax.set_xlim(0, 1), ax.set_xticks([.25, .75], minor=True)))
+show(lambda ax: (ax.set_xlim(0, 1), ax.set_xticks([.25, .75], ["a", "b"], minor=True)))
+show(lambda ax: (ax.set_xticks([0, 1], labels=["zero", "one"]), ax.set_xticks([0, .5, 1])))
+show(lambda ax: ax.set_xticklabels(["first", "second"]))
+show(lambda ax: (ax.set_xscale("log"), ax.set_xticks([1, 2, 10, 100]), ax.set_xlim(1, 100)))
+show(lambda ax: (ax.set_xscale("log"), ax.set_xticks([2, 3, 4]), ax.set_xlim(1.5, 5)))
+fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_xticks([.25, .75], minor=True)
+s = fig._svg(); print(len(re.findall(r"v2\\.3", s)), len(re.findall(r"v4(?![0-9.])", s)))`]);
+  assert.equal(out, [
+    "['0.0', '0.2', '0.4', '0.6', '0.8', '1.0']",
+    "['0.0', '0.2', '0.4', '0.6', '0.8', '1.0', 'a', 'b']",
+    "['zero', '', 'one']",
+    "['first', 'second', '', '', '', '']",
+    "['100', '', '101', '102']",
+    "['2×100', '3×100', '4×100']",
+    "2 6", ""].join("\n"));
+});

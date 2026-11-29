@@ -331,8 +331,13 @@ def ticklabels(ax, a):
     lo, hi, log = (xlo, xhi, xlog) if a == "x" else (ylo, yhi, ylog)
     pos, labs = ax._opts.get(a + "ticks"), ax._opts.get(a + "ticklabels")
     bins = (p.options.get("tick_bins") or {}).get(a)
+    seq = None
     if pos is None and bins and not log:
         pos = mpl_ticks(min(lo, hi), max(lo, hi), bins)
+        # (labels set without ticks: by position among the locator's, as matplotlib's FixedFormatter)
+        seq = ax._opts.get(a + "ticklabels_pos")
+        if seq is not None:
+            labs = [seq[i] if i < len(seq) else "" for i in range(len(pos))]
     if pos is None and log and min(lo, hi) > 0:
         # (matplotlib's LogLocator and LogFormatterSciNotation: decades, as 10^k)
         ks = _log_decades(min(lo, hi), max(lo, hi), _tick_space(ax, a))
@@ -340,8 +345,14 @@ def ticklabels(ax, a):
     elif pos is None:
         pairs = p.ticks(lo, hi, log, None, None, 5, a)
         pos, texts = [v for v, _ in pairs], [re.sub(r"<[^>]*>", "", str(t)) for _, t in pairs]
+    elif labs is not None:
+        texts = list(labs)
+    elif log:
+        # (matplotlib's LogFormatterSciNotation for the ticks set)
+        from _graphics import _mpl_log_format
+        texts = _mpl_log_format(pos, lo, hi)
     else:
-        texts = list(labs) if labs is not None else _mpl_labels(pos, lo, hi)
+        texts = _mpl_labels(pos, lo, hi)
     rot = float(ax._opts.get("xtick_rotation" if a == "x" else "_ytick_rotation") or 0)
     return [TickText(v, t, rot, a) for v, t in zip(pos, texts)]
 

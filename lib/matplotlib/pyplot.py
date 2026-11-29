@@ -230,6 +230,16 @@ def _line_props(kw):
     return o
 
 
+def _format_ticks(fmt, pos):
+    """the labels a tick formatter set by set_ticks/set_ticklabels gives the ticks pos: by value ('dict'), by
+    position ('pos'), or none ('null')"""
+    if fmt[0] == "dict":
+        return [fmt[1].get(v, "") for v in pos]
+    if fmt[0] == "pos":
+        return [fmt[1][i] if i < len(fmt[1]) else "" for i in builtin_range(len(pos))]
+    return [""] * len(pos)
+
+
 def _same_limits(lo, hi, axis):
     """matplotlib's warning for equal limits (it widens them, as _graphics does)"""
     if lo is not None and hi is not None and lo == hi:
@@ -1038,6 +1048,8 @@ class Axes:
             self._opts["ylabel_pad"] = float(labelpad) * PT
 
     def tick_params(self, axis="both", labelsize=None, **kw):
+        if axis not in ("x", "y", "both"):
+            raise ValueError("%r is not a valid value for axis. Supported values are 'x', 'y', 'both'" % (axis,))
         if labelsize is not None:
             self._opts["tick_size"] = _size_px(labelsize, 10)
         if kw.get("labelrotation") is not None and axis in ("x", "both"):
@@ -1267,48 +1279,124 @@ class Axes:
         return self.plot(*args, **{k: v for k, v in kwargs.items() if k not in {*dx, *dy}})
 
     def set_xticks(self, ticks, labels=None, **kw):
-        self._opts["_xticks_given"] = list(ticks)
-        self._opts["xticks"] = [float(t) for t in ticks]
-        if labels is not None:
-            self._opts["xticklabels"] = [str(s) for s in labels]
-            # (Text properties for the labels: rotation=45)
-            if kw.get("rotation") is not None:
-                self._opts["xtick_rotation"] = _rotation(kw["rotation"])
-        self._ticks_view("x", self._opts["xticks"])
+        return self._set_ticks("x", ticks, labels, kw)
 
     def set_yticks(self, ticks, labels=None, **kw):
-        self._opts["_yticks_given"] = list(ticks)
-        self._opts["yticks"] = [float(t) for t in ticks]
+        return self._set_ticks("y", ticks, labels, kw)
+
+    def _set_ticks(self, a, ticks, labels, kw):
+        # (matplotlib's Axis.set_ticks: a fixed locator, major or minor=True; labels set with it, keywords other than
+        # minor only with labels; ticks set later without labels keep the formatter, labels following their values)
+        kw = dict(kw)
+        minor = kw.pop("minor", False)
+        if labels is None and kw:
+            raise ValueError("Incorrect use of keyword argument %r. Keyword arguments other than 'minor' modify the "
+                             "text labels and can only be used if 'labels' are passed as well." % next(iter(kw)))
+        vals = [float(t) for t in ticks]
+        if minor:
+            self._opts["_" + a + "minor"] = vals
+            if labels is not None:
+                self._set_ticklabels(a, labels, kw, minor=True)
+            self._ticks_view(a, vals)
+            return
+        if self._opts.get("_" + a + "fmt") is None and self._opts.get(a + "ticklabels") is not None \
+                and self._opts.get(a + "ticks") is not None:
+            # (labels another call set with ticks (a bar's tick_label): matplotlib's labels by value)
+            self._opts["_" + a + "fmt"] = ("dict", dict(zip(self._opts[a + "ticks"], self._opts[a + "ticklabels"])))
+        self._opts["_" + a + "ticks_given"] = list(ticks)
+        self._opts[a + "ticks"] = vals
         if labels is not None:
-            self._opts["yticklabels"] = [str(s) for s in labels]
-            # (Text properties for the labels: rotation=45)
-            if kw.get("rotation") is not None:
-                self._opts["_ytick_rotation"] = _rotation(kw["rotation"])
-        self._ticks_view("y", self._opts["yticks"])
+            self._set_ticklabels(a, labels, kw)
+        else:
+            self._apply_tick_format(a)
+        self._ticks_view(a, vals)
+
+    def _set_ticklabels(self, a, labels, kw, minor=False):
+        # (matplotlib's Axis.set_ticklabels: no labels, every one empty; with a fixed locator, a label for each of its
+        # ticks by value (a count that differs is its ValueError); with the automatic one, by position, with its
+        # warning)
+        try:
+            labels = [t.get_text() if hasattr(t, "get_text") else str(t) for t in labels]
+        except TypeError:
+            raise TypeError("labels=%r must be a sequence" % (labels,)) from None
+        fixed = self._opts.get("_" + a + "minor") if minor else self._opts.get(a + "ticks")
+        if not labels:
+            fmt = ("null",)
+        elif fixed is not None:
+            if len(fixed) != len(labels):
+                raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does "
+                                 "not match the number of labels (%d)." % (len(fixed), len(labels)))
+            fmt = ("dict", dict(zip(fixed, labels)))
+        else:
+            import warnings
+            warnings.warn("set_ticklabels() should only be used with a fixed number of ticks, i.e. after set_ticks() "
+                          "or using a FixedLocator. Otherwise, ticks may be mislabeled.", UserWarning, stacklevel=4)
+            fmt = ("pos", labels)
+        if minor:
+            self._opts["_" + a + "minorfmt"] = fmt
+            return
+        self._opts["_" + a + "fmt"] = fmt
+        # (Text properties for the labels: rotation=45)
+        if kw.get("rotation") is not None:
+            self._opts["xtick_rotation" if a == "x" else "_ytick_rotation"] = _rotation(kw["rotation"])
+        self._apply_tick_format(a)
+
+    def _apply_tick_format(self, a):
+        # (the labels the formatter gives the ticks set; for the automatic ticks, by position, drawn and listed as
+        # the locator places them)
+        fmt = self._opts.get("_" + a + "fmt")
+        if fmt is None:
+            return
+        pos = self._opts.get(a + "ticks")
+        self._opts.pop(a + "ticklabels_pos", None)
+        if pos is not None:
+            self._opts[a + "ticklabels"] = _format_ticks(fmt, pos)
+        else:
+            self._opts.pop(a + "ticklabels", None)
+            self._opts[a + "ticklabels_pos"] = list(fmt[1]) if fmt[0] == "pos" else []
+
+    def _minor_ticks(self, a):
+        """the minor ticks set, without those at a major tick (within 1e-5 of the view, on the scale), as
+        matplotlib's get_minorticklocs, with their labels"""
+        minor = self._opts.get("_" + a + "minor")
+        if not minor:
+            return [], []
+        major = [float(v) for v in self._ticks(a)]
+        lo, hi = self.get_xlim() if a == "x" else self.get_ylim()
+        log = (self.get_xscale() if a == "x" else self.get_yscale()) == "log"
+        tr = (lambda v: math.log10(v) if v > 0 else -math.inf) if log else (lambda v: v)
+        tol = abs(tr(hi) - tr(lo)) * 1e-5
+        keep = [v for v in minor if not any(abs(tr(v) - tr(m)) <= tol for m in major)]
+        fmt = self._opts.get("_" + a + "minorfmt")
+        return keep, (_format_ticks(fmt, keep) if fmt is not None else [""] * len(keep))
 
     def _ticks_view(self, a, ticks):
         from matplotlib._axes_geometry import ticks_view
         ticks_view(self, a, ticks)
 
     def set_xticklabels(self, labels, **kw):
-        self._opts["xticklabels"] = [str(s) for s in labels]
-        if kw.get("rotation") is not None:
-            self._opts["xtick_rotation"] = _rotation(kw["rotation"])
+        kw = dict(kw)
+        self._set_ticklabels("x", labels, kw, minor=kw.pop("minor", False))
 
     def set_yticklabels(self, labels, **kw):
-        self._opts["yticklabels"] = [str(s) for s in labels]
-        if kw.get("rotation") is not None:
-            self._opts["_ytick_rotation"] = _rotation(kw["rotation"])
+        kw = dict(kw)
+        self._set_ticklabels("y", labels, kw, minor=kw.pop("minor", False))
 
     def _ticklabels(self, a):
         from matplotlib._axes_geometry import ticklabels
         return ticklabels(self, a)
 
     def get_xticklabels(self, minor=False, which=None):
-        return self._ticklabels("x")
+        return self._minor_ticklabels("x") if minor or which == "minor" else self._ticklabels("x")
 
     def get_yticklabels(self, minor=False, which=None):
-        return self._ticklabels("y")
+        return self._minor_ticklabels("y") if minor or which == "minor" else self._ticklabels("y")
+
+    def _minor_ticklabels(self, a):
+        from matplotlib._axes_geometry import TickText
+        pos, labs = self._minor_ticks(a)
+        rot = float(self._opts.get("xtick_rotation" if a == "x" else "_ytick_rotation") or 0)
+        return [TickText(v, t, rot, a) for v, t in zip(pos, labs)]
 
     def grid(self, visible=True, **kw):
         self._opts["grid"] = bool(visible)
@@ -1465,12 +1553,18 @@ class Axes:
         return {"x": min(9, max(1, int(math.floor(w * W * 72 / (pt * 3))))),
                 "y": min(9, max(1, int(math.floor(h * H * 72 / (pt * 2)))))}
 
-    def get_xticks(self):
+    def get_xticks(self, *, minor=False):
         """The tick positions: those set, or the locator's (also just outside
-        the limits, as matplotlib's)"""
+        the limits, as matplotlib's); minor=True the minor ones set"""
+        if minor:
+            import numpy as np
+            return np.array(self._minor_ticks("x")[0], dtype=float)
         return self._ticks("x")
 
-    def get_yticks(self):
+    def get_yticks(self, *, minor=False):
+        if minor:
+            import numpy as np
+            return np.array(self._minor_ticks("y")[0], dtype=float)
         return self._ticks("y")
 
     def _ticks(self, axis):
@@ -1495,6 +1589,12 @@ class Axes:
         o.setdefault("frame", True)
         o.setdefault("margins", 0.05)
         o.setdefault("autoscale", "matplotlib")
+        # (the minor ticks set, with their labels: drawn where no major tick is)
+        for a in ("x", "y"):
+            mn = self._opts.get("_" + a + "minor")
+            if mn:
+                fmt = self._opts.get("_" + a + "minorfmt")
+                o[a + "minor"] = list(zip(mn, _format_ticks(fmt, mn) if fmt is not None else [""] * len(mn)))
         # (the axes matplotlib's "no positive values" warning was given for, until the data or the scale changes)
         o["log_warned"] = self.__dict__.setdefault("_log_warned", set())
         o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))
