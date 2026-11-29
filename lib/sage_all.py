@@ -3131,11 +3131,11 @@ def multinomial(*ks):
     if not ks:
         return 1
     if all(isinstance(k, int) and not isinstance(k, bool) and k >= 0 for k in ks):
-        # (the result has at most s bits(len(ks)) bits, s the sum: the whole
-        # product admitted by the memory guard before the loop, not only each
-        # binomial)
+        # (the result is at most s^(s - max k), s the sum: at most
+        # (s - max k) bits(s) bits, the whole product admitted by the memory
+        # guard before the loop, not only each binomial)
         n = sum(ks)
-        need = 3 * n * len(ks).bit_length() // 8
+        need = 3 * (n - max(ks)) * n.bit_length() // 8
         import _capacity
         limit = _capacity.heap_figure() // 4
         if need > limit:
