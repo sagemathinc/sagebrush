@@ -472,6 +472,18 @@ class MSeq(list):
         return _str(self)
 
 
+class _MIntFact(MSeq):
+    """An integer's factorization, Magma's RngIntEltFact: the sequence of
+    <prime, exponent> pairs, printed and indexed as that sequence."""
+
+    __slots__ = ()
+
+    @staticmethod
+    def _table_copy(v, t):
+        # (an assigned copy, F := Factorization(n), is a factorization too)
+        return _MIntFact(t)
+
+
 class MRange:
     """[a..b by c]: an arithmetic progression, printed [ a .. b by c ]."""
 
@@ -5858,6 +5870,8 @@ def _type(x):
         return "FldReElt"
     if isinstance(x, str):
         return "MonStgElt"
+    if isinstance(x, _MIntFact):
+        return "RngIntEltFact"
     if isinstance(x, (MSeq, MRange)):
         return "SeqEnum"
     if isinstance(x, MSet):
@@ -7070,7 +7084,7 @@ def _factorization(n):
     if n == 0:
         raise _arg_error("Factorization", "Argument 1 is not non-zero")
     F = _sa.factor(abs(n))
-    return _multi([MSeq(MTuple([p, e]) for p, e in F), 1 if n > 0 else -1], show=1)
+    return _multi([_MIntFact(MTuple([p, e]) for p, e in F), 1 if n > 0 else -1], show=1)
 
 
 Factorization = Factorisation = _factorization
@@ -7648,8 +7662,16 @@ def PrimeDivisors(n):
 
 
 def Divisors(n):
+    if isinstance(n, _MIntFact):
+        # (the divisors of the number factored, from its prime powers)
+        ds = [1]
+        for p, e in n:
+            ds = [d * p ** k for d in ds for k in range(e + 1)]
+        return MSeq(sorted(ds))
+    if isinstance(n, (MSeq, MSet, MTuple)):
+        raise _bad_types("Divisors", (n,), _located("Divisors"))
     if _int_arg("Divisors", n) < 1:
-        raise _arg_error("Divisors", "Argument 1 (%d) should be >= 1" % n)
+        raise MagmaError("Argument 1 (%d) should be >= 1" % n, "'Divisors'", True, _located("Divisors"))
     return MSeq(_sa.divisors(n))
 
 
@@ -8044,7 +8066,7 @@ _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "Normalise Normalize Numerator Orbit Orbits PrimeField Root RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabilizer Submatrix Subsets Sym Trace Vector").split())
+    "Stabilizer Submatrix Subsets Sym Trace Vector Divisors").split())
 _CALLPOS = []
 
 

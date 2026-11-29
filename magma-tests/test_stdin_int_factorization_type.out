@@ -1,0 +1,35 @@
+RngIntEltFact
+[ <2, 2>, <3, 1> ]
+2 <2, 2> 3
+[ 2, 3 ]
+Tup
+true
+[ <2, 3>, <3, 2>, <5, 1> ]
+-1 RngIntEltFact
+RngIntEltFact
+[ 1 ]
+RngIntEltFact
+[]
+[ 1, 2, 3, 4, 6, 12 ]
+true
+[ 1, 2, 3, 4, 6, 8, 9, 12, 16, 18, 24, 32, 36, 48, 64, 72, 96, 128, 144, 192, 
+256, 288, 384, 512, 576, 768, 1024, 1152, 1536, 2304, 3072, 4608, 9216 ]
+720
+
+>> Divisors([]);
+           ^
+Runtime error in 'Divisors': Bad argument types
+Argument types given: SeqEnum[Any]
+
+[ 1, 2, 3, 4, 6, 12 ]
+
+>> Divisors(0);
+           ^
+Runtime error in 'Divisors': Argument 1 (0) should be >= 1
+
+
+>> Divisors(-4);
+           ^
+Runtime error in 'Divisors': Argument 1 (-4) should be >= 1
+
+[ 1, 2, 4 ]
