@@ -39,7 +39,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{ name: "fleet", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["FLEET_DB"], bindings: { FLEET_AUD: AUD } }],
 }));
 const db = await mf.getD1Database("FLEET_DB");
-for (const m of ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql"])
+for (const m of ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql"])
   for (const stmt of readFileSync(join(here, "migrations", m), "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
 const exec = (sql, ...v) => db.prepare(sql).bind(...v).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
@@ -197,11 +197,15 @@ async function read(h, { after = null, target = core.chainTarget(after), gen = 1
   let r = await read(f.host);
   ok(r.status === 500 && r.bytes.length === 0, "C-7: a gap in the stored entries: 500, nothing served", r.status);
   const g = await fleetOf(1);
-  // (an entry one UTF-8 byte over SIGNED_MAX can't even be stored: the migration's byte-exact CHECK refuses it, so the
-  // route's own 500 for it is the core's second guard, rowed there)
+  // (an entry one UTF-8 byte over the store's bound can't even be stored: migration 0009's byte-exact CHECK refuses it.
+  // The bound is SIGNED_MAX = 1,000,000 for every type; a chain entry's own, tighter bound is the core's, rowed there)
   let stored = true;
-  try { await exec("UPDATE fleet_chain_entries SET bytes = ?2 WHERE fleet = ?1 AND seq = 0", g.fleet, "é".repeat(32768) + "a"); } catch (e) { stored = !/CHECK constraint failed/.test(String(e?.message)); }
-  ok(!stored, "C-7: D1 refuses to store an entry one UTF-8 byte over SIGNED_MAX");
+  try { await exec("UPDATE fleet_chain_entries SET bytes = ?2 WHERE fleet = ?1 AND seq = 0", g.fleet, "é".repeat(500000) + "a"); } catch (e) { stored = !/CHECK constraint failed/.test(String(e?.message)); }
+  ok(!stored, "C-7: D1 refuses to store an entry one UTF-8 byte over 1,000,000");
+  await exec("UPDATE fleet_chain_entries SET bytes = ?2 WHERE fleet = ?1 AND seq = 0", g.fleet, "é".repeat(500000));
+  const len = await all("SELECT bytes_len FROM fleet_chain_entries WHERE fleet = ?1 AND seq = 0", g.fleet);
+  ok(len[0]?.bytes_len === 1000000, "C-7: exactly 1,000,000 bytes is stored, and bytes_len is its UTF-8 bytes", len);
+  // (what the route serves is the core's bound: the mirrored core's SIGNED_MAX until the mirror moves)
   await exec("UPDATE fleet_chain_entries SET bytes = ?2 WHERE fleet = ?1 AND seq = 0", g.fleet, "é".repeat(32768));
   r = await read(g.host);
   ok(r.status === 200 && r.json.entries[0].length === 32768, "C-7: exactly SIGNED_MAX bytes: served");

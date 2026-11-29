@@ -28,7 +28,7 @@ core.useSchemas((n) => SCHEMAS[n]);
 // (store.ts's units, bundled as the Worker bundles them)
 const tmp = mkdtempSync(join(tmpdir(), "fleet-store-"));
 writeFileSync(join(tmp, "store.mjs"), execFileSync("bun", ["build", join(here, "store.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
-const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, issueLease, readDecision, bucket } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
+const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, issueLease, readDecision, bucket, chainPage, CHAIN_READ_BYTES } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
 rmSync(tmp, { recursive: true, force: true });
 const AUD = "https://dev.sagebrush.space";
 const SITE = "https://fleet.test";
@@ -324,6 +324,27 @@ await reset();
   for (let i = 0; i < 5; i++) got.push(await bucket(d1, "k", 3, 60_000, 1_000_000 + i, core.newId()));
   ok(JSON.stringify(got) === "[true,true,true,false,false]", "F-10: at most 3 in the window", got);
   ok((await bucket(d1, "k", 3, 60_000, 1_000_000 + 60_000, core.newId())) === true, "F-10: the window slides: the first hit has left it");
+}
+
+// ---- P-1: a chain page is cut by bytes inside D1 (migration 0009's bytes_len and a window sum), so a read never
+// loads more than its byte budget plus one entry, whatever the entry count
+{
+  const d1 = await mf.getD1Database("FLEET_DB");
+  const M9 = readFileSync(join(here, "migrations/0009_fleet_chain_entries_signed_max.sql"), "utf8");
+  for (const stmt of M9.replace(/--[^\n]*/g, "").split(";").map((x) => x.trim()).filter(Boolean)) await d1.prepare(stmt).run();
+  const f = core.newId();
+  for (let seq = 0; seq < 5; seq++) await d1.prepare("INSERT INTO fleet_chain_entries (fleet, seq, bytes) VALUES (?1, ?2, ?3)").bind(f, seq, String(seq).repeat(600000)).run();
+  const lens = await d1.prepare("SELECT bytes_len FROM fleet_chain_entries WHERE fleet = ?1 ORDER BY seq").bind(f).all();
+  ok(lens.results.every((r) => r.bytes_len === 600000), "P-1: bytes_len is each entry's stored UTF-8 bytes", lens.results);
+  const p = await chainPage(d1, f, -1, 256, 1000000);
+  ok(p.head === 4 && JSON.stringify(p.entries.map((e) => e.seq)) === "[0,1]", "P-1: with a 1,000,000-byte budget, the entries starting under it are read (0 and 1), not all five", p.entries.map((e) => e.seq));
+  const q = await chainPage(d1, f, 1, 256, 1000000);
+  ok(JSON.stringify(q.entries.map((e) => e.seq)) === "[2,3]", "P-1: the next page continues after the last served seq", q.entries.map((e) => e.seq));
+  const one = await chainPage(d1, f, -1, 256, 1);
+  ok(one.entries.length === 1, "P-1: the first entry is always read, even past the budget", one.entries.length);
+  const all5 = await chainPage(d1, f, -1, 256);
+  ok(all5.entries.length === Math.min(5, Math.floor(CHAIN_READ_BYTES / 600000) + 1), "P-1: the default budget (CHAIN_READ_BYTES)", all5.entries.length);
+  ok(JSON.stringify((await chainPage(d1, f, -1, 1, 1e9)).entries.map((e) => e.seq)) === "[0]", "P-1: the count bound still applies");
 }
 
 await mf.dispose();

@@ -27,6 +27,10 @@ export const PAIRING_CLAIM_MS = 60_000;
 const AUTH_FRESH_MS = 5 * 60_000;
 /** A pairing request's body cap. */
 export const PAIRING_BODY_MAX = 4096;
+/** An approval's body: a person's approval and the host's certificate, each one signed object. Fixed, not SIGNED_MAX:
+ * the certificate's schema maximum is 379 bytes, and an approval is far under 64 KiB (stating its maximum in the schema
+ * is a follow-up), so a large body is refused before it is parsed. */
+export const APPROVE_BODY_MAX = 2 * 65536 + 1024;
 /** The per-source, per-account and per-pairing limits (§3). */
 export const PAIRING_LIMITS = Object.freeze({
   requestsPerSourceHour: 10, livePerSource: 5, liveTotal: 10_000, pollsPerMinute: 30, lookupsPerAccount: 10, lookupsPerSource: 30, approvesPerAccount: 120,
@@ -107,7 +111,7 @@ export async function handlePairing(req: Request, url: URL, env: Env, getCore: (
   const now = hooks.now ?? (() => Date.now());
   try {
     const codeKey = await pairingCodeKey(core, env.LEASE_KEY_SEED);
-    const body = await readBody(req, path === APPROVE ? 2 * core.SIGNED_MAX + 1024 : PAIRING_BODY_MAX, 10_000);
+    const body = await readBody(req, path === APPROVE ? APPROVE_BODY_MAX : PAIRING_BODY_MAX, 10_000);
     if (body === null) return bare(408);
     if (path === HOST_PAIR || path === HOST_RESULT) {
       const source = (req.headers.get("cf-connecting-ip") ?? "unknown").slice(0, 64);

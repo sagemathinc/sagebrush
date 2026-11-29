@@ -40,6 +40,8 @@ interface PersonEnv { FLEET_DB?: D1; FLEET_AUD?: string }
 /** The parts of the fleet core these routes use; server.ts passes the installer's getter (only it names the core). */
 export interface PersonCore extends WriterCore {
   SIGNED_MAX: number;
+  /** A device-chain entry's most bytes, its type's maximum (core #215); undefined from an older mirrored core. */
+  CHAIN_ENTRY_MAX?: number;
   CHAIN_ROUTE: string;
   CHAIN_PAGE_ENTRIES: number;
   CHAIN_PAGE_BYTES: number;
@@ -123,9 +125,12 @@ async function chain(core: PersonCore, db: D1, fleet: string, url: URL): Promise
 
 /** POST /chain: one entry, appended under this account (a genesis binds the fleet to it, §1). */
 async function append(req: Request, core: PersonCore, db: D1, aud: string, account: string): Promise<Response> {
-  const body = await readBody(req, core.SIGNED_MAX, APPEND_READ_MS);
+  // (the body is one device-chain entry, so it is capped at that type's maximum, not SIGNED_MAX: a key-heavy 1 MB body
+  //  costs about 200 ms to parse, and no valid entry needs more than CHAIN_ENTRY_MAX)
+  const max = core.CHAIN_ENTRY_MAX ?? core.SIGNED_MAX;
+  const body = await readBody(req, max, APPEND_READ_MS);
   if (body === null) return bare(408);
-  if (body.length > core.SIGNED_MAX) return refusal("limit");
+  if (body.length > max) return refusal("limit");
   try {
     const fleet = core.parseCanonical(body)?.body?.fleet;
     if (typeof fleet !== "string" || !core.isId(fleet)) return refusal("bad_form");
