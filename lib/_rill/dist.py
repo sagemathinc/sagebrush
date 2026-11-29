@@ -1,8 +1,8 @@
 """Distributions (design/rill.md §4): the d, p and q functions of the normal, uniform and exponential families.
 
 What each returns, warns and refuses is R 4.5.3's (rill-tests/dist/).  The arguments recycle to the longest; the
-result takes its attributes from the first argument, in formal order, as long as the result; an NA or NaN argument
-gives the first such missing value (NA or NaN) in formal order; and a NaN computed from arguments with no missing
+result takes its attributes from the first argument, in formal order, as long as the result; a missing argument
+gives NA if any argument is NA, else NaN; and a NaN computed from arguments with no missing
 value is R's "NaNs produced" warning, once per call.
 
 The numerics are published algorithms on Python's math module: the normal tail from erfc near the centre and,
@@ -29,20 +29,24 @@ LN2 = 0.693147180559945309417232121458
 # ---------------------------------------------------------------- arguments
 
 def _numeric(v, call):
-    """An argument checked as numeric (logical, integer or double); NULL and other values are R's error."""
-    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
+    """An argument checked as numeric (logical, integer or double, not a factor); NULL and other values are R's
+    error."""
+    cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or \
+            (cls is not None and "factor" in cls.data):
         raise RError("Non-numeric argument to mathematical function", call)
     return v
 
 
 def _number(text):
-    """A string read as a number, or None: decimal or hexadecimal, Inf and NaN, spaces around (as.numeric)."""
+    """A string read as a number, or None: decimal or hexadecimal (with a fraction and a binary exponent, 0x1p-1),
+    Inf and NaN, spaces around (as.numeric)."""
     t = text.strip()
     if not t or "_" in t:
         return None
     try:
         if t.lower().lstrip("+-").startswith("0x"):
-            return float(int(t, 16))
+            return float.fromhex(t)
         return float(t)
     except ValueError:
         return None
@@ -73,6 +77,10 @@ def _flag(sess, call, v, name):
 def _apply(sess, call, args, formals, flags, fn):
     """fn(*values, *flags) over the recycled numeric arguments named in formals (with their defaults)."""
     a = dict(args)
+    rate = a.get("rate")
+    if isinstance(rate, RVector) and rate.attrs and "class" in rate.attrs and "factor" in rate.attrs["class"].data:
+        # (R's exponential functions divide by rate in R code, where a factor gives NA with an Ops.factor warning)
+        raise NotSupported("a factor rate")
     srcs = [_numeric(a[name], call) if name in a else None for name, _ in formals]
     fl = [_flag(sess, call, a[name], name) if name in a else default for name, default in flags]
     lens = [1 if v is None else len(v.data) for v in srcs]
@@ -91,11 +99,11 @@ def _apply(sess, call, args, formals, flags, fn):
         out = []
         for i in range(n):
             xs = [v[i % len(v)] for v in vals]
-            miss = next((e for e in xs if e is None or e != e), 0.0)
-            if miss is None:
+            # (a missing argument gives NA if any is NA, else NaN)
+            if None in xs:
                 out.append(None)
                 continue
-            if miss != miss:
+            if any(e != e for e in xs):
                 out.append(NAN)
                 continue
             r = fn(*xs, *fl)
@@ -155,7 +163,9 @@ def _lower(x):
 
 
 def _log_lower(x):
-    """log of the standard normal's lower tail at x."""
+    """log of the standard normal's lower tail at x (-Inf where x^2 leaves the doubles)."""
+    if x < -1e154:
+        return -INF
     if x > 0:
         return math.log1p(-_lower(-x))
     if x < -2.8284271247461903:
@@ -247,16 +257,19 @@ def _qnorm_std(p, lower, log_p):
     else:
         ltail = l1mp if lower else lp
     r = math.sqrt(-ltail)
-    z = _as241(None, r)
-    if r > 27.0:
-        # (beyond AS 241's range: Newton steps on log pnorm(-z) = ltail, the tail's own scale)
-        for _ in range(8):
-            lt = _log_lower(-z)
-            ratio = math.exp(-(LN_SQRT_2PI + 0.5 * z * z) - lt)
-            step = (lt - ltail) / ratio
-            z += step
-            if abs(step) <= 1e-15 * abs(z):
+    if r <= 27.0:
+        z = _as241(None, r)
+    else:
+        # (beyond AS 241's range: log pnorm(-z) = log(erfcx(z / sqrt 2) / 2) - z^2 / 2 = ltail solved for z by
+        # fixed-point steps, z = sqrt(2) sqrt(log(erfcx / 2) - ltail), which converge fast as erfcx varies slowly;
+        # the square root taken apart so that -2 ltail can't overflow)
+        z = math.sqrt(2.0) * r
+        for _ in range(60):
+            nz = math.sqrt(2.0) * math.sqrt(math.log(0.5 * _erfcx(z * SQRT1_2)) - ltail)
+            if abs(nz - z) <= 4e-16 * nz:
+                z = nz
                 break
+            z = nz
     return -z if q < 0 else z
 
 
@@ -264,13 +277,13 @@ def qnorm(p, mu, sigma, lower, log_p):
     lo, hi = (-INF, 0.0) if log_p else (0.0, 1.0)
     if p < lo or p > hi:
         return NAN
-    if sigma < 0:
-        return NAN
-    # (the boundaries: the lower tail's 0 is -Inf, its 1 is Inf)
+    # (the boundaries, before sd is checked: the lower tail's 0 is -Inf, its 1 is Inf, whatever sd)
     at0 = p == (-INF if log_p else 0.0)
     at1 = p == (0.0 if log_p else 1.0)
     if at0 or at1:
         return -INF if at0 == lower else INF
+    if sigma < 0:
+        return NAN
     if sigma == 0:
         return mu
     return mu + sigma * _qnorm_std(p, lower, log_p)
@@ -281,8 +294,10 @@ def qnorm(p, mu, sigma, lower, log_p):
 def dunif(x, a, b, log_):
     if b <= a:
         return NAN
-    d = 1.0 / (b - a) if a <= x <= b else 0.0
-    return _ln(d) if log_ else d
+    if not a <= x <= b:
+        return -INF if log_ else 0.0
+    # (the log as -log(b - a): 1 / (b - a) overflows for a range below the smallest normal double)
+    return -math.log(b - a) if log_ else 1.0 / (b - a)
 
 
 def punif(x, a, b, lower, log_p):
@@ -329,6 +344,9 @@ def pexp(x, rate, lower, log_p):
         return NAN
     if x <= 0:
         return _logp(0.0, lower, log_p)
+    if rate == -INF:
+        # (R gives -Inf, or Inf for the upper tail, here: not a probability, so refused rather than copied)
+        raise NotSupported("pexp() with rate = -Inf")
     u = -x / scale if scale > 0 else -INF  # (log of the upper tail; a zero scale, rate Inf, puts all mass at 0)
     if lower:
         return _log1mexp(u) if log_p else -math.expm1(u)

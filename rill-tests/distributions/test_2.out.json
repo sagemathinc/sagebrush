@@ -179,6 +179,72 @@
    "status": 1,
    "stderr": "Error in dnorm() : argument \"x\" is missing, with no default\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "dist2-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  -1.414214e+08  -1.414214e+12  -1.414214e+60 -1.414214e+154\n[1] 141421356\n[1]  -39.88469 -141.37984\n"
+  },
+  {
+   "id": "dist2-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA\n[1] NA NA\n"
+  },
+  {
+   "id": "dist2-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3520653\n[1] 0.1586553\n[1] -1.043939\n"
+  },
+  {
+   "id": "dist2-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf  Inf\n[1] -Inf  Inf\n"
+  },
+  {
+   "id": "dist2-35",
+   "status": 0,
+   "stderr": "Warning message:\nIn qnorm(0.5, sd = -Inf) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist2-36",
+   "status": 1,
+   "stderr": "Error in dnorm(factor(c(\"1\", \"2\"))) : \n  Non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dist2-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf\n[1] -Inf\n[1] 743.7469 743.7469 743.7469\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "dist2-38",
+   "status": 0,
+   "stderr": "Warning message:\nIn dexp(1, -Inf) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "dist2-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf\n"
+  },
+  {
+   "id": "dist2-40",
+   "status": 1,
+   "stderr": "Error in dnorm(1, mean = factor(\"1\")) : \n  Non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dist2-41",
+   "status": 1,
+   "stderr": "Error in qunif(0.5, min = factor(\"0\")) : \n  Non-numeric argument to mathematical function\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/distributions/test_2.R",

@@ -146,6 +146,11 @@
    "reason": "the F distribution (pf, qf), a later distributions PR (A3)",
    "sha256": "59d44d82d41475d48fe36ba5fe796ad80fdc42b8971578472099610c9b65fa89"
   },
+  "rill-tests/distributions/test_2.R#dist2-39": {
+   "class": "not-implemented",
+   "reason": "pexp(rate = -Inf): R returns -Inf, not a probability; refused pending a ruling (A3)",
+   "sha256": "ec4003642df2c7a30399b9a294dbba77468e9625f604303d6c7bc923a92ad544"
+  },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",

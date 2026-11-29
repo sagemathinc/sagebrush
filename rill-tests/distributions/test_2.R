@@ -126,3 +126,35 @@ dnorm(mean = 1, x = 2)
 qnorm(c(a = 0.1, b = 0.9), lower.tail = c(FALSE, TRUE))
 #-- dist2-30
 dnorm()
+#-- dist2-31
+qnorm(c(-1e16, -1e24, -1e120, -1e308), log.p = TRUE)
+qnorm(-1e16, log.p = TRUE, lower.tail = FALSE)
+qnorm(c(-800, -1e4), log.p = TRUE)
+#-- dist2-32
+dnorm(c(NaN, NA), sd = c(NA, NaN))
+qexp(c(NaN, NA), c(NA, NaN))
+#-- dist2-33
+dnorm(0.5, log = "0x1p-1")
+pnorm(1, lower.tail = "0x0.8")
+dnorm(0.5, log = "0x1P+1")
+#-- dist2-34
+qnorm(c(0, 1), sd = -1)
+qnorm(c(-Inf, 0), sd = -Inf, log.p = TRUE)
+#-- dist2-35
+qnorm(0.5, sd = -Inf)
+#-- dist2-36
+dnorm(factor(c("1", "2")))
+#-- dist2-37
+pnorm(-1.7e308, log.p = TRUE)
+pnorm(1.7e308, lower.tail = FALSE, log.p = TRUE)
+dunif(c(0, 5e-324, 1e-323), min = 0, max = 1e-323, log = TRUE)
+pexp(-1, -Inf)
+qexp(0.5, -Inf)
+#-- dist2-38
+dexp(1, -Inf)
+#-- dist2-39
+pexp(0.5, -Inf)
+#-- dist2-40
+dnorm(1, mean = factor("1"))
+#-- dist2-41
+qunif(0.5, min = factor("0"))
