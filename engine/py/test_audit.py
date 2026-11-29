@@ -853,3 +853,24 @@ for _bad in [dict(dpi=float("inf")), dict(dpi=float("nan")), dict(dpi=0), dict(d
 _G.save(os.path.join(_d, "ok.png"), dpi=50)
 assert open(os.path.join(_d, "ok.png"), "rb").read(8) == b"\x89PNG\r\n\x1a\n"
 print("png limits: ok")
+
+# B71-F32: an engine memory refusal is a MemoryError, not a success read as
+# KeyError 'ok'
+import json as _json_f32
+import sagebrush._engine as _eng_f32
+_m_f32 = {"what": "a permutation group", "row": "native", "need": 194000000, "allowance": 2**30, "live": 2**30 - 10**7,
+          "outstanding": 0, "total": 2**32, "status": "observed", "joint": False, "retired": 0}
+class _StubF32:
+    @staticmethod
+    def call(text):
+        return _json_f32.dumps({"memory": _m_f32})
+_old_f32 = _eng_f32._native
+_eng_f32._native = _StubF32()
+try:
+    _eng_f32.call("perm_group", n=2)
+    raise AssertionError("a memory refusal was returned as a success")
+except MemoryError:
+    pass
+finally:
+    _eng_f32._native = _old_f32
+print("engine memory refusal: ok")
