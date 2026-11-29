@@ -166,6 +166,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:endsWith": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:factor": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -362,7 +366,15 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:startsWith": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:substr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:substring": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -383,6 +395,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:toupper": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:trimws": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -503,6 +519,10 @@
    "why": "a constant R value"
   },
   "value:letters": {
+   "decision": "internal",
+   "why": "a constant R value"
+  },
+  "value:month.abb": {
    "decision": "internal",
    "why": "a constant R value"
   },
