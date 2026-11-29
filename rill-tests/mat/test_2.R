@@ -112,3 +112,9 @@ matrix(character(0), 0, 0)
 tcrossprod(numeric(0))
 #-- mat2-39
 matrix(NA, 2, 0) %*% matrix(NA, 0, 3)
+#-- mat2-40
+matrix(1, -2147483647.5, 2)
+#-- mat2-41
+matrix(1, NaN, 2)
+#-- mat2-42
+matrix(1, nrow = -Inf, ncol = 0)

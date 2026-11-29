@@ -233,6 +233,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "     [,1] [,2] [,3]\n[1,]    0    0    0\n[2,]    0    0    0\n"
+  },
+  {
+   "id": "mat2-40",
+   "status": 1,
+   "stderr": "Error in matrix(1, -2147483647.5, 2) : invalid 'nrow' value (< 0)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat2-41",
+   "status": 1,
+   "stderr": "Error in matrix(1, NaN, 2) : invalid 'nrow' value (too large or NA)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat2-42",
+   "status": 1,
+   "stderr": "Error in matrix(1, nrow = -Inf, ncol = 0) : \n  invalid 'nrow' value (too large or NA)\nIn addition: Warning message:\nIn matrix(1, nrow = -Inf, ncol = 0) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/mat/test_2.R",

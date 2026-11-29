@@ -50,14 +50,19 @@ def _atomic(v, what):
 
 # ---------------------------------------------------------------- matrix()
 
-def _extent(v, which, call):
+def _extent(sess, v, which, call):
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
         raise RError("non-numeric matrix extent", call)
     if len(v.data) != 1:
         raise NotSupported("matrix(%s =) other than one number" % which)
     x = v.data[0]
-    # (truncated toward zero first: matrix(1, -0.5, 2) has no rows, and 2147483647.5 rows is allowed)
-    if x is None or x != x or x >= 2147483648:
+    # (coerced to an integer as R does: NA and NaN are NA; a value whose truncation is outside the integer range,
+    # infinities included, is NA with a warning; otherwise truncated toward zero, so matrix(1, -0.5, 2) has no
+    # rows, before the sign is checked)
+    if x is not None and x == x and not -2147483648 < x < 2147483648:
+        sess.warn("NAs introduced by coercion to integer range", call)
+        x = None
+    if x is None or x != x:
         raise RError("invalid '%s' value (too large or NA)" % which, call)
     x = int(x)
     if x < 0:
@@ -95,8 +100,8 @@ def matrix(sess, call, args):
     vals = data.data
     n = len(vals)
     has_r, has_c = "nrow" in a, "ncol" in a
-    nr = _extent(a["nrow"], "nrow", call) if has_r else 1
-    nc = _extent(a["ncol"], "ncol", call) if has_c else 1
+    nr = _extent(sess, a["nrow"], "nrow", call) if has_r else 1
+    nc = _extent(sess, a["ncol"], "ncol", call) if has_c else 1
     byrow = a.get("byrow")
     if byrow is not None:
         if not isinstance(byrow, RVector) or byrow.type != "logical" or len(byrow.data) != 1 or byrow.data[0] is None:
