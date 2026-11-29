@@ -994,6 +994,12 @@ qunif_ = _lazy("dist", "qunif")
 dexp_ = _lazy("dist", "dexp")
 pexp_ = _lazy("dist", "pexp")
 qexp_ = _lazy("dist", "qexp")
+dbinom_ = _lazy("dist", "dbinom")
+pbinom_ = _lazy("dist", "pbinom")
+qbinom_ = _lazy("dist", "qbinom")
+dpois_ = _lazy("dist", "dpois")
+ppois_ = _lazy("dist", "ppois")
+qpois_ = _lazy("dist", "qpois")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -1092,6 +1098,12 @@ FORMALS = {
     "dexp": Closure("x", "rate", "log", required=("x",)),
     "pexp": Closure("q", "rate", "lower.tail", "log.p", required=("q",)),
     "qexp": Closure("p", "rate", "lower.tail", "log.p", required=("p",)),
+    "dbinom": Closure("x", "size", "prob", "log", required=("x", "size", "prob")),
+    "pbinom": Closure("q", "size", "prob", "lower.tail", "log.p", required=("q", "size", "prob")),
+    "qbinom": Closure("p", "size", "prob", "lower.tail", "log.p", required=("p", "size", "prob")),
+    "dpois": Closure("x", "lambda", "log", required=("x", "lambda")),
+    "ppois": Closure("q", "lambda", "lower.tail", "log.p", required=("q", "lambda")),
+    "qpois": Closure("p", "lambda", "lower.tail", "log.p", required=("p", "lambda")),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
@@ -1164,6 +1176,12 @@ BUILTINS["qunif"] = qunif_
 BUILTINS["dexp"] = dexp_
 BUILTINS["pexp"] = pexp_
 BUILTINS["qexp"] = qexp_
+BUILTINS["dbinom"] = dbinom_
+BUILTINS["pbinom"] = pbinom_
+BUILTINS["qbinom"] = qbinom_
+BUILTINS["dpois"] = dpois_
+BUILTINS["ppois"] = ppois_
+BUILTINS["qpois"] = qpois_
 # A3: factors (factors.py)
 BUILTINS["factor"] = factor
 BUILTINS["ordered"] = ordered

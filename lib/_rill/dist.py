@@ -1,9 +1,10 @@
-"""Distributions (design/rill.md §4): the d, p and q functions of the normal, uniform and exponential families.
+"""Distributions (design/rill.md §4): the d, p and q functions of the normal, uniform, exponential, binomial and
+Poisson families.
 
-What each returns, warns and refuses is R 4.5.3's (rill-tests/dist/).  The arguments recycle to the longest; the
-result takes its attributes from the first argument, in formal order, as long as the result; a missing argument
-gives NA if any argument is NA, else NaN; and a NaN computed from arguments with no missing
-value is R's "NaNs produced" warning, once per call.
+What each returns, warns and refuses is R 4.5.3's (rill-tests/distributions/).  The arguments recycle to the
+longest; the result takes its attributes from the first argument, in formal order, as long as the result; a missing
+argument gives NA if any argument is NA, else NaN; and a NaN computed from arguments with no missing value is R's
+"NaNs produced" warning, once per call.
 
 The numerics are published algorithms on Python's math module: the normal tail from erfc near the centre and,
 beyond, from the scaled erfc's continued fraction times exp(-x^2/2) with x^2 split exactly (so x's rounding isn't
@@ -12,6 +13,7 @@ beyond its range.  The runtime's special functions
 (lib/_special.py) import NumPy at load, so they are not used here.
 """
 
+import itertools
 import math
 
 from .eval import NotSupported, RError
@@ -109,6 +111,7 @@ def _apply(sess, call, args, formals, flags, fn):
             attrs = dict(v.attrs) if isinstance(v, RVector) and v.attrs else None
             break
     warn = False
+    del _notes[:]
     # (the result and each argument's copy as floats, reserved before any is made)
     with mem.reserve(n, "double", *[(k, "double") for k in lens]):
         vals = [[d] if v is None else [None] * v if isinstance(v, int) else
@@ -124,6 +127,9 @@ def _apply(sess, call, args, formals, flags, fn):
                 out.append(NAN)
                 continue
             r = fn(*xs, *fl)
+            for note in _notes:
+                sess.warn(note, call)
+            del _notes[:]
             if r != r:
                 warn = True
             out.append(r)
@@ -390,6 +396,266 @@ def qexp(p, rate, lower, log_p):
     return -scale * lu
 
 
+# ---------------------------------------------------------------- binomial and Poisson
+#
+# The probabilities by Loader's saddle-point method ("Fast and accurate computation of binomial probabilities",
+# 2000, the reference of R's help page): the Stirling error of each factorial and the deviance term bd0, so that no
+# factorial is formed.  The distribution functions sum the probabilities of the tail away from the mode, from q
+# outward (the terms fall geometrically), and take the other tail as its complement; the quantiles search those.
+
+EPS = 2.220446049250313e-16
+# (log(n!) - log(sqrt(2 pi n) (n / e)^n) for n = 0..15, correctly rounded; past 15 its asymptotic series)
+_SFERR = (0.0, 0.08106146679532726, 0.0413406959554093, 0.02767792568499834, 0.020790672103765093,
+          0.016644691189821193, 0.013876128823070748, 0.01189670994589177, 0.010411265261972096,
+          0.009255462182712733, 0.00833056343336287, 0.007573675487951841, 0.00694284010720953,
+          0.006408994188004207, 0.0059513701127588475, 0.005554733551962801)
+_S0, _S1, _S2, _S3, _S4 = 1 / 12, 1 / 360, 1 / 1260, 1 / 1680, 1 / 1188
+LN_2PI = 1.837877066409345483560659472811  # log(2 pi)
+# (a tail that would take more terms than this is refused rather than summed: the terms run to about ten standard
+# deviations past the mode)
+MAX_TERMS = 200000
+_notes = []  # warnings a kernel raises for one element, given by _apply in order
+
+
+def _stirlerr(n):
+    if n <= 15:
+        return _SFERR[int(n)]
+    nn = n * n
+    if n > 500:
+        return (_S0 - _S1 / nn) / n
+    if n > 80:
+        return (_S0 - (_S1 - _S2 / nn) / nn) / n
+    if n > 35:
+        return (_S0 - (_S1 - (_S2 - _S3 / nn) / nn) / nn) / n
+    return (_S0 - (_S1 - (_S2 - (_S3 - _S4 / nn) / nn) / nn) / nn) / n
+
+
+def _bd0(x, m):
+    """x log(x / m) + m - x, by its series in v = (x - m) / (x + m) when x is near m."""
+    if abs(x - m) < 0.1 * (x + m):
+        v = (x - m) / (x + m)
+        s = (x - m) * v
+        ej = 2 * x * v
+        v = v * v
+        for j in range(1, 1000):
+            ej *= v
+            s1 = s + ej / (2 * j + 1)
+            if s1 == s:
+                break
+            s = s1
+        return s
+    r = x / m
+    return x * (math.log(r) if r < INF else math.log(x) - math.log(m)) + m - x
+
+
+def _nonint(x):
+    """Not an integer, to R's tolerance (relative 1e-9)."""
+    return abs(x - round(x)) > 1e-9 * max(1.0, abs(x)) if not math.isinf(x) else False
+
+
+def _dbinom_raw(x, n, p, q, log_):
+    """The probability of integer x in 0..n, n finite, 0 <= p <= 1."""
+    if p == 0 or q == 0:
+        hit = x == (0 if p == 0 else n)
+        return (0.0 if hit else -INF) if log_ else (1.0 if hit else 0.0)
+    if x == 0 or x == n:
+        a, b = (q, p) if x == 0 else (p, q)
+        # (the probability of all failures, or of all successes, as a power; through log1p when the base is near 1)
+        if b < 0.1:
+            lc = n * math.log1p(-b)
+            return lc if log_ else math.exp(lc)
+        return n * math.log(a) if log_ else a ** n
+    lc = _stirlerr(n) - _stirlerr(x) - _stirlerr(n - x) - _bd0(x, n * p) - _bd0(n - x, n * q)
+    lf = LN_2PI + math.log(x) + math.log1p(-x / n)
+    return lc - 0.5 * lf if log_ else math.exp(lc - 0.5 * lf)
+
+
+def _dpois_raw(x, lam, log_):
+    """The probability of integer x >= 0, 0 < lam < Inf."""
+    if x == 0:
+        return -lam if log_ else math.exp(-lam)
+    f = -_stirlerr(x) - _bd0(x, lam)
+    if log_:
+        return f - 0.5 * math.log(2 * math.pi * x)
+    return math.exp(f) / math.sqrt(2 * math.pi * x)
+
+
+def _tail(lpmf, x, mode, hi, lower, log_p):
+    """P(X <= x) (lower) or P(X > x), for integer 0 <= x < hi, of a unimodal distribution on 0..hi: the side away
+    from the mode summed from x outward (in logs, until a term is 2^-65 of the first), the other its complement."""
+    first, step, end = (x, -1, -1) if x < mode else (x + 1, 1, hi + 1)
+    m = lpmf(first)
+
+    def rest():
+        # (the terms after the first, relative to it, streamed: only fsum's partial sums are kept)
+        k = first + step
+        for _ in range(MAX_TERMS):
+            if k == end:
+                return
+            l = lpmf(k)
+            if l < m - 45.0:
+                return
+            yield math.exp(l - m)
+            k += step
+        raise NotSupported("a binomial or Poisson tail of more than %d terms" % MAX_TERMS)
+    s = m + math.log(math.fsum(itertools.chain((1.0,), rest()))) if m > -INF else -INF
+    s = min(s, 0.0)
+    if lower == (x < mode):
+        return s if log_p else math.exp(s)
+    return _log1mexp(s) if log_p else -math.expm1(s)
+
+
+def _binom_tail(x, n, p, lower, log_p):
+    q = 1.0 - p
+    mode = min(n, math.floor((n + 1) * p))
+    return _tail(lambda k: _dbinom_raw(k, n, p, q, True), x, mode, n, lower, log_p)
+
+
+def _pois_tail(x, lam, lower, log_p):
+    return _tail(lambda k: _dpois_raw(k, lam, True), x, math.floor(lam), INF, lower, log_p)
+
+
+def _search(tail, mu, sigma, gamma, hi, p, lower, log_p):
+    """The smallest integer y in 0..hi whose tail (P(X <= y), or P(X > y) when not lower) passes p, as R allows it:
+    within 8 epsilon of p relative, or in logs 2 (1.5 for the upper tail); from the Cornish-Fisher guess, by doubling
+    steps and then bisection."""
+    def ok(y):
+        if y >= hi:
+            return True
+        t = tail(y)
+        if lower:
+            return t >= (p - 2 * EPS * abs(p) if log_p else p * (1 - 8 * EPS))
+        return t <= (p + 1.5 * EPS * abs(p) if log_p else p * (1 + 8 * EPS))
+    z = _qnorm_std(p, lower, log_p)
+    g = mu + sigma * (z + gamma * (z * z - 1) / 6)
+    y = min(max(math.floor(g + 0.5), 0), hi) if g == g and not math.isinf(g) else math.floor(mu)
+    step = 1
+    if ok(y):
+        good, bad = y, -1
+        while good > 0:
+            t = max(good - step, 0)
+            if not ok(t):
+                bad = t
+                break
+            good, step = t, step * 2
+    else:
+        bad, good = y, None
+        while good is None:
+            t = min(bad + step, hi)
+            if ok(t):
+                good = t
+            else:
+                bad, step = t, step * 2
+    while good - bad > 1:
+        mid = (good + bad) // 2
+        if ok(mid):
+            good = mid
+        else:
+            bad = mid
+    return float(good)
+
+
+def _in01(p, log_p):
+    return p <= 0 if log_p else 0 <= p <= 1
+
+
+def _at01(p, lower, log_p):
+    """A boundary probability's side: 0 for the bottom of the support, 1 for the top, None for neither."""
+    at0, at1 = p == (-INF if log_p else 0.0), p == (0.0 if log_p else 1.0)
+    return None if not (at0 or at1) else (0 if at0 == lower else 1)
+
+
+def dbinom(x, n, p, log_):
+    if _nonint(n) or n < 0 or not 0 <= p <= 1:
+        return NAN
+    if _nonint(x):
+        _notes.append("non-integer x = %f" % x)
+        return -INF if log_ else 0.0
+    if x < 0 or math.isinf(x):
+        return -INF if log_ else 0.0
+    x = round(x)
+    if math.isinf(n):
+        # (an infinite size: all mass at 0 when p is 0, else none at any finite x)
+        return (0.0 if x == 0 else -INF) if log_ and p == 0 else (1.0 if x == 0 else 0.0) if p == 0 else \
+            (-INF if log_ else 0.0)
+    n = round(n)
+    if x > n:
+        return -INF if log_ else 0.0
+    return _dbinom_raw(x, n, p, 1.0 - p, log_)
+
+
+def pbinom(x, n, p, lower, log_p):
+    if _nonint(n):
+        _notes.append("non-integer n = %f" % n)
+        return NAN
+    if math.isinf(n) or n < 0 or not 0 <= p <= 1:
+        return NAN
+    if x < 0:
+        return _logp(0.0, lower, log_p)
+    n = round(n)
+    # (q to the integer below it, though within 1e-7 of the one above counts as that one)
+    x = math.floor(x + 1e-7) if not math.isinf(x) else INF
+    if x >= n or p == 0:
+        return _logp(1.0, lower, log_p)
+    if p == 1:
+        return _logp(0.0, lower, log_p)
+    return _binom_tail(int(x), n, p, lower, log_p)
+
+
+def qbinom(pr, n, p, lower, log_p):
+    if not _in01(pr, log_p) or math.isinf(n):
+        return NAN
+    n = round(n)
+    if n < 0 or not 0 <= p <= 1:
+        return NAN
+    side = _at01(pr, lower, log_p)
+    if side is not None:
+        return float(n) if side else 0.0
+    if p == 0 or n == 0:
+        return 0.0
+    if p == 1:
+        return float(n)
+    sigma = math.sqrt(n * p * (1 - p))
+    return _search(lambda y: _binom_tail(y, n, p, lower, log_p), n * p, sigma, (1 - 2 * p) / sigma, n, pr,
+                   lower, log_p)
+
+
+def dpois(x, lam, log_):
+    if lam < 0:
+        return NAN
+    if _nonint(x):
+        _notes.append("non-integer x = %f" % x)
+        return -INF if log_ else 0.0
+    if x < 0 or math.isinf(x) or math.isinf(lam):
+        return -INF if log_ else 0.0
+    if lam == 0:
+        return (0.0 if x == 0 else -INF) if log_ else (1.0 if x == 0 else 0.0)
+    return _dpois_raw(round(x), lam, log_)
+
+
+def ppois(x, lam, lower, log_p):
+    if lam < 0:
+        return NAN
+    if x < 0 or math.isinf(lam):
+        return _logp(0.0, lower, log_p)
+    if lam == 0 or math.isinf(x):
+        return _logp(1.0, lower, log_p)
+    # (as pbinom: q within 1e-7 below an integer counts as it)
+    return _pois_tail(int(math.floor(x + 1e-7)), lam, lower, log_p)
+
+
+def qpois(pr, lam, lower, log_p):
+    if not _in01(pr, log_p) or lam < 0 or math.isinf(lam):
+        return NAN
+    if lam == 0:
+        return 0.0
+    side = _at01(pr, lower, log_p)
+    if side is not None:
+        return INF if side else 0.0
+    sigma = math.sqrt(lam)
+    return _search(lambda y: _pois_tail(y, lam, lower, log_p), lam, sigma, 1 / sigma, INF, pr, lower, log_p)
+
+
 # ---------------------------------------------------------------- the builtins
 
 def _d(fn, formals):
@@ -403,6 +669,8 @@ def _pq(fn, formals):
 _NORM = [("mean", 0.0), ("sd", 1.0)]
 _UNIF = [("min", 0.0), ("max", 1.0)]
 _EXP = [("rate", 1.0)]
+_BINOM = [("size", None), ("prob", None)]
+_POIS = [("lambda", None)]
 
 # the builtins base.py registers, by R name (each reached through base._lazy at its first call)
 ENTRIES = {
@@ -415,4 +683,10 @@ ENTRIES = {
     "dexp": _d(dexp, [("x", None)] + _EXP),
     "pexp": _pq(pexp, [("q", None)] + _EXP),
     "qexp": _pq(qexp, [("p", None)] + _EXP),
+    "dbinom": _d(dbinom, [("x", None)] + _BINOM),
+    "pbinom": _pq(pbinom, [("q", None)] + _BINOM),
+    "qbinom": _pq(qbinom, [("p", None)] + _BINOM),
+    "dpois": _d(dpois, [("x", None)] + _POIS),
+    "ppois": _pq(ppois, [("q", None)] + _POIS),
+    "qpois": _pq(qpois, [("p", None)] + _POIS),
 }
