@@ -154,6 +154,9 @@ test("scipy.special.rgamma, the gamma and beta quantiles at subnormal probabilit
     ["st.f.logpdf(5e-324, 2.0, 1e+308)", "-5e-324", "7.91e-323"],
     ["st.f.logpdf(5e-324, 2.0, 1e+175)", "-5e-324", "7.91e-323"],
     ["st.f.logpdf(1e-300, 2.0, 1e+308)", "-1e-300", "2.65e-315"],
+    ["st.f.logpdf(5e-324, 2.0, 1e+20)", "-5e-324", "7.91e-323"],
+    ["st.f.logpdf(1e-300, 2.0, 1e+150)", "-1e-300", "2.65e-315"],
+    ["st.f.logpdf(1e-300, 2.0, 1e+20)", "-1e-300", "2.65e-315"],
   ];
   const got: string[] = JSON.parse(py(`
 import json
@@ -168,5 +171,5 @@ print(json.dumps([repr(float(eval(c))) for c in ${JSON.stringify(cases.map((c) =
     if (!(Number.isFinite(t) && t !== 0 ? Math.abs(v - t) <= Number(bound) : v === t)) bad.push(`${expr}: ${got[i]} vs mpmath ${truth}`);
   });
   assert.deepEqual(bad, []);
-  assert.equal(cases.length, 47);
+  assert.equal(cases.length, 50);
 });

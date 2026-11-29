@@ -584,10 +584,19 @@ def _f_logpdf(z, n, m, old):
             # term of a's size cancels (F(2, m) is -(m/2 + 1) log1p(2x/m) to its last bit at x = 5e-324))
             import _special
             mu = _special._stirling_mu
-            t = a / b
-            g = _special._log1pmx(t) / t if t > 1e-4 else t * (-1 / 2 + t * (1 / 3 + t * (-1 / 4 + t * (1 / 5 - t / 6))))
-            dmu = mu(b) - mu(a + b) if b < 1e10 else t / (12 * (a + b))
-            d = (a - 0.5) * _math.log1p(t) + a * g - dmu
+            if max(a, 1.0) / b < 1e-3:
+                # (b far above a and 1: D's asymptotic series, sum_k (-1)^(k+1) (B_(k+1)(a) - B_(k+1)) / (k (k + 1) b^k)
+                # (Bernoulli polynomials; DLMF 5.11.13 and 24.2.3), its terms to k = 5 each with the factor a (a - 1),
+                # so that D is 0 exactly at a = 1, where log Gamma(b + 1) - log Gamma(b) = log b)
+                # (in ratios that stay small: t = a/b, v = (a - 1)/b, w = (2a - 1)/b, so no coefficient overflows)
+                t, v, w = a / b, (a - 1) / b, (2 * a - 1) / b
+                q, q2 = t * v - 1 / (3 * b * b), t * v - 1 / (2 * b * b)
+                d = a * v * (0.5 - w / 12 + t * v / 12 - w * q / 40 + t * v * q2 / 30)
+            else:
+                t = a / b
+                g = _special._log1pmx(t) / t if t > 1e-4 else t * (-1 / 2 + t * (1 / 3 + t * (-1 / 4 + t * (1 / 5 - t / 6))))
+                dmu = mu(b) - mu(a + b) if b < 1e10 else t / (12 * (a + b))
+                d = (a - 0.5) * _math.log1p(t) + a * g - dmu
             head = (a * _math.log(a) - _math.lgamma(a) if a < 15
                     else 0.5 * _math.log(a) - 0.5 * _math.log(2 * _math.pi) + a - mu(a))
             return head + d + (a - 1) * _math.log(z) - big
