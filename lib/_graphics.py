@@ -1411,25 +1411,99 @@ def _frange(a, b):
     return out
 
 
-def _mpl_labels(vals):
-    """Tick labels as matplotlib's ScalarFormatter writes them: as many
-    decimals as the ticks need, the same for all, and a true minus sign."""
-    vals = [float(v) for v in vals]
-    d = 0
-    for v in vals:
-        for k in range(0, 7):
-            if abs(round(v, k) - v) <= 1e-9 * max(1.0, abs(v)):
-                d = max(d, k)
-                break
+def _np_round(v, d):
+    # (numpy.round of a float to d >= 0 decimals: rint(v * 10**d) / 10**d; Python's round of a float is rint)
+    p = 10.0 ** d
+    return round(v * p) / p
+
+
+def _mpl_format_data(value):
+    # (ScalarFormatter.format_data: the offset's text, a significand and its power of ten)
+    e = math.floor(math.log10(abs(value)))
+    s = round(value / 10 ** e, 10)
+    sig = ("%d" if s % 1 == 0 else "%1.10g") % s
+    return sig if e == 0 else "%se%d" % (sig, e)
+
+
+def _mpl_scalar_format(vals, vmin=None, vmax=None):
+    """matplotlib's ScalarFormatter (its defaults: an offset from 4 shared leading digits, scientific notation
+    outside 1e-5..1e6, ported from matplotlib.ticker, NOTICE.md): the ticks' labels and the offset text written
+    at the axis's end ('1e\u221210', '+1e9', ''), from the ticks and the view interval (vmin, vmax)"""
+    locs = [float(v) for v in vals]
+    if not locs:
+        return [], ""
+    if vmin is None or vmax is None:
+        vmin, vmax = min(locs), max(locs)
+    view = (float(vmin), float(vmax))
+    vmin, vmax = sorted(view)
+    inview = [v for v in locs if vmin <= v <= vmax]
+    # (_compute_offset)
+    offset = 0.0
+    if inview:
+        lmin, lmax = min(inview), max(inview)
+        if not (lmin == lmax or lmin <= 0 <= lmax):
+            abs_min, abs_max = sorted([abs(lmin), abs(lmax)])
+            sign = math.copysign(1, lmin)
+            oom_max = float(math.ceil(math.log10(abs_max)))
+            oom = oom_max
+            while abs_min // 10 ** oom == abs_max // 10 ** oom and oom > -400:
+                oom -= 1
+            oom += 1
+            if (abs_max - abs_min) / 10 ** oom <= 1e-2:
+                oom = oom_max
+                while not (abs_max // 10 ** oom - abs_min // 10 ** oom > 1) and oom > -400:
+                    oom -= 1
+                oom += 1
+            offset = sign * (abs_max // 10 ** oom) * 10 ** oom if abs_max // 10 ** oom >= 10 ** 3 else 0.0
+    # (_set_order_of_magnitude, limits (-5, 6))
+    order = 0
+    if inview:
+        if offset:
+            o = math.floor(math.log10(vmax - vmin))
         else:
-            d = 6
-    out = []
-    for v in vals:
-        t = "%.*f" % (d, v)
-        if float(t) == 0:
-            t = t.lstrip("-")
-        out.append(t.replace("-", "\u2212"))
-    return out
+            val = max(abs(v) for v in inview)
+            o = 0 if val == 0 else math.floor(math.log10(val))
+        order = o if (o <= -5 or o >= 6) else 0
+    # (_set_format: the decimals the scaled ticks need)
+    _locs = locs + list(view) if len(locs) < 2 else locs
+    scaled = [(v - offset) / 10.0 ** order for v in _locs]
+    rng = max(scaled) - min(scaled)
+    if rng == 0:
+        rng = max(abs(v) for v in scaled)
+    if rng == 0:
+        rng = 1
+    if len(locs) < 2:
+        scaled = scaled[:-2]
+    r_oom = int(math.floor(math.log10(rng)))
+    sig = max(0, 3 - r_oom)
+    thresh = 1e-3 * 10 ** r_oom
+    while sig >= 0:
+        if max(abs(v - _np_round(v, sig)) for v in scaled) < thresh:
+            sig -= 1
+        else:
+            break
+    sig += 1
+    fmt = "%1." + str(sig) + "f"
+    labels = []
+    for v in locs:
+        xp = (v - offset) / (10.0 ** order)
+        if abs(xp) < 1e-8:
+            xp = 0
+        labels.append((fmt % xp).replace("-", "\u2212"))
+    text = ""
+    if order or offset:
+        off = ""
+        if offset:
+            off = _mpl_format_data(offset)
+            if offset > 0:
+                off = "+" + off
+        text = (("1e%d" % order if order else "") + off).replace("-", "\u2212")
+    return labels, text
+
+
+def _mpl_labels(vals, vmin=None, vmax=None):
+    """Tick labels as matplotlib's ScalarFormatter writes them (_mpl_scalar_format), without the offset text"""
+    return _mpl_scalar_format(vals, vmin, vmax)[0]
 
 
 def _log_ticks(lo, hi):
@@ -1593,6 +1667,10 @@ class Panel:
 
     def ticks(self, lo, hi, log, positions, labels, target, axis="x"):
         mpl = self.options.get("tick_format") == "matplotlib"
+        # (matplotlib's offset text for this axis, '1e-10' or '+1e9', drawn at its end; none unless formatted)
+        if not hasattr(self, "_offset_text"):
+            self._offset_text = {}
+        self._offset_text[axis] = ""
         bins = (self.options.get("tick_bins") or {}).get(axis)
         lo, hi = min(lo, hi), max(lo, hi)  # (an inverted axis has the same ticks)
         if positions is not None:
@@ -1602,7 +1680,7 @@ class Panel:
                 size = float(self.options.get("tick_size", 10.5))
                 labs = [mk.svg(s, size) if mk else _rich(s) for s in labels]
             elif mpl:
-                labs = _mpl_labels(pos)
+                labs, self._offset_text[axis] = _mpl_scalar_format(pos, lo, hi)
             else:
                 step = min((abs(b - a) for a, b in zip(pos, pos[1:]) if b != a), default=None)
                 labs = [_num(v, step) for v in pos]
@@ -1615,10 +1693,14 @@ class Panel:
             # (matplotlib's AutoLocator, the ticks in the view, as its axis draws them)
             tol = (hi - lo) * 1e-10
             ticks = [t for t in mpl_ticks(lo, hi, bins) if lo - tol <= t <= hi + tol]
-            return list(zip(ticks, _mpl_labels(ticks))) if mpl else [(v, _num(v)) for v in ticks]
+            if mpl:
+                labs, self._offset_text[axis] = _mpl_scalar_format(ticks, lo, hi)
+                return list(zip(ticks, labs))
+            return [(v, _num(v)) for v in ticks]
         ticks, step = nice_ticks(lo, hi, target)
         if mpl:
-            return list(zip(ticks, _mpl_labels(ticks)))
+            labs, self._offset_text[axis] = _mpl_scalar_format(ticks, lo, hi)
+            return list(zip(ticks, labs))
         return [(v, _num(v, step)) for v in ticks]
 
     def svg(self, x, y, w, h):
@@ -1807,6 +1889,13 @@ class Panel:
                 continue
             lx = (P.left if frame else min(max(ax_x, P.left), P.left + P.w)) - 6
             ylabels.append('<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle">%s</text>' % (_fmt(lx), _fmt(p[1]), s))
+        # (matplotlib's offset texts: x at the right end below the tick labels, y above the axis's top)
+        offs = getattr(self, "_offset_text", {})
+        if offs.get("x") and o.get("xtick_labels") is not False:
+            labels.append('<text x="%s" y="%s" text-anchor="end">%s</text>' % (
+                _fmt(P.left + P.w), _fmt(P.top + P.h + ts * 2.9), offs["x"]))
+        if offs.get("y") and o.get("ytick_labels") is not False and not right_y:
+            ylabels.append('<text x="%s" y="%s" text-anchor="start">%s</text>' % (_fmt(P.left), _fmt(P.top - ts * 0.4), offs["y"]))
         xc, yc = o.get("xtick_color"), o.get("ytick_color")
         if xc is None and yc is None:
             # (both the page's text color: one path and one group, as always)
