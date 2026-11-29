@@ -90,6 +90,7 @@ case("set.frame-iloc-2d-mask-list", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 
 case("set.index-of-missing-with-nat", lambda: pd.Series({None: 1, pd.NaT: 2}))
 case("set.dict-of-dicts-missing-with-nat", lambda: pd.DataFrame({"a": {None: 1, pd.NaT: 2}}))
 case("set.frame-iloc-2d-mask-nan-float", lambda: pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]}).iloc.__setitem__(np.array([[True, True], [False, False]]), np.nan))
+case("set.frame-iloc-2d-mask-one-dtype", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]}).iloc.__setitem__(np.array([[True, False], [False, True]]), 9))
 case("set.iloc-mask-repeated-labels", lambda: pd.Series([7, 8]).iloc[pd.Series([True, False, True], index=[0, 1, 1])])
 
 # names outside the subset

@@ -162,19 +162,24 @@ def _holdable_float_in_int64(v):
         raise ValueError("Invalid integer data type 'O'.")
 
 
-def prepare_set(col, positions, values, shown=None, upcast_missing=False, listed=False):
+def prepare_set(col, positions, values, shown=None, upcast_missing=False, listed=False, full=False):
     """Check that values (a list, one per position) can be set at positions
     in col, with pandas 3.1's rules, without changing col; returns what
     commit_set needs. A missing value turns an integer column into a new
     float64 one (upcast_missing: a missing scalar does so even for no
     position, as pandas' .loc/.iloc do). shown: the list-like value as given,
     for pandas' message about it ("Invalid value '[1.5, 2]' ..."); listed:
-    that value is a list or tuple, whose missing values an integer column
-    refuses (pandas' TypeError) where an array's or a Series' make it
-    float64."""
+    that value is a list or tuple, whose missing values (and floats) an
+    integer column refuses (pandas' TypeError) where an array's or a
+    Series' missing values make it float64; full: a frame column set
+    whole, which takes no missing value into an integer column."""
     d = col.dtype
-    if listed and d in INTS and any(is_missing(v) for v in values):
+    if listed and d in INTS and any(is_missing(v) or isinstance(v, (float, np.floating)) for v in values):
+        # (a list's floats make numpy a float array, which pandas sets into no integer column)
         raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, d))
+    if full and d in INTS and any(is_missing(v) for v in values):
+        # (a frame column set whole (a slice of all its rows) takes no missing value, pandas' in-place setting)
+        raise TypeError("Invalid value '%s' for dtype '%s'" % (shown if shown is not None else values[0], d))
     if d in INTS and (upcast_missing or any(is_missing(v) for v in values)):
         col = Column("float64", col._pd_values.astype("float64"))
         d = "float64"

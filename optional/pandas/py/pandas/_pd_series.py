@@ -752,7 +752,7 @@ class Series(object):
         shown = None
         if isinstance(value, Series) and X.is_bool_key(key):
             # (s[mask] = a Series: pandas' where, the Series aligned on all of this one's labels)
-            value = _align_rhs(value, self._pd_index)._pd_take(positions)
+            value = _align_where(value, self._pd_index)._pd_take(positions)
         elif X.is_bool_key(key) and isinstance(value, (list, tuple)) and value and \
                 all(isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_)) for v in value):
             # (where's message shows a list of numbers as the array it makes)
@@ -1288,6 +1288,19 @@ def _align_rhs(value, target):
     if not len(target) or ser.index.equals(target):
         return ser
     return ser._pd_reindex(target)
+
+
+def _align_where(value, target):
+    """A Series value for s[mask] = value, as pandas' where aligns it: on
+    target's labels by equality alone (a bool label matches 0 or 1, unlike
+    reindex), missing where absent."""
+    from ._pd_align import get_indexer
+    if not len(target) or value.index.equals(target):
+        return value
+    if not value.index.is_unique:
+        raise ValueError("cannot reindex on an axis with duplicate labels")
+    positions = get_indexer(value.index, target, rule=False)
+    return Series._pd_new(_filled_take(value._pd_col, positions), target, value._pd_name)
 
 
 def _shown(value):
