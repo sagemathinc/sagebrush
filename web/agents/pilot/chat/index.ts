@@ -24,7 +24,6 @@ const WIDER: Record<Permissions, Permissions | null> = { ask: "edits", edits: "t
 // (kept across mounts, so switching agents and back keeps them: the page's own, per agent)
 const queues = new Map<string, string[]>(); // messages written while the agent worked, sent when its turn ends
 const receipts = new Map<string, Receipt[]>(); // what the person signed for this agent
-const paused = new Map<string, number>(); // agent -> its turn limit before a pause
 const drafts = new Map<string, string>(); // the composer's unsent text
 
 type Item = { key: string; t: number; sig: string; node: () => HTMLElement };
@@ -139,7 +138,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     const div = document.createElement("div");
     div.className = `pc-msg ${inbound ? "in" : "out"}`;
     div.innerHTML = `<div class="pc-msg-head"><span class="pc-dir">${inbound ? "⇠ from" : "⇢ to"}</span> <b>${esc(other)}</b>
-        <span class="pc-prov">${peer ? `${esc(peer.provider)} agent on ${esc(host?.name ?? "?")}` : other === "you" ? "you" : "not an agent of this fleet"} · fleet messages · ${hhmm(m.t)}</span></div>
+        <span class="pc-prov">${peer ? `${esc(peer.provider)} agent on ${esc(host?.name ?? "?")}` : other === "you" ? "you" : "not an agent of this fleet"} · ${m.via === "local" ? "local bus (same host)" : "relay (across hosts)"} · ${hhmm(m.t)}</span></div>
       <div class="pc-msg-body">${md(m.text)}</div>
       <div class="pc-msg-foot">${inbound ? `Delivered to ${esc(a.name)}: it reads it at its next turn.` : `Sent by ${esc(a.name)}.`}
         ${inbound && peer ? `<button class="small pc-reply">Reply as you</button>` : ""}</div>
@@ -189,7 +188,8 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
 
   // ---- the action strip and the composer: what this agent can do now, and why not when it can't
   function controls(a: Agent) {
-    const dead = a.status === "stopped" || a.status === "archived", isPaused = paused.has(a.id);
+    const pausing = !!(a as Agent & { pauseAfter?: true }).pauseAfter;
+    const dead = a.status === "stopped" || a.status === "archived", isPaused = a.status === "paused" || pausing;
     const wider = WIDER[a.permissions];
     acts.innerHTML = dead ? "" : `<span class="pc-small">${esc(PERM_WORD[a.permissions])}</span><span class="pc-sp"></span>
       <button class="small" data-pc="pause">${isPaused ? "Resume" : "Pause"}</button>
@@ -205,7 +205,9 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     sendBtn.textContent = busy ? "Queue" : "Send";
     hint.textContent = dead ? (a.status === "archived" ? "Archived: read-only." : "Stopped: restart it to write to it.")
       : a.status === "blocked" ? `Blocked (${a.blocked}): what you write is queued until it can go on.`
-      : busy ? `It's working: what you write now is queued and sent when this turn ends.` : isPaused ? "Paused: it finishes nothing new until you resume." : "Enter sends · Shift+Enter for a new line";
+      : pausing ? "Pausing: it finishes this turn, then waits; what you write is queued until you resume."
+      : a.status === "paused" ? "Paused: what you write is queued and sent when you resume."
+      : busy ? `It's working: what you write now is queued and sent when this turn ends.` : "Enter sends · Shift+Enter for a new line";
     // (the queue drains itself: the next message as soon as the agent is idle and not paused)
     if (a.status === "idle" && q.length && !isPaused) {
       const next = q.shift()!;
@@ -220,8 +222,8 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     if (!b || !a) return;
     const op = b.dataset.pc;
     if (op === "stop") void signed(a, "Stop the agent", ["its running turn is interrupted; it can be restarted later"], () => B.stop(a.id));
-    else if (op === "pause" && !paused.has(a.id)) void signed(a, "Pause the agent", ["it finishes its current turn and starts no new one until resumed"], () => { paused.set(a.id, a.turnLimit); B.setTurnLimit(a.id, Math.max(1, a.turns)); });
-    else if (op === "pause") void signed(a, "Resume the agent", [`turn limit back to ${paused.get(a.id)}`], () => { const n = paused.get(a.id)!; paused.delete(a.id); B.setTurnLimit(a.id, n); });
+    else if (op === "pause" && a.status !== "paused" && !(a as Agent & { pauseAfter?: true }).pauseAfter) void signed(a, "Pause the agent", ["it finishes its current turn and starts no new one until resumed"], () => B.pause(a.id));
+    else if (op === "pause") void signed(a, "Resume the agent", ["it takes new turns again, starting with anything queued"], () => B.resume(a.id));
     else if (op === "widen" && WIDER[a.permissions]) void signed(a, "Widen permissions", [`${PERM_WORD[a.permissions]} → ${PERM_WORD[WIDER[a.permissions]!]}`], () => B.setPermissions(a.id, WIDER[a.permissions]!));
     else if (op === "revoke") void signed(a, "Revoke permissions", [`${PERM_WORD[a.permissions]} → ${PERM_WORD.ask}`, "open requests are denied"], () => { for (const e of a.thread.entries) if (e.kind === "turn" && !e.outcome) for (const x of Object.values(e.attention)) if (x.state === "open") B.answer(a.id, x.id, false); B.setPermissions(a.id, "ask"); });
     else if (op === "msg") composeToAgent(a);
@@ -259,7 +261,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   function submit() {
     const a = agent(), t = text.value.trim();
     if (!a || !t) return;
-    const busy = a.status === "working" || a.status === "needs-approval" || a.status === "starting" || a.status === "blocked" || paused.has(a.id);
+    const busy = a.status === "working" || a.status === "needs-approval" || a.status === "starting" || a.status === "blocked" || a.status === "paused" || !!(a as Agent & { pauseAfter?: true }).pauseAfter;
     if (busy) {
       const q = queues.get(a.id) ?? [];
       q.push(t);

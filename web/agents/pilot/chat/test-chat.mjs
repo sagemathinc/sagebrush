@@ -75,11 +75,24 @@ try {
   await ev("pilot.postMessage('test-fixer', 'docs-writer', 'I renamed parse() to parseList(); update the README example')");
   check(await until("!!document.querySelector('.pc-msg.in')"), "a message from another agent is shown");
   const prov = await ev("document.querySelector('.pc-msg.in .pc-msg-head').textContent");
-  check(/from\s+test-fixer/.test(prov) && /Codex agent on build-vm-1/.test(prov) && /fleet messages/.test(prov), "…with its provenance", prov);
+  check(/from\s+test-fixer/.test(prov) && /Codex agent on build-vm-1/.test(prov) && /relay \(across hosts\)/.test(prov), "…with its provenance (another host: the relay)", prov);
   await ev("document.querySelector('.pc-msg.in .pc-reply').click()");
   check(await until("!!document.querySelector('.pc-replybox textarea')"), "Reply opens a reply box");
   await ev("(() => { document.querySelector('.pc-replybox textarea').value = 'Thanks, will do'; document.querySelector('.pc-replybox').requestSubmit(); })()");
   check(await until("pilot.messages.some(m => m.from === 'you' && m.to === 'test-fixer' && m.text === 'Thanks, will do')"), "…sent to the other agent as from you");
+  // (Pause, signed: the turn finishes, then it waits; what is written meanwhile is queued; Resume sends it)
+  await until("pilot.agents[0].status === 'idle' || pilot.agents[0].status === 'working'", 30000);
+  await ev("document.querySelector('[data-pc=\"pause\"]').click()");
+  await until("!!document.querySelector('.pc-go')");
+  await ev("document.querySelector('.pc-go').click()");
+  check(await until("pilot.agents[0].status === 'paused'", 30000), "a signed Pause pauses it (after its turn)");
+  await ev("(() => { const t = document.querySelector('.pc-compose textarea'); t.value = 'After the pause'; document.querySelector('.pc-compose').requestSubmit(); })()");
+  check(await until("document.querySelector('.pc-queue')?.textContent.includes('After the pause') && /Paused/.test(document.querySelector('.pc-hint').textContent)"), "…what is written while paused is queued");
+  check(await until("document.querySelector('[data-pc=\"pause\"]').textContent === 'Resume'"), "…and the button offers Resume");
+  await ev("document.querySelector('[data-pc=\"pause\"]').click()");
+  await until("!!document.querySelector('.pc-go')");
+  await ev("document.querySelector('.pc-go').click()");
+  check(await until("pilot.agents[0].thread.entries.some(e => e.kind === 'user' && e.text === 'After the pause')", 30000), "a signed Resume sends what was queued");
   // (Stop, signed; cancelling a sheet signs nothing)
   await ev("document.querySelector('[data-pc=\"stop\"]').click()");
   await until("!!document.querySelector('.pc-no')");
