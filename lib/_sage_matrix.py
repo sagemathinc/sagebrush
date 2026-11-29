@@ -6,6 +6,7 @@ multimodular and p-adic, certified; sagebrush.nf for the lattice algorithms).
 Dense; entries are Python ints or Sage Rationals."""
 
 import sys as _sys
+import math
 from fractions import Fraction as _F
 
 
@@ -4306,6 +4307,53 @@ def _cc(o):
     return complex(o)
 
 
+def _fdiv(x, y):
+    """x / y for doubles with IEEE's division by zero (NaN or an infinity), as MPFR's."""
+    try:
+        return x / y
+    except ZeroDivisionError:
+        if x != x or x == 0:
+            return float("nan")
+        return math.copysign(float("inf"), x) * math.copysign(1.0, y)
+
+
+def _cc_mul(a, b, c, d):
+    """(a + b i)(c + d i) in Sage's sequence for CC (complex_mpfr: the four
+    products, then their difference and sum, each a double operation, which is
+    MPFR's 53-bit rounding): (inf + inf i) i is NaN + NaN i as Sage's, in every
+    runtime (B77 item 10)."""
+    return a * c - b * d, a * d + b * c
+
+
+def _cc_div(a, b, c, d):
+    """(a + b i) / (c + d i) in Sage's sequence: the norm, c/n and d/n, then
+    the products (B77 item 16: Python's complex division is another algorithm)."""
+    n = c * c + d * d
+    u, v = _fdiv(c, n), _fdiv(d, n)
+    return u * a + v * b, u * b - v * a
+
+
+def _cc_log(a, b):
+    """log(a + b i) as Sage's CC: log|z| (+-0: -infinity) and atan2(b, a)."""
+    h = math.hypot(a, b)
+    if h == 0:
+        re = float("-inf")
+    elif h != h or h == float("inf"):
+        re = h
+    else:
+        re = math.log(h)
+    return re, math.atan2(b, a)
+
+
+def _cc_exp(a, b):
+    """exp(a + b i) as Sage's CC: e^a times cos b and sin b."""
+    try:
+        r = math.exp(a)
+    except OverflowError:
+        r = float("inf")
+    return math.cos(b) * r, math.sin(b) * r
+
+
 class ComplexNumber(complex):
     """A 53-bit complex number, printed as Sage prints elements of CC.
 
@@ -4457,7 +4505,7 @@ class ComplexNumber(complex):
         c = _cc_or_none(o)
         if c is None:
             return NotImplemented
-        return ComplexNumber(complex(self) * c)
+        return ComplexNumber(complex(*_cc_mul(self.real, self.imag, c.real, c.imag)))
 
     __rmul__ = __mul__
 
@@ -4467,7 +4515,7 @@ class ComplexNumber(complex):
         c = _cc_or_none(o)
         if c is None:
             return NotImplemented
-        return ComplexNumber(complex(self) / c)
+        return ComplexNumber(complex(*_cc_div(self.real, self.imag, c.real, c.imag)))
 
     def __rtruediv__(self, o):
         if getattr(o, "_is_ffmatrix", False):
@@ -4475,7 +4523,7 @@ class ComplexNumber(complex):
         c = _cc_or_none(o)
         if c is None:
             return NotImplemented
-        return ComplexNumber(c / complex(self))
+        return ComplexNumber(complex(*_cc_div(c.real, c.imag, self.real, self.imag)))
 
     def __neg__(self):
         return ComplexNumber(-complex(self))
@@ -4487,7 +4535,13 @@ class ComplexNumber(complex):
             # (Sage's power is in the coarser complex field: not available,
             # refused as before rather than rounded into CC, CORR-C9B-1)
             raise TypeError("unable to convert %r to a real number" % complex(self))
-        return ComplexNumber(complex(self) ** e)
+        if isinstance(e, int) and not isinstance(e, bool) or type(e).__name__ == "Integer":
+            return ComplexNumber(complex(self) ** int(e))
+        # (any other exponent: exp(log(z) e), Sage's definition, in its
+        # sequences: CC(0)^CC(0) is NaN + NaN i as Sage's, not 1, B77 item 9)
+        w = _cc(e)
+        lr, li = _cc_log(self.real, self.imag)
+        return ComplexNumber(complex(*_cc_exp(*_cc_mul(lr, li, w.real, w.imag))))
 
     def __float__(self):
         # (as Sage: NaN for a NaN real part, the real part for a zero
