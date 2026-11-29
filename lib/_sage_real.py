@@ -4600,7 +4600,9 @@ class RealIntervalField_:
             (2.?, 0.3333333333333334?)
         """
         if y is not None:
-            return self._mk(_exact_lo(x, self._prec), _exact_hi(y, self._prec))
+            # (the endpoints in either order: RIF(2, 1) is [1, 2], as in Sage)
+            p = self._prec
+            return self._mk(min(_exact_lo(x, p), _exact_lo(y, p)), max(_exact_hi(x, p), _exact_hi(y, p)))
         if isinstance(x, RealIntervalElement):
             return self._mk(x._lo, x._hi)
         if isinstance(x, (int, _F)) or type(x).__name__ in ("Integer", "Rational"):
@@ -4800,17 +4802,59 @@ class RealIntervalElement:
         """
         return RealField(self._F_._prec)((self._lo + self._hi) / 2)
 
+    def _up(self, q):
+        """q rounded up to this field's precision, in RealField(prec)."""
+        p = self._F_._prec
+        if q == 0:
+            return RealField(p)(0)
+        a = _round_q(q.numerator, q.denominator, p, "RNDU")
+        return RealField(p)(_F(a[0]) * _F(2) ** a[1])
+
     def absolute_diameter(self):
-        """hi - lo.
+        """hi - lo, rounded up.
 
         EXAMPLES::
 
-            sage: RIF(1, 2).absolute_diameter()
-            1.00000000000000
+            sage: RIF(1, 2).absolute_diameter(), RealIntervalField(2)(-1, 4).absolute_diameter()
+            (1.00000000000000, 6.0)
         """
-        return RealField(self._F_._prec)(self._hi - self._lo)
+        return self._up(self._hi - self._lo)
 
-    diameter = absolute_diameter
+    def relative_diameter(self):
+        """(hi - lo) / |center|, rounded up: +Infinity around 0, NaN for [0, 0].
+
+        EXAMPLES::
+
+            sage: RIF(1, 2).relative_diameter(), RIF(-1, 1).relative_diameter(), RIF(0).relative_diameter()
+            (0.666666666666667, +infinity, NaN)
+        """
+        c = abs(self._lo + self._hi) / 2
+        d = self._hi - self._lo
+        if c == 0:
+            return RealField(self._F_._prec)("NaN" if d == 0 else "+infinity")
+        # (as Sage computes it: the diameter rounded up and the center down,
+        # at the field's precision, then their quotient rounded up)
+        p = self._F_._prec
+        def rnd(q, mode):
+            a = _round_q(q.numerator, q.denominator, p, mode)
+            return _F(a[0]) * _F(2) ** a[1] if a[0] else _F(0)
+        return self._up(rnd(d, "RNDU") / rnd(c, "RNDD"))
+
+    def diameter(self):
+        """The relative diameter, or the absolute one when 0 is in the
+        interval, as Sage's.
+
+        EXAMPLES::
+
+            sage: RIF(1, 2).diameter(), RIF(-1, 1).diameter(), RealIntervalField(2)(-1, 4).diameter()
+            (0.666666666666667, 2.00000000000000, 6.0)
+        """
+        if self._lo <= 0 <= self._hi:
+            if self._lo == self._hi == 0:
+                # (Sage's [0, 0] has the diameter -0)
+                return RealField(self._F_._prec)("-0")
+            return self.absolute_diameter()
+        return self.relative_diameter()
 
     def contains_zero(self):
         """Whether 0 is in the interval.
@@ -4823,6 +4867,9 @@ class RealIntervalElement:
         return self._lo <= 0 <= self._hi
 
     def __contains__(self, x):
+        if isinstance(x, RealIntervalElement):
+            # (an interval is in another when it is enclosed by it)
+            return self._lo <= x._lo and x._hi <= self._hi
         try:
             q = _F(_lit_of(x) or x) if not isinstance(x, RealNumberMP) else x._q()
         except (TypeError, ValueError):
@@ -4919,6 +4966,31 @@ class RealIntervalElement:
         except (TypeError, ValueError):
             return False
         return self._lo == self._hi == o._lo == o._hi
+
+    def __ne__(self, o):
+        """Certainly unequal: the intervals are disjoint (overlapping ones
+        are neither certainly equal nor certainly unequal), as Sage's.
+
+        EXAMPLES::
+
+            sage: RIF(0, 2) != RIF(1, 3), RIF(0, 1) != RIF(2, 3), RIF(0, 2) != 1
+            (False, True, False)
+        """
+        try:
+            o = self._o(o)
+        except (TypeError, ValueError):
+            return True
+        return self._hi < o._lo or o._hi < self._lo
+
+    def __bool__(self):
+        """False only for the interval [0, 0].
+
+        EXAMPLES::
+
+            sage: bool(RIF(0)), bool(RIF(-1, 1)), bool(RIF(1))
+            (False, True, True)
+        """
+        return not (self._lo == 0 and self._hi == 0)
 
     def __hash__(self):
         return hash((self._lo, self._hi))
