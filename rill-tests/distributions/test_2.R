@@ -179,3 +179,9 @@ pnorm(1, lower.tail = 2+0i)
 dnorm(1, log = c(0i, 1i))
 #-- dist2-48
 pnorm(1, lower.tail = 1i)
+#-- dist2-49
+pnorm(0.25, lower.tail = complex(real = 0, imaginary = NaN))
+dnorm(0.25, log = complex(real = 0, imaginary = NaN))
+pnorm(0.25, lower.tail = complex(real = NaN, imaginary = 1))
+#-- dist2-50
+qexp(c(0.1, 0.5), rate = factor(c("a", "b", "a")))

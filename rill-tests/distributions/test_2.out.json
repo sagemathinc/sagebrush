@@ -287,6 +287,18 @@
    "status": 0,
    "stderr": "Warning message:\nIn pnorm(1, lower.tail = 0+1i) : imaginary parts discarded in coercion\n",
    "stdout": "[1] 0.1586553\n"
+  },
+  {
+   "id": "dist2-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.5987063\n[1] -0.9501885\n[1] 0.5987063\n"
+  },
+  {
+   "id": "dist2-50",
+   "status": 0,
+   "stderr": "Warning message:\nIn Ops.factor(1, rate) : ‘/’ not meaningful for factors\n",
+   "stdout": "[1] NA NA NA\n"
   }
  ],
  "file": "rill-tests/distributions/test_2.R",

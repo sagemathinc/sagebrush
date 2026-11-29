@@ -261,6 +261,7 @@ s.evaluate(parse("mx <- matrix(x, 5)")[0])
 s.evaluate(parse('mn <- matrix(x, 5, dimnames = list(c("a", "b", "c", "d", "e"), NULL))')[0])
 s.evaluate(parse("sp <- matrix(c(4, 1, 0, 1, 3, 1, 0, 1, 2), 3)")[0])
 s.evaluate(parse('dn <- matrix(1:9, 3, dimnames = list(c("a", "b", "c"), c("a", "b", "c")))')[0])
+s.evaluate(parse("ff <- factor(x)")[0])
 s.evaluate(parse("lx <- x > 25")[0])
 s.evaluate(parse("xa <- x")[0])
 s.evaluate(parse("xb <- x")[0])
@@ -378,6 +379,8 @@ cases = {
   "dnorm(z)": (50 + 50 + 1 + 1) * 64,
   "pnorm(x, y)": (50 + 50 + 50 + 1) * 64,
   "qexp(z)": (50 + 50 + 1) * 64,
+  # (a factor rate: R's NA of the factor's length, made inside the same reservation)
+  "dexp(z, rate = ff)": (50 + 50 + 50) * 64,
   "diag(3)": 9 * 64,
   "diag(x)": 2500 * 32,
   # the vector operations and replacement, one case for each branch: the result and its names, and the copies

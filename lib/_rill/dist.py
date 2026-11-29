@@ -66,7 +66,10 @@ def _flag(sess, call, v, name):
         raise NotSupported("%s = of this kind of value" % name)
     e = v.data[0]
     if v.type == "complex" and e is not None:
-        # (a complex flag is its real part, with R's warning when the imaginary part isn't zero)
+        # (a complex flag is NA if either part is NaN, else its real part, with R's warning when the imaginary
+        # part isn't zero)
+        if e.real != e.real or e.imag != e.imag:
+            return True
         if e.imag != 0:
             sess.warn("imaginary parts discarded in coercion", call)
         e = e.real
@@ -92,22 +95,24 @@ def _apply(sess, call, args, formals, flags, fn):
         # plain NA of the factor's length, at least 1: copied, as R 4.5.3 gives it)
         sess.warn(chr(0x2018) + "/" + chr(0x2019) + " not meaningful for factors",
                   Lang(sym("Ops.factor"), [(None, RVector("double", [1.0])), (None, sym("rate"))]))
-        a["rate"] = RVector("logical", [None] * max(1, len(rate.data)))
-    srcs = [_numeric(a[name], call) if name in a else None for name, _ in formals]
+        # (only its length is kept here; its NA values are made inside the reservation below)
+        a["rate"] = max(1, len(rate.data))
+    srcs = [a[name] if isinstance(a.get(name), int) else _numeric(a[name], call) if name in a else None
+            for name, _ in formals]
     fl = [_flag(sess, call, a[name], name) if name in a else default for name, default in flags]
-    lens = [1 if v is None else len(v.data) for v in srcs]
+    lens = [1 if v is None else v if isinstance(v, int) else len(v.data) for v in srcs]
     n = 0 if 0 in lens else max(lens)
     # (the attributes of the first argument as long as the result)
     attrs = None
     for k, v in zip(lens, srcs):
         if k == n:
-            attrs = dict(v.attrs) if v is not None and v.attrs else None
+            attrs = dict(v.attrs) if isinstance(v, RVector) and v.attrs else None
             break
     warn = False
     # (the result and each argument's copy as floats, reserved before any is made)
     with mem.reserve(n, "double", *[(k, "double") for k in lens]):
-        vals = [[d] if v is None else [None if e is None else float(e) for e in v.data]
-                for v, (_, d) in zip(srcs, formals)]
+        vals = [[d] if v is None else [None] * v if isinstance(v, int) else
+                [None if e is None else float(e) for e in v.data] for v, (_, d) in zip(srcs, formals)]
         out = []
         for i in range(n):
             xs = [v[i % len(v)] for v in vals]
