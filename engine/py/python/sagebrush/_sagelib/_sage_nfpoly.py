@@ -824,6 +824,110 @@ class Polynomial_nf:
         """
         return Polynomial_nf(self._ring, [0] + [c / (i + 1) for i, c in enumerate(self._c)])
 
+    def _raw(self, c):
+        # (a polynomial of this ring from coefficients already in the field
+        # and trimmed: a shift's million zeros are not converted one by one)
+        p = Polynomial_nf.__new__(Polynomial_nf)
+        p._ring, p._c = self._ring, c
+        return p
+
+    def reverse(self, degree=None):
+        """x^d self(1/x) for d the degree (or the given one; the terms above
+        x^d dropped).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2)
+            sage: R.<y> = K[]; f = 2 + 4*y + a*y^2
+            sage: f.reverse(), f.reverse(4), f.reverse(1)
+            (2*y^2 + 4*y + a, 2*y^4 + 4*y^3 + a*y^2, 2*y + 4)
+        """
+        from _sage_poly import _reverse_degree, _reversed_coeffs
+        d = _reverse_degree(degree, len(self._c) - 1)
+        return self._raw(_reversed_coeffs(self._c, d, self._ring._base(0), "The reverse of degree %d of a polynomial" % d))
+
+    def truncate(self, n):
+        """The terms of degree less than n; for n < 0, as Sage's over a number
+        field, the coefficients' list without its last -n.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2)
+            sage: R.<y> = K[]; f = 2 + 4*y + a*y^2
+            sage: f.truncate(2), f.truncate(0), f.truncate(-1), f.truncate(-3)
+            (4*y + 2, 0, 4*y + 2, 0)
+        """
+        from _sage_poly import _c_long
+        c = self._c[:_c_long(n)]
+        while c and not c[-1]:
+            c.pop()
+        return self._raw(c)
+
+    def shift(self, n):
+        """self y^n (n < 0: the terms of degree at least -n, divided by
+        y^-n).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2)
+            sage: R.<y> = K[]; f = 2 + 4*y + a*y^2
+            sage: f.shift(2), f.shift(-1), f.shift(-5)
+            (a*y^4 + 4*y^3 + 2*y^2, a*y + 4, 0)
+            sage: try:
+            ....:     f.shift(10^12)
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__, e.allowance_for)
+            SagebrushMemoryError one polynomial
+        """
+        from _sage_poly import _shifted_coeffs
+        if isinstance(n, _F) and n.denominator != 1:
+            raise TypeError("unable to convert rational %s to an integer" % (n,))
+        n = int(n)
+        if not -(1 << 63) <= n < 1 << 63:
+            raise OverflowError("Python int too large to convert to C ssize_t")
+        return self._raw(_shifted_coeffs(self._c, n, self._ring._base(0), "%s^%d times a polynomial of degree %d" % (self._ring._name, n, len(self._c) - 1)))
+
+    def resultant(self, other):
+        """The resultant, in the number field (0 when one of them is 0), by
+        the Euclidean algorithm.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2)
+            sage: R.<y> = K[]; (2 + 4*y + 6*y^2).resultant(y + 1), (y^2 - a).resultant(y^2 + a*y + 1)
+            (4, 3)
+        """
+        from _sage_poly import _field_resultant
+        b = self._coerce(other)
+        if b is None:
+            raise TypeError("resultant of %r and %r" % (self, other))
+        K = self._ring._base
+        return _field_resultant(self, b, K(0), K(1))
+
+    def discriminant(self):
+        """The discriminant (-1)^(n(n-1)/2) res(f, f')/lc(f), in the number
+        field: 0 for a nonzero constant; the zero polynomial's is the zero
+        polynomial, as Sage's.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2)
+            sage: R.<y> = K[]; (2 + 4*y + 6*y^2).discriminant(), (y^2 - a).discriminant(), R(3).discriminant()
+            (-32, 4*a, 0)
+        """
+        from _sage_poly import _field_resultant
+        K = self._ring._base
+        n = len(self._c) - 1
+        if n < 1:
+            return self if n < 0 else K(0)
+        r = _field_resultant(self, self.derivative(), K(0), K(1)) / self._c[-1]
+        return -r if n * (n - 1) // 2 % 2 else r
+
     def change_ring(self, R):
         """The polynomial with its coefficients converted into R (a ring or
         a polynomial ring).
@@ -892,9 +996,14 @@ class Polynomial_nf:
             sage: K.<a> = NumberField(x^2 - 5)
             sage: R.<y> = K[]; (y^2 - 5).xgcd(y - 1)
             (1, -1/4, 1/4*y + 1/4)
+            sage: R(0).xgcd(R(0))
+            (0, 0, 0)
         """
         R = self._ring
         r0, r1 = self, self._coerce(b)
+        if not r0._c and not r1._c:
+            # (two zeros: (0, 0, 0), as Sage's)
+            return R(0), R(0), R(0)
         s0, s1 = R(1), R(0)
         t0, t1 = R(0), R(1)
         while r1:

@@ -662,6 +662,89 @@ _RINGS = {}
 _MAX_DENSE_COEFFS = 1 << 20
 
 
+def _coeffs_admit(n, what):
+    """Admit a dense list of n coefficients (shift, reverse), or raise the
+    memory guard's refusal: n slots of 8 bytes (a reference each, the zeros
+    shared), against a quarter of the heap (_capacity.heap_figure, the
+    guards' figure), before the list is made."""
+    need = 8 * n
+    import _capacity
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard(what, need, limit, "one polynomial")
+
+
+def _c_long(n):
+    """n as a C long, as Sage's truncate takes it (truncate(2.0) is
+    truncate(2), truncate(1/2) truncate(0)): past it Sage's OverflowError."""
+    n = int(n)
+    if not -(1 << 63) <= n < 1 << 63:
+        raise OverflowError("Python int too large to convert to C long")
+    return n
+
+
+def _reverse_degree(degree, deg):
+    """The degree reverse(degree) reverses to, checked as Sage checks it (a
+    nonnegative integer: 2.0 is one, 1/2 is not; at least 2^64 is
+    OverflowError's, as Sage's number fields'), or deg when None."""
+    if degree is None:
+        return deg
+    try:
+        d = int(degree)
+        ok = d == degree and d >= 0
+    except (TypeError, ValueError):
+        ok = False
+    if not ok:
+        raise ValueError("degree argument must be a nonnegative integer, got %s" % (degree,))
+    if d >= 1 << 64:
+        raise OverflowError("Python int too large to convert to C unsigned long")
+    return d
+
+
+def _reversed_coeffs(c, d, zero, what):
+    """The coefficients of x^d c(1/x) (c those of a polynomial, constant
+    first; the terms above x^d dropped), trailing zeros removed; the list
+    admitted by the memory guard first."""
+    if d < 0:
+        return []
+    _coeffs_admit(d + 1, what)
+    out = [zero] * (d + 1 - len(c)) + c[d::-1]
+    while out and not out[-1]:
+        out.pop()
+    return out
+
+
+def _shifted_coeffs(c, n, zero, what):
+    """The coefficients of x^n c (n < 0: the terms below x^-n dropped); the
+    list admitted by the memory guard first."""
+    if n <= 0:
+        return c[-n:] if -n < len(c) else []
+    if not c:
+        return []
+    _coeffs_admit(len(c) + n, what)
+    return [zero] * n + c
+
+
+def _field_resultant(a, b, zero, one):
+    """The resultant of two polynomials over a field (0 when one is 0), by
+    the Euclidean algorithm: res(a, b) = (-1)^(m n) lc(b)^(m - k) res(b, r)
+    for r = a mod b of degree k, and res(a, c) = c^m for a constant c."""
+    if not a or not b:
+        return zero
+    res = one
+    while b.degree() > 0:
+        r = a % b
+        if not r:
+            return zero
+        m, n, k = a.degree(), b.degree(), r.degree()
+        if m * n % 2:
+            res = -res
+        res = res * b.leading_coefficient() ** (m - k)
+        a, b = b, r
+    return res * b.leading_coefficient() ** a.degree()
+
+
 def _check_ring_names(names):
     """Sage's refusals of a ring's variable names: none, one with a character
     other than a letter, a digit or _ (a{b, x.y, 'x '), or one that does not
@@ -1378,6 +1461,79 @@ class Polynomial:
         lc = _F(self.leading_coefficient())
         return Polynomial(self._qq_ring() if lc not in (1,) else self._ring, [_F(a) / lc for a in self._c])
 
+    def _raw(self, c):
+        # (a polynomial of this ring from coefficients already normal and
+        # trimmed: a shift's million zeros are not renormalized one by one)
+        p = Polynomial.__new__(Polynomial)
+        p._ring, p._c = self._ring, c
+        return p
+
+    def reverse(self, degree=None):
+        """x^d self(1/x) for d the degree (or the given one; the terms above
+        x^d dropped).
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: f = 2 + 4*x + 6*x^2
+            sage: f.reverse(), f.reverse(4), f.reverse(1), (x^3).reverse()
+            (2*x^2 + 4*x + 6, 2*x^4 + 4*x^3 + 6*x^2, 2*x + 4, 1)
+            sage: f.reverse(-1)
+            Traceback (most recent call last):
+            ...
+            ValueError: degree argument must be a nonnegative integer, got -1
+            sage: try:
+            ....:     f.reverse(10^12)
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__, e.allowance_for)
+            SagebrushMemoryError one polynomial
+        """
+        if self._ring._base is QQ and degree is not None:
+            # (QQ's: degree as a C int, reverse(1/2) is reverse(0); -1
+            # reverses no terms, less is refused as an unsigned long)
+            degree = int(degree)
+            if degree < -1:
+                raise OverflowError("can't convert negative value to unsigned long")
+            if degree == -1:
+                return self._raw([])
+        d = _reverse_degree(degree, self.degree())
+        return self._raw(_reversed_coeffs(self._c, d, 0, "The reverse of degree %d of a polynomial" % d))
+
+    def truncate(self, n):
+        """The terms of degree less than n.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]
+            sage: f = 2 + 4*x + 6*x^2
+            sage: f.truncate(2), f.truncate(0), f.truncate(-1), f.truncate(9)
+            (4*x + 2, 0, 0, 6*x^2 + 4*x + 2)
+        """
+        n = _c_long(n)
+        return self._raw(self._c[:n] if n > 0 else [])
+
+    def shift(self, n):
+        """self x^n (n < 0: the terms of degree at least -n, divided by
+        x^-n).
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: f = 2 + 4*x + 6*x^2
+            sage: f.shift(2), f.shift(-1), f.shift(-5)
+            (6*x^4 + 4*x^3 + 2*x^2, 6*x + 4, 0)
+            sage: try:
+            ....:     f.shift(10^12)
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__, e.allowance_for)
+            SagebrushMemoryError one polynomial
+        """
+        if isinstance(n, _F) and n.denominator != 1:
+            # (Sage's, from its coefficient list times the rational)
+            raise TypeError("unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'")
+        n = int(n)
+        return self._raw(_shifted_coeffs(self._c, n, 0, "%s^%d times a polynomial of degree %d" % (self._ring._name, n, self.degree())))
+
     def content(self):
         """The gcd of the coefficients (over ZZ), as Sage's content().
 
@@ -1432,6 +1588,61 @@ class Polynomial:
             return Polynomial(self._ring, g)
         return Polynomial(self._qq_ring(), g).monic()
 
+    def xgcd(self, other):
+        """(g, s, t) with g = s self + t other, as Sage's: over QQ g is the
+        monic gcd (0 for two zeros, with s = t = 0).  Over ZZ, for coprime
+        polynomials g is their resultant; otherwise the QQ answer times the
+        least common denominator of its coefficients; with a zero operand the
+        other one as it is; for two constants the integers' xgcd.
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: (2 + 4*x + 6*x^2).xgcd(x + 1), (x^2 - 1).xgcd(x^2 + 2*x + 1)
+            ((4, 1, -6*x + 2), (2*x + 2, -1, 1))
+            sage: S.<y> = QQ[]
+            sage: (2 + 4*y + 6*y^2).xgcd(y + 1), (2 + 4*y + 6*y^2).xgcd(S(0)), S(0).xgcd(S(0))
+            ((1, 1/4, -3/2*y + 1/2), (y^2 + 2/3*y + 1/3, 1/6, 0), (0, 0, 0))
+            sage: R(0).xgcd(R(0)), R(6).xgcd(R(-4)), parent(R(0).xgcd(x)[1])
+            ((0, 0, 1), (2, 1, 1), Integer Ring)
+        """
+        o = self._coerce(other)
+        if o is None:
+            raise TypeError("xgcd of %r and %r" % (self, other))
+        over_zz = self._ring._base is ZZ and o._ring._base is ZZ
+        R = self._ring if over_zz else self._qq_ring()
+        if over_zz and (not self._c or not o._c):
+            # (Sage's: the cofactors are integers here, not polynomials)
+            I = _sa().Integer
+            return (self, I(1), I(0)) if self._c else (o, I(0), I(1))
+        if not self._c and not o._c:
+            return R(0), R(0), R(0)
+        if over_zz and len(self._c) == 1 and len(o._c) == 1:
+            # (Sage's: the integers' xgcd, three integers)
+            return _sa().Integer(self._c[0]).xgcd(o._c[0])
+        # the extended Euclidean algorithm over QQ, made monic
+        Q = self._qq_ring()
+        r0, r1 = Polynomial(Q, self._c), Polynomial(Q, o._c)
+        s0, s1, t0, t1 = Q(1), Q(0), Q(0), Q(1)
+        while r1._c:
+            q, r = r0.quo_rem(r1)
+            r0, r1 = r1, r
+            s0, s1 = s1, s0 - q * s1
+            t0, t1 = t1, t0 - q * t1
+        u = 1 / _F(r0._c[-1])
+        g, s, t = r0 * u, s0 * u, t0 * u
+        if not over_zz:
+            return g, s, t
+        if g.degree() == 0:
+            # coprime: the Bezout relation of the resultant
+            k = self.resultant(o)
+            return R(k), R([int(_F(c) * k) for c in s._c]), R([int(_F(c) * k) for c in t._c])
+        from math import lcm
+        L = 1
+        for c in g._c + s._c + t._c:
+            L = lcm(L, _F(c).denominator)
+        return tuple(R([int(_F(c) * L) for c in p._c]) for p in (g, s, t))
+
     def lcm(self, other):
         """The least common multiple.
 
@@ -1451,20 +1662,26 @@ class Polynomial:
             sage: R.<x> = ZZ[]
             sage: (x^2 - 2).resultant(x^2 - 3)
             1
+            sage: (2 + 4*x + 6*x^2).resultant(2), R(0).resultant(x)
+            (4, 0)
         """
-        a, b = self.change_ring(QQ), other.change_ring(QQ)
-        if not a or not b:
-            return 0
-        res = _F(1)
-        while b.degree() > 0:
+        o = self._coerce(other)
+        if o is None:
+            raise TypeError("resultant of %r and %r" % (self, other))
+        a, b = self.change_ring(QQ), o.change_ring(QQ)
+        res = _F(1) if a and b else _F(0)
+        while res and b.degree() > 0:
             r = a.quo_rem(b)[1]
             if not r:
-                return 0
+                res = _F(0)
+                break
             m, n, k = a.degree(), b.degree(), r.degree()
             res *= (-1) ** (m * n) * _F(b.leading_coefficient()) ** (m - k)
             a, b = b, r
-        res *= _F(b.leading_coefficient()) ** a.degree() if b else 0
-        return _norm(res)
+        if res and b.degree() == 0:
+            res *= _F(b.leading_coefficient()) ** a.degree()
+        # (in QQ when either polynomial is over QQ, as Sage's)
+        return _norm(res) if self._ring._base is ZZ and o._ring._base is ZZ else _qq_coeff(_norm(res))
 
     def discriminant(self):
         """The discriminant.
@@ -1474,12 +1691,15 @@ class Polynomial:
             sage: R.<x> = ZZ[]
             sage: (x^2 + x + 1).discriminant(), (x^3 - 2).discriminant()
             (-3, -108)
+            sage: R(0).discriminant(), R(3).discriminant()
+            (0, 0)
         """
         n = self.degree()
         if n < 1:
-            raise ValueError("discriminant of a constant")
+            # (a constant's, zero's included: 0 in the base ring, as Sage's)
+            return self._out(0)
         r = _F(self.resultant(self.derivative())) / _F(self.leading_coefficient())
-        return _norm((-1) ** (n * (n - 1) // 2) * r)
+        return self._out(_norm((-1) ** (n * (n - 1) // 2) * r))
 
     # ---- factoring
     def factor(self):
@@ -1532,7 +1752,12 @@ class Polynomial:
             sage: R.<x> = QQ[]
             sage: (x^2 + 1).is_irreducible(), (x^2 - 1).is_irreducible()
             (True, False)
+            sage: R(0).is_irreducible(), R(3).is_irreducible(), ZZ['x'](3).is_irreducible()
+            (False, False, True)
         """
+        if not self._c:
+            # (zero is not irreducible, as Sage's: not refused as factor(0) is)
+            return False
         f = self.factor()
         if self._ring._base is QQ:
             return len(f) == 1 and f[0][1] == 1

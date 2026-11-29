@@ -1,0 +1,965 @@
+-- ZZ
+R(-3).is_irreducible() | True | bool
+R(-1).is_irreducible() | False | bool
+R(0).is_irreducible() | False | bool
+R(1).is_irreducible() | False | bool
+R(2).is_irreducible() | True | bool
+R(3).is_irreducible() | True | bool
+R(4).is_irreducible() | False | bool
+f.is_irreducible() | False | bool
+f.reverse() | 2*x^2 + 4*x + 6 | Univariate Polynomial Ring in x over Integer Ring
+f.reverse(0) | 2 | Univariate Polynomial Ring in x over Integer Ring
+f.reverse(1) | 2*x + 4 | Univariate Polynomial Ring in x over Integer Ring
+f.reverse(2) | 2*x^2 + 4*x + 6 | Univariate Polynomial Ring in x over Integer Ring
+f.reverse(3) | 2*x^3 + 4*x^2 + 6*x | Univariate Polynomial Ring in x over Integer Ring
+f.reverse(4) | 2*x^4 + 4*x^3 + 6*x^2 | Univariate Polynomial Ring in x over Integer Ring
+f.reverse(degree=3) | 2*x^3 + 4*x^2 + 6*x | Univariate Polynomial Ring in x over Integer Ring
+f.reverse(Integer(4)) | 2*x^4 + 4*x^3 + 6*x^2 | Univariate Polynomial Ring in x over Integer Ring
+g.reverse(1) | 3*x + 5 | Univariate Polynomial Ring in x over Integer Ring
+g.reverse(2) | 3*x^2 + 5*x + 7 | Univariate Polynomial Ring in x over Integer Ring
+R(0).reverse() | 0 | Univariate Polynomial Ring in x over Integer Ring
+R(0).reverse(3) | 0 | Univariate Polynomial Ring in x over Integer Ring
+R(5).reverse() | 5 | Univariate Polynomial Ring in x over Integer Ring
+(x^3).reverse() | 1 | Univariate Polynomial Ring in x over Integer Ring
+(x^3+x).reverse() | x^2 + 1 | Univariate Polynomial Ring in x over Integer Ring
+(x^3+x).reverse(5) | x^4 + x^2 | Univariate Polynomial Ring in x over Integer Ring
+g.reverse(-1) | ValueError | degree argument must be a nonnegative integer, got -1
+g.reverse(-2) | ValueError | degree argument must be a nonnegative integer, got -2
+g.reverse(-5) | ValueError | degree argument must be a nonnegative integer, got -5
+f.reverse(1/2) | ValueError | degree argument must be a nonnegative integer, got 1/2
+f.reverse(10^6).degree() | 1000000 | Integer Ring
+g.truncate(-5) | 0 | Univariate Polynomial Ring in x over Integer Ring
+g.truncate(-4) | 0 | Univariate Polynomial Ring in x over Integer Ring
+g.truncate(-3) | 0 | Univariate Polynomial Ring in x over Integer Ring
+g.truncate(-2) | 0 | Univariate Polynomial Ring in x over Integer Ring
+g.truncate(-1) | 0 | Univariate Polynomial Ring in x over Integer Ring
+g.truncate(0) | 0 | Univariate Polynomial Ring in x over Integer Ring
+g.truncate(1) | 3 | Univariate Polynomial Ring in x over Integer Ring
+g.truncate(2) | 5*x + 3 | Univariate Polynomial Ring in x over Integer Ring
+g.truncate(3) | 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Integer Ring
+g.truncate(9) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Integer Ring
+g.truncate(1000000000000) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Integer Ring
+g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Integer Ring
+f.truncate(Integer(2)) | 4*x + 2 | Univariate Polynomial Ring in x over Integer Ring
+f.truncate(2^63) | OverflowError | Python int too large to convert to C long
+f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
+R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Integer Ring
+f.shift(-5) | 0 | Univariate Polynomial Ring in x over Integer Ring
+f.shift(-3) | 0 | Univariate Polynomial Ring in x over Integer Ring
+f.shift(-2) | 6 | Univariate Polynomial Ring in x over Integer Ring
+f.shift(-1) | 6*x + 4 | Univariate Polynomial Ring in x over Integer Ring
+f.shift(0) | 6*x^2 + 4*x + 2 | Univariate Polynomial Ring in x over Integer Ring
+f.shift(1) | 6*x^3 + 4*x^2 + 2*x | Univariate Polynomial Ring in x over Integer Ring
+f.shift(2) | 6*x^4 + 4*x^3 + 2*x^2 | Univariate Polynomial Ring in x over Integer Ring
+f.shift(5) | 6*x^7 + 4*x^6 + 2*x^5 | Univariate Polynomial Ring in x over Integer Ring
+f.shift(Integer(2)) | 6*x^4 + 4*x^3 + 2*x^2 | Univariate Polynomial Ring in x over Integer Ring
+R(0).shift(3) | 0 | Univariate Polynomial Ring in x over Integer Ring
+R(0).shift(-3) | 0 | Univariate Polynomial Ring in x over Integer Ring
+f.shift(10^6).degree() | 1000002 | Integer Ring
+f.shift(10^6).shift(-10^6) == f | True | bool
+f.shift(-10^12) | 0 | Univariate Polynomial Ring in x over Integer Ring
+f.resultant(x+1) | 4 | Integer Ring
+(x+1).resultant(f) | 4 | Integer Ring
+f.resultant(g) | 128 | Integer Ring
+g.resultant(f) | 128 | Integer Ring
+(x^2+1).resultant(x^3+x+1) | 1 | Integer Ring
+(x^3+2*x+3).resultant(3*x^2+x+1) | 240 | Integer Ring
+(x^2-1).resultant(x+1) | 0 | Integer Ring
+(x^4+x+2).resultant(x^2+3) | 124 | Integer Ring
+R(2).resultant(R(3)) | 1 | Integer Ring
+R(2).resultant(f) | 4 | Integer Ring
+f.resultant(R(2)) | 4 | Integer Ring
+f.resultant(2) | 4 | Integer Ring
+R(0).resultant(f) | 0 | Integer Ring
+f.resultant(R(0)) | 0 | Integer Ring
+R(0).resultant(R(0)) | 0 | Integer Ring
+(f).discriminant() | -32 | Integer Ring
+(g).discriminant() | -1744 | Integer Ring
+(x+1).discriminant() | 1 | Integer Ring
+(2*x+1).discriminant() | 1 | Integer Ring
+(2*x^2+1).discriminant() | -8 | Integer Ring
+(x^2+x+1).discriminant() | -3 | Integer Ring
+((x+1)^2).discriminant() | 0 | Integer Ring
+(x^3+x+1).discriminant() | -31 | Integer Ring
+(3*x^3+x+1).discriminant() | -255 | Integer Ring
+(x^5+x+1).discriminant() | 3381 | Integer Ring
+(x^6+x^5+2).discriminant() | -1442992 | Integer Ring
+(x^4+2*x^3+3).discriminant() | 3024 | Integer Ring
+R(0).discriminant() | 0 | Integer Ring
+R(1).discriminant() | 0 | Integer Ring
+R(2).discriminant() | 0 | Integer Ring
+R(3).discriminant() | 0 | Integer Ring
+R(-1).discriminant() | 0 | Integer Ring
+(x).integral() | 1/2*x^2 | Univariate Polynomial Ring in x over Rational Field
+(x^2).integral() | 1/3*x^3 | Univariate Polynomial Ring in x over Rational Field
+(x^4).integral() | 1/5*x^5 | Univariate Polynomial Ring in x over Rational Field
+(x^5).integral() | 1/6*x^6 | Univariate Polynomial Ring in x over Rational Field
+(x^6).integral() | 1/7*x^7 | Univariate Polynomial Ring in x over Rational Field
+(x^6+x^5).integral() | 1/7*x^7 + 1/6*x^6 | Univariate Polynomial Ring in x over Rational Field
+(x^9+x).integral() | 1/10*x^10 + 1/2*x^2 | Univariate Polynomial Ring in x over Rational Field
+(5*x^4).integral() | x^5 | Univariate Polynomial Ring in x over Rational Field
+(f).integral() | 2*x^3 + 2*x^2 + 2*x | Univariate Polynomial Ring in x over Rational Field
+(g).integral() | 1/4*x^4 + 7/3*x^3 + 5/2*x^2 + 3*x | Univariate Polynomial Ring in x over Rational Field
+(R(3)).integral() | 3*x | Univariate Polynomial Ring in x over Rational Field
+(R(0)).integral() | 0 | Univariate Polynomial Ring in x over Rational Field
+f.xgcd(x+1) | (4, 1, -6*x + 2) | tuple, all in R: True
+(x+1).xgcd(f) | (4, -6*x + 2, 1) | tuple, all in R: True
+f.xgcd(g) | (128, 16*x^2 + 80*x - 128, -96*x + 128) | tuple, all in R: True
+(x^2-1).xgcd(x^2+2*x+1) | (2*x + 2, -1, 1) | tuple, all in R: True
+(x^2-1).xgcd(2*x^2+4*x+2) | (4*x + 4, -2, 1) | tuple, all in R: True
+(2*x+1).xgcd(4*x+2) | (4*x + 2, 0, 1) | tuple, all in R: True
+f.xgcd(2) | (4, 0, 2) | tuple, all in R: True
+R(0).xgcd(R(0)) | (0, 0, 1) | tuple, all in R: False
+R(0).xgcd(f) | (6*x^2 + 4*x + 2, 0, 1) | tuple, all in R: False
+f.xgcd(R(0)) | (6*x^2 + 4*x + 2, 1, 0) | tuple, all in R: False
+(2*x+1).xgcd(R(0)) | (2*x + 1, 1, 0) | tuple, all in R: False
+R(0).xgcd(2*x+1) | (2*x + 1, 0, 1) | tuple, all in R: False
+R(2).xgcd(R(0)) | (2, 1, 0) | tuple, all in R: False
+R(0).xgcd(R(2)) | (2, 0, 1) | tuple, all in R: False
+R(2).xgcd(R(3)) | (1, -1, 1) | tuple, all in R: False
+-- QQ
+R(-3).is_irreducible() | False | bool
+R(-1).is_irreducible() | False | bool
+R(0).is_irreducible() | False | bool
+R(1).is_irreducible() | False | bool
+R(2).is_irreducible() | False | bool
+R(3).is_irreducible() | False | bool
+R(4).is_irreducible() | False | bool
+f.is_irreducible() | True | bool
+f.reverse() | 2*x^2 + 4*x + 6 | Univariate Polynomial Ring in x over Rational Field
+f.reverse(0) | 2 | Univariate Polynomial Ring in x over Rational Field
+f.reverse(1) | 2*x + 4 | Univariate Polynomial Ring in x over Rational Field
+f.reverse(2) | 2*x^2 + 4*x + 6 | Univariate Polynomial Ring in x over Rational Field
+f.reverse(3) | 2*x^3 + 4*x^2 + 6*x | Univariate Polynomial Ring in x over Rational Field
+f.reverse(4) | 2*x^4 + 4*x^3 + 6*x^2 | Univariate Polynomial Ring in x over Rational Field
+f.reverse(degree=3) | 2*x^3 + 4*x^2 + 6*x | Univariate Polynomial Ring in x over Rational Field
+f.reverse(Integer(4)) | 2*x^4 + 4*x^3 + 6*x^2 | Univariate Polynomial Ring in x over Rational Field
+g.reverse(1) | 3*x + 5 | Univariate Polynomial Ring in x over Rational Field
+g.reverse(2) | 3*x^2 + 5*x + 7 | Univariate Polynomial Ring in x over Rational Field
+R(0).reverse() | 0 | Univariate Polynomial Ring in x over Rational Field
+R(0).reverse(3) | 0 | Univariate Polynomial Ring in x over Rational Field
+R(5).reverse() | 5 | Univariate Polynomial Ring in x over Rational Field
+(x^3).reverse() | 1 | Univariate Polynomial Ring in x over Rational Field
+(x^3+x).reverse() | x^2 + 1 | Univariate Polynomial Ring in x over Rational Field
+(x^3+x).reverse(5) | x^4 + x^2 | Univariate Polynomial Ring in x over Rational Field
+g.reverse(-1) | 0 | Univariate Polynomial Ring in x over Rational Field
+g.reverse(-2) | OverflowError | can't convert negative value to unsigned long
+g.reverse(-5) | OverflowError | can't convert negative value to unsigned long
+f.reverse(1/2) | 2 | Univariate Polynomial Ring in x over Rational Field
+f.reverse(10^6).degree() | 1000000 | Integer Ring
+g.truncate(-5) | 0 | Univariate Polynomial Ring in x over Rational Field
+g.truncate(-4) | 0 | Univariate Polynomial Ring in x over Rational Field
+g.truncate(-3) | 0 | Univariate Polynomial Ring in x over Rational Field
+g.truncate(-2) | 0 | Univariate Polynomial Ring in x over Rational Field
+g.truncate(-1) | 0 | Univariate Polynomial Ring in x over Rational Field
+g.truncate(0) | 0 | Univariate Polynomial Ring in x over Rational Field
+g.truncate(1) | 3 | Univariate Polynomial Ring in x over Rational Field
+g.truncate(2) | 5*x + 3 | Univariate Polynomial Ring in x over Rational Field
+g.truncate(3) | 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Rational Field
+g.truncate(9) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Rational Field
+g.truncate(1000000000000) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Rational Field
+g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Rational Field
+f.truncate(Integer(2)) | 4*x + 2 | Univariate Polynomial Ring in x over Rational Field
+f.truncate(2^63) | OverflowError | Python int too large to convert to C long
+f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
+R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Rational Field
+f.shift(-5) | 0 | Univariate Polynomial Ring in x over Rational Field
+f.shift(-3) | 0 | Univariate Polynomial Ring in x over Rational Field
+f.shift(-2) | 6 | Univariate Polynomial Ring in x over Rational Field
+f.shift(-1) | 6*x + 4 | Univariate Polynomial Ring in x over Rational Field
+f.shift(0) | 6*x^2 + 4*x + 2 | Univariate Polynomial Ring in x over Rational Field
+f.shift(1) | 6*x^3 + 4*x^2 + 2*x | Univariate Polynomial Ring in x over Rational Field
+f.shift(2) | 6*x^4 + 4*x^3 + 2*x^2 | Univariate Polynomial Ring in x over Rational Field
+f.shift(5) | 6*x^7 + 4*x^6 + 2*x^5 | Univariate Polynomial Ring in x over Rational Field
+f.shift(Integer(2)) | 6*x^4 + 4*x^3 + 2*x^2 | Univariate Polynomial Ring in x over Rational Field
+R(0).shift(3) | 0 | Univariate Polynomial Ring in x over Rational Field
+R(0).shift(-3) | 0 | Univariate Polynomial Ring in x over Rational Field
+f.shift(10^6).degree() | 1000002 | Integer Ring
+f.shift(10^6).shift(-10^6) == f | True | bool
+f.shift(-10^12) | 0 | Univariate Polynomial Ring in x over Rational Field
+f.resultant(x+1) | 4 | Rational Field
+(x+1).resultant(f) | 4 | Rational Field
+f.resultant(g) | 128 | Rational Field
+g.resultant(f) | 128 | Rational Field
+(x^2+1).resultant(x^3+x+1) | 1 | Rational Field
+(x^3+2*x+3).resultant(3*x^2+x+1) | 240 | Rational Field
+(x^2-1).resultant(x+1) | 0 | Rational Field
+(x^4+x+2).resultant(x^2+3) | 124 | Rational Field
+R(2).resultant(R(3)) | 1 | Rational Field
+R(2).resultant(f) | 4 | Rational Field
+f.resultant(R(2)) | 4 | Rational Field
+f.resultant(2) | 4 | Rational Field
+R(0).resultant(f) | 0 | Rational Field
+f.resultant(R(0)) | 0 | Rational Field
+R(0).resultant(R(0)) | 0 | Rational Field
+(f).discriminant() | -32 | Rational Field
+(g).discriminant() | -1744 | Rational Field
+(x+1).discriminant() | 1 | Rational Field
+(2*x+1).discriminant() | 1 | Rational Field
+(2*x^2+1).discriminant() | -8 | Rational Field
+(x^2+x+1).discriminant() | -3 | Rational Field
+((x+1)^2).discriminant() | 0 | Rational Field
+(x^3+x+1).discriminant() | -31 | Rational Field
+(3*x^3+x+1).discriminant() | -255 | Rational Field
+(x^5+x+1).discriminant() | 3381 | Rational Field
+(x^6+x^5+2).discriminant() | -1442992 | Rational Field
+(x^4+2*x^3+3).discriminant() | 3024 | Rational Field
+R(0).discriminant() | 0 | Rational Field
+R(1).discriminant() | 0 | Rational Field
+R(2).discriminant() | 0 | Rational Field
+R(3).discriminant() | 0 | Rational Field
+R(-1).discriminant() | 0 | Rational Field
+(x).integral() | 1/2*x^2 | Univariate Polynomial Ring in x over Rational Field
+(x^2).integral() | 1/3*x^3 | Univariate Polynomial Ring in x over Rational Field
+(x^4).integral() | 1/5*x^5 | Univariate Polynomial Ring in x over Rational Field
+(x^5).integral() | 1/6*x^6 | Univariate Polynomial Ring in x over Rational Field
+(x^6).integral() | 1/7*x^7 | Univariate Polynomial Ring in x over Rational Field
+(x^6+x^5).integral() | 1/7*x^7 + 1/6*x^6 | Univariate Polynomial Ring in x over Rational Field
+(x^9+x).integral() | 1/10*x^10 + 1/2*x^2 | Univariate Polynomial Ring in x over Rational Field
+(5*x^4).integral() | x^5 | Univariate Polynomial Ring in x over Rational Field
+(f).integral() | 2*x^3 + 2*x^2 + 2*x | Univariate Polynomial Ring in x over Rational Field
+(g).integral() | 1/4*x^4 + 7/3*x^3 + 5/2*x^2 + 3*x | Univariate Polynomial Ring in x over Rational Field
+(R(3)).integral() | 3*x | Univariate Polynomial Ring in x over Rational Field
+(R(0)).integral() | 0 | Univariate Polynomial Ring in x over Rational Field
+f.xgcd(x+1) | (1, 1/4, -3/2*x + 1/2) | tuple, all in R: True
+(x+1).xgcd(f) | (1, -3/2*x + 1/2, 1/4) | tuple, all in R: True
+f.xgcd(g) | (1, 1/8*x^2 + 5/8*x - 1, -3/4*x + 1) | tuple, all in R: True
+(x^2-1).xgcd(x^2+2*x+1) | (x + 1, -1/2, 1/2) | tuple, all in R: True
+(x^2-1).xgcd(2*x^2+4*x+2) | (x + 1, -1/2, 1/4) | tuple, all in R: True
+(2*x+1).xgcd(4*x+2) | (x + 1/2, 0, 1/4) | tuple, all in R: True
+f.xgcd(2) | (1, 0, 1/2) | tuple, all in R: True
+R(0).xgcd(R(0)) | (0, 0, 0) | tuple, all in R: True
+R(0).xgcd(f) | (x^2 + 2/3*x + 1/3, 0, 1/6) | tuple, all in R: True
+f.xgcd(R(0)) | (x^2 + 2/3*x + 1/3, 1/6, 0) | tuple, all in R: True
+(2*x+1).xgcd(R(0)) | (x + 1/2, 1/2, 0) | tuple, all in R: True
+R(0).xgcd(2*x+1) | (x + 1/2, 0, 1/2) | tuple, all in R: True
+R(2).xgcd(R(0)) | (1, 1/2, 0) | tuple, all in R: True
+R(0).xgcd(R(2)) | (1, 0, 1/2) | tuple, all in R: True
+R(2).xgcd(R(3)) | (1, 0, 1/3) | tuple, all in R: True
+-- GF(5)
+R(-3).is_irreducible() | False | bool
+R(-1).is_irreducible() | False | bool
+R(0).is_irreducible() | False | bool
+R(1).is_irreducible() | False | bool
+R(2).is_irreducible() | False | bool
+R(3).is_irreducible() | False | bool
+R(4).is_irreducible() | False | bool
+f.is_irreducible() | True | bool
+f.reverse() | 2*x^2 + 4*x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.reverse(0) | 2 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.reverse(1) | 2*x + 4 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.reverse(2) | 2*x^2 + 4*x + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.reverse(3) | 2*x^3 + 4*x^2 + x | Univariate Polynomial Ring in x over Finite Field of size 5
+f.reverse(4) | 2*x^4 + 4*x^3 + x^2 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.reverse(degree=3) | 2*x^3 + 4*x^2 + x | Univariate Polynomial Ring in x over Finite Field of size 5
+f.reverse(Integer(4)) | 2*x^4 + 4*x^3 + x^2 | Univariate Polynomial Ring in x over Finite Field of size 5
+g.reverse(1) | 3*x | Univariate Polynomial Ring in x over Finite Field of size 5
+g.reverse(2) | 3*x^2 + 2 | Univariate Polynomial Ring in x over Finite Field of size 5
+R(0).reverse() | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+R(0).reverse(3) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+R(5).reverse() | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+(x^3).reverse() | 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+(x^3+x).reverse() | x^2 + 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+(x^3+x).reverse(5) | x^4 + x^2 | Univariate Polynomial Ring in x over Finite Field of size 5
+g.reverse(-1) | ValueError | degree argument must be a nonnegative integer, got -1
+g.reverse(-2) | ValueError | degree argument must be a nonnegative integer, got -2
+g.reverse(-5) | ValueError | degree argument must be a nonnegative integer, got -5
+f.reverse(1/2) | ValueError | degree argument must be a nonnegative integer, got 1/2
+f.reverse(10^6).degree() | 1000000 | Integer Ring
+g.truncate(-5) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+g.truncate(-4) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+g.truncate(-3) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+g.truncate(-2) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+g.truncate(-1) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+g.truncate(0) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+g.truncate(1) | 3 | Univariate Polynomial Ring in x over Finite Field of size 5
+g.truncate(2) | 3 | Univariate Polynomial Ring in x over Finite Field of size 5
+g.truncate(3) | 2*x^2 + 3 | Univariate Polynomial Ring in x over Finite Field of size 5
+g.truncate(9) | x^3 + 2*x^2 + 3 | Univariate Polynomial Ring in x over Finite Field of size 5
+g.truncate(1000000000000) | x^3 + 2*x^2 + 3 | Univariate Polynomial Ring in x over Finite Field of size 5
+g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.truncate(Integer(2)) | 4*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.truncate(2^63) | OverflowError | Python int too large to convert to C long
+f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
+R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.shift(-5) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.shift(-3) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.shift(-2) | 1 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.shift(-1) | x + 4 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.shift(0) | x^2 + 4*x + 2 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.shift(1) | x^3 + 4*x^2 + 2*x | Univariate Polynomial Ring in x over Finite Field of size 5
+f.shift(2) | x^4 + 4*x^3 + 2*x^2 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.shift(5) | x^7 + 4*x^6 + 2*x^5 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.shift(Integer(2)) | x^4 + 4*x^3 + 2*x^2 | Univariate Polynomial Ring in x over Finite Field of size 5
+R(0).shift(3) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+R(0).shift(-3) | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.shift(10^6).degree() | 1000002 | Integer Ring
+f.shift(10^6).shift(-10^6) == f | True | bool
+f.shift(10^12) | OverflowError | value too large to convert to int
+f.shift(-10^12) | OverflowError | value too large to convert to int
+f.shift(2^31) | OverflowError | value too large to convert to int
+f.resultant(x+1) | 4 | Finite Field of size 5
+(x+1).resultant(f) | 4 | Finite Field of size 5
+f.resultant(g) | 3 | Finite Field of size 5
+g.resultant(f) | 3 | Finite Field of size 5
+(x^2+1).resultant(x^3+x+1) | 1 | Finite Field of size 5
+(x^3+2*x+3).resultant(3*x^2+x+1) | 0 | Finite Field of size 5
+(x^2-1).resultant(x+1) | 0 | Finite Field of size 5
+(x^4+x+2).resultant(x^2+3) | 4 | Finite Field of size 5
+R(2).resultant(R(3)) | 1 | Finite Field of size 5
+R(2).resultant(f) | 4 | Finite Field of size 5
+f.resultant(R(2)) | 4 | Finite Field of size 5
+f.resultant(2) | 4 | Finite Field of size 5
+R(0).resultant(f) | 0 | Finite Field of size 5
+f.resultant(R(0)) | 0 | Finite Field of size 5
+R(0).resultant(R(0)) | 0 | Finite Field of size 5
+(f).discriminant() | 3 | Finite Field of size 5
+(g).discriminant() | 1 | Finite Field of size 5
+(x+1).discriminant() | 1 | Finite Field of size 5
+(2*x+1).discriminant() | 1 | Finite Field of size 5
+(2*x^2+1).discriminant() | 2 | Finite Field of size 5
+(x^2+x+1).discriminant() | 2 | Finite Field of size 5
+((x+1)^2).discriminant() | 0 | Finite Field of size 5
+(x^3+x+1).discriminant() | 4 | Finite Field of size 5
+(3*x^3+x+1).discriminant() | 0 | Finite Field of size 5
+(x^5+x+1).discriminant() | 1 | Finite Field of size 5
+(x^6+x^5+2).discriminant() | 3 | Finite Field of size 5
+(x^4+2*x^3+3).discriminant() | 4 | Finite Field of size 5
+R(0).discriminant() | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+R(1).discriminant() | 0 | Finite Field of size 5
+R(2).discriminant() | 0 | Finite Field of size 5
+R(3).discriminant() | 0 | Finite Field of size 5
+R(-1).discriminant() | 0 | Finite Field of size 5
+(x).integral() | 3*x^2 | Univariate Polynomial Ring in x over Finite Field of size 5
+(x^2).integral() | 2*x^3 | Univariate Polynomial Ring in x over Finite Field of size 5
+(x^4).integral() | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+(x^5).integral() | x^6 | Univariate Polynomial Ring in x over Finite Field of size 5
+(x^6).integral() | 3*x^7 | Univariate Polynomial Ring in x over Finite Field of size 5
+(x^6+x^5).integral() | 3*x^7 + x^6 | Univariate Polynomial Ring in x over Finite Field of size 5
+(x^9+x).integral() | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+(5*x^4).integral() | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+(f).integral() | 2*x^3 + 2*x^2 + 2*x | Univariate Polynomial Ring in x over Finite Field of size 5
+(g).integral() | 4*x^4 + 4*x^3 + 3*x | Univariate Polynomial Ring in x over Finite Field of size 5
+(R(3)).integral() | 3*x | Univariate Polynomial Ring in x over Finite Field of size 5
+(R(0)).integral() | 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+f.xgcd(x+1) | (1, 4, x + 3) | tuple, all in R: True
+(x+1).xgcd(f) | (1, x + 3, 4) | tuple, all in R: True
+f.xgcd(g) | (1, 2*x^2 + 4, 3*x + 1) | tuple, all in R: True
+(x^2-1).xgcd(x^2+2*x+1) | (x + 1, 2, 3) | tuple, all in R: True
+(x^2-1).xgcd(2*x^2+4*x+2) | (x + 1, 2, 4) | tuple, all in R: True
+(2*x+1).xgcd(4*x+2) | (x + 3, 0, 4) | tuple, all in R: True
+f.xgcd(2) | (1, 0, 3) | tuple, all in R: True
+R(0).xgcd(R(0)) | (0, 0, 1) | tuple, all in R: True
+R(0).xgcd(f) | (x^2 + 4*x + 2, 0, 1) | tuple, all in R: True
+f.xgcd(R(0)) | (x^2 + 4*x + 2, 1, 0) | tuple, all in R: True
+(2*x+1).xgcd(R(0)) | (2*x + 1, 1, 0) | tuple, all in R: True
+R(0).xgcd(2*x+1) | (2*x + 1, 0, 1) | tuple, all in R: True
+R(2).xgcd(R(0)) | (2, 1, 0) | tuple, all in R: True
+R(0).xgcd(R(2)) | (2, 0, 1) | tuple, all in R: True
+R(2).xgcd(R(3)) | (1, 0, 2) | tuple, all in R: True
+-- GF(9)
+R(-3).is_irreducible() | False | bool
+R(-1).is_irreducible() | False | bool
+R(0).is_irreducible() | False | bool
+R(1).is_irreducible() | False | bool
+R(2).is_irreducible() | False | bool
+R(3).is_irreducible() | False | bool
+R(4).is_irreducible() | False | bool
+f.is_irreducible() | True | bool
+f.reverse() | 2*x + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.reverse(0) | 2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.reverse(1) | 2*x + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.reverse(2) | 2*x^2 + x | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.reverse(3) | 2*x^3 + x^2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.reverse(4) | 2*x^4 + x^3 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.reverse(degree=3) | 2*x^3 + x^2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.reverse(Integer(4)) | 2*x^4 + x^3 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.reverse(1) | 2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.reverse(2) | 2*x + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+R(0).reverse() | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+R(0).reverse(3) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+R(5).reverse() | 2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+(x^3).reverse() | 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+(x^3+x).reverse() | x^2 + 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+(x^3+x).reverse(5) | x^4 + x^2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.reverse(-1) | ValueError | degree argument must be a nonnegative integer, got -1
+g.reverse(-2) | ValueError | degree argument must be a nonnegative integer, got -2
+g.reverse(-5) | ValueError | degree argument must be a nonnegative integer, got -5
+f.reverse(1/2) | ValueError | degree argument must be a nonnegative integer, got 1/2
+f.reverse(10^6).degree() | 1000000 | Integer Ring
+g.truncate(-5) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.truncate(-4) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.truncate(-3) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.truncate(-2) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.truncate(-1) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.truncate(0) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.truncate(1) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.truncate(2) | 2*x | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.truncate(3) | x^2 + 2*x | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.truncate(9) | x^3 + x^2 + 2*x | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.truncate(1000000000000) | x^3 + x^2 + 2*x | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.truncate(Integer(2)) | x + 2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.truncate(2^63) | OverflowError | Python int too large to convert to C long
+f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
+R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.shift(-5) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.shift(-3) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.shift(-2) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.shift(-1) | 1 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.shift(0) | x + 2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.shift(1) | x^2 + 2*x | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.shift(2) | x^3 + 2*x^2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.shift(5) | x^6 + 2*x^5 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.shift(Integer(2)) | x^3 + 2*x^2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+R(0).shift(3) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+R(0).shift(-3) | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.shift(10^6).degree() | 1000001 | Integer Ring
+f.shift(10^6).shift(-10^6) == f | True | bool
+f.shift(10^12) | OverflowError | value too large to convert to int
+f.shift(-10^12) | OverflowError | value too large to convert to int
+f.shift(2^31) | OverflowError | value too large to convert to int
+f.resultant(x+1) | 2 | Finite Field in c of size 3^2
+(x+1).resultant(f) | 1 | Finite Field in c of size 3^2
+f.resultant(g) | 1 | Finite Field in c of size 3^2
+g.resultant(f) | 2 | Finite Field in c of size 3^2
+(x^2+1).resultant(x^3+x+1) | 1 | Finite Field in c of size 3^2
+(x^3+2*x+3).resultant(3*x^2+x+1) | 0 | Finite Field in c of size 3^2
+(x^2-1).resultant(x+1) | 0 | Finite Field in c of size 3^2
+(x^4+x+2).resultant(x^2+3) | 1 | Finite Field in c of size 3^2
+R(2).resultant(R(3)) | 0 | Finite Field in c of size 3^2
+R(2).resultant(f) | 2 | Finite Field in c of size 3^2
+f.resultant(R(2)) | 2 | Finite Field in c of size 3^2
+f.resultant(2) | 2 | Finite Field in c of size 3^2
+R(0).resultant(f) | 0 | Finite Field in c of size 3^2
+f.resultant(R(0)) | 0 | Finite Field in c of size 3^2
+R(0).resultant(R(0)) | 0 | Finite Field in c of size 3^2
+(f).discriminant() | 1 | Finite Field in c of size 3^2
+(g).discriminant() | 2 | Finite Field in c of size 3^2
+(x+1).discriminant() | 1 | Finite Field in c of size 3^2
+(2*x+1).discriminant() | 1 | Finite Field in c of size 3^2
+(2*x^2+1).discriminant() | 1 | Finite Field in c of size 3^2
+(x^2+x+1).discriminant() | 0 | Finite Field in c of size 3^2
+((x+1)^2).discriminant() | 0 | Finite Field in c of size 3^2
+(x^3+x+1).discriminant() | 2 | Finite Field in c of size 3^2
+(3*x^3+x+1).discriminant() | 1 | Finite Field in c of size 3^2
+(x^5+x+1).discriminant() | 0 | Finite Field in c of size 3^2
+(x^6+x^5+2).discriminant() | 2 | Finite Field in c of size 3^2
+(x^4+2*x^3+3).discriminant() | 0 | Finite Field in c of size 3^2
+R(0).discriminant() | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+R(1).discriminant() | 0 | Finite Field in c of size 3^2
+R(2).discriminant() | 0 | Finite Field in c of size 3^2
+R(3).discriminant() | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+R(-1).discriminant() | 0 | Finite Field in c of size 3^2
+(x^2-c).discriminant() | c | Finite Field in c of size 3^2
+(c*x^2+x-c).resultant(x-c) | 2*c + 1 | Finite Field in c of size 3^2
+(x^3+c*x+1).discriminant() | c + 2 | Finite Field in c of size 3^2
+(x).integral() | 2*x^2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+(x^2).integral() | ZeroDivisionError | division by zero in finite field
+(x^4).integral() | 2*x^5 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+(x^5).integral() | ZeroDivisionError | division by zero in finite field
+(x^6).integral() | x^7 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+(x^6+x^5).integral() | ZeroDivisionError | division by zero in finite field
+(x^9+x).integral() | x^10 + 2*x^2 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+(5*x^4).integral() | x^5 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+(f).integral() | 2*x^2 + 2*x | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+(g).integral() | ZeroDivisionError | division by zero in finite field
+(R(3)).integral() | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+(R(0)).integral() | 0 | Univariate Polynomial Ring in x over Finite Field in c of size 3^2
+f.xgcd(x+1) | (1, 1, 2) | tuple, all in R: True
+(x+1).xgcd(f) | (1, 2, 1) | tuple, all in R: True
+f.xgcd(g) | (1, 2*x^2 + x + 2, 1) | tuple, all in R: True
+(x^2-1).xgcd(x^2+2*x+1) | (x + 1, 1, 2) | tuple, all in R: True
+(x^2-1).xgcd(2*x^2+4*x+2) | (x + 1, 1, 1) | tuple, all in R: True
+(2*x+1).xgcd(4*x+2) | (x + 2, 0, 1) | tuple, all in R: True
+f.xgcd(2) | (1, 0, 2) | tuple, all in R: True
+R(0).xgcd(R(0)) | (0, 0, 1) | tuple, all in R: True
+R(0).xgcd(f) | (x + 2, 0, 1) | tuple, all in R: True
+f.xgcd(R(0)) | (x + 2, 1, 0) | tuple, all in R: True
+(2*x+1).xgcd(R(0)) | (2*x + 1, 1, 0) | tuple, all in R: True
+R(0).xgcd(2*x+1) | (2*x + 1, 0, 1) | tuple, all in R: True
+R(2).xgcd(R(0)) | (2, 1, 0) | tuple, all in R: True
+R(0).xgcd(R(2)) | (2, 0, 1) | tuple, all in R: True
+R(2).xgcd(R(3)) | (2, 1, 0) | tuple, all in R: True
+-- Z/6
+f.reverse() | 2*x + 4 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.reverse(0) | 2 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.reverse(1) | 2*x + 4 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.reverse(2) | 2*x^2 + 4*x | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.reverse(3) | 2*x^3 + 4*x^2 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.reverse(4) | 2*x^4 + 4*x^3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.reverse(degree=3) | 2*x^3 + 4*x^2 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.reverse(Integer(4)) | 2*x^4 + 4*x^3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.reverse(1) | 3*x + 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.reverse(2) | 3*x^2 + 5*x + 1 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+R(0).reverse() | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+R(0).reverse(3) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+R(5).reverse() | 5 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+(x^3).reverse() | 1 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+(x^3+x).reverse() | x^2 + 1 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+(x^3+x).reverse(5) | x^4 + x^2 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.reverse(-1) | ValueError | degree argument must be a nonnegative integer, got -1
+g.reverse(-2) | ValueError | degree argument must be a nonnegative integer, got -2
+g.reverse(-5) | ValueError | degree argument must be a nonnegative integer, got -5
+f.reverse(1/2) | ValueError | degree argument must be a nonnegative integer, got 1/2
+f.reverse(10^6).degree() | 1000000 | Integer Ring
+g.truncate(-5) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.truncate(-4) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.truncate(-3) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.truncate(-2) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.truncate(-1) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.truncate(0) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.truncate(1) | 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.truncate(2) | 5*x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.truncate(3) | x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.truncate(9) | x^3 + x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.truncate(1000000000000) | x^3 + x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.truncate(Integer(2)) | 4*x + 2 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.truncate(2^63) | OverflowError | Python int too large to convert to C long
+f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
+R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.shift(-5) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.shift(-3) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.shift(-2) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.shift(-1) | 4 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.shift(0) | 4*x + 2 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.shift(1) | 4*x^2 + 2*x | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.shift(2) | 4*x^3 + 2*x^2 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.shift(5) | 4*x^6 + 2*x^5 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.shift(Integer(2)) | 4*x^3 + 2*x^2 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+R(0).shift(3) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+R(0).shift(-3) | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+f.shift(10^6).degree() | 1000001 | Integer Ring
+f.shift(10^6).shift(-10^6) == f | True | bool
+f.shift(10^12) | OverflowError | value too large to convert to int
+f.shift(-10^12) | OverflowError | value too large to convert to int
+f.shift(2^31) | OverflowError | value too large to convert to int
+f.resultant(x+1) | 2 | Ring of integers modulo 6
+(x+1).resultant(f) | 4 | Ring of integers modulo 6
+f.resultant(g) | 4 | Ring of integers modulo 6
+g.resultant(f) | 2 | Ring of integers modulo 6
+(x^2+1).resultant(x^3+x+1) | 1 | Ring of integers modulo 6
+(x^3+2*x+3).resultant(3*x^2+x+1) | 0 | Ring of integers modulo 6
+(x^2-1).resultant(x+1) | 0 | Ring of integers modulo 6
+(x^4+x+2).resultant(x^2+3) | 4 | Ring of integers modulo 6
+R(2).resultant(R(3)) | 1 | Ring of integers modulo 6
+R(2).resultant(f) | 2 | Ring of integers modulo 6
+f.resultant(R(2)) | 2 | Ring of integers modulo 6
+f.resultant(2) | 2 | Ring of integers modulo 6
+R(0).resultant(f) | ValueError | The Sylvester matrix is not defined for zero polynomials
+f.resultant(R(0)) | ValueError | The Sylvester matrix is not defined for zero polynomials
+R(0).resultant(R(0)) | ValueError | The Sylvester matrix is not defined for zero polynomials
+(f).discriminant() | 1 | Ring of integers modulo 6
+(g).discriminant() | 2 | Ring of integers modulo 6
+(x+1).discriminant() | 1 | Ring of integers modulo 6
+(2*x+1).discriminant() | 1 | Ring of integers modulo 6
+(2*x^2+1).discriminant() | 4 | Ring of integers modulo 6
+(x^2+x+1).discriminant() | 3 | Ring of integers modulo 6
+((x+1)^2).discriminant() | 0 | Ring of integers modulo 6
+(x^3+x+1).discriminant() | 5 | Ring of integers modulo 6
+(3*x^3+x+1).discriminant() | 3 | Ring of integers modulo 6
+(x^5+x+1).discriminant() | 3 | Ring of integers modulo 6
+(x^6+x^5+2).discriminant() | 2 | Ring of integers modulo 6
+(x^4+2*x^3+3).discriminant() | 0 | Ring of integers modulo 6
+R(0).discriminant() | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+R(1).discriminant() | ValueError | The Sylvester matrix is not defined for zero polynomials
+R(2).discriminant() | ValueError | The Sylvester matrix is not defined for zero polynomials
+R(3).discriminant() | ValueError | The Sylvester matrix is not defined for zero polynomials
+R(-1).discriminant() | ValueError | The Sylvester matrix is not defined for zero polynomials
+(x).integral() | ZeroDivisionError | inverse of Mod(2, 6) does not exist
+(x^2).integral() | ZeroDivisionError | inverse of Mod(3, 6) does not exist
+(x^4).integral() | 5*x^5 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+(x^5).integral() | ZeroDivisionError | inverse of Mod(0, 6) does not exist
+(x^6).integral() | x^7 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+(x^6+x^5).integral() | ZeroDivisionError | inverse of Mod(0, 6) does not exist
+(x^9+x).integral() | ZeroDivisionError | inverse of Mod(2, 6) does not exist
+(5*x^4).integral() | x^5 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+(f).integral() | ZeroDivisionError | inverse of Mod(2, 6) does not exist
+(g).integral() | ZeroDivisionError | inverse of Mod(2, 6) does not exist
+(R(3)).integral() | 3*x | Univariate Polynomial Ring in x over Ring of integers modulo 6
+(R(0)).integral() | 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+R(0).xgcd(R(0)) | (0, 0, 1) | tuple, all in R: True
+R(0).xgcd(f) | (4*x + 2, 0, 1) | tuple, all in R: True
+f.xgcd(R(0)) | (4*x + 2, 1, 0) | tuple, all in R: True
+(2*x+1).xgcd(R(0)) | (2*x + 1, 1, 0) | tuple, all in R: True
+R(0).xgcd(2*x+1) | (2*x + 1, 0, 1) | tuple, all in R: True
+R(2).xgcd(R(0)) | (2, 1, 0) | tuple, all in R: True
+R(0).xgcd(R(2)) | (2, 0, 1) | tuple, all in R: True
+-- Q(sqrt2)
+R(-3).is_irreducible() | False | bool
+R(-1).is_irreducible() | False | bool
+R(0).is_irreducible() | False | bool
+R(1).is_irreducible() | False | bool
+R(2).is_irreducible() | False | bool
+R(3).is_irreducible() | False | bool
+R(4).is_irreducible() | False | bool
+f.is_irreducible() | True | bool
+f.reverse() | 2*x^2 + 4*x + 6 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.reverse(0) | 2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.reverse(1) | 2*x + 4 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.reverse(2) | 2*x^2 + 4*x + 6 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.reverse(3) | 2*x^3 + 4*x^2 + 6*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.reverse(4) | 2*x^4 + 4*x^3 + 6*x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.reverse(degree=3) | 2*x^3 + 4*x^2 + 6*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.reverse(Integer(4)) | 2*x^4 + 4*x^3 + 6*x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.reverse(1) | 3*x + 5 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.reverse(2) | 3*x^2 + 5*x + 7 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R(0).reverse() | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R(0).reverse(3) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R(5).reverse() | 5 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(x^3).reverse() | 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(x^3+x).reverse() | x^2 + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(x^3+x).reverse(5) | x^4 + x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.reverse(-1) | ValueError | degree argument must be a nonnegative integer, got -1
+g.reverse(-2) | ValueError | degree argument must be a nonnegative integer, got -2
+g.reverse(-5) | ValueError | degree argument must be a nonnegative integer, got -5
+f.reverse(1/2) | ValueError | degree argument must be a nonnegative integer, got 1/2
+f.reverse(10^6).degree() | 1000000 | Integer Ring
+g.truncate(-5) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.truncate(-4) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.truncate(-3) | 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.truncate(-2) | 5*x + 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.truncate(-1) | 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.truncate(0) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.truncate(1) | 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.truncate(2) | 5*x + 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.truncate(3) | 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.truncate(9) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.truncate(1000000000000) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.truncate(Integer(2)) | 4*x + 2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.truncate(2^63) | OverflowError | Python int too large to convert to C long
+f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
+R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.shift(-5) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.shift(-3) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.shift(-2) | 6 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.shift(-1) | 6*x + 4 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.shift(0) | 6*x^2 + 4*x + 2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.shift(1) | 6*x^3 + 4*x^2 + 2*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.shift(2) | 6*x^4 + 4*x^3 + 2*x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.shift(5) | 6*x^7 + 4*x^6 + 2*x^5 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.shift(Integer(2)) | 6*x^4 + 4*x^3 + 2*x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R(0).shift(3) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R(0).shift(-3) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.shift(10^6).degree() | 1000002 | Integer Ring
+f.shift(10^6).shift(-10^6) == f | True | bool
+f.shift(-10^12) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.shift(2^64) | OverflowError | Python int too large to convert to C ssize_t
+f.shift(-2^64) | OverflowError | Python int too large to convert to C ssize_t
+f.reverse(2^64) | OverflowError | Python int too large to convert to C unsigned long
+f.resultant(x+1) | 4 | Number Field in a with defining polynomial t^2 - 2
+(x+1).resultant(f) | 4 | Number Field in a with defining polynomial t^2 - 2
+f.resultant(g) | 128 | Number Field in a with defining polynomial t^2 - 2
+g.resultant(f) | 128 | Number Field in a with defining polynomial t^2 - 2
+(x^2+1).resultant(x^3+x+1) | 1 | Number Field in a with defining polynomial t^2 - 2
+(x^3+2*x+3).resultant(3*x^2+x+1) | 240 | Number Field in a with defining polynomial t^2 - 2
+(x^2-1).resultant(x+1) | 0 | Number Field in a with defining polynomial t^2 - 2
+(x^4+x+2).resultant(x^2+3) | 124 | Number Field in a with defining polynomial t^2 - 2
+R(2).resultant(R(3)) | 1 | Number Field in a with defining polynomial t^2 - 2
+R(2).resultant(f) | 4 | Number Field in a with defining polynomial t^2 - 2
+f.resultant(R(2)) | 4 | Number Field in a with defining polynomial t^2 - 2
+f.resultant(2) | 4 | Number Field in a with defining polynomial t^2 - 2
+R(0).resultant(f) | 0 | Number Field in a with defining polynomial t^2 - 2
+f.resultant(R(0)) | 0 | Number Field in a with defining polynomial t^2 - 2
+R(0).resultant(R(0)) | 0 | Number Field in a with defining polynomial t^2 - 2
+(f).discriminant() | -32 | Number Field in a with defining polynomial t^2 - 2
+(g).discriminant() | -1744 | Number Field in a with defining polynomial t^2 - 2
+(x+1).discriminant() | 1 | Number Field in a with defining polynomial t^2 - 2
+(2*x+1).discriminant() | 1 | Number Field in a with defining polynomial t^2 - 2
+(2*x^2+1).discriminant() | -8 | Number Field in a with defining polynomial t^2 - 2
+(x^2+x+1).discriminant() | -3 | Number Field in a with defining polynomial t^2 - 2
+((x+1)^2).discriminant() | 0 | Number Field in a with defining polynomial t^2 - 2
+(x^3+x+1).discriminant() | -31 | Number Field in a with defining polynomial t^2 - 2
+(3*x^3+x+1).discriminant() | -255 | Number Field in a with defining polynomial t^2 - 2
+(x^5+x+1).discriminant() | 3381 | Number Field in a with defining polynomial t^2 - 2
+(x^6+x^5+2).discriminant() | -1442992 | Number Field in a with defining polynomial t^2 - 2
+(x^4+2*x^3+3).discriminant() | 3024 | Number Field in a with defining polynomial t^2 - 2
+R(0).discriminant() | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+R(1).discriminant() | 0 | Number Field in a with defining polynomial t^2 - 2
+R(2).discriminant() | 0 | Number Field in a with defining polynomial t^2 - 2
+R(3).discriminant() | 0 | Number Field in a with defining polynomial t^2 - 2
+R(-1).discriminant() | 0 | Number Field in a with defining polynomial t^2 - 2
+(x^2-a).discriminant() | 4*a | Number Field in a with defining polynomial t^2 - 2
+(x^3+a*x+1).discriminant() | -8*a - 27 | Number Field in a with defining polynomial t^2 - 2
+(a*x^2+x-a).resultant(x-a) | 2*a | Number Field in a with defining polynomial t^2 - 2
+(x^2-a).resultant(x^2+a*x+1) | 3 | Number Field in a with defining polynomial t^2 - 2
+(x).integral() | 1/2*x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(x^2).integral() | 1/3*x^3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(x^4).integral() | 1/5*x^5 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(x^5).integral() | 1/6*x^6 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(x^6).integral() | 1/7*x^7 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(x^6+x^5).integral() | 1/7*x^7 + 1/6*x^6 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(x^9+x).integral() | 1/10*x^10 + 1/2*x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(5*x^4).integral() | x^5 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(f).integral() | 2*x^3 + 2*x^2 + 2*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(g).integral() | 1/4*x^4 + 7/3*x^3 + 5/2*x^2 + 3*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(R(3)).integral() | 3*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+(R(0)).integral() | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+f.xgcd(x+1) | (1, 1/4, -3/2*x + 1/2) | tuple, all in R: True
+(x+1).xgcd(f) | (1, -3/2*x + 1/2, 1/4) | tuple, all in R: True
+f.xgcd(g) | (1, 1/8*x^2 + 5/8*x - 1, -3/4*x + 1) | tuple, all in R: True
+(x^2-1).xgcd(x^2+2*x+1) | (x + 1, -1/2, 1/2) | tuple, all in R: True
+(x^2-1).xgcd(2*x^2+4*x+2) | (x + 1, -1/2, 1/4) | tuple, all in R: True
+(2*x+1).xgcd(4*x+2) | (x + 1/2, 0, 1/4) | tuple, all in R: True
+f.xgcd(2) | (1, 0, 1/2) | tuple, all in R: True
+R(0).xgcd(R(0)) | (0, 0, 0) | tuple, all in R: True
+R(0).xgcd(f) | (x^2 + 2/3*x + 1/3, 0, 1/6) | tuple, all in R: True
+f.xgcd(R(0)) | (x^2 + 2/3*x + 1/3, 1/6, 0) | tuple, all in R: True
+(2*x+1).xgcd(R(0)) | (x + 1/2, 1/2, 0) | tuple, all in R: True
+R(0).xgcd(2*x+1) | (x + 1/2, 0, 1/2) | tuple, all in R: True
+R(2).xgcd(R(0)) | (1, 1/2, 0) | tuple, all in R: True
+R(0).xgcd(R(2)) | (1, 0, 1/2) | tuple, all in R: True
+R(2).xgcd(R(3)) | (1, 0, 1/3) | tuple, all in R: True
+-- Q(cbrt2)
+R(-3).is_irreducible() | False | bool
+R(-1).is_irreducible() | False | bool
+R(0).is_irreducible() | False | bool
+R(1).is_irreducible() | False | bool
+R(2).is_irreducible() | False | bool
+R(3).is_irreducible() | False | bool
+R(4).is_irreducible() | False | bool
+f.is_irreducible() | True | bool
+f.reverse() | 2*x^2 + 4*x + 6 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.reverse(0) | 2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.reverse(1) | 2*x + 4 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.reverse(2) | 2*x^2 + 4*x + 6 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.reverse(3) | 2*x^3 + 4*x^2 + 6*x | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.reverse(4) | 2*x^4 + 4*x^3 + 6*x^2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.reverse(degree=3) | 2*x^3 + 4*x^2 + 6*x | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.reverse(Integer(4)) | 2*x^4 + 4*x^3 + 6*x^2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.reverse(1) | 3*x + 5 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.reverse(2) | 3*x^2 + 5*x + 7 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+R(0).reverse() | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+R(0).reverse(3) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+R(5).reverse() | 5 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(x^3).reverse() | 1 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(x^3+x).reverse() | x^2 + 1 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(x^3+x).reverse(5) | x^4 + x^2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.reverse(-1) | ValueError | degree argument must be a nonnegative integer, got -1
+g.reverse(-2) | ValueError | degree argument must be a nonnegative integer, got -2
+g.reverse(-5) | ValueError | degree argument must be a nonnegative integer, got -5
+f.reverse(1/2) | ValueError | degree argument must be a nonnegative integer, got 1/2
+f.reverse(10^6).degree() | 1000000 | Integer Ring
+g.truncate(-5) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.truncate(-4) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.truncate(-3) | 3 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.truncate(-2) | 5*x + 3 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.truncate(-1) | 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.truncate(0) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.truncate(1) | 3 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.truncate(2) | 5*x + 3 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.truncate(3) | 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.truncate(9) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.truncate(1000000000000) | x^3 + 7*x^2 + 5*x + 3 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+g.truncate(-1000000000000) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.truncate(Integer(2)) | 4*x + 2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.truncate(2^63) | OverflowError | Python int too large to convert to C long
+f.truncate(-2^63-1) | OverflowError | Python int too large to convert to C long
+R(0).truncate(3) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.shift(-5) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.shift(-3) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.shift(-2) | 6 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.shift(-1) | 6*x + 4 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.shift(0) | 6*x^2 + 4*x + 2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.shift(1) | 6*x^3 + 4*x^2 + 2*x | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.shift(2) | 6*x^4 + 4*x^3 + 2*x^2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.shift(5) | 6*x^7 + 4*x^6 + 2*x^5 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.shift(Integer(2)) | 6*x^4 + 4*x^3 + 2*x^2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+R(0).shift(3) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+R(0).shift(-3) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.shift(10^6).degree() | 1000002 | Integer Ring
+f.shift(10^6).shift(-10^6) == f | True | bool
+f.shift(-10^12) | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.shift(2^64) | OverflowError | Python int too large to convert to C ssize_t
+f.shift(-2^64) | OverflowError | Python int too large to convert to C ssize_t
+f.reverse(2^64) | OverflowError | Python int too large to convert to C unsigned long
+f.resultant(x+1) | 4 | Number Field in b with defining polynomial t^3 - 2
+(x+1).resultant(f) | 4 | Number Field in b with defining polynomial t^3 - 2
+f.resultant(g) | 128 | Number Field in b with defining polynomial t^3 - 2
+g.resultant(f) | 128 | Number Field in b with defining polynomial t^3 - 2
+(x^2+1).resultant(x^3+x+1) | 1 | Number Field in b with defining polynomial t^3 - 2
+(x^3+2*x+3).resultant(3*x^2+x+1) | 240 | Number Field in b with defining polynomial t^3 - 2
+(x^2-1).resultant(x+1) | 0 | Number Field in b with defining polynomial t^3 - 2
+(x^4+x+2).resultant(x^2+3) | 124 | Number Field in b with defining polynomial t^3 - 2
+R(2).resultant(R(3)) | 1 | Number Field in b with defining polynomial t^3 - 2
+R(2).resultant(f) | 4 | Number Field in b with defining polynomial t^3 - 2
+f.resultant(R(2)) | 4 | Number Field in b with defining polynomial t^3 - 2
+f.resultant(2) | 4 | Number Field in b with defining polynomial t^3 - 2
+R(0).resultant(f) | 0 | Number Field in b with defining polynomial t^3 - 2
+f.resultant(R(0)) | 0 | Number Field in b with defining polynomial t^3 - 2
+R(0).resultant(R(0)) | 0 | Number Field in b with defining polynomial t^3 - 2
+(f).discriminant() | -32 | Number Field in b with defining polynomial t^3 - 2
+(g).discriminant() | -1744 | Number Field in b with defining polynomial t^3 - 2
+(x+1).discriminant() | 1 | Number Field in b with defining polynomial t^3 - 2
+(2*x+1).discriminant() | 1 | Number Field in b with defining polynomial t^3 - 2
+(2*x^2+1).discriminant() | -8 | Number Field in b with defining polynomial t^3 - 2
+(x^2+x+1).discriminant() | -3 | Number Field in b with defining polynomial t^3 - 2
+((x+1)^2).discriminant() | 0 | Number Field in b with defining polynomial t^3 - 2
+(x^3+x+1).discriminant() | -31 | Number Field in b with defining polynomial t^3 - 2
+(3*x^3+x+1).discriminant() | -255 | Number Field in b with defining polynomial t^3 - 2
+(x^5+x+1).discriminant() | 3381 | Number Field in b with defining polynomial t^3 - 2
+(x^6+x^5+2).discriminant() | -1442992 | Number Field in b with defining polynomial t^3 - 2
+(x^4+2*x^3+3).discriminant() | 3024 | Number Field in b with defining polynomial t^3 - 2
+R(0).discriminant() | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+R(1).discriminant() | 0 | Number Field in b with defining polynomial t^3 - 2
+R(2).discriminant() | 0 | Number Field in b with defining polynomial t^3 - 2
+R(3).discriminant() | 0 | Number Field in b with defining polynomial t^3 - 2
+R(-1).discriminant() | 0 | Number Field in b with defining polynomial t^3 - 2
+(x^2-a).discriminant() | 4*b | Number Field in b with defining polynomial t^3 - 2
+(x^3+a*x+1).discriminant() | -35 | Number Field in b with defining polynomial t^3 - 2
+(a*x^2+x-a).resultant(x-a) | 2 | Number Field in b with defining polynomial t^3 - 2
+(x^2-a).resultant(x^2+a*x+1) | b^2 + 2*b - 1 | Number Field in b with defining polynomial t^3 - 2
+(x).integral() | 1/2*x^2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(x^2).integral() | 1/3*x^3 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(x^4).integral() | 1/5*x^5 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(x^5).integral() | 1/6*x^6 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(x^6).integral() | 1/7*x^7 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(x^6+x^5).integral() | 1/7*x^7 + 1/6*x^6 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(x^9+x).integral() | 1/10*x^10 + 1/2*x^2 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(5*x^4).integral() | x^5 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(f).integral() | 2*x^3 + 2*x^2 + 2*x | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(g).integral() | 1/4*x^4 + 7/3*x^3 + 5/2*x^2 + 3*x | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(R(3)).integral() | 3*x | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+(R(0)).integral() | 0 | Univariate Polynomial Ring in x over Number Field in b with defining polynomial t^3 - 2
+f.xgcd(x+1) | (1, 1/4, -3/2*x + 1/2) | tuple, all in R: True
+(x+1).xgcd(f) | (1, -3/2*x + 1/2, 1/4) | tuple, all in R: True
+f.xgcd(g) | (1, 1/8*x^2 + 5/8*x - 1, -3/4*x + 1) | tuple, all in R: True
+(x^2-1).xgcd(x^2+2*x+1) | (x + 1, -1/2, 1/2) | tuple, all in R: True
+(x^2-1).xgcd(2*x^2+4*x+2) | (x + 1, -1/2, 1/4) | tuple, all in R: True
+(2*x+1).xgcd(4*x+2) | (x + 1/2, 0, 1/4) | tuple, all in R: True
+f.xgcd(2) | (1, 0, 1/2) | tuple, all in R: True
+R(0).xgcd(R(0)) | (0, 0, 0) | tuple, all in R: True
+R(0).xgcd(f) | (x^2 + 2/3*x + 1/3, 0, 1/6) | tuple, all in R: True
+f.xgcd(R(0)) | (x^2 + 2/3*x + 1/3, 1/6, 0) | tuple, all in R: True
+(2*x+1).xgcd(R(0)) | (x + 1/2, 1/2, 0) | tuple, all in R: True
+R(0).xgcd(2*x+1) | (x + 1/2, 0, 1/2) | tuple, all in R: True
+R(2).xgcd(R(0)) | (1, 1/2, 0) | tuple, all in R: True
+R(0).xgcd(R(2)) | (1, 0, 1/2) | tuple, all in R: True
+R(2).xgcd(R(3)) | (1, 0, 1/3) | tuple, all in R: True
+ZZ (6*x^2 + 4*x + 2).xgcd(x + 1) | (4, 1, -6*x + 2) | tuple, all in R: True
+QQ (6*x^2 + 4*x + 2).xgcd(x + 1) | (1, 1/4, -3/2*x + 1/2) | tuple, all in R: True
+ZZ (x + 1).xgcd(6*x^2 + 4*x + 2) | (4, -6*x + 2, 1) | tuple, all in R: True
+QQ (x + 1).xgcd(6*x^2 + 4*x + 2) | (1, -3/2*x + 1/2, 1/4) | tuple, all in R: True
+ZZ (x^2 - 1).xgcd(x^2 + 2*x + 1) | (2*x + 2, -1, 1) | tuple, all in R: True
+QQ (x^2 - 1).xgcd(x^2 + 2*x + 1) | (x + 1, -1/2, 1/2) | tuple, all in R: True
+ZZ (x).xgcd(x + 1) | (1, -1, 1) | tuple, all in R: True
+QQ (x).xgcd(x + 1) | (1, -1, 1) | tuple, all in R: True
+ZZ (2*x).xgcd(x + 1) | (2, -1, 2) | tuple, all in R: True
+QQ (2*x).xgcd(x + 1) | (1, -1/2, 1) | tuple, all in R: True
+ZZ (2*x + 2).xgcd(4*x) | (-8, -4, 2) | tuple, all in R: True
+QQ (2*x + 2).xgcd(4*x) | (1, 1/2, -1/4) | tuple, all in R: True
+ZZ (x^2 + 1).xgcd(x^2 - 1) | (4, 2, -2) | tuple, all in R: True
+QQ (x^2 + 1).xgcd(x^2 - 1) | (1, 1/2, -1/2) | tuple, all in R: True
+ZZ (-x + 1).xgcd(x + 1) | (-2, -1, -1) | tuple, all in R: True
+QQ (-x + 1).xgcd(x + 1) | (1, 1/2, 1/2) | tuple, all in R: True
+ZZ (-2*x).xgcd(3) | (3, 0, 1) | tuple, all in R: True
+QQ (-2*x).xgcd(3) | (1, 0, 1/3) | tuple, all in R: True
+ZZ (x).xgcd(2) | (2, 0, 1) | tuple, all in R: True
+QQ (x).xgcd(2) | (1, 0, 1/2) | tuple, all in R: True
+ZZ (0).xgcd(x) | (x, 0, 1) | tuple, all in R: False
+QQ (0).xgcd(x) | (x, 0, 1) | tuple, all in R: True
+ZZ (0).xgcd(2*x + 2) | (2*x + 2, 0, 1) | tuple, all in R: False
+QQ (0).xgcd(2*x + 2) | (x + 1, 0, 1/2) | tuple, all in R: True
+ZZ (0).xgcd(-2*x - 2) | (-2*x - 2, 0, 1) | tuple, all in R: False
+QQ (0).xgcd(-2*x - 2) | (x + 1, 0, -1/2) | tuple, all in R: True
+ZZ (-2*x - 2).xgcd(0) | (-2*x - 2, 1, 0) | tuple, all in R: False
+QQ (-2*x - 2).xgcd(0) | (x + 1, -1/2, 0) | tuple, all in R: True
+ZZ (0).xgcd(3) | (3, 0, 1) | tuple, all in R: False
+QQ (0).xgcd(3) | (1, 0, 1/3) | tuple, all in R: True
+ZZ (-3).xgcd(0) | (-3, 1, 0) | tuple, all in R: False
+QQ (-3).xgcd(0) | (1, -1/3, 0) | tuple, all in R: True
+ZZ (0).xgcd(-3) | (-3, 0, 1) | tuple, all in R: False
+QQ (0).xgcd(-3) | (1, 0, -1/3) | tuple, all in R: True
+ZZ (6*x^2 + 4*x + 2).xgcd(4*x + 2) | (24, 16, -24*x - 4) | tuple, all in R: True
+QQ (6*x^2 + 4*x + 2).xgcd(4*x + 2) | (1, 2/3, -x - 1/6) | tuple, all in R: True
+ZZ (2*x + 1).xgcd(3*x + 1) | (-1, -3, 2) | tuple, all in R: True
+QQ (2*x + 1).xgcd(3*x + 1) | (1, 3, -2) | tuple, all in R: True
+ZZ (x^2 + x + 1).xgcd(x^3 + 1) | (4, -2*x + 2, 2) | tuple, all in R: True
+QQ (x^2 + x + 1).xgcd(x^3 + 1) | (1, -1/2*x + 1/2, 1/2) | tuple, all in R: True
+ZZ (3*x^2 + 2).xgcd(5*x + 7) | (197, 25, -15*x + 21) | tuple, all in R: True
+QQ (3*x^2 + 2).xgcd(5*x + 7) | (1, 25/197, -15/197*x + 21/197) | tuple, all in R: True
+ZZ (x^3 - 2).xgcd(x^2 + 1) | (5, x - 2, -x^2 + 2*x + 1) | tuple, all in R: True
+QQ (x^3 - 2).xgcd(x^2 + 1) | (1, 1/5*x - 2/5, -1/5*x^2 + 2/5*x + 1/5) | tuple, all in R: True
+ZZ (2*x^2 + 2).xgcd(2*x + 2) | (16, 4, -4*x + 4) | tuple, all in R: True
+QQ (2*x^2 + 2).xgcd(2*x + 2) | (1, 1/4, -1/4*x + 1/4) | tuple, all in R: True
+ZZ (4*x^2 - 4).xgcd(6*x - 6) | (6*x - 6, 0, 1) | tuple, all in R: True
+QQ (4*x^2 - 4).xgcd(6*x - 6) | (x - 1, 0, 1/6) | tuple, all in R: True
+ZZ (x^2 - 4).xgcd(x - 2) | (x - 2, 0, 1) | tuple, all in R: True
+QQ (x^2 - 4).xgcd(x - 2) | (x - 2, 0, 1) | tuple, all in R: True
+ZZ (-x^2 + 4).xgcd(x - 2) | (x - 2, 0, 1) | tuple, all in R: True
+QQ (-x^2 + 4).xgcd(x - 2) | (x - 2, 0, 1) | tuple, all in R: True
+ZZ (x - 2).xgcd(-x^2 + 4) | (x - 2, 1, 0) | tuple, all in R: True
+QQ (x - 2).xgcd(-x^2 + 4) | (x - 2, 1, 0) | tuple, all in R: True
+ZZ (6*x^3 + 3).xgcd(9*x + 3) | (-2025, -729, 486*x^2 - 162*x + 54) | tuple, all in R: True
+QQ (6*x^3 + 3).xgcd(9*x + 3) | (1, 9/25, -6/25*x^2 + 2/25*x - 2/75) | tuple, all in R: True
+ZZ (x^2).xgcd(x) | (x, 0, 1) | tuple, all in R: True
+QQ (x^2).xgcd(x) | (x, 0, 1) | tuple, all in R: True
+ZZ (x^2).xgcd(2*x) | (2*x, 0, 1) | tuple, all in R: True
+QQ (x^2).xgcd(2*x) | (x, 0, 1/2) | tuple, all in R: True
+ZZ (2*x^2).xgcd(x) | (x, 0, 1) | tuple, all in R: True
+QQ (2*x^2).xgcd(x) | (x, 0, 1) | tuple, all in R: True
+ZZ (x^4 + 1).xgcd(x^2 + 1) | (4, 2, -2*x^2 + 2) | tuple, all in R: True
+QQ (x^4 + 1).xgcd(x^2 + 1) | (1, 1/2, -1/2*x^2 + 1/2) | tuple, all in R: True
+ZZ (5*x + 3).xgcd(3*x + 5) | (16, -3, 5) | tuple, all in R: True
+QQ (5*x + 3).xgcd(3*x + 5) | (1, -3/16, 5/16) | tuple, all in R: True
+ZZ (12*x^2 + 6).xgcd(8*x + 4) | (576, 64, -96*x + 48) | tuple, all in R: True
+QQ (12*x^2 + 6).xgcd(8*x + 4) | (1, 1/9, -1/6*x + 1/12) | tuple, all in R: True
+ZZ (x^5 - x - 1).xgcd(3*x^2 - 1) | (179, 216*x - 243, -72*x^4 + 81*x^3 - 24*x^2 + 27*x + 64) | tuple, all in R: True
+QQ (x^5 - x - 1).xgcd(3*x^2 - 1) | (1, 216/179*x - 243/179, -72/179*x^4 + 81/179*x^3 - 24/179*x^2 + 27/179*x + 64/179) | tuple, all in R: True
+ZZ (-6*x^2 - 4*x - 2).xgcd(-x - 1) | (-4, 1, -6*x + 2) | tuple, all in R: True
+QQ (-6*x^2 - 4*x - 2).xgcd(-x - 1) | (1, -1/4, 3/2*x - 1/2) | tuple, all in R: True
+ZZ (2).xgcd(2) | (2, 0, 1) | tuple, all in R: False
+QQ (2).xgcd(2) | (1, 0, 1/2) | tuple, all in R: True
+ZZ (-2).xgcd(4) | (2, -1, 0) | tuple, all in R: False
+QQ (-2).xgcd(4) | (1, 0, 1/4) | tuple, all in R: True
+ZZ (6).xgcd(-4) | (2, 1, 1) | tuple, all in R: False
+QQ (6).xgcd(-4) | (1, 0, -1/4) | tuple, all in R: True
+ZZ (-6).xgcd(-4) | (2, -1, 1) | tuple, all in R: False
+QQ (-6).xgcd(-4) | (1, 0, -1/4) | tuple, all in R: True
+ZZ (5).xgcd(0) | (5, 1, 0) | tuple, all in R: False
+QQ (5).xgcd(0) | (1, 1/5, 0) | tuple, all in R: True
+ZZ (-5).xgcd(0) | (-5, 1, 0) | tuple, all in R: False
+QQ (-5).xgcd(0) | (1, -1/5, 0) | tuple, all in R: True
+ZZ (1).xgcd(1) | (1, 0, 1) | tuple, all in R: False
+QQ (1).xgcd(1) | (1, 0, 1) | tuple, all in R: True
+ZZ (2*x + 2).xgcd(-2*x - 2) | (2*x + 2, 0, -1) | tuple, all in R: True
+QQ (2*x + 2).xgcd(-2*x - 2) | (x + 1, 0, -1/2) | tuple, all in R: True
+ZZ (-2*x - 2).xgcd(2*x + 2) | (2*x + 2, 0, 1) | tuple, all in R: True
+QQ (-2*x - 2).xgcd(2*x + 2) | (x + 1, 0, 1/2) | tuple, all in R: True
+ZZ (3*x + 3).xgcd(3*x + 3) | (3*x + 3, 0, 1) | tuple, all in R: True
+QQ (3*x + 3).xgcd(3*x + 3) | (x + 1, 0, 1/3) | tuple, all in R: True
+ZZ (-x).xgcd(-x) | (x, 0, -1) | tuple, all in R: True
+QQ (-x).xgcd(-x) | (x, 0, -1) | tuple, all in R: True
+ZZ (0).xgcd(-x) | (-x, 0, 1) | tuple, all in R: False
+QQ (0).xgcd(-x) | (x, 0, -1) | tuple, all in R: True
+ZZ (-x).xgcd(0) | (-x, 1, 0) | tuple, all in R: False
+QQ (-x).xgcd(0) | (x, -1, 0) | tuple, all in R: True
+ZZ (2*x^2 + 7*x + 3).xgcd(2*x^2 - x - 1) | (8*x + 4, 1, -1) | tuple, all in R: True
+QQ (2*x^2 + 7*x + 3).xgcd(2*x^2 - x - 1) | (x + 1/2, 1/8, -1/8) | tuple, all in R: True
+ZZ (-6*x - 3).xgcd(2*x^2 + x) | (6*x + 3, -1, 0) | tuple, all in R: True
+QQ (-6*x - 3).xgcd(2*x^2 + x) | (x + 1/2, -1/6, 0) | tuple, all in R: True
+ZZ (4*x^2 + 4*x + 1).xgcd(4*x^2 - 1) | (4*x + 2, 1, -1) | tuple, all in R: True
+QQ (4*x^2 + 4*x + 1).xgcd(4*x^2 - 1) | (x + 1/2, 1/4, -1/4) | tuple, all in R: True
+ZZ (6*x^2 + 18*x + 12).xgcd(10*x^2 + 40*x + 30) | (30*x + 30, -5, 3) | tuple, all in R: True
+QQ (6*x^2 + 18*x + 12).xgcd(10*x^2 + 40*x + 30) | (x + 1, -1/6, 1/10) | tuple, all in R: True
+ZZ (-6*x^2 - 18*x - 12).xgcd(10*x^2 + 40*x + 30) | (30*x + 30, 5, 3) | tuple, all in R: True
+QQ (-6*x^2 - 18*x - 12).xgcd(10*x^2 + 40*x + 30) | (x + 1, 1/6, 1/10) | tuple, all in R: True
+ZZ (15*x^2 + 13*x + 2).xgcd(21*x^2 + 2*x - 8) | (81*x + 54, 7, -5) | tuple, all in R: True
+QQ (15*x^2 + 13*x + 2).xgcd(21*x^2 + 2*x - 8) | (x + 2/3, 7/81, -5/81) | tuple, all in R: True
+ZZ (15*x^2 + 13*x + 2).xgcd(-3*x - 2) | (3*x + 2, 0, -1) | tuple, all in R: True
+QQ (15*x^2 + 13*x + 2).xgcd(-3*x - 2) | (x + 2/3, 0, -1/3) | tuple, all in R: True
+ZZ (-3*x - 2).xgcd(15*x^2 + 13*x + 2) | (3*x + 2, -1, 0) | tuple, all in R: True
+QQ (-3*x - 2).xgcd(15*x^2 + 13*x + 2) | (x + 2/3, -1/3, 0) | tuple, all in R: True
+ZZ (4*x + 2).xgcd(6*x + 3) | (6*x + 3, 0, 1) | tuple, all in R: True
+QQ (4*x + 2).xgcd(6*x + 3) | (x + 1/2, 0, 1/6) | tuple, all in R: True
+ZZ (x^3 - x).xgcd(x^2 - x) | (x^2 - x, 0, 1) | tuple, all in R: True
+QQ (x^3 - x).xgcd(x^2 - x) | (x^2 - x, 0, 1) | tuple, all in R: True
+ZZ (2*x^3 + 3*x^2 + 2*x + 3).xgcd(4*x^3 - 5*x^2 + 4*x - 5) | (11*x^2 + 11, 2, -1) | tuple, all in R: True
+QQ (2*x^3 + 3*x^2 + 2*x + 3).xgcd(4*x^3 - 5*x^2 + 4*x - 5) | (x^2 + 1, 2/11, -1/11) | tuple, all in R: True
+ZZ (x^4 - x^3 - 3*x^2 + 5*x - 2).xgcd(6*x^2 - 12*x + 6) | (6*x^2 - 12*x + 6, 0, 1) | tuple, all in R: True
+QQ (x^4 - x^3 - 3*x^2 + 5*x - 2).xgcd(6*x^2 - 12*x + 6) | (x^2 - 2*x + 1, 0, 1/6) | tuple, all in R: True
+ZZ (7*x^3 - 3*x + 1).xgcd(-4*x^2 + 9) | (23345, 816*x - 64, 1428*x^2 - 112*x + 2601) | tuple, all in R: True
+QQ (7*x^3 - 3*x + 1).xgcd(-4*x^2 + 9) | (1, 816/23345*x - 64/23345, 204/3335*x^2 - 16/3335*x + 2601/23345) | tuple, all in R: True
+ZZ (x+1).xgcd(QQ x) | (1, 1, -1) | tuple, all in R: True
