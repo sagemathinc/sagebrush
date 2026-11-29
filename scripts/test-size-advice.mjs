@@ -45,7 +45,12 @@ try {
 
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
 assert.ok(!ci.includes("size-advice.mjs --core"));
-assert.doesNotMatch(ci, /pull-requests:\s*write/);
+// (no workflow permissions block grants pull-requests: write, so the size advice can never comment on a pull request;
+// an entry of a permissions: block, not the pins App's token input permission-pull-requests in the wasm-pins job)
+const PR_WRITE = /^\s*pull-requests:\s*write\b/m;
+assert.doesNotMatch(ci, PR_WRITE);
+assert.match("permissions:\n  contents: read\n  pull-requests: write\n", PR_WRITE, "a permissions block granting pull-requests: write is caught");
+assert.doesNotMatch("        with:\n          permission-pull-requests: write\n", PR_WRITE, "an App token's permission-pull-requests input is not a permissions block");
 
 const latexGate = readFileSync(new URL("./test-latex-group-budget.mjs", import.meta.url), "utf8");
 assert.match(latexGate, /const status = fails\.length \? 1 : 0;\nif \(latexReport\) safelyAppendPullRequestSummary/);
