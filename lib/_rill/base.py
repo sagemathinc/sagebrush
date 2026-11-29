@@ -24,7 +24,7 @@ from .strings import (LETTERS, MONTH_NAME, format_, formatC, letters, nchar, pas
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import NULL, Lang, RList, RVector, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -647,19 +647,69 @@ def print_(sess, call, args):
     for name, a in args:
         if name == "x":
             v = a
-        elif name == "digits":
-            digits = _digits_option(a, call)
+        elif name == "digits" and a is not NULL:
+            # (print(digits = NULL) is the default; other values are read as.integer reads their first element,
+            # under print.default, which R's print dispatches to: "invalid printing digits 0", R 4.5.3)
+            method = Lang(sym("print.default"), call.args)
+            d, warning = _digits_integer(a)
+            if d is None or not 1 <= d <= 22:
+                if warning:
+                    raise NotSupported("print(digits =) with a value that warns and is invalid")
+                e = RError("invalid printing digits %d" % (-2147483648 if d is None else d), method)
+                e.frames = ("print", "print.default")
+                raise e
+            if warning:
+                sess.warn(warning, method)
+            digits = d
     print_value(sess, v, digits)
     sess.visible = False
     return v
 
 
-def _digits_option(a, call):
-    """A digits value, as options(digits =) and print(digits =) check it (R 4.5.3, rill-tests/args/)."""
-    d = as_double_scalar(a.data[0], a.type) if isinstance(a, RVector) and len(a.data) == 1 and a.type != "character" else None
-    if d is None or d != d or not 1 <= d <= 22:
+def _digits_integer(a):
+    """as.integer(a)[1] for a digits value, R 4.5.3: (the integer, None for NA; the warning it gives, or None).
+    A string is read as a number; a complex value's real part, with R's warning when the imaginary part isn't 0;
+    a factor's code; anything else (a list, an empty vector) is NA."""
+    if not isinstance(a, RVector) or not a.data or a.type not in ("logical", "integer", "double", "character", "complex"):
+        return None, None
+    e, warning = a.data[0], None
+    if e is None:
+        return None, None
+    if a.type == "character":
+        from .access import _parse_number
+        e = _parse_number(e)
+        if e is False:
+            return None, "NAs introduced by coercion"
+        if e is None:
+            return None, None
+    elif a.type == "complex":
+        if e.imag != 0:
+            warning = "imaginary parts discarded in coercion"
+        e = e.real
+    elif a.type == "logical":
+        e = 1 if e else 0
+    if e != e:
+        return None, warning
+    if math.isinf(e) or abs(e) >= 2147483648:
+        return None, "NAs introduced by coercion to integer range"
+    return int(e), warning
+
+
+def _digits_option(a, call, sess=None):
+    """options(digits =)'s value (R 4.5.3, rill-tests/args/): as.integer reads its first element, which must be
+    1 to 22; NULL is "option 'digits' cannot be deleted"."""
+    if a is NULL:
+        raise RError("option 'digits' cannot be deleted", call)
+    d, warning = _digits_integer(a)
+    if d is None or not 1 <= d <= 22:
+        if warning:
+            raise NotSupported("options(digits =) with a value that warns and is invalid")
         raise RError("invalid 'digits' parameter, allowed 1...22", call)
-    return int(d)
+    if warning:
+        if sess is None:
+            raise NotSupported("options(digits =) with a value that warns")
+        sess.warn(warning, call)
+    return d
 
 
 def print_value(sess, v, digits=None):
