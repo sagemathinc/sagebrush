@@ -53,7 +53,7 @@ fn modsym(mut args: Vec<String>) {
     let nthreads = sagebrush_par::install(threads, sagebrush_par::current_num_threads);
     let t = std::time::Instant::now();
     if level {
-        let (psi, g, c, e, d) = sagebrush_modsym::exact::level_data(n);
+        let (psi, g, c, e, d) = sagebrush_modsym::exact::level_data_checked(n).unwrap_or_else(|e| fail(&e));
         println!("N={} psi={} genus={} cusps={} eisenstein+={} dim={}", n, psi, g, c, e, d);
         return;
     }

@@ -860,13 +860,146 @@ class rv_discrete(_Dist):
         return _scalar_or(np.asarray(np.asarray(z) + np.asarray(loc), dtype=np.int64).reshape(shape))
 
 
+# (the exact sum's work, in bit operations, run at once below _BINOM_EXACT_EASY (about 10 ms) and refused above
+# _BINOM_EXACT_WORK (about 3 s, measured: 6.6e9 at n = 20000, p = 0.3 took 1.4 s, 1e10 at n = 99999, p = 1/2 1.2 s); a true tie, where the
+# bounds never separate, is the only case that needs it above the first)
+_BINOM_EXACT_EASY = 2 ** 26
+_BINOM_EXACT_WORK = 2 ** 34
+
+
+def _binom_lower(k, n, a, c, B):
+    """A lower bound L = m 2^x on S = sum over j <= k of C(n, j) a^j c^(n - j), k < n: Horner's rule from j = k
+    down, every product, quotient and sum floored to B bits, all quantities positive (no cancellation). Each term
+    of S passes through at most 13 n + 128 floors counted with their multiplicity (C(n, k)'s k quotients, the
+    comb, cpow and acc chains' 3 per step, A's floor j times and c's n - j times, and c^(n - k) by squaring,
+    whose floors are used at most 2 (n - k) times over), each a factor at least 1 - 2^(1 - B)."""
+
+    def fl(m, x):
+        # (normalized to exactly B bits: shifted left exactly, or floored)
+        b = m.bit_length() - B
+        return (m >> b, x + b) if b > 0 else (m << -b, x + b)
+
+    def mul(u, v):
+        return fl(u[0] * v[0], u[1] + v[1])
+
+    def add(u, v):
+        # (the smaller-exponent operand floored onto the larger's exponent: below 2^(1 - B) of the larger, which
+        # has B bits; then the sum floored)
+        if u[1] < v[1]:
+            u, v = v, u
+        return fl(u[0] + (v[0] >> (u[1] - v[1])), u[1])
+
+    def pw(u, t):
+        r = fl(1, 0)
+        while t:
+            if t & 1:
+                r = mul(r, u)
+            t >>= 1
+            if t:
+                u = mul(u, u)
+        return r
+
+    sh = B + n.bit_length() + 2
+    A, Cc = fl(a, 0), fl(c, 0)
+    comb = fl(1, 0)
+    for i in range(k):
+        comb = fl((comb[0] << sh) * (n - i) // (i + 1), comb[1] - sh)
+    acc, cpow = None, fl(1, 0)
+    for j in range(k, -1, -1):
+        t = mul(comb, cpow)
+        acc = t if acc is None else add(mul(acc, A), t)
+        cpow = mul(cpow, Cc)
+        if j:
+            comb = fl((comb[0] << sh) * j // (n - j + 1), comb[1] - sh)
+    return mul(acc, pw(Cc, n - k))
+
+
+def _binom_cdf_cmp(k, n, p, q, upper=False):
+    """The sign of (exact cdf(k) - q), or of (exact sf(k) - q) (upper), for the binomial of n trials of
+    probability p, p and q the doubles they are (exact binary fractions p = a / 2^e, r = u / 2^s). cdf(k) 2^(en)
+    is S = sum over j <= k of C(n, j) a^j (2^e - a)^(n - j), compared with r 2^(en): first through rigorous
+    bounds on S at 128 bits, then 4x the bits while they straddle, then exactly (a tie: S equal to it). The
+    smaller tail is summed: cdf(k; n, p) = 1 - cdf(n - k - 1; n, 1 - p)."""
+    a, d = float(p).as_integer_ratio()
+    e = d.bit_length() - 1
+    u, qd = float(q).as_integer_ratio()
+    s = qd.bit_length() - 1
+    if upper:
+        # (sf(k) <= q is cdf(k) >= 1 - q: compare with r = 1 - q, sign reversed)
+        u, sign = qd - u, -1
+    else:
+        sign = 1
+    c = d - a
+    if k < 0:
+        return sign * (0 > u) - sign * (0 < u)
+    if k >= n:
+        return sign * ((qd > u) - (qd < u))
+    if 2 * a == d and 2 * k + 1 == n:
+        # (p = 1/2, n odd: cdf(k) + cdf(n - 1 - k) = 1, so cdf((n - 1)/2) is exactly 1/2, the tie median and
+        # interval meet at any n; no sum)
+        return sign * ((qd > 2 * u) - (qd < 2 * u))
+    if k > n // 2:
+        # (cdf(k) vs r is, through the other tail, cdf(n - k - 1; 1 - p) vs 1 - r, the sign reversed)
+        k, a, c, u, sign = n - k - 1, c, a, qd - u, -sign
+    en = e * n
+    # (the exact sum's work, in bit operations: k + 1 Horner steps on numbers of up to n (e + 1) bits)
+    work = (k + 1) * n * (e + 1)
+    if work <= _BINOM_EXACT_EASY:
+        return sign * _binom_exact_cmp(k, n, a, c, u, s, en)
+    M = 13 * n + 128
+    B = 128
+    while B <= 2048:
+        # (S in [L, L (1 + M 2^(2 - B))]: (1 - 2^(1 - B))^-M <= 1 + M 2^(2 - B) while M 2^(1 - B) <= 1/2; the
+        # target T = u 2^(en - s))
+        if M <= 2 ** (B - 2):
+            m, x = _binom_lower(k, n, a, c, B)
+            if _cmp2(m, x, u, en - s) > 0:
+                return sign
+            if _cmp2(m * (2 ** (B - 2) + M), x - (B - 2), u, en - s) < 0:
+                return -sign
+        B *= 4
+    # (a tie, or within 2^-2000 of one: the exact sum, refused past its measured budget, never guessed)
+    if work > _BINOM_EXACT_WORK:
+        raise NotImplementedError(
+            "scipy.stats.binom: q = %r is within 2^-2000 of cdf(%d) for n = %d, p = %r; deciding it exactly takes "
+            "about %d bit operations, above Sagebrush's %d" % (q, k, n, p, work, _BINOM_EXACT_WORK))
+    return sign * _binom_exact_cmp(k, n, a, c, u, s, en)
+
+
+def _binom_exact_cmp(k, n, a, c, u, s, en):
+    """The sign of S - u 2^(en - s), S = sum over j <= k of C(n, j) a^j c^(n - j), exactly (Horner's rule)."""
+    acc, cpow, comb = 0, 1, _math.comb(n, k)
+    for j in range(k, -1, -1):
+        acc = acc * a + comb * cpow
+        cpow *= c
+        if j:
+            comb = comb * j // (n - j + 1)
+    lhs, rhs = (acc * c ** (n - k)) << s, u << en
+    return (lhs > rhs) - (lhs < rhs)
+
+
+def _cmp2(m, x, u, y):
+    """The sign of m 2^x - u 2^y, m and u nonnegative integers."""
+    if m == 0 or u == 0:
+        return (m > 0) - (u > 0)
+    bm, bu = m.bit_length() + x, u.bit_length() + y
+    if bm != bu:
+        return 1 if bm > bu else -1
+    z = min(x, y)
+    l, r = m << (x - z), u << (y - z)
+    return (l > r) - (l < r)
+
+
 class binom_gen(rv_discrete):
     """the binomial distribution: its pmf through log C(n, k) =
     -log(n + 1) - betaln(n - k + 1, k + 1), its cdf and sf by the incomplete
     beta function, P(X <= k) = I_(1-p)(n - k, k + 1) and P(X > k) =
     I_p(k + 1, n - k), each computed directly (betaincc and betainc of p);
     the quantile by a search from the normal approximation, the least k with
-    cdf(k) >= q"""
+    cdf(k) >= q, the exact cdf deciding where the computed one is within its
+    error of q (rigorous bounds, then exact sums at a tie, for any n). The cdf is a few ulps from the exact value, so
+    ppf(cdf(k)) is not always k: where the computed cdf(k) is above the exact
+    one, the least k with the exact cdf(k) >= q is k + 1 (#2533)"""
     name = "binom"
     shapes = ("n", "p")
 
@@ -900,8 +1033,17 @@ class binom_gen(rv_discrete):
             z = float(_sc.ndtri(1 - qi if upper else qi))
             start = mu + z * sd if sd > 0 and _math.isfinite(z) else mu
             k = min(max(_math.floor(start), 0.0), ni)
-            hit = (lambda k: float(self._sf(np.asarray(k), np.asarray(ni), np.asarray(pi_))) <= qi) if upper else \
-                (lambda k: float(self._cdf(np.asarray(k), np.asarray(ni), np.asarray(pi_))) >= qi)
+            def hit(k):
+                c = float((self._sf if upper else self._cdf)(np.asarray(k), np.asarray(ni), np.asarray(pi_)))
+                # (within the computed cdf's error of q, the exact cdf decides: P(X <= 1) for n = 3, p = 1/2 is
+                # exactly 1/2, which a cdf rounded below 1/2 would step past, and P(X <= 2) for n = 4, p = 7/8 is
+                # 323/4096, below the next double, which a cdf rounded above it would stop at. So q = cdf(k) as
+                # computed here may give k + 1 while that cdf is a few ulps above the exact one, #2533)
+                if abs(c - qi) <= 1e-9 * qi and ni == int(ni):
+                    d = _binom_cdf_cmp(int(k), int(ni), pi_, qi, upper)
+                    return d <= 0 if upper else d >= 0
+                return c <= qi if upper else c >= qi
+
             if hit(k):
                 while k > 0 and hit(k - 1):
                     k -= 1
@@ -913,7 +1055,6 @@ class binom_gen(rv_discrete):
 
     def _ppf(self, q, n, p):
         return self._search(q, n, p, False)
-
 
     def _stats(self, n, p):
         q = 1 - p
