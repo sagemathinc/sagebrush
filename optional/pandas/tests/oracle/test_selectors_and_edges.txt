@@ -196,3 +196,19 @@ array([ True,  True])
 == NaT==2d-array
 array([[False, False],
        [False, False]])
+== NaT<NaT-objects
+array([[False, False]])
+== NaT>=NaT-objects
+array([[False, False]])
+== NaT<times
+array([False, False])
+== NaT>=times
+array([False, False])
+== NaT<mixed-objects
+!! TypeError: '<' not supported between instances of 'NaTType' and 'int'
+== NaT>=mixed-objects
+!! TypeError: '>=' not supported between instances of 'NaTType' and 'int'
+== NaT<floats
+!! TypeError: '<' not supported between instances of 'NaTType' and 'numpy.ndarray'
+== NaT>=floats
+!! TypeError: '>=' not supported between instances of 'NaTType' and 'numpy.ndarray'

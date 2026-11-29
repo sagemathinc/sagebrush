@@ -72,6 +72,23 @@ def _vector(other):
     return isinstance(other, (np.ndarray, Series, DataFrame, Index))
 
 
+def _nat_order(sym):
+    # (NaT's ordering, as pandas': False against a time; against an object array each element compared (a time is
+    # False, anything else pandas' TypeError naming its type); against any other array a TypeError)
+    def order(self, other):
+        if isinstance(other, np.ndarray):
+            if other.dtype != object:
+                raise TypeError("'%s' not supported between instances of 'NaTType' and 'numpy.ndarray'" % sym)
+            out = []
+            for x in other.ravel().tolist():
+                if not isinstance(x, (NaTType, Timestamp, datetime)):
+                    raise TypeError("'%s' not supported between instances of 'NaTType' and '%s'" % (sym, type(x).__name__))
+                out.append(False)
+            return np.array(out, dtype=bool).reshape(other.shape)
+        return NotImplemented if _vector(other) else False
+    return order
+
+
 class NaTType(object):
     """pandas' NaT: a missing time."""
 
@@ -92,13 +109,10 @@ class NaTType(object):
             return np.full(other.shape, True)
         return NotImplemented if _vector(other) else True
 
-    def __lt__(self, other):
-        if isinstance(other, np.ndarray):
-            # (as pandas': NaT's ordering against an array is a TypeError)
-            raise TypeError("'<' not supported between instances of 'NaTType' and 'numpy.ndarray'")
-        return NotImplemented if _vector(other) else False
-
-    __le__ = __gt__ = __ge__ = __lt__
+    __lt__ = _nat_order("<")
+    __le__ = _nat_order("<=")
+    __gt__ = _nat_order(">")
+    __ge__ = _nat_order(">=")
 
     def __hash__(self):
         return hash("NaT")

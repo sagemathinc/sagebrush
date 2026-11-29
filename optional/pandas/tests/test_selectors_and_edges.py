@@ -83,3 +83,8 @@ case("NaT<array", lambda: pd.NaT < arr)
 case("t==array", lambda: t == arr)
 case("t!=array", lambda: t != arr)
 case("NaT==2d-array", lambda: pd.NaT == np.ones((2, 2)))
+# (NaT's ordering against an array: an object array compared element by element, any other array a TypeError)
+for name, x in (("NaT-objects", np.array([[pd.NaT, pd.NaT]], dtype=object)), ("times", np.array([t, pd.Timestamp("2025-01-01")], dtype=object)),
+                ("mixed-objects", np.array([1, "x"], dtype=object)), ("floats", np.array([1.0, 2.0]))):
+    case("NaT<%s" % name, lambda: pd.NaT < x)
+    case("NaT>=%s" % name, lambda: pd.NaT >= x)
