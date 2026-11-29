@@ -521,7 +521,7 @@ mod tests {
                 }
             }
         }
-        // (a hairline, width 1: the close draws the last edge; cx8's polygon
+        // (a hairline, width 1: the close draws the last edge; the audit's width-1 polygon
         // with a covering dash and an offset, every cap and join, and
         // widths 1 to 10)
         let quad = polyline(&[(44.0, 30.0), (46.0, 9.0), (38.0, 33.0), (32.0, 40.0)], true);
