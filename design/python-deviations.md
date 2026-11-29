@@ -50,3 +50,20 @@ left in the list at the end, so that one sorts without the error.
 | a key that does `a.append(0); a.pop()` | `ValueError`, `a` the sorted items | no error, `a` the sorted items |
 
 Ruling: November 29, 2026.  Pinned by `test/python-deviations.test.ts`.
+
+## A class lives as long as its bases
+
+Each base holds its subclasses strongly (the list behind `type.__subclasses__()`), so a class is never collected
+while its bases live, even after the last other reference goes: `weakref.ref(cls)()` stays the class after
+`gc.collect()`, and the class stays in its bases' `__subclasses__()`.  CPython keeps that list weakly.  ABC
+registries hold their classes weakly, as CPython's, but this list keeps the class anyway.  In practice, code that
+makes many classes in a loop (`type()`, `namedtuple`, dataclass factories) keeps them all alive, so memory grows
+for the session.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `class T: pass`, then `class S(T): pass`, `del S`, `gc.collect()`, `len(T.__subclasses__())` | `0` | `1` |
+| `abc` registration of a temporary class, then `del`, `gc.collect()`, `ref() is None` | `True` | `False` |
+
+Ruling: November 29, 2026 (a weak subclass list is on the runtime backlog, to be built if a real workload or a
+memory guard report shows the growth matters).  Pinned by `test/python-deviations.test.ts`.
