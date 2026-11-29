@@ -630,6 +630,10 @@ def _print_need(v):
     """print(v)'s peak as (element strings, bytes beyond them), _print_reservation's rule."""
     if not isinstance(v, RVector):
         return 0, 0
+    if v.attrs and "dim" in v.attrs:
+        from .mat import dims, print_need
+        if dims(v) is not None:
+            return print_need(v)
     n = len(v.data)
     # (the widest element and the total, as running scalars: nothing proportional to the vector exists before
     # the reservation is admitted; astra's R2)

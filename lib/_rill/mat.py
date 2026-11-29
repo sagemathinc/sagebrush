@@ -56,11 +56,13 @@ def _extent(v, which, call):
     if len(v.data) != 1:
         raise NotSupported("matrix(%s =) other than one number" % which)
     x = v.data[0]
-    if x is None or x != x or x > 2147483647:
+    # (truncated toward zero first: matrix(1, -0.5, 2) has no rows, and 2147483647.5 rows is allowed)
+    if x is None or x != x or x >= 2147483648:
         raise RError("invalid '%s' value (too large or NA)" % which, call)
+    x = int(x)
     if x < 0:
         raise RError("invalid '%s' value (< 0)" % which, call)
-    return int(x)
+    return x
 
 
 def _dimnames_arg(v, nr, nc, call):
@@ -102,20 +104,26 @@ def matrix(sess, call, args):
         byrow = byrow.data[0]
     if not has_r and not has_c:
         nr = n
-    elif not has_c:
-        nc = -(-n // nr) if nr else 0
-    elif not has_r:
-        nr = -(-n // nc) if nc else 0
+    elif not has_c or not has_r:
+        given = nr if has_r else nc
+        if given == 0 and n > 0:
+            raise RError("data is too long", call)
+        other = -(-n // given) if given else 0
+        if has_r:
+            nc = other
+        else:
+            nr = other
     size = nr * nc
-    # (R's warnings, in R's order: the rows' extent, then the columns', then the whole size)
-    if n > 1 and size % n:
+    # (R's warnings, in R's order: the rows' extent, then the columns', then the whole size; a zero-extent
+    # matrix warns only of data longer than one element)
+    if n > 1 and size and size % n:
         if (n > nr and (n // nr) * nr != n) or (n < nr and (nr // n) * n != nr):
             sess.warn("data length [%d] is not a sub-multiple or multiple of the number of rows [%d]" % (n, nr), call)
         elif (n > nc and (n // nc) * nc != n) or (n < nc and (nc // n) * n != nc):
             sess.warn("data length [%d] is not a sub-multiple or multiple of the number of columns [%d]" % (n, nc), call)
         else:
             sess.warn("data length differs from size of matrix: [%d != %d x %d]" % (n, nr, nc), call)
-    elif n > 0 and size == 0:
+    elif n > 1 and size == 0:
         sess.warn("non-empty data for zero-extent matrix", call)
     rn, cn = _dimnames_arg(a.get("dimnames", NULL), nr, nc, call)
     with mem.reserve(size, data.type):
@@ -133,10 +141,10 @@ def matrix(sess, call, args):
 def t(sess, call, args):
     x = args[0][1]
     _atomic(x, "t()")
-    if dims(x) is None:
-        names = x.attrs.get("names") if x.attrs else None
-        return _make(x.type, list(x.data), 1, len(x.data), None, names)
     with mem.reserve(len(x.data), x.type):
+        if dims(x) is None:
+            names = x.attrs.get("names") if x.attrs else None
+            return _make(x.type, list(x.data), 1, len(x.data), None, names)
         return _transposed(x)
 
 
@@ -199,10 +207,32 @@ def _product(x, xs, y, ys, call):
             for j in range(m):
                 for i in range(n):
                     if i in na_rows or j in na_cols:
-                        out[j * n + i] = None
+                        out[j * n + i] = _missing_dot(xv, yv, n, k, i, j)
         rn = dimnames(x)[0] if dims(x) else None
         cn = dimnames(y)[1] if dims(y) else None
         return _make("double", out, n, m, rn, cn)
+
+
+def _missing_dot(xv, yv, n, k, i, j):
+    """A product cell whose row or column holds an NA: NA or NaN, whichever R's sum meets first.  Each term is
+    the left factor's kind when it is NA or NaN, else the right one's; Inf times 0, and Inf plus -Inf in the
+    running sum, are NaN; the first missing value met is the result (R 4.5.3: c(NaN, 1) %*% c(NA, 0) is NaN,
+    c(NA, 1) %*% c(NaN, 0) is NA)."""
+    acc = 0.0
+    for p in range(k):
+        a, b = xv[p * n + i], yv[j * k + p]
+        for f in (a, b):
+            if f is None:
+                return None
+            if f != f:
+                return NAN
+        acc += float(a) * float(b)
+        if acc != acc:
+            return NAN
+    return acc
+
+
+NAN = float("nan")
 
 
 def matprod(sess, call, args):
@@ -226,85 +256,92 @@ def cross(sess, call, args, left):
     """crossprod (left: t(x) %*% y) or tcrossprod (x %*% t(y)), y defaulting to x."""
     x = _operand(args[0][1], call)
     y = _operand(args[1][1], call) if len(args) > 1 and args[1][1] is not NULL else x
+    # (the transposed operand is a vector taken as one column, so its transpose is one row; the other operand
+    # is promoted as %*% promotes it: crossprod(1, 1:3) is 1 by 3)
     with mem.reserve(len(x.data if left else y.data), "double"):
         if left:
             x = _transposed(x)
         else:
             y = _transposed(y)
-    if dims(x) is None:
-        x = _make(x.type, x.data, len(x.data), 1)
-    if dims(y) is None:
-        y = _make(y.type, y.data, len(y.data), 1)
-    xs, ys = _shapes(x, y, call)
+    # (R names no call for this one: "Error: non-conformable arguments")
+    xs, ys = _shapes(x, y, None)
     return _product(x, xs, y, ys, call)
 
 
 # ---------------------------------------------------------------- cbind(), rbind()
 
 def bind(sess, call, args, cols):
-    """cbind (cols) or rbind: each argument a vector (one column or row, recycled) or a matrix (its columns or
-    rows); the labels from argument tags or symbol arguments (deparse.level = 1), or a matrix's own."""
+    """cbind (cols) or rbind: each argument a vector (one column or row, recycled or cut to the binding extent)
+    or a matrix (its columns or rows); the labels from argument tags or symbol arguments (deparse.level = 1), or
+    a matrix's own.  A zero-length vector is a line of its own only when the binding extent is zero (NULL too,
+    then); otherwise it is dropped, though its type still counts.  The whole peak is reserved before anything
+    is copied (§8.5)."""
     from .base import coerce
     parts = []
     for i, (tag, v) in enumerate(args):
         if tag == "deparse.level":
             raise NotSupported("cbind/rbind(deparse.level =)")
-        if v is NULL:
-            continue
         if isinstance(v, RList):
             raise NotSupported("cbind/rbind of lists")
-        _atomic(v, "cbind/rbind")
+        if v is not NULL:
+            _atomic(v, "cbind/rbind")
         if tag is None:
             e = call.args[i][1]
             tag = e.name if isinstance(e, Sym) else None
         parts.append((i + 1, tag, v))
-    if not parts:
+    typed = [v for _, _, v in parts if v is not NULL]
+    if not typed:
         return NULL
+    t = max((v.type for v in typed), key=RANK.get)
     # the binding extent: the matrices' (all equal), else the longest vector's
     ext = None
     for k, _, v in parts:
-        d = dims(v)
+        d = dims(v) if v is not NULL else None
         if d is not None:
             e = d[0] if cols else d[1]
             if ext is None:
                 ext = e
             elif e != ext:
                 raise RError("number of %s of matrices must match (see arg %d)" % ("rows" if cols else "columns", k), call)
+    matrices = ext is not None
     if ext is None:
-        ext = max(len(v.data) for _, _, v in parts)
-    t = max((v.type for _, _, v in parts), key=RANK.get)
-    lines, labels, other = [], [], None
-    for k, tag, v in parts:
-        d = dims(v)
-        if d is not None:
-            nr, nc = d
-            rn, cn = dimnames(v)
-            data = coerce(v, t)
-            if cols:
-                for j in range(nc):
-                    lines.append(data[j * nr:(j + 1) * nr])
-                labels.extend([None] * nc if cn is None else cn.data)
-                other = other or rn
-            else:
-                for i in range(nr):
-                    lines.append([data[j * nr + i] for j in range(nc)])
-                labels.extend([None] * nr if rn is None else rn.data)
-                other = other or cn
-            continue
-        n = len(v.data)
-        if n == 0:
-            continue
-        if ext % n:
+        ext = max(len(v.data) for v in typed)
+    kept = [(k, tag, v) for k, tag, v in parts
+            if ext == 0 or (v is not NULL and (dims(v) is not None or len(v.data) > 0))]
+    m = sum(((dims(v)[1] if cols else dims(v)[0]) if v is not NULL and dims(v) is not None else 1) for _, _, v in kept)
+    for k, _, v in kept:
+        n = 0 if v is NULL or dims(v) is not None else len(v.data)
+        # (with a matrix setting the extent, a longer vector is cut, with the same warning as a fractional one)
+        if n and (ext % n or (matrices and n > ext)):
             sess.warn("number of %s of result is not a multiple of vector length (arg %d)" %
                       ("rows" if cols else "columns", k), call)
-        data = coerce(v, t)
-        lines.append([data[i % n] for i in range(ext)])
-        labels.append(tag)
-        names = v.attrs.get("names") if v.attrs else None
-        if other is None and names is not None and n == ext:
-            other = names
-    with mem.reserve(ext * len(lines), t):
-        m = len(lines)
+    widest = max(len(v.data) for v in typed)
+    with mem.reserve(ext * m, t, (ext * m, t), (widest, t), (m, "character")):
+        lines, labels, other = [], [], None
+        for k, tag, v in kept:
+            d = dims(v) if v is not NULL else None
+            if d is not None:
+                nr, nc = d
+                rn, cn = dimnames(v)
+                data = coerce(v, t)
+                if cols:
+                    for j in range(nc):
+                        lines.append(data[j * nr:(j + 1) * nr])
+                    labels.extend([None] * nc if cn is None else cn.data)
+                    other = other or rn
+                else:
+                    for i in range(nr):
+                        lines.append([data[j * nr + i] for j in range(nc)])
+                    labels.extend([None] * nr if rn is None else rn.data)
+                    other = other or cn
+                continue
+            n = 0 if v is NULL else len(v.data)
+            data = coerce(v, t) if n else []
+            lines.append([data[i % n] for i in range(ext)] if n else [])
+            labels.append(tag)
+            names = v.attrs.get("names") if n and v.attrs else None
+            if other is None and names is not None and n == ext:
+                other = names
         if cols:
             out = [e for line in lines for e in line]
             nr, nc = ext, m
@@ -341,10 +378,48 @@ def _column_strings(x, nr, nc, opts):
     return cols
 
 
+def print_need(x):
+    """print_matrix's peak as (strings, bytes beyond them), base._print_reservation's rule counted for a
+    matrix: an element string per cell (each within base._print_need's bound), the row labels and column heads
+    (a name up to ESCAPE_BOUND times its length), and the laid-out lines, held twice, with the row labels
+    repeated in each block of wrapped columns (at most one block per column).  Running scalars only: nothing
+    proportional to the matrix is built before the reservation is admitted (§8.5)."""
+    from .base import ESCAPE_BOUND
+    nr, nc = dims(x)
+    rn, cn = dimnames(x)
+    n = len(x.data)
+    if x.type == "character":
+        w = total = 0
+        for e in x.data:
+            b = 2 if e is None else ESCAPE_BOUND * len(e) + 2
+            total += b
+            w = max(w, b)
+    else:
+        w = {"logical": 5, "complex": 50}.get(x.type, 24) if n else 0
+        total = w * n
+    if rn is not None:
+        rw = 0
+        for s in rn.data:
+            rw = max(rw, 4 if s is None else ESCAPE_BOUND * len(s))
+    else:
+        rw = len("[%d,]" % nr)
+    heads = widths = 0
+    for j in range(nc):
+        s = cn.data[j] if cn is not None else None
+        h = (4 if s is None else ESCAPE_BOUND * len(s)) if cn is not None else len("[,%d]" % (j + 1))
+        heads += h
+        widths += max(w, h) + 1
+    laid_out = (nr + 1) * (rw * max(nc, 1) + widths + max(nc, 1))
+    return n + nr + nc, total + heads + nr * rw + 2 * laid_out
+
+
 def print_matrix(x, write, opts):
     """A matrix as R prints it: each column formatted on its own, under its name or [,j]; rows labelled by their
     names (left-justified) or [i,] (right-justified); columns wrapped to opts.width."""
     nr, nc = dims(x)
+    if nr == 0 and nc == 0:
+        write("<0 x 0 matrix>\n")
+        return True
     rn, cn = dimnames(x)
     left = x.type == "character"
     if rn is not None:

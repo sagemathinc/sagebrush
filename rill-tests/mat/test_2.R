@@ -72,3 +72,43 @@ cbind(x, y)
 rbind(x, y)
 #-- mat2-28
 matrix(1:6, 2, dimnames = list(c("a", "b")))
+#-- mat2-29
+c(NaN, 1) %*% c(NA, 0)
+c(NA, 1) %*% c(NaN, 0)
+c(Inf, -Inf, NA) %*% c(1, 1, 1)
+matrix(c(NA, NaN, 1, 2), 2) %*% matrix(1, 2, 2)
+#-- mat2-30
+crossprod(1, 1:3)
+crossprod(matrix(1:3, 1), 1:2)
+tcrossprod(1:3, matrix(1:6, 2))
+tcrossprod(1:3, 1:2)
+#-- mat2-31
+crossprod(1:3, 1)
+#-- mat2-32
+cbind(integer(0), double(0))
+rbind(integer(0), double(0))
+cbind(NULL, integer(0))
+cbind(a = NULL, b = integer(0))
+cbind(1:2, integer(0))
+#-- mat2-33
+cbind(1, matrix(numeric(0), 0, 2))
+rbind(1:2, matrix(numeric(0), 2, 0))
+#-- mat2-34
+cbind(1:4, matrix(1:2, 2))
+#-- mat2-35
+matrix(1:2, nrow = 0)
+#-- mat2-36
+matrix(1, -0.5, 2)
+matrix(1, 2, -0.5)
+matrix(1:6, 2.9)
+matrix(1, 0, 2)
+matrix(NA, 2, 0)
+#-- mat2-37
+matrix(1:3, 0, 5)
+#-- mat2-38
+matrix(numeric(0), 0, 0)
+matrix(integer(0), 0, 0)
+matrix(character(0), 0, 0)
+tcrossprod(numeric(0))
+#-- mat2-39
+matrix(NA, 2, 0) %*% matrix(NA, 0, 3)
