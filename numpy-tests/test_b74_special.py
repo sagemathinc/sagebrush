@@ -208,3 +208,49 @@ show("heaviside out", lambda: np.heaviside(np.array([0.0, 1.0]), 0.5, out=np.zer
 show("heaviside dtype", lambda: np.heaviside(np.array([0.0, 1.0]), 0.5, dtype=np.float32))
 show("heaviside where", lambda: np.heaviside(np.array([0.0, 1.0, -1.0]), 0.5, where=np.array([True, False, True]), out=np.full(3, 9.0)))
 show("heaviside type", lambda: (np.heaviside.__name__, type(np.heaviside).__name__, np.heaviside.nin))
+
+# (review of the first round) an explicit initial=None: no identity, the product from the first element
+a1 = np.array([complex(inf, 0)])
+show("prod initial=None", lambda: np.prod(a1, initial=None))
+show("multiply.reduce initial=None", lambda: np.multiply.reduce(a1, initial=None))
+show("prod initial=None two", lambda: np.prod(np.array([complex(inf, 0), 2]), initial=None))
+show("prod initial=None axis 0", lambda: np.prod(np.array([[complex(inf, 0), 2], [1j, 3]]), axis=0, initial=None))
+# (a lane where= leaves out raises nothing, under 'raise' too)
+with np.errstate(all="raise"):
+    show("where reciprocal int32 0", lambda: np.reciprocal(np.array([0], np.int32), out=np.array([42], np.int32), where=[False]))
+    show("where exp", lambda: np.exp(np.array([complex(inf, inf), 1]), out=np.zeros(2, complex), where=[False, True]))
+    show("where multiply", lambda: np.multiply(np.array([complex(inf, 0), 2]), 1 + 0j, out=np.zeros(2, complex), where=[False, True]))
+    show("where reciprocal scalar", lambda: np.reciprocal(np.int32(0), out=np.array(5, np.int32), where=False))
+# (complex64 power and prod in single precision)
+x64 = np.complex64(2e19 + 2e19j)
+show("complex64 power 2", lambda: np.power(x64, 2))
+show("complex64 power 3", lambda: np.power(np.array([x64]), 3))
+show("complex64 power -2", lambda: np.power(np.array([np.complex64(1e-30 + 1e-30j)]), -2))
+show("complex64 power 7", lambda: np.power(np.complex64(1.1 + 0.3j), 7))
+show("complex64 prod", lambda: np.prod(np.array([x64, x64])))
+show("complex64 prod finite", lambda: np.prod(np.array([1.1 + 0.3j, 0.7 - 0.2j, 3 + 1j], np.complex64)))
+# (a Python int out of an int64 or uint64 scalar's range)
+show("uint64 past 2**53 << -1", lambda: np.uint64(2**53 + 1) << -1)
+show("uint64 past 2**53 & -1", lambda: np.uint64(2**53 + 1) & -1)
+show("int64 past 2**53 | 2**64", lambda: np.int64(2**60) | 2**64)
+# (out= written before the FloatingPointError)
+for tag, f in (("multiply", lambda o: np.multiply(a1, 1, out=o)), ("exp", lambda o: np.exp(np.array([complex(inf, -inf)]), o))):
+    o = np.array([42 + 0j])
+    with np.errstate(invalid="raise"):
+        try:
+            f(o)
+            print("out then raise", tag, "| no error")
+        except FloatingPointError as e:
+            print("out then raise", tag, "|", e, repr(float(o[0].real)), repr(float(o[0].imag)))
+# (float_power is a ufunc)
+show("float_power where out", lambda: np.float_power([1 + 2j, 1 + 2j], 2, where=[True, False], out=np.array([9 + 0j, 9 + 0j])))
+show("float_power warning name", lambda: np.float_power(np.array([0j]), -1 + 0j))
+show("float_power dtype float32", lambda: np.float_power(np.array([2.0]), 2, dtype=np.float32))
+show("float_power type", lambda: (np.float_power.__name__, type(np.float_power).__name__, np.float_power.nin))
+# (the elementwise complex multiply's warnings, each pair alone, where no part is NaN: with one, NumPy's loop warns as
+# its CPU dispatch fuses it or not (NUMPY.md); and NumPy's scalar math's, which is unfused, for every pair)
+for z in grid:
+    for w in grid:
+        if z == z and w == w:
+            show("multiply (%r, %r) (%r, %r)" % (z.real, z.imag, w.real, w.imag), lambda: np.multiply(np.complex128(z), np.complex128(w)))
+        show("scalar * (%r, %r) (%r, %r)" % (z.real, z.imag, w.real, w.imag), lambda: np.complex128(z) * np.complex128(w))
