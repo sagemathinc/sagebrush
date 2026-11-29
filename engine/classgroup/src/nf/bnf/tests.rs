@@ -324,3 +324,34 @@ fn certificate_rejects_index_two_and_twice_h() {
         assert!(!super::super::certify::below_twice_ball(&bh(2 * h), &rhi, &lo, CERTIFICATE_BITS), "{:?}: 2h passed", f);
     }
 }
+
+/// Repeats of a factorization (Seen): off at first; once on, an element that is a root of unity times one kept
+/// (equal log embeddings) is refused, one that differs by a unit is kept, up to the cap.
+#[test]
+fn repeats_keep_unit_multiples_only() {
+    let rel: Relation = vec![(0, 2)];
+    let mut seen = Seen::new();
+    assert!(seen.admit(&rel, &[1.0, 2.0, -3.0]));
+    assert!(!seen.admit(&rel, &[1.5, 1.5, -3.0]), "a repeat before the search stalls");
+    seen.repeats = 3;
+    assert!(!seen.admit(&rel, &[1.0, 2.0, -3.0]), "a root of unity times the element kept");
+    assert!(!seen.admit(&rel, &[1.0 + 1e-9, 2.0, -3.0 - 1e-9]), "the same, to rounding");
+    assert!(seen.admit(&rel, &[1.5, 1.5, -3.0]), "a unit times the element kept");
+    assert!(seen.admit(&rel, &[0.5, 2.5, -3.0]));
+    assert!(!seen.admit(&rel, &[2.5, 0.5, -3.0]), "past the cap");
+    assert!(seen.admit(&vec![(1, 1)], &[1.0, 2.0, -3.0]), "another factorization");
+}
+
+/// Phi_25: a factor base of one generator gives 7 distinct factorizations for a unit rank of 9, and the rounds
+/// repeated without end (Codex EN14-p3 F2, more than 180 s); with repeats after the stall, h = 1 and PARI's
+/// regulator (PARI 2.17.1, Sage 10.10).  About 40 s in a release build.
+#[test]
+#[ignore]
+fn phi_25_units_from_repeated_factorizations() {
+    let f: Vec<BigInt> = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1].iter().map(|&c: &i64| BigInt::from(c)).collect();
+    let (b, _) = bnfinit(&f).unwrap();
+    assert!(b.group.cyc.is_empty(), "{:?}", b.group.cyc);
+    assert!((b.regulator - 161406.837641101).abs() < 1e-9 * 161406.837641101, "{}", b.regulator);
+    assert_eq!(b.w, 50);
+    assert!(b.certified);
+}
