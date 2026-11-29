@@ -142,6 +142,8 @@ class Session:
                 kind = k[0]
                 if kind == "args":
                     _, e, f, done, i, plan = k
+                    if val is MISSING and f is self.builtins.get(":"):
+                        raise RError("argument %d is empty" % i, e)
                     done.append((e.args[i - 1][0], val))
                     if i < len(e.args):
                         konts.append(("args", e, f, done, i + 1, plan))
@@ -330,8 +332,11 @@ class Session:
             return "eval", args[0][1], None
         # (a call's shape is checked before any argument is evaluated, so neither R's matching error nor a
         # refusal follows an argument's effect: design §9, rill-tests/args/)
+        # (`:` evaluates its arguments in order and stops at an empty one, then checks their count: R 4.5.3,
+        # `:`(cat("A"), , 3) prints A and is "argument 2 is empty"; the builtin and the "args" step do both)
+        colon = name == ":" and f is self.builtins.get(":")
         for _, v in args:
-            if v is MISSING and name != "[":
+            if v is MISSING and name != "[" and not colon:
                 raise NotSupported("an empty argument")
         sig = self.formals.get(name)
         plan = None
