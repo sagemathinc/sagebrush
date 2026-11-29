@@ -9961,6 +9961,26 @@
   "owner": "python (@sagebrush-python)",
   "reason": "live data's error vocabulary (no_key, rate_limited, ...) and yfinance's refusal text, relayed from upstream or the bridge: matched words that bound nothing here"
  },
+ "lib/functools.py :: _lru_cache_wrapper :: if maxsize > 9223372036854775807: #0": {
+  "class": "none",
+  "owner": "python runtime",
+  "reason": "lru_cache maxsize as CPython C wrapper reads it, a Py_ssize_t (OverflowError past its range): the parameter name matches the vocabulary, nothing user-tunable is capped"
+ },
+ "lib/functools.py :: _lru_cache_wrapper :: if maxsize is not None: #0": {
+  "class": "none",
+  "owner": "python runtime",
+  "reason": "lru_cache maxsize as CPython C wrapper reads it, a Py_ssize_t (OverflowError past its range): the parameter name matches the vocabulary, nothing user-tunable is capped"
+ },
+ "lib/functools.py :: _lru_cache_wrapper :: maxsize = int(maxsize) #0": {
+  "class": "none",
+  "owner": "python runtime",
+  "reason": "lru_cache maxsize as CPython C wrapper reads it, a Py_ssize_t (OverflowError past its range): the parameter name matches the vocabulary, nothing user-tunable is capped"
+ },
+ "lib/functools.py :: _lru_cache_wrapper :: raise OverflowError(\"Python int too large to convert to C ssize_t\") #0": {
+  "class": "none",
+  "owner": "python runtime",
+  "reason": "lru_cache maxsize as CPython C wrapper reads it, a Py_ssize_t (OverflowError past its range): the parameter name matches the vocabulary, nothing user-tunable is capped"
+ },
  "lib/glob.py ::  :: @functools.lru_cache(maxsize=512) #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
@@ -10235,6 +10255,26 @@
   "class": "none",
   "owner": "python (@sagebrush-python)",
   "reason": "lib/ipaddress.py vendored unchanged from CPython 3.14 (urllib.parse imports it): CPython's own prefix-length and address checks, Sagebrush adds no limit"
+ },
+ "lib/itertools.py :: islice.__new__ :: idx_msg = \"Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.\" #0": {
+  "class": "none",
+  "owner": "python runtime",
+  "reason": "CPython islice argument messages naming sys.maxsize, the Py_ssize_t range of its indices; not a cap"
+ },
+ "lib/itertools.py :: islice.__new__ :: stop_msg = \"Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.\" #0": {
+  "class": "none",
+  "owner": "python runtime",
+  "reason": "CPython islice argument messages naming sys.maxsize, the Py_ssize_t range of its indices; not a cap"
+ },
+ "lib/itertools.py :: tee :: room = getattr(sys, \"_sagebrush_heap_limit\", 1 << 30) // 2 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "python runtime",
+  "reason": "tee() copies admitted against half the session heap: past it, the memory guards error through lib/_memguard.py, never the heap running out"
  },
  "lib/locale.py ::  :: \"LC_NUMERIC\", \"LC_ALL\", \"CHAR_MAX\", \"getencoding\"] #0": {
   "class": "none",

@@ -1,0 +1,201 @@
+# functools, collections and datetime as CPython 3.14's (two audits' findings): reduce pulling its iterator with
+# next() alone and taking function and iterable by position only; lru_cache reading typed once, hashing a key once,
+# checking its function and maxsize, reporting maxsize as an int; a defaultdict on the right of | keeping its type
+# and factory; a deque subclass's copy, + and * made by its type; deque's maxlen a Py_ssize_t; an OrderedDict's
+# iterators seeing a key moved; ISO offsets with a fraction of a second.  Values
+# and exception types compared with CPython line for line by stdlib-iter-fidelity.test.ts
+import functools
+from functools import reduce, lru_cache
+from collections import defaultdict, deque, OrderedDict
+from datetime import time, datetime, timezone
+import operator
+import warnings
+
+
+def show(label, f):
+    try:
+        r = f()
+        r = f"{type(r).__name__} {r!r}"
+    except BaseException as e:
+        r = "!! " + type(e).__name__
+    print(f"{label} | {r}")
+
+
+class Reiter:
+    def __init__(self, items, second):
+        self.items, self.second, self.log = list(items), second, []
+
+    def __iter__(self):
+        self.log.append("iter")
+        return self if len(self.log) == 1 else iter(self.second)
+
+    def __next__(self):
+        self.log.append("next")
+        if not self.items:
+            raise StopIteration
+        return self.items.pop(0)
+
+
+# reduce
+src = Reiter([2], [5])
+show("reduce over a reiterating source", lambda: (reduce(operator.add, src, 0), src.log))
+src = Reiter([2, 3], [5])
+show("reduce without an initial over a reiterating source", lambda: (reduce(operator.add, src), src.log))
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    show("reduce(sequence=)", lambda: reduce(int, sequence=[3]))
+    show("reduce(function=, iterable=)", lambda: reduce(function=int, iterable=[3]))
+    show("reduce(initial=)", lambda: reduce(operator.add, [1, 2], initial=5))
+    show("reduce warnings", lambda: len(w))
+for args in ((), (int,), (int, None), (int, []), (int, [], 0), (int, [7]), (operator.mul, range(1, 6)), (operator.add, "abc", "")):
+    show(f"reduce{args!r}", lambda: reduce(*args))
+show("reduce(None, [1, 2])", lambda: reduce(None, [1, 2]))
+
+
+# lru_cache: typed read once
+class Flag:
+    def __init__(self):
+        self.v = True
+
+    def __bool__(self):
+        return self.v
+
+
+flag = Flag()
+f = lru_cache(typed=flag)(lambda x: type(x).__name__)
+flag.v = False
+show("lru_cache typed read once", lambda: (f(1.0), f(True), f(1), f.cache_info()))
+show("lru_cache typed in cache_parameters", lambda: f.cache_parameters()["typed"] is flag)
+
+
+# a key hashed once
+class Key:
+    def __init__(self, v):
+        self.v = v
+        self.hashes = 0
+
+    def __hash__(self):
+        self.hashes += 1
+        if self.hashes > 1:
+            raise ValueError("second hash")
+        return hash(self.v)
+
+    def __eq__(self, o):
+        return isinstance(o, Key) and o.v == self.v
+
+
+for size in (2, None, 1):
+    g = lru_cache(size)(lambda k: 7)
+    k = Key(1)
+    show(f"lru_cache({size}) a key hashed once", lambda: (g(k), k.hashes))
+    show(f"lru_cache({size}) a second key", lambda: (g(Key(2)), g.cache_info()))
+g = lru_cache(1)(lambda *a, **kw: len(a) + len(kw))
+show("lru_cache eviction", lambda: (g(Key(3)), g(Key(4)), g(Key(5), x=1), g.cache_info()))
+for m in (2**63, 2**63 - 1, -1, -2**70, 0, True, False, None):
+    show(f"lru_cache({m!r})(int).cache_info()", lambda: tuple(lru_cache(m)(int).cache_info()))
+    show(f"lru_cache({m!r}) maxsize type", lambda: type(lru_cache(m)(int).cache_info().maxsize).__name__)
+    show(f"lru_cache({m!r}) parameters", lambda: lru_cache(m)(int).cache_parameters())
+for fn in (0, None, "s", [1]):
+    show(f"lru_cache()({fn!r})", lambda: tuple(lru_cache()(fn).cache_info()))
+show("lru_cache(1.5)", lambda: lru_cache(1.5))
+show("lru_cache(int) direct", lambda: (lru_cache(int)(3), lru_cache(int).cache_info()))
+h = lru_cache(2)(lambda x: x * 2)
+show("lru_cache hits and misses", lambda: ([h(1), h(2), h(1), h(3), h(2), h(1)], h.cache_info()))
+show("lru_cache unhashable", lambda: lru_cache()(int)([]))
+t = lru_cache(typed=True)(lambda x: type(x).__name__)
+show("lru_cache typed True", lambda: (t(1), t(1.0), t(True), t.cache_info()))
+show("cache", lambda: (lambda c: (c(2), c(2), c.cache_info()))(functools.cache(lambda x: x + 1)))
+
+# defaultdict on the right of |
+show("{} | defaultdict", lambda: {} | defaultdict(list, {"a": 1}))
+show("dict | defaultdict", lambda: {"b": 2, "a": 0} | defaultdict(list, {"a": 1}))
+show("defaultdict | dict", lambda: defaultdict(list, {"a": 1}) | {"b": 2})
+show("defaultdict | defaultdict", lambda: defaultdict(list, {"a": 1}) | defaultdict(set, {"b": 2}))
+show("{} | defaultdict factory", lambda: ({} | defaultdict(list)).default_factory)
+
+
+class DD(defaultdict):
+    pass
+
+
+show("dict | DD", lambda: type({"x": 1} | DD(int)).__name__)
+show("dict | DD values", lambda: ({"x": 1} | DD(int, {"y": 2}))["z"])
+show("[] | defaultdict", lambda: [] | defaultdict(list))
+d = {"a": 1}
+d |= defaultdict(list, {"b": 2})
+show("dict |= defaultdict", lambda: d)
+
+
+# a deque subclass's copy, +, *
+class D(deque):
+    pass
+
+
+class DInit(deque):
+    def __init__(self, it=(), maxlen=None, *, extra=None):
+        super().__init__(it, maxlen)
+        self.extra = extra
+
+
+for mk in (lambda: D([1, 2], maxlen=3), lambda: D([1, 2]), lambda: deque([1], 2), lambda: DInit([1, 2], 3)):
+    d = mk()
+    show(f"{type(d).__name__} copy", lambda: (type(d.copy()).__name__, d.copy(), d.copy().maxlen))
+    show(f"{type(d).__name__} __copy__", lambda: type(d.__copy__()).__name__)
+    show(f"{type(d).__name__} +", lambda: (type(d + d).__name__, d + d))
+    show(f"{type(d).__name__} *", lambda: (type(d * 2).__name__, d * 2, (d * 2).maxlen))
+    show(f"{type(d).__name__} rmul", lambda: (type(2 * d).__name__, 2 * d))
+    show(f"{type(d).__name__} * 0", lambda: (type(d * 0).__name__, d * 0))
+    import copy
+    show(f"{type(d).__name__} copy.copy", lambda: (type(copy.copy(d)).__name__, copy.copy(d)))
+for m in (2**100, -(2**100), 2**63, 2**63 - 1, -1, 0, 1.0, True, None, "2"):
+    show(f"deque([], {m!r})", lambda: deque([], m).maxlen)
+
+# an OrderedDict's iterators and a moved key
+for label, act, rev in (("move a to the end", lambda o: o.move_to_end("a"), False), ("move c to the end", lambda o: o.move_to_end("c"), False),
+                        ("move b to the front", lambda o: o.move_to_end("b", last=False), False), ("move a to the front", lambda o: o.move_to_end("a", last=False), False),
+                        ("set b", lambda o: o.__setitem__("b", 5), False), ("add d", lambda o: o.__setitem__("d", 1), False),
+                        ("delete c", lambda o: o.__delitem__("c"), False), ("move c to the end, reversed", lambda o: o.move_to_end("c"), True),
+                        ("move a to the front, reversed", lambda o: o.move_to_end("a", last=False), True),
+                        ("move b to the end, reversed", lambda o: o.move_to_end("b"), True), ("pop b", lambda o: o.pop("b"), False),
+                        ("popitem", lambda o: o.popitem(), False), ("clear", lambda o: o.clear(), False)):
+    o = OrderedDict.fromkeys("abc")
+    it = reversed(o) if rev else iter(o)
+    first = next(it)
+    act(o)
+    out = []
+    for _ in range(3):
+        try:
+            out.append(next(it))
+        except BaseException as e:
+            out.append("!" + type(e).__name__)
+    show(f"OrderedDict iteration, {label}", lambda: (first, out, list(o)))
+o = OrderedDict.fromkeys("abc")
+show("OrderedDict move_to_end missing", lambda: o.move_to_end("z"))
+show("OrderedDict move_to_end empty", lambda: OrderedDict().move_to_end("z"))
+show("OrderedDict move_to_end equal key", lambda: (o.move_to_end("c"), list(o), o.move_to_end("a", False), list(o)))
+show("OrderedDict vars", lambda: vars(OrderedDict(a=1)))
+show("OrderedDict iter type", lambda: type(iter(o)).__name__)
+show("OrderedDict list and reversed", lambda: (list(o), list(reversed(o)), list(o.items()), list(o.keys()), list(o.values())))
+
+
+class OD(OrderedDict):
+    pass
+
+
+show("OrderedDict subclass", lambda: (OD(a=1, b=2), vars(OD(a=1)), list(reversed(OD(a=1, b=2)))))
+import copy
+o = OrderedDict(a=1, b=2)
+o.move_to_end("a")
+show("OrderedDict copy after a move", lambda: (copy.copy(o), copy.deepcopy(o), o.copy(), vars(copy.copy(o))))
+import pickle
+show("OrderedDict pickle after a move", lambda: pickle.loads(pickle.dumps(o)))
+
+# ISO offsets with a fraction of a second (CPython 3.14.10's: a nonzero fraction is not UTC)
+for s in ("00:00+00:00:00.1", "00:00+00:00:01.5", "00:00-00:00:00.000001", "00:00+01:00:00.1", "12:00+00:00:00.0", "00:00+00:00:00.100000",
+          "00:00+00:00", "00:00Z", "00:00-00:30:00.5", "00:00+000000.25"):
+    show(f"time.fromisoformat({s!r})", lambda: (time.fromisoformat(s).utcoffset(), time.fromisoformat(s).tzinfo is timezone.utc))
+    show(f"datetime.fromisoformat('2020-01-01T' + {s!r})", lambda: datetime.fromisoformat("2020-01-01T" + s).utcoffset())
+d = D([1])
+d.append(d)
+show("deque subclass containing itself", lambda: repr(d))
+show("deque subclass repr", lambda: (repr(D()), repr(D([D([1])], 4)), repr(deque([D()]))))
