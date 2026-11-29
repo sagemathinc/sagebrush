@@ -24,7 +24,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RVector
+from .values import NULL, RList, RVector
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 INT_MAX = 2147483647
@@ -554,29 +554,34 @@ def sort(sess, call, args):
                      [nm.data[k] for k in itertools.chain(good, bad)] if nm is not None else None)
 
 
-def _order_method(v, call):
-    """order's method, checked as R's match.arg checks it (errors under Calls: order -> match.arg)."""
+def _match_arg(v, choices, formal, fn):
+    """An argument checked as R's match.arg checks it against its default's choices (errors under Calls:
+    fn -> match.arg): none, NULL or the whole choices vector is the first; else one string, a prefix of one."""
     from .values import Lang, sym
-    choices = ("auto", "shell", "radix")
-    # (none, NULL or the whole choices vector: the first, as match.arg takes it)
     # (a named vector, even with empty names, is not the choices vector: R 4.5.3 rejects it as length 3)
     if v is None or v is NULL or (isinstance(v, RVector) and v.type == "character" and tuple(v.data) == choices
                                   and not (v.attrs and "names" in v.attrs)):
-        return "auto"
-    where = Lang(sym("match.arg"), [(None, sym("method"))])
+        return choices[0]
+    where = Lang(sym("match.arg"), [(None, sym(formal))])
 
     def fail(message):
         e = RError(message, where)
-        e.frames = ("order", "match.arg")
+        e.frames = (fn, "match.arg")
         return e
     if not (isinstance(v, RVector) and v.type == "character"):
         raise fail("'arg' must be NULL or a character vector")
     if len(v.data) != 1:
         raise fail("'arg' must be of length 1")
-    hits = [c for c in choices if v.data[0] is not None and c.startswith(v.data[0])] if v.data[0] else []
+    s = v.data[0]
+    hits = [c for c in choices if c == s] or ([c for c in choices if c.startswith(s)] if s else [])
     if len(hits) != 1:
-        raise fail("'arg' should be one of \u201cauto\u201d, \u201cshell\u201d, \u201cradix\u201d")
+        raise fail("'arg' should be one of " + ", ".join("\u201c%s\u201d" % c for c in choices))
     return hits[0]
+
+
+def _order_method(v, call):
+    """order's method, checked as R's match.arg checks it (errors under Calls: order -> match.arg)."""
+    return _match_arg(v, ("auto", "shell", "radix"), "method", "order")
 
 
 def order(sess, call, args):
@@ -618,3 +623,106 @@ def order(sess, call, args):
     with mem.reserve(n, "integer", (n, "integer"), *[(n, v.type) for v in vs]):
         idx = sorted(range(n), key=lambda k: tuple(f(v.data[k]) for f, v in zip(fs, vs)), reverse=decreasing)
         return RVector("integer", [k + 1 for k in idx])
+
+
+# ---------------------------------------------------------------- rank
+
+_TIES = ("average", "first", "last", "random", "max", "min")
+
+
+def _rank_na_last(v, call, has_na):
+    """rank's na.last (R 4.5.3): one value, else stopifnot's error; with NAs to place, an NA of any type drops
+    them, "keep" keeps them as NA, another string or a list is ||'s error, and a number is TRUE unless 0."""
+    from .parse import parse
+    if v is None:
+        return "last"
+    if not isinstance(v, (RVector, RList)) or len(v.data) != 1:
+        e = RError("length(na.last) == 1L is not TRUE", call)
+        e.frames = ("rank", "stopifnot")
+        raise e
+    if not has_na:
+        return "last"
+    x = v.data[0]
+    if isinstance(v, RVector) and (x is None or (v.type == "double" and x != x)):
+        return "drop"
+    if isinstance(v, RVector) and v.type == "character" and v.data[0] == "keep":
+        return "keep"
+    if not isinstance(v, RVector) or v.type == "character":
+        e = RError("invalid 'y' type in 'x || y'", parse("NAkeep || na.last")[0])
+        e.frames = ("rank",)
+        raise e
+    if v.type == "complex" and (x.real != x.real or x.imag != x.imag):
+        raise NotSupported("rank(na.last =) of this kind")
+    return "last" if x != 0 else "first"
+
+
+def rank(sess, call, args):
+    """rank(x, na.last, ties.method) as R 4.5.3 gives it: ties shared as ties.method says ("average" a double
+    result, the others integer), NA and NaN ranked after (or before) the rest in their order, or dropped, or
+    kept as NA; strings in R's collation; names kept."""
+    from .factors import is_factor
+    from .values import Lang, sym
+    x = _arg(args, "x")
+    method = _match_arg(_arg(args, "ties.method"), _TIES, "ties.method", "rank")
+    rtype = "double" if method == "average" else "integer"
+    if x is NULL:
+        if method in ("first", "last"):
+            # (R sorts NULL with sort.list for these two: its error, decreasing for "last", R 4.5.3)
+            where = [(None, sym("x"))] + ([("decreasing", RVector("logical", [True]))] if method == "last" else [])
+            e = RError("'x' must be atomic for 'sort.list', method \"shell\" and \"quick\"\n"
+                       "Have you called 'sort' on a list?", Lang(sym("sort.list"), where))
+            e.frames = ("rank", "sort.list") + ((("rev.default",) if method == "last" else ()) + ("sort.list",))
+            raise e
+        _rank_na_last(_arg(args, "na.last"), call, False)
+        return RVector(rtype, [])
+    if not isinstance(x, RVector):
+        raise NotSupported("rank() of this kind of value")
+    extra = set(x.attrs or ()) - {"names", "dim", "dimnames"}
+    if extra and not is_factor(x):
+        raise NotSupported("rank() of a value with a class")
+    if method == "random":
+        raise NotSupported("rank(ties.method = \"random\") (it needs R's random numbers)")
+    nm = _names(x)
+    n = len(x.data)
+    if x.type == "complex":
+        na = [e is None or e.real != e.real or e.imag != e.imag for e in x.data]
+    else:
+        na = [_is_na(e) for e in x.data]
+    has_na = any(na)
+    where = _rank_na_last(_arg(args, "na.last"), call, has_na)
+    key = _sort_key(x.type)
+    good = [k for k in range(n) if not na[k]]
+    bad = [k for k in range(n) if na[k]]
+    # (the result and its names, the positions and the sort keys)
+    with mem.reserve(n, rtype, (n, "integer"), (n, x.type), *([(n, "character")] if nm is not None else [])):
+        keys = {k: key(x.data[k]) for k in good}
+        good.sort(key=lambda k: keys[k])
+        offset = len(bad) if where == "first" else 0
+        out = [None] * n
+        i = 0
+        while i < len(good):
+            j = i
+            while j + 1 < len(good) and keys[good[j + 1]] == keys[good[i]]:
+                j += 1
+            lo, hi = offset + i + 1, offset + j + 1
+            group = good[i:j + 1]
+            for t, k in enumerate(group):
+                if method == "average":
+                    out[k] = (lo + hi) / 2.0
+                elif method == "first":
+                    out[k] = lo + t
+                elif method == "last":
+                    out[k] = hi - t
+                elif method == "max":
+                    out[k] = hi
+                else:
+                    out[k] = lo
+            i = j + 1
+        if where in ("first", "last"):
+            start = 0 if where == "first" else len(good)
+            for t, k in enumerate(bad):
+                out[k] = float(start + t + 1) if rtype == "double" else start + t + 1
+        if where == "drop":
+            keep = [k for k in range(n) if not na[k]]
+            return _with(rtype, [out[k] for k in keep], [nm.data[k] for k in keep] if nm is not None else None)
+        return _with(rtype, out, list(nm.data) if nm is not None else None)
