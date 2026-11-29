@@ -572,6 +572,23 @@ class DataFrame(object):
         them when they are Series."""
         if raw or result_type is not None or by_row != "compat" or engine is not None or engine_kwargs is not None or not callable(func):
             raise _unsupported("DataFrame.apply(raw=, result_type=, by_row=, engine=, a func name)")
+        if axis not in (0, "index", "rows", 1, "columns"):
+            raise ValueError("No axis named %s for object type DataFrame" % (axis,))
+        if len(self) == 0 or not self._pd_cols:
+            # (pandas' empty result: func of an empty float64 Series, whatever the columns' dtypes; a value is
+            # broadcast over the other axis's labels (nan where there are none), a Series result gives a copy)
+            agg = self._pd_columns if axis in (0, "index", "rows") else self._pd_index
+            reduce = False
+            try:
+                r = func(Series([], dtype="float64"), *args, **kwargs)
+                reduce = not isinstance(r, Series)
+            except Exception:
+                pass
+            if not reduce:
+                return self.copy()
+            if not len(agg):
+                return Series([], index=agg.copy(), dtype="float64")
+            return Series(r, index=agg.copy())
         if axis in (0, "index", "rows"):
             labels = self._pd_columns.tolist()
             results = [func(self._pd_column_series(j), *args, **kwargs) for j in range(len(self._pd_cols))]
@@ -587,8 +604,6 @@ class DataFrame(object):
             return DataFrame(dict(zip(labels, results)))
         if any(isinstance(r, (Series, DataFrame)) for r in results):
             raise _unsupported("DataFrame.apply with a func returning a mix of Series and values")
-        if not results:
-            raise _unsupported("DataFrame.apply of an empty frame")
         return Series._pd_new(column_from(results), index.copy())
 
     def fillna(self, value=RS.NO_VALUE, *, axis=None, inplace=_INPLACE, limit=None):
