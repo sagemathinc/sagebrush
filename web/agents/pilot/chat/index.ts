@@ -78,7 +78,13 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
         out.push({ key: "t:" + turn.turn_id, t: turn.started, sig: turnSig(turn), node: () => turnView(a, turn) });
       }
     }
-    for (const m of B.messages) if (m.to === a.name || m.from === a.name) extra.push({ key: "m:" + m.id, t: m.t, sig: replying.has(m.id) ? "r" : "", node: () => messageView(a, m) });
+    for (const m of B.messages) {
+      if (m.to !== a.name && m.from !== a.name) continue;
+      const st = (m as Message & MsgState).state ?? "";
+      // (what the person wrote to this agent, when the backend carries it as a message: the person's own bubble)
+      if (m.from === "you" && m.to === a.name) extra.push({ key: "m:" + m.id, t: m.t, sig: st, node: () => personView(a, m as Message & MsgState) });
+      else extra.push({ key: "m:" + m.id, t: m.t, sig: (replying.has(m.id) ? "r" : "") + st, node: () => messageView(a, m) });
+    }
     for (const r of receipts.get(a.id) ?? []) extra.push({ key: "s:" + r.id, t: r.t, sig: "", node: () => receiptView(r) });
     extra.sort((x, y) => x.t - y.t);
     // (each extra goes after the last thread entry begun at or before it, and after the turn answering that entry)
@@ -114,7 +120,9 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
       if (want !== d.node) stream.insertBefore(d.node, want);
       prev = d.node;
     }
-    if (!list.length) stream.innerHTML = `<div class="pc-empty">No turns yet. Write to ${esc(a.name)} below.</div>`;
+    const empty = stream.querySelector(".pc-empty");
+    if (list.length) empty?.remove();
+    else if (!empty) stream.innerHTML = `<div class="pc-empty">No turns yet. Write to ${esc(a.name)} below.</div>`;
     if (grew) { if (bottom) stream.scrollTop = stream.scrollHeight; else newer.hidden = false; }
     controls(a);
   }
@@ -160,6 +168,13 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
       replying.delete(m.id);
       render();
     });
+    return div;
+  }
+  function personView(a: Agent, m: Message & MsgState): HTMLElement {
+    const div = document.createElement("div");
+    div.className = "user sent pc-person";
+    const tag = m.state === "queued" ? `Waiting${m.waitReason ? `: ${esc(m.waitReason.replace(/_/g, " "))}` : ""}` : m.state === "delivered" ? `Delivered into ${esc(a.name)}'s turn` : m.state === "acked" ? `Recorded by ${esc(a.name)}'s host` : "";
+    div.innerHTML = `<div class="bubble board-text">${md(m.text)}</div>${tag ? `<div class="tag">${tag}</div>` : ""}`;
     return div;
   }
   // (what became of a message: the backend's state when it has one, else what the stub does)

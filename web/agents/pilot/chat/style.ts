@@ -24,6 +24,7 @@ export const CSS = `
 .pc-seal { font-weight: 700; color: #2e7d32; }
 .pc-receipt.declined .pc-seal, .pc-receipt.refused .pc-seal { color: #8a8478; }
 .pc-receipt pre, .pc-statement { background: #1f1d1a; color: #e9e6dc; padding: 8px 10px; border-radius: 8px; font-size: 12px; white-space: pre-wrap; margin: 6px 0; }
+.pc-queue[hidden] { display: none; }
 .pc-queue { border-top: 1px solid var(--line, #e2dfd6); padding: 6px 12px; background: #fffaf0; display: grid; gap: 4px; font-size: 13px; }
 .pc-q { display: flex; gap: 8px; align-items: center; }
 .pc-q button { margin-left: auto; }
