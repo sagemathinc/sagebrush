@@ -1,6 +1,6 @@
-"""Record what NumPy and SciPy give for test/random_binomial_cases.py and test/scipy_bootstrap_cases.py into
-test/stats-oracle.json, which test/random-binomial-bootstrap.test.ts compares Sagebrush's results with (CI has
-neither).  Run with a CPython that has NumPy 2.5 and SciPy 1.18:
+"""Record what NumPy and SciPy give for test/random_binomial_cases.py, test/scipy_bootstrap_cases.py and
+test/random_contract_cases.py into test/stats-oracle.json, which test/random-binomial-bootstrap.test.ts
+compares Sagebrush's results with (CI has neither).  Run with a CPython that has NumPy 2.5 and SciPy 1.18:
 
     python3 -I test/stats_oracle_gen.py
 """
@@ -31,7 +31,7 @@ def plain(v):
 
 out = {"note": "written by test/stats_oracle_gen.py: CPython %s, NumPy %s, SciPy %s"
        % (sys.version.split()[0], numpy.__version__, scipy.__version__)}
-for name in ("random_binomial_cases.py", "scipy_bootstrap_cases.py"):
+for name in ("random_binomial_cases.py", "scipy_bootstrap_cases.py", "random_contract_cases.py"):
     ns = {}
     exec(open(os.path.join(here, name)).read(), ns)
     rows = {}
@@ -47,7 +47,7 @@ for name in ("random_binomial_cases.py", "scipy_bootstrap_cases.py"):
     out[name] = rows
 with open(os.path.join(here, "stats-oracle.json"), "w") as f:
     f.write("{%s: %s" % (json.dumps("note"), json.dumps(out["note"])))
-    for name in ("random_binomial_cases.py", "scipy_bootstrap_cases.py"):
+    for name in ("random_binomial_cases.py", "scipy_bootstrap_cases.py", "random_contract_cases.py"):
         f.write(",\n%s: {\n" % json.dumps(name))
         f.write(",\n".join("%s: %s" % (json.dumps(k), json.dumps(v, allow_nan=False)) for k, v in out[name].items()))
         f.write("\n}")
