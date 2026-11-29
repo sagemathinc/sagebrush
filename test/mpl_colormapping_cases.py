@@ -1,7 +1,8 @@
 # matplotlib's color mapping as matplotlib's (the Codex audit B90, items 5-9 and 27-29): scatter's norm= (Normalize,
 # LogNorm, BoundaryNorm, 'log') and vmin/vmax, a norm with vmin refused, equal bounds the first color, NaN and
 # infinite colors not drawn; rcParams['image.cmap'] as the default colormap; imshow with vmin > vmax refused and an
-# empty image; get_cmap(name, lut) and resampled() of matplotlib's listed colormaps.  The scatter colors are read
+# empty image; get_cmap(name, lut) and resampled() of matplotlib's listed colormaps; scatter's c as matplotlib parses
+# it (numbers or colors, counts), points with an invalid value left out, bad norms.  The scatter colors are read
 # from the SVG in Sagebrush and from the facecolors in matplotlib.  test/mpl-oracle.json records what CPython with
 # matplotlib prints (test/mpl_oracle_gen.py), which test/mpl-colormapping.test.ts compares Sagebrush's with.
 import re, warnings
@@ -12,16 +13,30 @@ from matplotlib.colors import ListedColormap, Normalize, LogNorm, BoundaryNorm, 
 warnings.simplefilter("ignore")
 C = ListedColormap(["red", "blue"])
 def fills(**kw):
-    fig, ax = plt.subplots(); ax.scatter(**kw)
+    fig, ax = plt.subplots(); sc = ax.scatter(**kw)
     if hasattr(fig, "_svg"):
         svg = fig._svg()
-        out = re.findall(r'<(?:circle|path)[^>]*fill="([^"]+)"[^>]*/>', svg)
-        out = [o for o in out if o not in ("none", "white", "#ffffff", "currentColor")]
+        g = re.findall(r'<(?:circle|rect|path)[^>]*/>', svg)
+        out = []
+        for e in g:
+            m = re.search(r'fill="([^"]+)"', e); st = re.search(r'stroke="([^"]+)"', e)
+            if m and m.group(1) not in ("none", "white", "#ffffff", "currentColor"):
+                out.append(m.group(1) + ("/" + to_hex(st.group(1)) if st and st.group(1) != "currentColor" else ""))
+        clim = sc.get_clim() if hasattr(sc, "get_clim") else None
     else:
-        fig.canvas.draw(); fc = ax.collections[0].get_facecolors()
-        out = ["rgba(0, 0, 0, 0)" if c[3] == 0 else to_hex(c) for c in fc]
+        fig.canvas.draw(); col = ax.collections[0]; fc = col.get_facecolors(); ec = col.get_edgecolors()
+        offs = col.get_offsets()
+        n = len(offs) if not np.ma.is_masked(offs) else int((~np.ma.getmaskarray(offs).any(axis=1)).sum())
+        out = []
+        for i in range(len(fc) if len(fc) > 1 else n):
+            c = fc[i] if len(fc) > 1 else (fc[0] if len(fc) else None)
+            if c is None or c[3] == 0:
+                continue
+            e = ec[i] if len(ec) > 1 else (ec[0] if len(ec) else None)
+            out.append(to_hex(c) + ("/" + to_hex(e) if kw.get("edgecolors") not in (None, "face") and e is not None else ""))
+        clim = col.get_clim()
     plt.close(fig)
-    return out
+    return out, tuple(None if v is None else float(v) for v in clim) if clim is not None else None
 def r(label, f):
     try: print(label, f())
     except Exception as e: print(label, type(e).__name__, e)
@@ -49,6 +64,33 @@ def clim2():
     out = sc.get_clim(); plt.close(fig); return "%r" % (out,)
 r("clim ints", clim2)
 
+
+# masked colors, scale names with bounds, numeric and color c, wrong counts, a map of no colors, bad norms, empty images
+r("nan alpha", lambda: fills(x=[0, 1], y=[0, 1], c=[np.nan, 0.], vmin=0, vmax=1, cmap=C, alpha=.8))
+r("nan edge", lambda: fills(x=[0, 1], y=[0, 1], c=[np.nan, 0.], vmin=0, vmax=1, cmap=C, edgecolors="lime"))
+r("lognorm zero alpha", lambda: fills(x=[0, 1, 2], y=[0, 1, 2], c=[0., 1., 10.], norm=LogNorm(1, 10), cmap=C, alpha=.8))
+r("log str with bounds", lambda: fills(x=[0, 1, 2], y=[0, 1, 2], c=[1., 9., 50.], norm="log", vmin=1, vmax=100, cmap=C))
+r("linear str with bounds", lambda: fills(x=[0, 1], y=[0, 1], c=[1., 9.], norm="linear", vmin=0, vmax=100, cmap=C))
+r("undrawn point", lambda: fills(x=[np.nan, 1., 2.], y=[0., 1., 2.], c=[100., 1., 2.], cmap=C))
+r("all invalid", lambda: fills(x=[0, 1], y=[0, 1], c=[np.nan, np.inf], cmap=C))
+r("all invalid vmax", lambda: fills(x=[0, 1], y=[0, 1], c=[np.nan, np.inf], vmax=1, cmap=C))
+r("tuple of values", lambda: fills(x=[0, 1, 2], y=[0, 1, 2], c=(1., 2., 3.), norm=Normalize(0, 10), cmap=C))
+r("column values", lambda: fills(x=[0, 1], y=[0, 1], c=np.array([[1.], [2.]]), norm=Normalize(0, 10), cmap=C))
+r("one value two points", lambda: fills(x=[0, 1], y=[0, 1], c=[.25], cmap=C))
+r("rgb tuple one point", lambda: fills(x=[0], y=[0], c=(1, 0, 0)))
+r("rgb tuple two points", lambda: fills(x=[0, 1], y=[0, 1], c=(1, 0, 0)))
+r("rgb row", lambda: fills(x=[0, 1, 2], y=[0, 1, 2], c=np.array([[0, 0, 1]])))
+r("rgba out of range", lambda: fills(x=[0, 1, 2], y=[0, 1, 2], c=[(2, 0, 0)]))
+r("color names", lambda: fills(x=[0, 1], y=[0, 1], c=["red", "blue"]))
+r("color names wrong count", lambda: fills(x=[0, 1, 2], y=[0, 1, 2], c=["red", "blue"]))
+r("bad c", lambda: fills(x=[0, 1], y=[0, 1], c=["red", 3]))
+r("zero-entry map boundary", lambda: fills(x=[0, 1], y=[0, 1], c=[.5, 1.5], norm=BoundaryNorm([0, 1, 2], 2), cmap=plt.get_cmap("viridis", 0)))
+r("bad norm", lambda: fills(x=[0, 1], y=[0, 1], c=[1., 2.], norm=1))
+def empty_img(**kw):
+    fig, ax = plt.subplots(); im = ax.imshow(np.zeros((0, 1)), **kw); out = im.get_clim(); plt.close(fig); return out
+r("empty image reversed", lambda: empty_img(vmin=1, vmax=0))
+r("empty image", lambda: empty_img())
+r("empty image vmin", lambda: empty_img(vmin=2))
 
 # the default colormap, imshow's refusals and empty images, resampled listed colormaps
 def rc_default():

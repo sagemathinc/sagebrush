@@ -249,16 +249,101 @@ def _cmap_object(cmap):
     return cmap if isinstance(cmap, _Colormap) else _colormaps[cmap]
 
 
+def _scatter_c(c, n):
+    """(mapped, values) for scatter's c, as matplotlib's _parse_scatter_color_args: numbers as many as the points
+    (any shape) are mapped values; else colors, RGBA tuples or names, as many as the points, one, or none (its
+    errors otherwise)"""
+    import numpy as np
+    strings = isinstance(c, str) or (isinstance(c, (list, tuple)) and c and isinstance(c[0], str))
+    valid, csize = True, None
+    if not strings:
+        try:
+            arr = np.asarray(c, dtype=float)
+        except (ValueError, TypeError):
+            arr = None
+        if arr is not None:
+            csize = arr.size
+            if arr.shape in ((1, 4), (1, 3)):
+                valid = arr.size == n
+            elif arr.size == n:
+                return True, arr.ravel()
+            else:
+                if arr.shape in ((3,), (4,)):
+                    import warnings
+                    warnings.warn("*c* argument looks like a single numeric RGB or RGBA sequence, which should be avoided "
+                                  "as value-mapping will have precedence in case its length matches with *x* & *y*.  Please "
+                                  "use the *color* keyword-argument or provide a 2D array with a single row if you intend "
+                                  "to specify the same RGB or RGBA value for all points.", UserWarning, stacklevel=4)
+                valid = False
+    try:
+        cols = _rgba_list(c)
+    except (TypeError, ValueError) as err:
+        if "RGBA values should be within 0-1 range" in str(err):
+            raise
+        if not valid:
+            raise ValueError("'c' argument has %d elements, which is inconsistent with 'x' and 'y' with size %d."
+                             % (csize, n)) from err
+        raise ValueError("'c' argument must be a color, a sequence of colors, or a sequence of numbers, not %r" % (c,)) from err
+    if len(cols) not in (0, 1, n):
+        raise ValueError("'c' argument has %d elements, which is inconsistent with 'x' and 'y' with size %d." % (len(cols), n))
+    return False, cols * n if len(cols) == 1 else cols
+
+
+def _rgba_list(c):
+    """matplotlib's to_rgba_array: one color (a name, an RGB(A) tuple) or a sequence of them, as RGBA tuples"""
+    import numpy as np
+    if isinstance(c, str):
+        return [_to_rgba(c)]
+    try:
+        arr = np.asarray(c, dtype=float)
+    except (ValueError, TypeError):
+        arr = None
+    if arr is not None:
+        if arr.ndim == 1 and arr.size in (3, 4):
+            rows = [tuple(arr.tolist())]
+        elif arr.ndim == 2 and arr.shape[1] in (3, 4):
+            rows = [tuple(r) for r in arr.tolist()]
+        elif arr.size == 0:
+            return []
+        else:
+            raise ValueError("Invalid RGBA argument: %r" % (c,))
+        if any(not 0 <= v <= 1 for r in rows for v in r):
+            raise ValueError("RGBA values should be within 0-1 range")
+        return [_to_rgba(r) for r in rows]
+    return [_to_rgba(v if isinstance(v, str) else tuple(v)) for v in c]
+
+
+def _mapped_css(t, cmap):
+    """the CSS colors of normalized values t through a colormap object, as drawn: None for the transparent "bad"
+    color (a value the norm masked, or a map of no colors)"""
+    import numpy as np
+    if not len(t):
+        return []
+    rgba = np.asarray(cmap(np.asarray(t)), dtype=float).reshape(-1, 4)
+    out = []
+    for r, g, b, a in rgba.tolist():
+        if a == 0 and r == 0 and g == 0 and b == 0:
+            out.append(None)
+        elif a < 1:
+            out.append("rgba(%d, %d, %d, %s)" % (round(r * 255), round(g * 255), round(b * 255), ("%.6f" % a).rstrip("0").rstrip(".") or "0"))
+        else:
+            out.append("#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255)))
+    return out
+
+
 def _norm_for(norm, vmin, vmax):
     """matplotlib's _scale_norm: a norm object (a scale's name 'linear' or 'log' made one), or a Normalize of vmin and
     vmax; a norm object with vmin or vmax too is its ValueError"""
     from matplotlib.colors import Normalize as _Normalize, LogNorm as _LogNorm
     if isinstance(norm, str):
+        # (a scale's name: its norm, of vmin and vmax if given)
         if norm not in ("linear", "log"):
             raise NotImplementedError("norm=%r: only 'linear' and 'log' are supported by Sagebrush's matplotlib" % norm)
-        norm = _Normalize() if norm == "linear" else _LogNorm()
+        return _Normalize(vmin, vmax) if norm == "linear" else _LogNorm(vmin, vmax)
     if norm is None:
         return _Normalize(vmin, vmax)
+    if not hasattr(norm, "autoscale_None"):
+        raise TypeError("'norm' must be an instance of matplotlib.colors.Norm, str or None, not a %s" % type(norm).__name__)
     if vmin is not None or vmax is not None:
         raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
                          "Please pass vmin/vmax as arguments to the norm object when creating it")
@@ -543,32 +628,33 @@ class Axes:
                           UserWarning, stacklevel=2)
             marker = "s"
         colors = clim = None
-        if c is not None and not isinstance(c, str) and not (isinstance(c, tuple) and len(c) in (3, 4)):
-            cl = list(c.tolist() if hasattr(c, "tolist") else c)
-            if cl and isinstance(cl[0], (int, float)):
-                # (matplotlib's mapping: the norm (norm=, or one of vmin and vmax) autoscaled from the finite values,
-                # norm(c) through the colormap; equal bounds the first color; a value not finite, or one the norm
-                # can't map, masked: no fill)
-                import numpy as np
+        if c is not None and color is None:
+            # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
+            # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
+            # finite is left out, of the drawing, the data limits and the norm's autoscaling)
+            import numpy as np
+            mapped, carr = _scatter_c(c, n)
+            if mapped:
+                keep = [math.isfinite(float(a)) and math.isfinite(float(b)) and math.isfinite(v)
+                        for a, b, v in zip(xs, ys, carr.tolist())]
+                if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
+                    keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _list(s))]
+                    s = [v for v, k in zip(_list(s), keep) if k]
+                xs = [v for v, k in zip(xs, keep) if k]
+                ys = [v for v, k in zip(ys, keep) if k]
+                vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
                 cmap = _cmap(cmap)
                 nrm = _norm_for(kw.pop("norm", None), vmin, vmax)
-                arr = np.asarray(cl, dtype=float)
-                nrm.autoscale_None(arr[np.isfinite(arr)])
-                t = np.atleast_1d(np.asarray(nrm(arr)))
-                name = cmap or _default_cmap()
-                n = _cmap_size(name)
-                colors = []
-                for v, tv in zip(arr.tolist(), t.tolist()):
-                    if not math.isfinite(v) or (isinstance(tv, float) and math.isnan(tv)):
-                        colors.append("rgba(0, 0, 0, 0)")
-                    elif t.dtype.kind in "iu":
-                        # (a BoundaryNorm's index: that entry, below the table the first, above it the last)
-                        colors.append(colormap((min(max(tv, 0), n - 1) + 0.5) / n, name))
-                    else:
-                        colors.append(colormap(min(max(tv, 0.0), 1.0), name))
+                if carr.size and not vals.size:
+                    # (every value left out: matplotlib's bounds from a wholly masked array, 0)
+                    nrm.vmin = 0.0 if nrm.vmin is None else nrm.vmin
+                    nrm.vmax = 0.0 if nrm.vmax is None else nrm.vmax
+                else:
+                    nrm.autoscale_None(vals)
+                colors = _mapped_css(nrm(vals) if vals.size else vals, _cmap_object(cmap or _default_cmap()))
                 clim = (nrm.vmin, nrm.vmax)
             else:
-                colors = [to_color(v) for v in cl]
+                colors = [to_color(v) for v in carr]
         # (a cycle color only when it is the points' color: not with colors
         # given or mapped, as matplotlib's)
         if colors is not None and color is None:
@@ -589,6 +675,8 @@ class Axes:
             art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self
             art.get_clim = lambda: art._clim
             art.get_cmap = lambda: _cmap_object(art.cmap)
+        else:
+            art.get_clim = lambda: (None, None)
         return art
 
     def bar(self, x, height, width=0.8, bottom=None, align="center", color=None, label=None,
@@ -972,10 +1060,14 @@ class Axes:
             if t is None:
                 lo = float(vmin) if vmin is not None else (float(finite.min()) if finite.size else 0.0)
                 hi = float(vmax) if vmax is not None else (float(finite.max()) if finite.size else 1.0)
-                if lo > hi:
-                    # (Normalize's refusal, which matplotlib raises when it draws the image)
+                if lo > hi and F.size:
+                    # (Normalize's refusal, which matplotlib raises when it draws the image; an empty one isn't drawn)
                     raise ValueError("minvalue must be less than or equal to maxvalue")
-                t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape) + 0.5
+                if not F.size:
+                    # (an empty image: its clim the bounds given, unset ones None, as matplotlib's)
+                    lo = None if vmin is None else float(vmin)
+                    hi = None if vmax is None else float(vmax)
+                t = np.zeros(F.shape) if not F.size else (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape) + 0.5
             # (masked: a value not finite, or one the norm can't map, a LogNorm's nonpositive ones: transparent)
             bad = ~np.isfinite(F) | (np.isnan(t) if t.dtype.kind == "f" else False)
             name = cmap or _default_cmap()

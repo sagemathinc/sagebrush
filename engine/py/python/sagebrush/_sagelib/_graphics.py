@@ -721,6 +721,8 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None):
                 continue
             rr = sizes[i] if sizes is not None else r
             c = color[i % len(color)] if many else color
+            if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
+                continue
             out.append(_marker(marker, p[0], p[1], rr, c, edge))
     if not out:
         return ""
