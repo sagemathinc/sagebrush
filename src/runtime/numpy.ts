@@ -2748,17 +2748,12 @@ function complexProd(a: NDArray, axes: number[] | null, keepdims: boolean, rt: D
     return keepdims ? reshape(out, a.shape.map((n, i) => (ax.includes(i) ? 1 : n))) : out;
   }
   loop1(kshape, kst, off, (p0, r) => {
-    // (from the first element, as NumPy's reduction: 1 only for none;
-    // initial= starts the product, as NumPy's)
-    let re = 1, im = 0, first = init === null;
+    // (from the identity 1, as NumPy's complex reduction, so 1 * (1+infj) is nan+infj there too; initial= starts the
+    // product instead)
+    let re = 1, im = 0;
     if (init) [re, im] = f32 ? [Math.fround(init[0]), Math.fround(init[1])] : init;
     loop1(rshape, rst, p0, (p) => {
       const [xr, xi] = val(p);
-      if (first) {
-        [re, im] = [xr, xi];
-        first = false;
-        return;
-      }
       [re, im] = [re * xr - im * xi, re * xi + im * xr];
       if (f32) [re, im] = [Math.fround(re), Math.fround(im)];
     });
