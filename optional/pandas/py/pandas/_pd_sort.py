@@ -10,7 +10,9 @@ Several keys are sorted as numpy's lexsort is: one stable pass per key, from
 the last key to the first.  In each pass the missing values of that key go
 last (or first, na_position='first') whatever its direction, in their
 current order, and a descending key keeps equal values in their current
-order too, as pandas does.
+order too, as pandas does.  With several keys, an object key of numbers and
+strings, which don't compare, puts the numbers first (pandas orders each key
+as a Categorical, its categories sorted so).
 """
 
 from ._pd_datetime import DT
@@ -57,6 +59,21 @@ def sort_positions(cols, ascending, na_position):
         present = [p for p in order if not missing[p]]
         absent = [p for p in order if missing[p]]
         # (sorted is stable, and reverse=True keeps equal values in their current order)
-        present = sorted(present, key=lambda p: values[p], reverse=not asc)
+        present = _sorted(present, values, asc, len(cols) > 1)
         order = present + absent if na_position == "last" else absent + present
     return order
+
+
+def _sorted(present, values, asc, several):
+    try:
+        return sorted(present, key=lambda p: values[p], reverse=not asc)
+    except TypeError:
+        if not several:
+            raise
+    # (one of several keys whose values don't compare is ordered as pandas' Categorical of it: the numbers and other
+    # values, then the strings, as pandas' _sort_mixed)
+    try:
+        return sorted(present, key=lambda p: (isinstance(values[p], str), values[p]), reverse=not asc)
+    except TypeError:
+        raise TypeError("'values' is not ordered, please explicitly specify the categories order by passing in a "
+                        "categories argument.") from None

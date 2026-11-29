@@ -942,7 +942,15 @@ class Series(object):
             raise ValueError("Length of ascending (%d) must be 1 for Series" % len(flags))
         S.check_na_position(na_position)
         S.check_kind(kind)
-        out = self._pd_take(S.sort_positions([self._pd_col], flags, na_position))
+        order = S.sort_positions([self._pd_col], flags, na_position)
+        out = self._pd_take(order)
+        if out._pd_col.dtype == "object" and order != list(range(len(order))):
+            # (values moved make a new Series of the object array, as pandas': strings, with None or NaN for
+            # missing values, become a str Series)
+            vals = out._pd_col.tolist()
+            if any(isinstance(v, str) for v in vals) and \
+                    all(isinstance(v, str) or v is None or isinstance(v, float) and v != v for v in vals):
+                out._pd_col = column_from(vals, STR)
         if ignore_index:
             out._pd_index = default_index(len(out))
         if inplace:
