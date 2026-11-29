@@ -61,3 +61,26 @@ print(type(r).__name__, [type(t).__name__ for t in r], [t.shape for t in r], r[0
 c = np.arange(3)
 r = np.broadcast_arrays(c, c)
 print(r[0] is c, r[1] is c, np.broadcast_arrays())
+
+# (a NumPy bool alone is a 0-d boolean index, not the integer 1 or 0; set through it too)
+z = np.arange(3)
+for k in [np.True_, np.False_, (np.True_,), (np.False_,), (np.True_, 0), (0, np.False_)]:
+    g(z, k)
+for k, v in [(np.True_, [7, 8, 9]), (np.False_, 5), (np.True_, 4), ((np.True_,), [[1, 2, 3]])]:
+    z = np.arange(3)
+    try:
+        z[k] = v
+        print("set", repr(k), repr(v), z.tolist())
+    except Exception as e:
+        print("set", repr(k), repr(v), type(e).__name__, e, z.tolist())
+# (index arrays that don't broadcast together: NumPy's IndexError, reading and setting)
+c = np.arange(6).reshape(3, 2)
+for x, k in [(c, (np.array(False), [0, 1])), (c, ([0, 1, 2], [0, 1])), (c, ([[0], [1]], [0, 1, 1])), (b, ([0, 1], [0, 1, 2], slice(None))),
+             (b, ([0], [[0, 1]], [0, 1, 2])), (c, (np.array([True, False, True]), [0, 1, 1])), (c, (np.array(True), [0, 1])),
+             (b, (np.array([[True, False, True], [False, True, True]]), [0, 1]))]:
+    g(x, k)
+    try:
+        x.copy()[k] = 1
+        print("set ok")
+    except Exception as e:
+        print("set", type(e).__name__, e)

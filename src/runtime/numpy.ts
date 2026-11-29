@@ -1033,6 +1033,11 @@ function toNum(v: any, dt?: DType): number {
     if (dt && isWide(dt) && BigInt(Number(v)) !== v) wideRefuse(dt);
     return Number(v);
   }
+  // (an int subclass into an integer dtype by its own __int__, if it overrides int's, as NumPy converts it)
+  if (dt && dt.isInt && v !== null && typeof v === "object" && Obj.isinstance(v, T.int) && !typeDtypes.has(Obj.typeOf(v))) {
+    const ownInt = Obj.lookupType(Obj.typeOf(v), "__int__");
+    if (ownInt !== undefined && ownInt !== T.int.$dict.get("__int__")) return toNum(Ty.intCall(v), dt);
+  }
   const u = Obj.unbox(v);
   if (u !== v) return toNum(u, dt);
   if (v instanceof Obj.FloatBox) return v.v;
@@ -1300,6 +1305,9 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
   let items: any[] = Array.isArray(key) && (key as any).$t ? key.slice() : [key];
   // (a bool, Python's or NumPy's, is a 0-d boolean index, as NumPy's)
   items = items.map((k) => (typeof k === "boolean" || (k !== null && typeof k === "object" && typeDtypes.get(Obj.typeOf(k)) === D.bool) ? fromPy(O.truth(k), D.bool) : k));
+  // advanced indices: arrays and lists of ints or bools (a list of bools of n dimensions consumes n axes)
+  items = items.map((k) => (Array.isArray(k) && !(k as any).$t ? listIndex(k) : k));
+  items = items.map((k) => (Array.isArray(k) && (k as any).$t ? listIndex(k) : k));
   // Ellipsis expands to the axes the other entries do not consume (a 0-d boolean index consumes none: it adds an
   // axis, of length 1 if true, else 0)
   const consumes = (k: any) => (k === null || k === Obj.Ellipsis || k === NO_AXES ? 0 : k instanceof NDArray && k.dt.kind === "b" ? k.ndim : 1);
@@ -1313,9 +1321,6 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
   if (items.reduce((s, k) => s + consumes(k), 0) > a.ndim) {
     raise(T.IndexError, `too many indices for array: array is ${a.ndim}-dimensional, but ${items.reduce((s, k) => s + consumes(k), 0)} were indexed`);
   }
-  // advanced indices: arrays and lists of ints or bools
-  items = items.map((k) => (Array.isArray(k) && !(k as any).$t ? listIndex(k) : k));
-  items = items.map((k) => (Array.isArray(k) && (k as any).$t ? listIndex(k) : k));
   const hasAdv = items.some((k) => k instanceof NDArray);
   // (the result's dimensions, counted as NumPy counts them before indexing: the array's, less those an integer or
   // an index array takes, plus each newaxis, plus the index arrays' broadcast rank (a boolean one's nonzero is 1-d))
@@ -1381,7 +1386,13 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
   }
   for (; d < a.ndim; d++) ents.push({ axis: d, kind: "slice", n: a.shape[d], start: 0, step: 1 });
   const adv = ents.filter((e) => e.kind === "adv");
-  const bshape = broadcastShapes(...adv.map((e) => e.idx!.shape));
+  // (index arrays that don't broadcast together: NumPy's IndexError, each listed)
+  const shapes = adv.map((e) => e.idx!.shape), nb = Math.max(0, ...shapes.map((t) => t.length));
+  for (let i = 1; i <= nb; i++) {
+    const ns = shapes.map((t) => (t.length >= i ? t[t.length - i] : 1)).filter((n) => n !== 1);
+    if (ns.some((n) => n !== ns[0])) raise(T.IndexError, `shape mismatch: indexing arrays could not be broadcast together with shapes ${shapes.map(npShapeStr).join(" ")} `);
+  }
+  const bshape = broadcastShapes(...shapes);
   const bsize = prod(bshape);
   // (the index arrays, the output's offsets (a JS array) and the output
   // itself, admitted together first; LIMIT-PR55-3)
@@ -1552,8 +1563,10 @@ function isElementIndex(nd: number, key: any): boolean {
   return items.length === nd && items.every((k) => {
     if (typeof k === "boolean" || k === null || k === Obj.Ellipsis || k instanceof O.PySlice || Array.isArray(k)) return false;
     if (k instanceof NDArray) return k.ndim === 0 && k.dt.isInt;
+    // (np.bool_ before isIntLike: a NumPy bool holds an int here)
+    if (typeof k === "object" && typeDtypes.get(Obj.typeOf(k)) === D.bool) return false;
     if (isIntLike(k)) return true;
-    if (typeof k !== "object" || typeDtypes.get(Obj.typeOf(k)) === D.bool) return false;
+    if (typeof k !== "object") return false;
     return Ty.lookupDunder(k, "__index__") !== undefined;
   });
 }
@@ -1565,6 +1578,11 @@ function setKey(key: any): any {
   if (Array.isArray(key) && (key as any).$t) return key.some(zero) ? Obj.tuple(key.map(one)) : key;
   return one(key);
 }
+// (a Python int, of a subclass of int too; no bool and no NumPy integer)
+function isPyInt(v: any): boolean {
+  if ((typeof v === "number" && Number.isInteger(v)) || typeof v === "bigint") return true;
+  return v !== null && typeof v === "object" && !typeDtypes.has(Obj.typeOf(v)) && Obj.isinstance(v, T.int) && typeof Obj.unbox(v) !== "boolean";
+}
 // (one scalar packed into an integer dtype as NumPy 2 packs it: a Python float by int(), #2149, and a Python int
 // checked against the dtype, NumPy's OverflowError (int64/uint64 through their admission); a NumPy integer into
 // an unsigned dtype is cast)
@@ -1574,22 +1592,13 @@ function packScalar(dt: DType, v: any, fancy = false): any {
   if (!dt.isInt) return v;
   if (v === null) return toNum(v, dt);
   if ((typeof v === "number" && !Number.isInteger(v)) || v instanceof Obj.FloatBox) return toNum(v, dt);
-  if (!isWide(dt) && ((typeof v === "number" && Number.isInteger(v)) || typeof v === "bigint")) return toNum(v, dt);
+  if (!isWide(dt) && isPyInt(v)) return toNum(v, dt);
+  // (an int subclass into int64/uint64 through their admission, its own __int__ too)
+  if (isWide(dt) && typeof v === "object" && isPyInt(v)) return admitWide(v, dt);
   // (a NumPy float, or a NumPy integer into a signed dtype, packed by int() and checked too; an advanced index's
   // value is an array first, cast)
   if (!fancy && (typeName(v) === "float64" || typeName(v) === "float32" || (dt.kind === "i" && v !== null && typeof v === "object" && typeDtypes.get(Obj.typeOf(v))?.isInt))) return toNum(v, dt);
   return v;
-}
-// (the depth of nested lists, by their first items)
-function seqDepth(v: any): number {
-  let d = 0;
-  while (isSeq(v)) {
-    d++;
-    const items = seqItems(v);
-    if (items.length === 0) break;
-    v = items[0];
-  }
-  return d;
 }
 // (a regular nested list's shape, or null)
 function seqShape(v: any): number[] | null {
@@ -1609,15 +1618,24 @@ function intoShape(src: number[], shape: number[], fancy: boolean): void {
   if (fancy) raise(T.ValueError, `shape mismatch: value array of shape ${npShapeStr(src)} could not be broadcast to indexing result of shape ${npShapeStr(shape)}`);
   raise(T.ValueError, `could not broadcast input array from shape ${npShapeStr(ss)} into shape ${npShapeStr(shape)}`);
 }
-// (a nested list deeper than the view it's set into: NumPy's error; numbers and strings, not objects, whose arrays
-// keep such a list as an element)
+// (a nested list deeper than the view it's set into, anywhere in it, an array inside counting its dimensions:
+// NumPy's error, before anything is written; numbers and strings, not objects, whose arrays keep such a list as an
+// element)
 function seqTooDeep(r: IndexResult, value: any): void {
-  if (isSeq(value) && "view" in r && seqDepth(value) > r.view.ndim)
-    raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${r.view.ndim}.`);
+  if (!isSeq(value) || !("view" in r)) return;
+  const nd = r.view.ndim;
+  const walk = (v: any, d: number): boolean => {
+    if (anyArray(v)) return d + v.ndim > nd;
+    if (!isSeq(v)) return false;
+    return d === nd || seqItems(v).some((it) => walk(it, d + 1));
+  };
+  if (walk(value, 0)) raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${nd}.`);
 }
 // (one boolean index of the array's own dimensions, alone: NumPy's boolean assignment)
 function isMaskIndex(nd: number, key: any): boolean {
-  const k0 = Array.isArray(key) && (key as any).$t ? (key.length === 1 ? key[0] : undefined) : key;
+  let k0 = Array.isArray(key) && (key as any).$t ? (key.length === 1 ? key[0] : undefined) : key;
+  // (a list of bools is that boolean array, as NumPy's)
+  if (Array.isArray(k0) && !(k0 as any).$t) k0 = listIndex(k0);
   return k0 instanceof NDArray ? k0.dt.kind === "b" && k0.ndim === nd : nd === 0 && (typeof k0 === "boolean" || (k0 !== null && typeof k0 === "object" && typeDtypes.get(Obj.typeOf(k0)) === D.bool));
 }
 // (a value, as an array of shape src, checked against the index it's set through, before anything is written: one
@@ -5653,6 +5671,7 @@ newBuiltinModule("_numpy", (m) => {
       return a;
     }
     // (a Python int checked against an integer dtype, NumPy 2's OverflowError, as copyto converts it)
+    // (an int subclass's instance is cast, as copyto takes it)
     if (dtype !== null && toDtype(dtype).isInt && ((typeof value === "number" && Number.isInteger(value)) || typeof value === "bigint")) toNum(value, toDtype(dtype));
     const v = operand(value);
     // (a Python int discovered as an array's element is: uint64 past int64, #2031)

@@ -133,3 +133,48 @@ for k, v in [(([0, 1], [0, 1]), np.ones(3)), (slice(None), [[1, 2, 3]]), (slice(
 for k in [np.array([True, False]), np.array([True, True])]:
     for v in [[7, 8], [[7, 8]], [7], [], np.array([[1], [2]])]:
         setp("mask", np.zeros(2, dtype=int), k, v)
+
+# (a nested sequence deeper than the view anywhere in it, an array inside counting its dimensions: NumPy's error,
+# the destination untouched)
+for v in [[3, np.array([4])], [3, [4]], [[4], 3], [3, np.array(4)], [3, np.array([[4]])], [[1, 2], [3]], [3, (4,)], [3, np.array([4, 5])]]:
+    setp("u8", np.zeros(2, dtype="uint8"), slice(None), v)
+    setp("u8", np.zeros(2, dtype="uint8"), [0, 1], v)
+for v in [[[1, 2], [3]], [[1, 2], np.array([3, 4])], [[1, 2], [3, np.array([4])]], [[1, 300], [3, [4]]]]:
+    setp("u8 2x2", np.zeros((2, 2), dtype="uint8"), slice(None), v)
+    setp("f8 2x2", np.zeros((2, 2)), slice(None), v)
+
+# (a list of bools is a boolean index: one of the array's dimensions takes at most a 1-d value)
+for mk in [lambda: np.array([None, None], dtype=object), lambda: np.zeros(2), lambda: np.array(["a", "b"])]:
+    for k in [[True, True], ([True, True],), [True, False], [[True, False]], [1, 0], np.array([True, True])]:
+        for v in [[[1], [2]], [1, 2, 3], [5], [[5]], 7]:
+            setp("mask", mk(), k, v)
+setp("2x2", np.zeros((2, 2)), [[True, False], [False, True]], [[1, 2]])
+setp("2x2", np.zeros((2, 2)), [[True, False], [False, True]], [1, 2])
+
+
+# (an int subclass is a Python int: checked against the dtype, by its own __int__ if it overrides int's)
+class I(int):
+    pass
+
+
+class J(int):
+    def __int__(self):
+        return 5
+
+
+class K(int):
+    def __index__(self):
+        return 7
+
+
+for dt in ["uint8", "int8", "int64", "uint64", "float64", "bool"]:
+    for v in [I(300), I(-1), I(5), J(300), K(300), I(2 ** 63)]:
+        for k in [0, slice(None), [0]]:
+            setp(dt, np.zeros(2, dtype=dt), k, v)
+        setp(dt, np.zeros(2, dtype=dt), slice(None), [v, 1])
+        a = np.zeros(2, dtype=dt)
+        try:
+            a.fill(v)
+            print("fill", a.tolist())
+        except Exception as e:
+            print("fill", type(e).__name__, e)
