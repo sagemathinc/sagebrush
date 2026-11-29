@@ -454,7 +454,7 @@ Families not yet moved keep working through a compatibility hook. When the model
 | M4 | number fields, embeddings (through RLF/CLF), AA, QQbar | C2 with the E/G rows of §7, C5, the K/L conversion rows, the quadratic RIF/CIF rows | §7 |
 | M5 | Zmod, GF(q), extensions | C6, C10, C13 | quotient functor |
 | M6 | power series, fraction fields | C7, C9, B91's P1s 6 to 9 (series arithmetic and composition across coefficient rings, a foreign variable never renamed, equality across rings) | |
-| M7 | matrices and vectors (actions) | C11, the scalar-action rows | MatrixFunctor |
+| M7 | matrices and vectors (actions) | C11, the scalar-action rows, B80's P1s 2 and 3 (a solve's parent with a right-hand side over another ring: `matrix(GF(7), ...).solve_right(vector(GF(5), [1]))` a TypeError, `matrix(QQ, [[1]]).solve_right(vector(QQ, [1]))` over QQ) | MatrixFunctor |
 | M8 | p-adics | C12, the precision and type merges of N1 | completion at p: the larger cap |
 | M9 | SR | C4 and SR absorption | last: SR coerces from almost everything |
 | Mp | permutation groups and their elements (the parent of a product across degrees, `SymmetricGroup(n)` into `SymmetricGroup(m)`) | B41's F2 to F4, B71's F8, B102's item 5 (`(SymmetricGroup(2)('(1,2)') * SymmetricGroup(3).one()).parent().degree()` is 3) | after M1; independent of M2 to M9 |

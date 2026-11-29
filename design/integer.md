@@ -176,6 +176,10 @@ dispatch.
    conversion at calls and subscripts by that table (`src/`); the generic container default of section 3; and the
    whole-corpus test of section 3.
 3. **M1b-3, per family:** where the census says Sage yields a Python int, the family's containers refine the default.
+   Until a family's refinement lands, its Python-int elements act as Integers, as every int does today (no worse than
+   now), and each such family is listed here with its rows so the window is visible. First: graphs (`for v in
+   graphs.PathGraph(3)` gives int vertices in Sage, so `v/int(2)` is a float there), matrices' `dimensions()` lists,
+   and polynomials' `exponents()` and `dict()` keys.
 
 **The merge order (E1).** Today the library's ints act as Integers, so `binomial(5,2)/factorial(3)` is `5/3`, as in
 Sage. M1b-1 alone would make `int` Python's (`int/int` a float) before anything converts the library's results, and
