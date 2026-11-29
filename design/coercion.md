@@ -1,6 +1,7 @@
 # The coercion model: parents, elements, conversion and coercion
 
-Status: draft r2 for review by ENGINE and NUMERIC (Nov 29, 2026). r2 answers ENGINE's E1-E7 on r1. It is a design. No
+Status: draft r3 for review by ENGINE and NUMERIC (Nov 29, 2026). r2 answers ENGINE's E1-E7 on r1, and r3 NUMERIC's
+N1-N5. It is a design. No
 code lands with it.
 
 **Goal.** Sagebrush's Sage layer has one framework that decides, for any two objects, whether and where they can be
@@ -198,10 +199,33 @@ When neither `R.has_coerce_map_from(S)` nor the reverse holds, the model looks f
 |---|---|---|
 | `FractionField` | 5 | (identical) |
 | `QuotientFunctor` | 4.5 | ideal sum (Zmod: gcd) |
-| `Completion[p or +Infinity, prec]` | 4 | the same $p$, then the smaller precision |
+| `Completion[p or +Infinity, prec]` | 4 | the same $p$; then for $+\infty$ the type precedence below and the **smaller** precision, and for a prime $p$ the **larger** cap with Sage's p-adic type merge (N1) |
 | `AlgebraicExtensionFunctor` / `AlgebraicClosureFunctor` | 3 | (identical, or via the embeddings of §7) |
 | `Poly[t]` / `MPoly[t,u]` | 9 | the same variable names |
 | `MatrixFunctor` | 10 | the same dimensions |
+
+**Real and complex completions (N2).** Two `Completion[+Infinity]` functors merge by type first, then precision. The
+types are MPFR (RR, RealField(p)), double (RDF), interval (RIF), ball (RBF) and lazy (RLF), and Sage 10.10 gives:
+- `pushout(RR, RIF)` is RIF, but `RR + RIF` is a TypeError, because RR doesn't coerce into RIF. It is a second C13-style
+  row for §5 step 5.
+- `pushout(RDF, RealField(100))` is RealField(53), yet `RDF + RealField(100)` is in RDF by direct coercion. This row
+  witnesses that direct coercion comes before pushout.
+- Ball fields: RR, RDF, CC, CDF and RIF + RBF are all TypeErrors. RLF + RBF and AA + RBF are in RBF, and QQbar + RBF is in CBF.
+- Mixed real and complex:
+  - RR + CDF and CDF + RR are in CDF;
+  - RDF + CC and CC + RDF are in CC (53 bits);
+  - RR + QQbar is in CC, and RDF + QQbar is in CDF;
+  - RealField(24) + QQbar is in ComplexField(24), and RealField(100) + CDF is in CDF;
+  - RLF + QQbar and RLF + SR are TypeErrors, while AA + SR is in SR.
+
+The precedence table is taken from these rows, the NUMERIC review's full 19-parent grid against Sage 10.10. M3 encodes it as
+the functor's merge and checks every pair.
+
+**p-adic completions (N1).**
+- `Zp(5,10) + Zp(5,20)` is in Zp(5,20) in both orders, and `Zp(5,20).has_coerce_map_from(Zp(5,10))` is True. Qp
+  behaves the same way.
+- Types merge as Sage's: capped-absolute 20 + capped-relative 10 is in capped-absolute 20, and fixed-mod + capped-relative
+  is a TypeError.
 
 **Expected pushouts,** each a Sage 10.10 row:
 
@@ -262,11 +286,21 @@ Comparison `==`:
 
 ## 7. Embeddings and number fields
 
-- `NumberField(f, embedding=r)` registers a coercion $K \to$ RR (or CC) through that root, and nothing else. An
-  unembedded field has none, so:
-  - `RR.has_coerce_map_from(E)` is True and `RR.has_coerce_map_from(K)` is False;
-  - `c + RR(1)` is in RR, and `a + RR(1)` is a TypeError (rows1);
-  - `pushout(K, RR)` fails with "No embedding into the complex numbers has been specified".
+- `NumberField(f, embedding=r)` registers a coercion $K \to$ **RLF** (the Real Lazy Field) through that root, or $K
+  \to$ **CLF** for a complex root. Sage's `coerce_embedding().codomain()` is RLF or CLF (N3). Everything else follows
+  from RLF's and CLF's own coercions, and from AA and QQbar accepting embedded fields:
+  - **a real-embedded E** goes into RR, RealField(100), RIF, RBF, AA, QQbar, RLF and SR, in both orders;
+  - **a complex-embedded G**:
+    - G + RR is in CC, and G + RealField(24) is in ComplexField(24);
+    - G + RLF is in CLF, G + RIF in CIF, and G + QQbar in QQbar;
+    - G + AA is a TypeError.
+- An unembedded field has no embedding, so:
+  - `RR.has_coerce_map_from(K)` is False and `a + RR(1)` is a TypeError, while `c + RR(1)` is in RR (rows1);
+  - `pushout(K, RR)` fails with "No embedding into the complex numbers has been specified";
+  - **except (N4) quadratic fields into RIF and CIF.** For $K = \mathbb{Q}(\sqrt 2)$ unembedded,
+    `RIF.has_coerce_map_from(K)` is True, and `a + RIF(1)` is `2.414213562373095?`, the positive root. A cubic field gets
+    a TypeError. This is Sage's quadratic-field behaviour, and M4 reproduces it with rows: a declared coercion source of
+    RIF and CIF for quadratic fields, not a special case in the model.
 - **Between unrelated number fields there is no coercion:** `a + b` is a TypeError. Conversion applies to rational values
   only: `K(L(3))` is 3, and `K(b)` is a TypeError (the lesson note).
 - **A subfield with a known map** (relative extensions, `K.subfield()` results) registers that map as a coercion through
@@ -319,12 +353,12 @@ Families not yet moved keep working through a compatibility hook. When the model
 |---|---|---|---|
 | M1 | `_parents.py` core: Parent, Element, the model, Map, actions, pushout; ZZ, QQ, Python numbers | QQ/ZZ rows, error texts | Rationals keep their parent, which unblocks #2535's Magma migration. |
 | M2 | univariate and multivariate polynomials over exact bases (the four implementations behind one Parent) | C1, C8, C5 (with M4), `x + y` text | `_sage_mpoly.py`'s `coerce` and `has_coerce_map_from` fold in. |
-| M3 | RR, RealField(p), CC, ComplexField(p), RDF, CDF | C3, C4, the RR/RDF tie-break | precision merges by completion |
-| M4 | number fields, embeddings, AA, QQbar | C2, C5, the K/L conversion rows | §7 |
+| M3 | RR, RealField(p), CC, ComplexField(p), RDF, CDF, RIF, CIF, RBF, CBF, RLF, CLF | C3, C4, the RR/RDF tie-break, the NUMERIC review's 19-parent grid (N2, N5) | completion type precedence, then precision |
+| M4 | number fields, embeddings (through RLF/CLF), AA, QQbar | C2 with the E/G rows of §7, C5, the K/L conversion rows, the quadratic RIF/CIF rows | §7 |
 | M5 | Zmod, GF(q), extensions | C6, C10, C13 | quotient functor |
 | M6 | power series, fraction fields | C7, C9 | |
 | M7 | matrices and vectors (actions) | C11, the scalar-action rows | MatrixFunctor |
-| M8 | p-adics | C12 | completion at p |
+| M8 | p-adics | C12, the precision and type merges of N1 | completion at p: the larger cap |
 | M9 | SR | C4 and SR absorption | last: SR coerces from almost everything |
 
 **Order:** M1, then M2, then M3, M4 and M5 in any order, then M6 to M9. Each PR goes to ENGINE and NUMERIC review.
@@ -368,7 +402,7 @@ The B12 grid is rerun after each PR, with the per-observation diff above.
   - the pushout's "require coercions" step dropped (C13 must fail);
   - the tie-break reversed (the RR/RDF rows);
   - the embedding check removed (`a + RR(1)` must stay a TypeError);
-  - the precision merge taking the max (C3);
+  - the precision merge taking the max (C3), and the p-adic merge taking the min (N1);
   - discovery reading another pair's cache entry (a warm-vs-cold row must fail);
   - the hook's reentrancy guard removed (a legacy-reentry row must fail with CoercionException, not loop);
   - the action step applied to `+` (the `ZZ[x] + QQ` explain row).
@@ -380,5 +414,9 @@ The B12 grid is rerun after each PR, with the per-observation diff above.
 2. **The uniqueness of parents** needs a cache keyed by construction arguments. Some of today's parents compare equal
    without being identical. M1 adds a `UniqueFactory`, held through weak references (E1), and the families move to it
    in their own PRs. Until then, the model keys caches on identity plus the construction key (§4, E6).
-3. **Exceptions to "never by special case":** the AA-to-double rounding difference (#2438) stays. Are there others to
-   list up front?
+3. **Exceptions to "never by special case":** the AA-to-double rounding difference (#2438) stays. The quadratic-field
+   coercion into RIF and CIF (§7, N4) is reproduced as a declared source, so it is not an exception. Are there others
+   to list up front?
+4. **Error-text operand order:** Sage names the operands in the order of its reflected attempt. `RR(1) + RIF(1)` says
+   `... for +: 'Real Interval Field with 53 bits of precision' and 'Real Field with 53 bits of precision'`, with RIF
+   first. §8 promises Sage's text, so M1 reproduces the order of the reflected attempt, with this row.
