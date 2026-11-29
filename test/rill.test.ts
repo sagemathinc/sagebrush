@@ -1027,7 +1027,7 @@ from _rill.eval import Session
 from _rill.parse import parse
 import _memguard
 s = Session(lambda t: None, lambda t: None)
-for src in ('x <- c(a = "ab", b = "cd")', "t3 <- 1:3", "y <- c(1, 10, 100)", "z <- c(1.5, 2)"):
+for src in ('x <- c(a = "ab", b = "cd")', "t3 <- 1:3", "y <- c(1, 10, 100)", "z <- c(1.5, 2)", 'w <- c(" a ", "b  ")'):
     s.evaluate(parse(src)[0])
 mem.SMALL_BYTES = 0
 cases = {
@@ -1046,6 +1046,10 @@ cases = {
   "format(y, width = 1000)": 3 * 136 + 4 * (3000 + 1000),
   'formatC(z, format = "f", digits = 1)': 2 * 136 + 4 * (6 + 3),
   'formatC(z, width = 1000)': 2 * 136 + 4 * (2000 + 1000),
+  # (substring and trimws build slices of their strings: the characters, and the longest again while it is joined)
+  "substring(x, 2)": 2 * 136 + 4 * (2 + 1),
+  "trimws(w)": 2 * 136 + 4 * (2 + 1),
+  'startsWith(x, "a")': 2 * 8,
 }
 peak = [0]
 real_enter = mem.Reservation.__enter__

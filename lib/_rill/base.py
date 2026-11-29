@@ -20,8 +20,8 @@ from .access import (as_character, as_complex, as_double, as_integer, as_logical
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
 from .assign import names_assign, subassign, subassign2
-from .strings import (LETTERS, MONTH_NAME, format_, formatC, letters, nchar, paste, paste0, sprintf, substr, tolower,
-                      toupper)
+from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
+                      sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
@@ -1028,6 +1028,10 @@ FORMALS = {
     "toupper": Closure("x", required=("x",)),
     "tolower": Closure("x", required=("x",)),
     "substr": Closure("x", "start", "stop", required=("x", "start", "stop")),
+    "substring": Closure("text", "first", "last", required=("text", "first")),
+    "trimws": Closure("x", "which", "whitespace", required=("x",)),
+    "startsWith": Closure("x", "prefix", required=("x", "prefix")),
+    "endsWith": Closure("x", "suffix", required=("x", "suffix")),
     "sprintf": Closure("fmt", DOTS, required=("fmt",)),
     "format": Closure("x", "trim", "digits", "nsmall", "justify", "width", "na.encode", "scientific", "big.mark",
                       "big.interval", "small.mark", "small.interval", "decimal.mark", "zero.print", "drop0trailing",
@@ -1135,6 +1139,10 @@ BUILTINS["nchar"] = nchar
 BUILTINS["toupper"] = toupper
 BUILTINS["tolower"] = tolower
 BUILTINS["substr"] = substr
+BUILTINS["substring"] = substring
+BUILTINS["trimws"] = trimws
+BUILTINS["startsWith"] = startsWith
+BUILTINS["endsWith"] = endsWith
 BUILTINS["sprintf"] = sprintf
 BUILTINS["format"] = format_
 BUILTINS["formatC"] = formatC
@@ -1191,3 +1199,4 @@ VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "
 VALUES["letters"] = letters
 VALUES["LETTERS"] = LETTERS
 VALUES["month.name"] = MONTH_NAME
+VALUES["month.abb"] = MONTH_ABB
