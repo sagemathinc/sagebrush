@@ -1,0 +1,181 @@
+{
+ "cases": [
+  {
+   "id": "sprintf-lone-percent-error",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%\") : unrecognised format specification '%'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-trailing-percent-error",
+   "status": 1,
+   "stderr": "Error in sprintf(\"100%\") : unrecognised format specification '%'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-percent-after-conversion-error",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%d %\", 1L) : unrecognised format specification '%'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-dot-no-letter-error",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%.\") : unrecognised format specification '%.'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-flagged-percent-error",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%05%\") : unrecognised format specification '%05%'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-width-percent-error",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%5%\") : unrecognised format specification '%5%'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-width-no-letter-error",
+   "status": 1,
+   "stderr": "Error in sprintf(\"abc%5.\") : unrecognised format specification '%5.'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-unknown-letter-error",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%q\") : unrecognised format specification '%q'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-unknown-letter-rest-error",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%5.2q\", 1) : unrecognised format specification '%5.2q'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-unsupported-c-error",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%c\", 1L) : unrecognised format specification '%c'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-unsupported-u-error",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%u\", 1L) : unrecognised format specification '%u'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-odd-percent-run-error",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%%%\", 1) : unrecognised format specification '%'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-percent-pairs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"%\"\n[1] \"%1\"\n[1] \"5%\"\n[1] \"%d\"\n[1] \"a%b%c\"\n"
+  },
+  {
+   "id": "sprintf-bad-in-second-element-error",
+   "status": 1,
+   "stderr": "Error in sprintf(c(\"%d\", \"%\"), 1:2) : \n  unrecognised format specification '%'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-earlier-element-errs-first",
+   "status": 1,
+   "stderr": "Error in sprintf(c(\"%d\", \"%q\"), \"a\") : \n  invalid format '%d'; use format %s for character objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-earlier-conversion-errs-first",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%d %q\", \"a\") : \n  invalid format '%d'; use format %s for character objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-too-few-before-unrecognised",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%d %q\") : too few arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sprintf-unrecognised-zero-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter(0)\n"
+  },
+  {
+   "id": "sprintf-one-unused-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn sprintf(\"%d\", 1L, 2L) : one argument not used by format '%d'\n",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "sprintf-many-unused-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn sprintf(\"%s\", \"a\", 1, 2, 3) : 3 arguments not used by format '%s'\n",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "sprintf-no-conversion-unused-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn sprintf(\"x\", 1) : one argument not used by format 'x'\n",
+   "stdout": "[1] \"x\"\n"
+  },
+  {
+   "id": "sprintf-percent-pair-unused-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn sprintf(\"%%\", 1) : one argument not used by format '%%'\n",
+   "stdout": "[1] \"%\"\n"
+  },
+  {
+   "id": "sprintf-unused-recycled-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn sprintf(\"%s\", 1:3, 4:6) : one argument not used by format '%s'\n",
+   "stdout": "[1] \"1\" \"2\" \"3\"\n"
+  },
+  {
+   "id": "sprintf-unused-several-formats-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn sprintf(c(\"x\", \"y\", \"z\"), 1, 2) : 2 arguments not used by format\n",
+   "stdout": "[1] \"x\" \"y\" \"z\"\n"
+  },
+  {
+   "id": "sprintf-unused-longest-format-counts",
+   "status": 0,
+   "stderr": "Warning message:\nIn sprintf(c(\"%s\", \"%s %s\"), \"a\", \"b\", \"c\") :\n  one argument not used by format\n",
+   "stdout": "[1] \"1\"   \"1 2\"\n[1] \"a\"   \"a b\"\n"
+  },
+  {
+   "id": "sprintf-unused-na-format-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn sprintf(NA_character_, 1L) : one argument not used by format 'NA'\n",
+   "stdout": "[1] \"NA\"\n"
+  },
+  {
+   "id": "sprintf-unused-na-in-vector-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn sprintf(c(NA, \"%d\"), 1L, 2L) : one argument not used by format\n",
+   "stdout": "[1] \"NA\" \"1\" \n"
+  },
+  {
+   "id": "sprintf-unused-zero-length-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter(0)\n"
+  },
+  {
+   "id": "sprintf-error-before-unused-warning",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%d\", \"a\", 1) : \n  invalid format '%d'; use format %s for character objects\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/str/test_12.R",
+ "format": "rill-out",
+ "v": 1
+}

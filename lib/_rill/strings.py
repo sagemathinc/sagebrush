@@ -379,7 +379,34 @@ endsWith = _affix(str.endswith, "suffix")
 # ---------------------------------------------------------------- sprintf
 
 # a conversion: flags, width, precision and its letter (positional %n$ and * widths are refused below)
-_SPEC = re.compile(r"%(?P<flags>[-+ 0#]*)(?P<width>\d*)(?:\.(?P<prec>\d*))?(?P<conv>[a-zA-Z%])")
+_SPEC = re.compile(r"%(?P<flags>[-+ 0#]*)(?P<width>\d*)(?:\.(?P<prec>\d*))?(?P<conv>[aAdifeEgGosxX])")
+_CONV = re.compile(r"[aAdifeEgGosxX]")
+
+
+def _chunks(f):
+    """The format f as text and conversions.  R 4.5.3 takes a % to the next conversion letter: "%%" is a percent sign,
+    a % with no letter after it is an error naming the rest of f (sprintf("%5%") and sprintf("100%") err), and a
+    conversion with something else before its letter is refused here (R errs for "%q%d" but writes "%5 d" as it is)."""
+    out, at = [], 0
+    while True:
+        j = f.find("%", at)
+        if j < 0:
+            out.append(f[at:])
+            return out
+        out.append(f[at:j])
+        if f.startswith("%%", j):
+            out.append("%")
+            at = j + 2
+            continue
+        c = _CONV.search(f, j + 1)
+        if c is None:
+            out.append(("bad", f[j:]))
+            return out
+        m = _SPEC.fullmatch(f[j:c.end()])
+        if m is None:
+            raise NotSupported("sprintf()'s format specification '%s'" % f[j:c.end()])
+        out.append(m)
+        at = c.end()
 
 # (R 4.5.3's words for a value its conversion doesn't take, by the value's type)
 _USE = {"double": "use format %f, %e, %g or %a for numeric objects",
@@ -558,14 +585,8 @@ def sprintf(sess, call, args):
             continue
         if "*" in f or re.search(r"%\d+\$", f):
             raise NotSupported("sprintf() with * widths or numbered arguments")
-        pieces, at = [], 0
-        for m in _SPEC.finditer(f):
-            pieces.append(f[at:m.start()])
-            pieces.append(m)
-            at = m.end()
-        pieces.append(f[at:])
-        parsed.append(pieces)
-    used = max((sum(1 for p in ps if not isinstance(p, str) and p.group("conv") != "%") for ps in parsed if ps), default=0)
+        parsed.append(_chunks(f))
+    used = max((sum(1 for p in ps if not isinstance(p, (str, tuple))) for ps in parsed if ps), default=0)
     if used > len(vals):
         raise RError("too few arguments", call)
     sargs = [_Arg(v) for v in vals]
@@ -580,8 +601,8 @@ def sprintf(sess, call, args):
         for p in ps:
             if isinstance(p, str):
                 out.append(p)
-            elif p.group("conv") == "%":
-                out.append("%")
+            elif isinstance(p, tuple):
+                raise RError("unrecognised format specification '%s'" % p[1], call)
             else:
                 if first[0] and i == 0:
                     sargs[k].convert(sess, call, p.group(0), p.group("conv"))
@@ -592,7 +613,15 @@ def sprintf(sess, call, args):
         return out
     held, build = _built(n, pieces)
     with held:
-        return RVector("character", build())
+        out = RVector("character", build())
+    if len(vals) > used:
+        # (R 4.5.3: sprintf("%d", 1L, 2L) warns "one argument not used by format '%d'", naming a format only if it is
+        # the only one: sprintf(c("x", "y"), 1, 2) warns "2 arguments not used by format")
+        k = len(vals) - used
+        f = fmt_v.data
+        sess.warn("%s not used by format%s" % ("one argument" if k == 1 else "%d arguments" % k,
+                                               " '%s'" % ("NA" if f[0] is None else f[0]) if len(f) == 1 else ""), call)
+    return out
 
 
 # ---------------------------------------------------------------- format and formatC
