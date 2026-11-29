@@ -96,6 +96,16 @@
    "reason": "several warnings in one statement (A1.4)",
    "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
   },
+  "rill-tests/arith/test_3.R#as-character-15-digits-correctly-rounded": {
+   "class": "r-inexact",
+   "reason": "R's 15-digit as.character is not correctly rounded here; Rill's is (documented deviation, design/rill.md section 14)",
+   "sha256": "ce681c26ab0f02ca91d443dd0895445d66d4384720813a548013dff1cede2265"
+  },
+  "rill-tests/arith/test_3.R#decimal-literal-correctly-rounded": {
+   "class": "r-inexact",
+   "reason": "R parses 2.374371854141803e175 to a neighbouring double; Rill rounds it correctly (documented deviation, design/rill.md section 14)",
+   "sha256": "b56cd55a44f29dbafa614ec1295b7a1d14b7fd2d750051704429d782d80ba2b3"
+  },
   "rill-tests/core/test_1.R#colon-chr-bad": {
    "class": "not-implemented",
    "reason": "several warnings in one statement, after an error (A1.4)",
