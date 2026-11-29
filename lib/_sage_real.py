@@ -1786,35 +1786,47 @@ class RealNumberMP:
 
     # ---- conversion
     def __float__(self):
+        # (the double nearest in the field's rounding mode, as Sage's
+        # mpfr_get_d(x, rnd): a RNDD field's 2^1024 is the largest double, not
+        # +infinity, B77 item 17; 53 bits, then the subnormal grid 2^-1074)
         if self._special:
             return {"+inf": float("inf"), "-inf": float("-inf"), "nan": float("nan")}[self._special]
         m, e = self._m, self._e
         if not m:
             return -0.0 if self._neg else 0.0
         neg, a = m < 0, abs(m)
+        rnd = self._R._rnd
+        # the rounding of the magnitude: to nearest (N), toward zero (Z) or away (A)
+        mode = {"RNDN": "N", "RNDZ": "Z", "RNDA": "A", "RNDU": "Z" if neg else "A", "RNDD": "A" if neg else "Z"}[rnd]
+
+        def q_round(x, sh):
+            # x 2^-sh rounded to an integer in mode
+            if sh <= 0:
+                return x << -sh
+            q, r = divmod(x, 1 << sh)
+            if r == 0 or mode == "Z":
+                return q
+            if mode == "A":
+                return q + 1
+            c = 2 * r - (1 << sh)
+            return q + 1 if c > 0 or (c == 0 and q & 1) else q
         E = e + a.bit_length()
         if E > 1025:
-            return float("-inf") if neg else float("inf")
-        if E <= -1022:
-            # below 2^-1022: the nearest multiple of 2^-1074 (half to even),
-            # rounded once from the exact value (3 2^-1076 is 2^-1074)
-            if E < -1076:
-                return -0.0 if neg else 0.0
-            sh = e + 1074
-            if sh >= 0:
-                q = a << sh
-            else:
-                q, r = divmod(a, 1 << -sh)
-                c = 2 * r - (1 << -sh)
-                if c > 0 or (c == 0 and q & 1):
-                    q += 1
-            r = math.ldexp(q, -1074)
+            r = float("inf") if mode != "Z" else _sys.float_info.max
+        elif E < -1076:
+            # (below half the smallest subnormal: 0, or that subnormal away)
+            r = math.ldexp(1, -1074) if mode == "A" else 0.0
+        elif E <= -1022:
+            r = math.ldexp(q_round(a, -1074 - e), -1074)
         else:
-            # 53 bits, rounded once; overflow to inf
-            q, k = _round_q(a, 1, 53, "RNDN", e)
+            sh = a.bit_length() - 53
+            q, k = q_round(a, sh), e + sh
+            if q.bit_length() > 53:
+                q, k = q >> 1, k + 1
             if k + q.bit_length() > 1024:
-                return float("-inf") if neg else float("inf")
-            r = math.ldexp(q, k)
+                r = float("inf") if mode != "Z" else _sys.float_info.max
+            else:
+                r = math.ldexp(q, k)
         return -r if neg else r
 
     def __int__(self):
@@ -4114,9 +4126,16 @@ class ComplexNumberMP:
         o = self._c(o)
         if o is None:
             return NotImplemented
+        R = self._C._R
+        parts = [_to_real(R, x) if getattr(x, "_R", None) is not R else x for x in (self._re, self._im, o._re, o._im)]
+        if all(isinstance(x, RealNumberMP) and not x._special for x in parts):
+            # (Sage's sequence, each step rounded in the field: the products,
+            # then their difference and sum, B77 item 14: 33/32 31/32 rounds
+            # to 1 at 7 bits, so the real part is 0 as Sage's)
+            a, b, c, d = parts
+            return ComplexNumberMP(self._C, a * c - b * d, a * d + b * c)
         H = RealField(self._C._prec + 20)
         a, b, c, d = H(self._re), H(self._im), H(o._re), H(o._im)
-        R = self._C._R
         return ComplexNumberMP(self._C, R(a * c - b * d), R(a * d + b * c))
 
     __rmul__ = __mul__
@@ -4125,10 +4144,18 @@ class ComplexNumberMP:
         o = self._c(o)
         if o is None:
             return NotImplemented
+        R = self._C._R
+        parts = [_to_real(R, x) if getattr(x, "_R", None) is not R else x for x in (self._re, self._im, o._re, o._im)]
+        if all(isinstance(x, RealNumberMP) and not x._special for x in parts):
+            # (Sage's sequence, each step rounded in the field: the norm, the
+            # reciprocal's parts c/n and d/n, then the products)
+            a, b, c, d = parts
+            n = c * c + d * d
+            u, v = c / n, d / n
+            return ComplexNumberMP(self._C, u * a + v * b, u * b - v * a)
         H = RealField(self._C._prec + 20)
         a, b, c, d = H(self._re), H(self._im), H(o._re), H(o._im)
         n = c * c + d * d
-        R = self._C._R
         return ComplexNumberMP(self._C, R((a * c + b * d) / n), R((b * c - a * d) / n))
 
     def __rtruediv__(self, o):
@@ -4226,10 +4253,17 @@ class ComplexNumberMP:
             sage: ComplexField(100)(0, 1).exp()
             0.54030230586813971740093660744 + 0.84147098480789650665250232163*I
         """
-        H = RealField(self._C._prec + 20)
-        r = H(self._re).exp()
-        b = H(self._im)
         R = self._C._R
+        re, im = self._re, self._im
+        if isinstance(re, RealNumberMP) and isinstance(im, RealNumberMP) and not (re._special or im._special):
+            # (Sage's sequence: e^re, cos and sin of im, then the products,
+            # each rounded in the field)
+            r = _to_real(R, re).exp()
+            b = _to_real(R, im)
+            return ComplexNumberMP(self._C, b.cos() * r, b.sin() * r)
+        H = RealField(self._C._prec + 20)
+        r = H(re).exp()
+        b = H(im)
         return ComplexNumberMP(self._C, R(r * b.cos()), R(r * b.sin()))
 
     def log(self):
@@ -4276,9 +4310,17 @@ class ComplexNumberMP:
             sage: ComplexField(30)(0, 1).sin()
             1.1752012*I
         """
-        H = RealField(self._C._prec + 20)
-        a, b = H(self._re), H(self._im)
         R = self._C._R
+        re, im = self._re, self._im
+        if isinstance(re, RealNumberMP) and isinstance(im, RealNumberMP) and not (re._special or im._special):
+            # (Sage's sequence, each step rounded in the field: sinh, cosh as
+            # sqrt(sinh^2 + 1), then the products, B77 item 15)
+            a, b = _to_real(R, re), _to_real(R, im)
+            sh = b.sinh()
+            ch = (sh * sh + 1).sqrt()
+            return ComplexNumberMP(self._C, a.sin() * ch, a.cos() * sh)
+        H = RealField(self._C._prec + 20)
+        a, b = H(re), H(im)
         return ComplexNumberMP(self._C, R(a.sin() * b.cosh()), R(a.cos() * b.sinh()))
 
     def cos(self):
@@ -4289,9 +4331,16 @@ class ComplexNumberMP:
             sage: ComplexField(30)(0, 1).cos()
             1.5430806
         """
-        H = RealField(self._C._prec + 20)
-        a, b = H(self._re), H(self._im)
         R = self._C._R
+        re, im = self._re, self._im
+        if isinstance(re, RealNumberMP) and isinstance(im, RealNumberMP) and not (re._special or im._special):
+            # (Sage's sequence, as sin)
+            a, b = _to_real(R, re), _to_real(R, im)
+            sh = b.sinh()
+            ch = (sh * sh + 1).sqrt()
+            return ComplexNumberMP(self._C, a.cos() * ch, a.sin() * (-sh))
+        H = RealField(self._C._prec + 20)
+        a, b = H(re), H(im)
         return ComplexNumberMP(self._C, R(a.cos() * b.cosh()), R(-(a.sin() * b.sinh())))
 
     def n(self, prec=None, digits=None):
