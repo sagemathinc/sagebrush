@@ -233,3 +233,95 @@ for v in [Three(300), I(300), Three(-1)]:
 for v in [np.array([[1], [2]], dtype=object), np.array([[1], [2]]), [[1], [2]], np.array([1, 2, 3], dtype=object), [1, 2, 3]]:
     for k in [[0, 1], np.array([True, True]), slice(None)]:
         setp("obj", np.array([None, None], dtype=object), k, v)
+
+
+class Named:
+    def __repr__(self):
+        return type(self).__name__ + "()"
+
+
+# (an __array__ inside a sequence is called once, before anything is written; its own failure writes nothing)
+class Fails(Named):
+    def __array__(self, dtype=None, copy=None):
+        return np.array([[1, 2], [3, 300]], dtype="uint8")
+
+
+setp("u8 2x2", np.full((2, 2), 9, dtype="uint8"), Ellipsis, [Fails(), [4, 5]])
+
+
+class Twice(Named):
+    n = 0
+
+    def __array__(self, dtype=None, copy=None):
+        Twice.n += 1
+        return np.array([Twice.n, Twice.n])
+
+
+for v in [[Twice(), [8, 9]], [[8, 9], Twice()]]:
+    Twice.n = 0
+    setp("u8 2x2", np.zeros((2, 2), dtype="uint8"), slice(None), v)
+    print("calls", Twice.n)
+
+# (a sequence into a view of its shape is packed in place, in order: a later element sees the earlier ones, views of
+# the destination too)
+a = np.zeros(2)
+
+
+class SeesA(Named):
+    def __float__(self):
+        return float(a[0])
+
+
+setp("f8", a, slice(None), [7.0, SeesA()])
+for k in [slice(None), Ellipsis, [0, 1]]:
+    b = np.arange(4).reshape(2, 2)
+    setp("rows", b, k, [b[1], b[0]])
+b = np.arange(4).reshape(2, 2)
+setp("cols", b, slice(None), [b[:, 1], b[:, 0]])
+b = np.arange(3)
+setp("scalars", b, slice(None), [b[2], b[0], b[1]])
+
+
+# (an object with __int__ or __index__ into an integer dtype by int(), not float())
+class IntFloat(Named):
+    def __int__(self):
+        return 300
+
+    def __float__(self):
+        return 5.0
+
+
+class IndexFloat(Named):
+    def __index__(self):
+        return 7
+
+    def __float__(self):
+        return 5.0
+
+
+from fractions import Fraction
+
+for dt in ["uint8", "int64", "float64", "bool"]:
+    for v in [IntFloat(), IndexFloat(), Fraction(7, 2)]:
+        for k in [0, slice(None), [0]]:
+            setp(dt + " " + type(v).__name__, np.zeros(2, dtype=dt), k, v)
+
+
+# (a tuple or list of bools in the index is a boolean index, its __array__ called once)
+class Flip(list):
+    n = 0
+
+    def __array__(self, dtype=None, copy=None):
+        Flip.n += 1
+        return np.array([True, True]) if Flip.n == 1 else np.array([0, 1])
+
+
+for k in [((True, True),), (True, True), [True, True], ([True, True],), ((True, False),), ((1, 0),)]:
+    setp("obj", np.array([None, None], dtype=object), k, [[1], [2]])
+    setp("f8", np.zeros(2), k, [[1], [2]])
+    setp("f8", np.zeros(2), k, [5, 6])
+for mk in [lambda: np.array([None, None], dtype=object), lambda: np.zeros(2)]:
+    for v in [[[1], [2]], [3, 4]]:
+        Flip.n = 0
+        setp("flip", mk(), Flip([1, 1]), v)
+        print("calls", Flip.n)

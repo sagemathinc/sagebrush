@@ -92,3 +92,23 @@ for x, k in [(np.empty((3, 0, 2)), (-1, np.False_, np.array(0))), (np.empty((3, 
         print(x[k].shape)
     except Exception as e:
         print(type(e).__name__, e)
+# (a 0-d integer array is bounded before the index arrays' broadcast is checked)
+for x, k in [(np.empty((3, 0, 2)), ([0, 0], np.array(-1), np.False_)), (np.empty((3, 2)), ([0, 0], np.array(5), [1, 2, 3])), (np.empty((3, 2)), (np.array(3), np.array(False)))]:
+    try:
+        print(x[k].shape)
+    except Exception as e:
+        print(type(e).__name__, e)
+# (a boolean index's axis of length 0 matches any, reading and setting)
+c = np.arange(6).reshape(3, 2)
+for k in [np.array([], bool), np.zeros((0, 2), bool), np.zeros((0, 0), bool), np.zeros((3, 0), bool), (slice(None), np.array([], bool)),
+          (np.array([], bool), np.array([], bool)), (np.array([], bool), 0), np.zeros((0, 1), bool), np.zeros((0, 3), bool), np.zeros(3, bool),
+          (np.array([], bool), [1])]:
+    g(c, k)
+    for v in [9, [1, 2]]:
+        d = c.copy()
+        try:
+            d[k] = v
+            print("set", d.tolist())
+        except Exception as e:
+            print("set", type(e).__name__, e)
+g(np.arange(2), np.array([], bool))
