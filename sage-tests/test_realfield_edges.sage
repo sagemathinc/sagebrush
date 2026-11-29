@@ -56,3 +56,9 @@ show("R53U(-3).sqrt()==CC(0,3).sqrt()", lambda: RealField(53, rnd='RNDU')(-3).sq
 for z in [CC(0), CC(-2), CC(1,1), CC(-1,0), CC(0,-1)]:
     r = z.log(); print(z, '|', r, '|', r.parent())
 print(CC(0,1) == I, CC(1,0) == 1, CC(2,0) == sqrt(4), CC(1.5) == x if False else '', abs(CC(3,4)), abs(CC(3,4)).parent())
+for tag, f in [("CC(0,1)==I", lambda: CC(0,1) == I), ("CC(1,2)==1+2*I", lambda: CC(1,2) == 1 + 2*I), ("CC(0,2)==2*I", lambda: CC(0,2) == 2*I), ("CC(0,1)==I/2", lambda: CC(0,1) == I/2),
+               ("CC(2)==pi", lambda: CC(2) == pi), ("CC(1)==SR(1)", lambda: CC(1) == SR(1)), ("bool(CC(pi)==pi)", lambda: bool(CC(pi) == pi)), ("CC(0,1)!=I", lambda: CC(0,1) != I),
+               ("CC(1)==1", lambda: CC(1) == 1), ("CC(0.5)==1/2", lambda: CC(0.5) == 1/2), ("CC(1)==sqrt(2)", lambda: CC(1) == sqrt(2)),
+               ("CC(2).log(2)", lambda: CC(2).log(2)), ("CC(-8).log(2)", lambda: CC(-8).log(2)), ("CC(-0.0).log()", lambda: CC(-0.0).log()), ("CC(0,-0.0).log()", lambda: CC(0, -0.0).log()), ("CC(-0.0,-0.0).log()", lambda: CC(-0.0,-0.0).log()),
+               ("RR(-1).log(e)", lambda: RR(-1).log(e)), ("RR(-1).log(2)", lambda: RR(-1).log(2)), ("RR(-1).log(10)", lambda: RR(-1).log(10)), ("RR(-1).log(RR(2))", lambda: RR(-1).log(RR(2))), ("RR(8).log(e)", lambda: RR(8).log(e))]:
+    show(tag, f)

@@ -270,3 +270,24 @@ R53U(-3).sqrt()==CC(0,3).sqrt() | 1.73205080756888*I
 -1.00000000000000 | 3.14159265358979*I | Complex Field with 53 bits of precision
 -1.00000000000000*I | -1.57079632679490*I | Complex Field with 53 bits of precision
 True True True  5.00000000000000 Real Field with 53 bits of precision
+CC(0,1)==I | True
+CC(1,2)==1+2*I | True
+CC(0,2)==2*I | True
+CC(0,1)==I/2 | False
+CC(2)==pi | 2.00000000000000 == pi
+CC(1)==SR(1) | 1.00000000000000 == 1
+bool(CC(pi)==pi) | False
+CC(0,1)!=I | False
+CC(1)==1 | True
+CC(0.5)==1/2 | True
+CC(1)==sqrt(2) | 1.00000000000000 == sqrt(2)
+CC(2).log(2) | 1.00000000000000
+CC(-8).log(2) | 3.00000000000000 + 4.53236014182719*I
+CC(-0.0).log() | -infinity + 3.14159265358979*I
+CC(0,-0.0).log() | -infinity
+CC(-0.0,-0.0).log() | -infinity - 3.14159265358979*I
+RR(-1).log(e) | ERR TypeError unable to convert 'e' to a real number
+RR(-1).log(2) | 4.53236014182719*I
+RR(-1).log(10) | 1.36437635384184*I
+RR(-1).log(RR(2)) | 4.53236014182719*I
+RR(8).log(e) | 2.07944154167984

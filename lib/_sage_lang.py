@@ -574,7 +574,10 @@ class RealNumber(float):
             return RealNumber(-_INF)
         if float.__float__(self) < 0:
             # (a negative number's is complex, as Sage's: RR(-1).log() is 3.14159265358979*I, log(-infinity)
-            # +infinity + 3.14159265358979*I)
+            # +infinity + 3.14159265358979*I; to a base that is a real number, not a symbolic one: RR(-1).log(e) is
+            # refused, as in Sage)
+            if type(base).__name__ == "Expression":
+                raise TypeError("unable to convert '%s' to a real number" % (base,))
             return self._as_mp().log(base)
         return RealNumber(_m.log(self) if base is None else _m.log(self, base))
 

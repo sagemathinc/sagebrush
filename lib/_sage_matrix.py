@@ -4511,31 +4511,44 @@ class ComplexNumber(complex):
             _cc(0)
         if isinstance(o, _RR_BIG):
             return NotImplemented
-        # (a constant symbolic number compares in CC, as Sage coerces it: CC(0, 1) == I is True, not a relation)
+        # (a Gaussian rational a + b*I, b != 0, compares in CC, as Sage's I, an element of QQ[I], coerces there:
+        # CC(0, 1) == I is True; any other symbolic number, pi or SR(1), makes a relation, as in Sage)
         if type(o).__name__ == "Expression" and not o.variables():
-            c = _cc_or_none(o)
-            if c is not None:
-                return complex.__eq__(self, c)
+            re, im = o.real(), o.imag()
+            if getattr(re, "_s", "")[:1] == "n" and getattr(im, "_s", "")[:1] == "n" and str(im) != "0":
+                c = _cc_or_none(o)
+                if c is not None:
+                    return complex.__eq__(self, c)
+            # (the relation in Sage's order, this number first: SR's reflected == would put o first)
+            return _sa().SR(self) == o
         return complex.__eq__(self, o)
 
     def __abs__(self):
         return self.abs()
 
-    def log(self):
-        """The principal logarithm, as Sage's: log(0) is -infinity.
+    def log(self, base=None):
+        """The principal logarithm (to a base: over the base's), as Sage's: log(0) is -infinity, with the angle of a
+        signed zero (CC(-0.0).log() is -infinity + pi*I).
 
         EXAMPLES::
 
-            sage: CC(-2).log(), CC(1, 1).log(), CC(0).log()
-            (0.693147180559945 + 3.14159265358979*I, 0.346573590279973 + 0.785398163397448*I, -infinity)
-            sage: CC(0, 1) == I, abs(CC(3, 4))
-            (True, 5.00000000000000)
+            sage: CC(-2).log(), CC(1, 1).log(), CC(0).log(), CC(-0.0).log()
+            (0.693147180559945 + 3.14159265358979*I, 0.346573590279973 + 0.785398163397448*I, -infinity, -infinity + 3.14159265358979*I)
+            sage: CC(-8).log(2), CC(0, 1) == I, CC(0, 1) == I/2, abs(CC(3, 4))
+            (3.00000000000000 + 4.53236014182719*I, True, False, 5.00000000000000)
+            sage: CC(2) == pi
+            2.00000000000000 == pi
         """
         import cmath
+        import math
         z = complex(self)
         if z == 0:
-            return ComplexNumber(complex(-float("inf"), 0))
-        return ComplexNumber(cmath.log(z))
+            w = complex(-float("inf"), math.atan2(z.imag, z.real))
+        else:
+            w = cmath.log(z)
+        if base is not None:
+            w = w / cmath.log(complex(_cc(base)))
+        return ComplexNumber(w)
 
     def __ne__(self, o):
         r = self.__eq__(o)
