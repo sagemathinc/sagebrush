@@ -3697,31 +3697,67 @@ getset(object, "__dict__", (o) => {
   // change case, 0-9 digits, space, \t, \n, \r, \v and \f whitespace, and \n, \r and \r\n line ends; any other
   // byte, 0x80-0xff too, is neither and stays as it is.  They take the latin-1 view and the converted arguments
   // str's would; with explicit chars or a separator, str's own)
+  // (each in place, by char code: no copy of the input, one pass, as CPython's)
   const isLo = (c: string) => c >= "a" && c <= "z", isUp = (c: string) => c >= "A" && c <= "Z";
-  const isWsB = (c: string) => c === " " || (c >= "\t" && c <= "\r");
-  const all = (s: string, p: (c: string) => boolean) => s.length > 0 && [...s].every(p);
+  const lo = (k: number) => k >= 97 && k <= 122, up = (k: number) => k >= 65 && k <= 90, dig = (k: number) => k >= 48 && k <= 57;
+  const ws = (k: number) => k === 32 || (k >= 9 && k <= 13);
+  const all = (s: string, p: (k: number) => boolean) => {
+    if (s.length === 0) return false;
+    for (let i = 0; i < s.length; i++) if (!p(s.charCodeAt(i))) return false;
+    return true;
+  };
+  // (has a letter of one case and none of the other)
+  const onlyCase = (s: string, want: (k: number) => boolean, other: (k: number) => boolean) => {
+    let seen = false;
+    for (let i = 0; i < s.length; i++) {
+      const k = s.charCodeAt(i);
+      if (other(k)) return false;
+      if (want(k)) seen = true;
+    }
+    return seen;
+  };
   const lowerB = (s: string) => s.replace(/[A-Z]+/g, (m) => m.toLowerCase());
   const stripB = (s: string, left: boolean, right: boolean) => {
     let i = 0, j = s.length;
-    if (left) while (i < j && isWsB(s[i])) i++;
-    if (right) while (j > i && isWsB(s[j - 1])) j--;
+    if (left) while (i < j && ws(s.charCodeAt(i))) i++;
+    if (right) while (j > i && ws(s.charCodeAt(j - 1))) j--;
     return s.slice(i, j);
   };
-  const splitB = (s: string, nsplit: number, fromRight: boolean): string[] => {
-    const words: [number, number][] = [];
-    for (let i = 0; i < s.length; ) {
-      while (i < s.length && isWsB(s[i])) i++;
-      if (i >= s.length) break;
+  // (the pieces made as the scan goes: past nsplit words the rest is one piece, so memory is the result's)
+  const splitB = (s: string, nsplit: number): string[] => {
+    const out: string[] = [];
+    let i = 0;
+    const n = s.length;
+    while (i < n) {
+      while (i < n && ws(s.charCodeAt(i))) i++;
+      if (i >= n) break;
+      if (nsplit >= 0 && out.length === nsplit) {
+        out.push(s.slice(i));
+        break;
+      }
       let j = i;
-      while (j < s.length && !isWsB(s[j])) j++;
-      words.push([i, j]);
+      while (j < n && !ws(s.charCodeAt(j))) j++;
+      out.push(s.slice(i, j));
       i = j;
     }
-    if (nsplit < 0 || words.length <= nsplit) return words.map(([a, b]) => s.slice(a, b));
-    if (nsplit === 0) return words.length ? [fromRight ? s.slice(0, words[words.length - 1][1]) : s.slice(words[0][0])] : [];
-    if (!fromRight) return [...words.slice(0, nsplit).map(([a, b]) => s.slice(a, b)), s.slice(words[nsplit][0])];
-    const k = words.length - nsplit;
-    return [s.slice(0, words[k - 1][1]), ...words.slice(k).map(([a, b]) => s.slice(a, b))];
+    return out;
+  };
+  const rsplitB = (s: string, nsplit: number): string[] => {
+    const out: string[] = [];
+    let j = s.length;
+    while (j > 0) {
+      while (j > 0 && ws(s.charCodeAt(j - 1))) j--;
+      if (j <= 0) break;
+      if (nsplit >= 0 && out.length === nsplit) {
+        out.push(s.slice(0, j));
+        break;
+      }
+      let i = j;
+      while (i > 0 && !ws(s.charCodeAt(i - 1))) i--;
+      out.push(s.slice(i, j));
+      j = i;
+    }
+    return out.reverse();
   };
   const strM = (n: string) => S.$dict.get(n);
   const ASCII: Record<string, (s: string, ...a: any[]) => any> = {
@@ -3737,17 +3773,17 @@ getset(object, "__dict__", (o) => {
       }
       return out;
     },
-    isdigit: (s) => all(s, (c) => c >= "0" && c <= "9"),
-    isalpha: (s) => all(s, (c) => isLo(c) || isUp(c)),
-    isalnum: (s) => all(s, (c) => isLo(c) || isUp(c) || (c >= "0" && c <= "9")),
-    isspace: (s) => all(s, isWsB),
-    islower: (s) => [...s].some(isLo) && ![...s].some(isUp),
-    isupper: (s) => [...s].some(isUp) && ![...s].some(isLo),
+    isdigit: (s) => all(s, dig),
+    isalpha: (s) => all(s, (k) => lo(k) || up(k)),
+    isalnum: (s) => all(s, (k) => lo(k) || up(k) || dig(k)),
+    isspace: (s) => all(s, ws),
+    islower: (s) => onlyCase(s, lo, up),
+    isupper: (s) => onlyCase(s, up, lo),
     strip: (s, chars = null) => (chars === null || chars === undefined ? stripB(s, true, true) : strM("strip")(s, chars)),
     lstrip: (s, chars = null) => (chars === null || chars === undefined ? stripB(s, true, false) : strM("lstrip")(s, chars)),
     rstrip: (s, chars = null) => (chars === null || chars === undefined ? stripB(s, false, true) : strM("rstrip")(s, chars)),
-    split: (s, sep = null, nsplit = -1) => (sep === null || sep === undefined ? splitB(s, Number(nsplit), false) : strM("split")(s, sep, nsplit)),
-    rsplit: (s, sep = null, nsplit = -1) => (sep === null || sep === undefined ? splitB(s, Number(nsplit), true) : strM("rsplit")(s, sep, nsplit)),
+    split: (s, sep = null, nsplit = -1) => (sep === null || sep === undefined ? splitB(s, Number(nsplit)) : strM("split")(s, sep, nsplit)),
+    rsplit: (s, sep = null, nsplit = -1) => (sep === null || sep === undefined ? rsplitB(s, Number(nsplit)) : strM("rsplit")(s, sep, nsplit)),
     splitlines: (s, keepends = false) => {
       const out: string[] = [];
       const re = /\r\n|\r|\n/g;

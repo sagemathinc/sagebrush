@@ -40,3 +40,13 @@ for T in (bytes, bytearray):
 # a bytearray's repr escapes ' whichever quote it chose, as CPython's
 for v in (b"'s", b"'\"", b"\\", b"a\"b", b"", b"\x00'\x7f\xff"):
     show(f"repr {v!r}", lambda: (repr(v), repr(bytearray(v))))
+# many words: a bounded split's pieces (the rest one piece), and the predicates over a long input
+big = b"a " * 1_000_000 + b"tail  "
+for T in (bytes, bytearray):
+    o = T(big)
+    show(f"{T.__name__} big split 1", lambda: [len(p) for p in o.split(None, 1)])
+    show(f"{T.__name__} big rsplit 1", lambda: [len(p) for p in o.rsplit(None, 1)])
+    show(f"{T.__name__} big split 3", lambda: [bytes(p) for p in o.split(None, 3)[:3]] + [len(o.split(None, 3)[3])])
+    show(f"{T.__name__} big rsplit 3", lambda: [len(o.rsplit(None, 3)[0])] + [bytes(p) for p in o.rsplit(None, 3)[1:]])
+    show(f"{T.__name__} big split all", lambda: len(o.split()))
+    show(f"{T.__name__} big predicates", lambda: (o.isalpha(), o.islower(), o.isupper(), o.isspace(), o.strip()[-4:], T(b"x" * 1_000_000).islower()))
