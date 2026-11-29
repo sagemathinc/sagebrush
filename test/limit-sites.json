@@ -1,4 +1,19 @@
 {
+ "engine/ap/src/quartic.rs :: is_square :: let top = u64::MAX as u128; #0": {
+  "class": "none",
+  "owner": "elliptic curves (engine)",
+  "reason": "u64::MAX and u128::MAX are the largest square root and the type's top value in is_square and its boundary test; they cap nothing"
+ },
+ "engine/ap/src/quartic.rs :: is_square_at_the_top_of_u128 :: assert_eq!(is_square(u128::MAX), None); #0": {
+  "class": "none",
+  "owner": "elliptic curves (engine)",
+  "reason": "u64::MAX and u128::MAX are the largest square root and the type's top value in is_square and its boundary test; they cap nothing"
+ },
+ "engine/ap/src/quartic.rs :: is_square_at_the_top_of_u128 :: if r * r < u128::MAX { #0": {
+  "class": "none",
+  "owner": "elliptic curves (engine)",
+  "reason": "u64::MAX and u128::MAX are the largest square root and the type's top value in is_square and its boundary test; they cap nothing"
+ },
  "engine/ap/tests/stop.rs :: traced :: let (gap, poll) = (hooks::max_gap_ns() as f64 / 1e6, hooks::max_poll_gap_ns() as f64 / 1e6); #0": {
   "class": "none",
   "owner": "remote-compute",
@@ -937,6 +952,16 @@
   "class": "2+3",
   "owner": "HMF engine",
   "row": "inv-39"
+ },
+ "engine/hmf/src/fpoly.rs :: shift_sequence_is_representable :: assert_eq!(shift_at(u64::MAX - 1), -i64::MAX); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "u64::MAX, usize::MAX and i64::MAX are the shift count's saturation and the shift range's ends in a unit test of their representability; they cap nothing"
+ },
+ "engine/hmf/src/fpoly.rs :: shift_sequence_is_representable :: assert_eq!(shift_at(u64::MAX - 2), i64::MAX); #0": {
+  "class": "none",
+  "owner": "HMF engine",
+  "reason": "u64::MAX, usize::MAX and i64::MAX are the shift count's saturation and the shift range's ends in a unit test of their representability; they cap nothing"
  },
  "engine/hmf/src/newspace.rs :: op_matrix_with :: pub const MAX_OP_BOUND: u128 = 1 << 61; #0": {
   "class": "2+3",
