@@ -238,12 +238,14 @@ function formatGeneral(x: number, p: number, upper: boolean, alt: boolean, noneT
   if (p === 0) p = 1;
   const [, k] = sciDigits(x, p - 1);
   let s: string;
-  if (-4 <= k && k < p) {
+  // (the omitted type switches to exponent notation one digit sooner than 'g', as CPython's ADD_DOT_0: at k >= p - 1)
+  if (-4 <= k && k < (noneType ? p - 1 : p)) {
     s = formatFixed(x, p - 1 - k, alt);
     if (!alt && s.includes(".")) s = s.replace(/0+$/, "").replace(/\.$/, noneType ? ".0" : "");
   } else {
     s = formatExp(x, p - 1, upper, alt);
-    if (!alt) s = s.replace(/\.?0+(?=[eE])/, "");
+    // (trailing zeros after the point dropped, and then a bare point: a mantissa of 0 stays)
+    if (!alt) s = s.replace(/(\.\d*?)0+(?=[eE])/, "$1").replace(/\.(?=[eE])/, "");
   }
   return s;
 }
@@ -513,13 +515,21 @@ interface Spec {
   width: number;
   grouping: string;
   precision: number;
+  // (Python 3.14's grouping of the fraction's digits: ',' or '_' after the precision)
+  frac: string;
   type: string;
 }
 
-// (tn: the type named in an invalid spec's error, as CPython 3.14's)
+// (tn: the type named in an invalid spec's error, as CPython 3.14's; the grouping checked against the
+// presentation type, or the object's default one, as its parse_internal_render_format_spec checks it: ',' with
+// decimal and float types only, '_' with those and b, o, x, X)
 function parseSpec(spec: string, tn: string): Spec {
-  const m = /^(?:(.)?([<>=^]))?([-+ ])?(z)?(#)?(0)?(\d+)?([,_])?(?:\.(\d+))?([bcdeEfFgGnosxX%])?$/su.exec(spec);
+  const m = /^(?:(.)?([<>=^]))?([-+ ])?(z)?(#)?(0)?(\d+)?([,_])?(?:\.(\d*)([,_])?)?([bcdeEfFgGnosxX%])?$/su.exec(spec);
   if (m === null) raise(T.ValueError, `Invalid format specifier '${spec}' for object of type '${tn}'`);
+  if (m[9] === "" && m[10] === undefined) raise(T.ValueError, "Format specifier missing precision");
+  const t = m[11] ?? (tn === "str" ? "s" : tn === "int" || tn === "bool" ? "d" : "");
+  if (m[8] && !("defgEG%F".includes(t) || (m[8] === "_" && "boxX".includes(t)))) raise(T.ValueError, `Cannot specify '${m[8]}' with '${t}'.`);
+  if (m[10] && t === "n") raise(T.ValueError, `Cannot specify '${m[10]}' with 'n'.`);
   return {
     fill: m[1] ?? (m[6] ? "0" : " "),
     align: m[2] ?? (m[6] ? "=" : ""),
@@ -529,8 +539,9 @@ function parseSpec(spec: string, tn: string): Spec {
     zero: !!m[6],
     width: m[7] ? parseInt(m[7]) : 0,
     grouping: m[8] ?? "",
-    precision: m[9] !== undefined ? parseInt(m[9]) : -1,
-    type: m[10] ?? "",
+    precision: m[9] ? parseInt(m[9]) : -1,
+    frac: m[10] ?? "",
+    type: m[11] ?? "",
   };
 }
 
@@ -540,6 +551,13 @@ function zeroGroup(digits: string, sep: string, n: number, need: number): string
   let g = group(digits, sep, n);
   while (g.length < need) g = group((digits = "0" + digits), sep, n);
   return g;
+}
+
+// (the fraction's digits in a float's body grouped in threes from the point, as Python 3.14's: up to an exponent
+// or a percent sign)
+function groupFrac(body: string, sep: string): string {
+  if (!sep) return body;
+  return body.replace(/\.(\d+)/, (_m, f: string) => "." + (f.match(/\d{1,3}/g) ?? []).join(sep));
 }
 
 function group(digits: string, sep: string, n: number): string {
@@ -665,6 +683,7 @@ function floatBody(x: number, s: Spec, tn: string, complex = false): [boolean, s
 
 function formatFloat(x: number, s: Spec): string {
   let [neg, body] = floatBody(x, s, "float");
+  if (Number.isFinite(x)) body = groupFrac(body, s.frac);
   if (s.grouping && Number.isFinite(x)) {
     const [ip] = body.split(/(?=[.eE%])/, 2);
     const signLen = signOf(neg, s).length;
@@ -688,7 +707,7 @@ export function formatComplex(re: number, im: number, spec: string): string {
   const part = (x: number, sign: string): string => {
     const ps: Spec = { ...s, sign, width: 0, fill: " ", align: "" };
     const [neg, body] = floatBody(x, ps, "complex", true);
-    let b = body;
+    let b = Number.isFinite(x) ? groupFrac(body, s.frac) : body;
     if (s.grouping && Number.isFinite(x)) {
       const [ip] = b.split(/(?=[.eE])/, 2);
       b = group(ip, s.grouping, 3) + b.slice(ip.length);
@@ -987,7 +1006,7 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
             }
           } else x = floatOfArg(v);
         }
-        const sp: Spec = { fill: zero ? "0" : " ", align: left ? "<" : zero ? "=" : ">", sign: sign || "-", z: false, alt: flags.includes("#"), zero: false, width, grouping: "", precision: precision < 0 ? 6 : precision, type };
+        const sp: Spec = { fill: zero ? "0" : " ", align: left ? "<" : zero ? "=" : ">", sign: sign || "-", z: false, alt: flags.includes("#"), zero: false, width, grouping: "", precision: precision < 0 ? 6 : precision, frac: "", type };
         body = formatFloat(x, sp);
         break;
       }
