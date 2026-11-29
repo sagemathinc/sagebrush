@@ -8034,6 +8034,36 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
  },
+ "lib/_sage_matrix.py :: _HnfPairsAdmit.__init__ :: self.limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "linear algebra",
+  "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/_sage_matrix.py :: _HnfPairsAdmit.check :: if self.need > self.limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "linear algebra",
+  "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/_sage_matrix.py :: _HnfPairsAdmit.check :: raise _memguard.memory_guard(\"The Hermite form's transformation of a %d x %d integer matrix (its entries' growth)\" % self.shape, self.need, self.limit, \"one matrix\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "linear algebra",
+  "reason": "the memory guard of the tall integer Hermite transformation: a running total of its entries' bytes, updated at every pairwise step, against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
  "lib/_sage_matrix.py :: _bounded_list :: \"\"\"list(obj), reading at most limit + 1 items: more than limit is a #0": {
   "class": "2",
   "owner": "matrices/runtime memory",
@@ -8121,36 +8151,6 @@
  "lib/_sage_matrix.py :: _dict_entries :: raise ValueError(\"more than %d entries\" % _MAX_ENTRIES) #0": {
   "class": "2",
   "owner": "matrices/runtime memory"
- },
- "lib/_sage_matrix.py :: _hnf_pairs_admit :: if need > limit: #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "linear algebra",
-  "reason": "the memory guard of the tall integer Hermite transformation: its entries' bytes after each column against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
- },
- "lib/_sage_matrix.py :: _hnf_pairs_admit :: limit = _capacity.heap_figure() // 4 #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "linear algebra",
-  "reason": "the memory guard of the tall integer Hermite transformation: its entries' bytes after each column against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
- },
- "lib/_sage_matrix.py :: _hnf_pairs_admit :: raise _memguard.memory_guard(\"The Hermite form's transformation of a %d x %d integer matrix (its entries' growth)\" % (len(M), len(M[0]) - len(M) if M else 0), need, limit, \"one matrix\") #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "linear algebra",
-  "reason": "the memory guard of the tall integer Hermite transformation: its entries' bytes after each column against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
  "lib/_sage_matrix.py :: _read_rows :: \"\"\"The rows of a matrix, each a list: read boundedly (at most limit #0": {
   "class": "2",

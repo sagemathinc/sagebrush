@@ -3879,18 +3879,35 @@ def _hnf_pair(a, b):
     return (s * sa, t * sb), (sa * (-b // g), A // g)
 
 
-def _hnf_pairs_admit(M):
-    """The entries of _hnf_pairs' [A | I] after a column, admitted by the
-    memory guard: Sage's pairwise steps don't reduce the rows below until the
-    end, so their sizes can grow fast.  Their bytes (their bits, twice for a
-    step's new rows, and an object each) against a quarter of the heap
+def _hnf_row_bytes(row):
+    # (a row's entries' bytes, as _hnf_pairs admits them: their bits, twice
+    # for a step's new rows, and an object each)
+    return sum(2 * (x.bit_length() // 8) + 32 for x in row)
+
+
+class _HnfPairsAdmit:
+    """The entries of _hnf_pairs' [A | I], admitted by the memory guard at
+    every pairwise step: Sage's steps don't reduce the rows below until the
+    end, and within one column whose gcd shrinks slowly every step grows the
+    pivot row and the row it meets.  A running total of _hnf_row_bytes,
+    updated by a step's two rows, against a quarter of the heap
     (_capacity.heap_figure, the guards' figure)."""
-    need = sum(2 * (x.bit_length() // 8) + 32 for row in M for x in row)
-    import _capacity
-    limit = _capacity.heap_figure() // 4
-    if need > limit:
-        import _memguard
-        raise _memguard.memory_guard("The Hermite form's transformation of a %d x %d integer matrix (its entries' growth)" % (len(M), len(M[0]) - len(M) if M else 0), need, limit, "one matrix")
+
+    def __init__(self, M):
+        import _capacity
+        self.limit = _capacity.heap_figure() // 4
+        self.shape = (len(M), len(M[0]) - len(M) if M else 0)
+        self.need = sum(_hnf_row_bytes(r) for r in M)
+        self.check()
+
+    def step(self, old, new):
+        self.need += sum(_hnf_row_bytes(r) for r in new) - sum(_hnf_row_bytes(r) for r in old)
+        self.check()
+
+    def check(self):
+        if self.need > self.limit:
+            import _memguard
+            raise _memguard.memory_guard("The Hermite form's transformation of a %d x %d integer matrix (its entries' growth)" % self.shape, self.need, self.limit, "one matrix")
 
 
 def _hnf_pairs(a, m, n):
@@ -3900,6 +3917,7 @@ def _hnf_pairs(a, m, n):
     nonzero entry, and goes to the bottom), the pivot is made positive, and
     the rows above are reduced into [0, pivot)."""
     M = [list(r) + [int(i == j) for j in range(m)] for i, r in enumerate(a)]
+    admit = _HnfPairsAdmit(M)
     r = 0
     pivots = []
     for c in range(n):
@@ -3913,12 +3931,13 @@ def _hnf_pairs(a, m, n):
         for i in range(r + 1, m):
             if M[i][c] != 0:
                 (s, t), (u, v) = _hnf_pair(M[r][c], M[i][c])
+                old = (M[r], M[i])
                 M[r], M[i] = [s * x + t * y for x, y in zip(M[r], M[i])], [u * x + v * y for x, y in zip(M[r], M[i])]
+                admit.step(old, (M[r], M[i]))
         if M[r][c] < 0:
             M[r] = [-x for x in M[r]]
         pivots.append((r, c))
         r += 1
-        _hnf_pairs_admit(M)
     for r, c in pivots:
         for k in range(r):
             q = M[k][c] // M[r][c]
