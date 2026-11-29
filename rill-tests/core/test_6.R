@@ -67,3 +67,15 @@ c(1, 2):3
 TRUE:3
 #-- colon-na
 NA:1
+#-- colon-complex-nan-imag
+complex(real = 1, imaginary = NaN):2
+#-- colon-empty-list
+list():1
+#-- colon-arity-after-evaluating
+`:`(cat("L\n"), 2, 3)
+#-- colon-empty-first-before-second
+`:`(, cat("R\n"))
+#-- colon-empty-middle-after-first
+`:`(cat("A\n"), , cat("C\n"))
+#-- colon-empty-last-after-both
+`:`(cat("A\n"), cat("B\n"), )

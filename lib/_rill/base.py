@@ -529,8 +529,8 @@ def logic(sess, call, args):
 def _colon_end(v, call, sess):
     """One end of `:` as a double, or None for NA: the first element of a vector, a string read as R reads a
     number, a complex number's real part (R 4.5.3: 0i:0 is 0, 1i:3 warns), and NA for any other operand."""
-    if v is NULL or (isinstance(v, RVector) and not v.data):
-        raise RError("argument of length 0", call)
+    if v is NULL or (isinstance(v, (RVector, RList)) and not v.data):
+        raise RError("argument of length 0", call)  # (R 4.5.3: NULL:1, integer(0):1, list():1)
     if not isinstance(v, RVector):
         return None  # (R 4.5.3: quote(a):1 and list(1):3 are "NA/NaN argument")
     if len(v.data) > 1:
@@ -546,6 +546,8 @@ def _colon_end(v, call, sess):
             return None
         return x
     if v.type == "complex":
+        if e.imag != e.imag:
+            return None  # (R 4.5.3: complex(real = 1, imaginary = NaN):2 is "NA/NaN argument")
         if e.imag != 0:
             sess.warn("imaginary parts discarded in coercion")
         return e.real
@@ -555,6 +557,8 @@ def _colon_end(v, call, sess):
 
 
 def colon(sess, call, args):
+    if len(args) != 2:
+        raise RError("%d argument%s passed to ':' which requires 2" % (len(args), "" if len(args) == 1 else "s"), call)
     a = _colon_end(args[0][1], call, sess)
     b = _colon_end(args[1][1], call, sess)
     if a is None or b is None or a != a or b != b:

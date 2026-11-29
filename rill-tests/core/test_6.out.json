@@ -197,6 +197,42 @@
    "status": 1,
    "stderr": "Error in NA:1 : NA/NaN argument\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "colon-complex-nan-imag",
+   "status": 1,
+   "stderr": "Error in complex(real = 1, imaginary = NaN):2 : NA/NaN argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-empty-list",
+   "status": 1,
+   "stderr": "Error in list():1 : argument of length 0\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-arity-after-evaluating",
+   "status": 1,
+   "stderr": "Error in `:`(cat(\"L\\n\"), 2, 3) : \n  3 arguments passed to ':' which requires 2\nExecution halted\n",
+   "stdout": "L\n"
+  },
+  {
+   "id": "colon-empty-first-before-second",
+   "status": 1,
+   "stderr": "Error in :cat(\"R\\n\") : argument 1 is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "colon-empty-middle-after-first",
+   "status": 1,
+   "stderr": "Error in `:`(cat(\"A\\n\"), , cat(\"C\\n\")) : argument 2 is empty\nExecution halted\n",
+   "stdout": "A\n"
+  },
+  {
+   "id": "colon-empty-last-after-both",
+   "status": 1,
+   "stderr": "Error in `:`(cat(\"A\\n\"), cat(\"B\\n\"), ) : argument 3 is empty\nExecution halted\n",
+   "stdout": "A\nB\n"
   }
  ],
  "file": "rill-tests/core/test_6.R",
