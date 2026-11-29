@@ -655,6 +655,15 @@ def diag(sess, call, args):
 OPERATORS = ("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|")
 
 
+def preflight_outer(call, plan):
+    """outer()'s extra arguments with its default FUN, "*": R's error before any argument is evaluated."""
+    fun = [call.args[j][1] for j in range(len(call.args)) if plan[j] == "FUN"]
+    star = not fun or fun[0] is MISSING or (isinstance(fun[0], RVector) and fun[0].type == "character" and
+                                            fun[0].data == ["*"])
+    if star and any(plan[j] is None for j in range(len(call.args))):
+        raise RError('using ... with FUN = "*" is an error', call)
+
+
 def _in_outer(err):
     """An error from inside outer() lists it on Rscript's "Calls:" line."""
     if err.frames is None:

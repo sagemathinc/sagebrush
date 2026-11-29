@@ -27,7 +27,7 @@ from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
                      unique, which, which_max, which_min)
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, sym
+from .values import NULL, Lang, RList, RVector, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -1067,12 +1067,9 @@ def _preflight_options(call, plan):
 
 
 def _preflight_outer(call, plan):
-    """outer()'s extra arguments with its default FUN, "*": R's error before any argument is evaluated."""
-    fun = [call.args[j][1] for j in range(len(call.args)) if plan[j] == "FUN"]
-    star = not fun or fun[0] is MISSING or (isinstance(fun[0], RVector) and fun[0].type == "character" and
-                                            fun[0].data == ["*"])
-    if star and any(plan[j] is None for j in range(len(call.args))):
-        raise RError('using ... with FUN = "*" is an error', call)
+    """outer()'s check before its arguments are evaluated (mat.py, which outer loads anyway)."""
+    from .mat import preflight_outer
+    preflight_outer(call, plan)
 
 
 PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print}
