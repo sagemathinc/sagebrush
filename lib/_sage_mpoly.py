@@ -1219,10 +1219,28 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (x*y^2 + 3*x^2).lm()
             x*y^2
+            sage: R(0).lm()
+            0
         """
+        if not self._d:
+            return self._new({})
         return self._mono(self._leading()[0])
 
-    leading_monomial = lm
+    def leading_monomial(self):
+        """The leading monomial (lm); the zero polynomial has none.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; (x*y^2 + 3*x^2).leading_monomial()
+            x*y^2
+            sage: R(0).leading_monomial()
+            Traceback (most recent call last):
+            ...
+            ValueError: max() iterable argument is empty
+        """
+        if not self._d:
+            raise ValueError("max() iterable argument is empty")
+        return self.lm()
 
     def lc(self):
         """The leading coefficient.
@@ -1231,10 +1249,28 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (2*x*y^2 + 3*x^2).lc()
             2
+            sage: R(0).lc()
+            0
         """
+        if not self._d:
+            return self._ring._dom._out(self._ring._dom.zero)
         return self._ring._dom._out(self._leading()[1])
 
-    leading_coefficient = lc
+    def leading_coefficient(self):
+        """The leading coefficient (lc); the zero polynomial has none.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; (2*x*y^2 + 3*x^2).leading_coefficient()
+            2
+            sage: R(0).leading_coefficient()
+            Traceback (most recent call last):
+            ...
+            ValueError: max() iterable argument is empty
+        """
+        if not self._d:
+            raise ValueError("max() iterable argument is empty")
+        return self.lc()
 
     def lt(self):
         """The leading term.
@@ -1243,11 +1279,29 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (2*x*y^2 + 3*x^2).lt()
             2*x*y^2
+            sage: R(0).lt()
+            0
         """
+        if not self._d:
+            return self._new({})
         e, c = self._leading()
         return self._new({e: c})
 
-    leading_term = lt
+    def leading_term(self):
+        """The leading term (lt); the zero polynomial has none.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; (2*x*y^2 + 3*x^2).leading_term()
+            2*x*y^2
+            sage: R(0).leading_term()
+            Traceback (most recent call last):
+            ...
+            ValueError: max() iterable argument is empty
+        """
+        if not self._d:
+            raise ValueError("max() iterable argument is empty")
+        return self.lt()
 
     def constant_coefficient(self):
         """The constant term.
