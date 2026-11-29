@@ -103,11 +103,20 @@ def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0)):
         bad = np.isnan(xa)
         xa = np.where(xa == n, n - 1, np.where(bad, 0, xa))
         top = xa >= n
+        low = xa < 0
+    elif arr.dtype.kind == "c":
+        # (complex values, as numpy orders them (the real part, then the imaginary one) against 0 and N, not
+        # scaled; NaN in either part bad; the index the real part truncated, as matplotlib's cast)
+        re_, im_ = np.real(arr).astype(float), np.imag(arr).astype(float)
+        bad = np.isnan(re_) | np.isnan(im_)
+        top = ~bad & ((re_ > n) | ((re_ == n) & (im_ >= 0)))
+        low = ~bad & ((re_ < 0) | ((re_ == 0) & (im_ < 0)))
+        xa = np.where(bad, 0, re_)
     else:
         bad = np.zeros(arr.shape, dtype=bool)
         top = arr >= n
         xa = np.where(top, 0, arr)
-    low = xa < 0
+        low = xa < 0
     idx = np.where(low | top, 0, xa).astype(np.int64)
     idx = np.where(top, max(n - 1, 0), idx)
     idx = np.where(bad, len(lut) - 1, idx)
@@ -138,8 +147,9 @@ class ListedColormap(Colormap):
                 # (one color string: matplotlib's N is its length, every entry that color)
                 cs = [colors] * len(colors)
             else:
-                len(colors)  # (an iterator has none: matplotlib's TypeError)
-                cs = colors.tolist() if hasattr(colors, "tolist") else list(colors)
+                # (only the number of colors now: the colors are read at the first lookup; an iterator has no len,
+                # matplotlib's TypeError)
+                cs = [None] * len(colors)
         elif isinstance(colors, str):
             cs = [colors] * N
         elif _iterable(colors):
@@ -157,15 +167,24 @@ class ListedColormap(Colormap):
         if self._rgba is None:
             # (the colors as they are now, as matplotlib's _init reads self.colors: a list changed, or colors replaced,
             # before the first lookup is used so; a string or colors N cycled are the list made from them)
-            if isinstance(self.colors, str):
+            cs = self.colors
+            if isinstance(cs, str):
                 # (one color string: matplotlib's to_rgba_array of it, one color, or its ValueError)
                 try:
-                    to_rgba(self.colors)
+                    to_rgba(cs)
                 except ValueError:
-                    raise ValueError("%r is not a valid color value." % self.colors) from None
-            cs = self._cs if isinstance(self.colors, str) else self.colors
-            cs = cs.tolist() if hasattr(cs, "tolist") else list(cs)
-            self._rgba = [to_rgba(c if isinstance(c, str) or not _iterable(c) else tuple(c)) for c in cs]
+                    raise ValueError("%r is not a valid color value." % cs) from None
+                cs = [cs]
+            else:
+                cs = cs.tolist() if hasattr(cs, "tolist") else list(cs)
+            rgba = [to_rgba(c if isinstance(c, str) or not _iterable(c) else tuple(c)) for c in cs]
+            # (into the table of the N colors the map was made with: one color fills it, another number is numpy's
+            # broadcasting error, as matplotlib's _init)
+            if len(rgba) == 1:
+                rgba = rgba * self.N
+            elif len(rgba) != self.N:
+                raise ValueError("could not broadcast input array from shape (%d,4) into shape (%d,4)" % (len(rgba), self.N))
+            self._rgba = rgba
         return self._rgba
 
     def _color(self, t):

@@ -4,8 +4,9 @@
 # infinities and NaN; alpha as a number or an array of the input's shape, clipped to [0, 1], NaN kept, with bytes,
 # and a wrong shape refused; for a list, a segment map, viridis and a map of no colors, then 2**63 in every
 # registered colormap; and a ListedColormap's colors read at its first lookup (a list or array changed before it, or
-# colors replaced, used so; not after it).  test/mpl-oracle.json records what CPython with matplotlib prints (test/mpl_oracle_gen.py),
-# which test/mpl-cmap-lookup.test.ts compares Sagebrush's with.
+# colors replaced, used so; not after it; a single color filling the table, another number of colors refused);
+# complex values; float32 values at bin edges.  test/mpl-oracle.json records what CPython with matplotlib prints
+# (test/mpl_oracle_gen.py), which test/mpl-cmap-lookup.test.ts compares Sagebrush's with.
 import numpy as np
 import matplotlib
 from matplotlib.colors import ListedColormap, LinearSegmentedColormap
@@ -77,3 +78,35 @@ show("string", f)
 def g():
     src = ['red', 'blue']; m = ListedColormap(src); src[1] = 'notacolor'; return t(m(0))
 show("bad color later", g)
+
+
+# the colors read at the first lookup into the table of N colors the map was made with; complex values
+def replaced_by_string():
+    m = ListedColormap(['red', 'blue']); m.colors = 'green'; return m([0, 1], bytes=True)
+show("colors replaced by a string", replaced_by_string)
+def grown():
+    src = ['red', 'blue']; m = ListedColormap(src); src.append('green'); return m(2, bytes=True)
+show("list grown", grown)
+def shrunk():
+    src = ['red', 'blue', 'green']; m = ListedColormap(src); src.pop(); return m(1, bytes=True)
+show("list shrunk", shrunk)
+def replaced_by_one():
+    m = ListedColormap(['red', 'blue']); m.colors = ['green']; return m([0, 1], bytes=True)
+show("colors replaced by one", replaced_by_one)
+class Late:
+    def __init__(self):
+        self.ok = False
+    def __len__(self):
+        return 2
+    def __iter__(self):
+        if not self.ok:
+            raise ValueError("read too soon")
+        return iter(["red", "blue"])
+def late():
+    s = Late(); m = ListedColormap(s); s.ok = True; return m(1, bytes=True)
+show("sized sequence read late", late)
+show("complex", lambda: ListedColormap(['red', 'blue'])(np.array([0, 1, complex(0, np.nan)], dtype=np.complex128)))
+show("complex floats", lambda: ListedColormap(['red', 'blue'])(np.array([0.2, 0.9, 1.5, -1, complex(0.5, 1)], dtype=np.complex128)))
+show("complex scalar", lambda: ListedColormap(['red', 'blue'])(np.complex128(1)))
+show("float32 bin 5/6 of 6", lambda: ListedColormap(['red', 'blue'] * 3)(np.float32(5 / 6), bytes=True))
+show("float32 bins of 3", lambda: ListedColormap(['red', 'blue', 'green'])(np.array([1 / 3, 2 / 3], dtype=np.float32), bytes=True))
