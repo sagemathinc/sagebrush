@@ -1643,8 +1643,10 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
         p, rnd = int(P.prec()), str(getattr(P, "_rnd", "RNDN"))
     else:
         p, rnd = 53, "RNDN"
-    if admit is None and p > _SIMPLEST_MAX_PREC:
-        raise NotImplementedError("%s of more than %d bits of precision is not implemented" % (what, _SIMPLEST_MAX_PREC))
+    if p > _SIMPLEST_MAX_PREC:
+        # (unless the caller admits the conversion against the memory)
+        if admit is None:
+            raise NotImplementedError("%s of more than %d bits of precision is not implemented" % (what, _SIMPLEST_MAX_PREC))
     lit = None
     if literal and rnd == "RNDN":
         # (checked first: an integral value must not slip past them,
