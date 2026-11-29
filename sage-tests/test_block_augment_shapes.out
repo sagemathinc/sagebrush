@@ -1,0 +1,170 @@
+-- Integer Ring
+block_matrix([[A,B]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[A,B]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[B,A]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[B,A]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A],[C]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A],[C]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A,C],[B,D]], subdivide=False) | (3, 3) [1, 4, 5, 2, 1, 2, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+block_matrix([[A,C],[B,D]], subdivide=True) | (3, 3) [1, 4, 5, 2, 1, 2, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+block_matrix([[A,B],[C,D]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[A,B],[C,D]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[E,A]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[E,A]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[F,B]], subdivide=False) | (2, 1) [2, 3] | Full MatrixSpace of 2 by 1 dense matrices over Integer Ring
+block_matrix([[F,B]], subdivide=True) | (2, 1) [2, 3] | Full MatrixSpace of 2 by 1 dense matrices over Integer Ring
+block_matrix([[F,A]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[F,A]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[D,B]], subdivide=False) | (2, 3) [1, 2, 2, 3, 4, 3] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+block_matrix([[D,B]], subdivide=True) | (2, 3) [1, 2, 2, 3, 4, 3] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+block_matrix([[A,B,C]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[A,B,C]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A],[B]], subdivide=False) | (3, 1) [1, 2, 3] | Full MatrixSpace of 3 by 1 dense matrices over Integer Ring
+block_matrix([[A],[B]], subdivide=True) | (3, 1) [1, 2, 3] | Full MatrixSpace of 3 by 1 dense matrices over Integer Ring
+block_matrix([[C],[D]], subdivide=False) | (3, 2) [4, 5, 1, 2, 3, 4] | Full MatrixSpace of 3 by 2 dense matrices over Integer Ring
+block_matrix([[C],[D]], subdivide=True) | (3, 2) [4, 5, 1, 2, 3, 4] | Full MatrixSpace of 3 by 2 dense matrices over Integer Ring
+block_matrix([[B],[C]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[B],[C]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A,C],[C,A]], subdivide=False) | (2, 3) [1, 4, 5, 4, 5, 1] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+block_matrix([[A,C],[C,A]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[B,D],[C,A]], subdivide=False) | (3, 3) [2, 1, 2, 3, 3, 4, 4, 5, 1] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+block_matrix([[B,D],[C,A]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A,0],[0,D]], subdivide=False) | (3, 3) [1, 0, 0, 0, 1, 2, 0, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+block_matrix([[A,0],[0,D]], subdivide=True) | (3, 3) [1, 0, 0, 0, 1, 2, 0, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+block_matrix([[A,0],[B,D]], subdivide=False) | (3, 3) [1, 0, 0, 2, 1, 2, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+block_matrix([[A,0],[B,D]], subdivide=True) | (3, 3) [1, 0, 0, 2, 1, 2, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+block_matrix([[G,B]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[G,B]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[H],[G]], subdivide=False) | (4, 3) [7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8] | Full MatrixSpace of 4 by 3 dense matrices over Integer Ring
+block_matrix([[H],[G]], subdivide=True) | (4, 3) [7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8] | Full MatrixSpace of 4 by 3 dense matrices over Integer Ring
+block_matrix([[D,D],[G]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[D,D],[G]], subdivide=True) | ValueError | list of rows is not valid (rows are wrong types or lengths)
+block_matrix(2,2,[A,B,C,D]) | ValueError | incompatible submatrix heights
+block_matrix(1,2,[A,B]) | ValueError | incompatible submatrix heights
+-- Rational Field
+block_matrix([[A,B]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[A,B]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[B,A]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[B,A]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A],[C]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[A],[C]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A,C],[B,D]], subdivide=False) | (3, 3) [1, 4, 5, 2, 1, 2, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+block_matrix([[A,C],[B,D]], subdivide=True) | (3, 3) [1, 4, 5, 2, 1, 2, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+block_matrix([[A,B],[C,D]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[A,B],[C,D]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[E,A]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[E,A]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[F,B]], subdivide=False) | (2, 1) [2, 3] | Full MatrixSpace of 2 by 1 dense matrices over Rational Field
+block_matrix([[F,B]], subdivide=True) | (2, 1) [2, 3] | Full MatrixSpace of 2 by 1 dense matrices over Rational Field
+block_matrix([[F,A]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[F,A]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[D,B]], subdivide=False) | (2, 3) [1, 2, 2, 3, 4, 3] | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+block_matrix([[D,B]], subdivide=True) | (2, 3) [1, 2, 2, 3, 4, 3] | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+block_matrix([[A,B,C]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[A,B,C]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[A],[B]], subdivide=False) | (3, 1) [1, 2, 3] | Full MatrixSpace of 3 by 1 dense matrices over Rational Field
+block_matrix([[A],[B]], subdivide=True) | (3, 1) [1, 2, 3] | Full MatrixSpace of 3 by 1 dense matrices over Rational Field
+block_matrix([[C],[D]], subdivide=False) | (3, 2) [4, 5, 1, 2, 3, 4] | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+block_matrix([[C],[D]], subdivide=True) | (3, 2) [4, 5, 1, 2, 3, 4] | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+block_matrix([[B],[C]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[B],[C]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A,C],[C,A]], subdivide=False) | (2, 3) [1, 4, 5, 4, 5, 1] | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+block_matrix([[A,C],[C,A]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[B,D],[C,A]], subdivide=False) | (3, 3) [2, 1, 2, 3, 3, 4, 4, 5, 1] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+block_matrix([[B,D],[C,A]], subdivide=True) | ValueError | incompatible submatrix widths
+block_matrix([[A,0],[0,D]], subdivide=False) | (3, 3) [1, 0, 0, 0, 1, 2, 0, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+block_matrix([[A,0],[0,D]], subdivide=True) | (3, 3) [1, 0, 0, 0, 1, 2, 0, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+block_matrix([[A,0],[B,D]], subdivide=False) | (3, 3) [1, 0, 0, 2, 1, 2, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+block_matrix([[A,0],[B,D]], subdivide=True) | (3, 3) [1, 0, 0, 2, 1, 2, 3, 3, 4] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+block_matrix([[G,B]], subdivide=False) | ValueError | incompatible submatrix heights
+block_matrix([[G,B]], subdivide=True) | ValueError | incompatible submatrix heights
+block_matrix([[H],[G]], subdivide=False) | (4, 3) [7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8] | Full MatrixSpace of 4 by 3 dense matrices over Rational Field
+block_matrix([[H],[G]], subdivide=True) | (4, 3) [7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8] | Full MatrixSpace of 4 by 3 dense matrices over Rational Field
+block_matrix([[D,D],[G]], subdivide=False) | ValueError | incompatible submatrix widths
+block_matrix([[D,D],[G]], subdivide=True) | ValueError | list of rows is not valid (rows are wrong types or lengths)
+block_matrix(2,2,[A,B,C,D]) | ValueError | incompatible submatrix heights
+block_matrix(1,2,[A,B]) | ValueError | incompatible submatrix heights
+-- Integer Ring
+matrix(0,3).augment(vector of 0) | (0, 4) [] | Full MatrixSpace of 0 by 4 dense matrices over Integer Ring
+matrix(0,3).augment(vector of 0).right_kernel().dimension() | 4 | Integer Ring
+matrix(0,3).augment(matrix(0,1)) | (0, 4) [] | Full MatrixSpace of 0 by 4 dense matrices over Integer Ring
+matrix(0,3).augment(matrix(0,2)) | (0, 5) [] | Full MatrixSpace of 0 by 5 dense matrices over Integer Ring
+matrix(0,0).augment(vector of 0) | (0, 1) [] | Full MatrixSpace of 0 by 1 dense matrices over Integer Ring
+matrix(0,0).augment(vector of 0).right_kernel().dimension() | 1 | Integer Ring
+matrix(0,0).augment(matrix(0,1)) | (0, 1) [] | Full MatrixSpace of 0 by 1 dense matrices over Integer Ring
+matrix(0,0).augment(matrix(0,2)) | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Integer Ring
+matrix(0,1).augment(vector of 0) | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Integer Ring
+matrix(0,1).augment(vector of 0).right_kernel().dimension() | 2 | Integer Ring
+matrix(0,1).augment(matrix(0,1)) | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Integer Ring
+matrix(0,1).augment(matrix(0,2)) | (0, 3) [] | Full MatrixSpace of 0 by 3 dense matrices over Integer Ring
+matrix(2,3).augment(vector of 2) | (2, 4) [0, 1, 2, 1, 3, 4, 5, 1] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+matrix(2,3).augment(vector of 2).right_kernel().dimension() | 2 | Integer Ring
+matrix(2,3).augment(matrix(2,1)) | (2, 4) [0, 1, 2, 1, 3, 4, 5, 1] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+matrix(2,3).augment(matrix(2,2)) | (2, 5) [0, 1, 2, 1, 1, 3, 4, 5, 1, 1] | Full MatrixSpace of 2 by 5 dense matrices over Integer Ring
+matrix(1,0).augment(vector of 1) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+matrix(1,0).augment(vector of 1).right_kernel().dimension() | 0 | Integer Ring
+matrix(1,0).augment(matrix(1,1)) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+matrix(1,0).augment(matrix(1,2)) | (1, 2) [1, 1] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+-- Rational Field
+matrix(0,3).augment(vector of 0) | (0, 4) [] | Full MatrixSpace of 0 by 4 dense matrices over Rational Field
+matrix(0,3).augment(vector of 0).right_kernel().dimension() | 4 | Integer Ring
+matrix(0,3).augment(matrix(0,1)) | (0, 4) [] | Full MatrixSpace of 0 by 4 dense matrices over Rational Field
+matrix(0,3).augment(matrix(0,2)) | (0, 5) [] | Full MatrixSpace of 0 by 5 dense matrices over Rational Field
+matrix(0,0).augment(vector of 0) | (0, 1) [] | Full MatrixSpace of 0 by 1 dense matrices over Rational Field
+matrix(0,0).augment(vector of 0).right_kernel().dimension() | 1 | Integer Ring
+matrix(0,0).augment(matrix(0,1)) | (0, 1) [] | Full MatrixSpace of 0 by 1 dense matrices over Rational Field
+matrix(0,0).augment(matrix(0,2)) | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Rational Field
+matrix(0,1).augment(vector of 0) | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Rational Field
+matrix(0,1).augment(vector of 0).right_kernel().dimension() | 2 | Integer Ring
+matrix(0,1).augment(matrix(0,1)) | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Rational Field
+matrix(0,1).augment(matrix(0,2)) | (0, 3) [] | Full MatrixSpace of 0 by 3 dense matrices over Rational Field
+matrix(2,3).augment(vector of 2) | (2, 4) [0, 1, 2, 1, 3, 4, 5, 1] | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+matrix(2,3).augment(vector of 2).right_kernel().dimension() | 2 | Integer Ring
+matrix(2,3).augment(matrix(2,1)) | (2, 4) [0, 1, 2, 1, 3, 4, 5, 1] | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+matrix(2,3).augment(matrix(2,2)) | (2, 5) [0, 1, 2, 1, 1, 3, 4, 5, 1, 1] | Full MatrixSpace of 2 by 5 dense matrices over Rational Field
+matrix(1,0).augment(vector of 1) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+matrix(1,0).augment(vector of 1).right_kernel().dimension() | 0 | Integer Ring
+matrix(1,0).augment(matrix(1,1)) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+matrix(1,0).augment(matrix(1,2)) | (1, 2) [1, 1] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+-- Finite Field of size 5
+matrix(0,3).augment(vector of 0) | (0, 4) [] | Full MatrixSpace of 0 by 4 dense matrices over Finite Field of size 5
+matrix(0,3).augment(vector of 0).right_kernel().dimension() | 4 | Integer Ring
+matrix(0,3).augment(matrix(0,1)) | (0, 4) [] | Full MatrixSpace of 0 by 4 dense matrices over Finite Field of size 5
+matrix(0,3).augment(matrix(0,2)) | (0, 5) [] | Full MatrixSpace of 0 by 5 dense matrices over Finite Field of size 5
+matrix(0,0).augment(vector of 0) | (0, 1) [] | Full MatrixSpace of 0 by 1 dense matrices over Finite Field of size 5
+matrix(0,0).augment(vector of 0).right_kernel().dimension() | 1 | Integer Ring
+matrix(0,0).augment(matrix(0,1)) | (0, 1) [] | Full MatrixSpace of 0 by 1 dense matrices over Finite Field of size 5
+matrix(0,0).augment(matrix(0,2)) | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Finite Field of size 5
+matrix(0,1).augment(vector of 0) | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Finite Field of size 5
+matrix(0,1).augment(vector of 0).right_kernel().dimension() | 2 | Integer Ring
+matrix(0,1).augment(matrix(0,1)) | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Finite Field of size 5
+matrix(0,1).augment(matrix(0,2)) | (0, 3) [] | Full MatrixSpace of 0 by 3 dense matrices over Finite Field of size 5
+matrix(2,3).augment(vector of 2) | (2, 4) [0, 1, 2, 1, 3, 4, 0, 1] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 5
+matrix(2,3).augment(vector of 2).right_kernel().dimension() | 2 | Integer Ring
+matrix(2,3).augment(matrix(2,1)) | (2, 4) [0, 1, 2, 1, 3, 4, 0, 1] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field of size 5
+matrix(2,3).augment(matrix(2,2)) | (2, 5) [0, 1, 2, 1, 1, 3, 4, 0, 1, 1] | Full MatrixSpace of 2 by 5 dense matrices over Finite Field of size 5
+matrix(1,0).augment(vector of 1) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 5
+matrix(1,0).augment(vector of 1).right_kernel().dimension() | 0 | Integer Ring
+matrix(1,0).augment(matrix(1,1)) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 5
+matrix(1,0).augment(matrix(1,2)) | (1, 2) [1, 1] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 5
+-- Finite Field in c of size 3^2
+matrix(0,3).augment(vector of 0) | (0, 4) [] | Full MatrixSpace of 0 by 4 dense matrices over Finite Field in c of size 3^2
+matrix(0,3).augment(vector of 0).right_kernel().dimension() | 4 | Integer Ring
+matrix(0,3).augment(matrix(0,1)) | (0, 4) [] | Full MatrixSpace of 0 by 4 dense matrices over Finite Field in c of size 3^2
+matrix(0,3).augment(matrix(0,2)) | (0, 5) [] | Full MatrixSpace of 0 by 5 dense matrices over Finite Field in c of size 3^2
+matrix(0,0).augment(vector of 0) | (0, 1) [] | Full MatrixSpace of 0 by 1 dense matrices over Finite Field in c of size 3^2
+matrix(0,0).augment(vector of 0).right_kernel().dimension() | 1 | Integer Ring
+matrix(0,0).augment(matrix(0,1)) | (0, 1) [] | Full MatrixSpace of 0 by 1 dense matrices over Finite Field in c of size 3^2
+matrix(0,0).augment(matrix(0,2)) | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Finite Field in c of size 3^2
+matrix(0,1).augment(vector of 0) | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Finite Field in c of size 3^2
+matrix(0,1).augment(vector of 0).right_kernel().dimension() | 2 | Integer Ring
+matrix(0,1).augment(matrix(0,1)) | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Finite Field in c of size 3^2
+matrix(0,1).augment(matrix(0,2)) | (0, 3) [] | Full MatrixSpace of 0 by 3 dense matrices over Finite Field in c of size 3^2
+matrix(2,3).augment(vector of 2) | (2, 4) [0, 1, 2, 1, 0, 1, 2, 1] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field in c of size 3^2
+matrix(2,3).augment(vector of 2).right_kernel().dimension() | 3 | Integer Ring
+matrix(2,3).augment(matrix(2,1)) | (2, 4) [0, 1, 2, 1, 0, 1, 2, 1] | Full MatrixSpace of 2 by 4 dense matrices over Finite Field in c of size 3^2
+matrix(2,3).augment(matrix(2,2)) | (2, 5) [0, 1, 2, 1, 1, 0, 1, 2, 1, 1] | Full MatrixSpace of 2 by 5 dense matrices over Finite Field in c of size 3^2
+matrix(1,0).augment(vector of 1) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field in c of size 3^2
+matrix(1,0).augment(vector of 1).right_kernel().dimension() | 0 | Integer Ring
+matrix(1,0).augment(matrix(1,1)) | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Finite Field in c of size 3^2
+matrix(1,0).augment(matrix(1,2)) | (1, 2) [1, 1] | Full MatrixSpace of 1 by 2 dense matrices over Finite Field in c of size 3^2
