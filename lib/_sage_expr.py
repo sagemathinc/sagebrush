@@ -4170,8 +4170,11 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     # (sum(k, k, 1/2, 7/2) is 1/2 + 3/2 + 5/2 + 7/2, not 1 + 2 + 3)
     count, d_int = None, False
     if not inf:
-        d = (b - a).expand()
-        if not d._names():
+        try:
+            d = (b - a).expand()
+        except ArithmeticError:
+            d = None  # (-oo - (-oo): no length; the constant summand is handled below)
+        if d is not None and not d._names():
             try:
                 q = _sa.QQ(d) if d._s[:1] not in "fdh" else _sa.QQ(_Fraction(float(d)))
                 count, d_int = int(q.floor()) + 1, q.denominator() == 1
@@ -4185,7 +4188,16 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
                     count = None
         if count is not None and count <= 0:
             return _expr(0)
+        # (a whole length below 2^62 is Maxima's term-by-term sum even at a float end: sum(k, k, 1, 2500.0) is 3126250,
+        # sum(k, k, n, n + 2.0) is 3*n + 3; past it, a float end keeps the float closed form, sum(k, k, 0, 2^62 + 0.0))
+        if count is not None and d_int and count < 2 ** 62:
+            b = a + (count - 1)
     if vn not in f._names():
+        # (a zero summand is 0 over any range, from -oo too; from -oo to -oo one term)
+        if bool(f == 0):
+            return _expr(0)
+        if str(a) == "-Infinity" and str(b) == "-Infinity":
+            return f
         if inf:
             if bool(f == 0):
                 return _expr(0)

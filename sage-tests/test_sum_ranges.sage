@@ -35,3 +35,8 @@ for c in [(k,k,0,-oo), (1,k,0,-oo), (k^2,k,5,-oo), (k,k,3,5.0), (k,k,3,5.5), (k,
         print(c, '->', type(e).__name__, str(e)[:70])
 for c in [(k,k,0,pi), (1,k,0,sqrt(2)), (1,k,1,2001.5), (1,k,0,1e20), (k,k,1.5,3), (k,k,3,1), (k,k,1,3)]:
     r = sum(*c); print(c, r, r.subs(k=0))
+for c in [(k,k,1,2500.0), (k,k,0,1e6+0.0), (1,k,0,1e6+0.0), (1,k,1,3000.0), (k^2,k,0,1e6+0.0), (k,k,n,n+2.0), (2^k,k,n,n+2.0), (k,k,n,n+2500.0), (0,k,-oo,0), (1,k,-oo,-oo), (1,k,0,2500.5), (1,k,0.5,2500), (k,k,0,2^62+0.0), (k^2,k,0,1e20), (1,k,-oo,5)]:
+    try:
+        r = sum(*c); print(c, '->', r)
+    except Exception as e:
+        print(c, '->', type(e).__name__, str(e)[:60])
