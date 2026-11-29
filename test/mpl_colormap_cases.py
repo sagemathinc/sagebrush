@@ -148,4 +148,15 @@ show("callables N=0 alpha", lambda: C0(np.array([np.nan, 0.5, 4]), alpha=0.3))
 show("segments resampled 0", lambda: LinearSegmentedColormap("s", CD).resampled(0)(0.5))
 show("from_list N=0", lambda: LinearSegmentedColormap.from_list("f", ["red", "blue"], N=0)(0.5))
 show("listed of no colors", lambda: ListedColormap([])(np.array([0.5, np.nan])))
+show("listed resampled 0 alpha 2", lambda: L0(np.array([0.5, np.nan]), alpha=2))
+show("listed resampled 0 alpha -0.5", lambda: L0(0.5, alpha=-0.5))
+
+# the colors' forms, as matplotlib's: one color string is that color len(string) times (N given: N times); an
+# iterator has no length (TypeError) unless N cycles it; a number with N is refused as a color
+for label, mk in [("string", lambda: ListedColormap("red")), ("hex string", lambda: ListedColormap("#00ff00")),
+                  ("string N=2", lambda: ListedColormap("red", N=2)), ("iterator", lambda: ListedColormap(iter(["red", "blue"]))),
+                  ("generator", lambda: ListedColormap(c for c in ["red", "blue"])),
+                  ("iterator N=3", lambda: ListedColormap(iter(["red", "blue"]), N=3)), ("number N=2", lambda: ListedColormap(0.5, N=2))]:
+    show("listed %s N" % label, lambda: mk().N)
+    show("listed %s" % label, lambda: mk()(X9))
 

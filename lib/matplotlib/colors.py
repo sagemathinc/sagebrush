@@ -126,16 +126,29 @@ class ListedColormap(Colormap):
     """A colormap of a list of colors, each a band of equal width."""
 
     def __init__(self, colors, name="unnamed", N=None):
-        cs = colors.tolist() if hasattr(colors, "tolist") else list(colors)
-        # (N, matplotlib's deprecated argument: the colors cycled, or cut, to N)
-        if N is not None:
-            cs = [cs[i % len(cs)] for i in range(N)] if cs else cs
-        self._rgba = [to_rgba(c if isinstance(c, str) else tuple(c)) for c in cs]
+        if N is None:
+            if isinstance(colors, str):
+                # (one color string: matplotlib's N is its length, every entry that color)
+                cs = [colors] * len(colors)
+            else:
+                len(colors)  # (an iterator has none: matplotlib's TypeError)
+                cs = colors.tolist() if hasattr(colors, "tolist") else list(colors)
+        elif isinstance(colors, str):
+            cs = [colors] * N
+        elif _iterable(colors):
+            # (N, matplotlib's deprecated argument: the colors cycled, or cut, to N)
+            cs = list(itertools.islice(itertools.cycle(colors), N))
+        else:
+            cs = [float(colors)] * N
+        # (the colors converted when the table is first used, as matplotlib's _init: a bad one raises there)
+        self._cs, self._rgba = cs, None
         # (matplotlib keeps the colors as given, unless N cycled or cut them to a list)
         self.colors = colors if N is None else cs
-        super().__init__(name, len(self._rgba))
+        super().__init__(name, len(cs))
 
     def _table(self):
+        if self._rgba is None:
+            self._rgba = [to_rgba(c if isinstance(c, str) or not _iterable(c) else tuple(c)) for c in self._cs]
         return self._rgba
 
     def _color(self, t):
