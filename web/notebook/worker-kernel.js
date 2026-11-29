@@ -393,9 +393,11 @@ export class WorkerKernel {
         else reply(null);
       }
       if (dest) {
-        // (an empty chunk is nothing written, as the output hash takes it: not drawn, an empty <pre> being visible)
-        if (m.stream && m.text !== "") dest.out(m.text, m.stream === "stderr");
-        if (m.display) dest.display(m.display, m.metadata);
+        // (an empty chunk is nothing written, as the output hash takes it: not drawn, an empty <pre> being visible;
+        //  and what it is, when it is the run's error or value (src/notebook-session.ts): a sink that keeps outputs
+        //  keeps it as Jupyter's error or execute_result; the output hash above is the same either way)
+        if (m.stream && m.text !== "") dest.out(m.text, m.stream === "stderr", m.exception ? { exception: m.exception } : m.result ? { result: true } : undefined);
+        if (m.display) dest.display(m.display, m.metadata, !!m.result);
         if (m.interact) dest.interact(m.interact);
         if (m.clear) dest.clear();
       }
