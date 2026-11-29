@@ -542,7 +542,9 @@ outputs.pr_light = prLight;
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge
 // group always builds it, on all three, and gates the merge.  Every other run builds it as before.  (CI job cuts, cut
 // 4b, William Nov 24 2026: 344 of 383 job-minutes an hour of pull requests' app builds touched no app/ file)
-const appBuildPaths = [/^app\//, /^wasm\/pins\.json$/, /^\.github\/workflows\/app\.yml$/];
+// (and the self-test's in-page probe, web/workspace/persist-probe.ts: only the app's self-test runs it, so a change to it
+//  is tested only by the app build)
+const appBuildPaths = [/^app\//, /^wasm\/pins\.json$/, /^\.github\/workflows\/app\.yml$/, /^web\/workspace\/persist-probe\.ts$/];
 outputs.app_build = !prLight || matches(appBuildPaths);
 for (const [key, value] of Object.entries(outputs)) console.log(`${key}=${value}`);
 console.error(`ci paths (${event}, ${files.length} files): ${JSON.stringify(outputs)}`);
