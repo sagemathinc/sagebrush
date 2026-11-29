@@ -3,8 +3,10 @@
 # inputs (arrays, or lists of float32 values) give float32 results (complex64 for eig), mixed and integer inputs
 # float64, the empty cases too; solve over stacks with a zero gives NumPy's empty results.  Values are exact (each
 # float's repr) in single precision, to 12 digits in double, below 1e-12 as 0 (Sagebrush's LAPACK and OpenBLAS's
-# differ in the last bits there), except the vectors of QR, SVD and eig/eigh, which aren't unique: each vector is scaled so its
-# largest entry is real and positive, and shown to 5 decimals.  Compared with CPython's NumPy by
+# differ in the last bits there), except: float32 pinv and cond, whose last bits depend on the BLAS kernel's
+# float32 summation (NumPy's too), are shown as their dtype and shape and whether they are within rtol 1e-5,
+# atol 1e-6 of the same runtime's double-precision result; and the vectors of QR, SVD and eig/eigh, which aren't
+# unique: each vector is scaled so its largest entry is real and positive, and shown to 5 decimals.  Compared with CPython's NumPy by
 # numpy-str-nul-linalg-single.test.ts
 import itertools
 import numpy as np
@@ -30,6 +32,14 @@ def fmt(x, exact=True):
 def show(t, f):
     try: print(t, "|", fmt(f()))
     except Exception as e: print(t, "| !!", type(e).__name__, e)
+def tol32(f):
+    """f's float32 result as its dtype, shape and closeness to f of the input in double precision"""
+    def g(x, *rest):
+        r = f(x, *rest)
+        if np.asarray(r).dtype != np.float32: return r
+        ref = f(np.asarray(x, dtype=np.float64), *rest)
+        return f"{np.asarray(r).dtype}{list(np.shape(r))} close to double: {bool(np.allclose(r, ref, rtol=1e-5, atol=1e-6))}"
+    return g
 class Vectors:
     """vectors (columns) of a decomposition, each scaled so its largest entry is real and positive, to 5 decimals"""
     def __init__(self, v): self.v = v
@@ -100,7 +110,7 @@ for dt in ("float32", "float64", "int32"):
     for lab, m in list(shapes.items()) + list(rect.items()):
         a = m.astype(dt)
         for name, f in [("qr", qr_n), ("qr complete", lambda x: qr_n(x, "complete")), ("svd", svd_n), ("svd thin", lambda x: svd_n(x, False)),
-                        ("svdvals", lambda x: L.svd(x, compute_uv=False)), ("pinv", L.pinv), ("cond", L.cond), ("cond fro", lambda x: L.cond(x, "fro")), ("matrix_rank", L.matrix_rank), ("norm", L.norm)]:
+                        ("svdvals", lambda x: L.svd(x, compute_uv=False)), ("pinv", tol32(L.pinv)), ("cond", tol32(L.cond)), ("cond fro", tol32(lambda x: L.cond(x, "fro"))), ("matrix_rank", L.matrix_rank), ("norm", L.norm)]:
             (showv if name in ("eigh", "eig", "qr", "qr complete", "svd", "svd thin") else show)(f"{name} {dt} {lab}", lambda: f(a))
     for lab, m in rect.items():
         a = m.astype(dt)
@@ -121,7 +131,7 @@ f4 = np.float32
 lists = {"list": [[f4(2), f4(1)], [f4(1), f4(3)]], "tuple": ((f4(2), f4(1)), (f4(1), f4(3)))}
 for lab, m in lists.items():
     for name, f in [("det", L.det), ("slogdet", L.slogdet), ("inv", L.inv), ("cholesky", L.cholesky), ("eigvalsh", L.eigvalsh),
-                    ("svdvals", lambda x: L.svd(x, compute_uv=False)), ("pinv", L.pinv), ("cond", L.cond), ("cond 1", lambda x: L.cond(x, 1)),
+                    ("svdvals", lambda x: L.svd(x, compute_uv=False)), ("pinv", tol32(L.pinv)), ("cond", tol32(L.cond)), ("cond 1", tol32(lambda x: L.cond(x, 1))),
                     ("solve", lambda x: L.solve(x, [f4(4), f4(1)])), ("lstsq", lambda x: L.lstsq(x, (f4(1), f4(2)))[0])]:
         show(f"{name} {lab} of float32", lambda: f(m))
     showv(f"eigh {lab} of float32", lambda: eigh_n(m))
@@ -136,13 +146,20 @@ show("det float32 scalar list", lambda: L.det([[f4(2)]]))
 for ash in ((2, 2), (0, 2, 2), (3, 2, 2)):
     for b in (np.array(1.0), 1.0, np.float32(2)):
         show(f"solve {ash} 0-d {type(b).__name__}", lambda: L.solve(np.zeros(ash) + np.eye(2), b))
-# 40 literal float32 matrices (multiples of 1/8, exact in any runtime): pinv and cond to the bit, as NumPy's cast
-# points give them
+# 40 literal float32 matrices (multiples of 1/8, exact in any runtime): pinv and cond in float32, within the stated
+# tolerance of double precision, and cond in double to 12 digits
 for i in range(40):
     n, m = 2 + i % 3, 2 + (i // 3) % 3
     a = np.array([[((r * 7 + c * 3 + i * 5) % 17 - 8) / 8 + (r == c) * (2 + i % 4) for c in range(m)] for r in range(n)], dtype=f4)
-    show(f"pinv literal {i} {n}x{m}", lambda: L.pinv(a))
-    show(f"cond literal {i} {n}x{m}", lambda: L.cond(a))
+    show(f"pinv literal {i} {n}x{m}", lambda: tol32(L.pinv)(a))
+    show(f"cond literal {i} {n}x{m}", lambda: tol32(L.cond)(a))
     if n == m:
         for p_ in (1, -1, np.inf, "fro", -2):
-            show(f"cond {p_} literal {i}", lambda: L.cond(a, p_))
+            show(f"cond {p_} literal {i}", lambda: tol32(L.cond)(a, p_))
+            show(f"cond {p_} double literal {i}", lambda: L.cond(a.astype(np.float64), p_))
+# pinv's cutoff keeps rtol's type: a float32 rtol makes a float32 cutoff, which can drop a singular value (exact:
+# diagonal matrices, no summation)
+d = np.diag(np.array([10, 7], dtype=f4))
+for kw in ("rtol", "rcond"):
+    for r_ in (f4(0.7), np.array(0.7, dtype=f4), 0.7, np.float64(0.7)):
+        show(f"pinv diag {kw}={type(r_).__name__}", lambda: L.pinv(d, **{kw: r_}))

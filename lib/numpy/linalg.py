@@ -44,20 +44,6 @@ def _to_single(r):
     return r
 
 
-def _matmul32(a, b):
-    """a @ b for float32 matrices as NumPy's float32 matmul (BLAS sgemm) gives it: each entry accumulated over k in
-    order, each step a fused multiply-add rounded to float32 (the product of two float32 values is exact in
-    float64; the sum, rounded to float64 and then to float32, can differ from one fused rounding only in rare
-    halfway cases)"""
-    if a.shape[-1] == 0:
-        return _np.zeros(a.shape[:-1] + b.shape[-1:], dtype=_np.float32)
-    f8 = _np.float64
-    acc = (a[..., :, 0, None].astype(f8) * b[..., None, 0, :].astype(f8)).astype(_np.float32)
-    for k in range(1, a.shape[-1]):
-        acc = (a[..., :, k, None].astype(f8) * b[..., None, k, :].astype(f8) + acc).astype(_np.float32)
-    return acc
-
-
 def _single_out(r, *inputs):
     """r in single precision when every input is float32, else as it is"""
     return _to_single(r) if _single(*inputs) else r
@@ -398,15 +384,16 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=None):
         # nonempty matrices takes NumPy's ordinary path, and comes back float64, float32 for float32)
         keep = a.shape[-1] * a.shape[-2] == 0
         return _np.zeros(a.shape[:-2] + (a.shape[-1], a.shape[-2]), dtype=a0.dtype if keep else _np.float32 if _single(a0) else _np.float64)
-    # (NumPy's cast points: the factors in the result's precision, the cutoff in double, 1/s in the factors'
+    # (NumPy's cast points: the factors in the result's precision, the cutoff in rtol's own type with theirs (a
+    # float32 rtol keeps it float32, which can drop a singular value a double cutoff keeps), 1/s in the factors'
     # precision, then vh^T (s u^T))
     single = _single(a0)
     u, s, vh = svd(a0 if single else a, full_matrices=False)
-    cutoff = _np.asarray(rtol, dtype=_np.float64) * _np.max(s, axis=-1, keepdims=True)
+    cutoff = _np.asarray(rtol) * _np.max(s, axis=-1, keepdims=True)
     large = s > cutoff
     sinv = _np.where(large, 1 / _np.where(large, s, 1), 0).astype(s.dtype)
     v, w = _np.swapaxes(vh, -1, -2), sinv[..., :, None] * _np.swapaxes(u, -1, -2)
-    return _matmul32(v, w) if single else _np.matmul(v, w)
+    return _np.matmul(v, w)
 
 
 def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
