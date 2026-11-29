@@ -21,8 +21,9 @@ import { accountHash } from "../sync-protocol/protocol";
 import { openHistoryDb } from "../notebook/stores.js";
 import { readDebt, unackedDocs } from "../journal/rows.js";
 import { CLIENT, type Refusal } from "./sync-client";
-import { listedSummary } from "./sync-view";
+import { listedSummary, type Listed } from "./sync-view";
 import { OLD_SYNC_REASON, UNREADABLE_MESSAGE, UNREADABLE_REASON, OldSyncError } from "./sync-old";
+import { RESET_BUTTON, RESET_CONFIRM, RESET_DONE } from "./sync-reset";
 import { learnMore } from "../docs-link";
 import { signInUrl } from "../share-client/upload";
 import { syncConfirmDocs } from "./doc-sync-switch";
@@ -175,7 +176,7 @@ export type SectionHost = { say(text: string): void; fail(e: unknown): void; usa
 /** The Sync section, drawn into `into`; dispose() (the panel's close) ends its poll and its subscription. */
 /** What the details read gives: the listed paths and the refusals of namespace `ns` (a seam for tests). */
 /** (and the refusals' seen mark: the n of the newest one shown when their list was last opened, 0 if never) */
-type DetailsRead = (ns: string) => Promise<[{ count: number; paths: [string, string][] } | undefined, Refusal[] | undefined, number?]>;
+type DetailsRead = (ns: string) => Promise<[Listed | undefined, Refusal[] | undefined, number?]>;
 /** The notebooks with edits the server hasn't acknowledged (their ids), or `over` when there are too many to count
  * (a seam for tests). */
 export type ReadUnacked = () => Promise<{ ids: string[]; over: boolean }>;
@@ -196,6 +197,8 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
   let deleting: { generation: number; account: string } | null = null;
   let note = "";
   let retryAt = 0;
+  // (a reset of this browser's sync running: its button disabled meanwhile)
+  let resetting = false;
   // (each draw's generation: a details read started by an older draw, or after close, never touches the panel:
   // daybreak3's CORR-PR130-1)
   let renderGen = 0;
@@ -217,8 +220,8 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
   const unsub = owner.onChange(() => { if (last && !poll.closed) draw(); });
 
   function answered(a: Answer) {
-    if (!a.ok && a.why === "stale") return poll.request();
-    if (!a.ok) {
+    if (a.ok === false && a.why === "stale") return poll.request();
+    if (a.ok === false) {
       last = null;
       const signedOut = a.why === "http" && a.code === 401;
       // (signed out: sign-in itself, back to this page, never through the share dialog)
@@ -271,13 +274,19 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     // (one short line, and what it means or what to do in the docs: /docs/storage, web/docs/storage.md)
     const line = (text: string, doc: string, cls = "note") => sec.append(h("p", { className: cls }, text + " ", learnMore(doc)));
     // (EXACT-ONLY: old sync state here: sync can't be turned on, and the page says what to do; its sync data
-    // unreadable (R-DET-1): off the same, without advice to clear anything)
+    // unreadable (R-DET-1): off the same, without advice to clear anything.  Older sync data has a way out here, the
+    // reset (sync-reset.ts, SyncOwner.resetHere); unreadable data has none (reload), so no reset is offered for it)
     const why = owner.view().s.reason;
     if (why === OLD_SYNC_REASON || why === UNREADABLE_REASON) {
       const sw = btn("Turn on sync…", () => {});
       sw.disabled = true;
       sec.append(sw);
       line(why === OLD_SYNC_REASON ? OLD_SYNC_LINE : UNREADABLE_MESSAGE, "storage#sync-off");
+      if (why === OLD_SYNC_REASON) {
+        const r = btn(RESET_BUTTON, () => void resetOnce());
+        r.disabled = resetting;
+        sec.append(r);
+      }
       return;
     }
     if (!st.available) {
@@ -457,6 +466,23 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     poll.request();
   }
 
+  // (one reset at a time: asked with RESET_CONFIRM, then SyncOwner.resetHere (it refuses unreadable data, and does
+  // nothing where nothing is blocked); afterwards RESET_DONE in the note and the panel drawn afresh: Turn on offered)
+  async function resetOnce() {
+    if (resetting || !confirmFn(RESET_CONFIRM)) return;
+    resetting = true;
+    draw();
+    try {
+      await owner.resetHere();
+      note = RESET_DONE;
+    } catch (e) {
+      host.fail(e);
+    } finally {
+      resetting = false;
+    }
+    if (!poll.closed) draw();
+  }
+
   async function del() {
     const st = last?.status, account = last?.account;
     if (!st || !account || !st.generation || Date.now() < retryAt) return;
@@ -532,7 +558,7 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
       } else if ((a.status.generation ?? 0) > generation) note = "Sync was turned on again since; confirm again to delete the current data";
       else note = "Couldn't confirm the deletion: Delete again to send it once more";
     }
-    if (!own && (!a.ok ? a.why === "stale" : !a.life || !sameLife(a.life, mark))) return stale();
+    if (!own && (a.ok === false ? a.why === "stale" : !a.life || !sameLife(a.life, mark))) return stale();
     if (poll.closed) return;
     answered(own && a.ok ? { ...a, life: undefined } : a);
   }
