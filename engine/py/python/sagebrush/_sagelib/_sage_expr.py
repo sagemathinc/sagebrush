@@ -1672,7 +1672,8 @@ class Typeset:
     def _repr_latex_(self):
         with _display_budget.display():
             parts = [latex(o) for o in self._objs]
-            _charge(1, 4 + 3 * len(parts), "a _latex_")
+            # (the $$ around it and each " \\ " between: their exact length)
+            _charge(1, 4 + 4 * max(0, len(parts) - 1), "a _latex_")
             return "$$" + " \\ ".join(parts) + "$$"
 
     def _plain(self):
@@ -1681,7 +1682,8 @@ class Typeset:
             parts = []
             for o in self._objs:
                 parts.append(_repr_charged(o, ()))
-            _charge(1, len(parts))
+            # (the spaces between the parts)
+            _charge(1, max(0, len(parts) - 1))
             return " ".join(parts)
 
     def _repr_mimebundle_(self, include=None, exclude=None):
@@ -6419,19 +6421,25 @@ def _repr_charged(v, path):
         raise RecursionError("maximum recursion depth exceeded while getting the repr of an object")
     path = path + (id(v),)
     parts = []
+    # (the brackets, then each ", " and ": " before its piece: the exact
+    # length, so a display is refused at its limit, never past it)
+    _charge(1, 2)
     if t is dict:
         for k, x in dict.items(v):
-            _charge(1, 4)
+            _charge(1, 4 if parts else 2)
             parts.append(_repr_charged(k, path) + ": " + _repr_charged(x, path))
         return "{" + ", ".join(parts) + "}"
     # (by iteration, as repr: a __repr__ that adds to the list is followed,
     # each entry charged, so endless growth meets the budget; a subclass's
     # entries as its repr reads them, not through an __iter__ of its own)
     for x in (v if type(v) is t else t.__iter__(v)):
-        _charge(1, 2)
+        _charge(1, 2 if parts else 0)
         parts.append(_repr_charged(x, path))
     if t is tuple:
-        return "(" + parts[0] + ",)" if len(parts) == 1 else "(" + ", ".join(parts) + ")"
+        if len(parts) == 1:
+            _charge(1, 1)
+            return "(" + parts[0] + ",)"
+        return "(" + ", ".join(parts) + ")"
     return "[" + ", ".join(parts) + "]"
 
 
@@ -6524,7 +6532,8 @@ class _Latex:
                 # (the dict's own iterator: a _latex_ that changes its keys
                 # meets its RuntimeError)
                 for k, t in v.items():
-                    _charge(1, 3, "a _latex_")
+                    # (" : ", and the ", " before it)
+                    _charge(1, 5 if parts else 3, "a _latex_")
                     parts.append("%s : %s" % (self._of(k, path), self._of(t, path)))
                 o, c = "\\left\\{", "\\right\\}"
             else:
@@ -6532,10 +6541,11 @@ class _Latex:
                 # _latex_ that adds to the list is followed, each entry
                 # charged, so endless growth meets the budget)
                 for x in v:
-                    _charge(1, 2, "a _latex_")
+                    _charge(1, 2 if parts else 0, "a _latex_")
                     parts.append(self._of(x, path))
                 o, c = ("\\left[", "\\right]") if isinstance(v, list) else ("\\left(", "\\right)")
-            _charge(1, 14, "a _latex_")
+            # (the delimiters' exact length: 15 for a dict's, 13 otherwise)
+            _charge(1, len(o) + len(c), "a _latex_")
             return o + ", ".join(parts) + c
         # Python's own values as Sage writes them: None and booleans upright,
         # numbers as they print, anything else as its text (\\texttt), never

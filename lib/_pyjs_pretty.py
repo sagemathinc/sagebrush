@@ -567,7 +567,11 @@ def text(v):
         _depth[0] -= 1
         _ran[0] = _ran[0] or outer
     if native:
-        return repr(v)
+        # (the runtime's repr: the part of it the walk had not reached yet
+        # charged too, before it is shown, so it holds to the limit)
+        r = repr(v)
+        _charge(1, max(0, len(r) - sum(len(p) for p in w.rep)))
+        return r
     return "".join(w.line if w.line is not None else w.rep)
 
 
