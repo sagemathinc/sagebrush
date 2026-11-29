@@ -11,7 +11,7 @@ Each builtin is called as f(session, call, args) with args a list of
 
 import math
 
-from . import factors, fmt, lists, mem
+from . import collate, factors, fmt, lists, mem
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
@@ -449,12 +449,6 @@ def unary(sess, call, op, x):
 
 # ---------------------------------------------------------------- comparison and logic
 
-def _collate_key(s):
-    """The order of strings in R's collation here: letters compare ignoring case
-    first, then lower case before upper (R 4.5.3: "a" < "B")."""
-    return (s.lower(), [c.isupper() for c in s])
-
-
 # (only the operator asked for: complex numbers have == and != but no order)
 # (lambdas, not the operator module: operator.py is in the core group, which Rill's start would then load, design/rill.md 6.1)
 _COMPARE = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a, b: a < b, ">": lambda a, b: a > b,
@@ -480,7 +474,9 @@ def compare(sess, call, args):
             if a is None or b is None or (t in ("double", "complex") and (a != a or b != b)):
                 continue
             if t == "character" and op not in ("==", "!="):
-                a, b = _collate_key(a), _collate_key(b)
+                # (R's collation, as sort() uses it: R 4.5.3, "a" < "B" and "é" < "z"; collate.key refuses what Rill
+                # doesn't order exactly yet)
+                a, b = collate.key(a), collate.key(b)
             out[i] = _COMPARE[op](a, b)
         return RVector("logical", out, _result_attrs(n, x, y))
 
