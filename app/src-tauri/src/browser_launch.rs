@@ -14,7 +14,7 @@
 //
 // The unsafe code is two small items, each with its own comment for review:
 //   - `place_fds`: the child-side closure (pre_exec) that puts two pipe ends on fds 3 and 4 and makes every other
-//     descriptor above stdio close-on-exec, with async-signal-safe calls only (fcntl, dup2), and getdtablesize in the
+//     descriptor above stdio close-on-exec, with async-signal-safe calls only (fcntl, dup2), and the table size (fd_table) read in the
 //     parent before it;
 //   - `start_identity`: proc_pidinfo, to tell a recorded process from a reused PID.
 use std::path::{Path, PathBuf};
@@ -126,11 +126,8 @@ pub fn debugging_pipes() -> std::io::Result<(PipePair, PipePair)> {
 pub fn with_fds(cmd: &mut std::process::Command, pair: PipePair) {
     use std::os::fd::AsRawFd;
     use std::os::unix::process::CommandExt;
-    // (the highest descriptor number this process may hold, read here, before the fork: the system's own per-process
-    //  limit, min of the soft RLIMIT_NOFILE and the kernel's maximum on macOS.  The app never lowers RLIMIT_NOFILE, so
-    //  no descriptor it holds is numbered at or above this)
-    // SAFETY: getdtablesize takes nothing and returns a number.
-    let table = unsafe { libc::getdtablesize() };
+    // (the size of the descriptor table, read here, before the fork)
+    let table = fd_table();
     // SAFETY: the closure runs in the forked child before exec; it calls only fcntl and dup2, which are
     // async-signal-safe, allocates nothing and touches no lock.  It owns the pair, so both descriptors are open
     // whenever the child is forked (fork copies the table; std's fds are close-on-exec, which dup2's targets aren't).
@@ -139,11 +136,30 @@ pub fn with_fds(cmd: &mut std::process::Command, pair: PipePair) {
     }
 }
 
+/// The size of this process's descriptor table: no descriptor it holds is numbered at or above it.  getdtablesize where
+/// libc has it (macOS: min of the soft RLIMIT_NOFILE and the kernel's per-process maximum); sysconf(_SC_OPEN_MAX), the
+/// soft RLIMIT_NOFILE, on Android, which has no getdtablesize.  The app never lowers RLIMIT_NOFILE, so a descriptor
+/// opened earlier can't sit above it.  -1 if the system can't say (then place_fds refuses, and the spawn fails).
+#[cfg(unix)]
+pub fn fd_table() -> i32 {
+    #[cfg(not(target_os = "android"))]
+    // SAFETY: getdtablesize takes nothing and returns a number.
+    let n = unsafe { libc::getdtablesize() } as libc::c_long;
+    #[cfg(target_os = "android")]
+    // SAFETY: sysconf takes a name and returns a number.
+    let n = unsafe { libc::sysconf(libc::_SC_OPEN_MAX) };
+    if n <= 0 { -1 } else { n.min(i32::MAX as libc::c_long) as i32 }
+}
+
 /// In the child: `a` onto fd 3 and `b` onto fd 4, then every descriptor from 5 below `table` made close-on-exec.  A
 /// source that is itself 3 or 4 is first copied above 4, close-on-exec, and the two dup2s can't clobber each other;
-/// dup2 leaves the targets without close-on-exec.  So at exec the child holds its stdio and fds 3 and 4 only.
+/// dup2 leaves the targets without close-on-exec.  So at exec the child holds its stdio and fds 3 and 4 only.  A table
+/// size the system couldn't give (`table` <= 0) is refused before anything is touched, so the spawn fails.
 #[cfg(unix)]
 fn place_fds(a: i32, b: i32, table: i32) -> std::io::Result<()> {
+    if table <= 0 {
+        return Err(std::io::Error::from_raw_os_error(libc::EINVAL));
+    }
     // SAFETY: plain syscalls on descriptors this process owns; each result is checked.
     unsafe {
         let high = |fd: i32| -> std::io::Result<i32> {
