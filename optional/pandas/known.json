@@ -1280,6 +1280,11 @@
       "case": "set.dict-of-dicts-missing-with-nat",
       "message": "pandas.an index inferred from missing labels with NaT (pandas makes it datetime64[s]) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas infers a datetime64[s] index of NaT from labels that are all missing with a NaT among them; Sagebrush's datetimes are datetime64[us] only, so it refuses rather than make another index"
+    },
+    {
+      "case": "set.frame-iloc-2d-mask-nan-float",
+      "message": "pandas.DataFrame.iloc[2-D bool array] = NaN on float columns (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas sets NaN through numpy into the True cells of a frame whose float columns it holds as one block, and raises IndexError for the same columns held in several blocks (columns added later); Sagebrush doesn't track pandas' blocks and can't tell the two apart, so it refuses both rather than give one of them"
     }
   ],
   "value_divergences": [

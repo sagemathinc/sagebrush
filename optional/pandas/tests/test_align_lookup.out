@@ -1257,3 +1257,45 @@ True
 [10]
 == object-mask.iloc-array
 [10]
+== object-mask.iloc-series
+[10]
+== object-mask.loc-series
+[10]
+== float-positions.iloc-read
+[10]
+== bool-labels.bracket-number
+!! KeyError: 1
+== bool-labels.loc-number
+!! KeyError: 1
+== mask2d.frame-loc-read
+[0, 0]
+== mask2d.frame-iloc-read
+[0, 0]
+== mask2d.frame-bracket-read
+[0, 0]
+== mask2d.frame-loc-read-diagonal
+[0, 1]
+== mask2d.series-loc-read
+[1, 1]
+== mask2d.series-iloc-read
+[1, 1]
+== nat-label.add-fill
+(['a', nan, NaT], [22.0, 10.0, 1.0])
+== nat-label.add
+(['a', nan, NaT], [22.0, nan, nan])
+== nat-label.frame
+(['a', nan, NaT], [20.0, 10.0, nan], [2.0, nan, 1.0])
+== dict-of-dicts.excluded-column
+([0], [8], ['b'])
+== reindex.bool-all-missing
+([nan], 'object')
+== reindex.bool-some-missing
+([nan, True], 'object')
+== empty-frame.indexes-kept
+(True, True, 'cols', (1, 1), ['object'])
+== empty-frame.list-columns
+(True, ['x'], None)
+== frame.indexes-kept
+(True, True)
+== empty-frame.dtype-given
+['float64']

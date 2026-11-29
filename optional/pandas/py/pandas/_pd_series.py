@@ -736,7 +736,8 @@ class Series(object):
             return X.loc_positions(self._pd_index, key)
         if isinstance(key, tuple):
             raise _unsupported("Series[tuple]")
-        return X.loc_positions(self._pd_index, key)
+        # (reading a label of a bool index takes bools only, never 0 or 1, as pandas' engine)
+        return X.loc_positions(self._pd_index, key, read=self._pd_index._pd_column().dtype == "bool")
 
     def __getitem__(self, key):
         key = X.apply_if_callable(key, self)
@@ -1379,6 +1380,9 @@ def _filled_take(col, positions):
         vals = [float("nan") if p < 0 else raw[p].item() for p in positions]
     if col.dtype is STR or col.dtype == "object":
         return Column(col.dtype, vals)
+    if col.dtype == "bool":
+        # (a bool column with a missing value is object, its values Python bools, even when all are missing)
+        return Column("object", [float("nan") if p < 0 else bool(col._pd_values[p]) for p in positions])
     # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
     return column_from(vals, col.dtype if col.dtype in FLOATS else None)
 

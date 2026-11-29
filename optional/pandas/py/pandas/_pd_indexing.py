@@ -53,9 +53,15 @@ def _bool_values(key):
     """The mask's values as a list of bool, or None if key isn't a mask."""
     Index, Series = _ns()
     if isinstance(key, Series):
-        if key.dtype != "bool":
-            return None
-        return key._pd_col.tolist()
+        d = key._pd_col.dtype
+        if d == "bool":
+            return key._pd_col.tolist()
+        if d == "object" and len(key):
+            # (an object Series of bools only is a mask too, pandas' is_bool_indexer)
+            vals = key._pd_col.tolist()
+            if all(isinstance(k, (bool, np.bool_)) for k in vals):
+                return [bool(k) for k in vals]
+        return None
     if isinstance(key, np.ndarray):
         if str(key.dtype) == "bool":
             return key.tolist()
@@ -132,13 +138,27 @@ def _integer_labels(index):
     return d == "object" and bool(vals) and all(_is_int(v) for v in vals)
 
 
+def _float_positions_error(key):
+    # (setting goes through numpy, which takes no float positions: pandas' IndexError where reading truncates them)
+    Index, Series = _ns()
+    if isinstance(key, np.ndarray) and key.dtype.kind == "f":
+        raise IndexError("arrays used as indices must be of integer (or boolean) type")
+    vals = key.tolist() if isinstance(key, (np.ndarray, Index, Series)) else list(key)
+    if any(isinstance(k, (float, np.floating)) for k in vals):
+        raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or "
+                         "boolean arrays are valid indices")
+
+
 def _iloc_bool_series(key, n, labels, setting):
     """.iloc with a bool Series, as pandas 3.1: setting takes its values by
     position (numpy's length check); selecting needs integer labels on the
     mask, which is then aligned on the axis' labels (pandas'
     check_bool_indexer), else pandas' ValueError."""
-    vals = key._pd_col.tolist()
+    vals = [bool(v) for v in key._pd_col.tolist()]
     if setting:
+        if key._pd_col.dtype == "object":
+            raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or "
+                             "boolean arrays are valid indices")
         if len(vals) != n:
             raise IndexError("boolean index did not match indexed array along axis 0; size of axis is %d but size of "
                              "corresponding boolean axis is %d" % (n, len(vals)))
@@ -166,11 +186,26 @@ def _iloc_bool_series(key, n, labels, setting):
     return [i for i, b in enumerate(vals) if b]
 
 
+def _mask_2d(key, n):
+    """A 2-D bool array as .loc and .iloc read it (and .loc sets): the row of
+    each True coordinate, a row once per True, its length that of the first
+    axis; None for any other key."""
+    if not (isinstance(key, np.ndarray) and key.ndim == 2 and str(key.dtype) == "bool"):
+        return None
+    rows = key.tolist()
+    if len(rows) != n:
+        raise IndexError("Boolean index has wrong length: %d instead of %d" % (len(rows), n))
+    return [i for i, r in enumerate(rows) for b in r if b]
+
+
 def iloc_positions(key, n, axis=0, labels=None, setting=False):
     """Positions for .iloc[key] on an axis of length n (axis 1: a frame's
     columns, whose out-of-bounds message is numpy's); labels: the axis'
     labels, which a bool Series mask is aligned on when selecting; setting:
     the key is for setting values."""
+    m2 = _mask_2d(key, n)
+    if m2 is not None:
+        return m2, False
     if isinstance(key, tuple):
         from .errors import IndexingError
         raise IndexingError("Too many indexers")
@@ -201,6 +236,8 @@ def iloc_positions(key, n, axis=0, labels=None, setting=False):
         return mask_positions(key, n, what="iloc"), False
     if is_list_like(key):
         Index, Series = _ns()
+        if setting:
+            _float_positions_error(key)
         vals = key.tolist() if isinstance(key, (np.ndarray, Index, Series)) else list(key)
         ints = _positions_of(vals)
         out = []
@@ -336,6 +373,9 @@ def loc_positions(index, key, axis_name="index", read=False):
     which refuses a Python bool label on a non-bool index as pandas does)."""
     Index, Series = _ns()
     refuse_categorical_key(key)
+    m2 = _mask_2d(key, len(index))
+    if m2 is not None:
+        return m2, False
     if isinstance(key, slice):
         return label_slice_positions(index, key), False
     if is_bool_key(key):
