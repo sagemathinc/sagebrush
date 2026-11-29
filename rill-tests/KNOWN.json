@@ -106,6 +106,11 @@
    "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
    "sha256": "733032151ea9e824e6603265181dece9357edc1184d2af299cc47e61cc0ccfa8"
   },
+  "rill-tests/core/test_3.R#collate-compare-accent": {
+   "class": "not-implemented",
+   "reason": "strings outside printable ASCII (accents) are compared by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
+  },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",

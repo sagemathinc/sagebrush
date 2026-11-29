@@ -447,12 +447,6 @@ def unary(sess, call, op, x):
 
 # ---------------------------------------------------------------- comparison and logic
 
-def _collate_key(s):
-    """The order of strings in R's collation here: letters compare ignoring case
-    first, then lower case before upper (R 4.5.3: "a" < "B")."""
-    return (s.lower(), [c.isupper() for c in s])
-
-
 # (only the operator asked for: complex numbers have == and != but no order)
 # (lambdas, not the operator module: operator.py is in the core group, which Rill's start would then load, design/rill.md 6.1)
 _COMPARE = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a, b: a < b, ">": lambda a, b: a > b,
@@ -478,7 +472,9 @@ def compare(sess, call, args):
             if a is None or b is None or (t in ("double", "complex") and (a != a or b != b)):
                 continue
             if t == "character" and op not in ("==", "!="):
-                a, b = _collate_key(a), _collate_key(b)
+                # (R's collation, as sort and factor levels use it: text it can't order exactly yet is refused)
+                from .collate import key
+                a, b = key(a), key(b)
             out[i] = _COMPARE[op](a, b)
         return RVector("logical", out, _result_attrs(n, x, y))
 
