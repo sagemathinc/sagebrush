@@ -173,6 +173,64 @@ print(json.dumps(r))
 // (grader's T-b, astra's and daybreak3's R2) each caller reserves its operation's whole peak (result, coerced
 // operands, element strings) before allocating: the peak, exactly, from the measured costs written out here
 // (integer 32, double 64, logical 8, string 136 bytes), admitted at the boundary and refused one byte short
+// (cat's join, measured: what it allocates for long character arguments, a newline separator, NULL and a
+// zero-length argument, never more than it reserved; on the host's CPython, whose tracemalloc counts every
+// allocation, with Rill's sources as Sagebrush runs them)
+test("§8.5: cat's measured peak stays within its reservation (long strings, newline sep, NULL, zero-length, wide characters)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _rill.base as B
+from _rill.eval import Session
+from _rill.parse import parse
+L = 200000
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('a <- c("%s", "%s", "%s")' % ("a" * L, "b" * L, "c" * L))[0])
+s.evaluate(parse('b <- c("%s", "%s")' % ("d" * L, "e" * L))[0])
+s.evaluate(parse("n <- c(1.5, 2.25, 1e-20)")[0])
+s.evaluate(parse('w <- c("%s", "%s")' % ("f" * L, "g" * L))[0])
+s.evaluate(parse('u2 <- "\\u0100"')[0])
+s.evaluate(parse('u4 <- "\\U0001F642"')[0])
+from _rill.values import RVector
+s.globals["many"] = RVector("character", ["a"] * (L // 2))
+s.globals["w2"] = RVector("character", ["\\u0100" * L])
+s.globals["nas"] = RVector("character", [None] * (L // 2) + ["x" * L])
+mem.SMALL_BYTES = 0
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+real_cat = B._cat
+peak = [0]
+def measured(sess, args):
+    tracemalloc.start()
+    try:
+        real_cat(sess, args)
+    finally:
+        peak[0] = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+B._cat = measured
+out = {}
+for code in ['cat(a, b, sep = "\\n")', 'cat(a, NULL, b, character(0), sep = "--")', 'cat(NULL, a, n, b)',
+             'cat(w, u2, sep = "\\n")', 'cat(w, u4, sep = "\\n")', 'cat(w, sep = u4)', 'cat(u4, w, n)',
+             'cat(many, sep = u4)', 'cat(w2, u4)', 'cat(nas, sep = "")']:
+    reserved[0] = peak[0] = 0
+    s.evaluate(parse(code)[0])
+    out[code] = [peak[0], reserved[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 400000, `${code}: the measure saw the output (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+  }
+});
+
 test("§8.5: each builtin reserves its whole peak first: admitted at the boundary, refused one byte short", () => {
   const got = py(`
 import json
@@ -188,6 +246,8 @@ s.evaluate(parse("w <- c(a = z)")[0])
 s.evaluate(parse("j <- 50:1")[0])
 s.evaluate(parse("t10 <- 1:10")[0])
 s.evaluate(parse("t100 <- 1:100")[0])
+s.evaluate(parse('u4 <- "\\U0001F642"')[0])
+s.evaluate(parse('nq <- c("ab", NA)')[0])
 # (review: the tags in the peak, their widths, and one leaf's peak) lists to print: a 1,003-character non-syntactic tag over a short leaf, and three equal
 # leaves (built here, so their own reservations aren't the peak measured)
 TAGL = chr(96) + "t " * 501 + "t" + chr(96)
@@ -209,7 +269,15 @@ cases = {
   "-x": 50 * 32 * 2,
   "!x": 50 * 8 * 2,
   "x & y": 50 * 8 * 3,
-  "cat(x)": 50 * 136 + 24 * 50 + 50,
+  # (cat: the element strings, the output and its separators, and the join's pieces: an element and a separator
+  # each, and the newline's slot, PIECE_BYTES each, and the list's and output's headers, JOIN_BYTES)
+  "cat(x)": 50 * 136 + 24 * 50 + 50 + 10 * (50 + 50 + 1) + 128,
+  # (a zero-length argument writes its separator alone: one more separator's text and piece, 51 in all)
+  "cat(x, character(0))": 50 * 136 + 24 * 50 + 51 + 10 * (50 + 51 + 1) + 128,
+  # (a 4-byte sep widens the whole output, its separators too: 4 bytes for each element character and each sep)
+  "cat(x, sep = u4)": 50 * 136 + 4 * (24 * 50 + 50) + 10 * (50 + 50 + 1) + 128,
+  # (an NA element prints as NA: its two characters are in the output)
+  "cat(nq)": 2 * 136 + (2 + 2) + 2 + 10 * (2 + 2 + 1) + 128,
   "print(x)": 50 * 136 + 24 * 50 + 2 * (50 * (24 + 1) + 50 * len("[50] ")),
   # (grader's M5) doubles at their own cost: the result and both operands coerced
   "z + z": 50 * 64 * 3,
