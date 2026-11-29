@@ -235,7 +235,7 @@ def _same_limits(lo, hi, axis):
     if lo is not None and hi is not None and lo == hi:
         import warnings
         warnings.warn("Attempting to set identical low and high %slims makes transformation singular; automatically expanding."
-                      % axis, UserWarning, stacklevel=3)
+                      % axis, UserWarning, stacklevel=4)
 
 
 def _lim_args(axis, lo, hi, kw):
@@ -421,6 +421,7 @@ class Axes:
 
     def _add(self, p):
         self._prims.append(p)
+        self.__dict__.setdefault("_log_warned", set()).clear()
         # (new data autoscales again: a view set_xticks widened, or set_xlim(auto=True) set, is forgotten, by the
         # Axes sharing it too; data without a finite value on an axis keeps its view, as matplotlib's autoscale_view)
         b = p.bbox()
@@ -468,7 +469,7 @@ class Axes:
         Axes sharing it."""
         for ax in self._group(a):
             if ax is not self:
-                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view"):
+                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view", "_" + a + "fixed"):
                     if k in self._opts:
                         ax._opts[k] = self._opts[k]
                     else:
@@ -989,6 +990,8 @@ class Axes:
         for a, lo_, hi_ in (("x", left, right), ("y", bottom, top)):
             if not self._opts.get("_" + a + "fixed"):
                 self._opts.update({a + "min": lo_, a + "max": hi_, a + "invert": False})
+                self._opts.pop("_" + a + "view", None)
+                self._sync(a)
         self._opts["margins"] = 0
         self._opts["_image"] = True
         if aspect in (None, "equal") or isinstance(aspect, (int, float)):
@@ -1115,22 +1118,26 @@ class Axes:
 
     def set_xlim(self, left=None, right=None, **kw):
         left, right, auto = _lim_args("x", left, right, kw)
-        _same_limits(left, right, "x")
         return _lim_result(self.get_xscale() == "log", (left, right), self._set_lim("x", left, right, auto), self.get_xlim())
 
     def set_ylim(self, bottom=None, top=None, **kw):
         bottom, top, auto = _lim_args("y", bottom, top, kw)
-        _same_limits(bottom, top, "y")
         return _lim_result(self.get_yscale() == "log", (bottom, top), self._set_lim("y", bottom, top, auto), self.get_ylim())
 
     def _set_lim(self, a, lo, hi, auto=False):
-        # (a nonpositive limit of a log axis: matplotlib's warning, and that limit ignored, the view's kept)
-        if self._opts.get(a + "scale") == "log" and any(v is not None and v <= 0 for v in (lo, hi)):
+        # (a nonpositive limit of a log axis: matplotlib's warning for each, and that limit ignored, the view's kept;
+        # then the identical-limits warning, if the limits are now equal)
+        if self._opts.get(a + "scale") == "log" and self._opts.get("log_autoscale") != "domain" \
+                and any(v is not None and v <= 0 for v in (lo, hi)):
             import warnings
-            warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=3)
             view = self.get_xlim() if a == "x" else self.get_ylim()
-            lo = view[0] if lo is not None and lo <= 0 else lo
-            hi = view[1] if hi is not None and hi <= 0 else hi
+            if lo is not None and lo <= 0:
+                warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=3)
+                lo = view[0]
+            if hi is not None and hi <= 0:
+                warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=3)
+                hi = view[1]
+        _same_limits(lo, hi, a)
         # (auto: True autoscales the axis again from the next data, the limits given its view until then; None keeps
         # it as it was, autoscaling or not; False, the default, stops it, as matplotlib's)
         if auto is None:
@@ -1163,8 +1170,8 @@ class Axes:
             view = self.get_xlim() if a == "x" else self.get_ylim()
             lo = view[0] if lo is None else lo
             hi = view[1] if hi is None else hi
-        # (limits set: the axis no longer autoscales, as matplotlib's set_xlim; an image keeps them)
-        if lo is not None or hi is not None:
+        # (limits set: the axis no longer autoscales, as matplotlib's set_xlim, unless auto=True; an image keeps them)
+        if (lo is not None or hi is not None) and not auto:
             self._opts["_" + a + "fixed"] = True
         if lo is not None:
             self._opts[a + "min"] = lo
@@ -1215,11 +1222,13 @@ class Axes:
     def set_xscale(self, s, **kw):
         _log_base(s, kw, "x")
         self._opts["xscale"] = s
+        self.__dict__.setdefault("_log_warned", set()).clear()
         self._sync("x")
 
     def set_yscale(self, s, **kw):
         _log_base(s, kw, "y")
         self._opts["yscale"] = s
+        self.__dict__.setdefault("_log_warned", set()).clear()
         self._sync("y")
 
     def get_xscale(self):
@@ -1476,6 +1485,8 @@ class Axes:
         o.setdefault("frame", True)
         o.setdefault("margins", 0.05)
         o.setdefault("autoscale", "matplotlib")
+        # (the axes matplotlib's "no positive values" warning was given for, until the data or the scale changes)
+        o["log_warned"] = self.__dict__.setdefault("_log_warned", set())
         o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))
         # (matplotlib clips to the Axes box itself, W51)
         o.setdefault("clip_exact", True)

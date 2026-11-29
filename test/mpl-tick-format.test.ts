@@ -22,3 +22,32 @@ test("the offset text is drawn at the axis's end, as matplotlib's get_offset()",
   const out = run(["-c", "import re\nimport matplotlib.pyplot as plt\n" + prog]).trim().split("\n");
   cases.forEach(([span, off], i) => assert.equal(out[i], off ? `['${off}']` : "[]", span));
 });
+
+test("a colorbar draws its offset text (above its axis, ticks on the right), as matplotlib's get_offset()", () => {
+  // (matplotlib 3.11.2: a colorbar of Normalize(1e9, 1e9 + 0.1) has '+1e9', one of Normalize(0, 1e7) '1e7')
+  const prog = [[1e9, "1e9 + 0.1"], [0, "1e7"]].map(([lo, hi]) => `fig, ax = plt.subplots(); fig.colorbar(ScalarMappable(norm=Normalize(${lo}, ${hi})), ax=ax); print(sorted(set(re.findall(r'<text[^>]*>(\\+[^<]*|[^<>]*e[^<>]*)</text>', fig._svg())))); plt.close(fig)`).join("\n");
+  const out = run(["-c", "import re\nimport matplotlib.pyplot as plt\nfrom matplotlib.cm import ScalarMappable\nfrom matplotlib.colors import Normalize\n" + prog]);
+  assert.equal(out, "['+1e9']\n['1e7']\n");
+});
+
+test("drawn labels take the decimals the locator's ticks just outside the view need too, as matplotlib's (and its getter)", () => {
+  // (matplotlib 3.11.2 draws 2, 4, 6, 8 with the offset 1e-5+1e9, not 2.003, 4.005, 5.996, 7.999)
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+ax.set_xlim(1e9 + 1e-6, 1e9 + 99e-6)
+print(sorted(set(re.sub("<[^>]+>", "", t) for t in re.findall(r'<text[^>]*text-anchor="middle"[^>]*>.*?</text>', fig._svg()))))`]);
+  assert.equal(out, "['2', '4', '6', '8']\n");
+});
+
+test("an offset is rounded as matplotlib's, by NumPy's round of its float: 1e-269-1.404004802e-257", () => {
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+lo, hi = -1.4040048015585832e-257, -1.4040048015554768e-257
+fig, ax = plt.subplots()
+ax.set_xticks([lo, lo, hi])
+ax.set_xlim(lo, hi)
+print([t.get_text() for t in ax.get_xticklabels()], re.findall(r'<text[^>]*text-anchor="end">([^<]*)</text>', fig._svg()))`]);
+  // (matplotlib 3.11.2's labels and get_offset(); Python's own round gives ...801e-257)
+  assert.equal(out, "['−8.583', '−8.583', '−5.477'] ['1e−269−1.404004802e−257']\n");
+});

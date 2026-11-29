@@ -1,7 +1,9 @@
 # Log axes and sticky edges as matplotlib 3.11.2's (the Codex audit B36, F5-F6): a nonpositive coordinate dropped
 # on its own axis only; LogLocator.nonsingular for a single value or no positive data, margins in log10 space; a
 # nonpositive limit on a log axis ignored with matplotlib's warning; a bar's base as a sticky edge the margins
-# can't cross (negative, zero-height and custom-bottom bars, barh, hist, shared axes, log axes).
+# can't cross (negative, zero-height and custom-bottom bars, barh, hist, shared axes, log axes); and, with the
+# warnings matplotlib gives: image extents and reference lines as log data, no sticky edges without a margin, equal
+# log limits widened to their decades, margins past the doubles, data with no positive value.
 # test/mpl-log-axes.test.ts compares the output with matplotlib's.
 import warnings
 import matplotlib
@@ -70,3 +72,46 @@ def shared(_):
     plt.close(fig)
     return out
 case("shared y bars", shared)
+
+
+# with the warnings matplotlib gives
+def wcase(label, f):
+    fig, ax = plt.subplots()
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            f(ax)
+            out = (r(ax.get_xlim()), r(ax.get_ylim()))
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+    print(label, out, ["%s: %s" % (x.category.__name__, x.message) for x in w])
+    plt.close(fig)
+img = [[0, 1], [0, 1]]
+wcase("log imshow autoscale", lambda ax: (ax.set_xscale("log"), ax.imshow(img, extent=(1, 100, 0, 2)), ax.autoscale()))
+wcase("log imshow", lambda ax: (ax.set_xscale("log"), ax.imshow(img, extent=(1, 100, 0, 2))))
+wcase("log axvline", lambda ax: (ax.set_xscale("log"), ax.axvline(30)))
+wcase("log axhline y", lambda ax: (ax.set_yscale("log"), ax.axhline(30)))
+wcase("log axvline + line", lambda ax: (ax.set_xscale("log"), ax.plot([1, 2], [0, 1]), ax.axvline(300)))
+wcase("log text", lambda ax: (ax.set_xscale("log"), ax.text(30, 0.5, "t")))
+wcase("log scatter + axvline", lambda ax: (ax.set_xscale("log"), ax.scatter([10], [1]), ax.axvline(1000)))
+wcase("sticky tight", lambda ax: (ax.bar([1], [1], bottom=1e-6), ax.plot([0, 3], [0, 1]), ax.autoscale(tight=True)))
+wcase("sticky tight y only", lambda ax: (ax.bar([1], [1], bottom=1e-6), ax.plot([0, 3], [0, 1]), ax.autoscale(axis="y", tight=True)))
+wcase("sticky tight log", lambda ax: (ax.set_yscale("log"), ax.bar([1], [10], bottom=2), ax.plot([0, 3], [1, 100]), ax.autoscale(tight=True)))
+wcase("sticky bar tight", lambda ax: (ax.bar([1, 2], [3, 4]), ax.autoscale(tight=True)))
+wcase("log set_xlim(0, lo)", lambda ax: (ax.semilogx([1, 10], [0, 1]), ax.set_xlim(0, ax.get_xlim()[0])))
+wcase("log set_xlim(-1, 0)", lambda ax: (ax.semilogx([1, 10], [0, 1]), ax.set_xlim(-1, 0)))
+wcase("log set_xlim(5, 5)", lambda ax: (ax.semilogx([1, 10], [0, 1]), ax.set_xlim(5, 5)))
+wcase("log set_xlim(hi, -1)", lambda ax: (ax.semilogx([1, 10], [0, 1]), ax.set_xlim(ax.get_xlim()[1], -1)))
+wcase("log set_ylim(0, None)", lambda ax: (ax.semilogy([0, 1], [1, 10]), ax.set_ylim(0)))
+wcase("log set_xlim(10, 10)", lambda ax: (ax.semilogx([1, 10], [0, 1]), ax.set_xlim(10, 10)))
+wcase("log huge span", lambda ax: ax.semilogx([1e-300, 1e300], [0, 1]))
+wcase("log huge span y", lambda ax: ax.semilogy([0, 1], [1e-300, 1e300]))
+wcase("log 1e-200..1e200", lambda ax: ax.semilogx([1e-200, 1e200], [0, 1]))
+wcase("log 1e-290..1e290", lambda ax: ax.semilogx([1e-290, 1e290], [0, 1]))
+wcase("log 1e300 single", lambda ax: ax.semilogx([1e300], [0]))
+wcase("log 1e-308..1", lambda ax: ax.semilogx([1e-308, 1], [0, 1]))
+wcase("log all nonpositive", lambda ax: ax.semilogx([-2, 0], [0, 1]))
+wcase("log y all nonpositive", lambda ax: ax.semilogy([0, 1], [-2, 0]))
+wcase("log no data", lambda ax: ax.set_xscale("log"))
+wcase("log nonpositive then positive", lambda ax: (ax.semilogx([-2, 0], [0, 1]), ax.plot([1, 10], [0, 1])))
+wcase("log all nonpositive, both", lambda ax: ax.loglog([-2, 0], [-1, 0]))

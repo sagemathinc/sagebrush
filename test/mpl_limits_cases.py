@@ -108,3 +108,5 @@ def types():
     print("returned types", [type(v).__name__ for v in lin], [type(v).__name__ for v in lg], lg)
     plt.close("all")
 types()
+r("bare set_xlim then imshow", lambda ax: (ax.set_xlim(), ax.imshow([[0, 1], [1, 0]]))[0])
+r("auto True then imshow", lambda ax: (ax.plot([0, 4], [0, 1]), ax.set_xlim(20, 30, auto=True), ax.imshow([[0, 1], [1, 0]], extent=(1, 3, 0, 2)))[1])
