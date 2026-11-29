@@ -2,10 +2,12 @@
 // layouts behind a toggle: the fleet dashboard (hosts, agents, pools, approvals, messages) with an agent's pane beside
 // it, and a sidebar of agents with the chat filling the page. Everything is played on a fake clock: the top bar's
 // speed control and the Scenarios menu drive it, so every flow (and every error) can be tried in a minute.
-import { Mock, type Agent, type Host, type Pool, type Permissions } from "./stub";
+import type { Mock, Agent, Host, Pool, Permissions } from "./stub";
+import { FleetBackend, type ExtraAgent, type ExtraHost, type ExtraPool } from "./fleet-adapter";
 import { mountChat } from "./chat/index";
 
-const B = new Mock();
+const B = new FleetBackend();
+B.onError((m) => toast(m));
 const $ = (sel: string, el: ParentNode = document) => el.querySelector(sel) as HTMLElement;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const md = (s: string) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
@@ -25,14 +27,11 @@ function topbar() {
       <button data-view="chat" class="${state.view === "chat" ? "on" : ""}">Chats</button>
     </div>
     <div class="spacer"></div>
+    ${B.signing.map((x) => `<span class="signing" title="A signed operation: the page asks your device to sign it">🔐 Confirm on your device: ${esc(x.summary)}</span>`).join("")}
     <div class="clock" title="Simulated time: speed it up to watch long flows">🕒 <span id="clk">${clock(B.now)}</span>
       <select id="speed">${[0, 1, 5, 20].map((s) => `<option value="${s}" ${B.speed === s ? "selected" : ""}>${s === 0 ? "paused" : s + "×"}</option>`).join("")}</select></div>
     <div class="menu"><button id="scen">Scenarios ▾</button><div class="drop" id="scenmenu" hidden>
-      <div class="h">Try an error</div>
-      ${B.hosts.filter((h) => h.status !== "pairing").map((h) => `<button data-scen="host:${h.id}">${h.status === "offline" ? "Bring back" : "Take offline"}: ${esc(h.name)}</button>`).join("")}
-      ${B.pools.map((p) => `<button data-scen="login:${p.id}">${p.state === "login-expired" ? "Restore" : "Expire"} ${p.provider} sign-in</button><button data-scen="exhaust:${p.id}">${p.state === "exhausted" ? "Reset" : "Exhaust"} ${p.provider} usage</button>`).join("")}
-      ${B.agents.filter((a) => !["stopped", "archived"].includes(a.status)).map((a) => `<button data-scen="limit:${a.id}">Hit turn limit: ${esc(a.name)}</button>`).join("")}
-      <div class="h">Team mode</div>${B.hosts.filter((h) => h.status === "online").map((h) => `<button data-scen="team:${h.id}">Start a 3-agent team on ${esc(h.name)}</button>`).join("")}
+      <div class="h">Scenarios</div>${B.scenarios.map((x) => `<button data-scen="s:${x.name}">${esc(x.label)}</button>`).join("")}
       <div class="h">Demo</div><button data-scen="reset">Start over</button></div></div>
     <button id="audit-btn">Audit</button>
   </header>`;
@@ -43,8 +42,8 @@ function hostCard(h: Host) {
   const agents = B.agents.filter((a) => a.hostId === h.id && a.status !== "archived");
   return `<div class="card host ${h.status}" data-host="${h.id}">
     <div class="row"><span class="dot ${h.status}"></span><b>${esc(h.name)}</b><span class="muted">${h.kind === "vm" ? "VM" : "computer"}</span></div>
-    <div class="muted">${h.status === "pairing" ? "waiting for the pair command…" : h.status === "offline" ? `offline · last seen ${ago(h.lastSeen)}` : `${h.os} · ${h.cpus} CPUs · ${h.memGiB} GiB · load ${(h.load * 100).toFixed(0)}%`}</div>
-    <div class="bar"><span style="width:${(h.load * 100).toFixed(0)}%"></span></div>
+    <div class="muted">${h.status === "offline" ? `offline · last seen ${ago(h.lastSeen)}` : `${esc(h.os)} · ${(h as ExtraHost).agentCount ?? 0} of ${(h as ExtraHost).maxAgents ?? "?"} agent slots`}</div>
+    ${(h as ExtraHost).fingerprint ? `<div class="muted small" title="The host certificate's fingerprint: check it matches the host">key ${esc((h as ExtraHost).fingerprint!.slice(0, 23))}</div>` : ""}
     <div class="muted">${agents.length ? agents.map((a) => `<a href="#" data-open="${a.id}">${esc(a.name)}</a>`).join(", ") : "no agents"}</div>
   </div>`;
 }
@@ -53,8 +52,7 @@ function poolCard(p: Pool) {
   return `<div class="card pool ${cls}">
     <div class="row"><b>${p.provider}</b><span class="muted">${esc(p.plan)}</span><span class="spacer"></span>${p.state === "login-expired" ? `<button class="small primary" data-login="${p.id}">Sign in again</button>` : ""}</div>
     <div>${used} of ${p.seats} seats in use${p.state === "exhausted" ? ` · <b class="warn">usage limit reached</b>, resets ${clock(p.resetAt)}` : p.state === "login-expired" ? ` · <b class="warn">sign-in expired</b>` : ` · resets ${clock(p.resetAt)}`}</div>
-    <div class="bar"><span style="width:${Math.min(100, (p.spentUsd / p.capUsd) * 100).toFixed(0)}%"></span></div>
-    <div class="muted">${usd(p.spentUsd)} of ${usd(p.capUsd)} this month</div>
+    ${((p as ExtraPool).profiles ?? []).map((x) => `<div class="prof"><span>${esc(x.label)}${x.state !== "bound" ? ` · <b class="warn">${esc(x.state)}</b>` : ""}</span><span class="muted">${Math.round(x.util5h * 100)}% of 5 h</span></div><div class="bar"><span style="width:${Math.round(x.util5h * 100)}%"></span></div>`).join("")}
   </div>`;
 }
 const STATUS_WORD: Record<string, string> = { starting: "starting", working: "working", idle: "idle", "needs-approval": "needs you", blocked: "blocked", paused: "paused", stopped: "stopped", archived: "archived" };
@@ -64,7 +62,7 @@ function agentRow(a: Agent) {
     <td><span class="dot ${a.status}"></span> <b>${esc(a.name)}</b><div class="muted">${a.provider} · ${esc(a.model)}</div></td>
     <td><span class="st ${a.status}">${STATUS_WORD[a.status]}</span><div class="muted act">${esc(a.activity)}</div></td>
     <td>${esc(h?.name ?? "?")}<div class="muted">${p?.provider} pool</div></td>
-    <td>${a.turns}/${a.turnLimit}</td><td>${usd(a.costUsd)}</td>
+    <td>${a.turns}${(a as ExtraAgent).budgetPerDay ? `<div class="muted">budget ${Math.round(((a as ExtraAgent).spendToday ?? 0) * 100)}/${Math.round((a as ExtraAgent).budgetPerDay! * 100)}%</div>` : ""}</td><td>${usd(a.costUsd)}</td>
     <td class="acts">${a.status === "stopped" ? `<button class="small" data-act="restart:${a.id}">Restart</button><button class="small" data-act="archive:${a.id}">Archive</button>` : a.status === "archived" ? "" : `<button class="small" data-act="stop:${a.id}">Stop</button>`}</td>
   </tr>`;
 }
@@ -110,17 +108,17 @@ function fleet() {
 function pane(a: Agent | undefined) {
   if (!a) return `<aside class="pane empty"><div class="muted">Choose an agent to see its chat, log and cost.</div></aside>`;
   const h = B.host(a.hostId), dead = a.status === "stopped" || a.status === "archived";
-  const banner = a.status === "blocked" ? `<div class="banner bad">Blocked: ${esc(a.blocked ?? "")}. ${a.blocked === "turn limit" ? `<button class="small primary" data-raise="${a.id}">Allow 10 more turns</button>` : a.blocked === "sign-in expired" ? `<button class="small primary" data-login="${a.poolId}">Sign in again</button>` : a.blocked === "host offline" ? "It goes on when the host is back." : "It goes on when the pool resets."}</div>`
+  const banner = a.status === "blocked" ? `<div class="banner bad">Blocked: ${esc(a.blocked ?? "")}. ${a.blocked === "daily budget" ? `<button class="small primary" data-raise="${a.id}">Remove today's budget</button>` : a.blocked === "sign-in expired" ? `<button class="small primary" data-login="${a.poolId}">Sign in again</button>` : a.blocked === "host offline" ? "It goes on when the host is back." : "It goes on when the pool resets."}</div>`
     : a.status === "needs-approval" ? `<div class="banner warn">Waiting for you: see the request below.</div>` : dead ? `<div class="banner">${a.status === "archived" ? "Archived: read-only." : "Stopped."}</div>` : "";
   const tabs = (["chat", "log", "usage", "settings"] as const).map((t) => `<button data-tab="${t}" class="${state.tab === t ? "on" : ""}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("");
   let body = "";
   if (state.tab === "chat") body = `<div class="chat-slot" id="chat-slot"></div>`;
   else if (state.tab === "log") body = `<pre class="log">${a.log.map((l) => `${clock(l.t)}  ${esc(l.line)}`).join("\n")}</pre>`;
-  else if (state.tab === "usage") body = `<div class="usage"><div class="kpi"><b>${usd(a.costUsd)}</b><span>cost</span></div><div class="kpi"><b>${a.turns}/${a.turnLimit}</b><span>turns</span></div><div class="kpi"><b>${(a.tokensIn / 1000).toFixed(1)}k</b><span>tokens in</span></div><div class="kpi"><b>${(a.tokensOut / 1000).toFixed(1)}k</b><span>tokens out</span></div></div>
+  else if (state.tab === "usage") body = `<div class="usage"><div class="kpi"><b>${usd(a.costUsd)}</b><span>cost</span></div><div class="kpi"><b>${a.turns}</b><span>turns</span></div><div class="kpi"><b>${(a.tokensIn / 1000).toFixed(1)}k</b><span>tokens in</span></div><div class="kpi"><b>${(a.tokensOut / 1000).toFixed(1)}k</b><span>tokens out</span></div></div>
     <table class="agents"><thead><tr><th>Turn</th><th>Started</th><th>Tokens in/out</th><th>Outcome</th></tr></thead><tbody>${a.thread.entries.filter((e) => e.kind === "turn").map((e, i) => e.kind === "turn" ? `<tr><td>${i + 1}</td><td>${clock(e.started)}</td><td>${e.usage ? `${e.usage.input_tokens} / ${e.usage.output_tokens}` : "…"}</td><td>${e.outcome ?? "running"}</td></tr>` : "").join("")}</tbody></table>`;
   else body = `<div class="settings">
     <label>Permissions <select data-perm="${a.id}">${(["ask", "edits", "trusted"] as Permissions[]).map((p) => `<option value="${p}" ${a.permissions === p ? "selected" : ""}>${p === "ask" ? "Ask before every change" : p === "edits" ? "May edit files, asks before commands" : "Trusted: may edit and run"}</option>`).join("")}</select></label>
-    <label>Turn limit <input type="number" min="1" value="${a.turnLimit}" data-limit="${a.id}"></label>
+    <label>Daily budget, % of one 5-hour limit (0: none) <input type="number" min="0" value="${Math.round(((a as ExtraAgent).budgetPerDay ?? 0) * 100)}" data-limit="${a.id}"></label>
     <div class="muted">Host: ${esc(h?.name ?? "")} · Pool: ${B.pool(a.poolId)?.provider} · Started ${clock(a.created)}</div></div>`;
   return `<aside class="pane">
     <div class="panehead"><span class="dot ${a.status}"></span><b>${esc(a.name)}</b><span class="st ${a.status}">${STATUS_WORD[a.status]}</span><span class="muted">${a.provider} on ${esc(h?.name ?? "")}</span><span class="spacer"></span>
@@ -146,13 +144,20 @@ function dialog(title: string, inner: string, onMount: (box: HTMLElement, close:
 }
 function pairDialog() {
   dialog("Pair a host", `<div class="choice"><button data-kind="computer" class="primary">This computer</button><button data-kind="vm">A VM or server</button></div><div id="pairbody" class="muted">A host runs your agents. Pair this computer, or a VM you control.</div>`, (box, close) => {
-    box.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => {
+    box.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", async () => {
       const kind = (b as HTMLElement).dataset.kind as "computer" | "vm";
-      const { code, command } = B.newPairCode(kind);
-      $("#pairbody", box).innerHTML = `<p>Run this on the ${kind === "vm" ? "VM" : "computer"}:</p><pre class="cmd">${esc(command)}</pre><p class="muted">Code <b>${code}</b> · valid 10 minutes. The host appears here as soon as it runs.</p>
+      const { code, command } = await B.newPairCode(kind);
+      $("#pairbody", box).innerHTML = `<p>1. Run this on the ${kind === "vm" ? "VM" : "computer"}:</p><pre class="cmd">${esc(command)}</pre><p class="muted">Code <b>${esc(code)}</b>, valid 10 minutes.</p>
         <label>Name <input id="hname" value="${kind === "vm" ? "gpu-vm-2" : "Studio iMac"}"></label><div class="row"><button class="primary" id="ran">I ran it</button><button id="cancel">Cancel</button></div><div class="muted small">(Demo: "I ran it" stands in for running the command.)</div>`;
-      $("#ran", box).onclick = () => { B.ranPairCommand(code, ($("#hname", box) as HTMLInputElement).value); close(); toast("Pairing… the host comes online in a few seconds."); };
-      $("#cancel", box).onclick = close;
+      $("#cancel", box).onclick = () => { B.cancelPair(code); close(); };
+      $("#ran", box).onclick = async () => {
+        const p = await B.ranPairCommand(code, ($("#hname", box) as HTMLInputElement).value);
+        $("#pairbody", box).innerHTML = `<p>2. The host asked to join. Check that it shows this fingerprint, then approve:</p>
+          <div class="card"><b>${esc(p.subject?.name ?? "")}</b> <span class="muted">${esc(p.subject?.os ?? "")}</span><div class="fp">${esc(p.subject?.fingerprint ?? "")}</div></div>
+          <div class="row"><button class="primary" id="approve">Approve (signed)</button><button id="cancel2">Cancel</button></div>`;
+        $("#cancel2", box).onclick = () => { B.cancelPair(code); close(); };
+        $("#approve", box).onclick = async () => { close(); toast("Approving: confirm on your device…"); await B.approvePair(code).catch(() => {}); };
+      };
     }));
   });
 }
@@ -165,16 +170,16 @@ function newAgentDialog() {
     <label>Subscription pool <select name="pool">${B.pools.map((p) => `<option value="${p.id}" data-provider="${p.provider}">${p.provider}: ${esc(p.plan)} (${B.seatsUsed(p.id)}/${p.seats} in use${p.state !== "ok" ? ", " + (p.state === "exhausted" ? "limit reached" : "sign-in expired") : ""})</option>`).join("")}</select></label>
     <label>Task <textarea name="task" rows="3" placeholder="What should it do? e.g. Fix the failing parser tests"></textarea></label>
     <label>Permissions <select name="perm"><option value="ask">Ask before every change</option><option value="edits" selected>May edit files, asks before commands</option><option value="trusted">Trusted: may edit and run</option></select></label>
-    <label>Turn limit <input name="limit" type="number" value="20" min="1"></label>
+    <label>Daily budget, % of one 5-hour limit (0: none) <input name="limit" type="number" value="0" min="0"></label>
     <div class="err" id="naerr"></div><div class="row"><button class="primary">Start</button><button type="button" id="nacancel">Cancel</button></div></form>`, (box, close) => {
     const f = $("#na", box) as HTMLFormElement;
     const sync = () => { const prov = (f.provider as unknown as HTMLSelectElement).value; for (const o of Array.from((f.pool as unknown as HTMLSelectElement).options)) if (o.dataset.provider === prov) { (f.pool as unknown as HTMLSelectElement).value = o.value; break; } };
     (f.provider as unknown as HTMLSelectElement).onchange = sync; sync();
     $("#nacancel", box).onclick = close;
-    f.onsubmit = (e) => {
+    f.onsubmit = async (e) => {
       e.preventDefault();
       const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value;
-      const r = B.startAgent({ name: v("name").trim(), provider: v("provider") as "Claude" | "Codex", hostId: v("host"), poolId: v("pool"), task: v("task").trim(), permissions: v("perm") as Permissions, turnLimit: Math.max(1, Number(v("limit")) || 20) });
+      const r = await B.startAgent({ name: v("name").trim(), provider: v("provider") as "Claude" | "Codex", hostId: v("host"), poolId: v("pool"), task: v("task").trim(), permissions: v("perm") as Permissions, turnLimit: Math.max(0, Number(v("limit")) || 0) });
       if (typeof r === "string") { $("#naerr", box).textContent = r; return; }
       close(); state.selected = r.id; state.tab = "chat"; render();
     };
@@ -200,7 +205,7 @@ function placeChat() {
   if (!mounted || mounted.id !== state.selected) {
     mounted?.pane.dispose();
     chatHost.replaceChildren();
-    mounted = { id: state.selected, pane: mountChat(chatHost, state.selected, B) };
+    mounted = { id: state.selected, pane: mountChat(chatHost, state.selected, B as unknown as Mock) };
   }
   slot.append(chatHost);
 }
@@ -227,15 +232,11 @@ document.addEventListener("click", (ev) => {
   else if (d.answer) { const [id, att, ok] = d.answer.split(":"); B.answer(id, att, ok === "1"); }
   else if (d.tab) state.tab = d.tab as typeof state.tab;
   else if (d.login) { B.renewLogin(d.login); toast("Signed in again: the pool's agents go on."); }
-  else if (d.raise) { const a = B.agent(d.raise)!; B.setTurnLimit(a.id, a.turnLimit + 10); }
+  else if (d.raise) { B.setTurnLimit(d.raise, 0); B.restart(d.raise); }
   else if (d.scen) {
-    const [k, id] = d.scen.split(":");
+    const [k, name] = d.scen.split(":");
     if (k === "reset") return location.reload();
-    if (k === "host") { const h = B.host(id)!; B.setHostOnline(id, h.status === "offline"); }
-    if (k === "login") B.setPoolState(id, B.pool(id)!.state === "login-expired" ? "ok" : "login-expired");
-    if (k === "exhaust") B.setPoolState(id, B.pool(id)!.state === "exhausted" ? "ok" : "exhausted");
-    if (k === "team") { const r = B.startTeam(id); if (typeof r === "string") return toast(r); state.selected = r.coordinator; state.tab = "chat"; }
-    if (k === "limit") { const a = B.agent(id)!; B.setTurnLimit(id, Math.max(1, a.turns)); state.selected = id; }
+    if (k === "s") { B.scenario(name); if (name === "team") setTimeout(() => { const t = B.teams[0]; if (t) { state.selected = t.coordinator; state.tab = "chat"; render(); } }, 300); }
     $("#scenmenu").hidden = true;
   }
   else if (el.id === "pair") return pairDialog();
@@ -250,10 +251,10 @@ document.addEventListener("change", (ev) => {
   if (t.id === "speed") B.speed = Number(t.value);
   else if (t.id === "arch") state.showArchived = t.checked;
   else if (t.dataset.perm) B.setPermissions(t.dataset.perm, t.value as Permissions);
-  else if (t.dataset.limit) B.setTurnLimit(t.dataset.limit, Math.max(1, Number(t.value) || 1));
+  else if (t.dataset.limit) B.setTurnLimit(t.dataset.limit, Math.max(0, Number(t.value) || 0));
   else return;
   render();
 });
 if (state.view === "chat") state.selected = B.agents[0]?.id ?? "";
 render();
-(window as unknown as { pilot: Mock }).pilot = B;
+(window as unknown as { pilot: FleetBackend }).pilot = B;
