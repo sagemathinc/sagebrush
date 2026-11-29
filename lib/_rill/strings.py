@@ -597,12 +597,53 @@ def sprintf(sess, call, args):
 
 # ---------------------------------------------------------------- format and formatC
 
+def _from_string(v, sess, call):
+    """A one-string numeric argument as R reads it, a number (R 4.5.3: format(1, nsmall = "2") is "1.00"; "a" is NA
+    with a warning)."""
+    if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1:
+        from .base import _digits_integer
+        k, warning = _digits_integer(v)
+        if warning:
+            sess.warn(warning, call)
+        return RVector("integer", [k])
+    return v
+
+
+def _scipen(v, sess, call):
+    """format(scientific =) as the penalty fmt._layout takes: TRUE always scientific, FALSE never, a number the
+    penalty itself, NA the session's (R 4.5.3: format(1e5, scientific = 2) is "100000", scientific = -2 "1e+05")."""
+    if v is MISSING:
+        return sess.options["scipen"]
+    if not (isinstance(v, RVector) and len(v.data) == 1 and v.type in ("logical", "integer", "double")):
+        raise RError("invalid 'scientific' argument", call)
+    e = v.data[0]
+    if e is None or e != e:
+        return sess.options["scipen"]
+    if v.type == "logical":
+        return -_INT_MAX if e else _INT_MAX
+    return int(max(-_INT_MAX, min(_INT_MAX, e)))
+
+
 def format_(sess, call, args):
     for name, _ in args:
-        if name not in ("x", "nsmall", "width", "trim"):
+        if name not in ("x", "nsmall", "width", "trim", "digits", "scientific"):
             raise NotSupported("format(%s =)" % name if name else "format() with more arguments")
     x = _arg(args, "x")
-    nsmall = _arg(args, "nsmall")
+    digits = _arg(args, "digits")
+    if digits is MISSING or digits is NULL:
+        digits = sess.options["digits"]
+    else:
+        # (as.integer of its first element, 1 to 22: R 4.5.3, format(pi, digits = "3") is "3.14", digits = 2.7 is
+        # 2, digits = NA "invalid value -2147483648 for 'digits' argument")
+        from .base import _digits_integer
+        k, warning = _digits_integer(digits)
+        if warning:
+            sess.warn(warning, call)
+        if k is None or not 1 <= k <= 22:
+            raise RError("invalid value %d for 'digits' argument" % (-_INT_MAX - 1 if k is None else k), call)
+        digits = k
+    scipen = _scipen(_arg(args, "scientific"), sess, call)
+    nsmall = _from_string(_arg(args, "nsmall"), sess, call)
     if nsmall is MISSING:
         nsmall = 0
     else:
@@ -620,7 +661,7 @@ def format_(sess, call, args):
         if k is None or k != k or not 0 <= int(k) <= 20:
             raise RError("invalid 'nsmall' argument", call)
         nsmall = int(k)
-    width = _arg(args, "width")
+    width = _from_string(_arg(args, "width"), sess, call)
     width = 0 if width is MISSING else _int1(width, "format(width =)")
     trim = _arg(args, "trim")
     trim = False if trim is MISSING else (isinstance(trim, RVector) and trim.type == "logical" and trim.data == [True])
@@ -633,7 +674,7 @@ def format_(sess, call, args):
         x = RVector("character", labels_of(x), {"names": nm} if nm is not None else None)
     width_e = 0
     if x.type == "double":
-        (kind, d), width_e = fmt._layout(x.data)
+        (kind, d), width_e = fmt._layout(x.data, digits, scipen)
         if kind == "f":
             d = max(d, nsmall)
         raw = lambda e: fmt.format_real1(e, (kind, d))
@@ -680,7 +721,9 @@ def formatC(sess, call, args):
         raise NotSupported("formatC() of a factor")
     if x.type not in ("integer", "double", "character"):
         raise RError("unsupported type ", call)
+    # (a numeric string width is its number for numbers, R 4.5.3: formatC(1, width = "2") is " 1"; for strings R errs)
     width = _arg(args, "width")
+    width = _from_string(width, sess, call) if x.type != "character" else width
     width = None if width is MISSING or width is NULL else _int1(width, "formatC(width =)")
     digits = _arg(args, "digits")
     digits = None if digits is MISSING or digits is NULL else _int1(digits, "formatC(digits =)")

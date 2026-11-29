@@ -31,6 +31,7 @@
   "rill-tests/str/test_8.R",
   "rill-tests/str/test_9.R",
   "rill-tests/str/test_10.R",
+  "rill-tests/str/test_14.R",
   "rill-tests/str/test_11.R",
   "rill-tests/na/test_1.R",
   "rill-tests/vec/test_2.R",
