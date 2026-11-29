@@ -133,49 +133,80 @@ def _is_real(x):
     return isinstance(x, float) or callable(getattr(x, "prec", None))
 
 
+def _int_value(x):
+    """x as an int when it is exactly an integer: a bool, an int, an Integer,
+    an integral rational or real, or a residue (its lift, as Sage converts
+    Mod(5, 7) or GF(7)(5) to 5); None otherwise, never a truncation."""
+    if isinstance(x, (bool, int)):
+        return int(x)
+    try:
+        q = _qfrac(x)
+    except (TypeError, ValueError):
+        q = None
+    if q is not None:
+        return int(q) if q.denominator == 1 else None
+    if callable(getattr(x, "lift", None)):
+        try:
+            return int(x)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
 def _exact_exponent(n):
-    """n as an int exponent: a float, a real or a non-integer is refused,
-    never truncated (B19-F1)."""
-    if isinstance(n, bool) or _is_real(n):
+    """n as an int exponent: a float, a real, a non-integer or a residue is
+    refused, never truncated (B19-F1).  (Sage multiplies the exponent
+    vector by a residue in a common quotient ring, which can give a table
+    that is no character: chi**Mod(1, 2) mod 5 has chi(2) chi(3) = -1 but
+    chi(6) = 1.  A residue exponent is refused here instead.)"""
+    v = None if (_is_real(n) or _residue_modulus(n) is not None) else _int_value(n)
+    if v is None:
         raise TypeError("the exponent must be an integer, not %s" % (n,))
-    return _exact_int(n, "the exponent")
+    return v
 
 
 def _level_arg(N, positive):
     """A level or modulus as a positive int: a non-integer is refused, not
     truncated (Gamma0(3/2) was Gamma0(1), B19-F4), and a level <= 0 raises
     `positive`, the error Sage raises."""
-    if isinstance(N, bool):
-        raise TypeError("no conversion of %r to an integer" % (N,))
-    try:
-        q = _qfrac(N)
-    except (TypeError, ValueError):
-        q = None
-    if q is None or q.denominator != 1:
+    v = _int_value(N)
+    if v is None:
+        if _is_real(N):
+            raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
         raise TypeError("no conversion of this rational to integer")
-    if q.numerator <= 0:
+    if v <= 0:
         raise positive
-    return int(q.numerator)
+    return v
+
+
+def _residue_modulus(a):
+    """M for a residue mod M (Mod(a, M), GF(M)(a)), None for anything else."""
+    if not (callable(getattr(a, "lift", None)) and callable(getattr(a, "parent", None))):
+        return None
+    try:
+        m = int(a.parent().order())
+    except (TypeError, ValueError, OverflowError, AttributeError):
+        return None
+    return m if m > 0 else None
 
 
 def _residue_arg(a, n):
-    """The residue mod n of a character's argument: an integer or a residue
-    as itself, a rational with a denominator prime to n reduced exactly
-    (chi(3/2) is chi(3 * 2^-1), not chi(1), B19-F1); a float or a real is
-    refused, as Sage refuses it."""
-    if isinstance(a, bool) or isinstance(a, int):
+    """The residue mod n of a character's argument: an integer as itself, a
+    residue mod M (n | M) by its lift, a rational with a denominator prime
+    to n reduced exactly (chi(3/2) is chi(3 * 2^-1), not chi(1), B19-F1); a
+    float or a real is refused, and a residue mod M with n not dividing M,
+    as Sage refuses them."""
+    if isinstance(a, (bool, int)):
         return int(a)
     if _is_real(a):
-        raise TypeError("list indices must be integers or slices, not %s" % type(a).__name__)
-    num, den = getattr(a, "numerator", None), getattr(a, "denominator", None)
-    if callable(num) and callable(den):
-        p, q = int(num()), int(den())
-    else:
-        from fractions import Fraction
-        if not isinstance(a, Fraction):
-            # (a residue Mod(a, M), or another integer-valued element)
-            return int(a)
-        p, q = a.numerator, a.denominator
+        raise TypeError("list indices must be integers or slices, not sage.rings.real_mpfr.RealNumber")
+    m = _residue_modulus(a)
+    if m is not None:
+        if m % n:
+            raise ArithmeticError("reduction modulo %d not defined" % n)
+        return int(a) % n
+    q = _qfrac(a)
+    p, q = q.numerator, q.denominator
     if q == 1:
         return p
     if _gcd(q, n) != 1:
@@ -186,15 +217,12 @@ def _residue_arg(a, n):
 def _prime_arg(p):
     """p as an int prime for a local datum: a non-integer or a non-prime is
     refused, not truncated (kodaira_symbol(23/2) was the symbol at 11,
-    B19-F3); 11.0 is 11, as Sage takes it."""
+    B19-F3); 11.0 and Mod(11, 13) are 11, as Sage takes them."""
     from sage_all import is_prime
-    try:
-        q = _qfrac(p)
-    except (TypeError, ValueError):
-        q = None
-    if q is None or q.denominator != 1 or not is_prime(int(q.numerator)):
-        raise TypeError("The element %s is not prime" % (p,))
-    return int(q.numerator)
+    v = _int_value(p)
+    if v is None or not is_prime(v):
+        raise TypeError("The element %s is not prime" % (p if v is None else v,))
+    return v
 
 class _Cyc:
     """An element of Q(zeta_m) in the power basis 1, zeta_m, ...,

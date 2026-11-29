@@ -61,3 +61,24 @@ for N in [3/2, 9/2, 0, -1, -5, 2.5]:
     show(lambda: Gamma0(N).level())
     show(lambda: DirichletGroup(N).modulus())
 print(Gamma0(6/2).level(), DirichletGroup(8/2).modulus(), Gamma0(4.0).level(), DirichletGroup(1).modulus())
+
+# residues and booleans are integers here too: Mod(5, 7) and GF(7)(5) are
+# 5, True is 1 (as Sage converts them)
+def msg(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+print(Gamma0(Mod(5, 7)).level(), Gamma0(GF(7)(5)).level(), Gamma0(True).level())
+print(DirichletGroup(Mod(5, 7)).modulus(), DirichletGroup(GF(7)(5)).modulus(), DirichletGroup(True).modulus())
+print((chi ** True).values())
+print(E.kodaira_symbol(Mod(11, 13)), E.tamagawa_number(GF(13)(11)))
+for p in [True, Mod(4, 13), 23/2]:
+    msg(lambda: E.tamagawa_number(p))
+# a residue's modulus must be a multiple of N
+eta = DirichletGroup(7).gen()
+for a in [Mod(3, 14), Mod(3, 21), Mod(3, 7), Mod(3, 5), GF(5)(3), GF(7)(3), Mod(10, 35)]:
+    msg(lambda: eta(a))
+msg(lambda: Gamma0(2.5))
+msg(lambda: DirichletGroup(2.5))
+msg(lambda: chi(1.0))

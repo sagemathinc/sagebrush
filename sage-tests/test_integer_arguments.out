@@ -58,3 +58,20 @@ ValueError
 TypeError
 TypeError
 3 4 4 1
+5 5 1
+5 5 1
+[0, 1, zeta4, -zeta4, -1]
+I5 5
+TypeError The element 1 is not prime
+TypeError The element 4 is not prime
+TypeError The element 23/2 is not prime
+zeta6
+zeta6
+zeta6
+ArithmeticError reduction modulo 7 not defined
+ArithmeticError reduction modulo 7 not defined
+zeta6
+zeta6
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError list indices must be integers or slices, not sage.rings.real_mpfr.RealNumber
