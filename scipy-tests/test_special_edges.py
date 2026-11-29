@@ -57,6 +57,11 @@ out("t(inf).cdf(1)", lambda: st.t(np.inf).cdf(1.0), 1e-14)
 for a, m in ((-200.0, 101.0), (-300.0, -101.0), (-200.0, 100.0), (3.5, 250.0), (-3.5, -250.0), (1e5, 0.5),
              (-5.0, 2.0), (-5.0, 7.0), (0.0, 3.0), (-2.0, -1.0), (-2.5, 101.0), (-150.0, 150.0), (-150.0, 151.0)):
     out("poch(%r, %r)" % (a, m), lambda: sp.poch(a, m), 1e-13)
+# (infinite and NaN arguments: each returns at once, Cephes's IEEE values)
+inf, nan = np.inf, np.nan
+for a, m in ((1.0, inf), (inf, 1.0), (-inf, 2.0), (nan, 1.0), (1.0, nan), (inf, 1e300), (inf, 3.0), (1.0, -inf),
+             (1e300, 1e300), (2.0, 1e20), (1e5, 0.5), (1e5, 2.5), (1e8, -0.5), (2e4, -0.75)):
+    out("poch(%r, %r)" % (a, m), lambda: sp.poch(a, m), 1e-13)
 
 # 3. xlogy and xlog1py: NaN multipliers, log(0), and complex log(0) as C99's clog with the plain complex product
 for f in (sp.xlogy, sp.xlog1py):

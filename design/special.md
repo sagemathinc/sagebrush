@@ -86,6 +86,11 @@ Where SciPy's value is wrong and the mathematical one is defined, Sagebrush give
 | `lpmv(-2, 0, 1.0)`, `lpmv(-2, 0, -1.0)` | nan, nan | 0, inf (its limits at the ends) |
 | `stats.cauchy.pdf(1e155)` (where x^2 overflows) | 0 | 3.18e-311, the subnormal 1/(pi x^2) |
 | `poch(-0.01, 172)` (a product past the largest double on its way to a finite value) | -inf | -1.1719062600725885e307 |
+| `poch(-200, -150)`, `poch(-200, 171)` (an integer order: the exact product, correctly rounded) | nan, nan | 0 (6.4e-366 underflows), -inf (-8.9e343 overflows) |
+
+`poch` of an integer order is the exact product of the double argument's factors, correctly rounded, where it
+is at most 2^22 bits (`_POCH_EXACT_BITS`); past that, and for any other order, Cephes's algorithm as SciPy's,
+its product kept scaled.
 
 ## Not yet
 

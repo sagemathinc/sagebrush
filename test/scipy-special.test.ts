@@ -183,18 +183,34 @@ print([repr(float(sc.lpmv(m, n, x))) for m, n, x in rows])
     "'0.07745966692414834', '0.0', '0.0001439274046104499', '1.7535836096361842e-19', '1491.8307163043066', 'inf', '0.0']");
 });
 
-test("scipy.special.poch: a product that passes the largest double on its way to a finite value stays finite (SciPy 1.18 overflows to -inf); lpmv's square root correctly rounded", () => {
-  // (the exact products of the 172 factors, in CPython's fractions, rounded: within 1e-13 relative, the
-  // recurrence's own rounding; and lpmv(-1, 0, x) = sqrt((1 - x)/(1 + x)) correctly rounded where a 70-bit root
-  // rounded once was 1 ulp off)
+test("scipy.special.poch: an integer order is the exact product, correctly rounded, even past the largest double on the way (SciPy 1.18 overflows to -inf); infinite arguments return; lpmv's square root correctly rounded", () => {
+  // (the exact products in Python's integers, rounded once, over a in -40..40 and m in 1..60 and the 172 factors
+  // past 1e308; infinite and NaN arguments return at once with SciPy's (Cephes's) values (poch(1, inf) and
+  // poch(inf, 1e300) never returned at one head); and lpmv(-1, 0, x) = sqrt((1 - x)/(1 + x)) correctly rounded where a 70-bit root rounded once was 1 ulp
+  // off)
+  const t0 = Date.now();
   const out = py(`
-import json
+import json, math
+from fractions import Fraction
 from scipy.special import poch, lpmv
-print(json.dumps([float(poch(a, 172.0)) for a in (-0.01, -0.001, -0.1, -0.2, -0.3)]))
+bad = []
+for a in range(-40, 41):
+    for m in range(1, 61):
+        p = math.prod(a + i for i in range(m))
+        if float(poch(float(a), float(m))) != float(p):
+            bad.append((a, m))
+for a in (-0.01, -0.001, -0.1, -0.2, -0.3):
+    p = math.prod(Fraction(a) + i for i in range(172))
+    if float(poch(a, 172.0)) != float(p):
+        bad.append((a, 172))
+print(json.dumps(bad))
+inf, nan = float("inf"), float("nan")
+print(float(poch(1.0, inf)), float(poch(inf, 1e300)), float(poch(1e300, 1e300)), float(poch(-200.0, 171.0)),
+      float(poch(inf, 1.0)), float(poch(-inf, 2.0)), float(poch(nan, 1.0)), float(poch(1.0, nan)), float(poch(1.0, -inf)))
 print(lpmv(-1, 0, float.fromhex("0x1.364c207753cd6p-1")).hex())
 `).trim().split("\n");
-  const want = [-1.1719062600725885e307, -1.2339364769760322e306, -6.942844856222163e307, -7.620213508086309e307, -6.129721645455282e307];
-  const got: number[] = JSON.parse(out[0]);
-  got.forEach((g, i) => assert.ok(Math.abs(g - want[i]) <= 1e-13 * Math.abs(want[i]), `${g} vs ${want[i]}`));
-  assert.equal(out[1], "0x1.fb27da0bc0c5fp-2");
+  assert.deepEqual(JSON.parse(out[0]), []);
+  assert.equal(out[1], "inf nan inf -inf inf nan nan nan nan");
+  assert.equal(out[2], "0x1.fb27da0bc0c5fp-2");
+  assert.ok(Date.now() - t0 < 60000);
 });

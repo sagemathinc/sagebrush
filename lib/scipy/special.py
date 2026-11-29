@@ -763,13 +763,72 @@ def _binom(n, k):
 binom = _ufunc("binom", 2, _guard("binom", _binom))
 
 
+# (the exact integer-order product's size, in bits of its numerator, run where it is at most this: about 50 ms)
+_POCH_EXACT_BITS = 2 ** 22
+
+
+def _poch_exact(a, m):
+    """(a)_m for an integer m != 0, as the exact product of the double a's factors, rounded once (correctly
+    rounded); None where a factor is 0 (Cephes's steps decide those) or the product is past _POCH_EXACT_BITS"""
+    n, d = a.as_integer_ratio()
+    s = d.bit_length() - 1
+    k = int(abs(m))
+    if k * (max(n.bit_length(), 1) + s + k.bit_length() + 2) > _POCH_EXACT_BITS:
+        return None
+    # (a + i = (n + i 2^s) / 2^s: the numerators' product by halves, so its cost is a few products of its size)
+    fs = [n + i * d for i in range(k)] if m > 0 else [n - i * d for i in range(1, k + 1)]
+    if any(f == 0 for f in fs):
+        return None
+
+    def prod(lo, hi):
+        if hi - lo <= 8:
+            r = 1
+            for f in fs[lo:hi]:
+                r *= f
+            return r
+        mid = (lo + hi) // 2
+        return prod(lo, mid) * prod(mid, hi)
+
+    P = prod(0, k)
+    try:
+        return P / (1 << (s * k)) if m > 0 else (1 << (s * k)) / P
+    except OverflowError:
+        return _INF if P > 0 else -_INF
+
+
 def _poch(a, m):
-    # (Pochhammer's (a)_m = Gamma(a + m) / Gamma(a), by Cephes's (SciPy's) steps: m brought below 1 in magnitude by
-    # the recurrences (a)_m = (a + m - 1) (a)_(m-1) and (a)_m = (a)_(m+1) / (a + m), then the gamma ratio for what
-    # remains; so an integer m of any size is a finite product where one is, poch(-200, 101) about -8.45e218. The
-    # product is kept as a mantissa and a binary exponent, so it never overflows on the way to a finite value,
-    # poch(-0.01, 172) about -1.17e307 (SciPy's, unscaled, overflows there); it stops, as Cephes's does, at a zero,
-    # or once its exponent is past any double even after the at most two factors below 1 in magnitude still ahead)
+    # (an integer order: the exact product of the double a's factors, correctly rounded, where it is cheap
+    # (_poch_exact); past that, at a zero factor, or with an infinite a or m, Cephes's steps (_poch_cephes), as
+    # SciPy's. Any other order: Cephes's steps for a > 1e4 (its asymptotic series), else the gamma ratio
+    # exp(lgamma(a + m) - lgamma(a)) with the gamma functions' signs, as before)
+    if m == 0:
+        return 1.0
+    if _math.isinf(m) or _math.isinf(a) or m == _math.floor(m):
+        if _math.isfinite(a) and _math.isfinite(m) and abs(m) < 1e9:
+            v = _poch_exact(a, m)
+            if v is not None:
+                return v
+        return _poch_cephes(a, m)
+    if a > 1e4:
+        # (Cephes's steps and asymptotic series, where the gamma ratio of large arguments would cancel:
+        # poch(1e5, 0.5) and poch(1e5, 2.5) to SciPy's digits, not 2e-10 and 4e-10 off)
+        return _poch_cephes(a, m)
+    if _is_nonpos_int(a + m):
+        return _INF if not _is_nonpos_int(a) else _NAN
+    if _is_nonpos_int(a):
+        return 0.0
+    s1 = _math.copysign(1.0, _gamma_real(a + m)) if a + m < 0 else 1.0
+    s2 = _math.copysign(1.0, _gamma_real(a)) if a < 0 else 1.0
+    return s1 * s2 * _math.exp(_math.lgamma(a + m) - _math.lgamma(a))
+
+
+def _poch_cephes(a, m):
+    # (Pochhammer's (a)_m = Gamma(a + m) / Gamma(a) for an integer m, by Cephes's (SciPy's) steps: m brought to 0 by
+    # the recurrences (a)_m = (a + m - 1) (a)_(m-1) and (a)_m = (a)_(m+1) / (a + m); so an integer m of any size is a
+    # finite product where one is. The product is kept as a mantissa and a binary exponent, so it never overflows
+    # on the way to a finite value (SciPy's, unscaled, does); it stops, as Cephes's does, at a zero or a factor
+    # that isn't finite, or once its exponent is past any double even after the at most two factors below 1 in
+    # magnitude still ahead)
     r, e = 1.0, 0
     while m >= 1.0:
         if a + m == 1:
@@ -777,7 +836,7 @@ def _poch(a, m):
         m -= 1.0
         r, k = _math.frexp(r * (a + m))
         e += k
-        if r == 0 or abs(e) > 4400:
+        if r == 0 or not _math.isfinite(r) or abs(e) > 4400:
             break
     while m <= -1.0:
         if a + m == 0:
@@ -785,51 +844,87 @@ def _poch(a, m):
         r, k = _math.frexp(r / (a + m))
         e += k
         m += 1.0
-        if r == 0 or abs(e) > 4400:
+        if r == 0 or not _math.isfinite(r) or abs(e) > 4400:
             break
-    if r == 0 or m == 0:
+    if m == 0:
         return _scaled(r, e, 0.0)
+    if r != 0 and _math.isfinite(r) and abs(e) > 4400:
+        # (the product is past every double, as Cephes's overflowed or underflowed r: its signed inf or 0 times
+        # the rest's sign (nan where the rest is 0 against inf))
+        f = (0.0 if _nonpos(a + m) else _gamma_sign(a + m)) * (0.0 if _nonpos(a) else _gamma_sign(a))
+        if f == 0:
+            return _NAN if e > 0 else 0.0
+        return _math.copysign(_INF if e > 0 else 0.0, r * f)
+    # (from here Cephes's tail; a zero or non-finite r (a stop at a zero, or an infinite a or m) in its own IEEE
+    # arithmetic: poch(1, -inf) is -0 times inf, nan, as SciPy's)
+    plain = r == 0 or not _math.isfinite(r)
     if a > 1e4 and abs(m) <= 1:
-        ser = (1 + m * (m - 1) / (2 * a) + m * (m - 1) * (m - 2) * (3 * m - 1) / (24 * a * a)
-               + m * m * (m - 1) * (m - 1) * (m - 2) * (m - 3) / (48 * a * a * a))
-        try:
-            am = a ** m
-        except OverflowError:
-            am = None
-        return _scaled(r * ser, e, m * _math.log(a), am)
-    if _is_nonpos_int(a + m) and not _is_nonpos_int(a) and a + m != m:
+        ser = _poch_series(a, m)
+        if plain:
+            return r * _math.ldexp(1.0, e) * a ** m * ser if r == r else _NAN
+        return _scaled(r * ser, e, m * _math.log(a), _pow_or_none(a, m))
+    if _nonpos(a + m) and not _nonpos(a) and a + m != m:
         return _INF
-    if not _is_nonpos_int(a + m) and _is_nonpos_int(a):
+    if not _nonpos(a + m) and _nonpos(a):
         return 0.0
 
     # (Cephes's lgam (inf at a pole) and gammasgn (0 at a pole): a pole gives the IEEE inf or nan)
     def lg(x):
-        return _INF if _is_nonpos_int(x) else _math.lgamma(x)
+        return _INF if _nonpos(x) else _math.lgamma(x)
 
     def sg(x):
-        return 0.0 if _is_nonpos_int(x) else _gamma_sign(x)
+        return 0.0 if _nonpos(x) else _gamma_sign(x)
 
-    return _scaled(r * sg(a + m) * sg(a), e, lg(a + m) - lg(a))
+    d = lg(a + m) - lg(a)
+    if plain:
+        return r * (_NAN if d != d else _INF if d > 709.0 else _math.exp(d)) * sg(a + m) * sg(a)
+    return _scaled(r * sg(a + m) * sg(a), e, d)
+
+
+def _nonpos(x):
+    # (Cephes's is_nonpos_int: -inf is one, as floor(-inf) == -inf in C; nan is not)
+    return x <= 0 and (x == -_INF or x == _math.floor(x))
+
+
+def _poch_series(a, m):
+    # (Cephes's asymptotic (a)_m / a^m for a > 1e4 and |m| <= 1)
+    return (1 + m * (m - 1) / (2 * a) + m * (m - 1) * (m - 2) * (3 * m - 1) / (24 * a * a)
+            + m * m * (m - 1) * (m - 1) * (m - 2) * (m - 3) / (48 * a * a * a))
+
+
+def _pow_or_none(a, m):
+    try:
+        return a ** m
+    except OverflowError:
+        return None
+
+
+_LN2_HI = 6.93147180369123816490e-01  # (fdlibm's split of log 2: k _LN2_HI is exact for |k| < 2^20)
+_LN2_LO = 1.90821492927058770002e-10
+_MIN_NORMAL = 2.2250738585072014e-308
 
 
 def _scaled(r, e, d, plain=None):
     """r 2^e times exp(d) (or times plain, the same factor as a double), r a double, e an integer, d its
-    log-magnitude: Cephes's own product where it is finite, the same bits; otherwise exp(d)'s fraction times r,
-    then the power of 2, so an intermediate overflow can't make a finite value inf"""
+    log-magnitude: Cephes's own product where every part of it is a normal double, the same bits; otherwise
+    exp(d)'s fraction (d reduced by k log 2 in fdlibm's two parts) times r, then the power of 2, so neither an
+    overflow nor a subnormal factor on the way spoils a value the doubles hold"""
     if d != d:
         return _NAN
     try:
         R = _math.ldexp(r, e)
         f = plain if plain is not None else _math.exp(d)
         v = R * f
-        if _math.isfinite(v) and (v != 0 or r == 0 or f == 0):
+        if r == 0 or f == 0:
+            return v
+        if all(_math.isfinite(t) and abs(t) >= _MIN_NORMAL for t in (R, f, v)):
             return v
     except OverflowError:
         pass
     if d == _INF or d == -_INF:
         return r * _math.exp(d) if r == r else _NAN
-    k = _math.floor(d / _math.log(2.0))
-    v = r * _math.exp(d - k * _math.log(2.0))
+    k = int(_math.floor(d / _math.log(2.0)))
+    v = r * _math.exp((d - k * _LN2_HI) - k * _LN2_LO)
     try:
         return _math.ldexp(v, e + k)
     except OverflowError:
