@@ -10481,7 +10481,7 @@
     "route": "memguard"
    }
   },
-  "owner": "elementary number theory (@sagebrush-sage)",
+  "owner": "elementary number theory",
   "reason": "the memory guard of binomial's product loop: its estimated bytes against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
  "lib/sage_all.py :: _binom_admit :: limit = _capacity.heap_figure() // 4 #0": {
@@ -10491,7 +10491,7 @@
     "route": "memguard"
    }
   },
-  "owner": "elementary number theory (@sagebrush-sage)",
+  "owner": "elementary number theory",
   "reason": "the memory guard of binomial's product loop: its estimated bytes against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
  "lib/sage_all.py :: _binom_admit :: raise _memguard.memory_guard(\"binomial(%s, %d) (its product of %d factors)\" % (n, k, k), need, limit, \"one binomial coefficient\") #0": {
@@ -10501,7 +10501,7 @@
     "route": "memguard"
    }
   },
-  "owner": "elementary number theory (@sagebrush-sage)",
+  "owner": "elementary number theory",
   "reason": "the memory guard of binomial's product loop: its estimated bytes against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
  "lib/sage_all.py :: _cf_admit :: if n > _CF_MAX_INDEX: #0": {
