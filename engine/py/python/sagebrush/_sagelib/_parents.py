@@ -16,7 +16,7 @@ An operand of a family not yet on Parent keeps its own code: the model calls
 its `__radd__` (the compatibility hook, guarded against re-entry).
 
 Python numbers: an `int` is an element of ZZ (in pyjs ZZ's elements are
-ints: the design's exception X6); every other Python or NumPy scalar type is
+ints: X6, known wrong until M1b's Integer type); every other Python or NumPy scalar type is
 its own parent, as in Sage (`parent(1.5r)` is `<class 'float'>`), and the
 integer types (bool, NumPy's) coerce into ZZ.
 
@@ -162,7 +162,7 @@ def _numpy_kind(T):
 
 def parent_of(x):
     """The parent of x for the model: its parent() for an element, ZZ for an
-    int (X6: in pyjs an int is ZZ's element), its type for any other Python
+    int (X6: in pyjs an int is ZZ's element, known wrong until M1b), its type for any other Python
     object (float, complex, str, NumPy's scalars, ...), as Sage's parent()
     gives it.
 

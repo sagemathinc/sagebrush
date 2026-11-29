@@ -4,7 +4,8 @@
 # parent() of the Python and NumPy scalars.
 #
 # Left out, as known differences (design section 12.5 and the M1 pull request):
-#   - an int is ZZ's element in Sagebrush (X6): parent(int(2)), int + numpy, ZZ(2) + 'a' and ZZ's maps' value types;
+#   - an int is ZZ's element in Sagebrush (X6, known wrong until M1b's Integer type): parent(int(2)), int + numpy,
+#     ZZ(2) + 'a' and ZZ's maps' value types;
 #   - NumPy's own answers with a NumPy scalar on the left, or a NumPy bool or float on the right (numpy's scalars);
 #   - Python's text for **, //, % and & with a str (Sage's names its own classes);
 #   - (1, 2) * QQ(2), which CPython's slots refuse in Sage and Python's tuple takes here;
