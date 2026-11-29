@@ -83,8 +83,10 @@ function approvals() {
   return open.map((o) => `<div class="appr"><b>${esc(o.a.name)}</b>: ${md(o.title)}<div class="row"><button class="small primary" data-answer="${o.a.id}:${o.id}:1">Allow</button><button class="small" data-answer="${o.a.id}:${o.id}:0">Deny</button><a href="#" data-open="${o.a.id}">open chat</a></div></div>`).join("");
 }
 function messages(limit = 6) {
-  if (!B.messages.length) return `<div class="muted">No messages between agents yet.</div>`;
-  return B.messages.slice(0, limit).map((m) => `<div class="msgrow"><span class="muted">${clock(m.t)}</span> <b>${esc(m.from)}</b> → <b>${esc(m.to)}</b> <span class="via ${m.via}" title="${m.via === "local" ? "on the host's own message bus: no cloud round trip" : "across hosts, through the relay"}">${m.via === "local" ? "local" : "relay"}</span>: ${esc(m.text)}</div>`).join("");
+  // (between agents only: what a person sends an agent is in that agent's chat)
+  const between = B.messages.filter((m) => m.from !== "you");
+  if (!between.length) return `<div class="muted">No messages between agents yet.</div>`;
+  return between.slice(0, limit).map((m) => `<div class="msgrow"><span class="muted">${clock(m.t)}</span> <b>${esc(m.from)}</b> → <b>${esc(m.to)}</b> <span class="via ${m.via}" title="${m.via === "local" ? "on the host's own message bus: no cloud round trip" : "across hosts, through the relay"}">${m.via === "local" ? "local" : "relay"}</span>: ${esc(m.text)}</div>`).join("");
 }
 function fleet() {
   const shown = B.agents.filter((a) => state.showArchived || a.status !== "archived");
