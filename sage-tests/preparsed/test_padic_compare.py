@@ -1,5 +1,5 @@
 # Generated from ../test_padic_compare.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_5 = Integer(5); _sage_const_4 = Integer(4); _sage_const_2 = Integer(2); _sage_const_26 = Integer(26); _sage_const_7 = Integer(7); _sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_10 = Integer(10); _sage_const_19 = Integer(19); _sage_const_9 = Integer(9); _sage_const_6 = Integer(6); _sage_const_27 = Integer(27); _sage_const_12 = Integer(12); _sage_const_17 = Integer(17)# p-adic comparison at the common absolute precision (no digit beyond it
+_sage_const_5 = Integer(5); _sage_const_4 = Integer(4); _sage_const_2 = Integer(2); _sage_const_26 = Integer(26); _sage_const_7 = Integer(7); _sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_10 = Integer(10); _sage_const_19 = Integer(19); _sage_const_9 = Integer(9); _sage_const_6 = Integer(6); _sage_const_27 = Integer(27); _sage_const_12 = Integer(12); _sage_const_17 = Integer(17); _sage_const_13 = Integer(13)# p-adic comparison at the common absolute precision (no digit beyond it
 # counts), and 2-adic square tests decided from the digits known, against
 # Sage.
 
@@ -39,3 +39,13 @@ for prec in [_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_4 ]:
 T = Qp(_sage_const_2 , _sage_const_10 )
 print([sq(T(u).add_bigoh(k)) for u, k in [(_sage_const_3 , _sage_const_2 ), (_sage_const_7 , _sage_const_2 ), (_sage_const_1 , _sage_const_2 ), (_sage_const_5 , _sage_const_2 ), (_sage_const_12 , _sage_const_4 ), (_sage_const_12 , _sage_const_3 ), (_sage_const_3 , _sage_const_1 ), (-_sage_const_1 , _sage_const_2 ), (-_sage_const_5 , _sage_const_3 )]])
 print(sq(Zp(_sage_const_2 , _sage_const_2 )(-_sage_const_1 )), sq(Zp(_sage_const_2 , _sage_const_2 )(_sage_const_3 )), sq(Zp(_sage_const_2 , _sage_const_2 )(_sage_const_1 )), sq(Qp(_sage_const_3 , _sage_const_1 )(_sage_const_2 )), sq(Qp(_sage_const_3 , _sage_const_1 )(_sage_const_1 )))
+
+# a ring element against a field element of a lower cap: both converted
+# into the common parent first, which caps their precision
+for (p, ca, cb, x, y) in [(_sage_const_5 , _sage_const_7 , _sage_const_2 , _sage_const_1 , _sage_const_6 ), (_sage_const_2 , _sage_const_6 , _sage_const_3 , _sage_const_3 , _sage_const_7 ), (_sage_const_3 , _sage_const_5 , _sage_const_2 , _sage_const_4 , _sage_const_13 ), (_sage_const_5 , _sage_const_2 , _sage_const_7 , _sage_const_6 , _sage_const_1 )]:
+    a = Zp(p, ca)(x)
+    b = Qp(p, cb)(y)
+    print(p, ca, cb, x, y, (a < b, a <= b, a > b, a >= b), (b < a, b > a))
+    a = Qp(p, ca)(x)
+    b = Zp(p, cb)(y)
+    print(' field-ring', (a < b, a > b), (b < a, b > a))

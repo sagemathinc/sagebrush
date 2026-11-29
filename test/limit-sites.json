@@ -8752,6 +8752,31 @@
   "owner": "p-adic linear algebra",
   "row": "inv-9"
  },
+ "lib/_sage_padic.py :: _capped :: \"\"\"x with its relative precision at most cap, as a conversion into a #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
+ },
+ "lib/_sage_padic.py :: _capped :: def _capped(x, cap): #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
+ },
+ "lib/_sage_padic.py :: _capped :: if x.is_zero() or (x.r is not None and x.r <= cap): #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
+ },
+ "lib/_sage_padic.py :: _capped :: parent of precision cap gives (an exact zero stays exact).\"\"\" #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
+ },
+ "lib/_sage_padic.py :: _capped :: return _Padic(x.p, x.v, x.u % x.p ** cap, cap) #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
+ },
  "lib/_sage_padic.py :: _check_entries :: \"\"\"Each dimension and the number of entries at most the limit (a #0": {
   "class": "2+3",
   "owner": "p-adic linear algebra",
@@ -8776,6 +8801,16 @@
   "class": "2+3",
   "owner": "p-adic linear algebra",
   "row": "inv-9"
+ },
+ "lib/_sage_padic.py :: pAdicCappedRelativeElement._cmp :: cap = t[0]._prec #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
+ },
+ "lib/_sage_padic.py :: pAdicCappedRelativeElement._cmp :: return _capped(t[1], cap).cmp(_capped(t[2], cap)) #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
  },
  "lib/_sage_padic_lseries.py :: _kd_admit :: cap = total // 4 #0": {
   "class": "2",

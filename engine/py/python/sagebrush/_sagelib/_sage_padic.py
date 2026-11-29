@@ -557,6 +557,16 @@ def _int_exponent(n):
         raise TypeError("exponent must be an integer or rational, not %r" % (n,))
 
 
+def _capped(x, cap):
+    """x with its relative precision at most cap, as a conversion into a
+    parent of precision cap gives (an exact zero stays exact)."""
+    if x.r is None and x.is_zero():
+        return x
+    if x.is_zero() or (x.r is not None and x.r <= cap):
+        return x
+    return _Padic(x.p, x.v, x.u % x.p ** cap, cap)
+
+
 def _pushout(A, B):
     """The parent of a binary operation on elements of A and B (same p):
     a field if either is; between two rings or two fields the larger cap;
@@ -1084,11 +1094,14 @@ class pAdicCappedRelativeElement:
         return r if r is NotImplemented else not r
 
     def _cmp(self, b):
-        # (at the common absolute precision, as Sage compares, B25-F5)
+        # (at the common absolute precision, as Sage compares, B25-F5; each
+        # operand first converted into the common parent, which caps its
+        # relative precision: Zp(5, 7)(1) in Qp(5, 2) is 1 + O(5^2))
         t = self._coerce(b)
         if t is None:
             return None
-        return t[1].cmp(t[2])
+        cap = t[0]._prec
+        return _capped(t[1], cap).cmp(_capped(t[2], cap))
 
     def __lt__(self, b):
         c = self._cmp(b)

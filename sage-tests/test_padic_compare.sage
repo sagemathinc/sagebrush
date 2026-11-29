@@ -38,3 +38,13 @@ for prec in [1, 2, 3, 4]:
 T = Qp(2, 10)
 print([sq(T(u).add_bigoh(k)) for u, k in [(3, 2), (7, 2), (1, 2), (5, 2), (12, 4), (12, 3), (3, 1), (-1, 2), (-5, 3)]])
 print(sq(Zp(2, 2)(-1)), sq(Zp(2, 2)(3)), sq(Zp(2, 2)(1)), sq(Qp(3, 1)(2)), sq(Qp(3, 1)(1)))
+
+# a ring element against a field element of a lower cap: both converted
+# into the common parent first, which caps their precision
+for (p, ca, cb, x, y) in [(5, 7, 2, 1, 6), (2, 6, 3, 3, 7), (3, 5, 2, 4, 13), (5, 2, 7, 6, 1)]:
+    a = Zp(p, ca)(x)
+    b = Qp(p, cb)(y)
+    print(p, ca, cb, x, y, (a < b, a <= b, a > b, a >= b), (b < a, b > a))
+    a = Qp(p, ca)(x)
+    b = Zp(p, cb)(y)
+    print(' field-ring', (a < b, a > b), (b < a, b > a))
