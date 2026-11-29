@@ -38,13 +38,14 @@ fn characters_stop_promptly_and_recover() {
     // 1009 is prime: one Galois orbit of characters per divisor of 1008
     let orbits = want.matches(r#""order":"#).count() as u64;
     assert_eq!(orbits, 30);
-    // the checks, exactly: each orbit's multiplicativity check asks the host
-    // once per row (30 x 1009), its character table and its first loop once
-    // (30 + 30), its conductor once per divisor tried (1 for the trivial
-    // character, 2 for the 29 others); the group's log table and the
-    // enumeration once (1 + 1).  At 1009 no loop reaches 1024 steps, so every
-    // check is a host poll
-    assert_eq!((total, coarse, polls), (30391, 30391, 30391));
+    // the checks, exactly: each orbit's character table and its check that
+    // the table is defined exactly on the units once (30 + 30), its
+    // conductor once per divisor tried (1 for the trivial character, 2 for
+    // the 29 others); the group's log table and the enumeration once (1 + 1).
+    // The group's characters are multiplicative by construction, so no
+    // pairwise check runs (it was 30 x 1009 more, EN11d S1).  At 1009 no
+    // loop reaches 1024 steps, so every check is a host poll
+    assert_eq!((total, coarse, polls), (121, 121, 121));
     assert!((gap as f64) < 50e6, "longest gap between checks {} ms", gap as f64 / 1e6);
 
     // a pre-armed Stop: the first check stops it
