@@ -51,6 +51,7 @@
   "rill-tests/mat/test_2.R",
   "rill-tests/mat/test_3.R",
   "rill-tests/distributions/test_1.R",
-  "rill-tests/distributions/test_2.R"
+  "rill-tests/distributions/test_2.R",
+  "rill-tests/distributions/test_3.R"
  ]
 }
