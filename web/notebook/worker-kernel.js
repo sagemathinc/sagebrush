@@ -31,8 +31,21 @@ function hashEnd(h) {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
-// (a display bundle with its keys in order)
-const canon = (o) => JSON.stringify(o, Object.keys(o ?? {}).sort());
+// (a display or interact bundle's canonical text: keys sorted at every depth, arrays in order, so every value in it counts.
+//  The output hash had passed the top-level keys to JSON.stringify as a replacer list, which applies at every depth: it
+//  dropped every nested key, so {"application/json": {"answer": 1}} and {..."answer": 2} hashed alike and a replay that
+//  printed something else wasn't seen to diverge)
+const sortedDeep = (v) => {
+  if (v && typeof v.toJSON === "function") v = v.toJSON();
+  return Array.isArray(v) ? v.map(sortedDeep)
+    : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedDeep(v[k])])) : v;
+};
+const canon = (o) => JSON.stringify(sortedDeep(o));
+/** The output hash's format: runs recorded with it say so (outv), so a replay knows which hash to compare. */
+export const OUT_HASH_VERSION = 2;
+// TODO(2026-11-29, one release): drop canonOld and outOld. They carry the old format's hash beside the new one, so the
+// runs journals recorded before OUT_HASH_VERSION 2 (no outv) still replay as they did.
+const canonOld = (o) => JSON.stringify(o, Object.keys(o ?? {}).sort());
 
 // input(): the answer to a worker's {input, buffer} (web/worker.ts's stdin),
 // given at most once: reply(text) writes the line, reply(null) end of input.
@@ -341,10 +354,10 @@ export class WorkerKernel {
       if (r) {
         if (m.start) r.t = Date.now(), r.t0 = performance.now();
         const at = m.target != null ? "@" + m.target : "";
-        if (m.stream) hashAdd(r.h, `${at}${m.stream}:${m.text}`);
-        if (m.display) hashAdd(r.h, `${at}display:${canon(m.display)}`);
-        if (m.interact) hashAdd(r.h, `${at}interact:${canon(m.interact)}`);
-        if (m.clear) hashAdd(r.h, `${at}clear`);
+        if (m.stream) { hashAdd(r.h, `${at}${m.stream}:${m.text}`); hashAdd(r.hOld, `${at}${m.stream}:${m.text}`); }
+        if (m.display) { hashAdd(r.h, `${at}display:${canon(m.display)}`); hashAdd(r.hOld, `${at}display:${canonOld(m.display)}`); }
+        if (m.interact) { hashAdd(r.h, `${at}interact:${canon(m.interact)}`); hashAdd(r.hOld, `${at}interact:${canonOld(m.interact)}`); }
+        if (m.clear) { hashAdd(r.h, `${at}clear`); hashAdd(r.hOld, `${at}clear`); }
       }
       if (m.start) p.start?.();
       // output of an @interact's function goes to that interact's area
@@ -443,14 +456,14 @@ export class WorkerKernel {
   // The journal (TimeTravel): "execute" as a run is asked for (the page
   // saves the document's version then), "run" when it is done.
   track(id, run) {
-    const r = { ...run, gen: this.generation, h: hashInit(), t: 0, t0: 0 };
+    const r = { ...run, gen: this.generation, h: hashInit(), hOld: hashInit(), t: 0, t0: 0 };
     this.runs.set(id, r);
     this.emit("execute", r);
   }
   finishRun(m, r) {
     this.runs.delete(m.id);
-    const rec = { ...r, ms: r.t0 ? performance.now() - r.t0 : m.ms, out: hashEnd(r.h) };
-    delete rec.h; delete rec.t0;
+    const rec = { ...r, ms: r.t0 ? performance.now() - r.t0 : m.ms, out: hashEnd(r.h), outv: OUT_HASH_VERSION, outOld: hashEnd(r.hOld) };
+    delete rec.h; delete rec.hOld; delete rec.t0;
     if (m.clock?.length) rec.clock = m.clock;
     if (m.overflow) rec.overflow = true;
     if (m.extra) rec.extra = m.extra;
