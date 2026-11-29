@@ -109,7 +109,7 @@
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
-   "sha256": "8d201146cee379845bd7e734f4a6b358461a093cac573cb1da37a6363887d441"
+   "sha256": "c864a38cd33c57ccc013461225136855a2c624cb6070cdc7effa922ebd093d15"
   },
   "rill-tests/fac/test_1.R#fac-3": {
    "class": "not-implemented",
@@ -194,7 +194,7 @@
   "rill-tests/list/test_1.R#list-4": {
    "class": "not-implemented",
    "reason": "str() and list replacement ($<-), later A3 PRs",
-   "sha256": "8d201146cee379845bd7e734f4a6b358461a093cac573cb1da37a6363887d441"
+   "sha256": "6cdff1ae6025988583d1b31613cbcc7405f5bc2c491873d2f1edb5edd7c6e2ef"
   },
   "rill-tests/parse/test_1.R#arg-empty-name": {
    "class": "not-implemented",
@@ -265,11 +265,6 @@
    "class": "not-implemented",
    "reason": "the builtin sqrt (A1.2b)",
    "sha256": "9d0173cdcf85f8e4f34089020e1cc02b67bdc586243100d73adcd79716c387cd"
-  },
-  "rill-tests/parse/test_1.R#prec-in": {
-   "class": "not-implemented",
-   "reason": "the builtin %in% (A1.2b)",
-   "sha256": "6d80d1684274831ba04a037154c08fe1854fe9f8877083ffc71c666e59a034ee"
   },
   "rill-tests/parse/test_2.R#tok-arg-name-backtick": {
    "class": "not-implemented",
@@ -470,6 +465,26 @@
    "class": "not-implemented",
    "reason": "complex numbers keep NA and NaN apart in each part, which Rill's complex elements don't yet (A1.6)",
    "sha256": "180525b53100d6c407a8e8438877e069881edd8ffb84c5e983992adc476f9444"
+  },
+  "rill-tests/vec/test_4.R#max-str-accent": {
+   "class": "not-implemented",
+   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
+  },
+  "rill-tests/vec/test_4.R#order-str-accents": {
+   "class": "not-implemented",
+   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
+  },
+  "rill-tests/vec/test_4.R#order-str-accents-case": {
+   "class": "not-implemented",
+   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
+  },
+  "rill-tests/vec/test_4.R#sort-str-accent": {
+   "class": "not-implemented",
+   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
   }
  }
 }
