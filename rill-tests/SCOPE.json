@@ -25,6 +25,9 @@
   "rill-tests/str/test_5.R",
   "rill-tests/str/test_6.R",
   "rill-tests/str/test_7.R",
+  "rill-tests/str/test_8.R",
+  "rill-tests/str/test_9.R",
+  "rill-tests/str/test_10.R",
   "rill-tests/na/test_1.R",
   "rill-tests/vec/test_2.R",
   "rill-tests/vec/test_3.R",
@@ -40,6 +43,9 @@
   "rill-tests/fac/test_5.R",
   "rill-tests/fac/test_6.R",
   "rill-tests/vec/test_4.R",
-  "rill-tests/vec/test_5.R"
+  "rill-tests/vec/test_5.R",
+  "rill-tests/vec/test_6.R",
+  "rill-tests/mat/test_2.R",
+  "rill-tests/mat/test_3.R"
  ]
 }
