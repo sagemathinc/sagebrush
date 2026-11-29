@@ -48,6 +48,8 @@ interface ModOpts {
   trapStart?: boolean;
   /** an invalid function body (a compile error). */
   invalid?: boolean;
+  /** a panic record (sb_panic_ptr, sb_panic_len: this text at 64). */
+  panic?: string;
 }
 
 /** A module with the engine's ABI: each call traps when its request starts
@@ -79,6 +81,8 @@ function module(o: ModOpts): Uint8Array {
     ["sb_set_memory_share", 6, []],
     ["sb_set_instance_total", 5, [...i32c(48), 0x20, 0, 0x39, 3, 0, ...i32c(56), 0x20, 1, 0x36, 2, 0, ...i32c(0)]],
   ];
+  const record = o.panic === undefined ? [] : [...Buffer.from(o.panic)];
+  if (o.panic !== undefined) funcs.push(["sb_panic_ptr", 3, i32c(64)], ["sb_panic_len", 3, i32c(record.length)]);
   if (o.trapStart) funcs.push(["start", 7, [0x00]]);
   const bytes = [
     0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
@@ -89,6 +93,7 @@ function module(o: ModOpts): Uint8Array {
     ...section(7, vec([[...name("memory"), 0x02, 0], ...funcs.filter(([n]) => n !== "start").map(([n], i) => [...name(n), 0x00, ...uleb(1 + i)])])),
     ...(o.trapStart ? section(8, uleb(funcs.length)) : []),
     ...section(10, vec(funcs.map(([, , b]) => { const body = [0, ...b, 0x0b]; return [...uleb(body.length), ...body]; }))),
+    ...(o.panic === undefined ? [] : section(11, vec([[0x00, ...i32c(64), 0x0b, ...uleb(record.length), ...record]]))),
   ];
   return new Uint8Array(bytes);
 }
@@ -125,6 +130,36 @@ const trap = {
   mpCall: () => assert.throws(() => E.mpCall(new Uint8Array([84]))),
 };
 
+test("each of the three paths reads a trapped instance's panic record before it retires it: an EnginePanic", () => {
+  const calls: Record<string, () => unknown> = { engineCall: () => E.engineCall("T"), symCall: () => E.symCall("T"), mpCall: () => E.mpCall(new Uint8Array([84])) };
+  const caught = (f: () => unknown): any => {
+    try {
+      f();
+    } catch (e) {
+      return e;
+    }
+    return null;
+  };
+  for (const [path, call] of Object.entries(calls)) {
+    for (const [record, want] of [
+      ["panicked at sym/src/series.rs:12:5:\nindex out of bounds: the len is 0\nbut the index is 3", "index out of bounds: the len is 0 but the index is 3 (at sym/src/series.rs:12:5)"],
+      ["a record in no known form", "a record in no known form"],
+      ["", null],
+    ]) {
+      fresh({ pages: 16, panic: record as string }, 4 * 1024 * MiB);
+      H.setRegister(() => {});
+      const err = caught(call);
+      // (no record: the trap as it is)
+      if (want === null) assert.ok(err instanceof WebAssembly.RuntimeError && !(err instanceof E.EnginePanic), `${path}: ${err}`);
+      else {
+        assert.ok(err instanceof E.EnginePanic, `${path}: ${err}`);
+        assert.equal(err.message, want, path);
+      }
+      assert.equal(H.state().liveId, 0, path);
+    }
+  }
+});
+
 test("each of the three paths retires a trapped instance through retire(), and the next call is an admitted creation", () => {
   for (const [path, run] of Object.entries(trap)) {
     fresh({ pages: 16 }, 4 * 1024 * MiB);
@@ -134,7 +169,7 @@ test("each of the three paths retires a trapped instance through retire(), and t
     run();
     const s = H.state();
     assert.equal(s.liveId, 0, path);
-    assert.deepEqual(s.roots, { E: false, frames: false, shareTo: false }, path);
+    assert.deepEqual(s.roots, { E: false, frames: false, clock: false, shareTo: false }, path);
     assert.deepEqual(s.pending.map((p: any) => [p.id, p.bytes, p.debt]), [[first, 16 * PAGE, false]], path);
     assert.equal(s.retired, 16 * PAGE, path);
     E.engineCall("x");
@@ -231,7 +266,7 @@ test("retirement drops every root (E, the frames view and the share cache): the 
     refused = e.constructor.name;
   }
   assert.equal(refused, "CreationRefused");
-  assert.deepEqual(H.state().roots, { E: false, frames: false, shareTo: false });
+  assert.deepEqual(H.state().roots, { E: false, frames: false, clock: false, shareTo: false });
   let collectedAll = false;
   for (let i = 0; i < 50 && !collectedAll; i++) {
     await new Promise((r) => setImmediate(r));
