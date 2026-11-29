@@ -172,8 +172,8 @@ def _length_arg(v, call):
         e = v.data[0]
         if v.type == "character":
             e = _parse_number(e)
-        if e is not None and e == e and not math.isinf(e) and e >= 0:
-            return int(e)
+        if e is not None and e == e and not math.isinf(e) and e > -1:
+            return int(e)  # (truncated toward zero: numeric(-0.5) is numeric(0), R 4.5.3)
     raise RError("invalid 'length' argument", call)
 
 

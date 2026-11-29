@@ -170,6 +170,8 @@ def _dbl_op(op, a, b):
             return 0.0 if b > 0 else math.inf  # (R 4.5.3: a zero base has no sign here, (-0)^1 being 0 and (-0)^-1 Inf)
         if a == -math.inf and b < 0:
             return 0.0  # ((-Inf)^-1 is 0, not -0)
+        if b == 2:
+            return a * a  # (R 4.5.3: x^2 is exactly x*x, 96.03^2 == 96.03*96.03; any other power is pow's)
         try:
             return math.pow(a, b)
         except OverflowError:

@@ -9,11 +9,14 @@ What R prints, observed:
   overflows, the same at half scale (seq(-1e308, 1e308, by = 1e308) is
   -1e308 0 1e308).  A span under 100 * 2^-52 of the larger end gives `from`;
   (to - from)/by past 2^31 - 1 is R's "'by' argument is much too small".
-  Integer when from, to and by are all integer or logical, else double.
+  Integer when from, to and by are all integer or logical, else double.  Equal ends give `from` itself
+  (its type and name) for any one step but NaN or NA (seq(TRUE, 1, by = 1) is TRUE, seq(1, 1, by = Inf)
+  is 1); equal zero ends give `to` itself whatever the step (seq(FALSE, 0L, by = NA) is 0L).
 - seq(..., length.out =): evenly spaced, from + i*by, the last element `to`
-  itself when both ends are given.  With both ends, one or two elements are
-  the ends themselves and equal ends give length.out copies, each of the
-  higher of the ends' types (seq(TRUE, FALSE, length.out = 2) is logical).
+  itself when both ends are given, and the first `from` itself (a -0 kept).
+  With both ends, one or two elements are the ends themselves, in the higher
+  of the ends' types (seq(TRUE, FALSE, length.out = 2) is logical); equal
+  ends and more give length.out copies of `from`, in from's type.
   Integer when the ends given and by are integer or logical, and the values
   fit: with no by, length.out must be integer too, and with both ends the
   step a whole number; else double.  seq(length.out = n) is 1:n.
@@ -26,7 +29,10 @@ What R prints, observed:
   count or one per element; a zero-length x filled with NA to length.out;
   NULL stays NULL.  An NA or empty each is 1, an NA length.out is ignored,
   and only their first elements are used (with R's warning).  A zero-length
-  x ignores times; each = 0 to a positive length.out is an error.
+  x ignores times; each = 0 to a positive length.out is an error.  Counts are
+  truncated toward zero first, so -0.5 is 0 and only -1 or less is invalid.
+- rep, rep_len and rev of a factor keep its levels and class (and names);
+  other attributes are dropped.
 
 Memory (design §8.5): each reserves its result (and its names) before
 building anything; rep computes its length from the counts first and reads
@@ -37,6 +43,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
+from .factors import is_factor
 from .values import NULL, Lang, RVector, sym
 
 BY_FUZZ = 1e-10
@@ -161,10 +168,20 @@ def _seq_by(from_, to, by, call):
     mc = _method_call(call, "seq.default")
     a = 1.0 if from_ is None else _scalar(from_, "from", mc)
     b = 1.0 if to is None else _scalar(to, "to", mc)
+    if a == b:
+        # (equal ends, R 4.5.3: zero ends give `to` itself, its type, sign and name, whatever by is, even NA or of
+        # length 2: seq(FALSE, 0L, by = NA) is 0L, seq(-0, 0, by = 1) +0, seq(0, -0, by = 1) -0; other equal ends
+        # give `from` itself for any one by but NaN or NA: seq(TRUE, 1, by = Inf) is TRUE, seq(c(a = 1), 1, by = 1)
+        # keeps "a")
+        if a == 0:
+            return _end(to)
+        if isinstance(by, RVector) and by.type in ORDER and len(by.data) == 1:
+            e = by.data[0]
+            if e is None or e != e:
+                raise _seq_error("invalid '(to - from)/by'", call)
+            return _end(from_) if from_ is not None else _one("double", a)
     s = _scalar(by, "by", mc)
     as_int = _int_like(from_) and _int_like(to) and _int_like(by)
-    if a == b:
-        return _one("integer" if as_int else "double", a)
     delta = b - a
     half = math.isinf(delta)
     if not half and abs(delta) < TINY_SPAN * max(abs(a), abs(b)):
@@ -198,7 +215,20 @@ def _seq_by(from_, to, by, call):
 
 def _one(rtype, a):
     with mem.reserve(1, rtype):
-        return RVector(rtype, [int(a) if rtype == "integer" else a])
+        return RVector(rtype, [_CONV[rtype](a)])
+
+
+_CONV = {"logical": bool, "integer": int, "double": float}
+
+
+def _end(v):
+    """A copy of a seq end (one element), with its name."""
+    nm = _names(v)
+    with mem.reserve(1, v.type, *([(1, "character")] if nm is not None else [])):
+        out = RVector(v.type, list(v.data))
+        if nm is not None:
+            out.attrs = {"names": RVector("character", list(nm.data))}
+        return out
 
 
 def _seq_length(from_, to, by, lo, n, call):
@@ -212,13 +242,16 @@ def _seq_length(from_, to, by, lo, n, call):
     lo_int = lo is None or _int_like(lo)
     if has_from and has_to:
         a, b = _scalar(from_, "from", mc), _scalar(to, "to", mc)
-        if n <= 2 or a == b:
-            # (the ends themselves, of the higher of their types: one or two elements, or n copies of equal
-            # ends; seq(TRUE, FALSE, length.out = 2) is logical, seq(1L, 5L, length.out = 2) integer)
+        if n <= 2:
+            # (the ends themselves, of the higher of their types; seq(TRUE, FALSE, length.out = 2) is logical,
+            # seq(1L, 5L, length.out = 2) integer, and seq(-0, 0, length.out = 2) is -0 then +0)
             rtype = max(from_.type, to.type, key=ORDER.index)
-            conv = bool if rtype == "logical" else int if rtype == "integer" else float
             with mem.reserve(n, rtype):
-                return RVector(rtype, [conv(a)] * n if a == b else [conv(a), conv(b)][:n])
+                return RVector(rtype, [_CONV[rtype](a), _CONV[rtype](b)][:n])
+        if a == b:
+            # (n copies of `from`, in from's type: seq(TRUE, 1L, length.out = 3) is TRUE TRUE TRUE, R 4.5.3)
+            with mem.reserve(n, from_.type):
+                return RVector(from_.type, [_CONV[from_.type](a)] * n)
         half = math.isinf(b - a)
         step = (b / 2 - a / 2) / (n - 1) if half else (b - a) / (n - 1)
         as_int = _int_like(from_) and _int_like(to) and lo_int and (half is False and step == int(step))
@@ -231,7 +264,8 @@ def _seq_length(from_, to, by, lo, n, call):
                 xs = [2 * (a / 2 + i * step) for i in range(n)]
             else:
                 xs = [a + i * step for i in range(n)]
-            xs[-1] = b
+            # (the ends themselves: seq(-0, 1, length.out = 3) starts at -0)
+            xs[0], xs[-1] = a, b
             return RVector("double", xs)
     s = 1.0 if not has_by else _scalar(by, "by", mc)
     # (with by given, its type and the end's decide; without it, length.out's too)
@@ -304,7 +338,7 @@ def _counts_ok(v, what, call):
         raise RError("invalid '%s' argument" % what, call)
     for e in v.data:
         e = _number(e)
-        if e is None or math.isinf(e) or e < 0:
+        if e is None or math.isinf(e) or e <= -1:
             raise RError("invalid '%s' argument" % what, call)
 
 
@@ -322,13 +356,36 @@ def _first_count(sess, v, what, call):
         return None
     if math.isinf(e):
         raise NotSupported("rep() with an infinite %s" % what)
-    if e < 0:
+    if e <= -1:
         raise RError("invalid '%s' argument" % what, call)
+    # (truncated toward zero, so -0.5 is 0: R 4.5.3's rep(1, times = -0.5) is numeric(0))
     return int(e)
 
 
 def _names(v):
     return v.attrs.get("names") if v.attrs else None
+
+
+def _keep_factor(out, x, names, after_names=("class", "levels")):
+    """out with x's names (when given), then, for a factor, its class and levels in R's order: rep and rep_len
+    keep them as names, class, levels; rev, as `[` does, names, levels, class (R 4.5.3).  Other attributes
+    are dropped."""
+    attrs = {}
+    if names is not None:
+        attrs["names"] = names
+    if is_factor(x):
+        for k in after_names:
+            attrs[k] = RVector("character", list(x.attrs[k].data))
+    if attrs:
+        out.attrs = attrs
+    return out
+
+
+def _factor_extra(x):
+    """The reservation for the copies of a factor's levels and class (none for any other x)."""
+    if not is_factor(x):
+        return []
+    return [(len(x.attrs["levels"].data) + len(x.attrs["class"].data), "character")]
 
 
 def rep(sess, call, args):
@@ -373,7 +430,7 @@ def rep(sess, call, args):
     else:
         n = m
     nm = _names(x)
-    extra = [(n, "character")] if nm is not None else []
+    extra = ([(n, "character")] if nm is not None else []) + _factor_extra(x)
     def positions():
         # (each result element's position in x, computed as it is read: no index list)
         if per is not None:
@@ -386,22 +443,27 @@ def rep(sess, call, args):
     with mem.reserve(n, x.type, *extra):
         if not m and n:
             # (a zero-length x to a positive length: NA, as x[1] is; names "")
-            out = RVector(x.type, [None] * n)
-            if nm is not None:
-                out.attrs = {"names": RVector("character", [""] * n)}
-            return out
+            return _keep_factor(RVector(x.type, [None] * n), x, RVector("character", [""] * n) if nm is not None else None)
         out = RVector(x.type, [x.data[i] for i in positions()])
-        if nm is not None:
-            out.attrs = {"names": RVector("character", [nm.data[i] for i in positions()])}
-        return out
+        return _keep_factor(out, x, RVector("character", [nm.data[i] for i in positions()]) if nm is not None else None)
 
 
 def rep_len(sess, call, args):
     x, lo = _arg(args, "x"), _arg(args, "length.out")
+    one = isinstance(lo, RVector) and len(lo.data) == 1 and lo.type in ORDER
+    e = _number(lo.data[0]) if one else None
+    if is_factor(x) and (e is None or math.isinf(e) or e <= -1):
+        # (a factor's rep_len is rep(x, length.out =), R 4.5.3: an NA, NaN or infinite length is ignored, giving x
+        # itself; rep's other cases, its warnings and errors under rep.default, aren't modelled yet)
+        if not one or (e is not None and not math.isinf(e)):
+            raise NotSupported("rep_len() of a factor with this length.out")
+        extra = [(len(v.data), "character") for v in x.attrs.values()]
+        with mem.reserve(len(x.data), x.type, *extra):
+            return RVector(x.type, list(x.data), {k: RVector("character", list(v.data)) for k, v in x.attrs.items()})
     n = None
     if isinstance(lo, RVector) and len(lo.data) == 1 and lo.type in ORDER:
         e = _number(lo.data[0])
-        if e is not None and not math.isinf(e) and e >= 0:
+        if e is not None and not math.isinf(e) and e > -1:
             n = int(e)
     elif isinstance(lo, RVector) and lo.type == "character":
         raise NotSupported("rep_len() with a character length.out")
@@ -414,9 +476,13 @@ def rep_len(sess, call, args):
     if not isinstance(x, RVector):
         raise NotSupported("rep_len() of this kind of value")
     m = len(x.data)
-    # (no names: rep_len drops them, R 4.5.3; a zero-length x gives NA)
-    with mem.reserve(n, x.type):
-        return RVector(x.type, [x.data[i % m] for i in range(n)] if m else [None] * n)
+    # (no names, R 4.5.3, except a factor's, which keeps its names, class and levels; a zero-length x gives NA)
+    nm = _names(x) if is_factor(x) else None
+    extra = ([(n, "character")] if nm is not None else []) + _factor_extra(x)
+    with mem.reserve(n, x.type, *extra):
+        out = RVector(x.type, [x.data[i % m] for i in range(n)] if m else [None] * n)
+        keep = None if nm is None else RVector("character", [nm.data[i % m] for i in range(n)] if m else [""] * n)
+        return _keep_factor(out, x, keep)
 
 
 def rev(sess, call, args):
@@ -426,9 +492,7 @@ def rev(sess, call, args):
     if not isinstance(x, RVector):
         raise NotSupported("rev() of this kind of value")
     nm = _names(x)
-    extra = [(len(x.data), "character")] if nm is not None else []
+    extra = ([(len(x.data), "character")] if nm is not None else []) + _factor_extra(x)
     with mem.reserve(len(x.data), x.type, *extra):
         out = RVector(x.type, x.data[::-1])
-        if nm is not None:
-            out.attrs = {"names": RVector("character", nm.data[::-1])}
-        return out
+        return _keep_factor(out, x, RVector("character", nm.data[::-1]) if nm is not None else None, ("levels", "class"))
