@@ -478,6 +478,26 @@ class RealNumber(float):
         """
         return self._as_mp().is_infinity()
 
+    def is_positive_infinity(self):
+        """Whether +infinity.
+
+        EXAMPLES::
+
+            sage: RR('+infinity').is_positive_infinity(), RR(1).is_positive_infinity()
+            (True, False)
+        """
+        return self._as_mp()._special == "+inf"
+
+    def is_negative_infinity(self):
+        """Whether -infinity.
+
+        EXAMPLES::
+
+            sage: RR('-infinity').is_negative_infinity(), RR(-1).is_negative_infinity()
+            (True, False)
+        """
+        return self._as_mp()._special == "-inf"
+
     def is_NaN(self):
         """Whether NaN.
 
@@ -552,10 +572,10 @@ class RealNumber(float):
         if base is None and float.__float__(self) == 0:
             # (log(+-0) is -infinity, as MPFR's)
             return RealNumber(-_INF)
-        if base is None and float.__float__(self) < 0:
+        if float.__float__(self) < 0:
             # (a negative number's is complex, as Sage's: RR(-1).log() is 3.14159265358979*I, log(-infinity)
             # +infinity + 3.14159265358979*I)
-            return self._as_mp().log()
+            return self._as_mp().log(base)
         return RealNumber(_m.log(self) if base is None else _m.log(self, base))
 
     def floor(self):

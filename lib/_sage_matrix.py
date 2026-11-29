@@ -4511,7 +4511,31 @@ class ComplexNumber(complex):
             _cc(0)
         if isinstance(o, _RR_BIG):
             return NotImplemented
+        # (a constant symbolic number compares in CC, as Sage coerces it: CC(0, 1) == I is True, not a relation)
+        if type(o).__name__ == "Expression" and not o.variables():
+            c = _cc_or_none(o)
+            if c is not None:
+                return complex.__eq__(self, c)
         return complex.__eq__(self, o)
+
+    def __abs__(self):
+        return self.abs()
+
+    def log(self):
+        """The principal logarithm, as Sage's: log(0) is -infinity.
+
+        EXAMPLES::
+
+            sage: CC(-2).log(), CC(1, 1).log(), CC(0).log()
+            (0.693147180559945 + 3.14159265358979*I, 0.346573590279973 + 0.785398163397448*I, -infinity)
+            sage: CC(0, 1) == I, abs(CC(3, 4))
+            (True, 5.00000000000000)
+        """
+        import cmath
+        z = complex(self)
+        if z == 0:
+            return ComplexNumber(complex(-float("inf"), 0))
+        return ComplexNumber(cmath.log(z))
 
     def __ne__(self, o):
         r = self.__eq__(o)

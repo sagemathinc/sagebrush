@@ -7257,6 +7257,8 @@
 "is_NaN":{"kind":"function","since":79,"params":[{"default":false,"kind":"pos","name":"self","since":79}]},
 "is_infinity":{"kind":"function","since":79,"params":[{"default":false,"kind":"pos","name":"self","since":79}]},
 "is_integer":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1}]},
+"is_negative_infinity":{"kind":"function","since":79,"params":[{"default":false,"kind":"pos","name":"self","since":79}]},
+"is_positive_infinity":{"kind":"function","since":79,"params":[{"default":false,"kind":"pos","name":"self","since":79}]},
 "is_zero":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1}]},
 "log":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1},{"default":true,"kind":"pos","name":"base","since":1}]},
 "log10":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1}]},

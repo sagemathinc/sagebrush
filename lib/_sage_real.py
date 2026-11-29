@@ -1713,6 +1713,9 @@ class RealNumberMP:
             (1, 786432, -18)
         """
         Z = _sa().Integer
+        if self._special:
+            # (an infinity or NaN: mantissa 0 at the least exponent, as Sage's)
+            return Z(-1 if self._special == "-inf" else 1), Z(0), Z(_EMIN)
         return Z(-1 if self._signbit() else 1), Z(abs(self._m)), Z(self._e)
 
     # ---- printing
@@ -2308,9 +2311,11 @@ class RealNumberMP:
         p = self._R._prec
         if self._special:
             return RealNumberMP(self._R, 0, 0, "nan" if self._special == "nan" else "+inf")
-        if not self._m:
+        e = self._normal()[1]
+        if not self._m or e < _EMIN - 1:
+            # (never below the smallest positive number, 2^(EMIN - 1), as MPFR's)
             return RealNumberMP(self._R, 1 << (p - 1), _EMIN - p)
-        return RealNumberMP(self._R, 1 << (p - 1), self._normal()[1] - p + 1)
+        return RealNumberMP(self._R, 1 << (p - 1), e - p + 1)
 
     def nextabove(self):
         """The next representable number above, as MPFR's: above a negative power of two the step halves
@@ -2368,7 +2373,7 @@ class RealNumberMP:
             # (in the complex field, rounded to nearest whatever this field's rounding: RealField(2, rnd='RNDU')(-3)'s
             # is 3/2*I, not 2*I; sqrt(-infinity) is +infinity*I, not -infinity)
             r = (-RealField_(R._prec)(self)).sqrt()
-            return ComplexNumberMP(ComplexField(R._prec), R(0), r)
+            return _complex_result(R._prec, R(0), r)
         if self._m == 0:
             return self
         m, e = self._m, self._e
@@ -2468,16 +2473,19 @@ class RealNumberMP:
             100.00000000000000000000000000
         """
         R = self._R
-        if self._special == "-inf" and base is None:
-            # (log(-infinity) is +infinity + pi*I, as Sage's, not NaN)
-            return ComplexNumberMP(ComplexField(R._prec), RealNumberMP(R, 0, 0, "+inf"), RealField_(R._prec).pi())
+        if self._special == "-inf":
+            # (log(-infinity) is +infinity + pi*I, as Sage's, not NaN; to a base, pi/log(base) as the angle)
+            H = RealField_(R._prec)
+            im = H.pi() if base is None else H(H.pi() / RealField_(R._prec + 20)(base).log())
+            return _complex_result(R._prec, RealNumberMP(R, 0, 0, "+inf"), im)
         if self._special:
             return self if self._special == "+inf" else self._nan()
         if self._m <= 0:
             if self._m == 0:
                 return RealNumberMP(R, 0, 0, "-inf")
-            # (this module's complex field: ComplexField(53) is CC, of doubles)
-            return ComplexField_(R._prec)(self).log() if base is None else ComplexField_(R._prec)(self).log() / R(base).log()
+            # (this module's complex field: ComplexField(53) is CC, of doubles; a 53-bit answer is then an element of CC)
+            z = ComplexField_(R._prec)(self).log() if base is None else ComplexField_(R._prec)(self).log() / R(base).log()
+            return _complex_result(R._prec, z._re, z._im)
         # log(1 + d) is about d: fixed point needs -log2|d| more bits for the
         # relative precision (log(1 + 2^-75) to 100 bits)
         E = self._e + self._m.bit_length()
@@ -3810,6 +3818,14 @@ def _bernoulli_list(n):
 # ------------------------------------------------------------------ complex numbers
 
 _CFIELDS = {}
+
+
+def _complex_result(prec, re, im):
+    """re + im*I in ComplexField(prec): for 53 bits an element of CC (of doubles), which CC's own numbers compare with
+    and add to; otherwise of this module's field."""
+    if prec == 53:
+        return _sa().CC(float(re), float(im))
+    return ComplexNumberMP(ComplexField(prec), re, im)
 
 
 def ComplexField(prec=53, names=None):

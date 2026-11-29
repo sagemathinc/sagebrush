@@ -7,7 +7,7 @@ def ex(y):
     return (s, m, e) if abs(e) > 1000 else y.exact_rational()
 def show(label, fn):
     try:
-        r = fn(); print(label, '|', r, *(['| real'] if hasattr(r, 'prec') else []))
+        r = fn(); print(label, '|', r)
     except Exception as e:
         print(label, '| ERR', type(e).__name__, str(e)[:80])
 for p in [2, 3, 10, 53]:
@@ -27,3 +27,32 @@ for p in [3, 53]:
     for v in ['-infinity', '+infinity', -1, -2, QQ(-1)/2, 0]:
         show(f"{p} {v} sqrt", lambda: RealField(p)(v).sqrt())
         show(f"{p} {v} log", lambda: RealField(p)(v).log())
+for p in [3, 10, 53, 100]:
+    mn = RealField(p)(0).nextabove()
+    show(f"{p} mn.ulp == mn", lambda: mn.ulp() == mn)
+    show(f"{p} (mn*2^5).ulp == mn", lambda: (mn*2^5).ulp() == mn)
+    show(f"{p} (mn*2^(p+3)).ulp", lambda: (mn*2^(p+3)).ulp() == mn*2^4)
+    show(f"{p} (-mn).ulp == mn", lambda: (-mn).ulp() == mn)
+    for rnd in ['RNDU', 'RNDD', 'RNDZ']:
+        m2 = RealField(p, rnd=rnd)(0).nextabove()
+        show(f"{p} {rnd} (m2*2^3).ulp sme", lambda: (m2*2^3).ulp().sign_mantissa_exponent())
+for v in ['+infinity', '-infinity', 'NaN']:
+    for p in [3, 53]:
+        show(f"{p} {v} sme", lambda: RealField(p)(v).sign_mantissa_exponent())
+show("RR(-8).log(2)", lambda: RR(-8).log(2))
+show("R100(-inf).log(2)", lambda: RealField(100)('-infinity').log(2))
+show("R3(-8).log(2)", lambda: RealField(3)(-8).log(2))
+show("RR inf ispos", lambda: (RR('+infinity').is_positive_infinity(), RR('-infinity').is_negative_infinity(), RR(1).is_positive_infinity()))
+show("RR(-1).sqrt()==CC(0,1)", lambda: RR(-1).sqrt() == CC(0, 1))
+show("RR(-1).sqrt()+CC(1,0)", lambda: RR(-1).sqrt() + CC(1, 0))
+show("RR(-1).sqrt()==I", lambda: RR(-1).sqrt() == I)
+show("abs(RR(-4).sqrt())", lambda: abs(RR(-4).sqrt()))
+show("RR(-2).log()==CC(-2).log()", lambda: RR(-2).log() == CC(-2).log())
+show("RR(-inf).sqrt()", lambda: RR('-infinity').sqrt())
+show("RR(-inf).log()", lambda: RR('-infinity').log())
+show("parent RR(-1).sqrt()", lambda: RR(-1).sqrt().parent())
+show("parent R53U(-1).sqrt()", lambda: RealField(53, rnd='RNDU')(-1).sqrt().parent())
+show("R53U(-3).sqrt()==CC(0,3).sqrt()", lambda: RealField(53, rnd='RNDU')(-3).sqrt())
+for z in [CC(0), CC(-2), CC(1,1), CC(-1,0), CC(0,-1)]:
+    r = z.log(); print(z, '|', r, '|', r.parent())
+print(CC(0,1) == I, CC(1,0) == 1, CC(2,0) == sqrt(4), CC(1.5) == x if False else '', abs(CC(3,4)), abs(CC(3,4)).parent())

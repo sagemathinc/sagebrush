@@ -22,15 +22,15 @@
 2 0 nextabove | (1, 2, -4611686018427387905)
 2 0 nextbelow | (-1, 2, -4611686018427387905)
 2 0 ulp | (1, 2, -4611686018427387905)
-2 +infinity nextabove | +infinity | real
+2 +infinity nextabove | +infinity
 2 +infinity nextbelow | (1, 3, 4611686018427387901)
-2 +infinity ulp | +infinity | real
+2 +infinity ulp | +infinity
 2 -infinity nextabove | (-1, 3, 4611686018427387901)
-2 -infinity nextbelow | -infinity | real
-2 -infinity ulp | +infinity | real
-2 NaN nextabove | NaN | real
-2 NaN nextbelow | NaN | real
-2 NaN ulp | NaN | real
+2 -infinity nextbelow | -infinity
+2 -infinity ulp | +infinity
+2 NaN nextabove | NaN
+2 NaN nextbelow | NaN
+2 NaN ulp | NaN
 2 -3/4 nextabove | -1/2
 2 -3/4 nextbelow | -1
 2 -3/4 ulp | 1/4
@@ -58,15 +58,15 @@
 3 0 nextabove | (1, 4, -4611686018427387906)
 3 0 nextbelow | (-1, 4, -4611686018427387906)
 3 0 ulp | (1, 4, -4611686018427387906)
-3 +infinity nextabove | +infinity | real
+3 +infinity nextabove | +infinity
 3 +infinity nextbelow | (1, 7, 4611686018427387900)
-3 +infinity ulp | +infinity | real
+3 +infinity ulp | +infinity
 3 -infinity nextabove | (-1, 7, 4611686018427387900)
-3 -infinity nextbelow | -infinity | real
-3 -infinity ulp | +infinity | real
-3 NaN nextabove | NaN | real
-3 NaN nextbelow | NaN | real
-3 NaN ulp | NaN | real
+3 -infinity nextbelow | -infinity
+3 -infinity ulp | +infinity
+3 NaN nextabove | NaN
+3 NaN nextbelow | NaN
+3 NaN ulp | NaN
 3 -3/4 nextabove | -5/8
 3 -3/4 nextbelow | -7/8
 3 -3/4 ulp | 1/8
@@ -94,15 +94,15 @@
 10 0 nextabove | (1, 512, -4611686018427387913)
 10 0 nextbelow | (-1, 512, -4611686018427387913)
 10 0 ulp | (1, 512, -4611686018427387913)
-10 +infinity nextabove | +infinity | real
+10 +infinity nextabove | +infinity
 10 +infinity nextbelow | (1, 1023, 4611686018427387893)
-10 +infinity ulp | +infinity | real
+10 +infinity ulp | +infinity
 10 -infinity nextabove | (-1, 1023, 4611686018427387893)
-10 -infinity nextbelow | -infinity | real
-10 -infinity ulp | +infinity | real
-10 NaN nextabove | NaN | real
-10 NaN nextbelow | NaN | real
-10 NaN ulp | NaN | real
+10 -infinity nextbelow | -infinity
+10 -infinity ulp | +infinity
+10 NaN nextabove | NaN
+10 NaN nextbelow | NaN
+10 NaN ulp | NaN
 10 -3/4 nextabove | -767/1024
 10 -3/4 nextbelow | -769/1024
 10 -3/4 ulp | 1/1024
@@ -130,15 +130,15 @@
 53 0 nextabove | (1, 4503599627370496, -4611686018427387956)
 53 0 nextbelow | (-1, 4503599627370496, -4611686018427387956)
 53 0 ulp | (1, 4503599627370496, -4611686018427387956)
-53 +infinity nextabove | +infinity | real
+53 +infinity nextabove | +infinity
 53 +infinity nextbelow | (1, 9007199254740991, 4611686018427387850)
-53 +infinity ulp | +infinity | real
+53 +infinity ulp | +infinity
 53 -infinity nextabove | (-1, 9007199254740991, 4611686018427387850)
-53 -infinity nextbelow | -infinity | real
-53 -infinity ulp | +infinity | real
-53 NaN nextabove | NaN | real
-53 NaN nextbelow | NaN | real
-53 NaN ulp | NaN | real
+53 -infinity nextbelow | -infinity
+53 -infinity ulp | +infinity
+53 NaN nextabove | NaN
+53 NaN nextbelow | NaN
+53 NaN ulp | NaN
 53 -3/4 nextabove | -6755399441055743/9007199254740992
 53 -3/4 nextbelow | -6755399441055745/9007199254740992
 53 -3/4 ulp | 1/9007199254740992
@@ -192,27 +192,81 @@ RNDZ 53 -3 sqrt | (0, 3900231685776981/2251799813685248, Complex Field with 53 b
 RNDZ 53 -2 sqrt | (0, 6369051672525773/4503599627370496, Complex Field with 53 bits of precision)
 RNDZ 53 -5 sqrt | (0, 629397181890197/281474976710656, Complex Field with 53 bits of precision)
 RNDZ 53 -1/3 sqrt | (0, 1300077228592327/2251799813685248, Complex Field with 53 bits of precision)
-3 -infinity sqrt | +infinity*I | real
-3 -infinity log | +infinity + 3.0*I | real
-3 +infinity sqrt | +infinity | real
-3 +infinity log | +infinity | real
-3 -1 sqrt | 1.0*I | real
-3 -1 log | 3.0*I | real
-3 -2 sqrt | 1.5*I | real
-3 -2 log | 0.75 + 3.0*I | real
-3 -1/2 sqrt | 0.75*I | real
-3 -1/2 log | -0.75 + 3.0*I | real
-3 0 sqrt | 0.00 | real
-3 0 log | -infinity | real
-53 -infinity sqrt | +infinity*I | real
-53 -infinity log | +infinity + 3.14159265358979*I | real
-53 +infinity sqrt | +infinity | real
-53 +infinity log | +infinity | real
-53 -1 sqrt | 1.00000000000000*I | real
-53 -1 log | 3.14159265358979*I | real
-53 -2 sqrt | 1.41421356237310*I | real
-53 -2 log | 0.693147180559945 + 3.14159265358979*I | real
-53 -1/2 sqrt | 0.707106781186548*I | real
-53 -1/2 log | -0.693147180559945 + 3.14159265358979*I | real
-53 0 sqrt | 0.000000000000000 | real
-53 0 log | -infinity | real
+3 -infinity sqrt | +infinity*I
+3 -infinity log | +infinity + 3.0*I
+3 +infinity sqrt | +infinity
+3 +infinity log | +infinity
+3 -1 sqrt | 1.0*I
+3 -1 log | 3.0*I
+3 -2 sqrt | 1.5*I
+3 -2 log | 0.75 + 3.0*I
+3 -1/2 sqrt | 0.75*I
+3 -1/2 log | -0.75 + 3.0*I
+3 0 sqrt | 0.00
+3 0 log | -infinity
+53 -infinity sqrt | +infinity*I
+53 -infinity log | +infinity + 3.14159265358979*I
+53 +infinity sqrt | +infinity
+53 +infinity log | +infinity
+53 -1 sqrt | 1.00000000000000*I
+53 -1 log | 3.14159265358979*I
+53 -2 sqrt | 1.41421356237310*I
+53 -2 log | 0.693147180559945 + 3.14159265358979*I
+53 -1/2 sqrt | 0.707106781186548*I
+53 -1/2 log | -0.693147180559945 + 3.14159265358979*I
+53 0 sqrt | 0.000000000000000
+53 0 log | -infinity
+3 mn.ulp == mn | True
+3 (mn*2^5).ulp == mn | False
+3 (mn*2^(p+3)).ulp | True
+3 (-mn).ulp == mn | True
+3 RNDU (m2*2^3).ulp sme | (1, 4, -4611686018427387905)
+3 RNDD (m2*2^3).ulp sme | (1, 4, -4611686018427387905)
+3 RNDZ (m2*2^3).ulp sme | (1, 4, -4611686018427387905)
+10 mn.ulp == mn | True
+10 (mn*2^5).ulp == mn | True
+10 (mn*2^(p+3)).ulp | True
+10 (-mn).ulp == mn | True
+10 RNDU (m2*2^3).ulp sme | (1, 512, -4611686018427387913)
+10 RNDD (m2*2^3).ulp sme | (1, 512, -4611686018427387913)
+10 RNDZ (m2*2^3).ulp sme | (1, 512, -4611686018427387913)
+53 mn.ulp == mn | True
+53 (mn*2^5).ulp == mn | True
+53 (mn*2^(p+3)).ulp | True
+53 (-mn).ulp == mn | True
+53 RNDU (m2*2^3).ulp sme | (1, 4503599627370496, -4611686018427387956)
+53 RNDD (m2*2^3).ulp sme | (1, 4503599627370496, -4611686018427387956)
+53 RNDZ (m2*2^3).ulp sme | (1, 4503599627370496, -4611686018427387956)
+100 mn.ulp == mn | True
+100 (mn*2^5).ulp == mn | True
+100 (mn*2^(p+3)).ulp | True
+100 (-mn).ulp == mn | True
+100 RNDU (m2*2^3).ulp sme | (1, 633825300114114700748351602688, -4611686018427388003)
+100 RNDD (m2*2^3).ulp sme | (1, 633825300114114700748351602688, -4611686018427388003)
+100 RNDZ (m2*2^3).ulp sme | (1, 633825300114114700748351602688, -4611686018427388003)
+3 +infinity sme | (1, 0, -4611686018427387903)
+53 +infinity sme | (1, 0, -4611686018427387903)
+3 -infinity sme | (-1, 0, -4611686018427387903)
+53 -infinity sme | (-1, 0, -4611686018427387903)
+3 NaN sme | (1, 0, -4611686018427387903)
+53 NaN sme | (1, 0, -4611686018427387903)
+RR(-8).log(2) | 3.00000000000000 + 4.53236014182719*I
+R100(-inf).log(2) | +infinity + 4.5323601418271938096276829457*I
+R3(-8).log(2) | 2.5 + 4.0*I
+RR inf ispos | (True, True, False)
+RR(-1).sqrt()==CC(0,1) | True
+RR(-1).sqrt()+CC(1,0) | 1.00000000000000 + 1.00000000000000*I
+RR(-1).sqrt()==I | True
+abs(RR(-4).sqrt()) | 2.00000000000000
+RR(-2).log()==CC(-2).log() | True
+RR(-inf).sqrt() | +infinity*I
+RR(-inf).log() | +infinity + 3.14159265358979*I
+parent RR(-1).sqrt() | Complex Field with 53 bits of precision
+parent R53U(-1).sqrt() | Complex Field with 53 bits of precision
+R53U(-3).sqrt()==CC(0,3).sqrt() | 1.73205080756888*I
+0.000000000000000 | -infinity | Complex Field with 53 bits of precision
+-2.00000000000000 | 0.693147180559945 + 3.14159265358979*I | Complex Field with 53 bits of precision
+1.00000000000000 + 1.00000000000000*I | 0.346573590279973 + 0.785398163397448*I | Complex Field with 53 bits of precision
+-1.00000000000000 | 3.14159265358979*I | Complex Field with 53 bits of precision
+-1.00000000000000*I | -1.57079632679490*I | Complex Field with 53 bits of precision
+True True True  5.00000000000000 Real Field with 53 bits of precision
