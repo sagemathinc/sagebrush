@@ -6,7 +6,7 @@
  "sizes": {
   "cli/lib.gen.js": 3648237,
   "cli/packages.gen.js": 278428,
-  "cli/pyjs.cjs": 29233157,
+  "cli/pyjs.cjs": 29234012,
   "engine/lib/core.pre": 1797229,
   "engine/lib/core.src": 415801,
   "engine/lib/magma-more.src": 146512,
@@ -70,7 +70,7 @@
   "engine/lib/pkg-scipy-io.pre": 61127,
   "engine/lib/pkg-scipy-io.src": 12835,
   "engine/lib/rill-more.src": 33368,
-  "engine/lib/rill.pre": 958459,
+  "engine/lib/rill.pre": 937475,
   "engine/lib/rill.src": 221832,
   "engine/lib/sage-more.src": 287233,
   "engine/lib/sage.pre": 12799608,
@@ -85,7 +85,7 @@
   "engine/sagebrush-notebook.js": 208067,
   "engine/sagebrush-raster.wasm": 808830,
   "engine/sagebrush-viewer3d.js": 88151,
-  "engine/sagebrush-worker.js": 1505481,
+  "engine/sagebrush-worker.js": 1796382,
   "registry/packages": 3
  }
 }
