@@ -258,8 +258,9 @@ def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
 
 def _print_named(strs, names, write, opts):
     """A named vector: rows of names over rows of values, every column the widest name or value, right-justified,
-    each followed by a space; as many columns as fit in `width`."""
-    shown = ["<NA>" if nm is None else nm for nm in names]
+    each followed by a space; as many columns as fit in `width`.  Names are escaped as print() escapes a string,
+    without quotes (R 4.5.3: a name "\n" prints as \n, a backslash as \\)."""
+    shown = ["<NA>" if nm is None else escape_string(nm, "") for nm in names]
     w = 0
     for s in strs:
         w = max(w, width(s))
@@ -278,7 +279,7 @@ BINARY_SPACED = {"+", "-", "*", "/", "<-", "<<-", "=", "==", "!=", "<", ">", "<=
 BINARY_TIGHT = {"^", ":", "$", "@", "::", ":::"}
 UNARY = {"-", "+", "!", "~"}
 RESERVED = {"if", "else", "repeat", "while", "function", "for", "next", "break", "TRUE", "FALSE",
-            "NULL", "Inf", "NaN", "NA", "NA_integer_", "NA_real_", "NA_character_", "in"}
+            "NULL", "Inf", "NaN", "NA", "NA_integer_", "NA_real_", "NA_character_", "NA_complex_", "in"}
 
 
 def syntactic(name):
@@ -326,16 +327,17 @@ def deparse_constant(v):
     if v.type == "complex":
         # (each part at 15 digits, R 4.5.3: 0+2i; parenthesized as an operator's operand, _operand)
         if x is None:
-            return "complex(real=NA, imaginary=0)"
+            return "NA_complex_"
         im = x.imag
         sign = "-" if im < 0 else "+"
         return deparse_number(x.real) + sign + deparse_number(abs(im)) + "i"
     return None
 
 
-def _operand(e):
-    """An operator's operand: a complex constant in parentheses, as R deparses 1 + (0+2i) and -(0+2i)."""
-    if isinstance(e, RVector) and e.type == "complex" and len(e.data) == 1 and e.data[0] is not None and not e.attrs:
+def _operand(e, tight=False):
+    """An operator's operand: a complex constant in parentheses, as R deparses 1 + (0+2i) and -(0+2i); NA_complex_
+    only as a unary or tight operator's operand (R 4.5.3: -(NA_complex_), (NA_complex_):1, NA_complex_ - 1)."""
+    if isinstance(e, RVector) and e.type == "complex" and len(e.data) == 1 and not e.attrs and (e.data[0] is not None or tight):
         return "(" + deparse_constant(e) + ")"
     return e
 
@@ -385,9 +387,9 @@ def _expand(e):
             if f in BINARY_SPACED or (f.startswith("%") and f.endswith("%") and len(f) > 1):
                 return [_operand(a), " %s " % f, BREAK, _operand(b)]
             if f in BINARY_TIGHT:
-                return [_operand(a), f, _operand(b)]
+                return [_operand(a, True), f, _operand(b, True)]
         if n == 1 and args[0][0] is None and f in UNARY:
-            return [f, _operand(args[0][1])]
+            return [f, _operand(args[0][1], True)]
         if f == "(" and n == 1:
             return ["(", args[0][1], ")"]
         if f in ("[", "[[") and n >= 1:

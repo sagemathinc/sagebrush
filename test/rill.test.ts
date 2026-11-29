@@ -379,6 +379,10 @@ cases = {
   "dnorm(z)": (50 + 50 + 1 + 1) * 64,
   "pnorm(x, y)": (50 + 50 + 50 + 1) * 64,
   "qexp(z)": (50 + 50 + 1) * 64,
+  # (the binomial and Poisson: the same reservation; their tails are summed as they are made, so hold nothing)
+  "pbinom(x, 60, 0.5)": (50 + 50 + 1 + 1) * 64,
+  "dpois(x, y)": (50 + 50 + 50) * 64,
+  "qpois(z / 51, y)": (50 + 50 + 50) * 64,
   # (a factor rate: R's NA of the factor's length, made inside the same reservation)
   "dexp(z, rate = ff)": (50 + 50 + 50) * 64,
   "diag(3)": 9 * 64,
