@@ -12,6 +12,7 @@
 // (web/notebook/journal.js).  One flight per notebook: a pull and a send of one notebook never overlap here.
 import { applyPage, acked, markSent, readCursor, readJournal, recordClaim, syncedKey, unsent } from "../notebook/journal-rows.js";
 import { IdbPatchStore, openHistoryDb, tellHistory, tellAcked } from "../notebook/stores.js";
+// @ts-expect-error patchflow 0.16.0 is an ES module whose index.d.ts re-exports "./client-id" without an extension, which nodenext resolution does not follow (the JS export is there)
 import { makeClientId } from "patchflow";
 import { chainStart, hex, fromHex, verifyChainPage, type ChainedBatch, type ChainState } from "../sync-protocol/doc-protocol";
 import { toB64, fromB64, LIMITS } from "../sync-protocol/protocol";
@@ -31,6 +32,12 @@ export type Stopped = { code: string; detail?: string; at: number };
 /** Transient refusals: nothing removed, sent again later (`readonly` at the next connection, not on a timer: the
  * account can't write until its plan or state changes, and the server says so unasked, without a req). */
 const TRANSIENT = new Set(["rate", "busy", "storage_full", "readonly", "unavailable"]);
+/** An end-to-end DocSync's frames: the only requests it sends (a claim, a sealed batch, a pull) and the only answers it
+ * reads. Anything else, presence above all (a relayed cursor or selection in the clear, which the service sees), is
+ * never sent, and an answer of any other kind is dropped, unread: an allowlist, so a frame added later stays out until
+ * it is sealed and listed here. */
+export const SEALED_SENDS: ReadonlySet<string> = new Set(["doc_claim", "batch", "pull"]);
+export const SEALED_ANSWERS: ReadonlySet<string> = new Set(["ack", "batches", "error"]);
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 /** How long a document request waits for its answer before it is taken as a transient `busy` (sent again later): a
@@ -66,9 +73,11 @@ export class DocSync {
   // (a request and its answer, or, if none comes in time (a lost answer on a live socket), a transient `busy`: the
   // flight never waits for good, and what it sent is sent again later (its rows stay until an ack))
   private ask(link: DocLink, req: number, m: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (this.sealed && !SEALED_SENDS.has(String(m.t))) return Promise.resolve({ t: "error", code: "invalid", detail: { message: "not a frame an end-to-end client sends" } });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<Record<string, unknown>>((r) => { timer = setTimeout(() => r({ t: "error", code: "busy", detail: { message: "no answer in time" } }), this.opts.askMs ?? DOC_ASK_MS); });
-    return Promise.race([link.ask(req, m), late]).finally(() => clearTimeout(timer));
+    const answer = this.sealed ? link.ask(req, m).then((a) => (SEALED_ANSWERS.has(String(a?.t)) ? a : { t: "error", code: "invalid", detail: { message: "not an answer an end-to-end client reads" } })) : link.ask(req, m);
+    return Promise.race([answer, late]).finally(() => clearTimeout(timer));
   }
 
   private async db(): Promise<IDBDatabase> {
@@ -277,7 +286,7 @@ export class DocSync {
       const from: ChainState = cursor ? { seq: cursor.after, recv: cursor.recv, chain: fromHex(cursor.chain) } : chainStart(link.owner, id, epoch);
       const page: ChainedBatch[] = items.map((b) => ({ seq: b.seq as number, recv: b.recv as number, epoch, author: String(b.author), writer: String(b.writer), envs: JSON.stringify(b.patches), body: fromB64(b.body, LIMITS.batchBytes), chain: String(b.chain) }));
       const v = verifyChainPage({ epoch }, from, page);
-      if (!v.ok) return this.stop(id, "chain", `${v.why} at seq ${v.at}`, conn);
+      if (v.ok === false) return this.stop(id, "chain", `${v.why} at seq ${v.at}`, conn);
       // (each patch: its envelope and its payload slice, the stored patch again; one that carries its own time or
       // parents is refused, as sync-server §5.2 says)
       const rows: { time: string; env: Record<string, unknown> }[] = [];

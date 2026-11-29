@@ -5,7 +5,7 @@
 //   - the E2E routes off (404, asked through the owner's own fetch and origin): a plain client, as before;
 //   - a chain and no device here (the real chunk path: sagebrush-e2e.js fetched, its DeviceKeys.load giving none): no
 //     client, and the reason shown, never plain;
-//   - as shipped, a chain and a device is no client either (file contents aren't sealed yet), and startSync refuses one;
+//   - as shipped, a chain and a device is a sealed client, with the device's keys and the whole kit;
 //   - this browser's E2E state for the account (a device record): the server answering 404 or an empty chain gets no
 //     client, never a plain one (a downgrade refused);
 //   - a refused chain (forked): no client, the reason, and no try again; an unreadable one: no client, tried again;
@@ -37,24 +37,12 @@ writeFileSync(entry, [
   `export { DocSync } from ${J(join(here, "doc-sync.ts"))};`,
 ].join("\n"));
 const js = execFileSync("bun", ["build", entry, "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
-// (the same page with file contents sealed (CONTENT_SEALED true), for the rows of a sealed start: the constant
-// rewritten in this test's own bundle only, by a build plugin; the product's stays false until the turn-on)
-const sealedBuild = join(dir, "sealed-build.mjs");
-writeFileSync(sealedBuild, `const r = await Bun.build({ entrypoints: [${J(entry)}], format: "esm", target: "browser", plugins: [{ name: "content-sealed", setup(b) {
-  b.onLoad({ filter: /sync-e2e\\.ts$/ }, async (a) => {
-    const t = await Bun.file(a.path).text(), was = "export const CONTENT_SEALED = false;";
-    if (!t.includes(was)) throw new Error("CONTENT_SEALED isn't as this test expects");
-    return { contents: t.replace(was, "export const CONTENT_SEALED = true;"), loader: "ts" };
-  });
-} }] });
-if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
-process.stdout.write(await r.outputs[0].text());
-`);
-const jsSealed = execFileSync("bun", [sealedBuild], { encoding: "utf8", maxBuffer: 64 << 20 });
+// (file contents are sealed as shipped (CONTENT_SEALED true): the sealed rows' page is the same bundle)
+const jsSealed = js;
 rmSync(dir, { recursive: true, force: true });
 // (the E2E chunk as the site serves it, here a fake whose DeviceKeys.load gives what the page set)
 const chunk = `export const DeviceKeys = { load: async () => window.chunkKeys ?? null };
-export const sealOps = () => {}, sopsItem = () => {}, envHashOf = () => {}, verifyRow = () => {}, PULL_START = 1;
+export const sealOps = () => {}, sopsItem = () => {}, envHashOf = () => {}, verifyRow = () => {}, PULL_START = 1, sealFile = () => {}, openFile = () => {}, sealedSize = () => 0;
 export class SealedHalt extends Error {}
 window.chunkLoads = (window.chunkLoads ?? 0) + 1;`;
 const ACCOUNT = "0e2e0e2e-0001-4e2e-8e2e-e2e2e2e2e201";
@@ -136,14 +124,13 @@ try {
       "a chain and no device in this browser (the chunk fetched, its load giving none): no client, never plain, and the reason shown; no try again", r);
   }
 
-  // ---- a chain and a device, as shipped (file contents not sealed yet): no client, the reason; the device loaded
+  // ---- a chain and a device, as shipped (file contents sealed): a sealed client, with the device's keys and the whole kit
   {
     await load();
     const r = await P.ev(`(async () => { chain = { status: 200, body: { entries: ["genesis"] } }; let loads = 0; window.chunkKeys = { account: "a", device: { id: "d", sign: async () => new Uint8Array(64) }, recoveryUnconfirmed: false, chain: async () => ({}), epochKeys: async () => null }; const s = await owned(); return { ...s, loads: window.chunkLoads ?? 0, other: asked.filter((u) => !u.endsWith("/api/share/me") && !u.endsWith("/api/sync/v1/e2e/chain?from=0")) }; })()`);
-    ok(!r.client && r.own.reason === S.CONTENTS_PENDING && r.waiting.length === 0 && r.loads === 1 && r.other.length === 0,
-      "a chain and this browser's device, as shipped: no client (it would send file contents as they are), the reason, no try again, nothing else asked", r);
-    const t = await P.ev(`(async () => { try { startSync(o.w, { e2e: { keys: window.chunkKeys, kit: {} } }); return "started"; } catch (e) { return String(e.message); } })()`);
-    ok(/isn't built yet/.test(t), "and startSync itself refuses an end-to-end client while file contents aren't sealed", t);
+    const kit = await P.ev(`Object.keys(o.client?.opts?.e2e?.kit ?? {}).sort()`);
+    ok(r.client && r.e2e?.keys !== undefined && r.loads === 1 && J(kit) === J(["PULL_START", "SealedHalt", "envHashOf", "openFile", "sealFile", "sealOps", "sealedSize", "sopsItem", "verifyRow"]),
+      "a chain and this browser's device, as shipped: a sealed client, its kit sealing file contents too: " + J({ client: r.client, kit }), r);
   }
 
   // ---- this browser's E2E state for the account (a device record, as genesis leaves it): the server now saying there's

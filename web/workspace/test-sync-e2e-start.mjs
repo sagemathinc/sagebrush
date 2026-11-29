@@ -33,7 +33,7 @@ const chunk = ({ keys = null, code = null, fail = false } = {}) => {
   c.load = async () => {
     c.loads++;
     if (fail) throw new Error("chunk");
-    const kit = { sealOps() {}, sopsItem() {}, envHashOf() {}, verifyRow() {}, PULL_START: 1, SealedHalt: class {} };
+    const kit = { sealOps() {}, sopsItem() {}, envHashOf() {}, verifyRow() {}, PULL_START: 1, SealedHalt: class {}, sealFile() {}, openFile() {}, sealedSize() {} };
     return { ...kit, DeviceKeys: { load: async () => { if (code) throw Object.assign(new Error(code), { code }); return keys; } } };
   };
   return c;
@@ -97,19 +97,21 @@ for (const [what, srv] of [["the E2E routes off (404)", server(404, {})], ["an e
   ok(unread.kind === "blocked" && unread.reason === S.UNREADABLE && unread.retry === true && ch.loads === 0, "this browser's E2E state unreadable, and a 404: no sync for now, tried again (never plain)", unread);
 }
 
-// ---- file contents not sealed yet (CONTENT_SEALED, as shipped): a chain and this browser's device is no sync, with the
-// reason, never a client that would send file contents as they are; the device still loaded, so its fork
-// marks apply
+// ---- file contents sealed (CONTENT_SEALED, as shipped since the turn-on): a chain and this browser's device is sealed
+// sync, with the kit that seals files too; and, were contents not sealed (the switch as it was), no sync, with the
+// reason, never a client that would send file contents as they are; the device loaded either way, so its fork marks apply
 {
-  ok(S.CONTENT_SEALED === false, "as shipped, the sync client doesn't seal file contents yet (CONTENT_SEALED false)");
+  ok(S.CONTENT_SEALED === true, "as shipped, the sync client seals file contents (CONTENT_SEALED true)");
+  const shipped = await S.e2eStart({ hash: H, get: server(200, entries).get, chunk: chunk({ keys: { account: "a", device: { id: "d" }, recoveryUnconfirmed: false } }).load, here: hereOf([H]) });
+  ok(shipped.kind === "sealed" && ["sealFile", "openFile", "sealedSize"].every((k) => shipped.e2e.kit[k] !== undefined), "as shipped, a chain and this browser's device: sealed sync, its kit sealing files too (sealFile, openFile, sealedSize)", shipped.kind === "sealed" ? Object.keys(shipped.e2e.kit) : shipped);
   let loaded = 0;
   const ch = chunk({ keys: { account: "a", device: { id: "d" }, recoveryUnconfirmed: false } });
   const load = ch.load;
   ch.load = async () => { const m = await load(); return { ...m, DeviceKeys: { load: async () => { loaded++; return m.DeviceKeys.load(); } } }; };
-  const r = await S.e2eStart({ hash: H, get: server(200, entries).get, chunk: ch.load, here: hereOf([H]) });
-  ok(r.kind === "blocked" && r.reason === S.CONTENTS_PENDING && r.retry === false && loaded === 1, "as shipped, a chain and this browser's device: no sync (the reason: encrypted file contents not yet), the device loaded and verified", { r, loaded });
-  const forked = await S.e2eStart({ hash: H, get: server(200, entries).get, chunk: chunk({ code: "chain_fork" }).load, here: hereOf([H]) });
-  ok(forked.kind === "blocked" && forked.reason === S.FORKED, "as shipped, a refused chain still says so (forked), not only that contents aren't sealed", forked);
+  const r = await S.e2eStart({ hash: H, get: server(200, entries).get, chunk: ch.load, here: hereOf([H]), contentSealed: false });
+  ok(r.kind === "blocked" && r.reason === S.CONTENTS_PENDING && r.retry === false && loaded === 1, "contents not sealed: a chain and this browser's device is no sync (the reason: encrypted file contents not yet), the device loaded and verified", { r, loaded });
+  const forked = await S.e2eStart({ hash: H, get: server(200, entries).get, chunk: chunk({ code: "chain_fork" }).load, here: hereOf([H]), contentSealed: false });
+  ok(forked.kind === "blocked" && forked.reason === S.FORKED, "contents not sealed: a refused chain still says so (forked), not only that contents aren't sealed", forked);
 }
 
 // ---- the account's E2E id, as the page derives it, is the server's (web/sync/e2e-chain.ts)
@@ -126,7 +128,7 @@ for (const [what, srv] of [["the E2E routes off (404)", server(404, {})], ["an e
   const keys = { account: "a", device: { id: "d" }, recoveryUnconfirmed: false };
   const r = await run(server(200, entries), chunk({ keys }));
   const kit = r.e2e?.kit ?? {};
-  ok(r.kind === "sealed" && r.e2e.keys === keys && ["sealOps", "sopsItem", "envHashOf", "verifyRow", "PULL_START", "SealedHalt"].every((k) => kit[k] !== undefined) && r.recoveryUnconfirmed === false,
+  ok(r.kind === "sealed" && r.e2e.keys === keys && ["sealOps", "sopsItem", "envHashOf", "verifyRow", "PULL_START", "SealedHalt", "sealFile", "openFile", "sealedSize"].every((k) => kit[k] !== undefined) && r.recoveryUnconfirmed === false,
     "a chain and this browser's device: sealed sync, with the device's keys and the whole sealing kit", Object.keys(kit));
   const u = await run(server(200, entries), chunk({ keys: { ...keys, recoveryUnconfirmed: true } }));
   ok(u.kind === "sealed" && u.recoveryUnconfirmed === true, "a device whose recovery code may never have been shown says so to the page");
