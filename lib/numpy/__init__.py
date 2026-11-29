@@ -205,7 +205,7 @@ def _binop(name, rev=False):
 
 def _unop(name):
     def f(self):
-        return getattr(_np, "u_" + name)(self)
+        return getattr(_np, "u_" + name)(self, True)
     return f
 
 
@@ -577,8 +577,10 @@ def can_cast(from_, to, casting="safe"):
         raise TypeError("can_cast() does not support Python ints, floats, and complex because the result used to "
                         "depend on the value.\nThis change was part of adopting NEP 50, we may explicitly allow them "
                         "again in the future.")
-    a = from_.dtype if isinstance(from_, (ndarray, generic)) else dtype(from_)
-    return _cast_rule(a, dtype(to), casting)
+    a, b = from_.dtype if isinstance(from_, (ndarray, generic)) else dtype(from_), dtype(to)
+    # (a byte order named in a string: 'no' refuses swapping it, NumPy's; the dtypes here are native)
+    swapped = [isinstance(d, str) and d[:1] in ">!" and t.itemsize > 1 for d, t in ((from_, a), (to, b))]
+    return _cast_rule(a, b, casting) and not (casting == "no" and swapped[0] != swapped[1])
 
 
 # ------------------------------------------------------------------ creation
@@ -865,6 +867,7 @@ class _UFuncTypeError(TypeError):
 
 
 _UFuncTypeError.__name__ = _UFuncTypeError.__qualname__ = "UFuncTypeError"
+_np.set_ufunc_error(_UFuncTypeError)
 
 
 def _out_cast(name, dt, out, casting):
@@ -1071,7 +1074,9 @@ class ufunc:
                 raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
             if not given:
                 return None, None
-            if _builtins.any(t is None for t in ins):
+            if op == "signbit" and ins[0] is not None and ins[0].kind != "f" or _builtins.any(t is None for t in ins):
+                if op == "signbit":
+                    raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
                 raise NotImplementedError("np.%s with a signature fixing only some of its inputs is not supported yet" % self.__name__)
             return ins[0], None
         if op == "absolute" and not given and o.kind == "f":
@@ -1128,6 +1133,8 @@ class ufunc:
                 args = args[:-1]
             else:
                 raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (self.__name__, self.nin, self.nin + 1, len(args)))
+        if isinstance(out, tuple) and len(out) == 1:
+            out = out[0]
         if out is None and where is True or "raise" not in (_err["divide"], _err["over"], _err["invalid"]):
             return self._call(args, out, dtype, where, casting, kw)
         # (under np.errstate's "raise", a call with out= or where= is checked after its result is stored, as NumPy's
@@ -1223,15 +1230,21 @@ class ufunc:
         NumPy's ufuncs give it. Under np.errstate's "raise", checked here when __call__ deferred it (check: the operands
         as they were), after the store"""
         full = r
+        def fp():
+            # (the lanes the loop computes: out's shape, where= unmasked)
+            _np._fp_check(self._op, check[0], check[1] if self.nin == 2 else None,
+                          full if out is None else broadcast_to(full, out.shape), None if where is True else where)
+        if check is not None and where is not False and out is not None and out.dtype != asarray(full).dtype:
+            # (a result cast into out is buffered: NumPy raises before writing it)
+            fp()
+            check = None
         if where is not True:
             r = _np.where3(where, r, out if out is not None else r)
         if out is not None:
-            if isinstance(out, tuple):
-                out = out[0]
             _store(out, r, self.__name__)
             r = out
         if check is not None and where is not False:
-            _np._fp_check(self._op, check[0], check[1] if self.nin == 2 else None, full, None if where is True else where)
+            fp()
         if out is not None:
             return out
         return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
@@ -1473,23 +1486,31 @@ class ufunc:
         for i in idx:
             if not 0 <= i < n:
                 raise IndexError("index %d out-of-bounds in %s.reduceat [0, %d)" % (i, self.__name__, n))
-        def part(i, j):
+        def seg(i, j):
             key = [slice(None)] * a.ndim
             key[ax] = slice(i, j)
-            return self.reduce(a[tuple(key)], axis=ax, dtype=dtype, keepdims=True)
-        if idx:
-            r = concatenate([part(i, idx[k + 1] if k + 1 < len(idx) and idx[k + 1] > i else i + 1 if k + 1 < len(idx) else n)
-                             for k, i in enumerate(idx)], axis=ax)
+            return a[tuple(key)]
+        if dtype is None:
+            # (the reduction's loop: add and multiply's promote small ints, as reduce's; another's is accumulate's)
+            try:
+                dtype = asarray(self.reduce(seg(0, 1 if n else 0), axis=ax)).dtype
+            except ValueError:
+                dtype = a.dtype
+            if self._op not in ("add", "multiply") and n:
+                dtype = self._acc_loop(a.dtype, a.dtype)
+        def red(i, j):
+            # (as NumPy's loop: a sum is the first element plus the pairwise sum of the rest; another reduction element
+            # after element, its accumulation's last)
+            if self._op == "add" and j - i > 1:
+                return add(seg(i, i + 1), sum(seg(i + 1, j), axis=ax, dtype=dtype, keepdims=True, initial=None), dtype=dtype)
+            return take(self.accumulate(seg(i, j), ax, dtype), [-1], axis=ax)
+        parts = [red(i, idx[k + 1] if k + 1 < len(idx) and idx[k + 1] > i else i + 1 if k + 1 < len(idx) else n) for k, i in enumerate(idx)]
+        if parts:
+            r = concatenate(parts, axis=ax)
         else:
-            # (no index, no slice: an empty result of the reduction's dtype)
             shape = list(a.shape)
             shape[ax] = 0
-            try:
-                dt = asarray(part(0, 1 if n else 0)).dtype
-            except ValueError:
-                # (an empty reduction without an identity: dtype's, or the operand's)
-                dt = a.dtype if dtype is None else self._loop(dtype)
-            r = zeros(shape, dt)
+            r = zeros(shape, dtype)
         if out is not None:
             if out.shape != r.shape:
                 if a.ndim != 1:
@@ -1608,7 +1629,7 @@ _BINARY = ["add", "subtract", "multiply", "true_divide", "floor_divide", "remain
            "maximum", "minimum", "fmax", "fmin", "arctan2", "hypot", "copysign", "logaddexp",
            "equal", "not_equal", "less", "less_equal", "greater", "greater_equal",
            "logical_and", "logical_or", "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor",
-           "left_shift", "right_shift"]
+           "left_shift", "right_shift", "gcd", "lcm"]
 _UNARY = ["negative", "positive", "absolute", "sign", "square", "sqrt", "cbrt", "exp", "exp2", "expm1",
           "log", "log2", "log10", "log1p", "sin", "cos", "tan", "arcsin", "arccos", "arctan", "sinh",
           "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "deg2rad", "rad2deg", "floor", "ceil",
@@ -1770,9 +1791,14 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
     # (NumPy's clip with one bound is maximum or minimum, and its warning and refusal name that ufunc)
     name = "clip" if a_min is not None and a_max is not None else "maximum" if a_min is not None else "minimum"
     # (out= takes the result's dtype only under the casting rule, as NumPy's clip ufunc's output; min and max don't warn)
-    _out_cast(name, asarray(r).dtype, out, casting)
-    if where is not True and out is not None:
-        r = _np.where3(where, r, out)
+    dt = asarray(r).dtype
+    for i, x in enumerate([x for x in (a, a_min, a_max) if x is not None]):
+        # (each input against the loop, under the casting rule, as the ufunc's; a Python scalar weak)
+        if not _is_weak(x) and not _cast_rule(asarray(x).dtype, dt, casting):
+            raise _UFuncTypeError("Cannot cast ufunc '%s' input %d from %r to %r with casting rule '%s'" % (name, i, asarray(x).dtype, dt, casting))
+    _out_cast(name, dt, out, casting)
+    if where is not True:
+        r = _np.where3(where, r, r if out is None else out)
     return _out(r, out, name)
 
 
@@ -1804,47 +1830,6 @@ def sinc(x):
     x = _floats(x)
     y = pi * where(x == 0, 1.0e-20, x)
     return sin(y) / y
-
-
-def _gcd_lcm(name, f, a, b):
-    """np.gcd or np.lcm (f, Python's, on each pair): an integer loop only, of the operands' promoted dtype (a Python int
-    weak); anything else NumPy's UFuncTypeError, naming the operands' DTypes, a Python scalar's its own"""
-    x, y = asarray(a), asarray(b)
-    kinds = (x.dtype.kind, y.dtype.kind)
-    if "U" in kinds:
-        raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%r, %r) -> None"
-                              % (name, x.dtype, y.dtype))
-    if _builtins.any(k not in "biuO" for k in kinds) or kinds == ("b", "b"):
-        def cls(v, arr):
-            if _is_weak(v):
-                return "<class 'numpy.dtypes._Py%sDType'>" % {"int": "Long", "float": "Float", "complex": "Complex"}[type(v).__name__]
-            return _dtype_class(arr.dtype)
-        raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s, %s) -> None"
-                              % (name, cls(a, x), cls(b, y)))
-    shape = broadcast_shapes(x.shape, y.shape)
-    dt = result_type(a if _is_weak(a) else x, b if _is_weak(b) else y)
-    # (a weak Python int must fit the loop's dtype, NumPy's OverflowError; a result past it wraps, as the loop's
-    # arithmetic does)
-    for v in (a, b):
-        if _is_weak(v) and dt.kind in "iu" and not iinfo(dt).min <= v <= iinfo(dt).max:
-            raise OverflowError("Python integer %d out of bounds for %s" % (v, dt.name))
-    av, bv = broadcast_to(x, shape).ravel().tolist(), broadcast_to(y, shape).ravel().tolist()
-    vals = [f(int(p), int(q)) for p, q in zip(av, bv)]
-    if dt.kind in "iu":
-        bits = dt.itemsize * 8
-        vals = [v % (1 << bits) for v in vals]
-        if dt.kind == "i":
-            vals = [v - (1 << bits) if v >= 1 << (bits - 1) else v for v in vals]
-    out = array(vals, dtype=dt)
-    return out.reshape(shape) if shape else out[0]
-
-
-def gcd(a, b):
-    return _gcd_lcm("gcd", _math.gcd, a, b)
-
-
-def lcm(a, b):
-    return _gcd_lcm("lcm", _math.lcm, a, b)
 
 
 # ------------------------------------------------------------------ reductions
@@ -3409,14 +3394,13 @@ def where(condition, x=None, y=None):
         top = 2 ** 63 if len(ints) == 2 else 2 ** 64
         if not _builtins.all(-2 ** 63 <= v < top for v in ints):
             raise OverflowError("Python int too large to convert to C long")
-        if other:
-            dt = result_type(x, y)
-            for v in ints:
-                if not iinfo(dt).min <= v <= iinfo(dt).max:
-                    raise OverflowError("Python integer %d out of bounds for %s" % (v, dt.name))
-                if dt.itemsize == 8 and not -2 ** 53 <= v <= 2 ** 53:
-                    # (an int64 or uint64 array holds doubles here: refused, never rounded)
-                    raise NotImplementedError("%s values beyond 2**53 are not supported yet" % dt.name)
+        dt = result_type(x, y) if other else _dtype_of("int64")
+        for v in ints:
+            if not iinfo(dt).min <= v <= iinfo(dt).max:
+                raise OverflowError("Python integer %d out of bounds for %s" % (v, dt.name))
+            if dt.itemsize == 8 and not -2 ** 53 <= v <= 2 ** 53:
+                # (an int64 or uint64 array holds doubles here: refused, never rounded)
+                raise NotImplementedError("%s values beyond 2**53 are not supported yet" % dt.name)
     return _np.where3(asarray(condition, bool_), x, y)
 
 

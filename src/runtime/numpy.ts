@@ -369,6 +369,20 @@ const bdiv = (a: bigint, b: bigint): bigint => {
   const q = a / b;
   return (a % b !== 0n) && ((a < 0n) !== (b < 0n)) ? q - 1n : q;
 };
+const babs = (a: bigint) => (a < 0n ? -a : a);
+function bgcd(a: bigint, b: bigint): bigint {
+  a = babs(a);
+  b = babs(b);
+  while (b) [a, b] = [b, a % b];
+  return a;
+}
+// (gcd and lcm of integers held in doubles: exact while they are safe integers, which wideExact checks for int64)
+function dgcd(a: number, b: number): number {
+  a = Math.abs(a);
+  b = Math.abs(b);
+  while (b) [a, b] = [b, a % b];
+  return a;
+}
 const BIG_OPS: Record<string, (a: bigint, b: bigint) => bigint> = {
   add: (a, b) => a + b,
   subtract: (a, b) => a - b,
@@ -378,6 +392,8 @@ const BIG_OPS: Record<string, (a: bigint, b: bigint) => bigint> = {
   remainder: (a, b) => (b === 0n ? 0n : a - bdiv(a, b) * b),
   bitwise_and: (a, b) => a & b,
   bitwise_or: (a, b) => a | b,
+  gcd: bgcd,
+  lcm: (a, b) => (a === 0n || b === 0n ? 0n : babs(a * b) / bgcd(a, b)),
   bitwise_xor: (a, b) => a ^ b,
   left_shift: (a, b) => (b < 0n || b >= 64n ? 0n : a << b),
   right_shift: (a, b) => (b < 0n || b >= 64n ? (a < 0n ? -1n : 0n) : a >> b),
@@ -710,6 +726,8 @@ function fpScalarOverflow(op: string, x: any, y: any): void {
   const e = op === "add" ? ea + eb : op === "subtract" ? ea - eb : ea * eb;
   const rg = RANGE[ct.name];
   const [lo, hi] = rg ? [BigInt(rg[0]), BigInt(rg[1])] : ct === D.int64 ? [I64MIN, I64MAX] : [0n, U64MAX];
+  // (a Python int outside the loop's type is the operation's OverflowError, not a floating-point error)
+  if ((!wa.dt && (ea < lo || ea > hi)) || (!wb.dt && (eb < lo || eb > hi))) return;
   if (e < lo || e > hi) raise(T.FloatingPointError, `overflow encountered in scalar ${op}`);
 }
 // (np.errstate's 'divide', 'over' and 'invalid' modes for the ufuncs, which lib/numpy's seterr keeps here: under
@@ -736,7 +754,17 @@ function fpCheck(op: string, ins: NDArray[], res: NDArray, mask: NDArray | null)
   const n = prod(shape), isFloat = res.dt.kind === "f";
   const intDiv = res.dt.isInt && (op === "floor_divide" || op === "remainder" || op === "reciprocal");
   if (!isFloat && !intDiv) return;
-  const rv = fpValues(res, shape), xs = ins.map((a) => fpValues(a, shape));
+  const rv = fpValues(res, shape), xs = ins.map((a) => fpValues(a, shape) as Float64Array);
+  if (res.dt === D.float32) {
+    // (the operands as the float32 loop reads them: 1e-50 is 0, a divisor; one past float32's range NumPy's
+    // "overflow encountered in cast", raised before the loop's)
+    for (const x of xs)
+      for (let k = 0; k < x.length; k++) {
+        const v = Math.fround(x[k]);
+        if (v !== x[k] && !Number.isFinite(v) && Number.isFinite(x[k]) && fpMode.over === "raise") raise(T.FloatingPointError, "overflow encountered in cast");
+        x[k] = v;
+      }
+  }
   const mv = mask ? fpValues(mask, shape, D.bool) : null;
   const x0 = xs[0], x1 = xs.length > 1 ? xs[1] : null;
   let divide = false, over = false, invalid = false;
@@ -1305,6 +1333,8 @@ export function tolist(a: NDArray): any {
 // NumPy's AxisError (numpy.exceptions, a ValueError and an IndexError), which the numpy
 // package hands over as it loads (set_axis_error); before that, an IndexError
 let axisError: any = null;
+// (numpy's UFuncTypeError, a TypeError, which the package hands over as it loads)
+let ufuncTypeError: any = null;
 function normAxis(ax: number, nd: number, prefix: string | null = null): number {
   const a = ax < 0 ? ax + nd : ax;
   if (a < 0 || a >= nd || !Number.isInteger(a)) {
@@ -1742,6 +1772,8 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   subtract: { f: (x, y) => x - y, c: (a, b, c, d) => [a - c, b - d], noBool: true },
   multiply: { f: (x, y) => x * y, c: (a, b, c, d) => [a * c - b * d, a * d + b * c] },
   true_divide: { f: (x, y) => x / y, out: "float", c: cdiv },
+  gcd: { f: dgcd },
+  lcm: { f: (x, y) => (x === 0 || y === 0 ? 0 : Math.abs(x * y) / dgcd(x, y)) },
   floor_divide: { f: (x, y) => fdivmod(x, y)[0], int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
   remainder: { f: (x, y) => fdivmod(x, y)[1], int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
   power: { f: glibcPow, c: cpow, int: ipow },
@@ -1990,6 +2022,15 @@ function binaryRaw(op: string, x: any, y: any, out: NDArray | null = null, tryOu
   const A = operand(x), B = operand(y);
   let ct = resultType(A, B); // type the computation runs in
   if (spec.noBool && ct.kind === "b") raise(T.TypeError, `numpy boolean ${op}, the \`-\` operator, is not supported, use the bitwise_xor, the \`^\` operator, or the logical_xor function instead.`);
+  if ((op === "gcd" || op === "lcm") && !ct.isInt) {
+    // (integer loops only: NumPy's refusal names each operand's DType, a Python scalar's its own)
+    const cls = (W: { arr: NDArray; weak: Weak | null }) => {
+      if (W.weak && W.weak.kind !== "b") return `<class 'numpy.dtypes._Py${{ i: "Long", f: "Float", c: "Complex" }[W.weak.kind as "i"]}DType'>`;
+      const d = W.arr.dt;
+      return `<class 'numpy.dtypes.${d.kind === "b" ? "Bool" : ({ i: "Int", u: "UInt", f: "Float", c: "Complex" } as any)[d.kind] + d.itemsize * 8}DType'>`;
+    };
+    raise(ufuncTypeError ?? T.TypeError, `ufunc '${op}' did not contain a loop with signature matching types (${cls(A)}, ${cls(B)}) -> None`);
+  }
   if (op.startsWith("bitwise") || op.endsWith("_shift")) {
     if (ct.kind === "f" || ct.kind === "c") raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
   }
@@ -5426,7 +5467,7 @@ newBuiltinModule("_numpy", (m) => {
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       if (f !== null) {
         const r = unary(f, a);
-        if (r.dt !== a.dt && !(promote(r.dt, a.dt) === a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${f}' output from dtype('${r.dt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+        if (r.dt !== a.dt && !(promote(r.dt, a.dt) === a.dt)) raise(ufuncTypeError ?? T.TypeError, `Cannot cast ufunc '${f}' output from dtype('${r.dt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
         assign(a, r);
         return a;
       }
@@ -5435,7 +5476,7 @@ newBuiltinModule("_numpy", (m) => {
       if ((o === a || !(o instanceof NDArray && o.data.buffer === a.data.buffer)) && binary(pick(a, o), a, o, a, true) !== undefined) return a;
       const r = binary(pick(a, o), a, o);
       const rt = r.dt;
-      if (rt !== a.dt && !(promote(rt, a.dt) === a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+      if (rt !== a.dt && !(promote(rt, a.dt) === a.dt)) raise(ufuncTypeError ?? T.TypeError, `Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
       assign(a, r);
       return a;
     });
@@ -5706,7 +5747,12 @@ newBuiltinModule("_numpy", (m) => {
   // operations
   // (a comparison ufunc of an object array: each pair by Python's operator, as the operators; any other refuses)
   for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
-  for (const op of Object.keys(UN)) fn("u_" + op, (x: any) => {
+  for (const op of Object.keys(UN)) fn("u_" + op, (x: any, scalarOp: any = false) => {
+    // (a NumPy scalar's -x or abs(x) at its signed type's minimum: NumPy's "overflow encountered in scalar negative")
+    if (scalarOp === true && fpMode.over === "raise" && (op === "negative" || op === "absolute")) {
+      const w = pyScalar(x);
+      if (w && w.dt && w.dt.kind === "i" && w.v === (RANGE[w.dt.name]?.[0] ?? -9223372036854775808)) raise(T.FloatingPointError, `overflow encountered in scalar ${op}`);
+    }
     const r = unary(op, x);
     return x instanceof NDArray ? r : r.ndim === 0 ? pyScalarOf(r.dt, r.data, 0) : r;
   });
@@ -5733,7 +5779,7 @@ newBuiltinModule("_numpy", (m) => {
       if (y instanceof StrArray) return STR_CMP[op] ? strCompareOut(STR_FLIP[op], y, x, true) : strRefuse();
       const wa = pyScalar(x), wb = pyScalar(y);
       const spec = BIN[op];
-      if (wa && wb && wa.kind !== "c" && wb.kind !== "c" && spec && !spec.noBool && !fpRaise) {
+      if (wa && wb && wa.kind !== "c" && wb.kind !== "c" && spec && !spec.noBool && !fpRaise && op !== "gcd" && op !== "lcm") {
         const A = { arr: { dt: wa.dt ?? scalarDtype(wa) } as NDArray, weak: wa.dt ? null : wa };
         const B = { arr: { dt: wb.dt ?? scalarDtype(wb) } as NDArray, weak: wb.dt ? null : wb };
         let ct = resultType(A, B);
@@ -6034,6 +6080,7 @@ newBuiltinModule("_numpy", (m) => {
   });
   // (lib/numpy's set_printoptions validates and passes every option)
   fn("set_axis_error", (cls: any) => ((axisError = cls), null));
+  fn("set_ufunc_error", (cls: any) => ((ufuncTypeError = cls), null));
   fn("set_printoptions", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => {
     printopts.precision = Number(precision);
     printopts.threshold = Number(threshold);

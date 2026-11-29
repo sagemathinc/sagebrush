@@ -205,7 +205,8 @@ for f in ["gcd", "lcm"]:
     for a, b in [("6.5", "2"), ("6", "2"), ("6.0", "4"), ("np.array([6.])", "2"), ("np.array([6])", "np.float32(2)"),
                  ("True", "2"), ("True", "False"), ("np.array([True])", "np.array([4])"), ("1j", "2"),
                  ("np.array([12],dtype='int8')", "8"), ("np.array([12],dtype='uint8')", "np.array([8],dtype='int8')"),
-                 ("[12, 18]", "[8, 12]"), ("np.int16(12)", "np.uint16(8)"), ("12", "-8"), ("np.array(['a'])", "2")]:
+                 ("[12, 18]", "[8, 12]"), ("np.int16(12)", "np.uint16(8)"), ("12", "-8"), ("np.uint64(12)", "np.int64(8)"),
+                 ("np.uint64(12)", "np.uint64(8)"), ("np.array([-12])", "np.array([8, 0])")]:
         show("%s(%s, %s)" % (f, a, b), lambda: getattr(np, f)(eval(a), eval(b)))
 
 print("== ufunc.reduceat")
@@ -269,3 +270,33 @@ with np.errstate(all="raise"):
               'np.uint8(3) - np.uint8(4)', 'np.int32(2**30) + np.int32(2**30)', 'np.int64(2**52) + np.int64(2**52)',
               'np.int8(100) + np.int16(100)', 'np.int8(1) + True']:
         show(s, lambda: eval(s))
+
+print("== second review follow-ups")
+show("where two ints 2**53", lambda: np.where(False, 1, 2 ** 53))
+a = np.array([1e20, 1, -1e20, 2, 3, 4, 5, 6], "float32")
+for s in ['np.add.reduceat(a, [0])', 'np.add.reduceat(a, [0, 2])', 'np.add.reduceat(a, [1, 0])', 'np.add.reduce(a)',
+          'np.divide.reduceat([2, 4], [1])', 'np.divide.reduceat([2., 4., 8.], [0])', 'np.signbit(np.add.reduceat([-0.], [0]))',
+          'np.signbit(np.add.reduceat([-0., -0.], [0]))', 'np.floor_divide.reduceat([True, True], [1])',
+          'np.multiply.reduceat(np.array([1e30, 1e30, 1e-30], "float32"), [0])', 'np.maximum.reduceat(np.array([1, 5, 2], "int8"), [0, 2])',
+          'np.gcd.reduceat(np.array([18, 24, 12], "int16"), [0, 2])', 'np.gcd.reduce(np.array([18, 24, 12], "int16"))',
+          'np.lcm.reduce([4, 6, 10])', 'np.gcd.accumulate([12, 18, 4])', 'np.gcd.outer([4, 6], [6, 9])', 'np.gcd(12, 18)',
+          'np.gcd(np.array([12, -18], "int8"), np.array([8, 12], "int8"), out=np.zeros(2, "int16"))',
+          'np.add(np.array([1]), 2, where=[True], out=(None,))', 'np.add(np.array([1]), 2, out=(None,))',
+          'np.clip([1], 0, 2, where=[[True], [True]])', 'np.clip(np.array([1], "int8"), np.int16(0), np.int16(2), casting="no")',
+          'np.clip(np.array([1], "int8"), 0, 2, casting="no")', 'np.clip(np.array([1], "int8"), np.int8(0), np.int8(2), casting="no")',
+          'np.clip(np.array([1], "int8"), np.int16(0), np.int16(2), casting="safe")', 'np.clip(np.array([1], "int8"), np.int16(0), None, casting="no")',
+          'np.signbit(np.int8(-2), signature="b->?")', 'np.signbit(np.float32(-2), signature="f->?")', 'np.isnan(np.int8(-2), signature="b->?")',
+          'np.can_cast(">i2", "<i2", casting="no")', 'np.can_cast(">i2", "<i2", casting="equiv")', 'np.can_cast(">f4", "<f4", casting="no")',
+          'np.can_cast(">c8", "<c8", casting="no")', 'np.can_cast(">i1", "<i1", casting="no")', 'np.can_cast("<i2", "=i2", casting="no")',
+          'np.can_cast(">i2", ">i2", casting="no")']:
+    show(s, lambda: eval(s))
+for m, s in [(dict(divide="raise"), 'np.divide(np.array([1.], "float32"), 1e-50)'), (dict(over="raise"), 'np.multiply(np.array([1.], "float32"), 1e50)'),
+             (dict(over="raise"), 'np.int8(1) + 128'), (dict(over="raise"), '-np.int8(-128)'), (dict(over="raise"), 'abs(np.int8(-128))'),
+             (dict(over="raise"), 'np.negative(np.int8(-128))'), (dict(over="raise"), '-np.int8(-127)'), (dict(over="raise"), 'abs(np.int64(-5))'),
+             (dict(divide="raise"), 'np.divide(1., 0., out=np.empty(0))'), (dict(divide="raise"), 'np.divide(np.array([1.]), 0., out=np.empty((0, 1)))')]:
+    with np.errstate(**m):
+        show("%r %s" % (m, s), lambda: eval(s))
+for m in [dict(divide="raise"), {}]:
+    mm = np.array([True, False])
+    with np.errstate(**m):
+        show("%r floor_divide into its mask" % (m,), lambda: np.floor_divide([1, 1], 0, out=mm, where=mm, casting="unsafe"), mm)
