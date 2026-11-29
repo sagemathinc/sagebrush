@@ -15,7 +15,7 @@
 //     part of the calling job; a remote reusable workflow, or a local action that isn't composite, fails; a local
 //     action's step is skipped only when its if: is a chain of && terms (nothing else: no ||, !, parentheses or
 //     functions) one of which is inputs.NAME == 'v' or != 'v' made false by the literal the caller passes (with:
-//     NAME, compared without case, as GitHub compares strings); an input the caller leaves to its default never is;
+//     NAME, compared without case, as GitHub compares strings, and ASCII only); an input the caller leaves to its default never is;
 //   - a run step's script (bash or sh) is read in a small grammar: simple commands (leading NAME=value assignments,
 //     words, single- and double-quoted literals, $NAME and ${NAME}, redirections to a word), one per line, joined by
 //     && || and |, and # comments.  Anything else fails: ; & ( ) { } and backquotes, $( ) and every other expansion,
@@ -316,6 +316,7 @@ const exactPip = (spec) => {
 // a local action's step that can't run: its if: is a chain of && terms, one of them inputs.NAME == 'v' (or != 'v')
 // false for the literal the caller passes as NAME.  GitHub compares strings without case; anything else in the
 // expression (||, !, parentheses, a function, another context) or an input left to its default keeps the step checked
+const NON_ASCII = /[^\x20-\x7e]/;
 export function skipped(cond, withs) {
   if (typeof cond !== "string") return false;
   let e = cond.trim();
@@ -325,10 +326,13 @@ export function skipped(cond, withs) {
   return e.split("&&").some((t) => {
     const m = t.trim().match(/^inputs\.([A-Za-z_][A-Za-z0-9_-]*)\s*(==|!=)\s*'([^']*)'$/);
     if (!m) return false;
+    // (ASCII only: GitHub folds case by upper-casing, as .NET's OrdinalIgnoreCase does, and outside ASCII that
+    // differs from JavaScript's lower-casing: U+017F upper-cases to S, and lower-cases to itself)
+    if (Object.keys(withs).some((k) => NON_ASCII.test(k))) return false;
     const keys = Object.keys(withs).filter((k) => k.toLowerCase() === m[1].toLowerCase());
     if (keys.length !== 1) return false;
     const v = withs[keys[0]];
-    if (typeof v !== "string" || v.includes("${{")) return false;
+    if (typeof v !== "string" || v.includes("${{") || NON_ASCII.test(v) || NON_ASCII.test(m[3])) return false;
     const same = v.toLowerCase() === m[3].toLowerCase();
     return m[2] === "==" ? !same : same;
   });
