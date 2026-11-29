@@ -3,7 +3,8 @@
 # next data, the limits a view until then), auto=None, auto=False and a bare set_xlim(); NaN and infinite limits
 # refused; plotted data without a finite point (-0.055 to 0.055, a view set before kept), lines, markers, bars,
 # histograms and error bars among them; shared axes and pyplot's xlim/ylim; axhline/axvline autoscaling their axis
-# only for a value outside its bounds; autoscale() of an axis without data (kept if set, else -0.055 to 0.055).
+# only for a value outside its bounds; autoscale() of an axis without data (kept if set, else -0.055 to 0.055); and
+# the cases of the review of this change, with the user warnings.
 # test/mpl-oracle.json records what CPython with matplotlib prints (test/mpl_oracle_gen.py), which
 # test/mpl-limits.test.ts compares Sagebrush's with.
 import warnings
@@ -141,3 +142,53 @@ run("empty autoscale tight", lambda ax: ax.autoscale(tight=True))
 run("set (10, 5) then autoscale", lambda ax: (ax.set_xlim(10, 5), ax.autoscale(axis="x")))
 run("set (1, 0) then autoscale", lambda ax: (ax.set_xlim(1, 0), ax.autoscale(axis="x")))
 run("empty autoscale then plot", lambda ax: (ax.autoscale(), ax.plot([2, 3], [2, 3])))
+
+
+# with the user warnings: data asking to autoscale without a finite value, scalex/scaley, inverting a held view, emit,
+# limits as any pair, an image's extent as a view with sticky edges, log bars, one-sided equal limits, reference lines
+# (infinite, NaN spans, invisible), and autoscale() on axes without data, tight
+def runw(label, f, n=1, **kw):
+    fig, axs = plt.subplots(1, n, **kw)
+    axs = [axs] if n == 1 else list(axs)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            f(*axs)
+            out = " ".join("%s %s" % (t(a.get_xlim()), t(a.get_ylim())) for a in axs)
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+    print(label, out, [str(x.message)[:50] for x in w if issubclass(x.category, UserWarning)])
+    plt.close(fig)
+runw("empty plot after auto view", lambda ax: (ax.plot([0, 10], [1, 6]), ax.set_xlim(2, 4, auto=True), ax.plot([], [])))
+runw("nan plot after auto view", lambda ax: (ax.plot([0, 10], [1, 6]), ax.set_xlim(2, 4, auto=True), ax.plot([nan], [1])))
+runw("axhline then empty plot", lambda ax: (ax.axhline(0.5), ax.plot([], [])))
+runw("scalex False", lambda ax: (ax.set_xlim(2, 4, auto=True), ax.plot([0, 10], [0, 1], scalex=False)))
+runw("scaley False", lambda ax: (ax.plot([0, 1], [0, 1]), ax.plot([0, 10], [0, 10], scaley=False)))
+runw("scalex False fresh", lambda ax: ax.plot([0, 10], [0, 1], scalex=False))
+runw("invert reversed auto view", lambda ax: (ax.set_xlim(4, 2, auto=True), ax.invert_xaxis()))
+runw("invert auto view", lambda ax: (ax.set_xlim(2, 4, auto=True), ax.invert_xaxis()))
+runw("emit False shared", lambda a, b: a.set_xlim(2, 4, emit=False), 2, sharex=True)
+runw("emit True shared", lambda a, b: a.set_xlim(2, 4), 2, sharex=True)
+runw("array pair", lambda ax: ax.set_xlim(np.array([2, 4])))
+runw("array pair nan", lambda ax: ax.set_xlim(np.array([nan, 4])))
+runw("range pair", lambda ax: ax.set_xlim(range(2, 4)))
+runw("generator pair", lambda ax: ax.set_xlim(v for v in (2, 4)))
+runw("y array pair", lambda ax: ax.set_ylim(np.array([1, 3])))
+runw("bare auto then empty plot", lambda ax: (ax.set_xlim(auto=True), ax.plot([], [])))
+runw("auto image then plot", lambda ax: (ax.set_xlim(20, 30, auto=True), ax.imshow([[0, 1], [1, 0]], extent=(1, 3, 0, 2)), ax.plot([0, 10], [0, 1])))
+runw("image then plot", lambda ax: (ax.imshow([[0, 1], [1, 0]], extent=(1, 3, 0, 2)), ax.plot([0, 10], [0, 1])))
+runw("image then plot inside", lambda ax: (ax.imshow([[0, 1], [1, 0]]), ax.plot([0, 1], [0, 1])))
+runw("plot then image", lambda ax: (ax.plot([0, 10], [0, 10]), ax.imshow([[0, 1], [1, 0]], extent=(1, 3, 0, 2))))
+runw("image then autoscale", lambda ax: (ax.imshow([[0, 1], [1, 0]], extent=(1, 3, 0, 2)), ax.autoscale()))
+runw("log bar inf", lambda ax: (ax.set_xscale("log"), ax.bar([2, 100], [1, inf])))
+runw("one-sided equal", lambda ax: ax.set_xlim(right=0))
+runw("one-sided equal left", lambda ax: ax.set_xlim(left=1))
+runw("axhline inf after inside", lambda ax: (ax.axhline(0.5), ax.axhline(inf)))
+runw("axvline inf", lambda ax: ax.axvline(inf))
+runw("axvline nan", lambda ax: ax.axvline(nan))
+runw("axhline nan span", lambda ax: ax.axhline(2, xmin=nan, xmax=nan))
+runw("axhline invisible", lambda ax: ax.axhline(2, visible=False))
+runw("plot invisible", lambda ax: ax.plot([0, 10], [0, 10], visible=False))
+runw("autoscale twice tight", lambda ax: (ax.autoscale(), ax.autoscale(tight=True)))
+runw("log autoscale tight", lambda ax: (ax.set_xscale("log"), ax.autoscale(tight=True)))
+runw("log autoscale", lambda ax: (ax.set_xscale("log"), ax.autoscale()))

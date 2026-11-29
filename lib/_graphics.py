@@ -1188,7 +1188,8 @@ class AxLine(Primitive):
         # (its value is in the data limits along its own axis only, as
         # matplotlib's: the other axis is the panel's)
         v = self.value
-        if not math.isfinite(v):
+        # (a value or span not finite: no data, as matplotlib's path of NaN or infinite points)
+        if not (math.isfinite(v) and all(math.isfinite(f) for f in self.span)):
             return None
         return (v, v, None, None) if self.vertical else (None, None, v, v)
 
@@ -1612,7 +1613,8 @@ class Panel:
     With autoscale 'matplotlib', log axes autoscale as matplotlib's unless
     log_autoscale is 'domain' (MATLAB's log-domain rule); log_warned, a set,
     holds the warnings matplotlib gives once ("x" for no positive values,
-    "x overflow"), until the data or the scale changes.
+    "x overflow"), until the data or the scale changes.  undrawn_prims:
+    primitives not drawn that count for the data range (invisible artists).
 
     Colors (CSS; each absent one is the page's text color, so the plot
     follows a light or dark theme): facecolor (the plot area's background),
@@ -1629,7 +1631,7 @@ class Panel:
     def data_bbox(self):
         """(xmin, xmax, ymin, ymax) of the primitives' data, None where none
         has any (an axhline has a y only), or None"""
-        boxes = [b for b in (p.bbox() for p in self.primitives) if b is not None]
+        boxes = [b for b in (p.bbox() for p in self._data_prims()) if b is not None]
         if not boxes:
             return None
 
@@ -1637,6 +1639,11 @@ class Panel:
             vals = [b[i] for b in boxes if b[i] is not None]
             return f(vals) if vals else None
         return (side(0, min), side(1, max), side(2, min), side(3, max))
+
+    def _data_prims(self):
+        # (the primitives drawn, and those not drawn that still count for the data limits: invisible artists, as
+        # matplotlib's data limits keep them; option undrawn_prims)
+        return list(self.primitives) + list(self.options.get("undrawn_prims") or ())
 
     def ranges(self, w, h):
         o = self.options
@@ -1651,9 +1658,11 @@ class Panel:
             xs, ys = [], []
             # (whether each axis has data at all, positive or not: matplotlib warns when none of it is positive)
             had = [False, False]
-            for p in self.primitives:
+            for p in self._data_prims():
                 if isinstance(p, Rects):
-                    pts = [(x + dx, y + dy) for x, y, w, h in p.rects for dx in (0, w) for dy in (0, h)]
+                    # (a rectangle with a corner not finite adds nothing, as matplotlib's path of it)
+                    pts = [(x + dx, y + dy) for x, y, w, h in p.rects
+                           if all(math.isfinite(v) for v in (x, y, x + w, y + h)) for dx in (0, w) for dy in (0, h)]
                 elif mlog and isinstance(p, (AxLine, Image)):
                     # (an image's extent and a reference line's value are data limits on a log axis too, each
                     # coordinate on its own, as matplotlib's)
@@ -1710,12 +1719,16 @@ class Panel:
         # (sticky values, as a bar's base: the margins stop there, as matplotlib's sticky edges)
         sx, sy = o.get("xsticky") or (), o.get("ysticky") or ()
         # (a line, markers, bars or patches without a finite point: matplotlib autoscales from nothing finite)
+        # (a reference line asked to autoscale its axis without a finite value: that axis too)
+        prims = self._data_prims()
         nonfinite = mpl and any(isinstance(p, (Line, Points, Rects, Polygon, Patches, Segments)) and p.bbox() is None
-                                for p in self.primitives)
+                                for p in prims)
+        nf = [nonfinite or (mpl and any(isinstance(p, AxLine) and p.vertical == (a == "x") and p.bbox() is None
+                                        and p.options.get("autoscale_request") for p in prims)) for a in ("x", "y")]
         if mx:
-            xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx, nonfinite)
+            xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx, nf[0])
         if my:
-            ylo, yhi = _mpl_autoscale(ylo, yhi, m_y, sy, nonfinite)
+            ylo, yhi = _mpl_autoscale(ylo, yhi, m_y, sy, nf[1])
         if mlog and xlog:
             xlo, xhi = _mpl_log_autoscale(xlo, xhi, m_x, sx, o.get("log_warned"), "x overflow")
             m_x = 0.0
