@@ -453,9 +453,9 @@ def rep_len(sess, call, args):
     one = isinstance(lo, RVector) and len(lo.data) == 1 and lo.type in ORDER
     e = _number(lo.data[0]) if one else None
     if is_factor(x) and (e is None or math.isinf(e) or e <= -1):
-        # (a factor's rep_len is rep(x, length.out =), R 4.5.3: an NA or NaN length is ignored, giving x itself;
-        # rep's other cases, its warnings and errors under rep.default, aren't modelled yet)
-        if not one or e is not None:
+        # (a factor's rep_len is rep(x, length.out =), R 4.5.3: an NA, NaN or infinite length is ignored, giving x
+        # itself; rep's other cases, its warnings and errors under rep.default, aren't modelled yet)
+        if not one or (e is not None and not math.isinf(e)):
             raise NotSupported("rep_len() of a factor with this length.out")
         extra = [(len(v.data), "character") for v in x.attrs.values()]
         with mem.reserve(len(x.data), x.type, *extra):

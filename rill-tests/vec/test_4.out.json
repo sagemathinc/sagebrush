@@ -155,6 +155,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] a b\nLevels: a b\n[1] a b\nLevels: a b\np \na \nLevels: a\n"
+  },
+  {
+   "id": "rep-len-factor-inf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\nLevels: a b\np \na \nLevels: a\n[1] b a\nLevels: b < a\n"
   }
  ],
  "file": "rill-tests/vec/test_4.R",

@@ -94,3 +94,5 @@ seq(1, 1, by = c(1, 2))
 seq(TRUE, 1L, by = numeric(0))
 #-- rep-len-factor-na
 rep_len(factor(c("a", "b")), NA); rep_len(factor(c("a", "b")), NaN); rep_len(factor(c(p = "a")), NA_integer_)
+#-- rep-len-factor-inf
+rep_len(factor(c("a", "b")), Inf); rep_len(factor(c(p = "a")), -Inf); rep_len(ordered(c("b", "a"), levels = c("b", "a")), Inf)
