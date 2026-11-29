@@ -28,7 +28,7 @@ core.useSchemas((n) => SCHEMAS[n]);
 // (store.ts's units, bundled as the Worker bundles them)
 const tmp = mkdtempSync(join(tmpdir(), "fleet-store-"));
 writeFileSync(join(tmp, "store.mjs"), execFileSync("bun", ["build", join(here, "store.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
-const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, LEASE_NONCE_KEEP_MS, LEASE_NONCE_SWEEP, issueLease, readDecision, bucket, peekBucket, grantedAgentCount, sourceOf } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
+const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, LEASE_NONCE_KEEP_MS, LEASE_NONCE_SWEEP, LEASE_NONCE_GUARD_MS, LEASE_ISSUE_DEADLINE_MS, issueLease, readDecision, bucket, peekBucket, grantedAgentCount, sourceOf } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
 rmSync(tmp, { recursive: true, force: true });
 const AUD = "https://dev.sagebrush.space";
 const SITE = "https://fleet.test";
@@ -67,10 +67,13 @@ const mf = new Miniflare(convertV4MiniflareOptions({
 const db = await mf.getD1Database("FLEET_DB");
 // (comments stripped first: a comment may hold a ";")
 for (const stmt of MIGRATION.replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
+// (and the lease nonces' floor, which the lease batch reads, #2539 SEC hold)
+for (const stmt of readFileSync(join(here, "migrations/0015_fleet_lease_nonce_floor.sql"), "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
 const exec = (sql, ...v) => db.prepare(sql).bind(...v).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const reset = async () => {
   for (const t of ["fleet_hosts", "fleet_agents", "fleet_chain_entries", "lease_pending", "lease_nonces", "lease_clock", "fleet_bucket_hits"]) await exec(`DELETE FROM ${t}`);
+  await exec("UPDATE lease_nonce_floor SET cut = 0");
   for (const [i, e] of entries.entries()) await exec("INSERT INTO fleet_chain_entries (fleet, seq, bytes) VALUES (?1, ?2, ?3)", fleet, i, e);
   for (const h of [hostA, hostB]) await exec("INSERT INTO fleet_hosts (host, fleet, sign_key, fingerprint, revoked) VALUES (?1, ?2, ?3, ?4, 0)", h, fleet, core.b64(hosts[h].H.raw), hosts[h].fingerprint);
   await exec("INSERT INTO fleet_agents (agent, fleet, host, entry_gen, revoked) VALUES (?1, ?2, ?3, 3, 0)", agent, fleet, hostA);
@@ -341,6 +344,55 @@ await reset();
   // (and through the handler: a resent request inside the window is a replay)
   const q = await request();
   ok((await hostAccepts(await send(q.bytes), q)) === "ok" && (await errorOf(await send(q.bytes))) === "replay", "F-16: through the endpoint, a resent request is refused as a replay");
+}
+
+// ---- F-17 (#2539 SEC hold): a copy of a decided request that reaches its batch after another decision swept the original
+// nonce row writes nothing and gets no lease: the floor (the newest sweep cut) refuses its reserve. Two ways there: a batch
+// queued in D1 (its `now` is old when it runs), and a request stalled past the issue deadline (refused before its batch)
+await reset();
+{
+  ok(LEASE_ISSUE_DEADLINE_MS === 60_000 && LEASE_NONCE_GUARD_MS === 2 * core.LEASE_SKEW_MS + LEASE_ISSUE_DEADLINE_MS, "F-17: the guard is 2 x the core's skew plus the issue deadline", { LEASE_NONCE_GUARD_MS });
+  ok(LEASE_NONCE_GUARD_MS < LEASE_NONCE_KEEP_MS, "F-17: the guard is inside the retention window, so a timely batch always passes the floor");
+  const MIN = 60_000, T = Date.now() + 30 * 24 * 60 * MIN; // (a clock of its own, well past every other row's)
+  const floor = async () => (await all("SELECT cut FROM lease_nonce_floor WHERE id = 1"))[0].cut;
+  const clockRow = async () => (await all("SELECT lease_id, expires_at FROM lease_clock WHERE agent = ?1 AND host = ?2", agent, hostA))[0] ?? null;
+  const at = (now, nonce, leaseId = core.newId()) => issueLease(db, { fleet, agent, host: hostA, host_key: hosts[hostA].fingerprint, gen: 3, nonce, request: core.b64(new Uint8Array(32).fill(2)), lease_id: leaseId, ttl_ms: TTL, now });
+  const N = core.b64(new Uint8Array(16).fill(61)), other = (i) => core.b64(new Uint8Array(16).fill(70 + i));
+  ok((await at(T, N)).ok === true, "F-17: the original request is granted at T");
+  ok(await floor() === T - LEASE_NONCE_KEEP_MS, "F-17: its sweep raised the floor to its cut", await floor());
+  // (a copy whose batch runs while the original row is still there: the replay)
+  ok((await at(T + 11 * MIN, N)).refused === "replay", "F-17: a copy at T + 11 min with the row still there: replay");
+  // (another decision at T + 21 min: its sweep takes the original row, and the floor rises to T + 1 min)
+  ok((await at(T + 21 * MIN, other(1))).ok === true, "F-17: another decision at T + 21 min");
+  ok((await all("SELECT COUNT(*) n FROM lease_nonces WHERE host = ?1 AND nonce = ?2", hostA, N))[0].n === 0 && await floor() === T + MIN, "F-17: its sweep took the original row; the floor is T + 1 min", await floor());
+  const before = await clockRow();
+  // (the D1-queued copy: sampled its now at T + 11 min, the latest a timely copy can, but its batch runs only now)
+  let threw = null;
+  try { await at(T + 11 * MIN, N); } catch (e) { threw = String(e?.message ?? e); }
+  ok(threw !== null && /not exactly one row/.test(threw), "F-17: the queued copy's batch writes no nonce, so the handler answers 503 unsigned", threw);
+  ok((await all("SELECT COUNT(*) n FROM lease_nonces WHERE host = ?1 AND nonce = ?2", hostA, N))[0].n === 0 && JSON.stringify(await clockRow()) === JSON.stringify(before), "F-17: nothing written: no nonce row, the grant clock unchanged");
+  // (the floor's edge: a batch whose now is exactly the guard above the floor is refused; one ms later it reserves)
+  const edge = T + MIN + LEASE_NONCE_GUARD_MS;
+  let edgeThrew = false;
+  try { await at(edge, other(2)); } catch { edgeThrew = true; }
+  ok(edgeThrew, "F-17: now - guard equal to the floor: refused (strict <)");
+  ok((await at(edge + 1, other(3))).ok === true, "F-17: one ms later: granted");
+  // (the floor never goes down: a granted decision whose own cut is below it leaves it where it is)
+  const f0 = await floor();
+  ok((await at(f0 + 15 * MIN, other(4))).ok === true && await floor() === f0, "F-17: a decision whose cut is below the floor is granted and leaves the floor", { f0, now: await floor() });
+}
+
+// ---- F-18 (#2539 SEC hold): the issue deadline through the endpoint: a request that took longer than the deadline from
+// its arrival to its batch is answered 503 unsigned, with nothing written; one within it is granted
+await reset();
+{
+  const sendWith = (bytes, headers) => dispatch(mf, SITE + "/api/fleet/v1/host/lease", { method: "POST", body: bytes, headers: { "cf-connecting-ip": "198.51.100.7", ...headers } });
+  const q = await request();
+  const r = await sendWith(q.bytes, { "x-test-issue-deadline": "50", "x-test-before-issue": "stall-200" });
+  ok(r.status === 503 && (await r.arrayBuffer()).byteLength === 0, "F-18: past the deadline: 503, unsigned", r.status);
+  ok((await rows()).nonces === 0 && (await rows()).clock.length === 0, "F-18: past the deadline: nothing written", await rows());
+  const q2 = await request();
+  ok((await hostAccepts(await sendWith(q2.bytes, { "x-test-issue-deadline": "5000" }), q2)) === "ok", "F-18: within the deadline: granted");
 }
 
 // ---- F-10: the rate buckets: exactly the limit in a window, across calls

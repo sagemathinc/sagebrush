@@ -21,7 +21,7 @@ const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 
 let failures = 0, count = 0;
 const ok = (c, what, detail) => { count++; if (!c) { failures++; console.log("FAIL", what, detail === undefined ? "" : JSON.stringify(detail).slice(0, 300)); } };
-const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql"];
+const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0015_fleet_lease_nonce_floor.sql"];
 const statements = MIGRATIONS.flatMap((m) => readFileSync(join(here, "migrations", m), "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean));
 
 const ID = "abcdefghijklmnopqrstuvwxy2", B43 = "A".repeat(42) + "w", B22 = "A".repeat(21) + "w";
@@ -55,6 +55,7 @@ const TABLES = {
       claim_account: { min: 1, max: 64, ascii: true }, fleet: "id" } },
   fleet_pairing_approvals: { row: { approval: ID, pairing: ID, account: "acct_1-x", at_ms: 0 }, text: { approval: "id", pairing: "id", account: { min: 1, max: 64, ascii: true } } },
   fleet_pairing_nonces: { row: { host: ID, nonce: B22, created_ms: 0 }, text: { host: "id", nonce: "b22" } },
+  lease_nonce_floor: { row: { id: 1, cut: 0 }, text: {} },
 };
 const VALID = { id: ID, b43: B43, b22: B22 };
 

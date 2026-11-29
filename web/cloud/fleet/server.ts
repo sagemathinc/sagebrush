@@ -10,7 +10,7 @@
 // The handler holds every rule; this file supplies its ctx: the Worker's clock, the body read with a cap and a
 // deadline, the scheme and the source address, the D1 store (store.ts) and the lease key. It logs nothing.
 import { fleetCore } from "../../workspace/fleet/install.ts";
-import { bucket, chainEntries, chainPage, grantRead, grantedAgentCount, hostGen, hostRow, issueLease, peekBucket, sourceOf, spendRequestNonce, type D1 } from "./store.ts";
+import { LEASE_ISSUE_DEADLINE_MS, bucket, chainEntries, chainPage, grantRead, grantedAgentCount, hostGen, hostRow, issueLease, peekBucket, sourceOf, spendRequestNonce, type D1 } from "./store.ts";
 import { handlePerson, type PersonDeps } from "./person.ts";
 import { handlePairing, type PairingHooks } from "./pairing.ts";
 import type { ShareEnv } from "../share/server.ts";
@@ -60,6 +60,8 @@ const bare = (status: number) => new Response(null, { status, headers: { "cache-
 export interface FleetHooks {
   /** runs after the handler's checks and its issue-time sample, immediately before the lease batch */
   beforeIssue?: (db: D1) => Promise<void>;
+  /** the issue deadline (test-entry.ts only: a short one, so a test can pass it without waiting a minute) */
+  issueDeadlineMs?: number;
   /** the pairing routes' seams (pairing.ts) */
   pairing?: PairingHooks;
 }
@@ -79,6 +81,9 @@ export async function handleFleet(req: Request, env: FleetEnv, hooks: FleetHooks
   if (url.pathname !== LEASE_ROUTE) return null;
   const db = env.FLEET_DB;
   if (!db || !env.FLEET_AUD || !env.LEASE_KEY_ID || !env.LEASE_KEY_SEED) return bare(503);
+  // (the request's arrival, before the handler checks its at_ms: the batch must sample its `now` within
+  // LEASE_ISSUE_DEADLINE_MS of it, which is what lets the nonce floor bound a stalled copy, #2539 SEC hold)
+  const arrived = Date.now();
   const core = fleetCore();
   const body = await readBody(req, core.LEASE_BODY_MAX, 10_000);
   if (body === null) return bare(408);
@@ -107,6 +112,9 @@ export async function handleFleet(req: Request, env: FleetEnv, hooks: FleetHooks
     leases: {
       issue: async (d: Parameters<typeof issueLease>[1]) => {
         if (hooks.beforeIssue) await hooks.beforeIssue(db);
+        // (a request that took longer than the deadline is refused: the handler answers 503, nothing signed; the later of
+        // the issue sample and the clock now, so time spent in the seam counts too)
+        if (!(Math.max(d.now, Date.now()) - arrived <= (hooks.issueDeadlineMs ?? LEASE_ISSUE_DEADLINE_MS))) throw new Error("the lease request passed its issue deadline");
         return issueLease(db, d);
       },
     },

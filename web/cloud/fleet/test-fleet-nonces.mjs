@@ -53,7 +53,7 @@ function d1Of(sqlite) {
 const stmtsOf = (src) => src.replace(/--[^\n]*/g, "").split(";").map((x) => x.trim()).filter(Boolean);
 function freshDb() {
   const sqlite = new DatabaseSync(":memory:");
-  for (const m of ["0001_fleet_leases.sql", "0014_fleet_lease_nonces_by_created.sql"])
+  for (const m of ["0001_fleet_leases.sql", "0014_fleet_lease_nonces_by_created.sql", "0015_fleet_lease_nonce_floor.sql"])
     for (const x of stmtsOf(readFileSync(join(here, "migrations", m), "utf8"))) sqlite.exec(x);
   return sqlite;
 }
