@@ -96,10 +96,15 @@ class DataFrame(object):
             raise _unsupported("DataFrame(..., copy=False) with an ndarray")
         want = resolve_dtype(dtype)
         if data is None:
+            # (an Index given as index= or columns= is the frame's own, as pandas keeps it; the columns are all
+            # missing, object unless a dtype is given)
             labels = [] if columns is None else list(ensure_index(columns).tolist())
-            idx = default_index(0) if index is None else ensure_index(index)
-            cols = [column_from([float("nan")] * len(idx) if len(idx) else [], want) for _ in labels]
-            self._pd_init(cols, Index(labels, tupleize_cols=False) if columns is not None else _empty_columns(), idx)
+            idx = default_index(0) if index is None else index if isinstance(index, Index) else ensure_index(index)
+            n = len(idx)
+            cols = [column_from([float("nan")] * n if n else [], want) if want else Column("object", [float("nan")] * n)
+                    for _ in labels]
+            self._pd_init(cols, columns if isinstance(columns, Index) else Index(labels, tupleize_cols=False)
+                          if columns is not None else _empty_columns(), idx)
             return
         if isinstance(data, DataFrame):
             if index is not None or columns is not None:
@@ -143,13 +148,13 @@ class DataFrame(object):
     def _pd_init_checked(self, cols, columns, index, n):
         m = len(cols)
         if columns is not None:
-            labels = ensure_index(columns)
+            labels = columns if isinstance(columns, Index) else ensure_index(columns)
             if len(labels) != m:
                 raise ValueError("Shape of passed values is %r, indices imply %r" % ((n, m), (n, len(labels))))
         else:
             labels = default_index(m)
         if index is not None:
-            idx = ensure_index(index)
+            idx = index if isinstance(index, Index) else ensure_index(index)
             if len(idx) != n:
                 raise ValueError("Shape of passed values is %r, indices imply %r" % ((n, m), (len(idx), m)))
         else:
@@ -166,7 +171,7 @@ class DataFrame(object):
         only_dicts = bool(dicts) and not series
         if dicts:
             series = series + [Series(v) for v in dicts]
-            vals = dict((k, Series(v) if isinstance(v, dict) else v) for k, v in vals.items())
+            vals = dict((k, Series(v) if isinstance(v, dict) and k in keys else v) for k, v in vals.items())
         if index is not None:
             idx = index if isinstance(index, Index) else ensure_index(index)
         elif only_dicts:
@@ -516,6 +521,9 @@ class DataFrame(object):
         if isinstance(key, slice):
             rows = X.getitem_slice_positions(self._pd_index, key)
             return self._pd_take_rows(rows)
+        if _is_2d_bool(key):
+            # (the row of each True coordinate, as pandas reads df[2-D mask])
+            return self._pd_take_rows(_mask_2d_positions(key, len(self)))
         if X.is_bool_key(key):
             return self._pd_take_rows(X.mask_positions(key, len(self), self._pd_index, frame_key=True))
         cols, scalar = self._pd_col_positions(key)
@@ -1218,6 +1226,9 @@ class DataFrame(object):
         index, others = self._pd_index, None
         if isinstance(value, DataFrame):
             raise _unsupported("DataFrame[label] = DataFrame")
+        if isinstance(value, dict):
+            # (a dict is a Series of its keys, aligned on the rows as one)
+            value = Series(value)
         if not n and not _is_scalar(value) and len(value):
             # (a frame without rows takes the value's labels (a list's a RangeIndex), its own name kept if it has
             # one; its columns become all missing, as pandas' _ensure_valid_index)
@@ -1277,7 +1288,10 @@ class DataFrame(object):
             # (pandas fills the True cells of one block in order, and refuses a list for several blocks)
             raise _unsupported("DataFrame%s[2-D bool array] = a list-like (pandas' result depends on its internal "
                                "blocks)" % ("" if via == "[]" else ".iloc"))
-        if via != "[]" and is_missing(value):
+        one_float = len(set(str(c.dtype) for c in self._pd_cols)) == 1 and self._pd_cols[0].dtype in FLOATS
+        if via != "[]" and is_missing(value) and not (one_float and isinstance(value, float)):
+            # (pandas sets a missing value through numpy into one float block's True cells, and refuses it for
+            # other frames; a frame of one float dtype is taken as one block)
             raise IndexError("too many indices for array: array is 1-dimensional, but 2 were indexed")
         done = []
         try:
@@ -1409,7 +1423,7 @@ class DataFrame(object):
                 # lookup rules (a bool key never matches a number column), each value as given)
                 from ._pd_align import reindex_positions
                 raw = list(value.values())
-                keys = Index(list(value.keys()), dtype="object", tupleize_cols=False) if value else Index([], dtype="object")
+                keys = Index(list(value.keys()), tupleize_cols=False) if value else Index([], dtype="object")
                 pos = reindex_positions(keys, self._pd_columns)
                 vals = raw if pos is None else [float("nan") if p < 0 else raw[p] for p in pos]
             else:
@@ -1563,7 +1577,7 @@ class _FrameLoc(object):
         # (a new column label with all rows: added, as df[label] = value)
         if X.is_scalar_key(ck) and ck not in f._pd_columns:
             if _is_all(rk):
-                f._pd_set_column(ck, value)
+                f._pd_set_column(ck, _unbox_0d(value))
                 return
             raise _unsupported("DataFrame.loc[rows, new_label] = value")
         if X.is_scalar_key(rk) and rk not in f._pd_index:

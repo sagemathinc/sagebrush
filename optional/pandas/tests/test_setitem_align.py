@@ -315,3 +315,25 @@ t("empty-selection.series-dict", s12, L([], {"b": 2.3}))
 for i, v in enumerate([1e100, 3.5e38, 3.4e38, -1e100, float("inf"), 1e-50, np.float64(1e100), 2 ** 30 + 1, 0.1, 1e-9,
                        1.00000001, 16777217, 1.0000001, np.float32(0.1), 5]):
     t("float32-enlarge.%d" % i, lambda: Series([1.0], dtype="float32"), L(1, v))
+
+# an object Series of bools is a mask; .iloc refuses setting through it, and through float positions, as numpy does
+ko = lambda: Series([True, False], dtype=object)
+t("object-mask.iloc-series-set", lambda: Series([10, 20]), I(ko(), 99))
+t("object-mask.loc-series-set", lambda: Series([10, 20]), L(ko(), 99))
+t("object-mask.bracket-series-set", lambda: Series([10, 20]), B(ko(), 99))
+t("float-positions.iloc-list", lambda: Series([10, 20]), I([0.9, 1.9], [98, 99]))
+t("float-positions.iloc-integral", lambda: Series([10, 20]), I([1.0], [98]))
+t("float-positions.iloc-array", lambda: Series([10, 20]), I(np.array([0.0]), [98]))
+t("float-positions.frame-iloc", lambda: DataFrame({"a": [1, 2]}), I([0.5], 5))
+# a number is no label of a bool column index when matching a dict row
+t("row.dict-int-key-bool-columns", lambda: DataFrame([[1, 2]], columns=[False, True]), L(1, {0: 7}))
+# .iloc[2-D mask] = NaN on a frame of float columns (one block): the True cells
+t("mask2d.frame-iloc-nan-float", lambda: DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]}), I(m2(), np.nan))
+t("mask2d.frame-iloc-none-float", lambda: DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]}), I(m2(), None))
+t("mask2d.frame-iloc-nan-mixed", lambda: DataFrame({"a": [1.0, 2.0], "b": ["x", "y"]}), I(m2(), np.nan))
+# a new column from a 0-d array or a dict (a Series of its keys)
+t("new-column.loc-0d", lambda: DataFrame({"a": [1, 2]}), L((slice(None), "b"), np.array(9)))
+t("new-column.bracket-0d", lambda: DataFrame({"a": [1, 2]}), B("b", np.array(9)))
+t("new-column.dict-empty-frame", DataFrame, B("a", {"y": 7, "x": 8}))
+t("new-column.dict-aligned", lambda: DataFrame({"a": [1, 2]}), B("b", {"y": 7, 1: 8}))
+t("new-column.dict-labels", lambda: DataFrame({"a": [1, 2]}), B("b", {0: 7, 1: 8}))

@@ -350,7 +350,8 @@ def _key(v, obj=False):
     if is_missing(v):
         if obj:
             return NONE_KEY if v is None else NAT_KEY if v is NaT else NAN_KEY
-        return NAN_KEY
+        # (elsewhere None and NaN are one missing label; NaT is only a datetime's)
+        return NAT_KEY if v is NaT else NAN_KEY
     return v
 
 
