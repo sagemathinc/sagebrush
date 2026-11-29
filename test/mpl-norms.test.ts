@@ -14,3 +14,31 @@ test("Normalize's methods, LogNorm, TwoSlopeNorm and BoundaryNorm as matplotlib'
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + "mpl_norms_cases.py"], { encoding: "utf8" });
   assert.equal(got, oracle["mpl_norms_cases.py"]);
 });
+
+test("imshow draws through its norm: a LogNorm's map (nonpositive values transparent), a BoundaryNorm's indices", () => {
+  // (matplotlib 3.11.2's im.to_rgba(im.get_array(), bytes=True) for the same images)
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `import base64, re, struct, zlib
+import matplotlib.pyplot as plt
+from matplotlib.colors import LogNorm, BoundaryNorm, ListedColormap
+def pixels(fig):
+    png = base64.b64decode(re.search(r"data:image/png;base64,([A-Za-z0-9+/=]+)", fig._svg()).group(1))
+    i, idat, w = 8, b"", 0
+    while i < len(png):
+        n = struct.unpack(">I", png[i:i + 4])[0]
+        t, d = png[i + 4:i + 8], png[i + 8:i + 8 + n]
+        if t == b"IHDR":
+            w = struct.unpack(">I", d[:4])[0]
+        elif t == b"IDAT":
+            idat += d
+        i += 12 + n
+    row = zlib.decompress(idat)[1:1 + 4 * w]
+    return [list(row[4 * c:4 * c + 4]) for c in range(w)]
+C = ListedColormap(["red", "blue"])
+for norm, data in ((LogNorm(1, 100), [[1., 9., 11., 100., -1.]]), (BoundaryNorm([0, 1, 2], 2), [[0.5, 1.5, -1., 3.]])):
+    fig, ax = plt.subplots()
+    ax.imshow(data, norm=norm, cmap=C)
+    print(pixels(fig))
+    plt.close(fig)`], { encoding: "utf8" });
+  assert.equal(out, "[[255, 0, 0, 255], [255, 0, 0, 255], [0, 0, 255, 255], [0, 0, 255, 255], [0, 0, 0, 0]]\n"
+    + "[[255, 0, 0, 255], [0, 0, 255, 255], [255, 0, 0, 255], [0, 0, 255, 255]]\n");
+});

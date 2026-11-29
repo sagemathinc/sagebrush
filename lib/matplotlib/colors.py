@@ -387,8 +387,8 @@ class LogNorm(Normalize):
         if self.vmin > self.vmax:
             raise ValueError("vmin must be less or equal to vmax")
         if self.vmin == self.vmax:
-            out = np.full_like(value, 0)
-            return out[0] if is_scalar else out
+            # (an array even for a scalar, shape (1,), as matplotlib's returns it before unwrapping one)
+            return np.full_like(value, 0)
         if clip is None:
             clip = self.clip
         if clip:
@@ -425,10 +425,11 @@ class LogNorm(Normalize):
     def autoscale_None(self, A):
         # (the bounds from the values with a finite log10, the positive ones; none: matplotlib's masked constant,
         # whose data is 0)
+        # (the values themselves, integers kept: matplotlib's bounds are their .item(), 1 not 1.0)
         import numpy as np
-        A = np.asarray(A, dtype=float)
+        A = np.asarray(A)
         with np.errstate(divide="ignore", invalid="ignore"):
-            ok = np.isfinite(np.log10(A))
+            ok = np.isfinite(np.log10(A.astype(float)))
         inside = A[ok] if A.ndim else (A.reshape(1)[ok.reshape(1)])
         if inside.size == 0:
             inside = np.array(0.0)
@@ -515,12 +516,17 @@ class BoundaryNorm(Normalize):
         if clip is None:
             clip = self.clip
         xx, is_scalar = self.process_value(value)
-        xx = np.atleast_1d(np.array(xx, dtype=float))
+        # (the values in their own dtype, float32 kept: compared with vmin and vmax there, as matplotlib's)
+        xx = np.atleast_1d(xx)
         if clip:
             xx = np.clip(xx, self.vmin, self.vmax)
             max_col = self.Ncmap - 1
         else:
             max_col = self.Ncmap
+        # (numpy.digitize's refusal of boundaries neither increasing nor decreasing)
+        d = np.diff(self.boundaries.astype(float))
+        if not (np.all(d >= 0) or np.all(d <= 0)):
+            raise ValueError("bins must be monotonically increasing or decreasing")
         iret = np.digitize(xx, self.boundaries) - 1 + self._offset
         if self.Ncmap > self._n_regions:
             if self._n_regions == 1:
@@ -529,6 +535,9 @@ class BoundaryNorm(Normalize):
                 iret = (self.Ncmap - 1) / (self._n_regions - 1) * iret
         iret = iret.astype(np.int16)
         iret = np.where(xx < self.vmin, -1, iret).astype(np.int16)
+        if not -32768 <= max_col <= 32767:
+            # (numpy's refusal to store a Python int past int16 there, whether any value is at the top or not)
+            raise OverflowError("Python integer %d out of bounds for int16" % max_col)
         iret = np.where(xx >= self.vmax, max_col, iret).astype(np.int16)
         if is_scalar:
             return int(iret[0])

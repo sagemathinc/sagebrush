@@ -1,8 +1,9 @@
 # matplotlib.colors' norms as matplotlib's (the Codex audit B36, F8 and F9): Normalize's inverse, autoscale,
 # autoscale_None, scaled and process_value; LogNorm, TwoSlopeNorm and BoundaryNorm, with their errors, inverses and
-# dtypes.  matplotlib masks the values a norm can't map (LogNorm's nonpositive ones); Sagebrush has no masked arrays
-# and gives NaN there, so the masked results are printed filled with NaN.  test/mpl-oracle.json records what CPython
-# with matplotlib prints (test/mpl_oracle_gen.py), which test/mpl-norms.test.ts compares Sagebrush's with.
+# dtypes; and the norms in ScalarMappable.to_rgba and imshow (get_clim, a norm with vmin, norm='log').  matplotlib
+# masks the values a norm can't map (LogNorm's nonpositive ones); Sagebrush has no masked arrays and gives NaN there,
+# so the masked results are printed filled with NaN.  test/mpl-oracle.json records what CPython with matplotlib
+# prints (test/mpl_oracle_gen.py), which test/mpl-norms.test.ts compares Sagebrush's with.
 import warnings
 import numpy as np
 from matplotlib.colors import Normalize, LogNorm, TwoSlopeNorm, BoundaryNorm
@@ -84,3 +85,35 @@ show("boundary one boundary", lambda: BoundaryNorm([0], 2))
 show("boundary clip extend", lambda: BoundaryNorm([0, 1], 2, clip=True, extend="max"))
 show("boundary inverse", lambda: BoundaryNorm([0, 1], 2).inverse(0.5))
 show("boundary attrs", lambda: (BoundaryNorm([0, 1, 2], 4).N, BoundaryNorm([0, 1, 2], 4).Ncmap, BoundaryNorm([0, 1, 2], 4).vmin, BoundaryNorm([0, 1, 2], 4).vmax))
+show("boundary float32 endpoint", lambda: BoundaryNorm([0, 0.5, 0.7], 4)(np.array([0.7], dtype=np.float32)))
+show("boundary float32 inner", lambda: BoundaryNorm([0, 0.5, 0.7], 4)(np.array([0.5, 0.6, 0.1], dtype=np.float32)))
+show("boundary nonmonotonic", lambda: BoundaryNorm([0, 2, 1, 3], 3)([0.5, 1.5, 2.5]))
+show("boundary decreasing", lambda: BoundaryNorm([3, 2, 1, 0], 3)([0.5, 1.5]))
+show("boundary int16 overflow", lambda: BoundaryNorm([0, 1], 32768)([0.5, 1]))
+show("boundary int16 overflow, none at the top", lambda: BoundaryNorm([0, 1], 32768)([0.5]))
+show("boundary 32767", lambda: BoundaryNorm([0, 1], 32767)([0.5, 1]))
+show("boundary 2d", lambda: BoundaryNorm([0, 1, 2], 3)(np.array([[0.5, 1.5], [3, -1]])))
+show("lognorm equal scalar", lambda: LogNorm(5, 5)(5))
+show("lognorm autoscaled scalar", lambda: LogNorm()(5))
+show("lognorm equal list", lambda: LogNorm(5, 5)([5, 6]))
+
+# in ScalarMappable and imshow
+import matplotlib.pyplot as plt
+import matplotlib.cm as cm
+from matplotlib.colors import ListedColormap
+C = ListedColormap(["red", "blue"])
+show("mappable lognorm", lambda: cm.ScalarMappable(norm=LogNorm(1, 100), cmap=C).to_rgba([1, 9, 11, 100]))
+show("mappable boundarynorm", lambda: cm.ScalarMappable(norm=BoundaryNorm([0, 1, 2], 2), cmap=C).to_rgba([0.5, 1.5, -1, 3]))
+def fresh():
+    m = cm.ScalarMappable(cmap="viridis"); out = m.to_rgba([0., 1.]); return np.round(out, 6).tolist() + [list(m.get_clim())]
+show("mappable autoscaled on use", fresh)
+def clim(norm, data, **kw):
+    fig, ax = plt.subplots(); im = ax.imshow(data, norm=norm, **kw); out = im.get_clim(); plt.close(fig)
+    return "%r" % (out,)
+show("imshow lognorm clim, ints", lambda: clim(LogNorm(), [[-1, 1, 10, 100]]))
+show("imshow lognorm clim, floats", lambda: clim(LogNorm(), [[-1., 1., 10., 100.]]))
+show("imshow normalize clim", lambda: clim(Normalize(), [[1., 3.]]))
+show("imshow twoslope clim", lambda: clim(TwoSlopeNorm(0), [[-2., 1., 4.]]))
+show("imshow boundary clim", lambda: clim(BoundaryNorm([0, 1, 2], 256), [[0.5, 1.5]]))
+show("imshow norm with vmin", lambda: clim(Normalize(), [[1., 3.]], vmin=0))
+show("imshow norm 'log'", lambda: clim("log", [[1., 3.]]))

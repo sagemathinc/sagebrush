@@ -77,13 +77,11 @@ class ScalarMappable:
         import numpy as np
         self._A = A
         if A is not None and (self.norm.vmin is None or self.norm.vmax is None):
-            a = np.asarray(A, dtype=float)
-            a = a[np.isfinite(a)]
-            if a.size:
-                if self.norm.vmin is None:
-                    self.norm.vmin = float(a.min())
-                if self.norm.vmax is None:
-                    self.norm.vmax = float(a.max())
+            # (the norm's own autoscaling, from the finite values: a LogNorm's from the positive ones)
+            a = np.asarray(A)
+            if a.dtype.kind == "f":
+                a = a[np.isfinite(a)]
+            self.norm.autoscale_None(a)
 
     def get_array(self):
         return self._A
@@ -107,10 +105,9 @@ class ScalarMappable:
         self.cmap = cmap if isinstance(cmap, Colormap) else Colormap(cmap or "viridis")
 
     def to_rgba(self, x, alpha=None):
-        import numpy as np
-        lo, hi = self.get_clim()
-        t = (np.asarray(x, dtype=float) - lo) / (hi - lo) if hi != lo else np.asarray(x, dtype=float) * 0
-        return self.cmap(t, alpha=alpha)
+        # (through the norm, which autoscales from x where its bounds are missing, as matplotlib's: a LogNorm's
+        # map, a BoundaryNorm's indices)
+        return self.cmap(self.norm(x), alpha=alpha)
 
 
 def get_cmap(name=None, lut=None):

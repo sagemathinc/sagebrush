@@ -902,23 +902,48 @@ class Axes:
             finite = F[np.isfinite(F)]
             # (a norm's vmin and vmax each; one it leaves None is set from the data,
             # on the norm itself, as matplotlib's autoscaling does)
-            if norm is not None:
+            t = None
+            if isinstance(norm, str):
+                # (a scale's name, as matplotlib's: 'linear' a Normalize, 'log' a LogNorm)
+                from matplotlib.colors import Normalize as _Normalize, LogNorm as _LogNorm
+                if norm not in ("linear", "log"):
+                    raise NotImplementedError("imshow(norm=%r): only 'linear' and 'log' are supported by Sagebrush's "
+                                              "matplotlib" % norm)
+                norm = _Normalize() if norm == "linear" else _LogNorm()
+            if norm is not None and hasattr(norm, "autoscale_None"):
+                # (a Normalize, LogNorm, TwoSlopeNorm or BoundaryNorm: autoscaled from the finite values, then the
+                # pixels from norm(A), as matplotlib's; vmin or vmax as well is its error)
+                if vmin is not None or vmax is not None:
+                    raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
+                                     "Please pass vmin/vmax as arguments to the norm object when creating it")
+                norm.autoscale_None(A if A.dtype.kind in "iub" else finite)
+                t = np.atleast_1d(np.asarray(norm(F)))
+                lo, hi = norm.vmin, norm.vmax
+            elif norm is not None:
                 if getattr(norm, "vmin", None) is None and finite.size:
                     norm.vmin = float(finite.min())
                 if getattr(norm, "vmax", None) is None and finite.size:
                     norm.vmax = float(finite.max())
                 vmin = getattr(norm, "vmin", None) if vmin is None else vmin
                 vmax = getattr(norm, "vmax", None) if vmax is None else vmax
-            lo = float(vmin) if vmin is not None else (float(finite.min()) if finite.size else 0.0)
-            hi = float(vmax) if vmax is not None else (float(finite.max()) if finite.size else 1.0)
+            if t is None:
+                lo = float(vmin) if vmin is not None else (float(finite.min()) if finite.size else 0.0)
+                hi = float(vmax) if vmax is not None else (float(finite.max()) if finite.size else 1.0)
+                t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape) + 0.5
+            # (masked: a value not finite, or one the norm can't map, a LogNorm's nonpositive ones: transparent)
+            bad = ~np.isfinite(F) | (np.isnan(t) if t.dtype.kind == "f" else False)
             name = cmap or "viridis"
             from _graphics import cmap_table
             tab = cmap_table(name) if isinstance(name, str) else None
-            t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape) + 0.5
             if not isinstance(name, str) and hasattr(name, "_table"):
                 # (a colormap object, matplotlib's own or a custom one: its pixels as matplotlib draws them,
                 # cmap(norm(A), bytes=True), each color's alpha kept; NaN and +-inf, which imshow masks, transparent)
-                px = np.asarray(name(np.where(np.isfinite(F), t, np.nan), bytes=True), dtype=np.uint8)
+                if t.dtype.kind in "iu":
+                    # (a BoundaryNorm's indices: entries of the table, below it the first, above it the last)
+                    px = np.asarray(name(t, bytes=True), dtype=np.uint8)
+                    px[bad] = 0
+                else:
+                    px = np.asarray(name(np.where(bad, np.nan, t), bytes=True), dtype=np.uint8)
             elif tab is not None:
                 # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
                 n = len(tab)
@@ -934,8 +959,11 @@ class Axes:
             if isinstance(name, str) or not hasattr(name, "_table"):
                 # (matplotlib: index floor(N t), t clipped to [0, 1]; NaN and +-inf, which imshow masks, the "bad"
                 # color, transparent)
-                idx = np.clip(np.floor(np.where(np.isfinite(t), t, 0.0) * n), 0, n - 1).astype(int)
-                idx = np.where(np.isfinite(F), idx, n)
+                if t.dtype.kind in "iu":
+                    idx = np.clip(t, 0, n - 1).astype(int)
+                else:
+                    idx = np.clip(np.floor(np.where(np.isfinite(t), t, 0.0) * n), 0, n - 1).astype(int)
+                idx = np.where(bad, n, idx)
                 px = lut[idx]
         if alpha is not None:
             px[:, :, 3] = (px[:, :, 3].astype(float) * float(alpha)).astype(np.uint8)
