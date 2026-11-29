@@ -3,7 +3,8 @@ the read-only `[`, `$`'s error, the constructors, the as.* coercions, the is.*
 tests and options().  What each prints, warns and refuses is R 4.5.3's
 (rill-tests/access/, rill-tests/args/, rill-tests/print/); each result's
 whole peak is reserved before it is built (§8.5).  Atomic vectors only:
-lists, attributes but names, classes and raw are later PRs' (A1.6), refused.
+attributes but names, classes and raw are later PRs', refused; the list forms of length, names, `[` and `$` are
+lists.py's.
 
 Each is called as f(session, call, args), args being (formal or name, value)
 after R's matching (args.py; base.FORMALS holds their signatures).
@@ -14,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RVector
+from .values import MISSING, NULL, RList, RVector
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -34,7 +35,7 @@ def _arg(args, formal, default=MISSING):
 
 
 def _names(v):
-    return v.attrs.get("names") if isinstance(v, RVector) and v.attrs else None
+    return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
 
 
 def _with_names(t, data, names):
@@ -44,12 +45,17 @@ def _with_names(t, data, names):
 # ---------------------------------------------------------------- length and names
 
 def length_(sess, call, args):
-    v = _atomic(args[0][1], "length()")
+    v = args[0][1]
+    if isinstance(v, RList):
+        return RVector("integer", [len(v.data)])
+    v = _atomic(v, "length()")
     return RVector("integer", [0 if v is NULL else len(v.data)])
 
 
 def names_(sess, call, args):
-    v = _atomic(args[0][1], "names()")
+    v = args[0][1]
+    if not isinstance(v, RList):
+        v = _atomic(v, "names()")
     nm = _names(v)
     if nm is None:
         return NULL
@@ -63,12 +69,23 @@ def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
     if len(args) > 2:
         raise RError("incorrect number of dimensions", call)
+    if isinstance(args[0][1], RList):
+        from .lists import index_list
+        return index_list(args[0][1], args[1][1] if len(args) > 1 else MISSING, call)
     x = _atomic(args[0][1], "`[`")
     if x is NULL:
         return NULL
     i = args[1][1] if len(args) > 1 else MISSING
     if i is MISSING:
         return x
+    from .factors import is_factor, make
+    if is_factor(x):
+        # (a factor's elements keep its levels and class, R 4.5.3)
+        picked = index(sess, call, [(None, RVector("integer", x.data, {"names": x.attrs["names"]} if "names" in x.attrs else None)), args[1]])
+        return make(picked.data, list(x.attrs["levels"].data), "ordered" in x.attrs["class"].data,
+                    picked.attrs.get("names") if picked.attrs else None)
+    if x.attrs and set(x.attrs) != {"names"}:
+        raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)
     names = _names(x)
     # (the whole peak, before any position is computed: no index takes more than max(n, length(i)) positions,
@@ -126,7 +143,8 @@ def _positions(i, x, call):
         where = {}
         if names is not None:
             for k, nm in enumerate(names.data):
-                if nm is not None and nm not in where:
+                # (an empty name never matches, not even "": list(a = 1, 2)[""] is $<NA> NULL, R 4.5.3)
+                if nm and nm not in where:
                     where[nm] = k
         return [where.get(s) if s is not None else None for s in i.data]
     raise NotSupported("a %s index" % i.type)
@@ -138,6 +156,9 @@ def dollar(sess, call, args):
         return NULL
     if isinstance(x, RVector):
         raise RError("$ operator is invalid for atomic vectors", call)
+    if isinstance(x, RList):
+        from .lists import dollar_list
+        return dollar_list(x, call)
     raise NotSupported("$ on this kind of value")
 
 
@@ -279,6 +300,12 @@ def _coercion(to):
         v = _atomic(args[0][1], "as.%s()" % to)
         if v is NULL:
             return RVector(to, [])
+        from .factors import is_factor, labels_of
+        if is_factor(v):
+            # (a factor's labels to character and logical, its codes to numbers: R 4.5.3)
+            if to == "complex":
+                raise NotSupported("as.complex() of a factor")
+            v = RVector("character", labels_of(v)) if to in ("character", "logical") else RVector("integer", v.data)
         with mem.reserve(len(v.data), to):
             data = list(v.data) if v.type == to else _to(v, to, call, sess)
             return RVector(to, data)
@@ -294,7 +321,8 @@ def _type_test(test):
 
 
 def _is_type(*types):
-    return _type_test(lambda v: isinstance(v, RVector) and v.type in types)
+    # (a factor is an integer vector, but is.numeric, is.integer and the rest say FALSE for it, R 4.5.3)
+    return _type_test(lambda v: isinstance(v, RVector) and v.type in types and not (v.attrs and "class" in v.attrs))
 
 
 def _elementwise(test):

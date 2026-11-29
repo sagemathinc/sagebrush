@@ -3,6 +3,10 @@
 `run(src)` runs an R program as Rscript does: one top-level statement at a
 time, printing each visible value; an error prints R's message on stderr and
 stops with exit status 1, after the statements before it have run.
+`run_cell(src)` runs an input at the prompt or a notebook cell the same way,
+in the one session they share, which keeps its variables between inputs
+(`reset()` starts a new one); `is_incomplete(src)` says whether an input ends
+inside a statement, so a prompt reads another line.
 `run_cases(cases)` runs corpus cases, each in a fresh session (design §7.5).
 
 The modules load on first use: lex and parse, values, eval and base, fmt,
@@ -24,16 +28,18 @@ ERROR_LINE = 73
 WARNING_LINE = 75
 
 
-def _error_text(message, call):
-    """R's wording of an error, without the final newline."""
+def _error_text(message, call, frames=None):
+    """R's wording of an error, without the final newline.  frames: the R functions on the stack, outermost
+    first; R lists them on a "Calls:" line unless the only one is the call the header names."""
     from . import fmt
     if call is None:
         return "Error: " + message
     head = "Error in %s : " % fmt.deparse_call_line(call)
     first = message.split("\n", 1)[0]
-    if len(head) + len(first) > ERROR_LINE:
-        return head + "\n  " + message
-    return head + message
+    text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
+    if frames and not (len(frames) == 1 and getattr(call.fn, "name", None) == frames[0]):
+        text += "\nCalls: " + " -> ".join(frames)
+    return text
 
 
 def _warning_lines(warnings):
@@ -51,7 +57,43 @@ def _warning_lines(warnings):
 
 
 def _not_supported(what):
-    return "Error: Rill doesn't support %s yet" % what
+    return "Error: Sagebrush's R doesn't support %s yet" % what
+
+
+# (the prompt's and notebook's session: made at the first input)
+_SESSION = None
+
+
+def session():
+    """The session inputs and cells share; its output goes to sys.stdout and sys.stderr as they are at each write."""
+    global _SESSION
+    if _SESSION is None:
+        _SESSION = Session(lambda t: sys.stdout.write(t), lambda t: sys.stderr.write(t))
+    return _SESSION
+
+
+def reset():
+    """A new session for the next input: no variables."""
+    global _SESSION
+    _SESSION = None
+
+
+def run_cell(src):
+    """Run one input or cell in the shared session, as run does a program; returns 0, or 1 after an error, which
+    stops the rest of the input but not the session."""
+    sess = session()
+    try:
+        with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
+            return _run(sess, src, sess.write_err)
+    except _memguard.SagebrushMemoryError as e:
+        sess.write_err(_memory_text(e) + "\n")
+        return 1
+
+
+def is_incomplete(src):
+    """Whether src ends inside a statement."""
+    from . import parse
+    return parse.is_incomplete(src)
 
 
 def run(src, write_out=None, write_err=None):
@@ -87,7 +129,7 @@ def _run(sess, src, write_err):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
-            write_err(_error_text(e.message, e.call) + "\n")
+            write_err(_error_text(e.message, e.call, e.frames) + "\n")
             return 1
         except NotSupported as e:
             write_err(_not_supported(e.what) + "\n")
