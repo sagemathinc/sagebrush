@@ -21,9 +21,19 @@ use sagebrush_bigint::{BigInt, BigUint};
 use num_traits::{One, Signed, ToPrimitive, Zero};
 
 pub fn factor(mut n: u64) -> Vec<(u64, u32)> {
+    // Trial division by 2 and the odd numbers, stopping as soon as the
+    // cofactor is prime (is_prime is deterministic below 2^64), so a prime
+    // or a prime times small factors is immediate.  The test p <= n / p
+    // cannot overflow (p * p wrapped at p = 2^32, for the primes above
+    // (2^32 - 1)^2), and every 2^16 candidates ask a WebAssembly host for
+    // Stop: a product of two primes near 2^32 is still about 2^31 divisions
+    // (the review of EN11c C1, where dims answers any level by factoring it).
     let mut out = vec![];
-    let mut p = 2;
-    while p * p <= n {
+    let mut p = 2u64;
+    let mut tried = 0u64;
+    // (the cofactor's primality, tested again only when it changes)
+    let mut prime = is_prime(n);
+    while n > 1 && !prime && p <= n / p {
         let mut e = 0;
         while n % p == 0 {
             n /= p;
@@ -31,8 +41,14 @@ pub fn factor(mut n: u64) -> Vec<(u64, u32)> {
         }
         if e > 0 {
             out.push((p, e));
+            prime = is_prime(n);
         }
-        p += 1;
+        p += if p == 2 { 1 } else { 2 };
+        tried += 1;
+        if tried % (1 << 16) == 0 {
+            let _p = sagebrush_interrupt::enter("modsym factor");
+            sagebrush_interrupt::check_coarse();
+        }
     }
     if n > 1 {
         out.push((n, 1));

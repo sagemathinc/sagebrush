@@ -118,7 +118,8 @@ pub fn newforms(n: u64, k: usize, bound: usize) -> NewformsEstimate {
     for &m in &ms {
         let (s, e) = (dim_cusp_forms_trivial(m, k), dim_eisenstein_trivial(m, k));
         cusp.insert(m, s);
-        symbols += (psi(m) * (k as u64 - 1)) as f64;
+        // (in f64: psi(m) (k - 1) can pass u64 at large levels and weights)
+        symbols += psi(m) as f64 * (k as f64 - 1.0);
         sum_d3 += ((s + e) as f64).powi(3);
         dim_top = s + e;
     }
@@ -135,11 +136,20 @@ pub fn newforms(n: u64, k: usize, bound: usize) -> NewformsEstimate {
     // trace primes: |tr a_n| <= d sigma0(n) n^((k-1)/2)
     let mut tb = 0f64;
     for m in 1..=bound as u64 {
+        // (each m is a factorization: a host Stop poll every 4096)
+        if m % 4096 == 0 {
+            sagebrush_interrupt::check_coarse();
+        }
         let s0 = crate::exact::factor(m).iter().map(|&(_, e)| e as f64 + 1.0).product::<f64>();
         tb = tb.max((m as f64).log2() * (k as f64 - 1.0) / 2.0 + s0.log2());
     }
     let trace_primes = if d == 0 { 0 } else { ((tb + df.log2() + 2.0) / 30.99).floor() as u64 + 1 };
-    let heil: f64 = (2..=bound as u64).filter(|&p| crate::exact::is_prime(p)).map(|p| p as f64 * (p as f64).ln()).sum::<f64>() * 1e-6;
+    let heil: f64 = (2..=bound as u64).filter(|&p| {
+        if p % 4096 == 0 {
+            sagebrush_interrupt::check_coarse();
+        }
+        crate::exact::is_prime(p)
+    }).map(|p| p as f64 * (p as f64).ln()).sum::<f64>() * 1e-6;
     let (pt, pc, bf) = (trace_primes as f64, primes as f64, bound as f64);
     let dt = dim_top as f64;
     let on = if d == 0 { 0.0 } else { 1.0 };

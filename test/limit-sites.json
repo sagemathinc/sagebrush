@@ -4527,6 +4527,11 @@
   "owner": "newforms traces",
   "reason": "the newforms trace route's fixed cap of 16 bad primes, kept as is; to move to the twisted traces' uncounted per-site loop (FU-B5-2)"
  },
+ "engine/modsym/tests/factor_stop.rs :: factor_is_total_and_stoppable :: assert_eq!(factor(u64::MAX), vec![(3, 1), (5, 1), (17, 1), (257, 1), (641, 1), (65537, 1), (6700417, 1)]); #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "test lines: u64::MAX is factor's top input, and 'too large' matches the bound's existing refusal text; they cap nothing"
+ },
  "engine/modsym/tests/hecke_q.rs :: the_bounds_at_extreme_inputs :: assert!(bytes >= work.min(u64::MAX / 16), \"{} {}\", n, k); #0": {
   "class": "none",
   "owner": "cusp_hecke_matrix",
@@ -9681,6 +9686,11 @@
   "class": "none",
   "owner": "qpoly_eval",
   "reason": "qpoly_eval's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/level_admission.rs :: level_sized_requests_are_admitted :: assert!(r[\"error\"].as_str().unwrap_or(\"\").contains(\"too large\"), \"{}\", r); #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "test lines: u64::MAX is factor's top input, and 'too large' matches the bound's existing refusal text; they cap nothing"
  },
  "engine/web/tests/nmod_alloc.rs :: peaks_within_bounds :: a[GCD_MAX_LEN - 1] = 1; #0": {
   "class": "none",

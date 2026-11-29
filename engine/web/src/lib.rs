@@ -1563,7 +1563,9 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                        "seconds": e.seconds, "seconds_low": e.seconds_low, "seconds_high": e.seconds_high, "bytes": e.bytes }))
         }
         "rational_newforms" => {
-            let (n, bound) = (level(v)?, u(v, "bound").unwrap_or(1000));
+            // (the bound capped as estimate_newforms caps it: the admission
+            // below runs the estimator, whose loops run to the bound)
+            let (n, bound) = (level(v)?, size(v, "bound", Some(1000), 1 << 24)? as u64);
             // the cost model's peak bytes (estimate_newforms, fitted on
             // measured runs: about 45 per modular symbol, at least N of them)
             // reserved before any table exists, and held until the reply is

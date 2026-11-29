@@ -37,6 +37,14 @@ fn level_sized_requests_are_admitted() {
     let e = r["error"].as_str().unwrap_or("");
     assert!(e.contains("character mod 16493134047598") && e.contains("refused"), "{}", r);
 
+    // the largest prime below 2^64: factored at once (p * p no longer
+    // overflows), so dims answers; rational_newforms' bound is capped before
+    // its estimator runs
+    let r = call(r#"{"fn":"dims","n":18446744073709551557}"#);
+    assert!(r["ok"]["cusp"].as_u64().is_some(), "{}", r);
+    let r = call(r#"{"fn":"rational_newforms","n":11,"bound":1000000000000}"#);
+    assert!(r["error"].as_str().unwrap_or("").contains("too large"), "{}", r);
+
     // estimate_newforms at the audit's level: no level-sized table
     let r = call(r#"{"fn":"estimate_newforms","n":1392623258}"#);
     assert!(r["ok"]["bytes"].as_f64().is_some(), "{}", r);

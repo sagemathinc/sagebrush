@@ -191,6 +191,11 @@ fn estimate<'py>(py: Python<'py>, n: u64, q: u64) -> PyResult<Bound<'py, PyDict>
 #[pyo3(signature = (n, bound=1000, threads=0, details=false))]
 fn rational_newforms<'py>(py: Python<'py>, n: u64, bound: u64, threads: usize, details: bool) -> PyResult<Bound<'py, PyAny>> {
     lk(n, None)?;
+    // (the bound capped as the web dispatcher caps it: the admission below
+    // runs the estimator, whose loops run to the bound)
+    if bound > 1 << 24 {
+        return Err(err(format!("rational_newforms: the bound must be at most {}", 1u64 << 24)));
+    }
     // the cost model's peak bytes reserved before the run and held until the
     // result is Python objects, as the web dispatcher does (EN11c C1)
     let bytes = sagebrush_modsym::estimate::newforms(n, 2, usize::try_from(bound).unwrap_or(usize::MAX)).bytes.ceil() as u64;
