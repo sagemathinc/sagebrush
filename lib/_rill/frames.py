@@ -32,13 +32,18 @@ def make_df(cols, names, row_names):
                         "row.names": row_names})
 
 
+# (marks the row names a data frame gets when none are given: R treats them apart from row names that happen to be
+# 1..n, which a row subset, head() or tail() or row.names = 1:n gives, R 4.5.3)
+AUTO_ROWS = "automatic"
+
+
 def _auto_rows(n):
-    return RVector("integer", list(range(1, n + 1)))
+    return RVector("integer", list(range(1, n + 1)), {AUTO_ROWS: RVector("logical", [True])})
 
 
 def _is_auto_rows(rn):
-    """Row names 1..n, the ones a data frame gets when none are given."""
-    return rn.type == "integer" and all(r == k + 1 for k, r in enumerate(rn.data))
+    """Whether these are the row names a data frame gets when none are given (not merely 1..n)."""
+    return bool(rn.attrs) and AUTO_ROWS in rn.attrs
 
 
 def _factors():
@@ -139,7 +144,8 @@ def data_frame(sess, call, args):
                 names.append("%s.%s" % (name, nm) if name and len(sub) > 1 else nm)
             rn = v.attrs["row.names"]
             if first_names is None and not _is_auto_rows(rn):
-                first_names = RVector("character", [str(r) for r in rn.data])
+                # (kept as they are: made strings inside the reservation, below)
+                first_names = rn
             continue
         if not _column_ok(v):
             raise NotSupported("data.frame() of this kind of value")
@@ -165,7 +171,10 @@ def data_frame(sess, call, args):
     # (every column at n elements, a copy of each factor's levels, and the factors made from strings: the whole
     # peak, first)
     levels = sum(len(f.levels_of(c)) for c in cols if f.is_factor(c))
-    with mem.reserve(n * len(cols), "character", (n, "integer"), (levels, "list")):
+    # (and the row names made strings, when they come from another frame's integer row names)
+    converted = n if row_names is None and first_names is not None and len(first_names.data) == n \
+        and first_names.type != "character" else 0
+    with mem.reserve(n * len(cols), "character", (n, "integer"), (levels, "list"), (converted, "character")):
         out = []
         for c in cols:
             if f.is_factor(c):
@@ -182,7 +191,7 @@ def data_frame(sess, call, args):
         elif row_names is not None:
             rn = _row_names_arg(row_names, n, call)
         elif first_names is not None and len(first_names.data) == n:
-            rn = RVector("character", list(first_names.data))
+            rn = RVector("character", [str(r) for r in first_names.data])
         else:
             rn = _auto_rows(n)
         return make_df(out, names, rn)
@@ -215,7 +224,7 @@ def print_df(df, write, opts):
     # (column and row names escaped too, unquoted, R 4.5.3)
     names = [fmt.escape_string(s, "") for s in df.attrs["names"].data]
     if k == 0:
-        write("data frame with 0 columns and %d rows\n" % n)
+        write("data frame with 0 columns and %d row%s\n" % (n, "" if n == 1 else "s"))
         return
     if n == 0:
         fmt.print_value(RVector("character", list(names)), write, opts, quote=False)  # (the names, unquoted)
@@ -348,6 +357,9 @@ def _cols_index(df, j, call):
         vals = [e for e in j.data]
         if any(e is None for e in vals):
             raise NotSupported("selecting columns with NA")
+        if any(e is not None and e < 0 and e != -math.inf for e in vals) and any(e != e or e > 0 for e in vals):
+            # (a negative with a positive, NaN or Inf: R's mixed-sign error comes first, R 4.5.3)
+            raise RError("only 0's may be mixed with negative subscripts", call)
         if any(e == -math.inf for e in vals):
             raise NotSupported("selecting columns with -Inf")
         if any(e != e or e == math.inf for e in vals):
@@ -444,7 +456,11 @@ def index_df(df, args, call):
     bound = max(nrow_of(df), len(i.data) if isinstance(i, RVector) else 0)
     f = _factors()
     # (each selected column may be a factor whose levels are copied: the most levels, once per selected column)
-    levels = max([0] + [len(f.levels_of(c)) for c in df.data if f.is_factor(c)]) * cbound
+    most = 0
+    for c in df.data:
+        if f.is_factor(c):
+            most = max(most, len(f.levels_of(c)))
+    levels = most * cbound
     with mem.reserve(bound * max(1, cbound), "character", (bound, "integer"), (bound, "character"),
                      (cbound, "integer"), (levels, "list")):
         cs = _cols_index(df, j, call)
@@ -454,8 +470,9 @@ def index_df(df, args, call):
         if len(cs) == 1 and drop is not False:
             return _take(df.data[cs[0]], rows)
         picked = [_take(df.data[c], rows) for c in cs]
-        if drop and len(rows) == 1:
-            return RList(picked, {"names": RVector("character", make_unique([names[c] for c in cs]))})
+        if drop and len(rows) == 1 and cs:
+            # (a list of the row's values under the columns' own names, repeated ones too, R 4.5.3)
+            return RList(picked, {"names": RVector("character", [names[c] for c in cs])})
         rn = df.attrs["row.names"]
         new_rn = RVector(rn.type, [rn.data[r] for r in rows])
         return make_df(picked, make_unique([names[c] for c in cs]), new_rn)
@@ -532,9 +549,7 @@ def _head_tail(sess, call, args, tail):
         index = RVector("integer", [r + 1 for r in rows])
     if is_df(x):
         # (a data frame's head stays a data frame, even of one column: drop = FALSE)
-        return index_df(x, [(None, x), (None, index), (None, MISSING), ("drop", RVector("logical", [False]))], call) \
-            if rows else make_df([_take(c, []) for c in x.data], list(x.attrs["names"].data),
-                                 RVector("integer", []))
+        return index_df(x, [(None, x), (None, index), (None, MISSING), ("drop", RVector("logical", [False]))], call)
     # (the result, its names and a factor's copied levels, before they are built)
     f = _factors()
     levels = len(f.levels_of(x)) if f.is_factor(x) else 0

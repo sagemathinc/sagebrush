@@ -285,6 +285,8 @@ cases = {
   "d[jc]": 2 * 8 + 2 * 32 + 2 * 136,
   "data.frame(fz)": 50 * 136 + 50 * 32 + 50 * 8,
   "head(fz, 1)": 32 + 50 * 8,
+  # (head of no rows: the same reserved selection, bounded by the frame's rows, not a copy outside it)
+  "head(d, 0)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)

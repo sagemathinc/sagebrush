@@ -166,6 +166,16 @@
    "reason": "R's invalid 'n' error names the S3 method head.default, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
    "sha256": "0be9908ed9b9db313a2b3c2789d4e37f4c32afe03921ddaca52b7728902cfab4"
   },
+  "rill-tests/df/test_5.R#df-columns-mixed-inf": {
+   "class": "not-implemented",
+   "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "36928dd3291d2e13946ddc8ff9123adcd16cbe655e04ca2cd4ccca6e8f62034c"
+  },
+  "rill-tests/df/test_5.R#df-columns-mixed-nan": {
+   "class": "not-implemented",
+   "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "b91236497cd6ddb0691aa32a3f687e084dd28a95625b3759ff7cc107379f6413"
+  },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
