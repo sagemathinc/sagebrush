@@ -1,0 +1,86 @@
+# matplotlib.colors' norms as matplotlib's (the Codex audit B36, F8 and F9): Normalize's inverse, autoscale,
+# autoscale_None, scaled and process_value; LogNorm, TwoSlopeNorm and BoundaryNorm, with their errors, inverses and
+# dtypes.  matplotlib masks the values a norm can't map (LogNorm's nonpositive ones); Sagebrush has no masked arrays
+# and gives NaN there, so the masked results are printed filled with NaN.  test/mpl-oracle.json records what CPython
+# with matplotlib prints (test/mpl_oracle_gen.py), which test/mpl-norms.test.ts compares Sagebrush's with.
+import warnings
+import numpy as np
+from matplotlib.colors import Normalize, LogNorm, TwoSlopeNorm, BoundaryNorm
+warnings.simplefilter("ignore")
+def show(label, f):
+    try:
+        r = f()
+        dt = getattr(r, "dtype", None)
+        if hasattr(r, "filled"):
+            r = r.astype(float).filled(np.nan) if r.dtype.kind == "f" else r.filled(-999)
+        a = np.asarray(r)
+        print(label, type(r).__name__ if not hasattr(r, "shape") or a.ndim == 0 and not isinstance(r, np.ndarray) else "ndarray", dt if dt is not None else a.dtype, list(a.shape), np.round(a.astype(float), 12).tolist())
+    except Exception as e:
+        print(label, type(e).__name__, e)
+
+# Normalize: inverse/autoscale/autoscale_None/scaled
+n = Normalize(0, 2)
+show("inverse list", lambda: n.inverse([0, 0.5, 1]))
+show("inverse scalar", lambda: n.inverse(0.25))
+show("inverse unscaled", lambda: Normalize().inverse(0.5))
+def auto():
+    m = Normalize(); m.autoscale([1, 3]); return (m.vmin, m.vmax, m.scaled())
+show("autoscale", auto)
+def auto_none():
+    m = Normalize(vmin=0); m.autoscale_None([1, 3]); return (m.vmin, m.vmax)
+show("autoscale_None", auto_none)
+def auto_over():
+    m = Normalize(5, 9); m.autoscale([1, 3]); return (m.vmin, m.vmax)
+show("autoscale replaces", auto_over)
+def auto_empty():
+    m = Normalize(); m.autoscale([]); return (m.vmin, m.vmax, m.scaled())
+show("autoscale empty", lambda: str(auto_empty()))
+show("scaled", lambda: (Normalize().scaled(), Normalize(1).scaled(), Normalize(1, 2).scaled()))
+show("process_value", lambda: Normalize.process_value([1, 2])[0])
+
+# LogNorm
+show("lognorm", lambda: LogNorm(1, 100)([1, 10, 100]))
+show("lognorm scalar", lambda: LogNorm(1, 100)(10))
+show("lognorm nonpositive", lambda: LogNorm(1, 100)([0, -1, 1000, 0.1]))
+show("lognorm clip", lambda: LogNorm(1, 100, clip=True)([0.1, 1000, 10]))
+show("lognorm auto", lambda: LogNorm()([0, -5, 2, 20, 200]))
+def lnauto():
+    m = LogNorm(); m([0, -5, 2, 20]); return (m.vmin, m.vmax)
+show("lognorm auto bounds", lnauto)
+show("lognorm all nonpositive", lambda: LogNorm()([-1, 0]))
+show("lognorm inverse", lambda: LogNorm(1, 100).inverse([0, 0.5, 1]))
+show("lognorm inverse scalar", lambda: LogNorm(1, 100).inverse(0.25))
+show("lognorm bad vmin", lambda: LogNorm(0, 10)([1, 5]))
+show("lognorm vmin > vmax", lambda: LogNorm(10, 1)([1, 5]))
+show("lognorm equal", lambda: LogNorm(5, 5)([1, 5, 9]))
+show("lognorm int", lambda: LogNorm(1, 1000)(np.array([1, 10, 100], dtype=np.int64)))
+show("lognorm float32", lambda: LogNorm(1, 1000)(np.array([1, 10, 100], dtype=np.float32)))
+
+# TwoSlopeNorm
+show("twoslope", lambda: TwoSlopeNorm(0, -1, 1)([-1, 0, 1]))
+show("twoslope asym", lambda: TwoSlopeNorm(0, -4, 1)([-4, -2, 0, 0.5, 1, 2, -5]))
+show("twoslope scalar", lambda: TwoSlopeNorm(0, -1, 1)(0.5))
+show("twoslope auto", lambda: TwoSlopeNorm(0)([-2, 1, 4]))
+def tsauto():
+    m = TwoSlopeNorm(0); m([1, 4]); return (m.vmin, m.vmax)
+show("twoslope auto all above", tsauto)
+show("twoslope order", lambda: TwoSlopeNorm(2, 0, 1))
+show("twoslope order 2", lambda: TwoSlopeNorm(0, 0, 1))
+show("twoslope inverse", lambda: TwoSlopeNorm(0, -4, 1).inverse([0, 0.25, 0.5, 1, 2]))
+show("twoslope vcenter", lambda: TwoSlopeNorm(0.5, 0, 1).vcenter)
+
+# BoundaryNorm
+show("boundary", lambda: BoundaryNorm([0, 1, 2], 3)([0, 0.5, 1, 2]))
+show("boundary 2 colors", lambda: BoundaryNorm([0, 1, 2], 2)([-1, 0, 0.5, 1, 1.5, 2, 5]))
+show("boundary many colors", lambda: BoundaryNorm([0, 1, 2, 3], 256)([0, 1, 2, 2.9, 3]))
+show("boundary one region", lambda: BoundaryNorm([0, 1], 5)([0, 0.5, 1]))
+show("boundary clip", lambda: BoundaryNorm([0, 1, 2], 4, clip=True)([-1, 0.5, 5]))
+show("boundary extend both", lambda: BoundaryNorm([0, 1, 2], 6, extend="both")([-1, 0.5, 1.5, 5]))
+show("boundary extend min", lambda: BoundaryNorm([0, 1, 2], 3, extend="min")([-1, 0.5, 1.5, 5]))
+show("boundary scalar", lambda: BoundaryNorm([0, 1, 2], 3)(1.5))
+show("boundary nan", lambda: BoundaryNorm([0, 1, 2], 3)([np.nan, 1.0]))
+show("boundary too few colors", lambda: BoundaryNorm([0, 1, 2, 3], 2))
+show("boundary one boundary", lambda: BoundaryNorm([0], 2))
+show("boundary clip extend", lambda: BoundaryNorm([0, 1], 2, clip=True, extend="max"))
+show("boundary inverse", lambda: BoundaryNorm([0, 1], 2).inverse(0.5))
+show("boundary attrs", lambda: (BoundaryNorm([0, 1, 2], 4).N, BoundaryNorm([0, 1, 2], 4).Ncmap, BoundaryNorm([0, 1, 2], 4).vmin, BoundaryNorm([0, 1, 2], 4).vmax))
