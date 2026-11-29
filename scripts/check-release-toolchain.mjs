@@ -13,9 +13,10 @@
 //     service's) is in ENV_REVIEWED, with what reads it; values are free;
 //   - a local composite action (uses: ./...) and a local reusable workflow (jobs.<id>.uses: ./...) are checked as
 //     part of the calling job; a remote reusable workflow, or a local action that isn't composite, fails; a local
-//     action's step is skipped only when its if: is a chain of && terms (nothing else: no ||, !, parentheses or
-//     functions) one of which is inputs.NAME == 'v' or != 'v' made false by the literal the caller passes (with:
-//     NAME, compared without case, as GitHub compares strings, and ASCII only); an input the caller leaves to its default never is;
+//     action's step is skipped only when its whole if:, tokenized with GitHub's quoting, is a chain of && terms
+//     (nothing else: no ||, !, parentheses or functions) one of which is inputs.NAME == 'v' or != 'v' made false by
+//     the literal the caller passes (with: NAME, compared without case, as GitHub compares strings, and ASCII
+//     only); an input the caller leaves to its default never is (skipped() below);
 //   - a run step's script (bash or sh) is read in a small grammar: simple commands (leading NAME=value assignments,
 //     words, single- and double-quoted literals, $NAME and ${NAME}, redirections to a word), one per line, joined by
 //     && || and |, and # comments.  Anything else fails: ; & ( ) { } and backquotes, $( ) and every other expansion,
@@ -313,28 +314,62 @@ const exactPip = (spec) => {
   return (!!m && EXACT.test(m[2])) || literalLocal(spec);
 };
 
-// a local action's step that can't run: its if: is a chain of && terms, one of them inputs.NAME == 'v' (or != 'v')
-// false for the literal the caller passes as NAME.  GitHub compares strings without case; anything else in the
-// expression (||, !, parentheses, a function, another context) or an input left to its default keeps the step checked
+// a local action's step that can't run: its if: is, as a whole, a chain of && terms in a small grammar, one term
+// inputs.NAME == 'v' (or != 'v') false for the literal the caller passes as NAME.  The expression is tokenized with
+// GitHub's quoting ('' in a literal is a quote, so a literal can hold && or a comparison's text); each term is an
+// operand (a 'literal' or a context path such as github.ref), or two joined by == or !=.  Anything else (||, !,
+// parentheses, functions, numbers, ${{ }} inside, a token the grammar doesn't have) keeps the step checked, as do
+// an input the caller leaves to its default, passes as an expression, or names twice.  GitHub compares strings
+// without case; ASCII only (GitHub folds case by upper-casing, as .NET's OrdinalIgnoreCase does, and outside ASCII
+// that differs from JavaScript's lower-casing: U+017F upper-cases to S, and lower-cases to itself)
 const NON_ASCII = /[^\x20-\x7e]/;
+const EXPR_TOKEN = /\s+|(&&|==|!=)|('(?:[^']|'')*')|([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*)*)/y;
+export function exprTerms(e) {
+  const toks = [];
+  EXPR_TOKEN.lastIndex = 0;
+  while (EXPR_TOKEN.lastIndex < e.length) {
+    const at = EXPR_TOKEN.lastIndex;
+    const m = EXPR_TOKEN.exec(e);
+    if (!m || m.index !== at) return null;
+    if (m[1]) toks.push({ op: m[1] });
+    else if (m[2] !== undefined) toks.push({ str: m[2].slice(1, -1).replaceAll("''", "'") });
+    else if (m[3]) toks.push({ path: m[3] });
+  }
+  const terms = [];
+  let k = 0;
+  const operand = () => (toks[k] && !toks[k].op ? toks[k++] : null);
+  for (;;) {
+    const a = operand();
+    if (!a) return null;
+    let term = { a };
+    if (toks[k]?.op === "==" || toks[k]?.op === "!=") {
+      const op = toks[k++].op;
+      const b = operand();
+      if (!b) return null;
+      term = { a, op, b };
+    }
+    terms.push(term);
+    if (k === toks.length) return terms;
+    if (toks[k++].op !== "&&") return null;
+  }
+}
 export function skipped(cond, withs) {
   if (typeof cond !== "string") return false;
   let e = cond.trim();
   const w = e.match(/^\$\{\{([\s\S]*)\}\}$/);
   if (w) e = w[1];
-  if (/\$\{\{|\}\}|\|\||[()]|!(?!=)/.test(e)) return false;
-  return e.split("&&").some((t) => {
-    const m = t.trim().match(/^inputs\.([A-Za-z_][A-Za-z0-9_-]*)\s*(==|!=)\s*'([^']*)'$/);
-    if (!m) return false;
-    // (ASCII only: GitHub folds case by upper-casing, as .NET's OrdinalIgnoreCase does, and outside ASCII that
-    // differs from JavaScript's lower-casing: U+017F upper-cases to S, and lower-cases to itself)
-    if (Object.keys(withs).some((k) => NON_ASCII.test(k))) return false;
-    const keys = Object.keys(withs).filter((k) => k.toLowerCase() === m[1].toLowerCase());
+  const terms = exprTerms(e);
+  if (!terms) return false;
+  if (Object.keys(withs).some((k) => NON_ASCII.test(k))) return false;
+  return terms.some(({ a, op, b }) => {
+    const name = a.path?.match(/^inputs\.([A-Za-z_][A-Za-z0-9_-]*)$/)?.[1];
+    if (!name || !op || b.str === undefined || NON_ASCII.test(b.str)) return false;
+    const keys = Object.keys(withs).filter((k) => k.toLowerCase() === name.toLowerCase());
     if (keys.length !== 1) return false;
     const v = withs[keys[0]];
-    if (typeof v !== "string" || v.includes("${{") || NON_ASCII.test(v) || NON_ASCII.test(m[3])) return false;
-    const same = v.toLowerCase() === m[3].toLowerCase();
-    return m[2] === "==" ? !same : same;
+    if (typeof v !== "string" || v.includes("${{") || NON_ASCII.test(v)) return false;
+    const same = v.toLowerCase() === b.str.toLowerCase();
+    return op === "==" ? !same : same;
   });
 }
 
