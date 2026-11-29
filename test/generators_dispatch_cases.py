@@ -420,6 +420,195 @@ show("format_stack in calls", f1)
 show("format_stack limit 1", lambda: len(traceback.format_stack(limit=1)))
 show("format_stack limit -1", lambda: [l.replace(__file__, "FILE") for l in traceback.format_stack(limit=-1)])
 show("format_stack of a frame", lambda: len(traceback.format_stack(sys._getframe())))
+
+# a class whose construction raises: that exception is thrown in
+class BadConstructor(Exception):
+    def __new__(cls, *a):
+        raise LookupError("construction failed")
+
+
+def catches_all():
+    try:
+        yield 1
+    except BaseException as e:
+        yield type(e).__name__
+
+
+show("throw a class whose construction raises", lambda: steps(catches_all(), ["next", ("throw", BadConstructor), "next"]))
+
+
+# a GeneratorExit with an invalid traceback while delegating: the child closed, the TypeError to the caller
+def child_ge():
+    try:
+        yield "child"
+    finally:
+        print("child closed")
+
+
+def parent_ge():
+    try:
+        yield from child_ge()
+    except TypeError as e:
+        yield ("caught", "TypeError", str(e))
+    return "outer done"
+
+
+show("throw GeneratorExit with a bad traceback while delegating", lambda: steps(parent_ge(), ["next", ("throw", GeneratorExit, None, 42), "next"]))
+
+
+# a custom delegate's throw looked up once; a throw of None called
+class LoggedDelegate:
+    log = []
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return 1
+
+    def __getattr__(self, name):
+        LoggedDelegate.log.append(name)
+        raise AttributeError(name)
+
+
+class NoneThrow:
+    throw = None
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return 1
+
+
+def through(d):
+    try:
+        yield from d
+    except BaseException as e:
+        yield (type(e).__name__, str(e))
+
+
+LoggedDelegate.log = []
+show("a missing throw looked up once", lambda: (steps(through(LoggedDelegate()), ["next", ("throw", ValueError("original"))]), [n for n in LoggedDelegate.log if n == "throw"]))
+show("a throw of None", lambda: steps(through(NoneThrow()), ["next", ("throw", ValueError("original"))]))
+
+
+# a delegate's StopIteration value, not its args
+class StopValue:
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        e = StopIteration("args")
+        e.value = "value"
+        raise e
+
+
+def take_value():
+    r = yield from StopValue()
+    return r
+
+
+show("yield from a StopIteration with its own value", lambda: steps(take_value(), ["next"]))
+
+
+# anext(it, default): an anext_awaitable, its own __await__; an error from the wrapped __await__ goes on
+class Exhausted:
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        raise StopAsyncIteration
+
+
+a = anext(Exhausted(), 42)
+show("anext default type", lambda: (type(a).__name__, a.__await__() is a))
+show("anext default stepped", lambda: steps(a, [("send", None)]))
+
+
+class BadAwait:
+    def __await__(self):
+        raise StopAsyncIteration("iter creation failed")
+
+
+class GivesBadAwait:
+    def __anext__(self):
+        return BadAwait()
+
+
+async def await_bad():
+    return await anext(GivesBadAwait(), 42)
+
+
+show("anext default, the wrapped __await__ raising", lambda: steps(await_bad(), [("send", None)]))
+
+
+# async for keeps its own messages
+async def af(x):
+    async for _ in x:
+        pass
+
+
+class ListAiter:
+    def __aiter__(self):
+        return []
+
+
+show("async for over 17", lambda: steps(af(17), [("send", None)]))
+show("async for whose __aiter__ returns a list", lambda: steps(af(ListAiter()), [("send", None)]))
+
+
+# a coroutine ignoring GeneratorExit
+class Pause:
+    def __await__(self):
+        yield "paused"
+
+
+async def stubborn_coro():
+    try:
+        await Pause()
+    except GeneratorExit:
+        await Pause()
+
+
+c = stubborn_coro()
+c.send(None)
+show("close a coroutine that ignores GeneratorExit", lambda: c.close())
+
+
+# raise from: the metaclass's __subclasscheck__ accepting the result: constructed once, the cause kept
+class AcceptMeta(type):
+    def __subclasscheck__(cls, sub):
+        return True
+
+
+class EAccept(Exception, metaclass=AcceptMeta):
+    made = 0
+
+    def __new__(cls, *a):
+        EAccept.made += 1
+        return ValueError("result")
+
+
+def raise_accept():
+    try:
+        raise EAccept from KeyError("cause")
+    except BaseException as e:
+        return (type(e).__name__, str(e), repr(e.__cause__), EAccept.made)
+
+
+show("raise from with a metaclass accepting the result", raise_accept)
+
+
+# format_stack compresses a recursion's repeated frames
+def rec(n):
+    if n == 0:
+        return [l.replace(__file__, "FILE") for l in traceback.format_stack()]
+    return rec(n - 1)
+
+
+show("format_stack in a recursion", lambda: rec(8))
+
 # every generator closed at the end, in order (CPython's finalizer would close the suspended ones at exit)
 for g in keep:
     show(f"close {getattr(g, '__qualname__', type(g).__name__)} at the end", g.close)

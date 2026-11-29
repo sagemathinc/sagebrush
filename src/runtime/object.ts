@@ -1481,7 +1481,7 @@ export function raiseExc(x: any, cause?: any): any {
   }
   // (a class whose call gave an instance of another class: that instance given to the class again, as CPython's
   // _PyErr_SetObject, and the new one raised, with no cause of its own)
-  if (isType(x) && !isinstance(e, x)) e = callExcClass(x, [e]);
+  if (isType(x) && !hooks.issubclass(typeOf(e), x)) e = callExcClass(x, [e]);
   setContext(e);
   captureTraceback(e, true);
   return markRaised(e);

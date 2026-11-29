@@ -3625,6 +3625,17 @@ const throwArgs = (args: any[]): any => {
   const [e, v, tb] = args;
   // (a third argument other than None: CPython's TypeError, checked first; no Sagebrush object is a traceback)
   if (tb !== undefined && tb !== null) raise(T.TypeError, "throw() third argument must be a traceback object");
+  // (an exception class's construction raising: that exception is the one thrown in, as CPython's
+  // PyErr_NormalizeException makes it; only invalid arguments go back to the caller)
+  if (isType(e) && e.$mro.includes(T.BaseException)) {
+    try {
+      return throwable(e, v);
+    } catch (err: any) {
+      const x = toPyExc(err);
+      if (x === null || typeof x !== "object" || !isinstance(x, T.BaseException)) throw err;
+      return x;
+    }
+  }
   return throwable(e, v);
 };
 O.throwHooks.normalize = throwArgs;
@@ -3648,7 +3659,7 @@ method(generator, "close", (g: any) => {
     if (isinstance(e, T.GeneratorExit) || isinstance(e, T.StopIteration)) return null;
     throw e;
   }
-  if (!r.done) raise(T.RuntimeError, "generator ignored GeneratorExit");
+  if (!r.done) raise(T.RuntimeError, g.$cls === T.coroutine ? "coroutine ignored GeneratorExit" : "generator ignored GeneratorExit");
   return r.value ?? null;
 });
 O.closeHooks.close = (g: any) => generator.$dict.get("close")(g);

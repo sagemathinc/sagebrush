@@ -1979,9 +1979,19 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
   // to whoever asked for this step, the generator untouched)
   // (a delegate that is not a generator and has no throw() takes them normalized: CPython's throw_here, in this
   // generator, so an invalid one is raised to the caller too)
+  // (a GeneratorExit with a delegate: the delegate closed first (gen_close_iter), its error, if any, thrown in
+  // instead; then the arguments normalized, an invalid one raised to the caller)
   if (arg instanceof LazyThrow) {
     const yf = g.$yf;
-    if (yf === undefined || !live || (typeof yf.takesRaw === "function" && !yf.takesRaw(arg))) arg = throwHooks.normalize(arg.args);
+    if (yf !== undefined && live && isGeneratorExit(arg) && typeof yf.closeNow === "function") {
+      let err: any = undefined;
+      try {
+        yf.closeNow();
+      } catch (e) {
+        err = e;
+      }
+      arg = err !== undefined ? err : throwHooks.normalize(arg.args);
+    } else if (yf === undefined || !live || (typeof yf.takesRaw === "function" && !yf.takesRaw(arg))) arg = throwHooks.normalize(arg.args);
   }
   g.$started = true;
   // The generator's own handled exceptions go above its caller's while it
@@ -2057,6 +2067,7 @@ export function genReturn(g: any, v: any): IteratorResult<any> {
 // ignored it); throw()'s other arguments go down to it as they are.
 class Delegate {
   owner: any;
+  closed = false;
   constructor(public g: any) {
     this.owner = runningGens[runningGens.length - 1];
     if (this.owner !== undefined) this.owner.$yf = this;
@@ -2079,9 +2090,17 @@ class Delegate {
       throw e;
     }
   }
+  // (closed by its owner's step already: what was thrown goes on into the owner)
+  closeNow() {
+    this.closed = true;
+    this.release();
+    closeGen(this.g);
+  }
   throw(e: any) {
     try {
+      if (this.closed) throw e;
       if (isGeneratorExit(e)) {
+        this.closed = true;
         closeGen(this.g);
         this.release();
         throw e instanceof LazyThrow ? throwHooks.normalize(e.args) : e;

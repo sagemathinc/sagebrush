@@ -97,7 +97,6 @@ export function markCoro(impl: any): any {
 }
 
 // `await x`: the iterator a JS yield* delegates to.
-B.awaitHooks.awaitIter = (x: any) => awaitIter(x);
 export function awaitIter(x: any): any {
   if (x !== null && typeof x === "object" && x[Symbol.toStringTag] === "Generator") {
     if (x.$cls === T.coroutine || x.$awaitable === true) {
@@ -216,7 +215,9 @@ export function yieldFrom(x: any): any {
   const release = () => {
     if (owner !== undefined && owner.$yf === adaptor) owner.$yf = undefined;
   };
-  const stop = (e: any) => (release(), { done: true, value: e.args?.length ? e.args[0] : null });
+  // (a StopIteration's value attribute, as CPython's _PyGen_FetchStopIterationValue)
+  const stop = (e: any) => (release(), { done: true, value: Obj.getattr(e, "value", null) });
+  const ABSENT = {};
   const step = (f: () => any) => {
     try {
       return { done: false, value: f() };
@@ -231,11 +232,19 @@ export function yieldFrom(x: any): any {
     live: true,
     // (whether throw()'s arguments go to it as they are: a GeneratorExit, which closes it, or its own throw(),
     // looked up once, kept for the throw() that follows)
-    rawThrow: null,
+    rawThrow: undefined as any,
+    closed: false,
     takesRaw(x: any) {
       if (O.isGeneratorExit(x)) return true;
-      adaptor.rawThrow = Obj.getattr(target, "throw", null);
-      return adaptor.rawThrow !== null;
+      adaptor.rawThrow = Obj.getattr(target, "throw", ABSENT);
+      return adaptor.rawThrow !== ABSENT;
+    },
+    // (closed by its owner's step: release it, close() it; what was thrown then goes on into the owner)
+    closeNow() {
+      adaptor.closed = true;
+      release();
+      const c = Obj.getattr(target, "close", null);
+      if (c !== null) Obj.callObj(c, []);
     },
     [Symbol.iterator]() {
       return adaptor;
@@ -254,25 +263,32 @@ export function yieldFrom(x: any): any {
       // generator.throw(typ, val): a delegate's own throw() gets the
       // arguments unchanged, as in CPython.
       // (a GeneratorExit closes the delegate, as CPython's: never its throw(), however it was thrown in)
+      if (adaptor.closed) throw e;
       if (O.isGeneratorExit(e)) {
+        adaptor.closed = true;
         release();
         const c = Obj.getattr(target, "close", null);
         if (c !== null) Obj.callObj(c, []);
         throw e instanceof O.LazyThrow ? O.throwHooks.normalize(e.args) : e;
       }
+      // (its throw looked up once: by takesRaw for throw()'s arguments, here otherwise; a throw of None found is
+      // called, CPython's TypeError then raised in the owner)
+      let t: any = adaptor.rawThrow;
+      adaptor.rawThrow = undefined;
+      if (t === undefined) t = Obj.getattr(target, "throw", ABSENT);
       if (e instanceof O.LazyThrow) {
-        const t0 = adaptor.rawThrow ?? Obj.getattr(target, "throw", null);
-        adaptor.rawThrow = null;
-        if (t0 !== null) return step(() => Obj.callObj(t0, e.args));
+        if (t !== ABSENT) {
+          const f = t;
+          return step(() => Obj.callObj(f, e.args));
+        }
         // (no throw(): normalized and raised in the owner, as CPython's throw_here)
         e = O.throwHooks.normalize(e.args);
       }
-      const t = Obj.getattr(target, "throw", null);
       // CPython's CLEANUP_THROW: a StopIteration thrown in at a `yield from`
       // ends it with that value.
-      if (t === null) adaptor.live = false;
-      if (t === null && Obj.isinstance(e, T.StopIteration)) return stop(e);
-      if (t === null) {
+      if (t === ABSENT) adaptor.live = false;
+      if (t === ABSENT && Obj.isinstance(e, T.StopIteration)) return stop(e);
+      if (t === ABSENT) {
         release();
         throw e;
       }
@@ -1833,7 +1849,25 @@ M.newBuiltinModule("traceback", (m) => {
     else return raise(T.AttributeError, `'${typeName(f)}' object has no attribute 'f_back'`);
     const n = limitOf(depth ?? null);
     if (n !== null) frames = n >= 0 ? frames.slice(0, n) : frames.slice(n);
-    return frames.reverse().map((fr) => `  File "${fr.file}", line ${fr.line}, in ${coName(fr)}\n` + (fr.text ? `    ${fr.text}\n` : ""));
+    // (a run of more than three identical frames, a recursion's, shown as three and a count, as CPython's
+    // StackSummary.format with _RECURSIVE_CUTOFF)
+    const out: string[] = [];
+    let last: Frame | null = null, count = 0;
+    const repeated = () => {
+      if (count > 3) out.push(`  [Previous line repeated ${count - 3} more time${count - 3 > 1 ? "s" : ""}]\n`);
+    };
+    for (const fr of frames.reverse()) {
+      if (last === null || last.file !== fr.file || last.line !== fr.line || coName(last) !== coName(fr)) {
+        repeated();
+        last = fr;
+        count = 0;
+      }
+      count++;
+      if (count > 3) continue;
+      out.push(`  File "${fr.file}", line ${fr.line}, in ${coName(fr)}\n` + (fr.text ? `    ${fr.text}\n` : ""));
+    }
+    repeated();
+    return out;
   };
   fn("extract_stack", (..._a: any[]) => []);
   // (their recorded signatures, (*args): f, limit and file by position or by name, parsed here)
