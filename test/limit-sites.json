@@ -526,6 +526,11 @@
   "owner": "class group/number fields",
   "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
  },
+ "engine/classgroup/src/nf/prime.rs :: degree_24_at_a_common_index_divisor :: let (o, _) = maximal_order(&f).unwrap(); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "a test: unwrap and assertions on two fixed degree-24 fields, refuses nothing"
+ },
  "engine/classgroup/src/nf/proof.rs ::  :: impl Limits { #0": {
   "class": "3",
   "owner": "class group/number fields"
