@@ -246,20 +246,10 @@
    "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
    "sha256": "86c917c7f11a6262cf3df507c1d4f23c0a43e3884104af7108397fe0b1b115ff"
   },
-  "rill-tests/mat/test_2.R#mat2-42": {
-   "class": "not-implemented",
-   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
-   "sha256": "cf43a8264d646201bc676e3907ab3f43da55de53c8b7cf365d7f2e2a2f7fdc81"
-  },
   "rill-tests/mat/test_3.R#mat3-21": {
    "class": "not-implemented",
    "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",
    "sha256": "7d10d490939720a44e221af7ea1501d34e428d158fd0d904946f67e35a31940c"
-  },
-  "rill-tests/mat/test_3.R#mat3-33": {
-   "class": "not-implemented",
-   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
-   "sha256": "afc7bd40229583bd8891cadf492de552238e97a26e64fba51aaa145d94ac58bf"
   },
   "rill-tests/parse/test_1.R#arg-empty-name": {
    "class": "not-implemented",
