@@ -3618,28 +3618,19 @@ const genResult = (r: IteratorResult<any>) => {
 method(generator, "__iter__", (g: Generator) => g);
 method(generator, "__next__", (g: Generator) => genResult(O.genStep(g, false, undefined)));
 method(generator, "send", (g: Generator, v: any) => genResult(O.genStep(g, false, v)));
+// generator.throw(): its arguments as CPython's _gen_throw takes them: given as they are to a delegate, if the
+// generator is in a `yield from` or `await` (its own throw() gets them unchanged, a class is not instantiated
+// first); else normalized here, an invalid one raised to the caller with the generator untouched (O.LazyThrow)
+const throwArgs = (args: any[]): any => {
+  const [e, v, tb] = args;
+  // (a third argument other than None: CPython's TypeError, checked first; no Sagebrush object is a traceback)
+  if (tb !== undefined && tb !== null) raise(T.TypeError, "throw() third argument must be a traceback object");
+  return throwable(e, v);
+};
+O.throwHooks.normalize = throwArgs;
 method(generator, "throw", (g: any, e: any, v: any = undefined, tb: any = undefined) => {
-  let x: any;
   const args = v === undefined ? [e] : tb === undefined ? [e, v] : [e, v, tb];
-  try {
-    // (a third argument other than None: CPython's TypeError, checked first; no Sagebrush object is a traceback)
-    if (tb !== undefined && tb !== null) raise(T.TypeError, "throw() third argument must be a traceback object");
-    x = throwable(e, v);
-  } catch (err: any) {
-    // Invalid here, but a delegate's throw() may accept it: send a TypeError
-    // that carries the original arguments (see yieldFrom).
-    x = err;
-    (args as any).invalid = err.args[0];
-  }
-  Object.defineProperty(x, "$rawThrow", { value: args, configurable: true, writable: true });
-  if (!isinstance(x, T.GeneratorExit)) return genResult(O.genStep(g, true, x));
-  const prev = O.closing.e;
-  O.closing.e = x;
-  try {
-    return genResult(O.genStep(g, true, x));
-  } finally {
-    O.closing.e = prev;
-  }
+  return genResult(O.genStep(g, true, new O.LazyThrow(args)));
 });
 // close() throws GeneratorExit in at the paused yield, as CPython does, so
 // `except GeneratorExit` and `finally` both see it.
@@ -3651,19 +3642,16 @@ method(generator, "close", (g: any) => {
     return null;
   }
   let r: IteratorResult<any>;
-  const prev = O.closing.e;
-  const ge = (O.closing.e = T.GeneratorExit());
   try {
-    r = O.genStep(g, true, ge);
+    r = O.genStep(g, true, T.GeneratorExit());
   } catch (e: any) {
     if (isinstance(e, T.GeneratorExit) || isinstance(e, T.StopIteration)) return null;
     throw e;
-  } finally {
-    O.closing.e = prev;
   }
   if (!r.done) raise(T.RuntimeError, "generator ignored GeneratorExit");
   return r.value ?? null;
 });
+O.closeHooks.close = (g: any) => generator.$dict.get("close")(g);
 getset(generator, "gi_running", (g: any) => g.$running === true);
 getset(generator, "__name__", (g: any) => g.$fn?.__name__ ?? "<genexpr>");
 getset(generator, "__qualname__", (g: any) => g.$fn?.__qualname__ ?? "<genexpr>");
@@ -4264,7 +4252,7 @@ method(coroWrapper, "send", (w: CoroWrapper, v: any) => genResult(O.genStep(w.g,
 method(coroWrapper, "throw", (w: CoroWrapper, e: any, v: any = undefined) => generator.$dict.get("throw")(w.g, e, v));
 method(coroWrapper, "close", (w: CoroWrapper) => generator.$dict.get("close")(w.g));
 method(coroutine, "__await__", (g: any) => new CoroWrapper(g));
-getset(coroutine, "cr_running", () => false);
+getset(coroutine, "cr_running", (g: any) => g.$running === true);
 getset(coroutine, "__name__", (g: any) => g.$fn?.__name__ ?? "?");
 getset(coroutine, "__qualname__", (g: any) => g.$fn?.__qualname__ ?? "?");
 

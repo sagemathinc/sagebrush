@@ -97,9 +97,12 @@ export function markCoro(impl: any): any {
 }
 
 // `await x`: the iterator a JS yield* delegates to.
+B.awaitHooks.awaitIter = (x: any) => awaitIter(x);
 export function awaitIter(x: any): any {
   if (x !== null && typeof x === "object" && x[Symbol.toStringTag] === "Generator") {
     if (x.$cls === T.coroutine || x.$awaitable === true) {
+      // (a coroutine suspended in its own await is being awaited by someone already, as CPython's GET_AWAITABLE)
+      if (x.$cls === T.coroutine && x.$yf !== undefined && x.$finished !== true) raise(T.RuntimeError, "coroutine is being awaited already");
       return O.delegateTo(x);
     }
     raise(T.TypeError, "'generator' object can't be awaited");
@@ -203,23 +206,37 @@ export function dictOf(...kv: any[]): Obj.PyDict {
 // `yield from x`: a JS iterable delegating to x.  Generators delegate
 // natively; anything else gets an adaptor that forwards send() and throw()
 // and turns StopIteration(value) into the result of the `yield from`.
+// (a list too: its iterator has no send() or throw(), as CPython's list_iterator; the adaptor is its owner's delegate
+// until it is done)
 export function yieldFrom(x: any): any {
-  if (Array.isArray(x) && (x as any).$cls === undefined) return x;
   const it = O.iter(x);
   if (it instanceof O.GenIter) return O.delegateTo(it.g);
   const target = it instanceof O.ProtoIter ? it.o : it;
-  const stop = (e: any) => ({ done: true, value: e.args?.length ? e.args[0] : null });
+  const owner = O.runningGens[O.runningGens.length - 1];
+  const release = () => {
+    if (owner !== undefined && owner.$yf === adaptor) owner.$yf = undefined;
+  };
+  const stop = (e: any) => (release(), { done: true, value: e.args?.length ? e.args[0] : null });
   const step = (f: () => any) => {
     try {
       return { done: false, value: f() };
     } catch (e: any) {
       adaptor.live = false;
       if (Obj.isinstance(e, T.StopIteration)) return stop(e);
+      release();
       throw e;
     }
   };
   const adaptor: any = {
     live: true,
+    // (whether throw()'s arguments go to it as they are: a GeneratorExit, which closes it, or its own throw(),
+    // looked up once, kept for the throw() that follows)
+    rawThrow: null,
+    takesRaw(x: any) {
+      if (O.isGeneratorExit(x)) return true;
+      adaptor.rawThrow = Obj.getattr(target, "throw", null);
+      return adaptor.rawThrow !== null;
+    },
     [Symbol.iterator]() {
       return adaptor;
     },
@@ -237,39 +254,45 @@ export function yieldFrom(x: any): any {
       // generator.throw(typ, val): a delegate's own throw() gets the
       // arguments unchanged, as in CPython.
       // (a GeneratorExit closes the delegate, as CPython's: never its throw(), however it was thrown in)
-      if (Obj.isinstance(e, T.GeneratorExit)) {
+      if (O.isGeneratorExit(e)) {
+        release();
         const c = Obj.getattr(target, "close", null);
         if (c !== null) Obj.callObj(c, []);
-        throw e;
+        throw e instanceof O.LazyThrow ? O.throwHooks.normalize(e.args) : e;
       }
-      const raw = e?.$rawThrow;
-      if (raw !== undefined) {
-        const t0 = Obj.getattr(target, "throw", null);
-        if (t0 !== null) return step(() => Obj.callObj(t0, raw));
-        if (raw.invalid) throw Obj.markRaised(Obj.T.TypeError(raw.invalid));
+      if (e instanceof O.LazyThrow) {
+        const t0 = adaptor.rawThrow ?? Obj.getattr(target, "throw", null);
+        adaptor.rawThrow = null;
+        if (t0 !== null) return step(() => Obj.callObj(t0, e.args));
+        // (no throw(): normalized and raised in the owner, as CPython's throw_here)
+        e = O.throwHooks.normalize(e.args);
       }
       const t = Obj.getattr(target, "throw", null);
       // CPython's CLEANUP_THROW: a StopIteration thrown in at a `yield from`
       // ends it with that value.
       if (t === null) adaptor.live = false;
       if (t === null && Obj.isinstance(e, T.StopIteration)) return stop(e);
-      if (t === null) throw e;
+      if (t === null) {
+        release();
+        throw e;
+      }
       return step(() => Obj.callObj(t, [e]));
     },
     return(v: any) {
+      release();
       const c = Obj.getattr(target, "close", null);
       if (c !== null) Obj.callObj(c, []);
       return { done: true, value: v };
     },
   };
+  if (owner !== undefined) owner.$yf = adaptor;
   return adaptor;
 }
 
-// The value of a `yield from` that delegated natively with yield*.  When the
-// delegating generator is being closed and the inner one swallowed the
-// GeneratorExit and returned, CPython still raises GeneratorExit here.
+// The value of a `yield from` or `await`: its delegate is done
 export function yfr(v: any): any {
-  if (O.closing.e !== null) throw O.closing.e;
+  const g = O.runningGens[O.runningGens.length - 1];
+  if (g !== undefined) g.$yf = undefined;
   return v ?? null;
 }
 
@@ -1800,9 +1823,38 @@ M.newBuiltinModule("traceback", (m) => {
   withKw("print_exc", ["limit", "file", "chain"], 0, (g) => emit(formatExc(g.limit ?? null, Object.hasOwn(g, "chain") ? g.chain : true), g.file));
   fn("format_tb", (..._a: any[]) => []);
   fn("extract_tb", (..._a: any[]) => []);
+  // (format_stack and print_stack: the Python frames of the stack, outermost first, from f (a frame of
+  // sys._getframe's) or the caller's, as CPython's: a line each with its source line, no carets; limit, positive,
+  // the innermost that many, negative, the outermost)
+  const stackLines = (f: any, depth: any): string[] => {
+    let frames: Frame[];
+    if (f instanceof PyFrame) frames = f.c.frames.slice(f.i);
+    else if (f === undefined || f === null) frames = withSites((s) => (isCallSites(s) ? readFrames(s).frames : []), true);
+    else return raise(T.AttributeError, `'${typeName(f)}' object has no attribute 'f_back'`);
+    const n = limitOf(depth ?? null);
+    if (n !== null) frames = n >= 0 ? frames.slice(0, n) : frames.slice(n);
+    return frames.reverse().map((fr) => `  File "${fr.file}", line ${fr.line}, in ${coName(fr)}\n` + (fr.text ? `    ${fr.text}\n` : ""));
+  };
   fn("extract_stack", (..._a: any[]) => []);
-  fn("format_stack", (..._a: any[]) => []);
-  fn("print_stack", (..._a: any[]) => null);
+  // (their recorded signatures, (*args): f, limit and file by position or by name, parsed here)
+  const STACK = ["f", "limit", "file"];
+  const stackArgs = (name: string, n: number, pos: any[], names: string[] = [], values: any[] = []) => parse(name, STACK.slice(0, n), 0, pos, names, values, false);
+  fn("format_stack", (...a: any[]) => {
+    const g = stackArgs("format_stack", 2, a);
+    return stackLines(g.f, g[STACK[1]]);
+  });
+  m.format_stack.$kw = (pos: any[], names: string[], values: any[]) => {
+    const g = stackArgs("format_stack", 2, pos, names, values);
+    return stackLines(g.f, g[STACK[1]]);
+  };
+  fn("print_stack", (...a: any[]) => {
+    const g = stackArgs("print_stack", 3, a);
+    return emit(stackLines(g.f, g[STACK[1]]), g.file);
+  });
+  m.print_stack.$kw = (pos: any[], names: string[], values: any[]) => {
+    const g = stackArgs("print_stack", 3, pos, names, values);
+    return emit(stackLines(g.f, g[STACK[1]]), g.file);
+  };
 });
 
 // The module whose Python code is calling (for type(name, bases, ns), which

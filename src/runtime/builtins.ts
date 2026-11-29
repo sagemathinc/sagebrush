@@ -3,7 +3,7 @@
 import { writeSync, readSync } from "fs";
 import {
   T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, lookupType, isType, raise, builtin, sig, tuple, hooks,
-  isinstance, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
+  isinstance, toPyExc, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
 } from "./object";
 import * as O from "./ops";
 import { consumeCtrlC } from "./interrupt";
@@ -657,15 +657,32 @@ define("setattr", (o: any, n: string, v: any) => (setattr(o, attrName(n), v), nu
 define("delattr", (o: any, n: string) => (delattr(o, attrName(n)), null));
 define("iter", iterImpl, [1, 2]);
 // async for / async with (see frontend.ts), and the aiter/anext builtins.
+// (aiter's result must be an async iterator, one with __anext__, as CPython's)
 const aiterImpl = (x: any) => {
   const f = Ty.lookupDunder(x, "__aiter__");
-  if (f === undefined) raise(T.TypeError, `'async for' requires an object with __aiter__ method, got ${typeName(x)}`);
-  return f(x);
+  if (f === undefined) raise(T.TypeError, `'${typeName(x)}' object is not an async iterable`);
+  const it = f(x);
+  if (Ty.lookupDunder(it, "__anext__") === undefined) raise(T.TypeError, `aiter() returned not an async iterator of type '${typeName(it)}'`);
+  return it;
 };
-const anextImpl = (x: any) => {
+// (anext(it, default): an awaitable whose StopAsyncIteration is the default, as CPython's anext_awaitable)
+export const awaitHooks: { awaitIter: (x: any) => any } = { awaitIter: (x) => x };
+function* anextDefault(aw: any, d: any): any {
+  try {
+    return yield* awaitHooks.awaitIter(aw);
+  } catch (e: any) {
+    if (isinstance(toPyExc(e), T.StopAsyncIteration)) return d;
+    throw e;
+  }
+}
+const anextImpl = (x: any, d: any = undefined) => {
   const f = Ty.lookupDunder(x, "__anext__");
-  if (f === undefined) raise(T.TypeError, `'async for' received an object from __aiter__ that does not implement __anext__: ${typeName(x)}`);
-  return f(x);
+  if (f === undefined) raise(T.TypeError, `'${typeName(x)}' object is not an async iterator`);
+  const aw = f(x);
+  if (d === undefined) return aw;
+  const g: any = anextDefault(aw, d);
+  g.$awaitable = true;
+  return g;
 };
 define("aiter", aiterImpl, [1, 1]);
 define("anext", anextImpl, [1, 2]);

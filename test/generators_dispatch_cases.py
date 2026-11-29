@@ -1,0 +1,425 @@
+# Generators, coroutines and exception dispatch as CPython 3.14's (an audit's findings): next() resumes a yield with
+# None; throw()'s arguments go to a delegate as they are, normalized only where no delegate takes them (an invalid
+# one raised to the caller, the generator untouched; a class not instantiated before a delegate's throw() sees it);
+# `yield from` a list has no send() or throw(); a GeneratorExit thrown in at a `yield from` closes the delegate (its
+# RuntimeError if it ignores it) and is raised in the delegating generator; closing one generator never raises in
+# another; an except clause's tuple is checked whole; a cause is an exception class, an instance or None;
+# cr_running and gi_suspended; a coroutine awaited twice at once; aiter's result checked; anext's default;
+# traceback.format_stack.  Values and exception types compared with CPython line for line by
+# generators-dispatch.test.ts
+import sys
+import traceback
+import warnings
+
+warnings.simplefilter("ignore")
+# (every generator made here kept to the end: none is finalized while the cases run, which CPython's reference
+# counting would do at once and Sagebrush's collector at no set time)
+keep = []
+
+
+def show(label, f):
+    try:
+        r = f()
+        r = f"{type(r).__name__} {r!r}"
+    except BaseException as e:
+        r = f"!! {type(e).__name__} {e}"
+    print(f"{label} | {r}")
+
+
+def steps(g, ops):
+    keep.append(g)
+    out = []
+    for op in ops:
+        try:
+            if op == "next":
+                out.append(repr(next(g)))
+            elif op == "close":
+                out.append(repr(g.close()))
+            elif isinstance(op, tuple) and op[0] == "send":
+                out.append(repr(g.send(op[1])))
+            elif isinstance(op, tuple) and op[0] == "throw":
+                out.append(repr(g.throw(*op[1:])))
+        except StopIteration as e:
+            out.append(f"Stop({e.value!r})")
+        except BaseException as e:
+            out.append(f"{type(e).__name__}({e})")
+    return out
+
+
+# next() resumes `v = yield` with None
+def resume():
+    while True:
+        v = yield
+        print("got", repr(v), v is None)
+
+
+g = resume()
+show("resume values", lambda: steps(g, ["next", "next", ("send", 3), ("send", None), "next"]))
+
+
+def resume2():
+    v = yield 1
+    w = yield (v, v is None)
+    return (v, w)
+
+
+show("resume2", lambda: steps(resume2(), ["next", "next", "next"]))
+
+
+# an invalid throw: raised to the caller, the generator untouched
+def catches():
+    try:
+        yield 1
+    except BaseException as e:
+        print("generator caught", type(e).__name__)
+        yield "caught"
+    yield 2
+
+
+for args in ((0,), ("x",), (ValueError, ValueError(), 5), (ValueError(), "v"), (ValueError, 1, 2), (None,), (int,)):
+    g = catches()
+    next(g)
+    show(f"invalid throw{args!r}", lambda: steps(g, [("throw",) + args, "next", "next"]))
+g = catches()
+show("throw into a new generator", lambda: steps(g, [("throw", ValueError), "next"]))
+g = catches()
+next(g)
+show("valid throw", lambda: steps(g, [("throw", KeyError, "k"), "next", "next"]))
+
+
+# yield from a list: no send(), no throw()
+def from_list():
+    try:
+        r = yield from [1, 2]
+        print("from_list result", r)
+    except BaseException as e:
+        print("from_list caught", type(e).__name__, e)
+        yield "caught"
+    yield "end"
+
+
+g = from_list()
+show("list delegation send", lambda: steps(g, ["next", ("send", 5), "next", "next"]))
+g = from_list()
+show("list delegation throw", lambda: steps(g, ["next", ("throw", ValueError("x")), "next", "next"]))
+g = from_list()
+show("list delegation next", lambda: steps(g, ["next", "next", "next", "next"]))
+g = from_list()
+show("list delegation send None", lambda: steps(g, ["next", ("send", None), "next"]))
+g = from_list()
+show("list delegation close", lambda: steps(g, ["next", "close", "next"]))
+
+
+def from_range():
+    r = yield from range(3)
+    return r
+
+
+show("range delegation", lambda: steps(from_range(), ["next", ("send", None), "next", "next"]))
+show("range delegation send", lambda: steps(from_range(), ["next", ("send", 1)]))
+show("tuple delegation", lambda: steps((lambda: (yield from (1, 2)))(), ["next", "next", "next"]))
+show("str delegation throw", lambda: steps((lambda: (yield from "ab"))(), ["next", ("throw", KeyError)]))
+
+
+# a GeneratorExit thrown in at a `yield from`
+def stubborn():
+    try:
+        yield 1
+    except GeneratorExit:
+        yield 2
+
+
+def delegating():
+    try:
+        r = yield from stubborn()
+        print("delegating result", r)
+    except BaseException as e:
+        print("delegating caught", type(e).__name__, e)
+        yield "after"
+    return 7
+
+
+g = delegating()
+show("throw GeneratorExit into a stubborn delegate", lambda: steps(g, ["next", ("throw", GeneratorExit), "next", "next"]))
+g = delegating()
+show("close a stubborn delegate", lambda: steps(g, ["next", "close", "next", "next"]))
+
+
+def polite():
+    try:
+        yield 1
+    finally:
+        print("polite closed")
+    return "polite returns"
+
+
+def delegating2():
+    try:
+        r = yield from polite()
+        print("delegating2 result", r)
+    except GeneratorExit:
+        print("delegating2 GeneratorExit")
+        raise
+    yield "never"
+
+
+g = delegating2()
+show("close through a polite delegate", lambda: steps(g, ["next", "close", "next"]))
+g = delegating2()
+show("throw GeneratorExit() through a polite delegate", lambda: steps(g, ["next", ("throw", GeneratorExit()), "next"]))
+
+
+def swallow():
+    try:
+        yield 1
+    except GeneratorExit:
+        return "swallowed"
+
+
+def outer_swallow():
+    r = yield from swallow()
+    print("outer_swallow got", r)
+    yield "after"
+
+
+g = outer_swallow()
+show("close where the delegate returns on GeneratorExit", lambda: steps(g, ["next", "close", "next"]))
+
+
+# closing one generator never raises in another
+def inner_empty():
+    yield from []
+    print("done")
+    return "inner"
+
+
+def closer():
+    try:
+        yield 1
+    finally:
+        print("finally consumed", list(inner_empty()))
+        r = yield from inner_empty()
+        print("finally delegated", r)
+
+
+g = closer()
+show("close running an unrelated delegation in finally", lambda: steps(g, ["next", "close"]))
+
+
+# a class thrown through a custom delegate is not instantiated first
+class E(Exception):
+    def __init__(self, *a):
+        print("constructor", a)
+        super().__init__(*a)
+
+
+class Custom:
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return 1
+
+    def throw(self, *args):
+        print("delegate", [a.__name__ if isinstance(a, type) else repr(a) for a in args])
+        return 2
+
+    def close(self):
+        print("custom closed")
+
+
+def through_custom():
+    yield from Custom()
+
+
+g = through_custom()
+show("throw a class through a custom delegate", lambda: steps(g, ["next", ("throw", E), ("throw", E, "v"), ("throw", 0), ("throw", E, None, None), "close"]))
+
+
+class NoThrow:
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return 1
+
+
+def through_nothrow():
+    try:
+        yield from NoThrow()
+    except BaseException as e:
+        print("through_nothrow caught", type(e).__name__)
+        yield "caught"
+
+
+g = through_nothrow()
+show("throw a class through a delegate with no throw()", lambda: steps(g, ["next", ("throw", E, "w"), "next"]))
+g = through_nothrow()
+show("throw 0 through a delegate with no throw()", lambda: steps(g, ["next", ("throw", 0), "next"]))
+
+
+def nested_inner():
+    try:
+        yield "inner"
+    except BaseException as e:
+        print("nested_inner caught", type(e).__name__)
+        yield "inner caught"
+
+
+def nested_outer():
+    inner = nested_inner()
+    keep.append(inner)
+    try:
+        yield from inner
+    except BaseException as e:
+        print("nested_outer caught", type(e).__name__)
+        yield "outer caught"
+
+
+g = nested_outer()
+show("throw a class through a generator delegate", lambda: steps(g, ["next", ("throw", E, "z"), "next"]))
+g = nested_outer()
+show("throw 0 through a generator delegate", lambda: steps(g, ["next", ("throw", 0), "next"]))
+
+
+# an except clause's tuple is checked whole; a cause is an exception class, an instance or None
+def handler(spec):
+    try:
+        raise ValueError("v")
+    except spec:
+        return "handled"
+
+
+for spec in ((ValueError, 0), (0, ValueError), (ValueError, (KeyError,)), (ValueError, KeyError), [ValueError], ValueError, (), (KeyError,)):
+    show(f"except {spec!r}", lambda: handler(spec))
+
+
+class C:
+    def __new__(cls):
+        return ValueError("made")
+
+
+class D(Exception):
+    def __new__(cls, *a):
+        return 0
+
+
+class F(Exception):
+    def __new__(cls, *a):
+        return ValueError("from F")
+
+
+def raiser(exc, cause):
+    raise exc from cause
+
+
+for exc, cause in ((KeyError(), C), (KeyError(), ValueError), (KeyError(), ValueError("c")), (KeyError(), None), (KeyError(), 5),
+                   (KeyError(), D), (KeyError(), F), (D, None), (F, None), (KeyError, ValueError)):
+    def go():
+        try:
+            raiser(exc, cause)
+        except BaseException as e:
+            return (type(e).__name__, str(e), type(e.__cause__).__name__, e.__suppress_context__)
+    show(f"raise {exc!r} from {cause!r}", go)
+
+
+# generator and coroutine state
+def stateful():
+    print("inside", g_state.gi_running)
+    yield 1
+
+
+g_state = stateful()
+show("gi_running before", lambda: g_state.gi_running)
+next(g_state)
+show("gi_running paused", lambda: g_state.gi_running)
+
+
+async def running():
+    return c_state.cr_running
+
+
+c_state = running()
+show("cr_running inside", lambda: steps(c_state, [("send", None)]))
+
+
+class Suspend:
+    def __await__(self):
+        v = yield "suspended"
+        return v
+
+
+async def inner_coro():
+    return await Suspend()
+
+
+async def awaiter(c):
+    return await c
+
+
+ic = inner_coro()
+a1 = awaiter(ic)
+show("first awaiter", lambda: a1.send(None))
+a2 = awaiter(ic)
+show("second awaiter", lambda: a2.send(None))
+show("first awaiter resumes", lambda: steps(a1, [("send", 2)]))
+a2.close()
+
+
+# aiter and anext
+class A:
+    def __aiter__(self):
+        return []
+
+
+class AI:
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        raise StopAsyncIteration
+
+
+show("aiter(A())", lambda: aiter(A()))
+show("aiter(AI())", lambda: type(aiter(AI())).__name__)
+show("aiter(1)", lambda: aiter(1))
+show("anext(1)", lambda: anext(1))
+
+
+async def use_anext():
+    a = await anext(AI(), 42)
+    try:
+        await anext(AI())
+    except StopAsyncIteration:
+        b = "stop"
+    return a, b
+
+
+show("anext default", lambda: steps(use_anext(), [("send", None)]))
+
+
+async def agen_like():
+    return await anext(AI(), None)
+
+
+show("anext default None", lambda: steps(agen_like(), [("send", None)]))
+
+# traceback.format_stack
+show("format_stack at top level", lambda: [l.replace(__file__, "FILE") for l in traceback.format_stack()])
+
+
+def f1():
+    return f2()
+
+
+def f2():
+    return [l.replace(__file__, "FILE") for l in traceback.format_stack()]
+
+
+show("format_stack in calls", f1)
+show("format_stack limit 1", lambda: len(traceback.format_stack(limit=1)))
+show("format_stack limit -1", lambda: [l.replace(__file__, "FILE") for l in traceback.format_stack(limit=-1)])
+show("format_stack of a frame", lambda: len(traceback.format_stack(sys._getframe())))
+# every generator closed at the end, in order (CPython's finalizer would close the suspended ones at exit)
+for g in keep:
+    show(f"close {getattr(g, '__qualname__', type(g).__name__)} at the end", g.close)
