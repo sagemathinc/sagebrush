@@ -252,7 +252,7 @@ function mask64(max: bigint): bigint {
   return m;
 }
 
-// random_interval: uniform in [0, max] by masked rejection (legacy shuffle)
+// random_interval: uniform in [0, max] by masked rejection (both shuffles)
 function randomInterval(g: Gen, max: number): number {
   if (max === 0) return 0;
   if (max <= 0xffffffff) {
@@ -267,50 +267,101 @@ function randomInterval(g: Gen, max: number): number {
   return Number(v);
 }
 
-// Legacy bounded integers: masked rejection, inclusive range [0, rng]
-function maskedBounded(g: Gen, rng: number): number {
-  if (rng === 0) return 0;
-  if (rng <= 0xffffffff) {
-    if (rng === 0xffffffff) return g.next32();
-    const m = mask32(rng);
-    let v: number;
-    while ((v = (g.next32() & m) >>> 0) > rng);
+// NumPy's random_bounded_uint64 (distributions.c): uniform in [0, rng], rng up to 2^64 - 1, by the legacy masked
+// rejection or the Generator's Lemire method; 32-bit words up to rng = 2^32 - 1, 64-bit words past it, the result a
+// number below 2^32, else a bigint (exact)
+function bounded64(g: Gen, rng: bigint, lemire: boolean): number | bigint {
+  if (rng <= 0xffffffffn) return bounded32(g, Number(rng), lemire);
+  if (rng === M64) return g.next64();
+  if (!lemire) {
+    const mb = mask64(rng);
+    let v: bigint;
+    while ((v = g.next64() & mb) > rng);
     return v;
   }
-  const mb = mask64(BigInt(rng));
-  let v: bigint;
-  while ((v = g.next64() & mb) > BigInt(rng));
-  return Number(v);
-}
-
-// Generator's bounded integers: Lemire's method, inclusive range [0, rng]
-function lemireBounded(g: Gen, rng: number): number {
-  if (rng === 0) return 0;
-  if (rng <= 0xffffffff) {
-    if (rng === 0xffffffff) return g.next32();
-    const excl = rng + 1;
-    let m = BigInt(g.next32()) * BigInt(excl);
-    let leftover = Number(m & 0xffffffffn);
-    if (leftover < excl) {
-      const threshold = (0xffffffff - rng) % excl;
-      while (leftover < threshold) {
-        m = BigInt(g.next32()) * BigInt(excl);
-        leftover = Number(m & 0xffffffffn);
-      }
-    }
-    return Number(m >> 32n);
-  }
-  const excl = BigInt(rng) + 1n;
+  const excl = rng + 1n;
   let m = g.next64() * excl;
   let leftover = m & M64;
   if (leftover < excl) {
-    const threshold = (M64 - BigInt(rng)) % excl;
+    const threshold = (M64 - rng) % excl;
     while (leftover < threshold) {
       m = g.next64() * excl;
       leftover = m & M64;
     }
   }
-  return Number(m >> 64n);
+  return m >> 64n;
+}
+// (rng at most 2^32 - 1)
+function bounded32(g: Gen, rng: number, lemire: boolean): number {
+  if (rng === 0) return 0;
+  if (rng === 0xffffffff) return g.next32();
+  if (!lemire) {
+    const m = mask32(rng);
+    let v: number;
+    while ((v = (g.next32() & m) >>> 0) > rng);
+    return v;
+  }
+  const excl = rng + 1;
+  let m = BigInt(g.next32()) * BigInt(excl);
+  let leftover = Number(m & 0xffffffffn);
+  if (leftover < excl) {
+    const threshold = (0xffffffff - rng) % excl;
+    while (leftover < threshold) {
+      m = BigInt(g.next32()) * BigInt(excl);
+      leftover = Number(m & 0xffffffffn);
+    }
+  }
+  return Number(m >> 32n);
+}
+// Generator's bounded integers, inclusive range [0, rng] (choice's Floyd and tail shuffle: rng below 2^53)
+function lemireBounded(g: Gen, rng: number): number {
+  return Number(bounded64(g, BigInt(rng), true));
+}
+
+// NumPy's 8- and 16-bit and bool draws (buffered_bounded_lemire_uint8 ... buffered_bounded_bool): one 32-bit word
+// gives four 8-bit, two 16-bit or 32 one-bit draws, low bits first, the buffer living for one call's fill
+class NarrowBuffer {
+  cnt = 0;
+  buf = 0;
+}
+function bufferedWord(g: Gen, bits: number, b: NarrowBuffer): number {
+  if (!b.cnt) {
+    b.buf = g.next32();
+    b.cnt = 32 / bits - 1;
+  } else {
+    b.buf >>>= bits;
+    b.cnt--;
+  }
+  return bits === 32 ? b.buf : b.buf & ((1 << bits) - 1);
+}
+// uniform in [0, rng] for bits = 1 (bool), 8 or 16, rng at most 2^bits - 1
+function boundedNarrow(g: Gen, rng: number, bits: number, lemire: boolean, b: NarrowBuffer): number {
+  if (rng === 0) return 0;
+  if (bits === 1) return bufferedWord(g, 1, b);
+  const full = (1 << bits) - 1;
+  if (rng === full) return bufferedWord(g, bits, b);
+  if (!lemire) {
+    const m = mask32(rng);
+    let v: number;
+    while ((v = bufferedWord(g, bits, b) & m) > rng);
+    return v;
+  }
+  const excl = rng + 1;
+  let m = bufferedWord(g, bits, b) * excl;
+  let leftover = m & full;
+  if (leftover < excl) {
+    const threshold = (full - rng) % excl;
+    while (leftover < threshold) {
+      m = bufferedWord(g, bits, b) * excl;
+      leftover = m & full;
+    }
+  }
+  return m >>> bits;
+}
+// low + v exactly: a number where it is a safe integer, else a bigint
+function offset(low: bigint, v: number | bigint): number | bigint {
+  const r = low + BigInt(v), d = Number(r);
+  return Number.isSafeInteger(d) ? d : r;
 }
 
 const LOGGAM_A = [8.333333333333333e-2, -2.777777777777778e-3, 7.936507936507937e-4, -5.952380952380952e-4, 8.417508417508418e-4, -1.917526917526918e-3, 6.41025641025641e-3, -2.955065359477124e-2, 1.796443723688307e-1, -1.3924322169059];
@@ -529,7 +580,7 @@ newBuiltinModule("_nprandom", (m) => {
     const sh = shape(size);
     const a = empty(sh ?? [1], toDtype(dt));
     if (!(g && dist >= 0 && sh !== null && wasm(g, dist, a, lo, rng))) for (let i = 0; i < a.data.length; i++) a.data[i] = f();
-    return sh === null ? (dt === "float64" ? O.mkfloat(a.data[0]) : a.data[0]) : a;
+    return sh === null ? (dt.startsWith("float") ? O.mkfloat(a.data[0] as number) : a.data[0]) : a;
   };
   fn("mt19937", (seed: any) => {
     const g = new MT19937();
@@ -558,13 +609,38 @@ newBuiltinModule("_nprandom", (m) => {
     if (shape(size) === null) return binomial(g, N, pp, leg);
     return fill(size, "int64", () => binomial(g, N, pp, leg) as number);
   });
-  // integers in [low, high] (inclusive) by the legacy masked method or Lemire's
-  fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: any) => {
-    const lo = Number(low), rng = Number(high) - lo;
-    if (rng < 0) raise(T.ValueError, "low >= high");
-    const f = lemire ? () => lo + lemireBounded(g, rng) : () => lo + maskedBounded(g, rng);
-    return rng <= 0xffffffff ? fill(size, "int64", f, g, lemire ? 4 : 3, lo, rng) : fill(size, "int64", f);
+  // Integers in [low, low + rng] (inclusive), as NumPy's random_bounded_<type>_fill: the legacy masked method or
+  // Lemire's, on draws of `bits` (1 for bool, 8, 16, 32 or 64) as NumPy's dtype makes them.  A scalar draw is exact
+  // (a Python int past 2**53); an array is int64's below 32 bits' width or `dt`'s (8 and 16 bits and bool), and is
+  // refused, before any draw, where its range leaves the integers a double holds exactly.
+  fn("integers", (g: Gen, low: any, rng: any, size: any, bits: any, lemire: any, dt: any) => {
+    const lo = BigInt(low), r = BigInt(rng), nb = Number(bits), lem = !!lemire;
+    if (nb <= 16) {
+      const b = new NarrowBuffer(), l = Number(lo), rn = Number(r);
+      return fill(size, String(dt), () => l + boundedNarrow(g, rn, nb, lem, b));
+    }
+    if (shape(size) === null) return offset(lo, bounded64(g, r, lem));
+    const S = BigInt(Number.MAX_SAFE_INTEGER);
+    if (lo < -S || lo + r > S) raise(T.NotImplementedError, `${String(dt)} values beyond 2**53 are not supported yet`);
+    const l = Number(lo), rn = Number(r);
+    if (rn <= 0xffffffff) return fill(size, "int64", () => l + bounded32(g, rn, lem), g, lem ? 4 : 3, l, rn);
+    return fill(size, "int64", () => l + Number(bounded64(g, r, lem)));
   });
+  // One integer per (low, rng) pair, as NumPy's _rand_<type>_broadcast (the 8- and 16-bit and bool buffer shared
+  // across the pairs), exactly: a list of numbers, bigints past 2**53
+  fn("integers_each", (g: Gen, lows: any, rngs: any, bits: any, lemire: any) => {
+    const nb = Number(bits), lem = !!lemire, b = new NarrowBuffer();
+    const out: (number | bigint)[] = [];
+    for (let i = 0; i < lows.length; i++) {
+      const lo = BigInt(lows[i]), r = BigInt(rngs[i]);
+      out.push(offset(lo, nb <= 16 ? boundedNarrow(g, Number(r), nb, lem, b) : bounded64(g, r, lem)));
+    }
+    return out;
+  });
+  // Generator.random(dtype=float32): (next_uint32 >> 8) 2^-24, NumPy's next_float
+  fn("floats", (g: Gen, size: any) => fill(size, "float32", () => (g.next32() >>> 8) * (1.0 / 16777216.0)));
+  // Generator.standard_exponential(method="inv"): -log1p(-u), NumPy's random_standard_exponential_inv
+  fn("inv_exponential", (g: Gen, size: any) => fill(size, "float64", () => -glibcLog1p(-g.nextDouble())));
   // in-place Fisher-Yates shuffle of an array's first axis, as NumPy (legacy: masked; Generator: Lemire)
   fn("shuffle_order", (g: Gen, n: any, lemire: any) => {
     const N = Number(n);
@@ -578,7 +654,9 @@ newBuiltinModule("_nprandom", (m) => {
     const N = Number(popSize), k = Number(size);
     const lem = (i: number) => lemireBounded(g, i);
     let idx: number[];
-    if (N > 10000 && k > Math.floor(N / 50)) {
+    // (NumPy's heuristic: a tail shuffle past 10000 when more than a 50th of the population is taken, or a 20th
+    // when the result is left unshuffled)
+    if (N > 10000 && k > Math.floor(N / (shuffle ? 50 : 20))) {
       const arr = Array.from({ length: N }, (_, i) => i);
       for (let i = N - 1; i >= Math.max(N - k, 1); i--) {
         const j = lem(i);
@@ -641,7 +719,7 @@ newBuiltinModule("_nprandom", (m) => {
     g.key.set(key.map(Number));
     g.pos = Number(pos);
     g.hasGauss = !!Number(hasGauss);
-    g.gauss = Number(gauss);
+    g.gauss = O.fv(gauss) ?? Number(gauss);
     return null;
   });
   fn("next32", (g: Gen) => g.next32());
