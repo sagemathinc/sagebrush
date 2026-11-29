@@ -3693,12 +3693,82 @@ getset(object, "__dict__", (o) => {
     zfill: ["i"], expandtabs: ["t"], splitlines: ["*"],
   };
   const names = ["split", "rsplit", "strip", "lstrip", "rstrip", "partition", "rpartition", "replace", "index", "rindex", "find", "rfind", "count", "startswith", "endswith", "upper", "lower", "splitlines", "center", "ljust", "rjust", "zfill", "isdigit", "isalpha", "isspace", "isalnum", "isupper", "islower", "title", "capitalize", "swapcase", "removeprefix", "removesuffix", "expandtabs", "join"];
+  // (the methods whose bytes semantics are ASCII's, as CPython's bytes_methods.c: only A-Z and a-z are letters and
+  // change case, 0-9 digits, space, \t, \n, \r, \v and \f whitespace, and \n, \r and \r\n line ends; any other
+  // byte, 0x80-0xff too, is neither and stays as it is.  They take the latin-1 view and the converted arguments
+  // str's would; with explicit chars or a separator, str's own)
+  const isLo = (c: string) => c >= "a" && c <= "z", isUp = (c: string) => c >= "A" && c <= "Z";
+  const isWsB = (c: string) => c === " " || (c >= "\t" && c <= "\r");
+  const all = (s: string, p: (c: string) => boolean) => s.length > 0 && [...s].every(p);
+  const lowerB = (s: string) => s.replace(/[A-Z]+/g, (m) => m.toLowerCase());
+  const stripB = (s: string, left: boolean, right: boolean) => {
+    let i = 0, j = s.length;
+    if (left) while (i < j && isWsB(s[i])) i++;
+    if (right) while (j > i && isWsB(s[j - 1])) j--;
+    return s.slice(i, j);
+  };
+  const splitB = (s: string, nsplit: number, fromRight: boolean): string[] => {
+    const words: [number, number][] = [];
+    for (let i = 0; i < s.length; ) {
+      while (i < s.length && isWsB(s[i])) i++;
+      if (i >= s.length) break;
+      let j = i;
+      while (j < s.length && !isWsB(s[j])) j++;
+      words.push([i, j]);
+      i = j;
+    }
+    if (nsplit < 0 || words.length <= nsplit) return words.map(([a, b]) => s.slice(a, b));
+    if (nsplit === 0) return words.length ? [fromRight ? s.slice(0, words[words.length - 1][1]) : s.slice(words[0][0])] : [];
+    if (!fromRight) return [...words.slice(0, nsplit).map(([a, b]) => s.slice(a, b)), s.slice(words[nsplit][0])];
+    const k = words.length - nsplit;
+    return [s.slice(0, words[k - 1][1]), ...words.slice(k).map(([a, b]) => s.slice(a, b))];
+  };
+  const strM = (n: string) => S.$dict.get(n);
+  const ASCII: Record<string, (s: string, ...a: any[]) => any> = {
+    upper: (s) => s.replace(/[a-z]+/g, (m) => m.toUpperCase()),
+    lower: lowerB,
+    swapcase: (s) => s.replace(/[A-Za-z]/g, (c) => (isUp(c) ? c.toLowerCase() : c.toUpperCase())),
+    capitalize: (s) => (s.length ? (isLo(s[0]) ? s[0].toUpperCase() : s[0]) + lowerB(s.slice(1)) : s),
+    title: (s) => {
+      let out = "", prev = false;
+      for (const c of s) {
+        out += prev ? (isUp(c) ? c.toLowerCase() : c) : isLo(c) ? c.toUpperCase() : c;
+        prev = isLo(c) || isUp(c);
+      }
+      return out;
+    },
+    isdigit: (s) => all(s, (c) => c >= "0" && c <= "9"),
+    isalpha: (s) => all(s, (c) => isLo(c) || isUp(c)),
+    isalnum: (s) => all(s, (c) => isLo(c) || isUp(c) || (c >= "0" && c <= "9")),
+    isspace: (s) => all(s, isWsB),
+    islower: (s) => [...s].some(isLo) && ![...s].some(isUp),
+    isupper: (s) => [...s].some(isUp) && ![...s].some(isLo),
+    strip: (s, chars = null) => (chars === null || chars === undefined ? stripB(s, true, true) : strM("strip")(s, chars)),
+    lstrip: (s, chars = null) => (chars === null || chars === undefined ? stripB(s, true, false) : strM("lstrip")(s, chars)),
+    rstrip: (s, chars = null) => (chars === null || chars === undefined ? stripB(s, false, true) : strM("rstrip")(s, chars)),
+    split: (s, sep = null, nsplit = -1) => (sep === null || sep === undefined ? splitB(s, Number(nsplit), false) : strM("split")(s, sep, nsplit)),
+    rsplit: (s, sep = null, nsplit = -1) => (sep === null || sep === undefined ? splitB(s, Number(nsplit), true) : strM("rsplit")(s, sep, nsplit)),
+    splitlines: (s, keepends = false) => {
+      const out: string[] = [];
+      const re = /\r\n|\r|\n/g;
+      let last = 0, m: RegExpExecArray | null;
+      while ((m = re.exec(s)) !== null) {
+        out.push(s.slice(last, O.truth(keepends) ? re.lastIndex : m.index));
+        last = re.lastIndex;
+      }
+      if (last < s.length) out.push(s.slice(last));
+      return out;
+    },
+  };
   for (const [bt, Cls] of [[T.bytes, PyBytes], [T.bytearray, PyByteArray]] as const) {
     for (const name of names) {
-      const f = S.$dict.get(name);
+      const f = ASCII[name] ?? S.$dict.get(name);
       if (f === undefined) throw new Error(`internal: str.${name} missing`);
       const intArg = ["index", "rindex", "find", "rfind", "count"].includes(name);
+      const noArgs = name in ASCII && (name.startsWith("is") || ["upper", "lower", "swapcase", "title", "capitalize"].includes(name));
       const m = function (self: PyBytes, ...args: any[]) {
+        // (the case methods and the predicates take no arguments, as CPython's)
+        if (noArgs && args.length) raise(T.TypeError, `${typeName(self)}.${name}() takes no arguments (${args.length} given)`);
         // (each item bytes-like: a memoryview too)
         if (name === "join") return back(f(latin(self), O.toArray(args[0]).map((v, i) => {
           const b = typeof v === "string" ? undefined : O.bufferOf(v);
@@ -3816,7 +3886,8 @@ getset(object, "__dict__", (o) => {
         if (Cls === PyBytes && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
         return back(r, Cls);
       };
-      method(bt, name, m, f.$sig ?? null);
+      // (str's signature: its keywords, keepends= too, whichever implementation runs)
+      method(bt, name, m, S.$dict.get(name).$sig ?? null);
     }
   }
   const fromhex = (cls: any, s: any) => {
