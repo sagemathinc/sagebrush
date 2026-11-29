@@ -1764,6 +1764,9 @@ jobs:
         run: |
           node scripts/build-engine.mjs
           node scripts/check-engine-module.mjs wasm/sagebrush-engine.wasm
+          # (the fresh build against the pins, bytes and modes, in every run that builds them: a pins-only queue group
+          # runs no engine-wasm, scripts/ci-paths.mjs pin_group; an error only when the pins record this source)
+          node scripts/check-fresh-wasm.mjs
           # (a mismatch with wasm/pins.json: labelled fresh while the pins are pending (they record another source: a
           # change to the engine, before master's pin commit), and every reader uses this build; an error when they record
           # this very source, and on a tag: design/wasm-artifacts.md section 13)

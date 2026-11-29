@@ -270,6 +270,10 @@ try {
   const here = dirname(fileURLToPath(import.meta.url));
   const script = readFileSync(join(here, "wasm-pin-commit.mjs"), "utf8");
   const job = readFileSync(join(here, "..", ".github", "workflows", "ci.yml"), "utf8").split(/\n  wasm-pins:\n/)[1].split(/\n  [a-z][\w-]*:\n/)[0];
+  // (and a pins-only queue group, which runs no engine-wasm, still checks the fresh build against the pins: the
+  // wasm-modules job runs check-fresh-wasm.mjs after its build, SEC C1)
+  const modulesJob = readFileSync(join(here, "..", ".github", "workflows", "ci.yml"), "utf8").split(/\n  wasm-modules:\n/)[1].split(/\n  [a-z][\w-]*:\n/)[0];
+  ok(/node scripts\/build-engine\.mjs[\s\S]*node scripts\/check-fresh-wasm\.mjs[\s\S]*wasm-artifact\.mjs policy/.test(modulesJob), "the wasm-modules job checks its fresh build against the pins (check-fresh-wasm.mjs)");
   ok(!/refs\/heads\/master/.test(script.replace(/GITHUB_REF !== "refs\/heads\/master"|GITHUB_REF refs\/heads\/master/g, "")) && !/HEAD:refs\/heads\/master|push origin (HEAD:)?master/.test(job), "no push to master in wasm-pin-commit.mjs or the wasm-pins job");
 } finally {
   rmSync(dir, { recursive: true, force: true });
