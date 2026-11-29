@@ -14,7 +14,7 @@ import { applyPage, acked, markSent, readCursor, readJournal, recordClaim, synce
 import { IdbPatchStore, openHistoryDb, tellHistory, tellAcked } from "../notebook/stores.js";
 // @ts-expect-error patchflow 0.16.0 is an ES module whose index.d.ts re-exports "./client-id" without an extension, which nodenext resolution does not follow (the JS export is there)
 import { makeClientId } from "patchflow";
-import { chainStart, hex, fromHex, verifyChainPage, type ChainedBatch, type ChainState } from "../sync-protocol/doc-protocol";
+import { chainStartAt, hex, fromHex, verifyChainPage, type ChainedBatch, type ChainState } from "../sync-protocol/doc-protocol";
 import { toB64, fromB64, LIMITS } from "../sync-protocol/protocol";
 import { openSlice, sealSlice, whereOf, type DocKeys } from "./doc-seal.ts";
 
@@ -259,9 +259,17 @@ export class DocSync {
       const { cursor, start } = await this.read(id);
       if (!start && !startHere) return true;
       if (!this.live(id, conn)) return false;
-      const epoch = cursor?.epoch ?? 1, after = cursor?.after ?? 0;
-      const req = link.reserve();
-      const a = await this.ask(link, req, { t: "pull", owner: link.owner, doc: id, epoch, after, limit: 100 });
+      let epoch = cursor?.epoch ?? 1;
+      const after = cursor?.after ?? 0;
+      let a = await this.ask(link, link.reserve(), { t: "pull", owner: link.owner, doc: id, epoch, after, limit: 100 });
+      // (a device with no cursor yet, on a document whose history was cleared: the server names the epoch it is in,
+      // and that epoch is read from its start, asked once. With a cursor, a clear stops the notebook as before)
+      const now = (a.detail as { epoch?: unknown } | undefined)?.epoch;
+      if (!cursor && a.t === "error" && a.code === "epoch" && Number.isSafeInteger(now) && (now as number) > epoch) {
+        if (!this.live(id, conn)) return false;
+        epoch = now as number;
+        a = await this.ask(link, link.reserve(), { t: "pull", owner: link.owner, doc: id, epoch, after, limit: 100 });
+      }
       if (a.t === "error") {
         // (not on the server yet (its first claim makes it): nothing to pull)
         if (a.code === "unknown_doc") return true;
@@ -273,7 +281,14 @@ export class DocSync {
       if (a.snapshot) return this.stop(id, "snapshot", "a snapshot start is 2c-4's", conn);
       const items = a.items as Record<string, unknown>[];
       if (!items.length) return true;
-      const from: ChainState = cursor ? { seq: cursor.after, recv: cursor.recv, chain: fromHex(cursor.chain) } : chainStart(link.owner, id, epoch);
+      // (with no cursor, the chain from the epoch's seed at the seq its first batch has: a cleared document's epoch
+      // begins at its root's seq, not at 1. The chain is consistency, not authentication: it is unkeyed, over values the
+      // server gives. With an honest server, only the epoch's first batch chains from the seed (its seq inside that
+      // hash), so a page that doesn't start there fails; a server that withholds batches on purpose isn't caught here,
+      // as it wasn't from seq 0 either)
+      const first = items[0].seq;
+      if (!cursor && !(Number.isSafeInteger(first) && (first as number) >= 1)) return this.stop(id, "chain", "a pull's first batch has no seq", conn);
+      const from: ChainState = cursor ? { seq: cursor.after, recv: cursor.recv, chain: fromHex(cursor.chain) } : chainStartAt(link.owner, id, epoch, first as number);
       const page: ChainedBatch[] = items.map((b) => ({ seq: b.seq as number, recv: b.recv as number, epoch, author: String(b.author), writer: String(b.writer), envs: JSON.stringify(b.patches), body: fromB64(b.body, LIMITS.batchBytes), chain: String(b.chain) }));
       const v = verifyChainPage({ epoch }, from, page);
       if (v.ok === false) return this.stop(id, "chain", `${v.why} at seq ${v.at}`, conn);
