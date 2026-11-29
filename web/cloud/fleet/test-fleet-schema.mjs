@@ -30,7 +30,7 @@ const ID = "abcdefghijklmnopqrstuvwxy2", B43 = "A".repeat(42) + "w", B22 = "A".r
 const TABLES = {
   fleet_hosts: { row: { host: ID, fleet: ID, sign_key: B43, fingerprint: B43, revoked: 0 }, text: { host: "id", fleet: "id", sign_key: "b43", fingerprint: "b43" } },
   fleet_agents: { row: { agent: ID, fleet: ID, host: ID, entry_gen: 1, revoked: 0, entry: B43 }, text: { agent: "id", fleet: "id", host: "id", entry: "b43" } },
-  fleet_chain_entries: { row: { fleet: ID, seq: 0, bytes: "{}" }, text: { fleet: "id", bytes: { min: 1, max: 1000000 } } },
+  fleet_chain_entries: { row: { fleet: ID, seq: 0, bytes: "{}" }, text: { fleet: "id", bytes: { min: 1, max: 9000 } } },
   lease_pending: { row: { agent: ID, from_host: ID, to_host: ID, transfer: B43, acked: 0 }, text: { agent: "id", from_host: "id", to_host: "id", transfer: "b43" } },
   lease_nonces: { row: { host: ID, nonce: B22, lease_id: ID, decided: "ok", created_ms: 0 }, text: { host: "id", nonce: "b22", lease_id: "id", decided: "enum" } },
   lease_clock: { row: { agent: ID, host: ID, expires_at: 0, lease_id: ID, gen: 1, request: B43 }, text: { agent: "id", host: "id", lease_id: "id", request: "b43" } },

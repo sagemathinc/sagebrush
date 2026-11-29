@@ -333,18 +333,39 @@ await reset();
   const M9 = readFileSync(join(here, "migrations/0009_fleet_chain_entries_signed_max.sql"), "utf8");
   for (const stmt of M9.replace(/--[^\n]*/g, "").split(";").map((x) => x.trim()).filter(Boolean)) await d1.prepare(stmt).run();
   const f = core.newId();
-  for (let seq = 0; seq < 5; seq++) await d1.prepare("INSERT INTO fleet_chain_entries (fleet, seq, bytes) VALUES (?1, ?2, ?3)").bind(f, seq, String(seq).repeat(600000)).run();
+  for (let seq = 0; seq < 5; seq++) await d1.prepare("INSERT INTO fleet_chain_entries (fleet, seq, bytes) VALUES (?1, ?2, ?3)").bind(f, seq, String(seq).repeat(6000)).run();
   const lens = await d1.prepare("SELECT bytes_len FROM fleet_chain_entries WHERE fleet = ?1 ORDER BY seq").bind(f).all();
-  ok(lens.results.every((r) => r.bytes_len === 600000), "P-1: bytes_len is each entry's stored UTF-8 bytes", lens.results);
-  const p = await chainPage(d1, f, -1, 256, 1000000);
-  ok(p.head === 4 && JSON.stringify(p.entries.map((e) => e.seq)) === "[0,1]", "P-1: with a 1,000,000-byte budget, the entries starting under it are read (0 and 1), not all five", p.entries.map((e) => e.seq));
-  const q = await chainPage(d1, f, 1, 256, 1000000);
+  ok(lens.results.every((r) => r.bytes_len === 6000), "P-1: bytes_len is each entry's stored UTF-8 bytes", lens.results);
+  const p = await chainPage(d1, f, -1, 256, 10000);
+  ok(p.head === 4 && JSON.stringify(p.entries.map((e) => e.seq)) === "[0,1]", "P-1: with a 10,000-byte budget, the entries starting under it are read (0 and 1), not all five", p.entries.map((e) => e.seq));
+  const q = await chainPage(d1, f, 1, 256, 10000);
   ok(JSON.stringify(q.entries.map((e) => e.seq)) === "[2,3]", "P-1: the next page continues after the last served seq", q.entries.map((e) => e.seq));
   const one = await chainPage(d1, f, -1, 256, 1);
   ok(one.entries.length === 1, "P-1: the first entry is always read, even past the budget", one.entries.length);
   const all5 = await chainPage(d1, f, -1, 256);
-  ok(all5.entries.length === Math.min(5, Math.floor(CHAIN_READ_BYTES / 600000) + 1), "P-1: the default budget (CHAIN_READ_BYTES)", all5.entries.length);
+  ok(all5.entries.length === Math.min(5, Math.floor(CHAIN_READ_BYTES / 6000) + 1), "P-1: the default budget (CHAIN_READ_BYTES)", all5.entries.length);
   ok(JSON.stringify((await chainPage(d1, f, -1, 1, 1e9)).entries.map((e) => e.seq)) === "[0]", "P-1: the count bound still applies");
+}
+
+// ---- M-1 (SEC C1, #2517): a rebuild whose count proof fails changes nothing. Applied as ONE D1 batch, the
+// transactional unit D1 gives a file; the same file through wrangler's own apply path is in the PR body (it rolls back
+// the same way: the table, its rows and d1_migrations unchanged, no leftover table).
+{
+  const d1 = await mf.getD1Database("FLEET_DB");
+  const f = core.newId();
+  for (let seq = 0; seq < 3; seq++) await d1.prepare("INSERT INTO fleet_chain_entries (fleet, seq, bytes) VALUES (?1, ?2, ?3)").bind(f, seq, `{"s":${seq}}`).run();
+  const before = (await d1.prepare("SELECT COUNT(*) AS n FROM fleet_chain_entries").first()).n;
+  // (0009 again, as a fresh rebuild whose copy leaves one row out: its count proof must abort the whole file)
+  const src = readFileSync(join(here, "migrations/0009_fleet_chain_entries_signed_max.sql"), "utf8")
+    .replace("SELECT fleet, seq, bytes FROM fleet_chain_entries;", "SELECT fleet, seq, bytes FROM fleet_chain_entries WHERE seq > 0;")
+    .replace("CREATE INDEX fleet_chain_entries_by_len", "CREATE INDEX fleet_chain_entries_by_len_probe");
+  const stmts = src.replace(/--[^\n]*/g, "").split(";").map((x) => x.trim()).filter(Boolean);
+  let failed = null;
+  try { await d1.batch(stmts.map((x) => d1.prepare(x))); } catch (e) { failed = String(e?.message ?? e); }
+  ok(failed !== null && /CHECK constraint failed/.test(failed), "M-1: the broken copy's count proof aborts the file", failed);
+  const after = (await d1.prepare("SELECT COUNT(*) AS n FROM fleet_chain_entries").first()).n;
+  const left = (await d1.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('fleet_chain_entries_new', 'fleet_migration_count_check', 'fleet_chain_entries_by_len_probe')").first()).n;
+  ok(after === before && left === 0, "M-1: nothing changed: every row kept, no table or index left behind", { before, after, left });
 }
 
 await mf.dispose();

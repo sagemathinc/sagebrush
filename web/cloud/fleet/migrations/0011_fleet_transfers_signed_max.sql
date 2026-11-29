@@ -33,4 +33,5 @@ DROP TABLE fleet_migration_count_check;
 DROP TABLE fleet_transfers;
 ALTER TABLE fleet_transfers_new RENAME TO fleet_transfers;
 
+-- (informational: it returns rows and fails nothing; none of these tables has a foreign key)
 PRAGMA foreign_key_check;

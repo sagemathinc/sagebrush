@@ -26,4 +26,5 @@ DROP TABLE fleet_migration_count_check;
 DROP TABLE fleet_host_certs;
 ALTER TABLE fleet_host_certs_new RENAME TO fleet_host_certs;
 
+-- (informational: it returns rows and fails nothing; none of these tables has a foreign key)
 PRAGMA foreign_key_check;

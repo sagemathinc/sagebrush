@@ -26,4 +26,5 @@ DROP TABLE fleet_migration_count_check;
 DROP TABLE fleet_revocations;
 ALTER TABLE fleet_revocations_new RENAME TO fleet_revocations;
 
+-- (informational: it returns rows and fails nothing; none of these tables has a foreign key)
 PRAGMA foreign_key_check;

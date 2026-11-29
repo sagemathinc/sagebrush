@@ -197,18 +197,17 @@ async function read(h, { after = null, target = core.chainTarget(after), gen = 1
   let r = await read(f.host);
   ok(r.status === 500 && r.bytes.length === 0, "C-7: a gap in the stored entries: 500, nothing served", r.status);
   const g = await fleetOf(1);
-  // (an entry one UTF-8 byte over the store's bound can't even be stored: migration 0009's byte-exact CHECK refuses it.
-  // The bound is SIGNED_MAX = 1,000,000 for every type; a chain entry's own, tighter bound is the core's, rowed there)
+  // (an entry one UTF-8 byte over its type's maximum can't even be stored: migration 0009's byte-exact CHECK is
+  // CHAIN_ENTRY_MAX = 9,000, so a chain page's bound holds by construction)
   let stored = true;
-  try { await exec("UPDATE fleet_chain_entries SET bytes = ?2 WHERE fleet = ?1 AND seq = 0", g.fleet, "é".repeat(500000) + "a"); } catch (e) { stored = !/CHECK constraint failed/.test(String(e?.message)); }
-  ok(!stored, "C-7: D1 refuses to store an entry one UTF-8 byte over 1,000,000");
-  await exec("UPDATE fleet_chain_entries SET bytes = ?2 WHERE fleet = ?1 AND seq = 0", g.fleet, "é".repeat(500000));
+  try { await exec("UPDATE fleet_chain_entries SET bytes = ?2 WHERE fleet = ?1 AND seq = 0", g.fleet, "é".repeat(4500) + "a"); } catch (e) { stored = !/CHECK constraint failed/.test(String(e?.message)); }
+  ok(!stored, "C-7: D1 refuses to store an entry one UTF-8 byte over 9,000");
+  await exec("UPDATE fleet_chain_entries SET bytes = ?2 WHERE fleet = ?1 AND seq = 0", g.fleet, "é".repeat(4500));
   const len = await all("SELECT bytes_len FROM fleet_chain_entries WHERE fleet = ?1 AND seq = 0", g.fleet);
-  ok(len[0]?.bytes_len === 1000000, "C-7: exactly 1,000,000 bytes is stored, and bytes_len is its UTF-8 bytes", len);
-  // (what the route serves is the core's bound: the mirrored core's SIGNED_MAX until the mirror moves)
-  await exec("UPDATE fleet_chain_entries SET bytes = ?2 WHERE fleet = ?1 AND seq = 0", g.fleet, "é".repeat(32768));
+  ok(len[0]?.bytes_len === 9000, "C-7: exactly 9,000 bytes is stored, and bytes_len is its UTF-8 bytes", len);
+  // (and that entry, at exactly the type's maximum, is served)
   r = await read(g.host);
-  ok(r.status === 200 && r.json.entries[0].length === 32768, "C-7: exactly SIGNED_MAX bytes: served");
+  ok(r.status === 200 && r.json.entries[0].length === 4500, "C-7: an entry of exactly 9,000 bytes is served", r.status);
 }
 
 // ---- C-8: transport and form through the mount: method, body, target grammar, rate
