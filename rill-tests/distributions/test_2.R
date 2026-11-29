@@ -1,0 +1,128 @@
+# Rill corpus: the d, p and q functions of the normal, uniform and exponential families.
+# Each case runs in a fresh R session; its recorded output is test_1.out.json (run.py --regen).
+#-- dist2-1
+dnorm(0)
+dnorm(c(-2, -1, 0, 1, 2))
+dnorm(3, 1, 2)
+dnorm(1, log = TRUE)
+#-- dist2-2
+pnorm(c(-3, -1.96, 0, 1, 1.96, 3))
+pnorm(1.5, lower.tail = FALSE)
+pnorm(2, log.p = TRUE)
+pnorm(-2, lower.tail = FALSE, log.p = TRUE)
+#-- dist2-3
+qnorm(c(0.025, 0.05, 0.5, 0.95, 0.975))
+qnorm(0.9, 100, 15)
+qnorm(0.1, lower.tail = FALSE)
+qnorm(-1, log.p = TRUE)
+#-- dist2-4
+pnorm(-10)
+pnorm(-40, log.p = TRUE)
+pnorm(40, lower.tail = FALSE, log.p = TRUE)
+pnorm(-1e10, log.p = TRUE)
+pnorm(10, log.p = TRUE)
+#-- dist2-5
+qnorm(1e-300)
+qnorm(1e-10)
+qnorm(-1e5, log.p = TRUE)
+qnorm(-1e-300, log.p = TRUE)
+qnorm(0.5 + 1e-16)
+#-- dist2-6
+qnorm(c(0, 1))
+qnorm(0, log.p = TRUE)
+pnorm(c(-Inf, Inf))
+dnorm(c(-Inf, Inf))
+#-- dist2-7
+qnorm(1.5)
+#-- dist2-8
+qnorm(c(0.5, -0.1, 0.2))
+#-- dist2-9
+dnorm(1, sd = -1)
+#-- dist2-10
+dnorm(c(0, 1), 0, 0)
+pnorm(c(-1, 0, 1), 0, 0)
+qnorm(0.3, 5, 0)
+dnorm(1, 0, Inf)
+pnorm(1, 0, Inf)
+qnorm(0.5, Inf)
+#-- dist2-11
+pnorm(Inf, Inf)
+#-- dist2-12
+dnorm(c(a = 1, b = 2))
+dnorm(matrix(1:4, 2))
+dnorm(1, mean = c(x = 1, y = 2))
+dnorm(c(a = 1, b = 2), mean = 1:4)
+dnorm(c(a = 1), c(x = 0, y = 0), c(s = 1, t = 2))
+#-- dist2-13
+dnorm(1:3, mean = 1:2)
+dnorm(numeric(0))
+pnorm(1, mean = numeric(0))
+#-- dist2-14
+dnorm(c(NA, NaN, 1))
+pnorm(1, NA)
+qnorm(NaN)
+#-- dist2-15
+dnorm(TRUE)
+pnorm(1, lower.tail = NA)
+pnorm(1, lower.tail = 0)
+dnorm(1, log = 1)
+#-- dist2-16
+dnorm("a")
+#-- dist2-17
+dunif(c(-1, 0, 0.5, 1, 2))
+dunif(3, 2, 6)
+dunif(0.5, log = TRUE)
+punif(c(-1, 0.3, 2))
+punif(0.3, lower.tail = FALSE, log.p = TRUE)
+qunif(c(0, 0.3, 1))
+qunif(0.25, 10, 20)
+qunif(-1, log.p = TRUE)
+#-- dist2-18
+punif(1, 1, 1)
+punif(0.5, 1, 1)
+qunif(0.3, 1, 1)
+dunif(0.5, -Inf, Inf)
+#-- dist2-19
+dunif(1, 1, 1)
+#-- dist2-20
+punif(0.5, 0, Inf)
+#-- dist2-21
+dexp(c(-1, 0, 1, 2))
+dexp(2, 3)
+dexp(1, log = TRUE)
+pexp(c(-1, 0, 1))
+pexp(50, lower.tail = FALSE)
+pexp(800, lower.tail = FALSE, log.p = TRUE)
+pexp(1e-20)
+qexp(c(0, 0.5, 1))
+qexp(0.5, 2)
+qexp(-1e-20, log.p = TRUE)
+#-- dist2-22
+dexp(1, 0)
+pexp(1, 0)
+pexp(1, Inf)
+qexp(0.5, 0)
+qexp(0.5, Inf)
+#-- dist2-23
+dexp(1, -1)
+#-- dist2-24
+qexp(1.5)
+#-- dist2-25
+pnorm(1, lower.tail = 0.4)
+pnorm(1, lower.tail = list(FALSE))
+pnorm(1, lower.tail = NULL)
+pnorm(1, lower.tail = "0")
+#-- dist2-26
+pnorm(1, lower.tail = "FALSE")
+#-- dist2-27
+pnorm(1, lower.tail = Inf)
+#-- dist2-28
+dnorm(NULL)
+#-- dist2-29
+pnorm(c(1e308, -1e308))
+pnorm(-1e308, log.p = TRUE)
+pnorm(c(-38.4, -38.5, -39))
+dnorm(mean = 1, x = 2)
+qnorm(c(a = 0.1, b = 0.9), lower.tail = c(FALSE, TRUE))
+#-- dist2-30
+dnorm()

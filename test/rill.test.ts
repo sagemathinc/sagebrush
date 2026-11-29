@@ -368,6 +368,11 @@ cases = {
   "diag(sp)": 3 * 64,
   # (a named diagonal: the values and their names, reserved before the names are compared)
   "diag(dn)": 3 * 32 + 3 * 136,
+  # (#2607's follow-up) the distributions: the result and each argument's copy as floats, reserved before any
+  # copy (a default argument is one value)
+  "dnorm(z)": (50 + 50 + 1 + 1) * 64,
+  "pnorm(x, y)": (50 + 50 + 50 + 1) * 64,
+  "qexp(z)": (50 + 50 + 1) * 64,
   "diag(3)": 9 * 64,
   "diag(x)": 2500 * 32,
   # the vector operations and replacement, one case for each branch: the result and its names, and the copies
