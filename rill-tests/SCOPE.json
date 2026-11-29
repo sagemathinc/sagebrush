@@ -31,6 +31,7 @@
   "rill-tests/fac/test_6.R",
   "rill-tests/df/test_1.R",
   "rill-tests/df/test_2.R",
-  "rill-tests/df/test_3.R"
+  "rill-tests/df/test_3.R",
+  "rill-tests/df/test_4.R"
  ]
 }
