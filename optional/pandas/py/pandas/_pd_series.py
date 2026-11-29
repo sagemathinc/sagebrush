@@ -76,7 +76,8 @@ def _compare_values(values, n, broadcast):
 class Series(object):
     """A one-dimensional labelled array."""
 
-    __slots__ = ("_pd_col", "_pd_index", "_pd_name")
+    # (_pd_origin: a weak reference to the frame column df[label] gave this Series, see _pd_groupby._in_frame)
+    __slots__ = ("_pd_col", "_pd_index", "_pd_name", "_pd_origin")
 
     def __init__(self, data=None, index=None, dtype=None, name=None, copy=None):
         from ._pd_frame import DataFrame
@@ -1360,7 +1361,12 @@ def _filled_take(col, positions):
     if col.dtype is DT:
         v = col._pd_values
         return Column(DT, np.array([NAT_INT if p < 0 else int(v[p]) for p in positions], dtype=np.int64))
-    vals = [float("nan") if p < 0 else col.value(p) for p in positions]
+    if col.dtype is STR or col.dtype == "object":
+        vals = [float("nan") if p < 0 else col.value(p) for p in positions]
+    else:
+        # (an int or bool column's values as Python's: an object column of True, not numpy's True_)
+        raw = col._pd_values
+        vals = [float("nan") if p < 0 else raw[p].item() for p in positions]
     if col.dtype is STR or col.dtype == "object":
         return Column(col.dtype, vals)
     # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)

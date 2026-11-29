@@ -83,16 +83,60 @@ def concat(objs, *, axis=0, join="outer", ignore_index=False, keys=None, levels=
     ax = _axis_number(axis)
     if join not in ("inner", "outer"):
         raise ValueError("Only can inner (intersect) or outer (union) join the other axis")
-    sort = False if sort is _NO_DEFAULT else bool(sort)
+    dti = False
+    if sort is _NO_DEFAULT:
+        sort = False
+        if not all(isinstance(o, Series) for o in objs) or ax == 1:
+            dti = _sorts_by_default(objs, ax, join == "inner")
+    else:
+        sort = bool(sort)
+    if join == "outer" and all(isinstance(o, DataFrame) for o in objs):
+        # (pandas' _get_sample_object: frames with no rows and no columns are left out, unless all are)
+        kept = [o for o in objs if len(o) or len(o.columns)]
+        if kept:
+            objs = kept
     if ax == 0:
-        out = _concat_rows(objs, join, ignore_index, sort)
+        out = _concat_rows(objs, join, ignore_index, "dti" if dti else sort)
         if verify_integrity:
             _verify(out.index)
-        return out
-    out = _concat_columns(objs, join, ignore_index, sort)
-    if verify_integrity:
-        _verify(out.columns)
+    else:
+        out = _concat_columns(objs, join, ignore_index, "dti" if dti else sort)
+        if verify_integrity:
+            _verify(out.columns)
+    if dti:
+        from ._pd_align import union_indexes
+        if not union_indexes(_other_axes(objs, ax), sort=False).equals(out.index if ax == 1 else out.columns):
+            import warnings
+            from .errors import Pandas4Warning
+            warnings.warn("Sorting by default when concatenating all DatetimeIndex is deprecated.  In the future, pandas "
+                          "will respect the default of `sort=False`. Specify `sort=True` or `sort=False` to silence this "
+                          "message. If you see this warnings when not directly calling concat, report a bug to pandas.",
+                          Pandas4Warning, stacklevel=2)
     return out
+
+
+def _other_axes(objs, ax):
+    from ._pd_frame import DataFrame
+    from ._pd_index import Index
+    if ax == 1:
+        return [o.index for o in objs]
+    return [o.columns if isinstance(o, DataFrame) else Index([o.name], tupleize_cols=False) for o in objs]
+
+
+def _sorts_by_default(objs, ax, intersect):
+    # (pandas 3.1's concat without sort=: the union of other axes that are all DatetimeIndex is sorted, with a
+    # deprecation warning, unless sorting can't change it)
+    from ._pd_index import DatetimeIndex
+    from ._pd_align import _monotonic
+    axes = _other_axes(objs, ax)
+    if intersect or any(not isinstance(ix, DatetimeIndex) for ix in axes):
+        return False
+    pairs = list(zip(axes, axes[1:]))
+    if all(a is b for a, b in pairs):
+        return False
+    if all(a.tolist()[-1] <= b.tolist()[0] and _monotonic(a) for a, b in pairs if len(a) and len(b)) and _monotonic(axes[-1]):
+        return False
+    return True
 
 
 def _verify(index):
@@ -111,6 +155,7 @@ def _concat_rows(objs, join, ignore_index, sort):
     from ._pd_series import Series
     from ._pd_index import Index, default_index
     from . import _pd_combine as CB
+    from ._pd_align import combined_axis
     if all(isinstance(o, Series) for o in objs):
         col = CB.join_columns([o._pd_col for o in objs])
         index = default_index(len(col)) if ignore_index else CB.join_indexes([o.index for o in objs])
@@ -119,42 +164,50 @@ def _concat_rows(objs, join, ignore_index, sort):
     # (a Series among frames is one column, named after it or 0)
     frames = [o if isinstance(o, DataFrame) else
               DataFrame._pd_new([o._pd_col.copy()], Index([0 if o.name is None else o.name], tupleize_cols=False), o.index.copy()) for o in objs]
-    labels = CB.join_labels([f.columns for f in frames], join, sort)
-    if labels is None:
-        columns = frames[0].columns.copy()
-        cols = [CB.join_columns([f._pd_cols[j] for f in frames]) for j in range(len(frames[0]._pd_cols))]
-    else:
-        columns = labels
-        cols = []
-        for lab in labels.tolist():
-            parts = []
-            for f in frames:
-                try:
-                    p = f.columns._pd_positions(lab)
-                except KeyError:
-                    parts.append(len(f))
-                    continue
-                if isinstance(p, list):
-                    raise _unsupported("concat of frames with a repeated column label")
-                parts.append(f._pd_cols[p])
-            cols.append(CB.join_columns(parts))
+    # (pandas' get_objs_combined_axis: the columns' union or intersection, each frame's columns then taken by
+    # get_indexer where they differ)
+    columns, all_equal = combined_axis([f.columns for f in frames], join == "inner", sort)
+    takes = [None if all_equal else _indexer(f.columns, columns) for f in frames]
+    cols = []
+    for j in range(len(columns)):
+        parts = []
+        for f, t in zip(frames, takes):
+            p = j if t is None else t[j]
+            parts.append(len(f) if p < 0 else f._pd_cols[p])
+        cols.append(CB.join_columns(parts, frames=True))
     n = sum(len(f) for f in frames)
     index = default_index(n) if ignore_index else CB.join_indexes([f.index for f in frames])
-    return DataFrame._pd_new(cols, columns if isinstance(columns, Index) else Index(columns, tupleize_cols=False), index)
+    return DataFrame._pd_new(cols, columns.copy(), index)
+
+
+def _indexer(old, new):
+    # (pandas' concat: old's positions of new's labels, None where the two are equal; InvalidIndexError for repeated
+    # labels otherwise)
+    from ._pd_align import get_indexer
+    if new.equals(old):
+        return None
+    if not old.is_unique:
+        from .errors import InvalidIndexError
+        raise InvalidIndexError("Reindexing only valid with uniquely valued Index objects")
+    return get_indexer(old, new)
 
 
 def _concat_columns(objs, join, ignore_index, sort):
     from ._pd_frame import DataFrame
+    from ._pd_series import _filled_take
     from ._pd_index import Index, default_index
-    from . import _pd_combine as CB
-    rows = CB.join_labels([o.index for o in objs], join, sort)
-    index = objs[0].index.copy() if rows is None else rows
+    from ._pd_align import combined_axis, reindex_positions
+    index, all_equal = combined_axis([o.index for o in objs], join == "inner", sort)
     cols, labels = [], []
     unnamed = 0
     for o in objs:
         if isinstance(o, DataFrame):
+            # (pandas' concatenate_managers: get_indexer where the labels differ)
+            t = None if all_equal else _indexer(o.index, index)
             pieces = [(lab, c) for lab, c in zip(o.columns.tolist(), o._pd_cols)]
         else:
+            # (pandas' DataFrame(dict of Series, index=): each Series reindexed, ValueError for repeated labels)
+            t = None if o.index is index else reindex_positions(o.index, index)
             if o.name is None:
                 lab, unnamed = unnamed, unnamed + 1
             else:
@@ -162,31 +215,9 @@ def _concat_columns(objs, join, ignore_index, sort):
             pieces = [(lab, o._pd_col)]
         for lab, c in pieces:
             labels.append(lab)
-            cols.append(c.copy() if rows is None else _aligned(c, o.index, index))
+            cols.append(c.copy() if t is None else _filled_take(c, t))
     columns = default_index(len(cols)) if ignore_index else Index(labels, tupleize_cols=False)
-    return DataFrame._pd_new(cols, columns, index)
-
-
-def _aligned(col, old, new):
-    # (col, labelled by old, at the labels of new: missing values where old hasn't one)
-    from ._pd_column import column_from
-    positions = []
-    for lab in new.tolist():
-        try:
-            p = old._pd_positions(lab)
-        except KeyError:
-            positions.append(None)
-            continue
-        if isinstance(p, list):
-            from .errors import InvalidIndexError
-            raise InvalidIndexError("Reindexing only valid with uniquely valued Index objects")
-        positions.append(p)
-    if all(p is not None for p in positions):
-        return col.take(positions)
-    # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
-    from ._pd_dtypes import FLOATS
-    return column_from([float("nan") if p is None else col.value(p) for p in positions],
-                       col.dtype if col.dtype in FLOATS else None)
+    return DataFrame._pd_new(cols, columns, index.copy())
 
 
 def melt(frame, id_vars=None, value_vars=None, var_name=None, value_name="value", col_level=None, ignore_index=True):

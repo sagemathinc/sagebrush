@@ -99,7 +99,8 @@ class DataFrame(object):
             labels = [] if columns is None else list(ensure_index(columns).tolist())
             idx = default_index(0) if index is None else ensure_index(index)
             cols = [column_from([float("nan")] * len(idx) if len(idx) else [], want) for _ in labels]
-            self._pd_init(cols, Index(labels, tupleize_cols=False) if columns is not None else _empty_columns(), idx)
+            self._pd_init(cols, columns.copy() if isinstance(columns, Index) else
+                          Index(labels, tupleize_cols=False) if columns is not None else _empty_columns(), idx)
             return
         if isinstance(data, DataFrame):
             if index is not None or columns is not None:
@@ -206,6 +207,10 @@ class DataFrame(object):
                     raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
                 cols.append(col)
         # (dict keys that are all tuples: pandas makes a MultiIndex of them, refused; columns= stays flat)
+        if isinstance(columns, Index):
+            # (columns= an Index: the frame's columns are that Index, its dtype and name kept)
+            self._pd_init(cols, columns.copy(), idx)
+            return
         self._pd_init(cols, Index(keys, tupleize_cols=columns is None) if keys else _empty_columns(), idx)
 
     def _pd_from_list(self, rows, index, columns, want):
@@ -511,7 +516,11 @@ class DataFrame(object):
             return self._pd_take_rows(X.mask_positions(key, len(self), self._pd_index, frame_key=True))
         cols, scalar = self._pd_col_positions(key)
         if scalar:
-            return self._pd_column_series(cols[0])
+            import weakref
+            s = self._pd_column_series(cols[0])
+            # (pandas' df[label] is a view of the frame's column: groupby by it leaves the column out)
+            s._pd_origin = weakref.ref(self._pd_cols[cols[0]])
+            return s
         return self._pd_take_cols(cols)
 
     # --- time series (design-pandas-xlsx-timeseries PR A) --------------------
@@ -689,7 +698,8 @@ class DataFrame(object):
             if name in labels:
                 raise ValueError("cannot insert %s, already exists" % (name,))
             cols = [self._pd_index._pd_column().copy()] + cols
-            columns = Index([name] + labels, tupleize_cols=False)
+            # (pandas inserts the label: the columns keep their name)
+            columns = Index([name] + labels, tupleize_cols=False, name=self._pd_columns.name)
         else:
             columns = self._pd_columns.copy()
         out = DataFrame._pd_new(cols, columns, default_index(len(self)))

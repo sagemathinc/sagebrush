@@ -992,11 +992,6 @@
       "reason": "concat of a dict uses its keys as keys=, a MultiIndex, which isn't in the subset; it raises before any work"
     },
     {
-      "case": "reshape.concat-repeated-column",
-      "message": "pandas.concat of frames with a repeated column label is not in Sagebrush's pandas 0.x subset",
-      "reason": "concat of frames that differ in their columns, one with a repeated label: pandas aligns each repeat; outside the subset, it raises before any value is joined"
-    },
-    {
       "case": "reshape.concat-union_categories",
       "message": "pandas.concat(union_categories=) is not in Sagebrush's pandas 0.x subset",
       "reason": "union_categories= merges the categories of category columns, which concat doesn't do in the subset yet; it raises before any work"
@@ -1180,11 +1175,6 @@
       "case": "groupby.uint8-sum-beyond-sorted",
       "message": "pandas.groupby sum of uint8 beyond its range (pandas gives uint64) is not in Sagebrush's pandas 0.x subset",
       "reason": "a uint8 sum beyond uint8 is uint64 in pandas (here through its reduceat path), which isn't one of the subset's dtypes; it raises once the sums are known"
-    },
-    {
-      "case": "groupby.datetime-sum",
-      "message": "pandas.SeriesGroupBy.sum of a datetime64[us] column is not in Sagebrush's pandas 0.x subset",
-      "reason": "sums of datetimes are Timedelta arithmetic, outside the subset; it raises before any work"
     },
     {
       "case": "groupby.level-other",

@@ -29,7 +29,7 @@ class Column(object):
     """A dtype ('int64', 'float64', 'bool', STR or 'object') and its values
     (a numpy array or a list), of one length."""
 
-    __slots__ = ("_pd_dtype", "_pd_values")
+    __slots__ = ("_pd_dtype", "_pd_values", "__weakref__")
 
     def __init__(self, dtype, values):
         self._pd_dtype = dtype

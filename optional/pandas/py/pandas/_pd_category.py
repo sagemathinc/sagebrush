@@ -181,9 +181,10 @@ def sorted_unique(values):
             return seen
 
 
-def encode(values, dtype=None):
+def encode(values, dtype=None, recode=False):
     """A CatColumn of values (a list), with dtype's categories, or the
-    distinct values present, sorted."""
+    distinct values present, sorted; recode: values of a category column
+    (pandas' recode_for_categories, a True matching a category 1)."""
     from ._pd_index import Index
     ordered = dtype.ordered if isinstance(dtype, CategoricalDtype) else False
     cats = dtype.categories if isinstance(dtype, CategoricalDtype) else None
@@ -191,6 +192,23 @@ def encode(values, dtype=None):
         cats = Index(sorted_unique(values), tupleize_cols=False) if values else Index([], dtype=object)
         if cats.dtype == "object" and not len(cats):
             cats = Index([], dtype=object)
+    if dtype is not None and cats is not None and isinstance(dtype, CategoricalDtype) and dtype.categories is not None \
+            and values:
+        # (pandas' _get_codes_for_values: the categories' get_indexer, which never matches bools against numbers)
+        if recode:
+            lookup = dict((v, i) for i, v in enumerate(cats.tolist()))
+            codes = [-1 if is_missing(v) else lookup.get(v, -1) for v in values]
+        else:
+            from ._pd_align import get_indexer
+            found = get_indexer(cats, values)
+            codes = [-1 if is_missing(v) or not isinstance(k, int) else k for v, k in zip(values, found)]
+        if any(k < 0 and not is_missing(v) for v, k in zip(values, codes)):
+            import warnings
+            from .errors import Pandas4Warning
+            warnings.warn("Constructing a Categorical with a dtype and values containing non-null entries not in that "
+                          "dtype's categories is deprecated and will raise in a future version.", Pandas4Warning,
+                          stacklevel=4)
+        return CatColumn(CategoricalDtype(cats, ordered), np.array(codes, dtype=_codes_dtype(len(cats))))
     lookup = dict((v, i) for i, v in enumerate(cats.tolist()))
     codes = np.array([-1 if is_missing(v) else lookup.get(v, -1) for v in values], dtype=_codes_dtype(len(cats)))
     return CatColumn(CategoricalDtype(cats, ordered), codes)
@@ -202,7 +220,7 @@ def column_to_category(col, dtype=None):
             if isinstance(dtype, CategoricalDtype) and dtype.ordered != col.dtype.ordered:
                 return CatColumn(CategoricalDtype(col.dtype.categories, dtype.ordered), col._pd_codes.copy())
             return col.copy()
-        return encode(col.tolist(), dtype)
+        return encode(col.tolist(), dtype, recode=True)
     if col.dtype == "float32" or col.dtype in SMALL_INTS:
         # (pandas keeps the column's own dtype for the categories, which the subset's Index doesn't hold)
         raise refuse("astype('category') of %s %s column" % ("an" if col.dtype[0] in "aeiou" else "a", col.dtype))

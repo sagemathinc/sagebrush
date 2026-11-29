@@ -1,0 +1,217 @@
+# concat's other axis as pandas 3.1's get_objs_combined_axis builds it (the
+# distinct indexes' union or intersection, then safe_sort_index with sort=,
+# objects reindexed only where their labels differ, exact object values),
+# concat's dtypes for frames (np.concatenate's promotion of numpy blocks),
+# groupby's min_count on every dtype path, as_index=False and its key column,
+# a Series key that is the frame's own column, agg's casts, drop's labels
+# (None and NaN distinct), get_dummies with dummy_na and categories that
+# don't hold a value, and reset_index keeping the columns' name.
+import warnings
+import numpy as np
+import pandas as pd
+from pandas import Series, DataFrame, Index
+from _cases import case
+
+N = np.nan
+C = pd.concat
+K = pd.CategoricalDtype
+
+
+def state(o):
+    if isinstance(o, Series):
+        return (o.name, o.index.tolist(), str(o.index.dtype), type(o.index).__name__, o.tolist(), str(o.dtype))
+    return (o.shape, o.index.tolist(), str(o.index.dtype), type(o.index).__name__, o.columns.tolist(),
+            o.columns.name, [o.iloc[:, i].tolist() for i in range(o.shape[1])], [str(t) for t in o.dtypes])
+
+
+def _try(fn):
+    try:
+        return fn()
+    except Exception as e:
+        return "%s: %s" % (type(e).__name__, e)
+
+
+def warned(fn):
+    with warnings.catch_warnings(record=True) as ws:
+        warnings.simplefilter("always")
+        out = fn()
+    return out, [(w.category.__name__, str(w.message)) for w in ws]
+
+
+# --- concat: the other axis ------------------------------------------------------
+case("concat.object-exact", lambda: state(C([Series([2 ** 53 + 1], dtype=object), Series([0], index=[1])], axis=1)))
+case("concat.object-mixed", lambda: state(C([Series([2 ** 53 + 1, "x"], dtype=object), Series([0], index=[1])], axis=1)))
+case("concat.frame-object-exact", lambda: state(C([DataFrame({"a": [2 ** 53 + 1]}, dtype=object), DataFrame({"b": [0]}, index=[1])], axis=1)))
+case("concat.bool-gap", lambda: state(C([Series([True]), Series([0], index=[1])], axis=1)))
+case("concat.str-gap", lambda: state(C([Series(["a"]), Series([0], index=[1])], axis=1)))
+case("concat.inner-bool-int", lambda: state(C([Series([1, 2], index=[True, False]), Series([3], index=[1])], axis=1, join="inner")))
+case("concat.outer-bool-int", lambda: state(C([Series([1, 2], index=[True, False]), Series([3], index=[1])], axis=1)))
+case("concat.inner-int-dtype", lambda: state(C([Series([1], index=[0]), Series([2], index=[1])], axis=1, join="inner")))
+case("concat.inner-range", lambda: state(C([Series([1, 2, 3]), Series([3, 4])], axis=1, join="inner")))
+case("concat.inner-range-int", lambda: state(C([Series([1, 2, 3]), Series([3, 4], index=[2, 0])], axis=1, join="inner")))
+case("concat.inner-ranges-steps", lambda: state(C([Series(range(10), index=pd.RangeIndex(0, 20, 2)),
+                                                    Series(range(5), index=pd.RangeIndex(1, 16, 3))], axis=1, join="inner")))
+case("concat.inner-ranges-down", lambda: state(C([Series(range(10), index=pd.RangeIndex(18, -2, -2)),
+                                                   Series(range(5), index=pd.RangeIndex(13, -2, -3))], axis=1, join="inner")))
+case("concat.inner-object-int", lambda: state(C([Series([1, 2], index=Index([1, 2], dtype=object)), Series([3], index=[2])],
+                                                axis=1, join="inner")))
+case("concat.inner-names", lambda: [C([Series([1], index=Index([0], name="a")), Series([2], index=Index([k], name=n))],
+                                      axis=1, join="inner").index.name for k, n in ((1, "a"), (0, "b"), (0, "a"))])
+case("concat.outer-range", lambda: state(C([Series([1, 2, 3]), Series([3, 4])], axis=1)))
+case("concat.identical-sort", lambda: (lambda s: state(C([s, s], axis=1, sort=True)))(Series([10, 20], index=[1, 0])))
+case("concat.identical-nosort", lambda: (lambda s: state(C([s, s], axis=1)))(Series([10, 20], index=[1, 0])))
+case("concat.equal-sort", lambda: state(C([Series([10, 20], index=[1, 0]), Series([10, 20], index=[1, 0])], axis=1, sort=True)))
+case("concat.frames-equal-sort", lambda: state(C([DataFrame({"a": [1, 2]}, index=[1, 0]), DataFrame({"b": [0, 1]}, index=[1, 0])],
+                                                 axis=1, sort=True)))
+case("concat.mixed-sort", lambda: [C([Series([1], index=ix), Series([2], index=[0])], axis=1, sort=True).index.tolist()
+                                   for ix in (["a"], [N])])
+case("concat.mixed-sort-2", lambda: state(C([Series([1, 2], index=["b", 2]), Series([3, 4], index=[1, "a"])], axis=1, sort=True)))
+case("concat.mixed-inner-sort", lambda: state(C([Series([1, 2], index=["b", 2]), Series([3, 4], index=[2, "b"])], axis=1,
+                                                sort=True, join="inner")))
+case("concat.mixed-inner", lambda: state(C([Series([1, 2], index=["b", 2]), Series([3, 4], index=[2, "b"])], axis=1, join="inner")))
+case("concat.nan-sort", lambda: C([Series([1, 2], index=[N, 1.0]), Series([2], index=[0.5])], axis=1, sort=True).index.tolist())
+case("concat.range-sort", lambda: state(C([Series([1, 2], index=[2, 1]), Series([3, 4])], axis=1, sort=True)))
+case("concat.repeated-series", lambda: state(C([Series([1, 2], index=[0, 0]), Series([3], index=[1])], axis=1)))
+case("concat.repeated-series-inner", lambda: state(C([Series([1, 2], index=[0, 0]), Series([3], index=[0])], axis=1, join="inner")))
+case("concat.repeated-frame", lambda: state(C([DataFrame({"a": [1, 2]}, index=[0, 0]), DataFrame({"b": [3]}, index=[1])], axis=1)))
+case("concat.repeated-frame-equal", lambda: state(C([DataFrame({"a": [1, 2]}, index=[0, 0]), DataFrame({"b": [3, 4]}, index=[0, 0])],
+                                                    axis=1)))
+case("concat.repeated-columns", lambda: state(C([DataFrame([[1, 2]], columns=["a", "a"]), DataFrame({"b": [1]})])))
+case("concat.repeated-columns-equal", lambda: state(C([DataFrame([[1, 2]], columns=["a", "a"]), DataFrame([[3, 4]], columns=["a", "a"])])))
+case("concat.rows-sort-equal", lambda: state(C([DataFrame({"b": [1], "a": [2]}), DataFrame({"b": [1], "a": [2]})], sort=True)))
+case("concat.rows-sort-mixed", lambda: C([DataFrame({"b": [1], 1: [2]}), DataFrame({"a": [1]})], sort=True).columns.tolist())
+case("concat.rows-inner", lambda: C([DataFrame({"b": [1], "a": [2]}), DataFrame({"a": [1], "b": [3]})], join="inner").columns.tolist())
+case("concat.rows-inner-sort", lambda: C([DataFrame({"b": [1], "a": [2]}), DataFrame({"a": [1], "b": [3]})], join="inner",
+                                         sort=True).columns.tolist())
+case("concat.rows-inner-dtype", lambda: str(C([DataFrame({0: [1]}), DataFrame({1: [1]})], join="inner").columns.dtype))
+case("concat.empty-frame", lambda: state(C([DataFrame({"a": [1, 2]}), DataFrame()])))
+case("concat.empty-frame-columns", lambda: state(C([DataFrame({"a": [1, 2]}), DataFrame()], axis=1)))
+case("concat.empty-frame-inner", lambda: C([DataFrame({"a": [1, 2]}), DataFrame()], join="inner").shape)
+case("concat.empty-frame-index", lambda: C([DataFrame({"a": [1, 2]}), DataFrame(index=[5])]).index.tolist())
+case("concat.empty-frames", lambda: C([DataFrame(), DataFrame()]).shape)
+case("concat.datetime-default-sort", lambda: warned(lambda: state(C([Series([1], index=pd.to_datetime(["2020-01-02"])),
+                                                                     Series([2], index=pd.to_datetime(["2020-01-01"]))], axis=1))))
+case("concat.datetime-sorted-already", lambda: warned(lambda: state(C([Series([1], index=pd.to_datetime(["2020-01-01"])),
+                                                                       Series([2], index=pd.to_datetime(["2020-01-02"]))], axis=1))))
+
+# --- concat: frames' dtypes --------------------------------------------------------
+_vals = {"i64": Series([1]), "i8": Series([1]).astype("int8"), "u8": Series([1]).astype("uint8"), "f64": Series([1.5]),
+         "f32": Series([1.5]).astype("float32"), "b": Series([True]), "o": Series(["a"], dtype=object), "s": Series(["a"])}
+for _a in _vals:
+    for _b in _vals:
+        if _a != _b:
+            case("concat.dtype.%s-%s" % (_a, _b), lambda x=_vals[_a], y=_vals[_b]: [
+                (str(r.dtype), r.tolist()) for r in (C([x, y]), C([DataFrame({"x": x}), DataFrame({"x": y})])["x"],
+                                                     C([DataFrame({"x": x}), DataFrame({"x": y}), DataFrame({"z": [1]})])["x"],
+                                                     C([DataFrame({"x": x}), DataFrame({"x": y.iloc[:0]})])["x"])])
+case("concat.dtype.gap-no-rows", lambda: [str(C([DataFrame({"x": v}), DataFrame({"y": []})])["x"].dtype) for v in ([1], [True], [1.5])])
+
+# --- groupby: min_count ------------------------------------------------------------
+_cols = {"i64": Series([1, 2, 3]), "i8": Series([1, 2, 3]).astype("int8"), "u8": Series([1, 2, 3]).astype("uint8"),
+         "b": Series([True, False, True]), "f64": Series([1.5, N, 3.0]), "f64-full": Series([1.5, 2.5, 3.0]),
+         "f32": Series([1.5, 2.5, 3.0]).astype("float32"), "f32-nan": Series([1.5, N, 3.0]).astype("float32"),
+         "s": Series(["a", "b", N]), "o-mixed": Series([1, "x", 2], dtype=object), "o-int": Series([1, 2, 3], dtype=object)}
+for _name, _s in _cols.items():
+    for _keys in ([0, 0, 1], [1, 0, 1], [0, 1, 0]):
+        case("groupby.min_count.%s.%s" % (_name, "".join(map(str, _keys))), lambda s=_s, k=_keys: [
+            (str(r.dtype), r.tolist()) for r in (s.groupby(k).sum(min_count=m) for m in (0, 1, 2, 3, -1))])
+case("groupby.min_count.frame", lambda: state(DataFrame({"k": [0, 0, 1], "a": Series([1, 2, 3], dtype=object), "b": [1, 2, 3],
+                                                         "c": [1.0, 2, 3], "s": ["a", "b", "c"],
+                                                         "d": Series([1.0, 2, 3]).astype("float32")}).groupby("k").sum(min_count=2)))
+case("groupby.min_count.datetime", lambda: Series(pd.to_datetime(["2020-01-01", "2020-01-02"])).groupby([0, 0]).sum(min_count=2))
+for _vals2 in ([1, 2, 3], [1.5, 2, 3], [1, N, 3], [N, N, 3], ["a", "b", N], [True, False, True]):
+    case("groupby.object.%s" % ",".join(map(str, _vals2)), lambda v=_vals2: [
+        (op, k, (lambda r: (str(r.dtype), r.tolist()))(getattr(Series(v, dtype=object).groupby(k), op)()))
+        for op in ("sum", "min", "max", "count") for k in ([0, 0, 1], [0, 1, 1])])
+case("groupby.object.mixed-errors", lambda: [_try(lambda op=op: getattr(Series([1, "x", N], dtype=object).groupby([0, 0, 1]), op)()
+                                                  .tolist()) for op in ("sum", "min", "max")])
+
+# --- groupby: the key ----------------------------------------------------------------
+_d = DataFrame({"k": [1, 1, 2], "v": [1, 2, 3]})
+case("groupby.series-key.as_index-false", lambda: state(_d.groupby(_d.k, as_index=False).sum()))
+case("groupby.series-key.minimal", lambda: (lambda d: d.groupby(d.k, as_index=False).sum().iloc[0].tolist())(DataFrame({"k": [1, 1]})))
+case("groupby.series-key", lambda: state(_d.groupby(_d.k).sum()))
+case("groupby.series-key.getitem", lambda: state(_d.groupby(_d["k"], as_index=False).mean()))
+case("groupby.series-key.copy", lambda: state(_d.groupby(_d.k.copy(), as_index=False).sum()))
+case("groupby.series-key.copy-index", lambda: state(_d.groupby(_d.k.copy()).sum()))
+case("groupby.series-key.derived", lambda: state(_d.groupby(_d.k + 0, as_index=False).sum()))
+case("groupby.series-key.renamed", lambda: state(_d.groupby(_d.k.rename("z"), as_index=False).sum()))
+case("groupby.series-key.new-same-name", lambda: state(_d.groupby(Series([0, 0, 1], name="k"), as_index=False).sum()))
+case("groupby.series-key.new-name", lambda: state(_d.groupby(Series([0, 0, 1], name="q"), as_index=False).sum()))
+case("groupby.series-key.unnamed", lambda: state(_d.groupby(Series([0, 0, 1]), as_index=False).sum()))
+case("groupby.array-key", lambda: state(_d.groupby(np.array([0, 0, 1]), as_index=False).sum()))
+for _op in ("size", "count", "std", "agg-sum", "agg-func"):
+    case("groupby.series-key.%s" % _op, lambda op=_op: state(
+        _d.groupby(_d.k, as_index=False).agg("sum") if op == "agg-sum" else
+        _d.groupby(_d.k, as_index=False).agg(lambda x: x.sum()) if op == "agg-func" else
+        getattr(_d.groupby(_d.k, as_index=False), op)()))
+case("groupby.series-key.select", lambda: [state(_d.groupby(_d.k, as_index=False)[c].sum()) for c in ("v", ["v"], ["k", "v"])])
+case("groupby.label-key.select-key", lambda: state(_d.groupby("k", as_index=False)[["k", "v"]].sum()))
+case("groupby.series-key.select-key", lambda: state(_d.groupby(_d.k)[["k", "v"]].sum()))
+for _op in ("size", "sum", "count", "mean", "min", "std", "median"):
+    case("groupby.as_index-false.%s" % _op, lambda op=_op: [
+        state(getattr(_d.groupby("k", as_index=False)["v"], op)()), state(getattr(_d.groupby("k", as_index=False)["k"], op)()),
+        state(getattr(_d.groupby(_d.k, as_index=False)["k"], op)())])
+case("groupby.as_index-false.agg-size", lambda: [state(_d.groupby("k", as_index=False)["v"].agg("size")),
+                                                 state(_d.groupby("k", as_index=False).agg("size"))])
+case("groupby.agg-size", lambda: [state(_d.groupby("k")["v"].agg("size")), state(_d.groupby("k").agg("size"))])
+case("groupby.size-minimal", lambda: DataFrame({"k": [0], "v": [2]}).groupby("k", as_index=False)["v"].size().columns.tolist())
+case("groupby.size-named-column", lambda: state(DataFrame({"k": [1, 1, 2], "size": [1, 2, 3]}).groupby("k", as_index=False).size()))
+case("groupby.size-key-named-size", lambda: state(DataFrame({"size": [1, 1, 2], "v": [1, 2, 3]}).groupby("size", as_index=False).size()))
+case("groupby.level-unnamed", lambda: state(DataFrame({"v": [1, 2, 3]}, index=[1, 1, 2]).groupby(level=0, as_index=False).sum()))
+case("groupby.level-named", lambda: state(DataFrame({"v": [1, 2, 3]}, index=Index([1, 1, 2], name="k"))
+                                          .groupby(level=0, as_index=False).sum()))
+case("groupby.index-name", lambda: state(DataFrame({"v": [1, 2, 3]}, index=Index([1, 1, 2], name="k")).groupby("k", as_index=False).sum()))
+case("groupby.ambiguous", lambda: DataFrame({"k": [1]}, index=Index([0], name="k")).groupby("k").size().tolist())
+case("groupby.ambiguous-2", lambda: DataFrame({"v": [1, 2, 3]}, index=Index([1, 1, 2], name="v")).groupby("v", as_index=False).sum())
+
+# --- groupby: agg's casts ------------------------------------------------------------
+for _dt in ("int8", "int16", "int32", "float32", "float64", "bool"):
+    case("groupby.agg-cast.%s" % _dt, lambda dt=_dt: [
+        (lambda r: (str(r.dtype), r.tolist()))(Series([1, 2, 3]).astype(dt).groupby([0, 0, 1]).agg(f))
+        for f in (lambda x: x.sum(), lambda x: x.sum() * 100, lambda x: -1, lambda x: x.mean(), lambda x: x.mean() / 3,
+                  lambda x: x.iloc[0], lambda x: np.nan, lambda x: "a")])
+case("groupby.agg-cast.minimal", lambda: str(Series([1]).astype("int8").groupby([0]).agg(lambda x: x.sum()).dtype))
+case("groupby.agg-cast.frame", lambda: state(DataFrame({"k": [0, 0, 1], "a": Series([1, 2, 3]).astype("int8")}).groupby("k")
+                                             .agg(lambda x: x.sum())))
+
+# --- drop ------------------------------------------------------------------------------
+case("drop.nan-none", lambda: DataFrame([[1]], columns=[N]).drop(columns=[None], errors="ignore").shape)
+case("drop.none-nan", lambda: DataFrame([[1]], columns=[None]).drop(columns=[N]).shape)
+for _ix in ([None, 1], [N, 1], [None, N, 1], [None], [None, None], [N, "a"], [None, "a"], ["a", None, N]):
+    for _dt in (None, object):
+        case("drop.%s.%s" % (_ix, _dt), lambda ix=_ix, dt=_dt: [
+            _try(lambda lab=lab: (str(Index(ix, dtype=dt).dtype), Series(range(len(ix)), index=Index(ix, dtype=dt))
+                                  .drop(lab).index.tolist()))
+            for lab in (N, [None], [N], [None, 1], [N, "a"], pd.NaT)])
+case("drop.object-equal", lambda: [_try(lambda ix=ix, lab=lab: Series(range(len(ix)), index=Index(ix, dtype=object)).drop(lab)
+                                        .index.tolist())
+                                   for ix, lab in (([None, 1], [N, 1]), ([N, 1], [None, 1]), ([None, "a"], [None, "a"]),
+                                                   ([1, "a"], [1, "a"]), ([None, True], [N, True]), ([N, None], [None, N]))])
+case("drop.repeated-messages", lambda: [_try(lambda lab=lab: Series(range(3), index=["a", "a", "b"]).drop(lab))
+                                        for lab in ("c", ["c", "d"], 1, [1.5], list(range(30)))])
+
+# --- get_dummies -------------------------------------------------------------------------
+case("dummies.category-foreign-bool", lambda: warned(lambda: pd.get_dummies(Series([True], dtype=K([0, 1])), prefix="k",
+                                                                            dummy_na=True).iloc[0].tolist()))
+case("dummies.int-dummy_na", lambda: pd.get_dummies(Series([0]), prefix="q", dummy_na=True).columns.tolist())
+for _k, _s in (("i64", Series([0, 2])), ("i8", Series([0, 2]).astype("int8")), ("u8", Series([0, 2]).astype("uint8")),
+               ("b", Series([True, False])), ("f64", Series([0.5, 1.0])), ("cat", Series([0, 2], dtype="category")),
+               ("o", Series([1, "a"], dtype=object)), ("s", Series(["a", N])), ("in", Series([0, N]))):
+    case("dummies.labels.%s" % _k, lambda s=_s: [
+        (lambda d: (d.columns.tolist(), d.iloc[0].tolist()))(pd.get_dummies(s, prefix="q", dummy_na=na)) for na in (False, True)]
+        + [pd.get_dummies(DataFrame({"x": s}), columns=["x"], dummy_na=True, drop_first=df).columns.tolist() for df in (False, True)])
+case("category.foreign-values", lambda: [warned(lambda f=f: f().tolist()) for f in (
+    lambda: Series([True, 1, "x"], dtype=K([0, 1])), lambda: Series([5], dtype=K([0, 1])), lambda: Series([True], dtype=K([1, "a"])),
+    lambda: Series([1.0, 0], dtype=K([0, 1])), lambda: Series([1], dtype=K([True, False])), lambda: Series(["a", N], dtype=K(["a"])),
+    lambda: Series([0, 1]).astype(K([0])), lambda: pd.Categorical([True], categories=[0, 1]),
+    lambda: Series(["a", "b"], dtype="category").astype(K(["a"])), lambda: Series([True, False], dtype="category").astype(K([0, 1])))])
+
+# --- reset_index and the columns' name ---------------------------------------------------
+case("reset_index.columns-name", lambda: DataFrame({"x": [1]}, columns=Index(["x"], name="c")).reset_index().columns.name)
+case("reset_index.columns-name-drop", lambda: DataFrame({"x": [1]}, columns=Index(["x"], name="c")).reset_index(drop=True).columns.name)
+case("reset_index.range-columns", lambda: state(DataFrame([[1]], columns=pd.RangeIndex(1, name="r")).reset_index()))
+case("reset_index.repr", lambda: DataFrame({"x": [1]}, columns=Index(["x"], name="c"), index=Index([5], name="i")).reset_index())
+case("frame.columns-index-kept", lambda: [DataFrame({"x": [1], "y": [2]}, columns=Index(["y", "z"], name="c")).columns.name,
+                                          DataFrame(columns=Index(["x"], name="c")).columns.name,
+                                          str(DataFrame({"x": [1]}, columns=Index(["x"], dtype=object)).columns.dtype)])

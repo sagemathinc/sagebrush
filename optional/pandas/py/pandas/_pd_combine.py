@@ -33,11 +33,32 @@ def join_dtype(dtypes, gap):
     return d
 
 
-def join_columns(parts):
+_BLOCK = INTS + FLOATS + ("bool", "object")
+
+
+def _uniform(dtypes):
+    # (pandas' _is_uniform_join_units, frames' columns end to end: numpy columns, each of the first's dtype or an
+    # integer or bool one, are joined by np.concatenate's promotion: int64 then bool is int64, bool then float64
+    # goes through find_common_type, object)
+    d0 = dtypes[0]
+    if d0 not in _BLOCK or not all(d in _BLOCK and (d == d0 or d in INTS or d == "bool") for d in dtypes):
+        return None
+    if "object" in dtypes:
+        return "object"
+    return str(np.result_type(*dtypes))
+
+
+def join_columns(parts, frames=False):
     """One column of parts end to end: each part a Column, or an int (that
-    many missing values, for an object that hasn't the column)."""
-    gap = any(not isinstance(p, Column) and p > 0 for p in parts)
-    d = join_dtype([p.dtype for p in parts if isinstance(p, Column)], gap)
+    many missing values, for an object that hasn't the column); frames: the
+    columns of frames (pandas' concatenate_managers), else of Series."""
+    gap = any(not isinstance(p, Column) for p in parts)
+    dtypes = [p.dtype for p in parts if isinstance(p, Column)]
+    d = _uniform(dtypes) if frames and not gap and dtypes else None
+    # (a frame without the column is a block of missing values even where it has no rows; a Series has none)
+    gap = any(not isinstance(p, Column) and (frames or p > 0) for p in parts)
+    if d is None:
+        d = join_dtype(dtypes, gap)
     if d in INTS or d in FLOATS or d == "bool":
         arrays = [p._pd_values.astype(d) if isinstance(p, Column) else np.full(p, np.nan, dtype=d) for p in parts if not isinstance(p, int) or p]
         return Column(d, np.concatenate(arrays) if arrays else np.array([], dtype=d))
@@ -164,20 +185,68 @@ def _keys(index):
 def keep_positions(index, labels, errors):
     """The positions drop keeps: all but those of labels (a label or a list
     of them; every position of a repeated one). A label the index hasn't
-    raises pandas' KeyError unless errors='ignore'."""
+    raises pandas' KeyError unless errors='ignore': None and NaN are distinct
+    labels in an object index; a str index holds NaN, never None or NaT."""
+    from ._pd_dtypes import STR, is_missing
     labs = list(labels) if X.is_list_like(labels) else [labels]
+    d = index._pd_column().dtype
+    unique = index.is_unique
+    # (pandas makes the labels an Index: strings and missing values are a str one, their missing values NaN)
+    as_str = any(isinstance(v, str) for v in labs) and all(isinstance(v, str) or is_missing(v) for v in labs)
+    if d == "object" and not as_str and unique and len(labs) == len(index) and _equivalent(index.tolist(), labs):
+        # (pandas' get_indexer: a target equal to the index is all of it)
+        return []
     gone = set()
     missing = []
     for lab in labs:
+        look = float("nan") if as_str and is_missing(lab) else lab
+        if d is STR and is_missing(look) and not isinstance(look, (float, np.floating)):
+            missing.append(lab)
+            continue
         try:
-            p = index._pd_positions(lab)
+            p = index._pd_positions(look)
         except KeyError:
             missing.append(lab)
             continue
         gone.update(p if isinstance(p, list) else [p])
     if missing and errors != "ignore":
+        if not unique:
+            # (pandas' non-unique axis: all the labels, as numpy shows an object array)
+            raise KeyError("%s not found in axis" % _object_array_str(labs))
         raise KeyError("%r not found in axis" % (missing,))
     return [i for i in range(len(index)) if i not in gone]
+
+
+def _equivalent(a, b):
+    # (pandas' array_equivalent_object: equal values, None matching NaN, NaT only NaT)
+    from ._pd_dtypes import is_missing
+    from ._pd_datetime import NaT
+    for x, y in zip(a, b):
+        if is_missing(x) or is_missing(y):
+            if not (is_missing(x) and is_missing(y)) or ((x is NaT) != (y is NaT)):
+                return False
+            continue
+        try:
+            if not (x == y):
+                return False
+        except Exception:
+            return False
+    return True
+
+
+def _object_array_str(values):
+    # (str() of a numpy object array: the values' reprs, wrapped at 75 characters)
+    lines, line = [], "["
+    for i, v in enumerate(values):
+        w = repr(v)
+        sep = "" if line in ("[", " ") else " "
+        limit = 74 if i == len(values) - 1 else 75
+        if sep and len(line) + 1 + len(w) > limit:
+            lines.append(line)
+            line = " " + w
+        else:
+            line += sep + w
+    return "\n".join(lines + [line + "]"])
 
 
 def kept_index(index, positions):

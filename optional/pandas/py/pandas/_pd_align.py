@@ -16,6 +16,7 @@ place (B115):
   union_indexes.
 """
 
+import math
 import warnings
 
 import numpy as np
@@ -23,7 +24,8 @@ import numpy as np
 from ._pd_dtypes import STR, INTS, FLOATS, is_missing
 from ._pd_datetime import DT
 
-__all__ = ["check_scalar", "get_indexer", "join_outer", "union_indexes", "reindex_positions", "same_labels"]
+__all__ = ["check_scalar", "get_indexer", "join_outer", "union_indexes", "reindex_positions", "same_labels", "intersection",
+           "safe_sort_index", "combined_axis"]
 
 
 def _ns():
@@ -457,17 +459,143 @@ def _same_order(a, b):
     return len(a) == len(b) and all(x is y or x == y for x, y in zip(a, b))
 
 
-def union_indexes(indexes):
+def _empty_of(index, name):
+    # (index[:0]: a RangeIndex keeps its start and step)
+    _, RangeIndex, _ = _ns()
+    if isinstance(index, RangeIndex):
+        r = range(index.start, index.stop, index.step)[:0]
+        return RangeIndex(r.start, r.stop, r.step, name=name)
+    return _renamed(index._pd_take([]), name)
+
+
+def _range_intersection(a, b, name):
+    # (pandas' RangeIndex._intersection: the common labels of two ranges, a range)
+    _, RangeIndex, _ = _ns()
+    ra, rb = range(a.start, a.stop, a.step), range(b.start, b.stop, b.step)
+    first = ra[::-1] if ra.step < 0 else ra
+    second = rb[::-1] if rb.step < 0 else rb
+    low, high = max(first.start, second.start), min(first.stop, second.stop)
+    out = range(0, 0)
+    if high > low:
+        g = math.gcd(first.step, second.step)
+        if (first.start - second.start) % g == 0:
+            step = first.step * second.step // g
+            # (the first label of first at or above low that second has too)
+            x = first.start + max(0, -(-(low - first.start) // first.step)) * first.step
+            for _k in range(step // first.step):
+                if (x - second.start) % second.step == 0:
+                    break
+                x += first.step
+            out = range(x, high, step)
+            if (ra.step < 0 and rb.step < 0) is not (out.step < 0):
+                out = out[::-1]
+    return RangeIndex(out.start, out.stop, out.step, name=name)
+
+
+def intersection(this, that, sort=False):
+    """pandas' Index.intersection(that, sort)."""
+    name = _name(this, that)
+    _, RangeIndex, _ = _ns()
+    if same_labels(this, that):
+        out = this if this.is_unique else _make(_unique(this.tolist()), _dtype(this), None)
+        out = _renamed(out, name)
+        if sort is True:
+            out = _make(sort_values(out.tolist(), _dtype(out)), _dtype(out), name)
+        return out
+    if not len(this) or not len(that):
+        dtype = _union_dtype(this, that)
+        if _dtype(this) == dtype:
+            return _empty_of(this if not len(this) else that, name)
+        return _make([], dtype, name)
+    if not comparable(this, that):
+        return _make([], "object", name)
+    if _dtype(this) != _dtype(that):
+        dtype = _union_dtype(this, that)
+        return intersection(_cast(this, dtype), _cast(that, dtype), sort)
+    if isinstance(this, RangeIndex) and isinstance(that, RangeIndex):
+        return _range_intersection(this, that, name)
+    dtype = _dtype(this)
+    if _libjoin(this) and _libjoin(that):
+        # (pandas' inner_indexer of two increasing indexes: the common labels, once each)
+        lv, rv = this.tolist(), that.tolist()
+        out, i, j = [], 0, 0
+        while i < len(lv) and j < len(rv):
+            if lv[i] == rv[j]:
+                if not out or not (out[-1] == lv[i]):
+                    out.append(lv[i])
+                i += 1
+            elif lv[i] < rv[j]:
+                i += 1
+            else:
+                j += 1
+        return _make(out, dtype, name)
+    left = _unique(this.tolist())
+    hits = get_indexer(_make(left, dtype, None), _make(_unique(that.tolist()), dtype, None))
+    taken = [k for k in hits if k != -1]
+    if sort is not True:
+        taken.sort()
+    labels = [left[k] for k in taken]
+    if sort is not False:
+        labels = _maybe_try_sort(labels, dtype, sort)
+    return _shallow(this, labels, dtype, name)
+
+
+def safe_sort_index(index):
+    """pandas' safe_sort_index: index sorted by safe_sort (its dtype and name
+    kept), as it is where increasing or where its labels don't sort."""
+    if _monotonic(index):
+        return index
+    dtype = _dtype(index)
+    try:
+        labels = safe_sort(index.tolist(), dtype)
+    except (TypeError, NotImplementedError):
+        return index
+    if dtype in FLOATS or dtype in INTS:
+        _, RangeIndex, _ = _ns()
+        if isinstance(index, RangeIndex):
+            return _shallow(index, labels, dtype, index.name)
+    return _make(labels, dtype, index.name)
+
+
+def combined_axis(indexes, intersect, sort):
+    """pandas' get_objs_combined_axis, the other axis of concat: the distinct
+    index objects' intersection (intersect) or union (pandas' union_indexes
+    with sort=False), then sorted by safe_sort_index where sort; and whether
+    all the indexes are equal (then the objects aren't reindexed)."""
+    distinct, ids = [], set()
+    for ix in indexes:
+        if id(ix) not in ids:
+            ids.add(id(ix))
+            distinct.append(ix)
+    if len(distinct) == 1:
+        out, all_equal = distinct[0], True
+    elif intersect:
+        out = distinct[0]
+        for ix in distinct[1:]:
+            out = intersection(out, ix)
+        all_equal = False
+    else:
+        # (sort="dti": all DatetimeIndex, concat's default, united with sort=None as pandas 3.1 does)
+        out, all_equal = union_indexes(distinct, sort=sort == "dti", report=True)
+    if sort is True:
+        out = safe_sort_index(out)
+        all_equal = False
+    return out, all_equal
+
+
+def union_indexes(indexes, sort=True, report=False):
     """The row labels of DataFrame(dict of Series) (pandas' union_indexes with
     sort=True): all equal, the first; all plain Index objects, the first's
     distinct labels then the others' new ones, sorted (TypeError where they
-    don't compare); otherwise one Index.union after another."""
+    don't compare); otherwise one Index.union after another. With report,
+    also whether all are equal."""
     Index, _, _ = _ns()
     first = indexes[0]
     if len(indexes) == 1:
-        return first
+        return (first, True) if report else first
     if all(type(ix) is Index for ix in indexes):
-        if all(same_labels(ix, first) for ix in indexes[1:]):
+        equal = all(same_labels(ix, first) for ix in indexes[1:])
+        if equal:
             out = first
         else:
             dtype = _dtype(first)
@@ -481,14 +609,16 @@ def union_indexes(indexes):
             other = [v for ix in inds[1:] for v in ix.tolist()]
             hits = get_indexer(known, other)
             diff = _unique([v for v, k in zip(other, hits) if k == -1])
-            out = _make(sort_values(seen + diff, dtype), dtype, None)
+            labels = seen + diff
+            out = _make(sort_values(labels, dtype) if sort else labels, dtype, None)
         names = [ix.name for ix in indexes]
         name = names[0] if all(n == names[0] for n in names[1:]) else None
-        return _renamed(out, name)
+        out = _renamed(out, name)
+        return (out, equal) if report else out
     out = first
     for ix in indexes[1:]:
-        out = union(out, ix, None)
-    return out
+        out = union(out, ix, None if sort else False)
+    return (out, False) if report else out
 
 
 def _unique(vals):

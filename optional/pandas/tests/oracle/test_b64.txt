@@ -1,0 +1,468 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== concat.object-exact
+((2, 2), [0, 1], 'int64', 'RangeIndex', [0, 1], None, [[9007199254740993, nan], [nan, 0.0]], ['object', 'float64'])
+== concat.object-mixed
+((2, 2), [0, 1], 'int64', 'RangeIndex', [0, 1], None, [[9007199254740993, 'x'], [nan, 0.0]], ['object', 'float64'])
+== concat.frame-object-exact
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['a', 'b'], None, [[9007199254740993, nan], [nan, 0.0]], ['object', 'float64'])
+== concat.bool-gap
+((2, 2), [0, 1], 'int64', 'RangeIndex', [0, 1], None, [[True, nan], [nan, 0.0]], ['object', 'float64'])
+== concat.str-gap
+((2, 2), [0, 1], 'int64', 'RangeIndex', [0, 1], None, [['a', nan], [nan, 0.0]], ['str', 'float64'])
+== concat.inner-bool-int
+((0, 2), [], 'object', 'Index', [0, 1], None, [[], []], ['int64', 'int64'])
+== concat.outer-bool-int
+((3, 2), [True, False, 1], 'object', 'Index', [0, 1], None, [[1, 2, 1], [3.0, nan, 3.0]], ['int64', 'float64'])
+== concat.inner-int-dtype
+((0, 2), [], 'int64', 'Index', [0, 1], None, [[], []], ['int64', 'int64'])
+== concat.inner-range
+((2, 2), [0, 1], 'int64', 'RangeIndex', [0, 1], None, [[1, 2], [3, 4]], ['int64', 'int64'])
+== concat.inner-range-int
+((2, 2), [0, 2], 'int64', 'RangeIndex', [0, 1], None, [[1, 3], [4, 3]], ['int64', 'int64'])
+== concat.inner-ranges-steps
+((2, 2), [4, 10], 'int64', 'RangeIndex', [0, 1], None, [[2, 5], [1, 3]], ['int64', 'int64'])
+== concat.inner-ranges-down
+((2, 2), [10, 4], 'int64', 'RangeIndex', [0, 1], None, [[4, 7], [1, 3]], ['int64', 'int64'])
+== concat.inner-object-int
+((1, 2), [2], 'object', 'Index', [0, 1], None, [[2], [3]], ['int64', 'int64'])
+== concat.inner-names
+['a', None, 'a']
+== concat.outer-range
+((3, 2), [0, 1, 2], 'int64', 'RangeIndex', [0, 1], None, [[1, 2, 3], [3.0, 4.0, nan]], ['int64', 'float64'])
+== concat.identical-sort
+((2, 2), [0, 1], 'int64', 'Index', [0, 1], None, [[20, 10], [20, 10]], ['int64', 'int64'])
+== concat.identical-nosort
+((2, 2), [1, 0], 'int64', 'Index', [0, 1], None, [[10, 20], [10, 20]], ['int64', 'int64'])
+== concat.equal-sort
+((2, 2), [0, 1], 'int64', 'Index', [0, 1], None, [[20, 10], [20, 10]], ['int64', 'int64'])
+== concat.frames-equal-sort
+((2, 2), [0, 1], 'int64', 'Index', ['a', 'b'], None, [[2, 1], [1, 0]], ['int64', 'int64'])
+== concat.mixed-sort
+[[0, 'a'], [0.0, nan]]
+== concat.mixed-sort-2
+((4, 2), [1, 2, 'a', 'b'], 'object', 'Index', [0, 1], None, [[nan, 2.0, nan, 1.0], [3.0, nan, 4.0, nan]], ['float64', 'float64'])
+== concat.mixed-inner-sort
+((2, 2), [2, 'b'], 'object', 'Index', [0, 1], None, [[2, 1], [3, 4]], ['int64', 'int64'])
+== concat.mixed-inner
+((2, 2), ['b', 2], 'object', 'Index', [0, 1], None, [[1, 2], [4, 3]], ['int64', 'int64'])
+== concat.nan-sort
+[0.5, 1.0, nan]
+== concat.range-sort
+((3, 2), [0, 1, 2], 'int64', 'Index', [0, 1], None, [[nan, 2.0, 1.0], [3.0, 4.0, nan]], ['float64', 'float64'])
+== concat.repeated-series
+!! ValueError: cannot reindex on an axis with duplicate labels
+== concat.repeated-series-inner
+!! ValueError: cannot reindex on an axis with duplicate labels
+== concat.repeated-frame
+!! InvalidIndexError: Reindexing only valid with uniquely valued Index objects
+== concat.repeated-frame-equal
+((2, 2), [0, 0], 'int64', 'Index', ['a', 'b'], None, [[1, 2], [3, 4]], ['int64', 'int64'])
+== concat.repeated-columns
+!! InvalidIndexError: Reindexing only valid with uniquely valued Index objects
+== concat.repeated-columns-equal
+((2, 2), [0, 0], 'int64', 'Index', ['a', 'a'], None, [[1, 3], [2, 4]], ['int64', 'int64'])
+== concat.rows-sort-equal
+((2, 2), [0, 0], 'int64', 'Index', ['a', 'b'], None, [[2, 2], [1, 1]], ['int64', 'int64'])
+== concat.rows-sort-mixed
+[1, 'a', 'b']
+== concat.rows-inner
+['b', 'a']
+== concat.rows-inner-sort
+['a', 'b']
+== concat.rows-inner-dtype
+'int64'
+== concat.empty-frame
+((2, 1), [0, 1], 'int64', 'RangeIndex', ['a'], None, [[1, 2]], ['int64'])
+== concat.empty-frame-columns
+((2, 1), [0, 1], 'int64', 'RangeIndex', ['a'], None, [[1, 2]], ['int64'])
+== concat.empty-frame-inner
+(2, 0)
+== concat.empty-frame-index
+[0, 1, 5]
+== concat.empty-frames
+(0, 0)
+== concat.datetime-default-sort
+(((2, 2), [Timestamp('2020-01-01 00:00:00'), Timestamp('2020-01-02 00:00:00')], 'datetime64[us]', 'DatetimeIndex', [0, 1], None, [[nan, 1.0], [2.0, nan]], ['float64', 'float64']), [('Pandas4Warning', 'Sorting by default when concatenating all DatetimeIndex is deprecated.  In the future, pandas will respect the default of `sort=False`. Specify `sort=True` or `sort=False` to silence this message. If you see this warnings when not directly calling concat, report a bug to pandas.')])
+== concat.datetime-sorted-already
+(((2, 2), [Timestamp('2020-01-01 00:00:00'), Timestamp('2020-01-02 00:00:00')], 'datetime64[us]', 'DatetimeIndex', [0, 1], None, [[1.0, nan], [nan, 2.0]], ['float64', 'float64']), [])
+== concat.dtype.i64-i8
+[('int64', [1, 1]), ('int64', [1, 1]), ('float64', [1.0, 1.0, nan]), ('int64', [1])]
+== concat.dtype.i64-u8
+[('int64', [1, 1]), ('int64', [1, 1]), ('float64', [1.0, 1.0, nan]), ('int64', [1])]
+== concat.dtype.i64-f64
+[('float64', [1.0, 1.5]), ('float64', [1.0, 1.5]), ('float64', [1.0, 1.5, nan]), ('float64', [1.0])]
+== concat.dtype.i64-f32
+[('float64', [1.0, 1.5]), ('float64', [1.0, 1.5]), ('float64', [1.0, 1.5, nan]), ('float64', [1.0])]
+== concat.dtype.i64-b
+[('object', [1, True]), ('int64', [1, 1]), ('object', [1, True, nan]), ('int64', [1])]
+== concat.dtype.i64-o
+[('object', [1, 'a']), ('object', [1, 'a']), ('object', [1, 'a', nan]), ('object', [1])]
+== concat.dtype.i64-s
+[('object', [1, 'a']), ('object', [1, 'a']), ('object', [1, 'a', nan]), ('object', [1])]
+== concat.dtype.i8-i64
+[('int64', [1, 1]), ('int64', [1, 1]), ('float64', [1.0, 1.0, nan]), ('int64', [1])]
+== concat.dtype.i8-u8
+[('int16', [1, 1]), ('int16', [1, 1]), ('float64', [1.0, 1.0, nan]), ('int16', [1])]
+== concat.dtype.i8-f64
+[('float64', [1.0, 1.5]), ('float64', [1.0, 1.5]), ('float64', [1.0, 1.5, nan]), ('float64', [1.0])]
+== concat.dtype.i8-f32
+[('float32', [1.0, 1.5]), ('float32', [1.0, 1.5]), ('float32', [1.0, 1.5, nan]), ('float32', [1.0])]
+== concat.dtype.i8-b
+[('object', [1, True]), ('int8', [1, 1]), ('object', [1, True, nan]), ('int8', [1])]
+== concat.dtype.i8-o
+[('object', [1, 'a']), ('object', [1, 'a']), ('object', [1, 'a', nan]), ('object', [1])]
+== concat.dtype.i8-s
+[('object', [1, 'a']), ('object', [1, 'a']), ('object', [1, 'a', nan]), ('object', [1])]
+== concat.dtype.u8-i64
+[('int64', [1, 1]), ('int64', [1, 1]), ('float64', [1.0, 1.0, nan]), ('int64', [1])]
+== concat.dtype.u8-i8
+[('int16', [1, 1]), ('int16', [1, 1]), ('float64', [1.0, 1.0, nan]), ('int16', [1])]
+== concat.dtype.u8-f64
+[('float64', [1.0, 1.5]), ('float64', [1.0, 1.5]), ('float64', [1.0, 1.5, nan]), ('float64', [1.0])]
+== concat.dtype.u8-f32
+[('float32', [1.0, 1.5]), ('float32', [1.0, 1.5]), ('float32', [1.0, 1.5, nan]), ('float32', [1.0])]
+== concat.dtype.u8-b
+[('object', [1, True]), ('uint8', [1, 1]), ('object', [1, True, nan]), ('uint8', [1])]
+== concat.dtype.u8-o
+[('object', [1, 'a']), ('object', [1, 'a']), ('object', [1, 'a', nan]), ('object', [1])]
+== concat.dtype.u8-s
+[('object', [1, 'a']), ('object', [1, 'a']), ('object', [1, 'a', nan]), ('object', [1])]
+== concat.dtype.f64-i64
+[('float64', [1.5, 1.0]), ('float64', [1.5, 1.0]), ('float64', [1.5, 1.0, nan]), ('float64', [1.5])]
+== concat.dtype.f64-i8
+[('float64', [1.5, 1.0]), ('float64', [1.5, 1.0]), ('float64', [1.5, 1.0, nan]), ('float64', [1.5])]
+== concat.dtype.f64-u8
+[('float64', [1.5, 1.0]), ('float64', [1.5, 1.0]), ('float64', [1.5, 1.0, nan]), ('float64', [1.5])]
+== concat.dtype.f64-f32
+[('float64', [1.5, 1.5]), ('float64', [1.5, 1.5]), ('float64', [1.5, 1.5, nan]), ('float64', [1.5])]
+== concat.dtype.f64-b
+[('object', [1.5, True]), ('float64', [1.5, 1.0]), ('object', [1.5, True, nan]), ('float64', [1.5])]
+== concat.dtype.f64-o
+[('object', [1.5, 'a']), ('object', [1.5, 'a']), ('object', [1.5, 'a', nan]), ('object', [1.5])]
+== concat.dtype.f64-s
+[('object', [1.5, 'a']), ('object', [1.5, 'a']), ('object', [1.5, 'a', nan]), ('object', [1.5])]
+== concat.dtype.f32-i64
+[('float64', [1.5, 1.0]), ('float64', [1.5, 1.0]), ('float64', [1.5, 1.0, nan]), ('float64', [1.5])]
+== concat.dtype.f32-i8
+[('float32', [1.5, 1.0]), ('float32', [1.5, 1.0]), ('float32', [1.5, 1.0, nan]), ('float32', [1.5])]
+== concat.dtype.f32-u8
+[('float32', [1.5, 1.0]), ('float32', [1.5, 1.0]), ('float32', [1.5, 1.0, nan]), ('float32', [1.5])]
+== concat.dtype.f32-f64
+[('float64', [1.5, 1.5]), ('float64', [1.5, 1.5]), ('float64', [1.5, 1.5, nan]), ('float64', [1.5])]
+== concat.dtype.f32-b
+[('object', [1.5, True]), ('float32', [1.5, 1.0]), ('object', [1.5, True, nan]), ('float32', [1.5])]
+== concat.dtype.f32-o
+[('object', [1.5, 'a']), ('object', [1.5, 'a']), ('object', [1.5, 'a', nan]), ('object', [1.5])]
+== concat.dtype.f32-s
+[('object', [1.5, 'a']), ('object', [1.5, 'a']), ('object', [1.5, 'a', nan]), ('object', [1.5])]
+== concat.dtype.b-i64
+[('object', [True, 1]), ('int64', [1, 1]), ('object', [True, 1, nan]), ('int64', [1])]
+== concat.dtype.b-i8
+[('object', [True, 1]), ('int8', [1, 1]), ('object', [True, 1, nan]), ('int8', [1])]
+== concat.dtype.b-u8
+[('object', [True, 1]), ('uint8', [1, 1]), ('object', [True, 1, nan]), ('uint8', [1])]
+== concat.dtype.b-f64
+[('object', [True, 1.5]), ('object', [True, 1.5]), ('object', [True, 1.5, nan]), ('object', [True])]
+== concat.dtype.b-f32
+[('object', [True, 1.5]), ('object', [True, 1.5]), ('object', [True, 1.5, nan]), ('object', [True])]
+== concat.dtype.b-o
+[('object', [True, 'a']), ('object', [True, 'a']), ('object', [True, 'a', nan]), ('object', [True])]
+== concat.dtype.b-s
+[('object', [True, 'a']), ('object', [True, 'a']), ('object', [True, 'a', nan]), ('object', [True])]
+== concat.dtype.o-i64
+[('object', ['a', 1]), ('object', ['a', 1]), ('object', ['a', 1, nan]), ('object', ['a'])]
+== concat.dtype.o-i8
+[('object', ['a', 1]), ('object', ['a', 1]), ('object', ['a', 1, nan]), ('object', ['a'])]
+== concat.dtype.o-u8
+[('object', ['a', 1]), ('object', ['a', 1]), ('object', ['a', 1, nan]), ('object', ['a'])]
+== concat.dtype.o-f64
+[('object', ['a', 1.5]), ('object', ['a', 1.5]), ('object', ['a', 1.5, nan]), ('object', ['a'])]
+== concat.dtype.o-f32
+[('object', ['a', 1.5]), ('object', ['a', 1.5]), ('object', ['a', 1.5, nan]), ('object', ['a'])]
+== concat.dtype.o-b
+[('object', ['a', True]), ('object', ['a', True]), ('object', ['a', True, nan]), ('object', ['a'])]
+== concat.dtype.o-s
+[('object', ['a', 'a']), ('object', ['a', 'a']), ('object', ['a', 'a', nan]), ('object', ['a'])]
+== concat.dtype.s-i64
+[('object', ['a', 1]), ('object', ['a', 1]), ('object', ['a', 1, nan]), ('object', ['a'])]
+== concat.dtype.s-i8
+[('object', ['a', 1]), ('object', ['a', 1]), ('object', ['a', 1, nan]), ('object', ['a'])]
+== concat.dtype.s-u8
+[('object', ['a', 1]), ('object', ['a', 1]), ('object', ['a', 1, nan]), ('object', ['a'])]
+== concat.dtype.s-f64
+[('object', ['a', 1.5]), ('object', ['a', 1.5]), ('object', ['a', 1.5, nan]), ('object', ['a'])]
+== concat.dtype.s-f32
+[('object', ['a', 1.5]), ('object', ['a', 1.5]), ('object', ['a', 1.5, nan]), ('object', ['a'])]
+== concat.dtype.s-b
+[('object', ['a', True]), ('object', ['a', True]), ('object', ['a', True, nan]), ('object', ['a'])]
+== concat.dtype.s-o
+[('object', ['a', 'a']), ('object', ['a', 'a']), ('object', ['a', 'a', nan]), ('object', ['a'])]
+== concat.dtype.gap-no-rows
+['float64', 'object', 'float64']
+== groupby.min_count.i64.001
+[('int64', [3, 3]), ('int64', [3, 3]), ('float64', [3.0, nan]), ('float64', [nan, nan]), ('int64', [3, 3])]
+== groupby.min_count.i64.101
+[('int64', [2, 4]), ('int64', [2, 4]), ('float64', [nan, 4.0]), ('float64', [nan, nan]), ('int64', [2, 4])]
+== groupby.min_count.i64.010
+[('int64', [4, 2]), ('int64', [4, 2]), ('float64', [4.0, nan]), ('float64', [nan, nan]), ('int64', [4, 2])]
+== groupby.min_count.i8.001
+[('int8', [3, 3]), ('int8', [3, 3]), ('float64', [3.0, nan]), ('float64', [nan, nan]), ('int8', [3, 3])]
+== groupby.min_count.i8.101
+[('int8', [2, 4]), ('int8', [2, 4]), ('float64', [nan, 4.0]), ('float64', [nan, nan]), ('int8', [2, 4])]
+== groupby.min_count.i8.010
+[('int8', [4, 2]), ('int8', [4, 2]), ('float64', [4.0, nan]), ('float64', [nan, nan]), ('int8', [4, 2])]
+== groupby.min_count.u8.001
+[('uint8', [3, 3]), ('uint8', [3, 3]), ('float64', [3.0, nan]), ('float64', [nan, nan]), ('uint8', [3, 3])]
+== groupby.min_count.u8.101
+[('uint8', [2, 4]), ('uint8', [2, 4]), ('float64', [nan, 4.0]), ('float64', [nan, nan]), ('uint8', [2, 4])]
+== groupby.min_count.u8.010
+[('uint8', [4, 2]), ('uint8', [4, 2]), ('float64', [4.0, nan]), ('float64', [nan, nan]), ('uint8', [4, 2])]
+== groupby.min_count.b.001
+[('int64', [1, 1]), ('int64', [1, 1]), ('float64', [1.0, nan]), ('float64', [nan, nan]), ('int64', [1, 1])]
+== groupby.min_count.b.101
+[('int64', [0, 2]), ('int64', [0, 2]), ('float64', [nan, 2.0]), ('float64', [nan, nan]), ('int64', [0, 2])]
+== groupby.min_count.b.010
+[('int64', [2, 0]), ('int64', [2, 0]), ('float64', [2.0, nan]), ('float64', [nan, nan]), ('int64', [2, 0])]
+== groupby.min_count.f64.001
+[('float64', [1.5, 3.0]), ('float64', [1.5, 3.0]), ('float64', [nan, nan]), ('float64', [nan, nan]), ('float64', [1.5, 3.0])]
+== groupby.min_count.f64.101
+[('float64', [0.0, 4.5]), ('float64', [nan, 4.5]), ('float64', [nan, 4.5]), ('float64', [nan, nan]), ('float64', [0.0, 4.5])]
+== groupby.min_count.f64.010
+[('float64', [4.5, 0.0]), ('float64', [4.5, nan]), ('float64', [4.5, nan]), ('float64', [nan, nan]), ('float64', [4.5, 0.0])]
+== groupby.min_count.f64-full.001
+[('float64', [4.0, 3.0]), ('float64', [4.0, 3.0]), ('float64', [4.0, nan]), ('float64', [nan, nan]), ('float64', [4.0, 3.0])]
+== groupby.min_count.f64-full.101
+[('float64', [2.5, 4.5]), ('float64', [2.5, 4.5]), ('float64', [nan, 4.5]), ('float64', [nan, nan]), ('float64', [2.5, 4.5])]
+== groupby.min_count.f64-full.010
+[('float64', [4.5, 2.5]), ('float64', [4.5, 2.5]), ('float64', [4.5, nan]), ('float64', [nan, nan]), ('float64', [4.5, 2.5])]
+== groupby.min_count.f32.001
+[('float32', [4.0, 3.0]), ('float32', [4.0, 3.0]), ('float32', [4.0, nan]), ('float32', [nan, nan]), ('float32', [4.0, 3.0])]
+== groupby.min_count.f32.101
+[('float32', [2.5, 4.5]), ('float32', [2.5, 4.5]), ('float32', [nan, 4.5]), ('float32', [nan, nan]), ('float32', [2.5, 4.5])]
+== groupby.min_count.f32.010
+[('float32', [4.5, 2.5]), ('float32', [4.5, 2.5]), ('float32', [4.5, nan]), ('float32', [nan, nan]), ('float32', [4.5, 2.5])]
+== groupby.min_count.f32-nan.001
+[('float32', [1.5, 3.0]), ('float32', [1.5, 3.0]), ('float32', [nan, nan]), ('float32', [nan, nan]), ('float32', [1.5, 3.0])]
+== groupby.min_count.f32-nan.101
+[('float32', [0.0, 4.5]), ('float32', [nan, 4.5]), ('float32', [nan, 4.5]), ('float32', [nan, nan]), ('float32', [0.0, 4.5])]
+== groupby.min_count.f32-nan.010
+[('float32', [4.5, 0.0]), ('float32', [4.5, nan]), ('float32', [4.5, nan]), ('float32', [nan, nan]), ('float32', [4.5, 0.0])]
+== groupby.min_count.s.001
+[('str', ['ab', '']), ('str', ['ab', nan]), ('str', ['ab', nan]), ('str', [nan, nan]), ('str', ['ab', ''])]
+== groupby.min_count.s.101
+[('str', ['b', 'a']), ('str', ['b', 'a']), ('str', [nan, nan]), ('str', [nan, nan]), ('str', ['b', 'a'])]
+== groupby.min_count.s.010
+[('str', ['a', 'b']), ('str', ['a', 'b']), ('str', [nan, nan]), ('str', [nan, nan]), ('str', ['a', 'b'])]
+== groupby.min_count.o-mixed.001
+!! TypeError: unsupported operand type(s) for +: 'int' and 'str'
+== groupby.min_count.o-mixed.101
+[('object', ['x', 3]), ('object', ['x', 3]), ('object', [None, 3]), ('object', [None, None]), ('object', ['x', 3])]
+== groupby.min_count.o-mixed.010
+[('object', [3, 'x']), ('object', [3, 'x']), ('object', [3, None]), ('object', [None, None]), ('object', [3, 'x'])]
+== groupby.min_count.o-int.001
+[('object', [3, 3]), ('object', [3, 3]), ('object', [3, None]), ('object', [None, None]), ('object', [3, 3])]
+== groupby.min_count.o-int.101
+[('object', [2, 4]), ('object', [2, 4]), ('object', [None, 4]), ('object', [None, None]), ('object', [2, 4])]
+== groupby.min_count.o-int.010
+[('object', [4, 2]), ('object', [4, 2]), ('object', [4, None]), ('object', [None, None]), ('object', [4, 2])]
+== groupby.min_count.frame
+((2, 5), [0, 1], 'int64', 'Index', ['a', 'b', 'c', 's', 'd'], None, [[3, None], [3.0, nan], [3.0, nan], ['ab', nan], [3.0, nan]], ['object', 'float64', 'float64', 'str', 'float32'])
+== groupby.min_count.datetime
+!! TypeError: datetime64 type does not support operation 'sum'
+== groupby.object.1,2,3
+[('sum', [0, 0, 1], ('object', [3, 3])), ('sum', [0, 1, 1], ('object', [1, 5])), ('min', [0, 0, 1], ('object', [1, 3])), ('min', [0, 1, 1], ('object', [1, 2])), ('max', [0, 0, 1], ('object', [2, 3])), ('max', [0, 1, 1], ('object', [1, 3])), ('count', [0, 0, 1], ('int64', [2, 1])), ('count', [0, 1, 1], ('int64', [1, 2]))]
+== groupby.object.1.5,2,3
+[('sum', [0, 0, 1], ('object', [3.5, 3])), ('sum', [0, 1, 1], ('object', [1.5, 5])), ('min', [0, 0, 1], ('object', [1.5, 3.0])), ('min', [0, 1, 1], ('object', [1.5, 2.0])), ('max', [0, 0, 1], ('object', [2, 3])), ('max', [0, 1, 1], ('object', [1.5, 3.0])), ('count', [0, 0, 1], ('int64', [2, 1])), ('count', [0, 1, 1], ('int64', [1, 2]))]
+== groupby.object.1,nan,3
+[('sum', [0, 0, 1], ('object', [1, 3])), ('sum', [0, 1, 1], ('object', [1, 3])), ('min', [0, 0, 1], ('object', [1, 3])), ('min', [0, 1, 1], ('object', [1, 3])), ('max', [0, 0, 1], ('object', [1, 3])), ('max', [0, 1, 1], ('object', [1, 3])), ('count', [0, 0, 1], ('int64', [1, 1])), ('count', [0, 1, 1], ('int64', [1, 1]))]
+== groupby.object.nan,nan,3
+[('sum', [0, 0, 1], ('object', [0, 3])), ('sum', [0, 1, 1], ('object', [0, 3])), ('min', [0, 0, 1], ('object', [nan, 3.0])), ('min', [0, 1, 1], ('object', [nan, 3.0])), ('max', [0, 0, 1], ('object', [nan, 3.0])), ('max', [0, 1, 1], ('object', [nan, 3.0])), ('count', [0, 0, 1], ('int64', [0, 1])), ('count', [0, 1, 1], ('int64', [0, 1]))]
+== groupby.object.a,b,nan
+[('sum', [0, 0, 1], ('object', ['ab', 0])), ('sum', [0, 1, 1], ('object', ['a', 'b'])), ('min', [0, 0, 1], ('str', ['a', nan])), ('min', [0, 1, 1], ('str', ['a', 'b'])), ('max', [0, 0, 1], ('str', ['b', nan])), ('max', [0, 1, 1], ('str', ['a', 'b'])), ('count', [0, 0, 1], ('int64', [2, 0])), ('count', [0, 1, 1], ('int64', [1, 1]))]
+== groupby.object.True,False,True
+[('sum', [0, 0, 1], ('object', [1, True])), ('sum', [0, 1, 1], ('object', [True, 1])), ('min', [0, 0, 1], ('object', [False, True])), ('min', [0, 1, 1], ('object', [True, False])), ('max', [0, 0, 1], ('object', [True, True])), ('max', [0, 1, 1], ('object', [True, True])), ('count', [0, 0, 1], ('int64', [2, 1])), ('count', [0, 1, 1], ('int64', [1, 2]))]
+== groupby.object.mixed-errors
+["TypeError: unsupported operand type(s) for +: 'int' and 'str'", 'TypeError: agg function failed [how->min,dtype->object]', 'TypeError: agg function failed [how->max,dtype->object]']
+== groupby.series-key.as_index-false
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [3, 3]], ['int64', 'int64'])
+== groupby.series-key.minimal
+[1]
+== groupby.series-key
+((2, 1), [1, 2], 'int64', 'Index', ['v'], None, [[3, 3]], ['int64'])
+== groupby.series-key.getitem
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [1.5, 3.0]], ['int64', 'float64'])
+== groupby.series-key.copy
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [3, 3]], ['int64', 'int64'])
+== groupby.series-key.copy-index
+((2, 2), [1, 2], 'int64', 'Index', ['k', 'v'], None, [[2, 2], [3, 3]], ['int64', 'int64'])
+== groupby.series-key.derived
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [3, 3]], ['int64', 'int64'])
+== groupby.series-key.renamed
+((2, 3), [0, 1], 'int64', 'RangeIndex', ['z', 'k', 'v'], None, [[1, 2], [2, 2], [3, 3]], ['int64', 'int64', 'int64'])
+== groupby.series-key.new-same-name
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [3, 3]], ['int64', 'int64'])
+== groupby.series-key.new-name
+((2, 3), [0, 1], 'int64', 'RangeIndex', ['q', 'k', 'v'], None, [[0, 1], [2, 2], [3, 3]], ['int64', 'int64', 'int64'])
+== groupby.series-key.unnamed
+((2, 3), [0, 1], 'int64', 'RangeIndex', ['index', 'k', 'v'], None, [[0, 1], [2, 2], [3, 3]], ['int64', 'int64', 'int64'])
+== groupby.array-key
+((2, 3), [0, 1], 'int64', 'RangeIndex', ['index', 'k', 'v'], None, [[0, 1], [2, 2], [3, 3]], ['int64', 'int64', 'int64'])
+== groupby.series-key.size
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'size'], None, [[1, 2], [2, 1]], ['int64', 'int64'])
+== groupby.series-key.count
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [2, 1]], ['int64', 'int64'])
+== groupby.series-key.std
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [0.7071067811865476, nan]], ['int64', 'float64'])
+== groupby.series-key.agg-sum
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [3, 3]], ['int64', 'int64'])
+== groupby.series-key.agg-func
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [3, 3]], ['int64', 'int64'])
+== groupby.series-key.select
+[((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [3, 3]], ['int64', 'int64']), ((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [3, 3]], ['int64', 'int64']), ((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [3, 3]], ['int64', 'int64'])]
+== groupby.label-key.select-key
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [3, 3]], ['int64', 'int64'])
+== groupby.series-key.select-key
+((2, 2), [1, 2], 'int64', 'Index', ['k', 'v'], None, [[2, 2], [3, 3]], ['int64', 'int64'])
+== groupby.as_index-false.size
+[((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'size'], None, [[1, 2], [2, 1]], ['int64', 'int64']), ((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'size'], None, [[1, 2], [2, 1]], ['int64', 'int64']), ((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'size'], None, [[1, 2], [2, 1]], ['int64', 'int64'])]
+== groupby.as_index-false.sum
+[((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [3, 3]], ['int64', 'int64']), ((2, 1), [0, 1], 'int64', 'RangeIndex', ['k'], None, [[2, 2]], ['int64']), ((2, 1), [0, 1], 'int64', 'RangeIndex', ['k'], None, [[2, 2]], ['int64'])]
+== groupby.as_index-false.count
+[((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [2, 1]], ['int64', 'int64']), ((2, 1), [0, 1], 'int64', 'RangeIndex', ['k'], None, [[2, 1]], ['int64']), ((2, 1), [0, 1], 'int64', 'RangeIndex', ['k'], None, [[2, 1]], ['int64'])]
+== groupby.as_index-false.mean
+[((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [1.5, 3.0]], ['int64', 'float64']), ((2, 1), [0, 1], 'int64', 'RangeIndex', ['k'], None, [[1.0, 2.0]], ['float64']), ((2, 1), [0, 1], 'int64', 'RangeIndex', ['k'], None, [[1.0, 2.0]], ['float64'])]
+== groupby.as_index-false.min
+[((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [1, 3]], ['int64', 'int64']), ((2, 1), [0, 1], 'int64', 'RangeIndex', ['k'], None, [[1, 2]], ['int64']), ((2, 1), [0, 1], 'int64', 'RangeIndex', ['k'], None, [[1, 2]], ['int64'])]
+== groupby.as_index-false.std
+[((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [0.7071067811865476, nan]], ['int64', 'float64']), ((2, 1), [0, 1], 'int64', 'RangeIndex', ['k'], None, [[0.0, nan]], ['float64']), ((2, 1), [0, 1], 'int64', 'RangeIndex', ['k'], None, [[0.0, nan]], ['float64'])]
+== groupby.as_index-false.median
+[((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [1.5, 3.0]], ['int64', 'float64']), ((2, 1), [0, 1], 'int64', 'RangeIndex', ['k'], None, [[1.0, 2.0]], ['float64']), ((2, 1), [0, 1], 'int64', 'RangeIndex', ['k'], None, [[1.0, 2.0]], ['float64'])]
+== groupby.as_index-false.agg-size
+[((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'size'], None, [[1, 2], [2, 1]], ['int64', 'int64']), ((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'size'], None, [[1, 2], [2, 1]], ['int64', 'int64'])]
+== groupby.agg-size
+[('v', [1, 2], 'int64', 'Index', [2, 1], 'int64'), (None, [1, 2], 'int64', 'Index', [2, 1], 'int64')]
+== groupby.size-minimal
+['k', 'size']
+== groupby.size-named-column
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'size'], None, [[1, 2], [2, 1]], ['int64', 'int64'])
+== groupby.size-key-named-size
+!! ValueError: cannot insert size, already exists
+== groupby.level-unnamed
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['index', 'v'], None, [[1, 2], [3, 3]], ['int64', 'int64'])
+== groupby.level-named
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [3, 3]], ['int64', 'int64'])
+== groupby.index-name
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [3, 3]], ['int64', 'int64'])
+== groupby.ambiguous
+!! ValueError: 'k' is both an index level and a column label, which is ambiguous.
+== groupby.ambiguous-2
+!! ValueError: 'v' is both an index level and a column label, which is ambiguous.
+== groupby.agg-cast.int8
+[('int8', [3, 3]), ('int64', [300, 300]), ('int8', [-1, -1]), ('float64', [1.5, 3.0]), ('float64', [0.5, 1.0]), ('int8', [1, 3]), ('float64', [nan, nan]), ('str', ['a', 'a'])]
+== groupby.agg-cast.int16
+[('int16', [3, 3]), ('int16', [300, 300]), ('int16', [-1, -1]), ('float64', [1.5, 3.0]), ('float64', [0.5, 1.0]), ('int16', [1, 3]), ('float64', [nan, nan]), ('str', ['a', 'a'])]
+== groupby.agg-cast.int32
+[('int32', [3, 3]), ('int32', [300, 300]), ('int32', [-1, -1]), ('float64', [1.5, 3.0]), ('float64', [0.5, 1.0]), ('int32', [1, 3]), ('float64', [nan, nan]), ('str', ['a', 'a'])]
+== groupby.agg-cast.float32
+[('float32', [3.0, 3.0]), ('float32', [300.0, 300.0]), ('int64', [-1, -1]), ('float32', [1.5, 3.0]), ('float32', [0.5, 1.0]), ('float32', [1.0, 3.0]), ('float32', [nan, nan]), ('str', ['a', 'a'])]
+== groupby.agg-cast.float64
+[('float64', [3.0, 3.0]), ('float64', [300.0, 300.0]), ('int64', [-1, -1]), ('float64', [1.5, 3.0]), ('float64', [0.5, 1.0]), ('float64', [1.0, 3.0]), ('float64', [nan, nan]), ('str', ['a', 'a'])]
+== groupby.agg-cast.bool
+[('int64', [2, 1]), ('int64', [200, 100]), ('int64', [-1, -1]), ('float64', [1.0, 1.0]), ('float64', [0.3333333333333333, 0.3333333333333333]), ('bool', [True, True]), ('float64', [nan, nan]), ('str', ['a', 'a'])]
+== groupby.agg-cast.minimal
+'int8'
+== groupby.agg-cast.frame
+((2, 1), [0, 1], 'int64', 'Index', ['a'], None, [[3, 3]], ['int8'])
+== drop.nan-none
+(1, 1)
+== drop.none-nan
+(1, 0)
+== drop.[None, 1].None
+[('float64', [1.0]), "KeyError: '[None] not found in axis'", ('float64', [1.0]), "KeyError: '[None] not found in axis'", 'KeyError: "[\'a\'] not found in axis"', "KeyError: '[NaT] not found in axis'"]
+== drop.[None, 1].<class 'object'>
+["KeyError: '[nan] not found in axis'", ('object', [1]), "KeyError: '[nan] not found in axis'", ('object', []), 'KeyError: "[nan, \'a\'] not found in axis"', "KeyError: '[NaT] not found in axis'"]
+== drop.[nan, 1].None
+[('float64', [1.0]), "KeyError: '[None] not found in axis'", ('float64', [1.0]), "KeyError: '[None] not found in axis'", 'KeyError: "[\'a\'] not found in axis"', "KeyError: '[NaT] not found in axis'"]
+== drop.[nan, 1].<class 'object'>
+[('object', [1]), "KeyError: '[None] not found in axis'", ('object', [1]), ('object', []), 'KeyError: "[\'a\'] not found in axis"', "KeyError: '[NaT] not found in axis'"]
+== drop.[None, nan, 1].None
+[('float64', [1.0]), "KeyError: '[None] not found in axis'", ('float64', [1.0]), "KeyError: '[None 1] not found in axis'", 'KeyError: "[nan \'a\'] not found in axis"', "KeyError: '[NaT] not found in axis'"]
+== drop.[None, nan, 1].<class 'object'>
+[('object', [None, 1]), ('object', [nan, 1]), ('object', [None, 1]), ('object', [nan]), 'KeyError: "[\'a\'] not found in axis"', "KeyError: '[NaT] not found in axis'"]
+== drop.[None].None
+[('object', []), ('object', []), ('object', []), "KeyError: '[1] not found in axis'", 'KeyError: "[nan, \'a\'] not found in axis"', "KeyError: '[NaT] not found in axis'"]
+== drop.[None].<class 'object'>
+[('object', []), ('object', []), ('object', []), "KeyError: '[1] not found in axis'", 'KeyError: "[nan, \'a\'] not found in axis"', "KeyError: '[NaT] not found in axis'"]
+== drop.[None, None].None
+["KeyError: '[nan] not found in axis'", ('object', []), "KeyError: '[nan] not found in axis'", "KeyError: '[None 1] not found in axis'", 'KeyError: "[nan \'a\'] not found in axis"', "KeyError: '[NaT] not found in axis'"]
+== drop.[None, None].<class 'object'>
+["KeyError: '[nan] not found in axis'", ('object', []), "KeyError: '[nan] not found in axis'", "KeyError: '[None 1] not found in axis'", 'KeyError: "[nan \'a\'] not found in axis"', "KeyError: '[NaT] not found in axis'"]
+== drop.[nan, 'a'].None
+[('str', ['a']), "KeyError: '[None] not found in axis'", ('str', ['a']), "KeyError: '[None, 1] not found in axis'", ('str', []), "KeyError: '[NaT] not found in axis'"]
+== drop.[nan, 'a'].<class 'object'>
+[('object', ['a']), "KeyError: '[None] not found in axis'", ('object', ['a']), "KeyError: '[None, 1] not found in axis'", ('object', []), "KeyError: '[NaT] not found in axis'"]
+== drop.[None, 'a'].None
+[('str', ['a']), "KeyError: '[None] not found in axis'", ('str', ['a']), "KeyError: '[None, 1] not found in axis'", ('str', []), "KeyError: '[NaT] not found in axis'"]
+== drop.[None, 'a'].<class 'object'>
+["KeyError: '[nan] not found in axis'", ('object', ['a']), "KeyError: '[nan] not found in axis'", "KeyError: '[1] not found in axis'", "KeyError: '[nan] not found in axis'", "KeyError: '[NaT] not found in axis'"]
+== drop.['a', None, nan].None
+[('str', ['a']), "KeyError: '[None] not found in axis'", ('str', ['a']), "KeyError: '[None 1] not found in axis'", ('str', []), "KeyError: '[NaT] not found in axis'"]
+== drop.['a', None, nan].<class 'object'>
+[('object', ['a', None]), ('object', ['a', nan]), ('object', ['a', None]), "KeyError: '[1] not found in axis'", ('object', [None]), "KeyError: '[NaT] not found in axis'"]
+== drop.object-equal
+[[], [], "KeyError: '[None] not found in axis'", [], [], []]
+== drop.repeated-messages
+['KeyError: "[\'c\'] not found in axis"', 'KeyError: "[\'c\' \'d\'] not found in axis"', "KeyError: '[1] not found in axis'", "KeyError: '[1.5] not found in axis'", "KeyError: '[0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27\\n 28 29] not found in axis'"]
+== dummies.category-foreign-bool
+([False, False, True], [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")])
+== dummies.int-dummy_na
+['q_0.0', 'q_nan']
+== dummies.labels.i64
+[(['q_0', 'q_2'], [True, False]), (['q_0.0', 'q_2.0', 'q_nan'], [True, False, False]), ['x_0.0', 'x_2.0', 'x_nan'], ['x_2.0', 'x_nan']]
+== dummies.labels.i8
+[(['q_0', 'q_2'], [True, False]), (['q_0.0', 'q_2.0', 'q_nan'], [True, False, False]), ['x_0.0', 'x_2.0', 'x_nan'], ['x_2.0', 'x_nan']]
+== dummies.labels.u8
+[(['q_0', 'q_2'], [True, False]), (['q_0.0', 'q_2.0', 'q_nan'], [True, False, False]), ['x_0.0', 'x_2.0', 'x_nan'], ['x_2.0', 'x_nan']]
+== dummies.labels.b
+[(['q_False', 'q_True'], [False, True]), (['q_False', 'q_True', 'q_nan'], [False, True, False]), ['x_False', 'x_True', 'x_nan'], ['x_True', 'x_nan']]
+== dummies.labels.f64
+[(['q_0.5', 'q_1.0'], [True, False]), (['q_0.5', 'q_1.0', 'q_nan'], [True, False, False]), ['x_0.5', 'x_1.0', 'x_nan'], ['x_1.0', 'x_nan']]
+== dummies.labels.cat
+[(['q_0', 'q_2'], [True, False]), (['q_0', 'q_2', 'q_nan'], [True, False, False]), ['x_0', 'x_2', 'x_nan'], ['x_2', 'x_nan']]
+== dummies.labels.o
+[(['q_1', 'q_a'], [True, False]), (['q_1', 'q_a', 'q_nan'], [True, False, False]), ['x_1', 'x_a', 'x_nan'], ['x_a', 'x_nan']]
+== dummies.labels.s
+[(['q_a'], [True]), (['q_a', 'q_nan'], [True, False]), ['x_a', 'x_nan'], ['x_nan']]
+== dummies.labels.in
+[(['q_0.0'], [True]), (['q_0.0', 'q_nan'], [True, False]), ['x_0.0', 'x_nan'], ['x_nan']]
+== category.foreign-values
+[([1, 1, nan], [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), ([nan], [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), ([1], []), ([1, 0], []), ([nan], [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), (['a', nan], []), ([0, nan], [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), ([nan], [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), (['a', nan], [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), ([1, 0], [])]
+== reset_index.columns-name
+'c'
+== reset_index.columns-name-drop
+'c'
+== reset_index.range-columns
+((1, 2), [0], 'int64', 'RangeIndex', ['index', 0], 'r', [[0], [1]], ['int64', 'int64'])
+== reset_index.repr
+
+c  i  x
+0  5  1
+== frame.columns-index-kept
+['c', 'c', 'object']

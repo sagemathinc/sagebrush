@@ -52,10 +52,14 @@ def _encode(col, prefix, sep, dummy_na, drop_first, d):
     """The labels, the indicator columns, and the labels before drop_first
     (whose types give the label Index its dtype)."""
     from ._pd_datetime import DT, NaT
+    from ._pd_dtypes import INTS
+    from . import _pd_category as CT
     cats, codes = _categories_and_codes(col)
     labels, cols = [], []
+    # (pandas inserts NaN into the levels for dummy_na: integer levels become float64, 0 labelled 0.0)
+    as_float = dummy_na and not isinstance(col, CT.CatColumn) and col.dtype in INTS
     for k, cat in enumerate(cats):
-        labels.append(_label(prefix, sep, cat))
+        labels.append(_label(prefix, sep, float(cat) if as_float else cat))
         cols.append(np.array([c == k for c in codes], dtype=bool))
     if dummy_na:
         labels.append(_label(prefix, sep, NaT if col.dtype == DT else float("nan")))
