@@ -28,6 +28,7 @@ cap (32 MiB) applies only under a finite limit; the 1 MiB field cap always.
 """
 
 import array
+import bisect
 import re
 
 import numpy as np
@@ -41,6 +42,7 @@ from ._pd_index import Index, RangeIndex, default_index
 __all__ = ["read_csv"]
 
 _BLOCK = 65536
+_PD_READ = 262144       # (pandas' tokenizer chunk: what it asks a file object's read() for)
 _FIELD_CAP = 1 << 20
 _INPUT_CAP = 32 << 20
 _LIMIT_KEY = "pandas.decoded_bytes"
@@ -678,14 +680,29 @@ class _Builder(object):
 
 # --- the tokenizer ---------------------------------------------------------
 
-class _Reader(object):
-    """Rows of field texts, a block of lines at a time.
+# (tokenizer.c's states, as _Reader._machine runs them)
+_S_RECORD, _S_FIELD, _S_IN, _S_QUOTED, _S_QQ, _S_CRNL, _S_CRNL_NOP = range(7)
+_S_SKIP_FIELD, _S_SKIP_IN, _S_SKIP_QUOTED, _S_SKIP_QQ = range(7, 11)
 
-    A line without the quote character is split on sep; a line with it is
-    matched by a regex of quoted and unquoted fields, and a quoted field that
-    continues on the next line goes through tokenizer.c's state machine.
-    batch() returns (rows, line numbers), the numbers 1-based physical
-    lines."""
+
+class _Reader(object):
+    """Records of field texts, a block of lines at a time, as tokenizer.c
+    makes them.
+
+    A block without the quote character, and without a lone \\r that
+    tokenizer.c treats otherwise than \\n, is split into lines and the lines
+    on sep.  Otherwise each line is a record: a line without the quote
+    character split on sep, a line with it matched by a regex of quoted and
+    unquoted fields; and a record that isn't one line (a quoted field that
+    continues on the next line, a lone \\r with sep after it, a skipped
+    line beginning with a lone \\r) goes through tokenizer.c's state machine.
+
+    batch() returns (rows, numbers) with blank and skipped records left out
+    (skip and skip_n are _Rows'), each number tokenizer.c's file_lines after
+    the record: records and blank lines counted, a line end inside a quoted
+    field not, so the line its errors name.  An EOF inside a quoted field is
+    raised when its record is wanted, as pandas, which tokenizes only the
+    rows it reads (nrows)."""
 
     def __init__(self, read, sep, quotechar, budget):
         self.read = read
@@ -695,18 +712,39 @@ class _Reader(object):
         self.pending = ""
         self.pending_charge = 0
         self.eof = False
-        self.lines = []
-        self.pos = 0
-        self.line = 0          # (physical lines consumed)
+        self.more = False      # (the pending text ends inside a record: read on before tokenizing again)
+        self.rec = 0           # (tokenizer.c's file_lines)
+        self.error = None      # (the EOF inside a quoted field, raised by the next batch())
+        self.skip = frozenset()
+        self.skip_n = 0
+        self.skip_max = -1
         self.total = 0
-        self.first = True
         self.block_charge = 0
-        self.quoted_block = False
-        self.ends = []
+        # (where pandas' reads begin, as positions in the text: tokenizer.c's WHITESPACE_LINE backs up to a line's
+        # start but not past the read it is in, and a BOM is dropped at a read's start while no line has ended)
+        self.raw = 0
+        self.cut_next = 0
+        self.cuts = []
+        self.base = 0          # (the pending text's position)
         qe, se = re.escape(quotechar), re.escape(sep)
+        # (a quoted field's closing quote is never followed by a quote: "x""
+        # is a field still open, not x" closed, as tokenizer.c pairs quotes)
         self.field_re = re.compile(
-            "(?:%s((?:[^%s]|%s%s)*)%s([^%s]*)|([^%s]*))(?:%s|$)" % (qe, qe, qe, qe, qe, se, se, se))
+            "(?:%s((?:[^%s]|%s%s)*)%s(?!%s)([^%s]*)|([^%s]*))(?:%s|\\Z)" % (qe, qe, qe, qe, qe, qe, se, se, se))
+        self.stop_re = re.compile("[%s\r\n]" % se)
+        # (sep the quote character: a quote at a field's start opens a quoted field, as tokenizer.c checks the
+        # quote first; such a line goes through the state machine)
+        self.same = sep == quotechar
         budget.charge(_BLOCK * 4 + _FIELD_CAP * 4, "the parser's buffers")
+
+    def skipping(self, skip, skip_n):
+        self.skip = skip
+        self.skip_n = skip_n
+        self.skip_max = max(skip) if skip else -1
+
+    def _skipped(self, rec):
+        # (tokenizer.c's skip_this_line, for the record after rec records)
+        return rec < self.skip_n or rec in self.skip
 
     def _block(self):
         s = self.read(_BLOCK)
@@ -715,25 +753,30 @@ class _Reader(object):
         if not s:
             self.eof = True
             return ""
-        if self.first:
-            self.first = False
-            if s.startswith("﻿"):
+        # (pandas reads 256 KiB at a time: a full read here is a quarter of its read, a shorter one all of it)
+        at, self.raw = self.raw, self.raw + len(s)
+        if at >= self.cut_next:
+            self.cut_next = at + (_PD_READ if len(s) == _BLOCK else len(s))
+            if self.rec == 0 and s.startswith("\ufeff"):
                 s = s[1:]
+            self.cuts.append(self.total)
         self.total += len(s)
         if self.budget.finite and self.total > _INPUT_CAP:
             raise ValueError("read_csv: the input is larger than %d bytes, the cap under Sagebrush's limits (%r is finite)" % (_INPUT_CAP, _LIMIT_KEY))
         return s
 
     def _refill(self):
-        """The next block's complete lines; False at the end."""
+        """(the pending text with the next block, the end of its complete
+        lines), or (None, 0) at the end."""
         b = self.budget
         b.release(self.block_charge)
         self.block_charge = 0
-        self.lines = []
-        self.pos = 0
+        # (a record that continues past the text: at least a block more before it is tokenized again)
+        want = len(self.pending) + _BLOCK if self.more else 0
+        self.more = False
         while True:
             if self.eof and not self.pending:
-                return False
+                return None, 0
             if not self.eof:
                 s = self._block()
                 if s:
@@ -745,89 +788,170 @@ class _Reader(object):
                     self.pending_charge = new
             text = self.pending
             if self.eof:
-                complete, rest = text, ""
+                k = len(text)
             else:
+                if len(text) < want:
+                    continue
                 # (up to the last line end, but not a final \r: a \n may
                 # follow it in the next block)
                 end = len(text) - 1 if text.endswith("\r") else len(text)
-                k = max(text.rfind("\n", 0, end), text.rfind("\r", 0, end))
-                if k < 0:
+                k = max(text.rfind("\n", 0, end), text.rfind("\r", 0, end)) + 1
+                if k == 0:
                     continue
-                complete, rest = text[:k + 1], text[k + 1:]
             # (the block's tokens, before they are created: its lines, its
             # fields and their lists, bounded by its separators and length)
-            nlines = complete.count("\n") + complete.count("\r") + 1
-            nfields = complete.count(self.sep) + nlines
-            charge = 64 * (2 * nlines + 2 * nfields) + 8 * len(complete) + 16 * nfields
+            nlines = text.count("\n", 0, k) + text.count("\r", 0, k) + 1
+            nfields = text.count(self.sep, 0, k) + nlines
+            charge = 64 * (2 * nlines + 2 * nfields) + 8 * k + 16 * nfields
             b.charge(charge, "a block's fields")
             self.block_charge = charge
-            self.quoted_block = self.q in complete
-            if self.quoted_block:
-                # (with each line's end: a quoted field keeps the ends it spans)
-                parts = _LINE_END_RE.split(complete)
-                lines, ends = parts[0::2], parts[1::2]
-                if len(lines) > len(ends) and lines[-1] == "":
-                    lines.pop()
-                self.ends = ends
-            else:
-                lines = _LINE_RE.split(complete)
-                if lines and lines[-1] == "":
-                    lines.pop()
-            self.pending = rest
-            self.lines = lines
-            if lines:
-                return True
-            if self.eof:
-                return False
-
-    def _next_line(self):
-        if self.pos >= len(self.lines):
-            # (a quoted field continues past the block)
-            if not self._refill():
-                return None
-        line = self.lines[self.pos]
-        self.pos += 1
-        self.line += 1
-        return line
+            return text, k
 
     def batch(self):
-        """(rows, line numbers) of the next block, or None at the end."""
-        if self.pos >= len(self.lines) and not self._refill():
-            return None
-        sep = self.sep
-        if not self.quoted_block:
-            seg = self.lines[self.pos:] if self.pos else self.lines
-            self.pos = len(self.lines)
-            first = self.line + 1
-            self.line += len(seg)
-            rows = [line.split(sep) for line in seg]
-            if self.total and len(seg) and max(map(len, seg)) > _FIELD_CAP:
+        """(rows, numbers) of the next block, or None at the end."""
+        while True:
+            if self.error is not None:
+                raise self.error
+            text, k = self._refill()
+            if text is None:
+                return None
+            rows, nums, pos = self._records(text, k)
+            self.pending = text[pos:]
+            self.base += pos
+            cuts = self.cuts
+            if len(cuts) > 64 and cuts[32] <= self.base:
+                del cuts[:bisect.bisect_right(cuts, self.base) - 1]
+            if rows:
+                return rows, nums
+
+    def _records(self, text, k):
+        """The records of text that begin before k (one may end after it):
+        (rows, numbers, where the first record not taken begins)."""
+        q, sep = self.q, self.sep
+        lone = text.count("\r", 0, k) != text.count("\r\n", 0, k)
+        cut = self._cut_lines(text, k)
+        skipping = self.skip_n > self.rec or self.skip_max >= self.rec
+        if (not cut and text.find(q, 0, k) < 0
+                and not (lone and (skipping or text.find("\r" + sep, 0, k + 1) >= 0))):
+            # (no quote, no line a read begins in the leading blanks of, and every lone \r a line end as \n is)
+            lines = _LINE_RE.split(text[:k])
+            if lines and lines[-1] == "":
+                lines.pop()
+            first = self.rec + 1
+            self.rec += len(lines)
+            rows = [line.split(sep) for line in lines]
+            if self.total and lines and max(map(len, lines)) > _FIELD_CAP:
                 for r in rows:
                     _check_fields(r)
-            return rows, range(first, first + len(seg))
+            rows, nums = self._keep(rows, range(first, first + len(lines)))
+            return rows, nums, k
         rows, nums = [], []
-        q = self.q
-        while self.pos < len(self.lines):
-            line = self.lines[self.pos]
-            self.pos += 1
-            self.line += 1
-            nums.append(self.line)
-            if q in line:
-                r = self._quoted(line)
-                # (one field from a line with a quote: "" is an empty record, not a blank line, as pandas')
-                rows.append(_QuotedRow(r) if len(r) == 1 else r)
+        n = len(text)
+        parts = _LINE_END_RE.split(text[:k])
+        if parts[-1] == "":
+            parts.pop()
+        nparts = len(parts)
+        same = self.same
+        pos = 0
+        t = 0
+        while t < nparts:
+            line = parts[t]
+            end = parts[t + 1] if t + 1 < nparts else ""
+            nxt = pos + len(line) + len(end)
+            rec = self.rec
+            skipped = skipping and self._skipped(rec)
+            if (end == "\r" and ((nxt < n and text[nxt] == sep) or (skipped and not line))) or (cut and pos in cut):
+                # (a lone \r with sep after it: after a blank or skipped line, tokenizer.c's EAT_CRNL_NOP eats the
+                # sep; after a record, EAT_CRNL starts the next one at a field, past skip_this_line; a skipped line
+                # beginning with a lone \r runs on to the next line end; and a line whose leading blanks a read
+                # begins in loses those before the read)
+                r = None
+            elif q not in line:
+                self.rec = rec + 1
+                pos = nxt
+                t += 2
+                if not skipped:
+                    r = line.split(sep)
+                    if len(line) > _FIELD_CAP:
+                        _check_fields(r)
+                    if len(r) > 1 or r[0].strip(" \t"):
+                        rows.append(r)
+                        nums.append(rec + 1)
+                continue
             else:
-                r = line.split(sep)
-                if len(line) > _FIELD_CAP:
-                    _check_fields(r)
-                rows.append(r)
-        return rows, nums
+                r = None if same else self._match(line)
+            if r is not None:
+                self.rec = rec + 1
+                pos = nxt
+                t += 2
+                if not skipped:
+                    rows.append(r)
+                    nums.append(rec + 1)
+                continue
+            got = self._machine(text, pos)
+            if got is None:
+                # (the record continues past the text read)
+                self.more = True
+                break
+            rows += got[0]
+            nums += got[1]
+            if self.error is not None:
+                pos = got[2]
+                break
+            # (on to the line the machine stopped at: it stops after a line end)
+            while t < nparts and pos < got[2]:
+                pos += len(parts[t]) + (len(parts[t + 1]) if t + 1 < nparts else 0)
+                t += 2
+            if pos != got[2]:
+                pos = got[2]
+                break
+        return rows, nums, pos
 
-    def _quoted(self, line):
-        fields = self._match(line)
-        if fields is not None:
-            return fields
-        return self._machine(line)
+    def _read_start(self, j):
+        # (where the read holding text[j] begins, in the text; 0 before it)
+        cuts = self.cuts
+        t = bisect.bisect_right(cuts, self.base + j) - 1
+        return max(cuts[t] - self.base, 0) if t >= 0 else 0
+
+    def _cut_lines(self, text, k):
+        """The starts of the lines before k whose leading blanks (not sep) a
+        read begins in, before a character that isn't a line end: tokenizer.c
+        reads them from the read's start."""
+        cuts = self.cuts
+        base = self.base
+        t = bisect.bisect_right(cuts, base)
+        out = None
+        blank = " \t".replace(self.sep, "")
+        n = len(text)
+        while t < len(cuts) and cuts[t] < base + k:
+            c = cuts[t] - base
+            t += 1
+            start = max(text.rfind("\n", 0, c), text.rfind("\r", 0, c)) + 1
+            if start == c or text[start:c].strip(blank):
+                continue
+            j = c
+            while j < n and text[j] in blank:
+                j += 1
+            if j >= n or text[j] not in "\r\n":
+                if out is None:
+                    out = set()
+                out.add(start)
+        return out
+
+    def _keep(self, rows, nums):
+        # (the rows not skipped or blank)
+        skip, skip_n = self.skip, self.skip_n
+        first = nums[0] - 1 if len(nums) else 0
+        nums = list(nums)
+        if (skip_n and first < skip_n) or (skip and self.skip_max >= first):
+            keep = [i for i in range(len(rows)) if first + i >= skip_n and (first + i) not in skip]
+            if len(keep) != len(rows):
+                rows, nums = [rows[i] for i in keep], [nums[i] for i in keep]
+        if rows and min(map(len, rows)) == 1:
+            keep = [i for i, r in enumerate(rows) if not _is_blank_row(r)]
+            if len(keep) != len(rows):
+                rows, nums = [rows[i] for i in keep], [nums[i] for i in keep]
+        return rows, nums
 
     def _match(self, line):
         """The fields of a line whose quoted fields all close on it, by
@@ -859,68 +983,224 @@ class _Reader(object):
                 _check_fields(out)
         return out
 
-    def _machine(self, line):
-        """tokenizer.c's state machine, for a line with a quoted field that
-        may continue on the next lines."""
-        q, sep = self.q, self.sep
-        start_row = self.line - 1
-        fields = []
-        cur = []
+    def _machine(self, text, pos):
+        """tokenizer.c's state machine from the start of a record at pos
+        until it is back at the start of one (past a lone \\r with sep after
+        it, on into the next record): (rows, numbers, the position), or None
+        when the text ends first and more may come."""
+        q, sep, eof = self.q, self.sep, self.eof
+        stop = self.stop_re
+        n = len(text)
+        rec = self.rec
+        rows, nums = [], []
+        fields, cur = [], []
         size = 0
-        state = 0        # 0 start of field, 1 in field, 2 in quotes, 3 quote in quotes
+        i = pos
+        state = _S_RECORD
+        started = chained = False
         while True:
-            for c in line:
-                if state == 0:
+            if state == _S_RECORD and started and not chained:
+                break
+            if i >= n:
+                if not eof:
+                    return None
+                # (parser_handle_eof)
+                if state == _S_QUOTED:
+                    self.error = ParserError("Error tokenizing data. C error: EOF inside string starting at row %d" % rec)
+                elif state in (_S_FIELD, _S_IN, _S_QQ, _S_CRNL):
+                    if state != _S_CRNL:
+                        fields.append("" if state == _S_FIELD else "".join(cur))
+                    rec += 1
+                    rows.append(fields)
+                    nums.append(rec)
+                elif state >= _S_SKIP_FIELD:
+                    rec += 1
+                break
+            c = text[i]
+            if state == _S_RECORD:
+                started = True
+                chained = False
+                if self._skipped(rec):
+                    i += 1
                     if c == q:
-                        state = 2
-                    elif c == sep:
-                        fields.append("")
+                        state = _S_SKIP_QUOTED
+                    elif c == "\n":
+                        rec += 1
                     else:
-                        cur.append(c)
-                        size += 1
-                        state = 1
-                elif state == 1:
-                    if c == sep:
-                        fields.append("".join(cur))
-                        cur = []
-                        size = 0
-                        state = 0
-                    else:
-                        cur.append(c)
-                        size += 1
-                elif state == 2:
-                    if c == q:
-                        state = 3
-                    else:
-                        cur.append(c)
-                        size += 1
+                        # (a lone \r too: skip_this_line's line runs on to the next line end)
+                        state = _S_SKIP_IN
+                    continue
+                if c == "\n":
+                    rec += 1
+                    i += 1
+                    continue
+                if c == "\r":
+                    rec += 1
+                    i += 1
+                    state = _S_CRNL_NOP
+                    continue
+                if (c == " " or c == "\t") and c != sep:
+                    # (WHITESPACE_LINE: a blank line, or back to the line's start as a record)
+                    j = i
+                    while j < n and (text[j] == " " or text[j] == "\t") and text[j] != sep:
+                        j += 1
+                    if j >= n:
+                        if not eof:
+                            return None
+                        i = n
+                        break
+                    if text[j] == "\n":
+                        rec += 1
+                        i = j + 1
+                        continue
+                    if text[j] == "\r":
+                        rec += 1
+                        i = j + 1
+                        state = _S_CRNL_NOP
+                        continue
+                    # (not past the start of the read j is in)
+                    i = max(text.rfind("\n", 0, j) + 1, text.rfind("\r", 0, j) + 1, self._read_start(j))
+                state = _S_FIELD
+                continue
+            if state == _S_FIELD:
+                i += 1
+                if c == "\n":
+                    fields.append("")
+                    rec += 1
+                    rows.append(fields)
+                    nums.append(rec)
+                    fields = []
+                    state = _S_RECORD
+                elif c == "\r":
+                    fields.append("")
+                    state = _S_CRNL
+                elif c == q:
+                    cur = []
+                    size = 0
+                    state = _S_QUOTED
+                elif c == sep:
+                    fields.append("")
                 else:
-                    if c == q:
-                        cur.append(q)
-                        size += 1
-                        state = 2
-                    elif c == sep:
-                        fields.append("".join(cur))
-                        cur = []
-                        size = 0
-                        state = 0
-                    else:
-                        cur.append(c)
-                        size += 1
-                        state = 1
+                    i -= 1
+                    cur = []
+                    size = 0
+                    state = _S_IN
+                continue
+            if state == _S_QUOTED:
+                j = text.find(q, i)
+                if j < 0:
+                    j = n
+                size += j - i
                 if size > _FIELD_CAP:
                     raise ValueError("read_csv: a field is longer than %d characters, Sagebrush's field cap" % _FIELD_CAP)
-            if state != 2:
-                break
-            # (a quoted field continues on the next line, with the line end)
-            end = self.ends[self.pos - 1] if self.pos - 1 < len(self.ends) else ""
-            line = self._next_line()
-            if line is None:
-                raise ParserError("Error tokenizing data. C error: EOF inside string starting at row %d" % start_row)
-            cur.append(end)
-            size += len(end)
-        fields.append("".join(cur))
-        return fields
+                cur.append(text[i:j])
+                i = j
+                if j < n:
+                    i += 1
+                    state = _S_QQ
+                continue
+            if state == _S_IN:
+                m = stop.search(text, i)
+                j = m.start() if m is not None else n
+                size += j - i
+                if size > _FIELD_CAP:
+                    raise ValueError("read_csv: a field is longer than %d characters, Sagebrush's field cap" % _FIELD_CAP)
+                cur.append(text[i:j])
+                i = j
+                if j >= n:
+                    continue
+                c = text[j]
+                i += 1
+                fields.append("".join(cur))
+                if c == "\n":
+                    rec += 1
+                    rows.append(fields)
+                    nums.append(rec)
+                    fields = []
+                    state = _S_RECORD
+                elif c == "\r":
+                    state = _S_CRNL
+                else:
+                    state = _S_FIELD
+                continue
+            if state == _S_QQ:
+                i += 1
+                if c == q:
+                    cur.append(q)
+                    size += 1
+                    state = _S_QUOTED
+                elif c == sep:
+                    fields.append("".join(cur))
+                    state = _S_FIELD
+                elif c == "\n":
+                    fields.append("".join(cur))
+                    rec += 1
+                    rows.append(fields)
+                    nums.append(rec)
+                    fields = []
+                    state = _S_RECORD
+                elif c == "\r":
+                    fields.append("".join(cur))
+                    state = _S_CRNL
+                else:
+                    i -= 1
+                    state = _S_IN
+                continue
+            if state == _S_CRNL:
+                # (the record ends; a sep after the \r begins the next at a field, an empty one ended)
+                rec += 1
+                rows.append(fields)
+                nums.append(rec)
+                fields = []
+                state = _S_RECORD
+                if c == "\n":
+                    i += 1
+                elif c == sep:
+                    i += 1
+                    fields = [""]
+                    state = _S_FIELD
+                continue
+            if state == _S_CRNL_NOP:
+                # (after a blank or skipped line's \r: a \n or sep is eaten)
+                state = _S_RECORD
+                if c == "\n":
+                    i += 1
+                elif c == sep:
+                    i += 1
+                    chained = True
+                continue
+            # (a skipped line: its quotes still pair, as tokenizer.c's *_IN_SKIP_LINE states)
+            if state == _S_SKIP_QUOTED:
+                j = text.find(q, i)
+                if j < 0:
+                    i = n
+                else:
+                    i = j + 1
+                    state = _S_SKIP_QQ
+                continue
+            if state == _S_SKIP_IN:
+                # (to its next sep or line end, the quote character ordinary)
+                m = stop.search(text, i)
+                if m is None:
+                    i = n
+                    continue
+                i = m.start()
+                c = text[i]
+            i += 1
+            if c == "\n":
+                rec += 1
+                state = _S_RECORD
+            elif c == "\r":
+                rec += 1
+                state = _S_CRNL_NOP
+            elif c == q and state != _S_SKIP_IN:
+                state = _S_SKIP_QUOTED
+            elif c == sep:
+                state = _S_SKIP_FIELD
+            else:
+                state = _S_SKIP_IN
+        self.rec = rec
+        return rows, nums, i
 
     def close(self):
         self.budget.release(self.block_charge + self.pending_charge)
@@ -933,13 +1213,8 @@ def _check_fields(fields):
             raise ValueError("read_csv: a field is longer than %d characters, Sagebrush's field cap" % _FIELD_CAP)
 
 
-class _QuotedRow(list):
-    """A one-field row read from a quoted line: never a blank line."""
-    __slots__ = ()
-
-
 def _is_blank_row(r):
-    return len(r) == 1 and not isinstance(r, _QuotedRow) and not r[0].strip(" \t")
+    return len(r) == 1 and not r[0].strip(" \t")
 
 
 # --- read_csv --------------------------------------------------------------
@@ -1052,10 +1327,15 @@ def read_csv(filepath_or_buffer, *, sep=",", header="infer", names=None, index_c
              quotechar='"', parse_dates=False, **kwargs):
     for k in kwargs:
         raise _unsupported(k + "=")
-    if not isinstance(sep, str) or len(sep) != 1 or sep in ('"', "\n", "\r"):
+    if not isinstance(sep, str) or len(sep) != 1 or sep in ("\n", "\r"):
         raise _unsupported("sep=%r (only a one-character separator)" % (sep,))
-    if not isinstance(quotechar, str) or len(quotechar) != 1 or quotechar == sep:
+    if not isinstance(quotechar, str) or len(quotechar) != 1:
         raise _unsupported("quotechar=%r" % (quotechar,))
+    if ord(sep) > 127 or ord(quotechar) > 127:
+        # (more than one byte in UTF-8: pandas falls back to its python engine, with a ParserWarning, and the csv
+        # module's rules (a \r in a StringIO's line is its error), not tokenizer.c's)
+        raise _unsupported("%s=%r (a character outside ASCII: pandas reads it with its python engine)"
+                           % ("sep" if ord(sep) > 127 else "quotechar", sep if ord(sep) > 127 else quotechar))
     if parse_dates is not False:
         raise _unsupported("parse_dates=%r" % (parse_dates,))
     if header == "infer":
@@ -1140,30 +1420,16 @@ def _parse(read, sep, quotechar, header, names, index_col, usecols, na, dtype, n
 
 class _Rows(object):
     """The rows that aren't skipped or blank, a batch at a time, with their
-    line numbers; next_row() takes one."""
+    line numbers; next_row() takes one.  The reader leaves out the skipped
+    rows (skiprows counts records, as tokenizer.c's skip_this_line: a quoted
+    newline inside one doesn't count, a blank line does)."""
 
     def __init__(self, reader, skip, skip_n):
         self.reader = reader
-        self.skip = skip
-        self.skip_n = skip_n
+        reader.skipping(skip, skip_n)
         self.rows = []
         self.nums = []
         self.pos = 0
-        self.records = 0       # (records read: skiprows counts them, a quoted newline inside one included, as pandas)
-
-    def _filter(self, rows, nums):
-        skip, skip_n = self.skip, self.skip_n
-        first = self.records
-        self.records += len(rows)
-        if (skip_n and first < skip_n) or skip:
-            keep = [i for i in range(len(rows)) if first + i >= skip_n and (first + i) not in skip]
-            if len(keep) != len(rows):
-                rows, nums = [rows[i] for i in keep], [nums[i] for i in keep]
-        if rows and min(map(len, rows)) == 1:
-            keep = [i for i, r in enumerate(rows) if not _is_blank_row(r)]
-            if len(keep) != len(rows):
-                rows, nums = [rows[i] for i in keep], [nums[i] for i in keep]
-        return rows, nums
 
     def batch(self):
         """The rest of the current batch, or the next one; None at the end."""
@@ -1171,13 +1437,10 @@ class _Rows(object):
             rows, nums = self.rows[self.pos:], self.nums[self.pos:]
             self.rows, self.nums, self.pos = [], [], 0
             return rows, nums
-        while True:
-            b = self.reader.batch()
-            if b is None:
-                return None
-            rows, nums = self._filter(b[0], list(b[1]))
-            if rows:
-                return rows, nums
+        b = self.reader.batch()
+        if b is None:
+            return None
+        return b[0], list(b[1])
 
     def next_row(self):
         if self.pos >= len(self.rows):
@@ -1188,6 +1451,14 @@ class _Rows(object):
         r, n = self.rows[self.pos], self.nums[self.pos]
         self.pos += 1
         return r, n
+
+    def peek(self):
+        """Tokenize the next row, kept for batch(): pandas tokenizes the row
+        after the header with it (nrows=0 still sees its errors)."""
+        if self.pos >= len(self.rows):
+            b = self.batch()
+            if b is not None:
+                self.rows, self.nums, self.pos = b[0], b[1], 0
 
 
 def _negative_zeros(arr, raw, chunks):
@@ -1257,6 +1528,9 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
                 raise ParserError("Passed header=%d but only %d lines in file" % (header, seen))
             raise EmptyDataError("No columns to parse from file")
         labels = list(names) if names is not None else _mangle(hdr, budget, renamed)
+        if nrows == 0:
+            # (pandas tokenizes the row after the header with it: its EOF inside a quoted field is raised)
+            src.peek()
     else:
         first, fline = src.next_row()
         if first is None:

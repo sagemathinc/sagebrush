@@ -247,7 +247,9 @@ case("csv.na_values-dict", lambda: rc("a\nzz\n", na_values={"a": ["zz"]}))
 case("csv.dtype-category", lambda: rc("a\nx\n", dtype="category"))
 case("csv.usecols-mixed", lambda: rc("a,b\n1,2\n", usecols=["a", 1]))
 case("csv.binary-file", lambda: pd.read_csv(io.BytesIO(b"a\n1\n")))
-case("csv.quotechar-sep", lambda: rc("a\n1\n", quotechar=","))
+# (a separator or quote character of more than one UTF-8 byte: pandas' python engine, not its tokenizer)
+case("csv.sep-non-ascii", lambda: rc("a\u00e9b\n1\u00e92\n", sep="\u00e9"))
+case("csv.quotechar-non-ascii", lambda: rc("a\n\u00abx\u00ab\n", quotechar="\u00ab"))
 
 # read_excel's refusals (PR B), on workbooks this program writes (tests/_xlsx.py)
 from _xlsx import workbook as _wb, zip_bytes as _zb

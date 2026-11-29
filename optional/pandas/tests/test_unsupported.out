@@ -436,8 +436,10 @@
 !! NotImplementedError: pandas.read_csv(usecols mixing names and positions) is not in Sagebrush's pandas 0.x subset
 == csv.binary-file
 !! NotImplementedError: pandas.read_csv(a binary file object) is not in Sagebrush's pandas 0.x subset
-== csv.quotechar-sep
-!! NotImplementedError: pandas.read_csv(quotechar=',') is not in Sagebrush's pandas 0.x subset
+== csv.sep-non-ascii
+!! NotImplementedError: pandas.read_csv(sep='é' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset
+== csv.quotechar-non-ascii
+!! NotImplementedError: pandas.read_csv(quotechar='«' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset
 == xl.skiprows-list-nrows
 !! NotImplementedError: pandas: read_excel(skiprows=<a list>, nrows=) is not in Sagebrush's pandas 0.x subset
 == xl.int-past-int64

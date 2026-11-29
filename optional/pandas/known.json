@@ -622,9 +622,14 @@
       "reason": "this read_csv argument value is outside read_csv's frozen parameter list (plan r7 C4, M1 r1 3.2); it raises before reading"
     },
     {
-      "case": "csv.quotechar-sep",
-      "message": "pandas.read_csv(quotechar=',') is not in Sagebrush's pandas 0.x subset",
-      "reason": "this read_csv argument value is outside read_csv's frozen parameter list (plan r7 C4, M1 r1 3.2); it raises before reading"
+      "case": "csv.sep-non-ascii",
+      "message": "pandas.read_csv(sep='\u00e9' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas reads a separator or quote character of more than one UTF-8 byte with its python engine (a ParserWarning, then the csv module's rules: a \\r inside a buffer's line is its ParserError), not the C tokenizer Sagebrush's read_csv reimplements; it raises before reading"
+    },
+    {
+      "case": "csv.quotechar-non-ascii",
+      "message": "pandas.read_csv(quotechar='\u00ab' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas reads a separator or quote character of more than one UTF-8 byte with its python engine (a ParserWarning, then the csv module's rules: a \\r inside a buffer's line is its ParserError), not the C tokenizer Sagebrush's read_csv reimplements; it raises before reading"
     },
     {
       "case": "csv.url-https",
