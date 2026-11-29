@@ -86,11 +86,6 @@
    "reason": "lists: options()'s value printed (A1.6)",
    "sha256": "e996e7bc861af8a4c5b1ec3140fc965f8d8093f19fde737a6826e2bebf0dd3c2"
   },
-  "rill-tests/arith/test_2.R#known-na-nan-vector-order": {
-   "class": "loop-order",
-   "reason": "NaN against NA in vector + and *: R picks the NaN or the NA by operand lengths and types, not by the scalar rule (the left one) that Rill keeps",
-   "sha256": "70d96e09b77aa3a67d977321920ff0a16a3923eedc7a7bf991efd39ecc8cc670"
-  },
   "rill-tests/arith/test_2.R#mod-loss-of-accuracy-per-element": {
    "class": "not-implemented",
    "reason": "several warnings in one statement (A1.4)",
@@ -105,6 +100,11 @@
    "class": "r-inexact",
    "reason": "R parses 2.374371854141803e175 to a neighbouring double; Rill rounds it correctly (documented deviation, design/rill.md section 14)",
    "sha256": "b56cd55a44f29dbafa614ec1295b7a1d14b7fd2d750051704429d782d80ba2b3"
+  },
+  "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
+   "class": "not-implemented",
+   "reason": "complex division with a subnormal part, whose rounding R doesn't document and the black-box fit doesn't reach yet (A1.6)",
+   "sha256": "1a42f653b512d6a6396868032b295da9bf35e0b5c956b5947718159eafb994b0"
   },
   "rill-tests/core/test_1.R#colon-chr-bad": {
    "class": "not-implemented",
@@ -585,11 +585,6 @@
    "class": "not-implemented",
    "reason": "two warnings from one statement: Rill's core prints one per statement for now (A3: the core's warnings)",
    "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
-  },
-  "rill-tests/vec/test_3.R#complex-na-part-sum": {
-   "class": "not-implemented",
-   "reason": "complex numbers keep NA and NaN apart in each part, which Rill's complex elements don't yet (A1.6)",
-   "sha256": "180525b53100d6c407a8e8438877e069881edd8ffb84c5e983992adc476f9444"
   },
   "rill-tests/vec/test_4.R#max-str-accent": {
    "class": "not-implemented",

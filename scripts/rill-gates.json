@@ -70,6 +70,14 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:Im": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:Re": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:[": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -541,6 +549,10 @@
   "import:re": {
    "decision": "internal",
    "why": "pattern matching on R strings only (as.numeric's number syntax)"
+  },
+  "import:struct": {
+   "decision": "internal",
+   "why": "a double's bits, to hold R's NA in a complex part (values.na_part): no host effect"
   },
   "import:sys": {
    "decision": "internal",

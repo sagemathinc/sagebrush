@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector
+from .values import MISSING, NULL, RList, RVector, cplx_na, is_na_part, na_part
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -205,8 +205,11 @@ def complex_(sess, call, args):
         out = []
         for k in range(n):
             a, b = parts[0][k % len(parts[0])], parts[1][k % len(parts[1])]
-            if a is None or b is None:
+            if (a is None and b is None) or (polar and (a is None or b is None)):
                 out.append(None)
+            elif a is None or b is None:
+                # (one part missing is kept: R 4.5.3, Im(complex(real = NA, imaginary = 1)) is 1)
+                out.append(complex(na_part() if a is None else a, na_part() if b is None else b))
             elif polar:
                 out.append(complex(a * math.cos(b), a * math.sin(b)))
             else:
@@ -316,7 +319,7 @@ def _to(v, to, call, sess):
 def _elt(e, frm, to, bad):
     from .base import coerce_elt
     if e is None:
-        return None
+        return coerce_elt(e, frm, to) if frm != "character" else None
     if frm == "character" and to in ("integer", "double", "complex"):
         x = _parse_number(e)
         if x is False and to == "complex" and "i" in e:
@@ -329,6 +332,8 @@ def _elt(e, frm, to, bad):
             return None
         e, frm = x, "double"
     if frm == "complex" and to in ("integer", "double", "logical"):
+        if cplx_na(e):
+            return None  # (a part missing is NA, without a warning: R 4.5.3)
         raise NotSupported("coercing complex to %s" % to)
     if to == "integer":
         if frm == "double":
@@ -397,7 +402,9 @@ def _na(e, t):
 
 
 def _nan(e, t):
-    return e is not None and ((t == "double" and e != e) or (t == "complex" and (e.real != e.real or e.imag != e.imag)))
+    # (a complex part that is NA isn't NaN: R 4.5.3, is.nan(complex(real = NA, imaginary = 1)) is FALSE)
+    return e is not None and ((t == "double" and e != e) or
+                              (t == "complex" and any(p != p and not is_na_part(p) for p in (e.real, e.imag))))
 
 
 def _finite(e, t):

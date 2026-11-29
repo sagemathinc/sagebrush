@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, Sym, RVector
+from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, Sym, RVector, cplx_na, is_na_part
 
 
 class Options:
@@ -105,6 +105,8 @@ def format_real(vals, digits=None, scipen=None):
 
 def format_complex(vals, opts=DEFAULT):
     """R's complex layout: the real parts in one layout, the imaginary parts (by magnitude) in another."""
+    # (an element with a part missing prints as NA, R 4.5.3: complex(real = NA, imaginary = 1))
+    vals = [None if cplx_na(z) else z for z in vals]
     re_layout = real_layout([None if z is None else z.real for z in vals], opts.digits, opts.scipen)
     im_layout = real_layout([None if z is None else abs(z.imag) for z in vals], opts.digits, opts.scipen)
     out = []
@@ -278,7 +280,7 @@ BINARY_SPACED = {"+", "-", "*", "/", "<-", "<<-", "=", "==", "!=", "<", ">", "<=
 BINARY_TIGHT = {"^", ":", "$", "@", "::", ":::"}
 UNARY = {"-", "+", "!", "~"}
 RESERVED = {"if", "else", "repeat", "while", "function", "for", "next", "break", "TRUE", "FALSE",
-            "NULL", "Inf", "NaN", "NA", "NA_integer_", "NA_real_", "NA_character_", "in"}
+            "NULL", "Inf", "NaN", "NA", "NA_integer_", "NA_real_", "NA_complex_", "NA_character_", "in"}
 
 
 def syntactic(name):
@@ -326,7 +328,11 @@ def deparse_constant(v):
     if v.type == "complex":
         # (each part at 15 digits, R 4.5.3: 0+2i; parenthesized as an operator's operand, _operand)
         if x is None:
-            return "complex(real=NA, imaginary=0)"
+            return "NA_complex_"
+        if x.real != x.real or x.imag != x.imag:
+            # (a part NA or NaN: R 4.5.3 writes complex(real=NA, imaginary=1), complex(real=1, imaginary=NaN))
+            part = lambda e: "NA" if is_na_part(e) else deparse_number(e)
+            return "complex(real=%s, imaginary=%s)" % (part(x.real), part(x.imag))
         im = x.imag
         sign = "-" if im < 0 else "+"
         return deparse_number(x.real) + sign + deparse_number(abs(im)) + "i"

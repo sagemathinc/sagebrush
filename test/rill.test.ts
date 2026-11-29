@@ -382,6 +382,8 @@ cases = {
   # (the binomial and Poisson: the same reservation; their tails are summed as they are made, so hold nothing)
   "pbinom(x, 60, 0.5)": (50 + 50 + 1 + 1) * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
+  # (Re and Im: the doubles they return)
+  "Im(x)": 50 * 64,
   "qpois(z / 51, y)": (50 + 50 + 50) * 64,
   # (a factor rate: R's NA of the factor's length, made inside the same reservation)
   "dexp(z, rate = ff)": (50 + 50 + 50) * 64,

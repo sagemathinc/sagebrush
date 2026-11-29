@@ -41,7 +41,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RVector
+from .values import NULL, RVector, cplx_of, cplx_parts, is_na_part, na_part
 
 INT_MAX = 2147483647
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -302,20 +302,48 @@ def _sum_doubles(vs, na_rm):
     return RVector("double", [total])
 
 
+def _first_missing(ps):
+    """The missing value a running sum of the parts ps keeps (R 4.5.3): the first NA or NaN met, an Inf against a
+    -Inf being NaN (sum(complex(real = c(-Inf, Inf, NA), imaginary = 1)) is NaN+3i); None if there is neither."""
+    pos = neg = False
+    for p in ps:
+        if p != p:
+            return na_part() if is_na_part(p) else math.nan
+        if p == math.inf:
+            pos = True
+        elif p == -math.inf:
+            neg = True
+        if pos and neg:
+            return math.nan
+    return None
+
+
 def _sum_complex(vs, na_rm):
-    re = im = 0.0
+    # (each part summed on its own, argument by argument in extended precision, keeping the first missing value it
+    # meets)
+    groups = []
     for v in vs:
-        acc_re, acc_im = _LD(), _LD()
+        group = []
         for e in v.data:
             if na_rm and (_complex_na(e) if v.type == "complex" else _is_na(e)):
                 continue
-            if e is None:
-                return RVector("complex", [None])
             if v.type != "complex":
-                e = complex(float(e), 0.0)
-            acc_re, acc_im = acc_re.add(_LD.of(e.real)), acc_im.add(_LD.of(e.imag))
-        re, im = re + acc_re.to_double(), im + acc_im.to_double()
-    return RVector("complex", [complex(re, im)])
+                e = complex(na_part() if e is None else float(e), 0.0)
+            group.append(cplx_parts(e))
+        groups.append(group)
+    out = []
+    for k in (0, 1):
+        miss = _first_missing(p[k] for g in groups for p in g)
+        if miss is None:
+            total = 0.0
+            for g in groups:
+                acc = _LD()
+                for p in g:
+                    acc = acc.add(_LD.of(p[k]))
+                total += acc.to_double()
+            miss = total
+        out.append(miss)
+    return RVector("complex", [cplx_of(*out)])
 
 
 def prod(sess, call, args):
@@ -476,9 +504,14 @@ def mean(sess, call, args):
     with mem.reserve(1, rtype, *([(n, "double")] if trimmed and not cplx else [])):
         if trimmed and cplx:
             raise RError("trimmed means are not defined for complex data", call)
-        if any(e is None for e in data if not dropped(e)):
+        if not cplx and any(e is None for e in data if not dropped(e)):
             return RVector(rtype, [None])
         if cplx:
+            # (a part's first missing value, as for sum())
+            kept = [cplx_parts(e) for e in data if not dropped(e)]
+            miss_re, miss_im = _first_missing(p[0] for p in kept), _first_missing(p[1] for p in kept)
+            data = [complex(*p) for p in kept]
+            dropped = lambda e: False
             def part(f):
                 return lambda: (f(e) for e in data if not dropped(e))
             re, im = part(lambda e: e.real), part(lambda e: e.imag)
@@ -487,7 +520,8 @@ def mean(sess, call, args):
             # c(1e16, 1, -1e16))) keeps the imaginary part's first mean, R 4.5.3)
             if s_re is not None and s_im is not None and s_re.kind == "num" and s_im.kind == "num":
                 s_re, s_im = _ld_correct(re, n, s_re), _ld_correct(im, n, s_im)
-            return RVector("complex", [complex(_ld_double(s_re), _ld_double(s_im))])
+            return RVector("complex", [cplx_of(miss_re if miss_re is not None else _ld_double(s_re),
+                                               miss_im if miss_im is not None else _ld_double(s_im))])
         # (integers and logicals: one pass, no correction, R 4.5.3)
         exact = x.type in ("logical", "integer")
         if trimmed:

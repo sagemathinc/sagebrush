@@ -7,7 +7,11 @@ R's vector semantics here, and §8.3's ownership rule lives in this module
 only, so every transition can be audited in one place.
 
 NA is None in a vector's data, in every type; a double's NaN is a float
-NaN, distinct from NA, as in R.
+NaN, distinct from NA, as in R.  A complex element with one part missing (R
+4.5.3: complex(real = NA, imaginary = 1), as.complex(NA) whose imaginary part
+is 0) holds R's NA there as R does, a NaN whose low word is 1954 (na_part()),
+which arithmetic carries along as the hardware carries a NaN's payload; with
+both parts missing it is None, R's NA_complex_.
 """
 
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -76,6 +80,44 @@ def cplx(data, attrs=None):
 
 def chr_(data, attrs=None):
     return RVector("character", data, attrs)
+
+
+# ---------------------------------------------------------------- a complex element's missing parts
+
+_NA_HOLDER = []
+
+
+def na_part():
+    """R's NA as a double: the NaN whose low word is 1954 (struct, loaded only when a complex part is missing; from
+    its bytes rather than a 64-bit integer, and kept inside a complex: a float stored in a list can lose a NaN's
+    payload in the compiled runtime)."""
+    if not _NA_HOLDER:
+        import struct
+        _NA_HOLDER.append(complex(struct.unpack("<d", b"\xa2\x07\x00\x00\x00\x00\xf8\x7f")[0], 0.0))
+    return _NA_HOLDER[0].real
+
+
+def is_na_part(x):
+    """x is R's NA (rather than another NaN): a NaN whose low word is 1954, as arithmetic leaves it."""
+    if x == x:
+        return False
+    import struct
+    return struct.unpack("<II", struct.pack("<d", x))[0] == 1954
+
+
+def cplx_parts(z):
+    """A complex element's two parts, NA_complex_ (None) as NA in both."""
+    return (na_part(), na_part()) if z is None else (z.real, z.imag)
+
+
+def cplx_of(x, y):
+    """The complex element of parts x and y: None, R's NA_complex_, when both are NA."""
+    return None if is_na_part(x) and is_na_part(y) else complex(x, y)
+
+
+def cplx_na(z):
+    """A complex element R prints, formats and coerces as NA: NA_complex_ or a part that is NA."""
+    return z is None or is_na_part(z.real) or is_na_part(z.imag)
 
 
 class Sym:
