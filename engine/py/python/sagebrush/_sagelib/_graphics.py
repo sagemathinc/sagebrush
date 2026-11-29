@@ -1452,27 +1452,30 @@ class Panel:
                 bb = (min(xs), max(xs), min(ys), max(ys))
         xlo, xhi, ylo, yhi = bb if bb else (None, None, None, None)
         m = o.get("margins", 0.0)
+        # (each axis's own margin where set, as autoscale(tight=True) sets it to 0; else the shared one)
+        m_x = o.get("xmargin", m) if o.get("xmargin") is not None else m
+        m_y = o.get("ymargin", m) if o.get("ymargin") is not None else m
         # (matplotlib's autoscaling of a linear axis: a degenerate range
         # widened by 5%, then the margins; an axis without data is 0 to 1)
         mpl = o.get("autoscale") == "matplotlib"
         mx, my = mpl and not xlog, mpl and not ylog
         if mx:
-            xlo, xhi = _mpl_autoscale(xlo, xhi, m)
+            xlo, xhi = _mpl_autoscale(xlo, xhi, m_x)
         if my:
-            ylo, yhi = _mpl_autoscale(ylo, yhi, m)
-        if m and xlo is not None and not mx:
+            ylo, yhi = _mpl_autoscale(ylo, yhi, m_y)
+        if m_x and xlo is not None and not mx:
             if xlog:
-                f = (xhi / xlo) ** m
+                f = (xhi / xlo) ** m_x
                 xlo, xhi = xlo / f, xhi * f
             else:
-                d = (xhi - xlo) * m
+                d = (xhi - xlo) * m_x
                 xlo, xhi = xlo - d, xhi + d
-        if m and ylo is not None and not my:
+        if m_y and ylo is not None and not my:
             if ylog:
-                f = (yhi / ylo) ** m
+                f = (yhi / ylo) ** m_y
                 ylo, yhi = ylo / f, yhi * f
             else:
-                d = (yhi - ylo) * m
+                d = (yhi - ylo) * m_y
                 ylo, yhi = ylo - d, yhi + d
         # (matplotlib's linear axes keep its limits: not the guard below,
         # which widens tiny spans)
