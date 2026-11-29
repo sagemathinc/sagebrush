@@ -863,8 +863,8 @@ class binom_gen(rv_discrete):
     beta function, P(X <= k) = I_(1-p)(n - k, k + 1) and P(X > k) =
     I_p(k + 1, n - k), each computed directly (betaincc and betainc of p);
     the quantile by a search from the normal approximation, the least k with
-    cdf(k) >= q, the exact cdf deciding where the computed one is within its
-    error of q (n <= 2000)"""
+    cdf(k) >= q, the exact cdf deciding too where the computed one is short of
+    q within its error (n <= 2000)"""
     name = "binom"
     shapes = ("n", "p")
 
@@ -900,12 +900,15 @@ class binom_gen(rv_discrete):
             k = min(max(_math.floor(start), 0.0), ni)
             def hit(k):
                 c = float((self._sf if upper else self._cdf)(np.asarray(k), np.asarray(ni), np.asarray(pi_)))
-                # (within the incomplete beta's error of q, the exact cdf decides: P(X <= 1) for n = 3, p = 1/2 is
-                # exactly 1/2, which a cdf rounded below 1/2 would step past)
+                if c <= qi if upper else c >= qi:
+                    return True
+                # (the computed cdf short of q, but within its error of it: the exact cdf decides too. P(X <= 1)
+                # for n = 3, p = 1/2 is exactly 1/2, which a cdf rounded below 1/2 would step past; and a q that
+                # is the computed cdf(k) itself still gives k, the round trip)
                 if abs(c - qi) <= 1e-9 * qi and ni == int(ni) and ni <= _BINOM_EXACT_N:
                     d = _binom_cdf_cmp(int(k), int(ni), pi_, qi, upper)
                     return d <= 0 if upper else d >= 0
-                return c <= qi if upper else c >= qi
+                return False
 
             if hit(k):
                 while k > 0 and hit(k - 1):
@@ -918,7 +921,6 @@ class binom_gen(rv_discrete):
 
     def _ppf(self, q, n, p):
         return self._search(q, n, p, False)
-
 
     def _stats(self, n, p):
         q = 1 - p

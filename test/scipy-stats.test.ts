@@ -57,18 +57,33 @@ print(json.dumps(out))
   assert.equal(cases.length, 48);
 });
 
-test("scipy.stats.binom.ppf at an exact cdf value is the least k with cdf(k) >= q, by exact arithmetic (SciPy 1.18 is wrong in 38 of these)", () => {
-  // (p = 1/2: each cdf(k) for n <= 40 is a sum of binomial coefficients over 2^n, exact as a double, and its
-  // quantile is k; with the medians of odd n to 201, where cdf((n - 1) / 2) = 1/2 exactly)
+test("scipy.stats.binom.ppf at an exact cdf value is the least k with cdf(k) >= q, by exact arithmetic (isf too, SciPy's ppf(1 - q)), and a computed cdf's own quantile is its k (SciPy 1.18 is wrong in 38 + 33 of these)", () => {
+  // (p = 1/2: each cdf(k) for n <= 40 is a sum of binomial coefficients over 2^n, exact as a double, and so is
+  // 1 - cdf(k), the sf; its quantile is k; with the medians of odd n to 201, where cdf((n - 1) / 2) = 1/2
+  // exactly.  The round trip: ppf(cdf(k)) with the computed cdf, which may be a few ulps off the exact one, over
+  // n to 2000.  isf(sf(k)) is not yet a round trip: 1 - sf(k) is not the computed cdf(k) to the last bit, #2533)
   const got = py(`
 import math
 import scipy.stats as st
-cases = [(sum(math.comb(n, j) for j in range(k + 1)) / 2 ** n, n, k) for n in range(2, 41) for k in range(n)]
-cases += [(0.5, n, (n - 1) // 2) for n in range(3, 202, 2)]
-bad = [(q, n, k, float(st.binom.ppf(q, n, 0.5))) for q, n, k in cases if float(st.binom.ppf(q, n, 0.5)) != k]
-print(len(cases), bad)
+B = st.binom
+ties = [(sum(math.comb(n, j) for j in range(k + 1)) / 2 ** n, n, k) for n in range(2, 41) for k in range(n)]
+med = [(0.5, n, (n - 1) // 2) for n in range(3, 202, 2)]
+bad = [("ppf", q, n, k) for q, n, k in ties + med if float(B.ppf(q, n, 0.5)) != k]
+bad += [("isf", q, n, k) for q, n, k in ties if float(B.isf(1 - q, n, 0.5)) != k]
+rt = 0
+for n in (5, 50, 200, 1000, 2000):
+    for p in (0.5, 0.3, 0.01, 0.5 + 2 ** -40, 1 / 3):
+        mu, sd = n * p, math.sqrt(n * p * (1 - p))
+        for k in sorted({min(n - 1, max(0, int(mu + z * sd))) for z in (-3, -1, 0, 1, 3)}):
+            c = float(B.cdf(k, n, p))
+            if 0 < c < 1:
+                rt += 1
+                if float(B.ppf(c, n, p)) != k:
+                    bad.append(("round trip", n, p, k))
+print(len(ties) + len(med), rt, bad)
 `);
-  assert.equal(got, "919 []\n");
+  assert.match(got, /^919 \d+ \[\]\n$/);
+  assert.ok(Number(got.split(" ")[1]) >= 90, got);
 });
 
 test("scipy.stats: what Sagebrush doesn't compute raises NotImplementedError, never a guess", () => {
