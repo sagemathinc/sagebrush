@@ -1,17 +1,18 @@
 """Rill's string functions (design/rill.md A3): paste, paste0, nchar, toupper,
-tolower, substr, sprintf, format and formatC, as R 4.5.3 behaves
-(rill-tests/str/).
+tolower, substr, substring, trimws, startsWith, endsWith, sprintf, format and
+formatC, as R 4.5.3 behaves (rill-tests/str/).
 
 Memory (design §8.5): each one reserves its whole peak before it builds its
 result: the result's elements, and the characters of its strings at
 CHAR_BYTES each.  Where the strings' length isn't known in advance (sprintf,
-format, formatC, substr), each string is first measured as its pieces (text,
+format, formatC, substr, substring, trimws), each string is first measured as its pieces (text,
 runs of padding, slices of strings that exist), and nothing is built until the
 reservation holds.  What isn't implemented yet is
 refused in words (NotSupported), never approximated.
 
-Names: nchar, toupper, tolower, substr, format and formatC keep x's names;
-paste and sprintf drop them (R 4.5.3).
+Names: nchar, toupper, tolower, substr, trimws, format and formatC keep x's
+names (substring too, when the result is as long as x); paste, sprintf,
+startsWith and endsWith drop them (R 4.5.3).
 """
 
 import math
@@ -273,6 +274,83 @@ def substr(sess, call, args):
     held, build = _built(n, pieces)
     with held:
         return _keep_names("character", build(), x)
+
+
+def substring(sess, call, args):
+    """substring(text, first, last = 1000000L): substr vectorised over all three, recycled to the longest (R 4.5.3:
+    substring("abc", 1:3) is "abc" "bc" "c"); text's names are kept when the result is as long as text."""
+    x = _arg(args, "text")
+    data = _as_chars(x, "substring()")
+    first = _ints(_arg(args, "first"), "substring(first =)")
+    last_v = _arg(args, "last")
+    last = [1000000] if last_v is MISSING else _ints(last_v, "substring(last =)")
+    if not data or not first or not last:
+        return RVector("character", [])
+    n = max(len(data), len(first), len(last))
+
+    def pieces(i):
+        s, a, b = data[i % len(data)], first[i % len(first)], last[i % len(last)]
+        if s is None or a is None or b is None:
+            return None
+        a, b = max(a, 1) - 1, min(max(b, 0), len(s))
+        return [(s, a, b)] if a < b else []
+    held, build = _built(n, pieces)
+    with held:
+        return _keep_names("character", build(), x) if n == len(data) else RVector("character", build())
+
+
+# R's default whitespace for trimws, "[ \t\r\n]"
+_WS = " \t\r\n"
+
+
+def trimws(sess, call, args):
+    x = _arg(args, "x")
+    which = _arg(args, "which")
+    which = "both" if which is MISSING else _string1(which, "trimws(which =)", call)
+    if which not in ("both", "left", "right"):
+        raise NotSupported("trimws(which = \"%s\")" % which)
+    ws = _arg(args, "whitespace")
+    if ws is not MISSING and _string1(ws, "trimws(whitespace =)", call) != "[ \t\r\n]":
+        # (whitespace = is a regular expression: other ones come with Rill's regular expressions)
+        raise NotSupported("trimws(whitespace =) other than its default")
+    data = _as_chars(x, "trimws()")
+
+    def pieces(i):
+        s = data[i]
+        if s is None:
+            return None
+        a, b = 0, len(s)
+        if which != "right":
+            while a < b and s[a] in _WS:
+                a += 1
+        if which != "left":
+            while b > a and s[b - 1] in _WS:
+                b -= 1
+        return [(s, a, b)] if a < b else []
+    held, build = _built(len(data), pieces)
+    with held:
+        return _keep_names("character", build(), x)
+
+
+def _affix(test):
+    def affix(sess, call, args):
+        x, p = args[0][1], args[1][1]
+        if not (isinstance(x, RVector) and x.type == "character" and isinstance(p, RVector) and p.type == "character"):
+            raise RError("non-character object(s)", call)
+        if not x.data or not p.data:
+            return RVector("logical", [])
+        n = max(len(x.data), len(p.data))
+        with mem.reserve(n, "logical"):
+            out = []
+            for i in range(n):
+                s, a = x.data[i % len(x.data)], p.data[i % len(p.data)]
+                out.append(None if s is None or a is None else test(s, a))
+            return RVector("logical", out)
+    return affix
+
+
+startsWith = _affix(str.startswith)
+endsWith = _affix(str.endswith)
 
 
 # ---------------------------------------------------------------- sprintf
@@ -652,3 +730,4 @@ letters = RVector("character", [chr(c) for c in range(ord("a"), ord("z") + 1)])
 LETTERS = RVector("character", [chr(c) for c in range(ord("A"), ord("Z") + 1)])
 MONTH_NAME = RVector("character", ["January", "February", "March", "April", "May", "June", "July", "August", "September",
                                    "October", "November", "December"])
+MONTH_ABB = RVector("character", ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
