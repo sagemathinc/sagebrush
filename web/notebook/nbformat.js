@@ -43,26 +43,48 @@ export function modeOf(metadata) {
 
 // nbformat 3's short output keys and the MIME types nbformat 4 names them by (nbformat's v4 convert.py, _mime_map)
 const V3_MIME = { text: "text/plain", html: "text/html", svg: "image/svg+xml", png: "image/png", jpeg: "image/jpeg", latex: "text/latex", json: "application/json", javascript: "application/javascript" };
-const v3Mime = (k) => (Object.hasOwn(V3_MIME, k) ? V3_MIME[k] : k);
+/** `d`'s nbformat 3 keys by their MIME types, as nbformat's to_mime_key makes them: after the other keys, each short one in
+ * _mime_map's order, its value taking the MIME key's (given both, the short one's value is the one kept, in either order). */
+const toMimeKeys = (d) => {
+  const r = { ...d };
+  for (const [alias, mime] of Object.entries(V3_MIME)) if (Object.hasOwn(r, alias)) { const v = r[alias]; delete r[alias]; r[mime] = v; }
+  return r;
+};
+// (Python's json.loads also takes NaN, Infinity and -Infinity, as Python's json.dumps writes them: those as null, to test)
+const pyJson = (t) => JSON.parse(t.replace(/"(?:[^"\\]|\\.)*"|-?Infinity|NaN/g, (m) => (m[0] === '"' ? m : "null")));
+/** A v3 output's JSON (its `json` text) as nbformat 4's: the value parsed, or (with NaN or an Infinity, which JSON has no
+ * value for) the text as it is. Not a JSON text, an Error, as nbformat refuses it (its json.loads raising). nbformat 5.10.4
+ * hands back the text unparsed even when it parses it (the NotebookNode it returns is a copy made before); the parsed
+ * value is kept here on purpose: it is what upgrade_output means to give and what nbformat 4 says the key holds. */
+function v3Json(t) {
+  if (typeof t !== "string") throw new Error(`an nbformat 3 output's json is JSON text, not ${t === null ? "null" : typeof t}`);
+  try { return JSON.parse(t); } catch {}
+  try { pyJson(t); return t; } catch {}
+  throw new Error(`an nbformat 3 output's json is not JSON: ${JSON.stringify(t.slice(0, 40))}`);
+}
 /** One nbformat 3 output as nbformat 4's, as nbformat's own upgrade makes it (v4 convert.py, upgrade_output): pyout is an
- * execute_result (its prompt_number the execution_count) and it and display_data put their outputs, keyed by MIME type,
- * in data (a JSON one parsed from its text) and their metadata's keys by MIME type too; pyerr is an error; a stream's
- * name is its `stream`. Anything else, as it is. */
+ * execute_result (its prompt_number the execution_count) and it and display_data put every other key (but output_type,
+ * execution_count and metadata) in data, by MIME type (toMimeKeys; a JSON one parsed: v3Json), and their metadata's keys
+ * by MIME type too; pyerr is an error; a stream's name is its `stream` (none, stdout). Anything else, as it is. An Error
+ * for JSON that isn't (v3Json). */
 export function upgradeV3Output(o) {
   if (!o || typeof o !== "object") return o;
   if (o.output_type === "pyout" || o.output_type === "display_data") {
-    const { output_type, prompt_number, metadata, ...rest } = o;
-    const data = {};
-    for (const [k, v] of Object.entries(rest)) data[v3Mime(k)] = v;
-    if (typeof data["application/json"] === "string") { try { data["application/json"] = JSON.parse(data["application/json"]); } catch {} }
-    const md = {};
-    for (const [k, v] of Object.entries(metadata && typeof metadata === "object" ? metadata : {})) md[v3Mime(k)] = v;
-    return output_type === "pyout"
-      ? { output_type: "execute_result", metadata: md, execution_count: prompt_number ?? null, data }
-      : { output_type: "display_data", metadata: md, data };
+    const pyout = o.output_type === "pyout";
+    const { output_type, metadata, execution_count, ...rest } = o;
+    let count = execution_count;
+    if (pyout) { count = rest.prompt_number ?? null; delete rest.prompt_number; }
+    const data = toMimeKeys(rest);
+    if (Object.hasOwn(data, "application/json")) data["application/json"] = v3Json(data["application/json"]);
+    // (v2's images as bytes, an object not read from a file: as their ASCII text, as nbformat promotes them)
+    for (const k of ["image/png", "image/jpeg"]) if (data[k] instanceof Uint8Array) data[k] = new TextDecoder().decode(data[k]);
+    const md = toMimeKeys(metadata && typeof metadata === "object" ? metadata : {});
+    return pyout
+      ? { output_type: "execute_result", metadata: md, execution_count: count, data }
+      : { output_type: "display_data", metadata: md, ...("execution_count" in o ? { execution_count: count } : {}), data };
   }
   if (o.output_type === "pyerr") return { ...o, output_type: "error" };
-  if (o.output_type === "stream" && !("name" in o)) {
+  if (o.output_type === "stream") {
     const { stream, ...rest } = o;
     return { ...rest, name: stream ?? "stdout" };
   }
