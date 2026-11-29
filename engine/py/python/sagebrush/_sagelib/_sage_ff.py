@@ -536,6 +536,21 @@ Integers = IntegerModRing
 Zmod = IntegerModRing
 
 
+def _dlog_why(x, b, n):
+    """Why b^k = x has no solution modulo n, as Sage's message says it: for n
+    with several prime factors, the first prime power (ascending) with no
+    local solution, else the local solutions' incompatibility; nothing for a
+    prime power."""
+    fs = _factor_int(n)
+    if len(fs) < 2:
+        return ""
+    for p, e in fs:
+        q = p ** e
+        if _dlog(x % q, b % q, q, _order_mod(b % q, q), lambda u, v: u * v % q, 1) is None:
+            return " (no solution modulo %d)" % q
+    return " (incompatible local solutions)"
+
+
 class UnitGroup_:
     """(Z/nZ)^* as an abstract multiplicative abelian group on the ring's
     unit_gens() (IntegerModRing_.unit_group), printed as Sage prints it.
@@ -582,6 +597,16 @@ class UnitGroup_:
 
     def gens_orders(self):
         return tuple(_Integer(o) for o in self._o)
+
+    def invariants(self):
+        """The orders of the generators (Sage's; no generator has order 1).
+
+        EXAMPLES::
+
+            sage: Zmod(8).unit_group().invariants(), Zmod(105).unit_group().invariants()
+            ((2, 2), (2, 4, 6))
+        """
+        return self.gens_orders()
 
     def order(self):
         r = 1
@@ -1090,15 +1115,48 @@ class IntegerMod:
             Traceback (most recent call last):
             ...
             ValueError: no logarithm of 3 found to base 6 modulo 7
+            sage: Zmod(8)(1).log(Zmod(8)(2))
+            Traceback (most recent call last):
+            ...
+            ValueError: logarithm with base 2 is not defined since it is not a unit modulo 8
         """
         n = self._parent._n
         if b is None:
             b = self._parent.multiplicative_generator()
         b = self._parent(b)
+        # (the logarithm is in the unit group: Sage's refusals, self first)
+        if _m.gcd(self._v, n) != 1:
+            raise ValueError("logarithm of %s is not defined since it is not a unit modulo %d" % (self, n))
+        if _m.gcd(b._v, n) != 1:
+            raise ValueError("logarithm with base %s is not defined since it is not a unit modulo %d" % (b, n))
         k = _dlog(self._v, b._v, n, _order_mod(b._v, n), lambda x, y: x * y % n, 1)
         if k is None:
-            raise ValueError("no logarithm of %s found to base %s modulo %d" % (self, b, n))
+            raise ValueError("no logarithm of %s found to base %s modulo %d%s" % (self, b, n, _dlog_why(self._v, b._v, n)))
         return _Integer(k)
+
+    def crt(self, other):
+        """The residue modulo n m that is self mod n and other mod m, for
+        coprime moduli (Sage's).
+
+        EXAMPLES::
+
+            sage: Mod(2, 3).crt(Mod(3, 5)), Mod(2, 3).crt(Mod(3, 5)).parent()
+            (8, Ring of integers modulo 15)
+            sage: Mod(2, 4).crt(Mod(4, 6))
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: moduli must be coprime
+        """
+        if not isinstance(other, IntegerMod):
+            # (Sage's Cython argument check, its class names)
+            got = "sage.rings.integer.Integer" if isinstance(other, int) and not isinstance(other, bool) else type(other).__name__
+            raise TypeError("Argument 'other' has incorrect type (expected sage.rings.finite_rings.integer_mod.IntegerMod_abstract, got %s)" % got)
+        n, m = self._parent._n, other._parent._n
+        if _m.gcd(n, m) != 1:
+            raise ZeroDivisionError("moduli must be coprime")
+        # (x = a + n t with n t = b - a mod m)
+        t = (other._v - self._v) * pow(n, -1, m) % m if m > 1 else 0
+        return IntegerModRing(n * m)(self._v + n * t)
 
     def minimal_polynomial(self, var="x"):
         """x - self over the prime field.
@@ -2441,6 +2499,16 @@ class FiniteFieldElement:
         k = int(k) % self._parent.degree()
         return self ** (self._parent._p ** k)
 
+    def pth_power(self, k=1):
+        """self^(p^k): the k-th power of the Frobenius (frobenius).
+
+        EXAMPLES::
+
+            sage: k.<a> = GF(9); a.pth_power(), a.pth_power(-1), a.pth_power(2)
+            (2*a + 1, 2*a + 1, a)
+        """
+        return self.frobenius(k)
+
     def _conjugates(self):
         out = [self]
         x = self
@@ -2649,6 +2717,8 @@ class FiniteFieldElement:
 
             sage: k.<a> = GF(9); (a^3).nth_root(3), a.nth_root(2, all=True)
             (a, [])
+            sage: k(1).nth_root(0), k(0).nth_root(1/2), len(k(1).nth_root(0, all=True))
+            (1, 0, 8)
         """
         return _ff_nth_root(self, k, all)
 
@@ -2762,21 +2832,40 @@ def _ff_nth_root(x, k, all):
     """x.nth_root(k) of a finite field element, as Sage's where its answer
     is determined: the one root when there is exactly one (x = 0, or
     gcd(k, q - 1) = 1), ValueError "no nth root" (all=True: []) when there
-    is none; k < 0 as the root of 1/x (of 0: none), k = 0 Sage's
-    ValueError.  When there
+    is none; k < 0 as the root of 1/x (of 0: none); k = 0: of 1, 1 (all=True:
+    every unit), of anything else none; a non-integral k Sage's TypeError
+    (of 0: 0, Sage's, which answers before reading k).  When there
     are several, Sage's choice (and all=True's order) follows no rule found
     (black-box: GF(13)(4).nth_root(2) is 2 but GF(13)(3).nth_root(2) is 9),
     so that is refused, as are exponents of more than 1024 bits (Sage takes
     them)."""
     S = _ffsub()
-    k = int(k)
+    if not x:
+        # (zero, before the index is read: its own root for k > 0, whatever
+        # k is, and none for k <= 0, Sage's ValueError without words)
+        if k <= 0:
+            if all:
+                return []
+            raise ValueError("")
+        return [x] if all else x
+    # (an integral index, or Sage's TypeError: never truncated)
+    k = int(_Integer(k))
     if k == 0:
-        raise ValueError("")
-    if k < 0 and not x:
-        # (Sage's: no root, its ValueError without words)
-        if all:
-            return []
-        raise ValueError("")
+        # (x^0 = 1: every unit is a root of 1, in the order of the powers of
+        # the multiplicative generator, Sage's; no other element has one)
+        if x != 1:
+            if all:
+                return []
+            raise ValueError("")
+        if not all:
+            return x
+        K = x.parent()
+        g = K.multiplicative_generator()
+        out, y = [], K(1)
+        for _ in range(int(K.order()) - 1):
+            y = y * g
+            out.append(y)
+        return out
     # (the exponent's bits, then ONE charge with the inverse, before the
     # inverse or any power: astra CORR-FF2-3)
     st, r = S.root(x, abs(k), [S.WORK],
