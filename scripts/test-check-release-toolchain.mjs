@@ -30,6 +30,16 @@ const W = "permissions:\n  contents: write";
 const R = "permissions:\n  contents: read";
 const composite = (steps) => `name: x\nruns:\n  using: composite\n  steps:\n${steps.map((s) => s.replace(/^/gm, "    ")).join("\n")}\n`;
 const DIGEST = "@sha256:" + "a".repeat(64);
+// a local action's steps behind if: conditions (s1 and s2 can be skipped; s3's ||, s4's !, s6's parentheses, s7's ${{ }} inside (a string, so always true) and s5's == 'true' keep theirs)
+const GATED = composite([
+  "- if: inputs.release != 'true'\n  shell: bash\n  run: npx s1",
+  "- if: ${{ inputs.artifact == 'true' && github.event_name == 'push' }}\n  shell: bash\n  run: npx s2",
+  "- if: inputs.release != 'true' && github.ref == 'r' || github.event_name == 'push'\n  shell: bash\n  run: npx s3",
+  "- if: \"!github.event.forced && inputs.release != 'true'\"\n  shell: bash\n  run: npx s4",
+  "- if: inputs.release != 'true' && contains(github.ref, 'r')\n  shell: bash\n  run: npx s6",
+  "- if: inputs.release != 'true' && ${{ github.ref == 'r' }}\n  shell: bash\n  run: npx s7",
+  "- if: inputs.mode == 'true'\n  shell: bash\n  run: npx s5",
+]);
 
 // [what, workflow, the errors' fragments, other files of the scratch repository]
 const cases = [
@@ -73,6 +83,8 @@ const cases = [
   ["env: names at every level are reviewed; values are free", wf(W + "\nenv:\n  UNKNOWN_X: 1", { a: job("", ["- env:\n    NODE_OPTIONS: --require=./x.js\n  run: echo x", "- env:\n    GH_TOKEN: ${{ github.token }}\n  run: echo ok", "- uses: ./.github/actions/e"], "\n    env:\n      BASH_ENV: ./x.sh\n    container:\n      image: node" + DIGEST + "\n      env:\n        npm_config_registry: https://x.example") }), ["env: sets UNKNOWN_X", "env: sets BASH_ENV", "env: sets npm_config_registry", "env: sets NODE_OPTIONS", "env: sets LD_PRELOAD"],
     { ".github/actions/e/action.yml": composite(["- shell: bash\n  env:\n    LD_PRELOAD: ./x.so\n  run: echo x"]) }],
   ["a read-only job's env: isn't checked", wf(R, { a: job("", [run("echo x")], "\n    env:\n      BASH_ENV: ./x.sh") }), []],
+  ["a local action's step is skipped only by an && chain with an inputs term the caller's literal makes false (compared without case)", wf(W, { a: job("", ["- uses: ./.github/actions/g\n  with:\n    release: \"TRUE\"\n    artifact: \"false\"\n    mode: \"True\""]) }), ["fetches s3,", "fetches s4,", "fetches s5,", "fetches s6,", "fetches s7,"], { ".github/actions/g/action.yml": GATED }],
+  ["...never by an input the caller leaves to its default, passes as an expression, or names twice", wf(W, { a: job("", ["- uses: ./.github/actions/g\n  with:\n    release: \"true\"\n    Release: \"false\"\n    artifact: ${{ github.event_name }}", "- uses: ./.github/actions/g"]) }), ["fetches s1,", "fetches s2,", "fetches s3,", "fetches s4,", "fetches s5,", "fetches s6,", "fetches s7,", "fetches s1,", "fetches s2,", "fetches s3,", "fetches s4,", "fetches s5,", "fetches s6,", "fetches s7,"], { ".github/actions/g/action.yml": GATED }],
   ["a pwsh step: only by STEP_REVIEWED", wf(W, { a: job("", [run("$fails = 0\nNew-Item -ItemType Directory x", "pwsh")]) }), ["a pwsh step, which the guard doesn't parse"]],
 ];
 

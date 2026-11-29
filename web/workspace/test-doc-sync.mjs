@@ -80,7 +80,7 @@ if (CLOUD) {
 } else ref = new ReferenceServer();
 // (each device's session, as its Cookie header's name=value)
 const signIn = async () => (CLOUD ? await cloud.signIn(ACCOUNT) : `${SESSION_COOKIE}=${ref.signIn(ACCOUNT)}`);
-const sessions = { A: await signIn(), B: await signIn(), C: await signIn(), D: await signIn(), E: await signIn(), F: await signIn(), G: await signIn() };
+const sessions = { A: await signIn(), B: await signIn(), C: await signIn(), D: await signIn(), E: await signIn(), F: await signIn(), G: await signIn(), N: await signIn(), Q: await signIn() };
 // (sync on for the account, as its first device's enable does: off, the server refuses every hello `readonly`)
 const enabled = await (CLOUD ? cloud.enable(sessions.A) : ref.fetch(new Request("http://ref/api/sync/v1/enable", { method: "POST", headers: { cookie: sessions.A } }))).then((r) => r.json());
 if (enabled.state !== "active") { emit.enableFail(enabled); process.exit(1); }
@@ -201,6 +201,8 @@ const front = Bun.serve({
             if (t === "chain") m.items[0].chain = "0".repeat(64);
             if (t === "owner") m.owner = "f".repeat(64);
             if (t === "snapshot") m.snapshot = { at_seq: 1, sha256: "0".repeat(64) };
+            // (case C: the page served without its first batch, its chain values as stored)
+            if (t === "drop-first") m.items.shift();
             // (case E: a sealed page edited: a byte of the LAST batch's body flipped (in its tag), or the FIRST slice's key
             // generation id changed from k-1 to k-2 (its third byte), another generation the device lists)
             if (t === "slice-last" || t === "prefix-gen") {
@@ -1504,6 +1506,83 @@ try {
   const [fs5, fj5] = [await Fd.call("stopped"), await Fd.call("journal", NE5)];
   check(fs5[NE5]?.code === "e2e" && !fj5.cursor, "E-5: an unsealed patch reaching a device with keys is refused (e2e), never applied: " + J(fs5[NE5]));
   for (const d of [Ed, Fd, Gd]) await d.call("disconnect");
+
+  progress("case C");
+  // C. A cleared notebook, opened on a device that has never synced it: the server's seq keeps counting across a
+  // clear, so the new epoch begins at its root's seq; a device with no cursor asks for epoch 1, is told the epoch the
+  // notebook is in, and reads that epoch from its root, chained from the epoch's seed at that seq. A device with a
+  // cursor in the old epoch still stops ("epoch"), as before (a clear's handling there is 2c-4's)
+  if (!CLOUD) {
+    const NC = "c1ea0000-0000-4000-8000-000000000001";
+    await A.call("connect", "A", ACCOUNT);
+    await A.call("open", NC, [["a", "CLEAR-1"]]);
+    await A.call("kick", NC);
+    await A.call("idle");
+    await A.call("edit", NC, [["a", "CLEAR-2"]]);
+    await A.call("idle");
+    const d0 = ref.controls.doc(ACCOUNT, NC);
+    // (the clear: its root is the notebook's first patch again, as its client's next, after a gap in seq)
+    const b1 = d0.batches[0], env1 = JSON.parse(b1.envs)[0], client = env1.id.slice(12);
+    const c0 = ref.controls.clients(ACCOUNT, NC)[client];
+    const t = (parseInt(c0.last_id.slice(0, 11), 36) + 1000).toString(36).padStart(11, "0");
+    const root = { ...env1, id: `${t}_${client}`, cseq: c0.next_cseq, parents: [] };
+    const cleared = await A.call("raw", { t: "clear", owner: await accountHash(ACCOUNT), doc: NC, expect_head: { epoch: d0.epoch, seq: d0.head },
+      root: { patches: [root], body: Buffer.from(b1.body).subarray(0, env1.size).toString("base64") }, fgen: { [client]: c0.fgen } });
+    const d1 = ref.controls.doc(ACCOUNT, NC);
+    check(cleared?.t === "ack" && d1.epoch === d0.epoch + 1 && d1.batches.length === 1 && d1.batches[0].seq > 1, "C-1: the notebook cleared on the server: a new epoch whose root's seq continues the old count: " + J({ ack: cleared?.t, code: cleared?.code, epoch: d1?.epoch, seqs: d1?.batches.map((b) => b.seq) }));
+    const Nd = await device("N");
+    await Nd.call("connect", "N", ACCOUNT);
+    await Nd.call("kick", NC, true);
+    await Nd.call("idle");
+    const [ns, nj, nr] = [await Nd.call("stopped"), await Nd.call("journal", NC), await Nd.call("open", NC)];
+    check(!ns[NC] && nj.cursor?.epoch === d1.epoch && nj.cursor?.after === d1.batches[0].seq && nr?.codes === J([["a", "CLEAR-1"]]), "C-2: a device that never synced it opens the cleared notebook: told its epoch, read from the root's seq, chained from the epoch's seed: " + J({ stop: ns[NC], cursor: nj.cursor && { epoch: nj.cursor.epoch, after: nj.cursor.after }, codes: nr?.codes }));
+    await A.call("kick", NC);
+    await A.call("idle");
+    const as = await A.call("stopped");
+    check(as[NC]?.code === "epoch", "C-3: the device with a cursor in the old epoch stops (epoch), as before: " + J(as[NC]));
+    // C-4: the argument C-2 rests on: only the epoch's first batch chains from the seed, so a page served without it
+    // (the root dropped, the rest as stored) fails the check on a device with no cursor, nothing applied
+    check(await Nd.call("edit", NC, [["a", "CLEAR-3"]]) === true, "C-4: N's edit in the new epoch saved");
+    await Nd.call("idle");
+    check((ref.controls.doc(ACCOUNT, NC)?.batches.length ?? 0) === 2, "C-4: …stored after the root, in the new epoch");
+    const Qd = await device("Q");
+    await Qd.call("connect", "Q", ACCOUNT);
+    tamper.Q = "drop-first";
+    await Qd.call("kick", NC, true);
+    await Qd.call("idle");
+    tamper.Q = null;
+    const [qs, qj] = [await Qd.call("stopped"), await Qd.call("journal", NC)];
+    check(qs[NC]?.code === "chain" && !qj.cursor, "C-4: a page of the cleared epoch without its root fails the chain on a device with no cursor (chain), nothing applied: " + J({ stop: qs[NC], cursor: qj.cursor }));
+    // C-5: a device whose cursor was dropped (its synced history kept) is a device with no cursor: A, stopped at the
+    // clear (C-3), reads the cleared epoch from its root and on to N's edit
+    check(await A.call("dropCursor", NC) === true, "C-5: A's cursor dropped, its synced history kept");
+    await A.call("kick", NC);
+    await A.call("idle");
+    const [as5, aj5] = [await A.call("stopped"), await A.call("journal", NC)];
+    const d5 = ref.controls.doc(ACCOUNT, NC);
+    check(!as5[NC] && aj5.cursor?.epoch === d5.epoch && aj5.cursor?.after === d5.head, "C-5: …reads the cleared epoch from its root to its head, not stopped: " + J({ stop: as5[NC], cursor: aj5.cursor && { epoch: aj5.cursor.epoch, after: aj5.cursor.after }, head: d5.head }));
+    // C-6: a clear across a digit boundary: the old epoch's last seq 99,999, the root's 100,000 (the reference server's
+    // own counter set ahead, as a document with that many batches would have it); seqs are numbers, never text
+    const NC6 = "c1ea0000-0000-4000-8000-000000000006";
+    // (Q away while NC6 is made and cleared: a device that has never synced it)
+    await Qd.call("disconnect");
+    await Nd.call("open", NC6, [["a", "DIGITS-1"]]);
+    await Nd.call("kick", NC6);
+    await Nd.call("idle");
+    const e0 = ref.controls.doc(ACCOUNT, NC6), eb = e0.batches[0], eenv = JSON.parse(eb.envs)[0], ecl = eenv.id.slice(12);
+    ref.accounts.get(ACCOUNT).docs.get(NC6).seq = 99_999;
+    const ec = ref.controls.clients(ACCOUNT, NC6)[ecl];
+    const et = (parseInt(ec.last_id.slice(0, 11), 36) + 1000).toString(36).padStart(11, "0");
+    const ecleared = await Nd.call("raw", { t: "clear", owner: await accountHash(ACCOUNT), doc: NC6, expect_head: { epoch: e0.epoch, seq: e0.head },
+      root: { patches: [{ ...eenv, id: `${et}_${ecl}`, cseq: ec.next_cseq, parents: [] }], body: Buffer.from(eb.body).subarray(0, eenv.size).toString("base64") }, fgen: { [ecl]: ec.fgen } });
+    const e1 = ref.controls.doc(ACCOUNT, NC6);
+    await Qd.call("connect", "Q", ACCOUNT);
+    await Qd.call("kick", NC6, true);
+    await Qd.call("idle");
+    const [qs6, qj6, qo6] = [await Qd.call("stopped"), await Qd.call("journal", NC6), await Qd.call("open", NC6)];
+    check(ecleared?.t === "ack" && e1.batches[0]?.seq === 100_000 && !qs6[NC6] && qj6.cursor?.after === 100_000 && qo6?.codes === J([["a", "DIGITS-1"]]), "C-6: a clear across a digit boundary (root at seq 100,000): a device with no cursor reads it, chained from the seed at 100,000: " + J({ ack: ecleared?.t, code: ecleared?.code, root: e1.batches[0]?.seq, stop: qs6[NC6], after: qj6.cursor?.after, codes: qo6?.codes }));
+    for (const d of [A, Nd, Qd]) await d.call("disconnect");
+  }
 
   censusAt("cases-done");
   if (!emit.failures(results, errors)) {

@@ -12,7 +12,10 @@
 //   - each name an env: block sets (the workflow's, the job's, a step's, a local action's step's, a container's or
 //     service's) is in ENV_REVIEWED, with what reads it; values are free;
 //   - a local composite action (uses: ./...) and a local reusable workflow (jobs.<id>.uses: ./...) are checked as
-//     part of the calling job; a remote reusable workflow, or a local action that isn't composite, fails;
+//     part of the calling job; a remote reusable workflow, or a local action that isn't composite, fails; a local
+//     action's step is skipped only when its if: is a chain of && terms (nothing else: no ||, !, parentheses or
+//     functions) one of which is inputs.NAME == 'v' or != 'v' made false by the literal the caller passes (with:
+//     NAME, compared without case, as GitHub compares strings); an input the caller leaves to its default never is;
 //   - a run step's script (bash or sh) is read in a small grammar: simple commands (leading NAME=value assignments,
 //     words, single- and double-quoted literals, $NAME and ${NAME}, redirections to a word), one per line, joined by
 //     && || and |, and # comments.  Anything else fails: ; & ( ) { } and backquotes, $( ) and every other expansion,
@@ -93,8 +96,10 @@ export const REVIEWED = {
 export const STEP_REVIEWED = {
   "ef0f1bf0cdebcdde1bb92469e1483c5485024719b02aef470ad6b848793f8612":
     "package.json build, tsc -p .: the lockfile's TypeScript compiler, writing the project's own outDir",
-  "a728012c2b6aa5b125daa467198423608a0b24c61b37123aa61b26fbb0e55887":
-    ".github/actions/wasm-modules, install the artifact: [ and echo, then node scripts/wasm-artifact.mjs (REVIEWED)",
+  "ceb4003e3c11d63da483c19aa262990603b5ecff2ace08b5ed115818df867d0a":
+    ".github/actions/wasm-modules, the pin state: node scripts/wasm-pins.mjs --state (reads wasm/pins.json and hashes the engine's sources; its other subcommands write, so the file isn't REVIEWED) in $( ), echo to $GITHUB_OUTPUT",
+  "c315783e5310377c76121646785b58512964e9e777b33c3b6350055bf86c7f91":
+    ".github/actions/wasm-modules, fetch the modules: node scripts/wasm-fetch.mjs (REVIEWED), --release added by [ and echo in $( ) when RELEASE is true",
   "ae039083bcb79e22740be026f9375d1f6a26955be096d34012e26e05d2c6b8f5":
     "release.yml release, require green full CI: gh api and [ only",
   "94a02dc26588be5cfba93a82a6a887f075194bf568d4b4f27a45875e602ceec9":
@@ -141,6 +146,7 @@ export const ENV_REVIEWED = {
   ACCOUNT: "read by the Windows signing check's own pwsh script",
   PROFILE: "read by the Windows signing check's own pwsh script",
   ALLOW_FRESH: "read by the wasm-modules action's own install step",
+  RELEASE: "read by the wasm-modules action's own fetch step (its release input: add --release)",
 };
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a
 // later step's environment and PATH, are not here)
@@ -307,6 +313,27 @@ const exactPip = (spec) => {
   return (!!m && EXACT.test(m[2])) || literalLocal(spec);
 };
 
+// a local action's step that can't run: its if: is a chain of && terms, one of them inputs.NAME == 'v' (or != 'v')
+// false for the literal the caller passes as NAME.  GitHub compares strings without case; anything else in the
+// expression (||, !, parentheses, a function, another context) or an input left to its default keeps the step checked
+export function skipped(cond, withs) {
+  if (typeof cond !== "string") return false;
+  let e = cond.trim();
+  const w = e.match(/^\$\{\{([\s\S]*)\}\}$/);
+  if (w) e = w[1];
+  if (/\$\{\{|\}\}|\|\||[()]|!(?!=)/.test(e)) return false;
+  return e.split("&&").some((t) => {
+    const m = t.trim().match(/^inputs\.([A-Za-z_][A-Za-z0-9_-]*)\s*(==|!=)\s*'([^']*)'$/);
+    if (!m) return false;
+    const keys = Object.keys(withs).filter((k) => k.toLowerCase() === m[1].toLowerCase());
+    if (keys.length !== 1) return false;
+    const v = withs[keys[0]];
+    if (typeof v !== "string" || v.includes("${{")) return false;
+    const same = v.toLowerCase() === m[3].toLowerCase();
+    return m[2] === "==" ? !same : same;
+  });
+}
+
 class Checker {
   constructor(root) {
     this.root = root;
@@ -359,8 +386,9 @@ class Checker {
     this.steps(where, job.steps ?? [], depth, run.shell, run["working-directory"]);
   }
 
-  steps(where, steps, depth, shell, wd) {
+  steps(where, steps, depth, shell, wd, inputs) {
     steps.forEach((step, k) => {
+      if (inputs && skipped(step?.if, inputs)) return;
       const at = `${where}, step ${k + 1}${step?.name ? ` (${step.name})` : ""}`;
       this.env(`${at} (its env:)`, step?.env);
       if (typeof step?.uses === "string") this.uses(at, step, depth);
@@ -381,7 +409,7 @@ class Checker {
       if (!file) return this.err(at, `the local action ${u} has no action.yml`);
       const action = Bun.YAML.parse(readFileSync(join(this.root, file), "utf8"));
       if (action?.runs?.using !== "composite") return this.err(at, `the local action ${u} isn't composite (${action?.runs?.using}): the guard can't read what it runs`);
-      return this.steps(`${at} -> ${file}`, action.runs.steps ?? [], depth + 1, undefined);
+      return this.steps(`${at} -> ${file}`, action.runs.steps ?? [], depth + 1, undefined, undefined, step.with ?? {});
     }
     const repo = u.split("@")[0].split("/").slice(0, 2).join("/");
     if (CACHE_ACTIONS.has(u.split("@")[0])) return this.err(at, `${u.split("@")[0]} restores an Actions cache, which any job of the repository can have written`);
