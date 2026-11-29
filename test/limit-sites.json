@@ -9129,6 +9129,16 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: RealNumberMP.__float__ :: r = float(\"inf\") if mode != \"Z\" else _sys.float_info.max #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the largest double, the value a directed rounding mode gives on overflow (as mpfr_get_d); not a cap"
+ },
+ "lib/_sage_real.py :: RealNumberMP.__float__ :: r = float(\"inf\") if mode != \"Z\" else _sys.float_info.max #1": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "the largest double, the value a directed rounding mode gives on overflow (as mpfr_get_d); not a cap"
+ },
  "lib/_sage_real.py :: RealNumberMP.__pow__ :: return _ziv_eval(R, fn, limit=4096, overflow=True, exact=exact) #0": {
   "class": "2+3",
   "owner": "real/complex arithmetic",

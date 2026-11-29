@@ -2903,9 +2903,16 @@ class RealNumberMP:
             v = (H(a).log() / n).exp()
             return F(-v if neg else v)
 
-        def exact(cm, ce):
-            return _pow_eq(_odd2(abs(cm), 1, ce), n, _odd2(abs(self._m), 1, self._e), 1)
-        return _ziv_eval(R, fn, limit=4096, exact=exact)
+        # an exact root (|x| = N 2^t, N odd: N a perfect n-th power and n | t)
+        # rounded directly; any other root is irrational, never a rounding
+        # boundary, so Ziv's loop settles
+        N, _, t = _odd2(abs(self._m), 1, self._e)
+        if t % n == 0:
+            r = _iroot(N, n)
+            if r ** n == N:
+                m, e = _round_int(-r if neg else r, t // n, R._prec, R._rnd)
+                return RealNumberMP(R, m, e)
+        return _ziv_eval(R, fn)
 
     def gamma(self):
         """The gamma function (by Stirling's series after shifting).
