@@ -33,6 +33,7 @@ fn character_sum(eps: &Character, f: impl Fn(u64) -> u64) -> (f64, f64) {
     let n = eps.n;
     let mut s = (0.0, 0.0);
     for x in 0..n {
+        crate::dirichlet::poll(x);
         if f(x) % n == 0 {
             let e = eps.exponent(x as i64).expect("a root of x^2+1 or x^2+x+1 is a unit");
             let t = 2.0 * std::f64::consts::PI * e as f64 / eps.order as f64;

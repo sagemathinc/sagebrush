@@ -126,10 +126,17 @@ pub(crate) fn heilbronn_pairing(pres: &Presentation, h: &[(i64, i64, i64, i64)],
 /// T phi for functionals phi (in basis coordinates): (T phi)_i = phi(T e_i).
 fn hecke_dual(sp: &Space, pres: &Presentation, q: u64, rows: &[Vec<u64>]) -> Vec<Vec<u64>> {
     let h = linalg::heilbronn(q as i64);
-    par::map_slice(rows, |phi| {
-        let psi = sp.extend(phi);
-        sp.basis_gen.iter().map(|&g| heilbronn_pairing(pres, &h, &psi, g, sp.p)).collect()
-    })
+    // (in blocks of rows, a Stop check between them on the calling thread,
+    // EN11d S1)
+    let mut out = Vec::with_capacity(rows.len());
+    for block in rows.chunks(64) {
+        crate::heavy_step();
+        out.extend(par::map_slice(block, |phi| {
+            let psi = sp.extend(phi);
+            sp.basis_gen.iter().map(|&g| heilbronn_pairing(pres, &h, &psi, g, sp.p)).collect::<Vec<u64>>()
+        }));
+    }
+    out
 }
 
 /// A Hecke-stable subspace of the dual (rows in reduced echelon form) and
@@ -163,13 +170,14 @@ fn cached_forms(m: u64, max_split: usize) -> Result<std::sync::Arc<Vec<Vec<(u64,
 }
 
 fn num_divisors(n: u64) -> usize {
-    (1..=n).filter(|d| n % d == 0).count()
+    crate::dims::divisors(n).len()
 }
 
 /// The rational old systems at level N: (a_p list, multiplicity d(N/M)).
 fn old_systems(n: u64, max_split: usize) -> Result<Vec<(std::sync::Arc<Vec<Vec<(u64, i64)>>>, usize)>, String> {
     let mut out = vec![];
-    for m in (11..n).filter(|m| n % m == 0) {
+    // (the divisors from n's factorization, not a scan of 11..n, EN11d S1)
+    for m in crate::dims::divisors(n).into_iter().filter(|&m| m >= 11 && m < n) {
         let forms = cached_forms(m, max_split)?;
         if !forms.is_empty() {
             out.push((forms, num_divisors(n / m)));
@@ -292,6 +300,7 @@ fn newforms_mod(n: u64, bound: u64, max_split: usize, p: u64) -> Result<Newforms
         lap("charpoly");
         let w = isqrt(4 * q);
         for a in -w..=w {
+            crate::heavy_step();
             let x = modp(a, p);
             let mult = root_multiplicity(&f, x, p);
             if mult == 0 {
@@ -334,6 +343,7 @@ fn newforms_mod(n: u64, bound: u64, max_split: usize, p: u64) -> Result<Newforms
             // T w_r = sum_s A[r][s] w_s; read the coefficients off the pivots.
             let a_mat: Vec<Vec<u64>> = tw.iter().map(|v| pivots.iter().map(|&c| v[c]).collect()).collect();
             for a in -w..=w {
+                crate::heavy_step();
                 let x = modp(a, p);
                 // c (A - a) = 0  <=>  (A - a)^T c = 0
                 let mt: Vec<Vec<u64>> = (0..k).map(|i| (0..k).map(|j| (a_mat[j][i] + if i == j { p - x } else { 0 }) % p).collect()).collect();
@@ -357,6 +367,7 @@ fn newforms_mod(n: u64, bound: u64, max_split: usize, p: u64) -> Result<Newforms
     let mut forms = vec![];
     let ap_primes: Vec<u64> = (2..=bound).filter(|&q| is_prime(q) && n % q != 0).collect();
     for s in subs {
+        crate::heavy_step();
         if s.rows.len() != 1 {
             return Err(format!("N = {}: a {}-dimensional eigenspace is unexplained after {} primes", n, s.rows.len(), split_primes.len()));
         }

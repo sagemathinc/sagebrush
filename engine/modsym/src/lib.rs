@@ -17,6 +17,16 @@
 //! With the `parallel` feature, work runs on the current rayon pool.
 
 mod par;
+
+/// A Stop check at one heavy step of a computation (an elimination step, a
+/// block of Hecke images): it asks a WebAssembly host itself
+/// (check_coarse), where check() asks only every 1024th time, in a phase of
+/// its own for the tests (EN11d S1).
+#[inline]
+pub(crate) fn heavy_step() {
+    let _p = sagebrush_interrupt::enter("modsym step");
+    sagebrush_interrupt::check_coarse();
+}
 pub mod estimate;
 pub mod cusps;
 pub mod cycles;

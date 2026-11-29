@@ -184,7 +184,7 @@ impl DirichletGroup {
             poll(x);
             self.value(v, x).map_or(u32::MAX, |t| t as u32)
         }).collect();
-        Character::from_exponents(self.n.max(1), e, exps).expect("a character").minimal()
+        Character::from_valid_exponents(self.n.max(1), e, exps).expect("a character").minimal()
     }
 
     /// The vector of a character given by its exponent table (any order).
@@ -256,7 +256,10 @@ impl Character {
                 }
             }
         }
-        Ok(Character::from_exponents(n.max(1), order, exps)?.minimal())
+        // (every edge x -> x g of the closure was checked, so the exponents
+        // are a homomorphism on the units they reach; from_valid_exponents
+        // checks that they reach every unit)
+        Ok(Character::from_valid_exponents(n.max(1), order, exps)?.minimal())
     }
 
     /// The character mod m (cond | m | N) inducing this one.
@@ -270,13 +273,34 @@ impl Character {
             let y = (0..self.n / m).map(|t| x + t * m).find(|&y| gcd(y, self.n) == 1 || self.n == 1).unwrap();
             self.exponent(y as i64).unwrap()
         }).collect();
-        Character::from_exponents(m, self.order, exps).expect("restriction").minimal()
+        Character::from_valid_exponents(m, self.order, exps).expect("restriction").minimal()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // EN11d S1 / B19-F4: the group's characters and their restrictions,
+    // built without the pairwise check, are the ones the checked
+    // constructor accepts and builds
+    #[test]
+    fn valid_constructions_match_the_checked_one() {
+        for n in 1..150u64 {
+            let g = DirichletGroup::new(n);
+            for c in 0..g.order() {
+                let chi = g.character(&g.vector(c));
+                let checked = Character::from_exponents(chi.n, chi.order, chi.exps.clone()).unwrap();
+                assert_eq!((checked.order, &checked.exps), (chi.order, &chi.exps), "N = {} c = {}", n, c);
+                let f = chi.conductor();
+                for m in (1..=n).filter(|m| n % m == 0 && m % f == 0) {
+                    let r = chi.restrict(m);
+                    let checked = Character::from_exponents(m, r.order, r.exps.clone()).unwrap().minimal();
+                    assert_eq!((checked.order, &checked.exps), (r.order, &r.exps), "N = {} c = {} m = {}", n, c, m);
+                }
+            }
+        }
+    }
 
     #[test]
     fn conductor_of_matches_the_scan() {

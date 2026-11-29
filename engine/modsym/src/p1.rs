@@ -128,13 +128,18 @@ impl P1List {
         let mut list = vec![(0u32, 1u32)];
         let mut div_pos = vec![u32::MAX; n as usize + 1];
         let mut tables = vec![];
-        for g in 1..n {
-            if n % g != 0 {
+        // (N steps per proper divisor, each a normalization: a Stop check
+        // every 1024, and every 65536th asks a WebAssembly host, EN11d S1)
+        let mut steps = 0u64;
+        for g in crate::dims::divisors(n) {
+            if g == n {
                 continue;
             }
             div_pos[g as usize] = tables.len() as u32;
             let mut table = vec![u32::MAX; n as usize];
             for v in 0..n {
+                crate::dirichlet::poll(steps);
+                steps += 1;
                 if gcd(g, v) == 1 && normalize(n, g, v) == Some((g, v)) {
                     table[v as usize] = list.len() as u32;
                     list.push((g as u32, v as u32));

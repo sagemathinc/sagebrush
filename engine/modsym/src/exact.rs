@@ -80,14 +80,14 @@ pub fn level_data(n: u64) -> (u64, u64, u64, u64, u64) {
     let nu3: i64 = if n % 9 == 0 { 0 } else { f.iter().map(|&(p, _)| 1 + kronecker_minus(-3, p)).product() };
     // Cusps over d | N: phi(gcd(d, N/d)) of them, paired by x -> -x when
     // gcd(d, N/d) > 2.
+    // (over the divisors from n's factorization, not a scan of 1..=n, which
+    // ignored Stop, EN11d S1)
     let (mut cusps, mut orbits) = (0u64, 0u64);
-    for d in 1..=n {
-        if n % d == 0 {
-            let g = crate::p1::gcd(d, n / d);
-            let phi = factor(g).iter().fold(g, |acc, &(p, _)| acc / p * (p - 1));
-            cusps += phi;
-            orbits += if g > 2 { phi / 2 } else { phi };
-        }
+    for d in crate::dims::divisors(n) {
+        let g = crate::p1::gcd(d, n / d);
+        let phi = factor(g).iter().fold(g, |acc, &(p, _)| acc / p * (p - 1));
+        cusps += phi;
+        orbits += if g > 2 { phi / 2 } else { phi };
     }
     // 12 g = 12 + psi - 3 nu2 - 4 nu3 - 6 c
     let g12 = 12 + psi as i64 - 3 * nu2 - 4 * nu3 - 6 * cusps as i64;
@@ -319,6 +319,23 @@ mod tests {
         // Carmichael numbers and strong pseudoprimes to small bases.
         for c in [561u64, 41041, 825265, 3215031751, 3825123056546413051] {
             assert!(!is_prime(c), "{}", c);
+        }
+    }
+
+    // EN11d S1: the cusps over the divisors from the factorization, as the
+    // scan of 1..=N counted them
+    #[test]
+    fn level_data_cusps_match_the_scan() {
+        for n in 1..2000u64 {
+            let (mut cusps, mut orbits) = (0u64, 0u64);
+            for d in (1..=n).filter(|d| n % d == 0) {
+                let g = crate::p1::gcd(d, n / d);
+                let phi = (1..=g).filter(|&x| crate::p1::gcd(x, g) == 1).count() as u64;
+                cusps += phi;
+                orbits += if g > 2 { phi / 2 } else { phi };
+            }
+            let (_, _, c, e, _) = level_data(n);
+            assert_eq!((c, e), (cusps, orbits - 1), "N = {}", n);
         }
     }
 

@@ -75,6 +75,12 @@ for f, args, kw in [(mf.dims, (11, 0), {}), (mf.dims, (11, 1), {}), (mf.characte
                     (mf.dims, (15, 2), {"chi": (2, [11, 7], [1])}), (mf.dims, (15, 2), {"chi": (0, [11, 7], [1, 0])})]:
     raises(ValueError, f, *args, **kw)
 assert mf.dims(11, 2)["cusp"] == 1
+# B19-F4: the trivial character's dimensions from the factorizations, not a
+# table with an N^2 check (13 s at 50021); against Sage 10.10's Gamma0(N)
+# dimension_cusp_forms, dimension_eis and dimension_new_cusp_forms
+for (n, k), want in [((50021, 2), (4168, 1, 4168)), ((208849, 512), (8912718, 458, 8873756))]:
+    d = mf.dims(n, k)
+    assert (d["cusp"], d["eisenstein"], d["new"]) == want, (n, k, d)
 assert nf.hermite_form([[1, 2], [3, 4]]) == [[1, 0], [0, 2]]
 # F6: proof=True is honored (a proven answer, or NotImplementedError), and
 # results say what they assume

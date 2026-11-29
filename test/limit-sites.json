@@ -4457,6 +4457,16 @@
   "owner": "modular symbols (engine)",
   "reason": "an estimate's report fields saturate at u64::MAX; its f64 terms carry the exact size, and no allocation or loop is bounded by them"
  },
+ "engine/modsym/src/general.rs :: defined_on_units :: if unit != (exps[a as usize] != u32::MAX) { #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "the u32::MAX marker of a non-unit residue in the exponent table (moved from from_exponents)"
+ },
+ "engine/modsym/src/general.rs :: reduced :: let exps = exps.into_iter().map(|e| if e == u32::MAX { e } else { (e as u64 % order) as u32 }).collect(); #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "the u32::MAX marker of a non-unit residue, kept while reducing exponents (moved from from_exponents)"
+ },
  "engine/modsym/src/hecke_q.rs :: cusp_dim :: let Some(d) = gamma0_cusp_dim(m, k) else { return u64::MAX }; #0": {
   "class": "none",
   "owner": "cusp_hecke_matrix",
@@ -9701,6 +9711,11 @@
   "class": "none",
   "owner": "modular symbols (engine)",
   "reason": "test lines: u64::MAX is factor's top input, and 'too large' matches the bound's existing refusal text; they cap nothing"
+ },
+ "engine/web/tests/level_stop.rs :: level_sized_work_stops_promptly :: let (total, gap) = (hooks::total(), hooks::max_gap_ns()); #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "a test reading the longest gap between Stop checks"
  },
  "engine/web/tests/nmod_alloc.rs :: peaks_within_bounds :: a[GCD_MAX_LEN - 1] = 1; #0": {
   "class": "none",

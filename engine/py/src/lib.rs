@@ -335,13 +335,31 @@ fn characters<'py>(py: Python<'py>, n: u64) -> PyResult<Vec<Bound<'py, PyDict>>>
 fn dims<'py>(py: Python<'py>, n: u64, k: usize, chi: Option<(u64, Vec<u64>, Vec<u64>)>) -> PyResult<Bound<'py, PyDict>> {
     use sagebrush_modsym::dims::*;
     lk(n, Some(k))?;
-    let eps = character(n, chi)?.minimal();
-    // dim S^new(N) = sum over M (cond | M | N) of beta(N/M) dim S(M), beta = mu * mu.
-    let f = eps.conductor();
     let beta = |x: u64| -> i64 {
         sagebrush_modsym::exact::factor(x).iter().map(|&(_, e)| match e { 1 => -2, 2 => 1, _ => 0 }).product()
     };
-    let new: i64 = (1..=n).filter(|m| n % m == 0 && m % f == 0).map(|m| beta(n / m) * dim_cusp_forms(&eps.restrict(m), k) as i64).sum();
+    if chi.is_none() {
+        // the trivial character: every dimension from the factorizations of
+        // N and its divisors, no table of N entries (a dimension at level
+        // 50021 took 13 s through the table, B19-F4), in 128 bits and
+        // refused past 2^64 as the web dispatch does
+        let (c, e) = (dim_cusp_forms_trivial(n, k), dim_eisenstein_trivial(n, k));
+        let new: i128 = divisors(n).iter().map(|&m| beta(n / m) as i128 * dim_cusp_forms_trivial(m, k) as i128).sum();
+        let fit = |x: i128| u64::try_from(x).map_err(|_| PyValueError::new_err(format!("dims: a dimension at level {} and weight {} passes 2^64", n, k)));
+        let (c, m, new) = (fit(c as i128)?, fit(2 * c as i128 + e as i128)?, fit(new)?);
+        let d = PyDict::new(py);
+        d.set_item("order", 1)?;
+        d.set_item("conductor", 1)?;
+        d.set_item("cusp", c)?;
+        d.set_item("eisenstein", e)?;
+        d.set_item("modsym", m)?;
+        d.set_item("new", new)?;
+        return Ok(d);
+    }
+    let eps = character(n, chi)?.minimal();
+    // dim S^new(N) = sum over M (cond | M | N) of beta(N/M) dim S(M), beta = mu * mu.
+    let f = eps.conductor();
+    let new: i64 = divisors(n).into_iter().filter(|m| m % f == 0).map(|m| beta(n / m) * dim_cusp_forms(&eps.restrict(m), k) as i64).sum();
     let d = PyDict::new(py);
     d.set_item("order", eps.order)?;
     d.set_item("conductor", f)?;
