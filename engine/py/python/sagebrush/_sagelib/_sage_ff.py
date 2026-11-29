@@ -2719,6 +2719,10 @@ class FiniteFieldElement:
             (a, [])
             sage: k(1).nth_root(0), k(0).nth_root(1/2), len(k(1).nth_root(0, all=True))
             (1, 0, 8)
+            sage: GF(2^20)(1).nth_root(0, all=True)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: nth_root(0, all=True) in a finite field of more than 1000000 elements is not supported yet
         """
         return _ff_nth_root(self, k, all)
 
@@ -2828,12 +2832,16 @@ def _ff_work(what, x):
                                        % (what, _ffsub().pnq(x.parent())[1]))
 
 
+_ROOTS_ALL = 10 ** 6  # (as the residue rings' search: IntegerMod.nth_root)
+
+
 def _ff_nth_root(x, k, all):
     """x.nth_root(k) of a finite field element, as Sage's where its answer
     is determined: the one root when there is exactly one (x = 0, or
     gcd(k, q - 1) = 1), ValueError "no nth root" (all=True: []) when there
     is none; k < 0 as the root of 1/x (of 0: none); k = 0: of 1, 1 (all=True:
-    every unit), of anything else none; a non-integral k Sage's TypeError
+    every unit, in a field of at most _ROOTS_ALL elements), of anything else
+    none; a non-integral k Sage's TypeError
     (of 0: 0, Sage's, which answers before reading k).  When there
     are several, Sage's choice (and all=True's order) follows no rule found
     (black-box: GF(13)(4).nth_root(2) is 2 but GF(13)(3).nth_root(2) is 9),
@@ -2860,6 +2868,10 @@ def _ff_nth_root(x, k, all):
         if not all:
             return x
         K = x.parent()
+        # (all q - 1 units: listed only for fields of at most _ROOTS_ALL
+        # elements, refused past it, before any is made)
+        if int(K.order()) > _ROOTS_ALL:
+            raise NotImplementedError("nth_root(0, all=True) in a finite field of more than %d elements is not supported yet" % _ROOTS_ALL)
         g = K.multiplicative_generator()
         out, y = [], K(1)
         for _ in range(int(K.order()) - 1):
