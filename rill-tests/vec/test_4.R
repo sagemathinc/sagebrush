@@ -144,3 +144,17 @@ order(3:1, method = c(x = "a"))
 #-- kernel-plan-pins
 unique(c(0, -0, NA, NaN, NA, NaN)); match(c(-0, NaN, NA), c(NA, 0, NaN)); order(c(2, 1, 2, 1), decreasing = TRUE); order(c(0, -0, NA, NaN, 1)); order(c(0, -0, NA, NaN, 1), na.last = FALSE)
 cumsum(c(1, NaN, 2, NA, 3)); sum(c(2147483647L, 1L)); typeof(sum(c(2147483647L, 1L))); mean(c(NaN, NA)); mean(c(NA, NaN))
+#-- order-str-punct
+x <- c("a1", "a10", "a2", "a-1", "a 1", "_a", "a_", ".a"); x[order(x)]; order(x); order(x, decreasing = TRUE); sort(x); sort(x, decreasing = TRUE)
+#-- order-str-punct-case
+x <- c("B_", "b.", "A-", "a_", "b_", "a-"); order(x); sort(x); order(x, c(2, 1, 2, 1, 2, 1))
+#-- range-str-punct
+range(c("_a", ".a", "a-1", "a_")); max(c("_a", ".a")); min(c("a_", "a-1")); max("a_", "a-1", na.rm = TRUE)
+#-- order-str-accents
+order(c("e", "é", "f", "E", "è", "ê", "d"))
+#-- order-str-accents-case
+x <- c("Éa", "ea", "éa", "Ea", "eb"); x[order(x)]
+#-- sort-str-accent
+sort(c("é", "e"))
+#-- max-str-accent
+max(c("é", "e"))

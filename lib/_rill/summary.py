@@ -356,17 +356,18 @@ def _extreme(sess, call, args, which):
     t = _top(vs)
     if t == "complex":
         raise RError("invalid 'type' (complex) of argument", call)
-    from .base import _collate_key
+    # (strings in R's collation: collate.key refuses what Rill doesn't order exactly yet)
+    from .collate import key
     rtype = t if t in ("double", "character") else "integer"
     with mem.reserve(1, rtype):
         # cur: the running result, ("num", x, its type) or ("str", s); an NA anywhere is the result
         cur = None
         for v in vs:
-            got = _arg_extreme(v, which, na_rm, _collate_key)
+            got = _arg_extreme(v, which, na_rm, key)
             if got == "na":
                 return RVector(rtype, [None])
             if got is not None:
-                cur = got if cur is None else _better(cur, got, which, _collate_key)
+                cur = got if cur is None else _better(cur, got, which, key)
         if cur is None:
             if t == "character":
                 sess.warn("no non-missing arguments, returning NA", call)

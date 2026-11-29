@@ -508,8 +508,9 @@ def all_(sess, call, args):
 
 def _sort_key(t):
     if t == "character":
-        from .base import _collate_key
-        return _collate_key
+        # (R's collation, as factor levels use it: text it can't order exactly yet is refused, not guessed)
+        from .collate import key
+        return key
     if t == "complex":
         return lambda z: (z.real, z.imag)
     return lambda e: e
