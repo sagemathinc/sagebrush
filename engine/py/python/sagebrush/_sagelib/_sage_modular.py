@@ -145,6 +145,12 @@ def _int_value(x):
         q = None
     if q is not None:
         return int(q) if q.denominator == 1 else None
+    if callable(getattr(x, "is_integer", None)):
+        # (a real of RealField(p), p > 53: integral, or not an integer)
+        try:
+            return int(x) if x.is_integer() else None
+        except (TypeError, ValueError, OverflowError):
+            return None
     if callable(getattr(x, "lift", None)):
         try:
             return int(x)
@@ -153,13 +159,17 @@ def _int_value(x):
     return None
 
 
-def _exact_exponent(n):
-    """n as an int exponent: a float, a real, a non-integer or a residue is
-    refused, never truncated (B19-F1).  (Sage multiplies the exponent
-    vector by a residue in a common quotient ring, which can give a table
-    that is no character: chi**Mod(1, 2) mod 5 has chi(2) chi(3) = -1 but
-    chi(6) = 1.  A residue exponent is refused here instead.)"""
-    v = None if (_is_real(n) or _residue_modulus(n) is not None) else _int_value(n)
+def _exact_exponent(n, lam):
+    """n as an int exponent for a character whose exponents are mod lam: a
+    float, a real or a non-integer is refused, never truncated (B19-F1).  A
+    residue mod M is its lift when lam | M, as in Sage.  (For lam not
+    dividing M, Sage multiplies in a common quotient ring, which can give a
+    table that is no character: chi**Mod(1, 2) mod 5 has chi(2) chi(3) = -1
+    but chi(6) = 1.  That is refused here.)"""
+    m = _residue_modulus(n)
+    if m is not None and lam and m % lam:
+        raise TypeError("the exponent must be an integer, not a residue mod %d (the exponents are mod %d)" % (m, lam))
+    v = None if _is_real(n) else _int_value(n)
     if v is None:
         raise TypeError("the exponent must be an integer, not %s" % (n,))
     return v
@@ -811,7 +821,7 @@ class DirichletCharacter:
         return DirichletCharacter(self._G, [a + b for a, b in zip(self._e, other._e)])
 
     def __pow__(self, n):
-        n = _exact_exponent(n)
+        n = _exact_exponent(n, self._G._lam)
         return DirichletCharacter(self._G, [a * n for a in self._e])
 
     def __invert__(self):
