@@ -1,6 +1,6 @@
-"""A3's data frames (design/rill.md §4): data.frame, its printing, `$`, `[[`, `[`, nrow, ncol, dim, head, tail and
-order.  What each returns, prints and refuses is R 4.5.3's (rill-tests/df/); each result's whole peak is reserved
-before it is built (§8.5).
+"""A3's data frames (design/rill.md §4): data.frame, its printing, `$`, `[[`, `[`, head and tail, and nrow, ncol
+and dim, which also read a matrix's or an array's "dim" attribute.  What each returns, prints and refuses is R
+4.5.3's (rill-tests/df/); each result's whole peak is reserved before it is built (§8.5).
 
 A data frame is a list of columns of one length, with attributes "names", "class" ("data.frame") and
 "row.names" (integers 1..n until given, else strings).  A column is an atomic vector without names, or a factor.
@@ -11,7 +11,7 @@ Each builtin is called as f(session, call, args), args being (formal or name, va
 import math
 import re
 
-from . import collate, fmt, mem
+from . import fmt, mem
 from .eval import NotSupported, RError
 from .values import MISSING, NULL, RList, RVector
 
@@ -493,31 +493,38 @@ def _pick(df, i, j, drop, call):
 
 # ---------------------------------------------------------------- nrow, ncol, dim
 
-def nrow(sess, call, args):
-    x = args[0][1]
+def _extents(x, what):
+    """x's extents: a data frame's rows and columns, else its "dim" attribute's entries (a matrix's two, an
+    array's more), or None when it has none."""
     if is_df(x):
-        return RVector("integer", [nrow_of(x)])
+        return [nrow_of(x), len(x.data)]
     if x is NULL or isinstance(x, (RVector, RList)):
-        return NULL
-    raise NotSupported("nrow() of this kind of value")
+        d = x.attrs.get("dim") if x is not NULL and x.attrs else None
+        return None if d is None else list(d.data)
+    raise NotSupported("%s() of this kind of value" % what)
+
+
+def nrow(sess, call, args):
+    """nrow(x): dim(x)[1], NULL without a dim."""
+    d = _extents(args[0][1], "nrow")
+    with mem.reserve(1, "integer"):
+        return NULL if d is None else RVector("integer", d[:1])
 
 
 def ncol(sess, call, args):
-    x = args[0][1]
-    if is_df(x):
-        return RVector("integer", [len(x.data)])
-    if x is NULL or isinstance(x, (RVector, RList)):
-        return NULL
-    raise NotSupported("ncol() of this kind of value")
+    """ncol(x): dim(x)[2], NULL without a dim (or NA for a one-extent array)."""
+    d = _extents(args[0][1], "ncol")
+    with mem.reserve(1, "integer"):
+        return NULL if d is None else RVector("integer", [d[1] if len(d) > 1 else None])
 
 
 def dim_(sess, call, args):
-    x = args[0][1]
-    if is_df(x):
-        return RVector("integer", [nrow_of(x), len(x.data)])
-    if x is NULL or (isinstance(x, (RVector, RList)) and (not x.attrs or "dim" not in x.attrs)):
+    """dim(x): a data frame's rows and columns, else x's "dim" attribute, a fresh integer vector, or NULL."""
+    d = _extents(args[0][1], "dim")
+    if d is None:
         return NULL
-    raise NotSupported("dim() of this kind of value")
+    with mem.reserve(len(d), "integer"):
+        return RVector("integer", d)
 
 
 # ---------------------------------------------------------------- head and tail
@@ -585,56 +592,3 @@ def head(sess, call, args):
 
 def tail(sess, call, args):
     return _head_tail(sess, call, args, True)
-
-
-# ---------------------------------------------------------------- order
-
-# the bytes a string's collation key holds per character: a primary and a case weight (collate.key)
-COLLATE_KEY_BYTES = 16
-
-
-def order(sess, call, args):
-    """order(..., na.last = TRUE, decreasing = FALSE): the permutation that sorts by the first key, ties by the
-    next, then by position (stable); NA last; strings by R's collation, a factor by its codes."""
-    decreasing = False
-    keys = []
-    for name, v in args:
-        if name == "decreasing":
-            decreasing = _flag(v, "order(decreasing =)")
-        elif name == "na.last":
-            if _flag(v, "order(na.last =)") is not True:
-                raise NotSupported("order(na.last = FALSE)")
-        elif name == "method":
-            raise NotSupported("order(method =)")
-        else:
-            keys.append(v)
-    if not keys:
-        return RVector("integer", [])
-    f = _factors()
-    cols = []
-    for v in keys:
-        if not isinstance(v, RVector) or v.type == "complex" or (v.attrs and set(v.attrs) != {"names"} and not f.is_factor(v)):
-            raise NotSupported("order() of this kind of value")
-        cols.append(v)
-    n = len(cols[0].data)
-    if any(len(c.data) != n for c in cols):
-        raise RError("argument lengths differ", call)
-    # (the permutation, a key per value of each column, and a string's collation key: two weights per character,
-    # collate.key; all before any is built, §8.5)
-    key_chars = sum(len(e) for c in cols if c.type == "character" for e in c.data if e is not None)
-    with mem.reserve(n, "integer", (n * len(cols), "double"), extra_bytes=COLLATE_KEY_BYTES * key_chars):
-        def key_of(c, e):
-            if e is None or (c.type == "double" and e != e):
-                return None
-            if c.type == "character":
-                return collate.key(e)
-            return e
-        idx = list(range(n))
-        # (sorted by the last key first, each a stable pass: ties keep the earlier keys' order and position)
-        for c in reversed(cols):
-            ks = [key_of(c, e) for e in c.data]
-            present = [r for r in idx if ks[r] is not None]
-            missing = [r for r in idx if ks[r] is None]
-            present.sort(key=lambda r: ks[r], reverse=decreasing)
-            idx = present + missing
-        return RVector("integer", [r + 1 for r in idx])

@@ -13,17 +13,22 @@ import math
 
 from . import factors, fmt, frames, lists, mem
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
-from .frames import data_frame, dim_, head, ncol, nrow, order, tail
+from .frames import data_frame, dim_, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
+from .assign import names_assign, subassign, subassign2
+from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
+                      sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
+from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
+                     unique, which, which_max, which_min)
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import NULL, Lang, RList, RVector, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -166,6 +171,8 @@ def _dbl_op(op, a, b):
             return 0.0 if b > 0 else math.inf  # (R 4.5.3: a zero base has no sign here, (-0)^1 being 0 and (-0)^-1 Inf)
         if a == -math.inf and b < 0:
             return 0.0  # ((-Inf)^-1 is 0, not -0)
+        if b == 2:
+            return a * a  # (R 4.5.3: x^2 is exactly x*x, 96.03^2 == 96.03*96.03; any other power is pow's)
         try:
             return math.pow(a, b)
         except OverflowError:
@@ -646,19 +653,71 @@ def print_(sess, call, args):
     for name, a in args:
         if name == "x":
             v = a
-        elif name == "digits":
-            digits = _digits_option(a, call)
+        elif name == "digits" and a is not NULL:
+            # (print(digits = NULL) is the default; other values are read as.integer reads their first element,
+            # under print.default, which R's print dispatches to: "invalid printing digits 0", R 4.5.3)
+            method = Lang(sym("print.default"), call.args)
+            d, warning = _digits_integer(a)
+            if d is None or not 1 <= d <= 22:
+                if warning:
+                    raise NotSupported("print(digits =) with a value that warns and is invalid")
+                e = RError("invalid printing digits %d" % (-2147483648 if d is None else d), method)
+                e.frames = ("print", "print.default")
+                raise e
+            if warning:
+                sess.warn(warning, method)
+            digits = d
     print_value(sess, v, digits)
     sess.visible = False
     return v
 
 
-def _digits_option(a, call):
-    """A digits value, as options(digits =) and print(digits =) check it (R 4.5.3, rill-tests/args/)."""
-    d = as_double_scalar(a.data[0], a.type) if isinstance(a, RVector) and len(a.data) == 1 and a.type != "character" else None
-    if d is None or d != d or not 1 <= d <= 22:
+def _digits_integer(a):
+    """as.integer(a)[1] for a digits value, R 4.5.3: (the integer, None for NA; the warning it gives, or None).
+    A string is read as a number; a complex value's real part, with R's warning when the imaginary part isn't 0;
+    a factor's code; anything else (a list, an empty vector) is NA."""
+    if not isinstance(a, RVector) or not a.data or a.type not in ("logical", "integer", "double", "character", "complex"):
+        return None, None
+    e, warning = a.data[0], None
+    if e is None:
+        return None, None
+    if a.type == "character":
+        from .access import _parse_number
+        e = _parse_number(e)
+        if e is False:
+            return None, "NAs introduced by coercion"
+        if e is None:
+            return None, None
+    elif a.type == "complex":
+        if e.real != e.real or e.imag != e.imag:
+            return None, None  # (a NaN part is NA: digits = complex(real = 3, imaginary = NaN) is invalid)
+        if e.imag != 0:
+            warning = "imaginary parts discarded in coercion"
+        e = e.real
+    elif a.type == "logical":
+        e = 1 if e else 0
+    if e != e:
+        return None, warning
+    if math.isinf(e) or abs(e) >= 2147483648:
+        return None, "NAs introduced by coercion to integer range"
+    return int(e), warning
+
+
+def _digits_option(a, call, sess=None):
+    """options(digits =)'s value (R 4.5.3, rill-tests/args/): as.integer reads its first element, which must be
+    1 to 22; NULL is "option 'digits' cannot be deleted"."""
+    if a is NULL:
+        raise RError("option 'digits' cannot be deleted", call)
+    d, warning = _digits_integer(a)
+    if d is None or not 1 <= d <= 22:
+        if warning:
+            raise NotSupported("options(digits =) with a value that warns and is invalid")
         raise RError("invalid 'digits' parameter, allowed 1...22", call)
-    return int(d)
+    if warning:
+        if sess is None:
+            raise NotSupported("options(digits =) with a value that warns")
+        sess.warn(warning, call)
+    return d
 
 
 def print_value(sess, v, digits=None):
@@ -784,6 +843,10 @@ def _print_need(v):
     """print(v)'s peak as (element strings, bytes beyond them), _print_reservation's rule."""
     if not isinstance(v, RVector):
         return 0, 0
+    if v.attrs and "dim" in v.attrs:
+        from .mat import dims, print_need
+        if dims(v) is not None:
+            return print_need(v)
     n = len(v.data)
     # (the widest element and the total, as running scalars: nothing proportional to the vector exists before
     # the reservation is admitted; astra's R2)
@@ -821,16 +884,47 @@ def invisible(sess, call, args):
     return v
 
 
+# (a piece of cat's join: a list slot, 8 bytes, with up to an eighth more for the list's growth; and the joined
+# output's own header and the list's, measured on CPython 3.14: 49 + 56 bytes, rounded up)
+PIECE_BYTES = 10
+JOIN_BYTES = 128
+
+
 def _cat_reservation(args, sep):
-    """cat's peak: an element string per element (numbers at most 24 characters, strings their own length) and
-    the output they are joined into, reserved before either is built (§8.5)."""
-    count, chars = 0, 0
+    """cat's peak: an element string per element (numbers at most 24 characters, strings their own length), the
+    list of the pieces they are joined from (an element, a separator before it, and the final newline: PIECE_BYTES
+    each, with the list's growth) and the output they are joined into, with its final newline when sep has one and
+    the string's own header, reserved before any is built (§8.5)."""
+    count, chars, seps, width = 0, 0, 0, _char_bytes(sep)
     for name, v in args:
         # (every argument but sep is printed: a named one went to `...`, e.g. cat(1, se = "-"))
         if name != "sep" and isinstance(v, RVector):
             count += len(v.data)
-            chars += sum(len(e) for e in v.data if e is not None) if v.type == "character" else 24 * len(v.data)
-    return mem.reserve(0, "character", (count, "character"), extra_bytes=chars + count * len(sep))
+            # (a separator per element, and one more for a zero-length argument, which writes only its separator)
+            seps += len(v.data) or 1
+            if v.type == "character":
+                for e in v.data:
+                    if e is None:
+                        chars += 2  # (printed as NA)
+                    else:
+                        chars += len(e)
+                        width = max(width, _char_bytes(e))
+            else:
+                chars += 24 * len(v.data)
+    pieces = count + seps + 1
+    # (the output stores every character at the widest piece's size, so one wide character, in an element or in
+    # sep, widens all of it: two 100000-character elements and a U+1F642 make an 800000-byte string)
+    out = width * (chars + seps * len(sep) + ("\n" in sep))
+    return mem.reserve(0, "character", (count, "character"), extra_bytes=out + PIECE_BYTES * pieces + JOIN_BYTES)
+
+
+def _char_bytes(s):
+    """The bytes per character of a string like s in CPython's compact storage: 1 below U+0100, 2 below U+10000,
+    else 4."""
+    if s.isascii():
+        return 1
+    m = ord(max(s))
+    return 1 if m < 0x100 else 2 if m < 0x10000 else 4
 
 
 def cat(sess, call, args):
@@ -846,25 +940,39 @@ def cat(sess, call, args):
 
 def _cat(sess, args):
     sep = " "
-    items = []
     for name, v in args:
         if name == "sep":
             if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1):
                 raise NotSupported("cat(sep =) other than one string")
             sep = v.data[0]
-        elif v is not NULL:
+    # (a separator goes before every argument but NULL and the first, which is first even when it is NULL:
+    # cat(NULL, "b") is " b", and a zero-length vector is its separator alone, cat("a", character(0), "b") "a  b";
+    # the pieces are the element strings and sep themselves, joined once, so the output is the only new text)
+    out = []
+    k = 0
+    for name, v in args:
+        if name == "sep":
+            continue
+        if v is not NULL:
             if not isinstance(v, RVector) or v.type == "complex":
                 raise NotSupported("cat() of this type")
-            for e in v.data:
+            if k:
+                out.append(sep)
+            for i, e in enumerate(v.data):
+                if i:
+                    out.append(sep)
                 if e is None:
-                    items.append("NA")
+                    out.append("NA")
                 elif v.type == "double":
-                    items.append(fmt.format_real1(e, fmt.real_layout([e])))
+                    out.append(fmt.format_real1(e, fmt.real_layout([e])))
                 elif v.type == "logical":
-                    items.append("TRUE" if e else "FALSE")
+                    out.append("TRUE" if e else "FALSE")
                 else:
-                    items.append(str(e))
-    sess.write_out(sep.join(items))
+                    out.append(str(e))
+        k += 1
+    if "\n" in sep:
+        out.append("\n")
+    sess.write_out("".join(out))
 
 
 # the shapes of calls Rill refuses, checked after R's matching (args.match: `plan`, the formal each actual
@@ -907,6 +1015,45 @@ PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
 
+# ---------------------------------------------------------------- matrices and distributions
+# (mat.py and dist.py, each imported at its first call: Rill's start doesn't carry them, design §6.1's rill-more
+# group)
+
+def _lazy(module, name):
+    """The builtin `name` of mat.py or dist.py, the module imported at its first call."""
+    def run(sess, call, args):
+        if module == "mat":
+            from .mat import ENTRIES
+        else:
+            from .dist import ENTRIES
+        return ENTRIES[name](sess, call, args)
+    return run
+
+
+matrix_ = _lazy("mat", "matrix")
+t_ = _lazy("mat", "t")
+matprod_ = _lazy("mat", "%*%")
+crossprod_ = _lazy("mat", "crossprod")
+tcrossprod_ = _lazy("mat", "tcrossprod")
+cbind_ = _lazy("mat", "cbind")
+rbind_ = _lazy("mat", "rbind")
+solve_ = _lazy("mat", "solve")
+det_ = _lazy("mat", "det")
+chol_ = _lazy("mat", "chol")
+chol2inv_ = _lazy("mat", "chol2inv")
+diag_ = _lazy("mat", "diag")
+outer_ = _lazy("mat", "outer")
+dnorm_ = _lazy("dist", "dnorm")
+pnorm_ = _lazy("dist", "pnorm")
+qnorm_ = _lazy("dist", "qnorm")
+dunif_ = _lazy("dist", "dunif")
+punif_ = _lazy("dist", "punif")
+qunif_ = _lazy("dist", "qunif")
+dexp_ = _lazy("dist", "dexp")
+pexp_ = _lazy("dist", "pexp")
+qexp_ = _lazy("dist", "qexp")
+
+
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
 # arity (the operators and c() take any arguments and aren't listed)
 FORMALS = {
@@ -934,7 +1081,41 @@ FORMALS = {
     "min": Closure(DOTS, "na.rm"),
     "max": Closure(DOTS, "na.rm"),
     "mean": Closure("x", "trim", "na.rm", DOTS, required=("x",)),
+    "which": Closure("x", "arr.ind", "useNames", required=("x",)),
+    "which.max": Closure("x", required=("x",)),
+    "which.min": Closure("x", required=("x",)),
+    "range": Closure(DOTS, "na.rm", "finite"),
+    "cumsum": Primitive("x"),
+    "cumprod": Primitive("x"),
+    "cummax": Primitive("x"),
+    "cummin": Primitive("x"),
+    "diff": Closure("x", "lag", "differences", DOTS, required=("x",)),
+    "unique": Closure("x", "incomparables", "fromLast", "nmax", DOTS, required=("x",)),
+    "duplicated": Closure("x", "incomparables", "fromLast", "nmax", DOTS, required=("x",)),
+    "any": Closure(DOTS, "na.rm"),
+    "all": Closure(DOTS, "na.rm"),
+    "match": Closure("x", "table", "nomatch", "incomparables", required=("x", "table")),
+    "sort": Closure("x", "decreasing", "na.last", DOTS, required=("x",)),
+    "order": Closure(DOTS, "na.last", "decreasing", "method"),
     "options": Closure(DOTS),
+    # A3 strings (strings.py), as R 4.5.3 declares them (format's are format.default's, which R dispatches to)
+    "paste": Closure(DOTS, "sep", "collapse", "recycle0"),
+    "paste0": Closure(DOTS, "collapse", "recycle0"),
+    "nchar": Closure("x", "type", "allowNA", "keepNA", required=("x",)),
+    "toupper": Closure("x", required=("x",)),
+    "tolower": Closure("x", required=("x",)),
+    "substr": Closure("x", "start", "stop", required=("x", "start", "stop")),
+    "substring": Closure("text", "first", "last", required=("text", "first")),
+    "trimws": Closure("x", "which", "whitespace", required=("x",)),
+    "startsWith": Closure("x", "prefix", required=("x", "prefix")),
+    "endsWith": Closure("x", "suffix", required=("x", "suffix")),
+    "sprintf": Closure("fmt", DOTS, required=("fmt",)),
+    "format": Closure("x", "trim", "digits", "nsmall", "justify", "width", "na.encode", "scientific", "big.mark",
+                      "big.interval", "small.mark", "small.interval", "decimal.mark", "zero.print", "drop0trailing",
+                      DOTS, required=("x",)),
+    "formatC": Closure("x", "width", "digits", "format", "flag", "mode", "big.mark", "big.interval", "small.mark",
+                       "small.interval", "decimal.mark", "preserve.width", "zero.print", "replace.zero",
+                       "drop0trailing", required=("x",)),
     "factor": Closure("x", "levels", "labels", "exclude", "ordered", "nmax"),
     "ordered": Closure("x", "levels", "labels", "exclude", "nmax"),
     "levels": Primitive("x"),
@@ -954,7 +1135,27 @@ FORMALS = {
     "dim": Primitive("x"),
     "head": Closure("x", DOTS),
     "tail": Closure("x", DOTS),
-    "order": Closure(DOTS, "na.last", "decreasing", "method"),
+    "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
+    "t": Closure("x", required=("x",)),
+    "crossprod": Closure("x", "y", required=("x",)),
+    "tcrossprod": Closure("x", "y", required=("x",)),
+    "cbind": Closure(DOTS, "deparse.level"),
+    "rbind": Closure(DOTS, "deparse.level"),
+    "solve": Closure("a", "b", DOTS, required=("a",)),
+    "det": Closure("x", DOTS, required=("x",)),
+    "chol": Closure("x", DOTS, required=("x",)),
+    "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
+    "diag": Closure("x", "nrow", "ncol", "names"),
+    "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
+    "dnorm": Closure("x", "mean", "sd", "log", required=("x",)),
+    "pnorm": Closure("q", "mean", "sd", "lower.tail", "log.p", required=("q",)),
+    "qnorm": Closure("p", "mean", "sd", "lower.tail", "log.p", required=("p",)),
+    "dunif": Closure("x", "min", "max", "log", required=("x",)),
+    "punif": Closure("q", "min", "max", "lower.tail", "log.p", required=("q",)),
+    "qunif": Closure("p", "min", "max", "lower.tail", "log.p", required=("p",)),
+    "dexp": Closure("x", "rate", "log", required=("x",)),
+    "pexp": Closure("q", "rate", "lower.tail", "log.p", required=("q",)),
+    "qexp": Closure("p", "rate", "lower.tail", "log.p", required=("p",)),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
@@ -1004,6 +1205,29 @@ BUILTINS["is.finite"] = is_finite
 BUILTINS["is.infinite"] = is_infinite
 BUILTINS["is.vector"] = is_vector
 BUILTINS["options"] = options
+# matrices (mat.py)
+BUILTINS["matrix"] = matrix_
+BUILTINS["t"] = t_
+BUILTINS["%*%"] = matprod_
+BUILTINS["crossprod"] = crossprod_
+BUILTINS["tcrossprod"] = tcrossprod_
+BUILTINS["cbind"] = cbind_
+BUILTINS["rbind"] = rbind_
+BUILTINS["solve"] = solve_
+BUILTINS["det"] = det_
+BUILTINS["chol"] = chol_
+BUILTINS["chol2inv"] = chol2inv_
+BUILTINS["diag"] = diag_
+BUILTINS["outer"] = outer_
+BUILTINS["dnorm"] = dnorm_
+BUILTINS["pnorm"] = pnorm_
+BUILTINS["qnorm"] = qnorm_
+BUILTINS["dunif"] = dunif_
+BUILTINS["punif"] = punif_
+BUILTINS["qunif"] = qunif_
+BUILTINS["dexp"] = dexp_
+BUILTINS["pexp"] = pexp_
+BUILTINS["qexp"] = qexp_
 # A3: factors (factors.py)
 BUILTINS["factor"] = factor
 BUILTINS["ordered"] = ordered
@@ -1026,9 +1250,22 @@ BUILTINS["ncol"] = ncol
 BUILTINS["dim"] = dim_
 BUILTINS["head"] = head
 BUILTINS["tail"] = tail
-BUILTINS["order"] = order
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
+# A3 strings (strings.py)
+BUILTINS["paste"] = paste
+BUILTINS["paste0"] = paste0
+BUILTINS["nchar"] = nchar
+BUILTINS["toupper"] = toupper
+BUILTINS["tolower"] = tolower
+BUILTINS["substr"] = substr
+BUILTINS["substring"] = substring
+BUILTINS["trimws"] = trimws
+BUILTINS["startsWith"] = startsWith
+BUILTINS["endsWith"] = endsWith
+BUILTINS["sprintf"] = sprintf
+BUILTINS["format"] = format_
+BUILTINS["formatC"] = formatC
 # A3: sequences and repetition (seqrep.py), summaries (summary.py)
 BUILTINS["seq"] = seq
 BUILTINS["seq_len"] = seq_len
@@ -1051,13 +1288,37 @@ def typeof_(sess, call, args):
 
 
 BUILTINS["typeof"] = typeof_
+# replacement functions, called by eval.py's replacement path (assign.py)
+BUILTINS["[<-"] = subassign
+BUILTINS["[[<-"] = subassign2
+BUILTINS["names<-"] = names_assign
+# vector operations (vecops.py)
+BUILTINS["which"] = which
+BUILTINS["which.max"] = which_max
+BUILTINS["which.min"] = which_min
+BUILTINS["range"] = range_
+BUILTINS["cumsum"] = cumsum
+BUILTINS["cumprod"] = cumprod
+BUILTINS["cummax"] = cummax
+BUILTINS["cummin"] = cummin
+BUILTINS["diff"] = diff
+BUILTINS["unique"] = unique
+BUILTINS["duplicated"] = duplicated
+BUILTINS["any"] = any_
+BUILTINS["all"] = all_
+BUILTINS["%in%"] = in_
+BUILTINS["match"] = match
+BUILTINS["sort"] = sort
+BUILTINS["order"] = order
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
-METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default")}
+METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default"), "diff": ("diff", "diff.default"),
+           "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
+           "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
+           "chol": ("chol", "chol.default")}
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
-# (base's letters and LETTERS: the 26 lowercase and uppercase Latin letters)
-LOWER_LETTERS = RVector("character", list("abcdefghijklmnopqrstuvwxyz"))
-UPPER_LETTERS = RVector("character", list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
-VALUES["letters"] = LOWER_LETTERS
-VALUES["LETTERS"] = UPPER_LETTERS
+VALUES["letters"] = letters
+VALUES["LETTERS"] = LETTERS
+VALUES["month.name"] = MONTH_NAME
+VALUES["month.abb"] = MONTH_ABB
