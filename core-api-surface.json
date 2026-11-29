@@ -4935,7 +4935,7 @@
 "ravel":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1},{"default":true,"kind":"pos","name":"order","since":1}]},
 "real":{"kind":"constant","since":1},
 "repeat":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1},{"default":false,"kind":"pos","name":"repeats","since":1},{"default":true,"kind":"pos","name":"axis","since":1}]},
-"reshape":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1},{"default":true,"kind":"varargs","name":"shape","since":1},{"default":true,"kind":"kwonly","name":"order","since":1},{"default":true,"kind":"kwonly","name":"copy","since":1}]},
+"reshape":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":90},{"default":true,"kind":"varargs","name":"shape","since":90},{"default":true,"kind":"kwonly","name":"order","since":90},{"default":true,"kind":"kwonly","name":"copy","since":90}]},
 "round":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1},{"default":true,"kind":"pos","name":"decimals","since":1},{"default":true,"kind":"pos","name":"out","since":1}]},
 "searchsorted":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1},{"default":false,"kind":"pos","name":"v","since":1},{"default":true,"kind":"pos","name":"side","since":1},{"default":true,"kind":"pos","name":"sorter","since":1}]},
 "setflags":{"kind":"function","since":13,"params":"opaque"},
