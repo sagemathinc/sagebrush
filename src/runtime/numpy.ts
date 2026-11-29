@@ -970,6 +970,9 @@ function isPyFloat(v: any): boolean {
   return (typeof u === "number" && !Number.isInteger(u)) || u instanceof Obj.FloatBox || isFloatScalar(v);
 }
 function toNum(v: any, dt?: DType): number {
+  // (None into a float dtype is NaN and into bool False, as NumPy converts it; into an integer one int()'s TypeError
+  // below)
+  if (v === null && dt !== undefined && (dt.kind === "f" || dt.kind === "b")) return dt.kind === "f" ? NaN : 0;
   // (a NumPy float scalar into an unsigned dtype is cast, as NumPy packs it: its per-element conversion, with the
   // warning, #2149; into a signed one, by int(), as a Python float below)
   if (dt && dt.kind === "u" && isFloatScalar(v)) {
@@ -1019,7 +1022,42 @@ function toNum(v: any, dt?: DType): number {
   if (f === undefined) return raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(v)}'`);
   return f;
 }
+// (None, alone or in a sequence, into a float, complex or bool array: NaN or False, as np.array(v, dtype) converts it;
+// such a value goes through fromPy with the array's dtype)
+function noneInto(dt: DType, v: any): boolean {
+  return (dt.kind === "f" || dt.kind === "c" || dt.kind === "b") && hasNone(v);
+}
+function hasNone(v: any): boolean {
+  return v === null || (isSeq(v) && seqItems(v).some(hasNone));
+}
+// (ndarray.fill's value is one scalar, as NumPy's: a list, tuple or range is no array there; into bool its truth,
+// into a float dtype NumPy's ValueError, into a complex or integer one the scalar conversion's TypeError; an
+// ndarray of one or more dimensions likewise, a size-1 one's truth into bool; a Python complex into a real dtype
+// float()'s or int()'s TypeError, a NumPy complex scalar cast, its real part, as NumPy's)
+// (a NumPy complex scalar: an instance of numpy.complexfloating, a subclass's too, whatever its name; the library's
+// own class found along the value's MRO, so rebinding np.complexfloating changes nothing)
+const isNpComplex = (v: any): boolean => Obj.typeOf(v).$mro.some((c: any) => c.$name === "complexfloating" && c.$dict.get("__module__") === "numpy");
+function fillValue(dt: DType, v: any): NDArray {
+  if (v instanceof NDArray && v.ndim > 0) {
+    if (dt.cplx) raise(T.TypeError, "only 0-dimensional arrays can be converted to Python scalars");
+    if (dt.kind !== "b" || v.size !== 1) raise(T.ValueError, "setting an array element with a sequence.");
+    return v;
+  }
+  if (v instanceof PyComplex && !dt.cplx && dt.kind !== "b" && !isNpComplex(v)) {
+    if (dt.kind === "f") raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(v)}'`);
+    raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(v)}'`);
+  }
+  if (isSeq(v)) {
+    if (dt.kind === "b") return fromPy(O.truth(v), dt);
+    if (dt.kind === "f") raise(T.ValueError, "setting an array element with a sequence.");
+    if (dt.cplx) raise(T.TypeError, `must be real number, not ${typeName(v)}`);
+    raise(T.TypeError, `int() argument must be a string, a bytes-like object or a real number, not '${typeName(v)}'`);
+  }
+  return noneInto(dt, v) ? fromPy(v, dt) : operand(v).arr;
+}
 function toC(v: any): [number, number] {
+  // (None into a complex dtype is NaN in both parts, as NumPy converts it)
+  if (v === null) return [NaN, NaN];
   if (v instanceof PyComplex) return [v.re, v.im];
   if (v !== null && typeof v === "object" && v.$npscalar instanceof PyComplex) return [v.$npscalar.re, v.$npscalar.im];
   return [toNum(v), 0];
@@ -1471,7 +1509,7 @@ function setitem(a: NDArray, key: any, value: any) {
   // stays an array, cast)
   if (a.dt.isInt && ((typeof value === "number" && !Number.isInteger(value)) || value instanceof Obj.FloatBox || typeName(value) === "float64" || typeName(value) === "float32")) value = toNum(value, a.dt);
   // (a Python value into int64/uint64 through the admission, its original)
-  const src = value instanceof NDArray ? value : isWide(a.dt) ? fromPy(value, a.dt) : operand(value).arr;
+  const src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) ? fromPy(value, a.dt) : operand(value).arr;
   if ("view" in r) return assign(r.view, src);
   const tmp = empty(r.shape, a.dt);
   assign(tmp, src);
@@ -4781,10 +4819,11 @@ function objAstype(a: ObjArray, dtype: any): ObjArray | StrArray | NDArray {
       checkWeak(dt, w);
       od[k] = castNum(dt, w.v);
     } else if (dt.cplx) {
-      const c = Obj.callObj(T.complex, [v]) as PyComplex;
+      // (None: NaN in both parts, as NumPy's astype casts it)
+      const c = v === null ? new PyComplex(NaN, NaN) : (Obj.callObj(T.complex, [v]) as PyComplex);
       od[2 * k] = c.re;
       od[2 * k + 1] = c.im;
-    } else od[k] = castNum(dt, toNum(Obj.callObj(T.float, [v])));
+    } else od[k] = v === null ? NaN : castNum(dt, toNum(Obj.callObj(T.float, [v])));
   });
   return out;
 }
@@ -5348,7 +5387,7 @@ newBuiltinModule("_numpy", (m) => {
     [order[i], order[j]] = [order[j], order[i]];
     return tr(a, order);
   });
-  M("fill", (a: NDArray, v: any) => (isS(a) ? strSetitem(a, Obj.Ellipsis, v) : isO(a) ? (writable(a), loop1(a.shape, a.strides, a.offset, (p) => (a.data[p] = v))) : assign(a, operand(v).arr), null));
+  M("fill", (a: NDArray, v: any) => (isS(a) ? strSetitem(a, Obj.Ellipsis, v) : isO(a) ? (writable(a), loop1(a.shape, a.strides, a.offset, (p) => (a.data[p] = v))) : assign(a, fillValue(a.dt, v)), null));
   M("conj", (a: NDArray) => conj(a));
   M("conjugate", (a: NDArray) => conj(a));
   M("view", (a: NDArray) => {
@@ -5429,7 +5468,7 @@ newBuiltinModule("_numpy", (m) => {
     }
     // (a Python value into int64/uint64 converted once, by the admission; a float one cast, as NumPy's copyto
     // (casting='unsafe') casts it, #2149)
-    if (dtype !== null && isWide(toDtype(dtype)) && !(value instanceof NDArray) && !isPyFloat(value)) {
+    if (dtype !== null && ((isWide(toDtype(dtype)) && !(value instanceof NDArray) && !isPyFloat(value)) || noneInto(toDtype(dtype), value))) {
       const a = empty(shapeArg(shape), toDtype(dtype));
       assign(a, fromPy(value, a.dt));
       return a;
