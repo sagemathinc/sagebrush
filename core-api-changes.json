@@ -51,6 +51,13 @@
    "new": "(all=, divide=, over=, under=, invalid=)",
    "reason": "NumPy's own seterr signature (NumPy 2.5): all, divide, over, under and invalid, each a keyword NumPy also takes positionally; an unknown keyword is refused with NumPy's TypeError. The recorded (**kw) took and ignored any keyword, when seterr was a no-op; it now keeps the error modes (#2149: the float-to-integer cast's 'invalid' warning). Every call NumPy accepts keeps its meaning.",
    "pr": 2158
+  },
+  {
+   "name": "uuid.int_.nth_root",
+   "old": "(n, k, truncate_mode=)",
+   "new": "(n, /, k=, truncate_mode=, **kwds=)",
+   "reason": "Sage's nth_root names its degree n (ZZ(8).nth_root(n=3) is 2): the receiver, also named n here, becomes positional-only so the keyword can reach the degree. No call with the receiver by keyword exists (it is a method's self); every positional call keeps its meaning.",
+   "pr": 2679
   }
  ]
 }

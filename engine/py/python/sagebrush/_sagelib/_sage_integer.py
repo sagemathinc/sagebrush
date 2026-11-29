@@ -260,14 +260,17 @@ def kronecker(n, b):
     return _sa().kronecker_symbol(n, b)
 
 
-def binomial(n, k):
-    """The binomial coefficient n choose k.
+def binomial(n, k, algorithm="gmp"):
+    """The binomial coefficient n choose k; algorithm 'gmp' (also 'mpir') or
+    'pari', as Sage takes them.
 
     EXAMPLES::
 
-        sage: ZZ(10).binomial(3), ZZ(5).binomial(7)
-        (120, 0)
+        sage: ZZ(10).binomial(3), ZZ(5).binomial(7), ZZ(4).binomial(2, algorithm='pari')
+        (120, 0, 6)
     """
+    if algorithm not in ("gmp", "mpir", "pari"):
+        raise ValueError("algorithm must be one of: 'pari' or 'gmp' (alias: 'mpir')")
     return _sa().binomial(n, k)
 
 
@@ -385,11 +388,13 @@ def isqrt(n):
         sage: ZZ(17).isqrt(), ZZ(16).isqrt()
         (4, 4)
     """
+    if n < 0:
+        raise ValueError("square root of negative integer not defined")
     return _m.isqrt(n)
 
 
-def nth_root(n, k, truncate_mode=False):
-    """The integer k-th root of n; an error when n is not a k-th power, unless
+def nth_root(n, /, k=None, truncate_mode=False, **kwds):
+    """The integer k-th root of n (Sage's keyword for k is n); an error when n is not a k-th power, unless
     truncate_mode, which gives (the root truncated toward zero, whether it
     is exact).
 
@@ -407,14 +412,28 @@ def nth_root(n, k, truncate_mode=False):
     # (exact: integer Newton's method, as a float root was wrong past 2^53
     # and overflowed past 2^1024; an even root of a negative number is an
     # error, as in Sage)
+    # (Sage names the degree n: ZZ(8).nth_root(n=3))
+    if "n" in kwds:
+        if k is not None:
+            raise TypeError("nth_root() got multiple values for argument 'n'")
+        k = kwds.pop("n")
+    if kwds:
+        raise TypeError("nth_root() got an unexpected keyword argument %r" % next(iter(kwds)))
+    if k is None:
+        raise TypeError("nth_root() missing required argument: 'n'")
     k = int(k)
+    if not -(1 << 63) <= k < 1 << 63:
+        # (Sage's degree is a C long)
+        raise OverflowError("Python int too large to convert to C long")
     if k < 1:
-        raise ValueError("k=%d must be positive" % k)
+        raise ValueError("n (=%d) must be positive" % k)
     if n < 0 and k % 2 == 0:
         raise ValueError("cannot take even root of negative number")
     a = _b.abs(int(n))
-    if a < 2 or k == 1:
-        c = a
+    if a < 2 or k == 1 or k >= a.bit_length():
+        # (a degree past n's bits: the root is 0 or 1, at once; its power
+        # was a 2^k-bit number)
+        c = a if a < 2 or k == 1 else 1
     else:
         c = 1 << -(-a.bit_length() // k)
         while True:
@@ -671,6 +690,17 @@ def parent(n):
     return _sa().ZZ
 
 
+def crt(n, y, m, k):
+    """x with x = n mod m and x = y mod k (Sage's n.crt(y, m, n)).
+
+    EXAMPLES::
+
+        sage: ZZ(1).crt(2, 3, 5)
+        7
+    """
+    return _sa().crt(n, y, m, k)
+
+
 # The methods, by name: _sage_lang installs these (ints in pyjs, the
 # Integer class under CPython)
 METHODS = {name: globals()[name] for name in (
@@ -681,4 +711,4 @@ METHODS = {name: globals()[name] for name in (
     "binomial", "factorial", "binary", "str", "nbits", "bits", "popcount", "abs",
     "inverse_mod", "powermod", "gcd", "lcm", "xgcd", "mod", "quo_rem", "valuation",
     "euler_phi", "sigma", "moebius", "n", "N", "numerical_approx", "parent",
-    "floor", "ceil", "round", "squarefree_part", "kronecker")}
+    "floor", "ceil", "round", "squarefree_part", "kronecker", "crt")}

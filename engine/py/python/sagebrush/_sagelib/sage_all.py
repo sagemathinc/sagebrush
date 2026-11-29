@@ -38,7 +38,7 @@ __all__ = [
     "PolynomialRing", "polygen", "parent",
     "is_prime", "is_prime_power", "is_square", "is_squarefree", "next_prime", "previous_prime", "nth_prime",
     "prime_range", "prime_powers", "primes", "primes_first_n", "prime_pi", "divisors", "number_of_divisors",
-    "sigma", "euler_phi", "moebius", "gcd", "lcm", "xgcd", "inverse_mod", "power_mod", "crt",
+    "sigma", "euler_phi", "moebius", "gcd", "lcm", "xgcd", "inverse_mod", "power_mod", "crt", "CRT", "CRT_list", "CRT_basis",
     "prime_divisors", "prime_factors", "random_prime", "Primes", "randrange", "choice", "sample",
     "kronecker_symbol", "kronecker", "legendre_symbol", "jacobi_symbol",
     "binomial", "factorial", "fibonacci", "catalan_number",
@@ -1277,6 +1277,26 @@ class Rational(_Fraction):
         n, d = self._numerator, self._denominator
         return n >= 0 and _math.isqrt(n) ** 2 == n and _math.isqrt(d) ** 2 == d
 
+    def continued_fraction_list(self):
+        """The partial quotients of its continued fraction.
+
+        EXAMPLES::
+
+            sage: (3/2).continued_fraction_list(), (-7/3).continued_fraction_list()
+            ([1, 2], [-3, 1, 2])
+        """
+        return list(continued_fraction(self))
+
+    def continued_fraction(self):
+        """Its continued fraction.
+
+        EXAMPLES::
+
+            sage: (3/2).continued_fraction()
+            [1; 2]
+        """
+        return continued_fraction(self)
+
     def nth_root(self, n):
         """The rational n-th root; ValueError when there is none.
 
@@ -1285,8 +1305,18 @@ class Rational(_Fraction):
             sage: (9/4).nth_root(2), (-8/27).nth_root(3)
             (3/2, -2/3)
         """
-        a = Integer(self._numerator).nth_root(n)
-        b = Integer(self._denominator).nth_root(n)
+        k = int(n)
+        if k == 0:
+            raise ValueError("n (=0) must be positive")
+        if k < 0:
+            # (a negative degree is the root of the inverse, as Sage's
+            # (1/4).nth_root(-2) is 2)
+            return (1 / self).nth_root(-k)
+        a, ea = Integer(self._numerator).nth_root(k, truncate_mode=True)
+        b, eb = Integer(self._denominator).nth_root(k, truncate_mode=True)
+        if not (ea and eb):
+            sfx = "th" if 10 <= k % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(k % 10, "th")
+            raise ValueError("not a perfect %d%s power" % (k, sfx))
         return Rational._from_coprime_ints(int(a), int(b))
 
     def sqrt(self, prec=None, extend=True, all=False):
@@ -2137,7 +2167,7 @@ def next_prime(n, proof=None):
         sage: next_prime(10), next_prime(2^64)
         (11, 18446744073709551629)
     """
-    n = int(n) + 1
+    n = int(ZZ(n)) + 1
     if n <= 2:
         return 2
     if n % 2 == 0:
@@ -2159,7 +2189,7 @@ def previous_prime(n, proof=None):
         sage: previous_prime(10), previous_prime(2^64)
         (7, 18446744073709551557)
     """
-    n = int(n) - 1
+    n = int(ZZ(n)) - 1
     if n < 2:
         raise ValueError("no prime less than 2")
     while not is_prime(n):
@@ -2461,13 +2491,23 @@ class Factorization(list):
     """
     def __init__(self, pairs, unit=1):
         super().__init__(pairs)
-        self.unit = unit
+        self._unit = unit
+
+    def unit(self):
+        """The unit: -1 or 1 for an integer, the number itself for a real.
+
+        EXAMPLES::
+
+            sage: factor(-12).unit(), factor(2).unit()
+            (-1, 1)
+        """
+        return self._unit
 
     def __repr__(self):
         if not self:
-            return str(self.unit)
+            return str(self._unit)
         s = " * ".join(f"{p}^{e}" if e != 1 else str(p) for p, e in self)
-        return ("-1 * " if self.unit == -1 else "") + s
+        return ("-1 * " if self._unit == -1 else "") + s
 
     __str__ = __repr__
 
@@ -2481,9 +2521,9 @@ class Factorization(list):
         """
         from _sage_poly import _latex_factorization
         if not self:
-            return str(latex(self.unit))
+            return str(latex(self._unit))
         return _latex_factorization([(str(latex(p)), e) for p, e in self],
-                                    "-1" if self.unit == -1 else None, bare_unit=True)
+                                    "-1" if self._unit == -1 else None, bare_unit=True)
 
     def prod(self):
         """The product of the factorization: value() (as Sage's prod(F)).
@@ -2504,7 +2544,7 @@ class Factorization(list):
             -360
         """
         # exact (rationally for negative exponents): never a float
-        v = self.unit
+        v = self._unit
         for p, e in self:
             v *= (QQ(p) ** e) if e < 0 else p ** e
         return v
@@ -2571,7 +2611,7 @@ def factor(n, proof=None, **kwds):
     if isinstance(n, _Fraction) and n.denominator != 1:
         num, den = factor(n.numerator, proof=proof), factor(n.denominator, proof=proof)
         pairs = sorted(list(num) + [(p, -e) for p, e in den])
-        return Factorization(pairs, num.unit)
+        return Factorization(pairs, num._unit)
     n = int(n)
     if n == 0:
         raise ArithmeticError("factorization of 0 is not defined")
@@ -2582,6 +2622,13 @@ def factor(n, proof=None, **kwds):
         while n % p == 0:
             out[p] = out.get(p, 0) + 1
             n //= p
+    if n.bit_length() > 1024:
+        # (the engine factors up to 1024 bits: the primes below 2^20 first,
+        # as factor(65537 * p) for a 1008-bit prime p splits there)
+        for p, e in _factor_trial(n, 1 << 20):
+            if p <= 1 << 20:
+                out[p] = out.get(p, 0) + e
+                n //= p ** e
     if n > 1 << 40:
         # the Rust engine (sagebrush.nf.factor_integer)
         from _sagebrush_lib import nf as _nfmod
@@ -2660,6 +2707,8 @@ def divisors(n):
         # (a rational's are its numerator's, as Sage gives them:
         # divisors(3/2) is [1, 3])
         n = n.numerator
+    if n == 0:
+        raise ValueError("n must be nonzero")
     ds = [1]
     for p, e in factor(abs(int(n))):
         ds = [d * p ** k for d in ds for k in range(e + 1)]
@@ -2823,7 +2872,12 @@ def digits(n, base=10, digits=None, padto=0):
     """
     # (a negative n's digits are those of |n|, each negated, as Sage gives
     # them: ZZ(-123).digits() is [-3, -2, -1]; padto pads with 0)
+    if base < 2:
+        raise ValueError("base must be >= 2")
     m = int(n)
+    if m and digits is not None and len(digits) < base:
+        # (an alphabet shorter than the base, for a number with digits)
+        raise IndexError("string index out of range")
     sign = -1 if m < 0 else 1
     m, out = abs(m), []
     while m:
@@ -2849,7 +2903,8 @@ def gcd(*args):
         (6, 3, 2/9)
     """
     if len(args) == 1:
-        args = tuple(args[0])
+        # (one rational is its own gcd, as Sage's gcd(1/2) is 1/2)
+        args = (args[0], 0) if isinstance(args[0], _Fraction) else tuple(args[0])
     if len(args) == 2 and (_real_kind(args[0]) is not None or _real_kind(args[1]) is not None):
         # (in a real field: RDF for floats, as Sage's gcd(-2.0, 4.0) is 2.0
         # and gcd(0.5, 1.0) is 1.0)
@@ -2877,7 +2932,8 @@ def lcm(*args):
         (12, 60, 4/3)
     """
     if len(args) == 1:
-        args = tuple(args[0])
+        # (one rational: its lcm with 1, as Sage's lcm(2/3) is 2)
+        args = (args[0], 1) if isinstance(args[0], _Fraction) else tuple(args[0])
     if len(args) == 2 and (_real_kind(args[0]) is not None or _real_kind(args[1]) is not None):
         # (reals: the integers' lcm of integral ones, as Sage's lcm(2.0,
         # 4.0) is 4; no lcm of others)
@@ -3341,9 +3397,13 @@ def crt(a, b, m=None, n=None):
         262
     """
     if m is None:
-        rs, ms = list(a), list(b)
-        if len(rs) != len(ms):
+        if not isinstance(a, list):
+            # (a tuple is no list for Sage: its residues are subtracted as
+            # values, crt((1,), (2,)) a TypeError)
+            return a - b
+        if len(a) != len(b):
             raise ValueError("arguments to CRT must be lists of the same length")
+        return CRT_list(a, b)
     else:
         rs, ms = [a, b], [m, n]
     if not all(isinstance(v, int) for v in rs + ms):
@@ -3391,8 +3451,21 @@ def binomial(n, k):
     """
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
+    if isinstance(k, float) or _real_kind(k) is not None:
+        # (an integral real k as an integer: binomial(1, 1.0) is 1)
+        if k != int(k):
+            raise TypeError("either m or x-m must be an integer")
+        k = int(k)
     if isinstance(n, int) and n >= 0 and k >= 0:
         return _math.comb(n, k)
+    if isinstance(n, int) and not isinstance(n, bool) and isinstance(k, int) and n < 0:
+        # (binomial(-m, k) = (-1)^k binomial(m + k - 1, k), from the side of
+        # the smaller of k and m - 1: binomial(-1, 2^32) is 1 at once)
+        if k < 0:
+            return 0
+        t = -n + k - 1
+        r = _math.comb(t, min(k, t - k))
+        return -r if k % 2 else r
     return _binom_general(n, k)
 
 
@@ -3665,6 +3738,53 @@ def fibonacci(n):
     return fib(n)[0]
 
 
+CRT = crt
+
+
+def CRT_list(values, moduli):
+    """x with x = values[i] mod moduli[i] for each i, as Sage's: adjacent
+    pairs combined, round by round (so its messages name those pairs), the
+    result reduced; one value as it is.
+
+    EXAMPLES::
+
+        sage: CRT_list([1, 2], [3, 5]), CRT_list([2, 3, 1], [5, 7, 9]), CRT_list([7], [3])
+        (7, 262, 7)
+    """
+    values, moduli = list(values), list(moduli)
+    if len(values) != len(moduli):
+        raise ValueError("arguments to CRT_list should be lists of the same length")
+    if not values:
+        return 0
+    if len(values) == 1:
+        return values[0]
+    while len(values) > 1:
+        vs, ms = values[::2], moduli[::2]
+        for k, (v, m) in enumerate(zip(values[1::2], moduli[1::2])):
+            vs[k] = crt(vs[k], v, ms[k], m)
+            ms[k] = lcm(ms[k], m)
+        values, moduli = vs, ms
+    return values[0] % moduli[0]
+
+
+def CRT_basis(moduli):
+    """[e_1, ..., e_k] with e_i = 1 mod m_i and 0 mod the other moduli
+    (pairwise coprime).
+
+    EXAMPLES::
+
+        sage: CRT_basis([3, 5])
+        [10, 6]
+    """
+    moduli = list(moduli)
+    M = prod(moduli)
+    out = []
+    for m in moduli:
+        r = M // m
+        out.append(r * inverse_mod(r, m) % M)
+    return out
+
+
 def isqrt(n):
     """The integer square root (floor of sqrt(n)).
 
@@ -3673,7 +3793,11 @@ def isqrt(n):
         sage: isqrt(10), isqrt(10^20 + 1)
         (3, 10000000000)
     """
-    return _math.isqrt(int(n))
+    # (a rational's floor first, then the sign: isqrt(-1/2) is refused)
+    m = _math.floor(n) if isinstance(n, _Fraction) else int(n)
+    if m < 0:
+        raise ValueError("square root of negative integer not defined")
+    return _math.isqrt(m)
 
 
 def sqrt(x):
@@ -3885,6 +4009,10 @@ def continued_fraction(x, nterms=20):
         sage: continued_fraction(e)[:24], continued_fraction((1 + sqrt(5))/2)[:4]
         ([2; 1, 2, 1, 1, 4, 1, 1, 6, 1, 1, 8, 1, 1, 10, 1, 1, 12, 1, 1, 14, 1, 1, 16], [1; 1, 2])
     """
+    if isinstance(x, (list, tuple)) and len(x) == 2 and all(isinstance(t, (list, tuple)) for t in x):
+        # (preperiod, period): a periodic continued fraction, as Sage's
+        return _ContinuedFractionPeriodic([_cf_int(a, "an integer quotient") for a in x[0]],
+                                          [_cf_int(a, "an integer quotient") for a in x[1]])
     if isinstance(x, (list, tuple)):
         qs = [_cf_int(a, "an integer quotient") for a in x]
         if not qs:
@@ -3910,7 +4038,8 @@ def continued_fraction(x, nterms=20):
             out.append(a)
             f -= a
             if f == 0:
-                return _ContinuedFraction(out, x)
+                # (its value in QQ, an integer too, as Sage's)
+                return _ContinuedFraction(out, QQ(x))
             f = 1 / f
     out = []
     for _ in range(nterms):
@@ -4003,7 +4132,7 @@ def _cf_negative_convergent(n, part):
 def _cf_convergent(qs, n):
     """The n-th convergent of the partial quotients qs[0..n]."""
     h0, h1, k0, k1 = 1, qs[0], 0, 1
-    for a in qs[1:n + 1]:
+    for a in list(qs)[1:n + 1]:
         h0, h1, k0, k1 = h1, a * h1 + h0, k1, a * k1 + k0
     return _q(_Fraction(h1, k1))
 
@@ -4024,13 +4153,25 @@ class _ContinuedFraction(tuple):
 
     def __getitem__(self, i):
         if isinstance(i, slice):
-            return _ContinuedFraction(tuple.__getitem__(self, i))
+            # (the continued fraction of that convergent, in canonical form:
+            # [-1; 1, 2][:2] is [0]; an empty one is refused, as Sage's)
+            return continued_fraction(list(tuple.__getitem__(self, i)))
         i = _cf_int(i)
         if i < 0:
             raise ValueError("n (=%d) should be positive" % i)
         return tuple.__getitem__(self, i)
 
     def quotient(self, n):
+        """The n-th partial quotient; past the end +Infinity, as Sage's.
+
+        EXAMPLES::
+
+            sage: continued_fraction(7/3).quotient(1), continued_fraction(7/3).quotient(5)
+            (3, +Infinity)
+        """
+        n = _cf_int(n)
+        if n >= len(self):
+            return Infinity
         return self[n]
 
     def convergent(self, n):
@@ -4056,6 +4197,45 @@ class _ContinuedFraction(tuple):
 
     def value(self):
         return self._value if self._value is not None else self.convergent(len(self) - 1)
+
+
+class _ContinuedFractionPeriodic:
+    """A periodic continued fraction from (preperiod, period), printed as
+    Sage prints it: [1; (2)*].
+
+    EXAMPLES::
+
+        sage: c = continued_fraction(([1], [2])); c, c[:4], c[5]
+        ([1; (2)*], [1; 2, 2, 2], 2)
+    """
+
+    def __init__(self, pre, period):
+        if not period:
+            raise ValueError("the period can not be empty")
+        self._pre, self._per = list(pre), list(period)
+
+    def __repr__(self):
+        per = "(%s)*" % ", ".join(str(a) for a in self._per)
+        if not self._pre:
+            return "[%s]" % per
+        rest = [str(a) for a in self._pre[1:]] + [per]
+        return "[%s; %s]" % (self._pre[0], ", ".join(rest))
+
+    def quotient(self, n):
+        n = _cf_int(n)
+        if n < 0:
+            raise ValueError("n (=%d) should be positive" % n)
+        if n < len(self._pre):
+            return self._pre[n]
+        return self._per[(n - len(self._pre)) % len(self._per)]
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            start, stop, step = i.start or 0, i.stop, i.step or 1
+            if stop is None:
+                raise ValueError("an infinite slice of a periodic continued fraction is not available in sagebrush yet")
+            return continued_fraction([self.quotient(k) for k in range(start, stop, step)])
+        return self.quotient(i)
 
 
 class _ContinuedFractionReal:
