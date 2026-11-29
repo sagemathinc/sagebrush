@@ -152,7 +152,10 @@ def _element(x, k):
 
 
 def _match_name(names, s, exact):
-    """The position of name s: the first exact match; with exact False, else the only name s begins."""
+    """The position of name s: the first exact match; with exact False, else the only name s begins.  An empty s
+    matches nothing, not even an empty name (R 4.5.3: list(a = 1, 2)[[""]] and $"" are NULL)."""
+    if s == "":
+        return None
     for k, nm in enumerate(names):
         if nm == s:
             return k
@@ -185,9 +188,12 @@ def dollar_list(x, call):
 def unlist_(sess, call, args):
     """unlist(x, recursive = TRUE, use.names = TRUE): a list's atomic elements, at any depth, as one vector of
     their highest type, named as c() names its arguments' elements, nested tags joined by "." (R 4.5.3)."""
-    x = args[0][1]
+    # (each argument by the formal it matched: unlist(use.names = FALSE, x = l) is legal R)
+    x = next((v for name, v in args if name == "x"), NULL)
     use_names = True
-    for name, v in args[1:]:
+    for name, v in args:
+        if name == "x":
+            continue
         flag = v.data[0] if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 else None
         if name == "use.names" and flag is not None:
             use_names = flag
@@ -257,10 +263,14 @@ def _leaves(x):
 
 
 def _unlist_names(x):
-    """The names unlist gives x's leaves: each list's elements named as c() names its arguments' elements
-    (base._c_names), and a nested list's flattened names then named under its own tag, by an explicit stack."""
+    """The names unlist gives x's leaves (R 4.5.3, rill-tests/list/; fitted to the oracle).  An element with a tag
+    names its leaves as c() names its arguments' elements (base._c_names); a leaf from an untagged vector keeps
+    its own name, empty if it has none.  A nested list under tag T then names its leaves: T.name for a named one,
+    and for an empty name, T alone when it is the only free leaf under T, else T and its position.  A leaf is free
+    when no list tag lies between T and it, even when its own vector names it: list(d = list(e = 3, 4)) gives
+    d.e and d, list(d = list(c(e = 3), 4)) gives d.e and d2.  By an explicit stack."""
     from .base import _c_names
-    # each frame: (list, next element, names gathered so far for this list's elements, its tag in its parent)
+    # each frame: [list, next element, items gathered (name, free), its tag in its parent]
     stack = [[x, 0, [], None]]
     while True:
         frame = stack[-1]
@@ -276,11 +286,28 @@ def _unlist_names(x):
             if isinstance(v, RList):
                 stack.append([v, 0, [], t])
                 continue
-            acc.extend(_c_names(t, v))
+            if t is not None:
+                acc.extend((nm, False) for nm in _c_names(t, v))
+            else:
+                inner = names_of(v)
+                if inner is not None:
+                    acc.extend((nm, True) for nm in inner.data)
+                else:
+                    acc.extend(("", True) for _ in v.data)
             continue
         stack.pop()
         if not stack:
-            return acc
-        # (the nested list's flattened names, as one vector named under the tag it had in its parent)
-        flat = RVector("logical", [None] * len(acc), {"names": RVector("character", acc)} if any(acc) else None)
-        stack[-1][2].extend(_c_names(tag, flat))
+            return [nm for nm, _ in acc]
+        if tag is None:
+            stack[-1][2].extend(acc)
+            continue
+        free_leaves = sum(1 for _, free in acc if free)
+        out = []
+        for k, (nm, free) in enumerate(acc):
+            if nm:
+                out.append(("%s.%s" % (tag, nm), False))
+            elif free and free_leaves == 1:
+                out.append((tag, False))
+            else:
+                out.append(("%s%d" % (tag, k + 1), False))
+        stack[-1][2].extend(out)

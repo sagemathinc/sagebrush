@@ -11,6 +11,8 @@ import { join } from "node:path";
 // Stop never swallowed.
 const ROOT = join(__dirname, "..", "..");
 const CLI = join(__dirname, "..", "src", "cli.js");
+// (the names R exports, catalog/rill/upstream.txt)
+const R_NAMES = new Set(readFileSync(join(ROOT, "catalog", "rill", "upstream.txt"), "utf8").split("\n").filter((l) => !l.startsWith("#") && l.includes("::")).map((l) => l.slice(l.indexOf("::") + 2).trim()));
 
 function rill(src: string, cwd: string) {
   const r = spawnSync(process.execPath, [CLI, "--rill", "-c", src], { cwd, encoding: "utf8", timeout: 120000 });
@@ -58,12 +60,13 @@ test("§9: names reach only R's variables and Rill's builtins, never the host's"
   try {
     for (const name of ["__import__", "__builtins__", "__class__", "os", "sys", "open", "eval", "exec", "getattr", "_rill", "Session", "globals", "math", "_memguard"]) {
       const r = rill("`" + name + "`", dir);
-      assert.equal(r.stderr, `Error: object '${name}' not found\n`, name);
+      // (a name R itself has, such as open or eval, is reported as R's, not implemented yet: still never the host's)
+      assert.equal(r.stderr, `Error: object '${name}' not found${R_NAMES.has(name) ? " (R has it: not implemented in Sagebrush yet)" : ""}\n`, name);
       assert.equal(r.status, 1);
     }
     // (a builtin's name is no host object either: Rill refuses it as a value until closures, A1.3)
     const r = rill("x <- print", dir);
-    assert.match(r.stderr, /^Error: Rill doesn't support a function as a value yet\n$/);
+    assert.match(r.stderr, /^Error: Sagebrush's R doesn't support a function as a value yet\n$/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -120,10 +123,14 @@ test("§8.5: a vector past the allowance is refused with R's message and Sagebru
     assert.equal(big.status, 1);
     assert.match(big.stderr, /^Error: cannot allocate vector of size 74\.5 Gb\n(Not enough memory for this computation\.|This computation is larger than Sagebrush allows\.)\nA vector of 10000000000 numbers needs about /);
     // (a size past any host's limits is computed in Python integers, never an overflow or a host error)
-    const huge = rill("1:1e300", dir);
+    const huge = rill("1:4e15", dir);
     assert.equal(huge.status, 1);
     assert.match(huge.stderr, /^Error: cannot allocate vector of size \d+\.\d Gb\n/);
     assert.doesNotMatch(huge.stderr, /Traceback|OverflowError/);
+    // (2^52 elements or more is R's own error, R 4.5.3)
+    const long = rill("1:1e300", dir);
+    assert.equal(long.status, 1);
+    assert.equal(long.stderr, "Error in 1:1e+300 : result would be too long a vector\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -181,6 +188,14 @@ s.evaluate(parse("w <- c(a = z)")[0])
 s.evaluate(parse("j <- 50:1")[0])
 s.evaluate(parse("t10 <- 1:10")[0])
 s.evaluate(parse("t100 <- 1:100")[0])
+# (review: the tags in the peak, their widths, and one leaf's peak) lists to print: a 1,003-character non-syntactic tag over a short leaf, and three equal
+# leaves (built here, so their own reservations aren't the peak measured)
+TAGL = chr(96) + "t " * 501 + "t" + chr(96)
+s.evaluate(parse("lt <- list(%s = 1)" % TAGL)[0])
+s.evaluate(parse("lz <- list(z, z, z)")[0])
+s.evaluate(parse('ch <- c("b", "a")')[0])
+s.evaluate(parse("cz <- complex(real = z, imaginary = 1)")[0])
+s.evaluate(parse("e0 <- integer(0)")[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -210,6 +225,48 @@ cases = {
   "complex(50)": 50 * 128 + 50 * 64 * 2,
   "is.na(z)": 50 * 8,
   "w[x]": 50 * 64 + 50 * 32 + 50 * 136,
+  # (review) cut: the codes, the numbers as doubles, the k + 1 breaks and the k labels, all before any
+  # of them is built (a number of breaks, and breaks given)
+  "cut(z, 4)": 50 * 32 + 50 * 64 + 5 * 64 + 4 * 136,
+  "cut(z, c(0, 10, 20, 60))": 50 * 32 + 50 * 64 + 4 * 64 + 3 * 136,
+  # a list's print: the largest leaf's layout (as print(x) of it) and its longest tag, built then written with its
+  # newline; the tag $ and the quoted t t ... t is 1,006 characters, [[k]] 5; three equal leaves are one leaf's peak, not three
+  "print(lt)": 136 + 24 + 2 * (1 * (24 + 1) + 1 * len("[1] ")) + 2 * (1006 + 1),
+  "print(lz)": 50 * 136 + 24 * 50 + 2 * (50 * (24 + 1) + 50 * len("[50] ")) + 2 * (5 + 1),
+  # (#2321's review, item 8) seq, rep and the summaries, one case for each branch: the result (and its
+  # names) is the whole peak, reserved before anything is built; the summaries stream their arguments, and a
+  # trimmed mean adds its sorted copy
+  "seq(1, 50, by = 1)": 50 * 64,
+  "seq(1L, 50L, by = 1L)": 50 * 32,
+  "seq(-1e308, 1e308, by = 1e307)": 21 * 64,
+  "seq(1, 2, length.out = 50)": 50 * 64,
+  "seq(1L, 50L, length.out = 50L)": 50 * 32,
+  "seq(-1e308, 1e308, length.out = 50)": 50 * 64,
+  "seq(TRUE, TRUE, length.out = 50)": 50 * 8,
+  "seq(1L, by = 2L, length.out = 50L)": 50 * 32,
+  "seq(to = 50, length.out = 50)": 50 * 64,
+  "seq(by = 2, length.out = 50)": 50 * 64,
+  "seq_len(50)": 50 * 32,
+  "seq(x)": 50 * 32,
+  "rep(x, 2)": 100 * 32,
+  "rep(x, times = x)": 1275 * 32,
+  "rep(x, each = 2, length.out = 75)": 75 * 32,
+  "rep(w, 2)": 100 * 64 + 100 * 136,
+  "rep(e0, length.out = 50)": 50 * 32,
+  "rep_len(x, 75)": 75 * 32,
+  "rev(w)": 50 * 64 + 50 * 136,
+  "sum(x)": 64,
+  "sum(z)": 64,
+  "sum(cz)": 128,
+  "prod(z)": 64,
+  "max(x)": 32,
+  "min(z)": 64,
+  "max(ch)": 136,
+  "max(x, ch)": 136,
+  "mean(z)": 64,
+  "mean(cz)": 128,
+  "mean(z, trim = 0.1)": 50 * 64 + 64,
+  "mean(z, trim = 0.5)": 50 * 64 + 64,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -274,6 +331,66 @@ print(json.dumps({"peak": peak[0], "printed": len("".join(out))}))
     `);
     assert.ok(got.printed > 100000, `the layout pads every row (${got.printed} characters)`);
     assert.ok(got.peak >= 2 * got.printed + 100 * 136, `reserved ${got.peak} for ${got.printed} characters of output, held twice, and 100 element strings`);
+  });
+}
+
+// (review) printing a list reserves its whole peak before its first tag is written: a refusal, wherever the
+// largest leaf is (first, later, nested), leaves no partial output, and the reservation covers that leaf's layout;
+// the sizing walk counts the tags without building one (review: a 1,003-character tag was built before any reservation)
+const LONG_TAG = "`" + "t ".repeat(501) + "t`";
+for (const [where, src, leaf] of [["first leaf", "list(a = numeric(2000), 1)", "numeric(2000)"],
+                                  ["later leaf", "list(1, 2, b = numeric(2000))", "numeric(2000)"],
+                                  ["nested leaf", "list(1, c = list(2, numeric(2000)))", "numeric(2000)"],
+                                  ["long tag", `list(${LONG_TAG} = 1)`, "1"]]) {
+  test(`§8.5: a list's print reserves its peak before writing (${where})`, () => {
+    const got = py(`
+import json
+from _rill import _memguard, base, fmt, mem
+from _rill.eval import Session
+from _rill.parse import parse
+out = []
+s = Session(out.append, out.append)
+s.evaluate(parse("x <- ${src}")[0])
+s.evaluate(parse("y <- ${leaf}")[0])
+mem.SMALL_BYTES = 0
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+mem._allowance = lambda: (10 ** 9, None)
+s.evaluate(parse("print(y)")[0])
+leaf = peak[0]
+peak[0] = 0
+del out[:]
+s.evaluate(parse("print(x)")[0])
+whole, printed = peak[0], len("".join(out))
+del out[:]
+built = [0]
+def counting(f):
+    def g(*a):
+        built[0] += 1
+        return f(*a)
+    return g
+base._list_tag = counting(base._list_tag)
+fmt.deparse_symbol = counting(fmt.deparse_symbol)
+mem._allowance = lambda: (whole - 1 - mem.open_bytes(), None)
+try:
+    s.evaluate(parse("print(x)")[0])
+    short = "admitted"
+except _memguard.SagebrushMemoryError:
+    short = "refused"
+print(json.dumps({"leaf": leaf, "whole": whole, "printed": printed, "short": short, "after": len("".join(out)),
+                  "open": mem.open_bytes(), "built": built[0]}))
+`);
+    assert.ok(got.printed > 0, "the list printed");
+    assert.ok(got.whole >= got.leaf, `the list's reservation ${got.whole} covers its largest leaf's ${got.leaf}`);
+    assert.equal(got.short, "refused", "one byte short is refused");
+    assert.equal(got.after, 0, "a refusal writes nothing");
+    assert.equal(got.built, 0, "a refusal builds no tag");
+    assert.equal(got.open, 0, "nothing left reserved");
   });
 }
 
@@ -480,16 +597,28 @@ test("§8.1 (A1.1's part): no bare except, no except BaseException or Exception 
   }
 });
 
-test("--rill runs only -c in this version (hidden until A1.7), and is not in --help", () => {
+test("R mode: --r (or --rill) runs -c, a .R file, stdin and the prompt; -m and --emit are refused; --help lists it", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-flag-"));
   try {
-    for (const args of [["--rill", "x.R"], ["--rill"], ["--rill", "-i", "-c", "1"], ["--rill", "-m", "x"]]) {
-      const r = spawnSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: "utf8", input: "1\n", timeout: 60000 });
+    const run = (args: string[], input = "") => spawnSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: "utf8", input, timeout: 60000 });
+    for (const args of [["--r", "-m", "x"], ["--rill", "-m", "x"]]) {
+      const r = run(args);
       assert.equal(r.status, 2, args.join(" "));
-      assert.equal(r.stderr, "sagebrush: --rill runs only -c in this version of Sagebrush\n");
+      assert.equal(r.stderr, "sagebrush: --r runs R: -m runs a Python module\n");
     }
-    const help = spawnSync(process.execPath, [CLI, "--help"], { encoding: "utf8" });
-    assert.doesNotMatch(help.stdout + help.stderr, /rill/i);
+    const e = run(["--r", "--emit", "x.R"]);
+    assert.deepEqual([e.status, e.stderr], [2, "sagebrush: --r runs R: --emit has nothing to print (R isn't compiled to Python)\n"]);
+    // (a .R file is R's, as Rscript runs it: up to its first error, status 1)
+    writeFileSync(join(dir, "x.R"), "x <- c(1, 2)\nx * 3\nnot_a_function(1)\ncat('never')\n");
+    const f = run(["x.R"]);
+    assert.deepEqual([f.status, f.stdout, f.stderr], [1, "[1] 3 6\n", 'Error in not_a_function(1) : could not find function "not_a_function"\n']);
+    // (R on stdin, and -c)
+    assert.equal(run(["--r"], "y <- 1:3\ny + 1\n").stdout, "[1] 2 3 4\n");
+    assert.equal(run(["--r", "-c", "2 * 21"]).stdout, "[1] 42\n");
+    // (a function R has and Rill doesn't implement yet says so)
+    assert.match(run(["--r", "-c", "pbirthday(23)"]).stderr, /could not find function "pbirthday" \(R has it: not implemented in Sagebrush yet\)/);
+    const help = run(["--help"]);
+    assert.match(help.stdout, /--r +R: the program is R/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
