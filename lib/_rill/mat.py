@@ -474,7 +474,7 @@ def det(sess, call, args):
     """det(x): sign times exp of the log modulus, as R computes it (determinant(x, logarithm = TRUE))."""
     import math
     import _nplinalg
-    x = args[0][1]
+    x = dict(args)["x"]
     head = Lang(sym("determinant.matrix"), [(None, sym("x")), ("logarithm", RVector("logical", [True])), (None, sym("..."))])
     if isinstance(x, RVector) and dims(x) is not None and dims(x)[0] != dims(x)[1]:
         raise RError("'x' must be a square matrix", head)
@@ -500,11 +500,13 @@ def chol(sess, call, args):
     """chol(x): the upper triangular R with t(R) %*% R == x, from x's upper triangle; engine/nd's Cholesky."""
     import _nplinalg
     a = dict(args)
-    x = args[0][1]
+    x = a["x"]
     _no_linpack(a, call)
     if "pivot" in a:
         v = a["pivot"]
-        if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
+        # (read as a logical: a number is false when zero; NA, a string or another length is invalid)
+        if not (isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1 and
+                v.data[0] is not None and v.data[0] == v.data[0]):
             raise _method_error("invalid 'pivot' value", call)
         if v.data[0]:
             raise NotSupported("chol(pivot = TRUE)")
@@ -551,15 +553,16 @@ def chol2inv(sess, call, args):
     if size > nr:
         raise RError("'size' cannot exceed nrow(x) = %d" % nr, call)
     k = size
-    block = [x.data[j * nr + i] for j in range(k) for i in range(k)]
-    if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in block):
-        raise NotSupported("chol2inv of a matrix with NA, NaN or Inf")
-    for i in range(k):
-        if block[i * k + i] == 0:
-            raise RError("element (%d, %d) is zero, so the inverse cannot be computed" % (i + 1, i + 1), call)
-    # (the result; R's inverse, by back-substitution on the triangle, and its array: inverting R, not t(R) %*% R,
-    # keeps an ill-conditioned but nonsingular factor finite, as LAPACK's inverse from the factor does)
-    with mem.reserve(k * k, "double", (k * k, "double"), (k * k, "double")):
+    # (the result; the block's copy; R's inverse, by back-substitution on the triangle, and its array: inverting
+    # R, not t(R) %*% R, keeps an ill-conditioned but nonsingular factor finite, as LAPACK's inverse from the
+    # factor does)
+    with mem.reserve(k * k, "double", (k * k, "double"), (k * k, "double"), (k * k, "double")):
+        block = [x.data[j * nr + i] for j in range(k) for i in range(k)]
+        if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in block):
+            raise NotSupported("chol2inv of a matrix with NA, NaN or Inf")
+        for i in range(k):
+            if block[i * k + i] == 0:
+                raise RError("element (%d, %d) is zero, so the inverse cannot be computed" % (i + 1, i + 1), call)
         u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
         inv = [[0.0] * k for _ in range(k)]
         for c in range(k):
@@ -576,6 +579,22 @@ def chol2inv(sess, call, args):
 
 # ---------------------------------------------------------------- diag, outer
 
+def _names_flag(v):
+    """diag(names =) read as R's if (names) reads it where that succeeds: TRUE or FALSE, a number (nonzero is
+    true), or a string R reads as logical.  Where R's if () errors (NA, length 0 or more than 1, another string),
+    Rill refuses in words: it doesn't evaluate if () yet."""
+    if isinstance(v, RVector) and len(v.data) == 1 and v.data[0] is not None:
+        e = v.data[0]
+        if v.type in ("logical", "integer", "double") and e == e:
+            return bool(e)
+        if v.type == "character":
+            if e in ("TRUE", "true", "T", "True"):
+                return True
+            if e in ("FALSE", "false", "F", "False"):
+                return False
+    raise NotSupported("diag(names =) other than one TRUE, FALSE or number")
+
+
 def diag(sess, call, args):
     """diag(x, nrow, ncol, names): a matrix's diagonal, an identity, or a matrix with x on its diagonal."""
     a = dict(args)
@@ -588,15 +607,15 @@ def diag(sess, call, args):
             raise RError("'nrow' or 'ncol' cannot be specified when 'x' is a matrix", call)
         nr, nc = dims(x)
         m = min(nr, nc)
-        # (names from the dimnames when the row and column names agree along the diagonal, unless names = FALSE)
-        keep = a.get("names")
-        keep = not (isinstance(keep, RVector) and keep.type == "logical" and keep.data == [False])
+        # (names from the dimnames when the row and column names agree along the diagonal, unless names is false;
+        # reserved whenever both exist, so the names are compared after admission)
+        keep = _names_flag(a["names"]) if "names" in a else True
         rn, cn = dimnames(x)
-        names = None
-        if keep and rn is not None and cn is not None and list(rn.data[:m]) == list(cn.data[:m]):
-            names = RVector("character", list(rn.data[:m]))
-        with mem.reserve(m, x.type, *([(m, "character")] if names is not None else [])):
-            return RVector(x.type, [x.data[i * nr + i] for i in range(m)], {"names": names} if names is not None else None)
+        maybe = keep and rn is not None and cn is not None
+        with mem.reserve(m, x.type, *([(m, "character")] if maybe else [])):
+            named = maybe and all(rn.data[i] == cn.data[i] for i in range(m))
+            names = RVector("character", [rn.data[i] for i in range(m)]) if named else None
+            return RVector(x.type, [x.data[i * nr + i] for i in range(m)], {"names": names} if named else None)
     def extent(name):
         # (coerced as matrix() coerces its extents: R's errors and warning for NA, NaN, infinite or negative)
         return _extent(sess, a[name], name, call, "diag")

@@ -259,6 +259,7 @@ s.evaluate(parse("e0 <- integer(0)")[0])
 s.evaluate(parse("mx <- matrix(x, 5)")[0])
 s.evaluate(parse('mn <- matrix(x, 5, dimnames = list(c("a", "b", "c", "d", "e"), NULL))')[0])
 s.evaluate(parse("sp <- matrix(c(4, 1, 0, 1, 3, 1, 0, 1, 2), 3)")[0])
+s.evaluate(parse('dn <- matrix(1:9, 3, dimnames = list(c("a", "b", "c"), c("a", "b", "c")))')[0])
 s.evaluate(parse("lx <- x > 25")[0])
 s.evaluate(parse("xa <- x")[0])
 s.evaluate(parse("xb <- x")[0])
@@ -358,13 +359,15 @@ cases = {
   # (row names: each up to ten times its one character, so the label width is 10)
   "print(mn)": 65 * 136 + 50 * 24 + 41 + 5 * 10 + 2 * (6 * (10 * 10 + 10 * 25 + 10)),
   # solve, det, chol, chol2inv and diag on a 3 x 3 matrix: the result and every array copy (solve: a, its inverse
-  # and b's array; det: a and the factorization's copy; chol: three n x n working copies; chol2inv: R's inverse
-  # and its array)
+  # and b's array; det: a and the factorization's copy; chol: three n x n working copies; chol2inv: the block,
+  # R's inverse and its array)
   "solve(sp)": 9 * 64 * 4,
   "det(sp)": 64 + 9 * 64 * 2,
   "chol(sp)": 9 * 64 * 4,
-  "chol2inv(sp)": 9 * 64 * 3,
+  "chol2inv(sp)": 9 * 64 * 4,
   "diag(sp)": 3 * 64,
+  # (a named diagonal: the values and their names, reserved before the names are compared)
+  "diag(dn)": 3 * 32 + 3 * 136,
   "diag(3)": 9 * 64,
   "diag(x)": 2500 * 32,
   # the vector operations and replacement, one case for each branch: the result and its names, and the copies

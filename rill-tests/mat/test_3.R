@@ -137,3 +137,13 @@ outer(c("a", "b"), 1:2, "+")
 #-- mat3-53
 c(-0, 1e20)
 solve(matrix(c(1, 2, 0, 0, 1, 0, 0, 0, 2^-46), 3))
+#-- mat3-54
+det(foo = diag(c(1, 1)), x = diag(c(2, 3)))
+chol(foo = diag(9), x = matrix(c(4, 2, 2, 3), 2))
+#-- mat3-55
+m <- matrix(1:4, 2, dimnames = list(c("a", "b"), c("a", "b")))
+diag(m, names = 0)
+diag(m, names = 2)
+diag(m, names = "T")
+#-- mat3-56
+chol(diag(2), pivot = 0)
