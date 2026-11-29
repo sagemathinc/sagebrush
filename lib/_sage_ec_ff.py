@@ -318,6 +318,8 @@ def _exact_integer(x):
     if callable(num) and callable(den):
         return int(num()) if int(den()) == 1 else None
     if isinstance(x, (Fraction, float)):
+        if isinstance(x, float) and (x != x or x in (float("inf"), float("-inf"))):
+            return None
         q = Fraction(x)
         return int(q) if q.denominator == 1 else None
     if callable(getattr(x, "is_integer", None)):
@@ -815,9 +817,18 @@ class EllipticCurve_finite_field:
         if n == 1:
             return self.order()
         p, t = self._p, int(self.trace_of_frobenius())
-        out, s0, s1 = [], 2, t
+        # (the n counts have about k bits(p) bits each, n^2/2 bits(p) in all:
+        # admitted before the loop against a quarter of the memory figure)
+        need = (n * (n + 1) // 2 * p.bit_length() + 7) // 8 + 40 * n
+        import _capacity
+        limit = _capacity.heap_figure() // 4
+        if need > limit:
+            import _memguard
+            raise _memguard.memory_guard("The point counts over GF(%d^k) for k up to %d" % (p, n), need, limit, "one list")
+        out, s0, s1, pk = [], 2, t, 1
         for k in range(1, n + 1):
-            out.append(sa.Integer(p ** k + 1 - s1))
+            pk *= p
+            out.append(sa.Integer(pk + 1 - s1))
             s0, s1 = s1, t * s1 - p * s0
         return out
 
