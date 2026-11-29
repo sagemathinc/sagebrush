@@ -44,6 +44,7 @@
   "rill-tests/vec/test_4.R",
   "rill-tests/vec/test_5.R",
   "rill-tests/vec/test_6.R",
-  "rill-tests/mat/test_2.R"
+  "rill-tests/mat/test_2.R",
+  "rill-tests/mat/test_3.R"
  ]
 }

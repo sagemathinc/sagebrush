@@ -90,7 +90,8 @@ def format_real1(x, layout):
         if r.startswith("-") and float(r) == 0:
             r = r[1:]
         return r
-    return "%.*e" % (d, x)
+    # (a zero is printed without a sign, negative zero too: R prints 0e+00)
+    return "%.*e" % (d, 0.0 if x == 0 else x)
 
 
 def format_real(vals, digits=None, scipen=None):

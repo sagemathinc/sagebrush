@@ -975,6 +975,12 @@ crossprod_ = _from_mat("crossprod")
 tcrossprod_ = _from_mat("tcrossprod")
 cbind_ = _from_mat("cbind")
 rbind_ = _from_mat("rbind")
+solve_ = _from_mat("solve")
+det_ = _from_mat("det")
+chol_ = _from_mat("chol")
+chol2inv_ = _from_mat("chol2inv")
+diag_ = _from_mat("diag")
+outer_ = _from_mat("outer")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -1058,6 +1064,12 @@ FORMALS = {
     "tcrossprod": Closure("x", "y", required=("x",)),
     "cbind": Closure(DOTS, "deparse.level"),
     "rbind": Closure(DOTS, "deparse.level"),
+    "solve": Closure("a", "b", DOTS, required=("a",)),
+    "det": Closure("x", DOTS, required=("x",)),
+    "chol": Closure("x", DOTS, required=("x",)),
+    "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
+    "diag": Closure("x", "nrow", "ncol", "names"),
+    "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
@@ -1115,6 +1127,12 @@ BUILTINS["crossprod"] = crossprod_
 BUILTINS["tcrossprod"] = tcrossprod_
 BUILTINS["cbind"] = cbind_
 BUILTINS["rbind"] = rbind_
+BUILTINS["solve"] = solve_
+BUILTINS["det"] = det_
+BUILTINS["chol"] = chol_
+BUILTINS["chol2inv"] = chol2inv_
+BUILTINS["diag"] = diag_
+BUILTINS["outer"] = outer_
 # A3: factors (factors.py)
 BUILTINS["factor"] = factor
 BUILTINS["ordered"] = ordered
@@ -1193,7 +1211,9 @@ BUILTINS["order"] = order
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
 METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default"), "diff": ("diff", "diff.default"),
-           "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default")}
+           "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
+           "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
+           "chol": ("chol", "chol.default")}
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
 VALUES["letters"] = letters
