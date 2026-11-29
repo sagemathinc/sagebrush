@@ -16,6 +16,7 @@
 //! |sigma_-(w)| = sqrt D (t = 1, D = d > 1: (1 + sqrt d)/2 + (sqrt d - 1)/2)
 //! or 2 sqrt d = sqrt D (t = 0, D = 4d).
 
+use crate::fpoly::{shift_range, shift_sequence};
 use crate::fpoly::{bitlen, coefficient_bits, pairs_needed};
 use crate::rqf::{QElt, QuadField};
 use num_integer::{Integer, Roots};
@@ -290,9 +291,20 @@ pub fn factor_squarefree(fld: &QuadField, f: &[QElt], root_bound: &BigInt) -> Re
         return Ok(vec![f]);
     }
     let wb = w_bound(fld);
-    for t in 0..40i64 {
-        sagebrush_interrupt::check();
-        let k = if t % 2 == 1 { (t + 1) / 2 } else { -(t / 2) };
+    // The shifts k = 0, 1, -1, 2, ... with no fixed window (a fixed 40 refused
+    // x prod_{a=5..10} (x^2 - 5 a^2), whose first good shift is 21: EN08-p2
+    // F2).  For f squarefree of degree n the norm of f(x - k w) has a repeated
+    // root only when k (w - w') = r' - s for roots s of f and r' of its
+    // conjugate (w != w'): at most n^2 values of k.  So one of the first
+    // n^2 + 1 shifts works, and if none does f is not squarefree.
+    let shifts = shift_range(f.len() - 1)?;
+    for k in shift_sequence(shifts) {
+        {
+            // (a shift is a norm and a modular gcd: each one asks a
+            // WebAssembly host for Stop, in a phase the tests count)
+            let _p = sagebrush_interrupt::enter("hmf shift");
+            sagebrush_interrupt::check_coarse();
+        }
         // f_k(x) = f(x - k w)
         let fk = shift(fld, &f, &QElt::new(0, -k));
         let n = norm(fld, &fk)?;
@@ -323,7 +335,7 @@ pub fn factor_squarefree(fld: &QuadField, f: &[QElt], root_bound: &BigInt) -> Re
         out.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
         return Ok(out);
     }
-    Err("no shift with a squarefree norm found".into())
+    Err(format!("the polynomial is not squarefree over F: none of the first {} shifts (degree^2 + 1) has a squarefree norm", shifts))
 }
 
 /// A bound for the absolute value of x under both real embeddings, as an
@@ -398,6 +410,29 @@ mod tests {
         // x^2 - 2 splits over Q(sqrt 2)
         let f = QuadField::new(2).unwrap();
         assert_eq!(factor_squarefree(&f, &[q(-2, 0), q(0, 0), q(1, 0)], &BigInt::from(3)).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn en08_p2_f2_shifts_beyond_forty() {
+        // x prod_{a=5..10} (x^2 - 5 a^2) over Q(sqrt 5): every shift k with
+        // |k| <= 20 has a non-squarefree norm, 21 is the first that works
+        // (Codex audit EN08-p2 F2); Sage 10.10: 13 linear factors
+        let c: [i64; 14] = [0, 357210000000000, 0, -9012881250000, 0, 90237235000, 0, -460068125, 0, 1263075, 0, -1775, 0, 1];
+        let fld = QuadField::new(5).unwrap();
+        let f: Vec<QElt> = c.iter().map(|&x| q(x, 0)).collect();
+        let got = factor_squarefree(&fld, &f, &BigInt::from(23)).unwrap();
+        assert_eq!(got.len(), 13);
+        assert!(got.iter().all(|g| g.len() == 2), "{:?}", got);
+        let mut prod = vec![q(1, 0)];
+        for g in &got {
+            prod = mul(&fld, &prod, g);
+        }
+        assert_eq!(prod, f);
+        // a non-squarefree f is refused once deg^2 + 1 shifts are tried:
+        // (x - 1)^2 (x + 1)
+        let g = vec![q(1, 0), q(-1, 0), q(-1, 0), q(1, 0)];
+        let e = factor_squarefree(&fld, &g, &BigInt::from(3)).unwrap_err();
+        assert!(e.contains("not squarefree") && e.contains("10 shifts"), "{}", e);
     }
 
     #[test]
