@@ -1130,14 +1130,15 @@ def _period_seeds(a):
         r = _real_roots_fixed((4, b2, 2 * b4, b6), K)
         if min(r[0] - r[1], r[1] - r[2]).bit_length() > K // 2 + 4 or K >= 4096:
             return [[str(E), K] for E in r]
-        K *= 2
+        K = min(2 * K, 4096)
 
 
-def real_period_ball(a, prec=128):
+def real_period_ball(a, prec=128, seeds=None):
     """(lo, hi): exact Fractions enclosing Omega_E of the model a (the
-    engine's AGM on balls; as real_period)."""
+    engine's AGM on balls; as real_period); seeds, when given, are
+    _period_seeds(a), made once for several precisions."""
     from _sagebrush_lib._engine import call
-    h = call("ec_real_period", a=[str(int(c)) for c in a], roots=_period_seeds(a), prec=int(prec))
+    h = call("ec_real_period", a=[str(int(c)) for c in a], roots=seeds if seeds is not None else _period_seeds(a), prec=int(prec))
     return _dyadic(int(h["lo"][0]), int(h["lo"][1])), _dyadic(int(h["hi"][0]), int(h["hi"][1]))
 
 
@@ -1155,9 +1156,10 @@ def real_period_rounded(a, prec, scale=1):
     wp = min(prec + 32, top)
     if wp <= prec:
         raise NotImplementedError("the real period at %d bits is not available in Sagebrush yet (the engine's balls take at most %d)" % (prec, top))
+    seeds = _period_seeds(a)
     while True:
         try:
-            lo, hi = real_period_ball(a, wp)
+            lo, hi = real_period_ball(a, wp, seeds)
             lo, hi = F(QQ(lo * scale)), F(QQ(hi * scale))
             if lo == hi:
                 return lo
