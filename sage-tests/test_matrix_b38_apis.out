@@ -1,0 +1,886 @@
+-- F3 image / row_space / column_space
+image Integer Ring (0, 0) basis_matrix | (0, 0) [] | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring
+image Integer Ring (0, 0) repr | Free module of degree 0 and rank 0 over Integer Ring\nEchelon basis matrix:\n[]
+image Integer Ring (0, 0) dimension rank degree | (0, 0, 0)
+image Integer Ring (0, 0) base_ring | Integer Ring
+row_space Integer Ring (0, 0) == image | True
+column_space Integer Ring (0, 0) basis_matrix | (0, 0) [] | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring
+image Integer Ring (0, 3) basis_matrix | (0, 3) [] | Full MatrixSpace of 0 by 3 dense matrices over Integer Ring
+image Integer Ring (0, 3) repr | Free module of degree 3 and rank 0 over Integer Ring\nEchelon basis matrix:\n[]
+image Integer Ring (0, 3) dimension rank degree | (0, 0, 3)
+image Integer Ring (0, 3) base_ring | Integer Ring
+row_space Integer Ring (0, 3) == image | True
+column_space Integer Ring (0, 3) basis_matrix | (0, 0) [] | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring
+image Integer Ring (3, 0) basis_matrix | (0, 0) [] | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring
+image Integer Ring (3, 0) repr | Free module of degree 0 and rank 0 over Integer Ring\nEchelon basis matrix:\n[]
+image Integer Ring (3, 0) dimension rank degree | (0, 0, 0)
+image Integer Ring (3, 0) base_ring | Integer Ring
+row_space Integer Ring (3, 0) == image | True
+column_space Integer Ring (3, 0) basis_matrix | (0, 3) [] | Full MatrixSpace of 0 by 3 dense matrices over Integer Ring
+image Integer Ring [[5]] basis_matrix | (1, 1) [5] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+image Integer Ring [[5]] repr | Free module of degree 1 and rank 1 over Integer Ring\nEchelon basis matrix:\n[5]
+image Integer Ring [[5]] dimension rank degree | (1, 1, 1)
+image Integer Ring [[5]] base_ring | Integer Ring
+row_space Integer Ring [[5]] == image | True
+column_space Integer Ring [[5]] basis_matrix | (1, 1) [5] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+image Integer Ring [[0]] basis_matrix | (0, 1) [] | Full MatrixSpace of 0 by 1 dense matrices over Integer Ring
+image Integer Ring [[0]] repr | Free module of degree 1 and rank 0 over Integer Ring\nEchelon basis matrix:\n[]
+image Integer Ring [[0]] dimension rank degree | (0, 0, 1)
+image Integer Ring [[0]] base_ring | Integer Ring
+row_space Integer Ring [[0]] == image | True
+column_space Integer Ring [[0]] basis_matrix | (0, 1) [] | Full MatrixSpace of 0 by 1 dense matrices over Integer Ring
+image Integer Ring [[1, 2], [0, 0]] basis_matrix | (1, 2) [1, 2] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+image Integer Ring [[1, 2], [0, 0]] repr | Free module of degree 2 and rank 1 over Integer Ring\nEchelon basis matrix:\n[1 2]
+image Integer Ring [[1, 2], [0, 0]] dimension rank degree | (1, 1, 2)
+image Integer Ring [[1, 2], [0, 0]] base_ring | Integer Ring
+row_space Integer Ring [[1, 2], [0, 0]] == image | True
+column_space Integer Ring [[1, 2], [0, 0]] basis_matrix | (1, 2) [1, 0] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+image Integer Ring [[2, 4], [6, 8]] basis_matrix | (2, 2) [2, 0, 0, 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+image Integer Ring [[2, 4], [6, 8]] repr | Free module of degree 2 and rank 2 over Integer Ring\nEchelon basis matrix:\n[2 0]\n[0 4]
+image Integer Ring [[2, 4], [6, 8]] dimension rank degree | (2, 2, 2)
+image Integer Ring [[2, 4], [6, 8]] base_ring | Integer Ring
+row_space Integer Ring [[2, 4], [6, 8]] == image | True
+column_space Integer Ring [[2, 4], [6, 8]] basis_matrix | (2, 2) [2, 2, 0, 4] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+image Integer Ring [[0, 0], [0, 0]] basis_matrix | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Integer Ring
+image Integer Ring [[0, 0], [0, 0]] repr | Free module of degree 2 and rank 0 over Integer Ring\nEchelon basis matrix:\n[]
+image Integer Ring [[0, 0], [0, 0]] dimension rank degree | (0, 0, 2)
+image Integer Ring [[0, 0], [0, 0]] base_ring | Integer Ring
+row_space Integer Ring [[0, 0], [0, 0]] == image | True
+column_space Integer Ring [[0, 0], [0, 0]] basis_matrix | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Integer Ring
+image Integer Ring [[1, 2], [2, 4]] basis_matrix | (1, 2) [1, 2] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+image Integer Ring [[1, 2], [2, 4]] repr | Free module of degree 2 and rank 1 over Integer Ring\nEchelon basis matrix:\n[1 2]
+image Integer Ring [[1, 2], [2, 4]] dimension rank degree | (1, 1, 2)
+image Integer Ring [[1, 2], [2, 4]] base_ring | Integer Ring
+row_space Integer Ring [[1, 2], [2, 4]] == image | True
+column_space Integer Ring [[1, 2], [2, 4]] basis_matrix | (1, 2) [1, 2] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+image Integer Ring [[-2, 3], [4, -6]] basis_matrix | (1, 2) [2, -3] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+image Integer Ring [[-2, 3], [4, -6]] repr | Free module of degree 2 and rank 1 over Integer Ring\nEchelon basis matrix:\n[ 2 -3]
+image Integer Ring [[-2, 3], [4, -6]] dimension rank degree | (1, 1, 2)
+image Integer Ring [[-2, 3], [4, -6]] base_ring | Integer Ring
+row_space Integer Ring [[-2, 3], [4, -6]] == image | True
+column_space Integer Ring [[-2, 3], [4, -6]] basis_matrix | (1, 2) [1, -2] | Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+image Integer Ring [[2, 4, 6], [3, 5, 7]] basis_matrix | (2, 3) [1, 1, 1, 0, 2, 4] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+image Integer Ring [[2, 4, 6], [3, 5, 7]] repr | Free module of degree 3 and rank 2 over Integer Ring\nEchelon basis matrix:\n[1 1 1]\n[0 2 4]
+image Integer Ring [[2, 4, 6], [3, 5, 7]] dimension rank degree | (2, 2, 3)
+image Integer Ring [[2, 4, 6], [3, 5, 7]] base_ring | Integer Ring
+row_space Integer Ring [[2, 4, 6], [3, 5, 7]] == image | True
+column_space Integer Ring [[2, 4, 6], [3, 5, 7]] basis_matrix | (2, 2) [2, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+image Integer Ring [[1, 2], [3, 4], [5, 6]] basis_matrix | (2, 2) [1, 0, 0, 2] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+image Integer Ring [[1, 2], [3, 4], [5, 6]] repr | Free module of degree 2 and rank 2 over Integer Ring\nEchelon basis matrix:\n[1 0]\n[0 2]
+image Integer Ring [[1, 2], [3, 4], [5, 6]] dimension rank degree | (2, 2, 2)
+image Integer Ring [[1, 2], [3, 4], [5, 6]] base_ring | Integer Ring
+row_space Integer Ring [[1, 2], [3, 4], [5, 6]] == image | True
+column_space Integer Ring [[1, 2], [3, 4], [5, 6]] basis_matrix | (2, 3) [1, 1, 1, 0, 2, 4] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+image Integer Ring [[0, 0, 4], [0, 6, 2]] basis_matrix | (2, 3) [0, 6, 2, 0, 0, 4] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+image Integer Ring [[0, 0, 4], [0, 6, 2]] repr | Free module of degree 3 and rank 2 over Integer Ring\nEchelon basis matrix:\n[0 6 2]\n[0 0 4]
+image Integer Ring [[0, 0, 4], [0, 6, 2]] dimension rank degree | (2, 2, 3)
+image Integer Ring [[0, 0, 4], [0, 6, 2]] base_ring | Integer Ring
+row_space Integer Ring [[0, 0, 4], [0, 6, 2]] == image | True
+column_space Integer Ring [[0, 0, 4], [0, 6, 2]] basis_matrix | (2, 2) [4, 2, 0, 6] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+image Integer Ring [[1, 2, 3], [4, 5, 6], [7, 8, 9]] basis_matrix | (2, 3) [1, 2, 3, 0, 3, 6] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+image Integer Ring [[1, 2, 3], [4, 5, 6], [7, 8, 9]] repr | Free module of degree 3 and rank 2 over Integer Ring\nEchelon basis matrix:\n[1 2 3]\n[0 3 6]
+image Integer Ring [[1, 2, 3], [4, 5, 6], [7, 8, 9]] dimension rank degree | (2, 2, 3)
+image Integer Ring [[1, 2, 3], [4, 5, 6], [7, 8, 9]] base_ring | Integer Ring
+row_space Integer Ring [[1, 2, 3], [4, 5, 6], [7, 8, 9]] == image | True
+column_space Integer Ring [[1, 2, 3], [4, 5, 6], [7, 8, 9]] basis_matrix | (2, 3) [1, 1, 1, 0, 3, 6] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+image Integer Ring [[4, 6, 8], [6, 9, 12], [2, 3, 4]] basis_matrix | (1, 3) [2, 3, 4] | Full MatrixSpace of 1 by 3 dense matrices over Integer Ring
+image Integer Ring [[4, 6, 8], [6, 9, 12], [2, 3, 4]] repr | Free module of degree 3 and rank 1 over Integer Ring\nEchelon basis matrix:\n[2 3 4]
+image Integer Ring [[4, 6, 8], [6, 9, 12], [2, 3, 4]] dimension rank degree | (1, 1, 3)
+image Integer Ring [[4, 6, 8], [6, 9, 12], [2, 3, 4]] base_ring | Integer Ring
+row_space Integer Ring [[4, 6, 8], [6, 9, 12], [2, 3, 4]] == image | True
+column_space Integer Ring [[4, 6, 8], [6, 9, 12], [2, 3, 4]] basis_matrix | (1, 3) [2, 3, 1] | Full MatrixSpace of 1 by 3 dense matrices over Integer Ring
+image Integer Ring [[3], [5], [7]] basis_matrix | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+image Integer Ring [[3], [5], [7]] repr | Free module of degree 1 and rank 1 over Integer Ring\nEchelon basis matrix:\n[1]
+image Integer Ring [[3], [5], [7]] dimension rank degree | (1, 1, 1)
+image Integer Ring [[3], [5], [7]] base_ring | Integer Ring
+row_space Integer Ring [[3], [5], [7]] == image | True
+column_space Integer Ring [[3], [5], [7]] basis_matrix | (1, 3) [3, 5, 7] | Full MatrixSpace of 1 by 3 dense matrices over Integer Ring
+image Integer Ring [[3, 5, 7]] basis_matrix | (1, 3) [3, 5, 7] | Full MatrixSpace of 1 by 3 dense matrices over Integer Ring
+image Integer Ring [[3, 5, 7]] repr | Free module of degree 3 and rank 1 over Integer Ring\nEchelon basis matrix:\n[3 5 7]
+image Integer Ring [[3, 5, 7]] dimension rank degree | (1, 1, 3)
+image Integer Ring [[3, 5, 7]] base_ring | Integer Ring
+row_space Integer Ring [[3, 5, 7]] == image | True
+column_space Integer Ring [[3, 5, 7]] basis_matrix | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+image Integer Ring [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] basis_matrix | (4, 4) [2, 1, 0, 0, 0, 2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 3] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+image Integer Ring [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] repr | Free module of degree 4 and rank 4 over Integer Ring\nEchelon basis matrix:\n[2 1 0 0]\n[0 2 0 0]\n[0 0 3 0]\n[0 0 0 3]
+image Integer Ring [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] dimension rank degree | (4, 4, 4)
+image Integer Ring [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] base_ring | Integer Ring
+row_space Integer Ring [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] == image | True
+column_space Integer Ring [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] basis_matrix | (4, 4) [1, 2, 0, 0, 0, 4, 0, 0, 0, 0, 3, 0, 0, 0, 0, 3] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+image Integer Ring [[1, 2, 3, 4], [2, 4, 6, 8], [0, 1, 0, 1]] basis_matrix | (2, 4) [1, 0, 3, 2, 0, 1, 0, 1] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+image Integer Ring [[1, 2, 3, 4], [2, 4, 6, 8], [0, 1, 0, 1]] repr | Free module of degree 4 and rank 2 over Integer Ring\nEchelon basis matrix:\n[1 0 3 2]\n[0 1 0 1]
+image Integer Ring [[1, 2, 3, 4], [2, 4, 6, 8], [0, 1, 0, 1]] dimension rank degree | (2, 2, 4)
+image Integer Ring [[1, 2, 3, 4], [2, 4, 6, 8], [0, 1, 0, 1]] base_ring | Integer Ring
+row_space Integer Ring [[1, 2, 3, 4], [2, 4, 6, 8], [0, 1, 0, 1]] == image | True
+column_space Integer Ring [[1, 2, 3, 4], [2, 4, 6, 8], [0, 1, 0, 1]] basis_matrix | (2, 3) [1, 2, 0, 0, 0, 1] | Full MatrixSpace of 2 by 3 dense matrices over Integer Ring
+image Integer Ring [[5, 1], [0, 2]] basis_matrix | (2, 2) [5, 1, 0, 2] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+image Integer Ring [[5, 1], [0, 2]] repr | Free module of degree 2 and rank 2 over Integer Ring\nEchelon basis matrix:\n[5 1]\n[0 2]
+image Integer Ring [[5, 1], [0, 2]] dimension rank degree | (2, 2, 2)
+image Integer Ring [[5, 1], [0, 2]] base_ring | Integer Ring
+row_space Integer Ring [[5, 1], [0, 2]] == image | True
+column_space Integer Ring [[5, 1], [0, 2]] basis_matrix | (2, 2) [1, 2, 0, 10] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+image Integer Ring [[-5, 4, 3], [3, 0, 1], [2, -2, 0]] basis_matrix | (3, 3) [1, 0, 7, 0, 2, 4, 0, 0, 10] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+image Integer Ring [[-5, 4, 3], [3, 0, 1], [2, -2, 0]] repr | Free module of degree 3 and rank 3 over Integer Ring\nEchelon basis matrix:\n[ 1  0  7]\n[ 0  2  4]\n[ 0  0 10]
+image Integer Ring [[-5, 4, 3], [3, 0, 1], [2, -2, 0]] dimension rank degree | (3, 3, 3)
+image Integer Ring [[-5, 4, 3], [3, 0, 1], [2, -2, 0]] base_ring | Integer Ring
+row_space Integer Ring [[-5, 4, 3], [3, 0, 1], [2, -2, 0]] == image | True
+column_space Integer Ring [[-5, 4, 3], [3, 0, 1], [2, -2, 0]] basis_matrix | (3, 3) [1, 1, 6, 0, 2, 8, 0, 0, 10] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+image Integer Ring [[5, -1, 1, 5], [3, 3, -1, -5], [0, -1, 3, -3], [-3, 0, -3, 3]] basis_matrix | (4, 4) [1, 0, 0, 18, 0, 1, 0, 18, 0, 0, 1, 5, 0, 0, 0, 36] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+image Integer Ring [[5, -1, 1, 5], [3, 3, -1, -5], [0, -1, 3, -3], [-3, 0, -3, 3]] repr | Free module of degree 4 and rank 4 over Integer Ring\nEchelon basis matrix:\n[ 1  0  0 18]\n[ 0  1  0 18]\n[ 0  0  1  5]\n[ 0  0  0 36]
+image Integer Ring [[5, -1, 1, 5], [3, 3, -1, -5], [0, -1, 3, -3], [-3, 0, -3, 3]] dimension rank degree | (4, 4, 4)
+image Integer Ring [[5, -1, 1, 5], [3, 3, -1, -5], [0, -1, 3, -3], [-3, 0, -3, 3]] base_ring | Integer Ring
+row_space Integer Ring [[5, -1, 1, 5], [3, 3, -1, -5], [0, -1, 3, -3], [-3, 0, -3, 3]] == image | True
+column_space Integer Ring [[5, -1, 1, 5], [3, 3, -1, -5], [0, -1, 3, -3], [-3, 0, -3, 3]] basis_matrix | (4, 4) [1, 1, 0, 0, 0, 2, 0, 3, 0, 0, 1, 6, 0, 0, 0, 18] | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+image Integer Ring [[5, -5, 5, 0], [4, 4, 0, 5]] basis_matrix | (2, 4) [1, 31, -15, 20, 0, 40, -20, 25] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+image Integer Ring [[5, -5, 5, 0], [4, 4, 0, 5]] repr | Free module of degree 4 and rank 2 over Integer Ring\nEchelon basis matrix:\n[  1  31 -15  20]\n[  0  40 -20  25]
+image Integer Ring [[5, -5, 5, 0], [4, 4, 0, 5]] dimension rank degree | (2, 2, 4)
+image Integer Ring [[5, -5, 5, 0], [4, 4, 0, 5]] base_ring | Integer Ring
+row_space Integer Ring [[5, -5, 5, 0], [4, 4, 0, 5]] == image | True
+column_space Integer Ring [[5, -5, 5, 0], [4, 4, 0, 5]] basis_matrix | (2, 2) [5, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+image Integer Ring [[0, -1], [-4, -4], [-2, -5], [-1, 5]] basis_matrix | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+image Integer Ring [[0, -1], [-4, -4], [-2, -5], [-1, 5]] repr | Free module of degree 2 and rank 2 over Integer Ring\nEchelon basis matrix:\n[1 0]\n[0 1]
+image Integer Ring [[0, -1], [-4, -4], [-2, -5], [-1, 5]] dimension rank degree | (2, 2, 2)
+image Integer Ring [[0, -1], [-4, -4], [-2, -5], [-1, 5]] base_ring | Integer Ring
+row_space Integer Ring [[0, -1], [-4, -4], [-2, -5], [-1, 5]] == image | True
+column_space Integer Ring [[0, -1], [-4, -4], [-2, -5], [-1, 5]] basis_matrix | (2, 4) [1, 0, 3, -6, 0, 4, 2, 1] | Full MatrixSpace of 2 by 4 dense matrices over Integer Ring
+image Integer Ring [[3, -4, 4, 2], [-4, -1, 1, -4], [1, -3, -5, -5]] basis_matrix | (3, 4) [1, 0, 128, 86, 0, 1, 95, 64, 0, 0, 152, 101] | Full MatrixSpace of 3 by 4 dense matrices over Integer Ring
+image Integer Ring [[3, -4, 4, 2], [-4, -1, 1, -4], [1, -3, -5, -5]] repr | Free module of degree 4 and rank 3 over Integer Ring\nEchelon basis matrix:\n[  1   0 128  86]\n[  0   1  95  64]\n[  0   0 152 101]
+image Integer Ring [[3, -4, 4, 2], [-4, -1, 1, -4], [1, -3, -5, -5]] dimension rank degree | (3, 3, 4)
+image Integer Ring [[3, -4, 4, 2], [-4, -1, 1, -4], [1, -3, -5, -5]] base_ring | Integer Ring
+row_space Integer Ring [[3, -4, 4, 2], [-4, -1, 1, -4], [1, -3, -5, -5]] == image | True
+column_space Integer Ring [[3, -4, 4, 2], [-4, -1, 1, -4], [1, -3, -5, -5]] basis_matrix | (3, 3) [1, 0, 0, 0, 1, 0, 0, 0, 1] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+image Integer Ring [[-1, 4, -4], [4, -1, 1], [4, -5, 5], [0, -1, 5]] basis_matrix | (3, 3) [1, 0, 0, 0, 1, 3, 0, 0, 4] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+image Integer Ring [[-1, 4, -4], [4, -1, 1], [4, -5, 5], [0, -1, 5]] repr | Free module of degree 3 and rank 3 over Integer Ring\nEchelon basis matrix:\n[1 0 0]\n[0 1 3]\n[0 0 4]
+image Integer Ring [[-1, 4, -4], [4, -1, 1], [4, -5, 5], [0, -1, 5]] dimension rank degree | (3, 3, 3)
+image Integer Ring [[-1, 4, -4], [4, -1, 1], [4, -5, 5], [0, -1, 5]] base_ring | Integer Ring
+row_space Integer Ring [[-1, 4, -4], [4, -1, 1], [4, -5, 5], [0, -1, 5]] == image | True
+column_space Integer Ring [[-1, 4, -4], [4, -1, 1], [4, -5, 5], [0, -1, 5]] basis_matrix | (3, 4) [1, 11, 7, 3, 0, 15, 11, 3, 0, 0, 0, 4] | Full MatrixSpace of 3 by 4 dense matrices over Integer Ring
+image Rational Field (0, 0) basis_matrix | (0, 0) [] | Full MatrixSpace of 0 by 0 dense matrices over Rational Field
+image Rational Field (0, 0) repr | Vector space of degree 0 and dimension 0 over Rational Field\nBasis matrix:\n[]
+image Rational Field (0, 0) dimension rank degree | (0, 0, 0)
+image Rational Field (0, 0) base_ring | Rational Field
+row_space Rational Field (0, 0) == image | True
+column_space Rational Field (0, 0) basis_matrix | (0, 0) [] | Full MatrixSpace of 0 by 0 dense matrices over Rational Field
+image Rational Field (0, 3) basis_matrix | (0, 3) [] | Full MatrixSpace of 0 by 3 dense matrices over Rational Field
+image Rational Field (0, 3) repr | Vector space of degree 3 and dimension 0 over Rational Field\nBasis matrix:\n[]
+image Rational Field (0, 3) dimension rank degree | (0, 0, 3)
+image Rational Field (0, 3) base_ring | Rational Field
+row_space Rational Field (0, 3) == image | True
+column_space Rational Field (0, 3) basis_matrix | (0, 0) [] | Full MatrixSpace of 0 by 0 dense matrices over Rational Field
+image Rational Field (3, 0) basis_matrix | (0, 0) [] | Full MatrixSpace of 0 by 0 dense matrices over Rational Field
+image Rational Field (3, 0) repr | Vector space of degree 0 and dimension 0 over Rational Field\nBasis matrix:\n[]
+image Rational Field (3, 0) dimension rank degree | (0, 0, 0)
+image Rational Field (3, 0) base_ring | Rational Field
+row_space Rational Field (3, 0) == image | True
+column_space Rational Field (3, 0) basis_matrix | (0, 3) [] | Full MatrixSpace of 0 by 3 dense matrices over Rational Field
+image Rational Field [[5]] basis_matrix | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+image Rational Field [[5]] repr | Vector space of degree 1 and dimension 1 over Rational Field\nBasis matrix:\n[1]
+image Rational Field [[5]] dimension rank degree | (1, 1, 1)
+image Rational Field [[5]] base_ring | Rational Field
+row_space Rational Field [[5]] == image | True
+column_space Rational Field [[5]] basis_matrix | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+image Rational Field [[0]] basis_matrix | (0, 1) [] | Full MatrixSpace of 0 by 1 dense matrices over Rational Field
+image Rational Field [[0]] repr | Vector space of degree 1 and dimension 0 over Rational Field\nBasis matrix:\n[]
+image Rational Field [[0]] dimension rank degree | (0, 0, 1)
+image Rational Field [[0]] base_ring | Rational Field
+row_space Rational Field [[0]] == image | True
+column_space Rational Field [[0]] basis_matrix | (0, 1) [] | Full MatrixSpace of 0 by 1 dense matrices over Rational Field
+image Rational Field [[1, 2], [0, 0]] basis_matrix | (1, 2) [1, 2] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+image Rational Field [[1, 2], [0, 0]] repr | Vector space of degree 2 and dimension 1 over Rational Field\nBasis matrix:\n[1 2]
+image Rational Field [[1, 2], [0, 0]] dimension rank degree | (1, 1, 2)
+image Rational Field [[1, 2], [0, 0]] base_ring | Rational Field
+row_space Rational Field [[1, 2], [0, 0]] == image | True
+column_space Rational Field [[1, 2], [0, 0]] basis_matrix | (1, 2) [1, 0] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+image Rational Field [[2, 4], [6, 8]] basis_matrix | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+image Rational Field [[2, 4], [6, 8]] repr | Vector space of degree 2 and dimension 2 over Rational Field\nBasis matrix:\n[1 0]\n[0 1]
+image Rational Field [[2, 4], [6, 8]] dimension rank degree | (2, 2, 2)
+image Rational Field [[2, 4], [6, 8]] base_ring | Rational Field
+row_space Rational Field [[2, 4], [6, 8]] == image | True
+column_space Rational Field [[2, 4], [6, 8]] basis_matrix | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+image Rational Field [[0, 0], [0, 0]] basis_matrix | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Rational Field
+image Rational Field [[0, 0], [0, 0]] repr | Vector space of degree 2 and dimension 0 over Rational Field\nBasis matrix:\n[]
+image Rational Field [[0, 0], [0, 0]] dimension rank degree | (0, 0, 2)
+image Rational Field [[0, 0], [0, 0]] base_ring | Rational Field
+row_space Rational Field [[0, 0], [0, 0]] == image | True
+column_space Rational Field [[0, 0], [0, 0]] basis_matrix | (0, 2) [] | Full MatrixSpace of 0 by 2 dense matrices over Rational Field
+image Rational Field [[1, 2], [2, 4]] basis_matrix | (1, 2) [1, 2] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+image Rational Field [[1, 2], [2, 4]] repr | Vector space of degree 2 and dimension 1 over Rational Field\nBasis matrix:\n[1 2]
+image Rational Field [[1, 2], [2, 4]] dimension rank degree | (1, 1, 2)
+image Rational Field [[1, 2], [2, 4]] base_ring | Rational Field
+row_space Rational Field [[1, 2], [2, 4]] == image | True
+column_space Rational Field [[1, 2], [2, 4]] basis_matrix | (1, 2) [1, 2] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+image Rational Field [[-2, 3], [4, -6]] basis_matrix | (1, 2) [1, -3/2] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+image Rational Field [[-2, 3], [4, -6]] repr | Vector space of degree 2 and dimension 1 over Rational Field\nBasis matrix:\n[   1 -3/2]
+image Rational Field [[-2, 3], [4, -6]] dimension rank degree | (1, 1, 2)
+image Rational Field [[-2, 3], [4, -6]] base_ring | Rational Field
+row_space Rational Field [[-2, 3], [4, -6]] == image | True
+column_space Rational Field [[-2, 3], [4, -6]] basis_matrix | (1, 2) [1, -2] | Full MatrixSpace of 1 by 2 dense matrices over Rational Field
+image Rational Field [[2, 4, 6], [3, 5, 7]] basis_matrix | (2, 3) [1, 0, -1, 0, 1, 2] | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+image Rational Field [[2, 4, 6], [3, 5, 7]] repr | Vector space of degree 3 and dimension 2 over Rational Field\nBasis matrix:\n[ 1  0 -1]\n[ 0  1  2]
+image Rational Field [[2, 4, 6], [3, 5, 7]] dimension rank degree | (2, 2, 3)
+image Rational Field [[2, 4, 6], [3, 5, 7]] base_ring | Rational Field
+row_space Rational Field [[2, 4, 6], [3, 5, 7]] == image | True
+column_space Rational Field [[2, 4, 6], [3, 5, 7]] basis_matrix | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+image Rational Field [[1, 2], [3, 4], [5, 6]] basis_matrix | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+image Rational Field [[1, 2], [3, 4], [5, 6]] repr | Vector space of degree 2 and dimension 2 over Rational Field\nBasis matrix:\n[1 0]\n[0 1]
+image Rational Field [[1, 2], [3, 4], [5, 6]] dimension rank degree | (2, 2, 2)
+image Rational Field [[1, 2], [3, 4], [5, 6]] base_ring | Rational Field
+row_space Rational Field [[1, 2], [3, 4], [5, 6]] == image | True
+column_space Rational Field [[1, 2], [3, 4], [5, 6]] basis_matrix | (2, 3) [1, 0, -1, 0, 1, 2] | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+image Rational Field [[0, 0, 4], [0, 6, 2]] basis_matrix | (2, 3) [0, 1, 0, 0, 0, 1] | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+image Rational Field [[0, 0, 4], [0, 6, 2]] repr | Vector space of degree 3 and dimension 2 over Rational Field\nBasis matrix:\n[0 1 0]\n[0 0 1]
+image Rational Field [[0, 0, 4], [0, 6, 2]] dimension rank degree | (2, 2, 3)
+image Rational Field [[0, 0, 4], [0, 6, 2]] base_ring | Rational Field
+row_space Rational Field [[0, 0, 4], [0, 6, 2]] == image | True
+column_space Rational Field [[0, 0, 4], [0, 6, 2]] basis_matrix | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+image Rational Field [[1, 2, 3], [4, 5, 6], [7, 8, 9]] basis_matrix | (2, 3) [1, 0, -1, 0, 1, 2] | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+image Rational Field [[1, 2, 3], [4, 5, 6], [7, 8, 9]] repr | Vector space of degree 3 and dimension 2 over Rational Field\nBasis matrix:\n[ 1  0 -1]\n[ 0  1  2]
+image Rational Field [[1, 2, 3], [4, 5, 6], [7, 8, 9]] dimension rank degree | (2, 2, 3)
+image Rational Field [[1, 2, 3], [4, 5, 6], [7, 8, 9]] base_ring | Rational Field
+row_space Rational Field [[1, 2, 3], [4, 5, 6], [7, 8, 9]] == image | True
+column_space Rational Field [[1, 2, 3], [4, 5, 6], [7, 8, 9]] basis_matrix | (2, 3) [1, 0, -1, 0, 1, 2] | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+image Rational Field [[4, 6, 8], [6, 9, 12], [2, 3, 4]] basis_matrix | (1, 3) [1, 3/2, 2] | Full MatrixSpace of 1 by 3 dense matrices over Rational Field
+image Rational Field [[4, 6, 8], [6, 9, 12], [2, 3, 4]] repr | Vector space of degree 3 and dimension 1 over Rational Field\nBasis matrix:\n[  1 3/2   2]
+image Rational Field [[4, 6, 8], [6, 9, 12], [2, 3, 4]] dimension rank degree | (1, 1, 3)
+image Rational Field [[4, 6, 8], [6, 9, 12], [2, 3, 4]] base_ring | Rational Field
+row_space Rational Field [[4, 6, 8], [6, 9, 12], [2, 3, 4]] == image | True
+column_space Rational Field [[4, 6, 8], [6, 9, 12], [2, 3, 4]] basis_matrix | (1, 3) [1, 3/2, 1/2] | Full MatrixSpace of 1 by 3 dense matrices over Rational Field
+image Rational Field [[3], [5], [7]] basis_matrix | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+image Rational Field [[3], [5], [7]] repr | Vector space of degree 1 and dimension 1 over Rational Field\nBasis matrix:\n[1]
+image Rational Field [[3], [5], [7]] dimension rank degree | (1, 1, 1)
+image Rational Field [[3], [5], [7]] base_ring | Rational Field
+row_space Rational Field [[3], [5], [7]] == image | True
+column_space Rational Field [[3], [5], [7]] basis_matrix | (1, 3) [1, 5/3, 7/3] | Full MatrixSpace of 1 by 3 dense matrices over Rational Field
+image Rational Field [[3, 5, 7]] basis_matrix | (1, 3) [1, 5/3, 7/3] | Full MatrixSpace of 1 by 3 dense matrices over Rational Field
+image Rational Field [[3, 5, 7]] repr | Vector space of degree 3 and dimension 1 over Rational Field\nBasis matrix:\n[  1 5/3 7/3]
+image Rational Field [[3, 5, 7]] dimension rank degree | (1, 1, 3)
+image Rational Field [[3, 5, 7]] base_ring | Rational Field
+row_space Rational Field [[3, 5, 7]] == image | True
+column_space Rational Field [[3, 5, 7]] basis_matrix | (1, 1) [1] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+image Rational Field [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] basis_matrix | (4, 4) [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+image Rational Field [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] repr | Vector space of degree 4 and dimension 4 over Rational Field\nBasis matrix:\n[1 0 0 0]\n[0 1 0 0]\n[0 0 1 0]\n[0 0 0 1]
+image Rational Field [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] dimension rank degree | (4, 4, 4)
+image Rational Field [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] base_ring | Rational Field
+row_space Rational Field [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] == image | True
+column_space Rational Field [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] basis_matrix | (4, 4) [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+image Rational Field [[1, 2, 3, 4], [2, 4, 6, 8], [0, 1, 0, 1]] basis_matrix | (2, 4) [1, 0, 3, 2, 0, 1, 0, 1] | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+image Rational Field [[1, 2, 3, 4], [2, 4, 6, 8], [0, 1, 0, 1]] repr | Vector space of degree 4 and dimension 2 over Rational Field\nBasis matrix:\n[1 0 3 2]\n[0 1 0 1]
+image Rational Field [[1, 2, 3, 4], [2, 4, 6, 8], [0, 1, 0, 1]] dimension rank degree | (2, 2, 4)
+image Rational Field [[1, 2, 3, 4], [2, 4, 6, 8], [0, 1, 0, 1]] base_ring | Rational Field
+row_space Rational Field [[1, 2, 3, 4], [2, 4, 6, 8], [0, 1, 0, 1]] == image | True
+column_space Rational Field [[1, 2, 3, 4], [2, 4, 6, 8], [0, 1, 0, 1]] basis_matrix | (2, 3) [1, 2, 0, 0, 0, 1] | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+image Rational Field [[5, 1], [0, 2]] basis_matrix | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+image Rational Field [[5, 1], [0, 2]] repr | Vector space of degree 2 and dimension 2 over Rational Field\nBasis matrix:\n[1 0]\n[0 1]
+image Rational Field [[5, 1], [0, 2]] dimension rank degree | (2, 2, 2)
+image Rational Field [[5, 1], [0, 2]] base_ring | Rational Field
+row_space Rational Field [[5, 1], [0, 2]] == image | True
+column_space Rational Field [[5, 1], [0, 2]] basis_matrix | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+image Rational Field [[-5, 4, 3], [3, 0, 1], [2, -2, 0]] basis_matrix | (3, 3) [1, 0, 0, 0, 1, 0, 0, 0, 1] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+image Rational Field [[-5, 4, 3], [3, 0, 1], [2, -2, 0]] repr | Vector space of degree 3 and dimension 3 over Rational Field\nBasis matrix:\n[1 0 0]\n[0 1 0]\n[0 0 1]
+image Rational Field [[-5, 4, 3], [3, 0, 1], [2, -2, 0]] dimension rank degree | (3, 3, 3)
+image Rational Field [[-5, 4, 3], [3, 0, 1], [2, -2, 0]] base_ring | Rational Field
+row_space Rational Field [[-5, 4, 3], [3, 0, 1], [2, -2, 0]] == image | True
+column_space Rational Field [[-5, 4, 3], [3, 0, 1], [2, -2, 0]] basis_matrix | (3, 3) [1, 0, 0, 0, 1, 0, 0, 0, 1] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+image Rational Field [[5, -1, 1, 5], [3, 3, -1, -5], [0, -1, 3, -3], [-3, 0, -3, 3]] basis_matrix | (4, 4) [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+image Rational Field [[5, -1, 1, 5], [3, 3, -1, -5], [0, -1, 3, -3], [-3, 0, -3, 3]] repr | Vector space of degree 4 and dimension 4 over Rational Field\nBasis matrix:\n[1 0 0 0]\n[0 1 0 0]\n[0 0 1 0]\n[0 0 0 1]
+image Rational Field [[5, -1, 1, 5], [3, 3, -1, -5], [0, -1, 3, -3], [-3, 0, -3, 3]] dimension rank degree | (4, 4, 4)
+image Rational Field [[5, -1, 1, 5], [3, 3, -1, -5], [0, -1, 3, -3], [-3, 0, -3, 3]] base_ring | Rational Field
+row_space Rational Field [[5, -1, 1, 5], [3, 3, -1, -5], [0, -1, 3, -3], [-3, 0, -3, 3]] == image | True
+column_space Rational Field [[5, -1, 1, 5], [3, 3, -1, -5], [0, -1, 3, -3], [-3, 0, -3, 3]] basis_matrix | (4, 4) [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+image Rational Field [[5, -5, 5, 0], [4, 4, 0, 5]] basis_matrix | (2, 4) [1, 0, 1/2, 5/8, 0, 1, -1/2, 5/8] | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+image Rational Field [[5, -5, 5, 0], [4, 4, 0, 5]] repr | Vector space of degree 4 and dimension 2 over Rational Field\nBasis matrix:\n[   1    0  1/2  5/8]\n[   0    1 -1/2  5/8]
+image Rational Field [[5, -5, 5, 0], [4, 4, 0, 5]] dimension rank degree | (2, 2, 4)
+image Rational Field [[5, -5, 5, 0], [4, 4, 0, 5]] base_ring | Rational Field
+row_space Rational Field [[5, -5, 5, 0], [4, 4, 0, 5]] == image | True
+column_space Rational Field [[5, -5, 5, 0], [4, 4, 0, 5]] basis_matrix | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+image Rational Field [[0, -1], [-4, -4], [-2, -5], [-1, 5]] basis_matrix | (2, 2) [1, 0, 0, 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+image Rational Field [[0, -1], [-4, -4], [-2, -5], [-1, 5]] repr | Vector space of degree 2 and dimension 2 over Rational Field\nBasis matrix:\n[1 0]\n[0 1]
+image Rational Field [[0, -1], [-4, -4], [-2, -5], [-1, 5]] dimension rank degree | (2, 2, 2)
+image Rational Field [[0, -1], [-4, -4], [-2, -5], [-1, 5]] base_ring | Rational Field
+row_space Rational Field [[0, -1], [-4, -4], [-2, -5], [-1, 5]] == image | True
+column_space Rational Field [[0, -1], [-4, -4], [-2, -5], [-1, 5]] basis_matrix | (2, 4) [1, 0, 3, -6, 0, 1, 1/2, 1/4] | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+image Rational Field [[3, -4, 4, 2], [-4, -1, 1, -4], [1, -3, -5, -5]] basis_matrix | (3, 4) [1, 0, 0, 18/19, 0, 1, 0, 7/8, 0, 0, 1, 101/152] | Full MatrixSpace of 3 by 4 dense matrices over Rational Field
+image Rational Field [[3, -4, 4, 2], [-4, -1, 1, -4], [1, -3, -5, -5]] repr | Vector space of degree 4 and dimension 3 over Rational Field\nBasis matrix:\n[      1       0       0   18/19]\n[      0       1       0     7/8]\n[      0       0       1 101/152]
+image Rational Field [[3, -4, 4, 2], [-4, -1, 1, -4], [1, -3, -5, -5]] dimension rank degree | (3, 3, 4)
+image Rational Field [[3, -4, 4, 2], [-4, -1, 1, -4], [1, -3, -5, -5]] base_ring | Rational Field
+row_space Rational Field [[3, -4, 4, 2], [-4, -1, 1, -4], [1, -3, -5, -5]] == image | True
+column_space Rational Field [[3, -4, 4, 2], [-4, -1, 1, -4], [1, -3, -5, -5]] basis_matrix | (3, 3) [1, 0, 0, 0, 1, 0, 0, 0, 1] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+image Rational Field [[-1, 4, -4], [4, -1, 1], [4, -5, 5], [0, -1, 5]] basis_matrix | (3, 3) [1, 0, 0, 0, 1, 0, 0, 0, 1] | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+image Rational Field [[-1, 4, -4], [4, -1, 1], [4, -5, 5], [0, -1, 5]] repr | Vector space of degree 3 and dimension 3 over Rational Field\nBasis matrix:\n[1 0 0]\n[0 1 0]\n[0 0 1]
+image Rational Field [[-1, 4, -4], [4, -1, 1], [4, -5, 5], [0, -1, 5]] dimension rank degree | (3, 3, 3)
+image Rational Field [[-1, 4, -4], [4, -1, 1], [4, -5, 5], [0, -1, 5]] base_ring | Rational Field
+row_space Rational Field [[-1, 4, -4], [4, -1, 1], [4, -5, 5], [0, -1, 5]] == image | True
+column_space Rational Field [[-1, 4, -4], [4, -1, 1], [4, -5, 5], [0, -1, 5]] basis_matrix | (3, 4) [1, 0, -16/15, 0, 0, 1, 11/15, 0, 0, 0, 0, 1] | Full MatrixSpace of 3 by 4 dense matrices over Rational Field
+-- F4 minpoly
+minpoly Integer Ring [] | 1 | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [] var=y | 1 | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [] var=t | 1 | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [] divides charpoly | True
+minpoly Integer Ring [[5]] | x - 5 | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[5]] var=y | y - 5 | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[5]] var=t | t - 5 | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[5]] divides charpoly | True
+minpoly Integer Ring [[2, 0], [0, 2]] | x - 2 | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[2, 0], [0, 2]] var=y | y - 2 | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[2, 0], [0, 2]] var=t | t - 2 | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[2, 0], [0, 2]] divides charpoly | True
+minpoly Integer Ring [[1, 2], [3, 4]] | x^2 - 5*x - 2 | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[1, 2], [3, 4]] var=y | y^2 - 5*y - 2 | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[1, 2], [3, 4]] var=t | t^2 - 5*t - 2 | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[1, 2], [3, 4]] divides charpoly | True
+minpoly Integer Ring [[2, 1], [0, 2]] | x^2 - 4*x + 4 | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[2, 1], [0, 2]] var=y | y^2 - 4*y + 4 | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[2, 1], [0, 2]] var=t | t^2 - 4*t + 4 | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[2, 1], [0, 2]] divides charpoly | True
+minpoly Integer Ring [[0, 0], [0, 0]] | x | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[0, 0], [0, 0]] var=y | y | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[0, 0], [0, 0]] var=t | t | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[0, 0], [0, 0]] divides charpoly | True
+minpoly Integer Ring [[1, 1, 0], [0, 1, 0], [0, 0, 1]] | x^2 - 2*x + 1 | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[1, 1, 0], [0, 1, 0], [0, 0, 1]] var=y | y^2 - 2*y + 1 | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[1, 1, 0], [0, 1, 0], [0, 0, 1]] var=t | t^2 - 2*t + 1 | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[1, 1, 0], [0, 1, 0], [0, 0, 1]] divides charpoly | True
+minpoly Integer Ring [[0, 1, 0], [0, 0, 1], [0, 0, 0]] | x^3 | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[0, 1, 0], [0, 0, 1], [0, 0, 0]] var=y | y^3 | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[0, 1, 0], [0, 0, 1], [0, 0, 0]] var=t | t^3 | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[0, 1, 0], [0, 0, 1], [0, 0, 0]] divides charpoly | True
+minpoly Integer Ring [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] | x^3 - 7*x^2 + 16*x - 12 | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] var=y | y^3 - 7*y^2 + 16*y - 12 | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] var=t | t^3 - 7*t^2 + 16*t - 12 | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] divides charpoly | True
+minpoly Integer Ring [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]] | x^2 + 1 | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]] var=y | y^2 + 1 | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]] var=t | t^2 + 1 | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]] divides charpoly | True
+minpoly Integer Ring [[1, 2, 3], [4, 5, 6], [7, 8, 9]] | x^3 - 15*x^2 - 18*x | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[1, 2, 3], [4, 5, 6], [7, 8, 9]] var=y | y^3 - 15*y^2 - 18*y | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[1, 2, 3], [4, 5, 6], [7, 8, 9]] var=t | t^3 - 15*t^2 - 18*t | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[1, 2, 3], [4, 5, 6], [7, 8, 9]] divides charpoly | True
+minpoly Integer Ring [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] | x^3 - 9*x^2 + 27*x - 27 | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] var=y | y^3 - 9*y^2 + 27*y - 27 | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] var=t | t^3 - 9*t^2 + 27*t - 27 | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] divides charpoly | True
+minpoly Integer Ring [[-1, 0], [-2, 3]] | x^2 - 2*x - 3 | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[-1, 0], [-2, 3]] var=y | y^2 - 2*y - 3 | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[-1, 0], [-2, 3]] var=t | t^2 - 2*t - 3 | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[-1, 0], [-2, 3]] divides charpoly | True
+minpoly Integer Ring [[2, 3, 0], [-1, 1, -2], [0, 3, 3]] | x^3 - 6*x^2 + 20*x - 27 | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[2, 3, 0], [-1, 1, -2], [0, 3, 3]] var=y | y^3 - 6*y^2 + 20*y - 27 | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[2, 3, 0], [-1, 1, -2], [0, 3, 3]] var=t | t^3 - 6*t^2 + 20*t - 27 | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[2, 3, 0], [-1, 1, -2], [0, 3, 3]] divides charpoly | True
+minpoly Integer Ring [[1, 2, 1, -3], [-2, -2, 2, 0], [1, 1, -2, 1], [0, 1, 2, -3]] | x^4 + 6*x^3 + 8*x^2 + x | Univariate Polynomial Ring in x over Integer Ring
+minpoly Integer Ring [[1, 2, 1, -3], [-2, -2, 2, 0], [1, 1, -2, 1], [0, 1, 2, -3]] var=y | y^4 + 6*y^3 + 8*y^2 + y | Univariate Polynomial Ring in y over Integer Ring
+minimal_polynomial Integer Ring [[1, 2, 1, -3], [-2, -2, 2, 0], [1, 1, -2, 1], [0, 1, 2, -3]] var=t | t^4 + 6*t^3 + 8*t^2 + t | Univariate Polynomial Ring in t over Integer Ring
+minpoly Integer Ring [[1, 2, 1, -3], [-2, -2, 2, 0], [1, 1, -2, 1], [0, 1, 2, -3]] divides charpoly | True
+minpoly Integer Ring nonsquare | ArithmeticError | only valid for square matrix
+minpoly Rational Field [] | 1 | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [] var=y | 1 | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [] var=t | 1 | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [] divides charpoly | True
+minpoly Rational Field [[5]] | x - 5 | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[5]] var=y | y - 5 | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[5]] var=t | t - 5 | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[5]] divides charpoly | True
+minpoly Rational Field [[2, 0], [0, 2]] | x - 2 | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[2, 0], [0, 2]] var=y | y - 2 | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[2, 0], [0, 2]] var=t | t - 2 | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[2, 0], [0, 2]] divides charpoly | True
+minpoly Rational Field [[1, 2], [3, 4]] | x^2 - 5*x - 2 | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[1, 2], [3, 4]] var=y | y^2 - 5*y - 2 | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[1, 2], [3, 4]] var=t | t^2 - 5*t - 2 | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[1, 2], [3, 4]] divides charpoly | True
+minpoly Rational Field [[2, 1], [0, 2]] | x^2 - 4*x + 4 | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[2, 1], [0, 2]] var=y | y^2 - 4*y + 4 | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[2, 1], [0, 2]] var=t | t^2 - 4*t + 4 | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[2, 1], [0, 2]] divides charpoly | True
+minpoly Rational Field [[0, 0], [0, 0]] | x | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[0, 0], [0, 0]] var=y | y | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[0, 0], [0, 0]] var=t | t | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[0, 0], [0, 0]] divides charpoly | True
+minpoly Rational Field [[1, 1, 0], [0, 1, 0], [0, 0, 1]] | x^2 - 2*x + 1 | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[1, 1, 0], [0, 1, 0], [0, 0, 1]] var=y | y^2 - 2*y + 1 | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[1, 1, 0], [0, 1, 0], [0, 0, 1]] var=t | t^2 - 2*t + 1 | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[1, 1, 0], [0, 1, 0], [0, 0, 1]] divides charpoly | True
+minpoly Rational Field [[0, 1, 0], [0, 0, 1], [0, 0, 0]] | x^3 | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[0, 1, 0], [0, 0, 1], [0, 0, 0]] var=y | y^3 | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[0, 1, 0], [0, 0, 1], [0, 0, 0]] var=t | t^3 | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[0, 1, 0], [0, 0, 1], [0, 0, 0]] divides charpoly | True
+minpoly Rational Field [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] | x^3 - 7*x^2 + 16*x - 12 | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] var=y | y^3 - 7*y^2 + 16*y - 12 | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] var=t | t^3 - 7*t^2 + 16*t - 12 | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]] divides charpoly | True
+minpoly Rational Field [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]] | x^2 + 1 | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]] var=y | y^2 + 1 | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]] var=t | t^2 + 1 | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]] divides charpoly | True
+minpoly Rational Field [[1, 2, 3], [4, 5, 6], [7, 8, 9]] | x^3 - 15*x^2 - 18*x | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[1, 2, 3], [4, 5, 6], [7, 8, 9]] var=y | y^3 - 15*y^2 - 18*y | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[1, 2, 3], [4, 5, 6], [7, 8, 9]] var=t | t^3 - 15*t^2 - 18*t | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[1, 2, 3], [4, 5, 6], [7, 8, 9]] divides charpoly | True
+minpoly Rational Field [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] | x^3 - 9*x^2 + 27*x - 27 | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] var=y | y^3 - 9*y^2 + 27*y - 27 | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] var=t | t^3 - 9*t^2 + 27*t - 27 | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] divides charpoly | True
+minpoly Rational Field [[-1, 0], [-2, 3]] | x^2 - 2*x - 3 | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[-1, 0], [-2, 3]] var=y | y^2 - 2*y - 3 | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[-1, 0], [-2, 3]] var=t | t^2 - 2*t - 3 | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[-1, 0], [-2, 3]] divides charpoly | True
+minpoly Rational Field [[2, 3, 0], [-1, 1, -2], [0, 3, 3]] | x^3 - 6*x^2 + 20*x - 27 | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[2, 3, 0], [-1, 1, -2], [0, 3, 3]] var=y | y^3 - 6*y^2 + 20*y - 27 | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[2, 3, 0], [-1, 1, -2], [0, 3, 3]] var=t | t^3 - 6*t^2 + 20*t - 27 | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[2, 3, 0], [-1, 1, -2], [0, 3, 3]] divides charpoly | True
+minpoly Rational Field [[1, 2, 1, -3], [-2, -2, 2, 0], [1, 1, -2, 1], [0, 1, 2, -3]] | x^4 + 6*x^3 + 8*x^2 + x | Univariate Polynomial Ring in x over Rational Field
+minpoly Rational Field [[1, 2, 1, -3], [-2, -2, 2, 0], [1, 1, -2, 1], [0, 1, 2, -3]] var=y | y^4 + 6*y^3 + 8*y^2 + y | Univariate Polynomial Ring in y over Rational Field
+minimal_polynomial Rational Field [[1, 2, 1, -3], [-2, -2, 2, 0], [1, 1, -2, 1], [0, 1, 2, -3]] var=t | t^4 + 6*t^3 + 8*t^2 + t | Univariate Polynomial Ring in t over Rational Field
+minpoly Rational Field [[1, 2, 1, -3], [-2, -2, 2, 0], [1, 1, -2, 1], [0, 1, 2, -3]] divides charpoly | True
+minpoly Rational Field nonsquare | ArithmeticError | only valid for square matrix
+minpoly QQ [[1/2,1],[0,1/2]] | x^2 - x + 1/4 | Univariate Polynomial Ring in x over Rational Field
+minpoly QQ [[1/3,0],[0,1/3]] | x - 1/3 | Univariate Polynomial Ring in x over Rational Field
+-- F5 jordan_form
+jordan_form Integer Ring [] | [] ([], []) | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring
+jordan_form subdivide=False Integer Ring [] | [] ([], []) | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring
+jordan_form transformation Integer Ring [] | [] ([], []) [] True | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring
+jordan_form Integer Ring [[5]] | [5] ([], []) | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+jordan_form subdivide=False Integer Ring [[5]] | [5] ([], []) | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+jordan_form transformation Integer Ring [[5]] | [5] ([], []) [1] True | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+jordan_form Integer Ring [[0]] | [0] ([], []) | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+jordan_form subdivide=False Integer Ring [[0]] | [0] ([], []) | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+jordan_form transformation Integer Ring [[0]] | [0] ([], []) [1] True | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+jordan_form Integer Ring [[2, 1], [0, 2]] | [2, 1, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[2, 1], [0, 2]] | [2, 1, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[2, 1], [0, 2]] | [2, 1, 0, 2] ([], []) [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Integer Ring [[2, 0], [0, 2]] | [2, 0, 0, 2] ([1], [1]) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[2, 0], [0, 2]] | [2, 0, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[2, 0], [0, 2]] | [2, 0, 0, 2] ([1], [1]) [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Integer Ring [[2, 0], [0, 3]] | [3, 0, 0, 2] ([1], [1]) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[2, 0], [0, 3]] | [3, 0, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[2, 0], [0, 3]] | [3, 0, 0, 2] ([1], [1]) [0, 1, 1, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Integer Ring [[3, 0], [0, 2]] | [3, 0, 0, 2] ([1], [1]) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[3, 0], [0, 2]] | [3, 0, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[3, 0], [0, 2]] | [3, 0, 0, 2] ([1], [1]) [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Integer Ring [[-1, 0], [0, 3]] | [3, 0, 0, -1] ([1], [1]) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[-1, 0], [0, 3]] | [3, 0, 0, -1] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[-1, 0], [0, 3]] | [3, 0, 0, -1] ([1], [1]) [0, 1, 1, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Integer Ring [[1, 1], [-1, 3]] | [2, 1, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[1, 1], [-1, 3]] | [2, 1, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[1, 1], [-1, 3]] | [2, 1, 0, 2] ([], []) [-1, 1, -1, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Integer Ring [[0, 0], [0, 0]] | [0, 0, 0, 0] ([1], [1]) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[0, 0], [0, 0]] | [0, 0, 0, 0] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[0, 0], [0, 0]] | [0, 0, 0, 0] ([1], [1]) [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Integer Ring [[1, 2], [0, 0]] | [1, 0, 0, 0] ([1], [1]) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[1, 2], [0, 0]] | [1, 0, 0, 0] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[1, 2], [0, 0]] | [1, 0, 0, 0] ([1], [1]) [1, 1, 0, -1/2] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Integer Ring [[1, 1, 0], [0, 1, 0], [0, 0, 2]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([1], [1]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[1, 1, 0], [0, 1, 0], [0, 0, 2]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[1, 1, 0], [0, 1, 0], [0, 0, 2]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([1], [1]) [0, 1, 0, 0, 0, 1, 1, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Integer Ring [[2, 0, 0], [0, 1, 1], [0, 0, 1]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([1], [1]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[2, 0, 0], [0, 1, 1], [0, 0, 1]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[2, 0, 0], [0, 1, 1], [0, 0, 1]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([1], [1]) [1, 0, 0, 0, 1, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Integer Ring [[0, 1, 0], [0, 0, 1], [0, 0, 0]] | [0, 1, 0, 0, 0, 1, 0, 0, 0] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[0, 1, 0], [0, 0, 1], [0, 0, 0]] | [0, 1, 0, 0, 0, 1, 0, 0, 0] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[0, 1, 0], [0, 0, 1], [0, 0, 0]] | [0, 1, 0, 0, 0, 1, 0, 0, 0] ([], []) [1, 0, 0, 0, 1, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Integer Ring [[4, 1, 0], [0, 4, 0], [0, 0, 4]] | [4, 1, 0, 0, 4, 0, 0, 0, 4] ([2], [2]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[4, 1, 0], [0, 4, 0], [0, 0, 4]] | [4, 1, 0, 0, 4, 0, 0, 0, 4] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[4, 1, 0], [0, 4, 0], [0, 0, 4]] | [4, 1, 0, 0, 4, 0, 0, 0, 4] ([2], [2]) [1, 0, 0, 0, 1, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Integer Ring [[1, 0, 0], [0, 4, 1], [0, 0, 4]] | [1, 0, 0, 0, 4, 1, 0, 0, 4] ([1], [1]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[1, 0, 0], [0, 4, 1], [0, 0, 4]] | [1, 0, 0, 0, 4, 1, 0, 0, 4] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[1, 0, 0], [0, 4, 1], [0, 0, 4]] | [1, 0, 0, 0, 4, 1, 0, 0, 4] ([1], [1]) [1, 0, 0, 0, 1, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Integer Ring [[2, 1, 1], [0, 2, 1], [0, 0, 2]] | [2, 1, 0, 0, 2, 1, 0, 0, 2] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[2, 1, 1], [0, 2, 1], [0, 0, 2]] | [2, 1, 0, 0, 2, 1, 0, 0, 2] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[2, 1, 1], [0, 2, 1], [0, 0, 2]] | [2, 1, 0, 0, 2, 1, 0, 0, 2] ([], []) [1, 1, 0, 0, 1, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Integer Ring [[1, 2, 3], [0, 2, 0], [0, 0, 3]] | [3, 0, 0, 0, 2, 0, 0, 0, 1] ([1, 2], [1, 2]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[1, 2, 3], [0, 2, 0], [0, 0, 3]] | [3, 0, 0, 0, 2, 0, 0, 0, 1] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[1, 2, 3], [0, 2, 0], [0, 0, 3]] | [3, 0, 0, 0, 2, 0, 0, 0, 1] ([1, 2], [1, 2]) [1, 1, 1, 0, 1/2, 0, 2/3, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Integer Ring [[1, 1, 1], [0, 1, 1], [0, 0, 2]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([1], [1]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[1, 1, 1], [0, 1, 1], [0, 0, 2]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[1, 1, 1], [0, 1, 1], [0, 0, 2]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([1], [1]) [1, 1, 0, 1/2, 0, 1, 1/2, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Integer Ring [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 2, 1], [0, 0, 0, 2]] | [2, 1, 0, 0, 0, 2, 0, 0, 0, 0, 2, 1, 0, 0, 0, 2] ([2], [2]) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 2, 1], [0, 0, 0, 2]] | [2, 1, 0, 0, 0, 2, 0, 0, 0, 0, 2, 1, 0, 0, 0, 2] ([], []) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 2, 1], [0, 0, 0, 2]] | [2, 1, 0, 0, 0, 2, 0, 0, 0, 0, 2, 1, 0, 0, 0, 2] ([2], [2]) [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form Integer Ring [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] | [3, 1, 0, 0, 0, 3, 1, 0, 0, 0, 3, 0, 0, 0, 0, 3] ([3], [3]) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] | [3, 1, 0, 0, 0, 3, 1, 0, 0, 0, 3, 0, 0, 0, 0, 3] ([], []) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] | [3, 1, 0, 0, 0, 3, 1, 0, 0, 0, 3, 0, 0, 0, 0, 3] ([3], [3]) [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form Integer Ring [[1, 1, 0, 0], [0, 1, 0, 0], [0, 0, 2, 0], [0, 0, 0, 1]] | [2, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1] ([1, 3], [1, 3]) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[1, 1, 0, 0], [0, 1, 0, 0], [0, 0, 2, 0], [0, 0, 0, 1]] | [2, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1] ([], []) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[1, 1, 0, 0], [0, 1, 0, 0], [0, 0, 2, 0], [0, 0, 0, 1]] | [2, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1] ([1, 3], [1, 3]) [0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form Integer Ring [[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [0, 0, 0, 0]] | [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0] ([], []) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [0, 0, 0, 0]] | [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0] ([], []) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [0, 0, 0, 0]] | [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0] ([], []) [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form Integer Ring [[5, 4, 2, 1], [0, 1, -1, -1], [-1, -1, 3, 0], [1, 1, -1, 2]] | [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 4, 1, 0, 0, 0, 4] ([1, 2], [1, 2]) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[5, 4, 2, 1], [0, 1, -1, -1], [-1, -1, 3, 0], [1, 1, -1, 2]] | [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 4, 1, 0, 0, 0, 4] ([], []) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[5, 4, 2, 1], [0, 1, -1, -1], [-1, -1, 3, 0], [1, 1, -1, 2]] | [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 4, 1, 0, 0, 0, 4] ([1, 2], [1, 2]) [1, 1, 1, 1, -1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 1, 0] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form Integer Ring [[2, -1, 1], [0, 3, -1], [2, 1, 3]] | [4, 0, 0, 0, 2, 1, 0, 0, 2] ([1], [1]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Integer Ring [[2, -1, 1], [0, 3, -1], [2, 1, 3]] | [4, 0, 0, 0, 2, 1, 0, 0, 2] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Integer Ring [[2, -1, 1], [0, 3, -1], [2, 1, 3]] | [4, 0, 0, 0, 2, 1, 0, 0, 2] ([1], [1]) [1, -1, 1, -1, 1, 0, 1, 1, -1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Integer Ring [[1, 2], [3, 4]] | RuntimeError | Some eigenvalue does not exist in Rational Field.
+jordan_form Integer Ring [[0, -1], [1, 0]] | RuntimeError | Some eigenvalue does not exist in Rational Field.
+jordan_form Integer Ring [[1, 0, 0], [0, 0, -1], [0, 1, 0]] | RuntimeError | Some eigenvalue does not exist in Rational Field.
+jordan_form Integer Ring nonsquare | ValueError | Jordan normal form not implemented for non-square matrices.
+jordan_form Rational Field [] | [] ([], []) | Full MatrixSpace of 0 by 0 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [] | [] ([], []) | Full MatrixSpace of 0 by 0 dense matrices over Rational Field
+jordan_form transformation Rational Field [] | [] ([], []) [] True | Full MatrixSpace of 0 by 0 dense matrices over Rational Field
+jordan_form Rational Field [[5]] | [5] ([], []) | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[5]] | [5] ([], []) | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+jordan_form transformation Rational Field [[5]] | [5] ([], []) [1] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+jordan_form Rational Field [[0]] | [0] ([], []) | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[0]] | [0] ([], []) | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+jordan_form transformation Rational Field [[0]] | [0] ([], []) [1] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+jordan_form Rational Field [[2, 1], [0, 2]] | [2, 1, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[2, 1], [0, 2]] | [2, 1, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Rational Field [[2, 1], [0, 2]] | [2, 1, 0, 2] ([], []) [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Rational Field [[2, 0], [0, 2]] | [2, 0, 0, 2] ([1], [1]) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[2, 0], [0, 2]] | [2, 0, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Rational Field [[2, 0], [0, 2]] | [2, 0, 0, 2] ([1], [1]) [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Rational Field [[2, 0], [0, 3]] | [3, 0, 0, 2] ([1], [1]) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[2, 0], [0, 3]] | [3, 0, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Rational Field [[2, 0], [0, 3]] | [3, 0, 0, 2] ([1], [1]) [0, 1, 1, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Rational Field [[3, 0], [0, 2]] | [3, 0, 0, 2] ([1], [1]) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[3, 0], [0, 2]] | [3, 0, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Rational Field [[3, 0], [0, 2]] | [3, 0, 0, 2] ([1], [1]) [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Rational Field [[-1, 0], [0, 3]] | [3, 0, 0, -1] ([1], [1]) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[-1, 0], [0, 3]] | [3, 0, 0, -1] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Rational Field [[-1, 0], [0, 3]] | [3, 0, 0, -1] ([1], [1]) [0, 1, 1, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Rational Field [[1, 1], [-1, 3]] | [2, 1, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[1, 1], [-1, 3]] | [2, 1, 0, 2] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Rational Field [[1, 1], [-1, 3]] | [2, 1, 0, 2] ([], []) [-1, 1, -1, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Rational Field [[0, 0], [0, 0]] | [0, 0, 0, 0] ([1], [1]) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[0, 0], [0, 0]] | [0, 0, 0, 0] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Rational Field [[0, 0], [0, 0]] | [0, 0, 0, 0] ([1], [1]) [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Rational Field [[1, 2], [0, 0]] | [1, 0, 0, 0] ([1], [1]) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[1, 2], [0, 0]] | [1, 0, 0, 0] ([], []) | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form transformation Rational Field [[1, 2], [0, 0]] | [1, 0, 0, 0] ([1], [1]) [1, 1, 0, -1/2] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form Rational Field [[1, 1, 0], [0, 1, 0], [0, 0, 2]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([1], [1]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[1, 1, 0], [0, 1, 0], [0, 0, 2]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Rational Field [[1, 1, 0], [0, 1, 0], [0, 0, 2]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([1], [1]) [0, 1, 0, 0, 0, 1, 1, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Rational Field [[2, 0, 0], [0, 1, 1], [0, 0, 1]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([1], [1]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[2, 0, 0], [0, 1, 1], [0, 0, 1]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Rational Field [[2, 0, 0], [0, 1, 1], [0, 0, 1]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([1], [1]) [1, 0, 0, 0, 1, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Rational Field [[0, 1, 0], [0, 0, 1], [0, 0, 0]] | [0, 1, 0, 0, 0, 1, 0, 0, 0] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[0, 1, 0], [0, 0, 1], [0, 0, 0]] | [0, 1, 0, 0, 0, 1, 0, 0, 0] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Rational Field [[0, 1, 0], [0, 0, 1], [0, 0, 0]] | [0, 1, 0, 0, 0, 1, 0, 0, 0] ([], []) [1, 0, 0, 0, 1, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Rational Field [[4, 1, 0], [0, 4, 0], [0, 0, 4]] | [4, 1, 0, 0, 4, 0, 0, 0, 4] ([2], [2]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[4, 1, 0], [0, 4, 0], [0, 0, 4]] | [4, 1, 0, 0, 4, 0, 0, 0, 4] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Rational Field [[4, 1, 0], [0, 4, 0], [0, 0, 4]] | [4, 1, 0, 0, 4, 0, 0, 0, 4] ([2], [2]) [1, 0, 0, 0, 1, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Rational Field [[1, 0, 0], [0, 4, 1], [0, 0, 4]] | [1, 0, 0, 0, 4, 1, 0, 0, 4] ([1], [1]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[1, 0, 0], [0, 4, 1], [0, 0, 4]] | [1, 0, 0, 0, 4, 1, 0, 0, 4] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Rational Field [[1, 0, 0], [0, 4, 1], [0, 0, 4]] | [1, 0, 0, 0, 4, 1, 0, 0, 4] ([1], [1]) [1, 0, 0, 0, 1, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Rational Field [[2, 1, 1], [0, 2, 1], [0, 0, 2]] | [2, 1, 0, 0, 2, 1, 0, 0, 2] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[2, 1, 1], [0, 2, 1], [0, 0, 2]] | [2, 1, 0, 0, 2, 1, 0, 0, 2] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Rational Field [[2, 1, 1], [0, 2, 1], [0, 0, 2]] | [2, 1, 0, 0, 2, 1, 0, 0, 2] ([], []) [1, 1, 0, 0, 1, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Rational Field [[1, 2, 3], [0, 2, 0], [0, 0, 3]] | [3, 0, 0, 0, 2, 0, 0, 0, 1] ([1, 2], [1, 2]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[1, 2, 3], [0, 2, 0], [0, 0, 3]] | [3, 0, 0, 0, 2, 0, 0, 0, 1] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Rational Field [[1, 2, 3], [0, 2, 0], [0, 0, 3]] | [3, 0, 0, 0, 2, 0, 0, 0, 1] ([1, 2], [1, 2]) [1, 1, 1, 0, 1/2, 0, 2/3, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Rational Field [[1, 1, 1], [0, 1, 1], [0, 0, 2]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([1], [1]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[1, 1, 1], [0, 1, 1], [0, 0, 2]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Rational Field [[1, 1, 1], [0, 1, 1], [0, 0, 2]] | [2, 0, 0, 0, 1, 1, 0, 0, 1] ([1], [1]) [1, 1, 0, 1/2, 0, 1, 1/2, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Rational Field [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 2, 1], [0, 0, 0, 2]] | [2, 1, 0, 0, 0, 2, 0, 0, 0, 0, 2, 1, 0, 0, 0, 2] ([2], [2]) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 2, 1], [0, 0, 0, 2]] | [2, 1, 0, 0, 0, 2, 0, 0, 0, 0, 2, 1, 0, 0, 0, 2] ([], []) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form transformation Rational Field [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 2, 1], [0, 0, 0, 2]] | [2, 1, 0, 0, 0, 2, 0, 0, 0, 0, 2, 1, 0, 0, 0, 2] ([2], [2]) [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form Rational Field [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] | [3, 1, 0, 0, 0, 3, 1, 0, 0, 0, 3, 0, 0, 0, 0, 3] ([3], [3]) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] | [3, 1, 0, 0, 0, 3, 1, 0, 0, 0, 3, 0, 0, 0, 0, 3] ([], []) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form transformation Rational Field [[3, 1, 0, 0], [0, 3, 1, 0], [0, 0, 3, 0], [0, 0, 0, 3]] | [3, 1, 0, 0, 0, 3, 1, 0, 0, 0, 3, 0, 0, 0, 0, 3] ([3], [3]) [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form Rational Field [[1, 1, 0, 0], [0, 1, 0, 0], [0, 0, 2, 0], [0, 0, 0, 1]] | [2, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1] ([1, 3], [1, 3]) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[1, 1, 0, 0], [0, 1, 0, 0], [0, 0, 2, 0], [0, 0, 0, 1]] | [2, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1] ([], []) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form transformation Rational Field [[1, 1, 0, 0], [0, 1, 0, 0], [0, 0, 2, 0], [0, 0, 0, 1]] | [2, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1] ([1, 3], [1, 3]) [0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form Rational Field [[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [0, 0, 0, 0]] | [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0] ([], []) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [0, 0, 0, 0]] | [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0] ([], []) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form transformation Rational Field [[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [0, 0, 0, 0]] | [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0] ([], []) [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form Rational Field [[5, 4, 2, 1], [0, 1, -1, -1], [-1, -1, 3, 0], [1, 1, -1, 2]] | [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 4, 1, 0, 0, 0, 4] ([1, 2], [1, 2]) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[5, 4, 2, 1], [0, 1, -1, -1], [-1, -1, 3, 0], [1, 1, -1, 2]] | [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 4, 1, 0, 0, 0, 4] ([], []) | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form transformation Rational Field [[5, 4, 2, 1], [0, 1, -1, -1], [-1, -1, 3, 0], [1, 1, -1, 2]] | [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 4, 1, 0, 0, 0, 4] ([1, 2], [1, 2]) [1, 1, 1, 1, -1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 1, 0] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+jordan_form Rational Field [[2, -1, 1], [0, 3, -1], [2, 1, 3]] | [4, 0, 0, 0, 2, 1, 0, 0, 2] ([1], [1]) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form subdivide=False Rational Field [[2, -1, 1], [0, 3, -1], [2, 1, 3]] | [4, 0, 0, 0, 2, 1, 0, 0, 2] ([], []) | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form transformation Rational Field [[2, -1, 1], [0, 3, -1], [2, 1, 3]] | [4, 0, 0, 0, 2, 1, 0, 0, 2] ([1], [1]) [1, -1, 1, -1, 1, 0, 1, 1, -1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+jordan_form Rational Field [[1, 2], [3, 4]] | RuntimeError | Some eigenvalue does not exist in Rational Field.
+jordan_form Rational Field [[0, -1], [1, 0]] | RuntimeError | Some eigenvalue does not exist in Rational Field.
+jordan_form Rational Field [[1, 0, 0], [0, 0, -1], [0, 1, 0]] | RuntimeError | Some eigenvalue does not exist in Rational Field.
+jordan_form Rational Field nonsquare | ValueError | Jordan normal form not implemented for non-square matrices.
+jordan_form QQ [[1/2,1],[0,1/2]] | (2, 2) [1/2, 1, 0, 1/2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form ZZ base_ring=QQ | (2, 2) [2, 1, 0, 2] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+jordan_form repr | [2|0 0]\n[-+---]\n[0|1 1]\n[0|0 1]
+-- F6 LU
+LU Integer Ring [[0, 1], [1, 0]] [] | [0, 1, 1, 0] [1, 0, 0, 1] [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[0, 1], [1, 0]] [('pivot', 'partial')] | [0, 1, 1, 0] [1, 0, 0, 1] [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[0, 1], [1, 0]] [('pivot', 'nonzero')] | [0, 1, 1, 0] [1, 0, 0, 1] [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[0, 1], [1, 0]] [('format', 'plu'), ('pivot', 'nonzero')] | [0, 1, 1, 0] [1, 0, 0, 1] [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[0, 1], [1, 0]] [('format', 'compact')] | ((1, 0), [1, 0, 0, 1], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Integer Ring [[0, 1], [1, 0]] [('format', 'compact'), ('pivot', 'nonzero')] | ((1, 0), [1, 0, 0, 1], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Integer Ring [[1, 2], [3, 4]] [] | [0, 1, 1, 0] [1, 0, 1/3, 1] [3, 4, 0, 2/3] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [3, 4]] [('pivot', 'partial')] | [0, 1, 1, 0] [1, 0, 1/3, 1] [3, 4, 0, 2/3] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [3, 4]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 3, 1] [1, 2, 0, -2] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [3, 4]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 3, 1] [1, 2, 0, -2] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [3, 4]] [('format', 'compact')] | ((1, 0), [3, 4, 1/3, 2/3], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Integer Ring [[1, 2], [3, 4]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [1, 2, 3, -2], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Integer Ring [[2, 4], [6, 8]] [] | [0, 1, 1, 0] [1, 0, 1/3, 1] [6, 8, 0, 4/3] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[2, 4], [6, 8]] [('pivot', 'partial')] | [0, 1, 1, 0] [1, 0, 1/3, 1] [6, 8, 0, 4/3] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[2, 4], [6, 8]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 3, 1] [2, 4, 0, -4] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[2, 4], [6, 8]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 3, 1] [2, 4, 0, -4] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[2, 4], [6, 8]] [('format', 'compact')] | ((1, 0), [6, 8, 1/3, 4/3], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Integer Ring [[2, 4], [6, 8]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [2, 4, 3, -4], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Integer Ring [[1, 2], [2, 4]] [] | [0, 1, 1, 0] [1, 0, 1/2, 1] [2, 4, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [2, 4]] [('pivot', 'partial')] | [0, 1, 1, 0] [1, 0, 1/2, 1] [2, 4, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [2, 4]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 2, 1] [1, 2, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [2, 4]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 2, 1] [1, 2, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [2, 4]] [('format', 'compact')] | ((1, 0), [2, 4, 1/2, 0], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Integer Ring [[1, 2], [2, 4]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [1, 2, 2, 0], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Integer Ring [[0, 0], [0, 0]] [] | [1, 0, 0, 1] [1, 0, 0, 1] [0, 0, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[0, 0], [0, 0]] [('pivot', 'partial')] | [1, 0, 0, 1] [1, 0, 0, 1] [0, 0, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[0, 0], [0, 0]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 0, 1] [0, 0, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[0, 0], [0, 0]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 0, 1] [0, 0, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[0, 0], [0, 0]] [('format', 'compact')] | ((0, 1), [0, 0, 0, 0], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Integer Ring [[0, 0], [0, 0]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [0, 0, 0, 0], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Integer Ring [[1, 2, 3], [4, 5, 6]] [] | [0, 1, 1, 0] [1, 0, 1/4, 1] [4, 5, 6, 0, 3/4, 3/2] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+LU Integer Ring [[1, 2, 3], [4, 5, 6]] [('pivot', 'partial')] | [0, 1, 1, 0] [1, 0, 1/4, 1] [4, 5, 6, 0, 3/4, 3/2] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+LU Integer Ring [[1, 2, 3], [4, 5, 6]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 4, 1] [1, 2, 3, 0, -3, -6] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+LU Integer Ring [[1, 2, 3], [4, 5, 6]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 4, 1] [1, 2, 3, 0, -3, -6] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+LU Integer Ring [[1, 2, 3], [4, 5, 6]] [('format', 'compact')] | ((1, 0), [4, 5, 6, 1/4, 3/4, 3/2], Full MatrixSpace of 2 by 3 dense matrices over Rational Field)
+LU Integer Ring [[1, 2, 3], [4, 5, 6]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [1, 2, 3, 4, -3, -6], Full MatrixSpace of 2 by 3 dense matrices over Rational Field)
+LU Integer Ring [[1, 2], [3, 4], [5, 6]] [] | [0, 1, 0, 0, 0, 1, 1, 0, 0] [1, 0, 0, 1/5, 1, 0, 3/5, 1/2, 1] [5, 6, 0, 4/5, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [3, 4], [5, 6]] [('pivot', 'partial')] | [0, 1, 0, 0, 0, 1, 1, 0, 0] [1, 0, 0, 1/5, 1, 0, 3/5, 1/2, 1] [5, 6, 0, 4/5, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [3, 4], [5, 6]] [('pivot', 'nonzero')] | [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 3, 1, 0, 5, 2, 1] [1, 2, 0, -2, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [3, 4], [5, 6]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 3, 1, 0, 5, 2, 1] [1, 2, 0, -2, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [3, 4], [5, 6]] [('format', 'compact')] | ((2, 0, 1), [5, 6, 1/5, 4/5, 3/5, 1/2], Full MatrixSpace of 3 by 2 dense matrices over Rational Field)
+LU Integer Ring [[1, 2], [3, 4], [5, 6]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1, 2), [1, 2, 3, -2, 5, 2], Full MatrixSpace of 3 by 2 dense matrices over Rational Field)
+LU Integer Ring [[0, 0, 1], [0, 2, 0], [3, 0, 0]] [] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [3, 0, 0, 0, 2, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[0, 0, 1], [0, 2, 0], [3, 0, 0]] [('pivot', 'partial')] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [3, 0, 0, 0, 2, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[0, 0, 1], [0, 2, 0], [3, 0, 0]] [('pivot', 'nonzero')] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [3, 0, 0, 0, 2, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[0, 0, 1], [0, 2, 0], [3, 0, 0]] [('format', 'plu'), ('pivot', 'nonzero')] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [3, 0, 0, 0, 2, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[0, 0, 1], [0, 2, 0], [3, 0, 0]] [('format', 'compact')] | ((2, 1, 0), [3, 0, 0, 0, 2, 0, 0, 0, 1], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Integer Ring [[0, 0, 1], [0, 2, 0], [3, 0, 0]] [('format', 'compact'), ('pivot', 'nonzero')] | ((2, 1, 0), [3, 0, 0, 0, 2, 0, 0, 0, 1], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Integer Ring [[1, 0], [0, 0], [0, 1]] [] | [1, 0, 0, 0, 0, 1, 0, 1, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 1, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 0], [0, 0], [0, 1]] [('pivot', 'partial')] | [1, 0, 0, 0, 0, 1, 0, 1, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 1, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 0], [0, 0], [0, 1]] [('pivot', 'nonzero')] | [1, 0, 0, 0, 0, 1, 0, 1, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 1, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 0], [0, 0], [0, 1]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 0, 0, 1, 0, 1, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 1, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 0], [0, 0], [0, 1]] [('format', 'compact')] | ((0, 2, 1), [1, 0, 0, 1, 0, 0], Full MatrixSpace of 3 by 2 dense matrices over Rational Field)
+LU Integer Ring [[1, 0], [0, 0], [0, 1]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 2, 1), [1, 0, 0, 1, 0, 0], Full MatrixSpace of 3 by 2 dense matrices over Rational Field)
+LU Integer Ring [[0, 1, 2], [0, 2, 4], [1, 1, 1]] [] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 1/2, 1] [1, 1, 1, 0, 2, 4, 0, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[0, 1, 2], [0, 2, 4], [1, 1, 1]] [('pivot', 'partial')] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 1/2, 1] [1, 1, 1, 0, 2, 4, 0, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[0, 1, 2], [0, 2, 4], [1, 1, 1]] [('pivot', 'nonzero')] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 1/2, 1] [1, 1, 1, 0, 2, 4, 0, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[0, 1, 2], [0, 2, 4], [1, 1, 1]] [('format', 'plu'), ('pivot', 'nonzero')] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 1/2, 1] [1, 1, 1, 0, 2, 4, 0, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[0, 1, 2], [0, 2, 4], [1, 1, 1]] [('format', 'compact')] | ((2, 1, 0), [1, 1, 1, 0, 2, 4, 0, 1/2, 0], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Integer Ring [[0, 1, 2], [0, 2, 4], [1, 1, 1]] [('format', 'compact'), ('pivot', 'nonzero')] | ((2, 1, 0), [1, 1, 1, 0, 2, 4, 0, 1/2, 0], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Integer Ring [[1, 2], [-1, 3]] [] | [1, 0, 0, 1] [1, 0, -1, 1] [1, 2, 0, 5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [-1, 3]] [('pivot', 'partial')] | [1, 0, 0, 1] [1, 0, -1, 1] [1, 2, 0, 5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [-1, 3]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, -1, 1] [1, 2, 0, 5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [-1, 3]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, -1, 1] [1, 2, 0, 5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Integer Ring [[1, 2], [-1, 3]] [('format', 'compact')] | ((0, 1), [1, 2, -1, 5], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Integer Ring [[1, 2], [-1, 3]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [1, 2, -1, 5], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Integer Ring [[0, 1, 2], [2, 1, 0], [-2, 5, 5]] [] | [0, 0, 1, 1, 0, 0, 0, 1, 0] [1, 0, 0, -1, 1, 0, 0, 1/6, 1] [2, 1, 0, 0, 6, 5, 0, 0, 7/6] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[0, 1, 2], [2, 1, 0], [-2, 5, 5]] [('pivot', 'partial')] | [0, 0, 1, 1, 0, 0, 0, 1, 0] [1, 0, 0, -1, 1, 0, 0, 1/6, 1] [2, 1, 0, 0, 6, 5, 0, 0, 7/6] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[0, 1, 2], [2, 1, 0], [-2, 5, 5]] [('pivot', 'nonzero')] | [0, 1, 0, 1, 0, 0, 0, 0, 1] [1, 0, 0, 0, 1, 0, -1, 6, 1] [2, 1, 0, 0, 1, 2, 0, 0, -7] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[0, 1, 2], [2, 1, 0], [-2, 5, 5]] [('format', 'plu'), ('pivot', 'nonzero')] | [0, 1, 0, 1, 0, 0, 0, 0, 1] [1, 0, 0, 0, 1, 0, -1, 6, 1] [2, 1, 0, 0, 1, 2, 0, 0, -7] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[0, 1, 2], [2, 1, 0], [-2, 5, 5]] [('format', 'compact')] | ((1, 2, 0), [2, 1, 0, -1, 6, 5, 0, 1/6, 7/6], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Integer Ring [[0, 1, 2], [2, 1, 0], [-2, 5, 5]] [('format', 'compact'), ('pivot', 'nonzero')] | ((1, 0, 2), [2, 1, 0, 0, 1, 2, -1, 6, -7], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Integer Ring [[0]] [] | [1] [1] [0] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Integer Ring [[0]] [('pivot', 'partial')] | [1] [1] [0] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Integer Ring [[0]] [('pivot', 'nonzero')] | [1] [1] [0] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Integer Ring [[0]] [('format', 'plu'), ('pivot', 'nonzero')] | [1] [1] [0] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Integer Ring [[0]] [('format', 'compact')] | ((0,), [0], Full MatrixSpace of 1 by 1 dense matrices over Rational Field)
+LU Integer Ring [[0]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0,), [0], Full MatrixSpace of 1 by 1 dense matrices over Rational Field)
+LU Integer Ring [[3]] [] | [1] [1] [3] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Integer Ring [[3]] [('pivot', 'partial')] | [1] [1] [3] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Integer Ring [[3]] [('pivot', 'nonzero')] | [1] [1] [3] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Integer Ring [[3]] [('format', 'plu'), ('pivot', 'nonzero')] | [1] [1] [3] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Integer Ring [[3]] [('format', 'compact')] | ((0,), [3], Full MatrixSpace of 1 by 1 dense matrices over Rational Field)
+LU Integer Ring [[3]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0,), [3], Full MatrixSpace of 1 by 1 dense matrices over Rational Field)
+LU Integer Ring [[1, -1, 2], [-4, -4, -3], [-2, 1, 5]] [] | [0, 0, 1, 1, 0, 0, 0, 1, 0] [1, 0, 0, 1/2, 1, 0, -1/4, -2/3, 1] [-4, -4, -3, 0, 3, 13/2, 0, 0, 67/12] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[1, -1, 2], [-4, -4, -3], [-2, 1, 5]] [('pivot', 'partial')] | [0, 0, 1, 1, 0, 0, 0, 1, 0] [1, 0, 0, 1/2, 1, 0, -1/4, -2/3, 1] [-4, -4, -3, 0, 3, 13/2, 0, 0, 67/12] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[1, -1, 2], [-4, -4, -3], [-2, 1, 5]] [('pivot', 'nonzero')] | [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, -4, 1, 0, -2, 1/8, 1] [1, -1, 2, 0, -8, 5, 0, 0, 67/8] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[1, -1, 2], [-4, -4, -3], [-2, 1, 5]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, -4, 1, 0, -2, 1/8, 1] [1, -1, 2, 0, -8, 5, 0, 0, 67/8] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Integer Ring [[1, -1, 2], [-4, -4, -3], [-2, 1, 5]] [('format', 'compact')] | ((1, 2, 0), [-4, -4, -3, 1/2, 3, 13/2, -1/4, -2/3, 67/12], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Integer Ring [[1, -1, 2], [-4, -4, -3], [-2, 1, 5]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1, 2), [1, -1, 2, -4, -8, 5, -2, 1/8, 67/8], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Integer Ring [[2, 5, 5, -2], [0, -3, 0, -2], [0, -3, 4, 0], [5, 4, 2, 2]] [] | [0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0] [1, 0, 0, 0, 2/5, 1, 0, 0, 0, -15/17, 1, 0, 0, -15/17, 63/131, 1] [5, 4, 2, 2, 0, 17/5, 21/5, -14/5, 0, 0, 131/17, -42/17, 0, 0, 0, -430/131] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+LU Integer Ring [[2, 5, 5, -2], [0, -3, 0, -2], [0, -3, 4, 0], [5, 4, 2, 2]] [('pivot', 'partial')] | [0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0] [1, 0, 0, 0, 2/5, 1, 0, 0, 0, -15/17, 1, 0, 0, -15/17, 63/131, 1] [5, 4, 2, 2, 0, 17/5, 21/5, -14/5, 0, 0, 131/17, -42/17, 0, 0, 0, -430/131] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+LU Integer Ring [[2, 5, 5, -2], [0, -3, 0, -2], [0, -3, 4, 0], [5, 4, 2, 2]] [('pivot', 'nonzero')] | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] [1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 5/2, 17/6, -21/8, 1] [2, 5, 5, -2, 0, -3, 0, -2, 0, 0, 4, 2, 0, 0, 0, 215/12] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+LU Integer Ring [[2, 5, 5, -2], [0, -3, 0, -2], [0, -3, 4, 0], [5, 4, 2, 2]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] [1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 5/2, 17/6, -21/8, 1] [2, 5, 5, -2, 0, -3, 0, -2, 0, 0, 4, 2, 0, 0, 0, 215/12] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+LU Integer Ring [[2, 5, 5, -2], [0, -3, 0, -2], [0, -3, 4, 0], [5, 4, 2, 2]] [('format', 'compact')] | ((3, 0, 2, 1), [5, 4, 2, 2, 2/5, 17/5, 21/5, -14/5, 0, -15/17, 131/17, -42/17, 0, -15/17, 63/131, -430/131], Full MatrixSpace of 4 by 4 dense matrices over Rational Field)
+LU Integer Ring [[2, 5, 5, -2], [0, -3, 0, -2], [0, -3, 4, 0], [5, 4, 2, 2]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1, 2, 3), [2, 5, 5, -2, 0, -3, 0, -2, 0, 1, 4, 2, 5/2, 17/6, -21/8, 215/12], Full MatrixSpace of 4 by 4 dense matrices over Rational Field)
+LU Integer Ring [[5, -4, 5, 1], [-1, 3, -1, -2]] [] | [1, 0, 0, 1] [1, 0, -1/5, 1] [5, -4, 5, 1, 0, 11/5, 0, -9/5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+LU Integer Ring [[5, -4, 5, 1], [-1, 3, -1, -2]] [('pivot', 'partial')] | [1, 0, 0, 1] [1, 0, -1/5, 1] [5, -4, 5, 1, 0, 11/5, 0, -9/5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+LU Integer Ring [[5, -4, 5, 1], [-1, 3, -1, -2]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, -1/5, 1] [5, -4, 5, 1, 0, 11/5, 0, -9/5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+LU Integer Ring [[5, -4, 5, 1], [-1, 3, -1, -2]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, -1/5, 1] [5, -4, 5, 1, 0, 11/5, 0, -9/5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+LU Integer Ring [[5, -4, 5, 1], [-1, 3, -1, -2]] [('format', 'compact')] | ((0, 1), [5, -4, 5, 1, -1/5, 11/5, 0, -9/5], Full MatrixSpace of 2 by 4 dense matrices over Rational Field)
+LU Integer Ring [[5, -4, 5, 1], [-1, 3, -1, -2]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [5, -4, 5, 1, -1/5, 11/5, 0, -9/5], Full MatrixSpace of 2 by 4 dense matrices over Rational Field)
+LU Integer Ring [[-4, -3, -2], [4, -1, -2], [-3, 5, 0], [2, -3, 3]] [] | [1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1] [1, 0, 0, 0, 3/4, 1, 0, 0, -1, -16/29, 1, 0, -1/2, -18/29, -85/92, 1] [-4, -3, -2, 0, 29/4, 3/2, 0, 0, -92/29, 0, 0, 0] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 3 dense matrices over Rational Field
+LU Integer Ring [[-4, -3, -2], [4, -1, -2], [-3, 5, 0], [2, -3, 3]] [('pivot', 'partial')] | [1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1] [1, 0, 0, 0, 3/4, 1, 0, 0, -1, -16/29, 1, 0, -1/2, -18/29, -85/92, 1] [-4, -3, -2, 0, 29/4, 3/2, 0, 0, -92/29, 0, 0, 0] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 3 dense matrices over Rational Field
+LU Integer Ring [[-4, -3, -2], [4, -1, -2], [-3, 5, 0], [2, -3, 3]] [('pivot', 'nonzero')] | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] [1, 0, 0, 0, -1, 1, 0, 0, 3/4, -29/16, 1, 0, -1/2, 9/8, -26/23, 1] [-4, -3, -2, 0, -4, -4, 0, 0, -23/4, 0, 0, 0] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 3 dense matrices over Rational Field
+LU Integer Ring [[-4, -3, -2], [4, -1, -2], [-3, 5, 0], [2, -3, 3]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] [1, 0, 0, 0, -1, 1, 0, 0, 3/4, -29/16, 1, 0, -1/2, 9/8, -26/23, 1] [-4, -3, -2, 0, -4, -4, 0, 0, -23/4, 0, 0, 0] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 3 dense matrices over Rational Field
+LU Integer Ring [[-4, -3, -2], [4, -1, -2], [-3, 5, 0], [2, -3, 3]] [('format', 'compact')] | ((0, 2, 1, 3), [-4, -3, -2, 3/4, 29/4, 3/2, -1, -16/29, -92/29, -1/2, -18/29, -85/92], Full MatrixSpace of 4 by 3 dense matrices over Rational Field)
+LU Integer Ring [[-4, -3, -2], [4, -1, -2], [-3, 5, 0], [2, -3, 3]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1, 2, 3), [-4, -3, -2, -1, -4, -4, 3/4, -29/16, -23/4, -1/2, 9/8, -26/23], Full MatrixSpace of 4 by 3 dense matrices over Rational Field)
+LU Integer Ring 0x0 | [] [] (0, 0) True | Full MatrixSpace of 0 by 0 dense matrices over Rational Field
+LU Integer Ring 0x3 | [] [] (0, 3) True | Full MatrixSpace of 0 by 3 dense matrices over Rational Field
+LU Integer Ring 2x0 | [1, 0, 0, 1] [1, 0, 0, 1] (2, 0) True | Full MatrixSpace of 2 by 0 dense matrices over Rational Field
+LU Integer Ring pivot=full | ValueError | pivot strategy must be None, 'partial' or 'nonzero', not full
+LU Integer Ring format=x | ValueError | format must be 'plu' or 'compact', not x
+LU Integer Ring both bad | ValueError | pivot strategy must be None, 'partial' or 'nonzero', not x
+LU Rational Field [[0, 1], [1, 0]] [] | [0, 1, 1, 0] [1, 0, 0, 1] [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[0, 1], [1, 0]] [('pivot', 'partial')] | [0, 1, 1, 0] [1, 0, 0, 1] [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[0, 1], [1, 0]] [('pivot', 'nonzero')] | [0, 1, 1, 0] [1, 0, 0, 1] [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[0, 1], [1, 0]] [('format', 'plu'), ('pivot', 'nonzero')] | [0, 1, 1, 0] [1, 0, 0, 1] [1, 0, 0, 1] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[0, 1], [1, 0]] [('format', 'compact')] | ((1, 0), [1, 0, 0, 1], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Rational Field [[0, 1], [1, 0]] [('format', 'compact'), ('pivot', 'nonzero')] | ((1, 0), [1, 0, 0, 1], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Rational Field [[1, 2], [3, 4]] [] | [0, 1, 1, 0] [1, 0, 1/3, 1] [3, 4, 0, 2/3] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [3, 4]] [('pivot', 'partial')] | [0, 1, 1, 0] [1, 0, 1/3, 1] [3, 4, 0, 2/3] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [3, 4]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 3, 1] [1, 2, 0, -2] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [3, 4]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 3, 1] [1, 2, 0, -2] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [3, 4]] [('format', 'compact')] | ((1, 0), [3, 4, 1/3, 2/3], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Rational Field [[1, 2], [3, 4]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [1, 2, 3, -2], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Rational Field [[2, 4], [6, 8]] [] | [0, 1, 1, 0] [1, 0, 1/3, 1] [6, 8, 0, 4/3] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[2, 4], [6, 8]] [('pivot', 'partial')] | [0, 1, 1, 0] [1, 0, 1/3, 1] [6, 8, 0, 4/3] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[2, 4], [6, 8]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 3, 1] [2, 4, 0, -4] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[2, 4], [6, 8]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 3, 1] [2, 4, 0, -4] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[2, 4], [6, 8]] [('format', 'compact')] | ((1, 0), [6, 8, 1/3, 4/3], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Rational Field [[2, 4], [6, 8]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [2, 4, 3, -4], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Rational Field [[1, 2], [2, 4]] [] | [0, 1, 1, 0] [1, 0, 1/2, 1] [2, 4, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [2, 4]] [('pivot', 'partial')] | [0, 1, 1, 0] [1, 0, 1/2, 1] [2, 4, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [2, 4]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 2, 1] [1, 2, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [2, 4]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 2, 1] [1, 2, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [2, 4]] [('format', 'compact')] | ((1, 0), [2, 4, 1/2, 0], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Rational Field [[1, 2], [2, 4]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [1, 2, 2, 0], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Rational Field [[0, 0], [0, 0]] [] | [1, 0, 0, 1] [1, 0, 0, 1] [0, 0, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[0, 0], [0, 0]] [('pivot', 'partial')] | [1, 0, 0, 1] [1, 0, 0, 1] [0, 0, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[0, 0], [0, 0]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 0, 1] [0, 0, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[0, 0], [0, 0]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 0, 1] [0, 0, 0, 0] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[0, 0], [0, 0]] [('format', 'compact')] | ((0, 1), [0, 0, 0, 0], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Rational Field [[0, 0], [0, 0]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [0, 0, 0, 0], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Rational Field [[1, 2, 3], [4, 5, 6]] [] | [0, 1, 1, 0] [1, 0, 1/4, 1] [4, 5, 6, 0, 3/4, 3/2] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+LU Rational Field [[1, 2, 3], [4, 5, 6]] [('pivot', 'partial')] | [0, 1, 1, 0] [1, 0, 1/4, 1] [4, 5, 6, 0, 3/4, 3/2] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+LU Rational Field [[1, 2, 3], [4, 5, 6]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 4, 1] [1, 2, 3, 0, -3, -6] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+LU Rational Field [[1, 2, 3], [4, 5, 6]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, 4, 1] [1, 2, 3, 0, -3, -6] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 3 dense matrices over Rational Field
+LU Rational Field [[1, 2, 3], [4, 5, 6]] [('format', 'compact')] | ((1, 0), [4, 5, 6, 1/4, 3/4, 3/2], Full MatrixSpace of 2 by 3 dense matrices over Rational Field)
+LU Rational Field [[1, 2, 3], [4, 5, 6]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [1, 2, 3, 4, -3, -6], Full MatrixSpace of 2 by 3 dense matrices over Rational Field)
+LU Rational Field [[1, 2], [3, 4], [5, 6]] [] | [0, 1, 0, 0, 0, 1, 1, 0, 0] [1, 0, 0, 1/5, 1, 0, 3/5, 1/2, 1] [5, 6, 0, 4/5, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [3, 4], [5, 6]] [('pivot', 'partial')] | [0, 1, 0, 0, 0, 1, 1, 0, 0] [1, 0, 0, 1/5, 1, 0, 3/5, 1/2, 1] [5, 6, 0, 4/5, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [3, 4], [5, 6]] [('pivot', 'nonzero')] | [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 3, 1, 0, 5, 2, 1] [1, 2, 0, -2, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [3, 4], [5, 6]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 3, 1, 0, 5, 2, 1] [1, 2, 0, -2, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [3, 4], [5, 6]] [('format', 'compact')] | ((2, 0, 1), [5, 6, 1/5, 4/5, 3/5, 1/2], Full MatrixSpace of 3 by 2 dense matrices over Rational Field)
+LU Rational Field [[1, 2], [3, 4], [5, 6]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1, 2), [1, 2, 3, -2, 5, 2], Full MatrixSpace of 3 by 2 dense matrices over Rational Field)
+LU Rational Field [[0, 0, 1], [0, 2, 0], [3, 0, 0]] [] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [3, 0, 0, 0, 2, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[0, 0, 1], [0, 2, 0], [3, 0, 0]] [('pivot', 'partial')] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [3, 0, 0, 0, 2, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[0, 0, 1], [0, 2, 0], [3, 0, 0]] [('pivot', 'nonzero')] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [3, 0, 0, 0, 2, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[0, 0, 1], [0, 2, 0], [3, 0, 0]] [('format', 'plu'), ('pivot', 'nonzero')] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [3, 0, 0, 0, 2, 0, 0, 0, 1] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[0, 0, 1], [0, 2, 0], [3, 0, 0]] [('format', 'compact')] | ((2, 1, 0), [3, 0, 0, 0, 2, 0, 0, 0, 1], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Rational Field [[0, 0, 1], [0, 2, 0], [3, 0, 0]] [('format', 'compact'), ('pivot', 'nonzero')] | ((2, 1, 0), [3, 0, 0, 0, 2, 0, 0, 0, 1], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Rational Field [[1, 0], [0, 0], [0, 1]] [] | [1, 0, 0, 0, 0, 1, 0, 1, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 1, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 0], [0, 0], [0, 1]] [('pivot', 'partial')] | [1, 0, 0, 0, 0, 1, 0, 1, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 1, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 0], [0, 0], [0, 1]] [('pivot', 'nonzero')] | [1, 0, 0, 0, 0, 1, 0, 1, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 1, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 0], [0, 0], [0, 1]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 0, 0, 1, 0, 1, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 1, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 0], [0, 0], [0, 1]] [('format', 'compact')] | ((0, 2, 1), [1, 0, 0, 1, 0, 0], Full MatrixSpace of 3 by 2 dense matrices over Rational Field)
+LU Rational Field [[1, 0], [0, 0], [0, 1]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 2, 1), [1, 0, 0, 1, 0, 0], Full MatrixSpace of 3 by 2 dense matrices over Rational Field)
+LU Rational Field [[0, 1, 2], [0, 2, 4], [1, 1, 1]] [] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 1/2, 1] [1, 1, 1, 0, 2, 4, 0, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[0, 1, 2], [0, 2, 4], [1, 1, 1]] [('pivot', 'partial')] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 1/2, 1] [1, 1, 1, 0, 2, 4, 0, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[0, 1, 2], [0, 2, 4], [1, 1, 1]] [('pivot', 'nonzero')] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 1/2, 1] [1, 1, 1, 0, 2, 4, 0, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[0, 1, 2], [0, 2, 4], [1, 1, 1]] [('format', 'plu'), ('pivot', 'nonzero')] | [0, 0, 1, 0, 1, 0, 1, 0, 0] [1, 0, 0, 0, 1, 0, 0, 1/2, 1] [1, 1, 1, 0, 2, 4, 0, 0, 0] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[0, 1, 2], [0, 2, 4], [1, 1, 1]] [('format', 'compact')] | ((2, 1, 0), [1, 1, 1, 0, 2, 4, 0, 1/2, 0], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Rational Field [[0, 1, 2], [0, 2, 4], [1, 1, 1]] [('format', 'compact'), ('pivot', 'nonzero')] | ((2, 1, 0), [1, 1, 1, 0, 2, 4, 0, 1/2, 0], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Rational Field [[1, 2], [-1, 3]] [] | [1, 0, 0, 1] [1, 0, -1, 1] [1, 2, 0, 5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [-1, 3]] [('pivot', 'partial')] | [1, 0, 0, 1] [1, 0, -1, 1] [1, 2, 0, 5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [-1, 3]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, -1, 1] [1, 2, 0, 5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [-1, 3]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, -1, 1] [1, 2, 0, 5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 2 dense matrices over Rational Field
+LU Rational Field [[1, 2], [-1, 3]] [('format', 'compact')] | ((0, 1), [1, 2, -1, 5], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Rational Field [[1, 2], [-1, 3]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [1, 2, -1, 5], Full MatrixSpace of 2 by 2 dense matrices over Rational Field)
+LU Rational Field [[0, 1, 2], [2, 1, 0], [-2, 5, 5]] [] | [0, 0, 1, 1, 0, 0, 0, 1, 0] [1, 0, 0, -1, 1, 0, 0, 1/6, 1] [2, 1, 0, 0, 6, 5, 0, 0, 7/6] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[0, 1, 2], [2, 1, 0], [-2, 5, 5]] [('pivot', 'partial')] | [0, 0, 1, 1, 0, 0, 0, 1, 0] [1, 0, 0, -1, 1, 0, 0, 1/6, 1] [2, 1, 0, 0, 6, 5, 0, 0, 7/6] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[0, 1, 2], [2, 1, 0], [-2, 5, 5]] [('pivot', 'nonzero')] | [0, 1, 0, 1, 0, 0, 0, 0, 1] [1, 0, 0, 0, 1, 0, -1, 6, 1] [2, 1, 0, 0, 1, 2, 0, 0, -7] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[0, 1, 2], [2, 1, 0], [-2, 5, 5]] [('format', 'plu'), ('pivot', 'nonzero')] | [0, 1, 0, 1, 0, 0, 0, 0, 1] [1, 0, 0, 0, 1, 0, -1, 6, 1] [2, 1, 0, 0, 1, 2, 0, 0, -7] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[0, 1, 2], [2, 1, 0], [-2, 5, 5]] [('format', 'compact')] | ((1, 2, 0), [2, 1, 0, -1, 6, 5, 0, 1/6, 7/6], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Rational Field [[0, 1, 2], [2, 1, 0], [-2, 5, 5]] [('format', 'compact'), ('pivot', 'nonzero')] | ((1, 0, 2), [2, 1, 0, 0, 1, 2, -1, 6, -7], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Rational Field [[0]] [] | [1] [1] [0] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Rational Field [[0]] [('pivot', 'partial')] | [1] [1] [0] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Rational Field [[0]] [('pivot', 'nonzero')] | [1] [1] [0] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Rational Field [[0]] [('format', 'plu'), ('pivot', 'nonzero')] | [1] [1] [0] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Rational Field [[0]] [('format', 'compact')] | ((0,), [0], Full MatrixSpace of 1 by 1 dense matrices over Rational Field)
+LU Rational Field [[0]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0,), [0], Full MatrixSpace of 1 by 1 dense matrices over Rational Field)
+LU Rational Field [[3]] [] | [1] [1] [3] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Rational Field [[3]] [('pivot', 'partial')] | [1] [1] [3] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Rational Field [[3]] [('pivot', 'nonzero')] | [1] [1] [3] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Rational Field [[3]] [('format', 'plu'), ('pivot', 'nonzero')] | [1] [1] [3] True | Full MatrixSpace of 1 by 1 dense matrices over Rational Field | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
+LU Rational Field [[3]] [('format', 'compact')] | ((0,), [3], Full MatrixSpace of 1 by 1 dense matrices over Rational Field)
+LU Rational Field [[3]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0,), [3], Full MatrixSpace of 1 by 1 dense matrices over Rational Field)
+LU Rational Field [[1, -1, 2], [-4, -4, -3], [-2, 1, 5]] [] | [0, 0, 1, 1, 0, 0, 0, 1, 0] [1, 0, 0, 1/2, 1, 0, -1/4, -2/3, 1] [-4, -4, -3, 0, 3, 13/2, 0, 0, 67/12] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[1, -1, 2], [-4, -4, -3], [-2, 1, 5]] [('pivot', 'partial')] | [0, 0, 1, 1, 0, 0, 0, 1, 0] [1, 0, 0, 1/2, 1, 0, -1/4, -2/3, 1] [-4, -4, -3, 0, 3, 13/2, 0, 0, 67/12] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[1, -1, 2], [-4, -4, -3], [-2, 1, 5]] [('pivot', 'nonzero')] | [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, -4, 1, 0, -2, 1/8, 1] [1, -1, 2, 0, -8, 5, 0, 0, 67/8] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[1, -1, 2], [-4, -4, -3], [-2, 1, 5]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, -4, 1, 0, -2, 1/8, 1] [1, -1, 2, 0, -8, 5, 0, 0, 67/8] True | Full MatrixSpace of 3 by 3 dense matrices over Rational Field | Full MatrixSpace of 3 by 3 dense matrices over Rational Field
+LU Rational Field [[1, -1, 2], [-4, -4, -3], [-2, 1, 5]] [('format', 'compact')] | ((1, 2, 0), [-4, -4, -3, 1/2, 3, 13/2, -1/4, -2/3, 67/12], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Rational Field [[1, -1, 2], [-4, -4, -3], [-2, 1, 5]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1, 2), [1, -1, 2, -4, -8, 5, -2, 1/8, 67/8], Full MatrixSpace of 3 by 3 dense matrices over Rational Field)
+LU Rational Field [[2, 5, 5, -2], [0, -3, 0, -2], [0, -3, 4, 0], [5, 4, 2, 2]] [] | [0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0] [1, 0, 0, 0, 2/5, 1, 0, 0, 0, -15/17, 1, 0, 0, -15/17, 63/131, 1] [5, 4, 2, 2, 0, 17/5, 21/5, -14/5, 0, 0, 131/17, -42/17, 0, 0, 0, -430/131] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+LU Rational Field [[2, 5, 5, -2], [0, -3, 0, -2], [0, -3, 4, 0], [5, 4, 2, 2]] [('pivot', 'partial')] | [0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0] [1, 0, 0, 0, 2/5, 1, 0, 0, 0, -15/17, 1, 0, 0, -15/17, 63/131, 1] [5, 4, 2, 2, 0, 17/5, 21/5, -14/5, 0, 0, 131/17, -42/17, 0, 0, 0, -430/131] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+LU Rational Field [[2, 5, 5, -2], [0, -3, 0, -2], [0, -3, 4, 0], [5, 4, 2, 2]] [('pivot', 'nonzero')] | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] [1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 5/2, 17/6, -21/8, 1] [2, 5, 5, -2, 0, -3, 0, -2, 0, 0, 4, 2, 0, 0, 0, 215/12] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+LU Rational Field [[2, 5, 5, -2], [0, -3, 0, -2], [0, -3, 4, 0], [5, 4, 2, 2]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] [1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 5/2, 17/6, -21/8, 1] [2, 5, 5, -2, 0, -3, 0, -2, 0, 0, 4, 2, 0, 0, 0, 215/12] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 4 dense matrices over Rational Field
+LU Rational Field [[2, 5, 5, -2], [0, -3, 0, -2], [0, -3, 4, 0], [5, 4, 2, 2]] [('format', 'compact')] | ((3, 0, 2, 1), [5, 4, 2, 2, 2/5, 17/5, 21/5, -14/5, 0, -15/17, 131/17, -42/17, 0, -15/17, 63/131, -430/131], Full MatrixSpace of 4 by 4 dense matrices over Rational Field)
+LU Rational Field [[2, 5, 5, -2], [0, -3, 0, -2], [0, -3, 4, 0], [5, 4, 2, 2]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1, 2, 3), [2, 5, 5, -2, 0, -3, 0, -2, 0, 1, 4, 2, 5/2, 17/6, -21/8, 215/12], Full MatrixSpace of 4 by 4 dense matrices over Rational Field)
+LU Rational Field [[5, -4, 5, 1], [-1, 3, -1, -2]] [] | [1, 0, 0, 1] [1, 0, -1/5, 1] [5, -4, 5, 1, 0, 11/5, 0, -9/5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+LU Rational Field [[5, -4, 5, 1], [-1, 3, -1, -2]] [('pivot', 'partial')] | [1, 0, 0, 1] [1, 0, -1/5, 1] [5, -4, 5, 1, 0, 11/5, 0, -9/5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+LU Rational Field [[5, -4, 5, 1], [-1, 3, -1, -2]] [('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, -1/5, 1] [5, -4, 5, 1, 0, 11/5, 0, -9/5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+LU Rational Field [[5, -4, 5, 1], [-1, 3, -1, -2]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 1] [1, 0, -1/5, 1] [5, -4, 5, 1, 0, 11/5, 0, -9/5] True | Full MatrixSpace of 2 by 2 dense matrices over Rational Field | Full MatrixSpace of 2 by 4 dense matrices over Rational Field
+LU Rational Field [[5, -4, 5, 1], [-1, 3, -1, -2]] [('format', 'compact')] | ((0, 1), [5, -4, 5, 1, -1/5, 11/5, 0, -9/5], Full MatrixSpace of 2 by 4 dense matrices over Rational Field)
+LU Rational Field [[5, -4, 5, 1], [-1, 3, -1, -2]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1), [5, -4, 5, 1, -1/5, 11/5, 0, -9/5], Full MatrixSpace of 2 by 4 dense matrices over Rational Field)
+LU Rational Field [[-4, -3, -2], [4, -1, -2], [-3, 5, 0], [2, -3, 3]] [] | [1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1] [1, 0, 0, 0, 3/4, 1, 0, 0, -1, -16/29, 1, 0, -1/2, -18/29, -85/92, 1] [-4, -3, -2, 0, 29/4, 3/2, 0, 0, -92/29, 0, 0, 0] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 3 dense matrices over Rational Field
+LU Rational Field [[-4, -3, -2], [4, -1, -2], [-3, 5, 0], [2, -3, 3]] [('pivot', 'partial')] | [1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1] [1, 0, 0, 0, 3/4, 1, 0, 0, -1, -16/29, 1, 0, -1/2, -18/29, -85/92, 1] [-4, -3, -2, 0, 29/4, 3/2, 0, 0, -92/29, 0, 0, 0] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 3 dense matrices over Rational Field
+LU Rational Field [[-4, -3, -2], [4, -1, -2], [-3, 5, 0], [2, -3, 3]] [('pivot', 'nonzero')] | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] [1, 0, 0, 0, -1, 1, 0, 0, 3/4, -29/16, 1, 0, -1/2, 9/8, -26/23, 1] [-4, -3, -2, 0, -4, -4, 0, 0, -23/4, 0, 0, 0] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 3 dense matrices over Rational Field
+LU Rational Field [[-4, -3, -2], [4, -1, -2], [-3, 5, 0], [2, -3, 3]] [('format', 'plu'), ('pivot', 'nonzero')] | [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] [1, 0, 0, 0, -1, 1, 0, 0, 3/4, -29/16, 1, 0, -1/2, 9/8, -26/23, 1] [-4, -3, -2, 0, -4, -4, 0, 0, -23/4, 0, 0, 0] True | Full MatrixSpace of 4 by 4 dense matrices over Rational Field | Full MatrixSpace of 4 by 3 dense matrices over Rational Field
+LU Rational Field [[-4, -3, -2], [4, -1, -2], [-3, 5, 0], [2, -3, 3]] [('format', 'compact')] | ((0, 2, 1, 3), [-4, -3, -2, 3/4, 29/4, 3/2, -1, -16/29, -92/29, -1/2, -18/29, -85/92], Full MatrixSpace of 4 by 3 dense matrices over Rational Field)
+LU Rational Field [[-4, -3, -2], [4, -1, -2], [-3, 5, 0], [2, -3, 3]] [('format', 'compact'), ('pivot', 'nonzero')] | ((0, 1, 2, 3), [-4, -3, -2, -1, -4, -4, 3/4, -29/16, -23/4, -1/2, 9/8, -26/23], Full MatrixSpace of 4 by 3 dense matrices over Rational Field)
+LU Rational Field 0x0 | [] [] (0, 0) True | Full MatrixSpace of 0 by 0 dense matrices over Rational Field
+LU Rational Field 0x3 | [] [] (0, 3) True | Full MatrixSpace of 0 by 3 dense matrices over Rational Field
+LU Rational Field 2x0 | [1, 0, 0, 1] [1, 0, 0, 1] (2, 0) True | Full MatrixSpace of 2 by 0 dense matrices over Rational Field
+LU Rational Field pivot=full | ValueError | pivot strategy must be None, 'partial' or 'nonzero', not full
+LU Rational Field format=x | ValueError | format must be 'plu' or 'compact', not x
+LU Rational Field both bad | ValueError | pivot strategy must be None, 'partial' or 'nonzero', not x
+-- F7 hermite_form(transformation=True) over ZZ
+hermite_form(transformation=True) [[2, 4], [6, 8]] | [2, 0, 0, 4] [-2, 1, 3, -1] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[1, 2], [2, 4]] | [1, 2, 0, 0] [1, 0, 2, -1] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[1, 2], [3, 4], [5, 6]] | [1, 0, 0, 2, 0, 0] [-2, 1, 0, 3, -1, 0, 1, -2, 1] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[0, 0], [0, 0]] | [0, 0, 0, 0] [1, 0, 0, 1] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[0, 0], [1, 2]] | [1, 2, 0, 0] [0, 1, 1, 0] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[2, 3], [4, 6], [1, 1]] | [1, 0, 0, 1, 0, 0] [-1, 0, 3, 1, 0, -2, -2, 1, 0] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[1, 2, 3], [4, 5, 6], [7, 8, 9]] | [1, 2, 3, 0, 3, 6, 0, 0, 0] [0, 2, -1, 0, 7, -4, 1, -2, 1] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[-1, -2], [3, 4]] | [1, 0, 0, 2] [2, 1, -3, -1] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[3], [5], [7]] | [1, 0, 0] [2, -1, 0, -5, 3, 0, -14, 7, 1] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[2], [0], [4]] | [2, 0, 0] [1, 0, 0, 0, 1, 0, -2, 0, 1] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[0, 0], [0, 0], [0, 0]] | [0, 0, 0, 0, 0, 0] [1, 0, 0, 0, 1, 0, 0, 0, 1] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[6, 4], [9, 6]] | [3, 2, 0, 0] [2, -1, 3, -2] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[1, 1], [1, 1], [1, 1]] | [1, 1, 0, 0, 0, 0] [0, 0, 1, 1, 0, -1, 0, 1, -1] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[4, 6, 8], [6, 9, 12], [2, 3, 4]] | [2, 3, 4, 0, 0, 0, 0, 0, 0] [0, 0, 1, 1, 0, -2, 0, 1, -3] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[0, 2], [0, 3], [1, 0]] | [1, 0, 0, 1, 0, 0] [0, 0, 1, 2, -1, 0, 3, -2, 0] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[4], [6]] | [2, 0] [5, -3, -3, 2] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[6], [4]] | [2, 0] [-3, 5, -2, 3] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[-4], [6]] | [2, 0] [-5, -3, 3, 2] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[4], [-6]] | [2, 0] [5, 3, 3, 2] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[0], [2], [3]] | [1, 0, 0] [0, 2, -1, 0, 3, -2, 1, 0, 0] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[0], [1], [0]] | [1, 0, 0] [0, 1, 0, 0, 0, 1, 1, 0, 0] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[0], [0], [-2], [-2], [0]] | [2, 0, 0, 0, 0] [0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, -1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0] True 1 | Full MatrixSpace of 5 by 5 dense matrices over Integer Ring
+hermite_form(transformation=True) [[0], [1], [2], [3]] | [1, 0, 0, 0] [0, 1, 0, 0, 0, 3, 0, -1, 0, -2, 1, 0, 1, 0, 0, 0] True 1 | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+hermite_form(transformation=True) [[0], [3], [2], [1]] | [1, 0, 0, 0] [0, 0, 0, 1, 0, 1, 0, -3, 0, 0, 1, -2, 1, 0, 0, 0] True 1 | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+hermite_form(transformation=True) [[2], [0], [3], [0]] | [1, 0, 0, 0] [2, 0, -1, 0, 0, 1, 0, 0, -3, 0, 2, 0, 0, 0, 0, 1] True 1 | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+hermite_form(transformation=True) [[1, 2], [2, 4], [3, 6]] | [1, 2, 0, 0, 0, 0] [0, 2, -1, 1, 1, -1, 0, 3, -2] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[3, 6], [1, 2], [2, 4]] | [1, 2, 0, 0, 0, 0] [0, 1, 0, 1, 1, -2, 0, 2, -1] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[3, 1, 4, 1], [-6, -2, -8, -2], [-12, -4, -16, -4]] | [3, 1, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0] [1, 0, 0, 2, 1, 0, 0, 2, -1] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[1, 2, 3], [4, 5, 6]] | [1, 2, 3, 0, 3, 6] [1, 0, 4, -1] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[2, 4, 6], [3, 5, 7]] | [1, 1, 1, 0, 2, 4] [-1, 1, 3, -2] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[5]] | [5] [1] True 1 | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+hermite_form(transformation=True) [[-3]] | [3] [-1] True 1 | Full MatrixSpace of 1 by 1 dense matrices over Integer Ring
+hermite_form(transformation=True) [[3, 2], [9, -8]] | [3, 2, 0, 14] [1, 0, 3, -1] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[-4, 2, 0], [8, 8, 9], [-5, -8, 0]] | [1, 4, 27, 0, 6, 36, 0, 0, 63] [2, 3, 3, 3, 4, 4, 4, 7, 8] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[9, -5, -3, 9], [3, -5, 5, -2], [2, -9, 2, 9], [9, -1, 1, 3]] | [1, 0, 1, 1042, 0, 1, 0, 835, 0, 0, 2, 1047, 0, 0, 0, 1088] [-141, -182, 161, 166, -113, -146, 129, 133, -142, -183, 162, 167, -147, -190, 168, 173] True 1 | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+hermite_form(transformation=True) [[-1, -6, 1], [2, 6, -2]] | [1, 0, -1, 0, 6, 0] [1, 1, -2, -1] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[9, -7, -6, 7], [-2, -3, 6, -5], [-9, 1, -5, 9]] | [1, 0, 170, -204, 0, 1, 119, -143, 0, 0, 703, -842] [-7, 13, -10, -5, 9, -7, -29, 54, -41] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[6, 2, 1, -4], [4, 6, 1, -8]] | [2, 10, 1, -12, 0, 14, 1, -16] [-1, 2, -2, 3] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[17], [25]] | [1, 0] [3, -2, -25, 17] True 1 | Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
+hermite_form(transformation=True) [[22], [-28], [-25]] | [1, 0, 0] [299, 234, 1, 14, 11, 0, 575, 450, 2] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[22], [-2], [-30], [22]] | [2, 0, 0, 0] [0, -1, 0, 0, 1, 11, 0, 0, 0, -15, 1, 0, 0, 11, 0, 1] True 1 | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+hermite_form(transformation=True) [[-7], [-5], [-5], [-8], [-1]] | [1, 0, 0, 0, 0] [2, -3, 0, 0, 0, -5, 7, 0, 0, 0, 10, -15, 1, 0, 0, 16, -24, 0, 1, 0, 2, -3, 0, 0, 1] True 1 | Full MatrixSpace of 5 by 5 dense matrices over Integer Ring
+hermite_form(transformation=True) [[2, -1], [-4, 5], [-16, 8]] | [2, 2, 0, 3, 0, 0] [3, 1, 0, 2, 1, 0, 8, 0, 1] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) [[1, -1, -2], [-4, -6, 8], [-6, -6, -2], [4, -4, -8]] | [1, 1, 12, 0, 2, 14, 0, 0, 70, 0, 0, 0] [-1, 1, -1, 0, -2, 1, -1, 0, -6, 6, -5, 0, -4, 0, 0, 1] True 1 | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+hermite_form(transformation=True) [[0, 0, 0], [1, 4, -1], [-8, 8, 4]] | [1, 4, -1, 0, 40, -4, 0, 0, 0] [0, 1, 0, 0, 8, 1, 1, 0, 0] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) tall [[2, 3], [4, 6], [1, 1]] | [1, 0, 0, 1, 0, 0] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) tall [[1, 2], [-1, 0], [-1, 1]] | [1, 0, 0, 1, 0, 0] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) tall [[66, -88], [-82, 37], [-76, -7]] | [2, 0, 0, 1, 0, 0] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) tall [[9, -1], [7, -9], [1, 2]] | [1, 0, 0, 1, 0, 0] True 1 | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form(transformation=True) tall [[7, -8], [-3, 9], [-6, 7], [1, 4]] | [1, 0, 0, 1, 0, 0, 0, 0] True 1 | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+hermite_form(transformation=True) tall [[9, -4, 8], [-3, 4, 0], [0, 9, 4], [3, 8, -3]] | [3, 0, 4, 0, 1, 1, 0, 0, 5, 0, 0, 0] True 1 | Full MatrixSpace of 4 by 4 dense matrices over Integer Ring
+hermite_form(transformation=True) tall [[-5, 9, 3], [3, -3, 6], [8, 0, 1], [-5, -5, -3], [8, 2, -8]] | [1, 1, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0] True 1 | Full MatrixSpace of 5 by 5 dense matrices over Integer Ring
+hermite_form(transformation=True) 0x0 | (0, 0) [] | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring
+hermite_form(transformation=True) 0x3 | (0, 3) [] | Full MatrixSpace of 0 by 0 dense matrices over Integer Ring
+hermite_form(transformation=True) 3x0 | (3, 0) [1, 0, 0, 0, 1, 0, 0, 0, 1] | Full MatrixSpace of 3 by 3 dense matrices over Integer Ring
+hermite_form QQ transformation | (2, 2) [1, 0, -2, 1] | Full MatrixSpace of 2 by 2 dense matrices over Rational Field

@@ -8024,10 +8024,10 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "a doctest's expected output (Sage's refusal), not code"
  },
- "lib/_sage_matrix.py :: Matrix.hermite_form :: raise NotImplementedError(\"hermite_form(transformation=True) is implemented over QQ only in sagebrush yet\") #0": {
+ "lib/_sage_matrix.py :: Matrix.jordan_form :: raise NotImplementedError(\"jordan_form with a base ring other than QQ, sparse or given eigenvalues is not implemented in sagebrush\") #0": {
   "class": "coverage",
-  "owner": "Sage kernel (@sagebrush-sage2)",
-  "reason": "hermite_form(transformation=True) over ZZ: the integer Hermite form's transformation is not computed yet (an unsupported option, not a cap)"
+  "owner": "linear algebra",
+  "reason": "jordan_form over a base ring other than QQ, sparse, or with given eigenvalues: unsupported options, not a cap"
  },
  "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
   "class": "none",
