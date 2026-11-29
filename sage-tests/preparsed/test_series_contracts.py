@@ -1,5 +1,5 @@
 # Generated from ../test_series_contracts.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_8 = Integer(8); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_4 = Integer(4); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_1p5 = RealNumber('1.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_20 = Integer(20); _sage_const_12 = Integer(12); _sage_const_9 = Integer(9); _sage_const_2p5 = RealNumber('2.5'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_7 = Integer(7); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_6 = Integer(6); _sage_const_25 = Integer(25); _sage_const_110 = Integer(110)# Power and Laurent series contracts as Sage 10.10's: exact zeros, quotients in the power series ring, Laurent
+_sage_const_8 = Integer(8); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_4 = Integer(4); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_1p5 = RealNumber('1.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_20 = Integer(20); _sage_const_12 = Integer(12); _sage_const_9 = Integer(9); _sage_const_2p5 = RealNumber('2.5'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_7 = Integer(7); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_6 = Integer(6); _sage_const_25 = Integer(25); _sage_const_1024 = Integer(1024); _sage_const_1000001 = Integer(1000001); _sage_const_1000000 = Integer(1000000); _sage_const_200001 = Integer(200001); _sage_const_64 = Integer(64); _sage_const_110 = Integer(110)# Power and Laurent series contracts as Sage 10.10's: exact zeros, quotients in the power series ring, Laurent
 # construction, p-adic valuations, integration's ring, Laurent equality, fractional indices, the precision of log,
 # reverse and derivatives, common_prec, rational and real powers, inverses, big-oh, sparse rings, dict construction,
 # implementations, units, slices, shifts, derivative counts, p-adic evaluation and division.
@@ -394,6 +394,11 @@ rows = [
     ('R(0).shift(3)', lambda: R(_sage_const_0 ).shift(_sage_const_3 )),
     ('(x^2).shift(-1).parent()', lambda: (x**_sage_const_2 ).shift(-_sage_const_1 ).parent()),
     ('L(4).log()', lambda: L(_sage_const_4 ).log()),
+    ('((1+x)^(1/1024)).prec()', lambda: ((_sage_const_1 +x)**(_sage_const_1 /_sage_const_1024 )).prec()),
+    ('((1+x)^(1000001/1000000)).prec()', lambda: ((_sage_const_1 +x)**(_sage_const_1000001 /_sage_const_1000000 )).prec()),
+    ('((1+x)^(200001/2)).prec()', lambda: ((_sage_const_1 +x)**(_sage_const_200001 /_sage_const_2 )).prec()),
+    ('((1+x^2)^(1/2))', lambda: ((_sage_const_1 +x**_sage_const_2 )**(_sage_const_1 /_sage_const_2 ))),
+    ('((1+x)^(1/64))[3]', lambda: ((_sage_const_1 +x)**(_sage_const_1 /_sage_const_64 ))[_sage_const_3 ]),
 ]
 for label, fn in rows:
     try:

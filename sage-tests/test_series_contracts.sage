@@ -393,6 +393,11 @@ rows = [
     ('R(0).shift(3)', lambda: R(0).shift(3)),
     ('(x^2).shift(-1).parent()', lambda: (x^2).shift(-1).parent()),
     ('L(4).log()', lambda: L(4).log()),
+    ('((1+x)^(1/1024)).prec()', lambda: ((1+x)^(1/1024)).prec()),
+    ('((1+x)^(1000001/1000000)).prec()', lambda: ((1+x)^(1000001/1000000)).prec()),
+    ('((1+x)^(200001/2)).prec()', lambda: ((1+x)^(200001/2)).prec()),
+    ('((1+x^2)^(1/2))', lambda: ((1+x^2)^(1/2))),
+    ('((1+x)^(1/64))[3]', lambda: ((1+x)^(1/64))[3]),
 ]
 for label, fn in rows:
     try:

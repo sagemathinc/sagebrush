@@ -376,4 +376,9 @@ O(x^3).shift(-4) -> O(x^0)
 R(0).shift(3) -> 0
 (x^2).shift(-1).parent() -> Power Series Ring in x over Rational Field
 L(4).log() -> AttributeError "'sage.rings.laurent_series_ring_element.LaurentSeries' object has no attribute 'log'"
+((1+x)^(1/1024)).prec() -> 8
+((1+x)^(1000001/1000000)).prec() -> 8
+((1+x)^(200001/2)).prec() -> 8
+((1+x^2)^(1/2)) -> 1 + 1/2*x^2 - 1/8*x^4 + 1/16*x^6 + O(x^8)
+((1+x)^(1/64))[3] -> 2667/524288
 f == f -> True

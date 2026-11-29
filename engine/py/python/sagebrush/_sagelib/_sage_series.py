@@ -1610,8 +1610,8 @@ class Series:
         A large numerator stays a series to the precision: the exactness
         check runs only when the root fits the computed terms::
 
-            sage: ((1 + t)^(200001/2)).prec()
-            20
+            sage: ((1 + t)^(200001/2)).prec(), ((1 + t)^(1/1024)).prec(), ((1 + t)^(1000001/1000000)).prec()
+            (20, 20, 20)
         """
         if type(n).__name__ == "Rational":
             n = _F(int(n.numerator()), int(n.denominator()))
@@ -1664,13 +1664,18 @@ class Series:
         p = rel if rel is not None else R._dp - ve
         g = (uP._log_impl(p) * R._base(e))._exp_impl(p)
         r = Series(S, ve, [cpow * c for c in g._c], None if g._prec is None else g._prec + ve)
-        if rel is None and e.numerator > 0 and r._prec is not None and self.degree() * e.numerator < d * r._prec:
-            # (an exact power: exact, as Sage's ((1 + x)^2)^(1/2) is 1 + x; checked only when the root's
-            # degree, deg(self) a/d, is below the computed length, so self^a stays within what was
-            # admitted: (1 + x)^(200001/2) is not raised to the 200001st power)
-            t = Series(S, r._v, r._c, None)
-            if t ** d == Series(S, self._v, self._c, None) ** e.numerator:
-                return t
+        if rel is None and e.numerator > 0 and r._prec is not None and r._c:
+            # (an exact power: exact, as Sage's ((1 + x)^2)^(1/2) is 1 + x.  A polynomial root has degree
+            # D = deg(self) a/d; it is a candidate only when D is an integer below the computed length
+            # and the computed terms end at x^D, decided before any power is taken: (1 + x)^(1/64)
+            # has a nonzero last term, so no 20-term root is raised to the 64th power.  Then both
+            # sides have degree d D, admitted first, and compared)
+            D, rem = divmod(int(self.degree()) * e.numerator, d)
+            if not rem and D < r._prec and r._v + len(r._c) - 1 == D:
+                _admit_slots(d * D + 1, "the exactness check of a rational power")
+                t = Series(S, r._v, r._c, None)
+                if t ** d == Series(S, self._v, self._c, None) ** e.numerator:
+                    return t
         return r
 
     def __eq__(self, o):
