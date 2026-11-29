@@ -783,6 +783,10 @@ def _print_need(v):
     """print(v)'s peak as (element strings, bytes beyond them), _print_reservation's rule."""
     if not isinstance(v, RVector):
         return 0, 0
+    if v.attrs and "dim" in v.attrs:
+        from .mat import dims, print_need
+        if dims(v) is not None:
+            return print_need(v)
     n = len(v.data)
     # (the widest element and the total, as running scalars: nothing proportional to the vector exists before
     # the reservation is admitted; astra's R2)
@@ -951,6 +955,26 @@ PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
 
+# ---------------------------------------------------------------- matrices
+# (mat.py, imported at the first call: Rill's start doesn't carry it, design §6.1's rill-more group)
+
+def _from_mat(name):
+    """The builtin `name` of mat.py, which is imported at its first call."""
+    def run(sess, call, args):
+        from .mat import ENTRIES
+        return ENTRIES[name](sess, call, args)
+    return run
+
+
+matrix_ = _from_mat("matrix")
+t_ = _from_mat("t")
+matprod_ = _from_mat("%*%")
+crossprod_ = _from_mat("crossprod")
+tcrossprod_ = _from_mat("tcrossprod")
+cbind_ = _from_mat("cbind")
+rbind_ = _from_mat("rbind")
+
+
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
 # arity (the operators and c() take any arguments and aren't listed)
 FORMALS = {
@@ -1026,6 +1050,12 @@ FORMALS = {
     "list": Closure(DOTS),
     "is.list": Primitive("x"),
     "unlist": Closure("x", "recursive", "use.names", required=("x",)),
+    "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
+    "t": Closure("x", required=("x",)),
+    "crossprod": Closure("x", "y", required=("x",)),
+    "tcrossprod": Closure("x", "y", required=("x",)),
+    "cbind": Closure(DOTS, "deparse.level"),
+    "rbind": Closure(DOTS, "deparse.level"),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
@@ -1075,6 +1105,14 @@ BUILTINS["is.finite"] = is_finite
 BUILTINS["is.infinite"] = is_infinite
 BUILTINS["is.vector"] = is_vector
 BUILTINS["options"] = options
+# matrices (mat.py)
+BUILTINS["matrix"] = matrix_
+BUILTINS["t"] = t_
+BUILTINS["%*%"] = matprod_
+BUILTINS["crossprod"] = crossprod_
+BUILTINS["tcrossprod"] = tcrossprod_
+BUILTINS["cbind"] = cbind_
+BUILTINS["rbind"] = rbind_
 # A3: factors (factors.py)
 BUILTINS["factor"] = factor
 BUILTINS["ordered"] = ordered
