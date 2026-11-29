@@ -29,6 +29,9 @@ export const CSS = `
 .pc-q button { margin-left: auto; }
 .pc-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; border-top: 1px solid var(--line, #e2dfd6); }
 .pc-acts:empty { display: none; }
+.pc-state { font-size: 11px; border-radius: 8px; padding: 0 6px; background: #f0eee8; }
+.pc-state.q { background: #fff1cc; color: #9a5b00; }
+.pc-state.d, .pc-state.a { background: #e6f4e4; color: #2e7d32; }
 .pc-danger { color: #b3261e; border-color: #e2b9b0; }
 .pc-compose { display: flex; gap: 8px; padding: 8px 12px 4px; }
 .pc-compose textarea { flex: 1; resize: vertical; min-height: 40px; }

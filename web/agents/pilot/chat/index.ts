@@ -13,7 +13,14 @@ import type { Turn, UserEntry } from "../../../workspace/agent-chat/events";
 import { CSS } from "./style";
 import { deviceKey, sign, type Receipt } from "./sign";
 
-export type PilotBackend = Mock;
+/** The backend's surface the pane uses: the stub's (Mock), and, where the backend has them (mock/ via the shell's
+ *  adapter), steering into a running turn, a message's delivery state and the page's signed ops recorded. */
+export type PilotBackend = Mock & {
+  /** true: send(id, text, "steer") writes into the running turn */
+  supportsSteer?: boolean;
+  recordSigned?(r: { op: string; subject: string; statement: string; keyId: string; sig: string }): void;
+};
+type MsgState = { state?: "queued" | "delivered" | "acked"; waitReason?: string };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const md = (s: string) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
@@ -42,12 +49,12 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     <button class="pc-newer" hidden>↓ New activity</button>
     <div class="pc-queue" hidden></div>
     <div class="pc-acts"></div>
-    <form class="pc-compose"><textarea rows="2" aria-label="Message"></textarea><button class="primary">Send</button></form>
+    <form class="pc-compose"><textarea rows="2" aria-label="Message"></textarea><button class="primary">Send</button><button type="button" class="pc-queue-btn" hidden>Queue</button></form>
     <div class="pc-hint"></div>`;
   const stream = el.querySelector<HTMLElement>(".pc-stream")!, newer = el.querySelector<HTMLButtonElement>(".pc-newer")!;
   const queueEl = el.querySelector<HTMLElement>(".pc-queue")!, acts = el.querySelector<HTMLElement>(".pc-acts")!;
   const form = el.querySelector<HTMLFormElement>(".pc-compose")!, text = form.querySelector("textarea")!, sendBtn = form.querySelector("button")!;
-  const hint = el.querySelector<HTMLElement>(".pc-hint")!;
+  const hint = el.querySelector<HTMLElement>(".pc-hint")!, queueBtn = form.querySelector<HTMLButtonElement>(".pc-queue-btn")!;
   text.value = drafts.get(agentId) ?? "";
   text.oninput = () => drafts.set(agentId, text.value);
 
@@ -140,7 +147,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     div.innerHTML = `<div class="pc-msg-head"><span class="pc-dir">${inbound ? "⇠ from" : "⇢ to"}</span> <b>${esc(other)}</b>
         <span class="pc-prov">${peer ? `${esc(peer.provider)} agent on ${esc(host?.name ?? "?")}` : other === "you" ? "you" : "not an agent of this fleet"} · ${m.via === "local" ? "local bus (same host)" : "relay (across hosts)"} · ${hhmm(m.t)}</span></div>
       <div class="pc-msg-body">${md(m.text)}</div>
-      <div class="pc-msg-foot">${inbound ? `Delivered to ${esc(a.name)}: it reads it at its next turn.` : `Sent by ${esc(a.name)}.`}
+      <div class="pc-msg-foot">${deliveryLine(a, m as Message & MsgState, inbound)}
         ${inbound && peer ? `<button class="small pc-reply">Reply as you</button>` : ""}</div>
       ${replying.has(m.id) ? `<form class="pc-replybox"><textarea rows="2" placeholder="Reply to ${esc(other)}…"></textarea><div class="row"><button class="small primary">Send reply</button><button type="button" class="small pc-cancel">Cancel</button></div><div class="pc-small">Sent to ${esc(other)} as from you, not from ${esc(a.name)}.</div></form>` : ""}`;
     div.querySelector<HTMLButtonElement>(".pc-reply")?.addEventListener("click", () => { replying.add(m.id); render(); div.isConnected && stream.querySelector<HTMLTextAreaElement>(`.pc-replybox textarea`)?.focus(); });
@@ -154,6 +161,14 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
       render();
     });
     return div;
+  }
+  // (what became of a message: the backend's state when it has one, else what the stub does)
+  function deliveryLine(a: Agent, m: Message & MsgState, inbound: boolean) {
+    const who = inbound ? a.name : m.to;
+    if (m.state === "queued") return `<span class="pc-state q">Waiting</span> for ${esc(who)}${m.waitReason ? `: ${esc(m.waitReason.replace(/_/g, " "))}` : ""}`;
+    if (m.state === "delivered") return `<span class="pc-state d">Delivered</span> into ${esc(who)}'s turn`;
+    if (m.state === "acked") return `<span class="pc-state a">Recorded</span> by ${esc(who)}'s host`;
+    return inbound ? `Delivered to ${esc(a.name)}: it reads it at its next turn.` : `Sent by ${esc(a.name)}.`;
   }
   function receiptView(r: Receipt): HTMLElement {
     const div = document.createElement("div");
@@ -171,7 +186,8 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     if (r.outcome === "signed") {
       const err = act();
       if (typeof err === "string") { r.outcome = "refused"; r.title = `${title}: ${err}`; }
-      B.log("you", `signed: ${title}`, a.name, `key ${r.keyId}, sig ${r.sig.slice(0, 12)}…`);
+      if (B.recordSigned) B.recordSigned({ op: title, subject: a.id, statement, keyId: r.keyId, sig: r.sig });
+      else B.log("you", `signed: ${title}`, a.name, `key ${r.keyId}, sig ${r.sig.slice(0, 12)}…`);
     }
     const list = receipts.get(a.id) ?? [];
     list.push(r);
@@ -202,11 +218,14 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     queueEl.innerHTML = q.map((t, i) => `<div class="pc-q"><span class="pc-small">Queued ${i + 1}</span> ${esc(t.length > 140 ? t.slice(0, 140) + "…" : t)} <button class="small" data-unq="${i}">Remove</button></div>`).join("");
     const busy = a.status === "working" || a.status === "needs-approval" || a.status === "starting";
     form.hidden = dead;
-    sendBtn.textContent = busy ? "Queue" : "Send";
+    const steer = busy && !!B.supportsSteer && a.status === "working";
+    sendBtn.textContent = steer ? "Steer now" : busy ? "Queue" : "Send";
+    queueBtn.hidden = !steer;
     hint.textContent = dead ? (a.status === "archived" ? "Archived: read-only." : "Stopped: restart it to write to it.")
       : a.status === "blocked" ? `Blocked (${a.blocked}): what you write is queued until it can go on.`
       : pausing ? "Pausing: it finishes this turn, then waits; what you write is queued until you resume."
       : a.status === "paused" ? "Paused: what you write is queued and sent when you resume."
+      : steer ? "It's working: Steer now writes into this turn; Queue waits for it to end."
       : busy ? `It's working: what you write now is queued and sent when this turn ends.` : "Enter sends · Shift+Enter for a new line";
     // (the queue drains itself: the next message as soon as the agent is idle and not paused)
     if (a.status === "idle" && q.length && !isPaused) {
@@ -258,9 +277,15 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
       render();
     });
   }
-  function submit() {
+  function submit(queue = false) {
     const a = agent(), t = text.value.trim();
     if (!a || !t) return;
+    if (!queue && B.supportsSteer && a.status === "working") {
+      const r = (B.send as (id: string, text: string, mode?: string) => string | void)(a.id, t, "steer");
+      if (typeof r === "string") { hint.textContent = r; return; }
+      text.value = ""; drafts.delete(a.id); render(); stream.scrollTop = stream.scrollHeight;
+      return;
+    }
     const busy = a.status === "working" || a.status === "needs-approval" || a.status === "starting" || a.status === "blocked" || a.status === "paused" || !!(a as Agent & { pauseAfter?: true }).pauseAfter;
     if (busy) {
       const q = queues.get(a.id) ?? [];
@@ -276,6 +301,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     stream.scrollTop = stream.scrollHeight;
   }
   form.addEventListener("submit", (ev) => { ev.preventDefault(); submit(); });
+  queueBtn.addEventListener("click", () => submit(true));
   text.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(); } });
 
   void deviceKey(); // (made once, before the first signature is asked for)

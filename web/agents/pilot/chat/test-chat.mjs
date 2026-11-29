@@ -76,6 +76,10 @@ try {
   check(await until("!!document.querySelector('.pc-msg.in')"), "a message from another agent is shown");
   const prov = await ev("document.querySelector('.pc-msg.in .pc-msg-head').textContent");
   check(/from\s+test-fixer/.test(prov) && /Codex agent on build-vm-1/.test(prov) && /relay \(across hosts\)/.test(prov), "…with its provenance (another host: the relay)", prov);
+  // (a backend that says a message's state: shown as it says it)
+  await ev("(() => { const m = pilot.messages.find(x => x.from === 'test-fixer'); m.state = 'queued'; m.waitReason = 'host_offline'; remount(); })()");
+  check(await until("/Waiting\\s+for docs-writer: host offline/.test(document.querySelector('.pc-msg.in .pc-msg-foot').textContent)"), "a message's backend state shown (waiting, and why)", await ev("document.querySelector('.pc-msg.in .pc-msg-foot')?.textContent"));
+  await ev("(() => { const m = pilot.messages.find(x => x.from === 'test-fixer'); delete m.state; delete m.waitReason; remount(); })()");
   await ev("document.querySelector('.pc-msg.in .pc-reply').click()");
   check(await until("!!document.querySelector('.pc-replybox textarea')"), "Reply opens a reply box");
   await ev("(() => { document.querySelector('.pc-replybox textarea').value = 'Thanks, will do'; document.querySelector('.pc-replybox').requestSubmit(); })()");
