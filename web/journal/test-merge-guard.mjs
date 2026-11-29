@@ -53,8 +53,15 @@ try {
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
   const results = await ev("window.run()", 120000);
-  check(Array.isArray(results) && results.length === 2, "two wrong merges tried", results);
-  for (const r of results ?? []) {
+  check(Array.isArray(results) && results.length === 4, "two wrong merges, two cells with one id, and generated saves tried", results);
+  const dup = results?.find((r) => r.dup), fuzz = results?.find((r) => r.fuzz);
+  check(typeof dup?.answer === "string" && /^not saved: a part of it has no id, or two share one/.test(dup.answer), "two cells with one id: refused as such, before the merge", dup);
+  check(typeof dup?.noId === "string" && /^not saved: a part of it has no id, or two share one/.test(dup.noId), "a cell with no id beside two with theirs: refused as such (master kept it as the other cells' code)", dup);
+  check(dup?.unchanged === true, "…the record as it was, after both", dup);
+  check(dup?.saved === J([["a", "one"], ["b", "two"]]), "…and the store then saves a document whose ids are its own", dup);
+  check(fuzz?.saves === 60 && fuzz.nbad === 0, "60 generated documents (cells added, removed, reordered; types and attachments changed), each saved from the last: every one saved exactly as given", fuzz);
+  check(fuzz?.saves === 60 && fuzz.split === 0, "…and in every save the merge and its commit in one synchronous step (no await between them)", fuzz);
+  for (const r of (results ?? []).filter((r) => !r.dup && !r.fuzz)) {
     check(typeof r.answer === "string" && /^not saved: the history would have kept another value than this save's/.test(r.answer), `${r.what}: the save refused`, r.answer);
     check(r.unchanged === true, `${r.what}: …the record as it was (its revision and cells)`, r);
     check(r.headsKept === true, `${r.what}: …and no version made`, r);
