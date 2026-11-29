@@ -99,6 +99,11 @@ pub fn verify(f: &Expr, big_f: &Expr, x: &str) -> bool {
     if z.is_zero() {
         return true;
     }
+    // (a delta has no value off the real axis: an answer with one is checked exactly, after sifting, g(x)
+    // dirac_delta(a x + b) = g(-b/a) dirac_delta(a x + b))
+    if has_dirac(&z) {
+        return simplify_full(&sift(&expand(&z), x)).is_zero();
+    }
     let mut syms = free_symbols(f);
     syms.extend(free_symbols(big_f));
     syms.sort();
@@ -280,6 +285,36 @@ struct Ctx<'a> {
 }
 
 /// (a, b) with e = a x + b, a != 0 free of x.
+fn has_dirac(e: &Expr) -> bool {
+    matches!(&e.kind, Kind::Fun(Fun::DiracDelta, _)) || e.children().iter().any(has_dirac)
+}
+
+/// g(x) dirac_delta(a x + b) as (g, a, b, the delta's argument): one delta factor, to the first power, of an
+/// argument linear in x.
+fn dirac_factor(t: &Expr, x: &str) -> Option<(Expr, Expr, Expr, Expr)> {
+    let fs = factors(t);
+    let i = fs.iter().position(|f| matches!(&f.kind, Kind::Fun(Fun::DiracDelta, _)))?;
+    let Kind::Fun(_, a) = &fs[i].kind else { return None };
+    if fs.iter().enumerate().any(|(j, f)| j != i && has_dirac(f)) {
+        return None;
+    }
+    let (p, q) = linear(&a[0], x)?;
+    let g = mul(fs.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, f)| f.clone()).collect());
+    Some((g, p, q, a[0].clone()))
+}
+
+/// Each term g(x) dirac_delta(a x + b) of a sum as g(-b/a) dirac_delta(a x + b).
+fn sift(e: &Expr, x: &str) -> Expr {
+    let one_term = |t: &Expr| match dirac_factor(t, x) {
+        Some((g, p, q, u)) => mul2(&subs(&g, &[(sym(x), neg(&div(&q, &p)))]), &fun1(Fun::DiracDelta, &u)),
+        None => t.clone(),
+    };
+    match &e.kind {
+        Kind::Add(v) => add(v.iter().map(one_term).collect()),
+        _ => one_term(e),
+    }
+}
+
 fn linear(e: &Expr, x: &str) -> Option<(Expr, Expr)> {
     let c = crate::poly::coeffs(e, x)?;
     if c.len() != 2 || c[1].is_zero() || depends(&c[1], x) || depends(&c[0], x) {
@@ -399,6 +434,12 @@ impl<'a> Ctx<'a> {
                     }).collect()))
                 });
             }
+        }
+        if let Some(r) = self.dirac(f) {
+            return Some(r);
+        }
+        if let Some(r) = self.formal_derivative(f) {
+            return Some(r);
         }
         if let Some(r) = self.table(f) {
             return Some(r);
@@ -596,6 +637,32 @@ impl<'a> Ctx<'a> {
     }
 
     // ---------------------------------------------------------------- rational
+
+    /// g(x) dirac_delta(a x + b): g(-b/a)/a heaviside(a x + b), as Sage (Maxima) gives it (by its derivative and the
+    /// sifting property; 1/a, not 1/|a|, as Maxima writes it).
+    /// D[0](f)(p x + q): f(p x + q)/p, for a named one-argument function (floor, ceil and the functions Sage
+    /// differentiates formally): integrate(diff(floor(x), x), x) is floor(x), as in Sage.
+    fn formal_derivative(&self, f: &Expr) -> Option<Expr> {
+        let x = self.x;
+        let (c, rest) = split_coeff(f);
+        let Kind::Fun(Fun::Deriv(name, idx), a) = &rest.kind else { return None };
+        if idx.as_slice() != [0] || a.len() != 1 {
+            return None;
+        }
+        let g = Fun::from_name(name)?;
+        let (p, _) = linear(&a[0], x)?;
+        step("formal derivative", f, x, || Some(mul(vec![num(c.clone()), recip(&p), fun1(g.clone(), &a[0])])))
+    }
+
+    fn dirac(&self, f: &Expr) -> Option<Expr> {
+        let x = self.x;
+        let (g, p, q, u) = dirac_factor(f, x)?;
+        let c = subs(&g, &[(self.xs(), neg(&div(&q, &p)))]);
+        if depends(&c, x) {
+            return None;
+        }
+        step("sifting (dirac_delta)", f, x, || Some(mul(vec![c.clone(), recip(&p), fun1(Fun::Heaviside, &u)])))
+    }
 
     fn rational(&self, f: &Expr) -> Option<Expr> {
         let x = self.x;
@@ -1867,6 +1934,33 @@ fn gcd_q(a: &Q, b: &Q) -> Q {
 /// limits (which also handles infinite bounds).  None if no antiderivative
 /// was found; an error if the integral diverges.
 pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
+    // terms g(x) dirac_delta(p x + q), by sifting: g(c)/p (heaviside(p b + q) - heaviside(p a + q)), c = -q/p (the
+    // antiderivative jumps there, which the general rule below refuses); unknown when an end is at the jump
+    if has_dirac(f) {
+        let terms = match &f.kind {
+            Kind::Add(v) => v.clone(),
+            _ => vec![f.clone()],
+        };
+        let (mut out, mut rest) = (vec![], vec![]);
+        for t in terms {
+            if !has_dirac(&t) {
+                rest.push(t);
+                continue;
+            }
+            let (g, p, q, u) = dirac_factor(&t, x)?;
+            let c = subs(&g, &[(sym(x), neg(&div(&q, &p)))]);
+            let h = |e: &Expr| fun1(Fun::Heaviside, &subs(&u, &[(sym(x), e.clone())]));
+            let (hb, ha) = (h(b), h(a));
+            if depends(&c, x) || !hb.is_num() || !ha.is_num() {
+                return None;
+            }
+            out.push(mul(vec![c, recip(&p), sub(&hb, &ha)]));
+        }
+        if !rest.is_empty() {
+            out.push(definite(&add(rest), x, a, b)?);
+        }
+        return Some(add(out));
+    }
     let big_f = integrate(f, x)?;
     match crate::definite::definite(f, &big_f, x, a, b, &has_bad) {
         crate::definite::Outcome::Value(v) => Some(v),
