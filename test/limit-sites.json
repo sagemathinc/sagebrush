@@ -8564,6 +8564,11 @@
   "owner": "curves over QQ (@sagebrush-sage2)",
   "reason": "E.plot()'s x range (xmin/xmax, Sage's ranges), now in lib/_sage_ec_plot.py: matched words, no limit"
  },
+ "lib/_sage_modular.py :: _residue_arg :: raise TypeError(\"unsupported operand parent(s) for %: 'Symbolic Ring' and 'Symbolic Ring'\") #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's refusal text for a symbolic character argument (the % operator between Symbolic Ring parents): a message, it refuses only a type"
+ },
  "lib/_sage_mpoly.py ::  :: _MAX_CONVERT_ENTRIES = 1 << 20 #0": {
   "class": "2",
   "owner": "multivariate polynomials",

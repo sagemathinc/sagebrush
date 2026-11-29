@@ -128,6 +128,18 @@ def _exact_int(x, what):
     return int(q.numerator)
 
 
+def _is_symbolic(x):
+    """Whether x is a symbolic expression (an element of SR)."""
+    return type(x).__name__ == "Expression"
+
+
+def _symbolic_value(x):
+    try:
+        return x.pyobject()
+    except Exception:
+        return None
+
+
 def _is_real(x):
     """Whether x is a float or a Sage real (RR or RealField(p))."""
     return isinstance(x, float) or callable(getattr(x, "prec", None))
@@ -139,6 +151,17 @@ def _int_value(x):
     Mod(5, 7) or GF(7)(5) to 5); None otherwise, never a truncation."""
     if isinstance(x, (bool, int)):
         return int(x)
+    if isinstance(x, str):
+        # (text is not a number here: '3/2' would parse, Sage refuses it)
+        return None
+    if _is_symbolic(x):
+        # (a symbolic constant by its exact value, never int(): SR(1.5) was
+        # 1)
+        try:
+            v = x.pyobject()
+        except Exception:
+            return None
+        return None if _is_symbolic(v) else _int_value(v)
     try:
         q = _qfrac(x)
     except (TypeError, ValueError):
@@ -166,6 +189,8 @@ def _exact_exponent(n, lam):
     dividing M, Sage multiplies in a common quotient ring, which can give a
     table that is no character: chi**Mod(1, 2) mod 5 has chi(2) chi(3) = -1
     but chi(6) = 1.  That is refused here.)"""
+    if _is_symbolic(n) or isinstance(n, str):
+        raise TypeError("the exponent must be an integer, not %r" % (n,))
     m = _residue_modulus(n)
     if m is not None and lam and m % lam:
         raise TypeError("the exponent must be an integer, not a residue mod %d (the exponents are mod %d)" % (m, lam))
@@ -179,9 +204,15 @@ def _level_arg(N, positive):
     """A level or modulus as a positive int: a non-integer is refused, not
     truncated (Gamma0(3/2) was Gamma0(1), B19-F4), and a level <= 0 raises
     `positive`, the error Sage raises."""
+    if isinstance(N, str):
+        # (an integer literal, as Sage's Gamma0('5'); '10/2' is refused)
+        try:
+            N = int(N)
+        except ValueError:
+            raise TypeError("no conversion of this rational to integer")
     v = _int_value(N)
     if v is None:
-        if _is_real(N):
+        if _is_real(N) or (_is_symbolic(N) and _is_real(_symbolic_value(N))):
             raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
         raise TypeError("no conversion of this rational to integer")
     if v <= 0:
@@ -208,6 +239,11 @@ def _residue_arg(a, n):
     as Sage refuses them."""
     if isinstance(a, (bool, int)):
         return int(a)
+    if _is_symbolic(a):
+        # (Sage refuses every symbolic argument, SR(3) too)
+        raise TypeError("unsupported operand parent(s) for %: 'Symbolic Ring' and 'Symbolic Ring'")
+    if isinstance(a, str):
+        raise TypeError("not all arguments converted during string formatting")
     if _is_real(a):
         raise TypeError("list indices must be integers or slices, not sage.rings.real_mpfr.RealNumber")
     m = _residue_modulus(a)
@@ -821,6 +857,9 @@ class DirichletCharacter:
         return DirichletCharacter(self._G, [a + b for a, b in zip(self._e, other._e)])
 
     def __pow__(self, n):
+        if _is_symbolic(n):
+            # (Sage's refusal, naming the character's exponent vector)
+            raise TypeError("Unable to coerce entries (=%s) to coefficients in Symbolic Ring" % (list(self._e),))
         n = _exact_exponent(n, self._G._lam)
         return DirichletCharacter(self._G, [a * n for a in self._e])
 
@@ -2867,9 +2906,10 @@ class EllipticCurve_rational_field:
             -4
         """
         # (an exact index: an(5/2) was a_2, B19-F3; Sage's a_n is 0 for n <= 0)
-        if _is_real(n):
+        v = None if _is_real(n) or (_is_symbolic(n) and _is_real(_symbolic_value(n))) else _int_value(n)
+        if v is None:
             raise TypeError("the index must be an integer, not %s" % (n,))
-        n = _exact_int(n, "the index")
+        n = v
         if n <= 0:
             return 0
         return self.anlist(n)[n]

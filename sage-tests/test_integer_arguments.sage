@@ -90,3 +90,11 @@ msg(lambda: Gamma0(R100(5) / 2))
 msg(lambda: chi(R100(2)))
 print((chi ** Mod(2, 8)).values(), (chi ** Mod(3, 4)).values())
 print((eta ** Mod(2, 6)).values(), (eta ** Mod(5, 12)).values())
+# symbolic constants by their exact value, never truncated; text is not a
+# number (except an integer literal as a level, as Sage takes it)
+print(Gamma0(SR(3)).level(), DirichletGroup(SR(4)).modulus(), E.kodaira_symbol(SR(11)), E.tamagawa_number(SR(11)), E.an(SR(2)), Gamma0('5').level())
+for f in [lambda: Gamma0(SR(1.5)), lambda: DirichletGroup(SR(2.5)), lambda: chi(SR(1.5)), lambda: chi(SR(3)), lambda: (chi ** SR(1.5)).values(), lambda: E.kodaira_symbol(SR(11.5)), lambda: E.tamagawa_number(SR(11.5))]:
+    msg(f)
+refused(lambda: E.an(SR(2.5)))
+for f in [lambda: chi('3/2'), lambda: Gamma0('10/2'), lambda: E.tamagawa_number('22/2')]:
+    show(f)

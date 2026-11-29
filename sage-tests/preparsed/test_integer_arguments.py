@@ -1,5 +1,5 @@
 # Generated from ../test_integer_arguments.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_10 = Integer(10); _sage_const_2p5 = RealNumber('2.5'); _sage_const_3p0 = RealNumber('3.0'); _sage_const_12 = Integer(12); _sage_const_11 = Integer(11); _sage_const_0 = Integer(0); _sage_const_8 = Integer(8); _sage_const_415 = Integer(415); _sage_const_93 = Integer(93); _sage_const_13 = Integer(13); _sage_const_21 = Integer(21); _sage_const_34 = Integer(34); _sage_const_55 = Integer(55); _sage_const_89 = Integer(89); _sage_const_2p0 = RealNumber('2.0'); _sage_const_25 = Integer(25); _sage_const_23 = Integer(23); _sage_const_22 = Integer(22); _sage_const_11p0 = RealNumber('11.0'); _sage_const_9 = Integer(9); _sage_const_4p0 = RealNumber('4.0'); _sage_const_14 = Integer(14); _sage_const_35 = Integer(35); _sage_const_1p0 = RealNumber('1.0'); _sage_const_100 = Integer(100)# Integer arguments checked exactly, never truncated by int(): Dirichlet
+_sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_10 = Integer(10); _sage_const_2p5 = RealNumber('2.5'); _sage_const_3p0 = RealNumber('3.0'); _sage_const_12 = Integer(12); _sage_const_11 = Integer(11); _sage_const_0 = Integer(0); _sage_const_8 = Integer(8); _sage_const_415 = Integer(415); _sage_const_93 = Integer(93); _sage_const_13 = Integer(13); _sage_const_21 = Integer(21); _sage_const_34 = Integer(34); _sage_const_55 = Integer(55); _sage_const_89 = Integer(89); _sage_const_2p0 = RealNumber('2.0'); _sage_const_25 = Integer(25); _sage_const_23 = Integer(23); _sage_const_22 = Integer(22); _sage_const_11p0 = RealNumber('11.0'); _sage_const_9 = Integer(9); _sage_const_4p0 = RealNumber('4.0'); _sage_const_14 = Integer(14); _sage_const_35 = Integer(35); _sage_const_1p0 = RealNumber('1.0'); _sage_const_100 = Integer(100); _sage_const_1p5 = RealNumber('1.5'); _sage_const_11p5 = RealNumber('11.5')# Integer arguments checked exactly, never truncated by int(): Dirichlet
 # character values and powers, continued-fraction slices, elliptic-curve
 # coefficients and local data, and the levels of Gamma0 and DirichletGroup,
 # against Sage.  (Where Sage's error class is PARI's, only the refusal is
@@ -91,3 +91,11 @@ msg(lambda: Gamma0(R100(_sage_const_5 ) / _sage_const_2 ))
 msg(lambda: chi(R100(_sage_const_2 )))
 print((chi ** Mod(_sage_const_2 , _sage_const_8 )).values(), (chi ** Mod(_sage_const_3 , _sage_const_4 )).values())
 print((eta ** Mod(_sage_const_2 , _sage_const_6 )).values(), (eta ** Mod(_sage_const_5 , _sage_const_12 )).values())
+# symbolic constants by their exact value, never truncated; text is not a
+# number (except an integer literal as a level, as Sage takes it)
+print(Gamma0(SR(_sage_const_3 )).level(), DirichletGroup(SR(_sage_const_4 )).modulus(), E.kodaira_symbol(SR(_sage_const_11 )), E.tamagawa_number(SR(_sage_const_11 )), E.an(SR(_sage_const_2 )), Gamma0('5').level())
+for f in [lambda: Gamma0(SR(_sage_const_1p5 )), lambda: DirichletGroup(SR(_sage_const_2p5 )), lambda: chi(SR(_sage_const_1p5 )), lambda: chi(SR(_sage_const_3 )), lambda: (chi ** SR(_sage_const_1p5 )).values(), lambda: E.kodaira_symbol(SR(_sage_const_11p5 )), lambda: E.tamagawa_number(SR(_sage_const_11p5 ))]:
+    msg(f)
+refused(lambda: E.an(SR(_sage_const_2p5 )))
+for f in [lambda: chi('3/2'), lambda: Gamma0('10/2'), lambda: E.tamagawa_number('22/2')]:
+    show(f)

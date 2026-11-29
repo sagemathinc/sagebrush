@@ -80,3 +80,15 @@ TypeError Attempt to coerce non-integral RealNumber to Integer
 TypeError list indices must be integers or slices, not sage.rings.real_mpfr.RealNumber
 [0, 1, -1, -1, 1] [0, 1, -zeta4, zeta4, -1]
 [0, 1, -zeta6, zeta6 - 1, zeta6 - 1, -zeta6, 1] [0, 1, -zeta6, -zeta6 + 1, zeta6 - 1, zeta6, -1]
+3 4 I5 5 -2 5
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError unsupported operand parent(s) for %: 'Symbolic Ring' and 'Symbolic Ring'
+TypeError unsupported operand parent(s) for %: 'Symbolic Ring' and 'Symbolic Ring'
+TypeError Unable to coerce entries (=[1]) to coefficients in Symbolic Ring
+TypeError The element 11.5000000000000 is not prime
+TypeError The element 11.5000000000000 is not prime
+refused
+TypeError
+TypeError
+TypeError
