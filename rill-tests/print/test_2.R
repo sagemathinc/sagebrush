@@ -76,3 +76,13 @@ options(digits = list(3))
 #-- is-vector-list
 is.vector(list()); is.vector(list(a = 1)); is.vector(list(), mode = "list"); is.vector(list(a = 1), mode = "list"); is.vector(list(NULL), mode = "any")
 is.vector(list(1), mode = "numeric"); is.vector(1, mode = "list"); is.vector(list(a = list(b = 1))); is.vector(NULL)
+#-- number-hex-fraction-large-exponent
+as.numeric("0x.8p1024"); as.numeric("0x.1p1027"); as.numeric("0x.01p1032"); as.numeric("0x10p1020"); as.numeric("0x.8p-1022"); as.numeric("0x8p-1026"); as.numeric("0x10p-1027")
+#-- print-digits-complex-nan
+print(pi, digits = complex(real = 3, imaginary = NaN))
+#-- print-digits-complex-real-nan
+print(pi, digits = complex(real = NaN, imaginary = 0))
+#-- print-digits-complex-imaginary-inf
+print(pi, digits = complex(real = 3, imaginary = Inf))
+#-- options-digits-complex-nan
+options(digits = complex(real = 3, imaginary = NaN))

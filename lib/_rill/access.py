@@ -274,8 +274,9 @@ def _ld_add(m, e, d, de):
 
 def _hex_value(ip, fp, p):
     """A hex number's value, as R 4.5.3 gives it: the digits read one at a time in extended precision, each
-    fraction digit added as d / 16**k; then scaled by 2**p as a double power, so a p past 1023 either way is Inf or
-    0 (as.numeric("0x1p-1074") is 0, as R gives it), and rounded to a double once."""
+    fraction digit added as d / 16**k; then scaled by 2**p, exactly for p >= 0 (as.numeric("0x.8p1024") is 2^1023)
+    and as a division by the double 2**-p otherwise, which is infinite past 1023 (as.numeric("0x1p-1074") is 0, as R
+    gives it); rounded to a double once."""
     m, e = 0, 0
     for c in ip:
         m, e = _ld_add(m, e + 4, int(c, 16), 0)
@@ -283,8 +284,6 @@ def _hex_value(ip, fp, p):
         m, e = _ld_add(m, e, int(c, 16), -4 * k)
     if m == 0:
         return 0.0
-    if p >= 1024:
-        return math.inf
     if p <= -1024:
         return 0.0
     e += p

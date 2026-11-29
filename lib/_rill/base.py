@@ -683,6 +683,8 @@ def _digits_integer(a):
         if e is None:
             return None, None
     elif a.type == "complex":
+        if e.real != e.real or e.imag != e.imag:
+            return None, None  # (a NaN part is NA: digits = complex(real = 3, imaginary = NaN) is invalid)
         if e.imag != 0:
             warning = "imaginary parts discarded in coercion"
         e = e.real
