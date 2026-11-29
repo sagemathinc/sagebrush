@@ -2097,6 +2097,15 @@ def is_prime(n, proof=None):
         ...
         NotImplementedError: a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)
     """
+    P = getattr(n, "parent", None)
+    if not isinstance(n, (int, _Fraction)) and callable(P):
+        F = P()
+        if getattr(F, "is_field", None) is not None and F.is_field():
+            # (an element of a field is never prime there: Mod(2, 3) is a
+            # unit of GF(3), as Sage says)
+            import warnings
+            warnings.warn("Testing primality in %s, which is a field, hence the result will always be False. To test whether n is a prime integer, use is_prime(ZZ(n)) or ZZ(n).is_prime(). Using n.is_prime() instead will silence this warning." % (F,), UserWarning)
+            return False
     if isinstance(n, _Fraction):
         # a rational (6/3 too) is never prime in QQ, a field; Sage says so
         # (int() truncated: is_prime(7/2) tested 3)
@@ -2538,9 +2547,19 @@ def factor(n, proof=None, **kwds):
         ...
         TypeError: factor(): deadline= is not available in this build
     """
+    limit = kwds.pop("limit", None)
+    algorithm = kwds.pop("algorithm", "pari")
     if kwds:
         from _sagebrush_lib import records as _records
         _records.refuse_later_options("factor", kwds)
+    if algorithm not in ("pari", "flint", "kash", "magma", "qsieve", "ecm"):
+        raise ValueError("algorithm is not known")
+    if isinstance(n, float) or _real_kind(n) is not None:
+        # (a real number is a unit of its field: the factorization is the
+        # number itself, as Sage's factor(1.5) is 1.5)
+        return Factorization([], n)
+    if limit is not None and isinstance(n, int):
+        return _factor_trial(n, int(limit))
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
         F = n.factor()
         if proof:
@@ -2580,6 +2599,35 @@ def factor(n, proof=None, **kwds):
     return Factorization(sorted(out.items()), unit)
 
 
+def _factor_trial(n, limit):
+    """factor(n, limit=L): trial division by the primes up to L, the
+    cofactor left whole (factor(98, limit=2) is 2 * 49); limit 1 is the
+    full factorization, as in Sage."""
+    if limit <= 0:
+        raise ValueError("bound must be positive")
+    if limit == 1:
+        return factor(n)
+    if n == 0:
+        raise ArithmeticError("factorization of 0 is not defined")
+    unit = -1 if n < 0 else 1
+    n = abs(n)
+    out = []
+    p = 2
+    while p <= limit and p * p <= n:
+        if n % p == 0:
+            e = 0
+            while n % p == 0:
+                n //= p
+                e += 1
+            out.append((p, e))
+        p = next_prime(p)
+    if n > 1:
+        # (the cofactor: a prime when it is below the square of the last
+        # prime tried, else left as it is)
+        out.append((n, 1))
+    return Factorization(sorted(out), unit)
+
+
 def divisors(n):
     """The sorted list of positive divisors of n.
 
@@ -2588,6 +2636,10 @@ def divisors(n):
         sage: divisors(28)
         [1, 2, 4, 7, 14, 28]
     """
+    if isinstance(n, _Fraction):
+        # (a rational's are its numerator's, as Sage gives them:
+        # divisors(3/2) is [1, 3])
+        n = n.numerator
     ds = [1]
     for p, e in factor(abs(int(n))):
         ds = [d * p ** k for d in ds for k in range(e + 1)]
@@ -2738,7 +2790,7 @@ def valuation(n, p):
     return v
 
 
-def digits(n, base=10, digits=None):
+def digits(n, base=10, digits=None, padto=0):
     """The digits of n in base, least significant first (as in Sage); digits=: the symbols to use
     for 0, 1, ... (n.digits(base=16, digits="0123456789ABCDEF")).
 
@@ -2749,10 +2801,15 @@ def digits(n, base=10, digits=None):
         sage: 41943.digits(base=16, digits="0123456789ABCDEF")
         ['7', 'D', '3', 'A']
     """
-    n, out = abs(int(n)), []
-    while n:
-        n, d = divmod(n, base)
-        out.append(d)
+    # (a negative n's digits are those of |n|, each negated, as Sage gives
+    # them: ZZ(-123).digits() is [-3, -2, -1]; padto pads with 0)
+    m = int(n)
+    sign = -1 if m < 0 else 1
+    m, out = abs(m), []
+    while m:
+        m, d = divmod(m, base)
+        out.append(sign * d)
+    out += [0] * (int(padto) - len(out))
     return out if digits is None else [digits[d] for d in out]
 
 
@@ -2773,6 +2830,10 @@ def gcd(*args):
     """
     if len(args) == 1:
         args = tuple(args[0])
+    if len(args) == 2 and (_real_kind(args[0]) is not None or _real_kind(args[1]) is not None):
+        # (in a real field: RDF for floats, as Sage's gcd(-2.0, 4.0) is 2.0
+        # and gcd(0.5, 1.0) is 1.0)
+        return _xgcd_real(args[0], args[1], _real_kind(args[0]), _real_kind(args[1]))[0]
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:
@@ -2797,6 +2858,10 @@ def lcm(*args):
     """
     if len(args) == 1:
         args = tuple(args[0])
+    if len(args) == 2 and (_real_kind(args[0]) is not None or _real_kind(args[1]) is not None):
+        # (in a real field: RDF for floats, as Sage's gcd(-2.0, 4.0) is 2.0
+        # and gcd(0.5, 1.0) is 1.0)
+        return _xgcd_real(args[0], args[1], _real_kind(args[0]), _real_kind(args[1]))[0]
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:
@@ -2856,16 +2921,18 @@ def xgcd(a, b=None):
         ((2, 36, -24, -1), (6, -1, 1), (6, 1))
     """
     if b is None:
+        # (folded from 0, as Sage's: xgcd([]) is (0,), xgcd([-1]) is (1, -1))
         v = list(a)
-        if not v:
-            raise ValueError("xgcd of an empty list")
-        g, cs = v[0], [1]
-        for x in v[1:]:
+        g, cs = 0, []
+        for x in v:
             g, u, w = xgcd(g, x)
             cs = [c * u for c in cs] + [w]
         return tuple([g] + cs)
     if _poly_like(a) or _poly_like(b):
         return a.xgcd(b) if _poly_like(a) else b.parent()(a).xgcd(b)
+    ka, kb = _real_kind(a), _real_kind(b)
+    if ka is not None or kb is not None:
+        return _xgcd_real(a, b, ka, kb)
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
         # QQ is not Euclidean under // and %: Rational.xgcd scales the
         # numerators' xgcd (xgcd(1/3, 2) is (1/3, 1, 0))
@@ -2880,6 +2947,25 @@ def xgcd(a, b=None):
     if a < 0:
         a, x0, y0 = -a, -x0, -y0
     return (a, x0, y0)
+
+
+def _xgcd_real(a, b, ka, kb):
+    """xgcd in a real field (RDF for floats, the RR field of an RR operand),
+    as Sage's: integral operands get the integers' xgcd (gcd(-2.0, 4.0) is
+    2.0); otherwise the gcd is the unit 1 (1, 1/a, 0), or (1, 0, 1/b) when
+    a is 0, and (0, 0, 0) for two zeros."""
+    from _sage_rdf import RDF
+    K = parent(a) if ka == "rr" else parent(b) if kb == "rr" else RDF
+    a, b = K(a), K(b)
+    fa, fb = float(a), float(b)
+    if all(_math.isfinite(t) and t == int(t) for t in (fa, fb)):
+        g, s, t = _xgcd_int(int(fa), int(fb))
+        return (K(g), K(s), K(t))
+    if fa == 0 and fb == 0:
+        return (K(0), K(0), K(0))
+    if fa != 0:
+        return (K(1), 1 / a, K(0))
+    return (K(1), K(0), 1 / b)
 
 
 _DL_MUL_NAMES = ("multiplication", "times", "product", "*")
@@ -3299,9 +3385,16 @@ def _symbolic_fun(name, *args):
 
 
 def _binom_general(n, k):
+    if isinstance(k, _Fraction) and k.denominator != 1:
+        # (either k or n - k must be an integer: the complement, as Sage's
+        # binomial(1/2, -1/2) is binomial(1/2, 1) = 1/2)
+        c = n - k
+        if not (isinstance(c, int) or (isinstance(c, _Fraction) and c.denominator == 1)):
+            raise TypeError("either m or x-m must be an integer")
+        k = c
     k = int(k)
     if k < 0:
-        return 0
+        return _q(_Fraction(0)) if isinstance(n, _Fraction) else 0
     r = 1
     for i in range(k):
         r = r * (n - i)

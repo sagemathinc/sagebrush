@@ -10689,6 +10689,36 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
+ "lib/sage_all.py :: _factor_trial :: \"\"\"factor(n, limit=L): trial division by the primes up to L, the #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "Sage's factor(n, limit=L) parameter: trial division up to the bound the caller asks for (and its documentation); the API's own argument, refusing nothing"
+ },
+ "lib/sage_all.py :: _factor_trial :: cofactor left whole (factor(98, limit=2) is 2 * 49); limit 1 is the #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "Sage's factor(n, limit=L) parameter: trial division up to the bound the caller asks for (and its documentation); the API's own argument, refusing nothing"
+ },
+ "lib/sage_all.py :: _factor_trial :: def _factor_trial(n, limit): #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "Sage's factor(n, limit=L) parameter: trial division up to the bound the caller asks for (and its documentation); the API's own argument, refusing nothing"
+ },
+ "lib/sage_all.py :: _factor_trial :: if limit <= 0: #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "Sage's factor(n, limit=L) parameter: trial division up to the bound the caller asks for (and its documentation); the API's own argument, refusing nothing"
+ },
+ "lib/sage_all.py :: _factor_trial :: if limit == 1: #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "Sage's factor(n, limit=L) parameter: trial division up to the bound the caller asks for (and its documentation); the API's own argument, refusing nothing"
+ },
+ "lib/sage_all.py :: _factor_trial :: while p <= limit and p * p <= n: #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "Sage's factor(n, limit=L) parameter: trial division up to the bound the caller asks for (and its documentation); the API's own argument, refusing nothing"
+ },
  "lib/sage_all.py :: _int_base :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
   "class": "1",
   "disposition": {
@@ -10737,6 +10767,21 @@
   "class": "3",
   "owner": "real/rational arithmetic",
   "row": "inv-15"
+ },
+ "lib/sage_all.py :: factor :: if limit is not None and isinstance(n, int): #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "Sage's factor(n, limit=L) parameter: trial division up to the bound the caller asks for (and its documentation); the API's own argument, refusing nothing"
+ },
+ "lib/sage_all.py :: factor :: limit = kwds.pop(\"limit\", None) #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "Sage's factor(n, limit=L) parameter: trial division up to the bound the caller asks for (and its documentation); the API's own argument, refusing nothing"
+ },
+ "lib/sage_all.py :: factor :: return _factor_trial(n, int(limit)) #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "Sage's factor(n, limit=L) parameter: trial division up to the bound the caller asks for (and its documentation); the API's own argument, refusing nothing"
  },
  "lib/sage_permgroup.py ::  :: _ISO_MAX = 5040 #0": {
   "class": "coverage",

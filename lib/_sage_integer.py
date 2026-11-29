@@ -434,15 +434,18 @@ def nth_root(n, k, truncate_mode=False):
 
 # ------------------------------------------------------------------ digits and bits
 
-def digits(n, base=10, digits=None):
-    """The digits of n in the given base, least significant first; digits=: the symbols for 0, 1, ...
+def digits(n, base=10, digits=None, padto=0):
+    """The digits of n in the given base, least significant first; digits=: the symbols for 0, 1, ...;
+    padto: zeros up to that length.  A negative n's digits are negative, as in Sage.
 
     EXAMPLES::
 
         sage: ZZ(1234).digits(), ZZ(10).digits(2), ZZ(41943).digits(base=16, digits="0123456789ABCDEF")
         ([4, 3, 2, 1], [0, 1, 0, 1], ['7', 'D', '3', 'A'])
+        sage: ZZ(-123).digits(), ZZ(-10).digits(10, padto=4), ZZ(1).digits(2, padto=3)
+        ([-3, -2, -1], [0, -1, 0, 0], [1, 0, 0])
     """
-    return _sa().digits(n, base, digits)
+    return _sa().digits(n, base, digits, padto)
 
 
 def bits(n):
