@@ -226,7 +226,7 @@ def _time(line, body=None):
     ns = _user_ns()
     with _Timer():
         out = eval(obj, ns) if is_expr else exec(obj, ns)
-    return out if is_expr and body is None else None
+    return out
 
 
 def _timeit(line, body=None):
@@ -329,32 +329,40 @@ class _Autoreload:
 
 
 def _reload(mod, path):
-    """Run the module's file again in its namespace, as importlib.reload does,
-    then keep its classes (updated) and rebind names bound to its old
-    functions.  Returns notes on what could not be updated."""
+    """Run the module's file in its cleared namespace, restoring the old
+    bindings if execution fails. Keep the supported classes (updated) and
+    rebind names bound to old functions. Return notes on classes left alone."""
     with open(path) as fh:
         src = fh.read()
-    old = dict(mod.__dict__)
-    exec(compile(src, path, "exec"), mod.__dict__)
+    code = compile(src, path, "exec")
+    ns = mod.__dict__
+    old = dict(ns)
     notes = []
     functions = {}
     report = _class_report(src)
+    # Keep the import machinery's bindings, including a package's path.
+    ns.clear()
+    ns.update((k, old[k]) for k in _IMPORT_ATTRS if k in old)
+    try:
+        exec(code, ns)
+    except BaseException:
+        # As IPython's superreload, restore prior bindings over the attempted ones.
+        ns.update(old)
+        raise
+    try:
+        classes = _class_updates(mod, old, report, notes, functions)
+    except BaseException:
+        ns.clear()
+        ns.update(old)
+        raise
+
+    for k, before, after in classes:
+        _update_class(before, after)
+        # (the class first loaded stays the module's: its instances and names follow)
+        ns[k] = before
     for k, before in old.items():
-        after = mod.__dict__.get(k, before)
-        if after is before:
-            continue
-        if isinstance(before, type) and isinstance(after, type) and getattr(after, "__module__", None) == mod.__name__:
-            why = _refusal(mod, k, after, report)
-            if why:
-                notes.append("%s: its existing instances keep the old methods, and %s.%s is the new class"
-                             % (why, mod.__name__, k))
-                functions[id(before)] = (before, after)
-                continue
-            _update_class(before, after)
-            # (the class first loaded stays the module's: its instances and names follow)
-            mod.__dict__[k] = before
-            functions[id(after)] = (after, before)
-        elif callable(before) and not isinstance(before, type):
+        after = ns.get(k, before)
+        if after is not before and callable(before) and not isinstance(before, type):
             functions[id(before)] = (before, after)
     if functions:
         # names bound to the old objects, in the notebook and in the user's modules
@@ -365,6 +373,37 @@ def _reload(mod, path):
                 if hit is not None and hit[0] is v:
                     d[k] = hit[1]
     return notes
+
+
+_IMPORT_ATTRS = ("__name__", "__file__", "__package__", "__path__", "__spec__",
+                 "__loader__", "__cached__", "__builtins__")
+
+
+def _class_updates(mod, old, report, notes, functions):
+    """Plan class updates before mutating any existing class."""
+    classes = []
+    for k, before in old.items():
+        after = mod.__dict__.get(k)
+        if (after is before or not isinstance(before, type) or not isinstance(after, type)
+                or getattr(after, "__module__", None) != mod.__name__):
+            continue
+        why = _refusal(mod, k, after, report)
+        if why:
+            notes.append("%s: its existing instances keep the old methods, and %s.%s is the new class"
+                         % (why, mod.__name__, k))
+            functions[id(before)] = (before, after)
+        else:
+            classes.append((k, before, after))
+            functions[id(after)] = (after, before)
+
+    # A base redefined by this same reload still resolves to the class we keep.
+    kept = {id(after): before for _, before, after in classes}
+    for k, before, after in classes:
+        old_bases = before.__bases__
+        new_bases = tuple(kept.get(id(base), base) for base in after.__bases__)
+        if len(old_bases) != len(new_bases) or any(a is not b for a, b in zip(old_bases, new_bases)):
+            raise NotImplementedError("%%autoreload cannot change the bases of %s.%s" % (mod.__name__, k))
+    return classes
 
 
 _SKIP_CLASS_ATTRS = {"__dict__", "__weakref__", "__module__", "__qualname__"}
