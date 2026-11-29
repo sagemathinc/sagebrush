@@ -76,6 +76,17 @@ logarithms (2.8e-13 at the old boundary).
 matlab-tests/test_special.m checks the MATLAB functions against GNU Octave,
 to 10 digits, on the examples from their documentation pages and more.
 
+## Where Sagebrush differs from SciPy on purpose
+
+Where SciPy's value is wrong and the mathematical one is defined, Sagebrush gives the latter:
+
+| call | SciPy 1.18.1 | Sagebrush (the exact value) |
+|---|---|---|
+| `lpmv(-1, 0, 0.0)`, `lpmv(-1, 0, 0.5)` (order below minus the degree) | nan, nan | 1, 1/sqrt(3): DLMF 14.3.1's Ferrers function, correctly rounded |
+| `lpmv(-2, 0, 1.0)`, `lpmv(-2, 0, -1.0)` | nan, nan | 0, inf (its limits at the ends) |
+| `stats.cauchy.pdf(1e155)` (where x^2 overflows) | 0 | 3.18e-311, the subnormal 1/(pi x^2) |
+| `poch(-0.01, 172)` (a product past the largest double on its way to a finite value) | -inf | -1.1719062600725885e307 |
+
 ## Not yet
 
 - The incomplete beta functions, the unregularized and log-scale incomplete

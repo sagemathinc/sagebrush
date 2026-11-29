@@ -3899,8 +3899,8 @@ def _assoc_legendre_p1(n, m, x):
 
 def _ferrers_below(n, k, x):
     """P_n^(-k)(x) for k > n, which is not 0: DLMF 14.3.1, ((1 - x)/(1 + x))^(k/2) F(n + 1, -n; 1 + k; (1 - x)/2)
-    / k!, the series ending after n + 1 terms. Exact in rationals (x is the double it is), one square root
-    rounded once: sqrt(A^2 R) with A = F / k! and R = ((1 - x)/(1 + x))^k. P_0^(-1)(0) = 1, P_0^(-1)(1/2) =
+    / k!, the series ending after n + 1 terms. Exact in rationals (x is the double it is), the square root
+    correctly rounded: sqrt(A^2 R) with A = F / k! and R = ((1 - x)/(1 + x))^k. P_0^(-1)(0) = 1, P_0^(-1)(1/2) =
     1/sqrt(3)."""
     x = _scalar(x)
     if isinstance(x, complex) or not -1 <= x <= 1:
@@ -3920,10 +3920,21 @@ def _ferrers_below(n, k, x):
         return 0.0
     W = A * A * ((1 - X) / (1 + X)) ** k
     N, D = W.numerator, W.denominator
-    # (sqrt(N / D) = isqrt(N 2^(2s) / D) 2^-s, to 64 bits or more before the one rounding)
+    # (sqrt(N / D) = isqrt(N 2^(2s) / D) 2^-s to 70 bits, then correctly rounded: the double on each side of the
+    # true root found by exact squares, and the one nearer chosen by the exact square of their midpoint, ties to
+    # even)
     s = max(0, (D.bit_length() - N.bit_length()) // 2 + 70)
-    r = _math.isqrt((N << (2 * s)) // D)
-    v = _round_ratio(r, 1, -s)
+    v = _round_ratio(_math.isqrt((N << (2 * s)) // D), 1, -s)
+    if 0 < v < _math.inf:
+        lo = v if _Fraction(v) ** 2 <= W else _math.nextafter(v, 0.0)
+        while _Fraction(_math.nextafter(lo, _math.inf)) ** 2 <= W:
+            lo = _math.nextafter(lo, _math.inf)
+        hi = _math.nextafter(lo, _math.inf)
+        if hi < _math.inf:
+            mid = (_Fraction(lo) + _Fraction(hi)) / 2
+            if W > mid * mid or (W == mid * mid and _math.frexp(hi)[0] * 2 ** 53 % 2 == 0):
+                lo = hi
+        v = lo
     return v if A > 0 else -v
 
 

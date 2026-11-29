@@ -170,7 +170,8 @@ print([float(sc.gammaincinv(M, y)) == M for y in (1e-300, 0.1, 0.5, 0.9, 1 - 1e-
 
 test("scipy.special.lpmv with an order below minus the degree: the Ferrers function, not 0 (SciPy 1.18 gives nan); the exact values, correctly rounded", () => {
   // (DLMF 14.3.1's terminating series, exact in rationals and rounded once: P_0^(-1)(x) = sqrt((1 - x)/(1 + x)),
-  // so 1 at 0 and 1/sqrt(3) at 1/2; 0 at x = 1, inf at x = -1; an order above the degree stays 0.  The values:
+  // so 1 at 0 and 1/sqrt(3) at 1/2; 0 at x = 1, inf at x = -1; an order above the degree stays 0.  The values, each
+  // correctly rounded:
   // the series in CPython's fractions, its square root to 400 bits)
   const out = py(`
 import scipy.special as sc
@@ -180,4 +181,20 @@ print([repr(float(sc.lpmv(m, n, x))) for m, n, x in rows])
 `);
   assert.equal(out.trim(), "['1.0', '0.5773502691896257', '0.20641025641025643', '0.2270442096800248', '1.0395885715969193e-06', " +
     "'0.07745966692414834', '0.0', '0.0001439274046104499', '1.7535836096361842e-19', '1491.8307163043066', 'inf', '0.0']");
+});
+
+test("scipy.special.poch: a product that passes the largest double on its way to a finite value stays finite (SciPy 1.18 overflows to -inf); lpmv's square root correctly rounded", () => {
+  // (the exact products of the 172 factors, in CPython's fractions, rounded: within 1e-13 relative, the
+  // recurrence's own rounding; and lpmv(-1, 0, x) = sqrt((1 - x)/(1 + x)) correctly rounded where a 70-bit root
+  // rounded once was 1 ulp off)
+  const out = py(`
+import json
+from scipy.special import poch, lpmv
+print(json.dumps([float(poch(a, 172.0)) for a in (-0.01, -0.001, -0.1, -0.2, -0.3)]))
+print(lpmv(-1, 0, float.fromhex("0x1.364c207753cd6p-1")).hex())
+`).trim().split("\n");
+  const want = [-1.1719062600725885e307, -1.2339364769760322e306, -6.942844856222163e307, -7.620213508086309e307, -6.129721645455282e307];
+  const got: number[] = JSON.parse(out[0]);
+  got.forEach((g, i) => assert.ok(Math.abs(g - want[i]) <= 1e-13 * Math.abs(want[i]), `${g} vs ${want[i]}`));
+  assert.equal(out[1], "0x1.fb27da0bc0c5fp-2");
 });

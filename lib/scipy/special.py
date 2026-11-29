@@ -764,48 +764,76 @@ binom = _ufunc("binom", 2, _guard("binom", _binom))
 
 
 def _poch(a, m):
-    # (Pochhammer's (a)_m = Gamma(a + m) / Gamma(a), as Cephes's poch, SciPy's: m brought below 1 in magnitude by
-    # the recurrences (a)_m = (a + m - 1) (a)_(m-1) and (a)_m = (a)_(m+1) / (a + m), stopping at an overflow or a
-    # zero, then the gamma ratio for what remains; so an integer m of any size is a finite product where one is,
-    # poch(-200, 101) about -8.45e218)
-    r = 1.0
+    # (Pochhammer's (a)_m = Gamma(a + m) / Gamma(a), by Cephes's (SciPy's) steps: m brought below 1 in magnitude by
+    # the recurrences (a)_m = (a + m - 1) (a)_(m-1) and (a)_m = (a)_(m+1) / (a + m), then the gamma ratio for what
+    # remains; so an integer m of any size is a finite product where one is, poch(-200, 101) about -8.45e218. The
+    # product is kept as a mantissa and a binary exponent, so it never overflows on the way to a finite value,
+    # poch(-0.01, 172) about -1.17e307 (SciPy's, unscaled, overflows there); it stops, as Cephes's does, at a zero,
+    # or once its exponent is past any double even after the at most two factors below 1 in magnitude still ahead)
+    r, e = 1.0, 0
     while m >= 1.0:
         if a + m == 1:
             break
         m -= 1.0
-        r *= a + m
-        if not _math.isfinite(r) or r == 0:
+        r, k = _math.frexp(r * (a + m))
+        e += k
+        if r == 0 or abs(e) > 4400:
             break
     while m <= -1.0:
         if a + m == 0:
             break
-        r /= a + m
+        r, k = _math.frexp(r / (a + m))
+        e += k
         m += 1.0
-        if not _math.isfinite(r) or r == 0:
+        if r == 0 or abs(e) > 4400:
             break
-    if m == 0:
-        return r
+    if r == 0 or m == 0:
+        return _scaled(r, e, 0.0)
     if a > 1e4 and abs(m) <= 1:
-        return r * a ** m * (1 + m * (m - 1) / (2 * a) + m * (m - 1) * (m - 2) * (3 * m - 1) / (24 * a * a)
-                             + m * m * (m - 1) * (m - 1) * (m - 2) * (m - 3) / (48 * a * a * a))
+        ser = (1 + m * (m - 1) / (2 * a) + m * (m - 1) * (m - 2) * (3 * m - 1) / (24 * a * a)
+               + m * m * (m - 1) * (m - 1) * (m - 2) * (m - 3) / (48 * a * a * a))
+        try:
+            am = a ** m
+        except OverflowError:
+            am = None
+        return _scaled(r * ser, e, m * _math.log(a), am)
     if _is_nonpos_int(a + m) and not _is_nonpos_int(a) and a + m != m:
         return _INF
     if not _is_nonpos_int(a + m) and _is_nonpos_int(a):
         return 0.0
-    # (Cephes's lgam (inf at a pole) and gammasgn (0 at a pole), and C's exp: inf past its range, so a pole or an
-    # overflow gives the IEEE inf or nan, not Python's errors)
+
+    # (Cephes's lgam (inf at a pole) and gammasgn (0 at a pole): a pole gives the IEEE inf or nan)
     def lg(x):
         return _INF if _is_nonpos_int(x) else _math.lgamma(x)
 
     def sg(x):
         return 0.0 if _is_nonpos_int(x) else _gamma_sign(x)
 
-    d = lg(a + m) - lg(a)
+    return _scaled(r * sg(a + m) * sg(a), e, lg(a + m) - lg(a))
+
+
+def _scaled(r, e, d, plain=None):
+    """r 2^e times exp(d) (or times plain, the same factor as a double), r a double, e an integer, d its
+    log-magnitude: Cephes's own product where it is finite, the same bits; otherwise exp(d)'s fraction times r,
+    then the power of 2, so an intermediate overflow can't make a finite value inf"""
+    if d != d:
+        return _NAN
     try:
-        e = _math.exp(d)
+        R = _math.ldexp(r, e)
+        f = plain if plain is not None else _math.exp(d)
+        v = R * f
+        if _math.isfinite(v) and (v != 0 or r == 0 or f == 0):
+            return v
     except OverflowError:
-        e = _INF
-    return r * e * sg(a + m) * sg(a)
+        pass
+    if d == _INF or d == -_INF:
+        return r * _math.exp(d) if r == r else _NAN
+    k = _math.floor(d / _math.log(2.0))
+    v = r * _math.exp(d - k * _math.log(2.0))
+    try:
+        return _math.ldexp(v, e + k)
+    except OverflowError:
+        return _math.copysign(_INF, v)
 
 
 poch = _ufunc("poch", 2, _guard("poch", _poch))
