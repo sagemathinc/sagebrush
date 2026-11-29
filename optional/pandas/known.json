@@ -723,7 +723,7 @@
     },
     {
       "case": "dt.all-nat-text",
-      "message": "pandas: to_datetime of strings that are all NaT (pandas makes datetime64[s] of them) is not in Sagebrush's pandas 0.x subset",
+      "message": "pandas: to_datetime with no time to the microsecond (pandas makes datetime64[s] of only NaT or dates) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas 3.1 makes datetime64[s] of a list of strings that are all NaT; only datetime64[us] is kept here"
     },
     {
@@ -780,6 +780,56 @@
       "case": "dt.format-year-0",
       "message": "pandas: a time outside the years 1685 to 2255 is not in Sagebrush's pandas 0.x subset",
       "reason": "with a format the year bound applies first too: year 0 is outside the years whose int64 microseconds are exact here (to 2**53), refused rather than leak the host's 'year must be in 1..9999'"
+    },
+    {
+      "case": "dt.ns-text-format",
+      "message": "pandas: a time with more than six digits of seconds' fraction (a datetime64[ns] result) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 reads up to nine digits of a fraction (its ISO 8601 reader, or %f) and gives a nanosecond Timestamp; only microseconds are kept here, so it refuses rather than truncate"
+    },
+    {
+      "case": "dt.ns-text-inferred",
+      "message": "pandas: a time with more than six digits of seconds' fraction (a datetime64[ns] result) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 makes datetime64[ns] of a list with a fraction of more than six digits; only microseconds are kept here, so it refuses rather than truncate"
+    },
+    {
+      "case": "dt.sub-microsecond-float",
+      "message": "pandas: to_datetime of a number below a microsecond (a nanosecond result) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1's rounding of the fraction (to the unit's digits, then truncated to the nanosecond) gives 27.536479999 s; only microseconds are kept here, so it refuses rather than round"
+    },
+    {
+      "case": "dt.all-nat-none",
+      "message": "pandas: to_datetime with no time to the microsecond (pandas makes datetime64[s] of only NaT or dates) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 makes datetime64[s] of a list with no time, string or number giving microseconds (only missing values or dates); only datetime64[us] is kept here"
+    },
+    {
+      "case": "dt.only-dates",
+      "message": "pandas: to_datetime with no time to the microsecond (pandas makes datetime64[s] of only NaT or dates) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 makes datetime64[s] of a list of dates; only datetime64[us] is kept here"
+    },
+    {
+      "case": "dt.inf-list-coerce",
+      "message": "pandas: to_datetime of numbers past datetime64's range with errors='coerce' (a datetime64[ns] result) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 makes NaT of an infinite number under errors='coerce', in a datetime64[ns] list; only datetime64[us] is kept here"
+    },
+    {
+      "case": "dt.fields-ns",
+      "message": "pandas: to_datetime of a frame with nanoseconds (a datetime64[ns] result) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 gives a nanosecond result (a datetime64[ns] column or a nanosecond Timestamp) here; only microseconds are kept, so it refuses rather than round"
+    },
+    {
+      "case": "dt.fields-fractional-hour",
+      "message": "pandas: to_datetime of a frame with a fractional, missing or bool hour (a timedelta) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 adds a fractional hour, minute or second column as a timedelta, giving datetime64[ns]; only datetime64[us] is kept here"
+    },
+    {
+      "case": "dt.now",
+      "message": "pandas: to_datetime of 'now' (the current time) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 reads 'now' and 'today' as the current time, which a test can't pin; refused rather than read the clock"
+    },
+    {
+      "case": "dt.past-exact-2255",
+      "message": "pandas: a time outside the years 1685 to 2255 is not in Sagebrush's pandas 0.x subset",
+      "reason": "the last days of 2255 are past 2**53 microseconds from 1970, where the int64 microseconds stop being exact here"
     },
     {
       "case": "xl.skiprows-list-nrows",

@@ -1,0 +1,288 @@
+== fmt.trailing-space-coerce
+NaT
+== fmt.trailing-space
+!! ValueError: unconverted data remains when parsing with format "%Y-%m-%d": " ". You might want to try:
+    - passing `format` if your strings have a consistent format;
+    - passing `format='ISO8601'` if your strings are all ISO8601 but not necessarily in exactly the same format;
+    - passing `format='mixed'`, and the format will be inferred for each element individually. You might want to use `dayfirst` alongside this.
+== fmt.leading-space
+'ValueError: time data " 2020-01-01" doesn\'t match format "%Y-%m-%d"'
+== fmt.leading-space-in-format
+[Timestamp('2020-01-01 00:00:00'), Timestamp('2020-01-01 00:00:00')]
+== fmt.spaces-dotted
+'ValueError: unconverted data remains when parsing with format "%d.%m.%Y": " "'
+== fmt.advice
+!! ValueError: day 30 must be in range 1..29 for month 2 in year 2020. You might want to try:
+    - passing `format` if your strings have a consistent format;
+    - passing `format='ISO8601'` if your strings are all ISO8601 but not necessarily in exactly the same format;
+    - passing `format='mixed'`, and the format will be inferred for each element individually. You might want to use `dayfirst` alongside this.
+== fmt.space-run
+[Timestamp('2020-01-01 00:00:00'), Timestamp('2020-01-01 00:00:00'), Timestamp('2020-01-01 00:00:00')]
+== fmt.letter-case
+[Timestamp('2020-01-01 00:00:00'), Timestamp('2020-01-02 03:04:00')]
+== fmt.iso-unpadded
+DatetimeIndex(['NaT', '2020-01-03 04:05:00'], dtype='datetime64[us]', freq=None)
+== fmt.iso-fraction
+[Timestamp('2020-01-01 00:00:59'), Timestamp('2020-01-01 00:00:00.123456')]
+== fmt.ymd-backtrack
+DatetimeIndex(['2020-01-02', '2020-01-01', '2020-01-01'],
+              dtype='datetime64[us]', freq=None)
+== fmt.dotted-fraction
+Timestamp('2020-02-01 00:00:00.500000')
+== fmt.fraction-ten
+'ValueError: unconverted data remains when parsing with format "%d.%m.%Y %H:%M:%S.%f": "0"'
+== fmt.nan-text
+DatetimeIndex(['2020-01-01', 'NaT', 'NaT', 'NaT'], dtype='datetime64[us]',
+              freq=None)
+== fmt.spaced-nat
+'ValueError: time data " NaT" doesn\'t match format "%Y-%m-%d"'
+== fmt.number
+[Timestamp('2020-01-01 00:00:00'), [('Pandas4Warning', "Parsing integer or float values with a format in to_datetime is deprecated. In a future version these will be interpreted as epochs via the 'unit' keyword instead. Cast them to strings first to retain the current behavior.")]]
+== fmt.numbers
+[[Timestamp('2020-01-01 00:00:00'), Timestamp('2020-01-02 00:00:00'), DatetimeIndex(['2020-01-01', '2021-01-01'], dtype='datetime64[us]', freq=None)], [('Pandas4Warning', "Parsing integer or float values with a format in to_datetime is deprecated. In a future version these will be interpreted as epochs via the 'unit' keyword instead. Cast them to strings first to retain the current behavior."), ('Pandas4Warning', "Parsing integer or float values with a format in to_datetime is deprecated. In a future version these will be interpreted as epochs via the 'unit' keyword instead. Cast them to strings first to retain the current behavior."), ('Pandas4Warning', "Parsing integer or float values with a format in to_datetime is deprecated. In a future version these will be interpreted as epochs via the 'unit' keyword instead. Cast them to strings first to retain the current behavior.")]]
+== fmt.number-series
+[0   2020-01-01
+1          NaT
+dtype: datetime64[us], [('Pandas4Warning', "Parsing integer or float values with a format in to_datetime is deprecated. In a future version these will be interpreted as epochs via the 'unit' keyword instead. Cast them to strings first to retain the current behavior.")]]
+== fmt.number-array
+[DatetimeIndex(['2020-01-01', '2021-01-01'], dtype='datetime64[us]', freq=None), [('Pandas4Warning', "Parsing integer or float values with a format in to_datetime is deprecated. In a future version these will be interpreted as epochs via the 'unit' keyword instead. Cast them to strings first to retain the current behavior.")]]
+== fmt.float-in-list
+'ValueError: unconverted data remains when parsing with format "%Y": ".0"'
+== fmt.nan-number
+[NaT, []]
+== fmt.bool
+!! TypeError: dtype bool cannot be converted to datetime64[ns]
+== fmt.bad-directive
+["ValueError: 'Q' is a bad directive in format '%Q'", "ValueError: '' is a bad directive in format '%Y%'", "ValueError: 'E' is a bad directive in format '%Y %E'", "ValueError: 'O' is a bad directive in format '%Y %O'"]
+== fmt.and-unit
+!! ValueError: cannot specify both format and unit
+== fmt.and-unit-list
+!! ValueError: cannot specify both format and unit
+== infer.unpadded
+[DatetimeIndex(['2020-01-01', '2020-01-02'], dtype='datetime64[us]', freq=None), DatetimeIndex(['2020-01-02', '2020-01-01'], dtype='datetime64[us]', freq=None)]
+== infer.unpadded-time
+[DatetimeIndex(['2020-01-01 01:02:00', '2020-01-01 01:02:00'],
+              dtype='datetime64[us]', freq=None), DatetimeIndex(['2020-01-01 01:02:03', '2020-01-01 01:02:03'],
+              dtype='datetime64[us]', freq=None)]
+== infer.compact-backtrack
+DatetimeIndex(['2020-01-02', '2020-01-01'], dtype='datetime64[us]', freq=None)
+== infer.trailing-space
+DatetimeIndex(['2020-01-01', 'NaT'], dtype='datetime64[us]', freq=None)
+== infer.spaces
+'ValueError: time data "2020-01-02" doesn\'t match format " %Y-%m-%d"'
+== infer.spaces-scalar
+[Timestamp('2020-01-01 00:00:00'), Timestamp('2020-01-01 00:00:00'), DatetimeIndex(['2020-01-01'], dtype='datetime64[us]', freq=None)]
+== infer.letter-case
+[DatetimeIndex(['2020-01-01', '2020-01-02'], dtype='datetime64[us]', freq=None), Timestamp('2020-01-02 03:04:00')]
+== infer.double-space
+DatetimeIndex(['2020-01-01 10:00:00', '2020-01-02 11:00:00'],
+              dtype='datetime64[us]', freq=None)
+== infer.empty-fraction
+[Timestamp('2020-01-01 00:00:00.123000'), Timestamp('2020-01-01 00:00:59')]
+== infer.after-date
+DatetimeIndex(['2020-01-01 00:00:00', '2020-01-01 00:00:00',
+               '2020-01-01 01:00:00'],
+              dtype='datetime64[us]', freq=None)
+== infer.after-datetime
+DatetimeIndex(['NaT', '2020-01-01', '2020-01-01', '2020-03-01'],
+              dtype='datetime64[us]', freq=None)
+== infer.after-nan
+'ValueError: unconverted data remains when parsing with format "%Y-%m-%d": " 01:00"'
+== infer.calendar
+!! ValueError: day 30 must be in range 1..29 for month 2 in year 2020. You might want to try:
+    - passing `format` if your strings have a consistent format;
+    - passing `format='ISO8601'` if your strings are all ISO8601 but not necessarily in exactly the same format;
+    - passing `format='mixed'`, and the format will be inferred for each element individually. You might want to use `dayfirst` alongside this.
+== infer.calendar-first
+['DateParseError: day 30 must be in range 1..29 for month 2 in year 2020: 2020-02-30', [('UserWarning', 'Could not infer format, so each element will be parsed individually, falling back to `dateutil`. To ensure parsing is consistent and as-expected, please specify a format.')]]
+== infer.month-13
+'ValueError: time data "2020-13-01" doesn\'t match format "%Y-%m-%d"'
+== infer.hour-25
+'ValueError: time data "2020-01-01 25:00" doesn\'t match format "%Y-%m-%d %H:%M"'
+== infer.leap-second
+DatetimeIndex(['2020-01-01 00:00:00', '2020-01-01 00:01:00'],
+              dtype='datetime64[us]', freq=None)
+== infer.nan-text
+DatetimeIndex(['NaT', '2020-01-01', 'NaT', 'NaT'], dtype='datetime64[us]',
+              freq=None)
+== infer.space-only
+['DateParseError: Unable to parse datetime string:  ', [('UserWarning', 'Could not infer format, so each element will be parsed individually, falling back to `dateutil`. To ensure parsing is consistent and as-expected, please specify a format.')]]
+== infer.space-only-scalar
+!! DateParseError: Unable to parse datetime string:  
+== infer.nan-scalar
+NaT
+== slash.day-first
+[Timestamp('2020-02-13 00:00:00'), [('UserWarning', 'Parsing dates in %d/%m/%Y format when dayfirst=False (the default) was specified. Pass `dayfirst=True` or specify a format to silence this warning.')]]
+== slash.day-first-raise
+[Timestamp('2020-02-13 00:00:00'), [('UserWarning', 'Parsing dates in %d/%m/%Y format when dayfirst=False (the default) was specified. Pass `dayfirst=True` or specify a format to silence this warning.')]]
+== slash.day-first-list
+[[DatetimeIndex(['2020-02-13', '2020-02-01'], dtype='datetime64[us]', freq=None), DatetimeIndex(['2020-02-13', 'NaT'], dtype='datetime64[us]', freq=None)], [('UserWarning', 'Parsing dates in %d/%m/%Y format when dayfirst=False (the default) was specified. Pass `dayfirst=True` or specify a format to silence this warning.'), ('UserWarning', 'Parsing dates in %d/%m/%Y format when dayfirst=False (the default) was specified. Pass `dayfirst=True` or specify a format to silence this warning.')]]
+== slash.month-first-list
+[DatetimeIndex(['2020-01-02', 'NaT'], dtype='datetime64[us]', freq=None), []]
+== slash.unpadded
+DatetimeIndex(['2020-01-02', '2020-01-02', '2020-02-13'],
+              dtype='datetime64[us]', freq=None)
+== slash.neither
+[NaT, 'DateParseError: Invalid date specified (13/13)', 'DateParseError: Invalid date specified (0/1)']
+== slash.past-month
+['ValueError: day 30 must be in range 1..29 for month 2 in year 2020', 'ValueError: day 31 must be in range 1..30 for month 4 in year 2020', NaT]
+== slash.in-list
+'ValueError: day 30 must be in range 1..29 for month 2 in year 2020'
+== slash.timestamp
+[Timestamp('2020-02-13 00:00:00'), Timestamp('2020-01-02 00:00:00'), 'ValueError: day 30 must be in range 1..29 for month 2 in year 2020']
+== fallback.warning
+[DatetimeIndex(['NaT', '2020-01-01'], dtype='datetime64[us]', freq=None), [('UserWarning', 'Could not infer format, so each element will be parsed individually, falling back to `dateutil`. To ensure parsing is consistent and as-expected, please specify a format.')]]
+== fallback.warning-raise
+['DateParseError: Unknown datetime string format, unable to parse: invalid', [('UserWarning', 'Could not infer format, so each element will be parsed individually, falling back to `dateutil`. To ensure parsing is consistent and as-expected, please specify a format.')]]
+== fallback.no-warning
+[['DateParseError: Unknown datetime string format, unable to parse: x', 'DateParseError: Unknown datetime string format, unable to parse: x', 'DateParseError: Unknown datetime string format, unable to parse: x'], []]
+== fallback.mixed
+[DatetimeIndex([                'NaT', '2020-02-13 00:00:00',
+               '2020-01-02 00:00:00', '2020-01-01 10:00:00',
+               '2020-02-13 00:00:00'],
+              dtype='datetime64[us]', freq=None), [('UserWarning', 'Could not infer format, so each element will be parsed individually, falling back to `dateutil`. To ensure parsing is consistent and as-expected, please specify a format.')]]
+== index.mixed
+[DatetimeIndex(['2020-01-01 00:00:00', '2020-01-02 01:00:00'],
+              dtype='datetime64[us]', freq=None), DatetimeIndex(['2020-01-01', '2020-03-01', '2020-01-02'],
+              dtype='datetime64[us]', freq=None)]
+== index.errors
+['DateParseError: Unknown datetime string format, unable to parse: x', 'DateParseError: day 30 must be in range 1..29 for month 2 in year 2020: 2020-02-30']
+== index.name
+['t', 't', DatetimeIndex(['2020-01-01'], dtype='datetime64[us]', name='t', freq=None)]
+== range.edges
+[Timestamp('1684-12-31 00:00:00'), Timestamp('2255-05-31 00:00:00'), DatetimeIndex(['1684-12-31', '2255-05-31'], dtype='datetime64[us]', freq=None), Timestamp('1690-01-02 00:00:00'), Timestamp('1684-12-31 00:00:00')]
+== unit.floats
+['1970-01-01 00:00:01.500000', '1970-01-01 00:00:00.000250', 'sub-us', '1970-01-02 18:00:00', 'sub-us', '1969-12-31 23:59:58.500000', '1969-12-31 23:59:59.999999', 'sub-us', '1970-01-01 00:00:00.100000', '1970-01-01 00:00:00.000300']
+== unit.adjacent-s
+['1970-01-01 00:00:00.000001', '1970-01-01 00:00:00.000004', '1970-01-01 00:00:00.000007', '1970-01-01 00:00:00.000010', '1970-01-01 00:00:00.000013', '1970-01-01 00:00:00.000016', '1970-01-01 00:00:00.000019', '1970-01-01 00:00:00.000022', '1970-01-01 00:00:00.000025', '1970-01-01 00:00:00.000028', '1970-01-01 00:00:00.000031', '1970-01-01 00:00:00.000034', '1970-01-01 00:00:00.000037', '1970-01-01 00:00:00.000040', '1970-01-01 00:00:00.000043', '1970-01-01 00:00:00.000046', '1970-01-01 00:00:00.000049', '1970-01-01 00:00:00.000052', '1970-01-01 00:00:00.000055', '1970-01-01 00:00:00.000058', '1970-01-01 00:00:00.000061', '1970-01-01 00:00:00.000064', '1970-01-01 00:00:00.000067', '1970-01-01 00:00:00.000070', '1970-01-01 00:00:00.000073', '1970-01-01 00:00:00.000076', '1970-01-01 00:00:00.000079', '1970-01-01 00:00:00.000082', '1970-01-01 00:00:00.000085', '1970-01-01 00:00:00.000088', '1970-01-01 00:00:00.000091', '1970-01-01 00:00:00.000094', '1970-01-01 00:00:00.000097', '1970-01-01 00:00:00.000100', '1970-01-01 00:00:00.000103', '1970-01-01 00:00:00.000106', '1970-01-01 00:00:00.000109', '1970-01-01 00:00:00.000112', '1970-01-01 00:00:00.000115', '1970-01-01 00:00:00.000118', '1970-01-01 00:00:00.000121', '1970-01-01 00:00:00.000124', '1970-01-01 00:00:00.000127', 'sub-us', '1970-01-01 00:00:00.000133', '1970-01-01 00:00:00.000136', '1970-01-01 00:00:00.000139', '1970-01-01 00:00:00.000142', '1970-01-01 00:00:00.000145', '1970-01-01 00:00:00.000148', '1970-01-01 00:00:00.000151', '1970-01-01 00:00:00.000154', '1970-01-01 00:00:00.000157', '1970-01-01 00:00:00.000160', '1970-01-01 00:00:00.000163', '1970-01-01 00:00:00.000166', '1970-01-01 00:00:00.000169', '1970-01-01 00:00:00.000172', '1970-01-01 00:00:00.000175', '1970-01-01 00:00:00.000178', '1970-01-01 00:00:00.000181', '1970-01-01 00:00:00.000184', '1970-01-01 00:00:00.000187', '1970-01-01 00:00:00.000190', '1970-01-01 00:00:00.000193', '1970-01-01 00:00:00.000196', '1970-01-01 00:00:00.000199', '1970-01-01 00:00:00.000202', '1970-01-01 00:00:00.000205', '1970-01-01 00:00:00.000208', '1970-01-01 00:00:00.000211', '1970-01-01 00:00:00.000214', '1970-01-01 00:00:00.000217', '1970-01-01 00:00:00.000220', '1970-01-01 00:00:00.000223', '1970-01-01 00:00:00.000226', '1970-01-01 00:00:00.000229', '1970-01-01 00:00:00.000232', '1970-01-01 00:00:00.000235', '1970-01-01 00:00:00.000238', '1970-01-01 00:00:00.000241', '1970-01-01 00:00:00.000244', '1970-01-01 00:00:00.000247', '1970-01-01 00:00:00.000250', '1970-01-01 00:00:00.000253', '1970-01-01 00:00:00.000256', '1970-01-01 00:00:00.000259', '1970-01-01 00:00:00.000262', '1970-01-01 00:00:00.000265', '1970-01-01 00:00:00.000268', '1970-01-01 00:00:00.000271', '1970-01-01 00:00:00.000274', '1970-01-01 00:00:00.000277', '1970-01-01 00:00:00.000280', '1970-01-01 00:00:00.000283', '1970-01-01 00:00:00.000286', '1970-01-01 00:00:00.000289', '1970-01-01 00:00:00.000292', '1970-01-01 00:00:00.000295', '1970-01-01 00:00:00.000298', '1970-01-01 00:00:00.000301', '1970-01-01 00:00:00.000304', '1970-01-01 00:00:00.000307', '1970-01-01 00:00:00.000310', '1970-01-01 00:00:00.000313', '1970-01-01 00:00:00.000316', '1970-01-01 00:00:00.000319', '1970-01-01 00:00:00.000322', '1970-01-01 00:00:00.000325', '1970-01-01 00:00:00.000328', '1970-01-01 00:00:00.000331', '1970-01-01 00:00:00.000334', '1970-01-01 00:00:00.000337', '1970-01-01 00:00:00.000340', '1970-01-01 00:00:00.000343', '1970-01-01 00:00:00.000346', '1970-01-01 00:00:00.000349', '1970-01-01 00:00:00.000352', '1970-01-01 00:00:00.000355', '1970-01-01 00:00:00.000358', '1970-01-01 00:00:00.000361', '1970-01-01 00:00:00.000364', '1970-01-01 00:00:00.000367', '1970-01-01 00:00:00.000370', '1970-01-01 00:00:00.000373', '1970-01-01 00:00:00.000376', '1970-01-01 00:00:00.000379', '1970-01-01 00:00:00.000382', '1970-01-01 00:00:00.000385', '1970-01-01 00:00:00.000388', '1970-01-01 00:00:00.000391', '1970-01-01 00:00:00.000394', '1970-01-01 00:00:00.000397']
+== unit.adjacent-ms
+['1970-01-01 00:00:12.345001', '1970-01-01 00:00:12.345004', '1970-01-01 00:00:12.345007', '1970-01-01 00:00:12.345010', '1970-01-01 00:00:12.345013', '1970-01-01 00:00:12.345016', '1970-01-01 00:00:12.345019', '1970-01-01 00:00:12.345022', '1970-01-01 00:00:12.345025', '1970-01-01 00:00:12.345028', '1970-01-01 00:00:12.345031', '1970-01-01 00:00:12.345034', '1970-01-01 00:00:12.345037', '1970-01-01 00:00:12.345040', '1970-01-01 00:00:12.345043', '1970-01-01 00:00:12.345046', '1970-01-01 00:00:12.345049', '1970-01-01 00:00:12.345052', '1970-01-01 00:00:12.345055', '1970-01-01 00:00:12.345058', '1970-01-01 00:00:12.345061', '1970-01-01 00:00:12.345064', '1970-01-01 00:00:12.345067', '1970-01-01 00:00:12.345070', '1970-01-01 00:00:12.345073', '1970-01-01 00:00:12.345076', '1970-01-01 00:00:12.345079', '1970-01-01 00:00:12.345082', '1970-01-01 00:00:12.345085', '1970-01-01 00:00:12.345088', '1970-01-01 00:00:12.345091', '1970-01-01 00:00:12.345094', '1970-01-01 00:00:12.345097', '1970-01-01 00:00:12.345100', '1970-01-01 00:00:12.345103', '1970-01-01 00:00:12.345106', '1970-01-01 00:00:12.345109', '1970-01-01 00:00:12.345112', '1970-01-01 00:00:12.345115', '1970-01-01 00:00:12.345118', '1970-01-01 00:00:12.345121', '1970-01-01 00:00:12.345124', '1970-01-01 00:00:12.345127', '1970-01-01 00:00:12.345130', '1970-01-01 00:00:12.345133', '1970-01-01 00:00:12.345136', '1970-01-01 00:00:12.345139', '1970-01-01 00:00:12.345142', '1970-01-01 00:00:12.345145', '1970-01-01 00:00:12.345148', '1970-01-01 00:00:12.345151', '1970-01-01 00:00:12.345154', '1970-01-01 00:00:12.345157', '1970-01-01 00:00:12.345160', '1970-01-01 00:00:12.345163', '1970-01-01 00:00:12.345166', '1970-01-01 00:00:12.345169', '1970-01-01 00:00:12.345172', '1970-01-01 00:00:12.345175', '1970-01-01 00:00:12.345178', '1970-01-01 00:00:12.345181', '1970-01-01 00:00:12.345184', '1970-01-01 00:00:12.345187', '1970-01-01 00:00:12.345190', '1970-01-01 00:00:12.345193', '1970-01-01 00:00:12.345196', '1970-01-01 00:00:12.345199', '1970-01-01 00:00:12.345202', '1970-01-01 00:00:12.345205', '1970-01-01 00:00:12.345208', '1970-01-01 00:00:12.345211', '1970-01-01 00:00:12.345214', '1970-01-01 00:00:12.345217', '1970-01-01 00:00:12.345220', '1970-01-01 00:00:12.345223', '1970-01-01 00:00:12.345226', '1970-01-01 00:00:12.345229', '1970-01-01 00:00:12.345232', '1970-01-01 00:00:12.345235', '1970-01-01 00:00:12.345238', '1970-01-01 00:00:12.345241', '1970-01-01 00:00:12.345244', '1970-01-01 00:00:12.345247', '1970-01-01 00:00:12.345250', '1970-01-01 00:00:12.345253', '1970-01-01 00:00:12.345256', '1970-01-01 00:00:12.345259', '1970-01-01 00:00:12.345262', '1970-01-01 00:00:12.345265', '1970-01-01 00:00:12.345268', '1970-01-01 00:00:12.345271', '1970-01-01 00:00:12.345274', '1970-01-01 00:00:12.345277', '1970-01-01 00:00:12.345280', '1970-01-01 00:00:12.345283', '1970-01-01 00:00:12.345286', '1970-01-01 00:00:12.345289', '1970-01-01 00:00:12.345292', '1970-01-01 00:00:12.345295', '1970-01-01 00:00:12.345298', '1970-01-01 00:00:12.345301', '1970-01-01 00:00:12.345304', '1970-01-01 00:00:12.345307', '1970-01-01 00:00:12.345310', '1970-01-01 00:00:12.345313', '1970-01-01 00:00:12.345316', '1970-01-01 00:00:12.345319', '1970-01-01 00:00:12.345322', '1970-01-01 00:00:12.345325', '1970-01-01 00:00:12.345328', '1970-01-01 00:00:12.345331', '1970-01-01 00:00:12.345334', '1970-01-01 00:00:12.345337', '1970-01-01 00:00:12.345340', '1970-01-01 00:00:12.345343', '1970-01-01 00:00:12.345346', '1970-01-01 00:00:12.345349', '1970-01-01 00:00:12.345352', '1970-01-01 00:00:12.345355', '1970-01-01 00:00:12.345358', '1970-01-01 00:00:12.345361', '1970-01-01 00:00:12.345364', '1970-01-01 00:00:12.345367', '1970-01-01 00:00:12.345370', '1970-01-01 00:00:12.345373', '1970-01-01 00:00:12.345376', '1970-01-01 00:00:12.345379', '1970-01-01 00:00:12.345382', '1970-01-01 00:00:12.345385', '1970-01-01 00:00:12.345388', '1970-01-01 00:00:12.345391', '1970-01-01 00:00:12.345394', '1970-01-01 00:00:12.345397']
+== unit.adjacent-D
+['sub-us', '1970-01-01 00:00:08', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', '1970-01-01 00:01:25', 'sub-us', 'sub-us', 'sub-us', 'sub-us', '1970-01-01 00:02:00', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', '1970-01-01 00:02:42', 'sub-us', 'sub-us', 'sub-us', 'sub-us', '1970-01-01 00:03:17', '2020-01-01 00:00:00', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', '2020-01-01 00:00:00.022931', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us', 'sub-us']
+== unit.nextafter
+['1970-01-01 00:00:01.500000', '1970-01-01 00:00:01.500000', 'sub-us', 'sub-us', '1970-01-01 00:16:40.000001', '1970-01-01 00:16:40.000001', '1970-01-01 00:00:00.000003', '1970-01-01 00:00:00.000003']
+== unit.half-ns
+['1970-01-01 00:00:00', '1970-01-01 00:00:00', 'sub-us', '1970-01-01 00:00:00.001000', 'sub-us', '1970-01-01 00:00:00.003000', 'sub-us', 'sub-us', 'sub-us', 'sub-us']
+== unit.inf-coerce
+[NaT, NaT, NaT, NaT]
+== unit.inf
+!! OutOfBoundsDatetime: cannot convert input with unit 's'
+== unit.past-int64
+!! OutOfBoundsDatetime: cannot convert input with unit 's'
+== unit.inf-list
+!! OutOfBoundsDatetime: cannot convert input inf with the unit 's'
+== unit.inf-array
+!! OutOfBoundsDatetime: cannot convert input with unit 's'
+== unit.big-int-coerce
+[NaT, NaT]
+== unit.whole-floats
+[DatetimeIndex(['1970-01-01 00:00:01', '1970-01-01 00:00:02', 'NaT'],
+              dtype='datetime64[us]', freq=None), DatetimeIndex(['1970-01-02'], dtype='datetime64[us]', freq=None), 0   1970-01-02
+1          NaT
+dtype: datetime64[us]]
+== origin.string-input
+!! ValueError: '['2020-01-01']' is not compatible with origin='1980-01-01'; it must be numeric with a unit specified
+== origin.string-scalar
+!! ValueError: '2020-01-01' is not compatible with origin='1980-01-01'; it must be numeric with a unit specified
+== origin.none-in-list
+!! ValueError: '[1, None]' is not compatible with origin='2000-01-01'; it must be numeric with a unit specified
+== origin.number
+[Timestamp('1970-01-01 00:00:01'), Timestamp('1970-01-01 00:00:01.500000'), DatetimeIndex(['1970-01-02', '1970-01-03'], dtype='datetime64[us]', freq=None), Timestamp('1970-01-06 12:00:00'), Timestamp('1970-01-01 00:00:06')]
+== origin.number-too-far
+!! OutOfBoundsDatetime: origin 1e+30 is Out of Bounds
+== origin.fraction
+[Timestamp('2000-01-01 00:00:00.500000'), Timestamp('2000-01-01 00:00:00.500000'), Timestamp('2000-01-01 00:00:01.500000')]
+== origin.types
+[Timestamp('2000-01-01 00:00:00'), Timestamp('2000-01-01 00:00:00'), Timestamp('2000-01-01 00:00:00')]
+== origin.containers
+[DatetimeIndex(['2000-01-01 00:00:01', '2000-01-01 00:00:02'],
+              dtype='datetime64[us]', freq=None), DatetimeIndex(['2000-01-01 00:00:01', 'NaT'], dtype='datetime64[us]', freq=None), DatetimeIndex(['2000-01-02', '2000-01-03'], dtype='datetime64[us]', freq=None), DatetimeIndex(['NaT'], dtype='datetime64[us]', freq=None)]
+== origin.series
+
+5   2000-01-01 00:00:01
+6   2000-01-01 00:00:02
+Name: a, dtype: datetime64[us]
+== origin.inf-coerce
+NaT
+== origin.bad
+!! ValueError: origin bad cannot be converted to a Timestamp
+== origin.format-ignored
+DatetimeIndex(['2000-01-01 00:00:01'], dtype='datetime64[us]', freq=None)
+== origin.julian
+[Timestamp('1970-01-01 00:00:00'), Timestamp('1970-01-01 12:00:00'), DatetimeIndex(['1970-01-01', '1970-01-02'], dtype='datetime64[us]', freq=None)]
+== origin.julian-unit
+!! ValueError: unit must be 'D' for origin='julian'
+== origin.julian-no-unit
+!! ValueError: unit must be 'D' for origin='julian'
+== origin.julian-text
+["ValueError: unit must be 'D' for origin='julian'", "ValueError: incompatible 'arg' type for given 'origin'='julian'"]
+== origin.julian-far
+!! OutOfBoundsDatetime: 10000000000.0 is Out of Bounds for origin='julian'
+== fields.dict
+
+0   2020-01-02
+dtype: datetime64[us]
+== fields.frame
+
+a   2020-01-02
+b   2021-02-03
+dtype: datetime64[us]
+== fields.time
+
+0   2020-01-02 03:04:05
+dtype: datetime64[us]
+== fields.sub-second
+
+0   2020-01-02 00:00:00.003004
+dtype: datetime64[us]
+== fields.names
+
+0   2020-01-02 01:00:00
+dtype: datetime64[us]
+== fields.missing-key
+!! ValueError: to assemble mappings requires at least that [year, month, day] be specified: [day] is missing
+== fields.extra-key
+!! ValueError: extra keys have been passed to the datetime assemblage: [foo]
+== fields.bad-month
+['ValueError: cannot assemble the datetimes: invalid or out-of-bounds date "2020-13-02"', 0   NaT
+dtype: datetime64[us]]
+== fields.bad-day-time
+!! ValueError: cannot assemble the datetimes: invalid or out-of-bounds date "2020-02-30 01:00:00"
+== fields.carry
+[0   2020-01-02 01:00:00
+dtype: datetime64[us], 0   2020-01-01 01:01:00
+dtype: datetime64[us], 0   2019-12-31 23:59:59
+dtype: datetime64[us]]
+== fields.nan-year
+
+0   2020-01-02
+1          NaT
+dtype: datetime64[us]
+== fields.fraction
+["ValueError: cannot assemble the datetimes: column 'year' contains fractional values", 0   NaT
+dtype: datetime64[us]]
+== fields.bool
+!! ValueError: cannot assemble the datetimes: column 'year' has dtype bool
+== fields.whole-float-hour
+
+0   2020-01-02 02:00:00
+dtype: datetime64[us]
+== fields.coerce-row
+[0   2020-01-02
+1          NaT
+dtype: datetime64[us], 'ValueError: cannot assemble the datetimes: invalid or out-of-bounds date "2021-01-40"']
+== fields.int32
+
+0   2020-01-02
+dtype: datetime64[us]
+== fields.empty
+
+Series([], dtype: datetime64[us])
+== fields.format-unit-ignored
+[0   2020-01-02
+dtype: datetime64[us], 0   2020-01-02
+dtype: datetime64[us]]
+== fields.old-year
+
+0   1684-12-31
+dtype: datetime64[us]

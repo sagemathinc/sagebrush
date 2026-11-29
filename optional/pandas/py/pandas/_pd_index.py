@@ -253,8 +253,9 @@ class DatetimeIndex(Index):
         if freq is not None:
             raise NotImplementedError("pandas: DatetimeIndex(freq=) is not in Sagebrush's pandas 0.x subset")
         if not isinstance(data, (Index, Column)):
-            from ._pd_datetime import to_datetime
-            data = to_datetime([] if data is None else list(data))
+            # (each string read alone, as pandas' DatetimeIndex does: no format inferred from the first)
+            from ._pd_datetime import index_column
+            data = index_column([] if data is None else list(data))
         Index.__init__(self, data, None, copy, name)
         if self._pd_col.dtype is not DT:
             raise TypeError("DatetimeIndex needs times, got %s" % (self._pd_col.dtype,))
