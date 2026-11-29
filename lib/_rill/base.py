@@ -22,11 +22,14 @@ from .access import (as_character, as_complex, as_double, as_integer, as_logical
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
+from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
+from .summary import max_, mean, min_, prod, sum_
 from .eval import NotSupported, RError
 from .values import NULL, RList, RVector
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
+COLON_LONG = 2 ** 52
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
 
@@ -409,7 +412,11 @@ def colon(sess, call, args):
         raise RError("NA/NaN argument", call)
     if math.isinf(a) or math.isinf(b):
         raise RError("result would be too long a vector", call)
-    n = int(math.floor(abs(b - a) + COLON_FUZZ)) + 1
+    span = abs(b - a)
+    # (R 4.5.3: -1e308:1e308 and 0:(2^52 - 1) are "result would be too long a vector")
+    if math.isinf(span) or span + COLON_FUZZ >= COLON_LONG - 1:
+        raise RError("result would be too long a vector", call)
+    n = int(math.floor(span + COLON_FUZZ)) + 1
     step = 1 if b >= a else -1
     last = a + step * (n - 1)
     as_int = a == int(a) and -INT_MAX <= a <= INT_MAX and -INT_MAX <= last <= INT_MAX
@@ -538,7 +545,8 @@ def print_value(sess, v, digits=None):
                 v, sess.write_out, opts)
         return
     if frames.is_df(v):
-        with mem.reserve(frames.print_reservation_cells(v), "character"):
+        strings, extra = frames.print_need(v)
+        with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
             frames.print_df(v, sess.write_out, opts)
         return
     if isinstance(v, RList):
@@ -548,53 +556,6 @@ def print_value(sess, v, digits=None):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
 
-
-def _print_list(sess, v, opts):
-    """print() of a list, as R 4.5.3 prints one (rill-tests/list/): each element under its tag ($name, $`name`,
-    $<NA>, or [[k]] where it has none), the tags of nested lists prefixed by their parents', each element followed
-    by a blank line; an empty list is list() (named list() with names).  Every element is checked before anything
-    is written, and the walk keeps its own stack (nesting is as deep as the evaluator allows)."""
-    write = sess.write_out
-    leaves = []
-    stack = [v]
-    while stack:
-        x = stack.pop()
-        lists._only_names(x, "printing")
-        for e in x.data:
-            if isinstance(e, RList):
-                stack.append(e)
-            elif e is not NULL and not (isinstance(e, RVector) and (not e.attrs or set(e.attrs) == {"names"})):
-                raise NotSupported("printing a list holding this value")
-    if not v.data:
-        write("named list()\n" if v.attrs else "list()\n")
-        return
-    frames = [(v, "", 0)]
-    while frames:
-        x, prefix, i = frames.pop()
-        if i >= len(x.data):
-            if frames:
-                write("\n")
-            continue
-        frames.append((x, prefix, i + 1))
-        names = lists.names_of(x)
-        nm = names.data[i] if names is not None else ""
-        if nm is None:
-            tag = prefix + "$<NA>"
-        elif nm == "":
-            tag = prefix + "[[%d]]" % (i + 1)
-        else:
-            tag = prefix + "$" + fmt.deparse_symbol(nm)
-        write(tag + "\n")
-        e = x.data[i]
-        if isinstance(e, RList) and e.data:
-            frames.append((e, tag, 0))
-            continue
-        if isinstance(e, RList):
-            write("named list()\n" if e.attrs else "list()\n")
-        else:
-            with _print_reservation(e):
-                fmt.print_value(e, write, opts)
-        write("\n")
 
 def _print_factor(sess, v, opts):
     labels = factors.labels_of(v)
@@ -607,14 +568,96 @@ def _print_factor(sess, v, opts):
             raise NotSupported("printing a factor whose levels are wider than the line")
 
 
+def _print_list(sess, v, opts):
+    """print() of a list, as R 4.5.3 prints one (rill-tests/list/): each element under its tag ($name, $`name`,
+    $<NA>, or [[k]] where it has none), the tags of nested lists prefixed by their parents', each element followed
+    by a blank line; an empty list is list() (named list() with names).  Every element is checked, and the peak
+    reserved, before anything is written: one leaf is laid out at a time, so the peak is the largest leaf's layout
+    with the longest tag (§8.5).  The walks keep their own stacks (nesting is as deep as the evaluator allows)."""
+    write = sess.write_out
+    strings = extra = tag_chars = 0
+    stack = [(v, 0)]  # (list, the characters of its tag prefix)
+    while stack:
+        x, prefix = stack.pop()
+        lists._only_names(x, "printing")
+        names = lists.names_of(x)
+        for i, e in enumerate(x.data):
+            t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
+            tag_chars = max(tag_chars, t)
+            if isinstance(e, RList):
+                stack.append((e, t))
+            elif e is not NULL and not (isinstance(e, RVector) and (not e.attrs or set(e.attrs) == {"names"})):
+                raise NotSupported("printing a list holding this value")
+            elif e is not NULL:
+                k, b = _print_need(e)
+                strings, extra = max(strings, k), max(extra, b)
+    if not v.data:
+        write("named list()\n" if v.attrs else "list()\n")
+        return
+    # (a tag is built, then written with its newline: twice its characters)
+    with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
+        _write_list(v, write, opts)
+
+
+def _list_tag_width(nm, i):
+    """The characters of _list_tag(nm, i), counted without building it: the sizing walk runs before the
+    reservation is admitted (§8.5)."""
+    if nm is None:
+        return len("$<NA>")
+    if nm == "":
+        return len("[[]]") + len(str(i + 1))
+    if fmt.syntactic(nm):
+        return 1 + len(nm)
+    # ($`name`, a backslash or backtick inside escaped by a backslash: fmt.deparse_symbol)
+    return 3 + len(nm) + nm.count("\\") + nm.count("`")
+
+
+def _list_tag(nm, i):
+    """An element's own part of its tag: $name, $`name`, $<NA>, or [[k]] where it has no name."""
+    if nm is None:
+        return "$<NA>"
+    if nm == "":
+        return "[[%d]]" % (i + 1)
+    return "$" + fmt.deparse_symbol(nm)
+
+
+def _write_list(v, write, opts):
+    frames = [(v, "", 0)]
+    while frames:
+        x, prefix, i = frames.pop()
+        if i >= len(x.data):
+            if frames:
+                write("\n")
+            continue
+        frames.append((x, prefix, i + 1))
+        names = lists.names_of(x)
+        tag = prefix + _list_tag(names.data[i] if names is not None else "", i)
+        write(tag + "\n")
+        e = x.data[i]
+        if isinstance(e, RList) and e.data:
+            frames.append((e, tag, 0))
+            continue
+        if isinstance(e, RList):
+            write("named list()\n" if e.attrs else "list()\n")
+        else:
+            fmt.print_value(e, write, opts)
+        write("\n")
+
+
 def _print_reservation(v):
     """print's peak, reserved first: an element string per element (each at most w characters: numbers 24,
     complex numbers 50, logicals 5, a string ten times its length plus its quotes, for escapes such as \\U{01fffe}),
     and the laid-out output, every element padded to the widest, with its line labels, held twice (the lines and
     their join).  A named vector adds its names, each up to ten times its length, as a second row per line.  The
     width is the widest element's bound, so a single long string pads every row (astra's R2)."""
+    strings, extra = _print_need(v)
+    return mem.reserve(0, "character", (strings, "character"), extra_bytes=extra)
+
+
+def _print_need(v):
+    """print(v)'s peak as (element strings, bytes beyond them), _print_reservation's rule."""
     if not isinstance(v, RVector):
-        return mem.reserve(0, "character")
+        return 0, 0
     n = len(v.data)
     # (the widest element and the total, as running scalars: nothing proportional to the vector exists before
     # the reservation is admitted; astra's R2)
@@ -639,7 +682,7 @@ def _print_reservation(v):
                 w = x
     label = len("[%d]" % n) + 1
     laid_out = rows * n * (w + 1) + n * label
-    return mem.reserve(0, "character", (rows * n, "character"), extra_bytes=total + 2 * laid_out)
+    return rows * n, total + 2 * laid_out
 
 
 # the most characters print() writes for one character of a string: \\U{01fffe} (fmt.escape_string)
@@ -753,20 +796,32 @@ FORMALS = {
     "character": Closure("length"),
     "complex": Closure("length.out", "real", "imaginary", "modulus", "argument"),
     "is.vector": Closure("x", "mode", required=("x",)),
+    "typeof": Closure("x", required=("x",)),
+    "seq": Closure("from", "to", "by", "length.out", "along.with", DOTS),
+    "seq_len": Primitive("length.out"),
+    "seq_along": Primitive("along.with"),
+    "rep": Closure("x", "times", "length.out", "each"),
+    "rep_len": Closure("x", "length.out", required=("x", "length.out")),
+    "rev": Closure("x", required=("x",)),
+    "sum": Closure(DOTS, "na.rm"),
+    "prod": Closure(DOTS, "na.rm"),
+    "min": Closure(DOTS, "na.rm"),
+    "max": Closure(DOTS, "na.rm"),
+    "mean": Closure("x", "trim", "na.rm", DOTS, required=("x",)),
     "options": Closure(DOTS),
-    "list": Closure(DOTS),
-    "is.list": Primitive("x"),
-    "unlist": Closure("x", "recursive", "use.names", required=("x",)),
     "factor": Closure("x", "levels", "labels", "exclude", "ordered", "nmax"),
     "ordered": Closure("x", "levels", "labels", "exclude", "nmax"),
     "levels": Primitive("x"),
-    "nlevels": Closure("x"),
+    "nlevels": Closure("x", required=("x",)),
     "is.factor": Closure("x", required=("x",)),
     "is.ordered": Closure("x", required=("x",)),
     "droplevels": Closure("x", DOTS, required=("x",)),
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
                    required=("x", "breaks")),
+    "list": Closure(DOTS),
+    "is.list": Primitive("x"),
+    "unlist": Closure("x", "recursive", "use.names", required=("x",)),
     "data.frame": Closure(DOTS, "row.names", "check.rows", "check.names", "fix.empty.names", "stringsAsFactors"),
     "nrow": Closure("x"),
     "ncol": Closure("x"),
@@ -825,11 +880,6 @@ BUILTINS["is.finite"] = is_finite
 BUILTINS["is.infinite"] = is_infinite
 BUILTINS["is.vector"] = is_vector
 BUILTINS["options"] = options
-# A3: lists (lists.py)
-BUILTINS["list"] = list_
-BUILTINS["is.list"] = is_list
-BUILTINS["[["] = double_bracket
-BUILTINS["unlist"] = unlist_
 # A3: factors (factors.py)
 BUILTINS["factor"] = factor
 BUILTINS["ordered"] = ordered
@@ -840,6 +890,11 @@ BUILTINS["is.ordered"] = is_ordered
 BUILTINS["droplevels"] = droplevels
 BUILTINS["as.vector"] = as_vector
 BUILTINS["cut"] = cut
+# A3: lists (lists.py)
+BUILTINS["list"] = list_
+BUILTINS["is.list"] = is_list
+BUILTINS["[["] = double_bracket
+BUILTINS["unlist"] = unlist_
 # A3: data frames (frames.py)
 BUILTINS["data.frame"] = data_frame
 BUILTINS["nrow"] = nrow
@@ -853,6 +908,31 @@ BUILTINS["str"] = str_
 BUILTINS["summary"] = summary_
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
+# A3: sequences and repetition (seqrep.py), summaries (summary.py)
+BUILTINS["seq"] = seq
+BUILTINS["seq_len"] = seq_len
+BUILTINS["seq_along"] = seq_along
+BUILTINS["rep"] = rep
+BUILTINS["rep_len"] = rep_len
+BUILTINS["rev"] = rev
+BUILTINS["sum"] = sum_
+BUILTINS["prod"] = prod
+BUILTINS["min"] = min_
+BUILTINS["max"] = max_
+BUILTINS["mean"] = mean
+def typeof_(sess, call, args):
+    x = args[0][1]
+    if x is NULL:
+        return RVector("character", ["NULL"])
+    if isinstance(x, RVector):
+        return RVector("character", [x.type])
+    raise NotSupported("typeof() of this kind of value")
+
+
+BUILTINS["typeof"] = typeof_
+# the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
+# "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
+METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default")}
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
 # (base's letters and LETTERS: the 26 lowercase and uppercase Latin letters)

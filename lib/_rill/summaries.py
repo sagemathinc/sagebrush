@@ -2,8 +2,8 @@
 and its printing, as R 4.5.3 shows them (rill-tests/inspect/).  Fitted to the oracle:
 
 - a number vector's summary is its minimum, quartiles and maximum (quantile type 7: (1 - h) x[lo] + h x[hi], 300
-  random vectors identical to the last bit), its mean (the exactly rounded mean of the non-NA values, also
-  identical on those 300), and the count of NA's when there are any.  It prints with 4 significant digits,
+  random vectors identical to the last bit), its mean (R's long double two-pass mean of the non-NA values,
+  the shared kernel mean() uses), and the count of NA's when there are any.  It prints with 4 significant digits,
   written together, after rounding to 8 - ceiling(log10(m)) decimals, never fewer than 0, where m is the largest
   finite magnitude: 1e-10 beside 2 prints as 0.0, 1e-8 beside 1 survives.  The NA count is written on its own;
 - a logical vector's is its mode and the counts of FALSE, TRUE and NA that aren't zero, a character vector's or
@@ -19,7 +19,7 @@ values blank), a factor with more levels than R shows (maxsum: 100, or 7 in a da
 
 import math
 
-from . import fmt, mem
+from . import fmt, mem, summary
 from .eval import NotSupported
 from .values import NULL, RList, RVector
 
@@ -79,19 +79,9 @@ def _quantile(x, p):
 
 
 def _mean(x):
-    """The exactly rounded mean of x (an infinity, or NaN for both signs, when there are any)."""
-    pos = any(v == math.inf for v in x)
-    neg = any(v == -math.inf for v in x)
-    if pos or neg:
-        return math.nan if pos and neg else (math.inf if pos else -math.inf)
-    # (a running integer in units of the smallest subnormal: its size is bounded by the range of doubles)
-    acc = 0
-    for v in x:
-        num, den = v.as_integer_ratio()
-        acc += num << (1074 - (den.bit_length() - 1))
-    # (an integer quotient is correctly rounded)
-    return acc / (len(x) << 1074)
-
+    """R's mean of the non-NA values: its long double two-pass mean, the shared kernel mean() uses
+    (summary._ld_mean)."""
+    return summary._ld_mean(lambda: iter(x), len(x))
 
 def _number_summary(v):
     n = len(v.data)
