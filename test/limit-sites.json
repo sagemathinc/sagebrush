@@ -635,15 +635,20 @@
   "owner": "class group/number fields",
   "reason": "the quadratic sieve's parameters and arithmetic (the largest factor-base prime, the large-prime bound, the sieve threshold, u64::MAX in a divisibility test): matched text that refuses nothing"
  },
- "engine/classgroup/src/nf/siqs.rs :: fixed_bytes :: let per_candidate = 6 * big_bytes(limbs) as usize + 4 * 6 * max_cols(bits, s, m); #0": {
+ "engine/classgroup/src/nf/siqs.rs :: fixed_bytes :: let cols = w(max_cols(bits, s, m)); #0": {
   "class": "none",
   "owner": "class group/number fields",
-  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+  "reason": "the quadratic sieve's checked memory-bound arithmetic (u128 terms saturated to u64, the half-width clamped below usize::MAX / 4 so its sums can't overflow) and its test's out-of-range parameters: matched text that refuses nothing; the refusal is the admission of the saturated bound"
  },
- "engine/classgroup/src/nf/siqs.rs :: fixed_bytes :: let slots = want * std::mem::size_of::<Rel>() + table_bytes(PARTIALS_MAX * want, std::mem::size_of::<(u64, (BigInt, Vec<u32>))>()) as usize; #0": {
+ "engine/classgroup/src/nf/siqs.rs :: fixed_bytes :: let slots = want * w(std::mem::size_of::<Rel>()) + table_bytes_wide(w(PARTIALS_MAX) * want, w(std::mem::size_of::<(u64, (BigInt, Vec<u32>))>())) as u128; #0": {
   "class": "none",
   "owner": "class group/number fields",
-  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+  "reason": "the quadratic sieve's checked memory-bound arithmetic (u128 terms saturated to u64, the half-width clamped below usize::MAX / 4 so its sums can't overflow) and its test's out-of-range parameters: matched text that refuses nothing; the refusal is the admission of the saturated bound"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: half_width :: par.m.clamp(1 << 10, M_MAX).next_multiple_of(8) #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's checked memory-bound arithmetic (u128 terms saturated to u64, the half-width clamped below usize::MAX / 4 so its sums can't overflow) and its test's out-of-range parameters: matched text that refuses nothing; the refusal is the admission of the saturated bound"
  },
  "engine/classgroup/src/nf/siqs.rs :: max_cols :: fn max_cols(bits: u64, s: usize, m: usize) -> usize { #0": {
   "class": "none",
@@ -669,6 +674,16 @@
   "class": "none",
   "owner": "class group/number fields",
   "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: sat :: const M_MAX: usize = (usize::MAX / 4) & !7; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's checked memory-bound arithmetic (u128 terms saturated to u64, the half-width clamped below usize::MAX / 4 so its sums can't overflow) and its test's out-of-range parameters: matched text that refuses nothing; the refusal is the admission of the saturated bound"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: sat :: x.min(u64::MAX as u128) as u64 #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's checked memory-bound arithmetic (u128 terms saturated to u64, the half-width clamped below usize::MAX / 4 so its sums can't overflow) and its test's out-of-range parameters: matched text that refuses nothing; the refusal is the admission of the saturated bound"
  },
  "engine/classgroup/src/nf/siqs.rs :: sieve :: if !chosen || used.len() > A_MAX { #0": {
   "class": "none",
@@ -720,10 +735,20 @@
   "owner": "class group/number fields",
   "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
  },
- "engine/classgroup/src/nf/siqs.rs :: table_bytes :: let buckets = if cap < 4 { 4 } else if cap < 8 { 8 } else { (cap * 8 / 7).next_power_of_two() }; #0": {
+ "engine/classgroup/src/nf/siqs.rs :: table_bytes :: table_bytes_wide(cap as u128, item as u128) #0": {
   "class": "none",
   "owner": "class group/number fields",
-  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+  "reason": "the quadratic sieve's checked memory-bound arithmetic (u128 terms saturated to u64, the half-width clamped below usize::MAX / 4 so its sums can't overflow) and its test's out-of-range parameters: matched text that refuses nothing; the refusal is the admission of the saturated bound"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: table_bytes_wide :: fn table_bytes_wide(cap: u128, item: u128) -> u64 { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's checked memory-bound arithmetic (u128 terms saturated to u64, the half-width clamped below usize::MAX / 4 so its sums can't overflow) and its test's out-of-range parameters: matched text that refuses nothing; the refusal is the admission of the saturated bound"
+ },
+ "engine/classgroup/src/nf/siqs.rs :: table_bytes_wide :: let buckets = if cap < 4 { 4 } else if cap < 8 { 8 } else { (cap * 8 / 7).next_power_of_two() }; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's checked memory-bound arithmetic (u128 terms saturated to u64, the half-width clamped below usize::MAX / 4 so its sums can't overflow) and its test's out-of-range parameters: matched text that refuses nothing; the refusal is the admission of the saturated bound"
  },
  "engine/classgroup/src/realq.rs :: class_group_real_with :: for round in 0..crate::limits::round_limit() { #0": {
   "class": "3",
@@ -738,6 +763,11 @@
   "class": "none",
   "owner": "class group/number fields",
   "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/tests/siqs_memory.rs :: the_sieve_runs_only_when_its_memory_is_admitted :: for par in [Params { fb_size: usize::MAX, ..base.clone() }, Params { m: usize::MAX, ..base.clone() }, Params { fb_size: usize::MAX / 3, m: usize::MAX - 3, ..base.clone() }] { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the quadratic sieve's checked memory-bound arithmetic (u128 terms saturated to u64, the half-width clamped below usize::MAX / 4 so its sums can't overflow) and its test's out-of-range parameters: matched text that refuses nothing; the refusal is the admission of the saturated bound"
  },
  "engine/classgroup/tests/siqs_memory.rs :: the_sieve_runs_only_when_its_memory_is_admitted :: match certify(&f, &Limits::default()) { #0": {
   "class": "none",
