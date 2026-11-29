@@ -1,5 +1,6 @@
 {
   "v": 1,
+  "source": "6c098f2c0d262b1fdbb3a5999af2ce6bdd7679091dbc365026bcd0730475b6f2",
   "modules": {
     "sagebrush-engine.wasm": { "sha256": "ea55766b1d470111a5cda2d0d60330d65b7708ae55083057d75932f97415858b", "bytes": 7658495 },
     "sagebrush-raster.wasm": { "sha256": "7223a22754fe428ace390f71056abc7e3a949d72fd351bd6736253156a8ce516", "bytes": 915955 },
