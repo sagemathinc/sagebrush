@@ -101,8 +101,8 @@ except ValueError as e:
 test("scipy.special.rgamma, the gamma and beta quantiles at subnormal probabilities, and the F density where SciPy's or Sagebrush's earlier value is wrong: mpmath's, correctly rounded (B29 F1-F3)", () => {
   // (rgamma past Gamma's range: 1/Gamma(172) is 1/171!, subnormal, where SciPy gives 0, and 1/Gamma(-180.5) overflows
   // to -inf; chi2.isf(q, 2) is -2 log q exactly, solved on the log tail so a subnormal q is not a rounded staircase;
-  // the F density where n x/m overflows (its log finite) and where its large terms cancelled (SciPy's last digits
-  // wrong too).  Each [call, mpmath's 150-digit value rounded once, bound]: a quantile within 4e-15 relative of
+  // the F density where n x/m overflows or n/m underflows (its log finite) and where its large terms cancelled
+  // (SciPy's last digits wrong too, or its value 0 or inf).  Each [call, mpmath's 150-digit value rounded once, bound]: a quantile within 4e-15 relative of
   // max(1, |log q|), a log density 4e-15 of max(1, |value|), a density 4e-15 relative of max(1, |log density|),
   // rgamma 4e-16 relative or one subnormal step; an infinite or zero value exactly)
   const cases: [string, string, string][] = [
@@ -138,6 +138,14 @@ test("scipy.special.rgamma, the gamma and beta quantiles at subnormal probabilit
     ["st.f.pdf(1.7e+308, 2, 3)", "0.0", "0"],
     ["st.f.logpdf(0.99, 31, 31.5)", "0.11054846076484665", "4e-15"],
     ["st.f.pdf(0.99, 31, 31.5)", "1.1168904731072378", "4.47e-15"],
+    ["st.f.logpdf(1.0, 1e-300, 1e+300)", "-691.4686750787737", "2.77e-12"],
+    ["st.f.pdf(1.0, 1e-300, 1e+300)", "5e-301", "1.38e-312"],
+    ["st.f.logpdf(1.0, 1e-200, 1e+200)", "-461.2101657793691", "1.84e-12"],
+    ["st.f.pdf(1.0, 1e-200, 1e+200)", "5e-201", "9.22e-213"],
+    ["st.f.logpdf(1e-05, 2.0, 1e+305)", "-1e-05", "4e-15"],
+    ["st.f.pdf(1e-05, 2.0, 1e+305)", "0.9999900000499998", "4e-15"],
+    ["st.f.logpdf(0.5, 40.0, 1e+308)", "-2.5950351467586352", "1.04e-14"],
+    ["st.f.pdf(0.5, 40.0, 1e+308)", "0.07464325255995038", "7.75e-16"],
   ];
   const got: string[] = JSON.parse(py(`
 import json
@@ -152,5 +160,5 @@ print(json.dumps([repr(float(eval(c))) for c in ${JSON.stringify(cases.map((c) =
     if (!(Number.isFinite(t) && t !== 0 ? Math.abs(v - t) <= Number(bound) : v === t)) bad.push(`${expr}: ${got[i]} vs mpmath ${truth}`);
   });
   assert.deepEqual(bad, []);
-  assert.equal(cases.length, 32);
+  assert.equal(cases.length, 40);
 });

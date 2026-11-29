@@ -538,7 +538,8 @@ def _f_logpdf(z, n, m, old):
     _betainc_logpre): there n/2 log w and log B(n/2, m/2) are large and cancel.  Else for u > 1 from 1/u:
     -(n + m)/2 log1p(1/u) - m/2 log u - log B - log z, with log u from logs where u or n/m leaves the
     doubles' normal range, so that n z/m doesn't overflow (B29 F3) and the large terms (n/2) log u don't
-    cancel; for u <= 1 SciPy's formula, whose (n/2 - 1) log z keeps a small z's digits"""
+    cancel; for u <= 1 SciPy's formula, whose (n/2 - 1) log z keeps a small z's digits, from logs where n/m or u
+    leaves the normal doubles"""
     a, b = n / 2, m / 2
     q = n / m
     u = q * z
@@ -556,7 +557,20 @@ def _f_logpdf(z, n, m, old):
             import _special_ibeta
             return _special_ibeta._betainc_logpre(a, b, w, c) - _math.log(z)
     if u <= 1:
-        return old
+        if w is not None:
+            return old
+        # (n/m or u out of the normal doubles, where SciPy's formula takes log 0: the same formula from logs, and
+        # (n + m)/2 log1p(u) as (n + m)/2 u from its log where u is that small)
+        big = _math.exp(_math.log(a + b) + lu) if u < 1e-300 else (a + b) * _math.log1p(u)
+        if b >= 15 and b >= 100 * a:
+            # (m/2 far above n/2: a log(n/m) - log B(a, b) by Stirling's series for log Gamma(a + b) - log Gamma(b),
+            # their a log b's cancelled analytically: a log a - log Gamma(a) - a + (a + b - 1/2) log1p(a/b)
+            # - mu(b) + mu(a + b))
+            import _special
+            mu = _special._stirling_mu
+            return (a * _math.log(a) - _math.lgamma(a) - a + (a + b - 0.5) * _math.log1p(a / b) - mu(b) + mu(a + b)
+                    + (a - 1) * _math.log(z) - big)
+        return a * (_math.log(n) - _math.log(m)) + (a - 1) * _math.log(z) - big - _special_betaln(a, b)
     r = 1 / u if u < _INF else _math.exp(-lu)
     return -(a + b) * _math.log1p(r) - b * lu - _special_betaln(a, b) - _math.log(z)
 
