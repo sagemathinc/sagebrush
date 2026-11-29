@@ -47,10 +47,18 @@ const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url),
 assert.ok(!ci.includes("size-advice.mjs --core"));
 // (no workflow permissions block grants pull-requests: write, so the size advice can never comment on a pull request;
 // an entry of a permissions: block, not the pins App's token input permission-pull-requests in the wasm-pins job)
-const PR_WRITE = /^\s*pull-requests:\s*write\b/m;
+// (block or flow style, the value quoted or not; and write-all, which grants it too)
+const PR_WRITE = /(^|[{,])\s*pull-requests:\s*["']?write\b/m;
+const WRITE_ALL = /\bpermissions:\s*["']?write-all\b/;
 assert.doesNotMatch(ci, PR_WRITE);
-assert.match("permissions:\n  contents: read\n  pull-requests: write\n", PR_WRITE, "a permissions block granting pull-requests: write is caught");
-assert.doesNotMatch("        with:\n          permission-pull-requests: write\n", PR_WRITE, "an App token's permission-pull-requests input is not a permissions block");
+assert.doesNotMatch(ci, WRITE_ALL);
+for (const [what, text] of [
+  ["a permissions block", "permissions:\n  contents: read\n  pull-requests: write\n"],
+  ["a flow-style block", "permissions: { contents: read, pull-requests: write }\n"],
+  ["a quoted value", "permissions:\n  pull-requests: \"write\"\n"],
+]) assert.match(text, PR_WRITE, `${what} granting pull-requests: write is caught`);
+assert.match("    permissions: write-all\n", WRITE_ALL, "permissions: write-all is caught");
+assert.doesNotMatch("        with:\n          permission-pull-requests: write\n", PR_WRITE, "an App token's permission-pull-requests input is not a permissions entry");
 
 const latexGate = readFileSync(new URL("./test-latex-group-budget.mjs", import.meta.url), "utf8");
 assert.match(latexGate, /const status = fails\.length \? 1 : 0;\nif \(latexReport\) safelyAppendPullRequestSummary/);
