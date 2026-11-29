@@ -59,3 +59,14 @@ show("11 infinity", lambda: Q(float('inf')).factor())
 show("11 negative infinity", lambda: Q([float('-inf'), 1]).factor())
 show("11 nan", lambda: Q(float('nan')).factor())
 show("11 finite float", lambda: Q([float('0.1'), 1])[0])
+
+# a string's integers exact; keywords and proof= passed along; a constant's universe; a float exponent
+show("12 string rational", lambda: Q('9007199254740993/9007199254740992'))
+show("12 string polynomial", lambda: (Q('x + 1/2'), Q('x^2 + 3*x/4')))
+class _Factors:
+    def factor(self, *, proof, audit):
+        return (proof, audit)
+show("12 global proof passed", lambda: factor(_Factors(), proof=False, audit=10))
+show("12 extension keyword", lambda: factor(GF(9, 'j')['x'].gen(), audit_unknown=True))
+show("12 constant universe", lambda: P(3).factor().universe())
+show("12 float exponent", lambda: Q({2.5: 1}))

@@ -623,8 +623,8 @@ class PolynomialRing_:
         An exponent dictionary is made dense, admitted against the memory
         guard (a quarter of the heap figure where the capacity is unknown)::
 
-            sage: R({2: 1, 0: -1})
-            x^2 - 1
+            sage: R({2: 1, 0: -1}), R({2.5: 1}), R('x + 1/2'), R('9007199254740993/9007199254740992')
+            (x^2 - 1, x^2, x + 1/2, 9007199254740993/9007199254740992)
             sage: import _capacity; h, g = _capacity.heap_figure, _capacity.effective_guard_bytes
             sage: _capacity.effective_guard_bytes = lambda c: None; _capacity.heap_figure = lambda: 4 * 16 * 1000
             sage: def refused(d):
@@ -667,8 +667,11 @@ class PolynomialRing_:
         if isinstance(x, (list, tuple)):
             return Polynomial(self, [self._coefficient(c) for c in x])
         if isinstance(x, str):
-            import sage_all
-            return self(eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}}))
+            # (its integers exact, as Sage reads it: '1/3' is a rational,
+            # not Python's float)
+            import re
+            src = re.sub(r"(?<![\w.*])(\d+)(?![\w.])", r"_Q(\1)", x.replace("^", "**"))
+            return self(eval(src, {self._name: self.gen(), "_Q": QQ, "__builtins__": {}}))
         return Polynomial(self, [self._coefficient(x)])
 
     def is_field(self):
@@ -702,7 +705,8 @@ def _dense_coefficients(terms, coerce):
 
     coeffs = {}
     for exponent, coefficient in terms.items():
-        exponent = index(exponent)
+        # (a float exponent is truncated, as Sage's int() of it)
+        exponent = int(exponent) if isinstance(exponent, float) else index(exponent)
         if exponent < 0:
             raise ValueError("polynomial exponents must be nonnegative")
         coefficient = coerce(coefficient)

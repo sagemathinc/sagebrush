@@ -37,3 +37,9 @@
 11 negative infinity ValueError
 11 nan ValueError
 11 finite float 1/10
+12 string rational 9007199254740993/9007199254740992
+12 string polynomial (x + 1/2, x^2 + 3/4*x)
+12 global proof passed (False, 10)
+12 extension keyword x
+12 constant universe Category of objects
+12 float exponent x^2

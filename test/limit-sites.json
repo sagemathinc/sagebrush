@@ -7631,10 +7631,6 @@
   "class": "none",
   "owner": "finite fields + configuration"
  },
- "lib/_sage_ff.py :: _FFFactorization.universe :: raise NotImplementedError(\"the category of objects is not supported\") #0": {
-  "class": "coverage",
-  "owner": "univariate polynomials"
- },
  "lib/_sage_ff.py :: _ff_bounded :: return lambda: NotImplementedError(\"%s of elements of %r and %r is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, A, B, _ffsub().embed_max_text(), _ffsub().work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"

@@ -1,5 +1,5 @@
 # Generated from ../test_factor_b127.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_65537 = Integer(65537); _sage_const_65539 = Integer(65539); _sage_const_63 = Integer(63); _sage_const_65543 = Integer(65543); _sage_const_66 = Integer(66); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_100 = Integer(100); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9)# Polynomial factorization compatibility rows from Sage 10.10.
+_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_65537 = Integer(65537); _sage_const_65539 = Integer(65539); _sage_const_63 = Integer(63); _sage_const_65543 = Integer(65543); _sage_const_66 = Integer(66); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_100 = Integer(100); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_10 = Integer(10); _sage_const_2p5 = RealNumber('2.5')# Polynomial factorization compatibility rows from Sage 10.10.
 def show(label, result):
     try:
         print(label, result())
@@ -60,3 +60,14 @@ show("11 infinity", lambda: Q(float('inf')).factor())
 show("11 negative infinity", lambda: Q([float('-inf'), _sage_const_1 ]).factor())
 show("11 nan", lambda: Q(float('nan')).factor())
 show("11 finite float", lambda: Q([float('0.1'), _sage_const_1 ])[_sage_const_0 ])
+
+# a string's integers exact; keywords and proof= passed along; a constant's universe; a float exponent
+show("12 string rational", lambda: Q('9007199254740993/9007199254740992'))
+show("12 string polynomial", lambda: (Q('x + 1/2'), Q('x^2 + 3*x/4')))
+class _Factors:
+    def factor(self, *, proof, audit):
+        return (proof, audit)
+show("12 global proof passed", lambda: factor(_Factors(), proof=False, audit=_sage_const_10 ))
+show("12 extension keyword", lambda: factor(GF(_sage_const_9 , 'j')['x'].gen(), audit_unknown=True))
+show("12 constant universe", lambda: P(_sage_const_3 ).factor().universe())
+show("12 float exponent", lambda: Q({_sage_const_2p5 : _sage_const_1 }))

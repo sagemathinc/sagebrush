@@ -4328,7 +4328,7 @@ class Polynomial_ff:
         _ffsub().charge([_ffsub().WORK], len(self._c), lambda: NotImplementedError("map_coefficients of a polynomial of degree %d is not supported yet (work)" % self.degree()))
         return _sa().PolynomialRing(T, name, _internal=True)([T(f(c)) if c else T(0) for c in self._c])
 
-    def factor(self):
+    def factor(self, **kwds):
         """The factorization into monic irreducibles (Sage's order: by degree,
         then coefficients).
 
@@ -4339,8 +4339,20 @@ class Polynomial_ff:
             sage: S.<y> = GF(9, 'a')[]; a = S.base_ring().gen()
             sage: (y^2 + a*y + a + 1).factor()
             (y + 2*a)^2
+
+        Over an extension field other keywords are ignored, as Sage's; over a
+        prime field they are its TypeError::
+
+            sage: (y^2 + a*y + a + 1).factor(audit_unknown=True)
+            (y + 2*a)^2
+            sage: (x^4 + 1).factor(audit_unknown=True)
+            Traceback (most recent call last):
+            ...
+            TypeError: factor() got an unexpected keyword argument 'audit_unknown'
         """
         B = self._ring._base
+        if kwds and B.is_prime_field():
+            raise TypeError("factor() got an unexpected keyword argument %r" % next(iter(kwds)))
         if not isinstance(B, (FiniteField_ext,)) and not (isinstance(B, IntegerModRing_) and B.is_field()):
             raise NotImplementedError("factorization over %r" % B)
         if not self._c:
@@ -4473,6 +4485,16 @@ def _sort_key(c):
     return 0
 
 
+class _CategoryOfObjects:
+    """Sage's category of objects: the universe of an empty factorization."""
+
+    def __repr__(self):
+        return "Category of objects"
+
+
+_OBJECTS = _CategoryOfObjects()
+
+
 class _FFFactorization(list):
     """A factorization of a polynomial over a finite field: (factor,
     exponent) pairs and a unit, printed as Sage prints it."""
@@ -4493,9 +4515,16 @@ class _FFFactorization(list):
         return self._unit
 
     def universe(self):
-        """The common parent of the polynomial factors."""
+        """The common parent of the polynomial factors; with none (a
+        constant), Sage's category of objects.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(7)[]; x.factor().universe(), R(3).factor().universe()
+            (Univariate Polynomial Ring in x over Finite Field of size 7, Category of objects)
+        """
         if not self:
-            raise NotImplementedError("the category of objects is not supported")
+            return _OBJECTS
         return self._ring
 
     def __repr__(self):
