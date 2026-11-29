@@ -16,7 +16,7 @@ test("string arrays refuse, in words, the operations they don't have", () => {
     "u = np.array(['a', 'bc'])",
     "for k, f in enumerate([",
     "    lambda: u + u, lambda: u * 2, lambda: -u, lambda: u.sum(), lambda: np.mean(u), lambda: u.max(),",
-    "    lambda: np.add(u, 'x'), lambda: np.cumsum(u), lambda: np.result_type(u), lambda: np.zeros(2) + u,",
+    "    lambda: np.add(u, 'x'), lambda: np.cumsum(u), lambda: np.zeros(2) + u,",
     "    lambda: np.ones(2, dtype='>U3'), lambda: np.arange(3, dtype='U3'), lambda: np.clip(u, None, None),",
     "    lambda: float(np.array('1.5')), lambda: np.cov(np.array(['1', '2'])), lambda: np.sinc(np.array(['1'])),",
     "    lambda: np.median(u), lambda: np.nextafter(u, 'b'), lambda: u.conj(), lambda: u.imag,",
@@ -27,7 +27,7 @@ test("string arrays refuse, in words, the operations they don't have", () => {
     "    except NotImplementedError as e:",
     "        print(k, e)",
   ].join("\n"));
-  assert.equal(got.length, 23);
+  assert.equal(got.length, 22);
   for (const [k, line] of got.entries()) assert.equal(line, `${k} ${REFUSED}`, `call ${k}`);
 });
 
@@ -45,17 +45,47 @@ test("a string dtype reaches no numeric operation: a typed array is never made o
   assert.deepEqual(got, ["True True True", "refused", "refused", "refused"]);
 });
 
-// A noncontiguous array's .flat is a copy, read-only, so a write raises instead of being lost
-// (NumPy writes through its flatiter; grader's U30)
-test("a write to a noncontiguous string array's flat raises, the array unchanged", () => {
+// A noncontiguous array's .flat is a read-only copy whose own item writes go through to the
+// array, as NumPy's flatiter's; any other write to the copy raises instead of being lost
+test("a write to a noncontiguous string array's flat writes the array; other writes to it raise", () => {
   const got = run([
     "import numpy as np",
     "a = np.array([['a', 'b'], ['c', 'd']])",
+    "f = a.T.flat",
+    "f[1] = 'z'; print(f[1], a.tolist())",
     "try:",
-    "    a.T.flat[1] = 'z'; print('wrote')",
+    "    f.fill('y'); print('wrote')",
     "except ValueError as e:",
     "    print('ValueError', e)",
     "print(a.tolist())",
   ].join("\n"));
-  assert.deepEqual(got, ["ValueError assignment destination is read-only", "[['a', 'b'], ['c', 'd']]"]);
+  assert.deepEqual(got, ["z [['a', 'b'], ['z', 'd']]", "ValueError assignment destination is read-only", "[['a', 'b'], ['z', 'd']]"]);
+});
+
+// A known difference (NUMPY.md): with no S dtype yet, bytes data makes an object array, where NumPy's is
+// '|S1', and an explicit S dtype is refused; pinned here so a change to it is deliberate
+test("bytes data is an object array and an S dtype is refused (no S dtype yet)", () => {
+  const got = run([
+    "import numpy as np",
+    "print(repr(np.array([b'a', b'bc'])))",
+    "for f in [lambda: np.array([b'a'], dtype='S1'), lambda: np.dtype('S2')]:",
+    "    try:",
+    "        f(); print('no error')",
+    "    except TypeError as e:",
+    "        print('TypeError', e)",
+  ].join("\n"));
+  assert.deepEqual(got, ["array([b'a', b'bc'], dtype=object)", "TypeError data type 'S1' not understood", "TypeError data type 'S2' not understood"]);
+});
+
+// NumPy 2's StringDType and numpy.strings: refused in words naming them
+test("StringDType and numpy.strings are refused by name", () => {
+  const got = run([
+    "import numpy as np",
+    "for f in [lambda: np.dtype('T'), lambda: np.dtypes.StringDType(), lambda: np.strings.upper(['a']), lambda: __import__('numpy.strings')]:",
+    "    try:",
+    "        f(); print('no error')",
+    "    except NotImplementedError as e:",
+    "        print(str(e).split(' ')[0])",
+  ].join("\n"));
+  assert.deepEqual(got, ["StringDType", "StringDType", "numpy.strings", "numpy.strings"]);
 });

@@ -141,15 +141,26 @@ pass, and CI runs them.
 - datetime;
 - masked arrays;
 - `.npz` archives and the pickle format (`np.save`/`np.load` handle `.npy`
-  files of numbers and booleans, and `np.load` reads string arrays;
+  files of numbers and booleans, and `np.load` reads string arrays, a
+  big-endian one as little-endian;
   `savetxt`, `loadtxt` and `genfromtxt` exist);
 - complex `linalg`;
 - int64 and uint64 are exact only up to 2^53, since they are stored as
   doubles;
 - float16 (half) and longdouble: using them raises NotImplementedError, as
   does a float ufunc that NumPy computes in float16 (of bool, int8 or uint8);
-- `.flat` of a noncontiguous array is a read-only copy (writing through it
-  raises instead of reaching the array).
+- bytes data, `np.array([b'a'])`, makes an object array (NumPy's is a
+  fixed-width `|S1` array), and an explicit `S` dtype is refused: there is no
+  `S` dtype yet;
+- NumPy 2's `StringDType` (`np.dtype('T')`, `np.dtypes.StringDType`) and
+  `np.strings` raise NotImplementedError;
+- `np.unique(sorted=False)` and `np.unique_values` of integers, complex
+  numbers or strings with more than one value raise NotImplementedError
+  (NumPy returns its hash table's order);
+- `.flat` of a noncontiguous array is a read-only copy: its own item writes
+  (`a.T.flat[1] = x`, `a.flat = x`) go through to the array, as NumPy's
+  flatiter does, but any other write to it raises instead of reaching the
+  array.
 
 ## Speed
 

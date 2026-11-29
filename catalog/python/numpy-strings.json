@@ -69,5 +69,37 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.dtypes.StringDType",
+    "kind": "class",
+    "signature": "(*, na_object=..., coerce=True)",
+    "summary": "NumPy 2's variable-length string dtype, dtype 'T': not supported, refused with NotImplementedError.",
+    "examples": [],
+    "differs": [
+      "np.dtype('T'), dtype='T' and np.dtypes.StringDType() raise NotImplementedError naming StringDType."
+    ],
+    "status": "absent",
+    "alternative": "Fixed-width string arrays: np.array(['a', 'bc']) (dtype '<U2'), or dtype=object for strings of any length.",
+    "upstream_version": "NumPy 2.5.1",
+    "tags": [
+      "strings"
+    ]
+  },
+  {
+    "name": "numpy.strings",
+    "kind": "module",
+    "signature": "numpy.strings",
+    "summary": "NumPy 2's string functions (np.strings.upper, find, replace...): not supported, refused with NotImplementedError.",
+    "examples": [],
+    "differs": [
+      "np.strings and import numpy.strings raise NotImplementedError naming numpy.strings."
+    ],
+    "status": "absent",
+    "alternative": "Python's str methods on the elements: np.array([s.upper() for s in a.tolist()]).",
+    "upstream_version": "NumPy 2.5.1",
+    "tags": [
+      "strings"
+    ]
   }
 ]
