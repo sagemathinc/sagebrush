@@ -195,6 +195,10 @@ mod tests {
         let want = ((k as u128 - 1) * (p as u128 + 1) - 18) / 12;
         assert!(want > u64::MAX as u128);
         assert_eq!(dim_cusp_forms_trivial(p, k), want);
+        // N = 2^40 at k = 2^30, against Sage 10.10's
+        // CuspForms(Gamma0(2^40), 2^30).dimension() and the Eisenstein one
+        assert_eq!(dim_cusp_forms_trivial(1 << 40, 1 << 30), 147_573_952_452_236_673_024);
+        assert_eq!(dim_eisenstein_trivial(1 << 40, 1 << 30), 1_572_864);
     }
 
     /// level_data's genus without its scan of 1..=N (the same formula)
