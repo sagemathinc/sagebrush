@@ -2142,6 +2142,9 @@ def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     # (as NumPy's _median: the mean of the middle element, or of the two middle ones, so an integer array gives
     # float64 and a float array keeps its type; a NaN in a slice makes its median NaN)
     a = asarray(a)
+    if axis is not None:
+        # (read once, as NumPy's _ureduce reads it: an iterator is used up by the reading)
+        axis = _normalize_axis_tuple(axis, a.ndim)
     if out is not None:
         return _median_out(a, axis, out, keepdims)
     if axis is None:
@@ -2227,10 +2230,11 @@ def _median_out(a, axis, out, keepdims):
 
 def nanmedian(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     a = asarray(a)
+    # (the axes as NumPy's _ureduce reads them, once (an iterator is used up), as median's: one or several, moved last
+    # and taken as one)
+    axes = axis = None if axis is None else _normalize_axis_tuple(axis, a.ndim)
     if a.size == 0:
         return nanmean(a, axis, out=out, keepdims=keepdims)  # (NumPy's: an empty array's is nanmean's)
-    # (the axes as NumPy's _ureduce reads them, as median's: one or several, moved last and taken as one)
-    axes = None if axis is None else _normalize_axis_tuple(axis, a.ndim)
     ix = Ellipsis if out is None else _keepdims_out_index(out, a.ndim, axis, keepdims)
     if axis is None:
         r = median(a.ravel()[~isnan(a.ravel())])
@@ -2477,10 +2481,15 @@ def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
         scl = float64(_count(a, axis))
     else:
         w = asarray(weights)
-        if w.shape != a.shape and axis is not None:
-            s = [1] * a.ndim
-            s[axis] = w.shape[0]
-            w = w.reshape(s)
+        if w.shape != a.shape:
+            # (as NumPy's _weights_are_valid: weights of another shape than a's need an axis, and must have exactly
+            # the shape of a along those axes; then they are set to broadcast along them)
+            if axis is None:
+                raise TypeError("Axis must be specified when shapes of a and weights differ.")
+            if w.shape != tuple(a.shape[ax] for ax in axis):
+                raise ValueError("Shape of weights must be consistent with shape of a along specified axis.")
+            w = _np.transpose(w, sorted(range(len(axis)), key=lambda i: axis[i]))
+            w = w.reshape(tuple(n if ax in axis else 1 for ax, n in enumerate(a.shape)))
         scl = sum(broadcast_to(w, a.shape) * 1.0, axis, keepdims=keepdims)
         avg = sum(a * w, axis, keepdims=keepdims) / scl
     return (avg, scl) if returned else avg
@@ -2753,7 +2762,7 @@ def take(a, indices, axis=None):
     if axis is None:
         return a.ravel()[ind]
     idx = [slice(None)] * a.ndim
-    idx[_normalize_axis_index(axis, a.ndim)] = ind
+    idx[_normalize_axis_index(_operator.index(axis), a.ndim)] = ind  # (a float in index's own words, as NumPy's C take)
     return a[tuple(idx)]
 
 
