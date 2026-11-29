@@ -359,8 +359,21 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
         sh = lambda t: "(%s%s)" % (",".join(str(d) for d in t), "," if len(t) == 1 else "")
         raise ValueError("non-broadcastable output operand with shape %s doesn't match the broadcast shape %s"
                          % (sh(s.shape), sh(large.shape)))
+    # (NumPy's floating-point errors: 1/0 for a zero singular value kept (a negative cutoff), then the Inf times
+    # a zero of U, and in the product)
+    if _np.any(large & (s == 0)):
+        _fp_error("divide", "divide")
     s = _np.where(large, 1 / _np.where(large, s, 1), 0).astype(rt)
-    return _np.matmul(_np.swapaxes(vt, -1, -2), _np.multiply(s[..., _np.newaxis], _np.swapaxes(u, -1, -2)))
+    ut = _np.swapaxes(u, -1, -2)
+    p = _np.multiply(s[..., _np.newaxis], ut)
+    # (Inf times 0: in the product s U^T, then in V (s U^T))
+    if _np.any(_np.isinf(s)[..., _np.newaxis] & (ut == 0)):
+        _fp_error("invalid", "multiply")
+    v = _np.swapaxes(vt, -1, -2)
+    res = _np.matmul(v, p)
+    if _np.any(_np.isinf(p)) and _np.any(_np.matmul((v == 0).astype(_np.float64), _np.isinf(p).astype(_np.float64)) > 0):
+        _fp_error("invalid", "matmul")
+    return res
 
 
 def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
@@ -451,18 +464,35 @@ def _lstsq1(a, B, rcond, m, n):
         B, ibscl = _dlascl(B, bnrm, _SMLNUM), 1
     elif bnrm > _BIGNUM:
         B, ibscl = _dlascl(B, bnrm, _BIGNUM), 2
-    u, s, vh = svd(a, full_matrices=False)
+    if m > n and not _np.all(_np.isfinite(B)):
+        # (an Inf or NaN in B: Q^T B by dgeqrf's reflectors first, as dgelsd transforms B, so a row the reflectors
+        # don't reach (tau = 0) stays out of x, and the rest solved from R)
+        h, _tau, C = _L.qr_raw_qtb(a, B)
+        u, s, vh = svd(_np.triu(h[:n]), full_matrices=False)
+        Bn, tail = C[:n], C[n:]
+    else:
+        u, s, vh = svd(a, full_matrices=False)
+        Bn, tail = B, None
     if mn == 1:
         keep = s != 0
     else:
         rcnd = 2.0 ** -53 if (rcond <= 0 or rcond >= 1) else rcond
-        keep = ~(s <= rcnd * s.max())
+        smax = s.max()
+        tol = rcnd * smax
+        if _np.any(_np.abs(s - tol) <= 64 * max(m, n) * 2.220446049250313e-16 * smax):
+            # (a singular value within the SVD's rounding of the cutoff: the rank from dgelsd's bidiagonal, whose
+            # singular values are accurate relative to themselves; the largest that many are kept)
+            keep = _np.arange(mn) < mn - _L.gelsd_count(a, float(tol))
+        else:
+            keep = ~(s <= tol)
     rank = int(_np.count_nonzero(keep))
-    sinv = _np.where(keep, 1.0 / _np.where(keep, s, 1.0), 0.0)
-    x = vh.T @ (sinv[:, None] * (u.T @ B))
+    # (u^T B divided by s, not multiplied by 1/s: 1/s overflows for a subnormal s)
+    c = u.T @ Bn
+    x = vh.T @ _np.where(keep[:, None], c / _np.where(keep, s, 1.0)[:, None], 0.0)
     if rank == n and m > n and k:
         # (the rows past n of Q^T B, as dgelsd leaves them in B)
-        tail = _L.qr_qtb(a, B, True)[0][n:]
+        if tail is None:
+            tail = _L.qr_qtb(a, B, True)[0][n:]
         resid = _np.sum(tail * tail, axis=0)
     else:
         resid = _np.zeros(k)
@@ -494,6 +524,14 @@ def lstsq(a, b, rcond=None):
     a, B = _float(a), _float(b)
     if rcond is None:
         rcond = _np.finfo(_np.float64).eps * max(n, m)
+    else:
+        # (rcond is the gufunc's float64 input: a string or complex one refused as NumPy's cast refuses it)
+        r = _np.asarray(rcond)
+        if r.dtype.kind == "c":
+            raise TypeError("float() argument must be a string or a real number, not 'complex'")
+        if r.dtype.kind not in "biuf":
+            raise _np._UFuncTypeError("Cannot cast ufunc 'lstsq' input 2 from %r to dtype('float64') with casting rule "
+                                      "'same_kind'" % (r.dtype,))
     with _np.errstate(all="ignore"):
         x, resid, rank, s = _lstsq1(a, B, rcond, m, n)
     if is_1d:
@@ -503,14 +541,15 @@ def lstsq(a, b, rcond=None):
     return x.astype(rt), resid.astype(rt), _np.int32(rank), s.astype(rt)
 
 
-def _divide_by_zero(what):
-    """NumPy's floating-point divide-by-zero error under the error state (np.seterr's divide)."""
-    mode = _np.geterr()["divide"]
+def _fp_error(kind, what):
+    """NumPy's floating-point error of the kind ("divide" or "invalid") under the error state (np.seterr)."""
+    msg = ("divide by zero" if kind == "divide" else "invalid value") + " encountered in " + what
+    mode = _np.geterr()[kind]
     if mode == "raise":
-        raise FloatingPointError("divide by zero encountered in " + what)
+        raise FloatingPointError(msg)
     if mode == "warn":
         import warnings
-        warnings.warn("divide by zero encountered in " + what, RuntimeWarning, stacklevel=3)
+        warnings.warn(msg, RuntimeWarning, stacklevel=3)
 
 
 def _reshape(r, shape):
@@ -563,13 +602,13 @@ def norm(x, ord=None, axis=None, keepdims=False):
             return _np.sqrt(_np.add.reduce(s, axis=axis, keepdims=keepdims))
         absx = _np.abs(x)
         if ord < 0 and _np.any(absx == 0):
-            _divide_by_zero("reciprocal" if ord == -1 else "power")
+            _fp_error("divide", "reciprocal" if type(ord) is int and ord == -1 else "power")
         with _np.errstate(divide="ignore"):
             absx = absx ** ord
         ret = _np.add.reduce(absx, axis=axis, keepdims=keepdims)
         p = _np.reciprocal(ord, dtype=ret.dtype)
         if p < 0 and _np.any(ret == 0):
-            _divide_by_zero("power" if isinstance(ret, _np.ndarray) else "scalar power")
+            _fp_error("divide", "power" if isinstance(ret, _np.ndarray) else "scalar power")
         with _np.errstate(divide="ignore"):
             return ret ** p
     if len(axis) != 2:

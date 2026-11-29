@@ -321,77 +321,170 @@ function lapy2(x: number, y: number): number {
   return w * Math.sqrt(1 + (z / w) * (z / w));
 }
 
-// numpy.linalg.qr(a, mode="raw")'s factorization: LAPACK's dgeqrf (unblocked, as dgeqr2), on the m x n A (row-major).
-// [the factored A, row-major (R on and above the diagonal, the reflectors' vectors below it), tau (min(m, n))]. Each
-// reflector is dlarfg's: tau = 0 (H = I, the column left as it is) when the part below the diagonal is 0; otherwise
-// beta = -sign(alpha) |(alpha, x)|, tau = (beta - alpha) / beta, x scaled by 1 / (alpha - beta), alpha replaced by
-// beta (a beta below safmin rescaled first, as dlarfg). Applied to the trailing columns as dlarf (its last nonzero
-// row of v and last nonzero column of C).
-function qrRaw(A: Float64Array, m: number, n: number): [Float64Array, Float64Array] {
+// LAPACK's dlarfg on a[ia] (alpha) and the len elements a[ix + i*st] (x): the reflector H = I - tau v v^T, v = [1, x
+// after], with H [alpha; x] = [beta; 0]. tau = 0 (H = I, alpha and x left as they are) when x is 0; otherwise
+// beta = -sign(alpha) |(alpha, x)|, tau = (beta - alpha) / beta, x scaled by 1 / (alpha - beta), a beta below safmin
+// rescaled first (as dlarfg). Returns tau; a[ia] becomes beta.
+const LARFG_SAFMIN = 2.2250738585072014e-308 / 1.1102230246251565e-16;
+function larfg(a: Float64Array, ia: number, ix: number, len: number, st: number): number {
+  if (len <= 0) return 0;
+  // (dnrm2 of x; a NaN gives NaN)
+  const norm = () => {
+    for (let i = 0, p = ix; i < len; i++, p += st) if (a[p] !== a[p]) return NaN;
+    return nrm2(a, ix, len, st);
+  };
+  let xnorm = norm();
+  if (xnorm === 0) return 0;
+  let alpha = a[ia];
+  const sgn = (v: number, s: number) => (s < 0 || Object.is(s, -0) ? -Math.abs(v) : Math.abs(v));
+  let beta = -sgn(lapy2(alpha, xnorm), alpha);
+  let knt = 0;
+  if (Math.abs(beta) < LARFG_SAFMIN) {
+    const r = 1 / LARFG_SAFMIN;
+    do {
+      knt++;
+      for (let i = 0, p = ix; i < len; i++, p += st) a[p] *= r;
+      beta *= r;
+      alpha *= r;
+    } while (Math.abs(beta) < LARFG_SAFMIN && knt < 20);
+    xnorm = norm();
+    beta = -sgn(lapy2(alpha, xnorm), alpha);
+  }
+  const t = (beta - alpha) / beta;
+  const sc = 1 / (alpha - beta);
+  for (let i = 0, p = ix; i < len; i++, p += st) a[p] *= sc;
+  for (let i = 0; i < knt; i++) beta *= LARFG_SAFMIN;
+  a[ia] = beta;
+  return t;
+}
+
+// LAPACK's dlarf from the left: C = (I - tau v v^T) C, C the rows r0..r0+lv-1 and columns c0..c1-1 of the
+// column-major c (ld rows), v = [1, a[iv + st], a[iv + 2 st], ...] (lv elements); its last nonzero row of v and last
+// nonzero column of C first (which matter only for an Inf or NaN)
+function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: number, c: Float64Array, ld: number, r0: number, c0: number, c1: number): void {
+  if (tau === 0) return;
+  const v = (i: number) => (i === 0 ? 1 : a[iv + i * st]);
+  while (lv > 0 && v(lv - 1) === 0) lv--;
+  let lc = c1;
+  for (; lc > c0; lc--) {
+    const off = (lc - 1) * ld + r0;
+    let nz = false;
+    for (let i = 0; i < lv; i++) if (c[off + i] !== 0) { nz = true; break; }
+    if (nz) break;
+  }
+  for (let col = c0; col < lc; col++) {
+    const off = col * ld + r0;
+    let w = 0;
+    for (let i = 0; i < lv; i++) w += c[off + i] * v(i);
+    const tw = -tau * w;
+    for (let i = 0; i < lv; i++) c[off + i] += v(i) * tw;
+  }
+}
+
+// numpy.linalg.qr(a, mode="raw")'s factorization: LAPACK's dgeqrf (unblocked, as dgeqr2), on the m x n A (row-major):
+// each column's reflector from larfg (tau = 0 when the part below the diagonal is 0), applied to the trailing columns
+// as dlarf, and to the m x nb B (row-major) when given, as dormqr's Q^T B. [the factored A, row-major (R on and above
+// the diagonal, the reflectors' vectors below it), tau (min(m, n)), Q^T B (row-major)]
+function qrRaw(A: Float64Array, m: number, n: number, B: Float64Array | null = null, nb = 0): [Float64Array, Float64Array, Float64Array] {
   const a = new Float64Array(m * n);
   for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) a[j * m + i] = A[i * n + j];
+  const b = new Float64Array(m * nb);
+  if (B) for (let i = 0; i < m; i++) for (let j = 0; j < nb; j++) b[j * m + i] = B[i * nb + j];
   const k = Math.min(m, n);
   const tau = new Float64Array(k);
-  const safmin = 2.2250738585072014e-308 / 1.1102230246251565e-16, rsafmn = 1 / safmin;
-  // (dnrm2 of a column part; a NaN gives NaN)
-  const norm = (off: number, len: number) => {
-    for (let i = 0; i < len; i++) if (a[off + i] !== a[off + i]) return NaN;
-    return nrm2(a, off, len, 1);
-  };
   for (let j = 0; j < k; j++) {
-    const d = j * m + j, len = m - j - 1;
-    // dlarfg(m - j, a[j, j], a[j+1:, j])
-    let t = 0;
-    if (len > 0) {
-      let xnorm = norm(d + 1, len);
-      if (xnorm !== 0) {
-        let alpha = a[d];
-        const sgn = (v: number, s: number) => (s < 0 || Object.is(s, -0) ? -Math.abs(v) : Math.abs(v));
-        let beta = -sgn(lapy2(alpha, xnorm), alpha);
-        let knt = 0;
-        if (Math.abs(beta) < safmin) {
-          do {
-            knt++;
-            for (let i = 1; i <= len; i++) a[d + i] *= rsafmn;
-            beta *= rsafmn;
-            alpha *= rsafmn;
-          } while (Math.abs(beta) < safmin && knt < 20);
-          xnorm = norm(d + 1, len);
-          beta = -sgn(lapy2(alpha, xnorm), alpha);
-        }
-        t = (beta - alpha) / beta;
-        const s = 1 / (alpha - beta);
-        for (let i = 1; i <= len; i++) a[d + i] *= s;
-        for (let i = 0; i < knt; i++) beta *= safmin;
-        a[d] = beta;
-      }
-    }
-    tau[j] = t;
-    // dlarf: H = I - tau v v^T (v = [1, a[j+1:, j]]) applied to a[j:, j+1:]
-    if (j < n - 1 && t !== 0) {
-      const v = (i: number) => (i === 0 ? 1 : a[d + i]);
-      let lastv = m - j;
-      while (lastv > 0 && v(lastv - 1) === 0) lastv--;
-      let lastc = n;
-      // (the last column of a[j:j+lastv, j+1:] with a nonzero)
-      for (; lastc > j + 1; lastc--) {
-        const off = (lastc - 1) * m + j;
-        let nz = false;
-        for (let i = 0; i < lastv; i++) if (a[off + i] !== 0) { nz = true; break; }
-        if (nz) break;
-      }
-      for (let c = j + 1; c < lastc; c++) {
-        const off = c * m + j;
-        let w = 0;
-        for (let i = 0; i < lastv; i++) w += a[off + i] * v(i);
-        const tw = -t * w;
-        for (let i = 0; i < lastv; i++) a[off + i] += v(i) * tw;
-      }
-    }
+    const d = j * m + j;
+    const t = (tau[j] = larfg(a, d, d + 1, m - j - 1, 1));
+    if (j < n - 1) larfLeft(a, d, 1, m - j, t, a, m, j, j + 1, n);
+    if (nb) larfLeft(a, d, 1, m - j, t, b, m, j, 0, nb);
   }
   const R = new Float64Array(m * n);
   for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) R[i * n + j] = a[j * m + i];
-  return [R, tau];
+  const C = new Float64Array(m * nb);
+  for (let i = 0; i < m; i++) for (let j = 0; j < nb; j++) C[i * nb + j] = b[j * m + i];
+  return [R, tau, C];
+}
+
+// The number of singular values <= x of the m x n A (row-major, finite), from the bidiagonal LAPACK's dgelsd
+// reduces A to: a QR (LQ when m < n) first when the long side is at least 1.6 times the short (dgelsd's mnthr), then
+// dgebd2's Householder bidiagonalization; the bidiagonal's singular values counted to high relative accuracy (a
+// Sturm count of its Golub-Kahan tridiagonal, which has a zero diagonal; a block split off by a zero is exact
+// when it is 1 x 1). So a rank decided near the cutoff is the bidiagonal's, as dgelsd's, not an SVD's rounding.
+function gelsdCount(A: Float64Array, m: number, n: number, x: number): number {
+  // (tall: the transpose of a wide A, whose lower bidiagonalization is the transpose's upper one)
+  let M = m, N = n, T = A;
+  if (m < n) {
+    [M, N] = [n, m];
+    T = new Float64Array(M * N);
+    for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) T[j * N + i] = A[i * n + j];
+  }
+  // column-major work array, M x N
+  let a: Float64Array;
+  if (M >= Math.floor(N * 1.6)) {
+    const [R] = qrRaw(T, M, N);
+    // (R, N x N; for a wide A, L = R^T)
+    a = new Float64Array(N * N);
+    for (let i = 0; i < N; i++) for (let j = i; j < N; j++) {
+      if (m < n) a[i * N + j] = R[i * N + j];
+      else a[j * N + i] = R[i * N + j];
+    }
+    M = N;
+  } else {
+    a = new Float64Array(M * N);
+    for (let i = 0; i < M; i++) for (let j = 0; j < N; j++) a[j * M + i] = T[i * N + j];
+  }
+  // dgebd2, upper bidiagonal (M >= N)
+  const d = new Float64Array(N), e = new Float64Array(Math.max(0, N - 1));
+  for (let i = 0; i < N; i++) {
+    const ii = i * M + i;
+    const tq = larfg(a, ii, ii + 1, M - i - 1, 1);
+    d[i] = a[ii];
+    if (i < N - 1) larfLeft(a, ii, 1, M - i, tq, a, M, i, i + 1, N);
+    if (i < N - 1) {
+      const ij = (i + 1) * M + i;
+      const tp = larfg(a, ij, ij + M, N - i - 2, M);
+      e[i] = a[ij];
+      // G = I - tp v v^T from the right on rows i+1.., columns i+1.. (v = [1, a[i, i+2:]])
+      if (tp !== 0) {
+        for (let r = i + 1; r < M; r++) {
+          let w = 0;
+          for (let c = i + 1; c < N; c++) w += a[c * M + r] * (c === i + 1 ? 1 : a[c * M + i]);
+          const tw = -tp * w;
+          for (let c = i + 1; c < N; c++) a[c * M + r] += (c === i + 1 ? 1 : a[c * M + i]) * tw;
+        }
+      }
+    }
+  }
+  if (!(x > 0)) {
+    let z = 0;
+    for (let i = 0; i < N; i++) if (d[i] === 0 && (i === 0 || e[i - 1] === 0)) z++;
+    return x === 0 ? z : 0;
+  }
+  let count = 0;
+  for (let s = 0; s < N;) {
+    let t = s;
+    while (t < N - 1 && e[t] !== 0) t++;
+    if (s === t) {
+      if (Math.abs(d[s]) <= x) count++;
+    } else {
+      let big = 0;
+      for (let i = s; i <= t; i++) big = Math.max(big, Math.abs(d[i]), i < t ? Math.abs(e[i]) : 0);
+      const sc = 2 ** -ilogb(big), xs = x * sc, nb = t - s + 1;
+      const pivmin = 2.2250738585072014e-308;
+      let q = -xs, neg = q < 0 ? 1 : 0;
+      for (let i = s; i <= t; i++) {
+        for (const bv of i < t ? [d[i], e[i]] : [d[i]]) {
+          const b = bv * sc;
+          if (Math.abs(q) < pivmin) q = -pivmin;
+          q = -xs - (b * b) / q;
+          if (q < 0) neg++;
+        }
+      }
+      count += neg - nb;
+    }
+    s = t + 1;
+  }
+  return count;
 }
 
 // ------------------------------------------------------------------ symmetric eigenproblem (tred2 + tql2)
@@ -1475,6 +1568,23 @@ newBuiltinModule("_nplinalg", (m) => {
     const [A, r, c] = mat(a);
     const [R, tau] = qrRaw(A, r, c);
     return tuple([out(R, [r, c]), out(tau, [Math.min(r, c)])]);
+  });
+  // (the factored A, tau, Q^T B) for the m x n A and m x k B, as dgeqrf and dormqr (numpy.linalg.lstsq's residual rows)
+  fn("qr_raw_qtb", (sa: NDArray, sb: NDArray) => {
+    const [r0, c0] = dims(sa), [br, bc] = dims(sb);
+    if (br !== r0) raise(T.ValueError, "qr_raw_qtb: A and B must have the same number of rows");
+    work(5 * r0 * c0 + 5 * r0 * bc + 2 * Math.min(r0, c0), "qr");
+    const [A, r, c] = mat(sa);
+    const [B, , nb] = mat(sb);
+    const [R, tau, C] = qrRaw(A, r, c, B, nb);
+    return tuple([out(R, [r, c]), out(tau, [Math.min(r, c)]), out(C, [r, nb])]);
+  });
+  // the number of singular values <= x of A, from dgelsd's bidiagonal (numpy.linalg.lstsq's rank near its cutoff)
+  fn("gelsd_count", (sa: NDArray, x: any) => {
+    const [r0, c0] = dims(sa);
+    work(6 * r0 * c0 + 2 * (r0 + c0), "lstsq");
+    const [A, r, c] = mat(sa);
+    return gelsdCount(A, r, c, x instanceof Obj.FloatBox ? x.v : Number(x));
   });
   // nanPivots: NumPy's rule (OpenBLAS potrf), refusing a pivot only when it is <= 0, so a NaN pivot passes and the
   // rest of the factor fills with NaN; without it, MATLAB's (and reference LAPACK's), refusing any pivot that is not

@@ -1,5 +1,6 @@
 # numpy.linalg's cutoffs and norms (B112): lstsq (LAPACK dgelsd's rank rule and scaling), pinv and matrix_rank
 # (rcond, rtol, tol, broadcasting, float32), qr's modes ("raw", "r", deprecated ones), norm, matrix_norm, vector_norm.
+import sys
 import warnings
 import numpy as np
 
@@ -7,16 +8,52 @@ L = np.linalg
 
 
 def fmt(x):
+    # (an element below 1e-13 of the array's largest finite magnitude printed as 0: rounding noise, which differs
+    # between LAPACK builds)
     x = np.asarray(x)
-    vals = ["%.8e" % v for v in x.ravel().tolist()] if x.dtype.kind == "f" else x.ravel().tolist()
+    if x.dtype.kind != "f":
+        return "%s %s %s" % (x.dtype, x.shape, x.ravel().tolist())
+    vals = x.ravel().tolist()
+    fin = [abs(v) for v in vals if v == v and abs(v) != float("inf")]
+    big = max(fin) if fin else 0.0
+    vals = ["%.8e" % (0.0 if v == v and abs(v) != float("inf") and abs(v) <= 1e-13 * big else v + 0.0) for v in vals]
     return "%s %s %s" % (x.dtype, x.shape, vals)
+
+
+class quiet:
+    """Standard output closed at the file-descriptor level: some LAPACK builds print xerbla diagnostics for
+    nonfinite input there."""
+
+    def __enter__(self):
+        self.saved = None
+        try:
+            import os
+            sys.stdout.flush()
+            self.saved = os.dup(1)
+            null = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(null, 1)
+            os.close(null)
+        except Exception:
+            self.saved = None
+
+    def __exit__(self, *exc):
+        if self.saved is not None:
+            import os
+            try:
+                import ctypes
+                ctypes.CDLL(None).fflush(None)
+            except Exception:
+                pass
+            os.dup2(self.saved, 1)
+            os.close(self.saved)
 
 
 def show(name, f):
     try:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
-            r = f()
+            with quiet():
+                r = f()
         ws = ["%s: %s" % (x.category.__name__, x.message) for x in w]
         if isinstance(r, tuple):
             print(name, type(r).__name__, [fmt(v) if not isinstance(v, (int, np.integer)) else "%s %s" % (type(v).__name__, v) for v in r], ws)
@@ -33,6 +70,7 @@ show("lstsq rcond=1", lambda: L.lstsq([[1.0]], [1.0], rcond=1))
 show("lstsq rcond=-1", lambda: L.lstsq(np.diag([1.0, 0]), [1.0, 1], rcond=-1))
 show("lstsq rcond=1 2x2", lambda: L.lstsq(np.diag([2.0, 1]), [1.0, 1], rcond=1))
 show("lstsq rcond=.5 equal", lambda: L.lstsq(np.diag([1.0, 0.5]), [1.0, 1], rcond=0.5))
+show("lstsq rcond=.5 cutoff 1.0", lambda: L.lstsq(np.diag([2.0, 1]), [1.0, 1], rcond=0.5))
 show("lstsq rcond=.4", lambda: L.lstsq(np.diag([2.0, 1]), [1.0, 1], rcond=0.4))
 show("lstsq 1e-16 rcond=-1", lambda: L.lstsq(np.diag([1.0, 1.0e-16]), [1.0, 1], rcond=-1))
 show("lstsq 1.2e-16 rcond=0", lambda: L.lstsq(np.diag([1.0, 1.2e-16]), [1.0, 1], rcond=0))
@@ -58,6 +96,16 @@ show("lstsq incompatible", lambda: L.lstsq(np.ones((3, 2)), np.ones(2)))
 show("lstsq float32", lambda: L.lstsq(np.float32([[1, 0], [0, 1], [1, 1]]), np.float32([1, 2, 4])))
 show("lstsq float32 float64", lambda: L.lstsq(np.float32([[1], [2]]), np.array([1.0, 1])))
 show("lstsq int", lambda: L.lstsq([[1, 0], [0, 1], [1, 1]], [1, 2, 4]))
+# (review: a subnormal singular value kept; a rank-1 matrix at rcond=-1, decided from the bidiagonal; a NaN in a
+# residual row the reflectors don't reach; an invalid rcond)
+show("lstsq subnormal", lambda: L.lstsq(np.diag([2e-292, 1e-310]), [2e-292, 1e-310], rcond=1e-22))
+show("lstsq rank-1 rcond=-1", lambda: L.lstsq(np.tile(np.arange(1.0, 5.0)[:, None], (1, 3)), np.ones(4), rcond=-1))
+show("lstsq rank-1", lambda: L.lstsq(np.tile(np.arange(1.0, 5.0)[:, None], (1, 3)), np.ones(4)))
+show("lstsq rank-2 5x5", lambda: L.lstsq(np.outer([1.0, 2, 3, 4, 5], [1.0, 1, 2, 3, 5]) + np.outer([1.0, 0, 1, 0, 1], [0, 1.0, 0, 1, 0]), np.ones(5)))
+show("lstsq NaN residual row", lambda: L.lstsq([[2.0], [0.0]], [1.0, np.nan]))
+show("lstsq NaN residual row 3x2", lambda: L.lstsq([[2.0, 0], [0.0, 1], [0, 0]], [[1.0, 1], [2, 2], [np.nan, 1]]))
+show("lstsq rcond str", lambda: L.lstsq([[2.0]], [3.0], rcond="bad"))
+show("lstsq rcond str 2x2", lambda: L.lstsq([[2.0, 1], [1, 1]], [3.0, 1], rcond="bad"))
 print("lstsq rank type", type(L.lstsq([[1.0]], [1.0])[2]).__name__)
 
 # matrix_rank
@@ -88,6 +136,15 @@ show("pinv empty", lambda: L.pinv(np.zeros((0, 3), dtype=int)))
 show("pinv empty stack float32", lambda: L.pinv(np.zeros((0, 2, 3), dtype=np.float32)))
 show("pinv rtol unbroadcastable", lambda: L.pinv(np.ones((2, 1, 1)), rtol=[0, 2, 3]))
 show("pinv rtol too many", lambda: L.pinv(np.eye(2), rtol=[0.5, 2, 3]))
+show("pinv rcond=-1 pattern", lambda: np.isnan(L.pinv(np.diag([1.0, 0.0]), rcond=-1)))
+
+
+def pinv_raise():
+    with np.errstate(all="raise"):
+        return L.pinv(np.diag([1.0, 0.0]), rcond=-1)
+
+
+show("pinv rcond=-1 raise", pinv_raise)
 show("pinv hermitian", lambda: L.pinv(np.array([[2.0, 1], [1, 3]]), hermitian=True))
 
 # qr's modes
@@ -138,6 +195,18 @@ def raised():
 
 
 show("norm -2 errstate raise", raised)
+def raised_float():
+    with np.errstate(divide="raise"):
+        return L.norm([0.0, 1], ord=-1.0)
+
+
+def raised_int():
+    with np.errstate(divide="raise"):
+        return L.norm([0.0, 1], ord=-1)
+
+
+show("norm -1.0 errstate raise", raised_float)
+show("norm -1 errstate raise", raised_int)
 show("norm [] -2", lambda: L.norm(np.zeros(0), ord=-2))
 show("norm 3 float32", lambda: L.norm(np.float32([3, 4]), ord=3))
 show("norm 2 float32 matrix", lambda: L.norm(np.float32([[3, 4], [1, 2]]), ord=2))
