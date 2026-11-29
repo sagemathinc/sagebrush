@@ -57,8 +57,8 @@ pub fn factor(mut n: u64) -> Vec<(u64, u32)> {
 }
 
 pub(crate) fn kronecker_minus(d: i64, p: u64) -> i64 {
-    // (d/p) for d in {-1, -3}, p prime
-    let p = p as i64;
+    // (d/p) for d in {-1, -3}, p prime (in u64: a prime past i64::MAX
+    // must not wrap negative)
     if d == -1 {
         return if p == 2 { 0 } else if p % 4 == 1 { 1 } else { -1 };
     }
@@ -319,6 +319,15 @@ mod tests {
         // Carmichael numbers and strong pseudoprimes to small bases.
         for c in [561u64, 41041, 825265, 3215031751, 3825123056546413051] {
             assert!(!is_prime(c), "{}", c);
+        }
+    }
+
+    #[test]
+    fn kronecker_minus_past_i64_max() {
+        // 2^64 - 59 is 1 mod 4 and 2 mod 3; 2^64 - 189 is 3 mod 4 and 1 mod 3
+        // (a cast to i64 made both negative)
+        for (p, m1, m3) in [(18446744073709551557u64, 1, -1), (18446744073709551427, -1, 1), (5, 1, -1), (7, -1, 1), (2, 0, -1), (3, -1, 0)] {
+            assert_eq!((kronecker_minus(-1, p), kronecker_minus(-3, p)), (m1, m3), "{}", p);
         }
     }
 

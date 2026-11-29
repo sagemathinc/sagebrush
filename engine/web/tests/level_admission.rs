@@ -41,7 +41,11 @@ fn level_sized_requests_are_admitted() {
     // overflows), so dims answers; rational_newforms' bound is capped before
     // its estimator runs
     let r = call(r#"{"fn":"dims","n":18446744073709551557}"#);
-    assert!(r["ok"]["cusp"].as_u64().is_some(), "{}", r);
+    assert_eq!(r["ok"]["cusp"].as_u64(), Some(1_537_228_672_809_129_296), "{}", r);
+    // past 2^64 at a large weight: refused, not wrapped
+    let r = call(r#"{"fn":"dims","n":18446744073709551557,"k":2147483646}"#);
+    let e = r["error"].as_str().unwrap_or("");
+    assert!(e.contains("passes 2^64"), "{}", r);
     let r = call(r#"{"fn":"rational_newforms","n":11,"bound":1000000000000}"#);
     assert!(r["error"].as_str().unwrap_or("").contains("too large"), "{}", r);
 

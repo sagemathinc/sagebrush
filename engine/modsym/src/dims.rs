@@ -113,7 +113,7 @@ pub fn divisors(n: u64) -> Vec<u64> {
 /// them.  Equal to dim_cusp_forms(&Character::trivial(n), k) without its
 /// table of N exponents and its scans of 0..N, which made level-sized
 /// requests allocate before any admission (EN11c C1).
-pub fn dim_cusp_forms_trivial(n: u64, k: usize) -> u64 {
+pub fn dim_cusp_forms_trivial(n: u64, k: usize) -> u128 {
     assert!(k >= 2);
     if k % 2 == 1 {
         return 0;
@@ -128,7 +128,7 @@ pub fn dim_cusp_forms_trivial(n: u64, k: usize) -> u64 {
     let g3 = match k % 3 { 2 => -4, 0 => 4, _ => 0 };
     let d12 = (k as i128 - 1) * psi - 6 * lam + g4 * nu2 + g3 * nu3 + if k == 2 { 12 } else { 0 };
     assert!(d12 >= 0 && d12 % 12 == 0, "Cohen-Oesterle gave {}/12", d12);
-    (d12 / 12) as u64
+    (d12 / 12) as u128
 }
 
 /// dim E_k(Gamma0(N)) for the trivial character, from N's factorization
@@ -175,14 +175,26 @@ mod tests {
         for n in 1..=1000u64 {
             let eps = Character::trivial(n);
             for k in 2..=8 {
-                assert_eq!(dim_cusp_forms_trivial(n, k), dim_cusp_forms(&eps, k), "S N = {} k = {}", n, k);
+                assert_eq!(dim_cusp_forms_trivial(n, k), dim_cusp_forms(&eps, k) as u128, "S N = {} k = {}", n, k);
                 assert_eq!(dim_eisenstein_trivial(n, k), dim_eisenstein(&eps, k), "E N = {} k = {}", n, k);
             }
             assert_eq!(divisors(n), (1..=n).filter(|m| n % m == 0).collect::<Vec<_>>());
         }
         // a level far past any table: X0(N) of genus 1 + N/12 - ... in O(log N)
         let n = 16_493_134_047_598u64;
-        assert_eq!(dim_cusp_forms_trivial(n, 2), level_data_genus(n));
+        assert_eq!(dim_cusp_forms_trivial(n, 2), level_data_genus(n) as u128);
+        // the largest prime below 2^64, 5 mod 12: (p - 5)/12 at weight 2 and
+        // (p - 1)/4 at weight 4, nu2 = 2 and nu3 = 0
+        let p = 18_446_744_073_709_551_557u64;
+        assert_eq!(dim_cusp_forms_trivial(p, 2), 1_537_228_672_809_129_296);
+        assert_eq!(dim_cusp_forms_trivial(p, 4), 4_611_686_018_427_387_889);
+        // past 2^64 at a large weight (u128: a u64 wrapped): 12 dim =
+        // (k - 1)(p + 1) - 12 + 2 g4 at k = 2^31 - 2, which is 2 mod 4, so
+        // g4 = -3 (and nu3 = 0)
+        let k = (1usize << 31) - 2;
+        let want = ((k as u128 - 1) * (p as u128 + 1) - 18) / 12;
+        assert!(want > u64::MAX as u128);
+        assert_eq!(dim_cusp_forms_trivial(p, k), want);
     }
 
     /// level_data's genus without its scan of 1..=N (the same formula)

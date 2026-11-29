@@ -113,24 +113,27 @@ pub fn newforms(n: u64, k: usize, bound: usize) -> NewformsEstimate {
     let ms: Vec<u64> = divisors(n);
     let mut symbols = 0f64;
     let mut sum_d3 = 0f64;
-    let mut dim_top = 0u64;
+    let mut dim_top = 0u128;
     let mut cusp = std::collections::HashMap::new();
     for &m in &ms {
         let (s, e) = (dim_cusp_forms_trivial(m, k), dim_eisenstein_trivial(m, k));
         cusp.insert(m, s);
         // (in f64: psi(m) (k - 1) can pass u64 at large levels and weights)
         symbols += psi(m) as f64 * (k as f64 - 1.0);
-        sum_d3 += ((s + e) as f64).powi(3);
-        dim_top = s + e;
+        sum_d3 += ((s + e as u128) as f64).powi(3);
+        dim_top = s + e as u128;
     }
     // dim S^new(N) = sum over M | N of beta(N / M) dim S(M), beta = mu * mu
-    let beta = |x: u64| -> i64 { crate::exact::factor(x).iter().map(|&(_, e)| match e { 1 => -2, 2 => 1, _ => 0 }).product() };
-    let d = ms.iter().map(|&m| beta(n / m) * cusp[&m] as i64).sum::<i64>().max(0) as u64;
+    // (in i128: the dimensions pass 2^64 at large levels and weights; the
+    // estimate's u64 fields saturate, its f64 terms carry the size)
+    let beta = |x: u64| -> i128 { crate::exact::factor(x).iter().map(|&(_, e)| match e { 1 => -2, 2 => 1, _ => 0 }).product() };
+    let d = ms.iter().map(|&m| beta(n / m) * cusp[&m] as i128).sum::<i128>().max(0);
     // CRT primes: the coefficients of the charpoly of T = T_q0 + 3 T_q1 (the
     // usual choice) are bounded by those of (1 + b x)^d, b = sum c (2 q^((k-1)/2) + 1).
     let qs: Vec<u64> = (2..).filter(|&q| crate::exact::is_prime(q) && n % q != 0).take(2).collect();
     let b: f64 = qs.iter().zip([1.0, 3.0]).map(|(&q, c)| c * (2.0 * (q as f64).powf((k as f64 - 1.0) / 2.0) + 1.0)).sum();
     let (df, lb) = (d as f64, (1.0 + b).log2());
+    let (d, dim_top) = (u64::try_from(d).unwrap_or(u64::MAX), (u64::try_from(dim_top).unwrap_or(u64::MAX), dim_top as f64));
     let bits = if d == 0 { 0.0 } else { df * lb - 0.5 * df.log2() + 2.0 }; // ~ log2 of the largest coefficient, times 2
     let primes = if d == 0 { 0 } else { (bits / 30.99).ceil().max(1.0) as u64 };
     // trace primes: |tr a_n| <= d sigma0(n) n^((k-1)/2)
@@ -151,7 +154,7 @@ pub fn newforms(n: u64, k: usize, bound: usize) -> NewformsEstimate {
         crate::exact::is_prime(p)
     }).map(|p| p as f64 * (p as f64).ln()).sum::<f64>() * 1e-6;
     let (pt, pc, bf) = (trace_primes as f64, primes as f64, bound as f64);
-    let dt = dim_top as f64;
+    let (dim_top, dt) = dim_top;
     let on = if d == 0 { 0.0 } else { 1.0 };
     let terms = vec![
         on,

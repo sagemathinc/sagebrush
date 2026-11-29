@@ -4442,10 +4442,20 @@
   "owner": "modular symbols",
   "reason": "a check-only example (the twisted traces' prime supply against L): its max is the largest sigma0 below 2^30 and its loops a level range; it refuses nothing"
  },
+ "engine/modsym/src/dims.rs :: trivial_formulas_match_the_tables :: assert!(want > u64::MAX as u128); #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "a test row: the expected dimension passes u64, so the u128 return is exercised"
+ },
  "engine/modsym/src/dirichlet.rs :: character :: self.value(v, x).map_or(u32::MAX, |t| t as u32) #0": {
   "class": "none",
   "owner": "modular symbols (engine)",
   "reason": "u32::MAX is the character table's marker for a non-unit residue; it caps nothing"
+ },
+ "engine/modsym/src/estimate.rs :: newforms :: let (d, dim_top) = (u64::try_from(d).unwrap_or(u64::MAX), (u64::try_from(dim_top).unwrap_or(u64::MAX), dim_top as f64)); #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "an estimate's report fields saturate at u64::MAX; its f64 terms carry the exact size, and no allocation or loop is bounded by them"
  },
  "engine/modsym/src/hecke_q.rs :: cusp_dim :: let Some(d) = gamma0_cusp_dim(m, k) else { return u64::MAX }; #0": {
   "class": "none",

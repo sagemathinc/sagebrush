@@ -1481,9 +1481,13 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                 // factorizations of N and its divisors, no table of N
                 // entries (a level-sized request aborted the process before
                 // any admission, EN11c C1)
+                // (in 128 bits: past 2^64 at large levels and weights, refused
+                // rather than wrapped)
                 let (c, e) = (dim_cusp_forms_trivial(n, k), dim_eisenstein_trivial(n, k));
-                let new: i64 = divisors(n).iter().map(|&m| beta(n / m) * dim_cusp_forms_trivial(m, k) as i64).sum();
-                return Ok(json!({ "order": 1, "conductor": 1, "cusp": c, "eisenstein": e, "modsym": 2 * c + e, "new": new }));
+                let new: i128 = divisors(n).iter().map(|&m| beta(n / m) as i128 * dim_cusp_forms_trivial(m, k) as i128).sum();
+                let fit = |x: i128| u64::try_from(x).map_err(|_| format!("dims: a dimension at level {} and weight {} passes 2^64", n, k));
+                let (c, m, new) = (fit(c as i128)?, fit(2 * c as i128 + e as i128)?, fit(new)?);
+                return Ok(json!({ "order": 1, "conductor": 1, "cusp": c, "eisenstein": e, "modsym": m, "new": new }));
             }
             let eps = character(n, v)?.minimal();
             // dim S^new(N) = sum over M (cond | M | N) of beta(N/M) dim S(M), beta = mu * mu.
