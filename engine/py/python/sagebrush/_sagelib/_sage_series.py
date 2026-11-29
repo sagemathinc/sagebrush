@@ -1631,13 +1631,22 @@ class Series:
 
             sage: R.<q> = QQ[[]]; (q + O(q^5)).exp()
             1 + q + 1/2*q^2 + 1/6*q^3 + 1/24*q^4 + O(q^5)
+            sage: (q + O(q^5)).exp(prec=2), q.exp(prec=0)
+            (1 + q + O(q^2), O(q^0))
         """
         R = self._R
+        p = self._target_prec(prec)
+        # (in characteristic c < p the series divides by c: Sage's refusal,
+        # before its constant term is looked at)
+        self._divides_char(p)
         # exp needs positive valuation: a constant term, or negative powers
         # (exp(1/x) is not a Laurent series), are refused
         if any(self._v + i <= 0 and not _is_zero(c) for i, c in enumerate(self._c)):
+            if not R._laurent:
+                raise ArithmeticError("constant term of power series does not support exponentiation")
             raise ValueError("can only take the exponential of a series with constant term 0 and no negative powers")
-        p = self._prec if self._prec is not None else (prec or R._dp)
+        if p <= 0:
+            return Series(R, 0, [], 0)
         # f' = g' f, f(0) = 1
         g = [self._coef(i) for i in range(p)]
         f = [R._zero()] * p
@@ -1657,10 +1666,40 @@ class Series:
 
             sage: R.<q> = QQ[[]]; (1 + q + O(q^4)).log()
             q - 1/2*q^2 + 1/3*q^3 + O(q^4)
+            sage: (1 + q + O(q^5)).log(prec=2), R(1).log(prec=3)
+            (q + O(q^2), O(q^3))
         """
         if self._v != 0 or self._c[0] != 1:
+            if not self._R._laurent:
+                raise ArithmeticError("constant term of power series is not 1")
             raise ValueError("can only take the logarithm of a series with constant term 1")
-        return (self.derivative() / self).integral()
+        p = self._target_prec(prec)
+        # (in characteristic c < p the integral divides by c: Sage's refusal)
+        self._divides_char(p)
+        if p <= 0:
+            return Series(self._R, 0, [], 0)
+        # (to the precision asked: self truncated first, so log(1 + O(q^p)) is O(q^p))
+        f = Series(self._R, self._v, self._c, p)
+        return (f.derivative() / f).integral()
+
+    def _divides_char(self, p):
+        """Sage's ZeroDivisionError when exp or log to precision p divides by
+        the characteristic c (c < p)."""
+        B = self._R._base
+        c = int(B.characteristic())
+        if c and c < p:
+            # (Sage's two messages: a prime field's residue, an extension's field)
+            if int(B.order()) == c:
+                raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % c)
+            raise ZeroDivisionError("division by zero in finite field")
+
+    def _target_prec(self, prec):
+        """The precision of exp and log: the series' own, or prec if that is
+        less; an exact series, prec or the ring's default (Sage's)."""
+        if prec is None:
+            return self._prec if self._prec is not None else self._R._dp
+        prec = int(prec)
+        return prec if self._prec is None else min(self._prec, prec)
 
     def sqrt(self, prec=None):
         """The square root, for a series with constant term a square.
