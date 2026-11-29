@@ -33,6 +33,17 @@ rmSync(tmp, { recursive: true, force: true });
 const AUD = "https://dev.sagebrush.space";
 const SITE = "https://fleet.test";
 const BOOT = "0f6c2b5e-8d3a-4c1e-9b7f-2a4d6e8f0a1c";
+/** A migration's statements: split on ";", except inside a trigger's BEGIN ... END (migration 0015 has one). */
+function statementsOfSql(src) {
+  const out = []; let cur = "", depth = 0;
+  for (const part of src.replace(/--[^\n]*/g, "").split(";")) {
+    cur = cur ? `${cur};${part}` : part;
+    depth += (part.match(/\bBEGIN\b/gi) ?? []).length;
+    if (/^\s*END\s*$/i.test(part)) depth--;
+    if (depth === 0) { if (cur.trim()) out.push(cur.trim()); cur = ""; }
+  }
+  return out;
+}
 const MIGRATION = readFileSync(join(here, "migrations/0001_fleet_leases.sql"), "utf8");
 const TTL = core.LEASE_TTL_MS, MARGIN = core.LEASE_GATE_MARGIN_MS;
 let seedN = 1;
@@ -68,7 +79,7 @@ const db = await mf.getD1Database("FLEET_DB");
 // (comments stripped first: a comment may hold a ";")
 for (const stmt of MIGRATION.replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
 // (and the lease nonces' floor, which the lease batch reads, #2539 SEC hold)
-for (const stmt of readFileSync(join(here, "migrations/0015_fleet_lease_nonce_floor.sql"), "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
+for (const stmt of statementsOfSql(readFileSync(join(here, "migrations/0015_fleet_lease_nonce_floor.sql"), "utf8"))) await db.prepare(stmt).run();
 const exec = (sql, ...v) => db.prepare(sql).bind(...v).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const reset = async () => {
@@ -209,7 +220,7 @@ for (const [name, sql, v] of [
   ["expires_at as a non-numeric text", "INSERT INTO lease_clock (agent, host, expires_at, lease_id, gen, request) VALUES (?1, ?2, 'soon', ?3, 1, ?4)", [agent, hostA, L1, core.b64(new Uint8Array(32))]],
   ["expires_at past 2^53 - 1", "INSERT INTO lease_clock (agent, host, expires_at, lease_id, gen, request) VALUES (?1, ?2, 9007199254740992, ?3, 1, ?4)", [agent, hostA, L1, core.b64(new Uint8Array(32))]],
   ["revoked NULL", "UPDATE fleet_hosts SET revoked = NULL", []],
-  ["a decision outside the set", "INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms) VALUES (?1, ?2, ?3, 'maybe', 1)", [hostA, core.b64(new Uint8Array(16)), L1]],
+  ["a decision outside the set", "INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms, v) VALUES (?1, ?2, ?3, 'maybe', 1, 2)", [hostA, core.b64(new Uint8Array(16)), L1]],
 ]) {
   let threw = false;
   try { await exec(sql, ...v); } catch { threw = true; }
@@ -298,7 +309,7 @@ for (const [name, trigger, setup] of [
     await exec("INSERT INTO lease_pending (agent, from_host, to_host, transfer, acked) VALUES (?1, ?2, ?3, ?4, 1)", agent, hostA, hostB, core.b64(new Uint8Array(32).fill(5)));
     q = await request(hostB, { gen: 7 });
   }
-  if (setup === "expired") await exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms) VALUES (?1, ?2, ?3, 'ok', 1)", hostA, core.b64(new Uint8Array(16).fill(9)), core.newId());
+  if (setup === "expired") await exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms, v) VALUES (?1, ?2, ?3, 'ok', 1, 2)", hostA, core.b64(new Uint8Array(16).fill(9)), core.newId());
   const before = await rows();
   await exec(trigger);
   const r = await send(q.bytes);
@@ -328,7 +339,7 @@ await reset();
   ok(LEASE_NONCE_KEEP_MS === core.NONCE_KEEP_MS && LEASE_NONCE_KEEP_MS === 1_200_000, "F-16: the store's nonce retention is the core's NONCE_KEEP_MS", LEASE_NONCE_KEEP_MS);
   ok(LEASE_NONCE_SWEEP === 16, "F-16: one decision sweeps at most 16 expired rows", LEASE_NONCE_SWEEP);
   const now = Date.now(), cut = now - LEASE_NONCE_KEEP_MS;
-  const put = (i, created) => exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms) VALUES (?1, ?2, ?3, 'ok', ?4)", hostB, core.b64(new Uint8Array(16).fill(7).map((x, k) => (k === 0 ? i : x))), core.newId(), created);
+  const put = (i, created) => exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms, v) VALUES (?1, ?2, ?3, 'ok', ?4, 2)", hostB, core.b64(new Uint8Array(16).fill(7).map((x, k) => (k === 0 ? i : x))), core.newId(), created);
   for (let i = 0; i < 20; i++) await put(i, cut - 100 + i); // (20 expired: created_ms from cut - 100 to cut - 81)
   await put(200, cut); // (exactly LEASE_NONCE_KEEP_MS old: kept)
   const left = async () => (await all("SELECT created_ms FROM lease_nonces WHERE host = ?1 ORDER BY created_ms", hostB)).map((r) => r.created_ms);
@@ -380,6 +391,44 @@ await reset();
   // (the floor never goes down: a granted decision whose own cut is below it leaves it where it is)
   const f0 = await floor();
   ok((await at(f0 + 15 * MIN, other(4))).ok === true && await floor() === f0, "F-17: a decision whose cut is below the floor is granted and leaves the floor", { f0, now: await floor() });
+}
+
+// ---- F-19 (#2688 SEC hold): an older Worker's reserve can never recreate a swept nonce: after migration 0015, the prior
+// batch (its reserve verbatim, with no floor and no v = 2) fails whole, whether its request was in flight, served by
+// a version still propagating, or rolled back to; nothing is written and no lease is decided
+await reset();
+{
+  const MIN = 60_000, T = Date.now() + 40 * 24 * 60 * MIN;
+  const at = (now, nonce) => issueLease(db, { fleet, agent, host: hostA, host_key: hosts[hostA].fingerprint, gen: 3, nonce, request: core.b64(new Uint8Array(32).fill(2)), lease_id: core.newId(), ttl_ms: TTL, now });
+  const N = core.b64(new Uint8Array(16).fill(91));
+  ok((await at(T, N)).ok === true, "F-19: the original is granted at T (new SQL)");
+  ok((await at(T + 21 * MIN, core.b64(new Uint8Array(16).fill(92)))).ok === true, "F-19: a later decision sweeps the original row and raises the floor");
+  const count = async () => (await all("SELECT COUNT(*) n FROM lease_nonces WHERE host = ?1 AND nonce = ?2", hostA, N))[0].n;
+  ok(await count() === 0, "F-19: the original row is gone");
+  // (the reserve of the Worker before this change, verbatim, then its whole batch as it ran it)
+  const PRIOR_RESERVE = "INSERT OR IGNORE INTO lease_nonces (host, nonce, lease_id, decided, created_ms) VALUES (?1, ?2, ?3, NULL, ?4)";
+  let refused = null;
+  try { await exec(PRIOR_RESERVE, hostA, N, core.newId(), T + 22 * MIN); } catch (e) { refused = String(e?.message ?? e); }
+  ok(refused !== null && /only the floor-gated reserve/.test(refused) && await count() === 0, "F-19: the prior reserve is refused by the trigger and recreates nothing", refused);
+  const before = JSON.stringify(await rows());
+  const L = core.newId(), now = T + 22 * MIN;
+  let batchRefused = false;
+  try {
+    await db.batch([
+      db.prepare(PRIOR_RESERVE).bind(hostA, N, L, now),
+      db.prepare(ISSUE_SQL.decide).bind(hostA, N, L, fleet, agent, hosts[hostA].fingerprint, 3, now),
+      db.prepare(ISSUE_SQL.clock).bind(hostA, N, L, null, agent, null, 3, now, TTL, core.b64(new Uint8Array(32).fill(3))),
+      db.prepare(ISSUE_SQL.settle).bind(hostA, N, L, null, agent),
+      db.prepare(ISSUE_SQL.read).bind(hostA, N),
+    ]);
+  } catch { batchRefused = true; }
+  ok(batchRefused && JSON.stringify(await rows()) === before && await count() === 0, "F-19: the prior Worker's whole batch fails: no nonce, no clock, nothing written (503 unsigned)");
+  // (and with v given but not 2, or NULL explicitly: refused too)
+  for (const v of [null, 1, 3]) {
+    let r = false;
+    try { await exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms, v) VALUES (?1, ?2, ?3, NULL, ?4, ?5)", hostA, N, core.newId(), now, v); } catch { r = true; }
+    ok(r && await count() === 0, `F-19: an insert with v = ${v} is refused`);
+  }
 }
 
 // ---- F-18 (#2539 SEC hold): the issue deadline through the endpoint: a request that took longer than the deadline from

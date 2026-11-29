@@ -57,7 +57,9 @@ export const LEASE_NONCE_GUARD_MS = 2 * 300_000 + LEASE_ISSUE_DEADLINE_MS + LEAS
 export const ISSUE_SQL = Object.freeze({
   // (only while no sweep can have taken the row this one would duplicate: else nothing is written, the read finds no
   // row of ours, and the handler answers 503 unsigned; a live duplicate is still there and reads as the replay)
-  reserve: "INSERT OR IGNORE INTO lease_nonces (host, nonce, lease_id, decided, created_ms) SELECT ?1, ?2, ?3, NULL, ?4" +
+  // (v = 2 marks this reserve: migration 0015's trigger refuses any insert without it, so no older Worker's reserve can
+  // recreate a swept nonce, #2688 SEC hold)
+  reserve: "INSERT OR IGNORE INTO lease_nonces (host, nonce, lease_id, decided, created_ms, v) SELECT ?1, ?2, ?3, NULL, ?4, 2" +
     " WHERE (SELECT cut FROM lease_nonce_floor WHERE id = 1) < ?5",
   decide:
     "UPDATE lease_nonces SET decided = CASE" +
