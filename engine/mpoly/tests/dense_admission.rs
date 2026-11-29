@@ -39,9 +39,9 @@ fn a_gcd_dense_past_the_allowance_is_refused() {
     let p = (1u64 << 61) - 1;
     refused(gcd::gcd_p(&x(&[(1 << 31, 1), (0, -1)]), &x(&[(1, 1), (0, -2)]), p), "polynomial gcd");
     // controls: the report's, and one dense in the tens of thousands
-    assert_eq!(gcd::gcd_z(&x(&[(5, 1), (0, -1)]), &x(&[(1, 1), (0, -1)])).unwrap().to_text(), x(&[(1, 1), (0, -1)]).to_text());
+    assert!(gcd::gcd_z(&x(&[(5, 1), (0, -1)]), &x(&[(1, 1), (0, -1)])).unwrap().equals(&x(&[(1, 1), (0, -1)])));
     let g = gcd::gcd_z(&x(&[(60000, 1), (0, -1)]), &x(&[(40000, 1), (0, -1)])).unwrap();
-    assert_eq!(g.to_text(), x(&[(20000, 1), (0, -1)]).to_text());
+    assert!(g.equals(&x(&[(20000, 1), (0, -1)])));
     // many terms of high degree: the slots are the dense vector's, not one
     // per term ((x^99999 + ... + x^99000 + 2) (x^3 + 5) and (x^3 + 5) (x + 1))
     let mut many: Vec<(u64, i64)> = (99000..100000).map(|e| (e, 1)).collect();
@@ -49,7 +49,7 @@ fn a_gcd_dense_past_the_allowance_is_refused() {
     let h = x(&[(3, 1), (0, 5)]);
     let a = x(&many).mul(&h).unwrap();
     let g = gcd::gcd_z(&a, &h.mul(&x(&[(1, 1), (0, 1)])).unwrap()).unwrap();
-    assert_eq!(g.to_text(), h.to_text());
+    assert!(g.equals(&h));
 }
 
 #[test]
@@ -60,9 +60,9 @@ fn a_factorization_dense_past_the_allowance_is_refused() {
     // control: y (x^12 + 1) = y (x^4 + 1) (x^8 - x^4 + 1)
     let (c, fs) = factor::factor_z(&xy(&[(12, 1, 1), (0, 1, 1)])).unwrap();
     assert_eq!(c, BigInt::from(1));
-    let mut got: Vec<String> = fs.iter().map(|(f, e)| format!("{}^{}", f.to_text(), e)).collect();
-    got.sort();
-    let mut want: Vec<String> = [xy(&[(0, 1, 1)]), xy(&[(4, 0, 1), (0, 0, 1)]), xy(&[(8, 0, 1), (4, 0, -1), (0, 0, 1)])].iter().map(|f| format!("{}^1", f.to_text())).collect();
-    want.sort();
-    assert_eq!(got, want);
+    let want = [xy(&[(0, 1, 1)]), xy(&[(4, 0, 1), (0, 0, 1)]), xy(&[(8, 0, 1), (4, 0, -1), (0, 0, 1)])];
+    assert_eq!(fs.len(), want.len());
+    for w in &want {
+        assert!(fs.iter().any(|(f, e)| *e == 1 && f.equals(w)), "{fs:?}");
+    }
 }
