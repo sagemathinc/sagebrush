@@ -1,0 +1,53 @@
+# matplotlib's colormap lookup as matplotlib's (the Codex audit B65, items 6 and 11): unsigned and 64-bit indices
+# past the table, found above or below it before any cast to an integer (a uint64 of 2**63 is above it, the last
+# color, not wrapped to the first); bools; floats scaled in their own dtype (float32 just below 1, 1 itself, -0.0);
+# infinities and NaN; alpha as a number or an array of the input's shape, clipped to [0, 1], NaN kept, with bytes,
+# and a wrong shape refused; for a list, a segment map, viridis and a map of no colors, then 2**63 in every
+# registered colormap.  test/mpl-oracle.json records what CPython with matplotlib prints (test/mpl_oracle_gen.py),
+# which test/mpl-cmap-lookup.test.ts compares Sagebrush's with.
+import numpy as np
+import matplotlib
+from matplotlib.colors import ListedColormap, LinearSegmentedColormap
+
+
+def show(label, f):
+    try:
+        r = f()
+        a = np.asarray(r)
+        print(label, type(r).__name__, a.dtype, list(a.shape), np.round(a.astype(float), 6).tolist())
+    except Exception as e:
+        print(label, type(e).__name__, e)
+
+
+C = ListedColormap(['red', 'blue'])
+V = matplotlib.colormaps['viridis']
+S = LinearSegmentedColormap.from_list('s', ['red', 'green', 'blue'], N=3)
+E = ListedColormap(['red', 'blue']).resampled(0)
+
+for name, cm in (("listed", C), ("viridis", V), ("segment", S)):
+    show(name + " uint64 2**63", lambda: cm(np.array([2**63], dtype=np.uint64)))
+    show(name + " uint64 near the top", lambda: cm(np.array([2**64 - 2**11, 0, 1], dtype=np.uint64)))
+    show(name + " uint32", lambda: cm(np.array([2**32 - 1, 1], dtype=np.uint32)))
+    show(name + " uint8 scalar", lambda: cm(np.uint8(200)))
+    show(name + " int64 extremes", lambda: cm(np.array([-2**63, 2**62 + 2**10, -1], dtype=np.int64)))
+    show(name + " bool", lambda: cm(np.array([True, False])))
+    show(name + " float32 edge", lambda: cm(np.array([np.float32(1) - np.float32(2**-24), 1.0, 0.5, -0.0], dtype=np.float32)))
+    show(name + " inf", lambda: cm([np.inf, -np.inf, np.nan, 1e300]))
+    show(name + " alpha array", lambda: cm([0., 1.], alpha=[.1, .9]))
+    show(name + " alpha array clipped", lambda: cm([0., 1., np.nan], alpha=[-1, 2, .5]))
+    show(name + " alpha nan", lambda: cm(0., alpha=float('nan')))
+    show(name + " alpha array nan", lambda: cm([0., 1.], alpha=[np.nan, .3]))
+    show(name + " alpha bytes", lambda: cm([0., 1.], alpha=[.5, .9], bytes=True))
+    show(name + " alpha bytes scalar", lambda: cm([0., np.nan], alpha=.5, bytes=True))
+    show(name + " alpha shape", lambda: cm([0., 1.], alpha=[.1, .2, .3]))
+    show(name + " alpha 2d", lambda: cm([[0., 1.], [.5, .2]], alpha=[[.1, .2], [.3, .4]]))
+    show(name + " alpha scalar nan input", lambda: cm(np.nan, alpha=.5))
+    show(name + " alpha int input", lambda: cm(np.array([0, 1, 5]), alpha=np.array([.2, .4, .6])))
+show("empty uint64", lambda: E(np.array([2**63, 0], dtype=np.uint64)))
+show("empty floats alpha", lambda: E([0., 1., np.nan, np.inf], alpha=[.1, .2, .3, .4]))
+show("empty alpha nan", lambda: E(0.5, alpha=float('nan')))
+
+top = [name for name in sorted(matplotlib.colormaps)
+       if not np.array_equal(matplotlib.colormaps[name](np.array([2**63], dtype=np.uint64)),
+                             matplotlib.colormaps[name](np.array([1.0])))]
+print("registered colormaps", len(matplotlib.colormaps) > 150, "2**63 not their last color:", top)

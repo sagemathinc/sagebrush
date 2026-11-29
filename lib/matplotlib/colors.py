@@ -80,45 +80,52 @@ class Colormap:
 
 
 def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0)):
-    """matplotlib's lookup in a table of N colors (RGB, or RGBA with each color's own alpha): an integer is an
-    index, a float t the entry floor(N t); below the range the first, above it the last, NaN (0, 0, 0, 0); alpha
-    (clipped to [0, 1]) for all but NaN, else the table's; bytes: each value times 255, truncated, as uint8; the
-    result of the input's shape (a scalar's a tuple).  An empty table (N 0) has only matplotlib's extremes: its
-    "under" and "over" colors are the table's starting fill (under), copied before the "bad" color is set, so every
-    value but NaN takes it; NaN (0, 0, 0, 0); alpha for all but NaN"""
+    """matplotlib's lookup in a table of N colors (RGB, or RGBA with each color's own alpha), as its
+    _get_rgba_and_mask: an integer is an index, a float t the entry floor(N t), N t computed in t's own dtype (1
+    itself the last entry); below the range the first, at or above N the last, both found before any cast to an
+    integer, so a uint64 past int64's range is above it, not wrapped; NaN (0, 0, 0, 0).  alpha (a number, or an
+    array of the input's shape) clipped to [0, 1], NaN kept, replaces every entry's but NaN's, else the table's;
+    bytes: each value times 255, truncated, as uint8; the result of the input's shape (a scalar's a tuple).  An
+    empty table (N 0) has only matplotlib's extremes: its "under" and "over" colors are the table's starting fill
+    (under), copied before the "bad" color is set, so every value but NaN takes it"""
     import numpy as np
     n = len(tab)
+    lut = np.zeros((max(n, 1) + 1, 4))
     if n == 0:
-        lut = np.zeros((2, 4))
         lut[0] = under
-        if alpha is not None:
-            lut[0, 3] = min(1.0, max(0.0, float(alpha)))
-        arr = np.asarray(x)
-        if arr.dtype.kind in "iub":
-            idx = np.zeros(arr.shape, dtype=np.int64)
-        else:
-            idx = np.where(np.isnan(arr.astype(float)), 1, 0)
-        if bytes:
-            lut = (lut * 255).astype(np.uint8)
-        res = lut[np.asarray(idx, dtype=np.int64)]
-        return tuple(res) if arr.ndim == 0 else res
-    t = np.array(tab, dtype=float)
-    lut = np.zeros((n + 1, 4))
-    lut[:n, :3] = t[:, :3]
-    if alpha is not None:
-        lut[:n, 3] = min(1.0, max(0.0, float(alpha)))
     else:
+        t = np.array(tab, dtype=float)
+        lut[:n, :3] = t[:, :3]
         lut[:n, 3] = t[:, 3] if t.shape[1] == 4 else 1.0
     arr = np.asarray(x)
-    if arr.dtype.kind in "iub":
-        idx = np.clip(arr.astype(np.int64), 0, n - 1)
+    if arr.dtype.kind == "f":
+        xa = arr * arr.dtype.type(n)
+        bad = np.isnan(xa)
+        xa = np.where(xa == n, n - 1, np.where(bad, 0, xa))
+        top = xa >= n
     else:
-        f = arr.astype(float)
-        nan = np.isnan(f)
-        idx = np.where(nan, n, np.floor(np.clip(np.where(nan, 0.0, f) * n, 0, n - 1))).astype(np.int64)
+        bad = np.zeros(arr.shape, dtype=bool)
+        top = arr >= n
+        xa = np.where(top, 0, arr)
+    low = xa < 0
+    idx = np.where(low | top, 0, xa).astype(np.int64)
+    idx = np.where(top, max(n - 1, 0), idx)
+    idx = np.where(bad, len(lut) - 1, idx)
     if bytes:
         lut = (lut * 255).astype(np.uint8)
     res = lut[idx]
+    if alpha is not None:
+        alpha = np.clip(alpha, 0, 1)
+        if bytes:
+            alpha = alpha * 255
+        if alpha.shape not in [(), idx.shape]:
+            raise ValueError(f"alpha is array-like but its shape {alpha.shape} does not match that of X {idx.shape}")
+        res[..., -1] = alpha
+        if arr.ndim == 0:
+            if bad:
+                res[:] = 0
+        else:
+            res[bad] = (0, 0, 0, 0)
     return tuple(res) if arr.ndim == 0 else res
 
 
