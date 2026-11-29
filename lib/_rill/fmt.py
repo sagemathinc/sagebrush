@@ -48,6 +48,12 @@ def _special(x):
 
 def real_layout(vals, digits=None, scipen=None):
     """R's common layout for doubles: ("f", decimals) or ("e", mantissa decimals)."""
+    return _layout(vals, digits, scipen)[0]
+
+
+def _layout(vals, digits=None, scipen=None):
+    """(the layout, the scientific field's width): a sign if any finite value is negative, the mantissa, and an
+    exponent of 3 digits if any needs them (R 4.5.3: c(-1, 1e-100) prints "[1]  -1e+00  1e-100")."""
     digits = digits or DEFAULT.digits
     scipen = DEFAULT.scipen if scipen is None else scipen
     left, right, sig, emax, emin, neg, any_fin = 1, 0, 1, -400, 400, 0, False
@@ -59,19 +65,19 @@ def real_layout(vals, digits=None, scipen=None):
         if x < 0:
             neg = 1
         e, ns = _significant(x, digits)
-        if e >= 0:
-            left = max(left, e + 1)
+        # (the integer part's width counts each value's own sign: c(1.25, 2147483647, -2) is fixed, R 4.5.3)
+        left = max(left, (1 if x < 0 else 0) + (e + 1 if e >= 0 else 1))
         right = max(right, ns - e - 1)
         sig = max(sig, ns)
         emax, emin = max(emax, e), min(emin, e)
     if not any_fin:
-        return ("f", 0)
-    width_f = neg + left + (right + 1 if right > 0 else 0)
+        return ("f", 0), 0
+    width_f = left + (right + 1 if right > 0 else 0)
     ew = 3 if max(abs(emax), abs(emin)) >= 100 else 2
     width_e = neg + (sig + 1 if sig > 1 else sig) + 2 + ew
     if width_f <= width_e + scipen:
-        return ("f", right)
-    return ("e", sig - 1)
+        return ("f", right), width_e
+    return ("e", sig - 1), width_e
 
 
 def format_real1(x, layout):
@@ -84,11 +90,16 @@ def format_real1(x, layout):
         if r.startswith("-") and float(r) == 0:
             r = r[1:]
         return r
-    return "%.*e" % (d, x)
+    # (a zero is printed without a sign, negative zero too: R prints 0e+00)
+    return "%.*e" % (d, 0.0 if x == 0 else x)
 
 
 def format_real(vals, digits=None, scipen=None):
-    layout = real_layout(vals, digits, scipen)
+    """Each element in the common layout; in scientific notation, each right-justified to the field's width (an
+    exponent of 2 digits beside one of 3 gets a space, as R pads it)."""
+    layout, w = _layout(vals, digits, scipen)
+    if layout[0] == "e":
+        return [format_real1(x, layout).rjust(w) for x in vals]
     return [format_real1(x, layout) for x in vals]
 
 
@@ -191,6 +202,11 @@ def print_value(v, write, opts=DEFAULT):
     if v is NULL:
         write("NULL\n")
         return True
+    if isinstance(v, RVector) and v.attrs and "dim" in v.attrs:
+        from .mat import dims, print_matrix
+        if dims(v) is not None and set(v.attrs) <= {"dim", "dimnames"}:
+            return print_matrix(v, write, opts)
+        return None
     if not isinstance(v, RVector) or (v.attrs and set(v.attrs) != {"names"}):
         return None
     if not v.data:

@@ -68,6 +68,8 @@ def names_(sess, call, args):
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
     if len(args) > 2:
+        if isinstance(args[0][1], RVector) and "dim" in (args[0][1].attrs or {}):
+            raise NotSupported("indexing a matrix by row and column")
         raise RError("incorrect number of dimensions", call)
     if isinstance(args[0][1], RList):
         from .lists import index_list
@@ -170,8 +172,8 @@ def _length_arg(v, call):
         e = v.data[0]
         if v.type == "character":
             e = _parse_number(e)
-        if e is not None and e == e and not math.isinf(e) and e >= 0:
-            return int(e)
+        if e is not None and e == e and not math.isinf(e) and e > -1:
+            return int(e)  # (truncated toward zero: numeric(-0.5) is numeric(0), R 4.5.3)
     raise RError("invalid 'length' argument", call)
 
 

@@ -106,6 +106,46 @@
    "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
    "sha256": "733032151ea9e824e6603265181dece9357edc1184d2af299cc47e61cc0ccfa8"
   },
+  "rill-tests/distributions/test_1.R#dist-14": {
+   "class": "not-implemented",
+   "reason": "pbinom, the binomial family's follow-up PR (A3)",
+   "sha256": "edc76eaad66b95f328f23fea3aeaac0af9d40aafd7bbde69f666752dbab005b5"
+  },
+  "rill-tests/distributions/test_1.R#dist-16": {
+   "class": "not-implemented",
+   "reason": "the gamma and beta distributions (pgamma, pbeta), a later distributions PR (A3)",
+   "sha256": "893efb059a7b91d6799e380237628917bb62f8a3aa903db1012beed368762471"
+  },
+  "rill-tests/distributions/test_1.R#dist-3": {
+   "class": "not-implemented",
+   "reason": "dbinom, pbinom and qbinom, the binomial family's follow-up PR (A3)",
+   "sha256": "7f70df4486d1df407b03b7669475b7256a94e9e2a33f072b530b7349ce95f96d"
+  },
+  "rill-tests/distributions/test_1.R#dist-4": {
+   "class": "not-implemented",
+   "reason": "dbinom, the binomial family's follow-up PR (A3)",
+   "sha256": "0fa479e1734018c08c5324c9601314069386f09b595dee392ba1b3e81a3a5071"
+  },
+  "rill-tests/distributions/test_1.R#dist-5": {
+   "class": "not-implemented",
+   "reason": "dpois, ppois and qpois, the Poisson family's follow-up PR (A3)",
+   "sha256": "ff5c56a34974a4dcfd16805ebd0c3e9ccb2531e39ca8ef61fd2a56fc08637880"
+  },
+  "rill-tests/distributions/test_1.R#dist-6": {
+   "class": "not-implemented",
+   "reason": "the t distribution (pt, qt, dt), a later distributions PR (A3)",
+   "sha256": "3a41c9fd85cb31538ae15e18fd07bbb42e133637127fb109029cf3ac58ebfaa9"
+  },
+  "rill-tests/distributions/test_1.R#dist-7": {
+   "class": "not-implemented",
+   "reason": "the chi-squared distribution (pchisq, qchisq), a later distributions PR (A3)",
+   "sha256": "e47851eaebd5f8daf6718f0ac16116664f9ecb7fe56563d9dd1675125c58b98e"
+  },
+  "rill-tests/distributions/test_1.R#dist-8": {
+   "class": "not-implemented",
+   "reason": "the F distribution (pf, qf), a later distributions PR (A3)",
+   "sha256": "59d44d82d41475d48fe36ba5fe796ad80fdc42b8971578472099610c9b65fa89"
+  },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
@@ -196,6 +236,31 @@
    "reason": "str() and list replacement ($<-), later A3 PRs",
    "sha256": "6cdff1ae6025988583d1b31613cbcc7405f5bc2c491873d2f1edb5edd7c6e2ef"
   },
+  "rill-tests/mat/test_2.R#mat2-12": {
+   "class": "not-implemented",
+   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
+   "sha256": "14ee3c77b296cd3f7ae304df51a962fe6512f87c7a8aeacb4e206e2a55c61b10"
+  },
+  "rill-tests/mat/test_2.R#mat2-2": {
+   "class": "not-implemented",
+   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
+   "sha256": "86c917c7f11a6262cf3df507c1d4f23c0a43e3884104af7108397fe0b1b115ff"
+  },
+  "rill-tests/mat/test_2.R#mat2-42": {
+   "class": "not-implemented",
+   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
+   "sha256": "cf43a8264d646201bc676e3907ab3f43da55de53c8b7cf365d7f2e2a2f7fdc81"
+  },
+  "rill-tests/mat/test_3.R#mat3-21": {
+   "class": "not-implemented",
+   "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",
+   "sha256": "7d10d490939720a44e221af7ea1501d34e428d158fd0d904946f67e35a31940c"
+  },
+  "rill-tests/mat/test_3.R#mat3-33": {
+   "class": "not-implemented",
+   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
+   "sha256": "afc7bd40229583bd8891cadf492de552238e97a26e64fba51aaa145d94ac58bf"
+  },
   "rill-tests/parse/test_1.R#arg-empty-name": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
@@ -204,7 +269,7 @@
   "rill-tests/parse/test_1.R#bracket-missing": {
    "class": "not-implemented",
    "reason": "lists and matrices (A1.6)",
-   "sha256": "8b7aaaef1dca50c35a148bcf82ea5fe5c1e1a53b96c95206010d98acf3ef3f70"
+   "sha256": "1a2bf535b348d5a7c988f573267fbb54afb26ed66642ebb578860263ce3816cd"
   },
   "rill-tests/parse/test_1.R#dots-index": {
    "class": "not-implemented",
@@ -455,6 +520,11 @@
    "class": "not-implemented",
    "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
    "sha256": "169d5a04b3aacd0f9666ef1f8286e06c7747295a4748dd648835619929d5e645"
+  },
+  "rill-tests/str/test_9.R#positions-outside-range-warn-per-argument": {
+   "class": "not-implemented",
+   "reason": "two warnings from one statement: Rill's core prints one per statement for now (A3: the core's warnings)",
+   "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
   },
   "rill-tests/vec/test_3.R#complex-na-part-sum": {
    "class": "not-implemented",
