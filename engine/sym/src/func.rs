@@ -674,13 +674,20 @@ fn cdiv(a: C, b: C) -> C {
     let d = b.0 * b.0 + b.1 * b.1;
     ((a.0 * b.0 + a.1 * b.1) / d, (a.1 * b.0 - a.0 * b.1) / d)
 }
+// (|a| by hypot: the squared magnitude of a representable a can overflow or
+// underflow; on the real axis hypot is exact, so real results are unchanged)
 fn clog(a: C) -> C {
-    ((a.0 * a.0 + a.1 * a.1).sqrt().ln(), a.1.atan2(a.0))
+    (a.0.hypot(a.1).ln(), a.1.atan2(a.0))
 }
+// sqrt by the half-sum of |a| and |re a|, the other part divided from it (no
+// cancellation; the same values on the real axis, and the same sign rule:
+// a negative imaginary part, not -0, takes the lower root)
 fn csqrt(a: C) -> C {
-    let r = (a.0 * a.0 + a.1 * a.1).sqrt();
-    let re = ((r + a.0) / 2.0).sqrt();
-    let im = ((r - a.0) / 2.0).sqrt();
+    let t = (a.0.abs() / 2.0 + a.0.hypot(a.1) / 2.0).sqrt();
+    if t == 0.0 {
+        return (0.0, 0.0);
+    }
+    let (re, im) = if a.0 >= 0.0 { (t, a.1.abs() / (2.0 * t)) } else { (a.1.abs() / (2.0 * t), t) };
     (re, if a.1 < 0.0 { -im } else { im })
 }
 fn csin(a: C) -> C {
@@ -703,18 +710,63 @@ fn cadd(a: C, b: C) -> C {
 fn csub(a: C, b: C) -> C {
     (a.0 - b.0, a.1 - b.1)
 }
-// asin z = -i log(i z + sqrt(1 - z^2))
+// asin z = -i log(i z + sqrt(1 - z^2)) on the real axis (its cut values are
+// Sage's there); off it, Kahan's form (Branch cuts for complex elementary
+// functions, 1987) of the same principal branch, which neither squares z nor
+// subtracts nearly equal terms
 fn casin(z: C) -> C {
-    let w = clog(cadd(cmul(I, z), csqrt(csub(ONE, cmul(z, z)))));
-    cmul((0.0, -1.0), w)
+    if z.1 == 0.0 {
+        let w = clog(cadd(cmul(I, z), csqrt(csub(ONE, cmul(z, z)))));
+        return cmul((0.0, -1.0), w);
+    }
+    let (a, b) = (csqrt(csub(ONE, z)), csqrt(cadd(ONE, z)));
+    (z.0.atan2(a.0 * b.0 - a.1 * b.1), (a.0 * b.1 - a.1 * b.0).asinh())
 }
 fn cacos(z: C) -> C {
-    csub((std::f64::consts::FRAC_PI_2, 0.0), casin(z))
+    if z.1 == 0.0 {
+        return csub((std::f64::consts::FRAC_PI_2, 0.0), casin(z));
+    }
+    let (a, b) = (csqrt(csub(ONE, z)), csqrt(cadd(ONE, z)));
+    (2.0 * a.0.atan2(b.0), (b.0 * a.1 - b.1 * a.0).asinh())
 }
-// atan z = i/2 (log(1 - i z) - log(1 + i z))
+// acosh z = log(z + sqrt(z + 1) sqrt(z - 1)), Kahan's form (off the real axis)
+fn cacosh(z: C) -> C {
+    let (a, b) = (csqrt(csub(z, ONE)), csqrt(cadd(z, ONE)));
+    ((a.0 * b.0 + a.1 * b.1).asinh(), 2.0 * a.1.atan2(b.0))
+}
+// asinh z = -i asin(i z)
+fn casinh(z: C) -> C {
+    let w = casin((-z.1, z.0));
+    (w.1, -w.0)
+}
+// atanh z = (log(1 + z) - log(1 - z)) / 2, as Kahan: the real part by log1p
+// of one quotient, the imaginary part by one atan2 (off the real axis)
+fn catanh(z: C) -> C {
+    let (x, y) = z;
+    let d = (1.0 - x) * (1.0 - x) + y * y;
+    ((4.0 * x / d).ln_1p() / 4.0, (2.0 * y).atan2((1.0 - x) * (1.0 + x) - y * y) / 2.0)
+}
+// atan z = -i atanh(i z)
 fn catan(z: C) -> C {
-    let iz = cmul(I, z);
-    cmul((0.0, 0.5), csub(clog(csub(ONE, iz)), clog(cadd(ONE, iz))))
+    let w = catanh((-z.1, z.0));
+    (w.1, -w.0)
+}
+// tanh z: sinh z / cosh z, except where both overflow (|re z| > 20, where
+// tanh z is sign(re z) to double precision, with an exponentially small
+// imaginary part sin(2y) / cosh(2x))
+fn ctanh(z: C) -> C {
+    if z.0.abs() > 20.0 {
+        return (1.0f64.copysign(z.0), 4.0 * z.1.sin() * z.1.cos() * (-2.0 * z.0.abs()).exp());
+    }
+    cdiv(csinh(z), ccosh(z))
+}
+// tan z = -i tanh(i z) where its imaginary part passes 20 (else sin z / cos z)
+fn ctan(z: C) -> C {
+    if z.1.abs() > 20.0 {
+        let w = ctanh((-z.1, z.0));
+        return (w.1, -w.0);
+    }
+    cdiv(csin(z), ccos(z))
 }
 
 /// f at complex floats (real arguments in the real domain stay real).
@@ -726,8 +778,8 @@ pub fn float_eval(f: &Fun, v: &[C]) -> Option<C> {
     match f {
         Fun::Sin => if real { r(x.sin()) } else { Some(csin(z)) },
         Fun::Cos => if real { r(x.cos()) } else { Some(ccos(z)) },
-        Fun::Tan => if real { r(x.tan()) } else { Some(cdiv(csin(z), ccos(z))) },
-        Fun::Cot => if real { r(1.0 / x.tan()) } else { Some(cdiv(ccos(z), csin(z))) },
+        Fun::Tan => if real { r(x.tan()) } else { Some(ctan(z)) },
+        Fun::Cot => if real { r(1.0 / x.tan()) } else { Some(cdiv(ONE, ctan(z))) },
         Fun::Sec => if real { r(1.0 / x.cos()) } else { Some(cdiv(ONE, ccos(z))) },
         Fun::Csc => if real { r(1.0 / x.sin()) } else { Some(cdiv(ONE, csin(z))) },
         Fun::Asin => if real && x.abs() <= 1.0 { r(x.asin()) } else { Some(casin(z)) },
@@ -745,13 +797,16 @@ pub fn float_eval(f: &Fun, v: &[C]) -> Option<C> {
         }
         Fun::Sinh => if real { r(x.sinh()) } else { Some(csinh(z)) },
         Fun::Cosh => if real { r(x.cosh()) } else { Some(ccosh(z)) },
-        Fun::Tanh => if real { r(x.tanh()) } else { Some(cdiv(csinh(z), ccosh(z))) },
-        Fun::Coth => if real { r(1.0 / x.tanh()) } else { Some(cdiv(ccosh(z), csinh(z))) },
+        Fun::Tanh => if real { r(x.tanh()) } else { Some(ctanh(z)) },
+        Fun::Coth => if real { r(1.0 / x.tanh()) } else { Some(cdiv(ONE, ctanh(z))) },
         Fun::Sech => if real { r(1.0 / x.cosh()) } else { Some(cdiv(ONE, ccosh(z))) },
         Fun::Csch => if real { r(1.0 / x.sinh()) } else { Some(cdiv(ONE, csinh(z))) },
-        Fun::Asinh => if real { r(x.asinh()) } else { Some(clog(cadd(z, csqrt(cadd(cmul(z, z), ONE))))) },
-        Fun::Acosh => if real && x >= 1.0 { r(x.acosh()) } else { Some(clog(cadd(z, cmul(csqrt(cadd(z, ONE)), csqrt(csub(z, ONE)))))) },
-        Fun::Atanh => if real && x.abs() < 1.0 { r(x.atanh()) } else { Some(cmul((0.5, 0.0), csub(clog(cadd(ONE, z)), clog(csub(ONE, z))))) },
+        Fun::Asinh => if real { r(x.asinh()) } else { Some(casinh(z)) },
+        // (on the real axis below 1, Sage's branch: arccosh(x) = i arccos(x) for
+        // |x| <= 1, and I*pi - arccosh(-x) for x < -1)
+        Fun::Acosh => if !real { Some(cacosh(z)) } else if x >= 1.0 { r(x.acosh()) } else if x < -1.0 { Some((-(-x).acosh(), std::f64::consts::PI)) } else { Some((0.0, x.acos())) },
+        // (on the real axis past +-1, Sage's branch: arctanh(1/x) + sign(x) I*pi/2)
+        Fun::Atanh => if !real { Some(catanh(z)) } else if x.abs() < 1.0 { r(x.atanh()) } else if x.abs() > 1.0 { Some(((1.0 / x).atanh(), std::f64::consts::FRAC_PI_2.copysign(x))) } else { Some(cmul((0.5, 0.0), csub(clog(cadd(ONE, z)), clog(csub(ONE, z))))) },
         Fun::Acoth => if real && x.abs() > 1.0 { r((1.0 / x).atanh()) } else { None },
         Fun::Asech => if real && x > 0.0 && x <= 1.0 { r((1.0 / x).acosh()) } else { None },
         Fun::Acsch => if real { r((1.0 / x).asinh()) } else { None },
@@ -802,7 +857,13 @@ pub fn gamma(z: f64) -> f64 {
         a += ci / (z + i as f64);
     }
     let t = z + 7.5;
-    (2.0 * std::f64::consts::PI).sqrt() * t.powf(z + 0.5) * (-t).exp() * a
+    // (t^(z + 1/2) overflows from about z = 143 while gamma still fits up to
+    // about 171.6: there the power is split in halves around exp(-t))
+    if (z + 0.5) * t.ln() < 700.0 {
+        return (2.0 * std::f64::consts::PI).sqrt() * t.powf(z + 0.5) * (-t).exp() * a;
+    }
+    let h = t.powf((z + 0.5) / 2.0);
+    (2.0 * std::f64::consts::PI).sqrt() * a * h * (h * (-t).exp())
 }
 
 /// erf (Abramowitz-Stegun 7.1.26 is too coarse; use the series / continued
