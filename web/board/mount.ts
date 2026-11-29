@@ -538,13 +538,14 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       decided = new Promise<Decision>((r) => (settle = r));
       try {
         digest = await codeDigest(cells, d, mode, d.seed ?? SEED);
-        // (one of Sagebrush's own examples, its code exactly as shipped: Sagebrush's code, approved; any change to it,
-        // by anyone, gives another digest, which this doesn't approve)
+        // (one of Sagebrush's own examples, its code exactly as shipped: Sagebrush's code, allowed in this page, as it
+        // is each time it is shown so, nothing written to the person's storage; any change to it, by anyone, gives
+        // another digest, which this doesn't allow)
         const sh = gate.shipped?.();
         if (sh && digest && !mayRun(digest)) {
           // (as the board shows it: cleaned, as every document it shows is)
           if (shippedDigest?.doc !== sh) { const c = cleanDoc(sh); shippedDigest = { doc: sh, digest: await codeDigest(withPreviews(c, codeOrder(c), byPage), c, c.mode ?? "python", c.seed ?? SEED) }; }
-          if (shippedDigest.digest === digest && approve(digest)) gate.approved?.();
+          if (shippedDigest.digest === digest) allowOnce(digest);
         }
         const prev = await before;
         if (by === "person" && !confinedNow() && (prev.empty || mayRun(prev.digest))) { if (approve(digest)) gate.approved?.(); }
