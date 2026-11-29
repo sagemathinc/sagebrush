@@ -1829,16 +1829,39 @@ class Series:
 
             sage: R.<t> = QQ[[]]; (1 + t + t^2)(2), (1 + t + O(t^3))(t^2)
             (7, 1 + t^2 + O(t^6))
+            sage: (1 + t + O(t^5))(t^2 + O(t^5)), O(t^3)(t^2 + O(t^5)), (1 + t + O(t^5))(R(0))
+            (1 + t^2 + O(t^5), O(t^6), 1)
         """
         if isinstance(x, Series):
-            if x._v < 1:
-                raise ValueError("can only substitute series of positive valuation")
-            p = None
+            zero = not x._c and x._prec is None
             if self._prec is not None:
-                p = self._prec * x._v
-            if x._prec is not None and self._v >= 0:
-                q = x._prec + (self._v - 1) * x._v if self._c else x._prec
-                p = q if p is None else min(p, q)
+                if self._prec <= 0 and (zero or x._v >= 1):
+                    # (no coefficient of self is known, not even the constant: Sage's IndexError)
+                    raise IndexError("coefficient not known")
+                if zero:
+                    # (a finite series at an exact 0: its constant term, an
+                    # element of the base, as Sage's)
+                    c = _out(self._coef(0))
+                    if isinstance(c, int) and not isinstance(c, bool) and self._R._base is _sa().QQ:
+                        from _sage_poly import _qq_coeff
+                        return _qq_coeff(c)
+                    return c
+                if x._v < 1:
+                    raise ValueError("Can only substitute elements of positive valuation")
+            elif x._v < 1 and self._v < 0:
+                raise ValueError("Can only substitute elements of positive valuation")
+            p = None
+            w = x._v
+            if self._prec is not None:
+                # (self's O(t^P) is O(x^(P w)))
+                p = self._prec * w
+            if x._prec is not None and w >= 1 and self._v >= 0:
+                # (x's O(x^Q) reaches a_k x^k as O(x^(Q + (k - 1) w)), from the
+                # first k >= 1 with a_k != 0; the constant term owes x nothing)
+                ks = [self._v + i for i, c in enumerate(self._c) if self._v + i >= 1 and not _is_zero(c)]
+                if ks:
+                    q = x._prec + (min(ks) - 1) * w
+                    p = q if p is None else min(p, q)
             # (exact inputs give an exact result: no cutoff at the default
             # precision; negative powers use 1/x)
             first = self._v if self._v < 0 else 0
