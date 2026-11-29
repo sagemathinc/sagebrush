@@ -1911,7 +1911,7 @@ test("every intrinsic goes through the argument guard, and help still shows its 
     "",
   ].join("\n"));
   const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), f], { encoding: "utf8" });
-  assert.equal(r.stdout, "bare []\n(n, *, Proof=None) (f, R=None)\n", r.stderr);
+  assert.equal(r.stdout, "bare []\n(n, *, Proof=None) (f, R=None, *, Max=None)\n", r.stderr);
 });
 
 test("membership in a set is a keyed lookup: a large set costs as much as a small one", () => {
