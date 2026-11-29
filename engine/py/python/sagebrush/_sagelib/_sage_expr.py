@@ -408,6 +408,9 @@ class Expression:
                     z = xs == 0
                 # (other constants the enclosure cannot separate stay
                 # undecided, as Sage: log(6) == log(2) + log(3) is False)
+                if not z and _ASSUMPTIONS and (a - b).variables() and _implied("==", a - b) is True:
+                    # (the assumptions pin a - b to 0: x >= 0 and x <= 0)
+                    z = True
                 if not z and _ASSUMPTIONS and (a - b).variables():
                     # the rewritten difference tested directly: bool() of
                     # (rewrite == 0) came back here and rewrote again,
@@ -420,6 +423,8 @@ class Expression:
                     for r in _ASSUMPTIONS:
                         if isinstance(r, Expression) and str(r) == str(self):
                             return True
+                    # (what the assumptions imply: assume(x > 1) gives x > 0)
+                    return _implied(kind, a - b) is True
                 return False
             # constants: only a certified sign of a - b decides (exact for
             # rationals); undecided is False, as in Sage
@@ -988,7 +993,18 @@ class Expression:
         else:
             var, a = v, 0
         t = self.taylor(var, a, int(n) - 1)
-        return _SeriesExpr(t, _expr(var), _expr(a), int(n))
+        s = _SeriesExpr(t, _expr(var), _expr(a), int(n))
+        # (only the terms below the order: x.series(x, 0) is Order(1), its
+        # truncation 0, as Sage; a Puiseux body is kept as it is)
+        try:
+            N, cs = s._laurent()
+        except ValueError:
+            return s
+        if all(i - N < int(n) for i, c in enumerate(cs) if not c.is_trivial_zero()):
+            return s
+        v, a = s._var, s._at
+        keep = sum((c * (v - a) ** (i - N) for i, c in enumerate(cs) if i - N < int(n) and not c.is_trivial_zero()), _expr(0))
+        return _SeriesExpr(keep, v, a, int(n))
 
     def limit(self, *args, dir=None, **kw):
         """limit(x=a), limit(x=a, dir='+'), limit(x == a).
@@ -2473,6 +2489,219 @@ class _Feature:
         return hash((str(self._v), self._kind))
 
 
+# ---- what the assumptions imply (bool() of a relation, assume()'s consistency)
+#
+# An interval (lo, lo_open, hi, hi_open), the bounds exact Fractions or
+# +-inf; an open end is excluded.  The assumptions bound each variable they
+# fix in one variable (a*v + b op c, a feature: positive, negative, integer),
+# and an expression's interval follows by interval arithmetic; a relation in
+# several variables (x > y) decides a difference that is a constant multiple
+# of it, or it plus a constant.  Anything else is undecided (None), and bool()
+# keeps its answer: a variable with no assumption may be complex, so nothing
+# is concluded from it.
+
+_INF = float("inf")
+_FLIP = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "==": "==", "!=": "!="}
+_NEGATE = {"<": ">=", "<=": ">", ">": "<=", ">=": "<", "==": "!=", "!=": "=="}
+
+
+def _iv_of_kind(kind):
+    """The interval of d when d kind 0 holds."""
+    return {">": (0, True, _INF, True), ">=": (0, False, _INF, True), "<": (-_INF, True, 0, True),
+            "<=": (-_INF, True, 0, False), "==": (0, False, 0, False)}.get(kind)
+
+
+def _iv_meet(a, b):
+    lo, lo_o = max((a[0], a[1]), (b[0], b[1]), key=lambda t: (t[0], t[1]))
+    hi, hi_o = min((a[2], not a[3]), (b[2], not b[3]), key=lambda t: (t[0], t[1]))
+    return (lo, lo_o, hi, not hi_o)
+
+
+def _iv_empty(i):
+    lo, lo_o, hi, hi_o = i
+    return lo > hi or (lo == hi and (lo_o or hi_o))
+
+
+def _iv_add(a, b):
+    return (a[0] + b[0], a[1] or b[1], a[2] + b[2], a[3] or b[3])
+
+
+def _iv_mulend(p, po, q, qo):
+    if p == 0 and not po or q == 0 and not qo:
+        return 0, False
+    if p in (_INF, -_INF) or q in (_INF, -_INF):
+        if p == 0 or q == 0:
+            return 0, True
+        return (_INF if (p > 0) == (q > 0) else -_INF), True
+    # (attained only where both ends are: a closed 0 was taken above)
+    return p * q, po or qo
+
+
+def _iv_mul(a, b):
+    ends = [_iv_mulend(a[i], a[i + 1], b[j], b[j + 1]) for i in (0, 2) for j in (0, 2)]
+    lo = min(ends, key=lambda t: (t[0], t[1]))
+    hi = max(ends, key=lambda t: (t[0], not t[1]))
+    return (lo[0], lo[1], hi[0], hi[1])
+
+
+def _iv_pow(a, n):
+    """a^n, n a positive integer."""
+    lo, lo_o, hi, hi_o = a
+    if n % 2 == 1 or lo > 0 or lo == 0:
+        f = lambda v: v ** n if v not in (_INF, -_INF) else (v if n % 2 else _INF)
+        if n % 2 == 1 or lo >= 0:
+            return (f(lo), lo_o, f(hi), hi_o)
+    if hi < 0 or hi == 0:
+        f = lambda v: v ** n if v not in (_INF, -_INF) else _INF
+        return (f(hi), hi_o, f(lo), lo_o)
+    # (0 inside: the smallest value is 0, attained)
+    up = max((abs(lo), lo_o), (abs(hi), hi_o), key=lambda t: (t[0], not t[1]))
+    return (0, False, up[0] ** n if up[0] != _INF else _INF, up[1])
+
+
+def _var_boxes():
+    """{variable name: interval} from the assumptions in one variable and
+    the features (integrality isn't used, as Sage's backend doesn't: assume(n,
+    'integer'), assume(n > 1/2) leave n >= 1 undecided in Sage)."""
+    boxes = {}
+    for r in _ASSUMPTIONS:
+        if isinstance(r, _Feature):
+            v = str(r._v)
+            i = {"positive": (0, True, _INF, True), "negative": (-_INF, True, 0, True)}.get(r._kind)
+            if r._kind in ("real", "integer", "rational", "even", "odd", "positive", "negative"):
+                boxes[v] = _iv_meet(boxes.get(v, (-_INF, True, _INF, True)), i or (-_INF, True, _INF, True))
+            continue
+        if not isinstance(r, Expression):
+            continue
+        op = r._op()
+        if not op[0].startswith("rel:"):
+            continue
+        kind = _relop(op[0][4:])
+        if kind == "!=":
+            continue
+        d = (Expression(op[1]) - Expression(op[2])).expand()
+        names = d._names()
+        if len(names) != 1:
+            continue
+        v = Expression(_sym_s(names[0]))
+        a = _py_number(d.diff(v)._s)
+        b = _py_number(d.subs({v: 0})._s)
+        if not isinstance(a, (int, _Fraction)) or not isinstance(b, (int, _Fraction)) or a == 0:
+            continue
+        # a*v + b kind 0: v kind' -b/a
+        k = kind if a > 0 else _FLIP[kind]
+        c = _Fraction(-b) / a
+        i = _iv_of_kind(k)
+        boxes[names[0]] = _iv_meet(boxes.get(names[0], (-_INF, True, _INF, True)), (i[0] + c, i[1], i[2] + c, i[3]))
+    return boxes
+
+
+def _interval(e, boxes, depth=0):
+    """e's interval over the boxes, or None."""
+    if depth > 64:
+        return None
+    op = e._op()
+    k = op[0]
+    if k == "rational":
+        q = _py_number(e._s)
+        if isinstance(q, (int, _Fraction)):
+            q = _Fraction(q)
+            return (q, False, q, False)
+        return None
+    if k == "symbol":
+        return boxes.get(str(e))
+    if k == "add" or k == "mul":
+        acc = None
+        for c in op[1:]:
+            i = _interval(Expression(c), boxes, depth + 1)
+            if i is None:
+                return None
+            acc = i if acc is None else (_iv_add(acc, i) if k == "add" else _iv_mul(acc, i))
+        return acc
+    if k == "pow":
+        b = Expression(op[1])
+        if not b.variables() and _const_sign(b) == 1:
+            # (a positive constant to a real power: e^x > 0)
+            return None if _interval(Expression(op[2]), boxes, depth + 1) is None else (0, True, _INF, True)
+        n = _py_number(op[2])
+        if isinstance(n, int) and n > 0:
+            i = _interval(Expression(op[1]), boxes, depth + 1)
+            return None if i is None else _iv_pow(i, n)
+        if isinstance(n, (int, _Fraction)):
+            # (another exponent: only the sign, from a positive base)
+            i = _interval(Expression(op[1]), boxes, depth + 1)
+            if i is not None and (i[0] > 0 or i[0] == 0 and i[1]):
+                return (0, True, _INF, True)
+        return None
+    if k == "fun:exp":
+        i = _interval(Expression(op[1]), boxes, depth + 1)
+        return None if i is None else (0, True, _INF, True)
+    return None
+
+
+def _iv_decides(i, kind):
+    """True when every value of the interval satisfies (value kind 0), False
+    when none does, else None."""
+    if i is None or _iv_empty(i):
+        return None
+    lo, lo_o, hi, hi_o = i
+    pos = lo > 0 or lo == 0 and lo_o
+    nonneg = lo >= 0
+    neg = hi < 0 or hi == 0 and hi_o
+    nonpos = hi <= 0
+    zero = lo == hi == 0
+    t = {">": pos, ">=": nonneg, "<": neg, "<=": nonpos, "==": zero, "!=": pos or neg}[kind]
+    f = {">": nonpos, ">=": neg, "<": nonneg, "<=": pos, "==": pos or neg, "!=": zero}[kind]
+    return True if t else False if f else None
+
+
+def _implied(kind, d):
+    """Whether the assumptions imply d kind 0 (True), its negation (False),
+    or neither (None)."""
+    if not _ASSUMPTIONS:
+        return None
+    d = d.expand()
+    boxes = _var_boxes()
+    # (while assumptions are active every variable is real, as Maxima's
+    # domain is: assume(x > y) gives x^2 >= 0)
+    for n_ in d._names():
+        boxes.setdefault(n_, (-_INF, True, _INF, True))
+    v = _iv_decides(_interval(d, boxes), kind)
+    if v is not None:
+        return v
+    # a relation in several variables: d = c*d_f + b (c a nonzero rational)
+    for r in _ASSUMPTIONS:
+        if not isinstance(r, Expression):
+            continue
+        op = r._op()
+        if not op[0].startswith("rel:"):
+            continue
+        fk = _relop(op[0][4:])
+        df = (Expression(op[1]) - Expression(op[2])).expand()
+        if len(df._names()) < 2 or not set(df._names()) >= set(d._names()):
+            continue
+        fi = _iv_of_kind(fk)
+        if fi is None:
+            continue
+        # (a constant multiple of it only, as Maxima decides: x >= y + 1
+        # doesn't give x > y in Sage)
+        # (the multiple from one variable's coefficients, then checked)
+        ratio = None
+        for nm in df._names():
+            w = Expression(_sym_s(nm))
+            a, b = _py_number(d.diff(w)._s), _py_number(df.diff(w)._s)
+            if isinstance(a, (int, _Fraction)) and isinstance(b, (int, _Fraction)) and b != 0:
+                ratio = _Fraction(a) / b
+                if _call("is_zero", (d - ratio * df).expand()._s)[0] != "1":
+                    ratio = None
+                break
+        if ratio is not None and ratio != 0:
+            v = _iv_decides(_iv_mul((_Fraction(ratio), False, _Fraction(ratio), False), fi), kind)
+            if v is not None:
+                return v
+    return None
+
+
 def assume(*args):
     """Assume relations (x > 0) or properties (assume(n, 'integer');
     'integer', 'real', 'positive', 'even', 'odd', ...); used by abs,
@@ -2499,6 +2728,10 @@ def assume(*args):
             i += 1
         elif isinstance(a, Expression) and a.is_relational():
             if not any(isinstance(r, Expression) and str(r) == str(a) for r in _ASSUMPTIONS):
+                op = a._op()
+                if _implied(_relop(op[0][4:]), Expression(op[1]) - Expression(op[2])) is False:
+                    # (its negation follows from the others: Sage's refusal)
+                    raise ValueError("Assumption is inconsistent")
                 _ASSUMPTIONS.append(a)
         elif a is True or a is False:
             pass
@@ -4902,6 +5135,9 @@ def _put_back(r, back):
     return r
 
 
+_ARBITRARY = [0]   # the last arbitrary constant c<k> solve(True, ...) made
+
+
 def solve(f, *args, **kw):
     """solve(x^2 == 4, x) -> [x == -2, x == 2]; solve([eqs], x, y) ->
     [[x == ..., y == ...], ...]; solution_dict=True for dictionaries.
@@ -4985,6 +5221,27 @@ def solve(f, *args, **kw):
     # which apply them to the whole assignment)
     raw = kw.pop("_raw", False)
     many = isinstance(f, (list, tuple))
+    # Python's booleans, as Sage takes them: False (alone or in a system) has
+    # no solution; True holds for every value, each variable an arbitrary
+    # constant c<k> (they were the numbers 0 and 1: solve(False, x) was every x)
+    items = list(f) if many else [f]
+    if any(g is False for g in items):
+        return []
+    if items and all(g is True for g in items):
+        vs = [w for a in args for w in (a if isinstance(a, (list, tuple)) else [a])]
+        if vs:
+            cs = []
+            for v in vs:
+                _ARBITRARY[0] += 1
+                cs.append(Expression(_sym_s("c%d" % _ARBITRARY[0])))
+            if kw.get("solution_dict"):
+                return [dict(zip(vs, cs))]
+            return [[v == c for v, c in zip(vs, cs)]]
+    if many and any(g is True for g in items):
+        f = [g for g in f if g is not True]
+        if len(f) == 1:
+            # (one equation left: solved as one, solve([x == 1, True], x) is [x == 1])
+            f, many = f[0], False
     eqs = [_expr(g) for g in (f if many else [f])]
     vs = []
     for a in args:
