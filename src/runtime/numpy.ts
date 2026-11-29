@@ -5207,6 +5207,35 @@ newBuiltinModule("_numpy", (m) => {
   // (np.seterr's 'invalid' mode, for the casts' warning)
   fn("_set_invalid_mode", (mode: any) => ((invalidMode = String(mode)), null));
   fn("_string_dtype", () => stringDTypeRefuse());
+  // np.can_cast's rule where it isn't result_type's (null): U to U as long, or longer for safe, any for
+  // same_kind, and to an unsized U always; a number to a U same_kind, safe when as long as its type's text; U
+  // to object safe, to a number only unsafe; no and equiv the same dtype only; same_kind to a kind as high
+  fn("_cast_rule", (a: any, b: any, casting: string) => {
+    const ka = a.kind, kb = b.kind, exact = casting === "no" || casting === "equiv";
+    if (ka === "U" || kb === "U") {
+      if (ka === kb) return b.n === 0 || casting === "same_kind" || (exact ? a.n === b.n : a.n <= b.n);
+      if (ka === "U") return kb === "O" && !exact;
+      return ka !== "O" && !exact && (casting === "same_kind" || b.n === 0 || b.n >= defaultLen(a));
+    }
+    if (exact) return false;
+    return casting === "same_kind" && "buifcO".indexOf(ka) <= "buifcO".indexOf(kb) ? true : null;
+  });
+  // (the array whose C order is the order asked for, as NumPy's ravel: F its transpose, A F for an array only
+  // F-contiguous, K its axes by stride, largest first, a negative one not reversed)
+  fn("_ordered", (a: any, order: any) => {
+    if (order === null || order === "C") return a;
+    if (order instanceof Obj.PyBytes) order = String.fromCharCode(...order.a.subarray(0, order.n));
+    if (typeof order !== "string") {
+      const m = Obj.getattr(Obj.typeOf(order), "__module__");
+      raise(T.TypeError, `order must be str, not ${m === "builtins" ? "" : m + "."}${typeName(order)}`);
+    }
+    let o = order.toUpperCase();
+    if (!["C", "F", "A", "K"].includes(o)) raise(T.ValueError, `order must be one of 'C', 'F', 'A', or 'K' (got ${F.repr(order)})`);
+    if (o === "A") o = fContig(a) && !cContig(a) ? "F" : "C";
+    if (o === "C") return a;
+    const ax = a.shape.map((_: number, i: number) => i);
+    return tr(a, o === "F" ? ax.reverse() : ax.sort((i: number, j: number) => Math.abs(a.strides[j]) - Math.abs(a.strides[i])));
+  });
   fn("_set_over_mode", (mode: any) => ((overMode = String(mode)), null));
   // (the name a cast's warning gives its operation; returns the one it replaces)
   fn("_cast_label", (name: any) => {
@@ -5512,6 +5541,8 @@ newBuiltinModule("_numpy", (m) => {
   fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0) => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
     if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
+    if (strLike(copyFlag)) raise(T.ValueError, "strings are not allowed for 'copy' keyword. Use True/False/None instead.");
+    if (copyFlag !== null) copyFlag = O.truth(copyFlag);
     let r: any;
     const isArr = obj instanceof NDArray || obj instanceof StrArray || obj instanceof ObjArray;
     if (copyFlag !== true || !isArr) {
@@ -5854,7 +5885,9 @@ newBuiltinModule("_numpy", (m) => {
     }
     return new Obj.PyBytes(view);
   });
-  fn("astype", (a: any, dtype: any) => {
+  fn("astype", (a: any, dtype: any, copyFlag: any = true) => {
+    // (copy=False: the array itself when it has the dtype already, as NumPy's; 'U2' named by a string too)
+    if (!O.truth(copyFlag)) return asArr(a, typeof dtype === "string" && !objSpec(dtype) ? (strSpec(dtype) ?? toDtype(dtype)) : dtype);
     if (a instanceof ObjArray) return objAstype(a, dtype);
     if ((a instanceof NDArray || a instanceof StrArray) && objSpec(dtype)) return toObj(a);
     if (a instanceof StrArray) return strAstype(a, dtype);
@@ -5941,6 +5974,8 @@ newBuiltinModule("_numpy", (m) => {
     return sortAxis(x, normAxis(intNum(axis), x.ndim), false);
   });
   fn("argsort", (a: any, axis: any = -1, stable: any = false) => {
+    // (a 0-d array's is a 1-element one's, as NumPy's)
+    if (a.ndim === 0) a = rs(a, [1]);
     if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, true, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable));
     if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, true, O.truth(stable)) : strSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable));
     const x = asarray(a);
@@ -5954,7 +5989,7 @@ newBuiltinModule("_numpy", (m) => {
     // (an object array or the object dtype among them: object, as NumPy's)
     if (xs.some((x) => x instanceof ObjArray || objSpec(x))) return OBJ_DT;
     // (a string dtype or array among them: U as long as the longest, a number's type as long as its text, as
-    // NumPy's; a Python number beside one has no common dtype, NumPy's DTypePromotionError, made one by lib)
+    // NumPy's; a Python number beside one has no common dtype, NumPy's DTypePromotionError)
     if (xs.some((x) => x instanceof StrArray || strSpec(x) !== null || (strScalar !== null && Obj.isinstance(x, strScalar)))) {
       let n = 0;
       const names = xs.map((x) => {
@@ -5974,7 +6009,7 @@ newBuiltinModule("_numpy", (m) => {
         const cls = (s: string) => `<class 'numpy.dtypes.${s}'>`;
         const last = names[names.length - 1];
         const [p, q] = names.length === 2 ? names : !names[0].startsWith("_Py") && last === "_PyLongDType" ? [last, names[0]] : ["StrDType", weak.find((s) => s !== "_PyLongDType") ?? weak[0]];
-        raise(T.TypeError, `The DType ${cls(p)} could not be promoted by ${cls(q)}. This means that no common DType exists for the given inputs. For example they cannot be stored in a single array unless the dtype is \`object\`. The full list of DTypes is: (${names.map(cls).join(", ")})`);
+        raise(Obj.getattr(Obj.hooks.importModule("numpy.exceptions"), "DTypePromotionError"), `The DType ${cls(p)} could not be promoted by ${cls(q)}. This means that no common DType exists for the given inputs. For example they cannot be stored in a single array unless the dtype is \`object\`. The full list of DTypes is: (${names.map(cls).join(", ")})`);
       }
       return strDtype(n);
     }

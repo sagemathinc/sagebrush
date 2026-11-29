@@ -153,7 +153,8 @@ pass, and CI runs them.
   fixed-width `|S1` array), and an explicit `S` dtype is refused: there is no
   `S` dtype yet;
 - NumPy 2's `StringDType` (`np.dtype('T')`, `np.dtypes.StringDType`) and
-  `np.strings` raise NotImplementedError;
+  `np.strings` raise NotImplementedError (`np.strings`'s is an AttributeError
+  too, so `hasattr(np, 'strings')` is False);
 - `np.unique(sorted=False)` and `np.unique_values` of integers, complex
   numbers or strings with more than one value raise NotImplementedError
   (NumPy returns its hash table's order);

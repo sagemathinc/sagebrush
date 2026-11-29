@@ -77,7 +77,8 @@ test("bytes data is an object array and an S dtype is refused (no S dtype yet)",
   assert.deepEqual(got, ["array([b'a', b'bc'], dtype=object)", "TypeError data type 'S1' not understood", "TypeError data type 'S2' not understood"]);
 });
 
-// NumPy 2's StringDType and numpy.strings: refused in words naming them
+// NumPy 2's StringDType and numpy.strings: refused in words naming them; np.strings's refusal is an
+// AttributeError too, so hasattr(np, 'strings') is False for feature detection
 test("StringDType and numpy.strings are refused by name", () => {
   const got = run([
     "import numpy as np",
@@ -86,6 +87,7 @@ test("StringDType and numpy.strings are refused by name", () => {
     "        f(); print('no error')",
     "    except NotImplementedError as e:",
     "        print(str(e).split(' ')[0])",
+    "print(hasattr(np, 'strings'), isinstance(getattr(np, 'strings', None), type(None)))",
   ].join("\n"));
-  assert.deepEqual(got, ["StringDType", "StringDType", "numpy.strings", "numpy.strings"]);
+  assert.deepEqual(got, ["StringDType", "StringDType", "numpy.strings", "numpy.strings", "False True"]);
 });
