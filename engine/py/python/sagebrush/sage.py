@@ -23,6 +23,10 @@ import importlib.util as _util
 import os as _os
 import sys as _sys
 
+from ._sagelib import _memguard as _memory_guard
+
+_sys.modules.setdefault("_memguard", _memory_guard)
+
 _DIR = _os.path.join(_os.path.dirname(__file__), "_sagelib")
 # The layer's modules import each other by these top-level names (as in the
 # browser); this finder resolves exactly these names, from _sagelib only.

@@ -1,0 +1,36 @@
+02 content ([('65537', 1), ('65539', 63), ('x', 1)], True)
+02 negative content ([('65543', 1), ('65539', 66), ('x', 1)], True)
+03 dictionary x
+03 dictionary holes (x - 1) * (x + 1)
+03 finite dictionary x
+03 number field dictionary x
+03 sparse parent NotImplementedError
+04 nonintegral scalar TypeError
+04 nonintegral list TypeError
+04 nonintegral polynomial TypeError
+04 integral list x + 2
+04 arithmetic promotion True
+05 modular coefficient x + 2
+05 composite residue x + 7
+05 extension coefficient TypeError
+06 zero ZZ ZeroDivisionError
+06 zero QQ ArithmeticError
+06 zero GF ArithmeticError
+06 zero extension ArithmeticError
+07 proof method x
+07 global proof x
+07 global unknown TypeError
+07 method unknown TypeError
+08 relative field NotImplementedError
+09 QQ unit True
+09 ZZ unit True
+09 ZZ content parent True
+09 ZZ constant factor True
+10 universe True
+10 constant value parent True
+10 constant aliases (True, True)
+10 polynomial value parent True
+11 infinity ValueError
+11 negative infinity ValueError
+11 nan ValueError
+11 finite float 1/10

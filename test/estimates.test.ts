@@ -136,8 +136,8 @@ test("estimates: above 1024 bits, the branches the pipeline can take are conditi
     "    records.validate(dict(r))",
     "    last = r['stages'][-1]",
     "    print(m.bit_length(), last['name'], last['work'], last['memory']['label'], r['total_time'])",
-    "    print(any('only if it is a perfect power' in a for a in r['assumptions']),",
-    "          any('is not split' in a for a in r['assumptions']))",
+    "    wide = next(s for s in r['stages'] if 'arbitrary-precision residues' in s['name'])",
+    "    print(wide['memory']['label'], any('bounded arbitrary-precision' in a for a in r['assumptions']))",
   ].join("\n");
   const r = spawnSync(process.execPath, [CLI, "-c", code], { encoding: "utf8", env: ENV });
   assert.equal(r.status, 0, r.stderr);
@@ -146,9 +146,9 @@ test("estimates: above 1024 bits, the branches the pipeline can take are conditi
     [
       "True [(3, 700), (998244353, 1), (1000000007, 1)]",
       "2084 Pollard-Brent rho, ECM and the quadratic sieve on a cofactor of at most 1024 bits None bound None",
-      "True False",
+      "bound True",
       "1170 Pollard-Brent rho, ECM and the quadratic sieve on a cofactor of at most 1024 bits None bound None",
-      "True False",
+      "bound True",
       "",
     ].join("\n"),
   );

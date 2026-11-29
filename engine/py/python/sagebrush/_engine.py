@@ -36,6 +36,9 @@ def _with_limits(fn, args):
 def call(fn, **args):
     args = _with_limits(fn, args)
     r = _json.loads(_native.call(_json.dumps(dict(fn=fn, **args))))
+    if "memory" in r:
+        from ._sagelib._memguard import engine_refusal
+        raise engine_refusal(r["memory"])
     if "error" in r:
         if r.get("internal"):
             # a failed proved invariant (an engine bug), never a resource

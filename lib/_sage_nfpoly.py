@@ -248,6 +248,9 @@ class PolynomialRing_nf_:
             if x._ring is self:
                 return x
             return Polynomial_nf(self, x._c)
+        if isinstance(x, dict):
+            from _sage_poly import _dense_coefficients
+            return Polynomial_nf(self, _dense_coefficients(x, self._base))
         if isinstance(x, (list, tuple)):
             return Polynomial_nf(self, list(x))
         if isinstance(x, str):
@@ -964,7 +967,7 @@ class Polynomial_nf:
             return bool(self._c)
         return self.gcd(self.derivative()).degree() == 0
 
-    def factor(self):
+    def factor(self, proof=None, **kwds):
         """The factorization into monic irreducible polynomials over the field,
         with the leading coefficient as the unit: Trager's norm method in the
         engine (Cohen, GTM 138, section 3.6), checked by multiplying back;

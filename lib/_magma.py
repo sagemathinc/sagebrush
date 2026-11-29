@@ -7056,6 +7056,8 @@ def _factorization(n):
                     consts.append((abs(g), e))  # over Z: the content's primes
                 continue
             if g.degree() == 0:
+                if R._base is _sp.ZZ:
+                    consts.append((abs(g[0]), e))
                 continue
             out.append(MTuple([g, e]))
         if R._base is _sp.QQ:

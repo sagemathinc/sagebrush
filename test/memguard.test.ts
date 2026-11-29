@@ -93,10 +93,13 @@ test("each D1 site raises SagebrushMemoryError past its unchanged predicate, bef
     "    del made[:]",
     "    print(guard(lambda: matrix(F, m, n)), len(made))",
     "print(guard(lambda: FM._admit_size(F, 10, 50, 3)))",
-    // dense conversion: degree 2^20 - 1 converts, 2^20 is refused
+    // The same host allowance applies to multivariate and dictionary inputs.
+    "import _capacity",
+    "_capacity.capacity = lambda: {'bytes': 1600, 'reserve_bytes': 0}",
     "S = PolynomialRing(QQ, 't,w'); R = QQ['t']",
-    "print(guard(lambda: R(S.gen(0)^(2^20 - 1))))",
-    "print(guard(lambda: R(S.gen(0)^(2^20))))",
+    "for exponent in (98, 99, 100):",
+    "    print(guard(lambda: R(S.gen(0)^exponent)))",
+    "    print(guard(lambda: R({exponent: 1})))",
   ].join("\n") + "\n", ".sage");
   assert.equal(r.stderr, "");
   const lines = r.stdout.split("\n");
@@ -115,8 +118,9 @@ test("each D1 site raises SagebrushMemoryError past its unchanged predicate, bef
   const [need, limit] = rest[0].split(" | ")[1].split(" ").map(Number);
   assert.ok(need > limit, rest[0]);
   assert.match(rest[1], /^A 10 x 50 matrix over Finite Field of size 7 with its working space needs about /);
-  assert.equal(rest[2], "admitted");
-  assert.equal(rest[3], "Converting this polynomial of degree 1048576 to a dense one needs about 8.4 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion. | 8388616 8388608 this conversion True");
+  assert.deepEqual(rest.slice(2, 6), ["admitted", "admitted", "admitted", "admitted"]);
+  assert.equal(rest[6], rest[7]);
+  assert.match(rest[6], /^Converting this polynomial of degree 100 to a dense one .* \| 1616 1600 this conversion False$/);
 });
 
 test("a fixed limit names no route to more memory; an allowance that grows with memory names the routes of where Sagebrush runs: the command line here (astra's PR114-SEM-1)", () => {

@@ -360,10 +360,10 @@
   "owner": "estimates",
   "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing (estimates plan r3 PR 2a)"
  },
- "engine/classgroup/src/nf/cost.rs ::  :: use super::factor::{ecm_levels_before_siqs, RHO_ITERS, SPLIT_BITS_MAX, TRIAL_BOUND}; #0": {
+ "engine/classgroup/src/nf/cost.rs ::  :: use super::factor::{ecm_levels_before_siqs, wide_rho_memory, RHO_ITERS, SPLIT_BITS_MAX, TRIAL_BOUND}; #0": {
   "class": "none",
   "owner": "estimates",
-  "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing; the quadratic sieve's stage and its range"
+  "reason": "The width selects the stages shown by the estimator."
  },
  "engine/classgroup/src/nf/cost.rs :: counts_are_exact_or_unknown :: assert!(prp_cost(8_989_696).unwrap() <= u64::MAX as u128); #0": {
   "class": "none",
@@ -389,6 +389,11 @@
   "class": "none",
   "owner": "estimates",
   "reason": "the estimator's cost model (nf/cost.rs): information only, it runs, limits and refuses nothing (estimates plan r3 PR 2a)"
+ },
+ "engine/classgroup/src/nf/cost.rs :: factor_estimate :: SPLIT_BITS_MAX #2": {
+  "class": "none",
+  "owner": "estimates",
+  "reason": "The width selects the stages shown by the estimator."
  },
  "engine/classgroup/src/nf/cost.rs :: factor_estimate :: SPLIT_BITS_MAX, #0": {
   "class": "none",
@@ -571,10 +576,25 @@
   "owner": "class group/number fields",
   "reason": "the quadratic sieve's range (siqs::MIN_BITS to MAX_BITS): routing only; a composite outside it goes to ECM, and nothing is refused"
  },
+ "engine/classgroup/src/nf/factor.rs :: split :: if n.bits() > SPLIT_BITS_MAX { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "Selects or sizes a rho attempt. Wide moduli have their own path with a ledger reservation."
+ },
  "engine/classgroup/src/nf/factor.rs :: strong_lucas_prp :: pub const SPLIT_BITS_MAX: u64 = 1024; #0": {
   "class": "coverage",
   "owner": "class group/number fields",
   "reason": "the Montgomery arithmetic's range (16 limbs, 1024 bits): beyond it rho and ECM don't apply (TooLarge); made pub for the estimator (nf/cost.rs), unchanged"
+ },
+ "engine/classgroup/src/nf/factor.rs :: wide_rho :: let bytes = u64::try_from(wide_rho_memory(n.bits())).unwrap_or(u64::MAX); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "Selects or sizes a rho attempt. Wide moduli have their own path with a ledger reservation."
+ },
+ "engine/classgroup/src/nf/factor.rs :: wide_rho :: let steps = RHO_ITERS * (SPLIT_BITS_MAX / 64).pow(2) / limbs.saturating_mul(limbs); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "Selects or sizes a rho attempt. Wide moduli have their own path with a ledger reservation."
  },
  "engine/classgroup/src/nf/order.rs :: maximal_order :: pub fn maximal_order(f: &[BigInt]) -> Result<(Order, Vec<(BigInt, u32)>), FactorError> { #0": {
   "class": "none",
@@ -7611,6 +7631,10 @@
   "class": "none",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ff.py :: _FFFactorization.universe :: raise NotImplementedError(\"the category of objects is not supported\") #0": {
+  "class": "coverage",
+  "owner": "univariate polynomials"
+ },
  "lib/_sage_ff.py :: _ff_bounded :: return lambda: NotImplementedError(\"%s of elements of %r and %r is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, A, B, _ffsub().embed_max_text(), _ffsub().work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
@@ -8867,6 +8891,10 @@
   "class": "3",
   "owner": "number fields"
  },
+ "lib/_sage_nf.py :: NumberField_absolute.extension :: raise NotImplementedError(\"relative number field extensions are not supported\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
  "lib/_sage_nf.py :: Order.__repr__ :: name = \"Maximal Order\" #0": {
   "class": "none",
   "owner": "Sage compatibility",
@@ -9046,33 +9074,47 @@
   "owner": "p-adic/L-series",
   "row": "inv-10"
  },
- "lib/_sage_poly.py ::  :: _MAX_DENSE_COEFFS = 1 << 20 #0": {
-  "class": "2",
-  "owner": "univariate polynomials/runtime memory",
-  "row": "inv-13"
- },
  "lib/_sage_poly.py ::  :: _QQ_ALGEBRAIC_MAX_DEGREE = 16 #0": {
   "class": "3",
   "owner": "polynomial coercion",
   "row": "inv-14"
  },
- "lib/_sage_poly.py :: PolynomialRing_.__call__ :: (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, \"this conversion\", fixed=True) #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "univariate polynomials/runtime memory",
-  "row": "inv-13"
+ "lib/_sage_poly.py :: PolynomialRing :: raise NotImplementedError(\"sparse univariate polynomial rings are not supported\") #0": {
+  "class": "coverage",
+  "owner": "univariate polynomials"
  },
- "lib/_sage_poly.py :: PolynomialRing_.__call__ :: Converting this polynomial of degree 2000000 to a dense one needs about 17 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion. #0": {
+ "lib/_sage_poly.py :: _dense_coefficients :: if limit is not None and need > limit: #0": {
   "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
   "explained": true,
   "owner": "univariate polynomials/runtime memory",
-  "row": "inv-13"
+  "reason": "Dense coefficient storage is admitted against the host capacity before allocation."
  },
- "lib/_sage_poly.py :: PolynomialRing_.__call__ :: if cs and max(cs) >= _MAX_DENSE_COEFFS: #0": {
+ "lib/_sage_poly.py :: _dense_coefficients :: limit = _capacity.effective_guard_bytes(_capacity.capacity()) #0": {
   "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
   "explained": true,
   "owner": "univariate polynomials/runtime memory",
-  "row": "inv-13"
+  "reason": "Dense coefficient storage is admitted against the host capacity before allocation."
+ },
+ "lib/_sage_poly.py :: _dense_coefficients :: need, limit, \"this conversion\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "Dense coefficient storage is admitted against the host capacity before allocation."
  },
  "lib/_sage_qqbar.py ::  :: _ROUND_MAX_DIGITS = 99995 #0": {
   "class": "3",

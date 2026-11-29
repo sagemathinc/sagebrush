@@ -1,0 +1,59 @@
+# Generated from ../test_factor_b127.sage by Sage's preparser (run_cpython.py --regen).
+_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_65537 = Integer(65537); _sage_const_65539 = Integer(65539); _sage_const_63 = Integer(63); _sage_const_65543 = Integer(65543); _sage_const_66 = Integer(66); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_100 = Integer(100); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9)# Polynomial factorization compatibility rows from Sage 10.10.
+def show(label, result):
+    try:
+        print(label, result())
+    except Exception as e:
+        print(label, type(e).__name__)
+
+Z = ZZ['x']
+Q = QQ['x']
+P = GF(_sage_const_7 )['x']
+x = Z.gen()
+q = Q.gen()
+p = P.gen()
+K = NumberField(q**_sage_const_2  - _sage_const_5 , 'a')
+N = NumberField(q**_sage_const_3  - _sage_const_2 , 'b')['x']
+
+def content_row(f):
+    result = f.factor()
+    return ([(str(g), e) for g, e in result], result.value() == f)
+
+show("02 content", lambda: content_row(ZZ(_sage_const_65537 ) * ZZ(_sage_const_65539 )**_sage_const_63  * x))
+show("02 negative content", lambda: content_row(-ZZ(_sage_const_65543 ) * ZZ(_sage_const_65539 )**_sage_const_66  * x))
+show("03 dictionary", lambda: Q({_sage_const_1 : _sage_const_1 }).factor())
+show("03 dictionary holes", lambda: Q({_sage_const_0 : -_sage_const_1 , _sage_const_2 : _sage_const_1 , _sage_const_100 : _sage_const_0 }).factor())
+show("03 finite dictionary", lambda: P({_sage_const_1 : _sage_const_1 }).factor())
+show("03 number field dictionary", lambda: N({_sage_const_1 : _sage_const_1 }).factor())
+show("03 sparse parent", lambda: repr(PolynomialRing(QQ, 'x', sparse=True)))
+show("04 nonintegral scalar", lambda: Z(QQ(_sage_const_1 )/_sage_const_2 ).factor())
+show("04 nonintegral list", lambda: Z([QQ(_sage_const_1 )/_sage_const_2 , _sage_const_1 ]).factor())
+show("04 nonintegral polynomial", lambda: Z(q + QQ(_sage_const_1 )/_sage_const_2 ).factor())
+show("04 integral list", lambda: Z([QQ(_sage_const_2 ), _sage_const_1 ]).factor())
+show("04 arithmetic promotion", lambda: (x + QQ(_sage_const_1 )/_sage_const_2 ).parent() == Q)
+show("05 modular coefficient", lambda: Q([GF(_sage_const_7 )(_sage_const_2 ), _sage_const_1 ]).factor())
+show("05 composite residue", lambda: Q([Integers(_sage_const_8 )(-_sage_const_1 ), _sage_const_1 ]).factor())
+show("05 extension coefficient", lambda: Q([GF(_sage_const_9 , 'j')(_sage_const_2 ), _sage_const_1 ]).factor())
+show("06 zero ZZ", lambda: Z(_sage_const_0 ).factor())
+show("06 zero QQ", lambda: Q(_sage_const_0 ).factor())
+show("06 zero GF", lambda: P(_sage_const_0 ).factor())
+show("06 zero extension", lambda: GF(_sage_const_9 , 'j')['x'](_sage_const_0 ).factor())
+show("07 proof method", lambda: N.gen().factor(proof=False))
+show("07 global proof", lambda: factor(x, proof=True))
+show("07 global unknown", lambda: factor(x, audit_unknown=True))
+show("07 method unknown", lambda: p.factor(audit_unknown=True))
+u = K['u'].gen()
+show("08 relative field", lambda: K.extension(u**_sage_const_2  - K.gen(), 'c')['x'].gen().factor())
+show("09 QQ unit", lambda: q.factor().unit().parent() is QQ)
+show("09 ZZ unit", lambda: x.factor().unit().parent() is Z)
+show("09 ZZ content parent", lambda: (_sage_const_2 *x).factor()[_sage_const_0 ][_sage_const_0 ].parent() is Z)
+show("09 ZZ constant factor", lambda: Z(_sage_const_2 ).factor()[_sage_const_0 ][_sage_const_0 ].parent() is ZZ)
+show("10 universe", lambda: p.factor().universe() is P)
+show("10 constant value parent", lambda: P(_sage_const_1 ).factor().value().parent() is GF(_sage_const_7 ))
+show("10 constant aliases", lambda: (P(_sage_const_3 ).factor().prod().parent() is GF(_sage_const_7 ),
+                                    P(_sage_const_3 ).factor().expand().parent() is GF(_sage_const_7 )))
+show("10 polynomial value parent", lambda: (_sage_const_2 *p).factor().value().parent() is P)
+show("11 infinity", lambda: Q(float('inf')).factor())
+show("11 negative infinity", lambda: Q([float('-inf'), _sage_const_1 ]).factor())
+show("11 nan", lambda: Q(float('nan')).factor())
+show("11 finite float", lambda: Q([float('0.1'), _sage_const_1 ])[_sage_const_0 ])

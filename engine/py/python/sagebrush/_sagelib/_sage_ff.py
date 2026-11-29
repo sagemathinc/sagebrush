@@ -3630,6 +3630,9 @@ class PolynomialRing_ff_:
             if x._ring is self:
                 return x
             return Polynomial_ff(self, [B(c) for c in x._c])
+        if isinstance(x, dict):
+            from _sage_poly import _dense_coefficients
+            return Polynomial_ff(self, _dense_coefficients(x, B))
         if isinstance(x, (list, tuple)):
             return Polynomial_ff(self, [B(c) for c in x])
         if isinstance(x, str):
@@ -4341,7 +4344,7 @@ class Polynomial_ff:
         if not isinstance(B, (FiniteField_ext,)) and not (isinstance(B, IntegerModRing_) and B.is_field()):
             raise NotImplementedError("factorization over %r" % B)
         if not self._c:
-            raise ValueError("factorization of 0 not defined")
+            raise ArithmeticError("factorization of 0 is not defined")
         lc = self._c[-1]
         f = self.monic()
         if f.degree() == 0:
@@ -4489,6 +4492,12 @@ class _FFFactorization(list):
         """
         return self._unit
 
+    def universe(self):
+        """The common parent of the polynomial factors."""
+        if not self:
+            raise NotImplementedError("the category of objects is not supported")
+        return self._ring
+
     def __repr__(self):
         parts = []
         for g, e in self:
@@ -4537,6 +4546,8 @@ class _FFFactorization(list):
             sage: R.<x> = GF(7)[]; f = 3*x^2 + 6; f.factor().value() == f
             True
         """
+        if not self:
+            return self._unit
         r = Polynomial_ff(self._ring, [self._unit])
         for g, e in self:
             r = r * g ** e

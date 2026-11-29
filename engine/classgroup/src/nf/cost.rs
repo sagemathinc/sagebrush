@@ -19,7 +19,7 @@
 //! own cost is a few thousand floating-point operations.
 
 use super::ecm::{fixed_b2, DOUBLING_B1, DOUBLING_B2_MAX, DOUBLING_CURVES, DOUBLING_TABLE_MAX, MAXL, SCHEDULE, STAGE2_D};
-use super::factor::{ecm_levels_before_siqs, RHO_ITERS, SPLIT_BITS_MAX, TRIAL_BOUND};
+use super::factor::{ecm_levels_before_siqs, wide_rho_memory, RHO_ITERS, SPLIT_BITS_MAX, TRIAL_BOUND};
 use super::siqs;
 use std::sync::OnceLock;
 
@@ -404,10 +404,20 @@ pub fn factor_estimate(bits: u64) -> FactorEstimate {
     }
     let buffers = stage2_buffers();
     if bits > SPLIT_BITS_MAX {
-        // rho and ECM split only a cofactor of at most SPLIT_BITS_MAX bits:
-        // what trial division leaves, or a perfect power's root.  Its size
-        // isn't given by n's size, so their work and chances are unknown;
-        // their memory doesn't depend on it (MAXL-limb buffers, the tables)
+        stages.push(Stage {
+            name: "Pollard-Brent rho with arbitrary-precision residues".into(),
+            phase: "rho",
+            limbs: k,
+            units: None,
+            label: Label::Unknown,
+            memory: Some(wide_rho_memory(bits)),
+            memory_label: Label::Bound,
+            condition: Some(format!(
+                "if a composite cofactor still has more than {} bits after trial division or perfect-power splitting",
+                SPLIT_BITS_MAX
+            )),
+        });
+        // The fixed-width methods can run later on a smaller cofactor.
         let lv = levels(MODEL_LAST_B1);
         let memory = lv.iter().map(|l| table_peak(l.table) + buffers).max().unwrap_or(0).max(RHO_MEMORY).max(siqs::memory_bound(siqs::MAX_BITS));
         stages.push(Stage {
@@ -424,8 +434,8 @@ pub fn factor_estimate(bits: u64) -> FactorEstimate {
             )),
         });
         notes.push(format!(
-            "above {} bits, a composite cofactor is split only if it is a perfect power (its root is then factored in turn); \
-             one that is not ends the factorization with an error. Which happens depends on n, not on its size: unknown here",
+            "above {} bits, a composite cofactor is split by a perfect-power test or one bounded arbitrary-precision \
+             rho attempt; if both fail, the factorization ends with an error",
             SPLIT_BITS_MAX
         ));
         notes.push(format!(
@@ -688,13 +698,14 @@ mod tests {
         for bits in [1025u64, 1100, 2084, 10_000_000] {
             let e = factor_estimate(bits);
             let phases: Vec<&str> = e.stages.iter().map(|s| s.phase).collect();
-            assert_eq!(phases, ["trial", "prp", "roots", "ecm"], "{}", bits);
+            assert_eq!(phases, ["trial", "prp", "roots", "rho", "ecm"], "{}", bits);
             let last = e.stages.last().unwrap();
             assert!(last.units.is_none() && last.label == Label::Unknown && last.memory.is_some(), "{}", bits);
             assert!(last.condition.as_ref().unwrap().contains("perfect power's root"));
             assert!(e.stages[2].units.is_some() && e.stages[2].label == Label::Bound);
             assert!(e.ecm.is_empty() && !e.total_known);
-            assert!(e.notes.iter().any(|n| n.contains("only if it is a perfect power")));
+            assert_eq!(e.stages[3].memory, Some(wide_rho_memory(bits)));
+            assert!(e.notes.iter().any(|n| n.contains("bounded arbitrary-precision")));
             assert!(!e.notes.iter().any(|n| n.contains("is not split")));
             // the memory bound covers rho and every level the 1024-bit
             // estimate models

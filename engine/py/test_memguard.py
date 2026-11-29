@@ -51,6 +51,23 @@ except MemoryError as e:
     ]), out
 
 
+def test_wide_integer_factorization_refusal():
+    code = '''import sagebrush
+from sagebrush import nf
+# The ledger leaves 4,000 bytes, enough to parse the request and reach rho.
+sagebrush._capacity_total = lambda: (42000, 0, False, [])
+try:
+    nf.factor_integer(65537 * 65539**63)
+except MemoryError as e:
+    import sagebrush.sage
+    import _memguard
+    print(type(e) is _memguard.SagebrushMemoryError, e.what, e.need_bytes > 0, e.limit_bytes, e.fixed)
+'''
+    rc, out, err = run(code)
+    assert rc == 0, (rc, out, err[-2000:])
+    assert out == "True Wide integer factorization True 4000 False\n", out
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_") and callable(f):
