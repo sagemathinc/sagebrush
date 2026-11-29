@@ -1107,6 +1107,16 @@
   "owner": "the L-function engine (lfun)",
   "reason": "an algorithm's convergence bound (the continued fraction converges in far fewer steps where it is used); refuses nothing a user asks for"
  },
+ "engine/lfun/src/gamma.rs :: gamma_inc :: const SERIES_LOSS_MAX: f64 = 100.0; #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "a numerical method's switch (the series' measured digit loss past which a Re a < 0 argument takes the continued fraction); refuses nothing a user asks for"
+ },
+ "engine/lfun/src/gamma.rs :: gamma_inc :: if a.re < 0.0 && loss > SERIES_LOSS_MAX { #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "a numerical method's switch (the series' measured digit loss past which a Re a < 0 argument takes the continued fraction); refuses nothing a user asks for"
+ },
  "engine/lfun/src/gamma.rs :: use_series :: pub const CF_MAX_ITER: usize = 20_000; #0": {
   "class": "none",
   "owner": "the L-function engine (lfun)",
@@ -1131,6 +1141,11 @@
   "class": "none",
   "owner": "the L-function engine (lfun)",
   "reason": "a unit test's inputs; refuses nothing"
+ },
+ "engine/lfun/tests/gamma.rs :: ln_of_extreme_arguments :: let l = C64::new(f64::MAX, f64::MAX).ln(); #0": {
+  "class": "none",
+  "owner": "the L-function engine (lfun)",
+  "reason": "a test input (the largest double), not a limit"
  },
  "engine/modsym/src/linalg.rs :: sparse_echelon :: pub const MAX_HECKE_PRIME: u64 = 1 << 30; #0": {
   "class": "3",
