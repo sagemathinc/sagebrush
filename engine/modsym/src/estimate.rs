@@ -101,8 +101,9 @@ const NEWFORMS_RANGE: [f64; 2] = [0.61, 1.73];
 // Peak bytes: base, heilbronn, D_top^2, symbols, B d.
 const NEWFORMS_BYTES: [f64; 5] = [1.5572e+06, 5.0203e+05, 1.7363e+01, 4.5048e+01, 6.9154e+00];
 
-fn psi(n: u64) -> u64 {
-    crate::exact::factor(n).iter().fold(n, |m, &(p, _)| m / p * (p + 1))
+// (in u128: psi(N) passes 2^64 for N near it, e.g. 15 * 2^60)
+fn psi(n: u64) -> u128 {
+    crate::exact::factor(n).iter().fold(n as u128, |m, &(p, _)| m / p as u128 * (p as u128 + 1))
 }
 
 pub fn newforms(n: u64, k: usize, bound: usize) -> NewformsEstimate {
@@ -172,4 +173,23 @@ pub fn newforms(n: u64, k: usize, bound: usize) -> NewformsEstimate {
     let seconds: f64 = terms.iter().zip(NEWFORMS_SECONDS).map(|(t, c)| t * c).sum();
     let bytes = NEWFORMS_BYTES[0] + on * (NEWFORMS_BYTES[1] * heil + NEWFORMS_BYTES[2] * dt * dt + NEWFORMS_BYTES[3] * symbols + NEWFORMS_BYTES[4] * bf * df);
     NewformsEstimate { n, k, bound, dim_new: d, dim_top, levels: ms.len(), symbols, primes, trace_primes, terms, seconds, seconds_low: seconds * NEWFORMS_RANGE[0], seconds_high: seconds * NEWFORMS_RANGE[1], bytes }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn psi_past_u64() {
+        // psi(N) = N prod (1 + 1/p) over p | N: at N = 15 * 2^60 it is
+        // 36 * 2^60, past 2^64 (a u64 fold wrapped)
+        let n = 15u64 << 60;
+        assert_eq!(psi(n), 36 * (1u128 << 60));
+        assert_eq!(psi(18446744073709551557), 18446744073709551558);
+        // the Manin symbols over all M | N at k = 2: the sum of psi(M), which
+        // is 105 * 2^60 - 70 exactly
+        let e = newforms(n, 2, 4);
+        let want = (105 * (1u128 << 60) - 70) as f64;
+        assert!((e.symbols / want - 1.0).abs() < 1e-12, "{}", e.symbols);
+    }
 }
