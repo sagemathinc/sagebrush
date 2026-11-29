@@ -84,6 +84,13 @@ def _column_of(values, dtype):
     return Column(dtype, list(values))
 
 
+def _mark_view(s, col):
+    # (pandas' df[label] is a view of the frame's column: groupby by it leaves the column out, until either is set;
+    # see _pd_groupby._in_frame)
+    import weakref
+    s._pd_origin = (weakref.ref(col), weakref.ref(s._pd_col))
+
+
 class DataFrame(object):
     """A two-dimensional table of labelled columns."""
 
@@ -495,7 +502,11 @@ class DataFrame(object):
             return self._pd_cols[cols[0]].value(rows[0])
         if cscalar:
             s = self._pd_column_series(cols[0])
-            return s._pd_take(rows)
+            out = s._pd_take(rows)
+            if isinstance(rows, X.Run) and len(rows) == len(self):
+                # (.loc[:, label] and .iloc[:, j]: a slice of rows, a view of the column, as df[label])
+                _mark_view(out, self._pd_cols[cols[0]])
+            return out
         if rscalar:
             return self._pd_row_series(rows[0], cols)
         return DataFrame._pd_new([self._pd_cols[j].take(rows) for j in cols], self._pd_columns._pd_take(cols), self._pd_index._pd_take(rows))
@@ -521,10 +532,8 @@ class DataFrame(object):
             return self._pd_take_rows(X.mask_positions(key, len(self), self._pd_index, frame_key=True))
         cols, scalar = self._pd_col_positions(key)
         if scalar:
-            import weakref
             s = self._pd_column_series(cols[0])
-            # (pandas' df[label] is a view of the frame's column: groupby by it leaves the column out)
-            s._pd_origin = weakref.ref(self._pd_cols[cols[0]])
+            _mark_view(s, self._pd_cols[cols[0]])
             return s
         return self._pd_take_cols(cols)
 

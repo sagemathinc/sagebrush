@@ -188,27 +188,52 @@ def keep_positions(index, labels, errors):
     raises pandas' KeyError unless errors='ignore': None and NaN are distinct
     labels in an object index; a str index holds NaN, never None or NaT."""
     from ._pd_dtypes import STR, is_missing
+    from ._pd_datetime import NaT, Timestamp
+    from ._pd_index import DatetimeIndex
+    import datetime
     labs = list(labels) if X.is_list_like(labels) else [labels]
     d = index._pd_column().dtype
     unique = index.is_unique
-    # (pandas makes the labels an Index: strings and missing values are a str one, their missing values NaN)
+    # (pandas makes the labels an Index: strings and missing values are a str one, their missing values NaN; times
+    # and missing values a datetime one, its missing values NaT)
     as_str = any(isinstance(v, str) for v in labs) and all(isinstance(v, str) or is_missing(v) for v in labs)
-    if d == "object" and not as_str and unique and len(labs) == len(index) and _equivalent(index.tolist(), labs):
+    as_dt = any(v is NaT or isinstance(v, (Timestamp, datetime.datetime)) for v in labs) and \
+        all(v is NaT or isinstance(v, (Timestamp, datetime.datetime)) or is_missing(v) for v in labs)
+    if d == "object" and not as_str and not as_dt and unique and len(labs) == len(index) and _equivalent(index.tolist(), labs):
         # (pandas' get_indexer: a target equal to the index is all of it)
         return []
+    numeric = d in INTS or d in FLOATS
+    is_bool = lambda v: isinstance(v, (bool, np.bool_))  # noqa: E731
+    is_num = lambda v: isinstance(v, (int, float, np.integer, np.floating)) and not is_bool(v)  # noqa: E731
+    # (pandas' _should_compare: a bool target never meets a numeric index; a numeric target meets a bool index only
+    # where it repeats labels, through get_indexer_non_unique)
+    never = bool(labs) and ((numeric and all(is_bool(v) for v in labs)) or
+                            (unique and d == "bool" and all(is_num(v) for v in labs)))
+    look_up = index._pd_positions if isinstance(index, DatetimeIndex) else index._pd_lookup
     gone = set()
     missing = []
-    for lab in labs:
-        look = float("nan") if as_str and is_missing(lab) else lab
-        if d is STR and is_missing(look) and not isinstance(look, (float, np.floating)):
-            missing.append(lab)
-            continue
+    def find(look, check):
+        if (check and never) or (d != "object" and d is not DT and is_missing(look) and
+                                 not isinstance(look, (float, np.floating))):
+            # (a None or NaT label in an index that isn't object: never there)
+            return None
         try:
-            p = index._pd_positions(look)
-        except KeyError:
+            p = look_up(look)
+        except (KeyError, TypeError):
+            return None
+        return p if isinstance(p, list) else [p]
+
+    for lab in labs:
+        look = NaT if as_dt and is_missing(lab) else float("nan") if as_str and is_missing(lab) else lab
+        p = find(look, True)
+        if p is None:
             missing.append(lab)
-            continue
-        gone.update(p if isinstance(p, list) else [p])
+        if not unique:
+            # (a repeated axis drops by isin of the labels as given; only the check for missing ones takes them as an Index)
+            # (isin: a str index's missing values match any missing label)
+            p = find(float("nan") if d is STR and is_missing(lab) else lab, False)
+        if p is not None:
+            gone.update(p)
     if missing and errors != "ignore":
         if not unique:
             # (pandas' non-unique axis: all the labels, as numpy shows an object array)

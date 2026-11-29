@@ -215,3 +215,55 @@ case("reset_index.repr", lambda: DataFrame({"x": [1]}, columns=Index(["x"], name
 case("frame.columns-index-kept", lambda: [DataFrame({"x": [1], "y": [2]}, columns=Index(["y", "z"], name="c")).columns.name,
                                           DataFrame(columns=Index(["x"], name="c")).columns.name,
                                           str(DataFrame({"x": [1]}, columns=Index(["x"], dtype=object)).columns.dtype)])
+
+# --- review cases ------------------------------------------------------------------------
+case("review.inner-incomparable", lambda: state(C([Series([1], index=pd.to_datetime(["2020-01-02"])), Series([2], index=["2020-01-02"])],
+                                                  axis=1, join="inner")))
+case("review.outer-incomparable", lambda: C([Series([1], index=pd.to_datetime(["2020-01-02"])), Series([2], index=["2020-01-02"])],
+                                            axis=1).index.tolist())
+_ma = Series([1, 2, 3], index=Index([None, N, pd.NaT], dtype=object))
+_mb = Series([1, 2, 3, 4], index=Index([N, None, pd.NaT, 0], dtype=object))
+case("review.missing-labels-outer", lambda: (lambda r: (r.index.tolist(), [r.iloc[:, j].tolist() for j in (0, 1)]))(C([_ma, _mb], axis=1)))
+case("review.missing-labels-inner", lambda: (lambda r: (r.index.tolist(), [r.iloc[:, j].tolist() for j in (0, 1)]))(
+    C([_ma, _mb], axis=1, join="inner")))
+case("review.range-strides", lambda: state(C([Series([1, 2], index=pd.RangeIndex(0, 2000000014, 1000000007)),
+                                              Series([1, 2], index=pd.RangeIndex(2, 2000000020, 1000000009))], axis=1, join="inner")))
+case("review.range-mixed-signs", lambda: C([Series(range(7), index=pd.RangeIndex(-5, 30, 5)),
+                                            Series(range(6), index=pd.RangeIndex(30, -6, -6))], axis=1, join="inner").index)
+case("review.frame-series-repeated", lambda: C([DataFrame({"a": [1]}, index=[1]), Series([2, 3], index=[0, 0])], axis=1))
+case("review.frame-series-repeated-inner", lambda: C([DataFrame({"a": [1]}, index=[0]), Series([2, 3], index=[0, 0])], axis=1, join="inner"))
+
+
+def _gb(how):
+    d = DataFrame({"k": [1, 1, 2], "v": [10, 20, 30]})
+    if how == "loc":
+        k = d.loc[:, "k"]
+    elif how == "iloc":
+        k = d.iloc[:, 0]
+    elif how == "loc-rows":
+        k = d.loc[[0, 1, 2], "k"]
+    else:
+        k = d["k"]
+        if how == "set-key":
+            k.iloc[0] = 2
+        elif how == "set-key-same":
+            k.iloc[0] = 1
+        elif how == "replace-column":
+            d["k"] = [5, 5, 5]
+    return state(d.groupby(k, as_index=False).sum())
+
+
+for _how in ("loc", "iloc", "loc-rows", "set-key", "set-key-same", "replace-column"):
+    case("review.groupby-key.%s" % _how, lambda how=_how: _gb(how))
+case("review.drop-repeated", lambda: [_try(lambda lab=lab: Series(range(3), index=[1, 1, 2]).drop(lab).tolist())
+                                      for lab in ([True, 2], True, [1.0])])
+case("review.drop-bool-index", lambda: [_try(lambda ix=ix: Series(range(3), index=ix).drop([1]).tolist())
+                                        for ix in ([True, True, False], [True, False, None])])
+case("review.drop-missing", lambda: [_try(lambda ix=ix, lab=lab: Series(range(len(ix)), index=Index(ix, dtype=object)).drop(lab)
+                                          .index.tolist())
+                                     for ix, lab in (([None, N, pd.NaT], [N, pd.NaT]), ([None, N, pd.NaT], [None, pd.NaT]),
+                                                     ([None, N, 1], [N, pd.NaT]), ([None, N, pd.NaT, pd.NaT], [N, pd.NaT]),
+                                                     ([None, N, pd.NaT], pd.NaT), ([None, N, N], [N]), ([None, None, N], [None]))])
+case("review.drop-ignore", lambda: [_try(lambda ix=ix, lab=lab: Series(range(3), index=ix).drop(lab, errors="ignore").index.tolist())
+                                    for ix in ([N, N, 1.0], [1, 1, 2], [True, True, False], ["a", "a", N], [N, None, None])
+                                    for lab in ([None], [pd.NaT], [True], [1], [N], ["a", None], [N, pd.NaT])])

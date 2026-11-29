@@ -16,7 +16,6 @@ place (B115):
   union_indexes.
 """
 
-import math
 import warnings
 
 import numpy as np
@@ -482,19 +481,30 @@ def _range_intersection(a, b, name):
     low, high = max(first.start, second.start), min(first.stop, second.stop)
     out = range(0, 0)
     if high > low:
-        g = math.gcd(first.step, second.step)
+        # (pandas' linear Diophantine solution: the common labels' step, and the first one at or above low)
+        g, s, _ = _extended_gcd(first.step, second.step)
         if (first.start - second.start) % g == 0:
+            tmp_start = first.start + (second.start - first.start) * first.step // g * s
             step = first.step * second.step // g
-            # (the first label of first at or above low that second has too)
-            x = first.start + max(0, -(-(low - first.start) // first.step)) * first.step
-            for _k in range(step // first.step):
-                if (x - second.start) % second.step == 0:
-                    break
-                x += first.step
-            out = range(x, high, step)
+            # (pandas' min_fitting_element)
+            no_steps = -(-(low - tmp_start) // abs(step))
+            out = range(tmp_start + abs(step) * no_steps, high, step)
             if (ra.step < 0 and rb.step < 0) is not (out.step < 0):
                 out = out[::-1]
     return RangeIndex(out.start, out.stop, out.step, name=name)
+
+
+def _extended_gcd(a, b):
+    # (pandas' RangeIndex._extended_gcd: gcd, and s, t with a*s + b*t == gcd)
+    s, old_s = 0, 1
+    t, old_t = 1, 0
+    r, old_r = b, a
+    while r:
+        quotient = old_r // r
+        old_r, r = r, old_r - quotient * r
+        old_s, s = s, old_s - quotient * s
+        old_t, t = t, old_t - quotient * t
+    return old_r, old_s, old_t
 
 
 def intersection(this, that, sort=False):
@@ -502,7 +512,7 @@ def intersection(this, that, sort=False):
     name = _name(this, that)
     _, RangeIndex, _ = _ns()
     if same_labels(this, that):
-        out = this if this.is_unique else _make(_unique(this.tolist()), _dtype(this), None)
+        out = this if this.is_unique else _make(_unique(this.tolist(), _dtype(this) == "object"), _dtype(this), None)
         out = _renamed(out, name)
         if sort is True:
             out = _make(sort_values(out.tolist(), _dtype(out)), _dtype(out), name)
@@ -521,21 +531,27 @@ def intersection(this, that, sort=False):
         return _range_intersection(this, that, name)
     dtype = _dtype(this)
     if _libjoin(this) and _libjoin(that):
-        # (pandas' inner_indexer of two increasing indexes: the common labels, once each)
+        # (pandas' inner_indexer of two increasing indexes: the common labels, once each; where two labels don't
+        # compare, pandas falls back to get_indexer)
         lv, rv = this.tolist(), that.tolist()
         out, i, j = [], 0, 0
-        while i < len(lv) and j < len(rv):
-            if lv[i] == rv[j]:
-                if not out or not (out[-1] == lv[i]):
-                    out.append(lv[i])
-                i += 1
-            elif lv[i] < rv[j]:
-                i += 1
-            else:
-                j += 1
-        return _make(out, dtype, name)
-    left = _unique(this.tolist())
-    hits = get_indexer(_make(left, dtype, None), _make(_unique(that.tolist()), dtype, None))
+        try:
+            while i < len(lv) and j < len(rv):
+                if lv[i] == rv[j]:
+                    if not out or not (out[-1] == lv[i]):
+                        out.append(lv[i])
+                    i += 1
+                elif lv[i] < rv[j]:
+                    i += 1
+                else:
+                    j += 1
+        except TypeError:
+            out = None
+        if out is not None:
+            return _make(out, dtype, name)
+    obj = dtype == "object"
+    left = _unique(this.tolist(), obj)
+    hits = get_indexer(_make(left, dtype, None), _make(_unique(that.tolist(), obj), dtype, None))
     taken = [k for k in hits if k != -1]
     if sort is not True:
         taken.sort()
@@ -607,13 +623,14 @@ def union_indexes(indexes, sort=True, report=False):
             for ix in indexes[1:]:
                 dtype = common_dtype(dtype, _dtype(ix))
             inds = [_cast(ix, dtype) for ix in indexes]
-            seen = _unique(inds[0].tolist())
+            obj = report and dtype == "object"
+            seen = _unique(inds[0].tolist(), obj)
             known = _make(seen, dtype, None)
             # (pandas appends the others into an Index that infers its dtype again: object ints are int64 there, which
             # an object index of bools then never matches)
             other = [v for ix in inds[1:] for v in ix.tolist()]
             hits = get_indexer(known, other)
-            diff = _unique([v for v, k in zip(other, hits) if k == -1])
+            diff = _unique([v for v, k in zip(other, hits) if k == -1], obj)
             labels = seen + diff
             out = _make(sort_values(labels, dtype) if sort else labels, dtype, None)
         names = [ix.name for ix in indexes]
@@ -626,10 +643,18 @@ def union_indexes(indexes, sort=True, report=False):
     return (out, False) if report else out
 
 
-def _unique(vals):
+def _unique(vals, obj=False):
+    # (obj: an object index's unique, None, NaN and NaT each a label of its own)
+    from ._pd_index import _key
     out, seen, nan = [], set(), False
     for v in vals:
         if is_missing(v):
+            if obj:
+                k = _key(v, True)
+                if k not in seen:
+                    seen.add(k)
+                    out.append(v)
+                continue
             if not nan:
                 nan = True
                 out.append(v)

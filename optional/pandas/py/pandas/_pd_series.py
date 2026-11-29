@@ -76,7 +76,7 @@ def _compare_values(values, n, broadcast):
 class Series(object):
     """A one-dimensional labelled array."""
 
-    # (_pd_origin: a weak reference to the frame column df[label] gave this Series, see _pd_groupby._in_frame)
+    # (_pd_origin: weak references to the frame column df[label] gave this Series, and its own; see _pd_groupby._in_frame)
     __slots__ = ("_pd_col", "_pd_index", "_pd_name", "_pd_origin")
 
     def __init__(self, data=None, index=None, dtype=None, name=None, copy=None):
@@ -743,6 +743,8 @@ class Series(object):
         return self._pd_select(*self._pd_getitem_positions(key))
 
     def __setitem__(self, key, value):
+        # (a view of a frame's column is one no longer once set, pandas' copy on write)
+        self._pd_origin = None
         if _is_2d_bool(key):
             raise ValueError("Array conditional must be same shape as self")
         if X.is_scalar_key(key):
@@ -1396,6 +1398,7 @@ class _SeriesILoc(object):
 
     def __setitem__(self, key, value):
         s = self._pd_obj
+        s._pd_origin = None
         value = _unbox_0d(value)
         if isinstance(key, np.ndarray) and key.ndim > 1:
             raise ValueError("Cannot set values with ndim > 1")
@@ -1417,6 +1420,7 @@ class _SeriesLoc(object):
         return s._pd_select(*X.loc_positions(s._pd_index, X.apply_if_callable(key, s), read=True))
 
     def __setitem__(self, key, value):
+        self._pd_obj._pd_origin = None
         self._pd_obj._pd_set_loc(key, value)
 
 

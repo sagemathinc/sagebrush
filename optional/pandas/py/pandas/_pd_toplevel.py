@@ -198,6 +198,7 @@ def _concat_columns(objs, join, ignore_index, sort):
     from ._pd_index import Index, default_index
     from ._pd_align import combined_axis, reindex_positions
     index, all_equal = combined_axis([o.index for o in objs], join == "inner", sort)
+    mixed = any(isinstance(o, DataFrame) for o in objs)
     cols, labels = [], []
     unnamed = 0
     for o in objs:
@@ -206,8 +207,12 @@ def _concat_columns(objs, join, ignore_index, sort):
             t = None if all_equal else _indexer(o.index, index)
             pieces = [(lab, c) for lab, c in zip(o.columns.tolist(), o._pd_cols)]
         else:
-            # (pandas' DataFrame(dict of Series, index=): each Series reindexed, ValueError for repeated labels)
-            t = None if o.index is index else reindex_positions(o.index, index)
+            # (pandas' DataFrame(dict of Series, index=): each Series reindexed, ValueError for repeated labels; among
+            # frames a Series is a frame of one column, taken by get_indexer)
+            if mixed:
+                t = None if all_equal else _indexer(o.index, index)
+            else:
+                t = None if o.index is index else reindex_positions(o.index, index)
             if o.name is None:
                 lab, unnamed = unnamed, unnamed + 1
             else:

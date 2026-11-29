@@ -448,3 +448,39 @@ c  i  x
 0  5  1
 == frame.columns-index-kept
 ['c', 'c', 'object']
+== review.inner-incomparable
+((0, 2), [], 'object', 'Index', [0, 1], None, [[], []], ['int64', 'int64'])
+== review.outer-incomparable
+[Timestamp('2020-01-02 00:00:00'), '2020-01-02']
+== review.missing-labels-outer
+([None, nan, NaT, 0], [[1.0, 2.0, 3.0, nan], [1, 2, 3, 4]])
+== review.missing-labels-inner
+([None, nan, NaT], [[1, 2, 3], [2, 1, 3]])
+== review.range-strides
+((0, 2), [], 'int64', 'RangeIndex', [0, 1], None, [[], []], ['int64', 'int64'])
+== review.range-mixed-signs
+RangeIndex(start=0, stop=30, step=30)
+== review.frame-series-repeated
+!! InvalidIndexError: Reindexing only valid with uniquely valued Index objects
+== review.frame-series-repeated-inner
+!! InvalidIndexError: Reindexing only valid with uniquely valued Index objects
+== review.groupby-key.loc
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review.groupby-key.iloc
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review.groupby-key.loc-rows
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review.groupby-key.set-key
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 3], [20, 40]], ['int64', 'int64'])
+== review.groupby-key.set-key-same
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review.groupby-key.replace-column
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[10, 5], [30, 30]], ['int64', 'int64'])
+== review.drop-repeated
+[[], "KeyError: '[True] not found in axis'", [2]]
+== review.drop-bool-index
+[[2], [1, 2]]
+== review.drop-missing
+[[None, nan], [None, nan], "KeyError: '[nan, NaT] not found in axis'", [None], [None, nan], [None], [nan]]
+== review.drop-ignore
+[[nan, nan, 1.0], [nan, nan, 1.0], [nan, nan], [nan, nan], [1.0], [nan, nan, 1.0], [1.0], [1, 1, 2], [1, 1, 2], [2], [2], [1, 1, 2], [1, 1, 2], [1, 1, 2], [True, True, False], [True, True, False], [False], [False], [True, True, False], [True, True, False], [True, True, False], ['a', 'a'], ['a', 'a'], ['a', 'a', nan], ['a', 'a', nan], ['a', 'a'], [], ['a', 'a'], [nan, nan, nan], [nan, nan, nan], [nan, nan, nan], [nan, nan, nan], [], [nan, nan, nan], []]

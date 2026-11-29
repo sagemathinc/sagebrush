@@ -832,15 +832,25 @@ def _in_frame(obj, by):
         origin = by._pd_origin
     except AttributeError:
         return []
-    if not isinstance(obj, DataFrame) or by.name not in obj.columns:
+    if origin is None or not isinstance(obj, DataFrame) or by.name not in obj.columns:
         return []
     try:
         p = obj.columns._pd_positions(by.name)
     except (KeyError, TypeError):
         return []
-    if isinstance(p, list) or origin() is not obj._pd_cols[p]:
+    if isinstance(p, list):
+        return []
+    col = obj._pd_cols[p]
+    if origin[0]() is not col or origin[1]() is not by._pd_col:
+        return []
+    # (a view no longer: the key or the column set since, pandas' copy on write)
+    if col.dtype != by._pd_col.dtype or not _same_values(col.tolist(), by._pd_col.tolist()):
         return []
     return [p]
+
+
+def _same_values(a, b):
+    return len(a) == len(b) and all(x is y or x == y or (is_missing(x) and is_missing(y)) for x, y in zip(a, b))
 
 
 def _label_in_frame(obj, label):
