@@ -72,3 +72,9 @@ is.nan(c(NaN + NA_integer_, c(NaN, NaN) + NA_integer_, NaN + c(NA_integer_, NA_i
 x <- c(NaN, NaN); y <- c(NA_real_, NA_real_); is.nan(c(x - y, y - x, x / y, y / x, x^y, y^x, x %% y, x %/% y, y %/% x))
 #-- na-nan-logical
 is.nan(c(NaN + c(NA, NA), c(NA, NA) + NaN, NaN * c(NA, NA), c(NaN, NaN, NaN, NaN) * c(NA, NA)))
+#-- cx-pow-exp-overflow
+complex(real = 8.98846567431158e+307, imaginary = -2.599297264125198)^complex(real = 1.258997174911201, imaginary = 1e-154)
+#-- cx-pow-libm-17-digits
+options(digits = 17); complex(real = 1.9870187910273671, imaginary = 0.06407302392699935)^complex(real = -0.10481695784255862, imaginary = 0.8847815506160259)
+#-- cx-pow-libm-default-digits
+complex(real = 1.9870187910273671, imaginary = 0.06407302392699935)^complex(real = -0.10481695784255862, imaginary = 0.8847815506160259)

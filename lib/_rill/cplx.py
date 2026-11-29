@@ -171,13 +171,27 @@ def _cexp(x, y):
         return (math.nan, y) if y == 0 else (math.nan, math.nan)
     if math.isinf(y) or y != y:
         return math.nan, math.nan
+    if y == 0:
+        try:
+            return math.exp(x), y
+        except OverflowError:
+            return math.inf, y
     try:
         m = math.exp(x)
     except OverflowError:
-        m = math.inf
-    if y == 0:
-        return m, y
+        # (e^x past the doubles: each part as e^(x + log|cos y|), which can still be finite)
+        return _scaled(x, math.cos(y)), _scaled(x, math.sin(y))
     return m * math.cos(y), m * math.sin(y)
+
+
+def _scaled(x, f):
+    """e^x f where e^x alone overflows."""
+    if f == 0:
+        return f
+    try:
+        return math.copysign(math.exp(x + math.log(abs(f))), f)
+    except OverflowError:
+        return math.copysign(math.inf, f)
 
 
 def _part(imag):

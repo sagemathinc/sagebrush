@@ -215,6 +215,24 @@
    "status": 0,
    "stderr": "",
    "stdout": " [1] FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE FALSE\n"
+  },
+  {
+   "id": "cx-pow-exp-overflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf+3.660338e+236i\n"
+  },
+  {
+   "id": "cx-pow-libm-17-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.74402830068073755+0.51406117184801448i\n"
+  },
+  {
+   "id": "cx-pow-libm-default-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.7440283+0.5140612i\n"
   }
  ],
  "file": "rill-tests/arith/test_4.R",
