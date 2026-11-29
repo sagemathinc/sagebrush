@@ -115,3 +115,9 @@ TypeError Coordinates [1.00000000000000, 0.000000000000000, 0.000000000000000] d
 TypeError Coordinates [0.500000000000000, 1.00000000000000, 0.000000000000000] do not define a point on Elliptic Curve defined by y^2 = x^3 - 1.00000000000000*x over Real Field with 53 bits of precision
 Rational Field True True Elliptic Curve defined by y^2 = x^3 - x over Rational Field Real Field with 53 bits of precision
 Elliptic Curve defined by y^2 = x^3 + 1.79769313486232e308 over Real Field with 53 bits of precision
+Elliptic Curve defined by y^2 = x^3 - x over Rational Field Rational Field
+5.2441151085842396209296791797822388273655099028632463256336 Real Field with 4065 bits of precision
+8.55668129000634e-34
+0
+TypeError unsupported operand type(s) for &: 'sage.rings.finite_rings.element_givaro.FiniteField_givaroElement' and 'int'
+TypeError unsupported operand type(s) for &: 'sage.rings.finite_rings.element_givaro.FiniteField_givaroElement' and 'int'

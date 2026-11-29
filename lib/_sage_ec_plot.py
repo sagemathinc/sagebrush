@@ -172,14 +172,34 @@ def _division_roots(E):
         X = [_sage_ec._real_root_fixed((c0, c1, c2, c3))]
     else:
         return None
+    import math
     one = 1 << _sage_ec._K
     g = lambda t: ((c0 * t + c1 * one) * t + c2 * one * one) * t + c3 * one ** 3
     out = []
     for t in X:
-        if t.bit_length() < 64 and g(t) != 0:
+        gt = g(t)
+        if t.bit_length() < 64 and gt != 0:
             return None
         try:
-            out.append(t / one)
+            d = t / one
         except OverflowError:
             return None
+        if gt != 0:
+            # the root is strictly between t and t + 1 (in units 2^-K): where
+            # a midpoint between doubles falls there, the polynomial's sign
+            # at it says on which side the root is (rounding t itself would
+            # take a root just above a midpoint down)
+            lo, hi = Fraction(t, one), Fraction(t + 1, one)
+            for e in (math.nextafter(d, -math.inf), math.nextafter(d, math.inf)):
+                m = (Fraction(d) + Fraction(e)) / 2
+                if lo <= m < hi:
+                    gm = ((c0 * m + c1) * m + c2) * m + c3
+                    if gm == 0:
+                        d = d if math.frexp(d)[0] * 2 ** 53 % 2 == 0 else e
+                    else:
+                        # (m below the root when g(m) has g(t)'s sign)
+                        below = (gm > 0) == (gt > 0)
+                        d = max(d, e) if below else min(d, e)
+                    break
+        out.append(d)
     return out

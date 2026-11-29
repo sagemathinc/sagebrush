@@ -7212,10 +7212,20 @@
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
  },
- "lib/_sage_ec.py :: real_period_rounded :: top = 1 << 24 # (the engine's ball precision, PREC_MAX) #0": {
-  "class": "none",
+ "lib/_sage_ec.py :: real_period_rounded :: past them the period is refused (NotImplementedError), never a rounded #0": {
+  "class": "coverage",
   "owner": "elliptic curves/modular arithmetic",
-  "reason": "the engine's ball precision ceiling (its PREC_MAX, registered there): the period's doubling stops where the engine's precision does"
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
+ },
+ "lib/_sage_ec.py :: real_period_rounded :: raise NotImplementedError(\"the real period at %d bits is not available in Sagebrush yet (the engine's balls take at most %d)\" % (prec, top)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
+ },
+ "lib/_sage_ec.py :: real_period_rounded :: raise NotImplementedError(\"the real period of %s is not decided within the engine's %d bits (%s); this is not available in Sagebrush yet\" % (list(a), top, why)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
  },
  "lib/_sage_ec.py :: saturated_generators :: def saturated_generators(a, pts, bad, aps, torsion=(), max_prime=None, odd_only=False): #0": {
   "class": "3",
@@ -7441,6 +7451,16 @@
   "class": "coverage",
   "owner": "elliptic curves/modular arithmetic",
   "reason": "a curve over RR with non-integral coefficients to QQ: Sagebrush's curves over QQ are integral models (Sage has them)"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurve_real_field.lift_x :: NotImplementedError: elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurve_real_field.lift_x :: raise NotImplementedError(\"elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
  },
  "lib/_sage_ec_rr.py :: _multiplier :: raise TypeError(\"unsupported operand type(s) for &: '%s' and 'int'\" % name) #0": {
   "class": "none",
@@ -8638,6 +8658,11 @@
   "class": "coverage",
   "owner": "elliptic curves/modular arithmetic",
   "reason": "coefficients in RDF, CC or RealField(p) for p other than 53: curves over those fields are not available yet (Sage has them)"
+ },
+ "lib/_sage_modular.py :: EllipticCurve :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (P,)) #1": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
  },
  "lib/_sage_modular.py :: EllipticCurvePoint._same_curve :: raise TypeError(\"unsupported operand parent(s) for %s: 'Abelian group of points on %r' and 'Abelian group of points on %r'\" % (op, self._E, other._E)) #0": {
   "class": "none",

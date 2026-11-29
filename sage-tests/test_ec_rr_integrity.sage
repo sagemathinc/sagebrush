@@ -98,3 +98,16 @@ for c in [[0, 0, 0], [0, RR("NaN"), 0], [0, 2, 0], [RR("NaN"), 0, 1], [1, 0, 2],
 Q = EllipticCurve([-1, 0])
 print(Q.base_ring(), R.base_extend(RR) is R, R.change_ring(RR) is R, R.change_ring(QQ), R.base_ring())
 print(EllipticCurve([0, 2**1024]).base_extend(RR))
+
+# an explicit QQ keeps the curve over QQ; precision near the engine's
+# interface; roots 2^-111 apart; a plot root just past a binary64 midpoint;
+# a multiplier in GF(4)
+print(EllipticCurve(QQ, [RR(-1), 0]), EllipticCurve(QQ, [RR(-1), 0]).base_ring())
+w = EllipticCurve([-1, 0]).period_lattice().omega(4065)
+print(str(w)[:60], w.parent())
+print(EllipticCurve([0, -2**225, 0, 0, 1]).period_lattice().omega())
+M = 2**100 + 2**47
+print(len(EllipticCurve([0, -(M**3 + 1)]).plot(2**100, 2**100 + 2**48, randomize=False, plot_points=3, adaptive_recursion=0)))
+P = EllipticCurve(RR, [-1, 0]).lift_x(RR('1.1'))
+show(lambda: GF(4, 'a')(1) * P)
+show(lambda: P * GF(4, 'a').gen())
