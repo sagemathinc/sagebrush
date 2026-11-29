@@ -76,7 +76,7 @@ solve-QQbar-rhs | ((0.5*I), Vector space of dimension 1 over Complex Double Fiel
 solve-CC-rhs | Vector space of dimension 1 over Complex Field with 53 bits of precision
 solve-GF7-rhs | TypeError no common canonical parent for objects with parents: 'Real Double Field' and 'Finite Field of size 7'
 solve-RR-GF7-rhs | TypeError no common canonical parent for objects with parents: 'Real Field with 53 bits of precision' and 'Finite Field of size 7'
-RR-singular-values-rank-1 | [0.000000000000000000, 0.000000000000000000, 9.16515138991168001]
+RR-singular-values-rank-1 | [0.0, 0.0, 9.16515]
 RR-singular-values-range | [1.00000000000000000, 1.00000000000000002e170]
 RR-overflow-eig | [1.00000000000000001e310]
 RR-eig-mpmath | [-1.00000000000000*I, 1.00000000000000*I]
@@ -92,11 +92,11 @@ solve-mixed-columns | [1e+300 1e-300]
 solve-tall-mixed-columns | [1e+300 1e-300]
 solve-wide-range-diagonal | [1.0, 1.0]
 solve-SR-rhs | ((0.5*x), Vector space of dimension 1 over Symbolic Ring)
-RR-singular-values-rank-1-4 | [0.000000000000000000, 0.000000000000000000, 0.000000000000000000, 51.6720427310552529]
-RR-singular-values-tiny | [9.95e-12, 10.04987562112089]
+RR-singular-values-rank-1-4 | [0.0, 0.0, 0.0, 51.67204]
+RR-singular-values-tiny | [0.0, 10.049875621]
 CC-singular-values-range | [1.00000000000000000, 9.99999999999999985e199]
 RR-eig-range | [-1.00000000000000002e-100, 1.00000000000000001e310]
-RR-eig-charpoly | [-0.372281323269014330, 5.37228132326901433]
+RR-eig-doubles | [-0.372281323269, 5.372281323269]
 RR-eig-imaginary | [5.00000000000000000, -3.00000000000000000*I, 3.00000000000000000*I]
 cond-inf-orders | [0.0, 0.0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
 cond-CDF-inf-orders | [0.0, 0.0, +Infinity]

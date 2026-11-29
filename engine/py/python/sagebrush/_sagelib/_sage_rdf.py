@@ -1486,22 +1486,90 @@ def _scaled_array(rows, R):
     return np.array([[complex(x * sc) if cx else float(x * sc) for x in r] for r in rows]), e
 
 
-# matrices up to this size have their eigenvalues and singular values over
-# RR, CC and RealField(p) from the characteristic polynomial, as Sage's
-# (O(n^4) operations in RealField(64): about a second at 16 rows); larger
-# ones LAPACK's in doubles
-_CHARPOLY_MAX = 16
+def _wide(rows):
+    """Whether the nonzero entries' sizes span more than 2^500: then LAPACK
+    in doubles, on the matrix scaled by a power of 2, would lose the small
+    ones to underflow (Sage's PARI works in the field's exponent range), and
+    the exact characteristic polynomial answers instead (_exact_spectrum)."""
+    R64 = _sa().RealField(64)
+    sizes = [R64(abs(x)) for r in rows for x in r if x]
+    sizes = [t for t in sizes if t == t and t != t * 2]
+    return bool(sizes) and min(sizes) < max(sizes) * R64(2) ** -500
 
 
-def _charpoly64(rows, cx):
-    """The characteristic polynomial of the square matrix rows, computed in
-    RealField(64) (ComplexField(64) when cx) as PARI computes it for Sage
-    (the entries converted exactly): Berkowitz's division-free algorithm,
-    so integral entries give exact coefficients and exact zeros.  Highest
-    degree first."""
-    F = _sa().ComplexField(64) if cx else _sa().RealField(64)
-    A = [[F(x) for x in r] for r in rows]
-    one, zero = F.one(), F.zero()
+class _G(object):
+    """An exact Gaussian rational re + im*i (Fractions), for the
+    characteristic polynomial of a complex matrix."""
+    __slots__ = ("re", "im")
+
+    def __init__(self, re, im=0):
+        from fractions import Fraction
+        self.re, self.im = Fraction(re), Fraction(im)
+
+    def __add__(self, o):
+        o = o if isinstance(o, _G) else _G(o)
+        return _G(self.re + o.re, self.im + o.im)
+
+    __radd__ = __add__
+
+    def __neg__(self):
+        return _G(-self.re, -self.im)
+
+    def __sub__(self, o):
+        return self + -(o if isinstance(o, _G) else _G(o))
+
+    def __mul__(self, o):
+        o = o if isinstance(o, _G) else _G(o)
+        return _G(self.re * o.re - self.im * o.im, self.re * o.im + self.im * o.re)
+
+    __rmul__ = __mul__
+
+    def __truediv__(self, o):
+        o = o if isinstance(o, _G) else _G(o)
+        d = o.re * o.re + o.im * o.im
+        return _G((self.re * o.re + self.im * o.im) / d, (self.im * o.re - self.re * o.im) / d)
+
+    def __bool__(self):
+        return bool(self.re) or bool(self.im)
+
+
+def _exact(x, cx):
+    """The field element x exactly: a Fraction, or a _G over a complex field."""
+    from fractions import Fraction
+
+    def q(t):
+        r = t.exact_rational()
+        return Fraction(int(r.numerator()), int(r.denominator()))
+    return _G(q(x.real()), q(x.imag())) if cx else q(x)
+
+
+def _bits(rows, cx):
+    """The largest numerator or denominator size, in bits, of rows' exact entries."""
+    b = 1
+    for r in rows:
+        for t in r:
+            for f in ((t.re, t.im) if cx else (t,)):
+                b = max(b, f.numerator.bit_length(), f.denominator.bit_length())
+    return b
+
+
+def _spectrum_admit(n, bits, what):
+    """The work of the exact route for n rows of entries of `bits` bits: n^4
+    operations on numbers of about n bits/64 words (Berkowitz's
+    characteristic polynomial), measured at 6 to 14 us each in the CLI,
+    charged against the limit matrix.charpoly_work (unlimited by default)."""
+    import _limits
+    limit = _limits.finalize()["matrix.charpoly_work"]
+    work = n ** 4 * (1 + n * bits // 64)
+    if work > limit:
+        raise NotImplementedError("%s is beyond the limit matrix.charpoly_work (estimated work %d > %d)" % (what, work, limit))
+
+
+def _charpoly_exact(A):
+    """The characteristic polynomial of the square matrix A of exact entries
+    by Berkowitz's division-free algorithm, constant term first."""
+    zero = A[0][0] * 0 if A else 0
+    one = zero + 1
     vect = [one]
     for r in range(len(A)):
         Q = [one, -A[r][r]]
@@ -1510,7 +1578,52 @@ def _charpoly64(rows, cx):
             Q.append(-sum((A[r][i] * v[i] for i in range(r)), zero))
             v = [sum((A[i][j] * v[j] for j in range(r)), zero) for i in range(r)]
         vect = [sum((Q[t - j] * vect[j] for j in range(min(t, r) + 1)), zero) for t in range(r + 2)]
-    return vect
+    return vect[::-1]
+
+
+def _pdiv(a, b):
+    """(quotient, remainder) of exact polynomials, constant term first."""
+    a = list(a)
+    q = [a[0] * 0] * max(len(a) - len(b) + 1, 1)
+    while len(a) >= len(b) and any(a):
+        c = a[-1] / b[-1]
+        k = len(a) - len(b)
+        q[k] = c
+        for i, t in enumerate(b):
+            a[k + i] = a[k + i] - c * t
+        a.pop()
+        while a and not a[-1]:
+            a.pop()
+    return q, a
+
+
+def _pgcd(a, b):
+    while b and any(b):
+        a, b = b, _pdiv(a, b)[1]
+    return [t / a[-1] for t in a]
+
+
+def _squarefree(p):
+    """Yun's squarefree decomposition of the exact polynomial p (constant
+    term first): [(factor, multiplicity)]."""
+    def der(f):
+        return [t * i for i, t in enumerate(f)][1:]
+    out = []
+    d = der(p)
+    g = _pgcd(p, d)
+    b, c = _pdiv(p, g)[0], _pdiv(d, g)[0]
+    i = 1
+    while len(b) > 1:
+        e = [x - y for x, y in zip(c + [b[0] * 0] * len(b), der(b) + [b[0] * 0] * len(c))]
+        while e and not e[-1]:
+            e.pop()
+        a = _pgcd(b, e) if e else [t / b[-1] for t in b]
+        b = _pdiv(b, a)[0]
+        c = _pdiv(e, a)[0] if e else []
+        if len(a) > 1:
+            out.append((a, i))
+        i += 1
+    return out
 
 
 def _laguerre(c, x, C):
@@ -1538,25 +1651,18 @@ def _laguerre(c, x, C):
     return x
 
 
-def _poly_roots(c, real):
-    """The roots of the polynomial c (highest degree first): the exact zero
-    ones from its trailing zero coefficients, the others by Laguerre's
-    iteration from 0 with deflation, smallest first, in 128 bits; for a real
-    polynomial, a root with a negligible imaginary part is real and complex
-    ones come in conjugate pairs."""
-    C = _sa().ComplexField(128)
-    c = [C(t) for t in c]
-    zeros = 0
-    while len(c) > 1 and not c[-1]:
-        c.pop()
-        zeros += 1
-    roots = [C.zero()] * zeros
-    tiny = _sa().RealField(128)(2) ** -50
+def _poly_roots(c, real, C):
+    """The roots of the squarefree polynomial c (highest degree first, over
+    C) by Laguerre's iteration from 0 with deflation, smallest first; for a
+    real polynomial, a root whose imaginary (or real) part is below C's
+    precision is real (imaginary), and complex ones come in conjugate pairs."""
+    roots = []
+    tiny = _sa().RealField(C.prec())(2) ** (40 - C.prec())
     while len(c) > 1:
         z = _laguerre(c, C.zero(), C)
         if real and abs(z.imag()) <= tiny * abs(z):
             z = C(z.real())
-        if real and abs(z.real()) <= tiny * abs(z):
+        if abs(z.real()) <= tiny * abs(z):
             z = C(0, z.imag())
         if real and z.imag():
             # (the pair: deflated by x^2 - 2 Re(z) x + |z|^2)
@@ -1576,6 +1682,26 @@ def _poly_roots(c, real):
     return roots
 
 
+def _exact_spectrum(rows, cx, what):
+    """The eigenvalues of the square matrix rows (over RR, CC or
+    RealField(p)), from its characteristic polynomial computed exactly from
+    the entries' exact values, its squarefree factors' roots by Laguerre's
+    iteration at the precision their coefficients' range needs plus 128
+    bits: exact zero and repeated roots, and roots of every size in the
+    field's exponent range.  Within the limit matrix.charpoly_work."""
+    A = [[_exact(x, cx) for x in r] for r in rows]
+    _spectrum_admit(len(A), _bits(A, cx), what)
+    roots = []
+    for f, m in _squarefree(_charpoly_exact(A)):
+        sizes = [abs(t.re) + abs(t.im) if cx else abs(t) for t in f if t]
+        span = max(abs(t.numerator.bit_length() - t.denominator.bit_length()) for t in sizes) if sizes else 0
+        C = _sa().ComplexField(int(128 + 2 * span))
+        Q = _sa().QQ
+        c = [C(Q(t.re), Q(t.im)) if cx else C(Q(t)) for t in f[::-1]]
+        roots += [z for z in _poly_roots(c, not cx, C) for _ in range(m)]
+    return roots
+
+
 def _sorted_spectrum(w):
     """Real ones first and ascending, then the complex ones by the size of
     their imaginary part, then their real part, each pair's negative one
@@ -1591,23 +1717,25 @@ def _generic_eigenvalues(M, extend=True, algorithm=None):
     64 bits (in ComplexField(64) whatever extend says), the real ones first
     and ascending, then the complex ones by the size of their imaginary
     part, then their real part, each pair's negative one first; with
-    "flint" or "mpmath" in ComplexField of the field's precision.  The
-    characteristic polynomial as PARI's (_charpoly64) up to _CHARPOLY_MAX
-    rows, else LAPACK's eigenvalues in doubles of the matrix scaled by a
-    power of 2."""
+    "flint" or "mpmath" in ComplexField of the field's precision.
+    LAPACK's eigenvalues in doubles, of the matrix scaled by a power of 2;
+    when its entries span more than that keeps (_wide), or over a complex
+    field, from the exact characteristic polynomial (_exact_spectrum),
+    within the limit matrix.charpoly_work."""
     if algorithm in ("sage", "pari"):
         # ('pari': PARI's mateigen gives exact eigenvalues, in ZZ or a number field, where it finds them)
         raise NotImplementedError("eigenvalues with algorithm=%r over %r are not available in sagebrush yet" % (algorithm, M._base))
     if algorithm not in (None, "pari_charpoly", "flint", "mpmath"):
         raise ValueError("algorithm value not recognized")
     cx = _is_complex_base(M._base)
-    if algorithm is None or algorithm == "pari_charpoly":
-        C = _sa().ComplexField(64)
-        n = M.nrows()
-        if n <= _CHARPOLY_MAX and M.is_square():
-            w = _poly_roots(_charpoly64(M._rows, cx), not cx)
-            real, cplx = _sorted_spectrum(w)
-            return [C(x) for x in real] + [C(z) for z in cplx]
+    C = _sa().ComplexField(64 if algorithm in (None, "pari_charpoly") else int(M._base.precision()))
+    if M.is_square() and M.nrows() == 0:
+        return []
+    if M.is_square() and (cx or _wide(M._rows)):
+        # (and over CC and ComplexField(p): LAPACK's complex eigenvalues aren't in sagebrush's numpy)
+        what = "the eigenvalues of a %d x %d matrix %s" % (M.nrows(), M.nrows(), "over %r" % (M._base,) if cx else "whose entries span more than the doubles' range")
+        real, cplx = _sorted_spectrum(_exact_spectrum(M._rows, cx, what))
+        return [C(x) for x in real] + [C(z) for z in cplx]
     np = _np()
     a, e = _scaled_array(M._rows, M._base)
     w = [complex(x) for x in _eig(np, a)[0].tolist()]
@@ -1616,7 +1744,6 @@ def _generic_eigenvalues(M, extend=True, algorithm=None):
         for i in range(len(w) - 1):
             if w[i].imag > 0 and w[i + 1] == w[i].conjugate():
                 w[i], w[i + 1] = w[i + 1], w[i]
-        C = _sa().ComplexField(int(M._base.precision()))
         return [C(z.real, z.imag) * C(2) ** e for z in w]
     s = C(2) ** e
     real, cplx = _sorted_spectrum([C(z.real, z.imag) for z in w])
@@ -1717,10 +1844,12 @@ def _generic_singular_values(M):
     """Over RR, CC and RealField(p), as Sage's generic matrices: the square
     roots of the eigenvalues of A*A^H (PARI's roots of its characteristic
     polynomial, at 64 bits: ascending, one for each row, the negative ones
-    0), in RealField(64).  A*A^H is computed in the field; its
-    characteristic polynomial as PARI's (_charpoly64) up to _CHARPOLY_MAX
-    rows, else its eigenvalues are LAPACK's in doubles, of A*A^H scaled by a
-    power of 2."""
+    0), in RealField(64).  A*A^H is computed in the field; its eigenvalues
+    are LAPACK's in doubles, of A*A^H scaled by a power of 2, or, when its
+    entries span more than that keeps (_wide), from its exact
+    characteristic polynomial (_exact_spectrum), within the limit
+    matrix.charpoly_work.  (PARI's exact zero roots for integral entries
+    are tiny values here, within rounding of the largest.)"""
     import _sage_ffmat
     R = M._base
     rows = M._rows
@@ -1747,8 +1876,9 @@ def _generic_singular_values(M):
     if not H:
         return []
     R64 = _sa().RealField(64)
-    if len(H) <= _CHARPOLY_MAX:
-        w = [R64(z.real()) for z in _poly_roots(_charpoly64(H, cx), False)]
+    if _wide(H):
+        what = "the singular values of a matrix with %d rows whose entries span more than the doubles' range" % len(H)
+        w = [R64(z.real()) for z in _exact_spectrum(H, cx, what)]
     else:
         a, e = _scaled_array(H, R)
         s = R64(2) ** e
