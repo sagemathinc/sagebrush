@@ -225,3 +225,47 @@ for s in ['np.add.reduceat([1], [0])', 'np.add.reduceat(a, [0,4,1,5])', 'np.mult
           'np.logical_and.reduceat(np.array([1,2,0]),[0,1])', 'np.equal.reduce([0,1,0])', 'np.less.reduce([1,2])',
           'np.equal.reduce([True,False,True])']:
     show(s, lambda: eval(s))
+
+print("== review follow-ups")
+show("where uint64 2**53", lambda: np.where([False], np.array([1], "uint64"), 2 ** 53))
+show("where uint64 -1", lambda: np.where([False], np.array([1], "uint64"), -1))
+show("where uint64 2**64", lambda: np.where([False], np.array([1], "uint64"), 2 ** 64))
+for s in ['np.absolute(np.complex64(3+4j), signature=(None, np.float32))', 'np.absolute(np.complex64(3+4j), signature=(None, np.float64))',
+          'np.absolute(np.complex128(3+4j), signature=(None, np.float32))', 'np.absolute(np.complex128(3+4j), signature=(None, np.float64))',
+          'np.absolute(np.complex128(3+4j), signature="d->d")', 'np.absolute(np.complex128(3+4j), signature="D->d")',
+          'np.absolute(np.complex128(3+4j), dtype="float64")', 'np.absolute(np.float32(-3), signature=(None, "float32"))',
+          'np.absolute(np.int8(-3), signature=(None, np.int16))',
+          'np.square(np.array([True]), casting="no")', 'np.square(np.array([True]), casting="equiv")',
+          'np.square(np.array([True]), casting="safe")', 'np.floor_divide(True, True, casting="no")',
+          'np.remainder(np.array([True]), True, casting="equiv")', 'np.left_shift(True, True, casting="safe")',
+          'np.less(np.int8(1), np.int16(2), dtype=bool, casting="no")', 'np.less(np.int8(1), np.int8(2), dtype=bool, casting="no")',
+          'np.less(np.int8(1), np.int16(2), dtype=bool, casting="safe")', 'np.equal(np.int8(1), 2.5, dtype=bool, casting="equiv")',
+          'np.gcd(np.array([12], "int8"), 128)', 'np.gcd(np.array([12], "int8"), 127)', 'np.lcm(np.int8(120), np.int8(11))',
+          'np.lcm(np.array([120], "int8"), np.int8(11))', 'np.lcm(np.uint8(200), np.uint8(3))', 'np.lcm(np.int16(300), 200)',
+          'np.add.reduceat(np.array([1e8, 1, -1e8], "float32"), [0], out=np.zeros(1, "float64"))',
+          'np.add.reduceat([1, 2, 3], np.array([0.5, 1.5]))', 'np.add.reduceat([1, 2, 3], np.array([0, 1], dtype="uint64"))',
+          'np.add.reduceat([1, 2, 3], np.array([True, False]))', 'np.add.reduceat([1, 2, 3], [0.5])',
+          'np.add.reduceat(np.array([], "int8"), [], dtype="float32")', 'np.add.reduceat(np.array([], "int8"), [])',
+          'np.maximum.reduceat(np.array([], "int8"), [])', 'np.add.reduceat(np.array([1, 2], "int8"), [])',
+          'np.add.reduceat(np.array([100, 100], "int8"), [0], out=np.zeros(1, "int16"))',
+          'np.add.reduceat(np.array([100, 100], "int8"), [0], out=(np.zeros(1, "int16"),))',
+          'np.add(np.array(1), 1).flags.writeable', 'np.int8(1).flags.writeable', 'np.int8(1).T', 'np.float64(1.5).T',
+          'np.int8(1).copy()', 'np.int8(1).squeeze()', 'np.int8(1).reshape(())', 'np.int8(1).transpose()', 'np.int8(1).conj()',
+          'np.int8(1).view()', 'np.int8(1).nonzero()', 'np.int8(1).ravel()', 'np.int8(1).min()', 'np.float64(1.26).round(1)']:
+    show(s, lambda: eval(s))
+o = np.array([8, 9])
+show("clip where out tuple", lambda: np.clip([1, 5], 0, 2, where=[True, False], out=(o,)), o)
+o = np.array([8, 9])
+show("clip out tuple of two", lambda: np.clip([1, 5], 0, 2, out=(o, o)), o)
+with np.errstate(all="raise"):
+    a = np.array([1.])
+    show("divide into its operand", lambda: np.divide(a, 0, out=a), a)
+    a = np.array([1., 4.])
+    show("sqrt into its operand", lambda: np.sqrt(np.negative(a, out=a), out=a), a)
+    show("where broadcasts", lambda: np.divide(np.array([1.]), 1, where=[True, True]))
+    show("where broadcasts, zero masked", lambda: np.divide(np.array([1.]), np.array([[0.], [1.]]), where=[[False], [True]]).shape)
+    for s in ['np.int64(2**62) + np.int64(2**62)', 'np.int64(2**62) * np.int64(4)', 'np.uint64(2**63) + np.uint64(2**63)',
+              'np.uint64(1) - np.uint64(2)', 'np.int8(127) + 1', 'np.int8(-128) - np.int8(1)', 'np.int16(200) * np.int16(200)',
+              'np.uint8(3) - np.uint8(4)', 'np.int32(2**30) + np.int32(2**30)', 'np.int64(2**52) + np.int64(2**52)',
+              'np.int8(100) + np.int16(100)', 'np.int8(1) + True']:
+        show(s, lambda: eval(s))

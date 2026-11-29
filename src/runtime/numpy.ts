@@ -698,6 +698,20 @@ function warnInvalidCast(): void {
   if (invalidMode === "raise") raise(T.FloatingPointError, msg);
   Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 2]);
 }
+// (a NumPy integer scalar's add, subtract or multiply, checked exactly before computing under over="raise": NumPy's
+// "overflow encountered in scalar add", which a result past 2**53 (refused) or wrapped would hide)
+function fpScalarOverflow(op: string, x: any, y: any): void {
+  if (fpMode.over !== "raise" || (op !== "add" && op !== "subtract" && op !== "multiply")) return;
+  const wa = pyScalar(x), wb = pyScalar(y);
+  if (!wa || !wb || wa.kind === "f" || wa.kind === "c" || wb.kind === "f" || wb.kind === "c" || (!wa.dt && !wb.dt)) return;
+  const ct = resultType({ arr: { dt: wa.dt ?? scalarDtype(wa) } as NDArray, weak: wa.dt ? null : wa }, { arr: { dt: wb.dt ?? scalarDtype(wb) } as NDArray, weak: wb.dt ? null : wb });
+  if (!ct.isInt) return;
+  const ea = wa.big ?? BigInt(wa.v), eb = wb.big ?? BigInt(wb.v);
+  const e = op === "add" ? ea + eb : op === "subtract" ? ea - eb : ea * eb;
+  const rg = RANGE[ct.name];
+  const [lo, hi] = rg ? [BigInt(rg[0]), BigInt(rg[1])] : ct === D.int64 ? [I64MIN, I64MAX] : [0n, U64MAX];
+  if (e < lo || e > hi) raise(T.FloatingPointError, `overflow encountered in scalar ${op}`);
+}
 // (np.errstate's 'divide', 'over' and 'invalid' modes for the ufuncs, which lib/numpy's seterr keeps here: under
 // "raise" a ufunc's floating-point error is NumPy's FloatingPointError, its operands' and result's lanes checked after
 // the loop, as NumPy reads the FPU's flags; "warn" and "ignore" check nothing (NumPy's RuntimeWarning not issued yet))
@@ -717,10 +731,11 @@ function fpValues(a: NDArray, shape: number[], dt: DType = D.float64): ArrayLike
 // whose mode is "raise" raised; a lane mask leaves out is not checked. A complex loop is not checked.
 function fpCheck(op: string, ins: NDArray[], res: NDArray, mask: NDArray | null): void {
   if (res.dt.cplx || ins.some((a) => a.dt.cplx) || res.size === 0) return;
-  const n = res.size, shape = res.shape, isFloat = res.dt.kind === "f";
+  // (a where= mask may broadcast the result further, the lanes NumPy's loop computes)
+  const shape = mask ? broadcastShapes(res.shape, mask.shape) : res.shape;
+  const n = prod(shape), isFloat = res.dt.kind === "f";
   const intDiv = res.dt.isInt && (op === "floor_divide" || op === "remainder" || op === "reciprocal");
-  const intScalar = fpScalar && res.dt.isInt && (op === "add" || op === "subtract" || op === "multiply");
-  if (!isFloat && !intDiv && !intScalar) return;
+  if (!isFloat && !intDiv) return;
   const rv = fpValues(res, shape), xs = ins.map((a) => fpValues(a, shape));
   const mv = mask ? fpValues(mask, shape, D.bool) : null;
   const x0 = xs[0], x1 = xs.length > 1 ? xs[1] : null;
@@ -738,19 +753,12 @@ function fpCheck(op: string, ins: NDArray[], res: NDArray, mask: NDArray | null)
       }
     }
   } else {
-    const dt = res.dt, rg = RANGE[dt.name] ?? (dt === D.int64 ? [-9223372036854775808, 9223372036854775807] : [0, 18446744073709551615]);
+    const dt = res.dt, lo = RANGE[dt.name]?.[0] ?? (dt === D.int64 ? -9223372036854775808 : 0);
     for (let k = 0; k < n; k++) {
       if (mv && !mv[k]) continue;
       const x = x0[k], y = x1 ? x1[k] : 0;
-      if (intDiv) {
-        if ((x1 ? y : x) === 0) divide = true;
-        else if (op === "floor_divide" && y === -1 && x === rg[0] && dt.kind === "i") over = true;
-      } else {
-        // (exact in a double for the narrow types; for 64-bit ones only a result far outside the range is sure)
-        const e = op === "add" ? x + y : op === "subtract" ? x - y : x * y;
-        const wide = dt.itemsize === 8;
-        if (wide ? e < rg[0] * 1.0000001 || e > rg[1] * 1.0000001 : e < rg[0] || e > rg[1]) over = true;
-      }
+      if ((x1 ? y : x) === 0) divide = true;
+      else if (op === "floor_divide" && y === -1 && x === lo && dt.kind === "i") over = true;
     }
   }
   const label = (fpScalar ? "scalar " : "") + (op === "true_divide" ? "divide" : op);
@@ -5708,6 +5716,7 @@ newBuiltinModule("_numpy", (m) => {
       const old = fpScalar;
       fpScalar = true;
       try {
+        fpScalarOverflow(op, x, y);
         const r = binary(op, x, y);
         return pyScalarOf(r.dt, r.data, 0);
       } finally {
