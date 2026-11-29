@@ -42,8 +42,6 @@ impl Lu {
         let m = self.a.m;
         let batch = batch_len(&m);
         let d = &self.a.d;
-        // (no Stop poll here, as before: the counts only)
-        let mut poll = Poll::new();
         // the two triangular solves' products, their dot products'
         // reductions (one per chunk), and an inverse and a product per row
         poll.count(Family::MulSchool, (n * n.saturating_sub(1)) as u64);
