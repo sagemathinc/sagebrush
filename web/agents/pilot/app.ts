@@ -76,11 +76,16 @@ function teamCard(t: import("./stub").Team) {
     ${files.map((f) => `<div class="msgrow"><span class="muted">${clock(f.t)}</span> <code>${esc(f.path)}</code> by <b>${esc(f.by)}</b> <span class="muted">(${f.lines} lines)</span></div>`).join("")}
   </div>`;
 }
+function records() {
+  return B.records.filter((r) => r.state === "open").map((r) => `<div class="appr ${r.kind}"><b>${r.kind === "job-died" ? "⚠ Job died" : "⛔ Blocked by policy"}</b>: ${esc(r.title)}<div class="muted">${esc(r.detail)}</div>
+    <div class="row">${r.kind === "job-died" ? `<button class="small primary" data-rec="${r.id}:restart">Restart job (signed)</button>` : `<button class="small" id="policy-btn">See the team policy</button>`}<button class="small" data-rec="${r.id}:dismiss">Dismiss</button>${r.agentId ? `<a href="#" data-open="${r.agentId}">open ${esc(B.agent(r.agentId)?.name ?? "agent")}</a>` : ""}</div></div>`).join("");
+}
 function approvals() {
   const open: { a: Agent; id: string; title: string; turn: string }[] = [];
   for (const a of B.agents) for (const e of a.thread.entries) if (e.kind === "turn" && !e.outcome) for (const k of Object.keys(e.attention)) { const x = e.attention[k]; if (x.state === "open") open.push({ a, id: x.id, title: x.title, turn: e.turn_id }); }
-  if (!open.length) return `<div class="muted">Nothing waiting for you.</div>`;
-  return open.map((o) => `<div class="appr"><b>${esc(o.a.name)}</b>: ${md(o.title)}<div class="row"><button class="small primary" data-answer="${o.a.id}:${o.id}:1">Allow</button><button class="small" data-answer="${o.a.id}:${o.id}:0">Deny</button><a href="#" data-open="${o.a.id}">open chat</a></div></div>`).join("");
+  const rec = records();
+  if (!open.length) return rec || `<div class="muted">Nothing waiting for you.</div>`;
+  return rec + open.map((o) => `<div class="appr"><b>${esc(o.a.name)}</b>: ${md(o.title)}<div class="row"><button class="small primary" data-answer="${o.a.id}:${o.id}:1">Allow</button><button class="small" data-answer="${o.a.id}:${o.id}:0">Deny</button><a href="#" data-open="${o.a.id}">open chat</a></div></div>`).join("");
 }
 function messages(limit = 6) {
   // (between agents only: what a person sends an agent is in that agent's chat)
@@ -90,7 +95,7 @@ function messages(limit = 6) {
 }
 function fleet() {
   const shown = B.agents.filter((a) => state.showArchived || a.status !== "archived");
-  const needs = B.agents.filter((a) => a.status === "needs-approval").length;
+  const needs = B.agents.filter((a) => a.status === "needs-approval").length + B.records.filter((r) => r.state === "open").length;
   return `<main class="fleet">
     <section class="col hosts"><div class="sechead"><h2>Hosts</h2><button class="small primary" id="pair">+ Pair a host</button></div>${B.hosts.map(hostCard).join("")}</section>
     <section class="col agents">
@@ -187,6 +192,11 @@ function newAgentDialog() {
     };
   });
 }
+function policyDialog() {
+  dialog("Team policy", `<p class="muted">The rules the host enforces for every agent of the team (design). A rule marked fixed can't be waived from the page.</p>
+    <table class="agents"><thead><tr><th>Scope</th><th>Rule</th><th>Effect</th></tr></thead><tbody>${B.policy.map((p) => `<tr><td>${p.scope}</td><td>${esc(p.rule)}${p.why ? `<div class="muted">${esc(p.why)}</div>` : ""}</td><td><span class="st ${p.effect === "deny" ? "blocked" : p.effect === "ask" ? "needs-approval" : "idle"}">${p.effect}${p.waivable === false ? " · fixed" : ""}</span></td></tr>`).join("")}</tbody></table>
+    <div class="row"><button id="pclose">Close</button></div>`, (box, close) => { $("#pclose", box).onclick = close; });
+}
 function auditDialog() {
   dialog("Audit trail", `<input id="af" placeholder="Filter (agent, host, action…)"><div class="audit" id="al"></div><div class="row"><button id="aclose">Close</button></div>`, (box, close) => {
     const fill = () => { const q = ($("#af", box) as HTMLInputElement).value.toLowerCase(); $("#al", box).innerHTML = `<table class="agents"><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>On</th><th>Detail</th></tr></thead><tbody>${B.audit.filter((x) => !q || JSON.stringify(x).toLowerCase().includes(q)).slice(0, 200).map((x) => `<tr><td>${clock(x.t)}</td><td>${esc(x.actor)}</td><td>${esc(x.action)}</td><td>${esc(x.target)}</td><td class="muted">${esc(x.detail ?? "")}</td></tr>`).join("")}</tbody></table>`; };
@@ -223,7 +233,7 @@ B.on(() => { if (pending) return; pending = true; requestAnimationFrame(() => { 
 
 // ---- events (delegated, so a re-render keeps them)
 document.addEventListener("click", (ev) => {
-  const t = ev.target as HTMLElement, el = t.closest("[data-view],[data-open],[data-act],[data-answer],[data-tab],[data-login],[data-raise],[data-scen],#pair,#new,#audit-btn,#scen,#close-pane") as HTMLElement | null;
+  const t = ev.target as HTMLElement, el = t.closest("[data-view],[data-open],[data-act],[data-answer],[data-tab],[data-login],[data-raise],[data-scen],[data-rec],#pair,#new,#audit-btn,#scen,#close-pane,#policy-btn") as HTMLElement | null;
   if (!el) { if (!t.closest(".menu")) { const m = document.getElementById("scenmenu"); if (m) m.hidden = true; } return; }
   if (el.closest("dialog") || el.closest(".chat-host")) return;
   ev.preventDefault();
@@ -241,6 +251,8 @@ document.addEventListener("click", (ev) => {
     if (k === "s") { B.scenario(name); if (name === "team") setTimeout(() => { const t = B.teams[0]; if (t) { state.selected = t.coordinator; state.tab = "chat"; render(); } }, 300); }
     $("#scenmenu").hidden = true;
   }
+  else if (d.rec) { const [id, action] = d.rec.split(":"); B.resolve(id, action as "restart" | "dismiss"); if (action === "restart") toast("Restarting dev-server (signed)…"); }
+  else if (el.id === "policy-btn") return policyDialog();
   else if (el.id === "pair") return pairDialog();
   else if (el.id === "new") return newAgentDialog();
   else if (el.id === "audit-btn") return auditDialog();
