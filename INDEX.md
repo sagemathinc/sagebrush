@@ -13,6 +13,7 @@ A map for finding code, kept short. Every path below exists (`scripts/test-index
   - `engine/nd/`: numerics: dense column-major kernels (the numpy and MATLAB side).
   - `engine/mp/`: multiprecision floats and elementary functions (mpmath's arithmetic).
   - `engine/skltree/`: decision trees for the scikit-learn subset (its own WebAssembly module, reached from Python through `lib/sagebrush/skltree.py`).
+  - `lib/sklearn/__init__.py`: the public scikit-learn package is not in Sagebrush yet (a capability gap); `import sklearn` raises ModuleNotFoundError naming `sagebrush.skltree`.
   - `engine/glibm/`: glibc's log and pow, ported bit for bit (shared by the wasm modules that need CPython's float bits).
   - `engine/ball/`: ball arithmetic for certified results.
   - Number theory:

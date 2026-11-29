@@ -202,3 +202,16 @@ test("addresses at or above 2 GiB: the module's signed i32 results are read unsi
   // (the signed offset itself is what threw before the fix)
   assert.throws(() => new Float32Array(buffer, SIGNED, 6), RangeError);
 });
+
+test("import sklearn: not in Sagebrush yet, a ModuleNotFoundError naming what there is (sagebrush.skltree)", () => {
+  run(`
+import sys
+msg = raises(ImportError, lambda: __import__("sklearn"))
+assert msg.startswith("No module named 'sklearn'") and "sagebrush.skltree" in msg, msg
+try:
+    from sklearn.tree import DecisionTreeClassifier
+except ModuleNotFoundError as e:
+    assert e.name == "sklearn", e.name
+assert "sklearn" not in sys.modules
+`);
+});
