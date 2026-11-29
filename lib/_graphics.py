@@ -1443,9 +1443,10 @@ def _np_round(v, d):
 
 
 def _mpl_format_data(value):
-    # (ScalarFormatter.format_data: the offset's text, a significand and its power of ten)
+    # (ScalarFormatter.format_data: the offset's text, a significand and its power of ten; the offset is a NumPy
+    # float there, so round is numpy's, rint(v 10**10) / 10**10, not Python's correctly rounded one)
     e = math.floor(math.log10(abs(value)))
-    s = round(value / 10 ** e, 10)
+    s = _np_round(value / 10 ** e, 10)
     sig = ("%d" if s % 1 == 0 else "%1.10g") % s
     return sig if e == 0 else "%se%d" % (sig, e)
 
@@ -1745,11 +1746,13 @@ class Panel:
         if bins and not log:
             # (matplotlib's AutoLocator, the ticks in the view, as its axis draws them)
             tol = (hi - lo) * 1e-10
-            ticks = [t for t in mpl_ticks(lo, hi, bins) if lo - tol <= t <= hi + tol]
+            every = mpl_ticks(lo, hi, bins)
             if mpl:
-                labs, self._offset_text[axis] = _mpl_scalar_format(ticks, lo, hi)
-                return list(zip(ticks, labs))
-            return [(v, _num(v)) for v in ticks]
+                # (formatted as the locator gives them, the ticks just outside the view too, as matplotlib's
+                # formatter sees them: the decimals they need count; then the ones in the view drawn)
+                labs, self._offset_text[axis] = _mpl_scalar_format(every, lo, hi)
+                return [(t, s) for t, s in zip(every, labs) if lo - tol <= t <= hi + tol]
+            return [(v, _num(v)) for v in every if lo - tol <= v <= hi + tol]
         ticks, step = nice_ticks(lo, hi, target)
         if mpl:
             labs, self._offset_text[axis] = _mpl_scalar_format(ticks, lo, hi)
@@ -1947,8 +1950,11 @@ class Panel:
         if offs.get("x") and o.get("xtick_labels") is not False:
             labels.append('<text x="%s" y="%s" text-anchor="end">%s</text>' % (
                 _fmt(P.left + P.w), _fmt(P.top + P.h + ts * 2.9), offs["x"]))
-        if offs.get("y") and o.get("ytick_labels") is not False and not right_y:
-            ylabels.append('<text x="%s" y="%s" text-anchor="start">%s</text>' % (_fmt(P.left), _fmt(P.top - ts * 0.4), offs["y"]))
+        # (ticks on the right, as a colorbar's: the y one above the axis's top right, left-aligned, as matplotlib's
+        # offset text position 'right')
+        if offs.get("y") and o.get("ytick_labels") is not False:
+            ylabels.append('<text x="%s" y="%s" text-anchor="start">%s</text>' % (
+                _fmt(P.left + P.w if right_y else P.left), _fmt(P.top - ts * 0.4), offs["y"]))
         xc, yc = o.get("xtick_color"), o.get("ytick_color")
         if xc is None and yc is None:
             # (both the page's text color: one path and one group, as always)
