@@ -213,5 +213,22 @@ try:
 except ModuleNotFoundError as e:
     assert e.name == "sklearn", e.name
 assert "sklearn" not in sys.modules
+# (only when no sklearn is found anywhere: a user's own package on sys.path, regular or namespace, is imported)
+import os, tempfile
+for init in (True, False):
+    d = tempfile.mkdtemp()
+    os.makedirs(os.path.join(d, "sklearn"))
+    if init:
+        open(os.path.join(d, "sklearn", "__init__.py"), "w").close()
+    open(os.path.join(d, "sklearn", "tree.py"), "w").write("VALUE = 42\\n")
+    sys.path.insert(0, d)
+    from sklearn.tree import VALUE
+    assert VALUE == 42
+    sys.path.remove(d)
+    for k in [k for k in sys.modules if k == "sklearn" or k.startswith("sklearn.")]:
+        del sys.modules[k]
+# (a module named like an Object property finds no hint)
+msg = raises(ImportError, lambda: __import__("constructor"))
+assert msg == "No module named 'constructor'", msg
 `);
 });

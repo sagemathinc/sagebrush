@@ -117,6 +117,14 @@ export function memoryGuard(what: string, needBytes: number | bigint, limitBytes
   throw raiseExc(e);
 }
 
+// Packages people reach for that Sagebrush doesn't have yet: the import still fails as CPython's does where the
+// package isn't installed (ModuleNotFoundError, its name), only after every place a package could come from (the
+// library, a package set, sys.path) has none, and says what there is instead.
+// (no prototype: a module named "constructor" finds nothing here)
+const ABSENT: Record<string, string> = Object.assign(Object.create(null), {
+  sklearn: ": scikit-learn is not in Sagebrush yet. Its decision-tree kernel, ported from scikit-learn 1.9.1, is available as sagebrush.skltree (datasets for the trees).",
+});
+
 export function importModule(name: string): any {
   // (a module's name is never one of the runtime's own, checked before the
   // lookup so a pre-seeded sys.modules entry cannot smuggle one in: rule 6)
@@ -187,7 +195,7 @@ export function importModule(name: string): any {
   } else {
     m = loader.load(name);
     if (m === null) {
-      const e = T.ModuleNotFoundError(`No module named '${name}'`);
+      const e = T.ModuleNotFoundError(`No module named '${name}'${ABSENT[name] ?? ""}`);
       e.name = name;
       throw e;
     }
