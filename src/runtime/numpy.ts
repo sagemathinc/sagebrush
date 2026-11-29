@@ -2517,6 +2517,8 @@ function sumType(dt: DType): DType {
 // innermost, each kept element is added in turn. `cast`: a's values are
 // converted to rt as they are read, as NumPy's buffer converts them. The mask
 // may be a plain array (a broadcast True): only md[q] is read.
+// (a masked sum's start: initial, as NumPy's masked loop adds each run to it (B74); else the identity)
+let maskedStart = 0;
 function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, rt: DType, fold: (acc: number, x: number) => number, inner?: (d: any, off: number, n: number, st: number) => number, cast = false): NDArray {
   const nd = a.ndim;
   const keep = a.shape.map((_, i) => i).filter((i) => !ax.includes(i));
@@ -2526,7 +2528,7 @@ function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, r
   if (ax.some((i) => a.shape[i] === 0)) {
     admitWork(prod(outShape) * rt.itemsize, "the masked sum");
     const out = empty(outShape, rt);
-    for (let k = 0; k < out.size; k++) out.data[k] = castNum(rt, 0);
+    for (let k = 0; k < out.size; k++) out.data[k] = castNum(rt, maskedStart);
     return shaped(out);
   }
   // (a float operand into an integer or bool dtype: each element as an array cast converts it, #2149's per-element
@@ -2591,7 +2593,7 @@ function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, r
     return acc;
   };
   loop2(kshape, kst, a.offset, kmst, mask.offset, (p0, q0, kk) => {
-    let acc = 0;
+    let acc = maskedStart;
     loop2(rshape, rst, p0, rmst, q0, (p, q) => {
       if (!block.length) {
         if (md[q]) acc = fold(acc, conv ? conv(d[p]) : d[p]);
@@ -2831,7 +2833,7 @@ function combineComplex(r: any, i: any, dt: DType): any {
 //   float32 row's all take it).
 // A broadcast axis (stride 0), a negative stride or an empty operand is null: the caller's fold. Other dispatches
 // (AVX-512's 8 doubles, none) give other signed zeros in longer runs: these are AVX2's.
-function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boolean, init: number | null): NDArray | null {
+function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boolean, init: number | null, mask: NDArray | null = null): NDArray | null {
   if (a.dt !== D.float32 && a.dt !== D.float64) return null;
   const nd = a.ndim, W = a.dt === D.float32 ? 8 : 4;
   const ax = axes === null ? a.shape.map((_, i) => i) : [...new Set(axes.map((x) => normAxis(x, nd)))];
@@ -2839,8 +2841,11 @@ function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boole
   const keep = a.shape.map((_, i) => i).filter((i) => !ax.includes(i));
   const R = ax.filter((i) => a.shape[i] > 1), K = keep.filter((i) => a.shape[i] > 1);
   const st = a.strides;
-  // (a broadcast axis, or one walked backwards, which NumPy's iterator may flip: not modelled)
-  if ([...R, ...K].some((i) => st[i] <= 0)) return null;
+  // (an axis walked backwards, which NumPy's iterator may flip, or a reduced one broadcast: not modelled; a kept one
+  // broadcast is a row read by stride 0)
+  if (R.some((i) => st[i] <= 0) || K.some((i) => st[i] < 0)) return null;
+  // (where=: a bool mask of a's shape; NumPy's masked loop reduces each run of kept elements, from initial)
+  const md = mask ? mask.data : null, mst = mask ? mask.strides : a.shape.map(() => 0);
   const better = isMax ? (x: number, y: number) => x > y : (x: number, y: number) => x < y;
   const mx = (x: number, y: number) => (better(x, y) ? x : y); // (the vector max: the second on a tie or a NaN)
   // (maximum/minimum's step, vector or scalar: a NaN first operand kept, else mx, whose NaN second operand wins)
@@ -2895,10 +2900,10 @@ function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boole
     return out;
   };
   // (the result row's elements, at out's positions k0 + pos[j], folded with a row of n elements from p by s)
-  const bin = (od: any, k0: number, pos: number[], p: number, n: number, s: number) => {
+  const bin = (od: any, k0: number, pos: number[], p: number, n: number, s: number, j0 = 0) => {
     let j = 0;
-    for (; n - j >= W; j += W) for (let l = 0; l < W; l++) od[k0 + pos[j + l]] = V(od[k0 + pos[j + l]], d[p + (j + l) * s]);
-    for (let c = 0; j < n; j++, c++) od[k0 + pos[j]] = (c < W / 2 && (s === 1 || a.dt === D.float64) ? SA : SB)(od[k0 + pos[j]], d[p + j * s]);
+    for (; n - j >= W; j += W) for (let l = 0; l < W; l++) od[k0 + pos[j0 + j + l]] = V(od[k0 + pos[j0 + j + l]], d[p + (j + l) * s]);
+    for (let c = 0; j < n; j++, c++) od[k0 + pos[j0 + j]] = (c < W / 2 && (s === 1 || a.dt === D.float64) ? SA : SB)(od[k0 + pos[j0 + j]], d[p + j * s]);
   };
   const kshape = keep.map((i) => a.shape[i]);
   admitWork(prod(kshape) * (a.dt.itemsize + 1), "the reduction");
@@ -2907,24 +2912,29 @@ function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boole
   // (out's stride, C order, for each axis of a: 0 for a reduced one; and as NumPy allocates out, its kept axes laid
   // out in the operand's memory order, which decides what coalesces)
   const ost = a.shape.map((_, i) => (keep.includes(i) ? prod(keep.slice(keep.indexOf(i) + 1).map((j) => a.shape[j])) : 0));
-  const kmem = K.slice().sort((x, y) => st[x] - st[y] || y - x);
+  // (the axes in the iterator's order, innermost first, from the operand's strides and the mask's (a zero stride says
+  // nothing, C order where they disagree))
+  const perm = iterAxisOrder(nd, mask ? [st, mst] : [st]).filter((i) => R.includes(i) || K.includes(i));
+  // (a mask laid out otherwise than the operand: not modelled)
+  if (mask && iterAxisOrder(nd, [st]).filter((i) => R.includes(i) || K.includes(i)).join() !== perm.join()) return null;
+  const kmem = perm.filter((i) => K.includes(i));
   const oit = a.shape.map((_, i) => (K.includes(i) ? prod(kmem.slice(0, kmem.indexOf(i)).map((j) => a.shape[j])) : 0));
   if (!R.length && init === null) {
     loop1(K.map((i) => a.shape[i]), K.map((i) => st[i]), a.offset, (p, k) => (od[k] = d[p]));
     return out;
   }
-  // (the axes in the iterator's order, innermost first; the inner run, the chained axes of the innermost one's kind)
-  const order = [...R, ...K].sort((x, y) => Math.abs(st[x]) - Math.abs(st[y]) || y - x);
+  // (the inner run, the chained axes of the innermost one's kind)
+  const order = perm;
   const reduceInner = order.length > 0 && R.includes(order[0]);
   const run: number[] = [];
   for (const i of order) {
     if (R.includes(i) !== reduceInner) break;
     const prev = run[run.length - 1];
-    if (run.length && (st[i] !== st[prev] * a.shape[prev] || oit[i] !== oit[prev] * a.shape[prev])) break;
+    if (run.length && (st[i] !== st[prev] * a.shape[prev] || oit[i] !== oit[prev] * a.shape[prev] || mst[i] !== mst[prev] * a.shape[prev])) break;
     run.push(i);
   }
   const outer = order.filter((i) => !run.includes(i)).reverse();
-  const L = prod(run.map((i) => a.shape[i])), s = run.length ? st[run[0]] : 1;
+  const L = prod(run.map((i) => a.shape[i])), s = run.length ? st[run[0]] : 1, ms = run.length ? mst[run[0]] : 0;
   // (a row's elements, in memory order, as offsets in out)
   const pos: number[] = [];
   if (!reduceInner) {
@@ -2943,14 +2953,27 @@ function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boole
     seen.fill(1);
   }
   if (!order.length) {
-    od[0] = SB(od[0], d[a.offset]); // (one element folded into initial: the scalar loop's tail)
+    if (!md || md[mask!.offset]) od[0] = SB(od[0], d[a.offset]); // (one element folded into initial: the scalar loop's tail)
     return out;
   }
   // (each combination of the outer axes, in the iterator's order: its element's offset and out's)
   const oshape = outer.map((i) => a.shape[i]), idx = new Array(outer.length).fill(0);
-  let p = a.offset, k = 0;
+  let p = a.offset, k = 0, q = mask ? mask.offset : 0;
   for (;;) {
-    if (reduceInner) {
+    if (md) {
+      // (each run of kept elements, from the result so far: initial, which a mask needs)
+      for (let i = 0; i < L; ) {
+        if (!md[q + i * ms]) {
+          i++;
+          continue;
+        }
+        let j = i + 1;
+        while (j < L && md[q + j * ms]) j++;
+        if (!reduceInner) bin(od, k, pos, p + i * s, j - i, s, i);
+        else od[k] = s === 1 ? contig(od[k], p + i * s, j - i) : strided(od[k], p + i * s, j - i, s);
+        i = j;
+      }
+    } else if (reduceInner) {
       od[k] = seen[k] ? (s === 1 ? contig(od[k], p, L) : strided(od[k], p, L, s)) : s === 1 ? contig(d[p], p + 1, L - 1) : strided(d[p], p + s, L - 1, s);
       seen[k] = 1;
     } else if (seen[k]) bin(od, k, pos, p, L, s);
@@ -2963,9 +2986,11 @@ function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boole
       const i = outer[dd];
       p += st[i];
       k += ost[i];
+      q += mst[i];
       if (++idx[dd] < oshape[dd]) break;
       p -= st[i] * oshape[dd];
       k -= ost[i] * oshape[dd];
+      q -= mst[i] * oshape[dd];
       idx[dd] = 0;
     }
     if (dd < 0) break;
@@ -2977,7 +3002,7 @@ function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boole
 // initial: the fold's start, a value of a's dtype (lib/numpy's amax converts it as NumPy does), so it takes part
 // (a NaN propagates) and is the result of a reduction over no elements. Without it there is no identity: NumPy
 // refuses any reduction over no elements, even one whose result is empty too, as max(zeros((0, 0)), axis=0)
-function minmax(a: NDArray, axis: any, keepdims: boolean, isMax: boolean, initial: any = null, firstWins = false, model = true): any {
+function minmax(a: NDArray, axis: any, keepdims: boolean, isMax: boolean, initial: any = null, firstWins = false, model = true, src: NDArray | null = null, mask: NDArray | null = null): any {
   const axes = axesArg(axis, a.ndim);
   if (initial === null && (axes === null ? a.size : prod([...new Set(axes)].map((i) => a.shape[i]))) === 0)
     raise(T.ValueError, `zero-size array to reduction operation ${isMax ? "maximum" : "minimum"} which has no identity`);
@@ -2989,7 +3014,8 @@ function minmax(a: NDArray, axis: any, keepdims: boolean, isMax: boolean, initia
   const init = initial !== null ? toNum(initial, a.dt) : firstWins ? NaN : isMax ? -Infinity : Infinity;
   // (a float reduction as NumPy's SIMD loops compute it, where its layout is one they take (B74); not one whose
   // masked elements the caller has filled)
-  const simd = model ? simdMinmax(a, axes, isMax, firstWins, initial !== null ? init : null) : null;
+  // (a masked reduction's operand before the caller filled it, with its mask)
+  const simd = model ? simdMinmax(src ?? a, axes, isMax, firstWins, initial !== null ? init : null, mask) : null;
   if (simd !== null) {
     const ax = axes === null ? a.shape.map((_, i) => i) : axes.map((x) => normAxis(x, a.ndim));
     return finish(keepdims ? reshape(simd, a.shape.map((n, i) => (ax.includes(i) ? 1 : n))) : simd, axis, keepdims);
@@ -5806,7 +5832,14 @@ newBuiltinModule("_numpy", (m) => {
     const r = binary(op, x, y);
     return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
   });
-  fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null) => sum(asarray(a), opt(axis), !!keepdims, opt(dtype), !!first, opt(mask) === null ? null : asarray(mask)));
+  fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {
+    maskedStart = opt(start) === null ? 0 : toNum(start);
+    try {
+      return sum(asarray(a), opt(axis), !!keepdims, opt(dtype), !!first, opt(mask) === null ? null : asarray(mask));
+    } finally {
+      maskedStart = 0;
+    }
+  });
   // sum((a - m)**2) over a whole C-contiguous float64 array, or None
   fn("sqdev_sum", (x: any, m: any) => {
     const a = asarray(x);
@@ -5838,8 +5871,10 @@ newBuiltinModule("_numpy", (m) => {
     warnInvalidReduce();
     return finish(r, axis, !!keepdims);
   });
-  fn("amax", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true) => minmax(asarray(a), opt(axis), !!keepdims, true, opt(initial), !!first, !!model));
-  fn("amin", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true) => minmax(asarray(a), opt(axis), !!keepdims, false, opt(initial), !!first, !!model));
+  // (whether two arrays are views of one buffer: a reduction's out= over its operand, B74)
+  fn("same_data", (a: any, b: any) => a instanceof NDArray && b instanceof NDArray && a.data === b.data);
+  fn("amax", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(asarray(a), opt(axis), !!keepdims, true, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
+  fn("amin", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(asarray(a), opt(axis), !!keepdims, false, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
   fn("argmax", (a: any, axis: any = null) => argminmax(asarray(a), opt(axis), true));
   fn("argmin", (a: any, axis: any = null) => argminmax(asarray(a), opt(axis), false));
   fn("all", (a: any, axis: any = null, keepdims: any = false) => {
