@@ -82,3 +82,11 @@ for a in [Mod(3, 14), Mod(3, 21), Mod(3, 7), Mod(3, 5), GF(5)(3), GF(7)(3), Mod(
 msg(lambda: Gamma0(2.5))
 msg(lambda: DirichletGroup(2.5))
 msg(lambda: chi(1.0))
+# integral reals of any precision are integers; a residue exponent mod M is
+# its lift when the character's exponents are mod a divisor of M
+R100 = RealField(100)
+print(Gamma0(R100(5)).level(), DirichletGroup(R100(5)).modulus(), E.kodaira_symbol(R100(11)), E.tamagawa_number(R100(11)))
+msg(lambda: Gamma0(R100(5) / 2))
+msg(lambda: chi(R100(2)))
+print((chi ** Mod(2, 8)).values(), (chi ** Mod(3, 4)).values())
+print((eta ** Mod(2, 6)).values(), (eta ** Mod(5, 12)).values())
