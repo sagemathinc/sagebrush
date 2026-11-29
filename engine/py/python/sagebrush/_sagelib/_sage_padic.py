@@ -1083,27 +1083,28 @@ class pAdicCappedRelativeElement:
         r = self.__eq__(b)
         return r if r is NotImplemented else not r
 
-    def _cmp_pair(self, b):
+    def _cmp(self, b):
+        # (at the common absolute precision, as Sage compares, B25-F5)
         t = self._coerce(b)
         if t is None:
             return None
-        return t[1].cmp_key(), t[2].cmp_key()
+        return t[1].cmp(t[2])
 
     def __lt__(self, b):
-        k = self._cmp_pair(b)
-        return NotImplemented if k is None else (not self == b and k[0] < k[1])
+        c = self._cmp(b)
+        return NotImplemented if c is None else c < 0
 
     def __le__(self, b):
-        k = self._cmp_pair(b)
-        return NotImplemented if k is None else (self == b or k[0] < k[1])
+        c = self._cmp(b)
+        return NotImplemented if c is None else c <= 0
 
     def __gt__(self, b):
-        k = self._cmp_pair(b)
-        return NotImplemented if k is None else (not self == b and k[0] > k[1])
+        c = self._cmp(b)
+        return NotImplemented if c is None else c > 0
 
     def __ge__(self, b):
-        k = self._cmp_pair(b)
-        return NotImplemented if k is None else (self == b or k[0] > k[1])
+        c = self._cmp(b)
+        return NotImplemented if c is None else c >= 0
 
     def __hash__(self):
         return hash(self._x.lift())
