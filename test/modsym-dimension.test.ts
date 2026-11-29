@@ -32,16 +32,18 @@ test("the fallback when the engine has no modsym_dim, and other errors raised", 
     "e.call = unknown\n" +
     "print([ModularSymbols(N, k, sign=s).dimension() == d for (N, k, s), d in cases])\n" +
     "print([ModularSymbols(chi, k, sign=s).dimension() for k, s in ((2, 0), (2, 1), (4, 0), (4, 1))])\n" +
-    "def other(fn, **a):\n" +
-    "    if fn == 'modsym_dim':\n" +
-    "        raise ValueError('modsym_dim: 10 bytes refused')\n" +
-    "    return orig(fn, **a)\n" +
-    "e.call = other\n" +
-    "try:\n" +
-    "    ModularSymbols(37).dimension()\n" +
-    "    print('no error')\n" +
-    "except ValueError as x:\n" +
-    "    print('raised', x)\n");
+    "for msg in ('modsym_dim: 10 bytes refused', \"engine: unknown fn 'modsym_dim' (decorated)\"):\n" +
+    "    def other(fn, **a):\n" +
+    "        if fn == 'modsym_dim':\n" +
+    "            raise ValueError(msg)\n" +
+    "        return orig(fn, **a)\n" +
+    "    e.call = other\n" +
+    "    try:\n" +
+    "        ModularSymbols(37).dimension()\n" +
+    "        print('no error')\n" +
+    "    except ValueError as x:\n" +
+    "        print('raised', x)\n");
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout.trim(), "[True, True, True, True]\n[4, 3, 6, 4]\nraised modsym_dim: 10 bytes refused");
+  // (only the dispatcher's exact text falls back: a decorated one is raised)
+  assert.equal(r.stdout.trim(), "[True, True, True, True]\n[4, 3, 6, 4]\nraised modsym_dim: 10 bytes refused\nraised engine: unknown fn 'modsym_dim' (decorated)");
 });

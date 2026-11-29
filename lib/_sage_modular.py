@@ -1138,7 +1138,7 @@ class ModularSymbols:
             except ValueError as e:
                 # TODO(2026-11-29): remove this fallback once wasm/pins.json
                 # pins an engine with modsym_dim (the pinned one predates it)
-                if "unknown fn 'modsym_dim'" not in str(e):
+                if str(e) != "unknown fn 'modsym_dim'":
                     raise
                 self._dim = len(self._hecke(2)) - 1
         return self._dim
