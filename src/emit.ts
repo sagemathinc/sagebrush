@@ -90,6 +90,10 @@ class Fn {
   ) {}
 }
 
+// One level of the generated code's indentation: none, since every byte of the precompiled library is downloaded
+// and nothing reads JS columns (tracebacks map by line, the lineMap).  "  " makes the output readable when debugging.
+const PAD = "";
+
 export interface Compiled {
   code: string;
   lineMap: number[];
@@ -112,7 +116,7 @@ export class Emitter {
   // ------------------------------------------------------------ output
 
   w(text: string) {
-    this.fn.buf.push({ text: "  ".repeat(this.indent) + text, py: this.line });
+    this.fn.buf.push({ text: PAD.repeat(this.indent) + text, py: this.line });
   }
   // Temporaries live until the end of the statement that allocated them
   // (compound statements: until the end of their body), then are reused.
@@ -1153,7 +1157,7 @@ export class Emitter {
 
   // Splice compiled lines of a nested function into the current buffer.
   splice(lines: Line[]) {
-    const pad = "  ".repeat(this.indent);
+    const pad = PAD.repeat(this.indent);
     for (const l of lines) this.fn.buf.push({ text: pad + l.text, py: l.py });
   }
 
