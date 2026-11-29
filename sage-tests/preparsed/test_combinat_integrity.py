@@ -1,0 +1,90 @@
+# Generated from ../test_combinat_integrity.sage by Sage's preparser (run_cpython.py --regen).
+_sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2p0 = RealNumber('2.0'); _sage_const_4 = Integer(4); _sage_const_0p5 = RealNumber('0.5'); _sage_const_9 = Integer(9); _sage_const_40 = Integer(40); _sage_const_41 = Integer(41); _sage_const_44 = Integer(44); _sage_const_1p5 = RealNumber('1.5'); _sage_const_997 = Integer(997); _sage_const_1000 = Integer(1000); _sage_const_7 = Integer(7); _sage_const_10 = Integer(10)# Combinatorics and permutation groups against Sage: Catalan numbers, the
+# order and membership of Subsets, partitions and compositions, words,
+# equality with plain lists and tuples, permutation calls and cycles,
+# enumeration near a thousand parts, tableaux, binomials, and permutation
+# groups across degrees.
+
+def show(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+
+# Catalan numbers
+print([catalan_number(n) for n in [-_sage_const_3 , -_sage_const_2 , -_sage_const_1 , _sage_const_0 , _sage_const_1 , _sage_const_5 , _sage_const_2p0 , _sage_const_4 /_sage_const_2 , True]], parent(catalan_number(-_sage_const_1 )), parent(catalan_number(_sage_const_3 )))
+show(lambda: catalan_number(_sage_const_1 /_sage_const_2 ))
+show(lambda: catalan_number(_sage_const_0p5 ))
+
+# Subsets: the given order, and only sets as members
+print(Subsets([_sage_const_2 , _sage_const_1 ], _sage_const_1 ).list(), Subsets([_sage_const_2 , _sage_const_1 ]).list(), Subsets([_sage_const_3 , _sage_const_1 , _sage_const_2 , _sage_const_1 ]).list())
+print(Subsets([_sage_const_3 , _sage_const_1 , _sage_const_2 ]), Subsets([_sage_const_2 , _sage_const_1 ], _sage_const_1 ), Subsets(_sage_const_3 , _sage_const_2 ).list())
+print([x in Subsets([_sage_const_1 , _sage_const_2 ]) for x in [[], [_sage_const_1 ], Set([_sage_const_1 ]), Set([]), {_sage_const_1 }, (_sage_const_1 ,), frozenset([_sage_const_1 ]), Set([_sage_const_3 ])]])
+print([x in Subsets([]) for x in [[], Set([]), (), set()]], Set([]) in Subsets([_sage_const_1 ], _sage_const_1 ))
+
+# partitions and compositions: membership
+print([x in Partitions(_sage_const_0 ) for x in [[], (), iter([]), Partition([]), [_sage_const_0 ]]])
+print([x in Partitions(_sage_const_3 ) for x in [[_sage_const_2 , _sage_const_1 ], (_sage_const_2 , _sage_const_1 ), [_sage_const_2 , _sage_const_1 , _sage_const_0 ], [_sage_const_1 , _sage_const_2 ], iter([_sage_const_2 , _sage_const_1 ]), Partition([_sage_const_2 , _sage_const_1 ]), [_sage_const_3 , _sage_const_0 , _sage_const_0 ]]])
+print([x in Compositions(_sage_const_0 ) for x in [[], [_sage_const_0 ], [_sage_const_0 , _sage_const_0 ], ()]])
+print([x in Compositions(_sage_const_3 ) for x in [[_sage_const_1 , _sage_const_2 ], [_sage_const_1 , _sage_const_0 , _sage_const_2 ], [_sage_const_0 , _sage_const_3 ], (_sage_const_1 , _sage_const_2 ), [_sage_const_3 ], iter([_sage_const_1 , _sage_const_2 ]), [_sage_const_4 ]]])
+print(Compositions(_sage_const_4 ).list(), Compositions(_sage_const_0 ).list())
+
+# words: slices are words; a word equals only a word
+w = Word('abc')
+print(repr(w[_sage_const_0 :_sage_const_1 ]), repr(w[_sage_const_1 :]), repr(w[::_sage_const_2 ]), repr(w[_sage_const_5 :_sage_const_9 ]), repr(Word([_sage_const_1 , _sage_const_2 , _sage_const_3 ])[_sage_const_1 :]), w[_sage_const_0 ])
+print(Word('') == [], Word('ab') == ['a', 'b'], Word('ab') == ('a', 'b'), Word('ab') == 'ab', Word([_sage_const_1 , _sage_const_2 ]) == [_sage_const_1 , _sage_const_2 ], Word([_sage_const_1 , _sage_const_2 ]) == Word([_sage_const_1 , _sage_const_2 ]))
+print(Word('a', alphabet='a'), [Word(x).is_lyndon() for x in ['', 'a', 'ab', 'ba', 'aab', 'abab', 'aba']])
+show(lambda: Word('ab', alphabet='a'))
+print(repr(Word('a' * _sage_const_40 )), repr(Word('a' * _sage_const_41 )), len(repr(Word('a' * _sage_const_44 ))))
+
+# partitions and permutations equal lists, never tuples
+print(Partition([_sage_const_2 , _sage_const_1 ]) == [_sage_const_2 , _sage_const_1 ], Partition([_sage_const_2 , _sage_const_1 ]) == (_sage_const_2 , _sage_const_1 ), Partition([]) == [], Partition([]) == ())
+print(Permutation([_sage_const_2 , _sage_const_1 ]) == [_sage_const_2 , _sage_const_1 ], Permutation([_sage_const_2 , _sage_const_1 ]) == (_sage_const_2 , _sage_const_1 ), Permutation([]) == [], Permutation([]) == ())
+
+# permutation calls and cycles
+p = Permutation([_sage_const_2 , _sage_const_1 , _sage_const_3 ])
+print(p(_sage_const_1 ), p(_sage_const_3 ))
+for i in [_sage_const_0 , -_sage_const_1 , _sage_const_4 , _sage_const_2p0 , _sage_const_2 /_sage_const_1 , _sage_const_1p5 ]:
+    show(lambda: p(i))
+for c in [[(_sage_const_1 , _sage_const_1 )], [(_sage_const_1 , _sage_const_2 ), (_sage_const_2 , _sage_const_3 )], '(1,1)', '(1,2)(2,3)', [(_sage_const_1 , _sage_const_2 , _sage_const_1 )], [(_sage_const_0 , _sage_const_1 )]]:
+    show(lambda: Permutation(c))
+print(Permutation([(_sage_const_1 , _sage_const_2 )]), Permutation('(1,3)(2,4)'))
+
+# enumeration near a thousand parts
+print(Partitions(_sage_const_997 , max_part=_sage_const_1 ).cardinality(), next(iter(Combinations(_sage_const_997 , _sage_const_0 ))), len(next(iter(Permutations(_sage_const_997 )))), len(next(iter(Compositions(_sage_const_1000 )))))
+print(Partitions(_sage_const_7 , max_part=_sage_const_3 ).list(), Combinations([_sage_const_1 , _sage_const_1 , _sage_const_2 , _sage_const_3 ], _sage_const_2 ).list(), Permutations([_sage_const_1 , _sage_const_1 , _sage_const_2 ]).list())
+
+# counts
+print([number_of_partitions(n) for n in [_sage_const_0 , _sage_const_5 , _sage_const_2p0 ]])
+show(lambda: number_of_partitions(-_sage_const_1 ))
+print(binomial(_sage_const_0p5 , _sage_const_0 ), binomial(_sage_const_0p5 , _sage_const_1 ), binomial(_sage_const_5 /_sage_const_2 , _sage_const_2 ), binomial(_sage_const_10 , _sage_const_3 ), parent(binomial(_sage_const_0p5 , _sage_const_0 )), parent(binomial(_sage_const_2p0 , _sage_const_1 )))
+show(lambda: binomial(GF(_sage_const_3 )(_sage_const_1 ), _sage_const_0 ))
+
+# tableaux
+for r in [[[]], [[_sage_const_1 ], []], [[_sage_const_1 ], [_sage_const_2 , _sage_const_3 ]]]:
+    show(lambda: Tableau(r))
+print(Tableau([[_sage_const_1 , _sage_const_2 ], [_sage_const_3 ]]), Tableau([]))
+for r in [[[_sage_const_2 , _sage_const_1 ]], [[_sage_const_1 , _sage_const_2 ], [_sage_const_3 ]], [[_sage_const_1 , _sage_const_1 ], [_sage_const_2 ]], [[_sage_const_1 ], [_sage_const_1 ]]]:
+    show(lambda: Tableau(r).schuetzenberger_involution())
+
+# permutation groups
+S2, S3 = SymmetricGroup(_sage_const_2 ), SymmetricGroup(_sage_const_3 )
+print([SymmetricGroup(_sage_const_1 ).is_transitive(d) for d in [[_sage_const_1 , _sage_const_1 ], [], [_sage_const_1 ]]], [S3.is_transitive(d) for d in [[_sage_const_1 , _sage_const_2 , _sage_const_3 , _sage_const_3 ], [_sage_const_1 , _sage_const_2 ], [_sage_const_3 , _sage_const_2 , _sage_const_1 ]]])
+print(PermutationGroup([]).degree(), PermutationGroup([]).order(), PermutationGroup([]))
+print(SymmetricGroup(_sage_const_1 ) == AlternatingGroup(_sage_const_2 ), SymmetricGroup(_sage_const_1 ) == S2, PermutationGroup([]) == SymmetricGroup(_sage_const_1 ), S2 == PermutationGroup(['(1,2)']), S2 == S3.subgroup(['(1,2)']))
+print(PermutationGroupElement('()') == '()', S2('(1,2)') == '(1,2)', S2('(1,2)') == S3('(1,2)'), S2('(1,2)') == [_sage_const_2 , _sage_const_1 ])
+print(SymmetricGroup(_sage_const_1 ).is_subgroup(S2), SymmetricGroup(_sage_const_1 ).is_normal(S2), S3.subgroup(['(1,2)']).is_normal(S3))
+show(lambda: S2.is_normal(SymmetricGroup(_sage_const_1 )))
+print(S2.is_primitive([_sage_const_1 ]), S3.is_primitive([_sage_const_1 , _sage_const_2 ]), S3.is_primitive(), S2.is_primitive([_sage_const_1 , _sage_const_2 ]))
+show(lambda: PermutationGroup(['(1,2)'], domain=[_sage_const_1 ]))
+show(lambda: DihedralGroup(_sage_const_0 ))
+show(lambda: CyclicPermutationGroup(_sage_const_0 ))
+print(DihedralGroup(_sage_const_1 ).order(), DihedralGroup(_sage_const_2 ).order(), CyclicPermutationGroup(_sage_const_1 ).order())
+
+# named groups and blocks
+K = KleinFourGroup()
+print(K, list(K.gens()), PermutationGroupElement('(1,2)') in K, PermutationGroupElement('(1,2)(3,4)') in K, sorted(K.list()), K.order())
+print(PermutationGroup([], domain=[_sage_const_1 , _sage_const_2 , _sage_const_3 ]).blocks_all(), PermutationGroup(['(1,2)'], domain=[_sage_const_1 , _sage_const_2 , _sage_const_3 ]).blocks_all(), PermutationGroup(['(1,2)(3,4)']).blocks_all(), SymmetricGroup(_sage_const_3 ).blocks_all(), SymmetricGroup(_sage_const_1 ).blocks_all())
+print(PermutationGroup([(_sage_const_1 , _sage_const_2 )], domain=[_sage_const_1 , _sage_const_2 ]) == PermutationGroup([(_sage_const_1 , _sage_const_2 )], domain=[_sage_const_1 , _sage_const_2 , _sage_const_3 ]), SymmetricGroup(_sage_const_2 ).is_subgroup(SymmetricGroup(_sage_const_3 )), SymmetricGroup(_sage_const_2 ).is_transitive([_sage_const_1 , _sage_const_1 , _sage_const_2 ]))
+show(lambda: SymmetricGroup(_sage_const_2 ).is_normal(AlternatingGroup(_sage_const_2 )))
+show(lambda: PermutationGroup([(_sage_const_1 , _sage_const_3 )], domain=[_sage_const_1 , _sage_const_2 ]))

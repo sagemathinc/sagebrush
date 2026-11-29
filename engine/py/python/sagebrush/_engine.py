@@ -36,6 +36,15 @@ def _with_limits(fn, args):
 def call(fn, **args):
     args = _with_limits(fn, args)
     r = _json.loads(_native.call(_json.dumps(dict(fn=fn, **args))))
+    if "memory" in r:
+        # (the memory ledger's refusal, as the memory guards' MemoryError, as
+        # the browser package raises it: it was read as a success, a
+        # KeyError 'ok', B71-F32)
+        try:
+            import _memguard
+        except ImportError:
+            raise MemoryError("%s: refused by the memory ledger" % r["memory"].get("what", fn))
+        raise _memguard.engine_refusal(r["memory"])
     if "error" in r:
         if r.get("internal"):
             # a failed proved invariant (an engine bug), never a resource

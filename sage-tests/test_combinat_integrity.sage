@@ -1,0 +1,89 @@
+# Combinatorics and permutation groups against Sage: Catalan numbers, the
+# order and membership of Subsets, partitions and compositions, words,
+# equality with plain lists and tuples, permutation calls and cycles,
+# enumeration near a thousand parts, tableaux, binomials, and permutation
+# groups across degrees.
+
+def show(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+
+# Catalan numbers
+print([catalan_number(n) for n in [-3, -2, -1, 0, 1, 5, 2.0, 4/2, True]], parent(catalan_number(-1)), parent(catalan_number(3)))
+show(lambda: catalan_number(1/2))
+show(lambda: catalan_number(0.5))
+
+# Subsets: the given order, and only sets as members
+print(Subsets([2, 1], 1).list(), Subsets([2, 1]).list(), Subsets([3, 1, 2, 1]).list())
+print(Subsets([3, 1, 2]), Subsets([2, 1], 1), Subsets(3, 2).list())
+print([x in Subsets([1, 2]) for x in [[], [1], Set([1]), Set([]), {1}, (1,), frozenset([1]), Set([3])]])
+print([x in Subsets([]) for x in [[], Set([]), (), set()]], Set([]) in Subsets([1], 1))
+
+# partitions and compositions: membership
+print([x in Partitions(0) for x in [[], (), iter([]), Partition([]), [0]]])
+print([x in Partitions(3) for x in [[2, 1], (2, 1), [2, 1, 0], [1, 2], iter([2, 1]), Partition([2, 1]), [3, 0, 0]]])
+print([x in Compositions(0) for x in [[], [0], [0, 0], ()]])
+print([x in Compositions(3) for x in [[1, 2], [1, 0, 2], [0, 3], (1, 2), [3], iter([1, 2]), [4]]])
+print(Compositions(4).list(), Compositions(0).list())
+
+# words: slices are words; a word equals only a word
+w = Word('abc')
+print(repr(w[0:1]), repr(w[1:]), repr(w[::2]), repr(w[5:9]), repr(Word([1, 2, 3])[1:]), w[0])
+print(Word('') == [], Word('ab') == ['a', 'b'], Word('ab') == ('a', 'b'), Word('ab') == 'ab', Word([1, 2]) == [1, 2], Word([1, 2]) == Word([1, 2]))
+print(Word('a', alphabet='a'), [Word(x).is_lyndon() for x in ['', 'a', 'ab', 'ba', 'aab', 'abab', 'aba']])
+show(lambda: Word('ab', alphabet='a'))
+print(repr(Word('a' * 40)), repr(Word('a' * 41)), len(repr(Word('a' * 44))))
+
+# partitions and permutations equal lists, never tuples
+print(Partition([2, 1]) == [2, 1], Partition([2, 1]) == (2, 1), Partition([]) == [], Partition([]) == ())
+print(Permutation([2, 1]) == [2, 1], Permutation([2, 1]) == (2, 1), Permutation([]) == [], Permutation([]) == ())
+
+# permutation calls and cycles
+p = Permutation([2, 1, 3])
+print(p(1), p(3))
+for i in [0, -1, 4, 2.0, 2/1, 1.5]:
+    show(lambda: p(i))
+for c in [[(1, 1)], [(1, 2), (2, 3)], '(1,1)', '(1,2)(2,3)', [(1, 2, 1)], [(0, 1)]]:
+    show(lambda: Permutation(c))
+print(Permutation([(1, 2)]), Permutation('(1,3)(2,4)'))
+
+# enumeration near a thousand parts
+print(Partitions(997, max_part=1).cardinality(), next(iter(Combinations(997, 0))), len(next(iter(Permutations(997)))), len(next(iter(Compositions(1000)))))
+print(Partitions(7, max_part=3).list(), Combinations([1, 1, 2, 3], 2).list(), Permutations([1, 1, 2]).list())
+
+# counts
+print([number_of_partitions(n) for n in [0, 5, 2.0]])
+show(lambda: number_of_partitions(-1))
+print(binomial(0.5, 0), binomial(0.5, 1), binomial(5/2, 2), binomial(10, 3), parent(binomial(0.5, 0)), parent(binomial(2.0, 1)))
+show(lambda: binomial(GF(3)(1), 0))
+
+# tableaux
+for r in [[[]], [[1], []], [[1], [2, 3]]]:
+    show(lambda: Tableau(r))
+print(Tableau([[1, 2], [3]]), Tableau([]))
+for r in [[[2, 1]], [[1, 2], [3]], [[1, 1], [2]], [[1], [1]]]:
+    show(lambda: Tableau(r).schuetzenberger_involution())
+
+# permutation groups
+S2, S3 = SymmetricGroup(2), SymmetricGroup(3)
+print([SymmetricGroup(1).is_transitive(d) for d in [[1, 1], [], [1]]], [S3.is_transitive(d) for d in [[1, 2, 3, 3], [1, 2], [3, 2, 1]]])
+print(PermutationGroup([]).degree(), PermutationGroup([]).order(), PermutationGroup([]))
+print(SymmetricGroup(1) == AlternatingGroup(2), SymmetricGroup(1) == S2, PermutationGroup([]) == SymmetricGroup(1), S2 == PermutationGroup(['(1,2)']), S2 == S3.subgroup(['(1,2)']))
+print(PermutationGroupElement('()') == '()', S2('(1,2)') == '(1,2)', S2('(1,2)') == S3('(1,2)'), S2('(1,2)') == [2, 1])
+print(SymmetricGroup(1).is_subgroup(S2), SymmetricGroup(1).is_normal(S2), S3.subgroup(['(1,2)']).is_normal(S3))
+show(lambda: S2.is_normal(SymmetricGroup(1)))
+print(S2.is_primitive([1]), S3.is_primitive([1, 2]), S3.is_primitive(), S2.is_primitive([1, 2]))
+show(lambda: PermutationGroup(['(1,2)'], domain=[1]))
+show(lambda: DihedralGroup(0))
+show(lambda: CyclicPermutationGroup(0))
+print(DihedralGroup(1).order(), DihedralGroup(2).order(), CyclicPermutationGroup(1).order())
+
+# named groups and blocks
+K = KleinFourGroup()
+print(K, list(K.gens()), PermutationGroupElement('(1,2)') in K, PermutationGroupElement('(1,2)(3,4)') in K, sorted(K.list()), K.order())
+print(PermutationGroup([], domain=[1, 2, 3]).blocks_all(), PermutationGroup(['(1,2)'], domain=[1, 2, 3]).blocks_all(), PermutationGroup(['(1,2)(3,4)']).blocks_all(), SymmetricGroup(3).blocks_all(), SymmetricGroup(1).blocks_all())
+print(PermutationGroup([(1, 2)], domain=[1, 2]) == PermutationGroup([(1, 2)], domain=[1, 2, 3]), SymmetricGroup(2).is_subgroup(SymmetricGroup(3)), SymmetricGroup(2).is_transitive([1, 1, 2]))
+show(lambda: SymmetricGroup(2).is_normal(AlternatingGroup(2)))
+show(lambda: PermutationGroup([(1, 3)], domain=[1, 2]))

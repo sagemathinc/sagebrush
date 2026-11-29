@@ -1,0 +1,63 @@
+[0, 0, -1/2, 1, 1, 42, 2, 2, 1] Rational Field Integer Ring
+TypeError no conversion of this rational to integer
+TypeError Attempt to coerce non-integral RealNumber to Integer
+[{2}, {1}] [{}, {2}, {1}, {1, 2}] [{}, {3}, {1}, {2}, {1, 3}, {2, 3}, {1, 2}, {1, 2, 3}]
+Subsets of {3, 1, 2} Subsets of {2, 1} of size 1 [{1, 2}, {1, 3}, {2, 3}]
+[False, False, True, True, True, False, True, False]
+[False, True, False, True] False
+[True, True, False, True, True]
+[True, True, True, False, False, True, True]
+[True, True, True, False]
+[True, True, True, False, True, False, False]
+[[1, 1, 1, 1], [1, 1, 2], [1, 2, 1], [1, 3], [2, 1, 1], [2, 2], [3, 1], [4]] [[]]
+word: a word: bc word: ac word:  word: 23 a
+False False False False False True
+a [False, True, True, False, True, False, False]
+ValueError b not in alphabet
+word: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa word: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa... 49
+True False True False
+True False True False
+2 3
+TypeError i (= 0) must be between 1 and 3
+TypeError i (= -1) must be between 1 and 3
+TypeError i (= 4) must be between 1 and 3
+TypeError i (= 2.00000000000000) must be between 1 and 3
+TypeError i (= 2) must be between 1 and 3
+TypeError i (= 1.50000000000000) must be between 1 and 3
+ValueError the element 1 appears more than once in the input
+ValueError the element 2 appears more than once in the input
+ValueError the element 1 appears more than once in the input
+ValueError the element 2 appears more than once in the input
+ValueError the element 1 appears more than once in the input
+ValueError all elements should be strictly positive integers, but I found 0
+[2, 1] [3, 4, 1, 2]
+1 [] 997 1000
+[[3, 3, 1], [3, 2, 2], [3, 2, 1, 1], [3, 1, 1, 1, 1], [2, 2, 2, 1], [2, 2, 1, 1, 1], [2, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 1]] [[1, 1], [1, 2], [1, 3], [2, 3]] [[1, 1, 2], [1, 2, 1], [2, 1, 1]]
+[1, 7, 2]
+ValueError n (=-1) must be a nonnegative integer
+1.00000000000000 0.500000000000000 15/8 120 Real Field with 53 bits of precision Real Field with 53 bits of precision
+TypeError cannot coerce arguments: positive characteristic not allowed in symbolic computations
+ValueError a tableau must not have empty rows
+ValueError a tableau must not have empty rows
+ValueError a tableau must be a list of iterables of weakly decreasing length
+[[1, 2], [3]] []
+ValueError the tableau must be semistandard
+[[1, 3], [2]]
+[[1, 2], [2]]
+ValueError the tableau must be semistandard
+[True, True, True] [True, False, True]
+1 1 Permutation Group with generators [()]
+True False True True True
+False False True False
+True True False
+TypeError Symmetric group of order 2! as a permutation group must be a subgroup of Symmetric group of order 1! as a permutation group
+False False True True
+ValueError invalid list of cycles to initialize a permutation
+ValueError n must be positive
+ValueError n (=0) must be >= 1
+2 4 1
+The Klein 4 group of order 4, as a permutation group [(3,4), (1,2)] True True [(), (3,4), (1,2), (1,2)(3,4)] 4
+[] [] [] [] []
+True True True
+TypeError Symmetric group of order 2! as a permutation group must be a subgroup of Alternating group of order 2!/2 as a permutation group
+ValueError invalid list of cycles to initialize a permutation
