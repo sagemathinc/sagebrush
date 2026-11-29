@@ -6964,6 +6964,8 @@ def SquarefreeFactorization(f):
     """[<g_i, i>]: one square-free factor for each multiplicity i, as Magma's:
     over the rationals monic; over the integers primitive with a positive
     leading coefficient, after the content's primes of multiplicity i."""
+    if _int(f):
+        return _int_squarefree(int(f))
     if not _zq_poly(f):
         raise _zq_refuse("SquarefreeFactorization", f)
     if f.is_zero():
@@ -6981,16 +6983,34 @@ def SquarefreeFactorization(f):
     return MSeq(out)
 
 
+def _int_squarefree(n):
+    """SquarefreeFactorization(n) of an integer: s, m with n = s*m^2 and s
+    squarefree, the sign in s, as Magma's (12 is 3, 2; -12 is -3, 2; 1 is
+    1, 1)."""
+    if n == 0:
+        raise _arg_error("SquarefreeFactorization", "Argument 1 is not non-zero")
+    s, m = (1 if n > 0 else -1), 1
+    for p, e in (_sa.factor(abs(n)) if abs(n) > 1 else []):
+        p = int(p)
+        m *= p ** (e // 2)
+        if e % 2:
+            s *= p
+    return _multi([s, m])
+
+
 def Discriminant(f):
     if hasattr(f, "_magma_discriminant"):
         return f._magma_discriminant()
     if isinstance(f, _sp.Polynomial) and f.degree() < 1:
         raise _arg_error("Discriminant", "Degree of argument is less than 1")
-    return _m_num(f.discriminant())
+    return _poly_coeff(f, f.discriminant())  # (over the rationals a FldRatElt, integral too)
 
 
 def Resultant(f, g):
-    return f.resultant(g)
+    r = f.resultant(g)
+    # (an element of the coefficient ring: over the rationals a FldRatElt,
+    # integral too, as Magma's)
+    return _poly_coeff(f, r) if isinstance(f, _sp.Polynomial) and isinstance(r, (int, _Fraction)) else r
 
 
 def IsIrreducible(f):
@@ -7039,7 +7059,8 @@ def Roots(f, R=None):
     if base is _ZZ and R is _QQ:
         f = _sp.PolynomialRing_(_sp.QQ, "$.1")(f.list())
     rs = [(r, m) for r, m in f.roots() if R is _QQ or _Fraction(r).denominator == 1]
-    return MSeq(sorted((MTuple([_m_num(r), m]) for r, m in rs), key=lambda t: t[0]))
+    # (each root in R: over the rationals a FldRatElt, integral too)
+    return MSeq(sorted((MTuple([_qelt(r) if R is _QQ else _m_num(r), m]) for r, m in rs), key=lambda t: t[0]))
 
 
 def _factorization(n):
@@ -7878,8 +7899,30 @@ def _xgcd(name, args):
     _no_rationals(name, a, b)
     if not all(_int(x) or isinstance(x, _sp.Polynomial) for x in args):
         raise _bad_types(name, args)
+    if any(isinstance(x, _sp.Polynomial) for x in args):
+        return _poly_xgcd(name, *_zq_lift(_zq_items([a, b], "'%s'" % name)))
     g, s, t = _sa.xgcd(a, b)
     return _multi([g, s, t])
+
+
+def _poly_xgcd(name, a, b):
+    """Xgcd of two polynomials over the rationals: g, s, t with g = s*a +
+    t*b and g monic (0, 0, 0 for two zeros), by the extended Euclidean
+    algorithm, as Magma's (checked against Magma 2.18); over the integers
+    Magma's "Coefficient ring of argument 1 is not a field"."""
+    if a.parent().base_ring() != _sp.QQ:
+        raise _arg_error(name, "Coefficient ring of argument 1 is not a field")
+    P = a.parent()
+    r0, r1, s0, s1, t0, t1 = a, b, P([1]), P([0]), P([0]), P([1])
+    while not r1.is_zero():
+        q, r = r0.quo_rem(r1)
+        r0, r1 = r1, r
+        s0, s1 = s1, s0 - q * s1
+        t0, t1 = t1, t0 - q * t1
+    if r0.is_zero():
+        return _multi([r0, s0 * 0, t0 * 0])
+    u = P([_Fraction(1) / _Fraction(r0.leading_coefficient())])
+    return _multi([r0 * u, s0 * u, t0 * u])
 
 
 def Xgcd(*args):
@@ -8691,6 +8734,13 @@ def IsUnit(x):
         return x != 0  # (a rational field element, Q!2 too: its field's rule)
     if isinstance(x, _snf.NumberFieldElement):
         return x != 0  # (in a number field every nonzero element is a unit)
+    if isinstance(x, _sp.Polynomial):
+        # (the units of a polynomial ring are its coefficient ring's: a
+        # nonzero constant over the rationals, +-1 over the integers)
+        if x.is_zero() or x.degree() > 0:
+            return False
+        c = x.leading_coefficient()
+        return c in (1, -1) if x.parent().base_ring() == _sp.ZZ else c != 0
     return x in (1, -1)
 
 
@@ -8757,7 +8807,28 @@ def Minimum(s, *rest):
     return _extreme(s, min, "Minimum")
 
 
+def _poly_valuation(f, g):
+    """Valuation(f, g) of polynomials over the integers or the rationals:
+    the largest k with g^k dividing f in f's ring, as Magma's; of 0 refused
+    (Magma's is Infinity), by a unit refused (Magma's never returns)."""
+    if f.is_zero():
+        raise MagmaError("Valuation of 0 (Infinity in Magma) is not supported yet", "'Valuation'")
+    if g.is_zero() or g.degree() < 1:
+        raise MagmaError("Valuation by a constant polynomial is not supported yet", "'Valuation'")
+    over_zz = f.parent().base_ring() == _sp.ZZ
+    Q = _sp.PolynomialRing_(_sp.QQ, "$.1")
+    h, d = Q(f.list()), Q(g.list())
+    k = 0
+    while True:
+        q, r = h.quo_rem(d)
+        if not r.is_zero() or (over_zz and any(_Fraction(c).denominator != 1 for c in q.list())):
+            return k
+        h, k = q, k + 1
+
+
 def Valuation(n, p):
+    if isinstance(n, _sp.Polynomial) and isinstance(p, _sp.Polynomial) and _zq_poly(n) and _zq_poly(p):
+        return _poly_valuation(n, p)
     if isinstance(p, int) and not isinstance(p, bool):
         if p < 1:
             raise _arg_error("Valuation", "Argument 2 is not positive")

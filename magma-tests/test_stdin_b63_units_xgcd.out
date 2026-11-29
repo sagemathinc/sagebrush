@@ -1,0 +1,43 @@
+true FldRatElt
+[ <-1, 1>, <1, 1> ]
+FldRatElt
+[ <-1, 1>, <1, 1> ]
+RngIntElt
+true FldRatElt 2
+true FldRatElt -4
+RngIntElt RngIntElt 2 -4
+true true false false false
+true true false false false
+1
+-1
+1
+x + 1
+-1/2
+1/2
+1
+1/2
+-1/4
+1
+-1
+1
+0
+0
+0
+x
+0
+1/2
+x - 1
+0
+1/6
+x
+0
+1
+1 2 1 3 0
+2 1 2 2
+1 1
+3 2
+2 6
+-3 2
+30 1
+-1 1
+RngUPolElt RngIntElt
