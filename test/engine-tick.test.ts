@@ -6,10 +6,11 @@ import { join } from "node:path";
 
 // The engine's tick (engine/interrupt: when a check asks the host) and its
 // panic record (engine/web sb_panic_ptr), through the real WebAssembly engine.
-// The tick asks the host every `period` checks; a host that writes its clock
-// into the slot passed to `interrupted` makes the period follow the time
-// between ticks (doubled under 0.5 ms, cut in proportion over 2 ms, between 1
-// and 128), and a host that ignores the slot gets 1024, as before.  The
+// The tick asks the host every `period` checks; a host that writes its clock,
+// during `interrupted` (whose type is unchanged, () -> i32), into the slot the
+// engine exports (sb_clock_slot) makes the period follow the time between
+// ticks (doubled under 0.5 ms, cut in proportion over 2 ms, between 1 and 128),
+// and a host that never reads the export gets 1024, as before.  The
 // engine's self-test call counts `steps` checks (fine: true) or coarse checks.
 // A panic traps; its message is recorded first, and the host raises it as a
 // SystemError, not "RuntimeError: unreachable".
@@ -19,23 +20,25 @@ const MODULE = new WebAssembly.Module(BYTES);
 const NO_CLOCK = 0xffffffff, MASK = (1 << 30) - 1;
 
 // A host: `clock(n)`, the clock it writes at its n-th poll (microseconds, or null: none that time; `clock` null: it
-// ignores the slot, as hosts before the tick did), `stopAt`, the poll that answers Stop.  It records each poll's
-// argument.
+// never reads the slot, as hosts before the tick), `stopAt`, the poll that answers Stop.  It records the number of
+// arguments of each poll.
 type Clock = ((n: number) => number | null) | null;
 function host(clock: Clock, stopAt = Infinity) {
   const args: number[] = [];
-  let e: any = null;
+  let e: any = null, slot = 0;
   const imports = {
     sagebrush: {
-      interrupted(slot?: number) {
-        args.push(slot ?? -1);
+      interrupted(...a: unknown[]) {
+        args.push(a.length);
         const t = clock === null ? null : clock(args.length);
-        if (t !== null && slot) new Uint32Array(e.memory.buffer)[slot >>> 2] = t & MASK;
+        if (t !== null) new Uint32Array(e.memory.buffer)[slot >>> 2] = t >>> 0;
         return args.length >= stopAt ? 1 : 0;
       },
     },
   };
   e = new WebAssembly.Instance(MODULE, imports).exports;
+  slot = e.sb_clock_slot() >>> 0;
+  assert.ok(slot > 0 && slot % 4 === 0, `the clock slot ${slot}`);
   return { e, args };
 }
 
@@ -54,7 +57,8 @@ function model(n: number, clock: Clock): number {
     if (left-- > 1) continue;
     polls++;
     const t = clock === null ? null : clock(polls);
-    const now = t === null ? NO_CLOCK : t & MASK;
+    // (a word that is no 30-bit reading is no clock)
+    const now = t === null || t >>> 0 > MASK ? NO_CLOCK : t;
     if (now === NO_CLOCK) period = 1024;
     else if (last !== NO_CLOCK) {
       const dt = (now - last) & MASK;
@@ -80,7 +84,10 @@ const clocks: [string, Clock, (polls: number) => boolean][] = [
   // (a clock of 1 ms resolution, ticks under a millisecond apart: 0 or 1000 between two)
   ["a coarse clock", (n) => Math.floor(n / 3) * 1000, (p) => p < N / 64],
   // (the clock wraps at 2^30 microseconds, about 18 minutes: still differences)
-  ["a wrapping clock", (n) => MASK - 50 + n * 3, (p) => p < N / 128 + 8],
+  ["a wrapping clock", (n) => (MASK - 50 + n * 3) & MASK, (p) => p < N / 128 + 8],
+  // (words that are no 30-bit reading: no clock, every 1024th check)
+  ["an out-of-range word", () => 0xfffffffe, (p) => p === 1 + Math.floor((N - 1) / 1024)],
+  ["a word just past 2^30", (n) => MASK + 1 + n, (p) => p === 1 + Math.floor((N - 1) / 1024)],
   // (a clock at some ticks only: without it, 1024; with it again, the period starts over at 1)
   ["a clock at some ticks", (n) => (n % 3 === 0 ? null : n * 10000), (p) => p > N / 1024 && p < N],
 ];
@@ -91,21 +98,36 @@ test("the tick follows the host's clock: the polls a loop makes, as the rule cou
     assert.deepEqual(call(e, fine), { ok: { steps: N, calls: 1 } }, what);
     assert.equal(args.length, model(N, clock), `${what}: ${args.length} polls`);
     assert.ok(ok(args.length), `${what}: ${args.length} polls`);
-    // (a tick passes the slot: a nonzero, aligned address)
-    assert.ok(args.every((a) => a > 0 && a % 4 === 0), what);
+    // (the import's type is unchanged: no argument)
+    assert.ok(args.every((a) => a === 0), what);
   }
 });
 
-test("a coarse check asks the host every time, with no slot; a Stop at a tick traps with no panic record", () => {
+test("a coarse check asks the host every time; a Stop at a tick traps with no panic record", () => {
   const { e, args } = host((n) => n * 10000);
   assert.deepEqual(call(e, { fn: "progress_selftest", depth: 1, steps: 300 }), { ok: { steps: 300, calls: 1 } });
   assert.equal(args.length, 300);
-  assert.ok(args.every((a) => a === 0));
   // Stop at the 50th poll of a slow loop: its 50th check
   const s = host((n) => n * 10000, 50);
   assert.throws(() => call(s.e, fine), WebAssembly.RuntimeError);
   assert.equal(s.args.length, 50);
   assert.equal(s.e.sb_panic_len(), 0);
+});
+
+test("a typed wasm callback of the import's type, () -> i32, still links: the engine asks it every 1024 checks", () => {
+  // (a module exporting f: () -> i32, which counts its calls in a global and answers 0)
+  const bytes = new Uint8Array([
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+    0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7f, // type 0: () -> i32
+    0x03, 0x02, 0x01, 0x00, // func 0: type 0
+    0x06, 0x06, 0x01, 0x7f, 0x01, 0x41, 0x00, 0x0b, // global 0: mut i32 = 0
+    0x07, 0x09, 0x02, 0x01, 0x66, 0x00, 0x00, 0x01, 0x6e, 0x03, 0x00, // exports f (func 0), n (global 0)
+    0x0a, 0x0d, 0x01, 0x0b, 0x00, 0x23, 0x00, 0x41, 0x01, 0x6a, 0x24, 0x00, 0x41, 0x00, 0x0b, // n += 1; 0
+  ]);
+  const cb = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports as any;
+  const e = new WebAssembly.Instance(MODULE, { sagebrush: { interrupted: cb.f } }).exports as any;
+  assert.deepEqual(call(e, fine), { ok: { steps: N, calls: 1 } });
+  assert.equal(cb.n.value, model(N, null));
 });
 
 test("a panic is recorded before it traps: its message and place", () => {

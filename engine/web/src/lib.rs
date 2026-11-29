@@ -58,6 +58,9 @@ impl std::fmt::Write for PanicRecord {
 fn record_panics() {
     // (wasm only: natively a panic unwinds to its caller, and the test
     // harness's own hook reports it)
+    // (a record is this call's: a panic traps and the instance is retired,
+    // so none could be left, but per call it needs no such argument)
+    PANIC_LEN.store(0, std::sync::atomic::Ordering::Relaxed);
     #[cfg(target_arch = "wasm32")]
     static ONCE: std::sync::Once = std::sync::Once::new();
     #[cfg(target_arch = "wasm32")]
@@ -92,6 +95,20 @@ pub fn panic_record() -> String {
 #[allow(unsafe_code)]
 pub extern "C" fn sb_panic_ptr() -> *const u8 {
     PANIC.as_ptr() as *const u8
+}
+
+/// The engine's clock slot (sagebrush_interrupt::clock_slot): a host with a
+/// clock writes it, microseconds modulo 2^30, during `sagebrush.interrupted`,
+/// and the checks between two questions then follow the time between them.
+/// An optional export: a host that doesn't read it gives no clock, and the
+/// engine asks every 1024 checks.
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+// SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
+// the symbol unique); no unsafe operation.
+#[allow(unsafe_code)]
+pub extern "C" fn sb_clock_slot() -> *const u32 {
+    sagebrush_interrupt::clock_slot()
 }
 
 /// The panic record's length: 0 when no panic was recorded.

@@ -511,7 +511,7 @@ the browser. How (crate `engine/interrupt`, about 200 lines):
      it. Compiled Python loops test it once per iteration (about 1 ns), and
      the WebAssembly engine reads it through an import every 128 checks at
      most and about once a millisecond in slower loops. The import also
-     writes the page's clock into a slot the engine passes, and the checks
+     writes the page's clock into a slot the engine exports, and the checks
      between two reads (1 to 128) follow the time between them. A host with
      no clock is read every 1024 checks.
      WebAssembly cannot unwind, so the panic traps and the page drops just

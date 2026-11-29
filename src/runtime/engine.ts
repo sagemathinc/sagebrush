@@ -22,6 +22,7 @@ interface Engine {
   /** Optional (engines from before progress lack it): the progress frames. */
   sb_progress_ptr?(): number;
   sb_panic_ptr?(): number;
+  sb_clock_slot?(): number;
   sb_panic_len?(): number;
   sb_alloc(len: number): number;
   sb_free(ptr: number, len: number): void;
@@ -89,9 +90,12 @@ function engineBytes(): Uint8Array {
 /** The engine's progress frames (progress.ts), if this engine has them. */
 let frames: Uint32Array | null = null;
 
-/** The engine's clock slot (engine/interrupt's tick): a view of the live
- *  instance's memory, made again when that memory has grown (the view is
- *  detached: length 0) or the instance is another. */
+/** The engine's clock slot (engine/interrupt's tick, the export
+ *  sb_clock_slot): its address in the live instance (0: none, an engine before
+ *  the tick), and a view of that instance's memory, made again when the
+ *  memory has grown (the view is detached: length 0) or the instance is
+ *  another. */
+let clockSlot = 0;
 let clock: Uint32Array | null = null;
 let clockOf: WebAssembly.Memory | null = null;
 /** The clock's writes (for test/engine-tick.test.ts). */
@@ -102,13 +106,12 @@ let clockWrites = 0;
 // The same import copies the engine's progress frames into the shared slots
 // (progress.ts), so progress needs no import of its own, and answers the
 // page's flush request: what was printed before the call is sent while it runs.
-// At a tick the engine passes the address of its clock slot: this host's
-// clock goes there (microseconds, modulo 2^30), and the engine asks again
-// every 128 checks at most, and about once a millisecond when its checks are
-// slower than that, whatever its loops' pace; an engine that passes
-// nothing (null, or none: an engine before the tick) gets no clock.
-function interrupted(slot?: number): number {
-  const a = typeof slot === "number" ? slot >>> 0 : 0;
+// It also writes this host's clock (microseconds, modulo 2^30) into the
+// engine's clock slot, so the engine asks again every 128 checks at most, and
+// about once a millisecond when its checks are slower than that, whatever its
+// loops' pace; an engine without the slot asks every 1024 checks.
+function interrupted(): number {
+  const a = clockSlot;
   if (a !== 0 && (a & 3) === 0 && E !== null) {
     const m = E.memory;
     if (clock === null || clockOf !== m || clock.length === 0) {
@@ -131,6 +134,11 @@ function interrupted(slot?: number): number {
     P.syncFrames(frames);
   }
   return INTR[0] & INTR_CTRL_C;
+}
+
+/** The instance's clock slot (sb_clock_slot), or 0: none. */
+function clockSlotOf(e: Engine): number {
+  return typeof e.sb_clock_slot === "function" ? e.sb_clock_slot() >>> 0 : 0;
 }
 
 function engine(): Engine {
@@ -240,6 +248,7 @@ function retire(e: Engine) {
   E = null;
   liveId = 0;
   frames = null;
+  clockSlot = 0;
   clock = clockOf = null;
   shareTo = null;
 }
@@ -417,6 +426,7 @@ function createInstance(): Engine {
   // the totals and R_ret, before anything runs on it
   if (typeof e.sb_set_memory_total === "function") pushTotals(e, totals);
   pushRetired();
+  clockSlot = clockSlotOf(e);
   frames = typeof e.sb_progress_ptr === "function" ? frameView(e) : null;
   if (frames) {
     try {
@@ -636,7 +646,18 @@ function panicOf(e: Engine, err: unknown): unknown {
   try {
     const n = e.sb_panic_len() >>> 0;
     if (n === 0 || n > 512) return err;
-    const text = new TextDecoder().decode(new Uint8Array(e.memory.buffer, e.sb_panic_ptr() >>> 0, n));
+    const bytes = new Uint8Array(e.memory.buffer, e.sb_panic_ptr() >>> 0, n);
+    // (whole characters: the record is cut at 512 bytes, maybe inside one)
+    let text = "";
+    for (let k = n; k >= n - 3 && k > 0; k--) {
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, k));
+        break;
+      } catch {
+        text = "";
+      }
+    }
+    if (text === "") return err;
     // ("panicked at <file:line:col>:\n<message>", std's form)
     const m = /^panicked at ([^\n]*?):\n([\s\S]*)$/.exec(text);
     return new EnginePanic(m ? `${m[2].replace(/\s+/g, " ").trim()} (at ${m[1]})` : text.replace(/\s+/g, " ").trim());
@@ -899,6 +920,7 @@ export const retireTest = {
     E = null;
     liveId = 0;
     frames = null;
+    clockSlot = 0;
     clock = clockOf = null;
     shareTo = null;
     pending.clear();
@@ -924,6 +946,7 @@ export const retireTest = {
       const { instance } = await WebAssembly.instantiate(bytes as any, Object.freeze({ sagebrush: Object.freeze({ interrupted }) }) as any);
       E = instance.exports as unknown as Engine;
       liveId = nextId++;
+      clockSlot = clockSlotOf(E);
     } finally {
       creating = 0;
     }

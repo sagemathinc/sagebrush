@@ -373,18 +373,20 @@ fn quiet_hook() {
 // can't fit every loop: checks a microsecond apart want hundreds between
 // two questions, and an iteration of seconds (a root-finding step on a large
 // polynomial) wants a question at each one.  So the period follows the
-// host's clock: a host that has one writes it (microseconds, modulo 2^30)
-// into the slot whose address the engine passes to `interrupted` at a tick,
-// and the period doubles while ticks come under half of `TICK_US` apart and
-// shrinks in proportion when they come over twice it, between 1 and
-// `MAX_PERIOD`.  A host without a clock (one that ignores the argument, as
-// every host before it did) leaves the slot as it was: then the period is
+// host's clock: a host that has one writes it (microseconds, modulo 2^30),
+// during `interrupted`, into the slot at [`clock_slot`] (exported by the
+// module that embeds this crate: engine/web's sb_clock_slot), and the period
+// doubles while ticks come under half of `TICK_US` apart and shrinks in
+// proportion when they come over twice it, between 1 and `MAX_PERIOD`.  The
+// import itself is unchanged, `interrupted() -> i32`: a host without a clock
+// (one that never reads the export, as every host before it, or a typed wasm
+// callback of that type) leaves the slot as it was, and then the period is
 // `FIXED_PERIOD`, as before.  The first check of an instance asks.
 
 #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
 #[link(wasm_import_module = "sagebrush")]
 extern "C" {
-    fn interrupted(clock: *mut u32) -> i32;
+    fn interrupted() -> i32;
 }
 
 /// The period without a clock.
@@ -429,6 +431,21 @@ mod tick {
     pub(super) static CLOCK: AtomicU32 = AtomicU32::new(NO_CLOCK);
 }
 
+/// The address of the slot a host with a clock writes during
+/// `sagebrush.interrupted` (the section on the host's flag, above), for the
+/// embedding module to export; null where there is no host (natively, or
+/// without the feature `wasm-host`).
+pub fn clock_slot() -> *const u32 {
+    #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
+    {
+        tick::CLOCK.as_ptr()
+    }
+    #[cfg(not(all(target_arch = "wasm32", feature = "wasm-host")))]
+    {
+        std::ptr::null()
+    }
+}
+
 #[inline]
 fn poll_host() {
     #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
@@ -440,8 +457,8 @@ fn poll_host() {
 }
 
 // SAFETY: `interrupted` is the host's import `sagebrush.interrupted`, which
-// returns a flag; its argument is the address of `tick::CLOCK`, a static the
-// host may write one u32 to, during the call (nothing in the engine runs then).
+// takes no arguments and returns a flag; during it a host may write one u32
+// to `tick::CLOCK` (clock_slot), while nothing in the engine runs.
 #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
 #[allow(unsafe_code)]
 #[cold]
@@ -449,10 +466,14 @@ fn poll_host() {
 fn poll_tick() {
     use tick::*;
     CLOCK.store(NO_CLOCK, Relaxed);
-    if unsafe { interrupted(CLOCK.as_ptr()) } != 0 {
+    if unsafe { interrupted() } != 0 {
         REQUESTED.store(true, Relaxed);
     }
-    let now = CLOCK.load(Relaxed);
+    // (a word that is no 30-bit reading is no clock)
+    let now = match CLOCK.load(Relaxed) {
+        t if t <= CLOCK_MASK => t,
+        _ => NO_CLOCK,
+    };
     let last = LAST.swap(now, Relaxed);
     let period = if now == NO_CLOCK {
         FIXED_PERIOD
@@ -467,12 +488,13 @@ fn poll_tick() {
 
 #[inline]
 // SAFETY: `interrupted` is the host's import `sagebrush.interrupted`, which
-// returns a flag; a null argument asks for no clock.
+// takes no arguments and returns a flag (a clock it writes then is not read:
+// the next tick resets the slot first).
 #[allow(unsafe_code)]
 fn poll_host_now() {
     #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
     {
-        if unsafe { interrupted(std::ptr::null_mut()) } != 0 {
+        if unsafe { interrupted() } != 0 {
             REQUESTED.store(true, Relaxed);
         }
     }
