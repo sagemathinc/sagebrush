@@ -85,17 +85,30 @@ def _choices(counts, k):
     for i in range(n - 1, -1, -1):
         room[i] = room[i + 1] + counts[i]
     x = [0] * n
+    if not 0 <= k <= room[0]:
+        return
+    if n == 0:
+        yield []
+        return
 
-    def rec(i, k):
-        if i == n:
+    def values(i, k):
+        return iter(range(min(counts[i], k), max(0, k - room[i + 1]) - 1, -1))
+    # (an explicit stack, one level per element: recursion stopped near a
+    # thousand elements, B71-F21)
+    its, left = [values(0, k)], [k]
+    while its:
+        i = len(its) - 1
+        v = next(its[-1], None)
+        if v is None:
+            its.pop()
+            left.pop()
+            continue
+        x[i] = v
+        if i + 1 == n:
             yield list(x)
-            return
-        for v in range(min(counts[i], k), max(0, k - room[i + 1]) - 1, -1):
-            x[i] = v
-            yield from rec(i + 1, k - v)
-        x[i] = 0
-    if 0 <= k <= room[0]:
-        yield from rec(0, k)
+        else:
+            its.append(values(i + 1, left[i] - v))
+            left.append(left[i] - v)
 
 
 def _arrangements(counts, k):
@@ -104,20 +117,30 @@ def _arrangements(counts, k):
     if not 0 <= k <= sum(counts):
         return
     left = list(counts)
-    seq = []
-
-    def rec(d):
-        if d == k:
+    m = len(left)
+    if k == 0:
+        yield []
+        return
+    # (an explicit stack, one level per position: recursion stopped near a
+    # thousand positions, B71-F21); ptr[d] is the next group to try at d
+    seq, ptr = [], [0]
+    while ptr:
+        g = ptr[-1]
+        while g < m and not left[g]:
+            g += 1
+        if g == m:
+            ptr.pop()
+            if seq:
+                left[seq.pop()] += 1
+            continue
+        ptr[-1] = g + 1
+        left[g] -= 1
+        seq.append(g)
+        if len(seq) == k:
             yield list(seq)
-            return
-        for g in range(len(left)):
-            if left[g]:
-                left[g] -= 1
-                seq.append(g)
-                yield from rec(d + 1)
-                seq.pop()
-                left[g] += 1
-    yield from rec(0)
+            left[seq.pop()] += 1
+        else:
+            ptr.append(0)
 
 
 def _count_choices(counts, k):
@@ -187,7 +210,8 @@ def number_of_partitions(n):
     """
     n = _int(n)
     if n < 0:
-        return _Z(0)
+        # (Sage refuses it, B71-F24)
+        raise ValueError("n (=%d) must be a nonnegative integer" % n)
     p = [1] + [0] * n
     for k in range(1, n + 1):
         for m in range(k, n + 1):
@@ -280,10 +304,13 @@ class Partition:
         return repr(self._p)
 
     def __eq__(self, other):
+        # (a list of the same parts, as in Sage; a tuple never, B71-F7)
         if isinstance(other, Partition):
             return self._p == other._p
-        if isinstance(other, (list, tuple)):
-            return self._p == list(other)
+        if isinstance(other, list):
+            return self._p == other
+        if isinstance(other, tuple):
+            return False
         return NotImplemented
 
     def __ne__(self, other):
@@ -321,17 +348,41 @@ class Partition:
 
 
 def _partitions(n, maxp, length=None, minp=1):
+    """The partitions of n with parts in [minp, maxp] (and length parts),
+    in decreasing lexicographic order, by an explicit stack (one level per
+    part: recursion stopped near a thousand parts, B71-F20)."""
     if n == 0:
         if length is None or length == 0:
             yield []
         return
     if length is not None and length <= 0:
         return
-    for k in range(min(n, maxp), minp - 1, -1):
-        if length is not None and k * length < n:
-            break
-        for rest in _partitions(n - k, k, None if length is None else length - 1, minp):
-            yield [k] + rest
+
+    def parts(rem, kmax, ln):
+        for k in range(min(rem, kmax), minp - 1, -1):
+            if ln is not None and k * ln < rem:
+                break
+            yield k
+    its, rems, lens, chosen = [parts(n, maxp, length)], [n], [length], []
+    while its:
+        level = len(its) - 1
+        k = next(its[-1], None)
+        if k is None:
+            its.pop()
+            rems.pop()
+            lens.pop()
+            continue
+        del chosen[level:]
+        chosen.append(k)
+        rem = rems[level] - k
+        ln = None if lens[level] is None else lens[level] - 1
+        if rem == 0:
+            if ln is None or ln == 0:
+                yield list(chosen)
+        elif ln is None or ln > 0:
+            its.append(parts(rem, k, ln))
+            rems.append(rem)
+            lens.append(ln)
 
 
 class Partitions:
@@ -381,6 +432,10 @@ class Partitions:
         return int(self.cardinality())
 
     def __contains__(self, p):
+        # (a list, a tuple or a partition, as Sage takes them; an iterator
+        # is not one, B71-F4)
+        if not isinstance(p, (list, tuple, Partition)):
+            return False
         try:
             p = Partition(p)
         except (ValueError, TypeError):
@@ -414,21 +469,46 @@ class Compositions:
         return "Compositions of %d" % self._n
 
     def __iter__(self):
-        def rec(n):
-            if n == 0:
-                yield []
-                return
-            for k in range(1, n + 1):
-                for r in rec(n - k):
-                    yield [k] + r
-        for c in rec(self._n):
-            yield [_Z(v) for v in c]
+        # (in lexicographic order, by an explicit stack: one level per part,
+        # where recursion stopped near a thousand parts, B71-F21)
+        n = self._n
+        if n == 0:
+            yield []
+            return
+        its, rems, chosen = [iter(range(1, n + 1))], [n], []
+        while its:
+            level = len(its) - 1
+            k = next(its[-1], None)
+            if k is None:
+                its.pop()
+                rems.pop()
+                continue
+            del chosen[level:]
+            chosen.append(k)
+            rem = rems[level] - k
+            if rem == 0:
+                yield [_Z(v) for v in chosen]
+            else:
+                its.append(iter(range(1, rem + 1)))
+                rems.append(rem)
 
     def list(self):
         return list(self)
 
     def cardinality(self):
         return _Z(2 ** (self._n - 1) if self._n > 0 else 1)
+
+    def __contains__(self, c):
+        # (a list of nonnegative integers summing to n, zeros allowed, as
+        # Sage takes it: [0] is a composition of 0; a tuple or an iterator
+        # is not one, B71-F5)
+        if not isinstance(c, list):
+            return False
+        try:
+            v = [_int(x) for x in c]
+        except (TypeError, ValueError):
+            return False
+        return all(x >= 0 for x in v) and sum(v) == self._n
 
 
 # --------------------------------------------------------------- sets
@@ -567,14 +647,22 @@ class Subsets:
             raise NotImplementedError("Subsets(..., submultiset=True) is not implemented in sagebrush yet")
         if _is_int(s):
             s = range(1, _nonneg(s) + 1)
-        self._set = _set(s)
+        # (the distinct elements in their first order, as Sage enumerates and
+        # prints them: Subsets([2, 1], 1) is [{2}, {1}], B71-F2)
+        self._elts = []
+        seen = set()
+        for x in (s._sorted() if isinstance(s, Set_object_enumerated) else s):
+            if x not in seen:
+                seen.add(x)
+                self._elts.append(x)
+        self._set = Set_object_enumerated(self._elts)
         self._k = None if k is None else _nonneg(k, "k")
 
     def __repr__(self):
-        return "Subsets of %s" % self._set + ("" if self._k is None else " of size %d" % self._k)
+        return "Subsets of {" + ", ".join(repr(v) for v in self._elts) + "}" + ("" if self._k is None else " of size %d" % self._k)
 
     def __iter__(self):
-        elts = self._set._sorted()
+        elts = self._elts
         sizes = range(len(elts) + 1) if self._k is None else [self._k]
         for k in sizes:
             for c in _it.combinations(elts, k):
@@ -593,11 +681,12 @@ class Subsets:
         return int(self.cardinality())
 
     def __contains__(self, v):
-        try:
-            v = _set(v)
-        except TypeError:
+        # (a set: a Set, set or frozenset; a list or a tuple is not one, as in
+        # Sage, B71-F3)
+        if not isinstance(v, (Set_object_enumerated, set, frozenset)):
             return False
-        return v._s <= self._set._s and (self._k is None or len(v) == self._k)
+        v = _set(v)
+        return v._s <= self._set._s and (self._k is None or len(v._s) == self._k)
 
 
 def _falling(n, k):
@@ -687,10 +776,13 @@ class Permutation:
         return repr(self._l)
 
     def __eq__(self, other):
+        # (a list of the same images, as in Sage; a tuple never, B71-F7)
         if isinstance(other, Permutation):
             return self._l == other._l
-        if isinstance(other, (list, tuple)):
-            return self._l == list(other)
+        if isinstance(other, list):
+            return self._l == other
+        if isinstance(other, tuple):
+            return False
         return NotImplemented
 
     def __ne__(self, other):
@@ -701,7 +793,12 @@ class Permutation:
         return hash(tuple(self._l))
 
     def __call__(self, i):
-        return _Z(self._l[_int(i) - 1])
+        # (an integer in 1..n, as Sage's: p(0) was p(n) by list indexing, and
+        # 2.0 or 2/1 is refused, B71-F12)
+        n = len(self._l)
+        if not isinstance(i, int) or not 1 <= i <= n:
+            raise TypeError("i (= %s) must be between 1 and %d" % (i, n))
+        return _Z(self._l[i - 1])
 
     def __iter__(self):
         return (_Z(v) for v in self._l)
@@ -775,6 +872,17 @@ class Permutation:
 
 
 def _from_cycles(cycles):
+    # (each element at most once over all the cycles, and positive, as Sage
+    # requires: (1,1) was the identity, B71-F13)
+    seen = set()
+    for c in cycles:
+        for v in c:
+            v = _int(v)
+            if v <= 0:
+                raise ValueError("all elements should be strictly positive integers, but I found %d" % v)
+            if v in seen:
+                raise ValueError("the element %d appears more than once in the input" % v)
+            seen.add(v)
     n = max((max(c) for c in cycles if c), default=0)
     l = list(range(1, n + 1))
     for c in cycles:

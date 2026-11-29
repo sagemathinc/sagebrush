@@ -37,6 +37,18 @@ class Tableau:
 
     def __init__(self, rows):
         self._rows = [list(r) for r in rows]
+        # (rows nonempty and weakly decreasing in length, as Sage requires,
+        # B71-F30)
+        if any(not r for r in self._rows):
+            raise ValueError("a tableau must not have empty rows")
+        if any(len(a) < len(b) for a, b in zip(self._rows, self._rows[1:])):
+            raise ValueError("a tableau must be a list of iterables of weakly decreasing length")
+
+    def _is_semistandard(self):
+        rows = self._rows
+        if any(a > b for r in rows for a, b in zip(r, r[1:])):
+            return False
+        return all(rows[i][j] < rows[i + 1][j] for i in range(len(rows) - 1) for j in range(len(rows[i + 1])))
 
     def __repr__(self):
         return repr(self._rows)
@@ -122,6 +134,9 @@ class Tableau:
             sage: Tableau([[1, 2], [3]]).schuetzenberger_involution(n=4)
             [[2, 4], [3]]
         """
+        # (defined for a semistandard tableau only, as in Sage, B71-F31)
+        if not self._is_semistandard():
+            raise ValueError("the tableau must be semistandard")
         w = self.to_word()
         if n is None:
             n = max(w) if w else 0
@@ -150,11 +165,32 @@ class Word:
         (word: 312, word: 10,2)
     """
 
-    def __init__(self, letters):
+    def __init__(self, letters, alphabet=None):
         self._w = list(letters)
+        if alphabet is not None:
+            # (every letter in the alphabet, as Sage checks, B71-F27)
+            alpha = set(alphabet)
+            for x in self._w:
+                if x not in alpha:
+                    raise ValueError("%s not in alphabet" % (x,))
 
     def __repr__(self):
+        # (past 40 letters, the first 40 and "...", as Sage prints, B71-F33)
+        if len(self._w) > 40:
+            return "word: " + str(Word(self._w[:40])) + "..."
         return "word: " + str(self)
+
+    def is_lyndon(self):
+        """Whether the word is nonempty and strictly smaller than each of its
+        proper suffixes (B71-F28).
+
+        EXAMPLES::
+
+            sage: [Word(w).is_lyndon() for w in ['', 'a', 'ab', 'ba', 'aab', 'abab']]
+            [False, True, True, False, True, False]
+        """
+        w = self._w
+        return bool(w) and all(w < w[i:] for i in range(1, len(w)))
 
     def __str__(self):
         """The letters alone, as Sage's str(w) (repr(w) is "word: ...").
@@ -174,12 +210,17 @@ class Word:
         return len(self._w)
 
     def __getitem__(self, k):
+        # (a slice is a word, as in Sage, B71-F6)
+        if isinstance(k, slice):
+            return Word(self._w[k])
         return self._w[k]
 
     def __eq__(self, other):
         if isinstance(other, Word):
             return self._w == other._w
-        return self._w == list(other) if isinstance(other, (list, tuple)) else NotImplemented
+        # (a word equals only a word, as in Sage: not a list, a tuple or a
+        # string, B71-F7)
+        return NotImplemented
 
     def __hash__(self):
         return hash(tuple(self._w))

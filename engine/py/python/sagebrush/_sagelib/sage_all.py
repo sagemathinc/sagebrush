@@ -3299,10 +3299,18 @@ def _symbolic_fun(name, *args):
 
 
 def _binom_general(n, k):
+    # (a residue or a finite-field element is refused, as Sage refuses it
+    # in its symbolic binomial; a real n keeps a real result, even at k = 0:
+    # binomial(0.5, 0) is 1.00000000000000, B71-F25/F26)
+    par = getattr(n, "parent", None)
+    if callable(par) and not _real_kind(n):
+        ch = getattr(par(), "characteristic", None)
+        if callable(ch) and ch() > 0:
+            raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     k = int(k)
     if k < 0:
         return 0
-    r = 1
+    r = (n - n + 1) if _real_kind(n) else 1
     for i in range(k):
         r = r * (n - i)
     if isinstance(r, (int, _Fraction)):
@@ -3369,10 +3377,15 @@ def catalan_number(n):
         sage: [catalan_number(k) for k in [1..10]]
         [1, 2, 5, 14, 42, 132, 429, 1430, 4862, 16796]
     """
-    n = int(n)
+    # (n converted as Integer(n) converts it: 1/2 and 0.5 are refused, not
+    # truncated; binomial(2n, n)/(n + 1) is -1/2 at n = -1 and 0 below, as
+    # Sage's, B71-F1/F23)
+    n = _int_value(n)
+    if n == -1:
+        return QQ(-1) / 2
     if n < 0:
-        return 0
-    return _math.comb(2 * n, n) // (n + 1)
+        return Integer(0)
+    return Integer(_math.comb(2 * n, n) // (n + 1))
 
 
 def sum(*args, **kw):
