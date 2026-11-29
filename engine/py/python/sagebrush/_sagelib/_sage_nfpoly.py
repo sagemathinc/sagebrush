@@ -289,6 +289,14 @@ def _inexact_number(b):
     return _sage_ff._inexact(b) is not None
 
 
+def _parent_of(b):
+    """b's parent for a message (its type when it has none)."""
+    try:
+        return b.parent()
+    except Exception:
+        return type(b)
+
+
 class Polynomial_nf:
     """A polynomial over a number field.
 
@@ -586,6 +594,14 @@ class Polynomial_nf:
         except (TypeError, ValueError, ZeroDivisionError):
             return None
 
+    def _coerce_strict(self, b, op):
+        """b coerced into this ring, for the named methods (gcd, xgcd, quo_rem,
+        ...): a TypeError, as Sage's, where the operators return NotImplemented."""
+        c = self._coerce(b)
+        if c is None:
+            raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._ring, _parent_of(b)))
+        return c
+
     def __add__(self, b):
         _refuse_inexact(self, b, "+")
         b = self._coerce(b)
@@ -645,7 +661,7 @@ class Polynomial_nf:
         r = Polynomial_nf(self._ring, [1])
         b = self
         if mod is not None:
-            mod = self._coerce(mod)
+            mod = self._coerce_strict(mod, "pow")
             b = b % mod
         while e:
             if e & 1:
@@ -669,7 +685,7 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 - 5).quo_rem(y + 1)
             (y - 1, -4)
         """
-        b = self._coerce(b)
+        b = self._coerce_strict(b, "quo_rem")
         if b is None:
             raise TypeError("cannot divide by %r" % (b,))
         if not b._c:
@@ -896,7 +912,7 @@ class Polynomial_nf:
             sage: R.<y> = K[]; gcd(y^2 - 5, y^2 - 2*a*y + 5), (y^2 - 5).gcd(y + 1)
             (y - a, 1)
         """
-        b = self._coerce(b)
+        b = self._coerce_strict(b, "gcd")
         if b is None:
             raise TypeError("gcd with %r" % (b,))
         if not self._c and not b._c:
@@ -915,7 +931,7 @@ class Polynomial_nf:
             (1, -1/4, 1/4*y + 1/4)
         """
         R = self._ring
-        r0, r1 = self, self._coerce(b)
+        r0, r1 = self, self._coerce_strict(b, "xgcd")
         s0, s1 = R(1), R(0)
         t0, t1 = R(0), R(1)
         while r1:
@@ -938,7 +954,7 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y - a).lcm(y^2 - 5)
             y^2 - 5
         """
-        b = self._coerce(b)
+        b = self._coerce_strict(b, "lcm")
         if not self._c or not b._c:
             return Polynomial_nf(self._ring, [])
         return (self * b // self.gcd(b)).monic()
@@ -953,7 +969,12 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y + 1).inverse_mod(y^2 - a)
             (1/4*a + 1/4)*y - 1/4*a - 1/4
         """
-        m = self._coerce(m)
+        # (Sage converts a rational element of another number field here,
+        # t.inverse_mod(L(3)) = 0, unlike gcd and xgcd)
+        import _sage_nf
+        if isinstance(m, _sage_nf.NumberFieldElement) and m._K is not self._ring._base:
+            m = self._ring._base(m)
+        m = self._coerce_strict(m, "inverse_mod")
         g, s, t = self.xgcd(m)
         if g.degree() != 0:
             raise ValueError("the polynomials are not coprime")
@@ -969,7 +990,7 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y - a).divides(y^2 - 5), (y - 2).divides(y^2 - 5)
             (True, False)
         """
-        b = self._coerce(b)
+        b = self._coerce_strict(b, "divides")
         if not self._c:
             return not b._c
         return not (b % self)

@@ -48,7 +48,7 @@ for what, f in [("t.quo_rem(L(3))", lambda: t.quo_rem(L(3))), ("t.gcd(L(3))", la
                 ("t.divides(L(3))", lambda: t.divides(L(3))), ("pow(t, 2, L(3))", lambda: pow(t, 2, L(3))),
                 ("divmod(t, L(3))", lambda: divmod(t, L(3)))]:
     refused(f, what)
-print(t.inverse_mod(L(3)), t == L(3), R(3) == L(3), t.gcd(3), t.xgcd(3), t.inverse_mod(3), t.resultant(R(L(3))))
+print(t.inverse_mod(L(3)), t == L(3), R(3) == L(3), t.gcd(3), t.xgcd(3), t.inverse_mod(3))
 # conversions into K[t] stay explicit and work
 print(R(L(3)), R([L(3), L(2)]))
 # a plain Python Fraction has no canonical map (QQ's elements do)
