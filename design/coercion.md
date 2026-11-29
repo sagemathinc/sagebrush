@@ -1,0 +1,322 @@
+# The coercion model: parents, elements, conversion and coercion
+
+Status: draft r1 for review by ENGINE and NUMERIC (Nov 29, 2026). It is a design. No code lands with it.
+
+**Goal.** Sagebrush's Sage layer has one framework that decides, for any two objects, whether and where they can be
+combined. This replaces the per-family special cases it has today. Magma mode shares the same elements.
+
+**Method.** Sage's behaviour here comes from its documentation (the reference manual's coercion chapter, `sage.structure.coerce`,
+`sage.categories.pushout`) and from running Sage 10.10 as a black box . It never comes from Sage's
+source: Sagebrush shares no code with Sage.
+
+**The specification** is the B12 coercion audit (Codex) at master 1f82aba3, report SHA256
+`8b943d8b86655a5f9b52a2104e3758149974c0d8e0679d464d5001f0693adc54`. Its evidence holds:
+- a 45-parent by 45-parent grid, 4,050 rows and 12,150 observations against Sage 10.10;
+- every disagreement as a B12-C record;
+- a census of today's dispatch sites.
+
+Its representative families C1 to C13 are this design's acceptance rows. Each must come out right from the general rules
+below, not from a case written for it.
+
+## 1. What is wrong today
+
+There is no `Parent` or `Element` base. `parent(x)` (`lib/sage_all.py:481`) is an `isinstance` ladder. The 50
+`lib/_sage*.py` modules contain 1,282 `isinstance` calls. B12's census counts 1,164 dispatch references in 1,142
+handlers across 123 groups. Each family decides mixed arithmetic for itself:
+- four separate polynomial implementations each promote bases locally;
+- matrices, finite fields, p-adics and power series each have their own `_coerce` or `_pushout`.
+
+Only `_sage_mpoly.py` has `has_coerce_map_from` and `coerce` (lines 717 and 737).
+
+Symptoms, from 40 Sage 10.10 rows run through Sagebrush at e61da3a1. 20 of the 40 differ:
+- **The coercion API is absent.** `ZZ.has_coerce_map_from(QQ)`, `QQ.coerce(2)`, `K.coerce(L(3))` and `QQ['x'].construction()`
+  all raise `AttributeError`.
+- **Silent wrong answers.** `x + a`, with x in $\mathbb{Q}[x]$ and $a^2 = 2$ in $K$, returns `2*a`: the polynomial is
+  evaluated at $a$ (B12 C5). Sage gives `x + a` in $K[x]$. B12 lists 232 such P2 observations, for example C1
+  (`QQ(2) + t` stays in $\mathbb{Z}[t]$), C3 (`ComplexField(100) + CC` keeps 100 bits) and C11 (a matrix built from a
+  polynomial constant has the wrong shape).
+- **Refusals with other texts.** `x + y` (different variables) gives "unsupported operation on polynomials in x and y".
+  Sage gives `unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Integer Ring' and 'Univariate
+  Polynomial Ring in y over Rational Field'`.
+- **The Magma layer loses parents** (#2535). Integral rationals collapse to `int`, so in Magma mode
+  `IsUnit(Coefficient(2*x, 1))` is false where Magma says true.
+
+Rows: the probe scripts rows1, rows2 and rows3 and their outputs (Sage 10.10, and Sagebrush at e61da3a1) are in
+`design/coercion-rows/`.
+
+## 2. Concepts, as Sage defines them
+
+- **Parent:** a set with structure (ZZ, QQ, RR, $\mathbb{Q}[x]$, a number field, a matrix space). Every element
+  knows its parent. Parents are unique: constructing the same parent twice gives the same object (`ZZ['x'] is ZZ['x']`).
+- **Conversion** `R(x)`: make sense of x in R if at all possible, a cast. It can lose information, can depend on the
+  value, and is never applied implicitly.
+  - `ZZ(4/2)` is `2`, and `ZZ(1/2)` raises `TypeError: no conversion of this rational to integer`.
+  - `K(L(3))` is `3` in $K$ for unrelated number fields (the lesson note on conversion vs coercion).
+- **Coercion:** a map $S \to R$ that is unique, natural and structure-preserving, defined for every element of $S$, and
+  compatible with all other coercions (the diagram commutes). Arithmetic uses only coercions.
+  - `ZZ.coerce(4/2)` raises `TypeError: no canonical coercion from Rational Field to Integer Ring` even though the value is integral.
+  - `K.has_coerce_map_from(L)` is False.
+- **The coercion model** decides binary operations between elements of different parents:
+  - a direct coercion in one direction;
+  - otherwise a **pushout**, the smallest parent both coerce into, found from their constructions;
+  - otherwise an **action**, such as scalar multiplication;
+  - otherwise a `TypeError`.
+- **Construction functor:** how a parent is built from a simpler one, for example $\mathbb{Q}[t] =
+  \text{Poly}[t](\mathbb{Q})$ and $\mathbb{Q} = \text{Frac}(\mathbb{Z})$. Each functor has a rank, and pushouts merge two
+  towers of functors by rank (§5).
+
+## 3. The base classes (`lib/_parents.py`, mode-neutral)
+
+One new module, imported by `lib/sage_all.py` and `lib/_magma.py` and by nothing mode-specific in reverse. It defines:
+
+```python
+class Parent:
+    # conversion
+    def __call__(self, x, *args, **kw):   # R(x)
+        if not args and not kw:
+            P = parent_of(x)
+            if P is self: return x
+            mor = self.coerce_map_from(P)
+            if mor is not None: return mor(x)
+        return self._element_constructor_(x, *args, **kw)   # family code: may raise TypeError
+
+    # coercion: discovery, cached per (self, S)
+    def _coerce_map_from_(self, S): return None   # family hook: True, a Map, or None/False
+    def has_coerce_map_from(self, S) -> bool
+    def coerce_map_from(self, S) -> Map | None
+    def coerce(self, x)                            # TypeError: no canonical coercion from {S} to {self}
+    def construction(self) -> (ConstructionFunctor, Parent) | None
+    def register_embedding(self, mor)              # a coercion from self into an ambient parent (§7)
+    def _repr_(self) -> str                        # the parent's Sage name, used in error texts
+
+class Element:
+    __slots__ = ("_parent",)
+    def parent(self): return self._parent
+    def __add__(self, other):   # likewise for sub, mul, truediv, floordiv, mod, pow (exponent: §6), and comparisons
+        if parent_of(other) is self._parent: return self._add_(other)
+        return coercion_model.bin_op(self, other, operator.add)
+    def __radd__(self, other): return coercion_model.bin_op(other, self, operator.add)
+    def _add_(self, other): ...   # family code: both operands have the same parent
+```
+
+**Family code implements only:**
+- `_element_constructor_` (conversion);
+- `_coerce_map_from_` (which parents coerce in);
+- `construction()`;
+- the same-parent operations (`_add_`, `_mul_`, ...).
+
+Nothing else in a family looks at the other operand's type. That is how the `isinstance` dispatch goes away.
+
+**Python numbers:**
+- `parent_of(x)` gives ZZ for `int` (and `bool`, as `True + ZZ(1) == 2` in ZZ shows);
+- a `float` or `complex` is its own parent, the Python type, as in Sage: `float(1) + QQ(1)` is a `float`, `float(1) +
+  RR(1)` is in RR, and `float(2.5) + ZZ['x'].gen()` is in $\mathrm{RDF}[x]$.
+- The rules live in the model's table for Python types, so families never test for `int`.
+
+**Rationals keep their parent** (#2535): the QQ element is `sage_all.Rational`, today a `Fraction` subclass, moved into
+`_parents.py` as `Element`'s QQ case.
+- An integral rational stays in QQ: `QQ(2).parent() is QQ`. Only explicit conversion `ZZ(q)` changes the parent.
+- ZZ elements are `Integer`.
+- Magma mode maps these parents to its categories: QQ to the Rational Field (`FldRatElt`), ZZ to `RngIntElt`.
+- Interim, before the migration: `_qelt()` in `lib/_magma.py` already returns this type.
+
+## 4. Discovery and caching
+
+`R.coerce_map_from(S)` is computed once per pair and cached in `R._coerce_cache[S]`. Parents are unique and long-lived
+in a session, so the key is the parent itself.
+
+Discovery, in order:
+1. `S is R`: the identity.
+2. `R._coerce_map_from_(S)`: the family's direct rule, for example "QQ from ZZ", "$\mathbb{Q}[x]$ from anything that
+   coerces into QQ", "RealField(q) from RealField(p) when $p \ge q$", "Zmod(m) from Zmod(n) when $m \mid n$".
+3. **S's registered embeddings** (§7): if S embeds into some T, and R coerces from T, the composite is a coercion.
+4. **Composites through R's declared coercion sources:** a short list per parent, searched depth-first with a depth
+   bound of 4 and a visited set. The answer must not depend on the search order, and a review row checks that.
+
+A negative answer (None) is cached too.
+
+The cache is per session. It is bounded only by the number of parents, which a session creates finitely and on purpose.
+A test creates many parents to check that memory stays proportional to them.
+
+## 5. Pushout
+
+When neither `R.has_coerce_map_from(S)` nor the reverse holds, the model looks for the pushout $P$ of R and S.
+1. **Towers.** Unwind each parent's `construction()` to its base: $R = F_k \circ \cdots \circ F_1(B_R)$. ZZ, AA and SR
+   have no construction; they are towers of length 0.
+2. **A common base.** Find a parent $B$ that both bases coerce into, usually ZZ. If there is none, fail.
+3. **Merge the two lists of functors** by rank, smallest first. Where both towers apply functors of the same kind at the
+   same point, ask the two functors to merge, for example:
+   - two `Completion[+Infinity, prec]` merge to the smaller precision;
+   - two quotient functors by $n\mathbb{Z}$ and $m\mathbb{Z}$ merge to $\gcd(n, m)\mathbb{Z}$;
+   - two `Poly[t]` with the same variable merge to one.
+
+   Functors that can't merge and have equal rank are ambiguous, so the pushout fails.
+4. **Apply** the merged tower to $B$ to get $P$.
+5. **Require coercions** from both R and S into $P$. This step is easy to miss: `pushout(GF(5), QQ)` exists (it is
+   GF(5)), but QQ does not coerce into GF(5), so `GF(5)(3) + 1/2` is a `TypeError`. That is B12 C13, right by construction.
+
+**Ranks and merges** are as Sage 10.10 reports them (rows2):
+
+| Functor | Rank | Merges with the same functor by |
+|---|---|---|
+| `FractionField` | 5 | (identical) |
+| `QuotientFunctor` | 4.5 | ideal sum (Zmod: gcd) |
+| `Completion[p or +Infinity, prec]` | 4 | the same $p$, then the smaller precision |
+| `AlgebraicExtensionFunctor` / `AlgebraicClosureFunctor` | 3 | (identical, or via the embeddings of §7) |
+| `Poly[t]` / `MPoly[t,u]` | 9 | the same variable names |
+| `MatrixFunctor` | 10 | the same dimensions |
+
+**Expected pushouts,** each a Sage 10.10 row:
+
+| Operands | Pushout | B12 row |
+|---|---|---|
+| QQ and ZZ[t] | QQ[t] | C1 |
+| Zmod(6)[t] and Zmod(10) | Zmod(2)[t] | C6 |
+| ZZ[[s]] and Zmod(6) | (Z/6)[[s]] | C7 |
+| QQ[t,u] and RR | RR[t,u] | C8 |
+| Frac(QQ[t]) and RR | Frac(RR[t]) | C9 |
+| Zp(5) and QQ | Qp(5) | C12 |
+| K and QQ[t] | K[t] | C5 |
+| CF(100) and CC | CC (53 bits) | C3 |
+| RealField(24) and RealField(100) | RealField(24) | |
+| MatrixSpace(ZZ, 2) and QQ | MatrixSpace(QQ, 2) | |
+| ZZ[x] and QQ[y] | none: "Ambiguous Base Extension" | |
+
+The ZZ[x] and QQ[y] case surfaces to the user as `unsupported operand parent(s) for +: ...`.
+
+**Direct coercions run before any pushout.** CC coerces into SR, so `CC(1,2) + SR(1/2)` is in SR (C4). ZZ coerces into
+AA, so `AA(2).sqrt() + 1` stays in AA (C2). Neither needs a construction.
+
+**Both directions.** RR and RDF coerce into each other, and so do CC and CDF. The **left operand's parent** wins:
+`RR(1) + RDF(1)` is in RR and `RDF(1) + RR(1)` is in RDF (rows3). The model applies this rule only when both maps exist.
+
+Pushout results are cached per `(R, S, op)`, with the operator kept because actions depend on it.
+
+## 6. Actions
+
+Some operations aren't "convert both, then operate", for example a module element times a ring element, or a matrix
+times a scalar. `get_action(R, S, op)` returns an Action or None:
+- **Scalar multiplication** on a module, matrix space or polynomial ring M over base $B$, by an element of $S$:
+  - when S coerces into $B$, act directly, for example `matrix(ZZ, 2) * 2`;
+  - otherwise change the base to `pushout(B, S)` and act there. `matrix(ZZ,2,[1,2,3,4]) * (1/2)` is in
+    `MatrixSpace(QQ, 2)`, and `vector(ZZ,[1,2]) * x` is in a module over ZZ[x] (rows1).
+- **Powers:** an integer exponent is an action of ZZ, never a coercion of the exponent into the base, so `x^2` stays
+  in $\mathbb{Z}[x]$.
+- **Integer division and `%`:** they follow the left parent's ring structure after coercion. `x//2` stays in
+  $\mathbb{Z}[x]$ (rows1), while `x/2` is in $\mathbb{Q}[x]$, through the fraction field's coercion of the result.
+
+`bin_op(x, y, op)`, in order:
+1. the same parent;
+2. an action of either operand on the other;
+3. a direct coercion (with the left-wins tie-break);
+4. a pushout;
+5. otherwise `TypeError: unsupported operand parent(s) for {op}: '{R}' and '{S}'`, with Sage's operator symbols `+`, `-`,
+   `*`, `/`, `//`, `%` and `**` or `^` as Sage prints them.
+
+Comparison `==`:
+- with a common parent, compare there;
+- with none, the answer is **False, not an error**: `a == L(3)` is False and `GF(5)(1) == QQ(1)` is False (rows1, rows3).
+
+## 7. Embeddings and number fields
+
+- `NumberField(f, embedding=r)` registers a coercion $K \to$ RR (or CC) through that root, and nothing else. An
+  unembedded field has none, so:
+  - `RR.has_coerce_map_from(E)` is True and `RR.has_coerce_map_from(K)` is False;
+  - `c + RR(1)` is in RR, and `a + RR(1)` is a TypeError (rows1);
+  - `pushout(K, RR)` fails with "No embedding into the complex numbers has been specified".
+- **Between unrelated number fields there is no coercion:** `a + b` is a TypeError. Conversion applies to rational values
+  only: `K(L(3))` is 3, and `K(b)` is a TypeError (the lesson note).
+- **A subfield with a known map** (relative extensions, `K.subfield()` results) registers that map as a coercion through
+  the same mechanism.
+- **Known differences kept:** the embedded-field cases tracked in #2437/#2448, and AA-to-double rounding (#2438), stay as
+  documented exceptions with rows.
+
+## 8. Error texts
+
+These match Sage 10.10 exactly, and the rows check the full first line:
+
+| Case | Text |
+|---|---|
+| no operation | `unsupported operand parent(s) for +: '<R>' and '<S>'` (R and S in Sage's parent names) |
+| coerce | `no canonical coercion from <S> to <R>` |
+| conversion refused | the family's text, for example `no conversion of this rational to integer` |
+| pushout ambiguity | `CoercionException`: `('Ambiguous Base Extension', R, S)`, as `pushout()` raises it. Arithmetic turns it into the no-operation text. |
+
+A parent's name is its `_repr_()`: "Univariate Polynomial Ring in x over Integer Ring", "Number Field in a with
+defining polynomial x^2 - 2", "Real Field with 53 bits of precision".
+
+## 9. Migration: one parent family per PR
+
+Every PR does the same things:
+- moves one family onto `Parent` and `Element`;
+- deletes that family's own cross-family dispatch;
+- adds that family's B12 rows as acceptance tests;
+- reports the change in `isinstance` count and in size (§10).
+
+Families not yet moved keep working through a compatibility hook. When the model meets an operand whose parent isn't a
+`Parent`, it calls the operand's existing `__add__`/`__radd__`, exactly as today. So a half-migrated tree is never worse
+than now.
+
+| PR | Family | Acceptance rows | Notes |
+|---|---|---|---|
+| M1 | `_parents.py` core: Parent, Element, the model, Map, actions, pushout; ZZ, QQ, Python numbers | QQ/ZZ rows, error texts | Rationals keep their parent, which unblocks #2535's Magma migration. |
+| M2 | univariate and multivariate polynomials over exact bases (the four implementations behind one Parent) | C1, C8, C5 (with M4), `x + y` text | `_sage_mpoly.py`'s `coerce` and `has_coerce_map_from` fold in. |
+| M3 | RR, RealField(p), CC, ComplexField(p), RDF, CDF | C3, C4, the RR/RDF tie-break | precision merges by completion |
+| M4 | number fields, embeddings, AA, QQbar | C2, C5, the K/L conversion rows | §7 |
+| M5 | Zmod, GF(q), extensions | C6, C10, C13 | quotient functor |
+| M6 | power series, fraction fields | C7, C9 | |
+| M7 | matrices and vectors (actions) | C11, the scalar-action rows | MatrixFunctor |
+| M8 | p-adics | C12 | completion at p |
+| M9 | SR | C4 and SR absorption | last: SR coerces from almost everything |
+
+**Order:** M1, then M2, then M3, M4 and M5 in any order, then M6 to M9. Each PR goes to ENGINE and NUMERIC review.
+The B12 grid is rerun after each PR, and the P2 count must not grow.
+
+## 10. Size and speed
+
+**Baseline** at e8e7ef32:
+- `lib/_sage*.py` total 2,971,163 bytes;
+- `sage.src` 2,688,957 bytes and `sage.pre` 12,799,608 bytes (size-budget.json);
+- `lib/sage_all.py` is 159 KB and `lib/_sage_mpoly.py` 171 KB.
+
+**Expected cost:**
+- `_parents.py` adds about 25 to 35 KB of source: the model, Map, actions, about 8 functors and the Python number table.
+  That is about 1% of `sage.src`.
+- Each migration PR deletes that family's cross-family dispatch (B12's census: 1,164 sites), so the total should go down
+  by M5.
+- Each PR reports the raw, gzip and brotli deltas of `sage.src` and `sage.pre`. The size gate decides, as for any change.
+- No new chunk.
+
+**Speed:**
+- Same-parent operations take one identity check and one call, the fast path.
+- Python `int` + `int` never enters the model.
+- Mixed operations do one dictionary lookup after the first time.
+- A benchmark row measures `sum(ZZ(i) for i in range(10**5))`, `(x+1)^50` in $\mathbb{Z}[x]$, and the mixed `QQ(1/2) +
+  ZZ['x'].gen()` in a loop, before and after M1 and M2. The target is no slower than today on same-parent loops.
+
+## 11. Testing
+
+- **Acceptance:** B12's C1 to C13 rows and the grid rows for each family, as rows in `test/` with Sage 10.10's expected
+  results.
+  - The grid script reruns from B12's evidence directory against each PR's build.
+  - Known differences are listed with their issue numbers.
+- **Properties:**
+  - coercion is transitive on the grid's parents: if R coerces from S and S from T, then R from T, and the composite
+    agrees with the direct map on sample elements;
+  - `bin_op(x, y)` is in a parent both operands coerce into;
+  - `R(x) == R.coerce(x)` whenever the coercion exists.
+- **Mutants** for each rule:
+  - the pushout's "require coercions" step dropped (C13 must fail);
+  - the tie-break reversed (the RR/RDF rows);
+  - the embedding check removed (`a + RR(1)` must stay a TypeError);
+  - the precision merge taking the max (C3).
+
+## 12. Open questions for review
+
+1. **Python `int` subclasses** (numpy integers in Python mode): parent ZZ or their own type? The proposal is their own
+   type, as Sage does for numpy scalars, with a row.
+2. **The uniqueness of parents** needs a cache keyed by construction arguments. Some of today's parents compare equal
+   without being identical. M1 adds a `UniqueFactory`, and the families move to it in their own PRs. Until then, the
+   model keys caches on equality, not identity.
+3. **Exceptions to "never by special case":** the AA-to-double rounding difference (#2438) stays. Are there others to
+   list up front?
