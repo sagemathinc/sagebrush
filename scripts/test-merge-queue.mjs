@@ -75,40 +75,106 @@ for (const env of [{ PAGE: 'skipped' }, { APP: 'failure' }, { WASM_CHANGES: 'ski
   assert.notEqual(guard(appGuard, { ...passingApp, ...env }), 0);
 console.log('PASS: required workflow triggers and aggregate failure/skip guards');
 
-// The size gate's excuse (design/size-gate.md, "Track pulls"; @sagebrush's ruling on #1697, Nov 23 2026): the
-// track-pull or size-accepted label, on a pull request's labels or, in the queue, on the queued pull request's (read
-// with gh, stubbed here), turns pull=true; any other label, a lookalike, or none, false.  The real step's script runs.
+// The size gate's excuse (design/size-gate.md, "Track pulls" and "Accepted growth"): the track-pull label, on a pull
+// request's labels or, in the queue, on the queued pull request's; or a member's comment "size-accepted <sha>" naming
+// exactly the head this run measures (the pull request's head, or the queued pull request's, read with gh), never the
+// size-accepted label, which a new push would carry over (#2315).  gh is stubbed: it answers each api call from a
+// fixture, through the step's own --jq filter, so the author filter is the step's.  The real step's script runs.
 {
   const step = ci.jobs['size-gate'].steps.find(s => s.id === 'track');
   assert.ok(step, "size-gate's \"a track pull?\" step");
   const stub = mkdtempSync(join(tmpdir(), 'gh-stub-'));
-  // (gh api ... --jq '[.[].name]': the queued pull request's names as one JSON array)
-  writeFileSync(join(stub, 'gh'), '#!/bin/sh\nprintf "%s\\n" "$STUB_NAMES"\n', { mode: 0o755 });
-  const pull = (env) => {
+  // (gh api [--paginate] PATH --jq FILTER: the fixture for PATH (labels, comments or the pull request), filtered;
+  // STUB_FAIL names a PATH ending whose call fails)
+  writeFileSync(join(stub, 'gh'), `#!/bin/sh
+path=""; jqf="."
+while [ $# -gt 0 ]; do case "$1" in api|--paginate) ;; --jq) shift; jqf="$1" ;; *) path="$1" ;; esac; shift; done
+case "$path" in *"$STUB_FAIL") [ -n "$STUB_FAIL" ] && exit 1 ;; esac
+case "$path" in */labels) data="$STUB_LABELS" ;; */comments) data="$STUB_COMMENTS" ;; */pulls/*) data="$STUB_PULL" ;; */git/ref/heads/master) data="$STUB_REF" ;; *) exit 1 ;; esac
+printf '%s' "$data" | jq -rc "$jqf"
+`, { mode: 0o755 });
+  // (git merge-tree --write-tree BASE HEAD: STUB_MERGED, or fails if unset; git rev-parse SHA^{tree}: STUB_TREE)
+  writeFileSync(join(stub, 'git'), `#!/bin/sh
+case "$1 $2" in
+  "merge-tree --write-tree") [ -n "$STUB_MERGED" ] || exit 1; echo "$STUB_MERGED" ;;
+  "rev-parse "*) [ -n "$STUB_TREE" ] || exit 1; echo "$STUB_TREE" ;;
+  "cat-file -e") [ -z "$STUB_NO_COMMIT" ] ;;
+  "fetch -q") [ -z "$STUB_NO_FETCH" ] ;;
+  *) exit 2 ;;
+esac
+`, { mode: 0o755 });
+  const run = (env) => {
     const out = join(stub, 'out');
     writeFileSync(out, '');
     const r = spawnSync('bash', ['-e', '-c', step.run], { encoding: 'utf8', env: { PATH: `${stub}:${process.env.PATH}`, GITHUB_OUTPUT: out, GITHUB_REPOSITORY: 'sagemathinc/sagebrush', ...env } });
-    assert.equal(r.status, 0, r.stderr);
-    return readFileSync(out, 'utf8').trim();
+    return { status: r.status, out: readFileSync(out, 'utf8').trim(), stderr: r.stderr + r.stdout };
   };
-  const QREF = 'refs/heads/gh-readonly-queue/master/pr-1697-0123456789abcdef0123456789abcdef01234567';
-  // (each row: the label names, as the pull request has them and as the queue reads them; the same verdict both ways.
-  // A name that contains a comma, a space or a newline around an excusing label is one other label: astra4b's hold)
-  for (const [labels, want] of [[['track-pull'], true], [['size-accepted'], true], [['full-ci', 'size-accepted'], true], [['size-accepted', 'track-pull'], true],
-    [[], false], [['full-ci'], false], [['size-accepted-x'], false], [['x-size-accepted'], false], [['track-pulls'], false], [['size accepted'], false],
-    [['x,size-accepted'], false], [['x,track-pull'], false], [['size-accepted,x'], false], [['track-pull,size-accepted'], false],
-    [['x size-accepted'], false], [['x\nsize-accepted'], false], [['x\ntrack-pull'], false], [[' size-accepted'], false], [['Size-Accepted'], false]]) {
-    const names = JSON.stringify(labels);
-    // (toJSON's form: pretty-printed, as GitHub renders it)
-    assert.equal(pull({ EVENT: 'pull_request', LABELS: JSON.stringify(labels, null, 2) }), `pull=${want}`, `a pull request labelled ${names}`);
-    assert.equal(pull({ EVENT: 'merge_group', QUEUE_REF: QREF, STUB_NAMES: names }), `pull=${want}`, `a queued pull request labelled ${names}`);
+  const pull = (env) => {
+    const r = run(env);
+    assert.equal(r.status, 0, r.stderr);
+    return r.out;
+  };
+  const HEAD = '0123456789abcdef0123456789abcdef01234567', OLD = 'fedcba9876543210fedcba9876543210fedcba98';
+  const QREF = 'refs/heads/gh-readonly-queue/master/pr-1697-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  // (the queued commit is the accepted head merged onto the entry's base: the same tree)
+  const TREE = '1111111111111111111111111111111111111111';
+  // (and alone in its group: its base is master's head)
+  const QUEUED = { QUEUE_BASE: 'a'.repeat(40), QUEUE_TARGET: 'refs/heads/master', STUB_REF: JSON.stringify({ object: { sha: 'a'.repeat(40) } }), GITHUB_SHA: 'b'.repeat(40), STUB_MERGED: TREE, STUB_TREE: TREE };
+  const label = (names) => names.map((name) => ({ name }));
+  const comments = (...cs) => JSON.stringify(cs.map(([body, author_association = 'MEMBER']) => ({ body, author_association })));
+  // (both ways at once: a pull request's run, and the queue's run of that pull request)
+  const both = (labels, cs, want, what) => {
+    assert.equal(pull({ EVENT: 'pull_request', LABELS: JSON.stringify(labels, null, 2), PR_NUMBER: '1697', PR_HEAD: HEAD, STUB_COMMENTS: cs }), `pull=${want}`, `a pull request: ${what}`);
+    assert.equal(pull({ EVENT: 'merge_group', QUEUE_REF: QREF, ...QUEUED, STUB_LABELS: JSON.stringify(label(labels)), STUB_PULL: JSON.stringify({ head: { sha: HEAD } }), STUB_COMMENTS: cs }), `pull=${want}`, `the queue: ${what}`);
+  };
+  // the track-pull label, matched element by element (a name that contains a comma, a space or a newline around it is
+  // one other label: a SEC review's hold)
+  for (const [labels, want] of [[['track-pull'], true], [['full-ci', 'track-pull'], true], [[], false], [['full-ci'], false], [['track-pulls'], false],
+    [['x,track-pull'], false], [['track-pull,x'], false], [['x\ntrack-pull'], false], [[' track-pull'], false], [['Track-Pull'], false]])
+    both(labels, '[]', want, `labelled ${JSON.stringify(labels)}`);
+  // the size-accepted label alone, the stale case of #2315: enforced
+  both(['size-accepted'], '[]', false, 'the size-accepted label, no comment');
+  both(['size-accepted'], comments([`size-accepted ${OLD}`]), false, 'the label and an acceptance of an earlier head');
+  // a member's comment naming this head: accepted (trailing whitespace allowed, nothing else)
+  both([], comments([`size-accepted ${HEAD}`]), true, 'a member accepted this head');
+  both([], comments(['looks fine'], [`size-accepted ${HEAD}\n`]), true, 'one of several comments, with a trailing newline');
+  both([], comments([`size-accepted ${HEAD}`, 'OWNER']), true, 'the owner accepted this head');
+  // and every near miss is enforced
+  for (const [cs, what] of [
+    [comments([`size-accepted ${HEAD}`, 'NONE']), 'a non-member'], [comments([`size-accepted ${HEAD}`, 'CONTRIBUTOR']), 'a contributor'],
+    [comments([`size-accepted ${HEAD}`, 'COLLABORATOR']), 'an outside collaborator'],
+    [comments([`size-accepted ${OLD}`]), 'another head'], [comments([`size-accepted ${HEAD.slice(0, 12)}`]), 'a short sha'],
+    [comments([`size-accepted ${HEAD.toUpperCase()}`]), 'an upper-case sha'], [comments([`size-accepted ${HEAD} please`]), 'text after it'],
+    [comments([`I think size-accepted ${HEAD}`]), 'text before it'], [comments([` size-accepted ${HEAD}`]), 'a leading space'],
+    [comments([`size-accepted  ${HEAD}`]), 'two spaces'], [comments([`> size-accepted ${HEAD}`]), 'a quote of it']])
+    both([], cs, false, what);
+  // a cumulative group: the entry is built on an earlier entry, not on master's head, so its acceptance would cover the
+  // earlier entry's growth too: enforced (a size-accepted pull request merges alone)
+  {
+    const q = { EVENT: 'merge_group', QUEUE_REF: QREF, ...QUEUED, STUB_LABELS: '[]', STUB_PULL: JSON.stringify({ head: { sha: HEAD } }), STUB_COMMENTS: comments([`size-accepted ${HEAD}`]) };
+    assert.equal(pull(q), 'pull=true', 'the queue: a single-entry group with a matching acceptance');
+    assert.equal(pull({ ...q, STUB_REF: JSON.stringify({ object: { sha: 'c'.repeat(40) } }) }), 'pull=false', 'the queue: the second entry of a two-entry group, accepted, is enforced');
   }
-  // (a push (toJSON of no pull request: null), or a queue ref that names no pull request, is never excused)
+  // fail closed: a comments, labels or pull call that fails, a head that isn't a sha
+  for (const [env, what] of [[{ EVENT: 'pull_request', LABELS: '[]', PR_NUMBER: '1697', PR_HEAD: HEAD, STUB_FAIL: '/comments' }, 'the comments call fails'],
+    [{ EVENT: 'pull_request', LABELS: '[]', PR_NUMBER: '1697', PR_HEAD: 'not-a-sha', STUB_COMMENTS: '[]' }, "the pull request's head isn't a sha"],
+    [{ EVENT: 'pull_request', LABELS: '[]', PR_NUMBER: '1697', PR_HEAD: `${HEAD}\nextra`, STUB_COMMENTS: '[]' }, 'a head with a sha line and another line'],
+    [{ EVENT: 'merge_group', QUEUE_REF: QREF, STUB_LABELS: '[]', STUB_PULL: '{}', STUB_COMMENTS: '[]', STUB_FAIL: '/pulls/1697' }, "the queued pull request can't be read"],
+    [{ EVENT: 'merge_group', QUEUE_REF: QREF, STUB_LABELS: '[]', STUB_PULL: '{"head":{"sha":null}}', STUB_COMMENTS: '[]' }, 'the queued head is missing'],
+    [{ EVENT: 'merge_group', QUEUE_REF: QREF, STUB_FAIL: '/labels' }, "the queue entry's labels can't be read"],
+    // (an acceptance of the pull request's current head, which isn't the head the queued commit was built from: its
+    // tree is another; or the head doesn't merge onto the base here; or no base, or no tree)
+    ...[[{ STUB_TREE: '2'.repeat(40) }, 'the queued commit is another head merged'], [{ STUB_MERGED: '' }, "the head doesn't merge onto the base"],
+      [{ QUEUE_BASE: '' }, 'no queue base'], [{ QUEUE_BASE: `${'a'.repeat(40)}\nx` }, 'a base with another line'], [{ STUB_TREE: '' }, "the queued commit's tree can't be read"],
+      [{ STUB_NO_COMMIT: '1', STUB_NO_FETCH: '1' }, "the accepted head isn't here and can't be fetched"],
+      [{ STUB_REF: '' }, "the target branch's head can't be read"], [{ STUB_FAIL: '/git/ref/heads/master' }, "the target branch's read fails"], [{ QUEUE_TARGET: 'refs/heads/x y' }, "a target that isn't a branch name"]]
+      .map(([over, what]) => [{ EVENT: 'merge_group', QUEUE_REF: QREF, ...QUEUED, ...over, STUB_LABELS: '[]', STUB_PULL: JSON.stringify({ head: { sha: HEAD } }), STUB_COMMENTS: comments([`size-accepted ${HEAD}`]) }, what])])
+    assert.notEqual(run(env).status, 0, `fails closed: ${what}`);
+  // (a push, or a queue ref that names no pull request, is never excused)
   assert.equal(pull({ EVENT: 'push', LABELS: 'null' }), 'pull=false');
-  assert.equal(pull({ EVENT: 'pull_request', LABELS: 'null' }), 'pull=false');
-  assert.equal(pull({ EVENT: 'merge_group', QUEUE_REF: 'refs/heads/other', STUB_NAMES: '["size-accepted"]' }), 'pull=false');
+  assert.equal(pull({ EVENT: 'merge_group', QUEUE_REF: 'refs/heads/other', STUB_LABELS: '["track-pull"]' }), 'pull=false');
   rmSync(stub, { recursive: true, force: true });
-  console.log('PASS: the size gate excuses growth only for the track-pull or size-accepted label (pull request and queue)');
+  console.log('PASS: the size gate excuses growth only for the track-pull label, or a member\'s acceptance of this exact head (pull request and queue)');
 }
 
 // Queue runs never write a cache: a queue ref is unique, so a cache saved there is never read again and only evicts
