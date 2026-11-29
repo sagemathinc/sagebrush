@@ -571,36 +571,20 @@ def _shape(shape):
     return shape if isinstance(shape, (tuple, list)) else (shape,)
 
 
-def _shape_arg(shape):
-    # (a shape argument as NumPy's PyArray_IntpConverter reads it: a sequence, or one integer, anything else that
-    # isn't one (a bool, a float) refused with its message)
-    if isinstance(shape, (tuple, list)) or isinstance(shape, ndarray) and shape.ndim:
-        return shape
-    if shape is None:
-        raise TypeError("Use () not None as shape arguments")
-    if isinstance(shape, str):
-        return tuple(shape)
-    try:
-        _shape_dims((shape,))
-    except TypeError:
-        raise TypeError("expected a sequence of integers or a single integer, got '%r'" % (shape,)) from None
-    return (shape,)
-
-
 def zeros(shape, dtype=float, order="C", *, like=None):
-    return _np.zeros(_shape_arg(shape), dtype)
+    return _np.zeros(shape, dtype)
 
 
 def ones(shape, dtype=None, order="C", *, like=None):
-    return _np.ones(_shape_arg(shape), dtype)
+    return _np.ones(shape, dtype)
 
 
 def empty(shape, dtype=float, order="C", *, like=None):
-    return _np.empty(_shape_arg(shape), dtype)
+    return _np.empty(shape, dtype)
 
 
 def full(shape, fill_value, dtype=None, order="C", *, like=None):
-    return _np.full(_shape_arg(shape), fill_value, dtype)
+    return _np.full(shape, fill_value, dtype)
 
 
 def zeros_like(a, dtype=None, order="K", subok=True, shape=None):
@@ -2579,12 +2563,13 @@ def _reshape(a, shape, order="C", copy=None):
     if isinstance(copy, str):
         raise ValueError("strings are not allowed for 'copy' keyword. Use True/False/None instead.")
     # (an array as the shape is a sequence of sizes, as a list is)
-    # (None, NumPy's: the same shape, a view)
-    return _np.reshape(a, a.shape if shape is None else _shape_arg(shape), o, 0 if copy is None else 1 if copy else 2)
+    return _np.reshape(a, a.shape if shape is None else shape, o, 0 if copy is None else 1 if copy else 2)
 
 
-def reshape(a, shape=None, order="C", *, newshape=None, copy=None):
-    return _reshape(asarray(a), shape if shape is not None else newshape, order, copy)
+def reshape(a, shape=_NoValue, order="C", *, newshape=None, copy=None):
+    if shape is _NoValue and newshape is None:
+        raise TypeError("reshape() missing 1 required positional argument: 'shape'")
+    return _reshape(asarray(a), newshape if shape is _NoValue else shape, order, copy)
 
 
 def _m_reshape(self, *shape, order="C", copy=None):
@@ -2924,7 +2909,7 @@ def broadcast_to(array, shape, subok=False):
         raise ValueError("all elements of broadcast shape must be non-negative")
     # (the iterator's shape argument read as NumPy reads it: more than 64 dimensions, then one past intp, refused
     # before the operand is matched against it)
-    target = _shape_dims(target)
+    target = _np.shape_dims(target)
     if a.ndim > len(target):
         raise ValueError("input operand has more dimensions than allowed by the axis remapping")
     for n, t in zip(a.shape[::-1], target[::-1]):
@@ -2939,30 +2924,11 @@ def broadcast_arrays(*args, subok=False):
     return [broadcast_to(a, shape) for a in args]
 
 
-def _shape_dims(shape):
-    # (a shape's dimensions as NumPy's PyArray_IntpConverter reads them: more than 64 refused first, then each in
-    # turn, an integer within intp)
-    if len(shape) > 64:
-        raise ValueError("maximum supported dimension for an ndarray is currently 64, found %d" % len(shape))
-    dims = ()
-    for n in shape:
-        # (each in turn: a bool refused, then operator.index, then the range)
-        if isinstance(n, (_builtins.bool, bool_)):
-            raise TypeError("an integer is required")
-        if isinstance(n, ndarray) and n.ndim:
-            raise TypeError("only integer scalar arrays can be converted to a scalar index")
-        n = _operator.index(n)
-        if n > 9223372036854775807 or n < -9223372036854775808:
-            raise ValueError("Maximum allowed dimension exceeded")
-        dims += (n,)
-    return dims
-
-
 def broadcast_shapes(*args):
     # (NumPy makes an empty array of each shape first, in turn: its dimensions read, then any negative refused)
     shapes = []
     for s in args:
-        s = _shape_dims(_shape_arg(s))
+        s = _np.shape_dims(s)
         if _builtins.any(n < 0 for n in s):
             raise ValueError("negative dimensions are not allowed")
         shapes.append(s)

@@ -186,3 +186,59 @@ for name, c in (("0-d", np.array(2)), ("Index", Index()), ("int64", np.int64(2))
                 ("2.0", 2.0), ("0-d float", np.array(2.0))):
     show(("frombuffer count", name), lambda: np.frombuffer(b"abcd", "u1", count=c).tolist())
     show(("frombuffer offset", name), lambda: np.frombuffer(b"abcd", "u1", offset=c).tolist())
+
+# a no-copy reshape of a large view (its dimension groups matched exactly, never looping on rounded products), and
+# setting such a view's shape
+v = np.broadcast_to(np.int8(7), (150000001, 70000001, 603))
+for shape in ((603, 70000001, 150000001), (603, 150000001, 70000001), (150000001, 603, 70000001)):
+    show(("no-copy reshape", shape), lambda: v.reshape(shape, copy=False))
+    show(("no-copy reshape strides", shape), lambda: v.reshape(shape, copy=False).strides)
+    show(("set view shape", shape), lambda: set_shape(v.view(), shape))
+w = np.broadcast_to(np.arange(3, dtype="int8"), (150000001, 70000001, 3))
+for shape in ((70000001, 150000001, 3), (3, 70000001, 150000001)):
+    show(("no-copy reshape (..., 3)", shape), lambda: w.reshape(shape, copy=False).strides)
+
+
+# a scalar shape's __index__ called once
+class Counter:
+    n = 0
+
+    def __index__(self):
+        Counter.n += 1
+        return Counter.n
+
+
+for f in (lambda c: np.empty(c, "int8").shape, lambda c: np.zeros(c).shape, lambda c: np.broadcast_shapes(c),
+          lambda c: np.broadcast_to(i8, (c,)).shape, lambda c: np.zeros(4).reshape(c).shape):
+    Counter.n = 0
+    show("index once", lambda: f(Counter()))
+
+# shape arrays: a sequence of their first axis's elements
+for s in (np.array([[2, 3]]), np.array([True]), np.array([2.0]), np.array([2], "uint8"), np.array(2), np.array([1 + 0j]),
+          np.array([], "int8"), np.array([[]], "int8"), np.array([2, 3])):
+    show(("empty", s.dtype.name, s.shape), lambda: np.empty(s, "int8").shape)
+    show(("reshape", s.dtype.name, s.shape), lambda: np.zeros(6).reshape(s).shape)
+    show(("broadcast_shapes", s.dtype.name, s.shape), lambda: np.broadcast_shapes(s))
+
+# exact strides past 2**53 through views: a transpose, swapaxes, moveaxis, a slice, a new axis
+a = np.empty(0, "int8").reshape((0, 2**54))
+for name, f in (("T", lambda: a.T), ("swapaxes", lambda: a.swapaxes(0, 1)), ("moveaxis", lambda: np.moveaxis(a, 0, 1)),
+                ("slice", lambda: a[:, ::2]), ("newaxis", lambda: a[None]), ("view", lambda: a.view()), ("rows", lambda: a[0:0])):
+    show(("strides", name), lambda: f().strides)
+print(np.zeros(0, "int8").reshape((0, d, d)).T.strides)
+
+# an unsized str dtype in full is U1, as NumPy's
+for dt in ("U", "str", str, "U0", np.str_, "<U", "U3", None):
+    show(("full", str(dt)), lambda: (lambda r: (r.dtype, r.tolist()))(np.full((1,), "abc", dtype=dt)))
+    show(("full big", str(dt)), lambda: (str(np.full((0, 2**60), "abc", dtype=dt).dtype),))
+show("full 5 U", lambda: (lambda r: (r.dtype, r.tolist()))(np.full((1,), 5, dtype="U")))
+
+# frombuffer: a NumPy bool is no index, a Python bool is
+for name, c in (("np.True_", np.True_), ("np.False_", np.False_), ("True", True), ("False", False)):
+    show(("frombuffer count", name), lambda: np.frombuffer(b"abcd", "u1", count=c).tolist())
+    show(("frombuffer offset", name), lambda: np.frombuffer(b"abcd", "u1", offset=c).tolist())
+
+# np.reshape's shape is required; None given is the same shape
+show("reshape no shape", lambda: np.reshape(np.arange(3)))
+show("reshape None", lambda: np.reshape(np.arange(3), None).shape)
+show("reshape shape=", lambda: np.reshape(np.arange(6), shape=(2, 3)).shape)

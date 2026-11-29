@@ -242,6 +242,9 @@ function tooManyDims(n: number): never {
   return raise(T.ValueError, `maximum supported dimension for an ndarray is currently ${MAX_DIMS}, found ${n}`) as never;
 }
 
+// (the storage of arrays whose strides were rounded: a view of one, its strides copied without their exact values, has
+// a stride past 2**53 refused, where elsewhere such a stride is a double's exact integer)
+const ROUNDED_STRIDES = new WeakSet<object>();
 export class NDArray {
   constructor(
     public dt: DType,
@@ -252,6 +255,7 @@ export class NDArray {
     public base: NDArray | null = null,
   ) {
     if (shape.length > MAX_DIMS) tooManyDims(shape.length);
+    if ((strides as any).rounded) ROUNDED_STRIDES.add(data);
   }
   // read-only (broadcast_to's views, and views of them; flags.writeable =
   // False): writes raise
@@ -309,6 +313,7 @@ function keepExact(st: number[], dims: readonly number[], f: boolean, skipZero: 
     if (!skipZero || dims[d] !== 0) s *= BigInt(dims[d]);
   }
   (st as any).exact = ex;
+  if (ex.some((e, i) => e !== BigInt(st[i]))) (st as any).rounded = true;
   return st;
 }
 const prod = (a: number[]) => a.reduce((x, y) => x * y, 1);
@@ -1279,7 +1284,7 @@ function shapeBig(s: any): bigint[] {
   if (s === null || s === undefined) raise(T.TypeError, "Use () not None as shape arguments");
   // (a str is a sequence, of characters, each then no integer)
   if (typeof s === "string") s = [...s];
-  if (!Array.isArray(s) && !(s instanceof NDArray)) {
+  if (!Array.isArray(s) && !(s instanceof NDArray && s.ndim > 0)) {
     try {
       return [indexIntp(s)];
     } catch (e) {
@@ -1287,7 +1292,13 @@ function shapeBig(s: any): bigint[] {
       throw e;
     }
   }
-  const xs: any[] = Array.isArray(s) ? s : tolist(ravel(s));
+  // (an array a sequence of its first axis's elements: each a scalar of its dtype, so a 2-d one's rows are refused)
+  if (s instanceof NDArray && s.shape[0] > 0) {
+    if (s.ndim > 1) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
+    if (s.dt === D.bool) raise(T.TypeError, "an integer is required");
+    if (!s.dt.isInt) raise(T.TypeError, `'numpy.${s.dt.name}' object cannot be interpreted as an integer`);
+  }
+  const xs: any[] = Array.isArray(s) ? s : s.shape[0] > 0 ? tolist(s) : [];
   if (xs.length > MAX_DIMS) tooManyDims(xs.length);
   return xs.map(indexIntp);
 }
@@ -1664,10 +1675,11 @@ function nocopyStrides(a: NDArray, dims: number[], f: boolean): number[] | null 
   const ns = new Array(dims.length).fill(0);
   let oi = 0, oj = 1, ni = 0, nj = 1;
   while (ni < dims.length && oi < od.length) {
-    let np = dims[ni], op = od[oi];
+    // (the products exact, in BigInt: a double's, rounded past 2**53, may never meet)
+    let np = BigInt(dims[ni]), op = BigInt(od[oi]);
     while (np !== op) {
-      if (np < op) np *= dims[nj++];
-      else op *= od[oj++];
+      if (np < op) np *= BigInt(dims[nj++]);
+      else op *= BigInt(od[oj++]);
     }
     for (let ok = oi; ok < oj - 1; ok++) {
       if (f ? os[ok + 1] !== od[ok] * os[ok] : os[ok] !== od[ok + 1] * os[ok + 1]) return null;
@@ -1767,7 +1779,9 @@ function transpose(a: NDArray, axes: number[] | null): NDArray {
   if (ax.length !== a.ndim) raise(T.ValueError, "axes don't match array");
   const norm = ax.map((x) => normAxis(x, a.ndim));
   if (new Set(norm).size !== norm.length) raise(T.ValueError, "repeated axis in transpose");
-  return viewOf(new NDArray(a.dt, a.data, norm.map((i) => a.shape[i]), norm.map((i) => a.strides[i]), a.offset, a.base ?? a), a);
+  const st = norm.map((i) => a.strides[i]), ex: bigint[] | undefined = (a.strides as any).exact;
+  if (ex !== undefined) (st as any).exact = norm.map((i) => ex[i]);
+  return viewOf(new NDArray(a.dt, a.data, norm.map((i) => a.shape[i]), st, a.offset, a.base ?? a), a);
 }
 
 // ------------------------------------------------------------------ elementwise operations
@@ -5319,8 +5333,9 @@ newBuiltinModule("_numpy", (m) => {
     const ex: bigint[] | undefined = (a.strides as any).exact, isz = BigInt(a.dt.itemsize);
     return tuple(a.strides.map((s, i) => {
       if (Number.isSafeInteger(s)) return O.normBig(BigInt(s) * isz);
-      if (ex === undefined) raise(T.NotImplementedError, "a stride past 2**53, which a double may not hold exactly, is not supported yet (the int64 storage project, #2637)");
-      return O.normBig(ex![i] * isz);
+      if (ex !== undefined) return O.normBig(ex[i] * isz);
+      if (ROUNDED_STRIDES.has(a.data)) raise(T.NotImplementedError, "a stride past 2**53, which a double may not hold exactly, is not supported yet (the int64 storage project, #2637)");
+      return O.normBig(BigInt(s) * isz);
     }));
   });
   Ty.getset(A, "T", (a: NDArray) => tr(a, null));
@@ -5627,8 +5642,9 @@ newBuiltinModule("_numpy", (m) => {
       const r: any = fromPy(value, null, undefined, true);
       if (r instanceof ObjArray) return objFull(shapeOf(shape, OBJ_DT.itemsize), r);
     }
-    const sd = dtype !== null ? strSpec(dtype) : null;
-    if (sd !== null || (dtype === null && strArg(value))) return strFull(shapeOf(shape, sd !== null && sd.n ? sd.itemsize : typeof value === "string" ? 4 * Math.max(1, cpLen(value)) : 4), value, sd);
+    // (an unsized str dtype ('U', str) is U1, as NumPy's full: the value cut to one character)
+    const sd0 = dtype !== null ? strSpec(dtype) : null, sd = sd0 !== null && !sd0.n ? strDtype(1) : sd0;
+    if (sd !== null || (dtype === null && strArg(value))) return strFull(shapeOf(shape, sd !== null ? sd.itemsize : typeof value === "string" ? 4 * Math.max(1, cpLen(value)) : 4), value, sd);
     if (strArg(value)) {
       // (strings into a numeric dtype: parsed, as NumPy's np.full(2, '5', dtype=int))
       const a = emptyOf(shapeBig(shape), toDtype(dtype));
@@ -5877,6 +5893,8 @@ newBuiltinModule("_numpy", (m) => {
     const ssize = (v: any): bigint => {
       // (operator.index: an int, an __index__ object, a 0-d integer array)
       if (v instanceof NDArray && v.ndim !== 0) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
+      // (a NumPy bool no index, a Python bool one, as NumPy's)
+      if (typeDtypes.get(Obj.typeOf(v)) === D.bool) raise(T.TypeError, "'numpy.bool' object cannot be interpreted as an integer");
       const b = BigInt(O.index(v));
       if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.OverflowError, "Python int too large to convert to C ssize_t");
       return b;
@@ -5986,6 +6004,8 @@ newBuiltinModule("_numpy", (m) => {
     v.ro = true;
     return v;
   });
+  // (a shape's dimensions as NumPy reads them, exact Python ints: lib/numpy's broadcast_to and broadcast_shapes)
+  fn("shape_dims", (s: any) => tuple(shapeBig(s).map((b) => O.normBig(b))));
   fn("broadcast_shapes", (...shapes: any[]) => tuple(broadcastShapes(...shapes.map(shapeArg))));
   // (lib/numpy's: a view over a copy no one else holds, made the owner of
   // that copy's data, as NumPy's asfortranarray result is)

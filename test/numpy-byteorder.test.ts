@@ -88,14 +88,15 @@ except NotImplementedError as e:
 
 // More refusals of what a double doesn't hold, where NumPy succeeds: a reshape to a dimension past 2**53 (d * d), a str
 // or object array's shape that passes NumPy's size limit with such a dimension, and a stride past 2**53 whose exact
-// value isn't known (a transposed view's: strides a reshape or a new array computes keep theirs)
+// value isn't known (a new axis's view of an array whose strides were rounded: strides a reshape or a new array
+// computes keep their exact values, and a transpose carries them)
 test("reshape, str and object shapes, and strides past 2**53 refused where a double may not hold them", () => {
   const out = py(`
 import numpy as np
 d = 1000000001
 for f in (lambda: np.broadcast_to(np.array(7, 'int8'), (d, d)).reshape(d * d), lambda: np.empty((0, 2**60 + 1), 'U1'),
           lambda: np.zeros((2**53 + 1, 0), 'object'), lambda: np.full((0, 2**60 + 1), 'a', 'U1'),
-          lambda: np.zeros(0, 'int8').reshape((0, d, d)).T.strides):
+          lambda: np.zeros(0, 'int8').reshape((0, d, d))[None].strides):
     try:
         print("made", f())
     except NotImplementedError as e:
