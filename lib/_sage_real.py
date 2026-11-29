@@ -2440,7 +2440,12 @@ class RealNumberMP:
         if self._m <= 0:
             if self._m == 0:
                 return RealNumberMP(R, 0, 0, "-inf")
-            return ComplexField(R._prec)(self).log() if base is None else ComplexField(R._prec)(self).log() / R(base).log()
+            if base is None:
+                return ComplexField(R._prec)(self).log()
+            # (Sage's ComplexNumber.log(base): each part divided by the real
+            # log(base), not a complex division)
+            z, lb = ComplexField(R._prec)(self).log(), R(base).log()
+            return ComplexNumberMP(z._C, z._re / lb, z._im / lb)
         # log(1 + d) is about d: fixed point needs -log2|d| more bits for the
         # relative precision (log(1 + 2^-75) to 100 bits)
         E = self._e + self._m.bit_length()
