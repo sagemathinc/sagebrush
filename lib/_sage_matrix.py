@@ -4330,6 +4330,24 @@ class ComplexNumber(complex):
         Traceback (most recent call last):
         ...
         NotImplementedError: CC(1.00000000000000e400): complex numbers beyond the range of doubles are not available in sagebrush yet
+        sage: 1e-400j  # sagebrush only (Sage: 1.00000000000000e-400*I)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: CC(1.00000000000000e-400): complex numbers beyond the range of doubles are not available in sagebrush yet
+        sage: 1e-400j == 0  # sagebrush only (Sage: False)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: CC(1.00000000000000e-400): complex numbers beyond the range of doubles are not available in sagebrush yet
+        sage: 1e-320j  # sagebrush only (Sage: 1.00000000000000e-320*I; a subnormal double has fewer bits)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: CC(1.00000000000000e-320): complex numbers beyond the range of doubles are not available in sagebrush yet
+        sage: CC('1e-320')  # sagebrush only (Sage: 1.00000000000000e-320)
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: CC('1e-320'): complex numbers beyond the range of doubles are not available in sagebrush yet
+        sage: 1.5e-30j, 1e-300j == 0
+        (1.50000000000000e-30*I, False)
     """
 
     def __new__(cls, real=0, imag=None, min_prec=53):
@@ -4668,10 +4686,14 @@ class ComplexField_:
 CC = ComplexField_()
 
 
+_MIN_NORMAL = 2.2250738585072014e-308
+
+
 def _beyond_doubles(x):
     """Whether x (a string, a real or complex number of more range than a
-    double, a rational) has a finite nonzero part that is infinite or 0 as
-    a double."""
+    double, a rational) has a finite nonzero part that is infinite, 0 or
+    subnormal as a double (a subnormal keeps fewer than 53 bits: CC('1e-320')
+    was 9.99988867182683e-321)."""
     if type(x) in (int, bool, float, complex) or x is None:
         return False  # (RR's numbers past the doubles are float subclasses)
     if isinstance(x, str):
@@ -4679,7 +4701,7 @@ def _beyond_doubles(x):
         # one that is finite and nonzero exactly but 0 or infinite as a double)
         import re
         for t in re.findall(r"(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?", x):
-            if re.search(r"[1-9]", re.split(r"[eE]", t)[0]) and float(t) in (0.0, float("inf")):
+            if re.search(r"[1-9]", re.split(r"[eE]", t)[0]) and (float(t) in (0.0, float("inf")) or float(t) < _MIN_NORMAL):
                 return True
         return False
     if type(x).__name__.startswith("Complex") and callable(getattr(x, "real", None)):
@@ -4690,8 +4712,10 @@ def _beyond_doubles(x):
         return True
     except (TypeError, ValueError):
         return False
-    if f != 0 and f == f and abs(f) != float("inf"):
+    if f != 0 and f == f and _MIN_NORMAL <= abs(f) != float("inf"):
         return False
+    if f != 0 and f == f and abs(f) != float("inf"):
+        return True  # (subnormal)
     try:
         r = _sa().RR(x)
     except Exception:
