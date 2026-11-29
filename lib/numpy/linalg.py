@@ -282,6 +282,19 @@ def svdvals(x):
 
 
 def qr(a, mode="reduced"):
+    if mode not in ("reduced", "complete", "r", "raw"):
+        import warnings
+        if mode in ("f", "full"):
+            warnings.warn("The 'full' option is deprecated in favor of 'reduced'.\n"
+                          "For backward compatibility let mode default.", DeprecationWarning, stacklevel=2)
+            mode = "reduced"
+        elif mode in ("e", "economic"):
+            warnings.warn("The 'economic' option is deprecated.", DeprecationWarning, stacklevel=2)
+            mode = "economic"
+        else:
+            raise ValueError(f"Unrecognized mode '{mode}'")
+    if mode in ("r", "raw", "economic"):
+        return _qr_raw(a, mode)
     a = _float(a)
 
     def qr1(m):
@@ -292,137 +305,339 @@ def qr(a, mode="reduced"):
         k = min(m, n)
         return [((m, m) if mode == "complete" else (m, k), dt), ((m, n) if mode == "complete" else (k, n), dt)]
     q, r = _stacked(qr1, a, empty=qr_empty)
-    if mode == "r":
-        return r
     return QRResult(q, r)
 
 
-def pinv(a, rcond=None, hermitian=False, *, rtol=None):
-    a0 = _np.asarray(a)
+def _qr_raw(a, mode):
+    """qr's modes from LAPACK dgeqrf's output (h, tau), as NumPy's: "raw", (h transposed, tau); "r", R (the upper
+    triangle of h's first min(M, N) rows); "economic" (deprecated), h itself."""
+    rt = _real_t(a)
     a = _float(a)
-    if rtol is None:
-        rtol = 1e-15 if rcond is None else rcond
-    if a.ndim >= 2 and (a.shape[-1] == 0 or a.shape[-2] == 0 or a.size == 0):
-        # (no singular values: the pseudoinverse of an m x n empty matrix is n x m, empty, per matrix)
-        # (the input's dtype only when the matrices themselves are empty, as NumPy's: an empty stack of
-        # nonempty matrices takes NumPy's ordinary path, and comes back float64)
-        keep = a.shape[-1] * a.shape[-2] == 0
-        return _np.zeros(a.shape[:-2] + (a.shape[-1], a.shape[-2]), dtype=a0.dtype if keep else _np.float64)
-    u, s, vh = svd(a, full_matrices=False)
-    cutoff = rtol * _np.max(s, axis=-1, keepdims=True)
-    sinv = _np.where(s > cutoff, 1.0 / _np.where(s > cutoff, s, 1.0), 0.0)
-    return _np.matmul(_np.swapaxes(vh, -1, -2) * sinv[..., None, :], _np.swapaxes(u, -1, -2))
+    h, tau = _stacked(lambda m: tuple(_L.qr_raw(m)), a, empty=lambda m, n, dt: [((m, n), dt), ((min(m, n),), dt)])
+    if mode == "r":
+        return _np.triu(h[..., :min(a.shape[-2:]), :]).astype(rt)
+    if mode == "raw":
+        return _np.swapaxes(h, -1, -2).astype(rt), tau.astype(rt)
+    return h.astype(rt)
+
+
+def _real_t(*arrays):
+    """NumPy linalg's result type for real inputs: float32 when every input is float32, else float64 (computed in
+    float64 either way, as NumPy's _commonType)."""
+    return _np.float32 if all(_np.asarray(x).dtype == _np.float32 for x in arrays) else _np.float64
+
+
+def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
+    """As NumPy 2.5's: the cutoff rcond (default 1e-15), or rtol (None: max(M, N) eps of a's dtype), relative to each
+    matrix's largest singular value, broadcast against the stack ([..., newaxis])."""
+    a = _np.asarray(a)
+    if rcond is None:
+        if rtol is _np._NoValue:
+            rcond = 1e-15
+        elif rtol is None:
+            # (finfo of a's own dtype, as NumPy's: an integer or boolean array is refused)
+            if a.dtype.kind not in "fc":
+                raise ValueError("data type %r not compatible with finfo" % (a.dtype,))
+            rcond = max(a.shape[-2:]) * _np.finfo(a.dtype).eps
+        else:
+            rcond = rtol
+    elif rtol is not _np._NoValue:
+        raise ValueError("`rtol` and `rcond` can't be both set.")
+    rcond = _np.asarray(rcond)
+    if a.size == 0 and _math.prod(a.shape[-2:]) == 0:
+        # (no singular values: the pseudoinverse of an m x n empty matrix is n x m, empty, per matrix, of a's dtype;
+        # an empty stack of nonempty matrices takes the ordinary path, as NumPy's)
+        m, n = a.shape[-2:]
+        return _np.zeros(a.shape[:-2] + (n, m), dtype=a.dtype)
+    u, s, vt = svd(a, full_matrices=False, hermitian=hermitian)
+    rt = _real_t(a)
+    u, s, vt = u.astype(rt), s.astype(rt), vt.astype(rt)
+    cutoff = rcond[..., _np.newaxis] * _np.amax(s, axis=-1, keepdims=True)
+    large = s > cutoff
+    if large.shape != s.shape:
+        # (NumPy's divide(1, s, where=large, out=s): the cutoffs' stack must fit the singular values')
+        sh = lambda t: "(%s%s)" % (",".join(str(d) for d in t), "," if len(t) == 1 else "")
+        raise ValueError("non-broadcastable output operand with shape %s doesn't match the broadcast shape %s"
+                         % (sh(s.shape), sh(large.shape)))
+    s = _np.where(large, 1 / _np.where(large, s, 1), 0).astype(rt)
+    return _np.matmul(_np.swapaxes(vt, -1, -2), _np.multiply(s[..., _np.newaxis], _np.swapaxes(u, -1, -2)))
 
 
 def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
-    A = _float(A)
+    """As NumPy 2.5's: singular values above tol (or rtol, default max(M, N) eps of the singular values' dtype, times
+    the largest), tol and rtol broadcast against the stack ([..., newaxis])."""
+    if rtol is not None and tol is not None:
+        raise ValueError("`tol` and `rtol` can't be both set.")
+    A = _np.asarray(A)
     if A.ndim < 2:
         return int(not _np.all(A == 0))
-    S = svd(A, compute_uv=False)
-    if S.shape[-1] == 0:
-        # (no singular values: rank 0 for each matrix)
-        return _np.zeros(A.shape[:-2], dtype=_np.int64) if A.ndim > 2 else 0
+    S = svd(A, compute_uv=False, hermitian=hermitian).astype(_real_t(A))
     if tol is None:
         if rtol is None:
-            rtol = max(A.shape[-2:]) * _np.finfo(_np.float64).eps
-        tol = S.max(axis=-1, keepdims=True) * rtol
+            rtol = max(A.shape[-2:]) * _np.finfo(S.dtype).eps
+        else:
+            rtol = _np.asarray(rtol)[..., _np.newaxis]
+        tol = S.max(axis=-1, keepdims=True, initial=0) * rtol
+    else:
+        tol = _np.asarray(tol)[..., _np.newaxis]
     return _np.count_nonzero(S > tol, axis=-1)
 
 
-def lstsq(a, b, rcond=None):
-    a, b = _float(a), _float(b)
-    m, n = a.shape
-    vec = b.ndim == 1
-    B = b.reshape(-1, 1) if vec else b
-    # a and b scaled alike leave x unchanged (and 1/s representable)
-    a0, B0 = a, B
-    a, k = _scaled(a)
-    B = _ldexp(B, k)
+# LAPACK's dlamch("S") (the safe minimum), and dgelsd's range for A and B: smlnum = dlamch("S") / dlamch("P")
+_SAFMIN = 2.2250738585072014e-308
+_SMLNUM = _SAFMIN / 2.220446049250313e-16
+_BIGNUM = 1 / _SMLNUM
+
+
+def _dlascl(x, cfrom, cto):
+    """LAPACK's dlascl: x * (cto / cfrom), in steps of safmin or 1/safmin that neither overflow nor underflow (an
+    infinite cfrom multiplies by cto / cfrom, a 0 or infinite cto by cto itself)."""
+    small, big = _SAFMIN, 1 / _SAFMIN
+    cfromc, ctoc = cfrom, cto
+    while True:
+        cfrom1 = cfromc * small
+        if cfrom1 == cfromc:
+            mul, done = ctoc / cfromc, True
+        else:
+            cto1 = ctoc / big
+            if cto1 == ctoc:
+                mul, done, cfromc = ctoc, True, 1.0
+            elif abs(cfrom1) > abs(ctoc) and ctoc != 0:
+                mul, done, cfromc = small, False, cfrom1
+            elif abs(cto1) > abs(cfromc):
+                mul, done, ctoc = big, False, cto1
+            else:
+                mul, done = ctoc / cfromc, True
+                if mul == 1:
+                    return x
+        x = x * mul
+        if done:
+            return x
+
+
+def _dlange_max(x):
+    """LAPACK's dlange("M"): the largest |x|, NaN when x has a NaN, 0 when x is empty."""
+    if x.size == 0:
+        return 0.0
+    if _np.any(_np.isnan(x)):
+        return float("nan")
+    return float(_np.max(_np.abs(x)))
+
+
+def _lstsq1(a, B, rcond, m, n):
+    """LAPACK dgelsd's least squares (NumPy's lstsq): (x, the residual rows' sums of squares, rank, s). A and B
+    brought into [smlnum, bignum] first, and x and s back after, as dgelsd's dlascl calls (the residual rows are
+    left in B's scaled units, as dgelsd leaves them); one singular value: rank 1 unless it is 0 (dlalsd's case
+    n = 1); otherwise singular values s <= rcnd max(s) are 0, rcnd = rcond, or dlamch("E") = 2^-53 when rcond <= 0
+    or rcond >= 1 (dlalsd)."""
+    k = B.shape[1]
+    mn = min(m, n)
+    if m == 0 or n == 0:
+        # (dgelsd's quick return: rank 0, B untouched, so with n = 0 the residual rows are all of B)
+        return _np.zeros((n, k)), _np.sum(B * B, axis=0), 0, _np.zeros(0)
+    if not _np.all(_np.isfinite(a)):
+        raise LinAlgError("SVD did not converge in Linear Least Squares")
+    anrm = float(_np.max(_np.abs(a)))
+    if anrm == 0:
+        return _np.zeros((n, k)), _np.zeros(k), 0, _np.zeros(mn)
+    iascl = 0
+    if anrm < _SMLNUM:
+        a, iascl = _dlascl(a, anrm, _SMLNUM), 1
+    elif anrm > _BIGNUM:
+        a, iascl = _dlascl(a, anrm, _BIGNUM), 2
+    bnrm = _dlange_max(B)
+    ibscl = 0
+    if 0 < bnrm < _SMLNUM:
+        B, ibscl = _dlascl(B, bnrm, _SMLNUM), 1
+    elif bnrm > _BIGNUM:
+        B, ibscl = _dlascl(B, bnrm, _BIGNUM), 2
     u, s, vh = svd(a, full_matrices=False)
-    if rcond is None:
-        rcond = _np.finfo(_np.float64).eps * max(m, n)
-    cutoff = rcond * (s.max() if s.size else 0.0)
-    keep = s > cutoff
-    rank = int(_np.sum(keep))
+    if mn == 1:
+        keep = s != 0
+    else:
+        rcnd = 2.0 ** -53 if (rcond <= 0 or rcond >= 1) else rcond
+        keep = ~(s <= rcnd * s.max())
+    rank = int(_np.count_nonzero(keep))
     sinv = _np.where(keep, 1.0 / _np.where(keep, s, 1.0), 0.0)
     x = vh.T @ (sinv[:, None] * (u.T @ B))
-    if rank == n and m > n:
-        r = B0 - a0 @ x
-        resid = _np.sum(r * r, axis=0)
+    if rank == n and m > n and k:
+        # (the rows past n of Q^T B, as dgelsd leaves them in B)
+        tail = _L.qr_qtb(a, B, True)[0][n:]
+        resid = _np.sum(tail * tail, axis=0)
     else:
+        resid = _np.zeros(k)
+    if iascl == 1:
+        x, s = _dlascl(x, anrm, _SMLNUM), _dlascl(s, _SMLNUM, anrm)
+    elif iascl == 2:
+        x, s = _dlascl(x, anrm, _BIGNUM), _dlascl(s, _BIGNUM, anrm)
+    if ibscl == 1:
+        x = _dlascl(x, _SMLNUM, bnrm)
+    elif ibscl == 2:
+        x = _dlascl(x, _BIGNUM, bnrm)
+    return x, resid, rank, s
+
+
+def lstsq(a, b, rcond=None):
+    """As NumPy 2.5's (LAPACK dgelsd): rank as a NumPy int32, the residuals only when the rank is N and M > N,
+    float32 results for float32 inputs."""
+    a, b = _np.asarray(a), _np.asarray(b)
+    is_1d = b.ndim == 1
+    if is_1d:
+        b = b[:, _np.newaxis]
+    for x in (a, b):
+        if x.ndim != 2:
+            raise LinAlgError("%d-dimensional array given. Array must be two-dimensional" % x.ndim)
+    m, n = a.shape
+    if b.shape[0] != m:
+        raise LinAlgError("Incompatible dimensions")
+    rt = _real_t(a, b)
+    a, B = _float(a), _float(b)
+    if rcond is None:
+        rcond = _np.finfo(_np.float64).eps * max(n, m)
+    with _np.errstate(all="ignore"):
+        x, resid, rank, s = _lstsq1(a, B, rcond, m, n)
+    if is_1d:
+        x = x[:, 0]
+    if rank != n or m <= n:
         resid = _np.zeros(0)
-    if vec:
-        x = x.ravel()
-    return x, resid, rank, _ldexp(s, -k)
+    return x.astype(rt), resid.astype(rt), _np.int32(rank), s.astype(rt)
+
+
+def _divide_by_zero(what):
+    """NumPy's floating-point divide-by-zero error under the error state (np.seterr's divide)."""
+    mode = _np.geterr()["divide"]
+    if mode == "raise":
+        raise FloatingPointError("divide by zero encountered in " + what)
+    if mode == "warn":
+        import warnings
+        warnings.warn("divide by zero encountered in " + what, RuntimeWarning, stacklevel=3)
+
+
+def _reshape(r, shape):
+    """r.reshape(shape) as NumPy's, for an array or a NumPy scalar (a scalar to () stays a scalar)."""
+    if not isinstance(r, _np.ndarray) and len(shape) == 0:
+        return r
+    return _np.reshape(r, shape)
+
+
+def _multi_svd_norm(x, row_axis, col_axis, op, initial=None):
+    y = _np.moveaxis(x, (row_axis, col_axis), (-2, -1))
+    s = svd(y, compute_uv=False).astype(_real_t(x))
+    return op(s, axis=-1) if initial is None else op(s, axis=-1, initial=initial)
 
 
 def norm(x, ord=None, axis=None, keepdims=False):
+    """As NumPy 2.5's."""
     x = _np.asarray(x)
     if x.dtype.kind not in "fc":
         x = x.astype(_np.float64)
-    if axis is None and ord is None:
-        r = _np.sqrt(_np.sum((x * x.conj()).real if x.dtype.kind == "c" else x * x))
-        if keepdims:
-            return r.reshape((1,) * x.ndim) if isinstance(r, _np.ndarray) else _np.full((1,) * x.ndim, r)
-        return r
     if axis is None:
-        axis = tuple(range(x.ndim)) if x.ndim <= 2 else None
-        if x.ndim == 1:
-            axis = (0,)
-    if isinstance(axis, int):
+        ndim = x.ndim
+        if ord is None or (isinstance(ord, str) and ord in ("f", "fro") and ndim == 2) or (ord == 2 and ndim == 1):
+            r = _np.sqrt(_np.sum((x * x.conj()).real if x.dtype.kind == "c" else x * x))
+            if keepdims:
+                return _reshape(r, (1,) * ndim)
+            return r
+    nd = x.ndim
+    if axis is None:
+        axis = tuple(range(nd))
+    elif not isinstance(axis, tuple):
+        try:
+            axis = int(axis)
+        except Exception as e:
+            raise TypeError("'axis' must be None, an integer or a tuple of integers") from e
         axis = (axis,)
     if len(axis) == 1:
-        a = _np.abs(x)
-        if ord is None or ord == 2:
-            return _np.sqrt(_np.sum(a * a, axis=axis, keepdims=keepdims))
+        if isinstance(ord, str):
+            raise ValueError(f"Invalid norm order '{ord}' for vectors")
         if ord == _np.inf:
-            return _np.max(a, axis=axis, keepdims=keepdims)
+            return _np.abs(x).max(axis=axis, keepdims=keepdims, initial=0)
         if ord == -_np.inf:
-            return _np.min(a, axis=axis, keepdims=keepdims)
+            return _np.abs(x).min(axis=axis, keepdims=keepdims)
         if ord == 0:
-            return _np.sum(a != 0, axis=axis, keepdims=keepdims).astype(_np.float64)
+            return (x != 0).astype(x.real.dtype).sum(axis=axis, keepdims=keepdims)
         if ord == 1:
-            return _np.sum(a, axis=axis, keepdims=keepdims)
-        return _np.sum(a ** ord, axis=axis, keepdims=keepdims) ** (1.0 / ord)
-    r0, r1 = axis
-    a = _np.abs(x)
-    if ord is None or ord == "fro":
-        r = _np.sqrt(_np.sum(a * a, axis=axis))
-    elif ord == "nuc":
-        r = _np.sum(svd(_np.moveaxis(x, axis, (-2, -1)), compute_uv=False), axis=-1)
-    elif ord in (2, -2):
-        s = svd(_np.moveaxis(x, axis, (-2, -1)), compute_uv=False)
-        if s.shape[-1] == 0:
-            # (no singular values: NumPy's 2-norm is 0 (its maximum starts at 0); the -2 norm, a minimum, has none)
-            if ord == -2:
-                raise ValueError("zero-size array to reduction operation minimum which has no identity")
-            r = _np.zeros(s.shape[:-1]) if s.ndim > 1 else _np.float64(0.0)
-        else:
-            r = _np.max(s, axis=-1) if ord == 2 else _np.min(s, axis=-1)
-    elif ord in (1, -1):
-        cs = _np.sum(a, axis=r0)
-        r = _np.max(cs, axis=r1 - 1 if r1 > r0 else r1) if ord == 1 else _np.min(cs, axis=r1 - 1 if r1 > r0 else r1)
-    elif ord in (_np.inf, -_np.inf):
-        rs = _np.sum(a, axis=r1)
-        r = _np.max(rs, axis=r0 if r0 < r1 else r0 - 1) if ord == _np.inf else _np.min(rs, axis=r0 if r0 < r1 else r0 - 1)
+            return _np.add.reduce(_np.abs(x), axis=axis, keepdims=keepdims)
+        if ord is None or ord == 2:
+            s = (x.conj() * x).real
+            return _np.sqrt(_np.add.reduce(s, axis=axis, keepdims=keepdims))
+        absx = _np.abs(x)
+        if ord < 0 and _np.any(absx == 0):
+            _divide_by_zero("reciprocal" if ord == -1 else "power")
+        with _np.errstate(divide="ignore"):
+            absx = absx ** ord
+        ret = _np.add.reduce(absx, axis=axis, keepdims=keepdims)
+        p = _np.reciprocal(ord, dtype=ret.dtype)
+        if p < 0 and _np.any(ret == 0):
+            _divide_by_zero("power" if isinstance(ret, _np.ndarray) else "scalar power")
+        with _np.errstate(divide="ignore"):
+            return ret ** p
+    if len(axis) != 2:
+        raise ValueError("Improper number of dimensions to norm.")
+    row_axis = _np._normalize_axis_index(axis[0], nd)
+    col_axis = _np._normalize_axis_index(axis[1], nd)
+    if row_axis == col_axis:
+        raise ValueError("Duplicate axes given.")
+    if ord == 2:
+        ret = _multi_svd_norm(x, row_axis, col_axis, _np.amax, 0)
+    elif ord == -2:
+        ret = _multi_svd_norm(x, row_axis, col_axis, _np.amin)
+    elif ord == 1:
+        if col_axis > row_axis:
+            col_axis -= 1
+        ret = _np.add.reduce(_np.abs(x), axis=row_axis).max(axis=col_axis, initial=0)
+    elif ord == _np.inf:
+        if row_axis > col_axis:
+            row_axis -= 1
+        ret = _np.add.reduce(_np.abs(x), axis=col_axis).max(axis=row_axis, initial=0)
+    elif ord == -1:
+        if col_axis > row_axis:
+            col_axis -= 1
+        ret = _np.add.reduce(_np.abs(x), axis=row_axis).min(axis=col_axis)
+    elif ord == -_np.inf:
+        if row_axis > col_axis:
+            row_axis -= 1
+        ret = _np.add.reduce(_np.abs(x), axis=col_axis).min(axis=row_axis)
+    elif ord is None or (isinstance(ord, str) and ord in ("fro", "f")):
+        ret = _np.sqrt(_np.add.reduce((x.conj() * x).real, axis=axis))
+    elif isinstance(ord, str) and ord == "nuc":
+        ret = _multi_svd_norm(x, row_axis, col_axis, _np.sum, 0)
     else:
         raise ValueError("Invalid norm order for matrices.")
     if keepdims:
-        shape = list(x.shape)
-        shape[r0] = shape[r1] = 1
-        r = _np.asarray(r).reshape(shape)
-    return r
+        ret_shape = list(x.shape)
+        ret_shape[axis[0]] = 1
+        ret_shape[axis[1]] = 1
+        ret = _reshape(ret, ret_shape)
+    return ret
 
 
 def vector_norm(x, /, *, axis=None, keepdims=False, ord=2):
-    x = _np.asarray(x)
+    """As NumPy 2.5's: any number of axes, flattened together into one."""
+    x = _np.asanyarray(x)
+    shape = list(x.shape)
     if axis is None:
-        return norm(x.ravel(), ord=ord, keepdims=False) if not keepdims else norm(x.ravel(), ord=ord).reshape((1,) * x.ndim)
-    return norm(x, ord=ord, axis=axis, keepdims=keepdims)
+        x = x.ravel()
+        _axis = 0
+    elif isinstance(axis, tuple):
+        normalized_axis = _np._normalize_axis_tuple(axis, x.ndim)
+        rest = tuple(i for i in range(x.ndim) if i not in normalized_axis)
+        newshape = axis + rest
+        x = _np.transpose(x, newshape).reshape((_math.prod([x.shape[i] for i in axis]), *[x.shape[i] for i in rest]))
+        _axis = 0
+    else:
+        _axis = axis
+    res = norm(x, axis=_axis, ord=ord)
+    if keepdims:
+        _axis = _np._normalize_axis_tuple(range(len(shape)) if axis is None else axis, len(shape))
+        for i in _axis:
+            shape[i] = 1
+        res = _reshape(res, tuple(shape))
+    return res
 
 
 def matrix_norm(x, /, *, keepdims=False, ord="fro"):
-    return norm(x, ord=ord, axis=(-2, -1), keepdims=keepdims)
+    return norm(_np.asanyarray(x), axis=(-2, -1), keepdims=keepdims, ord=ord)
 
 
 def cond(x, p=None):

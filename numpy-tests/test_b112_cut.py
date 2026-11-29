@@ -1,0 +1,158 @@
+# numpy.linalg's cutoffs and norms (B112): lstsq (LAPACK dgelsd's rank rule and scaling), pinv and matrix_rank
+# (rcond, rtol, tol, broadcasting, float32), qr's modes ("raw", "r", deprecated ones), norm, matrix_norm, vector_norm.
+import warnings
+import numpy as np
+
+L = np.linalg
+
+
+def fmt(x):
+    x = np.asarray(x)
+    vals = ["%.8e" % v for v in x.ravel().tolist()] if x.dtype.kind == "f" else x.ravel().tolist()
+    return "%s %s %s" % (x.dtype, x.shape, vals)
+
+
+def show(name, f):
+    try:
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            r = f()
+        ws = ["%s: %s" % (x.category.__name__, x.message) for x in w]
+        if isinstance(r, tuple):
+            print(name, type(r).__name__, [fmt(v) if not isinstance(v, (int, np.integer)) else "%s %s" % (type(v).__name__, v) for v in r], ws)
+        elif isinstance(r, (int, np.integer)):
+            print(name, type(r).__name__, int(r), ws)
+        else:
+            print(name, fmt(r), ws)
+    except Exception as e:
+        print(name, "raises", type(e).__name__, e)
+
+
+# lstsq: the rank rule (one singular value: rank 1 unless it is 0; rcond <= 0 or >= 1 means 2^-53)
+show("lstsq rcond=1", lambda: L.lstsq([[1.0]], [1.0], rcond=1))
+show("lstsq rcond=-1", lambda: L.lstsq(np.diag([1.0, 0]), [1.0, 1], rcond=-1))
+show("lstsq rcond=1 2x2", lambda: L.lstsq(np.diag([2.0, 1]), [1.0, 1], rcond=1))
+show("lstsq rcond=.5 equal", lambda: L.lstsq(np.diag([1.0, 0.5]), [1.0, 1], rcond=0.5))
+show("lstsq rcond=.4", lambda: L.lstsq(np.diag([2.0, 1]), [1.0, 1], rcond=0.4))
+show("lstsq 1e-16 rcond=-1", lambda: L.lstsq(np.diag([1.0, 1.0e-16]), [1.0, 1], rcond=-1))
+show("lstsq 1.2e-16 rcond=0", lambda: L.lstsq(np.diag([1.0, 1.2e-16]), [1.0, 1], rcond=0))
+show("lstsq wide rcond=5", lambda: L.lstsq([[-2.0, 0, 0]], [4.0], rcond=5))
+show("lstsq zero", lambda: L.lstsq([[0.0], [0]], [1.0, 2]))
+# lstsq: A and B scaled into range as dgelsd scales them (the residual left in B's scaled units)
+show("lstsq tiny A", lambda: L.lstsq([[1e-300], [0]], [0, 1e20]))
+show("lstsq huge A", lambda: L.lstsq([[1e300], [1e300]], [1.0, 0]))
+show("lstsq tiny B", lambda: L.lstsq([[1.0], [1]], [1e-300, 0]))
+show("lstsq huge B", lambda: L.lstsq([[1.0], [0]], [1e300, 1e300]))
+show("lstsq mixed B", lambda: L.lstsq([[1.0], [0]], [1e295, 1.0]))
+show("lstsq tiny A 3x2", lambda: L.lstsq([[1e-300, 0], [0, 2e-300], [0, 0]], [1.0, 1, 1]))
+show("lstsq inf B", lambda: L.lstsq([[1.0, 0], [0, 1], [1, 1]], [[np.inf, 1], [1, 1], [1, 1]]))
+show("lstsq nan A", lambda: L.lstsq([[np.nan]], [1.0]))
+show("lstsq inf A", lambda: L.lstsq([[1.0, np.inf], [0, 1]], [1.0, 1]))
+# lstsq: shapes, errors, types
+show("lstsq m=0", lambda: L.lstsq(np.zeros((0, 2)), np.zeros(0)))
+show("lstsq n=0", lambda: L.lstsq(np.zeros((2, 0)), np.ones((2, 2))))
+show("lstsq k=0", lambda: L.lstsq(np.ones((3, 2)), np.ones((3, 0))))
+show("lstsq 1-d", lambda: L.lstsq([1.0], [1.0]))
+show("lstsq 3-d", lambda: L.lstsq(np.ones((1, 2, 2)), np.ones(2)))
+show("lstsq incompatible", lambda: L.lstsq(np.ones((3, 2)), np.ones(2)))
+show("lstsq float32", lambda: L.lstsq(np.float32([[1, 0], [0, 1], [1, 1]]), np.float32([1, 2, 4])))
+show("lstsq float32 float64", lambda: L.lstsq(np.float32([[1], [2]]), np.array([1.0, 1])))
+show("lstsq int", lambda: L.lstsq([[1, 0], [0, 1], [1, 1]], [1, 2, 4]))
+print("lstsq rank type", type(L.lstsq([[1.0]], [1.0])[2]).__name__)
+
+# matrix_rank
+show("rank float32", lambda: L.matrix_rank(np.diag(np.float32([1, 1e-8]))))
+show("rank float32 rtol=None", lambda: L.matrix_rank(np.diag(np.float32([1, 1e-7])), rtol=None))
+show("rank tol broadcast", lambda: L.matrix_rank(np.eye(2), tol=[0.5, 1.5]))
+show("rank tol 2-d", lambda: L.matrix_rank(np.eye(2), tol=np.array([[0.5], [1.5]])))
+show("rank rtol stack", lambda: L.matrix_rank(np.stack([np.eye(2), np.eye(2)]), rtol=[0.5, 1.5]))
+show("rank rtol=None", lambda: L.matrix_rank(np.diag([1, 5e-16]), rtol=None))
+show("rank tol and rtol", lambda: L.matrix_rank([[1.0]], tol=0.1, rtol=0.1))
+show("rank empty", lambda: L.matrix_rank(np.zeros((0, 3))))
+show("rank empty stack", lambda: L.matrix_rank(np.zeros((2, 0, 3))))
+show("rank 1-d", lambda: L.matrix_rank([0, 1]))
+show("rank hermitian", lambda: L.matrix_rank(np.array([[2.0, 1], [1, 3]]), hermitian=True))
+
+# pinv
+show("pinv rtol broadcast", lambda: L.pinv(np.ones((2, 1, 1)), rtol=[0, 2]))
+show("pinv rcond array", lambda: L.pinv(np.ones((2, 1, 1)), rcond=np.array([0, 2])))
+show("pinv rtol=None", lambda: L.pinv(np.diag([1, 5e-16]), rtol=None)[1, 1] / 1e15)
+show("pinv default", lambda: L.pinv(np.diag([1, 5e-16]))[1, 1])
+show("pinv rtol=None int", lambda: L.pinv(np.eye(2, dtype=int), rtol=None))
+show("pinv rcond and rtol", lambda: L.pinv([[1.0]], rcond=0.1, rtol=0.1))
+show("pinv []", lambda: L.pinv([]))
+show("pinv 1-d", lambda: L.pinv([1.0, 2]))
+show("pinv float32", lambda: L.pinv(np.float32([[1, 2], [3, 4]])).dtype)
+show("pinv float32 rtol=None", lambda: L.pinv(np.diag(np.float32([1, 1e-7])), rtol=None))
+show("pinv empty", lambda: L.pinv(np.zeros((0, 3), dtype=int)))
+show("pinv empty stack float32", lambda: L.pinv(np.zeros((0, 2, 3), dtype=np.float32)))
+show("pinv rtol unbroadcastable", lambda: L.pinv(np.ones((2, 1, 1)), rtol=[0, 2, 3]))
+show("pinv rtol too many", lambda: L.pinv(np.eye(2), rtol=[0.5, 2, 3]))
+show("pinv hermitian", lambda: L.pinv(np.array([[2.0, 1], [1, 3]]), hermitian=True))
+
+# qr's modes
+show("qr raw 1x1", lambda: L.qr([[1.0]], mode="raw"))
+show("qr raw 3x2", lambda: L.qr([[1.0, 2], [3, 4], [5, 6]], mode="raw"))
+show("qr raw 2x3", lambda: L.qr([[1.0, 2, 3], [4, 5, 6]], mode="raw"))
+show("qr raw 4x3", lambda: L.qr(np.array([[1.0, 2, 3], [4, 5, 6], [7, 8, 10], [1, 0, 1]]), mode="raw"))
+show("qr raw stack", lambda: L.qr(np.arange(12.0).reshape(2, 3, 2), mode="raw"))
+show("qr raw zero column", lambda: L.qr([[0.0, 1], [0, 2]], mode="raw"))
+show("qr raw alpha 0", lambda: L.qr([[0.0], [4]], mode="raw"))
+show("qr raw -0", lambda: L.qr(np.array([[-0.0, 1], [1, 1]]), mode="raw"))
+show("qr raw tiny", lambda: L.qr([[3e-310], [4e-310]], mode="raw"))
+show("qr raw huge", lambda: L.qr([[1e300], [1e300]], mode="raw"))
+show("qr raw empty", lambda: L.qr(np.zeros((0, 3)), mode="raw"))
+show("qr raw empty stack", lambda: L.qr(np.zeros((0, 2, 3)), mode="raw"))
+show("qr raw float32", lambda: L.qr(np.float32([[1, 2], [3, 4]]), mode="raw"))
+show("qr raw int", lambda: L.qr([[1, 2], [3, 4]], mode="raw"))
+show("qr r 3x2", lambda: L.qr([[1.0, 2], [3, 4], [5, 6]], mode="r"))
+show("qr r 2x3", lambda: L.qr([[0.0, 0, 1], [0, 0, 1]], mode="r"))
+show("qr r empty", lambda: L.qr(np.zeros((3, 0)), mode="r"))
+show("qr r float32", lambda: L.qr(np.float32([[1, 2]]), mode="r"))
+show("qr economic", lambda: L.qr([[1.0, 2], [3, 4], [5, 6]], mode="economic"))
+show("qr e", lambda: L.qr([[1.0, 2], [3, 4]], mode="e"))
+show("qr full", lambda: L.qr([[1.0, 2], [3, 4], [5, 6]], mode="full")[0].shape)
+show("qr bad", lambda: L.qr([[1.0]], mode="bad"))
+show("qr None", lambda: L.qr([[1.0]], mode=None))
+show("qr r 1-d", lambda: L.qr([1.0, 2], mode="r"))
+
+# norm, matrix_norm, vector_norm
+show("norm negative axes", lambda: L.norm([[[1.0]], [[2]]], 1, axis=(-2, -1)))
+show("matrix_norm ord=1", lambda: L.matrix_norm(np.array([[[1.0]], [[2]]]), ord=1))
+show("vector_norm axes (0, 1)", lambda: L.vector_norm(np.eye(2), axis=(0, 1)))
+show("vector_norm keepdims", lambda: L.vector_norm([3.0], keepdims=True))
+show("vector_norm axes (2, 0)", lambda: L.vector_norm(np.arange(24.0).reshape(2, 3, 4), axis=(2, 0)))
+show("vector_norm axes kd", lambda: L.vector_norm(np.arange(24.0).reshape(2, 3, 4), axis=(-1, 0), keepdims=True))
+show("vector_norm 0-d kd", lambda: L.vector_norm(np.float64(3), keepdims=True))
+show("vector_norm fro", lambda: L.vector_norm(np.ones(2), ord="fro"))
+show("vector_norm duplicate", lambda: L.vector_norm(np.ones((2, 2)), axis=(0, 0)))
+show("norm [] inf", lambda: L.norm([], ord=np.inf))
+show("norm [] -inf", lambda: L.norm([], ord=-np.inf))
+show("norm -2 zero", lambda: L.norm([0.0, 1], ord=-2))
+show("norm -1 zero", lambda: L.norm([0.0, 1], ord=-1))
+
+
+def raised():
+    with np.errstate(all="raise"):
+        return L.norm([0.0, 1], ord=-2)
+
+
+show("norm -2 errstate raise", raised)
+show("norm [] -2", lambda: L.norm(np.zeros(0), ord=-2))
+show("norm 3 float32", lambda: L.norm(np.float32([3, 4]), ord=3))
+show("norm 2 float32 matrix", lambda: L.norm(np.float32([[3, 4], [1, 2]]), ord=2))
+show("norm 0 float32", lambda: L.norm(np.float32([3, 0]), ord=0))
+show("norm fro vector", lambda: L.norm([3.0, 4], ord="fro"))
+show("norm three axes", lambda: L.norm(np.ones((2, 2, 2)), axis=(0, 1, 2)))
+show("norm duplicate axes", lambda: L.norm(np.ones((2, 2)), axis=(0, -2)))
+show("norm 3-d ord", lambda: L.norm(np.ones((2, 2, 2)), ord=1))
+show("norm empty matrix 1", lambda: L.norm(np.zeros((0, 2)), ord=1))
+show("norm empty matrix -1", lambda: L.norm(np.zeros((0, 2)), ord=-1))
+show("norm empty matrix -2", lambda: L.norm(np.zeros((0, 2)), ord=-2))
+show("norm axis float", lambda: L.norm(np.ones(2), axis=0.5))
+show("norm axis str", lambda: L.norm(np.ones(2), axis="a"))
+show("norm axis out of bounds", lambda: L.norm(np.ones((2, 2)), axis=(0, 2)))
+show("norm keepdims matrix", lambda: L.norm(np.ones((2, 3, 4)), ord=1, axis=(-1, 0), keepdims=True))
+show("norm nuc keepdims", lambda: L.norm(np.arange(8.0).reshape(2, 2, 2), ord="nuc", axis=(-1, 0), keepdims=True))
+show("norm keepdims", lambda: L.norm(np.ones((2, 2)), keepdims=True))
+show("norm bad matrix ord", lambda: L.norm(np.ones((2, 2)), ord=3))

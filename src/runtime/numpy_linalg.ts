@@ -312,6 +312,88 @@ function qrFactor(A: Float64Array, m: number, n: number): { cols: Float64Array[]
   return { cols, vs, betas, k };
 }
 
+// LAPACK's dlapy2: sqrt(x^2 + y^2) without overflow, a NaN argument returned
+function lapy2(x: number, y: number): number {
+  if (x !== x) return x;
+  if (y !== y) return y;
+  const xa = Math.abs(x), ya = Math.abs(y), w = Math.max(xa, ya), z = Math.min(xa, ya);
+  if (z === 0 || w > Number.MAX_VALUE) return w;
+  return w * Math.sqrt(1 + (z / w) * (z / w));
+}
+
+// numpy.linalg.qr(a, mode="raw")'s factorization: LAPACK's dgeqrf (unblocked, as dgeqr2), on the m x n A (row-major).
+// [the factored A, row-major (R on and above the diagonal, the reflectors' vectors below it), tau (min(m, n))]. Each
+// reflector is dlarfg's: tau = 0 (H = I, the column left as it is) when the part below the diagonal is 0; otherwise
+// beta = -sign(alpha) |(alpha, x)|, tau = (beta - alpha) / beta, x scaled by 1 / (alpha - beta), alpha replaced by
+// beta (a beta below safmin rescaled first, as dlarfg). Applied to the trailing columns as dlarf (its last nonzero
+// row of v and last nonzero column of C).
+function qrRaw(A: Float64Array, m: number, n: number): [Float64Array, Float64Array] {
+  const a = new Float64Array(m * n);
+  for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) a[j * m + i] = A[i * n + j];
+  const k = Math.min(m, n);
+  const tau = new Float64Array(k);
+  const safmin = 2.2250738585072014e-308 / 1.1102230246251565e-16, rsafmn = 1 / safmin;
+  // (dnrm2 of a column part; a NaN gives NaN)
+  const norm = (off: number, len: number) => {
+    for (let i = 0; i < len; i++) if (a[off + i] !== a[off + i]) return NaN;
+    return nrm2(a, off, len, 1);
+  };
+  for (let j = 0; j < k; j++) {
+    const d = j * m + j, len = m - j - 1;
+    // dlarfg(m - j, a[j, j], a[j+1:, j])
+    let t = 0;
+    if (len > 0) {
+      let xnorm = norm(d + 1, len);
+      if (xnorm !== 0) {
+        let alpha = a[d];
+        const sgn = (v: number, s: number) => (s < 0 || Object.is(s, -0) ? -Math.abs(v) : Math.abs(v));
+        let beta = -sgn(lapy2(alpha, xnorm), alpha);
+        let knt = 0;
+        if (Math.abs(beta) < safmin) {
+          do {
+            knt++;
+            for (let i = 1; i <= len; i++) a[d + i] *= rsafmn;
+            beta *= rsafmn;
+            alpha *= rsafmn;
+          } while (Math.abs(beta) < safmin && knt < 20);
+          xnorm = norm(d + 1, len);
+          beta = -sgn(lapy2(alpha, xnorm), alpha);
+        }
+        t = (beta - alpha) / beta;
+        const s = 1 / (alpha - beta);
+        for (let i = 1; i <= len; i++) a[d + i] *= s;
+        for (let i = 0; i < knt; i++) beta *= safmin;
+        a[d] = beta;
+      }
+    }
+    tau[j] = t;
+    // dlarf: H = I - tau v v^T (v = [1, a[j+1:, j]]) applied to a[j:, j+1:]
+    if (j < n - 1 && t !== 0) {
+      const v = (i: number) => (i === 0 ? 1 : a[d + i]);
+      let lastv = m - j;
+      while (lastv > 0 && v(lastv - 1) === 0) lastv--;
+      let lastc = n;
+      // (the last column of a[j:j+lastv, j+1:] with a nonzero)
+      for (; lastc > j + 1; lastc--) {
+        const off = (lastc - 1) * m + j;
+        let nz = false;
+        for (let i = 0; i < lastv; i++) if (a[off + i] !== 0) { nz = true; break; }
+        if (nz) break;
+      }
+      for (let c = j + 1; c < lastc; c++) {
+        const off = c * m + j;
+        let w = 0;
+        for (let i = 0; i < lastv; i++) w += a[off + i] * v(i);
+        const tw = -t * w;
+        for (let i = 0; i < lastv; i++) a[off + i] += v(i) * tw;
+      }
+    }
+  }
+  const R = new Float64Array(m * n);
+  for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) R[i * n + j] = a[j * m + i];
+  return [R, tau];
+}
+
 // ------------------------------------------------------------------ symmetric eigenproblem (tred2 + tql2)
 
 function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
@@ -1384,6 +1466,15 @@ newBuiltinModule("_nplinalg", (m) => {
     const [B, , nb] = mat(sb);
     const [C, R] = qrQtb(A, r, c, B, nb, !!complete);
     return tuple([out(C, [rr, nb]), out(R, [rr, c])]);
+  });
+  // LAPACK dgeqrf's output (numpy.linalg.qr's modes "raw", "r" and "economic"): (the factored A, m x n, tau)
+  fn("qr_raw", (a: NDArray) => {
+    const [r0, c0] = dims(a);
+    // (mat's copies, the column-major work, the result and the outputs)
+    work(5 * r0 * c0 + 2 * Math.min(r0, c0), "qr");
+    const [A, r, c] = mat(a);
+    const [R, tau] = qrRaw(A, r, c);
+    return tuple([out(R, [r, c]), out(tau, [Math.min(r, c)])]);
   });
   // nanPivots: NumPy's rule (OpenBLAS potrf), refusing a pivot only when it is <= 0, so a NaN pivot passes and the
   // rest of the factor fills with NaN; without it, MATLAB's (and reference LAPACK's), refusing any pivot that is not
