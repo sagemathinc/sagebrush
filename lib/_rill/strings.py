@@ -240,6 +240,12 @@ def _case(f):
     def case(sess, call, args):
         x = _arg(args, "x")
         data = _as_chars(x, "case conversion")
+        for e in data:
+            if e is not None and ("\ufffe" in e or "\uffff" in e):
+                # (R 4.5.3 refuses the noncharacters U+FFFE and U+FFFF when it converts the string, the whole element
+                # named: toupper("ab\\uffffc") is "invalid input 'ab<U+FFFF>c' in 'utf8towcs'"; other noncharacters
+                # map to themselves)
+                raise RError("invalid input '%s' in 'utf8towcs'" % e, call)
         # (one character for one: the result's characters are the input's, known before anything is built)
         with mem.reserve(len(data), "character", extra_bytes=_chars_bytes(data)):
             return _keep_names("character", [None if s is None else "".join(map(f, s)) for s in data], x)
