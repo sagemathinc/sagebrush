@@ -7134,7 +7134,9 @@ def _factorization(n):
     if n == 0:
         raise _arg_error("Factorization", "Argument 1 is not non-zero")
     F = _sa.factor(abs(n))
-    return _multi([MSeq(MTuple([p, e]) for p, e in F), 1 if n > 0 else -1], show=1)
+    # (and a third value, unassigned: Magma's for a factorization that is
+    # complete, as Sagebrush's always is)
+    return _multi([MSeq(MTuple([p, e]) for p, e in F), 1 if n > 0 else -1, _NOVAL], show=1)
 
 
 def _factorization_al(n, *, Al=None, Proof=None):
@@ -7658,8 +7660,12 @@ def _arg_error(name, msg):
 
 
 def IsPrime(n, *, Proof=None):
-    if isinstance(n, _Fraction):
-        return False  # (a rational, an integral one too: as Magma, no warning)
+    if isinstance(n, (_Fraction, MReal)):
+        # (a rational, an integral one too, or a real: false, as Magma's;
+        # with a parameter Magma's error)
+        if Proof is not None:
+            raise MagmaError("No parameters are possible\nArgument types given: %s" % _ext_type(n), "'IsPrime'", True)
+        return False
     # (Magma's: -7 is prime, as 7 is)
     return _sa.is_prime(abs(n), proof=Proof)
 
@@ -7674,12 +7680,16 @@ def IsProbablePrime(n, *, Bases=None):
 
 
 def NextPrime(n, *, Proof=None):
+    if isinstance(n, bool) or not isinstance(n, int):
+        raise _bad_types("NextPrime", (n,))  # (a finite field's element or a real: Magma's, never coerced)
     if n < 0:
         raise _arg_error("NextPrime", "Argument 1 (%d) should be >= 0" % n)
     return _sa.next_prime(n, proof=Proof)
 
 
 def PreviousPrime(n, *, Proof=None):
+    if isinstance(n, bool) or not isinstance(n, int):
+        raise _bad_types("PreviousPrime", (n,))
     if n < 3:
         raise _arg_error("PreviousPrime", "Argument 1 (%d) should be >= 3" % n)
     return _sa.previous_prime(n, proof=Proof)
@@ -7835,6 +7845,7 @@ def _gcd(name, args):
     if len(args) > 2 or not args:
         raise _bad_types(name, args)  # (two arguments, or one sequence; none is Magma's error, never 0)
     if len(args) == 2:
+        _no_reals(name, args)
         _no_rationals(name, *args)
     if len(args) == 1:
         if not isinstance(args[0], (MSeq, MRange, MSet)):
@@ -7844,6 +7855,9 @@ def _gcd(name, args):
             return 0
         _field_collection(name, args[0])
         args = tuple(args[0])
+    r = _res_gcd(name, given, args)
+    if r is not None:
+        return r
     if any(isinstance(a, _MFFPoly) for a in args):
         return _ffp_gcd(args, name=name)
     if any(isinstance(a, _sp.Polynomial) for a in args):
@@ -7862,6 +7876,42 @@ def _gcd(name, args):
     for a in args:
         g = _math.gcd(g, int(a))
     return g
+
+
+def _no_reals(name, args):
+    """Gcd or Lcm of two numbers, a real among them: Magma's Bad argument
+    types naming both FldReElt, the universe it found (checked against
+    Magma 2.18)."""
+    if any(isinstance(a, MReal) for a in args) and all(_num(a) or isinstance(a, MReal) for a in args):
+        raise MagmaError("Bad argument types\nArgument types given: FldReElt, FldReElt", "'%s'" % name, True)
+
+
+def _res_gcd(name, given, args, lcm=False):
+    """Gcd or Lcm of residues of one Integers(m) (integers among them, as
+    residues): of the ideals they generate, as Magma's (checked against
+    Magma 2.18): the gcd of them and m, and the lcm of their gcds with m,
+    taken mod m. None when no residue is among them; residues of two
+    moduli are Magma's "Arguments are not compatible"."""
+    res = [a for a in args if isinstance(a, _MResElt)]
+    if not res:
+        return None
+    R = res[0].R
+    if any(a.R.m != R.m for a in res):
+        raise MagmaError("Arguments are not compatible\nArgument types given: %s" % ", ".join(_ext_type(a) for a in args),
+                         "'%s'" % name, True)
+    if not all(isinstance(a, _MResElt) or _int(a) for a in args):
+        raise _bad_types(name, given)
+    vs = [a.v if isinstance(a, _MResElt) else int(a) % R.m for a in args]
+    if lcm:
+        l = 1
+        for v in vs:
+            d = _math.gcd(v, R.m)
+            l = l * d // _math.gcd(l, d)
+        return _MResElt(l, R)
+    g = R.m
+    for v in vs:
+        g = _math.gcd(g, v)
+    return _MResElt(g, R)
 
 
 def _zq_lift(items):
@@ -7905,6 +7955,8 @@ def _lcm(name, args):
     given = args
     if len(args) > 2 or not args:
         raise _bad_types(name, args)  # (none is Magma's error, never 1)
+    if len(args) == 2:
+        _no_reals(name, args)
     if len(args) == 1:
         if not isinstance(args[0], (MSeq, MRange, MSet)):
             raise _bad_types(name, given)
@@ -7913,6 +7965,9 @@ def _lcm(name, args):
             return 1
         _field_collection(name, args[0])
         args = tuple(args[0])
+    r = _res_gcd(name, given, args, lcm=True)
+    if r is not None:
+        return r
     if any(isinstance(a, _MFFPoly) for a in args):
         return _ffp_gcd(args, lcm=True, name=name)
     if not all(_int(a) or isinstance(a, _sp.Polynomial) for a in args):
@@ -7953,8 +8008,10 @@ def _xgcd(name, args):
     (checked against Magma 2.18), never a value; of a sequence (Magma's
     other signature) refused in words."""
     _function_only(name, args)
-    if len(args) == 1 and isinstance(args[0], (MSeq, MSet, MRange)):
-        raise MagmaError("%s of a sequence is not supported yet" % name, "'%s'" % name)
+    if len(args) == 1 and isinstance(args[0], (MSeq, MRange)):
+        return _xgcd_seq(name, args[0])
+    if len(args) == 1 and isinstance(args[0], MSet):
+        raise MagmaError("%s of a set is not supported yet" % name, "'%s'" % name)
     if len(args) != 2:
         raise _bad_types(name, args)
     a, b = args
@@ -7968,6 +8025,26 @@ def _xgcd(name, args):
         raise MagmaError("%s of polynomials over this ring is not supported yet" % name, "'%s'" % name)
     g, s, t = _sa.xgcd(a, b)
     return _multi([g, s, t])
+
+
+def _xgcd_seq(name, Q):
+    """Xgcd(Q) of a sequence of integers: their gcd g and a sequence of
+    coefficients c with g = &+[c[i] * Q[i]], as Magma's (checked against
+    Magma 2.18) for at most two of them; for more, which coefficients
+    Magma gives is not pinned (not those of a fold of two-argument Xgcds):
+    refused in words."""
+    items = list(Q)
+    if not all(_int(x) for x in items):
+        raise _bad_types(name, (Q,))
+    if not items:
+        return _multi([0, MSeq([])])
+    if len(items) == 1:
+        a = int(items[0])
+        return _multi([abs(a), MSeq([-1 if a < 0 else 1 if a else 0])])
+    if len(items) == 2:
+        g, s, t = _sa.xgcd(int(items[0]), int(items[1]))
+        return _multi([g, MSeq([s, t])])
+    raise MagmaError("%s of a sequence of more than two integers is not supported yet" % name, "'%s'" % name)
 
 
 def _poly_xgcd(name, a, b):
@@ -8006,11 +8083,15 @@ def Quotrem(a, b):
     return _multi([_idiv(a, b), _mod(a, b)])
 
 
-def Modexp(a, k, m):
-    if any(isinstance(x, bool) or not isinstance(x, int) for x in (a, k, m)):
-        raise _bad_types("Modexp", (a, k, m))
+def Modexp(*args):
+    if len(args) != 3 or any(isinstance(x, bool) or not isinstance(x, int) for x in args):
+        raise _bad_types("Modexp", args)  # (of two arguments too: Magma's, CORR B131)
+    a, k, m = args
     if m < 2:
         raise _arg_error("Modexp", "Argument 3 (%d) should be >= 2" % m)
+    if k < 0 and _math.gcd(a, m) != 1:
+        # (Magma 2.18's words, its "Argument 1 (-1)" whatever the exponent)
+        raise _arg_error("Modexp", "Argument 1 (-1) has no inverse modulo argument 3 (%d)" % m)
     return pow(a, k, m)
 
 
@@ -8152,7 +8233,8 @@ _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD Determinant Factorization Factorisation").split())
+    "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD Determinant Factorization Factorisation "
+    "Gcd GCD GreatestCommonDivisor Lcm LCM LeastCommonMultiple Modexp IsPrime NextPrime PreviousPrime Valuation").split())
 _CALLPOS = []
 
 
@@ -8901,7 +8983,15 @@ def _poly_valuation(f, g):
         h, k = q, k + 1
 
 
-def Valuation(n, p):
+def Valuation(*args):
+    nums = lambda xs: all(isinstance(x, (int, _Fraction, MReal)) and not isinstance(x, bool) for x in xs)
+    if len(args) != 2:
+        if nums(args):
+            raise _bad_types("Valuation", args)  # (Valuation(1): Magma's)
+        raise MagmaError("Valuation with these arguments is not supported yet", "'Valuation'")
+    n, p = args
+    if nums(args) and not isinstance(p, int):
+        raise _bad_types("Valuation", args)  # (a rational base, an integral one too, or a real: Magma's)
     if isinstance(n, _sp.Polynomial) and isinstance(p, _sp.Polynomial) and _zq_poly(n) and _zq_poly(p):
         return _poly_valuation(n, p)
     if isinstance(p, int) and not isinstance(p, bool):
@@ -12726,7 +12816,7 @@ _STR_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA
 # Intrinsics taking integers only, at these positions: a rational there,
 # an integral one too (Rationals()!4, 8/2), is Magma's "Bad argument types"
 # (checked against Magma, CORR-765-1).
-_INT_ARGS = {"Factorial": {0}, "Binomial": {0, 1}, "IsEven": {0}, "IsOdd": {0}, "Factorization": {0},
+_INT_ARGS = {"Factorial": {0}, "Binomial": {0, 1}, "IsEven": {0}, "IsOdd": {0}, "Factorization": {0}, "Factorisation": {0},
              "Divisors": {0}, "PrimeDivisors": {0}, "NumberOfDivisors": {0}, "NextPrime": {0},
              "PreviousPrime": {0}, "IsProbablePrime": {0}, "Isqrt": {0}, "Fibonacci": {0}, "PrimesUpTo": {0}}
 _BOOL_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None,

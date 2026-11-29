@@ -1,0 +1,136 @@
+[]
+1
+false
+[ <2, 2>, <3, 1> ]
+-1
+false
+
+>> print Factorisation(1/1);
+                      ^
+Runtime error in 'Factorisation': Bad argument types
+Argument types given: FldRatElt
+
+
+>> f, u, r, s := Factorization(12);
+              ^
+Runtime error in :=: Expected to assign 4 value(s) but only computed 3 value(s)
+2 3 1 0 1 2
+RngIntResElt Residue class ring of integers modulo 12
+0 6 0 0 1 4
+1 6
+2 2 2 0
+
+>> print GCD(R!8, Integers(10)!2);
+            ^
+Runtime error in 'GCD': Arguments are not compatible
+Argument types given: RngIntResElt, RngIntResElt
+
+
+>> print GCD(1.0, 1);
+            ^
+Runtime error in 'GCD': Bad argument types
+Argument types given: FldReElt, FldReElt
+
+
+>> print LCM(1, 1.0);
+            ^
+Runtime error in 'LCM': Bad argument types
+Argument types given: FldReElt, FldReElt
+
+
+>> print GCD(1/2, 1.0);
+            ^
+Runtime error in 'GCD': Bad argument types
+Argument types given: FldReElt, FldReElt
+
+1 [ 1 ]
+2 [ 2, -1 ]
+7 [ -1 ]
+0 [ 0 ]
+2 [ 1, 1 ]
+0 []
+5
+
+>> print Modexp(0, -1, 2);
+               ^
+Runtime error in 'Modexp': Argument 1 (-1) has no inverse modulo argument 3 (2)
+
+
+>> print Modexp(2, -2, 4);
+               ^
+Runtime error in 'Modexp': Argument 1 (-1) has no inverse modulo argument 3 (4)
+
+
+>> print Modexp(1, 2);
+               ^
+Runtime error in 'Modexp': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+
+>> print Modexp(1, 2, 3, 4);
+               ^
+Runtime error in 'Modexp': Bad argument types
+Argument types given: RngIntElt, RngIntElt, RngIntElt, RngIntElt
+
+false false false false
+
+>> print IsPrime(0/1 : Proof := true);
+                ^
+Runtime error in 'IsPrime': No parameters are possible
+Argument types given: FldRatElt
+
+
+>> print IsPrime(0.0 : Proof := true);
+                ^
+Runtime error in 'IsPrime': No parameters are possible
+Argument types given: FldReElt
+
+
+>> print NextPrime(GF(2)!0);
+                  ^
+Runtime error in 'NextPrime': Bad argument types
+Argument types given: FldFinElt
+
+
+>> print NextPrime(1.0);
+                  ^
+Runtime error in 'NextPrime': Bad argument types
+Argument types given: FldReElt
+
+
+>> print PreviousPrime(GF(5)!3);
+                      ^
+Runtime error in 'PreviousPrime': Bad argument types
+Argument types given: FldFinElt
+
+
+>> print Valuation(1, 2/1);
+                  ^
+Runtime error in 'Valuation': Bad argument types
+Argument types given: RngIntElt, FldRatElt
+
+
+>> print Valuation(1/2, 2/1);
+                  ^
+Runtime error in 'Valuation': Bad argument types
+Argument types given: FldRatElt, FldRatElt
+
+
+>> print Valuation(4, 2.0);
+                  ^
+Runtime error in 'Valuation': Bad argument types
+Argument types given: RngIntElt, FldReElt
+
+
+>> print Valuation(1);
+                  ^
+Runtime error in 'Valuation': Bad argument types
+Argument types given: RngIntElt
+
+
+>> print Valuation(1, 2, 3);
+                  ^
+Runtime error in 'Valuation': Bad argument types
+Argument types given: RngIntElt, RngIntElt, RngIntElt
+
+2 2
