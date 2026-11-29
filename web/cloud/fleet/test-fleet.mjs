@@ -396,6 +396,47 @@ await reset();
   }
 }
 
+// ---- I-1 (the mirror at sagebrush-agent 5d5fbdae with the Worker's peek and granted-count hooks): successful lease
+// traffic at fleet scale through the real handler and D1. 500, then 4,096 agents spread over 50 hosts, every host behind
+// ONE address (as many hosts behind one NAT or relay are), each agent leased once: every request is a lease, and the
+// source is never charged, though 4,096 is far above the source's failure bound (600 a minute). A charge per request
+// (the old core, or a Worker without peek) would refuse the 601st.
+{
+  const HOSTS = 50, rnd = () => crypto.getRandomValues(new Uint8Array(32));
+  for (const AGENTS of [500, 4096]) {
+    await reset();
+    const many = [];
+    for (let i = 0; i < HOSTS; i++) {
+      const h = core.newId(), H = await core.keyFromSeed(rnd());
+      hosts[h] = { H, fingerprint: core.b64(await core.hostFingerprint(h, H.raw, rnd())) };
+      many.push(h);
+    }
+    await db.batch(many.map((h) => db.prepare("INSERT INTO fleet_hosts (host, fleet, sign_key, fingerprint, revoked) VALUES (?1, ?2, ?3, ?4, 0)").bind(h, fleet, core.b64(hosts[h].H.raw), hosts[h].fingerprint)));
+    const granted = Array.from({ length: AGENTS }, (_, i) => [core.newId(), many[i % HOSTS]]);
+    for (let i = 0; i < granted.length; i += 500) await db.batch(granted.slice(i, i + 500).map(([a, h]) => db.prepare("INSERT INTO fleet_agents (agent, fleet, host, entry_gen, revoked) VALUES (?1, ?2, ?3, 3, 0)").bind(a, fleet, h)));
+    const leaseFor = async (a, h) => {
+      const hs = { kind: "host", id: h, alg: "ed25519", key: hosts[h].H.key };
+      const body = { fleet, aud: AUD, agent: a, host: h, gen: 3, nonce: core.b64(crypto.getRandomValues(new Uint8Array(16))), boot_id: BOOT, at_ms: Date.now() };
+      const bytes = await core.seal("sb.lease-request.v1", hs, body, hosts[h].H);
+      return { bytes, outstanding: { request: await core.sha256b64(core.signedBytes("sb.lease-request.v1", hs, body)), agent: a, gen: 3, nonce: body.nonce, boot_id: BOOT } };
+    };
+    const statuses = {}, verified = [];
+    for (let i = 0; i < granted.length; i += 32) {
+      await Promise.all(granted.slice(i, i + 32).map(async ([a, h], j) => {
+        const q = await leaseFor(a, h), r = await send(q.bytes);
+        statuses[r.status] = (statuses[r.status] ?? 0) + 1;
+        // (every 64th lease is verified as its host would; the rest are counted by status)
+        if ((i + j) % 64 === 0) verified.push(await hostAccepts(r, q, h)); else await r.arrayBuffer();
+      }));
+    }
+    const src = (await all("SELECT COUNT(*) n FROM fleet_bucket_hits WHERE key LIKE 'lease-src:%'"))[0].n;
+    const clock = (await all("SELECT COUNT(*) n FROM lease_clock"))[0].n;
+    ok(statuses[200] === AGENTS && Object.keys(statuses).length === 1, `I-1 ${AGENTS} agents x ${HOSTS} hosts behind one address: every lease issued`, statuses);
+    ok(src === 0, `I-1 ${AGENTS} agents: the source is charged nothing for successful traffic`, src);
+    ok(clock === AGENTS && verified.length > 0 && verified.every((v) => v === "ok"), `I-1 ${AGENTS} agents: one clock row per agent, and the sampled leases verify as their hosts would`, { clock, verified: verified.filter((v) => v !== "ok").slice(0, 3) });
+  }
+}
+
 await mf.dispose();
 console.log(`${count - failures}/${count} passed`);
 if (failures) process.exit(1);

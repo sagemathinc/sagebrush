@@ -30,7 +30,7 @@ class Colormap:
         if tab is None:
             tab = self._table()
         if tab is not None:
-            return _lookup(tab, x, alpha, bytes)
+            return _lookup(tab, x, alpha, bytes, self._empty_under())
         scalar = isinstance(x, (int, float))
         xs = [float(x)] if scalar else [float(v) for v in np.asarray(x).ravel().tolist()]
         out = []
@@ -47,6 +47,27 @@ class Colormap:
         """a custom colormap's table of N colors, RGBA (None: none)"""
         return None
 
+    def _empty_under(self):
+        # (an empty table's "under" and "over" color, matplotlib's lut as its _init started it: zeros for a list)
+        return (0.0, 0.0, 0.0, 0.0)
+
+    def reversed(self, name=None):
+        # (one of matplotlib's own by name: its reversal, also its own, "_r", or its table reversed under the name
+        # given (viridis_r's "viridis_r_r"); a bare Colormap has none, as matplotlib's base class)
+        from _graphics import cmap_size, cmap_table
+        if type(self) is not Colormap or not isinstance(self.name, str) or cmap_size(self.name) is None:
+            raise NotImplementedError()
+        if name is None and cmap_size(self.name + "_r") is not None:
+            return Colormap(self.name + "_r")
+        return ListedColormap(list(reversed(cmap_table(self.name))), name=self.name + "_r" if name is None else name)
+
+    def resampled(self, lutsize):
+        from _graphics import cmap_size
+        if type(self) is not Colormap or not isinstance(self.name, str) or cmap_size(self.name) is None:
+            raise NotImplementedError()
+        raise NotImplementedError("Colormap.resampled: matplotlib's own colormaps resampled to another number of "
+                                  "colors are not supported in Sagebrush yet")
+
     def _table_color(self, t):
         # (a custom colormap's color at t for drawing: its table's entry, as a CSS color, each channel rounded to a
         # byte, as _graphics.colormap draws a built-in one)
@@ -58,13 +79,29 @@ class Colormap:
         return "#%02x%02x%02x" % v
 
 
-def _lookup(tab, x, alpha, bytes):
+def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0)):
     """matplotlib's lookup in a table of N colors (RGB, or RGBA with each color's own alpha): an integer is an
     index, a float t the entry floor(N t); below the range the first, above it the last, NaN (0, 0, 0, 0); alpha
     (clipped to [0, 1]) for all but NaN, else the table's; bytes: each value times 255, truncated, as uint8; the
-    result of the input's shape (a scalar's a tuple)"""
+    result of the input's shape (a scalar's a tuple).  An empty table (N 0) has only matplotlib's extremes: its
+    "under" and "over" colors are the table's starting fill (under), copied before the "bad" color is set, so every
+    value but NaN takes it; NaN (0, 0, 0, 0); alpha for all but NaN"""
     import numpy as np
     n = len(tab)
+    if n == 0:
+        lut = np.zeros((2, 4))
+        lut[0] = under
+        if alpha is not None:
+            lut[0, 3] = min(1.0, max(0.0, float(alpha)))
+        arr = np.asarray(x)
+        if arr.dtype.kind in "iub":
+            idx = np.zeros(arr.shape, dtype=np.int64)
+        else:
+            idx = np.where(np.isnan(arr.astype(float)), 1, 0)
+        if bytes:
+            lut = (lut * 255).astype(np.uint8)
+        res = lut[np.asarray(idx, dtype=np.int64)]
+        return tuple(res) if arr.ndim == 0 else res
     t = np.array(tab, dtype=float)
     lut = np.zeros((n + 1, 4))
     lut[:n, :3] = t[:, :3]
@@ -89,19 +126,42 @@ class ListedColormap(Colormap):
     """A colormap of a list of colors, each a band of equal width."""
 
     def __init__(self, colors, name="unnamed", N=None):
-        cs = colors.tolist() if hasattr(colors, "tolist") else list(colors)
-        # (N, matplotlib's deprecated argument: the colors cycled, or cut, to N)
-        if N is not None:
-            cs = [cs[i % len(cs)] for i in range(N)] if cs else cs
-        self._rgba = [to_rgba(c if isinstance(c, str) else tuple(c)) for c in cs]
-        self.colors = cs
-        super().__init__(name, len(self._rgba))
+        if N is None:
+            if isinstance(colors, str):
+                # (one color string: matplotlib's N is its length, every entry that color)
+                cs = [colors] * len(colors)
+            else:
+                len(colors)  # (an iterator has none: matplotlib's TypeError)
+                cs = colors.tolist() if hasattr(colors, "tolist") else list(colors)
+        elif isinstance(colors, str):
+            cs = [colors] * N
+        elif _iterable(colors):
+            # (N, matplotlib's deprecated argument: the colors cycled, or cut, to N)
+            cs = list(itertools.islice(itertools.cycle(colors), N))
+        else:
+            cs = [float(colors)] * N
+        # (the colors converted when the table is first used, as matplotlib's _init: a bad one raises there)
+        self._cs, self._rgba = cs, None
+        # (matplotlib keeps the colors as given, unless N cycled or cut them to a list)
+        self.colors = colors if N is None else cs
+        super().__init__(name, len(cs))
 
     def _table(self):
+        if self._rgba is None:
+            self._rgba = [to_rgba(c if isinstance(c, str) or not _iterable(c) else tuple(c)) for c in self._cs]
         return self._rgba
 
     def _color(self, t):
         return self._table_color(t)
+
+    def resampled(self, lutsize):
+        import numpy as np
+        return ListedColormap(self(np.linspace(0, 1, lutsize)), name=self.name)
+
+    def reversed(self, name=None):
+        if name is None:
+            name = self.name + "_r"
+        return ListedColormap(list(reversed(self.colors)), name=name)
 
 
 def _create_lookup_table(N, data, gamma=1.0):
@@ -175,16 +235,40 @@ class LinearSegmentedColormap(Colormap):
         if self._lut is None:
             import numpy as np
             lut = np.ones((self.N, 4))
-            lut[:, 0] = _create_lookup_table(self.N, self._segmentdata["red"], self._gamma)
-            lut[:, 1] = _create_lookup_table(self.N, self._segmentdata["green"], self._gamma)
-            lut[:, 2] = _create_lookup_table(self.N, self._segmentdata["blue"], self._gamma)
-            if "alpha" in self._segmentdata:
-                lut[:, 3] = _create_lookup_table(self.N, self._segmentdata["alpha"], 1)
+            for j, key, gamma in ((0, "red", self._gamma), (1, "green", self._gamma), (2, "blue", self._gamma),
+                                  (3, "alpha", 1)):
+                if j == 3 and "alpha" not in self._segmentdata:
+                    break
+                col = _create_lookup_table(self.N, self._segmentdata[key], gamma)
+                if np.ndim(col) == 1 and len(col) != self.N:
+                    # (rows give 2 values at N 0: NumPy's error assigning them, as matplotlib's _init raises)
+                    raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (len(col), self.N))
+                lut[:, j] = col
             self._lut = lut.tolist()
         return self._lut
 
     def _color(self, t):
         return self._table_color(t)
+
+    def _empty_under(self):
+        # (matplotlib's _init starts the segment table at ones)
+        return (1.0, 1.0, 1.0, 1.0)
+
+    def set_gamma(self, gamma):
+        self._gamma = gamma
+        self._lut = None
+
+    def resampled(self, lutsize):
+        # (matplotlib's: the same segments at lutsize entries, its gamma not carried)
+        return LinearSegmentedColormap(self.name, self._segmentdata, lutsize)
+
+    def reversed(self, name=None):
+        if name is None:
+            name = self.name + "_r"
+        data_r = {key: ((lambda x, f=data: f(1 - x)) if callable(data) else
+                        [(1.0 - x, y1, y0) for x, y0, y1 in reversed(data)])
+                  for key, data in self._segmentdata.items()}
+        return LinearSegmentedColormap(name, data_r, self.N, self._gamma)
 
 
 def _sanitize_extrema(ex):
