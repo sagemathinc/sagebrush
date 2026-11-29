@@ -67,3 +67,17 @@ for the session.
 
 Ruling: November 29, 2026 (a weak subclass list is on the runtime backlog, to be built if a real workload or a
 memory guard report shows the growth matters).  Pinned by `test/python-deviations.test.ts`.
+
+## No default limit on int and str conversions
+
+`sys.get_int_max_str_digits()` is 0, no limit, where CPython's default is 4300: Sagebrush has no fixed caps on a
+user's computation (README.md), and converts a big int to or from decimal text in time that grows gently with its
+size, Stop interrupting it.  A limit set with `sys.set_int_max_str_digits(n)` is CPython's.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `sys.get_int_max_str_digits()`, `sys.flags.int_max_str_digits`, `sys.int_info.default_max_str_digits` | `4300` | `0` |
+| `len(str(10**4300))` | `ValueError` | `4301` |
+| `int('1' * 4301)` | `ValueError` | the int |
+
+Pinned by `test/python-deviations.test.ts`.

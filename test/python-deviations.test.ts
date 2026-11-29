@@ -27,3 +27,7 @@ test("a list changed and changed back while it sorts: no error (CPython's is a V
 test("a class lives as long as its bases: a deleted subclass stays in its base's __subclasses__ after a collection", () => {
   assert.equal(run("import gc, weakref\nclass T: pass\nclass S(T): pass\nr = weakref.ref(S)\ndel S\ngc.collect()\nprint(len(T.__subclasses__()), r() is None)"), "1 False");
 });
+
+test("no default limit on int and str conversions: 0, and 4301 digits convert both ways; a set limit is CPython's", () => {
+  assert.equal(run("import sys\nprint(sys.get_int_max_str_digits(), sys.flags.int_max_str_digits, sys.int_info.default_max_str_digits, len(str(10**4300)), int('1' * 4301) % 7)"), `0 0 0 4301 ${(BigInt("1".repeat(4301)) % 7n).toString()}`);
+});
