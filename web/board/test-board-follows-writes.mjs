@@ -192,6 +192,22 @@ try {
   await A.ev(`(document.querySelector('.board-ask[data-ask="k"] .board-ask-check').click(), 1)`);
   check(await A.until(`${askNode}.result === "right"`, 60000), "…then Check runs its check: right", await A.ev(`${askNode}.result ?? null`));
 
+  // (one of Sagebrush's own examples, exactly as shipped: its code is Sagebrush's, so it runs unconfined unasked; a copy
+  // of it an agent changed waits, and still after a reload, its changed copy kept)
+  const shippedUrl = `${base}board/?doc=${encodeURIComponent("examples/primes.board.json")}&runner=0`;
+  await A.ev(`(localStorage.removeItem("sagebrush-board:examples/primes.board.json"), 1)`);
+  await A.send("Page.navigate", { url: shippedUrl });
+  check(await A.until(`!!window.sagebrush?.board?.snapshot?.()?.doc && window.sagebrush.board.outputs().then((os) => os.length > 0 && os.every((o) => o.state === "") && os.some((o) => String(o.output).length > 0))`, 90000) && await A.ev(`${runBtn}.hidden`), "a shipped example, unconfined: its code runs by itself, no Run asked for");
+  await A.ev("window.sagebrush.board.editing(true), 1");
+  await A.ev(`window.sagebrush.board.edit((d) => { d.nodes.push({ id: "added", title: "Added", code: "print('ADDED RAN')" }); }).then(() => 1)`);
+  await sleep(3000);
+  check(!/ADDED RAN/.test(await A.ev(outOf("added"))) && !(await A.ev(`${runBtn}.hidden`)), "…an agent's change to it: held, Run offered", await A.ev(outOf("added")));
+  await A.send("Page.navigate", { url: shippedUrl });
+  check(await A.until(`!!window.sagebrush?.board?.snapshot?.()?.doc && window.sagebrush.board.snapshot().doc.nodes.some((n) => n.id === "added")`, 60000), "…reloaded: the changed copy, as kept");
+  await sleep(3000);
+  check(!/ADDED RAN/.test(await A.ev(outOf("added"))) && !(await A.ev(`${runBtn}.hidden`)), "…still held: the changed copy isn't the shipped example");
+  await A.ev(`(localStorage.removeItem("sagebrush-board:examples/primes.board.json"), 1)`);
+
   // in the runner (the sandbox: nothing of the person's in reach), a change written elsewhere runs at once, unasked
   const created3 = await A.send("Target.createTarget", { url: "about:blank" });
   const R = await tab((await (async () => { for (let i = 0; i < 100; i++) { const l = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); const p = l.find((x) => x.id === created3.targetId); if (p) return p; await sleep(100); } throw new Error("tab R not found"); })()).webSocketDebuggerUrl);

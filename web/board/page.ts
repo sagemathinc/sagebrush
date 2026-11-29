@@ -480,6 +480,8 @@ const file = !!embedded();
 // or not, gateHere)
 const gateOff = testSwitch(q, "gate", location, !!(window as any).__TAURI__);
 const holdsStorage = gateHere({ file, origin: location.origin, gateOff });
+// (the board this page shows as Sagebrush shipped it, if it is one of its examples: capability.ts's shipped approval)
+let shippedOriginal: BoardDoc | null = null;
 const runnerPill = createRunnerPill({ enabled: !file && !(window as any).__TAURI__ && q.get("runner-info") === "1" });
 // (the frame other sites show a board in, /frame/board/ (export.ts
 // frameHtml, design/frame.md): an exported page whose document its parent
@@ -1293,6 +1295,7 @@ const host: BoardHost = {
     // (the board, for "its last run was stopped": its workspace id, else where the page has it from, an example's path
     // or a link's: every board this page shows has one, Codex F2 on #2477)
     ref: local ? source.slice(6) : "source:" + storeName.slice(0, 512),
+    shipped: () => shippedOriginal,
     // (the desktop app forgets this page's storage at quit: an approval kept in grants.json too, beside the grants)
     approved: () => { if (desktopApp && ws) void desktopModule().then((d) => d.saveGrants(ws!, (c: string, a?: any) => (window as any).__TAURI__.core.invoke(c, a))).catch((e) => console.warn("grants.json:", e)); },
   } } : {}),
@@ -1399,6 +1402,9 @@ const host: BoardHost = {
         if (!r.ok) throw new Error(`${url.pathname}: ${r.status} ${r.statusText}`);
         return r.text();
       }).then((t) => boardFromText(t, decodeURIComponent(url.pathname.split("/").pop() ?? ""), (md) => { notice = md; }));
+      // (one of the boards Sagebrush ships, from its own examples/ on this origin: its code is Sagebrush's own, approved as
+      // it was shipped, capability.ts; a copy of it changed since, by anyone, isn't)
+      if (url.origin === location.origin && url.href.startsWith(new URL("examples/", location.href).href)) shippedOriginal = original;
       // (this browser's edits of it, if any)
       let saved: BoardDoc | null = null;
       try { saved = JSON.parse(localStorage.getItem(saveKey) ?? "null"); } catch {}

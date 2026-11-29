@@ -175,8 +175,9 @@ export interface BoardHost {
   /** The board page's gate on code by capability (capability.ts): `confined`, whether its interpreter is meant to be
    * the runner's sandbox (code there runs, whoever wrote it); unconfined, code runs only if approved. `ref`: the board,
    * for "its last run was stopped" (it opens paused); `approved`, told when an approval is made (the desktop app keeps
-   * it in grants.json). With it, codePaused is not read. */
-  codeGate?: { confined: boolean; ref?: string; approved?(): void };
+   * it in grants.json); `shipped`, the board as Sagebrush shipped it when the page shows one of its own examples (code
+   * exactly as shipped is Sagebrush's own: approved). With it, codePaused is not read. */
+  codeGate?: { confined: boolean; ref?: string; approved?(): void; shipped?(): BoardDoc | null };
   /** File ▸ New window (the desktop app's board page, #1541); none: not drawn */
   newWindow?(): void;
   /** Sagebrush's own board page: the File menu shows what the host can't do here disabled
@@ -510,6 +511,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // earlier one's (Codex F1 on #2477))
   type Decision = { digest: string | null; empty: boolean };
   let decided: Promise<Decision> = Promise.resolve({ digest: null, empty: true });
+  let shippedDigest: { doc: BoardDoc; digest: string | null } | null = null;
   // (the gate's decision for the document shown, its code given (or held) once it settles: what waits for the code's
   // first run waits for it first)
   let gating: Promise<void> = Promise.resolve();
@@ -536,6 +538,13 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       decided = new Promise<Decision>((r) => (settle = r));
       try {
         digest = await codeDigest(cells, d, mode, d.seed ?? SEED);
+        // (one of Sagebrush's own examples, its code exactly as shipped: Sagebrush's code, approved; any change to it,
+        // by anyone, gives another digest, which this doesn't approve)
+        const sh = gate.shipped?.();
+        if (sh && digest && !mayRun(digest)) {
+          if (shippedDigest?.doc !== sh) shippedDigest = { doc: sh, digest: await codeDigest(withPreviews(sh, codeOrder(sh), byPage), sh, sh.mode ?? "python", sh.seed ?? SEED) };
+          if (shippedDigest.digest === digest && approve(digest)) gate.approved?.();
+        }
         const prev = await before;
         if (by === "person" && !confinedNow() && (prev.empty || mayRun(prev.digest))) { if (approve(digest)) gate.approved?.(); }
       } finally { settle({ digest, empty }); }
