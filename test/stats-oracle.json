@@ -171,5 +171,20 @@
 "ch-int-axis": [4, 3],
 "ch-list-axis": {"error": "IndexError", "message": "tuple index out of range"},
 "ch-axis0-2d": [[9, 10, 11], [6, 7, 8], [6, 7, 8]],
-"ch-1d": [18, 16, 15, 12]
+"ch-1d": [18, 16, 15, 12],
+"ch-0d": [4, 3],
+"ch-0d-scalar": ["int", 4],
+"ch-0d-axis": [4, 3],
+"ch-0d-float": {"error": "ValueError", "message": "a must be a sequence or an integer, not <class 'numpy.ndarray'>"},
+"ch-0d-zero": {"error": "ValueError", "message": "a must be a positive integer unless no samples are taken"},
+"ch-npint": [4, 3],
+"ch-negative": {"error": "ValueError", "message": "a must be a positive integer unless no samples are taken"},
+"ch-zero-empty": ["int64", [2, 0]],
+"ch-empty": {"error": "ValueError", "message": "a cannot be empty unless no samples are taken"},
+"ch-empty-none": ["float64", [0]],
+"ch-empty-axis": ["float64", [2, 0]],
+"ch-str": {"error": "ValueError", "message": "a must be a sequence or an integer, not <class 'str'>"},
+"ch-float": {"error": "ValueError", "message": "a must be a sequence or an integer, not <class 'float'>"},
+"ch-noreplace-int": [1, 2],
+"ch-int-types": ["int", "int", "int", "int64", "ndarray"]
 }}

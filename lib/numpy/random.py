@@ -512,8 +512,22 @@ class Generator:
         return out
 
     def choice(self, a, size=None, replace=True, p=None, axis=0, shuffle=True):
-        pop = _np.arange(a) if isinstance(a, int) else _np.asarray(a)
-        n = len(pop) if isinstance(a, int) else pop.shape[axis]
+        pop = _np.asarray(a)
+        drawn = size is None or int(_np.prod(_np.asarray(size))) != 0
+        # (a 0-d a is an integer population size, as NumPy's)
+        whole = pop.ndim == 0
+        if whole:
+            try:
+                n = _operator.index(pop.item())
+            except TypeError:
+                raise ValueError("a must be a sequence or an integer, not %s" % type(a)) from None
+            if n <= 0 and drawn:
+                raise ValueError("a must be a positive integer unless no samples are taken")
+            pop = _np.arange(n)
+        else:
+            n = pop.shape[axis]
+            if n == 0 and drawn:
+                raise ValueError("a cannot be empty unless no samples are taken")
         if replace:
             if p is not None:
                 p = _check_p(p, n)
@@ -530,7 +544,10 @@ class Generator:
                 raise NotImplementedError("choice(replace=False, p=...)")
             idx = _np.array(_r.choice_noreplace(self._g, n, k, shuffle), dtype=_np.int64)
             idx = idx.reshape(size) if size is not None else idx[0]
-        if isinstance(a, int) or axis % pop.ndim == 0:
+        if whole:
+            # (one draw from an integer population is a Python int, as NumPy's)
+            return int(idx) if size is None else pop[idx]
+        if axis % pop.ndim == 0:
             return pop[idx]
         return pop.take(idx, axis=axis % pop.ndim)
 
