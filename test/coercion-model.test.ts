@@ -309,3 +309,28 @@ except TypeError as e:
     "unsupported operand parent(s) for +: 'A' and 'LegacyRing'",
   ].join("\n") + "\n");
 });
+
+test("a transient refusal inside a plan's pushout isn't cached: answered at top level, and after the freeze", () => {
+  // (A and B meet in T, a coercion target A declares: a sum refused while nested, then the same sum at top level;
+  // C and D meet in T2, not yet frozen, then frozen; no memo is cleared in between)
+  const out = py(String.raw`
+Tp = Toy("T", rules={"A": True, "B": True})
+A = Toy("A", targets=(Tp,)); B = Toy("B")
+cm._depth = 62
+try:
+    print(A(1) + B(2))
+except CoercionException as e:
+    print("refused:", e)
+cm._depth = 0
+print(A(1) + B(2))
+T2 = Toy("T2", rules={"C": True, "D": True}, freeze=False)
+C = Toy("C", targets=(T2,)); D = Toy("D")
+try:
+    print(C(1) + D(2))
+except CoercionException as e:
+    print("refused:", e)
+T2._freeze_coercion_()
+print(C(1) + D(2))
+`);
+  assert.equal(out, "refused: coercion search too deep: T, A\nT(3)\nrefused: T2 is still being constructed\nT2(3)\n");
+});

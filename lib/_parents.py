@@ -63,6 +63,12 @@ class CoercionException(TypeError):
     """
 
 
+class _SearchRefused(CoercionException):
+    """A search refused before it answered (too deep, or a parent still
+    being constructed): a fact about this moment, not about the pair, so it
+    propagates and nothing caches it."""
+
+
 # ------------------------------------------------------------------ caches
 
 class _Cache:
@@ -282,6 +288,8 @@ class Map:
             else:
                 try:
                     x = D(x)
+                except _SearchRefused:
+                    raise
                 except (TypeError, ValueError, ArithmeticError):
                     raise TypeError("%s fails to convert into the map's domain %r, but a `pushforward` method is not properly implemented" % (x, D)) from None
         return self._call_(x)
@@ -704,7 +712,7 @@ class CoercionModel:
     # ---- the entry guard
     def _enter(self, R, S):
         if self._depth >= self.max_depth:
-            raise CoercionException("coercion search too deep: %r, %r" % (R, S))
+            raise _SearchRefused("coercion search too deep: %r, %r" % (R, S))
         self._depth += 1
 
     def _leave(self):
@@ -714,7 +722,7 @@ class CoercionModel:
     def _check_frozen(*ps):
         for P in ps:
             if isinstance(P, Parent) and not P._coercion_frozen:
-                raise CoercionException("%r is still being constructed" % (P,))
+                raise _SearchRefused("%r is still being constructed" % (P,))
 
     # ---- discovery
     def coerce_map(self, R, S):
@@ -889,6 +897,9 @@ class CoercionModel:
         if isinstance(P, Parent) and isinstance(Q, Parent):
             try:
                 C = self.pushout(P, Q)
+            except _SearchRefused:
+                # (a transient refusal: no plan is cached from it)
+                raise
             except (CoercionException, NotImplementedError):
                 return None
             # (the pushout must take both: pushout(GF(5), QQ) is GF(5), which
