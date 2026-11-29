@@ -1504,6 +1504,15 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             let coeffs: Vec<Vec<String>> = e.coeffs.iter().map(|c| big(c)).collect();
             Ok(json!({ "m": e.m, "dim": e.dim, "coeffs": coeffs, "primes_used": e.primes_used.len(), "status": e.status, "checks": e.checks }))
         }
+        "modsym_dim" => {
+            // dim M_k(N, chi)^sign from the space's presentation alone: no
+            // Hecke matrix or charpoly (B19-F5)
+            let (n, k) = (level(v)?, weight(v)?);
+            let sign = sign(v)?;
+            let eps = character(n, v)?.minimal();
+            let sp = GeneralSpace::new(n, k, &eps, sign)?;
+            Ok(json!({ "dim": sp.dimension() }))
+        }
         "charpoly_mod" => {
             let (n, k, q) = (level(v)?, weight(v)?, u(v, "q")?);
             let sign = sign(v)?;

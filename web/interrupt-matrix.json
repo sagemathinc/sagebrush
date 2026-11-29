@@ -767,6 +767,13 @@
    "owner": "groups/Galois"
   },
   {
+   "id": "engineCall:modsym_dim",
+   "transport": "engineCall:modsym_dim",
+   "status": "planned",
+   "family": "E9 modular symbols",
+   "owner": "modular symbols"
+  },
+  {
    "id": "engineCall:moments",
    "transport": "engineCall:moments",
    "status": "planned",
