@@ -96,6 +96,11 @@ jobs:
         with:
           node-version: 24
       - run: git diff --check
+      # (a pull request never carries an engine pin: master's CI commits it after the merge, design/wasm-artifacts.md
+      # section 13; the merge commit's first parent is the base)
+      - name: a pull request carries no engine pin (scripts/wasm-pins.mjs --pr-check)
+        if: github.event_name == 'pull_request'
+        run: node scripts/wasm-pins.mjs --pr-check
       - name: public text adds no reviewer handles or local paths
         run: node scripts/test-public-text.mjs && node scripts/public-text.mjs
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -319,6 +324,8 @@ jobs:
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11
@@ -448,6 +455,7 @@ jobs:
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
         with:
+          toolchain: "1.99.1"
           targets: wasm32-unknown-unknown
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
@@ -579,7 +587,12 @@ jobs:
             if printf '%s' "$LABELS" | jq -e "$excused" > /dev/null; then pull=true; fi
           elif [ "$EVENT" = merge_group ]; then
             n=$(printf '%s' "$QUEUE_REF" | sed -n 's#^refs/heads/gh-readonly-queue/[^/]*/pr-\([0-9][0-9]*\)-.*#\1#p')
-            if [ -n "$n" ] && gh api "repos/$GITHUB_REPOSITORY/issues/$n/labels" --jq '[.[].name]' | jq -e "$excused" > /dev/null; then pull=true; fi
+            # (fails rather than reading "no label" when the labels can't be read: a missing gh or a failed call)
+            if [ -n "$n" ]; then
+              command -v gh > /dev/null || { echo "::error::size-gate: gh is missing, so the queue entry's labels can't be read"; exit 1; }
+              labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$n/labels" --jq '[.[].name]') || { echo "::error::size-gate: reading the labels of #$n failed"; exit 1; }
+              if printf '%s' "$labels" | jq -e "$excused" > /dev/null; then pull=true; fi
+            fi
           fi
           echo "track pull: $pull"
           echo "pull=$pull" >> "$GITHUB_OUTPUT"
@@ -1115,7 +1128,9 @@ jobs:
   webkit:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.webkit == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (on GitHub's runners only: its WebKit system packages come from `sudo apt-get`, which the sagebrush-ci runners
+    #  don't allow)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (from the runs: build 14-26 s, install 28-64 s, test 32-58 s; one
     # install stalled on the apt mirror past the old 15-minute job limit,
     # so the install and the test each have their own, and a stall names
@@ -1532,10 +1547,12 @@ jobs:
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
         with:
+          toolchain: "1.99.1"
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine
+          cache-bin: false
           save-if: ${{ github.event_name != 'merge_group' }}
       # (the Smith form's work estimate test writes every row it scores to a report in the
       # target directory, before asserting anything about it; a cached copy from an earlier
@@ -1582,9 +1599,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine
+          cache-bin: false
           save-if: ${{ github.event_name != 'merge_group' }}
           shared-key: nd-neon
       - name: "engine/nd on aarch64: the NEON kernel's oracle, thread determinism and FMA-family bits"
@@ -1655,10 +1675,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
         with:
+          toolchain: "1.99.1"
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine
+          cache-bin: false
           save-if: ${{ github.event_name != 'merge_group' }}
           shared-key: unsafe-sweep
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -1677,8 +1699,9 @@ jobs:
   wasm-modules:
     needs: changes
     if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.wasm_build == 'true'
-    # (not on master's push: then its modules are what wasm-publish publishes, built on GitHub's runners)
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (never on master's push in this repository: then its modules are what wasm-publish publishes and wasm-pins pins,
+    # built on GitHub's runners whatever the runner variables; design/wasm-artifacts.md section 13)
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && 'ubuntu-24.04' || vars.SB_CI_RUNNER != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1686,10 +1709,12 @@ jobs:
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
         with:
+          toolchain: "1.99.1"
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine
+          cache-bin: false
           save-if: ${{ github.event_name != 'merge_group' }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -1698,9 +1723,10 @@ jobs:
         run: |
           node scripts/build-engine.mjs
           node scripts/check-engine-module.mjs wasm/sagebrush-engine.wasm
-          # (a mismatch with wasm/pins.json: labelled on a pull request, whose engine test jobs run it; every other
-          # reader of a pull request fails at install, and any other event fails here)
-          node scripts/wasm-artifact.mjs policy --allow-fresh
+          # (a mismatch with wasm/pins.json: labelled fresh while the pins are pending (they record another source: a
+          # change to the engine, before master's pin commit), and every reader uses this build; an error when they record
+          # this very source, and on a tag: design/wasm-artifacts.md section 13)
+          node scripts/wasm-artifact.mjs policy
           node scripts/wasm-artifact.mjs pack "$RUNNER_TEMP/wasm-modules"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -1709,7 +1735,8 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # Publishes this run's modules to the release bucket (design/wasm-artifacts.md section 5): only for a push to master
+  # Publishes this run's modules to the release bucket (design/wasm-artifacts.md sections 5 and 13: the pinned build,
+  # or master's build of a source whose pin is pending, which wasm-pins then commits): only for a push to master
   # and a dispatch on master, in the wasm-publish environment (deployment branches: master; the bucket credentials).
   # Track refs never reach this job or its bucket-wide credential.  Never cancelled.  Each absent key is written with
   # a conditional write and read back; a present key must match.  Then a cold client checks every pin is served.
@@ -1743,6 +1770,55 @@ jobs:
       - name: every pin of this commit is served (a cold client)
         run: node scripts/wasm-pins.mjs --verify-published
 
+  # Master's pin commit (design/wasm-artifacts.md section 13): a pull request never carries a pin, so after a push to
+  # master whose pins are pending (they record another source), this job commits wasm/pins.json for this run's build,
+  # which wasm-publish has just published and read back.  Only for a push to master in this repository, in the wasm-pins
+  # environment (deployment branches: master), which holds the pins App's key; the App is the one actor master's ruleset
+  # lets push outside the merge queue.  Without the App (vars.SB_PINS_APP_CLIENT_ID unset) the job doesn't run: master's
+  # pins then stay pending, every run builds the modules it reads, and a release refuses the commit.  The commit changes
+  # exactly wasm/pins.json and is a fast-forward of this run's commit, never forced: when master has moved on, nothing is
+  # pushed, and the newer commit's own run pins it.  Its push starts its own CI run, which builds the modules again and
+  # fails unless they equal the pins it now records (scripts/ci-paths.mjs: pin_commit, no test runs again).
+  wasm-pins:
+    needs: [wasm-modules, wasm-publish]
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: wasm-pins
+    concurrency:
+      group: wasm-pins
+      cancel-in-progress: false
+    # (the workflow's read-only token: the only write is the App's, below)
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.SB_PINS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SB_PINS_APP_KEY }}
+          # (the token: this repository's contents and nothing else, whatever more the App could grant)
+          repositories: sagebrush
+          permission-contents: write
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          token: ${{ steps.app.outputs.token }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: wasm-modules-${{ github.sha }}
+          path: ${{ runner.temp }}/wasm-modules
+      - name: commit and push this build's pins (a fast-forward of this commit, exactly wasm/pins.json)
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          id=$(gh api "/users/${SLUG}[bot]" --jq .id)
+          git config user.name "${SLUG}[bot]"
+          git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
+          node scripts/wasm-pin-commit.mjs "$RUNNER_TEMP/wasm-modules"
+
   engine-wasm:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_smoke == 'true') }}
@@ -1754,10 +1830,12 @@ jobs:
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
         with:
+          toolchain: "1.99.1"
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine
+          cache-bin: false
           save-if: ${{ github.event_name != 'merge_group' }}
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
@@ -1772,7 +1850,6 @@ jobs:
         uses: ./.github/actions/wasm-modules
         with:
           artifact: "true"
-          allow-fresh: "true"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
@@ -1797,7 +1874,7 @@ jobs:
           (cd engine && cargo build --release -p sagebrush-growth-probe --target wasm32-unknown-unknown)
           node engine/growth-probe/sweep.mjs engine/target/wasm32-unknown-unknown/release/sagebrush_growth_probe.wasm
           node engine/web/tests/wasm_designated.mjs
-          # (a stale pin: an ERROR on master pushes, dispatches, the schedule and a track's pull into master; a warning on other PRs and on track/*)
+          # (a build that differs from pins recording this very source: an ERROR on every event; from pending pins: reported)
           node scripts/check-fresh-wasm.mjs
           node scripts/third-party-notices.mjs --check
           pnpm run build
@@ -1830,7 +1907,6 @@ jobs:
       - uses: ./.github/actions/wasm-modules
         with:
           artifact: ${{ needs.wasm-modules.result == 'success' }}
-          allow-fresh: "true"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
@@ -1876,7 +1952,6 @@ jobs:
       - uses: ./.github/actions/wasm-modules
         with:
           artifact: ${{ needs.wasm-modules.result == 'success' }}
-          allow-fresh: "true"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
@@ -1915,7 +1990,6 @@ jobs:
       - uses: ./.github/actions/wasm-modules
         with:
           artifact: ${{ needs.wasm-modules.result == 'success' }}
-          allow-fresh: "true"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
@@ -1946,9 +2020,12 @@ jobs:
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine
+          cache-bin: false
           save-if: ${{ github.event_name != 'merge_group' }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -2007,6 +2084,8 @@ jobs:
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
       # (engine/rust-toolchain.toml pins the toolchain (1.99.1, profile minimal) for every cargo command under engine/:
       #  clippy goes onto THAT toolchain, which rustup selects here from the file; the file itself is unchanged.
       #  `rustup toolchain install` with no name installs the file's toolchain first, explicitly, rather than
@@ -2021,6 +2100,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine
+          cache-bin: false
           save-if: ${{ github.event_name != 'merge_group' }}
           shared-key: clippy
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
