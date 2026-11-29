@@ -644,6 +644,21 @@ class HilbertModularForms:
             sage: H.hecke_matrix(H.level()).charpoly().factor()  # sagebrush only
             (x - 389) * (x - 1)^2 * (x + 1)^4
 
+        Cached Hecke matrices are immutable, as for Sage 10.10 modular
+        symbols. At level one, the row sum is 1 + N((2)) = 5::
+
+            sage: from copy import copy
+            sage: H1 = HilbertModularForms(1); A = H1.T(2)  # sagebrush only
+            sage: A.is_immutable(), A.base_ring() is QQ, list(A[0])  # sagebrush only
+            (True, True, [5])
+            sage: A[0, 0] = 0  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+            sage: B = copy(A); B[0, 0] = 0  # sagebrush only
+            sage: B[0, 0], list(H1.T(2)[0]), H1.hecke_operator_on_basis_element(2, 0)  # sagebrush only
+            (0, [5], [5])
+
         Matrices are dense, so their dimension is limited::
 
             sage: HilbertModularForms(1000).hecke_matrix(3)  # sagebrush only
@@ -665,7 +680,9 @@ class HilbertModularForms:
             for i, r in enumerate(rows):
                 for j, c in r:
                     dense[i][j] = c
-            self._hecke[P] = matrix(QQ, dense)
+            T = matrix(QQ, dense)
+            T.set_immutable()
+            self._hecke[P] = T
         return self._hecke[P]
 
     T = hecke_matrix
@@ -1937,6 +1954,20 @@ class QuadraticHilbertModularForms:
             sage: H = HilbertModularForms(F, F.primes_above(13)[0])  # sagebrush only
             sage: H.hecke_matrix(F.primes_above(2)[0]).charpoly().factor()  # sagebrush only
             (x - 3) * (x + 3) * (x^2 - 2)
+
+        The matrix is immutable, and the row sum at level one is 10
+        since 3 is inert over Q(sqrt(2)) in Sage 10.10::
+
+            sage: F = QuadraticField(2); H = HilbertModularForms(F, 1)  # sagebrush only
+            sage: P = F.prime_above(3); A = H.T(P)  # sagebrush only
+            sage: A.is_immutable(), A.base_ring() is QQ, sum(A[0])  # sagebrush only
+            (True, True, 10)
+            sage: A[0, 0] = 0  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ValueError: matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+            sage: sum(H.T(P)[0])  # sagebrush only
+            10
         """
         Pg = self._F.gens(P)
         key = tuple(map(tuple, Pg))
@@ -1951,7 +1982,9 @@ class QuadraticHilbertModularForms:
             for i, r in enumerate(rows):
                 for j, c in r:
                     dense[i][j] = c
-            self._hecke[key] = matrix(QQ, dense)
+            T = matrix(QQ, dense)
+            T.set_immutable()
+            self._hecke[key] = T
         return self._hecke[key]
 
     T = hecke_matrix
