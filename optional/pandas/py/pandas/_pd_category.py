@@ -403,7 +403,8 @@ class CategoricalAccessor(object):
     def codes(self):
         from ._pd_series import Series
         c = self._pd_s._pd_col._pd_codes
-        return Series._pd_new(Column(str(c.dtype), c.copy()), self._pd_s._pd_index.copy(), self._pd_s._pd_name)
+        # (unnamed, as pandas' codes)
+        return Series._pd_new(Column(str(c.dtype), c.copy()), self._pd_s._pd_index.copy(), None)
 
     @property
     def ordered(self):

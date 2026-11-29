@@ -63,6 +63,32 @@ class DatetimeDtype(object):
 DT = DatetimeDtype()
 
 
+def _vector(other):
+    # (a Series, Index, DataFrame or array: a comparison with it is the vector's, reflected, as pandas': NaT == s and
+    # t == s are aligned bool Series, not one bool)
+    from ._pd_series import Series
+    from ._pd_frame import DataFrame
+    from ._pd_index import Index
+    return isinstance(other, (np.ndarray, Series, DataFrame, Index))
+
+
+def _nat_order(sym):
+    # (NaT's ordering, as pandas': False against a time; against an object array each element compared (a time is
+    # False, anything else pandas' TypeError naming its type); against any other array a TypeError)
+    def order(self, other):
+        if isinstance(other, np.ndarray):
+            if other.dtype != object:
+                raise TypeError("'%s' not supported between instances of 'NaTType' and 'numpy.ndarray'" % sym)
+            out = []
+            for x in other.ravel().tolist():
+                if not isinstance(x, (NaTType, Timestamp, datetime)):
+                    raise TypeError("'%s' not supported between instances of 'NaTType' and '%s'" % (sym, type(x).__name__))
+                out.append(False)
+            return np.array(out, dtype=bool).reshape(other.shape)
+        return NotImplemented if _vector(other) else False
+    return order
+
+
 class NaTType(object):
     """pandas' NaT: a missing time."""
 
@@ -74,15 +100,19 @@ class NaTType(object):
     __str__ = __repr__
 
     def __eq__(self, other):
-        return False
+        if isinstance(other, np.ndarray):
+            return np.full(other.shape, False)
+        return NotImplemented if _vector(other) else False
 
     def __ne__(self, other):
-        return True
+        if isinstance(other, np.ndarray):
+            return np.full(other.shape, True)
+        return NotImplemented if _vector(other) else True
 
-    def __lt__(self, other):
-        return False
-
-    __le__ = __gt__ = __ge__ = __lt__
+    __lt__ = _nat_order("<")
+    __le__ = _nat_order("<=")
+    __gt__ = _nat_order(">")
+    __ge__ = _nat_order(">=")
 
     def __hash__(self):
         return hash("NaT")
@@ -173,8 +203,8 @@ class Timestamp(object):
     nanosecond = property(lambda self: 0)
     unit = property(lambda self: "us")
 
-    def dayofweek(self):
-        return self._pd_dt.weekday()
+    # (properties, as pandas': Monday is 0)
+    dayofweek = day_of_week = property(lambda self: self._pd_dt.weekday())
 
     def to_pydatetime(self):
         return self._pd_dt
@@ -202,10 +232,19 @@ class Timestamp(object):
         return None
 
     def __eq__(self, other):
+        if isinstance(other, np.ndarray):
+            # (each element compared, an array of bools, as pandas': t == np.array([1.0, 2.0]) is [False, False])
+            return np.array([self == x for x in other.ravel().tolist()], dtype=bool).reshape(other.shape)
+        if _vector(other):
+            return NotImplemented
         o = self._pd_other(other)
         return o is not None and self._pd_dt == o
 
     def __ne__(self, other):
+        if isinstance(other, np.ndarray):
+            return ~(self == other)
+        if _vector(other):
+            return NotImplemented
         return not self == other
 
     def __lt__(self, other):

@@ -1,0 +1,214 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== s.loc-callable
+
+b    20
+c    30
+dtype: int64
+== s.iloc-callable
+
+a    10
+c    30
+dtype: int64
+== f.loc-callable
+
+    x  y
+b  20  2
+c  30  3
+== f.loc-callable-pair
+
+   y
+b  2
+c  3
+== f.iloc-callable
+
+    x  y
+a  10  1
+c  30  3
+== f.iloc-callable-pair
+
+    x
+b  20
+== s.loc-set-callable
+
+a    10
+b     0
+c     0
+dtype: int64
+== f.iloc-set-callable
+
+    x  y
+a  -1  1
+b  20  2
+c  30  3
+== s.iloc-one-tuple
+np.int64(10)
+== f.iloc-one-tuple
+
+x    10
+Name: 0, dtype: int64
+== s.iloc-two-tuple
+!! IndexingError: Too many indexers
+== f.iloc-three-tuple
+!! IndexingError: Too many indexers
+== groupby-named-key-name
+
+   k
+0  5
+1  4
+== groupby-selected-key
+
+   k  v
+0  2  5
+1  2  4
+== groupby-named-two
+
+   k  w
+0  5  3
+1  4  4
+== groupby-dict
+
+   k  v
+0  1  5
+1  2  4
+== groupby-sum
+
+   k  v
+0  1  5
+1  2  4
+== dayofweek
+(False, 4, 3)
+== concat-empty-int.dtypes
+
+a    float64
+b    float64
+dtype: object
+== concat-empty-bool.dtypes
+
+a    object
+b    object
+dtype: object
+== concat-both-empty.dtypes
+
+a    float64
+b    float64
+dtype: object
+== concat-empty-float.dtypes
+
+a    float64
+b    float64
+dtype: object
+== empty-agg-float64.dtype
+dtype('float64')
+== empty-agg-float32.dtype
+dtype('float32')
+== empty-agg-int64.dtype
+dtype('int64')
+== empty-agg-bool.dtype
+dtype('bool')
+== NaT==s
+
+row1    False
+row2    False
+dtype: bool
+== t==s
+
+row1     True
+row2    False
+dtype: bool
+== NaT!=s
+
+row1    True
+row2    True
+dtype: bool
+== t!=s
+
+row1    False
+row2     True
+dtype: bool
+== NaT<s
+
+row1    False
+row2    False
+dtype: bool
+== t<s
+
+row1    False
+row2    False
+dtype: bool
+== t==t
+True
+== codes.name
+None
+== object-sum-x-None
+!! TypeError: can only concatenate str (not "int") to str
+== object-sum-None-x
+!! TypeError: unsupported operand type(s) for +: 'int' and 'str'
+== object-sum-1-None
+1
+== object-sum-None-None
+0
+== object-sum-x-y
+'xy'
+== object-sum-skipna-false
+nan
+== groupby-key-column-sum
+
+   k
+0  2
+1  2
+== groupby-other-column-sum
+
+   k  v
+0  1  5
+1  2  4
+== groupby-key-column-max
+
+   k
+0  1
+1  2
+== NaT==array
+array([False, False])
+== NaT!=array
+array([ True,  True])
+== NaT<array
+!! TypeError: '<' not supported between instances of 'NaTType' and 'numpy.ndarray'
+== t==array
+array([False, False])
+== t!=array
+array([ True,  True])
+== NaT==2d-array
+array([[False, False],
+       [False, False]])
+== NaT<NaT-objects
+array([[False, False]])
+== NaT>=NaT-objects
+array([[False, False]])
+== NaT<times
+array([False, False])
+== NaT>=times
+array([False, False])
+== NaT<mixed-objects
+!! TypeError: '<' not supported between instances of 'NaTType' and 'int'
+== NaT>=mixed-objects
+!! TypeError: '>=' not supported between instances of 'NaTType' and 'int'
+== NaT<floats
+!! TypeError: '<' not supported between instances of 'NaTType' and 'numpy.ndarray'
+== NaT>=floats
+!! TypeError: '>=' not supported between instances of 'NaTType' and 'numpy.ndarray'

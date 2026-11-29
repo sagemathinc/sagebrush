@@ -73,6 +73,16 @@ def _is_int(k):
     return isinstance(k, (int, np.integer)) and not isinstance(k, (bool, np.bool_))
 
 
+def apply_callable(key, obj):
+    """pandas' apply_if_callable for an indexer: a callable key, and each callable item of a tuple key, called
+    with the object (s.loc[lambda v: v > 10] selects by the mask it returns)"""
+    if callable(key):
+        return key(obj)
+    if isinstance(key, tuple):
+        return tuple(k(obj) if callable(k) else k for k in key)
+    return key
+
+
 def iloc_positions(key, n, axis=0):
     """Positions for .iloc[key] on an axis of length n (axis 1: a frame's
     columns, whose out-of-bounds message is numpy's)."""

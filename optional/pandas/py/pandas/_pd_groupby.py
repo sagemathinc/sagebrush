@@ -440,8 +440,12 @@ class SeriesGroupBy(_GroupBy):
         g = self._pd_groups
         s = self._pd_obj
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.name, s.name if name is None else name]),
-                                     default_index(len(g.keys)))
+            label = s.name if name is None else name
+            # (the key is inserted unless the result already has its name, as pandas': g['k'].sum() is one k column of
+            # the sums)
+            if label == g.name:
+                return DataFrame._pd_new([col], Index([label]), default_index(len(g.keys)))
+            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.name, label]), default_index(len(g.keys)))
         return Series._pd_new(col, g.index(), s.name if name is None else name)
 
     def _pd_reduce(self, op, min_count=0):
@@ -453,7 +457,8 @@ class SeriesGroupBy(_GroupBy):
         out = []
         for p in self._pd_groups.positions:
             out.append(func(Series._pd_new(s._pd_col.take(p), s._pd_index._pd_take(p), s.name)))
-        return column_from(out)
+        # (no groups: the source's dtype, as pandas': an empty float64 Series's agg(func) is float64, not object)
+        return column_from(out) if out else s._pd_col.take([])
 
     def size(self):
         return self._pd_reduce("size")
@@ -574,6 +579,10 @@ class DataFrameGroupBy(_GroupBy):
         f = self._pd_obj
         labels = f.columns._pd_take(js)
         if not self._pd_as_index:
+            # (the key is inserted unless a result column already has its name, as pandas': g[['k', 'v']].sum()
+            # has the summed k)
+            if g.name in labels.tolist():
+                return DataFrame._pd_new(cols, labels, default_index(len(g.keys)))
             return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.name] + labels.tolist()),
                                      default_index(len(g.keys)))
         return DataFrame._pd_new(cols, labels, g.index())
@@ -697,6 +706,9 @@ class DataFrameGroupBy(_GroupBy):
         from ._pd_frame import DataFrame
         g = self._pd_groups
         if not self._pd_as_index:
+            # (the key is inserted unless a named result already has its name, as pandas': agg(k=('v', 'sum')))
+            if g.name in names:
+                return DataFrame._pd_new(cols, Index(names), default_index(len(g.keys)))
             return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.name] + names), default_index(len(g.keys)))
         return DataFrame._pd_new(cols, Index(names), g.index())
 

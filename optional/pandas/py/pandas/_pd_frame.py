@@ -1284,7 +1284,10 @@ def _is_all(k):
     return isinstance(k, slice) and k.start is None and k.stop is None and k.step is None
 
 
-def _split(key):
+def _split(key, positional=False):
+    # (for .iloc a one-item tuple is the rows' key, all columns, as pandas': f.iloc[(0,)] is f.iloc[0])
+    if positional and isinstance(key, tuple) and len(key) == 1:
+        return key[0], slice(None)
     if isinstance(key, tuple):
         if len(key) != 2:
             from .errors import IndexingError
@@ -1301,7 +1304,7 @@ class _FrameILoc(object):
 
     def __getitem__(self, key):
         f = self._pd_obj
-        rk, ck = _split(key)
+        rk, ck = _split(X.apply_callable(key, f), True)
         rows, rs = X.iloc_positions(rk, len(f))
         # (a column out of bounds says numpy's message only after a scalar row, as pandas: df.iloc[0, 5];
         # after a slice or a list it is pandas' own: df.iloc[:, 5])
@@ -1310,7 +1313,7 @@ class _FrameILoc(object):
 
     def __setitem__(self, key, value):
         f = self._pd_obj
-        rk, ck = _split(key)
+        rk, ck = _split(X.apply_callable(key, f), True)
         rows, rs = X.iloc_positions(rk, len(f))
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1)
         f._pd_set(rows, cols, value)
@@ -1324,14 +1327,14 @@ class _FrameLoc(object):
 
     def __getitem__(self, key):
         f = self._pd_obj
-        rk, ck = _split(key)
+        rk, ck = _split(X.apply_callable(key, f))
         rows, rs = X.loc_positions(f._pd_index, rk)
         cols, cs = X.loc_positions(f._pd_columns, ck)
         return f._pd_select(rows, rs, cols, cs)
 
     def __setitem__(self, key, value):
         f = self._pd_obj
-        rk, ck = _split(key)
+        rk, ck = _split(X.apply_callable(key, f))
         # (a new column label with all rows: added, as df[label] = value)
         if X.is_scalar_key(ck) and ck not in f._pd_columns:
             if _is_all(rk):

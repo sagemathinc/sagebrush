@@ -116,7 +116,11 @@ def reduce_column(col, op, skipna):
     vals = col._pd_values
     if d is STR and op == "mean":
         raise TypeError("Cannot perform reduction 'mean' with string dtype")
-    if skipna:
+    if skipna and d is not STR and op == "sum":
+        # (an object sum fills a missing value with 0, as pandas' nansum: [1, None] sums to 1, and ['x', None] is
+        # Python's TypeError for 'x' + 0)
+        vals = [0 if is_missing(x) else x for x in vals]
+    elif skipna:
         vals = [x for x in vals if not is_missing(x)]
     elif any(is_missing(x) for x in vals):
         return float("nan")
