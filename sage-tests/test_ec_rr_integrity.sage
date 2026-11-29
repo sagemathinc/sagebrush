@@ -1,0 +1,100 @@
+# Elliptic curves over RR against Sage: scalar multiplication's addition
+# chain, the period of the model itself (scaled models, cancelling AGM
+# inputs, precision), lift_x past the doubles, the invariants' rounding,
+# singular reductions, coefficient inference, the plot's range at a root,
+# and the identity, coordinates, multipliers and parents of the points.
+
+def show(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+
+# n*P: P + 2P + 4P + ..., with 3P = 2P + P
+E = EllipticCurve([0, 1, 0, -1, 0]).base_extend(RR)
+P = E.lift_x(RR("1.000000000000001"))
+print(7*P, [n*P for n in [2, 3, 4, 5, 6, 8, 9]])
+E2 = EllipticCurve([-1, 0]).base_extend(RR)
+E3 = EllipticCurve([1, -1, 1, -3, 2]).base_extend(RR)
+for Q in [E2.lift_x(RR(1.1)), E.lift_x(RR(2.3)), E3.lift_x(RR(1.7)), E3.lift_x(RR(5.3)), E2.lift_x(RR(7.9))]:
+    print([tuple(c.exact_rational() for c in (n*Q)) for n in [3, 5, 7, 11, 13, 64, 100, 255, 1000]])
+    print((-7)*Q == (-Q)*7, [tuple(c.exact_rational() for c in (n*Q)) for n in [-3, -7, -100]], 0*Q, Q*7 == 7*Q, QQ(4)*Q == 4*Q, Mod(3, 7)*Q == 3*Q, GF(7)(3)*Q == 3*Q, True*Q == Q)
+for m in [1/2, RR(2), 2.0, CC(2)]:
+    show(lambda: m*P)
+    show(lambda: P*m)
+show(lambda: float(2)*P)
+for f in [lambda: P*float(2), lambda: RDF(2)*P, lambda: P*RDF(2), lambda: P*'a', lambda: P*[1]]:
+    show(f)
+
+# the period of the model: a scaled model has a scaled period
+A = 2**199 + 422
+for a in [[-16, 0], [-1, 0], [0, -2*A, 0, A*A + 1, 0], [1, 2, 3, 4, 5], [0, 0, 1, -1, 0], [0, 1], [0, 0, 0, -4, 0], [0, 0, 0, 16, 64], [1, 0, 0, 0, 2**64]]:
+    print(EllipticCurve(a).period_lattice().omega())
+L = EllipticCurve([-1, 0]).period_lattice()
+for p in [100, 10, 2, 53, 200]:
+    w = L.omega(p)
+    print(w, w.parent())
+show(lambda: L.omega(0))
+print(L.omega(prec=100), EllipticCurve('11a1').period_lattice().omega(), EllipticCurve('37a1').period_lattice().omega(120))
+print(E2.period_lattice().omega(), E2.period_lattice(), EllipticCurve(RR, [RR(1/3), 1]).period_lattice().omega(), EllipticCurve(RR, [RR(2)**-30, 1]).period_lattice().omega())
+
+# lift_x in RR, past the doubles
+R = EllipticCurve([-1, 0]).base_extend(RR)
+print(R.lift_x(RR(2)**341), R.lift_x(-RR(2)**(-1077), all=True), R.lift_x(RR(2)**600, all=True))
+print(R.lift_x(RR("NaN"), all=True), R.lift_x(RR("NaN")), R.lift_x(RR("inf"), all=True), R.lift_x(RR("-inf"), all=True))
+print(R.lift_x(1/2, all=True), R.lift_x(2.5), R.lift_x(-1, all=True))
+show(lambda: R.lift_x(GF(5)(1), all=True))
+show(lambda: R.lift_x(Mod(1, 5)))
+show(lambda: R.lift_x('2'))
+
+# the invariants, rounded as Sage rounds them; singular reductions
+T = lambda u: [0, -3*u, 0, 3*u**2, 1 - u**3]
+for u in [607, 5, 1000, 12345]:
+    try:
+        F = EllipticCurve(T(u)).base_extend(RR)
+        print(F.discriminant(), F.j_invariant(), F.b_invariants(), F.c_invariants())
+    except ArithmeticError as e:
+        print("singular", e)
+# (a fixed generator: the same coefficients in both systems)
+seed = [12345]
+def rnd(k):
+    seed[0] = (seed[0] * 6364136223846793005 + 1442695040888963407) % 2**64
+    return seed[0] % (2 * 10**k + 1) - 10**k
+for k in [3, 6, 9, 12]:
+    for _ in range(10):
+        a = [rnd(k) for _ in range(5)]
+        try:
+            F = EllipticCurve(RR, a)
+        except ArithmeticError as e:
+            print("singular", e)
+            continue
+        print(F.discriminant().exact_rational(), F.j_invariant().exact_rational(), [b.exact_rational() for b in F.b_invariants()], [c.exact_rational() for c in F.c_invariants()])
+show(lambda: EllipticCurve(T(311)).base_extend(RR))
+show(lambda: EllipticCurve(RR, [0, 0]))
+show(lambda: EllipticCurve([RR(0), 0]))
+
+# coefficients in RR give a curve over RR
+print(EllipticCurve([RR(-1), 0]), EllipticCurve(RR, [-1, 0]), EllipticCurve([-1.0, 0]))
+print(EllipticCurve([RR(1/2), 0, 1, RR(3), 1/3]), EllipticCurve(RR, [1/3, 0]))
+print(EllipticCurve([RR(-1), 0]) == EllipticCurve(RR, [-1, 0]), EllipticCurve([RR(-1), 0]).lift_x(2))
+show(lambda: EllipticCurve([float(-1), 0]))
+
+# the plot's range ends at a root: no sliver of the other component
+G = EllipticCurve([0, -3, 0, 2, 0]).plot(0, 2, randomize=False, plot_points=3, adaptive_recursion=0)
+print(len(G), [len(p.xdata) for p in G])
+G = EllipticCurve([0, -3, 0, 2, 0]).base_extend(RR).plot(0, 2, randomize=False, plot_points=3, adaptive_recursion=0)
+print(len(G), [len(p.xdata) for p in G])
+print([len(p.xdata) for p in EllipticCurve([-1, 0]).plot(-1, 1, randomize=False, plot_points=5, adaptive_recursion=0)])
+show(lambda: EllipticCurve([-1, 0]).plot(-2, -1, randomize=False, plot_points=6, adaptive_recursion=0))
+print(EllipticCurve([-1, 0]).plot(-1, -0.5, randomize=False, plot_points=6, adaptive_recursion=0))
+
+# the identity, coordinates and parents
+P = R(1, 0)
+print(0 + P, P + 0, ZZ(0) + P, sum([P, P]), P - 0, P == 0, R(0) == 0)
+show(lambda: 1 + P)
+show(lambda: P + 1)
+for c in [[0, 0, 0], [0, RR("NaN"), 0], [0, 2, 0], [RR("NaN"), 0, 1], [1, 0, 2], [2, 0, 2], [1, 0, 0], [1, 2, 0]]:
+    show(lambda: R(c))
+Q = EllipticCurve([-1, 0])
+print(Q.base_ring(), R.base_extend(RR) is R, R.change_ring(RR) is R, R.change_ring(QQ), R.base_ring())
+print(EllipticCurve([0, 2**1024]).base_extend(RR))

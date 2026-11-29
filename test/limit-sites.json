@@ -7212,6 +7212,11 @@
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
  },
+ "lib/_sage_ec.py :: real_period_rounded :: top = 1 << 24 # (the engine's ball precision, PREC_MAX) #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the engine's ball precision ceiling (its PREC_MAX, registered there): the period's doubling stops where the engine's precision does"
+ },
  "lib/_sage_ec.py :: saturated_generators :: def saturated_generators(a, pts, bad, aps, torsion=(), max_prime=None, odd_only=False): #0": {
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",
@@ -7412,10 +7417,35 @@
   "owner": "curves over QQ (@sagebrush-sage2)",
   "reason": "E.plot()'s x range (xmin/xmax, Sage's ranges), now in lib/_sage_ec_plot.py: matched words, no limit"
  },
+ "lib/_sage_ec_rr.py :: EllipticCurvePoint_real_field.__mul__ :: TypeError: unsupported operand type(s) for &: 'sage.rings.rational.Rational' and 'int' #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's own TypeError for this operand (its message)"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurvePoint_real_field.__rmul__ :: raise TypeError(\"unsupported operand type(s) for *: 'float' and 'EllipticCurvePoint_field'\") #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's own TypeError for this operand (its message)"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurvePoint_real_field._integer_sum :: raise TypeError(\"unsupported operand parent(s) for +: %s and %s\" % (names if left else names[::-1])) #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's own TypeError for this operand (its message)"
+ },
  "lib/_sage_ec_rr.py :: EllipticCurve_real_field.base_extend :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (R,)) #0": {
   "class": "coverage",
   "owner": "curves over QQ (@sagebrush-sage2)",
   "reason": "base_extend of a curve over RR to a ring other than RR: not available yet (Sage has them)"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurve_real_field.base_extend :: raise NotImplementedError(\"elliptic curves over QQ with non-integral coefficients are not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "a curve over RR with non-integral coefficients to QQ: Sagebrush's curves over QQ are integral models (Sage has them)"
+ },
+ "lib/_sage_ec_rr.py :: _multiplier :: raise TypeError(\"unsupported operand type(s) for &: '%s' and 'int'\" % name) #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's own TypeError for this operand (its message)"
  },
  "lib/_sage_expr.py ::  :: _SUM_SHIFT_LIMIT = 2000 # work limit of the shifted closed forms #0": {
   "class": "coverage",
@@ -8603,6 +8633,11 @@
   "class": "coverage",
   "owner": "symbolic linear algebra (@sagebrush-matlab)",
   "reason": "the doctest's expected output for _eigen's unsupported case (the review's N10 pin), not a cap"
+ },
+ "lib/_sage_modular.py :: EllipticCurve :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (P,)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "coefficients in RDF, CC or RealField(p) for p other than 53: curves over those fields are not available yet (Sage has them)"
  },
  "lib/_sage_modular.py :: EllipticCurvePoint._same_curve :: raise TypeError(\"unsupported operand parent(s) for %s: 'Abelian group of points on %r' and 'Abelian group of points on %r'\" % (op, self._E, other._E)) #0": {
   "class": "none",

@@ -1124,6 +1124,32 @@ def real_period_ball(a, prec=128):
     return _dyadic(int(h["lo"][0]), int(h["lo"][1])), _dyadic(int(h["hi"][0]), int(h["hi"][1]))
 
 
+def real_period_rounded(a, prec, scale=1):
+    """scale * Omega_E of the integral model a, rounded to RealField(prec):
+    the ball is recomputed at twice the precision until both its ends round
+    to the same element.  The AGM's inputs can cancel by about the
+    coefficients' size in bits (y^2 = x((x - A)^2 + 1) loses 2 log2 A), and
+    the doubling goes on to the engine's ball precision, 2^24 bits; past it
+    the period is refused, never a rounded guess."""
+    from sage_all import QQ, RealField
+    F = RealField(prec)
+    top = 1 << 24  # (the engine's ball precision, PREC_MAX)
+    wp = prec + 32
+    while True:
+        try:
+            lo, hi = real_period_ball(a, wp)
+            lo, hi = F(QQ(lo * scale)), F(QQ(hi * scale))
+            if lo == hi:
+                return lo
+            why = "the enclosure does not decide the rounding"
+        except ValueError as e:
+            # (the engine refuses a ball that the cancellation emptied)
+            why = str(e)
+        if wp >= top:
+            raise ArithmeticError("the real period of %s is not decided at %d bits (%s)" % (list(a), wp, why))
+        wp = min(2 * wp, top)
+
+
 def l_value_ball(ld):
     """(w, lo, hi): the root number and exact Fractions enclosing L(E,1)
     (w = 1) or L'(E,1) (w = -1), from the engine's balls
