@@ -57,6 +57,20 @@ print(json.dumps(out))
   assert.equal(cases.length, 48);
 });
 
+test("scipy.stats.binom.ppf at an exact cdf value is the least k with cdf(k) >= q, by exact arithmetic (SciPy 1.18 is wrong in 38 of these)", () => {
+  // (p = 1/2: each cdf(k) for n <= 40 is a sum of binomial coefficients over 2^n, exact as a double, and its
+  // quantile is k; with the medians of odd n to 201, where cdf((n - 1) / 2) = 1/2 exactly)
+  const got = py(`
+import math
+import scipy.stats as st
+cases = [(sum(math.comb(n, j) for j in range(k + 1)) / 2 ** n, n, k) for n in range(2, 41) for k in range(n)]
+cases += [(0.5, n, (n - 1) // 2) for n in range(3, 202, 2)]
+bad = [(q, n, k, float(st.binom.ppf(q, n, 0.5))) for q, n, k in cases if float(st.binom.ppf(q, n, 0.5)) != k]
+print(len(cases), bad)
+`);
+  assert.equal(got, "919 []\n");
+});
+
 test("scipy.stats: what Sagebrush doesn't compute raises NotImplementedError, never a guess", () => {
   const out = py(`
 import scipy.stats as st

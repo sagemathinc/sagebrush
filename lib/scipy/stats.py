@@ -829,13 +829,42 @@ class rv_discrete(_Dist):
         return _scalar_or(np.asarray(np.asarray(z) + np.asarray(loc), dtype=np.int64).reshape(shape))
 
 
+_BINOM_EXACT_N = 2000
+
+
+def _binom_cdf_cmp(k, n, p, q, upper=False):
+    """The sign of (exact cdf(k) - q), or of (exact sf(k) - q) (upper), for the binomial of n trials of
+    probability p, p and q the doubles they are (exact binary fractions). cdf(k) * d^n is the sum over j <= k of
+    C(n, j) a^j (d - a)^(n - j), p = a / d, summed by Horner's rule from j = k down."""
+    if k < 0:
+        v = 1 if upper else 0
+        return (v > q) - (v < q)
+    a, d = float(p).as_integer_ratio()
+    qn, qd = float(q).as_integer_ratio()
+    c = d - a
+    k = min(k, n)
+    comb = _math.comb(n, k)
+    acc, cpow = 0, 1
+    for j in range(k, -1, -1):
+        acc = acc * a + comb * cpow
+        cpow *= c
+        if j:
+            comb = comb * j // (n - j + 1)
+    dn = d ** n
+    s = acc * c ** (n - k)
+    s = (dn - s if upper else s) * qd
+    t = qn * dn
+    return (s > t) - (s < t)
+
+
 class binom_gen(rv_discrete):
     """the binomial distribution: its pmf through log C(n, k) =
     -log(n + 1) - betaln(n - k + 1, k + 1), its cdf and sf by the incomplete
     beta function, P(X <= k) = I_(1-p)(n - k, k + 1) and P(X > k) =
     I_p(k + 1, n - k), each computed directly (betaincc and betainc of p);
     the quantile by a search from the normal approximation, the least k with
-    cdf(k) >= q"""
+    cdf(k) >= q, the exact cdf deciding where the computed one is within its
+    error of q (n <= 2000)"""
     name = "binom"
     shapes = ("n", "p")
 
@@ -869,8 +898,15 @@ class binom_gen(rv_discrete):
             z = float(_sc.ndtri(1 - qi if upper else qi))
             start = mu + z * sd if sd > 0 and _math.isfinite(z) else mu
             k = min(max(_math.floor(start), 0.0), ni)
-            hit = (lambda k: float(self._sf(np.asarray(k), np.asarray(ni), np.asarray(pi_))) <= qi) if upper else \
-                (lambda k: float(self._cdf(np.asarray(k), np.asarray(ni), np.asarray(pi_))) >= qi)
+            def hit(k):
+                c = float((self._sf if upper else self._cdf)(np.asarray(k), np.asarray(ni), np.asarray(pi_)))
+                # (within the incomplete beta's error of q, the exact cdf decides: P(X <= 1) for n = 3, p = 1/2 is
+                # exactly 1/2, which a cdf rounded below 1/2 would step past)
+                if abs(c - qi) <= 1e-9 * qi and ni == int(ni) and ni <= _BINOM_EXACT_N:
+                    d = _binom_cdf_cmp(int(k), int(ni), pi_, qi, upper)
+                    return d <= 0 if upper else d >= 0
+                return c <= qi if upper else c >= qi
+
             if hit(k):
                 while k > 0 and hit(k - 1):
                     k -= 1
