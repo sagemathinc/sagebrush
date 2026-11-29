@@ -127,6 +127,14 @@ class Session:
                     # (x$name: only x is evaluated; the name is the field's, never a variable)
                     _, e, f = k
                     val = self._apply(f, e, [(None, val)])
+                elif kind == "repl":
+                    _, e, st = k
+                    step, st = self._replace(e, st, val, konts)
+                    if step is not None:
+                        expr, mode = step, "eval"
+                        continue
+                    val = st["value"]
+                    self.visible = False
                 elif kind == "assign":
                     _, e, name, superassign = k
                     self.globals[name] = val
@@ -165,6 +173,81 @@ class Session:
     def _arg(self, e, i):
         return e.args[i][1]
 
+    # ---------------------------------------------------------------- replacement
+
+    def _replace(self, e, st, val, konts):
+        """One step of `f(x, ...) <- value` (R's *tmp* rewrite, design §8.3): st is None when the value has just
+        been evaluated.  Then the getters run outward from x (every level but the outermost), and the "f<-"
+        builtins from the outermost level back to x; each step evaluates its own arguments afresh just before it
+        runs, as R does (R 4.5.3: x[a][b][c] <- v evaluates v, a, b, c, b, a).  The variable is assigned only at
+        the end, so a failure leaves it as it was.  Returns (the next expression or None, st)."""
+        if st is None:
+            levels, t = [], e.args[0][1]
+            while isinstance(t, Lang):
+                if not isinstance(t.fn, Sym) or not t.args:
+                    raise NotSupported("this replacement target")
+                levels.append(t)
+                t = t.args[0][1]
+            if isinstance(t, Sym):
+                var = t.name
+            elif isinstance(t, RVector) and t.type == "character" and len(t.data) == 1:
+                var = t.data[0]
+            else:
+                raise RError("invalid (do_set) left-hand side to assignment", e)
+            setters = []
+            for lv in levels:
+                f = self.builtins.get(lv.fn.name + "<-")
+                if f is None:
+                    # (R's message, with the note for a replacement function R has and Rill doesn't yet)
+                    raise RError('could not find function "%s<-"' % lv.fn.name + _later(lv.fn.name + "<-"), e)
+                setters.append(f)
+            n = len(levels)
+            # levels[0] is the outermost call, levels[-1] the one on x itself; objs[k] is what level k works on
+            objs = [None] * n
+            objs[-1] = self.lookup(var)
+            steps = [("get", k) for k in range(n - 1, 0, -1)] + [("set", k) for k in range(n)]
+            st = {"value": val, "new": val, "levels": levels, "setters": setters, "var": var, "objs": objs,
+                  "steps": steps, "cur": None, "pending": [], "args": [], "at": None}
+        else:
+            k, j = st["at"]
+            st["args"].append((st["levels"][k].args[j][0], val))
+        while True:
+            nxt = self._repl_next(st)
+            if nxt is not None:
+                konts.append(("repl", e, st))
+                return nxt, st
+            if st["cur"] is not None:
+                what, k = st["cur"]
+                lv, objs = st["levels"][k], st["objs"]
+                if what == "get":
+                    objs[k - 1] = self._apply(self.function(lv.fn.name, e), e, [(None, objs[k])] + st["args"])
+                else:
+                    st["new"] = self._apply(st["setters"][k], e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
+                st["cur"] = None
+            if not st["steps"]:
+                self.globals[st["var"]] = st["new"]
+                return None, st
+            st["cur"] = st["steps"].pop(0)
+            k = st["cur"][1]
+            st["pending"] = list(range(1, len(st["levels"][k].args)))
+            st["args"] = []
+
+    def _repl_next(self, st):
+        """The current step's next argument to evaluate (an empty one, as in x[] <- v, is taken as it is)."""
+        if st["cur"] is None:
+            return None
+        k = st["cur"][1]
+        while st["pending"]:
+            j = st["pending"].pop(0)
+            a = st["levels"][k].args[j][1]
+            if a is MISSING:
+                st["args"].append((st["levels"][k].args[j][0], MISSING))
+                continue
+            st["at"] = (k, j)
+            return a
+        st["at"] = None
+        return None
+
     def _enter(self, e, konts):
         """Start evaluating call e: (mode, expr, val) for the loop."""
         self.depth += 1
@@ -190,7 +273,11 @@ class Session:
             elif isinstance(target, RVector) and target.type == "character" and len(target.data) == 1:
                 tname = target.data[0]
             elif isinstance(target, Lang):
-                raise NotSupported("replacement assignment such as x[i] <- v")
+                if name == "<<-":
+                    raise NotSupported("replacement with <<-")
+                # (the value first, then each level's arguments, then the replacement: _replace)
+                konts.append(("repl", e, None))
+                return "eval", args[1][1], None
             else:
                 raise RError("invalid (do_set) left-hand side to assignment", e)
             konts.append(("assign", e, tname, name == "<<-"))
