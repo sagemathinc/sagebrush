@@ -124,6 +124,13 @@ try {
   const ev = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }); if (!r.result || r.result.exceptionDetails) throw new Error(JSON.stringify(r.result?.exceptionDetails ?? r.error ?? r).slice(0, 400)); return r.result.result?.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
   const go = async (q) => { await ev("window.__old = 1").catch(() => {}); await send("Page.navigate", { url: origin + "/" + q }); await sleep(300); return until("!window.__old && !!window.sagebrush?.workspace", 60000); };
+  // remembered() can asynchronously prepend another primary button (Use remembered access). Wait for the intended
+  // action, not the first primary button, which can silently restore an old grant instead of asking for a new one.
+  const connectButton = `[...document.querySelectorAll(".sbag-box button.primary")].find(b => b.textContent === "Connect" && b.closest(".sbag-box").querySelector("h2")?.textContent === "Connect an agent")`;
+  const clickConnect = async () => {
+    if (!(await until(`(${connectButton})?.disabled === false`))) throw new Error("the Connect action is not ready");
+    await ev(`((${connectButton}).click(), true)`);
+  };
   for (const m of ["Page.enable", "Runtime.enable", "Network.enable", "Log.enable"]) await send(m);
   // (the agent's notebook's writes it may not make are refused at once here, as where a run can't wait for the person's
   // answer: the page's loopback switch (web/index.html ASK_WAIT); a run that waits on its prompt is test-run-bar's)
@@ -170,7 +177,7 @@ try {
   ok(await go(`?pair=${first.code}&port=${first.port}`), "the ?pair= link opens the page");
   ok(await ev(`!/pair=/.test(location.search)`), "the code is taken out of the address bar");
   ok(await until(`!!document.querySelector(".sbag-box button.primary")`), "the Connect dialog shows, its code filled in", console_.slice(-5));
-  await ev(`(document.querySelector(".sbag-box button.primary").click(), true)`);
+  await clickConnect();
   ok(await until(`[...document.querySelectorAll(".sbag-box h2")].some((h) => h.textContent === "Allow this agent?")`), "paired: the grant dialog asks the person (the site's CSP admits the loopback socket)", { err: await ev(`document.querySelector(".sbag-box .err")?.textContent ?? ""`).catch(() => "") });
   const folder = path.slice(0, path.lastIndexOf("/")) || "/";
   await ev(`(() => {
@@ -450,7 +457,7 @@ try {
   {
     const cr = await drive({ op: "code" });
     ok(await go(`?pair=${cr.code}&port=${cr.port}`) && await until(`!!document.querySelector(".sbag-box button.primary")`), "(a ?pair= link: Connect)");
-    await ev(`(document.querySelector(".sbag-box button.primary").click(), true)`);
+    await clickConnect();
     ok(await until(`[...document.querySelectorAll(".sbag-box h2")].some((h) => h.textContent === "Allow this agent?")`), "(paired: Allow this agent?)");
     await ev(`([...document.querySelectorAll(".sbag-box button.primary")].pop().click(), true)`);
     ok(await until(`!!document.querySelector(".sbag-bar")`), "(allowed, with the dialog's defaults: not remembered)");
@@ -485,7 +492,7 @@ try {
   // a remembered grant: the next load of the notebook page fetches the chunk by itself and reconnects
   const c1 = await drive({ op: "code" });
   ok(await go(`?pair=${c1.code}&port=${c1.port}`) && await until(`!!document.querySelector(".sbag-box button.primary")`), "another ?pair= link: Connect");
-  await ev(`(document.querySelector(".sbag-box button.primary").click(), true)`);
+  await clickConnect();
   ok(await until(`[...document.querySelectorAll(".sbag-box h2")].some((h) => h.textContent === "Allow this agent?")`), "the grant dialog asks");
   await ev(`(() => {
     const b = document.querySelector(".sbag-box");
@@ -568,7 +575,7 @@ try {
   ok(await until(`!!document.querySelector(".sbag-box")`) && requests.slice(beforeC).some(chunk), "it fetches the page's chunk and opens Connect");
   const c3 = await drive({ op: "code" });
   ok(await go(`?code=${encodeURIComponent(pyFid)}&pair=${c3.code}&port=${c3.port}`) && await until(`[...document.querySelectorAll(".sbag-box input")].some((i) => i.value === ${JSON.stringify(c3.code)})`), "a ?pair= link on the code page: Connect, its code filled in");
-  await ev(`(document.querySelector(".sbag-box button.primary").click(), true)`);
+  await clickConnect();
   ok(await until(`[...document.querySelectorAll(".sbag-box h2")].some((h) => h.textContent === "Allow this agent?")`), "the grant dialog asks");
   await ev(`(() => {
     const b = document.querySelector(".sbag-box");
@@ -634,7 +641,7 @@ try {
     const since = () => requests.slice(before);
     ok(since().some((u) => /sagebrush-latex-agent\.js/.test(u)) && !since().some(chunk), "only the LaTeX editor's agent chunk is fetched, not the notebook page's", since().filter((u) => /agent/.test(u)));
     ok(await ev(`document.querySelector("#agentbtn")?.hidden !== false`), "the notebook page's Agent isn't offered over the LaTeX editor");
-    await ev(`(document.querySelector(".sbag-box button.primary").click(), true)`);
+    await clickConnect();
     ok(await until(`[...document.querySelectorAll(".sbag-box h2")].some((h) => h.textContent === "Allow this agent?")`), "paired from the LaTeX editor: the grant dialog asks");
     // (Everything, read and write, for 1 hour, remembered)
     await ev(`(() => {
@@ -685,7 +692,7 @@ try {
     await sleep(300);
     ok(await until(`!window.__old && location.pathname === "/" && [...document.querySelectorAll(".sbag-box input")].some((i) => i.value === ${JSON.stringify(links[0][1])})`, 60000), "the link opens Connect on the notebook page, its code filled in, no port to type", await ev(`document.querySelector(".sbag-box")?.textContent ?? location.href`).catch(() => ""));
     ok(await ev(`document.querySelectorAll(".sbag-box input").length`) === 1, "one field in Connect");
-    await ev(`(document.querySelector(".sbag-box button.primary").click(), true)`);
+    await clickConnect();
     ok(await until(`[...document.querySelectorAll(".sbag-box h2")].some((h) => h.textContent === "Allow this agent?")`), "paired: the grant dialog asks", await ev(`document.querySelector(".sbag-box .err")?.textContent ?? ""`).catch(() => ""));
     await ev(`([...document.querySelectorAll(".sbag-box button.primary")].pop().click(), true)`);
     ok(await until(`!!document.querySelector(".sbag-bar")`), "allowed (the dialog's defaults): the bar shows the agent");
@@ -695,6 +702,82 @@ try {
     ok(!r4.isError && r4.structured?.result?.entry?.path === nb.path, "the agent's request goes on: the notebook is made", r4.text);
     ok(await until(`${shownPath}.then((p) => p === ${JSON.stringify(nb.path)})`, 20000), "the page shows it", await ev(shownPath).catch(() => ""));
     await shot("9-first-call-link");
+  }
+
+  // Force the legitimate asynchronous alternative to be present: a remembered grant, then a new code link on the
+  // code page. Choosing the earlier primary button would restore silently, so no Allow dialog would ever open.
+  {
+    const remembered = await drive({ op: "code" });
+    ok(await go(`?code=${encodeURIComponent(pyFid)}&pair=${remembered.code}&port=${remembered.port}`) && await until(`!!document.querySelector(".sbag-box input")`), "code-page selector control: Connect to remember an agent");
+    await clickConnect();
+    ok(await until(`[...document.querySelectorAll(".sbag-box h2")].some(h => h.textContent === "Allow this agent?")`), "code-page selector control: the first grant asks");
+    await ev(`(() => {
+      const b = document.querySelector(".sbag-box");
+      const remember = [...b.querySelectorAll("label")].find(l => /Remember this agent/.test(l.textContent)).querySelector("input");
+      remember.checked = true;
+      b.querySelector("select").value = "3600000";
+      [...b.querySelectorAll("button")].find(b => b.textContent === "Allow").click();
+      return true;
+    })()`);
+    ok(await until(`!!document.querySelector(".sbag-bar")`), "code-page selector control: remembered access is in force");
+    const fresh = await drive({ op: "code" });
+    ok(await go(`?code=${encodeURIComponent(pyFid)}&pair=${fresh.code}&port=${fresh.port}`) && await until(`[...document.querySelectorAll(".sbag-box input")].some(i => i.value === ${JSON.stringify(fresh.code)})`), "code-page selector control: a fresh code's Connect");
+    // The old page's socket must be closed at the server before this new code is submitted, not just at the browser.
+    const t = Date.now();
+    let unpaired = false;
+    while (Date.now() - t < 10000) { if ((await drive({ op: "status" })).ok?.paired === false) { unpaired = true; break; } await sleep(50); }
+    ok(unpaired, "code-page selector control: the old socket is closed at the server");
+    ok(await until(`document.querySelector(".sbag-box button.primary")?.textContent === "Use remembered access"`), "code-page selector control: the asynchronous earlier primary action is present");
+    await clickConnect();
+    ok(await until(`[...document.querySelectorAll(".sbag-box h2")].some(h => h.textContent === "Allow this agent?")`), "Connect still asks for the fresh code's grant, never Use remembered access");
+    ok((await drive({ op: "status" })).ok?.granted === false, "the fresh code has no grant before Allow");
+  }
+  // Revoke completion is the local commit, not the socket close. The loopback workspace seam delays/fails the actual
+  // delete; no clock race is needed. Fresh code-page grants keep this independent of the preceding remembered choice.
+  {
+    await ev(`([...document.querySelectorAll(".sbag-box button")].find(b => b.textContent === "Cancel")?.click(), true)`);
+    const pyFid = await ev(`${W}.create("/agent-revoke-control.py", { content: new TextEncoder().encode("print(1)\\n") }).then(e=>e.fid)`);
+    const records = `Object.keys(await window.__sbTestWs.agentGrants())`;
+    const noRecords = `(async()=>(${records}).length === 0)()`;
+    const rememberCode = async () => {
+      ok(await go(`?code=${encodeURIComponent(pyFid)}`) && await until(noRecords), "revoke fixture: prior unusable remembered material is cleaned");
+      const cr = await drive({ op: "code" });
+      ok(await go(`?code=${encodeURIComponent(pyFid)}&pair=${cr.code}&port=${cr.port}`) && await until(`[...document.querySelectorAll(".sbag-box input")].some(i => i.value === ${JSON.stringify(cr.code)})`), "revoke fixture: the fresh code is shown");
+      await clickConnect();
+      if (!(await until(`[...document.querySelectorAll(".sbag-box h2")].some(h => h.textContent === "Allow this agent?")`))) throw new Error("revoke fixture: no Allow dialog");
+      await ev(`(() => { const b=document.querySelector(".sbag-box"); [...b.querySelectorAll("label")].find(l=>/Remember this agent/.test(l.textContent)).querySelector("input").checked=true; b.querySelector("select").value="3600000"; [...b.querySelectorAll("button")].find(b=>b.textContent==="Allow").click(); return true; })()`);
+      const ready = await until(`!!document.querySelector(".sbag-bar .chip") && !!document.querySelector('.code-filemenu [data-f="c-agent"]')`);
+      ok(ready && await ev(`(async()=>(${records}).length === 1)()`), "revoke fixture: the code page is ready, one remembered grant is committed", ready ? undefined : await ev(`({url:location.href,note:document.querySelector(".code-note")?.textContent,status:document.querySelector(".code-status")?.textContent})`));
+    };
+    const clickRevoke = () => ev(`([...document.querySelectorAll(".sbag-bar button")].find(b=>b.textContent==="Revoke").click(), true)`);
+    const serverRevoked = async () => { for (let t=Date.now(); Date.now()-t<20000; await sleep(50)) if ((await drive({op:"status"})).ok?.granted === false) return true; return false; };
+    await rememberCode();
+    await ev(`(() => { const w=window.__sbTestWs, put=w.putAgentGrant.bind(w); window.__releaseDelete=null; w.putAgentGrant=async(id,g)=>{if(g===null){window.__deleteHeld=true; await new Promise(r=>window.__releaseDelete=r);} return put(id,g);}; return true; })()`);
+    await clickRevoke();
+    ok(await until(`window.__deleteHeld && document.querySelector(".sbag-bar")?.dataset.cleanup === "revoking"`), "Revoke held before commit: the bar explicitly says Revoking");
+    await ev(`(document.querySelector('.code-filemenu [data-f="c-agent"]').click(), true)`);
+    ok(await ev(`!document.querySelector(".sbag-box") && !!document.querySelector(".sbag-bar button:disabled")`) && await serverRevoked(), "while revoking: a second Connect is blocked, the action disabled, server access already off");
+    await ev(`(window.__releaseDelete(), true)`);
+    ok(await until(`!document.querySelector(".sbag-bar")`) && await ev(noRecords), "Revoke reports completion only after the held local delete commits");
+    ok(await go(`?code=${encodeURIComponent(pyFid)}`) && await until(noRecords), "navigation after completed Revoke leaves no remembered record");
+
+    await rememberCode();
+    await ev(`(() => { const w=window.__sbTestWs, put=w.putAgentGrant.bind(w); window.__allowDelete=false; w.putAgentGrant=async(id,g)=>{if(g===null&&!window.__allowDelete)throw new Error("controlled local cleanup failure");return put(id,g);};return true;})()`);
+    await clickRevoke();
+    ok(await until(`document.querySelector(".sbag-bar")?.dataset.cleanup === "pending" && document.querySelector(".sbag-bar")?.textContent.includes("Revoked; local cleanup pending.")`) && await serverRevoked(), "a failed local delete says Revoked; local cleanup pending, never active access");
+    await ev(`(window.__allowDelete=true, [...document.querySelectorAll(".sbag-bar button")].find(b=>b.textContent==="Retry local cleanup").click(), true)`);
+    ok(await until(`!document.querySelector(".sbag-bar")`) && await ev(noRecords), "Retry local cleanup commits the delete without restoring access");
+
+    // An abrupt navigation ignores the visible unfinished operation. First load's cleanup is made to fail too;
+    // a later load must retry it, using the real server's unusable-session refusal, not an invented protocol reply.
+    await rememberCode();
+    await ev(`(() => { const w=window.__sbTestWs, put=w.putAgentGrant.bind(w);w.putAgentGrant=async(id,g)=>{if(g===null){window.__deleteHeld=true;await new Promise(()=>{});}return put(id,g);};return true;})()`);
+    await clickRevoke();
+    ok(await until(`window.__deleteHeld && document.querySelector(".sbag-bar")?.dataset.cleanup === "revoking"`) && await serverRevoked(), "abrupt navigation control: server revoked while the local delete is still held");
+    const failLoad = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {let w;Object.defineProperty(window,"__sbTestWs",{configurable:true,get:()=>w,set:v=>{w=v;const put=w.putAgentGrant.bind(w);w.putAgentGrant=async(id,g)=>{if(g===null)throw new Error("controlled load cleanup failure");return put(id,g);};}});})()` });
+    ok(await go(`?code=${encodeURIComponent(pyFid)}`) && await until(`document.querySelector(".sbag-bar")?.dataset.cleanup === "pending"`) && await ev(`(async()=>(${records}).length === 1)()`) && await serverRevoked(), "interrupted deletion: load refuses the stale session; failed cleanup stays pending, with no restored access");
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: failLoad.result.identifier });
+    ok(await go(`?code=${encodeURIComponent(pyFid)}`) && await until(noRecords) && !(await ev(`!!document.querySelector(".sbag-bar .chip")`)) && await serverRevoked(), "a later load retries and commits stale-session cleanup after abrupt navigation");
   }
 } catch (e) {
   ok(false, "threw: " + (e?.stack ?? e));

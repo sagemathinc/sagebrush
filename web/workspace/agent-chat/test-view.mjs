@@ -5,7 +5,7 @@
 //   bun web/workspace/agent-chat/test-view.mjs
 const fakeEl = () => ({ className: "", innerHTML: "", querySelectorAll: () => [] });
 globalThis.document = { createElement: fakeEl };
-const { apply, newThread } = await import("./events.ts");
+const { apply, newThread, errorLine } = await import("./events.ts");
 const { turnNode, userNode, toolHtml, artifactLabel } = await import("./view.ts");
 
 const results = [];
@@ -201,6 +201,101 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   const kept = th.entries.find((e) => e.kind === "turn" && e.turn_id === "i2");
   kept.info = { model: HOSTILE };
   check(!bad(turnNode(th, kept, hooks).innerHTML) && info("i2") === null, "W3: a malformed stored info is checked again and not drawn");
+}
+
+// ---- a Claude sign-in failure (#1804): the agent's closed reasons in the page's own words, whatever text came with
+//      them; Claude Code's own text, with its advice about a long-lived token, never drawn. Any other error as before
+{
+  const RAW = "Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again, or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs";
+  const EXPIRED = "Your Claude sign-in expired. On the computer running your agent, run `claude auth login` in a terminal, then send your message again.";
+  const NOT_IN = "Claude Code isn't signed in on the computer running your agent. There, run `claude auth login` in a terminal, then send your message again.";
+  const drawn = (code, message) => {
+    const th = newThread("s-" + code, "S");
+    apply(th, { seq: 1, turn_id: "s1", type: "turn_started" }, 1000);
+    apply(th, { seq: 2, turn_id: "s1", type: "turn_error", code, message }, 1000);
+    apply(th, { seq: 3, turn_id: "s1", type: "turn_finished", outcome: "error", code }, 1000);
+    const m = /<div class="turn-error">([^<]*)<\/div>/.exec(turnNode(th, th.entries.find((e) => e.kind === "turn"), hooks).innerHTML);
+    return m ? m[1] : null;
+  };
+  const unesc = (s) => s?.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  const expired = unesc(drawn("claude_login_expired", RAW));
+  check(expired === EXPIRED && !/setup-token|CLAUDE_CODE_OAUTH_TOKEN|Failed to authenticate/.test(expired), "SI-1: claude_login_expired is drawn in the page's words alone, even with Claude Code's own text beside it", expired);
+  const notIn = unesc(drawn("claude_not_signed_in", "Not logged in · Please run /login"));
+  check(notIn === NOT_IN, "SI-2: claude_not_signed_in is drawn in the page's words", notIn);
+  const other = unesc(drawn("authentication_failed", "Invalid API key · Fix external API key"));
+  check(other === "Error: Invalid API key · Fix external API key", "SI-3: any other error keeps its own text, after \"Error: \"", other);
+  const proto = ["constructor", "__proto__", "toString"].map((c) => errorLine(c, "m"));
+  check(proto.every((x) => x === "Error: m"), "SI-4: a code that is an Object property name is just another code", proto);
+  check(errorLine("claude_login_expired", "claude_login_expired") === EXPIRED && errorLine("is_error", "is_error") === "Error: is_error", "SI-5: a mirrored turn's error (its code only) says the same", null);
+}
+
+// ---- #1789: a thinking block whose text isn't shown streams deltas with none: no "Thinking" disclosure until some
+// text comes; one kept from before (an empty part) draws nothing either
+{
+  const th = newThread("t-th", "T");
+  let n = 0;
+  const e = (x) => apply(th, { seq: ++n, turn_id: "k1", ...x }, 1000);
+  e({ type: "turn_started" });
+  e({ type: "thinking_delta", text: "" });
+  e({ type: "thinking_delta", text: "" });
+  e({ type: "thinking_delta", text: "  " });
+  const turn = th.entries.find((x) => x.kind === "turn");
+  check(!turn.parts.some((p) => p.kind === "thinking") && !/Thinking/.test(turnNode(th, turn, hooks).innerHTML), "#1789: thinking deltas with no text make no part and no Thinking disclosure", turn.parts);
+  e({ type: "thinking_delta", text: "Let me look at the files." });
+  e({ type: "thinking_delta", text: " Then plot." });
+  const html = turnNode(th, turn, hooks).innerHTML;
+  check(/<details class="thinking"><summary>Thinking<\/summary><div>Let me look at the files\. Then plot\.<\/div><\/details>/.test(html), "#1789: once text comes, the disclosure shows it", html);
+  const kept = newThread("t-th2", "T");
+  apply(kept, { seq: 1, turn_id: "k2", type: "turn_started" }, 1000);
+  const kt = kept.entries.find((x) => x.kind === "turn");
+  kt.parts.push({ kind: "thinking", text: "" });
+  check(!/Thinking/.test(turnNode(kept, kt, hooks).innerHTML), "#1789: an empty thinking part kept from before draws nothing", turnNode(kept, kt, hooks).innerHTML);
+}
+
+// ---- diffHtml (Codex audit S12): the changed middle's table admitted within DIFF_PRODUCT_LIMIT, counted before it is
+// made; past it, the middle shown removed then added with a note. Every output still is the change: its "-" and " "
+// lines are the old text, its "+" and " " lines the new one
+{
+  const { diffHtml, DIFF_PRODUCT_LIMIT, DIFF_TOO_LARGE } = await import("./view.ts");
+  const { TEXT_DIFF_PRODUCT_LIMIT } = await import("../../notebook/text-overlap.ts");
+  check(DIFF_PRODUCT_LIMIT === TEXT_DIFF_PRODUCT_LIMIT, "diff: the same bound as the notebook merge's", [DIFF_PRODUCT_LIMIT, TEXT_DIFF_PRODUCT_LIMIT]);
+  const unesc = (x) => x.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  const lines = (html) => [...html.matchAll(/<div class="dl( del| add| note)?">([\s\S]*?)<\/div>/g)].map((m) => [m[1]?.trim() ?? "", unesc(m[2])]);
+  const sides = (html) => { const L = lines(html).filter(([k]) => k !== "note"); return [L.filter(([k]) => k !== "add").map(([, t]) => t.slice(1)).join("\n"), L.filter(([k]) => k !== "del").map(([, t]) => t.slice(1)).join("\n")]; };
+  const changed = (html) => lines(html).filter(([k]) => k === "del" || k === "add").length;
+  const noted = (html) => lines(html).some(([k, t]) => k === "note" && t === DIFF_TOO_LARGE);
+  // (the diff before this bound, kept as the reference: its changed-line count is the shortest)
+  const old = (before, after) => {
+    const a = before.split("\n"), b = after.split("\n"), n = a.length, m = b.length;
+    const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    return 2 * 0 + (n - L[0][0]) + (m - L[0][0]);
+  };
+  let seed = 7;
+  const rnd = (k) => ((seed = (seed * 1103515245 + 12345) % 2147483648) % k);
+  let same = 0, shortest = 0, N = 400;
+  for (let c = 0; c < N; c++) {
+    const mk = () => Array.from({ length: rnd(9) }, () => "abcd"[rnd(4)]).join("\n");
+    const x = mk(), y = mk();
+    const h = diffHtml(x, y);
+    const [sx, sy] = sides(h);
+    if (sx === x && sy === y) same++;
+    if (changed(h) === old(x, y)) shortest++;
+  }
+  check(same === N && shortest === N, `diff: ${N} small random diffs: each is the change, and as short as before (${same} the change, ${shortest} shortest)`);
+  const distinct = (k, tag) => Array.from({ length: k }, (_, i) => `${tag}${i}`).join("\n");
+  const at = diffHtml(distinct(2000, "a"), distinct(2000, "b"));
+  check(!noted(at) && changed(at) === 4000, "diff: a middle of exactly DIFF_PRODUCT_LIMIT cells (2000 x 2000) gets its table, no note");
+  const past = diffHtml(distinct(2001, "a"), distinct(2000, "b"));
+  const [px, py] = sides(past);
+  check(noted(past) && px === distinct(2001, "a") && py === distinct(2000, "b"), "diff: one row past the bound (2001 x 2000): the note, and the middle removed then added, still the change");
+  const big = Array.from({ length: 200000 }, (_, i) => `line ${i}`), edited = big.slice();
+  edited[100000] = "changed";
+  const t0 = performance.now(), mid = diffHtml(big.join("\n"), edited.join("\n")), ms = performance.now() - t0;
+  check(!noted(mid) && changed(mid) === 2 && sides(mid)[1] === edited.join("\n"), `diff: 200,000 lines with one changed: the head and tail taken first, no table, no note (${ms.toFixed(0)} ms)`);
+  const t1 = performance.now(), hostile = diffHtml(distinct(20000, "x"), distinct(20000, "y")), ms1 = performance.now() - t1;
+  check(noted(hostile) && ms1 < 2000, `diff: 20,000 x 20,000 distinct lines (400 M cells) is refused its table and returns at once (${ms1.toFixed(0)} ms)`);
+  check(!/<img/i.test(diffHtml(HOSTILE, HOSTILE + "\n" + HOSTILE)) && !/<img/i.test(diffHtml(distinct(2001, HOSTILE), distinct(2000, HOSTILE))), "diff: lines escaped (no tag survives), in both forms");
 }
 
 const failed = results.filter(([ok]) => !ok);
