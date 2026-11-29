@@ -631,11 +631,14 @@ impl<'a> Ctx<'a> {
             out.push(mul2(&div(&r, &mul2(&int(2), a)), &log(&d)));
         }
         if !t.is_zero() {
+            // (either square root of the discriminant gives an antiderivative:
+            // both forms are even in sd, so the plain root serves for every
+            // value of the parameters, real or complex, as Sage's arctan(x/y)/y)
             if positive(&disc) {
-                let sd = sqrt_pos(&disc);
+                let sd = sqrt_even(&disc);
                 out.push(mul(vec![int(2), t, recip(&sd), fun1(Fun::Atan, &div(&lin, &sd))]));
             } else if positive(&neg(&disc)) {
-                let sd = sqrt_pos(&neg(&disc));
+                let sd = sqrt_even(&neg(&disc));
                 out.push(mul(vec![t, recip(&sd), log(&div(&sub(&lin, &sd), &add2(&lin, &sd)))]));
             } else {
                 return None;
@@ -1480,9 +1483,37 @@ fn positive(e: &Expr) -> bool {
     }
 }
 
-/// sqrt of a positive expression, with sqrt(c a^2) = sqrt(c) a for a
-/// positive parameter a (as Maxima's answers assume).
+/// sqrt of an expression that is a square for real parameters, the numeric
+/// coefficient taken out (sqrt(4 y^2) = 2 sqrt(y^2)), as Sage writes it.  A
+/// parameter's even power stays under the principal root, sqrt(y^2), unless
+/// the base is a positive constant: |y| (or y^2 for sqrt(y^4)) is that root
+/// only for real y, and the parameters may be complex (asin(x/sqrt(y^2)) is
+/// an antiderivative of 1/sqrt(y^2 - x^2) for every y; asin(x/abs(y)) is not
+/// at y = i).
 fn sqrt_pos(e: &Expr) -> Expr {
+    if let Kind::Add(_) = &e.kind {
+        return sqrt(e);
+    }
+    let (c, rest) = split_coeff(e);
+    let mut out = vec![sqrt(&num(c))];
+    let mut under = vec![];
+    for f in factors(&rest) {
+        let (b, k) = base_exp(&f);
+        match k.as_i64() {
+            Some(k) if k % 2 == 0 && crate::domain::positive_const(&b) => out.push(pow(&b, &int(k / 2))),
+            _ => under.push(f),
+        }
+    }
+    if !under.is_empty() {
+        out.push(sqrt(&mul(under)));
+    }
+    mul(out)
+}
+
+/// A square root of c b1^(2 j1) b2^(2 j2) ... as sqrt(c) b1^j1 b2^j2 ...,
+/// for a formula even in the root (either root serves, so no |b| and no
+/// principal-branch condition); any other expression its principal sqrt.
+fn sqrt_even(e: &Expr) -> Expr {
     if let Kind::Add(_) = &e.kind {
         return sqrt(e);
     }
@@ -1491,10 +1522,7 @@ fn sqrt_pos(e: &Expr) -> Expr {
     for f in factors(&rest) {
         let (b, k) = base_exp(&f);
         match k.as_i64() {
-            // sqrt(b^(2j)) = |b|^j: b itself only for even j or b > 0
-            // (asin(x/a) is not an antiderivative of 1/sqrt(a^2 - x^2) for a < 0)
-            Some(k) if k % 2 == 0 && ((k / 2) % 2 == 0 || crate::domain::positive_const(&b)) => out.push(pow(&b, &int(k / 2))),
-            Some(k) if k % 2 == 0 => out.push(pow(&fun1(Fun::Abs, &b), &int(k / 2))),
+            Some(k) if k % 2 == 0 => out.push(pow(&b, &int(k / 2))),
             _ => out.push(sqrt(&f)),
         }
     }
