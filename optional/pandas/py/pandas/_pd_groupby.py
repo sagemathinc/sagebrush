@@ -440,8 +440,12 @@ class SeriesGroupBy(_GroupBy):
         g = self._pd_groups
         s = self._pd_obj
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.name, s.name if name is None else name]),
-                                     default_index(len(g.keys)))
+            label = s.name if name is None else name
+            # (the key is inserted unless the result already has its name, as pandas': g['k'].sum() is one k column of
+            # the sums)
+            if label == g.name:
+                return DataFrame._pd_new([col], Index([label]), default_index(len(g.keys)))
+            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.name, label]), default_index(len(g.keys)))
         return Series._pd_new(col, g.index(), s.name if name is None else name)
 
     def _pd_reduce(self, op, min_count=0):

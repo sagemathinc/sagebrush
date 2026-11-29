@@ -150,3 +150,31 @@ None
 'xy'
 == object-sum-skipna-false
 nan
+== groupby-key-column-sum
+
+   k
+0  2
+1  2
+== groupby-other-column-sum
+
+   k  v
+0  1  5
+1  2  4
+== groupby-key-column-max
+
+   k
+0  1
+1  2
+== NaT==array
+array([False, False])
+== NaT!=array
+array([ True,  True])
+== NaT<array
+!! TypeError: '<' not supported between instances of 'NaTType' and 'numpy.ndarray'
+== t==array
+array([False, False])
+== t!=array
+array([ True,  True])
+== NaT==2d-array
+array([[False, False],
+       [False, False]])

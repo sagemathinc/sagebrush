@@ -83,12 +83,19 @@ class NaTType(object):
     __str__ = __repr__
 
     def __eq__(self, other):
+        if isinstance(other, np.ndarray):
+            return np.full(other.shape, False)
         return NotImplemented if _vector(other) else False
 
     def __ne__(self, other):
+        if isinstance(other, np.ndarray):
+            return np.full(other.shape, True)
         return NotImplemented if _vector(other) else True
 
     def __lt__(self, other):
+        if isinstance(other, np.ndarray):
+            # (as pandas': NaT's ordering against an array is a TypeError)
+            raise TypeError("'<' not supported between instances of 'NaTType' and 'numpy.ndarray'")
         return NotImplemented if _vector(other) else False
 
     __le__ = __gt__ = __ge__ = __lt__
@@ -211,12 +218,17 @@ class Timestamp(object):
         return None
 
     def __eq__(self, other):
+        if isinstance(other, np.ndarray):
+            # (each element compared, an array of bools, as pandas': t == np.array([1.0, 2.0]) is [False, False])
+            return np.array([self == x for x in other.ravel().tolist()], dtype=bool).reshape(other.shape)
         if _vector(other):
             return NotImplemented
         o = self._pd_other(other)
         return o is not None and self._pd_dt == o
 
     def __ne__(self, other):
+        if isinstance(other, np.ndarray):
+            return ~(self == other)
         if _vector(other):
             return NotImplemented
         return not self == other
