@@ -127,8 +127,11 @@ export function toDtype(x: any, dflt: DType | null = null): DType {
   if (x instanceof DType) return x;
   if (x instanceof NDArray) return x.dt;
   if (typeof x === "string") {
-    const s = x.replace(/^[<>=|]/, "");
+    const s = x.replace(/^[<>=|!]/, "");
     const n = ALIASES[s];
+    // (byte order: Sagebrush's arrays are native, little-endian; an explicit big-endian order on a multi-byte type is
+    // refused, never ignored, where an array would claim it (np.frombuffer reads big-endian data into a native array))
+    if (n && /^[>!]/.test(x) && D[n] && D[n].itemsize > 1) raise(T.NotImplementedError, `non-native byte order dtype '${x}' is not supported yet`);
     if (n === "float16") refuseF16(`dtype '${x}'`);
     // (NumPy's longdouble is x87 extended precision, 80 bits: not float64)
     if (n === "longdouble" || n === "clongdouble") return raise(T.NotImplementedError, `dtype '${x}': ${n} (extended precision) is not supported yet`) as never;
@@ -1215,6 +1218,23 @@ function pyScalarOf(dt: DType, data: any, p: number): any {
   return ctor ? Obj.callObj(ctor, [v]) : v;
 }
 const intOf = (x: number) => (Number.isSafeInteger(x) ? x : O.normBig(BigInt(x)));
+// (NumPy's limits on any array, a view included: its size, then size times itemsize, at most the largest intp)
+function tooBig(shape: number[], itemsize: number): void {
+  let n = 1n;
+  for (const d of shape) n *= BigInt(d);
+  // (its iterator's own limit first: the element count itself past the largest intp)
+  if (n > 2n ** 63n - 1n) raise(T.ValueError, "iterator is too large");
+  if (n * BigInt(itemsize) > 2n ** 63n - 1n) raise(T.ValueError, "array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.");
+}
+// (the product of shape and a factor as a Python int, exact: by BigInt where the double product leaves the safe integers)
+function exactCount(shape: number[], factor: number): any {
+  let p = factor;
+  for (const d of shape) p *= d;
+  if (Number.isSafeInteger(p)) return p;
+  let b = BigInt(factor);
+  for (const d of shape) b *= BigInt(d);
+  return O.normBig(b);
+}
 function pyPlain(dt: DType, data: any, p: number): any {
   if (dt.cplx) return new PyComplex(data[2 * p], data[2 * p + 1]);
   if (dt.kind === "b") return data[p] !== 0;
@@ -5165,10 +5185,11 @@ newBuiltinModule("_numpy", (m) => {
     a.strides = r.strides;
   });
   Ty.getset(A, "ndim", (a: NDArray) => a.ndim);
-  Ty.getset(A, "size", (a: NDArray) => a.size);
+  // (the element count exactly, past 2**53 too: a broadcast view's shape can multiply beyond a double's integers)
+  Ty.getset(A, "size", (a: NDArray) => exactCount(a.shape, 1));
   Ty.getset(A, "dtype", (a: NDArray) => a.dt);
   Ty.getset(A, "itemsize", (a: NDArray) => a.dt.itemsize);
-  Ty.getset(A, "nbytes", (a: NDArray) => a.dt.itemsize * a.size);
+  Ty.getset(A, "nbytes", (a: NDArray) => exactCount(a.shape, a.dt.itemsize));
   Ty.getset(A, "strides", (a: NDArray) => tuple(a.strides.map((s) => s * a.dt.itemsize)));
   Ty.getset(A, "T", (a: NDArray) => tr(a, null));
   Ty.getset(A, "mT", (a: NDArray) => {
@@ -5696,8 +5717,10 @@ newBuiltinModule("_numpy", (m) => {
   // raw bytes in and out (little-endian, or '>' dtypes byte-swapped)
   fn("frombuffer", (buffer: any, dtype: any = null, count: any = -1, offset: any = 0) => {
     const spec = typeof dtype === "string" ? dtype : null;
-    const big = spec !== null && spec.startsWith(">");
-    const dt = toDtype(dtype, D.float64);
+    const big = spec !== null && /^[>!]/.test(spec);
+    // (big-endian data read into a native array: its dtype and tobytes are native, a documented deviation from NumPy,
+    // whose result keeps the '>' order)
+    const dt = toDtype(big ? spec!.slice(1) : dtype, D.float64);
     const raw0 = O.bufferOf(buffer);
     if (raw0 === undefined) raise(T.TypeError, "a bytes-like object is required");
     const raw = raw0!;
@@ -5784,6 +5807,7 @@ newBuiltinModule("_numpy", (m) => {
       return v;
     }
     const x = asarray(a), sh = shapeArg(shape);
+    tooBig(sh, x.dt.itemsize);
     // read-only, as in NumPy: a write would change every repeated element
     const v = new NDArray(x.dt, x.data, sh, bstrides(x, sh), x.offset, x.base ?? x);
     v.ro = true;
