@@ -86,6 +86,16 @@
    "reason": "lists: options()'s value printed (A1.6)",
    "sha256": "e996e7bc861af8a4c5b1ec3140fc965f8d8093f19fde737a6826e2bebf0dd3c2"
   },
+  "rill-tests/arith/test_2.R#known-na-nan-vector-order": {
+   "class": "loop-order",
+   "reason": "NaN against NA in vector + and *: R picks the NaN or the NA by operand lengths and types, not by the scalar rule (the left one) that Rill keeps",
+   "sha256": "70d96e09b77aa3a67d977321920ff0a16a3923eedc7a7bf991efd39ecc8cc670"
+  },
+  "rill-tests/arith/test_2.R#mod-loss-of-accuracy-per-element": {
+   "class": "not-implemented",
+   "reason": "several warnings in one statement (A1.4)",
+   "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
+  },
   "rill-tests/core/test_1.R#colon-chr-bad": {
    "class": "not-implemented",
    "reason": "warnings reported after an error, 'In addition:' (A1.4)",
@@ -96,10 +106,95 @@
    "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
    "sha256": "733032151ea9e824e6603265181dece9357edc1184d2af299cc47e61cc0ccfa8"
   },
+  "rill-tests/fac/test_1.R#fac-12": {
+   "class": "not-implemented",
+   "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
+   "sha256": "c864a38cd33c57ccc013461225136855a2c624cb6070cdc7effa922ebd093d15"
+  },
+  "rill-tests/fac/test_1.R#fac-3": {
+   "class": "not-implemented",
+   "reason": "table() (A3, after lists: a table's dimnames are a list)",
+   "sha256": "01e1ed917f300485324a5f7678cdfa856af6f3da1035b68c7cf0a347c9edf84a"
+  },
+  "rill-tests/fac/test_1.R#fac-4": {
+   "class": "not-implemented",
+   "reason": "summary() of a factor (A3: summary)",
+   "sha256": "1877cd92a5221c33ac624fe1c310b3838e26de7f22430e28ac14a68f5eaee4c2"
+  },
+  "rill-tests/fac/test_1.R#fac-5": {
+   "class": "not-implemented",
+   "reason": "table() (A3, after lists: a table's dimnames are a list)",
+   "sha256": "5bfd121567c528bdcb96d67f5e783c031dbbd8255cbfaec28b48390679e5df33"
+  },
+  "rill-tests/fac/test_1.R#fac-6": {
+   "class": "not-implemented",
+   "reason": "table() (A3, after lists: a table's dimnames are a list)",
+   "sha256": "2bf2bc39d6cf0604bf37b70d9f4443281b964e8d475c702eb41f1620d85e2a2f"
+  },
+  "rill-tests/fac/test_1.R#fac-9": {
+   "class": "not-implemented",
+   "reason": "tapply() (A3: merge and aggregate)",
+   "sha256": "9ed6f8409bf8250d519c6282ed1032cd556739809666b173e44f59a324496e8f"
+  },
+  "rill-tests/fac/test_3.R#cut-duplicate-breaks": {
+   "class": "not-implemented",
+   "reason": "the S3 method's call in R's message, Error in cut.default(...) and its Calls: line (A1.3: S3 dispatch)",
+   "sha256": "0b7db99c6cbb1391c6decde6c4cac50623b2edb89e94246ab76cb2d926a8565c"
+  },
+  "rill-tests/fac/test_4.R#cut-infinite-range": {
+   "class": "not-implemented",
+   "reason": "R's error comes from seq.int inside the S3 method, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "e5c7b183e159b4632bb6fc93b76ce0e67926429636443fcd0c16660b716960fd"
+  },
+  "rill-tests/fac/test_4.R#cut-logical": {
+   "class": "not-implemented",
+   "reason": "R's 'x' must be numeric names the S3 method cut.default, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "1d070b5d1d971fe88c062d1b6551ab5774e4a5dd9d58ddce7287701349e1e486"
+  },
+  "rill-tests/fac/test_4.R#fac-nlevels-missing-x": {
+   "class": "not-implemented",
+   "reason": "R's Calls: line (nlevels -> levels), a traceback Rill doesn't print yet (A1.3); the message itself is R's",
+   "sha256": "211ad6b2c7e53534588385f2840fdfb735fe85cb928a9d90ebfd418dcfeaf155"
+  },
+  "rill-tests/fac/test_5.R#cut-dig-lab-infinite": {
+   "class": "not-implemented",
+   "reason": "R's error from the S3 method (negative length vectors), naming cut.default (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "3cb644c53a312805da667b54e244baee3f77bf7100833fd2a47ae7fe4a355c5b"
+  },
+  "rill-tests/fac/test_5.R#cut-dig-lab-nan": {
+   "class": "not-implemented",
+   "reason": "R's error from dig.lab's sequence inside the S3 method (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "3cb644c53a312805da667b54e244baee3f77bf7100833fd2a47ae7fe4a355c5b"
+  },
+  "rill-tests/fac/test_5.R#cut-intervals-infinite": {
+   "class": "not-implemented",
+   "reason": "R's error from seq.int inside the S3 method, with a coercion warning (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "86358139cb444eaa94647398b8a7033c4cb0067a9fe034c526444a5c8ec6f439"
+  },
+  "rill-tests/fac/test_5.R#cut-intervals-invalid": {
+   "class": "not-implemented",
+   "reason": "R's invalid number of intervals names cut.default (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "86358139cb444eaa94647398b8a7033c4cb0067a9fe034c526444a5c8ec6f439"
+  },
+  "rill-tests/fac/test_5.R#cut-intervals-too-many": {
+   "class": "not-implemented",
+   "reason": "R's error from seq.int inside the S3 method, with a coercion warning (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "86358139cb444eaa94647398b8a7033c4cb0067a9fe034c526444a5c8ec6f439"
+  },
+  "rill-tests/fac/test_6.R#fac-exclude-keeps-na": {
+   "class": "not-implemented",
+   "reason": "NA as a level of its own (an exclude = without NA keeps it, sorted last): Rill refuses until factors model an NA level (A3)",
+   "sha256": "7aeb74e9d4ad1732ed42f40a2549fff7ea2903f01e47565b8d9babe68017096b"
+  },
+  "rill-tests/fac/test_6.R#fac-exclude-keeps-na-print": {
+   "class": "not-implemented",
+   "reason": "NA as a level of its own (an exclude = without NA keeps it, sorted last): Rill refuses until factors model an NA level (A3)",
+   "sha256": "7aeb74e9d4ad1732ed42f40a2549fff7ea2903f01e47565b8d9babe68017096b"
+  },
   "rill-tests/list/test_1.R#list-4": {
    "class": "not-implemented",
    "reason": "str() and list replacement ($<-), later A3 PRs",
-   "sha256": "8d201146cee379845bd7e734f4a6b358461a093cac573cb1da37a6363887d441"
+   "sha256": "6cdff1ae6025988583d1b31613cbcc7405f5bc2c491873d2f1edb5edd7c6e2ef"
   },
   "rill-tests/mat/test_2.R#mat2-12": {
    "class": "not-implemented",
@@ -185,11 +280,6 @@
    "class": "not-implemented",
    "reason": "the builtin sqrt (A1.2b)",
    "sha256": "9d0173cdcf85f8e4f34089020e1cc02b67bdc586243100d73adcd79716c387cd"
-  },
-  "rill-tests/parse/test_1.R#prec-in": {
-   "class": "not-implemented",
-   "reason": "the builtin %in% (A1.2b)",
-   "sha256": "6d80d1684274831ba04a037154c08fe1854fe9f8877083ffc71c666e59a034ee"
   },
   "rill-tests/parse/test_2.R#tok-arg-name-backtick": {
    "class": "not-implemented",
@@ -281,11 +371,6 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
-  "rill-tests/parse/test_3.R#tok-string-bell-etc": {
-   "class": "not-implemented",
-   "reason": "the builtin nchar (A1.2b)",
-   "sha256": "5e909dbf6c8ff0a7fc2c1293baee84f1361adb7726f584de3d6dcee6ddec952c"
-  },
   "rill-tests/parse/test_5.R#depth-for-4996": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
@@ -345,6 +430,71 @@
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
    "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
+  },
+  "rill-tests/str/test_1.R#str-10": {
+   "class": "not-implemented",
+   "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
+   "sha256": "4dc6a8baffc4fce2eb7218109b5dc8ff1c83e6f535082591848c682145a96701"
+  },
+  "rill-tests/str/test_1.R#str-9": {
+   "class": "not-implemented",
+   "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
+   "sha256": "33f8ecf75c06d455302ed8a03936d52cf46b95ee8349dee605278c3e4e3e5353"
+  },
+  "rill-tests/str/test_3.R#sprintf-s-precision-mid-character": {
+   "class": "not-implemented",
+   "reason": "a %s precision that cuts inside a multibyte character (R cuts its bytes) is refused for now (A3: strings)",
+   "sha256": "d59bccdd54c521664f6d68598d0732e038dde7b7595406dfeb6e3623871c9c3b"
+  },
+  "rill-tests/str/test_5.R#format-nsmall-inf-error": {
+   "class": "not-implemented",
+   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
+   "sha256": "1ca4342e51bbafa94d7439a2feaa579a166996b09b5833210e05b753b7bfb3ee"
+  },
+  "rill-tests/str/test_5.R#format-nsmall-minus-inf-error": {
+   "class": "not-implemented",
+   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
+   "sha256": "a22357bcdc638d0c4a9ca1de5fde51ef5053a7eac7af0e3a2b88e2c17091b8ff"
+  },
+  "rill-tests/str/test_5.R#format-nsmall-na-error": {
+   "class": "not-implemented",
+   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
+   "sha256": "38298ac6885c87220f2545ab2839b619747c05c835eee193eb15e4b9724e261e"
+  },
+  "rill-tests/str/test_5.R#format-nsmall-nan-error": {
+   "class": "not-implemented",
+   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
+   "sha256": "103a51aaf6354f3f4df8532dc82702253c4ec442a6c9149046d38a4283b0925d"
+  },
+  "rill-tests/str/test_5.R#format-nsmall-too-large-error": {
+   "class": "not-implemented",
+   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
+   "sha256": "169d5a04b3aacd0f9666ef1f8286e06c7747295a4748dd648835619929d5e645"
+  },
+  "rill-tests/vec/test_3.R#complex-na-part-sum": {
+   "class": "not-implemented",
+   "reason": "complex numbers keep NA and NaN apart in each part, which Rill's complex elements don't yet (A1.6)",
+   "sha256": "180525b53100d6c407a8e8438877e069881edd8ffb84c5e983992adc476f9444"
+  },
+  "rill-tests/vec/test_4.R#max-str-accent": {
+   "class": "not-implemented",
+   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
+  },
+  "rill-tests/vec/test_4.R#order-str-accents": {
+   "class": "not-implemented",
+   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
+  },
+  "rill-tests/vec/test_4.R#order-str-accents-case": {
+   "class": "not-implemented",
+   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
+  },
+  "rill-tests/vec/test_4.R#sort-str-accent": {
+   "class": "not-implemented",
+   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
   }
  }
 }

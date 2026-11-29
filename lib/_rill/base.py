@@ -11,15 +11,21 @@ Each builtin is called as f(session, call, args) with args a list of
 
 import math
 
-from . import fmt, lists, mem
+from . import factors, fmt, lists, mem
+from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
+from .assign import names_assign, subassign, subassign2
+from .strings import (LETTERS, MONTH_NAME, format_, formatC, letters, nchar, paste, paste0, sprintf, substr, tolower,
+                      toupper)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
+from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
+                     unique, which, which_max, which_min)
 from .eval import NotSupported, RError
 from .values import NULL, RList, RVector
 
@@ -160,6 +166,10 @@ def _dbl_op(op, a, b):
         if a < 0 and (math.isinf(b) or b != int(b)):
             # (R: a negative base to an infinite power is NaN, even (-1)^Inf)
             return math.nan
+        if a == 0:
+            return 0.0 if b > 0 else math.inf  # (R 4.5.3: a zero base has no sign here, (-0)^1 being 0 and (-0)^-1 Inf)
+        if a == -math.inf and b < 0:
+            return 0.0  # ((-Inf)^-1 is 0, not -0)
         try:
             return math.pow(a, b)
         except OverflowError:
@@ -167,23 +177,135 @@ def _dbl_op(op, a, b):
         except ValueError:
             return math.inf if a == 0 else math.nan
     if op == "%%":
-        if b == 0:
-            return math.nan
-        if math.isinf(a):
-            return math.nan
-        if math.isinf(b):
-            return a if (a >= 0) == (b > 0) else b
-        r = math.fmod(a, b)
-        if r != 0 and (r < 0) != (b < 0):
-            r += b  # the result takes the divisor's sign, as R's %% does
-        return r
+        return _dbl_mod(a, b)
     if op == "%/%":
-        if b == 0:
-            if a == 0 or a != a:
+        # (R 4.5.3: NaN in, NaN out; a zero divisor or an infinite dividend gives a signed Inf, NaN when both are
+        # zero or both infinite; an infinite divisor gives 0, or -1 for opposite signs; else the floor of
+        # (a - a %% b) / b, taken in 80-bit extended precision and rounded to double, so 1 %/% 0.1 is 9, as 1 %% 0.1
+        # is 0.1 short of 1, and 10.2 %/% 2.8 is 3; Inf when a/b overflows)
+        if a != a or b != b:
+            return math.nan
+        if b == 0 or math.isinf(a):
+            if a == 0 or math.isinf(b):
                 return math.nan
             return math.copysign(math.inf, a) * math.copysign(1.0, b)
-        return math.floor(a / b)
+        if math.isinf(b):
+            return 0.0 if a == 0 or (a > 0) == (b > 0) else -1.0
+        if math.isinf(a / b):
+            return a / b
+        return _dbl_intdiv(a, b)
     raise NotSupported("operator %s" % op)
+
+
+def _dbl_mod(a, b):
+    """R's %% of two doubles (R 4.5.3 on x86-64): NaN for a NaN, an infinite dividend or a zero divisor; by an infinite
+    divisor, the dividend when its sign is the divisor's (a zero keeping its own sign), else the divisor; NaN when a/b
+    overflows. A divisor beyond 2^63 in size and larger than the dividend gives the dividend, or the dividend plus the
+    divisor when the signs differ (so 1.1 %% -1e300 is -1e300; a zero dividend keeps its sign there, (-0) %% 1e300 being -0, any other zero
+    result being +0). Otherwise, with q = floor(a/b) in double, t = a - q*b and then t - floor(t/b)*b, each step in
+    80-bit extended precision (so 1 %% 0.1 is 0.1 short of 1 and 1e-300 %% -1 is 0), a zero result being +0."""
+    if a != a or b != b or b == 0 or math.isinf(a):
+        return math.nan
+    if math.isinf(b):
+        return a if a == 0 or (a > 0) == (b > 0) else b
+    if math.isinf(a / b):
+        return math.nan
+    if abs(b) > _TWO63 and abs(a) < abs(b):
+        r = math.fmod(a, b)
+        if r != 0 and (r < 0) != (b < 0):
+            r = _x_double(_x_add(_x_of(r), _x_of(b)))
+        return r if r != 0 or a == 0 else 0.0
+    if _exact_ints(a, b):
+        return float(int(a) % int(b))
+    nb, eb = _x_of(b)
+    t = _x_add(_x_of(a), _x_round(-math.floor(a / b) * nb, eb))
+    j = _x_floor(_x_div(t, (nb, eb)))
+    r = _x_double(_x_add(t, _x_round(-j * nb, eb)))
+    return r if r != 0 else 0.0
+
+
+def _dbl_intdiv(a, b):
+    """R's %/% of finite doubles with a finite quotient (R 4.5.3 on x86-64), with q = a/b in double: floor(q) when |q|
+    passes 2^63; the floor of the 80-bit quotient when |q| < 1 (so -1e-300 %/% 1e300 is -1, though q is -0 in double);
+    otherwise floor(q) plus the floor of t/b, where t = a - floor(q)*b, each step in 80-bit extended precision, as %%
+    corrects its remainder (so 1 %/% 0.1 is 9, 1 being just under ten 0.1s, and 10.2 %/% 2.8 is 3)."""
+    if _exact_ints(a, b):
+        return float(int(a) // int(b))
+    if abs(a / b) > _TWO63:
+        return float(math.floor(a / b))
+    nb, eb = _x_of(b)
+    if abs(a / b) < 1:
+        return float(_x_floor(_x_div(_x_of(a), (nb, eb))))
+    fq = math.floor(a / b)
+    t = _x_add(_x_of(a), _x_round(-fq * nb, eb))
+    return float(fq + _x_floor(_x_div(t, (nb, eb))))
+
+
+_TWO63 = 2.0 ** 63
+_TWO53 = 2.0 ** 53
+
+
+def _exact_ints(a, b):
+    """Whole-number operands exact in a double: the extended-precision steps of %% and %/% are then exact too."""
+    return a == int(a) and b == int(b) and abs(a) <= _TWO53 and abs(b) <= _TWO53
+
+
+# x86's 80-bit extended precision, as R's %% and %/% use it: a value is (n, e) for n * 2^e, n an integer of at most 64
+# bits after each rounding (ties to even); every value these form from doubles is in its exponent range.
+
+def _x_of(x):
+    """A double as (n, e), exactly."""
+    m, e = math.frexp(x)
+    return int(m * 9007199254740992.0), e - 53
+
+
+def _x_round(n, e, sticky=False):
+    """n * 2^e rounded to a 64-bit significand; sticky says a nonzero part below n was already dropped."""
+    neg = n < 0
+    if neg:
+        n = -n
+    sh = n.bit_length() - 64
+    if sh > 0:
+        q = n >> sh
+        rem, half = n - (q << sh), 1 << (sh - 1)
+        if rem > half or (rem == half and (sticky or q & 1)):
+            q += 1
+        n, e = q, e + sh
+    return (-n if neg else n), e
+
+
+def _x_add(x, y):
+    """x + y, rounded."""
+    (n1, e1), (n2, e2) = x, y
+    if e1 < e2:
+        return _x_round(n1 + (n2 << (e2 - e1)), e1)
+    return _x_round((n1 << (e1 - e2)) + n2, e2)
+
+
+def _x_div(x, y):
+    """x / y, rounded (y nonzero)."""
+    (n1, e1), (n2, e2) = x, y
+    num, den = abs(n1), abs(n2)
+    s = max(0, 66 + den.bit_length() - num.bit_length())
+    q, rem = divmod(num << s, den)
+    if (n1 < 0) != (n2 < 0):
+        q = -q
+    return _x_round(q, e1 - e2 - s, rem != 0)
+
+
+def _x_floor(x):
+    """The floor of x, an integer."""
+    n, e = x
+    return n << e if e >= 0 else n >> -e
+
+
+def _x_double(x):
+    """x rounded to the nearest double (Python's integer division rounds correctly, subnormals too); Inf past the top."""
+    n, e = x
+    try:
+        return float(n << e) if e >= 0 else n / (1 << -e)
+    except OverflowError:
+        return math.inf if n > 0 else -math.inf
 
 
 def arith(sess, call, args):
@@ -223,14 +345,31 @@ def arith(sess, call, args):
         else:
             xd = [as_double_scalar(e, x.type) for e in x.data]
             yd = [as_double_scalar(e, y.type) for e in y.data]
+            # (a missing value against another, R 4.5.3 on x86-64: for + - * / %/% the left one decides, so NaN + NA
+            # is NaN and NA + NaN is NA, but NaN + or * an NA that was integer is NA (a logical one isn't), while
+            # NaN - / %/% NA_integer_ stay NaN; ^ the right one, NaN^NA being NA and NA^NaN NaN; %% gives NA, but NaN
+            # for NA %% 0)
+            y_real_na = y.type in ("double", "logical")
+            lost = 0
             for i in range(n):
                 a, b = xd[i % nx], yd[i % ny]
                 if op == "^" and (a == 1 or b == 0):
                     out[i] = 1.0
                 elif a is None or b is None:
-                    out[i] = None
+                    if op == "%%":
+                        out[i] = math.nan if a is None and b == 0 else None
+                    elif op == "^":
+                        out[i] = math.nan if b is not None and b != b else None
+                    else:
+                        out[i] = math.nan if a is not None and a != a and (y_real_na or op not in "+*") else None
                 else:
                     out[i] = _dbl_op(op, a, b)
+                    if op == "%%" and b != 0 and abs(a / b) > _TWO63 and not math.isinf(a / b):
+                        lost += 1
+            for _ in range(lost):
+                # (R 4.5.3 warns, with no call, once for each element whose |a/b| passes 2^63: 1 %% 1e-300 is 0 with
+                # this warning)
+                sess.warn("probable complete loss of accuracy in modulus")
         return RVector(rtype, out, _result_attrs(n, x, y))
 
 
@@ -532,12 +671,26 @@ def print_value(sess, v, digits=None):
         sess.write_out(fmt.deparse(v) + "\n")
         return
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"], sess.options["width"])
+    if factors.is_factor(v):
+        _print_factor(sess, v, opts)
+        return
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
+
+
+def _print_factor(sess, v, opts):
+    labels = factors.labels_of(v)
+    names = v.attrs.get("names")
+    # (the labels as strings, laid out as a character vector of them would be: its own reservation)
+    with _print_reservation(RVector("character", ["<NA>" if s is None else s for s in labels],
+                                    {"names": names} if names is not None else None)):
+        if fmt.print_factor(labels, factors.levels_of(v), "ordered" in v.attrs["class"].data,
+                            names.data if names is not None else None, sess.write_out, opts) is None:
+            raise NotSupported("printing a factor whose levels are wider than the line")
 
 
 def _print_list(sess, v, opts):
@@ -671,16 +824,47 @@ def invisible(sess, call, args):
     return v
 
 
+# (a piece of cat's join: a list slot, 8 bytes, with up to an eighth more for the list's growth; and the joined
+# output's own header and the list's, measured on CPython 3.14: 49 + 56 bytes, rounded up)
+PIECE_BYTES = 10
+JOIN_BYTES = 128
+
+
 def _cat_reservation(args, sep):
-    """cat's peak: an element string per element (numbers at most 24 characters, strings their own length) and
-    the output they are joined into, reserved before either is built (§8.5)."""
-    count, chars = 0, 0
+    """cat's peak: an element string per element (numbers at most 24 characters, strings their own length), the
+    list of the pieces they are joined from (an element, a separator before it, and the final newline: PIECE_BYTES
+    each, with the list's growth) and the output they are joined into, with its final newline when sep has one and
+    the string's own header, reserved before any is built (§8.5)."""
+    count, chars, seps, width = 0, 0, 0, _char_bytes(sep)
     for name, v in args:
         # (every argument but sep is printed: a named one went to `...`, e.g. cat(1, se = "-"))
         if name != "sep" and isinstance(v, RVector):
             count += len(v.data)
-            chars += sum(len(e) for e in v.data if e is not None) if v.type == "character" else 24 * len(v.data)
-    return mem.reserve(0, "character", (count, "character"), extra_bytes=chars + count * len(sep))
+            # (a separator per element, and one more for a zero-length argument, which writes only its separator)
+            seps += len(v.data) or 1
+            if v.type == "character":
+                for e in v.data:
+                    if e is None:
+                        chars += 2  # (printed as NA)
+                    else:
+                        chars += len(e)
+                        width = max(width, _char_bytes(e))
+            else:
+                chars += 24 * len(v.data)
+    pieces = count + seps + 1
+    # (the output stores every character at the widest piece's size, so one wide character, in an element or in
+    # sep, widens all of it: two 100000-character elements and a U+1F642 make an 800000-byte string)
+    out = width * (chars + seps * len(sep) + ("\n" in sep))
+    return mem.reserve(0, "character", (count, "character"), extra_bytes=out + PIECE_BYTES * pieces + JOIN_BYTES)
+
+
+def _char_bytes(s):
+    """The bytes per character of a string like s in CPython's compact storage: 1 below U+0100, 2 below U+10000,
+    else 4."""
+    if s.isascii():
+        return 1
+    m = ord(max(s))
+    return 1 if m < 0x100 else 2 if m < 0x10000 else 4
 
 
 def cat(sess, call, args):
@@ -696,25 +880,39 @@ def cat(sess, call, args):
 
 def _cat(sess, args):
     sep = " "
-    items = []
     for name, v in args:
         if name == "sep":
             if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1):
                 raise NotSupported("cat(sep =) other than one string")
             sep = v.data[0]
-        elif v is not NULL:
+    # (a separator goes before every argument but NULL and the first, which is first even when it is NULL:
+    # cat(NULL, "b") is " b", and a zero-length vector is its separator alone, cat("a", character(0), "b") "a  b";
+    # the pieces are the element strings and sep themselves, joined once, so the output is the only new text)
+    out = []
+    k = 0
+    for name, v in args:
+        if name == "sep":
+            continue
+        if v is not NULL:
             if not isinstance(v, RVector) or v.type == "complex":
                 raise NotSupported("cat() of this type")
-            for e in v.data:
+            if k:
+                out.append(sep)
+            for i, e in enumerate(v.data):
+                if i:
+                    out.append(sep)
                 if e is None:
-                    items.append("NA")
+                    out.append("NA")
                 elif v.type == "double":
-                    items.append(fmt.format_real1(e, fmt.real_layout([e])))
+                    out.append(fmt.format_real1(e, fmt.real_layout([e])))
                 elif v.type == "logical":
-                    items.append("TRUE" if e else "FALSE")
+                    out.append("TRUE" if e else "FALSE")
                 else:
-                    items.append(str(e))
-    sess.write_out(sep.join(items))
+                    out.append(str(e))
+        k += 1
+    if "\n" in sep:
+        out.append("\n")
+    sess.write_out("".join(out))
 
 
 # the shapes of calls Rill refuses, checked after R's matching (args.match: `plan`, the formal each actual
@@ -804,7 +1002,47 @@ FORMALS = {
     "min": Closure(DOTS, "na.rm"),
     "max": Closure(DOTS, "na.rm"),
     "mean": Closure("x", "trim", "na.rm", DOTS, required=("x",)),
+    "which": Closure("x", "arr.ind", "useNames", required=("x",)),
+    "which.max": Closure("x", required=("x",)),
+    "which.min": Closure("x", required=("x",)),
+    "range": Closure(DOTS, "na.rm", "finite"),
+    "cumsum": Primitive("x"),
+    "cumprod": Primitive("x"),
+    "cummax": Primitive("x"),
+    "cummin": Primitive("x"),
+    "diff": Closure("x", "lag", "differences", DOTS, required=("x",)),
+    "unique": Closure("x", "incomparables", "fromLast", "nmax", DOTS, required=("x",)),
+    "duplicated": Closure("x", "incomparables", "fromLast", "nmax", DOTS, required=("x",)),
+    "any": Closure(DOTS, "na.rm"),
+    "all": Closure(DOTS, "na.rm"),
+    "match": Closure("x", "table", "nomatch", "incomparables", required=("x", "table")),
+    "sort": Closure("x", "decreasing", "na.last", DOTS, required=("x",)),
+    "order": Closure(DOTS, "na.last", "decreasing", "method"),
     "options": Closure(DOTS),
+    # A3 strings (strings.py), as R 4.5.3 declares them (format's are format.default's, which R dispatches to)
+    "paste": Closure(DOTS, "sep", "collapse", "recycle0"),
+    "paste0": Closure(DOTS, "collapse", "recycle0"),
+    "nchar": Closure("x", "type", "allowNA", "keepNA", required=("x",)),
+    "toupper": Closure("x", required=("x",)),
+    "tolower": Closure("x", required=("x",)),
+    "substr": Closure("x", "start", "stop", required=("x", "start", "stop")),
+    "sprintf": Closure("fmt", DOTS, required=("fmt",)),
+    "format": Closure("x", "trim", "digits", "nsmall", "justify", "width", "na.encode", "scientific", "big.mark",
+                      "big.interval", "small.mark", "small.interval", "decimal.mark", "zero.print", "drop0trailing",
+                      DOTS, required=("x",)),
+    "formatC": Closure("x", "width", "digits", "format", "flag", "mode", "big.mark", "big.interval", "small.mark",
+                       "small.interval", "decimal.mark", "preserve.width", "zero.print", "replace.zero",
+                       "drop0trailing", required=("x",)),
+    "factor": Closure("x", "levels", "labels", "exclude", "ordered", "nmax"),
+    "ordered": Closure("x", "levels", "labels", "exclude", "nmax"),
+    "levels": Primitive("x"),
+    "nlevels": Closure("x", required=("x",)),
+    "is.factor": Closure("x", required=("x",)),
+    "is.ordered": Closure("x", required=("x",)),
+    "droplevels": Closure("x", DOTS, required=("x",)),
+    "as.vector": Closure("x", "mode", required=("x",)),
+    "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
+                   required=("x", "breaks")),
     "list": Closure(DOTS),
     "is.list": Primitive("x"),
     "unlist": Closure("x", "recursive", "use.names", required=("x",)),
@@ -871,6 +1109,16 @@ BUILTINS["crossprod"] = crossprod_
 BUILTINS["tcrossprod"] = tcrossprod_
 BUILTINS["cbind"] = cbind_
 BUILTINS["rbind"] = rbind_
+# A3: factors (factors.py)
+BUILTINS["factor"] = factor
+BUILTINS["ordered"] = ordered
+BUILTINS["levels"] = levels
+BUILTINS["nlevels"] = nlevels
+BUILTINS["is.factor"] = is_factor_
+BUILTINS["is.ordered"] = is_ordered
+BUILTINS["droplevels"] = droplevels
+BUILTINS["as.vector"] = as_vector
+BUILTINS["cut"] = cut
 # A3: lists (lists.py)
 BUILTINS["list"] = list_
 BUILTINS["is.list"] = is_list
@@ -878,6 +1126,16 @@ BUILTINS["[["] = double_bracket
 BUILTINS["unlist"] = unlist_
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
+# A3 strings (strings.py)
+BUILTINS["paste"] = paste
+BUILTINS["paste0"] = paste0
+BUILTINS["nchar"] = nchar
+BUILTINS["toupper"] = toupper
+BUILTINS["tolower"] = tolower
+BUILTINS["substr"] = substr
+BUILTINS["sprintf"] = sprintf
+BUILTINS["format"] = format_
+BUILTINS["formatC"] = formatC
 # A3: sequences and repetition (seqrep.py), summaries (summary.py)
 BUILTINS["seq"] = seq
 BUILTINS["seq_len"] = seq_len
@@ -900,13 +1158,34 @@ def typeof_(sess, call, args):
 
 
 BUILTINS["typeof"] = typeof_
+# replacement functions, called by eval.py's replacement path (assign.py)
+BUILTINS["[<-"] = subassign
+BUILTINS["[[<-"] = subassign2
+BUILTINS["names<-"] = names_assign
+# vector operations (vecops.py)
+BUILTINS["which"] = which
+BUILTINS["which.max"] = which_max
+BUILTINS["which.min"] = which_min
+BUILTINS["range"] = range_
+BUILTINS["cumsum"] = cumsum
+BUILTINS["cumprod"] = cumprod
+BUILTINS["cummax"] = cummax
+BUILTINS["cummin"] = cummin
+BUILTINS["diff"] = diff
+BUILTINS["unique"] = unique
+BUILTINS["duplicated"] = duplicated
+BUILTINS["any"] = any_
+BUILTINS["all"] = all_
+BUILTINS["%in%"] = in_
+BUILTINS["match"] = match
+BUILTINS["sort"] = sort
+BUILTINS["order"] = order
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
-METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default")}
+METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default"), "diff": ("diff", "diff.default"),
+           "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default")}
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
-# (base's letters and LETTERS: the 26 lowercase and uppercase Latin letters)
-LOWER_LETTERS = RVector("character", list("abcdefghijklmnopqrstuvwxyz"))
-UPPER_LETTERS = RVector("character", list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
-VALUES["letters"] = LOWER_LETTERS
-VALUES["LETTERS"] = UPPER_LETTERS
+VALUES["letters"] = letters
+VALUES["LETTERS"] = LETTERS
+VALUES["month.name"] = MONTH_NAME

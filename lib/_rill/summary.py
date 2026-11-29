@@ -22,11 +22,13 @@ What R prints, observed:
   own extreme are compared as numbers while both are numbers, as strings
   (a number printed to 7 significant digits) once either is a string.  No
   elements: Inf or -Inf, or NA for strings, with R's warning.
-- mean: the extended-precision sum divided by n, corrected by the mean of the
-  residuals (also in extended precision), then rounded once (an infinite
-  first mean is the result); trim takes floor(n * trim) from each end of the
-  sorted values (0.5 or more: the median), an NA or NaN giving NA, and is an
-  error for complex numbers.  R's mean is a function that dispatches to
+- mean: the extended-precision sum divided by n, corrected (doubles only; not
+  integers or logicals) by the mean of the residuals, also in extended
+  precision, then rounded once (an infinite first mean is the result; a
+  complex mean is corrected only when both parts' first means are finite);
+  trim takes floor(n * trim) from each end of the sorted values (0.5 or more:
+  the median, an odd length's middle element in x's own type), an NA or NaN
+  giving NA, and is an error for complex numbers.  R's mean is a function that dispatches to
   mean.default, which its errors and warnings name (Calls: mean ->
   mean.default).
 
@@ -354,17 +356,18 @@ def _extreme(sess, call, args, which):
     t = _top(vs)
     if t == "complex":
         raise RError("invalid 'type' (complex) of argument", call)
-    from .base import _collate_key
+    # (strings in R's collation: collate.key refuses what Rill doesn't order exactly yet)
+    from .collate import key
     rtype = t if t in ("double", "character") else "integer"
     with mem.reserve(1, rtype):
         # cur: the running result, ("num", x, its type) or ("str", s); an NA anywhere is the result
         cur = None
         for v in vs:
-            got = _arg_extreme(v, which, na_rm, _collate_key)
+            got = _arg_extreme(v, which, na_rm, key)
             if got == "na":
                 return RVector(rtype, [None])
             if got is not None:
-                cur = got if cur is None else _better(cur, got, which, _collate_key)
+                cur = got if cur is None else _better(cur, got, which, key)
         if cur is None:
             if t == "character":
                 sess.warn("no non-missing arguments, returning NA", call)
@@ -478,42 +481,61 @@ def mean(sess, call, args):
         if cplx:
             def part(f):
                 return lambda: (f(e) for e in data if not dropped(e))
-            re = _ld_mean(part(lambda e: e.real), n)
-            im = _ld_mean(part(lambda e: e.imag), n)
-            return RVector("complex", [complex(re, im)])
+            re, im = part(lambda e: e.real), part(lambda e: e.imag)
+            s_re, s_im = _ld_first(re, n), _ld_first(im, n)
+            # (the correction only when both first means are finite: mean(complex(real = NaN, imaginary =
+            # c(1e16, 1, -1e16))) keeps the imaginary part's first mean, R 4.5.3)
+            if s_re is not None and s_im is not None and s_re.kind == "num" and s_im.kind == "num":
+                s_re, s_im = _ld_correct(re, n, s_re), _ld_correct(im, n, s_im)
+            return RVector("complex", [complex(_ld_double(s_re), _ld_double(s_im))])
+        # (integers and logicals: one pass, no correction, R 4.5.3)
+        exact = x.type in ("logical", "integer")
         if trimmed:
-            xs = [float(e) for e in data if not dropped(e)]
+            xs = [e if exact else float(e) for e in data if not dropped(e)]
             if any(e != e for e in xs):
                 # (a trimmed mean of an NaN is NA, R 4.5.3)
                 return RVector("double", [None])
             xs.sort()
             if trim >= 0.5:
-                return RVector("double", [_median(xs)])
+                if n % 2:
+                    # (an odd length's middle element, in x's own type: mean(c(FALSE, TRUE, TRUE), trim = 0.5) is
+                    # TRUE)
+                    return RVector(x.type, [xs[n // 2]])
+                return RVector("double", [_ld_mean(lambda: iter((float(xs[n // 2 - 1]), float(xs[n // 2]))), 2, not exact)])
             lo = int(math.floor(n * trim))
-            return RVector("double", [_ld_mean(lambda: (xs[i] for i in range(lo, n - lo)), n - 2 * lo)])
-        return RVector("double", [_ld_mean(lambda: (float(e) for e in data if not dropped(e)), n)])
+            return RVector("double", [_ld_mean(lambda: (float(xs[i]) for i in range(lo, n - lo)), n - 2 * lo, not exact)])
+        return RVector("double", [_ld_mean(lambda: (float(e) for e in data if not dropped(e)), n, not exact)])
 
 
-def _median(xs):
-    n = len(xs)
-    if n % 2:
-        return xs[n // 2]
-    return _ld_mean(lambda: iter((xs[n // 2 - 1], xs[n // 2])), 2)
-
-
-def _ld_mean(values, n):
-    """R's mean of n doubles, values() iterating them afresh: the extended-precision sum divided by n, then
-    corrected by the extended-precision mean of the residuals (R 4.5.3: mean(c(1e20, 1, -1e20)) is 0); an
-    infinite or NaN first mean is the result."""
+def _ld_first(values, n):
+    """The extended-precision sum of the n values divided by n (None for none)."""
     if n == 0:
-        return math.nan
+        return None
     s = _LD()
     for x in values():
         s = s.add(_LD.of(x))
-    s = s.div_int(n)
-    if s.kind != "num":
-        return s.to_double()
+    return s.div_int(n)
+
+
+def _ld_correct(values, n, s):
+    """s corrected by the extended-precision mean of the residuals."""
     t = _LD()
     for x in values():
         t = t.add(_LD.of(x).add(s.neg_()))
-    return s.add(t.div_int(n)).to_double()
+    return s.add(t.div_int(n))
+
+
+def _ld_double(s):
+    return math.nan if s is None else s.to_double()
+
+
+def _ld_mean(values, n, correct=True):
+    """R's mean of n doubles, values() iterating them afresh: the extended-precision sum divided by n, then (for
+    doubles) corrected by the extended-precision mean of the residuals (R 4.5.3: mean(c(1e20, 1, -1e20)) is 0);
+    an infinite or NaN first mean is the result."""
+    s = _ld_first(values, n)
+    if s is None:
+        return math.nan
+    if correct and s.kind == "num":
+        s = _ld_correct(values, n, s)
+    return s.to_double()
