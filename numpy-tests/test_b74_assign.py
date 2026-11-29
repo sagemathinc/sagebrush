@@ -1,0 +1,135 @@
+# Setting through an index, as NumPy 2 does it (B74): a Python int checked against an integer dtype (OverflowError,
+# the destination kept); one element set by a full integer index packs the value as one scalar (a list into bool is
+# its truth, into a number dtype refused); an object element is the value itself; a 0-d boolean index; NumPy's
+# errors where a value doesn't fit the index
+import warnings
+
+import numpy as np
+
+warnings.simplefilter("ignore")
+
+
+def show(a):
+    return a.tolist() if isinstance(a, np.ndarray) else a
+
+
+def setp(label, a, k, v):
+    try:
+        a[k] = v
+        print(label, repr(k), repr(v), "->", show(a))
+    except Exception as e:
+        print(label, repr(k), repr(v), "!!", type(e).__name__, e, show(a))
+
+
+# (a Python int, alone or in a sequence, out of an integer dtype's range: NumPy's OverflowError, the array kept; a
+# NumPy integer cast into an unsigned dtype, checked into a signed one; floats by int())
+ints = [-1, 128, 256, 2 ** 31, 2 ** 63, 2 ** 64, -2 ** 63 - 1, 1.5, -1.5, 300.0, True, np.int64(-1), np.int64(300), np.int16(-200),
+        np.uint32(2 ** 31), np.float64(300.0), np.float64(-1.0), np.array(300), np.array(-1)]
+for dt in ["uint8", "int8", "int16", "uint16", "int32", "uint32", "int64", "uint64", "bool", "float32"]:
+    # (uint64 past 2**53 isn't supported: only Python values into it)
+    for v in ints if dt != "uint64" else ints[:11]:
+        for k in [0, slice(None), [0], np.array([True, False])]:
+            setp(dt, np.array([9, 8], dtype=dt), k, v)
+for v in [[-1, 2], [1, 300], [300, 1], [300], [-1], [1.5, 300], [2, 300.0], (2, 300), [np.int64(-1), 2], [np.int64(300), 2], [True, 2]]:
+    for k in [slice(None), slice(0, 1), [0, 1], np.array([True, True])]:
+        setp("u8", np.array([9, 8], dtype="uint8"), k, v)
+for k in [slice(None), (slice(None), slice(None)), Ellipsis]:
+    for v in [[1, 300], [[1, 2], [3, 300]], [[1], [300]]]:
+        setp("u8 2x2", np.zeros((2, 2), dtype="uint8"), k, v)
+setp("u8", np.array([9, 8], dtype="uint8"), 5, -1)
+setp("u8 0-d", np.array(5, dtype="uint8"), (), -1)
+setp("u8 0-d", np.array(5, dtype="uint8"), Ellipsis, -1)
+setp("u4", np.zeros(2, dtype="uint32"), 0, 2 ** 63)
+setp("i8", np.zeros(2, dtype="int8"), [0], np.int64(300))
+setp("i8", np.zeros(2, dtype="int8"), [0], np.float64(300.0))
+for v in [-1, 300, [1, -1], np.int64(300)]:
+    a = np.zeros(2, dtype="uint8")
+    try:
+        a.fill(v)
+        print("fill", repr(v), a.tolist())
+    except Exception as e:
+        print("fill", repr(v), type(e).__name__, e, a.tolist())
+for v, dt in [(300, "u1"), (-1, "u1"), (2 ** 63, "u4"), (2 ** 40, "i4"), ([1, 300], "u1"), (128, "i1")]:
+    try:
+        print("full", repr(v), dt, np.full(2, v, dtype=dt).tolist())
+    except Exception as e:
+        print("full", repr(v), dt, type(e).__name__, e)
+for f in [lambda: np.array([1], dtype="u4") + 2 ** 63, lambda: np.uint32(1) + 2 ** 63, lambda: np.array(2 ** 63, dtype="u4")]:
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+
+# (None and complex into an integer or float dtype: NumPy's TypeError in its words; into bool, the truth)
+for dt in ["int8", "uint8", "int64", "float64", "float32", "bool"]:
+    for v in [None, 1j, [1j, 2], [None, 1], np.complex128(1 + 2j)]:
+        for k in [0, slice(None), [0]]:
+            setp(dt, np.zeros(2, dtype=dt), k, v)
+for f in [lambda: np.array([1j], dtype=float), lambda: np.array([1j], dtype=int), lambda: np.array([1j], dtype=bool), lambda: np.array([None], dtype=int)]:
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+
+# (one element by a full integer index: the value one scalar, as ndarray.fill takes it)
+vals = [[0], (0,), [], [[0]], [0, 1], np.array([0]), np.array([[0]]), np.array([0, 0]), np.array(0), np.array([], dtype=int),
+        [np.array(0)], range(1), range(0), [None], [""], [False]]
+for dt in ["bool", "int8", "uint8", "int64", "uint64", "float64", "float32", "complex128"]:
+    for v in vals:
+        setp(dt, np.ones(2, dtype=dt), 0, v)
+for k in [(0, 1), (0,), (0, Ellipsis), -1, np.int64(0), np.array(0), [0]]:
+    for v in [[0], (0,), [], [[0]], [0, 1], np.array([0])]:
+        setp("bool 2x2", np.ones((2, 2), dtype=bool), k, v)
+        setp("int 2x2", np.ones((2, 2), dtype=int), k, v)
+for k in [(), Ellipsis]:
+    for v in [[0], [], [[0]], [0, 1], np.array([0]), np.array([[0]])]:
+        setp("bool 0-d", np.array(True), k, v)
+        setp("int 0-d", np.array(5), k, v)
+
+# (an object element is the value itself, a 0-d array too; a 0-d view otherwise takes an array's element)
+for k in [0, np.int64(0), -1, (0, Ellipsis), [0]]:
+    for v in [np.array(None), np.array(5), np.array(5, dtype=object), np.array([1]), [1], (), np.float64(2)]:
+        a = np.array([9, 8], dtype=object)
+        try:
+            a[k] = v
+            print("obj", repr(k), repr(v), type(a[0]).__name__, repr(a[0]), a[0] is v)
+        except Exception as e:
+            print("obj", repr(k), repr(v), type(e).__name__, e, a.tolist())
+for k in [(), Ellipsis]:
+    for v in [np.array(None), np.array([[3]], dtype=object), [1]]:
+        a = np.array(9, dtype=object)
+        a[k] = v
+        print("obj 0-d", repr(k), repr(v), type(a[()]).__name__, repr(a[()]), a[()] is v)
+v = np.array(None)
+o = np.ones((2, 2), dtype=object)
+o[0, np.array(1)] = v
+print(o[0, 1] is v)
+for k, v in [(slice(None), [[1]]), ([0], [[1]]), (np.array([True, False]), [[1]]), (np.array([True, False]), ["p", "q"]), ([0], ["p", "q"])]:
+    setp("obj", np.array([None, 1], dtype=object), k, v)
+
+# (strings: an element takes one string)
+for k in [0, -1, [0], slice(None), (0, Ellipsis), np.array([True, False])]:
+    for v in ["z", ["p", "q"], np.array(["w"]), [[1]]]:
+        setp("str", np.array(["a", "bb"]), k, v)
+
+# (a 0-d boolean index: an axis of length 1 if true, else 0)
+for k, v in [(np.array(True), 7), (np.array(False), 7), (True, [7, 8]), (np.array(True), [[7, 8]]), (False, []), ((np.array(True), 0), 9),
+             (np.True_, 5), (np.False_, 5)]:
+    setp("arange", np.arange(2), k, v)
+setp("2x2", np.zeros((2, 2), dtype=int), (slice(None), np.array(True)), [[1], [2]])
+for k in [np.array(True), np.array(False), True]:
+    for v in [3, [6], [[3]], [1, 2]]:
+        setp("0-d", np.array(5), k, v)
+
+# (NumPy's errors where a value doesn't fit: a view's broadcast, an advanced index's, one boolean index's, a nested
+# list deeper than a view)
+for sh, tgt, k in [((2, 3), (3,), slice(None)), ((2,), (3,), slice(None)), ((2, 1, 3), (2, 2, 2), Ellipsis), ((1, 1, 2), (3,), slice(0, 1))]:
+    setp("bcast", np.zeros(tgt), k, np.ones(sh))
+    setp("bcast", np.zeros(tgt), [0], np.ones(sh))
+for k, v in [(([0, 1], [0, 1]), np.ones(3)), (slice(None), [[1, 2, 3]]), (slice(None), [[[1, 2]]]), (0, [[[1, 2]]]), ((0, slice(None)), [[1, 2]]),
+             (np.array([[True, False], [False, True]]), [1, 2, 3]), (np.array([[True, False], [False, True]]), [[1, 2]]), ((0, [1]), [[[5]]]),
+             (slice(None), np.ones((1, 1, 2))), ([0], np.ones((1, 1, 1, 2)))]:
+    setp("2x2", np.zeros((2, 2)), k, v)
+for k in [np.array([True, False]), np.array([True, True])]:
+    for v in [[7, 8], [[7, 8]], [7], [], np.array([[1], [2]])]:
+        setp("mask", np.zeros(2, dtype=int), k, v)

@@ -1,0 +1,63 @@
+# Reading through an index, as NumPy 2 does it (B74): a 0-d boolean index (a Python or NumPy bool too) adds an axis
+# of length 1 if true, else 0, as an advanced index; advanced indices separated by a slice, an Ellipsis (even one of
+# no axes) or None put their broadcast dimensions first, adjacent ones in place; an empty list is an integer index;
+# a full integer index (a 0-d integer array among its integers too) gives a scalar; np.broadcast_arrays gives a
+# tuple, an array already of the shape itself
+import numpy as np
+
+
+def g(x, k):
+    try:
+        r = x[k]
+        print(repr(k), "->", type(r).__name__, np.shape(r), np.ravel(r).tolist())
+    except Exception as e:
+        print(repr(k), "!!", type(e).__name__, e)
+
+
+a = np.arange(6).reshape(2, 3)
+b = np.arange(24).reshape(2, 3, 4)
+T, F = np.array(True), np.array(False)
+for k in [T, F, (T,), (T, 0), (0, T), (T, [0, 1]), ([0, 1], T), (T, T), (T, F), (F, [0]), (T, Ellipsis), (Ellipsis, T), (None, T), (T, None, 1),
+          (slice(None), T), (slice(None), T, [1, 2]), (T, slice(None), [1, 2]), True, False, (True, 0), (0, True), (np.True_,), np.False_,
+          (T, np.array([True, False])), (np.array([True, False]), T), ([1], T, [2]), ([[1]], T, 0)]:
+    g(a, k)
+for k in [(None, [1, 0], Ellipsis, [1, 2]), ([1, 0], Ellipsis, [1, 2]), ([1, 0], [1, 2], Ellipsis), (Ellipsis, [1, 0], [1, 2]), ([1, 0], None, [1, 2]),
+          (None, [1, 0], [1, 2]), ([1, 0], [1, 2], None), (0, [1, 2]), (0, Ellipsis, [1, 2]), (0, None, [1, 2]), (Ellipsis, 0, [1, 2]),
+          ([0], Ellipsis, 0), ([[0], [1]], Ellipsis, [1, 2]), (None, Ellipsis, [1, 0], [1, 2]), ([1, 0], [1, 2], Ellipsis, None),
+          ([1, 0], [[1], [2]], Ellipsis), (np.array([True, False]), Ellipsis, [1, 2]), (np.array([True, False]), [1, 2]),
+          (Ellipsis, np.array([[True, False, True], [False, True, True]])), (None, np.array(0), None, [0]), ([1], np.array(1))]:
+    g(a, k)
+for k in [([0, 1], slice(None), [1, 2]), (slice(None), [0, 1], [1, 2]), ([0, 1], [0, 2], slice(None)), (0, slice(None), 0), (0, Ellipsis, 0),
+          ([0], Ellipsis, [0]), (Ellipsis, [0], [0]), (Ellipsis, [0], None, [0]), ([0], 1, 2), (None, 0, [1], None), (slice(None), None, [0], [1]),
+          (slice(None), [0], Ellipsis, [0]), (slice(None), [0], Ellipsis, 0), (slice(None), 0, Ellipsis, [0]), (slice(None), 0, Ellipsis, 0),
+          (slice(None), T, Ellipsis, [0]), (slice(None), [0, 1], T, [0]), (slice(None), [0], T, Ellipsis, [0]), (T, None, [0]), (None, T)]:
+    g(b, k)
+x = np.arange(2)
+for k in [[], ([],), [[]], np.array([]), np.array([], dtype=int), [[], []], np.array([[]])]:
+    g(x, k)
+for k in [([], []), ([], 0), [[]]]:
+    g(a, k)
+# (a full integer index, a 0-d integer array among its integers, gives a scalar)
+for k in [np.array(1), (np.array(1), 0), (np.array(1), slice(None)), (np.int64(1), np.int8(2)), (0, np.array(2))]:
+    g(a, k)
+y = np.array(5)
+for k in [T, F, True, (), None, (None, True)]:
+    g(y, k)
+o = np.array([None, 1, "x"], dtype=object)
+s = np.array(["a", "bb"])
+for arr in [o, s]:
+    for k in [np.array(1), 1, (1,), (1, Ellipsis), T, []]:
+        g(arr, k)
+
+# np.broadcast_arrays
+p = np.array([1])
+q = np.array([[1], [2]])
+r = np.broadcast_arrays(p)
+print(type(r).__name__, len(r), r[0] is p, r[0].flags.writeable)
+r = np.broadcast_arrays(p, q)
+print(type(r).__name__, r[0] is p, r[1] is q, r[0].shape, r[1].flags.writeable)
+r = np.broadcast_arrays([1, 2], np.array(3))
+print(type(r).__name__, [type(t).__name__ for t in r], [t.shape for t in r], r[0].flags.writeable)
+c = np.arange(3)
+r = np.broadcast_arrays(c, c)
+print(r[0] is c, r[1] is c, np.broadcast_arrays())
