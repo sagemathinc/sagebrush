@@ -1,13 +1,15 @@
 # B113's dtype edge cases, as NumPy 2.5 on x86-64 Linux: 32-bit integer products modulo 2**32 (multiply, square,
 # out=, strided, dot, matmul, accumulate, at, einsum, convolve) and exact int64 dot products; narrow integer powers
 # by repeated squaring in the dtype; complex64 scalars of float32 parts; complex64 arithmetic in float32 with a weak
-# Python scalar cast first; complex multiply and square as NumPy's fused (FMA) SIMD loop, division by Smith's method;
-# maximum and minimum of signed zeros, fmax.reduce's; string truth; astype's casting= and copy=False; exact int64
-# sums; float ufuncs of integer arrays and Python ints; empty bitwise reductions; shape checks; unique's complex NaNs
-# and signed zeros; complex sign and isinf; single-character dtype codes.
+# Python scalar cast first, division by Smith's method; maximum and minimum of signed zeros, fmax.reduce's; string
+# truth; astype's casting= and copy=False; exact int64 sums; float ufuncs of integer arrays and Python ints; empty
+# bitwise reductions; shape checks; unique's complex NaNs and signed zeros; complex sign and isinf; single-character
+# dtype codes.
 # (Values printed by repr or float.hex, so signed zeros and last bits show; warnings as category and text.
-# fmax/fmin of equal zeros elementwise and the length-dependent SIMD casts of NaN are left out: NumPy's results
-# there depend on the CPU's vector width.)
+# Left out, as NumPy's results there depend on its build and CPU dispatch: fmax/fmin of equal zeros elementwise and
+# the length-dependent SIMD casts of NaN (the vector width), and complex multiply and square where fusing their
+# products (NumPy's SIMD loop on FMA hardware) changes the result: only products the fused and unfused loops agree
+# on are here, of exact values. test/numpy-b113-dispatch.test.ts pins Sagebrush's unfused results.)
 import numpy as np, warnings
 
 inf, nan = float("inf"), float("nan")
@@ -112,23 +114,13 @@ show("c8 add weak float", lambda: np.add(A("c8", [-0.1 + 0j, 0.3 + 0.7j]), 0.1))
 show("c8 sub weak complex", lambda: np.subtract(A("c8", [0.3 + 0.7j]), 0.1 + 0.2j))
 show("c8 mul weak int", lambda: A("c8", [0.1 + 0.3j]) * 3)
 show("c8 div weak float", lambda: A("c8", [1 + 1j]) / 3.0)
-show("c8 multiply overflow", lambda: np.multiply(A("c8", [1e20 + 1e20j]), A("c8", [1e20 + 1e20j])))
-show("c8 scalar multiply overflow", lambda: np.complex64(1e20 + 1e20j) * np.complex64(1e20 + 1e20j))
+show("c8 scalar multiply", lambda: np.complex64(1.5 + 2j) * np.complex64(-3 + 0.25j))
 show("c8 divide subnormal", lambda: np.divide(A("c8", [1e-40 + 1e-40j]), A("c8", [1e-40 + 1e-40j])))
 show("c8 divide", lambda: np.divide(A("c8", [0.1 + 0.7j, 3 - 1j, 1e30 + 1j]), A("c8", [0.3 - 0.2j, 1e-30 + 1e-30j, 7 + 1e30j])))
-show("c8 square", lambda: np.square(A("c8", [0.1 + 0.7j, 1e20 + 1e20j, 3e19 + 1e-20j])))
 show("c8 reciprocal", lambda: np.reciprocal(A("c8", [0.1 + 0.7j, 3 - 1j])))
-show("c16 multiply overflow", lambda: np.multiply(A("c16", [1e200 + 1e200j]), A("c16", [1e200 + 1e200j])))
-show("c16 scalar multiply overflow", lambda: np.complex128(1e200 + 1e200j) * np.complex128(1e200 + 1e200j))
-show("c16 square overflow", lambda: np.square(A("c16", [1e200 + 1e200j])))
-# (the fused loop's flags with infinite and NaN parts)
-for x, y in [(complex(inf, nan), 1j), (complex(inf, 1), complex(0, nan)), (complex(nan, 1), complex(inf, 0)),
-             (complex(0, nan), complex(inf, 1)), (complex(inf, 0), 0j), (complex(inf, inf), complex(0, nan))]:
-    for d in ("c16", "c8"):
-        show("%s multiply (%r, %r)" % (d, x, y), lambda: np.multiply(A(d, [x]), A(d, [y])))
-        show("%s square %r" % (d, x), lambda: np.square(A(d, [x])))
 
-# (the fused loop's last bits: products of pseudo-random parts, a linear congruential generator on both sides)
+# (products of exact values, which fused and unfused loops agree on: integer parts below 2**11; pseudo-random, a
+# linear congruential generator on both sides)
 state = [12345]
 
 
@@ -138,13 +130,17 @@ def rnd():
 
 
 for d in ("c16", "c8"):
+    xi = A(d, [complex(round(rnd() * 2000), round(rnd() * 2000)) for _ in range(64)])
+    yi = A(d, [complex(round(rnd() * 2000), round(rnd() * 2000)) for _ in range(64)])
+    show("%s multiply exact" % d, lambda: np.multiply(xi, yi))
+    show("%s multiply exact strided" % d, lambda: np.multiply(xi[::3], yi[1::3]))
+    show("%s square exact" % d, lambda: np.square(xi))
+    show("%s multiply by 2" % d, lambda: np.multiply(xi, 2))
     xs = A(d, [complex(rnd(), rnd()) for _ in range(64)])
     ys = A(d, [complex(rnd() * 1e3, rnd() * 1e-3) for _ in range(64)])
-    show("%s multiply random" % d, lambda: np.multiply(xs, ys))
-    show("%s square random" % d, lambda: np.square(xs))
     show("%s divide random" % d, lambda: np.divide(xs, ys))
     show("%s add random" % d, lambda: np.add(xs, ys))
-    show("%s multiply random strided" % d, lambda: np.multiply(xs[::3], ys[1::3]))
+    show("%s subtract random" % d, lambda: np.subtract(xs, ys))
 
 # 5. maximum and minimum of signed zeros: the second operand; fmax.reduce and fmin.reduce: the first
 for fn in ("maximum", "minimum"):

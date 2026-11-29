@@ -58,15 +58,19 @@ pass, and CI runs them.
   the fused multiply-adds of glibc's x86-64 FMA build. It agrees with glibc on
   every one of 200,000 test inputs each, and Python's `math.log`/`math.exp`
   use it too, so they match CPython.
-- **Complex and 32-bit arithmetic as NumPy's x86-64 loops:** complex `multiply` and `square` are NumPy's SIMD loop
-  on FMA hardware, the real part `fma(a, c, -(b d))` and the imaginary part `fma(a, d, b c)`, each fused
-  multiply-add correctly rounded in software (a Python operator on two NumPy complex scalars is NumPy's scalar math,
-  unfused). complex64 `add`, `subtract`, `multiply`, `divide`, `square`, `reciprocal` and `sign` run in float32, a
-  Python scalar operand first cast to complex64, and complex64 scalars hold float32 parts (`.real` is a float32).
+- **Complex and 32-bit arithmetic as NumPy's loops are written:** complex64 `add`, `subtract`, `multiply`,
+  `divide`, `square`, `reciprocal` and `sign` run in float32 (each operation rounded), a Python scalar operand first
+  cast to complex64, and complex64 scalars hold float32 parts (`.real` is a float32). Complex `multiply` and
+  `square` are unfused, `ac - bd` and `ad + bc` with each product rounded. NumPy's x86-64 build fuses its SIMD
+  loop's products on FMA hardware (`fma(a, c, -(b d))`, `fma(a, d, b c)`), which changes the last bit of about half
+  of its finite results and some results at overflow: for `z = np.complex64(1e20 + 1e20j)`, `np.multiply(z, z)` is
+  `-inf+infj` there and `nan+infj` here (as NumPy's scalar math and unfused builds give). Which NumPy gives depends
+  on its build and CPU dispatch, so Sagebrush doesn't follow it (`test/numpy-b113-dispatch.test.ts` pins its values).
   int32 and uint32 products (`multiply`, `square`, `power`, `matmul`, `dot`) wrap modulo $2^{32}$, and narrow integer
-  powers square repeatedly in the dtype. int64 sums and matrix products are exact past $2^{53}$ on the way; only a
-  result a double can't hold is refused. Of 0.0 and -0.0, `maximum` and `minimum` give the second operand, as NumPy
-  does everywhere; `fmax` and `fmin` give NumPy's reduction's sign, but elementwise NumPy's sign depends on its
+  powers square repeatedly in the dtype; an integer `matmul` whose products and sums all stay below $2^{53}$ in
+  magnitude takes the float GEMM, exactly. int64 sums and matrix products are exact past $2^{53}$ on the way; only
+  a result a double can't hold is refused. Of 0.0 and -0.0, `maximum` and `minimum` give the second operand, as
+  NumPy does everywhere; `fmax` and `fmin` give NumPy's reduction's sign, but elementwise NumPy's sign depends on its
   vector width (the first operand in a loop's scalar tail, the second in its vector body), which Sagebrush doesn't
   follow.
 - **Not bit-for-bit, to rounding error only:**
