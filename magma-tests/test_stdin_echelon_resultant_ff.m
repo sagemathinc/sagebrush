@@ -1,7 +1,7 @@
 // EchelonForm's transformation T, T * M = E, over Z, Q and GF(p)
-E, T := EchelonForm(Matrix(Integers(),1,1,[-2])); print E, T;
-E, T := EchelonForm(Matrix(Rationals(),1,1,[2])); print E, T;
-E, T := EchelonForm(Matrix(GF(5),1,1,[2])); print E, T;
+E, T := EchelonForm(Matrix(Integers(),1,1,[-2])); print E; print T;
+E, T := EchelonForm(Matrix(Rationals(),1,1,[2])); print E; print T;
+E, T := EchelonForm(Matrix(GF(5),1,1,[2])); print E; print T;
 M := Matrix(Integers(),2,2,[2,4,6,8]);
 E, T := EchelonForm(M); print E; print T; print T*M eq E;
 A := Matrix(Rationals(),2,3,[0,2,1,1,1,1]);
