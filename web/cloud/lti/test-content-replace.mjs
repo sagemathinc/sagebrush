@@ -160,6 +160,8 @@ const replacePin = (db) => db.prepare("INSERT OR REPLACE INTO pins (kind, rid, i
   const q5 = await changes(replaceBundle(db));
   const b1 = await db.prepare("SELECT size, token, state, refs FROM bundles WHERE owner_ref = ? AND sha = ?").bind(OW, SHA1).first();
   ok(q5 === 0 && b1.size === 10 && b1.token === "t".repeat(32) && b1.state === "held" && b1.refs === 1 && (await counts(db)) === c1, `K5 INSERT OR REPLACE onto a bundle's (owner, sha) changes nothing: size, token, state and refs kept (${q5}, ${JSON.stringify(b1)})`);
+  const e5b = await err(db.prepare("INSERT INTO bundles (owner_ref, sha, size, state, token, deadline) VALUES (?, ?, 10, 'reserved', ?, ?) ON CONFLICT (owner_ref, sha) DO NOTHING").bind(OW, SHA1, "t".repeat(32), t).run());
+  ok(e5b === null && (await counts(db)) === c1, `K5b a repeat write of a bundle's own (owner, sha) with its own token changes nothing and isn't refused: the token rule is for another row's token only (${e5b})`);
   const e6 = await err(db.prepare("INSERT OR REPLACE INTO bundles (owner_ref, sha, size, state, token, deadline) VALUES (?, ?, 10, 'reserved', ?, ?)").bind(OW, "3".repeat(64), "u".repeat(32), t).run());
   const b2 = await db.prepare("SELECT sha FROM bundles WHERE token = ?").bind("u".repeat(32)).first();
   ok(e6?.includes("bundle_token") && b2?.sha === SHA2 && (await counts(db)) === c1, `K6 INSERT OR REPLACE of a new (owner, sha) carrying another bundle's token is refused (bundle_token), that bundle kept (${e6}, ${b2?.sha})`);
