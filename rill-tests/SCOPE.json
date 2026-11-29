@@ -17,6 +17,7 @@
   "rill-tests/arith/test_3.R",
   "rill-tests/errfmt/test_2.R",
   "rill-tests/print/test_1.R",
+  "rill-tests/print/test_2.R",
   "rill-tests/access/test_1.R",
   "rill-tests/args/test_1.R",
   "rill-tests/str/test_1.R",
