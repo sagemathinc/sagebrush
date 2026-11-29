@@ -105,16 +105,21 @@ def format_real(vals, digits=None, scipen=None):
 
 def format_complex(vals, opts=DEFAULT):
     """R's complex layout: the real parts in one layout, the imaginary parts (by magnitude) in another."""
-    re_layout = real_layout([None if z is None else z.real for z in vals], opts.digits, opts.scipen)
-    im_layout = real_layout([None if z is None else abs(z.imag) for z in vals], opts.digits, opts.scipen)
+    re_layout, re_w = _layout([None if z is None else z.real for z in vals], opts.digits, opts.scipen)
+    im_layout, im_w = _layout([None if z is None else abs(z.imag) for z in vals], opts.digits, opts.scipen)
+    # (each part padded to the group's widest, R 4.5.3: c(1+1i, 10+10i) prints " 1+ 1i" "10+10i")
+    parts = [None if z is None else (format_real1(z.real, re_layout), format_real1(abs(z.imag), im_layout))
+             for z in vals]
+    # (a scientific layout's field, which keeps a place for a sign: c(-2e-01-4e-01i, 2e+299+4e+299i))
+    wr = max([len(p[0]) for p in parts if p is not None] + [re_w if re_layout[0] == "e" else 0])
+    wi = max([len(p[1]) for p in parts if p is not None] + [im_w if im_layout[0] == "e" else 0])
     out = []
-    for z in vals:
+    for z, p in zip(vals, parts):
         if z is None:
             out.append("NA")
             continue
-        im = z.imag
-        sign = "-" if im < 0 else "+"  # (R: a negative zero prints +0i)
-        out.append(format_real1(z.real, re_layout) + sign + format_real1(abs(im), im_layout) + "i")
+        sign = "-" if z.imag < 0 else "+"  # (R: a negative zero prints +0i)
+        out.append(p[0].rjust(wr) + sign + p[1].rjust(wi) + "i")
     return out
 
 
@@ -345,6 +350,7 @@ def _operand(e):
 # first line of its deparse, rill-tests/core/test_2.R)
 DEPARSE_CUTOFF = 60
 BREAK = object()       # a place deparse may break a line
+NEWLINE = object()  # (a line break deparse always makes: inside braces)
 
 
 def _pieces(e):
@@ -353,7 +359,7 @@ def _pieces(e):
     stack = [e]
     while stack:
         x = stack.pop()
-        if isinstance(x, str) or x is BREAK:
+        if isinstance(x, str) or x is BREAK or x is NEWLINE:
             out.append(x)
             continue
         parts = _expand(x)
@@ -393,6 +399,12 @@ def _expand(e):
             return ["(", args[0][1], ")"]
         if f in ("[", "[[") and n >= 1:
             return [args[0][1], f] + _arg_parts(args[1:]) + ["]" if f == "[" else "]]"]
+        if f == "{":
+            # (a brace block on its own lines, R 4.5.3: the error header of if (c) { ... } is "if (c) {")
+            parts = ["{"]
+            for _, v in args:
+                parts += [NEWLINE, "    ", v]
+            return parts + [NEWLINE, "}"]
         if f == "if" and n in (2, 3):
             parts = ["if (", args[0][1], ") ", args[1][1]]
             return parts + ([" else ", args[2][1]] if n == 3 else [])
@@ -425,6 +437,12 @@ def deparse_lines(e, cutoff=DEPARSE_CUTOFF, first_only=False):
     lines, cur = [], []
     width = 0
     for p in _pieces(e):
+        if p is NEWLINE:
+            lines.append("".join(cur))
+            if first_only:
+                return lines
+            cur, width = [], 0
+            continue
         if p is BREAK:
             if width > cutoff:
                 lines.append("".join(cur))

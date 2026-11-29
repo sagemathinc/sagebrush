@@ -27,7 +27,7 @@ from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
                      unique, which, which_max, which_min)
 from .eval import NotSupported, RError
-from .values import NULL, Lang, RList, RVector, sym
+from .values import MISSING, NULL, Lang, RList, RVector, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -310,8 +310,31 @@ def _x_double(x):
         return math.inf if n > 0 else -math.inf
 
 
+def _factor_kind(v):
+    cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+    if cls is None or "factor" not in cls.data:
+        return None
+    return "ordered" if "ordered" in cls.data else "factor"
+
+
+def _factor_ops(sess, call, op, vs):
+    """Arithmetic on a factor, as R's Ops.factor (Ops.ordered) answers it: a warning and NA, as long as the
+    longest operand (R 4.5.3: factor(c("a", "b")) + 1 is NA NA, with "'+' not meaningful for factors")."""
+    kinds = [_factor_kind(v) for v in vs]
+    if "ordered" in kinds and "factor" not in kinds:
+        method, msg = "Ops.ordered", "'%s' is not meaningful for ordered factors" % op
+    else:
+        method, msg = "Ops.factor", chr(0x2018) + op + chr(0x2019) + " not meaningful for factors"
+    sess.warn(msg, Lang(sym(method), call.args))
+    n = max(len(v.data) for v in vs)
+    with mem.reserve(n, "logical"):
+        return RVector("logical", [None] * n)
+
+
 def arith(sess, call, args):
     op = call.fn.name
+    if any(_factor_kind(v) for _, v in args):
+        return _factor_ops(sess, call, op, [_vec(v) for _, v in args])
     if len(args) == 1:
         return unary(sess, call, op, _vec(args[0][1]))
     x, y = _vec(args[0][1]), _vec(args[1][1])
@@ -367,6 +390,9 @@ def arith(sess, call, args):
                 else:
                     out[i] = _dbl_op(op, a, b)
                     if op == "%%" and b != 0 and abs(a / b) > _TWO63 and not math.isinf(a / b):
+                        lost += 1
+                    elif op == "^" and a == -math.inf and 2 * _TWO63 < b < math.inf:
+                        # (-Inf to a power past 2^64: R decides its sign by y %% 2, with that warning)
                         lost += 1
             for _ in range(lost):
                 # (R 4.5.3 warns, with no call, once for each element whose |a/b| passes 2^63: 1 %% 1e-300 is 0 with
@@ -1004,10 +1030,20 @@ def _preflight_options(call, plan):
             raise NotSupported("options(%s =)" % name)
 
 
+def _preflight_outer(call, plan):
+    """outer()'s extra arguments with its default FUN, "*": R's error before any argument is evaluated."""
+    fun = [call.args[j][1] for j in range(len(call.args)) if plan[j] == "FUN"]
+    star = not fun or fun[0] is MISSING or (isinstance(fun[0], RVector) and fun[0].type == "character" and
+                                            fun[0].data == ["*"])
+    if star and any(plan[j] is None for j in range(len(call.args))):
+        raise RError('using ... with FUN = "*" is an error', call)
+
+
 PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print}
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
+PREFLIGHT["outer"] = _preflight_outer
 
 # ---------------------------------------------------------------- matrices and distributions
 # (mat.py and dist.py, each imported at its first call: Rill's start doesn't carry them, design §6.1's rill-more
@@ -1037,6 +1073,7 @@ chol_ = _lazy("mat", "chol")
 chol2inv_ = _lazy("mat", "chol2inv")
 diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
+outer_op_ = _lazy("mat", "%o%")
 dnorm_ = _lazy("dist", "dnorm")
 pnorm_ = _lazy("dist", "pnorm")
 qnorm_ = _lazy("dist", "qnorm")
@@ -1219,6 +1256,7 @@ BUILTINS["chol"] = chol_
 BUILTINS["chol2inv"] = chol2inv_
 BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
+BUILTINS["%o%"] = outer_op_
 BUILTINS["dnorm"] = dnorm_
 BUILTINS["pnorm"] = pnorm_
 BUILTINS["qnorm"] = qnorm_

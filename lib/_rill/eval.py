@@ -19,6 +19,11 @@ NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(
 # A1.3 evaluates these (closures and control flow); A1.1 says so
 LATER = {"function": "A1.3", "if": "A1.3", "for": "A1.3", "while": "A1.3", "repeat": "A1.3",
          "break": "A1.3", "next": "A1.3"}
+# builtins written in R as closures, whose arguments R evaluates as their body asks for them, in their formals'
+# order (R 4.5.3: outer(Y = {cat("Y"); 2}, X = {cat("X"); 1}) prints XY), and which take an empty argument as
+# missing (outer(1, 2, ) multiplies)
+FORMAL_ORDER = {"outer"}
+EMPTY_ARGS = {"[", "outer"}
 
 
 class RError(Exception):
@@ -141,12 +146,16 @@ class Session:
                 k = konts.pop()
                 kind = k[0]
                 if kind == "args":
-                    _, e, f, done, i, plan = k
-                    done.append((e.args[i - 1][0], val))
+                    _, e, f, done, i, plan, order = k
+                    done.append((e.args[order[i - 1]][0], val))
                     if i < len(e.args):
-                        konts.append(("args", e, f, done, i + 1, plan))
-                        expr, mode = self._arg(e, i), "eval"
+                        konts.append(("args", e, f, done, i + 1, plan, order))
+                        expr, mode = self._arg(e, order[i]), "eval"
                         continue
+                    if order is not None and order != list(range(len(order))):
+                        # (back in the call's order, as the builtin reads them)
+                        at = {j: n for n, j in enumerate(order)}
+                        done = [done[at[j]] for j in range(len(order))]
                     val = self._apply(f, e, _named(done, plan))
                 elif kind == "dollar":
                     # (x$name: only x is evaluated; the name is the field's, never a variable)
@@ -331,7 +340,7 @@ class Session:
         # (a call's shape is checked before any argument is evaluated, so neither R's matching error nor a
         # refusal follows an argument's effect: design §9, rill-tests/args/)
         for _, v in args:
-            if v is MISSING and name != "[":
+            if v is MISSING and name not in EMPTY_ARGS:
                 raise NotSupported("an empty argument")
         sig = self.formals.get(name)
         plan = None
@@ -350,8 +359,13 @@ class Session:
             raise
         if not args:
             return "return", None, self._apply_now(f, e, [], konts)
-        konts.append(("args", e, f, [], 1, plan))
-        return "eval", self._arg(e, 0), None
+        order = list(range(len(args)))
+        if name in FORMAL_ORDER and plan is not None:
+            fs = list(getattr(sig, "formals", ()))
+            at = lambda j: fs.index(plan[j]) if plan[j] in fs else (fs.index("...") if "..." in fs else len(fs))
+            order.sort(key=lambda j: (at(j), j))
+        konts.append(("args", e, f, [], 1, plan, order))
+        return "eval", self._arg(e, order[0]), None
 
     def _apply_now(self, f, e, done, konts):
         v = self._apply(f, e, done)

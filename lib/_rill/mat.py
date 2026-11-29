@@ -12,7 +12,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import NULL, Lang, RList, RVector, Sym, sym
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -650,55 +650,198 @@ def diag(sess, call, args):
         return _make(t, out, nr, nc)
 
 
-OUTER_FUNS = ("*", "+", "-", "/", "^", "%%", "%/%")
+# (the operators that take no further arguments, R 4.5.3: outer(1:2, 1:2, "+", 1) is "operator needs one or two
+# arguments")
+OPERATORS = ("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|")
+
+
+def _in_outer(err):
+    """An error from inside outer() lists it on Rscript's "Calls:" line."""
+    if err.frames is None:
+        err.frames = ["outer"]
+    return err
 
 
 def outer(sess, call, args):
-    """outer(X, Y, FUN): FUN of every pair, X along the rows; FUN an arithmetic operator's name."""
-    from .base import arith
-    a = dict(args)
-    x, y = a["X"], a["Y"]
-    f = a.get("FUN", RVector("character", ["*"]))
-    if not (isinstance(f, RVector) and f.type == "character" and len(f.data) == 1 and f.data[0] in OUTER_FUNS):
-        raise NotSupported("outer(FUN =) other than an arithmetic operator's name")
+    """outer(X, Y, FUN = "*", ...), as R's closure computes it: "*" as tcrossprod(as.vector(X), as.vector(Y));
+    any other FUN, a function's name (match.fun), on X and Y each extended to the product of their lengths, with
+    the extra arguments; the result's dim c(length(X), length(Y)), its dimnames the operands' names."""
+    x = y = fun = None
+    extra = []
+    for name, v in args:
+        if name == "X":
+            x = v
+        elif name == "Y":
+            y = v
+        elif name == "FUN":
+            fun = v
+        else:
+            extra.append((name, v))
+    if fun is None or fun is MISSING:
+        fun = RVector("character", ["*"])
+    if isinstance(fun, RVector) and fun.type == "character" and fun.data == [None]:
+        # (R's own test of FUN, if (is.character(FUN) && FUN == "*") { ... }, meets the NA)
+        test = Lang(sym("&&"), [(None, Lang(sym("is.character"), [(None, sym("FUN"))])),
+                                (None, Lang(sym("=="), [(None, sym("FUN")), (None, RVector("character", ["*"]))]))])
+        raise _in_outer(RError("missing value where TRUE/FALSE needed",
+                               Lang(sym("if"), [(None, test), (None, Lang(sym("{"), [(None, sym("..."))]))])))
+    star = isinstance(fun, RVector) and fun.type == "character" and fun.data == ["*"]
+    if star and extra:
+        raise RError('using ... with FUN = "*" is an error', call)
     for v in (x, y):
-        _atomic(v, "outer()")
-        if dims(v) is not None:
-            raise NotSupported("outer() of matrices")
-    nx, ny = len(x.data), len(y.data)
-    with mem.reserve(nx * ny, "double", (nx * ny, "double"), (nx * ny, "double")):
-        # (R's outer multiplies in doubles: "*" of integers neither overflows nor stays integer)
-        dbl = f.data[0] == "*"
-        if dbl:
-            for v in (x, y):
-                if v.type == "complex":
-                    raise NotSupported("complex matrix products")
-                if v.type not in ("logical", "integer", "double"):
-                    # (R's own error, from the cross product its outer computes "*" with)
-                    av = lambda n: Lang(sym("as.vector"), [(None, sym(n))])
-                    err = RError("requires numeric/complex matrix/vector arguments",
-                                 Lang(sym("tcrossprod"), [(None, av("X")), (None, av("Y"))]))
-                    err.frames = ["outer"]
-                    raise err
-        tx, ty = ("double", "double") if dbl else (x.type, y.type)
-        cv = (lambda e: None if e is None else float(e)) if dbl else (lambda e: e)
-        xr = RVector(tx, [cv(x.data[i]) for j in range(ny) for i in range(nx)])
-        yr = RVector(ty, [cv(y.data[j]) for j in range(ny) for i in range(nx)])
-        # (R reports FUN's errors and warnings under FUN(X, Y, ...), called from outer)
-        op = Lang(sym(f.data[0]), [(None, sym("X")), (None, sym("Y"))])
-        fun = Lang(sym("FUN"), [(None, sym("X")), (None, sym("Y")), (None, sym("..."))])
-        seen = len(sess.warnings)
+        if v is not NULL and not isinstance(v, RVector):
+            raise NotSupported("outer() of this kind of value")
+        if v is not NULL and dims(v) is not None:
+            raise NotSupported("outer() of matrices (an array result)")
+    xs = RVector("logical", []) if x is NULL else x
+    ys = RVector("logical", []) if y is NULL else y
+    nx, ny = len(xs.data), len(ys.data)
+    xn, yn = _names_of(xs), _names_of(ys)
+    if star:
+        return _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn)
+    name = _match_fun(sess, fun)
+    f = sess.function(name, call)
+    fun_call = Lang(sym("FUN"), [(None, sym("X")), (None, sym("Y")), (None, sym("..."))])
+    if name in OPERATORS and extra:
+        raise _in_outer(RError("operator needs one or two arguments", fun_call))
+    if name == ":" and extra:
+        raise _in_outer(RError("%d arguments passed to ':' which requires 2" % (2 + len(extra)), fun_call))
+    # (X repeated as a whole, Y element by element; a factor stays one, names don't survive)
+    keep = lambda v: {k: a for k, a in v.attrs.items() if k != "names"} if v.attrs else None
+    # (both extended operands are held while FUN runs, so their reservation stays open around FUN's own)
+    with mem.reserve(nx * ny, xs.type, (nx * ny, ys.type)):
+        xr = RVector(xs.type, [xs.data[i] for j in range(ny) for i in range(nx)], keep(xs))
+        yr = RVector(ys.type, [ys.data[j] for j in range(ny) for i in range(nx)], keep(ys))
+        return _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn)
+
+
+def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
+    """FUN(X, Y, ...) on the extended operands, under R's error and warning calls; its result as outer's."""
+    if x is NULL:
+        xr = NULL if not nx * ny else xr
+    if y is NULL:
+        yr = NULL if not nx * ny else yr
+    actual = [(None, xr), (None, yr)] + extra
+    sig = sess.formals.get(name)
+    if sig is not None:
+        from .args import match
+        from .eval import _named
+        probe = Lang(sym(name), [(None, sym("X")), (None, sym("Y"))] + [(n, sym("...")) for n, _ in extra])
         try:
-            r = arith(sess, op, [(None, xr), (None, yr)])
+            plan = match(probe, sig, name)
         except RError as err:
-            if err.call is op:
-                err.call, err.frames = fun, ["outer"]
-            raise
-        finally:
-            sess.warnings[seen:] = [(fun if c is op else c, m) for c, m in sess.warnings[seen:]]
-        xn = x.attrs.get("names") if x.attrs else None
-        yn = y.attrs.get("names") if y.attrs else None
-        return _make(r.type, r.data, nx, ny, xn, yn)
+            err.call = fun_call
+            raise _in_outer(err)
+        actual = _named(actual, plan)
+    # (applied as the function itself, which may read its own name, but reported under FUN(X, Y, ...), the call
+    # R makes, its warnings without a call at top level included)
+    as_call = Lang(sym(name), fun_call.args)
+    seen = len(sess.warnings)
+    try:
+        r = sess._apply(f, as_call, actual)
+    except RError as err:
+        if err.call is as_call or err.call is None:
+            err.call = fun_call
+        raise _in_outer(err)
+    finally:
+        sess.warnings[seen:] = [(fun_call if c is None or c is as_call else c, m) for c, m in sess.warnings[seen:]]
+    if not isinstance(r, RVector) or len(r.data) != nx * ny:
+        if isinstance(r, RVector) or r is NULL:
+            got = 0 if r is NULL else len(r.data)
+            dim_call = Lang(sym("<-"), [(None, Lang(sym("dim"), [(None, sym("robj"))])),
+                                        (None, Lang(sym("c"), [(None, sym("dX")), (None, sym("dY"))]))])
+            raise _in_outer(RError("dims [product %d] do not match the length of object [%d]" % (nx * ny, got),
+                                   dim_call))
+        raise NotSupported("outer() whose FUN returns this kind of value")
+    return _outer_result(r.type, r.data, nx, ny, xn, yn)
+
+
+def _names_of(v):
+    return v.attrs.get("names") if v.attrs else None
+
+
+def _outer_result(t, data, nx, ny, xn, yn):
+    """The result: dim c(nx, ny), dimnames when either operand has names (R 4.5.3: an empty names vector gives
+    dimnames list(NULL, NULL))."""
+    attrs = {"dim": RVector("integer", [nx, ny])}
+    if xn is not None or yn is not None:
+        part = lambda n: NULL if n is None or not n.data else n
+        attrs["dimnames"] = RList([part(xn), part(yn)])
+    return RVector(t, data, attrs)
+
+
+def _match_fun(sess, fun):
+    """match.fun(FUN): a function's name (a function value isn't one in Rill yet)."""
+    if isinstance(fun, RVector) and fun.type == "character" and len(fun.data) == 1 and fun.data[0] is not None:
+        name = fun.data[0]
+        if name in sess.builtins:
+            return name
+        from .eval import _later
+        if _later(name):
+            raise NotSupported("outer(FUN = \"%s\")" % name)
+        get = Lang(sym("get"), [(None, Lang(sym("as.character"), [(None, sym("FUN"))])),
+                                ("mode", RVector("character", ["function"])), ("envir", sym("envir"))])
+        err = RError("object '%s' of mode 'function' was not found" % name, get)
+        err.frames = ["outer", "match.fun", "get"]
+        raise err
+    text = fmt.deparse_constant(fun) if isinstance(fun, RVector) else None
+    if text is None:
+        raise NotSupported("outer(FUN =) of this kind of value")
+    err = RError("'%s' is not a function, character or symbol" % text, Lang(sym("match.fun"), [(None, sym("FUN"))]))
+    err.frames = ["outer", "match.fun"]
+    raise err
+
+
+def _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn):
+    """FUN = "*": tcrossprod(as.vector(X), as.vector(Y)), so a product is summed onto 0 (outer(0, -1) is 0, not
+    -0), integers and logicals as doubles, complex as complex."""
+    from .base import _cplx_op
+    for v in (x, y) if x is NULL or y is not NULL else (x,):
+        cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+        if v is NULL or v.type not in ("logical", "integer", "double", "complex") or cls is not None:
+            av = lambda n: Lang(sym("as.vector"), [(None, sym(n))])
+            err = RError("requires numeric/complex matrix/vector arguments",
+                         Lang(sym("tcrossprod"), [(None, av("X")), (None, av("Y"))]))
+            err.frames = ["outer"]
+            raise err
+    if y is NULL:
+        # (tcrossprod(x, NULL) is tcrossprod(x), x's own products: R's dim<- then wants length(X) * 0 of them)
+        if nx:
+            dim_call = Lang(sym("<-"), [(None, Lang(sym("dim"), [(None, sym("robj"))])),
+                                        (None, Lang(sym("c"), [(None, sym("dX")), (None, sym("dY"))]))])
+            raise _in_outer(RError("dims [product 0] do not match the length of object [%d]" % (nx * nx), dim_call))
+        return _outer_result("complex" if xs.type == "complex" else "double", [], 0, 0, xn, None)
+    cplx = "complex" in (xs.type, ys.type)
+    t = "complex" if cplx else "double"
+    with mem.reserve(nx * ny, t):
+        out = [None] * (nx * ny)
+        if cplx:
+            zero = complex(0.0, 0.0)
+            for j in range(ny):
+                for i in range(nx):
+                    a, b = _as_cplx(xs.data[i], xs.type), _as_cplx(ys.data[j], ys.type)
+                    p = None if a is None or b is None else _cplx_op("*", a, b)
+                    out[j * nx + i] = None if p is None else _cplx_op("+", zero, p)
+        else:
+            for j in range(ny):
+                b = ys.data[j]
+                for i in range(nx):
+                    a = xs.data[i]
+                    # (NA or NaN in X decides before Y's, R 4.5.3: outer(NaN, NA) is NaN, outer(NA, NaN) NA)
+                    if a is None or a != a:
+                        out[j * nx + i] = a
+                    elif b is None or b != b:
+                        out[j * nx + i] = b
+                    else:
+                        out[j * nx + i] = 0.0 + float(a) * float(b)
+        return _outer_result(t, out, nx, ny, xn, yn)
+
+
+def _as_cplx(e, t):
+    if t == "complex":
+        return e
+    from .base import coerce_elt
+    return coerce_elt(e, t, "complex")
 
 
 # the builtins base.py registers, by R name (each reached through base._lazy at its first call)
@@ -716,6 +859,8 @@ ENTRIES = {
     "chol2inv": chol2inv,
     "diag": diag,
     "outer": outer,
+    # (X %o% Y is outer(X, Y))
+    "%o%": lambda sess, call, args: outer(sess, call, [("X", args[0][1]), ("Y", args[1][1])]),
 }
 
 
@@ -783,7 +928,10 @@ def print_matrix(x, write, opts):
         rlab = [("[%d,]" % (i + 1)).rjust(rw) for i in range(nr)]
     heads = [("<NA>" if s is None else s) for s in cn.data] if cn is not None else ["[,%d]" % (j + 1) for j in range(nc)]
     cols = _column_strings(x, nr, nc, opts)
-    widths = [max([fmt.width(heads[j])] + [fmt.width(s) for s in cols[j]]) for j in range(nc)]
+    # (an empty column is as wide as its name, a complex one at least 2, the "+" and "i" of R's complex layout:
+    # R 4.5.3, outer(complex(), c(a = 1), "+"))
+    empty = 2 if x.type == "complex" and nr == 0 else 0
+    widths = [max([fmt.width(heads[j]), empty] + [fmt.width(s) for s in cols[j]]) for j in range(nc)]
     if nc == 0:
         write(" " * rw + "\n")
         for i in range(nr):
