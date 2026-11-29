@@ -28,7 +28,7 @@ core.useSchemas((n) => SCHEMAS[n]);
 // (store.ts's units, bundled as the Worker bundles them)
 const tmp = mkdtempSync(join(tmpdir(), "fleet-store-"));
 writeFileSync(join(tmp, "store.mjs"), execFileSync("bun", ["build", join(here, "store.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
-const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, issueLease, readDecision, bucket } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
+const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, issueLease, readDecision, bucket, peekBucket, grantedAgentCount, sourceOf } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
 rmSync(tmp, { recursive: true, force: true });
 const AUD = "https://dev.sagebrush.space";
 const SITE = "https://fleet.test";
@@ -324,6 +324,76 @@ await reset();
   for (let i = 0; i < 5; i++) got.push(await bucket(d1, "k", 3, 60_000, 1_000_000 + i, core.newId()));
   ok(JSON.stringify(got) === "[true,true,true,false,false]", "F-10: at most 3 in the window", got);
   ok((await bucket(d1, "k", 3, 60_000, 1_000_000 + 60_000, core.newId())) === true, "F-10: the window slides: the first hit has left it");
+}
+
+// ---- the failure-charged source bound and the per-host lease budget (sagebrush-agent #212): peek, the granted count, the source key
+await reset();
+{
+  const d1 = await mf.getD1Database("FLEET_DB");
+  const n = async (k) => (await d1.prepare("SELECT COUNT(*) AS n FROM fleet_bucket_hits WHERE key = ?1").bind(k).first()).n;
+  ok((await peekBucket(d1, "p", 2, 60_000, 1_000_000)) === true && (await n("p")) === 0, "peek: under the limit, and it writes nothing");
+  await bucket(d1, "p", 2, 60_000, 1_000_000, core.newId()); await bucket(d1, "p", 2, 60_000, 1_000_001, core.newId());
+  ok((await peekBucket(d1, "p", 2, 60_000, 1_000_002)) === false && (await n("p")) === 2, "peek: at the limit, false; it reads the rows bucket() counts");
+  ok((await peekBucket(d1, "p", 2, 60_000, 1_000_000 + 60_000)) === true, "peek: the window slides as bucket()'s does");
+  const f = core.newId(), h = core.newId(), other = core.newId();
+  for (const [host, revoked] of [[h, 0], [h, 0], [h, 0], [h, 1], [other, 0]]) {
+    await d1.prepare("INSERT INTO fleet_agents (agent, fleet, host, entry_gen, revoked) VALUES (?1, ?2, ?3, 1, ?4)").bind(core.newId(), f, host, revoked).run();
+  }
+  ok((await grantedAgentCount(d1, f, h)) === 3, "the granted count: the host's bound agents, revoked ones not counted");
+  ok((await grantedAgentCount(d1, f, core.newId())) === 0, "the granted count: 0 for a host with none");
+  // (this file's D1 has migration 0001 only: 0008 applies on top of it, as its CREATE INDEX IF NOT EXISTS allows)
+  const M8 = readFileSync(join(here, "migrations/0008_fleet_agents_by_host.sql"), "utf8");
+  for (const stmt of M8.replace(/--[^\n]*/g, "").split(";").map((x) => x.trim()).filter(Boolean)) await d1.prepare(stmt).run();
+  ok((await grantedAgentCount(d1, f, h)) === 3, "the granted count is unchanged with the index in place");
+  const idx = await d1.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'fleet_agents_by_host'").first();
+  ok(idx?.name === "fleet_agents_by_host", "migration 0008: the index on fleet_agents (fleet, host) exists");
+  const cases = [
+    ["198.51.100.7", "198.51.100.7"],
+    ["2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"],
+    ["2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"],
+    ["2001:0db8:0001:0002::1", "2001:db8:1:2::/64"],
+    ["2001:db8::1", "2001:db8:0:0::/64"],
+    ["::1", "0:0:0:0::/64"],
+    ["::ffff:198.51.100.7", "198.51.100.7"],
+    ["fe80::1%eth0", "fe80:0:0:0::/64"],
+    [null, "unknown"], ["", "unknown"], ["not an address", "unknown"], ["1:2:3:4:5:6:7:8:9", "unknown"], ["1::2::3", "unknown"],
+    // a mapped address is its IPv4 address in every written form (Codex), never one shared ::/64 or "unknown"
+    ["::ffff:c633:6407", "198.51.100.7"], ["0:0:0:0:0:ffff:198.51.100.7", "198.51.100.7"],
+    ["0000:0000:0000:0000:0000:FFFF:C633:6407", "198.51.100.7"], ["::FFFF:198.51.100.7", "198.51.100.7"],
+    ["::", "0:0:0:0::/64"], ["::0.0.0.0", "0:0:0:0::/64"], ["FE80::1%ETH0", "fe80:0:0:0::/64"],
+    // one strict parse: a "::" standing for no group, a stray colon, an IPv4 tail anywhere but the end, leading-zero
+    // or out-of-range octets, an empty zone id, or surrounding space: "unknown"
+    ...["1:2:3:4::5:6:7:8", "::1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7:8::", ":1:2:3:4:5:6:7", "1:2:3:4:5:6:7:", "1.2.3.4::",
+      "::1.2.3.4:5", "01.2.3.4", "1.2.3.256", "::ffff:01.2.3.4", "::ffff:1.2.3", "12345::", "fe80::1%", "%eth0", "fe80::1%one%two", "fe80::1%%", ":::",
+      "1.2.3.4%eth0", " 1.2.3.4", "1.2.3.4 ", `fe80::1%${"z".repeat(60)}`].map((ip) => [ip, "unknown"]), // (the last: past 64 characters)
+  ];
+  for (const [ip, want] of cases) ok(sourceOf(ip) === want, `sourceOf(${JSON.stringify(ip)}) is ${want}`, sourceOf(ip));
+  ok(sourceOf("2001:db8:1:2::a") === sourceOf("2001:db8:1:2:dead:beef:0:1"), "two addresses in one /64 share one source (SEC W1)");
+}
+
+// ---- S-1: each route keys its per-source bucket by sourceOf, through the real handler (TESTS): one /64 is one source,
+// a mapped address counts with its IPv4, and at the limit a second address of the /64 is refused as the same source.
+// Each request fails before authentication (a malformed body, or no header), which both the mirrored core (it charges
+// every request) and #212's (it charges a failure) count against the source.
+{
+  const hits = async (key) => (await all("SELECT COUNT(*) n FROM fleet_bucket_hits WHERE key = ?1", key))[0].n;
+  const LIMIT = 600; // (LEASE_RATE_SOURCE, CHAIN_RATE_SOURCE and GRANT_RATE_SOURCE: 600 a minute each)
+  for (const [method, path, pfx] of [["POST", "/api/fleet/v1/host/lease", "lease"], ["GET", "/api/fleet/v1/host/chain", "chain"], ["GET", "/api/fleet/v1/host/grant", "grant"]]) {
+    await db.prepare("DELETE FROM fleet_bucket_hits WHERE key LIKE ?1").bind(`${pfx}-src:%`).run();
+    const from = (ip) => dispatch(mf, SITE + path, { method, ...(method === "POST" ? { body: "x" } : {}), headers: { "cf-connecting-ip": ip } });
+    for (const ip of ["2001:db8:1:2::a", "2001:DB8:1:2:dead:beef:0:1", "::ffff:198.51.100.9", "198.51.100.9", "2001:db8:1:3::a"]) await (await from(ip)).arrayBuffer();
+    ok((await hits(`${pfx}-src:2001:db8:1:2::/64`)) === 2, `S-1 ${pfx}: two addresses in one /64 are one source`, await all("SELECT key, COUNT(*) n FROM fleet_bucket_hits WHERE key LIKE ?1 GROUP BY key", `${pfx}-src:%`));
+    ok((await hits(`${pfx}-src:198.51.100.9`)) === 2, `S-1 ${pfx}: a mapped address counts with its IPv4`);
+    ok((await hits(`${pfx}-src:2001:db8:1:3::/64`)) === 1, `S-1 ${pfx}: another /64 is another source`);
+    // fill the /64 to its limit: the next address in it is refused as the same source; another /64 isn't
+    const now = Date.now(), room = LIMIT - (await hits(`${pfx}-src:2001:db8:1:2::/64`));
+    for (let i = 0; i < room; i++) await db.prepare("INSERT INTO fleet_bucket_hits (key, t, id) VALUES (?1, ?2, ?3)").bind(`${pfx}-src:2001:db8:1:2::/64`, now - i, core.newId()).run();
+    const r = await from("2001:db8:1:2:ffff::9");
+    ok(r.status === 429, `S-1 ${pfx}: at the limit, a new address in the same /64 is refused`, `${r.status} ${await r.text()}`);
+    const o = await from("2001:db8:1:3::b");
+    ok(o.status !== 429, `S-1 ${pfx}: an address in another /64 isn't`, `${o.status}`);
+    await o.arrayBuffer();
+  }
 }
 
 await mf.dispose();

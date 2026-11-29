@@ -544,7 +544,8 @@ jobs:
     if: always() && (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '')
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
-    # (pull-requests: read, only to read the track-pull or size-accepted label of a queued pull request)
+    # (pull-requests: read, only to read the track-pull label, the head and the size-accepted comments of the pull
+    # request: a pull request's issue comments are readable with it)
     permissions:
       contents: read
       pull-requests: read
@@ -570,31 +571,71 @@ jobs:
       # the track already passed this backstop against the track, and the pull sums them. With
       # the track-pull label the table is still measured and reported, but growth over the
       # backstop doesn't fail it; the merger reads every row. Missing records still fail closed.
-      # The size-accepted label is the same excuse for any pull request whose growth @sagebrush accepted after the
-      # size checklist (@sagebrush's ruling, Nov 23 2026, #1697); only he applies it.
+      # Accepted growth (the merger's ruling, Nov 23 2026, #1697; bound to a head, Nov 28 2026, after #2315) is the
+      # same excuse for one exact head: a comment by a member of the organization whose whole text is
+      # "size-accepted <the head's 40-hex sha>", read from the API when the job runs (never the event's payload), and
+      # matched against the head this run measures: the pull request's head, or in the queue the queued pull
+      # request's.  A new push needs a new acceptance; the size-accepted label no longer counts.
       - name: a track pull?
         id: track
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          # (the names as a JSON array, matched element by element: a label named "x,size-accepted" is not size-accepted)
+          # (the names as a JSON array, matched element by element: a label named "x,track-pull" is not track-pull)
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
           QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_TARGET: ${{ github.event.merge_group.base_ref }}
         run: |
           pull=false
-          excused='(. // []) | any(.[]; . == "track-pull" or . == "size-accepted")'
+          track='(. // []) | any(.[]; . == "track-pull")'
+          # (fails rather than reading "no acceptance" when the comments or the head can't be read)
+          need_gh() { command -v gh > /dev/null || { echo "::error::size-gate: gh is missing, so $1 can't be read"; exit 1; }; }
+          accepted() {
+            need_gh "the comments of #$1"
+            [[ "$2" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::size-gate: #$1's head ($2) isn't a sha"; exit 1; }
+            bodies=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$1/comments" --jq '[.[] | select(.author_association == "OWNER" or .author_association == "MEMBER") | .body]') || { echo "::error::size-gate: reading the comments of #$1 failed"; exit 1; }
+            printf '%s' "$bodies" | jq -s -e --arg want "size-accepted $2" '(add // []) | any(.[]; sub("\\s+$"; "") == $want)' > /dev/null
+          }
           if [ "$EVENT" = pull_request ]; then
-            if printf '%s' "$LABELS" | jq -e "$excused" > /dev/null; then pull=true; fi
+            if printf '%s' "$LABELS" | jq -e "$track" > /dev/null; then pull=true
+            elif [ -n "$PR_NUMBER" ] && accepted "$PR_NUMBER" "$PR_HEAD"; then pull=true; echo "size accepted at $PR_HEAD"; fi
           elif [ "$EVENT" = merge_group ]; then
             n=$(printf '%s' "$QUEUE_REF" | sed -n 's#^refs/heads/gh-readonly-queue/[^/]*/pr-\([0-9][0-9]*\)-.*#\1#p')
-            # (fails rather than reading "no label" when the labels can't be read: a missing gh or a failed call)
             if [ -n "$n" ]; then
-              command -v gh > /dev/null || { echo "::error::size-gate: gh is missing, so the queue entry's labels can't be read"; exit 1; }
+              need_gh "the queue entry's labels"
               labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$n/labels" --jq '[.[].name]') || { echo "::error::size-gate: reading the labels of #$n failed"; exit 1; }
-              if printf '%s' "$labels" | jq -e "$excused" > /dev/null; then pull=true; fi
+              if printf '%s' "$labels" | jq -e "$track" > /dev/null; then pull=true
+              else
+                head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$n" --jq '.head.sha') || { echo "::error::size-gate: reading the head of #$n failed"; exit 1; }
+                if accepted "$n" "$head"; then
+                  # (only a group of this one pull request: the queue builds cumulative groups, and the gate measures
+                  # a group against its base, so an entry built on another entry would have one acceptance cover the
+                  # other's growth; growth-accepted pull requests merge alone, as track pulls do.  The entry is alone
+                  # when its base is the target branch's head)
+                  [[ "$QUEUE_BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::size-gate: the queue entry's base ($QUEUE_BASE) isn't a sha"; exit 1; }
+                  [[ "$QUEUE_TARGET" =~ ^refs/heads/[A-Za-z0-9._/-]+$ ]] || { echo "::error::size-gate: the queue's target ($QUEUE_TARGET) isn't a branch"; exit 1; }
+                  tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${QUEUE_TARGET#refs/}" --jq '.object.sha') || { echo "::error::size-gate: reading $QUEUE_TARGET failed"; exit 1; }
+                  [[ "$tip" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::size-gate: $QUEUE_TARGET's head ($tip) isn't a sha"; exit 1; }
+                  if [ "$tip" != "$QUEUE_BASE" ]; then
+                    echo "::warning::size-gate: #$n is accepted at $head, but its queue entry is built on another entry ($QUEUE_BASE, not $QUEUE_TARGET's head $tip): enforced; a size-accepted pull request merges alone"
+                  else
+                    # (the queue squashes, so the accepted head is bound to the measured commit by its content: that
+                    # commit's tree must be the accepted head merged onto the queue entry's base, so an acceptance of
+                    # any other head can't excuse it)
+                    git cat-file -e "$head^{commit}" 2> /dev/null || git fetch -q origin "$head" || { echo "::error::size-gate: $head can't be fetched"; exit 1; }
+                    want=$(git merge-tree --write-tree "$QUEUE_BASE" "$head") || { echo "::error::size-gate: $head doesn't merge onto $QUEUE_BASE here"; exit 1; }
+                    got=$(git rev-parse "$GITHUB_SHA^{tree}") || { echo "::error::size-gate: the queued commit's tree can't be read"; exit 1; }
+                    [ "$want" = "$got" ] || { echo "::error::size-gate: the queued commit $GITHUB_SHA isn't the accepted head $head merged onto $QUEUE_BASE"; exit 1; }
+                    pull=true; echo "size accepted at $head"
+                  fi
+                fi
+              fi
             fi
           fi
-          echo "track pull: $pull"
+          echo "track pull or accepted size: $pull"
           echo "pull=$pull" >> "$GITHUB_OUTPUT"
       - name: the gate
         env:
@@ -625,7 +666,7 @@ jobs:
               # (only growth is excused: a record, recipe or toolchain problem still fails)
               if [ "$TRACK_PULL" = true ] && node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.exit(r.rows.length > 0 && r.problems.length > 0 && r.problems.every((p) => /: growth \+\d+ exceeds \d+ bytes/.test(p)) ? 0 : 1)' "$RUNNER_TEMP/size-records/size-gate.json"; then
                 echo "::warning::a track pull: growth over the backstop is reported, not enforced; the merger reads every row"
-                echo "**A track pull or accepted size (track-pull or size-accepted label): the rows above are reported, not enforced. The merger reads every row.**" >> "$GITHUB_STEP_SUMMARY"
+                echo "**A track pull (track-pull label) or accepted size (a member's size-accepted comment naming this head): the rows above are reported, not enforced. The merger reads every row.**" >> "$GITHUB_STEP_SUMMARY"
               else
                 exit 1
               fi
