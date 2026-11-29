@@ -1,5 +1,5 @@
 # Square roots of zero and of pure order terms, a power series' negative precision, a pure order term's
-# valuation (power and Laurent), and the leading-term queries of a zero multivariate polynomial (B28 F3, F6,
+# valuation (power and Laurent), an exact zero's relative precision, and the leading-term queries of a zero multivariate polynomial (B28 F3, F6,
 # F8, F9): each row as Sage 10.10 prints it, a refusal as its type and message.  (A nonzero square root over
 # ZZ changes its parent in Sage, B28 F5: that is coercion M6's, not here.)
 def show(label, f, parent=True):
@@ -36,6 +36,9 @@ for B in [QQ, ZZ, GF(3), GF(5)]:
     show("(y - y + O(y^3)).valuation()", lambda: (y - y + O(y^3)).valuation())
     show("L(0).valuation()", lambda: L(0).valuation())
     show("R(0).valuation()", lambda: R(0).valuation())
+    for name, f in [("R(0)", R(0)), ("R(1)", R(1)), ("x^2", x^2), ("O(x^3)", O(x^3)), ("x + O(x^4)", x + O(x^4)), ("L(0)", L(0)), ("y^-2", y^-2), ("O(y^2)", O(y^2)), ("y^-1 + O(y^3)", y^-1 + O(y^3))]:
+        # (an int's parent is the parent model's, B22 F1: coercion M1)
+        show(name + ".precision_relative()", lambda: f.precision_relative(), False)
     for p in [-3, -1, 0, 2]:
         for name, f in [("R(1)", R(1)), ("R(0)", R(0)), ("x", x), ("1+x+O(x^5)", 1 + x + O(x^5))]:
             show("%s.add_bigoh(%d)" % (name, p), lambda: f.add_bigoh(p))

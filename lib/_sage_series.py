@@ -701,7 +701,13 @@ class Series:
 
             sage: R.<t> = QQ[[]]; (t^2 + O(t^5)).precision_relative()
             3
+            sage: R(0).precision_relative(), R(1).precision_relative()
+            (0, +Infinity)
         """
+        # (no known term, an exact zero or O(t^p): nothing to be relative to,
+        # Sage's Python int 0)
+        if not self._c:
+            return 0
         if self._prec is None:
             return _sa().infinity
         return _sa().Integer(self._prec - self._v)
