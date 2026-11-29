@@ -5,6 +5,10 @@ printed as Sage prints them.  Dense, coefficients constant term first."""
 
 from fractions import Fraction as _F
 import re as _re
+import _parents
+# (Sage's sage.structure.coerce_exceptions.CoercionException and
+# sage.categories.pushout.pushout, served to Sage's module paths)
+from _parents import CoercionException, pushout
 
 
 def _sa():
@@ -234,7 +238,7 @@ class _Ring:
         return _sa().Integer(_r.randrange(int(x), int(y)))
 
 
-class IntegerRing_class(_Ring):
+class IntegerRing_class(_Ring, _parents.Parent):
     """The ring of integers, ZZ: exact integers of any size.
 
     ZZ(x) makes an integer from an int, a string, or an integral rational
@@ -262,8 +266,42 @@ class IntegerRing_class(_Ring):
         # (one ZZ: a pickle or a copy of it is ZZ itself, as in Sage)
         return "ZZ"
 
+    def _coerce_map_from_(self, S):
+        """ZZ from int (Sage's native morphism), bool and NumPy's integer
+        types; nothing else coerces in.
+
+        EXAMPLES::
+
+            sage: ZZ.coerce_map_from(int)
+            Native morphism:
+              From: Set of Python objects of class 'int'
+              To:   Integer Ring
+            sage: ZZ.has_coerce_map_from(bool), ZZ.has_coerce_map_from(float)
+            (True, False)
+        """
+        # (an int: ZZ's element is the int itself, a NumPy integer's value)
+        if S is int:
+            return _parents.Map(int, self, int, kind="Native morphism")
+        if S is bool or (isinstance(S, type) and _parents._numpy_kind(S) == "int"):
+            return _parents.Map(S, self, int)
+        return None
+
+    def _get_action_(self, S, op, self_on_left):
+        return _parents.coercion_model.sequence_action(self, S, op, self_on_left)
+
+    def construction(self):
+        """None: ZZ is a base, built from nothing.
+
+        EXAMPLES::
+
+            sage: ZZ.construction() is None
+            True
+        """
+        return None
+
 
 ZZ = IntegerRing_class("Integer Ring", False)
+_parents._ZZ[0] = ZZ
 # The largest degree QQ[a] builds: the number field and every qqbar step on
 # the way (daybreak2's HARD-EC1-1; degree 16 takes 0.2 s, 32 took 8 s).
 _QQ_ALGEBRAIC_MAX_DEGREE = 16
@@ -376,7 +414,7 @@ def _algebraic_extension(R, gens):
         raise NotImplementedError("QQ[%s]: the number field of %s is not available in sagebrush yet (%s)" % (cs[0], f, e)) from None
 
 
-class RationalField(_Ring):
+class RationalField(_Ring, _parents.Parent):
     """The field of rational numbers, QQ: exact fractions, always in lowest terms.
 
     QQ(x) makes a rational from an integer, a fraction, a string such as
@@ -431,8 +469,44 @@ class RationalField(_Ring):
         # (one QQ: a pickle or a copy of it is QQ itself, as in Sage)
         return "QQ"
 
+    def _coerce_map_from_(self, S):
+        """QQ from ZZ (Sage's natural morphism) and int (native); the other
+        integer types through ZZ, its declared source.
+
+        EXAMPLES::
+
+            sage: QQ.coerce_map_from(ZZ)
+            Natural morphism:
+              From: Integer Ring
+              To:   Rational Field
+            sage: QQ.has_coerce_map_from(QQ['x']), QQ.has_coerce_map_from(float)
+            (False, False)
+        """
+        if S is ZZ:
+            return _parents.Map(ZZ, self, _sa().Rational, kind="Natural morphism", injective=True, surjective=False)
+        if S is int:
+            return _parents.Map(int, self, _sa().Rational, kind="Native morphism")
+        return None
+
+    def _get_action_(self, S, op, self_on_left):
+        return _parents.coercion_model.sequence_action(self, S, op, self_on_left)
+
+    def construction(self):
+        """(FractionField, ZZ): QQ is the fraction field of ZZ.
+
+        EXAMPLES::
+
+            sage: QQ.construction()
+            (FractionField, Integer Ring)
+        """
+        return _parents.FractionField(), ZZ
+
 
 QQ = RationalField("Rational Field", True)
+QQ._declare_coercion_source(ZZ)
+ZZ._declare_coercion_target(QQ)
+ZZ._freeze_coercion_()
+QQ._freeze_coercion_()
 
 
 def _derivative_count(args, gen, name):

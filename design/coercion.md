@@ -460,6 +460,26 @@ Families not yet moved keep working through a compatibility hook. When the model
 **Order:** M1, then M2, then M3, M4 and M5 in any order, then M6 to M9. Each PR goes to ENGINE and NUMERIC review.
 The B12 grid is rerun after each PR, with the per-observation diff above.
 
+**The replay gate** (from M1). `scripts/coercion_replay_gate.py BASE NEW --allow ALLOW.json --changes OUT.jsonl`
+compares two runs of the B22 corpus (50,688 ordered cases against Sage 10.10; its `replay.py` runs a build) row by row:
+a row whose disagreement with Sage gains a category, or that agreed and now disagrees, fails the gate unless the
+allow file names it with its reason. Every changed row goes to OUT for the pull request's list, and the counts of
+rows agreeing with Sage are printed per parent. BASE is the previous step's run (for M1, B22's own corpus: master
+b4988e10 replays it with zero drift). Each step commits its allow file as `design/coercion-rows/mN-gate-allow.json`.
+
+**M1, as built.**
+- `lib/_parents.py` holds the model; ZZ and QQ are its first parents (`lib/_sage_poly.py`), with Python's and NumPy's
+  scalar types as parents of their own. `Rational` stays in `lib/sage_all.py` with its own operators (a `Fraction`
+  subclass, so legacy paths still take it) and hands the model only what `Fraction` gives up on: a Python object that
+  isn't a number. Its comparisons with a float are in RDF and with a complex in CDF, as Sage's pushouts.
+- The caches are bounded LRUs (per parent and in all), because pyjs never clears a weak reference; maps hold their
+  parents, within those bounds.
+- Integral rationals already stayed in QQ in Sage mode before M1, so no legacy `isinstance(x, int)` site sees a new
+  input shape.
+- Left for other lanes: NumPy's own answers with a NumPy scalar on the left (or a NumPy bool or float on the right),
+  and NumPy arrays times Sage's rationals (Sagebrush's NumPy scalars and arrays return NotImplemented for Sage's
+  elements); pyjs's complex arithmetic giving `-0j` where CPython gives `+0j`.
+
 ## 10. Size and speed
 
 **Baseline** at e8e7ef32:
@@ -546,6 +566,7 @@ The B12 grid is rerun after each PR, with the per-observation diff above.
    | X3 | Both directions | RR and RDF, CC and CDF, with left-wins (§5) | rows3 |
    | X4 | Action base change without a coercion $B \to P$ | `Mat(RR,2) * RIF(1)` is over RIF (§6) | rows8 |
    | X5 | Comparison without a common parent | False, not an error (§6) | rows1, rows3 |
+   | X6 | (Sagebrush's, not Sage's) ZZ's element is Python's `int` | In pyjs `Integer` is `int` itself (its methods are installed on `int`), so `parent(int(2))` is ZZ, not `<class 'int'>`, and `ZZ(2) + numpy.int64(3)` is NumPy's reflected answer, as `int + numpy.int64` is in Python. Fixing it needs a distinct Integer type, a speed and compatibility decision of its own. | B22's 32 `binary\|ZZ:*\|np*int*` add and mul rows (`design/coercion-rows/m1-gate-allow.json`) |
 
    How the model reproduces them:
    - X1 by terminal negatives (§4 step 2): SR's rule answers False for unembedded fields;
