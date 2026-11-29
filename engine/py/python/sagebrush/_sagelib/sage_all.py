@@ -3297,6 +3297,11 @@ def binomial(n, k):
         (120, 6, -1/8)
         sage: binomial(3/2, 1/2), binomial(-3/2, 1/2), binomial(1/2, -1/2)
         (3/2, 0, 1/2)
+        sage: try:
+        ....:     binomial(10^12 + 1/2, 1/2)
+        ....: except MemoryError as e:
+        ....:     print(type(e).__name__, e.allowance_for)
+        SagebrushMemoryError one binomial coefficient
     """
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
@@ -3330,6 +3335,8 @@ def _binom_general(n, k):
     if k < 0:
         # (0, in n's ring: a rational n's is QQ's, as Sage's)
         return _q(_Fraction(0)) if isinstance(n, _Fraction) else 0
+    if isinstance(n, (int, _Fraction)) and not isinstance(n, bool):
+        _binom_admit(n, k)
     r = 1
     for i in range(k):
         r = r * (n - i)
@@ -3342,6 +3349,22 @@ def _binom_general(n, k):
     if isinstance(r, _Fraction):
         return _q(_Fraction(r) / _math.factorial(k))
     return r / _math.factorial(k)
+
+
+def _binom_admit(n, k):
+    """Admit the product n (n - 1) ... (n - k + 1) of an exact n and its
+    k!, or raise the memory guard's refusal: their bits, an upper estimate (n
+    = a/b: each factor (a - i b)/b has at most bits(a) + bits(k b) + 1 bits
+    over b), as bytes three times over (the product, k!, the quotient),
+    against a quarter of the heap (_capacity.heap_figure, the guards'
+    figure), before any factor is made."""
+    a, b = (n, 1) if isinstance(n, int) else (n.numerator, n.denominator)
+    kb = k.bit_length()
+    need = 3 * k * (abs(a).bit_length() + 2 * b.bit_length() + kb + 1) // 8
+    import _capacity, _memguard
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        raise _memguard.memory_guard("binomial(%s, %d) (its product of %d factors)" % (n, k, k), need, limit, "one binomial coefficient")
 
 
 def random_vector(ring, degree=None, *args, **kwds):
