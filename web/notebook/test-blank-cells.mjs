@@ -3,6 +3,7 @@
 // and the real WorkerKernel (a stand-in worker): as in Jupyter, a blank cell runs nothing and gets no execution count, so
 // the cells after it are numbered as if it weren't there (Codex B21 F9: 1+1, a blank, an empty cell, print were [1] [2]
 // [3] [4], Jupyter's 1, none, none, 2); its old output is cleared; Run all the same; a cell of a comment still counts.
+// In the reactive notebook a blank cell is still run: its run is what forgets the names it defined.
 //   CHROME=google-chrome bun web/notebook/test-blank-cells.mjs
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -24,6 +25,8 @@ try {
     `export * as IP from ${J(join(web, "notebook/ipynb.js"))};`,
     `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
     `export { WorkerKernel } from ${J(join(web, "notebook/worker-kernel.js"))};`,
+    // (the reactive notebook's analyzer, src/dataflow.ts, in the page: web/analyze-worker.ts's answer)
+    `export { analyzeCell } from ${J(join(web, "../src/dataflow.ts"))};`,
   ].join("\n"));
   const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
   if (!b.success) throw new Error(String(b.logs));
@@ -60,6 +63,10 @@ try {
   check(J(r?.saved?.map((n) => (n == null ? null : Number(n)))) === J([1, null, null, 2, 3]), "…and saved so (the blanks' execution count none)", r?.saved);
   check(J(r?.sent) === J(["1+1", "print('COUNT')", "# only a comment"]), "…and only the cells with code sent to the kernel (a comment's cell is code)", r?.sent);
   check(r?.blankOut === "" && r?.blankSaved === "[]", "a blank cell that had output: run, its output cleared", { shown: r?.blankOut, saved: r?.blankSaved });
+  // (the engine forgets the names a cell no longer defines first (host.forget), then runs the cell as it plans it:
+  //  a blank one too, with what it says to forget and scope, not skipped by the notebook)
+  check(r?.reactive?.[0]?.code === "" && J(r.reactive[0].forget) === J(["x"]), "the reactive notebook: a cell that defined x, cleared to blank and run: x forgotten", { r: r?.reactive, all: r?.rall });
+  check(r?.reactive?.filter((m) => !m.code.trim()).length === 2, "…and the blank cell's own run sent as the engine planned it, not skipped", r?.reactive);
   check(J(r?.allShown) === J(["[4]", "[ ]", "[ ]", "[5]", "[6]"]), "Run all: the blanks no count, the others numbered on", r?.allShown);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {

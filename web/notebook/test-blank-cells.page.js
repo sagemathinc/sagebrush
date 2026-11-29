@@ -1,7 +1,7 @@
 // The page for test-blank-cells.mjs: cells, some blank, run through the real WorkerKernel (a stand-in worker that
 // answers each run with start and done, and records the code it was sent) in the real notebook component over the real
 // journal store.
-import { W, N, H, createNotebook, WorkerKernel } from "./all.js";
+import { W, N, H, createNotebook, WorkerKernel, analyzeCell } from "./all.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -38,8 +38,37 @@ window.run = async () => {
   nb.destroy();
   await st.release();
   root.remove();
+  // (the reactive notebook: a cell that defined x cleared to blank and run still goes to the kernel, which forgets x)
+  const rsent = [];
+  const w1 = { terminate() {}, postMessage(m) {
+    if (m.code === undefined) return;
+    rsent.push({ code: m.code, forget: m.forget ?? [] });
+    queueMicrotask(() => { w1.onmessage({ data: { id: m.id, start: true } }); w1.onmessage({ data: { id: m.id, done: true, ms: 1 } }); });
+  } };
+  const k1 = new WorkerKernel({ createWorker: () => w1 });
+  k1.start();
+  const st1 = new Kit.JournalStore(w.main, hdb, crypto.randomUUID(), { name: "blank-reactive", mode: "python", cells: [{ id: "x", code: "x = 1" }, { id: "y", code: "y = x + 1" }] }, H);
+  const root1 = document.body.appendChild(document.createElement("div"));
+  const nb1 = createNotebook(root1, { kernel: k1, reactive: true, analyzer: { analyze: async (code, mode) => {
+    try {
+      const a = analyzeCell(code, "c", { mode });
+      return { defs: [...a.defs], refs: [...a.refs], deleted: [...a.deleted], mutations: [...(a.mutations ?? [])], imports: [...(a.imports ?? [])], outputs: [...(a.outputs ?? [])] };
+    } catch (e) { return { error: { kind: "syntax", message: String(e?.message ?? e) } }; }
+  } } });
+  await nb1.attach(st1);
+  await nb1.runAll();
+  await sleep(50);
+  const before = rsent.length;
+  nb1.setInput(nb1.cells()[0], "");
+  await nb1.run(nb1.cells()[0]);
+  await sleep(50);
+  const reactive = rsent.slice(before);
+  nb1.destroy();
+  await st1.release();
+  k1.close();
+  root1.remove();
   w.close();
   hdb.close();
-  return { shown, saved, sent: sent.slice(0, 3), blankOut, blankSaved, allShown };
+  return { shown, saved, sent: sent.slice(0, 3), blankOut, blankSaved, allShown, reactive, rall: rsent, rn: nb1.reactiveOn, rout: nb1.cells().map((c) => c.out.textContent) };
 };
 window.ready = true;
