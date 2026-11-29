@@ -33,6 +33,18 @@ fn level_sized_work_stops_promptly() {
     sagebrush_interrupt::clear();
     assert!(r.is_err() && checks == 1, "a pre-armed Stop stops the tables at their first check: {}", checks);
 
+    // an elimination asks the WebAssembly host for Stop at every step (a
+    // fine check() asks only every 1024th time): a full-rank 300 x 300
+    // matrix (lower triangular, nonzero diagonal) is 300 steps, 300 polls
+    let p = 2147483647u64;
+    let m: Vec<Vec<u64>> = (0..300u64).map(|i| (0..300u64).map(|j| if j <= i { (i * 7919 + j * 104729 + 1) % p } else { 0 }).collect()).collect();
+    hooks::reset();
+    hooks::trace();
+    let (rows, pivots) = sagebrush_modsym::linalg::rref_mod(m, p);
+    let (steps, polls) = (hooks::traced("modsym step").len(), hooks::coarse());
+    hooks::reset();
+    assert_eq!((rows.len(), pivots.len(), steps, polls), (300, 300, 300, 300));
+
     // rational_newforms: the first call also computes (and caches) the lower
     // levels; on the second, the checks are this level's own.  A pre-armed
     // Stop and one at half of them stop it, the longest gap between checks
