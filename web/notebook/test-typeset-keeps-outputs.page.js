@@ -1,7 +1,7 @@
 // The page for test-typeset-keeps-outputs.mjs: saved notebooks opened in the real notebook component over the real
 // journal store (IndexedDB), with the real math module (KaTeX). After the math is typeset, with no edit and no run, the
 // outputs are what was saved, in the snapshot, the saved record, the .ipynb export and a reload.
-import { W, N, H, IP, createNotebook } from "./all.js";
+import { W, N, H, IP, createNotebook, WorkerKernel } from "./all.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const get = (db, st, k) => new Promise((ok, no) => { const r = db.transaction(st).objectStore(st).get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -54,6 +54,35 @@ window.run = async () => {
     await st.release();
     root.remove();
     out.push({ what: "a loaded stream written to in place", stream: true, original, snapshot: snap.cells[0].outputs });
+  }
+  // (a loaded picture, then the cell run again, a stand-in worker drawing another: one output before and after, and no
+  //  text, so only the guard's element check sees the change)
+  {
+    const pic = (t) => ({ "image/svg+xml": `<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><text>${t}</text></svg>`, "text/plain": t });
+    const original = [{ output_type: "display_data", data: pic("OLD"), metadata: {} }];
+    const w0 = { terminate() {}, postMessage(m) {
+      if (m.code === undefined) return;
+      queueMicrotask(() => { w0.onmessage({ data: { id: m.id, start: true } }); w0.onmessage({ data: { id: m.id, display: pic("NEW") } }); w0.onmessage({ data: { id: m.id, done: true, ms: 1 } }); });
+    } };
+    const k = new WorkerKernel({ createWorker: () => w0 });
+    k.start();
+    const id = crypto.randomUUID();
+    const st = new Kit.JournalStore(w.main, hdb, id, { name: "rerun", mode: "python", cells: [{ id: "p", code: "draw()", n: 1, outputs: original }] }, H);
+    const root = document.body.appendChild(document.createElement("div"));
+    const nb = createNotebook(root, { kernel: k, reactive: false });
+    await nb.attach(st);
+    await nb.run(nb.cells()[0]);
+    await sleep(20);
+    await nb.saved();
+    const snap = nb.snapshot(), rec = await get(w.main, "notebooks", id);
+    nb.destroy();
+    await st.release();
+    const fresh = new Kit.JournalStore(w.main, hdb, id, null, H);
+    const reloaded = (await fresh.load()).cells[0].outputs;
+    await fresh.release();
+    k.close();
+    root.remove();
+    out.push({ what: "a loaded picture redrawn by a run", rerun: true, snapshot: snap.cells[0].outputs, saved: rec.cells[0].outputs, reloaded });
   }
   w.close();
   hdb.close();

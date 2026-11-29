@@ -4,7 +4,8 @@
 // no run, the outputs are exactly what was saved (every MIME type, the metadata, the execution count, execute_result)
 // in the snapshot, the saved record, the .ipynb export and a reload (Codex B06-p2 F1: typesetting changed the output's
 // text, so the "unchanged since load" guard broke and autosave rebuilt the outputs from the page's partial bundles).
-// A plain-Markdown control; and text written into a loaded stream in place still counts as a change.
+// A plain-Markdown control; text written into a loaded stream in place still counts as a change; and so does a loaded
+// picture redrawn by a run (one output before and after, no text: only the guard's element check sees it).
 //   CHROME=google-chrome bun web/notebook/test-typeset-keeps-outputs.mjs
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -25,6 +26,7 @@ try {
     `export * as H from ${J(join(web, "notebook/history.js"))};`,
     `export * as IP from ${J(join(web, "notebook/ipynb.js"))};`,
     `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
+    `export { WorkerKernel } from ${J(join(web, "notebook/worker-kernel.js"))};`,
   ].join("\n"));
   const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
   if (!b.success) throw new Error(String(b.logs));
@@ -61,8 +63,14 @@ try {
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
   const results = await ev("window.run()", 120000);
-  check(Array.isArray(results) && results.length === 4, "three saved outputs opened, typeset and checked; and the stream row", results);
+  check(Array.isArray(results) && results.length === 5, "three saved outputs opened, typeset and checked; the stream row; the rerun row", results);
   for (const r of results ?? []) {
+    // (a loaded picture, the cell run again and a different one drawn: the same count of outputs and no text, so only
+    //  the guard's element check sees the change; the new picture saved)
+    if (r.rerun) {
+      for (const k of ["snapshot", "saved", "reloaded"]) check(J(r[k]).includes("NEW") && !J(r[k]).includes("OLD"), `a loaded picture redrawn by a run: the ${k} outputs the new one`, r[k]);
+      continue;
+    }
     if (r.stream) {
       check(J(r.snapshot) !== J(r.original) && /written later/.test(J(r.snapshot)), `${r.what}: seen as a change (the snapshot has the text written)`, r.snapshot);
       continue;
