@@ -339,26 +339,37 @@ def lstsq(a, b, rcond=None):
     if a.dtype.kind == "c" or b.dtype.kind == "c":
         from numpy._linalg_complex import clstsq
         return clstsq(a, b, rcond)
+    # (float32 results for float32 operands, NumPy's)
+    single = a.dtype == _np.float32 and b.dtype == _np.float32
     a, b = _float(a), _float(b)
+    vec = b.ndim == 1
+    B = b.reshape(-1, 1) if vec else b
+    for t in (a, B):
+        if t.ndim != 2:
+            raise LinAlgError("%d-dimensional array given. Array must be two-dimensional" % t.ndim)
     m, n = a.shape
+    if B.shape[0] != m:
+        raise LinAlgError("Incompatible dimensions")
     # (LAPACK's SVD fails on a matrix with an infinity or a NaN; NumPy reports that)
     if not _np.all(_np.isfinite(a)):
         raise LinAlgError("SVD did not converge in Linear Least Squares")
-    vec = b.ndim == 1
-    B = b.reshape(-1, 1) if vec else b
-    # a and b scaled alike leave x unchanged (and 1/s representable)
+    # (a and b each scaled into range, exactly, which x undoes; 1/s then representable)
     a0, B0 = a, B
     a, k = _scaled(a)
-    B = _ldexp(B, k)
+    B, kb = _scaled(B)
     u, s, vh = svd(a, full_matrices=False)
+    eps = _np.finfo(_np.float32 if single else _np.float64).eps
     if rcond is None:
-        rcond = _np.finfo(_np.float64).eps * max(m, n)
+        rcond = eps * max(m, n)
+    # (LAPACK's dlalsd: a cutoff of 0 or less, or of 1 or more, is machine precision)
+    if not 0 < rcond < 1:
+        rcond = eps
     cutoff = rcond * (s.max() if s.size else 0.0)
     keep = s > cutoff
     # (the rank a NumPy int32, as NumPy's gufunc gives it)
     rank = _np.int32(_np.sum(keep))
     sinv = _np.where(keep, 1.0 / _np.where(keep, s, 1.0), 0.0)
-    x = vh.T @ (sinv[:, None] * (u.T @ B))
+    x = _ldexp(vh.T @ (sinv[:, None] * (u.T @ B)), k - kb)
     if rank == n and m > n:
         r = B0 - a0 @ x
         resid = _np.sum(r * r, axis=0)
@@ -366,7 +377,10 @@ def lstsq(a, b, rcond=None):
         resid = _np.zeros(0)
     if vec:
         x = x.ravel()
-    return x, resid, rank, _ldexp(s, -k)
+    s = _ldexp(s, -k)
+    if single:
+        x, resid, s = x.astype(_np.float32), resid.astype(_np.float32), s.astype(_np.float32)
+    return x, resid, rank, s
 
 
 def norm(x, ord=None, axis=None, keepdims=False):

@@ -152,6 +152,13 @@ export function toDtype(x: any, dflt: DType | null = null): DType {
   return raise(T.TypeError, `Cannot interpret '${F.repr(x)}' as a data type`);
 }
 
+// NumPy's 'same_kind' casting, an in-place operator's: a safe cast, or one to the same kind or a higher one
+// (b < u < i < f < c: float64 into float32, as NumPy's `a *= b` does, but not float into int)
+function sameKind(from: DType, to: DType): boolean {
+  const order = { b: 0, u: 1, i: 2, f: 3, c: 4 } as Record<Kind, number>;
+  return promote(from, to) === to || order[from.kind] <= order[to.kind];
+}
+
 // The common type of two dtypes (np.result_type for arrays).
 function promote(a: DType, b: DType): DType {
   if (a === b) return a;
@@ -5326,7 +5333,7 @@ newBuiltinModule("_numpy", (m) => {
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       if (f !== null) {
         const r = unary(f, a);
-        if (r.dt !== a.dt && !(promote(r.dt, a.dt) === a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${f}' output from dtype('${r.dt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+        if (r.dt !== a.dt && !sameKind(r.dt, a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${f}' output from dtype('${r.dt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
         assign(a, r);
         return a;
       }
@@ -5335,7 +5342,7 @@ newBuiltinModule("_numpy", (m) => {
       if ((o === a || !(o instanceof NDArray && o.data.buffer === a.data.buffer)) && binary(pick(a, o), a, o, a, true) !== undefined) return a;
       const r = binary(pick(a, o), a, o);
       const rt = r.dt;
-      if (rt !== a.dt && !(promote(rt, a.dt) === a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+      if (rt !== a.dt && !sameKind(rt, a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
       assign(a, r);
       return a;
     });

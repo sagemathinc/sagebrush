@@ -1,4 +1,5 @@
-# NumPy's numpy/polynomial/_polybase.py (NumPy 2.5; BSD 3-Clause, see NOTICE.md), its docstrings removed.
+# NumPy's numpy/polynomial/_polybase.py (NumPy 2.5; BSD 3-Clause, see NOTICE.md), its docstrings removed;
+# Sagebrush's changes: complex coefficients' signs in the string form found by NumPy's lexicographic order.
 import abc
 import numbers
 import os
@@ -237,7 +238,8 @@ class ABCPolyBase(abc.ABC):
             # will raise a TypeError with >= 0 (e.g. strings or Python
             # complex). In this case, represent the coefficient as-is.
             try:
-                if coef >= 0:
+                # (Sagebrush: a complex scalar compared as NumPy orders them, lexicographically)
+                if (coef.real, coef.imag) >= (0, 0) if isinstance(coef, np.complexfloating) else coef >= 0:
                     next_term = "+ " + pu.format_float(coef, parens=True)
                 else:
                     next_term = "- " + pu.format_float(-coef, parens=True)

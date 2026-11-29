@@ -6,14 +6,13 @@ import cmath as _cmath
 import math as _math
 
 import numpy as _np
-from numpy.linalg import LinAlgError, _float, _square, lstsq
+from numpy.linalg import LinAlgError, _float, _ldexp, _scaled, _square, svd
 
 
 def ceigvals(a):
-    """The eigenvalues of complex matrices (complex64 for complex64, as NumPy's): balanced (permuted and scaled, as
-    real matrices are), reduced to Hessenberg form by Householder reflections, then the shifted QR algorithm with Givens
-    rotations (as LAPACK's zlahqr without the Schur form), its eigenvalues stored where they deflate, as LAPACK
-    stores them."""
+    """The eigenvalues of complex matrices (complex64 for complex64, as NumPy's), as LAPACK's zgeev computes them:
+    scaled into range (zlascl), balanced (zgebal), reduced to Hessenberg form (zgehd2), then zlahqr's shifted QR
+    algorithm, the eigenvalues stored where they deflate."""
     if a.ndim < 2:
         raise LinAlgError("%d-dimensional array given. Array must be at least two-dimensional" % a.ndim)
     _square(a)
@@ -31,76 +30,134 @@ def ceigvals(a):
     return out.reshape(lead + (n,)).astype(t)
 
 
+_SAFMIN, _ULP = 2.0 ** -1022, 2.0 ** -52
+
+
+def _zlascl(rows, cfrom, cto):
+    """LAPACK's zlascl: the entries of the lists in rows multiplied by cto/cfrom, in steps that neither overflow nor
+    underflow"""
+    small, big = _SAFMIN, 1.0 / _SAFMIN
+    done = False
+    while not done:
+        cfrom1, cto1 = cfrom * small, cto / big
+        if abs(cfrom1) > abs(cto) and cto != 0:
+            mul, cfrom = small, cfrom1
+        elif abs(cto1) > abs(cfrom):
+            mul, cto = big, cto1
+        else:
+            mul, done = cto / cfrom, True
+        for row in rows:
+            for k in range(len(row)):
+                row[k] *= mul
+
+
+def _zlarfg(alpha, x):
+    """LAPACK's zlarfg: (beta, tau, v), the reflector I - tau [1; v] [1; v]^H taking (alpha, x) to (beta, 0)"""
+    xnorm = _math.hypot(*[c for z in x for c in (z.real, z.imag)]) if x else 0.0
+    if xnorm == 0 and alpha.imag == 0:
+        return alpha, 0j, list(x)
+    beta = -_math.copysign(_math.hypot(alpha.real, alpha.imag, xnorm), alpha.real)
+    safmin, knt = _SAFMIN / 2.0 ** -53, 0
+    if abs(beta) < safmin:
+        # (rescaled until beta is representable well, as LAPACK does)
+        while abs(beta) < safmin and knt < 20:
+            knt += 1
+            x = [z / safmin for z in x]
+            beta, alpha = beta / safmin, alpha / safmin
+        xnorm = _math.hypot(*[c for z in x for c in (z.real, z.imag)]) if x else 0.0
+        beta = -_math.copysign(_math.hypot(alpha.real, alpha.imag, xnorm), alpha.real)
+    tau = complex((beta - alpha.real) / beta, -alpha.imag / beta)
+    scal = 1 / (alpha - beta)
+    for _ in range(knt):
+        beta *= safmin
+    return complex(beta), tau, [z * scal for z in x]
+
+
 def _ceigvals1(H, n):
     abs1 = lambda z: abs(z.real) + abs(z.imag)
-    # balance, as the real case's (src/runtime/numpy_linalg.ts balance): rows and columns isolating an eigenvalue
-    # moved out of the active block, then rows and columns scaled by powers of 2 until their off-diagonal norms
-    # are near each other
+    # (zgeev: a matrix whose largest entry is out of [2^-459, 2^459] scaled into it, its eigenvalues scaled back)
+    anrm = max(abs(z) for row in H for z in row)
+    cscale = 2.0 ** -459 if 0 < anrm < 2.0 ** -459 else 2.0 ** 459 if anrm > 2.0 ** 459 else None
+    if cscale is not None:
+        _zlascl(H, anrm, cscale)
+    # zgebal: rows and columns isolating an eigenvalue moved out of the active block [lo, hi], then rows and
+    # columns scaled by powers of 2 until their norms are near each other
     def exchange(i, j):
         for row in H:
             row[i], row[j] = row[j], row[i]
         H[i], H[j] = H[j], H[i]
     lo, hi = 0, n - 1
     found = True
-    while found and hi > 0:
+    while found:
         found = False
-        for j in range(hi, -1, -1):
-            if all(k == j or H[j][k] == 0 for k in range(lo, hi + 1)):
-                exchange(j, hi)
-                hi -= 1
+        for i in range(hi, -1, -1):
+            if all(j == i or H[i][j] == 0 for j in range(hi + 1)):
+                exchange(i, hi)
                 found = True
-                break
-    found = True
-    while found and lo < hi:
+                if hi == 0:
+                    break
+                hi -= 1
+        if hi == 0:
+            found = False
+    found = hi > 0
+    while found:
         found = False
         for j in range(lo, hi + 1):
-            if all(k == j or H[k][j] == 0 for k in range(lo, hi + 1)):
+            if all(i == j or H[i][j] == 0 for i in range(lo, hi + 1)):
                 exchange(j, lo)
-                lo += 1
                 found = True
-                break
-    D = [1.0] * n
-    again, sweep = True, 0
-    while again and sweep < 100:
-        again, sweep = False, sweep + 1
+                lo += 1
+    sfmin1 = _SAFMIN / _ULP
+    sfmax1, sfmin2 = 1 / sfmin1, sfmin1 * 2
+    sfmax2 = 1 / sfmin2
+    scale = [1.0] * n
+    noconv = hi > lo
+    while noconv:
+        noconv = False
         for i in range(lo, hi + 1):
-            c = sum(abs1(H[j][i]) for j in range(lo, hi + 1) if j != i)
-            r = sum(abs1(H[i][j]) for j in range(lo, hi + 1) if j != i)
-            if c == 0.0 or r == 0.0:
+            c = _math.hypot(*[q for j in range(lo, hi + 1) for q in (H[j][i].real, H[j][i].imag)])
+            r = _math.hypot(*[q for j in range(lo, hi + 1) for q in (H[i][j].real, H[i][j].imag)])
+            ca = max(abs(H[j][i]) for j in range(hi + 1))
+            ra = max(abs(H[i][j]) for j in range(lo, n))
+            if c == 0 or r == 0:
                 continue
-            g, f, s = r / 2.0, 1.0, c + r
-            while c < g and f < 2.0 ** 1000:
-                f, c = f * 2.0, c * 4.0
-            g = r * 2.0
-            while c >= g and f > 2.0 ** -1000:
-                f, c = f / 2.0, c / 4.0
-            if f == 1.0 or (c + r) / f >= 0.95 * s or not 2.0 ** -500 <= D[i] * f <= 2.0 ** 500:
+            g, f, s = r / 2, 1.0, c + r
+            while c < g and max(f, c, ca) < sfmax2 and min(r, g, ra) > sfmin2:
+                f, c, ca, r, g, ra = f * 2, c * 2, ca * 2, r / 2, g / 2, ra / 2
+            g = c / 2
+            while g >= r and max(r, ra) < sfmax2 and min(f, c, g, ca) > sfmin2:
+                f, c, g, ca, r, ra = f / 2, c / 2, g / 2, ca / 2, r * 2, ra * 2
+            if c + r >= 0.95 * s:
                 continue
-            D[i] *= f
-            again = True
-            for j in range(n):
-                if j != i:
-                    H[i][j] /= f
-                    H[j][i] *= f
-    # Hessenberg form (a column already zero below the subdiagonal is left alone)
-    for k in range(n - 2):
-        x = [H[i][k] for i in range(k + 1, n)]
-        if all(z == 0 for z in x[1:]):
+            if f < 1 and scale[i] < 1 and f * scale[i] <= sfmin1:
+                continue
+            if f > 1 and scale[i] > 1 and scale[i] >= sfmax1 / f:
+                continue
+            scale[i] *= f
+            noconv = True
+            for j in range(lo, n):
+                H[i][j] *= 1 / f
+            for j in range(hi + 1):
+                H[j][i] *= f
+    # zgehd2: Householder reflections to Hessenberg form
+    for i in range(lo, hi):
+        beta, tau, v = _zlarfg(H[i + 1][i], [H[k][i] for k in range(i + 2, hi + 1)])
+        v = [1.0] + v
+        H[i + 1][i] = beta
+        for k in range(i + 2, hi + 1):
+            H[k][i] = 0j
+        if tau == 0:
             continue
-        alpha = _math.sqrt(sum(abs(z) ** 2 for z in x))
-        v = list(x)
-        v[0] += (x[0] / abs(x[0]) if x[0] != 0 else 1.0) * alpha
-        vv = sum(abs(z) ** 2 for z in v)
-        for j in range(k, n):
-            f = 2.0 * sum(v[i].conjugate() * H[k + 1 + i][j] for i in range(len(v))) / vv
-            for i in range(len(v)):
-                H[k + 1 + i][j] -= f * v[i]
-        for i in range(n):
-            f = 2.0 * sum(H[i][k + 1 + j] * v[j] for j in range(len(v))) / vv
-            for j in range(len(v)):
-                H[i][k + 1 + j] -= f * v[j].conjugate()
-        for i in range(k + 2, n):
-            H[i][k] = 0j
+        m = len(v)
+        for r in range(hi + 1):
+            sm = sum(H[r][i + 1 + k] * v[k] for k in range(m))
+            for k in range(m):
+                H[r][i + 1 + k] -= tau * sm * v[k].conjugate()
+        ct = tau.conjugate()
+        for c in range(i + 1, n):
+            sm = sum(v[k].conjugate() * H[i + 1 + k][c] for k in range(m))
+            for k in range(m):
+                H[i + 1 + k][c] -= ct * v[k] * sm
     # LAPACK's zlahqr (eigenvalues only: rows and columns of the active block)
     w = [0j] * n
     for i in list(range(lo)) + list(range(hi + 1, n)):
@@ -189,11 +246,10 @@ def _ceigvals1(H, n):
             for k in range(m, i):
                 if k > m:
                     v = [H[k][k - 1], H[k + 1][k - 1]]
-                v0, t1 = _zlarfg2(v[0], v[1])
+                v0, t1, (v2,) = _zlarfg(v[0], [v[1]])
                 if k > m:
                     H[k][k - 1] = v0
                     H[k + 1][k - 1] = 0j
-                v2 = v[1] if t1 == 0 else v[1] / (v[0] - v0)
                 t2 = (t1 * v2).real
                 for j in range(k, i2 + 1):
                     sm = t1.conjugate() * H[k][j] + t2 * H[k + 1][j]
@@ -229,42 +285,58 @@ def _ceigvals1(H, n):
         w[i] = H[i][i]
         kdefl = 0
         i = l - 1
+    if cscale is not None:
+        _zlascl([w], cscale, anrm)
     return w
 
 
-def _zlarfg2(alpha, x):
-    """LAPACK's zlarfg for a vector of 2, (alpha, x): (beta, tau), the reflector's v2 being x / (alpha - beta)"""
-    if x == 0 and alpha.imag == 0:
-        return alpha, 0j
-    beta = -_math.copysign(_math.sqrt(alpha.real ** 2 + alpha.imag ** 2 + abs(x) ** 2), alpha.real)
-    return complex(beta), complex((beta - alpha.real) / beta, -alpha.imag / beta)
-
-
 def clstsq(a, b, rcond):
-    """lstsq with complex a or b, from real least squares problems: for a real a, one for each of b's real and
-    imaginary parts; for a complex a, the real problem [[Re a, -Im a], [Im a, Re a]] [Re x; Im x] = [Re b; Im b],
-    whose singular values are a's, each twice, and whose minimum norm solution is x's (an exact equivalence)."""
-    if a.ndim != 2:
-        raise LinAlgError("%d-dimensional array given. Array must be two-dimensional" % a.ndim)
-    m, n = a.shape
-    if rcond is None:
-        rcond = _np.finfo(_np.float64).eps * max(m, n)
+    """lstsq with complex a or b, as LAPACK's zgelsd: for a real a, a real problem for b's real and imaginary parts
+    together; for a complex a, the real problem [[Re a, -Im a], [Im a, Re a]] [Re x; Im x] = [Re b; Im b], whose
+    singular values are a's, each twice, kept or dropped in pairs (so that x stays linear in b)."""
     vec = b.ndim == 1
     B = b.reshape(-1, 1) if vec else b
+    for t in (a, B):
+        if t.ndim != 2:
+            raise LinAlgError("%d-dimensional array given. Array must be two-dimensional" % t.ndim)
+    m, n = a.shape
+    if B.shape[0] != m:
+        raise LinAlgError("Incompatible dimensions")
+    single = a.dtype in (_np.float32, _np.complex64) and b.dtype in (_np.float32, _np.complex64)
+    eps = _np.finfo(_np.float32 if single else _np.float64).eps
+    if rcond is None:
+        rcond = eps * max(m, n)
+    if not 0 < rcond < 1:
+        rcond = eps
+    if not _np.all(_np.isfinite(a)):
+        raise LinAlgError("SVD did not converge in Linear Least Squares")
     k = B.shape[1]
     br, bi = _float(B.real), _float(B.imag)
-    if a.dtype.kind != "c":
-        x, resid, rank, s = lstsq(a, _np.concatenate([br, bi], axis=1), rcond)
-        x = x[:, :k] + 1j * x[:, k:]
-        if resid.size:
-            resid = resid[:k] + resid[k:]
-    else:
+    cplx = a.dtype.kind == "c"
+    if cplx:
         ar, ai = _float(a.real), _float(a.imag)
         M = _np.concatenate([_np.concatenate([ar, -ai], axis=1), _np.concatenate([ai, ar], axis=1)], axis=0)
-        x, resid, rank, s = lstsq(M, _np.concatenate([br, bi], axis=0), rcond)
-        x = x[:n] + 1j * x[n:]
-        rank = _np.int32(rank // 2)
-        s = _np.sort(s)[::-1][::2].copy()
+        R = _np.concatenate([br, bi], axis=0)
+    else:
+        M, R = _float(a), _np.concatenate([br, bi], axis=1)
+    # (the matrix and the right-hand sides each scaled into range: exact, and undone on x)
+    M, km = _scaled(M)
+    R, kr = _scaled(R)
+    u, s, vh = svd(M, full_matrices=False)
+    sv = s[::2] if cplx else s
+    keep = sv > rcond * (sv.max() if sv.size else 0.0)
+    rank = _np.int32(_np.sum(keep))
+    if cplx:
+        keep = _np.repeat(keep, 2)
+    sinv = _np.where(keep, 1.0 / _np.where(keep, s, 1.0), 0.0)
+    x = _ldexp(vh.T @ (sinv[:, None] * (u.T @ R)), km - kr)
+    x = x[:n] + 1j * x[n:] if cplx else x[:, :k] + 1j * x[:, k:]
+    if rank == n and m > n:
+        r = B - a @ x
+        resid = _np.sum((r * r.conj()).real, axis=0)
+    else:
+        resid = _np.zeros(0)
     if vec:
         x = x.ravel()
-    return x, resid, rank, s
+    rt = _np.float32 if single else _np.float64
+    return x.astype(_np.complex64 if single else _np.complex128), resid.astype(rt), rank, _ldexp(sv, -km).astype(rt)

@@ -5171,6 +5171,10 @@ def __getattr__(name):
     raise AttributeError(f"module 'numpy' has no attribute {name!r}")
 
 
+def __dir__():
+    return list(set(globals()) | {"polynomial"})
+
+
 # (so that `from numpy import *` gives polynomial too, as NumPy's does: the public names, and the lazy one)
 __all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial"]
 

@@ -167,3 +167,29 @@ print(repr(np.polyval(np.poly1d([1, 2]), np.poly1d([1, 0]))), repr(np.polyval([1
 print(repr(np.polydiv([1, 2, 3], [2])), repr(np.polydiv([1], [1, 2])), repr(np.polydiv(np.poly1d([1, 2, 1]), [1, 1])))
 print(repr(np.polyadd(np.poly1d([1]), [1, 2])), repr(np.polysub([1, 2, 3], [1, 2, 3])), repr(np.polyadd([1, 2], np.array([1], np.int8))))
 show(lambda: np.poly1d([[1, 2]]))
+
+# complex eigenvalues as LAPACK's zgeev orders them (unsorted), at extreme scales too
+print(r(np.roots([1, 1 + 1j, -2 + 1j, 2 + 2j, 1 - 2j]), 6), r(np.roots([1, 2j, -3, 4]), 6))
+print(r(np.linalg.eigvals(np.array([[0, 1e-300j], [1e-300j, 0]])) * 1e300, 6), r(np.roots([1, 0, 1e-320j]) * 1e160, 6))
+print(r(np.linalg.eigvals(1e300j * np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]])) / 1e300, 6))
+# least squares: cutoffs as LAPACK's (0 or less, 1 or more: machine precision), pairs kept together, dtypes, checks
+print(r(np.linalg.lstsq(np.array([[1j, 1j], [0j, 0j]]), np.array([1j, 0j]), rcond=-1)[0]))
+print(np.linalg.lstsq(np.array([[1., 1], [0, 0]]), np.array([1., 0]), rcond=-1)[2], np.linalg.lstsq(np.array([[2.], [0]]), np.array([1., 1]), rcond=2))
+c, res, rank, s, rc = np.polyfit([1j, 2j, 3j], [1, 2, 3], 1, rcond=2, full=True)
+print(r(c), rank, r(s), rc)
+a = np.array([[1 - 1j, -1 - 2j], [3 - 2j, -2 - 3j]])
+x1, x2 = np.linalg.lstsq(a, np.array([1 + 2j, 2 - 1j]), 0.1)[0], np.linalg.lstsq(a, np.array([-2 + 1j, 1 + 2j]), 0.1)[0]
+print(r(x1), r(x2), r(x2 - 1j * x1))
+for t in (np.linalg.lstsq(np.eye(2, dtype=np.float32), np.array([1j, 2], dtype=np.complex64)),
+          np.linalg.lstsq(np.eye(2, dtype=np.float32), np.array([1, 2], dtype=np.float32))):
+    print(t[0].dtype, t[1].dtype, t[3].dtype)
+show(lambda: np.linalg.lstsq(np.array([[1j]]), 1j))
+show(lambda: np.linalg.lstsq(np.eye(2, dtype=complex), np.ones((2, 2, 1), complex)))
+show(lambda: np.linalg.lstsq(np.eye(2), np.ones(3)))
+print(np.linalg.lstsq(np.array([[1e-320j], [0j]]), np.array([0j, 1e-10j]))[1:], np.linalg.lstsq(np.array([[1e-320], [0.]]), np.array([0., 1e-10]))[1:])
+x32 = np.arange(4, dtype=np.float32)
+print(r(np.polyfit(x32, x32, 1, w=[1, 2, 1, 1]), 6), np.polyfit(x32, x32, 1, w=[1, 2, 1, 1]).dtype)
+for f in (PP.polyfit, C.chebfit, LG.legfit, L.lagfit, H.hermfit, HE.hermefit):
+    print(f(x32, x32, 1).dtype, end=" ")
+print()
+print("polynomial" in dir(np), str(P([1 + 2j, -1j, -2 - 3j, 1 + 1j])))
