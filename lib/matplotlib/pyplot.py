@@ -230,6 +230,41 @@ def _line_props(kw):
     return o
 
 
+def _default_cmap():
+    """the colormap used when none is given: rcParams['image.cmap'], as matplotlib's"""
+    return rcParams["image.cmap"]
+
+
+def _cmap_size(cmap):
+    """a colormap's number of colors N: a colormap object's, or matplotlib's for one by name"""
+    if hasattr(cmap, "N"):
+        return cmap.N
+    from _graphics import cmap_size
+    return cmap_size(cmap) or 256
+
+
+def _cmap_object(cmap):
+    """a colormap object for a colormap or a name (matplotlib's own colormaps by name)"""
+    from matplotlib.cm import _colormaps
+    return cmap if isinstance(cmap, _Colormap) else _colormaps[cmap]
+
+
+def _norm_for(norm, vmin, vmax):
+    """matplotlib's _scale_norm: a norm object (a scale's name 'linear' or 'log' made one), or a Normalize of vmin and
+    vmax; a norm object with vmin or vmax too is its ValueError"""
+    from matplotlib.colors import Normalize as _Normalize, LogNorm as _LogNorm
+    if isinstance(norm, str):
+        if norm not in ("linear", "log"):
+            raise NotImplementedError("norm=%r: only 'linear' and 'log' are supported by Sagebrush's matplotlib" % norm)
+        norm = _Normalize() if norm == "linear" else _LogNorm()
+    if norm is None:
+        return _Normalize(vmin, vmax)
+    if vmin is not None or vmax is not None:
+        raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
+                         "Please pass vmin/vmax as arguments to the norm object when creating it")
+    return norm
+
+
 def _same_limits(lo, hi, axis):
     """matplotlib's warning for equal limits (it widens them, as _graphics does)"""
     if lo is not None and hi is not None and lo == hi:
@@ -511,11 +546,27 @@ class Axes:
         if c is not None and not isinstance(c, str) and not (isinstance(c, tuple) and len(c) in (3, 4)):
             cl = list(c.tolist() if hasattr(c, "tolist") else c)
             if cl and isinstance(cl[0], (int, float)):
+                # (matplotlib's mapping: the norm (norm=, or one of vmin and vmax) autoscaled from the finite values,
+                # norm(c) through the colormap; equal bounds the first color; a value not finite, or one the norm
+                # can't map, masked: no fill)
+                import numpy as np
                 cmap = _cmap(cmap)
-                lo = min(cl) if vmin is None else vmin
-                hi = max(cl) if vmax is None else vmax
-                colors = [colormap((v - lo) / (hi - lo) if hi > lo else 0.5, cmap or "viridis") for v in cl]
-                clim = (float(lo), float(hi))
+                nrm = _norm_for(kw.pop("norm", None), vmin, vmax)
+                arr = np.asarray(cl, dtype=float)
+                nrm.autoscale_None(arr[np.isfinite(arr)])
+                t = np.atleast_1d(np.asarray(nrm(arr)))
+                name = cmap or _default_cmap()
+                n = _cmap_size(name)
+                colors = []
+                for v, tv in zip(arr.tolist(), t.tolist()):
+                    if not math.isfinite(v) or (isinstance(tv, float) and math.isnan(tv)):
+                        colors.append("rgba(0, 0, 0, 0)")
+                    elif t.dtype.kind in "iu":
+                        # (a BoundaryNorm's index: that entry, below the table the first, above it the last)
+                        colors.append(colormap((min(max(tv, 0), n - 1) + 0.5) / n, name))
+                    else:
+                        colors.append(colormap(min(max(tv, 0.0), 1.0), name))
+                clim = (nrm.vmin, nrm.vmax)
             else:
                 colors = [to_color(v) for v in cl]
         # (a cycle color only when it is the points' color: not with colors
@@ -535,8 +586,9 @@ class Axes:
         art = _Artist(self._add(p), "collections.PathCollection")
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
-            art.cmap, art._clim, art._ax = (cmap or "viridis"), clim, self
+            art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self
             art.get_clim = lambda: art._clim
+            art.get_cmap = lambda: _cmap_object(art.cmap)
         return art
 
     def bar(self, x, height, width=0.8, bottom=None, align="center", color=None, label=None,
@@ -903,19 +955,10 @@ class Axes:
             # (a norm's vmin and vmax each; one it leaves None is set from the data,
             # on the norm itself, as matplotlib's autoscaling does)
             t = None
-            if isinstance(norm, str):
-                # (a scale's name, as matplotlib's: 'linear' a Normalize, 'log' a LogNorm)
-                from matplotlib.colors import Normalize as _Normalize, LogNorm as _LogNorm
-                if norm not in ("linear", "log"):
-                    raise NotImplementedError("imshow(norm=%r): only 'linear' and 'log' are supported by Sagebrush's "
-                                              "matplotlib" % norm)
-                norm = _Normalize() if norm == "linear" else _LogNorm()
-            if norm is not None and hasattr(norm, "autoscale_None"):
-                # (a Normalize, LogNorm, TwoSlopeNorm or BoundaryNorm: autoscaled from the finite values, then the
-                # pixels from norm(A), as matplotlib's; vmin or vmax as well is its error)
-                if vmin is not None or vmax is not None:
-                    raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
-                                     "Please pass vmin/vmax as arguments to the norm object when creating it")
+            if isinstance(norm, str) or (norm is not None and hasattr(norm, "autoscale_None")):
+                # (a Normalize, LogNorm, TwoSlopeNorm or BoundaryNorm, or a scale's name: autoscaled from the finite
+                # values, then the pixels from norm(A), as matplotlib's; vmin or vmax as well is its error)
+                norm = _norm_for(norm, vmin, vmax)
                 norm.autoscale_None(A if A.dtype.kind in "iub" else finite)
                 t = np.atleast_1d(np.asarray(norm(F)))
                 lo, hi = norm.vmin, norm.vmax
@@ -929,10 +972,13 @@ class Axes:
             if t is None:
                 lo = float(vmin) if vmin is not None else (float(finite.min()) if finite.size else 0.0)
                 hi = float(vmax) if vmax is not None else (float(finite.max()) if finite.size else 1.0)
+                if lo > hi:
+                    # (Normalize's refusal, which matplotlib raises when it draws the image)
+                    raise ValueError("minvalue must be less than or equal to maxvalue")
                 t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape) + 0.5
             # (masked: a value not finite, or one the norm can't map, a LogNorm's nonpositive ones: transparent)
             bad = ~np.isfinite(F) | (np.isnan(t) if t.dtype.kind == "f" else False)
-            name = cmap or "viridis"
+            name = cmap or _default_cmap()
             from _graphics import cmap_table
             tab = cmap_table(name) if isinstance(name, str) else None
             if not isinstance(name, str) and hasattr(name, "_table"):
@@ -968,8 +1014,12 @@ class Axes:
         if alpha is not None:
             px[:, :, 3] = (px[:, :, 3].astype(float) * float(alpha)).astype(np.uint8)
         sharp = interpolation in (None, "nearest", "none", "antialiased", "auto")
-        prim = Image(_png_url(px), left, right, bottom, top, first_row_y=top if origin == "upper" else bottom,
-                     first_col_x=left, pixelated=sharp, what="image %d by %d" % (nr, nc))
+        # (an image of no rows or no columns: nothing drawn, as matplotlib's, its extent still the axes' limits)
+        prim = Image(_png_url(px) if nr and nc else None, left, right, bottom, top,
+                     first_row_y=top if origin == "upper" else bottom, first_col_x=left, pixelated=sharp,
+                     what="image %d by %d" % (nr, nc))
+        if not (nr and nc):
+            prim.options["hidden"] = True
         self._add(prim)
         # (the axes' limits are the extent: y inverted when bottom > top, as with origin 'upper')
         # (and not an earlier invert_xaxis/invert_yaxis: the extent's limits are set, as matplotlib's)
@@ -979,8 +1029,9 @@ class Axes:
             self._opts["aspect_ratio"] = 1 if aspect in (None, "equal") else float(aspect)
             self._opts["fit_aspect"] = True
         art = _Artist(prim, "image.AxesImage")
-        art.cmap, art._clim = (cmap or "viridis"), (lo, hi)
+        art.cmap, art._clim = (cmap or _default_cmap()), (lo, hi)
         art.get_clim = lambda: art._clim
+        art.get_cmap = lambda: _cmap_object(art.cmap)
         art.get_extent = lambda: [left, right, bottom, top]
         art.get_array = lambda: A
         art._ax = self
@@ -2086,7 +2137,8 @@ def get_cmap(name=None, lut=None):
     if not isinstance(name, str) or name not in _colormaps:
         raise ValueError(_invalid(name, "name", sorted(_NAMES_ALL)))
     if lut is not None:
-        raise NotImplementedError("get_cmap(name, lut): a colormap resampled to lut colors is not in Sagebrush yet")
+        # (matplotlib's: the colormap resampled to lut colors)
+        return _colormaps[name].resampled(lut)
     return _colormaps[name]
 
 
@@ -2162,7 +2214,7 @@ class ContourSet:
             cl = [colors] if isinstance(colors, str) else list(colors)
             band = [to_color(cl[i % len(cl)]) for i in builtin_range(n)]
         else:
-            band = [colormap((m - lo) / (hi - lo) if hi > lo else 0.5, cmap or "viridis") for m in mids]
+            band = [colormap((m - lo) / (hi - lo) if hi > lo else 0.5, cmap or _default_cmap()) for m in mids]
         self._band = band
         a = int(round(255 * (1.0 if alpha is None else float(alpha))))
         rgb = [_rgb(c) for c in band]
@@ -2237,7 +2289,7 @@ class Colorbar:
             cmap = mappable.get_cmap() if hasattr(mappable, "get_cmap") else getattr(mappable, "cmap", None)
             px = np.zeros((256, 1, 4), dtype=np.uint8)
             for i in builtin_range(256):
-                r, g, b = _rgb(colormap((255 - i) / 255, cmap or "viridis"))
+                r, g, b = _rgb(colormap((255 - i) / 255, cmap or _default_cmap()))
                 px[i, 0] = (r, g, b, 255)
             cax._prims = [Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what="colorbar from %s to %s" % (_short(lo), _short(hi)))]
         self.vmin, self.vmax = lo, hi
