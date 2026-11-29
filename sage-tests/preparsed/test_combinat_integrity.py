@@ -1,5 +1,5 @@
 # Generated from ../test_combinat_integrity.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2p0 = RealNumber('2.0'); _sage_const_4 = Integer(4); _sage_const_0p5 = RealNumber('0.5'); _sage_const_9 = Integer(9); _sage_const_40 = Integer(40); _sage_const_41 = Integer(41); _sage_const_44 = Integer(44); _sage_const_1p5 = RealNumber('1.5'); _sage_const_997 = Integer(997); _sage_const_1000 = Integer(1000); _sage_const_7 = Integer(7); _sage_const_10 = Integer(10)# Combinatorics and permutation groups against Sage: Catalan numbers, the
+_sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2p0 = RealNumber('2.0'); _sage_const_4 = Integer(4); _sage_const_0p5 = RealNumber('0.5'); _sage_const_9 = Integer(9); _sage_const_40 = Integer(40); _sage_const_41 = Integer(41); _sage_const_44 = Integer(44); _sage_const_1p5 = RealNumber('1.5'); _sage_const_997 = Integer(997); _sage_const_1000 = Integer(1000); _sage_const_7 = Integer(7); _sage_const_10 = Integer(10); _sage_const_2p5 = RealNumber('2.5'); _sage_const_3p0 = RealNumber('3.0'); _sage_const_21 = Integer(21); _sage_const_1p0 = RealNumber('1.0')# Combinatorics and permutation groups against Sage: Catalan numbers, the
 # order and membership of Subsets, partitions and compositions, words,
 # equality with plain lists and tuples, permutation calls and cycles,
 # enumeration near a thousand parts, tableaux, binomials, and permutation
@@ -88,3 +88,24 @@ print(PermutationGroup([], domain=[_sage_const_1 , _sage_const_2 , _sage_const_3
 print(PermutationGroup([(_sage_const_1 , _sage_const_2 )], domain=[_sage_const_1 , _sage_const_2 ]) == PermutationGroup([(_sage_const_1 , _sage_const_2 )], domain=[_sage_const_1 , _sage_const_2 , _sage_const_3 ]), SymmetricGroup(_sage_const_2 ).is_subgroup(SymmetricGroup(_sage_const_3 )), SymmetricGroup(_sage_const_2 ).is_transitive([_sage_const_1 , _sage_const_1 , _sage_const_2 ]))
 show(lambda: SymmetricGroup(_sage_const_2 ).is_normal(AlternatingGroup(_sage_const_2 )))
 show(lambda: PermutationGroup([(_sage_const_1 , _sage_const_3 )], domain=[_sage_const_1 , _sage_const_2 ]))
+
+# binomials of reals with a non-integral k; words in their alphabet's
+# order; tableaux with entries below 1; parts that are no integers; the
+# trivial group's generators; domains with non-integral points; named
+# groups' orders
+print([binomial(*v) for v in [(_sage_const_0p5 , _sage_const_1p5 ), (_sage_const_2p5 , _sage_const_1p5 ), (_sage_const_0p5 , -_sage_const_1p5 ), (_sage_const_0p5 , _sage_const_2 )]])
+show(lambda: binomial(_sage_const_3p0 , _sage_const_0p5 ))
+show(lambda: binomial(RR('+infinity'), _sage_const_0 ))
+print(Word('ba', alphabet='ba').is_lyndon(), Word('ab', alphabet='ba').is_lyndon(), Word('bba', alphabet='ba')[_sage_const_1 :].is_lyndon(), Word('aab').is_lyndon())
+print(repr(Word(['ab'] * _sage_const_41 )), repr(Word([_sage_const_10 ] * _sage_const_41 )), repr(Word([_sage_const_1 , _sage_const_2 ] * _sage_const_21 )))
+for r in [[[_sage_const_0 ]], [[-_sage_const_1 , _sage_const_2 ]]]:
+    show(lambda: Tableau(r).schuetzenberger_involution())
+print([Infinity] in Compositions(_sage_const_3 ), [_sage_const_1 , Infinity] in Compositions(_sage_const_3 ))
+G0 = PermutationGroup([])
+print(len(G0.gens()), G0.ngens())
+G = SymmetricGroup(_sage_const_2 )
+print([G.is_transitive(d) for d in [[_sage_const_1p5 , _sage_const_2p5 ], [_sage_const_1p0 , _sage_const_2p0 ], [_sage_const_1 , _sage_const_2p0 ], [_sage_const_3 ]]], [G.is_primitive(d) for d in [[_sage_const_1p5 , _sage_const_2p5 ], [_sage_const_1p0 , _sage_const_2p0 ]]])
+print(CyclicPermutationGroup(_sage_const_3p0 ), CyclicPermutationGroup(_sage_const_4 /_sage_const_2 ), CyclicPermutationGroup('3'))
+for n in [_sage_const_2p5 , _sage_const_3 /_sage_const_2 ]:
+    show(lambda: CyclicPermutationGroup(n))
+    show(lambda: DihedralGroup(n))

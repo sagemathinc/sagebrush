@@ -3307,9 +3307,21 @@ def _binom_general(n, k):
         ch = getattr(par(), "characteristic", None)
         if callable(ch) and ch() > 0:
             raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if _real_kind(n):
+        # (a real n: either k or n - k must be an integer, as Sage's
+        # binomial(0.5, 1.5) is binomial(0.5, -1) = 0; an infinite n is
+        # refused, B71-F25)
+        if n in (float("inf"), float("-inf")):
+            raise ValueError("cannot convert NaN or infinity to Pari float")
+        kq = _Fraction(k) if not isinstance(k, int) else _Fraction(k)
+        if kq.denominator != 1:
+            d = n - k
+            if d != d or d != int(d):
+                raise TypeError("either m or x-m must be an integer")
+            k = int(d)
     k = int(k)
     if k < 0:
-        return 0
+        return (n - n) if _real_kind(n) else 0
     r = (n - n + 1) if _real_kind(n) else 1
     for i in range(k):
         r = r * (n - i)

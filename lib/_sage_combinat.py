@@ -529,7 +529,8 @@ class Compositions:
             return False
         try:
             v = [_int(x) for x in c]
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
+            # (Infinity is not a part, B71: it raised OverflowError)
             return False
         return all(x >= 0 for x in v) and sum(v) == self._n
 

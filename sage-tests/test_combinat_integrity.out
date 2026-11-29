@@ -61,3 +61,18 @@ The Klein 4 group of order 4, as a permutation group [(3,4), (1,2)] True True [(
 True True True
 TypeError Symmetric group of order 2! as a permutation group must be a subgroup of Alternating group of order 2!/2 as a permutation group
 ValueError invalid list of cycles to initialize a permutation
+[0.000000000000000, 2.50000000000000, -0.125000000000000, -0.125000000000000]
+TypeError either m or x-m must be an integer
+ValueError cannot convert NaN or infinity to Pari float
+True False True True
+word: ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,ab,... word: 10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,... word: 1212121212121212121212121212121212121212...
+ValueError the tableau must be semistandard
+ValueError the tableau must be semistandard
+False False
+1 1
+[False, True, True, False] [False, True]
+Cyclic group of order 3 as a permutation group Cyclic group of order 2 as a permutation group Cyclic group of order 3 as a permutation group
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError no conversion of this rational to integer
+TypeError no conversion of this rational to integer

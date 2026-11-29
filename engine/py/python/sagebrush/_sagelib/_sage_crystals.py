@@ -46,6 +46,9 @@ class Tableau:
 
     def _is_semistandard(self):
         rows = self._rows
+        # (positive entries, as Sage requires: [[0]] is not semistandard)
+        if any(not x > 0 for r in rows for x in r):
+            return False
         if any(a > b for r in rows for a, b in zip(r, r[1:])):
             return False
         return all(rows[i][j] < rows[i + 1][j] for i in range(len(rows) - 1) for j in range(len(rows[i + 1])))
@@ -167,9 +170,12 @@ class Word:
 
     def __init__(self, letters, alphabet=None):
         self._w = list(letters)
+        # (the alphabet in its given order, which orders the letters: with
+        # alphabet 'ba', b < a, as in Sage)
+        self._alphabet = None if alphabet is None else list(alphabet)
         if alphabet is not None:
             # (every letter in the alphabet, as Sage checks, B71-F27)
-            alpha = set(alphabet)
+            alpha = set(self._alphabet)
             for x in self._w:
                 if x not in alpha:
                     raise ValueError("%s not in alphabet" % (x,))
@@ -177,7 +183,8 @@ class Word:
     def __repr__(self):
         # (past 40 letters, the first 40 and "...", as Sage prints, B71-F33)
         if len(self._w) > 40:
-            return "word: " + str(Word(self._w[:40])) + "..."
+            sep = "" if all(len(str(x)) == 1 for x in self._w) else ","
+            return "word: " + str(Word(self._w[:40])) + sep + "..."
         return "word: " + str(self)
 
     def is_lyndon(self):
@@ -191,7 +198,7 @@ class Word:
         """
         # (one pass, as in Duval's factorization: k is the position in the
         # current period; a smaller letter ahead ends it, O(n))
-        w = self._w
+        w = self._w if self._alphabet is None else [self._alphabet.index(x) for x in self._w]
         if not w:
             return False
         k = 0
@@ -224,7 +231,7 @@ class Word:
     def __getitem__(self, k):
         # (a slice is a word, as in Sage, B71-F6)
         if isinstance(k, slice):
-            return Word(self._w[k])
+            return Word(self._w[k], alphabet=self._alphabet)
         return self._w[k]
 
     def __eq__(self, other):

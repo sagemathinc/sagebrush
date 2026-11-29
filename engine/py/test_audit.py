@@ -874,3 +874,23 @@ except MemoryError:
 finally:
     _eng_f32._native = _old_f32
 print("engine memory refusal: ok")
+
+# ...and typed (SagebrushMemoryError, with its figures) in a fresh process
+# that imported only sagebrush._engine, not the Sage namespace
+import subprocess as _sp_f32, sys as _sys_f32
+_src_f32 = (
+    "import json, sagebrush._engine as e\n"
+    "m = {'what': 'a determinant', 'row': 'native', 'need': 1105, 'allowance': 0, 'live': 0, 'outstanding': 0,\n"
+    "     'total': 1024, 'status': 'observed', 'joint': False, 'retired': 0}\n"
+    "class S:\n"
+    "    @staticmethod\n"
+    "    def call(t):\n"
+    "        return json.dumps({'memory': m})\n"
+    "e._native = S()\n"
+    "try:\n"
+    "    e.call('det', m=[[2, 1], [3, 2]])\n"
+    "except MemoryError as x:\n"
+    "    print(type(x).__name__, x.need_bytes)\n")
+_out_f32 = _sp_f32.run([_sys_f32.executable, "-c", _src_f32], capture_output=True, text=True, timeout=120)
+assert _out_f32.stdout.strip() == "SagebrushMemoryError 1105", (_out_f32.stdout, _out_f32.stderr[-2000:])
+print("engine memory refusal, fresh process: ok")

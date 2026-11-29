@@ -41,6 +41,29 @@ def _pt(x):
     return i
 
 
+def _domain_points(domain):
+    """A supplied domain as a set of int points, None when a point is not an
+    integer (1.5 is no point of the group; 1.0 is 1, as in Sage)."""
+    from fractions import Fraction
+    out = set()
+    for x in domain:
+        try:
+            q = Fraction(x) if not isinstance(x, int) else Fraction(int(x))
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if q.denominator != 1:
+            return None
+        out.add(int(q))
+    return out
+
+
+def _named_degree(n):
+    """n as Integer(n) converts it (2.5 and 3/2 are refused, '3' and 3.0 are
+    3), as Sage's named groups take it."""
+    import sage_all
+    return sage_all._int_value(n)
+
+
 def _parse_cycles(s):
     s = s.strip().replace(" ", "")
     if s in ("", "()"):
@@ -502,7 +525,7 @@ class PermutationGroup:
             sage: DihedralGroup(4).ngens()
             2
         """
-        return _Int(len(self._gens))
+        return _Int(len(self.gens()))
 
     def identity(self):
         """The identity element.
@@ -816,7 +839,9 @@ class PermutationGroup:
         if domain is not None:
             # (the domain as a set: repeats don't count, and the empty set is
             # transitive, as in Sage, B71-F9)
-            dom = set(int(x) for x in domain)
+            dom = _domain_points(domain)
+            if dom is None:
+                return False
             return not dom or any(set(o) == dom for o in self.orbits())
         return self._cached("is_transitive", "is_transitive")
 
@@ -829,7 +854,10 @@ class PermutationGroup:
             (True, False)
         """
         if domain is not None:
-            dom = sorted(set(_pt(x) for x in domain))
+            pts = _domain_points(domain)
+            if pts is None:
+                return False
+            dom = sorted(pts)
             if dom != list(range(1, self._n + 1)):
                 # the action on an invariant subset, relabelled 1..m
                 pos = {x: i for i, x in enumerate(dom)}
@@ -1081,8 +1109,9 @@ class CyclicPermutationGroup(_Named):
         (Cyclic group of order 6 as a permutation group, [(1,2,3,4,5,6)])
     """
     def __new__(cls, n):
-        if int(n) < 1:
-            raise ValueError("n (=%d) must be >= 1" % int(n))
+        n = _named_degree(n)
+        if n < 1:
+            raise ValueError("n (=%d) must be >= 1" % n)
         return _named("cyclic", n, cls, "Cyclic group of order %d as a permutation group" % int(n))
 
     def __init__(self, n):
@@ -1100,7 +1129,8 @@ class DihedralGroup(_Named):
         (10, [(1,2,3,4,5), (2,5)(3,4)])
     """
     def __new__(cls, n):
-        if int(n) < 1:
+        n = _named_degree(n)
+        if n < 1:
             raise ValueError("n must be positive")
         return _named("dihedral", n, cls, "Dihedral group of order %d as a permutation group" % (2 * int(n)))
 

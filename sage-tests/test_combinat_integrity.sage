@@ -87,3 +87,24 @@ print(PermutationGroup([], domain=[1, 2, 3]).blocks_all(), PermutationGroup(['(1
 print(PermutationGroup([(1, 2)], domain=[1, 2]) == PermutationGroup([(1, 2)], domain=[1, 2, 3]), SymmetricGroup(2).is_subgroup(SymmetricGroup(3)), SymmetricGroup(2).is_transitive([1, 1, 2]))
 show(lambda: SymmetricGroup(2).is_normal(AlternatingGroup(2)))
 show(lambda: PermutationGroup([(1, 3)], domain=[1, 2]))
+
+# binomials of reals with a non-integral k; words in their alphabet's
+# order; tableaux with entries below 1; parts that are no integers; the
+# trivial group's generators; domains with non-integral points; named
+# groups' orders
+print([binomial(*v) for v in [(0.5, 1.5), (2.5, 1.5), (0.5, -1.5), (0.5, 2)]])
+show(lambda: binomial(3.0, 0.5))
+show(lambda: binomial(RR('+infinity'), 0))
+print(Word('ba', alphabet='ba').is_lyndon(), Word('ab', alphabet='ba').is_lyndon(), Word('bba', alphabet='ba')[1:].is_lyndon(), Word('aab').is_lyndon())
+print(repr(Word(['ab'] * 41)), repr(Word([10] * 41)), repr(Word([1, 2] * 21)))
+for r in [[[0]], [[-1, 2]]]:
+    show(lambda: Tableau(r).schuetzenberger_involution())
+print([Infinity] in Compositions(3), [1, Infinity] in Compositions(3))
+G0 = PermutationGroup([])
+print(len(G0.gens()), G0.ngens())
+G = SymmetricGroup(2)
+print([G.is_transitive(d) for d in [[1.5, 2.5], [1.0, 2.0], [1, 2.0], [3]]], [G.is_primitive(d) for d in [[1.5, 2.5], [1.0, 2.0]]])
+print(CyclicPermutationGroup(3.0), CyclicPermutationGroup(4/2), CyclicPermutationGroup('3'))
+for n in [2.5, 3/2]:
+    show(lambda: CyclicPermutationGroup(n))
+    show(lambda: DihedralGroup(n))

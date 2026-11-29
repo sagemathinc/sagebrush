@@ -33,6 +33,27 @@ def _with_limits(fn, args):
     return args
 
 
+def _memguard_module():
+    """_sagelib/_memguard.py as the top-level module _memguard, the name the
+    Sage layer imports it by, loaded from its file when the Sage namespace
+    hasn't been (a refusal is typed whatever was imported, B71-F32)."""
+    import sys
+    m = sys.modules.get("_memguard")
+    if m is None:
+        import os
+        from importlib import util
+        path = os.path.join(os.path.dirname(__file__), "_sagelib", "_memguard.py")
+        spec = util.spec_from_file_location("_memguard", path)
+        m = util.module_from_spec(spec)
+        sys.modules["_memguard"] = m
+        try:
+            spec.loader.exec_module(m)
+        except BaseException:
+            del sys.modules["_memguard"]
+            raise
+    return m
+
+
 def call(fn, **args):
     args = _with_limits(fn, args)
     r = _json.loads(_native.call(_json.dumps(dict(fn=fn, **args))))
@@ -40,11 +61,7 @@ def call(fn, **args):
         # (the memory ledger's refusal, as the memory guards' MemoryError, as
         # the browser package raises it: it was read as a success, a
         # KeyError 'ok', B71-F32)
-        try:
-            import _memguard
-        except ImportError:
-            raise MemoryError("%s: refused by the memory ledger" % r["memory"].get("what", fn))
-        raise _memguard.engine_refusal(r["memory"])
+        raise _memguard_module().engine_refusal(r["memory"])
     if "error" in r:
         if r.get("internal"):
             # a failed proved invariant (an engine bug), never a resource
