@@ -10,6 +10,21 @@
 
 import { KERNELS_WASM, KERNELS_RELAXED_WASM } from "./kernels_wasm";
 import { growTo } from "./wasm_room";
+import { T, raise } from "./object";
+import { consumeCtrlC, ctrlCPending } from "./interrupt";
+
+// Stop: the modules import sb.poll, which each kernel calls once per outer step (kernels/src/lib.rs's stop()). It
+// reads the interrupt word without taking it and remembers a yes; the kernel then returns at once, its outputs
+// unfinished, and stopped(), called after every kernel before any output is read, raises KeyboardInterrupt (the
+// request taken). A generator's state, copied back only after it, is left as it was.
+let stopSeen = false;
+const IMPORTS = { sb: { poll: () => (ctrlCPending() ? ((stopSeen = true), 1) : 0) } };
+function stopped(): void {
+  if (!stopSeen) return;
+  stopSeen = false;
+  consumeCtrlC();
+  raise(T.KeyboardInterrupt);
+}
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -47,7 +62,7 @@ function instantiate(b64: string): WebAssembly.Exports | null {
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     if (!WebAssembly.validate(bytes)) return null;
-    return new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
+    return new WebAssembly.Instance(new WebAssembly.Module(bytes), IMPORTS).exports;
   } catch (e) {
     // (V8 and JavaScriptCore throw a RangeError; other engines say it in words: SpiderMonkey's thrown "out of memory",
     // a CompileError when executable memory runs out)
@@ -128,7 +143,10 @@ export function gemmBuffers(m: number, n: number, k: number):
     a: at(pa, m * k),
     b: at(pb, k * n),
     c: at(pc, m * n),
-    run: () => K!.dgemm(b0 + pa * 8, b0 + pb * 8, b0 + pc * 8, m, n, k, b0 + pp * 8),
+    run: () => {
+      K!.dgemm(b0 + pa * 8, b0 + pb * 8, b0 + pc * 8, m, n, k, b0 + pp * 8);
+      stopped();
+    },
   };
 }
 
@@ -139,6 +157,7 @@ export function wasmLU(A: Float64Array, n: number): { lu: Float64Array; piv: num
   reserve(nn + n);
   f64.set(A, base / 8);
   const r = K!.dgetrf(base, n, base + nn * 8);
+  stopped();
   const lu = f64.slice(base / 8, base / 8 + nn);
   const piv = Array.from(i32.subarray((base + nn * 8) / 4, (base + nn * 8) / 4 + n));
   return { lu, piv, sign: Math.sign(r), singular: Math.abs(r) === 2 };
@@ -153,6 +172,7 @@ export function wasmLuSolve(L: { lu: Float64Array; piv: number[] }, n: number, B
   const x = o + nn;
   for (let i = 0; i < n; i++) f64.set(B.subarray(L.piv[i] * m, L.piv[i] * m + m), x + i * m);
   K!.dgetrs(base, n, base + nn * 8, m);
+  stopped();
   return f64.slice(x, x + n * m);
 }
 
@@ -164,9 +184,12 @@ export function wasmQR(A: Float64Array, m: number, n: number, complete: boolean)
   const [a, c, v, beta, q, qt] = layout(m * n, m * n, k * m, k, qc * m, m * qc);
   view(a, m * n).set(A);
   K!.transpose(a, m, n, c);
+  stopped();
   const C = view(c, m * n);
   K!.dgeqr(c, m, n, v, beta, q, qc);
+  stopped();
   K!.transpose(q, qc, m, qt);
+  stopped();
   const Q = view(qt, m * qc).slice();
   const rr = complete ? m : k, R = new Float64Array(rr * n);
   for (let i = 0; i < Math.min(rr, m); i++) for (let col = i; col < n; col++) R[i * n + col] = C[col * m + i];
@@ -183,11 +206,15 @@ export function wasmQRQtb(A: Float64Array, m: number, n: number, B: Float64Array
   const [a, c, v, beta, bs, b] = layout(m * n, m * n, k * m, k, m * nb, m * nb);
   view(a, m * n).set(A);
   K!.transpose(a, m, n, c);
+  stopped();
   const C = view(c, m * n);
   K!.dgeqr(c, m, n, v, beta, 0, 0);
+  stopped();
   view(bs, m * nb).set(B);
   K!.transpose(bs, m, nb, b);
+  stopped();
   K!.dqtb(v, beta, m, k, b, nb);
+  stopped();
   const Bc = view(b, m * nb), out = new Float64Array(rr * nb);
   for (let i = 0; i < rr; i++) for (let col = 0; col < nb; col++) out[i * nb + col] = Bc[col * m + i];
   const R = new Float64Array(rr * n);
@@ -202,7 +229,9 @@ export function wasmSymEig(A: Float64Array, n: number): { d: Float64Array; W: Fl
   const [w, d, e] = layout(n * n, n, n);
   const W = view(w, n * n);
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) W[j * n + i] = A[i * n + j];
-  if (K!.dsyev(w, n, d, e)) return "noconv";
+  const r = K!.dsyev(w, n, d, e);
+  stopped();
+  if (r) return "noconv";
   return { d: view(d, n).slice(), W: W.slice() };
 }
 
@@ -212,7 +241,9 @@ export function wasmGenEig(A: Float64Array, n: number): { d: Float64Array; e: Fl
   if (n < EIG_MIN || !kernels()) return null;
   const [h, w, d, e, ort, tmp] = layout(n * n, n * n, n, n, n, n);
   view(h, n * n).set(A);
-  if (K!.dgeev(h, n, w, d, e, ort, tmp)) return "noconv";
+  const r = K!.dgeev(h, n, w, d, e, ort, tmp);
+  stopped();
+  if (r) return "noconv";
   return { d: view(d, n).slice(), e: view(e, n).slice(), W: view(w, n * n).slice() };
 }
 
@@ -223,7 +254,10 @@ export function wasmSVD(A: Float64Array, m: number, n: number): [Float64Array[],
   const [a0, a, u, v, s, e, work] = layout(m * n, m * n, m * n, n * n, n + 1, n, m);
   view(a0, m * n).set(A);
   K!.transpose(a0, m, n, a);
-  if (K!.dgesvd(a, m, n, u, v, s, e, work)) return "noconv";
+  stopped();
+  const r = K!.dgesvd(a, m, n, u, v, s, e, work);
+  stopped();
+  if (r) return "noconv";
   const U = Array.from({ length: n }, (_, j) => view(u + j * m * 8, m).slice());
   const V = Array.from({ length: n }, (_, j) => view(v + j * n * 8, n).slice());
   return [U, view(s, n).slice(), V];
@@ -251,6 +285,7 @@ export function wasmFFT(x: Float64Array, N: number, factors: number[], inverse: 
   view(f, factors.length).set(factors);
   view(xa, 2 * N).set(x);
   const r = K!.fft_stockham(xa, ya, N, f, factors.length, tc, ts, cs, inverse ? 1 : 0);
+  stopped();
   x.set(view(r ? ya : xa, 2 * N));
   resident = key;
   return true;
@@ -275,6 +310,7 @@ export function wasmRfftRows(data: Float64Array, off: number, rows: number, n: n
   view(f, factors.length).set(factors);
   view(d, rows * n).set(data.subarray(off, off + rows * n));
   K!.rfft_rows(d, rows, n, o, z, y, f, factors.length, tch, tsh, tcn, tsn, cs);
+  stopped();
   out.set(view(o, rows * 2 * (h + 1)), ooff);
   resident = key;
   return true;
@@ -334,6 +370,7 @@ export function wasmUnary(op: "vexp" | "vlog", tab: Float64Array, src: Float64Ar
     R.tab = op;
     R.f64.set(src.subarray(off, off + n), x / 8);
     R.e[op](x, x, n, t);
+    stopped();
     dst.set(R.f64.subarray(x / 8, x / 8 + n));
     return true;
   }
@@ -342,6 +379,7 @@ export function wasmUnary(op: "vexp" | "vlog", tab: Float64Array, src: Float64Ar
   if (!keep) view(t, tab.length).set(tab);
   view(x, n).set(src.subarray(off, off + n));
   K![op](x, x, n, t);
+  stopped();
   dst.set(view(x, n));
   resident = key;
   return true;
@@ -361,6 +399,7 @@ export function wasmSinCos(cos: boolean, tab: Float64Array, src: Float64Array, o
     R.tab = "sincos";
     R.f64.set(src.subarray(off, off + n), x / 8);
     left = R.e.vsincos(x, x, n, t, +cos, idx);
+    stopped();
     dst.set(R.f64.subarray(x / 8, x / 8 + n));
     [mem, ix] = [R.e.memory, idx];
   } else {
@@ -369,6 +408,7 @@ export function wasmSinCos(cos: boolean, tab: Float64Array, src: Float64Array, o
     if (!keep) view(t, tab.length).set(tab);
     view(x, n).set(src.subarray(off, off + n));
     left = K!.vsincos(x, x, n, t, +cos, idx);
+    stopped();
     dst.set(view(x, n));
     resident = key;
     [mem, ix] = [K!.memory, idx];
@@ -387,6 +427,7 @@ export function wasmSort(x: Float64Array): boolean {
   const [a, t, h] = layout(n, n, HIST);
   view(a, n).set(x);
   K!.sort_f64(a, n, t, h);
+  stopped();
   x.set(view(a, n));
   return true;
 }
@@ -398,6 +439,7 @@ export function wasmArgsort(x: Float64Array, out: Float64Array | number[], ooff:
   const [a, idx, k1, k2, idx2, h] = layout(n, half, n, n, half, HIST);
   view(a, n).set(x);
   K!.argsort_f64(a, n, idx, k1, k2, idx2, h);
+  stopped();
   const r = new Uint32Array(f64.buffer, idx, n);
   if (out instanceof Float64Array) out.set(r, ooff);
   else for (let i = 0; i < n; i++) out[ooff + i] = r[i];
@@ -425,6 +467,7 @@ export function wasmRandom(gen: "mt" | "pcg", state: Uint32Array | BigUint64Arra
   S.set(state as any);
   v(m, meta.length).set(meta);
   (gen === "mt" ? E.mt_fill : E.pcg_fill)(st, m, dist, o, n, lo, rng, t);
+  stopped();
   state.set(S as any);
   meta.set(v(m, meta.length));
   out.set(v(o, n));

@@ -3,9 +3,13 @@
 //! Six passes of 11 bits, each skipped when every key has the same digit
 //! there (small integers need one or two).
 
+use crate::stop;
+
 const BITS: u32 = 11;
 const RADIX: usize = 1 << BITS;
 const PASSES: usize = 6;
+/// Stop is polled every 2^20 keys of every loop over them
+const POLL: usize = (1 << 20) - 1;
 
 #[inline(always)]
 fn key(v: f64) -> u64 {
@@ -24,17 +28,22 @@ fn digit(k: u64, d: usize) -> usize {
     ((k >> (BITS as usize * d)) as usize) & (RADIX - 1)
 }
 
-/// Counts of every digit of every key: hist[d * RADIX + digit].
-unsafe fn histogram(keys: impl Fn(usize) -> u64, n: usize, hist: *mut u32) {
+/// Counts of every digit of every key: hist[d * RADIX + digit].  False if
+/// a Stop came first.
+unsafe fn histogram(keys: impl Fn(usize) -> u64, n: usize, hist: *mut u32) -> bool {
     for i in 0..PASSES * RADIX {
         *hist.add(i) = 0;
     }
     for i in 0..n {
+        if i & POLL == POLL && stop() {
+            return false;
+        }
         let k = keys(i);
         for d in 0..PASSES {
             *hist.add(d * RADIX + digit(k, d)) += 1;
         }
     }
+    true
 }
 /// Turn pass d's counts into starting offsets; false if one digit holds
 /// every key (the pass would not move anything).
@@ -68,7 +77,9 @@ pub unsafe extern "C" fn sort_f64(x: *mut f64, n: usize, tmp: *mut f64, hist: *m
         }
         return;
     }
-    histogram(|i| key(*x.add(i)), n, hist);
+    if !histogram(|i| key(*x.add(i)), n, hist) {
+        return;
+    }
     let (mut src, mut dst) = (x, tmp);
     for d in 0..PASSES {
         if !offsets(hist, d, n) {
@@ -76,6 +87,9 @@ pub unsafe extern "C" fn sort_f64(x: *mut f64, n: usize, tmp: *mut f64, hist: *m
         }
         let h = hist.add(d * RADIX);
         for i in 0..n {
+            if i & POLL == POLL && stop() {
+                return;
+            }
             let v = *src.add(i);
             let b = digit(key(v), d);
             *dst.add(*h.add(b) as usize) = v;
@@ -85,6 +99,9 @@ pub unsafe extern "C" fn sort_f64(x: *mut f64, n: usize, tmp: *mut f64, hist: *m
     }
     if src != x {
         for i in 0..n {
+            if i & POLL == POLL && stop() {
+                return;
+            }
             *x.add(i) = *src.add(i);
         }
     }
@@ -96,12 +113,17 @@ pub unsafe extern "C" fn sort_f64(x: *mut f64, n: usize, tmp: *mut f64, hist: *m
 #[no_mangle]
 pub unsafe extern "C" fn argsort_f64(x: *const f64, n: usize, idx: *mut u32, keys: *mut u64, keys2: *mut u64, idx2: *mut u32, hist: *mut u32) {
     for i in 0..n {
+        if i & POLL == POLL && stop() {
+            return;
+        }
         // -0 and +0 compare equal here (as NumPy's and the TS's comparisons)
         let v = *x.add(i);
         *keys.add(i) = key(if v == 0.0 { 0.0 } else { v });
         *idx.add(i) = i as u32;
     }
-    histogram(|i| *keys.add(i), n, hist);
+    if !histogram(|i| *keys.add(i), n, hist) {
+        return;
+    }
     let (mut ks, mut kd, mut is, mut id) = (keys, keys2, idx, idx2);
     for d in 0..PASSES {
         if !offsets(hist, d, n) {
@@ -109,6 +131,9 @@ pub unsafe extern "C" fn argsort_f64(x: *const f64, n: usize, idx: *mut u32, key
         }
         let h = hist.add(d * RADIX);
         for i in 0..n {
+            if i & POLL == POLL && stop() {
+                return;
+            }
             let k = *ks.add(i);
             let b = digit(k, d);
             let o = *h.add(b) as usize;
@@ -121,6 +146,9 @@ pub unsafe extern "C" fn argsort_f64(x: *const f64, n: usize, idx: *mut u32, key
     }
     if is != idx {
         for i in 0..n {
+            if i & POLL == POLL && stop() {
+                return;
+            }
             *idx.add(i) = *is.add(i);
         }
     }

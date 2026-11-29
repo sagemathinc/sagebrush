@@ -129,14 +129,21 @@ unsafe fn fill<G: Gen>(g: &mut G, dist: i32, out: *mut f64, n: usize, lo: f64, r
             return (f * x1, f * x2);
         }
     };
+    // (Stop polled every 2^16 outputs)
     match dist {
         0 => {
             for i in 0..n {
+                if i & 0xffff == 0xffff && crate::stop() {
+                    return;
+                }
                 *out.add(i) = g.next_double();
             }
         }
         1 => {
             for i in 0..n {
+                if i & 0xffff == 0xffff && crate::stop() {
+                    return;
+                }
                 if *gauss != 0.0 {
                     *gauss = 0.0;
                     *out.add(i) = *gauss.add(1);
@@ -151,6 +158,9 @@ unsafe fn fill<G: Gen>(g: &mut G, dist: i32, out: *mut f64, n: usize, lo: f64, r
         }
         2 => {
             for i in 0..n {
+                if i & 0xffff == 0xffff && crate::stop() {
+                    return;
+                }
                 *out.add(i) = -log1(1.0 - g.next_double(), &t);
             }
         }
@@ -158,6 +168,9 @@ unsafe fn fill<G: Gen>(g: &mut G, dist: i32, out: *mut f64, n: usize, lo: f64, r
             let r = rng as u32;
             let m = mask32(r);
             for i in 0..n {
+                if i & 0xffff == 0xffff && crate::stop() {
+                    return;
+                }
                 let v = if r == 0 {
                     0
                 } else if r == 0xffffffff {
@@ -177,6 +190,9 @@ unsafe fn fill<G: Gen>(g: &mut G, dist: i32, out: *mut f64, n: usize, lo: f64, r
             let r = rng as u32;
             let excl = r as u64 + 1;
             for i in 0..n {
+                if i & 0xffff == 0xffff && crate::stop() {
+                    return;
+                }
                 let v = if r == 0 {
                     0
                 } else if r == 0xffffffff {
@@ -198,6 +214,9 @@ unsafe fn fill<G: Gen>(g: &mut G, dist: i32, out: *mut f64, n: usize, lo: f64, r
         }
         6 => {
             for i in 0..n {
+                if i & 0xffff == 0xffff && crate::stop() {
+                    return;
+                }
                 *out.add(i) = loop {
                     let r64 = g.next64();
                     let idx = (r64 & 0xff) as usize;
@@ -228,6 +247,9 @@ unsafe fn fill<G: Gen>(g: &mut G, dist: i32, out: *mut f64, n: usize, lo: f64, r
         }
         7 => {
             for i in 0..n {
+                if i & 0xffff == 0xffff && crate::stop() {
+                    return;
+                }
                 *out.add(i) = loop {
                     let r64 = g.next64() >> 3;
                     let idx = (r64 & 0xff) as usize;
@@ -248,6 +270,9 @@ unsafe fn fill<G: Gen>(g: &mut G, dist: i32, out: *mut f64, n: usize, lo: f64, r
         _ => {
             let mut i = 0;
             while i < n {
+                if i & 0xffff == 0xfffe && crate::stop() {
+                    return;
+                }
                 let (a, b) = polar(g);
                 *out.add(i) = b;
                 if i + 1 < n {

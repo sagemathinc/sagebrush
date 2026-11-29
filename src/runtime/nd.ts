@@ -27,6 +27,8 @@
 import { sha256Hex } from "./sha256";
 import { Crew, type WorkerLike } from "./nd-crew";
 import { growTo, memoryFailure, setupRefusal } from "./wasm_room";
+import { T as Types, raise } from "./object";
+import { consumeCtrlC, ctrlCPending } from "./interrupt";
 
 interface Nd {
   nd_info(what: number): number;
@@ -151,8 +153,17 @@ function decide(): void {
   if (warm === "asked" || warm === "warming") warm = "unused";
 }
 
+// Stop: the module may import sb.poll (a solve or Cholesky asks it once a panel, and reports itself interrupted,
+// its outputs unfinished); it reads the interrupt word without taking it, and the caller raises KeyboardInterrupt
+// from the report. (A module without the import is given it unused.)
+const SB = { poll: () => (ctrlCPending() ? 1 : 0) };
+function stopNow(): never {
+  consumeCtrlC();
+  return raise(Types.KeyboardInterrupt);
+}
+
 function instantiate(mod: WebAssembly.Module, m: WebAssembly.Memory): void {
-  const e = new WebAssembly.Instance(mod, { env: { memory: m } }).exports as unknown as Nd;
+  const e = new WebAssembly.Instance(mod, { env: { memory: m }, sb: SB }).exports as unknown as Nd;
   // (the host's part of memory starts at the module's __heap_base; the selected kernel's name)
   floor = e.nd_info(1);
   base = Math.ceil(floor / 64) * 64;
@@ -259,6 +270,8 @@ export function ndCholesky(A: Float64Array, n: number): Float64Array | number {
   f64.set(A.subarray(0, n * n), a / 8);
   u32.set([a, work, report, n, Math.max(n, 1), wl, lo, hi], desc / 4);
   if (ex!.nd_potrf(desc) !== 1) throw new Error("the numerics module refused a Cholesky layout");
+  // (3: interrupted by a Stop)
+  if (u32[report / 4] === 3) stopNow();
   if (u32[report / 4] !== 1) return u32[report / 4 + 1];
   const L = f64.slice(a / 8, a / 8 + n * n);
   for (let i = 0; i < n; i++) L.fill(0, i * n + i + 1, (i + 1) * n);
@@ -295,6 +308,8 @@ export function ndLu(A: Float64Array, n: number, B: Float64Array | null, r: numb
   u32.set([a, b, ipiv, work, report, n, r, Math.max(n, 1), Math.max(n, 1), wl, lo, hi, 1], desc / 4);
   if (ex!.nd_solve(desc) !== 1) throw new Error("the numerics module refused a solve layout");
   const code = u32[report / 4];
+  // (5: interrupted by a Stop)
+  if (code === 5) stopNow();
   if (code === 3) return null;
   const x = new Float64Array(n * r);
   for (let i = 0, p = b / 8; i < n; i++) for (let j = 0; j < r; j++) x[i * r + j] = f64[p + i + j * n];
@@ -511,6 +526,9 @@ function failover(why: string): void {
   throw new Error(dead);
 }
 
+// (a panel's multiply-adds: about 0.1 s on one thread)
+const GEMM_PANEL = 2 ** 27;
+
 /** C = A B for the row-major n x m A and m x p B (float64): C row-major, n x p. On the thread pool when it is ready,
  *  else on one thread, the same bits either way. Only when useNd(). A RangeError if the module's memory can't
  *  hold the operands. */
@@ -543,11 +561,22 @@ function gemmOn(A: Float64Array, B: Float64Array, n: number, m: number, p: numbe
   const f64 = new Float64Array(mem!.buffer), u32 = new Uint32Array(mem!.buffer);
   f64.set(B.subarray(0, m * p), a / 8);
   f64.set(A.subarray(0, n * m), b / 8);
-  u32.set([a, b, c, p, n, m, T, scratch, stride, lo, hi], desc / 4);
-  if (!P) {
-    if (ex!.nd_gemm_part(desc, 0) !== 1) return "the numerics module refused a matrix product";
-    return f64.slice(c / 8, c / 8 + n * p);
+  // (Stop: the product in panels of C's rows, each about GEMM_PANEL multiply-adds and a multiple of 8 rows, so that
+  // its operands stay 64-byte aligned; a pending Stop is taken between two, when no helper is working. Each element
+  // of C is its row's own sum over k, so the panels don't change a bit)
+  const rows = Math.max(8, Math.ceil(Math.floor(GEMM_PANEL / Math.max(1, m * p)) / 8) * 8);
+  for (let r0 = 0; r0 < n; r0 += rows) {
+    if (r0 > 0 && ctrlCPending()) stopNow();
+    u32.set([a, b + 8 * r0 * m, c + 8 * r0 * p, p, Math.min(rows, n - r0), m, T, scratch, stride, lo, hi], desc / 4);
+    const why = gemmJob(desc, P);
+    if (why !== null) return why;
   }
+  return f64.slice(c / 8, c / 8 + n * p);
+}
+
+// One product of the descriptor at desc, on the pool P or on this thread alone: null, or why it failed.
+function gemmJob(desc: number, P: Pool | null): string | null {
+  if (!P) return ex!.nd_gemm_part(desc, 0) !== 1 ? "the numerics module refused a matrix product" : null;
   const w = P.c, stall = tst.hooks?.stallMs ?? STALL_MS;
   Atomics.store(w, DONE, 0);
   Atomics.store(w, FAIL, 0);
@@ -574,5 +603,5 @@ function gemmOn(A: Float64Array, B: Float64Array, n: number, m: number, p: numbe
   }
   if (!ok) return "the numerics module refused a threaded matrix product";
   if (Atomics.load(w, FAIL)) return `${Atomics.load(w, FAIL)} helper(s) failed a matrix product`;
-  return f64.slice(c / 8, c / 8 + n * p);
+  return null;
 }

@@ -16,7 +16,8 @@
    "json.ts": 3,
    "modules.ts": 8,
    "mpcore.ts": 7,
-   "numpy.ts": 5,
+   "numpy.ts": 14,
+   "numpy_fft.ts": 9,
    "numpy_linalg.ts": 4,
    "ops.ts": 3,
    "raster.ts": 2,
@@ -1436,14 +1437,6 @@
    "status": "cheap-candidate",
    "evidence": null,
    "note": "needs an enforced input bound or a measured poll gap at the supported maximum"
-  },
-  {
-   "id": "wasm:kernels.ts",
-   "transport": "wasm:kernels.ts",
-   "status": "planned",
-   "exception": "XK",
-   "family": "P3f NumPy kernels",
-   "owner": "numerics (python)"
   },
   {
    "id": "wasm:nd-helper.ts",

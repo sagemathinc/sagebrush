@@ -19,6 +19,17 @@ mod libm;
 #[path = "../../src/random.rs"]
 mod random;
 
+#[link(wasm_import_module = "sb")]
+extern "C" {
+    fn poll() -> i32;
+}
+/// Whether a Stop is pending, as stop() in kernels/src/lib.rs (the same
+/// import, polled by the same loops)
+#[inline(always)]
+pub(crate) fn stop() -> bool {
+    unsafe { poll() != 0 }
+}
+
 #[inline(always)]
 pub(crate) fn sqrt(x: f64) -> f64 {
     use core::arch::wasm32::*;

@@ -191,6 +191,10 @@ pub unsafe extern "C" fn vexp(x: *const f64, y: *mut f64, n: usize, tab: *const 
     let (lo, hi) = (spl(5.551115123125783e-17), spl(512.0));
     let mut i = 0;
     while i + 2 <= n {
+        // (Stop polled every 2^16 elements)
+        if i & 0xffff == 0xfffe && crate::stop() {
+            return;
+        }
         let v = ld(x.add(i));
         let ax = f64x2_abs(v);
         if !i64x2_all_true(v128_and(f64x2_ge(ax, lo), f64x2_lt(ax, hi))) {
@@ -319,6 +323,10 @@ pub unsafe extern "C" fn vlog(x: *const f64, y: *mut f64, n: usize, tab: *const 
     let one = spl(1.0);
     let mut i = 0;
     while i + 2 <= n {
+        // (Stop polled every 2^16 elements)
+        if i & 0xffff == 0xfffe && crate::stop() {
+            return;
+        }
         let v = ld(x.add(i));
         // near 1, or zero, subnormal, negative, infinite or NaN: one at a time
         let near1 = v128_and(f64x2_ge(v, spl(0.9375)), f64x2_lt(v, spl(1.064697265625)));
