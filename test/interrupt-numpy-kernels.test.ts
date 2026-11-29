@@ -13,7 +13,8 @@ const DIST = __dirname + "/..";
 
 // (setup runs first, its names handed to the program through sys; the request comes `ms` after the program starts,
 // so never during setup; the result is the program's last exception line, a ValueError carrying what it saw)
-function interruptAfter(setup: string, code: string, ms: number): Promise<{ last: string; late: number }> {
+// (ms null: the request is there before the program starts, after setup)
+function interruptAfter(setup: string, code: string, ms: number | null): Promise<{ last: string; late: number }> {
   const w = new Worker(
     `
     const { parentPort, workerData } = require("node:worker_threads");
@@ -21,6 +22,7 @@ function interruptAfter(setup: string, code: string, ms: number): Promise<{ last
     Promise.resolve(c.initParser && c.initParser()).then(() => {
       c.R.importModule("sys").path.push(c.libDir());
       c.execModule(workerData.setup + "\\nimport sys\\nsys._stop_test = dict(globals())", "<setup>", "__main__");
+      if (workerData.preset) Atomics.or(c.R.INTR, 0, 1);
       parentPort.postMessage({ intr: c.R.INTR.buffer });
       try {
         c.execModule(workerData.code, "<test>", "__main__");
@@ -30,13 +32,13 @@ function interruptAfter(setup: string, code: string, ms: number): Promise<{ last
       }
     });
     `,
-    { eval: true, workerData: { dist: DIST, setup, code } },
+    { eval: true, workerData: { dist: DIST, setup, code, preset: ms === null } },
   );
   return new Promise((resolve, reject) => {
     let asked = 0, stop: ReturnType<typeof setTimeout> | undefined;
-    const timer = setTimeout(() => (w.terminate(), resolve({ last: "no answer", late: Infinity })), ms + 60000);
+    const timer = setTimeout(() => (w.terminate(), resolve({ last: "no answer", late: Infinity })), (ms ?? 0) + 60000);
     w.on("message", (m) => {
-      if (m.intr) stop = setTimeout(() => ((asked = Date.now()), Atomics.or(new Int32Array(m.intr), 0, 1)), ms);
+      if (m.intr && ms !== null) stop = setTimeout(() => ((asked = Date.now()), Atomics.or(new Int32Array(m.intr), 0, 1)), ms);
       if (m.done) (clearTimeout(timer), clearTimeout(stop), w.terminate(), resolve({ last: m.done, late: asked ? Date.now() - asked : -1 }));
     });
     w.on("error", reject);
@@ -79,3 +81,29 @@ for (const [name, setup, call, after, want] of cases) {
     assert.ok(late >= 0 && late < 1000, `${late} ms`);
   });
 }
+
+// A Stop inside a kernel that overwrites the relaxed module's cached table (numpy.random's fills write their log
+// table where exp's was) forgets that table before raising, so exp after it reloads its own: np.exp is right after an
+// interrupted g.random (the request already there when the fill starts; its first poll, at 2^16 outputs, takes it)
+test("Stop inside numpy.random's fill leaves exp's cached table reloaded, its values right after (EN11d §5)", async () => {
+  const setup = "import numpy as np\nx = np.arange(64.0) / 64\nwant = np.exp(x).tolist()\ng = np.random.default_rng(3)";
+  // (no loop before the fill, so no poll takes the request first: the names restored by one dict update)
+  const code = `import sys
+globals().update(sys._stop_test)
+try:
+    g.random(131072)
+    r = "finished"
+except KeyboardInterrupt:
+    r = "KeyboardInterrupt"
+raise ValueError(r + " " + repr(np.exp(x).tolist() == want) + " " + repr(np.exp(x)[:4].tolist()))`;
+  const { last } = await interruptAfter(setup, code, null);
+  assert.match(last, /^ValueError: KeyboardInterrupt True \[1\.0, 1\.01574/);
+});
+
+// (arange's int64 fast path takes no step for a single value: arange(0, 1, 10**400) is [0], as before)
+test("np.arange with one value and a step past int64 is that value (int64 and uint64)", () => {
+  const { execFileSync } = require("node:child_process");
+  const out = execFileSync(process.execPath, [DIST + "/src/cli.js", "-c",
+    "import numpy as np\nprint([np.arange(0, 1, s, dtype=d).tolist() for s in (10**400, -10**400, 10**30) for d in (np.int64, np.uint64)])"], { encoding: "utf8" });
+  assert.equal(out, "[[0], [0], [], [], [0], [0]]\n");
+});

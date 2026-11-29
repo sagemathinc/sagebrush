@@ -5528,9 +5528,10 @@ newBuiltinModule("_numpy", (m) => {
       const out = empty([N], dt);
       const SAFE = BigInt(Number.MAX_SAFE_INTEGER), last = b0 + BigInt(Math.max(N - 1, 0)) * bs;
       const abs = (v: bigint) => (v < 0n ? -v : v);
-      if (abs(b0) <= SAFE && abs(last) <= SAFE && abs(last - b0) <= SAFE && (dt.kind !== "u" || (b0 >= 0n && last >= 0n))) {
-        // (every value, and i * step, a safe integer: the same values in doubles, exactly; Stop every 2^16)
-        const x0 = Number(b0), d = Number(bs);
+      if (abs(b0) <= SAFE && abs(last) <= SAFE && abs(last - b0) <= SAFE && (N <= 1 || abs(bs) <= SAFE) && (dt.kind !== "u" || (b0 >= 0n && last >= 0n))) {
+        // (every value, the step and i * step safe integers: the same values in doubles, exactly; Stop every 2^16.
+        // One value needs no step: arange(0, 1, 10**400) is [0])
+        const x0 = Number(b0), d = N > 1 ? Number(bs) : 0;
         for (let i = 0; i < N; i++) {
           if ((i & 0xffff) === 0xffff) O.pollInterrupt();
           out.data[i] = x0 + i * d + 0;

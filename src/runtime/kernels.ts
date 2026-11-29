@@ -466,11 +466,12 @@ export function wasmRandom(gen: "mt" | "pcg", state: Uint32Array | BigUint64Arra
   const S = gen === "mt" ? new Uint32Array(F.buffer, st, 624) : new BigUint64Array(F.buffer, st, 4);
   S.set(state as any);
   v(m, meta.length).set(meta);
+  // (the relaxed module's cached exp/log/sincos table is overwritten: forgotten before a Stop can raise)
+  if (R) R.tab = "";
   (gen === "mt" ? E.mt_fill : E.pcg_fill)(st, m, dist, o, n, lo, rng, t);
   stopped();
   state.set(S as any);
   meta.set(v(m, meta.length));
   out.set(v(o, n));
-  if (R) R.tab = "";
   return true;
 }
