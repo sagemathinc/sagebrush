@@ -3887,7 +3887,7 @@ def _cf_negative_convergent(n, part):
 def _cf_convergent(qs, n):
     """The n-th convergent of the partial quotients qs[0..n]."""
     h0, h1, k0, k1 = 1, qs[0], 0, 1
-    for a in qs[1:n + 1]:
+    for a in tuple(qs)[1:n + 1]:
         h0, h1, k0, k1 = h1, a * h1 + h0, k1, a * k1 + k0
     return _q(_Fraction(h1, k1))
 
@@ -3904,7 +3904,7 @@ class _ContinuedFraction(tuple):
         return obj
 
     def __repr__(self):
-        return "[%s]" % (str(self[0]) + ("; " + ", ".join(str(a) for a in self[1:]) if len(self) > 1 else ""))
+        return "[%s]" % (str(self[0]) + ("; " + ", ".join(str(a) for a in tuple(self)[1:]) if len(self) > 1 else ""))
 
     def __getitem__(self, i):
         if isinstance(i, slice):
