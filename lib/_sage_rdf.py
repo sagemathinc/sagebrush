@@ -1844,17 +1844,32 @@ def _generic_singular_values(M):
     """Over RR, CC and RealField(p), as Sage's generic matrices: the square
     roots of the eigenvalues of A*A^H (PARI's roots of its characteristic
     polynomial, at 64 bits: ascending, one for each row, the negative ones
-    0), in RealField(64).  A*A^H is computed in the field; its eigenvalues
-    are LAPACK's in doubles, of A*A^H scaled by a power of 2, or, when its
-    entries span more than that keeps (_wide), from its exact
-    characteristic polynomial (_exact_spectrum), within the limit
-    matrix.charpoly_work.  (PARI's exact zero roots for integral entries
-    are tiny values here, within rounding of the largest.)"""
+    0), in RealField(64).  Here LAPACK's singular values of A in doubles,
+    scaled by a power of 2 (accurate to about eps times the largest; the
+    square roots of A*A^H's eigenvalues in doubles were only to about
+    sqrt(eps) times it), with a 0 for each row past the columns; or, when
+    A's entries span more than the doubles keep (_wide), from the exact
+    characteristic polynomial of A*A^H formed in the field
+    (_exact_spectrum), within the limit matrix.charpoly_work.  (Where
+    PARI's roots are exact zeros for integral entries, the doubles give
+    values of about eps times the largest: within rounding, not flushed.)"""
     import _sage_ffmat
     R = M._base
     rows = M._rows
-    _sage_ffmat._admit_size(R, len(rows), len(rows))  # (A*A^H's size before it is built)
+    m, n = len(rows), M.ncols()
+    R64 = _sa().RealField(64)
+    if not m:
+        return []
     cx = _is_complex_base(R)
+    if not _wide(rows):
+        if not n:
+            return [R64.zero()] * m
+        a, e = _scaled_array(rows, R)
+        _finite(a)
+        s = R64(2) ** e
+        w = sorted(R64(x) * s for x in _svals(a))
+        return [R64.zero()] * (m - len(w)) + w
+    _sage_ffmat._admit_size(R, m, m)  # (A*A^H's size before it is built)
     H = []
     if cx:
         # (x conj(y) by its real and imaginary parts, in the real field: its
@@ -1873,16 +1888,8 @@ def _generic_singular_values(M):
         zero = R.zero()
         for r in rows:
             H.append([sum((x * y for x, y in zip(r, s)), zero) for s in rows])
-    if not H:
-        return []
-    R64 = _sa().RealField(64)
-    if _wide(H):
-        what = "the singular values of a matrix with %d rows whose entries span more than the doubles' range" % len(H)
-        w = [R64(z.real()) for z in _exact_spectrum(H, cx, what)]
-    else:
-        a, e = _scaled_array(H, R)
-        s = R64(2) ** e
-        w = [R64(x) * s for x in _eigh_values(a)]
+    what = "the singular values of a matrix with %d rows whose entries span more than the doubles' range" % m
+    w = [R64(z.real()) for z in _exact_spectrum(H, cx, what)]
     return [max(x, R64.zero()).sqrt() for x in sorted(w)]
 
 

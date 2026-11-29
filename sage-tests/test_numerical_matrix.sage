@@ -120,14 +120,14 @@ probe("cond-nan-sv", lambda: solo(RDF, float("nan")).condition("sv"))
 probe("cond-nan-frob", lambda: solo(RDF, float("nan")).condition())
 probe("solve-nan-empty-rhs", lambda: solo(RDF, float("nan")).solve_right(matrix(RDF, 1, 0)))
 # scaling with right-hand sides of mixed sizes; a symbolic right-hand side; RR and CC singular values and
-# eigenvalues (in doubles, so rank-deficient ones are printed rounded; from the exact characteristic
+# eigenvalues (in doubles, printed rounded; from the exact characteristic
 # polynomial when the entries span more than the doubles' range); condition numbers of infinite entries by order
 probe("solve-mixed-columns", lambda: solo(RDF, 1).solve_right(matrix(RDF, [[1e300, 1e-300]])))
 probe("solve-tall-mixed-columns", lambda: matrix(CDF, [[1], [0]]).solve_right(matrix(CDF, [[1e300, 1e-300], [0, 0]])))
 probe("solve-wide-range-diagonal", lambda: rounded(matrix(RDF, [[1e300, 0], [0, 1e-300]]).solve_right(vector(RDF, [1e300, 1e-300]))))
 probe("solve-SR-rhs", lambda: (lambda x: (x, x.parent()))(solo(RDF, 2).solve_right(vector(SR, [SR.var("x")]))))
 probe("RR-singular-values-rank-1-4", lambda: [round(float(x), 5) for x in matrix(RR, [[4, 12], [9, 27], [7, 21], [11, 33]]).singular_values()])
-probe("RR-singular-values-tiny", lambda: [round(float(x), 9) for x in matrix(RR, [[1, 10], [0, RR("1e-10")]]).singular_values()])
+probe("RR-singular-values-tiny", lambda: [round(float(x), 13) for x in matrix(RR, [[1, 10], [0, RR("1e-10")]]).singular_values()])
 probe("CC-singular-values-range", lambda: matrix(CC, [[CC(RR("1e200"), 0), 0], [0, 1]]).singular_values())
 probe("RR-eig-range", lambda: matrix(RR, [[RR("1e310"), 0], [0, -RR("1e-100")]]).eigenvalues())
 probe("RR-eig-doubles", lambda: [round(float(x), 13) for x in matrix(RR, [[1, 2], [3, 4]]).eigenvalues()])

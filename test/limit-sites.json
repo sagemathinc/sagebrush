@@ -9119,7 +9119,7 @@
   "owner": "Sage numerical matrices",
   "reason": "the exact characteristic-polynomial route's work, charged against the opt-in limit matrix.charpoly_work (unlimited by default) and refused past a finite one"
  },
- "lib/_sage_rdf.py :: _generic_singular_values :: characteristic polynomial (_exact_spectrum), within the limit #0": {
+ "lib/_sage_rdf.py :: _generic_singular_values :: (_exact_spectrum), within the limit matrix.charpoly_work. (Where #0": {
   "class": "3",
   "disposition": {
    "3": {

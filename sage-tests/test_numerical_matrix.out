@@ -93,7 +93,7 @@ solve-tall-mixed-columns | [1e+300 1e-300]
 solve-wide-range-diagonal | [1.0, 1.0]
 solve-SR-rhs | ((0.5*x), Vector space of dimension 1 over Symbolic Ring)
 RR-singular-values-rank-1-4 | [0.0, 0.0, 0.0, 51.67204]
-RR-singular-values-tiny | [0.0, 10.049875621]
+RR-singular-values-tiny | [1e-11, 10.0498756211209]
 CC-singular-values-range | [1.00000000000000000, 9.99999999999999985e199]
 RR-eig-range | [-1.00000000000000002e-100, 1.00000000000000001e310]
 RR-eig-doubles | [-0.372281323269, 5.372281323269]
