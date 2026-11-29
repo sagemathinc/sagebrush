@@ -4151,15 +4151,11 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         ValueError: Computation failed since Maxima requested additional constraints; using the 'assume' command before evaluation *may* help (example of legal syntax is 'assume(summand>0)', see `assume?` for more details)
     """
     r = _symbolic_sum(f, v, a, b, algorithm, hold)
-    # (a numeric value comes back to Sage as Maxima's: an exact rational one an Integer or a Rational, sum(k, k, 1, 3)
-    # is 6 in ZZ; a float one in RDF: terms from a float start, sum(k, k, 1.5, 3) is 4.0, or a closed form at a
-    # float end)
-    if isinstance(r, Expression) and r._s[:1] in "nfdh":
+    # (a float value is Maxima's float, a double: printed as RDF prints it, sum(k, k, 1.5, 3) is 4.0, and kept a
+    # symbolic expression, as every sum here is (Sage gives these numbers in ZZ, QQ or RDF))
+    if isinstance(r, Expression) and r._s[:1] in "f":
         import sage_all as _sa
-        if r._s[:1] != "n":
-            return _sa.RDF(r)
-        q = _sa.QQ(r)
-        return _sa.ZZ(q) if q.denominator() == 1 else q
+        return Expression(_double_s(float(_sa.RDF(r))))
     return r
 
 
@@ -4180,9 +4176,11 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
                 q = _sa.QQ(d) if d._s[:1] not in "fdh" else _sa.QQ(_Fraction(float(d)))
                 count, d_int = int(q.floor()) + 1, q.denominator() == 1
             except (TypeError, ValueError, OverflowError):
-                # (an infinite length: none when it is -oo, sum(k, k, 0, -oo) is 0; otherwise the forms below)
+                # (an irrational length, sum(k, k, 0, pi) has 4 terms; an infinite one: none when it is -oo,
+                # sum(k, k, 0, -oo) is 0, otherwise the forms below)
                 try:
-                    count = 0 if float(d) == -_m.inf else None
+                    fd = float(d)
+                    count = 0 if fd == -_m.inf else int(_m.floor(fd)) + 1 if _m.isfinite(fd) else None
                 except (TypeError, ValueError):
                     count = None
         if count is not None and count <= 0:
@@ -4192,7 +4190,9 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
             if bool(f == 0):
                 return _expr(0)
             raise ValueError("Sum is divergent.")
-        if count is not None and (count <= 2000 or not any(t._s[:1] in "fdh" for t in (a, b))):
+        # (the count, or past 2,000 terms with a float end at a whole length the closed form, a float as Maxima's:
+        # sum(1, k, 0, 1e20) is 1e+20, sum(1, k, 1, 2001.5) is 2001)
+        if count is not None and (count <= 2000 or not d_int or not any(t._s[:1] in "fdh" for t in (a, b))):
             return f * count
         return (f * (b - a + 1)).expand() if f._names() or not f.is_numeric() else f * (b - a + 1)
     # a fractional length: the same terms as up to the last one, a + floor(b - a), where the closed forms below
