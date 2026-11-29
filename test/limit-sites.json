@@ -5859,6 +5859,11 @@
   "owner": "python (@sagebrush-python)",
   "reason": "Sagebrush has one locale, the C locale: _locale.setlocale refuses any other name with CPython's own locale.Error('unsupported locale setting'), as CPython does for a locale the host lacks; a missing feature, not a size cap"
  },
+ "lib/_magma.py ::  :: \"Roots\": {\"Max\": _param_int}, \"Determinant\": {\"Divisor\": _param_int, \"Proof\": _param_bool}, #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots and its value range (Magma 2.18's own check and error), not a Sagebrush limit"
+ },
  "lib/_magma.py ::  :: _CYCLO_CLASS_MAX = 12 #0": {
   "class": "3",
   "owner": "Magma compatibility",
@@ -5868,6 +5873,11 @@
   "class": "3",
   "owner": "Magma compatibility",
   "row": "inv-25"
+ },
+ "lib/_magma.py ::  :: _FF_PARAMS = {\"Factorization\": {\"Al\"}, \"Factorisation\": {\"Al\"}, \"Roots\": {\"Max\"}, \"Determinant\": {\"Divisor\", \"Proof\"}, #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots and its value range (Magma 2.18's own check and error), not a Sagebrush limit"
  },
  "lib/_magma.py ::  :: _FF_POWERS_MAX = 2 ** 20 #0": {
   "class": "3",
@@ -6003,6 +6013,16 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "Magma's Max parameter of Roots (a name, not a resource bound)"
+ },
+ "lib/_magma.py :: Roots :: if Max is not None and not 0 <= Max < 2 ** 30: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots and its value range (Magma 2.18's own check and error), not a Sagebrush limit"
+ },
+ "lib/_magma.py :: Roots :: raise MagmaError(\"Bad value for parameter 'Max': value not small non-negative\", \"'Roots'\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots and its value range (Magma 2.18's own check and error), not a Sagebrush limit"
  },
  "lib/_magma.py :: Roots :: return _roots_upto(_roots(f, R), Max) #0": {
   "class": "none",
