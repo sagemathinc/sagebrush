@@ -1786,35 +1786,47 @@ class RealNumberMP:
 
     # ---- conversion
     def __float__(self):
+        # (the double nearest in the field's rounding mode, as Sage's
+        # mpfr_get_d(x, rnd): a RNDD field's 2^1024 is the largest double, not
+        # +infinity, B77 item 17; 53 bits, then the subnormal grid 2^-1074)
         if self._special:
             return {"+inf": float("inf"), "-inf": float("-inf"), "nan": float("nan")}[self._special]
         m, e = self._m, self._e
         if not m:
             return -0.0 if self._neg else 0.0
         neg, a = m < 0, abs(m)
+        rnd = self._R._rnd
+        # the rounding of the magnitude: to nearest (N), toward zero (Z) or away (A)
+        mode = {"RNDN": "N", "RNDZ": "Z", "RNDA": "A", "RNDU": "Z" if neg else "A", "RNDD": "A" if neg else "Z"}[rnd]
+
+        def q_round(x, sh):
+            # x 2^-sh rounded to an integer in mode
+            if sh <= 0:
+                return x << -sh
+            q, r = divmod(x, 1 << sh)
+            if r == 0 or mode == "Z":
+                return q
+            if mode == "A":
+                return q + 1
+            c = 2 * r - (1 << sh)
+            return q + 1 if c > 0 or (c == 0 and q & 1) else q
         E = e + a.bit_length()
         if E > 1025:
-            return float("-inf") if neg else float("inf")
-        if E <= -1022:
-            # below 2^-1022: the nearest multiple of 2^-1074 (half to even),
-            # rounded once from the exact value (3 2^-1076 is 2^-1074)
-            if E < -1076:
-                return -0.0 if neg else 0.0
-            sh = e + 1074
-            if sh >= 0:
-                q = a << sh
-            else:
-                q, r = divmod(a, 1 << -sh)
-                c = 2 * r - (1 << -sh)
-                if c > 0 or (c == 0 and q & 1):
-                    q += 1
-            r = math.ldexp(q, -1074)
+            r = float("inf") if mode != "Z" else _sys.float_info.max
+        elif E < -1076:
+            # (below half the smallest subnormal: 0, or that subnormal away)
+            r = math.ldexp(1, -1074) if mode == "A" else 0.0
+        elif E <= -1022:
+            r = math.ldexp(q_round(a, -1074 - e), -1074)
         else:
-            # 53 bits, rounded once; overflow to inf
-            q, k = _round_q(a, 1, 53, "RNDN", e)
+            sh = a.bit_length() - 53
+            q, k = q_round(a, sh), e + sh
+            if q.bit_length() > 53:
+                q, k = q >> 1, k + 1
             if k + q.bit_length() > 1024:
-                return float("-inf") if neg else float("inf")
-            r = math.ldexp(q, k)
+                r = float("inf") if mode != "Z" else _sys.float_info.max
+            else:
+                r = math.ldexp(q, k)
         return -r if neg else r
 
     def __int__(self):
