@@ -71,3 +71,21 @@ SVD-nonfinite | ValueError array must not contain infs or NaNs
 QR-RR | NotImplementedError QR decomposition is implemented over exact rings, try CDF for numerical results, not Real Field with 53 bits of precision
 QR-RR-full | NotImplementedError QR decomposition is implemented over exact rings, try CDF for numerical results, not Real Field with 53 bits of precision
 QR-RR-empty | NotImplementedError QR decomposition is implemented over exact rings, try CDF for numerical results, not Real Field with 53 bits of precision
+solve-tiny-lstsq | [1.0]
+solve-QQbar-rhs | ((0.5*I), Vector space of dimension 1 over Complex Double Field)
+solve-CC-rhs | Vector space of dimension 1 over Complex Field with 53 bits of precision
+solve-GF7-rhs | TypeError no common canonical parent for objects with parents: 'Real Double Field' and 'Finite Field of size 7'
+solve-RR-GF7-rhs | TypeError no common canonical parent for objects with parents: 'Real Field with 53 bits of precision' and 'Finite Field of size 7'
+RR-singular-values-rank-1 | [0.000000000000000000, 0.000000000000000000, 9.16515138991168001]
+RR-singular-values-range | [1.00000000000000000, 1.00000000000000002e170]
+RR-overflow-eig | [1.00000000000000001e310]
+RR-eig-pari | [2.00000000000000000]
+RR-eig-mpmath | [-1.00000000000000*I, 1.00000000000000*I]
+RR-eig-order | [2.00000000000000000 - 1.00000000000000000*I, 2.00000000000000000 + 1.00000000000000000*I, -1.00000000000000000 - 2.00000000000000000*I, -1.00000000000000000 + 2.00000000000000000*I]
+LU-tall-shapes | [(3, 3), (3, 3), (3, 2)]
+LU-subnormal-pivot | (1e-310, 2.0)
+cond-inf-sv | +Infinity
+cond-CDF-inf-sv | +Infinity
+cond-nan-sv | LinAlgError SVD did not converge
+cond-nan-frob | NaN
+solve-nan-empty-rhs | ValueError array must not contain infs or NaNs

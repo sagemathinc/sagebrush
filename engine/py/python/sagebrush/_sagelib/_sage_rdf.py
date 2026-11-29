@@ -1298,6 +1298,11 @@ def _solve_array(a, b):
     cx = _cx(a) or _cx(b)
     if cx:
         a, b = _embed(a.astype(complex)), np.vstack([b.real, b.imag])
+    # (a and b each scaled by a power of 2 to entries of about 1, which
+    # changes no solution's digits: the kernels' sums of squares neither
+    # overflow nor underflow at the ends of the doubles' range)
+    ea, eb = _exponent(a) or 0, _exponent(b) or 0
+    a, b = _ldexp(a, -ea), _ldexp(b, -eb)
     if a.shape[0] == a.shape[1]:
         try:
             x = np.linalg.solve(a, b)
@@ -1305,7 +1310,24 @@ def _solve_array(a, b):
             raise np.linalg.LinAlgError(_SINGULAR)
     else:
         x = np.linalg.lstsq(a, b, rcond=np.finfo(float).eps)[0]
+    x = _ldexp(x, eb - ea)
     return x[:n] + 1j * x[n:] if cx else x
+
+
+def _exponent(a):
+    """e with 2^e <= the largest |entry| < 2^(e + 1) of the finite real array a; None when a is 0."""
+    import math
+    big = max((abs(t) for r in a.tolist() for t in r), default=0.0)
+    return math.frexp(big)[1] - 1 if big else None
+
+
+def _ldexp(a, e):
+    # (a times 2^e, in steps that stay in the doubles' range)
+    while e:
+        s = max(-1000, min(1000, e))
+        a = a * (2.0 ** s)
+        e -= s
+    return a
 
 
 def _svals(a):
@@ -1441,21 +1463,53 @@ def _dd_eigenvalues(M, other=None, *, algorithm="default", tol=None, homogeneous
     return [(_scalar(cls, avg), m) for _, m, avg in groups]
 
 
+def _scaled_array(rows, R):
+    """(a, e): the matrix rows over the numerical field R times 2^-e, as
+    doubles (complex over a complex field), its largest entry about 1: R's
+    exponent range is wider than the doubles' (RR's 1e310 and 1e-330)."""
+    np = _np()
+    big = max((abs(x) for r in rows for x in r), default=0)
+    e = 0
+    if big and big == big and big != big * 2:
+        e = int(_sa().RealField(64)(big).log2().floor())
+    sc = R(2) ** (-e)
+    cx = _is_complex_base(R)
+    return np.array([[complex(x * sc) if cx else float(x * sc) for x in r] for r in rows]), e
+
+
 def _generic_eigenvalues(M, extend=True, algorithm=None):
     """The eigenvalues over RR, CC or RealField(p), as Sage's generic
-    matrices: PARI's roots of the characteristic polynomial, at 64 bits
-    (in ComplexField(64) whatever extend says), the real ones first and
-    ascending.  Here from LAPACK's eigenvalues in doubles."""
-    if algorithm in ("sage", "flint", "mpmath", "pari"):
-        raise NotImplementedError("eigenvalues with algorithm=%r over %r are not available in sagebrush yet" % (algorithm, M._base))
-    if algorithm not in (None, "pari_charpoly"):
+    matrices: by default PARI's roots of the characteristic polynomial, at
+    64 bits (in ComplexField(64) whatever extend says), the real ones first
+    and ascending, then the complex ones by the size of their imaginary
+    part, then their real part, each pair's negative one first; with
+    algorithm="pari" (PARI's mateigen) real ones in RealField(64); with
+    "flint" or "mpmath" in ComplexField of the field's precision.  Here from
+    LAPACK's eigenvalues in doubles, of the matrix scaled by a power of 2."""
+    if algorithm == "sage":
+        raise NotImplementedError("eigenvalues with algorithm='sage' over %r are not available in sagebrush yet" % (M._base,))
+    if algorithm not in (None, "pari_charpoly", "pari", "flint", "mpmath"):
         raise ValueError("algorithm value not recognized")
     np = _np()
-    w = [complex(x) for x in _eig(np, _array(M))[0].tolist()]
-    C = _sa().ComplexField(64)
+    a, e = _scaled_array(M._rows, M._base)
+    w = [complex(x) for x in _eig(np, a)[0].tolist()]
+    if algorithm in ("flint", "mpmath"):
+        # (LAPACK's order, each conjugate pair's negative one first, as theirs)
+        for i in range(len(w) - 1):
+            if w[i].imag > 0 and w[i + 1] == w[i].conjugate():
+                w[i], w[i + 1] = w[i + 1], w[i]
+        C = _sa().ComplexField(int(M._base.precision()))
+        return [C(z.real, z.imag) * C(2) ** e for z in w]
     real = sorted(z.real for z in w if z.imag == 0)
-    cplx = sorted((z for z in w if z.imag != 0), key=lambda z: (z.real, z.imag))
-    return [C(x) for x in real] + [C(z.real, z.imag) for z in cplx]
+    cplx = sorted((z for z in w if z.imag != 0), key=lambda z: (abs(z.imag), z.real, z.imag))
+    if algorithm == "pari":
+        if cplx:
+            raise NotImplementedError("eigenvalues with algorithm='pari' of a matrix with complex eigenvalues over %r are not available in sagebrush yet" % (M._base,))
+        F = _sa().RealField(64)
+        return [F(x) * F(2) ** e for x in real]
+    C = _sa().ComplexField(64)
+    s = C(2) ** e
+    return [C(x) * s for x in real] + [C(z.real, z.imag) * s for z in cplx]
 
 
 def _eigenvectors_right(M, *args, **kwds):
@@ -1550,11 +1604,14 @@ def _dd_singular_values(M, eps=None):
 
 def _generic_singular_values(M):
     """Over RR, CC and RealField(p), as Sage's generic matrices: the square
-    roots of the eigenvalues of A*A^H (PARI's, at 64 bits: ascending, one
-    for each row), in RealField(64).  Here A*A^H is computed in the field,
-    scaled by a power of 2 into the doubles' range for LAPACK's eigh."""
+    roots of the eigenvalues of A*A^H (PARI's roots of its characteristic
+    polynomial, at 64 bits: ascending, one for each row), in RealField(64).
+    Here A*A^H is computed in the field; a characteristic polynomial (in
+    RealField(64), as PARI's) ending in k exact zero coefficients makes the
+    k smallest eigenvalues 0, as PARI's roots are; the others are LAPACK's
+    in doubles, of A*A^H scaled by a power of 2, or, when its entries span
+    more than the doubles' range, Jacobi's in RealField(64)."""
     import _sage_ffmat
-    np = _np()
     R = M._base
     rows = M._rows
     _sage_ffmat._admit_size(R, len(rows), len(rows))  # (A*A^H's size before it is built)
@@ -1564,18 +1621,94 @@ def _generic_singular_values(M):
     H = []
     for r in rows:
         H.append([sum((x * conj(y) for x, y in zip(r, s)), zero) for s in rows])
-    R64 = _sa().RealField(64)
     if not H:
         return []
-    big = max(abs(x) for r in H for x in r)
-    e = 0
-    if big and big == big and big != big * 2:
-        e = int(R64(big).log2().floor())
-    sc = R(2) ** (-e)
-    a = np.array([[complex(x * sc) if cx else float(x * sc) for x in r] for r in H])
-    w = sorted(_eigh_values(a))
-    s = R64(2) ** e
-    return [max(R64(x) * s, R64.zero()).sqrt() for x in w]
+    R64 = _sa().RealField(64)
+    a, e = _scaled_array(H, R)
+    tiny = any(x != 0 and abs(complex(y)) < 2.0 ** -1000 for r, ra in zip(H, a.tolist()) for x, y in zip(r, ra))
+    if tiny and not cx:
+        w = _jacobi([[R64(x) for x in r] for r in H])
+    else:
+        s = R64(2) ** e
+        w = [R64(x) * s for x in _eigh_values(a)]
+    w = sorted(w)
+    if not cx:
+        k = _zero_roots([[R64(x) for x in r] for r in H])
+        for i in sorted(range(len(w)), key=lambda i: abs(w[i]))[:k]:
+            w[i] = R64.zero()
+        w = sorted(w)
+    return [max(x, R64.zero()).sqrt() for x in w]
+
+
+def _zero_roots(H):
+    """The number of trailing zero coefficients (the exact zero roots) of
+    the characteristic polynomial of H, computed in H's field by Hessenberg
+    reduction, as PARI's charpoly does for real matrices."""
+    n = len(H)
+    H = [list(r) for r in H]
+    for m in range(1, n - 1):
+        i = next((i for i in range(m, n) if H[i][m - 1]), None)
+        if i is None:
+            continue
+        if i != m:
+            H[i], H[m] = H[m], H[i]
+            for r in H:
+                r[i], r[m] = r[m], r[i]
+        for i in range(m + 1, n):
+            if H[i][m - 1]:
+                u = H[i][m - 1] / H[m][m - 1]
+                H[i] = [x - u * y for x, y in zip(H[i], H[m])]
+                for r in H:
+                    r[m] = r[m] + u * r[i]
+    zero = H[0][0] * 0
+    p = [[zero + 1]]  # p[j]: the characteristic polynomial of the leading j x j block, constant term first
+    for m in range(n):
+        q = [zero] + p[m]
+        q = [c - H[m][m] * d for c, d in zip(q, p[m] + [zero])]
+        t = zero + 1
+        for i in range(m - 1, -1, -1):
+            t = t * H[i + 1][i]
+            f = H[i][m] * t
+            if f:
+                q = [c - f * d for c, d in zip(q, p[i] + [zero] * (len(q) - len(p[i])))]
+        p.append(q)
+    c = p[n]
+    return next((i for i, x in enumerate(c) if x), n)
+
+
+def _jacobi(H):
+    """The eigenvalues of the real symmetric H by cyclic Jacobi rotations in
+    H's own field (its exponent range), to relative accuracy."""
+    n = len(H)
+    H = [list(r) for r in H]
+    one = H[0][0] * 0 + 1
+    eps = one / 2 ** 64
+    for _ in range(60):
+        done = True
+        for p in range(n):
+            for q in range(p + 1, n):
+                apq = H[p][q]
+                if not apq:
+                    continue
+                if abs(apq) <= eps * (abs(H[p][p]) * abs(H[q][q])).sqrt():
+                    H[p][q] = H[q][p] = apq * 0
+                    continue
+                done = False
+                theta = (H[q][q] - H[p][p]) / (2 * apq)
+                t = one / (abs(theta) + (theta * theta + 1).sqrt())
+                if theta < 0:
+                    t = -t
+                c = one / (t * t + 1).sqrt()
+                s = t * c
+                for k in range(n):
+                    hkp, hkq = H[k][p], H[k][q]
+                    H[k][p], H[k][q] = c * hkp - s * hkq, s * hkp + c * hkq
+                for k in range(n):
+                    hpk, hqk = H[p][k], H[q][k]
+                    H[p][k], H[q][k] = c * hpk - s * hqk, s * hpk + c * hqk
+        if done:
+            break
+    return [H[i][i] for i in range(n)]
 
 
 def _dd_QR(M):
@@ -1604,7 +1737,10 @@ def _generic_QR(M, full=True):
 def _dd_LU(M):
     """(P, L, U), immutable, with self = P*L*U: P a permutation matrix, L
     lower triangular with ones on its diagonal, U upper triangular, by
-    LAPACK's partial pivoting (getrf), as Sage's (SciPy's lu).
+    LAPACK's partial pivoting (getrf), as Sage's (SciPy's lu).  For a tall
+    matrix L is square and U has self's shape, as Sage's (L's last columns
+    those of the identity, U's last rows zero); a pivot below the smallest
+    normal double leaves its column of L unscaled, as Sage's OpenBLAS does.
 
     EXAMPLES::
 
@@ -1635,18 +1771,18 @@ def _dd_LU(M):
         if p != j:
             a[[j, p]] = a[[p, j]]
             perm[j], perm[p] = perm[p], perm[j]
-        if a[j, j] != 0 and j + 1 < m:
+        if abs(complex(a[j, j])) >= 2.2250738585072014e-308 and j + 1 < m:
             a[j + 1:, j] = a[j + 1:, j] * (1 / a[j, j])
         if j + 1 < m and j + 1 < n:
             a[j + 1:, j + 1:] = a[j + 1:, j + 1:] - np.outer(a[j + 1:, j], a[j, j + 1:])
     dt = complex if cx else float
-    L = np.zeros((m, k), dtype=dt)
-    U = np.zeros((k, n), dtype=dt)
+    L = np.zeros((m, m), dtype=dt)
+    U = np.zeros((m, n), dtype=dt)
     for i in range(m):
         for j in range(min(i, k)):
             L[i, j] = a[i, j]
+        L[i, i] = 1
         if i < k:
-            L[i, i] = 1
             for j in range(i, n):
                 U[i, j] = a[i, j]
     Pm = np.zeros((m, m), dtype=dt)
@@ -1682,6 +1818,14 @@ def _condition(M, p="frob"):
     if a.size == 0:
         raise np.linalg.LinAlgError("cond is not defined on empty arrays")
     nan, inf = float("nan"), float("inf")
+    if not bool(np.isfinite(a).all()):
+        # (NumPy's: a NaN entry is LAPACK's nonconvergence for the
+        # singular values, else NaN; an infinite one is +Infinity)
+        if any(z != z for r in a.tolist() for z in r):
+            if q is None or q == 2 or q == -2:
+                raise np.linalg.LinAlgError("SVD did not converge")
+            return RDF(nan)
+        return _sa().Infinity
 
     def ratio(x, y):
         return x / y if y else (nan if x == 0 or x != x else inf)
@@ -1693,8 +1837,8 @@ def _condition(M, p="frob"):
             c = float(np.linalg.norm(a, q)) * float(np.linalg.norm(_inv_array(a), q))
         except np.linalg.LinAlgError:
             c = nan
-    # (NumPy: NaN as infinity, unless the matrix has a NaN)
-    if c != c and bool(np.isfinite(a).all()):
+    # (NumPy: NaN as infinity, the matrix being finite here)
+    if c != c:
         c = inf
     return _sa().Infinity if c == inf else RDF(c)
 
@@ -1750,12 +1894,19 @@ def _generic_norm(M, p=2):
 
 def _solve_field(K, L):
     """Where a matrix over the numerical field K and a right-hand side over
-    L meet, as Sage's coercion: their common numerical field, else K (ZZ
-    and QQ, and what sagebrush converts into K)."""
+    L meet, as Sage's coercion (RDF and QQbar in CDF, RDF and CC in CC);
+    Sage's TypeError when they have no common parent (RDF and GF(7)); K
+    for the Symbolic Ring and what sagebrush's coercion doesn't model."""
     import _sage_ffmat
-    if L is K or _sage_ffmat._ring_class(L) != "num":
+    if L is K:
         return K
-    return _sage_ffmat._num_pushout(K, L)
+    try:
+        P = _sage_ffmat._vector_pushout(K, L)
+    except NotImplementedError:
+        return K
+    if P is None:
+        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (K, L))
+    return P if _sage_ffmat._ring_class(P) == "num" else K
 
 
 def _spp_echelon(rows, ncols):
@@ -1870,14 +2021,15 @@ def _solve_right(M, B, check=True, extend=True):
     b = [e[i * k:(i + 1) * k] for i in range(m)]
     A = M._rows if P is M._base else [[P(x) for x in r] for r in M._rows]
     if P is RDF or P is CDF:
+        np = _np()
+        dt = complex if P is CDF else float
+        # (checked first, as SciPy's, also when there is nothing to solve)
+        _finite(*[np.array([[dt(x) for x in r] for r in R], dtype=dt) for R in (A, b) if R and R[0]])
         if m == 0 or n == 0 or k == 0:
             X = [[P.zero()] * k for _ in range(n)]
         else:
-            np = _np()
-            dt = complex if P is CDF else float
             a = np.array([[dt(x) for x in r] for r in A], dtype=dt)
             bb = np.array([[dt(x) for x in r] for r in b], dtype=dt)
-            _finite(a, bb)
             X = [[_scalar(P, t) for t in r] for r in _solve_array(a, bb).tolist()]
     else:
         X = None

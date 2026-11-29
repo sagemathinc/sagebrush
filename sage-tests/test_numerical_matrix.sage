@@ -1,5 +1,5 @@
 # Matrices over RDF and CDF (Sage's Matrix_double_dense: LAPACK) and over RR (Sage's generic matrices: the
-# field's own arithmetic), as Sage 10.10 (audit B105): eigenvalue options and parents, solve_right and
+# field's own arithmetic), as Sage 10.10 (audit B105; the expected output is Sage 10.10's): eigenvalue options and parents, solve_right and
 # solve_left (an LU solve for a square matrix, the minimum-norm least squares solution otherwise, elimination
 # in the field over RR), LU, condition numbers, norm orders, singular values and their cutoff, factors'
 # shapes and immutability, and the errors for nonfinite entries.  Values that agree with Sage's only to
@@ -99,3 +99,24 @@ probe("SVD-nonfinite", lambda: matrix(RDF, [[RDF(float("inf"))]]).SVD())
 probe("QR-RR", lambda: solo(RR, 2).QR())
 probe("QR-RR-full", lambda: solo(RR, 2).QR(full=False))
 probe("QR-RR-empty", lambda: matrix(RR, 0, 0).QR())
+# least squares at the ends of the doubles' range; coercion of the right-hand side; RR's singular values and
+# eigenvalues (exact zero roots, exponents past the doubles', ordering, algorithms); LU's shapes for a tall
+# matrix and a subnormal pivot; nonfinite condition numbers and an empty right-hand side
+probe("solve-tiny-lstsq", lambda: rounded(matrix(RDF, [[1e-308], [0]]).solve_right(vector(RDF, [1e-308, 10]))))
+probe("solve-QQbar-rhs", lambda: (lambda x: (x, x.parent()))(solo(RDF, 2).solve_right(vector(QQbar, [QQbar(I)]))))
+probe("solve-CC-rhs", lambda: solo(RDF, 2).solve_right(vector(CC, [CC(0, 1)])).parent())
+probe("solve-GF7-rhs", lambda: solo(RDF, 2).solve_right(vector(GF(7), [3])))
+probe("solve-RR-GF7-rhs", lambda: solo(RR, 2).solve_right(vector(GF(7), [3])))
+probe("RR-singular-values-rank-1", lambda: matrix(RR, [[1, 1], [4, 4], [5, 5]]).singular_values())
+probe("RR-singular-values-range", lambda: matrix(RR, [[1e170, 0], [0, 1]]).singular_values())
+probe("RR-overflow-eig", lambda: matrix(RR, [[RR("1e310")]]).eigenvalues())
+probe("RR-eig-pari", lambda: solo(RR, 2).eigenvalues(algorithm="pari"))
+probe("RR-eig-mpmath", lambda: matrix(RR, [[0, 1], [-1, 0]]).eigenvalues(algorithm="mpmath"))
+probe("RR-eig-order", lambda: matrix(RR, block_diagonal_matrix([matrix(QQ, [[2, 1], [-1, 2]]), matrix(QQ, [[-1, 2], [-2, -1]])]).rows()).eigenvalues())
+probe("LU-tall-shapes", lambda: [(X.nrows(), X.ncols()) for X in matrix(RDF, [[0, 1], [0, 2], [1, 0]]).LU()])
+probe("LU-subnormal-pivot", lambda: (lambda P, L, U: (L[1, 0], U[1, 1]))(*matrix(RDF, [[1e-310, 1], [1e-310, 2]]).LU()))
+probe("cond-inf-sv", lambda: solo(RDF, float("inf")).condition("sv"))
+probe("cond-CDF-inf-sv", lambda: matrix(CDF, [[float("inf")]]).condition("sv"))
+probe("cond-nan-sv", lambda: solo(RDF, float("nan")).condition("sv"))
+probe("cond-nan-frob", lambda: solo(RDF, float("nan")).condition())
+probe("solve-nan-empty-rhs", lambda: solo(RDF, float("nan")).solve_right(matrix(RDF, 1, 0)))
