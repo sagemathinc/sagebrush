@@ -106,6 +106,46 @@
    "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
    "sha256": "733032151ea9e824e6603265181dece9357edc1184d2af299cc47e61cc0ccfa8"
   },
+  "rill-tests/distributions/test_1.R#dist-14": {
+   "class": "not-implemented",
+   "reason": "pbinom, the binomial family's follow-up PR (A3)",
+   "sha256": "edc76eaad66b95f328f23fea3aeaac0af9d40aafd7bbde69f666752dbab005b5"
+  },
+  "rill-tests/distributions/test_1.R#dist-16": {
+   "class": "not-implemented",
+   "reason": "the gamma and beta distributions (pgamma, pbeta), a later distributions PR (A3)",
+   "sha256": "893efb059a7b91d6799e380237628917bb62f8a3aa903db1012beed368762471"
+  },
+  "rill-tests/distributions/test_1.R#dist-3": {
+   "class": "not-implemented",
+   "reason": "dbinom, pbinom and qbinom, the binomial family's follow-up PR (A3)",
+   "sha256": "7f70df4486d1df407b03b7669475b7256a94e9e2a33f072b530b7349ce95f96d"
+  },
+  "rill-tests/distributions/test_1.R#dist-4": {
+   "class": "not-implemented",
+   "reason": "dbinom, the binomial family's follow-up PR (A3)",
+   "sha256": "0fa479e1734018c08c5324c9601314069386f09b595dee392ba1b3e81a3a5071"
+  },
+  "rill-tests/distributions/test_1.R#dist-5": {
+   "class": "not-implemented",
+   "reason": "dpois, ppois and qpois, the Poisson family's follow-up PR (A3)",
+   "sha256": "ff5c56a34974a4dcfd16805ebd0c3e9ccb2531e39ca8ef61fd2a56fc08637880"
+  },
+  "rill-tests/distributions/test_1.R#dist-6": {
+   "class": "not-implemented",
+   "reason": "the t distribution (pt, qt, dt), a later distributions PR (A3)",
+   "sha256": "3a41c9fd85cb31538ae15e18fd07bbb42e133637127fb109029cf3ac58ebfaa9"
+  },
+  "rill-tests/distributions/test_1.R#dist-7": {
+   "class": "not-implemented",
+   "reason": "the chi-squared distribution (pchisq, qchisq), a later distributions PR (A3)",
+   "sha256": "e47851eaebd5f8daf6718f0ac16116664f9ecb7fe56563d9dd1675125c58b98e"
+  },
+  "rill-tests/distributions/test_1.R#dist-8": {
+   "class": "not-implemented",
+   "reason": "the F distribution (pf, qf), a later distributions PR (A3)",
+   "sha256": "59d44d82d41475d48fe36ba5fe796ad80fdc42b8971578472099610c9b65fa89"
+  },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
