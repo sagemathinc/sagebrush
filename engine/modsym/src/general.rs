@@ -53,12 +53,18 @@ impl Character {
             return Err("need one exponent per residue mod N".into());
         }
         for a in 0..n {
+            crate::dirichlet::poll(a);
             let unit = gcd(a, n) == 1 || n == 1;
             if unit != (exps[a as usize] != u32::MAX) {
                 return Err(format!("eps({}) must be defined exactly on units", a));
             }
         }
         for a in 0..n {
+            // (a row is n steps: each one asks a WebAssembly host for Stop)
+            {
+                let _p = sagebrush_interrupt::enter("dirichlet poll");
+                sagebrush_interrupt::check_coarse();
+            }
             for b in 0..n {
                 let (ea, eb) = (exps[a as usize], exps[b as usize]);
                 if ea != u32::MAX && eb != u32::MAX {
@@ -100,6 +106,11 @@ impl Character {
     pub fn conductor(&self) -> u64 {
         let n = self.n;
         (1..=n).filter(|m| n % m == 0).find(|&m| {
+            // (one scan of n/m units per divisor: a host check each)
+            {
+                let _p = sagebrush_interrupt::enter("dirichlet poll");
+                sagebrush_interrupt::check_coarse();
+            }
             (0..n / m).all(|t| {
                 let x = (1 + t * m) % n;
                 self.exponent(x as i64).map_or(true, |e| e as u64 % self.order == 0)

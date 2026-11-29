@@ -23,6 +23,36 @@ pub struct DirichletGroup {
     parts: Vec<(u64, u32, bool)>,
 }
 
+/// A Stop check at step i of a long loop over residues or characters: a
+/// check every 1024 steps, and every 65536th step one that asks a
+/// WebAssembly host itself (check_coarse, in its own phase for the tests).
+#[inline]
+pub fn poll(i: u64) {
+    if i % 1024 == 0 {
+        if i % 65536 == 0 {
+            let _p = sagebrush_interrupt::enter("dirichlet poll");
+            sagebrush_interrupt::check_coarse();
+        } else {
+            sagebrush_interrupt::check();
+        }
+    }
+}
+
+/// The bytes DirichletGroup::new(n) keeps (its discrete-log table: one Vec
+/// header per residue and k exponents per unit, k = the number of
+/// generators) and that one `character` builds alongside it (three tables
+/// of n u32: the exponents, from_exponents' reduction and minimal's copy).
+/// What a caller reserves before building the group.
+pub fn group_bytes(n: u64) -> u64 {
+    let n1 = n.max(1);
+    let fs = factor(n1);
+    let phi = fs.iter().fold(1u64, |acc, &(p, e)| acc.saturating_mul((p - 1) * p.pow(e as u32 - 1)));
+    let k = fs.iter().map(|&(p, e)| if p == 2 { (e >= 2) as u64 + (e >= 3) as u64 } else { 1 }).sum::<u64>();
+    // (a unit's exponent Vec: k u64s, rounded to the allocator's 16 bytes)
+    let per_unit = if k == 0 { 0 } else { (8 * k).div_ceil(16) * 16 };
+    n1.saturating_mul(24 + 3 * 4).saturating_add(phi.saturating_mul(per_unit))
+}
+
 fn crt_lift(a: u64, q: u64, n: u64) -> u64 {
     // The x mod n with x = a mod q and x = 1 mod n/q (q | n, gcd(q, n/q) = 1).
     let r = n / q;
@@ -62,7 +92,8 @@ impl DirichletGroup {
         let mut logs = vec![vec![]; n.max(1) as usize];
         let total: u64 = orders.iter().product();
         let mut v = vec![0u64; gens.len()];
-        for _ in 0..total {
+        for i in 0..total {
+            poll(i);
             let x = gens.iter().zip(&v).fold(1 % n.max(1), |acc, (&g, &e)| mul_mod(acc, pow_mod(g, e, n), n));
             logs[x as usize] = v.clone();
             for i in 0..v.len() {
@@ -149,7 +180,10 @@ impl DirichletGroup {
 
     pub fn character(&self, v: &[u64]) -> Character {
         let e = self.exponent.max(1);
-        let exps = (0..self.n.max(1)).map(|x| self.value(v, x).map_or(u32::MAX, |t| t as u32)).collect();
+        let exps = (0..self.n.max(1)).map(|x| {
+            poll(x);
+            self.value(v, x).map_or(u32::MAX, |t| t as u32)
+        }).collect();
         Character::from_exponents(self.n.max(1), e, exps).expect("a character").minimal()
     }
 
@@ -207,7 +241,10 @@ impl Character {
         exps[(1 % n.max(1)) as usize] = 0;
         // Breadth-first closure of {1} under multiplication by the generators.
         let mut queue = vec![1 % n.max(1)];
+        let mut steps = 0u64;
         while let Some(x) = queue.pop() {
+            poll(steps);
+            steps += 1;
             for (&g, &v) in gens.iter().zip(vals) {
                 let y = mul_mod(x, g, n);
                 let e = ((exps[x as usize] as u64 + v) % order) as u32;
@@ -226,6 +263,7 @@ impl Character {
     pub fn restrict(&self, m: u64) -> Character {
         assert!(self.n % m == 0 && m % self.conductor() == 0);
         let exps = (0..m).map(|x| {
+            poll(x);
             if m > 1 && gcd(x, m) != 1 {
                 return u32::MAX;
             }
