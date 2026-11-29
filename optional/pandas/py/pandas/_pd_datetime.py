@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta
 
 import numpy as np
 
-__all__ = ["DatetimeDtype", "DateParseError", "DT", "NaT", "NAT_INT", "Timestamp", "to_datetime", "as_us", "to_us", "from_us", "is_time", "fmt_times"]
+__all__ = ["DatetimeDtype", "DateParseError", "DT", "NaT", "NAT_INT", "Timestamp", "to_datetime", "as_us", "to_us", "from_us", "is_time", "fmt_times", "resolution"]
 
 NAT_INT = -(2 ** 63)
 _EPOCH = datetime(1970, 1, 1)
@@ -80,7 +80,13 @@ class NaTType(object):
         return True
 
     def __lt__(self, other):
-        return False
+        # (ordered against a time, False; a bare date is pandas' TypeError; anything else has no order: Python's
+        # TypeError, naming both types)
+        if other is self or isinstance(other, (datetime, Timestamp)):
+            return False
+        if isinstance(other, date):
+            raise TypeError("Cannot compare NaT with datetime.date object")
+        return NotImplemented
 
     __le__ = __gt__ = __ge__ = __lt__
 
@@ -173,8 +179,35 @@ class Timestamp(object):
     nanosecond = property(lambda self: 0)
     unit = property(lambda self: "us")
 
-    def dayofweek(self):
+    @property
+    def day_of_week(self):
         return self._pd_dt.weekday()
+
+    @property
+    def dayofweek(self):
+        import warnings
+        from .errors import Pandas4Warning
+        warnings.warn("Timestamp.dayofweek is deprecated and will be removed in a future version. Use Timestamp.day_of_week instead.",
+                      Pandas4Warning, stacklevel=2)
+        return self._pd_dt.weekday()
+
+    @property
+    def day_of_year(self):
+        return self._pd_dt.timetuple().tm_yday
+
+    @property
+    def dayofyear(self):
+        import warnings
+        from .errors import Pandas4Warning
+        warnings.warn("Timestamp.dayofyear is deprecated and will be removed in a future version. Use Timestamp.day_of_year instead.",
+                      Pandas4Warning, stacklevel=2)
+        return self._pd_dt.timetuple().tm_yday
+
+    def weekday(self):
+        return self._pd_dt.weekday()
+
+    def isoweekday(self):
+        return self._pd_dt.isoweekday()
 
     def to_pydatetime(self):
         return self._pd_dt
@@ -185,8 +218,11 @@ class Timestamp(object):
     def strftime(self, fmt):
         return self._pd_dt.strftime(fmt)
 
-    def isoformat(self, sep="T"):
-        return self._pd_dt.isoformat(sep)
+    def isoformat(self, sep="T", timespec="auto"):
+        if timespec == "nanoseconds":
+            # (pandas' own timespec: the microseconds and three zeros)
+            return self._pd_dt.isoformat(sep, "microseconds") + "000"
+        return self._pd_dt.isoformat(sep, timespec)
 
     def __str__(self):
         return self._pd_dt.isoformat(" ")
@@ -194,11 +230,13 @@ class Timestamp(object):
     def __repr__(self):
         return "Timestamp('%s')" % self._pd_dt.isoformat(" ")
 
-    def _pd_other(self, other):
+    def _pd_other(self, other, order=False):
         if isinstance(other, Timestamp):
             return other._pd_dt
         if isinstance(other, datetime):
             return other
+        if order and isinstance(other, date):
+            raise TypeError("Cannot compare Timestamp with datetime.date. Use ts == pd.Timestamp(date) or ts.date() == date instead.")
         return None
 
     def __eq__(self, other):
@@ -209,25 +247,25 @@ class Timestamp(object):
         return not self == other
 
     def __lt__(self, other):
-        o = self._pd_other(other)
+        o = self._pd_other(other, True)
         if o is None:
             return NotImplemented
         return self._pd_dt < o
 
     def __le__(self, other):
-        o = self._pd_other(other)
+        o = self._pd_other(other, True)
         if o is None:
             return NotImplemented
         return self._pd_dt <= o
 
     def __gt__(self, other):
-        o = self._pd_other(other)
+        o = self._pd_other(other, True)
         if o is None:
             return NotImplemented
         return self._pd_dt > o
 
     def __ge__(self, other):
-        o = self._pd_other(other)
+        o = self._pd_other(other, True)
         if o is None:
             return NotImplemented
         return self._pd_dt >= o
@@ -497,13 +535,37 @@ def to_datetime(arg, errors="raise", dayfirst=False, yearfirst=False, utc=False,
     return from_us(_one(arg, format, None, unit, origin_us, True, errors))
 
 
+def resolution(values):
+    """pandas' resolution of a datetime column's ints (NaT skipped): the
+    finest a value needs, "us", "ms", "second", "minute", "hour" or "day"
+    (no values: "day"), as pandas' get_resolution finds it."""
+    order = ("us", "ms", "second", "minute", "hour", "day")
+    best = 5
+    for v in values:
+        v = int(v)
+        if v == NAT_INT:
+            continue
+        us = v % 1000000
+        s = (v // 1000000) % 86400
+        r = (0 if us % 1000 else 1) if us else 2 if s % 60 else 3 if s % 3600 else 4 if s else 5
+        if r < best:
+            best = r
+            if not best:
+                break
+    return order[best]
+
+
 def fmt_times(values):
     """The texts pandas shows a datetime column's values (ints) with: dates
     alone when every time is midnight, else 'YYYY-MM-DD HH:MM:SS', with the
-    microseconds when any has them; 'NaT' for a missing one."""
+    milliseconds or microseconds when a value needs them; 'NaT' for a missing
+    one."""
+    reso = resolution(values)
     ts = [from_us(v) for v in values]
-    real = [t for t in ts if t is not NaT]
-    if all(t.hour == 0 and t.minute == 0 and t.second == 0 and t.microsecond == 0 for t in real):
+    if reso == "day":
         return ["NaT" if t is NaT else t.strftime("%Y-%m-%d") for t in ts]
-    frac = any(t.microsecond for t in real)
-    return ["NaT" if t is NaT else t.strftime("%Y-%m-%d %H:%M:%S.%f" if frac else "%Y-%m-%d %H:%M:%S") for t in ts]
+    if reso == "us":
+        return ["NaT" if t is NaT else t.strftime("%Y-%m-%d %H:%M:%S.%f") for t in ts]
+    if reso == "ms":
+        return ["NaT" if t is NaT else t.strftime("%Y-%m-%d %H:%M:%S.") + "%03d" % (t.microsecond // 1000) for t in ts]
+    return ["NaT" if t is NaT else t.strftime("%Y-%m-%d %H:%M:%S") for t in ts]

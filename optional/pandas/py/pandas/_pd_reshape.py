@@ -65,12 +65,27 @@ def fill_positions(col, fills):
             out[p] = x
         return Column(STR, out)
     if d is DT:
-        if not all(is_time(v) for v in vals):
-            raise NotImplementedError("pandas: fillna of a datetime64[us] column with a value that isn't a time is not in Sagebrush's pandas 0.x subset")
-        v = col._pd_values.copy()
+        # (a time, or a string pandas reads as one ('NaT' and '' as NaT), keeps the dtype; any other value makes
+        # the column object, with pandas' Pandas4Warning)
+        from ._pd_column import dt_fill_value
+        us = {}
+        bad = None
         for p, x in fills.items():
-            v[p] = as_us(x)
-        return Column(DT, v)
+            u = dt_fill_value(x)
+            if u is None:
+                bad = x
+                break
+            us[p] = u
+        if bad is None:
+            v = col._pd_values.copy()
+            for p, u in us.items():
+                v[p] = u
+            return Column(DT, v)
+        _incompatible(bad, d)
+        out = col.tolist()
+        for p, x in fills.items():
+            out[p] = x
+        return Column("object", out)
     if d != "object":
         bad = [v for v in vals if not ((d in ("float64", "float32") and _number(v)) or (d is STR and isinstance(v, str)))]
         _incompatible(bad[0], "str" if d is STR else d)

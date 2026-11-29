@@ -391,9 +391,14 @@ def index_repr(index):
     else:
         col = index._pd_column()
         if col.dtype is DT:
-            # (DatetimeIndex: its labels as the column shows them, quoted, and its freq, never set here)
+            # (DatetimeIndex: its labels quoted, and its freq, never set here; dates alone when every time is
+            # midnight, else each label as str() shows it, its microseconds only when it has some, as pandas'
+            # Index repr formats each one by itself)
             from ._pd_index import Index
-            data = format_object_summary(Index(fmt_times(col._pd_values.tolist())), default_pprint, is_justify=True, name=klass_name)
+            from ._pd_datetime import from_us, resolution
+            vals = col._pd_values.tolist()
+            texts = fmt_times(vals) if resolution(vals) == "day" else [str(from_us(v)) for v in vals]
+            data = format_object_summary(Index(texts), default_pprint, is_justify=True, name=klass_name)
         elif col.dtype == "float32":
             # (float32 labels show as float64 values, as pandas' Index repr does)
             from ._pd_index import Index

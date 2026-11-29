@@ -19,6 +19,8 @@ An int in [2^63, 2^64) is uint64 in pandas, and beyond that object: neither
 is in the 0.x subset (NotImplementedError), rather than another dtype.
 """
 
+from datetime import timedelta
+
 import numpy as np
 
 __all__ = ["StringDtype", "STR", "SMALL_INTS", "INTS", "FLOATS", "is_missing", "infer", "resolve_dtype"]
@@ -92,11 +94,14 @@ def _is_float(v):
     return isinstance(v, (float, np.floating))
 
 
-def infer(values):
+def infer(values, strict=False):
     """The dtype pandas 3.1 infers for a list of Python values: 'int64',
     'float64', 'bool', STR, datetime64[us] (datetimes and Timestamps, with
     missing values; not bare dates) or 'object'.  An int outside int64 raises
-    NotImplementedError (pandas makes it uint64 or object)."""
+    NotImplementedError (pandas makes it uint64 or object), as does data
+    pandas makes datetime64[s] (only missing values, NaT among them) or
+    timedelta64[us] of, when strict (data given to a constructor; inside the
+    package, those values are object)."""
     if not values:
         return "object"
     from ._pd_datetime import DT, NaT, is_time
@@ -122,6 +127,12 @@ def infer(values):
             has_time = True
         else:
             has_other = True
+    if strict and not (has_time or has_bool or has_int or has_str or has_other) and has_nat and _all_nan_floats(values):
+        # (only missing values, NaT among them: pandas makes datetime64[s], a unit this subset doesn't hold)
+        raise NotImplementedError("pandas: data of only missing values with NaT (a datetime64[s] column) is not in Sagebrush's pandas 0.x subset")
+    if strict and has_other and all(v is None or v is NaT or isinstance(v, timedelta) or (_is_float(v) and v != v) for v in values):
+        # (timedeltas with missing values: pandas' timedelta64[us], outside this subset)
+        raise NotImplementedError("pandas: data of timedeltas (a timedelta64[us] column) is not in Sagebrush's pandas 0.x subset")
     if has_time or has_nat:
         # (times with missing values -- None, NaN, NaT -- are datetime64; with anything else, object)
         return DT if not (has_other or has_str or has_bool or has_int or (has_float and not _all_nan_floats(values))) and has_time else "object"

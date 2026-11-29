@@ -97,11 +97,11 @@ class Series(object):
             keys = list(data.keys())
             if index is None:
                 idx = Index(keys) if keys else default_index(0)
-                col = column_from(list(data.values()), dtype)
+                col = column_from(list(data.values()), dtype, strict=True)
             else:
                 idx = ensure_index(index)
                 vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
-                col = column_from(vals, dtype)
+                col = column_from(vals, dtype, strict=True)
         elif isinstance(data, CT.Categorical):
             col = column_from(data, dtype)
             idx = default_index(len(col)) if index is None else ensure_index(index)
@@ -116,7 +116,7 @@ class Series(object):
         else:
             if isinstance(data, Index):
                 data = data._pd_column()
-            col = data.copy() if isinstance(data, Column) else column_from(data, dtype)
+            col = data.copy() if isinstance(data, Column) else column_from(data, dtype, strict=True)
             if isinstance(data, Column) and dtype is not None:
                 col = _astype(col, dtype)
             if index is None:

@@ -1052,6 +1052,36 @@
       "reason": "Series.to_numpy passes other keywords to an extension array's own to_numpy, which this subset doesn't have; it raises before any work"
     },
     {
+      "case": "dtc.dti-timezone",
+      "message": "pandas: a DatetimeIndex with a timezone (dtype='datetime64[us, UTC]') is not in Sagebrush's pandas 0.x subset",
+      "reason": "B88: pandas localizes the index to the timezone the dtype names; this subset has naive times only, so an explicit timezone dtype is refused rather than dropped"
+    },
+    {
+      "case": "dtc.dti-unit-ns",
+      "message": "pandas: a DatetimeIndex of dtype='datetime64[ns]' (only datetime64[us]) is not in Sagebrush's pandas 0.x subset",
+      "reason": "B88: pandas keeps the unit the dtype names (s, ms, us or ns); this subset holds datetime64[us] only, so another unit is refused rather than given microseconds"
+    },
+    {
+      "case": "dtc.series-nat-only",
+      "message": "pandas: data of only missing values with NaT (a datetime64[s] column) is not in Sagebrush's pandas 0.x subset",
+      "reason": "B88: pandas makes data of only missing values, NaT among them, a datetime64[s] column; this subset has no seconds unit, so it is refused rather than made object"
+    },
+    {
+      "case": "dtc.series-timedelta",
+      "message": "pandas: data of timedeltas (a timedelta64[us] column) is not in Sagebrush's pandas 0.x subset",
+      "reason": "B88: pandas makes timedeltas a timedelta64[us] column; Timedelta is outside this subset, so it is refused rather than made object"
+    },
+    {
+      "case": "dtc.dtype-fraction",
+      "message": "pandas: a fractional number as a datetime64[us] value is not in Sagebrush's pandas 0.x subset",
+      "reason": "B88: pandas reads a number given with dtype datetime64[us] as microseconds, casting a fraction away; that cast is not ruled here, so a fractional number is refused (integers and integral floats are read)"
+    },
+    {
+      "case": "dtc.label-nanosecond",
+      "message": "pandas: a nanosecond label ('2020-01-01 00:00:00.000000001') is not in Sagebrush's pandas 0.x subset",
+      "reason": "B88: pandas reads a label with more than six fractional digits at nanosecond resolution; this subset's times stop at the microsecond"
+    },
+    {
       "case": "stats.describe-datetime",
       "message": "pandas.DataFrame.describe of a datetime64[us] column is not in Sagebrush's pandas 0.x subset",
       "reason": "describe of a datetime column gives Timestamps for mean and the percentiles, which this subset doesn't compute yet; it raises before any column is described"

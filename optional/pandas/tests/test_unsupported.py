@@ -120,6 +120,15 @@ case("reshape.to_numpy-str-to-float", lambda: pd.Series(["1.5"]).to_numpy(dtype=
 case("reshape.to_numpy-datetime-to-int", lambda: sdt.to_numpy(dtype="int64"))
 case("reshape.to_numpy-kwargs", lambda: s.to_numpy(foo=1))
 
+# datetime containers (B88): what pandas makes in a unit or a dtype this subset doesn't hold
+import datetime as _datetime
+case("dtc.dti-timezone", lambda: pd.DatetimeIndex(["2020-01-01"], dtype="datetime64[us, UTC]"))
+case("dtc.dti-unit-ns", lambda: pd.DatetimeIndex(["2020-01-01"], dtype="datetime64[ns]"))
+case("dtc.series-nat-only", lambda: pd.Series([pd.NaT]))
+case("dtc.series-timedelta", lambda: pd.Series([_datetime.timedelta(days=1)]))
+case("dtc.dtype-fraction", lambda: pd.Series([1.5], dtype="datetime64[us]"))
+case("dtc.label-nanosecond", lambda: pd.Series([1], index=pd.DatetimeIndex(["2020-01-01"])).loc["2020-01-01 00:00:00.000000001"])
+
 # describe and corr's refusals: datetime columns, rank correlations, and the forms outside the subset
 case("stats.describe-datetime", lambda: pd.DataFrame({"t": sdt, "a": [1, 2]}).describe())
 case("stats.series-describe-datetime", lambda: sdt.describe())

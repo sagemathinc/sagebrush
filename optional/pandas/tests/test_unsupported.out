@@ -222,6 +222,18 @@
 !! NotImplementedError: pandas.Series.to_numpy(dtype=) of str, object or datetime columns to a numeric dtype (pandas converts an object array) is not in Sagebrush's pandas 0.x subset
 == reshape.to_numpy-kwargs
 !! NotImplementedError: pandas.Series.to_numpy(**kwargs) is not in Sagebrush's pandas 0.x subset
+== dtc.dti-timezone
+!! NotImplementedError: pandas: a DatetimeIndex with a timezone (dtype='datetime64[us, UTC]') is not in Sagebrush's pandas 0.x subset
+== dtc.dti-unit-ns
+!! NotImplementedError: pandas: a DatetimeIndex of dtype='datetime64[ns]' (only datetime64[us]) is not in Sagebrush's pandas 0.x subset
+== dtc.series-nat-only
+!! NotImplementedError: pandas: data of only missing values with NaT (a datetime64[s] column) is not in Sagebrush's pandas 0.x subset
+== dtc.series-timedelta
+!! NotImplementedError: pandas: data of timedeltas (a timedelta64[us] column) is not in Sagebrush's pandas 0.x subset
+== dtc.dtype-fraction
+!! NotImplementedError: pandas: a fractional number as a datetime64[us] value is not in Sagebrush's pandas 0.x subset
+== dtc.label-nanosecond
+!! NotImplementedError: pandas: a nanosecond label ('2020-01-01 00:00:00.000000001') is not in Sagebrush's pandas 0.x subset
 == stats.describe-datetime
 !! NotImplementedError: pandas.DataFrame.describe of a datetime64[us] column is not in Sagebrush's pandas 0.x subset
 == stats.series-describe-datetime

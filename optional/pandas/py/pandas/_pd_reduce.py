@@ -76,6 +76,9 @@ def reduce_column(col, op, skipna):
     from . import _pd_category as CT
     if isinstance(col, CT.CatColumn):
         return CT.reduce(col, op, skipna)
+    from ._pd_datetime import DT
+    if d is DT:
+        return _reduce_times(col._pd_values, op, skipna)
     if d in INTS or d == "bool":
         # (a smaller integer, as numpy and pandas 3.1: summed in int64, or uint64 when unsigned, averaged in float64,
         # its min/max a scalar of its own dtype)
@@ -132,6 +135,26 @@ def reduce_column(col, op, skipna):
     if op == "sum":
         return functools.reduce(operator.add, vals)
     return min(vals) if op == "min" else max(vals)
+
+
+def _reduce_times(v, op, skipna):
+    # (a datetime64[us] column, as pandas' DatetimeArray: no sum; min, max and mean a Timestamp, NaT for no values,
+    # all NaT, or any NaT with skipna=False; the mean is pandas' nanmean: NaT filled with 0, the float64 sum of the
+    # microseconds over the count, truncated toward zero)
+    from ._pd_datetime import NAT_INT, NaT, from_us
+    if op == "sum":
+        raise TypeError("'DatetimeArray' with dtype datetime64[us] does not support operation 'sum'")
+    mask = v == NAT_INT
+    nmissing = int(_scalar(mask.sum())) if len(v) else 0
+    count = len(v) - nmissing
+    if not count or (nmissing and not skipna):
+        return NaT
+    if op == "mean":
+        filled = v.astype("float64")
+        filled[mask] = 0.0
+        return from_us(int(float(_scalar(filled.sum())) / count))
+    vals = [x for x in v.tolist() if x != NAT_INT]
+    return from_us(min(vals) if op == "min" else max(vals))
 
 
 def _reduce_float32(v, op, skipna):
@@ -249,7 +272,7 @@ def _compare_times(col, right, op, f, array_name="ndarray"):
         r = None
         if d is STR:
             try:
-                r = np.array([NAT_INT if is_missing(x) else as_us(Timestamp(x)) for x in rv], dtype=np.int64)
+                r = np.array([NAT_INT if is_missing(x) else _str_us(x) for x in rv], dtype=np.int64)
             except ValueError:
                 if op in ("eq", "ne"):
                     return Column("bool", np.full(n, op == "ne", dtype=bool))
@@ -258,7 +281,7 @@ def _compare_times(col, right, op, f, array_name="ndarray"):
             # (object values that are all strings (None or NaN missing; NaT makes them mixed, as pandas infers):
             # parsed when every one parses, else compared one by one)
             try:
-                r = np.array([NAT_INT if is_missing(x) else as_us(Timestamp(x)) for x in rv], dtype=np.int64)
+                r = np.array([NAT_INT if is_missing(x) else _str_us(x) for x in rv], dtype=np.int64)
             except ValueError:
                 r = None
         if r is not None:
@@ -281,9 +304,12 @@ def _compare_times(col, right, op, f, array_name="ndarray"):
             raise TypeError("Invalid comparison between dtype=datetime64[us] and %s" % type(right).__name__)
         if isinstance(right, str):
             try:
-                r = as_us(Timestamp(right))
+                r = _str_us(right)
             except ValueError:
                 r = None
+            if r == NAT_INT:
+                # (a string pandas reads as NaT: compared as NaT, False, True for ne)
+                return Column("bool", np.full(n, op == "ne", dtype=bool))
         elif is_time(right) and not (isinstance(right, _datetime.date) and not isinstance(right, _datetime.datetime)):
             r = as_us(right)
         if r is None:
@@ -294,6 +320,20 @@ def _compare_times(col, right, op, f, array_name="ndarray"):
     out = np.asarray(f(v, r), dtype=bool)
     out[miss] = op == "ne"
     return Column("bool", out)
+
+
+# (the strings pandas reads as NaT)
+_NAT_STRINGS = ("", "NaT", "nat", "NAT", "nan", "NaN", "NAN")
+
+
+def _str_us(x):
+    """A string compared with times: its microseconds, NAT_INT for one pandas
+    reads as NaT; ValueError for one that isn't a time."""
+    from ._pd_datetime import NAT_INT, NaT, Timestamp, as_us
+    if x in _NAT_STRINGS:
+        return NAT_INT
+    t = Timestamp(x)
+    return NAT_INT if t is NaT else as_us(t)
 
 
 def logical(col, right, op):
