@@ -25,6 +25,7 @@ def pixels(fig):
 
 
 A = np.array([[0.0, 0.5, np.nan], [1.0, 0.25, 0.8]])
+B = np.array([[0.0, np.inf, 1.0], [-np.inf, 0.5, np.nan]])
 maps = [("listed translucent", ListedColormap(["red", (0, 1, 0, 0.5), "blue"])),
         ("from_list rgba N=5", LinearSegmentedColormap.from_list("f", [(1, 0, 0, 0.2), (0, 0, 1, 1)], N=5)),
         ("segments", LinearSegmentedColormap("s", {"red": [(0, 0, 0), (0.5, 1, 1), (1, 1, 1)], "green": [(0, 0, 0), (1, 1, 1)],
@@ -34,3 +35,7 @@ for label, m in maps:
     fig, ax = plt.subplots()
     ax.imshow(A, cmap=m)
     print(label, pixels(fig))
+# (infinities: +inf the last color, -inf the first, as matplotlib's over and under)
+fig, ax = plt.subplots()
+ax.imshow(B, cmap=ListedColormap(["red", (0, 1, 0, 0.5), "blue"]), vmin=0.0, vmax=1.0)
+print("infinities", pixels(fig))

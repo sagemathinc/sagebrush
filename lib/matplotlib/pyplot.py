@@ -914,28 +914,28 @@ class Axes:
             name = cmap or "viridis"
             from _graphics import cmap_table
             tab = cmap_table(name) if isinstance(name, str) else None
-            if tab is None and not isinstance(name, str) and hasattr(name, "_table"):
-                # (a colormap object: one of matplotlib's own, its exact table; a custom one, its own table of N
-                # colors, each with its alpha)
-                tab = name._exact() or name._table()
-            if tab:
+            t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape) + 0.5
+            if not isinstance(name, str) and hasattr(name, "_table"):
+                # (a colormap object, matplotlib's own or a custom one: its pixels as matplotlib draws them,
+                # cmap(norm(A), bytes=True), each color's alpha kept, NaN transparent)
+                px = np.asarray(name(t, bytes=True), dtype=np.uint8)
+            elif tab is not None:
                 # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
                 n = len(tab)
                 lut = np.zeros((n + 1, 4), dtype=np.uint8)
                 for i in builtin_range(n):
-                    row = tuple(tab[i])
-                    lut[i] = tuple(int(v * 255) for v in row[:3]) + (int(row[3] * 255) if len(row) > 3 else 255,)
+                    lut[i] = tuple(int(v * 255) for v in tab[i]) + (255,)
             else:
                 n = 256
                 lut = np.zeros((257, 4), dtype=np.uint8)
                 for i in builtin_range(256):
                     r, g, b = _rgb(colormap(i / 255, name))
                     lut[i] = (r, g, b, 255)
-            # (matplotlib: index floor(N t), t clipped to [0, 1]; NaN, the "bad" color, transparent)
-            t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape) + 0.5
-            idx = np.clip(np.floor(np.where(np.isfinite(t), t, 0.0) * n), 0, n - 1).astype(int)
-            idx = np.where(np.isnan(F), n, idx)
-            px = lut[idx]
+            if isinstance(name, str) or not hasattr(name, "_table"):
+                # (matplotlib: index floor(N t), t clipped to [0, 1]; NaN, the "bad" color, transparent)
+                idx = np.clip(np.floor(np.where(np.isfinite(t), t, 0.0) * n), 0, n - 1).astype(int)
+                idx = np.where(np.isnan(F), n, idx)
+                px = lut[idx]
         if alpha is not None:
             px[:, :, 3] = (px[:, :, 3].astype(float) * float(alpha)).astype(np.uint8)
         sharp = interpolation in (None, "nearest", "none", "antialiased", "auto")
