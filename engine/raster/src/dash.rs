@@ -364,6 +364,14 @@ fn dash_contour(c: &Contour, pat: &Pattern, from: f64, pb: &mut PathBuilder) -> 
     // a closed contour that ended inside a dash joins it to the first,
     // which was skipped at the start
     if c.closed && pat.first_index % 2 == 0 && pat.first_len >= 0.0 {
+        if from + pat.first_len >= c.length {
+            // (the first dash covers the whole contour: the contour itself,
+            // still closed, so the stroke joins it at its start as a solid
+            // stroke does; drawn open, it got two end caps there)
+            c.piece(0.0, c.length, true, pb);
+            pb.close();
+            return Ok(());
+        }
         c.piece(0.0, pat.first_len, !added, pb);
     }
     Ok(())
@@ -372,7 +380,7 @@ fn dash_contour(c: &Contour, pat: &Pattern, from: f64, pb: &mut PathBuilder) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tiny_skia::{LineCap, Paint, Pixmap, Stroke, StrokeDash, Transform};
+    use tiny_skia::{LineCap, LineJoin, Paint, Pixmap, Stroke, StrokeDash, Transform};
 
     fn polyline(points: &[(f32, f32)], close: bool) -> Path {
         let mut pb = PathBuilder::new();
@@ -450,6 +458,55 @@ mod tests {
         let square = polyline(&[(10.0, 10.0), (100.0, 10.0), (100.0, 100.0), (10.0, 100.0)], true);
         let (n, max) = compare(&square, &[30.0, 7.0], 11.0, 3.0, LineCap::Butt, Transform::from_scale(1.2, 1.2), 128);
         assert!(n <= 8 && max <= 1, "closed: {} bytes differ, by up to {}", n, max);
+    }
+
+    /// A closed path stroked solid and stroked with ours: how many bytes
+    /// differ, and by at most how much.
+    fn against_solid(path: &Path, array: &[f32], width: f32, ending: LineCap, join: LineJoin) -> (usize, u8) {
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(0, 0, 0, 255);
+        paint.anti_alias = true;
+        let s = Stroke { width, line_cap: ending, line_join: join, ..Stroke::default() };
+        let mut solid = Pixmap::new(48, 48).unwrap();
+        solid.stroke_path(path, &paint, &s, Transform::identity(), None);
+        let mut ours = Pixmap::new(48, 48).unwrap();
+        let pat = Pattern::new(array, 0.0).unwrap();
+        if let Some(d) = dash(path, &pat, 1.0).unwrap() {
+            ours.stroke_path(&d, &paint, &s, Transform::identity(), None);
+        }
+        let (mut n, mut worst) = (0, 0u8);
+        for d in solid.data().iter().zip(ours.data()).map(|(a, b)| a.abs_diff(*b)) {
+            if d > 0 {
+                n += 1;
+                if d > worst {
+                    worst = d;
+                }
+            }
+        }
+        (n, worst)
+    }
+
+    #[test]
+    fn a_dash_covering_a_closed_contour_is_the_solid_stroke() {
+        // (Codex EN13 F1) a 1000-unit dash on an 80-unit square, and on a
+        // triangle: the contour stays closed, so its start is joined, not
+        // capped (it differed at 16 pixels by up to 255); every cap and join
+        let square = polyline(&[(10.0, 10.0), (30.0, 10.0), (30.0, 30.0), (10.0, 30.0)], true);
+        let triangle = polyline(&[(8.0, 40.0), (24.0, 6.0), (40.0, 40.0)], true);
+        for path in [&square, &triangle] {
+            for ending in [LineCap::Butt, LineCap::Round, LineCap::Square] {
+                for join in [LineJoin::Miter, LineJoin::Round, LineJoin::Bevel] {
+                    for array in [&[1000.0f32, 10.0][..], &[80.0, 10.0][..]] {
+                        let (n, worst) = against_solid(path, array, 8.0, ending, join);
+                        assert!(n == 0, "{:?} {:?} {:?}: {} bytes differ from the solid stroke, by up to {}", array, ending, join, n, worst);
+                    }
+                }
+            }
+        }
+        // a dash just short of the whole contour still ends in caps (a gap
+        // at the start, so not the solid stroke)
+        let (n, _) = against_solid(&square, &[79.0, 1.0], 8.0, LineCap::Butt, LineJoin::Miter);
+        assert!(n > 0);
     }
 
     #[test]
