@@ -367,6 +367,7 @@ export function createNotebook(root, opts = {}) {
   // (md: the display's metadata, Jupyter's: a picture's width and height to show it at, a PNG drawn at twice its
   // size, lib/_graphics.py; taken only as finite positive numbers, pictureShownSize)
   function appendDisplay(box, b, md) {
+    const before = box.lastElementChild;
     try {
       drawDisplay(box, b, md);
     } catch (e) {
@@ -376,6 +377,13 @@ export function createNotebook(root, opts = {}) {
       el.textContent = `(this output couldn't be shown: ${String(e?.message ?? e).slice(0, 200)})` + (plain ? "\n" + plain : "");
       el.style.whiteSpace = "pre-wrap";
       box.appendChild(el);
+    }
+    // (the display as it came, for saving: every MIME type in its bundle and its metadata, whatever the element drawn
+    //  shows of it (a figure shows its picture, Markdown its text): saveOutputs saves these, not only what was drawn)
+    const el = box.lastElementChild;
+    if (el && el !== before) {
+      el.sbFull = { ...b };
+      if (md && typeof md === "object" && Object.keys(md).length) el.sbMd = md;
     }
   }
   function drawDisplay(box, b, md) {
@@ -501,26 +509,32 @@ export function createNotebook(root, opts = {}) {
       if (last?.output_type === "stream" && last.name === name) last.text += text;
       else outs.push({ output_type: "stream", name, text });
     };
+    // (a drawn display's data: the bundle it was drawn from (sbFull), over what its element kept (sbBundle: a default
+    //  text/plain, say), a JSON MIME type's text as its JSON (Jupyter keeps the object); its metadata as it came)
+    const dataOf = (el) => {
+      const data = {};
+      for (const [k, v] of Object.entries({ ...(el.sbBundle ?? {}), ...(el.sbFull ?? {}) })) {
+        data[k] = v;
+        if (isJsonMime(k) && typeof v === "string") {
+          try {
+            data[k] = JSON.parse(v);
+          } catch {}
+        }
+      }
+      return data;
+    };
+    const metaOf = (el) => el.sbMd ?? el.sbMeta ?? {};
     for (const el of box?.children ?? []) {
       if (el.tagName === "PRE" && el.sbBundle) {
-        const data = {};
-        for (const [k, v] of Object.entries(el.sbBundle)) {
-          data[k] = v;
-          if (isJsonMime(k) && typeof v === "string") {
-            try {
-              data[k] = JSON.parse(v);
-            } catch {}
-          }
-        }
-        outs.push({ output_type: "display_data", data, metadata: {} });
+        outs.push({ output_type: "display_data", data: dataOf(el), metadata: metaOf(el) });
       } else if (el.tagName === "PRE") {
         for (const n of el.childNodes) stream(n.nodeType === 1 && n.classList.contains("e") ? "stderr" : "stdout", n.textContent);
-      } else if ((el.tagName === "FIGURE" || el.classList.contains("latex-out") || el.classList.contains("md-out")) && el.sbBundle) {
+      } else if ((el.tagName === "FIGURE" || el.classList.contains("latex-out") || el.classList.contains("md-out") || el.classList.contains("html-out")) && (el.sbBundle || el.sbFull)) {
         // a big 3D scene (a mesh of millions of triangles) is not kept with the
         // notebook: its picture is, and running the cell again restores the view
-        const b = { ...el.sbBundle };
+        const b = dataOf(el);
         if ((b[SCENE3D]?.length ?? 0) > 8e6) delete b[SCENE3D];
-        outs.push({ output_type: "display_data", data: b, metadata: el.sbMeta ?? {} });
+        outs.push({ output_type: "display_data", data: b, metadata: metaOf(el) });
       } else if (el.tagName === "FIGURE") {
         const svg = el.querySelector("svg"), img = el.querySelector("img"), data = {};
         if (svg) { data["image/svg+xml"] = new XMLSerializer().serializeToString(svg); data["text/plain"] = svg.getAttribute("aria-label") || "picture"; }
