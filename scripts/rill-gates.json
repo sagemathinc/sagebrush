@@ -70,6 +70,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:[[": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:^": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -102,6 +106,10 @@
    "decision": "refused",
    "why": "raw vectors are deferred (A1.2's scope note): an R-level refusal before any effect (gate:raw vectors)"
   },
+  "builtin:as.vector": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:c": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -118,7 +126,19 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:cut": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:double": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:droplevels": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:factor": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -142,6 +162,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:is.factor": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:is.finite": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -151,6 +175,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:is.integer": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.list": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -174,11 +202,23 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:is.ordered": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:is.vector": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
   "builtin:length": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:levels": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:list": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -202,6 +242,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:nlevels": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:numeric": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -209,6 +253,10 @@
   "builtin:options": {
    "decision": "internal",
    "why": "sets the session's own print options (digits, scipen), checked as R checks them: no host effect"
+  },
+  "builtin:ordered": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   },
   "builtin:print": {
    "decision": "internal",
@@ -251,6 +299,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:typeof": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:unlist": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -342,7 +394,15 @@
    "decision": "internal",
    "why": "a constant R value"
   },
+  "value:LETTERS": {
+   "decision": "internal",
+   "why": "a constant R value"
+  },
   "value:T": {
+   "decision": "internal",
+   "why": "a constant R value"
+  },
+  "value:letters": {
    "decision": "internal",
    "why": "a constant R value"
   },

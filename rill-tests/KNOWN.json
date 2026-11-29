@@ -86,6 +86,16 @@
    "reason": "lists: options()'s value printed (A1.6)",
    "sha256": "e996e7bc861af8a4c5b1ec3140fc965f8d8093f19fde737a6826e2bebf0dd3c2"
   },
+  "rill-tests/arith/test_2.R#known-na-nan-vector-order": {
+   "class": "loop-order",
+   "reason": "NaN against NA in vector + and *: R picks the NaN or the NA by operand lengths and types, not by the scalar rule (the left one) that Rill keeps",
+   "sha256": "70d96e09b77aa3a67d977321920ff0a16a3923eedc7a7bf991efd39ecc8cc670"
+  },
+  "rill-tests/arith/test_2.R#mod-loss-of-accuracy-per-element": {
+   "class": "not-implemented",
+   "reason": "several warnings in one statement (A1.4)",
+   "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
+  },
   "rill-tests/core/test_1.R#colon-chr-bad": {
    "class": "not-implemented",
    "reason": "warnings reported after an error, 'In addition:' (A1.4)",
@@ -96,6 +106,96 @@
    "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
    "sha256": "733032151ea9e824e6603265181dece9357edc1184d2af299cc47e61cc0ccfa8"
   },
+  "rill-tests/fac/test_1.R#fac-12": {
+   "class": "not-implemented",
+   "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
+   "sha256": "8d201146cee379845bd7e734f4a6b358461a093cac573cb1da37a6363887d441"
+  },
+  "rill-tests/fac/test_1.R#fac-3": {
+   "class": "not-implemented",
+   "reason": "table() (A3, after lists: a table's dimnames are a list)",
+   "sha256": "01e1ed917f300485324a5f7678cdfa856af6f3da1035b68c7cf0a347c9edf84a"
+  },
+  "rill-tests/fac/test_1.R#fac-4": {
+   "class": "not-implemented",
+   "reason": "summary() of a factor (A3: summary)",
+   "sha256": "1877cd92a5221c33ac624fe1c310b3838e26de7f22430e28ac14a68f5eaee4c2"
+  },
+  "rill-tests/fac/test_1.R#fac-5": {
+   "class": "not-implemented",
+   "reason": "table() (A3, after lists: a table's dimnames are a list)",
+   "sha256": "5bfd121567c528bdcb96d67f5e783c031dbbd8255cbfaec28b48390679e5df33"
+  },
+  "rill-tests/fac/test_1.R#fac-6": {
+   "class": "not-implemented",
+   "reason": "table() (A3, after lists: a table's dimnames are a list)",
+   "sha256": "2bf2bc39d6cf0604bf37b70d9f4443281b964e8d475c702eb41f1620d85e2a2f"
+  },
+  "rill-tests/fac/test_1.R#fac-9": {
+   "class": "not-implemented",
+   "reason": "tapply() (A3: merge and aggregate)",
+   "sha256": "9ed6f8409bf8250d519c6282ed1032cd556739809666b173e44f59a324496e8f"
+  },
+  "rill-tests/fac/test_3.R#cut-duplicate-breaks": {
+   "class": "not-implemented",
+   "reason": "the S3 method's call in R's message, Error in cut.default(...) and its Calls: line (A1.3: S3 dispatch)",
+   "sha256": "0b7db99c6cbb1391c6decde6c4cac50623b2edb89e94246ab76cb2d926a8565c"
+  },
+  "rill-tests/fac/test_4.R#cut-infinite-range": {
+   "class": "not-implemented",
+   "reason": "R's error comes from seq.int inside the S3 method, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "e5c7b183e159b4632bb6fc93b76ce0e67926429636443fcd0c16660b716960fd"
+  },
+  "rill-tests/fac/test_4.R#cut-logical": {
+   "class": "not-implemented",
+   "reason": "R's 'x' must be numeric names the S3 method cut.default, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "1d070b5d1d971fe88c062d1b6551ab5774e4a5dd9d58ddce7287701349e1e486"
+  },
+  "rill-tests/fac/test_4.R#fac-nlevels-missing-x": {
+   "class": "not-implemented",
+   "reason": "R's Calls: line (nlevels -> levels), a traceback Rill doesn't print yet (A1.3); the message itself is R's",
+   "sha256": "211ad6b2c7e53534588385f2840fdfb735fe85cb928a9d90ebfd418dcfeaf155"
+  },
+  "rill-tests/fac/test_5.R#cut-dig-lab-infinite": {
+   "class": "not-implemented",
+   "reason": "R's error from the S3 method (negative length vectors), naming cut.default (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "3cb644c53a312805da667b54e244baee3f77bf7100833fd2a47ae7fe4a355c5b"
+  },
+  "rill-tests/fac/test_5.R#cut-dig-lab-nan": {
+   "class": "not-implemented",
+   "reason": "R's error from dig.lab's sequence inside the S3 method (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "3cb644c53a312805da667b54e244baee3f77bf7100833fd2a47ae7fe4a355c5b"
+  },
+  "rill-tests/fac/test_5.R#cut-intervals-infinite": {
+   "class": "not-implemented",
+   "reason": "R's error from seq.int inside the S3 method, with a coercion warning (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "86358139cb444eaa94647398b8a7033c4cb0067a9fe034c526444a5c8ec6f439"
+  },
+  "rill-tests/fac/test_5.R#cut-intervals-invalid": {
+   "class": "not-implemented",
+   "reason": "R's invalid number of intervals names cut.default (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "86358139cb444eaa94647398b8a7033c4cb0067a9fe034c526444a5c8ec6f439"
+  },
+  "rill-tests/fac/test_5.R#cut-intervals-too-many": {
+   "class": "not-implemented",
+   "reason": "R's error from seq.int inside the S3 method, with a coercion warning (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "86358139cb444eaa94647398b8a7033c4cb0067a9fe034c526444a5c8ec6f439"
+  },
+  "rill-tests/fac/test_6.R#fac-exclude-keeps-na": {
+   "class": "not-implemented",
+   "reason": "NA as a level of its own (an exclude = without NA keeps it, sorted last): Rill refuses until factors model an NA level (A3)",
+   "sha256": "7aeb74e9d4ad1732ed42f40a2549fff7ea2903f01e47565b8d9babe68017096b"
+  },
+  "rill-tests/fac/test_6.R#fac-exclude-keeps-na-print": {
+   "class": "not-implemented",
+   "reason": "NA as a level of its own (an exclude = without NA keeps it, sorted last): Rill refuses until factors model an NA level (A3)",
+   "sha256": "7aeb74e9d4ad1732ed42f40a2549fff7ea2903f01e47565b8d9babe68017096b"
+  },
+  "rill-tests/list/test_1.R#list-4": {
+   "class": "not-implemented",
+   "reason": "str() and list replacement ($<-), later A3 PRs",
+   "sha256": "8d201146cee379845bd7e734f4a6b358461a093cac573cb1da37a6363887d441"
+  },
   "rill-tests/parse/test_1.R#arg-empty-name": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
@@ -105,11 +205,6 @@
    "class": "not-implemented",
    "reason": "lists and matrices (A1.6)",
    "sha256": "8b7aaaef1dca50c35a148bcf82ea5fe5c1e1a53b96c95206010d98acf3ef3f70"
-  },
-  "rill-tests/parse/test_1.R#dollar-string": {
-   "class": "not-implemented",
-   "reason": "lists and matrices (A1.6)",
-   "sha256": "9d46844ccd501dfdda3ff9e98bfef61de9e357b810d37de59915052746430494"
   },
   "rill-tests/parse/test_1.R#dots-index": {
    "class": "not-implemented",
@@ -191,15 +286,10 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
-  "rill-tests/parse/test_2.R#tok-bracket-chain": {
-   "class": "not-implemented",
-   "reason": "lists and matrices (A1.6)",
-   "sha256": "95c99b7d6906e8bf88e8d62155fefb3aff2c120fb361b455c731a8a1099939f6"
-  },
   "rill-tests/parse/test_2.R#tok-dollar-call": {
    "class": "not-implemented",
-   "reason": "lists and matrices (A1.6)",
-   "sha256": "22e6f6e2d8a8a291d3ebe5e52e3de1643a87060e21c798b9e9ab39811678aa87"
+   "reason": "functions as values and closures (A1.3); lists are in",
+   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
   "rill-tests/parse/test_2.R#tok-else-in-function": {
    "class": "not-implemented",
@@ -251,11 +341,6 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "c89aa5b746f3afb656e2f32f8b7bbcf1ed446033a5bada8bcc0b8bbc0b64b3a8"
   },
-  "rill-tests/parse/test_3.R#tok-bb-close-single": {
-   "class": "not-implemented",
-   "reason": "lists and matrices (A1.6)",
-   "sha256": "e69d8498c018384b79b424e558d2c32ec670eb632dd9825aff0357aaf4137e45"
-  },
   "rill-tests/parse/test_3.R#tok-formals-dots-default": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
@@ -276,20 +361,10 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
-  "rill-tests/parse/test_3.R#tok-placeholder-pipe-extract": {
-   "class": "not-implemented",
-   "reason": "lists: list() and $ on a list (A1.6)",
-   "sha256": "c0bf449434b6bcaaff24b3d8005f4a43734bd463b05371cf623b901a74ee1077"
-  },
   "rill-tests/parse/test_3.R#tok-string-bell-etc": {
    "class": "not-implemented",
    "reason": "the builtin nchar (A1.2b)",
    "sha256": "5e909dbf6c8ff0a7fc2c1293baee84f1361adb7726f584de3d6dcee6ddec952c"
-  },
-  "rill-tests/parse/test_3.R#tok-unmatched-close-bb": {
-   "class": "not-implemented",
-   "reason": "lists and matrices (A1.6)",
-   "sha256": "e69d8498c018384b79b424e558d2c32ec670eb632dd9825aff0357aaf4137e45"
   },
   "rill-tests/parse/test_5.R#depth-for-4996": {
    "class": "not-implemented",
