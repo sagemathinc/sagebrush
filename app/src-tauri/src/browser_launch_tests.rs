@@ -41,9 +41,15 @@ fn the_profile_directory_is_new_and_the_person_s_alone() {
     let d = profile_dir(&root, "abc-123").unwrap();
     assert_eq!(std::fs::metadata(&d).unwrap().permissions().mode() & 0o777, 0o700);
     assert_eq!(profile_dir(&root, "abc-123"), Err(StartError::Failed("the profile directory couldn't be made")), "never reused");
-    for bad in ["", "../x", "a/b", "a b"] {
-        assert!(profile_dir(&root, bad).is_err(), "{bad}");
+    // (refused by the id's own rule, not by a missing parent: the directories a bad id would reach into exist, so only
+    //  the charset rule can refuse it, and nothing is made)
+    for parent in ["browser-a", "browser-x", "browser-..", "y"] {
+        std::fs::create_dir_all(root.join(parent)).unwrap();
     }
+    for bad in ["", "../x", "a/b", "x/../y", "..", ".", "a b", "a.b", "a\\b", "a\0b", "é"] {
+        assert_eq!(profile_dir(&root, bad), Err(StartError::Failed("a session id that can't name a directory")), "{bad:?}");
+    }
+    assert!(!root.join("browser-a").join("b").exists() && !root.join("y").join("browser-x").exists());
     std::fs::remove_dir_all(&root).unwrap();
 }
 
@@ -76,6 +82,15 @@ enum Setup {
     Collide(i32, i32),
     /// The caller's descriptors churned (many opened and closed) between with_fds and spawn.
     Churn,
+    /// The parent holds a file and a connected TCP socket without close-on-exec (as non-std code may) when it spawns.
+    Leak,
+}
+
+/// A descriptor of ours made inheritable: close-on-exec cleared, as C code that opens without O_CLOEXEC leaves it.
+#[cfg(unix)]
+fn inheritable(fd: &impl std::os::fd::AsRawFd) {
+    // SAFETY: fcntl on a descriptor the caller owns; the result is checked.
+    assert_eq!(unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, 0) }, 0);
 }
 
 /// A child's view of its fds 3 and 4, proved through the intended ends: a marker sent on the parent's end of fd 3 must
@@ -91,6 +106,7 @@ fn child_view(setup: Setup) -> (String, String, bool) {
     let mut cmd = std::process::Command::new("/bin/sh");
     cmd.args(["-c", "read l <&3; printf 'echo:%s;' \"$l\" >&4; for f in 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32; do [ -e /dev/fd/$f ] && printf '%s ' $f; done >&2; exec 4>&-; sleep 3"]);
     cmd.stderr(std::process::Stdio::piped());
+    let mut _leaked: Vec<Box<dyn std::any::Any>> = Vec::new();
     match setup {
         Setup::Collide(x, y) => {
             // SAFETY: test-only, in the child before exec: dup2 only, then place_fds.  The closure owns the pair.
@@ -103,11 +119,20 @@ fn child_view(setup: Setup) -> (String, String, bool) {
                     if libc::fcntl(x, libc::F_SETFD, libc::FD_CLOEXEC) < 0 || libc::fcntl(y, libc::F_SETFD, libc::FD_CLOEXEC) < 0 {
                         return Err(std::io::Error::last_os_error());
                     }
-                    place_fds(x, y)
+                    place_fds(x, y, libc::getdtablesize())
                 });
             }
         }
         Setup::Plain => with_fds(&mut cmd, chrome),
+        Setup::Leak => {
+            with_fds(&mut cmd, chrome);
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let sock = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            let file = std::fs::File::open("/dev/null").unwrap();
+            inheritable(&sock);
+            inheritable(&file);
+            _leaked = vec![Box::new(listener), Box::new(sock), Box::new(file)];
+        }
         Setup::Churn => {
             with_fds(&mut cmd, chrome);
             // (the caller opens and closes many descriptors, pipes included, before spawning: the pair must survive)
@@ -185,6 +210,26 @@ fn the_pair_survives_the_caller_s_descriptor_churn_until_spawn() {
     assert!(eof, "and closing the child's fd 4 ends the pipe");
 }
 
+/// The SEC ruling on #1761, H1: a file and a connected socket the parent holds without close-on-exec (as Tauri, WebKit
+/// or a C library may) don't reach the child; the control shows they would without with_fds.
+#[cfg(unix)]
+#[test]
+fn a_child_inherits_no_descriptor_the_parent_left_open_across_exec() {
+    let (plain, _, _) = child_view(Setup::Plain);
+    let (seen, echo, eof) = child_view(Setup::Leak);
+    assert_eq!(echo, "ok");
+    assert_eq!(seen, plain, "the parent's inheritable file and socket aren't in the child");
+    assert!(eof);
+    // (the control: a plain spawn, no with_fds, does inherit them, so the row above can fail)
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let sock = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    inheritable(&sock);
+    use std::os::fd::AsRawFd;
+    let n = sock.as_raw_fd();
+    let ok = std::process::Command::new("/bin/sh").args(["-c", &format!("[ -e /dev/fd/{n} ]")]).status().unwrap().success();
+    assert!(ok, "without with_fds the socket on fd {n} is inherited");
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn the_sweep_leaves_a_live_session_s_profile_and_removes_a_dead_one_s() {
@@ -195,45 +240,150 @@ fn the_sweep_leaves_a_live_session_s_profile_and_removes_a_dead_one_s() {
     let mut child = std::process::Command::new("/bin/sleep").arg("30").spawn().unwrap();
     let rec = Launched { pid: child.id(), started: start_identity(child.id()).unwrap(), profile: profile_dir(&root, "s1").unwrap() };
     // (alive: refused, the directory stays, and nothing is signalled)
-    assert_eq!(sweep_profile(&rec), Err("its browser is still running"));
+    assert_eq!(sweep_profile(&root, &rec), Err("its browser is still running"));
     assert!(rec.profile.exists());
     assert!(child.try_wait().unwrap().is_none(), "never signalled");
     // (a record with another start time is another process: the directory is removed, the live child untouched)
     let other = Launched { started: (rec.started.0, rec.started.1 + 1), profile: profile_dir(&root, "s2").unwrap(), ..rec.clone() };
-    assert_eq!(sweep_profile(&other), Ok(()));
+    assert_eq!(sweep_profile(&root, &other), Ok(()));
     assert!(!other.profile.exists());
     assert!(child.try_wait().unwrap().is_none());
     // (once the process is gone, its directory is removed; and again is fine)
     child.kill().unwrap();
     child.wait().unwrap();
-    assert_eq!(sweep_profile(&rec), Ok(()));
+    assert_eq!(sweep_profile(&root, &rec), Ok(()));
     assert!(!rec.profile.exists());
-    assert_eq!(sweep_profile(&rec), Ok(()));
+    assert_eq!(sweep_profile(&root, &rec), Ok(()));
+    // (N2: a record that names anything but root's own browser-<session id> is refused, and nothing is removed, whether
+    //  or not its process lives)
+    let keep = root.join("keep");
+    std::fs::create_dir_all(keep.join("inner")).unwrap();
+    let outside = std::env::temp_dir().join(format!("sb-sweep-outside-{me}"));
+    std::fs::create_dir_all(outside.join("browser-z")).unwrap();
+    for named in [keep.clone(), root.join("browser-"), root.join("browser-a/../keep"), root.join("browser-a b"), outside.join("browser-z"), root.clone(), PathBuf::from("/")] {
+        let bad = Launched { profile: named.clone(), started: (0, 0), ..rec.clone() };
+        assert_eq!(sweep_profile(&root, &bad), Err("the record names a directory that isn't a session's profile"), "{}", named.display());
+    }
+    assert!(keep.join("inner").exists() && outside.join("browser-z").exists());
+    std::fs::remove_dir_all(&outside).unwrap();
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+/// The test's Node, made real as the profile names it: SAGEBRUSH_TEST_NODE, else the app's own bundled Node
+/// (binaries/sagebrush-node-<target>, self-contained as the profile expects; a Homebrew Node loads libraries from
+/// /opt/homebrew, which the profile doesn't allow).  None (and the row says so) if there's none.
+#[cfg(target_os = "macos")]
+fn test_node(row: &str) -> Option<PathBuf> {
+    let bundled = format!("{}/binaries/sagebrush-node-{}-apple-darwin", env!("CARGO_MANIFEST_DIR"), std::env::consts::ARCH);
+    let node = std::env::var("SAGEBRUSH_TEST_NODE").unwrap_or(bundled);
+    let real = std::fs::canonicalize(&node).ok();
+    if real.is_none() {
+        eprintln!("NO NODE: {node} doesn't exist; {row} didn't run");
+    }
+    real
+}
+
+/// `node -e script` under the cdp sidecar's profile (bundle: `bundle`), or without it (the control).  Returns (exit
+/// status, stdout).
+#[cfg(target_os = "macos")]
+fn node_e(node: &Path, bundle: &Path, sandboxed: bool, script: &str) -> (Option<i32>, String) {
+    let mut cmd = if sandboxed {
+        let mut c = std::process::Command::new("/usr/bin/sandbox-exec");
+        c.args(["-p", &cdp_profile(node, bundle).unwrap()]).arg(node);
+        c
+    } else {
+        std::process::Command::new(node)
+    };
+    let out = cmd.args(["-e", script]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().unwrap();
+    (out.status.code(), String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// The SEC ruling on #1761, H2: under cdp_profile, Node can't connect anywhere, run another program (open, osascript:
+/// the ways to ask an unsandboxed process to act for it), or write a file; each with its control, the same script
+/// without the profile, which succeeds (the control for open and osascript shows they run; it doesn't ask open to show
+/// a browser, since the build machine has no windows).
 #[cfg(target_os = "macos")]
 #[test]
-fn the_cdp_sidecar_s_profile_refuses_the_network() {
+fn the_cdp_sidecar_s_profile_refuses_the_network_other_programs_and_writes() {
+    let Some(node) = test_node("the profile's refusal rows") else { return };
+    let dir = std::env::temp_dir().join(format!("sb-profile-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    let try_connect = |sandboxed: bool| {
-        let script = format!("exec 5<>/dev/tcp/127.0.0.1/{port}");
-        let mut cmd = if sandboxed {
-            let mut c = std::process::Command::new("/usr/bin/sandbox-exec");
-            c.args(["-p", CDP_PROFILE, "/bin/bash", "-c", &script]);
-            c
-        } else {
-            let mut c = std::process::Command::new("/bin/bash");
-            c.args(["-c", &script]);
-            c
-        };
-        cmd.stderr(std::process::Stdio::null()).status().unwrap().success()
+    let connect = format!("require('net').connect({port}, '127.0.0.1').on('connect', () => {{ console.log('connected'); process.exit(0) }}).on('error', e => {{ console.log(e.code); process.exit(3) }})");
+    assert_eq!(node_e(&node, &dir, false, &connect), (Some(0), "connected".into()), "the control: without the profile the connect works");
+    let (code, said) = node_e(&node, &dir, true, &connect);
+    assert_eq!(code, Some(3), "with the profile it's refused ({said})");
+    for (prog, args) in [("/usr/bin/osascript", "['-e', 'return 1']"), ("/usr/bin/open", "['-h']")] {
+        let run = format!("const r = require('child_process').spawnSync('{prog}', {args}); console.log(r.error ? r.error.code : 'ran'); process.exit(r.error ? 3 : 0)");
+        assert_eq!(node_e(&node, &dir, false, &run), (Some(0), "ran".into()), "the control: {prog} runs without the profile");
+        let (code, said) = node_e(&node, &dir, true, &run);
+        assert_eq!(code, Some(3), "{prog} isn't run under the profile ({said})");
+    }
+    let file = dir.join("written");
+    let write = format!("try {{ require('fs').writeFileSync({:?}, 'x'); console.log('wrote') }} catch (e) {{ console.log(e.code); process.exit(3) }}", file.display().to_string());
+    assert_eq!(node_e(&node, &dir, false, &write), (Some(0), "wrote".into()), "the control: the write works without the profile");
+    std::fs::remove_file(&file).unwrap();
+    let (code, said) = node_e(&node, &dir, true, &write);
+    assert_eq!(code, Some(3), "the write is refused under the profile, even inside the bundle ({said})");
+    assert!(!file.exists());
+    // (and the profile still runs Node's own code)
+    assert_eq!(node_e(&node, &dir, true, "console.log(1 + 1)"), (Some(0), "2".into()));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The profile only takes paths it can name: real, absolute, without quotes, backslashes or control characters.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_cdp_profile_names_only_real_plain_paths() {
+    let dir = std::env::temp_dir().join(format!("sb-profile-paths-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ok = cdp_profile(Path::new("/bin/sh"), &dir).unwrap();
+    let real = std::fs::canonicalize(&dir).unwrap();
+    assert!(ok.contains(&format!("(subpath \"{}\")", real.display())) && ok.starts_with("(version 1)\n(deny default)\n"));
+    assert_eq!(cdp_profile(Path::new("/no/such/node"), &dir), Err(StartError::Failed("a sandbox path that doesn't exist")));
+    for name in ["q\"uote", "back\\slash", "new\nline"] {
+        let bad = dir.join(name);
+        std::fs::create_dir_all(&bad).unwrap();
+        assert_eq!(cdp_profile(Path::new("/bin/sh"), &bad), Err(StartError::Failed("a sandbox path the profile can't name")), "{name:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The real cdp sidecar (SAGEBRUSH_TEST_AGENT_DIR) works under cdp_profile, launched as the app will launch it: a bad
+/// frame on its stdin gets its typed answer on stdout, and it ends with status 0.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_cdp_sidecar_answers_a_bad_frame_under_its_profile() {
+    use std::io::Write;
+    let Ok(agent) = std::env::var("SAGEBRUSH_TEST_AGENT_DIR") else {
+        eprintln!("NO AGENT CHECKOUT: SAGEBRUSH_TEST_AGENT_DIR unset; the cdp sidecar's bad-frame row didn't run");
+        return;
     };
-    assert!(try_connect(false), "the control: without the profile the connect works");
-    assert!(!try_connect(true), "with the profile it's refused");
-    // (and the profile still runs a program that doesn't touch the network)
-    assert!(std::process::Command::new("/usr/bin/sandbox-exec").args(["-p", CDP_PROFILE, "/usr/bin/true"]).status().unwrap().success());
+    let Some(node) = test_node("the cdp sidecar's bad-frame row") else { return };
+    let agent = std::fs::canonicalize(&agent).unwrap();
+    let main = agent.join("lib/fleet/browser/sidecar-cdp-main.mjs");
+    let (chrome_ends, sidecar_ends) = debugging_pipes().unwrap();
+    let mut stand_in = std::process::Command::new("/bin/sleep");
+    stand_in.arg("600");
+    with_fds(&mut stand_in, chrome_ends);
+    let mut chrome = stand_in.spawn().unwrap();
+    drop(stand_in);
+    let mut cmd = std::process::Command::new("/usr/bin/sandbox-exec");
+    cmd.args(["-p", &cdp_profile(&node, &agent).unwrap()]).arg(&node).arg(&main);
+    cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    with_fds(&mut cmd, sidecar_ends);
+    let mut sidecar = cmd.spawn().unwrap();
+    drop(cmd);
+    let mut stdin = sidecar.stdin.take().unwrap();
+    stdin.write_all(b"XXXXgarbage").unwrap();
+    drop(stdin);
+    let out = sidecar.wait_with_output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("rust.cdp_state") && said.contains("a bad frame from the app"), "{said:?}");
+    assert!(out.status.success(), "with status 0");
+    chrome.kill().ok();
+    chrome.wait().ok();
 }
 
 /// Wait up to `ms` for `cond`.
@@ -325,7 +475,7 @@ fn after_an_abrupt_app_death_the_net_sidecar_exits_on_stdin_s_eof() {
 }
 
 /// The crash row for the cdp sidecar, launched as the app will launch it: the real sidecar-cdp-main.mjs (from the
-/// SAGEBRUSH_TEST_AGENT_DIR checkout) under CDP_PROFILE through sandbox-exec, with Chrome's pipe ends on its fds 3 and 4
+/// SAGEBRUSH_TEST_AGENT_DIR checkout) under cdp_profile through sandbox-exec, with Chrome's pipe ends on its fds 3 and 4
 /// (their other ends held by a stand-in Chrome) and its stdin held by a stand-in app.  The app is killed abruptly;
 /// the sidecar must see stdin's EOF and exit, with status 0, within the bound.
 #[cfg(target_os = "macos")]
@@ -335,8 +485,9 @@ fn after_an_abrupt_app_death_the_cdp_sidecar_exits_on_stdin_s_eof() {
         eprintln!("NO AGENT CHECKOUT: SAGEBRUSH_TEST_AGENT_DIR unset; the cdp sidecar crash row didn't run");
         return;
     };
-    let node = std::env::var("SAGEBRUSH_TEST_NODE").unwrap_or_else(|_| "/opt/homebrew/bin/node".into());
-    let main = Path::new(&agent).join("lib/fleet/browser/sidecar-cdp-main.mjs");
+    let Some(node) = test_node("the cdp sidecar crash row") else { return };
+    let agent = std::fs::canonicalize(&agent).unwrap();
+    let main = agent.join("lib/fleet/browser/sidecar-cdp-main.mjs");
     assert!(main.exists(), "{}", main.display());
     let (chrome_ends, sidecar_ends) = debugging_pipes().unwrap();
     // (a stand-in Chrome holds the other ends of the pipe, as Chrome would, and outlives the app)
@@ -348,7 +499,7 @@ fn after_an_abrupt_app_death_the_cdp_sidecar_exits_on_stdin_s_eof() {
     // (the sidecar: the profile, its fds 3 and 4, stdin from the stand-in app, stdout nowhere)
     let (stdin_r, stdin_w) = std::io::pipe().unwrap();
     let mut cmd = std::process::Command::new("/usr/bin/sandbox-exec");
-    cmd.args(["-p", CDP_PROFILE]).arg(&node).arg(&main).stdin(stdin_r).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    cmd.args(["-p", &cdp_profile(&node, &agent).unwrap()]).arg(&node).arg(&main).stdin(stdin_r).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     with_fds(&mut cmd, sidecar_ends);
     let mut sidecar = cmd.spawn().unwrap();
     drop(cmd);

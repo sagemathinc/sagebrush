@@ -48,6 +48,46 @@
    "kinds": []
   },
   {
+   "name": "net.start: no to",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAnAAAAJh7ImJyb3dzZXJfZ2VuIjozLCJob3N0X3N0YXRpY19wdWIiOiJ4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4Iiwia2luZCI6Im5ldC5zdGFydCIsInJlbGF5X3VybCI6IndzczovL3JlbGF5LmV4YW1wbGUvcyIsInNlc3Npb24iOiJzLTEifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.start: to null",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAApgAAAKJ7ImJyb3dzZXJfZ2VuIjozLCJob3N0X3N0YXRpY19wdWIiOiJ4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4Iiwia2luZCI6Im5ldC5zdGFydCIsInJlbGF5X3VybCI6IndzczovL3JlbGF5LmV4YW1wbGUvcyIsInNlc3Npb24iOiJzLTEiLCJ0byI6bnVsbH0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.start: to rust",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAqAAAAKR7ImJyb3dzZXJfZ2VuIjozLCJob3N0X3N0YXRpY19wdWIiOiJ4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4Iiwia2luZCI6Im5ldC5zdGFydCIsInJlbGF5X3VybCI6IndzczovL3JlbGF5LmV4YW1wbGUvcyIsInNlc3Npb24iOiJzLTEiLCJ0byI6InJ1c3QifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.start: to cdp",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAApwAAAKN7ImJyb3dzZXJfZ2VuIjozLCJob3N0X3N0YXRpY19wdWIiOiJ4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4Iiwia2luZCI6Im5ldC5zdGFydCIsInJlbGF5X3VybCI6IndzczovL3JlbGF5LmV4YW1wbGUvcyIsInNlc3Npb24iOiJzLTEiLCJ0byI6ImNkcCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.start: to nobody",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAqgAAAKZ7ImJyb3dzZXJfZ2VuIjozLCJob3N0X3N0YXRpY19wdWIiOiJ4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4Iiwia2luZCI6Im5ldC5zdGFydCIsInJlbGF5X3VybCI6IndzczovL3JlbGF5LmV4YW1wbGUvcyIsInNlc3Npb24iOiJzLTEiLCJ0byI6Im5vYm9keSJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
    "name": "net.start: an extra field",
    "to": "net",
    "from": null,
@@ -132,6 +172,46 @@
    "kinds": []
   },
   {
+   "name": "net.record: no to",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAGQAAABV7ImtpbmQiOiJuZXQucmVjb3JkIn0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.record: to null",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAIwAAAB97ImtpbmQiOiJuZXQucmVjb3JkIiwidG8iOm51bGx9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.record: to rust",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAJQAAACF7ImtpbmQiOiJuZXQucmVjb3JkIiwidG8iOiJydXN0In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.record: to cdp",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAJAAAACB7ImtpbmQiOiJuZXQucmVjb3JkIiwidG8iOiJjZHAifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.record: to nobody",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAJwAAACN7ImtpbmQiOiJuZXQucmVjb3JkIiwidG8iOiJub2JvZHkifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
    "name": "net.record: an extra field",
    "to": "net",
    "from": null,
@@ -182,6 +262,46 @@
    "to": "rust",
    "from": null,
    "bytes_b64": "AAAANAAAADB7ImV4Y2VwdGlvbnMiOltdLCJraW5kIjoibmV0LnBvbGljeSIsInRvIjoibmV0In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.policy: no to",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAKQAAACV7ImV4Y2VwdGlvbnMiOltdLCJraW5kIjoibmV0LnBvbGljeSJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.policy: to null",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAMwAAAC97ImV4Y2VwdGlvbnMiOltdLCJraW5kIjoibmV0LnBvbGljeSIsInRvIjpudWxsfQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.policy: to rust",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAANQAAADF7ImV4Y2VwdGlvbnMiOltdLCJraW5kIjoibmV0LnBvbGljeSIsInRvIjoicnVzdCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.policy: to cdp",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAANAAAADB7ImV4Y2VwdGlvbnMiOltdLCJraW5kIjoibmV0LnBvbGljeSIsInRvIjoiY2RwIn0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.policy: to nobody",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAANwAAADN7ImV4Y2VwdGlvbnMiOltdLCJraW5kIjoibmV0LnBvbGljeSIsInRvIjoibm9ib2R5In0=",
    "expect": "route",
    "kinds": []
   },
@@ -246,6 +366,46 @@
    "kinds": []
   },
   {
+   "name": "net.takeover: no to",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAOwAAADd7ImtpbmQiOiJuZXQudGFrZW92ZXIiLCJyZWFzb24iOiJ0aGUgcGVyc29uIHRvb2sgb3ZlciJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.takeover: to null",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAARQAAAEF7ImtpbmQiOiJuZXQudGFrZW92ZXIiLCJyZWFzb24iOiJ0aGUgcGVyc29uIHRvb2sgb3ZlciIsInRvIjpudWxsfQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.takeover: to rust",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAARwAAAEN7ImtpbmQiOiJuZXQudGFrZW92ZXIiLCJyZWFzb24iOiJ0aGUgcGVyc29uIHRvb2sgb3ZlciIsInRvIjoicnVzdCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.takeover: to cdp",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAARgAAAEJ7ImtpbmQiOiJuZXQudGFrZW92ZXIiLCJyZWFzb24iOiJ0aGUgcGVyc29uIHRvb2sgb3ZlciIsInRvIjoiY2RwIn0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.takeover: to nobody",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAASQAAAEV7ImtpbmQiOiJuZXQudGFrZW92ZXIiLCJyZWFzb24iOiJ0aGUgcGVyc29uIHRvb2sgb3ZlciIsInRvIjoibm9ib2R5In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
    "name": "net.takeover: an extra field",
    "to": "net",
    "from": null,
@@ -294,6 +454,46 @@
    "to": "rust",
    "from": null,
    "bytes_b64": "AAAAJAAAACB7ImtpbmQiOiJuZXQucmVzdW1lIiwidG8iOiJuZXQifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.resume: no to",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAGQAAABV7ImtpbmQiOiJuZXQucmVzdW1lIn0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.resume: to null",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAIwAAAB97ImtpbmQiOiJuZXQucmVzdW1lIiwidG8iOm51bGx9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.resume: to rust",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAJQAAACF7ImtpbmQiOiJuZXQucmVzdW1lIiwidG8iOiJydXN0In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.resume: to cdp",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAJAAAACB7ImtpbmQiOiJuZXQucmVzdW1lIiwidG8iOiJjZHAifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.resume: to nobody",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAJwAAACN7ImtpbmQiOiJuZXQucmVzdW1lIiwidG8iOiJub2JvZHkifQ==",
    "expect": "route",
    "kinds": []
   },
@@ -350,6 +550,46 @@
    "kinds": []
   },
   {
+   "name": "net.retire: no to",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAKQAAACV7ImtpbmQiOiJuZXQucmV0aXJlIiwicmVhc29uIjoiZG9uZSJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.retire: to null",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAMwAAAC97ImtpbmQiOiJuZXQucmV0aXJlIiwicmVhc29uIjoiZG9uZSIsInRvIjpudWxsfQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.retire: to rust",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAANQAAADF7ImtpbmQiOiJuZXQucmV0aXJlIiwicmVhc29uIjoiZG9uZSIsInRvIjoicnVzdCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.retire: to cdp",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAANAAAADB7ImtpbmQiOiJuZXQucmV0aXJlIiwicmVhc29uIjoiZG9uZSIsInRvIjoiY2RwIn0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.retire: to nobody",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAANwAAADN7ImtpbmQiOiJuZXQucmV0aXJlIiwicmVhc29uIjoiZG9uZSIsInRvIjoibm9ib2R5In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
    "name": "net.retire: an extra field",
    "to": "net",
    "from": null,
@@ -398,6 +638,46 @@
    "to": "cdp",
    "from": null,
    "bytes_b64": "AAABJgAAASJ7ImFwcF9zZXNzaW9uX3B1YiI6Imtra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2siLCJraW5kIjoicnVzdC5uZXRfaGVsbG8iLCJwcm94eV9wYXNzd29yZCI6InBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwIiwicHJveHlfcG9ydCI6NTAxMjMsInByb3h5X3VzZXJuYW1lIjoidTEiLCJ0byI6InJ1c3QifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.net_hello: no to",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAABGgAAARZ7ImFwcF9zZXNzaW9uX3B1YiI6Imtra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2siLCJraW5kIjoicnVzdC5uZXRfaGVsbG8iLCJwcm94eV9wYXNzd29yZCI6InBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwIiwicHJveHlfcG9ydCI6NTAxMjMsInByb3h5X3VzZXJuYW1lIjoidTEifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.net_hello: to null",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAABJAAAASB7ImFwcF9zZXNzaW9uX3B1YiI6Imtra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2siLCJraW5kIjoicnVzdC5uZXRfaGVsbG8iLCJwcm94eV9wYXNzd29yZCI6InBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwIiwicHJveHlfcG9ydCI6NTAxMjMsInByb3h5X3VzZXJuYW1lIjoidTEiLCJ0byI6bnVsbH0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.net_hello: to cdp",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAABJQAAASF7ImFwcF9zZXNzaW9uX3B1YiI6Imtra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2siLCJraW5kIjoicnVzdC5uZXRfaGVsbG8iLCJwcm94eV9wYXNzd29yZCI6InBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwIiwicHJveHlfcG9ydCI6NTAxMjMsInByb3h5X3VzZXJuYW1lIjoidTEiLCJ0byI6ImNkcCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.net_hello: to net",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAABJQAAASF7ImFwcF9zZXNzaW9uX3B1YiI6Imtra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2siLCJraW5kIjoicnVzdC5uZXRfaGVsbG8iLCJwcm94eV9wYXNzd29yZCI6InBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwIiwicHJveHlfcG9ydCI6NTAxMjMsInByb3h5X3VzZXJuYW1lIjoidTEiLCJ0byI6Im5ldCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.net_hello: to nobody",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAABKAAAASR7ImFwcF9zZXNzaW9uX3B1YiI6Imtra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2siLCJraW5kIjoicnVzdC5uZXRfaGVsbG8iLCJwcm94eV9wYXNzd29yZCI6InBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwIiwicHJveHlfcG9ydCI6NTAxMjMsInByb3h5X3VzZXJuYW1lIjoidTEiLCJ0byI6Im5vYm9keSJ9",
    "expect": "route",
    "kinds": []
   },
@@ -486,6 +766,46 @@
    "kinds": []
   },
   {
+   "name": "rust.net_state: no to",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAALAAAACh7ImtpbmQiOiJydXN0Lm5ldF9zdGF0ZSIsInN0YXRlIjoib3BlbiJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.net_state: to null",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAANgAAADJ7ImtpbmQiOiJydXN0Lm5ldF9zdGF0ZSIsInN0YXRlIjoib3BlbiIsInRvIjpudWxsfQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.net_state: to cdp",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAANwAAADN7ImtpbmQiOiJydXN0Lm5ldF9zdGF0ZSIsInN0YXRlIjoib3BlbiIsInRvIjoiY2RwIn0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.net_state: to net",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAANwAAADN7ImtpbmQiOiJydXN0Lm5ldF9zdGF0ZSIsInN0YXRlIjoib3BlbiIsInRvIjoibmV0In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.net_state: to nobody",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAAOgAAADZ7ImtpbmQiOiJydXN0Lm5ldF9zdGF0ZSIsInN0YXRlIjoib3BlbiIsInRvIjoibm9ib2R5In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
    "name": "rust.net_state: an extra field",
    "to": "rust",
    "from": null,
@@ -546,6 +866,46 @@
    "kinds": []
   },
   {
+   "name": "cdp.start: no to",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAKgAAACZ7ImNocm9tZV9waWQiOjQyNDIsImtpbmQiOiJjZHAuc3RhcnQifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.start: to null",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAANAAAADB7ImNocm9tZV9waWQiOjQyNDIsImtpbmQiOiJjZHAuc3RhcnQiLCJ0byI6bnVsbH0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.start: to rust",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAANgAAADJ7ImNocm9tZV9waWQiOjQyNDIsImtpbmQiOiJjZHAuc3RhcnQiLCJ0byI6InJ1c3QifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.start: to net",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAANQAAADF7ImNocm9tZV9waWQiOjQyNDIsImtpbmQiOiJjZHAuc3RhcnQiLCJ0byI6Im5ldCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.start: to nobody",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAOAAAADR7ImNocm9tZV9waWQiOjQyNDIsImtpbmQiOiJjZHAuc3RhcnQiLCJ0byI6Im5vYm9keSJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
    "name": "cdp.start: an extra field",
    "to": "cdp",
    "from": null,
@@ -602,6 +962,46 @@
    "to": "rust",
    "from": null,
    "bytes_b64": "AAAAWwAAAFd7ImtpbmQiOiJjZHAucHJveHlfYXV0aCIsInBhc3N3b3JkIjoicHciLCJwcm94eV9wb3J0Ijo1MDEyMywidG8iOiJjZHAiLCJ1c2VybmFtZSI6InUxIn0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.proxy_auth: no to",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAUAAAAEx7ImtpbmQiOiJjZHAucHJveHlfYXV0aCIsInBhc3N3b3JkIjoicHciLCJwcm94eV9wb3J0Ijo1MDEyMywidXNlcm5hbWUiOiJ1MSJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.proxy_auth: to null",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAWgAAAFZ7ImtpbmQiOiJjZHAucHJveHlfYXV0aCIsInBhc3N3b3JkIjoicHciLCJwcm94eV9wb3J0Ijo1MDEyMywidG8iOm51bGwsInVzZXJuYW1lIjoidTEifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.proxy_auth: to rust",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAXAAAAFh7ImtpbmQiOiJjZHAucHJveHlfYXV0aCIsInBhc3N3b3JkIjoicHciLCJwcm94eV9wb3J0Ijo1MDEyMywidG8iOiJydXN0IiwidXNlcm5hbWUiOiJ1MSJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.proxy_auth: to net",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAWwAAAFd7ImtpbmQiOiJjZHAucHJveHlfYXV0aCIsInBhc3N3b3JkIjoicHciLCJwcm94eV9wb3J0Ijo1MDEyMywidG8iOiJuZXQiLCJ1c2VybmFtZSI6InUxIn0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.proxy_auth: to nobody",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAXgAAAFp7ImtpbmQiOiJjZHAucHJveHlfYXV0aCIsInBhc3N3b3JkIjoicHciLCJwcm94eV9wb3J0Ijo1MDEyMywidG8iOiJub2JvZHkiLCJ1c2VybmFtZSI6InUxIn0=",
    "expect": "route",
    "kinds": []
   },
@@ -682,6 +1082,46 @@
    "kinds": []
   },
   {
+   "name": "cdp.takeover: no to",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAGwAAABd7ImtpbmQiOiJjZHAudGFrZW92ZXIifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.takeover: to null",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAJQAAACF7ImtpbmQiOiJjZHAudGFrZW92ZXIiLCJ0byI6bnVsbH0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.takeover: to rust",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAJwAAACN7ImtpbmQiOiJjZHAudGFrZW92ZXIiLCJ0byI6InJ1c3QifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.takeover: to net",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAJgAAACJ7ImtpbmQiOiJjZHAudGFrZW92ZXIiLCJ0byI6Im5ldCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.takeover: to nobody",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAKQAAACV7ImtpbmQiOiJjZHAudGFrZW92ZXIiLCJ0byI6Im5vYm9keSJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
    "name": "cdp.takeover: an extra field",
    "to": "cdp",
    "from": null,
@@ -730,6 +1170,46 @@
    "to": "rust",
    "from": null,
    "bytes_b64": "AAAAJAAAACB7ImtpbmQiOiJjZHAucmVzdW1lIiwidG8iOiJjZHAifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.resume: no to",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAGQAAABV7ImtpbmQiOiJjZHAucmVzdW1lIn0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.resume: to null",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAIwAAAB97ImtpbmQiOiJjZHAucmVzdW1lIiwidG8iOm51bGx9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.resume: to rust",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAJQAAACF7ImtpbmQiOiJjZHAucmVzdW1lIiwidG8iOiJydXN0In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.resume: to net",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAJAAAACB7ImtpbmQiOiJjZHAucmVzdW1lIiwidG8iOiJuZXQifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.resume: to nobody",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAJwAAACN7ImtpbmQiOiJjZHAucmVzdW1lIiwidG8iOiJub2JvZHkifQ==",
    "expect": "route",
    "kinds": []
   },
@@ -786,6 +1266,46 @@
    "kinds": []
   },
   {
+   "name": "cdp.retire: no to",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAMQAAAC17ImtpbmQiOiJjZHAucmV0aXJlIiwicmVhc29uIjoiYnVkZ2V0IHNwZW50In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.retire: to null",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAOwAAADd7ImtpbmQiOiJjZHAucmV0aXJlIiwicmVhc29uIjoiYnVkZ2V0IHNwZW50IiwidG8iOm51bGx9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.retire: to rust",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAPQAAADl7ImtpbmQiOiJjZHAucmV0aXJlIiwicmVhc29uIjoiYnVkZ2V0IHNwZW50IiwidG8iOiJydXN0In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.retire: to net",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAPAAAADh7ImtpbmQiOiJjZHAucmV0aXJlIiwicmVhc29uIjoiYnVkZ2V0IHNwZW50IiwidG8iOiJuZXQifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.retire: to nobody",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAPwAAADt7ImtpbmQiOiJjZHAucmV0aXJlIiwicmVhc29uIjoiYnVkZ2V0IHNwZW50IiwidG8iOiJub2JvZHkifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
    "name": "cdp.retire: an extra field",
    "to": "cdp",
    "from": null,
@@ -834,6 +1354,46 @@
    "to": "cdp",
    "from": null,
    "bytes_b64": "AAAATwAAAEt7ImtpbmQiOiJydXN0LmNkcF9zdGF0ZSIsInJlYXNvbiI6InBpcGUgZW5kZWQiLCJzdGF0ZSI6ImVuZGVkIiwidG8iOiJydXN0In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.cdp_state: no to",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAAQwAAAD97ImtpbmQiOiJydXN0LmNkcF9zdGF0ZSIsInJlYXNvbiI6InBpcGUgZW5kZWQiLCJzdGF0ZSI6ImVuZGVkIn0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.cdp_state: to null",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAATQAAAEl7ImtpbmQiOiJydXN0LmNkcF9zdGF0ZSIsInJlYXNvbiI6InBpcGUgZW5kZWQiLCJzdGF0ZSI6ImVuZGVkIiwidG8iOm51bGx9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.cdp_state: to cdp",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAATgAAAEp7ImtpbmQiOiJydXN0LmNkcF9zdGF0ZSIsInJlYXNvbiI6InBpcGUgZW5kZWQiLCJzdGF0ZSI6ImVuZGVkIiwidG8iOiJjZHAifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.cdp_state: to net",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAATgAAAEp7ImtpbmQiOiJydXN0LmNkcF9zdGF0ZSIsInJlYXNvbiI6InBpcGUgZW5kZWQiLCJzdGF0ZSI6ImVuZGVkIiwidG8iOiJuZXQifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.cdp_state: to nobody",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAAUQAAAE17ImtpbmQiOiJydXN0LmNkcF9zdGF0ZSIsInJlYXNvbiI6InBpcGUgZW5kZWQiLCJzdGF0ZSI6ImVuZGVkIiwidG8iOiJub2JvZHkifQ==",
    "expect": "route",
    "kinds": []
   },
@@ -898,6 +1458,46 @@
    "kinds": []
   },
   {
+   "name": "rust.takeover_done: no to",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAAIQAAAB17ImtpbmQiOiJydXN0LnRha2VvdmVyX2RvbmUifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.takeover_done: to null",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAAKwAAACd7ImtpbmQiOiJydXN0LnRha2VvdmVyX2RvbmUiLCJ0byI6bnVsbH0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.takeover_done: to cdp",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAALAAAACh7ImtpbmQiOiJydXN0LnRha2VvdmVyX2RvbmUiLCJ0byI6ImNkcCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.takeover_done: to net",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAALAAAACh7ImtpbmQiOiJydXN0LnRha2VvdmVyX2RvbmUiLCJ0byI6Im5ldCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.takeover_done: to nobody",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAALwAAACt7ImtpbmQiOiJydXN0LnRha2VvdmVyX2RvbmUiLCJ0byI6Im5vYm9keSJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
    "name": "rust.takeover_done: an extra field",
    "to": "rust",
    "from": null,
@@ -950,6 +1550,46 @@
    "kinds": []
   },
   {
+   "name": "rust.takeover_failed: no to",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAAPgAAADp7ImtpbmQiOiJydXN0LnRha2VvdmVyX2ZhaWxlZCIsInJlYXNvbiI6ImRyYWluIHRpbWVkIG91dCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.takeover_failed: to null",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAASAAAAER7ImtpbmQiOiJydXN0LnRha2VvdmVyX2ZhaWxlZCIsInJlYXNvbiI6ImRyYWluIHRpbWVkIG91dCIsInRvIjpudWxsfQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.takeover_failed: to cdp",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAASQAAAEV7ImtpbmQiOiJydXN0LnRha2VvdmVyX2ZhaWxlZCIsInJlYXNvbiI6ImRyYWluIHRpbWVkIG91dCIsInRvIjoiY2RwIn0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.takeover_failed: to net",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAASQAAAEV7ImtpbmQiOiJydXN0LnRha2VvdmVyX2ZhaWxlZCIsInJlYXNvbiI6ImRyYWluIHRpbWVkIG91dCIsInRvIjoibmV0In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "rust.takeover_failed: to nobody",
+   "to": "rust",
+   "from": null,
+   "bytes_b64": "AAAATAAAAEh7ImtpbmQiOiJydXN0LnRha2VvdmVyX2ZhaWxlZCIsInJlYXNvbiI6ImRyYWluIHRpbWVkIG91dCIsInRvIjoibm9ib2R5In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
    "name": "rust.takeover_failed: an extra field",
    "to": "rust",
    "from": null,
@@ -998,6 +1638,46 @@
    "to": "rust",
    "from": null,
    "bytes_b64": "AAAALQAAACl7ImtpbmQiOiJjZHAuY29tbWFuZCIsInNlcSI6MCwidG8iOiJjZHAifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.command: no to",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAIgAAAB57ImtpbmQiOiJjZHAuY29tbWFuZCIsInNlcSI6MH0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.command: to null",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAALAAAACh7ImtpbmQiOiJjZHAuY29tbWFuZCIsInNlcSI6MCwidG8iOm51bGx9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.command: to rust",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAALgAAACp7ImtpbmQiOiJjZHAuY29tbWFuZCIsInNlcSI6MCwidG8iOiJydXN0In0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.command: to net",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAALQAAACl7ImtpbmQiOiJjZHAuY29tbWFuZCIsInNlcSI6MCwidG8iOiJuZXQifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "cdp.command: to nobody",
+   "to": "cdp",
+   "from": null,
+   "bytes_b64": "AAAAMAAAACx7ImtpbmQiOiJjZHAuY29tbWFuZCIsInNlcSI6MCwidG8iOiJub2JvZHkifQ==",
    "expect": "route",
    "kinds": []
   },
@@ -1064,6 +1744,46 @@
    "kinds": []
   },
   {
+   "name": "net.result: no to",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAMAAAACx7ImtpbmQiOiJuZXQucmVzdWx0Iiwic2VxIjo5MDA3MTk5MjU0NzQwOTkxfQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.result: to null",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAOgAAADZ7ImtpbmQiOiJuZXQucmVzdWx0Iiwic2VxIjo5MDA3MTk5MjU0NzQwOTkxLCJ0byI6bnVsbH0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.result: to rust",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAPAAAADh7ImtpbmQiOiJuZXQucmVzdWx0Iiwic2VxIjo5MDA3MTk5MjU0NzQwOTkxLCJ0byI6InJ1c3QifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.result: to cdp",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAOwAAADd7ImtpbmQiOiJuZXQucmVzdWx0Iiwic2VxIjo5MDA3MTk5MjU0NzQwOTkxLCJ0byI6ImNkcCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.result: to nobody",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAPgAAADp7ImtpbmQiOiJuZXQucmVzdWx0Iiwic2VxIjo5MDA3MTk5MjU0NzQwOTkxLCJ0byI6Im5vYm9keSJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
    "name": "net.result: an extra field",
    "to": "net",
    "from": null,
@@ -1126,6 +1846,46 @@
    "kinds": []
   },
   {
+   "name": "net.event: no to",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAGAAAABR7ImtpbmQiOiJuZXQuZXZlbnQifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.event: to null",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAIgAAAB57ImtpbmQiOiJuZXQuZXZlbnQiLCJ0byI6bnVsbH0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.event: to rust",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAJAAAACB7ImtpbmQiOiJuZXQuZXZlbnQiLCJ0byI6InJ1c3QifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.event: to cdp",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAIwAAAB97ImtpbmQiOiJuZXQuZXZlbnQiLCJ0byI6ImNkcCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.event: to nobody",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAJgAAACJ7ImtpbmQiOiJuZXQuZXZlbnQiLCJ0byI6Im5vYm9keSJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
    "name": "net.event: an extra field",
    "to": "net",
    "from": null,
@@ -1176,6 +1936,46 @@
    "to": "rust",
    "from": null,
    "bytes_b64": "AAAAQQAAAD17ImtpbmQiOiJuZXQucmVmdXNlZCIsInJlYXNvbiI6InRha2VvdmVyIiwic2VxIjo3LCJ0byI6Im5ldCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.refused: no to",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAANgAAADJ7ImtpbmQiOiJuZXQucmVmdXNlZCIsInJlYXNvbiI6InRha2VvdmVyIiwic2VxIjo3fQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.refused: to null",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAQAAAADx7ImtpbmQiOiJuZXQucmVmdXNlZCIsInJlYXNvbiI6InRha2VvdmVyIiwic2VxIjo3LCJ0byI6bnVsbH0=",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.refused: to rust",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAQgAAAD57ImtpbmQiOiJuZXQucmVmdXNlZCIsInJlYXNvbiI6InRha2VvdmVyIiwic2VxIjo3LCJ0byI6InJ1c3QifQ==",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.refused: to cdp",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAAQQAAAD17ImtpbmQiOiJuZXQucmVmdXNlZCIsInJlYXNvbiI6InRha2VvdmVyIiwic2VxIjo3LCJ0byI6ImNkcCJ9",
+   "expect": "route",
+   "kinds": []
+  },
+  {
+   "name": "net.refused: to nobody",
+   "to": "net",
+   "from": null,
+   "bytes_b64": "AAAARAAAAEB7ImtpbmQiOiJuZXQucmVmdXNlZCIsInJlYXNvbiI6InRha2VvdmVyIiwic2VxIjo3LCJ0byI6Im5vYm9keSJ9",
    "expect": "route",
    "kinds": []
   },

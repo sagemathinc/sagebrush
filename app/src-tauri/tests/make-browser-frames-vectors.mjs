@@ -65,6 +65,10 @@ for (const [kind, k] of Object.entries(KINDS)) {
   add(`${kind}: sender unnamed`, bytes, to(kind));
   for (const other of ["rust", "cdp", "net"]) if (other !== k.from && other !== to(kind)) add(`${kind}: from ${other}`, bytes, to(kind), other);
   add(`${kind}: to the wrong party`, raw(head(kind)), to(kind) === "rust" ? "cdp" : "rust");
+  // (the head's own "to": missing, null, or naming another party than its kind's receiver, decoded by that receiver)
+  { const h = head(kind); delete h.to; add(`${kind}: no to`, raw(h), to(kind)); }
+  add(`${kind}: to null`, raw(head(kind, { to: null })), to(kind));
+  for (const other of ["rust", "cdp", "net", "nobody"]) if (other !== to(kind)) add(`${kind}: to ${other}`, raw(head(kind, { to: other })), to(kind));
   add(`${kind}: an extra field`, raw(head(kind, { extra: 1 })), to(kind));
   for (const f of Object.keys(k.fields)) { const h = head(kind); delete h[f]; add(`${kind}: without ${f}`, raw(h), to(kind)); }
   add(`${kind}: a body`, raw(head(kind), Buffer.from("x")), to(kind));

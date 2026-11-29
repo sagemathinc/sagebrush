@@ -41,7 +41,7 @@ fn the_vectors_are_the_pinned_codec_s() {
 fn every_vector_decodes_as_the_sidecars_codec_decodes_it() {
     let v: Value = serde_json::from_str(VECTORS).unwrap();
     let cases = v["cases"].as_array().unwrap();
-    assert!(cases.len() >= 200, "{}", cases.len());
+    assert!(cases.len() >= 300, "{}", cases.len());
     let mut disagree = Vec::new();
     for c in cases {
         let to = Party::from_name(c["to"].as_str().unwrap()).unwrap();

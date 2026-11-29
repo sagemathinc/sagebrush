@@ -234,26 +234,32 @@ impl Decoder {
         }
         self.buf.extend_from_slice(chunk);
         let mut frames = Vec::new();
+        // (the frames are read from a moving offset and the buffer compacted once, at the end: draining each frame from
+        //  the front would move the rest every time, quadratic in the frames of one push, SEC note N1 on #1761)
+        let mut at = 0;
         loop {
-            if self.buf.len() < 4 {
+            let rest = &self.buf[at..];
+            if rest.len() < 4 {
                 break;
             }
-            let total = u32::from_be_bytes(self.buf[..4].try_into().unwrap()) as usize;
+            let total = u32::from_be_bytes(rest[..4].try_into().unwrap()) as usize;
             if total < 4 + 2 {
                 return self.die(FrameError::Short);
             }
             if total > TOTAL_MAX {
                 return self.die(FrameError::Oversize);
             }
-            if self.buf.len() < 4 + total {
+            if rest.len() < 4 + total {
                 break;
             }
-            let bytes: Vec<u8> = self.buf.drain(..4 + total).collect();
+            let bytes = rest[..4 + total].to_vec();
+            at += 4 + total;
             match self.parse(bytes) {
                 Ok(f) => frames.push(f),
                 Err(e) => return self.die(e),
             }
         }
+        self.buf.drain(..at);
         Ok(frames)
     }
 
