@@ -124,7 +124,7 @@ function pane(a: Agent | undefined) {
     <div class="muted">Host: ${esc(h?.name ?? "")} · Pool: ${B.pool(a.poolId)?.provider} · Started ${clock(a.created)}</div></div>`;
   return `<aside class="pane">
     <div class="panehead"><span class="dot ${a.status}"></span><b>${esc(a.name)}</b><span class="st ${a.status}">${STATUS_WORD[a.status]}</span><span class="muted">${a.provider} on ${esc(h?.name ?? "")}</span><span class="spacer"></span>
-      ${a.status === "stopped" ? `<button class="small" data-act="restart:${a.id}">Restart</button><button class="small" data-act="archive:${a.id}">Archive</button>` : dead ? "" : `<button class="small" data-act="stop:${a.id}">Stop</button>`}
+      ${a.status === "stopped" ? `<button class="small" data-act="restart:${a.id}">Restart</button><button class="small" data-act="archive:${a.id}">Archive</button>` : dead || state.tab === "chat" ? "" : `<button class="small" data-act="stop:${a.id}">Stop</button>`}
       ${state.view === "fleet" ? `<button class="small" id="close-pane" title="Close">✕</button>` : ""}</div>
     ${banner}<div class="tabs">${tabs}</div>${body}</aside>`;
 }
