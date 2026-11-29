@@ -225,6 +225,10 @@ cases = {
   "complex(50)": 50 * 128 + 50 * 64 * 2,
   "is.na(z)": 50 * 8,
   "w[x]": 50 * 64 + 50 * 32 + 50 * 136,
+  # (review) cut: the codes, the numbers as doubles, the k + 1 breaks and the k labels, all before any
+  # of them is built (a number of breaks, and breaks given)
+  "cut(z, 4)": 50 * 32 + 50 * 64 + 5 * 64 + 4 * 136,
+  "cut(z, c(0, 10, 20, 60))": 50 * 32 + 50 * 64 + 4 * 64 + 3 * 136,
   # a list's print: the largest leaf's layout (as print(x) of it) and its longest tag, built then written with its
   # newline; the tag $ and the quoted t t ... t is 1,006 characters, [[k]] 5; three equal leaves are one leaf's peak, not three
   "print(lt)": 136 + 24 + 2 * (1 * (24 + 1) + 1 * len("[1] ")) + 2 * (1006 + 1),
