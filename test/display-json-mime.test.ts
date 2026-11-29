@@ -36,6 +36,20 @@ test("a JSON MIME type's dict or list is shown as JSON: _repr_json_, _repr_mimeb
   }
 });
 
+test("a NaN or an infinity in a JSON value: its repr, a string, as Jupyter's message packer cleans it", async () => {
+  const run = await session();
+  const cases: [string, unknown][] = [
+    ["{'x': float('nan')}", { x: "nan" }],
+    ["[float('inf'), -float('inf'), 1.5, 'NaN', 'Infinity']", ["inf", "-inf", 1.5, "NaN", "Infinity"]],
+    ["{'s': 'say NaN, -Infinity', 'n': [float('nan')]}", { s: "say NaN, -Infinity", n: ["nan"] }],
+  ];
+  for (const [py, want] of cases) {
+    const { err, shown } = await run(`class C:\n    def _repr_mimebundle_(self, **kw): return {'application/json': ${py}, 'text/plain': 'PLAIN'}\nC()`);
+    assert.equal(err, "", py);
+    assert.deepEqual(JSON.parse(shown[0]["application/json"]), want, `${py}: ${shown[0]["application/json"]}`);
+  }
+});
+
 test("a JSON value already text (IPython.display.JSON), other MIME types, and a value json can't write", async () => {
   const run = await session();
   const j = await run("from IPython.display import JSON\nJSON({'a': [1, None]})");
