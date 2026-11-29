@@ -368,6 +368,49 @@ await reset();
   ok(after === before && left === 0, "M-1: nothing changed: every row kept, no table or index left behind", { before, after, left });
 }
 
+// ---- M-2 (TESTS, #2517): each of the five rebuilds (0009-0013), in order on a database holding rows in every table:
+// a copy that drops one row aborts its file with nothing changed, and the file itself keeps every row and every column
+{
+  const mf2 = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "m2", modules: true, script: "export default { fetch() { return new Response(null); } }", compatibilityDate: "2026-10-01", d1Databases: ["DB"] }] }));
+  const d1 = await mf2.getD1Database("DB");
+  const stmtsOf = (src) => src.replace(/--[^\n]*/g, "").split(";").map((x) => x.trim()).filter(Boolean);
+  for (const m of ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql"])
+    for (const x of stmtsOf(readFileSync(join(here, "migrations", m), "utf8"))) await d1.prepare(x).run();
+  const REBUILDS = [["0009_fleet_chain_entries_signed_max.sql", "fleet_chain_entries"], ["0010_fleet_grants_signed_max.sql", "fleet_grants"],
+    ["0011_fleet_transfers_signed_max.sql", "fleet_transfers"], ["0012_fleet_host_certs_signed_max.sql", "fleet_host_certs"], ["0013_fleet_revocations_signed_max.sql", "fleet_revocations"]];
+  // (a value for each column, by its name: ids, hashes and nonces of their exact shapes, distinct per row)
+  const id = (i, c) => core.newId(), h43 = (i, c) => (c + i).padEnd(43, "A").slice(0, 43).replace(/[^A-Za-z0-9_-]/g, "A");
+  const valueOf = (c, i) => ({ fleet: id, host: id, agent: id, id, from_host: id, to_host: id, hash: h43, cert: h43, transfer: h43,
+    nonce: () => `n${i}`.padEnd(22, "B"), seq: () => i, gen: () => i + 1, from_gen: () => i + 1, applied_ms: () => 1000 + i,
+    kind: () => (i % 2 ? "agent" : "host"), bytes: () => `{"row":${i},"t":"${"é".repeat(i + 1)}"}`, receipt: () => `{"r":${i}}` })[c]?.(i, c);
+  const colsOf = async (t) => (await d1.prepare(`PRAGMA table_info(${t})`).all()).results.map((r) => r.name);
+  const snapshot = async (t, cols) => JSON.stringify((await d1.prepare(`SELECT ${cols.join(", ")} FROM ${t} ORDER BY ${cols.join(", ")}`).all()).results);
+  for (const [, t] of REBUILDS) {
+    const cols = await colsOf(t);
+    for (let i = 0; i < 3; i++) {
+      const vals = cols.map((c) => valueOf(c, i));
+      ok(vals.every((v) => v !== undefined), `M-2: a value for every column of ${t}`, cols);
+      await d1.prepare(`INSERT INTO ${t} (${cols.join(", ")}) VALUES (${cols.map((_, k) => `?${k + 1}`).join(", ")})`).bind(...vals).run();
+    }
+  }
+  const leftover = async (t) => (await d1.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN (?1, 'fleet_migration_count_check')").bind(`${t}_new`).first()).n;
+  for (const [file, t] of REBUILDS) {
+    const src = readFileSync(join(here, "migrations", file), "utf8"), cols = await colsOf(t), before = await snapshot(t, cols);
+    // (the one-row-dropping copy: the same LIMIT form as the mutant)
+    const copy = new RegExp(`(INSERT INTO ${t}_new \\([^)]*\\) SELECT [^;]* FROM ${t});`);
+    ok(copy.test(src), `M-2: ${file} copies ${t} in one statement`);
+    const broken = src.replace(copy, `$1 LIMIT (SELECT MAX(COUNT(*) - 1, 0) FROM ${t});`);
+    let failed = null;
+    try { await d1.batch(stmtsOf(broken).map((x) => d1.prepare(x))); } catch (e) { failed = String(e?.message ?? e); }
+    ok(failed !== null && /CHECK constraint failed/.test(failed), `M-2: ${file}: a copy dropping one row aborts the file`, failed);
+    ok((await snapshot(t, cols)) === before && (await leftover(t)) === 0 && JSON.stringify(await colsOf(t)) === JSON.stringify(cols), `M-2: ${file}: after the abort, nothing changed`);
+    await d1.batch(stmtsOf(src).map((x) => d1.prepare(x)));
+    const after = await snapshot(t, cols);
+    ok(after === before && JSON.parse(after).length === 3 && (await leftover(t)) === 0, `M-2: ${file}: every row and every column carried`, { before: before.slice(0, 200), after: after.slice(0, 200) });
+  }
+  await mf2.dispose();
+}
+
 await mf.dispose();
 console.log(`${count - failures}/${count} passed`);
 if (failures) process.exit(1);
