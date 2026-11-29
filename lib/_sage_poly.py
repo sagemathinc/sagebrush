@@ -707,13 +707,6 @@ def _coeffs_admit(n, what):
         raise _memguard.memory_guard(what, need, limit, "one polynomial")
 
 
-def _qbits(c):
-    """The bits of a rational (or integer) coefficient: numerator and
-    denominator."""
-    f = _F(c)
-    return f.numerator.bit_length() + f.denominator.bit_length()
-
-
 def _pseudo_divide(a, b, zero):
     """Sage's pseudo-division of coefficient lists (constant first, trimmed;
     b not empty), by the classical recurrence: while deg R >= deg b,
@@ -738,16 +731,35 @@ def _pseudo_divide(a, b, zero):
     return Q, R, e
 
 
-def _pseudo_admit(a, b, bits):
+def _lcm_bits(cs):
+    """(the largest numerator's bits, the bits of the lcm of the
+    denominators) of the rationals cs."""
+    from math import gcd
+    num, den = 0, 1
+    for c in cs:
+        f = _F(c)
+        num = max(num, f.numerator.bit_length())
+        den = den * f.denominator // gcd(den, f.denominator)
+    return num, den.bit_length()
+
+
+def _pseudo_admit(a, b, parts=lambda c: (c,), width=1, red=0):
     """Admit the pseudo-division of the coefficient lists a by b over a ring
-    whose coefficients grow (bits(c): a coefficient's size): the quotient
-    and remainder have about len(a) coefficients, each of up to the bits of
-    a's plus e = deg a - deg b + 1 times those of b's."""
+    whose coefficients grow: QQ (or ZZ), or a number field whose
+    coefficients have `width` rational coordinates (parts(c)) and whose
+    products are reduced by a monic integral h, each adding up to red bits
+    to a coordinate.  With denominators cleared (Da, Db: the lcms of a's
+    and b's), d^e a = Q b + R is prem(Da a, Db b) / (Da Db^e), so each of
+    the about len(a) coordinates of Q and R has at most
+    num_a + 2 bits(Da) + e (num_b + 2 bits(Db) + 1 + red) bits, e =
+    deg a - deg b + 1: the remainder takes on all of b's denominators, not
+    one coefficient's."""
     e = max(len(a) - len(b) + 1, 0)
-    ba = max((bits(c) for c in a), default=0)
-    bb = max((bits(c) for c in b), default=0)
+    na, da = _lcm_bits(t for c in a for t in parts(c))
+    nb, db = _lcm_bits(t for c in b for t in parts(c))
+    bits = na + 2 * da + e * (nb + 2 * db + 1 + red)
     # (in 8-byte slots, the unit of _coeffs_admit)
-    _coeffs_admit((len(a) + 1) * (1 + (ba + e * (bb + 1)) // 64 + 1),
+    _coeffs_admit((len(a) + 1) * width * (1 + bits // 64 + 1),
                   "Pseudo-division of a polynomial of degree %d by one of degree %d" % (len(a) - 1, len(b) - 1))
 
 
@@ -876,18 +888,38 @@ def _lagrange(R, points, algorithm, previous_row, zero_message, pari_message):
     or Neville's last row ('neville': [P_{n-1}, P_{n-2,n-1}, ...,
     P_{0..n-1}], continuing previous_row, that of the first points).  A
     repeated x divides by zero: ZeroDivisionError(zero_message) (pari:
-    PariError(pari_message)).  The coefficients are admitted by the memory
-    guard first (n of them; n(n+1)/2 for Neville's row)."""
+    PariError(pari_message)).  The memory guard admits the coefficients'
+    count first (the divided differences and the polynomial, 2n of them;
+    Neville's two live rows, about n(n + 1)), then, after every step, the
+    live coefficients' real size (8-byte slots per coordinate, as
+    _coeffs_admit counts them): over QQ and number fields they grow with
+    the steps, and no product bound of the x's differences is close (the
+    denominators share their factors)."""
     if algorithm not in ("divided_difference", "neville", "pari"):
         raise ValueError("algorithm can be 'divided_difference', 'neville' or 'pari'")
     B = R.base_ring()
     pts = list(points)
     n = len(pts)
     neville = algorithm == "neville"
-    _coeffs_admit(n * (n + 1) // 2 if neville else n,
-                  "Interpolating %d points%s" % (n, " by Neville's algorithm" if neville else ""))
+    what = "Interpolating %d points%s" % (n, " by Neville's algorithm" if neville else "")
+    _coeffs_admit(2 * (n * (n + 1) if neville else 2 * n), what)
     xs = [B(p[0]) for p in pts]
     ys = [B(p[1]) for p in pts]
+    if B is QQ:
+        def slots(c):
+            f = _F(c)
+            return 2 + (f.numerator.bit_length() + f.denominator.bit_length()) // 64
+    elif type(B).__name__ == "NumberField_absolute":
+        def slots(c):
+            return 2 + sum((_F(t).numerator.bit_length() + _F(t).denominator.bit_length()) // 64 + 2 for t in c._c)
+    else:
+        def slots(c):
+            return 2
+
+    def poly_slots(P):
+        # (previous_row may hold anything: Sage takes it as given)
+        cs = getattr(P, "_c", None)
+        return sum(slots(c) for c in cs) + 2 if isinstance(cs, (list, tuple)) else 2
 
     def inv(d):
         if not d:
@@ -896,12 +928,16 @@ def _lagrange(R, points, algorithm, previous_row, zero_message, pari_message):
     X = R.gen()
     if neville:
         prev = list(previous_row) if previous_row is not None else []
+        held = sum(poly_slots(P) for P in prev)
         for k in range(len(prev), n):
             row = [R(ys[k])]
             for j in range(1, k + 1):
                 xa, xb = xs[k - j], xs[k]
                 row.append(((X - xa) * row[j - 1] - (X - xb) * prev[j - 1]) * inv(xb - xa))
-            prev = row
+            # (the row made and the one it was made from, both live here)
+            size = sum(poly_slots(P) for P in row)
+            _coeffs_admit(held + size, what)
+            prev, held = row, size
         return prev
     if algorithm == "pari":
         seen = set()
@@ -914,9 +950,12 @@ def _lagrange(R, points, algorithm, previous_row, zero_message, pari_message):
     for j in range(1, n):
         for i in range(n - 1, j - 1, -1):
             F[i] = (F[i] - F[i - 1]) * inv(xs[i] - xs[i - j])
+        _coeffs_admit(sum(slots(c) for c in F), what)
+    held = sum(slots(c) for c in F)
     P = R(0)
     for i in range(n - 1, -1, -1):
         P = P * (X - xs[i]) + F[i]
+        _coeffs_admit(held + poly_slots(P), what)
     return P
 
 
@@ -1978,7 +2017,7 @@ class Polynomial:
             raise TypeError("unsupported operand parent(s) for -: '%r' and '%r'" % (self._ring, _sa().parent(other)))
         if not o._c:
             raise ZeroDivisionError("Pseudo-division by zero is not possible")
-        _pseudo_admit(self._c, o._c, _qbits)
+        _pseudo_admit(self._c, o._c)
         Q, R, e = _pseudo_divide([_F(a) for a in self._c], [_F(a) for a in o._c], _F(0))
         d = _F(o._c[-1])
         q = d ** e

@@ -863,7 +863,13 @@ class Polynomial_nf:
         if not o._c:
             raise ZeroDivisionError("Pseudo-division by zero is not possible")
         import _sage_poly
-        _sage_poly._pseudo_admit(self._c, o._c, lambda c: sum(_sage_poly._qbits(t) for t in c._c))
+        # (the arithmetic is on K's integral monic model h: a product's
+        # reduction by it adds up to (n - 1)(bits(h) + 1) bits to a
+        # coordinate, the n terms of a coordinate bits(n))
+        K = self._ring._base
+        n = K._n
+        hb = max(abs(c) for c in K._f).bit_length()
+        _sage_poly._pseudo_admit(self._c, o._c, lambda c: c._c, n, (n - 1) * (hb + 1) + n.bit_length())
         Q, R, e = _sage_poly._pseudo_divide(self._c, o._c, self._ring._base(0))
         d = o._c[-1]
         q = d ** e if e >= 0 else 1 / d ** -e

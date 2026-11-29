@@ -188,3 +188,65 @@ test("MATLAB's error report keeps a memory guard's words; other MemoryErrors sta
   assert.equal(r.stderr, "");
   assert.equal(r.stdout, "['Not enough memory for this computation.', 'A 10 x 11 matrix needs about 880 bytes, but Sagebrush allows about 800 bytes for one matrix here.']\nOut of memory.\n");
 });
+
+// Pseudo-division (pseudo_quo_rem) over QQ and over a number field: the coefficients of d^e a = Q b + R grow by all
+// of b's denominators at every step (their lcm, not one coefficient's), and over K by the reduction modulo K's
+// integral monic model as well.  A first run measures the quotient and remainder (8-byte slots per rational
+// coordinate, as _coeffs_admit counts them); with the allowance just below that, the second is refused before any
+// step.
+for (const [what, setup] of [
+  ["over QQ, b's denominators distinct primes", ["x = polygen(QQ, 'x')", "ps = primes_first_n(30)", "b = sum(x^j / ps[j] for j in range(30))", "a = sum((j + 1) * x^j for j in range(60))", "coords = lambda c: [c]"]],
+  ["over a number field of a 33-bit defining polynomial", ["t = polygen(QQ, 't')", "K.<g> = NumberField(t^2 - (2^32 + 15))", "z = polygen(K, 'z')", "b = sum((g + j) * z^j for j in range(6))", "a = sum((2 + g * (j + 1)) * z^j for j in range(30))", "coords = lambda c: list(c._c)"]],
+] as [string, string[]][]) {
+  test(`pseudo-division ${what} is admitted at its output's real size`, () => {
+    const r = run("--sage", [
+      "import _capacity",
+      "from fractions import Fraction as F",
+      ...setup,
+      "Q, R = a.pseudo_quo_rem(b)",
+      "bits = lambda t: F(t).numerator.bit_length() + F(t).denominator.bit_length()",
+      "slots = sum(2 + bits(t) // 64 for c in list(Q) + list(R) for t in coords(c))",
+      "_capacity.heap_figure = lambda: 4 * 8 * (slots - 1)",
+      "try:",
+      "    a.pseudo_quo_rem(b)",
+      "    print('admitted')",
+      "except MemoryError as e:",
+      "    print(type(e).__name__, e.allowance_for, e.limit_bytes == 8 * (slots - 1))",
+    ].join("\n") + "\n", ".sage");
+    assert.equal(r.stderr, "");
+    assert.equal(r.stdout, "SagebrushMemoryError one polynomial True\n");
+  });
+}
+
+// Interpolation (lagrange_polynomial) over QQ: the count of coefficients is small, their size is not (x's spread
+// apart: the denominators grow with every divided difference, or every row of Neville's).  The guard admits the
+// live coefficients' real size after every step; a first run records the largest, and with the allowance just below
+// it the second is refused at that step.
+for (const alg of ["divided_difference", "neville"]) {
+  test(`lagrange_polynomial (${alg}) admits its coefficients' real size at every step`, () => {
+    const r = run("--sage", [
+      "import _capacity, sys",
+      "P = sys.modules['_sage_poly']",
+      "peak = [0]",
+      "_adm = P._coeffs_admit",
+      "def adm(n, what):",
+      "    peak[0] = max(peak[0], n)",
+      "    _adm(n, what)",
+      "P._coeffs_admit = adm",
+      "R = QQ['x']",
+      "pts = [(next_prime(10^6 * i), i) for i in range(25)]",
+      `R.lagrange_polynomial(pts, algorithm='${alg}')`,
+      "P._coeffs_admit = _adm",
+      // (past the count admitted first: the steps' checks are the ones that refuse)
+      `print(peak[0] > 2 * ${alg === "neville" ? "2 * 25 * 26" : "2 * 2 * 25"})`,
+      "_capacity.heap_figure = lambda: 4 * 8 * (peak[0] - 1)",
+      "try:",
+      `    R.lagrange_polynomial(pts, algorithm='${alg}')`,
+      "    print('admitted')",
+      "except MemoryError as e:",
+      "    print(type(e).__name__, e.allowance_for)",
+    ].join("\n") + "\n", ".sage");
+    assert.equal(r.stderr, "");
+    assert.equal(r.stdout, "True\nSagebrushMemoryError one polynomial\n");
+  });
+}
