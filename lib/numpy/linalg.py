@@ -26,6 +26,29 @@ def _float(a):
     return a if a.dtype == _np.float64 else a.astype(_np.float64)
 
 
+def _single(*xs):
+    """True when every input, as an array (a list of float32 values too), is float32: NumPy's result type is then
+    single precision; it computes in double and casts the results back, and so does Sagebrush"""
+    return all(_np.asarray(x).dtype == _np.float32 for x in xs)
+
+
+def _to_single(r):
+    if isinstance(r, tuple):
+        items = [_to_single(x) for x in r]
+        return tuple(items) if type(r) is tuple else type(r)(*items)
+    if isinstance(r, (_np.ndarray, _np.generic)):
+        if r.dtype == _np.float64:
+            return r.astype(_np.float32) if isinstance(r, _np.ndarray) else _np.float32(r)
+        if r.dtype == _np.complex128:
+            return r.astype(_np.complex64) if isinstance(r, _np.ndarray) else _np.complex64(r)
+    return r
+
+
+def _single_out(r, *inputs):
+    """r in single precision when every input is float32, else as it is"""
+    return _to_single(r) if _single(*inputs) else r
+
+
 def _ldexp(x, k):
     """x * 2^k for any integer k (2.0**k alone overflows past 1023)."""
     while k > 1000:
@@ -82,13 +105,22 @@ def _square(a):
 
 
 def det(a):
+    return _single_out(_det(a), a)
+
+
+def _det(a):
     a = _float(a)
     _square(a)
     r = _stacked(lambda m: _L.det(m), a, empty=lambda m, n, dt: ((), dt))
-    return _np.float64(r) if not isinstance(r, _np.ndarray) else r
+    # (a stack of 0 x 0 matrices: each determinant 1, a float as NumPy's)
+    return _np.float64(r) if not isinstance(r, _np.ndarray) else r.astype(_np.float64)
 
 
 def slogdet(a):
+    return _single_out(_slogdet(a), a)
+
+
+def _slogdet(a):
     a = _float(a)
     _square(a)
     if a.ndim == 2:
@@ -118,20 +150,48 @@ class _SlogdetResult(tuple):
 def solve(a, b):
     """NumPy 2: b of shape (M,) is one vector for every matrix of the stack;
     otherwise b is (..., M, K), its stack dimensions broadcast with a's."""
+    return _single_out(_solve(a, b), a, b)
+
+
+def _solve(a, b):
     a, b = _float(a), _float(b)
     _square(a)
+    if b.ndim == 0:
+        raise ValueError("solve: Input operand 1 does not have enough dimensions (has 0, gufunc core with signature "
+                         "(m,m),(m,n)->(m,n) requires 2)")
     if a.ndim == 2:
         return _L.solve(a, b)
+    m = a.shape[-1]
+    # (b's core dimension checked even for an empty stack, as NumPy's gufunc checks it; the stack's count given,
+    # not -1, which a zero beside it leaves undetermined, so an empty result takes its broadcast shape)
     if b.ndim == 1:
-        flat = a.reshape((-1,) + a.shape[-2:])
-        return _np.array([_L.solve(flat[i], b) for i in range(flat.shape[0])]).reshape(a.shape[:-1])
-    lead = _np.broadcast_shapes(a.shape[:-2], b.shape[:-2])
-    A = _np.broadcast_to(a, lead + a.shape[-2:]).reshape((-1,) + a.shape[-2:])
-    B = _np.broadcast_to(b, lead + b.shape[-2:]).reshape((-1,) + b.shape[-2:])
-    return _np.array([_L.solve(A[i], B[i]) for i in range(A.shape[0])]).reshape(lead + b.shape[-2:])
+        if b.shape[0] != m:
+            raise ValueError("solve1: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature "
+                             "(m,m),(m)->(m) (size %d is different from %d)" % (b.shape[0], m))
+        lead, tail = a.shape[:-2], (m,)
+        A, B = a.reshape((_count(lead),) + a.shape[-2:]), None
+    else:
+        if b.shape[-2] != m:
+            raise ValueError("solve: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature "
+                             "(m,m),(m,n)->(m,n) (size %d is different from %d)" % (b.shape[-2], m))
+        lead, tail = _np.broadcast_shapes(a.shape[:-2], b.shape[:-2]), b.shape[-2:]
+        A = _np.broadcast_to(a, lead + a.shape[-2:]).reshape((_count(lead),) + a.shape[-2:])
+        B = _np.broadcast_to(b, lead + tail).reshape((_count(lead),) + tail)
+    return _np.array([_L.solve(A[i], b if B is None else B[i]) for i in range(A.shape[0])]).reshape(lead + tail)
+
+
+def _count(shape):
+    n = 1
+    for d in shape:
+        n *= d
+    return n
 
 
 def inv(a):
+    return _single_out(_inv(a), a)
+
+
+def _inv(a):
     a = _float(a)
     _square(a)
     return _stacked(_L.inv, a, empty=lambda m, n, dt: ((n, n), dt))
@@ -157,6 +217,10 @@ def matrix_power(a, n):
 
 
 def cholesky(a, *, upper=False):
+    return _single_out(_cholesky(a, upper=upper), a)
+
+
+def _cholesky(a, *, upper=False):
     return _chol(a, upper, True)
 
 
@@ -248,6 +312,10 @@ def eigvals(a):
 
 
 def eigh(a, UPLO="L"):
+    return _single_out(_eigh(a, UPLO), a)
+
+
+def _eigh(a, UPLO="L"):
     a = _float(a)
     _square(a)
     w, v = _stacked(lambda m: _L.eigh(m, UPLO == "U"), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
@@ -267,6 +335,10 @@ def _svd1(m, full, uv):
 
 
 def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
+    return _single_out(_svd(a, full_matrices, compute_uv, hermitian), a)
+
+
+def _svd(a, full_matrices=True, compute_uv=True, hermitian=False):
     a = _float(a)
     if not compute_uv:
         return _stacked(lambda m: _svd1(m, False, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
@@ -282,6 +354,10 @@ def svdvals(x):
 
 
 def qr(a, mode="reduced"):
+    return _single_out(_qr(a, mode), a)
+
+
+def _qr(a, mode="reduced"):
     a = _float(a)
 
     def qr1(m):
@@ -305,13 +381,19 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=None):
     if a.ndim >= 2 and (a.shape[-1] == 0 or a.shape[-2] == 0 or a.size == 0):
         # (no singular values: the pseudoinverse of an m x n empty matrix is n x m, empty, per matrix)
         # (the input's dtype only when the matrices themselves are empty, as NumPy's: an empty stack of
-        # nonempty matrices takes NumPy's ordinary path, and comes back float64)
+        # nonempty matrices takes NumPy's ordinary path, and comes back float64, float32 for float32)
         keep = a.shape[-1] * a.shape[-2] == 0
-        return _np.zeros(a.shape[:-2] + (a.shape[-1], a.shape[-2]), dtype=a0.dtype if keep else _np.float64)
-    u, s, vh = svd(a, full_matrices=False)
-    cutoff = rtol * _np.max(s, axis=-1, keepdims=True)
-    sinv = _np.where(s > cutoff, 1.0 / _np.where(s > cutoff, s, 1.0), 0.0)
-    return _np.matmul(_np.swapaxes(vh, -1, -2) * sinv[..., None, :], _np.swapaxes(u, -1, -2))
+        return _np.zeros(a.shape[:-2] + (a.shape[-1], a.shape[-2]), dtype=a0.dtype if keep else _np.float32 if _single(a0) else _np.float64)
+    # (NumPy's cast points: the factors in the result's precision, the cutoff in rtol's own type with theirs (a
+    # float32 rtol keeps it float32, which can drop a singular value a double cutoff keeps), 1/s in the factors'
+    # precision, then vh^T (s u^T))
+    single = _single(a0)
+    u, s, vh = svd(a0 if single else a, full_matrices=False)
+    cutoff = _np.asarray(rtol) * _np.max(s, axis=-1, keepdims=True)
+    large = s > cutoff
+    sinv = _np.where(large, 1 / _np.where(large, s, 1), 0).astype(s.dtype)
+    v, w = _np.swapaxes(vh, -1, -2), sinv[..., :, None] * _np.swapaxes(u, -1, -2)
+    return _np.matmul(v, w)
 
 
 def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
@@ -321,7 +403,7 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
     S = svd(A, compute_uv=False)
     if S.shape[-1] == 0:
         # (no singular values: rank 0 for each matrix)
-        return _np.zeros(A.shape[:-2], dtype=_np.int64) if A.ndim > 2 else 0
+        return _np.zeros(A.shape[:-2], dtype=_np.int64) if A.ndim > 2 else _np.int64(0)
     if tol is None:
         if rtol is None:
             rtol = max(A.shape[-2:]) * _np.finfo(_np.float64).eps
@@ -330,6 +412,10 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
 
 
 def lstsq(a, b, rcond=None):
+    return _single_out(_lstsq(a, b, rcond), a, b)
+
+
+def _lstsq(a, b, rcond=None):
     a, b = _float(a), _float(b)
     m, n = a.shape
     vec = b.ndim == 1
@@ -353,7 +439,8 @@ def lstsq(a, b, rcond=None):
         resid = _np.zeros(0)
     if vec:
         x = x.ravel()
-    return x, resid, rank, _ldexp(s, -k)
+    # (the rank as NumPy's, an int32 scalar)
+    return x, resid, _np.int32(rank), _ldexp(s, -k)
 
 
 def norm(x, ord=None, axis=None, keepdims=False):
@@ -384,7 +471,9 @@ def norm(x, ord=None, axis=None, keepdims=False):
         if ord == 1:
             return _np.sum(a, axis=axis, keepdims=keepdims)
         return _np.sum(a ** ord, axis=axis, keepdims=keepdims) ** (1.0 / ord)
-    r0, r1 = axis
+    # (the two axes as non-negative indices, as NumPy's normalize_axis_index makes them: the 1 and inf norms
+    # reduce one axis and then index the other)
+    r0, r1 = (ax + x.ndim if -x.ndim <= ax < 0 else ax for ax in axis)
     a = _np.abs(x)
     if ord is None or ord == "fro":
         r = _np.sqrt(_np.sum(a * a, axis=axis))
@@ -426,13 +515,21 @@ def matrix_norm(x, /, *, keepdims=False, ord="fro"):
 
 
 def cond(x, p=None):
+    return _single_out(_cond(x, p), x)
+
+
+def _cond(x, p=None):
+    x0 = _np.asarray(x)
     x = _float(x)
     if x.ndim >= 2 and x.shape[-1] * x.shape[-2] == 0:
         raise LinAlgError("cond is not defined on empty arrays")
+    # (NumPy's cast points: the singular values in the result's precision, then divided; else the input's norm in
+    # its own precision times the inverse's, the inverse computed in double)
+    xr = x0 if _single(x0) else x
     if p is None or p in (2, -2):
-        s = svd(x, compute_uv=False)
+        s = svd(xr, compute_uv=False)
         return s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
-    return norm(x, p, axis=(-2, -1)) * norm(inv(x), p, axis=(-2, -1))
+    return norm(xr, p, axis=(-2, -1)) * norm(_inv(x), p, axis=(-2, -1))
 
 
 def multi_dot(arrays, *, out=None):

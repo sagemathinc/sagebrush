@@ -4380,7 +4380,8 @@ const STR_CMP: Record<string, (c: number) => boolean> = {
 function strCompare(op: string, a: StrArray, o: any, ufunc = false): NDArray {
   let b: StrArray | null = null, other: number[] = [];
   if (o instanceof StrArray) b = o;
-  else if (strLike(o)) b = new StrArray(strDtype(Math.max(1, cpLen(Obj.unbox(o)))), [Obj.unbox(o)], [], []);
+  // (a scalar as an element is stored: trailing NULs dropped, embedded ones kept, as NumPy compares it)
+  else if (strLike(o)) b = new StrArray(strDtype(Math.max(1, cpLen(Obj.unbox(o)))), [String(Obj.unbox(o)).replace(/\0+$/, "")], [], []);
   else if (isSeq(o)) {
     const r = fromPy(o, null, undefined, true) as any;
     if (r instanceof StrArray) b = r;
