@@ -76,6 +76,23 @@ logarithms (2.8e-13 at the old boundary).
 matlab-tests/test_special.m checks the MATLAB functions against GNU Octave,
 to 10 digits, on the examples from their documentation pages and more.
 
+## Where SciPy's values differ
+
+Where SciPy's own value is inexact, scipy.special gives the correct value
+instead and the difference is listed here, with the point left out of
+scipy-tests/test_special.py and checked against mpmath in
+test/scipy-special.test.ts:
+
+- y1(x) for large x: Cephes's y1, which SciPy uses, loses accuracy (1.2e-8
+  relative at 3.8e8, -6.5e-151 for 7.9e-151 at 1e300); Sagebrush's is within a
+  few units in the last place of mpmath's.
+- rgamma(171.7): Gamma(171.7) overflows a double, and SciPy 1.18 returns 0.
+  1/Gamma(171.7) = 3.7703988619340296e-309 is a subnormal, which Sagebrush
+  returns (3.77039886193425e-309, within 1e-321). Past the subnormal range,
+  e.g. rgamma(180.0), both give 0.
+- betainc and its inverses near the ends of the unit interval, where SciPy
+  1.18 loses up to 1.1e-12 (betainc(0.5, 0.5, 1 - 1e-9)): mpmath's values.
+
 ## Not yet
 
 - The incomplete beta functions, the unregularized and log-scale incomplete
