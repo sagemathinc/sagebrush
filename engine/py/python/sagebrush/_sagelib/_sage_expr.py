@@ -4155,7 +4155,9 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     # symbolic expression, as every sum here is (Sage gives these numbers in ZZ, QQ or RDF))
     if isinstance(r, Expression) and r._s[:1] in "f":
         import sage_all as _sa
-        return Expression(_double_s(float(_sa.RDF(r))))
+        # (a float 0 is Maxima's exact 0: sum(k, k, -2.0, 2) is 0)
+        x = float(_sa.RDF(r))
+        return Expression(_double_s(x)) if x != 0 else _expr(0)
     return r
 
 
@@ -4164,6 +4166,10 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     f, v = _expr(f), _expr(v)
     a, b = _expr(a), _expr(b)
     vn = _var_name(v)
+    if str(a) == str(b) and str(a) in ("+Infinity", "-Infinity"):
+        # (one term, at an infinity: the summand's value there, as Maxima's, sum(k^2, k, -oo, -oo) is +Infinity,
+        # sum(2^k, k, -oo, -oo) 0, sum(1, k, oo, oo) 1)
+        return f.limit(**{vn: a})
     inf = str(b) == "+Infinity"
     # the range a, a + 1, ..., up to b, as Maxima's (and Sage's): when b - a is a number, floor(b - a) + 1 terms,
     # none when it is negative (sum(1, k, 3, 1) and sum(k, k, n + 3, n) are 0, not -1 and -2*n - 3), from a itself
@@ -4188,16 +4194,15 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
                     count = None
         if count is not None and count <= 0:
             return _expr(0)
-        # (a whole length below 2^62 is Maxima's term-by-term sum even at a float end: sum(k, k, 1, 2500.0) is 3126250,
-        # sum(k, k, n, n + 2.0) is 3*n + 3; past it, a float end keeps the float closed form, sum(k, k, 0, 2^62 + 0.0))
-        if count is not None and d_int and count < 2 ** 62:
+        # (a whole length below 2^61 is Maxima's term-by-term sum even at a float end: sum(k, k, 1, 2500.0) is 3126250,
+        # sum(k, k, n, n + 2.0) is 3*n + 3; from it, a float end keeps the float closed form, sum(1, k, 0, 2.0^61 + 1024)
+        # is 2.305843009213695e+18)
+        if count is not None and d_int and count < 2 ** 61:
             b = a + (count - 1)
     if vn not in f._names():
-        # (a zero summand is 0 over any range, from -oo too; from -oo to -oo one term)
+        # (a zero summand is 0 over any range, from -oo too)
         if bool(f == 0):
             return _expr(0)
-        if str(a) == "-Infinity" and str(b) == "-Infinity":
-            return f
         if inf:
             if bool(f == 0):
                 return _expr(0)
