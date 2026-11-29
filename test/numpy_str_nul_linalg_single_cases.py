@@ -163,3 +163,9 @@ d = np.diag(np.array([10, 7], dtype=f4))
 for kw in ("rtol", "rcond"):
     for r_ in (f4(0.7), np.array(0.7, dtype=f4), 0.7, np.float64(0.7)):
         show(f"pinv diag {kw}={type(r_).__name__}", lambda: L.pinv(d, **{kw: r_}))
+# pinv of a single column or row in float32: no summation in the product (its inner dimension is 1), so exact; 1/s
+# in single precision, as NumPy's
+for i, col in enumerate(([2, 3], [1, 1], [3, 4], [1, 2, 2], [7, 1, 5], [0.5, 1.25], [10, 7, 3, 1], [1, 3, 5, 7, 9])):
+    c = np.array(col, dtype=f4)
+    show(f"pinv column {i}", lambda: L.pinv(c[:, None]))
+    show(f"pinv row {i}", lambda: L.pinv(c[None, :]))
