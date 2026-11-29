@@ -493,10 +493,11 @@ mod tests {
         // capped (it differed at 16 pixels by up to 255); every cap and join
         let square = polyline(&[(10.0, 10.0), (30.0, 10.0), (30.0, 30.0), (10.0, 30.0)], true);
         let triangle = polyline(&[(8.0, 40.0), (24.0, 6.0), (40.0, 40.0)], true);
-        for path in [&square, &triangle] {
+        // (dashes past each perimeter, and the square's exactly: 80)
+        for (path, arrays) in [(&square, [&[1000.0f32, 10.0][..], &[80.0, 10.0][..]]), (&triangle, [&[1000.0f32, 10.0][..], &[200.0, 10.0][..]])] {
             for ending in [LineCap::Butt, LineCap::Round, LineCap::Square] {
                 for join in [LineJoin::Miter, LineJoin::Round, LineJoin::Bevel] {
-                    for array in [&[1000.0f32, 10.0][..], &[80.0, 10.0][..]] {
+                    for array in arrays {
                         let (n, worst) = against_solid(path, array, 8.0, ending, join);
                         assert!(n == 0, "{:?} {:?} {:?}: {} bytes differ from the solid stroke, by up to {}", array, ending, join, n, worst);
                     }
