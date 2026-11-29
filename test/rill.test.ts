@@ -199,6 +199,7 @@ s.evaluate(parse("e0 <- integer(0)")[0])
 s.evaluate(parse("d <- data.frame(x, z)")[0])
 s.evaluate(parse("jc <- c(2, 1)")[0])
 s.evaluate(parse("fz <- factor(x)")[0])
+s.evaluate(parse("dn <- data.frame(a = x, row.names = j)")[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -287,6 +288,8 @@ cases = {
   "head(fz, 1)": 32 + 50 * 8,
   # (head of no rows: the same reserved selection, bounded by the frame's rows, not a copy outside it)
   "head(d, 0)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32,
+  # (a nested frame with row names of its own, 50:1: they are made strings inside data.frame()'s reservation)
+  "data.frame(dn)": 50 * 136 + 50 * 32 + 50 * 136,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
