@@ -766,10 +766,24 @@ function base64(b: Uint8Array): string {
   for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
   return btoa(s);
 }
-function mimeValue(v: any): string | null {
+// (a JSON MIME type: application/json, or any +json one, as Jupyter's)
+const isJsonMime = (mime: string) => mime === "application/json" || /\+json$/.test(mime);
+// (json.dumps writes a NaN or an infinity as NaN, Infinity or -Infinity, which JSON hasn't: each as its repr, a string,
+// as Jupyter's message packer cleans them, jupyter_client's json_clean; the rest of the text as it is)
+const finiteJson = (t: string) => t.replace(/"(?:[^"\\]|\\.)*"|-?Infinity|NaN/g, (m) => (m[0] === '"' ? m : m === "NaN" ? '"nan"' : m[0] === "-" ? '"-inf"' : '"inf"'));
+/** A MIME value as the text a bundle carries: a string as it is, bytes as base64; a JSON MIME type's value (a dict or a
+ * list, say) as JSON, through Python's json, so None, True and quotes are JSON's (Jupyter keeps it as that object), a NaN
+ * or an infinity its repr (finiteJson); any
+ * other value, and a JSON one json can't write, its str(). */
+function mimeValue(v: any, mime = ""): string | null {
   if (v === null || v === undefined) return null;
   if (typeof v === "string") return v;
   if (v instanceof Obj.PyBytes) return base64(v.a.subarray(0, v.n));
+  if (isJsonMime(mime)) {
+    try {
+      return finiteJson(F.str(Obj.callObj(Obj.getattr(M.importModule("json"), "dumps"), [v])));
+    } catch {}
+  }
   return F.str(v);
 }
 // (a display's metadata, as Jupyter's: a PNG's width and height to show it at, say; JSON, through Python's json)
@@ -811,7 +825,7 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
   // (a bundle's value whose str() raises: the error goes on up and nothing is shown, as Jupyter's kernel can't send
   //  such a bundle and stops (its JSON cleaning raising))
   const put = (mime: string, x: any) => {
-    const s = mimeValue(x);
+    const s = mimeValue(x, mime);
     if (s !== null) out[mime] = s;
   };
   const mb = formatterOf(v, "_repr_mimebundle_");
