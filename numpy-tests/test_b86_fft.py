@@ -1,0 +1,159 @@
+# numpy.fft against NumPy 2 (B86): repeated axes, inf and nan, float32 and complex64 transforms, out=, s and axes,
+# input types, helpers and warnings
+import warnings
+import numpy as np
+
+
+def show(name, x, digits=9):
+    x = np.asarray(x)
+    print(name, x.shape, x.dtype, (np.round(np.real(x), digits) + 0.0).tolist(), (np.round(np.imag(x), digits) + 0.0).tolist() if x.dtype.kind == "c" else "")
+
+
+def exact(name, x):
+    # (single-precision transforms are pocketfft's arithmetic, bit for bit)
+    x = np.asarray(x)
+    print(name, x.shape, x.dtype, x.tolist())
+
+
+def t(name, f):
+    try:
+        r = f()
+    except Exception as e:
+        print(name, type(e).__name__, e)
+    else:
+        show(name, r)
+
+
+# repeated axes: NumPy transforms the last listed first
+t("fftn s=(1,2) axes=(0,0)", lambda: np.fft.fftn([1, 2], s=(1, 2), axes=(0, 0)))
+t("fftn s=(2,1) axes=(0,0)", lambda: np.fft.fftn([1, 2], s=(2, 1), axes=(0, 0)))
+t("ifftn s=(3,2) axes=(0,0)", lambda: np.fft.ifftn([1, 2, 3], s=(3, 2), axes=(0, 0)))
+m = np.arange(12.0).reshape(3, 4)
+t("fftn axes=(1,0,1)", lambda: np.fft.fftn(m, s=(2, 3, 5), axes=(1, 0, 1)))
+t("rfftn axes=(0,1,0)", lambda: np.fft.rfftn(m, s=(2, 4, 3), axes=(0, 1, 0)))
+t("irfftn axes=(1,1)", lambda: np.fft.irfftn(m, s=(3, 6), axes=(1, 1)))
+t("fft2 axes=(0,0)", lambda: np.fft.fft2(m, s=(4, 2), axes=(0, 0)))
+
+# inf and nan: pocketfft's arithmetic, which adds where a twiddle is 1
+specials = [np.inf, -np.inf, np.nan]
+with np.errstate(all="ignore"):
+    for n in [1, 2, 3, 4, 5, 6, 7, 8, 16]:
+        for v in specials:
+            for pos in sorted({0, 1 % n, n // 2, n - 1}):
+                x = np.zeros(n)
+                x[pos] = v
+                x[(pos + 1) % n] += 1.5 if n > 1 else 0
+                tag = "%s n=%d at %d" % (v, n, pos)
+                show("fft " + tag, np.fft.fft(x))
+                show("rfft " + tag, np.fft.rfft(x))
+                show("ifft " + tag, np.fft.ifft(x))
+                show("irfft " + tag, np.fft.irfft(x[: n // 2 + 1] + 0j, n))
+                show("hfft " + tag, np.fft.hfft(x[: n // 2 + 1], n))
+                z = np.zeros(n, complex)
+                z[pos] = complex(0, v) if pos % 2 else complex(v, 1)
+                show("fft c " + tag, np.fft.fft(z))
+                show("ifft c ortho " + tag, np.fft.ifft(z, norm="ortho"))
+        x = np.ones(n)
+        x[0], x[-1] = np.inf, -np.inf
+        show("fft inf,-inf n=%d" % n, np.fft.fft(x))
+        show("rfft inf,-inf n=%d" % n, np.fft.rfft(x, norm="forward"))
+    # (lengths past the WebAssembly kernels' threshold, and a Bluestein length)
+    for n in [64, 100, 128, 1009]:
+        x = np.cos(np.arange(n) * 0.37)
+        x[5] = np.inf
+        r = np.fft.fft(x)
+        print("fft one inf n=%d" % n, int(np.isinf(r.real).sum()), int(np.isnan(r.real).sum()), int(np.isnan(r.imag).sum()))
+        r = np.fft.rfft(x)
+        print("rfft one inf n=%d" % n, int(np.isinf(r.real).sum()), int(np.isnan(r.real).sum()), int(np.isnan(r.imag).sum()))
+        x[5] = np.nan
+        r = np.fft.ifft(x)
+        print("ifft one nan n=%d" % n, int(np.isnan(r.real).sum()), int(np.isnan(r.imag).sum()))
+
+# float32 and complex64: single precision where NumPy's float32 loop runs, complex64 (float32) results
+exact("fft f32 overflow", np.fft.fft(np.array([3e38, 3e38], np.float32)))
+exact("ifft c64 overflow", np.fft.ifft(np.array([3e38, 3e38], np.complex64)))
+exact("ifft c64 overflow forward", np.fft.ifft(np.array([3e38, 3e38], np.complex64), norm="forward"))
+exact("rfft f32 overflow ortho", np.fft.rfft(np.array([3e38, 3e38], np.float32), norm="ortho"))
+rng = np.random.default_rng(86)
+for n in [1, 2, 3, 5, 6, 7, 8, 11, 12, 13, 16, 30, 49, 64, 97, 100]:
+    x = rng.standard_normal((2, n)).astype(np.float32)
+    z = (rng.standard_normal((2, n)) + 1j * rng.standard_normal((2, n))).astype(np.complex64)
+    for norm in [None, "ortho", "forward"]:
+        tag = "n=%d %s" % (n, norm)
+        exact("fft c64 " + tag, np.fft.fft(z, norm=norm))
+        exact("ifft c64 " + tag, np.fft.ifft(z, norm=norm))
+        exact("fft f32 " + tag, np.fft.fft(x, norm=norm))
+        exact("rfft f32 " + tag, np.fft.rfft(x, norm=norm))
+        exact("irfft c64 " + tag, np.fft.irfft(z, n, norm=norm))
+        exact("hfft c64 " + tag, np.fft.hfft(z, n, norm=norm))
+        exact("ihfft f32 " + tag, np.fft.ihfft(x, norm=norm))
+exact("fft2 f32", np.fft.fft2(rng.standard_normal((3, 4)).astype(np.float32), norm="ortho"))
+exact("irfftn c64", np.fft.irfftn(rng.standard_normal((3, 3)).astype(np.complex64), axes=(0, 1)))
+for dt in [np.int8, np.int64, np.uint16, bool, np.float64, np.complex128]:
+    show("fft %s" % np.dtype(dt), np.fft.fft(np.array([1, 0, 1, 1], dt)))
+    show("irfft %s" % np.dtype(dt), np.fft.irfft(np.array([1, 0, 1], dt)))
+
+# out=: its shape, then its dtype, checked before the transform
+t("fft out float64", lambda: np.fft.fft([0, 1, 0, 0], out=np.zeros(4)))
+t("ifft out float64", lambda: np.fft.ifft([0, 1, 0, 0], out=np.zeros(4)))
+t("rfft out float64", lambda: np.fft.rfft([0, 1, 0, 0], out=np.zeros(3)))
+t("rfft odd out float64", lambda: np.fft.rfft([0, 1, 0], out=np.zeros(2)))
+t("irfft out int64", lambda: np.fft.irfft([0, 1, 0], out=np.zeros(4, np.int64)))
+t("irfft out complex", lambda: np.fft.irfft([0, 1, 0], out=np.zeros(4, complex)))
+t("fft out complex64", lambda: np.fft.fft([0, 1, 0, 0], out=np.zeros(4, np.complex64)))
+t("fft out wrong length", lambda: np.fft.fft([0, 1, 0, 0], out=np.zeros(3, complex)))
+t("fft out wrong ndim", lambda: np.fft.fft([0, 1, 0, 0], out=np.zeros((1, 4), complex)))
+t("fft out list", lambda: np.fft.fft([0, 1, 0, 0], out=[0, 0, 0, 0]))
+t("fft out rows mismatch", lambda: np.fft.fft(np.ones((2, 4)), out=np.zeros((3, 4), complex)))
+t("fft out rows short", lambda: np.fft.fft(np.ones((2, 4)), out=np.zeros((1, 4), complex)))
+t("fft out axis 0 short", lambda: np.fft.fft(np.ones((2, 4)), axis=0, out=np.zeros((2, 1), complex)))
+t("fft out broadcast input", lambda: np.fft.fft(np.ones((1, 4)), out=np.zeros((3, 4), complex)))
+t("hfft out", lambda: np.fft.hfft([1], n=1, out=np.zeros(1)))
+t("hfft out complex", lambda: np.fft.hfft([1, 2], out=np.zeros(2, complex)))
+t("ihfft out", lambda: np.fft.ihfft([1.0, 2, 3, 4], out=np.zeros(3, complex)))
+o = np.zeros((2, 2), complex)
+r = np.fft.fftn(np.arange(4.0).reshape(2, 2), out=o)
+print("fftn out is out", r is o)
+show("fftn out", o)
+t("rfftn out", lambda: np.fft.rfftn(np.ones((2, 4)), out=np.zeros((2, 3), complex)))
+t("irfftn out", lambda: np.fft.irfftn(np.ones((2, 3)), out=np.zeros((2, 4))))
+
+# s and axes
+t("fftn s=(-1,)", lambda: np.fft.fftn([1], s=(-1,), axes=(0,)))
+t("fftn s=(1,1) axes=(0,)", lambda: np.fft.fftn([1], s=(1, 1), axes=(0,)))
+t("fftn axes=(0,5)", lambda: np.fft.fftn(np.ones((2, 2)), axes=(0, 5)))
+t("fftn axes=()", lambda: np.fft.fftn(np.ones((2, 2)), axes=()))
+t("rfftn axes=()", lambda: np.fft.rfftn(np.ones((2, 2)), axes=()))
+t("irfftn s=(-1,-1)", lambda: np.fft.irfftn(np.ones((2, 3)), s=(-1, -1), axes=(0, 1)))
+t("fft2 of 1-d", lambda: np.fft.fft2(np.ones(3)))
+t("fft n=0", lambda: np.fft.fft([1, 2], n=0))
+t("fft empty", lambda: np.fft.fft(np.ones(0)))
+t("fft empty rows", lambda: np.fft.fft(np.ones((0, 4))))
+t("fft axis 1 of 1-d", lambda: np.fft.fft(np.ones(4), n=4, axis=1))
+t("fft norm bad", lambda: np.fft.fft(np.ones(4), norm="bad"))
+t("ifft norm bad", lambda: np.fft.ifft(np.ones(4), norm="bad"))
+
+# input types
+t("rfft complex", lambda: np.fft.rfft([1j]))
+t("rfft complex even", lambda: np.fft.rfft(np.array([1, 2], np.complex64)))
+t("ihfft complex", lambda: np.fft.ihfft([1j, 2]))
+t("fft object", lambda: np.fft.fft(np.array([1, 2], dtype=object)))
+t("irfft object", lambda: np.fft.irfft(np.array([1, 2], dtype=object)))
+
+# helpers
+t("fftfreq device gpu", lambda: np.fft.fftfreq(1, device="gpu"))
+t("rfftfreq device gpu", lambda: np.fft.rfftfreq(4, device="gpu"))
+t("fftfreq device cpu", lambda: np.fft.fftfreq(4, device="cpu"))
+t("fftfreq float n", lambda: np.fft.fftfreq(4.0))
+t("rfftfreq float n", lambda: np.fft.rfftfreq(4.0))
+t("fftfreq int64 n", lambda: np.fft.fftfreq(np.int64(5), d=0.5))
+
+# warnings
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    np.fft.fftn([1], s=(1,))
+    np.fft.rfftn([1.0, 2.0], s=(2,))
+    np.fft.fftn(np.ones((2, 2)), s=(2, None), axes=(0, 1))
+    np.fft.fft2(np.ones((2, 2)), s=(2, 2))
+    for x in w:
+        print(x.category.__name__, x.message)

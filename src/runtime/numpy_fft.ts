@@ -1,13 +1,16 @@
 // The discrete Fourier transform for numpy.fft: iterative radix-2
 // Cooley-Tukey for powers of two, Bluestein's chirp-z algorithm (on top of
 // radix-2) for every other length.  Works on one interleaved complex vector
-// at a time; lib/numpy/fft.py handles axes, norms and real transforms.
+// at a time; lib/numpy/fft.py handles axes, norms and dtypes.  Single
+// precision, and inf and nan, go through pocketfft's own arithmetic
+// (numpy_pocketfft.ts) instead: execRows chooses.
 
 import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { wasmFFT, wasmRfftRows } from "./kernels";
 import { admitWork, ARRAY_LIMITS } from "./numpy";
 import * as FD from "./fdlibm";
+import * as PF from "./numpy_pocketfft";
 
 // cos/sin of 2 pi/3, 4 pi/3, 2 pi/5, 4 pi/5, for the WebAssembly kernels
 // (the same values stockhamI computes)
@@ -386,50 +389,175 @@ function admitFFT(rows: number, n: number, real: boolean): void {
   admitWork(cacheBytes + need, "the FFT");
 }
 
+// rows x n real values (n even) from d[off..] -> rows x (n/2+1) complex into od from complex index ooff
+function rfftRows(d: Float64Array, off: number, R: number, N: number, od: Float64Array, ooff: number): void {
+  const H = N / 2 + 1;
+  admitFFT(R, N, true);
+  const f = factorize(N / 2);
+  if (f && wasmRfftRows(d, off, R, N, od, 2 * ooff, f, twiddle(N / 2), twiddle(N), RADIX_CONSTS)) return;
+  const re = new Float64Array(H), im = new Float64Array(H);
+  for (let r = 0; r < R; r++) {
+    rfftEven(d, off + r * N, N, re, im);
+    for (let k = 0; k < H; k++) {
+      od[2 * (ooff + r * H + k)] = re[k];
+      od[2 * (ooff + r * H + k) + 1] = im[k];
+    }
+  }
+}
+
+// rows x n interleaved complex values from complex index off of d, transformed in place
+function complexRows(d: Float64Array, off: number, R: number, N: number, inverse: boolean): void {
+  admitFFT(1, N, false);
+  const f = factorize(N);
+  if (f && N > 1) {
+    for (let r = 0; r < R; r++) {
+      const base = 2 * (off + r * N);
+      stockhamI(d.subarray(base, base + 2 * N), N, f, inverse);
+    }
+    return;
+  }
+  const re = new Float64Array(N), im = new Float64Array(N);
+  for (let r = 0; r < R; r++) {
+    const base = 2 * (off + r * N);
+    for (let k = 0; k < N; k++) {
+      re[k] = d[base + 2 * k];
+      im[k] = d[base + 2 * k + 1];
+    }
+    dft(re, im, inverse);
+    for (let k = 0; k < N; k++) {
+      d[base + 2 * k] = re[k];
+      d[base + 2 * k + 1] = im[k];
+    }
+  }
+}
+
+// pocketfft's plans (numpy_pocketfft.ts), in the table cache
+function pfPlan(n: number, real: boolean, single: boolean): PF.Plan {
+  return cached("p" + (real ? "r" : "c") + (single ? "s" : "d") + n, PF.planBytes(n, real), () => PF.makePlan(n, real, single));
+}
+
+// One transform per row, as NumPy's pocketfft ufuncs do it (numpy/fft/_pocketfft_umath.cpp): src holds rows of nin
+// values (complex for kinds 0, a complex FFT, and 2, a real inverse; real for 1, a real forward FFT), cut or padded
+// with zeros to the n points transformed; dst gets rows of n complex values (kind 0), n/2+1 complex (1) or n reals
+// (2); each times fct (applied to the real and imaginary parts, as pocketfft does, not as a complex product).
+// prec 2 is single precision (NumPy's float32 loops), 1 double precision to be rounded to single after (its float64
+// loops on float32 data: rounded, their last bits show, and their exact zeros), both pocketfft's own arithmetic,
+// operation for operation; prec 0 double precision, pocketfft's arithmetic where an inf or a nan is among the
+// values, else the faster transforms above, which agree with it to rounding.
+function execRows(src: Float64Array, so: number, dst: Float64Array, dO: number, R: number, nin: number, n: number,
+                  kind: number, fwd: boolean, fct: number, prec: number): void {
+  const cplxIn = kind !== 1, m = Math.min(nin, n), single = prec === 2;
+  // (kind 2 reads the first n/2+1 values only)
+  const used = kind === 2 ? Math.min(nin, (n >> 1) + 1) : m;
+  let exact = prec > 0;
+  for (let r = 0; r < R && !exact; r++) {
+    const base = (cplxIn ? 2 : 1) * (so + r * nin), len = (cplxIn ? 2 : 1) * used;
+    for (let i = 0; i < len; i++)
+      if (!Number.isFinite(src[base + i])) {
+        exact = true;
+        break;
+      }
+  }
+  const H = (n >> 1) + 1;
+  // (admitted before anything is allocated: the rows copied, twice that for an odd real transform's complex copy;
+  //  a row's scratch and the tables; Bluestein's buffers, powers of two past 2n, for a length with a large prime)
+  let mb = 1;
+  if (factorize(n) === null) while (mb < 2 * n) mb *= 2;
+  const need = 8 * (3 * R * n + 10 * n + 16 * mb);
+  cacheRoom(need);
+  admitWork(cacheBytes + need, "the FFT");
+  if (kind === 0) {
+    const x = new Float64Array(2 * R * n);
+    for (let r = 0; r < R; r++) x.set(src.subarray(2 * (so + r * nin), 2 * (so + r * nin + m)), 2 * r * n);
+    if (exact) {
+      const plan = pfPlan(n, false, single);
+      for (let r = 0; r < R; r++) PF.execC(plan, x.subarray(2 * r * n, 2 * (r + 1) * n), fct, fwd, single);
+    } else {
+      complexRows(x, 0, R, n, !fwd);
+      if (fct !== 1) for (let i = 0; i < x.length; i++) x[i] *= fct;
+    }
+    dst.set(x, 2 * dO);
+    return;
+  }
+  if (kind === 1) {
+    const x = new Float64Array(R * n);
+    for (let r = 0; r < R; r++) x.set(src.subarray(so + r * nin, so + r * nin + m), r * n);
+    if (exact) {
+      const plan = pfPlan(n, true, single);
+      for (let r = 0; r < R; r++) {
+        const row = x.subarray(r * n, (r + 1) * n);
+        PF.execR(plan, row, fct, true, single);
+        // (FFTPACK's halfcomplex order R0, R1, I1, ... unpacked; the zero frequency's imaginary part, and the
+        //  Nyquist frequency's for n even, are 0)
+        const o = 2 * (dO + r * H);
+        dst[o] = row[0];
+        dst[o + 1] = 0;
+        for (let k = 1; k < H; k++) {
+          dst[o + 2 * k] = row[2 * k - 1];
+          dst[o + 2 * k + 1] = 2 * k < n ? row[2 * k] : 0;
+        }
+      }
+      return;
+    }
+    if (n >= 2 && n % 2 === 0) rfftRows(x, 0, R, n, dst, dO);
+    else {
+      const z = new Float64Array(2 * R * n);
+      for (let i = 0; i < R * n; i++) z[2 * i] = x[i];
+      complexRows(z, 0, R, n, false);
+      for (let r = 0; r < R; r++) dst.set(z.subarray(2 * r * n, 2 * (r * n + H)), 2 * (dO + r * H));
+    }
+    if (fct !== 1) for (let i = 2 * dO; i < 2 * (dO + R * H); i++) dst[i] *= fct;
+    return;
+  }
+  // kind 2: the real inverse of the first n/2+1 values of each row (the zero frequency's imaginary part, and the
+  // Nyquist frequency's for n even, ignored)
+  const at = (r: number, k: number, im: number) => (k < nin ? src[2 * (so + r * nin + k) + im] : 0);
+  if (exact) {
+    const plan = pfPlan(n, true, single), row = new Float64Array(n);
+    for (let r = 0; r < R; r++) {
+      row[0] = at(r, 0, 0);
+      for (let k = 1; 2 * k < n; k++) {
+        row[2 * k - 1] = at(r, k, 0);
+        row[2 * k] = at(r, k, 1);
+      }
+      if (n % 2 === 0 && n > 1) row[n - 1] = at(r, n >> 1, 0);
+      PF.execR(plan, row, fct, false, single);
+      dst.set(row, dO + r * n);
+    }
+    return;
+  }
+  // (the Hermitian-symmetric spectrum rebuilt, and transformed as a complex sequence)
+  const z = new Float64Array(2 * R * n);
+  for (let r = 0; r < R; r++) {
+    const b = 2 * r * n;
+    z[b] = at(r, 0, 0);
+    for (let k = 1; 2 * k < n; k++) {
+      z[b + 2 * k] = z[b + 2 * (n - k)] = at(r, k, 0);
+      z[b + 2 * k + 1] = at(r, k, 1);
+      z[b + 2 * (n - k) + 1] = -at(r, k, 1);
+    }
+    if (n % 2 === 0 && n > 1) z[b + n] = at(r, n >> 1, 0);
+  }
+  complexRows(z, 0, R, n, true);
+  for (let i = 0; i < R * n; i++) dst[dO + i] = fct !== 1 ? z[2 * i] * fct : z[2 * i];
+}
+
 newBuiltinModule("_npfft", (m) => {
   // rows of a contiguous real float64 buffer (rows x n, n even) -> rows x (n/2+1) complex (out buffer)
   m.rfft_rows = Obj.builtin((data: any, rows: any, n: any, out: any) => {
-    const R = Number(rows), N = Number(n), H = N / 2 + 1;
-    admitFFT(R, N, true);
-    const d = data.data as Float64Array, od = out.data as Float64Array;
-    const f = factorize(N / 2);
-    if (f && wasmRfftRows(d, data.offset, R, N, od, 2 * out.offset, f, twiddle(N / 2), twiddle(N), RADIX_CONSTS)) return null;
-    const re = new Float64Array(H), im = new Float64Array(H);
-    for (let r = 0; r < R; r++) {
-      rfftEven(d, data.offset + r * N, N, re, im);
-      for (let k = 0; k < H; k++) {
-        od[2 * (r * H + k)] = re[k];
-        od[2 * (r * H + k) + 1] = im[k];
-      }
-    }
+    rfftRows(data.data as Float64Array, data.offset, Number(rows), Number(n), out.data as Float64Array, out.offset);
     return null;
   }, "rfft_rows");
   // transform the rows of an interleaved complex buffer (rows x n), in place
   m.rows = Obj.builtin((data: any, rows: any, n: any, inverse: any) => {
-    const R = Number(rows), N = Number(n);
-    admitFFT(1, N, false);
-    const d = data.data as Float64Array; // an ndarray's buffer (contiguous complex128)
-    const f = factorize(N);
-    if (f && N > 1) {
-      for (let r = 0; r < R; r++) {
-        const base = 2 * (data.offset + r * N);
-        stockhamI(d.subarray(base, base + 2 * N), N, f, !!inverse);
-      }
-      return null;
-    }
-    const re = new Float64Array(N), im = new Float64Array(N);
-    for (let r = 0; r < R; r++) {
-      const base = 2 * (data.offset + r * N);
-      for (let k = 0; k < N; k++) {
-        re[k] = d[base + 2 * k];
-        im[k] = d[base + 2 * k + 1];
-      }
-      dft(re, im, !!inverse);
-      for (let k = 0; k < N; k++) {
-        d[base + 2 * k] = re[k];
-        d[base + 2 * k + 1] = im[k];
-      }
-    }
+    complexRows(data.data as Float64Array, data.offset, Number(rows), Number(n), !!inverse);
     return null;
   }, "rows");
+  // numpy.fft's transforms (lib/numpy/fft.py): src and dst contiguous (complex128 or float64), rows x nin -> rows
+  // x n points (kind 0 complex, 1 real forward, 2 real inverse), each times fct, in precision prec (execRows)
+  m.exec = Obj.builtin((src: any, dst: any, rows: any, nin: any, n: any, kind: any, fwd: any, fct: any, prec: any) => {
+    execRows(src.data as Float64Array, src.offset, dst.data as Float64Array, dst.offset, Number(rows), Number(nin),
+      Number(n), Number(kind), !!fwd, fct instanceof Obj.FloatBox ? fct.v : Number(fct), Number(prec));
+    return null;
+  }, "exec");
 });

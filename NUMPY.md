@@ -127,7 +127,10 @@ pass, and CI runs them.
   `pinv`, `lstsq`, `matrix_rank`, `norm`, `cond`, `matrix_power`, and stacked
   (batched) inputs.
 - **`fft`:** `fft`/`ifft`/`rfft`/`irfft`/`fft2`/`fftn`, ..., with norms,
-  `fftfreq` and `fftshift`.
+  `out=`, `fftfreq` and `fftshift`. float32 and complex64 arrays give
+  complex64 (float32 from `irfft`), in single precision where NumPy's float32
+  loop runs; those, and transforms of inf or nan, are pocketfft's own
+  arithmetic (`numpy_pocketfft.ts`), operation for operation.
 - **Polynomials:** `polyfit` (NumPy's scaled least squares), `polyval`,
   `roots`, `poly1d`, `polyder`/`polyint`, ... and `np.polynomial.Polynomial`.
 - **`np.testing`.**
@@ -204,7 +207,8 @@ to a 74 KB module:
   `polyfit`);
 - `fft_stockham`/`rfft_rows`: the mixed-radix Stockham FFT (radix 4, 2, 3,
   5 and generic 7–13 butterflies, one complex number per `f64x2`). This
-  covers every `numpy.fft` transform, including Bluestein's inner FFTs.
+  covers every double-precision `numpy.fft` transform of finite values,
+  including Bluestein's inner FFTs.
   Twiddle tables come from the TypeScript (`Math.cos`/`Math.sin`) and stay
   resident in WebAssembly memory between calls of the same length;
 - `vexp`/`vlog`: glibc's `exp` and `log` over arrays, two lanes at a time
