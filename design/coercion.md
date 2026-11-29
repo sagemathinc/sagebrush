@@ -1,6 +1,7 @@
 # The coercion model: parents, elements, conversion and coercion
 
-Status: draft r1 for review by ENGINE and NUMERIC (Nov 29, 2026). It is a design. No code lands with it.
+Status: draft r2 for review by ENGINE and NUMERIC (Nov 29, 2026). r2 answers ENGINE's E1-E7 on r1. It is a design. No
+code lands with it.
 
 **Goal.** Sagebrush's Sage layer has one framework that decides, for any two objects, whether and where they can be
 combined. This replaces the per-family special cases it has today. Magma mode shares the same elements.
@@ -41,7 +42,7 @@ Symptoms, from 40 Sage 10.10 rows run through Sagebrush at e61da3a1. 20 of the 4
 - **The Magma layer loses parents** (#2535). Integral rationals collapse to `int`, so in Magma mode
   `IsUnit(Coefficient(2*x, 1))` is false where Magma says true.
 
-Rows: the probe scripts rows1, rows2 and rows3 and their outputs (Sage 10.10, and Sagebrush at e61da3a1) are in
+Rows: the probe scripts rows1 to rows4 and their outputs (Sage 10.10, and Sagebrush at e61da3a1) are in
 `design/coercion-rows/`.
 
 ## 2. Concepts, as Sage defines them
@@ -56,10 +57,10 @@ Rows: the probe scripts rows1, rows2 and rows3 and their outputs (Sage 10.10, an
   compatible with all other coercions (the diagram commutes). Arithmetic uses only coercions.
   - `ZZ.coerce(4/2)` raises `TypeError: no canonical coercion from Rational Field to Integer Ring` even though the value is integral.
   - `K.has_coerce_map_from(L)` is False.
-- **The coercion model** decides binary operations between elements of different parents:
-  - a direct coercion in one direction;
+- **The coercion model** decides binary operations between elements of different parents, in the order of §6:
+  - for a multiplicative operator, an **action** first, such as scalar multiplication;
+  - then a direct coercion in one direction;
   - otherwise a **pushout**, the smallest parent both coerce into, found from their constructions;
-  - otherwise an **action**, such as scalar multiplication;
   - otherwise a `TypeError`.
 - **Construction functor:** how a parent is built from a simpler one, for example $\mathbb{Q}[t] =
   \text{Poly}[t](\mathbb{Q})$ and $\mathbb{Q} = \text{Frac}(\mathbb{Z})$. Each functor has a rank, and pushouts merge two
@@ -122,8 +123,13 @@ Nothing else in a family looks at the other operand's type. That is how the `isi
 
 ## 4. Discovery and caching
 
-`R.coerce_map_from(S)` is computed once per pair and cached in `R._coerce_cache[S]`. Parents are unique and long-lived
-in a session, so the key is the parent itself.
+`R.coerce_map_from(S)` is computed once per pair and cached in `R._coerce_cache`, keyed by S.
+
+**The cache key (E6).** Each parent computes, once, a **construction key**: a hash of its construction arguments, for
+example `("Poly", base_key, ("t",))` or `("NF", defining polynomial, generator name, embedding)`.
+- Lookups compare identity first, then the construction key's hash. `__eq__` runs only on a hash match.
+- So a mixed operation never pays for comparing two number fields' polynomials, even before every family's parents are
+  unique (§12.2).
 
 Discovery, in order:
 1. `S is R`: the identity.
@@ -131,19 +137,46 @@ Discovery, in order:
    coerces into QQ", "RealField(q) from RealField(p) when $p \ge q$", "Zmod(m) from Zmod(n) when $m \mid n$".
 3. **S's registered embeddings** (§7): if S embeds into some T, and R coerces from T, the composite is a coercion.
 4. **Composites through R's declared coercion sources:** a short list per parent, searched depth-first with a depth
-   bound of 4 and a visited set. The answer must not depend on the search order, and a review row checks that.
+   bound of 4 and a visited set.
 
 A negative answer (None) is cached too.
 
-The cache is per session. It is bounded only by the number of parents, which a session creates finitely and on purpose.
-A test creates many parents to check that memory stays proportional to them.
+**Determinism (E2).** The answer for (R, S) is a function of the declared rules alone. It never depends on session
+history or search order:
+- **Declared rules only.** Discovery uses only `R._coerce_map_from_`, S's registered embeddings and R's declared
+  coercion sources. It never uses another pair's cache entry as an edge, so a warm cache can't find a composite a cold
+  one doesn't.
+- **A fixed choice.** When several composites or several embeddings apply, the model takes the first in declaration
+  order. The declaration order is part of each family's code, not of registration time. A debug check (on in tests)
+  evaluates all candidates on sample elements, and fails if they disagree.
+- **Consequence:** clearing or evicting any cache entry can't change an answer, which is what makes E1's eviction safe.
+
+**Termination (E3).**
+- Discovery never calls `pushout` or `get_action`, and never performs arithmetic. Family hooks
+  (`_coerce_map_from_`, `construction`) must be pure lookups on parent data, and must not call `bin_op` or build
+  elements of other parents.
+- `pushout` may call `has_coerce_map_from` (step 5). `get_action` may call `pushout` for a base change (§6). Neither
+  calls back into `bin_op`.
+- Every entry point (discovery, pushout, get_action, the compatibility hook of §9) carries a depth counter. Past its
+  bound it raises a typed `CoercionException("coercion search too deep: R, S")`, never a `RecursionError`. In wasm a
+  native stack overflow is a trap, not an exception.
+
+**Memory (E1).** Parents are created implicitly and in loops: `Zmod(n)` over a range, `RealField(prec)` for a computed
+precision, matrix spaces per dimension, every pushout's result. So the pair caches can't hold strong references.
+- They are **weakly keyed**: an entry dies with either parent. Where the runtime has no usable weak references, each
+  parent's cache is a bounded LRU (256 entries), under a global cap (65,536 entries) evicted oldest first.
+- The caches only memoise (see Determinism), so eviction changes speed, never answers.
+- The pushout cache follows the same rule.
+- Test: a loop that creates $10^5$ parents (`Zmod(n)` for $n < 10^5$, each mixed with ZZ) runs in bounded memory. Its peak
+  must stay under a stated ceiling, measured on a spot VM.
 
 ## 5. Pushout
 
 When neither `R.has_coerce_map_from(S)` nor the reverse holds, the model looks for the pushout $P$ of R and S.
 1. **Towers.** Unwind each parent's `construction()` to its base: $R = F_k \circ \cdots \circ F_1(B_R)$. ZZ, AA and SR
    have no construction; they are towers of length 0.
-2. **A common base.** Find a parent $B$ that both bases coerce into, usually ZZ. If there is none, fail.
+2. **A common base.** Find a parent $B$ that both bases coerce into, usually ZZ. Only the two bases and their own
+   declared coercion targets are tried, at most 8 candidates, using §4's discovery. If none works, fail.
 3. **Merge the two lists of functors** by rank, smallest first. Where both towers apply functors of the same kind at the
    same point, ask the two functors to merge, for example:
    - two `Completion[+Infinity, prec]` merge to the smaller precision;
@@ -151,7 +184,11 @@ When neither `R.has_coerce_map_from(S)` nor the reverse holds, the model looks f
    - two `Poly[t]` with the same variable merge to one.
 
    Functors that can't merge and have equal rank are ambiguous, so the pushout fails.
-4. **Apply** the merged tower to $B$ to get $P$.
+4. **Apply** the merged tower to $B$ to get $P$, always through each family's public constructor (`PolynomialRing`,
+   `Zmod`, `RealField`, `MatrixSpace`, ...), never a private fast path. So building $P$ (a GF(q) table, a matrix space
+   over a new base) passes the same admission checks and Stop polls as building it directly (E7).
+   - The pushout itself is bounded: precision merges only shrink, quotient merges only take gcds, and the merged tower
+     is no longer than the two towers together.
 5. **Require coercions** from both R and S into $P$. This step is easy to miss: `pushout(GF(5), QQ)` exists (it is
    GF(5)), but QQ does not coerce into GF(5), so `GF(5)(3) + 1/2` is a `TypeError`. That is B12 C13, right by construction.
 
@@ -190,7 +227,8 @@ AA, so `AA(2).sqrt() + 1` stays in AA (C2). Neither needs a construction.
 **Both directions.** RR and RDF coerce into each other, and so do CC and CDF. The **left operand's parent** wins:
 `RR(1) + RDF(1)` is in RR and `RDF(1) + RR(1)` is in RDF (rows3). The model applies this rule only when both maps exist.
 
-Pushout results are cached per `(R, S, op)`, with the operator kept because actions depend on it.
+Pushout results are cached per `(R, S, op)`, with the operator kept because actions depend on it. The cache is weak
+and bounded as in §4.
 
 ## 6. Actions
 
@@ -205,12 +243,17 @@ times a scalar. `get_action(R, S, op)` returns an Action or None:
 - **Integer division and `%`:** they follow the left parent's ring structure after coercion. `x//2` stays in
   $\mathbb{Z}[x]$ (rows1), while `x/2` is in $\mathbb{Q}[x]$, through the fraction field's coercion of the result.
 
-`bin_op(x, y, op)`, in order:
+`bin_op(x, y, op)`, in order. Sage 10.10's `coercion_model.explain` pins it (rows4):
 1. the same parent;
-2. an action of either operand on the other;
+2. **for `*`, `/` and `^` only**, an action of either operand on the other:
+   - `ZZ[x] * QQ` is "Action discovered" (right scalar multiplication by QQ), with the result in QQ[x];
+   - `Zmod(6)[t] * Zmod(10)` is an action, with the result over Z/2;
+   - `Mat(ZZ,2) * QQ[t]` is an action, with the result in matrices over QQ[t];
+   - `Mat(ZZ,2) * QQ^2` is a left action, with the result in QQ^2.
 3. a direct coercion (with the left-wins tie-break);
-4. a pushout;
-5. otherwise `TypeError: unsupported operand parent(s) for {op}: '{R}' and '{S}'`, with Sage's operator symbols `+`, `-`,
+4. a pushout. **`+` and `-` never use actions**: `ZZ[x] + QQ` and `Mat(ZZ,2) + QQ[t]` coerce both operands into the
+   pushout ("Arithmetic performed after coercions").
+5. otherwise (`QQ[t] * Mat(GF(5),2)` is "Unknown result parent") `TypeError: unsupported operand parent(s) for {op}: '{R}' and '{S}'`, with Sage's operator symbols `+`, `-`,
    `*`, `/`, `//`, `%` and `**` or `^` as Sage prints them.
 
 Comparison `==`:
@@ -254,8 +297,23 @@ Every PR does the same things:
 - reports the change in `isinstance` count and in size (§10).
 
 Families not yet moved keep working through a compatibility hook. When the model meets an operand whose parent isn't a
-`Parent`, it calls the operand's existing `__add__`/`__radd__`, exactly as today. So a half-migrated tree is never worse
-than now.
+`Parent`, it calls the operand's existing `__add__`/`__radd__`, as today.
+
+**A half-migrated tree can still change answers (E4),** in two ways, and the design handles both.
+- **Inputs change shape.** From M1 on, an integral rational stays a QQ element and no longer becomes an `int`. Legacy
+  code that branches on `isinstance(x, int)` takes other branches. That can fix wrong answers, and it can also turn
+  right ones wrong.
+  - M1 keeps `Rational` a `Fraction` subclass, so legacy `isinstance(x, Fraction)` paths still take it.
+  - M1 lists every legacy `isinstance(..., int)` site that a QQ element can now reach, from B12's census, and checks
+    each with a row.
+- **Reentrancy.** The hook calls a legacy `__add__`, which may call `parent(other)` or `R(other)`, which now goes through
+  `Parent.__call__` into the model, which delegates back to the legacy code.
+  - The hook keeps a reentrancy guard per (type, type, op). A re-entry returns `NotImplemented`, giving Python's
+    `TypeError` and then Sage's text, never a recursion.
+  - The §4 depth counter backs it up.
+- **The check per PR is a per-observation diff, not a count.** The B12 grid runs on the PR's build and on the previous
+  PR's build. Every changed observation is listed in the PR, and each must be a fix or be named and explained. "The P2
+  count did not grow" is not enough: rows can move between wrong answers at a constant count.
 
 | PR | Family | Acceptance rows | Notes |
 |---|---|---|---|
@@ -270,7 +328,7 @@ than now.
 | M9 | SR | C4 and SR absorption | last: SR coerces from almost everything |
 
 **Order:** M1, then M2, then M3, M4 and M5 in any order, then M6 to M9. Each PR goes to ENGINE and NUMERIC review.
-The B12 grid is rerun after each PR, and the P2 count must not grow.
+The B12 grid is rerun after each PR, with the per-observation diff above.
 
 ## 10. Size and speed
 
@@ -292,7 +350,8 @@ The B12 grid is rerun after each PR, and the P2 count must not grow.
 - Python `int` + `int` never enters the model.
 - Mixed operations do one dictionary lookup after the first time.
 - A benchmark row measures `sum(ZZ(i) for i in range(10**5))`, `(x+1)^50` in $\mathbb{Z}[x]$, and the mixed `QQ(1/2) +
-  ZZ['x'].gen()` in a loop, before and after M1 and M2. The target is no slower than today on same-parent loops.
+  ZZ['x'].gen()` in a loop, before and after M1 and M2, on a spot VM (not in the project). The target is no slower than
+  today on same-parent loops.
 
 ## 11. Testing
 
@@ -309,14 +368,17 @@ The B12 grid is rerun after each PR, and the P2 count must not grow.
   - the pushout's "require coercions" step dropped (C13 must fail);
   - the tie-break reversed (the RR/RDF rows);
   - the embedding check removed (`a + RR(1)` must stay a TypeError);
-  - the precision merge taking the max (C3).
+  - the precision merge taking the max (C3);
+  - discovery reading another pair's cache entry (a warm-vs-cold row must fail);
+  - the hook's reentrancy guard removed (a legacy-reentry row must fail with CoercionException, not loop);
+  - the action step applied to `+` (the `ZZ[x] + QQ` explain row).
 
 ## 12. Open questions for review
 
 1. **Python `int` subclasses** (numpy integers in Python mode): parent ZZ or their own type? The proposal is their own
    type, as Sage does for numpy scalars, with a row.
 2. **The uniqueness of parents** needs a cache keyed by construction arguments. Some of today's parents compare equal
-   without being identical. M1 adds a `UniqueFactory`, and the families move to it in their own PRs. Until then, the
-   model keys caches on equality, not identity.
+   without being identical. M1 adds a `UniqueFactory`, held through weak references (E1), and the families move to it
+   in their own PRs. Until then, the model keys caches on identity plus the construction key (§4, E6).
 3. **Exceptions to "never by special case":** the AA-to-double rounding difference (#2438) stays. Are there others to
    list up front?
