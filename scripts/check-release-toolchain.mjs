@@ -318,7 +318,7 @@ const exactPip = (spec) => {
 // inputs.NAME == 'v' (or != 'v') false for the literal the caller passes as NAME.  The expression is tokenized with
 // GitHub's quoting ('' in a literal is a quote, so a literal can hold && or a comparison's text); each term is an
 // operand (a 'literal' or a context path such as github.ref), or two joined by == or !=.  Anything else (||, !,
-// parentheses, functions, numbers, ${{ }} inside, a token the grammar doesn't have) keeps the step checked, as do
+// parentheses, functions, numbers, ${{ or }} anywhere inside, a quoted literal's text included, a token the grammar doesn't have) keeps the step checked, as do
 // an input the caller leaves to its default, passes as an expression, or names twice.  GitHub compares strings
 // without case; ASCII only (GitHub folds case by upper-casing, as .NET's OrdinalIgnoreCase does, and outside ASCII
 // that differs from JavaScript's lower-casing: U+017F upper-cases to S, and lower-cases to itself)
@@ -358,6 +358,9 @@ export function skipped(cond, withs) {
   let e = cond.trim();
   const w = e.match(/^\$\{\{([\s\S]*)\}\}$/);
   if (w) e = w[1];
+  // (GitHub looks for ${{ in the raw text before any quoting: one left anywhere, a literal's inside included, makes
+  // the if: a format() of text and expressions, a nonempty string, so true; and }} left means the wrapper was two)
+  if (e.includes("${{") || e.includes("}}")) return false;
   const terms = exprTerms(e);
   if (!terms) return false;
   if (Object.keys(withs).some((k) => NON_ASCII.test(k))) return false;
