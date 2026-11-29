@@ -304,6 +304,8 @@ class NumberField_absolute:
         # into a number field, embedded or not)
         if getattr(S, "is_exact", None) is not None and not S.is_exact():
             return False
+        if type(S).__name__.startswith(("RealField", "ComplexField", "RealDoubleField", "ComplexDoubleField", "RealBallField", "ComplexBallField", "RealIntervalField", "ComplexIntervalField")):
+            return False
         if S is getattr(sa, "QQbar", None) or S is getattr(sa, "AA", None):
             return False
         raise NotImplementedError("has_coerce_map_from: a number field knows its maps from itself, ZZ, QQ and other number fields")
