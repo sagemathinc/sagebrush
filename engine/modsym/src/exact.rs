@@ -21,9 +21,19 @@ use sagebrush_bigint::{BigInt, BigUint};
 use num_traits::{One, Signed, ToPrimitive, Zero};
 
 pub fn factor(mut n: u64) -> Vec<(u64, u32)> {
+    // Trial division by 2 and the odd numbers, stopping as soon as the
+    // cofactor is prime (is_prime is deterministic below 2^64), so a prime
+    // or a prime times small factors is immediate.  The test p <= n / p
+    // cannot overflow (p * p wrapped at p = 2^32, for the primes above
+    // (2^32 - 1)^2), and every 2^16 candidates ask a WebAssembly host for
+    // Stop: a product of two primes near 2^32 is still about 2^31 divisions
+    // (the review of EN11c C1, where dims answers any level by factoring it).
     let mut out = vec![];
-    let mut p = 2;
-    while p * p <= n {
+    let mut p = 2u64;
+    let mut tried = 0u64;
+    // (the cofactor's primality, tested again only when it changes)
+    let mut prime = is_prime(n);
+    while n > 1 && !prime && p <= n / p {
         let mut e = 0;
         while n % p == 0 {
             n /= p;
@@ -31,8 +41,14 @@ pub fn factor(mut n: u64) -> Vec<(u64, u32)> {
         }
         if e > 0 {
             out.push((p, e));
+            prime = is_prime(n);
         }
-        p += 1;
+        p += if p == 2 { 1 } else { 2 };
+        tried += 1;
+        if tried % (1 << 16) == 0 {
+            let _p = sagebrush_interrupt::enter("modsym factor");
+            sagebrush_interrupt::check_coarse();
+        }
     }
     if n > 1 {
         out.push((n, 1));
@@ -40,9 +56,9 @@ pub fn factor(mut n: u64) -> Vec<(u64, u32)> {
     out
 }
 
-fn kronecker_minus(d: i64, p: u64) -> i64 {
-    // (d/p) for d in {-1, -3}, p prime
-    let p = p as i64;
+pub(crate) fn kronecker_minus(d: i64, p: u64) -> i64 {
+    // (d/p) for d in {-1, -3}, p prime (in u64: a prime past i64::MAX
+    // must not wrap negative)
     if d == -1 {
         return if p == 2 { 0 } else if p % 4 == 1 { 1 } else { -1 };
     }
@@ -303,6 +319,15 @@ mod tests {
         // Carmichael numbers and strong pseudoprimes to small bases.
         for c in [561u64, 41041, 825265, 3215031751, 3825123056546413051] {
             assert!(!is_prime(c), "{}", c);
+        }
+    }
+
+    #[test]
+    fn kronecker_minus_past_i64_max() {
+        // 2^64 - 59 is 1 mod 4 and 2 mod 3; 2^64 - 189 is 3 mod 4 and 1 mod 3
+        // (a cast to i64 made both negative)
+        for (p, m1, m3) in [(18446744073709551557u64, 1, -1), (18446744073709551427, -1, 1), (5, 1, -1), (7, -1, 1), (2, 0, -1), (3, -1, 0)] {
+            assert_eq!((kronecker_minus(-1, p), kronecker_minus(-3, p)), (m1, m3), "{}", p);
         }
     }
 

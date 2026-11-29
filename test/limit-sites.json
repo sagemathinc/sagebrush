@@ -4442,10 +4442,20 @@
   "owner": "modular symbols",
   "reason": "a check-only example (the twisted traces' prime supply against L): its max is the largest sigma0 below 2^30 and its loops a level range; it refuses nothing"
  },
+ "engine/modsym/src/dims.rs :: trivial_formulas_match_the_tables :: assert!(want > u64::MAX as u128); #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "a test row: the expected dimension passes u64, so the u128 return is exercised"
+ },
  "engine/modsym/src/dirichlet.rs :: character :: self.value(v, x).map_or(u32::MAX, |t| t as u32) #0": {
   "class": "none",
   "owner": "modular symbols (engine)",
   "reason": "u32::MAX is the character table's marker for a non-unit residue; it caps nothing"
+ },
+ "engine/modsym/src/estimate.rs :: newforms :: let (d, dim_top) = (u64::try_from(d).unwrap_or(u64::MAX), (u64::try_from(dim_top).unwrap_or(u64::MAX), dim_top as f64)); #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "an estimate's report fields saturate at u64::MAX; its f64 terms carry the exact size, and no allocation or loop is bounded by them"
  },
  "engine/modsym/src/hecke_q.rs :: cusp_dim :: let Some(d) = gamma0_cusp_dim(m, k) else { return u64::MAX }; #0": {
   "class": "none",
@@ -4526,6 +4536,11 @@
   },
   "owner": "newforms traces",
   "reason": "the newforms trace route's fixed cap of 16 bad primes, kept as is; to move to the twisted traces' uncounted per-site loop (FU-B5-2)"
+ },
+ "engine/modsym/tests/factor_stop.rs :: factor_is_total_and_stoppable :: assert_eq!(factor(u64::MAX), vec![(3, 1), (5, 1), (17, 1), (257, 1), (641, 1), (65537, 1), (6700417, 1)]); #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "test lines: u64::MAX is factor's top input, and 'too large' matches the bound's existing refusal text; they cap nothing"
  },
  "engine/modsym/tests/hecke_q.rs :: the_bounds_at_extreme_inputs :: assert!(bytes >= work.min(u64::MAX / 16), \"{} {}\", n, k); #0": {
   "class": "none",
@@ -8192,6 +8207,11 @@
   "owner": "raster/image I/O",
   "row": "inv-31"
  },
+ "engine/py/src/lib.rs :: rational_newforms :: let bytes = sagebrush_modsym::estimate::newforms(n, 2, usize::try_from(bound).unwrap_or(usize::MAX)).bytes.ceil() as u64; #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "usize::MAX saturates a u64 bound passed to the cost model on 32-bit targets; it caps nothing"
+ },
  "engine/raster/src/dash.rs :: compare :: fn compare(path: &Path, array: &[f32], offset: f32, width: f32, cap: LineCap, t: Transform, size: u32) -> (usize, u8) { #0": {
   "class": "none",
   "owner": "raster/image I/O"
@@ -8847,6 +8867,11 @@
   "class": "none",
   "owner": "elliptic curves (engine)",
   "reason": "moments run with kmax already bounded and its result's bytes reserved; these lines refuse nothing themselves"
+ },
+ "engine/web/src/lib.rs :: dispatch :: let bytes = sagebrush_modsym::estimate::newforms(n, 2, usize::try_from(bound).unwrap_or(usize::MAX)).bytes.ceil() as u64; #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "usize::MAX saturates a u64 bound passed to the cost model on 32-bit targets; it caps nothing"
  },
  "engine/web/src/lib.rs :: dispatch :: let kmax = size(v, \"kmax\", Some(4), 64)?; #0": {
   "class": "1",
@@ -9671,6 +9696,11 @@
   "class": "none",
   "owner": "qpoly_eval",
   "reason": "qpoly_eval's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
+ },
+ "engine/web/tests/level_admission.rs :: level_sized_requests_are_admitted :: assert!(r[\"error\"].as_str().unwrap_or(\"\").contains(\"too large\"), \"{}\", r); #0": {
+  "class": "none",
+  "owner": "modular symbols (engine)",
+  "reason": "test lines: u64::MAX is factor's top input, and 'too large' matches the bound's existing refusal text; they cap nothing"
  },
  "engine/web/tests/nmod_alloc.rs :: peaks_within_bounds :: a[GCD_MAX_LEN - 1] = 1; #0": {
   "class": "none",

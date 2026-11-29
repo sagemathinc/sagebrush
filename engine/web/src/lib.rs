@@ -835,6 +835,11 @@ fn json_skip(b: &[u8], i: &mut usize) -> bool {
 /// [p, a_p] as a serde_json Value is an array (32) holding two Values (64),
 /// and the JSON Vec of values grows by doubling too (32 more); its text is
 /// at most 45 characters (48), twice for the reply String's doubling.
+/// A character's bytes per residue while it is built and used: its u32
+/// exponent table, from_exponents' and minimal()'s copies and a restriction
+/// (4 bytes each), and from_generators' closure queue (8).
+const CHAR_TABLE_BYTES_PER_RESIDUE: u64 = 4 * 4 + 8;
+
 /// The bytes of one entry of `characters` beyond its generators: a JSON
 /// object of five keys (a map node and key strings each, ~64 bytes per key),
 /// its three scalars and the "chi" array, and its text (about 100
@@ -953,7 +958,15 @@ fn u64s(v: &Value, what: &str) -> Result<Vec<u64>, String> {
         .collect()
 }
 
+/// The character of a request: chi = [order, gens, vals] (LMFDB's
+/// description), or the trivial character.  Its table of n exponents, and the
+/// copies and the closure queue that build it, are reserved first and held
+/// until the reply is text: a level-sized table used to be allocated before
+/// any admission (EN11c C1).
 fn character(n: u64, v: &Value) -> Result<Character, String> {
+    let bytes = n.saturating_mul(CHAR_TABLE_BYTES_PER_RESIDUE);
+    let held = sagebrush_ledger::reserve("character", bytes).map_err(|e| format!("character mod {}: {} bytes refused: {:?}", n, bytes, e))?;
+    AP_HELD.with(|h| h.borrow_mut().push(held));
     match v.get("chi") {
         None | Some(Value::Null) => Ok(Character::trivial(n)),
         Some(c) => {
@@ -1460,12 +1473,25 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         "dims" => {
             use sagebrush_modsym::dims::*;
             let (n, k) = (level(v)?, weight(v)?);
-            let eps = character(n, v)?.minimal();
-            // dim S^new(N) = sum over M (cond | M | N) of beta(N/M) dim S(M), beta = mu * mu.
-            let f = eps.conductor();
             let beta = |x: u64| -> i64 {
                 sagebrush_modsym::exact::factor(x).iter().map(|&(_, e)| match e { 1 => -2, 2 => 1, _ => 0 }).product()
             };
+            if v.get("chi").is_none_or(Value::is_null) {
+                // the trivial character: every dimension from the
+                // factorizations of N and its divisors, no table of N
+                // entries (a level-sized request aborted the process before
+                // any admission, EN11c C1)
+                // (in 128 bits: past 2^64 at large levels and weights, refused
+                // rather than wrapped)
+                let (c, e) = (dim_cusp_forms_trivial(n, k), dim_eisenstein_trivial(n, k));
+                let new: i128 = divisors(n).iter().map(|&m| beta(n / m) as i128 * dim_cusp_forms_trivial(m, k) as i128).sum();
+                let fit = |x: i128| u64::try_from(x).map_err(|_| format!("dims: a dimension at level {} and weight {} passes 2^64", n, k));
+                let (c, m, new) = (fit(c as i128)?, fit(2 * c as i128 + e as i128)?, fit(new)?);
+                return Ok(json!({ "order": 1, "conductor": 1, "cusp": c, "eisenstein": e, "modsym": m, "new": new }));
+            }
+            let eps = character(n, v)?.minimal();
+            // dim S^new(N) = sum over M (cond | M | N) of beta(N/M) dim S(M), beta = mu * mu.
+            let f = eps.conductor();
             let new: i64 = (1..=n).filter(|m| n % m == 0 && m % f == 0).map(|m| beta(n / m) * dim_cusp_forms(&eps.restrict(m), k) as i64).sum();
             Ok(json!({ "order": eps.order, "conductor": f, "cusp": dim_cusp_forms(&eps, k),
                        "eisenstein": dim_eisenstein(&eps, k), "modsym": dim_modsym(&eps, k), "new": new }))
@@ -1541,7 +1567,18 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                        "seconds": e.seconds, "seconds_low": e.seconds_low, "seconds_high": e.seconds_high, "bytes": e.bytes }))
         }
         "rational_newforms" => {
-            let r = sagebrush_modsym::newforms::rational_newforms(level(v)?, u(v, "bound").unwrap_or(1000), 40)?;
+            // (the bound capped as estimate_newforms caps it: the admission
+            // below runs the estimator, whose loops run to the bound)
+            let (n, bound) = (level(v)?, size(v, "bound", Some(1000), 1 << 24)? as u64);
+            // the cost model's peak bytes (estimate_newforms, fitted on
+            // measured runs: about 45 per modular symbol, at least N of them)
+            // reserved before any table exists, and held until the reply is
+            // text: a level-sized run used to grow memory until it trapped
+            // (EN11c C1)
+            let bytes = sagebrush_modsym::estimate::newforms(n, 2, usize::try_from(bound).unwrap_or(usize::MAX)).bytes.ceil() as u64;
+            let held = sagebrush_ledger::reserve("rational_newforms", bytes).map_err(|e| format!("rational_newforms: {} bytes refused: {:?}", bytes, e))?;
+            AP_HELD.with(|h| h.borrow_mut().push(held));
+            let r = sagebrush_modsym::newforms::rational_newforms(n, bound, 40)?;
             let forms = json!(r.forms.into_iter().map(|f| f.ap).collect::<Vec<_>>());
             // "details": what the forms come with (checked, not proven)
             Ok(if v.get("details").and_then(Value::as_bool) == Some(true) {

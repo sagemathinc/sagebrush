@@ -101,46 +101,61 @@ const NEWFORMS_RANGE: [f64; 2] = [0.61, 1.73];
 // Peak bytes: base, heilbronn, D_top^2, symbols, B d.
 const NEWFORMS_BYTES: [f64; 5] = [1.5572e+06, 5.0203e+05, 1.7363e+01, 4.5048e+01, 6.9154e+00];
 
-fn psi(n: u64) -> u64 {
-    crate::exact::factor(n).iter().fold(n, |m, &(p, _)| m / p * (p + 1))
+// (in u128: psi(N) passes 2^64 for N near it, e.g. 15 * 2^60)
+fn psi(n: u64) -> u128 {
+    crate::exact::factor(n).iter().fold(n as u128, |m, &(p, _)| m / p as u128 * (p as u128 + 1))
 }
 
 pub fn newforms(n: u64, k: usize, bound: usize) -> NewformsEstimate {
-    use crate::dims::{dim_cusp_forms, dim_eisenstein};
-    use crate::general::Character;
-    let ms: Vec<u64> = (1..=n).filter(|m| n % m == 0).collect();
+    use crate::dims::{dim_cusp_forms_trivial, dim_eisenstein_trivial, divisors};
+    // (the divisors from n's factorization and the trivial character's
+    // dimensions from each divisor's: no table of n entries, which made this
+    // estimator itself allocate by the level, EN11c C1)
+    let ms: Vec<u64> = divisors(n);
     let mut symbols = 0f64;
     let mut sum_d3 = 0f64;
-    let mut dim_top = 0u64;
+    let mut dim_top = 0u128;
     let mut cusp = std::collections::HashMap::new();
     for &m in &ms {
-        let eps = Character::trivial(m);
-        let (s, e) = (dim_cusp_forms(&eps, k), dim_eisenstein(&eps, k));
+        let (s, e) = (dim_cusp_forms_trivial(m, k), dim_eisenstein_trivial(m, k));
         cusp.insert(m, s);
-        symbols += (psi(m) * (k as u64 - 1)) as f64;
-        sum_d3 += ((s + e) as f64).powi(3);
-        dim_top = s + e;
+        // (in f64: psi(m) (k - 1) can pass u64 at large levels and weights)
+        symbols += psi(m) as f64 * (k as f64 - 1.0);
+        sum_d3 += ((s + e as u128) as f64).powi(3);
+        dim_top = s + e as u128;
     }
     // dim S^new(N) = sum over M | N of beta(N / M) dim S(M), beta = mu * mu
-    let beta = |x: u64| -> i64 { crate::exact::factor(x).iter().map(|&(_, e)| match e { 1 => -2, 2 => 1, _ => 0 }).product() };
-    let d = ms.iter().map(|&m| beta(n / m) * cusp[&m] as i64).sum::<i64>().max(0) as u64;
+    // (in i128: the dimensions pass 2^64 at large levels and weights; the
+    // estimate's u64 fields saturate, its f64 terms carry the size)
+    let beta = |x: u64| -> i128 { crate::exact::factor(x).iter().map(|&(_, e)| match e { 1 => -2, 2 => 1, _ => 0 }).product() };
+    let d = ms.iter().map(|&m| beta(n / m) * cusp[&m] as i128).sum::<i128>().max(0);
     // CRT primes: the coefficients of the charpoly of T = T_q0 + 3 T_q1 (the
     // usual choice) are bounded by those of (1 + b x)^d, b = sum c (2 q^((k-1)/2) + 1).
     let qs: Vec<u64> = (2..).filter(|&q| crate::exact::is_prime(q) && n % q != 0).take(2).collect();
     let b: f64 = qs.iter().zip([1.0, 3.0]).map(|(&q, c)| c * (2.0 * (q as f64).powf((k as f64 - 1.0) / 2.0) + 1.0)).sum();
     let (df, lb) = (d as f64, (1.0 + b).log2());
+    let (d, dim_top) = (u64::try_from(d).unwrap_or(u64::MAX), (u64::try_from(dim_top).unwrap_or(u64::MAX), dim_top as f64));
     let bits = if d == 0 { 0.0 } else { df * lb - 0.5 * df.log2() + 2.0 }; // ~ log2 of the largest coefficient, times 2
     let primes = if d == 0 { 0 } else { (bits / 30.99).ceil().max(1.0) as u64 };
     // trace primes: |tr a_n| <= d sigma0(n) n^((k-1)/2)
     let mut tb = 0f64;
     for m in 1..=bound as u64 {
+        // (each m is a factorization: a host Stop poll every 4096)
+        if m % 4096 == 0 {
+            sagebrush_interrupt::check_coarse();
+        }
         let s0 = crate::exact::factor(m).iter().map(|&(_, e)| e as f64 + 1.0).product::<f64>();
         tb = tb.max((m as f64).log2() * (k as f64 - 1.0) / 2.0 + s0.log2());
     }
     let trace_primes = if d == 0 { 0 } else { ((tb + df.log2() + 2.0) / 30.99).floor() as u64 + 1 };
-    let heil: f64 = (2..=bound as u64).filter(|&p| crate::exact::is_prime(p)).map(|p| p as f64 * (p as f64).ln()).sum::<f64>() * 1e-6;
+    let heil: f64 = (2..=bound as u64).filter(|&p| {
+        if p % 4096 == 0 {
+            sagebrush_interrupt::check_coarse();
+        }
+        crate::exact::is_prime(p)
+    }).map(|p| p as f64 * (p as f64).ln()).sum::<f64>() * 1e-6;
     let (pt, pc, bf) = (trace_primes as f64, primes as f64, bound as f64);
-    let dt = dim_top as f64;
+    let (dim_top, dt) = dim_top;
     let on = if d == 0 { 0.0 } else { 1.0 };
     let terms = vec![
         on,
@@ -158,4 +173,23 @@ pub fn newforms(n: u64, k: usize, bound: usize) -> NewformsEstimate {
     let seconds: f64 = terms.iter().zip(NEWFORMS_SECONDS).map(|(t, c)| t * c).sum();
     let bytes = NEWFORMS_BYTES[0] + on * (NEWFORMS_BYTES[1] * heil + NEWFORMS_BYTES[2] * dt * dt + NEWFORMS_BYTES[3] * symbols + NEWFORMS_BYTES[4] * bf * df);
     NewformsEstimate { n, k, bound, dim_new: d, dim_top, levels: ms.len(), symbols, primes, trace_primes, terms, seconds, seconds_low: seconds * NEWFORMS_RANGE[0], seconds_high: seconds * NEWFORMS_RANGE[1], bytes }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn psi_past_u64() {
+        // psi(N) = N prod (1 + 1/p) over p | N: at N = 15 * 2^60 it is
+        // 36 * 2^60, past 2^64 (a u64 fold wrapped)
+        let n = 15u64 << 60;
+        assert_eq!(psi(n), 36 * (1u128 << 60));
+        assert_eq!(psi(18446744073709551557), 18446744073709551558);
+        // the Manin symbols over all M | N at k = 2: the sum of psi(M), which
+        // is 105 * 2^60 - 70 exactly
+        let e = newforms(n, 2, 4);
+        let want = (105 * (1u128 << 60) - 70) as f64;
+        assert!((e.symbols / want - 1.0).abs() < 1e-12, "{}", e.symbols);
+    }
 }

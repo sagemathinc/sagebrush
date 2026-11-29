@@ -191,16 +191,30 @@ fn estimate<'py>(py: Python<'py>, n: u64, q: u64) -> PyResult<Bound<'py, PyDict>
 #[pyo3(signature = (n, bound=1000, threads=0, details=false))]
 fn rational_newforms<'py>(py: Python<'py>, n: u64, bound: u64, threads: usize, details: bool) -> PyResult<Bound<'py, PyAny>> {
     lk(n, None)?;
-    let r = run(py, threads, || sagebrush_modsym::newforms::rational_newforms(n, bound, 40))?.map_err(err)?;
-    let forms: Vec<Vec<(u64, i64)>> = r.forms.into_iter().map(|f| f.ap).collect();
-    if !details {
-        return Ok(forms.into_pyobject(py)?.into_any());
+    // (the bound capped as the web dispatcher caps it: the admission below
+    // runs the estimator, whose loops run to the bound)
+    if bound > 1 << 24 {
+        return Err(err(format!("rational_newforms: the bound must be at most {}", 1u64 << 24)));
     }
-    let d = PyDict::new(py);
-    d.set_item("forms", forms)?;
-    d.set_item("status", r.status)?;
-    d.set_item("checks", r.checks)?;
-    Ok(d.into_any())
+    // the cost model's peak bytes reserved before the run and held until the
+    // result is Python objects, as the web dispatcher does (EN11c C1)
+    let bytes = sagebrush_modsym::estimate::newforms(n, 2, usize::try_from(bound).unwrap_or(usize::MAX)).bytes.ceil() as u64;
+    let (r, held) = run(py, threads, || {
+        let held = sagebrush_ledger::reserve("rational_newforms", bytes).map_err(|e| format!("rational_newforms: {} bytes refused: {:?}", bytes, e))?;
+        sagebrush_modsym::newforms::rational_newforms(n, bound, 40).map(|r| (r, held))
+    })?.map_err(err)?;
+    let forms: Vec<Vec<(u64, i64)>> = r.forms.into_iter().map(|f| f.ap).collect();
+    let out = if !details {
+        forms.into_pyobject(py)?.into_any()
+    } else {
+        let d = PyDict::new(py);
+        d.set_item("forms", forms)?;
+        d.set_item("status", r.status)?;
+        d.set_item("checks", r.checks)?;
+        d.into_any()
+    };
+    drop(held);
+    Ok(out)
 }
 
 // ---- sagebrush.ap: traces of Frobenius of elliptic curves ----
