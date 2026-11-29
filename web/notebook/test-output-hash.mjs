@@ -8,6 +8,8 @@
 //      output, no divergence (the migration window: compared on outOld).
 //   4. Two displays that differ only in nested data: different out, equal outOld (the old format could not tell them).
 //   5. The same display with its keys in another order: the same out.
+//   6. The journal's own record of a run (its outv kept), replayed: the same output no divergence, another a divergence.
+//   7. Two displays differing only in a Date (hashed as its toJSON): different out.
 //   bun web/notebook/test-output-hash.mjs
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,8 +37,12 @@ try {
   k.start();
   const sink = { start() {}, display() {}, out() {}, interact() {}, clear() {} };
   const run = async (display) => { shown = display; await new Promise((done) => k.execute("same code", { mode: "python" }, { ...sink, done })); return last; };
-  const nb = { cells: () => [], output: { sink: () => sink }, setExecCount() {} };
-  const j = createJournal({ kernel: k, nb, history: () => null, notebookId: () => null, textHash: () => null, blobs: async () => null, reproducible: () => false, local: true });
+  const nb = { cells: () => [], output: { sink: () => sink }, setExecCount() {}, flush() {} };
+  // (the journal's own records, as it writes them to the notebook's history)
+  const journaled = [];
+  const history = { journal: (recs) => journaled.push(...recs), head: () => null };
+  const j = createJournal({ kernel: k, nb, history: () => history, notebookId: () => "nb", textHash: () => (t) => `h:${t}`, blobs: async () => null, reproducible: () => false, local: true });
+  j.workerName(); // (the session of this interpreter, as the kernel asks for it when it starts its worker)
   // (a recorded run, as the journal keeps it (out and outv), replayed with `display` shown)
   const replay = async (recorded, display) => { shown = display; return (await j.replay({ events: [{ code: "same code", run: { ...recorded, n: 1 } }] })).diverged; };
   const one = { "application/json": { answer: 1 } }, two = { "application/json": { answer: 2 } };
@@ -53,6 +59,18 @@ try {
   const a = await run({ "text/plain": "x", "application/json": { b: 1, a: [1, { d: 2, c: 3 }] } });
   const b = await run({ "application/json": { a: [1, { c: 3, d: 2 }], b: 1 }, "text/plain": "x" });
   check(a.out === b.out, "5. the same display, its keys in another order: the same out", [a.out, b.out]);
+  // 6. the journal's own record of a run (not one made here), replayed: the same output, no divergence; another
+  //    nested value, a divergence (a record that lost its outv would be compared on outOld, and diverge falsely)
+  const at = journaled.length;
+  await run(one);
+  const own = journaled.slice(at).find((r) => r.type === "run");
+  check(own?.outv === OUT_HASH_VERSION, "6. the journal's own record of a run keeps its hash's format (outv)", own);
+  const ownRun = own && { kind: own.kind, t: own.t, ms: own.ms, out: own.out, ...(own.outv ? { outv: own.outv } : {}) };
+  check(own && (await replay(ownRun, one)).length === 0, "6. …replayed with the same nested output: no divergence");
+  check(own && (await replay(ownRun, two)).length === 1, "6. …replayed with another nested value: the run diverges");
+  // 7. a value with toJSON (a Date, which a structured clone keeps) hashed as its JSON: two dates, two hashes
+  const t1 = await run({ "application/json": { when: new Date(0) } }), t2 = await run({ "application/json": { when: new Date(86400000) } });
+  check(t1.out !== t2.out, "7. displays differing only in a Date: different out", [t1.out, t2.out]);
   k.close();
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
