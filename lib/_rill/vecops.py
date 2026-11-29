@@ -558,7 +558,9 @@ def _order_method(v, call):
     from .values import Lang, sym
     choices = ("auto", "shell", "radix")
     # (none, NULL or the whole choices vector: the first, as match.arg takes it)
-    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "character" and tuple(v.data) == choices):
+    # (a named vector, even with empty names, is not the choices vector: R 4.5.3 rejects it as length 3)
+    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "character" and tuple(v.data) == choices
+                                  and not (v.attrs and "names" in v.attrs)):
         return "auto"
     where = Lang(sym("match.arg"), [(None, sym("method"))])
 

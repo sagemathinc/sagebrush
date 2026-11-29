@@ -135,3 +135,9 @@ unique(1:3, nmax = 0.5)
 order(3:1, method = NULL); order(3:1, method = c("auto", "shell", "radix")); order(3:1, method = "rad")
 #-- order-error-method-two
 order(3:1, method = c("auto", "shell"))
+#-- order-error-method-named-choices
+order(3:1, method = c(x = "auto", y = "shell", z = "radix"))
+#-- order-error-method-empty-names
+m <- c("auto", "shell", "radix"); names(m) <- c("", "", ""); order(3:1, method = m)
+#-- order-method-named-scalar
+order(3:1, method = c(x = "a"))

@@ -389,6 +389,24 @@
    "status": 1,
    "stderr": "Error in match.arg(method) : 'arg' must be of length 1\nCalls: order -> match.arg\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "order-error-method-named-choices",
+   "status": 1,
+   "stderr": "Error in match.arg(method) : 'arg' must be of length 1\nCalls: order -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-error-method-empty-names",
+   "status": 1,
+   "stderr": "Error in match.arg(method) : 'arg' must be of length 1\nCalls: order -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-method-named-scalar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 2 1\n"
   }
  ],
  "file": "rill-tests/vec/test_4.R",
