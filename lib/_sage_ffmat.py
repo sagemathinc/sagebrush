@@ -2482,7 +2482,7 @@ def _engine_echelon_transport(rows, ncols, p, want_rows):
     determinant factor as an int, the reply's rows text or None).  No
     field element is made here; each text is dropped as soon as the next
     one exists."""
-    from _sagebrush_lib._engine import call_text
+    from _sagebrush_lib._engine import call_text, unwrap_reply
     flag = "true" if want_rows else "false"
     # one join: parts is [prefix, row 0, ";", row 1, ..., suffix], so the
     # matrix text is never a separate string (digits only: nothing to
@@ -2499,9 +2499,8 @@ def _engine_echelon_transport(rows, ncols, p, want_rows):
     del req
     r = _json.loads(reply)
     del reply
-    if "error" in r:
-        raise ValueError(r["error"])
-    r = r["ok"]
+    # (every reply shape: a memory refusal is the memory guards' MemoryError)
+    r = unwrap_reply(r)
     piv = [int(t) for t in r["pivots"].split(",")] if r["pivots"] else []
     return piv, int(r["det"]), (r.pop("rows") if want_rows else None)
 
