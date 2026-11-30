@@ -194,6 +194,10 @@ for kw in ("rtol", "rcond"):
 for ax in ((-3, -3), (-1, -1), (0, -3), (1, 1), (5, 5), (0, 3), (-4, 0), (-3, -1)):
     for p_ in (1, -1, np.inf, None, "fro", 2):
         show(f"norm axis={ax} ord={p_}", lambda: L.norm(np.ones((2, 3, 4), dtype=f4), p_, axis=ax))
+# (the third review's hold) a tuple of other than two axes is NumPy's ValueError before any axis is checked
+for ax in ((0, 1, 2**31), (0, 1, 3), (0, 1, 2), (), (0, 0, 0), (-9, 1, 2, 0)):
+    for p_ in (1, None, "fro"):
+        show(f"norm axis={ax} ord={p_}", lambda: L.norm(np.ones((2, 3, 4), dtype=f4), p_, axis=ax))
 import time
 for n in (40_000, 200_000):
     s = "a" + "\0" * n + "b"

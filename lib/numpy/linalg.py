@@ -479,6 +479,9 @@ def norm(x, ord=None, axis=None, keepdims=False):
         if ord == 1:
             return _np.sum(a, axis=axis, keepdims=keepdims)
         return _np.sum(a ** ord, axis=axis, keepdims=keepdims) ** (1.0 / ord)
+    # (more or fewer than two axes is NumPy's ValueError, checked before any axis is normalized)
+    if len(axis) != 2:
+        raise ValueError("Improper number of dimensions to norm.")
     # (the two axes as non-negative indices, as NumPy's normalize_axis_index makes them (AxisError out of range):
     # the 1 and inf norms reduce one axis and then index the other; the same axis twice is NumPy's ValueError)
     r0, r1 = (_np._normalize_axis_index(ax, x.ndim) for ax in axis)
