@@ -107,6 +107,21 @@ show("lstsq NaN residual row 3x2", lambda: L.lstsq([[2.0, 0], [0.0, 1], [0, 0]],
 show("lstsq rcond str", lambda: L.lstsq([[2.0]], [3.0], rcond="bad"))
 show("lstsq rcond str 2x2", lambda: L.lstsq([[2.0, 1], [1, 1]], [3.0, 1], rcond="bad"))
 print("lstsq rank type", type(L.lstsq([[1.0]], [1.0])[2]).__name__)
+# (second review: a singular value exactly at the cutoff; one below eps max(s) kept, accurate relative to itself; a
+# rank-2 integer matrix at rcond=-1; several cutoffs, broadcast as the gufunc's input; a NaN cutoff (dlascl's argument
+# error leaves B's row as it is); a NaN in B of a wide system, kept out of the row the LQ's reflectors don't reach)
+show("lstsq at cutoff", lambda: L.lstsq([[1.5, 0.5], [0.5, 1.5]], [1.0, 0], rcond=0.5))
+show("lstsq tiny kept", lambda: L.lstsq([[1.0, 1], [0, 1e-16]], [0, 1e-16], rcond=1e-18))
+show("lstsq tiny kept s", lambda: L.lstsq([[1.0, 1], [0, 1e-16]], [0, 1e-16], rcond=1e-18)[3][-1] * 1e17)
+show("lstsq rank-2 rcond=-1", lambda: L.lstsq([[1.0, 3, 4], [-3, 0, -3], [-2, 2, 0], [-2, -1, -3]], [-2.0, -3, -4, -1], rcond=-1))
+show("lstsq rcond list 1x1", lambda: L.lstsq([[2.0]], [1.0], rcond=[0.3, 0.6]))
+show("lstsq rcond list 2x2", lambda: L.lstsq([[1.5, 0.5], [0.5, 1.5]], [1.0, 0], rcond=[0.3, 0.6]))
+show("lstsq rcond [0.5]", lambda: L.lstsq([[1.5, 0.5], [0.5, 1.5]], [1.0, 0], rcond=[0.5]))
+show("lstsq rcond [[0.5]] tall", lambda: L.lstsq([[1.0, 2], [3, 4], [5, 7]], [1.0, 0, 2], rcond=[[0.5]]))
+show("lstsq rcond nan", lambda: L.lstsq(np.diag([1.0, 0]), [1.0, 1], rcond=np.nan))
+show("lstsq NaN B wide", lambda: L.lstsq([[1.0, 0, 0], [0, 1, 0]], [1.0, np.nan]))
+show("lstsq NaN B wide 2x3", lambda: L.lstsq([[1.0, 2, 0], [0, 1, 1]], [[1.0, 1], [np.nan, 2]]))
+show("lstsq wide 3x4", lambda: L.lstsq([[1.0, 2, 0, 1], [0, 1, 1, 2], [1, 0, 3, 1]], [1.0, 2, 3]))
 
 # matrix_rank
 show("rank float32", lambda: L.matrix_rank(np.diag(np.float32([1, 1e-8]))))
@@ -145,6 +160,15 @@ def pinv_raise():
 
 
 show("pinv rcond=-1 raise", pinv_raise)
+
+
+def pinv_f32_over():
+    with np.errstate(over="raise"):
+        return L.pinv(np.diag(np.float32([1e-40, 2e-40])), rcond=0)
+
+
+show("pinv float32 overflow raise", pinv_f32_over)
+show("pinv float32 overflow", lambda: np.isnan(L.pinv(np.diag(np.float32([1e-40, 2e-40])), rcond=0)))
 show("pinv hermitian", lambda: L.pinv(np.array([[2.0, 1], [1, 3]]), hermitian=True))
 
 # qr's modes
