@@ -417,14 +417,14 @@ test("the long tier: the nightly schedule and a dispatch with long set; never a 
   for (const o of longRuns) {
     assert.equal(o.long, "true");
     assert.deepEqual(JSON.parse(o.mpmath_backends), ["sagebrush", "python"]);
-    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "client", "pwa", "lti", "lti-b", "share-dialog-2"]);
+    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "share-dialog-2"]);
     assert.equal(o.slow_tests, "true");
     assert.equal(o.slow_scope, "1");
   }
   for (const o of notLong) {
     assert.equal(o.long, "false", JSON.stringify(o));
     assert.deepEqual(JSON.parse(o.mpmath_backends), ["sagebrush"]);
-    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "client", "pwa", "lti", "lti-b"]);
+    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered"]);
     assert.equal(o.slow_tests, "false");
     assert.equal(o.slow_scope, "");
   }
@@ -553,7 +553,8 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
     "web/workspace/doc-sync.ts", "web/notebook/sync-rows.js", "web/notebook/db-merge3.ts", "web/board/syncdb.ts",
     "web/share/files.ts", "web/share-client/upload.ts", "web/csp.ts", "web/csp-policy.mts", "web/safe-html.ts",
     "web/cloud/share/server.ts", "web/cloud/share/migrations/0009_remotes.sql", "web/cloud/remote/relay.ts",
-    "web/cloud/mirror/account.ts", "web/cloud/lti/launch.ts", "web/cloud/support/support.ts", "web/workspace/agent-chat/mirror-format.ts",
+    "web/cloud/mirror/account.ts", "web/cloud/lti/launch.ts", "web/cloud/support/support.ts", "web/cloud/sync/server.ts", "web/cloud/site/src/index.ts", "web/cloud/files/src/prod.ts", "web/cloud/fund/ledger.ts",
+    "web/workspace/agent-chat/mirror-format.ts",
     "web/workspace/export/run.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/workspace/migrate.ts", "web/board/export.ts",
     "web/latex/save.ts", "scripts/check-export-size.mjs",
     // (the LaTeX group's inputs: its ceiling is checked only in the full tier's web-artifacts)
@@ -940,6 +941,28 @@ test("master's pin commit (a push to master changing only wasm/pins.json): no te
     const f = classify([...files], "", { ...env });
     assert.equal(f.pin_commit, "false", `${files.join()} ${JSON.stringify(env)}`);
     assert.equal(f.engine_smoke, "true", `${files.join()} ${JSON.stringify(env)}`);
+  }
+});
+
+test("the pin's own merge queue group (its whole diff is wasm/pins.json): no test runs again; the modules' build and check stay", () => {
+  const group = { GITHUB_EVENT_NAME: "merge_group" };
+  const o = classify(["wasm/pins.json"], "", group);
+  assert.equal(o.pin_group, "true");
+  const kept = new Set(["wasm_build", "pin_commit", "pin_group", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested"]);
+  for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
+  assert.deepEqual([o.wasm_build, o.pin_commit], ["true", "false"]);
+  // (the pins and one other file, a group that deletes or renames them, a pull request or push of the pins: the usual
+  // selection, a merge group's full tier included)
+  for (const [files, env, full] of [
+    [["wasm/pins.json", "src/x.ts"], group, "true"],
+    [["wasm/pins.json", "README.md"], group, "true"],
+    [["wasm/pins.json", "wasm/pins.old.json"], group, "true"],
+    [["wasm/pins.json"], {}, undefined],
+    [["wasm/pins.json"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }, undefined],
+  ] as const) {
+    const f = classify([...files], "", { ...env });
+    assert.equal(f.pin_group, "false", `${files.join()} ${JSON.stringify(env)}`);
+    if (full) assert.equal(f.full, full, `${files.join()} ${JSON.stringify(env)}`);
   }
 });
 

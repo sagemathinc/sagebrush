@@ -169,6 +169,9 @@ impl<'a> Dec<'a> {
         while self.i < self.s.len() && self.s[self.i] != stop {
             self.i += 1;
         }
+        if self.i == self.s.len() {
+            bad();
+        }
         let r = std::str::from_utf8(&self.s[st..self.i]).unwrap_or_else(|_| bad());
         self.i += 1;
         r
@@ -183,7 +186,21 @@ impl<'a> Dec<'a> {
     fn q(&mut self) -> Q {
         let t = self.until(b';');
         let (n, d) = t.split_once('/').unwrap_or_else(|| bad());
-        Q::new(parse_int(n).unwrap_or_else(|| bad()), parse_int(d).unwrap_or_else(|| bad()))
+        let (n, d) = (parse_int(n).unwrap_or_else(|| bad()), parse_int(d).unwrap_or_else(|| bad()));
+        if num_traits::Zero::is_zero(&d) {
+            bad();
+        }
+        Q::new(n, d)
+    }
+    /// A count of `k` items of at least `min` bytes each, read from what is
+    /// left: a count the remaining bytes can't hold is malformed (before any
+    /// item is read or reserved).
+    fn count(&mut self, min: usize) -> usize {
+        let k = self.number();
+        if k.checked_mul(min).is_none_or(|b| b > self.s.len() - self.i) {
+            bad();
+        }
+        k
     }
     fn braced(&mut self) -> Expr {
         if self.next() != b'{' {
@@ -201,6 +218,9 @@ impl<'a> Dec<'a> {
             bad();
         }
         let st = self.i;
+        if n > self.s.len() - st {
+            bad();
+        }
         self.i += n;
         std::str::from_utf8(&self.s[st..self.i]).unwrap_or_else(|_| bad()).to_string()
     }
@@ -236,7 +256,7 @@ impl<'a> Dec<'a> {
                 _ => bad(),
             })),
             c @ (b'A' | b'M') => {
-                let k = self.number();
+                let k = self.count(3);
                 let v: Vec<Expr> = (0..k).map(|_| self.braced()).collect();
                 raw(if c == b'A' { Kind::Add(v) } else { Kind::Mul(v) })
             }
@@ -255,24 +275,24 @@ impl<'a> Dec<'a> {
                         _ => bad(),
                     }),
                 };
-                let k = self.number();
+                let k = self.count(3);
                 let v: Vec<Expr> = (0..k).map(|_| self.braced()).collect();
                 raw(Kind::Fun(f, v))
             }
             b'D' => {
                 let n = self.name();
-                let m = self.number();
+                let m = self.count(2);
                 if self.next() != b',' {
                     bad();
                 }
                 let mut idx = vec![];
                 for _ in 0..m {
-                    idx.push(self.number() as u32);
+                    idx.push(u32::try_from(self.number()).unwrap_or_else(|_| bad()));
                     if self.next() != b',' {
                         bad();
                     }
                 }
-                let k = self.number();
+                let k = self.count(3);
                 let v: Vec<Expr> = (0..k).map(|_| self.braced()).collect();
                 raw(Kind::Fun(Fun::Deriv(n.into(), idx), v))
             }
