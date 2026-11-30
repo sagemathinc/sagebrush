@@ -13,11 +13,11 @@
 //! in registers, under a fixed threshold, and, updating, |C| as the first block reads it) proves that impossible
 //! for ordinary inputs, whose tiles are then written as they always were. Past the screen each tile column is
 //! checked before it is written; where an element would go from finite to Inf or NaN while that block's A and B
-//! entries are finite, the element's block is redone in power-of-two scaled arithmetic ([`rescaled`]), p in
-//! order with a compensation term, then unscaled. So such an element is finite whenever the exact running sum of
-//! the (rounded) products at every block boundary is, short of a sum within a rounding or two of the overflow
-//! threshold (the reference BLAS, adding term by term, needs every partial sum finite). Elements that stay finite
-//! keep the kernel's bits; the check is per element, so the result still doesn't depend on the partition.
+//! entries are finite, the element's block is redone in power-of-two scaled arithmetic ([`rescaled`]), summed
+//! exactly and rounded, then unscaled. So such an element is finite whenever the exact running sum of the
+//! (rounded) products at every block boundary is, short of a sum within a rounding of the overflow threshold (the
+//! reference BLAS, adding term by term, needs every partial sum finite). Elements that stay finite keep the
+//! kernel's bits; the check is per element, so the result still doesn't depend on the partition.
 
 #[allow(unused_imports)]
 use crate::micro::{Micro, Scalar, ACC_LEN};
@@ -438,10 +438,10 @@ fn tiles<K: Micro, const CHECK: u8>(kern: &K, blk: &Block, c_cols: &mut [f64], a
 /// the kernel's sum of A(i, p) B(p, j) over this block, p in p0..p0 + kc, made it Inf or NaN. If every A(i, p) and
 /// B(p, j) of the block is finite, the block is redone for this element: old and the products scaled by one power of
 /// two 2^-d, chosen so that no partial sum can overflow (|partial| <= |old| + kc max|a| max|b|), A's and B's share
-/// of it split to keep both as far from underflow as possible, then summed in p order with a compensation term and
-/// multiplied by 2^d. The result is within GEMM's error bound (what scaling loses below 2^-1022 is far smaller
-/// than u |A||B|), and +-Inf only where the exact sum of the rounded products overflows or is within a rounding or
-/// two of doing so. `None` when the block has an Inf or a NaN: the natural value stands.
+/// of it split to keep both as far from underflow as possible, then summed exactly and rounded (within an ulp or
+/// so) and multiplied by 2^d. The result is within GEMM's error bound (what scaling loses below 2^-1022 is far
+/// smaller than u |A||B|), and +-Inf only where the exact sum of the rounded products overflows or is within a
+/// rounding of doing so. `None` when the block has an Inf or a NaN: the natural value stands.
 #[allow(clippy::too_many_arguments)]
 #[cold]
 fn rescaled(a: &Mat, b: &Mat, i: usize, j: usize, p0: usize, kc: usize, old: f64, subtract: bool) -> Option<f64> {
@@ -474,17 +474,35 @@ fn rescaled(a: &Mat, b: &Mat, i: usize, j: usize, p0: usize, kc: usize, old: f64
         _ => 0,
     };
     let db = d - da;
-    // (with Neumaier's compensation term: terms rounded away one by one against a large partial sum would leave an
-    // exact sum just below the overflow threshold rounded past it once unscaled)
-    let (mut s, mut c) = (ldexp(old, -d), 0.0f64);
+    // (summed exactly, as a nonoverlapping expansion (Shewchuk's Grow-Expansion with zero elimination: at most
+    // one component per term, every TwoSum below 2^1022 by the choice of d), then its components added smallest
+    // first: no term is rounded away before the larger ones cancel)
+    let mut e = [0.0f64; KC + 1];
+    let mut len = 0;
+    let mut grow = |mut q: f64| {
+        let mut k = 0;
+        for i in 0..len {
+            let (x, u) = (e[i], q + e[i]);
+            let bv = u - q;
+            let err = (q - (u - bv)) + (x - bv);
+            q = u;
+            if err != 0.0 {
+                e[k] = err;
+                k += 1;
+            }
+        }
+        if q != 0.0 {
+            e[k] = q;
+            k += 1;
+        }
+        len = k;
+    };
+    grow(ldexp(old, -d));
     for (x, y) in pairs() {
         let p = ldexp(x, -da) * ldexp(y, -db);
-        let t = if subtract { -p } else { p };
-        let u = s + t;
-        c += if s.abs() >= t.abs() { (s - u) + t } else { (t - u) + s };
-        s = u;
+        grow(if subtract { -p } else { p });
     }
-    Some(ldexp(s + c, d))
+    Some(ldexp(e[..len].iter().fold(0.0, |s, &v| s + v), d))
 }
 
 /// C = A * B on the selected kernel with up to `threads` threads (natively through engine/par when the
@@ -945,6 +963,30 @@ pub(crate) mod tests {
                 let mut c = vec![f64::NAN; m];
                 assert!(gemm_on(kern, &a, &b, &mut c, t));
                 assert!(c.iter().all(|&x| x == want), "{} t={t}: {:?}", kern.name(), &c[..2]);
+            }
+        }
+    }
+
+    /// A redone block cancels exactly (review of B157, r0745 #2): rows [p, q, r, -q, -r, -p] (p = 2^535, q = 2^480,
+    /// r = 2^425) times a column of 2^600 are exactly 0 (Sage's value; NumPy's NaN is Inf - Inf), for either sign;
+    /// the compensated sum lost r 2^600 in its compensation term and gave -Inf. Without the -r the exact value
+    /// r 2^600 = 2^1025 overflows: +Inf.
+    #[test]
+    fn a_redone_block_cancels_exactly() {
+        let (p, q, r, b) = (2f64.powi(535), 2f64.powi(480), 2f64.powi(425), 2f64.powi(600));
+        let m = 16usize;
+        for (row, want) in [(vec![p, q, r, -q, -r, -p], 0.0), (vec![-p, -q, -r, q, r, p], 0.0), (vec![p, q, r, -q, -p], f64::INFINITY)] {
+            let k = row.len();
+            let av: Vec<f64> = (0..m * k).map(|t| row[t / m]).collect();
+            let bv = vec![b; k];
+            let a = Mat::new(&av, m, k, m).unwrap();
+            let bm = Mat::new(&bv, k, 1, k).unwrap();
+            for kern in all_kernels() {
+                for t in [1, 2, 3] {
+                    let mut c = vec![f64::NAN; m];
+                    assert!(gemm_on(kern, &a, &bm, &mut c, t));
+                    assert!(c.iter().all(|&x| x == want), "{} t={t} {row:?}: {:?}", kern.name(), &c[..2]);
+                }
             }
         }
     }

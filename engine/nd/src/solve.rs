@@ -521,6 +521,19 @@ mod tests {
         }
     }
 
+    /// r0745 #1, MATLAB mode, every kernel: [[1, -h/64, -h], [0, h/256, -h/8], [0, 0, h/2]] \ [1, 0, 0] is [1, 0, 0]
+    /// with rcond 0x0.13b13b13b13b1p-1022 (dtrcon's and NumPy's), not the scaled estimate's 0x0.1a41a41a41a42p-1022.
+    #[test]
+    fn a_top_of_range_triangle_keeps_its_rcond() {
+        let h = 2f64.powi(1023);
+        let a = [1.0, 0.0, 0.0, -h / 64.0, h / 256.0, 0.0, -h, -h / 8.0, h / 2.0];
+        for k in kernels() {
+            let (x, rep, _) = run(k, &a, &[1.0, 0.0, 0.0], 3, 1);
+            assert_eq!(x, vec![1.0, 0.0, 0.0], "{}", k.name());
+            assert_eq!((rep.structure, rep.rcond), (Structure::Upper, f64::from_bits(0x0001_3b13_b13b_13b1)), "{}", k.name());
+        }
+    }
+
     /// rcond exactly eps is not "nearly singular" (0 < rcond < eps, strictly; grader G2): diag(1, eps) has
     /// ||A^-1||_1 = 1/eps = 2^52 exactly, so rcond = 2^-52 = eps exactly.
     #[test]

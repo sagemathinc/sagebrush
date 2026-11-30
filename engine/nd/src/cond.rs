@@ -166,13 +166,21 @@ fn rcond_from(est: f64, anorm: f64) -> f64 {
 
 /// rcond by [`lacn2`] on B = A^-1 (`apply`), with the vectors scaled by 2^s (the module's Scale): rcond_from(est
 /// of 2^s ||A^-1||_1, ||A||_1 / 2^s), s clamped to keep 2^s / n and 2^(s + 1) normal. Where s was raised above 0
-/// and that overflowed (cond(A) within 2^s of the overflow threshold), the unscaled estimate's result.
+/// and any solve of that estimate overflowed (an Inf or NaN in a vector, even one the estimate then stepped past:
+/// the transposed solve's choice of column), the unscaled estimate's result.
 fn scaled_rcond(n: usize, anorm: f64, work: &mut [f64], apply: &mut dyn FnMut(&mut [f64], bool)) -> f64 {
     let lg = (usize::BITS - n.leading_zeros()) as i32;
     let s = ilogb(anorm).map_or(0, |ea| ea.min(0).max(ea + lg + 2 - 1022).clamp(lg - 1022, 1021));
     let (x, xi) = work.split_at_mut(n);
-    let est = lacn2_scaled(n, ldexp(1.0, s), x, xi, apply);
-    if s > 0 && !est.is_finite() {
+    if s <= 0 {
+        return rcond_from(lacn2_scaled(n, ldexp(1.0, s), x, xi, apply), ldexp(anorm, -s));
+    }
+    let mut over = false;
+    let est = lacn2_scaled(n, ldexp(1.0, s), x, xi, &mut |v: &mut [f64], t| {
+        apply(v, t);
+        over |= v.iter().any(|w| !w.is_finite());
+    });
+    if over {
         return rcond_from(lacn2_scaled(n, 1.0, x, xi, apply), anorm);
     }
     rcond_from(est, ldexp(anorm, -s))
@@ -532,6 +540,21 @@ mod tests {
             // (getrf of U is U itself: no pivoting, L = I)
             assert_eq!(gecon(&u, 2, 2, norm1(&u, 2), &mut w), 1.0 / 27.0, "s = {s:e}");
         }
+    }
+
+    /// A raised scale's overflow is caught even where the estimate stays finite (review of B157, r0745 #1): U =
+    /// [[1, -h/64, -h], [0, h/256, -h/8], [0, 0, h/2]] (||U||_1 = 13h/8) has rcond 0x0.13b13b13b13b1p-1022, dtrcon's
+    /// and NumPy's; the transposed solve of the vectors scaled by 2^5 overflowed (h 2^5), picked column 3 on its Inf
+    /// and gave a finite estimate a third too small.
+    #[test]
+    fn an_overflow_the_estimate_steps_past_is_retried_unscaled() {
+        let h = 2f64.powi(1023);
+        let want = f64::from_bits(0x0001_3b13_b13b_13b1);
+        let mut w = vec![0.0; cond_work_len(3).unwrap()];
+        let u = [1.0, 0.0, 0.0, -h / 64.0, h / 256.0, 0.0, -h, -h / 8.0, h / 2.0];
+        assert_eq!(norm1(&u, 3), 1.625 * h);
+        assert_eq!(trcon(&u, 3, 3, true, norm1(&u, 3), &mut w), want);
+        assert_eq!(gecon(&u, 3, 3, norm1(&u, 3), &mut w), want);
     }
 
     #[test]
