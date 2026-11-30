@@ -488,12 +488,14 @@ class PolynomialRingInexact:
             ....:         return str(e).splitlines()[1].split(" needs")[0]
             sage: refused(lambda: t.shift(2^40)), refused(lambda: (t + 1)^(2^40))  # sagebrush only
             ('Shifting a polynomial of degree 1 by 1099511627776', 'A power of degree 1099511627776 of a polynomial')
-            sage: import _capacity; h, g = _capacity.heap_figure, _capacity.effective_guard_bytes  # sagebrush only
+            sage: import _capacity; saved_hf, saved_eg = _capacity.heap_figure, _capacity.effective_guard_bytes  # sagebrush only
             sage: _capacity.effective_guard_bytes = lambda c: None; _capacity.heap_figure = lambda: 4 * 16 * 11  # sagebrush only
             sage: f, g = t^5 + 1, t^6 + 1  # sagebrush only
             sage: refused(lambda: f*g), refused(lambda: g*g), f*f  # sagebrush only
             ('A product of polynomials of degrees 5 and 6', 'A square of a polynomial of degree 6', t^10 + 2.00000000000000*t^5 + 1.00000000000000)
-            sage: _capacity.heap_figure, _capacity.effective_guard_bytes = h, g  # sagebrush only
+            sage: _capacity.heap_figure, _capacity.effective_guard_bytes = saved_hf, saved_eg  # sagebrush only
+            sage: _capacity.heap_figure is saved_hf, _capacity.effective_guard_bytes is saved_eg  # sagebrush only
+            (True, True)
         """
         B = self._base
         if isinstance(x, PolynomialInexact):
