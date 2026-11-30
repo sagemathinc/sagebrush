@@ -273,3 +273,32 @@ show("qr r float32 cast overflow", lambda: L.qr(big, mode="r"))
 show("lstsq rcond complex array", lambda: L.lstsq([[1.0]], [1.0], rcond=np.array([1 + 0j])))
 show("lstsq rcond complex128", lambda: L.lstsq([[1.0]], [1.0], rcond=np.complex128(1)))
 show("lstsq rcond Python complex", lambda: L.lstsq([[1.0]], [1.0], rcond=1j))
+
+
+# (r0745 review: the noise check compares each right-hand side's residual on its own, scaled, so a scaled A and b,
+# a NaN in another column or a genuine small singular value that one column needs keep NumPy's answer)
+def rank_and_fit(A, b, rcond):
+    from fractions import Fraction
+    A, b = np.asarray(A, dtype=float), np.asarray(b, dtype=float).reshape(len(A), -1)
+    x, _, rank, _ = L.lstsq(A, b, rcond=rcond)
+    fit = []
+    for j in range(b.shape[1]):
+        if not np.all(np.isfinite(b[:, j])):
+            fit.append("nonfinite b")
+            continue
+        r = [sum(Fraction(float(A[i, l])) * Fraction(float(x[l, j])) for l in range(A.shape[1])) - Fraction(float(b[i, j]))
+             for i in range(A.shape[0])]
+        sc = Fraction(float(np.max(np.abs(b[:, j])))) or 1
+        fit.append("%.6e" % float(sum((t / sc) ** 2 for t in r)) ** 0.5)
+    return int(rank), fit
+
+
+c6 = np.array([[-4.0, -2, 2, 6, -2, 4]] * 2).T
+b6 = np.array([-4.0, -3, -3, -2, 0, 2])
+d53 = 2.0 ** -53
+print("lstsq equal columns rcond=0", rank_and_fit(c6, b6, 0))
+print("lstsq equal columns 2^600 rcond=0", rank_and_fit(c6 * 2.0 ** 600, b6 * 2.0 ** 600, 0))
+print("lstsq equal columns 2^-600 rcond=0", rank_and_fit(c6 * 2.0 ** -600, b6 * 2.0 ** -600, 0))
+print("lstsq equal columns NaN column rcond=0", rank_and_fit(c6, np.array([b6, [1, 0, 0, 0, 0, np.nan]]).T, 0))
+print("lstsq det -7d two columns rcond=1e-30", rank_and_fit([[1, 3], [2 * d53, -d53]], [[11, 1], [1, 7 / 128]], 1e-30))
+print("lstsq det -7d second column rcond=1e-30", rank_and_fit([[1, 3], [2 * d53, -d53]], [1, 7 / 128], 1e-30))

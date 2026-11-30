@@ -2,9 +2,10 @@
 # near eps max(s), at the cutoff, so NumPy 2.5.1 and Sagebrush compute it on different sides of it (the Householder
 # updates' BLAS summation order). b112_known.json records NumPy's rank and exact residual for each. Sagebrush's
 # noise check (src/runtime/numpy_linalg.ts gelsd) answers each as NumPy does: the rank must be NumPy's and the exact
-# residual at most NumPy's times (1 + tol), on both sides. Then the deviation, where NumPy's answer is wrong, and the
-# rcond = NaN rows, whose digits are rounding noise: each side's own answer asserted (exit status 1, which run.py
-# reports, if it changes), the printed lines the same.
+# residual at most NumPy's times (1 + tol), on both sides. Then the deviation, where NumPy's answer is wrong, each
+# side's own answer asserted, and the rcond = NaN rows, whose digits are rounding noise: their rank and magnitude
+# asserted on both sides, Sagebrush's digits too (exit status 1, which run.py reports, if one changes), the printed
+# lines the same.
 import json
 import sys
 from fractions import Fraction
@@ -49,7 +50,10 @@ print("  deviation asserted")
 
 # rcond = NaN: dgelsd keeps every singular value, rounding residues included, and so does Sagebrush (the noise check
 # never runs there). x along a residue's direction is 1/s times a rounding residue (about 1e14 to 1e15 here), so its
-# digits depend on BLAS order: the rank and x's magnitude printed, each side's own x and exact residual asserted.
+# digits depend on BLAS order: the rank and x's magnitude printed and asserted on both sides, Sagebrush's own x and
+# exact residual asserted too. NumPy's digits differ between OpenBLAS's kernels (the rank-1 3 x 3's x[0] is
+# -6.27e13 with Haswell's, -4.18e14 with Sandybridge's, -1.90e15 by default), so only the Haswell values are recorded,
+# for reference, not asserted.
 c = [-4.0, -2, 2, 6, -2, 4]
 nan_rows = [
     ("rank-1 3 x 3", np.array([[1.0, 2, 3], [2, 4, 6], [3, 6, 9]]), np.ones(3), 3, 1e13,
@@ -84,7 +88,6 @@ for name, A, b, rk, big, sb_x, sb_res, np_x, np_res in nan_rows:
     x, _, rank, _ = lstsq_nan(A, b)
     res = residual(A, x, b)
     print(name, "rcond NaN: rank", int(rank), "max |x| above %g:" % big, bool(np.max(np.abs(x)) > big))
-    want_x, want_res = (sb_x, sb_res) if SAGEBRUSH else (np_x, np_res)
-    if int(rank) != rk or x.tolist() != want_x or res != want_res:
-        fail(name + " rcond NaN", "rank %d, x %r, residual %r; recorded %d, %r, %r" % (int(rank), x.tolist(), res, rk, want_x, want_res))
+    if int(rank) != rk or not np.max(np.abs(x)) > big or SAGEBRUSH and (x.tolist() != sb_x or res != sb_res):
+        fail(name + " rcond NaN", "rank %d, x %r, residual %r; recorded %d, %r, %r" % (int(rank), x.tolist(), res, rk, sb_x, sb_res))
 print("  rcond NaN rows asserted")

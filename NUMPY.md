@@ -131,8 +131,13 @@ pass, and CI runs them.
     value lies within NumPy's default-cutoff window, at or below
     max(M, N)·eps·max(s). That value is a rounding residue, and which side of
     the cutoff it lands on depends on BLAS order. If the answer at the default
-    cutoff has the smaller residual, that answer is returned. The check never
-    runs at `rcond=NaN`, where every singular value is kept, as in NumPy.
+    cutoff fits no right-hand side worse and at least one better, that answer
+    is returned. Each column's residual is compared on its own, scaled, and
+    columns with an Inf or NaN are ignored. The check never runs at
+    `rcond=NaN`, where every singular value is kept, as in NumPy. A genuine
+    singular value in the window can also be dropped when that fits every
+    column better: `A=[[1,3],[2d,-d]]`, `b=[11,1]`, `d=2^-53`, `rcond=1e-30`
+    gives rank 1 and residual 1.0, where NumPy's rank 2 has 1.25.
   - The second: for `I + 10·N` (31×31, N the shift) at `rcond=1e-30`, NumPy's
     `dgelsd` reports a smallest singular value of 3.06e-28, about 309× the
     true 9.9e-31, and so returns rank 31. Sagebrush's value is correct to
