@@ -8080,6 +8080,54 @@
   "owner": "finite fields + configuration",
   "row": "inv-2"
  },
+ "lib/_sage_graph.py :: GenericGraph.weighted_adjacency_matrix :: raise NotImplementedError(\"don't know how to represent weights for a multigraph\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: Graph.spanning_trees_count :: raise NotImplementedError(\"don't know how to represent weights for a multigraph\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _guard_graph_memory :: if need > memory_limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _guard_graph_memory :: memory_limit = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _guard_graph_memory :: raise memory_guard(what, need, memory_limit, operation) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _weighted_orientation :: p = _sa().MixedIntegerLinearProgram(maximization=False) #0": {
+  "class": "none",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _weighted_orientation :: p.add_constraint(total - bound, max=0) #0": {
+  "class": "none",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _weighted_orientation :: raise NotImplementedError(\"minimum_outdegree_orientation does not support solver %r\" % (solver,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
  "lib/_sage_hmf.py ::  :: _MAX_DENSE = 2000 #0": {
   "class": "2",
   "owner": "HMF Python API",
