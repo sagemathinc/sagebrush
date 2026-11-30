@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, Sym, RVector
+from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, Sym, RVector, cplx_na, cplx_parts
 
 
 class Options:
@@ -48,6 +48,12 @@ def _special(x):
 
 def real_layout(vals, digits=None, scipen=None):
     """R's common layout for doubles: ("f", decimals) or ("e", mantissa decimals)."""
+    return _layout(vals, digits, scipen)[0]
+
+
+def _layout(vals, digits=None, scipen=None):
+    """(the layout, the scientific field's width): a sign if any finite value is negative, the mantissa, and an
+    exponent of 3 digits if any needs them (R 4.5.3: c(-1, 1e-100) prints "[1]  -1e+00  1e-100")."""
     digits = digits or DEFAULT.digits
     scipen = DEFAULT.scipen if scipen is None else scipen
     left, right, sig, emax, emin, neg, any_fin = 1, 0, 1, -400, 400, 0, False
@@ -59,19 +65,19 @@ def real_layout(vals, digits=None, scipen=None):
         if x < 0:
             neg = 1
         e, ns = _significant(x, digits)
-        if e >= 0:
-            left = max(left, e + 1)
+        # (the integer part's width counts each value's own sign: c(1.25, 2147483647, -2) is fixed, R 4.5.3)
+        left = max(left, (1 if x < 0 else 0) + (e + 1 if e >= 0 else 1))
         right = max(right, ns - e - 1)
         sig = max(sig, ns)
         emax, emin = max(emax, e), min(emin, e)
     if not any_fin:
-        return ("f", 0)
-    width_f = neg + left + (right + 1 if right > 0 else 0)
+        return ("f", 0), 0
+    width_f = left + (right + 1 if right > 0 else 0)
     ew = 3 if max(abs(emax), abs(emin)) >= 100 else 2
     width_e = neg + (sig + 1 if sig > 1 else sig) + 2 + ew
     if width_f <= width_e + scipen:
-        return ("f", right)
-    return ("e", sig - 1)
+        return ("f", right), width_e
+    return ("e", sig - 1), width_e
 
 
 def format_real1(x, layout):
@@ -84,16 +90,23 @@ def format_real1(x, layout):
         if r.startswith("-") and float(r) == 0:
             r = r[1:]
         return r
-    return "%.*e" % (d, x)
+    # (a zero is printed without a sign, negative zero too: R prints 0e+00)
+    return "%.*e" % (d, 0.0 if x == 0 else x)
 
 
 def format_real(vals, digits=None, scipen=None):
-    layout = real_layout(vals, digits, scipen)
+    """Each element in the common layout; in scientific notation, each right-justified to the field's width (an
+    exponent of 2 digits beside one of 3 gets a space, as R pads it)."""
+    layout, w = _layout(vals, digits, scipen)
+    if layout[0] == "e":
+        return [format_real1(x, layout).rjust(w) for x in vals]
     return [format_real1(x, layout) for x in vals]
 
 
 def format_complex(vals, opts=DEFAULT):
     """R's complex layout: the real parts in one layout, the imaginary parts (by magnitude) in another."""
+    # (an element with a part missing prints as NA, R 4.5.3: complex(real = NA, imaginary = 1))
+    vals = [None if cplx_na(z) else z for z in vals]
     re_layout = real_layout([None if z is None else z.real for z in vals], opts.digits, opts.scipen)
     im_layout = real_layout([None if z is None else abs(z.imag) for z in vals], opts.digits, opts.scipen)
     out = []
@@ -247,8 +260,9 @@ def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
 
 def _print_named(strs, names, write, opts):
     """A named vector: rows of names over rows of values, every column the widest name or value, right-justified,
-    each followed by a space; as many columns as fit in `width`."""
-    shown = ["<NA>" if nm is None else nm for nm in names]
+    each followed by a space; as many columns as fit in `width`.  Names are escaped as print() escapes a string,
+    without quotes (R 4.5.3: a name "\n" prints as \n, a backslash as \\)."""
+    shown = ["<NA>" if nm is None else escape_string(nm, "") for nm in names]
     w = 0
     for s in strs:
         w = max(w, width(s))
@@ -267,7 +281,7 @@ BINARY_SPACED = {"+", "-", "*", "/", "<-", "<<-", "=", "==", "!=", "<", ">", "<=
 BINARY_TIGHT = {"^", ":", "$", "@", "::", ":::"}
 UNARY = {"-", "+", "!", "~"}
 RESERVED = {"if", "else", "repeat", "while", "function", "for", "next", "break", "TRUE", "FALSE",
-            "NULL", "Inf", "NaN", "NA", "NA_integer_", "NA_real_", "NA_character_", "in"}
+            "NULL", "Inf", "NaN", "NA", "NA_integer_", "NA_real_", "NA_character_", "NA_complex_", "in"}
 
 
 def syntactic(name):
@@ -315,16 +329,21 @@ def deparse_constant(v):
     if v.type == "complex":
         # (each part at 15 digits, R 4.5.3: 0+2i; parenthesized as an operator's operand, _operand)
         if x is None:
-            return "complex(real=NA, imaginary=0)"
+            return "NA_complex_"
+        if x.real != x.real or x.imag != x.imag:
+            # (a part NA or NaN: R 4.5.3 writes complex(real=NA, imaginary=1), complex(real=1, imaginary=NaN))
+            part = lambda e: "NA" if e is None else deparse_number(e)
+            return "complex(real=%s, imaginary=%s)" % tuple(part(e) for e in cplx_parts(x))
         im = x.imag
         sign = "-" if im < 0 else "+"
         return deparse_number(x.real) + sign + deparse_number(abs(im)) + "i"
     return None
 
 
-def _operand(e):
-    """An operator's operand: a complex constant in parentheses, as R deparses 1 + (0+2i) and -(0+2i)."""
-    if isinstance(e, RVector) and e.type == "complex" and len(e.data) == 1 and e.data[0] is not None and not e.attrs:
+def _operand(e, tight=False):
+    """An operator's operand: a complex constant in parentheses, as R deparses 1 + (0+2i) and -(0+2i); NA_complex_
+    only as a unary or tight operator's operand (R 4.5.3: -(NA_complex_), (NA_complex_):1, NA_complex_ - 1)."""
+    if isinstance(e, RVector) and e.type == "complex" and len(e.data) == 1 and not e.attrs and (e.data[0] is not None or tight):
         return "(" + deparse_constant(e) + ")"
     return e
 
@@ -374,9 +393,9 @@ def _expand(e):
             if f in BINARY_SPACED or (f.startswith("%") and f.endswith("%") and len(f) > 1):
                 return [_operand(a), " %s " % f, BREAK, _operand(b)]
             if f in BINARY_TIGHT:
-                return [_operand(a), f, _operand(b)]
+                return [_operand(a, True), f, _operand(b, True)]
         if n == 1 and args[0][0] is None and f in UNARY:
-            return [f, _operand(args[0][1])]
+            return [f, _operand(args[0][1], True)]
         if f == "(" and n == 1:
             return ["(", args[0][1], ")"]
         if f in ("[", "[[") and n >= 1:

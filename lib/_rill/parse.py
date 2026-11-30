@@ -49,7 +49,7 @@ LOWEST = 0
 KEYWORD_CONSTANTS = {
     "TRUE": lambda: lgl([True]), "FALSE": lambda: lgl([False]), "NA": lambda: lgl([None]),
     "NA_integer_": lambda: int_([None]), "NA_real_": lambda: dbl([None]),
-    "NA_character_": lambda: chr_([None]), "Inf": lambda: dbl([float("inf")]),
+    "NA_character_": lambda: chr_([None]), "NA_complex_": lambda: cplx([None]), "Inf": lambda: dbl([float("inf")]),
     "NaN": lambda: dbl([float("nan")]),
 }
 
@@ -474,6 +474,9 @@ class Parser:
             nt = self.toks[self.i + 1] if self.i + 1 < len(self.toks) else t
             if t.kind in ("SYMBOL", "STR_CONST", "NULL_CONST") and nt.kind == "EQ_ASSIGN":
                 name = t.text if t.kind == "SYMBOL" else ("NULL" if t.kind == "NULL_CONST" else t.value[1])
+                if name == "":
+                    # (R 4.5.3: list("" = 1) and f(`` = 1) are parse errors)
+                    raise ParseError("attempt to use zero-length variable name")
                 self.take()
                 self.take()
                 after = self.peek()
