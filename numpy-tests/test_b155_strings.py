@@ -558,3 +558,64 @@ for a, v in [(np.array([], dtype=str), 'x'), (np.array([], dtype=str), ['x', 'y'
              (np.array([], dtype=float), [1.0, 2.0]), (np.zeros((0, 3), str), 'x'), (np.array([], dtype=object), 'x')]:
     t('flatempty', flatempty(a, np.array(True), v))
     t('flatempty', flatempty(a, np.array(False), v))
+
+
+# --- the object loop's lanes in NumPy's iterator order (K: by the operands' strides, out's too; an axis flipped
+# where out is given and every stride along it is negative or 0), a result laid out in that order
+def fobj(shape):
+    # (an F-contiguous object array: np.empty's order= is not kept by sagebrush's numpy yet)
+    return np.empty(shape[::-1], object).T
+
+
+def objfull(shape, order='C'):
+    a = fobj(shape) if order == 'F' else np.empty(shape, object)
+    a[...] = Count()
+    return a
+
+
+def objorder(a, b=0, out=None):
+    def f():
+        Count.n = 0
+        r = np.equal(a, b, signature='OO->O', out=out)
+        return r.tolist(), bool(r.flags.c_contiguous), bool(r.flags.f_contiguous)
+    return f
+
+
+for a, b, out in [([Count()], 0, fobj((2, 2))), (objfull((2, 2), 'F'), 0, None), (objfull((2, 3))[:, ::-1], 0, None),
+                  (objfull((3, 2)).T, np.zeros((2, 3), object), None), ([[Count()], [Count()]], np.zeros((1, 3), object), np.empty((2, 3), object)[:, ::-1]),
+                  (objfull((2, 3))[:, ::-1], 0, np.empty((2, 3), object)[:, ::-1]), ([Count()], 0, np.empty(3, object)[::-1]),
+                  (objfull((2, 3))[::-1, ::-1], 0, np.empty((2, 3), object)[::-1, ::-1]), (objfull((2, 3), 'F')[::-1], 0, fobj((2, 3))[::-1]),
+                  (objfull((2, 3, 4)).transpose(1, 2, 0), 0, None), ([Count()], 0, np.empty((2, 3, 4), object).transpose(2, 0, 1)),
+                  (objfull((2, 3), 'F'), np.zeros((2, 3), object), fobj((2, 3))), (objfull((2, 2), 'F'), [[0, 0], [0, 0]], None),
+                  (objfull((4, 6))[::2, ::3], 0, None), (np.array([['a', 'b'], ['c', 'd']]).T, np.array([Count()], object), None),
+                  (np.array([Count()], object), 0, np.empty((), object))]:
+    t('objorder', objorder(a, b, out))
+
+
+class Ret:
+    def __init__(self, f):
+        self.f = f
+
+    def __eq__(self, o):
+        return self.f(o)
+
+
+# --- each result cast into out in turn (a failed cast leaves the earlier lanes written); into U as NumPy's
+# UNICODE_setitem: bytes decoded as ASCII, a 0-d array its item, a sequence refused
+def objcast(v, dt, rhs=0):
+    def f():
+        out = np.full(2, np.array(0).astype(dt), dtype=dt)
+        try:
+            np.equal(np.array([Ret(v if callable(v) else lambda o: v)], object), rhs, signature='OO->O', casting='unsafe', out=out)
+            return out.tolist()
+        except Exception as e:
+            return type(e).__name__, str(e), out.tolist()
+    return f
+
+
+for v in [b'abc', b'\xff', 'abcdef', [1, 2], (1,), np.array([1, 2]), np.array(5), np.array('ab'), None, True, 1.5, 300, b'8', np.str_('xy'),
+          {1: 2}, range(2), bytearray(b'ab'), np.float32(2.5)]:
+    t('objcastU', objcast(v, 'U3'))
+for dt in ['i8', 'f8', '?', 'U3']:
+    t('objcastpart', objcast(lambda o: 10 if o == 1 else 'bad' if dt != 'U3' else [1], dt, np.array([1, 2], object)))
+    t('objcastpart', objcast(lambda o: 'bad' if o == 1 else 10 if dt != 'U3' else [1], dt, np.array([1, 2], object)))

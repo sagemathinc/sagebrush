@@ -182,16 +182,87 @@ def signature(uf, sig, args, casting, dtype, out=None, where=True):
         if o1 is not None and shape != o1.shape:
             raise ValueError("non-broadcastable output operand with shape %s doesn't match the broadcast shape %s"
                              % (_fmt_shape(o1.shape), _fmt_shape(shape)))
-        r = np.empty(_math.prod(shape), object)
-        for i, ix in enumerate(_itertools.product(*map(range, shape))):
+        # (the lanes in NumPy's iterator order: the axes as its K order sorts them by the operands' strides (args as
+        # given, out too), an axis flipped where out is given and every operand's stride along it is negative or 0;
+        # a result made here laid out in that order)
+        sts = [_bstrides(np.asarray(z), len(shape)) for z in args] + ([] if o1 is None else [_bstrides(o1, len(shape))])
+        outer = _iter_axes(sts, len(shape))
+        flip = [o1 is not None and _b.any(s[k] < 0 for s in sts) and _b.all(s[k] <= 0 for s in sts) for k in range(len(shape))]
+        r = np.empty(tuple(shape[k] for k in outer), object).transpose([outer.index(k) for k in range(len(shape))])
+        lanes = []
+        for jx in _itertools.product(*(range(shape[k] - 1, -1, -1) if flip[k] else range(shape[k]) for k in outer)):
+            ix = [0] * len(shape)
+            for k, j in zip(outer, jx):
+                ix[k] = j
+            ix = tuple(ix)
             p, q = (z[tuple(k if d > 1 else 0 for k, d in zip(ix[len(ix) - z.ndim:], z.shape))] for z in xs)
-            r[i] = f(p, q)
-        r = r.reshape(shape)
+            r[ix] = f(p, q)
+            lanes.append(ix)
         if o1 is not None:
-            o1[...] = r if o1.dtype.kind == "O" else r.astype(o1.dtype)
+            if o1.dtype.kind == "O":
+                o1[...] = r
+            else:
+                # (each result cast into out in turn, as NumPy's buffer is written back: a failed cast leaves the
+                # earlier lanes written; into a U array as NumPy's UNICODE_setitem)
+                e = np.empty(1, object)
+                for ix in lanes:
+                    if o1.dtype.kind == "U":
+                        o1[ix] = _ustr(r[ix])
+                    else:
+                        e[0] = r[ix]
+                        o1[ix] = e.astype(o1.dtype)[0]
             return o1, False
         return (r[()] if r.ndim == 0 and not _b.any(isinstance(z, np.ndarray) for z in args) else r), False
     return tuple(res), o
+
+
+def _bstrides(a, nd):
+    # (a's strides broadcast to nd axes: 0 along an axis it has length 1 in or lacks)
+    st = [0] * nd
+    for k, (d, s) in enumerate(zip(a.shape, a.strides)):
+        if d != 1:
+            st[nd - a.ndim + k] = s
+    return st
+
+
+def _iter_axes(sts, nd):
+    # (NumPy's npyiter_find_best_axis_ordering: an insertion sort of the axes, innermost first, an axis moved
+    # inward past another only when every operand with a nonzero stride along both has a smaller one along it;
+    # the axes returned outermost first)
+    order = list(range(nd - 1, -1, -1))
+    for i0 in range(1, nd):
+        a0, pos = order[i0], i0
+        for i1 in range(i0 - 1, -1, -1):
+            a1, ambig, swap = order[i1], True, False
+            for s in sts:
+                if s[a0] and s[a1]:
+                    if _b.abs(s[a1]) <= _b.abs(s[a0]):
+                        swap = False
+                    elif ambig:
+                        swap = True
+                    ambig = False
+            if not ambig:
+                if not swap:
+                    break
+                pos = i1
+        if pos != i0:
+            del order[i0]
+            order.insert(pos, a0)
+    return order[::-1]
+
+
+def _ustr(v):
+    # (an object as a U element, as NumPy's UNICODE_setitem: a 0-d array its item, bytes decoded as ASCII, a
+    # sequence other than str or bytes its ValueError, another object str of it)
+    if isinstance(v, np.ndarray) and v.ndim == 0:
+        v = v.item()
+    if isinstance(v, bytes):
+        return v.decode("ascii")
+    if isinstance(v, str):
+        return v
+    if isinstance(v, np.ndarray) or not isinstance(v, dict) and hasattr(type(v), "__getitem__"):
+        raise ValueError("setting an array element with a sequence")
+    return str(v)
 
 
 def _bshape(shapes):
@@ -284,8 +355,9 @@ def isin(e, t, invert):
     # compared one by one with ==, a string equal to no number; more, both sorted together in their common dtype,
     # U, so that a number's text matches: np.isin(['1'], np.arange(64)) is [True]. Each side first made unique in
     # its own dtype, as NumPy's, so of equal numbers one text is left: of 0.0 and -0.0 the first, as a stable sort
-    # keeps it (np.isin(['-0.0'], [0.0, -0.0] * 16) is [False]; NumPy's own sort of more than 16 floats can be a
-    # SIMD one, not stable, which zero it keeps then its dispatch's))
+    # keeps it (np.isin(['-0.0'], [0.0, -0.0] * 16) is [False]; NumPy's own sort of floats can be a SIMD one, not
+    # stable, which zero it keeps then its dispatch's: 16 float32 ones on AVX512 (X86_V4) keep -0.0, a KNOWN row,
+    # numpy-tests/test_b155_known.py))
     a1, a2 = e.ravel(), t.ravel()
     if a2.size < 10 * a1.size ** 0.145:
         r = np.zeros(a1.size, bool)
