@@ -3,7 +3,11 @@
 //   node --test web/cloud/deploy/test-prod.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { order, floor } from "./prod.mjs";
+import { order, floor, artifactFloor } from "./prod.mjs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const S = (c) => c.repeat(40);
 const M = S("a"), OLD = S("b");
@@ -28,5 +32,24 @@ test("prod floor: the artifact's registry pruned at or below PROD's C passes; ab
   assert.equal(floor(40, 50).ok, true);
   assert.equal(floor(50, 50).ok, true);
   assert.match(floor(60, 50).reason, /above PROD's C 50: PROD would refuse its own clients from n50 to n59/);
+  assert.equal(floor(51, 50).ok, false, "one above");
   for (const [b, p] of [[null, 0], [-1, 0], [0, null], [1.5, 2]]) assert.equal(floor(b, p).ok, false, JSON.stringify([b, p]));
+});
+test("prod floor: FLOOR.json counts only as the artifact's MANIFEST lists it", () => {
+  const d = mkdtempSync(join(tmpdir(), "floor-"));
+  try {
+    const put = (text, listed = text) => {
+      writeFileSync(join(d, "FLOOR.json"), text);
+      writeFileSync(join(d, "MANIFEST.json"), JSON.stringify({ files: listed === null ? {} : { "FLOOR.json": { size: Buffer.byteLength(listed), sha256: createHash("sha256").update(listed).digest("hex") } } }));
+    };
+    put('{"compat":3}\n');
+    assert.equal(artifactFloor(d), 3);
+    put('{"compat":0}\n', '{"compat":3}\n');
+    assert.equal(artifactFloor(d), null, "edited after the MANIFEST");
+    put('{"compat":3}\n', null);
+    assert.equal(artifactFloor(d), null, "not in the MANIFEST");
+    put('{"compat":3,"x":1}\n');
+    assert.equal(artifactFloor(d), null, "another shape");
+    assert.equal(floor(artifactFloor(d), 5).ok, false);
+  } finally { rmSync(d, { recursive: true, force: true }); }
 });
