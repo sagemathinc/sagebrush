@@ -7472,6 +7472,10 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
+ "lib/_sage_expr.py :: _negative_field_log :: raise NotImplementedError(\"symbolic logarithms of negative RealField elements at this precision are not available\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
  "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -8124,6 +8128,10 @@
   "class": "2",
   "owner": "matrices/runtime memory",
   "row": "inv-8"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber._from_mp :: raise NotImplementedError(\"complex results beyond the range of doubles are not available in CC\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  },
  "lib/_sage_matrix.py :: Matrix :: NotImplementedError: non-integral exponents not supported #0": {
   "class": "none",
