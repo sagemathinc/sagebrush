@@ -2080,6 +2080,10 @@ class EllipticCurve_rational_field:
             sage: E(0, -1)
             (0 : -1 : 1)
         """
+        if len(args) == 1 and isinstance(args[0], EllipticCurvePoint) and tuple(args[0]._E._a) == tuple(self._a):
+            # (a point of this curve, a torsion subgroup's element too: the
+            # point itself, never its group coordinates read as (x, y))
+            return args[0].element()
         if len(args) == 1 and not isinstance(args[0], (list, tuple)) and args[0] == 0:
             return EllipticCurvePoint(self, None)
         if len(args) == 1:
@@ -3408,13 +3412,16 @@ class EllipticCurvePoint:
         self._group = group
 
     def curve(self):
-        """The curve the point is on.
+        """The curve the point is on (a torsion subgroup's element has
+        none, as in Sage: element() is the point).
 
         EXAMPLES::
 
             sage: EllipticCurve('37a1')(0, 0).curve()
             Elliptic Curve defined by y^2 + y = x^3 - x over Rational Field
         """
+        if self._group is not None:
+            raise AttributeError("'EllipticCurveTorsionSubgroup_with_category.element_class' object has no attribute 'curve'")
         return self._E
 
     def parent(self):
@@ -3432,8 +3439,8 @@ class EllipticCurvePoint:
         """
         if self._group is not None:
             return self._group
-        from _sage_ec_ff import EllipticCurvePointSet
-        return EllipticCurvePointSet(self._E)
+        from _sage_ec_ff import point_set
+        return point_set(self._E)
 
     def element(self):
         """The point itself, in the curve's group of points.
@@ -3463,7 +3470,8 @@ class EllipticCurvePoint:
 
     def __add__(self, other):
         import _sage_ec as _ec
-        if isinstance(other, int) and other == 0:
+        from _sage_ec_ff import _zero_scalar
+        if _zero_scalar(other):
             # (the integer 0 is the identity, as in Sage: P + 0, sum([P, Q]))
             return self
         if not isinstance(other, EllipticCurvePoint) or other._E._a != self._E._a:
@@ -3471,7 +3479,8 @@ class EllipticCurvePoint:
         return self._new(_ec.add(self._E._a, self._P, other._P), other)
 
     def __radd__(self, other):
-        if isinstance(other, int) and other == 0:
+        from _sage_ec_ff import _zero_scalar
+        if _zero_scalar(other):
             return self
         return NotImplemented
 
@@ -3480,20 +3489,33 @@ class EllipticCurvePoint:
         return self._new(_ec.neg(self._E._a, self._P))
 
     def __sub__(self, other):
-        if isinstance(other, int) and other == 0:
+        from _sage_ec_ff import _zero_scalar
+        if _zero_scalar(other):
             return self
         return self + (-other)
 
     def __rsub__(self, other):
-        if isinstance(other, int) and other == 0:
+        from _sage_ec_ff import _zero_scalar
+        if _zero_scalar(other):
             return -self
         return NotImplemented
 
+    def _multiplier(self, n, left):
+        # (a torsion subgroup's element takes integers only, as Sage's: a
+        # rational, even 2/1, has no common parent with the group)
+        from fractions import Fraction
+        if self._group is not None and isinstance(n, Fraction) and not isinstance(n, int):
+            names = ("'%r'" % (self._group,), "'Rational Field'")
+            raise TypeError("unsupported operand parent(s) for *: %s and %s" % (names if left else names[::-1]))
+        return _exact_int(n, "a multiplier")
+
     def __mul__(self, n):
         import _sage_ec as _ec
-        return self._new(_ec.mul(self._E._a, _exact_int(n, "a multiplier"), self._P))
+        return self._new(_ec.mul(self._E._a, self._multiplier(n, True), self._P))
 
-    __rmul__ = __mul__
+    def __rmul__(self, n):
+        import _sage_ec as _ec
+        return self._new(_ec.mul(self._E._a, self._multiplier(n, False), self._P))
 
     def __eq__(self, other):
         if isinstance(other, int) and other == 0:
@@ -3509,7 +3531,10 @@ class EllipticCurvePoint:
             raise TypeError("unsupported operand parent(s) for %s: 'Abelian group of points on %r' and 'Abelian group of points on %r'" % (op, self._E, other._E))
 
     def _key(self):
-        # (Sage orders points by their projective coordinates [x, y, z])
+        # (Sage orders points by their projective coordinates [x, y, z], and
+        # a torsion subgroup's elements by their group coordinates)
+        if self._group is not None:
+            return self._group._coordinates(self)
         from fractions import Fraction
         return (Fraction(0), Fraction(1), Fraction(0)) if self._P is None else (self._P[0], self._P[1], Fraction(1))
 
@@ -3653,6 +3678,8 @@ class EllipticCurvePoint:
         """
         import _sage_ec as _ec
         from sage_all import RR
+        if self._group is not None:
+            raise AttributeError("'EllipticCurveTorsionSubgroup_with_category.element_class' object has no attribute 'height'")
         m = self._E.minimal_model()
         return RR(_ec.canonical_height(m._a, m._to_min(self), self._E._bad()))
 

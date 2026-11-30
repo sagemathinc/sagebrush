@@ -335,6 +335,23 @@ def _exact_integer(x):
     return None
 
 
+def _zero_scalar(Q):
+    """Whether Q is a scalar Sage takes as the identity in point
+    arithmetic: the integer 0, or a Python float 0.0 (Sage's P + float(0)
+    is P; an RR element is refused)."""
+    return (isinstance(Q, int) and not isinstance(Q, bool) and Q == 0) or (type(Q) is float and Q == 0.0)
+
+
+def point_set(E):
+    """E's group of points, made once and kept on E (Sage returns the same
+    object: P.parent() is P.parent())."""
+    S = getattr(E, "_point_set", None)
+    if S is None:
+        S = EllipticCurvePointSet(E)
+        E._point_set = S
+    return S
+
+
 class EllipticCurvePointSet:
     """The group of points of an elliptic curve over GF(p).
 
@@ -362,7 +379,9 @@ class EllipticCurvePointSet:
     def __contains__(self, P):
         # (a point of this curve, as in Sage: not the integer 0, nor a point
         # of another curve)
-        return getattr(P, "curve", None) is not None and not isinstance(P, int) and P.curve() == self._E
+        # (a torsion subgroup's element is not one: its parent is the
+        # subgroup, and it has no curve())
+        return getattr(P, "_group", None) is None and getattr(P, "curve", None) is not None and not isinstance(P, int) and P.curve() == self._E
 
     def base_ring(self):
         """The curve's field: QQ, or GF(p).
@@ -418,7 +437,7 @@ class EllipticCurvePoint_finite_field:
         return "\\left(%d : %d : 1\\right)" % self._P
 
     def parent(self):
-        return EllipticCurvePointSet(self._E)
+        return point_set(self._E)
 
     def curve(self):
         return self._E
@@ -470,23 +489,23 @@ class EllipticCurvePoint_finite_field:
         return Q._P
 
     def __add__(self, Q):
-        if isinstance(Q, int) and Q == 0:
+        if _zero_scalar(Q):
             return self
         return EllipticCurvePoint_finite_field(self._E, self._E._C.add(self._P, self._other(Q)))
 
     def __radd__(self, Q):
-        if isinstance(Q, int) and Q == 0:
+        if _zero_scalar(Q):
             return self
         return NotImplemented
 
     def __rsub__(self, Q):
-        # (0 - P is -P, as in Sage, B26-F3)
-        if isinstance(Q, int) and Q == 0:
+        # (0 - P is -P, as in Sage, B26-F3; float(0) - P too)
+        if _zero_scalar(Q):
             return -self
         return NotImplemented
 
     def __sub__(self, Q):
-        if isinstance(Q, int) and Q == 0:
+        if _zero_scalar(Q):
             return self
         C = self._E._C
         return EllipticCurvePoint_finite_field(self._E, C.add(self._P, C.neg(self._other(Q))))
@@ -806,7 +825,15 @@ class EllipticCurve_finite_field:
             sage: E = EllipticCurve(GF(5), [1, 1]); E.count_points(), E.count_points(3)
             (9, [9, 27, 108])
         """
-        # (an exact integer, as in Sage: True, QQ(2) and 2.0 are 1, 2, 2)
+        # (an exact integer, as in Sage: True, QQ(2), 2.0 and '2' are 1, 2,
+        # 2, 2; an infinite or NaN float is int()'s error, as in Sage)
+        if isinstance(n, float) and (n != n or n in (float("inf"), float("-inf"))):
+            int(n)
+        if isinstance(n, str):
+            try:
+                n = int(n.strip())
+            except ValueError:
+                raise TypeError("n must be a positive integer")
         v = _exact_integer(n)
         if v is None:
             raise TypeError("n must be a positive integer")

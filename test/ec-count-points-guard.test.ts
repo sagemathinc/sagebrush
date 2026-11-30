@@ -32,5 +32,6 @@ test("count_points admits its result size before the loop", () => {
     "    except Exception as e:\n" +
     "        print(type(e).__name__)\n");
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout.trim(), "100 [9, 27, 108]\nSagebrushMemoryError True True one list\nTypeError\nTypeError");
+  // (an infinite or NaN float: int()'s errors, as in Sage 10.10)
+  assert.equal(r.stdout.trim(), "100 [9, 27, 108]\nSagebrushMemoryError True True one list\nOverflowError\nValueError");
 });

@@ -244,8 +244,16 @@ class EllipticCurveTorsionSubgroup_with_category:
         return (k // n, k % n)
 
     def __contains__(self, Q):
+        # (as Sage: its own elements, the integer 0, and the curve's points of
+        # finite order)
         from _sage_modular import EllipticCurvePoint
-        return isinstance(Q, EllipticCurvePoint) and Q._group == self
+        if isinstance(Q, int) and not isinstance(Q, bool):
+            return Q == 0
+        if not isinstance(Q, EllipticCurvePoint) or tuple(Q._E._a) != tuple(self._E._a):
+            return False
+        if Q._group is not None:
+            return Q._group == self
+        return Q.has_finite_order()
 
     def _element(self, Q):
         # (an element of this group: its parent is the group, as in Sage)
@@ -293,6 +301,12 @@ class EllipticCurveTorsionSubgroup_with_category:
 
 def _exact_coefficient(c):
     from _sage_ec_ff import _exact_integer
+    if isinstance(c, str):
+        # (integer text is its integer, as Sage's T(['2']))
+        try:
+            return int(c.strip())
+        except ValueError:
+            raise TypeError("unable to convert %r to an integer" % (c,))
     v = _exact_integer(c)
     if v is None:
         raise TypeError("unable to convert %s to an element of Integer Ring" % (c,))

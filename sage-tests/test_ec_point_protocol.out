@@ -42,3 +42,20 @@ True False False Rational Field Finite Field of size 5
 [9, 27]
 [9, 27]
 TypeError
+(-1 : 0 : 1) (-1 : 0 : 1) (0 : 0 : 1) True
+(False, True, True, True, True, True, True, False)
+True True True
+[(0,), (1,), (2,), (3,), (4,)] [(0,), (1,), (2,), (3,), (4,)] True True
+TypeError
+TypeError
+TypeError
+(16 : -61 : 1) (16 : -61 : 1) (16 : -61 : 1) (16 : -61 : 1)
+(0 : 0 : 1) (0 : 4 : 1) (0 : 0 : 1) (0 : 1 : 1)
+TypeError
+TypeError
+AttributeError
+AttributeError
+[9, 27] [9, 27]
+OverflowError
+ValueError
+TypeError

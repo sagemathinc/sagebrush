@@ -1,5 +1,5 @@
 # Generated from ../test_ec_point_protocol.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_3 = Integer(3); _sage_const_101 = Integer(101); _sage_const_6 = Integer(6); _sage_const_2p0 = RealNumber('2.0')# Elliptic-curve points as Sage's group elements: truth value, parent, the
+_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_3 = Integer(3); _sage_const_101 = Integer(101); _sage_const_6 = Integer(6); _sage_const_2p0 = RealNumber('2.0'); _sage_const_0p0 = RealNumber('0.0')# Elliptic-curve points as Sage's group elements: truth value, parent, the
 # integer 0 as the identity in sums and differences, torsion-group
 # elements and their zero, a rational curve's base ring, and the Frobenius
 # polynomial and point counts over extensions from the trace, against Sage.
@@ -71,3 +71,25 @@ print(P in parent(P), P in D(_sage_const_0 ).parent(), _sage_const_0  in parent(
 for n in [True, QQ(_sage_const_2 ), _sage_const_2p0 , Mod(_sage_const_2 , _sage_const_7 )]:
     print(F.count_points(n))
 show(lambda: F.count_points(QQ(_sage_const_3 ) / _sage_const_2 ))
+
+# a torsion element converted into its curve's group is its own point;
+# membership of torsion elements, points and 0; one point group per curve;
+# torsion elements in group-coordinate order; rational multipliers and text
+# coefficients; float(0) as the identity; no curve() or height() on a
+# torsion element; point counts from text and non-finite floats
+A = EllipticCurve([-_sage_const_1 , _sage_const_0 ]); H = A.torsion_subgroup(); h = H.gen(_sage_const_0 ); G = A(_sage_const_0 ).parent()
+T = EllipticCurve('11a1').torsion_subgroup(); g = T.gen(_sage_const_0 ); P = EllipticCurve('37a1')(_sage_const_0 , _sage_const_0 )
+F5 = EllipticCurve(GF(_sage_const_5 ), [_sage_const_1 , _sage_const_1 ]); Q = F5(_sage_const_0 , _sage_const_1 )
+print(G(h), A(h), G(H.gen(_sage_const_1 )), A(h) == h.element())
+print((h in G, h.element() in H, _sage_const_0  in T, T(_sage_const_0 ) in T, g in T, g.element() in T, A(_sage_const_0 ) in H, P in T))
+print(P.parent() is P.parent(), Q.parent() is Q.parent(), P.parent() == EllipticCurve('37a1')(_sage_const_0 ).parent())
+print([tuple(x) for x in sorted(T)], [tuple(x) for x in T], g < _sage_const_2 *g, T(_sage_const_0 ) < g)
+for f in [lambda: g * QQ(_sage_const_2 ), lambda: QQ(_sage_const_2 ) * g, lambda: T(["2.5"])]:
+    show(f)
+print(T(["2"]), T([QQ(_sage_const_2 )]), g * _sage_const_2 , _sage_const_2  * g)
+print(P + float(_sage_const_0 ), float(_sage_const_0 ) - Q, float(_sage_const_0 ) + P, Q - float(_sage_const_0 ))
+for f in [lambda: P + float(_sage_const_1 ), lambda: P - _sage_const_0p0 , lambda: g.curve(), lambda: g.height()]:
+    show(f)
+print(F5.count_points("2"), F5.count_points(_sage_const_2p0 ))
+for n in [float("inf"), float("nan"), "2.5"]:
+    show(lambda: F5.count_points(n))

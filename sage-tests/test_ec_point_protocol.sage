@@ -70,3 +70,25 @@ print(P in parent(P), P in D(0).parent(), 0 in parent(P), P.parent().base_ring()
 for n in [True, QQ(2), 2.0, Mod(2, 7)]:
     print(F.count_points(n))
 show(lambda: F.count_points(QQ(3) / 2))
+
+# a torsion element converted into its curve's group is its own point;
+# membership of torsion elements, points and 0; one point group per curve;
+# torsion elements in group-coordinate order; rational multipliers and text
+# coefficients; float(0) as the identity; no curve() or height() on a
+# torsion element; point counts from text and non-finite floats
+A = EllipticCurve([-1, 0]); H = A.torsion_subgroup(); h = H.gen(0); G = A(0).parent()
+T = EllipticCurve('11a1').torsion_subgroup(); g = T.gen(0); P = EllipticCurve('37a1')(0, 0)
+F5 = EllipticCurve(GF(5), [1, 1]); Q = F5(0, 1)
+print(G(h), A(h), G(H.gen(1)), A(h) == h.element())
+print((h in G, h.element() in H, 0 in T, T(0) in T, g in T, g.element() in T, A(0) in H, P in T))
+print(P.parent() is P.parent(), Q.parent() is Q.parent(), P.parent() == EllipticCurve('37a1')(0).parent())
+print([tuple(x) for x in sorted(T)], [tuple(x) for x in T], g < 2*g, T(0) < g)
+for f in [lambda: g * QQ(2), lambda: QQ(2) * g, lambda: T(["2.5"])]:
+    show(f)
+print(T(["2"]), T([QQ(2)]), g * 2, 2 * g)
+print(P + float(0), float(0) - Q, float(0) + P, Q - float(0))
+for f in [lambda: P + float(1), lambda: P - 0.0, lambda: g.curve(), lambda: g.height()]:
+    show(f)
+print(F5.count_points("2"), F5.count_points(2.0))
+for n in [float("inf"), float("nan"), "2.5"]:
+    show(lambda: F5.count_points(n))
