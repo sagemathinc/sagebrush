@@ -482,6 +482,8 @@ with np.errstate(over="raise"):
                 casting="unsafe", where=wm, out=o9))
             print("%s masked float32 clears %r o |" % (n, wm), o9.tolist())
     show("add masked float32 shapes", lambda: np.add([0., 1., 2.], [1e40, 1.], dtype=np.float32, where=[False], out=None))
+    show("absolute masked 0-d float32 out shape", lambda: np.absolute(np.array(1e40), dtype=np.float32,
+                                                                       where=[False, False], out=np.array([42.], np.float32)))
     for ax in (1, -2, 1.0, True, None):
         o9 = np.array([42 + 0j], np.complex64)
         show("cumprod complex64 axis %r" % (ax,), lambda: np.multiply.accumulate(np.array([1e40 + 0j]), axis=ax,

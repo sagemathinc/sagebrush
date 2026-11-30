@@ -5603,12 +5603,14 @@ newBuiltinModule("_numpy", (m) => {
   // range NumPy's 'overflow encountered in cast', given now, so an error leaves out as it was; a complex value cast to
   // float32 keeps only its real part. With name, a masked call's (where= an array): its array operands are cast in its
   // loop, every lane, NumPy's overflow then named for the ufunc (name) and given after out is written; its scalars and
-  // 0-d arrays before, as without a mask. Masked: name is (name, where), the operands' shapes and where's checked first;
-  // a loop that clears the flags (absolute, maximum, ...) drops that overflow once a lane is computed)
+  // 0-d arrays before, as without a mask. Masked: name is (name, where, out), the shapes of the operands, out and where
+  // checked first, as NumPy's; a loop that clears the flags (absolute, maximum, ...) drops that overflow once a lane is
+  // computed)
   fn("_cast_over", (dt: any, name: any, ...xs: any[]) => {
     const t = toDtype(dt);
     if (t !== D.float32 && t !== D.complex64) return null;
     const masked = Array.isArray(name), w = masked ? asarray(name[1]) : null;
+    const o = masked && name[2] instanceof NDArray ? name[2] : null;
     if (masked) name = name[0];
     let inLoop = false;
     const arrs: NDArray[] = [];
@@ -5621,8 +5623,12 @@ newBuiltinModule("_numpy", (m) => {
         continue;
       }
     }
+    if (masked && w instanceof NDArray) {
+      const b = broadcastShapes(...arrs.map((a) => a.shape), ...(o ? [o.shape] : []), w.shape);
+      if (o && (o.ndim !== b.length || o.shape.some((n, i) => n !== b[i])))
+        raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(o.shape)} doesn't match the broadcast shape ${shapeStr(b)}`);
+    }
     for (const pass of [0, 1]) {
-      if (pass && masked && w instanceof NDArray) broadcastShapes(...arrs.map((a) => a.shape), w.shape);
       for (const a of arrs) {
         if (a.dt.ctor !== Float64Array || !(a.dt.kind === "f" || a.dt.cplx)) continue;
         if (+(masked && a.ndim > 0) !== pass) continue;
