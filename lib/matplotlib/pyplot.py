@@ -235,7 +235,8 @@ def _minor_kept(minor, major, lo, hi, log):
     get_minorticklocs"""
     tr = (lambda v: math.log10(v) if v > 0 else -math.inf) if log else (lambda v: v)
     tol = abs(tr(hi) - tr(lo)) * 1e-5
-    return [v for v in minor if not any(abs(tr(v) - tr(m)) <= tol for m in major)]
+    # (on a log axis a value at or below 0 has no place: left out, as matplotlib's transform of it)
+    return [v for v in minor if not (log and v <= 0) and not any(abs(tr(v) - tr(m)) <= tol for m in major)]
 
 
 def _format_ticks(fmt, pos):
@@ -503,6 +504,10 @@ class Axes:
                 group.append(ax)
         for ax in group:
             ax._shared[a] = group
+            # (the minor ticks of the axis joined, as matplotlib's shared axes share the locator and formatter)
+            for k in ("_" + a + "minor", "_" + a + "minorfmt"):
+                if k in other._opts:
+                    ax._opts[k] = other._opts[k]
             # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
             ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
@@ -663,7 +668,10 @@ class Axes:
                   edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container")
         if tick_label is not None:
             # (matplotlib's bar: set_ticks with the labels, which replace any formatter there was)
-            self._set_ticks("x", [float(v) for v in xs], [str(t) for t in tick_label], {})
+            labels = [str(t) for t in ([tick_label] if isinstance(tick_label, str) else tick_label)]
+            if len(labels) == 1:  # (one label for every bar, as matplotlib broadcasts it)
+                labels = labels * len(xs)
+            self._set_ticks("x", [float(v) for v in xs], labels, {})
         self._opts.setdefault("_bars", True)
         # (each bar's base a sticky y value, as matplotlib's bar sets sticky_edges.y)
         self._opts.setdefault("_ysticky", []).extend(float(b) for b in bs)
@@ -1334,12 +1342,18 @@ class Axes:
 
     def set_xscale(self, s, **kw):
         _log_base(s, kw, "x")
+        # (the scale's default locators and formatters for the minor ticks, as matplotlib's set_xscale)
+        for k in ("_xminor", "_xminorfmt", "_xminor_rotation"):
+            self._opts.pop(k, None)
         self._opts["xscale"] = s
         self.__dict__.setdefault("_log_warned", set()).clear()
         self._sync("x")
 
     def set_yscale(self, s, **kw):
         _log_base(s, kw, "y")
+        # (the scale's default locators and formatters for the minor ticks, as matplotlib's set_yscale)
+        for k in ("_yminor", "_yminorfmt", "_yminor_rotation"):
+            self._opts.pop(k, None)
         self._opts["yscale"] = s
         self.__dict__.setdefault("_log_warned", set()).clear()
         self._sync("y")
@@ -1400,10 +1414,10 @@ class Axes:
         self._opts["_" + a + "ticks_given"] = list(ticks)
         self._opts[a + "ticks"] = vals
         self._ticks_view(a, vals)
+        # (the formatter there was labels the new ticks first, as matplotlib's: new labels refused leave those)
+        self._apply_tick_format(a)
         if labels is not None:
             self._set_ticklabels(a, labels, kw)
-        else:
-            self._apply_tick_format(a)
 
     def _set_ticklabels(self, a, labels, kw, minor=False):
         # (matplotlib's Axis.set_ticklabels: no labels, every one empty; with a fixed locator, a label for each of its
@@ -1429,8 +1443,9 @@ class Axes:
         if minor:
             for ax in self._group(a):
                 ax._opts["_" + a + "minorfmt"] = fmt
-                if kw.get("rotation") is not None:
-                    ax._opts["_" + a + "minor_rotation"] = _rotation(kw["rotation"])
+            # (the labels' rotation is this Axes' own, as matplotlib's tick labels)
+            if kw.get("rotation") is not None:
+                self._opts["_" + a + "minor_rotation"] = _rotation(kw["rotation"])
             return
         self._opts["_" + a + "fmt"] = fmt
         # (Text properties for the labels: rotation=45)
@@ -1706,8 +1721,13 @@ class Axes:
             mn = self._opts.get("_" + a + "minor")
             if mn:
                 fmt = self._opts.get("_" + a + "minorfmt")
-                # (None: the default formatter's, none on a linear axis, the LogFormatter's on a log one)
-                o[a + "minor"] = list(zip(mn, _format_ticks(fmt, mn) if fmt is not None else [None] * len(mn)))
+                # (None: the default formatter's, none on a linear axis, the LogFormatter's on a log one; labels by
+                # position are given out after the minor ticks at a major one are left out, as matplotlib's)
+                if fmt is not None and fmt[0] == "pos":
+                    o[a + "minor_seq"] = list(fmt[1])
+                    o[a + "minor"] = [(v, "") for v in mn]
+                else:
+                    o[a + "minor"] = list(zip(mn, _format_ticks(fmt, mn) if fmt is not None else [None] * len(mn)))
                 if self._opts.get("_" + a + "minor_rotation"):
                     o[a + "minor_rotation"] = self._opts["_" + a + "minor_rotation"]
             if self._opts.get(a + "ticklabels_pos") is not None:

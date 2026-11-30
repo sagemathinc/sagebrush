@@ -1868,7 +1868,8 @@ class Panel:
         if log:
             t = _log_ticks(lo, hi)
             if len(t) >= 2:
-                self._majors[axis] = t
+                # (every major tick: the decades just outside the view too, as matplotlib's LogLocator gives them)
+                self._majors[axis] = [t[0] / 10.0] + t + [t[-1] * 10.0]
                 return [(v, _pow10_label(v)) for v in t]
         if bins and not log:
             # (matplotlib's AutoLocator, the ticks in the view, as its axis draws them)
@@ -2097,7 +2098,10 @@ class Panel:
             tr = (lambda v: math.log10(v) if v > 0 else -math.inf) if log else (lambda v: v)
             lo_, hi_ = (P.xlo, P.xhi) if a == "x" else (P.ylo, P.yhi)
             tol = abs(tr(hi_) - tr(lo_)) * 1e-5
-            kept = [(v, lab) for v, lab in minor if not any(abs(tr(v) - tr(m)) <= tol for m in majors)]
+            kept = [(v, lab) for v, lab in minor if not (log and v <= 0) and not any(abs(tr(v) - tr(m)) <= tol for m in majors)]
+            seq = o.get(a + "minor_seq")
+            if seq is not None:  # (labels by position among the minor ticks left)
+                kept = [(v, seq[i] if i < len(seq) else "") for i, (v, _) in enumerate(kept)]
             # (each label as drawn: the default formatter's none on a linear axis, the LogFormatter's on a log one)
             dflt = _mpl_log_format([v for v, _ in kept], lo_, hi_) if log else [""] * len(kept)
             kept = [(v, (_mathdefault_svg(d) if d else "") if lab is None else (mrich(lab) if lab else ""))
@@ -2122,8 +2126,9 @@ class Panel:
                     ytick.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-2.3" if frame else "-1.7"))
                     if lab and o.get("ytick_labels") is not False:
                         lx = (P.left if frame else min(max(ax_x, P.left), P.left + P.w)) - 6
-                        ylabels.append('<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle">%s</text>' % (
-                            _fmt(lx), _fmt(p[1]), lab))
+                        rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(lx), _fmt(p[1])) if mrot else ""
+                        ylabels.append('<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle"%s>%s</text>' % (
+                            _fmt(lx), _fmt(p[1]), rot, lab))
         # (matplotlib's offset texts: x at the right end below the tick labels, y above the axis's top)
         offs = getattr(self, "_offset_text", {})
         if offs.get("x") and o.get("xtick_labels") is not False:

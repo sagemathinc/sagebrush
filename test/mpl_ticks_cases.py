@@ -87,3 +87,30 @@ def rot(ax):
     return R(ax.get_xticklabels()), R(ax.get_xticklabels(minor=True))
 r2("minor rotation", rot)
 r2("which bad", lambda ax: ax.get_xticklabels(which="mid"))
+
+# a refused label count keeping the formatter's labels, sharex() afterwards, minor rotation on one Axes, minor ticks
+# at a log decade just outside the view, labels by position after the overlap, a bar's one label, nonpositive minor
+# ticks on a log axis, a scale change dropping the minor ticks set
+def r3(label, f, n=1, **kw):
+    fig, axs = plt.subplots(1, n, **kw)
+    axs = [axs] if n == 1 else list(axs)
+    try:
+        out = f(*axs)
+    except Exception as e:
+        out = "%s: %s" % (type(e).__name__, e)
+    print(label, out)
+    plt.close(fig)
+def bad(ax):
+    ax.set_xticks([0, 1], ["zero", "one"])
+    try: ax.set_xticks([1, 2, 3], ["bad"])
+    except ValueError: pass
+    return T(ax.get_xticks()), L(ax.get_xticklabels())
+r3("count error keeps formatter", bad)
+r3("sharex afterwards", lambda a, b: (a.set_xticks([0.25, 0.75], ["m1", "m2"], minor=True), b.sharex(a), T(b.get_xticks(minor=True)), L(b.get_xticklabels(minor=True)))[2:], 2)
+r3("y minor rotation getter", lambda ax: (ax.set_yticks([0, 1]), ax.set_yticks([0.25, 0.75], ["a", "b"], minor=True, rotation=45), R(ax.get_yticklabels(minor=True)))[2])
+r3("shared minor rotation", lambda a, b: (a.set_xticks([0.25, 0.75], ["a", "b"], minor=True, rotation=45), R(a.get_xticklabels(minor=True)), R(b.get_xticklabels(minor=True)))[1:], 2, sharex=True)
+r3("log near-decade minor", lambda ax: (ax.set_xscale("log"), ax.set_xlim(1.000004, 100), ax.set_xticks([1.000012], ["neardecade"], minor=True), ax.set_xlim(1.000004, 100), T(ax.get_xticks(minor=True)))[4])
+r3("positional minor after overlap", lambda ax: (ax.set_xticks([0, 1]), ax.set_xticklabels(["firstminor", "secondminor"], minor=True), ax.set_xticks([0, 0.5, 1], minor=True), T(ax.get_xticks(minor=True)), L(ax.get_xticklabels(minor=True)))[3:])
+r3("bar label broadcast", lambda ax: (ax.bar([1, 2], [3, 4], tick_label=["same"]), L(ax.get_xticklabels()))[1])
+r3("log nonpositive minor", lambda ax: (ax.set_xscale("log"), ax.set_xticks([0, 1, 10]), ax.set_xticks([-1, 2, 3], minor=True), ax.set_xlim(1, 100), T(ax.get_xticks(minor=True)), L(ax.get_xticklabels(minor=True)))[4:])
+r3("scale change drops the minor ticks set", lambda ax: (ax.set_xticks([0.25, 0.75], ["a", "b"], minor=True), ax.set_xscale("log"), ax.set_xlim(1, 100), [v for v in T(ax.get_xticks(minor=True)) if v in (0.25, 0.75)], [x for x in L(ax.get_xticklabels(minor=True)) if x in ("a", "b")])[3:])

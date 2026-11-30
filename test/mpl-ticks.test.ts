@@ -55,3 +55,20 @@ fig, ax = plt.subplots(); ax.set_xticks([0, 1], ["a", "b"]); ax.set_xticks([0.25
 print(len(re.findall(r"rotate\\(-45 ", fig._svg())))`]);
   assert.equal(out, "['custom1', 'custom10', 'custom100']\nFalse\n2\n");
 });
+
+test("drawn as matplotlib's: labels after a refused label count, rotated y minor labels, a minor tick at a decade outside the view, positional minor labels", () => {
+  // (matplotlib 3.11.2: only "one" drawn; both y minor labels at 45 degrees; no neardecade; firstminor, not secondminor)
+  const out = run(["-c", `import re, warnings
+import matplotlib.pyplot as plt
+warnings.simplefilter("ignore")
+fig, ax = plt.subplots(); ax.set_xticks([0, 1], ["zero", "one"])
+try:
+    ax.set_xticks([1, 2, 3], ["bad"])
+except ValueError:
+    pass
+print("zero" in fig._svg(), "one" in fig._svg())
+fig, ax = plt.subplots(); ax.set_yticks([0, 1]); ax.set_yticks([0.25, 0.75], ["a", "b"], minor=True, rotation=45); print(len(re.findall(r"rotate\\(-45 ", fig._svg())))
+fig, ax = plt.subplots(); ax.set_xscale("log"); ax.set_xlim(1.000004, 100); ax.set_xticks([1.000012], ["neardecade"], minor=True); ax.set_xlim(1.000004, 100); print("neardecade" in fig._svg())
+fig, ax = plt.subplots(); ax.set_xticks([0, 1]); ax.set_xticklabels(["firstminor", "secondminor"], minor=True); ax.set_xticks([0, 0.5, 1], minor=True); s = fig._svg(); print("firstminor" in s, "secondminor" in s)`]);
+  assert.equal(out, "False True\n2\nFalse\nTrue False\n");
+});
