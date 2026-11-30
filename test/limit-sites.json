@@ -6068,7 +6068,7 @@
   },
   "owner": "magma"
  },
- "lib/_magma.py :: RootsInSplittingField :: key = _ffp_order_key(F, _FFPolyMeter(F, name, _call_pos(name), budget)) #0": {
+ "lib/_magma.py :: RootsInSplittingField :: key = _ffp_order_key(F, _FFPolyMeter(F, name, _call_pos(name), budget), name) #0": {
   "class": "3",
   "disposition": {
    "3": {
@@ -6313,6 +6313,26 @@
  "lib/_magma.py :: _ff_refuse :: return lambda: MagmaError(\"%s of elements of %s and %s is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, _ff_desc(A), _ff_desc(B), _ffsub.embed_max_text(), _ffsub.work_clause()), where, where != \"'!'\", pos) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_magma.py :: _ffp_gcd_pair :: if meter.charge is None and R.F.n == 1 and R.F.p < 2 ** 32 and len(a._c) <= _sff._ENGINE_POLY_GCD_MAX: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma 2.18's order of a large finite field's elements isn't by generator powers: a fidelity boundary (refused in words), and the engine's gcd size switch; not resource limits"
+ },
+ "lib/_magma.py :: _ffp_order_key :: field of more than _FF_POWERS_MAX elements Magma's order isn't by #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma 2.18's order of a large finite field's elements isn't by generator powers: a fidelity boundary (refused in words), and the engine's gcd size switch; not resource limits"
+ },
+ "lib/_magma.py :: _ffp_order_key.key :: \"isn't known)\" % (name, _FF_POWERS_MAX), \"'%s'\" % name) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma 2.18's order of a large finite field's elements isn't by generator powers: a fidelity boundary (refused in words), and the engine's gcd size switch; not resource limits"
+ },
+ "lib/_magma.py :: _ffp_order_key.key :: if F.q > _FF_POWERS_MAX: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma 2.18's order of a large finite field's elements isn't by generator powers: a fidelity boundary (refused in words), and the engine's gcd size switch; not resource limits"
  },
  "lib/_magma.py :: _fun_admit_fraction :: budget.charge(work=8 * (D + 1) ** 3 * _fun_scalar_cost(F, B), what=what + \" normalization\") #0": {
   "class": "2+3",

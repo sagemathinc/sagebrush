@@ -7666,9 +7666,14 @@ def _ffp_eval(f, x, where):
     return f.p(c)
 
 
-def _ffp_order_key(F, meter):
-    """Magma 2.18 orders extension coefficients by generator powers, with
-    zero first, even above GF(2^20). Share baby steps across the sort."""
+def _ffp_order_key(F, meter, name):
+    """Magma 2.18's order of a finite field's elements, as Factorization and
+    Roots list them: a prime field's by value; an extension field's 0 first,
+    then by generator powers (baby steps shared across the sort).  Over a
+    field of more than _FF_POWERS_MAX elements Magma's order isn't by
+    generator powers (Factorization((x+a^20)*(x+a^21)) over GF(2^21) lists
+    x+a^21 first): only 0 and 1 are ordered there, any other element that
+    decides the order is refused in words."""
     if F.n == 1:
         def prime_key(c):
             meter.spend(1)
@@ -7692,6 +7697,9 @@ def _ffp_order_key(F, meter):
             return -1
         if c == one:
             return 0
+        if F.q > _FF_POWERS_MAX:
+            raise MagmaError("%s over a finite field of more than %d elements is not supported yet (the order Magma lists them in there "
+                             "isn't known)" % (name, _FF_POWERS_MAX), "'%s'" % name)
         if c == gen:
             return 1
         if lookup is None:
@@ -7735,7 +7743,7 @@ def _ffp_factorization(f):
     items = _ffp_factor(f, meter)
     meter.spend(len(items))
     if len(items) > 1:
-        key = _ffp_order_key(f.R.F, meter)
+        key = _ffp_order_key(f.R.F, meter, name)
         items.sort(key=lambda t: t[0].degree())
         items = [item for _, group in _itertools.groupby(items, key=lambda t: t[0].degree())
                  for item in _ffp_sort_equal_degree(list(group), key)]
@@ -7759,7 +7767,7 @@ def _ffp_roots(f, R=None):
     meter.spend(len(factors))
     rs = [(-g._c[0], e) for g, e in factors if g.degree() == 1]
     if len(rs) > 1:
-        key = _ffp_order_key(f.R.F, meter)
+        key = _ffp_order_key(f.R.F, meter, "Roots")
         rs.sort(key=lambda t: key(t[0]))
     return MSeq(MTuple([r, e]) for r, e in rs)
 
@@ -7818,7 +7826,17 @@ def _ffp_gcd_pair(R, a, b, meter):
     if _ffp_valuation(b, n, meter) == n:
         d = _ffp_valuation(a, n, meter)
         return b if d == n and b._c[-1] == 1 else _ffp_monomial(R, d, R.F.K.one(), meter)
-    meter.storage(len(a._c), copies=6)
+    if meter.charge is None and R.F.n == 1 and R.F.p < 2 ** 32 and len(a._c) <= _sff._ENGINE_POLY_GCD_MAX:
+        # (the engine's Euclid: machine words for both operands and its
+        # remainders, and the result, at most b's length, as coefficients)
+        meter.storage(len(a._c) + len(b._c), copies=3, shared=True)
+        meter.storage(len(b._c), copies=1)
+    else:
+        # (Python's Euclid: each division holds a copy of its dividend and
+        # its quotient, and the remainder is at most the divisor; three
+        # copies of a, never six, which refused GCD(x^19000+x+1, x+1) in a
+        # 96 MiB heap: Codex on #2753)
+        meter.storage(len(a._c), copies=3)
     return a._gcd(b, meter.charge)
 
 
@@ -8750,7 +8768,7 @@ def RootsInSplittingField(*args):
     roots = _ffsub.split_roots([(g._c, e) for g, e in factors], K, L, [cost], refuse, False)
     F = _ffwrap(L)
     if len(roots) > 1:
-        key = _ffp_order_key(F, _FFPolyMeter(F, name, _call_pos(name), budget))
+        key = _ffp_order_key(F, _FFPolyMeter(F, name, _call_pos(name), budget), name)
         roots.sort(key=lambda t: key(t[0]))
     return _multi([MSeq(MTuple([r, e]) for r, e, _ in roots), F])
 

@@ -1744,6 +1744,7 @@ test("finite-field polynomial work and storage use allowances in Magma mode", ()
         const out = lines.join(" ").replace(/\s+/g, " ").trim();
         assert.equal(printed, label);
         if (/^(\d+|false)$/.test(expected)) assert.equal(out, expected, label);
+        else if (expected === "order") assert.ok(out.replace(/\s+/g, " ").includes("over a finite field of more than 1048576 elements is not supported yet (the order Magma lists them in there isn't known)"), label + out);
         else if (expected === "too large") assert.ok(out.includes("Runtime error in '^': Argument 1 (100000000000000000000) is too large"), label + out);
         else if (expected === "heap") assert.match(out, /needs about .* but Sagebrush allows about .* for one finite-field polynomial operation/, label + out);
         else assert.ok(out.includes(`Runtime error in '${expected}': ${expected} needs more work than Sagebrush allows for one finite-field polynomial operation`), label + out);
@@ -1756,6 +1757,11 @@ test("finite-field polynomial work and storage use allowances in Magma mode", ()
       ["extension monomial", "print #Factorization(y^63);", "1"],
       ["extension factor work", "Factorization(y^63 + y + 1);", "Factorization"],
       ["large field trivial keys", "print #Factorization(z*(z + 1));", "2"],
+      // (Magma's order of other elements there isn't by generator powers: Codex on #2753)
+      ["large field ordered keys", "Factorization((z + a^20)*(z + a^21));", "order"],
+      ["large field roots order", "Roots((z + a^20)*(z + a^21));", "order"],
+      // (Python's Euclid admitted at three copies of the dividend, never six: Codex on #2753)
+      ["gcd of a long dividend", "print Degree(GCD(x^19000 + x + 1, x + 1));", "0"],
       ["short Euclidean step", "print Degree(GCD(x^1001, x^1000));", "1000"],
       ["long Euclidean step", "GCD(x^1001, x^500 + x^499 + 1);", "GCD"],
       ["short fold", "print Degree(GCD([f, f]));", "500"],
