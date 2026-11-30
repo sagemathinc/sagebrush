@@ -2459,6 +2459,16 @@ def _text_after(text, raw, pos):
         text.seek(len(done))
         # (where its text starts afresh, for the next fromfile's _byte_position)
         text._npy_at = (done + rest, len(done), pos)
+        if pos and not done and "seek" not in vars(text):
+            # (only a byte order mark read: the text's start is then the byte after it, and after a seek to 0 the
+            # file's first byte, as CPython's seek(0) starts the decoder afresh)
+            cls = type(text)
+
+            def seek(p, whence=0):
+                if whence == 0 and p == 0:
+                    text._npy_at = None
+                return cls.seek(text, p, whence)
+            text.seek = seek
         return
     if "\r" in content:
         # (newline= given: the text as decoded)
@@ -2586,6 +2596,9 @@ def _raw_tail(f):
         # (CPython's text file overwrites bytes from the byte its position is at: the characters written replace
         # as many bytes, not as many characters; refused where the bytes then aren't text in its encoding)
         enc, errors = f.encoding, f.errors
+        # (text its encoding can't write is refused before anything is written, as CPython's)
+        if isinstance(s, str):
+            s.encode(enc, errors)
         c, before = cls.tell(f), f.getvalue()
         n = cls.write(f, s)
         after, e = f.getvalue(), cls.tell(f)

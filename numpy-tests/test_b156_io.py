@@ -648,3 +648,33 @@ for k, data in enumerate((b"\x00\xd8\x00\xd8", b"1\x00\x00\xd8\x00\xd8", b"\x00\
     p = path("nobom2-%d.txt" % k, data)
     show("89%d" % k, lambda: (decode_error(lambda: np.loadtxt(p, encoding="utf-16", dtype=str)),
                               decode_error(lambda: np.genfromtxt(p, encoding="utf-16", dtype=str))))
+
+
+# 90: a seek to 0 after fromfile read just the byte order mark reads from the file's first byte
+def from_bom_rewind(seek):
+    with open(path("th7.txt", b"\xef\xbb\xbfAB"), "r", encoding="utf-8-sig", errors="replace") as f:
+        a = np.fromfile(f, dtype="u1", count=3)
+        f.seek(*seek)
+        return a, np.fromfile(f, dtype="u1", count=1), f.read()
+
+
+show("90a", lambda: from_bom_rewind((0,)))
+show("90b", lambda: from_bom_rewind((0, 1)))
+
+
+# 91: a write its encoding can't write, after tofile's raw bytes and a seek back, writes nothing
+def after_raw_bad_write():
+    f = open(path("th8.txt"), "w", encoding="ascii", newline="\r\n")
+    np.array([1, 2]).tofile(f, sep="\n")
+    f.seek(0)
+    f.write("X")
+    try:
+        f.write("é")
+    except UnicodeEncodeError as e:
+        r = "UnicodeEncodeError: %s" % e
+    t = f.tell()
+    f.close()
+    return r, t, raw("th8.txt")
+
+
+show("91", after_raw_bad_write)
