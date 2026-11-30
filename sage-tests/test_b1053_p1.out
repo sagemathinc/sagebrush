@@ -1,0 +1,23 @@
+1 radius 1
+1 outside radius []
+1 no message []
+2 zero codeword [(0, 0, 0, 0, 0)]
+2 one error [(2, 3, 4, 5, 6)]
+2 one message [x + 1]
+3 order and zero height (2, True)
+3 order and zero height (3, True)
+3 order and zero height (6, True)
+3 order and zero height (1, True)
+3 order and zero height (+Infinity, False)
+4 self modulus x^2 + x + 1
+4 self modulus x^3 + x + 1
+4 self modulus x^2 + 2*x + 2
+4 proper base x^2 + x + 1
+5 label 1
+5 label 1
+5 label None
+5 label 2
+6 add to immutable TypeError
+6 unchanged order 1
+6 mutable override None
+6 frozen directed copy True

@@ -2901,7 +2901,9 @@ class RingExtension_ff:
         return "Field in %s with defining polynomial %r over its base" % (self._name, self.modulus())
 
     def modulus(self, var="x"):
-        """The minimal polynomial of the generator over the base."""
+        """The defining polynomial of the extension."""
+        if self._K is self._F:
+            return self._K.modulus()
         S = _ffsub()
         f = S.relative("minpoly", self._K.gen(), self._F, [S.WORK], self._refuse)
         return PolynomialRing_ff(self._F, var)(f)

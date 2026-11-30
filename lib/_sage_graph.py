@@ -61,7 +61,7 @@ class GenericGraph:
 
     _directed = False
 
-    def __init__(self, data=None, name=None, loops=None, multiedges=None, weighted=None, format=None, **kwds):
+    def __init__(self, data=None, name=None, loops=None, multiedges=None, weighted=None, format=None, immutable=False, **kwds):
         if multiedges:
             # one label per vertex pair is stored: refuse rather than merge
             raise NotImplementedError("multigraphs (multiedges=True) are not supported yet")
@@ -70,6 +70,11 @@ class GenericGraph:
         self._name = name or ""
         self._weighted = weighted
         self._pos = None
+        self._immutable = False
+        self._init_data(data, name, weighted)
+        self._immutable = bool(immutable)
+
+    def _init_data(self, data, name, weighted):
         if data is None:
             return
         if isinstance(data, GenericGraph):
@@ -125,6 +130,7 @@ class GenericGraph:
             sage: G = Graph(); G.add_vertex(3); G.vertices(sort=True)
             [3]
         """
+        self._require_mutable()
         new = v is None
         if new:
             v = 0
@@ -143,6 +149,7 @@ class GenericGraph:
             sage: G = Graph(); G.add_vertices([1, 2]); G.order()
             2
         """
+        self._require_mutable()
         for v in vs:
             self.add_vertex(v)
 
@@ -154,6 +161,7 @@ class GenericGraph:
             sage: G = Graph(); G.add_edge(1, 2); G.edges(sort=True)
             [(1, 2, None)]
         """
+        self._require_mutable()
         if v is None:
             if len(u) == 3:
                 u, v, label = u
@@ -175,6 +183,7 @@ class GenericGraph:
             sage: G = Graph(); G.add_edges([(1, 2), (2, 3)]); G.size()
             2
         """
+        self._require_mutable()
         for e in edges:
             self.add_edge(*e) if isinstance(e, tuple) and len(e) in (2, 3) else self.add_edge(e)
 
@@ -198,6 +207,7 @@ class GenericGraph:
             sage: g.delete_edges([(0, 1, 'red')]); g.size()
             0
         """
+        self._require_mutable()
         if v is None:
             u, v, label = _edge_spec(u, True)
         nbrs = self._adj.get(u, {})
@@ -221,6 +231,7 @@ class GenericGraph:
             sage: g.delete_edges([(1, 5), (2, 5, None), (1, 2)]); g.edges(sort=True)
             [(1, 9, None), (2, 9, None)]
         """
+        self._require_mutable()
         for e in edges:
             self.delete_edge(*_edge_spec(e, False))
 
@@ -266,6 +277,7 @@ class GenericGraph:
             ...
             ValueError: vertex (42) not in the graph
         """
+        self._require_mutable()
         if not self._has(v):
             raise ValueError("vertex (%s) not in the graph" % (v,))
         for w in list(self._adj[v]):
@@ -285,6 +297,8 @@ class GenericGraph:
             'Cycle graph'
         """
         if new is not None:
+            if self._immutable:
+                raise TypeError("an immutable graph does not change name")
             self._name = new
             return None
         return self._name
@@ -301,6 +315,13 @@ class GenericGraph:
 
     def _latex_(self):
         return repr(self)
+
+    def is_immutable(self):
+        return self._immutable
+
+    def _require_mutable(self):
+        if self._immutable:
+            raise TypeError("this graph is immutable and so cannot be changed")
 
     def is_directed(self):
         """Whether the graph is directed.
@@ -727,7 +748,8 @@ class GenericGraph:
             (4, 5)
         """
         H = type(self).__new__(type(self))
-        GenericGraph.__init__(H, self)
+        GenericGraph.__init__(H, self, weighted=self._weighted,
+                              immutable=self._immutable if immutable is None else immutable)
         return H
 
     def show(self, **options):
@@ -821,6 +843,8 @@ class GenericGraph:
             sage: G = Graph([(1, 2)]); G.set_edge_label(1, 2, "a"); G.edges(sort=True)
             [(1, 2, 'a')]
         """
+        if self._immutable:
+            raise ValueError("graph is immutable; please change a copy instead (use function copy())")
         if v not in self._adj.get(u, {}):
             if not self._directed and u in self._adj.get(v, {}):
                 u, v = v, u
@@ -876,6 +900,7 @@ class GenericGraph:
         for u, v, l in self.edges(sort=False):
             H.add_edge(perm[u], perm[v], l)
         if inplace:
+            self._require_mutable()
             self._adj, self._in = H._adj, H._in
             return None
         return H
@@ -1317,7 +1342,7 @@ class Graph(GenericGraph):
                 D.add_edge(u, w, lab.get((u, w)))
         return D
 
-    def to_directed(self):
+    def to_directed(self, immutable=None):
         """The digraph with both orientations of every edge.
 
         EXAMPLES::
@@ -1325,16 +1350,18 @@ class Graph(GenericGraph):
             sage: graphs.CycleGraph(3).to_directed()
             Cycle graph: Digraph on 3 vertices
         """
-        D = DiGraph(name=self._name)
+        D = DiGraph(name=self._name, weighted=self._weighted)
         for v in self.vertices(sort=False):
             D.add_vertex(v)
         for u, v, l in self.edges(sort=False):
             D.add_edge(u, v, l)
             D.add_edge(v, u, l)
+        D.set_pos(self._pos)
+        D._immutable = self._immutable if immutable is None else bool(immutable)
         return D
 
-    def to_undirected(self):
-        return self.copy()
+    def to_undirected(self, immutable=None):
+        return self.copy(immutable)
 
     def is_tree(self):
         """Whether the graph is a tree.
@@ -1466,7 +1493,7 @@ class DiGraph(GenericGraph):
             return _sa().Integer(len(self._in[vertices]))
         return [_sa().Integer(len(self._in[v])) for v in vertices]
 
-    def to_undirected(self):
+    def to_undirected(self, immutable=None):
         """The underlying graph.
 
         EXAMPLES::
@@ -1474,15 +1501,25 @@ class DiGraph(GenericGraph):
             sage: DiGraph({0: [1], 1: [0, 2]}).to_undirected().size()
             2
         """
-        G = Graph(name=self._name)
-        for v in self.vertices(sort=False):
+        G = Graph(name=self._name, weighted=self._weighted)
+        vertices = self.vertices(sort=False)
+        indexed = all(isinstance(v, int) and 0 <= v < len(vertices) for v in vertices)
+        for v in vertices:
             G.add_vertex(v)
-        for u, v, l in self.edges(sort=False):
-            G.add_edge(u, v, l)
+        for u, v, label in self.edges(sort=False):
+            if u != v and u in self._adj[v] and label != self._adj[v][u]:
+                if not indexed:
+                    raise NotImplementedError("conflicting reciprocal edge labels require vertices numbered from 0 to n-1")
+                # For these vertices the arc from the higher index is the last one.
+                if u < v:
+                    continue
+            G.add_edge(u, v, label)
+        G.set_pos(self._pos)
+        G._immutable = self._immutable if immutable is None else bool(immutable)
         return G
 
-    def to_directed(self):
-        return self.copy()
+    def to_directed(self, immutable=None):
+        return self.copy(immutable)
 
     def reverse(self):
         """The digraph with every edge reversed.
