@@ -1,5 +1,5 @@
 # Generated from ../test_ec_rr_integrity.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_1p1 = RealNumber('1.1'); _sage_const_2p3 = RealNumber('2.3'); _sage_const_1p7 = RealNumber('1.7'); _sage_const_5p3 = RealNumber('5.3'); _sage_const_7p9 = RealNumber('7.9'); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_64 = Integer(64); _sage_const_100 = Integer(100); _sage_const_255 = Integer(255); _sage_const_1000 = Integer(1000); _sage_const_2p0 = RealNumber('2.0'); _sage_const_199 = Integer(199); _sage_const_422 = Integer(422); _sage_const_16 = Integer(16); _sage_const_10 = Integer(10); _sage_const_53 = Integer(53); _sage_const_200 = Integer(200); _sage_const_120 = Integer(120); _sage_const_30 = Integer(30); _sage_const_341 = Integer(341); _sage_const_1077 = Integer(1077); _sage_const_600 = Integer(600); _sage_const_2p5 = RealNumber('2.5'); _sage_const_607 = Integer(607); _sage_const_12345 = Integer(12345); _sage_const_6364136223846793005 = Integer(6364136223846793005); _sage_const_1442695040888963407 = Integer(1442695040888963407); _sage_const_12 = Integer(12); _sage_const_311 = Integer(311); _sage_const_1p0 = RealNumber('1.0'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_1024 = Integer(1024); _sage_const_4065 = Integer(4065); _sage_const_60 = Integer(60); _sage_const_225 = Integer(225); _sage_const_47 = Integer(47); _sage_const_48 = Integer(48); _sage_const_53p0 = RealNumber('53.0'); _sage_const_53p7 = RealNumber('53.7'); _sage_const_201 = Integer(201)# Elliptic curves over RR against Sage: scalar multiplication's addition
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_1p1 = RealNumber('1.1'); _sage_const_2p3 = RealNumber('2.3'); _sage_const_1p7 = RealNumber('1.7'); _sage_const_5p3 = RealNumber('5.3'); _sage_const_7p9 = RealNumber('7.9'); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_64 = Integer(64); _sage_const_100 = Integer(100); _sage_const_255 = Integer(255); _sage_const_1000 = Integer(1000); _sage_const_2p0 = RealNumber('2.0'); _sage_const_199 = Integer(199); _sage_const_422 = Integer(422); _sage_const_16 = Integer(16); _sage_const_10 = Integer(10); _sage_const_53 = Integer(53); _sage_const_200 = Integer(200); _sage_const_120 = Integer(120); _sage_const_30 = Integer(30); _sage_const_341 = Integer(341); _sage_const_1077 = Integer(1077); _sage_const_600 = Integer(600); _sage_const_2p5 = RealNumber('2.5'); _sage_const_607 = Integer(607); _sage_const_12345 = Integer(12345); _sage_const_6364136223846793005 = Integer(6364136223846793005); _sage_const_1442695040888963407 = Integer(1442695040888963407); _sage_const_12 = Integer(12); _sage_const_311 = Integer(311); _sage_const_1p0 = RealNumber('1.0'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_1024 = Integer(1024); _sage_const_4065 = Integer(4065); _sage_const_60 = Integer(60); _sage_const_225 = Integer(225); _sage_const_47 = Integer(47); _sage_const_48 = Integer(48); _sage_const_53p0 = RealNumber('53.0'); _sage_const_53p7 = RealNumber('53.7'); _sage_const_201 = Integer(201); _sage_const_84 = Integer(84); _sage_const_2024 = Integer(2024); _sage_const_128 = Integer(128)# Elliptic curves over RR against Sage: scalar multiplication's addition
 # chain, the period of the model itself (scaled models, cancelling AGM
 # inputs, precision), lift_x past the doubles, the invariants' rounding,
 # singular reductions, coefficient inference, the plot's range at a root,
@@ -136,3 +136,31 @@ for v in ['1.3', '0.7', '2.9', '1.1', '3.3', '5.7']:
 # (the number of primitives: the samples' vertices are the plotting core's)
 t = RR(_sage_const_2 )**-_sage_const_201 
 print(len(EllipticCurve(RR, [-t*t, _sage_const_0 ]).plot(-t, t, randomize=False, plot_points=_sage_const_5 , adaptive_recursion=_sage_const_0 )))
+
+# the curve check on long models: Sage's sum, in its order; a complex
+# coefficient with an explicit QQ or ZZ is Sage's TypeError
+print(EllipticCurve([_sage_const_0 , -_sage_const_60 , _sage_const_0 , _sage_const_84 , _sage_const_0 ]).base_extend(RR)([RR('58.5657137141714'), _sage_const_0 ]))
+seed = [_sage_const_2024 ]
+flags = []
+for _ in range(_sage_const_600 ):
+    a = [RR(rnd(_sage_const_2 )) for _ in range(_sage_const_5 )]
+    try:
+        F = EllipticCurve(RR, a)
+    except ArithmeticError:
+        continue
+    x = RR(rnd(_sage_const_4 )) / _sage_const_128 
+    a1, a2, a3, a4, a6 = a
+    b = a1*x + a3
+    D = b*b + _sage_const_4 *(x**_sage_const_3  + a2*x**_sage_const_2  + a4*x + a6)
+    if D < _sage_const_0 :
+        continue
+    try:
+        F([x, (-b + D.sqrt())/_sage_const_2 ])
+        flags.append('1')
+    except TypeError:
+        flags.append('0')
+print(len(flags), flags.count('1'), ''.join(flags))
+for t in [CDF(-_sage_const_1 ), CC(-_sage_const_1 ), CC(-_sage_const_1 , _sage_const_1 ), complex(-_sage_const_1 ), RDF(-_sage_const_1 ), RealField(_sage_const_100 )(-_sage_const_1 )]:
+    show(lambda: EllipticCurve(QQ, [t, _sage_const_0 ]))
+for t in [CDF(-_sage_const_1 ), CC(-_sage_const_1 ), CC(-_sage_const_1 , _sage_const_1 ), complex(-_sage_const_1 )]:
+    show(lambda: EllipticCurve(ZZ, [t, _sage_const_0 ]))

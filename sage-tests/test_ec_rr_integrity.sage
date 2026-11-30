@@ -135,3 +135,31 @@ for v in ['1.3', '0.7', '2.9', '1.1', '3.3', '5.7']:
 # (the number of primitives: the samples' vertices are the plotting core's)
 t = RR(2)**-201
 print(len(EllipticCurve(RR, [-t*t, 0]).plot(-t, t, randomize=False, plot_points=5, adaptive_recursion=0)))
+
+# the curve check on long models: Sage's sum, in its order; a complex
+# coefficient with an explicit QQ or ZZ is Sage's TypeError
+print(EllipticCurve([0, -60, 0, 84, 0]).base_extend(RR)([RR('58.5657137141714'), 0]))
+seed = [2024]
+flags = []
+for _ in range(600):
+    a = [RR(rnd(2)) for _ in range(5)]
+    try:
+        F = EllipticCurve(RR, a)
+    except ArithmeticError:
+        continue
+    x = RR(rnd(4)) / 128
+    a1, a2, a3, a4, a6 = a
+    b = a1*x + a3
+    D = b*b + 4*(x**3 + a2*x**2 + a4*x + a6)
+    if D < 0:
+        continue
+    try:
+        F([x, (-b + D.sqrt())/2])
+        flags.append('1')
+    except TypeError:
+        flags.append('0')
+print(len(flags), flags.count('1'), ''.join(flags))
+for t in [CDF(-1), CC(-1), CC(-1, 1), complex(-1), RDF(-1), RealField(100)(-1)]:
+    show(lambda: EllipticCurve(QQ, [t, 0]))
+for t in [CDF(-1), CC(-1), CC(-1, 1), complex(-1)]:
+    show(lambda: EllipticCurve(ZZ, [t, 0]))

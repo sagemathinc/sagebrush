@@ -3613,6 +3613,11 @@ def _is_RR(R):
     return type(R).__name__ == "_RealField"
 
 
+# (Sage's classes of complex values, in its TypeError for ZZ: CDF's, else
+# ComplexField's)
+_COMPLEX_CLASS = {"ComplexDoubleElement": "sage.rings.complex_double.ComplexDoubleElement"}
+
+
 def EllipticCurve(x, y=None):
     """EllipticCurve([a1, a2, a3, a4, a6]), EllipticCurve([a4, a6]) or a
     Cremona label of conductor < 1000 ('389a1', '11a').
@@ -3641,8 +3646,17 @@ def EllipticCurve(x, y=None):
         from _sage_poly import QQ, ZZ
         if x is QQ or x is ZZ:
             # (the field given: a real coefficient is QQ's, as QQ(RR(0.5)) is
-            # 1/2; a Python float too, as QQ(float(-1)) is -1)
-            x, y = [QQ(t) if isinstance(t, float) else t for t in y], None
+            # 1/2; a Python float, RDF's and another precision's too, as
+            # QQ(float(-1)) is -1; a complex one is Sage's TypeError, never
+            # a curve over CC)
+            import _sage_real
+            for t in y:
+                if isinstance(t, complex) or type(t).__name__ in ("ComplexNumberMP", "ComplexDoubleElement"):
+                    if x is QQ:
+                        raise TypeError("unable to convert %s to a rational" % (t,))
+                    cls = "complex" if type(t) is complex else _COMPLEX_CLASS.get(type(t).__name__, "sage.rings.complex_mpfr.ComplexNumber")
+                    raise TypeError("unable to coerce <class '%s'> to an integer" % cls)
+            x, y = [QQ(t) if isinstance(t, (float, _sage_real.RealNumberMP)) else t for t in y], None
         elif _is_RR(x):
             import _sage_ec_rr
             return _sage_ec_rr.elliptic_curve(y)

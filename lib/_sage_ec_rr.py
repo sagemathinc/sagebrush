@@ -224,9 +224,10 @@ class EllipticCurve_real_field:
             if x != 0:
                 raise TypeError("Coordinates %s do not define a point on %r" % (c, self))
             return EllipticCurvePoint_real_field(self, (R(0), R(1), R(0)))
-        # (x^3 rounded once, as Sage's check computes it: a point (x, 0) of
-        # y^2 = x^3 - x**3 is accepted)
-        if y * y + a1 * x * y + a3 * y - (_cube(x) + a2 * x * x + a4 * x + a6) != 0:
+        # (Sage's check: the terms summed in this order, from the left, with
+        # x^3 rounded once, so a point (x, 0) of y^2 = x^3 - x**3 is
+        # accepted; measured on 9,735 points of random curves)
+        if a1 * (x * y) + a3 * y + y * y - _cube(x) - a2 * (x * x) - a4 * x - a6 != 0:
             raise TypeError("Coordinates %s do not define a point on %r" % (c, self))
         return EllipticCurvePoint_real_field(self, (x, y, z))
 
