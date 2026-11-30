@@ -14,3 +14,13 @@ test("format() and str.format() are CPython 3.14's", () => {
   const w = want.split("\n"), g = got.split("\n");
   for (let i = 0; i < Math.max(w.length, g.length); i++) assert.equal(g[i], w[i], `${name} line ${i + 1}`);
 });
+
+// A grouped zero fill wider than the longest string is a MemoryError at once, as a str's padding is (CPython tries
+// to build it): never a count that cannot advance past 2**53
+test("an oversized grouped zero fill is refused up front", () => {
+  const py = "for s in ('0=12009599006321326,', '012009599006321326_', '0=12009599006321326,.1f', '0=600000000,'):\n" +
+    "    for v in (0, 0.0):\n" +
+    "        try:\n            format(v, s)\n        except MemoryError:\n            print('MemoryError')\n";
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", py], { encoding: "utf8", timeout: 30000 });
+  assert.equal(got, "MemoryError\n".repeat(8));
+});

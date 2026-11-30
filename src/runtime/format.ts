@@ -3,6 +3,7 @@
 import { T, markRaised, FloatBox, PyDict, typeOf, lookupType, raise, isType, dictKeyOf, dictGet, hooks, Ellipsis, NotImplemented, PyBytes, PyByteArray, StrLayout, PrimBox, typeName, isinstance, toPyExc } from "./object";
 import { PySet, setItems, isPyInt, fv, lookupSpecial, specialOf, intResult, floatResult, bigToFloat, strFormatOpHook, id, index, normBig, PySlice, pollInterrupt, bitLengthSmallCopies, bitLengthSmallCopiesSigned } from "./ops";
 import { admitHeap } from "./heap";
+import * as AC from "./argconv";
 import * as FD from "./fdlibm";
 import * as SP from "./strpos";
 
@@ -580,6 +581,9 @@ function parseSpec(spec: string, tn: string): Spec {
 // zeros get separators too ('{:07,}'.format(0) == '000,000'): the fewest digits
 // whose grouped length reaches the width, found by count, then grouped once
 function zeroGroup(digits: string, sep: string, n: number, need: number): string {
+  // (a width past the longest string refused first, as a str's padding is (allocStr): past 2**53 the count below
+  // could not advance)
+  AC.allocStr(need);
   // (L(d) = d + floor((d - 1) / n) grows by 1 or 2 a step: start just below the width's share of digits)
   let d = Math.max(digits.length, need - Math.ceil(need / (n + 1)) - 1);
   while (d + Math.floor((d - 1) / n) < need) d++;
