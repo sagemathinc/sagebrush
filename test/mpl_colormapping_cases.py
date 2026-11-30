@@ -126,3 +126,49 @@ r("resampled viridis 2", lambda: np.asarray(matplotlib.colormaps["viridis"].resa
 r("resampled tab10 3", lambda: np.asarray(matplotlib.colormaps["tab10"].resampled(3)([0, 1, 2], bytes=True)).tolist())
 r("resampled magma_r 4", lambda: np.asarray(matplotlib.colormaps["magma_r"].resampled(4)([0, 1, 2, 3], bytes=True)).tolist())
 r("resampled name", lambda: (matplotlib.colormaps["viridis"].resampled(5).name, matplotlib.colormaps["viridis"].resampled(5).N))
+
+
+# drawn markers with their edges: a color the norm masks or 'none' unfilled, its edge still drawn; c='none' under alpha;
+# all values left out through TwoSlopeNorm and with vmin > vmax; get_cmap() with colors given; empty images
+from matplotlib.colors import TwoSlopeNorm
+def marks(**kw):
+    fig, ax = plt.subplots(); sc = ax.scatter(**kw)
+    if hasattr(fig, "_svg"):
+        out = []
+        for e in re.findall(r'<(?:circle|rect|path)[^>]*/>', fig._svg()):
+            f = re.search(r'fill="([^"]+)"', e); st = re.search(r'stroke="([^"]+)"', e)
+            if f and f.group(1) in ("white", "#ffffff", "currentColor"):
+                continue
+            face = f.group(1) if f else None
+            edge = to_hex(st.group(1)) if st and st.group(1) != "currentColor" else None
+            if face in (None, "none") and edge is None:
+                continue
+            out.append(("none" if face in (None, "none") else face) + ("/" + edge if edge else ""))
+        clim = sc.get_clim()
+    else:
+        fig.canvas.draw(); col = ax.collections[0]; fc = col.get_facecolors(); ec = col.get_edgecolors(); n = len(col.get_offsets())
+        out = []
+        for i in range(n):
+            c = fc[i % len(fc)] if len(fc) else None; e = ec[i % len(ec)] if len(ec) else None
+            face = "none" if c is None or c[3] == 0 else to_hex(c)
+            edge = None if e is None or e[3] == 0 or kw.get("edgecolors") in (None, "face") else to_hex(e)
+            if face == "none" and edge is None:
+                continue
+            out.append(face + ("/" + edge if edge else ""))
+        clim = col.get_clim()
+    plt.close(fig)
+    return out, tuple(None if v is None else float(v) for v in clim)
+r("lognorm masked with edge", lambda: marks(x=[0, 1, 2], y=[0, 1, 2], c=[0., 1., 10.], norm=LogNorm(1, 10), cmap=C, edgecolors="lime"))
+r("none color with edge", lambda: marks(x=[0, 1], y=[0, 1], c=[0., 1.], cmap=ListedColormap(["none", "red"]), edgecolors="lime"))
+r("lognorm masked alpha", lambda: marks(x=[0, 1, 2], y=[0, 1, 2], c=[0., 1., 10.], norm=LogNorm(1, 10), cmap=C, alpha=.8))
+r("c none alpha edge", lambda: marks(x=[0, 1], y=[0, 1], c="none", alpha=.8, edgecolors="lime"))
+r("all invalid twoslope", lambda: marks(x=[0, 1], y=[0, 1], c=[np.nan, np.inf], norm=TwoSlopeNorm(1), cmap=C))
+r("all invalid vmin>vmax", lambda: marks(x=[0, 1], y=[0, 1], c=[np.nan, np.inf], vmin=1, vmax=0, cmap=C))
+def gc():
+    with matplotlib.rc_context({"image.cmap": "plasma"}):
+        fig, ax = plt.subplots(); n = ax.scatter([0, 1], [0, 1], c="red").get_cmap().name; plt.close(fig); return n
+r("explicit colors get_cmap", gc)
+def em(d, **kw):
+    fig, ax = plt.subplots(); im = ax.imshow(d, **kw); out = im.get_clim(); plt.close(fig); return out
+r("empty linear vmin>vmax", lambda: em(np.zeros((0, 1)), norm="linear", vmin=1, vmax=0))
+r("empty rgba", lambda: em(np.zeros((0, 2, 4))))

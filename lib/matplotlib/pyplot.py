@@ -286,7 +286,9 @@ def _scatter_c(c, n):
         raise ValueError("'c' argument must be a color, a sequence of colors, or a sequence of numbers, not %r" % (c,)) from err
     if len(cols) not in (0, 1, n):
         raise ValueError("'c' argument has %d elements, which is inconsistent with 'x' and 'y' with size %d." % (len(cols), n))
-    return False, cols * n if len(cols) == 1 else cols
+    # (the colors as given, names kept ('none' an unfilled marker), checked as RGBA above)
+    specs = [c] if isinstance(c, str) else list(c) if strings else cols
+    return False, specs * n if len(specs) == 1 else specs
 
 
 def _rgba_list(c):
@@ -314,8 +316,8 @@ def _rgba_list(c):
 
 
 def _mapped_css(t, cmap):
-    """the CSS colors of normalized values t through a colormap object, as drawn: None for the transparent "bad"
-    color (a value the norm masked, or a map of no colors)"""
+    """the CSS colors of normalized values t through a colormap object, as drawn: 'none' (no fill) for the
+    transparent "bad" color (a value the norm masked, or a map of no colors)"""
     import numpy as np
     if not len(t):
         return []
@@ -323,7 +325,7 @@ def _mapped_css(t, cmap):
     out = []
     for r, g, b, a in rgba.tolist():
         if a == 0 and r == 0 and g == 0 and b == 0:
-            out.append(None)
+            out.append("none")  # (no fill, the marker's edge still drawn, as matplotlib's)
         elif a < 1:
             out.append("rgba(%d, %d, %d, %s)" % (round(r * 255), round(g * 255), round(b * 255), ("%.6f" % a).rstrip("0").rstrip(".") or "0"))
         else:
@@ -646,15 +648,18 @@ class Axes:
                 cmap = _cmap(cmap)
                 nrm = _norm_for(kw.pop("norm", None), vmin, vmax)
                 if carr.size and not vals.size:
-                    # (every value left out: matplotlib's bounds from a wholly masked array, 0)
-                    nrm.vmin = 0.0 if nrm.vmin is None else nrm.vmin
-                    nrm.vmax = 0.0 if nrm.vmax is None else nrm.vmax
+                    # (every value left out: the norm autoscales as from matplotlib's wholly masked array, 0, its own
+                    # adjustments too (TwoSlopeNorm's))
+                    nrm.autoscale_None(np.array([0.0]))
                 else:
                     nrm.autoscale_None(vals)
-                colors = _mapped_css(nrm(vals) if vals.size else vals, _cmap_object(cmap or _default_cmap()))
+                # (the norm called even with no value left, as matplotlib draws: its refusal of vmin > vmax)
+                t = nrm(vals)
+                colors = _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()))
                 clim = (nrm.vmin, nrm.vmax)
             else:
-                colors = [to_color(v) for v in carr]
+                colors = ["none" if isinstance(v, str) and v.lower() == "none" else to_color(_to_rgba(v) if isinstance(v, str) else v)
+                          for v in carr]
         # (a cycle color only when it is the points' color: not with colors
         # given or mapped, as matplotlib's)
         if colors is not None and color is None:
@@ -677,6 +682,7 @@ class Axes:
             art.get_cmap = lambda: _cmap_object(art.cmap)
         else:
             art.get_clim = lambda: (None, None)
+            art.get_cmap = lambda: _cmap_object(cmap or _default_cmap())
         return art
 
     def bar(self, x, height, width=0.8, bottom=None, align="center", color=None, label=None,
@@ -1022,6 +1028,9 @@ class Axes:
         A = np.asarray(X)
         if A.ndim not in (2, 3) or (A.ndim == 3 and A.shape[2] not in (3, 4)):
             raise TypeError("Invalid shape %s for image data" % (tuple(A.shape),))
+        if A.ndim == 3 and A.size == 0:
+            # (an empty RGB(A) image: matplotlib's reduction over no values, refused)
+            raise ValueError("zero-size array to reduction operation minimum which has no identity")
         nr, nc = int(A.shape[0]), int(A.shape[1])
         origin = origin or "upper"
         if extent is None:
