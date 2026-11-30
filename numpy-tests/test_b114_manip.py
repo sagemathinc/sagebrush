@@ -548,3 +548,40 @@ for seed in range(60):
 print("searchsorted unsorted grid:", grid)
 show("concat int U no", lambda: np.concatenate([np.array([1])], dtype="U", casting="no"))
 show("concat float U equiv", lambda: np.concatenate([np.array([1.5])], dtype="U", casting="equiv"))
+# (take's writeback into out= of another dtype goes in out's memory order, so a failing element leaves those before it
+# in memory written: F order, reversed and stepped views)
+src2 = np.array([["1", "2", "3"], ["4", "5", "6"]])
+outs = {"F": lambda: np.asfortranarray(np.zeros((2, 3), int)), "rows reversed": lambda: np.zeros((2, 3), int)[::-1],
+        "both reversed": lambda: np.zeros((2, 3), int)[::-1, ::-1], "F cols reversed": lambda: np.asfortranarray(np.zeros((2, 3), int))[:, ::-1],
+        "transposed": lambda: np.zeros((3, 2), int).T, "stepped": lambda: np.zeros((4, 9), int)[::2, ::-3]}
+for name, mk in outs.items():
+    for bad in range(6):
+        s2 = src2.copy()
+        s2.reshape(-1)[bad] = "x"
+        show("take out writeback %s %d" % (name, bad), after(lambda y: np.take(s2, [0, 1, 2], axis=1, out=y), mk()))
+show("take out writeback 1-d reversed", after(lambda y: np.take(["x", "2", "3"], [0, 1, 2], out=y), np.zeros(3, int)[::-1]))
+show("take out writeback 3-d", after(lambda y: np.take(np.array(["1", "2", "3", "4", "x", "6"]).reshape(3, 1, 2), [0, 1], axis=2, out=y),
+                                      np.zeros((2, 1, 3), int)[:, :, ::-1].transpose(2, 1, 0)))
+show("take out writeback 0-d", after(lambda y: np.take(np.array(["x"]), 0, out=y), np.zeros((), int)))
+# (a weak Python number into an object result under any rule: dtype=, out=, or found from an object input)
+objs = np.array([None], dtype=object)
+for c in ("no", "equiv", "safe"):
+    for sc in (12, 2.5, 1j):
+        show("concat flat weak %r object dtype %s" % (sc, c), lambda: np.concatenate([sc, objs], axis=None, dtype=object, casting=c))
+        show("concat flat weak %r object input %s" % (sc, c), lambda: np.concatenate([sc, objs], axis=None, casting=c))
+        show("concat flat weak %r object out %s" % (sc, c), after(lambda y: np.concatenate([sc, objs], axis=None, out=y, casting=c), np.empty(2, object)))
+show("concat flat strong int64 object no", lambda: np.concatenate([np.int64(3), objs], axis=None, dtype=object, casting="no"))
+show("concat flat weak strings object no", lambda: np.concatenate([12, np.array(["a"]), objs], axis=None, casting="no"))
+for c in ("no", "safe", "unsafe"):
+    show("concat object into unsized U %s" % c, lambda: np.concatenate([12, objs], axis=None, dtype="U", casting=c))
+    show("concat object into unsized U axis 0 %s" % c, lambda: np.concatenate([np.array([1], dtype=object), objs], dtype="U", casting=c))
+show("concat object into U4", lambda: np.concatenate([np.array([1], dtype=object), objs], dtype="U4", casting="unsafe"))
+# (casting= alone lays the result out as NumPy's stride order, as dtype= does)
+for c in ("no", "equiv", "safe", "unsafe"):
+    show("concat casting %s strides axis 1" % c, lambda: np.concatenate([t, t], axis=1, casting=c).strides)
+    show("concat casting %s strides axis 0" % c, lambda: np.concatenate([t, t], axis=0, casting=c).strides)
+    show("concat casting %s strides mixed" % c, lambda: np.concatenate([t, t.copy()], axis=1, casting=c).strides)
+    show("concat casting %s strides F 3-d" % c, lambda: np.concatenate([f3, f3], axis=2, casting=c).strides)
+    show("stack casting %s strides" % c, lambda: (np.stack([t, t], casting=c).strides, np.stack([t, t], axis=1, casting=c).strides, np.stack([t, t], axis=2, casting=c).strides))
+    show("vstack hstack casting %s strides" % c, lambda: (np.vstack([t, t], casting=c).strides, np.hstack([t, t], casting=c).strides))
+    show("concat casting %s flat" % c, lambda: np.concatenate([t, t], axis=None, casting=c))

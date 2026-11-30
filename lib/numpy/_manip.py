@@ -123,13 +123,19 @@ def m_take(self, indices, axis=None, out=None, mode="raise"):
 
 
 def _write_back(out, r):
-    # (r cast into out's dtype as NumPy's writeback casts it, element by element in C order: the elements before
-    # one that can't be cast ('1a' into int64) are written, then its error raised)
+    # (r cast into out's dtype as NumPy's writeback casts it, element by element in out's memory order (its axes by
+    # decreasing stride, a negative stride walked backwards, as PyArray_AssignArray goes): the elements before one
+    # that can't be cast ('1a' into int64) are written, then its error raised)
     try:
         v = r.astype(out.dtype)
     except (ValueError, TypeError, OverflowError) as e:
         err = e
-        flat = r.reshape(-1)
+        if out.ndim == 0:
+            raise
+        perm = sorted(range(out.ndim), key=lambda d: -abs(out.strides[d]))
+        rev = tuple(slice(None, None, -1) if out.strides[d] < 0 else slice(None) for d in range(out.ndim))
+        pos = np.arange(out.size).reshape(out.shape)[rev].transpose(perm).reshape(-1)
+        flat = r[rev].transpose(perm).reshape(-1)
         lo, hi = 0, flat.size  # (the longest prefix that casts: lo casts, hi doesn't)
         while hi - lo > 1:
             mid = (lo + hi) // 2
@@ -139,7 +145,7 @@ def _write_back(out, r):
             except (ValueError, TypeError, OverflowError):
                 hi = mid
         if lo:
-            m_put(out, np.arange(lo), flat[:lo].astype(out.dtype))
+            m_put(out, pos[:lo], flat[:lo].astype(out.dtype))
         raise err
     np._store(out, v, "cast")
 
@@ -292,7 +298,10 @@ def concatenate(arrays, axis=0, out=None, dtype=None, casting="same_kind"):
             raise OverflowError("Python int too large to convert to C long")
     arrs = [x if isinstance(x, np.ndarray) else np.asarray(x) for x in items]
     weak = [type(x) in (int, float, complex) for x in items] if axis is None else []
-    if not _b.any(weak) or _b.any(x.dtype.kind in "UO" for x in arrs):
+    # (a weak number stays weak into an object result, 12 into one under casting='no'; among strings with no dtype=
+    # or out=, it is left to the join, which finds no common dtype)
+    kinds = {x.dtype.kind for x in arrs}
+    if not _b.any(weak) or (out is None and dtype is None and "U" in kinds and "O" not in kinds):
         weak = []
     if out is None and dtype is None and not weak:
         r = _np.concatenate(items, axis)
@@ -300,7 +309,8 @@ def concatenate(arrays, axis=0, out=None, dtype=None, casting="same_kind"):
             for x in arrs:
                 if not _can_cast(x.dtype, r.dtype, casting):
                     raise _cast_error(x.dtype, r.dtype, casting, x.ndim == 0)
-        return r
+        # (laid out as the dtype= path lays it out; the call without casting= is the fast path above)
+        return r if axis is None else _laid_out(r, _multi_perm(arrs))
     scalar = [x.ndim == 0 for x in arrs]
     if axis is None:
         shape, ax = (_b.sum(x.size for x in arrs),), 0
@@ -317,6 +327,9 @@ def concatenate(arrays, axis=0, out=None, dtype=None, casting="same_kind"):
                 raise ValueError("Output array has wrong dimensionality")
             if out.shape != tuple(shape):
                 raise ValueError("Output array is the wrong shape")
+    if dtype is not None and dtype.kind == "U" and not dtype.itemsize and "O" in kinds:
+        # (an unsized string dtype is sized from the inputs, and an object array has no string length to give)
+        raise TypeError("cannot cast dtype object to <class 'numpy.dtypes.StrDType'>.")
     target = out.dtype if out is not None else dtype if dtype is not None else np.result_type(*[x if w else y for x, y, w in zip(items, arrs, weak)])
     parts, at = [], 0
     for i, x in enumerate(arrs):
