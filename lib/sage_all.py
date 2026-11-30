@@ -3370,9 +3370,11 @@ def catalan_number(n):
         [1, 2, 5, 14, 42, 132, 429, 1430, 4862, 16796]
     """
     n = int(n)
+    if n == -1:
+        return QQ(-1) / 2
     if n < 0:
-        return 0
-    return _math.comb(2 * n, n) // (n + 1)
+        return Integer(0)
+    return Integer(_math.comb(2 * n, n) // (n + 1))
 
 
 def sum(*args, **kw):

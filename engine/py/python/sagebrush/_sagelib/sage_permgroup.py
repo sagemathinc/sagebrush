@@ -144,18 +144,33 @@ class PermutationGroupElement:
     def __mul__(self, other):
         if not isinstance(other, (PermutationGroupElement, str, tuple, list)):
             return NotImplemented
+        if not isinstance(other, PermutationGroupElement):
+            other = PermutationGroupElement(other)
         a, b = self._common(other)
         im = [b[x] for x in a]
-        # keep the parent only when the product is in it
-        P = self._parent
-        if P is not None and getattr(other, "_parent", None) is not P:
-            n = P.degree()
-            if any(im[i] != i for i in range(n, len(im))) or not P._contains_images(im[:n]):
-                # a common ambient group
-                P = SymmetricGroup(len(im))
-        if P is not None:
-            im = im[:P.degree()]
-        return PermutationGroupElement._make(im, P)
+        left, right = self._parent, other._parent
+        if left is right and left is not None:
+            parent = left
+        elif left is None or right is None:
+            # A standalone element has the full symmetric group on its points.
+            left = SymmetricGroup(len(self._im)) if left is None else left
+            right = SymmetricGroup(len(other._im)) if right is None else right
+            parent = self._product_parent(left, right, len(im))
+        else:
+            parent = self._product_parent(left, right, len(im))
+        return PermutationGroupElement._make(im[:parent._n], parent)
+
+    @staticmethod
+    def _product_parent(left, right, n):
+        if isinstance(left, SymmetricGroup) and left._n == n:
+            return left
+        if isinstance(right, SymmetricGroup) and right._n == n and (left._n == n or n > 1):
+            return right
+        if right.is_subgroup(left):
+            return left
+        if left.is_subgroup(right):
+            return right
+        return PermutationGroup(left.gens() + right.gens(), domain=range(1, n + 1))
 
     def __rmul__(self, other):
         return PermutationGroupElement(other) * self
@@ -203,10 +218,9 @@ class PermutationGroupElement:
         return _Int(self._im[i - 1] + 1) if 1 <= i <= len(self._im) else _Int(i)
 
     def __eq__(self, other):
-        try:
-            a, b = self._common(other)
-        except (TypeError, ValueError):
-            return False
+        if not isinstance(other, PermutationGroupElement):
+            return NotImplemented
+        a, b = self._common(other)
         return a == b
 
     def __ne__(self, other):
@@ -407,8 +421,10 @@ class PermutationGroup:
         if isinstance(gens, PermutationGroup):
             gens = gens.gens()
         ims = [_images(g) for g in gens]
-        n = max([len(i) for i in ims] + [0])
-        if domain is not None:
+        n = max(map(len, ims), default=0)
+        if domain is None:
+            n = max(1, n)
+        else:
             dom = list(domain)
             if dom != list(range(1, len(dom) + 1)):
                 raise NotImplementedError("only the domain 1..n is supported")
@@ -630,13 +646,13 @@ class PermutationGroup:
     def __eq__(self, other):
         if not isinstance(other, PermutationGroup):
             return False
-        return self.degree() == other.degree() and self.order() == other.order() and other.is_subgroup(self)
+        return self is other or (self.order() == other.order() and other.is_subgroup(self))
 
     def __ne__(self, other):
         return not self == other
 
     def __hash__(self):
-        return hash((self._n, int(self.order())))
+        return hash(int(self.order()))
 
     def is_isomorphic(self, right):
         """Whether self and right are isomorphic as groups (Sage's, by GAP's
@@ -715,9 +731,17 @@ class PermutationGroup:
             sage: AlternatingGroup(4).is_subgroup(SymmetricGroup(4)), SymmetricGroup(4).is_subgroup(AlternatingGroup(4))
             (True, False)
         """
+        return self._subgroup_query(other, "is_subgroup")
+
+    def _subgroup_query(self, other, what):
+        if not isinstance(other, PermutationGroup):
+            raise TypeError("other must be a permutation group")
         n = max(self._n, other._n)
-        return _call("perm_group", n=n, gens=[list(g) + list(range(self._n, n)) for g in other._gens] or [list(range(n))],
-                     what=["is_subgroup"], sub=[list(g) + list(range(self._n, n)) for g in self._gens] or [list(range(n))])["is_subgroup"]
+
+        def pad(gens):
+            return [list(g) + list(range(len(g), n)) for g in gens] or [list(range(n))]
+
+        return _call("perm_group", n=n, gens=pad(other._gens), what=[what], sub=pad(self._gens))[what]
 
     def is_normal(self, other):
         """Is self a normal subgroup of other?
@@ -798,8 +822,8 @@ class PermutationGroup:
             (True, True)
         """
         if domain is not None:
-            dom = sorted(int(x) for x in domain)
-            return any(sorted(o) == dom for o in self.orbits())
+            dom = set(domain)
+            return not dom or any(dom == set(o) for o in self.orbits())
         return self._cached("is_transitive", "is_transitive")
 
     def is_primitive(self, domain=None):

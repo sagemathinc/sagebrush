@@ -174,12 +174,13 @@ class Word:
         return len(self._w)
 
     def __getitem__(self, k):
-        return self._w[k]
+        letters = self._w[k]
+        return Word(letters) if isinstance(k, slice) else letters
 
     def __eq__(self, other):
         if isinstance(other, Word):
             return self._w == other._w
-        return self._w == list(other) if isinstance(other, (list, tuple)) else NotImplemented
+        return NotImplemented
 
     def __hash__(self):
         return hash(tuple(self._w))

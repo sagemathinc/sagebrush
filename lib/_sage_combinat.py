@@ -282,8 +282,8 @@ class Partition:
     def __eq__(self, other):
         if isinstance(other, Partition):
             return self._p == other._p
-        if isinstance(other, (list, tuple)):
-            return self._p == list(other)
+        if isinstance(other, list):
+            return self._p == other
         return NotImplemented
 
     def __ne__(self, other):
@@ -381,6 +381,8 @@ class Partitions:
         return int(self.cardinality())
 
     def __contains__(self, p):
+        if not isinstance(p, (Partition, list, tuple)):
+            return False
         try:
             p = Partition(p)
         except (ValueError, TypeError):
@@ -429,6 +431,15 @@ class Compositions:
 
     def cardinality(self):
         return _Z(2 ** (self._n - 1) if self._n > 0 else 1)
+
+    def __contains__(self, c):
+        if not isinstance(c, list):
+            return False
+        try:
+            parts = [_int(v) for v in c]
+        except (TypeError, ValueError, OverflowError):
+            return False
+        return all(v >= 0 for v in parts) and sum(parts) == self._n
 
 
 # --------------------------------------------------------------- sets
@@ -567,17 +578,17 @@ class Subsets:
             raise NotImplementedError("Subsets(..., submultiset=True) is not implemented in sagebrush yet")
         if _is_int(s):
             s = range(1, _nonneg(s) + 1)
-        self._set = _set(s)
+        self._elts = tuple(dict.fromkeys(s))
+        self._set = _set(self._elts)
         self._k = None if k is None else _nonneg(k, "k")
 
     def __repr__(self):
         return "Subsets of %s" % self._set + ("" if self._k is None else " of size %d" % self._k)
 
     def __iter__(self):
-        elts = self._set._sorted()
-        sizes = range(len(elts) + 1) if self._k is None else [self._k]
+        sizes = range(len(self._elts) + 1) if self._k is None else [self._k]
         for k in sizes:
-            for c in _it.combinations(elts, k):
+            for c in _it.combinations(self._elts, k):
                 yield Set_object_enumerated(c)
 
     def list(self):
@@ -593,11 +604,9 @@ class Subsets:
         return int(self.cardinality())
 
     def __contains__(self, v):
-        try:
-            v = _set(v)
-        except TypeError:
+        if not isinstance(v, (Set_object_enumerated, set, frozenset)):
             return False
-        return v._s <= self._set._s and (self._k is None or len(v) == self._k)
+        return _set(v)._s <= self._set._s and (self._k is None or len(v) == self._k)
 
 
 def _falling(n, k):
@@ -689,8 +698,8 @@ class Permutation:
     def __eq__(self, other):
         if isinstance(other, Permutation):
             return self._l == other._l
-        if isinstance(other, (list, tuple)):
-            return self._l == list(other)
+        if isinstance(other, list):
+            return self._l == other
         return NotImplemented
 
     def __ne__(self, other):
