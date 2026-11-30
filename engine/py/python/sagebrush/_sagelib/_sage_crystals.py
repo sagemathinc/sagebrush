@@ -159,6 +159,32 @@ class Tableau:
             all(r[i][j] < r[i + 1][j] for i in range(len(r) - 1) for j in range(len(r[i + 1])))
 
 
+def _alphabet_index(x, alphabet):
+    """x's position in the alphabet, None when it isn't a letter of it.  A
+    range (an integer alphabet) is never scanned: an integral number by its
+    int, which a range finds at once, anything else not a letter."""
+    if isinstance(alphabet, range):
+        if not isinstance(x, int):
+            if isinstance(x, (str, bytes)):
+                return None
+            from fractions import Fraction
+            try:
+                q = Fraction(x)
+            except (TypeError, ValueError, OverflowError):
+                return None
+            if q.denominator != 1:
+                return None
+            x = int(q)
+        # (an exact int: a range finds only those at once, an int subclass
+        # such as CPython's Integer by scanning)
+        x = int(x)
+        return alphabet.index(x) if x in alphabet else None
+    try:
+        return alphabet.index(x)
+    except ValueError:
+        return None
+
+
 class Word:
     """A finite word (printed as Sage prints words).
 
@@ -173,14 +199,17 @@ class Word:
         # (the alphabet in its given order, which orders the letters: with
         # alphabet 'ba', b < a, as in Sage)
         # (an integer n is the alphabet {1, ..., n}, as Sage's alphabet=3)
+        # (kept as a range, never listed: alphabet=10**18 is a test per
+        # letter)
         if isinstance(alphabet, int) and not isinstance(alphabet, bool):
             alphabet = range(1, alphabet + 1)
-        self._alphabet = None if alphabet is None else list(alphabet)
+        self._alphabet = None if alphabet is None else alphabet if isinstance(alphabet, range) else list(alphabet)
         if alphabet is not None:
             # (every letter in the alphabet, as Sage checks, B71-F27)
-            alpha = set(self._alphabet)
+            alpha = None if isinstance(alphabet, range) else set(self._alphabet)
             for x in self._w:
-                if x not in alpha:
+                found = x in alpha if alpha is not None else _alphabet_index(x, self._alphabet) is not None
+                if not found:
                     raise ValueError("%s not in alphabet" % (x,))
 
     def __repr__(self):
@@ -202,7 +231,8 @@ class Word:
         """
         # (one pass, as in Duval's factorization: k is the position in the
         # current period; a smaller letter ahead ends it, O(n))
-        w = self._w if self._alphabet is None else [self._alphabet.index(x) for x in self._w]
+        A = self._alphabet
+        w = self._w if A is None else [_alphabet_index(x, A) for x in self._w]
         if not w:
             return False
         k = 0

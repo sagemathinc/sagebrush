@@ -93,3 +93,46 @@ aaaaaaaaa...
 ,a,a,a,a,...
 a,a,a,bb,...
 aaaaaaaaa...
+TypeError either m or x-m must be an integer
+TypeError either m or x-m must be an integer
+TypeError either m or x-m must be an integer
+TypeError either m or x-m must be an integer
+TypeError either m or x-m must be an integer
+TypeError cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
+TypeError cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
+3 Integer Ring
+3 Integer Ring
+3 Integer Ring
+6 Integer Ring
+6 Integer Ring
+3 Integer Ring
+3 Integer Ring
+3 Integer Ring
+3/2 Rational Field
+15/8 Rational Field
+0 Rational Field
+3 Integer Ring
+1.0 Real Double Field
+1.0 float
+0.000000000000000 Real Field with 53 bits of precision
+0.000000000000000 Real Field with 53 bits of precision
+0.0 Real Double Field
+0.0 float
+16777217.0 Real Double Field
+1.00000000000000 Real Field with 53 bits of precision
+3.35544330000000e7 Real Field with 53 bits of precision
+-562950037307395.0 Real Double Field
+9007199254740992.0 float
+6.64613997892458e35 Real Field with 53 bits of precision
+0.000000000000000 Real Field with 53 bits of precision
+0.0 Real Double Field
+False False
+True True
+True True
+True True
+True False 3
+ValueError 0 not in alphabet
+ValueError 1000000000000000001 not in alphabet
+ValueError 2 not in alphabet
+ValueError 1.50000000000000 not in alphabet
+True

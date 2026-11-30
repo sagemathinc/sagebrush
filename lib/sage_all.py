@@ -3309,12 +3309,19 @@ def _binom_general(n, k):
         ch = getattr(par(), "characteristic", None)
         if callable(ch) and ch() > 0:
             raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if isinstance(k, str):
+        # (integer text is its integer, read as Integer reads it: Sage's
+        # binomial(3, '0x2') is 3; a real n refuses text, other text too)
+        try:
+            if _real_kind(n):
+                raise TypeError
+            k = _int_value(k)
+        except (TypeError, ValueError):
+            raise TypeError("cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring") from None
     if _real_kind(n):
         # (a real n: either k or n - k must be an integer, as Sage's
         # binomial(0.5, 1.5) is binomial(0.5, -1) = 0; an infinite n is
-        # refused, B71-F25; text k too, as Sage refuses it)
-        if isinstance(k, str):
-            raise TypeError("cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring")
+        # refused, B71-F25)
         par = getattr(n, "parent", None)
         one = par()(1) if callable(par) else 1.0
         if n in (float("inf"), float("-inf")):
@@ -3333,21 +3340,59 @@ def _binom_general(n, k):
         if k < 0:
             return one - one
         # (k = 0: one of n's field, a NaN n too, as Sage's binomial(NaN, 0))
+        if n == n and n == int(n):
+            # (an integral n, as Sage: a factor n - i is 0 when 0 <= n < k,
+            # the shorter product n - k when that is shorter, and for n < 0
+            # the sign times binomial(k - n - 1, -n - 1), exactly:
+            # binomial(RDF(2^24 + 1), 2^24 + 1) is 1.0, binomial(RR(2), 2^24 + 1)
+            # is 0 and binomial(RR(-2), 2^25) is 2^25 + 1)
+            ni = int(n)
+            if 0 <= ni < k:
+                return one - one
+            if 0 <= ni - k < k:
+                k = ni - k
+            elif ni < 0 and -ni - 1 < k and -ni - 1 <= 1 << 24:
+                return one * ((-1) ** (k & 1) * _math.comb(k - ni - 1, -ni - 1))
         if k > 1 << 24:
-            # (a product of more than 2^24 factors: through Gamma instead)
+            # (a product of more than 2^24 factors: through RR's Gamma
+            # instead; not available for RDF's or a float n)
+            if _real_kind(n) != "rr":
+                raise NotImplementedError("binomial(n, k) with %s n and k > 2^24 is not available in Sagebrush yet (n in RR is)" % ("an RDF" if _real_kind(n) == "rdf" else "a float"))
             return (n + 1).gamma() / ((one * (k + 1)).gamma() * (n - k + 1).gamma())
         r = one
         for i in range(k):
             r = r * (n - i)
         return r / _math.factorial(k)
+    # (an exact k; a non-integral one through the complement n - k, as
+    # Sage's binomial(3/2, 1/2) is binomial(3/2, 1), and otherwise Sage's
+    # TypeError: binomial(3, 3/2) and binomial(3, 1.5) were truncated to 3)
+    if not isinstance(k, int):
+        try:
+            kq = _Fraction(k)
+        except (TypeError, ValueError):
+            kq = None
+        if kq is not None and kq.denominator != 1:
+            d = _Fraction(n) - kq if isinstance(n, (int, _Fraction)) else None
+            if d is None or d.denominator != 1:
+                raise TypeError("either m or x-m must be an integer")
+            kq = d
+        k = int(k) if kq is None else int(kq)
     k = int(k)
     if k < 0:
-        return 0
+        # (0 of n's ring: binomial(1/2, 3/2) is binomial(1/2, -1), a
+        # rational 0)
+        if isinstance(n, _Fraction) and not isinstance(n, int):
+            return _q(_Fraction(0))
+        return Integer(0) if isinstance(n, int) else 0
     r = 1
     for i in range(k):
         r = r * (n - i)
-    if isinstance(r, (int, _Fraction)):
-        return _q(_Fraction(r) / _math.factorial(k))
+    if isinstance(r, int):
+        # (an integer n: an Integer, as Sage's binomial(3, '2') and
+        # binomial(-3, 2) are)
+        return Integer(r // _math.factorial(k))
+    if isinstance(r, _Fraction):
+        return _q(r / _math.factorial(k))
     return r / _math.factorial(k)
 
 

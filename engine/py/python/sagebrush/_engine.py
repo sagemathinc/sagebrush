@@ -42,23 +42,24 @@ def _memguard_module():
     """_sagelib/_memguard.py as the top-level module _memguard, the name the
     Sage layer imports it by, loaded from its file when the Sage namespace
     hasn't been (a refusal is typed whatever was imported, B71-F32).  Loaded
-    once, under a lock, and published in sys.modules only once it has run:
-    a concurrent refusal never sees a half-made module."""
+    once, under a lock, and published in sys.modules only once it has run;
+    a module another thread is still importing is waited for, through the
+    import system: a concurrent refusal never sees a half-made module."""
     import sys
-    m = sys.modules.get("_memguard")
-    if m is not None:
-        return m
-    with _MEMGUARD_LOCK:
-        m = sys.modules.get("_memguard")
-        if m is None:
-            import os
-            from importlib import util
-            path = os.path.join(os.path.dirname(__file__), "_sagelib", "_memguard.py")
-            spec = util.spec_from_file_location("_memguard", path)
-            m = util.module_from_spec(spec)
-            spec.loader.exec_module(m)
-            m = sys.modules.setdefault("_memguard", m)
-    return m
+    from importlib import import_module
+    if sys.modules.get("_memguard") is None:
+        with _MEMGUARD_LOCK:
+            if sys.modules.get("_memguard") is None:
+                import os
+                from importlib import util
+                path = os.path.join(os.path.dirname(__file__), "_sagelib", "_memguard.py")
+                spec = util.spec_from_file_location("_memguard", path)
+                m = util.module_from_spec(spec)
+                spec.loader.exec_module(m)
+                sys.modules.setdefault("_memguard", m)
+    # (an import in progress elsewhere holds the module's import lock until
+    # it has run)
+    return import_module("_memguard")
 
 
 def call(fn, **args):

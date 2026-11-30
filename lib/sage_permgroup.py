@@ -10,6 +10,7 @@ stabilizer chains are completed by the deterministic Schreier-Sims test.
 """
 
 import operator
+import sys as _sys
 
 from _sagebrush_lib._engine import call as _call
 
@@ -51,7 +52,12 @@ def _domain_points(domain):
             # (text is no point, even '1', as in Sage)
             return None
         if callable(getattr(x, "lift", None)) and not isinstance(x, int):
-            # (a residue is its lift, as Sage takes GF(5)(1) for 1)
+            # (a residue is its lift, as Sage takes GF(5)(1) for 1, and an
+            # integral p-adic too; one of negative valuation is no point,
+            # Qp(5)(6/5) is not 1)
+            padic = _sys.modules.get("_sage_padic")
+            if padic is not None and type(x) is padic.pAdicCappedRelativeElement and x != 0 and x.valuation() < 0:
+                return None
             try:
                 x = int(x.lift())
             except (TypeError, ValueError):

@@ -124,3 +124,21 @@ print(Word([2, 3], alphabet=3).is_lyndon(), Word([1, 3], alphabet=3).is_lyndon()
 show(lambda: Word([0, 1], alphabet=3))
 for w in [['a'] * 40 + ['bb'], ['bb'] + ['a'] * 40, ['a'] * 39 + ['bb'] + ['a'], ['a'] * 41]:
     print(repr(Word(w))[-12:])
+# binomial with an exact n: a non-integral k through n - k, else Sage's
+# TypeError; integer text an Integer; a real n integral: a zero factor, the
+# shorter product, the reflection; p-adic domain points; a large alphabet
+for a in [(3, 3/2), (3, 1.5), (3, RR(1.5)), (QQ(3), 1/2), (int(3), 2.5), (3, 'a'), (3, '2.0')]:
+    show(lambda: binomial(*a))
+for a in [(3, '2'), (3, '0x2'), (3, '_2'), (-3, 2), (-3, '2'), (3, True), (3, 2.0), (3, RR(2)), (3/2, 1/2), (5/2, 1/2), (1/2, 3/2), (3, Mod(2, 5))]:
+    r = binomial(*a)
+    print(r, parent(r))
+for a in [(RDF(16777217), 16777217), (float(16777217), 16777217), (RR(2), 16777217), (RR(2), 2**24), (RDF(2), 2**24 + 1), (float(2), 2**24 + 1), (RDF(16777217), 16777216), (RR(16777217), 16777217), (RR(-2), 2**25), (RDF(-3), 2**25 + 1), (float(2**53), 2**53 - 1), (RR(2)**60, 2**60 - 2), (RR(2), 3), (RDF(2), -1)]:
+    r = binomial(*a)
+    print(r, 'float' if type(r) is float else parent(r))
+G = SymmetricGroup(2)
+for d in [[Qp(5)(6/5), Qp(5)(11/5)], [Zp(5)(1), Zp(5)(2)], [Qp(5)(1), Qp(5)(2)], [Zp(5, 3)(1), Zp(5)(2, absprec=1)]]:
+    print(G.is_transitive(d), G.is_primitive(d))
+print(Word([1, 10**18], alphabet=10**18).is_lyndon(), Word([10**18, 1], alphabet=10**18).is_lyndon(), Word([2, 3], alphabet=10**18)[1:])
+for w in [[0], [10**18 + 1], ['2'], [1.5]]:
+    show(lambda: Word(w, alphabet=10**18))
+print(Word([1.0, 2], alphabet=10**18).is_lyndon())

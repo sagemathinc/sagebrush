@@ -10659,6 +10659,11 @@
   "class": "2",
   "owner": "python (@sagebrush-python)"
  },
+ "lib/sage_all.py :: _binom_general :: raise NotImplementedError(\"binomial(n, k) with %s n and k > 2^24 is not available in Sagebrush yet (n in RR is)\" % (\"an RDF\" if _real_kind(n) == \"rdf\" else \"a float\")) #0": {
+  "class": "coverage",
+  "owner": "combinatorics",
+  "reason": "binomial(n, k) for an RDF or float n with k past 2^24 and no zero factor or shorter product: through Gamma only in RR, an unsupported form, not a cap"
+ },
  "lib/sage_all.py :: _cf_admit :: if n > _CF_MAX_INDEX: #0": {
   "class": "2+3",
   "owner": "continued fractions",
