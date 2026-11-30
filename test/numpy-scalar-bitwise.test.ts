@@ -227,3 +227,24 @@ test("NumPy integer scalars' bitwise operators, ~ and **, and the wrapping integ
   const want = WANT.split("\n");
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `line ${i + 1}`);
 });
+
+test("wide NumPy scalar bitwise operators keep exact operands and results", () => {
+  const src = [
+    "import numpy as np",
+    "print(repr(np.int64(2**53) | np.int64(1)))",
+    "print(repr(1 | np.int64(2**53)))",
+    "print(repr(np.bitwise_or(np.uint64(2**63), 1)))",
+    "print(repr(np.int64(2**53 + 1) ^ 1))",
+    "print(repr(np.int64(-2**63) | 1))",
+    "print(repr(np.uint64(2**64 - 1) & 3))",
+  ].join("\n");
+  assert.equal(execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }), [
+    "np.int64(9007199254740993)",
+    "np.int64(9007199254740993)",
+    "np.uint64(9223372036854775809)",
+    "np.int64(9007199254740992)",
+    "np.int64(-9223372036854775807)",
+    "np.uint64(3)",
+    "",
+  ].join("\n"));
+});

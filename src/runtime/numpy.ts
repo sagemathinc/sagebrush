@@ -189,7 +189,7 @@ function promote(a: DType, b: DType): DType {
 // A Python scalar's dtype and value, if x is one ("weak": it adapts to arrays).
 // (big: a Python int's exact value, when it is a bigint)
 type Weak = { kind: "b" | "i" | "f" | "c"; v: number; im?: number; dt: DType | null; inexact?: boolean; big?: bigint };
-function pyScalar(x: any): Weak | null {
+function pyScalar(x: any, exactWide = false): Weak | null {
   if (typeof x === "boolean") return { kind: "b", v: +x, dt: null };
   if (typeof x === "number") return Number.isInteger(x) ? { kind: "i", v: x, dt: null } : { kind: "f", v: x, dt: null };
   if (typeof x === "bigint") {
@@ -205,7 +205,7 @@ function pyScalar(x: any): Weak | null {
     const s = pyScalar(x.$v);
     // (an int64 or uint64 scalar holds its Python int exactly; one a double
     // does not hold enters no array, refused, never rounded)
-    if (s && dt && isWide(dt) && s.inexact) wideRefuse(dt);
+    if (s && dt && isWide(dt) && s.inexact && !exactWide) wideRefuse(dt);
     if (s && dt) s.dt = dt;
     return s;
   }
@@ -461,9 +461,10 @@ const BIG_OPS: Record<string, (a: bigint, b: bigint) => bigint> = {
     return r;
   },
 };
+const wrap64 = (d: DType, b: bigint) => d.kind === "u" ? BigInt.asUintN(64, b) : BigInt.asIntN(64, b);
 // (a 64-bit integer exactly as a double, or undefined)
 function exact64(d: DType, b: bigint): number | undefined {
-  const w = d.kind === "u" ? BigInt.asUintN(64, b) : BigInt.asIntN(64, b);
+  const w = wrap64(d, b);
   const n = Number(w);
   return BigInt(n) === w ? n : undefined;
 }
@@ -1286,7 +1287,7 @@ function pyScalarOf(dt: DType, data: any, p: number): any {
   else v = intOf(data[p]);
   return ctor ? Obj.callObj(ctor, [v]) : v;
 }
-const intOf = (x: number) => (Number.isSafeInteger(x) ? x : O.normBig(BigInt(x)));
+const intOf = (x: number | bigint) => (typeof x === "number" && Number.isSafeInteger(x) ? x : O.normBig(BigInt(x)));
 // (NumPy's limits on a view (broadcast_to's): its iterator's first, the running product of the dimensions, first to
 // last, past the largest intp before a zero dimension makes it 0; then the array's, arrayTooBig. Exact, in BigInt)
 function tooBig(shape: readonly (number | bigint)[], itemsize: number): void {
@@ -5935,15 +5936,24 @@ newBuiltinModule("_numpy", (m) => {
       // (a string array: its comparisons, a flipped one for a string on the left; else refused)
       if (x instanceof StrArray) return STR_CMP[op] ? strCompareOut(op, x, y, true) : strRefuse();
       if (y instanceof StrArray) return STR_CMP[op] ? strCompareOut(STR_FLIP[op], y, x, true) : strRefuse();
-      const wa = pyScalar(x), wb = pyScalar(y);
+      const wa = pyScalar(x, true), wb = pyScalar(y, true);
       const spec = BIN[op];
-      if (wa && wb && wa.kind !== "c" && wb.kind !== "c" && spec && !spec.noBool) {
+      if (wa && wb && wa.kind !== "c" && wb.kind !== "c" && spec) {
         const A = { arr: { dt: wa.dt ?? scalarDtype(wa) } as NDArray, weak: wa.dt ? null : wa };
         const B = { arr: { dt: wb.dt ?? scalarDtype(wb) } as NDArray, weak: wb.dt ? null : wb };
-        let ct = resultType(A, B);
-        // (floats only: integers take binary()'s checked kernel; the bitwise ufuncs and the shifts have no float
-        // loop, so binary() refuses them with NumPy's TypeError: np.int8(3) << 1.5 was a float here)
-        if (ct.kind === "f" && !(op.startsWith("bitwise") || op.endsWith("_shift"))) {
+        const ct = resultType(A, B);
+        const bitwise = op.startsWith("bitwise") || op.endsWith("_shift");
+        // Wide scalars can hold exact integers beyond double precision. Keep these operations in BigInt
+        // through wrapping and scalar construction so they never enter double-backed array storage.
+        if (isWide(ct) && (bitwise || FAST_WIDE.has(op))) {
+          if (A.weak?.kind === "i") checkWeakRange(ct, A.weak);
+          if (B.weak?.kind === "i") checkWeakRange(ct, B.weak);
+          const a = wa.big ?? BigInt(wa.v), b = wb.big ?? BigInt(wb.v);
+          return pyScalarOf(ct, [wrap64(ct, BIG_OPS[op](a, b))], 0);
+        }
+        for (const w of [wa, wb]) if (w.dt && isWide(w.dt) && w.inexact) wideRefuse(w.dt);
+        // Bitwise ufuncs and shifts have no float loop. The array kernel handles those errors.
+        if (ct.kind === "f" && !spec.noBool && !bitwise) {
           const rt = spec.out === "bool" ? D.bool : ct;
           const f = spec.f;
           // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest)

@@ -6,9 +6,9 @@
 //
 // The private builtin module `_ld80` takes one buffer, a list or tuple of floats, ints, bools or None, and
 // returns its result with the index of the first missing value met, or -1.  A missing value is an element
-// that is None or NaN, or a NaN made on the way (Inf - Inf, 0 * Inf), at the element that made it; from there
-// the results are NaN.  R keeps the first missing value met, so the caller, which knows which of its elements
-// were NA, decides between NA and NaN from that index.  No NaN payload travels through here.  Each pass
+// that is None or NaN, or a NaN made on the way (Inf - Inf, 0 * Inf), at the element that made it.
+// Cumulative results contain NaN up to the first NA, and None from that NA onward. The caller interprets
+// the scalar summaries' missing results using the index and the input. No NaN payload travels through here. Each pass
 // over a buffer polls for Stop every 1024 elements (a KeyboardInterrupt).  Several arguments (R's sum(a, b))
 // are the caller's to combine, in double: each is one buffer.  mod and intdiv are R's %% and %/% of two
 // doubles, NaN outside the domain they take (finite a and b, b nonzero, a / b finite).
@@ -194,13 +194,14 @@ function buffer(xs: any): any[] {
 }
 
 /** A sum or product's running values; at is the first missing value's index, or -1. */
-function fold(xs: any[], start: LD, op: (a: LD, b: LD) => LD, each: ((v: number) => void) | null): { v: LD; at: number } {
+function fold(xs: any[], start: LD, op: (a: LD, b: LD) => LD, each: ((v: number, isNA: boolean) => void) | null): { v: LD; at: number } {
   let acc = start, at = -1;
   for (let i = 0; i < xs.length; i++) {
     if ((i & 1023) === 1023) O.pollInterrupt();
-    acc = op(acc, fromDouble(element(xs[i])));
+    const x = xs[i];
+    acc = op(acc, fromDouble(element(x)));
     if (at < 0 && acc.kind === 2) at = i;
-    if (each !== null) each(toDouble(acc));
+    if (each !== null) each(toDouble(acc), x === null);
   }
   return { v: acc, at };
 }
@@ -215,9 +216,13 @@ export function prod(xs: any[]): [number, number] {
   return [toDouble(r.v), r.at];
 }
 
-export function cumulative(xs: any[], op: "sum" | "prod"): [number[], number] {
-  const out: number[] = [];
-  const r = fold(xs, op === "sum" ? ZERO : ONE, op === "sum" ? add : mul, (v) => out.push(v));
+export function cumulative(xs: any[], op: "sum" | "prod"): [(number | null)[], number] {
+  const out: (number | null)[] = [];
+  let hasNA = false;
+  const r = fold(xs, op === "sum" ? ZERO : ONE, op === "sum" ? add : mul, (v, isNA) => {
+    hasNA ||= isNA;
+    out.push(hasNA ? null : v);
+  });
   return [out, r.at];
 }
 
@@ -276,7 +281,7 @@ export function intdiv(a: number, b: number): number {
 
 newBuiltinModule("_ld80", (m) => {
   const pair = (v: number, at: number) => Obj.tuple([O.fbox(v), at]);
-  const list = (vs: number[], at: number) => Obj.tuple([vs.map(O.fbox), at]);
+  const list = (vs: (number | null)[], at: number) => Obj.tuple([vs.map((v) => v === null ? null : O.fbox(v)), at]);
   m.sum = Obj.builtin((xs: any) => pair(...sum(buffer(xs))), "sum");
   m.prod = Obj.builtin((xs: any) => pair(...prod(buffer(xs))), "prod");
   m.mean = Obj.builtin((xs: any) => pair(...mean(buffer(xs))), "mean");

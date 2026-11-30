@@ -47,7 +47,17 @@ _HISTORY_STEP = 1024
 
 
 def _norm(v):
-    return float(np.sqrt(np.sum(np.abs(v) ** 2))) if v.size else 0.0
+    if not v.size:
+        return 0.0
+    mag = np.abs(v)
+    norm = _math.sqrt(float(np.sum(mag ** 2)))
+    if 2.0**-511 <= norm < _math.inf:
+        return norm
+    # Scale when the sum of squares could have underflowed or overflowed.
+    scale = float(np.max(mag))
+    if scale == 0.0 or not _math.isfinite(scale):
+        return scale
+    return scale * _math.sqrt(float(np.sum((mag / scale) ** 2)))
 
 
 def _dot(a, b):

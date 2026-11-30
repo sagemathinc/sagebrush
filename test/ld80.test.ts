@@ -8,9 +8,8 @@ import * as LD from "../src/runtime/ld80";
 
 // src/runtime/ld80.ts, x87's 80-bit format for R's summaries, against R 4.5.3 x86-64 Linux itself:
 // test/ld80-oracle.json is R's sum, prod, mean, cumsum and cumprod of 160 vectors (test/ld80_oracle.R wrote
-// it), every value a hex float, compared bit for bit.  Where R's result is NA or NaN, the kernel's is NaN with
-// the index of the first missing value it met, and the caller's rule (the element there was NA: NA; else NaN)
-// must give R's label (for mean: NA if any element is NA, else NaN, as #2321's Rill does).
+// it), every value a hex float, compared bit for bit. Cumulative results distinguish NA from NaN in each slot.
+// For scalar results the caller gets the first missing index (and mean uses NA if any element was NA).
 const root = join(__dirname, "..", "..");
 const CLI = join(__dirname, "../src/cli.js");
 
@@ -58,16 +57,21 @@ test("ld80 gives R's sum, prod, mean, cumsum and cumprod, bit for bit, on R's ow
       const [vs, at] = LD.cumulative(x, op);
       const want: string[] = op === "sum" ? r.cumsum : r.cumprod;
       assert.equal(vs.length, want.length);
-      vs.forEach((v, k) => {
-        if (at >= 0 && k >= at) {
-          assert.ok(Number.isNaN(v), `${what("cum" + op)}[${k}]: NaN after the first missing value`);
-          // (R's label at the first missing value is the caller's to give; after it, R keeps a missing value)
-          if (k === at) assert.equal(label(x, at), want[k], `${what("cum" + op)}[${k}]`);
-          else assert.ok(want[k] === "NA" || want[k] === "NaN", `${what("cum" + op)}[${k}]: R gives ${want[k]}`);
-        } else same(v, -1, want[k], x, `${what("cum" + op)}[${k}]`);
-      });
+      assert.equal(at, want.findIndex((v) => v === "NA" || v === "NaN"), what("cum" + op));
+      vs.forEach((v, k) => assert.ok(Object.is(v, hex(want[k])), `${what("cum" + op)}[${k}]: R gives ${want[k]}, the kernel ${v}`));
     }
   }
+});
+
+test("ld80 cumulative summaries preserve a NaN-to-NA transition in Python", () => {
+  const src = [
+    "import _ld80",
+    "for f in (_ld80.cumsum, _ld80.cumprod):",
+    "    print(f([1.0, float('nan'), None, float('nan'), 2.0]))",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "([1.0, nan, None, None, None], 1)\n".repeat(2));
 });
 
 test("ld80: the cases R's help and #2321 name", () => {

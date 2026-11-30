@@ -294,3 +294,9 @@ test("a builtin bool, float or complex on the left of a NumPy scalar gives NumPy
   const want = WANT.split("\n");
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `line ${i + 1}`);
 });
+
+test("a builtin bool minus a uint64 scalar wraps exactly", () => {
+  const src = "import numpy as np; print(repr(True - np.uint64(6)))";
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" });
+  assert.equal(got, "np.uint64(18446744073709551611)\n");
+});
