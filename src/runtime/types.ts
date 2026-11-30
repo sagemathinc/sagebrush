@@ -3363,6 +3363,18 @@ method(bytearray, "extend", (b: PyByteArray, x: any) => {
   b.n += add.length;
   return null;
 });
+// (bytearray += x in place, as CPython's bytearray_iconcat: x any buffer, else its TypeError; the same object back)
+method(bytearray, "__iadd__", (b: PyByteArray, x: any) => {
+  const add = typeof x === "string" || x instanceof StrLayout ? undefined : O.bufferOf(x);
+  if (add === undefined) raise(T.TypeError, `can't concat ${typeName(x)} to ${typeName(b)}`);
+  if (add.length === 0) return b;
+  const copy = add.slice();
+  checkResizable(b);
+  grow(b, copy.length);
+  b.a.set(copy, b.n);
+  b.n += copy.length;
+  return b;
+});
 method(bytearray, "pop", (b: PyByteArray) => {
   if (b.n === 0) raise(T.IndexError, "pop from empty bytearray");
   checkResizable(b);

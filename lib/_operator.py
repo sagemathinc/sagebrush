@@ -18,8 +18,10 @@ def index(a):
     # int (a strict subclass is deprecated, and becomes its exact int value)
     # (Sagebrush's numpy.bool is an int subclass that NumPy's is not, and
     # marks itself as no index, with its C type's name)
-    not_index = getattr(type(a), "_pyjs_not_an_index", None)
-    if isinstance(a, int) and not not_index:
+    # (the real type, never an advertised __class__; the marker only on the runtime's own numpy types)
+    t = type(a)
+    not_index = getattr(t, "_pyjs_not_an_index", None) if t.__module__ == "numpy" else None
+    if issubclass(t, int) and not not_index:
         return int.__pos__(a)
     # (the special method as CPython's _PyObject_LookupSpecial: the raw
     # attribute of the type's MRO, bound by its own type's raw __get__, so
@@ -63,3 +65,16 @@ def _builtins_of_operator():
 
 index = _pyjs_types.as_builtin(index, "_operator")
 _builtins_of_operator()
+
+
+def _getters_of_operator():
+    # (CPython's _operator has the getter classes too: operator.py's, the same objects)
+    import sys
+    op = sys.modules.get("operator")
+    if op is not None:
+        for name in ("attrgetter", "itemgetter", "methodcaller"):
+            globals()[name] = getattr(op, name)
+            __all__.append(name)
+
+
+_getters_of_operator()

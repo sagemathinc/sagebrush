@@ -238,6 +238,22 @@ def call(obj, /, *args, **kwargs):
 
 # Generalized Lookup Objects **************************************************#
 
+# Sagebrush: the getters' repr inside itself is CPython's Py_ReprEnter form, "operator.itemgetter(...)", not a
+# RecursionError
+_repr_running = set()
+
+
+def _guarded_repr(self, body):
+    key = id(self)
+    if key in _repr_running:
+        return '%s.%s(...)' % (self.__class__.__module__, self.__class__.__name__)
+    _repr_running.add(key)
+    try:
+        return body()
+    finally:
+        _repr_running.discard(key)
+
+
 class attrgetter:
     """
     Return a callable object that fetches the given attribute(s) from its operand.
@@ -253,7 +269,8 @@ class attrgetter:
             if not isinstance(attr, str):
                 raise TypeError('attribute name must be a string')
             self._attrs = (attr,)
-            names = attr.split('.')
+            # Sagebrush: split as CPython's C attrgetter, never a str subclass's own split()
+            names = str.split(attr, '.')
             def func(obj):
                 for name in names:
                     obj = getattr(obj, name)
@@ -270,9 +287,9 @@ class attrgetter:
         return self._call(obj)
 
     def __repr__(self):
-        return '%s.%s(%s)' % (self.__class__.__module__,
-                              self.__class__.__qualname__,
-                              ', '.join(map(repr, self._attrs)))
+        return _guarded_repr(self, lambda: '%s.%s(%s)' % (self.__class__.__module__,
+                                                          self.__class__.__qualname__,
+                                                          ', '.join(map(repr, self._attrs))))
 
     def __reduce__(self):
         return self.__class__, self._attrs
@@ -301,9 +318,9 @@ class itemgetter:
         return self._call(obj)
 
     def __repr__(self):
-        return '%s.%s(%s)' % (self.__class__.__module__,
-                              self.__class__.__name__,
-                              ', '.join(map(repr, self._items)))
+        return _guarded_repr(self, lambda: '%s.%s(%s)' % (self.__class__.__module__,
+                                                          self.__class__.__name__,
+                                                          ', '.join(map(repr, self._items))))
 
     def __reduce__(self):
         return self.__class__, self._items
@@ -328,6 +345,9 @@ class methodcaller:
         return getattr(obj, self._name)(*self._args, **self._kwargs)
 
     def __repr__(self):
+        return _guarded_repr(self, self._repr)
+
+    def _repr(self):
         args = [repr(self._name)]
         args.extend(map(repr, self._args))
         args.extend('%s=%r' % (k, v) for k, v in self._kwargs.items())
@@ -360,6 +380,17 @@ def iconcat(a, b):
     if not hasattr(a, '__getitem__'):
         msg = "'%s' object can't be concatenated" % type(a).__name__
         raise TypeError(msg)
+    # Sagebrush: as CPython's PySequence_InPlaceConcat, a builtin sequence's own slots first: its in-place concat
+    # while its type keeps that __iadd__, else its concat while its type keeps that __add__ (a subclass's own
+    # __iadd__ is not that slot)
+    t = type(a)
+    for base in (list, bytearray, tuple, str, bytes):
+        if issubclass(t, base):
+            if base in (list, bytearray) and getattr(t, '__iadd__') is getattr(base, '__iadd__'):
+                return getattr(base, '__iadd__')(a, b)
+            if getattr(t, '__add__') is getattr(base, '__add__'):
+                return getattr(base, '__add__')(a, b)
+            break
     a += b
     return a
 

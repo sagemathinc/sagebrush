@@ -1978,7 +1978,7 @@
   "597096c9bb82ef43": {"decl":"src/runtime/ops.ts :: hashSlot","class":"allocates","via":"web/lib-lazy.ts :: get"},
   "55a8e05b853fbffa": {"decl":"src/runtime/ops.ts :: hashTupleOf","class":"allocates","via":"src/runtime/ops.ts :: hashTupleExact"},
   "207e3e679da8a498": {"decl":"src/runtime/ops.ts :: hashXor","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
-  "71ee60b7ca474b6b": {"decl":"src/runtime/ops.ts :: iadd","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
+  "970d38b3114bd04c": {"decl":"src/runtime/ops.ts :: iadd","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
   "9a38cebb86fdbd40": {"decl":"src/runtime/ops.ts :: inplace","class":"allocates","via":"src/limits.ts :: plain"},
   "2e68750042bca6af": {"decl":"src/runtime/ops.ts :: invert","class":"allocates","via":"src/runtime/ops.ts :: unaryDunder"},
   "362a028e7a55f9e0": {"decl":"src/runtime/ops.ts :: ipow","class":"allocates","via":"src/runtime/ops.ts :: inplace"},

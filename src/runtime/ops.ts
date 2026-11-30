@@ -996,12 +996,28 @@ export function iadd(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return add(a, b);
   if (typeof a === "string" && typeof b === "string") return SP.glue(a, b);
   // (a Python subclass of list with its own __iadd__ goes through it)
+  // (as CPython's PyNumber_InPlaceAdd for a list: the right operand's __radd__ first, then list_extend, which copies an
+  // exact list or tuple (or the list itself) and iterates anything else, a list subclass by its own __iter__)
   if (Array.isArray(a) && (a as any).$t !== true && !overrides(a, "__iadd__")) {
-    if (Array.isArray(b)) {
+    if (Array.isArray(b) && ((b as any).$cls === undefined || b === a)) {
       const n = b.length;
       for (let i = 0; i < n; i++) a.push(b[i]);
-    } else forEach(b, (v) => void a.push(v));
-    return a;
+      return a;
+    }
+    const tb = typeOf(b);
+    if (tb !== T.list && tb !== T.tuple && lookupType(tb, "__radd__") !== undefined) {
+      const r = special(b, "__radd__")(b, a);
+      if (r !== NotImplemented) return r;
+    }
+    // (a list or tuple subclass by its iterator, its own __iter__ too)
+    // (polled before the next item is taken, as forEach: a Stop loses no item)
+    const it = iter(b);
+    for (let n = 1; ; n++) {
+      if ((n & 1023) === 0) pollInterrupt();
+      const v = it.$next();
+      if (v === DONE) return a;
+      a.push(v);
+    }
   }
   return inplace(a, b, "add", "__iadd__");
 }

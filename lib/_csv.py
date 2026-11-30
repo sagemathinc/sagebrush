@@ -31,6 +31,14 @@ def _tname(o):
     return t.__qualname__ if m in ("builtins", "__main__") else m + "." + t.__qualname__
 
 
+def _is_number(x):
+    for c in type.__dict__["__mro__"].__get__(type(x)):
+        d = type.__dict__["__dict__"].__get__(c)
+        if "__index__" in d or "__int__" in d or "__float__" in d or c is complex:
+            return True
+    return False
+
+
 def _plain(s):
     # (a str subclass's characters, as C reads them: not its methods)
     return s if type(s) is str else str.__str__(s)
@@ -503,11 +511,15 @@ Non-string elements will be converted to string."""
         rec = []
         null_field = False
         quoting = d._quoting
-        for field in it:
+        # (the row's iterator pulled with next(), never iter() again)
+        while True:
+            try:
+                field = next(it)
+            except StopIteration:
+                break
             if quoting == QUOTE_NONNUMERIC:
-                t = type(field)
-                quoted = not (hasattr(t, "__index__") or hasattr(t, "__int__") or hasattr(t, "__float__")
-                              or isinstance(field, complex))
+                # (CPython's PyNumber_Check: the type's own slots through its MRO's dicts, never a metaclass's)
+                quoted = not _is_number(field)
             elif quoting == QUOTE_ALL:
                 quoted = 1
             elif quoting == QUOTE_STRINGS:
@@ -522,7 +534,8 @@ Non-string elements will be converted to string."""
             elif null_field:
                 self._append(rec, None, quoted)
             else:
-                self._append(rec, str(field), quoted)
+                # (the characters of str(field), a str subclass's too, whatever its truth)
+                self._append(rec, _plain(str(field)), quoted)
         if len(rec) == 1 and not rec[0]:
             if quoting == QUOTE_NONE or (null_field and (quoting == QUOTE_STRINGS or quoting == QUOTE_NOTNULL)):
                 raise Error("single empty field record must be quoted")
