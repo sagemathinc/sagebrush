@@ -99,3 +99,15 @@ for f in [lambda: Gamma0(SR(_sage_const_1p5 )), lambda: DirichletGroup(SR(_sage_
 refused(lambda: E.an(SR(_sage_const_2p5 )))
 for f in [lambda: chi('3/2'), lambda: Gamma0('10/2'), lambda: E.tamagawa_number('22/2')]:
     show(f)
+# integer text as an index (blank text is 0) and as a level, as Sage reads
+# it; residues refused as indices; modulo 1 an integral real is a residue
+print([E.an(t) for t in ['2', ' 2', '0x2', '2/1', b'2', '-2', '0', ' ']])
+for t in ['2.0', '3/2', 'abc']:
+    refused(lambda: E.an(t))
+refused(lambda: E.an(Mod(_sage_const_5 , _sage_const_7 )))
+refused(lambda: E.an(GF(_sage_const_7 )(_sage_const_5 )))
+print([Gamma0(t).level() for t in [b'11', '0xB', '0b1011', '0o13', '011', '1_1', ' 11 ']], [DirichletGroup(t).modulus() for t in [b'11', '0xB', '011']])
+chi1 = DirichletGroup(_sage_const_1 )[_sage_const_0 ]
+print(chi1(RR(_sage_const_2 )), chi1(_sage_const_3 ), chi1(Mod(_sage_const_3 , _sage_const_5 )), chi1(True))
+for a in [_sage_const_1 /_sage_const_2 , RR(_sage_const_2p5 ), '3']:
+    show(lambda: chi1(a))

@@ -92,3 +92,14 @@ refused
 TypeError
 TypeError
 TypeError
+[-2, -2, -2, -2, -2, 0, 0, 0]
+refused
+refused
+refused
+refused
+refused
+[11, 11, 11, 11, 11, 11, 11] [11, 11, 11]
+1 1 1 1
+1
+TypeError
+TypeError

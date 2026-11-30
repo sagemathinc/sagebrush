@@ -200,15 +200,38 @@ def _exact_exponent(n, lam):
     return v
 
 
+def _text_int(x, fractions=False):
+    """The integer that text (or bytes) x writes, as Sage reads one: decimal
+    with leading zeros or underscores ('011', '1_1'), or with a base prefix
+    ('0xB', '0b1011', '0o13'), blanks around it; with fractions, also p/q
+    of integral value ('2/1').  None for other text."""
+    if isinstance(x, (bytes, bytearray)):
+        try:
+            x = bytes(x).decode("ascii")
+        except UnicodeDecodeError:
+            return None
+    s = x.strip()
+    for base in (10, 0):
+        try:
+            return int(s, base)
+        except ValueError:
+            pass
+    if fractions and s.count("/") == 1:
+        a, b = (_text_int(t) for t in s.split("/"))
+        if a is not None and b and a % b == 0:
+            return a // b
+    return None
+
+
 def _level_arg(N, positive):
     """A level or modulus as a positive int: a non-integer is refused, not
     truncated (Gamma0(3/2) was Gamma0(1), B19-F4), and a level <= 0 raises
     `positive`, the error Sage raises."""
-    if isinstance(N, str):
-        # (an integer literal, as Sage's Gamma0('5'); '10/2' is refused)
-        try:
-            N = int(N)
-        except ValueError:
+    if isinstance(N, (str, bytes)):
+        # (an integer literal, as Sage's Gamma0('5'), Gamma0('0xB') and
+        # Gamma0(b'11'); '10/2' is refused)
+        N = _text_int(N)
+        if N is None:
             raise TypeError("no conversion of this rational to integer")
     v = _int_value(N)
     if v is None:
@@ -244,6 +267,10 @@ def _residue_arg(a, n):
         raise TypeError("unsupported operand parent(s) for %: 'Symbolic Ring' and 'Symbolic Ring'")
     if isinstance(a, str):
         raise TypeError("not all arguments converted during string formatting")
+    if _is_real(a) and n == 1 and _int_value(a) is not None:
+        # (modulo 1 an integral real is a residue, as before: Sage's
+        # DirichletGroup(1)[0](RR(2)) is 1)
+        return 0
     if _is_real(a):
         raise TypeError("list indices must be integers or slices, not sage.rings.real_mpfr.RealNumber")
     m = _residue_modulus(a)
@@ -2905,8 +2932,15 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('11a1').an(25)
             -4
         """
-        # (an exact index: an(5/2) was a_2, B19-F3; Sage's a_n is 0 for n <= 0)
-        v = None if _is_real(n) or (_is_symbolic(n) and _is_real(_symbolic_value(n))) else _int_value(n)
+        # (an exact index: an(5/2) was a_2, B19-F3; Sage's a_n is 0 for n <= 0;
+        # integer text is its integer, blank text 0, as Sage reads them, and
+        # a residue is refused, as Sage's PARI refuses it)
+        if isinstance(n, (str, bytes)):
+            v = 0 if not n.strip() else _text_int(n, fractions=True)
+        elif _residue_modulus(n) is not None:
+            v = None
+        else:
+            v = None if _is_real(n) or (_is_symbolic(n) and _is_real(_symbolic_value(n))) else _int_value(n)
         if v is None:
             raise TypeError("the index must be an integer, not %s" % (n,))
         n = v
