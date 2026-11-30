@@ -1452,7 +1452,7 @@ class FFMatrix:
         )
     """
 
-    __slots__ = ("_base", "_rows", "_ncols")
+    __slots__ = ("_base", "_rows", "_ncols", "_immutable")
 
     def __init__(self, base, rows, ncols=None):
         # read boundedly, within the heap budget, and check the shape and
@@ -1558,8 +1558,30 @@ class FFMatrix:
         return FFVector(self._base, self._rows[ij])
 
     def __setitem__(self, ij, v):
+        if getattr(self, "_immutable", False):
+            raise ValueError("matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).")
         i, j = ij
         self._rows[i][j] = self._base(v)
+
+    def set_immutable(self):
+        """Make the matrix immutable (an entry can no longer be set), as Sage's.
+
+        EXAMPLES::
+
+            sage: M = matrix(GF(2), [[1]]); M.set_immutable(); M.is_immutable()
+            True
+        """
+        self._immutable = True
+
+    def is_immutable(self):
+        """Whether the matrix is immutable.
+
+        EXAMPLES::
+
+            sage: matrix(GF(2), [[1]]).is_immutable()
+            False
+        """
+        return getattr(self, "_immutable", False)
 
     def rows(self):
         """The rows, as vectors.
