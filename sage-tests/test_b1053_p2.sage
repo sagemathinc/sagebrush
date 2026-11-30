@@ -68,7 +68,7 @@ row('27 negative infinity ratio', lambda: RR('-infinity').as_integer_ratio())
 row('27 nan ratio', lambda: RR('NaN').as_integer_ratio())
 row('27 finite ratio', lambda: RR('0.5').as_integer_ratio())
 for s in ('0.5', '1e400'):
-    row('27 ratio entry types', lambda: tuple(type(a).__name__ for a in RR(s).as_integer_ratio()))
+    row('27 ratio entry types', lambda: all(type(a) is type(ZZ(0)) for a in RR(s).as_integer_ratio()))
 
 from sage.misc.cachefunc import CachedFunction
 def cache_rows():

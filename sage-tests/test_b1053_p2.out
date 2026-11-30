@@ -43,8 +43,8 @@
 27 negative infinity ratio ValueError
 27 nan ratio ValueError
 27 finite ratio (1, 2)
-27 ratio entry types ('Integer', 'Integer')
-27 ratio entry types ('Integer', 'Integer')
+27 ratio entry types True
+27 ratio entry types True
 28 cached function (2, 2, [1])
 29 combine powers (0, [(x^2 + 3)/(x^3 + 3*x^2 + 3*x + 1)])
 29 split powers (0, [1/(x + 1), -2/(x^2 + 2*x + 1), 4/(x^3 + 3*x^2 + 3*x + 1)])
