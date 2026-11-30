@@ -366,7 +366,7 @@ class FractionFieldElement:
 
     diff = derivative
 
-    def partial_fraction_decomposition(self):
+    def partial_fraction_decomposition(self, decompose_powers=True):
         """(polynomial part, [proper fractions]): for each irreducible factor
         p^e of the denominator, c/p, c'/p^2, ..., up to p^e, with
         numerators of degree less than p's (zero ones left out), as Sage.
@@ -389,7 +389,7 @@ class FractionFieldElement:
         """
         # (in _sage_frac_more, loaded on first use: not at Sage's start)
         import _sage_frac_more
-        return _sage_frac_more.partial_fraction_decomposition(self)
+        return _sage_frac_more.partial_fraction_decomposition(self, decompose_powers)
 
 
 def _inverse_mod(a, m):

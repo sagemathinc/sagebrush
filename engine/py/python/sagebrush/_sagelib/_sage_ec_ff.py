@@ -609,6 +609,9 @@ class EllipticCurve_finite_field:
     point_at_infinity = zero
 
     def __call__(self, *args):
+        return self._make_point(args, check=True)
+
+    def _make_point(self, args, check):
         if len(args) == 1:
             t = args[0]
             if isinstance(t, EllipticCurvePoint_finite_field):
@@ -630,16 +633,24 @@ class EllipticCurve_finite_field:
         if _v(z) == 0:
             if _v(x) == 0 and _v(y) != 0:
                 return self.zero()
+            if _v(x) == _v(y) == 0:
+                if not check:
+                    raise AssertionError("bug: invalid projective point")
+                raise ValueError("all projective coordinates are zero")
+            if not check:
+                raise NotImplementedError("unchecked points off the curve at infinity are not supported")
             raise TypeError("Coordinates %s do not define a point on %s" % ([x, y, z], self))
         if _v(z) != 1:
             iz = pow(_v(z), -1, p)
             x, y, z = R(_v(x) * iz), R(_v(y) * iz), R(1)
-        if not self._C.on_curve(_v(x), _v(y)):
+        if check and not self._C.on_curve(_v(x), _v(y)):
             raise TypeError("Coordinates %s do not define a point on %s" % ([x, y, z], self))
         return EllipticCurvePoint_finite_field(self, (_v(x), _v(y)))
 
-    def point(self, *args):
-        return self(*args)
+    def point(self, *args, check=True):
+        if len(args) == 2 and isinstance(args[0], (list, tuple)) and isinstance(args[1], bool):
+            args, check = args[:1], args[1]
+        return self._make_point(args, check)
 
     def __contains__(self, t):
         if isinstance(t, EllipticCurvePoint_finite_field):
@@ -652,10 +663,17 @@ class EllipticCurve_finite_field:
 
     def is_on_curve(self, x, y):
         R = self._R
+        for t in (x, y):
+            if isinstance(t, _ff().IntegerMod):
+                if t.parent().characteristic() == R.characteristic():
+                    continue
+            elif isinstance(t, (int, float)):
+                continue
+            raise TypeError("coordinate %r does not coerce to %s" % (t, R))
         return self._C.on_curve(_v(R(x)), _v(R(y)))
 
     def is_x_coord(self, x):
-        return bool(self._C.ys(_v(self._R(x))))
+        return x is None or bool(self._C.ys(_v(self._R(x))))
 
     def lift_x(self, x, all=False, extend=False):
         """A point with x-coordinate x (the one with the smaller y), or all of them.

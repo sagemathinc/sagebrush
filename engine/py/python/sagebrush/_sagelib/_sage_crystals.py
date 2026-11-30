@@ -1586,9 +1586,15 @@ class _KRElement(CrystalElement):
         """The element of the classical crystal."""
         return self._b
 
+    def _has_type_c_vector_arrows(self):
+        K = self._P
+        return K._ct._letter == "C" and not K._ct._dual and K._r == K._s == 1
+
     def _e(self, i):
         if i == 0:
             K = self._P
+            if self._has_type_c_vector_arrows():
+                return K(rows=[[-1]]) if self._b._rows() == [[1]] else None
             c = K._pr(self._b).e(1)
             return None if c is None else _KRElement(K, K._pr_inv(c))
         c = self._b.e(i)
@@ -1597,6 +1603,8 @@ class _KRElement(CrystalElement):
     def _f(self, i):
         if i == 0:
             K = self._P
+            if self._has_type_c_vector_arrows():
+                return K(rows=[[1]]) if self._b._rows() == [[-1]] else None
             c = K._pr(self._b).f(1)
             return None if c is None else _KRElement(K, K._pr_inv(c))
         c = self._b.f(i)
@@ -1604,11 +1612,15 @@ class _KRElement(CrystalElement):
 
     def epsilon(self, i):
         if i == 0:
+            if self._has_type_c_vector_arrows():
+                return _sa().Integer(self._e(0) is not None)
             return self._P._pr(self._b).epsilon(1)
         return self._b.epsilon(i)
 
     def phi(self, i):
         if i == 0:
+            if self._has_type_c_vector_arrows():
+                return _sa().Integer(self._f(0) is not None)
             return self._P._pr(self._b).phi(1)
         return self._b.phi(i)
 
@@ -1879,8 +1891,8 @@ def _kr_shapes(ct, r, s):
 
 
 class KirillovReshetikhinGeneric(Crystal):
-    """A Kirillov-Reshetikhin crystal B^{r,s} (its classical crystal; the
-    0-arrows are not available).
+    """A Kirillov-Reshetikhin crystal B^{r,s} and its classical crystal.
+    The 0-arrows are available for the type C vector crystal.
 
     EXAMPLES::
 

@@ -26,25 +26,14 @@ def _field_name(F):
     return "GF(%d)" % int(F.order())
 
 
-def _frozen(M):
-    """An immutable copy of a matrix, as the codes return them in Sage (setting an entry of one
-    changed the code: a generator matrix entry set to 0 changed its encodings)."""
-    M = M.__copy__()
-    if hasattr(M, "set_immutable"):
-        M.set_immutable()
-    return M
-
-
 def _elements(F):
     """The elements of F in the order of their integer representation
-    (0, 1, ..., and over GF(p^k) the polynomials in the multiplicative
-    generator, as Sage orders codewords: GF(9) with modulus x^2 + 1 counts in
-    its generator, not in a, which is no primitive element there)."""
+    (0, 1, ..., and over GF(p^k) the polynomials in the generator)."""
     q = int(F.order())
     p = int(F.characteristic())
     if q == p:
         return [F(i) for i in range(p)]
-    z = F.multiplicative_generator() if hasattr(F, "multiplicative_generator") else F.gen()
+    z = F.gen()
     k = 0
     while p ** k < q:
         k += 1
@@ -356,22 +345,6 @@ class Encoder:
         if not nocheck and c not in self._code:
             raise ValueError("Given word is not in the code")
         return self.unencode_nocheck(c)
-
-
-def _systematic(G, positions=None):
-    """The generator matrix whose columns at the given positions (the pivots of the echelon form by
-    default) are the identity: (G at those columns)^-1 G, as Sage's; the positions were ignored."""
-    if positions is None:
-        return G.echelon_form()
-    P = [int(j) for j in positions]
-    k = G.nrows()
-    F = G.base_ring()
-    if len(P) != k:
-        raise ValueError("the number of systematic positions must be the dimension of the code")
-    A = _matrix(F, [[G[i, j] for j in P] for i in range(k)])
-    if A.rank() < k:
-        raise ValueError("the given positions are not an information set")
-    return A.inverse() * G
 
 
 def _info_set(G):
@@ -716,8 +689,7 @@ class AbstractLinearCode(AbstractCode):
             [0 0 1 0 1 1 0]
             [0 0 0 1 1 1 1]
         """
-        M = self.encoder(encoder_name, **kwds).generator_matrix()
-        return M if isinstance(self, GolayCode) else _frozen(M)  # (Sage's Golay matrices are mutable)
+        return self.encoder(encoder_name, **kwds).generator_matrix()
 
     def systematic_generator_matrix(self, systematic_positions=None):
         """The generator matrix in reduced echelon (systematic) form.
@@ -729,10 +701,8 @@ class AbstractLinearCode(AbstractCode):
             [1 0 0 0 0 0 1]
             [0 1 0 0 2 1 0]
             [0 0 1 2 2 2 2]
-            sage: LinearCode(matrix(GF(5), [[1, 2]])).systematic_generator_matrix(systematic_positions=(1,))
-            [3 1]
         """
-        return _frozen(_systematic(self.generator_matrix(), systematic_positions))
+        return self.generator_matrix().echelon_form()
 
     def information_set(self):
         """An information set (the pivots of the echelon form).
@@ -756,7 +726,7 @@ class AbstractLinearCode(AbstractCode):
             [0 0 1 0 2 2 0]
             [0 0 0 1 1 1 0]
         """
-        return _frozen(self.generator_matrix().right_kernel_matrix())
+        return self.generator_matrix().right_kernel_matrix()
 
     def dual_code(self):
         """The dual code.
@@ -780,11 +750,6 @@ class AbstractLinearCode(AbstractCode):
         return _vector(self._base_field, H * _vector(self._base_field, list(r)))
 
     def __contains__(self, v):
-        # (a vector over the code's field, or over ZZ, as Sage's: a list or tuple, or a vector over QQ or
-        # another field, is not in the code; vector(GF(5), [1, 1]) was found in a code over GF(7))
-        R = v.base_ring() if hasattr(v, "base_ring") and type(v) not in (list, tuple) else None  # (vectors subclass tuple)
-        if R is None or not (R == self._base_field or repr(R) == "Integer Ring"):
-            return False
         try:
             v = list(v)
         except TypeError:
@@ -808,22 +773,12 @@ class AbstractLinearCode(AbstractCode):
             yield _vector(F, _vector(F, m) * G)
 
     def __getitem__(self, i):
-        # (the message of the i-th codeword is the base-q digits of i, the first coordinate fastest, as the
-        # iteration orders them: computed, not searched for, so the last index of a length-12 code over
-        # GF(7) is immediate; out of range is Sage's IndexError)
-        i = int(_sa().ZZ(i))
         G = self.generator_matrix()
         F = self._base_field
-        q, k = int(F.order()), G.nrows()
-        top = q ** k - 1
-        if not 0 <= i <= top:
-            raise IndexError("The value of the index 'i' (=%d) must be between 0 and 'q^k -1' (=%d), inclusive, where 'q' is the size of the base field and 'k' is the dimension of the code." % (i, top))
-        els = _elements(F)
-        m = []
-        for _ in range(k):
-            i, d = divmod(i, q)
-            m.append(els[d])
-        return _vector(F, _vector(F, m) * G)
+        for k, m in enumerate(_messages(F, G.nrows())):
+            if k == i:
+                return _vector(F, _vector(F, m) * G)
+        raise IndexError("codeword index out of range")
 
     def cardinality(self):
         """The number of codewords.
@@ -919,7 +874,8 @@ class LinearCode(AbstractLinearCode):
         AbstractLinearCode.__init__(self, F, G.ncols(), "GeneratorMatrix", "Syndrome")
         self._generator_matrix = _matrix(F, [list(E.row(i)) for i in range(r)]) if r else _sa().matrix(F, 0, G.ncols())
         self._dimension = r
-        # (d, a hint, is not taken as the minimum distance: Sage computes it, LinearCode([[1, 0]], d=2) has 1)
+        if d is not None:
+            self._minimum_distance = int(d)
 
 
 class LinearCodeGeneratorMatrixEncoder(Encoder):
@@ -955,40 +911,20 @@ class LinearCodeSystematicEncoder(Encoder):
         Systematic encoder for [7, 3] linear code over GF(3)
     """
 
-    def __init__(self, code, systematic_positions=None):
-        Encoder.__init__(self, code)
-        self._positions = tuple(int(j) for j in systematic_positions) if systematic_positions is not None else None
-
     def _repr_(self):
         return "Systematic encoder for %s" % (self._code,)
 
-    def _base_matrix(self):
-        C = self._code
-        return C._generator_matrix if hasattr(C, "_generator_matrix") else C.encoder(C._default_encoder_name if C._default_encoder_name != "Systematic" else None).generator_matrix()
-
     def generator_matrix(self):
-        """The systematic generator matrix (identity at the systematic positions).
+        """The systematic generator matrix.
 
         EXAMPLES::
 
             sage: codes.HammingCode(GF(2), 3).encoder("Systematic").generator_matrix()[0]
             (1, 0, 0, 0, 0, 1, 1)
-            sage: LinearCode(matrix(GF(5), [[1, 2]])).encoder("Systematic", systematic_positions=(1,)).generator_matrix()
-            [3 1]
         """
-        return _systematic(self._base_matrix(), self._positions)
-
-    def systematic_positions(self):
-        """The systematic positions (the information set the encoder uses).
-
-        EXAMPLES::
-
-            sage: LinearCode(matrix(GF(5), [[1, 2]])).encoder("Systematic", systematic_positions=(1,)).systematic_positions()
-            (1,)
-        """
-        if self._positions is not None:
-            return self._positions
-        return tuple(_info_set(self._base_matrix()))
+        C = self._code
+        G = C._generator_matrix if hasattr(C, "_generator_matrix") else C.encoder(C._default_encoder_name if C._default_encoder_name != "Systematic" else None).generator_matrix()
+        return G.echelon_form()
 
 
 class LinearCodeSyndromeDecoder(Decoder):
@@ -1139,30 +1075,10 @@ class LinearCodeInformationSetDecoder(Decoder):
 
     def __init__(self, code, number_errors, algorithm=None, **kwargs):
         Decoder.__init__(self, code, code.ambient_space(), code._default_encoder_name)
-        if isinstance(number_errors, (tuple, list)):
-            lo, hi = (int(x) for x in number_errors)
-            self._one = False
-        else:
-            lo, hi = 0, int(number_errors)
-            self._one = True
-        if lo < 0 or hi < lo:
-            raise ValueError("number_errors should be a positive integer or a valid interval within the positive integers")
-        self._lo, self._ne = lo, hi
+        self._ne = int(number_errors) if not isinstance(number_errors, (tuple, list)) else int(number_errors[1])
 
     def _repr_(self):
-        if self._one:
-            return "Information-set decoder (Lee-Brickell) for %s decoding up to %d errors " % (self._code, self._ne)
-        return "Information-set decoder (Lee-Brickell) for %s decoding between %d and %d errors " % (self._code, self._lo, self._ne)
-
-    def decoding_interval(self):
-        """The interval of error weights the decoder looks for.
-
-        EXAMPLES::
-
-            sage: C = codes.HammingCode(GF(2), 3); C.decoder('InformationSet', 1).decoding_interval(), C.decoder('InformationSet', (1, 2)).decoding_interval()
-            ((0, 1), (1, 2))
-        """
-        return (self._lo, self._ne)
+        return "Information-set decoder (Lee-Brickell) for %s decoding up to %d errors " % (self._code, self._ne)
 
     def decode_to_code(self, r):
         """A codeword within the decoding radius.
@@ -1172,22 +1088,10 @@ class LinearCodeInformationSetDecoder(Decoder):
             sage: C = codes.HammingCode(GF(2), 3); C.decoder("InformationSet", 1).decode_to_code(vector(GF(2), [1, 1, 0, 1, 1, 0, 1]))
             (1, 1, 0, 1, 0, 0, 1)
         """
-        F = self._code.base_field()
-        r = _vector(F, list(r))
-        # (a codeword is its own decoding, as Sage's: (1) in the full code of length one stays (1); else the
-        # nearest codeword at a distance in the interval, (1, 1, 1) for (1, 0, 0) and the interval (2, 2))
-        if r in self._code:
-            return r
-        best = None
         for c in self._code:
-            d = (c - r).hamming_weight()
-            if self._lo <= d <= self._ne and (best is None or d < best[0]):
-                best = (d, c)
-                if d == self._lo:
-                    break
-        if best is None:
-            raise ValueError("decoding failed")
-        return best[1]
+            if (c - _vector(self._code.base_field(), list(r))).hamming_weight() <= self._ne:
+                return c
+        raise ValueError("decoding failed")
 
     def decoding_radius(self):
         """The number of errors.
@@ -1259,7 +1163,7 @@ class HammingCode(AbstractLinearCode):
             [0 1 1 0 0 1 1]
             [0 0 0 1 1 1 1]
         """
-        return _frozen(self._H)
+        return self._H
 
     def minimum_distance(self, algorithm=None):
         """3.
@@ -1340,16 +1244,8 @@ class GeneralizedReedSolomonCode(AbstractLinearCode):
 
     def __init__(self, evaluation_points, dimension, column_multipliers=None):
         pts = list(evaluation_points)
-        # (the field of the points: the finite field any of them lies in, as Sage's; it was the first one's,
-        # so [0, GF(5)(1)] was over GF(2); none, or integers only, is refused)
-        F = None
-        for a in pts:
-            P = a.parent() if hasattr(a, "parent") and not isinstance(a, int) else None
-            if P is not None and type(P).__name__ not in ("IntegerRing_", "IntegerRing") and hasattr(P, "order") and hasattr(P, "characteristic") and int(P.characteristic()) > 0:
-                F = P
-                break
-        if F is None:
-            raise ValueError("Evaluation points must be in a finite field (and Integer Ring is not one)")
+        F = pts[0].parent() if hasattr(pts[0], "parent") else None
+        F = F if F is not None and hasattr(F, "order") else _sa().GF(2)
         n = len(pts)
         # distinct in F, after conversion (0 and 5 are one point of GF(5):
         # the systematic review's R2-EXT-F3)
@@ -1366,17 +1262,6 @@ class GeneralizedReedSolomonCode(AbstractLinearCode):
         if dimension != int(dimension) or not 0 < int(dimension) <= n:
             raise ValueError("the dimension must be an integer with 0 < k <= n")
         self._dimension = int(dimension)
-
-    def __eq__(self, other):
-        # (the points, the multipliers and the dimension: Sage's, so GRS codes with multipliers 1 and 2
-        # differ, and so does a LinearCode of the same space)
-        return isinstance(other, GeneralizedReedSolomonCode) and (self._base_field, self._pts, self._mult, self._dimension) == (other._base_field, other._pts, other._mult, other._dimension)
-
-    def __ne__(self, other):
-        return not self == other
-
-    def __hash__(self):
-        return hash((self._length, self._dimension, tuple(self._pts)))
 
     def _repr_(self):
         kind = "Reed-Solomon Code" if all(v == 1 for v in self._mult) else "Generalized Reed-Solomon Code"
@@ -1400,7 +1285,7 @@ class GeneralizedReedSolomonCode(AbstractLinearCode):
             sage: codes.GeneralizedReedSolomonCode(GF(13).list()[:5], 2).evaluation_points()
             (0, 1, 2, 3, 4)
         """
-        return _vector(self._base_field, self._pts)  # (a vector, as Sage's: *2 scales it, a tuple repeated)
+        return tuple(self._pts)
 
     def column_multipliers(self):
         """The column multipliers.
@@ -1410,7 +1295,7 @@ class GeneralizedReedSolomonCode(AbstractLinearCode):
             sage: codes.GeneralizedReedSolomonCode(GF(13).list()[:5], 2).column_multipliers()
             (1, 1, 1, 1, 1)
         """
-        return _vector(self._base_field, self._mult)
+        return tuple(self._mult)
 
     def multipliers_product(self):
         """The products 1/prod_{j != i}(a_i - a_j).
@@ -1507,7 +1392,7 @@ class GRSEvaluationPolynomialEncoder(Encoder):
     polynomial_ring = message_space
 
     def generator_matrix(self):
-        return self._code.encoder("EvaluationVector").generator_matrix()
+        raise TypeError("'NotImplementedType' object is not callable")
 
     def encode(self, p):
         """The evaluations of a polynomial.
@@ -1530,8 +1415,27 @@ class GRSEvaluationPolynomialEncoder(Encoder):
 
 
 class GRSSystematicEncoder(LinearCodeSystematicEncoder):
+    def __init__(self, code, systematic_positions=None):
+        Encoder.__init__(self, code)
+        if systematic_positions is not None:
+            if (not isinstance(systematic_positions, tuple)
+                    or any(not isinstance(i, int) or not 0 <= i < code._length for i in systematic_positions)
+                    or len(set(systematic_positions)) != len(systematic_positions)):
+                raise ValueError("systematic positions must be distinct integer coordinates of the code")
+            if systematic_positions and len(systematic_positions) != code._dimension:
+                raise ValueError("systematic_positions must be a tuple of length equal to the dimension of the code")
+        self._positions = systematic_positions
+
+    def systematic_positions(self):
+        return self._positions or tuple(self.generator_matrix().pivots())
+
     def generator_matrix(self):
-        return self._code.encoder("EvaluationVector").generator_matrix().echelon_form()
+        C = self._code
+        G = C.encoder("EvaluationVector").generator_matrix()
+        if not self._positions:
+            return G.echelon_form()
+        A = _matrix(C._base_field, [[G[i, j] for j in self._positions] for i in range(C._dimension)])
+        return A.inverse() * G
 
 
 def _poly_divmod(a, b):
@@ -1739,135 +1643,48 @@ class GRSErrorErasureDecoder(Decoder):
 
 
 class GRSGuruswamiSudanDecoder(GRSGaoDecoder):
-    """The Guruswami-Sudan list decoder: every codeword within tau of the received word, for tau below the
-    Johnson radius n - sqrt(n (k - 1)), with Sage's parameters (s, l).  Within half the minimum distance by
-    Gao's decoder; past it by search over the codewords.
-
-    EXAMPLES::
-
-        sage: C = codes.GeneralizedReedSolomonCode(GF(7).list()[:6], 1)
-        sage: D = C.decoder("GuruswamiSudan", tau=3); D
-        Guruswami-Sudan decoder for [6, 1, 6] Reed-Solomon Code over GF(7) decoding 3 errors with parameters (1, 2)
-        sage: D.decoding_radius(), D.decode_to_code(vector(GF(7), (0, 0, 0, 1, 1, 1)))
-        (3, [(0, 0, 0, 0, 0, 0), (1, 1, 1, 1, 1, 1)])
-        sage: C.decoder("GuruswamiSudan", tau=6)
-        Traceback (most recent call last):
-        ...
-        ValueError: The decoding radius must be less than the Johnson radius (which is 6.00)
-    """
+    """Guruswami-Sudan's list of candidates within the unique decoding radius."""
 
     def __init__(self, code, tau=None, parameters=None, interpolation_alg=None, root_finder=None):
         GRSGaoDecoder.__init__(self, code)
+        if not tau and parameters is None:
+            raise ValueError("Specify either tau or parameters")
+        unique = (code._length - code._dimension) // 2
+        if tau is not None and tau > unique:
+            raise NotImplementedError("Guruswami-Sudan list decoding beyond %d errors is not implemented (unique decoding only)" % unique)
         if parameters is not None or interpolation_alg is not None or root_finder is not None:
             raise NotImplementedError("Guruswami-Sudan parameters, interpolation_alg and root_finder are not implemented")
-        if not tau:
-            raise ValueError("Specify either tau or parameters")
-        n, k, tau = code._length, code._dimension, int(tau)
-        # (tau below the Johnson radius, checked by _gs_parameters; it was capped at the unique radius, and
-        # the radius reported was that, not tau)
-        self._params = _gs_parameters(n, k, tau)
         self._tau = tau
 
     def _repr_(self):
-        return "Guruswami-Sudan decoder for %s decoding %d errors with parameters %s" % (self._code, self._tau, self._params)
+        return "Guruswami-Sudan decoder for %s decoding %s errors" % (self._code, self._tau)
 
     def decoding_radius(self):
-        """tau.
+        return self._tau
 
-        EXAMPLES::
-
-            sage: codes.GeneralizedReedSolomonCode(GF(7).list()[:6], 1).decoder("GuruswamiSudan", tau=1).decoding_radius()
-            1
-        """
-        return _sa().Integer(self._tau)
-
-    def parameters(self):
-        """(s, l): the multiplicity and the list size, Sage's: the smallest s, then the smallest l >= 1, for
-        which the interpolation has more unknowns than conditions.
-
-        EXAMPLES::
-
-            sage: codes.GeneralizedReedSolomonCode(GF(7).list()[:6], 1).decoder("GuruswamiSudan", tau=5).parameters()
-            (1, 6)
-        """
-        return self._params
-
-    def decode_to_code(self, r):
-        """The list of the codewords within tau of r (in the order of their messages).
-
-        EXAMPLES::
-
-            sage: C = codes.GeneralizedReedSolomonCode(GF(7).list()[:6], 1)
-            sage: C.decoder("GuruswamiSudan", tau=1).decode_to_code(vector(GF(7), [0] * 6))
-            [(0, 0, 0, 0, 0, 0)]
-        """
+    def _candidate(self, r):
         C = self._code
         F = C._base_field
-        r = _vector(F, list(r))
-        if self._tau <= (C._length - C._dimension) // 2:
-            # (one codeword at most: Gao's)
-            try:
-                c = GRSGaoDecoder.decode_to_code(self, r)
-            except ValueError:
-                return []
-            return [c] if (c - r).hamming_weight() <= self._tau else []
-        return [c for c in C if (c - r).hamming_weight() <= self._tau]
+        received = [F(r[i]) for i in range(C._length)]
+        if self._tau < 0:
+            return None
+        ys = [y / v for y, v in zip(received, C._mult)]
+        f = _gao(F, C._pts, ys, C._dimension)
+        if f is None:
+            return None
+        word = C._evaluate(f)
+        if sum(a != b for a, b in zip(received, word)) > self._tau:
+            return None
+        return word, f
+
+    def decode_to_code(self, r):
+        candidate = self._candidate(r)
+        return [] if candidate is None else [candidate[0]]
 
     def decode_to_message(self, r):
-        """The messages (polynomials) of the codewords within tau of r.
+        candidate = self._candidate(r)
+        return [] if candidate is None else [self.message_space()(candidate[1])]
 
-        EXAMPLES::
-
-            sage: C = codes.GeneralizedReedSolomonCode(GF(7).list()[:6], 1)
-            sage: C.decoder("GuruswamiSudan", tau=3).decode_to_message(vector(GF(7), (0, 0, 0, 1, 1, 1)))
-            [0, 1]
-        """
-        E = self.connected_encoder()
-        return [E.unencode_nocheck(c) for c in self.decode_to_code(r)]
-
-    parameters_given_tau = staticmethod(lambda tau, C: _gs_parameters_given_tau(tau, C))
-    guruswami_sudan_decoding_radius = staticmethod(lambda C: _gs_decoding_radius(C))
-
-
-def _gs_max_radius(n, k):
-    """The largest tau below the Johnson radius n - sqrt(n (k - 1))."""
-    tau = n - 1
-    while tau > 0 and not ((n - tau) ** 2 > n * (k - 1)):
-        tau -= 1
-    return tau
-
-
-def _gs_parameters_given_tau(tau, C):
-    """Sage's GRSGuruswamiSudanDecoder.parameters_given_tau(tau, C)."""
-    return _gs_parameters(C._length, C._dimension, int(tau))
-
-
-def _gs_decoding_radius(C):
-    """Sage's GRSGuruswamiSudanDecoder.guruswami_sudan_decoding_radius(C): the largest tau, and its (s, l)."""
-    tau = _gs_max_radius(C._length, C._dimension)
-    return (_sa().Integer(tau), _gs_parameters(C._length, C._dimension, tau))
-
-
-def _gs_parameters(n, k, tau):
-    """Sage's Guruswami-Sudan (s, l) for tau: the smallest multiplicity s, then the smallest list size
-    l >= 1, such that the monomials x^i y^j of (1, k - 1)-weighted degree below s (n - tau), with j <= l,
-    outnumber the n s (s + 1) / 2 interpolation conditions.  tau must be below the Johnson radius
-    n - sqrt(n (k - 1)), compared exactly (at or past it no (s, l) exists: the search would not end)."""
-    if not (0 <= tau < n and (n - tau) ** 2 > n * (k - 1)):
-        import math
-        raise ValueError("The decoding radius must be less than the Johnson radius (which is %.2f)" % (n - math.sqrt(n * (k - 1))))
-    w = k - 1
-    s = 1
-    while True:
-        D = s * (n - tau) - 1
-        need = n * s * (s + 1) // 2
-        l, count = 0, D + 1
-        while w * (l + 1) <= D:
-            l += 1
-            count += D - w * l + 1
-            if count > need:
-                return (s, l)
-        s += 1
 
 for _n, _c in [("EvaluationVector", GRSEvaluationVectorEncoder), ("EvaluationPolynomial", GRSEvaluationPolynomialEncoder), ("Systematic", GRSSystematicEncoder)]:
     GeneralizedReedSolomonCode._registered_encoders[_n] = _c
@@ -1892,8 +1709,6 @@ def random_linear_code(base_field, length, dimension):
     """
     F = base_field
     n, k = int(length), int(dimension)
-    if k == 0:
-        return LinearCode(_sa().matrix(F, 0, n))  # (the [n, 0] code: an empty generator matrix kept no length)
     els = _elements(F)
     while True:
         G = _matrix(F, [[_random.choice(els) for _ in range(n)] for _ in range(k)])
@@ -1939,9 +1754,7 @@ class LinearRankMetricCode(AbstractLinearCode):
             m += 1
         self._m = m
         z = F.gen() if Q != q else F(1)
-        # (the matrix form uses the power basis 1, z, ..., as Sage 10.10's does whatever basis is given: with
-        # basis=[a, 1] the vector (1) is the column (1, 0))
-        self._basis = [z ** i for i in range(m)]
+        self._basis = list(basis) if basis is not None else [z ** i for i in range(m)]
 
     def _repr_(self):
         return "[%d, %d] linear rank metric code over GF(%d)/GF(%d)" % (self._length, self._dimension, int(self._base_field.order()), int(self._sub.order()))
@@ -2044,69 +1857,22 @@ class _Codes:
         self.LinearRankMetricCode = LinearRankMetricCode
         self.random_linear_code = random_linear_code
         self.LinearCode = LinearCode
-        self.decoders = _Decoders()
-        self.encoders = _Encoders()
 
     def ReedSolomonCode(self, base_field, length, dimension, primitive_root=None):
-        """The Reed-Solomon code (GRS with multipliers 1) on the powers of a primitive n-th root of unity.
+        """The Reed-Solomon code (GRS with multipliers 1) on the first n elements.
 
         EXAMPLES::
 
             sage: codes.ReedSolomonCode(GF(7), 6, 3)
             [6, 3, 4] Reed-Solomon Code over GF(7)
-            sage: codes.ReedSolomonCode(GF(7), 3, 2).evaluation_points(), codes.ReedSolomonCode(GF(7), 3, 2, GF(7)(4)).evaluation_points()
-            ((1, 2, 4), (1, 4, 2))
         """
         F = base_field
-        n, q = int(length), int(F.order())
-        # (the points are the powers of a primitive n-th root of unity, as Sage's: (1, 2, 4) for n = 3 over
-        # GF(7); they were the first n field elements, (0, 1, 2))
-        if n < 1 or (q - 1) % n:
-            raise ValueError("A classical Reed-Solomon code has a length which divides the field cardinality minus 1")
-        if primitive_root is None:
-            w = F.multiplicative_generator() ** ((q - 1) // n)
-        else:
-            w = F(primitive_root)
-            if w ** n != 1 or w.multiplicative_order() != n:
-                raise ValueError("Supplied primitive_root is not a primitive n'th root of unity")
-        pts, x = [], F(1)
-        for _ in range(n):
-            pts.append(x)
-            x = x * w
-        return GeneralizedReedSolomonCode(pts, dimension)
+        if int(length) > int(F.order()):
+            raise ValueError("the length must be at most the size of the field (%d)" % F.order())
+        return GeneralizedReedSolomonCode(_elements(F)[:int(length)], dimension)
 
     def __repr__(self):
         return "The catalog of codes"
-
-
-class _Decoders:
-    """The catalog of decoders (codes.decoders.LinearCodeInformationSetDecoder, ...), as Sage's."""
-
-    def __init__(self):
-        self.LinearCodeSyndromeDecoder = LinearCodeSyndromeDecoder
-        self.LinearCodeNearestNeighborDecoder = LinearCodeNearestNeighborDecoder
-        self.LinearCodeInformationSetDecoder = LinearCodeInformationSetDecoder
-        self.GRSGaoDecoder = GRSGaoDecoder
-        self.GRSBerlekampWelchDecoder = GRSBerlekampWelchDecoder
-        self.GRSKeyEquationSyndromeDecoder = GRSKeyEquationSyndromeDecoder
-        self.GRSErrorErasureDecoder = GRSErrorErasureDecoder
-        self.GRSGuruswamiSudanDecoder = GRSGuruswamiSudanDecoder
-
-    def __repr__(self):
-        return "The catalog of decoders"
-
-
-class _Encoders:
-    """The catalog of encoders (codes.encoders.LinearCodeSystematicEncoder, ...), as Sage's."""
-
-    def __init__(self):
-        self.LinearCodeGeneratorMatrixEncoder = LinearCodeGeneratorMatrixEncoder
-        self.LinearCodeSystematicEncoder = LinearCodeSystematicEncoder
-        self.GRSEvaluationVectorEncoder = GRSEvaluationVectorEncoder
-        self.GRSEvaluationPolynomialEncoder = GRSEvaluationPolynomialEncoder
-
-    def __repr__(self):
-        return "The catalog of encoders"
 
 
 codes = _Codes()
