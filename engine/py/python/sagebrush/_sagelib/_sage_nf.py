@@ -1537,10 +1537,12 @@ class NumberFieldIdeal:
     def __eq__(self, other):
         if isinstance(other, PrimeIdeal):
             return other == self
-        return isinstance(other, NumberFieldIdeal) and other._K is self._K and other._n == self._n
+        if not isinstance(other, NumberFieldIdeal):
+            return NotImplemented
+        return other._K is self._K and other._n == self._n
 
     def __hash__(self):
-        return hash(("ideal", self._n))
+        return hash(("ideal", self.norm()))
 
 
 class PrimeIdeal:
@@ -1672,16 +1674,15 @@ class PrimeIdeal:
         return self.gens_two() if self._f != self._K.degree() else (self._K(self._p),)
 
     def __eq__(self, other):
-        # Ideals compare only in the same field. An inert prime hashes
-        # as the integer ideal it equals.
+        # Ideals compare only in the same field.
         if isinstance(other, NumberFieldIdeal):
             return other._K is self._K and self._f == self._K.degree() and self._e == 1 and other._n == self._p
-        return isinstance(other, PrimeIdeal) and other._K is self._K and (other._p, other._e, other._f, other._pi) == (self._p, self._e, self._f, self._pi)
+        if not isinstance(other, PrimeIdeal):
+            return NotImplemented
+        return other._K is self._K and (other._p, other._e, other._f, other._pi) == (self._p, self._e, self._f, self._pi)
 
     def __hash__(self):
-        if self._f == self._K.degree() and self._e == 1:
-            return hash(("ideal", self._p))
-        return hash((self._p, self._e, self._f, tuple(self._pi._c)))
+        return hash(("ideal", self.norm()))
 
     def __pow__(self, e):
         return IdealFactorization([(self, _exact_int(e, "an exponent"))])
