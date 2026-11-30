@@ -888,6 +888,7 @@ class Axes:
             extent = (-0.5, nc - 0.5, nr - 0.5, -0.5) if origin == "upper" else (-0.5, nc - 0.5, -0.5, nr - 0.5)
         left, right, bottom, top = (float(v) for v in extent)
         lo = hi = None
+        live = None  # (a norm object imshow draws through, for get_clim)
         if A.ndim == 3:
             F = A.astype(float)
             if A.dtype.kind in "iu":
@@ -904,21 +905,29 @@ class Axes:
             # on the norm itself, as matplotlib's autoscaling does)
             t = None
             if isinstance(norm, str):
-                # (a scale's name, as matplotlib's: 'linear' a Normalize, 'log' a LogNorm)
+                # (a scale's name, as matplotlib's: 'linear' a Normalize, 'log' a LogNorm, of vmin and vmax if given)
                 from matplotlib.colors import Normalize as _Normalize, LogNorm as _LogNorm
                 if norm not in ("linear", "log"):
                     raise NotImplementedError("imshow(norm=%r): only 'linear' and 'log' are supported by Sagebrush's "
                                               "matplotlib" % norm)
-                norm = _Normalize() if norm == "linear" else _LogNorm()
+                norm = _Normalize(vmin, vmax) if norm == "linear" else _LogNorm(vmin, vmax)
+                vmin = vmax = None
             if norm is not None and hasattr(norm, "autoscale_None"):
                 # (a Normalize, LogNorm, TwoSlopeNorm or BoundaryNorm: autoscaled from the finite values, then the
-                # pixels from norm(A), as matplotlib's; vmin or vmax as well is its error)
+                # pixels from norm(A), the values in their own float dtype (float32 kept), as matplotlib's; vmin or
+                # vmax as well is its error; every value masked, the bounds of a wholly masked array, 0)
                 if vmin is not None or vmax is not None:
                     raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
                                      "Please pass vmin/vmax as arguments to the norm object when creating it")
-                norm.autoscale_None(A if A.dtype.kind in "iub" else finite)
-                t = np.atleast_1d(np.asarray(norm(F)))
+                if A.dtype.kind in "iub":
+                    norm.autoscale_None(A)
+                elif finite.size or not F.size:
+                    norm.autoscale_None(finite)
+                else:
+                    norm.autoscale_None(np.array([0.0]))
+                t = np.atleast_1d(np.asarray(norm(A if A.dtype.kind == "f" else F)))
                 lo, hi = norm.vmin, norm.vmax
+                live = norm
             elif norm is not None:
                 if getattr(norm, "vmin", None) is None and finite.size:
                     norm.vmin = float(finite.min())
@@ -962,7 +971,8 @@ class Axes:
                 if t.dtype.kind in "iu":
                     idx = np.clip(t, 0, n - 1).astype(int)
                 else:
-                    idx = np.clip(np.floor(np.where(np.isfinite(t), t, 0.0) * n), 0, n - 1).astype(int)
+                    # (+-inf, a norm's values past either end (TwoSlopeNorm's), the last or the first color)
+                    idx = np.clip(np.floor(np.where(np.isnan(t), 0.0, t) * n), 0, n - 1).astype(int)
                 idx = np.where(bad, n, idx)
                 px = lut[idx]
         if alpha is not None:
@@ -980,7 +990,8 @@ class Axes:
             self._opts["fit_aspect"] = True
         art = _Artist(prim, "image.AxesImage")
         art.cmap, art._clim = (cmap or "viridis"), (lo, hi)
-        art.get_clim = lambda: art._clim
+        # (a norm object's bounds as they are now, as matplotlib's get_clim reads its norm)
+        art.get_clim = (lambda: (live.vmin, live.vmax)) if live is not None else (lambda: art._clim)
         art.get_extent = lambda: [left, right, bottom, top]
         art.get_array = lambda: A
         art._ax = self

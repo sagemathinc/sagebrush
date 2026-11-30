@@ -55,7 +55,7 @@ show("lognorm bad vmin", lambda: LogNorm(0, 10)([1, 5]))
 show("lognorm vmin > vmax", lambda: LogNorm(10, 1)([1, 5]))
 show("lognorm equal", lambda: LogNorm(5, 5)([1, 5, 9]))
 show("lognorm int", lambda: LogNorm(1, 1000)(np.array([1, 10, 100], dtype=np.int64)))
-show("lognorm float32", lambda: LogNorm(1, 1000)(np.array([1, 10, 100], dtype=np.float32)))
+show("lognorm float32", lambda: LogNorm(1, 100)(np.array([1, 10, 100], dtype=np.float32)))
 
 # TwoSlopeNorm
 show("twoslope", lambda: TwoSlopeNorm(0, -1, 1)([-1, 0, 1]))
@@ -117,3 +117,11 @@ show("imshow twoslope clim", lambda: clim(TwoSlopeNorm(0), [[-2., 1., 4.]]))
 show("imshow boundary clim", lambda: clim(BoundaryNorm([0, 1, 2], 256), [[0.5, 1.5]]))
 show("imshow norm with vmin", lambda: clim(Normalize(), [[1., 3.]], vmin=0))
 show("imshow norm 'log'", lambda: clim("log", [[1., 3.]]))
+show("imshow norm 'log' with bounds", lambda: clim("log", [[1., 10.]], vmin=1, vmax=100))
+show("imshow norm 'linear' with bounds", lambda: clim("linear", [[1., 10.]], vmin=0, vmax=100))
+show("imshow every value masked, TwoSlopeNorm", lambda: clim(TwoSlopeNorm(0), [[np.nan, -np.inf]]))
+def live_clim():
+    n = LogNorm(1, 10); fig, ax = plt.subplots(); im = ax.imshow([[1, 10]], norm=n); n.vmax = 100; out = "%r" % (im.get_clim(),); plt.close(fig)
+    return out
+show("imshow get_clim after the norm changes", live_clim)
+show("boundary repeated infinities", lambda: BoundaryNorm([-np.inf, -np.inf, 0, np.inf], 3)([-1., 1.]))

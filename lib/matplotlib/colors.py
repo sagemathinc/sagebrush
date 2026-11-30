@@ -524,8 +524,10 @@ class BoundaryNorm(Normalize):
         else:
             max_col = self.Ncmap
         # (numpy.digitize's refusal of boundaries neither increasing nor decreasing)
-        d = np.diff(self.boundaries.astype(float))
-        if not (np.all(d >= 0) or np.all(d <= 0)):
+        b = self.boundaries.astype(float).tolist()
+        pairs = list(zip(b, b[1:]))
+        # (compared pairwise, as numpy.digitize checks them: repeated infinities are in order)
+        if not (all(y >= x for x, y in pairs) or all(y <= x for x, y in pairs)):
             raise ValueError("bins must be monotonically increasing or decreasing")
         iret = np.digitize(xx, self.boundaries) - 1 + self._offset
         if self.Ncmap > self._n_regions:
