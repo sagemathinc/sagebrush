@@ -1,6 +1,6 @@
-# complex64 exp, sin and cos KNOWN rows (B74, backlog #2734): five arguments past |x| = 88 where one part of
-# Sagebrush's result is 1 ulp from NumPy 2.5.1's (glibc's expf and sincosf round a near-halfway case the other way;
-# Sagebrush doesn't port them). b74_complex64_known.json holds each row's argument, NumPy's, master's and Sagebrush's
+# complex64 exp, sin and cos KNOWN rows (B74, backlog #2734): six arguments past |x| = 88 where Sagebrush's result is
+# 1 ulp from NumPy 2.5.1's in one part (2 ulps in both parts of the sixth) (glibc's expf and sincosf round a
+# near-halfway case the other way; Sagebrush doesn't port them). b74_complex64_known.json holds each row's argument, NumPy's, master's and Sagebrush's
 # parts. Both sides print the same lines; each side checks its own recorded value (Sagebrush's bit for bit, NumPy's
 # within 1 ulp: its C library may round differently) and exits 1 on a change.
 import json

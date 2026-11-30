@@ -732,10 +732,10 @@ let fpFlags = 0;
 let divideMode = "warn", overMode = "warn";
 // (a Python operator on NumPy scalars: NumPy's scalar math names its operation "scalar multiply" ...)
 let fpScalar = false;
-// (a ufunc with out=: NumPy writes out before it warns or raises, so its warnings and FloatingPointError wait in
-// fpPending (each once, in order; nothing after an error) until lib/numpy has stored the result (fpDefer counts the
-// nested calls that defer them): fpFlush)
-let fpDefer = 0, fpPending: [string, boolean][] = [];
+// (a ufunc with out=: NumPy writes out before it warns or raises, so its flags wait in fpPending (by name, merged, as
+// NumPy's one loop keeps them) until lib/numpy has stored the result (fpDefer counts the nested calls that defer them):
+// fpFlush, in NumPy's order (an overflow before an earlier row's invalid))
+let fpDefer = 0, fpPending = new Map<string, number>();
 // (the names a ufunc's loop gives its warnings, outermost first: a reduction's "reduce" (whose loop is another
 // ufunc's call), float_power's (computed by power's); the outermost names them)
 const fpLabels: string[] = [];
@@ -747,25 +747,26 @@ function fpReport(label: string): void {
 // (one RuntimeWarning, or FloatingPointError, per flag, as np.errstate's modes say; now: not deferred, as a cast of an
 // operand before the loop, which leaves out as it was)
 function fpEmit(flags: number, name: string, now = false): void {
+  if (fpDefer > 0 && !now) {
+    fpPending.set(name, (fpPending.get(name) ?? 0) | flags);
+    return;
+  }
   const kinds: [number, string, string, string][] = [[FPE_DIVIDE, divideMode, "divide", "divide by zero encountered in"],
     [FPE_OVERFLOW, overMode, "over", "overflow encountered in"], [FPE_INVALID, invalidMode, "invalid", "invalid value encountered in"]];
   for (const [bit, mode, kind, msg] of kinds) {
     if (!(flags & bit) || mode === "ignore") continue;
     if (mode !== "warn" && mode !== "raise") raise(T.NotImplementedError, `np.errstate: ${kind}=${JSON.stringify(mode)} is not supported yet`);
     const text = `${msg} ${name}`;
-    if (fpDefer > 0 && !now) {
-      if (!fpPending.some((p) => p[1] || p[0] === text)) fpPending.push([text, mode === "raise"]);
-    } else if (mode === "raise") raise(T.FloatingPointError, text);
-    else fpWarn(text);
-    if (mode === "raise") return;
+    if (mode === "raise") raise(T.FloatingPointError, text);
+    fpWarn(text);
   }
 }
 const fpWarn = (text: string) => Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [text, T.RuntimeWarning, 2]);
 // (the deferred warnings given and error raised, or with discard dropped)
 function fpFlush(discard = false): void {
   const p = fpPending;
-  fpPending = [];
-  if (!discard) for (const [text, err] of p) err ? raise(T.FloatingPointError, text) : fpWarn(text);
+  fpPending = new Map();
+  if (!discard) for (const [name, flags] of p) fpEmit(flags, name, true);
 }
 // (the name NumPy's warnings give a binary operation: its ufunc's)
 const ufuncLabel = (op: string): string => (op === "true_divide" ? "divide" : op);
@@ -975,7 +976,7 @@ function wideBits(op: string, x: any, y?: any): any {
   const px = parts(x), py = y === undefined ? px : parts(y);
   const real = (v: any) => v instanceof Obj.FloatBox || (v instanceof Obj.PrimBox && typeDtypes.get(Obj.typeOf(v))?.kind === "f");
   if ((!px || !py) && !real(x) && !real(y)) return undefined;
-  const dt = px && py ? (px[0] && py[0] ? promote(px[0], py[0]) : (px[0] ?? py[0])!) : D.float64;
+  const dt = px && py ? (px[0] && py[0] ? promote(px[0], py[0]) : (px[0] ?? py[0] ?? D.int64)) : D.float64;
   if (!dt.isInt) raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
   // (the Python int's range checked exactly: its message prints it whole)
   for (const [d, v] of [px!, py!]) {
@@ -1852,6 +1853,8 @@ const fmul32 = (x: number, y: number): number => f32op(Math.fround(x * y), x, y)
 const fadd32 = (x: number, y: number): number => f32op(Math.fround(x + y), x, y);
 const fsub32 = (x: number, y: number): number => fadd32(x, -y);
 const fdiv32 = (x: number, y: number): number => f32op(Math.fround(x / y), x, y, true);
+// (v converted to float32: past its range an overflow)
+const f32in = (v: number): number => f32op(Math.fround(v), v, v);
 const cmul32 = (ar: number, ai: number, br: number, bi: number): [number, number] => [fsub32(fmul32(ar, br), fmul32(ai, bi)), fadd32(fmul32(ar, bi), fmul32(ai, br))];
 function cdiv32(a: number, b: number, c: number, d: number): [number, number] {
   const ac = Math.abs(c), ad = Math.abs(d);
@@ -1965,8 +1968,31 @@ function gclog(a: number, b: number): [number, number] {
     re = glibcLog1p(d2m1) / 2;
   } else if (x < 1 && x >= 0.5 && y < Number.EPSILON / 2 && scale === 0) re = glibcLog1p((x - 1) * (x + 1)) / 2;
   else if (x < 1 && x >= 0.5 && scale === 0 && x * x + y * y >= 0.5) re = glibcLog1p(x2y2m1(x, y)) / 2;
-  else re = glibcLog(CR.hypot(x, y)) - scale * Math.LN2;
+  else re = glibcLog(glibcHypot(x, y)) - scale * Math.LN2;
   return [re, CR.atan2(b, a)];
+}
+// glibc's hypot (math/e_hypot.c, its kernel without fma, which x86-64's libm uses on every CPU) for finite x >= y >= 0:
+// sqrt(x^2 + y^2) corrected once, which is not always the correctly rounded value (hypot(4.547604047326198,
+// 4.152298160880996) is one ulp above it), with glibc's scaling of huge and tiny operands
+function glibcHypot(x: number, y: number): number {
+  const kernel = (ax: number, ay: number): number => {
+    let h = Math.sqrt(ax * ax + ay * ay), t1: number, t2: number;
+    if (h <= 2 * ay) {
+      const delta = h - ay;
+      t1 = ax * (2 * delta - ax);
+      t2 = (delta - 2 * (ax - ay)) * delta;
+    } else {
+      const delta = h - ax;
+      t1 = 2 * delta * (ax - 2 * ay);
+      t2 = (4 * delta - ay) * ay + delta * delta;
+    }
+    h -= (t1 + t2) / (2 * h);
+    return h;
+  };
+  const SCALE = 2 ** -600, EPS = 2 ** -54;
+  if (x > 2 ** 511) return y <= x * EPS ? x + y : kernel(x * SCALE, y * SCALE) / SCALE;
+  if (y < 2 ** -459) return x >= y / EPS ? x + y : kernel(x / SCALE, y / SCALE) * SCALE;
+  return y <= x * EPS ? x + y : kernel(x, y);
 }
 // x^2 + y^2 - 1 for 1 > x >= y and x^2 + y^2 >= 0.5, as glibc's __x2y2m1: the exact products' parts and -1 added
 // smallest first, each sum split exactly (Dekker), the parts sorted by magnitude again after each
@@ -2263,7 +2289,7 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
     const R = Math.fround, g = op === "multiply" ? cmul32 : op === "true_divide" ? cdiv32 : fc0;
     // (that conversion past float32's range: NumPy's 'overflow encountered in cast', given before the loop, so an
     // error leaves out as it was)
-    if (f32 && [a, b].some((W) => W.dt.ctor === Float64Array && Array.prototype.some.call(W.data, (v: number) => isFinN(v) && !isFinN(R(v))))) fpEmit(FPE_OVERFLOW, "cast", true);
+    if (f32 && shape.every((n) => n > 0) && [a, b].some((W) => W.dt.ctor === Float64Array && Array.prototype.some.call(W.data, (v: number) => isFinN(v) && !isFinN(R(v))))) fpEmit(FPE_OVERFLOW, "cast", true);
     const fc = !f32 ? fc0 : op === "power" ? (p: number, q: number, u: number, v: number) => cpow(R(p), R(q), R(u), R(v), true)
       : (p: number, q: number, u: number, v: number) => g(R(p), R(q), R(u), R(v));
     loop2(shape, sa, a.offset, sb, b.offset, (p, q, k) => {
@@ -3181,7 +3207,8 @@ function complexProd(a: NDArray, axes: number[] | null, keepdims: boolean, rt: D
   const mul = f32 ? cmul32 : cmul;
   const val = (p: number): [number, number] => {
     const xr = cin ? d[2 * p] : d[p], xi = cin ? d[2 * p + 1] : 0;
-    return f32 ? [Math.fround(xr), Math.fround(xi)] : [xr, xi];
+    // (a complex128 element past complex64's range: NumPy's 'overflow', in reduce)
+    return f32 ? [f32in(xr), f32in(xi)] : [xr, xi];
   };
   const kshape = keep.map((i) => a.shape[i]), kst = keep.map((i) => a.strides[i]);
   if (mask !== null) {
@@ -3567,14 +3594,21 @@ function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray
     // complex: (re, im) pairs, at data[2p] and data[2p + 1]; the first is
     // copied, as NumPy does ((1 + 0j) * (inf + 1j) would be inf + nanj)
     const cin = a.dt.cplx, f32 = rt === D.complex64;
-    // (with the products' floating-point flags, NumPy's warnings "... encountered in accumulate": fpReport)
+    // (with the products' floating-point flags, NumPy's warnings "... encountered in accumulate": fpReport; an element
+    // past complex64's range NumPy's 'overflow encountered in cast', first)
     fpFlags = 0;
+    let castOver = false;
+    const cast32 = (v: number) => {
+      const r = Math.fround(v);
+      if (isFinN(v) && !isFinN(r)) castOver = true;
+      return r;
+    };
     loop2(t.shape.slice(0, -1), t.strides.slice(0, -1), t.offset, o.strides.slice(0, -1), o.offset, (p, q) => {
       let re = 0, im = 0;
       for (let i = 0; i < n; i++) {
         // (each element converted to the accumulator's dtype first, as NumPy's cast: a float64 into complex64 rounded)
         const s = p + i * st, xr0 = cin ? t.data[2 * s] : t.data[s], xi0 = cin ? t.data[2 * s + 1] : 0;
-        const xr = f32 ? Math.fround(xr0) : xr0, xi = f32 ? Math.fround(xi0) : xi0;
+        const xr = f32 ? cast32(xr0) : xr0, xi = f32 ? cast32(xi0) : xi0;
         if (i === 0) [re, im] = [xr, xi];
         else if (isProd) [re, im] = f32 ? cmul32(re, im, xr, xi) : cmul(re, im, xr, xi);
         else [re, im] = [re + xr, im + xi];
@@ -3584,6 +3618,7 @@ function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray
         o.data[2 * d + 1] = im;
       }
     });
+    if (castOver) fpEmit(FPE_OVERFLOW, "cast");
     fpReport("accumulate");
     return out;
   }
@@ -5562,6 +5597,23 @@ newBuiltinModule("_numpy", (m) => {
   fn("_set_invalid_mode", (mode: any) => ((invalidMode = String(mode)), null));
   // (its 'divide' and 'over' modes, for the loops that keep floating-point flags: fpReport)
   fn("_set_fp_modes", (divide: any, over: any) => ((divideMode = String(divide)), (overMode = String(over)), null));
+  // (operands a ufunc converts to its float32 or complex64 loop (dt) before computing: a finite value past float32's
+  // range NumPy's 'overflow encountered in cast', given now, so an error leaves out as it was)
+  fn("_cast_over", (dt: any, ...xs: any[]) => {
+    const t = toDtype(dt);
+    if (t !== D.float32 && t !== D.complex64) return null;
+    for (const x of xs) {
+      const a = x instanceof NDArray ? x : asarray(x);
+      if (!(a instanceof NDArray) || a.dt.ctor !== Float64Array || !(a.dt.kind === "f" || a.dt.cplx)) continue;
+      const c = a.dt.cplx ? 2 : 1, d = a.data;
+      let over = false;
+      loop1(a.shape, a.strides, a.offset, (p) => {
+        for (let i = 0; i < c; i++) if (isFinN(d[c * p + i]) && !isFinN(Math.fround(d[c * p + i]))) over = true;
+      });
+      if (over) return fpEmit(FPE_OVERFLOW, "cast", true), null;
+    }
+    return null;
+  });
   // (a name pushed for the warnings of the loops it calls (fpLabels), which wait until it is popped (None), to be given
   // once each, as NumPy's one loop gives them: fpPending)
   fn("_fp_label", (name: any) => {
@@ -5598,7 +5650,7 @@ newBuiltinModule("_numpy", (m) => {
       if (--fpDefer === 0) fpFlush(true);
       throw e;
     }
-    if (--fpDefer > 0 || fpPending.length === 0) return r;
+    if (--fpDefer > 0 || fpPending.size === 0) return r;
     if (out instanceof NDArray) {
       // (a cast's warnings not given here: lib/numpy's store gives them; a result out can't take leaves out as it is)
       const mode = invalidMode;
@@ -6128,8 +6180,9 @@ newBuiltinModule("_numpy", (m) => {
     if (isO(y)) return OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse();
     const wb = op.startsWith("bitwise") || op.endsWith("_shift") ? wideBits(op, x, y) : undefined;
     if (wb !== undefined) return wb;
-    // (an int64 or uint64 array shifted by a Python int past 2**53 its dtype holds: shifted out, as by any count past 63)
-    if (op.endsWith("_shift") && x instanceof NDArray && isWide(x.dt) && typeof y === "bigint" && y > 0n && y <= (x.dt === D.uint64 ? U64MAX : I64MAX)) y = 64;
+    // (an int64 or uint64 array shifted by a Python int past 2**53 (either sign) its dtype holds: shifted out, as by any
+    // count past 63 or below 0)
+    if (op.endsWith("_shift") && x instanceof NDArray && isWide(x.dt) && typeof y === "bigint" && y >= (x.dt === D.uint64 ? 0n : I64MIN) && y <= (x.dt === D.uint64 ? U64MAX : I64MAX)) y = 64;
     // two real scalars (np.float64(1.5) + 2 ...): compute directly
     if (!(x instanceof NDArray) && !(y instanceof NDArray)) {
       // (a string array: its comparisons, a flipped one for a string on the left; else refused)

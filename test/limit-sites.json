@@ -14741,7 +14741,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
  },
- "src/runtime/numpy.ts :: notIndex :: if (op.endsWith(\"_shift\") && x instanceof NDArray && isWide(x.dt) && typeof y === \"bigint\" && y > 0n && y <= (x.dt === D.uint64 ? U64MAX : I64MAX)) y = 64; #0": {
+ "src/runtime/numpy.ts :: notIndex :: if (op.endsWith(\"_shift\") && x instanceof NDArray && isWide(x.dt) && typeof y === \"bigint\" && y >= (x.dt === D.uint64 ? 0n : I64MIN) && y <= (x.dt === D.uint64 ? U64MAX : I64MAX)) y = 64; #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: U64MAX and I64MAX, the uint64 and int64 ranges a Python int shift count must fit (NumPy's semantics); a count past 63 shifts everything out, as NumPy's loop does, so it is computed as 64"
