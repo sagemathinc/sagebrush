@@ -7252,6 +7252,10 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
+ "lib/_sage_ec.py :: _LocalData._root_number :: raise NotImplementedError(\"local root numbers for wild additive reduction are not available\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
  "lib/_sage_ec.py :: _quotient_coords :: E(F_q) is too large to enumerate. P -> m P maps E(F_q) onto its Sylow #0": {
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",
@@ -7336,6 +7340,10 @@
   "class": "none",
   "owner": "sage kernel (@sagebrush-sage2)",
   "reason": "a TypeError for coefficients or points from different parents, Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_ec_ff.py :: EllipticCurve_finite_field._make_point :: raise NotImplementedError(\"unchecked points off the curve at infinity are not supported\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  },
  "lib/_sage_ec_ff.py :: EllipticCurve_finite_field.change_ring :: raise NotImplementedError(\"change_ring of an elliptic curve over %s to %s is not available in Sagebrush yet\" #0": {
   "class": "coverage",
@@ -7506,6 +7514,14 @@
   "class": "coverage",
   "owner": "curves over QQ (@sagebrush-sage2)",
   "reason": "base_extend of a curve over RR to a ring other than RR: not available yet (Sage has them)"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurve_real_field.lift_x :: raise NotImplementedError(\"lift_x over complex fields is not available\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurve_real_field.plot :: raise NotImplementedError(\"plotting curves over complex fields is not available\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  },
  "lib/_sage_expr.py ::  :: _SUM_SHIFT_LIMIT = 2000 # work limit of the shifted closed forms #0": {
   "class": "coverage",
@@ -7727,6 +7743,10 @@
  "lib/_sage_ff.py :: _ff_subfields :: refuse = lambda: NotImplementedError(\"subfields of %r are not supported yet (computed here only for fields of at most %s elements%s)\" % (self, S.embed_max_text(), S.work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _zmod_over :: raise NotImplementedError(\"relative extensions are only supported for finite fields\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  },
  "lib/_sage_ff_inexact.py :: refuse :: TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in t over Finite Field of size 7' and 'Real Field with 53 bits of precision' #0": {
   "class": "none",
@@ -8152,6 +8172,10 @@
   "class": "3",
   "owner": "finite fields + configuration",
   "row": "inv-2"
+ },
+ "lib/_sage_graph.py :: DiGraph.to_undirected :: raise NotImplementedError(\"conflicting reciprocal edge labels after vertex deletion are not supported\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  },
  "lib/_sage_hmf.py ::  :: _MAX_DENSE = 2000 #0": {
   "class": "2",
@@ -8716,11 +8740,6 @@
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
  },
- "lib/_sage_modular.py :: EllipticCurve_rational_field.base_extend :: NotImplementedError: elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet #0": {
-  "class": "coverage",
-  "owner": "curves over QQ (@sagebrush-sage2)",
-  "reason": "base_extend of a curve over QQ or RR to a ring other than QQ, ZZ, GF(p), Zmod(p), RR: not available yet (Sage has them)"
- },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.base_extend :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (R,)) #0": {
   "class": "coverage",
   "owner": "curves over QQ (@sagebrush-sage2)",
@@ -8815,6 +8834,10 @@
   "class": "2+3",
   "owner": "ideals/varieties",
   "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MFraction.partial_fraction_decomposition :: raise NotImplementedError(\"proper multivariate partial fractions are not available\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
