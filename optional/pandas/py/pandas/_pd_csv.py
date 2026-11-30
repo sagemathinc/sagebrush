@@ -903,6 +903,10 @@ class _Reader(object):
                 self.lead = -1
                 return
             if c == "\r":
+                # (a skipped line's \r ends it at once: SKIP_LINE counts the line, then EAT_CRNL_NOP)
+                if self._skipped(0):
+                    self.lead = -1
+                    return
                 st = 4
                 continue
             st = 0 if c == sep else (2 if st == 0 and c == q else 1)
@@ -1644,8 +1648,11 @@ def _cast_index(col, d, budget):
         if d == "object" or col.dtype is STR:
             budget.charge(_list_charge(n), "the index's cast")
             return Column(d, vals)
+        # (charged before the strings are made: at most 24 characters each, a number's repr; the excess returned)
+        bound = _list_charge(n) + n * _string_charge(24)
+        budget.charge(bound, "the index's cast")
         texts = [x if isinstance(x, str) or (isinstance(x, float) and x != x) else str(x) for x in vals]
-        budget.charge(_list_charge(n) + sum(_string_charge(len(t)) for t in texts if isinstance(t, str)), "the index's cast")
+        budget.release(bound - _list_charge(n) - sum(_string_charge(len(t)) for t in texts if isinstance(t, str)))
         return Column(STR, texts)
     if col.dtype in ("int64", "float64", "bool"):
         arr = np.asarray(v)
@@ -1680,12 +1687,12 @@ def _cast_index(col, d, budget):
     raise _unsupported("an index of %s cast to %s by a dict dtype" % (col.dtype, d))
 
 
-def _range_or_index(col, name, convert=True, na_f=None, budget=None):
+def _range_or_index(col, name, convert=True, na_f=None, budget=None, rng=True):
     """The index from an index_col column: a RangeIndex for at least two
     evenly spaced int64 labels (pandas' maybe_sequence_to_range), the column
     first converted as _index_column."""
     col = _index_column(col, convert, na_f, budget)
-    if col.dtype == "int64" and len(col) >= 2:
+    if rng and col.dtype == "int64" and len(col) >= 2:
         # (read in place, one label at a time: no uncharged copy of the
         # column; astra's PD626-3)
         v = col._pd_values
@@ -1855,7 +1862,27 @@ def _reinfer(col, budget, na, na_f):
             b.add(x, x in na)
         else:
             b.add("", True)
-    return b.finish()
+    out = b.finish()
+    if out.dtype == "float64":
+        # (maybe_convert_numeric parses '-0' as -0.0, missing values or not)
+        arr = out._pd_values
+        for i, x in enumerate(col._pd_values):
+            if isinstance(x, str) and arr[i] == 0 and x.strip().startswith("-"):
+                arr[i] = -0.0
+    return out
+
+
+def _index_cast(dtype, names, label):
+    """The dtype pandas casts an index to from a dict dtype: its integer keys positions among names (Python's
+    indexing), a later entry replacing an earlier; None without an entry."""
+    clean = {}
+    for key, d in dtype.items():
+        if isinstance(key, int) and not isinstance(key, bool) and key not in names:
+            key = names[key]
+        clean[key] = d
+    if label in clean:
+        return _parsed_dtype(resolve_dtype(clean[label]))
+    return None
 
 
 def _charge_columns(labels, budget):
@@ -1919,7 +1946,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
     if usecols is not None:
         if not no_index and len(usecols) != passed:
             if names is None and len(usecols) < passed:
-                if width > passed:
+                if width > passed and nrows != 0:
                     raise _unsupported("usecols with an implicit index column (a first row with more fields than the header)")
             elif passed != width:
                 raise ValueError("Number of passed names did not match number of header fields in the file")
@@ -1933,6 +1960,10 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             idx_pos = 0
         elif isinstance(index_col, int) and 0 <= index_col <= passed:
             idx_pos = index_col
+            if idx_pos and isinstance(dtype, dict) and any(lab in dtype for lab in labels):
+                # (pandas applies a label's entry to the field after the implicit index's place, not to the field
+                # the label ends up on)
+                raise _unsupported("a dict dtype by label with an implicit index column not first (index_col=%d)" % idx_pos)
         else:
             raise _unsupported("index_col=%r with an implicit index column (a first row with one more field than the header)" % (index_col,))
         pos = [p for p in range(width) if p != idx_pos]
@@ -2127,7 +2158,10 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
                 j = labels.index(index_col)
             else:
                 raise ValueError("Index %s invalid" % index_col)
-            icol = _empty_column(forced_for(j, False))
+            if isinstance(dtype, dict):
+                icol = _empty_column(_index_cast(dtype, labels, labels[j]))
+            else:
+                icol = _empty_column(scalar)
             index = Index(None, name=None if j in unnamed else labels[j])
             index._pd_col = icol
             from ._pd_frame import DataFrame
@@ -2167,13 +2201,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             # (pandas casts the index with a dict dtype whose integer keys are positions among the columns kept,
             # Python's indexing, a later entry replacing an earlier: so {-1: 'str'} with index_col=-1 is a str
             # index, and {'a': 'float64', 0: 'str'} an index of '1.0')
-            clean = {}
-            for key, d in dtype.items():
-                if isinstance(key, int) and not isinstance(key, bool) and key not in kept_labels:
-                    key = kept_labels[key]
-                clean[key] = d
-            if kept_labels[k] in clean:
-                cast = _parsed_dtype(resolve_dtype(clean[kept_labels[k]]))
+            cast = _index_cast(dtype, kept_labels, kept_labels[k])
         icol = cols.pop(k)
         name = None if keep[k] in unnamed else kept_labels[k]
         del kept_labels[k]
@@ -2186,10 +2214,21 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         if leading:
             index = _range_or_index(icol, name, False)
         else:
+            obj = False
+            if (cast is not None and cast is not STR and cast != "object" and count and icol.dtype == "object"
+                    and scalar != "object"
+                    and all(isinstance(x, str) or (isinstance(x, float) and x != x) for x in icol._pd_values)):
+                # (an index of strings read as object, cast to a non-string dtype: pandas' index conversion infers
+                # it again first, so '000' is 0 (False as bool); strings left are its object-to-int refusal)
+                icol = _reinfer(icol, budget, na, na_f)
+                obj = icol.dtype is STR
             icol = _index_column(icol, not (scalar == "object" and count), na_f, budget)
             if cast is not None and count:
+                if obj and cast == "int64":
+                    raise ValueError("Trying to coerce object values to integers")
                 icol = _cast_index(icol, cast, budget)
-            index = _range_or_index(icol, name, False)
+            # (an index a dict dtype casts is never a RangeIndex: pandas' astype makes an Index)
+            index = _range_or_index(icol, name, False, rng=cast is None)
         index._pd_budget = budget
     else:
         index = default_index(count)

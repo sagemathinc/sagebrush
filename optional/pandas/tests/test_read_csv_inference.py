@@ -292,3 +292,24 @@ for v in ('"1\r"', '"1\n"', '"\r1"', '"1\r\n"', '"1.5\r"', '"1 \r"', '"True\r"',
 for kw in ({"header": 0, "names": ["a", "b"], "usecols": ["a"]}, {"header": 0, "names": ["a", "b"]}, {"header": 0},
            {"header": 1, "names": ["a"]}, {"header": 0, "names": ["a"], "index_col": 0}):
     case("empty input %r" % (kw,), lambda: res("", **kw))
+
+# a third review's findings: a skipped first line ended by a lone \r, an object index cast to a non-string dtype
+# (inferred again first), the empty index's dtype from a dict's position entry, usecols with a wider first row and
+# nrows=0, a dict dtype on an implicit index, and '-0' in an index inferred again
+for text, kw in (("a,b\r﻿\r\n1,2\n", {"skiprows": [0]}), ("a,b\r﻿\n1,2\n", {"skiprows": [0]}), ("a,b\r﻿x\r\n1,2\n", {"skiprows": [0]}),
+                 ("a,b\r﻿\r\n1,2\n", {}), ("a,b\r\n﻿x,y\n1,2\n", {}), ("a,b\r\r﻿x,y\n1,2\n", {}), ("a,b\r﻿x,y\n1,2\n", {"skiprows": 1})):
+    case("skipped cr bom %r %r" % (text, kw), lambda: tail(Short(text, 1), dtype="str", **kw))
+for v, d in (("000", "bool"), ("1_0", "int64"), ("000", "int64"), ("1.5", "int64"), ("x", "float64"), ("000", "float64"), ("", "bool"),
+             ("1.0", "int64"), ("10", "int64"), ("True", "bool"), ("False", "bool"), ("0", "bool"), (" 1", "int64"), ("1e3", "int64"),
+             ("1e3", "float64"), ("x", "bool"), ("1_0", "float64")):
+    for lab in ("object", "str"):
+        case("index cast %r %s %s" % (v, d, lab), lambda: res('a,b\n"%s",1\n2,2\n' % v, index_col=0, dtype={"a": lab, -2: d}))
+for kw in ({"a": "int64", 0: "object"}, {0: "object"}, {"a": "int64", 0: "str"}, {"a": "object"}):
+    case("usecols none index dtype %r" % (kw,), lambda: res("a,b\n1,2\n", usecols=[], index_col=0, dtype=kw))
+case("nrows 0 usecols wide", lambda: res("a,b\n2,3,4\n", nrows=0, usecols=["a"]))
+case("nrows 0 usecols wide position", lambda: res("a,b\n2,3,4\n", nrows=0, usecols=[0]))
+for ic, kw in ((1, {-1: "str"}), (0, {"a": "object", -1: "str"}), (None, {"a": "object"}), (None, {0: "str"}), (1, {0: "str"}), (0, {-1: "str"})):
+    case("implicit dict dtype %r %r" % (ic, kw), lambda: res("a\n1,false\n", index_col=ic, dtype=kw))
+for text in ("a,b\n-0,1\nNA,2\n", "a,b\n-0,1\n", "a,b\n-0,1\n1.5,2\n", "a,b\n -0,1\nNA,2\n"):
+    case("object index -0 %r" % text, lambda: res(text, index_col=0, dtype="object"))
+case("index -0 %r", lambda: res("a,b\n-0,1\nNA,2\n", index_col=0))

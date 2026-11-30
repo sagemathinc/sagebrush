@@ -1710,3 +1710,119 @@
 ([('a', 'object', [])], 'Index', 'str', 'RangeIndex', [], 'int64', None, [])
 == empty input {'header': 0, 'names': ['a'], 'index_col': 0}
 ([], 'Index', 'object', 'Index', [], 'object', 'a', [])
+== skipped cr bom 'a,b\r\ufeff\r\n1,2\n' {'skiprows': [0]}
+([('\ufeff', 'str', ['2'])], (1, 1), ['1'], 'str', [])
+== skipped cr bom 'a,b\r\ufeff\n1,2\n' {'skiprows': [0]}
+([('\ufeff', 'str', ['2'])], (1, 1), ['1'], 'str', [])
+== skipped cr bom 'a,b\r\ufeffx\r\n1,2\n' {'skiprows': [0]}
+([('\ufeffx', 'str', ['2'])], (1, 1), ['1'], 'str', [])
+== skipped cr bom 'a,b\r\ufeff\r\n1,2\n' {}
+([('a', 'str', ['1']), ('b', 'str', ['2'])], (1, 2), [0], 'int64', [])
+== skipped cr bom 'a,b\r\n\ufeffx,y\n1,2\n' {}
+([('a', 'str', ['\ufeffx', '1']), ('b', 'str', ['y', '2'])], (2, 2), [0, 1], 'int64', [])
+== skipped cr bom 'a,b\r\r\ufeffx,y\n1,2\n' {}
+([('a', 'str', ['\ufeffx', '1']), ('b', 'str', ['y', '2'])], (2, 2), [0, 1], 'int64', [])
+== skipped cr bom 'a,b\r\ufeffx,y\n1,2\n' {'skiprows': 1}
+([('\ufeffx', 'str', ['1']), ('y', 'str', ['2'])], (1, 2), [0], 'int64', [])
+== index cast '000' bool object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [False, True], 'bool', 'a', [])
+== index cast '000' bool str
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [True, True], 'bool', 'a', [])
+== index cast '1_0' int64 object
+!! ValueError: Trying to coerce object values to integers
+== index cast '1_0' int64 str
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [10, 2], 'int64', 'a', [])
+== index cast '000' int64 object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [0, 2], 'int64', 'a', [])
+== index cast '000' int64 str
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [0, 2], 'int64', 'a', [])
+== index cast '1.5' int64 object
+!! ValueError: Trying to coerce float values to integers
+== index cast '1.5' int64 str
+!! ValueError: invalid literal for int() with base 10: '1.5'
+== index cast 'x' float64 object
+!! ValueError: could not convert string to float: 'x'
+== index cast 'x' float64 str
+!! ValueError: could not convert string to float: 'x'
+== index cast '000' float64 object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [0.0, 2.0], 'float64', 'a', [])
+== index cast '000' float64 str
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [0.0, 2.0], 'float64', 'a', [])
+== index cast '' bool object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [True, True], 'bool', 'a', [])
+== index cast '' bool str
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [True, True], 'bool', 'a', [])
+== index cast '1.0' int64 object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [1, 2], 'int64', 'a', [])
+== index cast '1.0' int64 str
+!! ValueError: invalid literal for int() with base 10: '1.0'
+== index cast '10' int64 object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [10, 2], 'int64', 'a', [])
+== index cast '10' int64 str
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [10, 2], 'int64', 'a', [])
+== index cast 'True' bool object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [True, True], 'bool', 'a', [])
+== index cast 'True' bool str
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [True, True], 'bool', 'a', [])
+== index cast 'False' bool object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [True, True], 'bool', 'a', [])
+== index cast 'False' bool str
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [True, True], 'bool', 'a', [])
+== index cast '0' bool object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [False, True], 'bool', 'a', [])
+== index cast '0' bool str
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [True, True], 'bool', 'a', [])
+== index cast ' 1' int64 object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [1, 2], 'int64', 'a', [])
+== index cast ' 1' int64 str
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [1, 2], 'int64', 'a', [])
+== index cast '1e3' int64 object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [1000, 2], 'int64', 'a', [])
+== index cast '1e3' int64 str
+!! ValueError: invalid literal for int() with base 10: '1e3'
+== index cast '1e3' float64 object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [1000.0, 2.0], 'float64', 'a', [])
+== index cast '1e3' float64 str
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [1000.0, 2.0], 'float64', 'a', [])
+== index cast 'x' bool object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [True, True], 'bool', 'a', [])
+== index cast 'x' bool str
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [True, True], 'bool', 'a', [])
+== index cast '1_0' float64 object
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [10.0, 2.0], 'float64', 'a', [])
+== index cast '1_0' float64 str
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [10.0, 2.0], 'float64', 'a', [])
+== usecols none index dtype {'a': 'int64', 0: 'object'}
+([], 'Index', 'object', 'Index', [], 'object', 'a', [])
+== usecols none index dtype {0: 'object'}
+([], 'Index', 'object', 'Index', [], 'object', 'a', [])
+== usecols none index dtype {'a': 'int64', 0: 'str'}
+([], 'Index', 'object', 'Index', [], 'str', 'a', [])
+== usecols none index dtype {'a': 'object'}
+([], 'Index', 'object', 'Index', [], 'object', 'a', [])
+== nrows 0 usecols wide
+([('a', 'object', [])], 'Index', 'str', 'RangeIndex', [], 'int64', None, [])
+== nrows 0 usecols wide position
+([('a', 'object', [])], 'Index', 'str', 'RangeIndex', [], 'int64', None, [])
+== implicit dict dtype 1 {-1: 'str'}
+([('a', 'int64', [1])], 'Index', 'str', 'Index', [False], 'bool', None, [])
+== implicit dict dtype 0 {'a': 'object', -1: 'str'}
+([('a', 'object', ['false'])], 'Index', 'str', 'Index', [1], 'int64', None, [])
+== implicit dict dtype None {'a': 'object'}
+([('a', 'object', ['false'])], 'Index', 'str', 'Index', [1], 'int64', None, [])
+== implicit dict dtype None {0: 'str'}
+([('a', 'bool', [False])], 'Index', 'str', 'Index', ['1'], 'str', None, [])
+== implicit dict dtype 1 {0: 'str'}
+([('a', 'str', ['1'])], 'Index', 'str', 'Index', [False], 'bool', None, [])
+== implicit dict dtype 0 {-1: 'str'}
+([('a', 'bool', [False])], 'Index', 'str', 'Index', [1], 'int64', None, [])
+== object index -0 'a,b\n-0,1\nNA,2\n'
+([('b', 'object', ['1', '2'])], 'Index', 'str', 'Index', [-0.0, nan], 'float64', 'a', [])
+== object index -0 'a,b\n-0,1\n'
+([('b', 'object', ['1'])], 'Index', 'str', 'Index', [0], 'int64', 'a', [])
+== object index -0 'a,b\n-0,1\n1.5,2\n'
+([('b', 'object', ['1', '2'])], 'Index', 'str', 'Index', [-0.0, 1.5], 'float64', 'a', [])
+== object index -0 'a,b\n -0,1\nNA,2\n'
+([('b', 'object', ['1', '2'])], 'Index', 'str', 'Index', [-0.0, nan], 'float64', 'a', [])
+== index -0 %r
+([('b', 'int64', [1, 2])], 'Index', 'str', 'Index', [0.0, nan], 'float64', 'a', [])

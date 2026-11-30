@@ -542,6 +542,11 @@
       "reason": "pandas' result here depends on its parser's internals (leading columns, usecols positions, dtype lookups); refused rather than guessed"
     },
     {
+      "case": "csv.implicit-index-label-dtype",
+      "message": "pandas.read_csv(a dict dtype by label with an implicit index column not first (index_col=1)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "with an implicit index taken from a later field, pandas applies a label's dtype entry to the field after the index's place, not to the field that gets the label, and then casts the labelled column again; refused rather than guessed"
+    },
+    {
       "case": "csv.usecols-negative",
       "message": "pandas.read_csv(usecols with a negative position) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas reads a negative usecols position as no column, keeping the labels with no rows; refused rather than read nothing silently"
