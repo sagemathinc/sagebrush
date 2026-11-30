@@ -7,6 +7,7 @@
 # rest folded from it); var/std computing in their dtype; and the signed zero a tie of maximum/minimum/fmax/fmin
 # leaves in short contiguous runs (longer runs depend on NumPy's SIMD dispatch, not printed here).
 import numpy as np
+import sys
 import warnings
 
 A = np.array
@@ -422,3 +423,26 @@ for shape, n in [((171, 99), 99), ((3, 8198), 8196), ((3, 200, 102), 100), ((3, 
             r = u(Zb, axis=(), initial=-0.0, where=w)
             print("%s zeros %s[..., :%d:2].T axis () initial -0.0%s ->" % (u.__name__, shape, n, "" if w is True else " where 0-d True"),
                   np.flatnonzero(np.signbit(r).transpose(tuple(range(r.ndim))[::-1])).tolist())
+print("== a mask that can't be converted is refused after out's checks, as NumPy's (out not an array, read-only, a tuple)")
+RO = np.zeros(())
+RO.flags.writeable = False
+for lab, o in [("7", 7), ("read-only", RO), ("(read-only,)", (RO,)), ("(read-only, read-only)", (RO, RO))]:
+    show("add.reduce ragged where out %s" % lab, lambda: np.add.reduce([2, 3], out=o, where=[[True, False], [True]]))
+    show("sum ragged where out %s" % lab, lambda: np.sum([2, 3], out=o, where=[[True, False], [True]]))
+    show("amin ragged where initial 9 out %s" % lab, lambda: np.amin([2, 3], out=o, where=[[True, False], [True]], initial=9))
+    show("nanmax ragged where initial 0 out %s" % lab, lambda: np.nanmax(A([2.0, 3.0]), out=o, where=[[True, False], [True]], initial=0))
+    show("all ragged where out %s" % lab, lambda: np.all([2, 3], out=o, where=[[True, False], [True]]))
+print("== an extremum over axis=() of a broadcast operand from -0.0, a full mask laid out in C order (the positions of -0.0)")
+Zx = np.zeros((1, 29, 1027))[..., :1026:2].transpose(2, 0, 1)
+Zx = np.broadcast_to(Zx[..., :1], Zx.shape)
+for u in [np.nanmin, np.nanmax, np.fmin.reduce, np.fmax.reduce]:
+    r = u(Zx, axis=(), initial=-0.0, where=np.ones(Zx.shape, dtype=bool))
+    print("%s broadcast operand (513, 1, 29) where C-order ones ->" % u.__name__, np.flatnonzero(np.signbit(r)).tolist())
+# (KNOWN: np.ones_like(x, dtype=bool) is laid out in x's memory order by NumPy, in C order by Sagebrush, and the iterator
+# follows the mask's layout here, so the -0.0 positions differ; each side's own asserted)
+r = np.nanmin(Zx, axis=(), initial=-0.0, where=np.ones_like(np.zeros((1, 29, 1027))[..., :1026:2].transpose(2, 0, 1), dtype=bool))
+got = np.flatnonzero(np.signbit(r)).tolist()
+want = [8176, 8177, 14874, 14875] if sys.implementation.name != "cpython" else [14804, 14833, 14847, 14876]
+print("nanmin broadcast operand where ones_like (KNOWN): each side's recorded -0.0 positions:", got == want)
+if got != want:
+    sys.exit("the ones_like-mask KNOWN row of test_b74_reduce.py changed (%s): it needs re-review" % got)

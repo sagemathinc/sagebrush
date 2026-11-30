@@ -1168,8 +1168,7 @@ class ufunc:
             if dtype is None:
                 dtype = self._acc_loop(out.dtype, asarray(a).dtype)
             if initial is not None and initial is not _NoValue:
-                _reduce_axes(asarray(a), axis)  # (initial converted to the loop's dtype after the axes are checked,
-                # cast into out and read back, as NumPy's, B74)
+                _reduce_axes(asarray(a), axis)  # (then initial into the loop's dtype and out's, B74)
                 initial = asarray(_pack(initial, dtype)).astype(out.dtype)[()]
             none = initial is None or initial is _NoValue
             if self._op in ("maximum", "minimum", "fmax", "fmin") and none and where is True:
@@ -1785,8 +1784,10 @@ def _where_mask(a, where, axis):
 
 
 def _where_once(where):
-    # (each truth value taken once, as NumPy's, B74)
-    return where if where is True or isinstance(where, ndarray) else _where_mask(None, where, None)
+    try:  # (truth values taken once, as NumPy's; a bad mask refused later, B74)
+        return where if where is True or isinstance(where, ndarray) else _where_mask(None, where, None)
+    except Exception:
+        return where
 
 
 def _count(a, axis):
