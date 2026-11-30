@@ -6,6 +6,17 @@ _NPY_TYPES = {"f8": "float64", "f4": "float32", "i8": "int64", "i4": "int32", "i
               "u8": "uint64", "u4": "uint32", "u2": "uint16", "u1": "uint8", "b1": "bool"}
 
 
+def _read(f, n):
+    # (as NumPy's _read_bytes: a stream's short reads repeated until n bytes or its end)
+    data = b""
+    while len(data) < n:
+        r = f.read(n - len(data))
+        if not r:
+            break
+        data += r
+    return data
+
+
 def load(file):
     # (a stream read only as far as its record goes, as NumPy's: the next np.load reads the next record)
     stream = None
@@ -13,9 +24,12 @@ def load(file):
         data = bytes(file)
     elif hasattr(file, "read"):
         stream = file
-        data = file.read(10)
+        # (the magic string one read, as NumPy's np.load reads it: a shorter read not a .npy file)
+        data = file.read(6)
+        if data == b"\x93NUMPY":
+            data += _read(file, 4)
         if data[6:7] not in (b"\x01", b""):
-            data += file.read(2)
+            data += _read(file, 2)
     else:
         with open(file, "rb") as f:
             data = f.read()
@@ -30,7 +44,7 @@ def load(file):
         hlen, start = int.from_bytes(data[8:12], "little"), 12
     import re as _re
     if stream is not None:
-        data += stream.read(hlen)
+        data += _read(stream, hlen)
     header = data[start:start + hlen].decode("latin1")
     m_d = _re.search(r"'descr':\s*'([^']*)'", header)
     m_f = _re.search(r"'fortran_order':\s*(True|False)", header)
@@ -47,7 +61,7 @@ def load(file):
     # (a payload shorter than its shape: NumPy's error)
     need = count * int(kind[1:]) * (4 if kind[0] == "U" else 1) if kind[1:].isdigit() else 0
     if stream is not None:
-        body = stream.read(need)
+        body = _read(stream, need)
     if len(body) < need:
         raise ValueError("EOF: reading array data, expected %d bytes got %d" % (need, len(body)))
     if kind.startswith("U"):
@@ -73,17 +87,21 @@ def save(file, arr):
     a = asarray(arr)
     kinds = {v: k for k, v in _NPY_TYPES.items()}
     kind = kinds.get(str(a.dtype))
+    fortran = False
     if a.dtype.kind == "U":
-        # (a string array: each element UTF-32-LE, NUL-padded to the dtype's length, as NumPy writes '<Un')
+        # (a string array: each element's code points, a lone surrogate too, UTF-32-LE, NUL-padded to the dtype's
+        # length, as NumPy writes '<Un'; one only F-contiguous in Fortran order, as NumPy's)
         n = a.dtype.itemsize // 4
-        kind, body = "U%d" % n, b"".join(s.encode("utf-32-le").ljust(4 * n, b"\0") for s in a.ravel().tolist())
+        fortran = a.ndim > 1 and a.flags.f_contiguous and not a.flags.c_contiguous
+        kind, body = "U%d" % n, b"".join(b"".join(ord(c).to_bytes(4, "little") for c in s).ljust(4 * n, b"\0")
+                                         for s in (a.T if fortran else a).ravel().tolist())
     elif kind is None:
         raise ValueError("np.save: dtype %s is not supported" % a.dtype)
     else:
         body = a.tobytes()
     descr = ("|" if kind in ("u1", "i1", "b1") else "<") + kind
     shape = tuple(a.shape)
-    header = "{'descr': '%s', 'fortran_order': False, 'shape': %s, }" % (descr, "(%s,)" % shape[0] if len(shape) == 1 else str(shape))
+    header = "{'descr': '%s', 'fortran_order': %s, 'shape': %s, }" % (descr, fortran, "(%s,)" % shape[0] if len(shape) == 1 else str(shape))
     pad = 64 - (10 + len(header) + 1) % 64
     header = header + " " * pad + "\n"
     out = b"\x93NUMPY\x01\x00" + bytes([len(header) & 255, len(header) >> 8]) + header.encode("latin1") + body

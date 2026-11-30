@@ -4535,8 +4535,10 @@ function flatSet(t: any, f: any, key: any, value: any, whole = false) {
       if (!key.data[key.offset]) return;
       (key = 0), (bool0 = true);
     }
-    const r = resolveIndex(f, key);
-    if ("view" in r) {
+    // (True on an empty array: one item, none written, as NumPy's; the value still checked)
+    const r = bool0 && !n ? null : resolveIndex(f, key);
+    if (r === null) single = true;
+    else if ("view" in r) {
       single = r.view.ndim === 0 && key !== Obj.Ellipsis;
       loop1(r.view.shape, r.view.strides, r.view.offset, (p) => ks.push(p - f.offset));
     } else ks = r.offsets.map((p) => p - f.offset);
@@ -5601,7 +5603,9 @@ newBuiltinModule("_numpy", (m) => {
     while (r.ndim < Number(ndmin)) r = cContig(r) ? rs(r, [1, ...r.shape]) : isS(r) ? strView(pre1(N(r))) : isO(r) ? objView(pre1(NO(r))) : pre1(r);
     return r;
   });
-  const pre1 = (a: NDArray) => viewOf(new NDArray(a.dt, a.data, [1, ...a.shape], [0, ...a.strides], a.offset, a.base ?? a), a);
+  // (a leading axis of length 1, as NumPy's _prepend_ones: its stride the first axis's span, an element's for an
+  // array only F-contiguous)
+  const pre1 = (a: NDArray) => viewOf(new NDArray(a.dt, a.data, [1, ...a.shape], [fContig(a) ? 1 : a.shape[0] * a.strides[0], ...a.strides], a.offset, a.base ?? a), a);
   const noCopy = () => raise(T.ValueError, "Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.");
   const asArr = (obj: any, dtype: any = null, copyKw: any = undefined) => {
     if (obj instanceof ObjArray) return dtype === null || objSpec(dtype) ? obj : objAstype(obj, dtype);

@@ -167,19 +167,48 @@ def signature(uf, sig, args, casting, dtype, out=None, where=True):
     if o is not None and o.kind == "O" and where is True:
         f = getattr(_operator, {"equal": "eq", "not_equal": "ne", "less": "lt", "less_equal": "le", "greater": "gt",
                                 "greater_equal": "ge"}[uf._op])
+        # (as NumPy's: out's cast checked before any element's call, then its shape in the broadcast, every lane of
+        # out computed)
+        o1 = None if out is None else out[0] if isinstance(out, tuple) else out
+        if o1 is not None and not np.can_cast(np.dtype(object), o1.dtype, casting):
+            raise np._UFuncTypeError("Cannot cast ufunc '%s' output from dtype('O') to %r with casting rule '%s'"
+                                     % (uf.__name__, o1.dtype, casting))
         xs = [np.asarray(z, object) for z in res]
-        shape = np.broadcast_shapes(*(z.shape for z in xs))
+        shapes = [z.shape for z in xs] + ([] if o1 is None else [o1.shape])
+        shape = _bshape(shapes)
+        if shape is None:
+            raise ValueError("operands could not be broadcast together with shapes %s "
+                             % " ".join(map(_fmt_shape, shapes)))
+        if o1 is not None and shape != o1.shape:
+            raise ValueError("non-broadcastable output operand with shape %s doesn't match the broadcast shape %s"
+                             % (_fmt_shape(o1.shape), _fmt_shape(shape)))
         r = np.empty(_math.prod(shape), object)
         for i, ix in enumerate(_itertools.product(*map(range, shape))):
             p, q = (z[tuple(k if d > 1 else 0 for k, d in zip(ix[len(ix) - z.ndim:], z.shape))] for z in xs)
             r[i] = f(p, q)
         r = r.reshape(shape)
-        if out is not None:
-            out = out[0] if isinstance(out, tuple) else out
-            out[...] = r
-            return out, False
+        if o1 is not None:
+            o1[...] = r if o1.dtype.kind == "O" else r.astype(o1.dtype)
+            return o1, False
         return (r[()] if r.ndim == 0 and not _b.any(isinstance(z, np.ndarray) for z in args) else r), False
     return tuple(res), o
+
+
+def _bshape(shapes):
+    # (the broadcast shape of several, None where they don't broadcast)
+    nd = _b.max(len(s) for s in shapes)
+    r = []
+    for k in range(nd):
+        ds = {s[k - nd + len(s)] for s in shapes if k - nd + len(s) >= 0} - {1}
+        if len(ds) > 1:
+            return None
+        r.append(ds.pop() if ds else 1)
+    return tuple(r)
+
+
+def _fmt_shape(s):
+    # (a shape in NumPy's error text: (2,3), (2,), ())
+    return "(%s%s)" % (",".join(map(str, s)), "," if len(s) == 1 else "")
 
 
 def lexsort(keys, axis):
@@ -217,7 +246,10 @@ def astype(a, dtype, order, casting, copy):
     # its layout is the order's, unchecked; else the cast checked by the casting rule, then made, F-contiguous for
     # F, or for A from an array only F-contiguous)
     import _numpy as _np
-    o = order.upper() if isinstance(order, str) else "K" if order is None else order
+    # (order a str or bytes, any case, None K; another type NumPy's TypeError)
+    if order is not None and not isinstance(order, (str, bytes)):
+        raise TypeError("order must be str, not %s" % type(order).__name__)
+    o = "K" if order is None else (order.decode("latin1") if isinstance(order, bytes) else order).upper()
     if o not in ("K", "A", "C", "F"):
         raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (order,))
     if casting not in ("no", "equiv", "safe", "same_kind", "unsafe", "same_value"):
@@ -233,6 +265,16 @@ def astype(a, dtype, order, casting, copy):
     if not np.can_cast(a, dtype, casting):
         raise TypeError("Cannot cast %s from %r to %r according to the rule %r"
                         % ("scalar" if a.ndim == 0 else "array data", a.dtype, np.dtype(dtype), casting))
+    if o == "K" and not c and a.ndim > 1:
+        if f:
+            o = "F"
+        else:
+            # (K of neither layout, as NumPy's PyArray_NewLikeArray: the axes by stride, largest first, ties in order)
+            ax = _b.sorted(range(a.ndim), key=lambda i: -_b.abs(a.strides[i]))
+            inv = [0] * a.ndim
+            for i, p in enumerate(ax):
+                inv[p] = i
+            return np.transpose(_np.astype(np.transpose(a, ax), dtype, True), inv)
     r = _np.astype(a, dtype, True)
     return np.asfortranarray(r) if o == "F" or o == "A" and f and not c else r
 
@@ -240,16 +282,25 @@ def astype(a, dtype, order, casting, copy):
 def isin(e, t, invert):
     # (a string array beside a numeric one, as NumPy's _in1d: few test elements, len(t) < 10 * len(e) ** 0.145,
     # compared one by one with ==, a string equal to no number; more, both sorted together in their common dtype,
-    # U, so that a number's text matches: np.isin(['1'], np.arange(64)) is [True])
+    # U, so that a number's text matches: np.isin(['1'], np.arange(64)) is [True]. Each side first made unique in
+    # its own dtype, as NumPy's, so of equal numbers one text is left: of 0.0 and -0.0 the first, as a stable sort
+    # keeps it (np.isin(['-0.0'], [0.0, -0.0] * 16) is [False]; NumPy's own sort of more than 16 floats can be a
+    # SIMD one, not stable, which zero it keeps then its dispatch's))
     a1, a2 = e.ravel(), t.ravel()
     if a2.size < 10 * a1.size ** 0.145:
         r = np.zeros(a1.size, bool)
     else:
         dt = np.result_type(a1, a2)
-        s = set(a2.astype(dt).tolist())
-        r = np.array([v in s for v in a1.astype(dt).tolist()], bool)
+        s = set(_texts(a2, dt))
+        r = np.array([v in s for v in _texts(a1, dt)], bool)
     r = r.reshape(e.shape)
     return ~r if invert else r
+
+
+def _texts(a, dt):
+    # (each element in dt, U; of equal elements, 0.0 and -0.0, the first one's text)
+    first = {}
+    return [first.setdefault(v, x) for v, x in zip(a.tolist(), a.astype(dt).tolist())]
 
 
 def unique_axis(ar, axis, return_index, return_inverse, return_counts):
