@@ -38,7 +38,7 @@ const enc = (s) => new TextEncoder().encode(s);
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "fleet", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["FLEET_DB"], bindings: { FLEET_AUD: AUD, LEASE_KEY_SEED: core.b64(SEED) } }] }));
 const db = await mf.getD1Database("FLEET_DB");
-const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql"];
+const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql"];
 for (const m of MIGRATIONS) for (const stmt of readFileSync(join(here, "migrations", m), "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const one = async (sql, ...v) => (await all(sql, ...v))[0] ?? null;
@@ -298,6 +298,14 @@ let happy;
   const g = await asked();
   const cert = await certOf(f, g.h);
   ok(errorOf(await call("/api/fleet/v1/pairings/approve", { body: "{}" })) === "unauthenticated", "A-1: no session: unauthenticated");
+  // (the approval's body cap at its edge: the body is read before the session, so a body of exactly APPROVE_BODY_MAX
+  // reaches the session check, and one byte more is refused unread)
+  const padTo = (n) => { const s = JSON.stringify({ pairing: g.pairing, approval: "{}", cert: "{}" }); return s + " ".repeat(n - s.length); };
+  ok(P.APPROVE_BODY_MAX === 2 * 65536 + 1024, "A-1b: the approval's body cap is 132,096 bytes", P.APPROVE_BODY_MAX);
+  ok(errorOf(await call("/api/fleet/v1/pairings/approve", { body: padTo(P.APPROVE_BODY_MAX) })) === "unauthenticated", "A-1b: a body of exactly APPROVE_BODY_MAX is read");
+  ok(errorOf(await call("/api/fleet/v1/pairings/approve", { body: padTo(P.APPROVE_BODY_MAX + 1) })) === "limit", "A-1b: APPROVE_BODY_MAX + 1: limit");
+  const full = await call("/api/fleet/v1/pairings/approve", { body: padTo(P.APPROVE_BODY_MAX), headers: { "x-test-account": "acct-nofleet" } });
+  ok(errorOf(full) === "no_fleet", "A-1b: with a session, the full-size body is parsed (no_fleet)", full);
   ok(errorOf(await approveAs({ account: "acct-nofleet" }, { pairing: g.pairing, approval: "{}", cert: "{}" })) === "no_fleet", "A-2: an account with no fleet: no_fleet");
   ok(errorOf(await approveAs(f2, { pairing: g.pairing, approval: await approvalOf(f2, g.h, g.pairing), cert })) === "not_granted", "A-3: a cert for another account's fleet: not_granted");
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, core.newId()), cert })) === "approval_mismatch", "A-4: an approval for another pairing: approval_mismatch");

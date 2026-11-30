@@ -40,6 +40,8 @@ interface PersonEnv { FLEET_DB?: D1; FLEET_AUD?: string }
 /** The parts of the fleet core these routes use; server.ts passes the installer's getter (only it names the core). */
 export interface PersonCore extends WriterCore {
   SIGNED_MAX: number;
+  /** A device-chain entry's most bytes, its type's maximum (core #215); undefined from an older mirrored core. */
+  CHAIN_ENTRY_MAX?: number;
   CHAIN_ROUTE: string;
   CHAIN_PAGE_ENTRIES: number;
   CHAIN_PAGE_BYTES: number;
@@ -54,6 +56,13 @@ export interface PersonCore extends WriterCore {
 export const FLEET_HOSTS_BYTES = 1_048_576;
 /** §3.2: a lineage page's grants. Its bytes are the chain page's cap. */
 export const GRANTS_PAGE = 16;
+/**
+ * A lineage page's response bytes: its own bound, not the chain page's. One grant at the store's bound (1,000,000 bytes,
+ * migration 0010's CHECK) always fits, embedded as a JSON string at canonical text's worst escape (2 bytes a byte),
+ * with its quotes and `{"grants":[...],"head":<16 digits>}`. The read is cut by raw bytes in SQL before this (a grant's
+ * stored bytes are never more than its bytes on the wire), so it loads at most this plus one grant.
+ */
+export const LINEAGE_PAGE_BYTES = 2 * 1_000_000 + 2 + 64;
 /** §3.4: reads and appends per account. */
 export const PERSON_RATE = Object.freeze({ limit: 120, windowMs: 60_000 });
 const APPEND_READ_MS = 10_000;
@@ -123,9 +132,12 @@ async function chain(core: PersonCore, db: D1, fleet: string, url: URL): Promise
 
 /** POST /chain: one entry, appended under this account (a genesis binds the fleet to it, §1). */
 async function append(req: Request, core: PersonCore, db: D1, aud: string, account: string): Promise<Response> {
-  const body = await readBody(req, core.SIGNED_MAX, APPEND_READ_MS);
+  // (the body is one device-chain entry, so it is capped at that type's maximum, not SIGNED_MAX: a key-heavy 1 MB body
+  //  costs about 200 ms to parse, and no valid entry needs more than CHAIN_ENTRY_MAX)
+  const max = core.CHAIN_ENTRY_MAX ?? core.SIGNED_MAX;
+  const body = await readBody(req, max, APPEND_READ_MS);
   if (body === null) return bare(408);
-  if (body.length > core.SIGNED_MAX) return refusal("limit");
+  if (body.length > max) return refusal("limit");
   try {
     const fleet = core.parseCanonical(body)?.body?.fleet;
     if (typeof fleet !== "string" || !core.isId(fleet)) return refusal("bad_form");
@@ -168,27 +180,32 @@ async function lineage(core: PersonCore, db: D1, fleet: string, host: string, ur
   }
   const order = dir === "after" ? "ASC" : "DESC";
   const cond = dir === "before" ? "AND gen < ?3" : dir === "after" ? "AND gen > ?3" : "AND ?3 = ?3";
+  // (the window is cut by raw bytes inside D1, over migration 0010's bytes_len, in the page's own order: a grant is read
+  //  only while the grants before it hold under LINEAGE_PAGE_BYTES, and the first always)
   const rows = (await db.prepare("SELECT x.paired AS paired, x.head AS head, g.gen AS gen, g.bytes AS bytes" +
     " FROM (SELECT EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?2 AND fleet = ?1) AS paired," +
     " COALESCE((SELECT MAX(gen) FROM fleet_grants WHERE fleet = ?1 AND host = ?2), 0) AS head) x" +
-    ` LEFT JOIN (SELECT gen, bytes FROM fleet_grants WHERE fleet = ?1 AND host = ?2 ${cond} ORDER BY gen ${order} LIMIT ?4) g ON 1 ORDER BY g.gen ${order}`)
-    .bind(fleet, host, at, GRANTS_PAGE).all<{ paired: number; head: number; gen: number | null; bytes: string | null }>()).results;
+    " LEFT JOIN (SELECT c.gen AS gen, c.bytes AS bytes FROM fleet_grants c JOIN" +
+    ` (SELECT gen, SUM(bytes_len) OVER (ORDER BY gen ${order} ROWS UNBOUNDED PRECEDING) - bytes_len AS before FROM` +
+    ` (SELECT gen, bytes_len FROM fleet_grants WHERE fleet = ?1 AND host = ?2 ${cond} ORDER BY gen ${order} LIMIT ?4)) w` +
+    ` ON c.fleet = ?1 AND c.host = ?2 AND c.gen = w.gen WHERE w.before < ?5) g ON 1 ORDER BY g.gen ${order}`)
+    .bind(fleet, host, at, GRANTS_PAGE, LINEAGE_PAGE_BYTES).all<{ paired: number; head: number; gen: number | null; bytes: string | null }>()).results;
   if (rows.length === 0) return bare(500);
   if (rows[0].paired !== 1) return refusal("not_found");
   const head = rows[0].head;
-  // (nearest the cursor first: a page stops before CHAIN_PAGE_BYTES of encoded response, keeping at least one grant)
+  // (nearest the cursor first: a page stops before LINEAGE_PAGE_BYTES of encoded response, keeping at least one grant)
   const picked: { gen: number; bytes: string }[] = [];
   let size = utf8(JSON.stringify({ grants: [], head }));
   for (const r of rows) {
     if (r.gen === null || r.bytes === null) continue;
     const add = utf8(JSON.stringify(r.bytes)) + (picked.length ? 1 : 0);
-    if (size + add > core.CHAIN_PAGE_BYTES) { if (!picked.length) return bare(500); break; }
+    if (size + add > LINEAGE_PAGE_BYTES) { if (!picked.length) return bare(500); break; }
     picked.push({ gen: r.gen, bytes: r.bytes });
     size += add;
   }
   picked.sort((a, b) => a.gen - b.gen);
   const out = JSON.stringify({ grants: picked.map((p) => p.bytes), head });
-  if (utf8(out) !== size || size > core.CHAIN_PAGE_BYTES) return bare(500);
+  if (utf8(out) !== size || size > LINEAGE_PAGE_BYTES) return bare(500);
   return new Response(out, { status: 200, headers: HEADERS });
 }
 
