@@ -9,6 +9,7 @@
 # generators-dispatch.test.ts
 import sys
 import traceback
+import types
 import warnings
 
 warnings.simplefilter("ignore")
@@ -729,6 +730,25 @@ show("anext default, __await__ returning a list", lambda: anext_methods(ListAwai
 show("anext default, __await__ returning a coroutine", lambda: anext_methods(CoroAwait()))
 
 
+# an iterable coroutine (types.coroutine's) from __await__ is refused too; an __await__ of None is its TypeError
+@types.coroutine
+def iter_coro():
+    yield "first"
+
+
+class IterCoroAwait:
+    def __await__(self):
+        return iter_coro()
+
+
+class NoneAwait:
+    __await__ = None
+
+
+show("anext default, __await__ returning an iterable coroutine", lambda: anext_methods(IterCoroAwait()))
+show("anext default, __await__ None", lambda: anext_methods(NoneAwait()))
+
+
 # throw() of a class whose construction gives no exception: that TypeError is what the generator gets (CPython's
 # PyErr_NormalizeException)
 class BadResult(Exception):
@@ -812,6 +832,39 @@ def raise_d():
 show("raise D, normalized as 0", raise_d)
 D.second = 1
 show("raise D, the second call raising", raise_d)
+
+
+# throw(GeneratorExit) into a generator paused in an except block, at a yield from whose close() raises: that error
+# has the generator's handled exception as its context (CPython's _PyErr_ChainStackItem)
+class CloseRaisesLookup:
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return 1
+
+    def close(self):
+        raise LookupError("close")
+
+
+def close_in_handler():
+    try:
+        raise KeyError("paused handler")
+    except KeyError:
+        try:
+            yield from CloseRaisesLookup()
+        except LookupError as e:
+            yield ("context", repr(e.__context__))
+
+
+def close_context():
+    g = close_in_handler()
+    keep.append(g)
+    next(g)
+    return g.throw(GeneratorExit)
+
+
+show("throw(GeneratorExit) at a yield from in a handler, close raising", close_context)
 
 
 # every generator closed at the end, in order (CPython's finalizer would close the suspended ones at exit)

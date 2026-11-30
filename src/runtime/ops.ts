@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, PrimBox, StrLayout, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, PrimBox, StrLayout, table, handledExceptions, setContext,
 } from "./object";
 import { glibcPow } from "./libm";
 import { consumeCtrlC } from "./interrupt";
@@ -1985,6 +1985,7 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
   // generator, so an invalid one is raised to the caller too)
   // (a GeneratorExit with a delegate: the delegate closed first (gen_close_iter), its error, if any, thrown in
   // instead; then the arguments normalized, an invalid one raised to the caller)
+  let closeErr: any = undefined;
   if (arg instanceof LazyThrow) {
     const yf = g.$yf;
     if (yf !== undefined && live && isGeneratorExit(arg) && typeof yf.closeNow === "function") {
@@ -2001,6 +2002,7 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
       // (an invalid throw raised to the caller here leaves the delegate the generator's, as CPython's: the next
       // throw() closes it again, or is given to it)
       arg = err !== undefined ? err : throwHooks.normalize(arg.args);
+      closeErr = err;
       yf.markClosed();
     } else if (yf === undefined || !live || (typeof yf.takesRaw === "function" && !yf.takesRaw(arg))) arg = throwHooks.normalize(arg.args);
   }
@@ -2009,6 +2011,9 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
   // runs, and come off with it when it pauses (CPython's per-frame exc_info).
   const base = handledExceptions.length;
   if (g.$exc !== undefined) resumeOwn(g);
+  // (the delegate close()'s error, thrown in, takes the generator's own handled exception as its context, as
+  // CPython's gen_send_ex2 does with _PyErr_ChainStackItem)
+  if (closeErr !== null && typeof closeErr === "object" && handledExceptions.length > base && isinstance(closeErr, T.BaseException)) setContext(closeErr);
   let paused = false;
   g.$running = true;
   runningGens.push(g);
