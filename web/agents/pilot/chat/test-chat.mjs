@@ -1,3 +1,4 @@
+// ci: web-runner order=531 runner=bun chrome
 // The conversation pane in headless Chromium, on the stub backend (chat/try.ts): a turn streams in with its tool calls,
 // a prompt is allowed once (signed), another allowed always (permissions widen, signed), a message from another agent
 // shows who sent it and from where and takes a reply, a message written while the agent works is queued and then

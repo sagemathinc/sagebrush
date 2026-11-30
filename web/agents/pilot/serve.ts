@@ -4,11 +4,12 @@
 import { join } from "node:path";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 
-const here = import.meta.dir, out = join(here, "dist");
-const port = Number(process.argv[2] ?? process.env.PORT ?? 8790);
-mkdirSync(out, { recursive: true });
+const here = import.meta.dir;
 
-async function build() {
+/** The pilot built into `out` (index.html, app.js, chat.css, favicon.svg): what this server serves and test-pilot.mjs
+ *  tests. Throws when the build fails. */
+export async function buildSite(out: string) {
+  mkdirSync(out, { recursive: true });
   const r = await Bun.build({ entrypoints: [join(here, "app.ts")], outdir: out, target: "browser", minify: false });
   if (!r.success) { for (const l of r.logs) console.error(l); throw new Error("build failed"); }
   const agents = readFileSync(join(here, "..", "index.html"), "utf8");
@@ -19,19 +20,26 @@ async function build() {
   writeFileSync(join(out, "index.html"), readFileSync(join(here, "index.html"), "utf8"));
   writeFileSync(join(out, "favicon.svg"), readFileSync(join(here, "favicon.svg"), "utf8"));
 }
-await build();
-Bun.serve({
-  port,
-  async fetch(req) {
-    let p = new URL(req.url).pathname;
-    // (every screen has its own URL: a path without a file extension is the page, which routes it)
-    if (p === "/" || !/\.[a-z0-9]+$/i.test(p)) {
-      // (a reload rebuilds: the demo tracks the working tree; a failed build is shown, never a hang)
-      try { await build(); } catch (e) { return new Response(`<pre>The pilot didn't build:\n${String((e as Error).stack ?? e).replace(/</g, "&lt;")}</pre>`, { status: 500, headers: { "content-type": "text/html" } }); }
-      p = "/index.html";
-    }
-    const f = Bun.file(join(out, p.replace(/^\/+/, "").replace(/\.\.+/g, "")));
-    return (await f.exists()) ? new Response(f) : new Response("not found", { status: 404 });
-  },
-});
-console.log(`agent-hosts pilot: http://localhost:${port}/`);
+/** a request's file: a path without an extension is the page (it routes itself); never outside `out` */
+export function siteFile(out: string, pathname: string) {
+  const p = pathname === "/" || !/\.[a-z0-9]+$/i.test(pathname) ? "/index.html" : pathname;
+  return join(out, p.replace(/^\/+/, "").replace(/\.\.+/g, ""));
+}
+// (run directly: the demo server, rebuilding on every page load so it tracks the working tree; a failed build is
+//  shown as a page, never a hang)
+if (import.meta.main) {
+  const out = join(here, "dist"), port = Number(process.argv[2] ?? process.env.PORT ?? 8790);
+  await buildSite(out);
+  Bun.serve({
+    port,
+    async fetch(req) {
+      const path = new URL(req.url).pathname, file = siteFile(out, path);
+      if (file.endsWith("index.html")) {
+        try { await buildSite(out); } catch (e) { return new Response(`<pre>The pilot didn't build:\n${String((e as Error).stack ?? e).replace(/</g, "&lt;")}</pre>`, { status: 500, headers: { "content-type": "text/html" } }); }
+      }
+      const f = Bun.file(file);
+      return (await f.exists()) ? new Response(f) : new Response("not found", { status: 404 });
+    },
+  });
+  console.log(`agent-hosts pilot: http://localhost:${port}/`);
+}
