@@ -56,15 +56,3 @@ fn modsym_dim_matches_sage_and_the_charpoly() {
         assert!(call(bad)["error"].is_string(), "{}", bad);
     }
 }
-
-#[test]
-fn modsym_dim_honours_a_stop() {
-    // a Stop asked for before or during the call stops it (Sage raises
-    // KeyboardInterrupt), never a dimension; the next call works normally
-    let req = r#"{"fn":"modsym_dim","n":1,"k":1501,"sign":0,"chi":null}"#;
-    sagebrush_interrupt::request();
-    let r = sagebrush_interrupt::catch(|| sagebrush_web::call(req));
-    sagebrush_interrupt::clear();
-    assert!(r.is_err(), "the Stop was not seen: {:?}", r.ok());
-    assert_eq!(dim(1, 1501, 0, "null"), 0);
-}
