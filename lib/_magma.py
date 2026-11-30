@@ -8114,7 +8114,7 @@ _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "Normalise Normalize Numerator Orbit Orbits PrimeField Root RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD").split())
+    "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation").split())
 _CALLPOS = []
 
 
@@ -8838,15 +8838,19 @@ def _poly_valuation(f, g):
     """Valuation(f, g) of polynomials over the integers or the rationals:
     the largest k with g^k dividing f in f's ring, as Magma's (checked
     against Magma 2.18): by a constant over the integers that of f's
-    content, by 0 over the rationals 0, and of f over the integers by g over
-    the rationals 0 (Magma's, g not coerced); of 0 refused (Magma's is
-    Infinity), by a unit refused (Magma's never returns), by 0 over the
-    integers refused (Magma's is an internal error)."""
+    content, by 0 over the rationals 0; of 0 refused (Magma's is Infinity),
+    by a unit refused (Magma's never returns), by 0 over the integers
+    refused (Magma's is an internal error).  Of polynomials of two rings
+    (one over the integers, one over the rationals) refused in words:
+    Magma 2.18's results there aren't valuations (0 for any f over Z by a g
+    over Q; for f over Q by g over Z, 0 for (x+1)^2 by t+1, 3 for x^3+x by
+    t, or no answer at all), and a correct value would differ from it."""
     if f.is_zero():
         raise MagmaError("Valuation of 0 (Infinity in Magma) is not supported yet", "'Valuation'")
     over_zz = f.parent().base_ring() == _sp.ZZ
-    if over_zz and g.parent().base_ring() != _sp.ZZ:
-        return 0
+    if over_zz != (g.parent().base_ring() == _sp.ZZ):
+        raise MagmaError("Valuation of polynomials over the integers and over the rationals together is not supported yet",
+                         "'Valuation'")
     if g.is_zero():
         if over_zz:
             raise MagmaError("Valuation by 0 of a polynomial over the integers is not supported yet", "'Valuation'")
@@ -8866,6 +8870,10 @@ def _poly_valuation(f, g):
 def Valuation(n, p):
     if isinstance(n, _sp.Polynomial) and isinstance(p, _sp.Polynomial) and _zq_poly(n) and _zq_poly(p):
         return _poly_valuation(n, p)
+    if isinstance(n, _sp.Polynomial) and _zq_poly(n) and not isinstance(p, _sp.Polynomial):
+        # (a polynomial by a number: Magma's Bad argument types, Z!2 is
+        # the polynomial; never a Python error)
+        raise _bad_types("Valuation", (n, p))
     if isinstance(p, int) and not isinstance(p, bool):
         if p < 1:
             raise _arg_error("Valuation", "Argument 2 is not positive")
