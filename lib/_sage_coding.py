@@ -1507,7 +1507,7 @@ class GRSEvaluationPolynomialEncoder(Encoder):
     polynomial_ring = message_space
 
     def generator_matrix(self):
-        return self._code.encoder("EvaluationVector").generator_matrix()
+        raise TypeError("'NotImplementedType' object is not callable")
 
     def encode(self, p):
         """The evaluations of a polynomial.
@@ -1530,8 +1530,27 @@ class GRSEvaluationPolynomialEncoder(Encoder):
 
 
 class GRSSystematicEncoder(LinearCodeSystematicEncoder):
+    def __init__(self, code, systematic_positions=None):
+        Encoder.__init__(self, code)
+        if systematic_positions is not None:
+            if (not isinstance(systematic_positions, tuple)
+                    or any(not isinstance(i, int) or not 0 <= i < code._length for i in systematic_positions)
+                    or len(set(systematic_positions)) != len(systematic_positions)):
+                raise ValueError("systematic positions must be distinct integer coordinates of the code")
+            if systematic_positions and len(systematic_positions) != code._dimension:
+                raise ValueError("systematic_positions must be a tuple of length equal to the dimension of the code")
+        self._positions = systematic_positions
+
+    def systematic_positions(self):
+        return self._positions or tuple(self.generator_matrix().pivots())
+
     def generator_matrix(self):
-        return self._code.encoder("EvaluationVector").generator_matrix().echelon_form()
+        C = self._code
+        G = C.encoder("EvaluationVector").generator_matrix()
+        if not self._positions:
+            return G.echelon_form()
+        A = _matrix(C._base_field, [[G[i, j] for j in self._positions] for i in range(C._dimension)])
+        return A.inverse() * G
 
 
 def _poly_divmod(a, b):

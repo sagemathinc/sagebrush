@@ -50,6 +50,27 @@ def _sq_shape(n):
     _shape(n, n)
 
 
+def _mutable_vertex_order(vertices):
+    """Sparse vertex iteration: explicitly mapped labels, then native indices."""
+    aliases, native, occupied = [], [], set()
+    # The sparse reference backend starts with ten vertex slots and grows
+    # when full. An integer can use its own slot if that slot is free.
+    capacity, free = 10, 0
+    for v in vertices:
+        if len(occupied) == capacity:
+            capacity *= 2
+        if isinstance(v, int) and 0 <= v < capacity and v not in occupied:
+            occupied.add(v)
+            native.append(v)
+        else:
+            while free in occupied:
+                free += 1
+            occupied.add(free)
+            aliases.append(v)
+    aliases.extend(sorted(native))
+    return {v: i for i, v in enumerate(aliases)}
+
+
 class GenericGraph:
     """Common code of Graph and DiGraph.
 
@@ -60,6 +81,8 @@ class GenericGraph:
     """
 
     _directed = False
+    _immutable = False
+    _deleted_vertices = False
 
     def __init__(self, data=None, name=None, loops=None, multiedges=None, weighted=None, format=None, immutable=False, **kwds):
         if multiedges:
@@ -286,6 +309,7 @@ class GenericGraph:
             self.delete_edge(u, v)
         del self._adj[v]
         self._in.pop(v, None)
+        self._deleted_vertices = True
 
     # ---- data
     def name(self, new=None):
@@ -902,6 +926,7 @@ class GenericGraph:
         if inplace:
             self._require_mutable()
             self._adj, self._in = H._adj, H._in
+            self._deleted_vertices = False
             return None
         return H
 
@@ -1503,15 +1528,26 @@ class DiGraph(GenericGraph):
         """
         G = Graph(name=self._name, weighted=self._weighted)
         vertices = self.vertices(sort=False)
-        indexed = all(isinstance(v, int) and 0 <= v < len(vertices) for v in vertices)
         for v in vertices:
             G.add_vertex(v)
+        order = None
         for u, v, label in self.edges(sort=False):
-            if u != v and u in self._adj[v] and label != self._adj[v][u]:
-                if not indexed:
-                    raise NotImplementedError("conflicting reciprocal edge labels require vertices numbered from 0 to n-1")
-                # For these vertices the arc from the higher index is the last one.
-                if u < v:
+            if u in self._adj[v] and label is not self._adj[v][u]:
+                if order is None:
+                    from _sage_matrix import _allocation_allowance, _check_allocation, _SLOT_BYTES
+                    _check_allocation("Vertex ordering for an undirected conversion", len(vertices) * 4 * _SLOT_BYTES,
+                                      _allocation_allowance(), "vertex ordering")
+                    if self._immutable:
+                        try:
+                            vertices = sorted(vertices)
+                        except TypeError:
+                            pass
+                        order = {w: i for i, w in enumerate(vertices)}
+                    elif self._deleted_vertices:
+                        raise NotImplementedError("conflicting reciprocal edge labels after vertex deletion are not supported")
+                    else:
+                        order = _mutable_vertex_order(vertices)
+                if order[u] < order[v]:
                     continue
             G.add_edge(u, v, label)
         G.set_pos(self._pos)

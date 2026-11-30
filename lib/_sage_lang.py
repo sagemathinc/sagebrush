@@ -721,6 +721,11 @@ class RealNumber(float):
         x = float(self)
         return (x > 0) - (x < 0)
 
+    def as_integer_ratio(self):
+        if not _m.isfinite(float(self)):
+            raise ValueError("cannot convert infinity or NaN to a rational number")
+        return float(self).as_integer_ratio()
+
     def exact_rational(self):
         """The rational number this double is exactly.
 

@@ -51,6 +51,11 @@ def _source_of(name):
     return None
 
 
+_SCOPED = {
+    "sage.categories.sets_cat": {"EmptySetError": "_sage_combinat"},
+    "sage.misc.cachefunc": {"CachedFunction": "_sage_cached"},
+}
+
 _ALL = []
 
 
@@ -93,7 +98,7 @@ class _SageModule(types.ModuleType):
             # sage.rings.ideal is a module, not the function ideal
             return self._submodule(name)
         if not name.startswith("_"):
-            src = _source_of(name)
+            src = _SCOPED.get(self.__name__, {}).get(name) or _source_of(name)
             if src is not None:
                 return getattr(sys.modules.get(src) or __import__(src), name)
             # a submodule by attribute (sage.rings.ideal.Katsura without an

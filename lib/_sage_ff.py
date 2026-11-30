@@ -2846,6 +2846,12 @@ _OVER_MAX = 32
 _OVER_NAME = 64
 
 
+def _zmod_over(self, base=None, names=None, **kwds):
+    if not _is_finite_field(self):
+        raise NotImplementedError("relative extensions are only supported for finite fields")
+    return _ff_over(self, base, names, **kwds)
+
+
 def _ff_over(self, base=None, names=None, **kwds):
     """This finite field as an extension of its subfield base (default: the
     prime field), Sage's RingExtension.
@@ -2955,6 +2961,12 @@ class RingExtension_ff:
         return self._K.order()
 
     order = cardinality
+
+    def zero(self):
+        return self(0)
+
+    def one(self):
+        return self(1)
 
     def random_element(self):
         return RingExtensionElement_ff(self, self._K.random_element())
@@ -3274,6 +3286,13 @@ class FiniteFieldHomset:
         roots = S.conjugates(D, C, [S.WORK], _ff_bounded("embeddings", D, C))
         return [FiniteFieldHomomorphism(D, C, r) for r in roots]
 
+    def an_element(self):
+        from _sage_combinat import EmptySetError
+        maps = self.list()
+        if not maps:
+            raise EmptySetError("empty set")
+        return maps[0]
+
     def __iter__(self):
         return iter(self.list())
 
@@ -3495,6 +3514,7 @@ FiniteField_ext.subfields = _ff_subfields
 FiniteField_ext.extension = _ff_extension
 IntegerModRing_.extension = _ff_extension
 FiniteField_ext.over = _ff_over
+IntegerModRing_.over = _zmod_over
 
 
 # ------------------------------------------------------------------ polynomials over finite fields

@@ -1771,6 +1771,23 @@ class EllipticCurve_rational_field:
         """
         return _Printed(self._ld().get(int(p), ("I0", 0, 1))[0])
 
+    def local_data(self, p=None):
+        """The local invariants at p, or a list at the bad primes."""
+        import _sage_ec as _ec
+        from sage_all import Integer, is_prime
+        if p is None:
+            return [self.local_data(q) for q in self.bad_primes()]
+        if isinstance(p, str):
+            raise TypeError("%s is neither an element of QQ or an ideal of Integer Ring" % p)
+        try:
+            q = Integer(p.gen() if hasattr(p, "gen") else p)
+        except (TypeError, ValueError):
+            raise TypeError("The element %s is not prime" % p)
+        if q < 2 or not is_prime(q):
+            raise TypeError("The element %s is not prime" % p)
+        m = self if self._is_minimal() else self.minimal_model()
+        return _ec._LocalData(m, int(q), self._ld().get(int(q), ("I0", 0, 1)))
+
     def tamagawa_number(self, p):
         """The Tamagawa number c_p (Tate's algorithm).
 
@@ -1847,8 +1864,8 @@ class EllipticCurve_rational_field:
             self._lseries_data = _ec._LData(self.minimal_model().anlist(_ec.terms_needed(N)), N)
         return self._lseries_data
 
-    def root_number(self):
-        """The global root number w (the sign of the functional equation), +1 or -1.
+    def root_number(self, p=None):
+        """The global root number, or the local root number at p, +1 or -1.
 
         EXAMPLES::
 
@@ -1856,6 +1873,13 @@ class EllipticCurve_rational_field:
             [1, -1, 1]
         """
         import _sage_ec as _ec
+        if p is not None:
+            from sage_all import Integer, is_prime
+            p = Integer(p)
+            if p < 0:
+                raise ValueError("%s is not a prime number" % p)
+            if p:
+                return self.local_data(p)._root_number() if is_prime(p) else Integer(1)
         return _ec.root_number(self._ldata())
 
     def analytic_rank(self, proof=False, leading_coefficient=False):
@@ -2793,18 +2817,16 @@ class EllipticCurve_rational_field:
             ArithmeticError: y^2 + y = x^3 + 36*x defines a singular curve
             sage: E.base_extend(RR)
             Elliptic Curve defined by y^2 + 1.00000000000000*y = x^3 - 1.00000000000000*x over Real Field with 53 bits of precision
-            sage: E.base_extend(CC)  # sagebrush only
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet
+            sage: E.base_extend(CC).base_ring() is CC
+            True
         """
         from _sage_poly import QQ, ZZ
         if R is QQ or R is ZZ:
             return EllipticCurve_rational_field(list(self._a))
-        if _is_RR(R):
-            # (the curves over RR: a module of their own, loaded on first use)
+        from _sage_matrix import CC
+        if _is_RR(R) or R is CC:
             import _sage_ec_rr
-            return _sage_ec_rr.EllipticCurve_real_field(self._a)
+            return _sage_ec_rr.EllipticCurve_real_field(self._a, R)
         import _sage_ec_ff
         if not _sage_ec_ff._is_modp_ring(R):
             raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (R,))
@@ -3606,8 +3628,12 @@ def EllipticCurve(x, y=None):
     if y is not None and isinstance(y, (list, tuple)) and not isinstance(x, (list, tuple, str)):
         # EllipticCurve(R, [a1, ...]): over QQ/ZZ below, over GF(p)/Zmod(p) in _sage_ec_ff
         from _sage_poly import QQ, ZZ
+        from _sage_matrix import CC
         if x is QQ or x is ZZ:
             x, y = y, None
+        elif _is_RR(x) or x is CC:
+            import _sage_ec_rr
+            return _sage_ec_rr.EllipticCurve_real_field(y, x)
         else:
             import _sage_ec_ff
             return _sage_ec_ff.elliptic_curve(x, y)

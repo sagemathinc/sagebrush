@@ -9,12 +9,12 @@ from fractions import Fraction as _F
 from _sage_frac import FractionFieldElement, _over_zz, _inverse_mod
 
 
-def partial_fraction_decomposition(self):
+def partial_fraction_decomposition(self, decompose_powers):
     R = self._num.parent()
     zz = _over_zz(R)
     n, d = self._num, self._den
     if zz:
-        return _pfd_zz(n, d, R)
+        return _pfd_zz(n, d, R, decompose_powers)
     q, r = n.quo_rem(d)
     P = d.parent()
     parts = []
@@ -28,11 +28,13 @@ def partial_fraction_decomposition(self):
         # r/den = sum a_k / p_k with a_k = r * other^-1 mod p_k
         inv = _inverse_mod(other % pk, pk)
         a = (r * inv) % pk
-        parts += _by_powers(a, g, e, lambda c, den: FractionFieldElement(c, den))
+        parts += _by_powers(a, g, e, FractionFieldElement, decompose_powers)
     return q, parts
 
 
-def _by_powers(a, g, e, make):
+def _by_powers(a, g, e, make, decompose_powers):
+    if not decompose_powers:
+        return [make(a, g ** e)] if a else []
     # a = sum c_i g^i: the parts c_(e-1)/g, ..., c_0/g^e (zero ones left out)
     cs = []
     for i in range(e):
@@ -41,7 +43,7 @@ def _by_powers(a, g, e, make):
     return [make(cs[i], g ** (e - i)) for i in range(e - 1, -1, -1) if cs[i]]
 
 
-def _pfd_zz(n, d, R):
+def _pfd_zz(n, d, R, decompose_powers):
     # Sage's algorithm in ZZ[x]: its division (x.quo_rem(2*x + 1) is
     # (0, x), so x/(2*x + 1) is its own part), each factor's cofactor
     # inverted modulo the factor's power, which must be possible in ZZ[x]
@@ -72,7 +74,7 @@ def _pfd_zz(n, d, R):
         if any(_F(c).denominator != 1 for c in inv._c):
             raise ArithmeticError("element is non-invertible")
         a = (r * R(inv)) % pk
-        parts += _by_powers(a, g, e, lambda c, den: FractionFieldElement(c, den))
+        parts += _by_powers(a, g, e, FractionFieldElement, decompose_powers)
     return q, parts
 
 
