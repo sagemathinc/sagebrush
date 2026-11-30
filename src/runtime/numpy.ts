@@ -1976,6 +1976,8 @@ function fastScalarPower(a: NDArray, o: any): string | null {
 // float32 parts, rounded)
 function csign(re: number, im: number, fp32 = false): [number, number] {
   const abs = !fp32 ? CR.hypot(re, im) : isInfN(re) || isInfN(im) ? Infinity : Math.fround(Math.sqrt(re * re + im * im));
+  // (hypot's overflow of finite parts: NumPy's 'overflow')
+  if (isInfN(abs) && isFinN(re) && isFinN(im)) fpFlags |= FPE_OVERFLOW;
   if (abs === 0) return [0, 0];
   if (isInfN(abs)) {
     if (isInfN(re)) return isInfN(im) ? [NaN, NaN] : [re > 0 ? 1 : -1, 0];
@@ -2045,14 +2047,20 @@ function asType32(x: NDArray): NDArray {
 }
 // (a finite value past float32's range cast to it: NumPy's "overflow encountered in cast", under np.errstate's
 // 'over' mode)
+// (raised at once, before anything is computed or written, never deferred past an out= store: NumPy converts the
+// operands before its loop runs)
 function castOverflow(): void {
-  const scalar = fpScalar;
+  const scalar = fpScalar, defer = fpDefer, label = fpLabel;
   fpScalar = false;
+  fpDefer = 0;
+  fpLabel = null;
   try {
     fpFlags = FPE_OVERFLOW;
     fpReport("cast");
   } finally {
     fpScalar = scalar;
+    fpDefer = defer;
+    fpLabel = label;
   }
 }
 
@@ -5672,6 +5680,8 @@ newBuiltinModule("_numpy", (m) => {
   fn("_set_invalid_mode", (mode: any) => ((invalidMode = String(mode)), null));
   // (its 'divide' and 'over' modes, for the loops that keep floating-point flags: fpReport)
   fn("_set_fp_modes", (divide: any, over: any) => ((divideMode = String(divide)), (overMode = String(over)), null));
+  // (a value past float32's range cast to it: NumPy's "overflow encountered in cast", raised at once under 'raise')
+  fn("_cast_overflow", () => (castOverflow(), null));
   fn("_fp_label", (name: any) => {
     const old = fpLabel;
     fpLabel = name === null || name === undefined ? null : String(name);
@@ -5988,7 +5998,8 @@ newBuiltinModule("_numpy", (m) => {
     if (Number.isSafeInteger(v)) return v;
     const b = Obj.unbox(x);
     if (typeof b === "bigint" && (b > I64MAX || b < I64MIN)) raise(T.ValueError, "Maximum allowed dimension exceeded");
-    if (typeof b === "bigint" && BigInt(v) !== b) raise(T.NotImplementedError, `an array dimension of ${b}: dimensions past 2**53 are not supported yet`);
+    // (a negative one stays negative, refused as such where a dimension is made)
+    if (typeof b === "bigint" && b > 0n && BigInt(v) !== b) raise(T.NotImplementedError, `an array dimension of ${b}: dimensions past 2**53 are not supported yet`);
     return v;
   };
   const shapeArg = (s: any): number[] => {
@@ -6228,6 +6239,8 @@ newBuiltinModule("_numpy", (m) => {
           const f = spec.f;
           // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest, one
           // past float32's range NumPy's overflow in cast)
+          // (a Python int past a double's range: NumPy's OverflowError, as binary() gives it)
+          for (const w of [wa, wb]) if (w.kind === "i" && w.big !== undefined && !Number.isFinite(w.v)) raise(T.OverflowError, "int too large to convert to float");
           if (ct === D.float32) for (const w of [wa, wb]) if (isFinN(w.v) && !isFinN(Math.fround(w.v))) castOverflow();
           const v = ct === D.float32 ? castNum(rt, f(Math.fround(wa.v), Math.fround(wb.v))) : castNum(rt, f(wa.v, wb.v));
           return pyScalarOf(rt, [v], 0);

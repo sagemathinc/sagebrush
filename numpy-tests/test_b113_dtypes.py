@@ -302,3 +302,67 @@ for s in ["np.array('abc').nonzero()", "np.nonzero(np.array(5))", "np.array(5).n
           "np.any(np.array([1.0, nan]), where=np.array([False, True]))", "np.array([0, 1]).any(where=[True, False])",
           "np.array([0, 1]).all(where=[False, True])", "np.array(['', 'a']).any()", "np.array(['', 'a']).all()"]:
     show(s, lambda: eval(s))
+
+# 16. second review: ufunc.at with a Python int cast to the array's dtype (wrapping), sum's initial with a float out,
+# add.reduce exactly, unsized string casts, a conversion overflow raised before out is written, complex sign's
+# overflow, empty bitwise reductions with initial, large negative dimensions, a scalar loop with an int past a double
+
+
+def at(op, d, x, b):
+    a = A(d, x)
+    getattr(np, op).at(a, [0], b)
+    return a
+
+
+for args in [("multiply", "u1", [1], 256), ("multiply", "u1", [3], -1), ("add", "u1", [3], -1), ("add", "i4", [3], 1.5),
+             ("add", "i4", [3], -0.6), ("add", "u1", [3], -0.6), ("add", "f4", [3], 1e40), ("multiply", "f4", [3], 0.1),
+             ("multiply", "i4", [M], M), ("add", "u1", [3], 2 ** 70), ("add", "u1", [3], 2 ** 63), ("add", "i1", [3], np.int64(300))]:
+    show("at %r" % (args,), lambda: at(*args))
+show("sum initial float out f8", lambda: np.sum(A("i8", [1, 2]), out=np.empty((), "f8"), initial=1.5))
+show("sum initial float out i4", lambda: np.sum(A("i8", [1, 2]), out=np.empty((), "i4"), initial=1.5))
+show("add.reduce exact initial", lambda: np.add.reduce(A("i8", [2 ** 53, 1, -2 ** 53]), initial=0))
+show("add.reduce u8 dtype", lambda: np.add.reduce(A("i8", [-1, 1]), dtype="u8"))
+show("add.reduce u1", lambda: np.add.reduce(A("u1", [200, 100])))
+show("add.reduce empty initial", lambda: np.add.reduce(A("u1", []), initial=3))
+show("add.reduce where", lambda: np.add.reduce(A("i8", [2 ** 53, 1, -2 ** 53]), where=[True, True, True]))
+show("add.reduce axis initial", lambda: np.add.reduce(A("i8", [[2 ** 53, 1], [-2 ** 53, 3]]), axis=0, initial=2))
+show("add.reduce float initial", lambda: np.add.reduce(A("f8", [1.5, 2]), initial=1))
+show("multiply.reduce empty initial", lambda: np.multiply.reduce(A("u1", []), initial=3))
+for fn, d, init in [("bitwise_and", "u1", 3), ("bitwise_or", "?", True), ("bitwise_xor", "i2", -1)]:
+    show("%s.reduce empty initial %s" % (fn, d), lambda: getattr(np, fn).reduce(A(d, []), initial=init))
+for s in ["A('U4', ['abcd']).astype('U', casting='no')", "A('i8', [5]).astype('U', casting='no')",
+          "A('i8', [5]).astype('U', casting='equiv')", "A('U2', ['ab']).astype('U', casting='same_value')"]:
+    show(s, lambda: eval(s))
+
+
+def over_raise(dt):
+    out = A("c8", [7 + 8j])
+    try:
+        with np.errstate(over="raise"):
+            if dt:
+                np.add(A("c8", [1 + 2j]), 1e40, dtype="c8", out=out)
+            else:
+                np.add(A("c8", [1 + 2j]), 1e40, out=out)
+    except FloatingPointError as e:
+        return ("FloatingPointError", str(e), out)
+    return out
+
+
+show("c8 cast overflow raise dtype", lambda: over_raise(True))
+show("c8 cast overflow raise", lambda: over_raise(False))
+show("sign c8 overflow", lambda: np.sign(A("c8", [complex(3e38, 3e38), complex(3e38, 1)])))
+
+
+def sign_raise():
+    try:
+        with np.errstate(over="raise"):
+            return np.sign(A("c8", [complex(3e38, 3e38)]))
+    except FloatingPointError as e:
+        return "FloatingPointError " + str(e)
+
+
+show("sign c8 overflow raise", sign_raise)
+for s in ["np.zeros((-2 ** 53 - 1, 0))", "np.zeros((-2 ** 64, 0))", "np.zeros((-2 ** 63, 0))", "np.zeros((2 ** 64, 0))",
+          "np.divide(np.float32(1), 2 ** 1100)", "np.add(np.float64(1), 2 ** 1100)", "np.float32(1) + 2 ** 1100",
+          "np.less(np.float32(1), 2 ** 1100)", "np.add(np.complex64(1), 2 ** 1100)"]:
+    show(s, lambda: eval(s))
