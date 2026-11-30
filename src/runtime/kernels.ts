@@ -216,10 +216,15 @@ export function wasmGenEig(A: Float64Array, n: number): { d: Float64Array; e: Fl
   return { d: view(d, n).slice(), e: view(e, n).slice(), W: view(w, n * n).slice() };
 }
 
+// Whether wasmSVD() takes an m x n matrix, kernels or not (the TypeScript code gives the same bits)
+export function svdKernelSize(m: number, n: number): boolean {
+  return m >= n && n >= 2 && m * n * n >= WORK_MIN;
+}
+
 // SVD of the m x n (m >= n) matrix A: U's n columns, S (n), V's n columns,
 // as gkrSVD() in numpy_linalg.ts; "noconv" if it did not converge.
 export function wasmSVD(A: Float64Array, m: number, n: number): [Float64Array[], Float64Array, Float64Array[]] | "noconv" | null {
-  if (m < n || m * n * n < WORK_MIN || n < 2 || !kernels()) return null;
+  if (!svdKernelSize(m, n) || !kernels()) return null;
   const [a0, a, u, v, s, e, work] = layout(m * n, m * n, m * n, n * n, n + 1, n, m);
   view(a0, m * n).set(A);
   K!.transpose(a0, m, n, a);

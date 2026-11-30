@@ -10,7 +10,7 @@ import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { NDArray, empty, toDtype, ascontig, copy as npcopy, admitWork } from "./numpy";
 import { glibcLog, glibcExp } from "./libm";
-import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQR, wasmQRQtb, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
+import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQR, wasmQRQtb, wasmSymEig, wasmGenEig, wasmSVD, svdKernelSize } from "./kernels";
 import * as FD from "./fdlibm";
 import { useNd, ndCholesky, ndLu, ndMemoryMax, ndPath, ndRequestWarm, ndScratch, ndWarmState } from "./nd";
 import { pollInterrupt } from "./ops";
@@ -1212,6 +1212,271 @@ function dlasv2(f: number, g: number, h: number): number[] {
   const tsign = pmax === 1 ? sign(1, csr) * sign(1, csl) * sign(1, f) : pmax === 2 ? sign(1, snr) * sign(1, csl) * sign(1, g) : sign(1, snr) * sign(1, snl) * sign(1, h);
   return [sign(ssmin, tsign * sign(1, f) * sign(1, h)), sign(ssmax, tsign), snr, csr, snl, csl];
 }
+// Fortran's SIGN(a, b): |a| with b's sign, -0 counting as negative (gfortran's)
+const fsign = (a: number, b: number) => (b < 0 || Object.is(b, -0) ? -Math.abs(a) : Math.abs(a));
+
+// LAPACK's dlartg (3.10's): [c, s, r] with [[c, s], [-s, c]] [f, g] = [r, 0]
+function dlartg(f: number, g: number): [number, number, number] {
+  const safmin = 2 ** -1022, safmax = 2 ** 1022, rtmin = 2 ** -511, rtmax = Math.sqrt(2 ** 1021);
+  const f1 = Math.abs(f), g1 = Math.abs(g);
+  if (g === 0) return [1, 0, f];
+  if (f === 0) return [0, fsign(1, g), g1];
+  if (f1 > rtmin && f1 < rtmax && g1 > rtmin && g1 < rtmax) {
+    const d = Math.sqrt(f * f + g * g), r = fsign(d, f);
+    return [f1 / d, g / r, r];
+  }
+  const u = Math.min(safmax, Math.max(safmin, f1, g1)), fs = f / u, gs = g / u;
+  const d = Math.sqrt(fs * fs + gs * gs), r = fsign(d, f);
+  return [Math.abs(fs) / d, gs / r, r * u];
+}
+
+// LAPACK's dlas2: the smaller singular value of [[f, g], [0, h]] (dbdsqr's shift)
+function dlas2min(f: number, g: number, h: number): number {
+  const fa = Math.abs(f), ga = Math.abs(g), ha = Math.abs(h);
+  const fhmn = Math.min(fa, ha), fhmx = Math.max(fa, ha);
+  if (fhmn === 0) return 0;
+  if (ga < fhmx) {
+    const as = 1 + fhmn / fhmx, at = (fhmx - fhmn) / fhmx, au = (ga / fhmx) ** 2;
+    return fhmn * (2 / (Math.sqrt(as * as + au) + Math.sqrt(at * at + au)));
+  }
+  const au = fhmx / ga;
+  if (au === 0) return (fhmn * fhmx) / ga;
+  const as = 1 + fhmn / fhmx, at = (fhmx - fhmn) / fhmx;
+  const c = 1 / (Math.sqrt(1 + (as * au) ** 2) + Math.sqrt(1 + (at * au) ** 2));
+  const smin = fhmn * c * au;
+  return smin + smin;
+}
+
+// LAPACK's dbdsqr on the n x n upper bidiagonal B (diagonal d, superdiagonal e[0 .. n-2], both overwritten): B =
+// Q S P^T, d the singular values (descending, nonnegative), U's first n columns (U, nru rows: U[i][j]) times Q and
+// V's (ncv rows) times P, so that U B V^T is kept. Its convergence tests are relative (the estimate of the smallest
+// singular value of the remaining block, mu), and its sweeps without a shift (Demmel and Kahan's) where a shift
+// would be lost against it: every singular value to high relative accuracy, as NumPy's dgesdd gives them through
+// it (n <= 25). The QR iteration this file had (JAMA's) set to 0 any entry below 2^-966 + eps times its
+// neighbours: a matrix with entries of 1e-300 beside 1 lost its small singular values, or their vectors (B112
+// review). LinAlgError past dbdsqr's iteration limit (6 n^2 inner steps), as dgesdd's info > 0.
+function dbdsqr(n: number, d: Float64Array, e: Float64Array, U: Float64Array[], nru: number, V: Float64Array[], ncv: number): void {
+  // (1-based, as LAPACK's: D[1 .. n], E[1 .. n-1])
+  const D = new Float64Array(n + 1), E = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) D[i + 1] = d[i];
+  for (let i = 0; i + 1 < n; i++) E[i + 1] = e[i];
+  // (columns j, j+1 (1-based j) of U or V rotated: x' = c x + s y, y' = c y - s x, as drot and dlasr do)
+  const rot = (Q: Float64Array[], rows: number, j: number, c: number, s: number) => {
+    for (let i = 0; i < rows; i++) {
+      const row = Q[i], x = row[j - 1], y = row[j];
+      row[j - 1] = c * x + s * y;
+      row[j] = c * y - s * x;
+    }
+  };
+  const eps = 2 ** -53, unfl = 2 ** -1022, maxitr = 6;
+  const tol = Math.max(10, Math.min(100, eps ** -0.125)) * eps;
+  const abs = Math.abs;
+  if (n > 1) {
+    let smax = 0, smin = 0;
+    let sminoa = abs(D[1]);
+    if (sminoa !== 0) {
+      let mu = sminoa;
+      for (let i = 2; i <= n; i++) {
+        mu = abs(D[i]) * (mu / (mu + abs(E[i - 1])));
+        sminoa = Math.min(sminoa, mu);
+        if (sminoa === 0) break;
+      }
+    }
+    sminoa = sminoa / Math.sqrt(n);
+    const thresh = Math.max(tol * sminoa, maxitr * (n * (n * unfl)));
+    const maxitdivn = maxitr * n;
+    let iterdivn = 0, iter = -1, oldll = -1, oldm = -1, M = n, idir = 0;
+    for (;;) {
+      if (M <= 1) break;
+      if (iter >= n) {
+        iter -= n;
+        iterdivn++;
+        if (iterdivn >= maxitdivn) linalgError("SVD did not converge");
+      }
+      // (a negligible superdiagonal entry splits the matrix: the block [ll, M] is worked on)
+      smax = abs(D[M]);
+      let ll = 0;
+      for (let lll = 1; lll <= M - 1; lll++) {
+        const l = M - lll, abss = abs(D[l]), abse = abs(E[l]);
+        if (abse <= thresh || abse === 0) {
+          ll = l;
+          break;
+        }
+        smax = Math.max(smax, abss, abse);
+      }
+      if (ll > 0) {
+        E[ll] = 0;
+        if (ll === M - 1) {
+          M--;
+          continue;
+        }
+      }
+      ll++;
+      if (ll === M - 1) {
+        // (a 2 x 2 block: dlasv2)
+        const [sigmn, sigmx, sinr, cosr, sinl, cosl] = dlasv2(D[M - 1], E[M - 1], D[M]);
+        D[M - 1] = sigmx;
+        E[M - 1] = 0;
+        D[M] = sigmn;
+        rot(V, ncv, M - 1, cosr, sinr);
+        rot(U, nru, M - 1, cosl, sinl);
+        M -= 2;
+        continue;
+      }
+      // (chase the bulge from the larger end)
+      if (ll > oldm || M < oldll) idir = abs(D[ll]) >= abs(D[M]) ? 1 : 2;
+      let split = false;
+      if (idir === 1) {
+        if (abs(E[M - 1]) <= tol * abs(D[M])) {
+          E[M - 1] = 0;
+          continue;
+        }
+        let mu = abs(D[ll]);
+        smin = mu;
+        for (let l = ll; l <= M - 1 && !split; l++) {
+          if (abs(E[l]) <= tol * mu) {
+            E[l] = 0;
+            split = true;
+          } else {
+            mu = abs(D[l + 1]) * (mu / (mu + abs(E[l])));
+            smin = Math.min(smin, mu);
+          }
+        }
+      } else {
+        if (abs(E[ll]) <= tol * abs(D[ll])) {
+          E[ll] = 0;
+          continue;
+        }
+        let mu = abs(D[M]);
+        smin = mu;
+        for (let l = M - 1; l >= ll && !split; l--) {
+          if (abs(E[l]) <= tol * mu) {
+            E[l] = 0;
+            split = true;
+          } else {
+            mu = abs(D[l]) * (mu / (mu + abs(E[l])));
+            smin = Math.min(smin, mu);
+          }
+        }
+      }
+      if (split) continue;
+      oldll = ll;
+      oldm = M;
+      // (the shift: 0 where it would be lost against the smallest singular value's estimate)
+      let shift = 0;
+      if (!(n * tol * (smin / smax) <= Math.max(eps, 0.01 * tol))) {
+        const sll = idir === 1 ? abs(D[ll]) : abs(D[M]);
+        shift = idir === 1 ? dlas2min(D[M - 1], E[M - 1], D[M]) : dlas2min(D[ll], E[ll], D[ll + 1]);
+        if (sll > 0 && (shift / sll) ** 2 < eps) shift = 0;
+      }
+      iter += M - ll;
+      if (shift === 0 && idir === 1) {
+        let cs = 1, sn = 0, oldcs = 1, oldsn = 0, r = 0;
+        for (let i = ll; i <= M - 1; i++) {
+          [cs, sn, r] = dlartg(D[i] * cs, E[i]);
+          if (i > ll) E[i - 1] = oldsn * r;
+          [oldcs, oldsn, D[i]] = dlartg(oldcs * r, D[i + 1] * sn);
+          rot(V, ncv, i, cs, sn);
+          rot(U, nru, i, oldcs, oldsn);
+        }
+        const h = D[M] * cs;
+        D[M] = h * oldcs;
+        E[M - 1] = h * oldsn;
+        if (abs(E[M - 1]) <= thresh) E[M - 1] = 0;
+      } else if (shift === 0) {
+        let cs = 1, sn = 0, oldcs = 1, oldsn = 0, r = 0;
+        for (let i = M; i >= ll + 1; i--) {
+          [cs, sn, r] = dlartg(D[i] * cs, E[i - 1]);
+          if (i < M) E[i] = oldsn * r;
+          [oldcs, oldsn, D[i]] = dlartg(oldcs * r, D[i - 1] * sn);
+          rot(U, nru, i - 1, cs, -sn);
+          rot(V, ncv, i - 1, oldcs, -oldsn);
+        }
+        const h = D[ll] * cs;
+        D[ll] = h * oldcs;
+        E[ll] = h * oldsn;
+        if (abs(E[ll]) <= thresh) E[ll] = 0;
+      } else if (idir === 1) {
+        let f = (abs(D[ll]) - shift) * (fsign(1, D[ll]) + shift / D[ll]), g = E[ll];
+        for (let i = ll; i <= M - 1; i++) {
+          const [cosr, sinr, r] = dlartg(f, g);
+          if (i > ll) E[i - 1] = r;
+          f = cosr * D[i] + sinr * E[i];
+          E[i] = cosr * E[i] - sinr * D[i];
+          g = sinr * D[i + 1];
+          D[i + 1] = cosr * D[i + 1];
+          const [cosl, sinl, r2] = dlartg(f, g);
+          D[i] = r2;
+          f = cosl * E[i] + sinl * D[i + 1];
+          D[i + 1] = cosl * D[i + 1] - sinl * E[i];
+          if (i < M - 1) {
+            g = sinl * E[i + 1];
+            E[i + 1] = cosl * E[i + 1];
+          }
+          rot(V, ncv, i, cosr, sinr);
+          rot(U, nru, i, cosl, sinl);
+        }
+        E[M - 1] = f;
+        if (abs(E[M - 1]) <= thresh) E[M - 1] = 0;
+      } else {
+        let f = (abs(D[M]) - shift) * (fsign(1, D[M]) + shift / D[M]), g = E[M - 1];
+        for (let i = M; i >= ll + 1; i--) {
+          const [cosr, sinr, r] = dlartg(f, g);
+          if (i < M) E[i] = r;
+          f = cosr * D[i] + sinr * E[i - 1];
+          E[i - 1] = cosr * E[i - 1] - sinr * D[i];
+          g = sinr * D[i - 1];
+          D[i - 1] = cosr * D[i - 1];
+          const [cosl, sinl, r2] = dlartg(f, g);
+          D[i] = r2;
+          f = cosl * E[i - 1] + sinl * D[i - 1];
+          D[i - 1] = cosl * D[i - 1] - sinl * E[i - 1];
+          if (i > ll + 1) {
+            g = sinl * E[i - 2];
+            E[i - 2] = cosl * E[i - 2];
+          }
+          rot(U, nru, i - 1, cosr, -sinr);
+          rot(V, ncv, i - 1, cosl, -sinl);
+        }
+        E[ll] = f;
+        if (abs(E[ll]) <= thresh) E[ll] = 0;
+      }
+    }
+  }
+  // (nonnegative, V's column negated with its value; then dbdsqr's selection sort into descending order)
+  for (let i = 1; i <= n; i++) {
+    if (D[i] === 0) D[i] = 0;
+    if (D[i] < 0) {
+      D[i] = -D[i];
+      for (let r = 0; r < ncv; r++) V[r][i - 1] = -V[r][i - 1];
+    }
+  }
+  const swapCols = (Q: Float64Array[], rows: number, a: number, b: number) => {
+    for (let r = 0; r < rows; r++) {
+      const row = Q[r], t = row[a];
+      row[a] = row[b];
+      row[b] = t;
+    }
+  };
+  for (let i = 1; i <= n - 1; i++) {
+    let isub = 1, smin = D[1];
+    for (let j = 2; j <= n + 1 - i; j++) {
+      if (D[j] <= smin) {
+        isub = j;
+        smin = D[j];
+      }
+    }
+    if (isub !== n + 1 - i) {
+      D[isub] = D[n + 1 - i];
+      D[n + 1 - i] = smin;
+      swapCols(V, ncv, isub - 1, n - i);
+      swapCols(U, nru, isub - 1, n - i);
+    }
+  }
+  for (let i = 0; i < n; i++) d[i] = D[i + 1];
+  for (let i = 0; i + 1 < n; i++) e[i] = E[i + 1];
+}
+
 function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float64Array, Float64Array[]] {
   // (the WebAssembly kernel has the same operations as this code had before its subnormal-norm reflections, below:
   // a matrix with an entry below 2^-960 is done here. A subnormal norm then needs the reflections to cancel below
@@ -1293,8 +1558,6 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
   if (m < p) s[p - 1] = 0;
   if (nrt + 1 < p) e[nrt] = A[nrt][p - 1];
   e[p - 1] = 0;
-  // (the bidiagonal's diagonal, for the product rule after the iteration)
-  const d0 = s.slice(0, p);
   for (let j = nct; j < nu; j++) {
     for (let i = 0; i < m; i++) U[i][j] = 0;
     U[j][j] = 1;
@@ -1326,6 +1589,30 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
     }
     for (let i = 0; i < n; i++) V[i][k] = 0;
     V[k][k] = 1;
+  }
+  // (where the WebAssembly kernel does not run (it would at this size had no entry been below 2^-960), a graded
+  // bidiagonal has LAPACK's dbdsqr: each singular value to high relative accuracy, and its vectors with it. The
+  // iteration below sets an entry below 2^-966 + eps times its neighbours to 0, and its shifted sweeps keep a
+  // small singular value only to about eps times the ratio of the largest entry to it: ([[t, 1, 0], [0, 1, 1],
+  // [0, 0, 1]], t = -1e-300: column 0 of U S Vh was [-1/3, 1/3, -1/3] t; t = 3e-16, [0.992, 9e-5, 0.008] t; two
+  // such blocks gave 0, 0; [[1, 0, 0], [0, t, t], [0, 0, t]] t, t for 1.618 t, 0.618 t: B112 review). Graded: a
+  // nonzero entry below 2^-12 times the largest, so that what the iteration keeps is to 2^-40. So too a matrix
+  // whose iteration ends with a 0 singular value while no diagonal entry is 0 (det B is not 0), from the start
+  // again. Other matrices keep the iteration's bits (Octave's pinv([1 2; 2 4]), with a 0 on the diagonal, to the
+  // last bit); where the kernel runs, its own (both modes give the same); a NaN or an Inf, the iteration's)
+  let finite = m >= n && p === n && (sub || !svdKernelSize(m, n)), graded = false, big = 0;
+  for (let i = 0; i < p && finite; i++) {
+    finite = s[i] - s[i] === 0 && e[i] - e[i] === 0;
+    big = Math.max(big, Math.abs(s[i]), Math.abs(e[i]));
+  }
+  for (let i = 0; i < p && finite && !graded; i++) {
+    const a = Math.abs(s[i]), b = Math.abs(e[i]);
+    graded = (a !== 0 && a < 2 ** -12 * big) || (b !== 0 && b < 2 ** -12 * big);
+  }
+  const start = finite && !graded && s.subarray(0, n).every((x) => x !== 0) ? [s.slice(), e.slice(), U.map((r) => r.slice()), V.map((r) => r.slice())] as const : null;
+  if (graded) {
+    dbdsqr(n, s, e, U, m, V, n);
+    p = 0;
   }
   const pp = p - 1, eps = 2 ** -52, tiny = 2 ** -966;
   let iter = 0;
@@ -1482,34 +1769,12 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
       p--;
     }
   }
-  // (one singular value set to 0 by deflation (below eps times its neighbours) while the bidiagonal's diagonal has no
-  // 0: the product of the singular values is |det B| = |prod d|, so it is |prod d| / (the others' product), to its
-  // relative accuracy: [[1e-300, 1, 0], [0, 1, 1], [0, 0, 1]] gave 0 for 5.77e-301 (B112 review). Where the kernel
-  // could run (m n^2 >= 2000), only below 2^-966, as the 2 x 2 step above)
-  if (m >= n && d0.length === n) {
-    let zero = -1, zeros = 0, ok = true;
-    for (let j = 0; j < n; j++) {
-      if (s[j] === 0) { zero = j; zeros++; }
-      if (!(d0[j] !== 0 && d0[j] - d0[j] === 0 && s[j] - s[j] === 0)) ok = false;
-    }
-    if (ok && zeros === 1) {
-      // (products as mantissa and exponent, so that neither underflows nor overflows)
-      let mant = 1, ex = 0;
-      const mul = (x: number, sgn: number) => {
-        const k = ilogb(x);
-        mant = sgn > 0 ? mant * ldexp(x, -k) : mant / ldexp(x, -k);
-        ex += sgn * k;
-        const km = ilogb(mant);
-        mant = ldexp(mant, -km);
-        ex += km;
-      };
-      for (let j = 0; j < n; j++) {
-        mul(Math.abs(d0[j]), 1);
-        if (j !== zero) mul(Math.abs(s[j]), -1);
-      }
-      const v = ldexp(mant, ex);
-      if (m * n * n < 2000 || v <= tiny) s[zero] = v;
-    }
+  if (start && s.subarray(0, n).some((x) => x === 0)) {
+    s.set(start[0]);
+    e.set(start[1]);
+    start[2].forEach((r, i) => U[i].set(r));
+    start[3].forEach((r, i) => V[i].set(r));
+    dbdsqr(n, s, e, U, m, V, n);
   }
   // as columns
   const Ucols = Array.from({ length: nu }, (_, j) => Float64Array.from({ length: m }, (_, i) => U[i][j]));
@@ -1602,6 +1867,53 @@ newBuiltinModule("_nplinalg", (m) => {
     const d = c.data, n = a.size;
     for (let i = 0; i < n; i++) if (d[i] - d[i] !== 0) return false;
     return true;
+  });
+  // svd of an m x n matrix with an Inf and no NaN, as NumPy 2.5.1's: (U, S, V^T), or S alone. dgesdd scales it by 0
+  // (NaN at each Inf, 0 elsewhere), so its results are the Infs' pattern's: S all NaN, and its factors, followed
+  // through LAPACK's steps, where they are known: Infs on the diagonal only (min(m, n) <= 25, so dbdsqr's sort, and
+  // dgebrd's lower bidiagonal for m < n < 11 m / 6 not involved) give permutations by that sort, which compares NaN
+  // false (for min(m, n) >= 3 an Inf first is LinAlgError: dbdsqr doesn't converge, or NumPy doesn't return); a
+  // 2 x 2 whose Infs are in its first column, below the diagonal too (a NaN reflection that the zero column 2 is
+  // spared by dlarf), Vh the swap and U NaN; a row or a column, U = +-1 or Vh = 1 (dbdsdc's n = 1, the sign the
+  // reflection's NaN's), the other NaN; any other 2 x 2 NaN factors. Elsewhere NumPy's factors are NaN in places,
+  // or it raises: LinAlgError, as before (B112)
+  fn("svd_inf", (a: NDArray, full: any, uv: any) => {
+    const [A, r, c] = mat(a);
+    const k = Math.min(r, c), S = new Float64Array(k).fill(NaN);
+    if (!uv) return out(S, [k]);
+    const inf = (i: number, j: number) => !(A[i * c + j] - A[i * c + j] === 0);
+    let off = false;
+    for (let i = 0; i < r && !off; i++) for (let j = 0; j < c && !off; j++) off = i !== j && inf(i, j);
+    const U = new Float64Array(r * r), V = new Float64Array(c * c);
+    if (!off) {
+      if (k > 25 || (r < c && c < Math.floor((r * 11) / 6)) || (k >= 3 && inf(0, 0))) linalgError("SVD did not converge");
+      const z = Array.from({ length: k }, (_, i) => !inf(i, i)), p = Array.from({ length: k }, (_, i) => i);
+      for (let i = 0; i < k - 1; i++) {
+        let j = 0;
+        if (z[0]) for (let t = 1; t < k - i; t++) if (z[t]) j = t;
+        const e = k - 1 - i;
+        [z[j], z[e]] = [z[e], z[j]];
+        [p[j], p[e]] = [p[e], p[j]];
+      }
+      for (let i = k; i < r; i++) U[i * r + i] = 1;
+      for (let i = k; i < c; i++) V[i * c + i] = 1;
+      p.forEach((src, t) => (U[src * r + t] = V[t * c + src] = 1));
+      if (k === 1) U[0] = -1;
+    } else if (r === 2 && c === 2) {
+      U.fill(NaN);
+      if (inf(1, 0) && !inf(0, 1) && !inf(1, 1)) V.set([0, 1, 1, 0]);
+      else V.fill(NaN);
+    } else if (r === 1) {
+      U[0] = inf(0, 0) ? 1 : -1;
+      V.fill(NaN);
+    } else if (c === 1) {
+      U.fill(NaN);
+      V[0] = 1;
+    } else linalgError("SVD did not converge");
+    if (full) return tuple([out(U, [r, r]), out(S, [k]), out(V, [c, c])]);
+    const Uk = new Float64Array(r * k);
+    for (let i = 0; i < r; i++) for (let j = 0; j < k; j++) Uk[i * k + j] = U[i * r + j];
+    return tuple([out(Uk, [r, k]), out(S, [k]), out(V.subarray(0, k * c), [k, c])]);
   });
   fn("wasm_fma", () => wasmFusedFMA());
   fn("det", (a: NDArray) => {

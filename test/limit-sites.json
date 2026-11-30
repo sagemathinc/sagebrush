@@ -14851,6 +14851,136 @@
   "owner": "pyjs runtime",
   "reason": "engine/nd's shared memory's declared maximum (4 GiB, 1 GiB or 256 MiB, as much as can be reserved), recorded and reported in np.linalg._kernels(); no limit of ours"
  },
+ "src/runtime/numpy_linalg.ts :: dlartg :: const safmin = 2 ** -1022, safmax = 2 ** 1022, rtmin = 2 ** -511, rtmax = Math.sqrt(2 ** 1021); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: dlartg :: const u = Math.min(safmax, Math.max(safmin, f1, g1)), fs = f / u, gs = g / u; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: dlartg :: if (f1 > rtmin && f1 < rtmax && g1 > rtmin && g1 < rtmax) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lost :: const [ssmin, ssmax, snr, csr, snl, csl] = dlasv2(s[j], e[j], s[j + 1]); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lost :: s[j] = ssmax; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: rot :: const eps = 2 ** -53, unfl = 2 ** -1022, maxitr = 6; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: rot :: const maxitdivn = maxitr * n; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: rot :: const thresh = Math.max(tol * sminoa, maxitr * (n * (n * unfl))); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: rot :: if (!(n * tol * (smin / smax) <= Math.max(eps, 0.01 * tol))) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: rot :: if (iterdivn >= maxitdivn) linalgError(\"SVD did not converge\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "LAPACK dbdsqr's iteration bound (MAXITR = 6: 6 n^2 inner steps, as NumPy's dgesdd): an algorithm's convergence bound, its LinAlgError NumPy's for a matrix that doesn't converge; limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: rot :: let smax = 0, smin = 0; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: rot :: smax = Math.max(smax, abss, abse); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: rot :: smax = abs(D[M]); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: sign :: const tsign = pmax === 1 ? sign(1, csr) * sign(1, csl) * sign(1, f) : pmax === 2 ? sign(1, snr) * sign(1, csl) * sign(1, g) : sign(1, snr) * sign(1, snl) * sign(1, h); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: sign :: let pmax = 1; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: sign :: let ssmin: number, ssmax: number, clt: number, crt: number, slt: number, srt: number; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: sign :: pmax = 2; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: sign :: pmax = 3; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: sign :: return [sign(ssmin, tsign * sign(1, f) * sign(1, h)), sign(ssmax, tsign), snr, csr, snl, csl]; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: sign :: ssmax = fa * a; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: sign :: ssmax = fa; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: sign :: ssmax = ga; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: sign :: ssmin = ssmax = clt = crt = slt = srt = 0; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: svdHolds :: const tol = 2 ** -30 * smax * x1; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: svdHolds :: for (let j = 0; j < n; j++) smax = Math.max(smax, Math.abs(S[j])); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: svdHolds :: let smax = 0; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the SVD's own names (the largest singular value or entry: smax, ssmax; dlasv2's pmax, which entry is largest; dlartg's safmax and rtmax, LAPACK's range constants; dbdsqr's maxitr, its iteration constant): matched text that refuses nothing"
+ },
  "src/runtime/object.ts :: engineLimit :: function engineLimit(message: string): string | undefined { #0": {
   "class": "none",
   "owner": "pyjs runtime",

@@ -126,6 +126,18 @@ for A in ([[1e-300, 1, 0], [0, 1, 1], [0, 0, 1]], [[1e-17, 1, 0], [0, 1, 1], [0,
     s = L.svd(A, compute_uv=False)
     print("svd coupled", [f(x) for x in s[:-1]], f(round(s[-1] * np.prod(s[:-1]) / abs(np.linalg.det(A)), 10)), f(L.svdvals(A)[-1] / s[-1]))
     chk("svd coupled", A)
+# graded matrices (dbdsqr's relative tests and zero-shift sweeps): every singular value to its relative accuracy, and
+# its vectors: the part of U S Vh of t's scale (column 0, column 2, row 2) over t is A's (to rounding, not to the
+# largest entry's scale)
+for t in (-1e-300, 1e-300, 1e-200, 1e-50, 1e-17, 3e-16, 1e-10):
+    for A, part in ((np.array([[t, 1, 0], [0, 1, 1], [0, 0, 1]]), lambda X: X[:, 0]), (np.array([[1, 0, 0], [0, t, t], [0, 0, t]]), lambda X: X[:, 2]),
+                    (np.array([[1, 1, 0], [0, 1, 1], [0, 0, t]]), lambda X: X[2])):
+        u, s, vh = L.svd(A)
+        print("svd graded", t, [f(round(x / t, 10)) for x in s if abs(x) < 1e-5], [f(round(x, 10)) for x in part((u * s) @ vh) / t],
+              [f(round(x / t, 10)) for x in L.svd(A, compute_uv=False) if abs(x) < 1e-5])
+    Z = np.zeros((6, 6))
+    Z[:3, :3] = Z[3:, 3:] = np.array([[t, 1, 0], [0, 1, 1], [0, 0, 1]])
+    print("svd graded blocks", t, [f(round(x / t, 10)) for x in L.svd(Z, compute_uv=False)[-2:]], f(round(L.cond(Z, -2) / t, 9)))
 # with a block beside it: Sagebrush keeps 1e-310 (dlasv2); NumPy's dbdsdc gives 1e-310 or 0 by platform
 s = L.svd(np.array([[1e-310, 0, 0], [1e-310, 1, 0], [0, 0, 2]]), compute_uv=False)
 print("svd block", s[:2].tolist(), s[2] == 0 or abs(s[2] / 1e-310 - 1) < 1e-6)
@@ -192,7 +204,8 @@ for A in ([[nan]], [[inf]], [[-inf]], [[1.0, nan], [0, 1]], [[inf, 0], [0, 1]], 
     if r is not None:
         print("rank", r)
 # U and Vh of an Inf: permutations (dbdsqr's sort of the scaled diagonal) when the Infs are on the diagonal, NaN for
-# an Inf off it (where NumPy's are wholly NaN); pinv follows (0 or NaN)
+# an Inf off it in a 2 x 2 (but the swap for Vh with the Infs in the first column), a row or a column; pinv follows
+# (0 or NaN)
 for A in ([[inf]], [[inf], [0]], [[inf, 0]], [[inf], [0], [0], [0], [0]], [[0, 0, 0], [0, inf, 0], [0, 0, inf]], [[1, 0, 0], [0, inf, 0], [0, 0, 1]],
           [[inf, 0, 0, 0], [0, inf, 0, 0]], [[inf, 1], [1, 1]], [[0, inf], [0, 1]], [[1, 1], [1, inf]], [[inf, inf], [1, 1]], [[1, 2], [3, inf], [5, 6]],
           [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, inf, 0], [0, 0, 0, 1]]):
@@ -201,6 +214,17 @@ for A in ([[inf]], [[inf], [0]], [[inf, 0]], [[inf], [0], [0], [0], [0]], [[0, 0
         u, s, vh = L.svd(A, full_matrices=fm)
         print("svd inf", A.tolist(), fm, s.tolist(), u.tolist(), vh.tolist())
     print("pinv inf", L.pinv(A).tolist())
+for A in ([[0, 0], [inf, 0]], [[inf, 0], [inf, 0]], [[1, 2], [inf, 3]], [[0, inf, 0]], [[inf, 0, inf]], [[0], [inf], [inf]]):
+    A = np.array(A, float)
+    for fm in (True, False):
+        u, s, vh = L.svd(A, full_matrices=fm)
+        print("svd inf off", A.tolist(), fm, s.tolist(), u.tolist(), vh.tolist())
+    print("pinv inf off", L.pinv(A).tolist())
+# where dbdsqr doesn't converge on the scaled matrix (an Inf first, from 3 x 3), LinAlgError, and pinv's
+for A in (np.diag([inf, 1, inf]), np.diag([inf, 0, 0, inf]), np.array([[inf, 1, 0], [0, 1, 0], [0, 0, inf]])):
+    run("svd inf", lambda: L.svd(A))
+    run("pinv inf", lambda: L.pinv(A))
+    print("svd inf values", L.svd(A, compute_uv=False).tolist())
 run("cond 1-d", lambda: L.cond(np.array([1.0])))
 for p in (None, -2):
     run("cond 1-d", lambda: L.cond(np.array([1.0]), p))
