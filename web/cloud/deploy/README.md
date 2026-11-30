@@ -80,7 +80,8 @@ core commit DEV really runs, so the first cycle sees every sync change since.
 
 ```sh
 # first: the cloud repository's auto-dev switched off, its queued and running cycles cancelled, DEV's state confirmed
-git checkout --detach <cloud-sha>          # a full clone of sagebrush, at the commit to name
+git checkout --detach origin/master        # a full clone of sagebrush, at master: its tools check <cloud-sha>'s tree
+                                           # in a temporary worktree of its own (the seed commit predates them)
 REPO=sagemathinc/sagebrush GH_CLI=1 MOVE_SCRUB=<the moves' scrub rules> \
   node web/cloud/deploy/seed.mjs <cloud-sha> <core-sha> <cloud-repository-clone> "<who decided, and why>"
 # read the record it prints, then the same command with --write

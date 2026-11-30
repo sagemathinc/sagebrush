@@ -9,8 +9,8 @@
 //     PROD's floors)
 //   node web/cloud/deploy/prod.mjs verify <artifact-dir>         (PROD serves the artifact's n and exactly its stamp)
 //   node web/cloud/deploy/prod.mjs payload <artifact-dir> <dev-run-id> <run-id>   (the prod-site success record)
-//   node web/cloud/deploy/prod.mjs failure <commit> <step> <reason>             (its failure record: whether PROD runs
-//     the new version is unknown after a deploy step began, and William looks)
+//   node web/cloud/deploy/prod.mjs failure <commit> <step> <reason>             (its failure record: PROD runs the new
+//     version when only the record failed after verify passed (true), unknown after a deploy step began, else not)
 // PROD has no automatic rollback: a failed check is recorded and reported, and William decides.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -100,7 +100,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else if (cmd === "payload") console.log(JSON.stringify(prodPayload(dir, a, b)));
     else if (cmd === "failure") {
       if (!SHA.test(dir ?? "")) throw new Error("failure <commit> <step> <reason>");
-      console.log(JSON.stringify({ cloud: dir, core: dir, step: String(a ?? "none"), deployed: String(a).startsWith("cf-deploy") || a === "verify" ? "unknown" : "false", outcome: "none", halt: false, reason: String(b ?? "").slice(0, 400) }));
+      console.log(JSON.stringify({ cloud: dir, core: dir, step: String(a ?? "none"), deployed: a === "record-success" ? "true" : String(a).startsWith("cf-deploy") || a === "verify" ? "unknown" : "false", outcome: "none", halt: false, reason: String(b ?? "").slice(0, 400) }));
     } else throw new Error("usage: prod.mjs order|verify <artifact-dir> | payload <artifact-dir> <dev-run-id> <run-id> | failure <commit> <step> <reason>");
   } catch (e) {
     console.error(`FAILED: ${e.message}`);
