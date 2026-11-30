@@ -263,11 +263,21 @@ export async function grantRead(db: D1, fleet: string, host: string, gen: number
  * One page of a fleet's chain, from ONE statement: the head (the highest seq, -1 before genesis) from an always-one-row
  * select, LEFT JOINed to the first `max` entries after `after`, so an empty page still carries the true head.
  */
-export async function chainPage(db: D1, fleet: string, after: number, max: number): Promise<{ head: number; entries: { seq: number; bytes: string }[] }> {
+/** A chain page read's stored bytes: what one page can serve (the core's CHAIN_PAGE_BYTES, 1 MiB; an entry's stored
+ * bytes are never more than its bytes on the wire). The read stops once this many bytes precede an entry, so it loads
+ * at most this plus one entry (at most CHAIN_ENTRY_MAX, 9,000), whatever the entry count. */
+export const CHAIN_READ_BYTES = 1_048_576;
+
+export async function chainPage(db: D1, fleet: string, after: number, max: number, maxBytes = CHAIN_READ_BYTES): Promise<{ head: number; entries: { seq: number; bytes: string }[] }> {
+  // (the page is cut by bytes inside D1: a window sum over bytes_len (migration 0009) keeps the entries whose bytes,
+  // before each, are under maxBytes, so at most maxBytes plus one entry is read; the first entry is always kept)
   const rows = (await db.prepare("SELECT h.head AS head, e.seq AS seq, e.bytes AS bytes" +
     " FROM (SELECT COALESCE((SELECT MAX(seq) FROM fleet_chain_entries WHERE fleet = ?1), -1) AS head) h" +
-    " LEFT JOIN (SELECT seq, bytes FROM fleet_chain_entries WHERE fleet = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3) e ON 1 ORDER BY e.seq")
-    .bind(fleet, after, max).all<{ head: number; seq: number | null; bytes: string | null }>()).results;
+    " LEFT JOIN (SELECT c.seq AS seq, c.bytes AS bytes FROM fleet_chain_entries c JOIN" +
+    " (SELECT seq, SUM(bytes_len) OVER (ORDER BY seq ROWS UNBOUNDED PRECEDING) - bytes_len AS before FROM" +
+    " (SELECT seq, bytes_len FROM fleet_chain_entries WHERE fleet = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3)) w" +
+    " ON c.fleet = ?1 AND c.seq = w.seq WHERE w.before < ?4) e ON 1 ORDER BY e.seq")
+    .bind(fleet, after, max, maxBytes).all<{ head: number; seq: number | null; bytes: string | null }>()).results;
   if (rows.length === 0) throw new Error("the page's head row");
   const head = rows[0].head;
   return { head, entries: rows.filter((r) => r.seq !== null).map((r) => ({ seq: r.seq as number, bytes: r.bytes as string })) };
