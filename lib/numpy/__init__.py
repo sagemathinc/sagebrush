@@ -353,7 +353,7 @@ class complex128(complex, complexfloating):
 
 @_arith
 class complex64(complex, complexfloating):
-    # (both parts float32 values, the float32 nearest, as NumPy's cast (its overflow too: _np.f32_pair))
+    # (both parts float32 values, the float32 nearest, as NumPy's cast (its overflow: _np.f32_pair))
     __slots__ = ()
     __hash__ = complex.__hash__
 

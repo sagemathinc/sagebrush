@@ -127,7 +127,8 @@ def _empty_init(uf, a, initial, idt):
             initial = 0 if op != "bitwise_and" else (True if idt.kind == "b" else
                                                      2 ** (8 * idt.itemsize) - 1 if idt.kind == "u" else -1)
         elif idt.kind == "u" and isinstance(initial, (np.integer, np.floating)):
-            initial = np.full((), initial, idt)[()]  # (a NumPy scalar into an unsigned loop: the C cast, wrapped)
+            # (a NumPy scalar into an unsigned loop: the C cast, wrapped; uint64's through int64, as Python ints)
+            initial = int(np.full((), initial, idt if idt.itemsize < 8 else "i8")[()]) % 2 ** (8 * idt.itemsize)
         elif idt.kind != "b" and isinstance(initial, (int, float, np.integer, np.floating)):
             initial = int(initial)
             if not -2 ** 63 <= initial < 2 ** (64 if idt.kind == "u" and idt.itemsize > 2 else 63):  # (NumPy's C type)

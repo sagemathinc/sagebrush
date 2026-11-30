@@ -5817,9 +5817,10 @@ newBuiltinModule("_numpy", (m) => {
   fn("_set_fp_modes", (divide: any, over: any) => ((divideMode = String(divide)), (overMode = String(over)), null));
   // (operands a ufunc converts to its float32 or complex64 loop (dt) before computing: a finite value past float32's
   // range NumPy's 'overflow encountered in cast' (castOverflow), given now, so an error leaves out as it was; a complex
-  // value cast to float32 keeps only its real part. An array operand NumPy casts in its loop: in a masked call's (where=
-  // an array: masked is (where,)) every one, every lane; otherwise one past NumPy's buffer (8192 elements of its own).
-  // Its overflow is named for the ufunc (name) and given after out is written; scalars and 0-d arrays are cast before.
+  // value cast to float32 keeps only its real part, each operand's warning its own. An array operand NumPy casts in its
+  // loop: in a masked call's (where= an array: masked is (where,)) every one, every lane; otherwise, in order, from the
+  // first one cast that is past 1-D or past NumPy's buffer (8192 elements of its own). Its overflow is named for the
+  // ufunc (name) and given after out is written; scalars and 0-d arrays are cast before.
   // Masked: the operands' shapes and where's checked first; a loop that clears the flags (absolute, maximum, ...) drops
   // that overflow once a lane is computed)
   fn("_cast_over", (dt: any, name: any, masked: any, ...xs: any[]) => {
@@ -5837,18 +5838,20 @@ newBuiltinModule("_numpy", (m) => {
         continue;
       }
     }
+    let late = !!w;
+    const inL = arrs.map((a) => typeof name === "string" && a.ndim > 0 && (late ||= a.dt !== t && (a.ndim > 1 || a.size > 8192)));
     for (const pass of [0, 1]) {
       if (pass && w instanceof NDArray) broadcastShapes(...arrs.map((a) => a.shape), w.shape);
-      for (const a of arrs) {
+      for (const [k, a] of arrs.entries()) {
         if (a.dt.ctor !== Float64Array || !(a.dt.kind === "f" || a.dt.cplx)) continue;
-        if (+(typeof name === "string" && a.ndim > 0 && (!!w || a.size > 8192)) !== pass) continue;
+        if (+inL[k] !== pass) continue;
         const c = a.dt.cplx ? 2 : 1, n = t === D.complex64 ? c : 1, d = a.data;
         let over = false;
         loop1(a.shape, a.strides, a.offset, (p) => {
           for (let i = 0; i < n; i++) if (isFinN(d[c * p + i]) && !isFinN(Math.fround(d[c * p + i]))) over = true;
         });
-        if (over && !pass) return castOverflow(), null;
-        inLoop ||= over;
+        if (over && !pass) castOverflow();
+        else inLoop ||= over;
       }
     }
     if (inLoop && w instanceof NDArray && FP_CLEARS.has(String(name))) {

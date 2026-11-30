@@ -541,3 +541,34 @@ show("bitwise_xor.reduce empty u1 out i4 float64 initial", lambda: fill_out("i4"
 c5 = A("c8", [1 + 2j])
 show("complex64 of c8 array is it", lambda: np.complex64(c5) is c5)
 show("complex64 of c8 0-d array", lambda: np.complex64(A("c8", 1 + 2j)))
+
+
+# 20. sixth review: an empty bitwise reduction's NumPy-scalar initial into uint64 (wrapped as through int64), and the
+# operand casts NumPy makes first: 0-d ones, and 1-d ones of 8192 elements or fewer up to the first one cast that is
+# past 1-d or past its buffer (it and those after it cast in the loop, named by the ufunc); each its own cast warning
+show("bitwise_and.reduce empty u8 loop u1 out float64 initial", lambda: fill_out("u1", 7, lambda o: np.bitwise_and.reduce(
+    A("u1", []), dtype="u8", initial=np.float64(-1.1), out=o)))
+show("bitwise_and.reduce (0, 2) u8 loop empty out", lambda: np.bitwise_and.reduce(
+    np.empty((0, 2), "u1"), axis=1, dtype="u8", out=np.empty(0, "u1"), initial=np.float64(-1.1)))
+
+
+def cast_first(mode, a, b, shape, dt="c8"):
+    out = np.full(shape, 7, dt)
+    try:
+        with np.errstate(over=mode):
+            np.add(a, b, dtype=dt, out=out)
+    except FloatingPointError as e:
+        return ("FloatingPointError", str(e), out.ravel()[0], out.ravel()[-1])
+    return (out.ravel()[0], out.ravel()[-1])
+
+
+for mode in ("raise", "warn"):
+    show("cast column (2,1) into (2,8193) %s" % mode, lambda: cast_first(
+        mode, np.full((2, 8193), 1 + 2j, "c8"), A("f8", [[1e40], [1.0]]), (2, 8193)))
+    show("cast 0-d then 8193 %s" % mode, lambda: cast_first(mode, A("f8", 1e40), np.full(8193, 1e40), 8193))
+    show("cast (2,3) same shape %s" % mode, lambda: cast_first(mode, np.full((2, 3), 1e40), A("c8", 1), (2, 3)))
+    show("cast (3,) then (2,3) %s" % mode, lambda: cast_first(mode, np.full(3, 1e40), np.full((2, 3), 1e40), (2, 3)))
+    show("cast (1,3) then (3,) %s" % mode, lambda: cast_first(mode, np.full((1, 3), 1e40), np.full(3, 1e40), (1, 3)))
+    show("cast i4 (2,3) then f8 (3,) f4 %s" % mode, lambda: cast_first(
+        mode, np.ones((2, 3), "i4"), np.full(3, 1e40), (2, 3), "f4"))
+    show("cast (3,) and (3,) %s" % mode, lambda: cast_first(mode, np.full(3, 1e40), np.full(3, 1e40), 3))
