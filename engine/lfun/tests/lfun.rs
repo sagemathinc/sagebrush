@@ -56,3 +56,25 @@ fn values_and_root_numbers_against_pari() {
     }
     eprintln!("largest error {:.2e}", worst);
 }
+
+#[test]
+fn two_torsion_trace_reaches_lseries() {
+    // Sage 10.10: exact a_p and root numbers, and L(E, 1) at 192 bits.
+    for (a4, a6, conductor, p_bad, traces) in [
+        (-18515, -1192366, 414736, 23, [0, 32, 0]),
+        (-157115, -29474774, 3519376, 67, [0, -32, 0]),
+    ] {
+        let local = [2, 7, p_bad].map(|p| Local { p, ap: 0, good: false });
+        let m = 2 * terms_needed(conductor, C64::new(1.1, 0.37)).unwrap();
+        let an = anlist([0, 0, 0, a4, a6], &local, m).unwrap();
+        for (p, want) in [1823, 1831, 1847].into_iter().zip(traces) {
+            assert_eq!(an[p], want, "a_{p} for [{a4}, {a6}]");
+        }
+        assert_eq!(root_number(&an, conductor), Ok(1));
+        if a4 == -18515 {
+            let got = LSeries::new(&an, conductor, 1).unwrap().value(C64::ONE).unwrap();
+            // Absolute tolerance allows for rounding in the exponential sum.
+            assert!((got - 1.612_493_429_945_493_1).abs() < 5e-13, "{got:?}");
+        }
+    }
+}
