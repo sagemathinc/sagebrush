@@ -6328,6 +6328,11 @@
   "owner": "Magma compatibility/runtime memory",
   "row": "inv-26"
  },
+ "lib/_magma.py :: _pow :: raise MagmaError(\"Argument 1 (%d) is too large\" % b, \"'%s'\" % op, True, pos) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma 2.18's own bound on a polynomial's exponent (2^30, its error words), checked against Magma; not a Sagebrush limit"
+ },
  "lib/_magma.py :: _squarefree_part :: raise MagmaError(\"QuadraticField: the squarefree part of %d was not found within the limit (its prime factors above %d are not known); this is not supported yet\" % (d, _SQUAREFREE_TRIAL), \"'QuadraticField'\") #0": {
   "class": "3",
   "owner": "Magma compatibility",

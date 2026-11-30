@@ -1263,6 +1263,9 @@ test("polynomials over a finite field refuse what Magma refuses, in its words, a
     ["d := x; for i in [1..40] do d := [d]; end for; IsSquare(d);", "IsSquare of a value too large or too deep for Sagebrush to check"],
     ["Evaluate(x, d);", "Evaluate of a value too large or too deep for Sagebrush to check"],
     ["Gcd(x, d);", "Gcd of a value too large or too deep for Sagebrush to check"],
+    // (Magma's coerces into the larger field's ring: audit B207, refused in words, never Bad argument types)
+    ["T<u> := PolynomialRing(GF(49)); Gcd(x, u);", "Gcd of polynomials over two finite fields (or rings) is not supported yet"],
+    ["T<u> := PolynomialRing(GF(49)); LCM(u, x);", "LCM of polynomials over two finite fields (or rings) is not supported yet"],
   ];
   const src = "R<x> := PolynomialRing(GF(7)); S<y> := PolynomialRing(GF(5)); Z<z> := PolynomialRing(Integers()); f := x^2 + 1;\n" +
     [...cases.map((c) => c[0]), ...own.map((c) => c[0])].join("\n") + "\nType(names); x;\n\"end\";\n";

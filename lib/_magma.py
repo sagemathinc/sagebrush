@@ -472,6 +472,41 @@ class MSeq(list):
         return _str(self)
 
 
+class _MPolyFact(MSeq):
+    """A polynomial's factorization: the sequence of <factor, exponent>
+    pairs, its universe Magma's Cartesian product of the ring and the
+    integers (printed as Magma prints it; empty too)."""
+
+    __slots__ = ("ring",)
+
+    def __init__(self, it, ring):
+        MSeq.__init__(self, it)
+        self.ring = ring
+
+    @staticmethod
+    def _table_copy(v, t):
+        # (an assigned copy, F := Factorization(f), keeps it)
+        c = _MPolyFact(t, v.ring)
+        return c
+
+
+class _MCartProd:
+    """Magma's Cartesian product of two structures, as a factorization's
+    universe: printed, compared and its type; nothing else is modelled."""
+
+    def __init__(self, *parts):
+        self.parts = parts
+
+    def __repr__(self):
+        return _wrap("Cartesian Product<%s>" % ", ".join(_inline(p) for p in self.parts), 0, 0)
+
+    def __eq__(self, o):
+        return isinstance(o, _MCartProd) and len(o.parts) == len(self.parts) and all(_eq(a, b) for a, b in zip(o.parts, self.parts))
+
+    def __hash__(self):
+        return hash(len(self.parts))
+
+
 class MRange:
     """[a..b by c]: an arithmetic progression, printed [ a .. b by c ]."""
 
@@ -3216,6 +3251,10 @@ def _pow(a, b, pos=None, op="^"):
     if isinstance(a, _MFunRatElt):
         return _fun_power(a, b, pos)
     _arith(op, (a, b), pos)
+    if isinstance(a, (_sp.Polynomial, _MFFPoly)) and isinstance(b, int) and not isinstance(b, bool) and abs(b) >= 1 << 30:
+        # (Magma's bound on a polynomial's exponent, a constant's too, before
+        # its sign: (x-x)^(10^20) is refused, never 0)
+        raise MagmaError("Argument 1 (%d) is too large" % b, "'%s'" % op, True, pos)
     if isinstance(a, _MFFPoly):
         return _ffpoly_op("^", a, b, pos)
     if isinstance(a, _FFLIN):
@@ -5759,6 +5798,8 @@ for _c in _CATEGORIES:
 def _type_name(x):
     if isinstance(x, _Cat):
         return "Cat"
+    if isinstance(x, _MCartProd):
+        return "SetCart"
     if isinstance(x, MRec):
         return "Rec"
     if isinstance(x, MRecFormat):
@@ -7128,7 +7169,7 @@ def _factorization(n):
         # by degree, then the coefficients from the top (Magma's order)
         out.sort(key=lambda t: (t[0].degree(), list(reversed(t[0].list()))))
         consts = [MTuple([R(p), e]) for p, e in sorted(consts)]
-        return _multi([MSeq(consts + out), _m_num(n.leading_coefficient())], show=1)
+        return _multi([_MPolyFact(consts + out, R), _m_num(n.leading_coefficient())], show=1)
     if isinstance(n, bool) or not isinstance(n, (int, _Fraction)) or not _Fraction(n).denominator == 1:
         raise _bad_types("Factorization", [n])
     if n == 0:
@@ -7581,7 +7622,7 @@ def _ffp_factorization(f):
         ks = [_ff_key(c) for c in reversed(t[0]._c)]
         return None if None in ks else (t[0].degree(), ks)
     items = _ffp_sorted(items, key, "Factorization")
-    return _multi([MSeq(MTuple([_MFFPoly(f.R, g), e]) for g, e in items), f.p._c[-1]], show=1)
+    return _multi([_MPolyFact((MTuple([_MFFPoly(f.R, g), e]) for g, e in items), f.R), f.p._c[-1]], show=1)
 
 
 def _ffp_roots(f, R=None):
@@ -7610,6 +7651,9 @@ def _ffp_gcd(args, lcm=False, name=None):
     R = next(a.R for a in args if isinstance(a, _MFFPoly))
     canon = "Lcm" if lcm else "Gcd"
     name = name or canon
+    if any(isinstance(a, _MFFPoly) and a.R is not R for a in args):
+        # (Magma's coerces into the larger field's ring: not modelled)
+        raise MagmaError("%s of polynomials over two finite fields (or rings) is not supported yet" % name, "'%s'" % name)
     ps = []
     for a in args:
         p = R._lift(a)
@@ -7805,10 +7849,24 @@ def _null_int_collection(name, given):
     if u is _QQ or inf is _QQ or isinstance(u, _MFinField) or mark == "field":
         raise _arg_error(name, "%s not defined for field" % _gcd_word(name))
     if isinstance(u, (_sp.PolynomialRing_, _MFFPolyRing)):
-        raise MagmaError("%s of an empty collection of polynomials is not supported yet" % name, "'%s'" % name)
+        return u  # (of polynomials: the ring's 0 or 1, as Magma's)
+    w = getattr(s, "sample", None)
+    if u is None and isinstance(w, (_sp.Polynomial, _MFFPoly)):
+        # (one emptied, [x][1..0]: its elements' ring, which it keeps)
+        return w.R if isinstance(w, _MFFPoly) else w.parent()
     if u is None:
         raise MagmaError("%s of an empty collection whose universe Sagebrush doesn't know is not supported yet" % name, "'%s'" % name)
     raise _bad_types(name, given)
+
+
+def _empty_fold(R, k):
+    """An empty collection's Gcd (k = 0) or Lcm (k = 1): the integer, or in
+    the polynomial ring R the polynomial, as Magma's."""
+    if R is None:
+        return k
+    if isinstance(R, _MFFPolyRing):
+        return _MFFPoly(R, R.P([R.F.K(k)] if k else []))
+    return R([k] if k else [])
 
 
 def _gcd_word(name):
@@ -7851,8 +7909,7 @@ def _gcd(name, args):
         if not isinstance(args[0], (MSeq, MRange, MSet)):
             raise _bad_types(name, given)
         if (args[0].size() if isinstance(args[0], MRange) else len(args[0])) == 0:
-            _null_int_collection(name, given)
-            return 0
+            return _empty_fold(_null_int_collection(name, given), 0)
         _field_collection(name, args[0])
         args = tuple(args[0])
     r = _res_gcd(name, given, args)
@@ -7861,7 +7918,8 @@ def _gcd(name, args):
     if any(isinstance(a, _MFFPoly) for a in args):
         return _ffp_gcd(args, name=name)
     if any(isinstance(a, _sp.Polynomial) for a in args):
-        args = _zq_lift(_zq_items(list(args), "'%s'" % name))  # (Z[x]'s with Q[x]'s: in Q[x])
+        ops = _zq_operands(name, args)  # (Z[x]'s with Q[x]'s: in Q[x]; a rational with Z[x]'s only Bad argument types)
+        args = ops if ops is not None else _zq_lift(_zq_items(list(args), "'%s'" % name))
         g = args[0]
         for a in args[1:]:
             g = g.gcd(a)
@@ -7961,8 +8019,7 @@ def _lcm(name, args):
         if not isinstance(args[0], (MSeq, MRange, MSet)):
             raise _bad_types(name, given)
         if (args[0].size() if isinstance(args[0], MRange) else len(args[0])) == 0:
-            _null_int_collection(name, given)
-            return 1
+            return _empty_fold(_null_int_collection(name, given), 1)
         _field_collection(name, args[0])
         args = tuple(args[0])
     r = _res_gcd(name, given, args, lcm=True)
@@ -7973,7 +8030,8 @@ def _lcm(name, args):
     if not all(_int(a) or isinstance(a, _sp.Polynomial) for a in args):
         raise _bad_types(name, given)
     if any(isinstance(a, _sp.Polynomial) for a in args):
-        args = _zq_lift(_zq_items(list(args), "'%s'" % name))  # (Z[x]'s with Q[x]'s: in Q[x])
+        ops = _zq_operands(name, args)  # (Z[x]'s with Q[x]'s: in Q[x]; a rational with Z[x]'s only Bad argument types)
+        args = ops if ops is not None else _zq_lift(_zq_items(list(args), "'%s'" % name))
         # (a fold, one of them too: Lcm([f]) is f normalized, never the lcm
         # of its coefficients; 0 with a 0 among them, never a division by
         # the zero gcd)
@@ -9983,6 +10041,8 @@ def Eltseq(x):
 
 
 def Universe(s):
+    if isinstance(s, _MPolyFact):
+        return _MCartProd(s.ring, _ZZ)
     u = getattr(s, "universe", None)
     if u is not None:
         return u
@@ -12150,6 +12210,15 @@ def _ff_poly_or_scalars(args):
     return len(args) == 2 and all(isinstance(a, _MFFPoly) or _ff_scalar(a) for a in args) and any(isinstance(a, _MFFPoly) for a in args)
 
 
+def _ff_empty_polys(args):
+    """Gcd and Lcm of an empty sequence of polynomials over a finite field
+    (its universe the ring, declared or kept from its elements)."""
+    if len(args) != 1 or not isinstance(args[0], MSeq) or len(args[0]):
+        return False
+    s = args[0]
+    return isinstance(s.universe, _MFFPolyRing) or (s.universe is None and isinstance(getattr(s, "sample", None), _MFFPoly))
+
+
 def _ff_collection(args):
     return bool(args) and (isinstance(args[0], (MSeq, MSet, MRange)) or type(args[0]).__name__ == "MList")
 
@@ -12186,8 +12255,9 @@ _FF_SIGS = {
 }
 for _n in ("Gcd", "GCD", "GreatestCommonDivisor", "Lcm", "LCM", "LeastCommonMultiple"):
     # (of matrices Magma says its ring has no Gcd: refused in words)
-    _FF_SIGS[_n] = lambda a: _ff_poly_or_scalars(a) or (None if any(isinstance(x, (_MFFPoly,) + _FFLIN) or
-                                                                 (isinstance(x, MSeq) and _held(k) is not None) for k, x in enumerate(a)) else False)
+    _FF_SIGS[_n] = lambda a: _ff_poly_or_scalars(a) or _ff_empty_polys(a) or (
+        False if len(a) == 2 and any(isinstance(x, _MFFPoly) for x in a) and any(isinstance(x, (bool, str)) for x in a) else
+        None if any(isinstance(x, (_MFFPoly,) + _FFLIN) or (isinstance(x, MSeq) and _held(k) is not None) for k, x in enumerate(a)) else False)
 for _n in ("Parent", "Type", "ISA", "Sprint", "Sprintf"):
     _FF_SIGS[_n] = lambda a: True
 for _n in ("BaseRing", "CoefficientRing"):

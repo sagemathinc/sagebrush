@@ -1,0 +1,70 @@
+0
+Univariate Polynomial Ring in x over Integer Ring
+0
+Univariate Polynomial Ring in x over Integer Ring
+1
+Univariate Polynomial Ring in x over Integer Ring
+0
+0
+0
+Univariate Polynomial Ring in y over Rational Field
+1
+0
+Univariate Polynomial Ring in t over GF(5)
+1
+
+>> print GCD(x, 1/2);
+            ^
+Runtime error in 'GCD': Bad argument types
+Argument types given: RngUPolElt[RngInt], FldRatElt
+
+
+>> print LCM(x, 1/2);
+            ^
+Runtime error in 'LCM': Bad argument types
+Argument types given: RngUPolElt[RngInt], FldRatElt
+
+1
+1
+
+>> print GCD(w, true);
+            ^
+Runtime error in 'GCD': Bad argument types
+Argument types given: RngUPolElt[FldFin], BoolElt
+
+[]
+1
+Cartesian Product<Univariate Polynomial Ring in w over GF(2), Integer Ring>
+Cartesian Product<Univariate Polynomial Ring in w over GF(2), Integer Ring>
+Cartesian Product<Univariate Polynomial Ring in x over Integer Ring, Integer 
+Ring>
+Cartesian Product<Univariate Polynomial Ring in x over Integer Ring, Integer 
+Ring>
+SeqEnum
+1
+0
+
+>> print (x-x)^(10^20);
+              ^
+Runtime error in '^': Argument 1 (100000000000000000000) is too large
+
+
+>> print (P!1)^(2^30);
+              ^
+Runtime error in '^': Argument 1 (1073741824) is too large
+
+
+>> print (Q!1)^(-2^30);
+              ^
+Runtime error in '^': Argument 1 (-1073741824) is too large
+
+
+>> print (F!0)^(2^30);
+              ^
+Runtime error in '^': Argument 1 (1073741824) is too large
+
+
+>> print Factorization((x-x)^(10^20));
+                            ^
+Runtime error in '^': Argument 1 (100000000000000000000) is too large
+
