@@ -12,7 +12,7 @@ fft, polynomials, printing options and float formatting. `python3
 numpy-tests/run.py` runs each one under CPython with the real NumPy (2.5.1)
 and under sagebrush, and requires the output to be **byte-identical**. The reference NumPy always runs with
 `NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR"` (set by `run.py`, as in CI), so its expected output
-comes from its X86_V3 (AVX2) loops on every machine: its AVX-512 loops sum in another order and drop elements in
+comes from its X86_V3 (AVX2) loops on every machine that has AVX2 (all CI runners and spot VMs; an older x86-64 without AVX2 falls back to X86_V2, whose float32 loops can differ in the last bit): its AVX-512 loops sum in another order and drop elements in
 `power`/`arctan2` reductions ([numpy/numpy#33528](https://github.com/numpy/numpy/issues/33528)). All 33
 pass, and CI runs them.
 
