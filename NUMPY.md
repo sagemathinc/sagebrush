@@ -186,6 +186,13 @@ these, not any one machine's:
   2147483648 there, 0 in the tail); Sagebrush gives every element the per-element result (see the float-to-integer
   casts above).
 
+On x86-64 CPUs with AVX-512 (its SVML loops), NumPy's float64 `power` and
+`arctan2` reductions lose elements: `np.power.reduce([4., 5., 7.])` is `16384.0`
+there (`4 ** 7`) and `1.1805916207174113e+21` (`(4 ** 5) ** 7`) elsewhere, as
+`np.arctan2.reduce([2.5, 2., 3.])` is `arctan2(2.5, 3.)` there. Sagebrush
+computes each step in order, as NumPy without those loops does. Reported
+upstream as [numpy/numpy#33528](https://github.com/numpy/numpy/issues/33528).
+
 ## Speed
 
 Measured in Node against NumPy (C, OpenBLAS) on the same machine:

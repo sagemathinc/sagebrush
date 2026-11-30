@@ -14656,15 +14656,10 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: U64MAX and I64MIN, the uint64 and int64 ranges, past which NumPy discovers a Python int as an object; NumPy's semantics, not a Sagebrush limit"
  },
- "src/runtime/numpy.ts :: fpReport :: if (mode !== \"warn\") raise(T.NotImplementedError, `np.errstate: ${kind}=${JSON.stringify(mode)} is not supported yet`); #0": {
+ "src/runtime/numpy.ts :: fpEmit :: if (mode !== \"warn\" && mode !== \"raise\") raise(T.NotImplementedError, `np.errstate: ${kind}=${JSON.stringify(mode)} is not supported yet`); #0": {
   "class": "coverage",
   "owner": "python",
   "reason": "np.errstate modes and complex64 functions not in sagebrush's numpy yet (a 'call', 'print' or 'log' mode; complex64 sinh, cosh, tan and tanh, which NumPy computes with glibc's single-precision functions) refuse with NotImplementedError rather than compute something else"
- },
- "src/runtime/numpy.ts :: gcexp32 :: if (x > t) return [fmul32(FLT_MAX, c), fmul32(FLT_MAX, s)]; #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "the largest finite double or float32 (DBL_MAX, FLT_MAX) as glibc's complex functions use it: a scaling threshold or an overflowing product, NumPy's values (C99 Annex G); it caps nothing"
  },
  "src/runtime/numpy.ts :: gclog :: if (x > DBL_MAX / 2) { #0": {
   "class": "none",
@@ -14676,7 +14671,7 @@
   "owner": "NumPy shim",
   "reason": "the largest finite double or float32 (DBL_MAX, FLT_MAX) as glibc's complex functions use it: a scaling threshold or an overflowing product, NumPy's values (C99 Annex G); it caps nothing"
  },
- "src/runtime/numpy.ts :: gscaled :: if (x > T709) return [fmul(DBL_MAX, c), fmul(DBL_MAX, s)]; #0": {
+ "src/runtime/numpy.ts :: gscaled :: if (x > t) return [mul(f32 ? FLT_MAX : DBL_MAX, c), mul(f32 ? FLT_MAX : DBL_MAX, s)]; #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "the largest finite double or float32 (DBL_MAX, FLT_MAX) as glibc's complex functions use it: a scaling threshold or an overflowing product, NumPy's values (C99 Annex G); it caps nothing"
@@ -14775,6 +14770,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: notIndex :: if (op.endsWith(\"_shift\") && x instanceof NDArray && isWide(x.dt) && typeof y === \"bigint\" && y >= (x.dt === D.uint64 ? 0n : I64MIN) && y <= (x.dt === D.uint64 ? U64MAX : I64MAX)) y = 64; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: U64MAX and I64MAX, the uint64 and int64 ranges a Python int shift count must fit (NumPy's semantics); a count past 63 shifts everything out, as NumPy's loop does, so it is computed as 64"
  },
  "src/runtime/numpy.ts :: notIndex :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
   "class": "none",

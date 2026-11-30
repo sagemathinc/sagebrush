@@ -1,0 +1,107 @@
+{
+ "note": "complex64 exp, sin and cos KNOWN rows (B74, backlog #2734): arguments past |x| = 88, where glibc's single-precision cexpf, csinf and ccoshf scale by e^88 and Sagebrush follows that scaling in float32 steps, but takes expf and sincosf as the float32 nearest the double result. In these six near-halfway cases glibc's expf/sincosf round the other way, so one part is 1 ulp from NumPy 2.5.1's (the sixth row's parts 2 ulps each: glibc's expf(0.7224731) is 0x1.079f66p+1, the exact value being 0.49986 ulp above 0x1.079f64p+1, and the product with e^88 (cos y, sin y) doubles that ulp; master was 1 ulp off in each part). Values are float.hex strings of the float32 parts; 'master' is the result before B74 (double-precision computation rounded once). test_b74_complex64_known.py pins Sagebrush's output exactly: a change means these rows need re-review.",
+ "rows": [
+  {
+   "fn": "exp",
+   "re": "0x1.603efa0000000p+6",
+   "im": "0x1.50f7180000000p-4",
+   "numpy": [
+    "0x1.07614e0000000p+127",
+    "0x1.5b76b20000000p+123"
+   ],
+   "master": [
+    "0x1.0761500000000p+127",
+    "0x1.5b76b20000000p+123"
+   ],
+   "sagebrush": [
+    "0x1.07614e0000000p+127",
+    "0x1.5b76b00000000p+123"
+   ]
+  },
+  {
+   "fn": "sin",
+   "re": "0x1.50f7180000000p-4",
+   "im": "0x1.6025ca0000000p+6",
+   "numpy": [
+    "0x1.5305740000000p+122",
+    "0x1.00fb120000000p+126"
+   ],
+   "master": [
+    "0x1.5305740000000p+122",
+    "0x1.00fb120000000p+126"
+   ],
+   "sagebrush": [
+    "0x1.5305720000000p+122",
+    "0x1.00fb120000000p+126"
+   ]
+  },
+  {
+   "fn": "sin",
+   "re": "0x1.50f7180000000p-4",
+   "im": "-0x1.6025ca0000000p+6",
+   "numpy": [
+    "0x1.5305740000000p+122",
+    "-0x1.00fb120000000p+126"
+   ],
+   "master": [
+    "0x1.5305740000000p+122",
+    "-0x1.00fb120000000p+126"
+   ],
+   "sagebrush": [
+    "0x1.5305720000000p+122",
+    "-0x1.00fb120000000p+126"
+   ]
+  },
+  {
+   "fn": "cos",
+   "re": "0x1.50f7180000000p-4",
+   "im": "0x1.6025ca0000000p+6",
+   "numpy": [
+    "0x1.00fb120000000p+126",
+    "-0x1.5305740000000p+122"
+   ],
+   "master": [
+    "0x1.00fb120000000p+126",
+    "-0x1.5305740000000p+122"
+   ],
+   "sagebrush": [
+    "0x1.00fb120000000p+126",
+    "-0x1.5305720000000p+122"
+   ]
+  },
+  {
+   "fn": "cos",
+   "re": "0x1.50f7180000000p-4",
+   "im": "-0x1.6025ca0000000p+6",
+   "numpy": [
+    "0x1.00fb120000000p+126",
+    "0x1.5305740000000p+122"
+   ],
+   "master": [
+    "0x1.00fb120000000p+126",
+    "0x1.5305740000000p+122"
+   ],
+   "sagebrush": [
+    "0x1.00fb120000000p+126",
+    "0x1.5305720000000p+122"
+   ]
+  },
+  {
+   "fn": "exp",
+   "re": "0x1.62e3d40000000p+6",
+   "im": "0x1.50f7320000000p-4",
+   "numpy": [
+    "0x1.fe16ea0000000p+127",
+    "0x1.5077b80000000p+124"
+   ],
+   "master": [
+    "0x1.fe16e80000000p+127",
+    "0x1.5077b60000000p+124"
+   ],
+   "sagebrush": [
+    "0x1.fe16e60000000p+127",
+    "0x1.5077b40000000p+124"
+   ]
+  }
+ ]
+}

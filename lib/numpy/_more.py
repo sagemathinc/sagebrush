@@ -65,18 +65,16 @@ def ufunc_at(uf, a, indices, b):
         return
     if ys is None and b is not None:
         ys = np.broadcast_to(asarray(b), (len(idx),))  # (a Python int: an array of its dtype)
-    old = _rt._fp_label("at"), _rt._cast_label("at")
-    _rt._fp_defer(True)
+    # (the label defers the warnings, merged by name, and the error until the loop has written a)
+    old = _rt._cast_label("at")
+    _rt._fp_label("at")
     try:
         for k, i in enumerate(idx):
             r = uf(a[i]) if ys is None else uf(a[i], ys[k])
             a[i] = _rt.cast_checked(asarray(r), a.dtype)[()]
     finally:
-        _rt._fp_label(old[0])
-        _rt._cast_label(old[1])
-        msg = _rt._fp_defer(False)
-    if msg is not None:
-        raise FloatingPointError(msg)
+        _rt._cast_label(old)
+        _rt._fp_label(None)
 
 
 def empty_reduce(uf, a, initial, idt):
@@ -89,6 +87,8 @@ def empty_reduce(uf, a, initial, idt):
             idt = a.dtype
         elif op == "multiply":
             idt = dtype("u8" if a.dtype.kind == "u" else "i8")  # (as prod promotes)
+    if idt is None and op not in ("add", "multiply") and op not in _BITS:
+        idt = uf._acc_loop(a.dtype, a.dtype)  # (the loop's dtype: maximum's of int8 is int8)
     if op in _BITS:
         idt = idt if idt is not None else a.dtype
         if idt.kind not in "biu":
