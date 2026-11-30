@@ -524,7 +524,7 @@ class DataFrame(object):
             raise _unsupported("DataFrame.take(**kwargs)")
         if axis in (0, "index", "rows"):
             rows = take_positions(indices, len(self))
-            return self._pd_view_rows(self._pd_take_rows(rows), rows)
+            return self._pd_view_rows(self._pd_take_rows(rows), rows, view=not X.has_negative(indices))
         if axis in (1, "columns"):
             return self._pd_take_cols(take_positions(indices, len(self._pd_cols)))
         raise ValueError("No axis named %s for object type DataFrame" % (axis,))
@@ -1704,7 +1704,7 @@ class _FrameILoc(object):
         # (a column out of bounds says numpy's message only after a scalar row, as pandas: df.iloc[0, 5];
         # after a slice or a list it is pandas' own: df.iloc[:, 5])
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0, labels=f._pd_columns)
-        return f._pd_select(rows, rs, cols, cs)
+        return f._pd_select(rows, rs, cols, cs, view=not X.has_negative(rk))
 
     def __setitem__(self, key, value):
         f = self._pd_obj

@@ -197,8 +197,9 @@ def keep_positions(index, labels, errors):
     # (pandas makes the labels an Index: strings and missing values are a str one, their missing values NaN; times
     # and missing values a datetime one, its missing values NaT)
     from ._pd_index import Index
-    if isinstance(labels, Index):
-        # (an Index given is the target as it is, its dtype kept)
+    if isinstance(labels, Index) and unique:
+        # (an Index given is the target as it is, its dtype kept; a repeated axis makes it an object array first, which
+        # its check for missing labels infers again as a list)
         ld = labels._pd_column().dtype
         as_str, as_dt = ld is STR, ld is DT
     else:
@@ -213,6 +214,12 @@ def keep_positions(index, labels, errors):
     numeric = d in INTS or d in FLOATS
     is_bool = lambda v: isinstance(v, (bool, np.bool_))  # noqa: E731
     is_num = lambda v: isinstance(v, (int, float, np.integer, np.floating)) and not is_bool(v)  # noqa: E731
+    if not isinstance(labels, (Index, np.ndarray)) and X.is_list_like(labels) and \
+            any(is_bool(v) for v in labs) and any(is_num(v) for v in labs) and \
+            all(is_bool(v) or is_num(v) for v in labs):
+        # (pandas makes a list a numpy array first: bools among numbers are numbers there, 1.0 or 1)
+        to = float if any(isinstance(v, (float, np.floating)) for v in labs) else int
+        labs = [to(v) if is_bool(v) else v for v in labs]
     # (pandas' _should_compare: a bool target never meets a numeric index; a numeric target meets a bool index only
     # where it repeats labels, through get_indexer_non_unique)
     never = bool(labs) and ((numeric and all(is_bool(v) for v in labs)) or
@@ -238,8 +245,10 @@ def keep_positions(index, labels, errors):
             missing.append(lab)
         if not unique:
             # (a repeated axis drops by isin of the labels as given; only the check for missing ones takes them as an Index)
-            # (isin: a str index's missing values match any missing label)
-            p = find(float("nan") if d is STR and is_missing(lab) else lab, False)
+            # (isin: a str index's missing values match any missing label; a datetime index's NaT any missing label
+            # among labels that infer as times)
+            na = float("nan") if d is STR else NaT if d is DT and as_dt else None
+            p = find(na if na is not None and is_missing(lab) else lab, False)
         if p is not None:
             gone.update(p)
     if missing and errors != "ignore":

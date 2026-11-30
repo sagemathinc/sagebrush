@@ -136,7 +136,8 @@ def get_indexer(index, labels, rule=True):
     look = _lookup(index)
     obj = _dtype(index) == "object"
     _, _, DatetimeIndex = _ns()
-    if isinstance(index, DatetimeIndex) and _dtype(tgt) == "object":
+    if isinstance(index, DatetimeIndex) and (_dtype(tgt) == "object" or _dtype(tgt) is STR):
+        # (a str target too: pandas parses its strings all at once, so one that isn't a time leaves all unmatched)
         labs = _datetime_target(labs)
     out = []
     for lab in labs:
@@ -175,6 +176,22 @@ def same_labels(a, b):
         except Exception:
             return False
     return True
+
+
+def index_equals(a, b):
+    """pandas' Index.equals as concat's other axis uses it: same_labels, and
+    also a DatetimeIndex and an object Index whose labels pandas infers as
+    times (times and NaT with missing values) where they are equal as times,
+    each missing value NaT ([t, None] equals DatetimeIndex([t, NaT]))."""
+    if same_labels(a, b):
+        return True
+    _, _, DatetimeIndex = _ns()
+    if isinstance(a, DatetimeIndex) == isinstance(b, DatetimeIndex) or len(a) != len(b):
+        return False
+    d, o = (a, b) if isinstance(a, DatetimeIndex) else (b, a)
+    if _dtype(o) != "object" or not _all_times(o.tolist()):
+        return False
+    return same_labels(d, DatetimeIndex([NaT if is_missing(v) else v for v in o.tolist()]))
 
 
 def reindex_positions(source, target):
@@ -575,7 +592,7 @@ def intersection(this, that, sort=False):
     """pandas' Index.intersection(that, sort)."""
     name = _name(this, that)
     _, RangeIndex, _ = _ns()
-    if same_labels(this, that):
+    if index_equals(this, that):
         out = this if this.is_unique else _make(_unique(this.tolist(), _dtype(this) == "object"), _dtype(this), None)
         out = _renamed(out, name)
         if sort is True:
@@ -705,9 +722,10 @@ def union_indexes(indexes, sort=True, report=False):
             # (the new labels as that Index holds them: [1, None] are 1.0 and NaN there)
             diff = _unique([v for v, k in zip(tgt.tolist(), hits) if k == -1], obj)
             labels = seen + diff
-            if obj and _all_times(labels):
-                # (pandas' union infers its labels again: times and NaT with missing values are a DatetimeIndex, each
-                # missing value NaT)
+            if obj and diff and _all_times(labels):
+                # (pandas appends the new labels to the first's into an Index that infers its labels again: times and
+                # NaT with missing values are a DatetimeIndex, each missing value NaT; with no new labels the first's
+                # distinct labels stay as they are)
                 labels = sort_values(labels, dtype) if sort else labels
                 _, _, DatetimeIndex = _ns()
                 out = DatetimeIndex([NaT if is_missing(v) else v for v in labels])

@@ -268,7 +268,9 @@ def commit_set(prepared):
     else:
         for p, v in zip(positions, held):
             vals[p] = v
-    return col
+    # (a new column object over the values: a column set is a view no longer, nor the root of any, as pandas' copy on
+    # write copies a block another object references; see view_root and _pd_groupby._in_frame)
+    return Column(col._pd_dtype, vals)
 
 
 def set_values(col, positions, values, shown=None, upcast_missing=False, listed=False, vdtype=None):

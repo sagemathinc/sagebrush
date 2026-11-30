@@ -183,8 +183,8 @@ def _concat_rows(objs, join, ignore_index, sort):
 def _indexer(old, new):
     # (pandas' concat: old's positions of new's labels, None where the two are equal; InvalidIndexError for repeated
     # labels otherwise)
-    from ._pd_align import get_indexer
-    if new.equals(old):
+    from ._pd_align import get_indexer, index_equals
+    if index_equals(new, old):
         return None
     if not old.is_unique:
         from .errors import InvalidIndexError
@@ -196,7 +196,7 @@ def _concat_columns(objs, join, ignore_index, sort):
     from ._pd_frame import DataFrame
     from ._pd_series import _filled_take
     from ._pd_index import Index, default_index
-    from ._pd_align import combined_axis, reindex_positions
+    from ._pd_align import combined_axis, reindex_positions, index_equals
     index, all_equal = combined_axis([o.index for o in objs], join == "inner", sort)
     mixed = any(isinstance(o, DataFrame) for o in objs)
     cols, labels = [], []
@@ -212,7 +212,7 @@ def _concat_columns(objs, join, ignore_index, sort):
             if mixed:
                 t = None if all_equal else _indexer(o.index, index)
             else:
-                t = None if o.index is index else reindex_positions(o.index, index)
+                t = None if o.index is index or index_equals(o.index, index) else reindex_positions(o.index, index)
             if o.name is None:
                 lab, unnamed = unnamed, unnamed + 1
             else:

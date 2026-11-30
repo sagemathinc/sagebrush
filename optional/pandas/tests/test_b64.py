@@ -381,3 +381,75 @@ def _union3(a, b):
 
 
 case("review3.object-union-times", lambda: [_union3(a, b) for a, b in _UNIONS])
+
+# concat's other axis: a union with no new labels keeps the first's distinct labels as they are (no inference again);
+# a DatetimeIndex equals an object Index of the same times (missing values NaT), so their intersection is the
+# DatetimeIndex and neither is reindexed
+_UNIONS4 = (([pd.NaT, None], [None]), ([pd.NaT, None], [pd.NaT]), ([_T, None], [None]), ([None], [_T]),
+            ([pd.NaT, None], [_T]), ([pd.NaT, None], [None, _T]))
+
+
+def _union4(a, b):
+    # (as _union3, of labels of any length)
+    x, y = Series(range(len(a)), index=Index(a, dtype=object)), Series(range(len(b)), index=Index(b, dtype=object))
+    return [(lambda st: st[:2] + st[3:])(state(r)) for r in (C([x, y], axis=1), DataFrame({"a": x, "b": y}))]
+
+
+case("review4.object-union-no-new", lambda: [_union4(a, b) for a, b in _UNIONS4])
+case("review4.concat-nat-none-frames", lambda: state(C([DataFrame({"x": [10, 11]}, index=Index([pd.NaT, None], dtype=object)),
+                                                        DataFrame({"y": [20]}, index=Index([None], dtype=object))], axis=1)))
+case("review4.concat-datetime-equals-object", lambda: [
+    state(C([Series([10, 11], index=pd.DatetimeIndex([_T, pd.NaT])), Series([20, 21], index=Index([_T, x], dtype=object))],
+            axis=1, join=j, sort=s)) for x in (None, N) for j in ("inner", "outer") for s in (True, False)])
+
+# drop: a repeated axis takes an Index target as an object array its missing-label check infers again; its isin
+# matches a datetime index's NaT with any missing label among times; a list mixing bools and numbers is numbers
+# (pandas' numpy array), which a unique bool axis never holds
+_D4_IDX = (["x", "x", N], ["x", "y", N], Index(["x", "x", None], dtype=object), Index(["x", "x", pd.NaT], dtype=object),
+           pd.DatetimeIndex(["2020-01-01", "2020-01-01", None]), [1.0, 1.0, N])
+_D4_LAB = (Index([None, "x"], dtype=object), Index([N, "x"], dtype=object), Index([pd.NaT, "x"], dtype=object),
+           Index([None], dtype=object), Index([None, 1.0], dtype=object), Index([None, _T], dtype=object), [None, "x"])
+case("review4.drop-typed-repeated", lambda: [[_try(lambda: state(Series([10, 20, 30], index=ix).drop(lab, errors=e)))
+                                              for lab in _D4_LAB for e in ("raise", "ignore")] for ix in _D4_IDX])
+case("review4.drop-bools-numbers", lambda: [[_try(lambda: state(Series(list(range(len(ix))), index=ix).drop(lab, errors=e)))
+                                             for lab in ([0.0, True], [True, 0.0], [0, True], [True, 1], [True, N],
+                                                         [np.True_, 0.0], [False, 1.5], [True, 2], Index([0.0, True], dtype=object))
+                                             for e in ("raise", "ignore")]
+                                            for ix in ([False, True], [False, True, True], [0, 1, 2], [0, 1, 1], [0.0, 1.5, 1.0])])
+
+# categories: a str source parses against datetime categories all at once (one string that isn't a time leaves
+# every value out, with pandas' warning)
+case("review4.datetime-categories-str", lambda: [warned(lambda v=v: (lambda c: (c.cat.codes.tolist(),
+                                                                                 pd.get_dummies(c, dummy_na=True).values.tolist()))(
+    Series(v).astype(K(pd.DatetimeIndex(["2020-01-01"]))))) for v in (["2020-01-01", "bad"], ["2020-01-01", None], ["2020-01-01"])])
+
+
+# groupby: a Series of a frame's column is a view of it where pandas shares the values (Series(s) without a copy or
+# a dtype change, take or iloc of the positions 0, 1, ... as given), not after negative positions or a setting
+# into the frame
+def _gb4(mk):
+    d = DataFrame({"k": [1, 1, 2], "v": [10, 20, 30]})
+    return state(d.groupby(mk(d), as_index=False).sum())
+
+
+def _set4(how):
+    def mk(d):
+        k = d.k
+        how(d)
+        return k
+    return mk
+
+
+_GB4 = {
+    "series-copy-false": lambda d: Series(d.k, copy=False), "series": lambda d: Series(d.k),
+    "series-copy-true": lambda d: Series(d.k, copy=True), "series-int64": lambda d: Series(d.k, dtype="int64"),
+    "series-float": lambda d: Series(d.k, dtype="float64"), "series-index": lambda d: Series(d.k, index=[0, 1, 2]),
+    "iloc-negative": lambda d: d.iloc[[-3, -2, -1], 0], "iloc-mixed": lambda d: d.iloc[[0, 1, -1], 0],
+    "iloc-in-order": lambda d: d.iloc[[0, 1, 2], 0], "series-iloc-negative": lambda d: d.k.iloc[[-3, -2, -1]],
+    "series-take-negative": lambda d: d.k.take([-3, -2, -1]), "frame-iloc-negative": lambda d: d.iloc[[-3, -2, -1]].k,
+    "frame-take-negative": lambda d: d.take([-3, -2, -1]).k, "frame-take": lambda d: d.take([0, 1, 2]).k,
+    "set-same-loc": _set4(lambda d: d.loc.__setitem__((0, "k"), 1)), "set-same-iloc": _set4(lambda d: d.iloc.__setitem__((0, 0), 1)),
+    "set-other-column": _set4(lambda d: d.loc.__setitem__((0, "v"), 10)),
+}
+for _how in _GB4:
+    case("review4.groupby-key.%s" % _how, lambda how=_how: _gb4(_GB4[how]))

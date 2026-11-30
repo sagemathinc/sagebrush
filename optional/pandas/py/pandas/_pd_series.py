@@ -86,6 +86,7 @@ class Series(object):
             raise _unsupported("Series(..., copy=False) with an ndarray")
         if isinstance(data, DataFrame):
             raise _unsupported("Series(DataFrame)")
+        view_of = None
         if isinstance(data, Series):
             # (pandas' reindex: positional where the labels are equal; the Index shared, as pandas shares it)
             if index is not None:
@@ -97,6 +98,10 @@ class Series(object):
                 col = _astype(col, dtype)
             if name is None:
                 name = data._pd_name
+            from ._pd_align import same_labels
+            if copy is not True and col.dtype == data._pd_col.dtype and (index is None or same_labels(idx, data._pd_index)):
+                # (no copy in pandas: a view of a frame's column stays one, see _pd_groupby._in_frame)
+                view_of = data
         elif isinstance(data, dict):
             keys = list(data.keys())
             if index is None:
@@ -133,6 +138,8 @@ class Series(object):
         self._pd_col = col
         self._pd_index = idx
         self._pd_name = name
+        if view_of is not None:
+            view_of._pd_view_to(self)
 
     @classmethod
     def _pd_new(cls, col, index, name=None):
@@ -310,7 +317,7 @@ class Series(object):
         if axis not in (0, "index", "rows"):
             raise ValueError("No axis named %s for object type Series" % (axis,))
         positions = take_positions(indices, len(self))
-        return self._pd_select(positions, False)
+        return self._pd_select(positions, False, view=not X.has_negative(indices))
 
     # --- comparisons ---------------------------------------------------------
 
@@ -1483,7 +1490,8 @@ class _SeriesILoc(object):
         k = X.apply_if_callable(key, s)
         if k is not key and isinstance(k, tuple):
             raise ValueError("Returning a tuple from a callable with iloc is not allowed.")
-        return s._pd_select(*X.iloc_positions(k, len(s), labels=s._pd_index))
+        positions, scalar = X.iloc_positions(k, len(s), labels=s._pd_index)
+        return s._pd_select(positions, scalar, view=not X.has_negative(k))
 
     def __setitem__(self, key, value):
         self._pd_set(key, value)
