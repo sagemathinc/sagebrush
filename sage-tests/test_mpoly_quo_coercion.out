@@ -21,3 +21,4 @@ extension xbar + w xbar + w xbar + w xbar + w w*xbar w*xbar True True
 extension one True True True
 extension names X + z
 extension polynomial xbar + ybar
+extension shared parent True True

@@ -4909,7 +4909,20 @@ class QuotientRingElement:
         if isinstance(B, FiniteField_ext) and R._dom.p == B._p:
             T = R.change_ring(B)
             if _coerces_into(S, T):
-                P = QuotientRing_(T, P._I.change_ring(T), P._show._names)
+                # (one extended quotient per field, cached with the pushouts:
+                # each new one computes a Groebner basis, and the results of
+                # a + z share a parent)
+                Q = P
+                cache = Q.__dict__.setdefault("_pushouts", {})
+                key = ("cover", id(B))
+                hit = cache.get(key)
+                if hit is not None and hit[0] is B:
+                    P = hit[1]
+                else:
+                    P = QuotientRing_(T, Q._I.change_ring(T), Q._show._names)
+                    while len(cache) >= _PUSHOUT_CACHE:
+                        del cache[next(iter(cache))]
+                    cache[key] = (B, P)
                 return P, P(self._f), P(_by_name(T, o))
         if rev:
             _no_coercion(op, o, self)
