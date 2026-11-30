@@ -70,3 +70,19 @@ test("MATLAB eig(A, 'nobalance') solves both the right and the left eigenvector 
   ].join("\n")], { encoding: "utf8" }).trim();
   assert.equal(out, "[False, False]\n[True, True]");
 });
+
+// B112: values NumPy gives by platform (its scaled LAPACK may give 0 or 1.1 times them), which Sagebrush keeps: the
+// differential test (numpy-tests/test_b112_eig.py) has to accept NumPy's 0, so they are pinned here
+test("eig and svd keep small values at the edges of the range (B112)", () => {
+  const out = execFileSync(process.execPath, [cli, "-c", [
+    "import numpy as np",
+    "L = np.linalg",
+    "print(min(abs(L.eigvals(np.diag([1.1 * 2.0 ** 1023, 2.0 ** -510])))) == 2.0 ** -510)",
+    "print(min(L.eigvalsh(np.diag([1.1 * 2.0 ** 1023, 2.0 ** -536]))) == 2.0 ** -536)",
+    "s = L.svd(np.array([[1e-310, 0, 0], [1e-310, 1, 0], [0, 0, 2]]), compute_uv=False)",
+    "print(abs(s[2] / 1e-310 - 1) < 1e-6)",
+    "s = L.svd(np.array([[1e-300, 1, 0], [0, 1, 1], [0, 0, 1]]), compute_uv=False)",
+    "print(abs(s[2] / (1e-300 / np.sqrt(3)) - 1) < 1e-12)",
+  ].join("\n")], { encoding: "utf8" }).trim();
+  assert.equal(out, "True\nTrue\nTrue\nTrue");
+});

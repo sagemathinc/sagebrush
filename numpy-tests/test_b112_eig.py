@@ -113,6 +113,19 @@ A[1, :3] = 2.0 ** -536
 A[2, 2] = 2
 chk("svd 2^-536", A)
 chk("svd 2^-536 T", A.T.copy())
+# a wrong small block beside a large one (2^-551 beside 2^-30): the kernel's check covers orthogonality too
+A = np.eye(16, 15, k=-1)
+A[0, 0] = A[2, 1] = A[3, 2] = 2.0 ** -30
+A[1, :3] = 2.0 ** -551
+A[2, 2] = 2.0 ** -29
+u, S, vh = L.svd(A, full_matrices=False)
+print("svd small block", f(S[-1] / 2.0 ** -30), bool(np.max(np.abs(vh @ vh.T - np.eye(15))) < 1e-15), bool(np.max(np.abs(u.T @ u - np.eye(15))) < 1e-15))
+# a coupled block's tiny singular value: |det| over the others' product, not 0
+for A in ([[1e-300, 1, 0], [0, 1, 1], [0, 0, 1]], [[1e-17, 1, 0], [0, 1, 1], [0, 0, 1]], [[1e-300, 1, 0, 0], [0, 1, 1, 0], [0, 0, 1, 1], [0, 0, 0, 1]]):
+    A = np.array(A, float)
+    s = L.svd(A, compute_uv=False)
+    print("svd coupled", [f(x) for x in s[:-1]], f(round(s[-1] * np.prod(s[:-1]) / abs(np.linalg.det(A)), 10)), f(L.svdvals(A)[-1] / s[-1]))
+    chk("svd coupled", A)
 # with a block beside it: Sagebrush keeps 1e-310 (dlasv2); NumPy's dbdsdc gives 1e-310 or 0 by platform
 s = L.svd(np.array([[1e-310, 0, 0], [1e-310, 1, 0], [0, 0, 2]]), compute_uv=False)
 print("svd block", s[:2].tolist(), s[2] == 0 or abs(s[2] / 1e-310 - 1) < 1e-6)
@@ -134,6 +147,12 @@ for A in ([[0.0, 1], [0, 0]], [[0.0, 0], [1, 0]], [[1.0, 2], [2, -3]], [[2.0, 1,
     T = np.tril(A) + np.tril(A, -1).T
     print("herm", " ".join(f(x) for x in s), " ".join(f(x) for x in s2), bool(np.max(np.abs((u * s2) @ vh - T)) < 1e-12 * max(1, np.max(np.abs(T)))),
           bool(np.max(np.abs(u.T @ u - np.eye(len(A)))) < 1e-12))
+# signed zeros: a diagonal matrix's eigh is its sorted diagonal (dsteqr's selection sort), -0 kept, so the sign goes
+# into Vh
+for D in ([-0.0, 2], [0.0, -0.0, 1], [3.0, 1, 2, 1], [2.0, -1, -1, 5, 0]):
+    w, v = L.eigh(np.diag(D))
+    u, s, vh = L.svd(np.diag(D), hermitian=True)
+    print("eigh diag", w.tolist(), np.signbit(w).tolist(), v.tolist(), L.eigvalsh(np.diag(D)).tolist(), s.tolist(), np.diag(vh @ u).tolist())
 B = np.array([[[2.0, 1, 0], [1, -5, 0], [0, 0, 0]], [[1, 0, 0], [0, -1, 0], [0, 0, 3]]])
 r = L.svd(B, hermitian=True)
 print("herm stack", r.U.shape, r.S.shape, r.Vh.shape, r.S.round(12).tolist(), L.svdvals(B).round(12).tolist())

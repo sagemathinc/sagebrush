@@ -1135,6 +1135,19 @@ function svdHolds(A: Float64Array, m: number, n: number, [U, S, V]: [Float64Arra
       for (let j = 0; j < n; j++) ax += A[i * n + j] * x[j];
       if (!(Math.abs(ax - y[i]) <= tol)) return false;
     }
+    // (and U and V orthonormal on x, whatever the singular values' scale: a wrong small block passes the residual
+    // above, which scales with the largest (2^-551 entries beside 2^-30 ones: Vh 0.07 from orthogonal, B112 review);
+    // U's columns of a 0 singular value left out, which svd() completes itself)
+    for (const [Q, rows] of [[V, n], [U, m]] as [Float64Array[], number][]) {
+      const q = new Float64Array(rows);
+      for (let j = 0; j < n; j++) if (Q === V || S[j] !== 0) for (let i = 0; i < rows; i++) q[i] += Q[j][i] * x[j];
+      for (let j = 0; j < n; j++) {
+        if (Q === U && S[j] === 0) continue;
+        let d = 0;
+        for (let i = 0; i < rows; i++) d += Q[j][i] * q[i];
+        if (!(Math.abs(d - x[j]) <= 2 ** -30 * x1)) return false;
+      }
+    }
   }
   return true;
 }
@@ -1280,6 +1293,8 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
   if (m < p) s[p - 1] = 0;
   if (nrt + 1 < p) e[nrt] = A[nrt][p - 1];
   e[p - 1] = 0;
+  // (the bidiagonal's diagonal, for the product rule after the iteration)
+  const d0 = s.slice(0, p);
   for (let j = nct; j < nu; j++) {
     for (let i = 0; i < m; i++) U[i][j] = 0;
     U[j][j] = 1;
@@ -1465,6 +1480,35 @@ function gkrSVD(Ain: Float64Array, m: number, n: number): [Float64Array[], Float
       }
       iter = 0;
       p--;
+    }
+  }
+  // (one singular value set to 0 by deflation (below eps times its neighbours) while the bidiagonal's diagonal has no
+  // 0: the product of the singular values is |det B| = |prod d|, so it is |prod d| / (the others' product), to its
+  // relative accuracy: [[1e-300, 1, 0], [0, 1, 1], [0, 0, 1]] gave 0 for 5.77e-301 (B112 review). Where the kernel
+  // could run (m n^2 >= 2000), only below 2^-966, as the 2 x 2 step above)
+  if (m >= n && d0.length === n) {
+    let zero = -1, zeros = 0, ok = true;
+    for (let j = 0; j < n; j++) {
+      if (s[j] === 0) { zero = j; zeros++; }
+      if (!(d0[j] !== 0 && d0[j] - d0[j] === 0 && s[j] - s[j] === 0)) ok = false;
+    }
+    if (ok && zeros === 1) {
+      // (products as mantissa and exponent, so that neither underflows nor overflows)
+      let mant = 1, ex = 0;
+      const mul = (x: number, sgn: number) => {
+        const k = ilogb(x);
+        mant = sgn > 0 ? mant * ldexp(x, -k) : mant / ldexp(x, -k);
+        ex += sgn * k;
+        const km = ilogb(mant);
+        mant = ldexp(mant, -km);
+        ex += km;
+      };
+      for (let j = 0; j < n; j++) {
+        mul(Math.abs(d0[j]), 1);
+        if (j !== zero) mul(Math.abs(s[j]), -1);
+      }
+      const v = ldexp(mant, ex);
+      if (m * n * n < 2000 || v <= tiny) s[zero] = v;
     }
   }
   // as columns
@@ -1760,6 +1804,25 @@ newBuiltinModule("_nplinalg", (m) => {
     }
     // (scaled into a safe range, as dsyevd: max|a| outside [sqrt(safmin/eps), its inverse] = [2^-485, 2^485], and the
     // eigenvalues scaled back: [[0, 1e308], [1e308, 0]] gave -inf: B112)
+    // (a diagonal matrix: dsteqr (dstedc) splits it into 1 x 1 blocks and sorts the diagonal by its selection sort,
+    // the vectors permuted alike: exact, signed zeros kept (diag(-0, 2) gave +0, and svd(hermitian=True) lost a
+    // sign: B112 review))
+    let diag = finite;
+    for (let i = 0; i < n && diag; i++) for (let j = 0; j < i; j++) if (S[i * n + j] !== 0) { diag = false; break; }
+    if (diag) {
+      const d = Array.from({ length: n }, (_, i) => S[i * n + i]), perm = d.map((_, i) => i);
+      for (let i = 0; i < n - 1; i++) {
+        let k = i, pv = d[i];
+        for (let j = i + 1; j < n; j++) if (d[j] < pv) { k = j; pv = d[j]; }
+        if (k !== i) {
+          [d[k], d[i]] = [d[i], pv];
+          [perm[k], perm[i]] = [perm[i], perm[k]];
+        }
+      }
+      const v = new Float64Array(n * n);
+      perm.forEach((src, dst) => (v[src * n + dst] = 1));
+      return tuple([out(d, [n]), out(v, [n, n])]);
+    }
     const k = finite ? rangeScale(S, 2 ** -485, 2 ** 485) : 0;
     const [w, v] = n ? symEig(S, n) : [new Float64Array(0), new Float64Array(0)];
     if (k) for (let i = 0; i < n; i++) w[i] = ldexp(w[i], -k);
