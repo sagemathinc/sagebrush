@@ -952,15 +952,16 @@ function gebd2(a: Float64Array, M: number, N: number) {
 // numpy.linalg.lstsq of the m x n A (row-major) and the m x k B (row-major): [x (n x k, row-major), the residual
 // sums of squares (k: rows n.. of the transformed B, as dgelsd leaves them, when the rank is n and m > n, else 0),
 // rank, s (min(m, n), descending)]. An A with an Inf or NaN is NumPy's LinAlgError.
-// One deviation from dgelsd: when the cutoff keeps singular values at or below NumPy's default one, max(m, n) eps
-// max(s) (rounding residues of an exactly rank-deficient A, which land on either side of a cutoff near eps max(s)
-// with the order of the Householder updates' sums), and the answer at the default cutoff has the smaller residual
+// One deviation from dgelsd: when a cutoff other than NaN keeps singular values at or below NumPy's default one,
+// max(m, n) eps max(s) (rounding residues of an exactly rank-deficient A, which land on either side of a cutoff near
+// eps max(s) with the order of the Householder updates' sums), and the answer at the default cutoff has the smaller residual
 // |A x - B| (computed in twice the working precision), that answer is returned: x along such a direction is 1/s
 // times a rounding residue, and its own rounding in x then makes the fit worse than dropping it (B112: a 6 x 2 A
 // with equal columns at rcond = 0 kept s = 2.3e-15, x ~ 1e15, residual 8.60, where x = 0 gives 6.48)
 function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: number, rcond: number): [Float64Array, Float64Array, number, Float64Array] {
   const r = gelsdAt(A, m, n, B0, k, rcond), rank = r[2], s = r[3], def = Math.max(m, n) * 2 ** -52;
-  if (rank === 0 || !(s[rank - 1] <= def * s[0])) return r;
+  // (never at a NaN rcond, where dgelsd keeps every singular value, as the caller asked)
+  if (rank === 0 || rcond !== rcond || !(s[rank - 1] <= def * s[0])) return r;
   const t = gelsdAt(A, m, n, B0, k, def);
   return t[2] < rank && lsSse(A, m, n, B0, k, t[0]) < lsSse(A, m, n, B0, k, r[0]) ? t : r;
 }

@@ -2,8 +2,9 @@
 # near eps max(s), at the cutoff, so NumPy 2.5.1 and Sagebrush compute it on different sides of it (the Householder
 # updates' BLAS summation order). b112_known.json records NumPy's rank and exact residual for each. Sagebrush's
 # noise check (src/runtime/numpy_linalg.ts gelsd) answers each as NumPy does: the rank must be NumPy's and the exact
-# residual at most NumPy's times (1 + tol), on both sides. Then the deviations, where NumPy's answer is wrong: each
-# side's own answer asserted (exit status 1, which run.py reports, if it changes), the printed lines the same.
+# residual at most NumPy's times (1 + tol), on both sides. Then the deviation, where NumPy's answer is wrong, and the
+# rcond = NaN rows, whose digits are rounding noise: each side's own answer asserted (exit status 1, which run.py
+# reports, if it changes), the printed lines the same.
 import json
 import sys
 from fractions import Fraction
@@ -46,17 +47,44 @@ if not SAGEBRUSH and (int(rank) != 31 or abs(s[-1] - 3.060107451777704e-28) > 1e
     fail("I + 10 N", "NumPy's rank %d, s[-1] %.6g; recorded 31, 3.06e-28" % (int(rank), s[-1]))
 print("  deviation asserted")
 
-# Deviation 2: the 6 x 2 row's A (two equal columns) at rcond = NaN, where dgelsd's cutoff keeps every singular value:
-# NumPy 2.5.1 keeps the rounding residue s[-1] = 7.5e-16 (rank 2, x = [3.85e15, -3.85e15], exact residual 6.48,
-# that of x = 0); the noise check drops it as NumPy's default cutoff would (rank 1, x = [0.075, 0.075], exact
-# residual 6.34, the least-squares one).
+# rcond = NaN: dgelsd keeps every singular value, rounding residues included, and so does Sagebrush (the noise check
+# never runs there). x along a residue's direction is 1/s times a rounding residue (about 1e14 to 1e15 here), so its
+# digits depend on BLAS order: the rank and x's magnitude printed, each side's own x and exact residual asserted.
 c = [-4.0, -2, 2, 6, -2, 4]
-A, b = np.array([c, c]).T, np.array([-4.0, -3, -3, -2, 0, 2])
-x, _, rank, _ = np.linalg.lstsq(A, b, rcond=np.nan)
-res = residual(A, x, b)
-print("6 x 2, rcond NaN: residual at most 6.49:", res <= 6.49)
-if SAGEBRUSH and (int(rank) != 1 or abs(res - 6.340346993658944) > 1e-9):
-    fail("6 x 2 rcond NaN", "rank %d, residual %.6g; recorded 1, 6.34" % (int(rank), res))
-if not SAGEBRUSH and int(rank) != 2:
-    fail("6 x 2 rcond NaN", "NumPy's rank %d; recorded 2" % int(rank))
-print("  deviation asserted")
+nan_rows = [
+    ("rank-1 3 x 3", np.array([[1.0, 2, 3], [2, 4, 6], [3, 6, 9]]), np.ones(3), 3, 1e13,
+     [-418135425202882.9, -104533856300720.52, 209067712601441.38], 1.0222142021122578,
+     [-62720313780432.516, 313601568902162.6, -188160941341297.53], 1.2606964221215193),
+    ("6 x 2 equal columns", np.array([c, c]).T, np.array([-4.0, -3, -3, -2, 0, 2]), 2, 1e14,
+     [1284586453546238.5, -1284586453546239.0], 8.602325267042627,
+     [3853759360638717.5, -3853759360638717.5], 6.48074069840786),
+]
+
+
+def lstsq_nan(A, b):
+    # (under NumPy, standard output closed at the file-descriptor level: OpenBLAS's xerbla reports dlascl's NaN
+    # argument there)
+    if SAGEBRUSH:
+        return np.linalg.lstsq(A, b, rcond=np.nan)
+    import ctypes
+    import os
+    sys.stdout.flush()
+    saved, null = os.dup(1), os.open(os.devnull, os.O_WRONLY)
+    os.dup2(null, 1)
+    try:
+        return np.linalg.lstsq(A, b, rcond=np.nan)
+    finally:
+        ctypes.CDLL(None).fflush(None)
+        os.dup2(saved, 1)
+        os.close(saved)
+        os.close(null)
+
+
+for name, A, b, rk, big, sb_x, sb_res, np_x, np_res in nan_rows:
+    x, _, rank, _ = lstsq_nan(A, b)
+    res = residual(A, x, b)
+    print(name, "rcond NaN: rank", int(rank), "max |x| above %g:" % big, bool(np.max(np.abs(x)) > big))
+    want_x, want_res = (sb_x, sb_res) if SAGEBRUSH else (np_x, np_res)
+    if int(rank) != rk or x.tolist() != want_x or res != want_res:
+        fail(name + " rcond NaN", "rank %d, x %r, residual %r; recorded %d, %r, %r" % (int(rank), x.tolist(), res, rk, want_x, want_res))
+print("  rcond NaN rows asserted")
