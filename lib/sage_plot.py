@@ -80,8 +80,7 @@ class Graphics(_InlineFigure):
         g = Graphics(self._primitives + other._primitives)
         g._options = dict(self._options)
         g._options.update(other._options)
-        g._getters = dict(self._getters)
-        g._getters.update(other._getters)
+        # (what the setters set isn't carried into a sum, as Sage's)
         # (as Sage: the larger of the aspect ratios given, a float)
         ars = [float(a) for a in (self.aspect_ratio(), other.aspect_ratio()) if a not in (None, "automatic")]
         if ars:
@@ -233,8 +232,8 @@ class Graphics(_InlineFigure):
             {'xmax': 2.0, 'xmin': 0.0, 'ymax': 3.0, 'ymin': 0.0}
         """
         bb = Panel(self._primitives).data_bbox()
-        lines = [q.minmax() for q in self._primitives if isinstance(q, Line)]
-        if bb and any(lines):
+        lines = [q._minmax() for q in self._primitives if isinstance(q, Line)]
+        if any(lines):
             # (a line's extent is Sage's, its infinities and NaNs included)
             boxes = [b for b in lines if b] + [q.bbox() for q in self._primitives if not isinstance(q, Line) and q.bbox()]
             bb = tuple(f(v for v in (b[i] for b in boxes) if v is not None) for i, f in enumerate((min, max, min, max)))
@@ -242,10 +241,15 @@ class Graphics(_InlineFigure):
             # (as Sage: an empty Graphics is -1..1, integers)
             return {"xmin": -1, "xmax": 1, "ymin": -1, "ymax": 1}
         x0, x1, y0, y1 = bb
-        # (as Sage: an extent of one value widens by 1 each way: a point)
-        if x0 == x1:
+        # (as Sage: an extent of one value widens by 1 each way, a point's;
+        # a NaN bound is the empty extent's -1..1)
+        if x0 != x0 or x1 != x1:
+            x0, x1 = -1, 1
+        elif x0 == x1:
             x0, x1 = x0 - 1.0, x1 + 1.0
-        if y0 == y1:
+        if y0 != y0 or y1 != y1:
+            y0, y1 = -1, 1
+        elif y0 == y1:
             y0, y1 = y0 - 1.0, y1 + 1.0
         return {"xmin": x0, "xmax": x1, "ymin": y0, "ymax": y1}
 
@@ -430,7 +434,17 @@ def _callable(f):
         return fast()
     if callable(f):
         return f
-    c = float(f)
+    try:
+        c = float(f)
+    except TypeError:
+        # (a complex constant: its real part if it is real, else every
+        # point fails, as Sage plots it)
+        z = complex(f)
+        if z.imag:
+            def c_fails(t):
+                raise TypeError("unable to convert %r to float" % (z,))
+            return c_fails
+        c = z.real
     return lambda t: c
 
 
@@ -439,14 +453,18 @@ def _callable(f):
 _PLOT_ERRORS = (ArithmeticError, TypeError, ValueError)
 
 
-def _plot_value(f, t):
-    """f(t) as a float, None where it is not finite; f's errors propagate."""
+def _plot_raw(f, t):
+    """f(t) as a float; a complex value fails (TypeError), as Sage's
+    plot of a function with complex values draws nothing."""
     y = f(t)
     if isinstance(y, complex):
-        if abs(y.imag) > 1e-12:
-            return None
-        y = y.real
-    y = float(y)
+        raise TypeError("unable to convert %r to float" % (y,))
+    return float(y)
+
+
+def _plot_value(f, t):
+    """f(t) as a float, None where it is not finite; f's errors propagate."""
+    y = _plot_raw(f, t)
     return y if math.isfinite(y) else None
 
 
@@ -509,13 +527,16 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
     for t, end in ts:
         y = ev(t)
         if y is False and end:
-            # (an end point where f raises: tried again just inside it)
+            # (an end point where f raises: tried again just inside it; the
+            # value found is kept even if it is not finite, as Sage keeps it)
             for j in range(1, 99):
                 tj = t - end * delta * j / 100
-                y = ev(tj)
-                if y is not False:
-                    t = tj
-                    break
+                try:
+                    y = _plot_raw(f, tj)
+                except _PLOT_ERRORS:
+                    continue
+                t = tj
+                break
         data.append([t, None if y is False else y])
 
     count = [n + len(extra)]
@@ -537,7 +558,7 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
 
     out = data[:1]
     for p, q in zip(data, data[1:]):
-        if p[1] is not None and q[1] is not None:
+        if p[1] is not None and q[1] is not None and math.isfinite(p[1]) and math.isfinite(q[1]):
             out += refine(p, q, 0)
         out.append(q)
     return out
@@ -590,7 +611,15 @@ def _sampled(f, a, b, p, log=False, y_of=None):
     recursion = p.pop("adaptive_recursion", 5)
     randomize = p.pop("randomize", True)
     exclude = p.pop("exclude", None)
-    exclude = [] if exclude is None else [float(e) for e in (exclude if isinstance(exclude, (list, tuple)) else [exclude])]
+    if exclude is None:
+        exclude = []
+    elif hasattr(exclude, "rhs") and hasattr(exclude, "lhs"):
+        # (an equation x == e: its right side, as Sage)
+        exclude = [float(exclude.rhs())]
+    elif isinstance(exclude, (list, tuple)):
+        exclude = [float(e) for e in exclude]
+    else:
+        raise ValueError("exclude needs to be a list of numbers or an equation")
     # (each excluded e is sampled at e - eps and e + eps, eps = (b - a)/1000)
     eps = 0.001 * (b - a)
     extra = [v for e in exclude for v in (e - eps, e + eps)]
@@ -798,6 +827,11 @@ def parametric_plot(funcs, *args, **options):
         return parametric_plot3d(funcs, *args, **options)
     gopts, p = _split(options)
     a, b = _range(args, p)
+    if a == b:
+        raise ValueError("plot start point and end point must be different")
+    if a > b:
+        # (Sage samples nothing over a reversed range)
+        return Graphics([], **gopts)
     fx, fy = (_callable(f) for f in funcs)
     # (sampled as Sage does: the first function refined, the second taken at
     # its samples)
@@ -827,12 +861,28 @@ def polar_plot(r, *args, **options):
     """
     gopts, p = _split(options)
     a, b = _range(args, p)
+    if a == b:
+        raise ValueError("plot start point and end point must be different")
+    if a > b:
+        # (Sage samples nothing over a reversed range)
+        return Graphics([], **gopts)
     fr = _callable(r)
-    good, cuts = _sampled(fr, a, b, p)
+    # (the angle sampled in log t on the 'semilogx' and 'loglog' scales, as
+    # Sage's polar plots: a parametric plot's stays linear)
+    good, cuts = _sampled(fr, a, b, p, log=gopts.get("scale") in ("semilogx", "loglog"))
     p.pop("detect_poles", None)
-    good = [(t, rv * math.cos(t), rv * math.sin(t)) for t, _, rv in good]
+    good = [(t, rv * math.cos(th), rv * math.sin(th)) for t, th, rv in good]
+    fill = p.pop("fill", None)
+    fillcolor = p.pop("fillcolor", None)
+    fillalpha = p.pop("fillalpha", 0.5)
+    lo = _line_options(p)
+    prims = []
+    if fill not in (None, False) and good:
+        # (the region the curve encloses, as Sage's polar fill)
+        prims.append(Polygon([q[1] for q in good], [q[2] for q in good], color=fillcolor or lo["color"], alpha=fillalpha))
+    prims += _piece_lines(_pieces(good, cuts), lo)
     gopts.setdefault("aspect_ratio", 1.0)
-    return Graphics(_piece_lines(_pieces(good, cuts), _line_options(p)), **gopts)
+    return Graphics(prims, **gopts)
 
 
 def _pairs(data, joined=False):
@@ -846,7 +896,7 @@ def _pairs(data, joined=False):
     data = list(data)
     if data and not isinstance(data[0], (tuple, list)):
         try:
-            return [(i, float(y)) for i, y in enumerate(data)]
+            return [(i, _real(y)) for i, y in enumerate(data)]
         except (TypeError, ValueError):
             pass
     out = []
@@ -857,6 +907,37 @@ def _pairs(data, joined=False):
             z = complex(q)
             out.append((z.real, z.imag))
     return out
+
+
+def _real(y):
+    """y as a float, a complex number with no imaginary part too (Sage's
+    list_plot([5+0j, 6+0j]) is against 0, 1)."""
+    try:
+        return float(y)
+    except TypeError:
+        z = complex(y)
+        if z.imag:
+            raise
+        return z.real
+
+
+def _point2(q):
+    """A point (x, y) of a 2D line: a pair (a longer one is Python's
+    unpacking ValueError, as Sage's), or a number z as (re z, im z)."""
+    if isinstance(q, (tuple, list)):
+        if len(q) != 2:
+            raise ValueError("too many values to unpack (expected 2, got %d)" % len(q)) if len(q) > 2 else \
+                ValueError("not enough values to unpack (expected 2, got %d)" % len(q))
+        return float(q[0]), float(q[1])
+    z = complex(q)
+    return z.real, z.imag
+
+
+def _listed(points):
+    """points as a list: an iterator read once, a NumPy array's rows as lists."""
+    if type(points).__module__ == "numpy":
+        return points.tolist()
+    return list(points)
 
 
 def _is3d(pts):
@@ -903,11 +984,11 @@ def line2d(points, **options):
         [1.0, inf]
     """
     gopts, p = _split(options)
-    pts = list(points)
+    pts = [_point2(q) for q in _listed(points)]
     if not pts:
         # (Sage: no points, no primitive)
         return Graphics([], **gopts)
-    return Graphics([Line([float(q[0]) for q in pts], [float(q[1]) for q in pts], **_line_options(p))], **gopts)
+    return Graphics([Line([q[0] for q in pts], [q[1] for q in pts], **_line_options(p))], **gopts)
 
 
 def line(points, **options):
@@ -927,8 +1008,12 @@ def line(points, **options):
 
         sage: line([(0, 1), (2, float('nan'))]).get_minmax_data()
         {'xmax': 2.0, 'xmin': 0.0, 'ymax': 2.0, 'ymin': 0.0}
+        sage: line([(0, float('nan')), (2, 1)]).get_minmax_data()
+        {'xmax': 2.0, 'xmin': 0.0, 'ymax': 1, 'ymin': -1}
+        sage: line([(0, float('inf')), (2, float('-inf'))]).get_minmax_data()
+        {'xmax': 2.0, 'xmin': 0.0, 'ymax': inf, 'ymin': -inf}
     """
-    pts = list(points)
+    pts = _listed(points)
     if _is3d(pts):
         from sage_plot3d import line3d
         return line3d(pts, **options)
@@ -943,14 +1028,20 @@ def point(points, **options):
         sage: point((1, 2)), point([(0, 0), (1, 1)], size=30)
         (Graphics object consisting of 1 graphics primitive, Graphics object consisting of 1 graphics primitive)
     """
-    if isinstance(points, (tuple, list)) and len(points) == 3 and not isinstance(points[0], (tuple, list)) or _is3d(list(points)):
+    if not isinstance(points, (tuple, list)):
+        # (an iterator read once: zip(xs, ys))
+        points = _listed(points)
+    if len(points) == 3 and not isinstance(points[0], (tuple, list)) or _is3d(points):
         # (a point in space, as Sage)
         from sage_plot3d import point3d
         return point3d(points, **options)
     gopts, p = _split(options)
-    if isinstance(points, (tuple, list)) and len(points) == 2 and not isinstance(points[0], (tuple, list)):
+    if len(points) == 2 and not isinstance(points[0], (tuple, list)):
         points = [points]
     pts = list(points)
+    if not pts:
+        # (Sage: no points, no primitive)
+        return Graphics([], **gopts)
     size = p.pop("size", p.pop("pointsize", 10))
     o = {"color": _color(p), "size": math.sqrt(float(size)) * 0.9, "marker": p.pop("marker", "o"),
          "alpha": p.pop("alpha", None), "legend_label": p.pop("legend_label", None)}

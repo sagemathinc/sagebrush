@@ -7,6 +7,10 @@
 # its own random() stream, which Sagebrush's differs from (the deviations file); only that structure is compared.
 import builtins
 import numpy as np
+try:
+    set_verbose(-1)  # (Sage's warnings about failed points print to stdout)
+except NameError:
+    pass
 
 def show(label, f):
     try:
@@ -148,3 +152,45 @@ show("sum aspect none+2", lambda: (line([(0, 0), (1, 1)]) + line([(0, 0), (1, 2)
 show("one aspect", lambda: line([(0, 0), (1, 1)], aspect_ratio=2).aspect_ratio())
 show("sum range", lambda: sorted((line([(0, 0), (1, 1)], xmin=-3) + line([(0, 0), (1, 2)], xmin=-5)).get_axes_range().items()))
 show("graph plot axes", lambda: (graphs.CycleGraph(3).plot().axes(), graphs.CycleGraph(3).plot().aspect_ratio()))
+
+# (the Codex review's rows) points from an iterator; empty data; parametric and polar ranges, polar fill and log
+# angle, a parametric plot's linear t on a log scale; a space curve's samples; extents with infinities and NaNs;
+# arrays and complex numbers as line points; real-valued complex data; what a sum carries; an equation or a scalar
+# as exclude; an end point's retry value kept; complex function values and constants
+show("point zip", lambda: [r6(p.xdata) for p in point(zip([1, 3], [2, 4]))])
+show("empty data", lambda: (len(list_plot([])), len(list_plot([], plotjoined=True)), len(point([]))))
+show("parametric equal ends", lambda: parametric_plot((ident, ident), (0, 0), **K))
+show("parametric reversed", lambda: len(parametric_plot((ident, ident), (1, 0), **K)))
+show("polar equal ends", lambda: polar_plot(1, (0, 0), **K))
+show("polar reversed", lambda: len(polar_plot(1, (1, 0), **K)))
+show("polar fill", lambda: [p.__class__.__name__ for p in polar_plot(1, (0, pi), fill=True, **K)])
+show("polar semilogx", lambda: r6(polar_plot(1, (1, 10), scale='semilogx', **K)[0].xdata))
+show("parametric semilogx", lambda: r6(parametric_plot((ident, ident), (1, 100), scale='semilogx', **K)[0].xdata))
+seen = []
+def rec(t):
+    seen.append(builtins.round(float(t), 6)); return t
+parametric_plot((rec, ident, ident), (0, 1), **K)
+show("space curve samples n3", lambda: seen[:])
+del seen[:]
+parametric_plot((rec, ident, ident), (0, 1))
+show("space curve samples default", lambda: (len(seen), seen[:3]))
+show("extent infinities", lambda: sorted(line([(0, float('inf')), (2, float('-inf'))]).get_minmax_data().items()))
+show("extent nan first y", lambda: sorted(line([(0, float('nan')), (2, 1)]).get_minmax_data().items()))
+show("extent nan x", lambda: sorted(line([(0, 1), (float('nan'), 2)]).get_minmax_data().items()))
+show("line array in space", lambda: type(line(np.array([[0, 0, 0], [1, 1, 1]]))).__name__ in ('Line', 'Graphics3d'))
+show("line2d triple", lambda: line2d([(0, 1, 2)]))
+show("line2d complex", lambda: pieces(line2d([1+2j, 3+4j])))
+show("list_plot real complex", lambda: [(r6(p.xdata), r6(p.ydata)) for p in list_plot([5+0j, 6+0j])])
+a = line([(0, 0), (1, 1)]); a.axes(False); a.axes_labels(['x', 'y']); b = line([(0, 0), (1, 2)])
+show("sum getters", lambda: ((a + b).axes(), (a + b).axes_labels(), (b + a).axes(), (b + a).axes_labels()))
+show("exclude equation", lambda: xs(plot(ident, (0, 1), exclude=x == 1/2, **K)))
+show("exclude scalar", lambda: plot(ident, (0, 1), exclude=1/2, **K))
+def retry(t):
+    if t == 0:
+        raise ValueError("no")
+    if t < 0.1:
+        return float('inf')
+    return t
+show("end retry kept", lambda: pieces(plot(retry, (0, 1), **K)))
+show("complex values", lambda: (len(plot(lambda t: complex(t, 0), (0, 1), **K)), len(plot(lambda t: complex(t, 1e-20), (0, 1), **K))))
+show("complex constant", lambda: (pieces(plot(complex(2, 0), (0, 1), **K)), len(plot(complex(2, 1), (0, 1), **K))))
