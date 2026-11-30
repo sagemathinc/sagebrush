@@ -102,6 +102,6 @@ print((gd == p, gd < p, gd >= p, gd > p, gd <= p, p < gd, p >= gd), (2*gd < p, p
 print((E37(0) in U, E37(0) in TD, False in TD, QQ(0) in TD, 0.0 in TD, True in TD, 1 in TD, '0' in TD, None in TD))
 print((D(0) in U, U(0) in U, U(0) in TD, gd in U, [] in U, [0] in TD, [] in TD, ['0x2'] in TD, [1/2] in TD, E37(0, 0) in TD, 2*p in TD))
 print(F5.count_points('0x2'), F5.count_points(b'2'), F5.count_points('_2'), TD(['0x2']), TD([b'2']), TD(['0o2']))
-for n in ['0 x2', '2/1', RR('inf'), RR('nan'), RR('-inf'), RealField(100)('inf')]:
+for n in ['0 x2', '2/1', RR('inf'), RR('nan'), RR('-inf'), RealField(100)('inf'), RDF('inf'), RDF('nan')]:
     show(lambda: F5.count_points(n))
 print([hasattr(gd, n) for n in ['curve', 'height', 'xy', 'has_finite_order', 'order', 'element', 'parent', 'is_zero']], [hasattr(p, n) for n in ['curve', 'height', 'xy', 'has_finite_order']])

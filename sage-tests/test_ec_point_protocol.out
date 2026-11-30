@@ -70,4 +70,6 @@ TypeError
 TypeError
 TypeError
 TypeError
+OverflowError
+ValueError
 [False, False, False, False, True, True, True, True] [True, True, True, True]
