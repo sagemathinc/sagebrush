@@ -302,7 +302,7 @@ function hostsView() {
     <section class="col main">
       <div class="sechead"><h2>Needs you <span data-region="needsCount"></span></h2></div><div data-region="needs"></div>
       <div class="sechead"><h2>Agents</h2><label class="muted check"><input type="checkbox" id="arch" ${showArchived ? "checked" : ""}> show archived</label><button class="small primary" id="new">+ Start an agent</button></div>
-      <table class="agents clickable fixed"><colgroup><col style="width:38%"><col><col class="c24" style="width:130px"><col style="width:150px"></colgroup><thead><tr><th>Agent</th><th>Status</th><th class="num">Last 24 hours</th><th></th></tr></thead><tbody data-region="agents"></tbody></table>
+      <table class="agents clickable fixed"><colgroup><col style="width:38%"><col>${cur() ? "" : `<col style="width:130px">`}<col style="width:150px"></colgroup><thead><tr><th>Agent</th><th>Status</th><th class="num">Last 24 hours</th><th></th></tr></thead><tbody data-region="agents"></tbody></table>
       <div data-region="teams"></div>
       <div class="sechead"><h2>Messages between agents</h2></div><div data-region="msgs"></div>
     </section></main>${cur() ? `<div class="split" data-split="pane" title="Drag to resize"></div>${paneShell()}` : ""}</div>`;

@@ -141,6 +141,20 @@ try {
   // (switching agents and back keeps the receipts)
   await ev("(() => { const s = document.getElementById('agent'); s.value = pilot.agents[1].id; s.onchange(); s.value = pilot.agents[0].id; s.onchange(); })()");
   check(await until("document.querySelectorAll('.pc-receipt').length >= 4"), "receipts kept across a re-mount", await ev("document.querySelectorAll('.pc-receipt').length"));
+  // (the Turns view: one item per turn, newest first, read when opened; j/k page, s stars, y archives, m marks unread)
+  await ev("document.querySelector('[data-mode=turns]').click()");
+  check(await until("document.querySelectorAll('.pc-reader .rd-item').length >= 2 && !document.querySelector('.pc-reader').hidden && document.querySelector('.pc-stream').hidden"), "Turns: an item per turn, instead of the log", await ev("document.querySelectorAll('.rd-item').length"));
+  check(await ev("!!document.querySelector('.rd-item.sel') && !!document.querySelector('.rd-detail .turn') && !!document.querySelector('.rd-h').textContent"), "…the newest opens with its subject and turn");
+  const key = (k) => ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ${J(k)}, bubbles: true }))`);
+  const selId = () => ev("document.querySelector('.rd-item.sel')?.dataset.rdId");
+  const first = await selId(); await key("j"); const second = await selId();
+  check(first && second && first !== second, "…j opens the older one", { first, second });
+  await key("s"); check(await until("!!document.querySelector('.rd-item.sel .rd-star')"), "…s stars it");
+  await key("m"); check(await until("document.querySelector('.rd-item.sel').classList.contains('unread')"), "…m marks it unread, and it stays unread while open");
+  await key("y"); check(await until(`!document.querySelector('[data-rd-id=${J(second)}]') && !!document.querySelector('.rd-item.sel')`), "…y archives it, and the next opens");
+  await ev("document.querySelector('[data-rd-view=starred]').click()"); check(await until("document.querySelectorAll('.rd-item').length === 1"), "…Starred shows the starred one, archived or not");
+  await ev("document.querySelector('[data-rd-view=all]').click()");
+  await ev("document.querySelector('[data-mode=log]').click()"); check(await until("!document.querySelector('.pc-stream').hidden && document.querySelector('.pc-reader').hidden"), "the chat log again, one click");
   const shot = await send("Page.captureScreenshot", { format: "png" });
   if (shot?.data && process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from(shot.data, "base64"));
   check(errors.length === 0, "no page errors", errors);

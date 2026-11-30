@@ -13,6 +13,7 @@ import type { Turn, UserEntry } from "../../../workspace/agent-chat/events";
 import { CSS } from "./style";
 import { deviceKey, sign, type Receipt } from "./sign";
 import { timeagoHtml } from "../timeago";
+import { mountReader, READER_CSS } from "./reader";
 
 /** The backend's surface the pane uses: the stub's (Mock), and, where the backend has them (mock/ via the shell's
  *  adapter), steering into a running turn, a message's delivery state and the page's signed ops recorded. */
@@ -35,17 +36,19 @@ const drafts = new Map<string, string>(); // the composer's unsent text
 
 type Item = { key: string; t: number; sig: string; node: () => HTMLElement };
 
-export function mountChat(el: HTMLElement, agentId: string, backend: PilotBackend): { dispose(): void } {
+export function mountChat(el: HTMLElement, agentId: string, backend: PilotBackend, opts: { mode?: "turns" | "log" } = {}): { dispose(): void } {
   if (!document.getElementById("pc-style")) {
     const s = document.createElement("style");
     s.id = "pc-style";
-    s.textContent = CSS;
+    s.textContent = CSS + READER_CSS;
     document.head.append(s);
   }
   const B = backend;
   const agent = () => B.agent(agentId);
   el.classList.add("pc");
-  el.innerHTML = `<div class="pc-stream" tabindex="0" aria-live="polite"></div>
+  el.innerHTML = `<div class="pc-mode"><span class="pc-small">Show</span><div class="rd-views"><button type="button" data-mode="turns" title="One item per turn, like an inbox">✉ Turns</button><button type="button" data-mode="log" title="Everything in order">Chat log</button></div></div>
+    <div class="pc-reader"></div>
+    <div class="pc-stream" tabindex="0" aria-live="polite"></div>
     <button class="pc-newer" hidden>↓ Latest</button>
     <div class="pc-queue" hidden></div>
     <div class="pc-acts"></div>
@@ -56,6 +59,26 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   const form = el.querySelector<HTMLFormElement>(".pc-compose")!, text = form.querySelector("textarea")!, sendBtn = form.querySelector("button")!;
   const hint = el.querySelector<HTMLElement>(".pc-hint")!, queueBtn = form.querySelector<HTMLButtonElement>(".pc-queue-btn")!;
   text.value = drafts.get(agentId) ?? "";
+  // (two views of one history, the choice kept per agent in this browser: Turns, an inbox of turns, and the chat log)
+  const MODE_KEY = `pilot-chat-mode:${agentId}`;
+  let mode: "turns" | "log" = (localStorage.getItem(MODE_KEY) as "turns" | "log") || opts.mode || "turns";
+  const readerEl = el.querySelector<HTMLElement>(".pc-reader")!;
+  let reader: ReturnType<typeof mountReader> | null = null;
+  const setMode = (m: "turns" | "log") => {
+    mode = m; localStorage.setItem(MODE_KEY, m);
+    el.querySelectorAll<HTMLElement>("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
+    stream.hidden = m !== "log"; readerEl.hidden = m !== "turns"; if (m === "turns") newer.hidden = true;
+    if (m === "turns" && !reader) reader = mountReader(readerEl, {
+      agentId, agent, messages: () => B.messages as (Message & MsgState)[], receipts: () => receipts.get(agentId) ?? [],
+      turnNode: (a, t) => turnView(a, t),
+      messageNode: (a, m) => messageView(a, m), md, viewSig: () => [...expanded].join(","),
+      personNode: (a, m) => personView(a, m), userNode: (u) => userNode(u, md),
+      receiptNode: (id) => receiptView((receipts.get(agentId) ?? []).find((r) => r.id === id)!),
+    });
+    render();
+    if (m === "log") stream.scrollTop = stream.scrollHeight;
+  };
+  el.querySelector(".pc-mode")!.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-mode]"); if (b) setMode(b.dataset.mode as "turns" | "log"); });
   text.oninput = () => drafts.set(agentId, text.value);
 
   // ---- the stream: entries, messages and receipts in time order; only what changed is drawn again
@@ -118,6 +141,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   function render() {
     const a = agent();
     if (!a) { stream.innerHTML = `<div class="pc-empty">This agent is gone.</div>`; return; }
+    if (mode === "turns") { reader?.render(); controls(a); return; }
     const bottom = atBottom(), all = items(a);
     let start = firstKey ? all.findIndex((x) => x.key === firstKey) : -1;
     if (start < 0 || (bottom && all.length - start > 3 * PAGE)) start = Math.max(0, all.length - PAGE);
@@ -312,11 +336,11 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   void deviceKey(); // (made once, before the first signature is asked for)
   let pending = false;
   const off = B.on(() => { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; render(); }); });
-  render();
-  stream.scrollTop = stream.scrollHeight;
+  setMode(mode);
   return {
     dispose() {
       off();
+      reader?.dispose();
       el.classList.remove("pc");
       el.innerHTML = "";
     },
