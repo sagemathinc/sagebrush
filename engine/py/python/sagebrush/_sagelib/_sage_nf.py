@@ -181,10 +181,37 @@ def _integer_literal(x):
 
 
 def _rational_text(x):
-    """Text as Sage's QQ reads it ('7/3', '7.0', '0x15'); refused otherwise."""
+    """Text as Sage's QQ reads it ('7/3', '7.0', '0x15', '1e3'); refused
+    otherwise.  A decimal exponent is admitted first: '1e300000000' would be
+    a number of 10^9 bits.
+
+    EXAMPLES::
+
+        sage: from _sage_nf import _rational_text  # sagebrush only
+        sage: [str(_rational_text(t)) for t in ['7/3', ' 7.0', '1e3']]  # sagebrush only
+        ['7/3', '7', '1000']
+        sage: try:  # sagebrush only
+        ....:     _rational_text('1e100000000000000')
+        ....: except MemoryError as e:
+        ....:     print(type(e).__name__, e.allowance_for)
+        SagebrushMemoryError one number
+    """
     v = _text_integer(x)
     if v is not None:
         return v
+    import re
+    m = re.fullmatch(r"\s*[+-]?(\d*)(?:\.(\d*))?[eE]([+-]?\d+)\s*", x)
+    if m:
+        # (about (|exponent| + digits) log2(10) bits, against a quarter of
+        # the memory figure, before Fraction makes 10^exponent)
+        import _capacity
+        import _memguard
+        ex = m.group(3).lstrip("+-")
+        e = int(ex) if len(ex) <= 18 else 10 ** 18
+        need = ((e + len(m.group(1)) + len(m.group(2) or "")) * 3322 // 1000 + 7) // 8
+        limit = _capacity.heap_figure() // 4
+        if need > limit:
+            raise _memguard.memory_guard("The rational %s" % (x.strip()[:40],), need, limit, "one number")
     try:
         return _F(x.strip())
     except (ValueError, ZeroDivisionError):
@@ -1974,6 +2001,9 @@ class PrimeIdealPower:
 def _ideal_power_admit(n, e):
     """Admit (n)^e's generator, about e log2(n) bits, against a quarter of
     the memory figure, before it is computed."""
+    if n <= 1:
+        # ((0)^e and (1)^e stay small)
+        return
     import _capacity
     import _memguard
     need, limit = (e * max(1, n.bit_length()) + 7) // 8, _capacity.heap_figure() // 4
