@@ -3186,9 +3186,11 @@ def _admit_power_mod(b, k, m):
     and modulus m before it runs.  A polynomial modulus over a finite base
     bounds every intermediate value; otherwise the result's size is bounded
     above (a scalar modulus reduces only the coefficients, so the degree is
-    deg(b) k; over ZZ or QQ a polynomial modulus bounds the degree but not
-    the coefficients, which gain at most the bits of b, m and the degree a
-    product) and admitted against memory.  Other operands are refused.
+    deg(b) k; over ZZ or QQ a polynomial modulus of degree n bounds the
+    degree but not the coefficients: b^k mod m grows like |b(alpha)|^k at
+    m's largest root alpha, so each factor of b adds at most the bits of b
+    and of n, and n times the bits of m's coefficients) and admitted against
+    memory.  Other operands are refused.
 
     EXAMPLES::
 
@@ -3202,6 +3204,13 @@ def _admit_power_mod(b, k, m):
         ....:         return str(e).splitlines()[1].split(" needs")[0]
         sage: refused(lambda: power_mod(x + 1, 2^40, 7)), refused(lambda: power_mod(x + 2, 2^40, x^2 + 1))  # sagebrush only
         ('power_mod with exponent 1099511627776', 'power_mod with exponent 1099511627776')
+        sage: import _capacity; saved_eg = _capacity.effective_guard_bytes  # sagebrush only
+        sage: _capacity.effective_guard_bytes = lambda c: 10000  # sagebrush only
+        sage: m = x^20 + 1023*x^19 - 1023*x + 1  # sagebrush only
+        sage: power_mod(x + 2, 4, m).degree(), refused(lambda: power_mod(x + 2, 64, m))  # sagebrush only
+        (4, 'power_mod with exponent 64')
+        sage: _capacity.effective_guard_bytes = saved_eg; _capacity.effective_guard_bytes is saved_eg  # sagebrush only
+        True
     """
     from _sage_ff import Polynomial_ff
     polys = (_Polynomial, Polynomial_ff)
@@ -3224,7 +3233,7 @@ def _admit_power_mod(b, k, m):
         if not rational:
             raise TypeError("power_mod is not supported for %s modulo %s" % (parent(b), parent(m)))
         n = m.degree()
-        need = n * ((k * (bits(b) + bits(m) + n.bit_length()) + 7) // 8 + 16)
+        need = n * ((k * (bits(b) + n.bit_length() + n * bits(m)) + 7) // 8 + 16)
     else:
         if not (finite or rational):
             raise TypeError("power_mod is not supported for %s modulo %s" % (parent(b), parent(m)))
