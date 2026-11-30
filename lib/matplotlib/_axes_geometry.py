@@ -406,14 +406,19 @@ def autoscale(ax, enable, axis, tight=None):
     tight=True: that axis's margins 0 first, as matplotlib's.
     An axis shared with other Axes changes for all of them; one without data
     keeps its view, as matplotlib's autoscale_view."""
+    # (autoscaling again gives matplotlib's once-per-autoscale warnings again)
+    ax.__dict__.setdefault("_log_warned", set()).clear()
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
         if axis not in ("both", a) and enable is not None:
             continue
         group = ax._group(a)
         if tight and enable is not False:
+            # (this Axes' margin, as matplotlib's; a shared axis autoscales with the margins of the Axes that asked)
+            ax._opts[a + "margin"] = 0.0
+        if enable is not False:
             for g in group:
-                g._opts[a + "margin"] = 0.0
+                g.__dict__["_mfrom_" + a] = ax
         if enable is None and ax._opts.get("_" + a + "fixed"):
             continue
         if enable or enable is None:

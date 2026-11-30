@@ -1291,36 +1291,56 @@ def _mpl_decade_greater(x):
 
 def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
     """matplotlib's autoscaling of a log axis from its positive data limits: LogLocator.nonsingular (no positive
-    data 1 to 10; a single value the decades around it), then the margins in log10 space, not past a positive
-    sticky value (with a margin); margins past the doubles 1 to 10, as matplotlib's"""
+    data 1 to 10; a single value the decades around it, the data's smallest where the decade below underflows),
+    then the margins in log10 space, not past a positive sticky value (with a margin); a range still not finite 1
+    to 10, and equal limits the decades around them with the identical-limits warning, as matplotlib's"""
+    import warnings
+
+    def once(k, message, category):
+        # (warned: the set of warnings given, by key, until the data or scale changes)
+        if warned is None or k not in warned:
+            warnings.warn(message, category, stacklevel=3)
+            if warned is not None:
+                warned.add(k)
     if lo is None or hi is None:
         lo, hi = 1.0, 10.0
-    elif lo == hi:
+    minpos = lo  # (the smallest positive value: LogLocator's minpos)
+    if lo == hi:
         lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi)
-    minpos = lo
+    if lo <= 0:  # (the decade below a tiny value underflowing: the value itself)
+        lo = minpos
     # (sticky values only with a margin, as matplotlib's autoscale_view collects them)
     lob, hib = _mpl_sticky_bounds(lo, hi, [v for v in stickies if v > 0] if margin else ())
     if margin:
-        # (matplotlib's LogTransform there and back: log10, then exp(v ln 10), its inverse for base 10)
+        # (matplotlib's LogTransform there and back: log10, then exp(v ln 10), its inverse for base 10; past the
+        # doubles numpy's exp is inf, with its warning)
         lt, ht = math.log10(lo), math.log10(hi)
         d = (ht - lt) * margin
-        try:
-            lo, hi = math.exp((lt - d) * math.log(10.0)), math.exp((ht + d) * math.log(10.0))
-        except OverflowError:
-            # (numpy's exp is inf there, with its warning; LogLocator.view_limits makes a range not finite 1 to 10)
-            # (warned: the set of warnings given, by key, until the data or scale changes)
-            if warned is None or key not in warned:
-                import warnings
-                warnings.warn("overflow encountered in exp", RuntimeWarning, stacklevel=2)
-                if warned is not None:
-                    warned.add(key)
-            return 1.0, 10.0
+
+        def exp10(v):
+            try:
+                return math.exp(v * math.log(10.0))
+            except OverflowError:
+                once(key, "overflow encountered in exp", RuntimeWarning)
+                return math.inf
+        lo, hi = exp10(lt - d), exp10(ht + d)
         if lo <= 0:  # (exp underflowing to 0: LogLocator.nonsingular's smallest positive value)
             lo = minpos
     if lob is not None:
         lo = max(lo, lob)
     if hib is not None:
         hi = min(hi, hib)
+    if not (math.isfinite(lo) and math.isfinite(hi)):
+        # (LogLocator.view_limits: a range not finite is 1 to 10)
+        return 1.0, 10.0
+    if lo == hi:
+        # (LogLocator.view_limits' nonsingular, the decades around them; then, if they are still equal, set_xlim's
+        # identical-limits warning and its nonsingular again, as matplotlib's autoscale_view goes)
+        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi)
+        if lo == hi:
+            once(key[:1] + " identical", "Attempting to set identical low and high %slims makes transformation "
+                 "singular; automatically expanding." % key[:1], UserWarning)
+            lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi)
     return lo, hi
 
 
@@ -1639,6 +1659,9 @@ class Panel:
                 # (data, none of it positive: matplotlib's warning, once until the data or scale changes)
                 warned = o.get("log_warned")
                 for a, log, vals, h in (("x", xlog, xs, had[0]), ("y", ylog, ys, had[1])):
+                    # (only when the axis autoscales: limits set, or a shared axis's, give no warning)
+                    if o.get(a + "min") is not None or o.get(a + "max") is not None:
+                        continue
                     if log and h and not vals and (warned is None or a not in warned):
                         import warnings
                         warnings.warn("Data has no positive values, and therefore cannot be log-scaled.", UserWarning, stacklevel=2)

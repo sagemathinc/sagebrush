@@ -5551,6 +5551,11 @@
   "owner": "matplotlib mathtext (@sagebrush-matlab)",
   "reason": "\"cap\" is TeX's \\cap, the set intersection symbol (∩) in the mathtext tables, not a cap: nothing is refused"
  },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(a + \"min\") is not None or o.get(a + \"max\") is not None: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "matched text (axis limits set, xmin/xmax options) that refuses nothing"
+ },
  "lib/_graphics.py :: _mpl_autoscale :: its view_limits'\"\"\" #0": {
   "class": "none",
   "owner": "matplotlib",
@@ -5570,6 +5575,11 @@
   "class": "none",
   "owner": "matplotlib",
   "reason": "matched text (axis limits, a docstring) that refuses nothing"
+ },
+ "lib/_graphics.py :: _mpl_log_autoscale :: to 10, and equal limits the decades around them with the identical-limits warning, as matplotlib's\"\"\" #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "docstring: matplotlib's axis view limits, not a resource limit"
  },
  "lib/_graphics.py :: _mpl_log_set_lim :: \"\"\"matplotlib's Axis._set_lim on a log axis: equal limits widened to the decades around them (LogLocator's #0": {
   "class": "none",
