@@ -973,21 +973,21 @@ class ufunc:
                                  if isinstance(x, ndarray) and x.dtype.kind == "O" else x for x in args)
                 # (a scalar operand is in every lane: given as 1 only when no lane is computed)
                 none = not m.any()
-                if none and dtype is None:  # (a scalar is cast even so)
+                if none and dtype is None:  # (a scalar cast even so)
                     _np._cast_over(self._result_dtype([asarray(x) if isinstance(x, generic) else x for x in args]), None, 0,
                                    *[x for x in args if not isinstance(x, ndarray)])
                 args = tuple(_np.where3(m, x, array(1, dtype=x.dtype)) if isinstance(x, ndarray)
                              else type(x)(1) if none and isinstance(x, (_builtins.int, _builtins.float, _builtins.complex)) and not isinstance(x, _builtins.bool)
                              else x for x in args)
         if dtype is not None:
-            # (the loop is resolved from dtype before computing, as NumPy's:
+            # (the loop resolved from dtype before computing, as NumPy's:
             # the inputs cast to it under the casting rule, then the operation
             # in it; but a comparison's dtype names only its output, bool)
             dt = self._loop(dtype)
             if self._op not in _BOOL_OUT:
                 pairs = self._admit(args, dt, casting)
                 _out_cast(self.__name__, dt, out, casting)
-                _np._cast_over(dt, self.__name__, where is not True and (where,), *src)
+                _np._cast_over(dt, self.__name__, where is not True and (where, out), *src)
                 r = self._apply_cast(pairs)
             else:
                 _out_cast(self.__name__, _dtype_of("bool"), out, casting)

@@ -5818,15 +5818,16 @@ newBuiltinModule("_numpy", (m) => {
   // (operands a ufunc converts to its float32 or complex64 loop (dt) before computing: a finite value past float32's
   // range NumPy's 'overflow encountered in cast' (castOverflow), given now, so an error leaves out as it was; a complex
   // value cast to float32 keeps only its real part, each operand's warning its own. An array operand NumPy casts in its
-  // loop: in a masked call's (where= an array: masked is (where,)) every one, every lane; otherwise, in order, from the
-  // first one cast that is past 1-D or past NumPy's buffer (8192 elements of its own). Its overflow is named for the
+  // loop: in a masked call's (where= an array: masked is (where, out)) every one, every lane; otherwise, in order, from
+  // the first one cast that is past 1-D or past NumPy's buffer (8192 elements of its own). Its overflow is named for the
   // ufunc (name) and given after out is written; scalars and 0-d arrays are cast before.
-  // Masked: the operands' shapes and where's checked first; a loop that clears the flags (absolute, maximum, ...) drops
-  // that overflow once a lane is computed)
+  // Masked: the shapes of the operands, out and where checked first, as NumPy's; a loop that clears the flags
+  // (absolute, maximum, ...) drops that overflow once a lane is computed)
   fn("_cast_over", (dt: any, name: any, masked: any, ...xs: any[]) => {
     const t = toDtype(dt);
     if (t !== D.float32 && t !== D.complex64) return null;
     const w = Array.isArray(masked) ? asarray(masked[0]) : null;
+    const o = Array.isArray(masked) && masked[1] instanceof NDArray ? masked[1] : null;
     let inLoop = false;
     const arrs: NDArray[] = [];
     for (const x of xs) {
@@ -5838,10 +5839,14 @@ newBuiltinModule("_numpy", (m) => {
         continue;
       }
     }
+    if (w instanceof NDArray) {
+      const b = broadcastShapes(...arrs.map((a) => a.shape), ...(o ? [o.shape] : []), w.shape);
+      if (o && (o.ndim !== b.length || o.shape.some((n, i) => n !== b[i])))
+        raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(o.shape)} doesn't match the broadcast shape ${shapeStr(b)}`);
+    }
     let late = !!w;
     const inL = arrs.map((a) => typeof name === "string" && a.ndim > 0 && (late ||= a.dt !== t && (a.ndim > 1 || a.size > 8192)));
     for (const pass of [0, 1]) {
-      if (pass && w instanceof NDArray) broadcastShapes(...arrs.map((a) => a.shape), w.shape);
       for (const [k, a] of arrs.entries()) {
         if (a.dt.ctor !== Float64Array || !(a.dt.kind === "f" || a.dt.cplx)) continue;
         if (+inL[k] !== pass) continue;
