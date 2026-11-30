@@ -125,3 +125,13 @@ test("warnings: a _functools.py beside the program leaves functools.partial's ca
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+// (a review's hold: a Windows source build names its library files with backslashes, and the module loader's check
+// for functools.py must still find it)
+test("warnings: the module loader finds the library's functools.py under either path separator", () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { libRelPath } = require("../src/compile.js");
+  assert.equal(libRelPath("C:\\sb\\lib\\functools.py", "C:\\sb\\lib"), "functools.py");
+  assert.equal(libRelPath("/sb/lib/functools.py", "/sb/lib"), "functools.py");
+  assert.equal(libRelPath("C:\\sb\\other\\functools.py", "C:\\sb\\lib"), null);
+});

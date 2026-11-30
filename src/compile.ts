@@ -134,6 +134,12 @@ function libPath(filename: string): string | null {
   const dir = libDir();
   return filename.startsWith(dir + "/") ? filename.slice(dir.length + 1) : null;
 }
+// (a library file's path in lib/ with either separator, as a Windows source build names its files: for the module
+// loader's own checks)
+export function libRelPath(filename: string, dir: string = libDir()): string | null {
+  const f = filename.replace(/\\/g, "/"), d = dir.replace(/\\/g, "/");
+  return f.startsWith(d + "/") ? f.slice(d.length + 1) : null;
+}
 // (a module's path for precompiled code: a library file's path in lib/, or
 // a mounted package file's "pkg:<dir>/<path>" (its checked bytes); else null)
 function precompiledPath(filename: string): string | null {
@@ -285,7 +291,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     for (const k of keys) dictDelete(R.sysModules, k);
     throw e;
   }
-  libraryModuleRan(m, libPath(filename));
+  libraryModuleRan(m, libRelPath(filename));
   return m;
 }
 
