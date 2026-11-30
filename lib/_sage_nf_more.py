@@ -7,9 +7,6 @@ that are not rational ideals."""
 import re
 from fractions import Fraction
 
-_BLANK = "[ \\t\\n\\r\\f\\v]"
-
-
 def text_integer(x):
     """The integer text (or bytes) x writes as Sage's Integer reads it, None
     for other text: up to a NUL, underscores dropped anywhere, a sign, then
@@ -29,14 +26,27 @@ def text_integer(x):
             x = bytes(x).decode("ascii")
         except UnicodeDecodeError:
             return None
-    m = re.fullmatch(_BLANK + "*([+-]?)" + _BLANK + "*(0[xXbBoO])?([0-9a-zA-Z \\t\\n\\r\\f\\v]*)", x.split("\0")[0].replace("_", ""))
-    if m is None:
+    # (one pass, never a regular expression: three runs of blanks that touch
+    # backtrack in cubic time on a long blank text)
+    s = x.split("\0")[0].replace("_", "")
+    blank = " \t\n\r\f\v"
+    i, n = 0, len(s)
+    while i < n and s[i] in blank:
+        i += 1
+    sign = ""
+    if i < n and s[i] in "+-":
+        sign, i = s[i], i + 1
+        while i < n and s[i] in blank:
+            i += 1
+    base = 10
+    if s[i:i + 2] in ("0x", "0X", "0b", "0B", "0o", "0O"):
+        base, i = {"x": 16, "b": 2, "o": 8}[s[i + 1].lower()], i + 2
+    digits = "".join(c for c in s[i:] if c not in blank)
+    ok = "0123456789abcdefghijklmnopqrstuvwxyz"[:base]
+    ok += ok.upper()
+    if not digits or any(c not in ok for c in digits):
         return None
-    base = {None: 10, "x": 16, "b": 2, "o": 8}[m.group(2) and m.group(2)[1].lower()]
-    digits = re.sub(_BLANK, "", m.group(3))
-    if not digits or any(int(c, 36) >= base for c in digits):
-        return None
-    return int(m.group(1) + digits, base)
+    return int(sign + digits, base)
 
 
 def integer_literal(x):
@@ -59,6 +69,44 @@ _TOKEN = re.compile(r"""
   | (?P<name>[A-Za-z_]\w*)
   | (?P<op>\*\*|//|[-+*/^()])
 """, re.VERBOSE | re.ASCII)
+
+
+def _bits(q):
+    # (the larger of a rational's numerator and denominator, in bits)
+    q = Fraction(q)
+    return max(abs(q.numerator).bit_length(), q.denominator.bit_length())
+
+
+def _name(q):
+    # (a number for a message: in full when small, else by its size, never
+    # str() of a huge one, which Python refuses past 4300 digits)
+    b = _bits(q)
+    return str(q) if b <= 64 else "a %d-bit number" % b
+
+
+def _combine(op, v, w):
+    """v op w, its result admitted first: about bits(v) + bits(w) for a
+    product, a quotient or a sum of rationals, the larger and one for a
+    sum of integers, bits(v) for an integer quotient."""
+    bv, bw = _bits(v), _bits(w)
+    if op in "+-" and isinstance(v, int) and isinstance(w, int):
+        bits = max(bv, bw) + 1
+    elif op == "//" and isinstance(v, int) and isinstance(w, int):
+        bits = bv
+    else:
+        bits = bv + bw + 1
+    _guard("The result of %s %s %s" % (_name(v), op, _name(w)), (bits + 7) // 8)
+    if op == "*":
+        return v * w
+    if op in "+-":
+        return v + w if op == "+" else v - w
+    if w == 0:
+        raise ZeroDivisionError("rational division by zero")
+    if op == "//" and isinstance(v, int) and isinstance(w, int):
+        # (an integer quotient is floored, as Sage's 7 // 3; in QQ, a
+        # field, it is the quotient)
+        return v // w
+    return Fraction(v) / w
 
 
 def _guard(what, need):
@@ -100,8 +148,9 @@ def rational_text(x):
     """Text as Sage's primes_above reads it: the value of an expression of
     numbers, + - * / // ** ^ and parentheses, exactly ('7/-3', '0x7/0x3',
     '7.0', '1e3', '2^3'); refused otherwise, with Python's SyntaxError or
-    NameError, as Sage.  A decimal exponent and a power are admitted before
-    they are made, a typed memory guard.  (Its examples are primes_above's.)"""
+    NameError, as Sage.  A decimal exponent, a power and each operation's
+    result are admitted before they are made, a typed memory guard.  (Its
+    examples are primes_above's.)"""
     if isinstance(x, (bytes, bytearray)):
         x = bytes(x).decode("ascii", "replace")
     toks = _tokens(x)
@@ -141,7 +190,7 @@ def rational_text(x):
             if b not in (0, 1, -1):
                 # (|b|^e's numerator and denominator, about |e| bits(b))
                 bits = max(abs(Fraction(b).numerator).bit_length(), Fraction(b).denominator.bit_length())
-                _guard("The power %s^%d" % (b, e), (abs(e) * bits + 7) // 8)
+                _guard("The power %s^%s" % (_name(b), _name(e)), (abs(e) * bits + 7) // 8)
             if e < 0:
                 if b == 0:
                     raise ZeroDivisionError("rational division by zero")
@@ -160,25 +209,14 @@ def rational_text(x):
         v = unary()
         while peek() in ("*", "/", "//"):
             op = take()[1]
-            w = unary()
-            if op == "*":
-                v = v * w
-            elif w == 0:
-                raise ZeroDivisionError("rational division by zero")
-            elif op == "//" and isinstance(v, int) and isinstance(w, int):
-                # (an integer quotient is floored, as Sage's 7 // 3; in QQ,
-                # a field, it is the quotient)
-                v = v // w
-            else:
-                v = Fraction(v) / w
+            v = _combine(op, v, unary())
         return v
 
     def expr():
         v = term()
         while peek() in ("+", "-"):
             op = take()[1]
-            w = term()
-            v = v + w if op == "+" else v - w
+            v = _combine(op, v, term())
         return v
 
     if not toks:
@@ -269,4 +307,4 @@ def ideal_power_admit(n, e):
     import _memguard
     need, limit = (e * max(1, n.bit_length()) + 7) // 8, _capacity.heap_figure() // 4
     if need > limit:
-        raise _memguard.memory_guard("The ideal (%d)^%d" % (n, e), need, limit, "one ideal")
+        raise _memguard.memory_guard("The ideal (%s)^%s" % (_name(n), _name(e)), need, limit, "one ideal")

@@ -8932,7 +8932,7 @@
   "owner": "number fields",
   "reason": "an ideal power's generator n^e (about e log2(n) bits), admitted against a quarter of the memory figure before it is computed"
  },
- "lib/_sage_nf_more.py :: ideal_power_admit :: raise _memguard.memory_guard(\"The ideal (%d)^%d\" % (n, e), need, limit, \"one ideal\") #0": {
+ "lib/_sage_nf_more.py :: ideal_power_admit :: raise _memguard.memory_guard(\"The ideal (%s)^%s\" % (_name(n), _name(e)), need, limit, \"one ideal\") #0": {
   "class": "2",
   "disposition": {
    "2": {

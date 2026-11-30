@@ -112,3 +112,6 @@ for t in ['٣', '3 ', '0 x3', '3.0']:
     kind(lambda: CyclotomicField(t))
 I2 = K2.prime_above(2)**2
 print(I2, parent(I2.absolute_norm()), parent(K2.ideal(3).absolute_norm()), K2.ideal(3).absolute_norm())
+# a long blank text is read in one pass
+for t in [' ' * 20000 + '!', ' ' * 20000 + '3']:
+    kind(lambda: CyclotomicField(t))

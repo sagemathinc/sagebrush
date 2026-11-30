@@ -1,5 +1,5 @@
 # Generated from ../test_number_field_integrity.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_2 = Integer(2); _sage_const_0p1 = RealNumber('0.1'); _sage_const_1p5 = RealNumber('1.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_100 = Integer(100); _sage_const_1en30 = RealNumber('1e-30'); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_9 = Integer(9); _sage_const_3p0 = RealNumber('3.0'); _sage_const_6 = Integer(6); _sage_const_12 = Integer(12); _sage_const_21 = Integer(21); _sage_const_7 = Integer(7); _sage_const_31 = Integer(31); _sage_const_42 = Integer(42); _sage_const_1p0 = RealNumber('1.0'); _sage_const_2p5 = RealNumber('2.5')# Number fields against Sage: reals converted as the simplest rational,
+_sage_const_2 = Integer(2); _sage_const_0p1 = RealNumber('0.1'); _sage_const_1p5 = RealNumber('1.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_100 = Integer(100); _sage_const_1en30 = RealNumber('1e-30'); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_9 = Integer(9); _sage_const_3p0 = RealNumber('3.0'); _sage_const_6 = Integer(6); _sage_const_12 = Integer(12); _sage_const_21 = Integer(21); _sage_const_7 = Integer(7); _sage_const_31 = Integer(31); _sage_const_42 = Integer(42); _sage_const_1p0 = RealNumber('1.0'); _sage_const_2p5 = RealNumber('2.5'); _sage_const_20000 = Integer(20000)# Number fields against Sage: reals converted as the simplest rational,
 # cyclotomic tuples, membership of integers and rationals, prime ideal
 # powers as ideals, CyclotomicField's order and name, constructor keywords,
 # exponents, norms and traces in QQ, and primes above composite numbers.
@@ -113,3 +113,6 @@ for t in ['٣', '3 ', '0 x3', '3.0']:
     kind(lambda: CyclotomicField(t))
 I2 = K2.prime_above(_sage_const_2 )**_sage_const_2 
 print(I2, parent(I2.absolute_norm()), parent(K2.ideal(_sage_const_3 ).absolute_norm()), K2.ideal(_sage_const_3 ).absolute_norm())
+# a long blank text is read in one pass
+for t in [' ' * _sage_const_20000  + '!', ' ' * _sage_const_20000  + '3']:
+    kind(lambda: CyclotomicField(t))
