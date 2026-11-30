@@ -231,6 +231,45 @@ print(json.dumps(out))
   }
 });
 
+// (review of rank: the boundary test checks admission against the reservation, not what is allocated) rank, sort and
+// order of strings: their measured peak, collation keys included, stays within their reservation (many short
+// strings, two string keys, long strings; on the host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: rank, sort and order of strings stay within their reservation (collation keys measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for code in ['x <- rep("a", 50000L)', 'y1 <- rep(c("b", "a", "b", "B"), 12500L)', 'y2 <- rep(c("B", "b", "b", "a"), 12500L)',
+             'w <- rep(c("%s", "%s"), 50L)' % ("a" * 2000, "b" * 2000)]:
+    s.evaluate(parse(code)[0])
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['rank(x, ties.method = "first")', 'rank(x)', 'sort(x)', 'order(x)', 'order(y1, y2)', 'rank(w)', 'sort(w)']:
+    reserved[0] = 0
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 400000, `${code}: the measure saw the keys (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+  }
+});
+
 test("§8.5: each builtin reserves its whole peak first: admitted at the boundary, refused one byte short", () => {
   const got = py(`
 import json
@@ -424,13 +463,13 @@ cases = {
   "rank(z)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64,
   'rank(x, ties.method = "min")': 50 * 32 * 2 + 50 * 32 * 2 + 50 * 32,
   "rank(w)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64 + 50 * 136 * 2,
-  "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + 25 * 2,
-  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + 25 * 2000,
-  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136 + 25 * 2000,
+  "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + 104 * 2 + 25 * 2,
+  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + 104 * 2 + 25 * 2000,
+  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136 + 104 * 2 + 25 * 2000,
   # (strings: the sort keys are the strings' collation keys, held as character elements, and each key's
-  # tuples beyond that: collate.KEY_BYTES_PER_CHAR, 25, for each character)
-  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136 + 25 * 2,
-  "order(ch)": 2 * 32 * 2 + 2 * 136 + 25 * 2,
+  # tuples beyond that: collate.KEY_BYTES_PER_KEY, 104, and KEY_BYTES_PER_CHAR, 25, for each character)
+  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136 + 104 * 2 + 25 * 2,
+  "order(ch)": 2 * 32 * 2 + 2 * 136 + 104 * 2 + 25 * 2,
   "xa[j] <- 0L": 50 * 32 + 50 * 32 + 32,
   "xa[[3]] <- 7L": 50 * 32 + 50 * 32 + 32,
   'wa["a1"] <- 1': 51 * 64 + 50 * 32 + 64 + 51 * 32 + 51 * 136,

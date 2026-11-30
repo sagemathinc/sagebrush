@@ -19,15 +19,18 @@ for _k, _c in enumerate("abcdefghijklmnopqrstuvwxyz"):
     _PRIMARY[_c.upper()] = len(_ORDER) + _k
 
 
-# a key's bytes for each character of its string: two tuples of a pointer per character, retained, and up to a third
-# while one is built (measured with tracemalloc, CPython 3.14: 24.0 to 24.9 bytes per character, 1,000 to 100,000
-# characters); an operation holding keys reserves this beyond each key's element
+# a key's bytes beyond its element (an element counts 136): 25 for each character of its string, for two tuples of a
+# pointer per character, retained, and up to a third while one is built (measured with tracemalloc, CPython 3.14:
+# 24.0 to 24.9 bytes per character at 1,000 to 100,000 characters); and 104 for each key, for the tuples themselves and
+# the entry holding the key (measured: 200 to 235 bytes per key beyond its characters, 20,000 to 50,000 one-character
+# keys held in a dict or by a sort)
 KEY_BYTES_PER_CHAR = 25
+KEY_BYTES_PER_KEY = 104
 
 
 def key_bytes(strings):
     """The bytes the keys of these strings (None for NA) take beyond their elements."""
-    return KEY_BYTES_PER_CHAR * sum(len(s) for s in strings if s is not None)
+    return sum(KEY_BYTES_PER_KEY + KEY_BYTES_PER_CHAR * len(s) for s in strings if s is not None)
 
 
 def key(s):
