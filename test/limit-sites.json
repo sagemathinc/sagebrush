@@ -10835,6 +10835,64 @@
   "owner": "permutation groups (@sagebrush-sage2)",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
  },
+ "lib/sage_permgroup.py :: GL :: _group_budget(\"The order of a general linear group\")(64 + n * n * q.bit_length()) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: GL :: raise NotImplementedError(\"general linear groups over this base ring\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: MatrixGroup :: raise NotImplementedError(\"matrix groups over this base ring\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.__iter__ :: admit = _group_budget(\"A permutation group iterator\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.cayley_graph :: admit = _group_budget(\"A Cayley graph\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.conjugacy_classes :: admit = _group_budget(\"Conjugacy classes of a permutation group\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.cosets :: _group_budget(\"Cosets of a permutation group\")(int(self.order()) * (512 + 96 * self._n)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
  "lib/sage_permgroup.py :: PermutationGroup.is_isomorphic :: if n > _ISO_MAX: #0": {
   "class": "coverage",
   "owner": "permutation groups (@sagebrush-sage2)",
@@ -10854,6 +10912,102 @@
   "class": "coverage",
   "owner": "permutation groups (@sagebrush-sage2)",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.list :: _group_budget(\"A list of permutation group elements\")(order * (256 + 64 * self._n)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.list :: return [self._elt(g) for g in self._q(\"elements\", limit=order)] #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Defines the admission helper or passes the already-admitted exact order to the engine."
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.orbit :: _group_budget(\"An orbit on sets\"), 256 + 64 * len(seed)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.orbit :: _group_budget(\"An orbit on tuples\"), 256 + 16 * len(seed)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.orbit :: raise NotImplementedError(\"this action is not implemented (yet?)\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.stabilizer :: admit = _group_budget(\"A setwise stabilizer\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.subgroups :: admit = _group_budget(\"Subgroups of a permutation group\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: PermutationGroupElement.__mul__ :: raise NotImplementedError(\"mixed permutation parents with incompatible point labels\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: _MatrixGroup._generated_order :: admit = _group_budget(\"The closure of a matrix group\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: _MatrixGroup.gens :: raise NotImplementedError(\"the general linear group over the rationals is not finitely generated\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: _group_budget :: def _group_budget(what): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Defines the admission helper or passes the already-admitted exact order to the engine."
+ },
+ "lib/sage_permgroup.py :: _projective_group :: admit = _group_budget(\"A projective linear group presentation\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: _projective_group :: raise NotImplementedError(\"projective groups of dimension less than two\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  },
  "lib/sage_plot.py :: Graphics._bound :: return ar[k] if k in ar else self.get_minmax_data()[k] #0": {
   "class": "none",
