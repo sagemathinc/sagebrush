@@ -12,14 +12,16 @@ import {
   callDescrHook, callDescrGet,
 } from "./object";
 import * as O from "./ops";
+import { timsort } from "./listsort";
 import * as UC from "./unicodecs";
 import * as AC from "./argconv";
 import { repr, str, defaultRepr, dictRepr, setRepr, format, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
-export function method(cls: PyType, name: string, f: any, s: Signature | null = null) {
+// (range: its positional counts, self included, when f's own parameter list doesn't say them)
+export function method(cls: PyType, name: string, f: any, s: Signature | null = null, range?: [number, number]) {
   if (s !== null) f.$sig = s;
-  f = checkArity(f, name, true);
+  f = checkArity(f, name, true, range);
   pyfn(f, name, s);
   f.$builtinMethod = true;
   f.$owner = cls; // the type whose instances this method is for (a receiver check applies everywhere it is called)
@@ -2013,18 +2015,39 @@ export function encode(s: string, encoding: any = "utf-8", errors: any = "strict
   return UC.encodeStr(s, encoding, errors);
 }
 
-const isWs = (c: string) => /[\s\x1c-\x1f\x85]/.test(c);
+// (Python's whitespace, str.isspace's: JS's \s also has U+FEFF, which Python's hasn't)
+const WS = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+const isWs = (c: string) => WS.test(c);
 // Argument checks shared by str methods ("must be str, not int").
+// (a str subclass's instance by its payload)
 function needStr(x: any, what = "must be str"): string {
+  if (x instanceof StrLayout) return x.$v as string;
   if (typeof x !== "string") raise(T.TypeError, `${what}, not ${typeName(x)}`);
   return x;
 }
+// (by code points, as CPython's: a supplementary character is one, never half of one; chars a str or a str
+// subclass's payload)
 function stripChars(s: string, chars: any, left: boolean, right: boolean): string {
+  if (chars instanceof StrLayout) chars = chars.$v;
   if (chars !== null && chars !== undefined && typeof chars !== "string") raise(T.TypeError, `${left && right ? "strip" : left ? "lstrip" : "rstrip"} arg must be None or str`);
   let i = 0, j = s.length;
-  const drop = chars === null || chars === undefined ? isWs : (c: string) => chars.includes(c);
-  if (left) while (i < j && drop(s[i])) i++;
-  if (right) while (j > i && drop(s[j - 1])) j--;
+  const set = chars === null || chars === undefined ? null : new Set(Array.from(chars as string));
+  const drop = (c: string) => (set === null ? isWs(c) : set.has(c));
+  const pairAt = (k: number) => k + 1 < j && /[\ud800-\udbff]/.test(s[k]) && /[\udc00-\udfff]/.test(s[k + 1]);
+  if (left) {
+    while (i < j) {
+      const w = pairAt(i) ? 2 : 1;
+      if (!drop(s.slice(i, i + w))) break;
+      i += w;
+    }
+  }
+  if (right) {
+    while (j > i) {
+      const w = j - 2 >= i && /[\ud800-\udbff]/.test(s[j - 2]) && /[\udc00-\udfff]/.test(s[j - 1]) ? 2 : 1;
+      if (!drop(s.slice(j - w, j))) break;
+      j -= w;
+    }
+  }
   return s.slice(i, j);
 }
 function splitWhitespace(s: string, maxsplit: number): string[] {
@@ -2092,6 +2115,7 @@ method(S, "join", (sep: string, items: any) => {
 method(S, "split", (s: string, sep: any = null, maxsplit: any = -1) => {
   const m = Number(AC.ssizeArg(maxsplit));
   if (sep === null) return splitWhitespace(s, m);
+  if (sep instanceof StrLayout) sep = sep.$v;
   if (typeof sep !== "string") raise(T.TypeError, `must be str or None, not ${typeName(sep)}`);
   if (sep === "") raise(T.ValueError, "empty separator");
   const parts = SP.split(s, sep);
@@ -2101,7 +2125,7 @@ method(S, "split", (s: string, sep: any = null, maxsplit: any = -1) => {
 method(S, "rsplit", (s: string, sep: any = null, maxsplit: any = -1) => {
   const m = Number(AC.ssizeArg(maxsplit));
   if (sep === null) return m < 0 ? splitWhitespace(s, -1) : rsplitWhitespace(s, m);
-  needStr(sep, "must be str or None");
+  sep = needStr(sep, "must be str or None");
   if (sep === "") raise(T.ValueError, "empty separator");
   const parts = SP.split(s, sep);
   if (m >= 0 && parts.length > m + 1) return [parts.slice(0, parts.length - m).join(sep), ...parts.slice(parts.length - m)];
@@ -2124,8 +2148,8 @@ method(S, "strip", (s: string, chars: any = null) => stripChars(s, chars, true, 
 method(S, "lstrip", (s: string, chars: any = null) => stripChars(s, chars, true, false));
 method(S, "rstrip", (s: string, chars: any = null) => stripChars(s, chars, false, true));
 method(S, "replace", (s: string, a: string, b: string, count: any = -1) => {
-  needStr(a, "replace() argument 1 must be str");
-  needStr(b, "replace() argument 2 must be str");
+  a = needStr(a, "replace() argument 1 must be str");
+  b = needStr(b, "replace() argument 2 must be str");
   let c = Number(AC.ssizeArg(count));
   // (matches on code-point boundaries, and no lone surrogates joined: SP)
   if (c < 0 && a !== "") return SP.joinChecked(SP.split(s, a), b);
@@ -2175,7 +2199,8 @@ method(S, "rindex", (s: string, sub: string, start: any = undefined, end: any = 
 method(S, "count", (s: string, sub: any, start: any = undefined, end: any = undefined) => {
   sub = AC.strArg("count", "argument 1", sub);
   const [a, b] = clampRange(s, start, end);
-  if (a > s.length) return 0;
+  // (an interval that ends before it starts holds nothing, the empty string neither, as CPython's)
+  if (a > s.length || b < a) return 0;
   const t = s.slice(a, b);
   return sub === "" ? SP.cpLen(t) + 1 : SP.split(t, sub).length - 1;
 });
@@ -2198,7 +2223,7 @@ function affix(s: string, x: any, start: any, end: any, ends: boolean): boolean 
   return affixAt(s, x, a, b, ends);
 }
 function affixAt(s: string, x: string, a: number, b: number, ends: boolean): boolean {
-  if (a > s.length) return false;
+  if (a > s.length || b < a) return false;
   const t = s.slice(a, b);
   return ends ? t.endsWith(x) && SP.onBoundaries(t, t.length - x.length, x.length) : t.startsWith(x) && SP.onBoundaries(t, 0, x.length);
 }
@@ -2405,15 +2430,18 @@ S.$dict.set("maketrans", new PyStaticMethod(pyfn((...a: any[]) => {
   }
   return d;
 }, "maketrans")));
-method(S, "partition", (s: string, sep: string) => {
-  if (needStr(sep) === "") raise(T.ValueError, "empty separator");
+// (searched by the separator's payload; the separator itself, a str subclass's instance too, in the result, as CPython's)
+method(S, "partition", (s: string, sepArg: any) => {
+  const sep = needStr(sepArg);
+  if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.indexOf(s, sep, 0);
-  return i < 0 ? tuple([s, "", ""]) : tuple([s.slice(0, i), sep, s.slice(i + sep.length)]);
+  return i < 0 ? tuple([s, "", ""]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
-method(S, "rpartition", (s: string, sep: string) => {
-  if (needStr(sep) === "") raise(T.ValueError, "empty separator");
+method(S, "rpartition", (s: string, sepArg: any) => {
+  const sep = needStr(sepArg);
+  if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.lastIndexOf(s, sep, s.length);
-  return i < 0 ? tuple(["", "", s]) : tuple([s.slice(0, i), sep, s.slice(i + sep.length)]);
+  return i < 0 ? tuple(["", "", s]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
 // (a str argument only: astra3 A09)
 method(S, "removeprefix", (s: string, p: any) => ((p = AC.strArg("removeprefix", "argument", p)), s.startsWith(p) && SP.onBoundaries(s, 0, p.length) ? s.slice(p.length) : s));
@@ -2563,16 +2591,8 @@ export function strFormat(s: string, args: any[], kw: any): string {
 
 // ------------------------------------------------------------------ list, tuple
 
-// (anything but an exact list or tuple is copied through its iterator, its
-// own __iter__ if it has one, after which its length hint is asked, as
-// CPython's list_extend does)
-const list = builtinType("list", [object], (x: any = undefined) => {
-  if (x === undefined) return [];
-  if (Array.isArray(x) && (typeOf(x) === list || typeOf(x) === tupleType)) return O.toArray(x);
-  const it = O.iter(x);
-  O.lengthHint(x);
-  return O.toArray(it);
-});
+// (listOf: through its iterator, then its length hint)
+const list = builtinType("list", [object], (x: any = undefined) => (x === undefined ? [] : listOf(x)));
 // (tuple(x) is x itself only for an exact tuple: a subclass's instance is
 // copied into a new exact tuple through its iterator, its own __iter__ if
 // it has one, as CPython's tuple_new does)
@@ -2580,22 +2600,114 @@ const tupleType = builtinType("tuple", [object], (x: any = undefined) =>
   x === undefined ? tuple([]) : Array.isArray(x) && (x as any).$t === true && typeOf(x) === tupleType ? x : tuple(O.toArray(Array.isArray(x) ? O.iter(x) : x)),
 );
 
-// Stable sort using only `<`, like CPython.  reverse=True keeps equal
-// elements in their original order (reverse, sort, reverse).
+// list.sort as CPython 3.14's listsort: reverse read as a truth value once (sorted()'s and sort()'s argument
+// parsing); the list empty while it sorts, so a key or a comparison sees [] and a mutation of the list is its
+// ValueError at the end (a list left with items; CPython's also catches an append undone, by its allocation); the
+// keys made in order, then reversed with the items for reverse=True; CPython's timsort (listsort.ts), so the same
+// comparisons in the same order: an inconsistent or partial order gives CPython's result, and a comparison that
+// raises leaves the items where CPython's merges leave them (reversed back for reverse=True).
 export function sortList(a: any[], key: any, reverse: any): void {
-  const n = a.length;
-  let keys = a;
-  if (key !== null && key !== undefined) keys = a.map((v) => callObj(key, [v]));
-  const idx = Array.from({ length: n }, (_, i) => i);
-  if (O.truth(reverse)) idx.reverse();
-  let cmp: (i: number, j: number) => number;
-  if (keys.every((k) => typeof k === "number")) cmp = (i, j) => (keys[i] < keys[j] ? -1 : keys[j] < keys[i] ? 1 : 0);
-  else if (keys.every((k) => typeof k === "string")) cmp = (i, j) => Math.sign(O.strCmp(keys[i], keys[j]));
-  else cmp = (i, j) => (O.truth(O.lt(keys[i], keys[j])) ? -1 : O.truth(O.lt(keys[j], keys[i])) ? 1 : 0);
-  idx.sort(cmp);
-  if (O.truth(reverse)) idx.reverse();
-  const vals = idx.map((i) => a[i]);
-  for (let i = 0; i < n; i++) a[i] = vals[i];
+  const rev = O.truth(reverse);
+  const items = a.slice();
+  a.length = 0;
+  let keys = items;
+  try {
+    if (key !== null && key !== undefined) {
+      keys = new Array(items.length);
+      for (let i = 0; i < items.length; i++) keys[i] = callObj(key, [items[i]]);
+    }
+  } catch (e) {
+    a.length = 0;
+    for (const v of items) a.push(v);
+    throw e;
+  }
+  if (rev) {
+    if (keys !== items) keys.reverse();
+    items.reverse();
+  }
+  const lt = sortCompare(keys);
+  let failed = false;
+  try {
+    timsort(keys, keys === items ? null : items, lt);
+  } catch (e) {
+    failed = true;
+    throw e;
+  } finally {
+    const modified = a.length !== 0;
+    if (rev) items.reverse();
+    a.length = 0;
+    for (const v of items) a.push(v);
+    if (modified && !failed) raise(T.ValueError, "list modified during sort");
+  }
+}
+
+// The comparison CPython's listsort picks from its keys' types (unsafe_*_compare): all of one type, that type's
+// own __lt__ called directly, a NotImplemented from it then the full comparison (unsafe_object_compare); all
+// non-empty exact tuples, the tuples' (unsafe_tuple_compare: the first item that differs by ==, at index 0 compared
+// the way the first items' types choose); else the full comparison (safe_object_compare). Numbers and strs, whose
+// `<` is the same either way, directly.
+function sortCompare(keys: any[]): (x: any, y: any) => boolean {
+  const safe = (x: any, y: any) => O.truth(O.lt(x, y));
+  if (keys.length === 0) return safe;
+  if (keys.every((k) => typeof k === "number")) return (x, y) => x < y;
+  if (keys.every((k) => typeof k === "string")) return (x, y) => O.strCmp(x, y) < 0;
+  const isTup = (k: any) => Array.isArray(k) && (k as any).$t === true && typeOf(k) === tupleType && k.length > 0;
+  const inTuples = keys.every(isTup);
+  const firsts = inTuples ? keys.map((k) => k[0]) : keys;
+  const t = typeOf(firsts[0]);
+  const sameType = firsts.every((k) => typeOf(k) === t);
+  let byType: (x: any, y: any) => boolean = safe;
+  if (sameType && t !== tupleType && lookupType(t, "__lt__") !== undefined) {
+    // (__lt__ looked up again whenever the type has changed, a descriptor's bound at each call, as CPython's
+    // slot_tp_richcompare finds the current one: one replaced mid-sort is the one called next; none, or a
+    // NotImplemented, then the full comparison)
+    // (an item whose class has changed since: still called directly when its type's tp_richcompare is the keys'
+    // one, two Python classes' alike, as unsafe_object_compare checks the slot, not the type)
+    const rc = richcompareOf(t);
+    const direct = (x: any, y: any, f: any) => {
+      const r = f === undefined ? NotImplemented : f(x, y);
+      return r === NotImplemented ? safe(x, y) : O.truth(r);
+    };
+    let ver = -1, f: any;
+    byType = (x, y) => {
+      const tx = typeOf(x);
+      if (tx !== t) return richcompareOf(tx) === rc ? direct(x, y, O.lookupSpecial(x, "__lt__")) : safe(x, y);
+      if (t.$ver !== ver) {
+        ver = t.$ver;
+        f = O.lookupSpecial(x, "__lt__");
+      }
+      return direct(x, y, f);
+    };
+  }
+  if (!inTuples) return byType;
+  return (x: any, y: any) => {
+    const n = Math.min(x.length, y.length);
+    let i = 0;
+    while (i < n && O.eqBool(x[i], y[i])) i++;
+    if (i >= n) return x.length < y.length;
+    return i === 0 ? byType(x[0], y[0]) : safe(x[i], y[i]);
+  };
+}
+
+// A type's tp_richcompare as CPython's slot inheritance gives it: one shared function (slot_tp_richcompare) for
+// every class with a Python-level comparison method in its MRO, else the builtin one found as its __lt__
+const SLOT_RICHCOMPARE = {};
+const COMPARISONS = ["__lt__", "__le__", "__eq__", "__ne__", "__gt__", "__ge__"];
+function richcompareOf(t: any): any {
+  for (const name of COMPARISONS) {
+    const c = t.$mro.find((c: any) => c.$dict?.has(name));
+    if (c !== undefined && c.$ctor !== null) return SLOT_RICHCOMPARE;
+  }
+  return lookupType(t, "__lt__");
+}
+
+// list(x): anything but an exact list or tuple copied through its iterator, its own __iter__ if it has one, after
+// which its length hint is asked, as CPython's list_extend does (sorted()'s PySequence_List too)
+export function listOf(x: any): any[] {
+  if (Array.isArray(x) && (typeOf(x) === list || typeOf(x) === tupleType)) return O.toArray(x);
+  const it = O.iter(x);
+  O.lengthHint(x);
+  return O.toArray(it);
 }
 
 method(list, "append", (a: any[], x: any) => {
@@ -3320,12 +3432,85 @@ for (const bt of [bytesType, bytearray]) {
   method(bt, "__iter__", (b: PyBytes) => new O.BytesIter(b));
   method(bt, "__getitem__", (b: PyBytes, k: any) => O.getitem(b, k));
   method(bt, "__repr__", (b: PyBytes) => repr(b));
-  method(bt, "__eq__", (b: PyBytes, o: any) => (o instanceof PyBytes ? O.eq(b, o) : NotImplemented));
   method(bt, "count", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).filter((v) => v === Number(x)).length : decode(b, "latin1").split(decode(x, "latin1")).length - 1));
   method(bt, "find", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).indexOf(Number(x)) : decode(b, "latin1").indexOf(decode(x, "latin1"))));
   method(bt, "startswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").startsWith(decode(x, "latin1")));
   method(bt, "endswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").endsWith(decode(x, "latin1")));
   method(bt, "join", (b: PyBytes, items: any) => new (bt === bytesType ? PyBytes : PyByteArray)(encode(O.toArray(items).map((x: PyBytes) => decode(x, "latin1")).join(decode(b, "latin1")), "latin1").a));
+}
+// A buffer as PyObject_GetBuffer(PyBUF_SIMPLE) gives one, for a comparison, with its release: a Python-level
+// exporter's (PEP 688, a bytes, bytearray or str subclass's own too) through its __buffer__(0), a view that isn't a
+// contiguous memoryview refused with no release, as slot_bf_getbuffer; else contiguous (a strided or released
+// memoryview: none); any failure none, its error cleared, as bytearray_richcompare clears it
+const NO_RELEASE = () => {};
+// (a Python exception from __release_buffer__ is CPython's unraisable one: reported there, the result kept; a
+// KeyboardInterrupt, a Stop, and a runtime fault or limit go on, as bytes.fromhex's)
+const keptThroughRelease = (e: any) => e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt);
+function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
+  if (lookupType(typeOf(s), "__buffer__") === undefined) {
+    // (a bytearray's export held until released, as bytearray_getbuffer counts it: not re-sized meanwhile)
+    if (s instanceof PyByteArray) {
+      s.$exports++;
+      return [s.a.subarray(0, s.n), () => void s.$exports--];
+    }
+    if (s instanceof PyBytes) return [s.a.subarray(0, s.n), NO_RELEASE];
+    const v = O.bufferViewOf(s);
+    return v === undefined ? undefined : [v, NO_RELEASE];
+  }
+  let view: any;
+  try {
+    view = O.lookupSpecial(s, "__buffer__")(s, 0);
+  } catch (e) {
+    if (!keptThroughRelease(e)) throw e;
+    return undefined;
+  }
+  const buf = typeOf(view) === T.memoryview ? O.bufferViewOf(view) : undefined;
+  if (buf === undefined) return undefined;
+  const release = () => {
+    if (lookupType(typeOf(s), "__release_buffer__") === undefined) return;
+    try {
+      O.lookupSpecial(s, "__release_buffer__")(s, view);
+    } catch (e) {
+      if (!keptThroughRelease(e)) throw e;
+    }
+  };
+  return [buf, release];
+}
+// (PyObject_CheckBuffer: an exporter at all, one whose export would be refused, a strided or released memoryview,
+// included)
+const isBuffer = (s: any): boolean =>
+  s instanceof PyBytes || isinstance(s, T.memoryview) || lookupType(typeOf(s), "__buffer__") !== undefined || O.bufferOf(s) !== undefined;
+
+// bytes' comparisons, as CPython's bytes_richcompare: a bytes (a subclass's instance too) against a bytes, else
+// NotImplemented; bytearray's, as bytearray_richcompare: against any buffer (a str subclass's __buffer__ too). The
+// contents compared here, so a subclass's own override is reached by the reflected dispatch (richCompare), not
+// bypassed.
+const bytesOrder = (x: Uint8Array, y: Uint8Array): number => {
+  const n = Math.min(x.length, y.length);
+  for (let i = 0; i < n; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
+};
+for (const [op, test] of [["__eq__", (c: number) => c === 0], ["__ne__", (c: number) => c !== 0], ["__lt__", (c: number) => c < 0],
+  ["__le__", (c: number) => c <= 0], ["__gt__", (c: number) => c > 0], ["__ge__", (c: number) => c >= 0]] as const) {
+  method(bytesType, op, (b: PyBytes, o: any) => (o instanceof PyBytes && !(o instanceof PyByteArray) ? test(bytesOrder(b.a.subarray(0, b.n), o.a.subarray(0, o.n))) : NotImplemented));
+  method(bytearray, op, (b: PyBytes, o: any) => {
+    // (no hook runs for an operand that is no buffer at all, as PyObject_CheckBuffer is asked first)
+    if (!isBuffer(o)) return NotImplemented;
+    // (both buffers taken, self's first, compared, then released in that order: a release hook sees the result made)
+    const x = simpleBuffer(b);
+    if (x === undefined) return NotImplemented;
+    let y: [Uint8Array, () => void] | undefined;
+    try {
+      y = simpleBuffer(o);
+      return y === undefined ? NotImplemented : test(bytesOrder(x[0], y[0]));
+    } finally {
+      try {
+        x[1]();
+      } finally {
+        if (y !== undefined) y[1]();
+      }
+    }
+  });
 }
 method(bytesType, "__hash__", (b: PyBytes) => O.hashAny(decode(b, "latin1")) ^ 0x5bd1e995);
 method(bytesType, "__getnewargs__", (b: PyBytes) => tuple([new PyBytes(b.a.slice(0, b.n))]));
@@ -3754,25 +3939,146 @@ getset(object, "__dict__", (o) => {
   };
   const back = (x: any, Cls: any): any => {
     if (typeof x === "string") return new Cls(encode(x, "latin1").a);
+    // (an ASCII method's bytes, its own copy)
+    if (x instanceof Uint8Array) return new Cls(x);
     if (Array.isArray(x)) return (x as any).$t ? tuple(x.map((v) => back(v, Cls))) : x.map((v) => back(v, Cls));
     return x;
   };
   const latinOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
   // (the methods' arguments by kind, converted in CPython's clinic order: b
   // bytes-like, b? bytes-like or None, c a fill byte, i a Py_ssize_t, t a C
-  // int (a tab size), * as it is; a kind ending in ! after all the others, as an
+  // int (a tab size), p a truth value (PyObject_IsTrue: splitlines' keepends), * as it is; a kind ending in ! after all the others, as an
   // object the method itself converts: split's sep after maxsplit)
   const BYTES_ARGS: Record<string, string[]> = {
     split: ["b?!", "i"], rsplit: ["b?!", "i"], strip: ["b?"], lstrip: ["b?"], rstrip: ["b?"], partition: ["b"], rpartition: ["b"],
     replace: ["b", "b", "i"], removeprefix: ["b"], removesuffix: ["b"], center: ["i", "c"], ljust: ["i", "c"], rjust: ["i", "c"],
-    zfill: ["i"], expandtabs: ["t"], splitlines: ["*"],
+    zfill: ["i"], expandtabs: ["t"], splitlines: ["p"],
   };
   const names = ["split", "rsplit", "strip", "lstrip", "rstrip", "partition", "rpartition", "replace", "index", "rindex", "find", "rfind", "count", "startswith", "endswith", "upper", "lower", "splitlines", "center", "ljust", "rjust", "zfill", "isdigit", "isalpha", "isspace", "isalnum", "isupper", "islower", "title", "capitalize", "swapcase", "removeprefix", "removesuffix", "expandtabs", "join"];
+  // (the methods whose bytes semantics are ASCII's, as CPython's bytes_methods.c: only A-Z and a-z are letters and
+  // change case, 0-9 digits, space, \t, \n, \r, \v and \f whitespace, and \n, \r and \r\n line ends; any other
+  // byte, 0x80-0xff too, is neither and stays as it is.  Each takes the receiver's bytes and the arguments as
+  // converted for str's; undefined, with explicit chars or a separator, is str's method on the latin-1 view)
+  // (each on the bytes in place, by value: no copy of the input, never a JS string, one pass, as CPython's)
+  const lo = (k: number) => k >= 97 && k <= 122, up = (k: number) => k >= 65 && k <= 90, dig = (k: number) => k >= 48 && k <= 57;
+  const ws = (k: number) => k === 32 || (k >= 9 && k <= 13);
+  const all = (b: Uint8Array, p: (k: number) => boolean) => {
+    if (b.length === 0) return false;
+    for (let i = 0; i < b.length; i++) if (!p(b[i])) return false;
+    return true;
+  };
+  // (has a letter of one case and none of the other)
+  const onlyCase = (b: Uint8Array, want: (k: number) => boolean, other: (k: number) => boolean) => {
+    let seen = false;
+    for (let i = 0; i < b.length; i++) {
+      if (other(b[i])) return false;
+      if (want(b[i])) seen = true;
+    }
+    return seen;
+  };
+  // (a copy with each byte mapped by f(byte, index))
+  const mapB = (b: Uint8Array, f: (k: number, i: number) => number) => {
+    const out = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) out[i] = f(b[i], i);
+    return out;
+  };
+  const toUp = (k: number) => (lo(k) ? k - 32 : k), toLo = (k: number) => (up(k) ? k + 32 : k);
+  // (unchanged, the input view itself: the wrapper returns the receiver or copies it)
+  const stripB = (b: Uint8Array, left: boolean, right: boolean) => {
+    let i = 0, j = b.length;
+    if (left) while (i < j && ws(b[i])) i++;
+    if (right) while (j > i && ws(b[j - 1])) j--;
+    return i === 0 && j === b.length ? b : b.slice(i, j);
+  };
+  // (the pieces made as the scan goes: past nsplit words the rest is one piece, so memory is the result's)
+  const splitB = (b: Uint8Array, nsplit: number): Uint8Array[] => {
+    const out: Uint8Array[] = [];
+    let i = 0;
+    const n = b.length;
+    while (i < n) {
+      while (i < n && ws(b[i])) i++;
+      if (i >= n) break;
+      if (nsplit >= 0 && out.length === nsplit) {
+        out.push(b.slice(i));
+        break;
+      }
+      let j = i;
+      while (j < n && !ws(b[j])) j++;
+      out.push(b.slice(i, j));
+      i = j;
+    }
+    return out;
+  };
+  const rsplitB = (b: Uint8Array, nsplit: number): Uint8Array[] => {
+    const out: Uint8Array[] = [];
+    let j = b.length;
+    while (j > 0) {
+      while (j > 0 && ws(b[j - 1])) j--;
+      if (j <= 0) break;
+      if (nsplit >= 0 && out.length === nsplit) {
+        out.push(b.slice(0, j));
+        break;
+      }
+      let i = j;
+      while (i > 0 && !ws(b[i - 1])) i--;
+      out.push(b.slice(i, j));
+      j = i;
+    }
+    return out.reverse();
+  };
+  const ASCII: Record<string, (b: Uint8Array, ...a: any[]) => any> = {
+    upper: (b) => mapB(b, toUp),
+    lower: (b) => mapB(b, toLo),
+    swapcase: (b) => mapB(b, (k) => (lo(k) ? k - 32 : up(k) ? k + 32 : k)),
+    capitalize: (b) => mapB(b, (k, i) => (i === 0 ? toUp(k) : toLo(k))),
+    // (a letter after a letter lower, after anything else upper)
+    title: (b) => mapB(b, (k, i) => (i > 0 && (lo(b[i - 1]) || up(b[i - 1])) ? toLo(k) : toUp(k))),
+    isdigit: (b) => all(b, dig),
+    isalpha: (b) => all(b, (k) => lo(k) || up(k)),
+    isalnum: (b) => all(b, (k) => lo(k) || up(k) || dig(k)),
+    isspace: (b) => all(b, ws),
+    islower: (b) => onlyCase(b, lo, up),
+    isupper: (b) => onlyCase(b, up, lo),
+    strip: (b, chars = null) => (chars === null ? stripB(b, true, true) : undefined),
+    lstrip: (b, chars = null) => (chars === null ? stripB(b, true, false) : undefined),
+    rstrip: (b, chars = null) => (chars === null ? stripB(b, false, true) : undefined),
+    split: (b, sep = null, nsplit = -1) => (sep === null ? splitB(b, Number(nsplit)) : undefined),
+    rsplit: (b, sep = null, nsplit = -1) => (sep === null ? rsplitB(b, Number(nsplit)) : undefined),
+    // (keepends already a bool, converted with the other arguments)
+    splitlines: (b, keepends = false) => {
+      const out: Uint8Array[] = [];
+      const n = b.length;
+      let last = 0;
+      for (let i = 0; i < n; i++) {
+        const k = b[i];
+        if (k !== 10 && k !== 13) continue;
+        const end = k === 13 && i + 1 < n && b[i + 1] === 10 ? i + 2 : i + 1;
+        out.push(b.slice(last, keepends ? end : i));
+        last = end;
+        i = end - 1;
+      }
+      if (last < n) out.push(b.slice(last));
+      return out;
+    },
+  };
   for (const [bt, Cls] of [[T.bytes, PyBytes], [T.bytearray, PyByteArray]] as const) {
     for (const name of names) {
-      const f = S.$dict.get(name);
+      const f = S.$dict.get(name), A = ASCII[name];
       if (f === undefined) throw new Error(`internal: str.${name} missing`);
       const intArg = ["index", "rindex", "find", "rfind", "count"].includes(name);
+      // (the ASCII method on the receiver's bytes, once every argument is converted; else, or with explicit chars
+      // or a separator, str's on the latin-1 view.  The receiver itself for bytes with nothing stripped)
+      const run = (self: PyBytes, out: any[]) => {
+        if (A !== undefined) {
+          const view = self.a.subarray(0, self.n);
+          const r = A(view, ...out);
+          if (r === view) return Cls === PyBytes ? self : back(view.slice(), Cls);
+          if (r !== undefined) return back(r, Cls);
+        }
+        const r = f(latin(self), ...out);
+        if (Cls === PyBytes && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
+        return back(r, Cls);
+      };
       const m = function (self: PyBytes, ...args: any[]) {
         // (each item bytes-like: a memoryview too)
         if (name === "join") return back(f(latin(self), O.toArray(args[0]).map((v, i) => {
@@ -3822,7 +4128,7 @@ getset(object, "__dict__", (o) => {
           // buffer by its bytes: only another object's __index__ or
           // __buffer__ runs Python code)
           const runsCode = (a: any, k: string) =>
-            k === "i" || k === "t" ? !(typeof a === "number" || typeof a === "bigint" || typeof a === "boolean" || typeOf(a).$mro.includes(T.int)) : k === "c" ? false : !(a instanceof PyBytes) && (typeOf(a) as any).$heap === true;
+            k === "p" ? typeof a !== "boolean" : k === "i" || k === "t" ? !(typeof a === "number" || typeof a === "bigint" || typeof a === "boolean" || typeOf(a).$mro.includes(T.int)) : k === "c" ? false : !(a instanceof PyBytes) && (typeOf(a) as any).$heap === true;
           try {
             const one = (i: number) => {
               const a = args[i], k = (kinds[i] ?? "*").replace("!", "");
@@ -3830,6 +4136,7 @@ getset(object, "__dict__", (o) => {
               if (copied && runsCode(a, k)) raise(T.NotImplementedError, `${typeName(self)}.${name}() with a memoryview or array argument before one converted by Python code is not supported yet`);
               if (k === "i") out[i] = AC.ssizeArg(a);
               else if (k === "t") out[i] = AC.cIntArg(a);
+              else if (k === "p") out[i] = O.truth(a);
               else if (k === "c") out[i] = String.fromCharCode(AC.byteCharArg(name, `argument ${i + 1}`, a));
               else {
                 out[i] = AC.bufferArg(a);
@@ -3847,9 +4154,7 @@ getset(object, "__dict__", (o) => {
           }
           // (a bytes object past Py_ssize_t's limit: CPython's _PyBytes_FromSize)
           if (Cls === PyBytes && kinds[0] === "i" && name !== "split" && name !== "rsplit" && out[0] !== undefined && BigInt(out[0]) > 2n ** 63n - 34n) raise(T.OverflowError, "byte string is too large");
-          const r = f(latin(self), ...out);
-          if (Cls === PyBytes && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
-          return back(r, Cls);
+          return run(self, out);
         }
         // (find, rfind, index, rindex and count: start and end first, each
         // converted once, as slice indices, then the subject: an int byte or
@@ -3887,11 +4192,11 @@ getset(object, "__dict__", (o) => {
           if (typeof a === "string") raise(T.TypeError, `a bytes-like object is required, not 'str'`);
           return a === undefined ? a : latin(a);
         });
-        const r = f(latin(self), ...conv);
-        if (Cls === PyBytes && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
-        return back(r, Cls);
+        return run(self, conv);
       };
-      method(bt, name, m, f.$sig ?? null);
+      // (str's signature and positional counts, as CPython's bytes methods': excess arguments a TypeError before any
+      // is converted, whichever implementation runs)
+      method(bt, name, m, f.$sig ?? null, f.$argRange);
     }
   }
   const fromhex = (cls: any, s: any) => {
@@ -4025,6 +4330,8 @@ getset(object, "__dict__", (o) => {
 // and reflected dispatch with subclasses behave as in CPython.
 {
   const isNum = (x: any) => O.isPyInt(x) || O.isPyFloat(x);
+  const bits = [["and", O.and], ["or", O.or], ["xor", O.xor]] as const;
+  const intValue = (x: any) => typeof x === "boolean" ? +x : x;
   const numDunders = (cls: PyType, ok: (x: any) => boolean, intOnly: boolean) => {
     const bin = (name: string, f: (a: any, b: any) => any) => {
       method(cls, `__${name}__`, (a: any, b: any) => ((b = unbox(b)), ok(b) ? f(unbox(a), b) : NotImplemented));
@@ -4037,32 +4344,28 @@ getset(object, "__dict__", (o) => {
     bin("floordiv", O.floordiv);
     bin("mod", O.mod);
     bin("divmod", O.divmod);
-    // (a modulus: ints only, int's NotImplemented for another, float's
-    // CPython's TypeError; it recursed through the float's own __pow__,
-    // astra3 A13)
+    // Float's slot refuses a modulus before looking at the other operand.
     method(cls, "__pow__", (a: any, b: any, m: any = null) => {
+      if (m !== null && !intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       b = unbox(b);
       if (!ok(b)) return NotImplemented;
       if (m === null) return O.pow(unbox(a), b);
-      if (!intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       m = unbox(m);
       return O.isPyInt(m) ? O.pow(unbox(a), b, m) : NotImplemented;
     });
     method(cls, "__rpow__", (a: any, b: any, m: any = null) => {
+      if (m !== null && !intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       b = unbox(b);
       if (!ok(b)) return NotImplemented;
       if (m === null) return O.pow(b, unbox(a));
-      if (!intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       m = unbox(m);
       return O.isPyInt(m) ? O.pow(b, unbox(a), m) : NotImplemented;
     });
     if (intOnly) {
       bin("lshift", O.lshift);
       bin("rshift", O.rshift);
-      bin("and", O.and);
-      bin("or", O.or);
-      bin("xor", O.xor);
-      method(cls, "__invert__", (a: any) => O.invert(unbox(a)));
+      for (const [name, f] of bits) bin(name, (a, b) => f(intValue(a), b));
+      method(cls, "__invert__", (a: any) => O.invert(intValue(unbox(a))));
     }
     // (int's take only ints, float's ints and floats: int.__eq__(1, 1.0) is
     // NotImplemented, as CPython's long_richcompare; astra3 A01)
@@ -4076,6 +4379,11 @@ getset(object, "__dict__", (o) => {
   };
   numDunders(int, O.isPyInt, true);
   numDunders(float, isNum, false);
+  for (const [name, f] of bits) {
+    method(T.bool, `__${name}__`, (a: any, b: any) => ((b = unbox(b)), O.isPyInt(b) ? f(a, b) : NotImplemented));
+    method(T.bool, `__r${name}__`, (a: any, b: any) => ((b = unbox(b)), O.isPyInt(b) ? f(b, a) : NotImplemented));
+  }
+  method(T.bool, "__invert__", (a: any) => O.invert(a));
   method(S, "__ne__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? s !== x : NotImplemented));
   method(S, "__le__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? O.strCmp(s, x) <= 0 : NotImplemented));
   method(S, "__gt__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? O.strCmp(s, x) > 0 : NotImplemented));

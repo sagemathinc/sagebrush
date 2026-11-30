@@ -456,6 +456,29 @@ class Graphics(_InlineFigure):
             sage: import zlib; i = png.index(b'IDAT'); n = int.from_bytes(png[i - 4:i], 'big')
             sage: png[25], zlib.decompressobj().decompress(png[i + 4:i + 4 + n])[4]  # RGBA; the corner's alpha  # sagebrush only
             (6, 0)
+
+        A numeric ticks= step: Sage's errors for a step of 0 or fewer than two
+        multiples, and its count admitted against the memory::
+
+            sage: G = line([(0, 0), (1, 1)])
+            sage: from sage_plot import _ticks  # sagebrush only
+            sage: _ticks(0.25, 0, 1, G, 0)  # sagebrush only
+            [0.0, 0.25, 0.5, 0.75, 1.0]
+            sage: _ticks(0, 0, 1, G, 0)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: division by zero
+            sage: _ticks(-1, 0, 1, G, 0)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ValueError: Expand the range of the independent variable to allow two multiples of your tick locator (option `ticks`).
+            sage: len(_ticks(1.5469044133444833e-48, -1.025982731756525e-28, -1.0259827317565247e-28, G, 0))  # sagebrush only
+            8193
+            sage: try:  # sagebrush only
+            ....:     _ticks(1e-300, 0, 1, G, 0)
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__)
+            SagebrushMemoryError
         """
         _show(self._with_options(options), "plot")
 
@@ -511,18 +534,40 @@ class Graphics(_InlineFigure):
         return self
 
 
+# (about the bytes one tick takes, its position and label: what a numeric
+# tick step's ticks are admitted at)
+_TICK_BYTES = 200
+
+
 def _ticks(spec, lo, hi, g, axis):
+    """The ticks of a ticks= entry: its positions, or every multiple of a
+    numeric step in the axis's range.  As Sage's: a step of 0 is its
+    ZeroDivisionError, fewer than two multiples its ValueError; the count is
+    admitted against the memory before the ticks are made (a tiny step over
+    an ordinary range is a SagebrushMemoryError, not an exhausted heap).
+    """
     if isinstance(spec, (list, tuple)):
         return [float(v) for v in spec]
     step = float(spec)
     bb = g.get_minmax_data()
     a = float(lo) if lo is not None else (bb["xmin"] if axis == 0 else bb["ymin"])
     b = float(hi) if hi is not None else (bb["xmax"] if axis == 0 else bb["ymax"])
+    # (a step of 0: the division's ZeroDivisionError, as Sage's)
     k = math.ceil(a / step - 1e-9)
+    count = math.floor(b / step + 1e-9) - k + 1
+    if count < 2:
+        raise ValueError("Expand the range of the independent variable to allow two multiples of your tick locator (option `ticks`).")
+    import _capacity
+    need, allowance = count * _TICK_BYTES, _capacity.heap_figure() // 4
+    if need > allowance:
+        import _memguard
+        raise _memguard.memory_guard("%d ticks" % count, need, allowance, "one list")
+    # (exactly the admitted count of multiples: far from 0, consecutive k can
+    # round to one product, so a test of k * step against b would run past it;
+    # the loop polls Stop at its back edge, as every Python loop does)
     out = []
-    while k * step <= b + 1e-9 * step:
-        out.append(k * step)
-        k += 1
+    for i in range(count):
+        out.append((k + i) * step)
     return out
 
 
