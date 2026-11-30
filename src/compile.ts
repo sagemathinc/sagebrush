@@ -134,10 +134,12 @@ function libPath(filename: string): string | null {
   const dir = libDir();
   return filename.startsWith(dir + "/") ? filename.slice(dir.length + 1) : null;
 }
-// (a library file's path in lib/ with either separator, as a Windows source build names its files: for the module
-// loader's own checks)
+// (a library file's path in lib/, with a Windows source build's backslashes too: for the module loader's own checks)
 export function libRelPath(filename: string, dir: string = libDir()): string | null {
-  const f = filename.replace(/\\/g, "/"), d = dir.replace(/\\/g, "/");
+  // (backslashes are separators only in a Windows path, a drive letter's or a UNC share's; on POSIX one is a
+  // character of a name, and an application directory holding one must not pass for lib/)
+  const win = /^([A-Za-z]:\\|\\\\)/.test(dir);
+  const f = win ? filename.replace(/\\/g, "/") : filename, d = win ? dir.replace(/\\/g, "/") : dir;
   return f.startsWith(d + "/") ? f.slice(d.length + 1) : null;
 }
 // (a module's path for precompiled code: a library file's path in lib/, or

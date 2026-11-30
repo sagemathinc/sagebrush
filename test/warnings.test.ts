@@ -134,4 +134,7 @@ test("warnings: the module loader finds the library's functools.py under either 
   assert.equal(libRelPath("C:\\sb\\lib\\functools.py", "C:\\sb\\lib"), "functools.py");
   assert.equal(libRelPath("/sb/lib/functools.py", "/sb/lib"), "functools.py");
   assert.equal(libRelPath("C:\\sb\\other\\functools.py", "C:\\sb\\lib"), null);
+  // (on POSIX a backslash is part of a name: an application directory "/app\\lib" is not the library's "/app/lib")
+  assert.equal(libRelPath("/app\\lib/functools.py", "/app/lib"), null);
+  assert.equal(libRelPath("/app/lib\\functools.py", "/app/lib"), null);
 });
