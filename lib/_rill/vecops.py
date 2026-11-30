@@ -516,6 +516,14 @@ def _sort_key(t):
     return lambda e: e
 
 
+def _key_extra(x):
+    """Beyond each sort key's element, what a string's collation key takes (collate.key_bytes; none for others)."""
+    if x.type != "character":
+        return 0
+    from .collate import key_bytes
+    return key_bytes(x.data)
+
+
 def _order_of(x, decreasing):
     """Positions of x's non-NA elements in order (stable, decreasing too), then its NA positions."""
     key = _sort_key(x.type)
@@ -546,7 +554,8 @@ def sort(sess, call, args):
     nm = _names(x)
     n = len(x.data)
     # (the whole peak: the result and its names, the positions, and the sort keys)
-    with mem.reserve(n, x.type, (n, "integer"), (n, x.type), *([(n, "character")] if nm is not None else [])):
+    with mem.reserve(n, x.type, (n, "integer"), (n, x.type), *([(n, "character")] if nm is not None else []),
+                     extra_bytes=_key_extra(x)):
         good, bad = _order_of(x, decreasing)
         if not keep_na:
             bad = []
@@ -613,7 +622,7 @@ def order(sess, call, args):
         raise RError("argument lengths differ", call)
     if len(vs) == 1:
         # (the result, the positions and the sort keys; NA last, first or dropped)
-        with mem.reserve(n, "integer", (n, "integer"), (n, vs[0].type)):
+        with mem.reserve(n, "integer", (n, "integer"), (n, vs[0].type), extra_bytes=_key_extra(vs[0])):
             good, bad = _order_of(vs[0], decreasing)
             parts = {"last": (good, bad), "first": (bad, good), "drop": (good,)}[na_where]
             return RVector("integer", [k + 1 for k in itertools.chain(*parts)])
@@ -621,7 +630,8 @@ def order(sess, call, args):
         raise NotSupported("order() of several keys with NA")
     fs = [_sort_key(v.type) for v in vs]
     # (the result, the sorted positions and one key per key vector for each element)
-    with mem.reserve(n, "integer", (n, "integer"), *[(n, v.type) for v in vs]):
+    with mem.reserve(n, "integer", (n, "integer"), *[(n, v.type) for v in vs],
+                     extra_bytes=sum(_key_extra(v) for v in vs)):
         idx = sorted(range(n), key=lambda k: tuple(f(v.data[k]) for f, v in zip(fs, vs)), reverse=decreasing)
         return RVector("integer", [k + 1 for k in idx])
 
@@ -633,6 +643,9 @@ _TIES = ("average", "first", "last", "random", "max", "min")
 
 def _rank_na_last_length(v, call):
     """rank's first check (R 4.5.3, before ties.method's): na.last is one value, else stopifnot's error."""
+    if v is not None and v is not NULL and not isinstance(v, (RVector, RList)):
+        # (a symbol or call: R's is.na() warns about it, then rank goes on)
+        raise NotSupported("rank(na.last =) of a language object")
     if v is not None and (not isinstance(v, (RVector, RList)) or len(v.data) != 1):
         e = RError("length(na.last) == 1L is not TRUE", call)
         e.frames = ("rank", "stopifnot")
@@ -651,25 +664,25 @@ def _rank_na_last(v, has_na):
     def na(e):
         if not (isinstance(e, RVector) and len(e.data) == 1):
             return False
-        return e.data[0] is None or (e.type == "double" and e.data[0] != e.data[0])
-
-    def keep(e):
-        if not (isinstance(e, RVector) and len(e.data) == 1):
-            return False
-        return (labels_of(e)[0] if is_factor(e) else e.data[0] if e.type == "character" else None) == "keep"
+        x = e.data[0]
+        if x is None:
+            return True
+        if e.type == "double":
+            return x != x
+        return e.type == "complex" and (x.real != x.real or x.imag != x.imag)
     inner = v.data[0] if isinstance(v, RList) else v
     if na(inner):
         return "drop"
-    if keep(inner):
+    # (na.last == "keep": a factor by its label, a list by a string element; a factor in a list isn't "keep")
+    if isinstance(inner, RVector) and len(inner.data) == 1 and (
+            (labels_of(inner)[0] if is_factor(inner) and inner is v else None) == "keep"
+            or (inner.type == "character" and not is_factor(inner) and inner.data[0] == "keep")):
         return "keep"
     if isinstance(v, RList) or is_factor(v) or v.type == "character":
         e = RError("invalid 'y' type in 'x || y'", parse("NAkeep || na.last")[0])
         e.frames = ("rank",)
         raise e
-    x = v.data[0]
-    if v.type == "complex" and (x.real != x.real or x.imag != x.imag):
-        raise NotSupported("rank(na.last =) of this kind")
-    return "last" if x != 0 else "first"
+    return "last" if v.data[0] != 0 else "first"
 
 
 def rank(sess, call, args):
@@ -684,6 +697,12 @@ def rank(sess, call, args):
     method = _match_arg(_arg(args, "ties.method"), _TIES, "ties.method", "rank")
     rtype = "double" if method == "average" else "integer"
     if x is NULL:
+        if method == "random":
+            # (R breaks ties with order(x, runif(...)), which meets NULL first: no random numbers drawn, R 4.5.3)
+            from .parse import parse
+            e = RError("argument 1 is not a vector", parse("order(x, stats::runif(sum(!nas)))")[0])
+            e.frames = ("rank", "sort.list", "order")
+            raise e
         if method in ("first", "last"):
             # (R sorts NULL with sort.list for these two: its error, decreasing for "last", R 4.5.3)
             where = [(None, sym("x"))] + ([("decreasing", RVector("logical", [True]))] if method == "last" else [])
@@ -713,7 +732,8 @@ def rank(sess, call, args):
     # (the whole peak, before any element is read: the ranks as built and as returned, the positions (good and
     # bad, then those kept), the sort keys, and the names as read and as returned)
     names_peak = [(n, "character"), (n, "character")] if nm is not None else []
-    with mem.reserve(n, rtype, (n, rtype), (n, "integer"), (n, "integer"), (n, x.type), *names_peak):
+    with mem.reserve(n, rtype, (n, rtype), (n, "integer"), (n, "integer"), (n, x.type), *names_peak,
+                     extra_bytes=_key_extra(x)):
         where = _rank_na_last(na_last, any(missing(k) for k in range(n)))
         good = [k for k in range(n) if not missing(k)]
         bad = [k for k in range(n) if missing(k)]

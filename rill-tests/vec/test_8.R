@@ -62,6 +62,18 @@ rank(c(2, NA, 1), na.last = list(1))
 rank(c(2, NA, 1), na.last = NULL, ties.method = "bad")
 #-- rank-error-na-last-before-null
 rank(NULL, na.last = NULL, ties.method = "first")
+#-- rank-na-last-complex-nan
+x <- c(2, NA, 1); rank(x, na.last = complex(real = NaN)); rank(x, na.last = complex(real = 1, imaginary = NaN)); rank(x, na.last = list(complex(real = NaN)))
+#-- rank-error-na-last-list-factor-keep
+rank(c(2, NA, 1), na.last = list(factor("keep")))
+#-- rank-na-last-symbol
+rank(c(2, 1), na.last = quote(x))
+#-- rank-error-null-random
+rank(NULL, ties.method = "random")
+#-- rank-strings-control
+rank(c("\t", "a", "\n"))
+#-- rank-na-last-before-x
+rank(unknown, na.last = NULL)
 #-- rank-error-na-last-two
 rank(c(2, NA, 1), na.last = c(TRUE, FALSE))
 #-- rank-error-na-last-null

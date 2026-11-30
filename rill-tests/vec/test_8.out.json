@@ -187,6 +187,42 @@
    "stdout": ""
   },
   {
+   "id": "rank-na-last-complex-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n[1] 2 1\n[1] 2 1\n"
+  },
+  {
+   "id": "rank-error-na-last-list-factor-keep",
+   "status": 1,
+   "stderr": "Error in NAkeep || na.last : invalid 'y' type in 'x || y'\nCalls: rank\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rank-na-last-symbol",
+   "status": 0,
+   "stderr": "Warning message:\nIn is.na(na.last) :\n  is.na() applied to non-(list or vector) of type 'symbol'\n",
+   "stdout": "[1] 2 1\n"
+  },
+  {
+   "id": "rank-error-null-random",
+   "status": 1,
+   "stderr": "Error in order(x, stats::runif(sum(!nas))) : argument 1 is not a vector\nCalls: rank -> sort.list -> order\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rank-strings-control",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 2\n"
+  },
+  {
+   "id": "rank-na-last-before-x",
+   "status": 1,
+   "stderr": "Error in rank(unknown, na.last = NULL) : \n  length(na.last) == 1L is not TRUE\nCalls: rank -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
    "id": "rank-error-na-last-two",
    "status": 1,
    "stderr": "Error in rank(c(2, NA, 1), na.last = c(TRUE, FALSE)) : \n  length(na.last) == 1L is not TRUE\nCalls: rank -> stopifnot\nExecution halted\n",
@@ -220,7 +256,7 @@
    "id": "rank-random",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 3 1 2\n"
+   "stdout": "[1] 2 1 3\n"
   },
   {
    "id": "rank-list",

@@ -254,6 +254,8 @@ TAGL = chr(96) + "t " * 501 + "t" + chr(96)
 s.evaluate(parse("lt <- list(%s = 1)" % TAGL)[0])
 s.evaluate(parse("lz <- list(z, z, z)")[0])
 s.evaluate(parse('ch <- c("b", "a")')[0])
+# (review: long strings' collation keys, beyond their elements)
+s.evaluate(parse('lch <- c("%s", "%s")' % ("b" * 1000, "a" * 1000))[0])
 s.evaluate(parse("cz <- complex(real = z, imaginary = 1)")[0])
 s.evaluate(parse("e0 <- integer(0)")[0])
 s.evaluate(parse('fx <- factor(rep(c("a", "b"), 25))')[0])
@@ -416,10 +418,13 @@ cases = {
   "rank(z)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64,
   'rank(x, ties.method = "min")': 50 * 32 * 2 + 50 * 32 * 2 + 50 * 32,
   "rank(w)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64 + 50 * 136 * 2,
-  "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136,
-  # (strings: the sort keys are the strings' collation keys, held as character elements)
-  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136,
-  "order(ch)": 2 * 32 * 2 + 2 * 136,
+  "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + 25 * 2,
+  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + 25 * 2000,
+  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136 + 25 * 2000,
+  # (strings: the sort keys are the strings' collation keys, held as character elements, and each key's
+  # tuples beyond that: collate.KEY_BYTES_PER_CHAR, 25, for each character)
+  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136 + 25 * 2,
+  "order(ch)": 2 * 32 * 2 + 2 * 136 + 25 * 2,
   "xa[j] <- 0L": 50 * 32 + 50 * 32 + 32,
   "xa[[3]] <- 7L": 50 * 32 + 50 * 32 + 32,
   'wa["a1"] <- 1': 51 * 64 + 50 * 32 + 64 + 51 * 32 + 51 * 136,
