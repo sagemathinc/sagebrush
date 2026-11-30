@@ -2655,6 +2655,7 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
     else {
       warnComplexCast();
       a = realPart(a);
+      cast = true; // (converted as read, through NumPy's buffer, 8192 at a time, B74)
     }
   }
   if (!a.dt.cplx && rt.cplx) {
@@ -2965,6 +2966,25 @@ function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boole
     return out;
   }
   const agree = (x: number[]) => iterAxisOrder(nd, [x]).filter((i) => R.includes(i) || K.includes(i)).join() === perm.join();
+  if (!R.length && run.length < K.length && (!md || agree(mst))) {
+    // (no axis reduced (axis=()), the kept ones not one run: NumPy's buffer holds the elements in the iterator's order,
+    // 8192 at a time, each run of them (of kept ones, masked) folded into out as a contiguous row (B74))
+    const N = prod(K.map((i) => a.shape[i])), ord = [...perm].reverse(), sh = ord.map((i) => a.shape[i]);
+    admitWork(N * 17, "the reduction");
+    const buf = new Float64Array(N), at: number[] = new Array(N), bm = md ? new Uint8Array(N) : null;
+    loop1(sh, ord.map((i) => st[i]), a.offset, (p, k) => (buf[k] = d[p]));
+    loop1(sh, ord.map((i) => ost[i]), 0, (q, k) => (at[k] = q));
+    if (bm) loop1(sh, ord.map((i) => mst[i]), mask!.offset, (q, k) => (bm[k] = md![q] ? 1 : 0));
+    d = buf;
+    for (let c = 0; c < N; c += 8192) {
+      const e = Math.min(c + 8192, N);
+      for (let i = c, j = c; i < e; i = j) {
+        for (j = i + 1; (!bm || bm[i]) && j < e && (!bm || bm[j]); ) j++;
+        if (!bm || bm[i]) bin(od, 0, at, i, j - i, 1, i);
+      }
+    }
+    return out;
+  }
   if (!K.length && run.length < R.length && (!md || agree(mst))) {
     // (a whole reduction that doesn't coalesce: NumPy's buffer holds its elements in the iterator's order, a stride-1
     // run 8192 at a time, from initial or the first element; masked, each run of kept elements in it, where the mask

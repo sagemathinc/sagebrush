@@ -811,6 +811,8 @@ def _reduce_out_check(name, a, axis, keepdims, out, where=True):
     # axis (a leading one left out); an operand's dimension of 1 against a longer one of out's; with keepdims, a reduced
     # axis of out longer than 1; then a dimension of 1 in out where the operand has more, the last one named)
     nd = a.ndim
+    if where is not True:
+        _where_mask(None, where, None)  # (the mask's dtype first, B74)
     given = tuple(range(nd)) if axis is None else (axis if isinstance(axis, tuple) else (axis,))
     if nd == 0 and not isinstance(axis, tuple) and (axis is None or (isinstance(axis, (int, integer)) and axis in (0, -1))):
         # (a 0-d operand's axis of 0 or -1 is none: its result is 0-d, B74)
@@ -863,8 +865,7 @@ def _reduce_out_check(name, a, axis, keepdims, out, where=True):
 
 
 def _reduction_out(name, a, axis, keepdims, out, where=True):
-    """A reduction's out=, checked as NumPy's ufunc reduce checks it, before computing (B74): an array (or a tuple of
-    one), writeable, of the result's number of dimensions and shape; None if not given"""
+    """A reduction's out= checked before computing, as NumPy's ufunc reduce checks it (B74); None if not given"""
     if out is None:
         return None
     out = _one_out(out)
@@ -873,8 +874,7 @@ def _reduction_out(name, a, axis, keepdims, out, where=True):
 
 
 def _high_out(out):
-    # (NumPy's sum, prod, max, min, nanmax, nanmin, any, all, mean, var and std refuse a tuple out=, out untouched,
-    # B74)
+    # (a tuple out= refused, out untouched, as NumPy's sum, max, mean and the like refuse it, B74)
     if isinstance(out, tuple):
         raise TypeError("return arrays must be of ArrayType")
 
@@ -1140,7 +1140,7 @@ class ufunc:
         if out is not None:
             out = _one_out(out)
             # (into out, checked as NumPy's iterator checks it; computed in the loop for out's and the input's dtypes,
-            # no small ints promoted: int8 into an int64 out adds in int64, int32 into a float32 out in float64)
+            # no small ints promoted: int8 into an int64 out adds in int64)
             if dtype is not None:
                 self._loop(dtype)  # (a loop the ufunc doesn't have refused first, as NumPy's)
             elif isinstance(out, ndarray) and self._op in _BOOL_OUT and self._op not in ("logical_and", "logical_or", "logical_xor") \
@@ -1152,9 +1152,7 @@ class ufunc:
                 # (a logical ufunc's loop is bool whatever out's dtype: the results converted into out, B74)
                 dtype = bool_
             elif isinstance(out, ndarray):
-                # (the loop for out's dtype and the input's resolved first: none (bitwise_or into a float out) is
-                # NumPy's TypeError, before out's shape is looked at; true_divide's or hypot's a float one, whatever
-                # out's dtype, B74)
+                # (the loop for out's and the input's dtypes first: none is NumPy's TypeError, before out's shape, B74)
                 try:
                     dtype = self._acc_loop(out.dtype, asarray(a).dtype)
                 except NotImplementedError:
@@ -1205,7 +1203,9 @@ class ufunc:
                          dt.itemsize == 8 and (initial is None or masked))
             # (a real sum in a complex dtype: sum converts each element as it reads it, NumPy's buffered loop, not a
             # whole-array cast first)
-            congruent = congruent or (self._op == "add" and a.dtype.kind in "biuf" and dt.kind == "c" and (initial is None or masked))
+            # (or a float one from initial: through NumPy's buffer, 8192 elements at a time, B74)
+            congruent = congruent or self._op == "add" and (a.dtype.kind in "biuf" and dt.kind == "c" and (initial is None or masked)
+                                                             or initial is not None and a.dtype.kind in "fc" and dt.kind in "fc")
             if a.dtype != dt and not congruent:
                 # (accumulated in dtype, as NumPy's: the conversion is the reduction's, and its warning says so)
                 old = _np._cast_label("reduce")
@@ -1246,7 +1246,9 @@ class ufunc:
             if masked or lmasked:
                 kw["where"] = where
             if initial is not None:
-                kw["initial"] = _pack(initial, a.dtype) if self._op in ("maximum", "minimum") or dtype is not None else initial
+                if where is not True:
+                    _where_mask(a, where, axis)  # (the mask before initial, B74)
+                kw["initial"] = _pack(initial, dt if congruent and dt.kind in "fc" else a.dtype) if self._op in ("maximum", "minimum") or dtype is not None else initial
             r = quick[self._op](a, axis=axis, keepdims=keepdims, **kw)
             if dtype is not None:
                 # (sum promotes small ints to int64 and bools to int: the
@@ -1260,29 +1262,25 @@ class ufunc:
             # (add and multiply reduce bools and small ints in the default integer, as sum does (B74): int8 [127, 127]
             # from 1 is int64 255)
             a = a.astype(uint64 if a.dtype.kind == "u" else int64)
-        # (the loop's dtype, as NumPy resolves it from the operand's, no value computed (int8 for a bool floor_divide,
-        # bool for a logical_or of ints; none, a bitwise_or of floats, its TypeError); the reduction starts from
-        # initial converted to it (B74), or else from the ufunc's identity, or else from its first element)
+        # (the loop's dtype as NumPy resolves it from the operand's (B74); the reduction starts from initial converted
+        # to it, or else from the ufunc's identity, or else from its first element)
         if a.dtype.kind == "O" and initial is None and where is not True:
             _no_identity(a, axis, where, self.__name__)  # (an object reduction has no identity, B74)
         L = self._acc_loop(a.dtype, a.dtype)
         if L == uint64 and self._op == "bitwise_and" and initial is None and not first:
             # (its identity 2**64 - 1, beyond the runtime's uint64s: in int64, whose -1 it is)
             return asarray(self.reduce(a.astype(int64), axis, None, None, keepdims, _NoValue, where)).astype(uint64)[()]
+        # (a where= mask, checked before initial (B74): a lane it leaves out takes no part; it needs a start)
+        m = None if where is True else _where_mask(a, where, axis)
         if initial is not None:
             start = _pack(initial, L)
         elif not first and self.identity is not None and a.dtype.kind != "O":
             start = asarray(self.identity).astype(L)[()]
         else:
             start = None
-        if where is not True:
-            # (a where= mask (B74): a lane it leaves out takes no part; it needs a start, initial or the identity)
-            m = _where_mask(a, where, axis)
-            if start is None:
-                raise ValueError("reduction operation '%s' does not have an identity, so to use a where mask one has "
-                                 "to specify 'initial'" % self.__name__)
-        else:
-            m = None
+        if m is not None and start is None:
+            raise ValueError("reduction operation '%s' does not have an identity, so to use a where mask one has "
+                             "to specify 'initial'" % self.__name__)
         axes = _reduce_axes(a, axis)
         if not axes:
             # (no axis to reduce (a 0-d operand, axis=()): each element alone, in the loop's dtype, from any start)
@@ -1312,7 +1310,7 @@ class ufunc:
             if m is None:
                 acc = self(acc, a[i])
             else:
-                # (a lane the mask leaves out is not computed: given 1, which raises and warns nothing, then dropped)
+                # (a lane the mask leaves out: given 1, which raises and warns nothing, then dropped)
                 acc = _np.where3(m[i], self(acc, _np.where3(m[i], a[i], one)), acc)
         acc = asarray(acc)
         if keepdims:
@@ -1769,6 +1767,8 @@ def _where_mask(a, where, axis):
         def truth(v):
             return [truth(e) for e in v] if isinstance(v, (list, tuple, range)) else _builtins.bool(v)
         w = array(truth(where), dtype=bool_)
+    if a is None:
+        return w
     _reduce_axes(a, axis)
     if w.ndim > a.ndim:
         raise ValueError("input operand has more dimensions than allowed by the axis remapping")
@@ -1829,9 +1829,8 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
     # (where=: the runtime's masked sum, #2088: each run of kept elements summed as NumPy's masked loop sums it)
     m = None if where is True else _where_mask(a, where, axis)
     if initial is not None and initial is not _NoValue:
-        # (initial converted to the sum's dtype, as NumPy's reduction starts from it (B74): an int sum's initial of
-        # 0.5 is 0, and it wraps in the sum's integer dtype; a float sum adds each run of kept elements to it, in the
-        # order NumPy's iterator takes for the input and the mask, as the runtime's masked sum does)
+        # (initial in the sum's dtype, NumPy's start (B74): an int sum's 0.5 is 0; a float sum adds each run of kept
+        # elements to it, as the runtime's masked sum does)
         rt = _dtype_of(dtype) if dtype is not None else a.dtype
         if rt.kind in "fc":
             r = asarray(_np.sum(a, axis, keepdims, dtype, False, m, _pack(initial, rt)))
@@ -1854,14 +1853,14 @@ def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, w
         _no_identity(a, axis, where, "multiply")
     if initial is _NoValue:
         initial = None
+    # (where=, #1944: the mask checked here, then the runtime's product folds the kept elements only, from the identity
+    # or initial, in the order NumPy's iterator takes for the input, the result and the mask)
+    m = None if where is True else _where_mask(a, where, axis)
     if initial is not None:
         # (converted to the product's dtype as NumPy converts it, its errors (B74))
         rt = _dtype_of(dtype) if dtype is not None else int64 if a.dtype.kind in "bi" and a.dtype.itemsize < 8 \
             else uint64 if a.dtype.kind == "u" and a.dtype.itemsize < 8 else a.dtype
         initial = _pack(initial, rt)
-    # (where=, #1944: the mask checked here, then the runtime's product folds the kept elements only, from the identity
-    # or initial, in the order NumPy's iterator takes for the input, the result and the mask)
-    m = None if where is True else _where_mask(a, where, axis)
     return _np.prod(a, axis, keepdims, dtype, initial, m)
 
 
@@ -2164,32 +2163,27 @@ def _into_two_steps(a, axis, out, keepdims, is_max, first, loop=None):
     return out
 
 
-def amax(a, axis=None, out=None, keepdims=False, initial=None, where=True):
+def _amaxmin(a, axis, out, keepdims, initial, where, is_max):
+    # (amax's and amin's)
     _high_out(out)
     if out is not None and initial is not None and not _backwards(a):
         # (into out from initial: the loop resolved from out's dtype, initial converted to it, B74)
-        return maximum.reduce(a, axis, None, out, keepdims, initial, where)
-    out = _reduction_out("maximum", a, axis, keepdims, out, where)
+        return (maximum if is_max else minimum).reduce(a, axis, None, out, keepdims, initial, where)
+    out = _reduction_out("maximum" if is_max else "minimum", a, axis, keepdims, out, where)
     if out is not None and initial is None and where is True:
-        r = _into_two_steps(a, axis, out, keepdims, True, False)
+        r = _into_two_steps(a, axis, out, keepdims, is_max, False)
         if r is not None:
             return r
-    return _out(_minmax(_in_loop(a, out), axis, keepdims, initial, where, True, model=not (_FOLD and _FOLD[-1]) and _out_like(a, axis, keepdims, out)),
+    return _out(_minmax(_in_loop(a, out), axis, keepdims, initial, where, is_max, model=not (_FOLD and _FOLD[-1]) and _out_like(a, axis, keepdims, out)),
                 out, "reduce")
+
+
+def amax(a, axis=None, out=None, keepdims=False, initial=None, where=True):
+    return _amaxmin(a, axis, out, keepdims, initial, where, True)
 
 
 def amin(a, axis=None, out=None, keepdims=False, initial=None, where=True):
-    _high_out(out)
-    if out is not None and initial is not None and not _backwards(a):
-        # (into out from initial: the loop resolved from out's dtype, initial converted to it, B74)
-        return minimum.reduce(a, axis, None, out, keepdims, initial, where)
-    out = _reduction_out("minimum", a, axis, keepdims, out, where)
-    if out is not None and initial is None and where is True:
-        r = _into_two_steps(a, axis, out, keepdims, False, False)
-        if r is not None:
-            return r
-    return _out(_minmax(_in_loop(a, out), axis, keepdims, initial, where, False, model=not (_FOLD and _FOLD[-1]) and _out_like(a, axis, keepdims, out)),
-                out, "reduce")
+    return _amaxmin(a, axis, out, keepdims, initial, where, False)
 
 
 max = amax
@@ -2239,42 +2233,39 @@ def ptp(a, axis=None, out=None, keepdims=False):
     return subtract(amax(a, axis, out=out, keepdims=keepdims), amin(a, axis, keepdims=keepdims), out=out)
 
 
-def _logical_where(a, axis, where, fill):
-    # (all's or any's where= (B74): the mask checked as a reduction's, then a lane it leaves out given the identity,
-    # True for all, False for any, which changes nothing)
+def _logical_where(a, axis, out, keepdims, where, fill):
+    # (all's (fill True) or any's: out checked; where= (B74), the mask checked as a reduction's, then a lane it leaves
+    # out given the identity, True for all, False for any, which changes nothing)
+    _high_out(out)
+    out = _reduction_out("logical_and" if fill else "logical_or", a, axis, keepdims, out, where)
     a = asarray(a)
-    if where is True:
-        return a
-    m = _where_mask(a, where, axis)
-    return _np.where3(m, a.astype(bool_), array(fill))
+    if where is not True:
+        a = _np.where3(_where_mask(a, where, axis), a.astype(bool_), array(fill))
+    return _out((_np.all if fill else _np.any)(a, axis, keepdims), out, "reduce")
 
 
 def all(a, axis=None, out=None, keepdims=False, *, where=True):
-    _high_out(out)
-    out = _reduction_out("logical_and", a, axis, keepdims, out, where)
-    return _out(_np.all(_logical_where(a, axis, where, True), axis, keepdims), out, "reduce")
+    return _logical_where(a, axis, out, keepdims, where, True)
 
 
 def any(a, axis=None, out=None, keepdims=False, *, where=True):
-    _high_out(out)
-    out = _reduction_out("logical_or", a, axis, keepdims, out, where)
-    return _out(_np.any(_logical_where(a, axis, where, False), axis, keepdims), out, "reduce")
+    return _logical_where(a, axis, out, keepdims, where, False)
 
 
 def cumsum(a, axis=None, dtype=None, out=None):
-    if out is not None and not isinstance(out, ndarray):
-        raise TypeError("output must be an array")  # (NumPy's, out untouched)
-    if out is not None and isinstance(out, ndarray):
-        # (NumPy's: add.accumulate into out, flattened for axis=None)
+    if out is not None:
+        # (NumPy's: add.accumulate into out, flattened for axis=None; out not an array its TypeError, out untouched)
+        if not isinstance(out, ndarray):
+            raise TypeError("output must be an array")
         a = asarray(a)
         return add.accumulate(a.ravel() if axis is None else a, 0 if axis is None else axis, dtype, out)
     return _out(_np.cumsum(asarray(a), axis, dtype), out, "accumulate")
 
 
 def cumprod(a, axis=None, dtype=None, out=None):
-    if out is not None and not isinstance(out, ndarray):
-        raise TypeError("output must be an array")  # (NumPy's, out untouched)
-    if out is not None and isinstance(out, ndarray):
+    if out is not None:
+        if not isinstance(out, ndarray):
+            raise TypeError("output must be an array")  # (NumPy's, out untouched)
         a = asarray(a)
         return multiply.accumulate(a.ravel() if axis is None else a, 0 if axis is None else axis, dtype, out)
     return _out(_np.cumprod(asarray(a), axis, dtype), out, "accumulate")

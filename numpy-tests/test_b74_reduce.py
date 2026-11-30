@@ -359,3 +359,35 @@ for u in [np.logical_and, np.logical_or, np.logical_xor]:
     show("%s.reduce str where" % u.__name__, lambda: u.reduce(S, where=[True, False, True]))
     show("%s.reduce str where initial True" % u.__name__, lambda: u.reduce(S, where=[True, False, False], initial=True))
     show("%s.reduce str 2d axis 0" % u.__name__, lambda: u.reduce(A([["a", ""], ["b", "c"]]), axis=0))
+print("== a sum from initial in another dtype, converted through NumPy's buffer 8192 elements at a time")
+B8 = np.zeros(8193)
+B8[0], B8[-1] = 1e8, -1e8
+for src in [np.float32, np.float64, np.complex64, np.complex128]:
+    for dt in [np.float32, np.complex64]:
+        if src != dt:
+            show("add.reduce 8193 %s dtype %s initial 1" % (np.dtype(src).name, np.dtype(dt).name),
+                 lambda: np.add.reduce(B8.astype(src), dtype=dt, initial=1))
+B17 = np.zeros(8193, np.float32)
+B17[0], B17[-1] = 1e17, -1e17
+show("add.reduce 8193 float32 dtype float64 initial 1", lambda: np.add.reduce(B17, dtype=np.float64, initial=1))
+show("add.reduce 8193 float64 dtype float32 initial 1 masked", lambda: np.add.reduce(B8, dtype=np.float32, initial=1, where=np.arange(8193) != 5))
+show("sum 8193 float64 dtype float32 initial 1", lambda: np.sum(B8, dtype=np.float32, initial=1))
+show("sum 8193 complex64 dtype float32", lambda: np.sum(B8.astype(np.complex64), dtype=np.float32))
+print("== an extremum over no axis (axis=()) from initial: the operand NumPy buffers when its axes don't chain")
+Z3 = A([[0.0, 0.0, -0.0], [-0.0, 0.0, 0.0]], np.float32)[:, ::2]
+for u in [np.fmin, np.fmax, np.minimum, np.maximum]:
+    show("%s.reduce axis () initial -0.0 where 0-d True" % u.__name__, lambda: u.reduce(Z3, axis=(), initial=-0.0, where=A(True)))
+show("nanmin axis () initial -0.0 where 0-d True", lambda: np.nanmin(Z3, axis=(), initial=-0.0, where=A(True)))
+show("nanmax axis () initial -0.0", lambda: np.nanmax(Z3, axis=(), initial=-0.0))
+for m in [3, 4, 5]:
+    for dt in [np.float32, np.float64]:
+        Zm = np.zeros((2, m), dt)[:, ::2]
+        show("fmin.reduce zeros (2, %d)[:, ::2] %s axis () initial -0.0" % (m, np.dtype(dt).name), lambda: np.fmin.reduce(Zm, axis=(), initial=-0.0))
+print("== a mask's dtype checked first, its shape before initial is converted")
+with_out("sum int mask initial str out", lambda o: np.sum([2, 3], out=o, where=A([1, 0]), initial="x"), A(99))
+show("multiply.reduce int mask initial list", lambda: np.multiply.reduce([2, 3], where=A([1, 0]), initial=[1, 2]))
+show("maximum.reduce bad mask initial str", lambda: np.maximum.reduce([2, 3], where=A([True, False, True]), initial="x"))
+show("prod int mask initial str", lambda: np.prod([2, 3], where=A([1, 0]), initial="x"))
+with_out("amax int mask 2-d mask out", lambda o: np.amax([2, 3], out=o, where=A([[1, 0]])), A(99))
+with_out("nanmin int mask out wrong ndim", lambda o: np.nanmin([[2, 3], [4, 5]], out=o, where=A([1, 0])), A([99, 99]))
+show("bitwise_or.reduce float bad mask initial list", lambda: np.bitwise_or.reduce([2.0, 3.0], where=A([True, False, True]), initial=[1, 2]))
