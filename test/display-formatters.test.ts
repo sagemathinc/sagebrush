@@ -139,6 +139,15 @@ test("the lookup, the call's arguments, what it returns and text/plain are isola
   assert.match(err.err, /FormatterWarning: text\/html formatter returned invalid type <class 'int'>/);
   assert.equal(err.out, "", "raised: the cell stopped");
   assert.deepEqual(err.shown, []);
+  // (warned from IPython.core.formatters, as IPython's formatters warn: a filter naming the module display() is in
+  // doesn't apply, and one naming the formatters does)
+  const mod = (name: string) => W("always").replace("display(C())", () => `warnings.filterwarnings('ignore', module=r'^${name}$')\n    display(C())`);
+  const other = await run(mod("IPython\\.display"));
+  assert.equal(other.out, "CONTINUED ['FormatterWarning']\n", "a filter for IPython.display");
+  assert.deepEqual(other.shown, [{ "text/plain": "PLAIN", "text/markdown": "**KEEP**" }]);
+  const own = await run(mod("IPython\\.core\\.formatters"));
+  assert.equal(own.out, "CONTINUED []\n", "a filter for IPython.core.formatters");
+  assert.deepEqual(own.shown, [{ "text/plain": "PLAIN", "text/markdown": "**KEEP**" }]);
   // (_ipython_display_ raising: said, and the value then shown by its formatters)
   const ipd = await run(cls(`    def _ipython_display_(self): raise ValueError('IPYTHON')\n    def _repr_html_(self): return '<b>KEEP</b>'`));
   assert.match(ipd.err, /ValueError: IPYTHON/);
