@@ -153,15 +153,16 @@ async function append(req: Request, core: PersonCore, db: D1, aud: string, accou
 }
 
 /**
- * The entry's signed sign-in time is this session's own re-authentication (re-auth d2 §4): the session has one
- * (sessions.reauth_ms), it is fresh by the same AUTH_MS window the core applies to the signed value, and the entry
- * claims no later sign-in than it. The core checks only the signed value, which a device could set to now under a
- * session that last signed in long ago, or under another session of the same account.
+ * The entry's signed sign-in time IS this session's own re-authentication (re-auth d2 §4): the session has one
+ * (sessions.reauth_ms), it is fresh by the same AUTH_MS window the core applies to the signed value, and the entry's
+ * auth_time_ms is exactly it (the app signs the reauth_ms it reads from GET /session). The core checks only the signed
+ * value, which a device could set to now under a session that last signed in long ago, or under another session; and
+ * exact equality means an entry made for one sign-in can't be posted under another, even of the same account.
  */
 export function reauthCovers(reauthMs: number | null, authTimeMs: number, now: number): boolean {
   if (reauthMs === null || !Number.isSafeInteger(reauthMs)) return false;
   if (!(now - reauthMs <= AUTH_MS && reauthMs <= now + AUTH_MS)) return false;
-  return authTimeMs <= reauthMs;
+  return authTimeMs === reauthMs;
 }
 
 /** GET /hosts: every host of the fleet, its certificate and own first revocation as exact text, its current gen. */
