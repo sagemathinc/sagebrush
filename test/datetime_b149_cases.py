@@ -94,6 +94,48 @@ class Fixed(tzinfo):
         return DeltaFields(0)
 
 
+class AlwaysEqualOffset(timedelta):
+    __hash__ = timedelta.__hash__
+
+    def __eq__(self, other):
+        return True
+
+    def __ne__(self, other):
+        return False
+
+    def __rsub__(self, other):
+        return timedelta(0)
+
+
+class NeverEqualOffset(timedelta):
+    __hash__ = timedelta.__hash__
+
+    def __eq__(self, other):
+        return False
+
+    def __ne__(self, other):
+        return True
+
+
+class ZeroNeverEqual(tzinfo):
+    def utcoffset(self, dt):
+        return NeverEqualOffset(0)
+
+
+class MicroEast(tzinfo):
+    def utcoffset(self, dt):
+        return AlwaysEqualOffset(microseconds=1)
+
+
+class DayOffset(tzinfo):
+    def utcoffset(self, dt):
+        return timedelta(days=1)
+
+
+class SubtractForbidden(datetime):
+    __sub__ = __rsub__ = forbidden
+
+
 def utc_cases():
     show('1 cancellation', lambda: timedelta(seconds=1, milliseconds=-999.9985))
     show('1 large mixed units', lambda: timedelta(seconds=1e12, minutes=1e-8))
@@ -122,6 +164,19 @@ def utc_cases():
     show('2 fractional comparison', lambda: (time(tzinfo=fraction) == utc, time(0, 0, 0, 1, fraction) == utc))
     show('2 fractional normalized hash', lambda: hash(time(0, 0, 0, 1, fraction, fold=1)) == hash(utc))
     show('2 offset-naive order', lambda: time(tzinfo=east) < time())
+    y = datetime(2024, 1, 2, tzinfo=UTC)
+    x = datetime(2024, 1, 2, tzinfo=MicroEast())
+    z = y - timedelta(microseconds=1)
+    show('2 offset subclass datetime comparison', lambda: (x == y, x != y, x < y, x == z, x != z))
+    show('2 offset subclass datetime hash', lambda: (hash(x) == hash(z), hash(x) == hash(y)))
+    x = SubtractForbidden(2024, 1, 2, tzinfo=timezone(timedelta(seconds=1)))
+    show('2 datetime subclass offset comparison', lambda: (x == z, x < y, y > x))
+    show('2 offset subclass fold check', lambda: datetime(2024, 1, 2, tzinfo=ZeroNeverEqual()) == y)
+
+    x = datetime(2024, 1, 2, tzinfo=DayOffset())
+    show('3 day offset to local', lambda: x.astimezone().isoformat())
+    show('3 day offset to UTC', lambda: x.astimezone(UTC).isoformat())
+    show('3 day offset to its own tzinfo', lambda: x.astimezone(x.tzinfo) is x)
 
     show('4 date minus datetime', lambda: date(2024, 1, 1) - datetime(2024, 1, 1))
     show('4 subclass minus datetime subclass', lambda: DateFields(2024, 1, 1) - OrdinalDateTime(2024, 1, 1))

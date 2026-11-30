@@ -563,6 +563,13 @@ def _check_tzname(name):
 # If offset is None, returns None.
 # Else offset is checked for being in range.
 # If it is, its integer value is returned.  Else ValueError is raised.
+# Sagebrush: as C _datetime's delta_cmp, compare two offsets (None or
+# timedelta) by their stored components.
+def _same_offset(a, b):
+    if a is None or b is None:
+        return a is b
+    return timedelta._to_microseconds(a) == timedelta._to_microseconds(b)
+
 def _check_utc_offset(name, offset):
     assert name in ("utcoffset", "dst")
     if offset is None:
@@ -2154,6 +2161,8 @@ class datetime(date):
 
         if tz is mytz:
             return self
+        # Sagebrush: as C _datetime's call_utcoffset, check the source offset.
+        _check_utc_offset("utcoffset", myoffset)
 
         # Sagebrush: as C _datetime, resolve the local destination at the
         # converted UTC instant, after choosing the source offset.
@@ -2329,13 +2338,15 @@ class datetime(date):
         else:
             myoff = self.utcoffset()
             otoff = other.utcoffset()
+            # Sagebrush: as C _datetime's delta_cmp, compare the offsets'
+            # stored components, not through a timedelta subclass's methods.
             # Assume that allow_mixed means that we are called from __eq__
             if allow_mixed:
-                if myoff != self.replace(fold=not self.fold).utcoffset():
+                if not _same_offset(myoff, self.replace(fold=not self.fold).utcoffset()):
                     return 2
-                if otoff != other.replace(fold=not other.fold).utcoffset():
+                if not _same_offset(otoff, other.replace(fold=not other.fold).utcoffset()):
                     return 2
-            base_compare = myoff == otoff
+            base_compare = _same_offset(myoff, otoff)
 
         if base_compare:
             return _cmp((self._year, self._month, self._day,
@@ -2351,7 +2362,7 @@ class datetime(date):
                 # Sagebrush: as C _datetime
                 raise TypeError("can't compare offset-naive and offset-aware datetimes")
         # XXX What follows could be done more efficiently...
-        diff = self - other     # this will take offsets into account
+        diff = datetime.__sub__(self, other)  # this will take offsets into account
         if diff.days < 0:
             return -1
         return diff and 1 or 0
@@ -2417,9 +2428,12 @@ class datetime(date):
             if tzoff is None:
                 self._hashcode = hash(t._getstate()[0])
             else:
-                days = _ymd2ord(self.year, self.month, self.day)
-                seconds = self.hour * 3600 + self.minute * 60 + self.second
-                self._hashcode = hash(timedelta(days, seconds, self.microsecond) - tzoff)
+                # Sagebrush: as C _datetime, subtract the offset's stored
+                # components, so a timedelta subclass's __rsub__ is not called.
+                self._hashcode = hash(timedelta(date.toordinal(self),
+                                                datetime._time_seconds(self),
+                                                datetime._microsecond.__get__(self) -
+                                                timedelta._to_microseconds(tzoff)))
         return self._hashcode
 
     # Pickle support.

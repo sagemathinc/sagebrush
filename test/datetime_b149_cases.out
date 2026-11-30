@@ -21,6 +21,13 @@
 2 fractional comparison (True, False)
 2 fractional normalized hash True
 2 offset-naive order raises TypeError
+2 offset subclass datetime comparison (False, True, True, True, False)
+2 offset subclass datetime hash (True, False)
+2 datetime subclass offset comparison (False, True, True)
+2 offset subclass fold check True
+3 day offset to local raises ValueError
+3 day offset to UTC raises ValueError
+3 day offset to its own tzinfo True
 4 date minus datetime raises TypeError
 4 subclass minus datetime subclass raises TypeError
 4 datetime minus date raises TypeError
