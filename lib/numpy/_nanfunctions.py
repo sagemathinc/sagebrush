@@ -113,6 +113,8 @@ def nan_to_num(x, copy=True, nan=0.0, posinf=None, neginf=None):
                 raise TypeError("Cannot cast %s from dtype('complex128') to dtype('%s') according to the rule "
                                 "'same_kind'" % ("array data" if isinstance(v, np.ndarray) else "scalar", d.dtype.name))
             v = np.asarray(v)
+            while v.ndim > d.ndim and v.shape[0] == 1:
+                v = v[0]  # (assignment drops the value's leading dimensions of 1)
             if v.ndim > d.ndim or np.broadcast_shapes(v.shape, d.shape) != d.shape:
                 raise ValueError("could not broadcast input array from shape %s into shape %s"
                                  % (np._shape_text(v.shape), np._shape_text(d.shape)))
@@ -197,12 +199,20 @@ def nanprod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue
     return r
 
 
+def _nancum(a, val, f, axis, dtype, out):
+    a, mask = _replace_nan(a, val)
+    r = f(a, axis=axis, dtype=dtype, out=out)
+    if mask is not None and _new_nan(r):
+        _fp_invalid("accumulate")
+    return r
+
+
 def nancumsum(a, axis=None, dtype=None, out=None):
-    return np.cumsum(_replace_nan(a, 0)[0], axis=axis, dtype=dtype, out=out)
+    return _nancum(a, 0, np.cumsum, axis, dtype, out)
 
 
 def nancumprod(a, axis=None, dtype=None, out=None):
-    return np.cumprod(_replace_nan(a, 1)[0], axis=axis, dtype=dtype, out=out)
+    return _nancum(a, 1, np.cumprod, axis, dtype, out)
 
 
 def _inexact_args(dtype, out):
@@ -294,8 +304,12 @@ def _ureduce(a, func, keepdims, axis, out, **kw):
             ax = axis[0]
         else:
             keep = sorted(set(range(nd)) - set(axis))
-            a = np.moveaxis(a, keep, list(range(len(keep))))
-            a = a.reshape(a.shape[:len(keep)] + (-1,))
+            def merged(x):
+                x = np.moveaxis(x, keep, list(range(len(keep))))
+                return x.reshape(x.shape[:len(keep)] + (-1,))
+            a = merged(a)
+            if kw.get("weights") is not None:
+                kw["weights"] = merged(kw["weights"])
             ax = -1
     else:
         ax = None
@@ -327,23 +341,29 @@ def _store(out, ix, r):
     out[ix] = r.reshape(rs)
 
 
-def _remove_nan_1d(arr1d):
+def _remove_nan_1d(arr1d, second=None):
     # (NumPy's: the NaNs' places filled with the values after them from the end, the end cut off, so a partition then
-    # sees NumPy's order (which of +0.0 and -0.0 it picks can depend on it); None for a slice of NaNs alone)
+    # sees NumPy's order (which of +0.0 and -0.0 it picks can depend on it); the weights, second, moved with them;
+    # None for a slice of NaNs alone)
     c = np.isnan(arr1d)
     s = np.nonzero(c)[0]
     if s.size == arr1d.size:
-        return None
+        return None, None
     if s.size == 0:
-        return arr1d
-    arr1d = arr1d.copy()
-    enonan = arr1d[-s.size:][~c[-s.size:]]
-    arr1d[s[:enonan.size]] = enonan
-    return arr1d[:-s.size]
+        return arr1d, second
+    parts = []
+    for x in (arr1d, second):
+        if x is not None:
+            x = x.copy()
+            enonan = x[-s.size:][~c[-s.size:]]
+            x[s[:enonan.size]] = enonan
+            x = x[:-s.size]
+        parts.append(x)
+    return parts[0], parts[1]
 
 
 def _nanmedian1d(arr1d):
-    part = _remove_nan_1d(arr1d)
+    part = _remove_nan_1d(arr1d)[0]
     if part is None:
         _warn("All-NaN slice encountered", 7)
         return arr1d[-1]  # (that NaN itself, a complex one's imaginary part with it)
@@ -360,16 +380,38 @@ def _nanmedian_rows(a, axis):
     b = b.reshape(-1, n)
     nan = np.isnan(b)
     cnt = n - np.sum(nan, axis=1)
-    s = np.sort(np.where(nan, np.inf, b), axis=1)
     rows = np.arange(b.shape[0])
     h = cnt // 2
     odd = cnt % 2 == 1
-    lo, hi = s[rows, np.maximum(np.where(odd, h, h - 1), 0)], s[rows, np.minimum(h, n - 1)]
-    # (the two summed as a reduction sums them, from its identity 0, so -0.0 alone gives 0.0; one value's mean is that
-    # sum too)
-    r = np.true_divide((lo + 0.0) + hi, 2.0)
-    if not small:
-        r = np.where(odd, hi + 0.0, r)
+    li, hi_ = np.maximum(np.where(odd, h, h - 1), 0), np.minimum(h, n - 1)
+    if small:
+        # (the masked median: the NaNs as inf for the sort (a complex one inf+0j, which can sort before a value inf+2j);
+        # a masked one picked is the dtype's minimum fill value, inf (inf+infj); the two summed from the identity 0,
+        # then halved, a complex sum divided by 2+0j as NumPy's complex division does)
+        order = np.argsort(np.where(nan, np.inf, b), axis=1, kind="stable")
+        flat = (rows * n)[:, None] + order
+        s, sm = b.ravel()[flat], nan.ravel()[flat]
+        fill = complex(np.inf, np.inf) if b.dtype.kind == "c" else np.inf
+        lo, hi = s[rows, li], s[rows, hi_]
+        lo, hi = np.where(sm[rows, li], fill, lo), np.where(sm[rows, hi_], fill, hi)
+        lo, hi = np.where(cnt == 0, 0, lo), np.where(cnt == 0, 0, hi)  # (a slice of NaNs alone: masked, sums 0)
+        tot = (lo + 0.0) + hi
+        if _new_nan(tot, lo, hi):
+            _fp_invalid("reduce")
+        if tot.dtype.kind == "c":
+            re, im = tot.real, tot.imag
+            r = np.empty(tot.shape, tot.dtype)
+            r.real[...] = (re + im * 0.0) * 0.5
+            r.imag[...] = (im - re * 0.0) * 0.5
+            if _new_nan(r, tot):
+                _fp_invalid("divide")
+        else:
+            r = np.true_divide(tot, 2.0)
+    else:
+        s = np.sort(np.where(nan, np.inf, b), axis=1)
+        lo, hi = s[rows, li], s[rows, hi_]
+        # (a mean's sum, from the identity 0, so -0.0 alone gives 0.0)
+        r = np.where(odd, hi + 0.0, np.true_divide((lo + 0.0) + hi, 2.0))
     empty = cnt == 0
     k = int(np.sum(empty))
     if k:
@@ -390,22 +432,95 @@ def nanmedian(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     if a.size == 0:
         # (an empty array's is nanmean's, given the axis argument as it came)
         return nanmean(a, axis, out=out, keepdims=keepdims)
+    if overwrite_input:
+        _read_only(a, axis, "median")
     if a.dtype.kind not in "fc":
-        return np.median(a, axis, out, overwrite_input, _kd(keepdims))
+        return np.median(a, axis, out, False, _kd(keepdims))
     return _ureduce(a, _nanmedian, keepdims, axis, out)
 
 
-def _nanquantile_1d(arr1d, q, method, weak_q, msg):
-    part = _remove_nan_1d(arr1d)
+_TAKES = ("inverted_cdf", "closest_observation", "lower", "higher", "nearest")
+
+
+def _lerp_flags(part, q, method, weak_q):
+    # (NumPy's _lerp's 'invalid' steps over a slice's two neighbours a <= b and weight t, for every q at once:
+    # b - a, (b - a) * t, a + that, (b - a) * (1 - t), and b - that where t >= 1/2; one flag for each step that made a
+    # NaN, under np.errstate. Its operands are NumPy scalars for a 0-d q (a weak q's t a Python float))
+    if part.dtype.kind != "f" or method in _TAKES or (method == "linear" and q.dtype.kind in "biu") or \
+            not np.any(np.isinf(part)):
+        return
+    import math
+    s = np.sort(part)
+    n = s.size
+    ops = [False] * 5
+    for qq in q.ravel():
+        v = np._quantile_virtual_index(method, n, qq)
+        lo = int(math.floor(float(v)))
+        if v >= n - 1:
+            lo = hi = -1
+        elif v < 0:
+            lo = hi = 0
+        else:
+            hi = lo + 1
+        t = float(v - lo)
+        if method == "midpoint":
+            t = 0.0 if v % 1 == 0 else 0.5
+        elif method == "averaged_inverted_cdf":
+            t = 0.5 if t == 0 else 1.0
+        a, b = float(s[lo]), float(s[hi])
+        d = b - a
+        x, y = d * t, d * (1 - t)
+        ops[0] |= math.isinf(a) and a == b
+        ops[1] |= math.isinf(d) and t == 0
+        ops[2] |= math.isinf(a) and a == -x
+        ops[3] |= math.isinf(d) and 1 - t == 0
+        ops[4] |= t >= 0.5 and math.isinf(b) and b == y
+    q0 = q.ndim == 0
+    mul = "scalar multiply" if q0 and weak_q else "multiply"
+    for f, op in zip(ops, ("scalar subtract" if q0 else "subtract", mul, "add", mul, "subtract")):
+        if f:
+            _fp_invalid(op)
+
+
+def _weighted_1d(arr, w, q):
+    # (NumPy's inverted_cdf with weights: sorted (stably), the weights' cumulative sum in float64 over their total (in
+    # q's float dtype), the first index where it reaches q, a leading 0 as -1 so a zero weight is never picked)
+    idx = np.argsort(arr, kind="stable")
+    arr, w = arr[idx], w.reshape(-1)[idx]
+    cdf = np.cumsum(w, dtype=np.float64)
+    cdf = cdf / cdf[-1]
+    if q.dtype.kind == "f":
+        cdf = cdf.astype(q.dtype)
+    if cdf[0] == 0:
+        cdf[cdf == 0] = -1
+    r = np.empty(q.shape, arr.dtype)
+    r[...] = arr[np.minimum(np.searchsorted(cdf, q, side="left"), arr.size - 1)]
+    return r
+
+
+def _nanquantile_1d(arr1d, q, method, weak_q, msg, weights=None):
+    part, w = _remove_nan_1d(arr1d, weights)
     if part is None:
         _warn("All-NaN slice encountered", 8)
         return np.full(q.shape, np.nan, dtype=arr1d.dtype)[()]
-    return np._quantile(part, q, weak_q, None, method, False, msg)
+    if weights is not None:
+        return _weighted_1d(part, w, q)
+    r = np._quantile(part, q, weak_q, None, method, False, msg)
+    _lerp_flags(part, q, method, weak_q)
+    return r
 
 
-def _nanquantile_rows(a, axis, q, method, weak_q, msg):
+def _nanquantile_rows(a, axis, q, method, weak_q, msg, weights=None):
     if axis is None or a.ndim == 1:
-        return _nanquantile_1d(a.ravel(), q, method, weak_q, msg)
+        return _nanquantile_1d(a.ravel(), q, method, weak_q, msg, None if weights is None else weights.ravel())
+    if weights is not None:
+        # (NumPy's loop over the other axes, the weights indexed as they are, into an array of a's dtype)
+        import itertools
+        a, weights = np.moveaxis(a, axis, -1), np.moveaxis(weights, axis, -1)
+        res = np.empty(q.shape + a.shape[:-1], a.dtype)
+        for ii in itertools.product(*[range(k) for k in a.shape[:-1]]):
+            res[(Ellipsis,) + ii] = _nanquantile_1d(a[ii], q, method, weak_q, msg, weights[ii])
+        return res
     # (NumPy's apply_along_axis: the first slice's result sets the dtype; q's dimensions then moved first)
     b = np.moveaxis(a, axis, -1)
     outer = b.shape[:-1]
@@ -422,14 +537,60 @@ def _nanquantile_rows(a, axis, q, method, weak_q, msg):
     return res if res.ndim else res[()]
 
 
-def _nanquantile(a, q, weak_q, axis, out, method, keepdims, weights, msg):
+def _read_only(a, axis, kind):
+    # (overwrite_input=True on a read-only array: NumPy's refusal where it would write. A slice taken whole (axis None,
+    # or every axis) or each slice of nanquantile's, or of a long median axis: removing its NaNs writes, a slice with
+    # none is partitioned (but not for weights), a slice of NaNs alone is left; a median along a short axis (the masked
+    # median) always writes)
+    if not isinstance(a, np.ndarray) or a.flags.writeable or a.size == 0:
+        return
+    nd = a.ndim
+    axes = None if axis is None else np._normalize_axis_tuple(axis, nd)
+    if axes is None or len(axes) == nd:
+        rows = [a.ravel()]
+    else:
+        keep = [i for i in range(nd) if i not in axes]
+        m = 1
+        for i in keep:
+            m *= a.shape[i]
+        b = np.moveaxis(a, keep, list(range(len(keep)))).reshape(m, -1)
+        if kind == "median" and b.shape[1] < 600:
+            raise ValueError("assignment destination is read-only")
+        rows = list(b)
+    for r in rows:
+        c = np.isnan(r) if r.dtype.kind in "fc" else np.zeros(r.shape, bool)
+        if c.all():
+            continue
+        if c.any():
+            raise ValueError("assignment destination is read-only")
+        if kind != "weights":
+            raise ValueError("partition array is read-only")
+
+
+def _nanquantile(a, q, weak_q, axis, out, method, keepdims, weights, msg, overwrite_input):
     if weights is not None:
         if method != "inverted_cdf":
             raise ValueError("Only method 'inverted_cdf' supports weights. Got: %s." % (method,))
-        raise NotImplementedError("weights= is not supported yet")
+        if axis is not None:
+            axis = np._normalize_axis_tuple(axis, a.ndim, argname="axis")
+        w = np.asanyarray(weights)
+        if a.shape != w.shape:
+            # (NumPy's _weights_are_valid: weights along the given axes, set to broadcast along them)
+            if axis is None:
+                raise TypeError("Axis must be specified when shapes of a and weights differ.")
+            if w.shape != tuple(a.shape[ax] for ax in axis):
+                raise ValueError("Shape of weights must be consistent with shape of a along specified axis.")
+            w = w.transpose(np.argsort(axis))
+            w = w.reshape(tuple((k if ax in axis else 1) for ax, k in enumerate(a.shape)))
+        if np.any(w < 0):
+            raise ValueError("Weights must be non-negative.")
+        weights = w
     if a.size == 0:
         return nanmean(a, axis, out=out, keepdims=keepdims)
-    return _ureduce(a, _nanquantile_rows, keepdims, axis, out, q=q, method=method, weak_q=weak_q, msg=msg)
+    if overwrite_input:
+        _read_only(a, axis, "quantile" if weights is None else "weights")
+    return _ureduce(a, _nanquantile_rows, keepdims, axis, out, q=q, method=method, weak_q=weak_q, msg=msg,
+                    weights=weights)
 
 
 def nanpercentile(a, q, axis=None, out=None, overwrite_input=False, method="linear", keepdims=_NoValue, *,
@@ -441,7 +602,8 @@ def nanpercentile(a, q, axis=None, out=None, overwrite_input=False, method="line
     q = np.true_divide(np.asarray(q), 100)
     if not (np.all(0 <= q) and np.all(q <= 1)):
         raise ValueError("Percentiles must be in the range [0, 100]")
-    return _nanquantile(a, q, weak_q, axis, out, method, keepdims, weights, "Percentiles must be in the range [0, 100]")
+    return _nanquantile(a, q, weak_q, axis, out, method, keepdims, weights, "Percentiles must be in the range [0, 100]",
+                        overwrite_input)
 
 
 def nanquantile(a, q, axis=None, out=None, overwrite_input=False, method="linear", keepdims=_NoValue, *,
@@ -453,4 +615,5 @@ def nanquantile(a, q, axis=None, out=None, overwrite_input=False, method="linear
     q = np.asanyarray(q)
     if not (np.all(0 <= q) and np.all(q <= 1)):
         raise ValueError("Quantiles must be in the range [0, 1]")
-    return _nanquantile(a, q, weak_q, axis, out, method, keepdims, weights, "Quantiles must be in the range [0, 1]")
+    return _nanquantile(a, q, weak_q, axis, out, method, keepdims, weights, "Quantiles must be in the range [0, 1]",
+                        overwrite_input)

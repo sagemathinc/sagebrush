@@ -1112,7 +1112,7 @@ class ufunc:
                 finally:
                     _np._cast_label(old)
         if initial is not None and a.dtype.kind in "biufc":
-            initial = array(initial, dtype=a.dtype)[()]  # (in the loop's dtype, as NumPy converts it)
+            initial = _initial_in(initial, dt if dtype is not None else a.dtype)
         if where is not True and self._op in ("fmax", "fmin"):
             # (a masked fmax or fmin: nanmax's or nanmin's, a NaN skipped as fmax skips it, from initial, which a mask
             # needs, fmax having no identity (nanmax's ValueError, as NumPy's); an unmasked lane of NaN only gives
@@ -1121,7 +1121,7 @@ class ufunc:
         if self._op in quick and (initial is None or masked) and not (dtype is not None and _wraps_in(self._op, dt)):
             # (a sum without an identity starts from its first element: a product's 1 changes nothing; a where= mask
             # goes to the functions that take it, #2088)
-            kw = {"initial": None} if first and self._op == "add" else {}
+            kw = {"initial": None} if first and self._op in ("add", "multiply") else {}
             if congruent:
                 kw["dtype"] = dt
             if masked:
@@ -1618,6 +1618,14 @@ def _no_identity(a, axis, where, name):
         raise ValueError("zero-size array to reduction operation %s which has no identity" % name)
 
 
+def _initial_in(initial, dt):
+    # (a reduction's initial in its dtype, as NumPy converts it: -1 is True in a bool sum; a sequence refused)
+    v = array(initial, dtype=dt)
+    if v.ndim:
+        raise ValueError("setting an array element with a sequence.")
+    return v[()]
+
+
 def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     a = asarray(a)
     if initial is None:
@@ -1628,7 +1636,7 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
     r = _np.sum(a, axis, keepdims, dtype, initial is None, m)
     if initial is not None and initial is not _NoValue:
         # (initial in the sum's dtype, as NumPy converts it: -1 is True in a bool sum)
-        r = add(r, array(initial, dtype=asarray(r).dtype)[()])
+        r = add(r, _initial_in(initial, asarray(r).dtype))
     return _out(r, out, "reduce")
 
 
@@ -1638,7 +1646,8 @@ def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, w
     if initial is None:
         _no_identity(a, axis, where, "multiply")
     if initial is _NoValue:
-        initial = None
+        # (from the identity 1, which a complex product doesn't skip: 1 * (1+infj) is nan+infj, as NumPy's)
+        initial = 1 if "c" in (a.dtype.kind, _dtype_of(dtype).kind if dtype is not None else "") else None
     # (where=, #1944: the mask checked here, then the runtime's product folds the kept elements only, from the identity
     # or initial, in the order NumPy's iterator takes for the input, the result and the mask)
     m = None if where is True else _where_mask(a, where, axis)
