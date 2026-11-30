@@ -125,8 +125,10 @@ def plot(E, xmin=None, xmax=None, components='both', **args):
     randomize = args.pop('randomize', True)
 
     def points(f, a, b):
-        if a == b:
-            # (a component of zero width: Sage's plot refuses it)
+        if abs(a - b) <= 1e-12 * max(1.0, abs(a), abs(b)):
+            # (a component of zero width: Sage's plot refuses it; the roots
+            # here are floats, so a range ending at a root that Sage knows
+            # exactly is equal to within their rounding)
             raise ValueError("plot start point and end point must be different")
         if a > b:
             # (Sage's generate_plot_points: no points over a reversed range, so
