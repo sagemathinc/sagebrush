@@ -272,19 +272,19 @@ for kind, values, na_f in (("bool", [True, False], [2.0]), ("bool", [True, False
     case("na-check.enough %s %r" % (kind, na_f), lambda: na_check_at(values, kind, na_f, 1 << 20)[0::2])
 
 
-# the markers' sorted list and float array are charged with the check: 1,024 numeric markers against a two-label
-# boolean index (the sixth and seventh reviews' findings).  The least budget that admits the check holds the markers'
-# sorted list (9,264 bytes, a grown list's), their floats (8,192), the index's floats (16) and two masks (2 + 2), 17,476
-# bytes; one byte less is refused with nothing read or left charged.  (With room, two reads:
-# the check's float copy and this test's own view of the result.)
+# nothing in proportion to the markers is made: 1,024 numeric markers against a two-label boolean index (the sixth,
+# seventh and eighth reviews' findings).  The least budget that admits the check holds the labels as a list of Python
+# numbers (64 + 64 bytes), the list of hits (64) and the mask (2), 194 bytes, the same as for one marker; one
+# byte less is refused with nothing read or left charged.  (With room, two reads: the check's view of the labels and
+# this test's own view of the result.)
 MARKERS = [float(k) for k in range(2, 1026)]
 
 
-def na_least():
+def na_least(markers=MARKERS):
     lo, hi = 0, 1 << 20
     while lo < hi:
         mid = (lo + hi) // 2
-        if na_check_at([True, False], "bool", MARKERS, mid)[0] == "refused":
+        if na_check_at([True, False], "bool", markers, mid)[0] == "refused":
             lo = mid + 1
         else:
             hi = mid
@@ -293,5 +293,6 @@ def na_least():
 
 NL = na_least()
 case("na-check.markers least", lambda: NL)
+case("na-check.markers least as one marker's", lambda: NL == na_least([2.0]))
 case("na-check.markers at-least", lambda: na_check_at([True, False], "bool", MARKERS, NL))
 case("na-check.markers one-short", lambda: na_check_at([True, False], "bool", MARKERS, NL - 1))

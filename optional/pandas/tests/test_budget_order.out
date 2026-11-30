@@ -81,7 +81,9 @@
 == na-check.enough float64 [2.0]
 (('float64', [1.5, nan]), 16)
 == na-check.markers least
-17476
+194
+== na-check.markers least as one marker's
+True
 == na-check.markers at-least
 (('bool', [True, False]), 2, 0)
 == na-check.markers one-short

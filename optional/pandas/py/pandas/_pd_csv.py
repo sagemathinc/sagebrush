@@ -1651,11 +1651,12 @@ def _index_column(col, convert=True, na_f=None, budget=None):
             b.release(tmp)
     if na_f and col.dtype in ("int64", "float64", "bool"):
         arr = col._pd_values
-        # (the check's arrays charged before they are made: the markers' sorted list and floats, a boolean's floats
-        # and one scratch mask, returned after the check; the mask, returned when the index is made)
-        tmp = _list_charge(len(na_f)) + 8 * len(na_f) + (8 * n if col.dtype == "bool" else 0) + n
+        # (each label looked up in the markers' set itself, as isin's set lookup was (True equal to 1.0, NaN never
+        # equal): nothing made in proportion to the markers.  Charged before they are made: the labels as a list of
+        # Python numbers and the list of hits, returned after the check; the mask, returned when the index is made)
+        tmp = 2 * _list_charge(n) + 32 * n
         b.charge(tmp + n, "the index's missing-value check")
-        hit = np.isin(arr.astype(np.float64) if col.dtype == "bool" else arr, np.array(sorted(na_f), dtype=np.float64))
+        hit = np.array([v in na_f for v in np.asarray(arr).tolist()], dtype=np.bool_)
         b.release(tmp)
         try:
             if hit.any():
