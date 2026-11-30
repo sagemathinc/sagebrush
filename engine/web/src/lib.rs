@@ -1511,7 +1511,12 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             let sign = sign(v)?;
             let eps = character(n, v)?.minimal();
             let sp = GeneralSpace::new(n, k, &eps, sign)?;
-            Ok(json!({ "dim": sp.dimension() }))
+            let dim = sp.dimension();
+            // (a Stop asked for while the space was built is honoured here:
+            // the build need not reach a poll, and a native call's SIGINT is
+            // only a request until one)
+            sagebrush_interrupt::check_coarse();
+            Ok(json!({ "dim": dim }))
         }
         "charpoly_mod" => {
             let (n, k, q) = (level(v)?, weight(v)?, u(v, "q")?);
