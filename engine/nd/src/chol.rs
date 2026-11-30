@@ -226,7 +226,8 @@ pub fn potrf(kern: Kernel, a: &mut [f64], n: usize, lda: usize, work: &mut [f64]
 /// Inf or NaN out of a finite R and a finite column of B is solved again from that column scaled by a power of two
 /// 2^-e, then multiplied by 2^e (dpotrs's arithmetic on b / 2^e, what LAPACK's scaled solvers do): e starts where
 /// no |b| times n can overflow and grows until the solve is finite. Where the true solution isn't representable,
-/// that unscaling gives its +-Inf, as an unscaled LAPACK solve would.
+/// that unscaling gives its +-Inf. Elements the unscaled solve got finite keep its values (the scaled B can have
+/// lost small entries to underflow).
 #[allow(clippy::too_many_arguments)]
 pub fn potrs(kern: Kernel, rf: &[f64], n: usize, lda: usize, b: &mut [f64], r: usize, ldb: usize, work: &mut [f64]) -> Result<(), Refused> {
     match (span(n, n, lda), span(n, r, ldb)) {
@@ -264,12 +265,15 @@ fn rescale_columns(kern: Kernel, rf: &[f64], lda: usize, n: usize, b: &mut [f64]
         return;
     }
     let lg = (usize::BITS - n.leading_zeros()) as i32;
+    // (the unscaled solve's column, kept: n of tmp's n n + n r, the one-column solves needing at most n n / 4 + n)
+    let (tmp, plain) = tmp.split_at_mut(tmp.len() - n);
     for j in 0..r {
         let (x, b0) = (&mut b[j * ldb..j * ldb + n], &keep[j * n..(j + 1) * n]);
         if nonfinite(x) == 0.0 || nonfinite(b0) != 0.0 {
             continue;
         }
         let Some(eb) = ilogb(b0.iter().fold(0.0f64, |m, v| m.max(v.abs()))) else { continue };
+        plain.copy_from_slice(x);
         let mut e = (eb + lg + 2 - 1021).max(1);
         loop {
             for (xi, &bi) in x.iter_mut().zip(b0) {
@@ -283,12 +287,19 @@ fn rescale_columns(kern: Kernel, rf: &[f64], lda: usize, n: usize, b: &mut [f64]
             }
             if e > eb + 1100 {
                 // (B's column has underflowed away: the unscaled solve's result stands)
-                x.copy_from_slice(b0);
-                trsm_upper_t(kern, rf, lda, n, x, ldb, 1, tmp, scratch);
-                trsm_upper(kern, rf, lda, n, x, ldb, 1, tmp, scratch);
+                x.copy_from_slice(plain);
                 break;
             }
             e += e.max(64);
+        }
+        // Each element the unscaled solve left finite keeps its value: none of its arithmetic met an Inf or a NaN
+        // (R's diagonal is finite and nonzero, and an Inf or NaN reaching a sum makes it Inf or NaN), so it is the
+        // unscaled dpotrs's, while the scaled B can have lost small entries to underflow (blockdiag(25/64, 1, ...)
+        // \ [h, t, 0, 0], t = 2^-1074: [+Inf, t, 0, 0], as dpotrs gives it, not [+Inf, 0, 0, 0]).
+        for (xi, &pi) in x.iter_mut().zip(plain.iter()) {
+            if pi.is_finite() {
+                *xi = pi;
+            }
         }
     }
 }

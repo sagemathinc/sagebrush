@@ -494,6 +494,33 @@ mod tests {
         }
     }
 
+    /// The review of B157's MATLAB-mode witnesses (r0400), every kernel:
+    /// - #1: blockdiag(25/64, 1, [[1, 1], [1, 2]]) \ [h, t, 0, 0] (h = 2^1023, t = 2^-1074) is [+Inf, t, 0, 0] by
+    ///   Cholesky, as dpotrs and NumPy give it: the rescaled retry's B lost t to underflow ([+Inf, 0, 0, 0]);
+    /// - #2: s [[1/2, -1], [0, 1/8]] \ [s/2, 0] has rcond 1/27 at s = 1 and s = h (the scaled estimate gave 0 at h).
+    #[test]
+    fn the_reviews_witnesses_in_matlab_mode() {
+        let h = 2f64.powi(1023);
+        let t = 5e-324;
+        for k in kernels() {
+            let mut a = vec![0.0; 16];
+            a[0] = 25.0 / 64.0;
+            a[5] = 1.0;
+            a[10] = 1.0;
+            a[11] = 1.0;
+            a[14] = 1.0;
+            a[15] = 2.0;
+            let (x, rep, _) = run(k, &a, &[h, t, 0.0, 0.0], 4, 1);
+            assert_eq!(x, vec![f64::INFINITY, t, 0.0, 0.0], "{}", k.name());
+            assert_eq!(rep.structure, Structure::Spd);
+            for s in [1.0, h] {
+                let (x, rep, _) = run(k, &[0.5 * s, 0.0, -s, 0.125 * s], &[0.5 * s, 0.0], 2, 1);
+                assert_eq!(x, vec![1.0, 0.0], "{} s = {s:e}", k.name());
+                assert_eq!((rep.structure, rep.status, rep.rcond), (Structure::Upper, Status::Solved, 1.0 / 27.0), "s = {s:e}");
+            }
+        }
+    }
+
     /// rcond exactly eps is not "nearly singular" (0 < rcond < eps, strictly; grader G2): diag(1, eps) has
     /// ||A^-1||_1 = 1/eps = 2^52 exactly, so rcond = 2^-52 = eps exactly.
     #[test]

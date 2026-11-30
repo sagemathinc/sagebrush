@@ -14,10 +14,10 @@
 //! for ordinary inputs, whose tiles are then written as they always were. Past the screen each tile column is
 //! checked before it is written; where an element would go from finite to Inf or NaN while that block's A and B
 //! entries are finite, the element's block is redone in power-of-two scaled arithmetic ([`rescaled`]), p in
-//! order, then unscaled. So
-//! such an element is finite whenever the exact running sum at every block boundary is (the reference BLAS, adding
-//! term by term, needs that at every term). Elements that stay finite keep the kernel's bits; the check is per
-//! element, so the result still doesn't depend on the partition.
+//! order with a compensation term, then unscaled. So such an element is finite whenever the exact running sum of
+//! the (rounded) products at every block boundary is, short of a sum within a rounding or two of the overflow
+//! threshold (the reference BLAS, adding term by term, needs every partial sum finite). Elements that stay finite
+//! keep the kernel's bits; the check is per element, so the result still doesn't depend on the partition.
 
 #[allow(unused_imports)]
 use crate::micro::{Micro, Scalar, ACC_LEN};
@@ -438,9 +438,10 @@ fn tiles<K: Micro, const CHECK: u8>(kern: &K, blk: &Block, c_cols: &mut [f64], a
 /// the kernel's sum of A(i, p) B(p, j) over this block, p in p0..p0 + kc, made it Inf or NaN. If every A(i, p) and
 /// B(p, j) of the block is finite, the block is redone for this element: old and the products scaled by one power of
 /// two 2^-d, chosen so that no partial sum can overflow (|partial| <= |old| + kc max|a| max|b|), A's and B's share
-/// of it split to keep both as far from underflow as possible, then summed in p order and multiplied by 2^d. The
-/// result is within GEMM's error bound (what scaling loses below 2^-1022 is far smaller than u |A||B|), and +-Inf
-/// only where the exact value overflows. `None` when the block has an Inf or a NaN: the natural value stands.
+/// of it split to keep both as far from underflow as possible, then summed in p order with a compensation term and
+/// multiplied by 2^d. The result is within GEMM's error bound (what scaling loses below 2^-1022 is far smaller
+/// than u |A||B|), and +-Inf only where the exact sum of the rounded products overflows or is within a rounding or
+/// two of doing so. `None` when the block has an Inf or a NaN: the natural value stands.
 #[allow(clippy::too_many_arguments)]
 #[cold]
 fn rescaled(a: &Mat, b: &Mat, i: usize, j: usize, p0: usize, kc: usize, old: f64, subtract: bool) -> Option<f64> {
@@ -473,16 +474,17 @@ fn rescaled(a: &Mat, b: &Mat, i: usize, j: usize, p0: usize, kc: usize, old: f64
         _ => 0,
     };
     let db = d - da;
-    let mut s = ldexp(old, -d);
+    // (with Neumaier's compensation term: terms rounded away one by one against a large partial sum would leave an
+    // exact sum just below the overflow threshold rounded past it once unscaled)
+    let (mut s, mut c) = (ldexp(old, -d), 0.0f64);
     for (x, y) in pairs() {
-        let t = ldexp(x, -da) * ldexp(y, -db);
-        if subtract {
-            s -= t;
-        } else {
-            s += t;
-        }
+        let p = ldexp(x, -da) * ldexp(y, -db);
+        let t = if subtract { -p } else { p };
+        let u = s + t;
+        c += if s.abs() >= t.abs() { (s - u) + t } else { (t - u) + s };
+        s = u;
     }
-    Some(ldexp(s, d))
+    Some(ldexp(s + c, d))
 }
 
 /// C = A * B on the selected kernel with up to `threads` threads (natively through engine/par when the
@@ -921,6 +923,29 @@ pub(crate) mod tests {
             let mut c = [0.0];
             assert!(kern.gemm_cols(&a, &bb, &mut c, 1, 0, 1, &mut s));
             assert_eq!(c[0], 1.0, "{}", kern.name());
+        }
+    }
+
+    /// A redone block's small terms are not rounded away one by one (review of B157, r0400 #3): rows [h, h, -q x 8]
+    /// (q = 2^969) times a column of ones are 2^1024 - 2^972 = 0x1.ffffffffffffep+1023 exactly, NumPy's value; the
+    /// redone block's plain p-order sum rounded each -q away against 2h / 2^d and gave +Inf once unscaled.
+    #[test]
+    fn a_redone_block_keeps_its_small_terms() {
+        let (h, q) = (2f64.powi(1023), 2f64.powi(969));
+        let want = f64::from_bits(0x7fef_ffff_ffff_fffe);
+        assert_eq!(want, 2f64.powi(1023) * (2.0 - 2f64.powi(-51)));
+        let (m, k) = (16usize, 10usize);
+        let mut av = vec![-q; m * k];
+        av[..2 * m].fill(h);
+        let bv = vec![1.0; k];
+        let a = Mat::new(&av, m, k, m).unwrap();
+        let b = Mat::new(&bv, k, 1, k).unwrap();
+        for kern in all_kernels() {
+            for t in [1, 2, 3] {
+                let mut c = vec![f64::NAN; m];
+                assert!(gemm_on(kern, &a, &b, &mut c, t));
+                assert!(c.iter().all(|&x| x == want), "{} t={t}: {:?}", kern.name(), &c[..2]);
+            }
         }
     }
 

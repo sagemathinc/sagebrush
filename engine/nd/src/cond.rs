@@ -13,9 +13,12 @@
 //!
 //! **Scale.** rcond doesn't change when A is multiplied by a power of two, but an unscaled estimate overflows (or
 //! its vectors underflow) once A's entries are near the ends of the range. The estimators start from vectors
-//! multiplied by 2^ea, ||A||_1 = m 2^ea with m in [1, 2) (clamped so the vectors stay normal), so they estimate
-//! ||(A / 2^ea)^-1||_1, whose range is A's conditioning alone; then rcond = (1 / est) / m. Power of two scaling is
-//! exact, so where nothing overflowed or underflowed before, every bit is as it was.
+//! multiplied by a power of two 2^s and estimate 2^s ||A^-1||_1; then rcond = (1 / est) / (||A||_1 / 2^s). With
+//! ||A||_1 = m 2^ea (m in [1, 2)), the solves' values reach down to about 2^(s - ea) / n and their products with
+//! A's entries up to about 2^s cond(A): so s = ea below ||A||_1 = 1 (values near cond(A)), s = 0 (the unscaled
+//! estimate, products near cond(A)) from there, raised near the top of the range just enough to keep the smallest
+//! values normal. Power of two scaling is exact, so where nothing overflowed or underflowed before, every bit is as
+//! it was. This needs ||A||_1 itself to be finite: an A whose 1-norm overflows still gets rcond 0.
 //!
 //! **Ties.** The stopping rule is dlacn2's as written (the first largest |x_j|, x_last compared with it). On an
 //! exact tie (an integer matrix's inverse) LAPACK's own rounding decides whether it sees one, so on such inputs the
@@ -161,14 +164,18 @@ fn rcond_from(est: f64, anorm: f64) -> f64 {
     }
 }
 
-/// rcond by [`lacn2`] on B = A^-1 (`apply`), with the vectors scaled by 2^ea, ||A||_1 = m 2^ea (the module's
-/// Scale): rcond_from(est of 2^ea ||A^-1||_1, m). The exponent is clamped to keep s / n and 2 s normal.
+/// rcond by [`lacn2`] on B = A^-1 (`apply`), with the vectors scaled by 2^s (the module's Scale): rcond_from(est
+/// of 2^s ||A^-1||_1, ||A||_1 / 2^s), s clamped to keep 2^s / n and 2^(s + 1) normal. Where s was raised above 0
+/// and that overflowed (cond(A) within 2^s of the overflow threshold), the unscaled estimate's result.
 fn scaled_rcond(n: usize, anorm: f64, work: &mut [f64], apply: &mut dyn FnMut(&mut [f64], bool)) -> f64 {
     let lg = (usize::BITS - n.leading_zeros()) as i32;
-    let ea = ilogb(anorm).map_or(0, |e| e.clamp(lg - 1022, 1021));
+    let s = ilogb(anorm).map_or(0, |ea| ea.min(0).max(ea + lg + 2 - 1022).clamp(lg - 1022, 1021));
     let (x, xi) = work.split_at_mut(n);
-    let est = lacn2_scaled(n, ldexp(1.0, ea), x, xi, apply);
-    rcond_from(est, ldexp(anorm, -ea))
+    let est = lacn2_scaled(n, ldexp(1.0, s), x, xi, apply);
+    if s > 0 && !est.is_finite() {
+        return rcond_from(lacn2_scaled(n, 1.0, x, xi, apply), anorm);
+    }
+    rcond_from(est, ldexp(anorm, -s))
 }
 
 /// x := U^-T x (U upper, non-unit): x_i := (x_i - [`dot`](u_.i, x)) / u_ii over k < i, column i of U.
@@ -507,6 +514,23 @@ mod tests {
             for (x, y) in got.iter().zip(&base) {
                 assert_eq!(x.to_bits(), y.to_bits(), "k = {k}: {got:?} vs {base:?}");
             }
+        }
+    }
+
+    /// Near the top of the range the vectors are not scaled up to ||A||_1 (review of B157, r0400 #2): U = s [[1/2,
+    /// -1], [0, 1/8]] has rcond 1/27 (dtrcon's and NumPy's) at s = 1 and at s = h = 2^1023, where vectors of size
+    /// ||A||_1 overflowed U^-T's products (h times 4) and gave 0. The lower and LU forms of the same matrix too.
+    #[test]
+    fn the_estimate_at_the_top_of_the_range_does_not_overflow_its_products() {
+        let h = 2f64.powi(1023);
+        let mut w = vec![0.0; cond_work_len(2).unwrap()];
+        for s in [1.0, h, 0.5 * h, 2f64.powi(1000), 2f64.powi(-1000)] {
+            let u = [0.5 * s, 0.0, -s, 0.125 * s];
+            assert_eq!(trcon(&u, 2, 2, true, norm1(&u, 2), &mut w), 1.0 / 27.0, "s = {s:e}");
+            let l = [0.5 * s, -s, 0.0, 0.125 * s];
+            assert_eq!(trcon(&l, 2, 2, false, norm1(&l, 2), &mut w), 1.0 / 27.0, "s = {s:e}");
+            // (getrf of U is U itself: no pivoting, L = I)
+            assert_eq!(gecon(&u, 2, 2, norm1(&u, 2), &mut w), 1.0 / 27.0, "s = {s:e}");
         }
     }
 
