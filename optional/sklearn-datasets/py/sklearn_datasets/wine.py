@@ -1,4 +1,4 @@
-"""scikit-learn 1.9.1's wine_data.csv and wine_data.rst, embedded (tests/gen-data.py); sha256 of the data file 10e8a802908b34f86e5da8ce962f3c806694bc98450a18f61851af59f324bede.
+"""scikit-learn 1.9.1's wine_data.csv and wine_data.rst, embedded (optional/sklearn/tests/gen-data.py); sha256 of the data file 10e8a802908b34f86e5da8ce962f3c806694bc98450a18f61851af59f324bede.
 The data is the UCI Machine Learning Repository's, CC BY 4.0 (NOTICE.md)."""
 
 CSV = (

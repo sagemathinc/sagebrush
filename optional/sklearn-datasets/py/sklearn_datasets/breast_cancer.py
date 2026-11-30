@@ -1,4 +1,4 @@
-"""scikit-learn 1.9.1's breast_cancer.csv and breast_cancer.rst, embedded (tests/gen-data.py); sha256 of the data file fed3eb72d0575ef6192293f5093c6e801b1476b577d0386bf4455504522172ed.
+"""scikit-learn 1.9.1's breast_cancer.csv and breast_cancer.rst, embedded (optional/sklearn/tests/gen-data.py); sha256 of the data file fed3eb72d0575ef6192293f5093c6e801b1476b577d0386bf4455504522172ed.
 The data is the UCI Machine Learning Repository's, CC BY 4.0 (NOTICE.md)."""
 
 CSV = (

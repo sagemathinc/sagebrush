@@ -24,7 +24,7 @@ Parts of this package are ported from scikit-learn 1.9.1 (https://github.com/sci
 - **`py/sklearn/utils/_sk_stats.py`:** `_weighted_percentile`, from `sklearn/utils/stats.py`.
 - **`py/sklearn/utils/multiclass.py`:** from `sklearn/utils/multiclass.py`.
 - **`py/sklearn/datasets/__init__.py`:** the loaders, from `sklearn/datasets/_base.py`.
-- **`py/sklearn/datasets/_sk_data_*.py`:** scikit-learn's bundled data files and their descriptions (`sklearn/datasets/data/`, `sklearn/datasets/descr/`), embedded by `tests/gen-data.py`. Each file's docstring gives the sha256 of the data file it embeds.
+- **The bundled datasets' data and descriptions** (`sklearn/datasets/data/`, `sklearn/datasets/descr/`) are a package of their own, `optional/sklearn-datasets` (its NOTICE.md), which the loaders import when called.
 
 **Names:** `py/sklearn/_sk_names.py` lists scikit-learn 1.9.1's public names, taken from the oracle's modules by `tests/gen-names.py`, so that a name outside the subset raises NotImplementedError.
 
@@ -34,9 +34,4 @@ Parts of this package are ported from scikit-learn 1.9.1 (https://github.com/sci
 
 ## The datasets (CC BY 4.0)
 
-The data of the four bundled datasets is from the UCI Machine Learning Repository, under the Creative Commons Attribution 4.0 International license (https://creativecommons.org/licenses/by/4.0/). It is shipped as scikit-learn ships it, unmodified (re-encoded as Python string literals):
-
-- **Iris:** R. A. Fisher (1936). Iris. UCI Machine Learning Repository. https://doi.org/10.24432/C56C76. Used by `load_iris`.
-- **Wine:** Stefan Aeberhard and M. Forina (1992). Wine. UCI Machine Learning Repository. https://doi.org/10.24432/C5PC7J. Used by `load_wine`.
-- **Breast Cancer Wisconsin (Diagnostic):** William Wolberg, Olvi Mangasarian, Nick Street and W. Street (1993). UCI Machine Learning Repository. https://doi.org/10.24432/C5DW2B. Used by `load_breast_cancer`.
-- **Optical Recognition of Handwritten Digits:** E. Alpaydin and C. Kaynak (1998). UCI Machine Learning Repository. https://doi.org/10.24432/C50P49. Used by `load_digits` (scikit-learn's copy: the test set's 1797 samples).
+The data of the four bundled datasets (iris, wine, breast cancer and digits) is from the UCI Machine Learning Repository, under the Creative Commons Attribution 4.0 International license. It ships in `optional/sklearn-datasets`, whose NOTICE.md gives each dataset's citation.

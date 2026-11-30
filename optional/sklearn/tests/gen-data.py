@@ -1,8 +1,10 @@
-"""Write py/sklearn/datasets/_sk_data_<name>.py: scikit-learn 1.9.1's bundled data files and descriptions for wine,
-iris, breast_cancer and digits, embedded as Python string literals (an optional package's Python modules are what
-every host loads). CSV text as it is; digits' gzip bytes as base64. Run with the oracle's scikit-learn installed:
+"""Write optional/sklearn-datasets/py/sklearn_datasets/<name>.py: scikit-learn 1.9.1's bundled data files and
+descriptions for wine, iris, breast_cancer and digits, embedded as Python string literals (an optional package's Python
+modules are what every host loads). CSV text as it is; digits' gzip bytes as base64. They are a package of their own,
+@sagebrush/sklearn-datasets, which sklearn imports only when a loader is called, so `import sklearn` doesn't fetch them.
+Run with the oracle's scikit-learn installed:
 
-    $VENV/bin/python -I optional/sklearn/tests/gen-data.py optional/sklearn/py/sklearn/datasets
+    $VENV/bin/python -I optional/sklearn/tests/gen-data.py optional/sklearn-datasets/py/sklearn_datasets
 """
 import base64
 import hashlib
@@ -24,8 +26,8 @@ SETS = {
 for name, (data_file, descr_file) in SETS.items():
     raw = open(os.path.join(DATA, data_file), "rb").read()
     descr = open(os.path.join(DESCR, descr_file), encoding="utf-8").read()
-    with open(os.path.join(out, "_sk_data_%s.py" % name), "w", encoding="utf-8") as f:
-        f.write('"""scikit-learn %s\'s %s and %s, embedded (tests/gen-data.py); sha256 of the data file %s.\n'
+    with open(os.path.join(out, "%s.py" % name), "w", encoding="utf-8") as f:
+        f.write('"""scikit-learn %s\'s %s and %s, embedded (optional/sklearn/tests/gen-data.py); sha256 of the data file %s.\n'
                 'The data is the UCI Machine Learning Repository\'s, CC BY 4.0 (NOTICE.md)."""\n\n'
                 % (sklearn.__version__, data_file, descr_file, hashlib.sha256(raw).hexdigest()))
         if data_file.endswith(".gz"):

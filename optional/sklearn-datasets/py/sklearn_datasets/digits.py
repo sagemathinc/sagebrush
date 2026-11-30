@@ -1,4 +1,4 @@
-"""scikit-learn 1.9.1's digits.csv.gz and digits.rst, embedded (tests/gen-data.py); sha256 of the data file 09f66e6debdee2cd2b5ae59e0d6abbb73fc2b0e0185d2e1957e9ebb51e23aa22.
+"""scikit-learn 1.9.1's digits.csv.gz and digits.rst, embedded (optional/sklearn/tests/gen-data.py); sha256 of the data file 09f66e6debdee2cd2b5ae59e0d6abbb73fc2b0e0185d2e1957e9ebb51e23aa22.
 The data is the UCI Machine Learning Repository's, CC BY 4.0 (NOTICE.md)."""
 
 GZIP_BASE64 = (

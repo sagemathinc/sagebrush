@@ -57,7 +57,7 @@ def _sk_frame(caller_name, data, target, feature_names, target_columns):
 
 def load_wine(*, return_X_y=False, as_frame=False):
     """Load and return the wine dataset (classification)."""
-    from . import _sk_data_wine as d
+    from sklearn_datasets import wine as d
 
     data, target, target_names = _sk_load_csv("".join(d.CSV))
     fdescr = d.DESCR
@@ -87,7 +87,7 @@ def load_wine(*, return_X_y=False, as_frame=False):
 
 def load_iris(*, return_X_y=False, as_frame=False):
     """Load and return the iris dataset (classification)."""
-    from . import _sk_data_iris as d
+    from sklearn_datasets import iris as d
 
     data_file_name = "iris.csv"
     data, target, target_names = _sk_load_csv("".join(d.CSV))
@@ -105,7 +105,7 @@ def load_iris(*, return_X_y=False, as_frame=False):
 
 def load_breast_cancer(*, return_X_y=False, as_frame=False):
     """Load and return the breast cancer Wisconsin dataset (classification)."""
-    from . import _sk_data_breast_cancer as d
+    from sklearn_datasets import breast_cancer as d
 
     data_file_name = "breast_cancer.csv"
     data, target, target_names = _sk_load_csv("".join(d.CSV))
@@ -136,7 +136,7 @@ def load_digits(*, n_class=10, return_X_y=False, as_frame=False):
     if not (isinstance(n_class, numbers.Integral) and 1 <= n_class <= 10):
         from ..utils._sk_param import InvalidParameterError
         raise InvalidParameterError(f"The 'n_class' parameter of load_digits must be an int in the range [1, 10]. Got {n_class!r} instead.")
-    from . import _sk_data_digits as d
+    from sklearn_datasets import digits as d
 
     data = _sk_load_gzip_csv(d.GZIP_BASE64)
     fdescr = d.DESCR

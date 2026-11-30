@@ -77,7 +77,7 @@ export function readOptional(rootDir = root, names = null) {
       out.push(readJsPackage(rootDir, dir, at, m, bad));
       continue;
     }
-    const known = new Set(["name", "version", "kind", "sagebrush", "modes", "python", "requires", "private_prefix", "provides", "distribution", "oracle", "files"]);
+    const known = new Set(["name", "version", "kind", "sagebrush", "modes", "python", "requires", "optional_requires", "private_prefix", "provides", "distribution", "oracle", "files"]);
     for (const k of Object.keys(m)) if (!known.has(k)) bad(`unknown field ${k}`);
     if (m.name !== `@sagebrush/${dir}`) bad(`name must be @sagebrush/${dir}`);
     if (typeof m.version !== "string" || !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(m.version)) bad("version must be MAJOR.MINOR.PATCH");
@@ -88,6 +88,16 @@ export function readOptional(rootDir = root, names = null) {
     if (!py || !safePath(py.root)) bad("python.root must be a directory inside the package");
     if (!Array.isArray(py.modules) || !py.modules.length || !py.modules.every((x) => typeof x === "string" && x.split(".").every((s) => IDENT.test(s)))) bad("python.modules must be module names");
     if (!Array.isArray(m.requires) || !m.requires.every((r) => typeof r === "string" && /^@sagebrush\/[a-z0-9][a-z0-9-]*@\d+\.\d+\.\d+$/.test(r))) bad("requires lists exact package ids");
+    // (packages it imports only on some calls, as scikit-learn imports pandas: used as a required package's public
+    // names, but not in the set's requires, so they are fetched when imported, not with the package)
+    if (m.optional_requires !== undefined) {
+      if (!Array.isArray(m.optional_requires) || !m.optional_requires.every((r) => typeof r === "string" && /^@sagebrush\/[a-z0-9][a-z0-9-]*@\d+\.\d+\.\d+$/.test(r))) bad("optional_requires lists exact package ids");
+      if (new Set(m.optional_requires).size !== m.optional_requires.length) bad("optional_requires lists a package twice");
+      for (const r of m.optional_requires) {
+        if (m.requires.includes(r)) bad(`${r} is in both requires and optional_requires`);
+        if (r.slice(0, r.lastIndexOf("@")) === m.name) bad("optional_requires names the package itself");
+      }
+    }
     if (typeof m.private_prefix !== "string" || !/^_[a-z][a-z0-9]*_$/.test(m.private_prefix)) bad('private_prefix must look like "_name_"');
     if (m.provides !== undefined && (typeof m.provides !== "object" || Array.isArray(m.provides))) bad("provides must be {class: {method: [argument]}}");
     // (the distribution the package stands for, as PyPI names it: importlib.metadata.version(name) answers its version)
@@ -256,14 +266,16 @@ export function lintPackage(pkg, api, others = []) {
   const ownTop = new Set([...own].map((m) => m.split(".")[0]));
   // (the modules of the packages it requires, as their manifests list them)
   const required = new Set();
-  for (const r of pkg.manifest.requires ?? []) {
+  // (and of those it imports only on some calls, optional_requires: the same rules)
+  const deps = (pkg.manifest.requires ?? []).concat(pkg.manifest.optional_requires ?? []);
+  for (const r of deps) {
     const dep = others.find((o) => o.id === r && o.kind !== "js");
     if (dep) for (const m of dep.manifest.python.modules) required.add(m);
   }
   const requiredModule = (name) => required.has(name);
   // (the modules of every other package read with it: one it doesn't require is never its to import, declared or not)
   const foreign = new Set();
-  for (const o of others) if (o.kind !== "js" && o.id !== pkg.id && !(pkg.manifest.requires ?? []).includes(o.id)) for (const m of o.manifest.python.modules) foreign.add(m);
+  for (const o of others) if (o.kind !== "js" && o.id !== pkg.id && !deps.includes(o.id)) for (const m of o.manifest.python.modules) foreign.add(m);
   const foreignModule = (name) => foreign.has(name) && !own.has(name);
   const prefix = pkg.manifest.private_prefix;
   const coreModule = (name) => Object.hasOwn(api.modules, name);
@@ -609,6 +621,16 @@ export async function buildSet(pkgs, api, outDir, { pre = null, costs = null } =
   const ix = { format: "sagebrush-pkgset", v: pkgs.some((p) => p.kind === "js") ? 2 : 1, core_api: api.api, packages: {} };
   const meta = {};
   const jsChunks = new Map();
+  // (a package's optional_requires are linted as its requires are, whether or not this set holds them: read from
+  // optional/ when it doesn't)
+  const lintWith = [...pkgs];
+  for (const p of pkgs) {
+    for (const r of p.manifest?.optional_requires ?? []) {
+      if (lintWith.some((o) => o.id === r)) continue;
+      const dir = r.slice("@sagebrush/".length, r.lastIndexOf("@"));
+      if (existsSync(join(root, "optional", dir, "sagebrush.json"))) lintWith.push(...readOptional(root, [dir]).filter((o) => o.id === r));
+    }
+  }
   for (const p of pkgs) {
     if (p.kind === "js") {
       const m = await buildJsModule(p);
@@ -617,7 +639,7 @@ export async function buildSet(pkgs, api, outDir, { pre = null, costs = null } =
       ix.packages[p.id] = { dir: p.dir, js: { ...ref, host_req: m.host_req } };
       continue;
     }
-    const lint = lintPackage(p, api, pkgs);
+    const lint = lintPackage(p, api, lintWith);
     if (lint.findings.length) throw new Error(`${p.id}: the contract lint failed:\n` + lint.findings.map((f) => `  ${f.file}:${f.line} ${f.message}`).join("\n"));
     const files = {};
     for (const [f, text] of Object.entries(p.files)) files[f] = sha256(Buffer.from(text, "utf8"));

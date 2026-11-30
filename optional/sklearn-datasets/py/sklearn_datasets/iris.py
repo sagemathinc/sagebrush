@@ -1,4 +1,4 @@
-"""scikit-learn 1.9.1's iris.csv and iris.rst, embedded (tests/gen-data.py); sha256 of the data file f13ffa8fdd56fd8e6c8d16d4081a3fbd3114bcd0aae4256c43205169cd9d1449.
+"""scikit-learn 1.9.1's iris.csv and iris.rst, embedded (optional/sklearn/tests/gen-data.py); sha256 of the data file f13ffa8fdd56fd8e6c8d16d4081a3fbd3114bcd0aae4256c43205169cd9d1449.
 The data is the UCI Machine Learning Repository's, CC BY 4.0 (NOTICE.md)."""
 
 CSV = (
