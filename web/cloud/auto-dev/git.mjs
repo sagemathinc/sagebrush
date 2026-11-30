@@ -6,8 +6,11 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
 export const SHA = /^[0-9a-f]{40}$/;
-// (the share database's migrations, MIT then MS-RSL: one numbering, merged by name, web/cloud/share/migrations.mjs)
-export const MIGRATION_DIRS = ["web/share/migrations", "web/cloud/share/migrations"];
+// (the D1 migrations the DEV deploy tracks: the share database's, MIT then MS-RSL, one numbering, merged by name,
+// web/cloud/share/migrations.mjs; and the fleet database's (sagebrush-fleet-dev, its own numbering), so a new fleet
+// migration stops DEV for a person as a share one does)
+export const SHARE_MIGRATION_DIRS = ["web/share/migrations", "web/cloud/share/migrations"];
+export const MIGRATION_DIRS = [...SHARE_MIGRATION_DIRS, "web/cloud/fleet/migrations"];
 // (the sync protocol's files: a change there runs the DEV size probe and purge canary after the deploy, gates.mjs)
 export const SYNC_PATHS = ["web/sync-protocol", "web/workspace/paths.ts"];
 
@@ -24,8 +27,8 @@ export function gitOps(dir) {
     revParse: (spec) => { try { return git("rev-parse", "--verify", "--quiet", spec).trim(); } catch { return "-"; } },
     // (--no-renames: a rename lists both its paths, so a file moved out of a gated path is still seen)
     diffNames: (a, b, paths) => git("diff", "--no-renames", "--name-only", "-z", a, b, "--", ...paths).split("\0").filter(Boolean),
-    // (the share database's migrations at a commit, each by its full, directory-qualified path; a name in both
-    // directories is refused)
+    // (the tracked migrations at a commit, each by its full, directory-qualified path: the share database's, a name in
+    // both of its directories refused; and the fleet database's, its own numbering)
     migrations: (rev) => {
       const out = [];
       for (const d of MIGRATION_DIRS) for (const l of git("ls-tree", "-r", "-z", rev, "--", d).split("\0").filter(Boolean)) {
@@ -35,8 +38,9 @@ export function gitOps(dir) {
         out.push({ name: path, sha256: createHash("sha256").update(bytes).digest("hex") });
       }
       const base = (n) => n.slice(n.lastIndexOf("/") + 1);
-      const dup = out.map((m) => base(m.name)).find((n, i, a) => a.indexOf(n) !== i);
-      if (dup) throw new Error(`migration ${dup} is in both ${MIGRATION_DIRS.join(" and ")} at ${rev.slice(0, 8)}`);
+      const share = out.filter((m) => SHARE_MIGRATION_DIRS.some((d) => m.name.startsWith(d + "/")));
+      const dup = share.map((m) => base(m.name)).find((n, i, a) => a.indexOf(n) !== i);
+      if (dup) throw new Error(`migration ${dup} is in both ${SHARE_MIGRATION_DIRS.join(" and ")} at ${rev.slice(0, 8)}`);
       return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     },
   };
