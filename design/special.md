@@ -87,7 +87,7 @@ Where SciPy's value is wrong and the mathematical one is defined, Sagebrush give
 | `stats.cauchy.pdf(1e155)` (where x^2 overflows) | 0 | 3.18e-311, the subnormal 1/(pi x^2) |
 | `poch(-0.01, 172)` (a product past the largest double on its way to a finite value) | -inf | -1.1719062600725885e307 |
 | `poch(-200, -150)`, `poch(-200, 171)` (an integer order: the exact product, correctly rounded) | nan, nan | 0 (6.4e-366 underflows), -inf (-8.9e343 overflows) |
-| `rgamma(171.7)` (Gamma overflows first; 1/Gamma is a subnormal) | 0 | 3.77039886193425e-309, within 1e-321 of 3.7703988619340296e-309 (not correctly rounded); past the subnormals, e.g. `rgamma(180.0)`, both 0 |
+| `rgamma(171.7)` (Gamma overflows first; 1/Gamma is a subnormal) | 0 | 3.77039886193425e-309, mpmath's 1/Gamma of the binary64 argument, rounded once; past the subnormals, e.g. `rgamma(180.0)`, both 0 |
 | `y1(x)` for large x (Cephes's y1) | 1.2e-8 relative off at 3.8e8, -6.5e-151 for 7.9e-151 at 1e300 | within a few units in the last place of mpmath's |
 | `betainc` and its inverses near the ends of the unit interval | up to 1.1e-12 off (`betainc(0.5, 0.5, 1 - 1e-9)`) | mpmath's values |
 | `stats.f.logpdf(1, 2, 5e-324)` (a degree of freedom below 2^-1021, whose half rounds or is 0) | -inf | -745.1332191019412, mpmath's |

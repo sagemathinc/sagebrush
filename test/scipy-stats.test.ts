@@ -158,28 +158,30 @@ except ValueError as e:
 
 
 
-test("scipy.special.rgamma, the gamma and beta quantiles at subnormal probabilities, and the F density where SciPy's or Sagebrush's earlier value is wrong: mpmath's, correctly rounded (B29 F1-F3)", () => {
+test("scipy.special.rgamma, the gamma and beta quantiles at subnormal probabilities, and the F density where SciPy's or Sagebrush's earlier value is wrong: within each row's bound of mpmath's value, rounded once (B29 F1-F3)", () => {
   // (rgamma past Gamma's range: 1/Gamma(172) is 1/171!, subnormal, where SciPy gives 0, and 1/Gamma(-180.5) overflows
   // to -inf; chi2.isf(q, 2) is -2 log q exactly, solved on the log tail so a subnormal q is not a rounded staircase;
   // the F density where n x/m overflows or n/m underflows (its log finite) and where its large terms cancelled
   // (SciPy's last digits wrong too, or its value 0 or inf).  Each [call, mpmath's 150-digit value rounded once, bound]: a quantile within 4e-15 relative of
-  // max(1, |log q|), a log density 4e-15 of max(1, |value|), a density 4e-15 relative of max(1, |log density|),
-  // rgamma 4e-16 relative or one subnormal step; an infinite or zero value exactly)
+  // max(1, |log q|), a log density 4e-15 of max(1, |value|), a density 4e-15 relative of max(1, |log density|) (the
+  // density is exp of the log density, so its last digits are the log's error times |log density|: f.pdf(1e20, 1e6, 1)
+  // is 25 ulps from mpmath's though its log is mpmath's rounded value), rgamma's subnormal values mpmath's exactly
+  // and its normal ones 4e-16 relative; an infinite or zero value exactly)
   const cases: [string, string, string][] = [
-    ["sp.rgamma(1e-310)", "1e-310", "4.94e-324"],
-    ["sp.rgamma(-1e-310)", "-1e-310", "4.94e-324"],
-    ["sp.rgamma(5e-324)", "5e-324", "4.94e-324"],
-    ["sp.rgamma(172.0)", "8.05790039644312e-310", "4.94e-324"],
-    ["sp.rgamma(175.25)", "4.2812577e-317", "4.94e-324"],
-    ["sp.rgamma(177.5)", "3.8e-322", "4.94e-324"],
-    ["sp.rgamma(178.0)", "3e-323", "4.94e-324"],
+    ["sp.rgamma(1e-310)", "1e-310", "0"],
+    ["sp.rgamma(-1e-310)", "-1e-310", "0"],
+    ["sp.rgamma(5e-324)", "5e-324", "0"],
+    ["sp.rgamma(172.0)", "8.05790039644312e-310", "0"],
+    ["sp.rgamma(175.25)", "4.2812577e-317", "0"],
+    ["sp.rgamma(177.5)", "3.8e-322", "0"],
+    ["sp.rgamma(178.0)", "3e-323", "0"],
     ["sp.rgamma(190.0)", "0.0", "0"],
     ["sp.rgamma(-180.5)", "-inf", "0"],
     ["sp.rgamma(-170.5)", "-3.018649650835054e+307", "1.21e+292"],
     ["sp.rgamma(-169.5)", "1.770469003422319e+305", "7.08e+289"],
     ["sp.rgamma(-175.5)", "inf", "0"],
     ["sp.rgamma(-184.1)", "-inf", "0"],
-    ["sp.rgamma(171.5)", "1.054477740057499e-308", "4.94e-324"],
+    ["sp.rgamma(171.5)", "1.054477740057499e-308", "0"],
     ["st.chi2.isf(1e-320, 2)", "1473.6544817819479", "4.34e-09"],
     ["st.chi2.isf(5e-324, 2)", "1488.8801438427624", "4.43e-09"],
     ["st.chi2.isf(1e-310, 2)", "1427.6027576563083", "4.08e-09"],
@@ -237,6 +239,23 @@ test("scipy.special.rgamma, the gamma and beta quantiles at subnormal probabilit
     // (moderate dofs near z = 1, where SciPy's terms (62) and the 1/u form's (25) cancel to 0.14: the formula of the
     // smallest rounding bound, not 8e-15 off)
     ["st.f.logpdf(0.999999999991342, 67.3775467138399, 22.35712241823141)", "0.13671865028327185", "4e-15"],
+    // (a log density beyond the doubles is -inf and its density 0, never nan, nor an error that discards the array)
+    ["st.f.logpdf(1e-300, 1e307, 1e307)", "-inf", "0"],
+    ["st.f.pdf(1e-300, 1e307, 1e307)", "0.0", "0"],
+    ["st.f.pdf([1, 33], [2, 1.7e308], [2, 1.7e308])[0]", "0.25", "4e-15"],
+    ["st.f.pdf([1, 33], [2, 1.7e308], [2, 1.7e308])[1]", "0.0", "0"],
+    // (n z/m formed with no subnormal intermediate: n (z/m), not (n z)/m with n z = 10.25 x 5e-324 rounded)
+    ["st.f.logpdf(5e-324, 10.25, 5e-308)", "-140.78571635499316", "5.63e-13"],
+    // (n/2 far above m/2 where n z/m overflows: -(m/2) log u - log B with b log a cancelled analytically, not the
+    // logs' 711 against log B's 709)
+    ["st.f.logpdf(10, 1e+308, 2)", "-4.7051701859880914", "1.88e-14"],
+    // (both dofs near the largest double: a rounding bound past the doubles is no tie, and a form whose 1 + e2
+    // cancelled to nothing (finite, -1.24e308) is no candidate where the log density is below -1.8e308)
+    ["st.f.logpdf(22.321343571047226, 1.4540913267120784e+308, 1.7e+308)", "-1.4990847483702925e+308", "6e+293"],
+    ["st.f.logpdf(3.7904358594879756e+100, 7.645593592151445e+303, 6.759733964061283e+306)", "-inf", "0"],
+    // (a dof below 1e-200, not only below 2^-1021: -log B - log z as one log, where log Gamma(m/2) and log z cancel)
+    ["st.f.logpdf(1e-310, 1.9041592463122805, 2.497323364626783e-306)", "0.4051787768482463", "4e-15"],
+    ["st.f.logpdf(4.716851994603038e-304, 14.673945914103676, 5.956166567036184e-304)", "-1.0655312315984398", "4.27e-15"],
   ];
   const got: string[] = JSON.parse(py(`
 import json
@@ -251,7 +270,7 @@ print(json.dumps([repr(float(eval(c))) for c in ${JSON.stringify(cases.map((c) =
     if (!(Number.isFinite(t) && t !== 0 ? Math.abs(v - t) <= Number(bound) : v === t)) bad.push(`${expr}: ${got[i]} vs mpmath ${truth}`);
   });
   assert.deepEqual(bad, []);
-  assert.equal(cases.length, 63);
+  assert.equal(cases.length, 73);
 });
 
 test("scipy.stats and scipy.special rows tracked in #2585 and #2591: no further from mpmath than pinned, in ulps", () => {

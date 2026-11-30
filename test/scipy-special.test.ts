@@ -128,19 +128,19 @@ print(json.dumps([float(sc.y1(x)) for x in ${JSON.stringify(want.map((w) => w[0]
 });
 
 test("scipy.special.rgamma where Gamma overflows but 1/Gamma is a subnormal: mpmath's value, not SciPy's 0", () => {
-  // (1/mpmath.gamma(x) at 40 digits; SciPy 1.18 returns 0 at 171.7 because its
-  // Gamma overflows first; past the subnormal range both give 0)
+  // (1/mpmath.gamma(x) of the binary64 argument at 120 digits, rounded once; SciPy 1.18 returns 0 at 171.7 because
+  // its Gamma overflows first; past the subnormal range both give 0)
   const want: [number, number][] = [
-    [171.7, 3.770398861934029e-309],
-    [171.6, 6.305580103626116e-309],
+    [171.7, 3.77039886193425e-309],
+    [171.6, 6.30558010362612e-309],
   ];
   const got = JSON.parse(py(`
 import json
 import scipy.special as sc
 print(json.dumps([float(sc.rgamma(x)) for x in ${JSON.stringify(want.map((w) => w[0]))}]))
 `));
-  // (subnormal results: within 1e-321 absolute, a few hundred of the smallest subnormals)
-  want.forEach(([x, v], i) => assert.ok(Math.abs(got[i] - v) <= 1e-321, `rgamma(${x}) = ${got[i]}, mpmath ${v}`));
+  // (subnormal results, one rounding of the exact product: mpmath's correctly rounded subnormal exactly)
+  want.forEach(([x, v], i) => assert.equal(got[i], v, `rgamma(${x}) = ${got[i]}, mpmath ${v}`));
   assert.equal(JSON.parse(py("import scipy.special as sc; print(float(sc.rgamma(180.0)))")), 0);
 });
 
