@@ -127,8 +127,8 @@ def is_bool_key(key):
 def has_negative(key):
     """Whether key is a list-like of integer positions with a negative one:
     pandas' take is a view only for positions 0, 1, ..., n - 1 as given
-    (is_range_indexer), so [-3, -2, -1] is a copy."""
-    if not is_list_like(key) or is_bool_key(key) or isinstance(key, (dict, set)):
+    (is_range_indexer), so [-3, -2, -1] is a copy, as a tuple (take's)."""
+    if not (is_list_like(key) or isinstance(key, tuple)) or is_bool_key(key) or isinstance(key, (dict, set)):
         return False
     try:
         vals = list(key)

@@ -1504,14 +1504,15 @@ class DataFrame(object):
             raise TypeError("Invalid value '%s' for dtype '%s'" % (value, d))
         raise ValueError("setting an array element with a sequence.")
 
-    def _pd_set(self, rows, cols, value, rs=False, cs=False, via=None, full=False):
+    def _pd_set(self, rows, cols, value, rs=False, cs=False, via=None, full=False, null=False):
         """Set the cells rows x cols (rs, cs: a scalar key on that axis) with
         pandas 3.1's rules: value a scalar, a list per row (one column), a
         value per column (repeated down the rows), or a list of rows; a dict,
         or by .loc a Series, aligned on the labels first. Each column's
         values are checked before any is written: a refusal leaves the frame
         as it was, and pandas' own error (raised column by column) leaves
-        the columns before it set, as pandas does."""
+        the columns before it set, as pandas does. null: no row selected by
+        an array or an empty slice (see _pd_null_setter)."""
         from ._pd_column import prepare_set, commit_set
         nr, nc = len(rows), len(cols)
         if isinstance(value, DataFrame):
@@ -1595,8 +1596,35 @@ class DataFrame(object):
             for j, prepared in done:
                 self._pd_cols[j] = commit_set(prepared)
             raise
+        if null and self._pd_null_setter(value):
+            return
         for j, prepared in done:
             self._pd_cols[j] = commit_set(prepared)
+
+    def _pd_null_setter(self, value):
+        """Whether pandas sets no row column by column, where its null setter
+        (_setitem_single_column) sets nothing and copies nothing (so a
+        groupby key that is a view of a column stays one): in a frame of
+        several blocks, or of one block that can't hold the value (pandas'
+        can_hold_element); one block that holds it is set through it (a copy,
+        on write). Columns of one dtype taken as one block."""
+        from ._pd_category import CatColumn
+        if not len(self) or len(self._pd_cols) == 1 and (self._pd_cols[0].dtype is STR or
+                                                          isinstance(self._pd_cols[0], CatColumn)):
+            # (an extension array holds any value)
+            return False
+        if not self._pd_one_block("setting no row", True):
+            return True
+        if _is_scalar(value):
+            vals = [value]
+        elif isinstance(value, (Series, np.ndarray, Index)):
+            vals = value.tolist()
+        else:
+            vals = list(value)
+        try:
+            return not self._pd_holds(0, 0, vals, value)
+        except NotImplementedError:
+            return False
 
     def _pd_enlarge_row(self, label, value):
         """df.loc[new_label] = value: append a row (a dict or Series aligned
@@ -1761,7 +1789,11 @@ class _FrameILoc(object):
             rk, ck = [np.array([], dtype=np.int64) if _empty_float(k) else k for k in (rk, ck)]
         rows, rs = X.iloc_positions(rk, len(f), setting=True)
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1, setting=True)
-        f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "iloc", full=isinstance(rk, slice) and _all_rows(rows, len(f)))
+        # (pandas' null setter: no row from an array (a list stays one) or a slice whose bounds are equal)
+        null = not rs and not rows and (isinstance(rk, slice) and rk.start is not None and rk.start == rk.stop or
+                                        isinstance(rk, (np.ndarray, Index, Series)) and not X.is_bool_key(rk))
+        f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "iloc", full=isinstance(rk, slice) and _all_rows(rows, len(f)),
+                  null=null)
 
 
 def _empty_float(key):
@@ -1813,4 +1845,8 @@ class _FrameLoc(object):
             # raising its ValueError; several blocks (or one that doesn't hold them) set nothing; columns of one dtype
             # taken as one block)
             raise ValueError("setting an array element with a sequence.")
-        f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "loc", full=isinstance(rk, slice) and _all_rows(rows, len(f)))
+        # (pandas' null setter: no row from labels (an array to pandas) or a label slice whose positions are equal)
+        null = not rs and not rows and (rows._pd_range.start == rows._pd_range.stop if isinstance(rows, X.Run) else
+                                        not isinstance(rk, slice) and not X.is_bool_key(rk))
+        f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "loc", full=isinstance(rk, slice) and _all_rows(rows, len(f)),
+                  null=null)

@@ -192,11 +192,20 @@ def _indexer(old, new):
     return get_indexer(old, new)
 
 
+def _reindexer(old, new):
+    # (pandas' Series.reindex where old doesn't equal new (index_equals: a DatetimeIndex never equals object labels all
+    # NaT or missing): ValueError for repeated labels, else get_indexer's positions)
+    from ._pd_align import get_indexer
+    if not old.is_unique:
+        raise ValueError("cannot reindex on an axis with duplicate labels")
+    return get_indexer(old, new)
+
+
 def _concat_columns(objs, join, ignore_index, sort):
     from ._pd_frame import DataFrame
     from ._pd_series import _filled_take
     from ._pd_index import Index, default_index
-    from ._pd_align import combined_axis, reindex_positions, index_equals
+    from ._pd_align import combined_axis, index_equals
     index, all_equal = combined_axis([o.index for o in objs], join == "inner", sort)
     mixed = any(isinstance(o, DataFrame) for o in objs)
     cols, labels = [], []
@@ -212,7 +221,7 @@ def _concat_columns(objs, join, ignore_index, sort):
             if mixed:
                 t = None if all_equal else _indexer(o.index, index)
             else:
-                t = None if o.index is index or index_equals(o.index, index) else reindex_positions(o.index, index)
+                t = None if o.index is index or index_equals(o.index, index) else _reindexer(o.index, index)
             if o.name is None:
                 lab, unnamed = unnamed, unnamed + 1
             else:

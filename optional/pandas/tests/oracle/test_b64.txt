@@ -622,3 +622,63 @@ RangeIndex(start=0, stop=30, step=30)
 ((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
 == review4.groupby-key.set-other-column
 ((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review5.concat-datetime-all-missing-object
+[['InvalidIndexError: Reindexing only valid with uniquely valued Index objects', 'InvalidIndexError: Reindexing only valid with uniquely valued Index objects'], ['ValueError: cannot reindex on an axis with duplicate labels', 'ValueError: cannot reindex on an axis with duplicate labels'], ['InvalidIndexError: Reindexing only valid with uniquely valued Index objects', 'InvalidIndexError: Reindexing only valid with uniquely valued Index objects'], ['ValueError: cannot reindex on an axis with duplicate labels', 'ValueError: cannot reindex on an axis with duplicate labels'], [((1, 2), [NaT], 'Index', ['x', 'y'], None, [[0], [10]], ['int64', 'int64']), ((1, 2), [NaT], 'Index', ['y', 'x'], None, [[10], [0]], ['int64', 'int64'])], [((1, 2), [NaT], 'Index', ['x', 'y'], None, [[0], [10]], ['int64', 'int64']), ((1, 2), [NaT], 'Index', ['y', 'x'], None, [[10], [0]], ['int64', 'int64'])], [((2, 2), [NaT, None], 'Index', ['x', 'y'], None, [[0, 1], [10, 10]], ['int64', 'int64']), ((2, 2), [NaT, None], 'Index', ['y', 'x'], None, [[10, 10], [0, 1]], ['int64', 'int64'])], [((2, 2), [NaT, None], 'Index', ['x', 'y'], None, [[0, 1], [10, 10]], ['int64', 'int64']), ((2, 2), [NaT, None], 'Index', ['y', 'x'], None, [[10, 10], [0, 1]], ['int64', 'int64'])], ['InvalidIndexError: Reindexing only valid with uniquely valued Index objects', 'InvalidIndexError: Reindexing only valid with uniquely valued Index objects'], ['ValueError: cannot reindex on an axis with duplicate labels', 'ValueError: cannot reindex on an axis with duplicate labels'], ['InvalidIndexError: Reindexing only valid with uniquely valued Index objects', 'InvalidIndexError: Reindexing only valid with uniquely valued Index objects'], ['ValueError: cannot reindex on an axis with duplicate labels', 'ValueError: cannot reindex on an axis with duplicate labels'], [((1, 2), [NaT], 'Index', ['x', 'y'], None, [[1], [10]], ['int64', 'int64']), ((1, 2), [NaT], 'Index', ['y', 'x'], None, [[10], [1]], ['int64', 'int64'])], [((1, 2), [NaT], 'Index', ['x', 'y'], None, [[1], [10]], ['int64', 'int64']), ((1, 2), [NaT], 'Index', ['y', 'x'], None, [[10], [1]], ['int64', 'int64'])], [((2, 2), [None, NaT], 'Index', ['x', 'y'], None, [[0, 1], [10, 10]], ['int64', 'int64']), ((2, 2), [NaT, None], 'Index', ['y', 'x'], None, [[10, 10], [1, 0]], ['int64', 'int64'])], [((2, 2), [None, NaT], 'Index', ['x', 'y'], None, [[0, 1], [10, 10]], ['int64', 'int64']), ((2, 2), [NaT, None], 'Index', ['y', 'x'], None, [[10, 10], [1, 0]], ['int64', 'int64'])], ['InvalidIndexError: Reindexing only valid with uniquely valued Index objects', 'InvalidIndexError: Reindexing only valid with uniquely valued Index objects'], ['ValueError: cannot reindex on an axis with duplicate labels', 'ValueError: cannot reindex on an axis with duplicate labels'], ['InvalidIndexError: Reindexing only valid with uniquely valued Index objects', 'InvalidIndexError: Reindexing only valid with uniquely valued Index objects'], ['ValueError: cannot reindex on an axis with duplicate labels', 'ValueError: cannot reindex on an axis with duplicate labels'], [((1, 2), [NaT], 'Index', ['x', 'y'], None, [[0], [10]], ['int64', 'int64']), ((1, 2), [NaT], 'Index', ['y', 'x'], None, [[10], [0]], ['int64', 'int64'])], [((1, 2), [NaT], 'Index', ['x', 'y'], None, [[0], [10]], ['int64', 'int64']), ((1, 2), [NaT], 'Index', ['y', 'x'], None, [[10], [0]], ['int64', 'int64'])], [((1, 2), [NaT], 'Index', ['x', 'y'], None, [[0], [10]], ['int64', 'int64']), ((1, 2), [NaT], 'Index', ['y', 'x'], None, [[10], [0]], ['int64', 'int64'])], [((1, 2), [NaT], 'Index', ['x', 'y'], None, [[0], [10]], ['int64', 'int64']), ((1, 2), [NaT], 'Index', ['y', 'x'], None, [[10], [0]], ['int64', 'int64'])], ['InvalidIndexError: Reindexing only valid with uniquely valued Index objects', 'InvalidIndexError: Reindexing only valid with uniquely valued Index objects'], ['ValueError: cannot reindex on an axis with duplicate labels', 'ValueError: cannot reindex on an axis with duplicate labels'], ['InvalidIndexError: Reindexing only valid with uniquely valued Index objects', 'InvalidIndexError: Reindexing only valid with uniquely valued Index objects'], ['ValueError: cannot reindex on an axis with duplicate labels', 'ValueError: cannot reindex on an axis with duplicate labels'], [((0, 2), [], 'Index', ['x', 'y'], None, [[], []], ['int64', 'int64']), ((0, 2), [], 'Index', ['y', 'x'], None, [[], []], ['int64', 'int64'])], [((0, 2), [], 'Index', ['x', 'y'], None, [[], []], ['int64', 'int64']), ((0, 2), [], 'Index', ['y', 'x'], None, [[], []], ['int64', 'int64'])], [((2, 2), [None, NaT], 'Index', ['x', 'y'], None, [[0.0, nan], [10, 10]], ['float64', 'int64']), ((2, 2), [NaT, None], 'Index', ['y', 'x'], None, [[10, 10], [nan, 0.0]], ['int64', 'float64'])], [((2, 2), [None, NaT], 'Index', ['x', 'y'], None, [[0.0, nan], [10, 10]], ['float64', 'int64']), ((2, 2), [NaT, None], 'Index', ['y', 'x'], None, [[10, 10], [nan, 0.0]], ['int64', 'float64'])]]
+== review5.drop-bools-object-array
+[[(None, [], 'bool', 'Index', [], 'int64'), (None, [], 'bool', 'Index', [], 'int64'), (None, [], 'bool', 'Index', [], 'int64'), (None, [False, True], 'bool', 'Index', [0, 1], 'int64'), (None, [False, True], 'bool', 'Index', [0, 1], 'int64'), (None, [False, True], 'bool', 'Index', [0, 1], 'int64')], [(None, [], 'bool', 'Index', [], 'int64'), (None, [], 'bool', 'Index', [], 'int64'), (None, [], 'bool', 'Index', [], 'int64'), (None, [], 'bool', 'Index', [], 'int64'), (None, [], 'bool', 'Index', [], 'int64'), (None, [False, False], 'bool', 'Index', [0, 2], 'int64')], [(None, [], 'int64', 'Index', [], 'int64'), (None, [], 'int64', 'Index', [], 'int64'), (None, [], 'int64', 'Index', [], 'int64'), (None, [], 'int64', 'Index', [], 'int64'), (None, [], 'int64', 'Index', [], 'int64'), (None, [0], 'int64', 'Index', [0], 'int64')], [(None, [], 'float64', 'Index', [], 'int64'), (None, [], 'float64', 'Index', [], 'int64'), (None, [], 'float64', 'Index', [], 'int64'), (None, [], 'float64', 'Index', [], 'int64'), (None, [], 'float64', 'Index', [], 'int64'), (None, [0.0], 'float64', 'Index', [0], 'int64')]]
+== review5.groupby-key-no-row.loc-list
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.loc-list-one-block
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review5.groupby-key-no-row.loc-list-float
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.loc-list-one-block-float
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review5.groupby-key-no-row.loc-list-one-block-none
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review5.groupby-key-no-row.loc-list-several-blocks
+((2, 3), [0, 1], 'int64', 'RangeIndex', ['k', 'v', 'w'], None, [[1, 2], [30, 30], [2.0, 2.5]], ['int64', 'int64', 'float64'])
+== review5.groupby-key-no-row.loc-list-str
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.loc-list-empty-value
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.loc-list-columns
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.loc-rows-only
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.loc-index
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.loc-array
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.loc-mask
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.loc-empty-slice
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.loc-decreasing-slice
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.iloc-list
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.iloc-array
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.iloc-rows-only-array
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.iloc-equal-slice
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.iloc-equal-negative-slice
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.iloc-open-slice
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.iloc-slice-past-end
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-no-row.loc-other-column
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int8', 'int64'])
+== review5.groupby-key-tuple.series-take-negative
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review5.groupby-key-tuple.series-take
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review5.groupby-key-tuple.frame-take-negative
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review5.groupby-key-tuple.frame-take
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review5.groupby-key-tuple.series-take-mixed
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])

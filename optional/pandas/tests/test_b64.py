@@ -453,3 +453,70 @@ _GB4 = {
 }
 for _how in _GB4:
     case("review4.groupby-key.%s" % _how, lambda how=_how: _gb4(_GB4[how]))
+
+# concat's other axis: a DatetimeIndex never equals object labels that are all NaT or missing (pandas leaves them
+# objects), so a repeated axis on either side raises as pandas does (InvalidIndexError between frames, ValueError
+# between Series)
+_C5 = [(ov, dv) for ov in ([pd.NaT, None], [None, pd.NaT], [pd.NaT], [None]) for dv in ([pd.NaT, pd.NaT], [pd.NaT])]
+
+
+def _concat5(ov, dv, j, frames):
+    a = DataFrame({"x": list(range(len(ov)))}, index=Index(ov, dtype=object))
+    b = DataFrame({"y": list(range(10, 10 + len(dv)))}, index=pd.DatetimeIndex(dv))
+    if not frames:
+        a, b = a.x, b.y
+    # (not the index's dtype: pandas' unit for labels that are all NaT is seconds, Sagebrush's always microseconds)
+    return [_try(lambda o=o: (lambda st: st[:2] + st[3:])(state(C(o, axis=1, join=j, sort=False)))) for o in ([a, b], [b, a])]
+
+
+case("review5.concat-datetime-all-missing-object", lambda: [_concat5(ov, dv, j, f) for ov, dv in _C5
+                                                            for j in ("inner", "outer") for f in (True, False)])
+
+# drop: a list with an int beyond int64 and uint64 is an object array to numpy, where bools stay bools (and match a
+# bool axis); a complex one is numbers, which a unique bool axis never holds
+case("review5.drop-bools-object-array", lambda: [[_try(lambda: state(Series(list(range(len(ix))), index=ix).drop(lab, errors="ignore")))
+                                                  for lab in ([np.float32(0), True, 10 ** 20], [0, True, -2 ** 63 - 1], [0, True, 2 ** 64],
+                                                              [0, True, 2 ** 63], [0, True, 1j], [True, 0.5j])]
+                                                 for ix in ([False, True], [False, True, False], [0, 1], [0.0, 1.0])])
+
+
+# groupby: setting no row (labels or an array giving none, or an empty slice) leaves a column of a frame of several
+# blocks as it is, so a key that is a view of it stays one (pandas' null setter); a list by .iloc, a mask of all
+# False, a slice with other bounds, or a frame of one block that holds the value, copy it
+def _gb5(how, dt="int8", extra=False):
+    d = DataFrame({"k": [1, 1, 2], "v": [10, 20, 30]})
+    if dt:
+        d["k"] = d["k"].astype(dt)
+    if extra:
+        d["w"] = [0.5, 1.5, 2.5]
+    k = d.k
+    how(d)
+    return state(d.groupby(k, as_index=False).sum())
+
+
+_L = lambda key, v=1: lambda d: d.loc.__setitem__(key, v)  # noqa: E731
+_I = lambda key, v=1: lambda d: d.iloc.__setitem__(key, v)  # noqa: E731
+_GB5 = {
+    "loc-list": (_L(([], "k")),), "loc-list-one-block": (_L(([], "k")), None), "loc-list-float": (_L(([], "k"), 1.5),),
+    "loc-list-one-block-float": (_L(([], "k"), 1.5), None), "loc-list-one-block-none": (_L(([], "k"), None), None),
+    "loc-list-several-blocks": (_L(([], "k")), None, True), "loc-list-str": (_L(([], "k"), "x"),),
+    "loc-list-empty-value": (_L(([], "k"), []),), "loc-list-columns": (_L(([], ["k", "v"])),),
+    "loc-rows-only": (_L([]),), "loc-index": (_L((Index([], dtype="int64"), "k")),),
+    "loc-array": (_L((np.array([], dtype=np.int64), "k")),), "loc-mask": (_L(([False] * 3, "k")),),
+    "loc-empty-slice": (_L((slice(5, None), "k")),), "loc-decreasing-slice": (_L((slice(2, 0), "k")),),
+    "iloc-list": (_I(([], 0)),), "iloc-array": (_I((np.array([], dtype=np.int64), 0)),),
+    "iloc-rows-only-array": (_I(np.array([], dtype=np.int64)),), "iloc-equal-slice": (_I((slice(1, 1), 0)),),
+    "iloc-equal-negative-slice": (_I((slice(-1, -1), 0)),), "iloc-open-slice": (_I((slice(3, None), 0)),),
+    "iloc-slice-past-end": (_I((slice(5, 7), 0)),), "loc-other-column": (_L(([], "v")),),
+}
+for _how in _GB5:
+    case("review5.groupby-key-no-row.%s" % _how, lambda how=_how: _gb5(*_GB5[how]))
+
+# groupby: take's tuple of positions is read as given, as its list (negative positions a copy)
+_GB5T = {
+    "series-take-negative": lambda d: d.k.take((-3, -2, -1)), "series-take": lambda d: d.k.take((0, 1, 2)),
+    "frame-take-negative": lambda d: d.take((-3, -2, -1)).k, "frame-take": lambda d: d.take((0, 1, 2)).k,
+    "series-take-mixed": lambda d: d.k.take((0, 1, -1)),
+}
+for _how in _GB5T:
+    case("review5.groupby-key-tuple.%s" % _how, lambda how=_how: _gb4(_GB5T[how]))

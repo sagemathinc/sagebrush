@@ -182,16 +182,21 @@ def index_equals(a, b):
     """pandas' Index.equals as concat's other axis uses it: same_labels, and
     also a DatetimeIndex and an object Index whose labels pandas infers as
     times (times and NaT with missing values) where they are equal as times,
-    each missing value NaT ([t, None] equals DatetimeIndex([t, NaT]))."""
-    if same_labels(a, b):
-        return True
+    each missing value NaT ([t, None] equals DatetimeIndex([t, NaT])). Only
+    with a time among them: pandas' maybe_convert_objects leaves labels all
+    NaT or missing as objects, so [NaT, None] equals no DatetimeIndex."""
     _, _, DatetimeIndex = _ns()
     if isinstance(a, DatetimeIndex) == isinstance(b, DatetimeIndex) or len(a) != len(b):
-        return False
+        return same_labels(a, b)
     d, o = (a, b) if isinstance(a, DatetimeIndex) else (b, a)
-    if _dtype(o) != "object" or not _all_times(o.tolist()):
+    labs = o.tolist()
+    if _dtype(o) == "object" and all(is_missing(v) for v in labs):
+        return not labs
+    if same_labels(a, b):
+        return True
+    if _dtype(o) != "object" or not _all_times(labs):
         return False
-    return same_labels(d, DatetimeIndex([NaT if is_missing(v) else v for v in o.tolist()]))
+    return same_labels(d, DatetimeIndex([NaT if is_missing(v) else v for v in labs]))
 
 
 def reindex_positions(source, target):

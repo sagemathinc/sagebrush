@@ -213,12 +213,15 @@ def keep_positions(index, labels, errors):
         return []
     numeric = d in INTS or d in FLOATS
     is_bool = lambda v: isinstance(v, (bool, np.bool_))  # noqa: E731
-    is_num = lambda v: isinstance(v, (int, float, np.integer, np.floating)) and not is_bool(v)  # noqa: E731
+    is_num = lambda v: isinstance(v, (int, float, complex, np.number)) and not is_bool(v)  # noqa: E731
     if not isinstance(labels, (Index, np.ndarray)) and X.is_list_like(labels) and \
             any(is_bool(v) for v in labs) and any(is_num(v) for v in labs) and \
-            all(is_bool(v) or is_num(v) for v in labs):
-        # (pandas makes a list a numpy array first: bools among numbers are numbers there, 1.0 or 1)
-        to = float if any(isinstance(v, (float, np.floating)) for v in labs) else int
+            all(is_bool(v) or is_num(v) for v in labs) and \
+            not any(type(v) is int and not -2 ** 63 <= v < 2 ** 64 for v in labs):
+        # (pandas makes a list a numpy array first: bools among numbers are numbers there, 1.0, 1 or 1+0j; an int
+        # beyond int64 and uint64 makes it an object array, where they stay bools)
+        to = complex if any(isinstance(v, (complex, np.complexfloating)) for v in labs) else \
+            float if any(isinstance(v, (float, np.floating)) for v in labs) else int
         labs = [to(v) if is_bool(v) else v for v in labs]
     # (pandas' _should_compare: a bool target never meets a numeric index; a numeric target meets a bool index only
     # where it repeats labels, through get_indexer_non_unique)
