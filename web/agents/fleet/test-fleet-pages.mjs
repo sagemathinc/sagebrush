@@ -2,31 +2,35 @@
 // The fleet pages (/agents/fleet/; design agent-autonomous-pages-fleet r2.1 §4) in headless Chromium, on the agent's
 // own signed fixtures: every signed object verified on the page before it is shown; the host's state an "Unverified
 // report" (its source and age, closed values, stale or missing is unknown, never healthy, and never promoting a verified
-// state); a fork offering only Reset this device; the fixture service only on a loopback page that asks for it; and the
-// pages' own code naming nothing that signs, with Reset their only write.
+// state); a fork offering only Reset this device; the fixture service only on a loopback page that asks for it; the
+// pages' own code naming nothing that signs, with Reset and posting a checked entry their only writes; and Submit a
+// signed entry (fleet-key app flows d1): a line the app signed, verified, shown from its typed fields, posted as is.
 //   CHROME=chromium bun web/agents/fleet/test-fleet-pages.mjs
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser } from "../a14-cases.mjs";
 import { sourceKind } from "./client.ts";
+import { fleetCore } from "../../workspace/fleet/install.ts";
 
 const here = new URL(".", import.meta.url).pathname;
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 
-// ---- the pages' own text: nothing that signs, and Reset the only write
+// ---- the pages' own text: nothing that signs; Reset, and posting an entry the app signed, the only writes
 {
   const strip = (s) => s.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "");
-  const files = ["page.ts", "client.ts", "view.ts"].map((f) => [f, strip(readFileSync(join(here, f), "utf8"))]);
+  const files = ["page.ts", "client.ts", "view.ts", "submit.ts"].map((f) => [f, strip(readFileSync(join(here, f), "utf8"))]);
   const signing = files.flatMap(([f, s]) => (s.match(/\b(?:seal|sealAdd|sealPackage|sealCap|sign|signBytes|keyFromSeed|recoveryKey|newRecoveryCode|setupSender|hpkeSeal|makeDeviceKey|asKey|advancePin|advancePinOnChain)\b|subtle\.sign/g) ?? []).map((m) => `${f}: ${m}`));
   ok(signing.length === 0, "S-1: the pages name no signing or key-making function, and never move the pin themselves (comments aside)", signing);
   const imports = files.flatMap(([f, s]) => [...s.matchAll(/from\s+"([^"]+)"/g)].map((m) => `${f}: ${m[1]}`));
-  const allowed = new Set(["page.ts: ../../workspace/fleet-verify", "page.ts: ../../workspace/fleet-device", "page.ts: ./client", "page.ts: ./view"]);
-  ok(imports.every((i) => allowed.has(i)), "S-2: the pages import only fleet-verify (verifying), fleet-device (the device key's reading and Reset), and each other", imports);
+  const allowed = new Set(["page.ts: ../../workspace/fleet-verify", "page.ts: ../../workspace/fleet-device", "page.ts: ./client", "page.ts: ./view", "page.ts: ./submit", "submit.ts: ../../workspace/fleet/install", "submit.ts: ../../workspace/fleet-verify"]);
+  ok(imports.every((i) => allowed.has(i)), "S-2: the pages import only fleet-verify (verifying), fleet-device (the device key's reading and Reset), the core (submit's checks), and each other", imports);
   const fd = files[0][1].match(/import \{([^}]*)\} from "\.\.\/\.\.\/workspace\/fleet-device"/)?.[1].split(",").map((x) => x.trim()).sort().join();
   ok(fd === "deviceKey,resetDevice", "S-3: from fleet-device only deviceKey (read) and resetDevice (the one write)", fd);
   const writes = files.flatMap(([f, s]) => (s.match(/method:\s*"(?!GET")[A-Z]+"|localStorage\.setItem|indexedDB\.|\.put\(|\.delete\(/g) ?? []).map((m) => `${f}: ${m}`));
-  ok(writes.length === 0, "S-4: no request but GET, no storage write of their own", writes);
+  // (the one POST: get()'s, taken only by postEntry, to the chain route)
+  const posts = [...files[1][1].matchAll(/\bget\(f,[^;\n]*\bbytes\)/g)].map((m) => m[0]);
+  ok(writes.join() === 'client.ts: method: "POST"' && posts.join() === "get(f, ROUTES.chain, CAPS.posted, bytes)", "S-4: one POST (an entry, to the chain route), otherwise only GET; no storage write of their own", { writes, posts });
 }
 // ---- the mock gate's truth table (§4)
 {
@@ -316,6 +320,100 @@ try {
     await open(P, site + "?fixtures=1#hosts", `!!document.querySelector("li.host")`);
     const t = await text(P);
     ok(/Its certificate didn't verify \(\w+\)\. Nothing about this host is shown\./.test(t) && !/lab-box|xlab-box/.test(t) && !(await P.ev(`!!document.querySelector("li.host a")`)), "P-10: a certificate changed by a byte: refused, and nothing about the host is shown (no name, no link)", t);
+  }
+  {
+    // ---- Submit a signed entry: entries made here with test keys, as the desktop app makes them
+    const core = fleetCore();
+    const K = async (n) => core.keyFromSeed(new Uint8Array(32).fill(n));
+    const NAT = await K(7), BRW = await K(8), REC = await K(9), LEA = await K(10);
+    const other = core.AUDIENCES.find((a) => a !== F.aud);
+    const genesis = async ({ tier = "native", aud = F.aud, at = NOW, name = "William's Mac" } = {}) => {
+      const fleet = core.newId(), dev = core.newId(), key = tier === "native" ? NAT : BRW;
+      const signer = { kind: "device", id: dev, alg: "ed25519", key: key.key };
+      const g = await core.seal("sb.device-chain.v1", signer, { fleet, aud, seq: 0, prev: "", op: "genesis", at_ms: at, auth_time_ms: at, device: { id: dev, alg: "ed25519", key: core.b64(key.raw), name, tier }, recovery_key: { alg: "ed25519", key: core.b64(REC.raw) } }, key);
+      return { fleet, signer, key, g, st: (await core.applyChainEntry(null, g, { aud, fleet })).state };
+    };
+    const lease = (f, { at = NOW } = {}) => core.seal("sb.device-chain.v1", f.signer, { fleet: f.fleet, aud: F.aud, seq: 1, prev: f.st.head, op: "lease-key", at_ms: at, auth_time_ms: at, lease_key: { id: core.newId(), alg: "ed25519", key: core.b64(LEA.raw) } }, f.key);
+    const line = (b) => "entry " + core.b64(b);
+    const dec = (b) => new TextDecoder().decode(b);
+    const paste = async (P, l) => { await P.ev(`(() => { const b = document.querySelector("#entry-line"); b.value = ${JSON.stringify(l)}; b.dispatchEvent(new Event("input")); document.querySelector("#entry-check").click(); return true; })()`); await P.until(`!!document.querySelector("#entry") || /\\S/.test(document.querySelector("#entry-msg")?.textContent ?? "") && !/Checking/.test(document.querySelector("#entry-msg").textContent)`, 10000); return P.ev(`({ entry: document.querySelector("#entry")?.innerText ?? null, msg: document.querySelector("#entry-msg").textContent, imgs: document.querySelectorAll("#entry img").length })`); };
+    const posted = (P) => P.ev(`(window.__fleetPosted ?? []).map((b) => new TextDecoder().decode(b))`);
+    const send = async (P) => { await P.ev(`(document.querySelector("#entry-send").click(), true)`); await P.until(`/Submitted|refused|signed more than|changed|didn't/.test(document.querySelector("#entry-msg").textContent)`, 10000); return P.ev(`document.querySelector("#entry-msg").textContent`); };
+
+    // (no fleet yet: the page links to Submit; a genesis is checked, shown and posted as is)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null };
+    let P = await fresh();
+    await open(P, site + "?fixtures=1", notLoading);
+    ok(/You have no fleet yet/.test(await text(P)) && (await P.ev(`[...document.querySelectorAll("#fleet nav a")].map((a) => a.getAttribute("href")).join()`)) === "#submit", "U-1: no fleet: the page says so, and offers only Submit a signed entry");
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#entry-line")`);
+    const f1 = await genesis();
+    const fp = core.showFingerprint(await core.fleetFingerprint(f1.fleet, f1.g));
+    let r = await paste(P, "  " + line(f1.g) + "\n");
+    ok(r.entry && /Create your fleet/.test(r.entry) && r.entry.includes(fp) && /“William's Mac”, desktop app \(native\)/.test(r.entry) && r.entry.includes(NAT.key) && r.entry.includes(REC.key), "U-2: a genesis line: shown as Create your fleet, with the fingerprint, the first device and its tier, and the device and recovery key ids", r);
+    ok((await posted(P)).length === 0, "U-2: nothing is posted before Submit");
+    let m = await send(P);
+    ok(/Submitted: it is entry 0/.test(m) && (await posted(P)).join() === dec(f1.g), "U-3: Submit posts the entry's exact bytes, once", { m, posted: await posted(P) });
+
+    // (refusals, nothing posted)
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#entry-line")`);
+    const cases = [
+      ["garbage", "a line that isn't one", /isn't a line from the desktop app/],
+      [line(f1.g).replace("entry ", "entry  "), "a line with two spaces", /isn't a line from the desktop app/],
+      [line(core.enc(dec(f1.g).replace('":', '": '))), "an entry that isn't canonical", /didn't verify \(bad_form\)/],
+      [line((await genesis({ aud: other })).g), "an entry for the other site", /for another Sagebrush site/],
+      [line((await genesis({ at: NOW - 6 * 60_000 })).g), "an entry signed 6 minutes ago", /more than 5 minutes ago/],
+      [line(await lease(f1)), "a lease key without a fleet", /no fleet yet/],
+      [line(core.enc(dec(f1.g).replace(/"sig":"(.)/, (x, c) => `"sig":"${c === "A" ? "B" : "A"}`))), "a signature changed", /didn't verify \(bad_signature\)/],
+    ];
+    for (const [l, what, want] of cases) { r = await paste(P, l); ok(!r.entry && want.test(r.msg), `U-4: refused: ${what}`, r); }
+    ok((await posted(P)).length === 0, "U-4: nothing refused was posted");
+    r = await paste(P, line((await genesis({ name: '<img src=x onerror="window.__xss=1">' })).g));
+    ok(r.entry && r.imgs === 0 && r.entry.includes('<img src=x') && !(await P.ev(`!!window.__xss`)), "U-5: a device name is shown as text, never markup", r);
+
+    // (a fleet: a genesis is refused; a lease key extending it, signed by its native device, is shown and posted)
+    fixtures = { fleet: f1.fleet, aud: F.aud, now_ms: NOW, chain: [dec(f1.g)], hosts: [], grants: {}, state: {}, ops: {} };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#entry-line")`);
+    r = await paste(P, line((await genesis()).g));
+    ok(!r.entry && /already have a fleet/.test(r.msg), "U-6: a person with a fleet can't submit another genesis", r);
+    const l1 = await lease(f1);
+    r = await paste(P, line(l1));
+    const lid = JSON.parse(dec(l1)).body.lease_key.id;
+    ok(r.entry && /Pin a lease key/.test(r.entry) && r.entry.includes(lid) && r.entry.includes(core.b64(LEA.raw)) && /Entry\s+1/.test(r.entry) && /desktop app \(native\)/.test(r.entry), "U-7: a lease key: its id and whole key shown for comparing, entry 1, signed by the native device", r);
+    await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "stale_auth" } }, true)`);
+    m = await send(P);
+    ok(/more than 5 minutes ago/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8: the service's stale_auth is said as such, and Submit can be tried again", m);
+    await P.ev(`(window.__fleetPostAnswer = undefined, true)`);
+    m = await send(P);
+    const sent = await posted(P);
+    ok(/Submitted: it is entry 0/.test(m) && sent.length === 2 && sent.every((x) => x === dec(l1)), "U-9: the lease key's exact bytes posted (the refused try and this one)", { m, sent: sent.length });
+
+    // (a browser device's fleet: its lease key is refused, as the chain refuses it)
+    const f2 = await genesis({ tier: "browser" });
+    fixtures = { fleet: f2.fleet, aud: F.aud, now_ms: NOW, chain: [dec(f2.g)], hosts: [], grants: {}, state: {}, ops: {} };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#entry-line")`);
+    r = await paste(P, line(await lease(f2)));
+    ok(!r.entry && /Only the desktop app, a signed build, can pin a lease key/.test(r.msg) && (await posted(P)).length === 0, "U-10: a lease key signed by a browser device: refused (device_tier), nothing posted", r);
+
+    // (the session line the app signs with: shown only while the sign-in is fresh, with the account entries go to)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    let c = await P.ev(`({ line: document.querySelector("#session-line")?.textContent ?? null, t: document.querySelector("#session").innerText, reauth: !!document.querySelector("#reauth") })`);
+    ok(c.line === `sb-session v1 ${F.aud} ${NOW - 60_000}` && /account acct-1/.test(c.t) && !c.reauth, "U-11: a fresh sign-in: the session line (this site, its reauth_ms) and the account", c);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+    ok(r.entry && !/another login/.test(r.msg) && (await P.ev(`document.querySelector("#entry-out").innerText`)).includes("acct-1"), "U-11: an entry signed with this sign-in: no warning, and where it goes is shown", r);
+    r = await paste(P, line((await genesis({ at: NOW - 120_000 })).g));
+    ok(r.entry && /another login/.test(r.msg), "U-12: an entry signed with another sign-in: shown, with the warning that the service will refuse it", r);
+    for (const [reauth, what] of [[null, "never re-authenticated"], [NOW - 280_000, "re-authenticated 4 min 40 s ago (inside the window, past the margin)"]]) {
+      fixtures = { ...fixtures, session: { account: "acct-1", reauth_ms: reauth, now_ms: NOW, fresh_ms: 300_000 } };
+      P = await fresh();
+      await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+      c = await P.ev(`({ line: document.querySelector("#session-line")?.textContent ?? null, href: document.querySelector("#reauth")?.getAttribute("href") ?? null })`);
+      ok(c.line === null && /^\/auth\/login\?reauth=1&return=/.test(c.href ?? ""), `U-13: ${what}: no session line, only "Confirm it's you"`, c);
+    }
   }
   {
     // (a fork: this device pinned another hash at the head's seq; the page offers only Reset, which clears the pin)
