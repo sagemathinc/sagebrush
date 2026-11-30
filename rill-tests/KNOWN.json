@@ -316,6 +316,16 @@
    "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",
    "sha256": "7d10d490939720a44e221af7ea1501d34e428d158fd0d904946f67e35a31940c"
   },
+  "rill-tests/mat/test_4.R#outer-function-value-refused": {
+   "class": "not-implemented",
+   "reason": "a function as a value (outer's FUN = paste), which comes with closures (A1.3)",
+   "sha256": "1796aa4547d0e4061831d201cb543368199f5c2c719ab84b8fcbcceb0e734c77"
+  },
+  "rill-tests/mat/test_4.R#outer-matrix-refused": {
+   "class": "not-implemented",
+   "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
+   "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
+  },
   "rill-tests/parse/test_1.R#arg-empty-name": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
