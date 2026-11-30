@@ -7813,6 +7813,8 @@ def _null_int_collection(name, given):
         raise _arg_error(name, "Illegal null set/sequence")
     if u is _QQ or inf is _QQ or isinstance(u, _MFinField) or mark == "field":
         raise _arg_error(name, "%s not defined for field" % _gcd_word(name))
+    if isinstance(u, _MResRing):
+        return u  # (of residues: the ring's 0 or 1, as Magma's)
     if isinstance(u, (_sp.PolynomialRing_, _MFFPolyRing)):
         raise MagmaError("%s of an empty collection of polynomials is not supported yet" % name, "'%s'" % name)
     if u is None:
@@ -7860,8 +7862,8 @@ def _gcd(name, args):
         if not isinstance(args[0], (MSeq, MRange, MSet)):
             raise _bad_types(name, given)
         if (args[0].size() if isinstance(args[0], MRange) else len(args[0])) == 0:
-            _null_int_collection(name, given)
-            return 0
+            R = _null_int_collection(name, given)
+            return _MResElt(0, R) if R is not None else 0
         _field_collection(name, args[0])
         args = tuple(args[0])
     r = _res_gcd(name, given, args)
@@ -7905,6 +7907,11 @@ def _res_gcd(name, given, args, lcm=False):
     if not res:
         return None
     R = res[0].R
+    if lcm and len(given) == 2:
+        # (two residues of two moduli: Lcm takes the second into the first's
+        # ring by its value, as Magma's; Gcd's is the error below)
+        args = [a if not isinstance(a, _MResElt) or a.R.m == R.m else a.v for a in args]
+        res = [a for a in args if isinstance(a, _MResElt)]
     if any(a.R.m != R.m for a in res):
         raise MagmaError("Arguments are not compatible\nArgument types given: %s" % ", ".join(_ext_type(a) for a in args),
                          "'%s'" % name, True)
@@ -7970,8 +7977,8 @@ def _lcm(name, args):
         if not isinstance(args[0], (MSeq, MRange, MSet)):
             raise _bad_types(name, given)
         if (args[0].size() if isinstance(args[0], MRange) else len(args[0])) == 0:
-            _null_int_collection(name, given)
-            return 1
+            R = _null_int_collection(name, given)
+            return _MResElt(1, R) if R is not None else 1
         _field_collection(name, args[0])
         args = tuple(args[0])
     r = _res_gcd(name, given, args, lcm=True)
@@ -8045,11 +8052,13 @@ def _xgcd_seq(name, Q):
     if (Q.size() if isinstance(Q, MRange) else len(Q)) > 2:
         # (its length first: a range is never listed, Xgcd([1..10^12]))
         raise MagmaError("%s of a sequence of more than two integers is not supported yet" % name, "'%s'" % name)
+    if getattr(Q, "universe", None) not in (None, _ZZ) or getattr(Q, "_inf", None) is _QQ:
+        raise _bad_types(name, (Q,))  # (of rationals, empty too: Magma's)
     items = list(Q)
     if not all(_int(x) for x in items):
         raise _bad_types(name, (Q,))
     if not items:
-        return _multi([0, MSeq([])])
+        return _multi([0, MSeq([], _ZZ)])
     if len(items) == 1:
         a = int(items[0])
         return _multi([abs(a), MSeq([-1 if a < 0 else 1 if a else 0])])
@@ -8999,7 +9008,9 @@ def _poly_valuation(f, g):
 
 
 def Valuation(*args):
-    nums = lambda xs: all(isinstance(x, (int, _Fraction, MReal)) and not isinstance(x, bool) for x in xs)
+    nums = lambda xs: all((isinstance(x, (int, _Fraction, MReal)) and not isinstance(x, bool)) or _is_ff(x) for x in xs)
+    if any(_is_ff(x) for x in args) and nums(args):
+        raise _bad_types("Valuation", args)  # (of a finite field's element: Magma's)
     if len(args) != 2:
         if nums(args):
             raise _bad_types("Valuation", args)  # (Valuation(1): Magma's)
@@ -12910,6 +12921,10 @@ def _param_undefined(name, p, args):
 
 
 def _check_params(name, f, args, kw):
+    if name == "IsPrime" and len(args) == 1 and isinstance(args[0], (_Fraction, MReal)):
+        # (of a rational or a real IsPrime takes no parameters at all: that
+        # error first, whatever the parameter's value, as Magma's)
+        raise MagmaError("No parameters are possible\nArgument types given: %s" % _ext_type(args[0]), "'IsPrime'", True)
     known = f.__code__.co_varnames[f.__code__.co_argcount:f.__code__.co_argcount + f.__code__.co_kwonlyargcount]
     types = ", ".join(_ext_type(a) for a in args)
     for p, v in kw.items():

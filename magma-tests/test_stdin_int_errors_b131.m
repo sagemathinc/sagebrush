@@ -41,3 +41,16 @@ print Valuation(4, 2.0);
 print Valuation(1);
 print Valuation(1, 2, 3);
 print Valuation(12, 2), Valuation(12/5, 2);
+// Codex review of #2715: residues across rings and empty, XGCD of empties, Valuation of a field's element, IsPrime's parameters
+A := Integers(12); C := Integers(10);
+x := LCM(A!4, C!2); print x, Parent(x);
+print LCM(C!2, A!4);
+GCD(A!4, C!2);
+x := GCD([A|]); print x, Parent(x); y := LCM([A|]); print y, Parent(y);
+XGCD([Rationals()|]);
+g, s := XGCD([]); print g, s, Universe(s);
+Valuation(GF(7)!4, 2/1);
+Valuation(GF(5)!1);
+IsPrime(1/2 : Proof := 1);
+IsPrime(0.5 : Proof := 1);
+IsPrime(7 : Proof := 1);
