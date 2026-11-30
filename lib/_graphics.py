@@ -1456,9 +1456,20 @@ def _frange(a, b):
     return out
 
 
+def _p10(e):
+    """10.0 ** e as numpy's power gives it: inf past the doubles (Python's raises), 0 below them"""
+    try:
+        return 10.0 ** e
+    except OverflowError:
+        return math.inf
+
+
 def _np_round(v, d):
-    # (numpy.round of a float to d >= 0 decimals: rint(v * 10**d) / 10**d; Python's round of a float is rint)
-    p = 10.0 ** d
+    # (numpy.round of a float to d >= 0 decimals: rint(v * 10**d) / 10**d; Python's round of a float is rint; a
+    # scale past the doubles gives numpy's NaN (inf / inf, or 0 * inf))
+    p = _p10(d)
+    if not math.isfinite(p):
+        return math.nan
     return round(v * p) / p
 
 
@@ -1492,15 +1503,15 @@ def _mpl_scalar_format(vals, vmin=None, vmax=None):
             sign = math.copysign(1, lmin)
             oom_max = float(math.ceil(math.log10(abs_max)))
             oom = oom_max
-            while abs_min // 10 ** oom == abs_max // 10 ** oom and oom > -400:
+            while abs_min // _p10(oom) == abs_max // _p10(oom) and oom > -400:
                 oom -= 1
             oom += 1
-            if (abs_max - abs_min) / 10 ** oom <= 1e-2:
+            if (abs_max - abs_min) / _p10(oom) <= 1e-2:
                 oom = oom_max
-                while not (abs_max // 10 ** oom - abs_min // 10 ** oom > 1) and oom > -400:
+                while not (abs_max // _p10(oom) - abs_min // _p10(oom) > 1) and oom > -400:
                     oom -= 1
                 oom += 1
-            offset = sign * (abs_max // 10 ** oom) * 10 ** oom if abs_max // 10 ** oom >= 10 ** 3 else 0.0
+            offset = sign * (abs_max // _p10(oom)) * _p10(oom) if abs_max // _p10(oom) >= 10 ** 3 else 0.0
     # (_set_order_of_magnitude, limits (-5, 6))
     order = 0
     if inview:
@@ -1522,7 +1533,7 @@ def _mpl_scalar_format(vals, vmin=None, vmax=None):
         scaled = scaled[:-2]
     r_oom = int(math.floor(math.log10(rng)))
     sig = max(0, 3 - r_oom)
-    thresh = 1e-3 * 10 ** r_oom
+    thresh = 1e-3 * _p10(r_oom)
     while sig >= 0:
         if max(abs(v - _np_round(v, sig)) for v in scaled) < thresh:
             sig -= 1
@@ -1800,6 +1811,12 @@ class Panel:
         bottom = (ts * 1.75 + (ls * 1.3 + 4 if xlabel else 6)) if show_axes else 8
         right = 14
         guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
+        if show_axes and not xlabel and o.get("tick_format") == "matplotlib":
+            # (an x offset text ('1e-10', '+1e9') is drawn below the tick labels: room for it as for an x label)
+            self.ticks(guess[0], guess[1], guess[4], o.get("xticks"), o.get("xticklabels"), 5)
+            if getattr(self, "_offset_text", {}).get("x") and o.get("xtick_labels") is not False:
+                bottom = ts * 1.75 + ls * 1.3 + 4
+                guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
         yt = self.ticks(guess[2], guess[3], guess[5], o.get("yticks"), o.get("yticklabels"), max(3, int(h / 70)), "y")
         lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
         left = (lw + (ls + 6 if ylabel else 0)) if show_axes else 8
@@ -1973,11 +1990,11 @@ class Panel:
         if offs.get("x") and o.get("xtick_labels") is not False:
             labels.append('<text x="%s" y="%s" text-anchor="end">%s</text>' % (
                 _fmt(P.left + P.w), _fmt(P.top + P.h + ts * 2.9), offs["x"]))
-        # (ticks on the right, as a colorbar's: the y one above the axis's top right, left-aligned, as matplotlib's
-        # offset text position 'right')
+        # (ticks on the right, as a colorbar's: the y one above the axis's top right, right-aligned there, as
+        # matplotlib's offset text position 'right')
         if offs.get("y") and o.get("ytick_labels") is not False:
-            ylabels.append('<text x="%s" y="%s" text-anchor="start">%s</text>' % (
-                _fmt(P.left + P.w if right_y else P.left), _fmt(P.top - ts * 0.4), offs["y"]))
+            ylabels.append('<text x="%s" y="%s" text-anchor="%s">%s</text>' % (
+                _fmt(P.left + P.w if right_y else P.left), _fmt(P.top - ts * 0.4), "end" if right_y else "start", offs["y"]))
         xc, yc = o.get("xtick_color"), o.get("ytick_color")
         if xc is None and yc is None:
             # (both the page's text color: one path and one group, as always)

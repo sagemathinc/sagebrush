@@ -5601,10 +5601,10 @@
   "owner": "matplotlib",
   "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
  },
- "lib/_graphics.py :: _mpl_scalar_format :: if (abs_max - abs_min) / 10 ** oom <= 1e-2: #0": {
+ "lib/_graphics.py :: _mpl_scalar_format :: if (abs_max - abs_min) / _p10(oom) <= 1e-2: #0": {
   "class": "none",
   "owner": "matplotlib",
-  "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
+  "reason": "matched text (abs_max and the like: tick range variables of ScalarFormatter) that refuses nothing"
  },
  "lib/_graphics.py :: _mpl_scalar_format :: if not (lmin == lmax or lmin <= 0 <= lmax): #0": {
   "class": "none",
@@ -5631,10 +5631,10 @@
   "owner": "matplotlib",
   "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
  },
- "lib/_graphics.py :: _mpl_scalar_format :: offset = sign * (abs_max // 10 ** oom) * 10 ** oom if abs_max // 10 ** oom >= 10 ** 3 else 0.0 #0": {
+ "lib/_graphics.py :: _mpl_scalar_format :: offset = sign * (abs_max // _p10(oom)) * _p10(oom) if abs_max // _p10(oom) >= 10 ** 3 else 0.0 #0": {
   "class": "none",
   "owner": "matplotlib",
-  "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
+  "reason": "matched text (abs_max and the like: tick range variables of ScalarFormatter) that refuses nothing"
  },
  "lib/_graphics.py :: _mpl_scalar_format :: oom = oom_max #0": {
   "class": "none",
@@ -5666,15 +5666,15 @@
   "owner": "matplotlib",
   "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
  },
- "lib/_graphics.py :: _mpl_scalar_format :: while abs_min // 10 ** oom == abs_max // 10 ** oom and oom > -400: #0": {
+ "lib/_graphics.py :: _mpl_scalar_format :: while abs_min // _p10(oom) == abs_max // _p10(oom) and oom > -400: #0": {
   "class": "none",
   "owner": "matplotlib",
-  "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
+  "reason": "matched text (abs_max and the like: tick range variables of ScalarFormatter) that refuses nothing"
  },
- "lib/_graphics.py :: _mpl_scalar_format :: while not (abs_max // 10 ** oom - abs_min // 10 ** oom > 1) and oom > -400: #0": {
+ "lib/_graphics.py :: _mpl_scalar_format :: while not (abs_max // _p10(oom) - abs_min // _p10(oom) > 1) and oom > -400: #0": {
   "class": "none",
   "owner": "matplotlib",
-  "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
+  "reason": "matched text (abs_max and the like: tick range variables of ScalarFormatter) that refuses nothing"
  },
  "lib/_graphics.py :: _plan_of :: if m == \"svg\" or (m == \"auto\" and _svg_bytes(svg) <= AUTO_SVG_MAX): #0": {
   "class": "1",
