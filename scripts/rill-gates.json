@@ -206,6 +206,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:format.pval": {
+   "decision": "internal",
+   "why": "formats R values and reads session options"
+  },
   "builtin:formatC": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -365,6 +369,10 @@
   "builtin:print": {
    "decision": "internal",
    "why": "writes to the session's output only"
+  },
+  "builtin:printCoefmat": {
+   "decision": "internal",
+   "why": "formats the matrix and writes to the session's output only"
   },
   "builtin:prod": {
    "decision": "internal",
@@ -562,13 +570,21 @@
    "decision": "refused",
    "why": "cat's file = and any argument name but sep, refused before any argument is evaluated (gate:cat(file =))"
   },
+  "preflight:format.pval": {
+   "decision": "refused",
+   "why": "unsupported additional formatting arguments are refused before any argument is evaluated"
+  },
   "preflight:options": {
    "decision": "refused",
-   "why": "options() listing every option, an unnamed argument, or any option but digits and scipen, refused before any argument is evaluated"
+   "why": "listing all options, unnamed arguments, and options outside the supported print settings are refused before any argument is evaluated"
   },
   "preflight:print": {
    "decision": "refused",
    "why": "print() without x refused before any argument is evaluated (R reaches print.default's digits first, through dispatch Rill doesn't have yet)"
+  },
+  "preflight:printCoefmat": {
+   "decision": "refused",
+   "why": "unsupported additional print arguments are refused before any argument is evaluated"
   },
   "preflight:raw": {
    "decision": "refused",

@@ -14,7 +14,7 @@ import math
 from . import factors, fmt, lists, mem
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
 from .lists import double_bracket, is_list, list_, unlist_
-from .access import (as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
+from .access import (SETTABLE_OPTIONS, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
                      names_, options, refuse_raw)
@@ -1053,26 +1053,35 @@ def _preflight_options(call, plan):
     for name, _ in call.args:
         if name is None:
             raise NotSupported("options() with an unnamed argument")
-        if name not in ("digits", "scipen"):
+        if name not in SETTABLE_OPTIONS:
             raise NotSupported("options(%s =)" % name)
+
+
+def _preflight_coefmat(call, plan):
+    from .coefmat import preflight
+    preflight(call, plan)
 
 
 PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print}
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
+PREFLIGHT["format.pval"] = _preflight_coefmat
+PREFLIGHT["printCoefmat"] = _preflight_coefmat
 
-# ---------------------------------------------------------------- matrices, distributions and complex parts
-# (mat.py, dist.py and cplx.py, each imported at its first call: Rill's start doesn't carry them, design §6.1's
+# ---------------------------------------------------------------- matrices, distributions, complex parts and coefficient tables
+# (the modules are imported at their first call: Rill's start doesn't carry them, design §6.1's
 # rill-more group)
 
 def _lazy(module, name):
-    """The builtin `name` of mat.py, dist.py or cplx.py, the module imported at its first call."""
+    """A builtin imported at its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
         elif module == "cplx":
             from .cplx import ENTRIES
+        elif module == "coefmat":
+            from .coefmat import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1109,6 +1118,8 @@ pbinom_ = _lazy("dist", "pbinom")
 qbinom_ = _lazy("dist", "qbinom")
 dpois_ = _lazy("dist", "dpois")
 ppois_ = _lazy("dist", "ppois")
+format_pval_ = _lazy("coefmat", "format.pval")
+print_coefmat_ = _lazy("coefmat", "printCoefmat")
 qpois_ = _lazy("dist", "qpois")
 
 
@@ -1174,6 +1185,9 @@ FORMALS = {
     "formatC": Closure("x", "width", "digits", "format", "flag", "mode", "big.mark", "big.interval", "small.mark",
                        "small.interval", "decimal.mark", "preserve.width", "zero.print", "replace.zero",
                        "drop0trailing", required=("x",)),
+    "format.pval": Closure("pv", "digits", "eps", "na.form", DOTS, required=("pv",)),
+    "printCoefmat": Closure("x", "digits", "signif.stars", "signif.legend", "dig.tst", "cs.ind", "tst.ind", "zap.ind",
+                           "P.values", "has.Pvalue", "eps.Pvalue", "na.print", "quote", "right", DOTS, required=("x",)),
     "factor": Closure("x", "levels", "labels", "exclude", "ordered", "nmax"),
     "ordered": Closure("x", "levels", "labels", "exclude", "nmax"),
     "levels": Primitive("x"),
@@ -1328,6 +1342,8 @@ BUILTINS["endsWith"] = endsWith
 BUILTINS["sprintf"] = sprintf
 BUILTINS["format"] = format_
 BUILTINS["formatC"] = formatC
+BUILTINS["format.pval"] = format_pval_
+BUILTINS["printCoefmat"] = print_coefmat_
 # A3: sequences and repetition (seqrep.py), summaries (summary.py)
 BUILTINS["seq"] = seq
 BUILTINS["seq_len"] = seq_len
