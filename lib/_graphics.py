@@ -1428,7 +1428,7 @@ def _pow10_label(v, base=10.0):
     # (as matplotlib: the base with the exponent raised)
     k = int(round(math.log(v) / math.log(base)))
     return '%s<tspan font-size="70%%" dy="-0.55em">%s</tspan><tspan dy="0.385em">\u200b</tspan>' % (
-        "%g" % base, ("\u2212%d" % -k) if k < 0 else k)
+        ("%.15g" % base), ("\u2212%d" % -k) if k < 0 else k)
 
 
 class Panel:

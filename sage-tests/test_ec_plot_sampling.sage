@@ -14,3 +14,7 @@ P = EllipticCurve([-1, 0]).plot(randomize=False, plot_points=4, adaptive_recursi
 print(len(P), [len(p.xdata) for p in P], [r(p.xdata) for p in P])
 P = EllipticCurve([0, 2**318]).base_extend(RR).plot(randomize=False, plot_points=10, adaptive_recursion=0)
 print(len(P), [len(p.xdata) for p in P], [[float('%.6g' % t) for t in (min(p.xdata), max(p.xdata))] for p in P])
+try:
+    EllipticCurve([-1, 0]).plot(xmin=0, xmax=2, randomize=False, plot_points=4, adaptive_recursion=1)
+except ValueError as e:
+    print("zero-width component", type(e).__name__, e)

@@ -125,6 +125,9 @@ def plot(E, xmin=None, xmax=None, components='both', **args):
     randomize = args.pop('randomize', True)
 
     def points(f, a, b):
+        if a == b:
+            # (a component of zero width: Sage's plot refuses it)
+            raise ValueError("plot start point and end point must be different")
         if a > b:
             # (Sage's generate_plot_points: no points over a reversed range, so
             # the line is empty, as plot(E, xmin=25, xmax=26)'s bounded part)
