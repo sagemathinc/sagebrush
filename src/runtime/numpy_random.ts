@@ -673,10 +673,11 @@ newBuiltinModule("_nprandom", (m) => {
   });
   // one draw per (n, p) pair, in order, exactly (a list of numbers), refused as binomial's
   fn("binomial_each", (g: Gen, ns: any, ps: any, legacy: any) => binomials(g, ns, ps, !!legacy));
-  // A size for np.prod, an object's __index__ read once (np.prod reads it twice), anything else as it is
+  // A size for np.prod, an object's __index__ read once (np.prod reads it twice), anything else as it is; a size
+  // with __array__ left to np.prod, which reads it as NumPy's np.prod does (a length in a sequence still __index__)
   fn("once", (x: any) => {
     const f = (d: any) => (d instanceof NDArray || O.lookupSpecial(d, "__index__") === undefined ? d : O.index(d));
-    return Array.isArray(x) ? x.map(f) : f(x);
+    return Array.isArray(x) ? x.map(f) : O.lookupSpecial(x, "__array__") === undefined ? f(x) : x;
   });
   // The flat indices, into an array of shape s, of the first n elements of the broadcast to shape full in C order (s
   // right-aligned, a length-1 axis repeated), as NumPy's multi-iterator walks them; walk = 0 for a bounds check,

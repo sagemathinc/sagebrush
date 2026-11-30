@@ -181,11 +181,13 @@ def _int0(x):
     return int(_np.asarray(x) if hasattr(x, "__array__") else x)
 
 
-def _int_values(x):
-    # (a bound's shape and its values as Python ints, truncated)
+def _int_values(x, dt=None):
+    # (a bound's shape and Python int values; one not safely cast to dt read through NumPy's .flat)
     if _scalar(x):
         return (), [_int0(x)]
     a = x if isinstance(x, _np.ndarray) else _np.asarray(x, dtype=object)
+    if dt and a.ndim > 32 and not _np.can_cast(_np.asarray(x).dtype, dt):
+        _r.bidx([], [0] * a.ndim, 0)
     return a.shape, [int(v) for v in a.ravel().tolist()]
 
 
@@ -241,20 +243,19 @@ def _rand_int(g, low, high, size, dt, lemire, closed):
         if shape is None:
             return dt.type(r)
         return r if r.dtype == dt else r.astype(dt)
-    # (array bounds, as NumPy's _rand_<type>_broadcast: checked, cast (floats truncated), one draw per element of
-    # the broadcast in C order; range and offset wrap modulo the type's width, as C's unsigned arithmetic)
+    # (array bounds, as NumPy's _rand_<type>_broadcast: checked, cast, a draw per element of the broadcast in C
+    # order; range and offset wrap modulo the type's width)
     if bits == 64:
-        # (the 64-bit types: checked as integers, Python's, without int64 arrays, which hold doubles)
-        (ls, lv), (hs, hv) = _int_values(low), _int_values(high)
+        # (64-bit: checked as Python ints, int64 arrays holding doubles)
+        ls, lv = _int_values(low, dt)
         if any(v < lb for v in lv):
             raise ValueError("low is out of bounds for %s" % dt.name)
+        hs, hv = _int_values(high, dt)
         if any(v > (ub if closed else ub + 1) for v in hv):
             raise ValueError("high is out of bounds for %s" % dt.name)
         bs = (_np.zeros(ls, bool) & _np.zeros(hs, bool)).shape
         k = _math.prod(bs)
-        # (uint64's checked in NumPy's walk of at most 32 dimensions)
-        u = dt.kind == "u"
-        if any(a > b if closed else a >= b for a, b in zip(_bvalues(lv, ls, bs, k, u), _bvalues(hv, hs, bs, k, u))):
+        if any(a > b if closed else a >= b for a, b in zip(_bvalues(lv, ls, bs, k, 0), _bvalues(hv, hs, bs, k, 0))):
             raise ValueError(_bounds_error(closed, any(lv)))
     else:
         la, ha = _np.asarray(low), _np.asarray(high)

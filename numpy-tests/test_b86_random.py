@@ -512,3 +512,25 @@ for dt in [np.int64, np.uint64, np.uint8, np.int32]:
         case("g.integers 33-D bounds %s" % name, g0, lambda g: g.integers(lo, b, dtype=dt))
         case("g.integers 33-D bounds endpoint %s" % name, g0, lambda g: g.integers(lo, b, dtype=dt, endpoint=True))
     case("r.randint 33-D bounds %s" % np.dtype(dt).name, r0, lambda r: r.randint(5, np.full((1,) * 33, 3), dtype=dt))
+
+
+# review 7: a size whose __array__ and __index__ disagree, counted by __array__ and shaped by __index__, as NumPy's
+# np.prod and a.shape = size; a 33-D 64-bit bound not safely cast to the dtype refused at its .flat, as NumPy's
+class Arr3Index2:
+    def __array__(self, dtype=None, copy=None):
+        return np.array(3, dtype=dtype)
+
+    def __index__(self):
+        return 2
+
+
+for replace in [False, True]:
+    case("g.choice size Arr3Index2 %s" % replace, g0, lambda g: g.choice(8, Arr3Index2(), replace=replace))
+    case("g.choice size (Arr3Index2,) %s" % replace, g0, lambda g: g.choice(8, (Arr3Index2(),), replace=replace))
+for dt in [np.int64, np.uint64]:
+    for lo, hi in [(5, "O"), ("O", 5), (5, "f"), (5, "u"), (1, "O"), ("O", "i"), (-1, "O"), (np.array(5, object), "i")]:
+        mk = lambda v: np.full((1,) * 33, 3, dtype={"O": object, "f": float, "u": np.uint64, "i": np.int64}[v]) \
+            if isinstance(v, str) else v
+        name = "%s %r %r" % (np.dtype(dt).name, lo, hi)
+        case("g.integers 33-D bound %s" % name, g0, lambda g: g.integers(mk(lo), mk(hi), dtype=dt))
+        case("r.randint 33-D bound %s" % name, r0, lambda r: r.randint(mk(lo), mk(hi), dtype=dt))
