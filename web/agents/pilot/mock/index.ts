@@ -235,7 +235,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
     );
     const mk = (name: string, h: Host, harness: Harness): Agent => {
       const p = pools.find((x) => x.harness === harness)!;
-      const ag: Agent = { id: id("a"), name, host: h.id, harness, pool: p.sub, state: "idle", budgetPerDay: 0.5, spendToday: 0.03, stallWindowMs: 15 * MIN,
+      const ag: Agent = { id: id("a"), name, host: h.id, harness, pool: p.sub, state: "idle", budgetPerDay: null, spendToday: 0.03, stallWindowMs: 15 * MIN,
         permissions: { mode: "ask", allowed: ["read_file", "edit_file", "write_file"] }, usage: { turns: 4, inputTokens: 48_000, outputTokens: 9_100, costToday: 0.03 }, createdAt: t0 - 86_400_000 };
       agents.push(ag); h.agents.push(ag.id); p.use.push(ag.id); return ag;
     };
@@ -274,7 +274,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
       return { ...h };
     },
     "pair.cancel": ({ code }) => { const p = pairings.find((x) => x.code === code); if (p && p.state !== "approved") { p.state = "cancelled"; emit({ type: "pairing", pairing: { ...p } }); } return null; },
-    "agent.start": async ({ host: h, harness = "claude", name, pool: s, budgetPerDay = 0.5 }) => {
+    "agent.start": async ({ host: h, harness = "claude", name, pool: s, budgetPerDay = null }) => {
       const hh = host(h);
       if (hh.state !== "online") fail("host_offline", `${hh.name} is offline`);
       const p = s ? pool(s) : pools.find((x) => x.harness === harness) ?? fail("not_found", `no ${harness} pool`);
@@ -401,7 +401,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
         // (three agents of one owner on one host, sharing its project directory; they talk over the host's local bus)
         const mk = (nm: string, harness: Harness): Agent => {
           const p = pools.find((x) => x.harness === harness)!;
-          const ag: Agent = { id: id("a"), name: nm, host: vm.id, harness, pool: p.sub, state: "idle", budgetPerDay: 1, spendToday: 0, stallWindowMs: 15 * MIN,
+          const ag: Agent = { id: id("a"), name: nm, host: vm.id, harness, pool: p.sub, state: "idle", budgetPerDay: null, spendToday: 0, stallWindowMs: 15 * MIN,
             permissions: { mode: "allow-listed", allowed: ["read_file", "edit_file", "write_file", "bash"] }, usage: { turns: 0, inputTokens: 0, outputTokens: 0, costToday: 0 }, createdAt: now() };
           agents.push(ag); vm.agents.push(ag.id); p.use.push(ag.id); changed.agent(ag); return ag;
         };

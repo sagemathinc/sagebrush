@@ -59,7 +59,8 @@
   table.agents td { padding: 7px 10px; border-bottom: 1px solid #f0eee8; vertical-align: top; }
   table.agents tbody tr[data-open] { cursor: pointer; }
   table.agents tbody tr:hover, tr.sel { background: #f4f8f6; }
-  .with-pane table.agents th:nth-child(3), .with-pane table.agents td:nth-child(3), .with-pane table.agents th:nth-child(4), .with-pane table.agents td:nth-child(4) { display: none; }
+  .with-pane .fleet table.agents th:nth-child(3), .with-pane .fleet table.agents td:nth-child(3) { display: none; }
+  .pane table.agents th, .pane table.agents td { padding: 5px 6px; font-size: 12px; }
   .act { max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .acts { white-space: nowrap; text-align: right; }
   .st { font-size: 12px; border-radius: 9px; padding: 1px 8px; background: var(--code); white-space: nowrap; }
@@ -189,6 +190,34 @@
   .seg.choice button { border: 0; border-radius: 0; }
   .seg.choice button[disabled] { color: #aaa; cursor: not-allowed; }
   .appr.bad { background: #fbf1ee; border-color: #e2b9b0; }
+  /* usage (Nov 30: monitoring, no budgets) */
+  main.page.wide { max-width: 1180px; }
+  .controls { flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .seg a { padding: 4px 11px; text-decoration: none; color: inherit; font-size: 13px; }
+  .seg a.on { background: var(--acc); color: #fff; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  th.num a { color: inherit; text-decoration: none; }
+  th.on, th.on a { color: var(--acc); font-weight: 600; }
+  table.sum { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+  table.sum td, table.sum th { padding: 4px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  table.sum th { color: var(--muted); font-weight: 500; text-align: left; }
+  table.sum th.num { text-align: right; }
+  table.sum tr.all td { font-weight: 600; border-bottom: 0; }
+  .chart { position: relative; margin: 8px 0 4px; }
+  .chart svg { width: 100%; height: 140px; display: block; }
+  .outlook .chart svg { height: 110px; }
+  .pane .chart svg { height: 90px; }
+  .chart .ymax { position: absolute; left: 0; top: -2px; background: rgba(255,255,255,.8); padding: 0 4px; }
+  .chart .xt { display: flex; justify-content: space-between; margin-top: 2px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; margin-top: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .outlook .usage { padding: 10px 0; flex-wrap: wrap; }
+  .outlook .kpi { min-width: 130px; }
+  .kpi small { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .outlook table.agents { margin: 10px 0 6px; }
+  .outlook td .bar { width: 140px; }
+  .bar.full span { background: var(--bad); }
+  .outl { font-size: 13px; margin: 4px 0; }
 </style>
 </head>
 <body>

@@ -4,13 +4,15 @@
 //   /hosts/<agent>[/<tab>]       the same, with that agent's pane open (tabs: chat, log, usage, sensors, memory, settings)
 //   /chat/<agent>[/<tab>]        agents in a sidebar, the agent filling the page
 //   /search?q=...                search across every agent's chat, messages and logs (client side: A10)
+//   /usage?range=&by=&m=          usage over time and by agent, model, host or subscription; the subscriptions' outlook
 //   /audit  /memory  /networks  /policy
 // The layout is drawn once per route; the clock's ticks only refresh the regions whose content changed, so scroll
 // positions, open menus, focus and the chat pane are never disturbed (A3, A6, A8).
 import type { Mock, Agent, Host, Permissions } from "./stub";
-import { FleetBackend, type ExtraAgent, type ExtraHost, type ExtraPool, type Sensor } from "./fleet-adapter";
+import { FleetBackend, type ExtraHost, type ExtraPool, type Sensor } from "./fleet-adapter";
 import { mountChat } from "./chat/index";
 import { initTimeago, timeagoHtml, refreshTimes } from "./timeago";
+import { Usage, METRIC, fmt, type Metric, type Provider, type UsageRow } from "./usage";
 
 const B = new FleetBackend();
 B.seed();
@@ -20,26 +22,30 @@ const $ = (sel: string, el: ParentNode = document) => el.querySelector(sel) as H
 const esc = (s: string) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const md = (s: string) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
-const usd = (x: number) => `$${x.toFixed(2)}`;
 const kb = (n: number) => (n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 const ta = timeagoHtml;
 
 // ---- routes
 type Tab = "chat" | "log" | "usage" | "sensors" | "memory" | "settings";
 const TABS: Tab[] = ["chat", "log", "usage", "sensors", "memory", "settings"];
-type Route = { view: "hosts" | "chat" | "search" | "audit" | "memory" | "networks" | "policy"; agent?: string; tab: Tab; q?: string; t?: number };
+type Range = "24h" | "7d" | "30d";
+type By = "agent" | "model" | "host" | "subscription";
+type Route = { view: "hosts" | "chat" | "search" | "usage" | "audit" | "memory" | "networks" | "policy"; agent?: string; tab: Tab; q?: string; t?: number; range?: Range; by?: By; m?: Metric };
 let route: Route = parse();
 function parse(): Route {
   const parts = location.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const q = new URLSearchParams(location.search), hash = new URLSearchParams(location.hash.slice(1));
-  const view = (["hosts", "chat", "search", "audit", "memory", "networks", "policy"].includes(parts[0]) ? parts[0] : "hosts") as Route["view"];
+  const view = (["hosts", "chat", "search", "usage", "audit", "memory", "networks", "policy"].includes(parts[0]) ? parts[0] : "hosts") as Route["view"];
   const tab = (TABS.includes(parts[2] as Tab) ? parts[2] : "chat") as Tab;
-  return { view, agent: parts[1], tab, q: q.get("q") ?? undefined, t: hash.get("t") ? Number(hash.get("t")) : undefined };
+  const pick = <T extends string>(v: string | null, ok: readonly T[], d: T) => (ok.includes(v as T) ? (v as T) : d);
+  return { view, agent: parts[1], tab, q: q.get("q") ?? undefined, t: hash.get("t") ? Number(hash.get("t")) : undefined,
+    range: pick(q.get("range"), ["24h", "7d", "30d"] as const, "24h"), by: pick(q.get("by"), ["agent", "model", "host", "subscription"] as const, "agent"), m: pick(q.get("m"), Object.keys(METRIC) as Metric[], "output") };
 }
 const agentByName = (n?: string) => { if (!n) return undefined; const r = B.resolveName(n); return r ? B.agent(r.id) : undefined; };
 function href(r: Partial<Route>) {
   const v = r.view ?? "hosts";
   if (v === "search") return `/search?q=${encodeURIComponent(r.q ?? "")}`;
+  if (v === "usage") return `/usage?range=${r.range ?? "24h"}&by=${r.by ?? "agent"}&m=${r.m ?? "output"}`;
   if ((v === "hosts" || v === "chat") && r.agent) return `/${v}/${encodeURIComponent(r.agent)}${r.tab && r.tab !== "chat" ? `/${r.tab}` : ""}${r.t ? `#t=${r.t}` : ""}`;
   return `/${v}`;
 }
@@ -71,8 +77,9 @@ const REGIONS: Record<string, () => string> = {
   clock: () => clock(B.now),
   hosts: () => B.hosts.map(hostCard).join(""),
   pools: () => B.pools.map(poolCard).join(""),
-  today: () => `${B.agents.length} agents · ${B.agents.reduce((s, a) => s + a.turns, 0)} turns · ${usd(B.agents.reduce((s, a) => s + a.costUsd, 0))}`,
-  agents: () => { const shown = B.agents.filter((a) => showArchived || a.status !== "archived"); return shown.map(agentRow).join("") || `<tr><td colspan=5 class="muted">No agents yet. Start one.</td></tr>`; },
+  today: () => { const u = Usage.total(B.usageNow().rowsIn(B.now, DAY)); return `<div><b>${u.turns}</b> turns · <b>${fmt(u.output)}</b> output · <b>${fmt(u.input + u.cacheRead + u.cacheWrite)}</b> input</div><div class="muted">by ${B.agents.filter((a) => a.status !== "archived").length} agents, the last 24 hours · <a href="${href({ view: "usage" })}" data-nav>Usage</a></div>`; },
+  usagebody: () => usageBody(),
+  agents: () => { const shown = B.agents.filter((a) => showArchived || a.status !== "archived"); return shown.map(agentRow).join("") || `<tr><td colspan=4 class="muted">No agents yet. Start one.</td></tr>`; },
   needsCount: () => { const n = needsCount(); return n ? `<span class="badge">${n}</span>` : ""; },
   needs: () => needs(),
   teams: () => B.teams.map(teamCard).join(""),
@@ -82,7 +89,7 @@ const REGIONS: Record<string, () => string> = {
   banner: () => banner(),
   tabbody: () => tabBody(),
 };
-function refresh() { for (const [k, f] of Object.entries(REGIONS)) setRegion(k, f()); }
+function refresh() { for (const [k, f] of Object.entries(REGIONS)) if (document.querySelector(`[data-region="${k}"]`)) setRegion(k, f()); }
 let showArchived = false;
 
 // ---- hosts view parts
@@ -100,18 +107,22 @@ function poolCard(p: import("./stub").Pool) {
   const x = p as ExtraPool, used = B.seatsUsed(p.id), cls = p.state === "ok" ? (used >= p.seats ? "full" : "ok") : "bad";
   return `<div class="card pool ${cls}">
     <div class="row"><b>${p.provider}</b><span class="muted">${esc(p.plan)}</span><span class="spacer"></span>${p.state === "login-expired" ? `<button class="small primary" data-login="${p.id}">Sign in again</button>` : ""}</div>
+    ${outlookLine(p.provider)}
     <div class="muted">${used} of ${p.seats} logins in use${p.state === "exhausted" ? ` · <b class="warn">usage limit reached</b>` : p.state === "login-expired" ? ` · <b class="warn">sign-in expired</b>` : ""}</div>
     ${(x.profiles ?? []).map((pr) => `<div class="prof"><span>${esc(pr.label)}${pr.state !== "bound" ? ` · <b class="warn">${esc(pr.state)}</b>` : ""}</span><span class="muted">${pr.limits.length ? "" : "no usage limit reported"}</span></div>
       ${pr.limits.map((l) => `<div class="lim"><span class="muted">${WINDOW[l.window]}: ${Math.round(l.used * 100)}%</span><span class="muted">resets ${ta(l.resetsAt)}</span></div><div class="bar"><span style="width:${Math.round(l.used * 100)}%"></span></div>`).join("")}`).join("")}
   </div>`;
 }
+function outlookLine(provider: Provider) {
+  const o = B.usageNow().outlook(provider, B.now); if (!o) return "";
+  return `<div class="outl"><b>${o.left.toFixed(1)}</b> of ${o.n} weekly limits left · ${o.out ? `<span class="warn">all reached ${when(o.out)}</span> at the last day's rate` : "lasts the week at the last day's rate"} · <a href="${href({ view: "usage" })}#subs" data-nav>outlook</a></div>`;
+}
 function agentRow(a: Agent) {
-  const x = a as ExtraAgent, h = B.host(a.hostId), sel = route.agent === a.name;
+  const h = B.host(a.hostId), sel = route.agent === a.name, u = Usage.total(B.usageNow().rowsIn(B.now, DAY, a.id));
   return `<tr class="${sel ? "sel" : ""}" data-go="${href({ view: "hosts", agent: a.name })}">
     <td><span class="dot ${a.status}"></span> <b>${esc(a.name)}</b><div class="muted">${a.provider} on ${esc(h?.name ?? "?")}</div></td>
     <td><span class="st ${a.status}">${STATUS_WORD[a.status]}</span><div class="muted act">${esc(a.activity)}</div></td>
-    <td>${usd(a.costUsd)}${x.budgetPerDay ? `<div class="muted">of ${usd(x.budgetPerDay)}/day</div>` : ""}</td>
-    <td>${a.turns}</td>
+    <td class="num">${fmt(u.output)} output<div class="muted">${u.turns} turn${u.turns === 1 ? "" : "s"}</div></td>
     <td class="acts">${a.status === "stopped" ? `<button class="small" data-act="restart:${a.id}">Restart</button><button class="small" data-act="archive:${a.id}">Archive</button>` : a.status === "archived" ? "" : `<button class="small" data-act="stop:${a.id}">Stop</button>`}</td>
   </tr>`;
 }
@@ -165,7 +176,7 @@ function paneHead() {
 }
 function banner() {
   const a = cur(); if (!a) return "";
-  if (a.status === "blocked") return `<div class="banner bad">Blocked: ${esc(a.blocked ?? "")}. ${a.blocked === "daily budget" ? `<button class="small primary" data-raise="${a.id}">Remove today's budget</button>` : a.blocked === "sign-in expired" ? `<button class="small primary" data-login="${a.poolId}">Sign in again</button>` : a.blocked === "host offline" ? "It goes on when the host is back." : "It goes on when the pool resets."}</div>`;
+  if (a.status === "blocked") return `<div class="banner bad">Blocked: ${esc(a.blocked ?? "")}. ${a.blocked === "sign-in expired" ? `<button class="small primary" data-login="${a.poolId}">Sign in again</button>` : a.blocked === "host offline" ? "It goes on when the host is back." : "It goes on when the pool resets."}</div>`;
   if (a.status === "archived") return `<div class="banner">Archived: read-only.</div>`;
   if (a.status === "stopped") return `<div class="banner">Stopped.</div>`;
   return "";
@@ -180,14 +191,16 @@ function tabBody() {
     return a.log.map((l) => `<div class="logl ${t0 && l.t >= t0 && l.t <= end ? "hit" : ""}" data-lt="${l.t}">${ta(l.t)}  ${esc(l.line)}</div>`).join("") || `<div class="muted">Nothing logged yet.</div>`;
   }
   if (route.tab === "usage") {
-    const turns = turnsOf(a), x = a as ExtraAgent;
-    const rows = turns.map((t, i) => {
-      const u = t.usage, cost = u ? B.turnCost(a.provider, u.input_tokens, u.output_tokens) : 0, dur = t.finished ? `${((t.finished - t.started) / 1000).toFixed(1)} s` : "running";
-      return `<tr data-go="${href({ view: route.view, agent: a.name, tab: "log", t: t.started })}" title="Show this turn in the log"><td>${i + 1}</td><td>${ta(t.started)}</td><td>${dur}</td><td>${u ? u.input_tokens.toLocaleString() : "…"}</td><td>${u ? u.output_tokens.toLocaleString() : "…"}</td><td>${u ? usd(cost) : "…"}</td><td>${Object.keys(t.tools).length}</td><td>${t.outcome ?? "running"}</td></tr>`;
+    const U = B.usageNow(), mine = U.rowsIn(B.now, 30 * DAY, a.id), day = Usage.total(U.rowsIn(B.now, DAY, a.id));
+    const byTurn = new Map(mine.filter((r) => r.turn).map((r) => [r.turn!, r]));
+    const rows = turnsOf(a).map((t, i) => {
+      const u = byTurn.get(t.started), dur = t.finished ? `${((t.finished - t.started) / 1000).toFixed(1)} s` : "running", n = (k: "output" | "input" | "cacheRead" | "cacheWrite") => (u ? fmt(u[k]) : "…");
+      return `<tr data-go="${href({ view: route.view, agent: a.name, tab: "log", t: t.started })}" title="Show this turn in the log"><td>${i + 1}</td><td>${ta(t.started)}</td><td>${dur}</td><td class="num">${n("output")}</td><td class="num">${n("input")}</td><td class="num">${n("cacheRead")}</td><td class="num">${n("cacheWrite")}</td><td>${Object.keys(t.tools).length}</td><td>${t.outcome ?? "running"}</td></tr>`;
     }).reverse().join("");
-    return `<div class="usage"><div class="kpi"><b>${usd(a.costUsd)}</b><span>cost today${x.budgetPerDay ? ` of ${usd(x.budgetPerDay)}` : ""}</span></div><div class="kpi"><b>${a.turns}</b><span>turns</span></div><div class="kpi"><b>${(a.tokensIn / 1000).toFixed(1)}k</b><span>tokens in</span></div><div class="kpi"><b>${(a.tokensOut / 1000).toFixed(1)}k</b><span>tokens out</span></div></div>
-      <p class="muted small pad">Cost is the API-equivalent price of the turn's tokens; a subscription pays it from its plan.</p>
-      <table class="agents clickable"><thead><tr><th>#</th><th>Started</th><th>Took</th><th>Tokens in</th><th>Tokens out</th><th>Cost</th><th>Tools</th><th>Outcome</th></tr></thead><tbody>${rows || `<tr><td colspan=8 class="muted">No turns yet.</td></tr>`}</tbody></table>`;
+    return `<div class="usage">${kpi(day.turns, "turns")}${kpi(fmt(day.output), "output")}${kpi(fmt(day.input), "new input")}${kpi(fmt(day.cacheRead), "cache read")}${kpi(fmt(day.cacheWrite), "cache write")}</div>
+      <p class="muted small pad">The last 24 hours, ${esc(a.model)}. <a href="${href({ view: "usage" })}" data-nav>Every agent's usage</a></p>
+      <div class="pad"><b class="small">Output per day, the last 30 days</b>${stackChart(mine, 30 * DAY, DAY, () => a.name, "output", 90)}</div>
+      <table class="agents clickable"><thead><tr><th>#</th><th>Started</th><th>Took</th><th class="num">Output</th><th class="num">New input</th><th class="num">Cache read</th><th class="num">Cache write</th><th>Tools</th><th>Outcome</th></tr></thead><tbody>${rows || `<tr><td colspan=9 class="muted">No turns in this session yet.</td></tr>`}</tbody></table>`;
   }
   if (route.tab === "sensors") {
     const mine = B.sensors.filter((s) => s.agent === a.id);
@@ -203,14 +216,13 @@ function tabBody() {
   return "";
 }
 function settingsForm(a: Agent) {
-  const x = a as ExtraAgent, h = B.host(a.hostId);
+  const h = B.host(a.hostId);
   const nets = B.networks;
   const earlier = B.earlierNames(a.id);
   return `<div class="settings">
     <form class="rename" data-rename="${a.id}"><label>Name <span class="row"><input name="n" value="${esc(a.name)}" spellcheck="false" autocomplete="off"><button class="small">Rename</button></span></label>
       <div class="muted small">Unique in your account; 3 to 40 lowercase letters, digits and hyphens. It's the agent's URL: /chat/${esc(a.name)}.${earlier.length ? ` Earlier names still lead here until another agent takes them: ${earlier.map(esc).join(", ")}.` : ""}</div><div class="err" data-rename-err></div></form>
     <label>Permissions <select data-perm="${a.id}">${(["ask", "edits", "trusted"] as Permissions[]).map((p) => `<option value="${p}" ${a.permissions === p ? "selected" : ""}>${p === "ask" ? "Ask before every change" : p === "edits" ? "May edit files, asks before commands" : "Trusted: may edit and run"}</option>`).join("")}</select></label>
-    <label>Daily budget, API-equivalent dollars (0: none) <input type="number" min="0" step="1" value="${x.budgetPerDay ?? 0}" data-limit="${a.id}"></label>
     <fieldset><legend>Agent networks</legend>${nets.map((n) => `<label class="inline"><input type="checkbox" data-net="${n.id}:${a.id}" ${n.members.includes(a.id) ? "checked" : ""}> ${esc(n.name)} <span class="muted">(${n.members.length} agents${n.rule === "via-coordinator" ? ", through its coordinator" : ""})</span></label>`).join("")}<a href="/networks" data-nav class="small">Manage networks</a></fieldset>
     <div class="muted">Host: ${esc(h?.name ?? "")} · Pool: ${B.pool(a.poolId)?.provider} · Started ${ta(a.created)}</div></div>`;
 }
@@ -227,6 +239,7 @@ function top() {
     <form class="search" id="searchform"><input id="q" type="search" placeholder="Search chats, messages and logs  ( / )" value="${esc(route.view === "search" ? route.q ?? "" : "")}"></form>
     <div class="spacer"></div>
     <span data-region="signing"></span>
+    <a href="${href({ view: "usage" })}" data-nav class="btn ${route.view === "usage" ? "on" : ""}">Usage</a>
     <a href="/memory" data-nav class="btn ${route.view === "memory" ? "on" : ""}">Memory</a>
     <a href="/networks" data-nav class="btn ${route.view === "networks" ? "on" : ""}">Networks</a>
     <a href="/audit" data-nav class="btn ${route.view === "audit" ? "on" : ""}">Audit</a>
@@ -253,7 +266,7 @@ function hostsView() {
     <section class="col main">
       <div class="sechead"><h2>Needs you <span data-region="needsCount"></span></h2></div><div data-region="needs"></div>
       <div class="sechead"><h2>Agents</h2><label class="muted"><input type="checkbox" id="arch" ${showArchived ? "checked" : ""}> show archived</label><button class="small primary" id="new">+ Start an agent</button></div>
-      <table class="agents clickable"><thead><tr><th>Agent</th><th>Status</th><th>Cost today</th><th>Turns</th><th></th></tr></thead><tbody data-region="agents"></tbody></table>
+      <table class="agents clickable"><thead><tr><th>Agent</th><th>Status</th><th class="num">Last 24 hours</th><th></th></tr></thead><tbody data-region="agents"></tbody></table>
       <div data-region="teams"></div>
       <div class="sechead"><h2>Messages between agents</h2></div><div data-region="msgs"></div>
     </section></main>${cur() ? paneShell() : ""}</div>`;
@@ -280,6 +293,81 @@ function searchView() {
   return `<main class="page"><h1>Search</h1><p class="muted">Searched on this computer only: chats are encrypted on the servers, so the page keeps its own index (planned: SQLite full-text, in the browser). ${q.length < 2 ? "Type at least 2 characters." : `${hits.length} result${hits.length === 1 ? "" : "s"} for “${esc(q)}”.`}</p>
     ${hits.slice(0, 200).map((h) => `<a class="hit" href="${h.go}" data-nav><div class="row"><b>${esc(h.agent.name)}</b><span class="muted">${esc(h.where)}</span><span class="spacer"></span>${ta(h.t)}</div><div class="snip">${hl(h.text)}</div></a>`).join("")}</main>`;
 }
+// ---- usage (usage.ts): tokens by agent, model, host or subscription over time; the subscriptions' weekly limits
+const DAY = 86_400_000, HOUR = 3_600_000;
+const RANGE: Record<Range, { ms: number; bucket: number; label: string; per: string }> = {
+  "24h": { ms: DAY, bucket: HOUR, label: "24 hours", per: "per hour" }, "7d": { ms: 7 * DAY, bucket: 6 * HOUR, label: "7 days", per: "per 6 hours" }, "30d": { ms: 30 * DAY, bucket: DAY, label: "30 days", per: "per day" } };
+const BY: Record<By, string> = { agent: "Agent", model: "Model", host: "Host", subscription: "Subscription" };
+const COLORS = ["#2f5d50", "#c9772e", "#5b7fb8", "#a4508b", "#7a9a3a", "#b9b2a4"];
+const when = (t: number) => `${new Date(t).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })} (${ta(t)})`;
+const kpi = (v: string | number, label: string) => `<div class="kpi"><b>${v}</b><span>${label}</span></div>`;
+const rowName = (r: UsageRow) => (B.isGone(r.agent) ? r.name : B.nameOf(r.agent));
+const groupOf = (by: By) => (r: UsageRow) => by === "agent" ? rowName(r) : by === "model" ? r.model : by === "host" ? r.host : `${r.provider}: ${B.pool(r.sub)?.plan ?? r.sub}`;
+/** stacked bars: the busiest 5 groups and the rest, one bar per bucket (each part's title has its number) */
+function stackChart(rows: UsageRow[], ms: number, bucket: number, group: (r: UsageRow) => string, m: Metric, h = 140) {
+  const n = Math.round(ms / bucket), t0 = B.now - ms, tot = new Map<string, number>();
+  for (const r of rows) tot.set(group(r), (tot.get(group(r)) ?? 0) + (m === "turns" ? 1 : r[m]));
+  const ranked = [...tot.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k), top = ranked.slice(0, 5), key = (g: string) => (top.includes(g) ? g : "others");
+  const keys = ranked.length > 5 ? [...top, "others"] : top, cells = Array.from({ length: n }, () => new Map<string, number>());
+  for (const r of rows) { const i = Math.floor((r.t - t0) / bucket); if (i >= 0 && i < n) { const c = cells[i]; c.set(key(group(r)), (c.get(key(group(r))) ?? 0) + (m === "turns" ? 1 : r[m])); } }
+  const max = Math.max(1, ...cells.map((c) => [...c.values()].reduce((s, x) => s + x, 0))), W = 1000, bw = W / n;
+  const span = (i: number) => { const a = new Date(t0 + i * bucket), b = new Date(t0 + (i + 1) * bucket); const f = (d: Date) => bucket >= DAY ? d.toLocaleDateString([], { month: "short", day: "numeric" }) : d.toLocaleString([], { weekday: "short", hour: "numeric" }); return bucket >= DAY ? f(a) : `${f(a)} to ${f(b)}`; };
+  const bars = cells.map((c, i) => { let y = h; return keys.map((k, j) => { const v = c.get(k) ?? 0; if (!v) return ""; const bh = (v / max) * (h - 4); y -= bh; return `<rect x="${(i * bw + bw * 0.12).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * 0.76).toFixed(1)}" height="${bh.toFixed(1)}" fill="${COLORS[j]}"><title>${esc(k)}, ${span(i)}: ${fmt(v)} ${METRIC[m].toLowerCase()}</title></rect>`; }).join(""); }).join("");
+  const ticks = [0, Math.floor(n / 2), n - 1].map((i) => `<span>${span(i).split(" to ")[0]}</span>`).join("");
+  return `<div class="chart"><div class="ymax muted small">${fmt(max)}</div><svg viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" role="img" aria-label="${METRIC[m]} over time">${bars}<line x1="0" x2="${W}" y1="${h - 0.5}" y2="${h - 0.5}" stroke="#e2dfd6"/></svg>
+    <div class="xt muted small">${ticks}</div>${keys.length > 1 ? `<div class="legend">${keys.map((k, j) => `<span><i style="background:${COLORS[j]}"></i>${esc(k)}</span>`).join("")}</div>` : ""}</div>`;
+}
+function usageView() {
+  const seg = <T extends string>(cur: T, opts: Record<T, string>, at: (v: T) => Partial<Route>) => `<div class="seg">${(Object.keys(opts) as T[]).map((v) => `<a href="${href({ view: "usage", range: route.range, by: route.by, m: route.m, ...at(v) })}" data-nav class="${cur === v ? "on" : ""}">${opts[v]}</a>`).join("")}</div>`;
+  return `<main class="page wide"><h1>Usage</h1>
+    <div class="row controls">${seg(route.range!, { "24h": "24 hours", "7d": "7 days", "30d": "30 days" }, (v) => ({ range: v }))}<span class="muted">by</span>${seg(route.by!, BY, (v) => ({ by: v }))}<span class="muted">showing</span>${seg(route.m!, METRIC, (v) => ({ m: v }))}</div>
+    <div data-region="usagebody"></div></main>`;
+}
+function usageBody() {
+  const U = B.usageNow(), R = RANGE[route.range!], rows = U.rowsIn(B.now, R.ms), by = route.by!, m = route.m!, g = groupOf(by);
+  const line = (label: string, t: ReturnType<typeof Usage.total>, cls = "") => `<tr class="${cls}"><td>${label}</td><td class="num">${t.turns.toLocaleString()}</td><td class="num">${fmt(t.output)}</td><td class="num">${fmt(t.input)}</td><td class="num">${fmt(t.cacheRead)}</td><td class="num">${fmt(t.cacheWrite)}</td></tr>`;
+  const head = (first: string, extra = "") => `<tr><th>${first}</th>${extra}${(["turns", "output", "input", "cacheRead", "cacheWrite"] as Metric[]).map((k) => `<th class="num ${k === m ? "on" : ""}"><a href="${href({ view: "usage", range: route.range, by, m: k })}" data-nav title="Sort and chart by ${METRIC[k].toLowerCase()}">${METRIC[k]}</a></th>`).join("")}</tr>`;
+  const providers = (["Claude", "Codex"] as Provider[]).filter((p) => rows.some((r) => r.provider === p));
+  const groups = new Map<string, UsageRow[]>(); for (const r of rows) { const k = g(r); groups.set(k, [...(groups.get(k) ?? []), r]); }
+  const ranked = [...groups.entries()].sort((a, b) => Usage.value(b[1], m) - Usage.value(a[1], m));
+  const models = (rs: UsageRow[]) => [...new Set(rs.map((r) => r.model))].join(", ");
+  const grow = ([k, rs]: [string, UsageRow[]]) => {
+    const t = Usage.total(rs), ag = by === "agent" ? agentByName(k) : undefined, gone = by === "agent" && !ag;
+    return `<tr ${ag ? `data-go="${href({ view: "hosts", agent: ag.name, tab: "usage" })}" title="Open ${esc(k)}'s usage"` : ""}><td>${by === "agent" ? `<span class="dot ${ag?.status ?? "archived"}"></span>` : ""}${esc(k)}${gone ? ` <span class="muted">(archived)</span>` : ""}</td>${by === "agent" ? `<td class="muted">${esc(models(rs))}</td>` : ""}<td class="num">${t.turns.toLocaleString()}</td><td class="num">${fmt(t.output)}</td><td class="num">${fmt(t.input)}</td><td class="num">${fmt(t.cacheRead)}</td><td class="num">${fmt(t.cacheWrite)}</td></tr>`;
+  };
+  return `<section class="card"><table class="sum"><thead>${head("")}</thead><tbody>${providers.map((p) => line(p, Usage.total(rows.filter((r) => r.provider === p)))).join("")}${providers.length > 1 ? line("All", Usage.total(rows), "all") : ""}</tbody></table>
+      <div class="muted small">The last ${R.label}: tokens from each turn's own report, for the agents of this account. Tokens aren't shares of a subscription's limit: cache reads cost far less than new input or output, and the limits also count use elsewhere (claude.ai, other apps).</div></section>
+    <section class="card"><div class="row"><b>${METRIC[m]} by ${BY[by].toLowerCase()}, ${R.per}</b></div>${stackChart(rows, R.ms, R.bucket, g, m)}</section>
+    <table class="agents ${by === "agent" ? "clickable" : ""}"><thead>${head(BY[by], by === "agent" ? "<th>Model</th>" : "")}</thead><tbody>${ranked.map(grow).join("") || `<tr><td colspan=7 class="muted">No turns in the last ${R.label}.</td></tr>`}</tbody></table>
+    <div class="sechead" id="subs"><h2>Subscriptions: weekly limits</h2></div>
+    ${(["Claude", "Codex"] as Provider[]).map(outlookCard).join("")}`;
+}
+function outlookCard(p: Provider) {
+  const U = B.usageNow(), o = U.outlook(p, B.now); if (!o) return "";
+  const n1 = (x: number) => x.toFixed(x < 1 ? 2 : 1), fits = o.rate <= o.sustainable;
+  const W = 1000, Hh = 110, t0 = B.now, span = 7 * DAY, X = (t: number) => (((t - t0) / span) * W).toFixed(1), Y = (v: number) => (Hh - 4 - (v / o.n) * (Hh - 10)).toFixed(1);
+  const path = (s: [number, number][]) => s.map(([t, v], i) => `${i ? "L" : "M"}${X(t)},${Y(v)}`).join("");
+  const resets = U.logins.filter((l) => l.provider === p).flatMap((l) => [0, 1].map((k) => l.week.resetsAt + k * span)).filter((t) => t < t0 + span);
+  const days = Array.from({ length: 8 }, (_, i) => `<span>${new Date(t0 + i * DAY).toLocaleDateString([], { weekday: "short" })}</span>`).join("");
+  const logins = U.logins.filter((l) => l.provider === p);
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  const meter = (x: number) => `<div class="bar ${x >= 0.95 ? "full" : ""}"><span style="width:${pct(x)}"></span></div>`;
+  const day = (l: (typeof logins)[number]) => { let s = 0; const pts = l.samples.filter(([t]) => t >= t0 - DAY); for (let i = 1; i < pts.length; i++) s += Math.max(0, pts[i][1] - pts[i - 1][1]); return s; };
+  return `<section class="card outlook"><div class="row"><b>${p}</b><span class="muted">${o.n} login${o.n === 1 ? "" : "s"} · ${o.withRoom} with room now</span></div>
+    <div class="usage">${kpi(`${n1(o.left)} <small>of ${o.n}</small>`, "weekly limits left")}${kpi(n1(o.rate), "used a day (last 24 h)")}${kpi(n1(o.renew), "renewed a day")}${kpi(n1(o.sustainable), "a day lasts the week")}
+      ${kpi(o.out ? `<span class="warn">${new Date(o.out).toLocaleString([], { weekday: "short", hour: "numeric" })}</span>` : "the week", o.out ? "every limit reached, at this rate" : "lasts, at this rate")}${kpi(o.needed, `logins this rate needs; you have ${o.n}`)}</div>
+    <div class="chart"><svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="Weekly limits left over the coming week">
+      ${resets.map((t) => `<line x1="${X(t)}" x2="${X(t)}" y1="0" y2="${Hh}" stroke="#e2dfd6" stroke-dasharray="3 3"><title>a login resets ${new Date(t).toLocaleString()}</title></line>`).join("")}
+      <path d="${path(o.seriesSustainable)}" fill="none" stroke="#b9b2a4" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>
+      <path d="${path(o.series)}" fill="none" stroke="${fits ? "#2f5d50" : "#b3261e"}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+      <div class="xt muted small">${days}</div>
+      <div class="legend"><span><i style="background:${fits ? "#2f5d50" : "#b3261e"}"></i>weekly limits left at the last day's rate (${n1(o.rate)} a day)</span><span><i style="background:#b9b2a4"></i>at ${n1(o.sustainable)} a day, the most that lasts the week</span><span class="muted">dashed lines: a login resets</span></div></div>
+    <div class="muted small">Next reset: ${esc(o.next.label)} ${ta(o.next.at)}, with ${pct(o.next.left)} left${o.next.left > 0.005 ? ", which is lost unused" : ""}. Work goes to the login that resets soonest first.</div>
+    <table class="agents"><thead><tr><th>Login</th><th>Weekly limit</th><th>Resets</th><th>5-hour limit</th><th>Resets</th><th class="num">Used, last 24 h</th></tr></thead><tbody>
+      ${logins.map((l) => `<tr><td><b>${esc(l.label)}</b><div class="muted">${esc(l.plan)}</div></td><td>${pct(l.week.used)}${meter(l.week.used)}</td><td>${ta(l.week.resetsAt)}</td><td>${pct(l.five.used)}${meter(l.five.used)}</td><td>${ta(l.five.resetsAt)}</td><td class="num">${pct(day(l))}</td></tr>`).join("")}</tbody></table>
+    <div class="muted small">Limits are what ${p === "Claude" ? "Anthropic" : "OpenAI"} reports for each login after every turn. They count use outside these agents too, so they can't be split into turns or agents; the outlook uses only them.</div></section>`;
+}
+
 function auditView() {
   return `<main class="page"><h1>Audit trail</h1><input id="af" placeholder="Filter (agent, host, action…)"><div id="al"></div></main>`;
 }
@@ -335,8 +423,8 @@ function draw() {
   const key = `${route.view}|${route.agent ?? ""}|${route.tab}|${route.q ?? ""}|${route.t ?? ""}`;
   const keepChat = mounted && route.tab === "chat" && a?.id === mounted.id ? mounted.host : null;
   if (keepChat) keepChat.remove(); // (detached, not disposed: re-placed below with its scroll position)
-  document.title = `${a ? a.name + " · " : ""}${{ hosts: "Hosts", chat: "Chat", search: "Search", audit: "Audit", memory: "Memory", networks: "Networks", policy: "Policy" }[route.view]} · Sagebrush Agents`;
-  const body = route.view === "hosts" ? hostsView() : route.view === "chat" ? chatView() : route.view === "search" ? searchView() : route.view === "audit" ? auditView() : route.view === "memory" ? memoryView() : route.view === "networks" ? networksView() : policyView();
+  document.title = `${a ? a.name + " · " : ""}${{ hosts: "Hosts", chat: "Chat", search: "Search", usage: "Usage", audit: "Audit", memory: "Memory", networks: "Networks", policy: "Policy" }[route.view]} · Sagebrush Agents`;
+  const body = route.view === "hosts" ? hostsView() : route.view === "chat" ? chatView() : route.view === "search" ? searchView() : route.view === "usage" ? usageView() : route.view === "audit" ? auditView() : route.view === "memory" ? memoryView() : route.view === "networks" ? networksView() : policyView();
   $("#app").innerHTML = top() + body + `<div id="toast" class="toast" hidden></div>`;
   cache.clear();
   drawnKey = key;
@@ -344,6 +432,7 @@ function draw() {
   if (route.view === "audit") fillAudit();
   refresh();
   refreshTimes();
+  if (route.view === "usage" && location.hash === "#subs") requestAnimationFrame(() => document.getElementById("subs")?.scrollIntoView());
   if (route.tab === "log" && route.t) requestAnimationFrame(() => document.querySelector(".logl.hit")?.scrollIntoView({ block: "center" }));
 }
 // (a tick: regions only; the memory, networks and search pages and the audit redraw when not being typed into)
@@ -413,7 +502,6 @@ function newAgentDialog() {
     <label>Subscription <select name="pool">${B.pools.map((p) => `<option value="${p.id}" data-provider="${p.provider}">${p.provider}: ${esc(p.plan)} (${B.seatsUsed(p.id)}/${p.seats} logins in use${p.state !== "ok" ? ", " + (p.state === "exhausted" ? "limit reached" : "sign-in expired") : ""})</option>`).join("")}</select></label>
     <label>Task <textarea name="task" rows="3" placeholder="What should it do? e.g. Fix the failing parser tests"></textarea></label>
     <label>Permissions <select name="perm"><option value="ask">Ask before every change</option><option value="edits" selected>May edit files, asks before commands</option><option value="trusted">Trusted: may edit and run</option></select></label>
-    <label>Daily budget, API-equivalent dollars (0: none) <input name="limit" type="number" value="0" min="0"></label>
     <div class="err" id="naerr"></div><div class="row"><button class="primary">Start</button><button type="button" id="nacancel">Cancel</button></div></form>`, (box, close) => {
     const f = $("#na", box) as HTMLFormElement;
     const sel = (n: string) => f.elements.namedItem(n) as HTMLSelectElement;
@@ -423,7 +511,7 @@ function newAgentDialog() {
     f.onsubmit = async (e) => {
       e.preventDefault();
       const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value;
-      const r = await B.startAgent({ name: v("name").trim(), provider: v("provider") as "Claude" | "Codex", hostId: v("host"), poolId: v("pool"), task: v("task").trim(), permissions: v("perm") as Permissions, turnLimit: Math.max(0, Number(v("limit")) || 0) });
+      const r = await B.startAgent({ name: v("name").trim(), provider: v("provider") as "Claude" | "Codex", hostId: v("host"), poolId: v("pool"), task: v("task").trim(), permissions: v("perm") as Permissions });
       if (typeof r === "string") { $("#naerr", box).textContent = r; return; }
       close(); go({ view: route.view === "chat" ? "chat" : "hosts", agent: r.name });
     };
@@ -468,7 +556,7 @@ document.addEventListener("click", (ev) => {
   if (nav && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); history.pushState(null, "", nav.getAttribute("href")!); route = parse(); return draw(); }
   const rowGo = t.closest("[data-go]") as HTMLElement | null;
   if (rowGo && !t.closest("button")) { ev.preventDefault(); history.pushState(null, "", rowGo.dataset.go!); route = parse(); return draw(); }
-  const el = t.closest("[data-act],[data-answer],[data-login],[data-raise],[data-scen],[data-rec],[data-copy],[data-sensor-add],[data-sensor-del],[data-mem],[data-note-del],[data-net-del],#pair,#new,#scen,#net-new") as HTMLElement | null;
+  const el = t.closest("[data-act],[data-answer],[data-login],[data-scen],[data-rec],[data-copy],[data-sensor-add],[data-sensor-del],[data-mem],[data-note-del],[data-net-del],#pair,#new,#scen,#net-new") as HTMLElement | null;
   if (!el) { if (!t.closest(".menu")) { const m = document.getElementById("scenmenu"); if (m) m.hidden = true; } return; }
   const d = el.dataset;
   if (d.copy !== undefined) { void navigator.clipboard?.writeText(d.copy).then(() => { el.textContent = "Copied"; setTimeout(() => (el.textContent = "Copy"), 1200); }, () => toast("Copy failed: select and copy instead")); return; }
@@ -477,7 +565,6 @@ document.addEventListener("click", (ev) => {
   if (d.act) { const [op, id] = d.act.split(":"); if (op === "stop") B.stop(id); else if (op === "restart") B.restart(id); else B.archive(id); }
   else if (d.answer) { const [id, att, ok] = d.answer.split(":"); B.answer(id, att, ok === "1"); }
   else if (d.login) { B.renewLogin(d.login); toast("Signed in again: the subscription's agents go on."); }
-  else if (d.raise) { B.setTurnLimit(d.raise, 0); B.restart(d.raise); }
   else if (d.scen) {
     $("#scenmenu").hidden = true;
     if (d.scen === "reset") return location.assign("/hosts");
@@ -502,7 +589,6 @@ document.addEventListener("change", (ev) => {
   if (t.id === "speed") B.speed = Number(t.value);
   else if (t.id === "arch") { showArchived = t.checked; refresh(); }
   else if (t.dataset.perm) B.setPermissions(t.dataset.perm, t.value as Permissions);
-  else if (t.dataset.limit) B.setTurnLimit(t.dataset.limit, Math.max(0, Number(t.value) || 0));
   else if (t.dataset.net) { const [nid, aid] = t.dataset.net.split(":"); const n = B.networks.find((x) => x.id === nid); if (n) B.setNetworkMembers(nid, t.checked ? [...n.members, aid] : n.members.filter((m) => m !== aid)); }
 });
 document.addEventListener("input", (ev) => { if ((ev.target as HTMLElement).id === "af") fillAudit(); });

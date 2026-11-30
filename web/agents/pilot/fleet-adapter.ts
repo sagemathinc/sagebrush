@@ -5,6 +5,7 @@
 import { createMockFleet } from "./mock/index";
 import type { MockFleet, Agent as FAgent, Host as FHost, Pool as FPool, Pairing } from "./mock/types";
 import { apply, newThread, type Thread } from "../../workspace/agent-chat/events";
+import { Usage, type UsageRow, type Login, type Provider } from "./usage";
 import type { Agent, AgentStatus, AuditEntry, FileWrite, Host, Message, Permissions, Pool, PoolState, Team } from "./stub";
 
 const HARNESS = { claude: "Claude", codex: "Codex" } as const;
@@ -22,10 +23,7 @@ export type ExtraPool = Pool & { profiles?: { label: string; state: string; plan
 export type Sensor = { id: string; agent: string; kind: "ci" | "file" | "at" | "agent-turn" | "exit"; title: string; detail: string; state: "active" | "fired" | "expired"; created: number; lastFired?: number };
 export type MemoryNote = { name: string; description: string; namespace: string; size: number; updated: number; by: string };
 export type Network = { id: string; name: string; members: string[]; rule: "all" | "via-coordinator"; coordinator?: string };
-/** API-equivalent dollars per unit of the mock's budget share (until the mock's budget is in dollars) */
-const USD_PER_SHARE = 20;
-const PRICE = { Claude: { in: 15, out: 75 }, Codex: { in: 5, out: 20 } } as const;
-export type ExtraAgent = Agent & { budgetPerDay?: number | null; spendToday?: number; reason?: string };
+export type ExtraAgent = Agent & { reason?: string };
 
 export class FleetBackend {
   readonly fleet: MockFleet;
@@ -42,6 +40,7 @@ export class FleetBackend {
     this.fleet.subscribe((e) => {
       if (e.type === "turn") {
         const t = this.thread(e.agent);
+        if (e.event.type === "turn_usage") this.turnUsage(e.agent, e.event.usage, t);
         apply(t, e.event, this.fleet.clock.now());
         // (a live turn says whose it is: the view labels it with its host)
         const turn = t.entries.find((x) => x.kind === "turn" && x.turn_id === e.event.turn_id);
@@ -82,9 +81,9 @@ export class FleetBackend {
     return this.fleet.pools.map((p: FPool) => ({
       id: p.sub, provider: HARNESS[p.harness], plan: p.label, seats: p.profiles.filter((x) => x.state !== "retired").length, state: p.state as PoolState,
       resetAt: Math.min(...p.profiles.map((x) => x.resetsAt)), spentUsd: 0, capUsd: 0,
-      // (the mock still reports one 5-hour share: shown as the plan's own window, a week for Claude's top plans and none
-      //  reported for Codex's, until the mock's Profile carries its limits)
-      profiles: p.profiles.map((x) => ({ label: x.label, state: x.state, plan: p.label, limits: p.harness === "codex" ? [] : [{ window: "week" as const, used: x.util5h, resetsAt: x.resetsAt }] })),
+      // (both CLIs report a 5-hour and a weekly window per login; usage.ts keeps them until the mock's Profile does)
+      profiles: p.profiles.map((x) => { const l = this.usage.logins.find((y) => y.sub === p.sub && y.label === x.label); return { label: x.label, state: x.state, plan: p.label,
+        limits: l ? [{ window: "week" as const, used: l.week.used, resetsAt: l.week.resetsAt }, { window: "5h" as const, used: l.five.used, resetsAt: l.five.resetsAt }] : [] }; }),
     }));
   }
   get agents(): ExtraAgent[] { return this.fleet.agents.map((a) => this.agentView(a)); }
@@ -100,7 +99,7 @@ export class FleetBackend {
       task: "", permissions: PERM_IN[a.permissions.mode] ?? "ask", thread, costUsd: a.usage.costToday, tokensIn: a.usage.inputTokens, tokensOut: a.usage.outputTokens,
       turns: a.usage.turns, turnLimit: 0, created: a.createdAt, log: this.fleet.logs(a.id).map((l) => ({ t: l.at, line: `${l.level === "info" ? "" : l.level + ": "}${l.text}` })),
       activity: status === "working" ? lastLog?.text ?? "working" : status === "needs-approval" ? "waiting for you" : status === "blocked" ? `blocked: ${REASON[a.reason ?? ""] ?? a.reason}` : status,
-      team: this.teamOf(a.id), budgetPerDay: a.budgetPerDay == null ? null : a.budgetPerDay * USD_PER_SHARE, spendToday: a.spendToday * USD_PER_SHARE, reason: a.reason,
+      team: this.teamOf(a.id), reason: a.reason,
     };
   }
   get messages(): (Message & { state?: string; waitReason?: string })[] {
@@ -110,7 +109,7 @@ export class FleetBackend {
   get audit(): AuditEntry[] { return this.fleet.audit.slice().reverse().map((x) => ({ t: x.at, actor: x.by.name, action: x.op + (x.signed ? " (signed)" : ""), target: x.subject, detail: x.receipt ? `${x.detail} · key ${x.receipt.keyId}` : x.detail })); }
   /** signed ops waiting for "confirm on your device" */
   get signing() { return this.fleet.approvals.filter((x) => x.state === "awaiting-device"); }
-  get scenarios() { return [...this.fleet.scenarios, { name: "job-dies", label: "A background service dies (Needs you)" }, { name: "policy-block", label: "A policy blocks an agent's read" }]; }
+  get scenarios() { return [...this.fleet.scenarios.filter((x) => x.name !== "turn-limit"), { name: "job-dies", label: "A background service dies (Needs you)" }, { name: "policy-block", label: "A policy blocks an agent's read" }]; }
   /** Team records the person should see (design: the host's records feed "Needs you"): a supervised job that died, a
    *  policy that blocked an agent. Page-side here until the mock models them. */
   records: { id: string; kind: "job-died" | "policy-block"; t: number; agentId?: string; title: string; detail: string; state: "open" | "done" }[] = [];
@@ -162,6 +161,39 @@ export class FleetBackend {
     return undefined;
   }
 
+  // ---- usage (usage.ts): tokens per turn, limits per login
+  readonly usage = new Usage();
+  private rowOf(id: string): Omit<UsageRow, "t" | "output" | "input" | "cacheRead" | "cacheWrite"> | undefined {
+    const a = this.fleet.agents.find((x) => x.id === id); if (!a) return;
+    return { agent: a.id, name: this.nameOf(a.id), model: MODEL[a.harness], provider: HARNESS[a.harness], host: this.fleet.hosts.find((h) => h.id === a.host)?.name ?? "", sub: a.pool };
+  }
+  private turnUsage(id: string, u: { input_tokens: number; output_tokens: number }, t: Thread) {
+    const base = this.rowOf(id); if (!base) return;
+    const turn = t.entries.filter((x) => x.kind === "turn").at(-1), claude = base.provider === "Claude", now = this.now;
+    // (the mock reports two counts: the four kinds are spread from them the way real turns split, until it reports all four)
+    this.usage.add({ ...base, t: now, turn: turn && turn.kind === "turn" ? turn.started : undefined, output: u.output_tokens * 20, input: claude ? u.input_tokens : u.input_tokens * 60,
+      cacheRead: u.input_tokens * 6000, cacheWrite: claude ? u.input_tokens * 120 : 0 });
+    this.usage.bump(base.sub, now, claude ? 0.004 : 0.003, claude ? 0.02 : 0.015);
+  }
+  /** the usage history of the demo, and each login's limits */
+  private seedUsage() {
+    const now = this.now, rows = this.fleet.agents.map((a) => this.rowOf(a.id)!), byH = (n: Provider) => this.fleet.pools.find((p) => HARNESS[p.harness] === n)?.sub ?? "";
+    const host = this.fleet.hosts[1]?.name ?? this.fleet.hosts[0]?.name ?? "";
+    const gone = (name: string, provider: Provider, model: string, from: number, to: number) => ({ agent: `gone-${name}`, name, model, provider, host, sub: byH(provider), from, to });
+    this.usage.seedHistory(now, rows, [gone("release-notes", "Claude", "claude-sonnet-5-5", 30, 12), gone("perf-audit", "Claude", "claude-opus-5-5", 20, 5), gone("dep-bumper", "Codex", "gpt-5.5-codex", 9, 2)]);
+    // (weekly: one login nearly full and resetting in 3 hours, so the outlook shows what a reset loses)
+    const seed: Record<string, [number, number, number]> = { "Claude:login 1": [0.62, 2.1, 0.21], "Claude:login 2": [0.97, 0.125, 0.3], "Codex:login 1": [0.35, 5.2, 0.12] };
+    for (const p of this.fleet.pools) for (const x of p.profiles) {
+      const provider = HARNESS[p.harness], [used, days, gain] = seed[`${provider}:${x.label}`] ?? [0.3, 4, 0.1];
+      const l: Login = { sub: p.sub, label: x.label, provider, plan: p.label, week: { used, resetsAt: now + days * 86_400_000 }, five: { used: x.util5h, resetsAt: x.resetsAt }, samples: [] };
+      for (let k = 0; k <= 24; k++) l.samples.push([now - (24 - k) * 3_600_000, used - gain * (1 - k / 24)]);
+      this.usage.logins.push(l);
+    }
+  }
+  /** what the shell shows: the clock moves the windows on */
+  usageNow() { this.usage.tick(this.now); return this.usage; }
+  isGone(agent: string) { return agent.startsWith("gone-"); }
+
   // ---- sensors, memory, networks (A13; page-side, the mock's field names)
   sensors: Sensor[] = [];
   memory = { on: true, notes: [] as MemoryNote[], namespaces: [] as { name: string; attached: string[] }[] };
@@ -170,6 +202,7 @@ export class FleetBackend {
   /** the demo's starting sensors, notes and networks, once the fleet's agents exist */
   seed() {
     if (this.seeded) return; this.seeded = true;
+    this.seedUsage();
     const now = this.now, ag = this.fleet.agents;
     const by = (n: string) => ag.find((a) => a.name === n)?.id ?? ag[0]?.id ?? "";
     this.sensors = [
@@ -263,10 +296,10 @@ export class FleetBackend {
   async ranPairCommand(code: string, name: string) { return (await this.act("pair.host-ran", { code, name })) as Pairing; }
   async approvePair(code: string) { return this.act("pair.approve", { code }); }
   cancelPair(code: string) { void this.act("pair.cancel", { code }).catch(() => {}); }
-  async startAgent(o: { name: string; provider: "Claude" | "Codex"; hostId: string; poolId: string; task: string; permissions: Permissions; turnLimit: number }): Promise<string | ExtraAgent> {
+  async startAgent(o: { name: string; provider: "Claude" | "Codex"; hostId: string; poolId: string; task: string; permissions: Permissions }): Promise<string | ExtraAgent> {
     if (o.name) { const p = this.nameProblem(o.name); if (p) return p; }
     try {
-      const a = (await this.fleet.act("agent.start", { host: o.hostId, harness: o.provider.toLowerCase(), name: o.name || undefined, pool: o.poolId, budgetPerDay: o.turnLimit > 0 ? o.turnLimit / USD_PER_SHARE : null })) as FAgent;
+      const a = (await this.fleet.act("agent.start", { host: o.hostId, harness: o.provider.toLowerCase(), name: o.name || undefined, pool: o.poolId, budgetPerDay: null })) as FAgent;
       if (o.permissions !== "ask") void this.act("agent.set-permissions", { agent: a.id, mode: PERM_OUT[o.permissions] }).catch(() => {});
       if (o.task) setTimeout(() => void this.fleet.act("agent.send", { agent: a.id, text: o.task, mode: "queue" }).catch(this.fail), 600);
       return this.agentView(a);
@@ -280,10 +313,6 @@ export class FleetBackend {
   pause(id: string) { void this.act("agent.pause", { agent: id, signedBy: "page" }).catch(() => {}); }
   resume(id: string) { void this.act("agent.resume", { agent: id, signedBy: "page" }).catch(() => {}); }
   setPermissions(id: string, p: Permissions) { void this.act("agent.set-permissions", { agent: id, mode: PERM_OUT[p], signedBy: "page" }).catch(() => {}); }
-  /** the daily budget, in percent of one subscription's five-hour limit (0: none) */
-  setTurnLimit(id: string, usdPerDay: number) { void this.act("agent.set-budget", { agent: id, perDay: usdPerDay > 0 ? usdPerDay / USD_PER_SHARE : null }).catch(() => {}); }
-  /** the API-equivalent cost of a turn's tokens (the CLI reports it per turn; here from the tokens) */
-  turnCost(provider: "Claude" | "Codex", inT: number, outT: number) { const p = PRICE[provider]; return (inT * p.in + outT * p.out) / 1e6; }
   postMessage(from: string, to: string, text: string) {
     const id = (n: string) => this.resolveName(n)?.id ?? n;
     if (from === "you") { const t = this.resolveName(to); if (t) this.send(t.id, text); return; }
