@@ -251,6 +251,8 @@ test("every script a secret-holding step of the cloud workflows runs, with its i
   assert.match(secretClosure(real, readRepo, less).join(), /job deploy runs web\/cloud\/sync\/size-fixture\.mts with its secrets/);
   const extra = real.replace("          bash web/cloud/deploy/smoke-dev.sh --removed\n", "          bash web/cloud/deploy/smoke-dev.sh --removed\n          node scripts/web-tests.mjs check\n");
   assert.match(secretClosure(extra, readRepo, owned).join(), /job deploy runs scripts\/web-tests\.mjs with its secrets, and CODEOWNERS doesn't list it/);
+  const viaBash = real.replace("          bash web/cloud/deploy/smoke-dev.sh --removed\n", "          bash web/cloud/deploy/smoke-dev.sh --removed\n          bash web/cloud/ci-portable.sh x\n");
+  assert.match(secretClosure(viaBash, readRepo, owned).join(), /job deploy runs web\/cloud\/ci-portable\.sh with its secrets, and CODEOWNERS doesn't list it/);
   assert.match(secretClosure(real.replace("node web/cloud/deploy/scan-log.mjs", "node web/cloud/deploy/nope.mjs"), readRepo, owned).join(), /nope\.mjs, which isn't in the repository/);
 });
 test("the guard: no workflow but the cloud's names a deploy environment (literal, nested or an expression) or secret, or passes every secret on", () => {
@@ -263,7 +265,13 @@ test("the guard: no workflow but the cloud's names a deploy environment (literal
     "c.yml": "jobs:\n  z:\n    env:\n      T: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n",
     "d.yml": "jobs:\n  z:\n    secrets: inherit\n",
     "e.yml": "jobs:\n  z:\n    environment: pypi\n    # environment: dev\n",
+    "f.yml": "jobs:\n  z:\n    environment: { name: dev }\n",
+    "g.yml": "jobs:\n  z:\n    environment: {name: prod, url: 'https://x'}\n",
+    "h.yml": "jobs:\n  z:\n    environment: { url: 'https://x' }\n",
+    "i.yml": "jobs:\n  z:\n    environment: { name: pypi }\n",
+    "j.yml": "jobs:\n  z:\n    env:\n      A: ${{ toJSON(secrets) }}\n",
+    "k.yml": "jobs:\n  z:\n    env:\n      A: ${{ secrets[format('CF_{0}_WORKER_TOKEN', 'DEV')] }}\n",
     "cloud-x.yml": "jobs:\n  z:\n    environment: dev\n",
   });
-  assert.deepEqual(bad.map((x) => x.split(":")[0]).sort(), ["a.yml", "b.yml", "c.yml", "ci.yml", "d.yml"]);
+  assert.deepEqual(bad.map((x) => x.split(":")[0]).sort(), ["a.yml", "b.yml", "c.yml", "ci.yml", "d.yml", "f.yml", "g.yml", "h.yml", "j.yml", "k.yml"]);
 });

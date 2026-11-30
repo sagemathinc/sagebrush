@@ -253,11 +253,14 @@ export function guardEnvironments(files) {
     const t = text.split("\n").map((l) => l.replace(/(^|\s)#.*$/, "")).join("\n");
     for (const m of t.matchAll(/^[ \t]+environment:[ \t]*(.*)$/gm)) {
       const v = m[1].trim().replace(/^["']|["']$/g, "");
-      const named = v === "" ? (/^[ \t]+name:[ \t]*["']?([^"'\s]+)/m.exec(t.slice(m.index + m[0].length + 1)) ?? [])[1] : v;
+      // (block form: the next `name:` line; flow form, `{ name: dev, url: … }`: its name field; else the value itself)
+      const named = v === "" ? (/^[ \t]+name:[ \t]*["']?([^"'\s]+)/m.exec(t.slice(m.index + m[0].length + 1)) ?? [])[1] : v.startsWith("{") ? (/[{,]\s*name\s*:\s*["']?([^"',}\s]+)/.exec(v) ?? [])[1] : v;
       if (!named || /\$\{\{/.test(named) || DEPLOY_ENVIRONMENTS.includes(named)) problems.push(`${name}: a job runs in environment ${JSON.stringify(named ?? v)}, which only the cloud's own workflows may name`);
     }
     for (const s of DEPLOY_SECRETS) if (new RegExp(`secrets\\s*[.[]\\s*['"]?${s}\\b`).test(t)) problems.push(`${name}: names the deploy secret ${s}`);
     if (/secrets:\s*inherit/.test(t)) problems.push(`${name}: passes every secret on (secrets: inherit)`);
+    // (every secret at once, or one picked by an expression: no name to check, so none outside the cloud's workflows)
+    if (/toJSON\(\s*secrets\s*\)/.test(t) || /secrets\s*\[\s*[^'"\s]/.test(t)) problems.push(`${name}: reads secrets by an expression (toJSON(secrets) or secrets[...])`);
   }
   return problems;
 }
