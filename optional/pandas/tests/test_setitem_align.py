@@ -722,3 +722,18 @@ for nm, v in [("3d", lambda: [[[8]], [[7]], [[6]]]), ("3d-pairs", lambda: [[[8, 
     for mn, mk in [("int64", s3), ("float64", lambda: Series([1.0, 2.0, 3.0])), ("object", so)]:
         t("mask-where.%s-%s" % (nm, mn), mk, lambda o, v=v: o.__setitem__(TF, v()))
         t("mask-where.%s-%s-all-true" % (nm, mn), mk, lambda o, v=v: o.__setitem__([True, True, True], v()))
+# a str array holds a category of strings (its length check); a category value is judged by its values (no refusal);
+# a 3-D tuple in an object Series' mask is taken by its shape (numpy's place for one row); a 3-D list of no values
+t("array-block.str-category-series", dstr, I(([0, 2], [0]), Series(["b"], index=[0], dtype="category")))
+t("empty.loc-row-no-columns-category-series", d1i, L((0, []), Series(["b"], index=["x"], dtype="category")))
+t("mask-where.3d-tuple-one-row-object", so, lambda o: o.__setitem__([False, False, True], (((8,),), ((7,),), ((6,),))))
+t("mask-where.3d-empty-bool", lambda: Series([True, False, True]), lambda o: o.__setitem__([True] * 3, [[[]], [[]], [[]]]))
+# a category Series set into other columns: its values (the categories at the codes), with a plain Series' rules
+cs = lambda v, **k: Series(v, dtype="category", **k)
+t("category-value.str-iloc-slice", lambda: Series(["a", "b", "c"]), I(slice(0, 2), cs(["b", "a"])))
+t("category-value.int8-loc", lambda: Series([1, 2, 3]).astype("int8"), L([0, 1], cs([8, 9])))
+t("category-value.int64-bools", s3, lambda o: o.__setitem__(slice(None), cs([True, False, True])))
+t("category-value.object-mask-missing", so, lambda o: o.__setitem__(np.array(TF), cs([8, 9])))
+t("category-value.frame-str-loc", dstr, L(([0, 2], ["x"]), cs(["b", "a"])))
+t("category-value.label-same-index", s3, L(0, cs([7, 8, 9])))
+t("series-value.label-same-index-str", lambda: Series(["a", "b", "c"]), L(0, Series(["x", "y", "z"])))

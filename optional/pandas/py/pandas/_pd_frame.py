@@ -11,7 +11,7 @@ from ._pd_errors import unsupported_name
 from ._pd_column import Column, column_from, set_values, view_root, mark_views
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
-from ._pd_series import Series, _astype, _broadcast, _unbox_0d, _align_rhs, _shown, _value_dtype, _grown_index, _is_2d_bool, _mask_2d_positions, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
+from ._pd_series import Series, _materialised, _astype, _broadcast, _unbox_0d, _align_rhs, _shown, _value_dtype, _grown_index, _is_2d_bool, _mask_2d_positions, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, export_as, is_int_target, take_positions
 from ._pd_datetime import DT, to_us
 from .errors import _INPLACE, inplace_given
@@ -1484,6 +1484,12 @@ class DataFrame(object):
                                                 col.dtype == "bool" and not all(isinstance(v, (bool, np.bool_)) for v in vals)):
             # (an object array goes into no numeric block, into a bool one only of bools)
             return False
+        if _is_category_series(value):
+            # (a str array holds a category of strings; another block takes a category's values as an array of its
+            # categories' dtype)
+            if col.dtype is STR:
+                return _str_categories(value)
+            value = Series._pd_new(value._pd_col.decoded(), value._pd_index)
         try:
             prepare_set(col, [row] * len(vals), vals, _shown(value), False, False, False, _value_dtype(value))
         except (TypeError, ValueError):
@@ -1509,6 +1515,8 @@ class DataFrame(object):
             return True
         if col.dtype is not STR:
             return False
+        if _is_category_series(value):
+            return _str_categories(value)
         vd = _value_dtype(value)
         if isinstance(value, Series) and value._pd_col.dtype is STR or \
                 isinstance(value, Index) and value._pd_column().dtype is STR or vd is not None and vd.startswith("<U"):
@@ -1589,6 +1597,16 @@ class DataFrame(object):
             plan = [(j, [value] * nr, None, False) for j in cols]
         else:
             vals = value.tolist() if isinstance(value, (Series, np.ndarray, Index)) else list(value)
+            if via in ("loc", "iloc") and (tiled or nc == 1 and nr == len(vals) and not rs) and not \
+                    (isinstance(value, (list, tuple)) and vals and all(isinstance(v, (list, tuple)) for v in vals)):
+                # (a category Series set as an array: its values, checked against the columns' dtypes)
+                tc = [self._pd_cols[j] for j in cols]
+                if _is_category_series(value) and via == "iloc" and cs and full and \
+                        any(c.dtype in INTS for c in tc):
+                    # (an integer column replaced whole by .iloc: pandas' TypeError for a category's array)
+                    raise TypeError("Invalid value '%s' for dtype '%s'" % (value.tolist(), tc[0].dtype))
+                value = _materialised(value, tc, cast=not (via == "loc" and not full))
+                vals = value.tolist() if isinstance(value, (Series, np.ndarray, Index)) else list(value)
             if tiled:
                 plan = [(j, vals, _shown(value), False) for j in cols]
             elif vals and all(isinstance(v, (list, tuple)) for v in vals):
@@ -1854,6 +1872,18 @@ def _own_values(value):
     if isinstance(value, dict):
         return list(value.values())
     return value.tolist() if isinstance(value, (Series, np.ndarray, Index)) else list(value)
+
+
+def _is_category_series(value):
+    from ._pd_category import CatColumn
+    return isinstance(value, Series) and isinstance(value._pd_col, CatColumn)
+
+
+def _str_categories(value):
+    # (a category Series of string categories, which pandas' str array holds)
+    cats = value._pd_col.dtype.categories
+    cats = [] if cats is None else list(cats)
+    return bool(cats) and all(isinstance(c, str) for c in cats)
 
 
 class _FrameLoc(object):
