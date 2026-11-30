@@ -14610,6 +14610,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum fold (NumPy's ordering of complex numbers), not a limit"
  },
+ "src/runtime/numpy.ts :: cpow :: const FLT_MAX = 3.4028234663852886e38, FLT_MIN = 1.1754943508222875e-38, FLT_EPS = 2 ** -23, R32 = Math.fround; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the largest finite double or float32 (DBL_MAX, FLT_MAX) as glibc's complex functions use it: a scaling threshold or an overflowing product, NumPy's values (C99 Annex G); it caps nothing"
+ },
  "src/runtime/numpy.ts :: cumulative :: if (axis !== null && axis !== undefined) normAxis(intNum(axis), a.ndim); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -14640,10 +14645,40 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: U64MAX and I64MIN, the uint64 and int64 ranges, past which NumPy discovers a Python int as an object; NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: fpEmit :: if (mode !== \"warn\" && mode !== \"raise\") raise(T.NotImplementedError, `np.errstate: ${kind}=${JSON.stringify(mode)} is not supported yet`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "np.errstate modes and complex64 functions not in sagebrush's numpy yet (a 'call', 'print' or 'log' mode; complex64 sinh, cosh, tan and tanh, which NumPy computes with glibc's single-precision functions) refuse with NotImplementedError rather than compute something else"
+ },
+ "src/runtime/numpy.ts :: fpReport :: const FP_CLEARS = new Set([\"absolute\", \"negative\", \"sign\", \"maximum\", \"minimum\", \"fmax\", \"fmin\"]); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: 'maximum', the ufunc's name in the set of NumPy's float32 loops that clear the floating-point flags"
+ },
+ "src/runtime/numpy.ts :: gclog :: if (x > DBL_MAX / 2) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the largest finite double or float32 (DBL_MAX, FLT_MAX) as glibc's complex functions use it: a scaling threshold or an overflowing product, NumPy's values (C99 Annex G); it caps nothing"
+ },
+ "src/runtime/numpy.ts :: gclog32 :: if (x > FLT_MAX / 2) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the largest finite double or float32 (DBL_MAX, FLT_MAX) as glibc's complex functions use it: a scaling threshold or an overflowing product, NumPy's values (C99 Annex G); it caps nothing"
+ },
+ "src/runtime/numpy.ts :: gscaled :: if (x > t) return [mul(f32 ? FLT_MAX : DBL_MAX, c), mul(f32 ? FLT_MAX : DBL_MAX, s)]; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the largest finite double or float32 (DBL_MAX, FLT_MAX) as glibc's complex functions use it: a scaling threshold or an overflowing product, NumPy's values (C99 Annex G); it caps nothing"
+ },
  "src/runtime/numpy.ts :: itemIndex :: if (typeof x === \"bigint\" && (x > I64MAX || x < I64MIN)) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: I64MAX, the int64 range, past which NumPy's item index raises OverflowError (C long)"
+ },
+ "src/runtime/numpy.ts :: key :: return +nd ? normAxis(i, +nd) : i === 0 || i === -1 ? null : normAxis(i, 0); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; it refuses an axis out of bounds for a 0-d operand of a ufunc reduction, or for an accumulation's operand, NumPy's AxisError"
  },
  "src/runtime/numpy.ts :: minmax :: : isMax ? (x: number, y: number) => (x !== x || y !== y ? NaN : x > y ? x : y) : (x: number, y: number) => (x !== x || y !== y ? NaN : x < y ? x : y); #0": {
   "class": "none",
@@ -14720,6 +14755,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
  },
+ "src/runtime/numpy.ts :: notIndex :: if (op.endsWith(\"_shift\") && x instanceof NDArray && isWide(x.dt) && typeof y === \"bigint\" && y >= (x.dt === D.uint64 ? 0n : I64MIN) && y <= (x.dt === D.uint64 ? U64MAX : I64MAX)) y = 64; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: U64MAX and I64MAX, the uint64 and int64 ranges a Python int shift count must fit (NumPy's semantics); a count past 63 shifts everything out, as NumPy's loop does, so it is computed as 64"
+ },
  "src/runtime/numpy.ts :: notIndex :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -14785,6 +14825,11 @@
   "owner": "python",
   "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
  },
+ "src/runtime/numpy.ts :: sp :: const T709 = 709, DBL_MIN = 2.2250738585072014e-308, DBL_MAX = Number.MAX_VALUE; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "the largest finite double or float32 (DBL_MAX, FLT_MAX) as glibc's complex functions use it: a scaling threshold or an overflowing product, NumPy's values (C99 Annex G); it caps nothing"
+ },
  "src/runtime/numpy.ts :: str :: if (shape.length > MAX_DIMS) tooManyDims(shape.length); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -14824,6 +14869,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: unaryRaw :: raise(T.NotImplementedError, `np.${op} of complex64 (NumPy computes it in single precision, glibc's c${op}f) is not supported yet`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "np.errstate modes and complex64 functions not in sagebrush's numpy yet (a 'call', 'print' or 'log' mode; complex64 sinh, cosh, tan and tanh, which NumPy computes with glibc's single-precision functions) refuse with NotImplementedError rather than compute something else"
  },
  "src/runtime/numpy.ts :: wideRefuse :: return raise(T.NotImplementedError, `${d.name} values beyond 2**53 are not supported yet`); #0": {
   "class": "3",

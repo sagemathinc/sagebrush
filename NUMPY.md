@@ -151,6 +151,30 @@ pass, and CI runs them.
 - `.flat` of a noncontiguous array is a read-only copy (writing through it
   raises instead of reaching the array).
 
+### Dispatch-dependent differences
+
+NumPy's elementwise complex multiply loop is fused (multiply-adds) on x86-64
+CPUs with FMA (its X86_V3 dispatch) and unfused elsewhere. Sagebrush computes
+`ar*br - ai*bi` and `ar*bi + ai*br` unfused everywhere, values and floating-point
+warnings both. On FMA hardware NumPy then differs in the last bit of some
+finite products, and in its warnings where an operand has a NaN part: for
+example `np.multiply(1j, complex(inf, nan))` is silent there and warns
+`invalid value encountered in multiply` here, as does `(inf+infj) * (1+nanj)`
+the other way round. NumPy's reductions (`prod`), long accumulations and scalar
+math are unfused, and agree. A 2-element complex `cumprod` goes through the
+fused loop in NumPy, so it can differ in the same way. The same holds for
+complex64 arrays, computed in single precision: where one product overflows,
+`x * x` for a complex64 array `x` of `2e19+2e19j` is `-inf+infj` with only an
+overflow warning in fused NumPy, and `nan+infj` with an invalid warning too
+here, in unfused NumPy and in NumPy's scalar math everywhere.
+
+On x86-64 CPUs with AVX-512 (its SVML loops), NumPy's float64 `power` and
+`arctan2` reductions lose elements: `np.power.reduce([4., 5., 7.])` is `16384.0`
+there (`4 ** 7`) and `1.1805916207174113e+21` (`(4 ** 5) ** 7`) elsewhere, as
+`np.arctan2.reduce([2.5, 2., 3.])` is `arctan2(2.5, 3.)` there. Sagebrush
+computes each step in order, as NumPy without those loops does. Reported
+upstream as [numpy/numpy#33528](https://github.com/numpy/numpy/issues/33528).
+
 ## Speed
 
 Measured in Node against NumPy (C, OpenBLAS) on the same machine:

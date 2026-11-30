@@ -156,7 +156,7 @@ def _binop(name, rev=False):
     def f(self, other):
         if not isinstance(other, (int, float, complex, ndarray, generic)):
             return NotImplemented
-        return _np.binary(name, other, self) if rev else _np.binary(name, self, other)
+        return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
     f.__name__ = name
     return f
 
@@ -278,6 +278,12 @@ for _name in _INT_NAMES:
     _cls = type(_name, (int, _base), {"__slots__": (), "__repr__": _intrepr(_name), "__new__": _int_new,
                                      "__str__": int.__repr__, "__hash__": int.__hash__})
     _arith(_cls)
+    # (as NumPy's ufuncs)
+    for _py, _op in (("and", "bitwise_and"), ("or", "bitwise_or"), ("xor", "bitwise_xor"), ("lshift", "left_shift"),
+                     ("rshift", "right_shift")):
+        setattr(_cls, "__%s__" % _py, _binop(_op))
+        setattr(_cls, "__r%s__" % _py, _binop(_op, True))
+    _cls.__invert__ = _unop("invert")
     _g[_name] = _cls
 
 
@@ -736,9 +742,13 @@ _CASTINGS = ("no", "equiv", "safe", "same_kind", "unsafe")
 # (ufuncs whose only output type is bool, a float, or an int or bool)
 _BOOL_OUT = frozenset(["equal", "not_equal", "less", "less_equal", "greater", "greater_equal", "logical_and",
                        "logical_or", "logical_xor", "isnan", "isinf", "isfinite", "signbit", "logical_not"])
-_FLOAT_OUT = frozenset(["true_divide", "arctan2", "hypot", "copysign", "logaddexp", "sqrt", "cbrt", "exp", "exp2",
-                        "expm1", "log", "log2", "log10", "log1p", "sin", "cos", "tan", "arcsin", "arccos", "arctan",
-                        "sinh", "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "deg2rad", "rad2deg", "rint", "fabs"])
+_FLOAT_OUT = frozenset(["true_divide", "arctan2", "heaviside", "hypot", "copysign", "logaddexp", "sqrt", "cbrt", "exp",
+                        "exp2", "expm1", "log", "log2", "log10", "log1p", "sin", "cos", "tan", "arcsin", "arccos",
+                        "arctan", "sinh", "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "deg2rad", "rad2deg", "rint",
+                        "fabs"])
+# (ufuncs whose left-out where= lanes get 1s)
+_LANE_SAFE = frozenset(["power", "multiply", "true_divide", "add", "subtract", "reciprocal", "exp", "sin", "cos", "sinh",
+                        "cosh", "tan", "tanh"])
 _BITWISE = frozenset(["bitwise_and", "bitwise_or", "bitwise_xor", "invert", "left_shift", "right_shift"])
 
 
@@ -887,7 +897,15 @@ class ufunc:
     def __repr__(self):
         return "<ufunc '%s'>" % self.__name__
 
-    def __call__(self, *args, out=None, dtype=None, where=True, casting="same_kind", **kw):
+    def __call__(self, *args, out=None, **kw):
+        # (with out=, warnings after out is written)
+        if type(out) is tuple and len(out) == 1:
+            out = out[0]
+        if out is None and len(args) == self.nin:
+            return self._call(*args, **kw)
+        return _np._fp_deferred(lambda: self._call(*args, out=out, **kw), ())
+
+    def _call(self, *args, out=None, dtype=None, where=True, casting="same_kind", **kw):
         if len(args) != self.nin:
             if len(args) == self.nin + 1 and out is None:
                 out = args[-1]
@@ -902,10 +920,9 @@ class ufunc:
             where = False  # (NumPy's: None computes no lane, out left as it is)
         if dtype is None:
             args = self._bool_loop(args)
-        if where is not True and self._op == "power":
-            # (a lane where= leaves out is never computed, as NumPy's: an integer power's negative exponent there no
-            # refusal; an array operand's (a list's or tuple's too) left-out lanes given the exponent and base 1, which
-            # raise nothing; the operands admitted first, a weak scalar out of its dtype's range NumPy's OverflowError)
+        src = args
+        if where is not True and self._op in _LANE_SAFE:
+            # (a lane where= leaves out is not computed: no refusal or warning; an array's given 1)
             m = asarray(where)
             if m.dtype.kind == "b":
                 args = tuple(asarray(x) if isinstance(x, (list, tuple)) else x for x in args)
@@ -923,17 +940,21 @@ class ufunc:
                                  if isinstance(x, ndarray) and x.dtype.kind == "O" else x for x in args)
                 # (a scalar operand is in every lane: given as 1 only when no lane is computed)
                 none = not m.any()
+                if none and dtype is None:  # (a scalar cast even so)
+                    _np._cast_over(self._result_dtype([asarray(x) if isinstance(x, generic) else x for x in args]), None,
+                                   *[x for x in args if not isinstance(x, ndarray)])
                 args = tuple(_np.where3(m, x, array(1, dtype=x.dtype)) if isinstance(x, ndarray)
-                             else type(x)(1) if none and isinstance(x, (_builtins.int, _builtins.float)) and not isinstance(x, _builtins.bool)
+                             else type(x)(1) if none and isinstance(x, (_builtins.int, _builtins.float, _builtins.complex)) and not isinstance(x, _builtins.bool)
                              else x for x in args)
         if dtype is not None:
-            # (the loop is resolved from dtype before computing, as NumPy's:
+            # (the loop resolved from dtype before computing, as NumPy's:
             # the inputs cast to it under the casting rule, then the operation
             # in it; but a comparison's dtype names only its output, bool)
             dt = self._loop(dtype)
             if self._op not in _BOOL_OUT:
                 pairs = self._admit(args, dt, casting)
                 _out_cast(self.__name__, dt, out, casting)
+                _np._cast_over(dt, where is not True and (self.__name__, where, out), *src)
                 r = self._apply_cast(pairs)
             else:
                 _out_cast(self.__name__, _dtype_of("bool"), out, casting)
@@ -993,7 +1014,8 @@ class ufunc:
         if (dt.kind != "b" if op in _BOOL_OUT else dt.kind in "biu" if op in _FLOAT_OUT
                 else dt.kind not in ("iu" if op in ("left_shift", "right_shift") else "biu") if op in _BITWISE
                 else dt.kind == "c" and op in ("floor_divide", "remainder")
-                or dt.kind == "b" and op in ("square", "reciprocal", "power", "floor_divide", "remainder")):
+                or dt.kind == "b" and op in ("square", "reciprocal", "power", "floor_divide", "remainder")
+                or dt.kind == "c" and op == "absolute"):
             raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
         if dt.kind == "b" and op in ("positive", "sign"):
             raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types <class 'numpy.dtypes.BoolDType'> -> None" % self.__name__)
@@ -1018,6 +1040,8 @@ class ufunc:
                 info = iinfo(dt)
                 if not info.min <= x <= info.max:
                     raise OverflowError("Python integer %d out of bounds for %s" % (x, dt.name))
+                if i and _builtins.abs(x) > 2**53 and self._op in ("left_shift", "right_shift"):
+                    x = 64  # (shifts all out, as any count past the width)
             # (one whose kind fits is the loop's dtype, under any casting
             # rule: np.add(1, 1, dtype=np.float32, casting='no') is 2.0)
             if dt.kind in {"b": "b", "i": "uifc", "f": "fc", "c": "c"}[k]:
@@ -1029,8 +1053,11 @@ class ufunc:
         else:
             x = asarray(x)
             src = x.dtype
-        if self._op == "absolute" and src == _dtype_of("complex128") and dt == _dtype_of("float64"):
-            dt = src  # (its loop of complex128 to float64)
+        if self._op == "absolute" and src.kind == "c" and dt.kind == "f" and dt.itemsize in (4, 8):
+            # (its complex to real loops, for an input that converts safely)
+            cdt = _dtype_of("complex64" if dt.itemsize == 4 else "complex128")
+            if _can_cast_rule(src, cdt, "safe"):
+                dt = cdt
         if not _can_cast_rule(src, dt, casting):
             raise _UFuncTypeError("Cannot cast ufunc '%s' input %sfrom %r to %r with casting rule '%s'"
                             % (self.__name__, "" if self.nin == 1 else "%d " % i, src, dt, casting))
@@ -1067,26 +1094,28 @@ class ufunc:
         return res
 
     def reduce(self, a, axis=0, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
-        # (an explicit initial=None leaves the reduction without an identity, refused as NumPy refuses it; omitted, the
-        # ufunc's own identity serves)
+        # (initial=None: no identity, refused as NumPy refuses it)
+        if asarray(a).ndim == 0:
+            axis = _np._axis_0d(axis)
         first = initial is None
         if first:
             _no_identity(asarray(a), axis, where, self.__name__)
         if out is not None:
-            # (written into out, which must fit the result as NumPy's iterator checks it; computed in the loop both
-            # the input's and out's dtypes convert to, as NumPy resolves a reduction with out (no promotion of small
-            # ints then): int8 into an int64 out adds in int64, uint8 into a bool out in uint8, int32 into a float32 out
-            # and float64 into an int64 out in float64; then converted into out)
+            # (into out, checked first; in the loop the input's and out's dtypes convert to, or the input's)
             out = _one_out(out)
             _reduce_out_check(self.__name__, asarray(a), axis, keepdims, out)
             if dtype is None:
                 dtype = result_type(asarray(a).dtype, out.dtype)
+                try:
+                    self._loop(dtype)
+                except TypeError:
+                    dtype = self._acc_loop(out.dtype, asarray(a).dtype)
             if self._op in ("maximum", "minimum", "fmax", "fmin") and initial in (None, _NoValue) and where is True:
                 r = _into_two_steps(a, axis, out, keepdims, self._op in ("maximum", "fmax"), self._op in ("fmax", "fmin"),
                                     _dtype_of(dtype))
                 if r is not None:
                     return r
-            _store(out, self.reduce(a, axis, dtype, None, keepdims, initial, where), "reduce")
+            _store(out, _np._fp_deferred(self.reduce, (a, axis, dtype, None, keepdims, initial, where), out), "reduce")
             return out
         if initial is _NoValue:
             initial = None
@@ -1119,7 +1148,7 @@ class ufunc:
         if self._op in quick and (initial is None or masked) and not (dtype is not None and _wraps_in(self._op, dt)):
             # (a sum without an identity starts from its first element: a product's 1 changes nothing; a where= mask
             # goes to the functions that take it, #2088)
-            kw = {"initial": None} if first and self._op == "add" else {}
+            kw = {"initial": None} if first and self._op in ("add", "multiply") else {}
             if congruent:
                 kw["dtype"] = dt
             if masked:
@@ -1136,55 +1165,71 @@ class ufunc:
                     r = r[()]
             return r
         nd = a.ndim
+        # (where=: left-out lanes not computed)
+        w = None if where is True else _where_mask(a, where, axis)
+        if w is not None and initial is None:
+            if self._op not in ("logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor", "hypot", "logaddexp") or not w.all():
+                _no_identity(a, axis, where, self.__name__)
+            w = None
         if axis is None:
-            a, axis = a.ravel(), 0
-        a = moveaxis(a, axis, 0)
+            a, axis, w = a.ravel(), 0, w if w is None else w.ravel()
+        a, w = moveaxis(a, axis, 0), w if w is None else moveaxis(w, axis, 0)
         if a.shape[0] == 0:
             # (the identity, or initial, in dtype, for each of the other axes)
             ident = initial if initial is not None else {"add": 0, "multiply": 1}.get(self._op)
             if ident is None:
                 raise ValueError("zero-size array to reduction operation %s which has no identity" % self.__name__)
-            acc = full(a.shape[1:], ident, dtype=dt if dtype is not None else None)
+            acc = full(a.shape[1:], ident, dt if dtype is not None else None if self._op in ("add", "multiply")
+                       else self._acc_loop(a.dtype, a.dtype))
             if acc.ndim == 0 and not keepdims:
                 return acc[()]
         else:
-            acc = a[0] if initial is None else self(initial, a[0])
-            if a.shape[0] == 1 and isinstance(acc, ndarray):
-                acc = acc.copy()  # (a view of the input otherwise: the result is new, CORR-904-1)
-            for i in range(1, a.shape[0]):
-                acc = self(acc, a[i])
-        if keepdims:
+            _np._fp_label("reduce")
+            try:
+                if initial is None:
+                    acc = a[0]
+                    if a.shape[0] == 1:
+                        acc = acc.astype(self._acc_loop(a.dtype, a.dtype))  # (CORR-904-1)
+                    for i in range(1, a.shape[0]):
+                        acc = self(acc, a[i])
+                else:
+                    acc = full(a.shape[1:], initial, self._acc_loop(a.dtype, a.dtype))
+                    for i in range(a.shape[0]):
+                        self(acc, a[i], out=acc, where=True if w is None else w[i])
+                    acc = acc[()] if acc.ndim == 0 else acc
+            finally:
+                _np._fp_label(None)
+        if keepdims and nd:
             acc = asarray(acc).reshape((1,) * nd) if a.ndim == 1 else expand_dims(acc, axis)
         return acc
 
     def accumulate(self, a, axis=0, dtype=None, out=None):
-        if asarray(a).ndim == 0:
+        a = asarray(a)
+        if a.ndim == 0:
             raise TypeError("cannot accumulate on a scalar")
         if out is not None:
             # (computed in dtype if given, else in the loop both the input's and out's dtypes convert to, as NumPy's: a
             # float array into an int out accumulates in float, each result cast into out; an invalid conversion
             # warns "... in cast", then "... in accumulate")
             out = _one_out(out)
-            if self._op in _BOOL_OUT and self._op not in ("logical_or", "logical_and", "logical_xor") and asarray(a).dtype.kind != "b":
+            if self._op in _BOOL_OUT and self._op not in ("logical_or", "logical_and", "logical_xor") and a.dtype.kind != "b":
                 # (a comparison's bool output is not its operands' dtype: NumPy's refusal, out untouched)
                 # (NumPy's: into a bool out, no loop of (bool, the input's dtype); into another, none of its dtype)
                 if out.dtype.kind != "b":
                     raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
                 raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s, %s) -> None"
-                                      % (self.__name__, _dtype_class(out.dtype), _dtype_class(asarray(a).dtype)))
-            # (the loop NumPy resolves from out's dtype and the input's, no value computed: logical_or's bool one into a
-            # bool out from ints, true_divide's float one into an int out; none, bitwise_or's into a float out, its
-            # TypeError, out untouched)
-            # (a logical ufunc's loop is bool whatever out's dtype: its own, the results converted into out)
-            dt_in = (dtype if dtype is not None else None if self._op in ("logical_or", "logical_and", "logical_xor")
-                     else self._acc_loop(out.dtype, asarray(a).dtype))
-            r = asarray(self.accumulate(a, axis, dt_in))
-            if r.shape != out.shape:
+                                      % (self.__name__, _dtype_class(out.dtype), _dtype_class(a.dtype)))
+            # (as NumPy's: the axis, the loop, out's size, the cast)
+            _np._axis_0d(axis, a.ndim)
+            dt_in = (self._loop(dtype) if dtype is not None else None if self._op in ("logical_or", "logical_and", "logical_xor")
+                     else self._acc_loop(out.dtype, a.dtype))
+            if a.shape != out.shape:
                 raise ValueError("provided out is the wrong size for the accumulation.")
+            _np._cast_over(dt_in, None, a)
+            r = asarray(_np._fp_deferred(self.accumulate, (a, axis, dt_in), out))
             _store(out, r, "cast")
             _store(out, r, "accumulate")
             return out
-        a = asarray(a)
         if dtype is not None:
             dt = self._loop(dtype)
             if a.dtype != dt:
@@ -1206,9 +1251,13 @@ class ufunc:
         a = moveaxis(a, axis, 0)
         res = []
         acc = None
-        for i in range(a.shape[0]):
-            acc = a[i].astype(rdt) if acc is None else self(acc, a[i])
-            res.append(acc)
+        _np._fp_label("accumulate")
+        try:
+            for i in range(a.shape[0]):
+                acc = a[i].astype(rdt) if acc is None else self(acc, a[i])
+                res.append(acc)
+        finally:
+            _np._fp_label(None)
         return moveaxis(array(res, dtype=rdt), 0, axis)
 
     def _acc_loop(self, dt1, dt2):
@@ -1249,22 +1298,25 @@ class ufunc:
             # before a changes)
             bs = b.ravel().copy()
         shape = a.shape
-        for k, p in enumerate(pos.ravel().tolist()):
-            # (the flat position's index in a, C order)
-            i = []
-            for n in reversed(shape):
-                p, c = divmod(p, n)
-                i.append(c)
-            i = tuple(reversed(i))
-            r = self(a[i]) if self.nin == 1 else self(a[i], bs[k])
-            a[i] = asarray(r).astype(a.dtype)[()]
+        _np._fp_label("at")
+        try:
+            for k, p in enumerate(pos.ravel().tolist()):
+                i = []
+                for n in reversed(shape):
+                    p, c = divmod(p, n)
+                    i.append(c)
+                i = tuple(reversed(i))
+                r = self(a[i]) if self.nin == 1 else self(a[i], bs[k])
+                a[i] = asarray(r).astype(a.dtype)[()]
+        finally:
+            _np._fp_label(None)
 
 
 _BINARY = ["add", "subtract", "multiply", "true_divide", "floor_divide", "remainder", "power",
            "maximum", "minimum", "fmax", "fmin", "arctan2", "hypot", "copysign", "logaddexp",
            "equal", "not_equal", "less", "less_equal", "greater", "greater_equal",
            "logical_and", "logical_or", "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor",
-           "left_shift", "right_shift"]
+           "left_shift", "right_shift", "heaviside"]
 _UNARY = ["negative", "positive", "absolute", "sign", "square", "sqrt", "cbrt", "exp", "exp2", "expm1",
           "log", "log2", "log10", "log1p", "sin", "cos", "tan", "arcsin", "arccos", "arctan", "sinh",
           "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "deg2rad", "rad2deg", "floor", "ceil",
@@ -1285,8 +1337,39 @@ acos, asin, atan, atan2 = arccos, arcsin, arctan, arctan2
 acosh, asinh, atanh = arccosh, arcsinh, arctanh
 
 
-def float_power(x, y):
-    return power(_floats(x), y)
+class _FloatPower(ufunc):
+    """np.float_power: power in float64 or complex128 (for a complex operand)"""
+
+    def _call(self, *args, **kw):
+        for k in kw:
+            if k not in ("out", "where", "casting", "order", "subok", "sig", "signature", "dtype"):
+                raise TypeError("float_power() got an unexpected keyword argument '%s'" % k)
+        s = [kw.pop(k) for k in ("sig", "signature") if k in kw]
+        dtype = _np._ufunc_sig("float_power", 2, "dtype" in kw or None, *s) if s else kw.pop("dtype", None)
+        if dtype is None:
+            cplx = _builtins.any(isinstance(v, _builtins.complex) or not isinstance(v, (_builtins.int, _builtins.float))
+                                 and asarray(v).dtype.kind == "c" for v in args[:2])
+            dtype = complex128 if cplx else float64
+        _np._fp_label("float_power")
+        try:
+            return ufunc._call(self, *args, dtype=dtype, **kw)
+        finally:
+            _np._fp_label(None)
+
+    def _loop(self, dtype):
+        if _dtype_of(dtype).name not in ("float64", "complex128"):
+            raise TypeError("No loop matching the specified signature and casting was found for ufunc float_power")
+        return _dtype_of(dtype)
+
+    def _acc_loop(self, dt1, dt2):
+        if dt1.kind not in "biufc" or dt2.kind not in "biufc":
+            raise TypeError("ufunc 'float_power' not supported for the input types, and the inputs could not be safely "
+                            "coerced to any supported types according to the casting rule ''safe''")
+        return result_type(dt1, dt2, float64)
+
+
+_FloatPower.__name__ = _FloatPower.__qualname__ = "ufunc"
+float_power = _FloatPower("float_power", 2, op="power")
 
 
 def conjugate(x):
@@ -1441,11 +1524,6 @@ def isposinf(x):
 
 def isneginf(x):
     return logical_and(isinf(x), less(x, 0))
-
-
-def heaviside(x1, x2):
-    x1 = _floats(x1)
-    return where(x1 < 0, 0.0, where(x1 > 0, 1.0, x2))
 
 
 def sinc(x):
@@ -1643,14 +1721,18 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
 def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     # (initial starts the product, as NumPy's reduction: not a last factor)
     a = asarray(a)
-    if initial is None:
+    # (initial=None: from the first element)
+    first = initial is None
+    if first:
         _no_identity(a, axis, where, "multiply")
     if initial is _NoValue:
         initial = None
     # (where=, #1944: the mask checked here, then the runtime's product folds the kept elements only, from the identity
     # or initial, in the order NumPy's iterator takes for the input, the result and the mask)
     m = None if where is True else _where_mask(a, where, axis)
-    r = _np.prod(a, axis, keepdims, dtype, initial, m)
+    if isinstance(out, ndarray):
+        _reduce_out_check("multiply", a, axis, keepdims, out)
+    r = _np._fp_deferred(_np.prod, (a, axis, keepdims, dtype, initial, m, first), out)
     return _out(r, out, "reduce")
 
 
@@ -3670,9 +3752,8 @@ def select(condlist, choicelist, default=0):
     return res
 
 
-# (the floating-point error modes, as NumPy's seterr keeps them. Sagebrush's only floating-point warning is a cast's
-# 'invalid' one (#2149), so 'invalid' is passed to the runtime; the others are kept and returned, with no effect yet.
-# 'call', 'print' and 'log' for 'invalid' are refused as not supported yet)
+# (the floating-point error modes, as NumPy's seterr keeps them; 'under' with no effect yet; 'call', 'print' and 'log'
+# refused)
 _err = {"divide": "warn", "over": "warn", "under": "ignore", "invalid": "warn"}
 
 
@@ -3688,6 +3769,7 @@ def _set_err(new):
         raise NotImplementedError("np.seterr: invalid=%r is not supported yet" % (new["invalid"],))
     _err.update(new)
     _np._set_invalid_mode(new["invalid"])
+    _np._set_fp_modes(new["divide"], new["over"])
 
 
 def _err_after(all, divide, over, under, invalid):

@@ -4302,12 +4302,16 @@ method(type, "mro", (c: any) => c.$mro.filter((x: any) => !x.$hidden));
 export function subclassable(P: PyType, jsClass: any, fields: string[] = []) {
   P.$jsBase = jsClass;
   if (fields.length) P.$impl = new Set(fields);
-  // (a subclass's instance is the base type's object, re-prototyped)
-  const adopt = (cls: any, o: any) => {
-    if (cls !== P) Object.setPrototypeOf(o, cls.$ctor!.prototype);
+  // (a subclass's instance is the base type's object, re-prototyped; one the base type gives back as it was given
+  // (complex(z) is z) copied first, so the argument keeps its type: np.complex128(z) made z itself an np.complex128)
+  const adopt = (cls: any, o: any, args: any[]) => {
+    if (cls !== P) {
+      if (args.includes(o)) o = Object.assign(Object.create(Object.getPrototypeOf(o)), o);
+      Object.setPrototypeOf(o, cls.$ctor!.prototype);
+    }
     return o;
   };
-  allocator(P, (cls: any, ...args: any[]) => adopt(cls, P(...args)), (pos, names, values) => adopt(pos[0], callKw(P, pos.slice(1), names, values)));
+  allocator(P, (cls: any, ...args: any[]) => adopt(cls, P(...args), args), (pos, names, values) => adopt(pos[0], callKw(P, pos.slice(1), names, values), values.concat(pos)));
 }
 subclassable(bytesType, PyBytes, ["a", "n"]);
 subclassable(bytearray, PyByteArray, ["a", "n"]);
