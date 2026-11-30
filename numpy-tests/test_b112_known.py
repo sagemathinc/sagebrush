@@ -1,11 +1,13 @@
-# numpy.linalg.lstsq's B112 rows near the cutoff: exactly rank-deficient systems whose leftover singular value is
-# near eps max(s), at the cutoff, so NumPy 2.5.1 and Sagebrush compute it on different sides of it (the Householder
-# updates' BLAS summation order). b112_known.json records NumPy's rank and exact residual for each. Sagebrush's
-# noise check (src/runtime/numpy_linalg.ts gelsd) answers each as NumPy does: the rank must be NumPy's and the exact
-# residual at most NumPy's times (1 + tol), on both sides. Then the deviation, where NumPy's answer is wrong, each
-# side's own answer asserted, and the rcond = NaN rows, whose digits are rounding noise: their rank and magnitude
-# asserted on both sides, Sagebrush's digits too (exit status 1, which run.py reports, if one changes), the printed
-# lines the same.
+# numpy.linalg.lstsq's KNOWN rows (B112): exactly rank-deficient systems whose leftover singular value is near
+# eps max(s), at the cutoff, so NumPy 2.5.1 and Sagebrush land on different sides of it (the Householder updates'
+# BLAS summation order). b112_known.json records each side's rank and exact residual, and each side's own are
+# asserted (exit status 1, which run.py reports, if one changes); the printed lines, the same on both sides, check
+# that each answer stays a least-squares answer within the fixture's tolerance: its rank within one of NumPy's at
+# the same cutoff and, where "residual_check" is set, its exact residual at most NumPy's times (1 + tol). A row
+# whose residual check isn't met carries a "pinned" outcome: Sagebrush's x along the noise direction is asserted too.
+# Then row 2090's scaled and NaN-column variants (each side's own answer asserted), a genuine small singular value (NumPy's answer asserted on both sides), the deviation, where NumPy's answer is
+# wrong (each side's own asserted), and the rcond = NaN rows, whose digits are rounding noise (their rank and
+# magnitude asserted on both sides, Sagebrush's digits too).
 import json
 import sys
 from fractions import Fraction
@@ -30,10 +32,47 @@ for r in known["rows"]:
     A, b = np.array(r["a"]), np.array(r["b"])
     x, _, rank, _ = np.linalg.lstsq(A, b, rcond=r["rcond"])
     res = residual(A, x, b)
-    print(r["row"], r["shape"], "rcond", r["rcond"], "rank as NumPy's:", int(rank) == r["numpy_rank"],
-          "residual within tolerance:", res <= r["numpy_residual"] * (1 + tol))
-    if int(rank) != r["numpy_rank"] or not res <= r["numpy_residual"] * (1 + tol):
-        fail(r["row"], "rank %d, residual %.6g; NumPy's %d, %.6g" % (int(rank), res, r["numpy_rank"], r["numpy_residual"]))
+    print(r["row"], r["shape"], "rcond", r["rcond"], "rank within one:", abs(int(rank) - r["numpy_rank"]) <= 1)
+    if r["residual_check"]:
+        print("  residual within tolerance:", res <= r["numpy_residual"] * (1 + tol))
+    else:
+        print("  residual check not met; pinned outcome asserted")
+    side = "sagebrush" if SAGEBRUSH else "numpy"
+    if int(rank) != r[side + "_rank"] or abs(res - r[side + "_residual"]) > 1e-9 * r[side + "_residual"]:
+        fail(r["row"], "%s rank %d, residual %.10g; recorded %d, %.10g" % (side, int(rank), res, r[side + "_rank"], r[side + "_residual"]))
+    p = r.get("pinned")
+    if SAGEBRUSH and p:
+        d = np.array(p["direction"], dtype=float)
+        along = abs(float(x @ d) / float(np.sqrt(d @ d)))
+        if not along > p["min_component"]:
+            fail(r["row"], "|x| along %s is %.3g, pinned > %.3g: noise direction no longer kept" % (p["direction"], along, p["min_component"]))
+
+# Row 2090's variants (r0745 review): A and b scaled by 2^600 or 2^-600, and b beside a column with a NaN. Each side
+# answers as at row 2090 (dgelsd's rank depends on A's singular values alone, and powers of 2 scale them exactly):
+# NumPy rank 1, x = [0.075, 0.075]; Sagebrush rank 2, x = [1.28e15, -1.28e15]. Each side's own answer asserted.
+c = np.array([[-4.0, -2, 2, 6, -2, 4]] * 2).T
+b = np.array([-4.0, -3, -3, -2, 0, 2])
+for name, A, B in [("2^600", c * 2.0 ** 600, b * 2.0 ** 600), ("2^-600", c * 2.0 ** -600, b * 2.0 ** -600),
+                   ("NaN column", c, np.array([b, [1, 0, 0, 0, 0, np.nan]]).T)]:
+    x, _, rank, _ = np.linalg.lstsq(A, B, rcond=0)
+    x = x if x.ndim == 1 else x[:, 0]
+    print("2090 variant", name, "rank within one:", abs(int(rank) - 1) <= 1)
+    want = [1284586453546238.5, -1284586453546239.0] if SAGEBRUSH else [0.075, 0.075]
+    if int(rank) != (2 if SAGEBRUSH else 1) or not np.allclose(x, want, rtol=1e-12, atol=0):
+        fail("2090 variant " + name, "rank %d, x %r; recorded %d, %r" % (int(rank), x.tolist(), 2 if SAGEBRUSH else 1, want))
+
+# A genuine small singular value: A = [[1, 3], [2d, -d]], d = 2^-53, det -7d exactly, s[-1] = 2.46e-16 = 0.35 eps
+# max(s), above the cutoff 1e-30 max(s): rank 2 and NumPy's residual 1.25 (x ~ 4e15, its rounding), asserted on both
+# sides. (Rounding residues of exactly singular matrices, the KNOWN rows above, are as large relative to max(s), so no
+# tie-break by size or residual tells them from this one.)
+d53 = 2.0 ** -53
+A = np.array([[1, 3], [2 * d53, -d53]])
+b = np.array([11.0, 1])
+x, _, rank, _ = np.linalg.lstsq(A, b, rcond=1e-30)
+res = residual(A, x, b)
+print("[[1, 3], [2d, -d]] rcond 1e-30: rank", int(rank), "residual %.6g" % res)
+if int(rank) != 2 or res != 1.25:
+    fail("[[1, 3], [2d, -d]]", "rank %d, residual %r; NumPy's 2, 1.25" % (int(rank), res))
 
 # Deviation 1: A = I + 10 N (31 x 31, N the shift), whose smallest singular value is 9.9e-31 (1 / |A^-1|, A^-1's
 # entries (-10)^(j-i)), below the cutoff 1e-30 max(s) = 1.1e-29: rank 30. NumPy 2.5.1 (dgelsd's divide and conquer)
@@ -48,8 +87,7 @@ if not SAGEBRUSH and (int(rank) != 31 or abs(s[-1] - 3.060107451777704e-28) > 1e
     fail("I + 10 N", "NumPy's rank %d, s[-1] %.6g; recorded 31, 3.06e-28" % (int(rank), s[-1]))
 print("  deviation asserted")
 
-# rcond = NaN: dgelsd keeps every singular value, rounding residues included, and so does Sagebrush (the noise check
-# never runs there). x along a residue's direction is 1/s times a rounding residue (about 1e14 to 1e15 here), so its
+# rcond = NaN: dgelsd keeps every singular value, rounding residues included, and so does Sagebrush. x along a residue's direction is 1/s times a rounding residue (about 1e14 to 1e15 here), so its
 # digits depend on BLAS order: the rank and x's magnitude printed and asserted on both sides, Sagebrush's own x and
 # exact residual asserted too. NumPy's digits differ between OpenBLAS's kernels (the rank-1 3 x 3's x[0] is
 # -6.27e13 with Haswell's, -4.18e14 with Sandybridge's, -1.90e15 by default), so only the Haswell values are recorded,

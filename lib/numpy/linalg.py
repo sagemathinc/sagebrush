@@ -409,7 +409,7 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
 
 
 def lstsq(a, b, rcond=None):
-    """As NumPy 2.5's (dgelsd, with _nplinalg's noise check): an int32 rank, residuals only when the rank is N and
+    """As NumPy 2.5's (_nplinalg's dgelsd): an int32 rank, residuals only when the rank is N and
     M > N, float32 results for float32 inputs, an array rcond broadcast as the gufunc's third input."""
     a, b = _np.asarray(a), _np.asarray(b)
     is_1d = b.ndim == 1

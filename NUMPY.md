@@ -126,19 +126,13 @@ pass, and CI runs them.
   complex eigenvectors normalized as LAPACK does), `svd` (one-sided Jacobi),
   `pinv`, `lstsq`, `matrix_rank`, `norm`, `cond`, `matrix_power`, and stacked
   (batched) inputs.
-  - `lstsq` is a port of LAPACK's `dgelsd`, with two documented differences.
-    The first is a least-residual check that runs only when a kept singular
-    value lies within NumPy's default-cutoff window, at or below
-    max(M, N)·eps·max(s). That value is a rounding residue, and which side of
-    the cutoff it lands on depends on BLAS order. If the answer at the default
-    cutoff fits no right-hand side worse and at least one better, that answer
-    is returned. Each column's residual is compared on its own, scaled, and
-    columns with an Inf or NaN are ignored. The check never runs at
-    `rcond=NaN`, where every singular value is kept, as in NumPy. A genuine
-    singular value in the window can also be dropped when that fits every
-    column better: `A=[[1,3],[2d,-d]]`, `b=[11,1]`, `d=2^-53`, `rcond=1e-30`
-    gives rank 1 and residual 1.0, where NumPy's rank 2 has 1.25.
-  - The second: for `I + 10·N` (31×31, N the shift) at `rcond=1e-30`, NumPy's
+  - `lstsq` is a port of LAPACK's `dgelsd`. Where an exactly rank-deficient
+    matrix's leftover singular value lies near eps·max(s), which side of the
+    cutoff it lands on depends on BLAS order, in NumPy and here. Those rows
+    are KNOWN rows (`numpy-tests/b112_known.json`), asserted per side. A
+    residual tie-break for them was tried and dropped: a genuine small
+    singular value can't be told from rounding noise by its size.
+  - One documented difference: for `I + 10·N` (31×31, N the shift) at `rcond=1e-30`, NumPy's
     `dgelsd` reports a smallest singular value of 3.06e-28, about 309× the
     true 9.9e-31, and so returns rank 31. Sagebrush's value is correct to
     1e-14, and its rank is 30.
