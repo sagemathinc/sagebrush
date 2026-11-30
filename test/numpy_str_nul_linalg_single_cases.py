@@ -184,3 +184,21 @@ for p_ in (None, 2, -2):
     show(f"cond float32 past range stacked p={p_}", lambda: L.cond(np.array([big, np.eye(2, dtype=f4)]), p_))
 for p_ in (1, np.inf):
     show(f"cond with a NaN p={p_}", lambda: L.cond(np.array([[np.nan, 1], [1, 1]], dtype=f4), p_))
+# (the second review's holds) a cutoff that would widen pinv's stack is NumPy's ValueError (s is its out= operand);
+# norm's axis pair normalized as NumPy's (the same axis twice its ValueError, out of range its AxisError); a scalar
+# with many NULs before a non-NUL compares, and is stored, in linear time
+st4 = np.array([[[[10, 0], [0, 7]]], [[[20, 0], [0, 10]]]])
+for kw in ("rtol", "rcond"):
+    for dt in (f4, np.float64):
+        show(f"pinv {dt.__name__} stack widened by {kw}", lambda: L.pinv(st4.astype(dt), **{kw: np.array([[.9, .1, .9]], dtype=dt)}))
+for ax in ((-3, -3), (-1, -1), (0, -3), (1, 1), (5, 5), (0, 3), (-4, 0), (-3, -1)):
+    for p_ in (1, -1, np.inf, None, "fro", 2):
+        show(f"norm axis={ax} ord={p_}", lambda: L.norm(np.ones((2, 3, 4), dtype=f4), p_, axis=ax))
+import time
+for n in (40_000, 200_000):
+    s = "a" + "\0" * n + "b"
+    for t, f in (("str ==", lambda: np.array(["a"]) == s), ("rstr <", lambda: s < np.array(["a"])),
+                 ("stored ==", lambda: np.array([s]) == "a")):
+        t0 = time.perf_counter()
+        r = f().tolist()
+        print(f"{t} 'a' + {n} NULs + 'b' | {r} within 2 s: {time.perf_counter() - t0 < 2}")

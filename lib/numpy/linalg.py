@@ -392,6 +392,12 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=None):
     u, s, vh = svd(a0 if single else a, full_matrices=False)
     # (one rtol per matrix of a stack: rtol[..., newaxis], as NumPy's)
     cutoff = _np.asarray(rtol)[..., None] * _np.max(s, axis=-1, keepdims=True)
+    # (NumPy divides into s itself, its out= operand: a cutoff that would widen the stack is its ValueError)
+    wide = _np.broadcast_shapes(cutoff.shape, s.shape)
+    if wide != s.shape:
+        shape = lambda t: "(" + ",".join(str(d) for d in t) + ("," if len(t) == 1 else "") + ")"
+        raise ValueError("non-broadcastable output operand with shape %s doesn't match the broadcast shape %s"
+                         % (shape(s.shape), shape(wide)))
     large = s > cutoff
     sinv = _np.where(large, 1 / _np.where(large, s, 1), 0).astype(s.dtype)
     v, w = _np.swapaxes(vh, -1, -2), sinv[..., :, None] * _np.swapaxes(u, -1, -2)
@@ -473,9 +479,11 @@ def norm(x, ord=None, axis=None, keepdims=False):
         if ord == 1:
             return _np.sum(a, axis=axis, keepdims=keepdims)
         return _np.sum(a ** ord, axis=axis, keepdims=keepdims) ** (1.0 / ord)
-    # (the two axes as non-negative indices, as NumPy's normalize_axis_index makes them: the 1 and inf norms
-    # reduce one axis and then index the other)
-    r0, r1 = (ax + x.ndim if -x.ndim <= ax < 0 else ax for ax in axis)
+    # (the two axes as non-negative indices, as NumPy's normalize_axis_index makes them (AxisError out of range):
+    # the 1 and inf norms reduce one axis and then index the other; the same axis twice is NumPy's ValueError)
+    r0, r1 = (_np._normalize_axis_index(ax, x.ndim) for ax in axis)
+    if r0 == r1:
+        raise ValueError("Duplicate axes given.")
     a = _np.abs(x)
     if ord is None or ord == "fro":
         r = _np.sqrt(_np.sum(a * a, axis=axis))
