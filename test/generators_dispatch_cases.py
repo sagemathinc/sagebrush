@@ -806,6 +806,21 @@ show("anext default () exhausted, StopIteration args", lambda: anext_stop_args((
 show("anext default (1, 2) exhausted, StopIteration args", lambda: anext_stop_args((1, 2)))
 
 
+# ... and inside a handler: the StopIteration has no __context__ (the handled exception is not chained)
+def anext_stop_in_handler(d):
+    try:
+        raise RuntimeError("active")
+    except RuntimeError:
+        try:
+            next(anext(Exhausted(), d))
+        except StopIteration as e:
+            return e.args, e.value, repr(e.__context__), repr(e.__cause__), e.__suppress_context__
+
+
+show("anext default (1, 2) exhausted in a handler, StopIteration context", lambda: anext_stop_in_handler((1, 2)))
+show("anext default None exhausted in a handler, StopIteration context", lambda: anext_stop_in_handler(None))
+
+
 # throw() of a class whose construction gives no exception: that TypeError is what the generator gets (CPython's
 # PyErr_NormalizeException)
 class BadResult(Exception):

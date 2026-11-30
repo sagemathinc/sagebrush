@@ -3,7 +3,7 @@
 import { writeSync, readSync } from "fs";
 import {
   T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, lookupType, isType, raise, builtin, sig, tuple, hooks,
-  isinstance, toPyExc, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
+  isinstance, toPyExc, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox, newException,
 } from "./object";
 import * as O from "./ops";
 import { consumeCtrlC } from "./interrupt";
@@ -707,8 +707,8 @@ const anextStep = (a: AnextAwaitable, call: (it: any) => any): any => {
     return call(it);
   } catch (e: any) {
     // (StopIteration(default) for any default, None and a tuple too: args (None,), as CPython's
-    // _PyGen_SetStopIterationValue)
-    if (isinstance(toPyExc(e), T.StopAsyncIteration)) raise(T.StopIteration, a.dflt);
+    // _PyGen_SetStopIterationValue; no __context__, the caller's handled exception not chained, as CPython's)
+    if (isinstance(toPyExc(e), T.StopAsyncIteration)) throw newException(T.StopIteration, [a.dflt]);
     throw e;
   }
 };
