@@ -259,13 +259,15 @@ export function createNotebook(root, opts = {}) {
   // ---------------------------------------------------------- output areas
   // Text goes into <pre> runs; pictures (Jupyter MIME bundles) into <figure>s.
   // (`kind`: the text is a run's error ({exception: {ename, evalue}}) or its value ({result: true}), as the kernel says:
-  //  in a <pre> of its own, marked (sbKind, sbError), which saveOutputs saves as Jupyter's error or execute_result)
+  //  in a <pre> of its own, marked (sbKind, sbError), which saveOutputs saves as Jupyter's error or execute_result;
+  //  its `mark` says which one: a marked <pre> goes on only with the same mark, so two values in a row are two outputs,
+  //  and one without a mark (a loaded output) is always its own)
   function appendText(box, text, isErr, kind = null) {
-    const k = kind?.exception ? "error" : kind?.result ? "result" : null;
+    const k = kind?.exception ? "error" : kind?.result ? "result" : null, mark = k ? kind.mark ?? null : null;
     let pre = box.lastElementChild;
-    if (!pre || pre.tagName !== "PRE" || pre.sbBundle || (pre.sbKind ?? null) !== k) {
+    if (!pre || pre.tagName !== "PRE" || pre.sbBundle || (pre.sbKind ?? null) !== k || (k && (mark === null || pre.sbMark !== mark))) {
       pre = box.appendChild(h("pre", "txt"));
-      if (k) pre.sbKind = k;
+      if (k) { pre.sbKind = k; pre.sbMark = mark; }
       if (k === "error") pre.sbError = { ename: String(kind.exception.ename ?? ""), evalue: String(kind.exception.evalue ?? "") };
     }
     pre.appendChild(isErr ? h("span", "e", { textContent: text }) : document.createTextNode(text));

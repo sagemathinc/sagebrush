@@ -2,32 +2,36 @@
 // what src/notebook-session.ts sends for them (a print and an error's traceback marked with ename and evalue; a value's
 // text marked result; a display() and a rich value marked result), in the real notebook component over the real journal
 // store; then saved, exported, reloaded, reopened and saved again from the page. The same runs with the marks left
-// out, for what is shown and the output hash.
+// out, for what is shown and the output hash; and the old hash (outOld), with the messages cut as they were before
+// the marks: a print, two values in a row (exec of a loop compiled 'single') and a print, one message then.
 import { W, N, H, IP, createNotebook, WorkerKernel } from "./all.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const get = (db, st, k) => new Promise((ok, no) => { const r = db.transaction(st).objectStore(st).get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const TB = 'Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\nValueError: bad\n';
 const MESSAGES = [
-  [{ stream: "stdout", text: "p\n" }, { stream: "stderr", text: TB, exception: { ename: "ValueError", evalue: "bad" } }],
-  [{ stream: "stdout", text: "2\n", result: true }],
+  [{ stream: "stdout", text: "p\n" }, { stream: "stderr", text: TB, exception: { ename: "ValueError", evalue: "bad" }, mark: 1 }],
+  [{ stream: "stdout", text: "2\n", result: true, mark: 2 }],
   [{ display: { "text/plain": "shown", "text/html": "<i>shown</i>" } }, { display: { "text/plain": "PLAIN", "text/html": "<b>value</b>" }, metadata: { "text/html": { isolated: true } }, result: true }],
+  [{ stream: "stdout", text: "p\n" }, { stream: "stdout", text: "1\n", result: true, mark: 3 }, { stream: "stdout", text: "2\n", result: true, mark: 4 }, { stream: "stdout", text: "q\n" }],
 ];
+// (unmarked, as the session cut them before: a value's text went on in the message it was written in)
+const PLAIN = { 3: [{ stream: "stdout", text: "p\n1\n2\nq\n" }] };
 
 async function session(w, hdb, Kit, marked) {
-  const strip = (m) => { const { exception, result, ...rest } = m; return rest; };
+  const strip = (m) => { const { exception, result, mark, ...rest } = m; return rest; };
   const w0 = { terminate() {}, postMessage(m) {
     if (m.code === undefined) return;
     const i = Number(/cell(\d+)/.exec(m.code)?.[1] ?? 0);
     queueMicrotask(() => {
       w0.onmessage({ data: { id: m.id, start: true } });
-      for (const x of MESSAGES[i]) w0.onmessage({ data: { id: m.id, ...(marked ? x : strip(x)) } });
+      for (const x of marked ? MESSAGES[i] : PLAIN[i] ?? MESSAGES[i].map(strip)) w0.onmessage({ data: { id: m.id, ...x } });
       w0.onmessage({ data: { id: m.id, done: true, ms: 1, ...(i === 0 ? { error: true } : {}) } });
     });
   } };
   const k = new WorkerKernel({ createWorker: () => w0 });
-  const hashes = [];
-  k.on("run", (rec) => hashes.push(rec.out));
+  const hashes = [], old = [];
+  k.on("run", (rec) => { hashes.push(rec.out); old.push(rec.outOld); });
   k.start();
   const id = crypto.randomUUID();
   const st = new Kit.JournalStore(w.main, hdb, id, { name: "errres", mode: "python", cells: MESSAGES.map((_, i) => ({ id: `c${i}`, code: `cell${i}` })) }, H);
@@ -36,7 +40,7 @@ async function session(w, hdb, Kit, marked) {
   await nb.attach(st);
   for (const c of nb.cells()) { await nb.run(c); await sleep(10); }
   const shown = nb.cells().map((c) => c.out.innerHTML);
-  return { k, st, nb, root, id, shown, hashes };
+  return { k, st, nb, root, id, shown, hashes, old };
 }
 
 window.run = async () => {
@@ -64,6 +68,16 @@ window.run = async () => {
   const reopened = nb2.snapshot();
   for (const c of nb2.cells()) c.out.sbLoaded = null;
   const rebuilt = nb2.snapshot();
+  // (a notebook saved by Jupyter, its error's traceback coloured: opened, and saved again from what the page shows,
+  //  the traceback as loaded, its colour codes kept)
+  const ANSI = { output_type: "error", ename: "ValueError", evalue: "bad", traceback: ["\x1b[31m---------\x1b[0m", "\x1b[31mValueError\x1b[0m: bad"] };
+  const cst = new Kit.JournalStore(w.main, hdb, crypto.randomUUID(), { name: "ansi", mode: "python", cells: [{ id: "a0", code: "raise ValueError('bad')", outputs: [ANSI] }] }, H);
+  const croot = document.body.appendChild(document.createElement("div"));
+  const nb3 = createNotebook(croot, { kernel: s.k, reactive: false });
+  await nb3.attach(cst);
+  for (const c of nb3.cells()) c.out.sbLoaded = null;
+  const coloured = { want: ANSI, got: nb3.snapshot().cells[0]?.outputs ?? [], shown: nb3.cells()[0]?.out.textContent };
+  nb3.destroy(); await cst.release(); croot.remove();
   nb2.destroy();
   await st.release();
   root.remove();
@@ -71,6 +85,6 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { shown: s.shown, shownPlain: plain.shown, hashes: s.hashes, plainHashes: plain.hashes, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), reopened: outs(reopened), rebuilt: outs(rebuilt) };
+  return { shown: s.shown, shownPlain: plain.shown, hashes: s.hashes, plainHashes: plain.hashes, old: s.old, plainOld: plain.old, coloured, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), reopened: outs(reopened), rebuilt: outs(rebuilt) };
 };
 window.ready = true;

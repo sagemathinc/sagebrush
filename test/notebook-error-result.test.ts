@@ -43,6 +43,17 @@ test("a value: its text on stdout marked result; a rich value's display marked r
   assert.ok(!d[0].result, "display(): not the run's value");
   assert.equal(d[1].result, true, "the cell's value");
   assert.equal(d[1].display["text/html"], "<b>x</b>");
+  // (a partial line before a value or an error: written apart, unmarked, not inside the marked message; after a first
+  //  write, which goes at once (the 100 ms rule), so the partial line is still held when the value comes)
+  const part = (await run("print('x')\nprint('a', end='')\n1+1")).filter((m) => m.stream);
+  assert.deepEqual([part.filter((m) => !m.result).map((m) => m.text).join(""), part.filter((m) => m.result).map((m) => m.text)], ["x\na", ["2\n"]]);
+  const partErr = (await run("print('x')\nprint('a', end='')\nraise ValueError('v')")).filter((m) => m.stream);
+  assert.equal(partErr.filter((m) => !m.exception).map((m) => m.text).join(""), "x\na");
+  assert.ok(partErr.some((m) => m.exception) && partErr.filter((m) => m.exception).every((m) => m.exception.ename === "ValueError" && !m.text.startsWith("a")), "the traceback, marked, apart");
+  // (two values in one run, each its own: a loop compiled 'single' calls the displayhook for each)
+  const two = (await run("exec(compile('for i in [1, 2]:\\n i\\n', '<inner>', 'single'))")).filter((m) => m.result);
+  assert.deepEqual(two.map((m) => m.text), ["1\n", "2\n"]);
+  assert.ok(typeof two[0].mark === "number" && two[0].mark !== two[1].mark, "a mark of its own each");
   const none = await run("x = 3");
   assert.ok(!none.some((m) => m.result || m.exception), "no value, no error: nothing marked");
 });

@@ -35,9 +35,11 @@
 // {error} if the load failed.  Every answer and every run's `done` has `mode`
 // and `modeReady`: whether that language's environment is loaded.
 // Out: {id, start}, then any of
-//      {id, target, stream: "stdout" | "stderr", text, exception?, result?}  (`exception`:
-//                                 {ename, evalue}, the text is the run's error's
-//                                 traceback; `result`: the text is the run's value)
+//      {id, target, stream: "stdout" | "stderr", text, exception?, result?, mark?}
+//                                 (`exception`: {ename, evalue}, the text is the
+//                                 run's error's traceback; `result`: the text is
+//                                 the run's value; `mark`: which one, the same in
+//                                 each message of one, so two values are two)
 //      {id, target, display: {mime: data}, metadata?, result?}   rich output (Jupyter
 //                                 MIME bundle; `result`: the run's value)
 //      {id, target, interact: spec}           controls to draw
@@ -162,14 +164,16 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   let target: number | null = null;
   // (what the text being written is, when it is a run's error or its value: said with each of its stream messages, so
   //  a page can keep it as Jupyter's error or execute_result, and one that doesn't still shows the text: tagged)
-  let tag: { exception: { ename: string; evalue: string } } | { result: true } | null = null;
+  // (`mark`: which error or value, one number per tagged write in a session, so two values in a row are two outputs)
+  let tag: ({ exception: { ename: string; evalue: string } } | { result: true }) & { mark?: number } | null = null;
+  let marks = 0;
   const write = (fd: number, text: string) => {
     if (current !== null && text) post({ id: current, target, stream: fd === 2 ? "stderr" : "stdout", text, ...(tag ?? {}) });
   };
   // (`f`'s writes alone in their messages, each with `t`)
   const tagged = (t: NonNullable<typeof tag>, f: () => void) => {
     flush();
-    tag = t;
+    tag = { ...t, mark: ++marks };
     try {
       f();
       flush();
