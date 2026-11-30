@@ -2243,10 +2243,15 @@ class EllipticCurve_rational_field:
             sage: E(0, -1)
             (0 : -1 : 1)
         """
-        if len(args) == 1 and not isinstance(args[0], (list, tuple)) and args[0] == 0:
-            return EllipticCurvePoint(self, None)
         if len(args) == 1:
-            args = tuple(args[0])
+            point = args[0]
+            if isinstance(point, EllipticCurvePoint):
+                # Torsion elements iterate over subgroup coordinates.
+                args = point._key()
+            elif not isinstance(point, (list, tuple)) and point == 0:
+                return EllipticCurvePoint(self, None)
+            else:
+                args = tuple(point)
         fr = _qfrac
         if len(args) == 3:
             x, y, z = (fr(t) for t in args)

@@ -11,7 +11,7 @@
 // one D1 batch, its conditions evaluated inside it. Nothing is cached (no-store); nothing is logged.
 import { loadChain, pairHost, type WriterCore } from "./writers.ts";
 import { bucket, type D1 } from "./store.ts";
-import type { PersonDeps, PersonSession } from "./person.ts";
+import { reauthCovers, type PersonDeps, type PersonSession } from "./person.ts";
 
 /** A pairing's life: the person must approve within it (the approval's own life, schemas §4). */
 export const PAIRING_LIFE_MS = 10 * 60_000;
@@ -27,6 +27,10 @@ export const PAIRING_CLAIM_MS = 60_000;
 const AUTH_FRESH_MS = 5 * 60_000;
 /** A pairing request's body cap. */
 export const PAIRING_BODY_MAX = 4096;
+/** An approval's body: a person's approval and the host's certificate, each one signed object. Fixed, not SIGNED_MAX:
+ * the certificate's schema maximum is 379 bytes, and an approval is far under 64 KiB (stating its maximum in the schema
+ * is a follow-up), so a large body is refused before it is parsed. */
+export const APPROVE_BODY_MAX = 2 * 65536 + 1024;
 /** The per-source, per-account and per-pairing limits (§3). */
 export const PAIRING_LIMITS = Object.freeze({
   requestsPerSourceHour: 10, livePerSource: 5, liveTotal: 10_000, pollsPerMinute: 30, lookupsPerAccount: 10, lookupsPerSource: 30, approvesPerAccount: 120,
@@ -107,7 +111,7 @@ export async function handlePairing(req: Request, url: URL, env: Env, getCore: (
   const now = hooks.now ?? (() => Date.now());
   try {
     const codeKey = await pairingCodeKey(core, env.LEASE_KEY_SEED);
-    const body = await readBody(req, path === APPROVE ? 2 * core.SIGNED_MAX + 1024 : PAIRING_BODY_MAX, 10_000);
+    const body = await readBody(req, path === APPROVE ? APPROVE_BODY_MAX : PAIRING_BODY_MAX, 10_000);
     if (body === null) return bare(408);
     if (path === HOST_PAIR || path === HOST_RESULT) {
       const source = (req.headers.get("cf-connecting-ip") ?? "unknown").slice(0, 64);
@@ -122,7 +126,7 @@ export async function handlePairing(req: Request, url: URL, env: Env, getCore: (
     if (s.kind !== "ok") return refusal("unauthenticated");
     if (!ACCOUNT.test(s.account)) return bare(500);
     if (path === LOOKUP) return await lookup(db, core, codeKey, now, s.account, (req.headers.get("cf-connecting-ip") ?? "unknown").slice(0, 64), body);
-    return await approve(db, core, aud, now, hooks, s.account, body);
+    return await approve(db, core, aud, now, hooks, s.account, s.reauthMs, body);
   } catch (e) {
     if (e instanceof Refused) return refusal(e.code);
     const code = codeOf(e);
@@ -316,7 +320,7 @@ async function lookup(db: D1, core: PairingCore, codeKey: CryptoKey, now: () => 
 }
 
 /** POST /pairings/approve: the claim, then pairHost, then the claim's release (§1.4, §2.2). */
-async function approve(db: D1, core: PairingCore, aud: string, now: () => number, hooks: PairingHooks, account: string, bytes: Uint8Array): Promise<Response> {
+async function approve(db: D1, core: PairingCore, aud: string, now: () => number, hooks: PairingHooks, account: string, reauthMs: number | null, bytes: Uint8Array): Promise<Response> {
   const t = now();
   if (!(await bucket(db, `pair-approve:${account}`, PAIRING_LIMITS.approvesPerAccount, MINUTE, t, core.newId()))) no("rate");
   const b = bodyOf(bytes, ["approval", "cert", "pairing"]);
@@ -347,6 +351,9 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
   const tc = now();
   if (tc >= a.not_after_ms || tc < a.at_ms - 5 * 60_000) no("approval_stale");
   if (!(tc - a.auth_time_ms <= AUTH_FRESH_MS && a.auth_time_ms <= tc + AUTH_FRESH_MS)) no("stale_auth");
+  // (and that sign-in is this request session's own re-authentication, as for a chain append: the approval's signed
+  // auth_time alone could claim a fresh sign-in under a session that last signed in long ago, or under another session)
+  if (!reauthCovers(reauthMs, a.auth_time_ms, tc)) no("stale_auth");
   // ONE batch: exactly one racer's UPDATE changes a row, and only its approval is spent
   const claim = core.newId(), until = tc + PAIRING_CLAIM_MS;
   const claimable = `p.expires_ms > ?3 AND (p.claim IS NULL OR p.claim_until_ms <= ?3) AND NOT ${CERTIFIED}`;
