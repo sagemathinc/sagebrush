@@ -1008,7 +1008,8 @@ class IntegerMod:
             sage: GF(7)(2).is_square(), GF(7)(3).is_square(), Mod(4, 15).is_square()
             (True, False, True)
         """
-        return bool(_sqrt_mod_all(self._v, self._parent._n, first=True))
+        return self._v == 0 or all(_sqrt_mod_prime_power(self._v, p, e)[0]
+                                   for p, e in _factor_int(self._parent._n))
 
     def sqrt(self, extend=True, all=False):
         """A square root (the least, as an integer); all=True: all of them,
@@ -1019,7 +1020,7 @@ class IntegerMod:
             sage: GF(7)(2).sqrt(), GF(13)(10).sqrt(all=True), Mod(4, 15).sqrt()
             (3, [6, 7], 2)
         """
-        roots = _sqrt_mod_all(self._v, self._parent._n)
+        roots = _sqrt_mod_all(self._v, self._parent._n, first=not all)
         if all:
             return [_elt(self._parent, r) for r in roots]
         if not roots:
@@ -1335,57 +1336,77 @@ def _sqrt_mod_prime(a, p):
     return sorted({r, p - r})
 
 
-def _sqrt_mod_all(a, n, first=False):
-    """All square roots of a modulo n (sorted), via the prime powers and CRT."""
-    a %= n
-    if n == 1:
-        return [0]
-    if n < 2000:
-        rs = [x for x in range(n) if x * x % n == a]
-        return rs[:1] if first else rs
-    parts = []
-    for p, e in _factor_int(n):
-        pe = p ** e
-        if pe < 2000 or p == 2:
-            rs = [x for x in range(pe) if x * x % pe == a % pe] if pe < 10 ** 6 else None
-            if rs is None:
-                raise NotImplementedError("square roots modulo large powers of 2")
+def _sqrt_mod_prime_power(a, p, e):
+    """Root classes modulo a divisor of p^e, by valuation and Hensel lifting."""
+    a %= p ** e
+    if not a:
+        return [0], p ** ((e + 1) // 2)
+    v = 0
+    while a % p == 0:
+        a //= p
+        v += 1
+    if v % 2:
+        return [], 1
+    scale = p ** (v // 2)
+    e -= v
+    q = p ** e
+    if p == 2:
+        if a % min(8, q) != 1:
+            return [], 1
+        if e <= 2:
+            roots = [1] if e == 1 else [1, 3]
         else:
-            rs = _sqrt_mod_prime(a, p)
-            for k in range(1, e):
-                pk1 = p ** (k + 1)
-                new = set()
-                for r in rs:
-                    if (r * r - a) % pk1 == 0:
-                        new.add(r)
-                        continue
-                    if r % p == 0:
-                        # a divisible by p: lift by brute force over the digit
-                        for t in range(p):
-                            s_ = r + t * p ** k
-                            if (s_ * s_ - a) % pk1 == 0:
-                                new.add(s_ % pk1)
-                        continue
-                    inv = pow(2 * r, -1, p)
-                    t = (-(r * r - a) // p ** k * inv) % p
-                    new.add((r + t * p ** k) % pk1)
-                    new.add((pk1 - (r + t * p ** k) % pk1) % pk1)
-                rs = sorted(x for x in new if (x * x - a) % pk1 == 0)
-        if not rs:
+            # For k >= 3, adding 2^(k-1) flips bit k of an odd square.
+            r = 1
+            for k in range(3, e):
+                if ((r * r - a) >> k) & 1:
+                    r += 1 << (k - 1)
+            roots = [r, -r % q, r + q // 2, (-r + q // 2) % q]
+    else:
+        roots = _sqrt_mod_prime(a, p)
+        if roots:
+            r, precision = roots[0], 1
+            # Newton's update doubles the number of correct p-adic digits.
+            while precision < e:
+                precision = min(2 * precision, e)
+                pk = p ** precision
+                r = (r - (r * r - a) * pow(2 * r, -1, pk)) % pk
+            roots = [r, q - r]
+    return [scale * r for r in roots], scale * q
+
+
+def _check_residue_list(n, count, what):
+    from _sage_matrix import _allocation_allowance, _check_allocation
+    # Include Python objects, their integer digits, and working lists.
+    need = count * (128 + 2 * ((n.bit_length() + 7) // 8))
+    _check_allocation(what, need, _allocation_allowance(), "one list")
+
+
+def _sqrt_mod_all(a, n, first=False):
+    """Combine root classes by CRT and expand them only for all=True."""
+    if a == 0 and first:
+        return [0]
+    parts, period, count = [], 1, 1
+    for p, e in _factor_int(n):
+        roots, q = _sqrt_mod_prime_power(a, p, e)
+        if not roots:
             return []
-        parts.append((rs, pe))
-    out = [0]
-    M = 1
-    for rs, pe in parts:
-        new = []
-        for x in out:
-            for r in rs:
-                t = (r - x) * pow(M, -1, pe) % pe
-                new.append(x + M * t)
-        out = new
-        M *= pe
-    out = sorted(x % n for x in out)
-    return out[:1] if first else out
+        parts.append((roots, q, period, pow(period, -1, q)))
+        period *= q
+        count *= len(roots)
+
+    def combine(i, x):
+        if i == len(parts):
+            yield x
+        else:
+            roots, q, m, inv = parts[i]
+            for r in roots:
+                yield from combine(i + 1, x + m * ((r - x) * inv % q))
+
+    if first:
+        return [min(combine(0, 0))]
+    _check_residue_list(n, count * (n // period), "The list of modular square roots")
+    return sorted(r + t for r in combine(0, 0) for t in range(0, n, period))
 
 
 def primitive_root(n, check=True):

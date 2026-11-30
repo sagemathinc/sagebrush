@@ -1,0 +1,12 @@
+1 singular square True
+1 singular roots [3, 726, 732, 1455, 1461, 2184]
+1 odd valuation False
+2 rational argument -1
+2 nonunit denominator ZeroDivisionError: inverse of Mod(0, 3) does not exist
+2 incompatible residue ArithmeticError: reduction modulo 3 not defined
+3 inverse value -1
+3 zero parent Cyclotomic Field of order 2 and degree 1
+3 one parent Cyclotomic Field of order 4 and degree 2
+18 dyadic zero True
+18 dyadic singular roots [2, 262142, 262146, 524286, 524290, 786430, 786434, 1048574]
+18 dyadic nonsquare False

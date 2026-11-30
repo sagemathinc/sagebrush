@@ -181,6 +181,16 @@ class _Cyc:
             return repr(self.c[0] if self.c else 0)
         return _poly_repr(self.c, "zeta%d" % self.m)
 
+    def parent(self):
+        from _sage_nf import CyclotomicField
+        return CyclotomicField(self.m)
+
+    def __invert__(self):
+        if not any(self.c):
+            raise ZeroDivisionError("number field element division by zero")
+        from sage_all import QQ
+        return _Cyc(self.m, [QQ(c) for c in (~self.parent()(self.c))._c])
+
     # arithmetic in Q(zeta_m) (elements of different cyclotomic fields meet
     # in Q(zeta_lcm))
     @staticmethod
@@ -671,13 +681,23 @@ class DirichletCharacter:
             sage: [chi(a) for a in range(5)]
             [0, 1, zeta4, -zeta4, -1]
         """
-        k = self._log(int(a))
+        from _sage_ff import IntegerMod, Zmod
+        from fractions import Fraction
+        from operator import index
+        n = self.modulus()
+        if isinstance(a, IntegerMod):
+            if a.modulus() % n:
+                raise ArithmeticError("reduction modulo %s not defined" % n)
+            a = int(a)
+        elif isinstance(a, Fraction):
+            a = int(Zmod(n)(a))
+        else:
+            a = index(a % n)
+        k = self._log(a)
+        lam = self._G._zeta_order()
         if k is None:
-            return 0
-        lam = self._G._lam
-        j = sum(ei * x for ei, x in zip(self._e, k)) % lam if lam else 0
-        if self._G._zeta_order() <= 2:
-            return 1 if j == 0 else -1
+            return _Cyc(lam, [0])
+        j = sum(ei * x for ei, x in zip(self._e, k)) % lam
         return _Cyc.zeta_power(lam, j)
 
     def values(self):
