@@ -619,3 +619,42 @@ for v in [b'abc', b'\xff', 'abcdef', [1, 2], (1,), np.array([1, 2]), np.array(5)
 for dt in ['i8', 'f8', '?', 'U3']:
     t('objcastpart', objcast(lambda o: 10 if o == 1 else 'bad' if dt != 'U3' else [1], dt, np.array([1, 2], object)))
     t('objcastpart', objcast(lambda o: 'bad' if o == 1 else 10 if dt != 'U3' else [1], dt, np.array([1, 2], object)))
+
+
+# --- an input cast to object first copied (contiguous) when 0-d or 1-d of at most 8192, as NumPy's
+# check_for_trivial_loop, so a reversed one doesn't flip the lanes; past 8192, or after a 2-d input's cast, not
+def objhead(a, b, out):
+    def f():
+        Count.n = 0
+        return np.equal(a, b, signature='OO->O', casting='unsafe', out=out).ravel().tolist()[:3]
+    return f
+
+
+for n in [3, 8192, 8193]:
+    t('objcopy', objhead([Count()], np.arange(n)[::-1], np.empty(n, object)[::-1]))
+t('objcopy', objhead(np.zeros((1, 3), int)[:, ::-1], np.array(Count(), object), np.empty((1, 3), object)[:, ::-1]))
+t('objcopy', objhead(np.zeros(3, int)[::-1], np.array(Count(), object), np.empty(3, object)[::-1]))
+
+
+# --- an array-like operand of the object loop converted once
+class Arr:
+    calls = 0
+
+    def __array__(self, dtype=None, copy=None):
+        Arr.calls += 1
+        return np.array([1, 2])
+
+
+t('objarrlike', lambda: (np.equal(Arr(), [1, 2], signature='OO->O').tolist(), Arr.calls))
+
+
+# --- into U: a mapping proxy or a generic alias is no sequence, a bytes subclass decoded as bytes
+class Bsub(bytes):
+    def decode(self, *a, **k):
+        return 'custom'
+
+
+import types
+for v in [types.MappingProxyType({1: 2}), Bsub(b'abc'), types.MappingProxyType({}), Bsub(b'\xff')]:
+    t('objcastU8', objcast(v, 'U8'))
+t('objcastU8', objcast(lambda o: list[int], 'U8'))

@@ -7,6 +7,7 @@ import collections as _collections
 import itertools as _itertools
 import math as _math
 import operator as _operator
+import types as _types
 import numpy as np
 
 UniqueAllResult = _collections.namedtuple("UniqueAllResult", ["values", "indices", "inverse_indices", "counts"])
@@ -152,7 +153,7 @@ def signature(uf, sig, args, casting, dtype, out=None, where=True):
     if (a is not None and b is not None and a != b and {a.name, b.name} != {"int64", "uint64"}
             or o is not None and o.kind != "b" and not (o.kind == "O" and (a is None or a == o) and (b is None or b == o))):
         raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % uf.__name__)
-    res = []
+    res, given = [], []
     for i, (x, t) in enumerate(zip(args, ts)):
         # (a Python int, float or complex is weak: converted into the loop's type by value, as NumPy's, 257 into
         # int8 its OverflowError, under any casting rule)
@@ -160,6 +161,7 @@ def signature(uf, sig, args, casting, dtype, out=None, where=True):
             res.append(np.asarray(x, t))
             continue
         a = np.asarray(x)
+        given.append(a)
         if t is not None and not np.can_cast(a.dtype, t, casting):
             raise np._UFuncTypeError("Cannot cast ufunc '%s' input %d from %r to %r with casting rule '%s'" % (uf.__name__, i, a.dtype, t, casting))
         # (each input in the loop's type: an object loop's elements as a U array holds them, NULs dropped)
@@ -184,8 +186,18 @@ def signature(uf, sig, args, casting, dtype, out=None, where=True):
                              % (_fmt_shape(o1.shape), _fmt_shape(shape)))
         # (the lanes in NumPy's iterator order: the axes as its K order sorts them by the operands' strides (args as
         # given, out too), an axis flipped where out is given and every operand's stride along it is negative or 0;
-        # a result made here laid out in that order)
-        sts = [_bstrides(np.asarray(z), len(shape)) for z in args] + ([] if o1 is None else [_bstrides(o1, len(shape))])
+        # a result made here laid out in that order. An input not object, 0-d or 1-d of at most NumPy's default
+        # buffer size, 8192, is first cast into a new contiguous array by check_for_trivial_loop, its strides those
+        # of the copy; it copies the inputs in turn and stops at the first other one that needs a cast)
+        sts, cp = [], True
+        for z in given:
+            if cp and z.dtype.kind != "O":
+                cp = z.ndim == 0 or z.ndim == 1 and z.shape[0] <= 8192
+                if cp:
+                    z = np.empty(z.shape, object)
+            sts.append(_bstrides(z, len(shape)))
+        if o1 is not None:
+            sts.append(_bstrides(o1, len(shape)))
         outer = _iter_axes(sts, len(shape))
         flip = [o1 is not None and _b.any(s[k] < 0 for s in sts) and _b.all(s[k] <= 0 for s in sts) for k in range(len(shape))]
         r = np.empty(tuple(shape[k] for k in outer), object).transpose([outer.index(k) for k in range(len(shape))])
@@ -257,10 +269,12 @@ def _ustr(v):
     if isinstance(v, np.ndarray) and v.ndim == 0:
         v = v.item()
     if isinstance(v, bytes):
-        return v.decode("ascii")
+        return bytes.decode(v, "ascii")
     if isinstance(v, str):
         return v
-    if isinstance(v, np.ndarray) or not isinstance(v, dict) and hasattr(type(v), "__getitem__"):
+    # (PySequence_Check: a dict, a mapping proxy or a generic alias has no sq_item, a class with __getitem__ has)
+    if isinstance(v, np.ndarray) or not isinstance(v, (dict, _types.MappingProxyType, _types.GenericAlias)) \
+            and hasattr(type(v), "__getitem__"):
         raise ValueError("setting an array element with a sequence")
     return str(v)
 
