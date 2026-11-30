@@ -161,6 +161,39 @@ class FoldOneForbidden(tzinfo):
         return timedelta(microseconds=1)
 
 
+class SlotYear(date):
+    __slots__ = ('_year',)
+
+
+class SlotFold(datetime):
+    __slots__ = ('_fold',)
+
+
+class SlotTzinfo(datetime):
+    __slots__ = ('_tzinfo',)
+
+
+class SlotDays(timedelta):
+    __slots__ = ('_days',)
+
+
+class SlotAll(datetime):
+    __slots__ = ('_year', '_month', '_day', '_hour', '_minute', '_second',
+                 '_microsecond', '_tzinfo', '_fold', '_hashcode')
+
+
+class SlotClock(time):
+    __slots__ = ('_hour', '_minute', '_second', '_microsecond', '_tzinfo', '_fold',
+                 '_hashcode')
+
+
+class StateForbidden(datetime):
+    _getstate = forbidden
+
+    def utcoffset(self):
+        return timedelta(0)
+
+
 def utc_cases():
     show('1 cancellation', lambda: timedelta(seconds=1, milliseconds=-999.9985))
     show('1 large mixed units', lambda: timedelta(seconds=1e12, minutes=1e-8))
@@ -254,6 +287,24 @@ def utc_cases():
     show('8 time strftime', lambda: t.strftime('%H|%f|%z|%:z|%Z'))
     show('8 date isoformat', lambda: (HiddenDateSlots(2024, 1, 2).isoformat(), str(HiddenDateSlots(2024, 1, 2))))
     show('8 date strftime', lambda: (HiddenDateSlots(2024, 1, 2).strftime('%Y-%m-%d'), format(HiddenDateSlots(2024, 1, 2), '%F')))
+    show('9 date slot', lambda: (SlotYear(2024, 1, 2).isoformat(), SlotYear(2024, 1, 2).strftime('%Y-%m-%d')))
+    x = SlotFold(2024, 1, 2, fold=1)
+    show('9 datetime fold slot hash', lambda: hash(x) == hash(datetime(2024, 1, 2)))
+    x = SlotFold(2024, 1, 2, tzinfo=timezone(timedelta(microseconds=1)))
+    show('9 datetime fold slot equality', lambda: x == datetime(2024, 1, 1, 23, 59, 59, 999999, UTC))
+    x = SlotTzinfo(2024, 1, 2, tzinfo=UTC)
+    show('9 datetime tzinfo slot', lambda: x.astimezone(timezone.utc) is x)
+    show('9 timedelta slot', lambda: (SlotDays(microseconds=1).total_seconds(), (date(2024, 1, 1) + SlotDays(1)).isoformat()))
+    x = SlotAll(2024, 1, 2, 3, 4, 5, 6, timezone(timedelta(hours=1)), fold=1)
+    w = datetime(2024, 1, 2, 2, 4, 5, 6, UTC)
+    show('9 all datetime slots', lambda: (x.isoformat(), x.strftime('%F %f %z'), x == w, hash(x) == hash(w),
+                                          (x + timedelta(1)).isoformat(), x - w, x.astimezone(UTC).isoformat(),
+                                          x.ctime(), x.toordinal(), x.timetuple()[:6]))
+    t = SlotClock(3, 4, 5, 6, timezone(timedelta(hours=1)), fold=1)
+    show('9 all time slots', lambda: (t.isoformat(), t.strftime('%H %f %z'), t == time(2, 4, 5, 6, UTC),
+                                      hash(t) == hash(time(2, 4, 5, 6, UTC)),
+                                      datetime.combine(date(2024, 1, 2), t).isoformat()))
+    show('9 naive hash without _getstate', lambda: hash(StateForbidden(2024, 1, 2)) == hash(datetime(2024, 1, 2)))
     show('8 timetuple override', lambda: CustomTuple(2024, 1, 1, microsecond=123).strftime('%Y|%F|%H|%f'))
 
 

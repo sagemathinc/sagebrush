@@ -256,7 +256,7 @@ def _wrap_strftime(object, format, timetuple):
                 i += 1
                 if ch == 'f':
                     if freplace is None:
-                        us = clock._microsecond.__get__(object) if clock else 0
+                        us = _stored(object, '_microsecond') if clock else 0
                         freplace = '%06d' % us
                     newformat.append(freplace)
                 elif ch == 'z':
@@ -557,6 +557,11 @@ def _check_tzname(name):
         raise TypeError("tzinfo.tzname() must return None or a string, "
                         f"not {type(name).__name__!r}")
 
+# Sagebrush: as C _datetime, which reads its fields from the C struct, read a
+# stored field where the constructor wrote it (a subclass slot of the same name
+# included), without calling a subclass's __getattribute__.
+_stored = object.__getattribute__
+
 # name is the offset-producing method, "utcoffset" or "dst".
 # offset is what it returned.
 # If offset isn't None or timedelta, raises TypeError.
@@ -574,17 +579,17 @@ def _same_offset(a, b):
 # dt's stored fields with the other fold, made without calling a subclass's
 # __new__, replace() or utcoffset().
 def _flip_fold_offset(dt):
-    return datetime.utcoffset(_with_fold(dt, not datetime._fold.__get__(dt)))
+    return datetime.utcoffset(_with_fold(dt, not _stored(dt, '_fold')))
 
 # Sagebrush: as C _datetime's new_datetime_ex2, a copy of dt's stored fields
 # with the given fold, of dt's type, made without calling its constructor.
 def _with_fold(dt, fold):
     t = object.__new__(type(dt))
-    for field in (date._year, date._month, date._day, datetime._hour, datetime._minute,
-                  datetime._second, datetime._microsecond, datetime._tzinfo):
-        field.__set__(t, field.__get__(dt))
-    datetime._hashcode.__set__(t, -1)
-    datetime._fold.__set__(t, int(fold))
+    for name in ('_year', '_month', '_day', '_hour', '_minute', '_second',
+                 '_microsecond', '_tzinfo'):
+        object.__setattr__(t, name, _stored(dt, name))
+    object.__setattr__(t, '_hashcode', -1)
+    object.__setattr__(t, '_fold', int(fold))
     return t
 
 def _check_utc_offset(name, offset):
@@ -870,9 +875,9 @@ class timedelta:
 
     def _to_microseconds(self):
         # Sagebrush: as C _datetime, bypass subclass attribute lookup.
-        return ((timedelta._days.__get__(self) * 86400 +
-                 timedelta._seconds.__get__(self)) * 1000000 +
-                timedelta._microseconds.__get__(self))
+        return ((_stored(self, '_days') * 86400 +
+                 _stored(self, '_seconds')) * 1000000 +
+                _stored(self, '_microseconds'))
 
     def __floordiv__(self, other):
         if not isinstance(other, (int, timedelta)):
@@ -1156,8 +1161,8 @@ class date:
         - https://www.cl.cam.ac.uk/~mgk25/iso-time.html
         """
         # Sagebrush: as C _datetime, format the stored date fields.
-        return "%04d-%02d-%02d" % (date._year.__get__(self), date._month.__get__(self),
-                                   date._day.__get__(self))
+        return "%04d-%02d-%02d" % (_stored(self, '_year'), _stored(self, '_month'),
+                                   _stored(self, '_day'))
 
     __str__ = isoformat
 
@@ -1183,8 +1188,8 @@ class date:
     def timetuple(self):
         "Return local time tuple compatible with time.localtime()."
         # Sagebrush: as C _datetime, use the stored date fields.
-        return _build_struct_time(date._year.__get__(self), date._month.__get__(self),
-                                  date._day.__get__(self), 0, 0, 0, -1)
+        return _build_struct_time(_stored(self, '_year'), _stored(self, '_month'),
+                                  _stored(self, '_day'), 0, 0, 0, -1)
 
     def toordinal(self):
         """Return proleptic Gregorian ordinal for the year, month and day.
@@ -1193,8 +1198,8 @@ class date:
         contribute to the result.
         """
         # Sagebrush: as C _datetime, use the date slots on both date types.
-        return _ymd2ord(date._year.__get__(self), date._month.__get__(self),
-                         date._day.__get__(self))
+        return _ymd2ord(_stored(self, '_year'), _stored(self, '_month'),
+                         _stored(self, '_day'))
 
     # Sagebrush: as C _datetime, None a value, not an omission
     def replace(self, year=_UNCHANGED, month=_UNCHANGED, day=_UNCHANGED):
@@ -1262,7 +1267,7 @@ class date:
     def __add__(self, other):
         "Add a date to a timedelta."
         if issubclass(type(other), timedelta) and not issubclass(type(self), datetime):
-            return date._add_days(self, timedelta._days.__get__(other))
+            return date._add_days(self, _stored(other, '_days'))
         return NotImplemented
 
     __radd__ = __add__
@@ -1273,7 +1278,7 @@ class date:
         if issubclass(type(self), datetime) or issubclass(type(other), datetime):
             return NotImplemented
         if issubclass(type(other), timedelta):
-            return date._add_days(self, -timedelta._days.__get__(other))
+            return date._add_days(self, -_stored(other, '_days'))
         if issubclass(type(other), date):
             return timedelta(date.toordinal(self) - date.toordinal(other))
         return NotImplemented
@@ -1574,9 +1579,9 @@ class time:
     # in whole seconds, comparing wall-clock microseconds directly.
     def _cmp(self, other, allow_mixed=False):
         assert isinstance(other, time)
-        mine = (time._time_seconds(self), time._microsecond.__get__(self))
-        theirs = (time._time_seconds(other), time._microsecond.__get__(other))
-        if time._tzinfo.__get__(self) is time._tzinfo.__get__(other):
+        mine = (time._time_seconds(self), _stored(self, '_microsecond'))
+        theirs = (time._time_seconds(other), _stored(other, '_microsecond'))
+        if _stored(self, '_tzinfo') is _stored(other, '_tzinfo'):
             return _cmp(mine, theirs)
         myoff = time.utcoffset(self)
         otoff = time.utcoffset(other)
@@ -1591,8 +1596,8 @@ class time:
         return _cmp((mine[0] - mysec, mine[1]), (theirs[0] - otsec, theirs[1]))
 
     def _time_seconds(self):
-        return (time._hour.__get__(self) * 3600 + time._minute.__get__(self) * 60 +
-                time._second.__get__(self))
+        return (_stored(self, '_hour') * 3600 + _stored(self, '_minute') * 60 +
+                _stored(self, '_second'))
 
     # Sagebrush: as C _datetime, hash the full UTC delta for an aware time.
     def __hash__(self):
@@ -1603,7 +1608,7 @@ class time:
             if tzoff is None:
                 self._hashcode = hash(time._getstate(self)[0])
             else:
-                us = time._time_seconds(self) * 1000000 + time._microsecond.__get__(self)
+                us = time._time_seconds(self) * 1000000 + _stored(self, '_microsecond')
                 us -= timedelta._to_microseconds(tzoff)
                 self._hashcode = hash(timedelta(microseconds=us))
         return self._hashcode
@@ -1645,8 +1650,8 @@ class time:
         'minutes', 'seconds', 'milliseconds' and 'microseconds'.
         """
         # Sagebrush: as C _datetime, format the stored clock fields and tzinfo.
-        s = _format_time(time._hour.__get__(self), time._minute.__get__(self),
-                         time._second.__get__(self), time._microsecond.__get__(self),
+        s = _format_time(_stored(self, '_hour'), _stored(self, '_minute'),
+                         _stored(self, '_second'), _stored(self, '_microsecond'),
                          timespec)
         tz = time._tzstr(self)
         if tz:
@@ -1683,8 +1688,8 @@ class time:
         # The year must be >= 1000 else Python's strftime implementation
         # can raise a bogus exception.
         # Sagebrush: as C _datetime, use the stored clock fields.
-        timetuple = (1900, 1, 1, time._hour.__get__(self),
-                     time._minute.__get__(self), time._second.__get__(self),
+        timetuple = (1900, 1, 1, _stored(self, '_hour'),
+                     _stored(self, '_minute'), _stored(self, '_second'),
                      0, 1, -1)
         return _wrap_strftime(self, format, timetuple)
 
@@ -1703,7 +1708,7 @@ class time:
         """Return the timezone offset as timedelta, positive east of UTC
          (negative west of UTC)."""
         # Sagebrush: as C _datetime, use the stored tzinfo.
-        tz = time._tzinfo.__get__(self)
+        tz = _stored(self, '_tzinfo')
         if tz is None:
             return None
         offset = tz.utcoffset(None)
@@ -1718,7 +1723,7 @@ class time:
         "-5:00", "EDT", "US/Eastern", "America/New York" are all valid replies.
         """
         # Sagebrush: as C _datetime, use the stored tzinfo.
-        tz = time._tzinfo.__get__(self)
+        tz = _stored(self, '_tzinfo')
         if tz is None:
             return None
         name = tz.tzname(None)
@@ -1991,12 +1996,12 @@ class datetime(date):
             raise TypeError(f"combine() argument 2 must be datetime.time, not {type(time).__name__}")
         # Sagebrush: as C _datetime, read the slots of both arguments.
         if tzinfo is _UNCHANGED:
-            tzinfo = _time_class._tzinfo.__get__(time)
-        args = (_date_class._year.__get__(date), _date_class._month.__get__(date),
-                _date_class._day.__get__(date), _time_class._hour.__get__(time),
-                _time_class._minute.__get__(time), _time_class._second.__get__(time),
-                _time_class._microsecond.__get__(time), tzinfo)
-        fold = _time_class._fold.__get__(time)
+            tzinfo = _stored(time, '_tzinfo')
+        args = (_stored(date, '_year'), _stored(date, '_month'),
+                _stored(date, '_day'), _stored(time, '_hour'),
+                _stored(time, '_minute'), _stored(time, '_second'),
+                _stored(time, '_microsecond'), tzinfo)
+        fold = _stored(time, '_fold')
         if fold:
             return cls(*args, fold=fold)
         return cls(*args)
@@ -2056,10 +2061,10 @@ class datetime(date):
         # Sagebrush: as C _datetime, use the stored date, clock, and tzinfo.
         dst = datetime.dst(self)
         dst = -1 if dst is None else int(timedelta._to_microseconds(dst) != 0)
-        return _build_struct_time(date._year.__get__(self), date._month.__get__(self),
-                                  date._day.__get__(self), datetime._hour.__get__(self),
-                                  datetime._minute.__get__(self),
-                                  datetime._second.__get__(self), dst)
+        return _build_struct_time(_stored(self, '_year'), _stored(self, '_month'),
+                                  _stored(self, '_day'), _stored(self, '_hour'),
+                                  _stored(self, '_minute'),
+                                  _stored(self, '_second'), dst)
 
     def _mktime(self):
         """Return integer POSIX timestamp."""
@@ -2171,7 +2176,7 @@ class datetime(date):
 
         # Sagebrush: as C _datetime, a conversion to the stored tzinfo returns
         # self before utcoffset() is called; a None offset converts as naive.
-        mytz = datetime._tzinfo.__get__(self)
+        mytz = _stored(self, '_tzinfo')
         if mytz is not None:
             if tz is mytz:
                 return self
@@ -2230,10 +2235,10 @@ class datetime(date):
         if not isinstance(timespec, str):
             raise TypeError(f"isoformat() argument 2 must be str, not {type(timespec).__name__}")
         # Sagebrush: as C _datetime, format the stored date, clock and tzinfo.
-        s = ("%04d-%02d-%02d%c" % (date._year.__get__(self), date._month.__get__(self),
-                                   date._day.__get__(self), sep) +
-             _format_time(datetime._hour.__get__(self), datetime._minute.__get__(self),
-                          datetime._second.__get__(self), datetime._microsecond.__get__(self),
+        s = ("%04d-%02d-%02d%c" % (_stored(self, '_year'), _stored(self, '_month'),
+                                   _stored(self, '_day'), sep) +
+             _format_time(_stored(self, '_hour'), _stored(self, '_minute'),
+                          _stored(self, '_second'), _stored(self, '_microsecond'),
                           timespec))
 
         off = datetime.utcoffset(self)
@@ -2277,7 +2282,7 @@ class datetime(date):
         """Return the timezone offset as timedelta positive east of UTC (negative west of
         UTC)."""
         # Sagebrush: as C _datetime, use the stored tzinfo.
-        tz = datetime._tzinfo.__get__(self)
+        tz = _stored(self, '_tzinfo')
         if tz is None:
             return None
         offset = tz.utcoffset(self)
@@ -2292,7 +2297,7 @@ class datetime(date):
         "-5:00", "EDT", "US/Eastern", "America/New York" are all valid replies.
         """
         # Sagebrush: as C _datetime, use the stored tzinfo.
-        tz = datetime._tzinfo.__get__(self)
+        tz = _stored(self, '_tzinfo')
         if tz is None:
             return None
         name = tz.tzname(self)
@@ -2309,7 +2314,7 @@ class datetime(date):
         info.
         """
         # Sagebrush: as C _datetime, use the stored tzinfo.
-        tz = datetime._tzinfo.__get__(self)
+        tz = _stored(self, '_tzinfo')
         if tz is None:
             return None
         offset = tz.dst(self)
@@ -2354,7 +2359,7 @@ class datetime(date):
         # objects, their offsets as C datetime_utcoffset reads them (not a
         # subclass's utcoffset()), compared by stored components as C
         # delta_cmp does.
-        if datetime._tzinfo.__get__(self) is datetime._tzinfo.__get__(other):
+        if _stored(self, '_tzinfo') is _stored(other, '_tzinfo'):
             return _cmp((self._year, self._month, self._day,
                          self._hour, self._minute, self._second,
                          self._microsecond),
@@ -2392,23 +2397,23 @@ class datetime(date):
     # Sagebrush: as C _datetime, normalize the sum of the stored components
     # and construct the subclass directly, with fold reset to zero.
     def _add_delta(self, delta, factor):
-        us = (datetime._microsecond.__get__(self) +
-              factor * timedelta._microseconds.__get__(delta))
+        us = (_stored(self, '_microsecond') +
+              factor * _stored(delta, '_microseconds'))
         carry, us = divmod(us, 1000000)
         seconds = (datetime._time_seconds(self) +
-                   factor * timedelta._seconds.__get__(delta) + carry)
+                   factor * _stored(delta, '_seconds') + carry)
         carry, seconds = divmod(seconds, 86400)
-        ordinal = date.toordinal(self) + factor * timedelta._days.__get__(delta) + carry
+        ordinal = date.toordinal(self) + factor * _stored(delta, '_days') + carry
         if 0 < ordinal <= _MAXORDINAL:
             hour, rem = divmod(seconds, 3600)
             minute, second = divmod(rem, 60)
             return type(self)(*_ord2ymd(ordinal), hour, minute, second, us,
-                              datetime._tzinfo.__get__(self))
+                              _stored(self, '_tzinfo'))
         raise OverflowError("date value out of range")
 
     def _time_seconds(self):
-        return (datetime._hour.__get__(self) * 3600 + datetime._minute.__get__(self) * 60 +
-                datetime._second.__get__(self))
+        return (_stored(self, '_hour') * 3600 + _stored(self, '_minute') * 60 +
+                _stored(self, '_second'))
 
     def __add__(self, other):
         "Add a datetime and a timedelta."
@@ -2428,14 +2433,14 @@ class datetime(date):
         # Sagebrush: as C _datetime, call the offsets on the stored tzinfo
         # objects, then subtract the stored date and clock components.
         offset_us = 0
-        if datetime._tzinfo.__get__(self) is not datetime._tzinfo.__get__(other):
+        if _stored(self, '_tzinfo') is not _stored(other, '_tzinfo'):
             myoff = datetime.utcoffset(self)
             otoff = datetime.utcoffset(other)
             if myoff is not otoff:
                 if myoff is None or otoff is None:
                     raise TypeError("can't subtract offset-naive and offset-aware datetimes")
                 offset_us = timedelta._to_microseconds(otoff) - timedelta._to_microseconds(myoff)
-        us = datetime._microsecond.__get__(self) - datetime._microsecond.__get__(other)
+        us = _stored(self, '_microsecond') - _stored(other, '_microsecond')
         return timedelta(date.toordinal(self) - date.toordinal(other),
                          datetime._time_seconds(self) - datetime._time_seconds(other),
                          us + offset_us)
@@ -2445,16 +2450,17 @@ class datetime(date):
             # Sagebrush: as C _datetime, the offset of the fold-0 copy as C
             # datetime_utcoffset reads it, not a subclass's replace() or
             # utcoffset().
-            t = _with_fold(self, 0) if datetime._fold.__get__(self) else self
+            t = _with_fold(self, 0) if _stored(self, '_fold') else self
             tzoff = datetime.utcoffset(t)
             if tzoff is None:
-                self._hashcode = hash(t._getstate()[0])
+                # (as C _datetime, the stored fields, not a subclass's _getstate())
+                self._hashcode = hash(datetime._getstate(t)[0])
             else:
                 # Sagebrush: as C _datetime, subtract the offset's stored
                 # components, so a timedelta subclass's __rsub__ is not called.
                 self._hashcode = hash(timedelta(date.toordinal(self),
                                                 datetime._time_seconds(self),
-                                                datetime._microsecond.__get__(self) -
+                                                _stored(self, '_microsecond') -
                                                 timedelta._to_microseconds(tzoff)))
         return self._hashcode
 

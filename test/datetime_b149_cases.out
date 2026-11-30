@@ -63,6 +63,14 @@
 8 time strftime '13|000016|+0000|+00:00|UTC'
 8 date isoformat ('2024-01-02', '2024-01-02')
 8 date strftime ('2024-01-02', '2024-01-02')
+9 date slot ('2024-01-02', '2024-01-02')
+9 datetime fold slot hash True
+9 datetime fold slot equality True
+9 datetime tzinfo slot True
+9 timedelta slot (1e-06, '2024-01-02')
+9 all datetime slots ('2024-01-02T03:04:05.000006+01:00', '2024-01-02 000006 +0100', True, True, '2024-01-03T03:04:05.000006+01:00', datetime.timedelta(0), '2024-01-02T02:04:05.000006+00:00', 'Tue Jan  2 03:04:05 2024', 738887, (2024, 1, 2, 3, 4, 5))
+9 all time slots ('03:04:05.000006+01:00', '03 000006 +0100', True, True, '2024-01-02T03:04:05.000006+01:00')
+9 naive hash without _getstate True
 8 timetuple override '0007|0007-02-03|04|000123'
 [America/New_York]
 3 gap fold 0 '2024-03-10T03:30:00.123456-04:00'
