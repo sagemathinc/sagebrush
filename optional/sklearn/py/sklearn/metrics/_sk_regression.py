@@ -129,13 +129,32 @@ def root_mean_squared_error(y_true, y_pred, *, sample_weight=None, multioutput="
     return _sk_output_average(output_errors, multioutput)
 
 
+def _sk_divide(numerator, denominator):
+    # (numerator / denominator, with the RuntimeWarnings NumPy's division gives under np.errstate, which Sagebrush's
+    # numpy doesn't give yet: a finite nonzero value over zero, "divide by zero"; 0/0 or inf/inf, "invalid value")
+    err = np.geterr()
+    finite_num = np.isfinite(numerator)
+    flags = (("divide", np.any(finite_num & (numerator != 0) & (denominator == 0)), "divide by zero"),
+             ("invalid", np.any(((numerator == 0) & (denominator == 0)) | (np.isinf(numerator) & np.isinf(denominator))),
+              "invalid value"))
+    for kind, hit, what in flags:
+        if not bool(hit) or err[kind] == "ignore":
+            continue
+        msg = "%s encountered in divide" % what
+        if err[kind] == "raise":
+            raise FloatingPointError(msg)
+        warnings.warn(msg, RuntimeWarning, stacklevel=3)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return numerator / denominator
+
+
 def _assemble_fraction_of_explained_deviance(numerator, denominator, n_outputs, multioutput, force_finite):
     dtype = numerator.dtype
 
     nonzero_denominator = denominator != 0
 
     if not force_finite:
-        output_scores = 1 - (numerator / denominator)
+        output_scores = 1 - _sk_divide(numerator, denominator)
     else:
         nonzero_numerator = numerator != 0
         output_scores = np.ones([n_outputs], dtype=dtype)

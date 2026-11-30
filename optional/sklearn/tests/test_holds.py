@@ -1,7 +1,8 @@
 # Review findings on the stack that became M1, each a case: object arrays
 # through check_array, check_X_y and assert_all_finite; type_of_target of
 # objects that aren't strings; a sample_weight of the wrong length in
-# confusion_matrix; missing labels in a text Series given as stratify.
+# confusion_matrix; missing labels in a text Series given as stratify;
+# NumPy's division warnings in r2_score(force_finite=False).
 import warnings
 
 import numpy as np
@@ -53,3 +54,21 @@ case("sss-nan", lambda: list(StratifiedShuffleSplit(n_splits=1, test_size=2, ran
 case("resample-stratify-nan", lambda: resample([0, 1, 2, 3], stratify=y_nan, random_state=0))
 case("tts-stratify-text", lambda: train_test_split([0, 1, 2, 3], stratify=pd.Series(["a", "a", "b", "b"], dtype="str"),
                                                   test_size=2, random_state=0))
+
+# r2_score(force_finite=False) of a constant y_true: NumPy's division warnings, under np.errstate
+from sklearn.metrics import r2_score
+
+
+def r2_warned(y_true, y_pred, **errstate):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        with np.errstate(**errstate):
+            v = r2_score(y_true, y_pred, force_finite=False)
+    return v, [(c.category.__name__, str(c.message)) for c in w]
+
+
+case("r2-divide-warning", lambda: r2_warned([2, 2], [1, 1]))
+case("r2-invalid-warning", lambda: r2_warned([2, 2], [2, 2]))
+case("r2-divide-ignored", lambda: r2_warned([2, 2], [1, 1], divide="ignore"))
+case("r2-divide-raise", lambda: r2_warned([2, 2], [1, 1], divide="raise"))
+case("r2-multioutput", lambda: r2_warned([[2, 1], [2, 3]], [[1, 1], [2, 3]]))

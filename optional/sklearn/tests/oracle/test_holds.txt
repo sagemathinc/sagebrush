@@ -58,3 +58,13 @@ None
 !! ValueError: Input contains NaN
 == tts-stratify-text
 [[1, 2], [3, 0]]
+== r2-divide-warning
+(-inf, [('RuntimeWarning', 'divide by zero encountered in divide')])
+== r2-invalid-warning
+(nan, [('RuntimeWarning', 'invalid value encountered in divide')])
+== r2-divide-ignored
+(-inf, [])
+== r2-divide-raise
+!! FloatingPointError: divide by zero encountered in divide
+== r2-multioutput
+(-inf, [('RuntimeWarning', 'divide by zero encountered in divide')])
