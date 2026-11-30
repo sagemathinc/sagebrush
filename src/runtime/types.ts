@@ -2038,18 +2038,39 @@ export function encode(s: string, encoding: any = "utf-8", errors: any = "strict
   return UC.encodeStr(s, encoding, errors);
 }
 
-const isWs = (c: string) => /[\s\x1c-\x1f\x85]/.test(c);
+// (Python's whitespace, str.isspace's: JS's \s also has U+FEFF, which Python's hasn't)
+const WS = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+const isWs = (c: string) => WS.test(c);
 // Argument checks shared by str methods ("must be str, not int").
+// (a str subclass's instance by its payload)
 function needStr(x: any, what = "must be str"): string {
+  if (x instanceof StrLayout) return x.$v as string;
   if (typeof x !== "string") raise(T.TypeError, `${what}, not ${typeName(x)}`);
   return x;
 }
+// (by code points, as CPython's: a supplementary character is one, never half of one; chars a str or a str
+// subclass's payload)
 function stripChars(s: string, chars: any, left: boolean, right: boolean): string {
+  if (chars instanceof StrLayout) chars = chars.$v;
   if (chars !== null && chars !== undefined && typeof chars !== "string") raise(T.TypeError, `${left && right ? "strip" : left ? "lstrip" : "rstrip"} arg must be None or str`);
   let i = 0, j = s.length;
-  const drop = chars === null || chars === undefined ? isWs : (c: string) => chars.includes(c);
-  if (left) while (i < j && drop(s[i])) i++;
-  if (right) while (j > i && drop(s[j - 1])) j--;
+  const set = chars === null || chars === undefined ? null : new Set(Array.from(chars as string));
+  const drop = (c: string) => (set === null ? isWs(c) : set.has(c));
+  const pairAt = (k: number) => k + 1 < j && /[\ud800-\udbff]/.test(s[k]) && /[\udc00-\udfff]/.test(s[k + 1]);
+  if (left) {
+    while (i < j) {
+      const w = pairAt(i) ? 2 : 1;
+      if (!drop(s.slice(i, i + w))) break;
+      i += w;
+    }
+  }
+  if (right) {
+    while (j > i) {
+      const w = j - 2 >= i && /[\ud800-\udbff]/.test(s[j - 2]) && /[\udc00-\udfff]/.test(s[j - 1]) ? 2 : 1;
+      if (!drop(s.slice(j - w, j))) break;
+      j -= w;
+    }
+  }
   return s.slice(i, j);
 }
 function splitWhitespace(s: string, maxsplit: number): string[] {
@@ -2117,6 +2138,7 @@ method(S, "join", (sep: string, items: any) => {
 method(S, "split", (s: string, sep: any = null, maxsplit: any = -1) => {
   const m = Number(AC.ssizeArg(maxsplit));
   if (sep === null) return splitWhitespace(s, m);
+  if (sep instanceof StrLayout) sep = sep.$v;
   if (typeof sep !== "string") raise(T.TypeError, `must be str or None, not ${typeName(sep)}`);
   if (sep === "") raise(T.ValueError, "empty separator");
   const parts = SP.split(s, sep);
@@ -2126,7 +2148,7 @@ method(S, "split", (s: string, sep: any = null, maxsplit: any = -1) => {
 method(S, "rsplit", (s: string, sep: any = null, maxsplit: any = -1) => {
   const m = Number(AC.ssizeArg(maxsplit));
   if (sep === null) return m < 0 ? splitWhitespace(s, -1) : rsplitWhitespace(s, m);
-  needStr(sep, "must be str or None");
+  sep = needStr(sep, "must be str or None");
   if (sep === "") raise(T.ValueError, "empty separator");
   const parts = SP.split(s, sep);
   if (m >= 0 && parts.length > m + 1) return [parts.slice(0, parts.length - m).join(sep), ...parts.slice(parts.length - m)];
@@ -2149,8 +2171,8 @@ method(S, "strip", (s: string, chars: any = null) => stripChars(s, chars, true, 
 method(S, "lstrip", (s: string, chars: any = null) => stripChars(s, chars, true, false));
 method(S, "rstrip", (s: string, chars: any = null) => stripChars(s, chars, false, true));
 method(S, "replace", (s: string, a: string, b: string, count: any = -1) => {
-  needStr(a, "replace() argument 1 must be str");
-  needStr(b, "replace() argument 2 must be str");
+  a = needStr(a, "replace() argument 1 must be str");
+  b = needStr(b, "replace() argument 2 must be str");
   let c = Number(AC.ssizeArg(count));
   // (matches on code-point boundaries, and no lone surrogates joined: SP)
   if (c < 0 && a !== "") return SP.joinChecked(SP.split(s, a), b);
@@ -2200,7 +2222,8 @@ method(S, "rindex", (s: string, sub: string, start: any = undefined, end: any = 
 method(S, "count", (s: string, sub: any, start: any = undefined, end: any = undefined) => {
   sub = AC.strArg("count", "argument 1", sub);
   const [a, b] = clampRange(s, start, end);
-  if (a > s.length) return 0;
+  // (an interval that ends before it starts holds nothing, the empty string neither, as CPython's)
+  if (a > s.length || b < a) return 0;
   const t = s.slice(a, b);
   return sub === "" ? SP.cpLen(t) + 1 : SP.split(t, sub).length - 1;
 });
@@ -2223,7 +2246,7 @@ function affix(s: string, x: any, start: any, end: any, ends: boolean): boolean 
   return affixAt(s, x, a, b, ends);
 }
 function affixAt(s: string, x: string, a: number, b: number, ends: boolean): boolean {
-  if (a > s.length) return false;
+  if (a > s.length || b < a) return false;
   const t = s.slice(a, b);
   return ends ? t.endsWith(x) && SP.onBoundaries(t, t.length - x.length, x.length) : t.startsWith(x) && SP.onBoundaries(t, 0, x.length);
 }
@@ -2430,15 +2453,18 @@ S.$dict.set("maketrans", new PyStaticMethod(pyfn((...a: any[]) => {
   }
   return d;
 }, "maketrans")));
-method(S, "partition", (s: string, sep: string) => {
-  if (needStr(sep) === "") raise(T.ValueError, "empty separator");
+// (searched by the separator's payload; the separator itself, a str subclass's instance too, in the result, as CPython's)
+method(S, "partition", (s: string, sepArg: any) => {
+  const sep = needStr(sepArg);
+  if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.indexOf(s, sep, 0);
-  return i < 0 ? tuple([s, "", ""]) : tuple([s.slice(0, i), sep, s.slice(i + sep.length)]);
+  return i < 0 ? tuple([s, "", ""]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
-method(S, "rpartition", (s: string, sep: string) => {
-  if (needStr(sep) === "") raise(T.ValueError, "empty separator");
+method(S, "rpartition", (s: string, sepArg: any) => {
+  const sep = needStr(sepArg);
+  if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.lastIndexOf(s, sep, s.length);
-  return i < 0 ? tuple(["", "", s]) : tuple([s.slice(0, i), sep, s.slice(i + sep.length)]);
+  return i < 0 ? tuple(["", "", s]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
 // (a str argument only: astra3 A09)
 method(S, "removeprefix", (s: string, p: any) => ((p = AC.strArg("removeprefix", "argument", p)), s.startsWith(p) && SP.onBoundaries(s, 0, p.length) ? s.slice(p.length) : s));

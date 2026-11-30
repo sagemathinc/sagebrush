@@ -7807,88 +7807,57 @@
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
  },
- "lib/_sage_ffmat.py :: _admit_vector :: NotImplementedError, before anything is built, if not.\"\"\" #0": {
+ "lib/_sage_ffmat.py :: _admit_vector :: allowance = _heap_limit() // _HEAP_SHARE #0": {
   "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_ffmat.py :: _admit_vector :: for its working space) fits this process's budget for one matrix: #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
+ "lib/_sage_ffmat.py :: _admitted_entries :: \"\"\"Read the entries within the heap budget, including the working copy.\"\"\" #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_ffmat.py :: _admit_vector :: if need > limit // _HEAP_SHARE: #0": {
+ "lib/_sage_ffmat.py :: _admitted_entries :: _admit_vector(base, cap + 1, 2, allowance) #0": {
   "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_ffmat.py :: _admit_vector :: limit = _heap_limit() #0": {
+ "lib/_sage_ffmat.py :: _admitted_entries :: allowance = _heap_limit() // _HEAP_SHARE #0": {
   "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_ffmat.py :: _admit_vector :: n, base, -(-need // mib), \" with its working space\" if factor > 1 else \"\", limit // _HEAP_SHARE // mib, _HEAP_SHARE, limit // mib), need, limit // _HEAP_SHARE) #0": {
+ "lib/_sage_ffmat.py :: _admitted_entries :: cap = allowance // (2 * _entry_cost(base)) #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_ffmat.py :: _admit_vector :: raise _refusal(\"a vector of %d entries over %r needs about %d MiB%s, more than sagebrush's budget of %d MiB for one matrix or vector (1/%d of this process's %d MiB heap)\" % ( #0": {
-  "class": "2",
-  "owner": "python (@sagebrush-python)"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: base, cap, limit // _HEAP_SHARE // mib, _HEAP_SHARE, limit // mib), None, limit // _HEAP_SHARE) #0": {
-  "class": "2",
-  "owner": "python (@sagebrush-python)"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: cap = _heap_limit() // _HEAP_SHARE // (2 * _entry_cost(base)) #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: from _sage_matrix import _bounded_list, _MAX_ENTRIES #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: if cap >= _MAX_ENTRIES: #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: if len(entries) <= _MAX_ENTRIES: #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: if not str(e).startswith(\"more than %d \" % cap): #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: mib, limit = 1 << 20, _heap_limit() #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: more than the budget first.\"\"\" #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: raise _refusal(\"a vector over %r of more than %d entries, as they are read, needs more than sagebrush's budget of %d MiB for one matrix or vector (1/%d of this process's %d MiB heap)\" % ( #0": {
-  "class": "2",
-  "owner": "python (@sagebrush-python)"
+ "lib/_sage_ffmat.py :: _admitted_entries :: if str(e) != \"more than %d entries\" % cap: #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
  "lib/_sage_ffmat.py :: _admitted_entries :: return _bounded_list(entries, cap) #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: the budget allows: a list, tuple, range or vector is admitted by its #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: the budget as the limit (the entries as read and the vector converted #0": {
   "class": "2",
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
@@ -8125,11 +8094,6 @@
   "owner": "HMF Python API",
   "row": "inv-27"
  },
- "lib/_sage_matrix.py ::  :: _MAX_ENTRIES = 1 << 22 #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
  "lib/_sage_matrix.py :: Matrix :: NotImplementedError: non-integral exponents not supported #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
@@ -8214,15 +8178,40 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
  },
- "lib/_sage_matrix.py :: _bounded_list :: \"\"\"list(obj), reading at most limit + 1 items: more than limit is a #0": {
+ "lib/_sage_matrix.py :: _allocation_allowance :: from _sage_ffmat import _heap_limit, _HEAP_SHARE #0": {
   "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_matrix.py :: _bounded_list :: ValueError (reported as more than total, when limit is what is left #0": {
+ "lib/_sage_matrix.py :: _allocation_allowance :: return _heap_limit() // _HEAP_SHARE #0": {
   "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
+ },
+ "lib/_sage_matrix.py :: _bounded_list :: \"\"\"list(obj), reading at most limit + 1 items.\"\"\" #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _bounded_list :: allowance = _allocation_allowance() if limit is None else None #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
  "lib/_sage_matrix.py :: _bounded_list :: def _bounded_list(obj, limit=None, what=\"entries\", total=None): #0": {
   "class": "2",
@@ -8244,15 +8233,15 @@
   "owner": "matrices/runtime memory",
   "row": "inv-8"
  },
- "lib/_sage_matrix.py :: _bounded_list :: limit = _MAX_ENTRIES #0": {
+ "lib/_sage_matrix.py :: _bounded_list :: limit = allowance // _SLOT_BYTES #0": {
   "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _bounded_list :: of a budget of total).\"\"\" #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
  "lib/_sage_matrix.py :: _bounded_list :: out = list(itertools.islice(iter(obj), limit + 1)) #0": {
   "class": "2",
@@ -8264,130 +8253,90 @@
   "owner": "matrices/runtime memory",
   "row": "inv-8"
  },
- "lib/_sage_matrix.py :: _bounded_rows :: \"\"\"Rows (each a list), at most limit entries and rows in all.\"\"\" #0": {
+ "lib/_sage_matrix.py :: _bounded_list.too_long :: _check_allocation(\"A list of %s\" % what, (limit + 1) * _SLOT_BYTES, #0": {
   "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_matrix.py :: _bounded_rows :: def _bounded_rows(obj, limit=None): #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _bounded_rows :: \"\"\"Read rows within the allocation budget, letting a scalar be a row.\"\"\" #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _bounded_rows :: if limit is None: #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _bounded_rows :: def _bounded_rows(rows, limit=None): #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _bounded_rows :: limit = _MAX_ENTRIES #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _bounded_rows :: return _matrix_rows_read(rows, limit, True) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _bounded_rows :: r = _bounded_list(r, limit - used, total=limit) #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _dimensions :: if max(m, n) > _sys.maxsize: #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _bounded_rows :: rows = _bounded_list(obj, limit, \"rows\") #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _matrix_data :: entries = _bounded_list(chain((first,), items), limit) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _dict_entries :: if dict.__len__(d) > _MAX_ENTRIES: #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory"
+ "lib/_sage_matrix.py :: _matrix_data :: limit = m if _is_matrix_row(first) else max(m * n, m) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _dict_entries :: raise ValueError(\"more than %d entries\" % _MAX_ENTRIES) #0": {
+ "lib/_sage_matrix.py :: _matrix_rows_read :: allowance = _allocation_allowance() if limit is None else None #0": {
   "class": "2",
-  "owner": "matrices/runtime memory"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_matrix.py :: _read_rows :: \"\"\"The rows of a matrix, each a list: read boundedly (at most limit #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _matrix_rows_read :: def _matrix_rows_read(rows, limit, loose): #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _matrix_rows_read :: if limit is not None: #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _matrix_rows_read :: r = _bounded_list(r, limit - used, total=limit) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _matrix_rows_read :: rows = _bounded_list(rows, limit, \"rows\") #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _read_rows :: \"\"\"Read iterable rows within the allocation budget.\"\"\" #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
  "lib/_sage_matrix.py :: _read_rows :: def _read_rows(rows, limit=None): #0": {
   "class": "2",
   "owner": "matrices/runtime memory",
   "row": "inv-8"
  },
- "lib/_sage_matrix.py :: _read_rows :: if limit is None: #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _read_rows :: limit = _MAX_ENTRIES #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _read_rows :: r = _bounded_list(r, limit - used, total=limit) #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _read_rows :: rows = _bounded_list(rows, limit, \"rows\") #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: a lower bound), so that the need exceeds the allowance exactly when the #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: def _shape(m, n, limit=None): #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: if limit is None: #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: if m > limit or n > limit or m * n > limit: #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: integers, each and their product at most limit (beyond, the memory #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: limit = _MAX_ENTRIES #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: raise _memguard.memory_guard(\"A %d x %d matrix\" % (m, n), max(m, n, m * n) * _SLOT_BYTES, limit * _SLOT_BYTES, \"one matrix\", #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _vector_dim :: \"\"\"The degree of a vector space: as _dim, at most the entry limit.\"\"\" #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _vector_dim :: if n > _MAX_ENTRIES: #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _vector_dim :: raise NotImplementedError(\"a vector space of dimension %d exceeds sagebrush's limit of %d\" % (n, _MAX_ENTRIES)) #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _read_rows :: return _matrix_rows_read(rows, limit, False) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
  "lib/_sage_matrix_more.py :: refuse_generalized :: raise NotImplementedError(\"generalized eigenvector decomposition is implemented for RDF and CDF, but not for %s\" % (m.base_ring(),)) #0": {
   "class": "coverage",
@@ -13966,6 +13915,11 @@
  "src/runtime/heap.ts :: readHeapLimit :: n = g.process?.getBuiltinModule?.(\"node:v8\")?.getHeapStatistics?.().heap_size_limit; #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/index.ts :: formatError :: if (Obj.isinstance(e, T.NotImplementedError)) return; #0": {
+  "class": "none",
+  "owner": "the display formatters (agents UI)",
+  "reason": "IPython's catch_format_error: a formatter's NotImplementedError says it has no such format, so it is left out quietly; refuses nothing of Sagebrush's"
  },
  "src/runtime/index.ts :: pyFrames :: captureLimit: Infinity, #0": {
   "class": "none",
