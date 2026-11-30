@@ -512,6 +512,31 @@
       "reason": "this argument of a supported method is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
+      "case": "align.index-of-tuples",
+      "message": "pandas.Index of tuples (pandas makes a MultiIndex) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas infers a MultiIndex from a list of tuples given to Index, which isn't in the subset; it raises before building a flat Index of tuples (an index= list of tuples stays flat, as in pandas)"
+    },
+    {
+      "case": "align.series-dict-tuple-keys",
+      "message": "pandas.Index of tuples (pandas makes a MultiIndex) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a dict whose keys are all tuples gives pandas a MultiIndex, which isn't in the subset; it raises before any work"
+    },
+    {
+      "case": "align.frame-dict-tuple-keys",
+      "message": "pandas.Index of tuples (pandas makes a MultiIndex) is not in Sagebrush's pandas 0.x subset",
+      "reason": "a dict whose keys are all tuples gives pandas MultiIndex columns, which aren't in the subset; it raises before any work"
+    },
+    {
+      "case": "align.sort-tuples-among-labels",
+      "message": "pandas: sorting labels that mix tuples with other values (pandas' lexsort of tuples) is not in Sagebrush's pandas 0.x subset",
+      "reason": "aligned labels that don't compare, the first a tuple, are sorted by pandas' lexsort of the tuples' elements; refused rather than ordered otherwise"
+    },
+    {
+      "case": "align.mask-repeated-labels",
+      "message": "pandas: a boolean Series indexer with a different, repeated index is not in Sagebrush's pandas 0.x subset",
+      "reason": "a boolean Series mask with repeated labels other than the object's goes through pandas' non-unique indexer, which isn't in the subset; it raises before any work"
+    },
+    {
       "case": "param.loc-step-slice",
       "message": "pandas: a label slice with a step is not in Sagebrush's pandas 0.x subset",
       "reason": "this argument of a supported method is outside M1's frozen support table (plan r7 C4); it raises before any work"
@@ -897,11 +922,6 @@
       "reason": "a smaller integer dtype (int8 to int32, uint8 to uint32) comes only from astype for now; constructing one from values, with pandas' range checks, is outside the subset"
     },
     {
-      "case": "d1.small-int-setitem",
-      "message": "pandas: setting a value in a uint8 column is not in Sagebrush's pandas 0.x subset",
-      "reason": "setting a value in a smaller integer column needs numpy's casting rules for that dtype, outside the subset; it raises before any change"
-    },
-    {
       "case": "d1.sort_values-key",
       "message": "pandas.Series.sort_values(axis=, key=) is not in Sagebrush's pandas 0.x subset",
       "reason": "sort_values' key= (a function of the column) and axis=1 are outside the subset; they raise before any work"
@@ -1210,6 +1230,76 @@
       "case": "reach.take-kwargs",
       "message": "pandas.Series.take(**kwargs) is not in Sagebrush's pandas 0.x subset",
       "reason": "take's extra keywords (is_copy and others pandas has deprecated or removed) are outside the subset; it raises before any work"
+    },
+    {
+      "case": "set.enlarge-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas appends the label 2**53 + 1 to the int64 index; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the setting is refused, and the Series is left as it was (its index and values both made before either is committed)"
+    },
+    {
+      "case": "set.frame-row-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas appends the row label 2**53 + 1 to the int64 index; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the setting is refused, and the frame is left as it was"
+    },
+    {
+      "case": "set.frame-column-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas adds the column label 2**53 + 1 to the int64 columns; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the setting is refused, and the frame is left as it was"
+    },
+    {
+      "case": "set.values-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas sets the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the setting is refused, and no value is written (every value is checked before the first is)"
+    },
+    {
+      "case": "set.frame-values-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas sets the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the setting is refused, and no column is written (every column's values are checked before any is)"
+    },
+    {
+      "case": "set.frame-one-dtype-aligned-missing",
+      "message": "pandas.setting a dict or Series value with labels missing from it into a frame whose columns are all int64 (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset",
+      "reason": "when a frame's columns share one integer (or bool) dtype pandas may hold them in one block, and then sets a dict or Series value whose own values fit that block as a whole: a label missing from the value makes every column float64. A frame of the same columns in several blocks changes only the column given the missing value. Sagebrush doesn't track pandas' blocks, so it refuses rather than give one of the two"
+    },
+    {
+      "case": "set.enlarge-0d-array",
+      "message": "pandas.Series.loc[new label] = a 0-d array (pandas stores the array itself, in an object column) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3.1 stores the 0-d array itself as the new element of an object column (with a Pandas4Warning), where it sets an existing element to the array's scalar; Sagebrush refuses that form rather than store another value"
+    },
+    {
+      "case": "set.iloc-mask-repeated-labels",
+      "message": "pandas: .iloc with a boolean Series of repeated labels is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas aligns a boolean Series given to .iloc on the axis' labels, every match of a repeated label taken; Sagebrush aligns only a mask of distinct labels and refuses the rest"
+    },
+    {
+      "case": "set.frame-2d-mask-list",
+      "message": "pandas.DataFrame[2-D bool array] = a list-like (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas sets a list through a 2-D bool mask into the True cells of one internal block in order, and refuses it (ValueError or IndexError) for a frame of several blocks; Sagebrush doesn't track pandas' blocks, so it refuses rather than give one of the two"
+    },
+    {
+      "case": "set.frame-iloc-2d-mask-list",
+      "message": "pandas.DataFrame.iloc[2-D bool array] = a list-like (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas sets a list through a 2-D bool mask into the True cells of one internal block in order, and refuses it (ValueError or IndexError) for a frame of several blocks; Sagebrush doesn't track pandas' blocks, so it refuses rather than give one of the two"
+    },
+    {
+      "case": "set.index-of-missing-with-nat",
+      "message": "pandas.an index inferred from missing labels with NaT (pandas makes it datetime64[s]) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas infers a datetime64[s] index of NaT from labels that are all missing with a NaT among them; Sagebrush's datetimes are datetime64[us] only, so it refuses rather than make another index"
+    },
+    {
+      "case": "set.dict-of-dicts-missing-with-nat",
+      "message": "pandas.an index inferred from missing labels with NaT (pandas makes it datetime64[s]) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas infers a datetime64[s] index of NaT from labels that are all missing with a NaT among them; Sagebrush's datetimes are datetime64[us] only, so it refuses rather than make another index"
+    },
+    {
+      "case": "set.frame-iloc-2d-mask-nan-float",
+      "message": "pandas.DataFrame.iloc[2-D bool array] = a value on columns of one dtype (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas sets a value through a 2-D bool mask into the True cells of columns it holds as one block that can hold the value, and raises numpy's IndexError for the same columns held in several blocks (columns added later); Sagebrush doesn't track pandas' blocks and can't tell the two apart, so for columns of one dtype that holds the value it refuses both rather than give one of them (columns of several dtypes, and values the dtype can't hold, give pandas' IndexError)"
+    },
+    {
+      "case": "set.frame-iloc-2d-mask-one-dtype",
+      "message": "pandas.DataFrame.iloc[2-D bool array] = a value on columns of one dtype (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas sets a value through a 2-D bool mask into the True cells of columns it holds as one block that can hold the value, and raises numpy's IndexError for the same columns held in several blocks (columns added later); Sagebrush doesn't track pandas' blocks and can't tell the two apart, so for columns of one dtype that holds the value it refuses both rather than give one of them (columns of several dtypes, and values the dtype can't hold, give pandas' IndexError)"
     }
   ],
   "value_divergences": [

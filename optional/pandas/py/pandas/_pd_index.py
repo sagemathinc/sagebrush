@@ -9,6 +9,8 @@ r7).
   read_csv budget charges it when built, r7 §E 1a.)
 """
 
+import numpy as np
+
 from ._pd_errors import unsupported_name
 from ._pd_column import Column, column_from
 from ._pd_dtypes import is_missing, infer
@@ -17,18 +19,25 @@ from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
 __all__ = ["Index", "RangeIndex", "DatetimeIndex", "default_index", "ensure_index"]
 
 
+def unsupported_index_of_tuples():
+    return NotImplementedError("pandas.Index of tuples (pandas makes a MultiIndex) is not in Sagebrush's pandas 0.x subset")
+
+
 class Index(object):
     """An immutable sequence of labels, with an optional name."""
 
     __slots__ = ("_pd_col", "_pd_name", "_pd_map", "_pd_budget")
 
-    def __new__(cls, data=None, dtype=None, copy=False, name=None):
+    def __new__(cls, data=None, dtype=None, *args, **kwargs):
         # (an index of times is a DatetimeIndex, as pandas makes it)
         if cls is Index and _is_times(data, dtype):
             return object.__new__(DatetimeIndex)
         return object.__new__(cls)
 
-    def __init__(self, data=None, dtype=None, copy=False, name=None):
+    def __init__(self, data=None, dtype=None, copy=False, name=None, tupleize_cols=True):
+        if tupleize_cols and isinstance(data, (list, tuple)) and data and all(isinstance(v, tuple) for v in data):
+            # (pandas makes a MultiIndex of a list of tuples, never a flat Index of them)
+            raise unsupported_index_of_tuples()
         if isinstance(data, Index):
             col = data._pd_column().copy()
             if name is None:
@@ -142,7 +151,16 @@ class Index(object):
         raise NotImplementedError("pandas: Index[%s] is not in Sagebrush's pandas 0.x subset" % type(i).__name__)
 
     def _pd_positions(self, label):
-        """The positions of label: an int (unique), a list, or KeyError."""
+        """The positions of label: an int (unique), a list, or KeyError (also
+        for a label of a type the index's dtype refuses, as pandas' engines:
+        a bool in a numeric index, a number in a bool one)."""
+        from ._pd_align import check_scalar
+        check_scalar(self, label)
+        return self._pd_lookup(label)
+
+    def _pd_lookup(self, label):
+        """The positions of an equal label (0.0 is 0 and True 1 here; NaN
+        matches NaN): an int (unique), a list, or KeyError."""
         if self._pd_map is None:
             # (from read_csv under a finite budget: each growth preflighted,
             # 100 B a label and 8 B a position in a duplicate's list)
@@ -155,10 +173,11 @@ class Index(object):
             vals = col._pd_values
             is_list = isinstance(vals, list)
             times = col.dtype is DT
+            obj = col.dtype == "object"
             try:
                 for i in range(len(vals)):
                     v = vals[i] if is_list else (from_key(vals[i].item()) if times else vals[i].item())
-                    key = _key(v)
+                    key = _key(v, obj)
                     old = m.get(key)
                     if old is None:
                         if b is not None:
@@ -182,7 +201,7 @@ class Index(object):
                     b.release(charged)
                 raise
             self._pd_map = m
-        hit = self._pd_map.get(_key(label))
+        hit = self._pd_map.get(_key(label, self._pd_column().dtype == "object"))
         if hit is None:
             raise KeyError(label)
         return hit
@@ -202,7 +221,8 @@ class Index(object):
 
     @property
     def is_unique(self):
-        return len(set(_key(v) for v in self.tolist())) == len(self)
+        obj = self._pd_column().dtype == "object"
+        return len(set(_key(v, obj) for v in self.tolist())) == len(self)
 
     def _pd_take(self, positions):
         return Index(self._pd_column().take(positions), name=self._pd_name)
@@ -211,7 +231,8 @@ class Index(object):
         return Index(self._pd_column().copy(), name=self._pd_name if name is None else name)
 
     def equals(self, other):
-        return isinstance(other, Index) and self.tolist() == other.tolist()
+        from ._pd_align import same_labels
+        return isinstance(other, Index) and same_labels(self, other)
 
     def __repr__(self):
         from ._pd_repr import index_repr
@@ -249,7 +270,7 @@ class DatetimeIndex(Index):
 
     __slots__ = ()
 
-    def __init__(self, data=None, dtype=None, copy=False, name=None, freq=None):
+    def __init__(self, data=None, dtype=None, copy=False, name=None, freq=None, tupleize_cols=True):
         if freq is not None:
             raise NotImplementedError("pandas: DatetimeIndex(freq=) is not in Sagebrush's pandas 0.x subset")
         if not isinstance(data, (Index, Column)):
@@ -296,6 +317,9 @@ def from_key(us):
 
 def _label_us(label):
     from ._pd_datetime import Timestamp as _T
+    if label is NaT:
+        # (NaT is the label NaT, as pandas' engine finds it)
+        return NAT_INT
     if isinstance(label, str):
         t = _T(label)
         if t is NaT:
@@ -306,10 +330,31 @@ def _label_us(label):
     raise TypeError(label)
 
 
-def _key(v):
-    # (NaN labels compare equal to each other in lookups, as pandas')
+class _MissingKey(object):
+    """A lookup map's key for missing labels: an object of its own, equal
+    only to itself, so that no label (a tuple such as ("NaN",)) can be
+    taken for it."""
+
+    __slots__ = ("_pd_what",)
+
+    def __init__(self, what):
+        self._pd_what = what
+
+    def __repr__(self):
+        return "<missing %s>" % self._pd_what
+
+
+NAN_KEY, NONE_KEY, NAT_KEY = _MissingKey("NaN"), _MissingKey("None"), _MissingKey("NaT")
+
+
+def _key(v, obj=False):
+    # (NaN labels compare equal to each other in lookups, as pandas'; among object labels, pandas tells None, NaN and
+    # NaT apart)
     if is_missing(v):
-        return ("NaN",)
+        if obj:
+            return NONE_KEY if v is None else NAT_KEY if v is NaT else NAN_KEY
+        # (elsewhere None and NaN are one missing label; NaT is only a datetime's)
+        return NAT_KEY if v is NaT else NAN_KEY
     return v
 
 
@@ -353,12 +398,19 @@ class RangeIndex(Index):
             self._pd_col = column_from(list(range(self._pd_start, self._pd_stop, self._pd_step)), "int64")
         return self._pd_col
 
-    def _pd_positions(self, label):
+    def _pd_lookup(self, label):
+        # (an integer, or a float or bool equal to one, as an Int64 lookup takes it)
         r = range(self._pd_start, self._pd_stop, self._pd_step)
-        if isinstance(label, bool) or not isinstance(label, int):
+        if isinstance(label, (float, np.floating)):
+            if not float(label).is_integer():
+                raise KeyError(label)
+            k = int(label)
+        elif isinstance(label, (bool, np.bool_, int, np.integer)):
+            k = int(label)
+        else:
             raise KeyError(label)
         try:
-            return r.index(label)
+            return r.index(k)
         except ValueError:
             raise KeyError(label) from None
 
@@ -368,13 +420,20 @@ class RangeIndex(Index):
 
     def _pd_take(self, positions):
         # (a RangeIndex stays one where the labels taken are evenly spaced,
-        # as pandas 3's)
+        # as pandas 3's; a slice's positions (_pd_indexing.Run) slice the
+        # range itself, as pandas' _getitem_slice; one label keeps the step)
         r = range(self._pd_start, self._pd_stop, self._pd_step)
+        from ._pd_indexing import Run
+        if isinstance(positions, Run):
+            run = positions._pd_range
+            st = self._pd_step
+            return RangeIndex(self._pd_start + run.start * st, self._pd_start + run.stop * st, run.step * st,
+                              name=self._pd_name)
         labels = [r[p] for p in positions]
         if not labels:
             return RangeIndex(0, 0, name=self._pd_name)
         if len(labels) == 1:
-            return RangeIndex(labels[0], labels[0] + 1, name=self._pd_name)
+            return RangeIndex(labels[0], labels[0] + self._pd_step, self._pd_step, name=self._pd_name)
         step = labels[1] - labels[0]
         if step != 0 and all(labels[i + 1] - labels[i] == step for i in range(len(labels) - 1)):
             return RangeIndex(labels[0], labels[-1] + step, step, name=self._pd_name)
@@ -396,4 +455,5 @@ def ensure_index(data, n=None):
         return default_index(n or 0)
     if isinstance(data, Index):
         return data.copy()
-    return Index(data)
+    # (a list of tuples stays a flat Index here, as pandas' ensure_index keeps it)
+    return Index(data, tupleize_cols=False)

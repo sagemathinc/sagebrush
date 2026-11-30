@@ -95,7 +95,7 @@ def relabel(index, mapper, errors, owner):
         new = [mapper(lab) for lab in labels]
     else:
         raise NotImplementedError("pandas.%s with a %s mapper is not in Sagebrush's pandas 0.x subset" % (owner, type(mapper).__name__))
-    return Index(new, name=index.name)
+    return Index(new, name=index.name, tupleize_cols=False)
 
 
 def hashable(v):

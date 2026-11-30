@@ -84,6 +84,46 @@
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
 == frame.ragged-rows
 !! NotImplementedError: pandas.DataFrame of rows of different lengths (deprecated in pandas 3) is not in Sagebrush's pandas 0.x subset
+== set.enlarge-beyond-2-53
+!! NotImplementedError: int64 values beyond 2**53 are not supported yet
+== set.enlarge-beyond-2-53-unchanged
+([0], [7])
+== set.frame-row-beyond-2-53
+!! NotImplementedError: int64 values beyond 2**53 are not supported yet
+== set.frame-row-beyond-2-53-unchanged
+((1, 1), [0], ['v'], [7])
+== set.frame-column-beyond-2-53
+!! NotImplementedError: int64 values beyond 2**53 are not supported yet
+== set.frame-column-beyond-2-53-unchanged
+((1, 1), [0], [7])
+== set.values-beyond-2-53
+!! NotImplementedError: int64 values beyond 2**53 are not supported yet
+== set.values-beyond-2-53-unchanged
+[1, 2]
+== set.frame-values-beyond-2-53
+!! NotImplementedError: int64 values beyond 2**53 are not supported yet
+== set.frame-values-beyond-2-53-unchanged
+([1, 2], [3, 4])
+== set.frame-one-dtype-aligned-missing
+!! NotImplementedError: pandas.setting a dict or Series value with labels missing from it into a frame whose columns are all int64 (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset
+== set.frame-one-dtype-aligned-missing-unchanged
+([1, 2], [3, 4])
+== set.enlarge-0d-array
+!! NotImplementedError: pandas.Series.loc[new label] = a 0-d array (pandas stores the array itself, in an object column) is not in Sagebrush's pandas 0.x subset
+== set.frame-2d-mask-list
+!! NotImplementedError: pandas.DataFrame[2-D bool array] = a list-like (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset
+== set.frame-iloc-2d-mask-list
+!! NotImplementedError: pandas.DataFrame.iloc[2-D bool array] = a list-like (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset
+== set.index-of-missing-with-nat
+!! NotImplementedError: pandas.an index inferred from missing labels with NaT (pandas makes it datetime64[s]) is not in Sagebrush's pandas 0.x subset
+== set.dict-of-dicts-missing-with-nat
+!! NotImplementedError: pandas.an index inferred from missing labels with NaT (pandas makes it datetime64[s]) is not in Sagebrush's pandas 0.x subset
+== set.frame-iloc-2d-mask-nan-float
+!! NotImplementedError: pandas.DataFrame.iloc[2-D bool array] = a value on columns of one dtype (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset
+== set.frame-iloc-2d-mask-one-dtype
+!! NotImplementedError: pandas.DataFrame.iloc[2-D bool array] = a value on columns of one dtype (pandas' result depends on its internal blocks) is not in Sagebrush's pandas 0.x subset
+== set.iloc-mask-repeated-labels
+!! NotImplementedError: pandas: .iloc with a boolean Series of repeated labels is not in Sagebrush's pandas 0.x subset
 == name.pd.NA
 !! NotImplementedError: pandas.NA is not in Sagebrush's pandas 0.x subset
 == name.pd.merge
@@ -160,8 +200,6 @@
 !! NotImplementedError: pandas.Series.astype(errors=, a dict) is not in Sagebrush's pandas 0.x subset
 == d1.small-int-from-values
 !! NotImplementedError: pandas: dtype uint8 from values is not in Sagebrush's pandas 0.x subset (astype gives one)
-== d1.small-int-setitem
-!! NotImplementedError: pandas: setting a value in a uint8 column is not in Sagebrush's pandas 0.x subset
 == d1.sort_values-key
 !! NotImplementedError: pandas.Series.sort_values(axis=, key=) is not in Sagebrush's pandas 0.x subset
 == d1.apply-func-name
@@ -394,6 +432,16 @@
 !! NotImplementedError: pandas: a tuple label is not in Sagebrush's pandas 0.x subset
 == param.loc-step-slice
 !! NotImplementedError: pandas: a label slice with a step is not in Sagebrush's pandas 0.x subset
+== align.index-of-tuples
+!! NotImplementedError: pandas.Index of tuples (pandas makes a MultiIndex) is not in Sagebrush's pandas 0.x subset
+== align.series-dict-tuple-keys
+!! NotImplementedError: pandas.Index of tuples (pandas makes a MultiIndex) is not in Sagebrush's pandas 0.x subset
+== align.frame-dict-tuple-keys
+!! NotImplementedError: pandas.Index of tuples (pandas makes a MultiIndex) is not in Sagebrush's pandas 0.x subset
+== align.sort-tuples-among-labels
+!! NotImplementedError: pandas: sorting labels that mix tuples with other values (pandas' lexsort of tuples) is not in Sagebrush's pandas 0.x subset
+== align.mask-repeated-labels
+!! NotImplementedError: pandas: a boolean Series indexer with a different, repeated index is not in Sagebrush's pandas 0.x subset
 == csv.sep-regex
 !! NotImplementedError: pandas.read_csv(sep='\\s+' (only a one-character separator)) is not in Sagebrush's pandas 0.x subset
 == csv.sep-none

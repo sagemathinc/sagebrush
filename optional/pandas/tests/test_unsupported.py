@@ -65,6 +65,34 @@ case("value.int64-beyond-2-53", lambda: pd.Series([2 ** 53 + 1]))
 case("value.sum-beyond-2-53", lambda: pd.Series([2 ** 52, 2 ** 52, 1]).sum())
 case("frame.ragged-rows", lambda: pd.DataFrame([[1, 2], [3]]))
 
+# setting values: refusals leave the object as it was (each shown after it)
+s_set = pd.Series([7])
+case("set.enlarge-beyond-2-53", lambda: s_set.loc.__setitem__(2 ** 53 + 1, 8))
+case("set.enlarge-beyond-2-53-unchanged", lambda: (s_set.index.tolist(), s_set.tolist()))
+d_set = pd.DataFrame({"v": [7]})
+case("set.frame-row-beyond-2-53", lambda: d_set.loc.__setitem__(2 ** 53 + 1, 8))
+case("set.frame-row-beyond-2-53-unchanged", lambda: (d_set.shape, d_set.index.tolist(), d_set.columns.tolist(), d_set["v"].tolist()))
+d_set_c = pd.DataFrame([[7]])
+case("set.frame-column-beyond-2-53", lambda: d_set_c.__setitem__(2 ** 53 + 1, 8))
+case("set.frame-column-beyond-2-53-unchanged", lambda: (d_set_c.shape, d_set_c.columns.tolist(), d_set_c[0].tolist()))
+s_set2 = pd.Series([1, 2])
+case("set.values-beyond-2-53", lambda: s_set2.iloc.__setitem__([0, 1], [7, 2 ** 53 + 1]))
+case("set.values-beyond-2-53-unchanged", lambda: s_set2.tolist())
+d_set2 = pd.DataFrame({"a": [1, 2], "b": [3, 4]})
+case("set.frame-values-beyond-2-53", lambda: d_set2.iloc.__setitem__((0, slice(None)), [7, 2 ** 53 + 1]))
+case("set.frame-values-beyond-2-53-unchanged", lambda: (d_set2["a"].tolist(), d_set2["b"].tolist()))
+d_set3 = pd.DataFrame({"x": [1, 2], "y": [3, 4]})
+case("set.frame-one-dtype-aligned-missing", lambda: d_set3.loc.__setitem__(0, {"y": 7}))
+case("set.frame-one-dtype-aligned-missing-unchanged", lambda: (d_set3["x"].tolist(), d_set3["y"].tolist()))
+case("set.enlarge-0d-array", lambda: s_set2.loc.__setitem__(5, np.array(9)))
+case("set.frame-2d-mask-list", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]}).__setitem__(np.array([[True, False], [False, True]]), [7, 8]))
+case("set.frame-iloc-2d-mask-list", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]}).iloc.__setitem__(np.array([[True, False], [False, True]]), [7, 8]))
+case("set.index-of-missing-with-nat", lambda: pd.Series({None: 1, pd.NaT: 2}))
+case("set.dict-of-dicts-missing-with-nat", lambda: pd.DataFrame({"a": {None: 1, pd.NaT: 2}}))
+case("set.frame-iloc-2d-mask-nan-float", lambda: pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]}).iloc.__setitem__(np.array([[True, True], [False, False]]), np.nan))
+case("set.frame-iloc-2d-mask-one-dtype", lambda: pd.DataFrame({"a": [1, 2], "b": [3, 4]}).iloc.__setitem__(np.array([[True, False], [False, True]]), 9))
+case("set.iloc-mask-repeated-labels", lambda: pd.Series([7, 8]).iloc[pd.Series([True, False, True], index=[0, 1, 1])])
+
 # names outside the subset
 for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet"]:
     case("name.pd." + name, lambda name=name: getattr(pd, name))
@@ -77,7 +105,6 @@ case("name.pd.unknown-is-AttributeError", lambda: getattr(pd, "no_such_name"))
 case("name.DataFrame.unknown-is-AttributeError", lambda: df.no_such_name)
 
 # Sorting and reshaping's refusals: forms of those methods outside the subset, and the dtypes they don't take yet
-su = pd.Series([1, 2]).astype("uint8")
 case("cast.astype-float-beyond-int32", lambda: pd.Series([1.5, 3e9], dtype="float32").astype("int32"))
 case("cast.astype-float-beyond-int64", lambda: pd.Series([1e19]).astype("int64"))
 case("cast.astype-float-below-int8", lambda: pd.Series([-200.0]).astype("int8"))
@@ -85,7 +112,6 @@ case("cast.astype-float32-below-int32", lambda: pd.Series([-3e9], dtype="float32
 case("cast.astype-float-beyond-uint8", lambda: pd.Series([300.0]).astype("uint8"))
 case("d1.astype-errors", lambda: s.astype("float64", errors="ignore"))
 case("d1.small-int-from-values", lambda: pd.Series([1, 2], dtype="uint8"))
-case("d1.small-int-setitem", lambda: su.__setitem__(0, 5))
 case("d1.sort_values-key", lambda: s.sort_values(key=lambda v: v))
 case("d1.apply-func-name", lambda: s.apply("sum"))
 case("d1.apply-returns-series", lambda: s.apply(lambda v: pd.Series([v, v])))
@@ -220,6 +246,15 @@ case("param.sample-unseeded-random_state", lambda: s.sample(1, random_state=np.r
 case("param.to_string", lambda: df.to_string(index=False))
 case("param.loc-tuple-label", lambda: s.loc[("a", "b")])
 case("param.loc-step-slice", lambda: pd.Series([1, 2, 3], index=["a", "b", "c"]).loc["a":"c":2])
+# (B115: where pandas infers a MultiIndex from tuples, refused rather than built flat; a list of tuples given as an
+# index stays flat, as in pandas)
+case("align.index-of-tuples", lambda: pd.Index([("a", 0)]))
+case("align.series-dict-tuple-keys", lambda: pd.Series({("a", 0): 1}))
+case("align.frame-dict-tuple-keys", lambda: pd.DataFrame({("a", 0): [1]}))
+case("align.sort-tuples-among-labels", lambda: pd.Series([1.0, 2.0], index=pd.Index([(1, 2), "a"], dtype=object)) +
+     pd.Series([3.0], index=["b"]))
+case("align.mask-repeated-labels", lambda: pd.Series([10, 20], index=["a", "b"]).loc[
+     pd.Series([True, False, True], index=["b", "a", "a"])])
 
 
 def rc(text, **kw):
