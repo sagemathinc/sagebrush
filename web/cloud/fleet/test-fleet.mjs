@@ -28,11 +28,22 @@ core.useSchemas((n) => SCHEMAS[n]);
 // (store.ts's units, bundled as the Worker bundles them)
 const tmp = mkdtempSync(join(tmpdir(), "fleet-store-"));
 writeFileSync(join(tmp, "store.mjs"), execFileSync("bun", ["build", join(here, "store.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
-const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, LEASE_NONCE_KEEP_MS, LEASE_NONCE_SWEEP, issueLease, readDecision, bucket, peekBucket, grantedAgentCount, sourceOf } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
+const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, LEASE_NONCE_KEEP_MS, LEASE_NONCE_SWEEP, LEASE_NONCE_GUARD_MS, LEASE_ISSUE_DEADLINE_MS, LEASE_CLOCK_MARGIN_MS, issueLease, readDecision, bucket, peekBucket, grantedAgentCount, sourceOf } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
 rmSync(tmp, { recursive: true, force: true });
 const AUD = "https://dev.sagebrush.space";
 const SITE = "https://fleet.test";
 const BOOT = "0f6c2b5e-8d3a-4c1e-9b7f-2a4d6e8f0a1c";
+/** A migration's statements: split on ";", except inside a trigger's BEGIN ... END (migration 0015 has one). */
+function statementsOfSql(src) {
+  const out = []; let cur = "", depth = 0;
+  for (const part of src.replace(/--[^\n]*/g, "").split(";")) {
+    cur = cur ? `${cur};${part}` : part;
+    depth += (part.match(/\bBEGIN\b/gi) ?? []).length;
+    if (/^\s*END\s*$/i.test(part)) depth--;
+    if (depth === 0) { if (cur.trim()) out.push(cur.trim()); cur = ""; }
+  }
+  return out;
+}
 const MIGRATION = readFileSync(join(here, "migrations/0001_fleet_leases.sql"), "utf8");
 const TTL = core.LEASE_TTL_MS, MARGIN = core.LEASE_GATE_MARGIN_MS;
 let seedN = 1;
@@ -67,10 +78,13 @@ const mf = new Miniflare(convertV4MiniflareOptions({
 const db = await mf.getD1Database("FLEET_DB");
 // (comments stripped first: a comment may hold a ";")
 for (const stmt of MIGRATION.replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
+// (and the lease nonces' floor, which the lease batch reads, #2539 SEC hold)
+for (const stmt of statementsOfSql(readFileSync(join(here, "migrations/0015_fleet_lease_nonce_floor.sql"), "utf8"))) await db.prepare(stmt).run();
 const exec = (sql, ...v) => db.prepare(sql).bind(...v).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const reset = async () => {
   for (const t of ["fleet_hosts", "fleet_agents", "fleet_chain_entries", "lease_pending", "lease_nonces", "lease_clock", "fleet_bucket_hits"]) await exec(`DELETE FROM ${t}`);
+  await exec("UPDATE lease_nonce_floor SET cut = 0");
   for (const [i, e] of entries.entries()) await exec("INSERT INTO fleet_chain_entries (fleet, seq, bytes) VALUES (?1, ?2, ?3)", fleet, i, e);
   for (const h of [hostA, hostB]) await exec("INSERT INTO fleet_hosts (host, fleet, sign_key, fingerprint, revoked) VALUES (?1, ?2, ?3, ?4, 0)", h, fleet, core.b64(hosts[h].H.raw), hosts[h].fingerprint);
   await exec("INSERT INTO fleet_agents (agent, fleet, host, entry_gen, revoked) VALUES (?1, ?2, ?3, 3, 0)", agent, fleet, hostA);
@@ -206,7 +220,7 @@ for (const [name, sql, v] of [
   ["expires_at as a non-numeric text", "INSERT INTO lease_clock (agent, host, expires_at, lease_id, gen, request) VALUES (?1, ?2, 'soon', ?3, 1, ?4)", [agent, hostA, L1, core.b64(new Uint8Array(32))]],
   ["expires_at past 2^53 - 1", "INSERT INTO lease_clock (agent, host, expires_at, lease_id, gen, request) VALUES (?1, ?2, 9007199254740992, ?3, 1, ?4)", [agent, hostA, L1, core.b64(new Uint8Array(32))]],
   ["revoked NULL", "UPDATE fleet_hosts SET revoked = NULL", []],
-  ["a decision outside the set", "INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms) VALUES (?1, ?2, ?3, 'maybe', 1)", [hostA, core.b64(new Uint8Array(16)), L1]],
+  ["a decision outside the set", "INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms, v) VALUES (?1, ?2, ?3, 'maybe', 1, 2)", [hostA, core.b64(new Uint8Array(16)), L1]],
 ]) {
   let threw = false;
   try { await exec(sql, ...v); } catch { threw = true; }
@@ -286,6 +300,7 @@ for (const [name, trigger, setup] of [
   ["the clock's update", "CREATE TRIGGER t_fail BEFORE UPDATE ON lease_clock BEGIN SELECT RAISE(ABORT, 'injected'); END", "renewed"],
   ["the pending gate's settle", "CREATE TRIGGER t_fail BEFORE DELETE ON lease_pending BEGIN SELECT RAISE(ABORT, 'injected'); END", "moved"],
   ["the nonce sweep", "CREATE TRIGGER t_fail BEFORE DELETE ON lease_nonces BEGIN SELECT RAISE(ABORT, 'injected'); END", "expired"],
+  ["the nonce floor", "CREATE TRIGGER t_fail BEFORE UPDATE ON lease_nonce_floor BEGIN SELECT RAISE(ABORT, 'injected'); END", "expired"],
 ]) {
   await reset();
   let q = await request();
@@ -295,7 +310,7 @@ for (const [name, trigger, setup] of [
     await exec("INSERT INTO lease_pending (agent, from_host, to_host, transfer, acked) VALUES (?1, ?2, ?3, ?4, 1)", agent, hostA, hostB, core.b64(new Uint8Array(32).fill(5)));
     q = await request(hostB, { gen: 7 });
   }
-  if (setup === "expired") await exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms) VALUES (?1, ?2, ?3, 'ok', 1)", hostA, core.b64(new Uint8Array(16).fill(9)), core.newId());
+  if (setup === "expired") await exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms, v) VALUES (?1, ?2, ?3, 'ok', 1, 2)", hostA, core.b64(new Uint8Array(16).fill(9)), core.newId());
   const before = await rows();
   await exec(trigger);
   const r = await send(q.bytes);
@@ -304,18 +319,22 @@ for (const [name, trigger, setup] of [
   ok(JSON.stringify(await rows()) === JSON.stringify(before), `F-14 a failure at ${name}: the batch rolled back whole`, { before, after: await rows() });
 }
 
-// ---- F-15: any one of the six statements failing, the read and the sweep included, rolls back nonce, clock and pending: the store
-// throws (the handler's 503) and nothing changed. (A statement is swapped for one that fails at run time.)
-for (let failAt = 0; failAt < 6; failAt++) {
+// ---- F-15: any one of the seven statements failing, the read, the sweep and the floor included, rolls back nonce, clock,
+// pending and floor: the store throws (the handler's 503) and nothing changed. (A statement is swapped for one that fails at
+// run time; an expired nonce is present, so the sweep and the floor would change something.)
+const floorNow = async () => (await all("SELECT cut FROM lease_nonce_floor WHERE id = 1"))[0].cut;
+ok(ISSUE_SQL && Object.keys(ISSUE_SQL).length === 7, "F-15: the batch has seven statements", Object.keys(ISSUE_SQL));
+for (let failAt = 0; failAt < 7; failAt++) {
   await reset();
   await exec("INSERT INTO lease_pending (agent, from_host, to_host, transfer, acked) VALUES (?1, ?2, ?3, ?4, 1)", agent, hostB, hostA, core.b64(new Uint8Array(32)));
+  await exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms, v) VALUES (?1, ?2, ?3, 'ok', 1, 2)", hostB, core.b64(new Uint8Array(16).fill(13)), core.newId());
   const q = await request();
   const d = { fleet, agent, host: hostA, host_key: hosts[hostA].fingerprint, gen: 3, nonce: q.body.nonce, request: q.outstanding.request, lease_id: core.newId(), ttl_ms: TTL, now: Date.now() };
-  const before = JSON.stringify(await rows());
+  const before = JSON.stringify({ ...(await rows()), floor: await floorNow() });
   const injected = { prepare: (s) => db.prepare(s), batch: (stmts) => { const broken = [...stmts]; broken[failAt] = db.prepare("SELECT json_extract('broken', '$')"); return db.batch(broken); } };
   let threw = false;
   try { await issueLease(injected, d); } catch { threw = true; }
-  ok(threw && JSON.stringify(await rows()) === before, `F-15: statement ${failAt + 1} failing rolls back nonce, clock and pending`, await rows());
+  ok(threw && JSON.stringify({ ...(await rows()), floor: await floorNow() }) === before, `F-15: statement ${failAt + 1} failing rolls back nonce, clock, pending and floor`, await rows());
 }
 
 // ---- F-16 (B08 F1): the batch deletes expired lease nonces: a row older than LEASE_NONCE_KEEP_MS goes, one exactly that
@@ -325,7 +344,7 @@ await reset();
   ok(LEASE_NONCE_KEEP_MS === core.NONCE_KEEP_MS && LEASE_NONCE_KEEP_MS === 1_200_000, "F-16: the store's nonce retention is the core's NONCE_KEEP_MS", LEASE_NONCE_KEEP_MS);
   ok(LEASE_NONCE_SWEEP === 16, "F-16: one decision sweeps at most 16 expired rows", LEASE_NONCE_SWEEP);
   const now = Date.now(), cut = now - LEASE_NONCE_KEEP_MS;
-  const put = (i, created) => exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms) VALUES (?1, ?2, ?3, 'ok', ?4)", hostB, core.b64(new Uint8Array(16).fill(7).map((x, k) => (k === 0 ? i : x))), core.newId(), created);
+  const put = (i, created) => exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms, v) VALUES (?1, ?2, ?3, 'ok', ?4, 2)", hostB, core.b64(new Uint8Array(16).fill(7).map((x, k) => (k === 0 ? i : x))), core.newId(), created);
   for (let i = 0; i < 20; i++) await put(i, cut - 100 + i); // (20 expired: created_ms from cut - 100 to cut - 81)
   await put(200, cut); // (exactly LEASE_NONCE_KEEP_MS old: kept)
   const left = async () => (await all("SELECT created_ms FROM lease_nonces WHERE host = ?1 ORDER BY created_ms", hostB)).map((r) => r.created_ms);
@@ -341,6 +360,99 @@ await reset();
   // (and through the handler: a resent request inside the window is a replay)
   const q = await request();
   ok((await hostAccepts(await send(q.bytes), q)) === "ok" && (await errorOf(await send(q.bytes))) === "replay", "F-16: through the endpoint, a resent request is refused as a replay");
+}
+
+// ---- F-17 (#2539 SEC hold): a copy of a decided request that reaches its batch after another decision swept the original
+// nonce row writes nothing and gets no lease: the floor (the newest sweep cut) refuses its reserve. Two ways there: a batch
+// queued in D1 (its `now` is old when it runs), and a request stalled past the issue deadline (refused before its batch)
+await reset();
+{
+  ok(LEASE_ISSUE_DEADLINE_MS === 60_000 && LEASE_CLOCK_MARGIN_MS === 60_000 && LEASE_NONCE_GUARD_MS === 2 * core.LEASE_SKEW_MS + LEASE_ISSUE_DEADLINE_MS + LEASE_CLOCK_MARGIN_MS, "F-17: the guard is 2 x the core's skew plus the issue deadline plus the clock margin", { LEASE_NONCE_GUARD_MS });
+  ok(LEASE_NONCE_GUARD_MS < LEASE_NONCE_KEEP_MS, "F-17: the guard is inside the retention window, so a timely batch always passes the floor");
+  const MIN = 60_000, T = Date.now() + 30 * 24 * 60 * MIN; // (a clock of its own, well past every other row's)
+  const floor = async () => (await all("SELECT cut FROM lease_nonce_floor WHERE id = 1"))[0].cut;
+  const clockRow = async () => (await all("SELECT lease_id, expires_at FROM lease_clock WHERE agent = ?1 AND host = ?2", agent, hostA))[0] ?? null;
+  const at = (now, nonce, leaseId = core.newId()) => issueLease(db, { fleet, agent, host: hostA, host_key: hosts[hostA].fingerprint, gen: 3, nonce, request: core.b64(new Uint8Array(32).fill(2)), lease_id: leaseId, ttl_ms: TTL, now });
+  const N = core.b64(new Uint8Array(16).fill(61)), other = (i) => core.b64(new Uint8Array(16).fill(70 + i));
+  ok((await at(T, N)).ok === true, "F-17: the original request is granted at T");
+  ok(await floor() === T - LEASE_NONCE_KEEP_MS, "F-17: its sweep raised the floor to its cut", await floor());
+  // (a copy whose batch runs while the original row is still there: the replay)
+  ok((await at(T + 11 * MIN, N)).refused === "replay", "F-17: a copy at T + 11 min with the row still there: replay");
+  // (another decision at T + 21 min: its sweep takes the original row, and the floor rises to T + 1 min)
+  ok((await at(T + 21 * MIN, other(1))).ok === true, "F-17: another decision at T + 21 min");
+  ok((await all("SELECT COUNT(*) n FROM lease_nonces WHERE host = ?1 AND nonce = ?2", hostA, N))[0].n === 0 && await floor() === T + MIN, "F-17: its sweep took the original row; the floor is T + 1 min", await floor());
+  const before = await clockRow();
+  // (the D1-queued copy: sampled its now at T + 11 min, the latest a timely copy can, but its batch runs only now)
+  let threw = null;
+  try { await at(T + 11 * MIN, N); } catch (e) { threw = String(e?.message ?? e); }
+  ok(threw !== null && /not exactly one row/.test(threw), "F-17: the queued copy's batch writes no nonce, so the handler answers 503 unsigned", threw);
+  ok((await all("SELECT COUNT(*) n FROM lease_nonces WHERE host = ?1 AND nonce = ?2", hostA, N))[0].n === 0 && JSON.stringify(await clockRow()) === JSON.stringify(before), "F-17: nothing written: no nonce row, the grant clock unchanged");
+  // (the floor's edge: a batch whose now is exactly the guard above the floor is refused; one ms later it reserves)
+  const edge = T + MIN + LEASE_NONCE_GUARD_MS;
+  let edgeThrew = false;
+  try { await at(edge, other(2)); } catch { edgeThrew = true; }
+  ok(edgeThrew, "F-17: now - guard equal to the floor: refused (strict <)");
+  ok((await at(edge + 1, other(3))).ok === true, "F-17: one ms later: granted");
+  // (the floor never goes down: a granted decision whose own cut is below it leaves it where it is)
+  const f0 = await floor();
+  ok((await at(f0 + 15 * MIN, other(4))).ok === true && await floor() === f0, "F-17: a decision whose cut is below the floor is granted and leaves the floor", { f0, now: await floor() });
+}
+
+// ---- F-19 (#2688 SEC hold): an older Worker's reserve can never recreate a swept nonce: after migration 0015, the prior
+// batch (its reserve verbatim, with no floor and no v = 2) fails whole, whether its request was in flight, served by
+// a version still propagating, or rolled back to; nothing is written and no lease is decided
+await reset();
+{
+  const MIN = 60_000, T = Date.now() + 40 * 24 * 60 * MIN;
+  const at = (now, nonce) => issueLease(db, { fleet, agent, host: hostA, host_key: hosts[hostA].fingerprint, gen: 3, nonce, request: core.b64(new Uint8Array(32).fill(2)), lease_id: core.newId(), ttl_ms: TTL, now });
+  const N = core.b64(new Uint8Array(16).fill(91));
+  ok((await at(T, N)).ok === true, "F-19: the original is granted at T (new SQL)");
+  ok((await at(T + 21 * MIN, core.b64(new Uint8Array(16).fill(92)))).ok === true, "F-19: a later decision sweeps the original row and raises the floor");
+  const count = async () => (await all("SELECT COUNT(*) n FROM lease_nonces WHERE host = ?1 AND nonce = ?2", hostA, N))[0].n;
+  ok(await count() === 0, "F-19: the original row is gone");
+  // (the reserve of the Worker before this change, verbatim, then its whole batch as it ran it)
+  const PRIOR_RESERVE = "INSERT OR IGNORE INTO lease_nonces (host, nonce, lease_id, decided, created_ms) VALUES (?1, ?2, ?3, NULL, ?4)";
+  let refused = null;
+  try { await exec(PRIOR_RESERVE, hostA, N, core.newId(), T + 22 * MIN); } catch (e) { refused = String(e?.message ?? e); }
+  ok(refused !== null && /only the floor-gated reserve/.test(refused) && await count() === 0, "F-19: the prior reserve is refused by the trigger and recreates nothing", refused);
+  const before = JSON.stringify(await rows());
+  const L = core.newId(), now = T + 22 * MIN;
+  let batchRefused = false;
+  try {
+    await db.batch([
+      db.prepare(PRIOR_RESERVE).bind(hostA, N, L, now),
+      db.prepare(ISSUE_SQL.decide).bind(hostA, N, L, fleet, agent, hosts[hostA].fingerprint, 3, now),
+      db.prepare(ISSUE_SQL.clock).bind(hostA, N, L, null, agent, null, 3, now, TTL, core.b64(new Uint8Array(32).fill(3))),
+      db.prepare(ISSUE_SQL.settle).bind(hostA, N, L, null, agent),
+      db.prepare(ISSUE_SQL.read).bind(hostA, N),
+    ]);
+  } catch { batchRefused = true; }
+  ok(batchRefused && JSON.stringify(await rows()) === before && await count() === 0, "F-19: the prior Worker's whole batch fails: no nonce, no clock, nothing written (503 unsigned)");
+  // (and with v given but not 2, or NULL explicitly: refused too)
+  for (const v of [null, 1, 3]) {
+    let r = false;
+    try { await exec("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms, v) VALUES (?1, ?2, ?3, NULL, ?4, ?5)", hostA, N, core.newId(), now, v); } catch { r = true; }
+    ok(r && await count() === 0, `F-19: an insert with v = ${v} is refused`);
+  }
+}
+
+// ---- F-18 (#2539 SEC hold): the issue deadline through the endpoint: a request that took longer than the deadline from
+// its arrival to its batch is answered 503 unsigned, with nothing written; one within it is granted
+await reset();
+{
+  const sendWith = (bytes, headers) => dispatch(mf, SITE + "/api/fleet/v1/host/lease", { method: "POST", body: bytes, headers: { "cf-connecting-ip": "198.51.100.7", ...headers } });
+  const q = await request();
+  const r = await sendWith(q.bytes, { "x-test-issue-deadline": "50", "x-test-before-issue": "stall-200" });
+  ok(r.status === 503 && (await r.arrayBuffer()).byteLength === 0, "F-18: past the deadline: 503, unsigned", r.status);
+  ok((await rows()).nonces === 0 && (await rows()).clock.length === 0, "F-18: past the deadline: nothing written", await rows());
+  const q2 = await request();
+  ok((await hostAccepts(await sendWith(q2.bytes, { "x-test-issue-deadline": "5000" }), q2)) === "ok", "F-18: within the deadline: granted");
+  // (a stall long before the batch, in the handler's chain read: the deadline runs from the request's arrival, so it counts)
+  await reset();
+  const q3 = await request();
+  const r3 = await sendWith(q3.bytes, { "x-test-issue-deadline": "50", "x-test-stall-chain": "200" });
+  ok(r3.status === 503 && (await r3.arrayBuffer()).byteLength === 0, "F-18: a stall in the chain read past the deadline: 503, unsigned", r3.status);
+  ok((await rows()).nonces === 0 && (await rows()).clock.length === 0, "F-18: a stall in the chain read: nothing written", await rows());
 }
 
 // ---- F-10: the rate buckets: exactly the limit in a window, across calls
