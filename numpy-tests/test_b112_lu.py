@@ -312,3 +312,31 @@ def assign():
 
 show("result assign", assign)
 print("result unchanged", s)
+
+# (fourth review) above the small-matrix LU the multipliers are the entries times the pivot's reciprocal, as
+# OpenBLAS's (1e308 * (1 / 1e308) is not 1, so det is not 0), and an exact multiplier from a quotient still raises
+# the reciprocal product's underflow; a tiny product that rounds up to the smallest normal float64 underflows (an
+# exact one doesn't); copy, pickle and _field_defaults of the named tuple
+for n in (34, 256):
+    A = np.eye(n)
+    A[:2, :2] = [[1e308, 1], [1e308, 1]]
+    show("reciprocal multiplier det %d" % n, lambda: L.det(A))
+    show("reciprocal multiplier slogdet %d" % n, lambda: L.slogdet(A))
+    if n == 256:
+        # (at n = 34..255 solve still runs the WebAssembly kernel, which divides by the pivot: backlog)
+        show("reciprocal multiplier solve %d" % n, lambda: L.solve(A, np.ones(n))[:2])
+    A = np.eye(n)
+    A[:2, :2] = [[7, 0], [7 * 2.0 ** -1025, 1]]
+    show("multiplier underflow det %d" % n, raising(lambda: L.det(A)))
+    show("multiplier underflow slogdet %d" % n, raising(lambda: L.slogdet(A)))
+for n in (2, 34):
+    for c in ([[1, 1 - 2.0 ** -53], [2.0 ** -1022, 1]], [[1, 1], [2.0 ** -1022, 2]], [[2.0 ** 1022 * (1 + 2.0 ** -52), 1], [1, 1]]):
+        A = np.eye(n)
+        A[:2, :2] = c
+        show("smallest normal det %d %r" % (n, c), raising(lambda: L.det(A)))
+        show("smallest normal slogdet %d %r" % (n, c), raising(lambda: L.slogdet(A)))
+import copy, pickle  # noqa: E402
+show("result copy", lambda: copy.copy(s))
+show("result deepcopy", lambda: copy.deepcopy(s))
+show("result pickle", lambda: pickle.loads(pickle.dumps(s)))
+print("result field defaults", s._field_defaults)

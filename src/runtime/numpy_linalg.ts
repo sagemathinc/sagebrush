@@ -174,13 +174,14 @@ function nrm2(x: Float64Array, off: number, n: number, stride: number): number {
 export const LU_GETF2_MAX = 33;
 const DBL_MIN = 2.2250738585072014e-308;
 
-// Whether the product v (or the quotient q = x / y) of nonzero finite x and y, a tiny result, was rounded (x86 raises
-// underflow only for an inexact tiny result: 2^-1022 * 0.5 is exact): to 0 always; else exactProduct decides
-function inexactProduct(x: number, y: number, v: number): boolean {
-  return v === 0 || !exactProduct(x, y, v);
+// Whether the product v (or the quotient q = x / y) of nonzero finite x and y raises x86's underflow: v (q) rounded
+// and tiny after rounding (IEEE's choice x86 makes: the result rounded to 53 bits with an unbounded exponent is below
+// 2^-1022), so 2^-1022 * 0.5 (exact) raises none, and 2^-1022 * (1 - 2^-53), which rounds up to 2^-1022, does
+function underProduct(x: number, y: number, v: number): boolean {
+  return v === 0 || underScaled(x, y, v, false);
 }
-function inexactQuotient(x: number, y: number, q: number): boolean {
-  return q === 0 || !exactProduct(q, y, x);
+function underQuotient(x: number, y: number, q: number): boolean {
+  return q === 0 || underScaled(x, y, q, true);
 }
 
 // x * 2^k, exactly (in steps that stay in range, for an x whose result is a normal number)
@@ -190,8 +191,19 @@ function scale2(x: number, k: number): number {
   return x * 2 ** k;
 }
 
-// Whether v is exactly x * y (nonzero finite x, y, v): both scaled by powers of two to about 1 (exact), their product
-// and its rounding error by Dekker's two-product (no fused multiply-add needed), then v compared at that scale
+// underProduct's and underQuotient's test (nonzero finite x, y, v): x and y scaled by powers of two to about 1
+// (exactly), their product (quotient) rounded to 53 bits there, so with an unbounded exponent; v is exact when it is that
+// product at that scale with no rounding error (Dekker's two-product, no fused multiply-add needed; for a quotient,
+// v * y is x), and tiny when the scaled result is below 2^-1022 at that scale
+function underScaled(x: number, y: number, v: number, quotient: boolean): boolean {
+  const kx = -Math.floor(Math.log2(Math.abs(x))), ky = -Math.floor(Math.log2(Math.abs(y)));
+  const a = scale2(x, kx), b = scale2(y, ky), k = quotient ? kx - ky : kx + ky;
+  const p = quotient ? a / b : a * b;
+  if (quotient ? exactProduct(v, y, x) : exactProduct(x, y, v)) return false;
+  return Math.abs(v) < DBL_MIN || Math.abs(p) < scale2(DBL_MIN, k);
+}
+
+// Whether v is exactly x * y (nonzero finite x, y, v), at a scale where neither the product nor its error is tiny
 function exactProduct(x: number, y: number, v: number): boolean {
   const kx = -Math.floor(Math.log2(Math.abs(x))), ky = -Math.floor(Math.log2(Math.abs(y)));
   const a = scale2(x, kx), b = scale2(y, ky), p = a * b;
@@ -203,11 +215,11 @@ function exactProduct(x: number, y: number, v: number): boolean {
 
 // The floating-point exceptions (bits: 1 overflow, 2 underflow, 4 invalid) of m = x * y and of s = x + y, as x86's
 // arithmetic raises them: a NaN from non-NaN operands (0 * Inf, Inf - Inf), invalid; an Inf from finite ones,
-// overflow; an inexact tiny product, underflow (a sum's tiny result is exact)
+// overflow; a tiny rounded product, underflow (underProduct; a sum's tiny result is exact)
 function mulFpe(x: number, y: number, m: number): number {
   if (m !== m) return x === x && y === y ? 4 : 0;
   if (m - m !== 0) return x - x === 0 && y - y === 0 ? 1 : 0;
-  return x !== 0 && y !== 0 && inexactProduct(x, y, m) ? 2 : 0;
+  return x !== 0 && y !== 0 && underProduct(x, y, m) ? 2 : 0;
 }
 function addFpe(x: number, y: number, s: number): number {
   if (s !== s) return x === x && y === y ? 4 : 0;
@@ -342,7 +354,7 @@ function getf2Fpe(A: Float64Array, n: number): { lu: Float64Array; piv: number[]
   // (a product and a sum, their exceptions noted; the values are the plain ones)
   const mul = (x: number, y: number) => {
     const m = x * y;
-    if (!(Math.abs(m) >= DBL_MIN && Math.abs(m) <= DBL_MAX) && (m !== 0 || (x !== 0 && y !== 0 && x === x && y === y))) fpe |= mulFpe(x, y, m);
+    if (!(Math.abs(m) > DBL_MIN && Math.abs(m) <= DBL_MAX) && (m !== 0 || (x !== 0 && y !== 0 && x === x && y === y))) fpe |= mulFpe(x, y, m);
     return m;
   };
   const add = (x: number, y: number) => {
@@ -427,7 +439,7 @@ function getf2Fpe(A: Float64Array, n: number): { lu: Float64Array; piv: number[]
     const r = 1 / t;
     if (r === 0) for (let i = j + 1; i < n; i++) a[i * n + j] = 0;
     else {
-      if (Math.abs(r) < DBL_MIN && inexactQuotient(1, t, r)) fpe |= 2;
+      if (Math.abs(r) <= DBL_MIN && underQuotient(1, t, r)) fpe |= 2;
       for (let i = j + 1; i < n; i++) a[i * n + j] = mul(a[i * n + j], r);
     }
   }
@@ -490,24 +502,22 @@ function lu(A: Float64Array, n: number, kernels = true, fpe0 = false): { lu: Flo
     // and 0 * NaN are NaN, as in LAPACK's update)
     let finite = true;
     for (let j = k + 1; j < n && finite; j++) finite = a[k * n + j] - a[k * n + j] === 0;
-    const inf = normal && 1 / d === 0;
-    // (and the exceptions det and slogdet report, as getf2's: the pivot's reciprocal (OpenBLAS's panels scale by it,
-    // where there are rows below) rounded below the range, a multiplier past it or rounded below it, every product
-    // and sum of the update)
-    if (fpe0 && normal && !inf && k + 1 < n && Math.abs(1 / d) < DBL_MIN && inexactQuotient(1, d, 1 / d)) fpe |= 2;
+    const inf = normal && 1 / d === 0, rd = 1 / d;
+    // (a normal pivot's multipliers are the entries times its reciprocal, as OpenBLAS's getf2 and engine/nd scale
+    // them (eye(256) with [[1e308, 1], [1e308, 1]] in its corner: 1e308 * (1 / 1e308) is not 1, and NumPy's det is
+    // 1.1e292); and the exceptions det and slogdet report, as getf2's: the reciprocal (computed where there are rows
+    // below) rounded below the range, a multiplier past it or rounded below it, every product and sum of the update)
+    if (fpe0 && normal && !inf && k + 1 < n && Math.abs(rd) <= DBL_MIN && underQuotient(1, d, rd)) fpe |= 2;
     for (let i = k + 1; i < n; i++) {
       const e = a[i * n + k];
-      const f = inf ? (a[i * n + k] = 0) : normal ? (a[i * n + k] /= d) : e;
-      if (normal && !inf && e - e === 0 && e !== 0) {
-        if (f - f !== 0) fpe |= 1;
-        else if (Math.abs(f) < DBL_MIN && inexactQuotient(e, d, f)) fpe |= 2;
-      }
+      const f = inf ? (a[i * n + k] = 0) : normal ? (a[i * n + k] = e * rd) : e;
+      if (fpe0 && normal && !inf && !(Math.abs(f) > DBL_MIN && Math.abs(f) <= DBL_MAX) && (f !== 0 || (e !== 0 && e === e))) fpe |= mulFpe(e, rd, f);
       if (f === 0 && finite) continue;
       if (fpe0) {
         for (let j = k + 1; j < n; j++) {
           const u = a[k * n + j], m = f * u, o = a[i * n + j], v = o - m;
           a[i * n + j] = v;
-          if (!(Math.abs(m) >= DBL_MIN && Math.abs(m) <= DBL_MAX) && (m !== 0 || (f !== 0 && u !== 0 && f === f && u === u))) fpe |= mulFpe(f, u, m);
+          if (!(Math.abs(m) > DBL_MIN && Math.abs(m) <= DBL_MAX) && (m !== 0 || (f !== 0 && u !== 0 && f === f && u === u))) fpe |= mulFpe(f, u, m);
           if (!(Math.abs(v) <= DBL_MAX)) fpe |= addFpe(o, m, v);
         }
       } else for (let j = k + 1; j < n; j++) a[i * n + j] -= f * a[k * n + j];
