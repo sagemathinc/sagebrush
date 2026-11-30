@@ -547,6 +547,11 @@
       "reason": "with an implicit index taken from a later field, pandas applies a label's dtype entry to the field after the index's place, not to the field that gets the label, and then casts the labelled column again; refused rather than guessed"
     },
     {
+      "case": "csv.dropped-field-wide-int-blocks",
+      "message": "pandas.read_csv(a dropped field (index_col=False) with integers outside int64, over more than one block of rows) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas parses a field index_col=False drops, and warns (DtypeWarning) when its blocks of rows join into object; with integers outside int64 a block is uint64 or object there, which the subset doesn't build, so whether pandas warns is refused rather than guessed"
+    },
+    {
       "case": "csv.usecols-negative",
       "message": "pandas.read_csv(usecols with a negative position) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas reads a negative usecols position as no column, keeping the labels with no rows; refused rather than read nothing silently"

@@ -313,3 +313,53 @@ for ic, kw in ((1, {-1: "str"}), (0, {"a": "object", -1: "str"}), (None, {"a": "
 for text in ("a,b\n-0,1\nNA,2\n", "a,b\n-0,1\n", "a,b\n-0,1\n1.5,2\n", "a,b\n -0,1\nNA,2\n"):
     case("object index -0 %r" % text, lambda: res(text, index_col=0, dtype="object"))
 case("index -0 %r", lambda: res("a,b\n-0,1\nNA,2\n", index_col=0))
+
+# a fourth review's findings: a blank or blanks-only first line ended by a lone \r counts at once (a BOM starting the
+# next read is kept), nrows=0 with usecols and a wider first row ignoring index_col, the empty frame's dtypes by
+# label (a dict's integer keys positions among the columns kept, the index's looked up by its name), an object index
+# cast to int64 failing at int() first, and a dropped field's DtypeWarning and its missing values after conversion
+for text in ("\r﻿\n1,2\n", "\r﻿a\n1\n", "  \r﻿a\n1\n", "\t\r﻿a\n1\n", " \t \r\r﻿a\n1\n",
+             ' "b\r﻿x"\r﻿a\n1\n', "b,\r﻿a\n1\n", "﻿\r﻿a\n1\n"):
+    for cap in (1, 2):
+        case("blank cr bom %r %d" % (text, cap), lambda: tail(Short(text, cap), dtype="str"))
+case("blank cr bom sep tab", lambda: tail(Short("\t\r﻿a\n1\n", 1), dtype="str", sep="\t"))
+for uc in (["a"], ["b"], [1], [], ["b", "a"]):
+    for ic in (None, 0, 1, "a", "b", -1, False):
+        case("nrows 0 usecols wide %r %r" % (uc, ic), lambda: res("a,b\n1,2,3\n", nrows=0, usecols=uc, index_col=ic))
+case("nrows 0 usecols wide unknown index", lambda: res("a,b\n1,2,3\n", nrows=0, usecols=["a"], index_col="zz"))
+case("nrows 0 usecols wide dtype", lambda: res("a,b\n1,2,3\n", nrows=0, usecols=["a"], index_col=0, dtype={-1: "float64"}))
+for text, kw in (("a,b\n1,2\n", dict(index_col=0, dtype={"a": "int64", 0: "str"})), ("a,b\n1,2\n", dict(index_col=0, dtype={-2: "str"})),
+                 ("a,b\n1,2\n", dict(index_col=0, dtype={-1: "str"})), ("a,b\n1,2\n", dict(dtype={-1: "int64"})),
+                 ("a,b\n1,2\n", dict(dtype={"a": "float64", 0: "int64"})), ("a,b\n1,2\n", dict(dtype={0: "int64", "a": "float64"})),
+                 ("a,b,c\n1,2,3\n", dict(usecols=["a", "c"], index_col=0, dtype={1: "str"})),
+                 ("a,b,c\n1,2,3\n", dict(usecols=["a", "c"], dtype={-1: "str"})),
+                 (",b\n1,2\n", dict(index_col=0, dtype={0: "bool"})), (",b\n1,2\n", dict(index_col=0, dtype={"Unnamed: 0": "bool"})),
+                 (",b\n1,2\n", dict(index_col=0, dtype="int64")), (",b\n1,2\n", dict(usecols=[], index_col=0, dtype={-2: "bool"})),
+                 ("a,a\n1,2\n", dict(index_col=0, dtype={1: "int64"})), ("a,b\n1,2\n", dict(index_col="b", dtype={1: "str"})),
+                 ("a,b\n1,2\n", dict(dtype={1: "object"})), ("a,b\n1,2\n", dict(index_col=0, dtype={0: "object", 1: "bool"}))):
+    case("empty dtype %r %r" % (text, kw), lambda: res(text, nrows=0, **kw))
+case("empty dtype no rows", lambda: res("a,b\n", index_col=0, dtype={1: "int64", 0: "str"}))
+for kw in ({"c": "object", 2: "float64"}, {"c": "object", -1: "float64", 2: "int64"}, {"c": "int64", 2: "float64"},
+           {"c": "str", 2: "float64"}, {2: "object", -1: "float64"}, {2: "object", "c": "float64"}, {"c": object, 2: "float64"}):
+    case("empty dtype object label %r" % (kw,), lambda: res("a,b,c\n", dtype=kw))
+case("empty dtype object label index", lambda: res("a,b,c\n", index_col=2, dtype={"c": "object", 2: "float64"}))
+case("empty dtype object label wide", lambda: res("a,b,c\n1,2,3,4\n", nrows=0, dtype={"c": "object", 2: "str"}))
+case("empty dtype usecols none", lambda: res("a,b,c\n", usecols=[], dtype={1: "str", "a": "bool"}))
+case("unnamed usecols none dtype", lambda: res(",b\n1,2\n", usecols=[], index_col=0, dtype={0: "bool"}))
+for text in ("a,b\n001,1\nFalse,2\n", "a,b\nFalse,1\n001,2\n", "a,b\n1_0,1\n2,2\n", "a,b\n1_0,1\n,2\n", "a,b\n,1\nx,2\n",
+             "a,b\nx,1\nNA,2\n", "a,b\n1.5,1\nx,2\n", "a,b\n1,1\nTrue,2\n"):
+    case("object index int64 %r" % text, lambda: res(text, index_col=0, dtype={"a": "object", -2: "int64"}))
+for last in ("2", "", "True"):
+    for end in ("x", "3", ""):
+        case("dropped field blocks %r %r" % (last, end),
+             lambda: tail(io.StringIO(H + "1" + "," * W + last + "\n" + "1\n" * (B - 1) + "1" + "," * W + end + "\n"), index_col=False))
+case("dropped fields blocks", lambda: tail(io.StringIO(H + "1" + "," * W + "2,5\n" + "1\n" * (B - 1) + "1" + "," * W + "x,y\n"), index_col=False))
+case("dropped field and column blocks", lambda: tail(io.StringIO(H + "1" + "," * (W - 1) + "z,2\n" + "1\n" * (B - 1) + "1" + "," * W + "x\n"), index_col=False))
+for text, kw in (("a\n1,00.0\n", dict(na_values=[0], dtype="float64")), ("a\n1,00.0\n", dict(na_values=[0])),
+                 ("a\n1,00.0\n2,1.5\n", dict(na_values=[0])), ("a\n1,-0\n", dict(na_values=[0])), ("a\n1,0\n", dict(na_values=[0.0])),
+                 ("a\n1,\n", dict(keep_default_na=False)), ("a\n1,\n2,\n", dict(keep_default_na=False, dtype="object")),
+                 ("a\n1,\n2,True\n", dict(na_values=["True"])), ("a\n1,x\n", dict(na_values=["x"])), ("a\n1,1.0\n", dict(na_values=["1"])),
+                 ("a\n1,1\n", dict(na_values=["1.0"])), ("a\n1,1\n", dict(na_values=[1.0], dtype="float64")), ("a\n1,x\n", {})):
+    case("dropped field missing %r %r" % (text, kw), lambda: res(text, index_col=False, **kw))
+for first, last in (("True", "x"), ("x", "True"), ("True", "x\nNA"), ("True", "False"), ("True", "1")):
+    case("blocks bool na %r %r" % (first, last), lambda: tail(io.StringIO(H + first + "\n" + "NA\n" * (B - 1) + last + "\n"), usecols=["c0"]))

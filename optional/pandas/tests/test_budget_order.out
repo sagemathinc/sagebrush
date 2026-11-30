@@ -40,3 +40,27 @@
 8400
 == short.least-minus-kept
 600
+== cast.zero int64 str
+('refused', 0, 0, 0)
+== cast.enough int64 str
+(['9', '1234567890123456'], 3, 0)
+== cast.zero int64 object
+('refused', 0, 0, 0)
+== cast.enough int64 object
+([np.int64(1), np.int64(2)], 3, 0)
+== cast.zero float64 str
+('refused', 0, 0, 0)
+== cast.enough float64 str
+(['1.5', '2.0'], 3, 0)
+== cast.zero str float64
+('refused', 0, 0, 0)
+== cast.enough str float64
+([1.0, 2.0], 3, 0)
+== cast.zero str bool
+('refused', 0, 0, 0)
+== cast.enough str bool
+([True, False], 3, 0)
+== cast.zero str object
+('refused', 0, 0, 0)
+== cast.enough str object
+(['1', '2'], 3, 0)
