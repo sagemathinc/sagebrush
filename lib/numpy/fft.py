@@ -11,6 +11,8 @@ import _npfft
 __all__ = ["fft", "ifft", "rfft", "irfft", "fft2", "ifft2", "fftn", "ifftn", "rfft2", "irfft2", "rfftn", "irfftn",
            "hfft", "ihfft", "fftfreq", "rfftfreq", "fftshift", "ifftshift"]
 
+_NO_LOOP = ("' not supported for the input types, and the inputs could not be safely coerced to any supported types "
+            "according to the casting rule ''safe''")
 _SWAP_DIRECTION_MAP = {"backward": "forward", None: "forward", "ortho": "ortho", "forward": "backward"}
 
 
@@ -76,7 +78,7 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
         shape = getattr(out, "shape", None)
         if shape is not None and (len(shape) != a.ndim or shape[axis] != n_out):
             raise ValueError("output array has wrong shape.")
-        # (out=(o,), as any ufunc takes it: o's length then is the transform's, unchecked, as NumPy's gufunc takes it)
+        # (out=(o,), as any ufunc takes it: o's dimensions then are the gufunc's)
         if isinstance(out, tuple):
             if len(out) != 1:
                 raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
@@ -86,43 +88,35 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
                                  "(n),()->(m)")
         if not isinstance(o, _np.ndarray):
             raise TypeError("return arrays must be of ArrayType")
-        if o.ndim == a.ndim and o.shape[axis] != n_out:
-            n_out = o.shape[axis]
-            n = n_out if kind != 1 else 2 * n_out - (2 if name == "rfft_n_even" else 1)
-        # (a float length that equals out's: the gufunc takes out's)
-        n, n_out = int(n), int(n_out)
+        # (as the ufunc takes its arguments, before it picks a loop)
+        _np._out_writeable(o)
     else:
         # (NumPy's empty_like refuses a float length)
         n = _operator.index(n)
         n_out = _operator.index(n_out)
     # (no loop for an object array, nor for a complex array into rfft)
     if rk == "O" or (kind == 1 and a.dtype.kind == "c"):
-        raise TypeError(f"ufunc '{name}' not supported for the input types, and the inputs could not be safely "
-                        "coerced to any supported types according to the casting rule ''safe''")
+        raise TypeError(f"ufunc '{name}" + _NO_LOOP)
     single = rk == "f4" and fct != 1 and a.dtype.char == ("f" if kind == 1 else "F")
+    other = mine = a.shape[:axis] + a.shape[axis + 1:]
     if out is not None:
-        _np._out_writeable(o)
-        if o.dtype.kind != "O":
+        # (to object or str: same_kind)
+        if o.dtype.kind not in "OU":
             _np._out_cast(name, _np.dtype(("f" if kind == 2 else "F") if single else ("d" if kind == 2 else "D")), o,
                           "same_kind")
-        other, mine = o.shape[:axis] + o.shape[axis + 1:], a.shape[:axis] + a.shape[axis + 1:]
-        if other != mine:
-            # (the input broadcast to out's other dimensions, as a ufunc's operands are; else refused in the words of
-            # NumPy's iterator, which shows each operand's dimensions with the transformed one moved last)
-            fmt = lambda sh: "(" + ",".join(str(d) for d in sh) + ")"
-            try:
-                b = _np.broadcast_shapes(other, mine)
-            except ValueError:
-                raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
-                                 "%s->%s ()->() %s->%s  and requested shape %s"
-                                 % (fmt(a.shape), fmt(mine + ("newaxis",)), fmt(o.shape),
-                                    fmt(other + (o.shape[axis],)), fmt((n_out,)))) from None
-            if b != other:
-                raise ValueError("non-broadcastable output operand with shape %s [remapped to %s] doesn't match the "
-                                 "broadcast shape %s" % (fmt(o.shape), fmt((o.shape[axis],) + other[::-1]),
-                                                         fmt(b + (n_out,))))
-            a = _np.broadcast_to(a, other[:axis] + (a.shape[axis],) + other[axis:])
-    src = _np.ascontiguousarray(_np.moveaxis(a, axis, -1), dtype=_np.float64 if kind == 1 else _np.complex128)
+        if axis >= o.ndim > 0:
+            raise _np.exceptions.AxisError(axis, o.ndim)
+        # (the transform's length from out's, by n's parity for rfft; the norm's from n)
+        n_out = _npfft.out_dims(name, a, o, axis)
+        n = n_out if kind != 1 else 2 * n_out - (2 if name == "rfft_n_even" else 1)
+        other = o.shape[:axis] + o.shape[axis + 1:]
+        if n_out == 0:
+            # (as NumPy's fft and irfft; its rfft crashes, test/numpy-fft-deviations.test.ts)
+            return o
+    src = _np.moveaxis(a, axis, -1)
+    if other != mine:
+        src = _np.broadcast_to(src, other + (src.shape[-1],))
+    src = _np.ascontiguousarray(src, dtype=_np.float64 if kind == 1 else _np.complex128)
     nin = src.shape[-1]
     rows = 1
     for d in src.shape[:-1]:
@@ -132,7 +126,9 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
     r = _np.moveaxis(dst, -1, axis)
     if out is not None:
         # (the loop's result cast into out: a single-precision loop's values are float32's already, a double one's
-        # are rounded only if out is narrower)
+        # are rounded only if out is narrower; str as the loop's dtype prints)
+        if single and o.dtype.kind == "U":
+            r = r.astype(_np.float32 if kind == 2 else _np.complex64)
         o[...] = r
         return o
     return r.astype(_np.float32 if kind == 2 else _np.complex64) if rk == "f4" else r
@@ -180,7 +176,12 @@ def ihfft(a, n=None, axis=-1, norm=None, out=None):
         n = a.shape[axis]
     new_norm = _swap_direction(norm)
     out = rfft(a, n, axis, norm=new_norm, out=out)
-    out[...] = _np.conjugate(out)
+    k = out.dtype.kind
+    if k == "U":
+        raise TypeError("ufunc 'conjugate" + _NO_LOOP)
+    # (an object's own conjugate())
+    out[...] = _np.array([v.conjugate() for v in out.ravel()], object).reshape(out.shape) if k == "O" else \
+        _np.conjugate(out)
     return out
 
 

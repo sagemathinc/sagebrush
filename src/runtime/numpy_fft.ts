@@ -570,4 +570,26 @@ newBuiltinModule("_npfft", (m) => {
       Number(n), Number(kind), !!fwd, fct instanceof Obj.FloatBox ? fct.v : Number(fct), Number(prec));
     return null;
   }, "exec");
+  // out=(o,) as numpy.fft's gufunc takes it (lib/numpy/fft.py, axis within o): o's length along axis, returned, is
+  // the transform's; its other dimensions are the loop's, a's broadcast to them, else refused in the words of NumPy's
+  // iterator, which shows each operand's dimensions with the transformed one moved last
+  m.out_dims = Obj.builtin((name: any, a: any, o: any, axis: any) => {
+    const ax = Number(axis), os: number[] = o.shape, as: number[] = a.shape;
+    if (os.length < 1)
+      Obj.raise(Obj.T.ValueError, `${name}: Output operand 0 does not have enough dimensions (has 0, gufunc core with signature (n),()->(m) requires 1)`);
+    const nOut = os[ax], other = os.filter((_, i) => i !== ax), mine = as.filter((_, i) => i !== ax);
+    const fmt = (sh: (number | string)[]) => "(" + sh.join(",") + ")";
+    const L = Math.max(other.length, mine.length), b: number[] = [];
+    for (let i = 0; i < L; i++) {
+      const x = other[other.length - L + i] ?? 1, y = mine[mine.length - L + i] ?? 1;
+      if (x !== y && x !== 1 && y !== 1)
+        Obj.raise(Obj.T.ValueError, `operands could not be broadcast together with remapped shapes [original->remapped]: ${fmt(as)}->${fmt([...mine, "newaxis"])} ()->() ${fmt(os)}->${fmt([...other, nOut])}  and requested shape (${nOut})`);
+      b.push(x === 1 ? y : x);
+    }
+    if (b.length > other.length)
+      Obj.raise(Obj.T.ValueError, "output operand requires a reduction along dimension -1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.");
+    if (b.some((d, i) => d !== other[i]))
+      Obj.raise(Obj.T.ValueError, `non-broadcastable output operand with shape ${fmt(os)} [remapped to ${fmt([nOut, ...other.slice().reverse()])}] doesn't match the broadcast shape ${fmt([...b, nOut])}`);
+    return nOut;
+  }, "out_dims");
 });
