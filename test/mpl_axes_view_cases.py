@@ -72,3 +72,10 @@ shared("shared tight y", lambda a1, a2: (a1.plot([0, 1], [0, 1]), a1.autoscale(a
 shared("shared fixed, imshow on the other", lambda a1, a2: (a1.set_xlim(0, 10), a2.imshow([[0, 1], [1, 0]])), sharex=True)
 shared("shared imshow", lambda a1, a2: a2.imshow([[0, 1], [1, 0]]), sharex=True)
 shared("shared fixed, imshow, data", lambda a1, a2: (a1.set_xlim(0, 10), a2.imshow([[0, 1], [1, 0]]), a1.plot([0, 30], [0, 1])), sharex=True)
+# auto=True and auto=None after fixed limits; tight and autoscale(False) on shared axes
+Z = [[0, 1], [2, 3]]
+case("auto True after fixed, imshow", lambda ax: (ax.set_xlim(10, 20), ax.set_xlim(30, 40, auto=True), ax.imshow(Z), r(ax.get_xlim()))[3])
+case("auto None on fresh axes, imshow", lambda ax: (ax.set_xlim(10, 20, auto=None), ax.imshow(Z), r(ax.get_xlim()))[2])
+shared("tight, then shared afterwards", lambda a1, a2: (a1.plot([0, 1], [0, 1]), a1.autoscale(axis="x", tight=True), a1.get_xlim(), a2.sharex(a1)))
+shared("tight shared, then data on the other", lambda a1, a2: (a1.plot([0, 1], [0, 1]), a1.autoscale(axis="x", tight=True), a1.get_xlim(), a2.get_xlim(), a2.plot([0, 2], [0, 1]), a2.get_xlim()), sharex=True)
+shared("autoscale off on one, imshow on the other", lambda a1, a2: (a1.plot([0, 5], [0, 1]), a1.get_xlim(), a2.get_xlim(), a1.autoscale(False, axis="x"), a2.imshow(Z), a2.get_xlim()), sharex=True)

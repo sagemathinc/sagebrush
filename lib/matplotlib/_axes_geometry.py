@@ -421,7 +421,11 @@ def autoscale(ax, enable, axis, tight=None):
     tight=True: that axis's margins 0 first, as matplotlib's.
     An axis shared with other Axes changes for all of them; one without data
     keeps its view, as matplotlib's autoscale_view."""
-    # (the views as they are before tight changes the margins: a view autoscaled with them is still the view)
+    # (autoscaling again gives matplotlib's once-per-autoscale warnings again)
+    ax.__dict__.setdefault("_log_warned", set()).clear()
+    # (the views as they are before tight changes the margins: a view autoscaled with them is still the view; which
+    # of them only autoscaling made and nothing has read, before reading them)
+    auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
     views = {a: (ax.get_xlim() if a == "x" else ax.get_ylim()) for a in ("x", "y")}
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
@@ -429,8 +433,11 @@ def autoscale(ax, enable, axis, tight=None):
             continue
         group = ax._group(a)
         if tight and enable is not False:
+            # (this Axes' margin, as matplotlib's; a shared axis autoscales with the margins of the Axes that asked)
+            ax._opts[a + "margin"] = 0.0
+        if enable is not False:
             for g in group:
-                g._opts[a + "margin"] = 0.0
+                g.__dict__["_mfrom_" + a] = ax
         if enable is None and ax._opts.get("_" + a + "fixed"):
             continue
         if enable or enable is None:
@@ -438,9 +445,10 @@ def autoscale(ax, enable, axis, tight=None):
             lo, hi = views[a]
             # (a view only autoscaling made, never set: matplotlib computes it once, lazily, so with tight's margins;
             # a log axis's was made when its scale was set, as matplotlib's set_xscale autoscales it then)
-            unset = ax._opts.get("_" + a + "view_auto") or (
+            unset = auto_made[a] or (
                 ax._opts.get("_" + a + "view") is None and ax._opts.get(a + "min") is None
-                and ax._opts.get(a + "max") is None and ax._opts.get(a + "scale") != "log")
+                and ax._opts.get(a + "max") is None and ax._opts.get(a + "scale") != "log"
+                and not ax._opts.get(a + "invert"))
             for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "view_auto"):
                 ax._opts.pop(k, None)
             ax._opts[a + "invert"] = bool(hi < lo)

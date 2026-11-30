@@ -262,7 +262,8 @@ def _lim_args(axis, lo, hi, kw):
     emit)."""
     from numbers import Real
     names = ("left", "right", "xmin", "xmax") if axis == "x" else ("bottom", "top", "ymin", "ymax")
-    if hi is None and lo is not None and not isinstance(lo, (str, bytes)) and hasattr(lo, "__iter__"):
+    if hi is None and lo is not None and not isinstance(lo, (str, bytes)) and hasattr(lo, "__iter__") \
+            and getattr(lo, "ndim", 1) != 0:
         # (any pair: a tuple, an array, a range, a generator, as matplotlib's)
         lo, hi = tuple(lo)
     kw = dict(kw)
@@ -455,13 +456,25 @@ class Axes:
             if not finite and not data:
                 continue
             for ax in self._group(a):
-                v = ax._opts.get("_" + a + "view")
-                if v is None:
-                    continue
-                if finite or self._has_data(a) or tuple(sorted(v)) == (0.0, 1.0) or ax._opts.get("_" + a + "view_auto"):
+                ax.__dict__["_mfrom_" + a] = self
+                if finite:
                     ax._opts.pop("_" + a + "view", None)
                     ax._opts.pop("_" + a + "view_auto", None)
+                else:
+                    ax._drop_unheld_view(a)
         return p
+
+    def _drop_unheld_view(self, a):
+        # (autoscaling asked for without a finite value: a view held goes when other data has a value on the axis,
+        # or when it is the initial one (0 to 1, not inverted) or only autoscaling made it; a view set or inverted
+        # stays, as matplotlib's mutated viewLim)
+        v = self._opts.get("_" + a + "view")
+        if v is None:
+            return
+        initial = tuple(sorted(v)) == (0.0, 1.0) and not self._opts.get(a + "invert")
+        if self._has_data(a) or initial or self._opts.get("_" + a + "view_auto"):
+            self._opts.pop("_" + a + "view", None)
+            self._opts.pop("_" + a + "view_auto", None)
 
     def _has_data(self, a):
         """whether any artist of the Axes sharing the a axis has a finite value on it"""
@@ -490,6 +503,8 @@ class Axes:
                 group.append(ax)
         for ax in group:
             ax._shared[a] = group
+            # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
+            ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
         other._sync(a)
 
@@ -506,7 +521,7 @@ class Axes:
         Axes sharing it."""
         for ax in self._group(a):
             if ax is not self:
-                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view", "_" + a + "fixed"):
+                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view"):
                     if k in self._opts:
                         ax._opts[k] = self._opts[k]
                     else:
@@ -520,6 +535,11 @@ class Axes:
         prims = [p for ax in group for p in ax._prims if not p.options.get("hidden")]
         oo = {k: v for k, v in o.items() if k not in (a + "min", a + "max", a + "invert", "aspect_ratio", "fit_aspect")}
         oo["undrawn_prims"] = [p for ax in group for p in ax._prims if p.options.get("hidden")]
+        # (the margins of the Axes that last asked the group to autoscale: its data's, or its autoscale(tight=True)'s)
+        src = self.__dict__.get("_mfrom_" + a)
+        if src is not None and src is not self and src in group:
+            oo[a + "margin"] = src._opts.get(a + "margin")
+            oo["margins"] = src._opts.get("margins", o.get("margins", 0.05))
         # (every Axes' sticky values, its bars' bases, as matplotlib's sticky edges over a shared axis)
         oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())]
         r = Panel(prims, **oo).ranges(500, 400)
@@ -903,6 +923,8 @@ class Axes:
         a = "x" if vertical else "y"
         view = self.get_xlim() if vertical else self.get_ylim()
         inside = min(view) <= float(v) <= max(view)
+        # (each sharing Axes' own view, before the line is added: one set with emit=False stays its own)
+        before = {id(ax): (ax.get_xlim() if vertical else ax.get_ylim()) for ax in self._group(a)}
         # (outside, an infinite value too: autoscaling asked for, even without a finite value; NaN asks nothing)
         p.options["autoscale_request"] = not inside and not math.isnan(float(v))
         art = _AxLine2D(self._add(p, vertical, not vertical))
@@ -910,10 +932,10 @@ class Axes:
             if ax._opts.get("_" + a + "fixed") or ax._opts.get(a + "min") is not None or ax._opts.get(a + "max") is not None:
                 continue
             if inside:
-                ax._opts["_" + a + "view"] = view
-            elif p.options["autoscale_request"]:
-                ax._opts.pop("_" + a + "view", None)
-                ax._opts.pop("_" + a + "view_auto", None)
+                own = before[id(ax)]
+                ax._opts["_" + a + "view"] = (min(own), max(own))
+            elif p.options["autoscale_request"] and p.bbox() is None:
+                ax._drop_unheld_view(a)
         return art
 
     def text(self, x, y, s, fontsize=10, color=None, ha="left", va="baseline", rotation=0, transform=None, **kw):
@@ -1247,9 +1269,14 @@ class Axes:
             view = self.get_xlim() if a == "x" else self.get_ylim()
             lo = view[0] if lo is None else lo
             hi = view[1] if hi is None else hi
-        # (limits set: the axis no longer autoscales, as matplotlib's set_xlim, unless auto=True; an image keeps them)
-        if (lo is not None or hi is not None) and not auto:
-            self._opts["_" + a + "fixed"] = True
+        # (limits set: the axis no longer autoscales, as matplotlib's set_xlim (auto False, the default), nor do the
+        # Axes sharing it; auto=True autoscales again, auto=None leaves each as it was; an image keeps fixed limits)
+        if lo is not None or hi is not None:
+            for ax in self._group(a):
+                if auto:
+                    ax._opts.pop("_" + a + "fixed", None)
+                elif auto is not None:
+                    ax._opts["_" + a + "fixed"] = True
         if lo is not None:
             self._opts[a + "min"] = lo
         if hi is not None:
@@ -1290,11 +1317,17 @@ class Axes:
         return bool(hi < lo)
 
     def get_xlim(self):
+        # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
+        self._opts.pop("_xview_auto", None)
+        self._opts.pop("_yview_auto", None)
         p = self._panel()
         r = p.ranges(500, 400)
         return (r[0], r[1])
 
     def get_ylim(self):
+        # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
+        self._opts.pop("_xview_auto", None)
+        self._opts.pop("_yview_auto", None)
         p = self._panel()
         r = p.ranges(500, 400)
         return (r[2], r[3])

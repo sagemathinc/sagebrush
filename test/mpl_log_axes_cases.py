@@ -115,3 +115,24 @@ wcase("log y all nonpositive", lambda ax: ax.semilogy([0, 1], [-2, 0]))
 wcase("log no data", lambda ax: ax.set_xscale("log"))
 wcase("log nonpositive then positive", lambda ax: (ax.semilogx([-2, 0], [0, 1]), ax.plot([1, 10], [0, 1])))
 wcase("log all nonpositive, both", lambda ax: ax.loglog([-2, 0], [-1, 0]))
+# an overflowing margin with a sticky bound, the smallest positive value, a span that rounds to a point, and when the
+# no-positive-data warning is given (a shared axis with positive data, fixed limits, autoscale() again)
+def wcase2(label, f, n=1, **kw):
+    fig, axs = plt.subplots(1, n, **kw)
+    axs = [axs] if n == 1 else list(axs)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            out = f(*axs)
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+    print(label, out, ["%s: %s" % (x.category.__name__, x.message) for x in w])
+    plt.close(fig)
+g = lambda v: tuple(float("%.12g" % float(x)) for x in v)
+wcase2("overflow with a sticky bound", lambda ax: (ax.barh([1], [-1e300], left=1e300), ax.semilogx([1, 1e300], [0, 1]), g(ax.get_xlim()))[2])
+wcase2("smallest positive singleton", lambda ax: (ax.semilogx([5e-324], [0]), g(ax.get_xlim()))[1])
+wcase2("tiny pair", lambda ax: (ax.semilogx([5e-324, 1e-320], [0, 1]), g(ax.get_xlim()))[1])
+wcase2("span rounding to a point", lambda ax: (ax.semilogx([10, 10 + 2 ** -49], [0, 1]), g(ax.get_xlim()))[1])
+wcase2("shared, positive on the sibling", lambda a, b: (a.semilogx([-10, -2], [0, 1]), b.plot([10, 100], [0, 1]), g(a.get_xlim()), g(b.get_xlim()))[2:], 2, sharex=True)
+wcase2("no positive data, fixed limits", lambda ax: (ax.set_xscale("log"), ax.set_xlim(1, 10), ax.plot([-2, 0], [0, 1]), g(ax.get_xlim()))[3])
+wcase2("no positive data, autoscale() again", lambda ax: (ax.semilogx([-2, 0], [0, 1]), g(ax.get_xlim()), ax.autoscale(), g(ax.get_xlim()))[1:])

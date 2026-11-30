@@ -5551,6 +5551,11 @@
   "owner": "matplotlib mathtext (@sagebrush-matlab)",
   "reason": "\"cap\" is TeX's \\cap, the set intersection symbol (∩) in the mathtext tables, not a cap: nothing is refused"
  },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(a + \"min\") is not None or o.get(a + \"max\") is not None: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "matched text (axis limits set, xmin/xmax options) that refuses nothing"
+ },
  "lib/_graphics.py :: _mpl_autoscale :: its view_limits'.  No data is 0 to 1, the view never autoscaled; nonfinite: #0": {
   "class": "none",
   "owner": "matplotlib",
@@ -5570,6 +5575,11 @@
   "class": "none",
   "owner": "matplotlib",
   "reason": "matched text (axis limits, a docstring) that refuses nothing"
+ },
+ "lib/_graphics.py :: _mpl_log_autoscale :: to 10, and equal limits the decades around them with the identical-limits warning, as matplotlib's\"\"\" #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "docstring: matplotlib's axis view limits, not a resource limit"
  },
  "lib/_graphics.py :: _mpl_log_format :: \"\"\"matplotlib's LogFormatterSciNotation (base 10, its defaults) of the ticks locs with the view vmin..vmax, as #0": {
   "class": "none",
@@ -5621,10 +5631,10 @@
   "owner": "matplotlib",
   "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
  },
- "lib/_graphics.py :: _mpl_scalar_format :: if (abs_max - abs_min) / 10 ** oom <= 1e-2: #0": {
+ "lib/_graphics.py :: _mpl_scalar_format :: if (abs_max - abs_min) / _p10(oom) <= 1e-2: #0": {
   "class": "none",
   "owner": "matplotlib",
-  "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
+  "reason": "matched text (abs_max and the like: tick range variables of ScalarFormatter) that refuses nothing"
  },
  "lib/_graphics.py :: _mpl_scalar_format :: if not (lmin == lmax or lmin <= 0 <= lmax): #0": {
   "class": "none",
@@ -5651,10 +5661,10 @@
   "owner": "matplotlib",
   "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
  },
- "lib/_graphics.py :: _mpl_scalar_format :: offset = sign * (abs_max // 10 ** oom) * 10 ** oom if abs_max // 10 ** oom >= 10 ** 3 else 0.0 #0": {
+ "lib/_graphics.py :: _mpl_scalar_format :: offset = sign * (abs_max // _p10(oom)) * _p10(oom) if abs_max // _p10(oom) >= 10 ** 3 else 0.0 #0": {
   "class": "none",
   "owner": "matplotlib",
-  "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
+  "reason": "matched text (abs_max and the like: tick range variables of ScalarFormatter) that refuses nothing"
  },
  "lib/_graphics.py :: _mpl_scalar_format :: oom = oom_max #0": {
   "class": "none",
@@ -5686,15 +5696,15 @@
   "owner": "matplotlib",
   "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
  },
- "lib/_graphics.py :: _mpl_scalar_format :: while abs_min // 10 ** oom == abs_max // 10 ** oom and oom > -400: #0": {
+ "lib/_graphics.py :: _mpl_scalar_format :: while abs_min // _p10(oom) == abs_max // _p10(oom) and oom > -400: #0": {
   "class": "none",
   "owner": "matplotlib",
-  "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
+  "reason": "matched text (abs_max and the like: tick range variables of ScalarFormatter) that refuses nothing"
  },
- "lib/_graphics.py :: _mpl_scalar_format :: while not (abs_max // 10 ** oom - abs_min // 10 ** oom > 1) and oom > -400: #0": {
+ "lib/_graphics.py :: _mpl_scalar_format :: while not (abs_max // _p10(oom) - abs_min // _p10(oom) > 1) and oom > -400: #0": {
   "class": "none",
   "owner": "matplotlib",
-  "reason": "matched text (vmax, abs_max and the like: tick range variables) that refuses nothing"
+  "reason": "matched text (abs_max and the like: tick range variables of ScalarFormatter) that refuses nothing"
  },
  "lib/_graphics.py :: _plan_of :: if m == \"svg\" or (m == \"auto\" and _svg_bytes(svg) <= AUTO_SVG_MAX): #0": {
   "class": "1",
