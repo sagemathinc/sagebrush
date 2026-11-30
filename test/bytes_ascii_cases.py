@@ -50,3 +50,38 @@ for T in (bytes, bytearray):
     show(f"{T.__name__} big rsplit 3", lambda: [len(o.rsplit(None, 3)[0])] + [bytes(p) for p in o.rsplit(None, 3)[1:]])
     show(f"{T.__name__} big split all", lambda: len(o.split()))
     show(f"{T.__name__} big predicates", lambda: (o.isalpha(), o.islower(), o.isupper(), o.isspace(), o.strip()[-4:], T(b"x" * 1_000_000).islower()))
+# splitlines' keepends: its truth read once, before the scan, whatever the input; an exception from it propagates
+class Raises:
+    def __bool__(self):
+        raise ValueError("from keepends")
+class Flips:
+    def __init__(self):
+        self.calls = 0
+    def __bool__(self):
+        self.calls += 1
+        return self.calls == 1
+for T in (bytes, bytearray):
+    for s in (b"\x0b", b"", b"x", b"x\ny", b"x\r\ny\n"):
+        show(f"{T.__name__} splitlines raising keepends {s!r}", lambda: T(s).splitlines(Raises()))
+        show(f"{T.__name__} splitlines raising keepends= {s!r}", lambda: T(s).splitlines(keepends=Raises()))
+        flag = Flips()
+        show(f"{T.__name__} splitlines flipping keepends {s!r}", lambda: (T(s).splitlines(flag), flag.calls))
+    show(f"{T.__name__} splitlines keepends 2", lambda: T(b"x\ny").splitlines(2))
+    show(f"{T.__name__} splitlines keepends []", lambda: T(b"x\ny").splitlines([]))
+# excess positional arguments: TypeError, as CPython's, before any is converted
+for T in (bytes, bytearray):
+    o = T(b" a b \n")
+    show(f"{T.__name__} splitlines 2 args", lambda: o.splitlines(False, True))
+    show(f"{T.__name__} splitlines 2 args raising", lambda: o.splitlines(Raises(), True))
+    for m in ("strip", "lstrip", "rstrip"):
+        show(f"{T.__name__} {m} 2 args", lambda: getattr(o, m)(None, None))
+        show(f"{T.__name__} {m} 2 args chars", lambda: getattr(o, m)(b" ", b" "))
+        show(f"{T.__name__} {m} 1 arg", lambda: getattr(o, m)(None))
+    for m in ("split", "rsplit"):
+        show(f"{T.__name__} {m} 3 args", lambda: getattr(o, m)(None, 1, None))
+        show(f"{T.__name__} {m} 3 args sep", lambda: getattr(o, m)(b" ", 1, None))
+        show(f"{T.__name__} {m} 3 args bad", lambda: getattr(o, m)(1.5, "x", None))
+        show(f"{T.__name__} {m} 2 args", lambda: getattr(o, m)(None, 1))
+    for m in CASE + PRED:
+        show(f"{T.__name__} {m} 1 arg", lambda: getattr(o, m)(None))
+        show(f"{T.__name__} {m} via type 1 arg", lambda: getattr(T, m)(o, None))
