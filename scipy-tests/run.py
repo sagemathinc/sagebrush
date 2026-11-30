@@ -26,7 +26,7 @@ files = sorted(f for f in os.listdir(HERE) if f.startswith("test_") and f.endswi
 workers = min(8, max(1, int(os.environ.get("SAGEBRUSH_CPUS", "8"))))
 
 
-# The reference NumPy runs on its X86_V3 (AVX2) loops on every AVX2 machine, as in CI: its AVX-512 loops sum in
+# The reference NumPy runs on its X86_V3 (AVX2) loops on every X86_V3 machine (AVX2+FMA3+BMI2), as in CI: its AVX-512 loops sum in
 # another order (last-bit differences, signed zeros) and drop elements in power/arctan2 reductions (numpy#33528).
 ORACLE_ENV = dict(os.environ)
 ORACLE_ENV.setdefault("NPY_DISABLE_CPU_FEATURES", "X86_V4 AVX512_ICL AVX512_SPR")
