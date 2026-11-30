@@ -313,15 +313,75 @@ struct Field {
 }
 
 /// Relations from small elements of the LLL-reduced ideal with basis `ib`.
-fn relations_from(field: &Field, ib: &ZMat, budget: usize, seen: &mut HashSet<Vec<(usize, i64)>>, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> usize {
+fn relations_from(field: &Field, ib: &ZMat, budget: usize, seen: &mut Seen, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> usize {
     relations_weighted(field, ib, budget, &[], seen, rels, elems, rng)
+}
+
+/// The relations kept, by exponent vector, with their elements.  A vector is kept once until the search stalls;
+/// then up to `repeats` times, for elements that are not a root of unity times one kept: two elements with one
+/// factorization differ by a unit, and a factor base with few generators has few vectors (Codex EN14-p3 F2:
+/// Phi_25's one generator gave 7 vectors for a unit rank of 9, and the rounds repeated without end).
+pub(super) struct Seen {
+    vectors: HashMap<Relation, Vec<Vec<BigInt>>>,
+    pub repeats: usize,
+}
+
+impl Seen {
+    pub fn new() -> Seen {
+        Seen { vectors: HashMap::new(), repeats: 1 }
+    }
+
+    /// Whether to keep the element `x` with factorization `rel`; `torsion_multiple(x, y)` tells whether x is a
+    /// root of unity times y (an element kept with the same factorization).
+    pub fn admit(&mut self, rel: &Relation, x: &[BigInt], torsion_multiple: impl Fn(&[BigInt], &[BigInt]) -> bool) -> bool {
+        let Some(kept) = self.vectors.get_mut(rel) else {
+            self.vectors.insert(rel.clone(), vec![x.to_vec()]);
+            return true;
+        };
+        if kept.len() >= self.repeats || kept.iter().any(|y| torsion_multiple(x, y)) {
+            return false;
+        }
+        kept.push(x.to_vec());
+        true
+    }
+}
+
+/// Whether x = zeta y for a root of unity zeta, given x and y with one factorization (so x / y is a unit).  The
+/// unit q = x / y is formed exactly; T2(q) = sum over all n embeddings of |sigma(q)|^2 is n for a root of unity
+/// and more for any other unit, so q is ruled out past n + 1/2, and otherwise decided exactly by q^k = 1 for some
+/// k <= 2 n^2 (a root of unity of order m in a field of degree n has phi(m) <= n, and phi(m) >= sqrt(m / 2)).
+/// (Codex review of #2617: comparing the log embeddings of x and y in floating point lost the difference to
+/// cancellation, and torsion multiples took the repeat slots.)
+pub(super) fn torsion_multiple(order: &Order, embeddings: &Embeddings, x: &[BigInt], y: &[BigInt]) -> bool {
+    let n = order.n;
+    // q y = x: x = q M with M's rows y w_i
+    let xq: Vec<BigRational> = x.iter().map(|c| BigRational::from_integer(c.clone())).collect();
+    let q = vec_mat(&xq, &inverse(&to_q(&order.mul_matrix(y))));
+    if q.iter().any(|c| !c.is_integer()) {
+        return false;
+    }
+    let q: Vec<BigInt> = q.into_iter().map(|c| c.to_integer()).collect();
+    let r1 = embeddings.r1;
+    let t2: f64 = embeddings.sigma(&q).iter().enumerate().map(|(j, (re, im))| if j < r1 { re * re } else { 2.0 * (re * re + im * im) }).sum();
+    if !(t2 <= n as f64 + 0.5) {
+        return false;
+    }
+    let one = order.one();
+    let mut power = q.clone();
+    for _ in 0..2 * n * n {
+        if power == one {
+            return true;
+        }
+        power = order.mul(&power, &q);
+    }
+    false
 }
 
 /// relations_from, reducing for the weighted form with log-weights s:
 /// small elements are then skewed (log |sigma_j(x)| near c - s_j), so that
 /// the units they combine to are not all small.
 #[allow(clippy::too_many_arguments)]
-fn relations_weighted(field: &Field, ib: &ZMat, budget: usize, s_log: &[f64], seen: &mut HashSet<Vec<(usize, i64)>>, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> usize {
+fn relations_weighted(field: &Field, ib: &ZMat, budget: usize, s_log: &[f64], seen: &mut Seen, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> usize {
     // log N(I) from the HNF diagonal
     let log_ni: f64 = (0..ib.len()).map(|i| ib[i][i].to_f64().unwrap_or(1.0).abs().max(1.0).ln()).sum();
     let t = crate::clock::Instant::now();
@@ -364,7 +424,10 @@ fn relations_weighted(field: &Field, ib: &ZMat, budget: usize, s_log: &[f64], se
         T_FAC.fetch_add(t.elapsed().as_nanos() as u64, Relaxed);
         N_CAND.fetch_add(1, Relaxed);
         if let Some(rel) = fe {
-            if rel.is_empty() || rel.iter().any(|&(i, _)| i >= field.generator_count) || !seen.insert(rel.clone()) {
+            if rel.is_empty() || rel.iter().any(|&(i, _)| i >= field.generator_count) {
+                continue;
+            }
+            if !seen.admit(&rel, &x, |a, b| torsion_multiple(&field.order, &field.embeddings, a, b)) {
                 continue;
             }
             rels.push(rel);

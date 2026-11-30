@@ -330,6 +330,16 @@
   "class": "3",
   "owner": "class group/number fields"
  },
+ "engine/classgroup/src/nf/bnf.rs :: relations_from :: fn relations_from(field: &Field, ib: &ZMat, budget: usize, seen: &mut Seen, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> usize { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the relation search's candidate count per ideal (a loop length that refuses nothing); its signature now takes the Seen set"
+ },
+ "engine/classgroup/src/nf/bnf.rs :: relations_weighted :: fn relations_weighted(field: &Field, ib: &ZMat, budget: usize, s_log: &[f64], seen: &mut Seen, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> usize { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the relation search's candidate count per ideal (a loop length that refuses nothing); its signature now takes the Seen set"
+ },
  "engine/classgroup/src/nf/bnf/tests.rs :: certificate_rejects_index_two_and_twice_h :: assert_eq!(discriminant, Order::equation_order(&f).disc(), \"{:?}: the equation order is maximal\", f); #0": {
   "class": "none",
   "owner": "class groups (@sagebrush-sage2)",
@@ -354,6 +364,11 @@
   "class": "none",
   "owner": "class groups (@sagebrush-sage2)",
   "reason": "a test: unwrap and an assertion on fixed small fields, refuses nothing"
+ },
+ "engine/classgroup/src/nf/bnf/tests.rs :: repeats_keep_unit_multiples_only :: assert!(!seen.admit(&rel, &e(11), torsion), \"past the cap\"); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "a test message: the repeats per factorization, refuses nothing"
  },
  "engine/classgroup/src/nf/cost.rs ::  :: use super::ecm::{fixed_b2, DOUBLING_B1, DOUBLING_B2_MAX, DOUBLING_CURVES, DOUBLING_TABLE_MAX, MAXL, SCHEDULE, STAGE2_D}; #0": {
   "class": "none",
