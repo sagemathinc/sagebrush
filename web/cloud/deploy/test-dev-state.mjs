@@ -287,13 +287,13 @@ test("attempt (H2): in_progress before cf deploy; an attempt with no terminal st
   await assert.rejects(finishAttempt({ gh, repo: "o/r", id: 9, state: "in_progress", description: "x" }), /success or failure/);
   await assert.rejects(startAttempt({ gh: { send: async () => ({ status: 403 }) }, repo: "o/r", payload: p }), /no attempt record/);
   // (the halt)
-  const seed = { cloud: "3".repeat(40), core: "4".repeat(40), state: "success", seed: true, migrations_applied: [] };
+  const seed = { cloud: "3".repeat(40), core: "4".repeat(40), state: "success", seed: true, creator: "wstein-agents", migrations_applied: [] };
   const open = { ...p, state: "in_progress" };
   assert.match(haltOf([open, seed]).outcome, /an attempt with no outcome \(in_progress\)/);
   assert.match(haltOf([{ ...p, state: "pending" }, seed]).outcome, /no outcome/);
   assert.equal(haltOf([{ ...p, state: "success" }, seed]), null);
   assert.equal(haltOf([{ ...seed, cloud: "5".repeat(40) }, { ...p, state: "success" }, seed]), null);
-  assert.deepEqual(baselineOf([{ ...p, state: "success", migrations_applied: [] }, seed]), seed);
+  assert.deepEqual(baselineOf([{ ...p, state: "success", creator: "github-actions[bot]", migrations_applied: [] }, seed]), seed);
 });
 
 // ---- the engine's presence before the deploy (engine-check.mjs --present): no credential, the site's own routes

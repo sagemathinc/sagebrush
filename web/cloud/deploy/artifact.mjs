@@ -14,8 +14,9 @@ import { join, relative } from "node:path";
 export const ROOTS = ["dev", "prod", "files-prod", "engine"];
 /** The artifact's own metadata files, at its top level (data only, listed in the MANIFEST like every other file):
  * RELEASE.json, the served release {n, core} build-release.sh writes, which the deploy's compat gate reads; STAMP.json,
- * the stamp {core, n, built} that release's Worker answers at /api/version, which the deploy's checks compare */
-export const METADATA = ["RELEASE.json", "STAMP.json"];
+ * the stamp {core, n, built} that release's Worker answers at /api/version, which the deploy's checks compare;
+ * FLOOR.json, the compat floor {compat} its bundled release registry was pruned at, which a PROD promotion compares */
+export const METADATA = ["RELEASE.json", "STAMP.json", "FLOOR.json"];
 const SHA = /^[0-9a-f]{40}$/;
 const PART = /^[^\u0000-\u001f\u007f/\\]+$/;
 

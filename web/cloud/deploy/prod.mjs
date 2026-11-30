@@ -2,7 +2,11 @@
 // DEV's deploy built and verified (dev-evidence.mjs), never a new build.  Each step fails closed.
 //   order(records, release, commit) -> { ok, reason }: the release n is above PROD's last deployed n (equal only for
 //     the same commit, a retry): PROD never goes back; a rollback is a revert on master, deployed forward
-//   node web/cloud/deploy/prod.mjs order <artifact-dir>          (env GITHUB_TOKEN, REPO; reads prod-site's records)
+//   floor(buildFloor, prodCompat) -> { ok, reason }: the artifact's registry was pruned at DEV's compat floor C when it
+//     was built (FLOOR.json); PROD would refuse its own clients between PROD's C and that one, so it must not be above
+//     PROD's served C (raising PROD's floor is its own reviewed transition, never a side effect of a promotion)
+//   node web/cloud/deploy/prod.mjs order <artifact-dir>          (env GITHUB_TOKEN, REPO; reads prod-site's records and
+//     PROD's floors)
 //   node web/cloud/deploy/prod.mjs verify <artifact-dir>         (PROD serves the artifact's n and exactly its stamp)
 //   node web/cloud/deploy/prod.mjs payload <artifact-dir> <dev-run-id> <run-id>   (the prod-site success record)
 //   node web/cloud/deploy/prod.mjs failure <commit> <step> <reason>             (its failure record: whether PROD runs
@@ -28,6 +32,22 @@ export function order(records, release, commit) {
   if (release.n > last.n) return { ok: true, reason: `n${release.n} above PROD's n${last.n}` };
   if (release.n === last.n && last.cloud === commit) return { ok: true, reason: `n${release.n}: a retry of ${commit.slice(0, 8)}` };
   return { ok: false, reason: `n${release.n} isn't above PROD's n${last.n} (${String(last.cloud).slice(0, 8)}): PROD never goes back; revert on master and promote the new head` };
+}
+
+export function floor(buildFloor, prodCompat) {
+  if (!Number.isSafeInteger(buildFloor) || buildFloor < 0) return { ok: false, reason: `the artifact's FLOOR.json isn't {compat: n}: ${JSON.stringify(buildFloor)}` };
+  if (!Number.isSafeInteger(prodCompat) || prodCompat < 0) return { ok: false, reason: `PROD's compat floor isn't a natural number: ${JSON.stringify(prodCompat)}` };
+  if (buildFloor > prodCompat) return { ok: false, reason: `the artifact's registry was pruned at C ${buildFloor}, above PROD's C ${prodCompat}: PROD would refuse its own clients from n${prodCompat} to n${buildFloor - 1}` };
+  return { ok: true, reason: `the registry's floor C ${buildFloor} is at or below PROD's C ${prodCompat}` };
+}
+
+// the artifact's FLOOR.json, as its MANIFEST lists it
+export function artifactFloor(dir) {
+  let m, bytes;
+  try { m = JSON.parse(readFileSync(join(dir, "MANIFEST.json"), "utf8")); bytes = readFileSync(join(dir, "FLOOR.json")); } catch { return null; }
+  const e = m?.files?.["FLOOR.json"];
+  if (!e || e.size !== bytes.length || e.sha256 !== createHash("sha256").update(bytes).digest("hex")) return null;
+  try { const f = JSON.parse(bytes.toString("utf8")); return JSON.stringify(Object.keys(f)) === '["compat"]' ? f.compat : null; } catch { return null; }
 }
 
 export async function verifyServed(dir, fetchImpl = fetch) {
@@ -68,6 +88,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const o = order(records, rel.release, JSON.parse(readFileSync(join(dir, "MANIFEST.json"), "utf8")).cloud);
       console.log(o.reason);
       if (!o.ok) process.exit(1);
+      const f = await readFloors(PROD);
+      if (!f.ok) throw new Error(f.reason);
+      const fl = floor(artifactFloor(dir), f.floors.compat);
+      console.log(fl.reason);
+      if (!fl.ok) process.exit(1);
     } else if (cmd === "verify") {
       const v = await verifyServed(dir);
       console.log(v.reason);

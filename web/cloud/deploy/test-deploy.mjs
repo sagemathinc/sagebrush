@@ -287,7 +287,7 @@ test("output: stripDomains removes exactly domains, and only from the DEV domain
 // ---- the deploy gates (a review's N2: a stop is never a baseline)
 const M = "a".repeat(40), B0 = "b".repeat(40), CO = "d".repeat(40);
 const MIG = [{ name: "0001_init.sql", sha256: "1".repeat(64) }];
-const seed = { cloud: B0, core: CO, n: 63, state: "success", seed: true, migrations_applied: MIG };
+const seed = { cloud: B0, core: CO, n: 63, state: "success", seed: true, creator: "wstein-agents", migrations_applied: MIG };
 const green = { green: true };
 const go = (o = {}) => decideDeploy({ main: M, n: 70, history: { ok: true }, ci: green, records: [seed], migrations: MIG, drift: [], syncChanged: [], enabled: true, ...o });
 test("gates: a new green main over the seed deploys", () => {
@@ -331,10 +331,17 @@ test("gates: the release order: n above the baseline's deploys; below it, or equ
   assert.equal(go({ n: 64 }).action, "deploy");
   assert.match(go({ n: 63 }).reason, /isn't above DEV's n 63/);
   assert.match(go({ n: 50 }).reason, /a deploy never goes back/);
-  const dep = { cloud: "c".repeat(40), core: "c".repeat(40), n: 80, state: "success", migrations_applied: MIG };
+  const dep = { cloud: "c".repeat(40), core: "c".repeat(40), n: 80, state: "success", creator: "github-actions[bot]", migrations_applied: MIG };
   assert.match(go({ records: [dep, seed], n: 80 }).reason, /isn't above DEV's n 80/);
   assert.equal(go({ records: [dep, seed], n: 81 }).action, "deploy");
   for (const n of [null, 0, -1, 1.5, "70"]) assert.match(go({ n }).reason, /no release n/, String(n));
+});
+test("gates: a success record by anyone but the workflow (or a seed by its writer) is never the baseline", () => {
+  assert.match(go({ records: [{ ...seed, creator: "someone" }] }).reason, /no baseline/);
+  const forged = { cloud: "f".repeat(40), core: "f".repeat(40), n: 99, state: "success", creator: "someone", migrations_applied: MIG };
+  assert.deepEqual(baselineOf([forged, seed]), seed);
+  assert.equal(baselineOf([{ ...forged, seed: true }, seed]), seed, "a seed by another writer");
+  assert.equal(baselineOf([{ ...forged, creator: "github-actions[bot]" }, seed]).cloud, "f".repeat(40));
 });
 test("gates: master's history not holding the records (a baseline off M's first-parent line, or its n changed) stops", () => {
   assert.match(go({ history: { ok: false, reason: "the baseline bbbbbbbb isn't on aaaaaaaa's first-parent line" } }).reason, /history doesn't hold the records: the baseline/);
