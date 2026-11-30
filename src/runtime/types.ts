@@ -3597,12 +3597,18 @@ method(T.reversed, "__length_hint__", (it: ReversedIter) => {
 // generator.throw(typ, val) as CPython's _gen_throw normalizes it: a class with no value (or None) instantiated
 // bare, with a tuple called with its items, with an instance of it that instance, else called with the value; an
 // instance with no separate value (or None) as it is, with one CPython's TypeError
+// (the class's result must be an exception, as CPython's _PyErr_CreateException: else its TypeError, which
+// throw() then throws in, as PyErr_NormalizeException does)
+const created = (e: any, x: any): any => {
+  if (!isinstance(x, T.BaseException)) raise(T.TypeError, `calling ${repr(e)} should have returned an instance of BaseException, not ${typeName(x)}`);
+  return x;
+};
 export function throwable(e: any, v: any): any {
   if (isType(e)) {
     if (!e.$mro.includes(T.BaseException)) raise(T.TypeError, "exceptions must be classes or instances deriving from BaseException, not type");
-    if (v === undefined || v === null) return e();
+    if (v === undefined || v === null) return created(e, e());
     if (isinstance(v, e)) return v;
-    return isinstance(v, T.tuple) ? callObj(e, [...v]) : e(v);
+    return created(e, isinstance(v, T.tuple) ? callObj(e, [...v]) : e(v));
   }
   if (e === null || typeof e !== "object" || !isinstance(e, T.BaseException)) raise(T.TypeError, `exceptions must be classes or instances deriving from BaseException, not ${typeName(e)}`);
   if (v !== undefined && v !== null) raise(T.TypeError, "instance exception may not have a separate value");

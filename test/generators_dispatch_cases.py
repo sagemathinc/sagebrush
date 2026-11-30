@@ -609,6 +609,211 @@ def rec(n):
 
 show("format_stack in a recursion", lambda: rec(8))
 
+
+# throw(GeneratorExit) at a `yield from`: the delegate's close() runs with its owner executing, as CPython's
+# gen_close_iter under FRAME_EXECUTING (gi_running True, a next() of it refused)
+class PeekClose:
+    def __init__(self):
+        self.owner = None
+        self.seen = []
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return "item"
+
+    def close(self):
+        self.seen.append(self.owner.gi_running)
+        try:
+            self.seen.append(next(self.owner))
+        except BaseException as e:
+            self.seen.append(f"{type(e).__name__}({e})")
+
+
+def peek_outer(d):
+    yield from d
+
+
+for how in (("throw", GeneratorExit), "close"):
+    d = PeekClose()
+    g = peek_outer(d)
+    d.owner = g
+    show(f"{'throw GeneratorExit' if how != 'close' else how}: the delegate's close() resuming its owner", lambda: (steps(g, ["next", how]), d.seen))
+
+
+# an invalid throw of GeneratorExit: the delegate closed, the TypeError raised to the caller, the delegate still the
+# generator's (closed again by the next one, a later throw() given to it)
+class StaysIterable:
+    def __init__(self):
+        self.closes = 0
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return "item"
+
+    def close(self):
+        self.closes += 1
+
+    def throw(self, *a):
+        return "delegate handled throw"
+
+
+d = StaysIterable()
+bad = ("throw", GeneratorExit, None, 42)
+show("invalid GeneratorExit throws keep the delegate", lambda: (steps(peek_outer(d), ["next", bad, bad, ("throw", ValueError)]), d.closes))
+
+
+# a StopIteration's stored value ends a `yield from`, never its class's value property (CPython's
+# _PyGen_FetchStopIterationValue and CLEANUP_THROW read the slot)
+class OverriddenStop(StopIteration):
+    @property
+    def value(self):
+        raise LookupError("value descriptor")
+
+
+class RaisesOverridden:
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        raise OverriddenStop("stored")
+
+
+def yf_value(it):
+    return (yield from it)
+
+
+show("yield from ended by a StopIteration whose value is a property", lambda: steps(yf_value(RaisesOverridden()), ["next"]))
+show("that StopIteration thrown in at a yield from a list", lambda: steps(yf_value([1, 2]), ["next", ("throw", OverriddenStop("stored"))]))
+
+
+# anext(it, default): the wrapped __await__()'s result must be an iterator, and not a coroutine (CPython's
+# _PyCoro_GetAwaitableIter), for each of its methods
+class ListAwait:
+    def __await__(self):
+        return []
+
+
+async def nothing():
+    pass
+
+
+class CoroAwait:
+    def __await__(self):
+        return nothing()
+
+
+class GivesAwait:
+    def __init__(self, a):
+        self.a = a
+
+    def __anext__(self):
+        return self.a
+
+
+def anext_methods(a):
+    out = []
+    for name, args in (("__next__", ()), ("send", (None,)), ("throw", (ValueError,)), ("close", ())):
+        aw = anext(GivesAwait(a), 42)
+        try:
+            out.append(repr(getattr(aw, name)(*args)))
+        except BaseException as e:
+            out.append(f"{name}: {type(e).__name__}({e})")
+    return out
+
+
+show("anext default, __await__ returning a list", lambda: anext_methods(ListAwait()))
+show("anext default, __await__ returning a coroutine", lambda: anext_methods(CoroAwait()))
+
+
+# throw() of a class whose construction gives no exception: that TypeError is what the generator gets (CPython's
+# PyErr_NormalizeException)
+class BadResult(Exception):
+    def __new__(cls, *a):
+        return 42
+
+
+show("throw a class constructed as 42", lambda: steps(catches(), ["next", ("throw", BadResult), "next"]))
+show("throw a class constructed as 42, with a value", lambda: steps(catches(), ["next", ("throw", BadResult, "v"), "next"]))
+
+
+# a delegate's close, as CPython's gen_close_iter: None is called (its TypeError the owner's), a failing lookup is
+# reported as unraisable (on stderr) and the owner gets GeneratorExit
+class CloseNone:
+    close = None
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return "item"
+
+
+class CloseLookupFails:
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return "item"
+
+    @property
+    def close(self):
+        raise LookupError("close lookup")
+
+
+def reports(d, log):
+    try:
+        yield from d
+    except BaseException as e:
+        log.append(type(e).__name__)
+        raise
+
+
+def close_types(cls, how):
+    log = []
+    g = reports(cls(), log)
+    keep.append(g)
+    next(g)
+    try:
+        r = g.close() if how == "close" else g.throw(GeneratorExit)
+    except BaseException as e:
+        r = type(e).__name__
+    return (log, r)
+
+
+for cls in (CloseNone, CloseLookupFails):
+    for how in ("close", "throw"):
+        show(f"{how} at a yield from {cls.__name__}", lambda: close_types(cls, how))
+
+
+# raise of a class giving another class's instance, then no exception: the TypeError (or the second call's own
+# error) gets CPython's note, as _PyErr_SetObject's
+class D(Exception):
+    second = 0
+
+    def __new__(cls, *a):
+        if not a:
+            return ValueError("first")
+        if D.second:
+            raise KeyError("second call")
+        return 0
+
+
+def raise_d():
+    try:
+        raise D
+    except BaseException as e:
+        return (type(e).__name__, str(e).replace(__name__ + ".", ""), getattr(e, "__notes__", None))
+
+
+show("raise D, normalized as 0", raise_d)
+D.second = 1
+show("raise D, the second call raising", raise_d)
+
+
 # every generator closed at the end, in order (CPython's finalizer would close the suspended ones at exit)
 for g in keep:
     show(f"close {getattr(g, '__qualname__', type(g).__name__)} at the end", g.close)

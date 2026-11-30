@@ -1461,10 +1461,27 @@ export function captureTraceback(e: any, force = false) {
 // `raise X` / `raise X from Y` in compiled code.
 // (as CPython's do_raise: an exception class is called, and must give an instance of BaseException; the cause
 // is an exception class (called the same way), an instance, or None, anything else its TypeError)
-const callExcClass = (cls: any, args: any[] = []): any => {
+// (do_raise's message names the result's class by its repr, _PyErr_CreateException's by its name)
+const callExcClass = (cls: any, args: any[] = [], byName = false): any => {
   const v = callObj(cls, args);
-  if (!isinstance(v, T.BaseException)) raise(T.TypeError, `calling ${hooks.repr(cls)} should have returned an instance of BaseException, not ${hooks.repr(typeOf(v))}`);
+  if (!isinstance(v, T.BaseException)) raise(T.TypeError, `calling ${hooks.repr(cls)} should have returned an instance of BaseException, not ${byName ? typeName(v) : hooks.repr(typeOf(v))}`);
   return v;
+};
+// (the second call failing: its exception, the TypeError or the class's own, given CPython's note, as
+// get_normalization_failure_note; a failure to add it ignored)
+const normalizationNote = (err: any, cls: any, v: any): void => {
+  if (err === null || typeof err !== "object" || !isinstance(err, T.BaseException)) return;
+  let args: string;
+  try {
+    args = hooks.repr(v);
+  } catch {
+    args = "<unknown>";
+  }
+  try {
+    callObj(getattr(err, "add_note"), [`Normalization failed: type=${cls.$tpName ?? cls.$name} args=${args}`]);
+  } catch {
+    // (ignored, as CPython's)
+  }
 };
 export function raiseExc(x: any, cause?: any): any {
   let e = x;
@@ -1481,7 +1498,14 @@ export function raiseExc(x: any, cause?: any): any {
   }
   // (a class whose call gave an instance of another class: that instance given to the class again, as CPython's
   // _PyErr_SetObject, and the new one raised, with no cause of its own)
-  if (isType(x) && !hooks.issubclass(typeOf(e), x)) e = callExcClass(x, [e]);
+  if (isType(x) && !hooks.issubclass(typeOf(e), x)) {
+    try {
+      e = callExcClass(x, [e], true);
+    } catch (err) {
+      normalizationNote(err, x, e);
+      throw err;
+    }
+  }
   setContext(e);
   captureTraceback(e, true);
   return markRaised(e);

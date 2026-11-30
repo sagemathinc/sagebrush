@@ -215,9 +215,22 @@ export function yieldFrom(x: any): any {
   const release = () => {
     if (owner !== undefined && owner.$yf === adaptor) owner.$yf = undefined;
   };
-  // (a StopIteration's value attribute, as CPython's _PyGen_FetchStopIterationValue)
-  const stop = (e: any) => (release(), { done: true, value: Obj.getattr(e, "value", null) });
+  // (a StopIteration's stored value, as CPython's _PyGen_FetchStopIterationValue: its slot, never a subclass's value
+  // property)
+  const stop = (e: any) => (release(), { done: true, value: Object.hasOwn(e, "value") ? e.value : null });
   const ABSENT = {};
+  // (its close, as CPython's gen_close_iter: an optional attribute, whatever is found called (None's TypeError
+  // too); a lookup that fails is CPython's unraisable one, and Sagebrush has no unraisable hook: dropped, as no
+  // close, but a KeyboardInterrupt or a runtime fault, no Python exception, goes on)
+  const closeTarget = () => {
+    let c: any = ABSENT;
+    try {
+      c = Obj.getattr(target, "close", ABSENT);
+    } catch (e: any) {
+      if (e === null || typeof e !== "object" || !Obj.isinstance(e, T.BaseException) || Obj.isinstance(e, T.KeyboardInterrupt)) throw e;
+    }
+    if (c !== ABSENT) Obj.callObj(c, []);
+  };
   const step = (f: () => any) => {
     try {
       return { done: false, value: f() };
@@ -239,12 +252,13 @@ export function yieldFrom(x: any): any {
       adaptor.rawThrow = Obj.getattr(target, "throw", ABSENT);
       return adaptor.rawThrow !== ABSENT;
     },
-    // (closed by its owner's step: release it, close() it; what was thrown then goes on into the owner)
+    // (closed by its owner's step, then marked closed once what was thrown is to go on into the owner)
     closeNow() {
+      closeTarget();
+    },
+    markClosed() {
       adaptor.closed = true;
       release();
-      const c = Obj.getattr(target, "close", null);
-      if (c !== null) Obj.callObj(c, []);
     },
     [Symbol.iterator]() {
       return adaptor;
@@ -267,8 +281,7 @@ export function yieldFrom(x: any): any {
       if (O.isGeneratorExit(e)) {
         adaptor.closed = true;
         release();
-        const c = Obj.getattr(target, "close", null);
-        if (c !== null) Obj.callObj(c, []);
+        closeTarget();
         throw e instanceof O.LazyThrow ? O.throwHooks.normalize(e.args) : e;
       }
       // (its throw looked up once: by takesRaw for throw()'s arguments, here otherwise; a throw of None found is
@@ -296,8 +309,7 @@ export function yieldFrom(x: any): any {
     },
     return(v: any) {
       release();
-      const c = Obj.getattr(target, "close", null);
-      if (c !== null) Obj.callObj(c, []);
+      closeTarget();
       return { done: true, value: v };
     },
   };

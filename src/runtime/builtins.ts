@@ -672,10 +672,17 @@ class AnextAwaitable {
   constructor(public wrapped: any, public dflt: any) {}
 }
 const anextAwaitable = Ty.builtinTypeFor("anext_awaitable", AnextAwaitable, "builtins", () => raise(T.TypeError, "cannot create 'anext_awaitable' instances"));
+// (the wrapped awaitable's iterator, as CPython's _PyCoro_GetAwaitableIter: a generator marked awaitable is its own,
+// else __await__()'s result, which must be an iterator and not a coroutine)
 const awaitableIter = (a: AnextAwaitable): any => {
-  const f = Ty.lookupDunder(a.wrapped, "__await__");
-  if (f === undefined) raise(T.TypeError, `'${typeName(a.wrapped)}' object can't be awaited`);
-  return f(a.wrapped);
+  const w = a.wrapped;
+  if (w !== null && typeof w === "object" && w[Symbol.toStringTag] === "Generator" && w.$awaitable === true) return w;
+  const f = Ty.lookupDunder(w, "__await__");
+  if (f === undefined) raise(T.TypeError, `'${typeName(w)}' object can't be awaited`);
+  const it = f(w);
+  if (typeOf(it) === T.coroutine) raise(T.TypeError, "__await__() returned a coroutine");
+  if (Ty.lookupDunder(it, "__next__") === undefined) raise(T.TypeError, `__await__() returned non-iterator of type '${typeName(it)}'`);
+  return it;
 };
 const anextStep = (a: AnextAwaitable, call: (it: any) => any): any => {
   const it = awaitableIter(a);

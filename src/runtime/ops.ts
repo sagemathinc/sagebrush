@@ -1985,12 +1985,19 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
     const yf = g.$yf;
     if (yf !== undefined && live && isGeneratorExit(arg) && typeof yf.closeNow === "function") {
       let err: any = undefined;
+      // (closed with this generator executing, as CPython's _gen_throw: a next() of it from the close is refused)
+      g.$running = true;
       try {
         yf.closeNow();
       } catch (e) {
         err = e;
+      } finally {
+        g.$running = false;
       }
+      // (an invalid throw raised to the caller here leaves the delegate the generator's, as CPython's: the next
+      // throw() closes it again, or is given to it)
       arg = err !== undefined ? err : throwHooks.normalize(arg.args);
+      yf.markClosed();
     } else if (yf === undefined || !live || (typeof yf.takesRaw === "function" && !yf.takesRaw(arg))) arg = throwHooks.normalize(arg.args);
   }
   g.$started = true;
@@ -2090,11 +2097,13 @@ class Delegate {
       throw e;
     }
   }
-  // (closed by its owner's step already: what was thrown goes on into the owner)
+  // (closed by its owner's step, then marked closed once what was thrown is to go on into the owner)
   closeNow() {
+    closeGen(this.g);
+  }
+  markClosed() {
     this.closed = true;
     this.release();
-    closeGen(this.g);
   }
   throw(e: any) {
     try {
