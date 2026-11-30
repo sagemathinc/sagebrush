@@ -122,13 +122,15 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
     ev(a, { turn_id: l.turn, type: "turn_finished", outcome, ...(code ? { code } : {}) } as never);
     ag.usage.turns++; ag.usage.inputTokens += 1200 + l.i * 900; ag.usage.outputTokens += 300 + l.i * 250;
     ag.turn = undefined; ag.state = outcome === "completed" || ag.state === "running" ? "idle" : ag.state;
-    if (code) ag.reason = code; else delete ag.reason;
+    // (a person's Stop interrupts the turn and nothing else: the agent is idle and takes the next message)
+    if (code && code !== "stopped") ag.reason = code; else delete ag.reason;
     if (ag.state === "stopping") ag.state = "idle";
     log(a, outcome === "completed" ? "info" : "warn", `turn ${l.turn} ${outcome}${code ? ` (${code})` : ""}`);
     changed.agent(ag);
     // (the next queued message wakes it, after the 30 s wake spacing)
     const next = messages.find((m) => m.to === a && m.state === "queued");
-    if (next && ag.state === "idle") at(30_000, () => { try { start(a, next); } catch { /* stays queued */ } });
+    // (only if, when it fires, no other turn has started and the message is still waiting: one turn at a time)
+    if (next && ag.state === "idle") at(30_000, () => { if (live.has(a) || agent(a).state !== "idle" || next.state !== "queued") return; try { start(a, next); } catch { /* stays queued */ } });
   };
   const step = (a: string) => {
     const l = live.get(a); if (!l || l.cancelled || l.waiting) return;
@@ -200,8 +202,17 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
     at(300, () => { m.state = "acked"; emit({ type: "message", message: { ...m } }); });
     step(a);
   };
+  // (who may message whom among agents: the page's networks, set with setMessagePolicy; a message outside them waits,
+  //  undelivered, with waitReason "no_network". A person's messages always go.)
+  let allowRoute: ((from: string, to: string) => boolean) | null = null;
   const post = (from: Message["from"], to: string, body: string, inReplyTo?: number, mode: "steer" | "queue" = "steer") => {
     const ag = agent(to);
+    if (from.kind === "agent" && allowRoute && !allowRoute(from.id, to)) {
+      const held: Message = { seq: messages.length + 1, from, to, body, at: now(), state: "queued", route: "relay", waitReason: "no_network", ...(inReplyTo ? { inReplyTo } : {}) };
+      messages.push(held); emit({ type: "message", message: { ...held } });
+      log(to, "info", `message ${held.seq} from ${from.name} held: no network allows it`);
+      return held;
+    }
     // (agent to agent on one host goes over the host's local bus; anything else goes through the fleet service)
     const route = from.kind === "agent" && agents.find((x) => x.id === from.id)?.host === ag.host ? "local" : "relay";
     const m: Message = { seq: messages.length + 1, from, to, body, at: now(), state: "queued", route, ...(inReplyTo ? { inReplyTo } : {}) };
@@ -441,6 +452,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
     scenario: (name) => { try { scenario(name); } catch (e) { throw toErr(e); } },
     scenarios: SCENARIOS,
     clock,
+    setMessagePolicy: (fn) => { allowRoute = fn; },
   };
 }
 

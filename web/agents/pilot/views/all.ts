@@ -86,7 +86,7 @@ export function click(t: HTMLElement, ev: MouseEvent): boolean {
     const ids = [...allSel].filter((id) => B.agent(id)), op = bk.dataset.bulk;
     if (op === "clear") allSel.clear();
     else if (op === "pin" || op === "unpin") B.configure(ids, { pinned: op === "pin" });
-    else if (op === "stop") { confirmDialog(`Stop ${ids.length} agents?`, `<p>Their running turns are interrupted and they take no new ones. You can restart them; nothing is deleted.</p>`, `Stop ${ids.length}`, () => { for (const id of ids) B.stop(id); setRegion("alllist", allList()); }); return true; }
+    else if (op === "stop") { confirmDialog(`Interrupt ${ids.length} agents' turns?`, `<p>Their running turns stop where they are. Messages already queued for them still start their next turns. Nothing is deleted.</p>`, `Interrupt ${ids.length}`, () => { for (const id of ids) B.stop(id); setRegion("alllist", allList()); }); return true; }
     else if (op === "restart") for (const id of ids) B.restart(id);
     setRegion("alllist", allList()); setRegion("allbulk", allBulk()); return true;
   }

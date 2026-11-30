@@ -168,4 +168,6 @@ export interface MockFleet {
   scenario(name: string): void;
   readonly scenarios: { name: string; label: string }[];
   readonly clock: Clock;
+  /** who may message whom among agents (the page's networks): a message it refuses waits with waitReason "no_network" */
+  setMessagePolicy(fn: ((from: string, to: string) => boolean) | null): void;
 }

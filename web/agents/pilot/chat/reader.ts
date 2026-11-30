@@ -200,7 +200,7 @@ export function mountReader(host: HTMLElement, ctx: ReaderCtx) {
     d.className = "rd-about";
     d.innerHTML = `<div class="rd-about-card"><h4>Turns</h4>
       <p>The agent's history as an inbox: each thing that started a turn (you, another agent, a sensor), with the agent's reply and whatever came in while it ran, is one item, newest at the top.</p>
-      <p><b>All</b> shows every item; <b>Starred</b> only the starred ones, archived or not. Each item is labelled "for you" when the agent waits on you or said it needs you, and "fyi" when another agent, a sensor or a schedule started it; the agent can set its own subject and priority.</p>
+      <p><b>All</b> shows the items not archived; tick Show archived to include those. <b>Starred</b> shows the starred ones, archived or not. Labels: "needs you" when the agent waits for your answer, "for you" for high priority (it said it needs you), "fyi" for low priority (another agent, a sensor or a schedule started it). The agent can set its own subject and priority.</p>
       <p>Unread items are bold. Opening one reads it; a new reply makes it unread again. Archive clears it from the inbox until something new comes; Archive all is a clean slate, except running turns.</p>
       <table class="rd-keys">${[["j or ↓", "older"], ["k or ↑", "newer"], ["u", "next unread"], ["y", "archive or unarchive"], ["m", "mark unread"], ["s", "star"], ["f", "full screen (Esc leaves)"], ["?", "this"]].map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join("")}</table>
       <div class="rd-row"><button class="small" data-rd-close>Close</button></div></div>`;
@@ -232,7 +232,7 @@ export function mountReader(host: HTMLElement, ctx: ReaderCtx) {
         <div class="rd-l1">${unread ? `<span class="rd-dot"></span>` : ""}<span class="rd-from">${esc(i.from)}</span>${starred(i) ? `<span class="rd-star">★</span>` : ""}${i.waiting ? `<span class="rd-tag hi">${i.turn ? "needs you" : "waiting"}</span>` : i.priority === "high" ? `<span class="rd-tag hi">for you</span>` : i.priority === "low" ? `<span class="rd-tag lo">fyi</span>` : ""}${i.running && !i.waiting ? `<span class="rd-tag run">working…</span>` : ""}<span class="rd-sp"></span>${timeagoHtml(i.last)}</div>
         <div class="rd-subj">${esc(i.subject)}</div></div>`;
     }).join("") + (v.length > shown.length ? `<div class="rd-more">and ${v.length - shown.length} older</div>` : "")
-      || `<div class="rd-empty">${view === "starred" ? "No starred items. Star one with s." : items.length ? "Nothing here: everything is read and archived." : "No turns yet."}</div>`;
+      || `<div class="rd-empty">${view === "starred" ? "No starred items. Star one with s." : items.length ? "Every item is archived. Tick Show archived to see them." : "No turns yet."}</div>`;
     if (html !== listHtml) {
       const top = listEl.scrollTop, h0 = listEl.scrollHeight;
       listEl.innerHTML = html; listHtml = html;

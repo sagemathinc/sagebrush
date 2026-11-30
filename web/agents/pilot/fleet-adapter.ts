@@ -29,7 +29,7 @@ export type MemoryNote = { name: string; description: string; namespace: string;
 /** Memory's limits (C5): notes and bytes per scope; the turn's index is the note titles an agent sees each turn. */
 export type MemoryLimits = { totalBytes: number; perNamespaceNotes: number; perAgentNotes: number; noteBytes: number; titlesPerTurn: number };
 /** Who may message whom (C7): a complete graph (everyone with everyone) or a star (members with the hub only). */
-export type Network = { id: string; name: string; members: string[]; rule: "all" | "via-coordinator"; coordinator?: string; paused?: boolean };
+export type Network = { id: string; name: string; members: string[]; rule: "all" | "via-coordinator"; coordinator?: string; paused?: boolean; pausedHere?: string[] };
 /** An agent's model settings (C9): page-side until the mock has agent.configure. sub: "auto" or a login's id. */
 export type AgentConfig = { model: string; effort: "low" | "medium" | "high" | "xhigh" | "max"; fast: boolean; sub: string; pinned: boolean };
 export const MODELS = { Claude: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"], Codex: ["gpt-5.5-codex", "gpt-6.1-sol"] } as const;
@@ -51,6 +51,7 @@ export class FleetBackend {
   pairings: Pairing[] = [];
   constructor() {
     this.fleet = createMockFleet();
+    this.fleet.setMessagePolicy((from, to) => this.canMessage(from, to));
     for (const a of this.F.agents) this.replay(a.id);
     this.fleet.subscribe((e) => {
       this.invalidate(e);
@@ -59,6 +60,7 @@ export class FleetBackend {
         if (e.event.type === "turn_usage") this.turnUsage(e.agent, e.event.usage, t);
         if (e.event.type === "turn_started") this.readNotes(e.agent);
         if (e.event.type === "turn_finished" && e.event.outcome === "completed") this.makeArtifact(e.agent, e.event.turn_id, t);
+        if (e.event.type === "turn_finished") this.applyPolicy();
         apply(t, e.event, this.fleet.clock.now());
         // (a live turn says whose it is: the view labels it with its host)
         const turn = t.entries.find((x) => x.kind === "turn" && x.turn_id === e.event.turn_id);
@@ -148,7 +150,9 @@ export class FleetBackend {
   }
   get messages(): (Message & { state?: string; waitReason?: string })[] {
     const name = (id: string) => this.nameOf(id);
-    return this.once("msgviews", () => this.F.messages.slice().reverse().map((m) => ({ id: String(m.seq), t: m.at, from: m.from.kind === "human" ? "you" : this.nameOf(m.from.id), to: name(m.to), text: m.body, via: m.route, state: m.state, waitReason: m.waitReason })));
+    // (history deleted for an agent (Storage) is gone from what the page shows, searches and exports: its messages too)
+    const gone = (m: { at: number; to: string; from: { kind: string; id: string } }) => m.at < (this.chatStore.cut.get(m.to)?.deleted ?? 0) || (m.from.kind === "agent" && m.at < (this.chatStore.cut.get(m.from.id)?.deleted ?? 0));
+    return this.once("msgviews", () => this.F.messages.filter((m) => !gone(m)).reverse().map((m) => ({ id: String(m.seq), t: m.at, from: m.from.kind === "human" ? "you" : this.nameOf(m.from.id), to: name(m.to), text: m.body, via: m.route, state: m.state, waitReason: m.waitReason })));
   }
   get audit(): AuditEntry[] { return this.F.audit.slice().reverse().map((x) => ({ t: x.at, actor: x.by.name, action: x.op + (x.signed ? " (signed)" : ""), target: x.subject, detail: x.receipt ? `${x.detail} · key ${x.receipt.keyId}` : x.detail })); }
   /** signed ops waiting for "confirm on your device" */
@@ -267,7 +271,7 @@ export class FleetBackend {
     return n;
   }
   /** trim (tool output, thinking) or delete everything before a time, for some agents; the live threads too */
-  trimChat(agents: string[], before: number, what: { tools: boolean; thinking: boolean; all?: boolean }) {
+  trimChat(agents: string[], before: number, what: { tools: boolean; thinking: boolean; all?: boolean }, record = true) {
     for (const a of agents) {
       const c = this.chatStore.cut.get(a) ?? { tools: 0, thinking: 0, deleted: 0 };
       if (what.all) c.deleted = Math.max(c.deleted, before);
@@ -284,7 +288,7 @@ export class FleetBackend {
       }
     }
     const verb = what.all ? "delete chat history" : `trim ${[what.tools && "tool output", what.thinking && "thinking"].filter(Boolean).join(" and ")}`;
-    void this.act("ops.record-signed", { op: verb, subject: `${agents.length} agents`, statement: `${verb} before ${new Date(before).toISOString()} for ${agents.map((x) => this.nameOf(x)).join(", ")}`, keyId: "page", sig: "pilot-demo" }).catch(() => {});
+    if (record) void this.act("ops.record-signed", { op: verb, subject: `${agents.length} agents`, statement: `${verb} before ${new Date(before).toISOString()} for ${agents.map((x) => this.nameOf(x)).join(", ")}`, keyId: "page", sig: "pilot-demo" }).catch(() => {});
     this.changed();
   }
   /** an agent's history as a file: its thread, its messages, its usage (the product decrypts every stored part) */
@@ -294,14 +298,26 @@ export class FleetBackend {
       messages: this.messages.filter((m) => m.from === name || m.to === name), usage: this.usage.rowsIn(this.now, 400 * 86_400_000, agent) };
   }
   importChat(file: { agent?: string; exported?: string; entries?: unknown[]; messages?: unknown[] }, bytes: number) {
-    if (!file || !Array.isArray(file.entries)) return "That file isn't a chat export.";
+    // (an export's shape, checked entry by entry: anything else is refused whole, never half shown)
+    const str = (x: unknown) => typeof x === "string", num = (x: unknown) => typeof x === "number" && isFinite(x), obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+    const part = (p: unknown) => obj(p) && str(p.kind) && (p.kind !== "message" || str(p.text));
+    const entry = (e: unknown) => obj(e) && (e.kind === "user" ? str(e.text) && num(e.time)
+      : e.kind === "turn" && str(e.turn_id) && num(e.started) && Array.isArray(e.parts) && e.parts.every(part) && obj(e.tools) && Object.values(e.tools).every((t) => obj(t) && str(t.tool)));
+    const msg = (m: unknown) => obj(m) && str(m.from) && str(m.to) && str(m.text) && num(m.t);
+    if (!file || (file as { format?: unknown }).format !== "sagebrush-chat-export" || !Array.isArray(file.entries) || !file.entries.every(entry) || !(file.messages ?? []).every(msg)) return "That file isn't a Sagebrush chat export.";
     this.chatStore.archives.unshift({ id: `ar${Date.now().toString(36)}`, agent: String(file.agent ?? "unknown"), exported: String(file.exported ?? ""), imported: this.now, bytes,
       entries: file.entries as ChatArchive["entries"], messages: (file.messages ?? []) as ChatArchive["messages"] });
     this.changed();
     return null;
   }
   removeArchive(id: string) { this.chatStore.archives = this.chatStore.archives.filter((x) => x.id !== id); this.changed(); }
-  setChatPolicy(p: Partial<FleetBackend["chatStore"]["policy"]>) { Object.assign(this.chatStore.policy, p); this.changed(); }
+  setChatPolicy(p: Partial<FleetBackend["chatStore"]["policy"]>) { Object.assign(this.chatStore.policy, p); this.applyPolicy(); this.changed(); }
+  /** automatic trimming applies to the chats themselves, not only to the sizes: run when it's set and as time passes */
+  applyPolicy() {
+    const P = this.chatStore.policy; if (!P.on || (!P.tools && !P.thinking)) return;
+    const before = this.now - P.days * 86_400_000;
+    for (const a of this.F.agents) { const c = this.chatStore.cut.get(a.id); if ((!P.tools || (c?.tools ?? 0) >= before) && (!P.thinking || (c?.thinking ?? 0) >= before)) continue; this.trimChat([a.id], before, { tools: P.tools, thinking: P.thinking }, false); }
+  }
   // ---- artifacts (what agents make in turns; artifacts.ts): page-side until the mock's scripts emit them. Each id keeps
   //  its versions, one per turn that revised it.
   private artVersions = new Map<string, ArtVersion[]>();
@@ -456,7 +472,11 @@ export class FleetBackend {
   setNetworkPaused(id: string, paused: boolean) {
     const n = this.networks.find((x) => x.id === id); if (!n) return;
     n.paused = paused;
-    for (const m of n.members) if (paused) this.pause(m); else if (!this.networks.some((x) => x.paused && x.members.includes(m))) this.resume(m);
+    // (only members that are running or idle are paused, and resuming touches only those this pause paused: a stopped,
+    //  archived or separately paused agent stays as it was)
+    const live = (id: string) => { const a = this.F.agents.find((x) => x.id === id); return !!a && ["idle", "running", "provisioned"].includes(a.state); };
+    if (paused) { n.pausedHere = n.members.filter(live); for (const m of n.pausedHere) this.pause(m); }
+    else { for (const m of n.pausedHere ?? []) if (!this.networks.some((x) => x.paused && x.pausedHere?.includes(m))) this.resume(m); n.pausedHere = []; }
     this.changed();
   }
   // ---- model settings (C9)
@@ -475,7 +495,13 @@ export class FleetBackend {
   /** the logins an agent can be put on: its provider's, across its pools */
   loginsFor(provider: "Claude" | "Codex") { return this.usage.logins.filter((l) => l.provider === provider).map((l) => ({ id: `${l.sub}:${l.label}`, label: `${l.plan} · ${l.label}` })); }
   loginLabel(sub: string) { return sub === "auto" ? "Auto" : this.usage.logins.find((l) => `${l.sub}:${l.label}` === sub)?.label ?? sub; }
-  addNetwork(name: string, members: string[], rule: Network["rule"], coordinator?: string) { this.networks.push({ id: `n${this.networks.length + 1}`, name, members, rule, coordinator }); this.changed(); }
+  private netSeq = 0;
+  addNetwork(name: string, members: string[], rule: Network["rule"], coordinator?: string) { this.networks.push({ id: `nw${++this.netSeq}`, name, members, rule, coordinator }); this.changed(); }
+  /** may one agent message another: they share a network, and in a star one of them is its hub (the mock holds the
+   *  message otherwise: setMessagePolicy) */
+  canMessage(from: string, to: string) {
+    return this.networks.some((n) => n.members.includes(from) && n.members.includes(to) && (n.rule === "all" || n.coordinator === from || n.coordinator === to));
+  }
   removeNetwork(id: string) { this.networks = this.networks.filter((n) => n.id !== id); this.changed(); }
   setNetworkMembers(id: string, members: string[]) { const n = this.networks.find((x) => x.id === id); if (n) { n.members = members; this.changed(); } }
 
@@ -496,7 +522,7 @@ export class FleetBackend {
     if (!named.length || this.teams.length) return;
     const coord = named.find((a) => /coordinator/.test(a.name)) ?? named[0];
     this.teams.push({ id: "team-1", name: "team", hostId: coord.host, dir: "~/work/project", coordinator: coord.id, members: named.map((a) => a.id), started: this.now });
-    if (!this.networks.some((n) => n.name === "team")) this.networks.push({ id: `n${this.networks.length + 1}`, name: "team", members: named.map((a) => a.id), rule: "via-coordinator", coordinator: coord.id });
+    if (!this.networks.some((n) => n.name === "team")) this.networks.push({ id: `nw${++this.netSeq}`, name: "team", members: named.map((a) => a.id), rule: "via-coordinator", coordinator: coord.id });
     this.changed();
   }
 
@@ -550,6 +576,7 @@ export class FleetBackend {
       const a = (await this.fleet.act("agent.start", { host: o.hostId, harness: o.provider.toLowerCase(), name: o.name || undefined, pool: o.poolId, budgetPerDay: null })) as FAgent;
       if (o.permissions !== "ask") void this.act("agent.set-permissions", { agent: a.id, mode: PERM_OUT[o.permissions] }).catch(() => {});
       if (o.task) setTimeout(() => void this.fleet.act("agent.send", { agent: a.id, text: o.task, mode: "queue" }).catch(this.fail), 600);
+      const def = this.networks.find((n) => n.name === "default"); if (def && !def.members.includes(a.id)) def.members.push(a.id);
       return this.agentView(a);
     } catch (e) { return (e as { message?: string }).message ?? String(e); }
   }

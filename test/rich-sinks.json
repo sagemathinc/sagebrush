@@ -819,10 +819,6 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/pilot/views/memory.ts :: show :: const show = () => { const xs = pick(); $(\"#cu-prev\", box).innerHTML = `<p class=\"muted\">${xs.length} note${xs.length === 1 ? \"\" : \"s\"}, ${kb(xs.reduce((x, n) => x + n.size, 0))}:</p><div class=\"cu-list\">${xs.slice(0, 50).map((n) => `<div class=\"small\"><b>${esc(n.name)}</b> <span class=\"muted\">used ${ta(n.accessed)}</span></div>`).join(\"\")}${xs.length > 50 ? `<div class=\"muted small\">and ${xs.length - 50} more</div>` : \"\"}</div>`; ($(\"#cu-go\", box) as HTMLButtonElement).disabled = !xs.length; $(\"#cu-go\", box).textContent = `Delete ${xs.length} note${xs.length === 1 ? \"\" : \"s\"}`; }; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
   "web/agents/pilot/views/memory.ts :: fill :: const fill = () => { const can = B.agents.filter((a) => a.status !== \"archived\" && B.notesFor(a.id).some((n) => n.namespace === ns.value)); ag.innerHTML = can.map((a) => `<option value=\"${a.id}\">${esc(a.name)}</option>`).join(\"\") || `<option value=\"\">no agent can read these</option>`; }; #0": {
    "kind": "host",
    "owner": "host"
@@ -832,6 +828,10 @@
    "owner": "host"
   },
   "web/agents/pilot/views/storage.ts :: chatImportDialog :: $(\"#ci-res\", box).innerHTML = out.join(\"<br>\"); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/views/memory.ts :: show :: const show = () => { const xs = pick(); $(\"#cu-prev\", box).innerHTML = `<p class=\"muted\">${xs.length} note${xs.length === 1 ? \"\" : \"s\"}, ${kb(xs.reduce((x, n) => x + n.size, 0))}. They're deleted for good, for every agent that reads them: export them first if you may need them.</p><div class=\"cu-list\">${xs.slice(0, 50).map((n) => `<div class=\"small\"><b>${esc(n.name)}</b> <span class=\"muted\">used ${ta(n.accessed)}</span></div>`).join(\"\")}${xs.length > 50 ? `<div class=\"muted small\">and ${xs.length - 50} more</div>` : \"\"}</div>`; ($(\"#cu-go\", box) as HTMLButtonElement).disabled = !xs.length; $(\"#cu-go\", box).textContent = `Delete ${xs.length} note${xs.length === 1 ? \"\" : \"s\"}`; }; #0": {
    "kind": "host",
    "owner": "host"
   }

@@ -97,5 +97,24 @@ const r = await f.act("ops.record-signed", { op: "approve", subject: "helper", s
 ok(r.receipt && f.audit.at(-1)!.receipt?.keyId === "k1", "a page-signed op is recorded with its receipt");
 ok(["host", "agent", "turn", "message", "approval", "audit", "pool", "log", "pairing", "scenario"].every((t) => seen.includes(t)), "every event type was delivered", [...new Set(seen)]);
 
+// a person's Stop interrupts the turn only: the agent is idle, not blocked, and a fresh message starts a turn
+{
+  const a = f.agents.find((x) => x.name === "docs-writer")!;
+  await f.act("agent.resume", { agent: a.id, signedBy: "page" }).catch(() => {});
+  await settle(f.act("agent.send", { agent: a.id, text: "Tidy the README", mode: "queue" }), 300);
+  await settle(f.act("agent.stop", { agent: a.id, signedBy: "page" }), 3000);
+  const after = f.agents.find((x) => x.id === a.id)!;
+  ok(after.state === "idle" && !after.reason, "Stop interrupts the turn and leaves the agent idle, not blocked", { state: after.state, reason: after.reason });
+}
+// the message policy (networks): a message between agents it refuses waits, undelivered
+{
+  const [x, y] = f.agents.filter((a) => a.state === "idle").slice(0, 2);
+  f.setMessagePolicy(() => false);
+  await settle(f.act("message.post", { from: x.id, to: y.id, body: "hello" }), 500);
+  const m = f.messages.at(-1)!;
+  ok(m.state === "queued" && m.waitReason === "no_network" && f.agents.find((a) => a.id === y.id)!.state === "idle", "a message no network allows waits, undelivered", m);
+  f.setMessagePolicy(null);
+}
+
 console.log(`${n - fails}/${n} passed`);
 if (fails) process.exit(1);

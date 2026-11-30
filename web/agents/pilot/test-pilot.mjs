@@ -94,7 +94,7 @@ try {
   await ev("pilot.send(pilot.agents.find((a) => a.name === 'docs-writer').id, 'Please tidy the README.'), true");
   check(await until("!!document.querySelector('.panehead [data-act^=stop]')"), "Stop shows in the header while a turn runs");
   await ev("document.querySelector('.panehead [data-act^=stop]').click(), true");
-  check(await until("/^Stop /.test(document.querySelector('dialog[open] h3')?.textContent ?? '')"), "Stop asks first");
+  check(await until("/^Interrupt /.test(document.querySelector('dialog[open] h3')?.textContent ?? '')"), "Stop asks first, and says it interrupts the turn");
   await ev("document.querySelector('dialog[open] #cf-no').click(), true");
   await ev("pilot.speed = 1; true");
 
@@ -117,6 +117,18 @@ try {
   await until("!!document.querySelector('#tr-go') && !document.querySelector('#tr-go').disabled");
   await ev("document.querySelector('#tr-go').click(), true");
   check(await until(`pilot.storageOf(pilot.agents[0].id).total < ${before}`), "trimming old tool output and thinking frees space");
+
+  // ---- review findings (#2805), each a row:
+  // (network ids stay unique after a removal: Remove on a new network asks for its own name)
+  check(await ev(`(() => { const ids = (n) => pilot.networks.find((x) => x.name === n)?.id; pilot.addNetwork("one", [], "all"); pilot.addNetwork("two", [], "all"); pilot.removeNetwork(ids("one")); pilot.addNetwork("three", [], "all"); return ids("two") !== ids("three"); })()`), "a network's id isn't reused after a removal");
+  // (resuming a paused network leaves an archived member archived)
+  check(await ev(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); const a = pilot.agents.find((x) => x.name === "tester"); pilot.addNetwork("probe", [a.id], "all"); const n = pilot.networks.find((x) => x.name === "probe"); pilot.archive(a.id); await w(800); pilot.setNetworkPaused(n.id, true); await w(300); pilot.setNetworkPaused(n.id, false); await w(800); return pilot.agent(a.id).status === "archived"; })()`), "resuming a network doesn't revive an archived member");
+  // (removing the team's network stops its members messaging each other: held, never delivered)
+  check(await ev(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); for (const n of pilot.networks.filter((x) => x.name === "team")) pilot.removeNetwork(n.id); const c = pilot.agents.find((x) => x.name === "coordinator"), i = pilot.agents.find((x) => x.name === "implementer"); pilot.postMessage("coordinator", "implementer", "still there?"); await w(800); const m = pilot.messages.find((x) => x.text === "still there?"); return !!m && m.state === "queued" && m.waitReason === "no_network" && !pilot.canMessage(c.id, i.id); })()`), "without a network, a message between agents is held");
+  // (an import that isn't a chat export is refused whole)
+  check(await ev(`pilot.importChat({ entries: [{}] }, 10) !== null && pilot.importChat({ format: "sagebrush-chat-export", entries: [{ kind: "turn" }] }, 10) !== null && pilot.chatStore.archives.length === 0`), "an import that isn't a chat export is refused");
+  // (deleted history is gone from messages, search and export; trimming removes tool output from the chat itself)
+  check(await ev(`(() => { const a = pilot.agents.find((x) => x.name === "docs-writer"); pilot.trimChat([a.id], pilot.now + 1, { tools: true, thinking: true }); const ex = pilot.exportChat(a.id); const toolsLeft = ex.entries.filter((e) => e.kind === "turn").flatMap((e) => Object.values(e.tools)).filter((t) => t.output && t.output !== "(output trimmed)").length; pilot.trimChat([a.id], pilot.now + 1, { tools: true, thinking: true, all: true }); const ex2 = pilot.exportChat(a.id); return toolsLeft === 0 && ex2.entries.length === 0 && ex2.messages.length === 0 && !pilot.messages.some((m) => m.to === "docs-writer" || m.from === "docs-writer"); })()`), "trimming and deleting change the chat itself: export, messages and search");
 
   // ---- the 70-agent scenario
   await open("/agents/hosts");

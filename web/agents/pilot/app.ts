@@ -91,7 +91,7 @@ function agentRow(a: Agent) {
     <td><span class="dot ${a.status}"></span> <b>${esc(a.name)}</b><div class="muted">${a.provider} on ${esc(h?.name ?? "?")}</div></td>
     <td><span class="st ${a.status}">${STATUS_WORD[a.status]}</span><div class="muted act">${esc(a.activity)}</div></td>
     <td class="num">${fmt(u.output)} output<div class="muted">${u.turns} turn${u.turns === 1 ? "" : "s"}</div></td>
-    <td class="acts">${a.status === "stopped" ? `<button class="small" data-act="restart:${a.id}">Restart</button><button class="small" data-act="archive:${a.id}">Archive</button>` : a.status === "archived" ? "" : `<button class="small" data-act="stop:${a.id}">Stop</button>`}</td>
+    <td class="acts">${a.status === "stopped" ? `<button class="small" data-act="restart:${a.id}">Restart</button><button class="small" data-act="archive:${a.id}">Archive</button>` : running(a) ? `<button class="small" data-act="stop:${a.id}" title="Interrupt the running turn">Stop</button>` : ""}</td>
   </tr>`;
 }
 function teamCard(t: import("./stub").Team) {
@@ -515,7 +515,7 @@ document.addEventListener("click", (ev) => {
   if (d.act) {
     const [op, id] = d.act.split(":"), a = B.agent(id), n = esc(a?.name ?? "the agent");
     if (op === "restart") B.restart(id);
-    else if (op === "stop") confirmDialog(`Stop ${a?.name}?`, `<p>${n}'s running turn is interrupted and it takes no new ones until you write to it or restart it. Nothing is deleted.</p>`, "Stop", () => B.stop(id));
+    else if (op === "stop") confirmDialog(`Interrupt ${a?.name}'s turn?`, `<p>The running turn stops where it is. Messages already queued for ${n} still start its next turn. Nothing is deleted.</p>`, "Interrupt", () => B.stop(id));
     else confirmDialog(`Archive ${a?.name}?`, `<p>${n} is stopped for good and its chat becomes read-only. Its history and usage stay; it's hidden unless you show archived agents.</p>`, "Archive", () => B.archive(id));
   }
   else if (d.answer) { const [id, att, ok] = d.answer.split(":"); B.answer(id, att, ok === "1"); }
