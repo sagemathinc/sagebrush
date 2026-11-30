@@ -9,7 +9,7 @@ interface Observation { out: string; warning: string | null; timed: boolean }
 interface Case {
   name: string;
   module?: string;
-  steps: ({ write: string; file?: string } | { code: string; refusal?: Pick<Observation, "out" | "warning">; notes?: number })[];
+  steps: ({ write: string; file?: string } | { code: string; sagebrush?: Pick<Observation, "out">; notes?: number })[];
   expected: Observation[];
 }
 
@@ -53,8 +53,8 @@ for (const row of cases) test(`IPython magics ${row.name}`, async () => {
         when += 17;
         utimesSync(path, when, when);
       } else {
-        // Changed inheritance is refused before the new module can be committed.
-        const expected = { ...row.expected[checked++], ...step.refusal };
+        // (where Sagebrush leaves a class alone, with its notes, existing instances keep the old class)
+        const expected = { ...row.expected[checked++], ...step.sagebrush };
         assert.deepEqual(await run(step.code, step.notes), expected, step.code);
       }
     }

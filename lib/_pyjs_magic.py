@@ -387,79 +387,56 @@ def _tied(c, k, mod):
             and getattr(c, "__module__", None) == mod.__name__)
 
 
-# (the versions of each class across reloads, as a union-find: id -> (class,
-# parent); a class and the class a reload maps it to share a root)
+# (a class that a reload left alone -> (it, the class it replaced): an older
+# subclass's base may be the replaced one)
 _versions = {}
 
 
-def _version(versions, c):
-    while id(c) in versions and versions[id(c)][1] is not c:
-        c = versions[id(c)][1]
-    return c
-
-
-def _class_map(mod, old):
-    """[(name, old class, new class)]: the reload's own map from the module's
-    old classes to their new versions, by the module's names. As IPython's
-    superreload, only the module's own classes (its __module__) are mapped.
-    A class bound by its own name (as a class statement binds it) maps to the
-    class that name binds now if that is bound by its own name too, whatever
-    other names (aliases) bind; any other class maps only if every name that
-    bound it now binds the same class. Otherwise it is not mapped."""
-    ns = mod.__dict__
-    names = {}
-    for k, v in old.items():
-        names.setdefault(id(v), []).append(k)
-    out = []
-    for k, before in old.items():
-        after = ns.get(k)
-        if (after is before or not isinstance(before, type) or not isinstance(after, type)
-                or getattr(before, "__module__", None) != mod.__name__
-                or getattr(after, "__module__", None) != mod.__name__):
-            continue
-        own = before.__name__
-        if old.get(own) is before and _tied(before, own, mod):
-            if k == own and _tied(after, k, mod):
-                out.append((k, before, after))
-        elif all(ns.get(n) is after for n in names[id(before)]) and k == names[id(before)][0]:
-            out.append((k, before, after))
-    return out
+def _same_base(a, b, versions):
+    """Whether new base b stands for old base a: a itself, or a later version
+    of a by the class statements' own names (versions: id -> (class, the
+    class it replaced))."""
+    seen = set()
+    while b is not a and id(b) in versions and id(b) not in seen:
+        seen.add(id(b))
+        b = versions[id(b)][1]
+    return b is a
 
 
 def _class_updates(mod, old, report, notes, functions):
-    """Plan class updates before mutating any existing class."""
-    classes = []
+    """Plan class updates before mutating any existing class. A class is left
+    alone (its existing instances keep the old class, and the new one is
+    published) if Sagebrush cannot move its methods, or if its bases differ
+    from the old class's, since the runtime cannot assign __bases__."""
+    ns = mod.__dict__
+    # (this reload's versions: the class a statement now binds to its own name
+    # replaces the one it bound before, as IPython maps old classes to new)
+    versions = dict(_versions)
     for k, before in old.items():
-        after = mod.__dict__.get(k)
+        after = ns.get(k)
+        if after is not before and _tied(before, k, mod) and _tied(after, k, mod):
+            versions[id(after)] = (after, before)
+    classes, left = [], {}
+    for k, before in old.items():
+        after = ns.get(k)
         if (after is before or not isinstance(before, type) or not isinstance(after, type)
                 or getattr(after, "__module__", None) != mod.__name__):
             continue
         why = _refusal(mod, k, after, report)
+        if not why and (len(before.__bases__) != len(after.__bases__) or not all(
+                _same_base(a, b, versions) for a, b in zip(before.__bases__, after.__bases__))):
+            why = "the bases of class %s changed, which Sagebrush cannot give the existing class" % k
         if why:
             notes.append("%s: its existing instances keep the old methods, and %s.%s is the new class"
                          % (why, mod.__name__, k))
             functions[id(before)] = (before, after)
+            if id(after) in versions:
+                left[id(after)] = versions[id(after)]
         else:
             classes.append((k, before, after))
             functions[id(after)] = (after, before)
-
-    # An unchanged base line is no change: each new base must be the old base
-    # or a version of it, by this reload's class map and earlier reloads' (of
-    # this module or of one it imports). A base no map ties to the old one
-    # (a class held only in a container, say) counts as a change. Refused
-    # classes are checked too, since their new class is the one published.
-    versions = dict(_versions)
-    mapped = _class_map(mod, old)
-    for k, before, after in mapped:
-        a, b = _version(versions, before), _version(versions, after)
-        if a is not b:
-            versions[id(b)] = (b, a)
-    for k, before, after in mapped:
-        old_bases, new_bases = before.__bases__, after.__bases__
-        if len(old_bases) != len(new_bases) or not all(
-                a is b or _version(versions, a) is _version(versions, b) for a, b in zip(old_bases, new_bases)):
-            raise NotImplementedError("%%autoreload cannot change the bases of %s.%s" % (mod.__name__, k))
-    _versions.update(versions)
+    # (a class left alone is published, so later reloads may meet it as a base)
+    _versions.update(left)
     return classes
 
 

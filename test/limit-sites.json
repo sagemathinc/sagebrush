@@ -7102,11 +7102,6 @@
   "owner": "python (@sagebrush-python)",
   "reason": "CPython's code, no size bound: _compare_digest's TypeError for operands neither two str nor buffers (CPython's message); hmac.py's except clauses for OpenSSL's UnsupportedDigestmodError, unreachable here (no _hashlib)"
  },
- "lib/_pyjs_magic.py :: _class_updates :: raise NotImplementedError(\"%%autoreload cannot change the bases of %s.%s\" % (mod.__name__, k)) #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "Compatibility refusal for changing class bases during autoreload"
- },
  "lib/_sage_combinat.py :: Partitions :: \"\"\"The partitions of n (keywords length, max_part, min_part). #0": {
   "class": "none",
   "owner": "Sage kernel (@sagebrush-sage2)",

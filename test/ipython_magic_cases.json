@@ -154,7 +154,7 @@
       ]
     },
     {
-      "name": "13 refuse incompatible bases before commit",
+      "name": "13 leave alone a class whose bases change",
       "module": "b154_bases",
       "steps": [
         {
@@ -171,9 +171,9 @@
         },
         {
           "code": "print(m.version, m.One().value(), held[0].value(), m.C().value(), type(held[0]) is m.C, old_type is m.C)",
-          "refusal": {
-            "out": "1 1 1 1 True True\n",
-            "warning": "NotImplementedError"
+          "notes": 1,
+          "sagebrush": {
+            "out": "2 9 9 2 False True\n"
           }
         }
       ],
@@ -235,7 +235,7 @@
       ]
     },
     {
-      "name": "13 refuse a base change of a refused class",
+      "name": "13 note a base change of a refused class",
       "module": "b154_refused_bases",
       "steps": [
         {
@@ -252,9 +252,9 @@
         },
         {
           "code": "print(m.version, held.value(), m.C().value(), isinstance(held, m.C), issubclass(m.C, m.B))",
-          "refusal": {
-            "out": "1 1 1 True False\n",
-            "warning": "NotImplementedError"
+          "notes": 1,
+          "sagebrush": {
+            "out": "2 1 2 False False\n"
           }
         }
       ],
@@ -299,7 +299,8 @@
           "write": "version = 3\nclass A:\n    def value(self): return 3\nclass B(A): pass\n"
         },
         {
-          "code": "print(m.version, m.A().value())"
+          "code": "print(m.version, m.A().value())",
+          "notes": 1
         }
       ],
       "expected": [
@@ -365,7 +366,7 @@
       ]
     },
     {
-      "name": "13 refuse a base change between same-named classes",
+      "name": "13 note a base change between same-named classes",
       "module": "b154_made_bases",
       "steps": [
         {
@@ -382,9 +383,9 @@
         },
         {
           "code": "print(m.version, held.value(), m.C().value(), m.C.__bases__[0] is m.B)",
-          "refusal": {
-            "out": "1 1 1 False\n",
-            "warning": "NotImplementedError"
+          "notes": 3,
+          "sagebrush": {
+            "out": "2 1 2 True\n"
           }
         }
       ],
@@ -407,7 +408,7 @@
       ]
     },
     {
-      "name": "13 keep an unchanged base made by a function",
+      "name": "13 note an unchanged base made by a function",
       "module": "b154_made_base",
       "steps": [
         {
@@ -424,7 +425,10 @@
         },
         {
           "code": "print(m.version, held.twice(), m.C().twice())",
-          "notes": 1
+          "notes": 2,
+          "sagebrush": {
+            "out": "2 2 3\n"
+          }
         }
       ],
       "expected": [
@@ -493,7 +497,7 @@
       ]
     },
     {
-      "name": "13 refuse an unchanged base held only in a list",
+      "name": "13 note an unchanged base held only in a list",
       "module": "b154_list_base",
       "steps": [
         {
@@ -510,9 +514,9 @@
         },
         {
           "code": "print(m.version, held.value(), m.Child().value())",
-          "refusal": {
-            "out": "1 1 1\n",
-            "warning": "NotImplementedError"
+          "notes": 1,
+          "sagebrush": {
+            "out": "2 1 2\n"
           }
         }
       ],
@@ -574,7 +578,7 @@
       ]
     },
     {
-      "name": "13 refuse a base change beside an imported alias rebinding",
+      "name": "13 note a base change beside an imported alias rebinding",
       "module": "b154_alias_child",
       "steps": [
         {
@@ -595,9 +599,9 @@
         },
         {
           "code": "print(m.version, held.value(), m.Child().value(), m.Child.__bases__[0] is m.Right)",
-          "refusal": {
-            "out": "1 1 1 False\n",
-            "warning": "NotImplementedError"
+          "notes": 1,
+          "sagebrush": {
+            "out": "2 1 2 True\n"
           }
         }
       ],
@@ -620,7 +624,7 @@
       ]
     },
     {
-      "name": "13 refuse a base change beside an alias rebinding",
+      "name": "13 note a base change beside an alias rebinding",
       "module": "b154_alias_own",
       "steps": [
         {
@@ -637,9 +641,9 @@
         },
         {
           "code": "print(m.version, held.value(), m.Child().value(), m.Child.__bases__[0] is m.Right)",
-          "refusal": {
-            "out": "1 1 1 False\n",
-            "warning": "NotImplementedError"
+          "notes": 2,
+          "sagebrush": {
+            "out": "2 1 2 False\n"
           }
         }
       ],
@@ -662,7 +666,7 @@
       ]
     },
     {
-      "name": "13 refuse a switch between same-named classes of a dependency",
+      "name": "13 note a switch between same-named classes of a dependency",
       "module": "b154_two_child",
       "steps": [
         {
@@ -683,9 +687,9 @@
         },
         {
           "code": "print(m.version, held.value(), m.Child().value(), m.Child.__bases__[0] is m.dep.Right)",
-          "refusal": {
-            "out": "1 1 1 False\n",
-            "warning": "NotImplementedError"
+          "notes": 1,
+          "sagebrush": {
+            "out": "2 1 2 True\n"
           }
         }
       ],
@@ -747,7 +751,7 @@
       ]
     },
     {
-      "name": "13 refuse a base switched by an import rebinding",
+      "name": "13 note a base switched by an import rebinding",
       "module": "b154_import_child",
       "steps": [
         {
@@ -768,9 +772,9 @@
         },
         {
           "code": "print(m.version, held.value(), m.Child().value(), m.Child.__bases__[0] is m.Base)",
-          "refusal": {
-            "out": "1 1 1 True\n",
-            "warning": "NotImplementedError"
+          "notes": 1,
+          "sagebrush": {
+            "out": "2 1 2 True\n"
           }
         }
       ],
@@ -793,7 +797,7 @@
       ]
     },
     {
-      "name": "13 refuse a base whose names now bind different classes",
+      "name": "13 note a base whose names now bind different classes",
       "module": "b154_split_names",
       "steps": [
         {
@@ -810,9 +814,9 @@
         },
         {
           "code": "print(m.version, held.value(), m.Child().value(), m.Child.__bases__[0] is m.Y)",
-          "refusal": {
-            "out": "1 1 1 True\n",
-            "warning": "NotImplementedError"
+          "notes": 3,
+          "sagebrush": {
+            "out": "2 1 2 True\n"
           }
         }
       ],
@@ -829,6 +833,150 @@
         },
         {
           "out": "2 2 2 True\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 rebind a sole class alias",
+      "module": "b154_sole_alias",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "version = 1\nclass Left:\n    def value(self): return 1\nclass Right:\n    def value(self): return 2\ndef make_a():\n    class A(Left): pass\n    return A\ndef make_b():\n    class B(Right): pass\n    return B\nAlias = make_a()\n"
+        },
+        {
+          "code": "import b154_sole_alias as m"
+        },
+        {
+          "write": "version = 2\nclass Left:\n    def value(self): return 1\nclass Right:\n    def value(self): return 2\ndef make_a():\n    class A(Left): pass\n    return A\ndef make_b():\n    class B(Right): pass\n    return B\nAlias = make_b()\n"
+        },
+        {
+          "code": "print(m.version, m.Alias().value())",
+          "notes": 1
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 remove an alias of a base",
+      "module": "b154_removed_alias",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "version = 1\ndef make(n):\n    class Base:\n        def value(self): return n\n    return Base\nBase = make(1)\nAlias = Base\nclass Child(Base):\n    def value(self): return 1\n"
+        },
+        {
+          "code": "import b154_removed_alias as m\nheld = m.Child()"
+        },
+        {
+          "write": "version = 2\ndef make(n):\n    class Base:\n        def value(self): return n\n    return Base\nBase = make(1)\nclass Child(Base):\n    def value(self): return 2\n"
+        },
+        {
+          "code": "print(m.version, held.value(), m.Child().value(), hasattr(m, 'Alias'))",
+          "notes": 2,
+          "sagebrush": {
+            "out": "2 1 2 False\n"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2 2 False\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 note a reorder of bases after a dependency's alias edit",
+      "module": "b154_hist_child",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "def make(n):\n    class Made:\n        def value(self): return n\n    return Made\nA = make(1)\nB = make(2)\n",
+          "file": "b154_hist_dep"
+        },
+        {
+          "write": "import b154_hist_dep as dep\nclasses = [dep.A, dep.B]\n",
+          "file": "b154_hist_saved"
+        },
+        {
+          "write": "version = 1\nfrom b154_hist_saved import classes\nclass Child(classes[0], classes[1]): pass\n"
+        },
+        {
+          "code": "import b154_hist_child as m\nimport b154_hist_saved as saved\nheld = m.Child()"
+        },
+        {
+          "write": "def make(n):\n    class Made:\n        def value(self): return n\n    return Made\nA = make(1)\nB = make(2)\nB = A\n",
+          "file": "b154_hist_dep"
+        },
+        {
+          "code": "print(saved.classes[0] is saved.classes[1])",
+          "notes": 2
+        },
+        {
+          "write": "version = 2\nfrom b154_hist_saved import classes\nclass Child(classes[1], classes[0]): pass\n"
+        },
+        {
+          "code": "print(m.version, held.value(), m.Child().value(), m.Child.__bases__[0] is saved.classes[1])",
+          "notes": 1,
+          "sagebrush": {
+            "out": "2 1 2 True\n"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "False\n",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 1 1 False\n",
           "warning": null,
           "timed": false
         }
