@@ -34,11 +34,18 @@ def pixels(fig):
     row = zlib.decompress(idat)[1:1 + 4 * w]
     return [list(row[4 * c:4 * c + 4]) for c in range(w)]
 C = ListedColormap(["red", "blue"])
-for norm, data in ((LogNorm(1, 100), [[1., 9., 11., 100., -1.]]), (BoundaryNorm([0, 1, 2], 2), [[0.5, 1.5, -1., 3.]])):
+import numpy as np
+from matplotlib.colors import TwoSlopeNorm
+for norm, data, cm in ((LogNorm(1, 100), [[1., 9., 11., 100., -1.]], C), (BoundaryNorm([0, 1, 2], 2), [[0.5, 1.5, -1., 3.]], C),
+                       (BoundaryNorm([0, 0.5, 0.7], 4), np.array([[0.7]], dtype=np.float32), ListedColormap(["red", "green", "blue", "yellow", "black"])),
+                       (TwoSlopeNorm(0, -1, 1), [[-2., 2.]], "gray")):
     fig, ax = plt.subplots()
-    ax.imshow(data, norm=norm, cmap=C)
+    ax.imshow(data, norm=norm, cmap=cm)
     print(pixels(fig))
     plt.close(fig)`], { encoding: "utf8" });
+  // (a float32 value at BoundaryNorm's last boundary: black, the color above; TwoSlopeNorm's values past either end
+  // through a named map: its first and last colors)
   assert.equal(out, "[[255, 0, 0, 255], [255, 0, 0, 255], [0, 0, 255, 255], [0, 0, 255, 255], [0, 0, 0, 0]]\n"
-    + "[[255, 0, 0, 255], [0, 0, 255, 255], [255, 0, 0, 255], [0, 0, 255, 255]]\n");
+    + "[[255, 0, 0, 255], [0, 0, 255, 255], [255, 0, 0, 255], [0, 0, 255, 255]]\n"
+    + "[[0, 0, 0, 255]]\n[[0, 0, 0, 255], [255, 255, 255, 255]]\n");
 });
