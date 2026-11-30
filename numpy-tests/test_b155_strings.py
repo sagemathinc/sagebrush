@@ -340,3 +340,118 @@ U4 = lambda s: b"".join(ord(c).to_bytes(4, 'little') for c in s)
 for d in [npy2('<U1', True, '(2, 2)', U4('acbd')), npy2('<f8', True, '(2, 2)', np.arange(4.).tobytes()),
           npy2('<U1', False, '(2,)', U4('a')), npy2('<f8', False, '(2,)', np.arange(1.).tobytes()), npy2('<U1', False, '(1,)', U4('ab'))]:
     t('load', lambda: (lambda r: (r.ravel('A').tolist(), r.flags.f_contiguous, r.flags.c_contiguous, r.flags.owndata, r.flags.writeable))(np.load(io.BytesIO(d))))
+
+
+# --- third review: a 0-d integer index array (an index array beside other axes: a copy), unique(axis=) ties,
+# ravel/flatten 'K' of broadcast views, array(order='K') layout and ndmin views, astype(order=, casting=),
+# signature= loops and weak scalars, flat writes with a 0-d boolean index, empty lexsort's axis, repeat of 0-d
+# and empty arrays, unique_values of booleans, np.load of a stream of records, isin of strings beside numbers,
+# and the overflow warning of a cast that then fails
+def own(mk, key):
+    def f():
+        a = mk(); r = a[key]
+        if isinstance(r, np.ndarray) and r.size:
+            r[(0,) * r.ndim] = a.flat[3]
+        return type(r).__name__, a.tolist()
+    return f
+
+
+for mk in [lambda: np.array([['a', 'b'], ['c', 'd']]), lambda: np.array([[1, 2], [3, 4]])]:
+    for key in [np.array(0), (np.array(0), slice(None)), (slice(None), np.array(1)), (np.array(0), np.array(1)),
+                (np.array(0), Ellipsis), (np.array(1), None)]:
+        t('own', own(mk, key))
+t('own1', lambda: type(np.array(['a', 'b'])[np.array(1)]).__name__)
+for a in [np.array([['a', 'x'], ['a', 'y']] * 9), np.array([['b', 'x'], ['a', 'y'], ['b', 'x'], ['a', 'a']] * 5),
+          np.array([[1.0, 2], [1, 2], [0, 5]] * 3)]:
+    t('uaxis', lambda: [x.tolist() for x in np.unique(a, axis=0, return_index=True, return_inverse=True, return_counts=True)])
+for a in [np.broadcast_to(np.array([['a', 'b'], ['c', 'd']]).T, (2, 2, 2)), np.broadcast_to(np.array([[1, 2], [3, 4]]).T, (2, 2, 2)),
+          np.array(list('abcdefgh')).reshape(2, 2, 2).transpose(1, 2, 0)[:, ::-1], np.broadcast_to(np.array(['a', 'b'])[:, None], (3, 2, 2))]:
+    t('ravelK', lambda: (a.ravel('K').tolist(), a.flatten('K').tolist()))
+for mk in [lambda s: np.array(list(s)), lambda s: np.array([ord(c) for c in s])]:
+    b = mk('abcdefgh').reshape(2, 2, 2).transpose(1, 2, 0)
+    t('orderK', lambda: [np.array(b, order=o).strides for o in ('K', 'A', 'C', 'F', None)] + [np.array(b, dtype=object).strides])
+    def ndmin():
+        a = mk('abcd')[::2]; v = np.array(a, copy=False, ndmin=2); v[0, 0] = a[1]; w = np.array(a, copy=None, ndmin=3)
+        return a.tolist(), v.shape, w.shape, w.base is not None
+    t('ndmin', ndmin)
+a = np.array([['a', 'b'], ['c', 'd']]).T
+for f in [lambda: (lambda b: (b is a, b.flags.c_contiguous, b.tolist()))(a.astype('U1', order='C', copy=False)),
+          lambda: (lambda b: (b is a, b.flags.f_contiguous))(a.astype('U1', order='F', copy=False)),
+          lambda: (lambda b: (b is a, b.flags.f_contiguous))(a.astype('U1', order='A', copy=False)),
+          lambda: a.astype('U2', casting='no', copy=False), lambda: a.astype('U2', casting='safe').dtype,
+          lambda: a.astype('U1', casting='no', copy=False) is a, lambda: np.array([1.5]).astype(int, casting='safe'),
+          lambda: np.array([1.5]).astype(np.float32, casting='same_kind'), lambda: np.array(['12']).astype(int, casting='safe'),
+          lambda: np.array(['12']).astype(int, order='F'), lambda: np.array(3).astype('U1', casting='safe'),
+          lambda: a.astype('U1', order='x'), lambda: a.astype('U1', casting='bogus')]:
+    t('astype', f)
+
+
+class Eq:
+    def __eq__(self, o): return 'yes'
+    def __lt__(self, o): return [1]
+
+
+for f in [lambda: np.equal(np.array([1], 'i1'), 257, signature='bb->?'), lambda: np.equal(np.array([Eq()], dtype=object), 0, signature='OO->O').tolist(),
+          lambda: np.equal([1], [1], signature='fi->?', casting='unsafe'), lambda: np.equal([1], [1], signature='ii->O'),
+          lambda: np.equal(np.array([Eq(), Eq()], dtype=object), np.array([[0], [1]]), signature='OO->O').tolist(),
+          lambda: np.less(np.array([Eq()], dtype=object), 0, signature=(None, None, 'O')).tolist(), lambda: np.equal(Eq(), 0, signature='OO->O'),
+          lambda: np.equal(np.array([1], 'u8'), np.array([1]), signature='Qq->?'), lambda: np.equal(np.array([1]), 1.5, signature='bb->?'),
+          lambda: np.equal(np.array([1]), True, signature='bb->?', casting='no'), lambda: np.equal(np.array([1.5]), 1, signature='dd->?', casting='safe'),
+          lambda: np.equal(np.array([Eq()], dtype=object), 0, signature='OO->O', out=np.empty(1, object)).tolist()]:
+    t('sig3', f)
+
+
+def flat0(k, v):
+    def f():
+        a = np.array(['a', 'b'])
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            a.flat[k] = v
+        return a.tolist()
+    return f
+
+
+for k in [np.array(True), np.array(False), 0, 1]:
+    for v in ['x', ['x'], np.array(['x']), np.array('x'), ['x', 'y'], []]:
+        t('flat0', flat0(k, v))
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter('always')
+    np.array(['a', 'b']).flat[np.array(True)] = 'x'
+print('flat0 warn', [(x.category.__name__, str(x.message)) for x in w])
+for f in [lambda: np.lexsort((np.array([], dtype=str),), axis=1), lambda: np.lexsort((np.array([], dtype=str),), axis=-2),
+          lambda: np.lexsort((np.zeros((0, 2), str),), axis=-1), lambda: np.repeat(np.array('a'), 2, axis=0),
+          lambda: np.repeat(np.array('a'), 2, axis=-1), lambda: np.repeat(np.array('a'), 2, axis=1), lambda: np.repeat(np.array([], dtype=str), -1),
+          lambda: np.repeat(np.array(['a']), -1), lambda: np.repeat(np.zeros((2, 0), str), -1, axis=1), lambda: np.repeat(np.zeros((0, 3), str), -1, axis=1),
+          lambda: np.repeat(np.zeros((2, 3), str), 1, axis=2), lambda: np.unique_values([True, False, True]).tolist(), lambda: np.unique_values([True]).tolist()]:
+    t('misc3', f)
+
+
+def records():
+    b = io.BytesIO(); np.save(b, np.array(['a'])); np.save(b, np.array([1, 2])); np.save(b, np.array([['xy', 'z']])); b.write(npy2('<U1', False, '(1,)', U4('q'))); b.seek(0)
+    return [np.load(b).tolist() for _ in range(4)], len(b.getvalue())
+
+
+t('records', records)
+t('saveU', lambda: (lambda b: (b.getvalue(), np.load(io.BytesIO(b.getvalue()))))((lambda b: (np.save(b, np.array(['h\xe9llo', '\U0001F600'])), b)[1])(io.BytesIO())))
+for f in [lambda: np.isin(np.array(['1', '2', 'x']), np.arange(64), kind='sort').tolist(), lambda: np.isin(np.array(['1', '2', 'x']), np.arange(64)).tolist(),
+          lambda: np.isin(np.arange(4), np.array(['1', '2']), kind='sort').tolist(), lambda: int(np.isin(np.arange(64), np.array(['1', '2'])).sum()),
+          lambda: np.isin(np.array([['1', '2'], ['3', 'y']]), np.arange(64), invert=True).tolist(), lambda: np.isin(np.array(['1.0', '2']), np.arange(64.0)).tolist(),
+          lambda: np.isin(np.array(['True', 'x']), np.array([True, False] * 20)).tolist(), lambda: np.isin(np.array(['a']), np.array(['a', None], object)).tolist()]:
+    t('isin3', f)
+
+
+def overcast(vals, dt):
+    def f():
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter('always')
+            try:
+                r = np.array(vals).astype(dt).tolist()
+            except ValueError as e:
+                r = 'ValueError'
+        return r, [str(x.message) for x in w]
+    return f
+
+
+for vals, dt in [(['3.5e38', 'bad'], np.float32), (['3.5e38', '1', '-3.5e38'], np.float32), (['1', '3.5e38', '3.5e38', 'x'], np.float32),
+                 (['3.5e38+1j'], np.complex64), (['3.5e38+1j', 'x'], np.complex64)]:
+    t('overcast', overcast(vals, dt))

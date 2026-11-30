@@ -1,8 +1,11 @@
 """numpy's helpers that few programs reach, imported on first use (not at `import numpy`): string promotion
-checks, sort kind and search side checks, comparison signature=, lexsort, repeat's counts, isin(kind=),
-NumPy 2's unique wrappers, and the refusal of np.strings."""
+checks, sort kind and search side checks, comparison signature=, lexsort, repeat's counts, isin(kind=) and
+isin of strings beside numbers, astype's order= and casting=, unique(axis=), NumPy 2's unique wrappers, and the
+refusal of np.strings."""
 import builtins as _b
 import collections as _collections
+import itertools as _itertools
+import math as _math
 import operator as _operator
 import numpy as np
 
@@ -47,9 +50,9 @@ def unique_all(x):
 
 
 def unsorted(u):
-    # (NumPy's unsorted unique of integers, complex numbers and strings is its hash table's order; of the rest
-    # sorted)
-    if u.dtype.kind in "biucU" and u.size > 1:
+    # (NumPy's unsorted unique of integers, complex numbers and strings is its hash table's order; of the rest,
+    # booleans too, sorted)
+    if u.dtype.kind in "iucU" and u.size > 1:
         raise _b.NotImplementedError("np.unique(sorted=False) and np.unique_values of integers, complex numbers or "
                                   "strings (NumPy's hash table order) are not supported by sagebrush's numpy yet")
     return u
@@ -119,7 +122,7 @@ def repeat_counts(repeats, n):
         raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum number of dimension of 1.")
     reps = [int(x) for x in r.ravel().tolist()]
     if len(reps) == 1:
-        if reps[0] < 0:
+        if reps[0] < 0 and n:
             raise ValueError("negative dimensions are not allowed")
         return reps * n
     if len(reps) != n:
@@ -129,10 +132,12 @@ def repeat_counts(repeats, n):
     return reps
 
 
-def signature(uf, sig, args, casting, dtype):
+def signature(uf, sig, args, casting, dtype, out=None, where=True):
     """A comparison's signature= ('OO->O', a tuple of types or None): an object input or output is NumPy's object
     loop, each operand an object array, each pair by Python's operator; another input type checked as its cast;
-    the output type, bool or object, is the result's dtype"""
+    the output type, bool or object, is the result's dtype. A loop NumPy's comparisons don't have, two input
+    types that differ (but int64 beside uint64) or an output neither bool nor the object loop's, is its TypeError.
+    The object loop with an object output computed here, each pair's result itself (dtype False: the result)"""
     if dtype is not None:
         raise TypeError("cannot specify both 'signature' and 'dtype'")
     if isinstance(sig, str):
@@ -143,14 +148,38 @@ def signature(uf, sig, args, casting, dtype):
     # (an object output with no input types: the object loop's inputs)
     if ts[2] is not None and ts[2].kind == "O" and ts[0] is ts[1] is None:
         ts[0] = ts[1] = ts[2]
-    out = []
+    a, b, o = ts
+    if (a is not None and b is not None and a != b and {a.name, b.name} != {"int64", "uint64"}
+            or o is not None and o.kind != "b" and not (o.kind == "O" and (a is None or a == o) and (b is None or b == o))):
+        raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % uf.__name__)
+    res = []
     for i, (x, t) in enumerate(zip(args, ts)):
+        # (a Python int, float or complex is weak: converted into the loop's type by value, as NumPy's, 257 into
+        # int8 its OverflowError, under any casting rule)
+        if type(x) in np._PYNUM and t is not None and t.kind not in "UO":
+            res.append(np.asarray(x, t))
+            continue
         a = np.asarray(x)
         if t is not None and not np.can_cast(a.dtype, t, casting):
             raise np._UFuncTypeError("Cannot cast ufunc '%s' input %d from %r to %r with casting rule '%s'" % (uf.__name__, i, a.dtype, t, casting))
         # (each input in the loop's type: an object loop's elements as a U array holds them, NULs dropped)
-        out.append(x if t is None or t.kind == "U" else a.astype(t))
-    return tuple(out), ts[2]
+        res.append(x if t is None or t.kind == "U" else a.astype(t))
+    if o is not None and o.kind == "O" and where is True:
+        f = getattr(_operator, {"equal": "eq", "not_equal": "ne", "less": "lt", "less_equal": "le", "greater": "gt",
+                                "greater_equal": "ge"}[uf._op])
+        xs = [np.asarray(z, object) for z in res]
+        shape = np.broadcast_shapes(*(z.shape for z in xs))
+        r = np.empty(_math.prod(shape), object)
+        for i, ix in enumerate(_itertools.product(*map(range, shape))):
+            p, q = (z[tuple(k if d > 1 else 0 for k, d in zip(ix[len(ix) - z.ndim:], z.shape))] for z in xs)
+            r[i] = f(p, q)
+        r = r.reshape(shape)
+        if out is not None:
+            out = out[0] if isinstance(out, tuple) else out
+            out[...] = r
+            return out, False
+        return (r[()] if r.ndim == 0 and not _b.any(isinstance(z, np.ndarray) for z in args) else r), False
+    return tuple(res), o
 
 
 def lexsort(keys, axis):
@@ -166,12 +195,13 @@ def lexsort(keys, axis):
         raise ValueError("all keys need to be the same shape")
     if not shape:
         return np.int64(0)
-    if 0 in shape:
-        return np.zeros(shape, np.int64)
+    # (the axis checked first, an empty array's too)
     axis = _operator.index(axis)
     ax = axis + len(shape) if axis < 0 else axis
     if not 0 <= ax < len(shape):
         raise np.exceptions.AxisError(axis, len(shape))
+    if 0 in shape:
+        return np.zeros(shape, np.int64)
     keys = [np.moveaxis(k, ax, -1).reshape(-1, shape[ax]) for k in keys]
     out = np.empty(keys[0].shape, np.int64)
     for r in range(out.shape[0]):
@@ -180,3 +210,77 @@ def lexsort(keys, axis):
             idx = idx[np.argsort(k[r][idx], kind="stable")]
         out[r] = idx
     return np.moveaxis(out.reshape(shape[:ax] + shape[ax + 1:] + (shape[ax],)), -1, ax)
+
+
+def astype(a, dtype, order, casting, copy):
+    # (ndarray.astype's order= and casting=, as NumPy's: for copy=False the array itself when it has the dtype and
+    # its layout is the order's, unchecked; else the cast checked by the casting rule, then made, F-contiguous for
+    # F, or for A from an array only F-contiguous)
+    import _numpy as _np
+    o = order.upper() if isinstance(order, str) else "K" if order is None else order
+    if o not in ("K", "A", "C", "F"):
+        raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (order,))
+    if casting not in ("no", "equiv", "safe", "same_kind", "unsafe", "same_value"):
+        raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe', 'same_value' (got %r)"
+                         % (casting,))
+    if casting == "same_value":
+        raise _b.NotImplementedError("astype(casting='same_value') is not supported by sagebrush's numpy yet")
+    c, f = a.flags.c_contiguous, a.flags.f_contiguous
+    if not copy and (o == "K" or o == "A" and (c or f) or o == "C" and c or o == "F" and f):
+        r = _np.astype(a, dtype, False)
+        if r is a:
+            return a
+    if not np.can_cast(a, dtype, casting):
+        raise TypeError("Cannot cast %s from %r to %r according to the rule %r"
+                        % ("scalar" if a.ndim == 0 else "array data", a.dtype, np.dtype(dtype), casting))
+    r = _np.astype(a, dtype, True)
+    return np.asfortranarray(r) if o == "F" or o == "A" and f and not c else r
+
+
+def isin(e, t, invert):
+    # (a string array beside a numeric one, as NumPy's _in1d: few test elements, len(t) < 10 * len(e) ** 0.145,
+    # compared one by one with ==, a string equal to no number; more, both sorted together in their common dtype,
+    # U, so that a number's text matches: np.isin(['1'], np.arange(64)) is [True])
+    a1, a2 = e.ravel(), t.ravel()
+    if a2.size < 10 * a1.size ** 0.145:
+        r = np.zeros(a1.size, bool)
+    else:
+        dt = np.result_type(a1, a2)
+        s = set(a2.astype(dt).tolist())
+        r = np.array([v in s for v in a1.astype(dt).tolist()], bool)
+    r = r.reshape(e.shape)
+    return ~r if invert else r
+
+
+def unique_axis(ar, axis, return_index, return_inverse, return_counts):
+    # (np.unique(axis=), as NumPy's: the sub-arrays along the axis, each flattened to a row; the rows sorted
+    # lexicographically and stably (a stable argsort of each column, the last first; NumPy's order, NaN last), and
+    # adjacent equal rows merged. A row holding a NaN equals no other, NaN != NaN, whatever equal_nan says)
+    if ar.dtype.kind == "O":
+        raise TypeError(f"The axis argument to unique is not supported for dtype {ar.dtype}")
+    a = np.ascontiguousarray(np.moveaxis(ar, axis, 0))
+    shape = a.shape
+    n = shape[0]
+    m = 1
+    for k in shape[1:]:
+        m *= k
+    rows = a.reshape(n, m)
+    order = np.arange(n)
+    for j in range(rows.shape[1] - 1, -1, -1):
+        order = order[np.argsort(rows[order, j], stable=True)]
+    s = rows[order]
+    flags = np.concatenate([np.ones(_b.min(n, 1), np.bool_), (s[1:] != s[:-1]).any(axis=1)]) if n else np.zeros(0, np.bool_)
+    u = np.moveaxis(a[order[flags]].reshape((int(flags.sum()),) + shape[1:]), 0, axis)
+    if not (return_index or return_inverse or return_counts):
+        return u
+    res = [u]
+    starts = np.flatnonzero(flags)
+    if return_index:
+        res.append(order[starts])
+    if return_inverse:
+        inv = np.zeros(n, np.int64)
+        inv[order] = np.cumsum(flags) - 1
+        res.append(inv)
+    if return_counts:
+        res.append(np.diff(np.concatenate([starts, np.array([n])])))
+    return tuple(res)

@@ -1281,9 +1281,10 @@ function intNum(x: any): number {
 
 function resolveIndex(a: NDArray, key: any): IndexResult {
   let items: any[] = Array.isArray(key) && (key as any).$t ? key.slice() : [key];
-  // (a 0-d integer array is an integer, as NumPy's: a[np.array(0)] an element; beside an Ellipsis it stays an
-  // index array, whose 0-d result is the 0-d array NumPy's a[0, ...] is)
-  if (!items.includes(Obj.Ellipsis)) items = items.map((k) => (k instanceof NDArray && k.ndim === 0 && k.dt.isInt ? intOf(k.data[k.offset]) : k));
+  // (0-d integer arrays are integers when every index is an integer, one for each axis, as NumPy's: a[np.array(0)]
+  // of a 1-D a an element; otherwise each stays an index array, a copy, as NumPy's a[np.array(0)] of a 2-D a)
+  const int0 = (k: any) => k instanceof NDArray && k.ndim === 0 && k.dt.isInt;
+  if (items.length === a.ndim && items.some(int0) && items.every((k) => int0(k) || (!(k instanceof NDArray) && !Array.isArray(k) && pyScalar(k)?.kind === "i"))) items = items.map((k) => (int0(k) ? intOf(k.data[k.offset]) : k));
   // Ellipsis expands to the axes the other entries do not consume
   const consumes = (k: any) => (k === null || k === Obj.Ellipsis ? 0 : k instanceof NDArray && k.dt.kind === "b" ? Math.max(k.ndim, 1) : 1);
   const used = items.reduce((s, k) => s + consumes(k), 0);
@@ -4337,10 +4338,10 @@ function strAstype(a: StrArray, dtype: any): StrArray | NDArray {
   if (sd !== null) return strCopy(a, sd.n ? sd : a.dt);
   const dt = toDtype(dtype);
   const out = empty(a.shape, dt), od = out.data, d = a.data;
-  // (a finite value past float32's range: inf, NumPy's overflow warning, once for each such element and once
-  // for the cast)
+  // (a finite value past float32's range: inf, NumPy's overflow warning, once for each such element as it is
+  // read, so a later element's error keeps those, and once for the cast)
   let over = 0;
-  const f32 = (v: number) => (dt === D.float32 || dt === D.complex64) && Number.isFinite(v) && !Number.isFinite(Math.fround(v)) && over++;
+  const f32 = (v: number) => (dt === D.float32 || dt === D.complex64) && Number.isFinite(v) && !Number.isFinite(Math.fround(v)) && (warnOverCast(), ++over);
   loop1(a.shape, a.strides, a.offset, (p, k) => {
     const s = d[p];
     if (dt.kind === "b") od[k] = s.length > 0 ? 1 : 0;
@@ -4356,7 +4357,6 @@ function strAstype(a: StrArray, dtype: any): StrArray | NDArray {
       od[2 * k + 1] = c.im;
     } else f32((od[k] = toNum(Obj.callObj(T.float, [strScalarOf(s)]))));
   });
-  for (let i = 0; i < over; i++) warnOverCast();
   if (over) warnOverCast();
   return out;
 }
@@ -4515,7 +4515,7 @@ function flatSet(t: any, f: any, key: any, value: any, whole = false) {
   if (t.ro) raise(T.ValueError, whole ? "array is read-only" : "underlying array is read-only");
   const n = t.size;
   let ks: number[] = [];
-  let single = false;
+  let single = false, bool0 = false;
   if (whole) for (let k = 0; k < n; k++) ks.push(k);
   else {
     // (the index refusals in the flat iterator's words)
@@ -4529,6 +4529,12 @@ function flatSet(t: any, f: any, key: any, value: any, whole = false) {
     const w = typeof key === "boolean" || key instanceof NDArray ? null : pyScalar(key);
     if (w !== null && w.kind === "i" && (w.v < -n || w.v >= n)) raise(T.IndexError, `index ${w.big ?? w.v} is out of bounds for size ${n}`);
     if (key instanceof NDArray && key.dt.kind === "b" && key.ndim === 1 && key.shape[0] !== n) raise(T.IndexError, `boolean index did not match indexed flat iterator along axis 0; size of axis is ${n} but size of corresponding boolean axis is ${key.shape[0]}`);
+    // (a 0-d boolean index, deprecated in NumPy 2.4 with its warning: True the first element, as one item, False none)
+    if (key instanceof NDArray && key.dt.kind === "b" && key.ndim === 0) {
+      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), ["Indexing flat iterators with a 0-dimensional boolean index is deprecated and may be removed in a future version. (Deprecated NumPy 2.4)", T.DeprecationWarning, 2]);
+      if (!key.data[key.offset]) return;
+      (key = 0), (bool0 = true);
+    }
     const r = resolveIndex(f, key);
     if ("view" in r) {
       single = r.view.ndim === 0 && key !== Obj.Ellipsis;
@@ -4551,8 +4557,9 @@ function flatSet(t: any, f: any, key: any, value: any, whole = false) {
   }
   if (whole && src.data === t.data && fContig(t) && !fContig(src)) src = cp(src);
   const m = src.size;
+  // (one item given a sequence, of one element too: NumPy's error, the array left as it was)
+  if (single && !obj && src.ndim > 0) raise(T.ValueError, !bool0 ? "Error setting single item of array." : str ? "setting an array element with a sequence" : "setting an array element with a sequence.");
   if (m === 0) return;
-  if (single && m > 1) raise(T.ValueError, "Error setting single item of array.");
   const qs: number[] = [];
   loop1(src.shape, src.strides, src.offset, (q) => qs.push(q));
   const td = t.data, sd = src.data, fd = f.data, w = str ? t.dt.n : 0, C = t.isC();
@@ -5222,7 +5229,9 @@ newBuiltinModule("_numpy", (m) => {
     return casting === "same_kind" && "buifcO".indexOf(ka) <= "buifcO".indexOf(kb) ? true : null;
   });
   // (the array whose C order is the order asked for, as NumPy's ravel: F its transpose, A F for an array only
-  // F-contiguous, K its axes by stride, largest first, a negative one not reversed)
+  // F-contiguous, K its axes by stride, largest first, a negative one not reversed, as NumPy's nditer orders
+  // them (npyiter_find_best_axis_ordering): an insertion sort from the last axis, where an axis of stride 0 (a
+  // broadcast one, or of length 1) is passed over, never moved, so a broadcast view's repeats stay outermost)
   fn("_ordered", (a: any, order: any) => {
     if (order === null || order === "C") return a;
     if (order instanceof Obj.PyBytes) order = String.fromCharCode(...order.a.subarray(0, order.n));
@@ -5234,8 +5243,22 @@ newBuiltinModule("_numpy", (m) => {
     if (!["C", "F", "A", "K"].includes(o)) raise(T.ValueError, `order must be one of 'C', 'F', 'A', or 'K' (got ${F.repr(order)})`);
     if (o === "A") o = fContig(a) && !cContig(a) ? "F" : "C";
     if (o === "C") return a;
-    const ax = a.shape.map((_: number, i: number) => i);
-    return tr(a, o === "F" ? ax.reverse() : ax.sort((i: number, j: number) => Math.abs(a.strides[j]) - Math.abs(a.strides[i])));
+    const ax = a.shape.map((_: number, i: number) => i).reverse();
+    if (o === "F") return tr(a, ax);
+    const st = (i: number) => (a.shape[i] === 1 ? 0 : Math.abs(a.strides[i]));
+    for (let i0 = 1; i0 < ax.length; i0++) {
+      const j0 = ax[i0], s0 = st(j0);
+      let ip = i0;
+      for (let i1 = i0 - 1; i1 >= 0 && s0 !== 0; i1--) {
+        const s1 = st(ax[i1]);
+        if (s1 === 0) continue;
+        if (s1 <= s0) break;
+        ip = i1;
+      }
+      ax.splice(i0, 1);
+      ax.splice(ip, 0, j0);
+    }
+    return tr(a, ax.reverse());
   });
   fn("_set_over_mode", (mode: any) => ((overMode = String(mode)), null));
   // (the name a cast's warning gives its operation; returns the one it replaces)
@@ -5563,10 +5586,22 @@ newBuiltinModule("_numpy", (m) => {
       if (copyFlag === false) noCopy();
       r = wantF ? tr(cp(tr(r, null)), null) : cp(r);
       if (wantF) r.base = null;
+    } else if ((order === "K" || order === null) && !wantF && isArr && r.data !== obj.data && r.ndim > 1 && !cContig(obj as any)) {
+      // (a new array of K, np.array's default, from one of neither layout: the source's axes by stride, largest
+      // first, ties in order, as NumPy's PyArray_NewLikeArray lays it out)
+      const ax = obj.shape.map((_: number, i: number) => i).sort((i: number, j: number) => Math.abs(obj.strides[j]) - Math.abs(obj.strides[i]) || i - j);
+      if (ax.some((p: number, i: number) => p !== i)) {
+        const inv: number[] = [];
+        ax.forEach((p: number, i: number) => (inv[p] = i));
+        r = tr(cp(tr(r, ax)), inv);
+        r.base = null;
+      }
     }
-    while (r.ndim < Number(ndmin)) r = rs(r, [1, ...r.shape]);
+    // (ndmin's leading axes a view, as NumPy's, of a noncontiguous array too)
+    while (r.ndim < Number(ndmin)) r = cContig(r) ? rs(r, [1, ...r.shape]) : isS(r) ? strView(pre1(N(r))) : isO(r) ? objView(pre1(NO(r))) : pre1(r);
     return r;
   });
+  const pre1 = (a: NDArray) => viewOf(new NDArray(a.dt, a.data, [1, ...a.shape], [0, ...a.strides], a.offset, a.base ?? a), a);
   const noCopy = () => raise(T.ValueError, "Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.");
   const asArr = (obj: any, dtype: any = null, copyKw: any = undefined) => {
     if (obj instanceof ObjArray) return dtype === null || objSpec(dtype) ? obj : objAstype(obj, dtype);

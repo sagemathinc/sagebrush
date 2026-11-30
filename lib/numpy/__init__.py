@@ -906,7 +906,9 @@ class ufunc:
             raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
         scalars = not _builtins.any(isinstance(x, ndarray) for x in args)
         if "signature" in kw and self._op in _CMP_OPS:
-            args, dtype = _sf().signature(self, kw.pop("signature"), args, casting, dtype)
+            args, dtype = _sf().signature(self, kw.pop("signature"), args, casting, dtype, out, where)
+            if dtype is False:
+                return args
         if where is None:
             where = False  # (NumPy's: None computes no lane, out left as it is)
         if dtype is None:
@@ -2782,9 +2784,9 @@ def take(a, indices, axis=None):
 
 def repeat(a, repeats, axis=None):
     a = asarray(a)
-    if axis is None:
-        a, axis = a.ravel(), 0
-    n = a.shape[axis]
+    if axis is None or not a.ndim:
+        a, axis = a.ravel(), 0 if axis is None else axis
+    n = a.shape[_normalize_axis_index(axis, a.ndim)]
     reps = [repeats] * n if type(repeats) is _builtins.int and repeats >= 0 else _sf().repeat_counts(repeats, n)
     idx = []
     for i, r in enumerate(reps):
@@ -3091,40 +3093,6 @@ def searchsorted(a, v, side="left", sorter=None):
     return array(res, dtype=int64).reshape(vv.shape) if vv.ndim else int64(res[0])
 
 
-def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
-    # (as NumPy's: the sub-arrays along the axis, each flattened to a row; the rows sorted lexicographically and
-    # stably (a stable argsort of each column, the last first; NumPy's order, NaN last), and adjacent equal rows
-    # merged. A row holding a NaN equals no other, NaN != NaN, whatever equal_nan says)
-    if ar.dtype.kind == "O":
-        raise TypeError(f"The axis argument to unique is not supported for dtype {ar.dtype}")
-    a = ascontiguousarray(moveaxis(ar, axis, 0))
-    shape = a.shape
-    n = shape[0]
-    m = 1
-    for k in shape[1:]:
-        m *= k
-    rows = a.reshape(n, m)
-    order = arange(n)
-    for j in range(rows.shape[1] - 1, -1, -1):
-        order = order[argsort(rows[order, j])]
-    s = rows[order]
-    flags = concatenate([ones(_builtins.min(n, 1), bool_), (s[1:] != s[:-1]).any(axis=1)]) if n else zeros(0, bool_)
-    u = moveaxis(a[order[flags]].reshape((int(flags.sum()),) + shape[1:]), 0, axis)
-    if not (return_index or return_inverse or return_counts):
-        return u
-    res = [u]
-    starts = flatnonzero(flags)
-    if return_index:
-        res.append(order[starts])
-    if return_inverse:
-        inv = zeros(n, int64)
-        inv[order] = cumsum(flags) - 1
-        res.append(inv)
-    if return_counts:
-        res.append(diff(concatenate([starts, array([n])])))
-    return tuple(res)
-
-
 def unique(ar, return_index=False, return_inverse=False, return_counts=False, axis=None, *, equal_nan=True, sorted=True):
     if not sorted and axis is None and not (return_index or return_inverse or return_counts):
         return _sf().unsorted(unique(ar, equal_nan=equal_nan))
@@ -3133,7 +3101,7 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
         ar = asarray(ar)
         ax = _normalize_axis_index(axis, ar.ndim)
         if ar.ndim != 1:
-            return _unique_axis(ar, ax, return_index, return_inverse, return_counts)
+            return _sf().unique_axis(ar, ax, return_index, return_inverse, return_counts)
     if not (return_index or return_inverse or return_counts) and asarray(ar).dtype.kind not in ("c" if equal_nan else "cf"):
         return _np.unique1d(ar)
     a = asarray(ar).ravel()
@@ -3166,7 +3134,10 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
 def isin(element, test_elements, assume_unique=False, invert=False, *, kind=None):
     if kind is not None:
         _sf().isin_kind(kind, element, test_elements)
-    e, t = asarray(element), asarray(test_elements).ravel().tolist()
+    e, t = asarray(element), asarray(test_elements)
+    if {e.dtype.kind, t.dtype.kind} - {"O"} > {"U"}:
+        return _sf().isin(e, t, invert)
+    t = t.ravel().tolist()
     try:
         r = [v in s for s in (set(t),) for v in e.ravel().tolist()]
     except TypeError:  # (an unhashable element: compared by ==, as NumPy's sort)
@@ -4113,6 +4084,8 @@ def nextafter(x1, x2, out=None, **kw):
 # ------------------------------------------------------------------ ndarray methods with keyword arguments
 
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
+    if order != "K" or casting != "unsafe":
+        return _sf().astype(self, dtype, order, casting, copy)
     return _np.astype(self, dtype, copy)
 
 

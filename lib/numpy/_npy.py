@@ -7,10 +7,15 @@ _NPY_TYPES = {"f8": "float64", "f4": "float32", "i8": "int64", "i4": "int32", "i
 
 
 def load(file):
+    # (a stream read only as far as its record goes, as NumPy's: the next np.load reads the next record)
+    stream = None
     if isinstance(file, (bytes, bytearray)):
         data = bytes(file)
     elif hasattr(file, "read"):
-        data = file.read()
+        stream = file
+        data = file.read(10)
+        if data[6:7] not in (b"\x01", b""):
+            data += file.read(2)
     else:
         with open(file, "rb") as f:
             data = f.read()
@@ -24,6 +29,8 @@ def load(file):
     else:
         hlen, start = int.from_bytes(data[8:12], "little"), 12
     import re as _re
+    if stream is not None:
+        data += stream.read(hlen)
     header = data[start:start + hlen].decode("latin1")
     m_d = _re.search(r"'descr':\s*'([^']*)'", header)
     m_f = _re.search(r"'fortran_order':\s*(True|False)", header)
@@ -39,6 +46,8 @@ def load(file):
     order, kind = descr[0], descr[1:]
     # (a payload shorter than its shape: NumPy's error)
     need = count * int(kind[1:]) * (4 if kind[0] == "U" else 1) if kind[1:].isdigit() else 0
+    if stream is not None:
+        body = stream.read(need)
     if len(body) < need:
         raise ValueError("EOF: reading array data, expected %d bytes got %d" % (need, len(body)))
     if kind.startswith("U"):
@@ -64,14 +73,20 @@ def save(file, arr):
     a = asarray(arr)
     kinds = {v: k for k, v in _NPY_TYPES.items()}
     kind = kinds.get(str(a.dtype))
-    if kind is None:
+    if a.dtype.kind == "U":
+        # (a string array: each element UTF-32-LE, NUL-padded to the dtype's length, as NumPy writes '<Un')
+        n = a.dtype.itemsize // 4
+        kind, body = "U%d" % n, b"".join(s.encode("utf-32-le").ljust(4 * n, b"\0") for s in a.ravel().tolist())
+    elif kind is None:
         raise ValueError("np.save: dtype %s is not supported" % a.dtype)
+    else:
+        body = a.tobytes()
     descr = ("|" if kind in ("u1", "i1", "b1") else "<") + kind
     shape = tuple(a.shape)
     header = "{'descr': '%s', 'fortran_order': False, 'shape': %s, }" % (descr, "(%s,)" % shape[0] if len(shape) == 1 else str(shape))
     pad = 64 - (10 + len(header) + 1) % 64
     header = header + " " * pad + "\n"
-    out = b"\x93NUMPY\x01\x00" + bytes([len(header) & 255, len(header) >> 8]) + header.encode("latin1") + a.tobytes()
+    out = b"\x93NUMPY\x01\x00" + bytes([len(header) & 255, len(header) >> 8]) + header.encode("latin1") + body
     if hasattr(file, "write"):
         file.write(out)
         return
