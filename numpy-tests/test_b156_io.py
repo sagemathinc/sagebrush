@@ -612,3 +612,39 @@ for k, data in enumerate((b"\x00\xdc", b"1\x00\x00\xdc", b"\x00\xd81\x00", b"1\x
         p = path("nobom-%d-%s.txt" % (k, enc), data)
         show("84%d %s" % (k, enc), lambda: (decode_error(lambda: np.loadtxt(p, encoding=enc, dtype=str)),
                                            decode_error(lambda: np.genfromtxt(p, encoding=enc, dtype=str))))
+# 85: a write after tofile's raw bytes and a seek back overwrites as many bytes as it writes
+show("85a", lambda: after_raw([([1, 2], "é"), ("seek", 0), "XYZ", "flush"], encoding="utf-8"))
+show("85b", lambda: after_raw([([1, 2], "é"), ("seek", 0), "XYZW", "flush"], encoding="utf-8"))
+show("85c", lambda: exact_or_refused(lambda: after_raw([([1, 2], "é"), ("seek", 0), "é", "flush"], encoding="utf-8"),
+                                     (b"\xc3\xa9\xa92", (0, 2, 2))))
+show("85d", lambda: exact_or_refused(lambda: after_raw([([1, 2], "é"), ("seek", 0), "XY"], encoding="utf-8"), (b"XY\xa92", (0, 2))))
+# 86-88: fromfile through a text handle with an error handler: a character's bytes split by the text read, a byte
+# order mark, a second fromfile after the first split a character
+for k, (data, pre, errors, n) in enumerate([(b"A\xc3\xa9B", 2, "backslashreplace", 1), (b"A\xc3\xa9B", 1, "backslashreplace", 1),
+                                            (b"A\xc3\xa9B", 2, "surrogateescape", 1), (b"A\xc3\xa9BC", 1, "replace", 3),
+                                            (b"A\xc3\xa9B\xffC", 1, "backslashreplace", 2)]):
+    show("86%d" % k, lambda: from_text_handle_after(data, pre, count=n, errors=errors))
+for k, (data, pre) in enumerate([(b"\xef\xbb\xbfAB", 1), (b"\xef\xbb\xbfAB", 2), (b"ABCD", 1), (b"ABCD", 3), (b"\xef\xbb\xbfA\xc3\xa9B", 2)]):
+    show("87%d" % k, lambda: from_text_handle_after(data, pre, count=1, encoding="utf-8-sig", errors="replace"))
+
+
+def from_text_handle_twice(data, pre, **k):
+    with open(path("th6.txt", data), "r", **k) as f:
+        a = f.read(pre)
+        r = []
+        for _ in range(3):
+            try:
+                r.append(np.fromfile(f, dtype="u1", count=1))
+            except OverflowError as e:
+                r.append("OverflowError: %s" % e)
+        return a, tuple(r), f.read()
+
+
+for k, (data, pre, errors) in enumerate([(b"A\xc3\xa9B", 1, "replace"), (b"A\xe2\x82\xacBC", 1, "replace"), (b"A\xc3\xa9B", 1, "surrogateescape"),
+                                         (b"\xef\xbb\xbfA\xc3\xa9B", 1, "replace")]):
+    show("88%d" % k, lambda: from_text_handle_twice(data, pre, encoding="utf-8-sig" if data[:1] == b"\xef" else "utf-8", errors=errors))
+# 89: utf-16 without a byte order mark: a high surrogate before another is the data's error
+for k, data in enumerate((b"\x00\xd8\x00\xd8", b"1\x00\x00\xd8\x00\xd8", b"\x00\xd8\x00\xd8\x00\xdc", b"1\x00" * 4095 + b"\x00\xd8\x00\xd8")):
+    p = path("nobom2-%d.txt" % k, data)
+    show("89%d" % k, lambda: (decode_error(lambda: np.loadtxt(p, encoding="utf-16", dtype=str)),
+                              decode_error(lambda: np.genfromtxt(p, encoding="utf-16", dtype=str))))

@@ -253,7 +253,12 @@ class _LazyText:
             unit = hi[1] if enc.endswith("le") else hi[0]
             if 0xD8 <= unit <= 0xDB:
                 cut -= 2
-        return raw[:cut].decode(enc), raw[cut:]
+        try:
+            return raw[:cut].decode(enc), raw[cut:]
+        except UnicodeDecodeError:
+            # (a high surrogate before the one kept: the error the next unit shows, as a stream decoder's)
+            raw[:len(raw) - len(raw) % size].decode(enc)
+            raise
 
     def _more(self):
         if self.done:
@@ -2352,12 +2357,23 @@ def _byte_position(text, raw):
     """The byte of the file that a text file's position is at (what CPython's
     TextIOWrapper.tell() answers), or None when its text isn't its bytes decoded."""
     k = text.tell()
+    content = text.getvalue()
+    at = getattr(text, "_npy_at", None)
+    if at is not None and at[0] == content and k >= at[1]:
+        # (after an earlier fromfile: the text from its character at[1] on is the file's bytes from at[2] decoded
+        # afresh, as a decoder set to that byte decodes them)
+        enc = "utf-8" if _codec(text.encoding) == "utf_8_sig" else text.encoding
+        pos = _byte_offset(text, raw[at[2]:], k - at[1], content[at[1]:], enc)
+        return None if pos is None else at[2] + pos
+    return _byte_offset(text, raw, k, content, text.encoding)
+
+
+def _byte_offset(text, raw, k, content, encoding):
     if k == 0:
         return 0
-    content = text.getvalue()
     errors = text.errors
     try:
-        whole = raw.decode(text.encoding, errors)
+        whole = raw.decode(encoding, errors)
     except UnicodeDecodeError:
         return None
     i = k
@@ -2379,32 +2395,46 @@ def _byte_position(text, raw):
             return None
         raise OverflowError("int too big to convert")
     if errors == "strict":
-        head = whole[:i].encode(text.encoding)
+        head = whole[:i].encode(encoding)
         return len(head) if raw.startswith(head) else None
-    if errors not in ("replace", "backslashreplace", "surrogateescape") or _codec(text.encoding) in ("utf_16", "utf_32", "utf_8_sig"):
-        # (an error handler that drops bytes, or a byte order mark: the byte isn't known)
+    if errors not in ("replace", "backslashreplace", "surrogateescape") or _codec(encoding) in ("utf_16", "utf_32"):
+        # (an error handler that drops bytes, or a byte order mark choosing the byte order: the byte isn't known)
         return None
-    # (a handler that decodes any bytes: the longest prefix decoding to the text read, which takes in a character's
-    # bytes up to its last, as a decoder's; a prefix's decoded length only grows with it)
-    lo, hi = 0, len(raw)
+    # (a handler that decodes any bytes: CPython's tell() feeds the decoder a byte at a time to the first byte where
+    # it has given i characters or more; a plain offset only with exactly i and none of a character's first bytes
+    # held, which a decoder keeps until the next byte shows them invalid; else a cookie with the decoder's state)
+    skip = 0
+    if _codec(encoding) == "utf_8_sig":
+        # (a byte order mark is passed over; a start of one is held as a character's first bytes)
+        encoding = "utf-8"
+        skip = 3 if raw.startswith(b"\xef\xbb\xbf") else 0
+
+    def held(b):
+        for j in range(b - 1, max(b - 4, skip - 1), -1):
+            try:
+                raw[j:b].decode(encoding)
+                return 0
+            except UnicodeDecodeError as e:
+                if e.start == 0 and e.reason == "unexpected end of data":
+                    return b - j
+        return 0
+
+    def given(b):
+        return len(raw[skip:b - held(b)].decode(encoding, errors))
+
+    lo, hi = skip, len(raw) + 1
     while lo < hi:
-        mid = (lo + hi + 1) // 2
-        if len(raw[:mid].decode(text.encoding, errors)) <= i:
-            lo = mid
+        mid = (lo + hi) // 2
+        if given(mid) >= i:
+            hi = mid
         else:
-            hi = mid - 1
-    if raw[:lo].decode(text.encoding, errors) != whole[:i]:
-        # (inside a replacement of several characters: CPython's cookie then has characters to skip)
+            lo = mid + 1
+    if lo > len(raw):
+        # (only the end of the input gives them: CPython's cookie asks for it, unless the text was read with
+        # read(), which can't be told apart here)
+        return None
+    if held(lo) or given(lo) != i:
         raise OverflowError("int too big to convert")
-    for j in range(lo - 1, max(lo - 4, -1), -1):
-        # (the prefix ending in a character's first bytes, which a decoder holds until the next byte shows them
-        # invalid: a cookie with the decoder's state too)
-        try:
-            raw[j:lo].decode(text.encoding)
-            break
-        except UnicodeDecodeError as e:
-            if e.start == 0 and e.reason == "unexpected end of data":
-                raise OverflowError("int too big to convert")
     return lo
 
 
@@ -2419,13 +2449,16 @@ def _text_after(text, raw, pos):
     if text.errors != "strict":
         # (a handler that decodes any bytes: the rest decoded from the byte reached, as the next read's decoder
         # starts there, so a character's bytes cut there are replaced on their own)
-        rest = raw[pos:].decode(text.encoding, text.errors)
+        # (a byte order mark only at the file's start)
+        rest = raw[pos:].decode("utf-8" if pos and _codec(text.encoding) == "utf_8_sig" else text.encoding, text.errors)
         if "\r" not in content:
             done, rest = (s.replace("\r\n", "\n").replace("\r", "\n") for s in (done, rest))
         nl = text._readnl
         io.StringIO.__init__(text, done + rest)
         text._readnl = nl
         text.seek(len(done))
+        # (where its text starts afresh, for the next fromfile's _byte_position)
+        text._npy_at = (done + rest, len(done), pos)
         return
     if "\r" in content:
         # (newline= given: the text as decoded)
@@ -2546,7 +2579,36 @@ def _raw_tail(f):
         f._append = False
         io.StringIO.__init__(f, whole)
         f._readnl = nl
+        f.write = write
         return cls.seek(f, len(head))
+
+    def write(s):
+        # (CPython's text file overwrites bytes from the byte its position is at: the characters written replace
+        # as many bytes, not as many characters; refused where the bytes then aren't text in its encoding)
+        enc, errors = f.encoding, f.errors
+        c, before = cls.tell(f), f.getvalue()
+        n = cls.write(f, s)
+        after, e = f.getvalue(), cls.tell(f)
+        if c > len(before):
+            return n
+        b = len(before[:c].encode(enc, errors))
+        new = after[:e].encode(enc, errors)[b:]
+        old = before.encode(enc, errors)
+        want = old[:b] + new + old[b + len(new):]
+        if want == after.encode(enc, errors):
+            return n
+        try:
+            text = want.decode(enc, errors)
+            at = len(want[:b + len(new)].decode(enc, errors))
+            ok = text.encode(enc, errors) == want
+        except UnicodeError:
+            ok = False
+        io.StringIO.__init__(f, text if ok else before)
+        f._readnl = nl
+        cls.seek(f, at if ok else c)
+        if not ok:
+            raise _text_refused("A write after ndarray.tofile")
+        return n
 
     f._reset = reset
     if "a" not in f.mode:
