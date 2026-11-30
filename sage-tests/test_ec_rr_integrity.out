@@ -121,3 +121,16 @@ Elliptic Curve defined by y^2 = x^3 - x over Rational Field Rational Field
 0
 TypeError unsupported operand type(s) for &: 'sage.rings.finite_rings.element_givaro.FiniteField_givaroElement' and 'int'
 TypeError unsupported operand type(s) for &: 'sage.rings.finite_rings.element_givaro.FiniteField_givaroElement' and 'int'
+Elliptic Curve defined by y^2 = x^3 - x over Rational Field Rational Field
+[(5.244115, 26), (5.24411510858424, 53), (5.24411510858424, 53), (5.2441151085842396, 60)]
+TypeError an integer is required
+ValueError prec (=-1) must be >= 1 and <= 9223372036854775551
+(1.20000000000000 : 0.000000000000000 : 1.00000000000000) (1.20000000000000 : 0.000000000000000 : 1.00000000000000)
+TypeError Coordinates [1.20000000000000, 0.000000000000000, 1.00000000000000] do not define a point on Elliptic Curve defined by y^2 = x^3 - 1.72800000000000 over Real Field with 53 bits of precision
+1.3 ['ok', 'no']
+0.7 ['ok', 'ok']
+2.9 ['ok', 'ok']
+1.1 ['ok', 'ok']
+3.3 ['ok', 'ok']
+5.7 ['ok', 'ok']
+[10]

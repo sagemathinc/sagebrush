@@ -224,7 +224,9 @@ class EllipticCurve_real_field:
             if x != 0:
                 raise TypeError("Coordinates %s do not define a point on %r" % (c, self))
             return EllipticCurvePoint_real_field(self, (R(0), R(1), R(0)))
-        if y * y + a1 * x * y + a3 * y - (x * x * x + a2 * x * x + a4 * x + a6) != 0:
+        # (x^3 rounded once, as Sage's check computes it: a point (x, 0) of
+        # y^2 = x^3 - x**3 is accepted)
+        if y * y + a1 * x * y + a3 * y - (_cube(x) + a2 * x * x + a4 * x + a6) != 0:
             raise TypeError("Coordinates %s do not define a point on %r" % (c, self))
         return EllipticCurvePoint_real_field(self, (x, y, z))
 
@@ -255,15 +257,20 @@ class EllipticCurve_real_field:
             Traceback (most recent call last):
             ...
             NotImplementedError: elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet
+            sage: E.lift_x(CDF(2))  # sagebrush only (Sage: a point over CDF)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: elliptic curves over Complex Double Field are not available in Sagebrush yet
         """
         import _sage_ff
         if isinstance(x, str):
             raise AttributeError("'str' object has no attribute 'parent'")
         if isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)):
             raise TypeError("Unable to construct a point with x in %s over %s" % (x.parent(), _RR_NAME))
-        if isinstance(x, complex) or type(x).__name__ == "ComplexNumberMP":
-            # (Sage: the points over CC, on the curve extended to CC)
-            raise NotImplementedError("elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet")
+        if isinstance(x, complex) or type(x).__name__ in ("ComplexNumberMP", "ComplexDoubleElement"):
+            # (Sage: the points over x's field, on the curve extended to it)
+            F = x.parent() if hasattr(x, "parent") else "Complex Field with 53 bits of precision"
+            raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (F,))
         R = _RR()
         x = R(x)
         a1, a2, a3, a4, a6 = self._a

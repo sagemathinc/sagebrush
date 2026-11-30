@@ -111,3 +111,26 @@ print(len(EllipticCurve([0, -(M**3 + 1)]).plot(2**100, 2**100 + 2**48, randomize
 P = EllipticCurve(RR, [-1, 0]).lift_x(RR('1.1'))
 show(lambda: GF(4, 'a')(1) * P)
 show(lambda: P * GF(4, 'a').gen())
+
+# an explicit QQ with Python floats; precision as int(); the curve check's
+# cube rounded once; a plot range ending at a root of 2^-201
+print(EllipticCurve(QQ, [float(-1), 0]), EllipticCurve(QQ, [float(2), float(0)]).base_ring())
+L = EllipticCurve([-1, 0]).period_lattice()
+print([(w, w.parent().precision()) for w in [L.omega(QQ(53)/2), L.omega(53.0), L.omega(RR(53.7)), L.omega(int(60))]])
+show(lambda: L.omega('53'))
+show(lambda: L.omega(QQ(-1)))
+x = RR('1.2')
+print(EllipticCurve(RR, [0, -x**3])([2*x, 0, 2]), EllipticCurve(RR, [0, -x**3])([x, 0]))
+show(lambda: EllipticCurve(RR, [0, -x*x*x])([x, 0, 1]))
+for v in ['1.3', '0.7', '2.9', '1.1', '3.3', '5.7']:
+    y = RR(v)
+    r = []
+    for C in [EllipticCurve(RR, [0, -y**3]), EllipticCurve(RR, [0, -y*y*y])]:
+        try:
+            C([y, 0])
+            r.append('ok')
+        except TypeError:
+            r.append('no')
+    print(v, r)
+t = RR(2)**-201
+print([len(p.xdata) for p in EllipticCurve(RR, [-t*t, 0]).plot(-t, t, randomize=False, plot_points=5, adaptive_recursion=0)])

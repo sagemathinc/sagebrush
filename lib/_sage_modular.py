@@ -2923,10 +2923,19 @@ class _PeriodLattice:
             (2.62205755429212, 5.2441151085842396209296791798)
             sage: EllipticCurve([-1, 0]).base_extend(RR).period_lattice().omega()
             5.24411510858424
+
+        Two real roots 2^-199 apart (Sage 10.10's value of this model over
+        RealField(1024), rounded to RR, is 5.20203938628368e-58)::
+
+            sage: A = 2^400; EllipticCurve([0, A - 2, 0, 1 - 2*A, A - 1]).period_lattice().omega()  # sagebrush only
+            5.20203938628368e-58
         """
         import _sage_ec as _ec
         from fractions import Fraction
-        p = 53 if prec is None else _exact_int(prec, "prec")
+        # (Sage's int(prec): 53/2 is 26, RR(53.7) is 53; text is refused)
+        if isinstance(prec, (str, bytes)):
+            raise TypeError("an integer is required")
+        p = 53 if prec is None else int(prec)
         if not 1 <= p <= 9223372036854775551:
             raise ValueError("prec (=%s) must be >= 1 and <= 9223372036854775551" % (prec,))
         a, k = self._integral_model()
@@ -3631,9 +3640,9 @@ def EllipticCurve(x, y=None):
         # EllipticCurve(R, [a1, ...]): over QQ/ZZ below, over GF(p)/Zmod(p) in _sage_ec_ff
         from _sage_poly import QQ, ZZ
         if x is QQ or x is ZZ:
-            # (the field given: a real coefficient is QQ's, as QQ(RR(0.5)) is 1/2)
-            from _sage_lang import RealNumber
-            x, y = [QQ(t) if isinstance(t, RealNumber) else t for t in y], None
+            # (the field given: a real coefficient is QQ's, as QQ(RR(0.5)) is
+            # 1/2; a Python float too, as QQ(float(-1)) is -1)
+            x, y = [QQ(t) if isinstance(t, float) else t for t in y], None
         elif _is_RR(x):
             import _sage_ec_rr
             return _sage_ec_rr.elliptic_curve(y)
@@ -3654,7 +3663,7 @@ def EllipticCurve(x, y=None):
         # a complex one makes it a curve over CC, not available yet)
         import _sage_lang
         for t in x:
-            if isinstance(t, complex) or type(t).__name__ == "ComplexNumberMP":
+            if isinstance(t, complex) or type(t).__name__ in ("ComplexNumberMP", "ComplexDoubleElement"):
                 P = t.parent() if hasattr(t, "parent") else "Complex Field with 53 bits of precision"
                 raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (P,))
         if any(isinstance(t, _sage_lang.RealNumber) for t in x):

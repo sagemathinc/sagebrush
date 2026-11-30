@@ -166,15 +166,19 @@ def _division_roots(E):
     den = lcm(*(t.denominator for t in c))
     c0, c1, c2, c3 = (int(t * den) for t in c)
     disc = 18 * c0 * c1 * c2 * c3 - 4 * c1 ** 3 * c3 + c1 * c1 * c2 * c2 - 4 * c0 * c2 ** 3 - 27 * c0 * c0 * c3 * c3
-    if disc > 0:
-        X = list(reversed(_sage_ec._real_roots_fixed((c0, c1, c2, c3))))
-    elif disc < 0:
-        X = [_sage_ec._real_root_fixed((c0, c1, c2, c3))]
-    else:
+    if disc == 0:
         return None
     import math
-    one = 1 << _sage_ec._K
-    g = lambda t: ((c0 * t + c1 * one) * t + c2 * one * one) * t + c3 * one ** 3
+    # (the fixed point's precision doubled until each root is exact or
+    # known to 64 bits: a root at 2^-201 needs more than 200)
+    K = _sage_ec._K
+    while True:
+        X = list(reversed(_sage_ec._real_roots_fixed((c0, c1, c2, c3), K))) if disc > 0 else [_sage_ec._real_root_fixed((c0, c1, c2, c3), K)]
+        one = 1 << K
+        g = lambda t, one=one: ((c0 * t + c1 * one) * t + c2 * one * one) * t + c3 * one ** 3
+        if all(t.bit_length() >= 64 or g(t) == 0 for t in X) or K >= 4096:
+            break
+        K *= 2
     out = []
     for t in X:
         gt = g(t)

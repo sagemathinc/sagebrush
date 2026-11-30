@@ -391,13 +391,13 @@ def _agm(a, b):
 _K = 200  # fixed point: x is X / 2^K
 
 
-def _real_root_fixed(coeffs):
+def _real_root_fixed(coeffs, K=_K):
     """The real root, as X / 2^K, of the integer cubic coeffs (positive
     leading coefficient, negative discriminant: exactly one real root), by
     exact bisection between the Cauchy bounds.  (A double seed overflowed
     for coefficients near 2^1000, the review of the ball heights' ECBALL-F4.)"""
     c0, c1, c2, c3 = (int(v) for v in coeffs)
-    one = 1 << _K
+    one = 1 << K
     g = lambda X: ((c0 * X + c1 * one) * X + c2 * one * one) * X + c3 * one ** 3
     R = (1 + max(abs(c1), abs(c2), abs(c3)) // c0 + 1) * one
     lo, hi = -R, R  # g(lo) < 0 < g(hi)
@@ -1122,13 +1122,19 @@ def _period_seeds(a):
     doubles from _K until those brackets are apart (roots 2^-111 apart,
     y^2 = x^3 - 2^225 x^2 + 1, need K = 400), up to the engine's 4096
     bits."""
-    if _disc(a) <= 0:
-        return _root_seeds(a)
     b2, b4, b6, b8 = _b(a)
+    c = (4, b2, 2 * b4, b6)
+    three = _disc(a) > 0
     K = _K
     while True:
-        r = _real_roots_fixed((4, b2, 2 * b4, b6), K)
-        if min(r[0] - r[1], r[1] - r[2]).bit_length() > K // 2 + 4 or K >= 4096:
+        r = _real_roots_fixed(c, K) if three else [_real_root_fixed(c, K)]
+        one = 1 << K
+        g = lambda X: ((c[0] * X + c[1] * one) * X + c[2] * one * one) * X + c[3] * one ** 3
+        # (each seed a sign change within one unit, so a root really is
+        # there; with three, the roots apart by more than the brackets)
+        brackets = all(g(X) == 0 or (g(X) < 0) != (g(X + 1) < 0) for X in r)
+        apart = not three or min(r[0] - r[1], r[1] - r[2]).bit_length() > K // 2 + 4
+        if (brackets and apart) or K >= 4096:
             return [[str(E), K] for E in r]
         K = min(2 * K, 4096)
 

@@ -1,5 +1,5 @@
 # Generated from ../test_ec_rr_integrity.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_1p1 = RealNumber('1.1'); _sage_const_2p3 = RealNumber('2.3'); _sage_const_1p7 = RealNumber('1.7'); _sage_const_5p3 = RealNumber('5.3'); _sage_const_7p9 = RealNumber('7.9'); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_64 = Integer(64); _sage_const_100 = Integer(100); _sage_const_255 = Integer(255); _sage_const_1000 = Integer(1000); _sage_const_2p0 = RealNumber('2.0'); _sage_const_199 = Integer(199); _sage_const_422 = Integer(422); _sage_const_16 = Integer(16); _sage_const_10 = Integer(10); _sage_const_53 = Integer(53); _sage_const_200 = Integer(200); _sage_const_120 = Integer(120); _sage_const_30 = Integer(30); _sage_const_341 = Integer(341); _sage_const_1077 = Integer(1077); _sage_const_600 = Integer(600); _sage_const_2p5 = RealNumber('2.5'); _sage_const_607 = Integer(607); _sage_const_12345 = Integer(12345); _sage_const_6364136223846793005 = Integer(6364136223846793005); _sage_const_1442695040888963407 = Integer(1442695040888963407); _sage_const_12 = Integer(12); _sage_const_311 = Integer(311); _sage_const_1p0 = RealNumber('1.0'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_1024 = Integer(1024); _sage_const_4065 = Integer(4065); _sage_const_60 = Integer(60); _sage_const_225 = Integer(225); _sage_const_47 = Integer(47); _sage_const_48 = Integer(48)# Elliptic curves over RR against Sage: scalar multiplication's addition
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_1p1 = RealNumber('1.1'); _sage_const_2p3 = RealNumber('2.3'); _sage_const_1p7 = RealNumber('1.7'); _sage_const_5p3 = RealNumber('5.3'); _sage_const_7p9 = RealNumber('7.9'); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_64 = Integer(64); _sage_const_100 = Integer(100); _sage_const_255 = Integer(255); _sage_const_1000 = Integer(1000); _sage_const_2p0 = RealNumber('2.0'); _sage_const_199 = Integer(199); _sage_const_422 = Integer(422); _sage_const_16 = Integer(16); _sage_const_10 = Integer(10); _sage_const_53 = Integer(53); _sage_const_200 = Integer(200); _sage_const_120 = Integer(120); _sage_const_30 = Integer(30); _sage_const_341 = Integer(341); _sage_const_1077 = Integer(1077); _sage_const_600 = Integer(600); _sage_const_2p5 = RealNumber('2.5'); _sage_const_607 = Integer(607); _sage_const_12345 = Integer(12345); _sage_const_6364136223846793005 = Integer(6364136223846793005); _sage_const_1442695040888963407 = Integer(1442695040888963407); _sage_const_12 = Integer(12); _sage_const_311 = Integer(311); _sage_const_1p0 = RealNumber('1.0'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_1024 = Integer(1024); _sage_const_4065 = Integer(4065); _sage_const_60 = Integer(60); _sage_const_225 = Integer(225); _sage_const_47 = Integer(47); _sage_const_48 = Integer(48); _sage_const_53p0 = RealNumber('53.0'); _sage_const_53p7 = RealNumber('53.7'); _sage_const_201 = Integer(201)# Elliptic curves over RR against Sage: scalar multiplication's addition
 # chain, the period of the model itself (scaled models, cancelling AGM
 # inputs, precision), lift_x past the doubles, the invariants' rounding,
 # singular reductions, coefficient inference, the plot's range at a root,
@@ -112,3 +112,26 @@ print(len(EllipticCurve([_sage_const_0 , -(M**_sage_const_3  + _sage_const_1 )])
 P = EllipticCurve(RR, [-_sage_const_1 , _sage_const_0 ]).lift_x(RR('1.1'))
 show(lambda: GF(_sage_const_4 , 'a')(_sage_const_1 ) * P)
 show(lambda: P * GF(_sage_const_4 , 'a').gen())
+
+# an explicit QQ with Python floats; precision as int(); the curve check's
+# cube rounded once; a plot range ending at a root of 2^-201
+print(EllipticCurve(QQ, [float(-_sage_const_1 ), _sage_const_0 ]), EllipticCurve(QQ, [float(_sage_const_2 ), float(_sage_const_0 )]).base_ring())
+L = EllipticCurve([-_sage_const_1 , _sage_const_0 ]).period_lattice()
+print([(w, w.parent().precision()) for w in [L.omega(QQ(_sage_const_53 )/_sage_const_2 ), L.omega(_sage_const_53p0 ), L.omega(RR(_sage_const_53p7 )), L.omega(int(_sage_const_60 ))]])
+show(lambda: L.omega('53'))
+show(lambda: L.omega(QQ(-_sage_const_1 )))
+x = RR('1.2')
+print(EllipticCurve(RR, [_sage_const_0 , -x**_sage_const_3 ])([_sage_const_2 *x, _sage_const_0 , _sage_const_2 ]), EllipticCurve(RR, [_sage_const_0 , -x**_sage_const_3 ])([x, _sage_const_0 ]))
+show(lambda: EllipticCurve(RR, [_sage_const_0 , -x*x*x])([x, _sage_const_0 , _sage_const_1 ]))
+for v in ['1.3', '0.7', '2.9', '1.1', '3.3', '5.7']:
+    y = RR(v)
+    r = []
+    for C in [EllipticCurve(RR, [_sage_const_0 , -y**_sage_const_3 ]), EllipticCurve(RR, [_sage_const_0 , -y*y*y])]:
+        try:
+            C([y, _sage_const_0 ])
+            r.append('ok')
+        except TypeError:
+            r.append('no')
+    print(v, r)
+t = RR(_sage_const_2 )**-_sage_const_201 
+print([len(p.xdata) for p in EllipticCurve(RR, [-t*t, _sage_const_0 ]).plot(-t, t, randomize=False, plot_points=_sage_const_5 , adaptive_recursion=_sage_const_0 )])
