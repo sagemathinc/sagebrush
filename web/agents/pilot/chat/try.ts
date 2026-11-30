@@ -4,7 +4,13 @@ import { Mock } from "../stub";
 import { mountChat } from "./index";
 import { initTimeago } from "../timeago";
 
+import { Questions } from "../questions";
 const B = new Mock();
+// (questions on the stub, as the shell's adapter has them, so test-chat can drive the pane's question cards)
+const Bq = B as unknown as { questions: Questions; answerQuestions(id: string): boolean; declineQuestions(id: string): void; emit(): void };
+Bq.questions = new Questions(() => B.now, () => Bq.emit());
+Bq.answerQuestions = (id) => { const s = Bq.questions.sets.find((x) => x.id === id), t = Bq.questions.answer(id); if (s && t) B.send(s.agent, t); return !!t; };
+Bq.declineQuestions = (id) => { const s = Bq.questions.sets.find((x) => x.id === id), t = Bq.questions.decline(id); if (s && t) B.send(s.agent, t); };
 initTimeago(() => B.now);
 const pick = document.getElementById("agent") as HTMLSelectElement;
 const box = document.getElementById("pane")!;
