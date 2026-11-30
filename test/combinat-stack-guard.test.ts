@@ -30,3 +30,23 @@ test("the enumeration stack of compositions and partitions is admitted as it gro
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), "SagebrushMemoryError one enumeration True\nSagebrushMemoryError one enumeration True\n3000 3000\n[1, 2, 2] True");
 });
+
+// binomial's exact reflection for a negative integral real n, binomial(k -
+// n - 1, -n - 1), is admitted before the integer is made (about m log2(k / m)
+// bits for m = -n - 1): refused at a small figure, answered at a large one
+test("binomial's reflection is admitted against the memory figure", () => {
+  const r = run(
+    "import _capacity\n" +
+    "old = _capacity.heap_figure\n" +
+    "_capacity.heap_figure = lambda: 4 * 4000\n" +
+    "try:\n" +
+    "    binomial(RR(-2**12 - 1), 2**25)\n" +
+    "    print('admitted')\n" +
+    "except MemoryError as e:\n" +
+    "    print(type(e).__name__, e.allowance_for, e.limit_bytes)\n" +
+    "_capacity.heap_figure = lambda: 4 * 10**6\n" +
+    "print(binomial(RR(-2**12 - 1), 2**25))\n" +
+    "_capacity.heap_figure = old\n");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "SagebrushMemoryError one number 4000\n1.04405639050952e17806");
+});

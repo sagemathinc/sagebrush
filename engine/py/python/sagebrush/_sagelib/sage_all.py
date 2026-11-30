@@ -3351,8 +3351,21 @@ def _binom_general(n, k):
                 return one - one
             if 0 <= ni - k < k:
                 k = ni - k
+            elif k >= 1 << 64:
+                # (Sage's bound past these: binomial(RR(-3), 10^30))
+                raise OverflowError("m must fit in an unsigned long")
             elif ni < 0 and -ni - 1 < k and -ni - 1 <= 1 << 24:
-                return one * ((-1) ** (k & 1) * _math.comb(k - ni - 1, -ni - 1))
+                # (the exact binomial(k - n - 1, m), m = -n - 1, about
+                # m log2((k + m) / m) bits, admitted against a quarter of
+                # the memory figure before it is made)
+                m = -ni - 1
+                need = (m * max(1, (k + m).bit_length() - m.bit_length() + 2) + 64) // 8
+                import _capacity
+                limit = _capacity.heap_figure() // 4
+                if need > limit:
+                    import _memguard
+                    raise _memguard.memory_guard("binomial(%d, %d)" % (k - ni - 1, m), need, limit, "one number")
+                return one * ((-1) ** (k & 1) * _math.comb(k - ni - 1, m))
         if k > 1 << 24:
             # (a product of more than 2^24 factors: through RR's Gamma
             # instead; not available for RDF's or a float n)

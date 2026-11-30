@@ -136,3 +136,11 @@ ValueError 1000000000000000001 not in alphabet
 ValueError 2 not in alphabet
 ValueError 1.50000000000000 not in alphabet
 True
+1.04405639050952e17806 Real Field with 53 bits of precision
+1.11815272761397e186341 Real Field with 53 bits of precision
+-1.70141183460469e38 Real Field with 53 bits of precision
+0.000000000000000 Real Field with 53 bits of precision
+0.000000000000000 Real Field with 53 bits of precision
+OverflowError m must fit in an unsigned long
+OverflowError m must fit in an unsigned long
+OverflowError m must fit in an unsigned long

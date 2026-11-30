@@ -142,3 +142,10 @@ print(Word([1, 10**18], alphabet=10**18).is_lyndon(), Word([10**18, 1], alphabet
 for w in [[0], [10**18 + 1], ['2'], [1.5]]:
     show(lambda: Word(w, alphabet=10**18))
 print(Word([1.0, 2], alphabet=10**18).is_lyndon())
+# the reflection for a negative integral real n with a large k, exactly;
+# Sage's bound past it
+for a in [(RR(-2**12 - 1), 2**25), (RR(-65537), 2**24), (RR(-3), 2**64 - 1), (RR(2), 10**30), (RR(3), -2**64)]:
+    r = binomial(*a)
+    print(r, parent(r))
+for a in [(RR(-3), 10**30), (RR(2**70), 2**64), (RDF(-3), 10**30)]:
+    show(lambda: binomial(*a))
