@@ -26,9 +26,8 @@ def _is_ff(base):
 def _field_elements(base):
     """The elements of a finite field, for iterating over its vector
     spaces (refused beyond the entry limit rather than listed)."""
-    from _sage_matrix import _MAX_ENTRIES
     q = int(base.order())
-    if q > _MAX_ENTRIES:
+    if q > 1 << 22:
         raise NotImplementedError("iterating over a vector space over a field of %d elements is not available in sagebrush yet" % q)
     return list(base)
 
@@ -71,7 +70,7 @@ def _field(base):
 # matrix, the operands of the operation that made it and that operation's
 # working copies then fit together: a 512 x 512 matrix over AA ran V8 out
 # of memory in a 96 MiB heap instead of being refused (daybreak2's
-# HARD-F4E-1).  _MAX_ENTRIES stays the absolute ceiling.
+# HARD-F4E-1).
 _HEAP_SHARE = 4
 
 
@@ -151,9 +150,9 @@ def _admit_size(base, m, n, factor=1):
     for one matrix: the memory guard's SagebrushMemoryError (item D), before
     anything is built, if not; its allowance is the budget, 1/_HEAP_SHARE
     of the heap."""
-    from _sage_matrix import _shape
-    m, n = _shape(m, n)
-    need = m * n * factor * _entry_cost(base)
+    from _sage_matrix import _dimensions, _ROW_BYTES
+    m, n = _dimensions(m, n)
+    need = m * (n * _entry_cost(base) if n else _ROW_BYTES) * factor
     limit = _heap_limit()
     if need > limit // _HEAP_SHARE:
         import _capacity, _memguard
@@ -196,44 +195,94 @@ class _AlgCharge:
         return r
 
 
-def _admit_vector(base, n, factor=1):
-    """n, after checking that a vector of n entries over base (times factor
-    for its working space) fits this process's budget for one matrix:
-    NotImplementedError, before anything is built, if not."""
+def _nf_base(base):
+    # (a number field is _sage_nf's: if it isn't loaded, base is none)
+    import sys
+    nf = sys.modules.get("_sage_nf")
+    return nf is not None and isinstance(base, nf.NumberField_absolute)
+
+
+def _int_heap(v):
+    # (a Python int's bytes: a header and 30-bit digits in CPython, about the
+    # same in pyjs's BigInts)
+    return 32 + v.bit_length() // 7
+
+
+class _NFCharge:
+    """The running charge of a matrix's entries over a number field: each
+    entry's share by degree (_entry_cost), and the numerators and
+    denominators of its coordinates, twice (the entry and an elementwise
+    operation's working copy), against the budget for one matrix.  The
+    charge by degree alone admitted a 32 x 32 matrix over QQ(sqrt 2) of
+    32769-bit coordinates at 747,520 bytes, whose numerators alone retain
+    4.5 MB.  Rows are charged as they are made, so a refusal comes within
+    one row of the budget and nothing is kept."""
+
+    def __init__(self, base):
+        self.base, self.total = base, 0
+        self.unit = _entry_cost(base)
+        self.limit = _heap_limit() // _HEAP_SHARE
+
+    def row(self, r):
+        for x in r:
+            t = self.unit
+            for c in x._c:
+                t += 2 * (_int_heap(c.numerator) + _int_heap(c.denominator))
+            self.total += t
+        if self.total > self.limit:
+            # (the memory guard's refusal, as _admit_size's: the charge so far
+            # is the need it names, a lower bound of the whole matrix's)
+            import _capacity, _memguard
+            e = _memguard.memory_guard("A matrix over %r of these entries (each entry's coordinates count, by their size)" % (self.base,),
+                                       self.total, self.limit, "one matrix")
+            e.capacity = _capacity.capacity()
+            raise e
+        return r
+
+
+def _entry_charge(base):
+    """The running charge of a matrix's entries over base, row by row, where
+    the entries' sizes vary beyond what base alone says (AA and QQbar: their
+    fields; a number field: its coordinates' heights); None otherwise."""
+    if _alg_base(base):
+        return _AlgCharge(base)
+    if _nf_base(base):
+        return _NFCharge(base)
+    return None
+
+
+def _admit_vector(base, n, factor=1, allowance=None):
+    """Check the size of a vector and its working copies before allocation."""
     from _sage_matrix import _vector_dim
     n = _vector_dim(n)
     need = n * factor * _entry_cost(base)
-    limit = _heap_limit()
-    if need > limit // _HEAP_SHARE:
-        mib = 1 << 20
-        raise _refusal("a vector of %d entries over %r needs about %d MiB%s, more than sagebrush's budget of %d MiB for one matrix or vector (1/%d of this process's %d MiB heap)" % (
-            n, base, -(-need // mib), " with its working space" if factor > 1 else "", limit // _HEAP_SHARE // mib, _HEAP_SHARE, limit // mib), need, limit // _HEAP_SHARE)
+    if allowance is None:
+        allowance = _heap_limit() // _HEAP_SHARE
+    if need > allowance:
+        import _capacity, _memguard
+        what = "A vector of %d entries over %r%s" % (
+            n, base, " with its working space" if factor > 1 else "")
+        e = _memguard.memory_guard(what, need, allowance, "one vector")
+        e.capacity = _capacity.capacity()
+        raise e
     return n
 
 
 def _admitted_entries(base, entries):
-    """The entries of a vector over base, as a list, read no further than
-    the budget allows: a list, tuple, range or vector is admitted by its
-    length before it is read; other entries (an iterator) are read with
-    the budget as the limit (the entries as read and the vector converted
-    from them live together: factor 2), so that an iterator cannot make
-    more than the budget first."""
-    from _sage_matrix import _bounded_list, _MAX_ENTRIES
+    """Read the entries within the heap budget, including the working copy."""
+    from _sage_matrix import _bounded_list
     if type(entries) in (list, tuple, range) or isinstance(entries, FFVector):
-        if len(entries) <= _MAX_ENTRIES:
-            _admit_vector(base, len(entries))
-        return _bounded_list(entries)
-    cap = _heap_limit() // _HEAP_SHARE // (2 * _entry_cost(base))
-    if cap >= _MAX_ENTRIES:
-        return _bounded_list(entries)
+        n = _admit_vector(base, len(entries))
+        return _bounded_list(entries, n)
+    allowance = _heap_limit() // _HEAP_SHARE
+    cap = allowance // (2 * _entry_cost(base))
     try:
         return _bounded_list(entries, cap)
     except ValueError as e:
-        if not str(e).startswith("more than %d " % cap):
+        if str(e) != "more than %d entries" % cap:
             raise
-    mib, limit = 1 << 20, _heap_limit()
-    raise _refusal("a vector over %r of more than %d entries, as they are read, needs more than sagebrush's budget of %d MiB for one matrix or vector (1/%d of this process's %d MiB heap)" % (
-        base, cap, limit // _HEAP_SHARE // mib, _HEAP_SHARE, limit // mib), None, limit // _HEAP_SHARE)
+        _admit_vector(base, cap + 1, 2, allowance)
+
 
 
 def _admitted_rows(base, rows, ncols=None, loose=False, structural=True):
@@ -246,24 +295,21 @@ def _admitted_rows(base, rows, ncols=None, loose=False, structural=True):
     read, so that an iterator cannot make more than the budget first
     (daybreak2's HARD-21A-1).  structural=False: always counted as read,
     with no check of the lengths (a subspace's generators)."""
-    from _sage_matrix import _read_rows, _bounded_rows, _MAX_ENTRIES
+    from _sage_matrix import _read_rows, _bounded_rows
     reader = _bounded_rows if loose else _read_rows
-    if structural and type(rows) in (list, tuple) and len(rows) <= _MAX_ENTRIES and all(type(r) in (list, tuple) for r in rows):
+    if structural and type(rows) in (list, tuple) and all(type(r) in (list, tuple) for r in rows):
         n = ncols if ncols is not None else (len(rows[0]) if rows else 0)
         for r in rows:
             if len(r) != n:
                 raise ValueError("the rows of a matrix must all have %d entries" % n)
-        if len(rows) * n <= _MAX_ENTRIES:
-            _admit_size(base, len(rows), n)
-        return reader(rows)
+        _admit_size(base, len(rows), n)
+        return reader(rows, max(len(rows) * n, len(rows)))
     # (the rows as read and the matrix converted from them live together:
     # factor 2.  The readers above take up to limit rows before counting
     # their entries, so 83887 rows of 512 floats were read for a budget of
     # 83886 entries and ran V8 out of memory: daybreak2's HARD-5B6-1.  Here
     # each row is counted as it is read, an empty row as one entry.)
     cap = _heap_limit() // _HEAP_SHARE // (2 * _entry_cost(base))
-    if cap >= _MAX_ENTRIES:
-        return reader(rows)
     from _sage_matrix import _bounded_list
     if isinstance(rows, (str, bytes)):
         raise TypeError("%r is not a list of rows" % (rows,))
@@ -941,8 +987,7 @@ class FFVector:
     def __init__(self, base, entries):
         self._base = base
         self._space = None  # (an element of a subspace: that subspace, its parent)
-        # (read within the heap budget, and admitted, before converting:
-        # a vector had only the 4M-entry ceiling)
+        # Read and admit the entries within the heap budget before converting.
         self._e = [base(x) for x in _admitted_entries(base, entries)]
 
     def __repr__(self):
@@ -1407,9 +1452,9 @@ class FFMatrix:
             raise ValueError("the rows of a matrix must all have %d entries" % ncols)
         _admit_size(base, len(rows), ncols)
         self._base = base
-        if _alg_base(base):
+        charge = _entry_charge(base)
+        if charge is not None:
             # (charged by what the entries hold, row by row as converted)
-            charge = _AlgCharge(base)
             self._rows = [charge.row([base(x) for x in r]) for r in rows]
         else:
             self._rows = [[base(x) for x in r] for r in rows]
@@ -1523,6 +1568,7 @@ class FFMatrix:
             sage: matrix(GF(7), [[1, 2], [3, 4]]).columns()
             [(1, 3), (2, 4)]
         """
+        _admit_size(self._base, self._ncols, len(self._rows))
         return [FFVector(self._base, [r[j] for r in self._rows]) for j in range(self._ncols)]
 
     def row(self, i):
@@ -1614,6 +1660,7 @@ class FFMatrix:
             [1 4]
             [2 0]
         """
+        _admit_size(self._base, self._ncols, len(self._rows))
         return FFMatrix(self._base, [[r[j] for r in self._rows] for j in range(self._ncols)], len(self._rows))
 
     T = property(transpose)
@@ -2435,7 +2482,7 @@ def _engine_echelon_transport(rows, ncols, p, want_rows):
     determinant factor as an int, the reply's rows text or None).  No
     field element is made here; each text is dropped as soon as the next
     one exists."""
-    from _sagebrush_lib._engine import call_text
+    from _sagebrush_lib._engine import call_text, unwrap_reply
     flag = "true" if want_rows else "false"
     # one join: parts is [prefix, row 0, ";", row 1, ..., suffix], so the
     # matrix text is never a separate string (digits only: nothing to
@@ -2452,9 +2499,8 @@ def _engine_echelon_transport(rows, ncols, p, want_rows):
     del req
     r = _json.loads(reply)
     del reply
-    if "error" in r:
-        raise ValueError(r["error"])
-    r = r["ok"]
+    # (every reply shape: a memory refusal is the memory guards' MemoryError)
+    r = unwrap_reply(r)
     piv = [int(t) for t in r["pivots"].split(",")] if r["pivots"] else []
     return piv, int(r["det"]), (r.pop("rows") if want_rows else None)
 
@@ -2636,8 +2682,8 @@ def MatrixSpace(base, nrows, ncols=None, sparse=False):
         sage: MatrixSpace(GF(2), 20, 40, sparse=True).random_element().rank() <= 20
         True
     """
-    from _sage_matrix import _shape
-    m, n = _shape(nrows, nrows if ncols is None else ncols)
+    from _sage_matrix import _dimensions
+    m, n = _dimensions(nrows, nrows if ncols is None else ncols)
     return FFMatrixSpace(base, m, n)
 
 
@@ -2650,7 +2696,7 @@ def matrix(base, *args, **kwds):
         [0 1 2]
         [3 4 0]
     """
-    from _sage_matrix import _bounded_list, _bounded_rows, _shape, _dim
+    from _sage_matrix import _dimensions, _dim, _matrix_data
     if not args:
         return FFMatrix(base, [], 0)
     if len(args) == 1:
@@ -2669,43 +2715,24 @@ def matrix(base, *args, **kwds):
         return FFMatrix(base, rows, len(rows[0]))
     m = _dim(args[0])
     n = _dim(args[1], "columns") if len(args) > 1 and not isinstance(args[1], (list, tuple, range)) else m
-    m, n = _shape(m, n)
+    m, n = _dimensions(m, n)
     entries = args[2] if len(args) > 2 else (args[1] if len(args) == 2 and isinstance(args[1], (list, tuple, range)) else 0)
-    if type(entries) in (list, tuple, range):
-        # (the length is known without reading: Sage's errors for a wrong
-        # count or ragged rows come before the heap budget, astra's
-        # CORR-21A-1)
-        if type(entries) is not range and entries and isinstance(entries[0], (list, tuple)):
-            # (as many rows as declared, each of n entries: matrix(GF(7), 1,
-            # 1, [[1], [2]]) was a 2 x 1 matrix, astra's CORR-5B6-1, and
-            # too few rows were accepted before)
-            if len(entries) != m:
-                raise ValueError("entries do not fill a matrix with %d rows" % m)
-            return FFMatrix(base, _admitted_rows(base, entries, n, loose=True), n)
-        if len(entries) != m * n:
-            raise ValueError("entries has the wrong length")
+    if isinstance(entries, (list, tuple, range)) or hasattr(entries, "__iter__") and not isinstance(entries, (str, bytes)):
+        rows = _matrix_data(entries, m, n, lambda r, c: _admit_size(base, r, c))
+        return FFMatrix(base, rows, n)
     if callable(entries) and not hasattr(entries, "__iter__") and not hasattr(entries, "__len__") and not hasattr(entries, "__getitem__"):
         # matrix(F, m, n, f): the entries f(i, j), as Sage, after the shape
         # is checked; each value converted as it is returned, and over QQbar
-        # and AA each row charged as it is made (was a TypeError: "Illegal
-        # initializer for algebraic number")
+        # and AA (and a number field, by its coordinates) each row charged as
+        # it is made (was a TypeError: "Illegal initializer for algebraic
+        # number")
         _admit_size(base, m, n)
-        charge = _AlgCharge(base) if _alg_base(base) else None
+        charge = _entry_charge(base)
         rows = []
         for i in range(m):
             r = [base(entries(i, j)) for j in range(n)]
             rows.append(charge.row(r) if charge is not None else r)
         return FFMatrix(base, rows, n)
-    if isinstance(entries, (list, tuple, range)):
-        _admit_size(base, m, n)
-        e = _bounded_list(entries, max(m * n, m))
-        if e and isinstance(e[0], (list, tuple)):
-            if len(e) != m:
-                raise ValueError("entries do not fill a matrix with %d rows" % m)
-            return FFMatrix(base, _bounded_rows(e, max(m * n, m)), n)
-        if len(e) != m * n:
-            raise ValueError("entries has the wrong length")
-        return FFMatrix(base, [e[i * n:(i + 1) * n] for i in range(m)], n)
     c = base(entries)
     zero = base.zero()
     if c != zero and m != n:
@@ -2889,6 +2916,7 @@ class FFVectorSpace:
         return _sa().Integer(int(self._base.order()) ** self._n)
 
     def __iter__(self):
+        _admit_vector(self._base, self._n)
         els = _field_elements(self._base)
         q = len(els)
         for idx in range(q ** self._n):
