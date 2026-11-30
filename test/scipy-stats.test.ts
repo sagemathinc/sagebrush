@@ -253,3 +253,27 @@ print(json.dumps([repr(float(eval(c))) for c in ${JSON.stringify(cases.map((c) =
   assert.deepEqual(bad, []);
   assert.equal(cases.length, 63);
 });
+
+test("scipy.stats and scipy.special rows tracked in #2585 and #2591: no further from mpmath than pinned, in ulps", () => {
+  // (each [call, mpmath's value, the allowed error in units in the last place of it, the issue]: a quantile at a
+  // subnormal target or an F log density that is further from mpmath than master's, or out of tolerance on master
+  // too; an improvement passes, a slip fails; when a row improves, lower its pin in test/scipy-tracked-pins.json)
+  const pins: [string, string, number, number][] = JSON.parse(readFileSync(__dirname + "/../../test/scipy-tracked-pins.json", "utf8"));
+  const got: [string, number][] = JSON.parse(py(`
+import json, math
+import scipy.special as sp, scipy.stats as st
+out = []
+for c, ref in ${JSON.stringify(pins.map((p) => [p[0], p[1]]))}:
+    v, r = float(eval(c)), float(ref)
+    out.append([repr(v), 0.0 if v == r else abs(v - r) / math.ulp(r) if math.isfinite(v) else 1e308])
+print(json.dumps(out))
+`));
+  const bad: string[] = [];
+  pins.forEach(([call, ref, allowed, issue], i) => {
+    const [v, ulps] = got[i];
+    if (!(ulps <= allowed + 1e-9))
+      bad.push(`${call}: ${v}, ${ulps} ulps from mpmath's ${ref}, pinned at ${allowed} (tracked in #${issue}); a slip, not allowed`);
+  });
+  assert.deepEqual(bad, [], "a row tracked in #2585 or #2591 got further from mpmath; when one improves instead, tighten its pin");
+  assert.equal(pins.length, 20);
+});
