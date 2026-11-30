@@ -193,3 +193,14 @@ for f in (PP.polyfit, C.chebfit, LG.legfit, L.lagfit, H.hermfit, HE.hermefit):
     print(f(x32, x32, 1).dtype, end=" ")
 print()
 print("polynomial" in dir(np), str(P([1 + 2j, -1j, -2 - 3j, 1 + 1j])))
+
+# least squares computed in double precision (float32 too: its cutoff), each right-hand side scaled on its own,
+# residuals in range though x overflows; and a companion matrix whose root order needs LAPACK's arithmetic
+d32 = np.array([1, 1e-8], dtype=np.float32)
+print(np.linalg.lstsq(np.diag(d32), d32)[:3], np.linalg.lstsq(np.diag(d32), d32, rcond=-1)[2])
+print(np.linalg.lstsq(np.diag(d32).astype(np.complex64), d32.astype(np.complex64))[:3])
+x3 = np.array([1, 1 + 2 ** -23, 1 + 2 ** -22], np.float32)
+print(PP.polyfit(x3, [0, 1, 2], 1, rcond=-1, full=True)[1][1])
+print(np.linalg.lstsq(np.array([[1.0]]), np.array([[1e300, 1e-300]]))[0], np.linalg.lstsq(np.array([[1j]]), np.array([[1e300j, 1e-300j]]))[0])
+print(np.linalg.lstsq(np.array([[1e-100j], [0j]]), np.array([1e300j, 0j]))[1], np.linalg.lstsq(np.array([[1e-100], [0.]]), np.array([1e300, 0.]))[:2])
+print(r(np.roots([1, 3 + 1j, -2 - 1j, -2 - 2j, -2 - 3j, -3 + 3j, 0j, 1 - 3j]), 6))

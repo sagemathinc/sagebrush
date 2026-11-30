@@ -47,6 +47,19 @@ def _scaled(m):
     return _ldexp(m, k), k
 
 
+def _colscaled(B):
+    """(B, ks): each column of B scaled as _scaled scales a matrix (a large column then doesn't erase a small one)"""
+    cols = [_scaled(B[:, j]) for j in range(B.shape[1])]
+    return (_np.stack([c for c, _ in cols], axis=1) if cols else B), [k for _, k in cols]
+
+
+def _colldexp(x, ks):
+    """x's column j times 2^ks[j], exactly"""
+    if len(set(ks)) <= 1:
+        return _ldexp(x, ks[0]) if ks else x
+    return _np.stack([_ldexp(x[:, j], kj) for j, kj in enumerate(ks)], axis=1)
+
+
 def _stacked(f, a, *rest, empty=None):
     """Apply f to each matrix of a stack (..., M, N); results are stacked back."""
     a = _float(a)
@@ -353,12 +366,12 @@ def lstsq(a, b, rcond=None):
     # (LAPACK's SVD fails on a matrix with an infinity or a NaN; NumPy reports that)
     if not _np.all(_np.isfinite(a)):
         raise LinAlgError("SVD did not converge in Linear Least Squares")
-    # (a and b each scaled into range, exactly, which x undoes; 1/s then representable)
-    a0, B0 = a, B
+    # (a and each column of b scaled into range, exactly, which x and the residuals undo; 1/s then representable)
     a, k = _scaled(a)
-    B, kb = _scaled(B)
+    B, kb = _colscaled(B)
     u, s, vh = svd(a, full_matrices=False)
-    eps = _np.finfo(_np.float32 if single else _np.float64).eps
+    # (computed in float64, float32 too, as NumPy's: its machine precision)
+    eps = _np.finfo(_np.float64).eps
     if rcond is None:
         rcond = eps * max(m, n)
     # (LAPACK's dlalsd: a cutoff of 0 or less, or of 1 or more, is machine precision)
@@ -369,12 +382,13 @@ def lstsq(a, b, rcond=None):
     # (the rank a NumPy int32, as NumPy's gufunc gives it)
     rank = _np.int32(_np.sum(keep))
     sinv = _np.where(keep, 1.0 / _np.where(keep, s, 1.0), 0.0)
-    x = _ldexp(vh.T @ (sinv[:, None] * (u.T @ B)), k - kb)
+    x = vh.T @ (sinv[:, None] * (u.T @ B))
     if rank == n and m > n:
-        r = B0 - a0 @ x
-        resid = _np.sum(r * r, axis=0)
+        r = B - a @ x
+        resid = _colldexp(_np.sum(r * r, axis=0)[None, :], [-2 * j for j in kb])[0]
     else:
         resid = _np.zeros(0)
+    x = _colldexp(x, [k - j for j in kb])
     if vec:
         x = x.ravel()
     s = _ldexp(s, -k)

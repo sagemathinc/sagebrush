@@ -6,7 +6,7 @@ import cmath as _cmath
 import math as _math
 
 import numpy as _np
-from numpy.linalg import LinAlgError, _float, _ldexp, _scaled, _square, svd
+from numpy.linalg import LinAlgError, _colldexp, _colscaled, _float, _ldexp, _scaled, _square, svd
 
 
 def ceigvals(a):
@@ -33,6 +33,59 @@ def ceigvals(a):
 _SAFMIN, _ULP = 2.0 ** -1022, 2.0 ** -52
 
 
+def _rdiv(z, d):
+    # (a complex number divided by a real one, part by part, as Fortran divides)
+    return complex(z.real / d, z.imag / d)
+
+
+def _nrm2(parts):
+    """LAPACK's dznrm2 (Blue's algorithm) of the real and imaginary parts listed: their squares summed in order
+    in its middle range; hypot outside it"""
+    if all(q == 0 or 2.0 ** -511 <= abs(q) <= 2.0 ** 486 for q in parts):
+        return _math.sqrt(sum(q * q for q in parts))
+    return _math.hypot(*parts)
+
+
+def _dlapy3(x, y, z):
+    w = max(abs(x), abs(y), abs(z))
+    if w == 0 or w > 1.7976931348623157e308:
+        return abs(x) + abs(y) + abs(z)
+    return w * _math.sqrt((abs(x) / w) ** 2 + (abs(y) / w) ** 2 + (abs(z) / w) ** 2)
+
+
+def _zladiv(x, y):
+    """LAPACK's zladiv: x / y by Baudin and Smith's robust algorithm (dladiv)"""
+    a, b, c, d = x.real, x.imag, y.real, y.imag
+    ab, cd, s = max(abs(a), abs(b)), max(abs(c), abs(d)), 1.0
+    ov, un, eps = 1.7976931348623157e308, _SAFMIN, 2.0 ** -53
+    be = 2.0 / (eps * eps)
+    if ab >= 0.5 * ov:
+        a, b, s = 0.5 * a, 0.5 * b, 2.0 * s
+    if cd >= 0.5 * ov:
+        c, d, s = 0.5 * c, 0.5 * d, 0.5 * s
+    if ab <= un * 2.0 / eps:
+        a, b, s = a * be, b * be, s / be
+    if cd <= un * 2.0 / eps:
+        c, d, s = c * be, d * be, s * be
+
+    def div2(a, b, c, d, r, t):
+        if r != 0:
+            br = b * r
+            return (a + br) * t if br != 0 else a * t + (b * t) * r
+        return (a + d * (b / c)) * t
+
+    def div1(a, b, c, d):
+        r = d / c
+        t = 1.0 / (c + d * r)
+        return div2(a, b, c, d, r, t), div2(b, -a, c, d, r, t)
+    if abs(d) <= abs(c):
+        p, q = div1(a, b, c, d)
+    else:
+        p, q = div1(b, a, d, c)
+        q = -q
+    return complex(p * s, q * s)
+
+
 def _zlascl(rows, cfrom, cto):
     """LAPACK's zlascl: the entries of the lists in rows multiplied by cto/cfrom, in steps that neither overflow nor
     underflow"""
@@ -53,21 +106,21 @@ def _zlascl(rows, cfrom, cto):
 
 def _zlarfg(alpha, x):
     """LAPACK's zlarfg: (beta, tau, v), the reflector I - tau [1; v] [1; v]^H taking (alpha, x) to (beta, 0)"""
-    xnorm = _math.hypot(*[c for z in x for c in (z.real, z.imag)]) if x else 0.0
+    xnorm = _nrm2([c for z in x for c in (z.real, z.imag)])
     if xnorm == 0 and alpha.imag == 0:
         return alpha, 0j, list(x)
-    beta = -_math.copysign(_math.hypot(alpha.real, alpha.imag, xnorm), alpha.real)
+    beta = -_math.copysign(_dlapy3(alpha.real, alpha.imag, xnorm), alpha.real)
     safmin, knt = _SAFMIN / 2.0 ** -53, 0
     if abs(beta) < safmin:
         # (rescaled until beta is representable well, as LAPACK does)
         while abs(beta) < safmin and knt < 20:
             knt += 1
-            x = [z / safmin for z in x]
-            beta, alpha = beta / safmin, alpha / safmin
-        xnorm = _math.hypot(*[c for z in x for c in (z.real, z.imag)]) if x else 0.0
-        beta = -_math.copysign(_math.hypot(alpha.real, alpha.imag, xnorm), alpha.real)
+            x = [_rdiv(z, safmin) for z in x]
+            beta, alpha = beta / safmin, _rdiv(alpha, safmin)
+        xnorm = _nrm2([c for z in x for c in (z.real, z.imag)])
+        beta = -_math.copysign(_dlapy3(alpha.real, alpha.imag, xnorm), alpha.real)
     tau = complex((beta - alpha.real) / beta, -alpha.imag / beta)
-    scal = 1 / (alpha - beta)
+    scal = _zladiv(1 + 0j, alpha - beta)
     for _ in range(knt):
         beta *= safmin
     return complex(beta), tau, [z * scal for z in x]
@@ -115,8 +168,8 @@ def _ceigvals1(H, n):
     while noconv:
         noconv = False
         for i in range(lo, hi + 1):
-            c = _math.hypot(*[q for j in range(lo, hi + 1) for q in (H[j][i].real, H[j][i].imag)])
-            r = _math.hypot(*[q for j in range(lo, hi + 1) for q in (H[i][j].real, H[i][j].imag)])
+            c = _nrm2([q for j in range(lo, hi + 1) for q in (H[j][i].real, H[j][i].imag)])
+            r = _nrm2([q for j in range(lo, hi + 1) for q in (H[i][j].real, H[i][j].imag)])
             ca = max(abs(H[j][i]) for j in range(hi + 1))
             ra = max(abs(H[i][j]) for j in range(lo, n))
             if c == 0 or r == 0:
@@ -166,8 +219,8 @@ def _ceigvals1(H, n):
     for i in range(ilo + 1, ihi + 1):
         # (real subdiagonal entries)
         if H[i][i - 1].imag != 0:
-            sc = H[i][i - 1] / abs1(H[i][i - 1])
-            sc = sc.conjugate() / abs(sc)
+            sc = _rdiv(H[i][i - 1], abs1(H[i][i - 1]))
+            sc = _rdiv(sc.conjugate(), abs(sc))
             H[i][i - 1] = complex(abs(H[i][i - 1]))
             for j in range(i, ihi + 1):
                 H[i][j] *= sc
@@ -221,10 +274,11 @@ def _ceigvals1(H, n):
                     x = 0.5 * (H[i - 1][i - 1] - t)
                     sx = abs1(x)
                     s = max(s, sx)
-                    y = s * _cmath.sqrt((x / s) ** 2 + (u / s) ** 2)
-                    if sx > 0 and (x / sx).real * y.real + (x / sx).imag * y.imag < 0:
+                    xs, us = _rdiv(x, s), _rdiv(u, s)
+                    y = s * _cmath.sqrt(xs * xs + us * us)
+                    if sx > 0 and _rdiv(x, sx).real * y.real + _rdiv(x, sx).imag * y.imag < 0:
                         y = -y
-                    t = t - u * (u / (x + y))
+                    t = t - u * _zladiv(u, x + y)
             # (two consecutive small subdiagonal entries)
             m = i - 1
             while m > l:
@@ -232,7 +286,7 @@ def _ceigvals1(H, n):
                 h11s = h11 - t
                 h21 = H[m + 1][m].real
                 s = abs1(h11s) + abs(h21)
-                h11s, h21 = h11s / s, h21 / s
+                h11s, h21 = _rdiv(h11s, s), h21 / s
                 v = [h11s, complex(h21)]
                 h10 = H[m][m - 1].real
                 if abs(h10) * abs(h21) <= ulp * (abs1(h11s) * (abs1(h11) + abs1(h22))):
@@ -241,7 +295,7 @@ def _ceigvals1(H, n):
             else:
                 h11s = H[l][l] - t
                 s = abs1(h11s) + abs(H[l + 1][l].real)
-                v = [h11s / s, complex(H[l + 1][l].real / s)]
+                v = [_rdiv(h11s, s), complex(H[l + 1][l].real / s)]
             # (the single-shift QR step)
             for k in range(m, i):
                 if k > m:
@@ -261,7 +315,7 @@ def _ceigvals1(H, n):
                     H[j][k + 1] -= sm * v2.conjugate()
                 if k == m and m > l:
                     temp = 1 - t1
-                    temp = temp / abs(temp)
+                    temp = _rdiv(temp, abs(temp))
                     H[m + 1][m] *= temp.conjugate()
                     if m + 2 <= i:
                         H[m + 2][m + 1] *= temp
@@ -275,7 +329,7 @@ def _ceigvals1(H, n):
             if temp.imag != 0:
                 rtemp = abs(temp)
                 H[i][i - 1] = complex(rtemp)
-                temp = temp / rtemp
+                temp = _rdiv(temp, rtemp)
                 for jj in range(i + 1, i2 + 1):
                     H[i][jj] *= temp.conjugate()
                 for jj in range(i1, i):
@@ -303,7 +357,8 @@ def clstsq(a, b, rcond):
     if B.shape[0] != m:
         raise LinAlgError("Incompatible dimensions")
     single = a.dtype in (_np.float32, _np.complex64) and b.dtype in (_np.float32, _np.complex64)
-    eps = _np.finfo(_np.float32 if single else _np.float64).eps
+    # (computed in double precision, single too, as NumPy's: its machine precision)
+    eps = _np.finfo(_np.float64).eps
     if rcond is None:
         rcond = eps * max(m, n)
     if not 0 < rcond < 1:
@@ -319,9 +374,9 @@ def clstsq(a, b, rcond):
         R = _np.concatenate([br, bi], axis=0)
     else:
         M, R = _float(a), _np.concatenate([br, bi], axis=1)
-    # (the matrix and the right-hand sides each scaled into range: exact, and undone on x)
+    # (the matrix and each right-hand side scaled into range: exact, and undone on x and the residuals)
     M, km = _scaled(M)
-    R, kr = _scaled(R)
+    R, kr = _colscaled(R)
     u, s, vh = svd(M, full_matrices=False)
     sv = s[::2] if cplx else s
     keep = sv > rcond * (sv.max() if sv.size else 0.0)
@@ -329,13 +384,18 @@ def clstsq(a, b, rcond):
     if cplx:
         keep = _np.repeat(keep, 2)
     sinv = _np.where(keep, 1.0 / _np.where(keep, s, 1.0), 0.0)
-    x = _ldexp(vh.T @ (sinv[:, None] * (u.T @ R)), km - kr)
-    x = x[:n] + 1j * x[n:] if cplx else x[:, :k] + 1j * x[:, k:]
+    x = vh.T @ (sinv[:, None] * (u.T @ R))
     if rank == n and m > n:
-        r = B - a @ x
-        resid = _np.sum((r * r.conj()).real, axis=0)
+        r = R - M @ x
+        rr = _colldexp(_np.sum(r * r, axis=0)[None, :], [-2 * j for j in kr])[0]
+        resid = rr if cplx else rr[:k] + rr[k:]
     else:
         resid = _np.zeros(0)
+    x = _colldexp(x, [km - j for j in kr])
+    xr, xi = (x[:n], x[n:]) if cplx else (x[:, :k], x[:, k:])
+    # (parts set, not xr + 1j * xi: an infinite imaginary part would make the real part NaN)
+    x = _np.empty(xr.shape, dtype=_np.complex128)
+    x.real, x.imag = xr, xi
     if vec:
         x = x.ravel()
     rt = _np.float32 if single else _np.float64
