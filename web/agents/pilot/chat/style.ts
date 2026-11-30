@@ -50,6 +50,10 @@ export const CSS = `
 .pc-meta dt { font-weight: 600; }
 .pc-meta dd { margin: 0; }
 .pc-msg.waiting { border-style: dashed; }
+.pc-turnhead { display: flex; align-items: baseline; gap: 8px; font-weight: 600; font-size: 14px; margin: 4px 0 4px; padding-left: 8px; border-left: 3px solid transparent; }
+.pc-turnhead.p-high { border-left-color: #c77700; }
+.pc-turnhead.p-low .pc-turnsubj { color: #7d776c; font-weight: 500; }
+.pc-turnsubj { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-more { display: block; margin: 0 auto 10px; }
 .pc-more[hidden] { display: none; }
 .pc-qnote { font-weight: 600; }

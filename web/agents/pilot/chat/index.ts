@@ -13,7 +13,7 @@ import type { Turn, UserEntry } from "../../../workspace/agent-chat/events";
 import { CSS } from "./style";
 import { deviceKey, sign, type Receipt } from "./sign";
 import { timeagoHtml } from "../timeago";
-import { mountReader, READER_CSS } from "./reader";
+import { mountReader, readerItems, READER_CSS } from "./reader";
 import { makeEditor, md as renderMd, sendKeyHint, EDITOR_CSS } from "../editor";
 import { questionCard, QUESTION_CSS, type Questions } from "../questions";
 
@@ -128,7 +128,8 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
         out.push({ key: "u:" + u.id, t: u.time, sig: u.mode + (u.receipt ?? ""), node: () => userNode(u, md) });
       } else {
         const turn = e as Turn;
-        out.push({ key: "t:" + turn.turn_id, t: turn.started, sig: turnSig(turn), node: () => turnView(a, turn) });
+        const h = heads(a).get(turn.turn_id);
+        out.push({ key: "t:" + turn.turn_id, t: turn.started, sig: `${turnSig(turn)}|${h?.subject ?? ""}|${h?.priority ?? ""}|${h?.waiting ?? ""}`, node: () => turnView(a, turn, h) });
       }
     }
     for (const m of B.messages) {
@@ -232,7 +233,16 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   const turnSig = (t: Turn) => `${t.parts.length}|${t.state}|${t.outcome ?? ""}|${t.usage?.output_tokens ?? ""}|${Object.values(t.tools).map((x) => x.status + x.output.length).join(",")}|${Object.values(t.attention).map((x) => x.state).join(",")}|${t.parts.map((p) => (p.kind === "message" ? p.text.length : p.kind === "thinking" ? p.text.length : 0)).join(",")}`;
 
   // ---- a turn, with its prompts offered as Allow once / Allow always / Deny, each signed
-  function turnView(a: Agent, turn: Turn): HTMLElement {
+  // (William: the log shows each turn's subject and priority too, worked out as the Turns view does; computed once per
+  //  change of the thread or its messages)
+  let headMemo = { key: "", map: new Map<string, { subject: string; priority: string; waiting: boolean; from: string }>() };
+  function heads(a: Agent) {
+    const last = a.thread.entries[a.thread.entries.length - 1], msgs = B.messages as (Message & MsgState)[];
+    const key = `${a.thread.entries.length}|${msgs.length}|${last && last.kind === "turn" ? turnSig(last) : ""}|${msgs[0]?.state ?? ""}`;
+    if (headMemo.key !== key) headMemo = { key, map: new Map(readerItems(a, msgs, receipts.get(a.id) ?? []).filter((i) => i.turn).map((i) => [i.turn!.turn_id, { subject: i.subject, priority: i.priority, waiting: i.waiting, from: i.from }])) };
+    return headMemo.map;
+  }
+  function turnView(a: Agent, turn: Turn, h?: { subject: string; priority: string; waiting: boolean; from: string }): HTMLElement {
     const shown: Turn = { ...turn, attention: Object.fromEntries(Object.entries(turn.attention).map(([k, x]) => [k, { ...x, buttons: "three", turn_label: "Allow always", allow: "Allow once" }])) };
     const node = turnNode(a.thread, shown, {
       md,
@@ -245,6 +255,12 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     });
     const tag = node.querySelector(".demo");
     if (tag) tag.textContent = `on ${B.host(a.hostId)?.name ?? "its host"}`;
+    if (h) {
+      const head = document.createElement("div");
+      head.className = `pc-turnhead p-${h.priority}`;
+      head.innerHTML = `<span class="pc-turnsubj">${esc(h.subject)}</span>${h.waiting ? `<span class="rd-tag hi">needs you</span>` : h.priority === "high" ? `<span class="rd-tag hi">for you</span>` : h.priority === "low" ? `<span class="rd-tag lo">fyi</span>` : ""}`;
+      node.prepend(head);
+    }
     return node;
   }
 
