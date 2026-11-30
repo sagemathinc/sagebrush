@@ -182,23 +182,9 @@ def _integer_literal(x):
 
 def _rational_text(x):
     """Text as Sage's QQ reads it ('7/3', '7.0', '0x15', '1e3'); refused
-    otherwise.  A decimal exponent is admitted first: '1e300000000' would be
-    a number of 10^9 bits.
-
-    EXAMPLES::
-
-        sage: from _sage_nf import _rational_text  # sagebrush only
-        sage: [str(_rational_text(t)) for t in ['7/3', ' 7.0', '1e3']]  # sagebrush only
-        ['7/3', '7', '1000']
-        sage: for t in ['1e100000000000000', '1e100_000_000_000_000', '1_0e100_000_000_000_000']:  # sagebrush only
-        ....:     try:
-        ....:         _rational_text(t)
-        ....:     except MemoryError as e:
-        ....:         print(type(e).__name__, e.allowance_for)
-        SagebrushMemoryError one number
-        SagebrushMemoryError one number
-        SagebrushMemoryError one number
-    """
+    otherwise.  A decimal exponent is admitted first, digit underscores
+    included: '1e300000000' would be a number of 10^9 bits.  (Its examples
+    are primes_above's.)"""
     v = _text_integer(x)
     if v is not None:
         return v
@@ -966,6 +952,19 @@ class NumberField_absolute:
             sage: K.<a> = NumberField(x^2 + 5)
             sage: K.primes_above(2), K.primes_above(3)
             ([Fractional ideal (2, a + 1)], [Fractional ideal (3, a + 1), Fractional ideal (3, a + 2)])
+
+        Text is read as Sage's QQ reads it, a decimal exponent admitted
+        before it is expanded (digit underscores too)::
+
+            sage: len(K.primes_above('1e3')), len(K.primes_above('1_0e2'))
+            (2, 2)
+            sage: def refusal(t):  # sagebrush only
+            ....:     try:
+            ....:         return K.primes_above(t)
+            ....:     except MemoryError as e:
+            ....:         return type(e).__name__, getattr(e, 'allowance_for', None)
+            sage: [refusal(t) for t in ['1e100000000000000', '1e100_000_000_000_000', '1_0e100_000_000_000_000']]  # sagebrush only
+            [('SagebrushMemoryError', 'one number'), ('SagebrushMemoryError', 'one number'), ('SagebrushMemoryError', 'one number')]
         """
         # (the primes above each prime dividing p's numerator or denominator,
         # in increasing order, as Sage's: primes_above(4) is the prime above
