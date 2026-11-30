@@ -342,7 +342,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
         out.replaceChildren(); box.value = "";
         say(T.done(r.seq));
       } catch (e) {
-        say(e instanceof ServiceError ? (e.code === "stale_auth" ? T.why.stale_auth : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : e instanceof NotSubmittable && e.code === "login_changed" ? T.loginChanged : whyText(codeOf(e)), "warn");
+        say(e instanceof ServiceError ? (e.code === "stale_auth" ? T.why.stale_auth : e.code === "session_changed" ? T.loginChanged : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : e instanceof NotSubmittable && e.code === "login_changed" ? T.loginChanged : whyText(codeOf(e)), "warn");
         send.disabled = check.disabled = false;
       }
     };

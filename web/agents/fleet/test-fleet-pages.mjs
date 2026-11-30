@@ -384,10 +384,13 @@ try {
     await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "stale_auth" } }, true)`);
     m = await send(P);
     ok(/more than 5 minutes ago/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8: the service's stale_auth is said as such, and Submit can be tried again", m);
+    await P.ev(`(window.__fleetPostAnswer = { status: 409, body: { error: "session_changed" } }, true)`);
+    m = await send(P);
+    ok(/login changed/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8b: the service's session_changed (409) is said as a changed login, and Submit can be tried again", m);
     await P.ev(`(window.__fleetPostAnswer = undefined, true)`);
     m = await send(P);
     const sent = await posted(P);
-    ok(/Submitted: it is entry 0/.test(m) && sent.length === 2 && sent.every((x) => x === dec(l1)), "U-9: the lease key's exact bytes posted (the refused try and this one)", { m, sent: sent.length });
+    ok(/Submitted: it is entry 0/.test(m) && sent.length === 3 && sent.every((x) => x === dec(l1)), "U-9: the lease key's exact bytes posted (the two refused tries and this one)", { m, sent: sent.length });
 
     // (a browser device's fleet: its lease key is refused, as the chain refuses it)
     const f2 = await genesis({ tier: "browser" });
