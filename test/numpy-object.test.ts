@@ -42,12 +42,23 @@ test("object arrays: a function that needs numbers refuses an object array, neve
 });
 
 test("object arrays: an array inside the data that the result's shape cuts off refuses, never stores its parts", () => {
-  // (NumPy assigns such an array whole into its place, broadcasting, or raises; not here yet)
-  const cases = [
-    "np.array([np.zeros((2, 2)), np.zeros((2, 3))], dtype=object)",
-    "np.array([[deep(63, 1)]], dtype=object)",
-    "np.array([[deep(63, 2)]], dtype=object)",
-    "np.array([deep(64, 1)], dtype=object)",
+  // (ragged data with such an array: NumPy assigns it whole into its place, broadcasting, or raises; not here yet)
+  const cases = ["np.array([np.zeros((2, 2)), np.zeros((2, 3))], dtype=object)"];
+  const code = ["import numpy as np"].concat(cases.map((c) => `try:\n    ${c}\n    print("computed")\nexcept Exception as e:\n    print(type(e).__name__ + ": " + str(e))`)).join("\n");
+  const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim().split("\n");
+  assert.equal(out.length, cases.length);
+  out.forEach((line, i) => assert.ok(line.startsWith(REFUSAL), `${cases[i]}: ${line}`));
+});
+
+// (at the 64-dimension limit, such an array is broadcast into its block, as NumPy packs it (NumPy 2.5.1's results):
+// its leading length-1 axes beyond the block's dropped, else NumPy's error)
+test("object arrays: an array cut off at the dimension limit is broadcast into its block, as NumPy's", () => {
+  const ones = (n: number) => `(${new Array(n).fill(1).join(",")})`;
+  const cases: [string, string][] = [
+    ["np.array([[deep(63, 1)]], dtype=object)", "computed 64 ['e']"],
+    ["np.array([[deep(63, 2)]], dtype=object)", `ValueError: could not broadcast input array from shape ${ones(61).slice(0, -1)},2) into shape ${ones(62)}`],
+    ["np.array([deep(64, 1)], dtype=object)", "computed 64 ['e']"],
+    ["np.array([[deep(63, 1)], [deep(63, 1)]], dtype=object)", "computed 64 ['e', 'e']"],
   ];
   const code = [
     "import numpy as np",
@@ -56,11 +67,10 @@ test("object arrays: an array inside the data that the result's shape cuts off r
     "    a[...] = 'e'",
     "    return a",
   ]
-    .concat(cases.map((c) => `try:\n    ${c}\n    print("computed")\nexcept Exception as e:\n    print(type(e).__name__ + ": " + str(e))`))
+    .concat(cases.map(([c]) => `try:\n    r = ${c}\n    print("computed", r.ndim, r.ravel().tolist())\nexcept Exception as e:\n    print(type(e).__name__ + ": " + str(e))`))
     .join("\n");
   const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim().split("\n");
-  assert.equal(out.length, cases.length);
-  out.forEach((line, i) => assert.ok(line.startsWith(REFUSAL), `${cases[i]}: ${line}`));
+  assert.deepEqual(out, cases.map(([, want]) => want));
 });
 
 // (shared sublists make the walk's levels grow as 2**depth from a few bytes: each level is admitted, as the

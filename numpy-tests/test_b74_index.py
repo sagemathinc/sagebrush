@@ -123,3 +123,16 @@ for a in [np.empty((2, 0)), np.arange(6).reshape(2, 3)]:
             print("set", d.tolist())
         except Exception as e:
             print("set", type(e).__name__, e)
+# (a zero slice step and an integer, or a 0-d integer array, out of bounds: whichever comes first in the key raises,
+# as NumPy resolves them left to right; index arrays bounded after both)
+b = np.arange(8).reshape(2, 2, 2)
+for k in [(5, slice(None, None, 0), [0]), (slice(None, None, 0), 5, [0]), ([0], 5, slice(None, None, 0)), ([0], slice(None, None, 0), 5),
+          (np.array(5), slice(None, None, 0), [0]), ([5], slice(None, None, 0), [0]), (5, None, slice(None, None, 0), [0]),
+          (5, slice(None, None, 0), True), (0, slice(None, None, 0), [5]), (9, slice(None, None, 0), [[0]])]:
+    g(b, k)
+    d = b.copy()
+    try:
+        d[k] = 7
+        print("set", d.tolist())
+    except Exception as e:
+        print("set", type(e).__name__, e)

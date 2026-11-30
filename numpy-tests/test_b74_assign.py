@@ -431,3 +431,97 @@ for dt in ["uint8", "int8", "int16", "uint32", "int64", "uint64", "float64"]:
             print("array", dt, type(v).__name__, np.array([v, 1], dtype=dt).tolist())
         except Exception as e:
             print("array", dt, type(v).__name__, "!!", type(e).__name__, e)
+
+
+# (an object array set from a list of arrays deeper than the target: each array broadcast into its block, as NumPy
+# packs it, NumPy's error where it doesn't fit)
+A = np.array
+for label, shape, k, v in [("1", (1, 1), slice(None), [A([[7]])]), ("2", (1, 1), [0], [A([[7]])]), ("3", (1,), slice(None), [A([[7]])]),
+                           ("4", (2, 1), slice(None), [A([[1]]), A([[2]])]), ("5", (2, 1), slice(None), [A([[1]]), [5]]),
+                           ("6", (1, 1), slice(None), [A([[7, 8]])]), ("7", (1, 2), slice(None), [A([[7, 8]])]),
+                           ("8", (2, 2), slice(None), [A([[1, 2], [3, 4]])]), ("9", (1, 1, 3), slice(None), [A([[[[1, 2, 3]]]])]),
+                           ("10", (1, 1), slice(None), [A([["x"]])]), ("11", (1, 1), slice(None), [A([[7]], dtype=object)]),
+                           ("12", (2, 2), (slice(None), 0), [A([[7]]), A([[8]])]), ("13", (2, 3), slice(None), [A([[1, 2, 3], [4, 5, 6]])[::-1, ::-1][:1], A([[7, 8, 9]])]),
+                           ("14", (2, 1), [1, 0], [A([[1]]), A([[2]])])]:
+    setp("obj deep " + label, np.zeros(shape, dtype=object), k, v)
+
+
+# (np.full of an int subclass with its own __int__: by __int__ where its value fits int64 or uint64, else an object,
+# into a float or complex dtype by its value)
+class OwnInt(int):
+    def __int__(self):
+        return 1
+
+
+for v in [2 ** 100, 2 ** 64 - 1, -2 ** 63, -2 ** 63 - 1, 5]:
+    for dt in ["float64", "float32", "complex128", "int64", "uint64", "int8", "bool", None]:
+        try:
+            print("full OwnInt", v, dt, np.full(2, OwnInt(v), dtype=dt).tolist())
+        except Exception as e:
+            print("full OwnInt", v, dt, "!!", type(e).__name__, e)
+
+
+# (a conversion that writes into the array while a sequence is packed into a view of it: an earlier element's write
+# kept, as NumPy packs in place)
+a = np.zeros(2)
+
+
+class Writer:
+    def __float__(self):
+        a[0] = 9.0
+        return 2.0
+
+
+a[:] = [1.0, Writer()]
+print("writer", a.tolist())
+
+
+# (an object with __array__ set into an array: into one element packed by the dtype's conversion, the method never
+# called; into any other index, the method given the array's dtype)
+calls = []
+
+
+class Arr:
+    def __init__(self, nd):
+        self.nd = nd
+
+    def __repr__(self):
+        return "Arr(%d)" % self.nd
+
+    def __array__(self, dtype=None, copy=None):
+        calls.append(str(dtype))
+        v = 6 if dtype is None else 9
+        return np.array(v if self.nd == 0 else [v, v])
+
+
+class ArrNum(Arr):
+    def __repr__(self):
+        return "ArrNum(%d)" % self.nd
+
+    def __float__(self):
+        return 4.0
+
+    def __int__(self):
+        return 3
+
+
+for dt in ["uint8", "int64", "float64", "complex128", "bool", "float32"]:
+    for cls in (Arr, ArrNum):
+        for nd in (0, 1):
+            for k in [0, slice(None), [0], Ellipsis, [0, 1], np.array([True, False]), np.array(0)]:
+                calls.clear()
+                setp(dt + " proto", np.zeros(2, dtype=dt), k, cls(nd))
+                print("  calls", calls)
+
+
+# (a list that contains itself and an object with __array__: the method called once, where NumPy's discovery meets
+# it, then NumPy's inhomogeneous-shape error; raggedness found before depth)
+calls.clear()
+x = [Arr(0)]
+x.append(x)
+setp("self proto", np.zeros(2, dtype="uint8"), [0], x)
+setp("self proto view", np.zeros(2, dtype="uint8"), slice(None), x)
+print("  calls", calls)
+for shape, v in [((2, 2), [[1], 2, [[[3]]]]), ((2,), [1, [[2]]]), ((2, 2), [[1], [[[[2]]]]]), ((2,), [[1], [2, 3]])]:
+    for k in [slice(None), [0, 1]]:
+        setp("ragged", np.zeros(shape), k, v)
