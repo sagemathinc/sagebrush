@@ -718,7 +718,9 @@ export function formatComplex(re: number, im: number, spec: string): string {
   return pad(`${parens ? "(" : ""}${reStr}${imStr}j${parens ? ")" : ""}`, "", s, ">");
 }
 
-export function format(v: any, spec: string): string {
+export function format(v: any, specArg: string): string {
+  // (a str subclass's spec by its payload for the builtin formatting; a __format__ gets the object itself, as CPython's)
+  const spec: string = (specArg as any) instanceof StrLayout ? (specArg as any).$v : specArg;
   if (typeof v === "string") {
     if (spec === "") return v;
     const s = parseSpec(spec, "str");
@@ -744,7 +746,7 @@ export function format(v: any, spec: string): string {
   }
   const f = lookupSpecial(v, "__format__");
   if (f !== undefined) {
-    const r = f(v, spec);
+    const r = f(v, specArg);
     if (typeof r !== "string") raise(T.TypeError, "__format__ must return a str");
     return r;
   }

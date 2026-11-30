@@ -611,14 +611,16 @@ class EllipticCurve_finite_field:
     def __call__(self, *args):
         if len(args) == 1:
             t = args[0]
-            if isinstance(t, EllipticCurvePoint_finite_field) and t._E == self:
-                return t
-            if isinstance(t, int) and not isinstance(t, bool) and t == 0:
+            if isinstance(t, EllipticCurvePoint_finite_field):
+                if t._E == self:
+                    return t
+                args = t._coords()
+            elif t == 0:
                 return self.zero()
-            if isinstance(t, (tuple, list)):
-                args = tuple(t)
-            elif isinstance(t, EllipticCurvePoint_finite_field):
-                args = tuple(t._coords())
+            elif isinstance(t, (tuple, list)):
+                from _sage_matrix import Vector
+                if not isinstance(t, Vector):
+                    args = tuple(t)
         if len(args) not in (2, 3):
             raise TypeError("cannot construct a point of %s from %r" % (self, args))
         R = self._R
