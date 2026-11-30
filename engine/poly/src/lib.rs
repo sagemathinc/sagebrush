@@ -377,12 +377,30 @@ fn fsub(x: &[u64], y: &[u64], p: u64) -> FPoly {
     ftrim((0..n).map(|i| (x.get(i).copied().unwrap_or(0) + p - y.get(i).copied().unwrap_or(0)) % p).collect())
 }
 
+/// Coefficient products between two host polls (check_coarse) in the
+/// modular kernels: a poll every so many rows would grow with the degree
+/// (engine review on #2753: 704 ms between polls at degree 2000), this
+/// stays a few milliseconds whatever the degree.
+const POLL_PRODUCTS: u64 = 1 << 20;
+
+/// Count `n` coefficient products since the last host poll, polling (and
+/// so honouring Stop) once POLL_PRODUCTS have passed.
+#[inline]
+fn poll_products(since: &mut u64, n: u64) {
+    *since += n;
+    if *since >= POLL_PRODUCTS {
+        *since = 0;
+        sagebrush_interrupt::check_coarse();
+    }
+}
+
 fn fmul(b: &Budget, x: &[u64], y: &[u64], p: u64) -> FResult<FPoly> {
     if x.is_empty() || y.is_empty() {
         return Ok(vec![]);
     }
     b.debit(mul_work(x.len() as u64, 64, y.len() as u64, 64))?;
     let mut r = vec![0u64; x.len() + y.len() - 1];
+    let mut since = 0u64;
     for (i, &u) in x.iter().enumerate() {
         if i % 256 == 0 {
             sagebrush_interrupt::check();
@@ -393,6 +411,7 @@ fn fmul(b: &Budget, x: &[u64], y: &[u64], p: u64) -> FResult<FPoly> {
         for (j, &w) in y.iter().enumerate() {
             r[i + j] = (r[i + j] + u * w) % p;
         }
+        poll_products(&mut since, y.len() as u64);
     }
     Ok(ftrim(r))
 }
@@ -406,6 +425,7 @@ fn fdivrem(b: &Budget, x: &[u64], y: &[u64], p: u64) -> FResult<(FPoly, FPoly)> 
     b.debit(div_work(r.len() as u64, 64, y.len() as u64, 64))?;
     let inv = finv(*y.last().unwrap(), p);
     let mut q = vec![0u64; r.len() - y.len() + 1];
+    let mut since = 0u64;
     for i in (0..q.len()).rev() {
         if i % 256 == 0 {
             sagebrush_interrupt::check();
@@ -416,6 +436,7 @@ fn fdivrem(b: &Budget, x: &[u64], y: &[u64], p: u64) -> FResult<(FPoly, FPoly)> 
             for (j, &w) in y.iter().enumerate() {
                 r[i + j] = (r[i + j] + p - c * w % p) % p;
             }
+            poll_products(&mut since, y.len() as u64);
         }
     }
     Ok((ftrim(q), ftrim(r)))

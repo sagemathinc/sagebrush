@@ -467,3 +467,32 @@ fn a_huge_exponent_is_refused_by_its_reservation() {
     }
     assert_eq!(b.live(), 0);
 }
+
+/// The modular kernels poll the host (check_coarse, where Stop is seen in
+/// WebAssembly) by work: at least once per POLL_PRODUCTS coefficient
+/// products, whatever the degree, never only every 256 rows (which at
+/// degree 6000 is no host poll at all; engine review on #2753).  One test:
+/// the hooks are global.
+#[test]
+fn modular_kernels_poll_the_host_by_work() {
+    use sagebrush_interrupt::hooks;
+    let p = 1_000_003u64;
+    let n = 6000usize;
+    let mut s = 12345u64;
+    let mut rnd = |len: usize| -> Vec<u64> {
+        (0..len).map(|_| { s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (s >> 33) % p }).chain([1]).collect()
+    };
+    let (x, y, z) = (rnd(n), rnd(n), rnd(2 * n));
+    hooks::reset();
+    let r = fmul(&Budget::unlimited(), &x, &y, p).unwrap();
+    let products = (x.len() * y.len()) as u64;
+    let mul_polls = hooks::coarse();
+    hooks::reset();
+    let (q, _) = fdivrem(&Budget::unlimited(), &z, &y, p).unwrap();
+    let div_products = ((z.len() - y.len() + 1) * y.len()) as u64;
+    let div_polls = hooks::coarse();
+    hooks::reset();
+    assert_eq!((r.len(), q.len()), (2 * n + 1, n + 1));
+    assert!(mul_polls >= products / POLL_PRODUCTS - 1, "fmul: {} host polls for {} products", mul_polls, products);
+    assert!(div_polls >= div_products / POLL_PRODUCTS - 1, "fdivrem: {} host polls for {} products", div_polls, div_products);
+}
