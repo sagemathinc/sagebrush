@@ -126,9 +126,12 @@ pass, and CI runs them.
   complex eigenvectors normalized as LAPACK does), `svd` (one-sided Jacobi),
   `pinv`, `lstsq`, `matrix_rank`, `norm`, `cond`, `matrix_power`, and stacked
   (batched) inputs.
-  - `lstsq` is a port of LAPACK's `dgelsd`. Where an exactly rank-deficient
-    matrix's leftover singular value lies near eps·max(s), which side of the
-    cutoff it lands on depends on BLAS order, in NumPy and here. Those rows
+  - `lstsq` is a port of LAPACK's `dgelsd`. Where an exactly or nearly
+    rank-deficient matrix's smallest singular value is computed as a rounding
+    residue near eps·max(s), which side of the cutoff it lands on depends on
+    BLAS order, in NumPy and here. Nearly: the 6×2 with equal columns moved
+    one ulp apart, whose true 3.06e-16 is below the cutoff and below both
+    sides' rounding (NumPy 8.7e-16, rank 1; here 2.34e-15, rank 2). Those rows
     are KNOWN rows (`numpy-tests/b112_known.json`), asserted per side. A
     residual tie-break for them was tried and dropped: a genuine small
     singular value can't be told from rounding noise by its size.

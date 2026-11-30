@@ -5,7 +5,7 @@
 # that each answer stays a least-squares answer within the fixture's tolerance: its rank within one of NumPy's at
 # the same cutoff and, where "residual_check" is set, its exact residual at most NumPy's times (1 + tol). A row
 # whose residual check isn't met carries a "pinned" outcome: Sagebrush's x along the noise direction is asserted too.
-# Then row 2090's scaled and NaN-column variants (each side's own answer asserted), a genuine small singular value (NumPy's answer asserted on both sides), the deviation, where NumPy's answer is
+# Then row 2090's scaled, NaN-column and one-ulp-from-singular variants (each side's own answer asserted), a genuine small singular value (NumPy's answer asserted on both sides), the deviation, where NumPy's answer is
 # wrong (each side's own asserted), and the rcond = NaN rows, whose digits are rounding noise (their rank and
 # magnitude asserted on both sides, Sagebrush's digits too).
 import json
@@ -60,6 +60,19 @@ for name, A, B in [("2^600", c * 2.0 ** 600, b * 2.0 ** 600), ("2^-600", c * 2.0
     want = [1284586453546238.5, -1284586453546239.0] if SAGEBRUSH else [0.075, 0.075]
     if int(rank) != (2 if SAGEBRUSH else 1) or not np.allclose(x, want, rtol=1e-12, atol=0):
         fail("2090 variant " + name, "rank %d, x %r; recorded %d, %r" % (int(rank), x.tolist(), 2 if SAGEBRUSH else 1, want))
+
+# Row 2090 one ulp from singular (r0950 review): A[2, 1] = 2 + 2^-51. Its true smallest singular value is 3.06e-16
+# (Gram determinant / trace, exact), 0.11 eps max(s) and below both cutoffs (1.40e-15 at rcond 0, 1.90e-15 at 1.5e-16).
+# Each side's computed one is rounding of order eps max(s) = 2.8e-15: NumPy's 8.7e-16 (rank 1, x = [0.075, 0.075]),
+# Sagebrush's 2.34e-15 (rank 2, x = [1.35e15, -1.35e15]). A near-cutoff KNOWN variant: each side's own answer asserted.
+A = c.copy()
+A[2, 1] = 2 + 2.0 ** -51
+for rc in (0, 1.5e-16):
+    x, _, rank, _ = np.linalg.lstsq(A, b, rcond=rc)
+    print("2090 one ulp from singular, rcond", rc, "rank within one:", abs(int(rank) - 1) <= 1)
+    want = [1346927782130755.2, -1346927782130755.8] if SAGEBRUSH else [0.075, 0.075]
+    if int(rank) != (2 if SAGEBRUSH else 1) or not np.allclose(x, want, rtol=1e-12, atol=0):
+        fail("2090 one ulp from singular, rcond %r" % rc, "rank %d, x %r; recorded %d, %r" % (int(rank), x.tolist(), 2 if SAGEBRUSH else 1, want))
 
 # A genuine small singular value: A = [[1, 3], [2d, -d]], d = 2^-53, det -7d exactly, s[-1] = 2.46e-16 = 0.35 eps
 # max(s), above the cutoff 1e-30 max(s): rank 2 and NumPy's residual 1.25 (x ~ 4e15, its rounding), asserted on both
