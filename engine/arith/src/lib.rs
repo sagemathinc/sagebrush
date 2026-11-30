@@ -9,6 +9,7 @@
 //! - [`nmod_poly`]: polynomials over Z/n;
 //! - [`nmod_mat`]: dense matrices over Z/p;
 //! - [`zmat`]: dense matrices over Z and Q (multimodular, certified);
+//! - [`snf`]: the Smith normal form over Z, with transforms;
 //! - [`zpoly`]: polynomials over Z (Kronecker products, modular gcd).
 
 // word-size moduli and the NTT live in sagebrush-bigint (its huge
@@ -17,6 +18,7 @@ pub use sagebrush_bigint::{nmod, ntt};
 pub mod crt;
 pub mod nmod_poly;
 pub mod nmod_mat;
+pub mod snf;
 pub mod spelim;
 pub mod zmat;
 pub mod zpoly;

@@ -2217,7 +2217,8 @@ class Matrix:
         """(D, U, V) with U self V = D diagonal (the elementary divisors);
         over QQ, a field, D has a 1 for each unit of the rank, as Sage (it
         was the integer Smith form of an integral QQ matrix: a wrong
-        answer).
+        answer).  Over ZZ, U and V are unimodular but not unique: they can
+        differ from Sage's, D cannot.
 
         EXAMPLES::
 
@@ -3636,64 +3637,21 @@ def _smith_field_shapes(m, n):
 
 def _smith_uv(a, n=None):
     """Smith form with transforms over ZZ: (D, U, V), U a V = D (a has n
-    columns)."""
+    columns), computed by the engine.  U and V are one valid pair of
+    unimodular transforms; they are not unique, and can differ from Sage's
+    (D cannot)."""
     m, n = len(a), (len(a[0]) if a else 0) if n is None else n
     # (the transforms are m x m and n x n: a 2^22 x 1 matrix would ask
     # for 2^44 entries)
     _shape(m, m)
     _shape(n, n)
-    A = [list(r) for r in a]
-    U = [[int(i == j) for j in range(m)] for i in range(m)]
-    V = [[int(i == j) for j in range(n)] for i in range(n)]
-
-    def rowop(M, i, j, q):  # row_i -= q row_j
-        M[i] = [x - q * y for x, y in zip(M[i], M[j])]
-
-    def colop(M, i, j, q):  # col_i -= q col_j
-        for r in M:
-            r[i] -= q * r[j]
-
-    for t in range(min(m, n)):
-        while True:
-            nz = [(abs(A[i][j]), i, j) for i in range(t, m) for j in range(t, n) if A[i][j]]
-            if not nz:
-                break
-            _, i, j = min(nz)
-            A[t], A[i] = A[i], A[t]
-            U[t], U[i] = U[i], U[t]
-            for r in A:
-                r[t], r[j] = r[j], r[t]
-            for r in V:
-                r[t], r[j] = r[j], r[t]
-            done = True
-            for i in range(t + 1, m):
-                q = A[i][t] // A[t][t]
-                if q:
-                    rowop(A, i, t, q)
-                    rowop(U, i, t, q)
-                if A[i][t]:
-                    done = False
-            for j in range(t + 1, n):
-                q = A[t][j] // A[t][t]
-                if q:
-                    colop(A, j, t, q)
-                    colop(V, j, t, q)
-                if A[t][j]:
-                    done = False
-            if not done:
-                continue
-            bad = next(((i, j) for i in range(t + 1, m) for j in range(t + 1, n) if A[i][j] % A[t][t]), None)
-            if bad:
-                i, _ = bad
-                A[t] = [x + y for x, y in zip(A[t], A[i])]
-                U[t] = [x + y for x, y in zip(U[t], U[i])]
-                continue
-            if A[t][t] < 0:
-                A[t] = [-x for x in A[t]]
-                U[t] = [-x for x in U[t]]
-            break
+    from _sagebrush_lib import nf
+    d, U, V = nf.smith_form([list(r) for r in a], n)
+    D = [[0] * n for _ in range(m)]
+    for i, x in enumerate(d):
+        D[i][i] = x
     ZZ = _sa().ZZ
-    return Matrix(ZZ, A, n), Matrix(ZZ, U, m), Matrix(ZZ, V, n)
+    return Matrix(ZZ, D, n), Matrix(ZZ, U, m), Matrix(ZZ, V, n)
 
 
 def _is_padic(R):

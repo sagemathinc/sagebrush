@@ -147,6 +147,20 @@ def elementary_divisors(m):
     return [int(x) for x in call("elementary_divisors", m=_mat(m))]
 
 
+def smith_form(m, ncols=None):
+    """(d, U, V) with U m V = D for an integer matrix m (rows; ncols for one
+    with no rows): d is D's diagonal, min(rows, cols) numbers d_1 | d_2 |
+    ..., zeros last; U and V are unimodular, as rows."""
+    r = call("smith_form", m=_mat(m), cols=len(m[0]) if m else int(ncols or 0), wire="csv")
+
+    def rows(s, n):
+        return [[int(x) for x in row.split(",")] for row in s.split(";")] if n else []
+
+    nr = len(m)
+    nc = len(m[0]) if m else int(ncols or 0)
+    return [int(x) for x in r["d"].split(",") if x], rows(r["u"], nr), rows(r["v"], nc)
+
+
 def lll(m):
     """An LLL-reduced basis (delta 0.99) of the lattice spanned by the rows;
     zero rows first for dependent rows."""

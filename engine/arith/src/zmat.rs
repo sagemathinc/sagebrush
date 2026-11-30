@@ -516,7 +516,7 @@ pub fn det_bareiss(a: &ZMat) -> BigInt {
 }
 
 /// log2 of the Hadamard bound (min of row and column versions).
-fn hadamard_log2(a: &ZMat) -> f64 {
+pub(crate) fn hadamard_log2(a: &ZMat) -> f64 {
     let r: f64 = a.row_norm_log2().iter().sum();
     let c: f64 = a.col_norm_log2().iter().sum();
     r.min(c)
@@ -524,7 +524,7 @@ fn hadamard_log2(a: &ZMat) -> f64 {
 
 /// det a modulo primes up to the Hadamard bound, divided by a known
 /// divisor (det a / divisor is what is reconstructed).
-fn det_crt(a: &ZMat, divisor: &BigInt, bound_log2: f64) -> BigInt {
+pub(crate) fn det_crt(a: &ZMat, divisor: &BigInt, bound_log2: f64) -> BigInt {
     let mut crt = Crt::new();
     let target = bound_log2 + 2.0;
     for p in Primes::new() {

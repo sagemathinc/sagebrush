@@ -1662,7 +1662,16 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             Ok(json!({ "h": h.to_string(), "cyc": big(&cyc), "regulator": reg, "certified": certified, "status": status, "assumes": assumes(true, certified) }))
         }
         "hermite_form" => Ok(json!(sagebrush_classgroup::api::hermite(&rect(v.get("m"))?).iter().map(|r| big(r)).collect::<Vec<_>>())),
-        "elementary_divisors" => Ok(json!(big(&sagebrush_classgroup::api::elementary_divisors(&rect(v.get("m"))?)))),
+        "elementary_divisors" => Ok(json!(big(&sagebrush_arith::snf::elementary_divisors(&zmat(v.get("m"))?)))),
+        "smith_form" => {
+            // "cols": the column count of a matrix with no rows
+            let mut a = zmat(v.get("m"))?;
+            if a.rows == 0 {
+                a.cols = size(v, "cols", Some(0), 1 << 22)?;
+            }
+            let s = sagebrush_arith::snf::smith_form(&a);
+            Ok(json!({ "d": zvec(&s.diag, v), "u": zrows(&s.u, v), "v": zrows(&s.v, v) }))
+        }
         "lll" => Ok(json!(sagebrush_classgroup::api::lll(&rect(v.get("m"))?)?.iter().map(|r| big(r)).collect::<Vec<_>>())),
         "complex_roots" => {
             let digits = size(v, "digits", Some(15), 100_000)?;
