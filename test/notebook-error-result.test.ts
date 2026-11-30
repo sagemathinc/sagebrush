@@ -54,6 +54,14 @@ test("a value: its text on stdout marked result; a rich value's display marked r
   const two = (await run("exec(compile('for i in [1, 2]:\\n i\\n', '<inner>', 'single'))")).filter((m) => m.result);
   assert.deepEqual(two.map((m) => m.text), ["1\n", "2\n"]);
   assert.ok(typeof two[0].mark === "number" && two[0].mark !== two[1].mark, "a mark of its own each");
+  // (`joins`: only where the cut before a message is tagged()'s own, never where the run flushed; after a first write,
+  //  so the 100 ms rule doesn't cut there)
+  const res = async (code: string) => (await run("print('x')\n" + code)).filter((m) => m.stream).map((m) => [m.text.replace(/^x\n/, ""), !!m.result, !!m.joins]).filter((m) => m[0] !== "");
+  assert.deepEqual(await res("print('p')\n1+1"), [["p\n", false, false], ["2\n", true, true]]);
+  assert.deepEqual(await res("print('p', flush=True)\n1+1"), [["p\n", false, false], ["2\n", true, false]]);
+  // (the first value joins the 'x' before it only if that was still held: not asserted)
+  assert.deepEqual((await res("exec(compile('for i in [1, 2]:\\n i\\n', '<inner>', 'single'))\nprint('q')")).slice(1), [["2\n", true, true], ["q\n", false, true]]);
+  assert.deepEqual((await res("import sys\nexec(compile('for i in [1, 2]:\\n i\\n sys.stdout.flush()\\n', '<inner>', 'single'))")).slice(1), [["2\n", true, false]]);
   const none = await run("x = 3");
   assert.ok(!none.some((m) => m.result || m.exception), "no value, no error: nothing marked");
 });

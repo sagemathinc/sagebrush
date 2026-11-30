@@ -13,13 +13,15 @@ const MESSAGES = [
   [{ stream: "stdout", text: "p\n" }, { stream: "stderr", text: TB, exception: { ename: "ValueError", evalue: "bad" }, mark: 1 }],
   [{ stream: "stdout", text: "2\n", result: true, mark: 2 }],
   [{ display: { "text/plain": "shown", "text/html": "<i>shown</i>" } }, { display: { "text/plain": "PLAIN", "text/html": "<b>value</b>" }, metadata: { "text/html": { isolated: true } }, result: true }],
-  [{ stream: "stdout", text: "p\n" }, { stream: "stdout", text: "1\n", result: true, mark: 3 }, { stream: "stdout", text: "2\n", result: true, mark: 4 }, { stream: "stdout", text: "q\n" }],
+  [{ stream: "stdout", text: "p\n" }, { stream: "stdout", text: "1\n", result: true, mark: 3, joins: true }, { stream: "stdout", text: "2\n", result: true, mark: 4, joins: true }, { stream: "stdout", text: "q\n", joins: true }],
+  // (print('p', flush=True); 1+1: the run's own flush, a cut that stays)
+  [{ stream: "stdout", text: "p\n" }, { stream: "stdout", text: "2\n", result: true, mark: 5 }],
 ];
 // (unmarked, as the session cut them before: a value's text went on in the message it was written in)
 const PLAIN = { 3: [{ stream: "stdout", text: "p\n1\n2\nq\n" }] };
 
 async function session(w, hdb, Kit, marked) {
-  const strip = (m) => { const { exception, result, mark, ...rest } = m; return rest; };
+  const strip = (m) => { const { exception, result, mark, joins, ...rest } = m; return rest; };
   const w0 = { terminate() {}, postMessage(m) {
     if (m.code === undefined) return;
     const i = Number(/cell(\d+)/.exec(m.code)?.[1] ?? 0);

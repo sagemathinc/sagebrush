@@ -167,16 +167,30 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   // (`mark`: which error or value, one number per tagged write in a session, so two values in a row are two outputs)
   let tag: ({ exception: { ename: string; evalue: string } } | { result: true }) & { mark?: number } | null = null;
   let marks = 0;
+  // (`joins`, per stream: the cut before this stream's next message was only tagged()'s own flush, not one the run made
+  //  (a flush, a display, the 100 ms rule); said with that message, so the old replay hash (outOld,
+  //  web/notebook/worker-kernel.js) can run the text on as it was cut before tagged() existed)
+  const joins = [false, false, false], posts = [0, 0, 0];
   const write = (fd: number, text: string) => {
-    if (current !== null && text) post({ id: current, target, stream: fd === 2 ? "stderr" : "stdout", text, ...(tag ?? {}) });
+    if (current !== null && text) {
+      post({ id: current, target, stream: fd === 2 ? "stderr" : "stdout", text, ...(tag ?? {}), ...(joins[fd] ? { joins: true } : {}) });
+      posts[fd]++;
+    }
+    joins[fd] = false;
+  };
+  // (tagged()'s flush: what it posted ends at a cut the run didn't make; a stream it posted nothing on is as it was)
+  const cutFlush = () => {
+    const before = [...posts], was = [...joins];
+    flush();
+    for (const fd of [1, 2]) joins[fd] = posts[fd] > before[fd] || was[fd];
   };
   // (`f`'s writes alone in their messages, each with `t`)
   const tagged = (t: NonNullable<typeof tag>, f: () => void) => {
-    flush();
+    cutFlush();
     tag = { ...t, mark: ++marks };
     try {
       f();
-      flush();
+      cutFlush();
     } finally {
       tag = null;
     }
@@ -217,6 +231,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         }
       };
       stream.flush = function () {
+        // (a flush with nothing held is still a cut the run made: the next message doesn't join)
+        if (!this.buf.length) joins[fd] = false;
         if (this.buf.length) {
           const text = this.buf.join("");
           this.buf = [];

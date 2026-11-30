@@ -72,6 +72,7 @@ try {
     [{ output_type: "execute_result", execution_count: 2, data: { "text/plain": "2" }, metadata: {} }],
     [{ output_type: "display_data", data: { "text/plain": "shown", "text/html": "<i>shown</i>" }, metadata: {} }, { output_type: "execute_result", execution_count: 3, data: { "text/plain": "PLAIN", "text/html": "<b>value</b>" }, metadata: { "text/html": { isolated: true } } }],
     [{ output_type: "stream", name: "stdout", text: "p\n" }, { output_type: "execute_result", execution_count: 4, data: { "text/plain": "1" }, metadata: {} }, { output_type: "execute_result", execution_count: 4, data: { "text/plain": "2" }, metadata: {} }, { output_type: "stream", name: "stdout", text: "q\n" }],
+    [{ output_type: "stream", name: "stdout", text: "p\n" }, { output_type: "execute_result", execution_count: 5, data: { "text/plain": "2" }, metadata: {} }],
   ];
   const canonOf = (v) => (Array.isArray(v) ? v.map(canonOf) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonOf(v[k])])) : v);
   const joined = (os) => os.map((o) => (o.output_type === "stream" && Array.isArray(o.text) ? { ...o, text: o.text.join("") } : o));
@@ -80,8 +81,8 @@ try {
   check(J(merged(r?.shown)) === J(merged(r?.shownPlain)), "shown on the page as the same text unmarked is", { marked: r?.shown, plain: r?.shownPlain });
   for (const k of ["snapshot", "saved", "exported", "reloaded", "reopened", "rebuilt"])
     for (let i = 0; i < want.length; i++) check(J(canonOf(joined(r?.[k]?.[i] ?? []))) === J(canonOf(want[i])), `cell ${i + 1}: the ${k} outputs, Jupyter's kinds and fields`, { want: want[i], got: r?.[k]?.[i] });
-  check(r?.hashes?.length === 4 && r.hashes.every((h, i) => h === r.plainHashes[i]), "the replay's output hash of each run the same as unmarked", { marked: r?.hashes, plain: r?.plainHashes });
-  check(r?.old?.length === 4 && r.old.every((h, i) => h === r.plainOld[i]), "…and its old hash (outOld) the same as the messages cut as before the marks", { marked: r?.old, plain: r?.plainOld });
+  check(r?.hashes?.length === 5 && r.hashes.every((h, i) => h === r.plainHashes[i]), "the replay's output hash of each run the same as unmarked", { marked: r?.hashes, plain: r?.plainHashes });
+  check(r?.old?.length === 5 && r.old.every((h, i) => h === r.plainOld[i]), "…and its old hash (outOld) the same as the messages cut as before the marks", { marked: r?.old, plain: r?.plainOld });
   check(J(r?.coloured?.got) === J([r?.coloured?.want]), "a coloured traceback, loaded and saved again from the page: as loaded, its colour codes kept", r?.coloured);
   check(!/\x1b/.test(r?.coloured?.shown ?? "\x1b") && /ValueError: bad/.test(r?.coloured?.shown ?? ""), "…and shown without them", r?.coloured?.shown);
   check(errors.length === 0, "no page errors", errors);

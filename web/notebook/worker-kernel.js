@@ -16,13 +16,12 @@ const INTR_FLUSH = 16, FLUSH_MS = 200;
 // A fast 53-bit hash of a run's output messages (cyrb53, fed incrementally),
 // for TimeTravel replay to check that a replayed run printed the same.
 function hashInit() { return [0xdeadbeef, 0x41c6ce57]; }
-// (the legacy hash (outOld) is over the session's messages as they were cut before a run's value was said apart
-// (src/notebook-session.ts tagged): a value's text then went on in the message before it and the one after, in the
-// same stream, so here it goes on in the hash too, without that message's head; an error's was always its own)
-function oldStream(r, key, text, result) {
-  const last = r.oldLast;
-  hashAdd(r.hOld, last && last.key === key && (last.result || result) ? text : `${key}:${text}`);
-  r.oldLast = { key, result };
+// (the legacy hash (outOld) is over the session's messages as they were cut before a run's value and error were said
+// apart (src/notebook-session.ts tagged): a message that `joins` was cut from the one before only by that, so here
+// it goes on in the hash, without its own head; every other cut, the run's own (a flush, a display), stays)
+function oldStream(r, key, text, joins) {
+  hashAdd(r.hOld, joins && r.oldLast === key ? text : `${key}:${text}`);
+  r.oldLast = key;
 }
 function hashAdd(h, s) {
   let [h1, h2] = h;
@@ -381,7 +380,7 @@ export class WorkerKernel {
       if (r) {
         if (m.start) r.t = Date.now(), r.t0 = performance.now();
         const at = m.target != null ? "@" + m.target : "";
-        if (m.stream) { hashStream(r, `${at}stream:${m.stream}`, String(m.text ?? "")); oldStream(r, `${at}${m.stream}`, String(m.text ?? ""), !!m.result); }
+        if (m.stream) { hashStream(r, `${at}stream:${m.stream}`, String(m.text ?? "")); oldStream(r, `${at}${m.stream}`, String(m.text ?? ""), !!m.joins); }
         else if (m.display || m.interact || m.clear) r.oldLast = null;
         if (m.display) { hashEvent(r, `${at}display`, canon({ data: m.display, metadata: m.metadata && Object.keys(m.metadata).length ? m.metadata : null })); hashAdd(r.hOld, `${at}display:${canonOld(m.display)}`); }
         if (m.interact) { hashEvent(r, `${at}interact`, canon(m.interact)); hashAdd(r.hOld, `${at}interact:${canonOld(m.interact)}`); }
