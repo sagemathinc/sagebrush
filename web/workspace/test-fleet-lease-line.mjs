@@ -38,9 +38,12 @@ for (const c of F.cases) {
 }
 const groups = new Set(F.cases.map((c) => c.expect));
 for (const g of ["ok", "limit", "bad_form", "bad_audience", "bad_signature"]) ok(groups.has(g), `the fixtures cover ${g}`);
-ok(F.cases.some((c) => c.expect === "bad_audience" && c.expect_aud), "the fixtures hold a line refused for another fleet's audience");
-ok(result(() => parseLeaseLine(core, 42)) === "bad_form", "a value that isn't text is refused");
-ok(result(() => parseLeaseLine(core, "x".repeat(1 << 20))) === "limit", "a megabyte is refused by its length, before anything else");
+ok(F.cases.every((c) => c.expect_aud), "every fixture names its target audience (required)");
+ok(F.cases.some((c) => c.expect === "bad_audience" && c.line.includes(` ${F.cases[0].aud} `) && c.expect_aud !== F.cases[0].aud), "the fixtures hold a line refused for another fleet's audience");
+const dev0 = F.cases[0];
+for (const t of [undefined, "", "https://fleet.test", null]) ok(result(() => parseLeaseLine(core, dev0.line, t)) === "bad_audience", `no target audience (${t}) refuses even a good line: the audience is required`);
+ok(result(() => parseLeaseLine(core, 42, dev0.aud)) === "bad_form", "a value that isn't text is refused");
+ok(result(() => parseLeaseLine(core, "x".repeat(1 << 20), dev0.aud)) === "limit", "a megabyte is refused by its length");
 
 // ---- the round trip and the format
 const DEV = "https://dev.sagebrush.space", PROD = "https://sagebrush.space";
@@ -51,10 +54,14 @@ const line = formatLeaseLine(core, { aud: DEV, id, key: core.b64(K.raw) });
 ok(line === `sb-lease-key v1 ${DEV} ${id} ed25519 ${core.b64(K.raw)}`, "the line's form", line);
 ok(line.length <= LEASE_LINE_MAX && !line.includes("\n"), "a formatted line is within the limit, without a newline");
 const P = parseLeaseLine(core, line + "\n", DEV);
+ok(result(() => parseLeaseLine(core, line)) === "bad_audience", "a line parsed without its fleet's audience is refused");
 ok(P.id === id && P.key === core.b64(K.raw) && P.aud === DEV, "a formatted line parses back");
 ok(result(() => formatLeaseLine(core, { aud: "https://fleet.test", id, key: core.b64(K.raw) })) === "bad_audience", "formatting refuses an unknown audience");
 ok(result(() => formatLeaseLine(core, { aud: DEV, id: "fleet-lease-dev-1", key: core.b64(K.raw) })) === "bad_form", "formatting refuses a non-core id (the old fixed ids)");
-ok(JSON.stringify(leaseKeyOf(P)) === JSON.stringify({ id, alg: "ed25519", key: core.b64(K.raw) }), "leaseKeyOf is the chain's lease_key object");
+ok(JSON.stringify(leaseKeyOf(core, P, DEV)) === JSON.stringify({ id, alg: "ed25519", key: core.b64(K.raw) }), "leaseKeyOf is the chain's lease_key object");
+for (const t of [PROD, undefined, "https://fleet.test"]) ok(result(() => leaseKeyOf(core, P, t)) === "bad_audience", `leaseKeyOf refuses a DEV line's key for another fleet (${t}): it compares the audience it drops`);
+ok(result(() => leaseKeyOf(core, { ...P, aud: undefined }, DEV)) === "bad_audience", "leaseKeyOf refuses an object without its audience");
+ok(result(() => leaseKeyOf(core, { ...P, aud: "https://fleet.test" }, "https://fleet.test")) === "bad_audience", "leaseKeyOf refuses a target that isn't a fleet audience, even when the object matches it");
 
 // ---- what the line is for: the chain pins it, and a lease under it verifies
 const chainOf = async (aud) => {
@@ -71,7 +78,7 @@ const chainOf = async (aud) => {
 };
 const devFleet = await chainOf(DEV);
 // (the app's order: parse against the target fleet's audience, then sign the entry)
-await devFleet.push("lease-key", { lease_key: leaseKeyOf(parseLeaseLine(core, line, devFleet.aud)) });
+await devFleet.push("lease-key", { lease_key: leaseKeyOf(core, parseLeaseLine(core, line, devFleet.aud), devFleet.aud) });
 const st = devFleet.state();
 const signer = { kind: "lease", id, alg: "ed25519", key: K.key };
 let pinnedRaw = null;
