@@ -412,8 +412,11 @@ def autoscale(ax, enable, axis, tight=None):
             continue
         group = ax._group(a)
         if tight and enable is not False:
+            # (this Axes' margin, as matplotlib's; a shared axis autoscales with the margins of the Axes that asked)
+            ax._opts[a + "margin"] = 0.0
+        if enable is not False:
             for g in group:
-                g._opts[a + "margin"] = 0.0
+                g.__dict__["_mfrom_" + a] = ax
         if enable is None and ax._opts.get("_" + a + "fixed"):
             continue
         if enable or enable is None:
