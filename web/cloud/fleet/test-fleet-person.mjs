@@ -92,8 +92,8 @@ function fleetOf(account = core.newId()) {
   f.entry = (op, extra, by = f.by) => core.seal("sb.device-chain.v1", by.s, f.body(op, extra), by.k);
   f.genesisBytes = () => f.entry("genesis", { device: { id: f.nId, alg: "ed25519", key: core.b64(f.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(f.R.raw) } });
   /** Append through the person's route; on ok, track the head. */
-  f.post = async (bytes, account = f.account) => {
-    const r = await as(account, "/api/fleet/v1/chain", { method: "POST", body: bytes });
+  f.post = async (bytes, account = f.account, reauth = NOW) => {
+    const r = await as(account, "/api/fleet/v1/chain", { method: "POST", body: bytes, reauth });
     if (r.status === 200) { const st = await W.loadChain(db, core, f.fleet, AUD); f.seq = st.head.seq + 1; f.head = st.head.hash; }
     return r;
   };
@@ -183,6 +183,14 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   // (its account is the session row's own: a genesis through the cookie binds THAT account, and the injected seam for the
   // same id then sees the same fleet)
   const f = await fleetOf(live.account).init();
+  // (R5: the append is bound to ITS session's reauth_ms: the account's other session, never re-authenticated, can't
+  // append an entry signed with the live session's re-authentication time, nor can the live one claim a later time)
+  const signedAt = async (t) => core.seal("sb.device-chain.v1", f.sN, { ...f.body("genesis", { device: { id: f.nId, alg: "ed25519", key: core.b64(f.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(f.R.raw) } }), auth_time_ms: t }, f.N);
+  const fleetRows = async () => (await fdb.prepare("SELECT COUNT(*) AS n FROM fleet_accounts WHERE fleet = ?1").bind(f.fleet).first()).n;
+  const viaOther = await real(live2, other.token, "/api/fleet/v1/chain", { method: "POST", body: await signedAt(reMs) });
+  ok(viaOther.status === 401 && viaOther.json?.error === "stale_auth" && (await fleetRows()) === 0, "R5: another session of the same account, never re-authenticated, can't append an entry signed with this session's re-authentication time: stale_auth, nothing bound", viaOther);
+  const later = await real(live2, live.token, "/api/fleet/v1/chain", { method: "POST", body: await signedAt(reMs + 1) });
+  ok(later.status === 401 && later.json?.error === "stale_auth" && (await fleetRows()) === 0, "R5: through the real session, an entry claiming a sign-in 1 ms after the session's re-authentication: stale_auth", later);
   const g = await real(live2, live.token, "/api/fleet/v1/chain", { method: "POST", body: await f.genesisBytes() });
   ok(g.status === 200, "P-1r: a genesis through the real session", g);
   const bound = (await fdb.prepare("SELECT account FROM fleet_accounts WHERE fleet = ?1").bind(f.fleet).all()).results;
@@ -544,6 +552,37 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const apply = (now) => core.applyChainEntry(null, g, { aud: AUD, fleet: f.fleet, now, checkAuthTime: true }).then(() => "ok", (e) => e.code);
   const edge = await apply(NOW + fresh), past = await apply(NOW + fresh + 1);
   ok(edge === "ok" && past === "stale_auth", "P-11: the core accepts a sign-in fresh_ms old and refuses one a millisecond older", { edge, past });
+}
+
+// ---- R: an append's signed sign-in is the session's own re-authentication (person.ts reauthCovers): the session has a
+// reauth_ms, it is fresh, and the entry's auth_time_ms is no later than it. Each refusal is stale_auth with nothing written.
+{
+  const f = await fleetOf().init();
+  const now = Date.now();
+  const genesisAt = (t) => core.seal("sb.device-chain.v1", f.sN, { ...f.body("genesis", { device: { id: f.nId, alg: "ed25519", key: core.b64(f.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(f.R.raw) } }), auth_time_ms: t }, f.N);
+  const tryAt = async (authTime, reauth) => {
+    const before = await snapshot();
+    const r = await as(f.account, "/api/fleet/v1/chain", { method: "POST", body: await genesisAt(authTime), ...(reauth === undefined ? {} : { reauth }) });
+    return { r, unchanged: (await snapshot()) === before };
+  };
+  let t = await tryAt(now, undefined);
+  ok(t.r.status === 401 && errorOf(t.r) === "stale_auth" && t.unchanged, "R1: a session never re-authenticated (reauth_ms null): stale_auth, nothing written", t.r.json);
+  t = await tryAt(now, "null");
+  ok(t.r.status === 401 && errorOf(t.r) === "stale_auth" && t.unchanged, "R1: reauth_ms given as null: the same", t.r.json);
+  const old = now - W.AUTH_MS - 60_000;
+  t = await tryAt(old, old);
+  ok(t.r.status === 401 && errorOf(t.r) === "stale_auth" && t.unchanged, "R2: a re-authentication older than AUTH_MS, the entry signed at it: stale_auth", t.r.json);
+  t = await tryAt(now, old);
+  ok(t.r.status === 401 && errorOf(t.r) === "stale_auth" && t.unchanged, "R2: a stale re-authentication under an entry claiming a fresh sign-in now: stale_auth (the core's check of the signed value alone would pass it)", t.r.json);
+  t = await tryAt(now - 1000, now - 999);
+  ok(t.r.status === 200, "R3: auth_time_ms 1 ms before the session's re-authentication: appended", t.r.json);
+  const g = await fleetOf().init();
+  const atBoundary = await as(g.account, "/api/fleet/v1/chain", { method: "POST", body: await core.seal("sb.device-chain.v1", g.sN, { ...g.body("genesis", { device: { id: g.nId, alg: "ed25519", key: core.b64(g.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(g.R.raw) } }), auth_time_ms: now - 500 }, g.N), reauth: now - 500 });
+  ok(atBoundary.status === 200, "R3: auth_time_ms exactly the session's reauth_ms (the boundary): appended", atBoundary.json);
+  const h = await fleetOf().init();
+  const before = await snapshot();
+  const plusOne = await as(h.account, "/api/fleet/v1/chain", { method: "POST", body: await core.seal("sb.device-chain.v1", h.sN, { ...h.body("genesis", { device: { id: h.nId, alg: "ed25519", key: core.b64(h.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(h.R.raw) } }), auth_time_ms: now - 499 }, h.N), reauth: now - 500 });
+  ok(plusOne.status === 401 && errorOf(plusOne) === "stale_auth" && (await snapshot()) === before, "R4: auth_time_ms = reauth_ms + 1: stale_auth, nothing written", plusOne.json);
 }
 
 await mf.dispose();

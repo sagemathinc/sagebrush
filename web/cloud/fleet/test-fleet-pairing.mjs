@@ -89,7 +89,7 @@ async function fleetOf(account = "acct-" + core.newId().slice(0, 10)) {
   f.sN = { kind: "device", id: f.nId, alg: "ed25519", key: f.N.key };
   f.body = (op, extra) => ({ fleet: f.fleet, aud: AUD, seq: f.seq, prev: f.head, op, at_ms: NOW, auth_time_ms: NOW, ...extra });
   const g = await core.seal("sb.device-chain.v1", f.sN, f.body("genesis", { device: { id: f.nId, alg: "ed25519", key: core.b64(f.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(f.R.raw) } }), f.N);
-  const r = await call("/api/fleet/v1/chain", { body: g, headers: { "x-test-account": account } });
+  const r = await call("/api/fleet/v1/chain", { body: g, headers: { "x-test-account": account, "x-test-reauth-ms": String(NOW) } });
   if (r.status !== 200) throw new Error(`genesis: ${JSON.stringify(r.json)}`);
   f.seq = 1;
   return f;
@@ -511,7 +511,7 @@ for (const order of ["B-first", "A-first"]) {
     const prev = (await one("SELECT hash FROM fleet_chain_hashes WHERE fleet = ?1 AND seq = ?2", f.fleet, f.seq - 1)).hash;
     const body = { ...f.body(op, extra), seq: f.seq, prev };
     const bytes = add ? await core.sealAdd(f.sN, body, f.N, add) : await core.seal("sb.device-chain.v1", f.sN, body, f.N);
-    const r = await call("/api/fleet/v1/chain", { body: text(bytes), headers: { "x-test-account": f.account } });
+    const r = await call("/api/fleet/v1/chain", { body: text(bytes), headers: { "x-test-account": f.account, "x-test-reauth-ms": String(NOW) } });
     if (r.status !== 200) throw new Error(`${op}: ${JSON.stringify(r.json)}`);
     f.seq++;
   };
