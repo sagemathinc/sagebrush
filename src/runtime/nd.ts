@@ -273,7 +273,7 @@ export function ndCholesky(A: Float64Array, n: number): Float64Array | number {
  *  whether a pivot is exactly zero (X then holds what division by it gives). Null if A or B has an Inf or
  *  NaN: the module computes nothing then (the caller's LU runs instead). Only
  *  when useNd(). A RangeError if the module's memory can't hold the work. */
-export function ndLu(A: Float64Array, n: number, B: Float64Array | null, r: number): { diag: Float64Array; sign: number; x: Float64Array; singular: boolean } | null {
+export function ndLu(A: Float64Array, n: number, B: Float64Array | null, r: number): { diag: Float64Array; sign: number; x: Float64Array; singular: boolean; tiny: boolean } | null {
   // nd_solve reads column-major operands: A and B go in transposed (the
   // identity is its own transpose), X comes out transposed. The layout: the
   // descriptor at the base (the host's floor, or above the thread pool), then the arena (A, B, the pivots, the
@@ -300,10 +300,17 @@ export function ndLu(A: Float64Array, n: number, B: Float64Array | null, r: numb
   for (let i = 0, p = b / 8; i < n; i++) for (let j = 0; j < r; j++) x[i * r + j] = f64[p + i + j * n];
   const diag = new Float64Array(n);
   for (let i = 0; i < n; i++) diag[i] = f64[a / 8 + i + i * n];
+  // (whether a nonzero factor is below 2^-511 or past 2^1021, where the elimination's products or a reciprocal can
+  // underflow: np.linalg's det then recomputes the factors where the exceptions are noted)
+  let tiny = false;
+  for (let i = a / 8, e = a / 8 + n * n; i < e && !tiny; i++) {
+    const v = Math.abs(f64[i]);
+    tiny = (v !== 0 && v < 1.4916681462400413e-154) || v > 2.247116418577895e307;
+  }
   // (the pivots are 0-based: row k was interchanged with row ipiv[k])
   let sign = 1;
   for (let k = 0; k < n; k++) if (u32[ipiv / 4 + k] !== k) sign = -sign;
-  return { diag, sign, x, singular: code === 2 };
+  return { diag, sign, x, singular: code === 2, tiny };
 }
 
 // The thread pool (threads r2, PR (1)): large matrix products (ndMatmul) run on engine/nd's GEMM, its columns

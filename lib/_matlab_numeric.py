@@ -584,10 +584,57 @@ _SPLINE_SETUP_MAX = 200_000
 _SPLINE_SOLVE_WORK = 1_000_000_000
 
 
+def _dense_solve(A, r):
+    """A x = r for the spline's dense system (real A and r): Sagebrush's own elimination, the
+    one numpy.linalg.solve used before it followed LAPACK's operation order (B112), kept so
+    that a spline's values don't depend on numpy's: partial pivoting with the first largest
+    pivot (a NaN after the first never chosen), multipliers by division, a zero multiplier
+    skipping its row, a zero pivot leaving its column and refusing the system as singular, then
+    the two substitutions, a zero factor skipping its row"""
+    A = np.array(A, dtype=np.float64)
+    x = np.array(r)
+    if A.dtype.kind == "c" or x.dtype.kind == "c":
+        return np.linalg.solve(A, x)
+    x = x.astype(np.float64)
+    n = A.shape[0]
+    piv = np.arange(n)
+    singular = False
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        for k in range(n):
+            col = np.abs(A[k:, k])
+            p = k if col[0] != col[0] else k + int(np.argmax(np.where(col != col, -1.0, col)))
+            if p != k:
+                A[[k, p]] = A[[p, k]]
+                piv[[k, p]] = piv[[p, k]]
+            d = A[k, k]
+            if d == 0:
+                singular = True
+                continue
+            if k + 1 < n:
+                f = A[k + 1:, k] / d
+                A[k + 1:, k] = f
+                rows = np.nonzero(f != 0)[0] + k + 1
+                if rows.size:
+                    A[rows, k + 1:] -= A[rows, k].reshape((-1, 1)) * A[k, k + 1:].reshape((1, -1))
+        if singular:
+            raise np.linalg.LinAlgError("Singular matrix")
+        x = x[piv]
+        for k in range(n - 1):
+            rows = np.nonzero(A[k + 1:, k] != 0)[0] + k + 1
+            if rows.size:
+                x[rows] -= A[rows, k] * x[k]
+        for k in range(n - 1, -1, -1):
+            x[k] = x[k] / A[k, k]
+            rows = np.nonzero(A[:k, k] != 0)[0]
+            if rows.size:
+                x[rows] -= A[rows, k] * x[k]
+    return x
+
+
 def _tridiag_solve(sub, diag, sup, r):
     """the solution, as a list, of the tridiagonal system whose row k has sub[k], diag[k] and
     sup[k] at columns k - 1, k and k + 1 (sub[0] and sup[-1] unused), right-hand side r: the
-    elimination numpy.linalg.solve does on the dense matrix (partial pivoting, the first
+    elimination _dense_solve does on the dense matrix (partial pivoting, the first
     largest pivot, a zero multiplier skipping its row, then the two substitutions), with
     the same operations in the same order on the entries that are not zero, so the same
     values, in time and memory linear in n"""
@@ -709,7 +756,7 @@ def _clamped_slopes(X, y, s0, s1, dense=None):
     A[n - 1, n - 1] = 1.0
     for k in range(1, n - 1):
         A[k, k - 1], A[k, k], A[k, k + 1] = sub[k], diag[k], sup[k]
-    return np.linalg.solve(A, r)
+    return _dense_solve(A, r)
 
 
 def _pchip_pp(x, y):

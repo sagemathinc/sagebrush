@@ -81,60 +81,170 @@ def _square(a):
         raise LinAlgError("Last 2 dimensions of the array must be square")
 
 
+def _prep(name, arrays):
+    """(the arrays as float64, the result dtype), as NumPy's _commonType:
+    float32 only when every array is float32 (or complex64), float16 and long
+    double refused; computed in float64, cast after. A string or object array:
+    the gufunc's UFuncTypeError"""
+    single = True
+    conv = False
+    for a in arrays:
+        k = a.dtype.kind
+        if k == "f" or k == "c":
+            nm = a.dtype.name
+            if nm == "float64":
+                single = False
+                continue
+            if nm == "complex128":
+                single = False
+            elif nm != "float32" and nm != "complex64":
+                raise TypeError("array type %s is unsupported in linalg" % nm)
+        else:
+            single = False
+        conv = True
+    if conv:
+        for i, a in enumerate(arrays):
+            if a.dtype.kind not in "biufc":
+                raise _np._UFuncTypeError("Cannot cast ufunc '%s' input %sfrom %r to dtype('float64') with casting "
+                                          "rule 'same_kind'" % (name, "%d " % i if len(arrays) > 1 else "", a.dtype))
+        arrays = tuple(_float(a) for a in arrays)
+    return arrays, (_np.float32 if single else _np.float64)
+
+
+_FPE = (("divide", 8, "divide by zero encountered in %s"), ("over", 1, "overflow encountered in %s"), ("under", 2, "underflow encountered in %s"),
+        ("invalid", 4, "invalid value encountered in %s"))
+
+
+def _fpe(flags, op):
+    """NumPy's report of the floating-point exceptions an operation raised
+    (bits: 1 overflow, 2 underflow, 4 invalid, 8 divide), as np.errstate says: in
+    NumPy's order, a RuntimeWarning for 'warn' (and the modes Sagebrush
+    doesn't support), FloatingPointError for 'raise'"""
+    if not flags:
+        return
+    err = _np.geterr()
+    for kind, bit, msg in _FPE:
+        if flags & bit and err[kind] != "ignore":
+            if err[kind] == "raise":
+                raise FloatingPointError(msg % op)
+            import warnings
+            warnings.warn(msg % op, RuntimeWarning, stacklevel=3)
+
+
+def _cast(r, rt):
+    """r (float64) as the result dtype rt, with NumPy's cast's exceptions:
+    finite values past float32's range overflow, inexact ones below its
+    smallest normal number (before rounding) underflow"""
+    if rt is _np.float64:
+        return r
+    c = _np.asarray(r).astype(rt)
+    r64 = _np.asarray(r)
+    if r64.size:
+        back = c.astype(_np.float64)
+        flags = (1 if bool(_np.any(_np.isfinite(r64) & _np.isinf(back))) else 0) | \
+                (2 if bool(_np.any((_np.abs(r64) < 2.0 ** -126) & (back != r64))) else 0)
+        _fpe(flags, "cast")
+    return c[()] if c.ndim == 0 else c
+
+
+def _flat(a):
+    """a's matrices (..., M, N) as one (count, M, N) stack, and count"""
+    count = 1
+    for d in a.shape[:-2]:
+        count *= d
+    return a.reshape((count,) + a.shape[-2:]), count
+
+
 def det(a):
-    a = _float(a)
+    a = _np.asarray(a)
     _square(a)
-    r = _stacked(lambda m: _L.det(m), a, empty=lambda m, n, dt: ((), dt))
-    return _np.float64(r) if not isinstance(r, _np.ndarray) else r
+    (a,), rt = _prep("det", (a,))
+    if a.ndim == 2:
+        v, flags = _L.det(a, True)
+        _fpe(flags, "det")
+        return _cast(_np.float64(v), rt)
+    flat, count = _flat(a)
+    vals, flags = [], 0
+    for i in range(count):
+        v, f = _L.det(flat[i], True)
+        vals.append(v)
+        flags |= f
+    _fpe(flags, "det")
+    return _cast(_np.array(vals, dtype=_np.float64).reshape(a.shape[:-2]), rt)
 
 
 def slogdet(a):
-    a = _float(a)
+    a = _np.asarray(a)
     _square(a)
+    (a,), rt = _prep("slogdet", (a,))
     if a.ndim == 2:
-        s, l = _L.slogdet(a)
-        return _SlogdetResult(_np.float64(s), _np.float64(l))
-    s, l = _stacked(lambda m: tuple(_L.slogdet(m)), a, empty=lambda m, n, dt: [((), dt), ((), _np.float64)])
-    return _SlogdetResult(_np.asarray(s, _np.float64), _np.asarray(l, _np.float64))
+        s, l, flags = _L.slogdet(a, True)
+        _fpe(flags, "slogdet")
+        return SlogdetResult(_cast(_np.float64(s), rt), _cast(_np.float64(l), rt))
+    flat, count = _flat(a)
+    signs, logs, flags = [], [], 0
+    for i in range(count):
+        s, l, f = _L.slogdet(flat[i], True)
+        signs.append(s)
+        logs.append(l)
+        flags |= f
+    _fpe(flags, "slogdet")
+    lead = a.shape[:-2]
+    return SlogdetResult(_cast(_np.array(signs, dtype=_np.float64).reshape(lead), rt),
+                         _cast(_np.array(logs, dtype=_np.float64).reshape(lead), rt))
 
 
-class _SlogdetResult(tuple):
-    def __new__(cls, sign, logabsdet):
-        t = tuple.__new__(cls, (sign, logabsdet))
-        return t
-
-    @property
-    def sign(self):
-        return self[0]
-
-    @property
-    def logabsdet(self):
-        return self[1]
-
-    def __repr__(self):
-        return "SlogdetResult(sign=%r, logabsdet=%r)" % (self[0], self[1])
+def _shape_str(sh):
+    return "(" + ",".join(str(d) for d in sh) + ")"
 
 
 def solve(a, b):
-    """NumPy 2: b of shape (M,) is one vector for every matrix of the stack;
-    otherwise b is (..., M, K), its stack dimensions broadcast with a's."""
-    a, b = _float(a), _float(b)
+    """NumPy 2's gufuncs: b of one dimension is a vector for every matrix of
+    the stack (solve1, (m,m),(m)->(m)); otherwise b is a stack of matrices
+    (solve, (m,m),(m,n)->(m,n)), its stack dimensions broadcast with a's"""
+    a, b = _np.asarray(a), _np.asarray(b)
     _square(a)
-    if a.ndim == 2:
-        return _L.solve(a, b)
-    if b.ndim == 1:
-        flat = a.reshape((-1,) + a.shape[-2:])
-        return _np.array([_L.solve(flat[i], b) for i in range(flat.shape[0])]).reshape(a.shape[:-1])
-    lead = _np.broadcast_shapes(a.shape[:-2], b.shape[:-2])
-    A = _np.broadcast_to(a, lead + a.shape[-2:]).reshape((-1,) + a.shape[-2:])
-    B = _np.broadcast_to(b, lead + b.shape[-2:]).reshape((-1,) + b.shape[-2:])
-    return _np.array([_L.solve(A[i], B[i]) for i in range(A.shape[0])]).reshape(lead + b.shape[-2:])
+    vec = b.ndim == 1
+    name = "solve1" if vec else "solve"
+    (a, b), rt = _prep(name, (a, b))
+    m = a.shape[-1]
+    if a.ndim == 2 and (vec and b.shape[0] == m or b.ndim == 2):
+        # (one matrix: the kernel checks a matrix b's rows itself, with NumPy's message)
+        return _cast(_L.solve(a, b), rt)
+    sig = "(m,m),(m)->(m)" if vec else "(m,m),(m,n)->(m,n)"
+    if not vec and b.ndim < 2:
+        raise ValueError("%s: Input operand 1 does not have enough dimensions (has %d, gufunc core with signature %s "
+                         "requires 2)" % (name, b.ndim, sig))
+    bm = b.shape[0] if vec else b.shape[-2]
+    if bm != m:
+        raise ValueError("%s: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature %s (size %d "
+                         "is different from %d)" % (name, sig, bm, m))
+    core = b.shape[-1:] if vec else b.shape[-2:]
+    try:
+        lead = _np.broadcast_shapes(a.shape[:-2], b.shape[:-len(core)])
+    except ValueError:
+        remap = lambda x, k: _shape_str(x.shape) + "->" + _shape_str(x.shape[:-k]).rstrip(")") + \
+            ("," if x.ndim > k else "") + ",".join(["newaxis"] * k) + ")"
+        raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: %s %s  "
+                         "and requested shape %s" % (remap(a, 2), remap(b, len(core)), _shape_str(core))) from None
+    count = 1
+    for d in lead:
+        count *= d
+    out = lead + core
+    if count == 0:
+        return _np.zeros(out, dtype=rt)
+    A = _np.broadcast_to(a, lead + a.shape[-2:]).reshape((count,) + a.shape[-2:])
+    B = _np.broadcast_to(b, lead + core).reshape((count,) + core)
+    res = [_L.solve(A[i], B[i]) for i in range(count)]
+    r = res[0] if not lead else _np.array(res).reshape(out)
+    return _cast(r, rt)
 
 
 def inv(a):
-    a = _float(a)
+    a = _np.asarray(a)
     _square(a)
-    return _stacked(_L.inv, a, empty=lambda m, n, dt: ((n, n), dt))
+    (a,), rt = _prep("inv", (a,))
+    return _cast(_stacked(_L.inv, a, empty=lambda m, n, dt: ((n, n), dt)), rt)
 
 
 def matrix_power(a, n):
@@ -189,6 +299,7 @@ def _kernels():
 
 
 class _Result(tuple):
+    __slots__ = ()
     _fields = ()
 
     def __new__(cls, *values):
@@ -199,8 +310,35 @@ class _Result(tuple):
             return self[self._fields.index(name)]
         raise AttributeError(name)
 
+    def __setattr__(self, name, value):
+        if name in self._fields:
+            raise AttributeError("can't set attribute")
+        tuple.__setattr__(self, name, value)
+
     def __repr__(self):
         return "%s(%s)" % (type(self).__name__, ", ".join("%s=%r" % (f, v) for f, v in zip(self._fields, self)))
+
+    # (a named tuple's methods; copy and pickle rebuild it from its fields)
+    _field_defaults = {}
+
+    def __getnewargs__(self):
+        return tuple(self)
+
+    @classmethod
+    def _make(cls, iterable):
+        t = tuple(iterable)
+        if len(t) != len(cls._fields):
+            raise TypeError("Expected %d arguments, got %d" % (len(cls._fields), len(t)))
+        return cls(*t)
+
+    def _asdict(self):
+        return dict(zip(self._fields, self))
+
+    def _replace(self, **kw):
+        bad = set(kw) - set(self._fields)
+        if bad:
+            raise TypeError("Got unexpected field names: %r" % sorted(bad))
+        return type(self)(*[kw.get(f, v) for f, v in zip(self._fields, self)])
 
 
 class EigResult(_Result):
@@ -217,6 +355,14 @@ class SVDResult(_Result):
 
 class QRResult(_Result):
     _fields = ("Q", "R")
+
+
+class SlogdetResult(_Result):
+    __slots__ = ()
+    _fields = ("sign", "logabsdet")
+
+    def __new__(cls, sign, logabsdet):
+        return tuple.__new__(cls, (sign, logabsdet))
 
 
 def _eig(a, balance=True):
