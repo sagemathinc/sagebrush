@@ -383,15 +383,26 @@ fn fsub(x: &[u64], y: &[u64], p: u64) -> FPoly {
 /// stays a few milliseconds whatever the degree.
 const POLL_PRODUCTS: u64 = 1 << 20;
 
+thread_local! {
+    /// The coefficient products since the last host poll, across calls: a
+    /// factorization makes many calls of fewer than POLL_PRODUCTS each.
+    static SINCE_POLL: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 /// Count `n` coefficient products since the last host poll, polling (and
-/// so honouring Stop) once POLL_PRODUCTS have passed.
+/// so honouring Stop) once POLL_PRODUCTS have passed, in this call or the
+/// ones before it.
 #[inline]
-fn poll_products(since: &mut u64, n: u64) {
-    *since += n;
-    if *since >= POLL_PRODUCTS {
-        *since = 0;
-        sagebrush_interrupt::check_coarse();
-    }
+fn poll_products(n: u64) {
+    SINCE_POLL.with(|c| {
+        let since = c.get() + n;
+        if since >= POLL_PRODUCTS {
+            c.set(0);
+            sagebrush_interrupt::check_coarse();
+        } else {
+            c.set(since);
+        }
+    });
 }
 
 fn fmul(b: &Budget, x: &[u64], y: &[u64], p: u64) -> FResult<FPoly> {
@@ -400,7 +411,6 @@ fn fmul(b: &Budget, x: &[u64], y: &[u64], p: u64) -> FResult<FPoly> {
     }
     b.debit(mul_work(x.len() as u64, 64, y.len() as u64, 64))?;
     let mut r = vec![0u64; x.len() + y.len() - 1];
-    let mut since = 0u64;
     for (i, &u) in x.iter().enumerate() {
         if i % 256 == 0 {
             sagebrush_interrupt::check();
@@ -411,7 +421,7 @@ fn fmul(b: &Budget, x: &[u64], y: &[u64], p: u64) -> FResult<FPoly> {
         for (j, &w) in y.iter().enumerate() {
             r[i + j] = (r[i + j] + u * w) % p;
         }
-        poll_products(&mut since, y.len() as u64);
+        poll_products(y.len() as u64);
     }
     Ok(ftrim(r))
 }
@@ -425,7 +435,6 @@ fn fdivrem(b: &Budget, x: &[u64], y: &[u64], p: u64) -> FResult<(FPoly, FPoly)> 
     b.debit(div_work(r.len() as u64, 64, y.len() as u64, 64))?;
     let inv = finv(*y.last().unwrap(), p);
     let mut q = vec![0u64; r.len() - y.len() + 1];
-    let mut since = 0u64;
     for i in (0..q.len()).rev() {
         if i % 256 == 0 {
             sagebrush_interrupt::check();
@@ -436,7 +445,7 @@ fn fdivrem(b: &Budget, x: &[u64], y: &[u64], p: u64) -> FResult<(FPoly, FPoly)> 
             for (j, &w) in y.iter().enumerate() {
                 r[i + j] = (r[i + j] + p - c * w % p) % p;
             }
-            poll_products(&mut since, y.len() as u64);
+            poll_products(y.len() as u64);
         }
     }
     Ok((ftrim(q), ftrim(r)))

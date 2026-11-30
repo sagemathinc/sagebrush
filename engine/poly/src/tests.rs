@@ -495,4 +495,15 @@ fn modular_kernels_poll_the_host_by_work() {
     assert_eq!((r.len(), q.len()), (2 * n + 1, n + 1));
     assert!(mul_polls >= products / POLL_PRODUCTS - 1, "fmul: {} host polls for {} products", mul_polls, products);
     assert!(div_polls >= div_products / POLL_PRODUCTS - 1, "fdivrem: {} host polls for {} products", div_polls, div_products);
+    // (and across calls: many products below POLL_PRODUCTS each still poll,
+    // as a factorization's steps of degree 1000 do)
+    let (a, b) = (rnd(500), rnd(500));
+    hooks::reset();
+    for _ in 0..64 {
+        fmul(&Budget::unlimited(), &a, &b, p).unwrap();
+    }
+    let many = (64 * a.len() * b.len()) as u64;
+    let many_polls = hooks::coarse();
+    hooks::reset();
+    assert!(many_polls >= many / POLL_PRODUCTS - 1, "64 small products: {} host polls for {} products", many_polls, many);
 }
