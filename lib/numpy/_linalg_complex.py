@@ -463,7 +463,7 @@ def lstsq(a, b, rcond):
             rj = _ldexp(R[:, j], -t) - M @ x[:, j] if t <= 0 else None
             if rj is None or not _np.all(_np.isfinite(rj)):
                 rj, t = R[:, j] - u @ c[:, j], 0
-            elif cplx:
+            elif cb:
                 # (an entry of b - a x within its rounding error, about eps (|b| + |a| |x|), can swamp a small
                 # residual (1e200 - 9 (1e200 / 9)): there b - u u^H b where that is smaller, as LAPACK's residual
                 # comes from u^H b)

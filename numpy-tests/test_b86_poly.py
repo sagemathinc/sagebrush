@@ -218,5 +218,5 @@ for bb in ([1, np.inf, 2], [1, np.nan, 2], [1, 1j * np.inf, 2]):
 # (review 4: a pair of complex singular values one of which the SVD rounds to 0; a complex residual that b - a x
 # would swamp with rounding; a zero matrix with a nonfinite b; a NaN cutoff, which drops nothing)
 print(r(np.linalg.lstsq([[1j, 1j], [1e-16j, -1e-16j]], [0j, 1e-16j], rcond=1e-16 / 10)[0]))
-print(np.linalg.lstsq([[9j], [0j]], [1e200j, 1j])[1], np.linalg.lstsq([[0j], [0j]], [1j, np.inf])[:3], np.linalg.lstsq([[0.], [0.]], [1., np.nan])[:3])
+print(np.linalg.lstsq([[9j], [0j]], [1e200j, 1j])[1], np.linalg.lstsq([[9.], [0.]], [1e200j, 1j])[1], np.linalg.lstsq([[0j], [0j]], [1j, np.inf])[:3], np.linalg.lstsq([[0.], [0.]], [1., np.nan])[:3])
 print(np.linalg.lstsq(np.diag([1 + 0j, 1e-18]), [1 + 0j, 1e-18], rcond=np.nan)[:3], np.linalg.lstsq(np.diag([1., 1e-18]), [1., 1e-18], rcond=np.nan)[:3])
