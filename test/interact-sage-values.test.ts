@@ -186,3 +186,31 @@ except ValueError as e:
 `);
   assert.equal(out, "g 3\nk 5 2\nValueError cannot find widget or abbreviation for argument: 'v'\n");
 });
+
+test("after the third review: a dict slider's keys, the lowest precision of mixed reals, a rational default as a start", () => {
+  // (Sage 10.10's values, measured with its sage_interactive)
+  assert.deepEqual(run([
+    "val(lambda: slider({'A': 7, 'B': 8}), 1), val(lambda: slider({'B': 8, 'A': 7, 'C': 1}, default='A'))",
+    "val(lambda: slider(RR(1), RealField(100)(2))), parent(LOG[-1])",
+    "val(lambda: range_slider(RealField(128)(1), RealField(80)(2))), parent(LOG[-1][0])",
+    "val(lambda: slider(RealField(80)(1), RealField(100)(2))), parent(LOG[-1])",
+    "val(lambda: slider(RealField(100)(1), RealField(100)(2), RealField(70)(1/4))), parent(LOG[-1])",
+  ]), [
+    "'A' 'B' 'A'",
+    "1.00000000000000 Real Field with 53 bits of precision",
+    "(1.2500000000000000000000, 1.7500000000000000000000) Real Field with 80 bits of precision",
+    "1.0000000000000000000000 Real Field with 80 bits of precision",
+    "1.0000000000000000000 Real Field with 70 bits of precision",
+  ]);
+  const out = cli("--sage", "-c", `
+def f1(*, x=3/2): print('f1', repr(x))
+interact(f1, x=(0.0, 10.0, 2.0))
+def f2(x=3/2): print('f2', repr(x))
+interact(f2, x=(0, 10))
+def f4(x=7/2): print('f4', repr(x))
+interact(f4, x=(0, 10, 2))
+def f5(x=QQ(30)): print('f5', repr(x))
+interact(f5, x=(0.0, 10.0))
+`);
+  assert.equal(out, "f1 1.5\nf2 1\nf4 3\nf5 10.0\n");
+});

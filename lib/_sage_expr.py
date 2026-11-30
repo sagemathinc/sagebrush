@@ -6470,6 +6470,11 @@ def _latex_vector(entries):
     return "%s%s%s" % (_delim(l, "left"), ",\\,".join(latex(x) for x in entries), _delim(r, "right"))
 
 
+# ([display depth, characters] of each _latex_ being run: what latex() made
+# for it at its own depth)
+_latex_frames = []
+
+
 class _Latex:
     """latex(x): the LaTeX form of x (a LatexExpr string), and the settings
     of Sage's latex object (delimiters, macros, preamble, engine).  The
@@ -6507,7 +6512,12 @@ class _Latex:
         # LIMIT-SHOW87-1/2); a container inside itself or nested past the
         # recursion depth raises RecursionError, as Sage's latex())
         with _display_budget.display():
-            return _LatexExpr(self._of(v, ()))
+            r = _LatexExpr(self._of(v, ()))
+        if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]:
+            # (called by a _latex_ itself, not within a display of its own:
+            # its text is that _latex_'s part)
+            _latex_frames[-1][1] += len(r)
+        return r
 
     def _of(self, v, path):
         # LaTeX already, and the _latex_ protocol (also of a str subclass),
@@ -6515,12 +6525,17 @@ class _Latex:
         if isinstance(v, _LatexExpr):
             return _charged(str(v))
         if hasattr(v, "_latex_"):
-            # (its result as text, as before: a _latex_ may return 7; what its
-            # own latex() calls already charged is not charged again, so a
-            # vector's LaTeX costs its exact length)
-            before = _display_budget._spent[1]
-            t = str(v._latex_())
-            _charge(1, max(0, len(t) - (_display_budget._spent[1] - before)), "a _latex_")
+            # (its result as text, as before: a _latex_ may return 7; the
+            # text its own latex() calls made was charged, and is not charged
+            # again, so a vector's LaTeX costs its exact length; a display it
+            # shows meanwhile is charged as well)
+            frame = [_display_budget._depth[0], 0]
+            _latex_frames.append(frame)
+            try:
+                t = str(v._latex_())
+            finally:
+                _latex_frames.pop()
+            _charge(1, max(0, len(t) - frame[1]), "a _latex_")
             return t
         if isinstance(v, str):
             return _latex_text(v)

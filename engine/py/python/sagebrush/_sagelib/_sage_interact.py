@@ -29,12 +29,17 @@ def _field_of(ends):
     for a Python float; ("rational", None) for a rational; else ("int",
     None)."""
     import _sage_lang
+    # (of several reals, the lowest precision's field, as Sage's: RR(1) and
+    # RealField(100)(2) give RR)
+    precs = []
     for t in ends:
         if type(t).__name__ in ("RealNumberMP", "_RealLiteralMP"):
-            return "field", t.parent()
-    for t in ends:
-        if isinstance(t, _sage_lang.RealNumber) or type(t).__name__ == "Expression":
-            return "field", _sage_lang._RealField()
+            precs.append((t.parent().precision(), t.parent()))
+        elif isinstance(t, _sage_lang.RealNumber) or type(t).__name__ == "Expression":
+            precs.append((53, None))
+    if precs:
+        p, F = min(precs, key=lambda pf: pf[0])
+        return "field", _sage_lang._RealField() if p == 53 else F
     if any(isinstance(t, float) for t in ends):
         return "float", None
     if any(_is_rational(t) for t in ends):
@@ -101,6 +106,10 @@ class _slider:
         Control.__init__(self, default, label)
         self._field = None
         self.ints = False
+        if isinstance(vmin, dict):
+            # (a dict's keys are the values, as Sage's slider({'A': 7})
+            # passes 'A')
+            vmin = list(vmin)
         if vmax is None and not isinstance(vmin, (int, float, Fraction)):
             # (a list of values, pairs (label, value): the default's index,
             # or the nearest one's)
@@ -411,7 +420,8 @@ def _control(name, default, initial=None):
         # (an explicit control keeps its own default, as Sage's: slider(0,
         # 10, 2) with def f(x=9) starts at 0)
         return c
-    if isinstance(initial, (int, float)) and not isinstance(initial, bool) and isinstance(c, slider) and c.values is None:
+    from fractions import Fraction
+    if isinstance(initial, (int, float, Fraction)) and not isinstance(initial, bool) and isinstance(c, slider) and c.values is None:
         # (clamped to the slider's range, as Sage's: def f(x=20) with
         # (0, 10, 2) starts at 10)
         if c.ints:

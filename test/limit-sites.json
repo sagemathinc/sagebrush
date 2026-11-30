@@ -7537,15 +7537,15 @@
   "owner": "Sage kernel",
   "reason": "a complex value past the doubles: CC's numbers are doubles in Sagebrush, so it is refused rather than given as NaN (an unsupported case, not a cap)"
  },
- "lib/_sage_expr.py :: _Latex._of :: _charge(1, max(0, len(t) - (_display_budget._spent[1] - before)), \"a _latex_\") #0": {
+ "lib/_sage_expr.py :: _Latex.__call__ :: if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]: #0": {
   "class": "none",
   "owner": "visualization/display",
-  "reason": "charges a _latex_'s result less what its own latex() calls charged (the limit is _display_budget's, class 1)"
+  "reason": "reads the display depth, so a latex() call a _latex_ makes itself is that _latex_'s part (the limit is _display_budget's, class 1)"
  },
- "lib/_sage_expr.py :: _Latex._of :: before = _display_budget._spent[1] #0": {
+ "lib/_sage_expr.py :: _Latex._of :: frame = [_display_budget._depth[0], 0] #0": {
   "class": "none",
   "owner": "visualization/display",
-  "reason": "reads the display budget's spent count, so a _latex_'s own latex() calls are not charged twice (the limit is _display_budget's, class 1)"
+  "reason": "records the display depth of a _latex_ being run, so its own latex() calls are not charged twice (the limit is _display_budget's, class 1)"
  },
  "lib/_sage_expr.py :: _assume_simplify :: \"\"\"The assumptions' simplifications, applied through e (Maxima's simplify #0": {
   "class": "none",

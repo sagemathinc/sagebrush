@@ -87,3 +87,24 @@ print(at(12, lambda: ''.join(Typeset(1, 2)._repr_mimebundle_()[k] for k in ('tex
   assert.equal(lines[0], `${n} ${n} refused`);
   assert.deepEqual(lines.slice(1), ["5 refused", "8 refused", "22 refused", "9 refused", "12 refused"]);
 });
+
+test("a display shown inside a _latex_ is charged as well: the outer LaTeX is not charged less for it", () => {
+  // (show(1) inside P._latex_, which returns 'abcde': both are built, 12
+  // characters in all here, so 11 is refused: the 5 of 'abcde', show()'s
+  // $$1$$ and its text, and the text the CLI prints for it)
+  const out = cli("--sage", "-c", `
+import _display_budget as B
+class P:
+    def _latex_(self):
+        show(1)
+        return 'abcde'
+for n in [12, 11, 6]:
+    B.LIMITS['chars'] = n
+    try:
+        r = latex(P())
+        print('ok', n, r)
+    except MemoryError as e:
+        print('refused', n)
+`);
+  assert.deepEqual(out.split("\n").filter((l) => /^(ok|refused) /.test(l)), ["ok 12 abcde", "refused 11", "refused 6"]);
+});
