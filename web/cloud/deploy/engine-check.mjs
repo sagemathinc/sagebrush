@@ -1,4 +1,4 @@
-// The DEV site's engine, with no credential, through the site's own routes (core's web/engines.ts serves
+// A site's engine (DEV's; PROD's only with --present, cloud-prod.yml's evidence job), with no credential, through the site's own routes (core's web/engines.ts serves
 // /engine/<id>/<file> from the releases bucket for ANY id, not only the current one):
 //   node web/cloud/deploy/engine-check.mjs <site> <manifest.json> --present
 //     BEFORE the deploy (dev-auto-deploy r3 §1): the engine this artifact needs is already published: its manifest
@@ -51,8 +51,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [site, path, flag] = process.argv.slice(2);
   const present = flag === "--present";
   const fail = (m, code = 1) => { console.error("ENGINE CHECK FAILED: " + m); process.exit(code); };
-  if (site !== "https://dev.sagebrush.space") fail(`this check is for the DEV site only, not ${site}`);
   if (flag !== undefined && !present) fail(`unknown argument ${flag}`, 64);
+  // (PROD's only before a promotion: the after-deploy form, with latest.json, is DEV's)
+  if (!(site === "https://dev.sagebrush.space" || (site === "https://sagebrush.space" && present))) fail(`this check is for the DEV site, or PROD's with --present, not ${site}${present ? "" : " without --present"}`);
   const man = JSON.parse(readFileSync(path, "utf8"));
   const p = await engineProblems(site, man, { latest: !present });
   if (p.length) {

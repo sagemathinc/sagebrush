@@ -118,8 +118,9 @@ export const STEP_REVIEWED = {
   "b357a2671b57e7049d442b4e756b1ea5ccf7e55baf2ed830ba973c4bd1fc7b31":
     "windows-signing-check.yml check, check the signature (pwsh): the runner's own signtool verify, Get-AuthenticodeSignature, Get-FileHash, Out-File",  // (cloud-dev.yml deploy and record-stop, cloud-prod.yml deploy: the hosted service's deploys, Environment dev or prod
   // (deployments and issues: write).  Each node file is a repo script under web/cloud/deploy or web/cloud/sync
-  // (CODEOWNERS: William) that downloads no code; the only fetch is npm ci from a lockfile, --ignore-scripts, and
-  // npx runs the cf it installed; every write is under $RUNNER_TEMP or the Worker's .cloudflare output dir)
+  // (CODEOWNERS: William) that runs no downloaded code (its network use is reads to check, and Cloudflare's and
+  // GitHub's APIs); the only package fetch is npm ci from a lockfile, --ignore-scripts, and npx runs the cf it
+  // installed; the shell's own writes are under $RUNNER_TEMP and the Worker's .cloudflare output dir)
   "7c6684d10bb743368f8f702683add5ae2a631571dbef39fa1a7ff95520d3e2f1":
     "cloud-dev.yml deploy, the artifact: echo to $RUNNER_TEMP/step, node web/cloud/deploy/check-artifact.mjs with the plan's commits and the run id",
   "893e7f4322bedaf45d191f2e181c26da3096de13cc922793383976239ed1bdcb":
@@ -190,7 +191,7 @@ export const ENV_REVIEWED = {
   ALLOW_FRESH: "read by the wasm-modules action's own install step",
   RELEASE: "read by the wasm-modules action's own fetch step (its release input: add --release)",
   // (cloud-dev.yml and cloud-prod.yml, the hosted service's deploys: read by their own steps and web/cloud/deploy's scripts)
-  GITHUB_TOKEN: "the deploy scripts' token for deployment records and the failure issue (records.mjs, attempt.mjs, record.mjs, issue.mjs)",
+  GITHUB_TOKEN: "the deploy scripts' token for deployment records and the failure issue (attempt.mjs, record.mjs, issue.mjs)",
   REPO: "the repository those records are in (the same scripts)",
   RUN_URL: "the run's own URL, written into a record (record.mjs, attempt.mjs, issue.mjs)",
   RECORD_ENV: "the deployment environment record.mjs writes to (prod-site in cloud-prod.yml)",
@@ -205,10 +206,10 @@ export const ENV_REVIEWED = {
   SCAN_NAMES: "scan-log.mjs: the variables whose values must not appear in cf's log",
   NO_COLOR: "the cf CLI's output without color",
   CF_SEND_TELEMETRY: "the cf CLI's telemetry, off",
-  AUTO_DEV_MESSAGE: "cloud-dev.yml: this run's message on its Worker version (cf deploy --message), read back by dev-state.mjs",
+  AUTO_DEV_MESSAGE: "cloud-dev.yml: this run's message on its Worker version (cf deploy --message), read back by dev-state.mjs and attempt.mjs",
   PROD_MESSAGE: "cloud-prod.yml: this run's message on its Worker versions (cf deploy --message)",
   CLOUD_SHA: "the DEV size probe and purge canary: the commit deployed, in their records",
-  CORE_SHA: "the DEV size probe and purge canary: the core commit deployed, in their records",
+  CORE_SHA: "the DEV size probe: the core commit deployed, in its record",
 };
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a
 // later step's environment and PATH, are not here)
