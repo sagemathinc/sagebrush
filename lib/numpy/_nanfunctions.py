@@ -93,13 +93,22 @@ def _initial_nan(initial):
     return initial is not _NoValue and initial is not None and bool(np.any(np.isnan(np.asarray(initial))))
 
 
-def _runs_invalid(a, axis, where):
+def _runs_invalid(a, axis, where, dtype=None, out=None):
     # (add.reduce from a NaN seed: the iterator's inner loop, when it runs along reduced axes (those it can coalesce
     # with it too), is summed pairwise on its own and then added to the seed, so an invalid sum within one run still
     # raises the flag; a reduction whose inner loop is along a kept axis adds each element to the seed (NaN) itself.
     # With where=, NumPy's masked loop sums each stretch of kept elements within a run on its own: an element left out
     # ends one. Each stretch is summed here as such a run is, pairwise in the data's dtype: the stretches of one length
-    # gathered as the rows of an array and summed along them)
+    # gathered as the rows of an array and summed along them. The sums are in the loop's dtype: dtype=, else the data's
+    # and out's promoted)
+    t = np.dtype(dtype) if dtype is not None else a.dtype if out is None else np.result_type(a.dtype, out.dtype)
+    if t.kind not in "fc":
+        return False
+    if t != a.dtype:  # (cast laid out as a is, as the sum has already given any warning)
+        perm = sorted(range(a.ndim), key=lambda i: -abs(a.strides[i]))
+        with np.errstate(all="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            a = a.transpose(perm).astype(t).transpose([perm.index(i) for i in range(a.ndim)])
     nd = a.ndim
     if nd == 0 or a.size == 0:
         return False
@@ -156,20 +165,29 @@ def nan_to_num(x, copy=True, nan=0.0, posinf=None, neginf=None):
                                 "'same_kind'" % ("array data" if isinstance(v, np.ndarray) else "scalar", d.dtype.name))
             if type(v) is int and not -2**63 <= v < 2**63:
                 v = float(v)  # (as NumPy converts a Python int past int64: 10**400's OverflowError)
+            py = type(v) in (int, float)
             v = np.asarray(v)
             while v.ndim > d.ndim and v.shape[0] == 1:
                 v = v[0]  # (assignment drops the value's leading dimensions of 1)
             if v.ndim > d.ndim or np.broadcast_shapes(v.shape, d.shape) != d.shape:
                 raise ValueError("could not broadcast input array from shape %s into shape %s"
                                  % (np._shape_text(v.shape), np._shape_text(d.shape)))
+            big = False
             if v.dtype.kind == "f" and v.dtype.itemsize > d.dtype.itemsize:
-                # (np.copyto's cast of a finite value past d's range: the 'over' flag, for a scalar whether or not
-                # any element takes it (it is cast once), for an array only where one does)
+                # (np.copyto's cast of a finite value past d's range: the 'over' flag. A Python scalar is cast once,
+                # first, whether or not any element takes it; a NumPy scalar (0-d) once, after the read-only check,
+                # if any does; an array element by element, the flag after the copy, where one is used)
                 with np.errstate(over="ignore", invalid="ignore"):
                     big = np.isfinite(v) & np.isinf(v.astype(d.dtype))
-                if np.any(big if v.ndim == 0 else big & m):
+                big = bool(np.any(big if py else big & m))
+                if big and v.ndim == 0:
+                    if not py and not d.flags.writeable:
+                        raise ValueError("assignment destination is read-only")
                     _fp_invalid("cast", "over")
+                    big = False
             d[...] = np.where(m, v, d)
+            if big:
+                _fp_invalid("cast", "over")
     return x[()] if isscalar else x
 
 
@@ -262,7 +280,7 @@ def nansum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue,
     a, mask = _replace_nan(a, 0)
     initial = _str_initial(a, dtype, out, initial)
     r = _sum(a, axis, dtype, out, _kd(keepdims), initial, where)
-    if mask is not None and (_runs_invalid(a, axis, where) if _initial_nan(initial) else _new_nan(r)):
+    if mask is not None and (_runs_invalid(a, axis, where, dtype, out) if _initial_nan(initial) else _new_nan(r)):
         _fp_invalid("reduce")
     return r
 

@@ -456,3 +456,26 @@ for mode in ("raise", "warn"):
         show("u6f " + mode, lambda: np.nan_to_num(np.array([complex(n, n)], np.complex64), nan=1e40, neginf=-1e40))
         show("u6g " + mode, lambda: np.nan_to_num(np.array([n], np.float32), nan=np.inf))
         show("u6h " + mode, lambda: np.nan_to_num(np.array([n]), nan=1e300))
+
+# sixth review round: a masked NaN-seeded sum's stretches summed in the loop's dtype (dtype=); nan_to_num's cast flag:
+# a NumPy scalar only where used, after the read-only check; an array's after its copy
+show("v1a", raising_quiet(lambda: np.nansum(np.array([3e38, 3e38, -np.inf, n], np.float32), dtype=np.float64, initial=n,
+                                            where=[True, True, True, False])))
+show("v1b", raising_quiet(lambda: np.nansum(np.array([3e38, 3e38, -np.inf, n]), dtype=np.float32, initial=n,
+                                            where=[True, True, True, False])))
+show("v1c", raising_quiet(lambda: np.nansum(np.array([3e38, 3e38, -np.inf, n], np.float32), out=np.empty((), np.float64),
+                                            initial=n, where=[True, True, True, False])))
+for mode in ("raise", "warn"):
+    with np.errstate(over=mode):
+        for tag, data, val, ro_ in (("v2a", [2.], np.float64(1e40), False), ("v2b", [n, 2.], np.float64(1e40), False),
+                                    ("v2c", [n, 2.], np.array(1e40), False), ("v2d", [n], np.float64(1e40), True),
+                                    ("v2e", [n], 1e40, True), ("v3a", [n, n], [1e40, 5.], False),
+                                    ("v3b", [n, n], np.array([1e40, 5.]), True), ("v3c", [2., n], 1e40, False)):
+            a = np.array(data, np.float32)
+            a.flags.writeable = not ro_
+            show(tag + " " + mode, lambda: np.nan_to_num(a, copy=False, nan=val))
+            print(tag, mode, a.tolist())
+    with np.errstate(over=mode):
+        a = np.array([complex(n, n), p], np.complex64)
+        show("v3d " + mode, lambda: np.nan_to_num(a, copy=False, nan=[1e40, 5.], posinf=1e40))
+        print("v3d", mode, a.tolist())
