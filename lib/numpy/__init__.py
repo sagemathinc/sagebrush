@@ -2915,8 +2915,11 @@ def broadcast_to(array, shape, subok=False):
 
 
 def broadcast_arrays(*args, subok=False):
-    shape = broadcast_shapes(*[asarray(a).shape for a in args])
-    return [broadcast_to(a, shape) for a in args]
+    # (a tuple, as NumPy 2's: an array already of the broadcast shape is itself, any other a read-only broadcast view
+    # (NumPy's is writable, with a warning on write))
+    args = [asarray(a) for a in args]
+    shape = broadcast_shapes(*[a.shape for a in args])
+    return tuple(a if a.shape == shape else broadcast_to(a, shape) for a in args)
 
 
 def broadcast_shapes(*args):
