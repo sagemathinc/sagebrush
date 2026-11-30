@@ -315,16 +315,23 @@ def _qr_raw(a, mode):
     a = _float(a)
     h, tau = _stacked(lambda m: tuple(_L.qr_raw(m)), a, empty=lambda m, n, dt: [((m, n), dt), ((min(m, n),), dt)])
     if mode == "r":
-        return _np.triu(h[..., :min(a.shape[-2:]), :]).astype(rt)
+        return _to(_np.triu(h[..., :min(a.shape[-2:]), :]), rt)
     if mode == "raw":
-        return _np.swapaxes(h, -1, -2).astype(rt), tau.astype(rt)
-    return h.astype(rt)
+        return _to(_np.swapaxes(h, -1, -2), rt), _to(tau, rt)
+    return _to(h, rt)
 
 
 def _real_t(*arrays):
-    """NumPy linalg's result type for real inputs: float32 when every input is float32, else float64 (computed in
-    float64 either way, as NumPy's _commonType)."""
+    """NumPy linalg's result type (_commonType's) for real inputs: float32 if every input is, else float64."""
     return _np.float32 if all(_np.asarray(x).dtype == _np.float32 for x in arrays) else _np.float64
+
+
+def _to(x, t):
+    """x.astype(t), NumPy's overflow in cast (np.errstate)."""
+    y = x.astype(t)
+    if _np.any(_np.isinf(y) > _np.isinf(x)):
+        _fp_error("over", "cast")
+    return y
 
 
 def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
@@ -351,7 +358,7 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
         return _np.zeros(a.shape[:-2] + (n, m), dtype=a.dtype)
     u, s, vt = svd(a, full_matrices=False, hermitian=hermitian)
     rt = _real_t(a)
-    u, s, vt = u.astype(rt), s.astype(rt), vt.astype(rt)
+    u, s, vt = _to(u, rt), _to(s, rt), _to(vt, rt)
     s0 = s
     cutoff = rcond[..., _np.newaxis] * _np.amax(s, axis=-1, keepdims=True)
     large = s > cutoff
@@ -376,7 +383,7 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
     v = _np.swapaxes(vt, -1, -2)
     # (finite: (V s) U^T, as before, whose rounding MATLAB's pinv shares; with an Inf, NumPy's V (s U^T), its NaNs)
     res = _np.matmul(v, p) if _np.any(_np.isinf(s)) else _np.matmul(v * s[..., _np.newaxis, :], ut)
-    if _np.any(_np.isinf(p)) and _np.any(_np.matmul((v == 0).astype(_np.float64), _np.isinf(p).astype(_np.float64)) > 0):
+    if _np.any(_np.isinf(p)) and _np.any(_np.isnan(_np.matmul(v, _np.where(_np.isnan(p), 0, p)))):
         _fp_error("invalid", "matmul")
     return res
 
@@ -389,7 +396,7 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
     A = _np.asarray(A)
     if A.ndim < 2:
         return int(not _np.all(A == 0))
-    S = svd(A, compute_uv=False, hermitian=hermitian).astype(_real_t(A))
+    S = _to(svd(A, compute_uv=False, hermitian=hermitian), _real_t(A))
     if tol is None:
         if rtol is None:
             rtol = max(A.shape[-2:]) * _np.finfo(S.dtype).eps
@@ -402,8 +409,8 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
 
 
 def lstsq(a, b, rcond=None):
-    """As NumPy 2.5's (LAPACK dgelsd, in _nplinalg): rank as a NumPy int32, the residuals only when the rank is N
-    and M > N, float32 results for float32 inputs; an array rcond broadcast as the gufunc's third input."""
+    """As NumPy 2.5's (dgelsd, with _nplinalg's noise check): an int32 rank, residuals only when the rank is N and
+    M > N, float32 results for float32 inputs, an array rcond broadcast as the gufunc's third input."""
     a, b = _np.asarray(a), _np.asarray(b)
     is_1d = b.ndim == 1
     if is_1d:
@@ -418,10 +425,10 @@ def lstsq(a, b, rcond=None):
     a, B = _float(a), _float(b)
     if rcond is None:
         rcond = _np.finfo(_np.float64).eps * max(n, m)
-    # (rcond is the gufunc's float64 input: a string or complex one refused as NumPy's cast refuses it)
+    # (NumPy's rcond: float() refuses a Python complex, the cast any other non-real)
+    if type(rcond) is complex:
+        float(rcond)
     r = _np.asarray(rcond)
-    if r.dtype.kind == "c":
-        raise TypeError("float() argument must be a string or a real number, not 'complex'")
     if r.dtype.kind not in "biuf":
         raise _np._UFuncTypeError("Cannot cast ufunc 'lstsq' input 2 from %r to dtype('float64') with casting rule "
                                   "'same_kind'" % (r.dtype,))
@@ -432,7 +439,7 @@ def lstsq(a, b, rcond=None):
     x, resid, s = (_np.array([t[i] for t in res]).reshape(r.shape + res[0][i].shape) for i in (0, 1, 3))
     if is_1d:
         x = x[..., 0]
-    return x.astype(rt), (resid if full else _np.zeros(0)).astype(rt), rank, s.astype(rt)
+    return _to(x, rt), _to(resid if full else _np.zeros(0), rt), rank, _to(s, rt)
 
 
 def _fp_error(kind, what):
@@ -455,7 +462,7 @@ def _reshape(r, shape):
 
 def _multi_svd_norm(x, row_axis, col_axis, op, initial=None):
     y = _np.moveaxis(x, (row_axis, col_axis), (-2, -1))
-    s = svd(y, compute_uv=False).astype(_real_t(x))
+    s = _to(svd(y, compute_uv=False), _real_t(x))
     return op(s, axis=-1) if initial is None else op(s, axis=-1, initial=initial)
 
 

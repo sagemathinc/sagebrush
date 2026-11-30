@@ -249,3 +249,27 @@ show("norm keepdims matrix", lambda: L.norm(np.ones((2, 3, 4)), ord=1, axis=(-1,
 show("norm nuc keepdims", lambda: L.norm(np.arange(8.0).reshape(2, 2, 2), ord="nuc", axis=(-1, 0), keepdims=True))
 show("norm keepdims", lambda: L.norm(np.ones((2, 2)), keepdims=True))
 show("norm bad matrix ord", lambda: L.norm(np.ones((2, 2)), ord=3))
+
+
+# (r0400 review: Inf - Inf in pinv's product is invalid, as Inf times 0; the float32 results' casts overflow under
+# np.errstate; a complex rcond array is refused by the cast, a Python complex by float())
+def errstate(f, **kw):
+    def g():
+        with np.errstate(**kw):
+            return f()
+    return g
+
+
+sub = np.float32([[1e-41, 2e-41], [3e-41, 4e-41]])
+big = np.float32([[3e38], [3e38]])
+show("pinv float32 Inf - Inf raise", errstate(lambda: L.pinv(sub, rcond=0), over="ignore", invalid="raise"))
+show("pinv float32 Inf - Inf", errstate(lambda: np.isnan(L.pinv(sub, rcond=0)), over="ignore"))
+show("lstsq float32 cast overflow raise", errstate(lambda: L.lstsq(np.float32([[1e-40]]), np.float32([1.0])), over="raise"))
+show("qr r float32 cast overflow raise", errstate(lambda: L.qr(big, mode="r"), over="raise"))
+show("qr raw float32 cast overflow raise", errstate(lambda: L.qr(big, mode="raw"), over="raise"))
+show("matrix_norm 2 float32 cast overflow raise", errstate(lambda: L.matrix_norm(big, ord=2), over="raise"))
+show("matrix_rank float32 cast overflow raise", errstate(lambda: L.matrix_rank(big), over="raise"))
+show("qr r float32 cast overflow", lambda: L.qr(big, mode="r"))
+show("lstsq rcond complex array", lambda: L.lstsq([[1.0]], [1.0], rcond=np.array([1 + 0j])))
+show("lstsq rcond complex128", lambda: L.lstsq([[1.0]], [1.0], rcond=np.complex128(1)))
+show("lstsq rcond Python complex", lambda: L.lstsq([[1.0]], [1.0], rcond=1j))

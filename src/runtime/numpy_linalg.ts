@@ -951,8 +951,42 @@ function gebd2(a: Float64Array, M: number, N: number) {
 
 // numpy.linalg.lstsq of the m x n A (row-major) and the m x k B (row-major): [x (n x k, row-major), the residual
 // sums of squares (k: rows n.. of the transformed B, as dgelsd leaves them, when the rank is n and m > n, else 0),
-// rank, s (min(m, n), descending)]. An A with an Inf or NaN is NumPy's LinAlgError
+// rank, s (min(m, n), descending)]. An A with an Inf or NaN is NumPy's LinAlgError.
+// One deviation from dgelsd: when the cutoff keeps singular values at or below NumPy's default one, max(m, n) eps
+// max(s) (rounding residues of an exactly rank-deficient A, which land on either side of a cutoff near eps max(s)
+// with the order of the Householder updates' sums), and the answer at the default cutoff has the smaller residual
+// |A x - B| (computed in twice the working precision), that answer is returned: x along such a direction is 1/s
+// times a rounding residue, and its own rounding in x then makes the fit worse than dropping it (B112: a 6 x 2 A
+// with equal columns at rcond = 0 kept s = 2.3e-15, x ~ 1e15, residual 8.60, where x = 0 gives 6.48)
 function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: number, rcond: number): [Float64Array, Float64Array, number, Float64Array] {
+  const r = gelsdAt(A, m, n, B0, k, rcond), rank = r[2], s = r[3], def = Math.max(m, n) * 2 ** -52;
+  if (rank === 0 || !(s[rank - 1] <= def * s[0])) return r;
+  const t = gelsdAt(A, m, n, B0, k, def);
+  return t[2] < rank && lsSse(A, m, n, B0, k, t[0]) < lsSse(A, m, n, B0, k, r[0]) ? t : r;
+}
+
+// The sum over B's k columns of |A x - b|^2 (A m x n, B m x k, x n x k, row-major), each element of A x - b as by a
+// dot product in twice the working precision (Dekker's product, Knuth's sum); NaN past 2^996 (the split overflows)
+function lsSse(A: Float64Array, m: number, n: number, B: Float64Array, k: number, x: Float64Array): number {
+  let t = 0;
+  for (let j = 0; j < k; j++) {
+    pollInterrupt();
+    for (let i = 0; i < m; i++) {
+      let s = -B[i * k + j], c = 0;
+      for (let l = 0; l < n; l++) {
+        const a = A[i * n + l], b = x[l * k + j], p = a * b;
+        const ah = a * 134217729 - (a * 134217729 - a), bh = b * 134217729 - (b * 134217729 - b);
+        const al = a - ah, bl = b - bh, q = s + p, z = q - s;
+        c += al * bl - (((p - ah * bh) - al * bh) - ah * bl) + (s - (q - z)) + (p - z);
+        s = q;
+      }
+      t += (s + c) * (s + c);
+    }
+  }
+  return t;
+}
+
+function gelsdAt(A: Float64Array, m: number, n: number, B0: Float64Array, k: number, rcond: number): [Float64Array, Float64Array, number, Float64Array] {
   const mn = Math.min(m, n), mx = Math.max(m, n);
   const x = new Float64Array(n * k), resid = new Float64Array(k), s = new Float64Array(mn);
   // (column-major B, max(m, n) rows, those past m zero, as NumPy's buffer)
@@ -2150,9 +2184,10 @@ newBuiltinModule("_nplinalg", (m) => {
     const [m, n] = dims(sa), [br, k] = dims(sb);
     if (br !== m) raise(T.ValueError, "gelsd: A and B must have the same number of rows");
     // (mat's copies, A's column-major copy and the bidiagonalized one, B's (max(m, n) rows), the bidiagonal's
-    // right vectors, the solution's copies and the outputs)
+    // right vectors, the solution's copies and the outputs; one solution more, kept while gelsd's noise check makes a
+    // second)
     const mn = Math.min(m, n), mx = Math.max(m, n);
-    work(5 * m * n + 3 * mn * mn + 3 * m * k + 4 * mx * k + 8 * (m + n) + k, "lstsq");
+    work(5 * m * n + 3 * mn * mn + 3 * m * k + 4 * mx * k + 8 * (m + n) + k + n * k, "lstsq");
     const [A] = mat(sa), [B] = mat(sb);
     const [x, resid, rank, s] = gelsd(A, m, n, B, k, rcond instanceof Obj.FloatBox ? rcond.v : Number(rcond));
     return tuple([out(x, [n, k]), out(resid, [k]), rank, out(s, [mn])]);
