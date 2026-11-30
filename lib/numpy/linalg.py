@@ -47,19 +47,6 @@ def _scaled(m):
     return _ldexp(m, k), k
 
 
-def _colscaled(B):
-    """(B, ks): each column of B scaled as _scaled scales a matrix (a large column then doesn't erase a small one)"""
-    cols = [_scaled(B[:, j]) for j in range(B.shape[1])]
-    return (_np.stack([c for c, _ in cols], axis=1) if cols else B), [k for _, k in cols]
-
-
-def _colldexp(x, ks):
-    """x's column j times 2^ks[j], exactly"""
-    if len(set(ks)) <= 1:
-        return _ldexp(x, ks[0]) if ks else x
-    return _np.stack([_ldexp(x[:, j], kj) for j, kj in enumerate(ks)], axis=1)
-
-
 def _stacked(f, a, *rest, empty=None):
     """Apply f to each matrix of a stack (..., M, N); results are stacked back."""
     a = _float(a)
@@ -348,53 +335,9 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
 
 
 def lstsq(a, b, rcond=None):
-    a, b = _np.asarray(a), _np.asarray(b)
-    if a.dtype.kind == "c" or b.dtype.kind == "c":
-        from numpy._linalg_complex import clstsq
-        return clstsq(a, b, rcond)
-    # (float32 results for float32 operands, NumPy's)
-    single = a.dtype == _np.float32 and b.dtype == _np.float32
-    a, b = _float(a), _float(b)
-    vec = b.ndim == 1
-    B = b.reshape(-1, 1) if vec else b
-    for t in (a, B):
-        if t.ndim != 2:
-            raise LinAlgError("%d-dimensional array given. Array must be two-dimensional" % t.ndim)
-    m, n = a.shape
-    if B.shape[0] != m:
-        raise LinAlgError("Incompatible dimensions")
-    # (LAPACK's SVD fails on a matrix with an infinity or a NaN; NumPy reports that)
-    if not _np.all(_np.isfinite(a)):
-        raise LinAlgError("SVD did not converge in Linear Least Squares")
-    # (a and each column of b scaled into range, exactly, which x and the residuals undo; 1/s then representable)
-    a, k = _scaled(a)
-    B, kb = _colscaled(B)
-    u, s, vh = svd(a, full_matrices=False)
-    # (computed in float64, float32 too, as NumPy's: its machine precision)
-    eps = _np.finfo(_np.float64).eps
-    if rcond is None:
-        rcond = eps * max(m, n)
-    # (LAPACK's dlalsd: a cutoff of 0 or less, or of 1 or more, is machine precision)
-    if not 0 < rcond < 1:
-        rcond = eps
-    cutoff = rcond * (s.max() if s.size else 0.0)
-    keep = s > cutoff
-    # (the rank a NumPy int32, as NumPy's gufunc gives it)
-    rank = _np.int32(_np.sum(keep))
-    sinv = _np.where(keep, 1.0 / _np.where(keep, s, 1.0), 0.0)
-    x = vh.T @ (sinv[:, None] * (u.T @ B))
-    if rank == n and m > n:
-        r = B - a @ x
-        resid = _colldexp(_np.sum(r * r, axis=0)[None, :], [-2 * j for j in kb])[0]
-    else:
-        resid = _np.zeros(0)
-    x = _colldexp(x, [k - j for j in kb])
-    if vec:
-        x = x.ravel()
-    s = _ldexp(s, -k)
-    if single:
-        x, resid, s = x.astype(_np.float32), resid.astype(_np.float32), s.astype(_np.float32)
-    return x, resid, rank, s
+    # (in numpy._linalg_complex, loaded on the first call)
+    from numpy._linalg_complex import lstsq
+    return lstsq(_np.asarray(a), _np.asarray(b), rcond)
 
 
 def norm(x, ord=None, axis=None, keepdims=False):

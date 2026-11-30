@@ -204,3 +204,14 @@ print(PP.polyfit(x3, [0, 1, 2], 1, rcond=-1, full=True)[1][1])
 print(np.linalg.lstsq(np.array([[1.0]]), np.array([[1e300, 1e-300]]))[0], np.linalg.lstsq(np.array([[1j]]), np.array([[1e300j, 1e-300j]]))[0])
 print(np.linalg.lstsq(np.array([[1e-100j], [0j]]), np.array([1e300j, 0j]))[1], np.linalg.lstsq(np.array([[1e-100], [0.]]), np.array([1e300, 0.]))[:2])
 print(r(np.roots([1, 3 + 1j, -2 - 1j, -2 - 2j, -2 - 3j, -3 + 3j, 0j, 1 - 3j]), 6))
+
+# least squares with b in range left unscaled (a residual 1 beside a 1e200, a 1e-150 part beside a 1e200 one),
+# a kept subnormal singular value divided by, not inverted; complex eigenvalues of entries near overflow
+print(np.linalg.lstsq([[1.], [0.]], [1e200, 1.])[1], np.linalg.lstsq([[1j], [0j]], [1e200j, 1j])[1])
+print(np.linalg.lstsq([[1 + 0j]], [1e200 + 1e-150j])[0], np.linalg.lstsq([[1.]], [1e200 + 1e-150j])[0])
+d = np.array([1., 1e-310])
+print(np.linalg.lstsq(np.diag(d), d, rcond=5e-311)[:3], np.linalg.lstsq(np.diag(d).astype(complex), d.astype(complex), rcond=5e-311)[0])
+print(np.linalg.eigvals(np.array([[1.4e308 + 1.4e308j]])), np.linalg.eigvals(np.array([[1.4e308 + 1.4e308j, 1], [1, 0]])))
+print(np.linalg.eigvals(np.array([[1e308 + 1e308j, 1e308], [1j, 2]])))
+for bb in ([1, np.inf, 2], [1, np.nan, 2], [1, 1j * np.inf, 2]):
+    print(np.linalg.lstsq(np.array([[1., 2], [3, 4], [5, 7]]), np.array(bb))[:2], np.linalg.lstsq(np.ones((3, 2)), np.array(bb))[:2])

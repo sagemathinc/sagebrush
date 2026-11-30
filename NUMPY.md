@@ -136,7 +136,9 @@ pass, and CI runs them.
   their modules' functions), imported when first used, as NumPy imports it.
   Complex companion matrices take `np.linalg.eigvals`' complex path (LAPACK's
   `zlahqr` algorithm, in Python), and complex least squares an equivalent
-  real problem.
+  real problem. An `lstsq` solution beyond float64's range comes out as
+  ±inf or a signed zero, where LAPACK's order of operations may give NaN
+  or +0 instead.
 - **`np.testing`.**
 - **Scalars:** NumPy 2's scalar types (`np.float64(1.5)`, `np.int64`,
   `np.True_`) print and promote as in NumPy.

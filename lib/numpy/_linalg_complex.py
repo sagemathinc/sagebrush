@@ -1,12 +1,12 @@
-"""numpy.linalg for complex matrices: eigvals (LAPACK's zlahqr algorithm) and lstsq (an equivalent real
-problem). Its own module, imported by numpy.linalg on the first complex call, so that numpy's start doesn't
-load it."""
+"""numpy.linalg's eigvals for complex matrices (LAPACK's zlahqr algorithm) and lstsq (complex ones as an
+equivalent real problem). Its own module, imported by numpy.linalg on the first complex eigvals or the first
+lstsq, so that numpy's start doesn't load it."""
 
 import cmath as _cmath
 import math as _math
 
 import numpy as _np
-from numpy.linalg import LinAlgError, _colldexp, _colscaled, _float, _ldexp, _scaled, _square, svd
+from numpy.linalg import LinAlgError, _float, _ldexp, _square, svd
 
 
 def ceigvals(a):
@@ -92,16 +92,23 @@ def _zlascl(rows, cfrom, cto):
     small, big = _SAFMIN, 1.0 / _SAFMIN
     done = False
     while not done:
-        cfrom1, cto1 = cfrom * small, cto / big
-        if abs(cfrom1) > abs(cto) and cto != 0:
+        cfrom1 = cfrom * small
+        if cfrom1 == cfrom:
+            # (cfrom infinite: a zero multiplier, as LAPACK's)
+            mul, done = cto / cfrom, True
+        elif cto / big == cto:
+            # (cto infinite or zero: multiplied by it)
+            mul, done = cto, True
+        elif abs(cfrom1) > abs(cto) and cto != 0:
             mul, cfrom = small, cfrom1
-        elif abs(cto1) > abs(cfrom):
-            mul, cto = big, cto1
+        elif abs(cto / big) > abs(cfrom):
+            mul, cto = big, cto / big
         else:
             mul, done = cto / cfrom, True
         for row in rows:
             for k in range(len(row)):
-                row[k] *= mul
+                # (part by part, as Fortran multiplies by a real)
+                row[k] = complex(row[k].real * mul, row[k].imag * mul)
 
 
 def _zlarfg(alpha, x):
@@ -129,7 +136,8 @@ def _zlarfg(alpha, x):
 def _ceigvals1(H, n):
     abs1 = lambda z: abs(z.real) + abs(z.imag)
     # (zgeev: a matrix whose largest entry is out of [2^-459, 2^459] scaled into it, its eigenvalues scaled back)
-    anrm = max(abs(z) for row in H for z in row)
+    # (the largest modulus by hypot, which is inf where abs() would raise, as LAPACK's zlange)
+    anrm = max(_math.hypot(z.real, z.imag) for row in H for z in row)
     cscale = 2.0 ** -459 if 0 < anrm < 2.0 ** -459 else 2.0 ** 459 if anrm > 2.0 ** 459 else None
     if cscale is not None:
         _zlascl(H, anrm, cscale)
@@ -344,10 +352,29 @@ def _ceigvals1(H, n):
     return w
 
 
-def clstsq(a, b, rcond):
-    """lstsq with complex a or b, as LAPACK's zgelsd: for a real a, a real problem for b's real and imaginary parts
-    together; for a complex a, the real problem [[Re a, -Im a], [Im a, Re a]] [Re x; Im x] = [Re b; Im b], whose
-    singular values are a's, each twice, kept or dropped in pairs (so that x stays linear in b)."""
+def _inrange(m):
+    """(m * 2^k, k): m's largest entry brought just inside [2^-969, 2^969] when it is outside, as LAPACK's dgelsd
+    scales (to its smlnum or bignum, here by a power of 2: exact); entries well inside that range are left alone"""
+    big = float(_np.max(_np.abs(m))) if m.size else 0.0
+    if big == 0 or big != big or big == float("inf") or 2.0 ** -969 <= big <= 2.0 ** 969:
+        return m, 0
+    e = _math.frexp(big)[1]
+    k = 969 - e if big > 1 else -968 - e
+    return _ldexp(m, k), k
+
+
+def _colldexp(x, ks):
+    """x's column j times 2^ks[j], exactly"""
+    if len(set(ks)) <= 1:
+        return _ldexp(x, ks[0]) if ks else x
+    return _np.stack([_ldexp(x[:, j], kj) for j, kj in enumerate(ks)], axis=1)
+
+
+def lstsq(a, b, rcond):
+    """numpy.linalg.lstsq, as LAPACK's dgelsd and zgelsd. A complex a is solved as the real problem
+    [[Re a, -Im a], [Im a, Re a]] [Re x; Im x] = [Re b; Im b], whose singular values are a's, each twice, kept or
+    dropped in pairs (so that x stays linear in b); a complex b with a real a as one real problem for b's real
+    and imaginary parts together."""
     vec = b.ndim == 1
     B = b.reshape(-1, 1) if vec else b
     for t in (a, B):
@@ -357,46 +384,94 @@ def clstsq(a, b, rcond):
     if B.shape[0] != m:
         raise LinAlgError("Incompatible dimensions")
     single = a.dtype in (_np.float32, _np.complex64) and b.dtype in (_np.float32, _np.complex64)
+    cb = a.dtype.kind == "c" or b.dtype.kind == "c"
     # (computed in double precision, single too, as NumPy's: its machine precision)
     eps = _np.finfo(_np.float64).eps
     if rcond is None:
         rcond = eps * max(m, n)
+    # (LAPACK's: a cutoff of 0 or less, or of 1 or more, is machine precision)
     if not 0 < rcond < 1:
         rcond = eps
+    # (LAPACK's SVD fails on a matrix with an infinity or a NaN; NumPy reports that)
     if not _np.all(_np.isfinite(a)):
         raise LinAlgError("SVD did not converge in Linear Least Squares")
     k = B.shape[1]
-    br, bi = _float(B.real), _float(B.imag)
     cplx = a.dtype.kind == "c"
     if cplx:
         ar, ai = _float(a.real), _float(a.imag)
         M = _np.concatenate([_np.concatenate([ar, -ai], axis=1), _np.concatenate([ai, ar], axis=1)], axis=0)
-        R = _np.concatenate([br, bi], axis=0)
+        R = _np.concatenate([_float(B.real), _float(B.imag)], axis=0)
     else:
-        M, R = _float(a), _np.concatenate([br, bi], axis=1)
-    # (the matrix and each right-hand side scaled into range: exact, and undone on x and the residuals)
-    M, km = _scaled(M)
-    R, kr = _colscaled(R)
+        M = _float(a)
+        R = _np.concatenate([_float(B.real), _float(B.imag)], axis=1) if cb else _float(B)
+    # (the matrix, and each right-hand side apart from the others, scaled into range as LAPACK scales: exact,
+    # undone on x and the residuals; nothing scaled that needn't be, so no part of b underflows)
+    M, km = _inrange(M)
+    cols = [_inrange(R[:, j]) for j in range(R.shape[1])]
+    kr = [kj for _, kj in cols]
+    if cols:
+        R = _np.stack([c for c, _ in cols], axis=1)
     u, s, vh = svd(M, full_matrices=False)
     sv = s[::2] if cplx else s
     keep = sv > rcond * (sv.max() if sv.size else 0.0)
     rank = _np.int32(_np.sum(keep))
     if cplx:
         keep = _np.repeat(keep, 2)
-    sinv = _np.where(keep, 1.0 / _np.where(keep, s, 1.0), 0.0)
-    x = vh.T @ (sinv[:, None] * (u.T @ R))
+    c = u.T @ R
+    # (u^H b times 1/s for the singular values kept; divided by those whose 1/s overflows, subnormal ones)
+    sk = _np.where(keep, s, 1.0)
+    inv = 1.0 / sk
+    y = _np.where(keep[:, None], _np.where(_np.isfinite(inv)[:, None], c * inv[:, None], c / sk[:, None]), 0.0)
+    # (a right-hand side with an infinity or a NaN: its x and residual NaN, as LAPACK's)
+    bad = ~_np.all(_np.isfinite(R), axis=0)
+    if cb and not cplx:
+        bad = _np.concatenate([bad[:k] | bad[k:]] * 2)
+    ts = [0] * c.shape[1]
+    for j in range(c.shape[1]):
+        if bad[j]:
+            continue
+        yj = _np.abs(y[:, j])
+        if _np.all(_np.isfinite(yj)) and (_np.max(yj, initial=0.0) >= 2.0 ** -900 or not _np.any(c[:, j])):
+            continue
+        # (quotients out of range: each from its mantissas and exponents, the column scaled by 2^-t, t from its
+        # largest quotient (down to 2^960 if larger, up to 1 if smaller), which x's scale then undoes; an x out of
+        # range then comes out infinite or a signed zero rather than NaN)
+        q = [(_math.frexp(float(c[i, j])), _math.frexp(float(sk[i]))) if keep[i] and c[i, j] else None
+             for i in range(c.shape[0])]
+        es = [mc[1] - ms[1] for mc, ms in filter(None, q)]
+        if not es:
+            continue
+        e = max(es)
+        t = e - 960 if e > 960 else e if e < 0 else 0
+        ts[j] = t
+        y[:, j] = [_math.ldexp(z[0][0] / z[1][0], z[0][1] - z[1][1] - t) if z else 0.0 for z in q]
+    x = vh.T @ y
+    x[:, bad] = _np.nan
     if rank == n and m > n:
-        r = R - M @ x
-        rr = _colldexp(_np.sum(r * r, axis=0)[None, :], [-2 * j for j in kr])[0]
-        resid = rr if cplx else rr[:k] + rr[k:]
+        # (b - a x, in the scale x was computed in (b's column scaled by 2^-t too); where that isn't finite, or x
+        # overflowed, b's part outside a's range, which x doesn't enter. Its sum of squares with each column
+        # brought near 1 first, so that neither the squares nor the scales over- or underflow)
+        rr = []
+        for j in range(R.shape[1]):
+            t = ts[j]
+            rj = _ldexp(R[:, j], -t) - M @ x[:, j] if t <= 0 else None
+            if rj is None or not _np.all(_np.isfinite(rj)):
+                rj, t = R[:, j] - u @ c[:, j], 0
+            big = float(_np.max(_np.abs(rj))) if m else 0.0
+            e = _math.frexp(big)[1] if 0 < big < float("inf") else 0
+            rj = _ldexp(rj, -e)
+            rr.append(_np.nan if bad[j] else _ldexp(float(_np.sum(rj * rj)), 2 * (e + t - kr[j])))
+        rr = _np.array(rr, dtype=_np.float64)
+        resid = rr[:k] + rr[k:] if cb and not cplx else rr
     else:
         resid = _np.zeros(0)
-    x = _colldexp(x, [km - j for j in kr])
-    xr, xi = (x[:n], x[n:]) if cplx else (x[:, :k], x[:, k:])
-    # (parts set, not xr + 1j * xi: an infinite imaginary part would make the real part NaN)
-    x = _np.empty(xr.shape, dtype=_np.complex128)
-    x.real, x.imag = xr, xi
+    x = _colldexp(x, [km - j + t for j, t in zip(kr, ts)])
+    if cb:
+        xr, xi = (x[:n], x[n:]) if cplx else (x[:, :k], x[:, k:])
+        # (parts set, not xr + 1j * xi: an infinite imaginary part would make the real part NaN)
+        x = _np.empty(xr.shape, dtype=_np.complex128)
+        x.real, x.imag = xr, xi
     if vec:
         x = x.ravel()
     rt = _np.float32 if single else _np.float64
-    return x.astype(_np.complex64 if single else _np.complex128), resid.astype(rt), rank, _ldexp(sv, -km).astype(rt)
+    return x.astype((_np.complex64 if single else _np.complex128) if cb else rt), resid.astype(rt), rank, _ldexp(sv, -km).astype(rt)
