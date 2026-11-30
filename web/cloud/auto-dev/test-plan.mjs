@@ -69,12 +69,12 @@ const N = { [OLD]: 70, [DEP]: 75, [M]: 80 };
 const nOf = (m) => { if (!(m in N)) throw new Error(`${m.slice(0, 8)} isn't on master's first-parent line`); return N[m]; };
 const run = (o) => ({ id: 50, name: "ci", event: "push", head_branch: "master", head_sha: M, run_attempt: 1, status: "completed", conclusion: "success", ...o });
 const JOBS = REQUIRED_JOBS.map((name) => ({ name, conclusion: "success" }));
-const SEEDREC = { id: 1, payload: { cloud: SEED, core: CORE0, n: 63, seed: true, migrations_applied: MIG }, state: "success" };
+const SEEDREC = { id: 1, creator: "wstein-agents", payload: { cloud: SEED, core: CORE0, n: 63, seed: true, migrations_applied: MIG }, state: "success" };
 function world({ runs = [run({})], jobs = JOBS, records = [SEEDREC] } = {}) {
   const routes = { [`/repos/${REPO}/branches/master`]: { commit: { sha: M } } };
   const lists = {
     [`/repos/${REPO}/actions/runs?head_sha=${M}&event=push&branch=master`]: { items: runs, key: "workflow_runs" },
-    [`/repos/${REPO}/deployments?environment=dev-site`]: { items: records.map((r) => ({ id: r.id, payload: r.payload })) },
+    [`/repos/${REPO}/deployments?environment=dev-site`]: { items: records.map((r) => ({ id: r.id, creator: { login: r.creator }, payload: r.payload })) },
   };
   for (const r of runs) lists[`/repos/${REPO}/actions/runs/${r.id}/attempts/1/jobs`] = { items: jobs, key: "jobs" };
   for (const r of records) routes[`/repos/${REPO}/deployments/${r.id}/statuses?per_page=1`] = [{ state: r.state }];
@@ -117,7 +117,7 @@ test("plan: wasm pins that aren't M's own source's build: no deploy (the release
 });
 
 test("plan: the release order: an n at or below the last deploy's stops; a commit with no n stops", async () => {
-  const dep = { id: 2, payload: { cloud: DEP, core: DEP, n: 75, migrations_applied: MIG }, state: "success" };
+  const dep = { id: 2, creator: "github-actions[bot]", payload: { cloud: DEP, core: DEP, n: 75, migrations_applied: MIG }, state: "success" };
   assert.equal((await plan(world({ records: [dep, SEEDREC] }))).deploy.action, "deploy");
   const low = await plan(world({ records: [dep, SEEDREC] }), { nOf: (m) => (m === M ? 74 : nOf(m)) });
   assert.equal(low.deploy.action, "stop");
@@ -127,7 +127,7 @@ test("plan: the release order: an n at or below the last deploy's stops; a commi
   assert.match(none.nRefused, /shallow/);
 });
 test("plan: master's history must hold the baseline: on M's first-parent line, and its recorded n still its own", async () => {
-  const dep = { id: 2, payload: { cloud: DEP, core: DEP, n: 75, migrations_applied: MIG }, state: "success" };
+  const dep = { id: 2, creator: "github-actions[bot]", payload: { cloud: DEP, core: DEP, n: 75, migrations_applied: MIG }, state: "success" };
   const off = await plan(world({ records: [dep, SEEDREC] }), { git: { isFirstParentAncestor: (a) => a !== DEP } });
   assert.equal(off.deploy.action, "stop");
   assert.match(off.deploy.reason, /isn't on 33333333's first-parent line/);

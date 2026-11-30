@@ -192,6 +192,12 @@ test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml 
     cpSync(fileURLToPath(new URL("../auto-dev/", import.meta.url)), join(root, "web/cloud/auto-dev"), { recursive: true });
     mkdirSync(join(root, ".github/workflows"), { recursive: true });
     writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
+    // (what the CLI's ownership check reads besides: CODEOWNERS, the PROD workflow and the probe scripts)
+    const repo = fileURLToPath(new URL("../../../", import.meta.url));
+    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
+      mkdirSync(join(root, f, ".."), { recursive: true });
+      cpSync(join(repo, f), join(root, f));
+    }
     const lint = (text) => {
       writeFileSync(join(root, ".github/workflows/cloud-selfhost.yml"), text);
       return spawnSync(process.execPath, [join(root, "web/cloud/deploy/check-workflow.mjs")], { encoding: "utf8" });
@@ -225,4 +231,39 @@ test("the sync probe: the plan's probe output, and the deploy step that runs the
   // (the records' upload never fails the job: a failed upload after a passing probe must not roll back a good deploy)
   const up = real.slice(real.indexOf("\n", at + step.length), record);
   assert.match(up, /actions\/upload-artifact@[0-9a-f]{40}[^\n]*\n        if: always\(\) && needs\.plan\.outputs\.probe == 'yes'\n        continue-on-error: true\n/);
+});
+
+// ---- who a deploy secret reaches (the security review's G1, G2)
+import { ownedBy, secretClosure, guardEnvironments } from "./check-workflow.mjs";
+const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const readRepo = (f) => { try { return readFileSync(ROOT + f, "utf8"); } catch { return null; } };
+const CODEOWNERS = readFileSync(ROOT + ".github/CODEOWNERS", "utf8");
+test("CODEOWNERS: its patterns, as GitHub reads these", () => {
+  const owned = ownedBy("/a/b/ @x\n/c/*.yml @x\n/d/e.mjs @x\n**/m/ @x\n# /z/ @x\n");
+  for (const f of ["a/b/c.mjs", "a/b/d/e.mjs", "c/cloud-dev.yml", "d/e.mjs", "q/m/0001.sql", "m/x"]) assert.ok(owned(f), f);
+  for (const f of ["a/bc.mjs", "c/d/x.yml", "d/e.mjsx", "z/q", "a/b"]) assert.ok(!owned(f), f);
+});
+test("every script a secret-holding step of the cloud workflows runs, with its imports, is owned; a step reaching an unowned one is refused", () => {
+  const owned = ownedBy(CODEOWNERS);
+  for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml"]) assert.deepEqual(secretClosure(readRepo(`.github/workflows/${n}`), readRepo, owned), [], n);
+  // (the probe's fixture, imported by the probe, dropped from CODEOWNERS: named; a new script in deploy's job: named)
+  const less = ownedBy(CODEOWNERS.replace(/^\/web\/cloud\/sync\/size-fixture\.mts.*$/m, ""));
+  assert.match(secretClosure(real, readRepo, less).join(), /job deploy runs web\/cloud\/sync\/size-fixture\.mts with its secrets/);
+  const extra = real.replace("          bash web/cloud/deploy/smoke-dev.sh --removed\n", "          bash web/cloud/deploy/smoke-dev.sh --removed\n          node scripts/web-tests.mjs check\n");
+  assert.match(secretClosure(extra, readRepo, owned).join(), /job deploy runs scripts\/web-tests\.mjs with its secrets, and CODEOWNERS doesn't list it/);
+  assert.match(secretClosure(real.replace("node web/cloud/deploy/scan-log.mjs", "node web/cloud/deploy/nope.mjs"), readRepo, owned).join(), /nope\.mjs, which isn't in the repository/);
+});
+test("the guard: no workflow but the cloud's names a deploy environment (literal, nested or an expression) or secret, or passes every secret on", () => {
+  const wf = Object.fromEntries(readdirSync(ROOT + ".github/workflows").filter((n) => /\.ya?ml$/.test(n)).map((n) => [n, readRepo(`.github/workflows/${n}`)]));
+  assert.deepEqual(guardEnvironments(wf), []);
+  const bad = guardEnvironments({
+    "ci.yml": "jobs:\n  x:\n    environment: dev\n",
+    "a.yml": "jobs:\n  y:\n    environment:\n      name: prod\n",
+    "b.yml": "jobs:\n  z:\n    environment: ${{ inputs.e }}\n",
+    "c.yml": "jobs:\n  z:\n    env:\n      T: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n",
+    "d.yml": "jobs:\n  z:\n    secrets: inherit\n",
+    "e.yml": "jobs:\n  z:\n    environment: pypi\n    # environment: dev\n",
+    "cloud-x.yml": "jobs:\n  z:\n    environment: dev\n",
+  });
+  assert.deepEqual(bad.map((x) => x.split(":")[0]).sort(), ["a.yml", "b.yml", "c.yml", "ci.yml", "d.yml"]);
 });

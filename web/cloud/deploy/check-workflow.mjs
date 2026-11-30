@@ -24,7 +24,8 @@
 //     no environment, no secret, every permission read or none (comments stripped; any other form refused), and no
 //     sudo, docker, service or container.
 //   node web/cloud/deploy/check-workflow.mjs [workflow.yml]
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { enabledFrom } from "../auto-dev/flag.mjs";
 
@@ -199,13 +200,86 @@ export function checkTokenScript(src) {
   return problems;
 }
 
+// CODEOWNERS' patterns (the leading-slash paths this repository uses: a directory ends in "/", "*" stays in one segment,
+// "**/" any directories) as one predicate: whether a repository path is owned
+export function ownedBy(codeowners) {
+  const res = codeowners.split("\n").map((l) => l.replace(/#.*$/, "").trim()).filter(Boolean).map((l) => l.split(/\s+/)[0]).map((p) => {
+    const body = p.replace(/^\//, "").split(/(\*\*\/|\*)/).map((x) => (x === "**/" ? "(?:.*/)?" : x === "*" ? "[^/]*" : x.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))).join("");
+    return new RegExp("^" + body + (p.endsWith("/") ? "" : "$"));
+  });
+  return (path) => res.some((re) => re.test(path));
+}
+
+// The scripts a job holding a secret runs (a job with an environment: `node <path>` and `bash <path>` in its steps),
+// with every relative import they reach (static imports and exports, and import()), each of which must be owned:
+// code that a deploy secret reaches changes only with the owner's review.  read(path) -> its text, or null.
+export function secretClosure(text, read, owned) {
+  const problems = [];
+  const lines = text.split("\n");
+  const start = lines.indexOf("jobs:");
+  const jobs = {};
+  let cur = null;
+  for (let i = start + 1; start >= 0 && i < lines.length; i++) {
+    const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(lines[i]);
+    if (m) { cur = m[1]; jobs[cur] = []; continue; }
+    if (cur) jobs[cur].push(lines[i]);
+  }
+  const seen = new Set();
+  for (const [name, body] of Object.entries(jobs)) {
+    if (!body.some((l) => /^ {4}environment:/.test(l))) continue;
+    const todo = [...body.join("\n").matchAll(/(?:^|[\s;(&|])(?:node|bash) ((?:web|scripts)\/[\w./-]+\.(?:mjs|js|mts|ts|sh))\b/g)].map((m) => m[1]);
+    while (todo.length) {
+      const f = posix.normalize(todo.shift());
+      if (seen.has(f)) continue;
+      seen.add(f);
+      if (!owned(f)) problems.push(`job ${name} runs ${f} with its secrets, and CODEOWNERS doesn't list it`);
+      const src = read(f);
+      if (src === null) { problems.push(`job ${name} runs ${f}, which isn't in the repository`); continue; }
+      for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s+)["'`](\.{1,2}\/[^"'`]+)["'`]/gm)) todo.push(posix.join(posix.dirname(f), m[1]));
+    }
+  }
+  return problems;
+}
+
+// The guard (cloud-guard.yml, a required check): no workflow but the cloud's own (cloud-*.yml) may run a job in the
+// deploy environments or name a deploy secret, since an environment hands its secrets to any job on master that names
+// it, whatever workflow it is in.  An environment given by an expression is refused there too.
+export const DEPLOY_ENVIRONMENTS = ["dev", "prod"];
+export const DEPLOY_SECRETS = ["CF_DEV_WORKER_TOKEN", "CF_PROD_WORKER_TOKEN", "DEV_AUTH_TOKEN", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY", "DOCKERHUB"];
+export function guardEnvironments(files) {
+  const problems = [];
+  for (const [name, text] of Object.entries(files)) {
+    if (/^cloud-[\w-]+\.ya?ml$/.test(name)) continue;
+    const t = text.split("\n").map((l) => l.replace(/(^|\s)#.*$/, "")).join("\n");
+    for (const m of t.matchAll(/^[ \t]+environment:[ \t]*(.*)$/gm)) {
+      const v = m[1].trim().replace(/^["']|["']$/g, "");
+      const named = v === "" ? (/^[ \t]+name:[ \t]*["']?([^"'\s]+)/m.exec(t.slice(m.index + m[0].length + 1)) ?? [])[1] : v;
+      if (!named || /\$\{\{/.test(named) || DEPLOY_ENVIRONMENTS.includes(named)) problems.push(`${name}: a job runs in environment ${JSON.stringify(named ?? v)}, which only the cloud's own workflows may name`);
+    }
+    for (const s of DEPLOY_SECRETS) if (new RegExp(`secrets\\s*[.[]\\s*['"]?${s}\\b`).test(t)) problems.push(`${name}: names the deploy secret ${s}`);
+    if (/secrets:\s*inherit/.test(t)) problems.push(`${name}: passes every secret on (secrets: inherit)`);
+  }
+  return problems;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const wf = (n) => fileURLToPath(new URL(`../../../.github/workflows/${n}`, import.meta.url));
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const wf = (n) => `${root}.github/workflows/${n}`;
+  const read = (f) => (existsSync(root + f) ? readFileSync(root + f, "utf8") : null);
+  if (args.includes("--guard")) {
+    const files = Object.fromEntries(readdirSync(`${root}.github/workflows`).filter((n) => /\.ya?ml$/.test(n)).map((n) => [n, readFileSync(wf(n), "utf8")]));
+    const p = guardEnvironments(files);
+    for (const x of p) console.log("FAIL", x);
+    console.log(p.length ? `${p.length} problems` : `ok: no workflow but the cloud's names a deploy environment or secret (${Object.keys(files).length} workflows)`);
+    process.exit(p.length ? 1 : 0);
+  }
   const file = args.find((a) => !a.startsWith("--")) ?? wf("cloud-dev.yml");
   const enabled = enabledFrom(readFileSync(fileURLToPath(new URL("./auto-dev.config.json", import.meta.url)), "utf8"));
   const p = [...check(readFileSync(file, "utf8"), { enabled }), ...checkTokenScript(readFileSync(fileURLToPath(new URL("./token-check.mjs", import.meta.url)), "utf8"))];
   p.push(...runnerPolicy(readFileSync(wf("cloud-selfhost.yml"), "utf8"), RUNNER_ALLOWED["cloud-selfhost.yml"]).map((x) => `cloud-selfhost.yml: ${x}`));
+  const owned = ownedBy(readFileSync(`${root}.github/CODEOWNERS`, "utf8"));
+  for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml"]) p.push(...secretClosure(readFileSync(wf(n), "utf8"), read, owned).map((x) => `${n}: ${x}`));
   for (const x of p) console.log("FAIL", x);
   console.log(p.length ? `${p.length} problems in ${file}` : `ok: ${file}`);
   process.exit(p.length ? 1 : 0);

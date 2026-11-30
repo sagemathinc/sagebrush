@@ -3,7 +3,7 @@
 //   node --test web/cloud/deploy/test-prod.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { order } from "./prod.mjs";
+import { order, floor } from "./prod.mjs";
 
 const S = (c) => c.repeat(40);
 const M = S("a"), OLD = S("b");
@@ -22,4 +22,11 @@ test("prod order: below PROD's n, or equal for another commit, refused; equal fo
 test("prod order: a release that isn't the commit's, or isn't a release, refused", () => {
   assert.match(order([], { n: 90, core: OLD }, M).reason, /not aaaaaaaa's/);
   for (const r of [null, { n: 0, core: M }, { n: 1.5, core: M }, { n: 9, core: "x" }]) assert.equal(order([], r, M).ok, false, JSON.stringify(r));
+});
+test("prod floor: the artifact's registry pruned at or below PROD's C passes; above it (DEV raised C first) refused", () => {
+  assert.equal(floor(0, 0).ok, true);
+  assert.equal(floor(40, 50).ok, true);
+  assert.equal(floor(50, 50).ok, true);
+  assert.match(floor(60, 50).reason, /above PROD's C 50: PROD would refuse its own clients from n50 to n59/);
+  for (const [b, p] of [[null, 0], [-1, 0], [0, null], [1.5, 2]]) assert.equal(floor(b, p).ok, false, JSON.stringify([b, p]));
 });

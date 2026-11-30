@@ -83,6 +83,8 @@ mkdir -p "$OUT"
 # (the served release, as a file of the artifact: the MANIFEST covers it, and the deploy's compat gate reads n from it,
 # never from another checkout)
 printf '{"n":%s,"core":"%s"}\n' "$SB_RELEASE" "$SB_CORE" > "$OUT/RELEASE.json"
+# (the compat floor the bundled registry was pruned at: a PROD promotion refuses it above PROD's own C, prod.mjs)
+printf '{"compat":%s}\n' "$C" > "$OUT/FLOOR.json"
 # (the stamp this Worker answers at /api/version, core's web/version.ts: its core and n, and BUILD from the same
 # build-id.ts as its time; the deploy's checks compare the served stamp with it exactly, dev-state.mjs)
 node -e 'const t=require("fs").readFileSync(process.argv[1],"utf8");const m=[...t.matchAll(/^export const BUILD = "([0-9a-z]{1,12})";$/gm)];if(m.length!==1)process.exit(1);const ms=parseInt(m[0][1],36);if(!Number.isSafeInteger(ms)||ms<=0)process.exit(1);process.stdout.write(JSON.stringify({core:process.argv[2],n:Number(process.argv[3]),built:new Date(ms).toISOString()})+"\n")' "$BID" "$SHA" "$SB_RELEASE" > "$OUT/STAMP.json" || die "$BID has no single BUILD for the stamp"
