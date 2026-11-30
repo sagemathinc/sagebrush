@@ -32,6 +32,8 @@ O.complexHooks.pow = Cx.complexPow;
 O.arrayHooks.cls = Arr.PyArray;
 O.arrayHooks.get = Arr.arrayGetitem;
 O.arrayHooks.set = Arr.arraySetitem;
+O.arrayHooks.repeat = Arr.arrayRepeat;
+O.arrayHooks.irepeat = Arr.arrayInplaceRepeat;
 
 const { T, raise, tuple, bindArgs, typeName } = Obj;
 

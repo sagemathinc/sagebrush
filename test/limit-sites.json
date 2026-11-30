@@ -14151,6 +14151,16 @@
   "owner": "pyjs JSON/runtime memory",
   "row": "src-8"
  },
+ "src/runtime/memoryview.ts ::  :: const SSIZE_MAX = (1n << 63n) - 1n; #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "Uses the signed Py_ssize_t bounds required by the CPython slice protocol."
+ },
+ "src/runtime/memoryview.ts :: sliceGeometry :: const clamped = step > SSIZE_MAX ? SSIZE_MAX : step < -SSIZE_MAX ? -SSIZE_MAX : step; #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "Uses the signed Py_ssize_t bounds required by the CPython slice protocol."
+ },
  "src/runtime/modules.ts ::  :: import { admitHeap, heapLimit } from \"./heap\"; #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)"

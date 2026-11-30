@@ -1960,7 +1960,7 @@ export class PyBytes {
 export class PyByteArray extends PyBytes {
   $exports = 0;
 }
-export function checkResizable(b: PyByteArray) {
+export function checkResizable(b: { $exports: number }) {
   if (b.$exports > 0) raise(T.BufferError, "Existing exports of data: object cannot be re-sized");
 }
 // f() with an export of x's buffer held (a bytearray's), released on every path

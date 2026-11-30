@@ -2,8 +2,9 @@
 // matching JS typed array (64-bit codes in BigInt64Array/BigUint64Array), so
 // values are exact and the bytes are available for the buffer protocol.
 
-import { T, PyBytes, NotImplemented, raise, typeName, tuple, typeOf, table } from "./object";
+import { T, PyBytes, NotImplemented, raise, typeName, tuple, typeOf, table, checkResizable } from "./object";
 import * as O from "./ops";
+import { ssizeArg } from "./argconv";
 import { repr } from "./format";
 import * as Ty from "./types";
 import { newBuiltinModule } from "./modules";
@@ -23,6 +24,7 @@ const BIG = new Set(["l", "L", "q", "Q"]);
 export class PyArray {
   a: TA;
   n = 0;
+  $exports = 0;
   constructor(public tc: string, cap = 0) {
     this.a = new CTORS[tc](Math.max(cap, 4));
   }
@@ -66,6 +68,7 @@ export class PyArray {
     return x;
   }
   reserve(n: number) {
+    if (n !== this.n) checkResizable(this);
     if (n > this.a.length) {
       const b = new CTORS[this.tc](Math.max(n, this.a.length * 2));
       b.set(this.a.subarray(0, this.n) as any);
@@ -114,8 +117,9 @@ export function arraySetitem(o: PyArray, k: any, v: any): void {
   }
   if (k instanceof O.PySlice) {
     if (!(v instanceof PyArray) || v.tc !== o.tc) raise(T.TypeError, `can only assign array (not "${typeName(v)}") to array slice`);
-    const src = v.a.slice(0, v.n);
     const [start, step, n] = O.sliceIndices(k, o.n);
+    if (v.n === 0 || v.n !== n) checkResizable(o);
+    const src = v.a.slice(0, v.n);
     if (step === 1) {
       const tail = o.a.slice(start + n, o.n);
       o.reserve(start + src.length + tail.length);
@@ -131,10 +135,36 @@ export function arraySetitem(o: PyArray, k: any, v: any): void {
   o.a[O.seqIndex(k, o.n, "array assignment")] = o.conv(v);
 }
 
+// a * n as CPython's array_repeat, the count already converted: nothing
+// to repeat or no copies an empty array at once (no loop over the count),
+// a size past Py_ssize_t a MemoryError before anything is made
+export function arrayRepeat(r: PyArray, c: O.Count): PyArray {
+  if (r.n === 0 || c <= 0) return new PyArray(r.tc);
+  if (BigInt(r.n * r.itemsize) * BigInt(c) > 9223372036854775807n) raise(T.MemoryError);
+  const times = Number(c);
+  const out = new PyArray(r.tc, r.n * times);
+  for (let t = 0; t < times; t++) out.a.set(r.a.subarray(0, r.n) as any, t * r.n);
+  out.n = r.n * times;
+  return out;
+}
+// a *= n as CPython's array_inplace_repeat: an empty array or one copy
+// unchanged, a size past Py_ssize_t a MemoryError, both before the export
+// check, then the resize
+export function arrayInplaceRepeat(r: PyArray, c: O.Count): PyArray {
+  if (r.n === 0 || c === 1) return r;
+  if (BigInt(r.n * r.itemsize) * BigInt(c) > 9223372036854775807n) raise(T.MemoryError);
+  checkResizable(r);
+  const x = arrayRepeat(r, c);
+  r.a = x.a;
+  r.n = x.n;
+  return r;
+}
+
 export function arrayDelitem(o: PyArray, k: any): void {
-  const items = Array.from(o.a.subarray(0, o.n) as any);
   if (k instanceof O.PySlice) {
     const [start, step, n] = O.sliceIndices(k, o.n);
+    checkResizable(o);
+    const items = Array.from(o.a.subarray(0, o.n) as any);
     const drop = new Set<number>();
     for (let i = 0, j = start; i < n; i++, j += step) drop.add(j);
     const kept = items.filter((_, i) => !drop.has(i));
@@ -143,6 +173,7 @@ export function arrayDelitem(o: PyArray, k: any): void {
     return;
   }
   const j = O.seqIndex(k, o.n, "array assignment");
+  checkResizable(o);
   o.a.copyWithin(j, j + 1, o.n);
   o.n--;
 }
@@ -206,23 +237,12 @@ newBuiltinModule("array", (m) => {
     r.n += src.length;
     return r;
   });
-  const repeat = (r: PyArray, k: any) => {
-    if (!O.isPyInt(k)) return NotImplemented;
-    const times = Math.max(0, Number(k));
-    const out = new PyArray(r.tc, r.n * times);
-    for (let t = 0; t < times; t++) out.a.set(r.a.subarray(0, r.n) as any, t * r.n);
-    out.n = r.n * times;
-    return out;
-  };
-  M("__mul__", repeat);
-  M("__rmul__", repeat);
-  M("__imul__", (r: PyArray, k: any) => {
-    const x = repeat(r, k);
-    if (x === NotImplemented) return x;
-    r.a = x.a;
-    r.n = x.n;
-    return r;
-  });
+  // (called directly, the count an index, else TypeError, never
+  // NotImplemented, as CPython's wrapper of its sq_repeat; the operators
+  // go through O.mul and O.imul, which try the numeric methods first)
+  M("__mul__", (r: PyArray, k: any) => arrayRepeat(r, O.ssizeCount(k)));
+  M("__rmul__", (r: PyArray, k: any) => arrayRepeat(r, O.ssizeCount(k)));
+  M("__imul__", (r: PyArray, k: any) => arrayInplaceRepeat(r, O.ssizeCount(k)));
   M("__repr__", (r: PyArray) => {
     const name = typeOf(r) === A ? "array" : typeOf(r).$name;
     return r.n === 0 ? `${name}('${r.tc}')` : `${name}('${r.tc}', ${r.tc === "u" ? repr(r.items().join("")) : repr(r.items())})`;
@@ -235,11 +255,19 @@ newBuiltinModule("array", (m) => {
   });
   M("fromlist", (r: PyArray, l: any) => {
     if (!Array.isArray(l) || (l as any).$t) raise(T.TypeError, "arg must be list");
+    if (l.length !== 0) checkResizable(r);
     const vals = l.map((v: any) => r.conv(v));
     for (const v of vals) r.push(v);
     return null;
   });
-  M("frombytes", (r: PyArray, b: any) => (r.frombytes(O.bufferOf(b) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(b)}'`)), null));
+  M("frombytes", (r: PyArray, b: any) => {
+    const bytes = O.bufferOf(b) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(b)}'`);
+    // (an array of wider items is refused before any resize, as CPython's
+    // check of the buffer's itemsize)
+    if (b instanceof PyArray && b.itemsize !== 1) raise(T.TypeError, "a bytes-like object is required");
+    r.frombytes(bytes);
+    return null;
+  });
   M("tobytes", (r: PyArray) => new PyBytes(r.bytes().slice()));
   M("fromunicode", (r: PyArray, s: string) => {
     if (r.tc !== "u") raise(T.ValueError, "fromunicode() may only be called on unicode type arrays");
@@ -251,8 +279,11 @@ newBuiltinModule("array", (m) => {
     return r.items().join("");
   });
   M("insert", (r: PyArray, i: any, v: any) => {
+    // (the position an index, index-sized, then the value converted, both
+    // before the resize, as CPython's argument conversion and ins1)
+    const k = ssizeArg(i);
     const x = r.conv(v);
-    let j = Number(i);
+    let j = Number(k);
     if (j < 0) j = Math.max(0, j + r.n);
     j = Math.min(j, r.n);
     r.reserve(r.n + 1);
@@ -264,6 +295,7 @@ newBuiltinModule("array", (m) => {
   M("pop", (r: PyArray, i: any = -1) => {
     if (r.n === 0) raise(T.IndexError, "pop from empty array");
     const j = O.seqIndex(i, r.n, "pop");
+    checkResizable(r);
     const v = r.get(j);
     r.a.copyWithin(j, j + 1, r.n);
     r.n--;
@@ -272,6 +304,7 @@ newBuiltinModule("array", (m) => {
   M("remove", (r: PyArray, v: any) => {
     const i = r.items().findIndex((x) => same(x, v));
     if (i < 0) raise(T.ValueError, "array.remove(x): x not in array");
+    checkResizable(r);
     r.a.copyWithin(i, i + 1, r.n);
     r.n--;
     return null;
