@@ -249,7 +249,8 @@ export const DEPLOY_SECRETS = ["CF_DEV_WORKER_TOKEN", "CF_PROD_WORKER_TOKEN", "D
 export function guardEnvironments(files) {
   const problems = [];
   for (const [name, text] of Object.entries(files)) {
-    if (/^cloud-[\w-]+\.ya?ml$/.test(name)) continue;
+    // (exactly the names CODEOWNERS owns, /.github/workflows/cloud-*.yml: a .yaml one is checked like any other)
+    if (/^cloud-[\w-]+\.yml$/.test(name)) continue;
     const t = text.split("\n").map((l) => l.replace(/(^|\s)#.*$/, "")).join("\n");
     for (const m of t.matchAll(/^[ \t]+environment:[ \t]*(.*)$/gm)) {
       const v = m[1].trim().replace(/^["']|["']$/g, "");

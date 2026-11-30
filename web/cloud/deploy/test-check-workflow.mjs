@@ -272,6 +272,7 @@ test("the guard: no workflow but the cloud's names a deploy environment (literal
     "j.yml": "jobs:\n  z:\n    env:\n      A: ${{ toJSON(secrets) }}\n",
     "k.yml": "jobs:\n  z:\n    env:\n      A: ${{ secrets[format('CF_{0}_WORKER_TOKEN', 'DEV')] }}\n",
     "cloud-x.yml": "jobs:\n  z:\n    environment: dev\n",
+    "cloud-y.yaml": "jobs:\n  z:\n    environment: dev\n",
   });
-  assert.deepEqual(bad.map((x) => x.split(":")[0]).sort(), ["a.yml", "b.yml", "c.yml", "ci.yml", "d.yml", "f.yml", "g.yml", "h.yml", "j.yml", "k.yml"]);
+  assert.deepEqual(bad.map((x) => x.split(":")[0]).sort(), ["a.yml", "b.yml", "c.yml", "ci.yml", "cloud-y.yaml", "d.yml", "f.yml", "g.yml", "h.yml", "j.yml", "k.yml"]);
 });

@@ -7,12 +7,13 @@
 //   REPO=o/r GH_CLI=1 MOVE_SCRUB=<rules.json> node web/cloud/deploy/seed.mjs <cloud-sha> <core-sha> <cloud-repo-clone> "<note>" [--write]
 //     (MOVE_SCRUB: the moves' scrub rules, which name people and so aren't in the repository)
 //     (GH_CLI=1: through the person's own `gh api`, gh-cli.mjs: no token in this process; else GITHUB_TOKEN)
-//     (run at the top of a clean checkout of <cloud-sha>; without --write it only prints the record it would write)
+//     (run at the top of a full clone at master's head, whose tools these are; <cloud-sha>'s tree is checked out in a
+//     temporary worktree of its own; without --write it only prints the record it would write)
 // cloud: the sagebrush commit whose web/cloud is what DEV runs, the drift gate's baseline (the move's last merge);
 // core: the core commit DEV runs (the cloud repository's last core.lock), the sync gate's baseline, so the first cycle
 // sees every sync change since.  It checks, mechanically:
 //   - cloud is on master's first-parent line, and core is an ancestor of it;
-//   - this checkout's web/cloud/{sync,files,site,fund} (what DEV's site Worker is built from) is the moved cloud tree:
+//   - <cloud-sha>'s web/cloud/{sync,files,site,fund} (what DEV's site Worker is built from) is the moved cloud tree:
 //     check-move, with the move's recorded arguments, against the cloud repository at MOVED (the commit it copied),
 //     passes.  (web/cloud/lti, moved earlier and changed since in sagebrush, isn't checked here: the person reviews
 //     its difference from the cloud repository's before the supervised first deploy);
@@ -67,13 +68,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (!note || !process.env.REPO || !process.env.MOVE_SCRUB) throw new Error('usage: REPO=o/r GH_CLI=1 MOVE_SCRUB=<rules.json> node web/cloud/deploy/seed.mjs <cloud-sha> <core-sha> <cloud-repo-clone> "<note>" [--write]');
     const git = (...a) => execFileSync("git", a, { encoding: "utf8", maxBuffer: 1 << 28 });
     const cgit = (...a) => execFileSync("git", ["-C", cloudClone, ...a], { encoding: "utf8", maxBuffer: 1 << 28 });
-    if (git("rev-parse", "HEAD").trim() !== cloud) throw new Error(`run in a checkout of ${cloud}`);
-    if (git("status", "--porcelain", "--untracked-files=no").trim()) throw new Error("the checkout isn't clean");
+    // (the tools are this checkout's, master's; the tree checked is <cloud-sha>'s, in a temporary worktree of its own:
+    //  the seed commit predates these tools)
     const ops = gitOps(".");
+    if (!ops.has(cloud)) throw new Error(`${cloud} isn't in this clone: fetch first`);
+    const tree = execFileSync("mktemp", ["-d"], { encoding: "utf8" }).trim();
+    git("worktree", "add", "--detach", "--quiet", tree, cloud);
+    process.on("exit", () => { try { execFileSync("git", ["worktree", "remove", "--force", tree]); } catch {} });
+    const checkMove = fileURLToPath(new URL("../check-move.mjs", import.meta.url));
     const onMaster = ops.isFirstParentAncestor(cloud, git("rev-parse", "origin/master").trim());
     const coreBelow = ops.has(core) && ops.isAncestor(core, cloud);
     const moved = MOVES.map((m) => {
-      try { execFileSync(process.execPath, ["web/cloud/check-move.mjs", cloudClone, MOVED, ...m, "--scrub", process.env.MOVE_SCRUB], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); return true; } catch (e) { return String(e.stdout ?? e.message).trim().split("\n").slice(-3).join(" | "); }
+      try { execFileSync(process.execPath, [checkMove, cloudClone, MOVED, ...m, "--scrub", process.env.MOVE_SCRUB], { cwd: tree, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); return true; } catch (e) { return String(e.stdout ?? e.message).trim().split("\n").slice(-3).join(" | "); }
     });
     const head = cgit("rev-parse", "origin/main").trim();
     const cloudTail = cgit("diff", "--name-only", MOVED, head).split("\n").filter(Boolean);
