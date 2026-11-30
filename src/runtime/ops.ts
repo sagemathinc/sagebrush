@@ -818,12 +818,12 @@ function powSlow(a: any, b: any): any {
   return binaryDunder(a, b, "pow");
 }
 function floatPow(x: number, y: number): any {
-  // (a finite negative power: zero to -inf is inf, as CPython's float_pow)
-  if (x === 0 && y < 0 && Number.isFinite(y)) raise(T.ZeroDivisionError, "zero to a negative power");
-  // (a finite negative base only: -inf to a fractional power is inf or 0.0, a float, as CPython's float_pow)
-  if (x < 0 && Number.isFinite(x) && !isInt(y) && Number.isFinite(y)) return complexHooks.pow(x, y);
+  // glibc handles the nonfinite cases before the finite-only Python guards.
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return mkfloat(glibcPow(x, y));
+  if (x === 0 && y < 0) raise(T.ZeroDivisionError, "zero to a negative power");
+  if (x < 0 && !isInt(y)) return complexHooks.pow(x, y);
   const r = glibcPow(x, y); // (glibc's, in every engine: Math.pow is the platform's)
-  if (!Number.isFinite(r) && Number.isFinite(x) && Number.isFinite(y)) raise(T.OverflowError, "(34, 'Numerical result out of range')");
+  if (!Number.isFinite(r)) raise(T.OverflowError, "(34, 'Numerical result out of range')");
   return mkfloat(r);
 }
 // A type's nb_power slot, as CPython's: int's, float's or complex's own
@@ -853,9 +853,10 @@ function powSlotCall(slot: string, a: any, b: any, m: any): any {
   // (an int, float or complex subclass's instance counts as its base's)
   const isA = (x: any, t: any) => typeOf(x).$mro.includes(t);
   const intLike = (x: any) => isPyInt(x) || isA(x, T.int);
-  const num = (x: any) => intLike(x) || isPyFloat(x) || isA(x, T.float) || isA(x, T.complex);
   if (slot === "float") raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
-  if (slot === "complex") return num(a) && num(b) ? raise(T.ValueError, "complex modulo") : NotImplemented;
+  // Call the complex slot itself. The complex operand can be the modulus,
+  // so neither of the first two operands is necessarily a complex receiver.
+  if (slot === "complex") return T.complex.$dict.get("__pow__")(a, b, m);
   if (slot === "int") {
     const v = (x: any) => (x instanceof PrimBox ? x.$v : x);
     return intLike(a) && intLike(b) && intLike(m) ? powMod(v(a), v(b), v(m)) : NotImplemented;
@@ -1110,6 +1111,7 @@ export function pos(a: any): any {
 }
 export function invert(a: any): any {
   if (typeof a === "number" && isInt(a)) return -a - 1;
+  if (typeof a === "boolean") deprecationWarning("Bitwise inversion '~' on bool is deprecated and will be removed in Python 3.16. This returns the bitwise inversion of the underlying int object and is usually not what you expect from negating a bool. Use the 'not' operator for boolean negation or ~int(x) if you really want the bitwise inversion of the underlying int.");
   if (isPyInt(a)) return normBig(-big(a) - 1n);
   return unaryDunder(a, "__invert__", "~");
 }
@@ -1359,7 +1361,15 @@ function truthSlow(x: any): boolean {
     return r;
   }
   f = special(x, "__len__");
-  if (f !== undefined) return truth(f(x));
+  if (f !== undefined) {
+    // (the length as CPython's slot_sq_length takes it: through the index
+    // protocol, an int subclass as its own value, the result's own __bool__
+    // never called; a negative length a ValueError)
+    const r = f(x);
+    const n = isPyInt(r) ? r : index(r);
+    if (n < 0) raise(T.ValueError, "__len__() should return >= 0");
+    return truth(n);
+  }
   return true;
 }
 

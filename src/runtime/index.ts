@@ -719,7 +719,7 @@ B.builtins.__pyjs_displayhook__ = Obj.builtin((v: any) => {
     const record = B.builtins.__pyjs_record_output__;
     if (record !== undefined) Obj.callObj(record, [v]);
     else B.builtins._ = v;
-    displayValue(v);
+    displayValue(v, true);
   }
   return null;
 }, "displayhook");
@@ -925,7 +925,9 @@ export function displayText(v: any): string {
   return typeof t === "string" ? t : F.str(t);
 }
 
-function displayValue(v: any): boolean {
+// (`result`: a run's value, from the displayhook: told to the host as that (its display's `result`, its text written
+// through host.result), as Jupyter's execute_result)
+function displayValue(v: any, result = false): boolean {
   const host = R.host;
   // IPython's _ipython_display_ (ipywidgets' widgets draw themselves as
   // controls), where the host can draw them
@@ -940,13 +942,16 @@ function displayValue(v: any): boolean {
       // (a display if any formatter but the text one gave it something; a value's text alone printed, as before)
       if ((b as any)[BUNDLED] || Object.keys(b).some((k) => k !== "text/plain")) {
         B.stdout.flush();
-        if (host.display(b)) {
+        if (host.display(b, result)) {
           sayNote();
           return true;
         }
       }
       // (text only: printed, as before; none (its __repr__ raised, said): nothing)
-      if ("text/plain" in b) B.stdout.write(b["text/plain"] + "\n");
+      if ("text/plain" in b) {
+        if (result && host.result) host.result(() => B.stdout.write(b["text/plain"] + "\n"));
+        else B.stdout.write(b["text/plain"] + "\n");
+      }
       return false;
     }
   }
