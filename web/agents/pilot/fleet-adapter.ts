@@ -5,6 +5,7 @@
 import { createMockFleet } from "./mock/index";
 import type { MockFleet, Agent as FAgent, Host as FHost, Pool as FPool, Pairing } from "./mock/types";
 import { apply, newThread, type Thread } from "../../workspace/agent-chat/events";
+import { Questions, type Question } from "./questions";
 import { Usage, type UsageRow, type Login, type Provider } from "./usage";
 import type { Agent, AgentStatus, AuditEntry, FileWrite, Host, Message, Permissions, Pool, PoolState, Team } from "./stub";
 
@@ -150,7 +151,7 @@ export class FleetBackend {
   get audit(): AuditEntry[] { return this.F.audit.slice().reverse().map((x) => ({ t: x.at, actor: x.by.name, action: x.op + (x.signed ? " (signed)" : ""), target: x.subject, detail: x.receipt ? `${x.detail} · key ${x.receipt.keyId}` : x.detail })); }
   /** signed ops waiting for "confirm on your device" */
   get signing() { return this.F.approvals.filter((x) => x.state === "awaiting-device"); }
-  get scenarios() { return [...this.fleet.scenarios.filter((x) => x.name !== "turn-limit"), { name: "sagebrush-dev", label: "Sagebrush dev: 70 agents on 6 hosts, stars and swarms, heavy traffic" }, { name: "job-dies", label: "A background service dies (Needs you)" }, { name: "policy-block", label: "A policy blocks an agent's read" }]; }
+  get scenarios() { return [...this.fleet.scenarios.filter((x) => x.name !== "turn-limit"), { name: "sagebrush-dev", label: "Sagebrush dev: 70 agents on 6 hosts, stars and swarms, heavy traffic" }, { name: "questions", label: "An agent asks questions, then revises one and drops another" }, { name: "job-dies", label: "A background service dies (Needs you)" }, { name: "policy-block", label: "A policy blocks an agent's read" }]; }
   /** Team records the person should see (design: the host's records feed "Needs you"): a supervised job that died, a
    *  policy that blocked an agent. Page-side here until the mock models them. */
   records: { id: string; kind: "job-died" | "policy-block"; t: number; agentId?: string; title: string; detail: string; state: "open" | "done" }[] = [];
@@ -299,6 +300,26 @@ export class FleetBackend {
   }
   removeArchive(id: string) { this.chatStore.archives = this.chatStore.archives.filter((x) => x.id !== id); this.changed(); }
   setChatPolicy(p: Partial<FleetBackend["chatStore"]["policy"]>) { Object.assign(this.chatStore.policy, p); this.changed(); }
+  // ---- questions the agents ask the person (F1; questions.ts)
+  readonly questions = new Questions(() => this.now, () => this.changed());
+  /** the person's answers go to the agent as a message (its next turn takes them, or the running one if it waits) */
+  answerQuestions(id: string) { const s = this.questions.sets.find((x) => x.id === id), text = this.questions.answer(id); if (s && text) this.send(s.agent, text); return !!text; }
+  declineQuestions(id: string) { const s = this.questions.sets.find((x) => x.id === id), text = this.questions.decline(id); if (s && text) this.send(s.agent, text); }
+  /** the demo: an agent asks three questions, then revises the first (saying why) and drops the third */
+  private questionsDemo(agentName = "docs-writer") {
+    const a = this.F.agents.find((x) => this.nameOf(x.id) === agentName) ?? this.F.agents[0]; if (!a) return;
+    const Q = (id: string, header: string, text: string, kind: Question["kind"], options: Question["options"], other = true): Question => ({ id, header, text, kind, options, other });
+    const q1 = Q("audience", "Who is the README for?", "I'm rewriting the README. Who should it speak to first?", "single", [{ label: "New users", description: "install, first steps", recommended: true }, { label: "Contributors", description: "build, test, conventions" }, { label: "Both, in two sections" }]);
+    const q2 = Q("links", "Broken links", "12 links are broken. Shall I fix the ones I can and remove the rest?", "single", [{ label: "Fix or remove", recommended: true }, { label: "Fix only; list the rest for me" }]);
+    const q3 = Q("badges", "Badges", "Which badges should the top of the README show?", "multi", [{ label: "CI status" }, { label: "License" }, { label: "npm version" }, { label: "Coverage" }], false);
+    const set = this.questions.ask(a.id, "README rewrite: 3 questions", [q1, q2, q3]);
+    const t0 = this.now;
+    const tick = setInterval(() => {
+      const s = this.questions.sets.find((x) => x.id === set.id); if (!s || s.state === "withdrawn") return clearInterval(tick);
+      if (s.revision === 1 && this.now - t0 > 40_000) this.questions.revise(s.id, [{ ...q1, text: "I'm rewriting the README. Who should it speak to first? (The docs site now has its own contributor guide, so the README can point there.)", options: [{ label: "New users", description: "install, first steps; contributors get a link to the guide", recommended: true }, { label: "Both, in two sections" }] }, q2, q3], "the docs site has a contributor guide now, so I dropped the \"Contributors\" option");
+      else if (s.revision === 2 && this.now - t0 > 80_000) { this.questions.revise(s.id, s.questions.filter((q) => q.id !== "badges"), "no need to ask about badges: CONTRIBUTING.md already fixes them"); clearInterval(tick); }
+    }, 500);
+  }
   /** what the shell shows: the clock moves the windows on */
   usageNow() { this.usage.tick(this.now); return this.usage; }
   isGone(agent: string) { return agent.startsWith("gone-"); }
@@ -441,6 +462,7 @@ export class FleetBackend {
   scenario(name: string) {
     if (name === "sagebrush-dev") return void import("./big").then((m) => m.sagebrushDev(this)).catch(this.fail);
     if (name === "job-dies") return this.jobDies();
+    if (name === "questions") return this.questionsDemo();
     if (name === "policy-block") return this.policyBlock();
     if (name === "normal") for (const r of this.records) r.state = "done";
     this.fleet.scenario(name);

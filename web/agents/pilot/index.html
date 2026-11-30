@@ -285,6 +285,15 @@
   .arc .bubble { background: #efece4; border-radius: 10px; padding: 6px 10px; margin: 8px 0 8px 15%; }
   .arc-turn { border-left: 3px solid var(--line); padding: 2px 10px; margin: 8px 0; }
   button.hit { display: block; width: 100%; text-align: left; }
+  .needs-pill { background: #fff1cc; color: #9a5b00; border: 1px solid #f0d48a; border-radius: 14px; padding: 3px 12px; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .needs-pill:hover { background: #ffe6a6; }
+  /* F1: the top bar fits with the needs-you mark: the page links are compact, the label goes on narrow windows */
+  .top { gap: 6px; padding: 6px 12px; overflow: hidden; }
+  .top > a.btn, .top .menu > button { padding: 4px 9px; font-size: 13px; }
+  .top .clock { font-size: 13px; }
+  .search { flex: 1 1 120px; min-width: 90px; }
+  @media (max-width: 1350px) { .top .pill { display: none; } }
+  @media (max-width: 1200px) { .top .clock > span[data-region="clock"] { display: none; } }
 </style>
 </head>
 <body>

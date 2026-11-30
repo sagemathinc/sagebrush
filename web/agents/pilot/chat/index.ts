@@ -14,6 +14,7 @@ import { CSS } from "./style";
 import { deviceKey, sign, type Receipt } from "./sign";
 import { timeagoHtml } from "../timeago";
 import { mountReader, READER_CSS } from "./reader";
+import { questionCard, QUESTION_CSS, type Questions } from "../questions";
 
 /** The backend's surface the pane uses: the stub's (Mock), and, where the backend has them (mock/ via the shell's
  *  adapter), steering into a running turn, a message's delivery state and the page's signed ops recorded. */
@@ -21,6 +22,10 @@ export type PilotBackend = Mock & {
   /** true: send(id, text, "steer") writes into the running turn */
   supportsSteer?: boolean;
   recordSigned?(r: { op: string; subject: string; statement: string; keyId: string; sig: string }): void;
+  /** questions the agent asked the person (F1), where the backend has them */
+  questions?: Questions;
+  answerQuestions?(id: string): boolean;
+  declineQuestions?(id: string): void;
 };
 type MsgState = { state?: "queued" | "delivered" | "acked"; waitReason?: string };
 
@@ -40,13 +45,14 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   if (!document.getElementById("pc-style")) {
     const s = document.createElement("style");
     s.id = "pc-style";
-    s.textContent = CSS + READER_CSS;
+    s.textContent = CSS + READER_CSS + QUESTION_CSS;
     document.head.append(s);
   }
   const B = backend;
   const agent = () => B.agent(agentId);
   el.classList.add("pc");
   el.innerHTML = `<div class="pc-mode"><span class="pc-small">Show</span><div class="rd-views"><button type="button" data-mode="turns" title="One item per turn, like an inbox">✉ Turns</button><button type="button" data-mode="log" title="Everything in order">Chat log</button></div></div>
+    <div class="pc-qbar" hidden></div><div class="pc-qpanel" hidden></div>
     <div class="pc-reader"></div>
     <div class="pc-stream" tabindex="0" aria-live="polite"></div>
     <button class="pc-newer" hidden>↓ Latest</button>
@@ -138,7 +144,39 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     while (j < extra.length) res.push(extra[j++]);
     return out.length ? res : extra;
   }
+  // ---- questions (F1): a bar says how many wait, whatever the view; the cards sit above the chat until answered.
+  //  Each card is kept while its set is unchanged, so typing in it is never interrupted.
+  const qbar = el.querySelector<HTMLElement>(".pc-qbar")!, qpanel = el.querySelector<HTMLElement>(".pc-qpanel")!;
+  let qShut = false;
+  const qCards = new Map<string, { sig: string; node: HTMLElement }>();
+  qbar.addEventListener("click", (ev) => { if ((ev.target as HTMLElement).closest("button")) { qShut = !qShut; questions(); } });
+  function questions() {
+    const Q = B.questions; if (!Q) return;
+    const a = agent(), open = Q.open(agentId), recent = Q.sets.filter((x) => x.agent === agentId && x.state !== "open" && B.now - x.updated < 10 * 60_000);
+    qbar.hidden = !open.length;
+    if (open.length) { const n = open.reduce((k, x) => k + x.questions.length, 0); qbar.innerHTML = `❓ ${esc(a?.name ?? "")} asks you ${n} question${n === 1 ? "" : "s"}${open.length > 1 ? ` in ${open.length} sets` : ""}${open.some((x) => x.revision > (Q.seen.get(x.id) ?? 1)) ? " · revised" : ""}<button class="small">${qShut ? "Show" : "Hide"}</button>`; }
+    const shown = [...open, ...recent];
+    qpanel.hidden = qShut || !shown.length || !a;
+    if (qpanel.hidden || !a) return;
+    const keep = new Set(shown.map((x) => x.id));
+    for (const [k, c] of qCards) if (!keep.has(k)) { c.node.remove(); qCards.delete(k); }
+    let prev: Element | null = null;
+    for (const x of shown) {
+      const sig = `${x.revision}|${x.state}|${x.updated}`; // (not what was seen: marking it seen must not redraw a card being typed in)
+      let c = qCards.get(x.id);
+      if (!c || c.sig !== sig) {
+        const node = questionCard(Q, x, { agentName: a.name, timeago: timeagoHtml, md,
+          onSend: (id) => { if (B.answerQuestions?.(id)) hint.textContent = "Answers sent."; },
+          onDecline: (id) => { if (confirm("Decline these questions? The agent is told you won't answer them.")) B.declineQuestions?.(id); } });
+        if (c) c.node.replaceWith(node); c = { sig, node }; qCards.set(x.id, c);
+      }
+      const at: Element | null = prev ? prev.nextElementSibling : qpanel.firstElementChild;
+      if (at !== c.node) qpanel.insertBefore(c.node, at);
+      prev = c.node;
+    }
+  }
   function render() {
+    questions();
     const a = agent();
     if (!a) { stream.innerHTML = `<div class="pc-empty">This agent is gone.</div>`; stream.hidden = false; readerEl.hidden = true; return; }
     if (mode === "turns") { reader?.render(); controls(a); return; }

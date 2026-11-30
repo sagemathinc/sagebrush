@@ -79,6 +79,12 @@ export async function sagebrushDev(B: FleetBackend) {
       created: now - (age + 10) * D, updated: now - age * D, by: who, accessed: now - age * Math.random() * D, accessedBy: pick(names), reads: Math.floor(Math.random() * 200), body: `Notes on ${t.replace(/-/g, " ")} kept by ${who}. ${BODIES[i % BODIES.length]}` });
   }
   for (const n of names) M.notes.push({ name: `agent/${n}/state`, description: `What ${n} is waiting on, and how to resume`, namespace: "agent", size: 1500, created: now - 20 * D, updated: now - Math.random() * 3 * D, by: n, accessed: now - Math.random() * D, accessedBy: n, reads: 40, body: "Working state." });
+  // ---- two agents wait on the person's answers (F1)
+  B.questions.ask(dev[4], "Sage coercion: which way for mixed Integer and Python int?", [
+    { id: "rule", header: "Mixed arithmetic", text: "`Integer(3) + 4` in sage mode: which type should the result be?", kind: "single", options: [{ label: "Integer", recommended: true, description: "what Sage does" }, { label: "Python int" }], other: true }]);
+  B.questions.ask(lean[2], "Lean: two choices before the field lemmas", [
+    { id: "axioms", header: "Classical axioms", text: "May the field lemmas use `Classical.choice`?", kind: "single", options: [{ label: "Yes, standard axioms are fine", recommended: true }, { label: "No, keep it constructive" }], other: false },
+    { id: "scope", header: "Which fields first", text: "Which should I formalize first?", kind: "multi", options: [{ label: "Finite fields" }, { label: "Number fields" }, { label: "p-adic fields" }], other: true }], true);
   B.touched();
   // ---- traffic: the hub hands out work and hears back; hunters and Lean agents talk among themselves
   // (a paused network's members still get messages: they wait, and the network's card counts them)

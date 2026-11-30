@@ -102,6 +102,12 @@ const REGIONS: Record<string, () => string> = {
   },
   needsCount: () => { const n = needsCount(); return n ? `<span class="badge">${n}</span>` : ""; },
   needs: () => needs(),
+  // (F1: on every page, a mark when agents wait for the person; it leads to Needs you)
+  needsTop: () => {
+    const n = needsCount(); if (!n) return "";
+    const who = [...new Set([...B.questions.open().map((q) => B.agent(q.agent)?.name ?? ""), ...B.agents.filter((a) => a.status === "needs-approval" || a.status === "blocked").map((a) => a.name)])];
+    return `<a class="needs-pill" href="${href({ view: "hosts" })}#needs" data-nav title="${esc(who.length ? `Waiting for you: ${who.join(", ")}` : "Things to look at")}">● ${n} need${n === 1 ? "s" : ""} you</a>`;
+  },
   teams: () => B.teams.map(teamCard).join(""),
   msgs: () => messages(),
   side: () => sidebar(),
@@ -157,12 +163,18 @@ function teamCard(t: import("./stub").Team) {
   </div>`;
 }
 function needsCount() {
-  let n = B.records.filter((r) => r.state === "open").length;
+  let n = B.records.filter((r) => r.state === "open").length + B.questions.open().length;
   for (const a of B.agents) if (a.status === "needs-approval" || a.status === "blocked") n++;
   return n;
 }
 function needs() {
   const out: string[] = [];
+  // (questions first: an agent that asked is waiting on the person's words, not a click)
+  for (const q of B.questions.open()) {
+    const a = B.agent(q.agent), changed = q.revision > (B.questions.seen.get(q.id) ?? 1);
+    out.push(`<div class="appr q"><b>❓ ${esc(a?.name ?? "")}</b> asks: ${esc(q.title)}${changed ? ` <span class="qtag">revised${q.note ? `: ${esc(q.note)}` : ""}</span>` : ""}<ol class="qlist">${q.questions.map((x) => `<li>${esc(x.header)}</li>`).join("")}</ol>
+      <div class="row"><a class="btn small primary" href="${href({ view: "chat", agent: a?.name })}" data-nav>Answer</a><span class="muted small">asked ${ta(q.created)}${q.revision > 1 ? ` · revision ${q.revision}, ${ta(q.updated)}` : ""}</span></div></div>`);
+  }
   for (const r of B.records.filter((x) => x.state === "open"))
     out.push(`<div class="appr ${r.kind}"><b>${r.kind === "job-died" ? "⚠ Job died" : "⛔ Blocked by policy"}</b> · ${ta(r.t)}<div>${esc(r.title)}</div><div class="muted">${esc(r.detail)}</div>
       <div class="row">${r.kind === "job-died" ? `<button class="small primary" data-rec="${r.id}:restart">Restart job (signed)</button>` : `<a href="${href({ view: "policy" })}" data-nav>See the team policy</a>`}<button class="small" data-rec="${r.id}:dismiss">Dismiss</button>${r.agentId ? `<a href="${href({ view: "hosts", agent: B.agent(r.agentId)?.name })}" data-nav>open ${esc(B.agent(r.agentId)?.name ?? "agent")}</a>` : ""}</div></div>`);
@@ -273,6 +285,7 @@ function top() {
     </div>
     <form class="search" id="searchform"><input id="q" type="search" placeholder="Search chats, messages and logs  ( / )" value="${esc(route.view === "search" ? route.q ?? "" : "")}"></form>
     <div class="spacer"></div>
+    <span data-region="needsTop"></span>
     <span data-region="signing"></span>
     <a href="${href({ view: "all" })}" data-nav class="btn ${route.view === "all" ? "on" : ""}">All agents</a>
     <a href="${href({ view: "usage" })}" data-nav class="btn ${route.view === "usage" ? "on" : ""}">Usage</a>
@@ -302,7 +315,7 @@ function hostsView() {
     </section>
     <div class="split" data-split="left" title="Drag to resize"></div>
     <section class="col main">
-      <div class="sechead"><h2>Needs you <span data-region="needsCount"></span></h2></div><div data-region="needs"></div>
+      <div class="sechead" id="needs"><h2>Needs you <span data-region="needsCount"></span></h2></div><div data-region="needs"></div>
       <div class="sechead"><h2>Agents</h2><label class="muted check"><input type="checkbox" id="arch" ${showArchived ? "checked" : ""}> show archived</label><button class="small primary" id="new">+ Start an agent</button></div>
       <table class="agents clickable fixed"><colgroup><col style="width:38%"><col>${cur() ? "" : `<col style="width:130px">`}<col style="width:150px"></colgroup><thead><tr><th>Agent</th><th>Status</th><th class="num">Last 24 hours</th><th></th></tr></thead><tbody data-region="agents"></tbody></table>
       <div data-region="teams"></div>
@@ -813,6 +826,7 @@ function draw() {
   if (route.view === "audit") fillAudit();
   refresh();
   refreshTimes();
+  if (route.view === "hosts" && location.hash === "#needs") requestAnimationFrame(() => document.getElementById("needs")?.scrollIntoView({ block: "start" }));
   if (route.view === "usage" && location.hash === "#subs") requestAnimationFrame(() => document.getElementById("subs")?.scrollIntoView());
   if (route.tab === "log" && route.t) requestAnimationFrame(() => document.querySelector(".logl.hit")?.scrollIntoView({ block: "center" }));
 }
