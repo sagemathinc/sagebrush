@@ -37,6 +37,10 @@ def load(file):
     for d in shape:
         count *= d
     order, kind = descr[0], descr[1:]
+    # (a payload shorter than its shape: NumPy's error)
+    need = count * int(kind[1:]) * (4 if kind[0] == "U" else 1) if kind[1:].isdigit() else 0
+    if len(body) < need:
+        raise ValueError("EOF: reading array data, expected %d bytes got %d" % (need, len(body)))
     if kind.startswith("U"):
         n = int(kind[1:])
         bo = "big" if order == ">" else "little"
@@ -50,8 +54,9 @@ def load(file):
         # (a writeable array of its own, as NumPy's load reads into one:
         # frombuffer's of bytes is read-only)
         a = a.copy()
+    # (a Fortran-order array as NumPy's load makes it: the transpose of the C-order read, F-contiguous)
     if fortran:
-        return a.reshape(tuple(reversed(shape))).T.copy() if len(shape) > 1 else a.reshape(shape)
+        return a.reshape(tuple(reversed(shape))).T if len(shape) > 1 else a.reshape(shape)
     return a.reshape(shape)
 
 

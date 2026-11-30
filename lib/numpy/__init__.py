@@ -505,11 +505,11 @@ def can_cast(from_, to, casting="safe"):
 # ------------------------------------------------------------------ creation
 
 def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
-    return _np.array(object, dtype, copy, ndmin)
+    return _np.array(object, dtype, copy, ndmin, order)
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
-    return _np.asarray(a, dtype) if copy is None else _np.array(a, dtype, copy)
+    return _np.asarray(a, dtype) if copy is None and order is None else _np.array(a, dtype, copy, 0, order)
 
 
 asanyarray = asarray
@@ -3037,7 +3037,7 @@ def where(condition, x=_NoValue, y=_NoValue):
     if x is _NoValue or y is _NoValue:
         raise ValueError("either both or neither of x and y should be given")
     o = y if type(x) in _PYNUM else x if type(y) in _PYNUM else None
-    if o is not None and (o.dtype.kind == "U" if isinstance(o, ndarray) else not isinstance(o, (*_PYNUM, generic))):
+    if o is not None and (o.dtype.kind == "U" if isinstance(o, ndarray) else isinstance(o, str) or not isinstance(o, (*_PYNUM, generic))):
         _sf().no_common(x, y)
     return _np.where3(asarray(condition, bool_), x, y)
 
@@ -3057,9 +3057,9 @@ def argwhere(a):
 
 def _stable(kind, stable):
     # (a stable sort asked for: else NumPy's introsort, quicksort and heapsort alike)
-    if kind is None or type(kind) is str and kind in ("quicksort", "heapsort", "stable", "mergesort"):
-        return bool(stable) or kind in ("stable", "mergesort")
-    return bool(stable) or _sf().sort_kind(kind)
+    if kind is None:
+        return bool(stable)
+    return _sf().sort_kind(kind, stable)
 
 
 def sort(a, axis=-1, kind=None, order=None, *, stable=None):
@@ -3166,9 +3166,12 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
 def isin(element, test_elements, assume_unique=False, invert=False, *, kind=None):
     if kind is not None:
         _sf().isin_kind(kind, element, test_elements)
-    e, t = asarray(element), asarray(test_elements)
-    t = set(t.ravel().tolist())
-    r = array([v in t for v in e.ravel().tolist()], dtype=bool_).reshape(e.shape)
+    e, t = asarray(element), asarray(test_elements).ravel().tolist()
+    try:
+        r = [v in s for s in (set(t),) for v in e.ravel().tolist()]
+    except TypeError:  # (an unhashable element: compared by ==, as NumPy's sort)
+        r = [v in t for v in e.ravel().tolist()]
+    r = array(r, dtype=bool_).reshape(e.shape)
     return ~r if invert else r
 
 

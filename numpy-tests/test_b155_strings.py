@@ -285,3 +285,58 @@ for n in [5, 10, 12, 30]:
     print(repr(np.array(['\U0001F600'] * n)))
     print(repr(np.array(['a\U0001F600b'] * n, dtype=object)))
 print(np.array(['\U0001F600\U0001F600'] * 20))
+
+# --- order= with copy=: C and F a layout to have (copy=False refused where it needs a copy); a copy of A or K as F
+# as an F-contiguous source
+a = np.array([['a', 'b'], ['c', 'd']])
+for src in [a, a.T, np.arange(4.).reshape(2, 2), np.arange(4.).reshape(2, 2).T]:
+    for o in ['F', 'C', 'A', 'K', None]:
+        for c in [False, None, True]:
+            t(('order', o, c), lambda: (lambda r: (r is src, r.flags.f_contiguous, r.flags.c_contiguous, r.tolist()))(np.array(src, order=o, copy=c)))
+            t(('asorder', o, c), lambda: (lambda r: (r is src, r.flags.f_contiguous, r.flags.c_contiguous))(np.asarray(src, order=o, copy=c)))
+t('list-F', lambda: (lambda r: (r.flags.f_contiguous, r.tolist()))(np.array([['a', 'b'], ['c', 'd']], order='F')))
+t('order-x', lambda: np.asarray(a, order='x'))
+
+
+# --- a list of booleans indexing a flat iterator: refused, as NumPy's
+def fb(key):
+    def f():
+        b = a.copy(); b.T.flat[key] = ['x', 'z']; return b.tolist()
+    return f
+
+
+for key in [[True, False, True, False], [True, False], np.array([True, False, True, False])]:
+    t('flatbool', fb(key))
+
+# --- comparison signature=: each input cast to the loop's type first
+for f in [lambda: np.equal(np.array([16777217], 'i8'), np.array([16777216], 'i8'), signature='ff->?').tolist(),
+          lambda: np.equal(np.array(['a']), 'a\0', signature='OO->O').tolist(), lambda: np.equal(np.array(['a']), 'a', signature='OO->O', casting='no'),
+          lambda: np.equal(np.array(['a']), 'a', signature='UU->?', casting='no').tolist(), lambda: np.less(np.array([1.5]), 2, signature='ii->?'),
+          lambda: np.less(np.array([1.5]), 2, signature='ii->?', casting='unsafe').tolist(), lambda: np.equal(np.array([1, 2]), [1, None], signature='OO->?').tolist(),
+          lambda: np.equal(np.array(['a', 'b']), 'a\0', signature=(None, None, object)).tolist()]:
+    t('sig', f)
+
+# --- empty lexsort, repeat's array counts, where with np.str_, kind beside stable=, isin of unhashable objects
+k = np.array([], dtype=str)
+for f in [lambda: np.lexsort((k, k)), lambda: np.lexsort((np.zeros((2, 0)), np.zeros((2, 0)))),
+          lambda: np.repeat(['a', 'b'], np.array([1.9, 2.1])), lambda: np.repeat(['a', 'b'], [1.9, 2.1]), lambda: np.repeat(['a', 'b'], np.array(2.0)),
+          lambda: np.repeat(['a', 'b'], np.float64(1.5)), lambda: np.repeat(['a', 'b'], np.array([True, False])),
+          lambda: np.where(False, np.str_('a'), 1), lambda: np.where(False, 1, np.str_('a')), lambda: np.where(True, np.str_('a'), 'b'),
+          lambda: np.sort(np.array(['b', 'a']), kind='x', stable=True), lambda: np.sort(np.array(['b', 'a']), kind='heapsort', stable=True),
+          lambda: np.sort(np.array(['b', 'a']), stable=True), lambda: np.argsort(np.array(['b', 'a']), kind='stable', stable=False),
+          lambda: np.isin(np.array(['a', 'b']), np.array(['a', {}], dtype=object), kind='sort'),
+          lambda: np.isin(np.array(['a', {}], dtype=object), ['a']), lambda: np.isin(np.array([[1], {}], dtype=object), [[1]])]:
+    t('misc', f)
+
+
+# --- np.load: a Fortran-order file is F-contiguous; a payload shorter than its shape refused
+def npy2(descr, fortran, shape, body):
+    h = "{'descr': '%s', 'fortran_order': %s, 'shape': %s, }" % (descr, fortran, shape)
+    h += " " * (64 - (10 + len(h) + 1) % 64) + "\n"
+    return b"\x93NUMPY\x01\x00" + bytes([len(h) & 255, len(h) >> 8]) + h.encode() + body
+
+
+U4 = lambda s: b"".join(ord(c).to_bytes(4, 'little') for c in s)
+for d in [npy2('<U1', True, '(2, 2)', U4('acbd')), npy2('<f8', True, '(2, 2)', np.arange(4.).tobytes()),
+          npy2('<U1', False, '(2,)', U4('a')), npy2('<f8', False, '(2,)', np.arange(1.).tobytes()), npy2('<U1', False, '(1,)', U4('ab'))]:
+    t('load', lambda: (lambda r: (r.ravel('A').tolist(), r.flags.f_contiguous, r.flags.c_contiguous, r.flags.owndata, r.flags.writeable))(np.load(io.BytesIO(d))))

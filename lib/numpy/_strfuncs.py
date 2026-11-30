@@ -55,12 +55,14 @@ def unsorted(u):
     return u
 
 
-def sort_kind(kind):
-    # (kind read by its first letter, as NumPy's: whether it asks for a stable sort)
+def sort_kind(kind, stable):
+    # (kind read by its first letter, as NumPy's, then refused beside stable=: whether it asks for a stable sort)
     if not isinstance(kind, str):
         raise TypeError("sort kind must be str, not %s" % type(kind).__name__)
     if kind[:1].lower() not in ("q", "h", "m", "s"):
         raise ValueError("sort kind must be one of 'quick', 'heap', or 'stable' (got %r)" % kind)
+    if stable is not None:
+        raise ValueError("`kind` and keyword parameters can't be provided at the same time. Use only one of them.")
     return kind[:1].lower() in "ms"
 
 
@@ -111,6 +113,8 @@ def isin_kind(kind, element, test_elements):
 def repeat_counts(repeats, n):
     # (as NumPy's: one count for every element, else one each, never negative)
     r = np.asarray(repeats)
+    if isinstance(repeats, np.ndarray) and not np.can_cast(r.dtype, np.int64):
+        raise TypeError("Cannot cast %s from %r to dtype('int64') according to the rule 'safe'" % ("array data" if r.ndim else "scalar", r.dtype))
     if r.ndim > 1:
         raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum number of dimension of 1.")
     reps = [int(x) for x in r.ravel().tolist()]
@@ -136,13 +140,17 @@ def signature(uf, sig, args, casting, dtype):
             raise TypeError("Use `dtype` or  fill the tuple with more than one 'None'.")
         sig = tuple(sig.replace("->", ""))
     ts = [None if t is None else np.dtype(t) for t in sig]
-    if _b.any(t is not None and t.kind == "O" for t in ts):
-        return tuple(np.asarray(x, object) for x in args), ts[2]
+    # (an object output with no input types: the object loop's inputs)
+    if ts[2] is not None and ts[2].kind == "O" and ts[0] is ts[1] is None:
+        ts[0] = ts[1] = ts[2]
+    out = []
     for i, (x, t) in enumerate(zip(args, ts)):
-        d = np.asarray(x).dtype
-        if t is not None and not np.can_cast(d, t, casting):
-            raise np._UFuncTypeError("Cannot cast ufunc '%s' input %d from %r to %r with casting rule '%s'" % (uf.__name__, i, d, t, casting))
-    return args, ts[2]
+        a = np.asarray(x)
+        if t is not None and not np.can_cast(a.dtype, t, casting):
+            raise np._UFuncTypeError("Cannot cast ufunc '%s' input %d from %r to %r with casting rule '%s'" % (uf.__name__, i, a.dtype, t, casting))
+        # (each input in the loop's type: an object loop's elements as a U array holds them, NULs dropped)
+        out.append(x if t is None or t.kind == "U" else a.astype(t))
+    return tuple(out), ts[2]
 
 
 def lexsort(keys, axis):
@@ -158,6 +166,8 @@ def lexsort(keys, axis):
         raise ValueError("all keys need to be the same shape")
     if not shape:
         return np.int64(0)
+    if 0 in shape:
+        return np.zeros(shape, np.int64)
     axis = _operator.index(axis)
     ax = axis + len(shape) if axis < 0 else axis
     if not 0 <= ax < len(shape):

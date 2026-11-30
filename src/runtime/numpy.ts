@@ -4525,6 +4525,7 @@ function flatSet(t: any, f: any, key: any, value: any, whole = false) {
       key = key[0];
     }
     if (key === null || strLike(key)) raise(T.IndexError, "only integers, slices (`:`), ellipsis (`...`) and integer or boolean arrays are valid indices");
+    if (Array.isArray(key) && key.length && key.every((k) => typeof k === "boolean")) raise(T.IndexError, "boolean indices for iterators are not supported because of previous behavior that was confusing (valid boolean indices are expected to work in the future)");
     const w = typeof key === "boolean" || key instanceof NDArray ? null : pyScalar(key);
     if (w !== null && w.kind === "i" && (w.v < -n || w.v >= n)) raise(T.IndexError, `index ${w.big ?? w.v} is out of bounds for size ${n}`);
     if (key instanceof NDArray && key.dt.kind === "b" && key.ndim === 1 && key.shape[0] !== n) raise(T.IndexError, `boolean index did not match indexed flat iterator along axis 0; size of axis is ${n} but size of corresponding boolean axis is ${key.shape[0]}`);
@@ -5538,9 +5539,10 @@ newBuiltinModule("_numpy", (m) => {
   // creation (strings in the data, a string array or a string dtype: a string array)
   // copy=True always copies; copy=None (asarray's) copies only for another dtype or data that isn't an
   // array; copy=False is the array itself, or NumPy's ValueError where it would need a copy
-  fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0) => {
+  fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order: any = null) => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
     if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
+    if (order !== null && !["C", "F", "A", "K"].includes(order)) raise(T.ValueError, `order must be one of 'C', 'F', 'A', or 'K' (got ${F.repr(order)})`);
     if (strLike(copyFlag)) raise(T.ValueError, "strings are not allowed for 'copy' keyword. Use True/False/None instead.");
     if (copyFlag !== null) copyFlag = O.truth(copyFlag);
     let r: any;
@@ -5553,6 +5555,15 @@ newBuiltinModule("_numpy", (m) => {
     else if (obj instanceof StrArray) r = dtype === null ? strCopy(obj) : strAstype(obj, dtype);
     else if (dtype !== null && strSpec(dtype) !== null) r = numToStr(obj, strSpec(dtype)!);
     else r = copy(obj, dtype === null ? obj.dt : toDtype(dtype));
+    // (order=: C or F a layout the result must have, a copy in it where needed (copy=False NumPy's ValueError);
+    // a new array of A or K, np.array's default, as F as an F-contiguous source)
+    const made = r !== obj && r.base !== obj;
+    const wantF = order === "F" || ((order === "A" || order === "K" || order === null) && made && isArr && fContig(obj as any) && !cContig(obj as any));
+    if ((wantF && !fContig(r)) || (order === "C" && !cContig(r))) {
+      if (copyFlag === false) noCopy();
+      r = wantF ? tr(cp(tr(r, null)), null) : cp(r);
+      if (wantF) r.base = null;
+    }
     while (r.ndim < Number(ndmin)) r = rs(r, [1, ...r.shape]);
     return r;
   });
