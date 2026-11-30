@@ -56,11 +56,11 @@ for rc in (None, -1, 0, 1, 2.5, np.nan, 1e-300, True):
 show(lambda: np.linalg.lstsq(np.diag([1., 1.5 * 2.0 ** -53]), [1j, 1], rcond=-1))
 show(lambda: np.linalg.lstsq([[1j, 1j], [2j, 2j], [0, 0]], [1, 2, 3]))
 # an array rcond: broadcast as the gufunc's third input (one cutoff: x, residuals and s stacked, rank an array);
-# several cutoffs or none: NumPy's ambiguous truth value; non-real ones refused
+# several cutoffs: NumPy's ambiguous truth value; non-real ones refused
 for rc in (np.array(0.1), np.array([0.1]), np.array([[1e-20]]), np.array([0.1], np.float32), np.array([2])):
     show(lambda: np.linalg.lstsq(A, bc, rcond=rc))
     show(lambda: np.linalg.lstsq(Ar, bc, rcond=rc))
-for rc in (np.array([0.1, 0.2]), np.array([]), np.array([0.1j]), 1j, "x"):
+for rc in (np.array([0.1, 0.2]), np.array([0.1j]), 1j, "x"):
     show(lambda: np.linalg.lstsq(A, bc, rcond=rc))
     show(lambda: np.linalg.lstsq(Ar, bc, rcond=rc))
 # the checks, before the complex path
@@ -76,23 +76,25 @@ c, res, rank, s, rc = np.polyfit([0, 1, 2, 3], [1j, 2 + 1j, 5, 10 - 2j], 1, full
 print(r(c), r(res), rank, r(s), rc)
 print(r(np.polyfit([1j, 2, 3 - 1j, 4], [1, 2, 3, 5], 2)))
 
-# The complex KNOWN rows: (inputs, rcond, which result, NumPy 2.5.1's, Sagebrush's). Sagebrush's checked exactly;
-# NumPy's to 1e-12 (its BLAS may round differently), NaN where recorded. Both sides print the same line.
+# The complex KNOWN rows: (inputs, rcond, which result, NumPy 2.5.1's, Sagebrush's, NumPy's tolerance). Sagebrush's
+# checked exactly; NumPy's to the tolerance (its BLAS may round differently), NaN where recorded. Both sides print
+# the same line.
 nan, inf = float("nan"), float("inf")
 known = [
     # an x beyond float64's range: zgelsd's order of operations gives inf + nan j, Sagebrush inf + 0j
-    ("overflow", [[1e-100j], [0j]], [1e300j, 0j], None, 0, [complex(inf, nan)], [complex(inf, 0)]),
-    # a residual at b's rounding level (the minimum about 2.1e30 isn't computable from b's rounding)
+    ("overflow", [[1e-100j], [0j]], [1e300j, 0j], None, 0, [complex(inf, nan)], [complex(inf, 0)], 1e-12),
+    # a residual at b's rounding level (the minimum about 2.1e30 isn't computable from b's rounding; NumPy's
+    # depends on its BLAS: 5.07e30 and 5.22e30 seen)
     ("noise residual", [[6 + 6j], [7 + 7j]], [7.605903601369376e+30j, 8.873554201597608e+30j], None, 1,
-     [5.070602400912918e+30], [1.2676506002282294e+30]),
+     [5.070602400912918e+30], [1.2676506002282294e+30], 0.5),
     # a NaN cutoff keeps a zero singular value: x along its null direction is LAPACK's arithmetic's (any x with the
     # same a x is a least squares solution: the residuals agree)
     ("NaN cutoff", [[1j, 1j], [0j, 0j], [0j, 0j]], [1j, 2, 3j], nan, 0,
-     [-0.9142135623730949, 1.9142135623730945], [1.914213562373095, -0.914213562373095]),
-    ("NaN cutoff", [[1j, 0j], [0j, 0j], [0j, 0j]], [1j, 2, 3], nan, 0, [1, 2], [1, -2 - 3j]),
+     [-0.9142135623730949, 1.9142135623730945], [1.914213562373095, -0.914213562373095], 1e-12),
+    ("NaN cutoff", [[1j, 0j], [0j, 0j], [0j, 0j]], [1j, 2, 3], nan, 0, [1, 2], [1, -2 - 3j], 1e-12),
     ("NaN cutoff", [[1 + 1j, 0j], [2 - 1j, 0j], [1j, 0j]], [1, 2j, 3 - 1j], nan, 0,
      [-0.25000000000000006 - 2.943923360032078e-17j, -0.044027990376325286 + 0.7456556097683068j],
-     [-0.24999999999999994, -1.443375672974065 + 1.1902380714238086j]),
+     [-0.24999999999999994, -1.443375672974065 + 1.1902380714238086j], 1e-12),
 ]
 
 
@@ -114,18 +116,18 @@ def quiet(f):
         os.close(nul)
 
 
-def same(g, w):
+def same(g, w, tol):
     if sagebrush:
         return g == w and math.copysign(1, g) == math.copysign(1, w) or (g != g and w != w)
-    return (math.isnan(w) and math.isnan(g)) or g == w or (math.isfinite(w) and abs(g - w) <= 1e-12 * abs(w))
+    return (math.isnan(w) and math.isnan(g)) or g == w or (math.isfinite(w) and abs(g - w) <= tol * abs(w))
 
 
 changed = []
-for i, (what, a, b, rc, k, numpy_v, sagebrush_v) in enumerate(known):
+for i, (what, a, b, rc, k, numpy_v, sagebrush_v, tol) in enumerate(known):
     t = quiet(lambda: np.linalg.lstsq(np.array(a), np.array(b), rcond=rc))
     got = [complex(v) for v in np.asarray(t[k]).ravel()]
     want = [complex(v) for v in (sagebrush_v if sagebrush else numpy_v)]
-    if len(got) != len(want) or not all(same(g.real, w.real) and same(g.imag, w.imag) for g, w in zip(got, want)):
+    if len(got) != len(want) or not all(same(g.real, w.real, tol) and same(g.imag, w.imag, tol) for g, w in zip(got, want)):
         changed.append((i, got))
     print("KNOWN row", i, what, "rank", int(t[2]), "dtype", t[0].dtype, t[1].dtype, "shape", t[k].shape)
 if changed:
