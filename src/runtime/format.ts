@@ -186,6 +186,23 @@ export function formatFixed(x: number, p: number, alt = false): string {
   return (x < 0 || Object.is(x, -0) ? "-" : "") + i + (p > 0 || alt ? "." + f : "");
 }
 
+// Number of units of 10^places in |x|, rounded half-even from its exact binary value.
+function decimalMultiple(x: number, places: number): bigint {
+  const [m, e] = decompose(x);
+  const scale = 10n ** BigInt(places);
+  const num = e >= 0 ? m << BigInt(e) : m;
+  const den = e >= 0 ? scale : scale << BigInt(-e);
+  const q = num / den, twiceRemainder = 2n * (num % den);
+  return twiceRemainder > den || (twiceRemainder === den && q % 2n === 1n) ? q + 1n : q;
+}
+
+export function roundToDecimalMultiple(x: number, places: number): number {
+  const units = decimalMultiple(x, places);
+  // Convert the decimal multiple to binary64 once, preserving a negative zero.
+  const r = Number(`${units}e${places}`);
+  return x < 0 ? -r : r;
+}
+
 // floor(log10(|x|)) exactly, for a finite nonzero x: log10's estimate, corrected by comparing |x| with 10^k exactly
 // (1e-7's double is just below 10^-7, where log10 gives -7: from -7, rounding to 17 digits carries to 10^16 and
 // looks right, '1e-07'; CPython's is '9.9999999999999995e-08')
@@ -211,15 +228,7 @@ function sciDigits(x: number, p: number): [string, number] {
       const [i, f] = fixedDigits(x, p - k);
       digits = (i + f).replace(/^0+/, "");
     } else {
-      // Round to a multiple of 10^(k-p).
-      const [m, e] = decompose(x);
-      const D = 10n ** BigInt(k - p);
-      const N = e >= 0 ? m << BigInt(e) : m;
-      const den = e >= 0 ? D : D << BigInt(-e);
-      let q = N / den;
-      const r2 = (N % den) * 2n;
-      if (r2 > den || (r2 === den && q % 2n === 1n)) q += 1n;
-      digits = q.toString();
+      digits = decimalMultiple(x, k - p).toString();
     }
     if (digits.length === p + 1) return [digits, k];
     k += digits.length > p + 1 ? 1 : -1;
