@@ -134,3 +134,51 @@ Runtime error in 'Valuation': Bad argument types
 Argument types given: RngIntElt, RngIntElt, RngIntElt
 
 2 2
+4 Residue class ring of integers modulo 12
+2
+
+>> GCD(A!4, C!2);
+      ^
+Runtime error in 'GCD': Arguments are not compatible
+Argument types given: RngIntResElt, RngIntResElt
+
+0 Residue class ring of integers modulo 12
+1 Residue class ring of integers modulo 12
+
+>> XGCD([Rationals()|]);
+       ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[FldRatElt]
+
+0 []
+Integer Ring
+
+>> Valuation(GF(7)!4, 2/1);
+            ^
+Runtime error in 'Valuation': Bad argument types
+Argument types given: FldFinElt, FldRatElt
+
+
+>> Valuation(GF(5)!1);
+            ^
+Runtime error in 'Valuation': Bad argument types
+Argument types given: FldFinElt
+
+
+>> IsPrime(1/2 : Proof := 1);
+          ^
+Runtime error in 'IsPrime': No parameters are possible
+Argument types given: FldRatElt
+
+
+>> IsPrime(0.5 : Proof := 1);
+          ^
+Runtime error in 'IsPrime': No parameters are possible
+Argument types given: FldReElt
+
+
+>> IsPrime(7 : Proof := 1);
+          ^
+Runtime error in 'IsPrime': Bad type for parameter 'Proof'
+Argument types given: RngIntElt
+
