@@ -448,9 +448,10 @@ def lstsq(a, b, rcond):
     eps = _np.finfo(_np.float64).eps
     if rcond is None:
         rcond = eps * max(m, n)
-    # (LAPACK's: a cutoff of 0 or less, or of 1 or more, is machine precision; a NaN one drops nothing)
+    # (LAPACK's: a cutoff of 0 or less, or of 1 or more, is machine precision, dlamch's eps, 2^-53; a NaN one drops
+    # nothing)
     if rcond <= 0 or rcond >= 1:
-        rcond = eps
+        rcond = eps / 2
     # (LAPACK's SVD fails on a matrix with an infinity or a NaN; NumPy reports that)
     if not _np.all(_np.isfinite(a)):
         raise LinAlgError("SVD did not converge in Linear Least Squares")

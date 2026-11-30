@@ -151,9 +151,17 @@ pass, and CI runs them.
   `zlahqr` algorithm, in Python), and complex least squares an equivalent
   real problem. The eigenvalues (and roots) come in `zlahqr`'s order; near a
   tie, rounding (NumPy's BLAS) can change which eigenvalue deflates first, and
-  with it the order of the rest. An `lstsq` solution beyond float64's range comes out as
-  ±inf or a signed zero, where LAPACK's order of operations may give NaN
-  or +0 instead.
+  with it the order of the rest.
+  - `lstsq` with a complex `a` or `b` (a real `a` with a complex `b` too,
+    as `polyfit`'s complex `y`) solves `zgelsd`'s problem as the equivalent
+    real one; real inputs keep the `dgelsd` port above. KNOWN rows
+    (`numpy-tests/test_b86_lstsq_complex.py`, asserted per side): an `x`
+    beyond float64's range is `inf+0j` where `zgelsd`'s order of operations
+    gives `inf+nanj`; at `rcond=nan` a zero singular value is kept, and `x`'s
+    part along its null direction is rounding's (NumPy's and Sagebrush's
+    differ, with the same residuals); and an inconsistent system whose
+    residual lies at `b`'s rounding level (1e30 beside 1e31) reports a
+    different residual of that size.
 - **`np.testing`.**
 - **Scalars:** NumPy 2's scalar types (`np.float64(1.5)`, `np.int64`,
   `np.True_`) print and promote as in NumPy.
