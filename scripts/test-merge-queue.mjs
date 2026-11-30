@@ -129,7 +129,7 @@ esac
   // (the commenters' repository permissions, as the API's permission field reads them: maintain reads as write; a login
   // missing here is a lookup that fails)
   const PERMS = JSON.stringify({ member: 'write', owner: 'admin', maintainer: 'write', 'collab-write': 'write', reader: 'read', triager: 'read',
-    'collab-read': 'read', outsider: 'none', 'github-actions[bot]': 'write' });
+    'collab-read': 'read', outsider: 'none', 'github-actions[bot]': 'write', null: 'write', '1': 'write', true: 'write' });
   const comments = (...cs) => JSON.stringify(cs.map(([body, login = 'member']) => ({ body, user: { login } })));
   // (both ways at once: a pull request's run, and the queue's run of that pull request)
   const both = (labels, cs, want, what) => {
@@ -164,9 +164,19 @@ esac
     [comments([`I think size-accepted ${HEAD}`]), 'text before it'], [comments([` size-accepted ${HEAD}`]), 'a leading space'],
     [comments([`size-accepted  ${HEAD}`]), 'two spaces'], [comments([`> size-accepted ${HEAD}`]), 'a quote of it']])
     both([], cs, false, what);
-  // a login that isn't one never reaches the API path (a bot's [bot], a space, a leading hyphen)
+  // a login that isn't one never reaches the API path (a bot's [bot], a space, a leading hyphen); nor does a comment
+  // with no user, a null user or a login that isn't a string, though users named null, 1 and true could accept
   {
     const log = join(stub, 'calls');
+    for (const [cs, what] of [[JSON.stringify([{ body: `size-accepted ${HEAD}`, user: null }]), 'a null user'],
+      [JSON.stringify([{ body: `size-accepted ${HEAD}` }]), 'no user'], [JSON.stringify([{ body: `size-accepted ${HEAD}`, user: {} }]), 'a user with no login'],
+      [JSON.stringify([{ body: `size-accepted ${HEAD}`, user: { login: null } }]), 'a null login'],
+      [JSON.stringify([{ body: `size-accepted ${HEAD}`, user: { login: 1 } }]), 'a number login'],
+      [JSON.stringify([{ body: `size-accepted ${HEAD}`, user: { login: true } }]), 'a boolean login']]) {
+      writeFileSync(log, '');
+      assert.equal(pull({ EVENT: 'pull_request', LABELS: '[]', PR_NUMBER: '1697', PR_HEAD: HEAD, STUB_LOG: log, STUB_COMMENTS: cs }), 'pull=false', what);
+      assert.ok(!readFileSync(log, 'utf8').includes('/collaborators/'), `no permission lookup for ${what}`);
+    }
     for (const login of ['github-actions[bot]', 'a b', '-member', 'x/../y']) {
       writeFileSync(log, '');
       assert.equal(pull({ EVENT: 'pull_request', LABELS: '[]', PR_NUMBER: '1697', PR_HEAD: HEAD, STUB_LOG: log, STUB_COMMENTS: comments([`size-accepted ${HEAD}`, login]) }), 'pull=false', `a login ${JSON.stringify(login)}`);

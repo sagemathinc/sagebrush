@@ -603,8 +603,9 @@ jobs:
             need_gh "the comments of #$1"
             [[ "$2" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::size-gate: #$1's head ($2) isn't a sha"; exit 1; }
             comments=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$1/comments" --jq '[.[] | {login: .user.login, body}]') || { echo "::error::size-gate: reading the comments of #$1 failed"; exit 1; }
-            # (the commenters whose comment is exactly the acceptance of this head)
-            logins=$(printf '%s' "$comments" | jq -s -r --arg want "size-accepted $2" '(add // []) | map(select(((.body // "") | sub("\\s+$"; "")) == $want) | .login) | unique | .[]')
+            # (the commenters whose comment is exactly the acceptance of this head; a comment with no user, or a
+            # login that isn't a string, has no commenter: jq -r would print null, a real user's login)
+            logins=$(printf '%s' "$comments" | jq -s -r --arg want "size-accepted $2" '(add // []) | map(select(((.body // "") | sub("\\s+$"; "")) == $want and ((.login | type) == "string")) | .login) | unique | .[]')
             while IFS= read -r login; do
               # (a user's login: letters, digits and hyphens, as it goes into the API path; a bot's ends in [bot], so it
               # never accepts)
