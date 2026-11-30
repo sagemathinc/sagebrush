@@ -16,13 +16,17 @@ for k in [19, 20, 21] do
     R<z> := PolynomialRing(K);
     F := Factorization(z*(z + 1));
     print k, #F, F[1][1] eq z, F[2][1] eq z + 1;
-    f := (z + a^9000)*(z + a)*(z + 1);
-    F := Factorization(f);
-    print #F, F[1][1] eq z + 1, F[2][1] eq z + a, F[3][1] eq z + a^9000;
-    S := Roots(f);
-    print #S, S[1][1] eq 1, S[2][1] eq a, S[3][1] eq a^9000;
-    T := RootsInSplittingField(f);
-    print T eq S;
+    if k le 20 then
+        // (above 2^20 elements Magma's order isn't by generator powers:
+        // Sagebrush refuses an order it would decide)
+        f := (z + a^9000)*(z + a)*(z + 1);
+        F := Factorization(f);
+        print #F, F[1][1] eq z + 1, F[2][1] eq z + a, F[3][1] eq z + a^9000;
+        S := Roots(f);
+        print #S, S[1][1] eq 1, S[2][1] eq a, S[3][1] eq a^9000;
+        T := RootsInSplittingField(f);
+        print T eq S;
+    end if;
 end for;
 for d in [999, 1000, 1001] do
     print d, Degree(GCD(x^d, x^1000));
