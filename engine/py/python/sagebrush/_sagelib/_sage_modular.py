@@ -235,14 +235,27 @@ def _text_int(x, fractions=False):
         if b is None:
             return a
         return a // b if b and a % b == 0 else None
-    m = _re.fullmatch(r"[ \t\n\r\f\v]*([+-]?)[ \t\n\r\f\v]*(0[xXbBoO])?([0-9a-zA-Z \t\n\r\f\v]*)", s.replace("_", ""))
-    if m is None:
+    # (one pass, never a regular expression: three runs of blanks that touch
+    # backtrack in cubic time on a long blank text)
+    s = s.split("\0")[0].replace("_", "")
+    blank = " \t\n\r\f\v"
+    i, n = 0, len(s)
+    while i < n and s[i] in blank:
+        i += 1
+    sign = ""
+    if i < n and s[i] in "+-":
+        sign, i = s[i], i + 1
+        while i < n and s[i] in blank:
+            i += 1
+    base = 10
+    if s[i:i + 2] in ("0x", "0X", "0b", "0B", "0o", "0O"):
+        base, i = {"x": 16, "b": 2, "o": 8}[s[i + 1].lower()], i + 2
+    digits = "".join(c for c in s[i:] if c not in blank)
+    ok = "0123456789abcdefghijklmnopqrstuvwxyz"[:base]
+    ok += ok.upper()
+    if not digits or any(c not in ok for c in digits):
         return None
-    base = {None: 10, "x": 16, "b": 2, "o": 8}[m.group(2) and m.group(2)[1].lower()]
-    digits = _re.sub(r"[ \t\n\r\f\v]", "", m.group(3))
-    if not digits or any(int(c, 36) >= base for c in digits):
-        return None
-    return int(m.group(1) + digits, base)
+    return int(sign + digits, base)
 
 
 def _pari_int(t):

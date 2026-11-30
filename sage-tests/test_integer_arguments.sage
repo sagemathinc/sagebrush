@@ -123,3 +123,7 @@ for t in ['0 xB', '00xB', '0x', '_', '٣', '1e1', '--11', '- 11']:
 for a in [RDF(2), RR('inf'), RR('-inf'), RR('nan'), RDF('inf'), RealField(100)(2), float(2), RR(-0.0), RR(2)**80]:
     show(lambda: DirichletGroup(1)[0](a))
 show(lambda: DirichletGroup(5)[1](RDF(2)))
+# a long blank text is read in one pass (a pattern of touching blank runs
+# took cubic time)
+for f in [lambda: Gamma0(' ' * 20000 + '!'), lambda: DirichletGroup(' ' * 20000 + '!'), lambda: Gamma0(' ' * 20000 + '11').level()]:
+    show(f)
