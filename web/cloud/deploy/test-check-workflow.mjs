@@ -74,7 +74,7 @@ test("deploy's npm ci without --ignore-scripts, as a one-line run: too", () => {
 });
 
 test("r3: an R2 credential or the engine publisher anywhere: refused; the engine-present check and the prior state before cf deploy; the recovery on failure or cancel", () => {
-  refuses(once("          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n        run: node web/cloud/deploy/token-check.mjs", "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}\n        run: node web/cloud/deploy/token-check.mjs"), /R2 credential or the engine publisher|secret R2_SECRET_ACCESS_KEY/);
+  refuses(once("          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          SYNC_URL_KEY: ${{ secrets.SYNC_URL_KEY }}\n        run: node web/cloud/deploy/token-check.mjs", "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}\n        run: node web/cloud/deploy/token-check.mjs"), /R2 credential or the engine publisher|secret R2_SECRET_ACCESS_KEY/);
   refuses(once("          echo npm-ci > \"$RUNNER_TEMP/step\"\n", "          node web/cloud/deploy/publish-engine.mjs x\n          echo npm-ci > \"$RUNNER_TEMP/step\"\n"), /engine publisher/);
   const PRESENT = '          node web/cloud/deploy/engine-check.mjs https://dev.sagebrush.space "$RUNNER_TEMP/release/engine/$E/manifest.json" --present\n';
   refuses(once(PRESENT, ""), /--present|engine-present/);
@@ -96,7 +96,7 @@ test("the release upload without hidden files: refused", () => {
 test("token-check: exactly its one command; another command, a block, a secret elsewhere: refused", () => {
   refuses(once("        run: node web/cloud/deploy/token-check.mjs\n", "        run: node web/cloud/deploy/token-check.mjs && curl -X POST https://example.com\n"), /job token-check runs/);
   refuses(once("        run: node web/cloud/deploy/token-check.mjs\n", "        run: |\n          node web/cloud/deploy/token-check.mjs\n"), /job token-check/);
-  refuses(once("          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n        run: node web/cloud/deploy/token-check.mjs", "          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          PURGE_KEY: ${{ secrets.PURGE_KEY }}\n        run: node web/cloud/deploy/token-check.mjs"), /secret PURGE_KEY in job token-check/);
+  refuses(once("          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          SYNC_URL_KEY: ${{ secrets.SYNC_URL_KEY }}\n        run: node web/cloud/deploy/token-check.mjs", "          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          PURGE_KEY: ${{ secrets.PURGE_KEY }}\n        run: node web/cloud/deploy/token-check.mjs"), /secret PURGE_KEY in job token-check/);
   refuses(real.replace(/(\n  token-check:\n[\s\S]*?)    environment: dev\n/, "$1"), /job token-check's environment is undefined/);
 });
 test("token-check.mjs reads only: GET; a write verb, an S3 client or an R2 credential: refused", () => {

@@ -276,12 +276,14 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SYNC_URL_KEY: ${{ secrets.SYNC_URL_KEY }}
         run: |
           echo post-deploy-checks > "$RUNNER_TEMP/step"
           sleep 5
           E=$(jq -r .engine "$RUNNER_TEMP/release/MANIFEST.json")
           node web/cloud/deploy/engine-check.mjs https://dev.sagebrush.space "$RUNNER_TEMP/release/engine/$E/manifest.json"
           bash web/cloud/deploy/smoke-dev.sh --removed
+          node web/cloud/deploy/token-check.mjs --files-only
           node web/cloud/deploy/dev-state.mjs verify "$RUNNER_TEMP/plan/decision.json" "$RUNNER_TEMP/release" "$RUNNER_TEMP/after.json"
       # (a sync-protocol change, acknowledged by a person's ack_sync: the DEV size probe and purge canary, each once, on the
       # version this run deployed and verified; a failure is a failed post-deploy check: recover rolls it back and halts)
@@ -345,7 +347,8 @@ jobs:
           node web/cloud/deploy/issue.mjs "$RUNNER_TEMP/payload.json" "The DEV deploy failed at $STEP"
 
   token-check:
-    # (read-only: GET with the DEV Worker token, status codes only; DEV must answer, PROD must refuse;
+    # (read-only: GET with the DEV Worker token, status codes only; DEV must answer, PROD must refuse; and the files
+    # Worker must accept a URL signed with the environment's SYNC_URL_KEY and refuse a broken one;
     # web/cloud/deploy/check-workflow.mjs holds this job to exactly this one command, and that script to GET and HEAD)
     if: inputs.mode == 'token-check'
     runs-on: ubuntu-24.04
@@ -365,6 +368,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SYNC_URL_KEY: ${{ secrets.SYNC_URL_KEY }}
         run: node web/cloud/deploy/token-check.mjs
 
   record-stop:

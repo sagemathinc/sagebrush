@@ -17,7 +17,8 @@
 //     check-move, with the move's recorded arguments, against the cloud repository at MOVED (the commit it copied),
 //     passes.  (web/cloud/lti, moved earlier and changed since in sagebrush, isn't checked here: the person reviews
 //     its difference from the cloud repository's before the supervised first deploy);
-//   - the cloud repository changed nothing after MOVED but core.lock and its registry, and its head's core.lock is core;
+//   - the cloud repository changed nothing after MOVED but core.lock and its registry (and its deploy's files-key check,
+//     CLOUD_TAIL), and its head's core.lock is core;
 //   - DEV serves exactly that release: /api/client-floor's served n is the registry's n for core, and /api/version, if
 //     it answers, names that core and n.
 // migrations_applied is every migration file at core, by full path and sha256: the person states, by writing the seed,
@@ -36,8 +37,17 @@ export const MOVED = "e6d5c00c823a55f3241fb6567601cb1dcb7d6c09";
 export const MOVES = [
   ["--move", "web/sync=web/cloud/sync", "--move", "web/files=web/cloud/files", "--move", "web/site=web/cloud/site", "--move", "web/fund=web/cloud/fund", "--map", "design=web/cloud/design", "--shared", "web/cloud/moves/sync-files-site.shared.json", "--anchor", "web/cloud/moves/sync-files-site.anchors.json", "--allow", "web/cloud/moves/sync-files-site.allow.json"],
 ];
-// (what the cloud repository may have changed after MOVED: its bump's two files)
-export const CLOUD_TAIL = ["core.lock", "web/sync/releases.json"];
+// (what the cloud repository may have changed after MOVED: its bump's two files, and its own deploy's files-key check,
+// ported here (token-check.mjs --files-only): its deploy machinery, none of it in what DEV's site is built from)
+export const CLOUD_TAIL = [
+  "core.lock",
+  "web/sync/releases.json",
+  ".github/workflows/auto-dev.yml",
+  "scripts/check-auto-dev-workflow.mjs",
+  "scripts/test-check-auto-dev-workflow.mjs",
+  "scripts/deploy/token-check.mjs",
+  "scripts/deploy/test-deploy.mjs",
+];
 
 export function planSeed({ records, cloud, core, onMaster, coreBelow, moved, cloudTail, lockAtHead, registry, served, stamp, migrations, note }) {
   const problems = [];

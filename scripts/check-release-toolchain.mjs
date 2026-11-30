@@ -137,8 +137,8 @@ export const STEP_REVIEWED = {
     "the cloud-dev.yml deploy, cf deploy: umask, mktemp/trap/rm of a private secrets dir under $RUNNER_TEMP, node deploy/write-secrets.mjs, rm/mkdir/cp of the artifact's output into the site Worker's dir/.cloudflare, echo to $RUNNER_TEMP, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
   "184326d4e785d00378c33019ae839d32822f329fea6d957209cebf33bbc977f3":
     "the cloud-dev.yml deploy, DEV's state after: [ -f ], node deploy/dev-state.mjs after (Cloudflare's API, read only), writing $RUNNER_TEMP/after.json",
-  "8da806a057ae28bb0f910871056bc9443c199ef79a52ad57db5cbd4e9bf29fed":
-    "the cloud-dev.yml deploy, the post-deploy checks: echo to $RUNNER_TEMP/step, sleep, jq in $( ), node deploy/engine-check.mjs, bash deploy/smoke-dev.sh (curl GETs of DEV), node deploy/dev-state.mjs verify",
+  "4a6c379fb7bd9facb75a7014628fc197903e24c1d47b406a28ebc18b11656167":
+    "the cloud-dev.yml deploy, the post-deploy checks: echo to $RUNNER_TEMP/step, sleep, jq in $( ), node deploy/engine-check.mjs, bash deploy/smoke-dev.sh (curl GETs of DEV), node deploy/token-check.mjs --files-only (two GETs of a URL it signs, for an object that doesn't exist, from DEV's files Worker), node deploy/dev-state.mjs verify",
   "30d1e3d9f1ded9befe36c85faaa3b8185fba4e8736d010d389ad6891576ce44c":
     "the cloud-dev.yml deploy, the size probe and purge canary: echo to $RUNNER_TEMP/step, jq in $( ), mkdir under $RUNNER_TEMP, node sync/dev-dbsize-probe.mjs and dev-purge-canary.mjs (against DEV), writing $RUNNER_TEMP/probe",
   "7a80c942d8407128f7bde9850b4c22f2027e7fc5276ee247fb096552d9b0941d":
@@ -202,7 +202,7 @@ export const ENV_REVIEWED = {
   DEV_AUTH_TOKEN: "a DEV Worker secret: write-secrets.mjs puts it in cf's --secrets-file; the DEV size probe and purge canary sign in with it",
   SESSION_KEY: "a DEV Worker secret, read by write-secrets.mjs",
   SYNC_ACCOUNTS: "a DEV Worker secret, read by write-secrets.mjs",
-  SYNC_URL_KEY: "a DEV Worker secret, read by write-secrets.mjs",
+  SYNC_URL_KEY: "a DEV Worker secret, read by write-secrets.mjs; token-check.mjs --files-only signs one URL with it, for the files Worker's check",
   SCAN_NAMES: "scan-log.mjs: the variables whose values must not appear in cf's log",
   NO_COLOR: "the cf CLI's output without color",
   CF_SEND_TELEMETRY: "the cf CLI's telemetry, off",

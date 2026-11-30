@@ -36,7 +36,11 @@ test("seed: the tree: a failed check-move, or no move checked, refuses; the clou
   assert.match(why({ moved: undefined }), /no move checked/);
   assert.match(why({ cloudTail: ["core.lock", "web/sync/doc.ts"] }), /changed more than its bump after e6d5c00c: web\/sync\/doc\.ts/);
   assert.match(why({ cloudTail: undefined }), /changed more than its bump/);
-  assert.deepEqual(CLOUD_TAIL, ["core.lock", "web/sync/releases.json"]);
+  assert.deepEqual(CLOUD_TAIL, ["core.lock", "web/sync/releases.json", ".github/workflows/auto-dev.yml", "scripts/check-auto-dev-workflow.mjs", "scripts/test-check-auto-dev-workflow.mjs", "scripts/deploy/token-check.mjs", "scripts/deploy/test-deploy.mjs"]);
+  // (the deploy's files-key check, ported here, is the cloud repository's deploy machinery: passes; anything of the
+  //  site's still refuses)
+  assert.equal(planSeed({ ...ok, cloudTail: ["core.lock", "scripts/deploy/token-check.mjs", ".github/workflows/auto-dev.yml"] }).ok, true);
+  assert.match(why({ cloudTail: ["scripts/deploy/token-check.mjs", "web/files/src/index.ts"] }), /changed more than its bump after e6d5c00c: web\/files\/src\/index\.ts/);
   assert.equal(MOVED, "e6d5c00c823a55f3241fb6567601cb1dcb7d6c09");
   assert.equal(MOVES.length, 1);
   assert.ok(MOVES[0].includes("--allow") && MOVES[0].includes("web/cloud/moves/sync-files-site.allow.json"), "the move's recorded arguments, its listed edits with them");

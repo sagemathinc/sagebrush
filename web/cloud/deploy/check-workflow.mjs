@@ -31,7 +31,7 @@ import { enabledFrom } from "../auto-dev/flag.mjs";
 
 // (dev-auto-deploy r3 §4: no R2 credential anywhere; the deploy publishes no engine)
 export const SECRETS = {
-  "token-check": ["CF_DEV_WORKER_TOKEN"],
+  "token-check": ["CF_DEV_WORKER_TOKEN", "SYNC_URL_KEY"],
   deploy: ["CF_DEV_WORKER_TOKEN", "DEV_AUTH_TOKEN", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY"],
 };
 export const NO_SECRET_ANYWHERE = /R2_(?:ENDPOINT|BUCKET|ACCESS_KEY_ID|SECRET_ACCESS_KEY)|publish-engine\.mjs/;

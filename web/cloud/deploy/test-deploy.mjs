@@ -907,3 +907,30 @@ test("core-wasm --release: pending pins are refused before any fetch; pins of th
     rmSync(core, { recursive: true, force: true });
   }
 });
+
+test("files key (token-check.mjs): the check passes only when the files Worker holds the same SYNC_URL_KEY", async () => {
+  const { filesKeyChecks } = await import("./token-check.mjs");
+  // (a files Worker as web/cloud/sync/server.ts's handleSyncFiles checks a device URL: exp, then HMAC-SHA256 under its
+  //  own key of "p\n<key>\n<exp>" (WebCrypto, as the server, not the checker's node:crypto), then the object lookup)
+  const hmacHex = async (key, msg) => {
+    const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return Buffer.from(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg))).toString("hex");
+  };
+  const worker = (key, { checks = true } = {}) => async (u) => {
+    const url = new URL(u), m = url.pathname.match(/^\/p\/(s\/[0-9a-f]{32}\/[0-9a-f]{36})$/);
+    if (!m) return { status: 404, text: "" };
+    if (checks && url.searchParams.get("sig") !== (await hmacHex(key, `p\n${m[1]}\n${url.searchParams.get("exp")}`))) return { status: 403, text: "not a valid link" };
+    return { status: 404, text: "not found" };
+  };
+  const run = (key, get) => filesKeyChecks({ key, get, now: 1_800_000_000_000 });
+  assert.deepEqual((await run("k-dev", worker("k-dev"))).map((r) => r.ok), [true, true]);
+  assert.deepEqual((await run("k-dev", worker("k-old"))).map((r) => r.ok), [false, true], "a stale key on the files Worker fails the signed URL");
+  assert.deepEqual((await run("k-dev", worker("k-dev", { checks: false }))).map((r) => r.ok), [true, false], "a Worker that checks no signature fails the broken one");
+  assert.deepEqual((await run("k-dev", async () => ({ status: 403, text: "not a valid link" }))).map((r) => r.ok), [false, true]);
+  // (the refusal and the lookup are told apart by their text too: an expired link is a 403 for another reason, and a
+  //  404 for a path the Worker doesn't serve isn't the object lookup)
+  assert.deepEqual((await run("k-dev", async () => ({ status: 403, text: "this link has expired" }))).map((r) => r.ok), [false, false]);
+  assert.deepEqual((await run("k-dev", async () => ({ status: 404, text: "" }))).map((r) => r.ok), [false, false]);
+  const res = await run("k-dev", worker("k-dev"));
+  assert.ok(res.every((r) => !JSON.stringify(r).includes("k-dev")), "no check result carries the key");
+});
