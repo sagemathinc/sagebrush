@@ -17,9 +17,10 @@ import * as AC from "./argconv";
 import { repr, str, defaultRepr, dictRepr, setRepr, format, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
-export function method(cls: PyType, name: string, f: any, s: Signature | null = null) {
+// (range: its positional counts, self included, when f's own parameter list doesn't say them)
+export function method(cls: PyType, name: string, f: any, s: Signature | null = null, range?: [number, number]) {
   if (s !== null) f.$sig = s;
-  f = checkArity(f, name, true);
+  f = checkArity(f, name, true, range);
   pyfn(f, name, s);
   f.$builtinMethod = true;
   f.$owner = cls; // the type whose instances this method is for (a receiver check applies everywhere it is called)
@@ -3834,25 +3835,146 @@ getset(object, "__dict__", (o) => {
   };
   const back = (x: any, Cls: any): any => {
     if (typeof x === "string") return new Cls(encode(x, "latin1").a);
+    // (an ASCII method's bytes, its own copy)
+    if (x instanceof Uint8Array) return new Cls(x);
     if (Array.isArray(x)) return (x as any).$t ? tuple(x.map((v) => back(v, Cls))) : x.map((v) => back(v, Cls));
     return x;
   };
   const latinOf = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
   // (the methods' arguments by kind, converted in CPython's clinic order: b
   // bytes-like, b? bytes-like or None, c a fill byte, i a Py_ssize_t, t a C
-  // int (a tab size), * as it is; a kind ending in ! after all the others, as an
+  // int (a tab size), p a truth value (PyObject_IsTrue: splitlines' keepends), * as it is; a kind ending in ! after all the others, as an
   // object the method itself converts: split's sep after maxsplit)
   const BYTES_ARGS: Record<string, string[]> = {
     split: ["b?!", "i"], rsplit: ["b?!", "i"], strip: ["b?"], lstrip: ["b?"], rstrip: ["b?"], partition: ["b"], rpartition: ["b"],
     replace: ["b", "b", "i"], removeprefix: ["b"], removesuffix: ["b"], center: ["i", "c"], ljust: ["i", "c"], rjust: ["i", "c"],
-    zfill: ["i"], expandtabs: ["t"], splitlines: ["*"],
+    zfill: ["i"], expandtabs: ["t"], splitlines: ["p"],
   };
   const names = ["split", "rsplit", "strip", "lstrip", "rstrip", "partition", "rpartition", "replace", "index", "rindex", "find", "rfind", "count", "startswith", "endswith", "upper", "lower", "splitlines", "center", "ljust", "rjust", "zfill", "isdigit", "isalpha", "isspace", "isalnum", "isupper", "islower", "title", "capitalize", "swapcase", "removeprefix", "removesuffix", "expandtabs", "join"];
+  // (the methods whose bytes semantics are ASCII's, as CPython's bytes_methods.c: only A-Z and a-z are letters and
+  // change case, 0-9 digits, space, \t, \n, \r, \v and \f whitespace, and \n, \r and \r\n line ends; any other
+  // byte, 0x80-0xff too, is neither and stays as it is.  Each takes the receiver's bytes and the arguments as
+  // converted for str's; undefined, with explicit chars or a separator, is str's method on the latin-1 view)
+  // (each on the bytes in place, by value: no copy of the input, never a JS string, one pass, as CPython's)
+  const lo = (k: number) => k >= 97 && k <= 122, up = (k: number) => k >= 65 && k <= 90, dig = (k: number) => k >= 48 && k <= 57;
+  const ws = (k: number) => k === 32 || (k >= 9 && k <= 13);
+  const all = (b: Uint8Array, p: (k: number) => boolean) => {
+    if (b.length === 0) return false;
+    for (let i = 0; i < b.length; i++) if (!p(b[i])) return false;
+    return true;
+  };
+  // (has a letter of one case and none of the other)
+  const onlyCase = (b: Uint8Array, want: (k: number) => boolean, other: (k: number) => boolean) => {
+    let seen = false;
+    for (let i = 0; i < b.length; i++) {
+      if (other(b[i])) return false;
+      if (want(b[i])) seen = true;
+    }
+    return seen;
+  };
+  // (a copy with each byte mapped by f(byte, index))
+  const mapB = (b: Uint8Array, f: (k: number, i: number) => number) => {
+    const out = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) out[i] = f(b[i], i);
+    return out;
+  };
+  const toUp = (k: number) => (lo(k) ? k - 32 : k), toLo = (k: number) => (up(k) ? k + 32 : k);
+  // (unchanged, the input view itself: the wrapper returns the receiver or copies it)
+  const stripB = (b: Uint8Array, left: boolean, right: boolean) => {
+    let i = 0, j = b.length;
+    if (left) while (i < j && ws(b[i])) i++;
+    if (right) while (j > i && ws(b[j - 1])) j--;
+    return i === 0 && j === b.length ? b : b.slice(i, j);
+  };
+  // (the pieces made as the scan goes: past nsplit words the rest is one piece, so memory is the result's)
+  const splitB = (b: Uint8Array, nsplit: number): Uint8Array[] => {
+    const out: Uint8Array[] = [];
+    let i = 0;
+    const n = b.length;
+    while (i < n) {
+      while (i < n && ws(b[i])) i++;
+      if (i >= n) break;
+      if (nsplit >= 0 && out.length === nsplit) {
+        out.push(b.slice(i));
+        break;
+      }
+      let j = i;
+      while (j < n && !ws(b[j])) j++;
+      out.push(b.slice(i, j));
+      i = j;
+    }
+    return out;
+  };
+  const rsplitB = (b: Uint8Array, nsplit: number): Uint8Array[] => {
+    const out: Uint8Array[] = [];
+    let j = b.length;
+    while (j > 0) {
+      while (j > 0 && ws(b[j - 1])) j--;
+      if (j <= 0) break;
+      if (nsplit >= 0 && out.length === nsplit) {
+        out.push(b.slice(0, j));
+        break;
+      }
+      let i = j;
+      while (i > 0 && !ws(b[i - 1])) i--;
+      out.push(b.slice(i, j));
+      j = i;
+    }
+    return out.reverse();
+  };
+  const ASCII: Record<string, (b: Uint8Array, ...a: any[]) => any> = {
+    upper: (b) => mapB(b, toUp),
+    lower: (b) => mapB(b, toLo),
+    swapcase: (b) => mapB(b, (k) => (lo(k) ? k - 32 : up(k) ? k + 32 : k)),
+    capitalize: (b) => mapB(b, (k, i) => (i === 0 ? toUp(k) : toLo(k))),
+    // (a letter after a letter lower, after anything else upper)
+    title: (b) => mapB(b, (k, i) => (i > 0 && (lo(b[i - 1]) || up(b[i - 1])) ? toLo(k) : toUp(k))),
+    isdigit: (b) => all(b, dig),
+    isalpha: (b) => all(b, (k) => lo(k) || up(k)),
+    isalnum: (b) => all(b, (k) => lo(k) || up(k) || dig(k)),
+    isspace: (b) => all(b, ws),
+    islower: (b) => onlyCase(b, lo, up),
+    isupper: (b) => onlyCase(b, up, lo),
+    strip: (b, chars = null) => (chars === null ? stripB(b, true, true) : undefined),
+    lstrip: (b, chars = null) => (chars === null ? stripB(b, true, false) : undefined),
+    rstrip: (b, chars = null) => (chars === null ? stripB(b, false, true) : undefined),
+    split: (b, sep = null, nsplit = -1) => (sep === null ? splitB(b, Number(nsplit)) : undefined),
+    rsplit: (b, sep = null, nsplit = -1) => (sep === null ? rsplitB(b, Number(nsplit)) : undefined),
+    // (keepends already a bool, converted with the other arguments)
+    splitlines: (b, keepends = false) => {
+      const out: Uint8Array[] = [];
+      const n = b.length;
+      let last = 0;
+      for (let i = 0; i < n; i++) {
+        const k = b[i];
+        if (k !== 10 && k !== 13) continue;
+        const end = k === 13 && i + 1 < n && b[i + 1] === 10 ? i + 2 : i + 1;
+        out.push(b.slice(last, keepends ? end : i));
+        last = end;
+        i = end - 1;
+      }
+      if (last < n) out.push(b.slice(last));
+      return out;
+    },
+  };
   for (const [bt, Cls] of [[T.bytes, PyBytes], [T.bytearray, PyByteArray]] as const) {
     for (const name of names) {
-      const f = S.$dict.get(name);
+      const f = S.$dict.get(name), A = ASCII[name];
       if (f === undefined) throw new Error(`internal: str.${name} missing`);
       const intArg = ["index", "rindex", "find", "rfind", "count"].includes(name);
+      // (the ASCII method on the receiver's bytes, once every argument is converted; else, or with explicit chars
+      // or a separator, str's on the latin-1 view.  The receiver itself for bytes with nothing stripped)
+      const run = (self: PyBytes, out: any[]) => {
+        if (A !== undefined) {
+          const view = self.a.subarray(0, self.n);
+          const r = A(view, ...out);
+          if (r === view) return Cls === PyBytes ? self : back(view.slice(), Cls);
+          if (r !== undefined) return back(r, Cls);
+        }
+        const r = f(latin(self), ...out);
+        if (Cls === PyBytes && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
+        return back(r, Cls);
+      };
       const m = function (self: PyBytes, ...args: any[]) {
         // (each item bytes-like: a memoryview too)
         if (name === "join") return back(f(latin(self), O.toArray(args[0]).map((v, i) => {
@@ -3902,7 +4024,7 @@ getset(object, "__dict__", (o) => {
           // buffer by its bytes: only another object's __index__ or
           // __buffer__ runs Python code)
           const runsCode = (a: any, k: string) =>
-            k === "i" || k === "t" ? !(typeof a === "number" || typeof a === "bigint" || typeof a === "boolean" || typeOf(a).$mro.includes(T.int)) : k === "c" ? false : !(a instanceof PyBytes) && (typeOf(a) as any).$heap === true;
+            k === "p" ? typeof a !== "boolean" : k === "i" || k === "t" ? !(typeof a === "number" || typeof a === "bigint" || typeof a === "boolean" || typeOf(a).$mro.includes(T.int)) : k === "c" ? false : !(a instanceof PyBytes) && (typeOf(a) as any).$heap === true;
           try {
             const one = (i: number) => {
               const a = args[i], k = (kinds[i] ?? "*").replace("!", "");
@@ -3910,6 +4032,7 @@ getset(object, "__dict__", (o) => {
               if (copied && runsCode(a, k)) raise(T.NotImplementedError, `${typeName(self)}.${name}() with a memoryview or array argument before one converted by Python code is not supported yet`);
               if (k === "i") out[i] = AC.ssizeArg(a);
               else if (k === "t") out[i] = AC.cIntArg(a);
+              else if (k === "p") out[i] = O.truth(a);
               else if (k === "c") out[i] = String.fromCharCode(AC.byteCharArg(name, `argument ${i + 1}`, a));
               else {
                 out[i] = AC.bufferArg(a);
@@ -3927,9 +4050,7 @@ getset(object, "__dict__", (o) => {
           }
           // (a bytes object past Py_ssize_t's limit: CPython's _PyBytes_FromSize)
           if (Cls === PyBytes && kinds[0] === "i" && name !== "split" && name !== "rsplit" && out[0] !== undefined && BigInt(out[0]) > 2n ** 63n - 34n) raise(T.OverflowError, "byte string is too large");
-          const r = f(latin(self), ...out);
-          if (Cls === PyBytes && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
-          return back(r, Cls);
+          return run(self, out);
         }
         // (find, rfind, index, rindex and count: start and end first, each
         // converted once, as slice indices, then the subject: an int byte or
@@ -3967,11 +4088,11 @@ getset(object, "__dict__", (o) => {
           if (typeof a === "string") raise(T.TypeError, `a bytes-like object is required, not 'str'`);
           return a === undefined ? a : latin(a);
         });
-        const r = f(latin(self), ...conv);
-        if (Cls === PyBytes && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
-        return back(r, Cls);
+        return run(self, conv);
       };
-      method(bt, name, m, f.$sig ?? null);
+      // (str's signature and positional counts, as CPython's bytes methods': excess arguments a TypeError before any
+      // is converted, whichever implementation runs)
+      method(bt, name, m, f.$sig ?? null, f.$argRange);
     }
   }
   const fromhex = (cls: any, s: any) => {
@@ -4091,6 +4212,8 @@ getset(object, "__dict__", (o) => {
 // and reflected dispatch with subclasses behave as in CPython.
 {
   const isNum = (x: any) => O.isPyInt(x) || O.isPyFloat(x);
+  const bits = [["and", O.and], ["or", O.or], ["xor", O.xor]] as const;
+  const intValue = (x: any) => typeof x === "boolean" ? +x : x;
   const numDunders = (cls: PyType, ok: (x: any) => boolean, intOnly: boolean) => {
     const bin = (name: string, f: (a: any, b: any) => any) => {
       method(cls, `__${name}__`, (a: any, b: any) => ((b = unbox(b)), ok(b) ? f(unbox(a), b) : NotImplemented));
@@ -4103,32 +4226,28 @@ getset(object, "__dict__", (o) => {
     bin("floordiv", O.floordiv);
     bin("mod", O.mod);
     bin("divmod", O.divmod);
-    // (a modulus: ints only, int's NotImplemented for another, float's
-    // CPython's TypeError; it recursed through the float's own __pow__,
-    // astra3 A13)
+    // Float's slot refuses a modulus before looking at the other operand.
     method(cls, "__pow__", (a: any, b: any, m: any = null) => {
+      if (m !== null && !intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       b = unbox(b);
       if (!ok(b)) return NotImplemented;
       if (m === null) return O.pow(unbox(a), b);
-      if (!intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       m = unbox(m);
       return O.isPyInt(m) ? O.pow(unbox(a), b, m) : NotImplemented;
     });
     method(cls, "__rpow__", (a: any, b: any, m: any = null) => {
+      if (m !== null && !intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       b = unbox(b);
       if (!ok(b)) return NotImplemented;
       if (m === null) return O.pow(b, unbox(a));
-      if (!intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       m = unbox(m);
       return O.isPyInt(m) ? O.pow(b, unbox(a), m) : NotImplemented;
     });
     if (intOnly) {
       bin("lshift", O.lshift);
       bin("rshift", O.rshift);
-      bin("and", O.and);
-      bin("or", O.or);
-      bin("xor", O.xor);
-      method(cls, "__invert__", (a: any) => O.invert(unbox(a)));
+      for (const [name, f] of bits) bin(name, (a, b) => f(intValue(a), b));
+      method(cls, "__invert__", (a: any) => O.invert(intValue(unbox(a))));
     }
     // (int's take only ints, float's ints and floats: int.__eq__(1, 1.0) is
     // NotImplemented, as CPython's long_richcompare; astra3 A01)
@@ -4142,6 +4261,11 @@ getset(object, "__dict__", (o) => {
   };
   numDunders(int, O.isPyInt, true);
   numDunders(float, isNum, false);
+  for (const [name, f] of bits) {
+    method(T.bool, `__${name}__`, (a: any, b: any) => ((b = unbox(b)), O.isPyInt(b) ? f(a, b) : NotImplemented));
+    method(T.bool, `__r${name}__`, (a: any, b: any) => ((b = unbox(b)), O.isPyInt(b) ? f(b, a) : NotImplemented));
+  }
+  method(T.bool, "__invert__", (a: any) => O.invert(a));
   method(S, "__ne__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? s !== x : NotImplemented));
   method(S, "__le__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? O.strCmp(s, x) <= 0 : NotImplemented));
   method(S, "__gt__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? O.strCmp(s, x) > 0 : NotImplemented));
