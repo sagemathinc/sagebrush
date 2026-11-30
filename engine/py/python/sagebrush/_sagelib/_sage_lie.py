@@ -4004,7 +4004,9 @@ class WeylCharacterRingElement:
         _check_allocation(what, size, allowance, "one character power")
         layers = [{P._zero_weight(): 1}] + [{} for _ in range(k)]
         terms = 1
-        term_size = 128 + 48 * P._D.dim
+        # (a term: its weight, key and coefficient, whose bits grow with the
+        # degree; twice the bare size, which measured peaks reach 1.9 times)
+        term_size = 2 * (128 + 48 * P._D.dim)
         for w, m in ws.items():
             # Multiply by (1 - t e^w)^(-m) or (1 + t e^w)^m.
             # The binomial recurrence also works for negative multiplicities.
@@ -4015,6 +4017,8 @@ class WeylCharacterRingElement:
                 if not factor:
                     break
                 coeffs.append((_smul(j, w), factor))
+            # (the factor's shifted weights are held alongside the layers)
+            _check_allocation(what, size + term_size * (terms + len(coeffs)), allowance, "one character power")
             for d in range(k - 1, -1, -1):
                 if not layers[d]:
                     continue
@@ -4026,7 +4030,7 @@ class WeylCharacterRingElement:
                         v = _addv(u, shift)
                         if v not in layer:
                             terms += 1
-                            _check_allocation(what, size + term_size * terms, allowance, "one character power")
+                            _check_allocation(what, size + term_size * (terms + len(coeffs)), allowance, "one character power")
                         layer[v] = layer.get(v, 0) + factor * c
         dec = _decompose(P._D, layers[k])
         return P._el({P._norm(v): c for v, c in dec.items()})

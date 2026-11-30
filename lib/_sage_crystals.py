@@ -1404,7 +1404,19 @@ class CrystalOfTableaux(Crystal):
         self._shapes = [[_q(x) for x in s] for s in shapes]
         sh = ", ".join("[" + ", ".join(_fs(x) for x in s) + "]" for s in self._shapes)
         self._repr = "The crystal of tableaux of type %r and shape(s) [%s]" % (ct, sh)
-        self.module_generators = tuple(self._hw(s) for s in self._shapes)
+
+    @property
+    def module_generators(self):
+        # (built on first use and admitted first: type B Kirillov-Reshetikhin
+        # crystals with r = n have a shape for every classical component)
+        gens = self.__dict__.get("_gens")
+        if gens is None:
+            from _sage_matrix import _allocation_allowance, _check_allocation
+            need = sum(256 + 128 * sum(int(abs(x)) + 1 for x in s) for s in self._shapes)
+            _check_allocation("The highest weight tableaux of %d shapes" % len(self._shapes), need,
+                              _allocation_allowance(), "one crystal's generators")
+            gens = self._gens = tuple(self._hw(s) for s in self._shapes)
+        return gens
 
     def _hw(self, shape):
         l, n = self._ct._letter, self._ct._n
@@ -1863,7 +1875,23 @@ def _slide_to_corner(T, down):
 
 
 def _kr_shapes(ct, r, s):
-    """(classical type, shapes) of the classical decomposition of B^{r,s}."""
+    """(classical type, shapes) of the classical decomposition of B^{r,s}.
+
+    Type B with r = n has a classical component for every shape; their
+    tableaux are built when asked for, and admitted first::
+
+        sage: import _sage_ffmat; saved_hl = _sage_ffmat._heap_limit  # sagebrush only
+        sage: _sage_ffmat._heap_limit = lambda: 2000000 * _sage_ffmat._HEAP_SHARE  # sagebrush only
+        sage: K = crystals.KirillovReshetikhin(['B',6,1], 6, 30); len(K.module_generators)  # sagebrush only
+        1
+        sage: try:  # sagebrush only
+        ....:     K.classical_decomposition().module_generators
+        ....: except MemoryError as e:
+        ....:     print(str(e).splitlines()[1].split(" needs")[0])
+        The highest weight tableaux of 816 shapes
+        sage: _sage_ffmat._heap_limit = saved_hl; _sage_ffmat._heap_limit is saved_hl  # sagebrush only
+        True
+    """
     l, n = ct._letter, ct._n
     import itertools
     def boxes(r, s, step, horizontal):
@@ -1959,8 +1987,9 @@ class KirillovReshetikhinGeneric(Crystal):
             self._dec = None
         self._space = self._classical._space if self._classical is not None else None
         if self._classical is not None:
-            gens = self._classical.module_generators
-            self.module_generators = (_KRElement(self, gens[-1]),)
+            # (the last shape's tableau only, not every component's)
+            top = self._classical._hw(self._classical._shapes[-1])
+            self.module_generators = (_KRElement(self, top),)
 
     def index_set(self):
         """The (affine) index set.
