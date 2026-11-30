@@ -92,7 +92,7 @@ try {
   // ---- Needs you on the fleet's records: a one-click approval, and a dead service restarted
   await ev(`pilot.fleet.act("question.ask", { agent: pilot.agents.find((a) => a.name === "test-fixer").id, title: "Approve the dev host", text: "n2-standard-32 <b>about $1.20 an hour</b>", approval: true }), true`);
   await go({ view: "hosts" });
-  check(await until("!!document.querySelector('[data-region=needs] [data-appr$=\":Approve\"]') && !document.querySelector('[data-region=needs] b b')"), "an approval shows in Needs you with one-click buttons, its text escaped");
+  check(await until("!!document.querySelector('[data-region=needs] [data-appr$=\":Approve\"]') && /<b>about \\$1.20/.test(document.querySelector('[data-region=needs]').textContent)"), "an approval shows in Needs you with one-click buttons, its text escaped");
   await ev("document.querySelector('[data-region=needs] [data-appr$=\":Approve\"]').click(), true");
   check(await until("pilot.questions.sets.find((s) => s.title === 'Approve the dev host')?.state === 'answered' && pilot.fleet.messages.some((m) => /- Approve the dev host: Approve/.test(m.body)) && !document.querySelector('[data-region=needs] [data-appr]')"), "Approve answers it (signed), the agent is told, and it leaves Needs you");
   await ev("pilot.scenario('job-dies'), true");
