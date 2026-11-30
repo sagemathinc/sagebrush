@@ -13,9 +13,11 @@ def show(tag, f):
         try:
             r = f()
         except Exception as e:
-            print(tag, "->", type(e).__name__, str(e).splitlines()[0][:100])
-            return
+            r = e
     ws = [(x.category.__name__, str(x.message)) for x in w]
+    if isinstance(r, Exception):  # (the warnings given before the error too)
+        print(tag, "->", type(r).__name__, str(r).splitlines()[0][:100], *([ws] if ws else []))
+        return
     if isinstance(r, tuple):
         print(tag, "->", repr(r), ws)
         return
@@ -409,3 +411,48 @@ show("t9g", lambda: np.nanquantile(ro([[n, n], [4., n]]), .5, axis=1, overwrite_
                                    weights=np.ones((2, 2))))
 show("t9h", lambda: np.nanquantile(ro([[n, 4.], [n, 1.]]), .5, axis=0, overwrite_input=True))
 show("t9i", lambda: np.nanquantile(ro([[[n, n], [1., 2.]], [[n, n], [3., n]]]), .5, axis=2, overwrite_input=True))
+
+# fifth review round: a product into a complex out in the promoted loop, a masked NaN-seeded sum's stretches summed
+# pairwise in the data's dtype, a cumulative cast warning after the arguments are checked, a bytes seed, a replacement
+# cast past float32's range; the warnings before an error are shown (show)
+def raising_quiet(f):
+    def g():
+        with np.errstate(invalid="raise", over="ignore"):  # (the overflow warnings: not reproduced)
+            return f()
+    return g
+
+
+for tag, a, odt in (("u1a", [1e40, 1e-40], np.complex64), ("u1b", np.array([np.inf, -np.inf], np.float32), np.complex64),
+                    ("u1c", np.array([True, True]), np.complex64), ("u1d", np.array([2, 3], np.int64), np.complex64)):
+    o = np.empty((), odt)
+    show(tag, lambda: (np.nanprod(a, out=o) is o, o.tolist()))
+show("u2a", raising(lambda: np.nansum([0., 1e308, 1e308, -1e308, 0., 0., 0., -np.inf, n], initial=n, where=[True] * 8 + [False])))
+show("u2b", raising_quiet(lambda: np.nansum([1e308] * 9 + [-np.inf] + [0.] * 6, initial=n, where=[True] * 9 + [False] + [True] * 6)))
+show("u2c", raising_quiet(lambda: np.nansum([1e308] * 9 + [-np.inf] + [0.] * 6, initial=n, where=[True] * 15 + [False])))
+show("u3a", raising_quiet(lambda: np.nansum(np.array([3e38, 3e38, -np.inf, n], np.float32), initial=n, where=[True, True, True, False])))
+show("u3b", raising(lambda: np.nansum(np.array([[3e38, 3e38], [-np.inf, n]], np.float32).T, axis=1, initial=n, where=[True, False])))
+show("u3c", raising(lambda: np.nansum(np.array([complex(np.inf, 1), complex(-np.inf, 0), n, 1j]), initial=n, where=[True, True, False, True])))
+for f in (np.nancumsum, np.nancumprod):
+    o = np.full(3, 7 + 1j, np.complex64)
+    show("u4 " + f.__name__, lambda: f([2., n, 3.], axis=1, dtype=np.float64, out=o))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", np.exceptions.ComplexWarning)
+        for kw in ({"axis": 1}, {}):
+            try:
+                f([2., n, 3.], dtype=np.float64, out=o, **kw)
+                print("u4", f.__name__, kw, "no error")
+            except Exception as e:
+                print("u4", f.__name__, kw, type(e).__name__, str(e), o.tolist())
+for tag, s, dt in (("u5a", b"\xa02.5", None), ("u5b", b" 2.5 ", None), ("u5c", b"1_0", None), ("u5d", b"\x1c2", None),
+                   ("u5e", b"2.5", int), ("u5f", b"\xa02", int), ("u5g", b"1+2j", complex), ("u5h", b"\xa01+2j", complex)):
+    show(tag, lambda: np.nansum([1., n] if dt is None else [1, 2], initial=s, dtype=dt))
+for mode in ("raise", "warn"):
+    with np.errstate(over=mode, invalid=mode):
+        show("u6a " + mode, lambda: np.nan_to_num(np.array([n], np.float32), nan=10**40))
+        show("u6b " + mode, lambda: np.nan_to_num(np.array([1.], np.float32), nan=1e40))
+        show("u6c " + mode, lambda: np.nan_to_num(np.array([p], np.float32), posinf=np.float64(1e40)))
+        show("u6d " + mode, lambda: np.nan_to_num(np.array([n, 1], np.float32), nan=[1e40, 1]))
+        show("u6e " + mode, lambda: np.nan_to_num(np.array([n, 1], np.float32), nan=[1, 1e40]))
+        show("u6f " + mode, lambda: np.nan_to_num(np.array([complex(n, n)], np.complex64), nan=1e40, neginf=-1e40))
+        show("u6g " + mode, lambda: np.nan_to_num(np.array([n], np.float32), nan=np.inf))
+        show("u6h " + mode, lambda: np.nan_to_num(np.array([n]), nan=1e300))

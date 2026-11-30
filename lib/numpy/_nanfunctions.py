@@ -18,10 +18,10 @@ def _warn(msg, level=4):
     warnings.warn(msg, RuntimeWarning, stacklevel=level)
 
 
-def _fp_invalid(op):
-    # (NumPy's floating-point 'invalid' flag of a step here, under np.errstate's mode for it)
-    mode = np.geterr()["invalid"]
-    msg = "invalid value encountered in " + op
+def _fp_invalid(op, flag="invalid"):
+    # (NumPy's floating-point 'invalid' (or 'over') flag of a step here, under np.errstate's mode for it)
+    mode = np.geterr()[flag]
+    msg = ("invalid value" if flag == "invalid" else "overflow") + " encountered in " + op
     if mode == "raise":
         raise FloatingPointError(msg)
     if mode == "warn":
@@ -98,8 +98,8 @@ def _runs_invalid(a, axis, where):
     # with it too), is summed pairwise on its own and then added to the seed, so an invalid sum within one run still
     # raises the flag; a reduction whose inner loop is along a kept axis adds each element to the seed (NaN) itself.
     # With where=, NumPy's masked loop sums each stretch of kept elements within a run on its own: an element left out
-    # ends one. A stretch's sum is taken in order here (bincount), whose NaN is pairwise summation's but where finite
-    # values overflow to both infinities)
+    # ends one. Each stretch is summed here as such a run is, pairwise in the data's dtype: the stretches of one length
+    # gathered as the rows of an array and summed along them)
     nd = a.ndim
     if nd == 0 or a.size == 0:
         return False
@@ -117,10 +117,20 @@ def _runs_invalid(a, axis, where):
     perm = [i for i in range(nd) if i not in run] + run[::-1]
     x = a.transpose(perm).reshape(-1, int(np.prod([a.shape[i] for i in run])))
     m = np.broadcast_to(np.asarray(where, dtype=bool), a.shape).transpose(perm).reshape(x.shape)
-    brk = ~m
-    brk[:, 0] = True
-    seg = np.cumsum(brk.ravel())
-    return _new_nan(np.bincount(seg, weights=np.where(m, x, 0).ravel()))
+    k, n = x.shape
+    keep = np.zeros((k, n + 1), bool)  # (a False after each run ends the stretch there)
+    keep[:, :n] = m
+    vals = np.zeros((k, n + 1), x.dtype)
+    vals[:, :n] = x
+    keep, vals = keep.ravel(), vals.ravel()
+    edge = np.diff(np.concatenate([np.zeros(1, np.int8), keep.astype(np.int8)]))
+    start, end = np.nonzero(edge == 1)[0], np.nonzero(edge == -1)[0]
+    size = end - start
+    for s in np.unique(size):
+        first = start[size == s]
+        if _new_nan(np.sum(vals[first[:, None] + np.arange(s)], axis=1)):
+            return True
+    return False
 
 
 def nan_to_num(x, copy=True, nan=0.0, posinf=None, neginf=None):
@@ -152,6 +162,13 @@ def nan_to_num(x, copy=True, nan=0.0, posinf=None, neginf=None):
             if v.ndim > d.ndim or np.broadcast_shapes(v.shape, d.shape) != d.shape:
                 raise ValueError("could not broadcast input array from shape %s into shape %s"
                                  % (np._shape_text(v.shape), np._shape_text(d.shape)))
+            if v.dtype.kind == "f" and v.dtype.itemsize > d.dtype.itemsize:
+                # (np.copyto's cast of a finite value past d's range: the 'over' flag, for a scalar whether or not
+                # any element takes it (it is cast once), for an array only where one does)
+                with np.errstate(over="ignore", invalid="ignore"):
+                    big = np.isfinite(v) & np.isinf(v.astype(d.dtype))
+                if np.any(big if v.ndim == 0 else big & m):
+                    _fp_invalid("cast", "over")
             d[...] = np.where(m, v, d)
     return x[()] if isscalar else x
 
@@ -224,9 +241,21 @@ def _str_initial(a, dtype, out, initial):
     dt = np.dtype(dtype) if dtype is not None else a.dtype if out is None else np.result_type(a.dtype, out.dtype)
     if dt.kind == "b" and (dtype is not None or out is not None):
         return initial  # (a bool sum's or product's loop is int64's)
+    conv = {"f": float, "c": complex}.get(dt.kind, int)
     if isinstance(initial, bytes):
-        initial = initial.decode("latin-1")
-    return {"f": float, "c": complex}.get(dt.kind, int)(initial)
+        # (NumPy's: complex of the bytes decoded as UTF-8; float or int of the bytes themselves, which takes ASCII
+        # alone, only its whitespace stripped)
+        if conv is complex:
+            return conv(initial.decode())
+        bad = ValueError(("could not convert string to float: %r" if conv is float else
+                          "invalid literal for int() with base 10: %r") % (initial,))
+        if any(c >= 0x80 or 0x1c <= c <= 0x1f for c in initial):
+            raise bad
+        try:
+            return conv(initial.decode("ascii"))
+        except ValueError:
+            raise bad from None
+    return conv(initial)
 
 
 def nansum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
@@ -242,8 +271,9 @@ def nanprod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue
     a, mask = _replace_nan(a, 1, True)
     initial = _str_initial(a, dtype, out, initial)
     if dtype is None and out is not None and out.dtype.kind == "c" and a.dtype.kind in "biuf":
-        # (into a complex out: NumPy's complex loop, from the identity 1+0j, so inf * -inf is nan+nanj)
-        dtype = out.dtype
+        # (into a complex out: NumPy's complex loop (the data's and out's dtypes promoted, so float64 data into a
+        # complex64 out multiplies in complex128), from the identity 1+0j, so inf * -inf is nan+nanj)
+        dtype = np.result_type(a.dtype, out.dtype)
     r = np.prod(a, axis, dtype, out, _kd(keepdims), initial, where)
     if mask is not None and not _initial_nan(initial) and _new_nan(r):
         _fp_invalid("reduce")
@@ -252,10 +282,17 @@ def nanprod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue
 
 def _nancum(a, val, f, axis, dtype, out):
     a, mask = _replace_nan(a, val)
-    if out is not None and dtype is not None and out.dtype.kind == "c" and np.dtype(dtype).kind != "c":
-        # (a complex out read into a real loop: NumPy's cast of it, with its warning, once)
-        warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning, 4)
+    cw = out is not None and dtype is not None and out.dtype.kind == "c" and np.dtype(dtype).kind != "c"
+    was = out.copy() if cw else None
     r = f(a, axis=axis, dtype=dtype, out=out)
+    if cw:
+        # (a complex out read into a real loop: NumPy's cast of it, with its warning, once, after the arguments are
+        # checked and before out is written: out as it was if the warning raises)
+        try:
+            warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning, 4)
+        except BaseException:
+            out[...] = was
+            raise
     # (an out of another dtype than the loop's (dtype's, else the operand's and out's promoted), float64's into float32
     # say, is written through a cast that drops the loop's flags: NumPy then raises nothing)
     lost = out is not None and (np.result_type(a.dtype, out.dtype) if dtype is None else np.dtype(dtype)) != out.dtype
