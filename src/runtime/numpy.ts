@@ -1129,7 +1129,10 @@ function ownScalar(dt: DType, v: any): any {
   const t = Obj.typeOf(v), has = (n: string) => Obj.lookupType(t, n) !== undefined;
   if (dt.isInt) return has("__int__") || has("__index__") ? Ty.intCall(v) : undefined;
   if (dt.cplx && has("__complex__")) return Obj.callObj(T.complex, [v]);
-  return dt.kind === "f" || dt.cplx ? Ty.floatCallSafe(v) : undefined;
+  if (dt.kind !== "f" && !dt.cplx) return undefined;
+  // (a Python float, an integral one boxed, so -0.0 keeps its sign)
+  const f = Ty.floatCallSafe(v);
+  return f !== undefined && Number.isInteger(f) ? new Obj.FloatBox(f) : f;
 }
 function toC(v: any): [number, number] {
   // (None into a complex dtype is NaN in both parts, as NumPy converts it)
@@ -1661,7 +1664,11 @@ function isPyInt(v: any): boolean {
 // an unsigned dtype is cast)
 function packScalar(dt: DType, v: any, fancy = false): any {
   // (a Python complex into a real dtype: bool its truth, else NumPy's TypeError)
-  if (v instanceof PyComplex && !dt.cplx && dt.kind !== "b" && !isNpComplex(v)) return complexInto(dt, v);
+  // (into a float dtype, by the subclass's float(): a Python float, an integral one boxed, so -0.0 keeps its sign)
+  if (v instanceof PyComplex && !dt.cplx && dt.kind !== "b" && !isNpComplex(v)) {
+    const r = complexInto(dt, v);
+    return dt.kind === "f" && Number.isInteger(r) ? new Obj.FloatBox(r) : r;
+  }
   if (!dt.isInt) return v;
   if (v === null) return toNum(v, dt);
   if ((typeof v === "number" && !Number.isInteger(v)) || v instanceof Obj.FloatBox) return toNum(v, dt);
@@ -4992,9 +4999,9 @@ function elemObj(a: any, p: number): any {
 // the deepest one where every item at each depth is a list or tuple (or an
 // array) of the same length; what lies below is an element as it is (a
 // ragged list stays a list). A string is an element, never a sequence.
-// (partial: given, where packCut's broadcast fails, the values before the failing array, in order, as NumPy has
-// written them into its target by then)
-function objFromPy(x: any, discovered = false, maxDims = OBJ_MAXDIMS, partial?: (items: any[]) => void): ObjArray {
+// (partial: a setitem's target, of shape shape: where packCut's broadcast fails and the data's shape is the target's,
+// the values before the failing array written into it, as NumPy packs them in place (packInPlace))
+function objFromPy(x: any, discovered = false, maxDims = OBJ_MAXDIMS, partial?: { shape: number[]; put: (i: number, v: any) => void }): ObjArray {
   const shape: number[] = [];
   let level: any[] = [x];
   // (Stop is polled every 4096 items the walk reads or writes, in every loop: one wide list counts too, and
@@ -5029,7 +5036,10 @@ function objFromPy(x: any, discovered = false, maxDims = OBJ_MAXDIMS, partial?: 
     if (shape.length >= maxDims) {
       // (data whose dtype was discovered, not given: deeper sequences are refused, as NumPy's)
       if (discovered && some(nested)) tooDeep();
-      if (roots !== null) packCut(level, inArr, roots, poll, partial && ((k) => partial(level.slice(0, k).map((v, i) => (inArr[i] === 1 && anyArray(v) && v.ndim === 0 ? elemObj(v, v.offset) : v)))));
+      if (roots !== null) {
+        const ts = partial?.shape, put = partial?.put;
+        packCut(level, inArr, roots, poll, ts !== undefined && put !== undefined && shape.length === ts.length && shape.every((n, i) => n === ts[i]) ? (k) => packInPlace(x, shape, k, put, poll) : undefined);
+      }
       break;
     }
     O.pollInterrupt();
@@ -5115,6 +5125,42 @@ function objFromPy(x: any, discovered = false, maxDims = OBJ_MAXDIMS, partial?: 
     }
   } else if (shape.length === 0) out.data[0] = x;
   return out;
+}
+// (data of shape shape packed in place into a target of that shape up to flat position k, where an array that
+// doesn't fit its block starts, as NumPy's PyArray_AssignFromCache: depth first, each array in the data read whole
+// (broadcast into its block as packCut does) when its turn comes, after the writes before it, so one that views the
+// target sees them; any other item at the last depth written as it is)
+function packInPlace(x: any, shape: number[], k: number, put: (i: number, v: any) => void, poll: () => void): void {
+  const nd = shape.length, size: number[] = new Array(nd + 1).fill(1);
+  for (let d = nd - 1; d >= 0; d--) size[d] = size[d + 1] * shape[d];
+  const rec = (v: any, d: number, at: number): void => {
+    if (at >= k) return;
+    poll();
+    if (d === nd) return put(at, v);
+    if (anyArray(v)) {
+      if (at + size[d] > k) return;
+      const t = shape.slice(d), m = t.length;
+      let p = 0;
+      while (v.ndim - p > m && v.shape[p] === 1) p++;
+      const s2: number[] = v.shape.slice(p), I = new Array(m).fill(0), vals = new Array(size[d]);
+      for (let j = 0; j < size[d]; j++) {
+        poll();
+        let off = v.offset;
+        for (let i = 0; i < m; i++) if (s2[i] !== 1) off += I[i] * v.strides[p + i];
+        vals[j] = elemObj(v, off);
+        for (let i = m - 1; i >= 0; i--) {
+          if (++I[i] < t[i]) break;
+          I[i] = 0;
+        }
+      }
+      for (let j = 0; j < vals.length; j++) put(at + j, vals[j]);
+      return;
+    }
+    const items: any[] = Array.isArray(v) ? v : [];
+    if (!Array.isArray(v)) rangeInto(v, items, 0, poll);
+    for (let i = 0; i < items.length && at + i * size[d + 1] < k; i++) rec(items[i], d + 1, at + i * size[d + 1]);
+  };
+  rec(x, 0, 0);
 }
 // (where objFromPy stops at its dimension limit (a setitem's target's), each array it went into, left with
 // dimensions of its own, packed into its block of the result as NumPy packs it: the array broadcast into the block,
@@ -5256,8 +5302,10 @@ function objSetitem(a: ObjArray, key: any, value: any) {
   }
   // (an object with __array__ (a list or tuple subclass too), set through any other index: the array its method
   // makes, given the object dtype, as NumPy's)
-  if (!anyArray(value) && hasArrayProtocol(value)) {
-    value = Obj.callObj(arrayMethod(value), [OBJ_DT]);
+  // (__array__ looked up once, as NumPy's)
+  const am = anyArray(value) ? undefined : arrayMethod(value);
+  if (am !== undefined) {
+    value = Obj.callObj(am, [OBJ_DT]);
     if (!anyArray(value)) raise(T.ValueError, "object __array__ method not producing an array");
   }
   if ("view" in r && r.view.ndim === 0 && !(value instanceof NDArray || value instanceof ObjArray || value instanceof StrArray)) {
@@ -5269,7 +5317,15 @@ function objSetitem(a: ObjArray, key: any, value: any) {
   // The broadcast error is a view's, an advanced index's too unless the value is an array. Into a view, an array in
   // the data that doesn't fit its block leaves the values before it written, as NumPy packs them in place)
   const shape = "view" in r ? r.view.shape : r.shape, mask = !("view" in r) && isMaskIndex(a.shape, key);
-  const partial = "view" in r ? (items: any[]) => loop1(r.view.shape, r.view.strides, r.view.offset, (p, k) => void (k < items.length && (a.data[p] = items[k]))) : undefined;
+  const partial = "view" in r ? { shape: r.view.shape, put: (i: number, v: any) => {
+    const w = r.view;
+    let off = w.offset;
+    for (let d = w.ndim - 1; d >= 0; d--) {
+      off += (i % w.shape[d]) * w.strides[d];
+      i = Math.floor(i / w.shape[d]);
+    }
+    a.data[off] = v;
+  } } : undefined;
   let src = value instanceof ObjArray ? value : value instanceof NDArray || value instanceof StrArray ? toObj(value) : objFromPy(value, false, mask ? OBJ_MAXDIMS : shape.length, partial);
   if (src.data === a.data) src = objCopy(src);
   valueInto(a.shape, key, r, !("view" in r), src.shape, anyArray(value));
@@ -5884,8 +5940,9 @@ newBuiltinModule("_numpy", (m) => {
       assign(a, strFromPy(value, dtype) as NDArray);
       return a;
     }
-    // (with a dtype, the shape checked before the value is converted, as NumPy's empty then copyto)
-    const shp = dtype !== null ? shapeArg(shape) : null;
+    // (with a dtype, the array made before the value is converted, its shape and dtype checked, as NumPy's empty
+    // then copyto)
+    const pre = dtype !== null ? empty(shapeArg(shape), toDtype(dtype)) : null;
     let own = false;
     // (an int subclass by its own __int__ if it overrides int's, as copyto converts it: into a C long, NumPy's
     // OverflowError past one, else cast; one whose value is past int64 and uint64 is an object, as NumPy discovers
@@ -5904,7 +5961,7 @@ newBuiltinModule("_numpy", (m) => {
     // (a Python value into int64/uint64 converted once, by the admission; a float one cast, as NumPy's copyto
     // (casting='unsafe') casts it, #2149)
     if (dtype !== null && ((isWide(toDtype(dtype)) && !(value instanceof NDArray) && !isPyFloat(value)) || noneInto(toDtype(dtype), value))) {
-      const a = empty(shp!, toDtype(dtype));
+      const a = pre!;
       assign(a, fromPy(value, a.dt));
       return a;
     }
@@ -5914,7 +5971,7 @@ newBuiltinModule("_numpy", (m) => {
     const v = operand(value);
     // (a Python int discovered as an array's element is: uint64 past int64, #2031)
     const dt = dtype !== null ? toDtype(dtype) : v.weak ? pyIntDtype(v.weak) : v.arr.dt;
-    const a = empty(shp ?? shapeArg(shape), dt);
+    const a = pre ?? empty(shapeArg(shape), dt);
     assign(a, isWide(dt) && !(value instanceof NDArray) && !isPyFloat(value) ? fromPy(value, dt) : v.arr);
     return a;
   });

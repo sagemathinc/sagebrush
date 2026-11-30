@@ -626,3 +626,68 @@ for shape, k, v in [((2, 2), slice(None), [[5, 6], np.array([[1, 2], [3, 4]])]),
                     ((2, 2), [0, 1], [[5, 6], np.array([[1, 2], [3, 4]])]), ((2, 2), slice(None, None, -1), [[5, 6], np.array([[1, 2], [3, 4]])]),
                     ((2, 2, 2), slice(None), [[[5, 6], [7, 8]], [np.array([1, 2]), np.array([[1, 2], [3, 4]])]])]:
     setp("object partial", np.zeros(shape, dtype=object), k, v)
+# (only when the data's shape is the target's: else nothing written; each array in the data read when its turn comes,
+# so one that views the target sees the writes before it, and read whole, so one that overlaps its own block is
+# copied first)
+for shape, k, v in [((1, 2), slice(None), [[5, 6], np.array([[1, 2], [3, 4]])]), ((3, 2), slice(None), [[5, 6], [7, 8], np.array([[1, 2], [3, 4]])]),
+                    ((3, 2), slice(None), [[1, np.array(5)], range(2), np.array([[1, 2], [3, 4]])])]:
+    setp("object partial shape", np.zeros(shape, dtype=object), k, v)
+a = np.arange(6).reshape(3, 2).astype(object)
+setp("object partial alias", a, slice(None), [a[1], a[0], np.array([[1, 2], [3, 4]])])
+a = np.arange(6).reshape(3, 2).astype(object)
+setp("object partial overlap", a, slice(None), [a[0, ::-1], [7, 8], np.array([[1, 2], [3, 4]])])
+a = np.arange(8).reshape(2, 2, 2).astype(object)
+setp("object partial nested", a, slice(None), [a[1], [a[0, 0], np.array([[1, 2], [3, 4]])]])
+
+
+# (np.full with a dtype: the shape and the dtype checked before the value is converted, as NumPy's empty then copyto)
+class HugeInt(int):
+    def __int__(self):
+        calls.append("int")
+        return 2 ** 100
+
+
+for shape, v, dt in [((1,) * 65, 300, "uint8"), ((1,) * 65, HugeInt(1), "uint8"), (2, HugeInt(1), "bogus"), (2, 300, "bogus"), ((1.5,), HugeInt(1), "int64")]:
+    calls.clear()
+    try:
+        print("full order", np.full(shape, v, dtype=dt))
+    except Exception as e:
+        print("full order !!", type(e).__name__, e, calls)
+
+
+# (__array__ looked up once, its result stored)
+class ArrayProp:
+    count = 0
+
+    def __repr__(self):
+        return "ArrayProp"
+
+    @property
+    def __array__(self):
+        ArrayProp.count += 1
+        n = ArrayProp.count
+        return lambda dtype=None, copy=None: np.array(n, dtype=object)
+
+
+for k in [slice(None), Ellipsis, [0, 1]]:
+    ArrayProp.count = 0
+    setp("object prop", np.zeros(2, dtype=object), k, ArrayProp())
+    print("  lookups", ArrayProp.count)
+
+
+# (a value packed by its own __float__ keeps the sign of -0.0)
+class ListNegZero(list):
+    def __float__(self):
+        return -0.0
+
+
+class ComplexNegZero(complex):
+    def __float__(self):
+        return -0.0
+
+
+for v in [ListNegZero([1]), ComplexNegZero(1, 2)]:
+    for dt in ["float64", "float32"]:
+        a = np.ones(2, dtype=dt)
+        setp("negzero", a, 0, v)
+        print("  signbit", bool(np.signbit(a[0])))
