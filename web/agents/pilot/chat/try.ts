@@ -7,9 +7,17 @@ import { initTimeago } from "../timeago";
 import { Questions } from "../questions";
 const B = new Mock();
 // (questions on the stub, as the shell's adapter has them, so test-chat can drive the pane's question cards)
-const Bq = B as unknown as { questions: Questions; answerQuestions(id: string): boolean; declineQuestions(id: string): void; emit(): void };
+const Bq = B as unknown as { questions: Questions; answerQuestions(id: string): boolean | string; declineQuestions(id: string): void; emit(): void };
 Bq.questions = new Questions(() => B.now, () => Bq.emit());
-Bq.answerQuestions = (id) => { const s = Bq.questions.sets.find((x) => x.id === id), t = Bq.questions.answer(id); if (s && t) B.send(s.agent, t); return !!t; };
+// (answers the agent can't take now (stopped, paused, working) aren't sent: the set stays open, its drafts kept, and the
+//  pane says why)
+Bq.answerQuestions = (id) => {
+  const s = Bq.questions.sets.find((x) => x.id === id), t = Bq.questions.answer(id);
+  if (!s || !t) return false;
+  const refused = B.send(s.agent, t);
+  if (typeof refused === "string") { s.state = "open"; s.answer = undefined; Bq.emit(); return refused; }
+  return true;
+};
 Bq.declineQuestions = (id) => { const s = Bq.questions.sets.find((x) => x.id === id), t = Bq.questions.decline(id); if (s && t) B.send(s.agent, t); };
 initTimeago(() => B.now);
 const pick = document.getElementById("agent") as HTMLSelectElement;

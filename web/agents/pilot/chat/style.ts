@@ -51,4 +51,5 @@ export const CSS = `
 .pc-msg.waiting { border-style: dashed; }
 .pc-more { display: block; margin: 0 auto 10px; }
 .pc-more[hidden] { display: none; }
+.pc-qnote { font-weight: 600; }
 `;

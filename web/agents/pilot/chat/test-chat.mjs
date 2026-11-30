@@ -161,6 +161,23 @@ try {
   check(await until(`document.querySelector('.rd-full') && document.querySelector('.rd-item.sel')?.dataset.rdId !== ${J(f0)}`), "…f is full screen, and the keys still page there");
   await key("Escape"); check(await until("!document.querySelector('.rd-full')"), "…Esc leaves full screen");
   await ev("document.querySelector('[data-mode=log]').click()"); check(await until("!document.querySelector('.pc-stream').hidden && document.querySelector('.pc-reader').hidden"), "the chat log again, one click");
+  // (questions: a bar and a card above the chat; the card kept while its set is unchanged; answered, the bar stays)
+  await ev(`pilot.questions.ask(pilot.agents[0].id, "Which branch?", [{ id: "a", header: "Branch", text: "Where should it go?", kind: "single", options: [{ label: "main", recommended: true }, { label: "dev" }], other: false }])`);
+  check(await until("!document.querySelector('.pc-qbar').hidden && /asks you 1 question/.test(document.querySelector('.pc-qbar').textContent) && !!document.querySelector('.pc-qpanel .qopt')"), "a question: the bar says so, and its card is above the chat");
+  await ev("window.qcard = document.querySelector('.pc-qpanel').firstElementChild"); await sleep(400);
+  check(await ev("document.querySelector('.pc-qpanel').firstElementChild === window.qcard"), "…its card is not redrawn while the set is unchanged (typing isn't interrupted)");
+  await ev("document.querySelector('.pc-qpanel input[value=main]').click()");
+  check(await until("!document.querySelector('.pc-qpanel [data-qsend]').disabled"), "…answered, Send is enabled");
+  // (the agent is stopped here: not sent, the set still open, the answer kept; restarted, sent)
+  await ev("document.querySelector('.pc-qpanel [data-qsend]').click()");
+  check(await until("/Not sent: This agent is stopped/.test(document.querySelector('.pc-qbar').textContent) && pilot.questions.open(pilot.agents[0].id).length === 1 && !document.querySelector('.pc-qpanel [data-qsend]').disabled"), "…to a stopped agent: not sent, and the person is told why; the set stays open with the answer");
+  await ev("pilot.agents[0].status = 'idle'; pilot.emit()");
+  await ev("document.querySelector('.pc-qpanel [data-qsend]').click()");
+  check(await until("/Answers sent/.test(document.querySelector('.pc-qbar').textContent) && pilot.agents[0].thread.entries.some((e) => e.kind === 'user' && /^Answers to .Which branch/.test(e.text) && /Branch: main/.test(e.text))"), "…sent: the agent is told the answer");
+  check(await until("!document.querySelector('.pc-qbar').hidden && /answered/.test(document.querySelector('.pc-qbar').textContent)"), "…the bar stays for the answered card, so it can still be hidden");
+  await ev("document.querySelector('.pc-qbar button').click()");
+  check(await until("document.querySelector('.pc-qpanel').hidden"), "…and Hide hides it");
+  await ev("document.querySelector('.pc-qbar button').click()");
   const shot = await send("Page.captureScreenshot", { format: "png" });
   if (shot?.data && process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from(shot.data, "base64"));
   check(errors.length === 0, "no page errors", errors);

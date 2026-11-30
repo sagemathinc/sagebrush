@@ -24,7 +24,8 @@ export type PilotBackend = Mock & {
   recordSigned?(r: { op: string; subject: string; statement: string; keyId: string; sig: string }): void;
   /** questions the agent asked the person (F1), where the backend has them */
   questions?: Questions;
-  answerQuestions?(id: string): boolean;
+  /** true when sent; a string: why it wasn't (the agent can't take it now), the set left open */
+  answerQuestions?(id: string): boolean | string;
   declineQuestions?(id: string): void;
 };
 type MsgState = { state?: "queued" | "delivered" | "acked"; waitReason?: string };
@@ -150,25 +151,34 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   //  Each card is kept while its set is unchanged, so typing in it is never interrupted.
   const qbar = el.querySelector<HTMLElement>(".pc-qbar")!, qpanel = el.querySelector<HTMLElement>(".pc-qpanel")!;
   let qShut = false;
+  // (what came of the last Send, in the bar while its set is as it was then: the hint below is the composer's, redrawn)
+  let qNote: { id: string; sig: string; text: string } | null = null;
+  const qSig = (x: { revision: number; state: string; updated: number }) => `${x.revision}|${x.state}|${x.updated}`;
   const qCards = new Map<string, { sig: string; node: HTMLElement }>();
   qbar.addEventListener("click", (ev) => { if ((ev.target as HTMLElement).closest("button")) { qShut = !qShut; questions(); } });
   function questions() {
     const Q = B.questions; if (!Q) return;
     const a = agent(), open = Q.open(agentId), recent = Q.sets.filter((x) => x.agent === agentId && x.state !== "open" && B.now - x.updated < 10 * 60_000);
-    qbar.hidden = !open.length;
-    if (open.length) { const n = open.reduce((k, x) => k + x.questions.length, 0); qbar.innerHTML = `❓ ${esc(a?.name ?? "")} asks you ${n} question${n === 1 ? "" : "s"}${open.length > 1 ? ` in ${open.length} sets` : ""}${open.some((x) => x.revision > (Q.seen.get(x.id) ?? 1)) ? " · revised" : ""}<button class="small">${qShut ? "Show" : "Hide"}</button>`; }
     const shown = [...open, ...recent];
+    // (the bar whenever there are cards, answered ones too, so Hide and Show always have a bar to be in)
+    qbar.hidden = !shown.length;
+    const n = open.reduce((k, x) => k + x.questions.length, 0);
+    const noted = qNote && Q.sets.find((x) => x.id === qNote!.id && qSig(x) === qNote!.sig) ? qNote.text : "";
+    if (shown.length) qbar.innerHTML = `❓ ${esc(a?.name ?? "")} ${open.length ? `asks you ${n} question${n === 1 ? "" : "s"}${open.length > 1 ? ` in ${open.length} sets` : ""}${open.some((x) => x.revision > (Q.seen.get(x.id) ?? 1)) ? " · revised" : ""}` : `· questions you answered or declined`}${noted ? ` <span class="pc-qnote">· ${esc(noted)}</span>` : ""}<button class="small">${qShut ? "Show" : "Hide"}</button>`;
     qpanel.hidden = qShut || !shown.length || !a;
     if (qpanel.hidden || !a) return;
     const keep = new Set(shown.map((x) => x.id));
     for (const [k, c] of qCards) if (!keep.has(k)) { c.node.remove(); qCards.delete(k); }
     let prev: Element | null = null;
     for (const x of shown) {
-      const sig = `${x.revision}|${x.state}|${x.updated}`; // (not what was seen: marking it seen must not redraw a card being typed in)
+      const sig = qSig(x); // (not what was seen: marking it seen must not redraw a card being typed in)
       let c = qCards.get(x.id);
       if (!c || c.sig !== sig) {
         const node = questionCard(Q, x, { agentName: a.name, timeago: timeagoHtml, md,
-          onSend: (id) => { if (B.answerQuestions?.(id)) hint.textContent = "Answers sent."; },
+          onSend: (id) => {
+            const r = B.answerQuestions?.(id), set = Q.sets.find((y) => y.id === id);
+            if (set && (r === true || typeof r === "string")) { qNote = { id, sig: qSig(set), text: r === true ? "Answers sent." : `Not sent: ${r}` }; questions(); }
+          },
           onDecline: (id) => { if (confirm("Decline these questions? The agent is told you won't answer them.")) B.declineQuestions?.(id); } });
         if (c) c.node.replaceWith(node); c = { sig, node }; qCards.set(x.id, c);
       }
