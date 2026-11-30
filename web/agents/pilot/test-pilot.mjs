@@ -60,7 +60,7 @@ try {
   await ev("pilot.speed = 1; true");
   await go({ view: "chat", agent: "coordinator" });
   check(await until("!!document.querySelector('.pc-stream .turn .pc-turnhead')"), "a turn in the chat log has its subject heading");
-  check(await until("document.querySelectorAll('.pc-stream .artifact-card').length > 0"), "the coordinator's turns made artifacts (PLAN.md)");
+  check(await until("document.querySelectorAll('.pc-stream .artifact-card').length > 0"), "the coordinator's turns made artifacts (plan.md)");
 
   // ---- an artifact: the viewer, its versions, Markdown rendered
   await ev("document.querySelector('.pc-stream .artifact-card').click(), true");

@@ -20,9 +20,9 @@ export function scriptFor(harness: Harness, text: string, opts: { team?: { role:
     return [
       { after: 400, kind: "thinking", text: "Split the work: one agent on the parser, one on the tests; I review and merge." },
       { after: 600, kind: "text", text: `Plan for "${ask}":\n1. ${a ?? "worker 1"}: implement the change in src/\n2. ${b ?? "worker 2"}: write the tests\n3. I'll review both and run the suite.` },
-      { after: 500, kind: "tool", tool: "write_file", name: "PLAN.md", summary: "Write the plan to the shared project", output: "wrote PLAN.md (12 lines)", ms: 120 },
-      ...(a ? [{ after: 300, kind: "message" as const, to: a, body: "Please implement step 1 from PLAN.md in src/parse.ts. Tell me when the tests can run." }] : []),
-      ...(b ? [{ after: 300, kind: "message" as const, to: b, body: "Please write tests for step 1 in test/parse.test.ts (see PLAN.md)." }] : []),
+      { after: 500, kind: "tool", tool: "write_file", name: "plan.md", summary: "Write the plan to the shared project", output: "wrote plan.md (12 lines)", ms: 120 },
+      ...(a ? [{ after: 300, kind: "message" as const, to: a, body: "Please implement step 1 from plan.md in src/parse.ts. Tell me when the tests can run." }] : []),
+      ...(b ? [{ after: 300, kind: "message" as const, to: b, body: "Please write tests for step 1 in test/parse.test.ts (see plan.md)." }] : []),
       { after: 400, kind: "report", util: 0.004 },
       { after: 300, kind: "text", text: "Both workers have their tasks. I'll wait for their messages." },
     ];
@@ -30,7 +30,7 @@ export function scriptFor(harness: Harness, text: string, opts: { team?: { role:
   if (opts.team?.role === "worker") {
     const [lead] = opts.team.peers;
     return [
-      { after: 500, kind: "tool", tool: "read_file", name: "PLAN.md", summary: "Read the shared plan", output: "1. implement the change\n2. write the tests\n3. review", ms: 40 },
+      { after: 500, kind: "tool", tool: "read_file", name: "plan.md", summary: "Read the shared plan", output: "1. implement the change\n2. write the tests\n3. review", ms: 40 },
       { after: 700, kind: "tool", tool: "edit_file", name: "src/parse.ts", summary: "Implement the parser change", output: "1 hunk applied", ms: 90,
         diff: { path: "src/parse.ts", before: "export function parse(s) {\n  return s.split(',');\n}\n", after: "export function parse(s) {\n  return s.split(',').map((x) => x.trim());\n}\n" } },
       { after: 800, kind: "tool", tool: "bash", name: "npm test -- parse", summary: "Run the parser tests", output: "PASS test/parse.test.ts (4 tests)", ms: 2400 },

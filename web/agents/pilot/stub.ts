@@ -356,15 +356,15 @@ export class Mock {
     };
     coord.thread.entries.push({ kind: "user", id: uid("u"), text: "Ship 1.4: the new /status API with tests, and the status page that shows it.", mode: "sent", time: this.now });
     turn(coord, [
-      { dt: 800, text: "I'll split this: backend builds GET /status with tests, frontend builds the page against it. I'll write the plan to the shared PLAN.md so both can see it.\n\n" },
-      { dt: 900, tool: ["edit", "edit", "PLAN.md"], file: ["PLAN.md", 18] },
-      { dt: 600, msg: ["backend", "Please add GET /status (uptime, version, queue depth) in api/status.ts with tests. Contract in PLAN.md."] },
-      { dt: 300, msg: ["frontend", "Please build web/status/ against the contract in PLAN.md; backend is on the API."] },
+      { dt: 800, text: "I'll split this: backend builds GET /status with tests, frontend builds the page against it. I'll write the plan to the shared plan.md so both can see it.\n\n" },
+      { dt: 900, tool: ["edit", "edit", "plan.md"], file: ["plan.md", 18] },
+      { dt: 600, msg: ["backend", "Please add GET /status (uptime, version, queue depth) in api/status.ts with tests. Contract in plan.md."] },
+      { dt: 300, msg: ["frontend", "Please build web/status/ against the contract in plan.md; backend is on the API."] },
       { dt: 400, text: "Both have their parts. I'll wait for their reports on the local bus." },
     ], () => {
       turn(be, [
-        { dt: 600, text: "Reading PLAN.md, then writing the handler and its tests.\n\n" },
-        { dt: 900, tool: ["read", "read", "PLAN.md"] },
+        { dt: 600, text: "Reading plan.md, then writing the handler and its tests.\n\n" },
+        { dt: 900, tool: ["read", "read", "plan.md"] },
         { dt: 1200, tool: ["edit", "edit", "api/status.ts"], file: ["api/status.ts", 42] },
         { dt: 1200, tool: ["edit", "edit", "api/status.test.ts"], file: ["api/status.test.ts", 65] },
         { dt: 1500, tool: ["terminal", "sh", "npm test -- status"] },
@@ -373,7 +373,7 @@ export class Mock {
         { dt: 300, text: "Done: the handler and 6 tests; all pass." },
       ]);
       turn(fe, [
-        { dt: 900, text: "Starting the page from the contract in PLAN.md; I'll switch to the real handler when backend says it's in.\n\n" },
+        { dt: 900, text: "Starting the page from the contract in plan.md; I'll switch to the real handler when backend says it's in.\n\n" },
         { dt: 1500, tool: ["edit", "edit", "web/status/page.ts"], file: ["web/status/page.ts", 88] },
         { dt: 2600, tool: ["read", "read", "api/status.ts"] },
         { dt: 900, tool: ["edit", "edit", "web/status/page.ts"], file: ["web/status/page.ts", 91] },
