@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, PrimBox, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
 import { consumeCtrlC } from "./interrupt";
@@ -1301,6 +1301,8 @@ export function arrContains(c: any[], x: any): boolean {
 export function contains(c: any, x: any): boolean {
   if (Array.isArray(c) && ((c as any).$cls === undefined || layoutPlain((c as any).$cls))) return arrContains(c, x);
   if (typeof c === "string") {
+    // (a str subclass's instance by its payload)
+    if (x instanceof StrLayout) x = x.$v;
     if (typeof x !== "string") raise(T.TypeError, `'in <string>' requires string as left operand, not ${typeName(x)}`);
     return SP.indexOf(c, x, 0) >= 0;
   }
@@ -1945,7 +1947,7 @@ export class BytesIter {
 export class GenIter {
   constructor(public g: Generator) {}
   $next(): any {
-    const r = genStep(this.g, false, undefined);
+    const r = genStep(this.g, false, null);
     return r.done ? DONE : r.value;
   }
 }
@@ -1974,7 +1976,8 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
   let paused = false;
   g.$running = true;
   try {
-    const r = isThrow ? thrown(g, arg) : g.next(arg);
+    // (next() resumes the paused yield with None, as CPython's: `sent = yield 1` is None, never undefined)
+    const r = isThrow ? thrown(g, arg) : g.next(arg === undefined ? null : arg);
     if (r.done && r.value === undefined) r.value = null;
     paused = !r.done;
     return r;
