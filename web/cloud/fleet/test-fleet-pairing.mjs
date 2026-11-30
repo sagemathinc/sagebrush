@@ -100,8 +100,12 @@ const approvalOf = async (f, h, pairing, { approval = core.newId(), at = NOW, au
     subject_hash: await core.sha256b64(enc(core.canonText(subject))), at_ms: at, not_after_ms: at + 600_000, auth_time_ms: auth }, f.N));
 const certOf = async (f, h, extra = {}) => text(await core.seal("sb.host-cert.v1", f.sN, { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, host: h.host, sign_key: core.b64(h.K.raw),
   enc_key: core.b64(h.encRaw), fingerprint: h.fingerprint, name: h.name, at_ms: NOW, ...extra }, f.N));
-async function approveAs(f, body, { now, seam, advance } = {}) {
+/** `reauth`: the session's reauth_ms; by default the approval's own signed auth_time_ms, as the app signs it ("none": none). */
+async function approveAs(f, body, { now, seam, advance, reauth } = {}) {
   const headers = { "x-test-account": f.account };
+  let signed = NOW;
+  try { signed = JSON.parse(body.approval).body.auth_time_ms; } catch { /* (not an approval: the row tests something else) */ }
+  if (reauth !== "none") headers["x-test-reauth-ms"] = String(reauth ?? signed);
   if (now !== undefined) headers["x-test-now"] = String(now);
   if (advance !== undefined) headers["x-test-advance-before-claim"] = String(advance);
   if (seam) headers["x-test-pairing"] = seam;
@@ -545,6 +549,37 @@ for (const order of ["B-first", "A-first"]) {
   await appendAs(p.f, "policy", { policy: { require_native_for_widening: true } });
   const rp = await pp, sp = await settle(p);
   ok(rp.status >= 400 && errorOf(rp) === "device_tier" && sp.host === null && sp.claim === null, `A-C3: the policy turned native-only in flight: device_tier (${errorOf(rp)}), no host row, the claim released`, { rp: rp.json, sp });
+}
+
+// ---- RA: the approval's signed sign-in is the request session's own re-authentication (person.ts reauthCovers, at the
+// claim's sample): a session never re-authenticated, a stale one, or one whose re-authentication is earlier than the
+// signed time is stale_auth, with no certificate and the approval not spent; the boundary is certified
+{
+  const spentOf = async (g) => (await all("SELECT approval FROM fleet_pairing_approvals WHERE pairing = ?1", g.pairing)).length;
+  const certsOf = async (g) => (await all("SELECT host FROM fleet_host_certs WHERE host = ?1", g.h.host)).length;
+  const tryWith = async (auth, reauth) => {
+    const f = await fleetOf(), g = await asked();
+    const r = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { auth }), cert: await certOf(f, g.h) }, { reauth });
+    const claimed = (await all("SELECT claim FROM fleet_pairings WHERE pairing = ?1", g.pairing))[0]?.claim ?? null;
+    const hosts = (await all("SELECT host FROM fleet_hosts WHERE host = ?1", g.h.host)).length;
+    return { r, certs: await certsOf(g), spent: await spentOf(g), none: (await certsOf(g)) === 0 && (await spentOf(g)) === 0 && claimed === null && hosts === 0 };
+  };
+  let t = await tryWith(NOW, "none");
+  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-1: a session never re-authenticated (another session of the account, say): stale_auth, and no approval, claim, certificate or host written", t.r.json);
+  t = await tryWith(NOW, NOW - 400_000);
+  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-2: a re-authentication older than 5 minutes under an approval signed now: stale_auth", t.r.json);
+  t = await tryWith(NOW - 1000, NOW - 1001);
+  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-3: auth_time_ms = reauth_ms + 1: stale_auth", t.r.json);
+  // (another session of the same account: the approving request carries its OWN session's value, here never
+  // re-authenticated, while the account's other session re-authenticated at the signed time; it is the request's that counts)
+  {
+    const f = await fleetOf(), g = await asked();
+    await approveAs(f, { pairing: core.newId(), approval: "{}", cert: "{}" }, { reauth: NOW });
+    const r = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { auth: NOW }), cert: await certOf(f, g.h) }, { reauth: "none" });
+    ok(r.status === 401 && r.json?.error === "stale_auth" && (await certsOf(g)) === 0 && (await spentOf(g)) === 0, "RA-1b: the account's other session re-authenticated, this request's session didn't: stale_auth", r.json);
+  }
+  t = await tryWith(NOW - 1000, NOW - 1000);
+  ok(t.r.status === 200 && t.certs === 1 && t.spent === 1, "RA-4: auth_time_ms exactly the session's reauth_ms: certified", t.r.json);
 }
 
 console.log(`${count - failures}/${count} passed`);

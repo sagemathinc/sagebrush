@@ -158,7 +158,7 @@ async function append(req: Request, core: PersonCore, db: D1, aud: string, accou
  * claims no later sign-in than it. The core checks only the signed value, which a device could set to now under a
  * session that last signed in long ago, or under another session of the same account.
  */
-function reauthCovers(reauthMs: number | null, authTimeMs: number, now: number): boolean {
+export function reauthCovers(reauthMs: number | null, authTimeMs: number, now: number): boolean {
   if (reauthMs === null || !Number.isSafeInteger(reauthMs)) return false;
   if (!(now - reauthMs <= AUTH_MS && reauthMs <= now + AUTH_MS)) return false;
   return authTimeMs <= reauthMs;
