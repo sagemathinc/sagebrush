@@ -4881,44 +4881,76 @@ class QuotientRingElement:
     def _latex_(self):
         return self._shown()._latex_()
 
-    def _other(self, o):
-        try:
-            return self._Q(o)
-        except (TypeError, ValueError):
-            return None
-
-    def _pair(self, o, op):
-        """(parent, a, b): self and o in a common parent.  An element of
-        another quotient meets self through the canonical quotient map
-        (astra's CORR-3E3-1: it was converted into self's parent, so
-        a + b and b + a differed); with no such map, Sage's TypeError."""
-        if isinstance(o, QuotientRingElement) and o._Q is not self._Q:
-            P = self._Q._common(o._Q)
+    def _pair(self, o, op, rev=False):
+        """(parent, a, b) through canonical maps into a common quotient."""
+        from _sage_ff import FiniteField_ext, _no_coercion
+        P = self._Q
+        if isinstance(o, QuotientRingElement):
+            P = P._common(o._Q)
             if P is None:
                 raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._Q, o._Q))
             return P, P._image(self), P._image(o)
-        o = self._other(o)
-        return None if o is None else (self._Q, self, o)
+
+        if isinstance(o, int):
+            S = _sa().ZZ
+        elif isinstance(o, _F):
+            S = _sa().QQ
+        elif hasattr(o, "parent"):
+            S = o.parent()
+        else:
+            return None
+        R = P._R
+        if type(S).__name__ != "_SymbolicRing" and _coerces_into(S, R):
+            return P, self, P(_by_name(R, o))
+
+        # Scalar extension from the prime field preserves the quotient
+        # generators, their names and the defining relations.
+        B = S.base_ring() if isinstance(S, MPolynomialRing_) else S
+        if isinstance(B, FiniteField_ext) and R._dom.p == B._p:
+            T = R.change_ring(B)
+            if _coerces_into(S, T):
+                # (one extended quotient per field, cached with the pushouts:
+                # each new one computes a Groebner basis, and the results of
+                # a + z share a parent)
+                Q = P
+                cache = Q.__dict__.setdefault("_pushouts", {})
+                key = ("cover", id(B))
+                hit = cache.get(key)
+                if hit is not None and hit[0] is B:
+                    P = hit[1]
+                else:
+                    P = QuotientRing_(T, Q._I.change_ring(T), Q._show._names)
+                    while len(cache) >= _PUSHOUT_CACHE:
+                        del cache[next(iter(cache))]
+                    cache[key] = (B, P)
+                return P, P(self._f), P(_by_name(T, o))
+        if rev:
+            _no_coercion(op, o, self)
+        _no_coercion(op, self, o)
 
     def __add__(self, o):
         t = self._pair(o, "+")
         return NotImplemented if t is None else t[0](t[1]._f + t[2]._f)
 
-    __radd__ = __add__
+    def __radd__(self, o):
+        t = self._pair(o, "+", rev=True)
+        return NotImplemented if t is None else t[0](t[1]._f + t[2]._f)
 
     def __sub__(self, o):
         t = self._pair(o, "-")
         return NotImplemented if t is None else t[0](t[1]._f - t[2]._f)
 
     def __rsub__(self, o):
-        t = self._pair(o, "-")
+        t = self._pair(o, "-", rev=True)
         return NotImplemented if t is None else t[0](t[2]._f - t[1]._f)
 
     def __mul__(self, o):
         t = self._pair(o, "*")
         return NotImplemented if t is None else t[0](t[1]._f * t[2]._f)
 
-    __rmul__ = __mul__
+    def __rmul__(self, o):
+        t = self._pair(o, "*", rev=True)
+        return NotImplemented if t is None else t[0](t[1]._f * t[2]._f)
 
     def __neg__(self):
         return self._Q(-self._f)

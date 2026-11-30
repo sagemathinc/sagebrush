@@ -94,6 +94,16 @@ ns_int, ns_root = {}, {}
 exec("from sage.rings.integer import *", ns_int)
 exec("from sage import *", ns_root)
 print(rings_sage is sys.modules["sage"], ns_int["Integer"](17) + 1, "sage" in ns_root)
+
+import sage.logic.propcalc as propcalc
+print(hasattr(propcalc, "formula"), hasattr(propcalc, "solve"))
+imported(propcalc.__name__, "formula")
+from sage.sat.boolean_polynomials import solve as sat_solve
+print(isinstance(sat_solve, types.FunctionType), sat_solve is sage_all_module.solve)
+try:
+    sat_solve([PolynomialRing(GF(2), "x,y").gen()])
+except NotImplementedError as e:
+    print(str(e))
 `;
   // Sage 10.10 exposes both constructors (ClasscallMetaclass, True, True).
   // Sagebrush refuses them like missing exports; the other rows match Sage 10.10.
@@ -116,6 +126,10 @@ print(rings_sage is sys.modules["sage"], ns_int["Integer"](17) + 1, "sage" in ns
     "sage.ext_data True sage.ext_data.gap",
     "ImportError sage sage",
     "True 18 False",
+    "False False",
+    "ImportError sage.logic.propcalc formula True False",
+    "True False",
+    "Boolean polynomial SAT solving is not available in sagebrush",
     "",
   ].join("\n"));
 });

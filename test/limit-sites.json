@@ -9295,6 +9295,11 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "an unsupported case, not a cap: K[['x', 'y']] is a multivariate power series ring in Sage; refused here rather than a ring in x alone (the extra names were dropped before)"
  },
+ "lib/_sage_shim.py :: _solve_boolean_polynomials :: raise NotImplementedError(\"Boolean polynomial SAT solving is not available in sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "Sage shim (sage.sat)",
+  "reason": "Boolean-polynomial SAT solving is not implemented: a named refusal"
+ },
  "lib/_sbdata.py :: _Parser.string :: def string(self, cap, capcode=\"cap:string\"): #0": {
   "class": "1",
   "disposition": {
