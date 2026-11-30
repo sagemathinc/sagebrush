@@ -7527,6 +7527,11 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
+ "lib/_sage_expr.py :: _implied :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode assumptions (implied relations)",
+  "reason": "_implied skips an assumption it cannot compare (an operation refused or undefined) and assume's doctest names Maxima: neither refuses anything, not limits"
+ },
  "lib/_sage_expr.py :: _inverse_laplace :: except (NotImplementedError, ValueError, TypeError): #0": {
   "class": "none",
   "owner": "Sage kernel (@sagebrush-sage2)",
@@ -7561,6 +7566,11 @@
   "class": "coverage",
   "owner": "symbolic sums (@sagebrush-matlab)",
   "reason": "an unsupported case (Sage 10.10 answers ind, und or divergent by the polynomial; @sagebrush's N8 ruling), not a cap"
+ },
+ "lib/_sage_expr.py :: assume :: sage: forget(); var('y'); assume(x > y); bool(x - y > 0), bool(x + 1 > y) # sagebrush only (Sage: True, False: undecided by Maxima, though x + 1 > x > y) #0": {
+  "class": "none",
+  "owner": "Sage-mode assumptions (implied relations)",
+  "reason": "_implied skips an assumption it cannot compare (an operation refused or undefined) and assume's doctest names Maxima: neither refuses anything, not limits"
  },
  "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
   "class": "none",
