@@ -93,3 +93,23 @@ print(CyclotomicField('0x3'), CyclotomicField('011'), CyclotomicField('0b11'), l
 print([R.smallest_integer() for R in K.primes_above('7/3')], len(K.primes_above('0x15')), len(K.primes_above(' 21 ')), len(K.primes_above('7.0')))
 print(len((P**_sage_const_1 ).factor()), list((P**_sage_const_1 ).factor()) == [(P, _sage_const_1 )], list((Q**_sage_const_2 ).factor()) == [(Q, _sage_const_2 )])
 print(len(K.primes_above('1e3')), [R.smallest_integer() for R in K.primes_above('1e3')], len(K.primes_above('7.0e0')))
+# primes_above reads text as Sage evaluates it (an exponent's leading zeros
+# are no size); integer text as Integer reads it (underscores anywhere, ASCII
+# digits only); a rational ideal's absolute norm in QQ
+def kind(f):
+    try:
+        r = f()
+        print([R.smallest_integer() for R in r] if isinstance(r, list) else r)
+    except Exception as e:
+        print(type(e).__name__)
+K2 = NumberField(x**_sage_const_2  - _sage_const_2 , 'a')
+for t in ['7.0e+0000000000000000000', '7E+00', '0x7/0x3', '7/-3', '0x7/-0x3', '0b111/11', '0o7/3', '7_0/3', '1_4.0', '7//3', '7/3/1', '--7/3', '7*3', '7+3', '2^3', '7**2', '(7)/3', '7/1.5', '1e-1', '007/3', '0x7e1', '_7/3', 'e1', '7/0', '7\x00/3', '٧/3']:
+    kind(lambda: K2.primes_above(t))
+show(lambda: K2.prime_above('0x15', degree=_sage_const_3 ))
+show(lambda: K2.prime_above('7/3', degree=_sage_const_3 ))
+C3 = CyclotomicField(_sage_const_3 )
+print(C3(('2__0', _sage_const_3 )), CyclotomicField('_3'), CyclotomicField(b'0x_3'), CyclotomicField(' 3 '), C3(('_2', '0x3')))
+for t in ['٣', '3 ', '0 x3', '3.0']:
+    kind(lambda: CyclotomicField(t))
+I2 = K2.prime_above(_sage_const_2 )**_sage_const_2 
+print(I2, parent(I2.absolute_norm()), parent(K2.ideal(_sage_const_3 ).absolute_norm()), K2.ideal(_sage_const_3 ).absolute_norm())

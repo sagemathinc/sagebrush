@@ -19,6 +19,7 @@ _QUADRATIC_FORMS_CHECK_LIMIT = 10**5
 
 from fractions import Fraction as _F
 import functools as _ft
+import sys as _sys
 
 
 def _sa():
@@ -151,61 +152,20 @@ def _monic_model(c):
 
 
 
-def _text_integer(x):
-    """The integer text (or bytes) x writes, as Sage's Integer reads it:
-    decimal with leading zeros or underscores, or with a base prefix
-    ('0x3', '0b11'), blanks around it; None for other text ('3.0', '1/1')."""
-    if isinstance(x, (bytes, bytearray)):
-        try:
-            x = bytes(x).decode("ascii")
-        except UnicodeDecodeError:
-            return None
-    for base in (10, 0):
-        try:
-            return int(x.strip(), base)
-        except ValueError:
-            pass
-    return None
-
-
 def _integer_literal(x):
-    """Text as Sage's Integer reads it (an integer literal: '21', ' 3',
+    """Text as Sage's Integer reads it (an integer literal: '21', '_3',
     '0x3', b'3'); any other text ('3.0', '1/1') is refused.  Anything else
-    is returned."""
+    is returned.  (Text is read by _sage_nf_more, loaded for text only.)"""
     if isinstance(x, (str, bytes)):
-        v = _text_integer(x)
-        if v is None:
-            raise TypeError("unable to convert %r to an integer" % (x,))
-        return v
+        import _sage_nf_more
+        return _sage_nf_more.integer_literal(x)
     return x
 
 
 def _rational_text(x):
-    """Text as Sage's QQ reads it ('7/3', '7.0', '0x15', '1e3'); refused
-    otherwise.  A decimal exponent is admitted first, digit underscores
-    included: '1e300000000' would be a number of 10^9 bits.  (Its examples
-    are primes_above's.)"""
-    v = _text_integer(x)
-    if v is not None:
-        return v
-    import re
-    # (matched without the digit underscores Fraction also takes: '1e1_000')
-    m = re.fullmatch(r"\s*[+-]?(\d*)(?:\.(\d*))?[eE]([+-]?\d+)\s*", x.replace("_", ""))
-    if m:
-        # (about (|exponent| + digits) log2(10) bits, against a quarter of
-        # the memory figure, before Fraction makes 10^exponent)
-        import _capacity
-        import _memguard
-        ex = m.group(3).lstrip("+-")
-        e = int(ex) if len(ex) <= 18 else 10 ** 18
-        need = ((e + len(m.group(1)) + len(m.group(2) or "")) * 3322 // 1000 + 7) // 8
-        limit = _capacity.heap_figure() // 4
-        if need > limit:
-            raise _memguard.memory_guard("The rational %s" % (x.strip()[:40],), need, limit, "one number")
-    try:
-        return _F(x.strip())
-    except (ValueError, ZeroDivisionError):
-        raise TypeError("unable to convert %r to a rational" % (x,))
+    """Text as Sage's primes_above reads it: _sage_nf_more.rational_text."""
+    import _sage_nf_more
+    return _sage_nf_more.rational_text(x)
 
 
 def _exact_int(x, what):
@@ -953,11 +913,15 @@ class NumberField_absolute:
             sage: K.primes_above(2), K.primes_above(3)
             ([Fractional ideal (2, a + 1)], [Fractional ideal (3, a + 1), Fractional ideal (3, a + 2)])
 
-        Text is read as Sage's QQ reads it, a decimal exponent admitted
-        before it is expanded (digit underscores too)::
+        Text is read as Sage reads it, the value of an expression of
+        numbers, a decimal exponent and a power admitted before they are
+        expanded (digit underscores too, and an exponent's leading zeros are
+        no size)::
 
             sage: len(K.primes_above('1e3')), len(K.primes_above('1_0e2'))
             (2, 2)
+            sage: [len(K.primes_above(t)) for t in ['0x7/0x3', '7/-3', '7.0e+0000000000000000000', '2^3']]
+            [4, 4, 2, 1]
             sage: def refusal(t):  # sagebrush only
             ....:     try:
             ....:         return K.primes_above(t)
@@ -1013,7 +977,9 @@ class NumberField_absolute:
         """
         ps = self.primes_above(p, degree)
         if not ps:
-            raise ValueError("No prime of degree %s above Fractional ideal (%s)" % (degree, _sa().QQ(_F(p))))
+            # (text by its value: '0x15' is (21))
+            q = _F(_rational_text(p) if isinstance(p, str) else p)
+            raise ValueError("No prime of degree %s above Fractional ideal (%s)" % (degree, _sa().QQ(q)))
         return ps[0]
 
     def factor(self, n):
@@ -1716,7 +1682,7 @@ class NumberFieldIdeal:
         return IdealFactorization(out)
 
     def __eq__(self, other):
-        if isinstance(other, (PrimeIdeal, PrimeIdealPower)):
+        if isinstance(other, PrimeIdeal) or _is_prime_power(other):
             return other == self
         return isinstance(other, NumberFieldIdeal) and other._K is self._K and other._n == self._n
 
@@ -1746,10 +1712,10 @@ class NumberFieldIdeal:
         EXAMPLES::
 
             sage: x = polygen(QQ, 'x')
-            sage: NumberField(x^2 - 2, 'a').ideal(2).absolute_norm()
-            4
+            sage: NumberField(x^2 - 2, 'a').ideal(2).absolute_norm().parent()
+            Rational Field
         """
-        return self.norm()
+        return _sa().QQ(self.norm())
 
     def __hash__(self):
         return hash(("ideal", self._n))
@@ -1933,85 +1899,23 @@ class PrimeIdeal:
         if e > 0 and e % self._e == 0 and len(self._K.primes_above(self._p)) == 1:
             _ideal_power_admit(self._p, e // self._e)
             return NumberFieldIdeal(self._K, self._p ** (e // self._e))
-        return PrimeIdealPower(self, e)
+        import _sage_nf_more
+        return _sage_nf_more.PrimeIdealPower(self, e)
 
 
-def _ideal_factors(I):
-    """The prime factorization of an ideal as {prime's key: exponent}, None
-    for the zero ideal."""
-    if isinstance(I, NumberFieldIdeal):
-        if I._n == 0:
-            return None
-        return {P._key(): e for P, e in I.factor()}
-    if isinstance(I, PrimeIdeal):
-        return {I._key(): 1}
-    return {I._P._key(): I._k}
-
-
-class PrimeIdealPower:
-    """P^k for a prime ideal P and k other than 0 and 1 that is not a rational
-    ideal: its norm and factorization, equal to any ideal with the same
-    factorization.  (Printed by its factorization; Sage prints a generator.)
-
-    EXAMPLES::
-
-        sage: x = polygen(QQ, 'x')
-        sage: K.<a> = NumberField(x^2 + 5); P = K.prime_above(3)
-        sage: Q = P^2; Q.norm(), Q.factor(), Q == P^2, Q == K.ideal(9)
-        (9, (Fractional ideal (3, a + 1))^2, True, False)
-    """
-
-    def __init__(self, P, k):
-        self._P, self._k, self._K = P, k, P._K
-
-    def __repr__(self):
-        return "(%r)^%d" % (self._P, self._k)
-
-    def number_field(self):
-        return self._K
-
-    def norm(self):
-        n = int(self._P.norm())
-        _ideal_power_admit(n, abs(self._k))
-        return _sa().QQ(n) ** self._k
-
-    absolute_norm = norm
-
-    def factor(self):
-        return IdealFactorization([(self._P, self._k)])
-
-    def is_prime(self):
-        return False
-
-    def __pow__(self, e):
-        # (an integer, True too, as Sage's (Q^2)^True)
-        if not isinstance(e, int):
-            raise TypeError("unsupported operand parent(s) for ^: 'Monoid of ideals of %s' and '%s'" % (self._K, _sa().parent(e)))
-        return self._P ** (self._k * int(e))
-
-    def __eq__(self, other):
-        if not isinstance(other, (NumberFieldIdeal, PrimeIdeal, PrimeIdealPower)) or other._K is not self._K:
-            return False
-        return _ideal_factors(other) == _ideal_factors(self)
-
-    def __ne__(self, other):
-        return not self == other
-
-    def __hash__(self):
-        return hash(frozenset(_ideal_factors(self).items()))
+def _is_prime_power(I):
+    # (a PrimeIdealPower, by its class: there is none before
+    # _sage_nf_more is loaded)
+    m = _sys.modules.get("_sage_nf_more")
+    return m is not None and isinstance(I, m.PrimeIdealPower)
 
 
 def _ideal_power_admit(n, e):
-    """Admit (n)^e's generator, about e log2(n) bits, against a quarter of
-    the memory figure, before it is computed."""
-    if n <= 1:
-        # ((0)^e and (1)^e stay small)
-        return
-    import _capacity
-    import _memguard
-    need, limit = (e * max(1, n.bit_length()) + 7) // 8, _capacity.heap_figure() // 4
-    if need > limit:
-        raise _memguard.memory_guard("The ideal (%d)^%d" % (n, e), need, limit, "one ideal")
+    # (_sage_nf_more.ideal_power_admit; (0)^e and (1)^e stay small, and
+    # need no admission)
+    if n > 1:
+        import _sage_nf_more
+        _sage_nf_more.ideal_power_admit(n, e)
 
 
 class IdealFactorization(list):

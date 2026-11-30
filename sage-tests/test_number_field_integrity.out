@@ -49,3 +49,37 @@ Cyclotomic Field of order 3 and degree 2 Cyclotomic Field of order 11 and degree
 [7, 7, 3] 3 3 2
 1 True True
 2 [2, 5] 2
+[7, 7]
+[7, 7]
+[7, 7, 3]
+[7, 7, 3]
+[7, 7, 3]
+[7, 7, 11]
+[7, 7, 3]
+[2, 7, 7, 3, 5]
+[2, 7, 7]
+[2]
+[7, 7, 3]
+[7, 7, 3]
+[7, 7, 3]
+[2, 5]
+[2]
+[7, 7]
+[7, 7, 3]
+[2, 7, 7, 3]
+[2, 5]
+[7, 7, 3]
+[2017, 2017]
+NameError
+NameError
+ZeroDivisionError
+SyntaxError
+SyntaxError
+ValueError No prime of degree 3 above Fractional ideal (21)
+ValueError No prime of degree 3 above Fractional ideal (7/3)
+20/3 Cyclotomic Field of order 3 and degree 2 Cyclotomic Field of order 3 and degree 2 Cyclotomic Field of order 3 and degree 2 2/3
+TypeError
+TypeError
+TypeError
+TypeError
+Fractional ideal (2) Rational Field Rational Field 9
