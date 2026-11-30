@@ -450,6 +450,14 @@
 !! NotImplementedError: pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.below-int64
 !! NotImplementedError: pandas.read_csv: the integer -9223372036854775809 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.wide-after-na '1\nNA\n18446744073709551615'
+!! NotImplementedError: pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.wide-after-na '1\nNA\n-9223372036854775809'
+!! NotImplementedError: pandas.read_csv: the integer -9223372036854775809 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.wide-after-na 'NA\n1\n18446744073709551615'
+!! NotImplementedError: pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.wide-after-na '1\nNA\n18446744073709551615\n1.5'
+!! NotImplementedError: pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.int64-beyond-2-53
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
 == csv.skip_blank_lines

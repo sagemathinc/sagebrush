@@ -572,6 +572,26 @@
       "reason": "pandas makes a uint64 or object column for an integer outside int64; Sagebrush has neither, so it is refused"
     },
     {
+      "case": "csv.wide-after-na '1\\nNA\\n18446744073709551615'",
+      "message": "pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
+      "reason": "after an integer and a missing value too: pandas makes a str, uint64 or object column; Sagebrush has none of them for it, so it is refused rather than made a float column"
+    },
+    {
+      "case": "csv.wide-after-na '1\\nNA\\n-9223372036854775809'",
+      "message": "pandas.read_csv: the integer -9223372036854775809 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
+      "reason": "after an integer and a missing value too: pandas makes a str, uint64 or object column; Sagebrush has none of them for it, so it is refused rather than made a float column"
+    },
+    {
+      "case": "csv.wide-after-na 'NA\\n1\\n18446744073709551615'",
+      "message": "pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
+      "reason": "after an integer and a missing value too: pandas makes a str, uint64 or object column; Sagebrush has none of them for it, so it is refused rather than made a float column"
+    },
+    {
+      "case": "csv.wide-after-na '1\\nNA\\n18446744073709551615\\n1.5'",
+      "message": "pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
+      "reason": "after an integer and a missing value too: pandas makes a str, uint64 or object column; Sagebrush has none of them for it, so it is refused rather than made a float column"
+    },
+    {
       "case": "csv.int64-beyond-2-53",
       "message": "int64 values beyond 2**53 are not supported yet",
       "reason": "pandas computes the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far (a numpy follow-up in this lane), so the value is refused rather than rounded"
