@@ -1103,6 +1103,15 @@ class pAdicCappedRelativeElement:
         cap = t[0]._prec
         return _capped(t[1], cap).cmp(_capped(t[2], cap))
 
+    def _cmp_scalar_left(self, b):
+        # (b < self with b on the left: Sage's comparison is not symmetric
+        # at unequal precisions, where the left operand is the greater)
+        t = self._coerce(b)
+        if t is None:
+            return None
+        cap = t[0]._prec
+        return _capped(t[2], cap).cmp(_capped(t[1], cap))
+
     def __lt__(self, b):
         c = self._cmp(b)
         return NotImplemented if c is None else c < 0

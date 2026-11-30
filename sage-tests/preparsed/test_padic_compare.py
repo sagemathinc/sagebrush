@@ -49,3 +49,10 @@ for (p, ca, cb, x, y) in [(_sage_const_5 , _sage_const_7 , _sage_const_2 , _sage
     a = Qp(p, ca)(x)
     b = Zp(p, cb)(y)
     print(' field-ring', (a < b, a > b), (b < a, b > a))
+
+# a rational on the left at unequal precisions: Sage's left operand is the
+# greater (an Integer on the left is a known deviation until M1b, see
+# test/padic-scalar-left-m1b.test.ts)
+a = Zp(_sage_const_5 , _sage_const_6 )(_sage_const_2 , absprec=_sage_const_2 )
+for n in [QQ(_sage_const_7 )/_sage_const_2 , QQ(_sage_const_1 )/_sage_const_3 , QQ(-_sage_const_26 )/_sage_const_7 , QQ(_sage_const_2 )/_sage_const_1 ]:
+    print(n, (n < a, n <= a, n > a, n >= a), (a < n, a <= n, a > n, a >= n))

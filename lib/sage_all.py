@@ -2326,6 +2326,29 @@ def prime_divisors(n):
 prime_factors = prime_divisors
 
 
+
+def _rational_cmp(name, op):
+    # a rational on the left of a p-adic comparison: Sage answers by the
+    # operand order at unequal precisions, so the p-adic is asked with the
+    # rational first (an Integer is Python's int here, and stays reflected
+    # until it is a type of its own: design/integer.md, M1b)
+    base = getattr(_Fraction, name)
+
+    def f(self, b):
+        if type(b).__name__ == "pAdicCappedRelativeElement":
+            c = b._cmp_scalar_left(self)
+            if c is not None:
+                return op(c, 0)
+        return base(self, b)
+    f.__name__ = name
+    return f
+
+
+import operator as _op_cmp
+for _n, _o in (("__lt__", _op_cmp.lt), ("__le__", _op_cmp.le), ("__gt__", _op_cmp.gt), ("__ge__", _op_cmp.ge)):
+    setattr(Rational, _n, _rational_cmp(_n, _o))
+del _n, _o
+
 class Primes:
     """The set of all prime numbers, in order (Sage's Primes()): sliceable, iterable, `in`.
 
