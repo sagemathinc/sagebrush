@@ -179,6 +179,84 @@
    "status": 0,
    "stderr": "",
    "stdout": "p q r s \n4 6 6 8 \np q r s \n4 6 6 8 \n a  b \n-1 -2 \n    a \nFALSE \n"
+  },
+  {
+   "id": "mat-one-recycle-array-vector",
+   "status": 0,
+   "stderr": "Warning message:\nIn matrix(1L, 1, 1) + 1:2 :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "[1] 2 3\n"
+  },
+  {
+   "id": "mat-one-recycle-vector-array",
+   "status": 0,
+   "stderr": "Warning message:\nIn 1:2 * matrix(2, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "[1] 2 4\n"
+  },
+  {
+   "id": "mat-one-recycle-names-dropped",
+   "status": 0,
+   "stderr": "Warning message:\nIn matrix(1L, 1, 1) + c(a = 1, b = 2) :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "[1] 2 3\n"
+  },
+  {
+   "id": "mat-one-plain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    6\ninteger(0)\n"
+  },
+  {
+   "id": "mat-error-one-compare",
+   "status": 1,
+   "stderr": "Error: dims [product 1] do not match the length of object [2]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-one-logic",
+   "status": 1,
+   "stderr": "Error: dims [product 1] do not match the length of object [2]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-longer-warn",
+   "status": 1,
+   "stderr": "Error: dims [product 4] do not match the length of object [5]\nIn addition: Warning message:\nIn m + 1:5 :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-longer-warn-compare",
+   "status": 1,
+   "stderr": "Error: dims [product 4] do not match the length of object [5]\nIn addition: Warning message:\nIn 1:5 < m :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-complex-mod-first",
+   "status": 1,
+   "stderr": "Error: unimplemented complex operation\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-complex-order-first",
+   "status": 1,
+   "stderr": "Error in matrix(0+1i, 2, 2) < 1:8 : \n  invalid comparison with complex values\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-complex-empty-compare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\n     [,1] [,2] [,3]\nlogical(0)\n"
+  },
+  {
+   "id": "mat-complex-logic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] TRUE TRUE\n[2,] TRUE TRUE\n     [,1]  [,2]\n[1,] TRUE FALSE\n[1]   NA TRUE\n"
+  },
+  {
+   "id": "mat-dimnames-all-null-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\n"
   }
  ],
  "file": "rill-tests/arith/test_5.R",

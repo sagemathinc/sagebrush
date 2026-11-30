@@ -54,10 +54,19 @@ def _dim(v):
     return v.attrs.get("dim") if v.attrs else None
 
 
-def _conform(x, y, call):
-    """R's rule for a binary operator's arrays (R 4.5.3, rill-tests/arith/test_3.R): two arrays need equal dims
+def _conform_arrays(x, y, call):
+    """Two arrays of different dims: R reports it before an operator's complex-number errors (R 4.5.3:
+    matrix(1i, 2, 2) < matrix(1, 3, 3) is non-conformable, while matrix(1i, 2, 2) < 1:8 is the complex error)."""
+    xd, yd = _dim(x), _dim(y)
+    if xd is not None and yd is not None and list(xd.data) != list(yd.data):
+        raise RError("non-conformable arrays", call)
+
+
+def _conform(sess, x, y, call, arith=False):
+    """R's rule for a binary operator's arrays (R 4.5.3, rill-tests/arith/test_5.R): two arrays need equal dims
     ("non-conformable arrays"); with one array, a vector longer than it is an error naming no call (unless the
-    array is empty), and a shorter one recycles."""
+    array is empty), after R's recycling warning when the lengths don't divide; a shorter one recycles.  In
+    arithmetic a one-element array recycles against a longer vector instead, with R's deprecation warning."""
     xd, yd = _dim(x), _dim(y)
     if xd is not None and yd is not None:
         if list(xd.data) != list(yd.data):
@@ -65,6 +74,13 @@ def _conform(x, y, call):
     elif xd is not None or yd is not None:
         a, v = (x, y) if xd is not None else (y, x)
         if a.data and len(v.data) > len(a.data):
+            if arith and len(a.data) == 1:
+                order = "array-vector" if a is x else "vector-array"
+                sess.warn("Recycling array of length 1 in %s arithmetic is deprecated.\n"
+                          "  Use c() or as.vector() instead." % order, call)
+                return
+            if len(v.data) % len(a.data):
+                sess.warn("longer object length is not a multiple of shorter object length", call)
             raise RError("dims [product %d] do not match the length of object [%d]" % (len(a.data), len(v.data)))
 
 
@@ -356,10 +372,11 @@ def arith(sess, call, args):
     _check_attrs(x, y)
     if x.type == "character" or y.type == "character":
         raise RError("non-numeric argument to binary operator", call)
-    _conform(x, y, call)
+    _conform_arrays(x, y, call)
+    if (x.type == "complex" or y.type == "complex") and op in ("%%", "%/%") and x.data and y.data:
+        raise RError("unimplemented complex operation")  # (R names no call here: rill-tests/print/)
+    _conform(sess, x, y, call, arith=True)
     if x.type == "complex" or y.type == "complex":
-        if op in ("%%", "%/%") and x.data and y.data:
-            raise RError("unimplemented complex operation")  # (R names no call here: rill-tests/print/)
         rtype = "complex"
     elif op in ("/", "^") or x.type == "double" or y.type == "double":
         rtype = "double"
@@ -462,10 +479,12 @@ def compare(sess, call, args):
     op = call.fn.name
     x, y = _vec(args[0][1]), _vec(args[1][1])
     _check_attrs(x, y)
-    _conform(x, y, call)
     t = max(x.type, y.type, key=RANK.get)
-    if t == "complex" and op not in ("==", "!="):
+    _conform_arrays(x, y, call)
+    # (an empty operand compares to nothing, complex or not: complex(0) < 1 is logical(0), R 4.5.3)
+    if t == "complex" and op not in ("==", "!=") and x.data and y.data:
         raise RError("invalid comparison with complex values", call)
+    _conform(sess, x, y, call)
     if t == "logical":
         t = "integer"
     n = _lengths(x, y, call, sess)
@@ -488,6 +507,9 @@ def _logical_data(v):
     for e in v.data:
         if e is None or (isinstance(e, float) and e != e):
             out.append(None)
+        elif isinstance(e, complex):
+            # (a complex value is TRUE unless 0, NA if a part is NA or NaN: c(NA_complex_, 1i) | FALSE is NA TRUE)
+            out.append(None if e.real != e.real or e.imag != e.imag else e != 0)
         else:
             out.append(bool(e))
     return out
@@ -498,7 +520,7 @@ def logic(sess, call, args):
     if op == "!":
         x = _vec(args[0][1])
         _check_attrs(x)
-        if x.type not in ("logical", "integer", "double"):
+        if x.type not in ("logical", "integer", "double", "complex"):
             raise RError("invalid argument type", call)
         with mem.reserve(len(x.data), "logical", (len(x.data), "logical")):
             return RVector("logical", [None if e is None else not e for e in _logical_data(x)],
@@ -506,9 +528,9 @@ def logic(sess, call, args):
     x, y = _vec(args[0][1]), _vec(args[1][1])
     _check_attrs(x, y)
     for v in (x, y):
-        if v.type not in ("logical", "integer", "double"):
+        if v.type not in ("logical", "integer", "double", "complex"):
             raise RError("operations are possible only for numeric, logical or complex types", call)
-    _conform(x, y, call)
+    _conform(sess, x, y, call)
     n = _lengths(x, y, call, sess)
     with mem.reserve(n, "logical", (len(x.data), "logical"), (len(y.data), "logical")):
         xd, yd = _logical_data(x), _logical_data(y)

@@ -60,3 +60,29 @@ m <- matrix(1:4, 2, dimnames = list(c("a", "b"), c("x", "y"))); (m + 1) %*% m; t
 m <- matrix(1:6, 3, dimnames = list(NULL, c("u", "v"))); (m - 1) * 2 + m %% 2; -(m / 2) > 1
 #-- names-unchanged
 x <- c(a = 1, b = 2); y <- c(p = 3, q = 4, r = 5, s = 6); x + y; y + x; -x; !c(a = TRUE)
+#-- mat-one-recycle-array-vector
+matrix(1L, 1, 1) + 1:2
+#-- mat-one-recycle-vector-array
+1:2 * matrix(2, 1, 1)
+#-- mat-one-recycle-names-dropped
+matrix(1L, 1, 1) + c(a = 1, b = 2)
+#-- mat-one-plain
+matrix(1L, 1, 1) + 5; matrix(1L, 1, 1) + integer(0)
+#-- mat-error-one-compare
+matrix(1L, 1, 1) > 1:2
+#-- mat-error-one-logic
+matrix(TRUE, 1, 1) & c(TRUE, FALSE)
+#-- mat-error-longer-warn
+m <- matrix(1:4, 2); m + 1:5
+#-- mat-error-longer-warn-compare
+m <- matrix(1:4, 2); 1:5 < m
+#-- mat-error-complex-mod-first
+matrix(1i, 2, 2) %% 1:8
+#-- mat-error-complex-order-first
+matrix(1i, 2, 2) < 1:8
+#-- mat-complex-empty-compare
+complex(0) < 1; matrix(complex(0), 0, 3) < 1; 1i < complex(0)
+#-- mat-complex-logic
+matrix(1i, 2, 2) & TRUE; !matrix(c(0i, 1i), 1, 2); c(NA_complex_, 1i) | FALSE
+#-- mat-dimnames-all-null-first
+matrix(1:4, 2, dimnames = list(NULL, NULL)) + matrix(1:4, 2, dimnames = list(NULL, c("x", "y")))
