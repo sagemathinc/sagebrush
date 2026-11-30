@@ -591,6 +591,33 @@ r20 = tree("st6", {"/proc/self/cgroup": "12:memory:/a\n", "/proc/meminfo": memin
 C._set_sources(root=r20, platform="linux", rlimits=NOLIM, runtime=NO_RUNTIME)
 check("v1 total_inactive_file", [g[1:] for g in C._cgroups()], [(2 * GiB, 300 * MiB)])
 
+# (the usage and the stat are not one snapshot: the stat is read between two
+# usage reads and subtracted only when it fits both; here the usage file
+# answers each read in turn, the cache growing after the first read and
+# shrinking after its own read)
+def mid_read(name, usages, stat):
+    base = tree(name, {"/proc/self/cgroup": "0::/job\n", "/proc/meminfo": meminfo(16 * GiB, 12 * GiB),
+                       "/sys/fs/cgroup/job/memory.max": "%d\n" % (2 * GiB), "/sys/fs/cgroup/job/memory.current": "0\n",
+                       "/sys/fs/cgroup/job/memory.stat": stat, "/sys/fs/cgroup/memory.max": "max\n"})
+    C._set_sources(root=base, platform="linux", rlimits=NOLIM, runtime=NO_RUNTIME)
+    left, real = list(usages), C._read
+
+    def read(path):
+        if path.endswith("/job/memory.current"):
+            return left.pop(0) if left else None
+        return real(path)
+    C._read = read
+    try:
+        return C._cgroups()
+    finally:
+        C._read = real
+
+
+check("cache grew mid-read", mid_read("mr1", ["%d\n" % (50 * MiB), "%d\n" % (1040 * MiB)], "inactive_file %d\n" % (990 * MiB)), [("cgroup /job", 2 * GiB, 1040 * MiB)])
+check("cache shrank mid-read", mid_read("mr2", ["%d\n" % (1000 * MiB), "%d\n" % (20 * MiB)], "inactive_file %d\n" % (990 * MiB)), [("cgroup /job", 2 * GiB, 1000 * MiB)])
+check("cache fits both reads", mid_read("mr3", ["%d\n" % (1100 * MiB), "%d\n" % (1050 * MiB)], "inactive_file %d\n" % (1000 * MiB)), [("cgroup /job", 2 * GiB, 100 * MiB)])
+check("second usage unreadable", mid_read("mr4", ["%d\n" % (1000 * MiB)], "inactive_file %d\n" % (990 * MiB)), [("cgroup /job", 2 * GiB, None)])
+
 C._set_sources()
 if had_limit is not None:
     sys._sagebrush_heap_limit = had_limit

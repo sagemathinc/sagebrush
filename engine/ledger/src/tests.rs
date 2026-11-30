@@ -987,3 +987,59 @@ fn memory_stat_fields_by_whole_key() {
     assert_eq!(stat_field(t, b"shmem"), None);
     assert_eq!(stat_field(b"inactive_file\n", b"inactive_file"), None);
 }
+
+#[test]
+fn a_cache_sample_must_fit_both_usage_reads() {
+    // cgroup_live(u1, c, u2): max(u1, u2) - c when c <= min(u1, u2), else
+    // max(u1, u2) (the SEC/LIMITS review: the two files are not a snapshot)
+    use crate::measure::cgroup_live;
+    assert_eq!(cgroup_live(1000, Some(900), 1000), 100, "consistent: the cache is subtracted");
+    assert_eq!(cgroup_live(100, Some(1000), 1100), 1100, "cache grew between the reads: the full usage");
+    assert_eq!(cgroup_live(1100, Some(1000), 150), 1100, "cache shrank between the reads: the full usage");
+    assert_eq!(cgroup_live(1100, Some(1000), 1050), 100, "fits both: the larger usage less it");
+    assert_eq!(cgroup_live(1000, Some(1000), 1000), 0);
+    assert_eq!(cgroup_live(1000, None, 1200), 1200, "no cache figure: the larger usage");
+    assert_eq!(cgroup_live(u64::MAX, Some(u64::MAX), u64::MAX), 0);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_cache_that_changes_mid_read_is_not_subtracted() {
+    // the files changed between the reads, through the hook: a cache that
+    // grows after the first usage read (50000 used, then 990000 of cache
+    // and 1040000 used) and one that shrinks after the stat read (990000 of
+    // 1000000 cached, then 20000 used) are refused at a 1 MiB joint total;
+    // subtracting a lone sample would admit both (50000 - 50000 = 0;
+    // 1000000 - 990000 = 10000, or 20000 - 20000 = 0)
+    let _g = fresh(total_for_usable(1000));
+    hooks::set_fake_usage(None);
+    let t = Some(Total { bytes: 1 << 20, status: TotalStatus::Observed, joint: true, uncertified: false });
+    let admitted = |tag: &str, usage0: &str, stat0: &str, script: &dyn Fn(&str, &str) -> Vec<(u8, String, String)>| {
+        let d = scratch_dir(tag);
+        let usage = fixture(&d, "memory.current", usage0);
+        let stat = fixture(&d, "memory.stat", stat0);
+        set_total_and_measure(t, &[Row { kind: MeasureKind::Cgroup(usage.clone()), figure: 1 << 20 }]);
+        hooks::set_between_reads(script(&usage, &stat));
+        let ok = match reserve("x", 1024) {
+            Ok(r) => {
+                drop(r);
+                true
+            }
+            Err(EngineError::Memory(r)) => {
+                assert!(r.measured, "{}", tag);
+                false
+            }
+            Err(e) => panic!("{}: {:?}", tag, e),
+        };
+        hooks::set_between_reads(Vec::new());
+        std::fs::remove_dir_all(&d).unwrap();
+        ok
+    };
+    // (controls: no change mid-read)
+    assert!(admitted("steady-low", "50000\n", "inactive_file 0\n", &|_, _| Vec::new()), "50000 used: admitted");
+    assert!(admitted("steady-cache", "1000000\n", "inactive_file 990000\n", &|_, _| Vec::new()), "consistent cache: admitted");
+    assert!(!admitted("grows", "50000\n", "inactive_file 0\n", &|u, s| vec![(1, s.to_string(), "inactive_file 990000\n".into()), (1, u.to_string(), "1040000\n".into())]),
+        "a cache that grew between the reads is not subtracted from the first usage");
+    assert!(!admitted("shrinks", "1000000\n", "inactive_file 990000\n", &|u, _| vec![(2, u.to_string(), "20000\n".into())]),
+        "a cache that shrank after its read is not subtracted from the later usage");
+}

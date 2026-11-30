@@ -24,7 +24,9 @@
 //! (it holds the engine's own mapped code), so treating it as free would
 //! admit work that pushes the cgroup into reclaim of hot pages.  The stat
 //! file is opened beside the usage file; one that is missing or unreadable
-//! leaves the full usage, which only over-counts (never fail-open).
+//! leaves the full usage, which only over-counts (never fail-open).  The two
+//! files are not one snapshot, so the stat is read between two reads of the
+//! usage and subtracted only when it fits both (`cgroup_live`).
 //!
 //! Anything else (macOS, Windows, a file that can't be opened or read) is
 //! unavailable: fail-closed (`crate::certified` is false).  macOS's
@@ -179,10 +181,13 @@ impl Measure {
             let r = match src {
                 Src::Cgroup(j) => {
                     let (usage_file, stat, key) = &self.cgroups[j];
-                    pread(usage_file, &mut buf).and_then(parse_uint).map(|u| {
-                        // (the stat file read after the usage, into the same buffer: the usage is parsed by then)
-                        let cache = stat.as_ref().and_then(|s| pread(s, &mut buf)).and_then(|t| stat_field(t, key)).unwrap_or(0);
-                        (u - cache.min(u), None)
+                    // usage, the stat's cache, usage again (one stack buffer, each parsed before the next read):
+                    // the bracket that makes the subtraction safe without an atomic snapshot (cgroup_live)
+                    pread(usage_file, &mut buf).and_then(parse_uint).and_then(|u1| {
+                        between_reads(1);
+                        let cache = stat.as_ref().and_then(|s| pread(s, &mut buf)).and_then(|t| stat_field(t, key));
+                        between_reads(2);
+                        pread(usage_file, &mut buf).and_then(parse_uint).map(|u2| (cgroup_live(u1, cache, u2), None))
                     })
                 }
                 Src::AddressSpace => vm_size.map(|u| (u, None)),
@@ -248,6 +253,38 @@ fn pread<'a>(f: &File, buf: &'a mut [u8]) -> Option<&'a [u8]> {
 fn pread<'a>(_f: &File, _buf: &'a mut [u8]) -> Option<&'a [u8]> {
     None
 }
+
+/// A cgroup row's live usage from two usage reads u1 and u2 bracketing one
+/// read of its inactive file pages c (None: no stat, or no number for the
+/// key): max(u1, u2) - c when c <= min(u1, u2), else max(u1, u2).
+///
+/// The two files are not an atomic snapshot (SEC/LIMITS review): cache can
+/// grow between the reads, and subtracting a cache figure larger than the
+/// usage sample it is paired with would erase anonymous memory (100 MB used,
+/// then 1 GB read into the cache before the stat read: 100 MB - 1 GB clamped
+/// to 0).  A cache sample no larger than either usage sample was, at the
+/// stat read, at most what the cgroup held then, and the larger usage
+/// covers whatever changed between the reads; any other sample is
+/// inconsistent and the full usage stands.  The result is never below
+/// max(u1, u2) - min(u1, u2, c), and with no cache figure it is max(u1, u2).
+pub(crate) fn cgroup_live(u1: u64, cache: Option<u64>, u2: u64) -> u64 {
+    let hi = u1.max(u2);
+    match cache {
+        Some(c) if c <= u1.min(u2) => hi - c,
+        _ => hi,
+    }
+}
+
+/// Tests only: a hook between a cgroup row's reads (stage 1: after the first
+/// usage read; stage 2: after the stat read), to change the files mid-read.
+#[cfg(any(test, feature = "test-hooks"))]
+fn between_reads(stage: u8) {
+    crate::hooks::run_between_reads(stage);
+}
+
+#[cfg(not(any(test, feature = "test-hooks")))]
+#[inline(always)]
+fn between_reads(_stage: u8) {}
 
 /// The memory.stat beside a cgroup usage file, opened now (outside the
 /// ledger's lock), and the key of its inactive file pages: cgroup v1's

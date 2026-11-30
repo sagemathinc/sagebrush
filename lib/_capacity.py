@@ -196,31 +196,42 @@ def _cgroups():
         if kind == "v2":
             lim = _read(b[0] + "/memory.max")
             if lim is not None and lim.strip() != "max":
-                n, used = _int(lim), _less_cache(_int(_read(b[0] + "/memory.current") or ""), b[0], "inactive_file")
+                n, used = _int(lim), _less_cache(b[0] + "/memory.current", b[0], "inactive_file")
                 if n is not None:
                     out.append((a, n, used))
         else:
             n = _int(_read(b[0] + "/memory.limit_in_bytes") or "")
             if n is not None and n < _NO_CEILING:
-                out.append((a, n, _less_cache(_int(_read(b[0] + "/memory.usage_in_bytes") or ""), b[0], "total_inactive_file")))
+                out.append((a, n, _less_cache(b[0] + "/memory.usage_in_bytes", b[0], "total_inactive_file")))
     return out
 
 
-def _less_cache(used, d, key):
+def _less_cache(usage_path, d, key):
     """A cgroup's usage less the inactive file pages of its memory.stat (key:
     inactive_file for v2, total_inactive_file for v1's hierarchical usage),
     as the engine's ledger measures it (engine/ledger/src/measure.rs, #2770):
     page cache the kernel reclaims before refusing an allocation is not use;
-    shmem (tmpfs) and active_file stay counted.  The usage as it is when the
-    stat or the key can't be read; None stays None."""
-    if used is None:
+    shmem (tmpfs) and active_file stay counted.  The two files are not one
+    snapshot, so the stat is read between two reads of the usage, u1 and u2,
+    and its figure c subtracted only when it fits both: max(u1, u2) - c when
+    c <= min(u1, u2), else max(u1, u2) (a cache that grew or shrank between
+    the reads is never subtracted from a usage it wasn't part of).  The
+    usage as it is when the stat or the key can't be read; None when the
+    usage can't be."""
+    u1 = _int(_read(usage_path) or "")
+    if u1 is None:
         return None
+    c = None
     for line in (_read(d + "/memory.stat") or "").splitlines():
         k, _, v = line.partition(" ")
         if k == key:
             c = _int(v)
-            return used - min(c, used) if c is not None else used
-    return used
+            break
+    u2 = _int(_read(usage_path) or "")
+    if u2 is None:
+        return u1 if c is None else None
+    hi = max(u1, u2)
+    return hi - c if c is not None and c <= min(u1, u2) else hi
 
 
 _resource_mod = 0  # (0: not tried yet; None: there is none)

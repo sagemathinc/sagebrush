@@ -944,6 +944,25 @@ pub mod hooks {
         FAKE_COMMITTED.store(c + bytes, Relaxed);
     }
 
+    /// Files to write between a cgroup row's reads: (stage, path, text),
+    /// stage 1 after the first usage read, 2 after the stat read (a cache
+    /// that grows or shrinks mid-measure).
+    pub(crate) static BETWEEN_READS: Mutex<Vec<(u8, String, String)>> = Mutex::new(Vec::new());
+
+    /// Write these files at that stage of every cgroup row's next reads
+    /// (empty: none).
+    pub fn set_between_reads(script: Vec<(u8, String, String)>) {
+        *BETWEEN_READS.lock().unwrap() = script;
+    }
+
+    pub(crate) fn run_between_reads(stage: u8) {
+        for (s, path, text) in BETWEEN_READS.lock().unwrap().iter() {
+            if *s == stage {
+                std::fs::write(path, text).unwrap();
+            }
+        }
+    }
+
     pub(crate) fn fake_committed() -> Option<u64> {
         match FAKE_COMMITTED.load(Relaxed) {
             c if c == u64::MAX => None,
