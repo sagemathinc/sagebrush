@@ -6029,6 +6029,29 @@
   "owner": "Magma compatibility",
   "reason": "Magma's Max parameter of Roots (a name, not a resource bound)"
  },
+ "lib/_magma.py :: RootsInSplittingField :: budget = meter.work_budget #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "magma"
+ },
+ "lib/_magma.py :: RootsInSplittingField :: key = _ffp_order_key(F, _FFPolyMeter(F, name, _call_pos(name), budget)) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "magma"
+ },
+ "lib/_magma.py :: RootsInSplittingField :: one budget of _ffsub.WORK: f's factorization, #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "Declares or documents the shared polynomial work allowance."
+ },
  "lib/_magma.py :: RootsInSplittingField :: then L of at most EMBED_MAX elements (ff.embed_max, unlimited by default; #0": {
   "class": "none",
   "owner": "finite fields + configuration"
@@ -6052,6 +6075,88 @@
   "class": "2+3",
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
+ },
+ "lib/_magma.py :: _FFPolyMeter.__init__ :: def __init__(self, F, name, pos=None, work_budget=None): #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "Declares or documents the shared polynomial work allowance."
+ },
+ "lib/_magma.py :: _FFPolyMeter.__init__ :: self.charge = None if self.work_budget[0] == float(\"inf\") else self._charge #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "magma"
+ },
+ "lib/_magma.py :: _FFPolyMeter.__init__ :: self.heap_limit = min(self.total // 4, max(0, self.total - (_COLLECT_USED or 0)) // 2) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "magma"
+ },
+ "lib/_magma.py :: _FFPolyMeter.__init__ :: self.work_budget = [_ffsub.WORK] if work_budget is None else work_budget #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "magma"
+ },
+ "lib/_magma.py :: _FFPolyMeter._charge :: _ffsub.charge(self.work_budget, steps * self.cops, self._refuse_work) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "magma"
+ },
+ "lib/_magma.py :: _FFPolyMeter.storage :: if need > self.heap_limit // 8 and not self.sampled: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "magma"
+ },
+ "lib/_magma.py :: _FFPolyMeter.storage :: if need > self.heap_limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "magma"
+ },
+ "lib/_magma.py :: _FFPolyMeter.storage :: need, self.heap_limit, \"one finite-field polynomial operation\")) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "magma"
+ },
+ "lib/_magma.py :: _FFPolyMeter.storage :: self.heap_limit = min(self.total // 4, max(0, self.total - int(used)) // 2) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "magma"
  },
  "lib/_magma.py :: _FunBudget :: class _FunBudget: #0": {
   "class": "2+3",
@@ -7606,6 +7711,21 @@
   "class": "coverage",
   "owner": "Sage finite rings",
   "reason": "all k-th roots for k = 0 list every nonzero residue: for a modulus of 10^6 or more that list is refused (unsupported), as the k > 0 search's; a single root needs no list"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff._gcd :: if la <= _ENGINE_POLY_GCD_MAX and lb <= _ENGINE_POLY_GCD_MAX and la * lb >= _ENGINE_POLY_MIN_WORK: #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "Selects the engine kernel or the Python implementation of the same operation."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff._mul :: if charge is None and p and la <= _ENGINE_POLY_MUL_MAX and lb <= _ENGINE_POLY_MUL_MAX and la * lb >= _ENGINE_POLY_MIN_WORK: #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "Selects the engine kernel or the Python implementation of the same operation."
+ },
+ "lib/_sage_ff.py :: Polynomial_ff._quo_rem :: if charge is None and p and lb <= la <= _ENGINE_POLY_DIV_MAX and (la - lb + 1) * lb >= _ENGINE_POLY_MIN_WORK: #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "Selects the engine kernel or the Python implementation of the same operation."
  },
  "lib/_sage_ff.py :: Polynomial_ff.splitting_field :: most EMBED_MAX elements (ff.embed_max, unlimited by default) checked on #0": {
   "class": "none",

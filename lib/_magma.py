@@ -7205,18 +7205,74 @@ Factorization = Factorisation = _factorization_al
 
 # ------------------------------------------------------------------ polynomials over finite fields
 
-# The work one operation on polynomials over a finite field may take, in
-# products of coefficients (one over an extension field counting as
-# _FFPOLY_EXT of them), admitted before it starts: a product's degrees
-# multiplied, a power's result degree squared (over 2), a division's
-# quotient and divisor degrees multiplied.
-_FFPOLY_WORK = 10 ** 6
+# The weighting used by the finite-field matrix kernels below.
 _FFPOLY_EXT = 8
-# Factorization, Roots and IsIrreducible: through the engine's
-# factorization (a prime field of p < 2^32) a degree of at most this; else
-# (Python's Cantor-Zassenhaus and Rabin's test, powering x^q modulo f)
-# degree^3 times the bits of q at most _FFPOLY_WORK.
-_FFPOLY_FACTOR_DEG = 1000
+
+
+class _FFPolyMeter:
+    """One operation's Python heap allowance and ff.work debits (in cops)."""
+
+    def __init__(self, F, name, pos=None, work_budget=None):
+        import _capacity
+        self.name, self.pos = name, pos
+        self.work_budget = [_ffsub.WORK] if work_budget is None else work_budget
+        self.charge = None if self.work_budget[0] == float("inf") else self._charge
+        self.cops = _ffsub.mn(F.p, F.n)
+        # A coefficient's wrapper, basis tuple and integer limbs. Shared
+        # zeros in a monomial need only list slots, accounted separately.
+        limbs = (F.p.bit_length() + 29) // 30
+        self.coeff_bytes = 192 + F.n * (32 + 8 * limbs)
+        self.total = _capacity.heap_figure()
+        self.heap_limit = min(self.total // 4, max(0, self.total - (_COLLECT_USED or 0)) // 2)
+        self.sampled = False
+
+    def _refuse_work(self):
+        return MagmaError("%s needs more work than Sagebrush allows for one finite-field polynomial operation"
+                          % self.name, "'%s'" % self.name, True, self.pos)
+
+    def _charge(self, steps):
+        _ffsub.charge(self.work_budget, steps * self.cops, self._refuse_work)
+
+    def spend(self, steps):
+        if self.charge is not None:
+            self.charge(steps)
+
+    def storage(self, size, copies=1, shared=False):
+        # The caller supplies the number of simultaneously live buffers.
+        need = size * copies * (8 if shared else self.coeff_bytes)
+        # A full heap sample runs a GC on Node. Refresh for large allocations
+        # once per operation, using the startup measurement for small ones.
+        if need > self.heap_limit // 8 and not self.sampled:
+            self.sampled = True
+            used = getattr(_sys, "_sagebrush_heap_used", None)
+            used = used() if callable(used) else None
+            if used is not None:
+                self.heap_limit = min(self.total // 4, max(0, self.total - int(used)) // 2)
+        if need > self.heap_limit:
+            e = _memory_error(_memguard.memory_guard("The finite-field polynomial computation in %s" % self.name,
+                                                     need, self.heap_limit, "one finite-field polynomial operation"))
+            e.where, e.pos = "'%s'" % self.name, self.pos
+            raise e
+
+
+def _ffp_monomial(R, d, c, meter, e=1):
+    meter.storage(d + 1, copies=4, shared=True)
+    meter.spend(d + 1)
+    if e != 1 and c != 1:
+        meter.spend(2 * e.bit_length())
+        c = c ** e
+    cs = [R.F.K.zero()] * (d + 1)
+    cs[-1] = c
+    return _sff.Polynomial_ff(R.P, cs)
+
+
+def _ffp_valuation(f, stop, meter):
+    """The first nonzero coefficient's index, searched below stop."""
+    for i in range(min(len(f._c), stop)):
+        meter.spend(1)
+        if f._c[i]:
+            return i
+    return stop
 
 
 def _gf_name(F):
@@ -7334,16 +7390,6 @@ def _ffpoly_ring(F):
     if R is None:
         R = F._polyring = _MFFPolyRing(F)
     return R
-
-
-def _ffp_ext(R):
-    return 1 if R.F.n == 1 else _FFPOLY_EXT
-
-
-def _ffp_admit(work, R, what, op):
-    if work * _ffp_ext(R) > _FFPOLY_WORK:
-        raise MagmaError("%s of polynomials over a finite field of more than %d coefficient products is not supported yet"
-                         % (what, _FFPOLY_WORK), "'%s'" % op, True)
 
 
 class _MFFPoly:
@@ -7493,36 +7539,42 @@ def _ffpoly_op(o, a, b, pos):
     """a o b (o one of + - * / div mod ^), one of them a polynomial over a
     finite field, once _ffpoly_check has let them meet."""
     R = _ffp_ring(a, b)
+    meter = _FFPolyMeter(R.F, o, pos)
     if o == "^":
         f, e = a.p, b
-        if f.degree() < 1:
-            return _MFFPoly(R, R.P([f._c[0] ** e]) if f._c else (R.P([R.F.K(1)]) if e == 0 else f))
-        d = f.degree() * e
-        if d > _COLLECT_MAX:
-            raise MagmaError("a polynomial of degree more than %d is not supported yet" % _COLLECT_MAX, "'^'", True, pos)
-        if not any(f._c[:-1]):
+        if e == 0:
+            return _MFFPoly(R, R.P([R.F.K.one()]))
+        if e == 1 or not f._c:
+            return a
+        n = f.degree()
+        if _ffp_valuation(f, n, meter) == n:
             # (a monomial c*x^k: c^e x^(k e), made directly)
-            z = R.F.K(0)
-            return _MFFPoly(R, R.P([z] * d + [f._c[-1] ** e]))
-        _ffp_admit(d * d // 2, R, "a power", "^")
-        return _MFFPoly(R, f ** e)
+            return _MFFPoly(R, _ffp_monomial(R, n * e, f._c[-1], meter, e))
+        meter.storage(n * e + 1, copies=5)
+        return _MFFPoly(R, f._pow(e, charge=meter.charge))
     f, g = R._lift(a), R._lift(b)
-    if o == "+":
-        return _MFFPoly(R, f + g)
-    if o == "-":
-        return _MFFPoly(R, f - g)
+    la, lb = len(f._c), len(g._c)
+    if o in ("+", "-"):
+        meter.storage(max(la, lb), copies=2 if o == "+" else 3)
+        meter.spend(max(la, lb) + (lb if o == "-" else 0))
+        return _MFFPoly(R, f + g if o == "+" else f - g)
     if o == "*":
-        _ffp_admit(max(f.degree(), 0) * max(g.degree(), 0), R, "a product", "*")
-        return _MFFPoly(R, f * g)
+        if la and lb:
+            meter.storage(la + lb - 1, copies=3)
+        return _MFFPoly(R, f._mul(g, meter.charge))
     if not g._c:
         if o == "/":
             raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
         raise MagmaError("Division by zero", "'%s'" % o, True, pos)
     if o == "/":
         # (by a scalar only: _ffpoly_check refuses rational functions)
-        return _MFFPoly(R, f * R.P([1 / g._c[0]]))
-    _ffp_admit(max(f.degree() - g.degree() + 1, 0) * max(g.degree(), 1), R, "a division", o)
-    q, r = f.quo_rem(g)
+        meter.storage(la, copies=3)
+        meter.spend(2 * R.F.q.bit_length())
+        return _MFFPoly(R, f._mul(1 / g._c[0], meter.charge))
+    if la < lb:
+        return _MFFPoly(R, R.P([]) if o == "div" else f)
+    meter.storage(la, copies=4)
+    q, r = f._quo_rem(g, meter.charge)
     return _MFFPoly(R, q if o == "div" else r)
 
 
@@ -7549,14 +7601,31 @@ def _ffp_eval(f, x, where):
     field), or a polynomial of f's ring (f composed with it); a rational or
     another field's element is Magma's "Incompatible rings"."""
     R = f.R
+    meter = _FFPolyMeter(R.F, "Evaluate", _call_pos("Evaluate"))
     if isinstance(x, _MFFPoly):
         if x.R is not R:
             raise MagmaError("composition of polynomials of two polynomial rings is not supported yet", where, True)
-        d = max(f.p.degree(), 0) * max(x.p.degree(), 0)
-        if d > _COLLECT_MAX:
-            raise MagmaError("a polynomial of degree more than %d is not supported yet" % _COLLECT_MAX, where, True)
-        _ffp_admit(d * d // 2, R, "a composition", "Evaluate")
-        return _MFFPoly(R, f.p(x.p))
+        if f.p.degree() <= 0 or (x.p.degree() == 1 and not x.p._c[0] and x.p._c[1] == 1):
+            return f
+        if x.p.degree() <= 0:
+            meter.spend(len(f.p._c))
+            return _MFFPoly(R, R.P([f.p(x.p[0])]))
+        m = x.p.degree()
+        d = f.p.degree() * m
+        if x.p._c[-1] == 1 and _ffp_valuation(x.p, m, meter) == m:
+            meter.storage(d + 1, copies=4, shared=True)
+            meter.spend(d + 1 + len(f.p._c))
+            cs = [R.F.K.zero()] * (d + 1)
+            for i, c in enumerate(f.p._c):
+                cs[i * m] = c
+            return _MFFPoly(R, _sff.Polynomial_ff(R.P, cs))
+        meter.storage(d + 1, copies=5)
+        r = R.P([])
+        for c in reversed(f.p._c):
+            r = r._mul(x.p, meter.charge)
+            meter.spend(max(1, len(r._c)))
+            r = r + c
+        return _MFFPoly(R, r)
     c = None if isinstance(x, _Fraction) else R._const(x)
     if c is None:
         if _is_ff(x) and _ffwrap(x.parent()).p == R.F.p:
@@ -7574,56 +7643,91 @@ def _ffp_eval(f, x, where):
         if isinstance(x, (bool, str, MReal)):
             raise _bad_types("Evaluate", (f, x))
         raise MagmaError("evaluating a polynomial over a finite field at a %s is not supported yet" % _type_of(x), where, True)
+    meter.spend(len(f.p._c))
     return f.p(c)
 
 
-def _ff_key(c):
-    """Magma's order of a finite field's elements (as Factorization and
-    Roots list them, checked against Magma 2.18): a prime field's as
-    integers; an extension field's 0 first, then by the power of the
-    generator.  None where not known (fields of more than 2^20 elements)."""
-    F = _ffwrap(c.parent())
+def _ffp_order_key(F, meter):
+    """Magma 2.18 orders extension coefficients by generator powers, with
+    zero first, even above GF(2^20). Share baby steps across the sort."""
     if F.n == 1:
-        return int(c)
-    if not c:
-        return -1
-    if F.q > _FF_POWERS_MAX:
-        return None
-    return int(c.log(F.K.gen()))
+        def prime_key(c):
+            meter.spend(1)
+            return int(c)
+        return prime_key
+    one, gen, order = F.K.one(), F.K.gen(), F.q - 1
+    lookup = None
+
+    def mul(a, b):
+        meter.spend(1)
+        return a * b
+
+    def power(a, e):
+        meter.spend(2 * e.bit_length())
+        return a ** e
+
+    def key(c):
+        nonlocal lookup
+        meter.spend(1)
+        if not c:
+            return -1
+        if c == one:
+            return 0
+        if c == gen:
+            return 1
+        if lookup is None:
+            meter.storage(_math.isqrt(order) + 1, copies=2)
+            lookup = _sff._bsgs_lookup(gen, order, mul, one, power)
+        return lookup(c)
+
+    return key
 
 
-def _ffp_sorted(items, key, what):
-    keys = [key(t) for t in items]
-    if len(items) > 1 and any(k is None for k in keys):
-        raise MagmaError("%s over a finite field of more than %d elements is not supported yet" % (what, _FF_POWERS_MAX), "'%s'" % what)
-    return [t for _, t in sorted(zip(keys, items), key=lambda kt: kt[0])] if len(items) > 1 else items
-
-
-def _ffp_factor(f, what):
+def _ffp_factor(f, meter):
     """The factorization of the nonzero polynomial f (monic irreducibles,
     with exponents), admitted first."""
-    R, n = f.R, f.p.degree()
-    engine = R.F.n == 1 and R.F.p < 2 ** 32
-    if engine:
-        if n > _FFPOLY_FACTOR_DEG:
-            raise MagmaError("%s of a polynomial over a finite field of degree more than %d is not supported yet"
-                             % (what, _FFPOLY_FACTOR_DEG), "'%s'" % what)
-    elif n ** 3 * R.F.q.bit_length() > _FFPOLY_WORK:
-        raise MagmaError("%s of a polynomial of degree %d over this finite field is not supported yet" % (what, n), "'%s'" % what)
-    return [] if n < 1 else list(f.p.factor())
+    R, p = f.R, f.p
+    n = p.degree()
+    if n < 1:
+        return []
+    v = _ffp_valuation(p, n, meter)
+    if v == n:
+        return [(R.P.gen(), n)]
+    meter.storage(n - v + 1, copies=32)
+    items = []
+    if v:
+        items.append((R.P.gen(), v))
+        meter.spend(n - v + 1)
+        p = _sff.Polynomial_ff(R.P, p._c[v:])
+    if p.degree() == 1:
+        items.append((p if p._c[-1] == 1 else p._monic(meter.charge), 1))
+    elif meter.charge is None and R.F.n == 1 and R.F.p < 2 ** 32:
+        items.extend(p.factor())
+    else:
+        items.extend(_sff._cz_factor(p._monic(meter.charge), meter.charge))
+    return items
 
 
 def _ffp_factorization(f):
     if not f.p._c:
         raise _arg_error("Factorization", "Argument 1 is not non-zero")
-    items = [(g, e) for g, e in _ffp_factor(f, "Factorization")]
-    # (by degree, then the coefficients from the top, in Magma's order of
-    # the field's elements)
-    def key(t):
-        ks = [_ff_key(c) for c in reversed(t[0]._c)]
-        return None if None in ks else (t[0].degree(), ks)
-    items = _ffp_sorted(items, key, "Factorization")
+    name = "Factorization"
+    meter = _FFPolyMeter(f.R.F, name, _call_pos(name))
+    items = _ffp_factor(f, meter)
+    meter.spend(len(items))
+    if len(items) > 1:
+        key = _ffp_order_key(f.R.F, meter)
+        items.sort(key=lambda t: t[0].degree())
+        items = [item for _, group in _itertools.groupby(items, key=lambda t: t[0].degree())
+                 for item in _ffp_sort_equal_degree(list(group), key)]
     return _multi([_MPolyFact((MTuple([_MFFPoly(f.R, g), e]) for g, e in items), f.R), f.p._c[-1]], show=1)
+
+
+def _ffp_sort_equal_degree(items, key):
+    if len(items) > 1:
+        # The leading coefficients are all one.
+        items.sort(key=lambda t: [key(t[0]._c[i]) for i in range(t[0].degree() - 1, -1, -1)])
+    return items
 
 
 def _ffp_roots(f, R=None):
@@ -7631,8 +7735,13 @@ def _ffp_roots(f, R=None):
         raise MagmaError("Roots in a ring other than the coefficient field is not supported yet", "'Roots'")
     if not f.p._c:
         raise _arg_error("Roots", "Argument 1 is not non-zero")
-    rs = [(-g._c[0] / g._c[1], e) for g, e in _ffp_factor(f, "Roots") if g.degree() == 1]
-    rs = _ffp_sorted(rs, lambda t: _ff_key(t[0]), "Roots")
+    meter = _FFPolyMeter(f.R.F, "Roots", _call_pos("Roots"))
+    factors = _ffp_factor(f, meter)
+    meter.spend(len(factors))
+    rs = [(-g._c[0], e) for g, e in factors if g.degree() == 1]
+    if len(rs) > 1:
+        key = _ffp_order_key(f.R.F, meter)
+        rs.sort(key=lambda t: key(t[0]))
     return MSeq(MTuple([r, e]) for r, e in rs)
 
 
@@ -7641,7 +7750,7 @@ def _ffp_is_irreducible(f):
         raise _arg_error("IsIrreducible", "Argument 1 is not non-zero")
     if f.p.degree() < 1:
         return False
-    F = _ffp_factor(f, "IsIrreducible")
+    F = _ffp_factor(f, _FFPolyMeter(f.R.F, "IsIrreducible", _call_pos("IsIrreducible")))
     return len(F) == 1 and F[0][1] == 1
 
 
@@ -7650,8 +7759,9 @@ def _ffp_gcd(args, lcm=False, name=None):
     and the field's elements among them): monic, as Magma's.  name: the
     one it was called by (GCD, LeastCommonMultiple, ...)."""
     R = next(a.R for a in args if isinstance(a, _MFFPoly))
-    canon = "Lcm" if lcm else "Gcd"
-    name = name or canon
+    name = name or ("Lcm" if lcm else "Gcd")
+    meter = _FFPolyMeter(R.F, name, _call_pos(name))
+    charge = meter.charge
     if any(isinstance(a, _MFFPoly) and a.R is not R for a in args):
         # (Magma's coerces into the larger field's ring: not modelled)
         raise MagmaError("%s of polynomials over two finite fields (or rings) is not supported yet" % name, "'%s'" % name)
@@ -7661,34 +7771,50 @@ def _ffp_gcd(args, lcm=False, name=None):
         if p is None:
             raise _bad_types(name, args)
         ps.append(p)
-    # (the whole fold admitted at once, before any step: a Gcd's running
-    # degree never exceeds the first's, an Lcm's the sum so far, HARD-53E-1)
-    work, run = 0, max(ps[0].degree(), 1)
-    for p in ps[1:]:
-        d = max(p.degree(), 1)
-        work += run * d * (2 if lcm else 1)
-        if lcm:
-            run += d
-    _ffp_admit(work, R, "a %s" % canon, name)
+    meter.spend(len(ps))
     g = ps[0]
     for p in ps[1:]:
         if lcm:
             if not g._c or not p._c:
                 g = R.P([])
                 continue
-            g = (g * p).quo_rem(g.gcd(p))[0]
+            d = _ffp_gcd_pair(R, g, p, meter)
+            # Divide before multiplying so the product has the LCM's degree.
+            meter.storage(len(g._c) + len(p._c) - len(d._c), copies=6)
+            g = g._quo_rem(d, charge)[0]._mul(p, charge)
         else:
-            g = g.gcd(p)
-    return _MFFPoly(R, g.monic() if g._c else g)
+            g = _ffp_gcd_pair(R, g, p, meter)
+    if g._c and g._c[-1] != 1:
+        meter.storage(len(g._c), copies=3)
+        g = g._monic(charge)
+    return _MFFPoly(R, g)
+
+
+def _ffp_gcd_pair(R, a, b, meter):
+    if a.degree() < b.degree():
+        a, b = b, a
+    if not b._c:
+        return a
+    n = b.degree()
+    if _ffp_valuation(b, n, meter) == n:
+        d = _ffp_valuation(a, n, meter)
+        return b if d == n and b._c[-1] == 1 else _ffp_monomial(R, d, R.F.K.one(), meter)
+    meter.storage(len(a._c), copies=6)
+    return a._gcd(b, meter.charge)
 
 
 def _ffp_derivative(f, k):
-    n = max(f.p.degree(), 0)
-    _ffp_admit(n * min(k, n), f.R, "a derivative", "Derivative")
     p = f.p
+    if not k or not p._c:
+        return f
+    if k > p.degree() or k >= f.R.F.p:
+        return _MFFPoly(f.R, f.R.P([]))
+    meter = _FFPolyMeter(f.R.F, "Derivative", _call_pos("Derivative"))
+    meter.storage(len(p._c), copies=4)
     for _ in range(k):
         if not p._c:
             break
+        meter.spend(len(p._c))
         p = p.derivative()
     return _MFFPoly(f.R, p)
 
@@ -8564,7 +8690,7 @@ def RootsInSplittingField(*args):
     factors), with their multiplicities, and L, as Magma's (black-box
     against Magma 2.18): ordered by their discrete logs to L's generator,
     0 first; a constant has none (and L = K).  By the shared core, under
-    one budget of _ffsub.WORK: f's factorization (its work charged first),
+    one budget of _ffsub.WORK: f's factorization,
     then L of at most EMBED_MAX elements (ff.embed_max, unlimited by default;
     checked on the degrees), then the
     roots' whole work reserved before L is made or any root found; past
@@ -8581,29 +8707,22 @@ def RootsInSplittingField(*args):
         raise _fferr("Argument 1 is not non-zero", name)
     K = f.R.F.K
     refuse = lambda: _fferr("RootsInSplittingField of this polynomial is not supported yet (splitting field or work)", name)
-    budget = [_ffsub.WORK]
-    n = f.p.degree()
-    if n < 1:
+    if f.p.degree() < 1:
         return _multi([MSeq([]), _ffwrap(K)])
-    _ffsub.charge(budget, _ffsub.factor_cost(n, K), refuse)
-    factors = [(g, int(e)) for g, e in f.p.factor()]
+    meter = _FFPolyMeter(f.R.F, name, _call_pos(name))
+    budget = meter.work_budget
+    factors = _ffp_factor(f, meter)
     nl = _ffsub.split_degree([g.degree() for g, _ in factors], K, refuse)
-    count = sum(g.degree() for g, _ in factors)
-    # (in a prime field Magma orders the roots by value; else by logs)
-    by_log = count > 1 and nl > 1
-    if by_log and _ffsub.pnq(K)[0] ** nl > _FF_POWERS_MAX:
-        # (Magma's order of more than 2^20 elements isn't by logs)
-        raise _fferr("RootsInSplittingField over a finite field of more than %d elements is not supported yet" % _FF_POWERS_MAX, name)
-    cost, hits = _ffsub.split_cost(K, nl, [(g.degree(), e) for g, e in factors], by_log)
+    cost, hits = _ffsub.split_cost(K, nl, [(g.degree(), e) for g, e in factors], False)
     _ffsub.charge(budget, cost, refuse)
     L = _ffsub.split_field(K, nl, budget, refuse)
     _ffsub.keep(hits)
-    roots = _ffsub.split_roots([(list(g._c), e) for g, e in factors], K, L, [cost], refuse, by_log)
-    if by_log:
-        roots.sort(key=lambda t: -1 if t[2] is None else t[2])
-    elif nl == 1:
-        roots.sort(key=lambda t: int(t[0]))
-    return _multi([MSeq(MTuple([r, e]) for r, e, _ in roots), _ffwrap(L)])
+    roots = _ffsub.split_roots([(g._c, e) for g, e in factors], K, L, [cost], refuse, False)
+    F = _ffwrap(L)
+    if len(roots) > 1:
+        key = _ffp_order_key(F, _FFPolyMeter(F, name, _call_pos(name), budget))
+        roots.sort(key=lambda t: key(t[0]))
+    return _multi([MSeq(MTuple([r, e]) for r, e, _ in roots), F])
 
 
 def _ff_absolute(what, x):

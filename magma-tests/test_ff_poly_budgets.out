@@ -1,0 +1,29 @@
+1 true 999 3
+1 true 1000 3
+1 true 1001 3
+9
+1 true 62
+1 true 63
+1 true 64
+5
+19 2 true true
+3 true true true
+3 true true true
+true
+20 2 true true
+3 true true true
+3 true true true
+true
+21 2 true true
+3 true true true
+3 true true true
+true
+999 999
+1000 1000
+1001 1000
+0
+500
+65535 65535 1 65535
+65536 65536 1 65536
+65537 65537 1 65537
+65661
