@@ -21,9 +21,20 @@ export type ExtraPool = Pool & { profiles?: { label: string; state: string; plan
 /** A sensor: wakes its agent when something happens (CI finishes, a file appears, a time, another agent's turn ends, a
  *  command exits). Page-side until the mock models it (same field names). */
 export type Sensor = { id: string; agent: string; kind: "ci" | "file" | "at" | "agent-turn" | "exit"; title: string; detail: string; state: "active" | "fired" | "expired"; created: number; lastFired?: number };
-export type MemoryNote = { name: string; description: string; namespace: string; size: number; updated: number; by: string };
-export type Network = { id: string; name: string; members: string[]; rule: "all" | "via-coordinator"; coordinator?: string };
+/** A note: when it was made and last changed (and by whom), and when an agent last read it (C1: what matters for
+ *  keeping it), with its text (searched in the page). */
+export type MemoryNote = { name: string; description: string; namespace: string; size: number; created: number; updated: number; by: string; accessed: number; accessedBy: string; reads: number; body: string };
+/** Memory's limits (C5): notes and bytes per scope; the turn's index is the note titles an agent sees each turn. */
+export type MemoryLimits = { totalBytes: number; perNamespaceNotes: number; perAgentNotes: number; noteBytes: number; titlesPerTurn: number };
+/** Who may message whom (C7): a complete graph (everyone with everyone) or a star (members with the hub only). */
+export type Network = { id: string; name: string; members: string[]; rule: "all" | "via-coordinator"; coordinator?: string; paused?: boolean };
+/** An agent's model settings (C9): page-side until the mock has agent.configure. sub: "auto" or a login's id. */
+export type AgentConfig = { model: string; effort: "low" | "medium" | "high" | "xhigh" | "max"; fast: boolean; sub: string; pinned: boolean };
+export const MODELS = { Claude: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"], Codex: ["gpt-5.5-codex", "gpt-6.1-sol"] } as const;
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type ExtraAgent = Agent & { reason?: string };
+
+const BODY = "Written by an agent for later turns. The full text is read only when an agent asks for this note; each turn sees its name and description in the memory index.";
 
 export class FleetBackend {
   readonly fleet: MockFleet;
@@ -38,10 +49,11 @@ export class FleetBackend {
     this.fleet = createMockFleet();
     for (const a of this.F.agents) this.replay(a.id);
     this.fleet.subscribe((e) => {
-      this.snap.clear();
+      this.invalidate(e);
       if (e.type === "turn") {
         const t = this.thread(e.agent);
         if (e.event.type === "turn_usage") this.turnUsage(e.agent, e.event.usage, t);
+        if (e.event.type === "turn_started") this.readNotes(e.agent);
         apply(t, e.event, this.fleet.clock.now());
         // (a live turn says whose it is: the view labels it with its host)
         const turn = t.entries.find((x) => x.kind === "turn" && x.turn_id === e.event.turn_id);
@@ -54,7 +66,7 @@ export class FleetBackend {
       }
       if (e.type === "scenario" && e.name === "team") this.at(50, () => this.noteTeam());
       if (e.type === "pairing") this.pairings = this.F.pairings;
-      this.changed();
+      this.notify();
     });
   }
   // (the mock's getters copy its whole state on every read: read once per change, then share. Every change is an event.)
@@ -70,7 +82,19 @@ export class FleetBackend {
     };
   })();
   private at(ms: number, fn: () => void) { setTimeout(fn, ms); }
-  private changed() { this.snap.clear(); for (const f of this.listeners) f(); }
+  private changed() { this.snap.clear(); this.notify(); }
+  private notify() { for (const f of this.listeners) f(); }
+  /** what an event can have changed (with 70 agents, a turn's events must not copy every agent again) */
+  private invalidate(e: { type: string; agent?: unknown }) {
+    const drop = (p: (k: string) => boolean) => { for (const k of [...this.snap.keys()]) if (p(k)) this.snap.delete(k); };
+    const views = (k: string) => k === "views" || k.startsWith("view:");
+    if (e.type === "turn") drop(views);
+    else if (e.type === "log") drop((k) => views(k) || k === `logs:${e.agent}`);
+    else if (e.type === "message") drop((k) => k === "messages" || k === "msgviews");
+    else if (e.type === "audit") drop((k) => k === "audit");
+    else if (e.type === "approval") drop((k) => k === "approvals");
+    else this.snap.clear();
+  }
   on(fn: () => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   onError(fn: (m: string) => void) { this.errorFns.add(fn); }
   private fail = (e: unknown) => { const m = (e as { message?: string })?.message ?? String(e); for (const f of this.errorFns) f(m); };
@@ -92,11 +116,12 @@ export class FleetBackend {
   }
   get pools(): ExtraPool[] {
     return this.F.pools.map((p: FPool) => ({
-      id: p.sub, provider: HARNESS[p.harness], plan: p.label, seats: p.profiles.filter((x) => x.state !== "retired").length, state: p.state as PoolState,
+      id: p.sub, provider: HARNESS[p.harness], plan: p.label, seats: p.profiles.filter((x) => x.state !== "retired").length + this.extraLogins(p.sub).length, state: p.state as PoolState,
       resetAt: Math.min(...p.profiles.map((x) => x.resetsAt)), spentUsd: 0, capUsd: 0,
       // (both CLIs report a 5-hour and a weekly window per login; usage.ts keeps them until the mock's Profile does)
       profiles: p.profiles.map((x) => { const l = this.usage.logins.find((y) => y.sub === p.sub && y.label === x.label); return { label: x.label, state: x.state, plan: p.label,
-        limits: l ? [{ window: "week" as const, used: l.week.used, resetsAt: l.week.resetsAt }, { window: "5h" as const, used: l.five.used, resetsAt: l.five.resetsAt }] : [] }; }),
+        limits: l ? [{ window: "week" as const, used: l.week.used, resetsAt: l.week.resetsAt }, { window: "5h" as const, used: l.five.used, resetsAt: l.five.resetsAt }] : [] }; })
+        .concat(this.extraLogins(p.sub).map((l) => ({ label: l.label, state: "bound", plan: p.label, limits: [{ window: "week" as const, used: l.week.used, resetsAt: l.week.resetsAt }, { window: "5h" as const, used: l.five.used, resetsAt: l.five.resetsAt }] }))),
     }));
   }
   get agents(): ExtraAgent[] { return this.once("views", () => this.F.agents.map((a) => this.agentView(a))); }
@@ -109,7 +134,7 @@ export class FleetBackend {
       : a.state === "start_failed" || (a.reason && a.state !== "running") ? "blocked" : asking ? "needs-approval" : a.state === "running" || a.state === "stopping" ? "working" : "idle";
     const lastLog = this.F.logs(a.id).at(-1);
     return {
-      id: a.id, name: this.nameOf(a.id), provider: HARNESS[a.harness], model: MODEL[a.harness], hostId: a.host, poolId: a.pool, status, blocked: a.reason ? REASON[a.reason] ?? a.reason : undefined,
+      id: a.id, name: this.nameOf(a.id), provider: HARNESS[a.harness], model: this.config(a.id).model, hostId: a.host, poolId: a.pool, status, blocked: a.reason ? REASON[a.reason] ?? a.reason : undefined,
       task: "", permissions: PERM_IN[a.permissions.mode] ?? "ask", thread, costUsd: a.usage.costToday, tokensIn: a.usage.inputTokens, tokensOut: a.usage.outputTokens,
       turns: a.usage.turns, turnLimit: 0, created: a.createdAt, log: this.F.logs(a.id).map((l) => ({ t: l.at, line: `${l.level === "info" ? "" : l.level + ": "}${l.text}` })),
       activity: status === "working" ? lastLog?.text ?? "working" : status === "needs-approval" ? "waiting for you" : status === "blocked" ? `blocked: ${REASON[a.reason ?? ""] ?? a.reason}` : status,
@@ -123,7 +148,7 @@ export class FleetBackend {
   get audit(): AuditEntry[] { return this.F.audit.slice().reverse().map((x) => ({ t: x.at, actor: x.by.name, action: x.op + (x.signed ? " (signed)" : ""), target: x.subject, detail: x.receipt ? `${x.detail} · key ${x.receipt.keyId}` : x.detail })); }
   /** signed ops waiting for "confirm on your device" */
   get signing() { return this.F.approvals.filter((x) => x.state === "awaiting-device"); }
-  get scenarios() { return [...this.fleet.scenarios.filter((x) => x.name !== "turn-limit"), { name: "job-dies", label: "A background service dies (Needs you)" }, { name: "policy-block", label: "A policy blocks an agent's read" }]; }
+  get scenarios() { return [...this.fleet.scenarios.filter((x) => x.name !== "turn-limit"), { name: "sagebrush-dev", label: "Sagebrush dev: 70 agents on 6 hosts, stars and swarms, heavy traffic" }, { name: "job-dies", label: "A background service dies (Needs you)" }, { name: "policy-block", label: "A policy blocks an agent's read" }]; }
   /** Team records the person should see (design: the host's records feed "Needs you"): a supervised job that died, a
    *  policy that blocked an agent. Page-side here until the mock models them. */
   records: { id: string; kind: "job-died" | "policy-block"; t: number; agentId?: string; title: string; detail: string; state: "open" | "done" }[] = [];
@@ -162,7 +187,7 @@ export class FleetBackend {
     const mine = this.earlier.filter((e) => e.id === id);
     if (mine.length > 5) { const drop = new Set(mine.slice(5)); this.earlier = this.earlier.filter((e) => !drop.has(e)); }
     this.names.set(id, n);
-    void this.act("ops.record-signed", { op: "rename agent", subject: n, statement: `Rename ${old} to ${n}`, keyId: "page", sig: "" }).catch(() => {});
+    void this.act("ops.record-signed", { op: "rename agent", subject: n, statement: `Rename ${old} to ${n}`, keyId: "page", sig: "pilot-demo" }).catch(() => {});
     this.changed();
     return null;
   }
@@ -179,7 +204,7 @@ export class FleetBackend {
   readonly usage = new Usage();
   private rowOf(id: string): Omit<UsageRow, "t" | "output" | "input" | "cacheRead" | "cacheWrite"> | undefined {
     const a = this.F.agents.find((x) => x.id === id); if (!a) return;
-    return { agent: a.id, name: this.nameOf(a.id), model: MODEL[a.harness], provider: HARNESS[a.harness], host: this.F.hosts.find((h) => h.id === a.host)?.name ?? "", sub: a.pool };
+    return { agent: a.id, name: this.nameOf(a.id), model: this.config(a.id).model, provider: HARNESS[a.harness], host: this.F.hosts.find((h) => h.id === a.host)?.name ?? "", sub: a.pool };
   }
   private turnUsage(id: string, u: { input_tokens: number; output_tokens: number }, t: Thread) {
     const base = this.rowOf(id); if (!base) return;
@@ -204,13 +229,21 @@ export class FleetBackend {
       this.usage.logins.push(l);
     }
   }
+  /** logins added page-side (the big scenario's), until the mock can add a login to a pool */
+  private extraLogins(sub: string) { return this.usage.logins.filter((l) => l.sub === sub && l.extra); }
+  /** an op the page signs itself (the scenarios set up many hosts and agents without a device prompt each) */
+  opPage(op: string, args: Record<string, unknown> = {}) { return this.act(op, { ...args, signedBy: "page" }); }
+  /** C12: the large scenario (big.ts) */
+  touched() { this.changed(); }
   /** what the shell shows: the clock moves the windows on */
   usageNow() { this.usage.tick(this.now); return this.usage; }
   isGone(agent: string) { return agent.startsWith("gone-"); }
 
   // ---- sensors, memory, networks (A13; page-side, the mock's field names)
   sensors: Sensor[] = [];
-  memory = { on: true, notes: [] as MemoryNote[], namespaces: [] as { name: string; attached: string[] }[] };
+  memory = { on: true, notes: [] as MemoryNote[], namespaces: [] as { name: string; attached: string[] }[],
+    // (C5: as big as we can reasonably hold: storage is what the membership pays for per GB; the turn's index is what costs context)
+    limits: { totalBytes: 10 * 2 ** 30, perNamespaceNotes: 20_000, perAgentNotes: 2_000, noteBytes: 256 * 1024, titlesPerTurn: 60 } as MemoryLimits };
   networks: Network[] = [];
   private seeded = false;
   /** the demo's starting sensors, notes and networks, once the fleet's agents exist */
@@ -225,16 +258,21 @@ export class FleetBackend {
       { id: "s3", agent: by("test-fixer"), kind: "file", title: "build/report.json exists", detail: "contains \"failures\": 0", state: "fired", created: now - 7.2e6, lastFired: now - 1.8e5 },
       { id: "s4", agent: by("test-fixer"), kind: "exit", title: "`npm run e2e` exits", detail: "in ~/work/project", state: "active", created: now - 9e5 },
     ];
-    const N = (name: string, description: string, namespace: string, kb: number, hAgo: number, who: string): MemoryNote => ({ name, description, namespace, size: kb * 1024, updated: now - hAgo * 3.6e6, by: who });
+    const D = 86_400_000;
+    // (made, changed and last read at different times: "used" is what says whether a note still earns its place)
+    const N = (name: string, description: string, namespace: string, kb: number, hAgo: number, who: string, usedDaysAgo = hAgo / 24, reads = 12): MemoryNote =>
+      ({ name, description, namespace, size: kb * 1024, created: now - (hAgo / 24 + 20) * D, updated: now - hAgo * 3.6e6, by: who, accessed: now - usedDaysAgo * D, accessedBy: who, reads, body: `${description}.\n\n${BODY}` });
     this.memory.notes = [
-      N("project/build-and-test", "How to build and test: bun, the browser suites, the size budget", "project", 3, 5, "docs-writer"),
-      N("project/review-lanes", "Who reviews what, and how verdicts are posted", "project", 2, 30, "coordinator"),
-      N("project/release-checklist", "Steps to cut a release; who signs", "project", 4, 70, "docs-writer"),
-      N("lessons/flaky-sync-test", "web-sync.5 release-generation flake: rerun, never patch", "lessons", 1, 12, "test-fixer"),
-      N("lessons/clean-room", "Sage/R source is off limits; use the oracle", "lessons", 1, 2, "coordinator"),
-      N("global/person-preferences", "Clickable links; short answers first; no jargon", "global", 1, 48, "you"),
-      N("agent/docs-writer/state", "What docs-writer is waiting on, and how to resume", "agent", 2, 1, "docs-writer"),
-      N("agent/test-fixer/state", "Open failures and the ones fixed today", "agent", 2, 3, "test-fixer"),
+      N("project/build-and-test", "How to build and test: bun, the browser suites, the size budget", "project", 3, 5, "docs-writer", 0.2, 140),
+      N("project/review-lanes", "Who reviews what, and how verdicts are posted", "project", 2, 30, "coordinator", 1, 61),
+      N("project/release-checklist", "Steps to cut a release; who signs", "project", 4, 70, "docs-writer", 9, 7),
+      N("project/old-ci-provider", "The CI provider we used before our own runners", "project", 2, 900, "docs-writer", 45, 3),
+      N("lessons/flaky-sync-test", "web-sync.5 release-generation flake: rerun, never patch", "lessons", 1, 12, "test-fixer", 2, 33),
+      N("lessons/clean-room", "Sage/R source is off limits; use the oracle", "lessons", 1, 2, "coordinator", 0.1, 210),
+      N("lessons/node-22-workaround", "A workaround for a Node 22 bug, fixed since", "lessons", 1, 1400, "test-fixer", 60, 2),
+      N("global/person-preferences", "Clickable links; short answers first; no jargon", "global", 1, 48, "you", 0.05, 480),
+      N("agent/docs-writer/state", "What docs-writer is waiting on, and how to resume", "agent", 2, 1, "docs-writer", 0.04, 90),
+      N("agent/test-fixer/state", "Open failures and the ones fixed today", "agent", 2, 3, "test-fixer", 0.1, 75),
     ];
     this.memory.namespaces = [{ name: "global", attached: ["every host"] }, { name: "project", attached: ["This computer", "build-vm"] }, { name: "lessons", attached: ["build-vm"] }, { name: "agent", attached: ["(each agent's own notes)"] }];
     this.networks = [{ id: "n1", name: "default", members: ag.map((a) => a.id), rule: "all" }];
@@ -242,8 +280,74 @@ export class FleetBackend {
   addSensor(s: Omit<Sensor, "id" | "state" | "created">) { this.sensors.unshift({ ...s, id: `s${this.sensors.length + 1}${Math.random().toString(36).slice(2, 5)}`, state: "active", created: this.now }); this.changed(); }
   removeSensor(id: string) { this.sensors = this.sensors.filter((x) => x.id !== id); this.changed(); }
   setMemoryOn(on: boolean) { this.memory.on = on; this.changed(); }
-  deleteNote(name: string) { this.memory.notes = this.memory.notes.filter((n) => n.name !== name); this.changed(); }
-  deleteAllNotes() { this.memory.notes = []; this.changed(); }
+  deleteNote(name: string) { this.deleteNotes([name]); }
+  deleteNotes(names: string[]) {
+    const gone = new Set(names); this.memory.notes = this.memory.notes.filter((n) => !gone.has(n.name));
+    void this.act("ops.record-signed", { op: "delete notes", subject: `${names.length} notes`, statement: `Delete ${names.length} memory notes: ${names.slice(0, 20).join(", ")}${names.length > 20 ? ", ..." : ""}`, keyId: "page", sig: "pilot-demo" }).catch(() => {});
+    this.changed();
+  }
+  deleteAllNotes() { this.deleteNotes(this.memory.notes.map((n) => n.name)); }
+  /** C4: notes from an export; a name already here is skipped, replaced or kept as a copy */
+  importNotes(notes: Partial<MemoryNote>[], clash: "skip" | "replace" | "copy") {
+    let added = 0, replaced = 0, skipped = 0;
+    for (const x of notes) {
+      if (!x || typeof x.name !== "string") { skipped++; continue; }
+      const now = this.now, n: MemoryNote = { name: x.name, description: String(x.description ?? ""), namespace: String(x.namespace ?? x.name.split("/")[0] ?? "global"), size: Number(x.size) || String(x.body ?? "").length, created: Number(x.created) || now, updated: Number(x.updated) || now, by: String(x.by ?? "import"), accessed: Number(x.accessed) || now, accessedBy: String(x.accessedBy ?? "import"), reads: Number(x.reads) || 0, body: String(x.body ?? "") };
+      const i = this.memory.notes.findIndex((y) => y.name === n.name);
+      if (i < 0) { this.memory.notes.push(n); added++; }
+      else if (clash === "replace") { this.memory.notes[i] = n; replaced++; }
+      else if (clash === "copy") { let k = 2; while (this.memory.notes.some((y) => y.name === `${n.name}-${k}`)) k++; this.memory.notes.push({ ...n, name: `${n.name}-${k}` }); added++; }
+      else skipped++;
+    }
+    if (!this.memory.namespaces.some((ns) => ns.name === "imported") && this.memory.notes.some((n) => !this.memory.namespaces.some((ns) => ns.name === n.namespace))) this.memory.namespaces.push({ name: "imported", attached: ["no host yet"] });
+    for (const n of this.memory.notes) if (!this.memory.namespaces.some((ns) => ns.name === n.namespace)) n.namespace = "imported";
+    this.changed();
+    return { added, replaced, skipped };
+  }
+  setMemoryLimits(l: Partial<MemoryLimits>) { Object.assign(this.memory.limits, l); this.changed(); }
+  /** the notes an agent sees: global, the namespaces of its host, and its own */
+  notesFor(agentId: string) {
+    const a = this.F.agents.find((x) => x.id === agentId); if (!a) return [];
+    const host = this.F.hosts.find((h) => h.id === a.host)?.name ?? "", name = this.nameOf(agentId);
+    const ns = new Set(this.memory.namespaces.filter((x) => x.name === "global" || x.attached.includes(host) || x.attached.includes("every host")).map((x) => x.name));
+    return this.memory.notes.filter((n) => n.name.startsWith(`agent/${name}/`) || (n.namespace !== "agent" && ns.has(n.namespace)));
+  }
+  /** C3: rather than a person guessing what to delete, an agent that can read the notes merges and prunes them */
+  askToConsolidate(agentId: string, namespace: string) {
+    this.send(agentId, `Please review the memory notes in "${namespace}" that you can read: merge notes on the same topic, update ones that are out of date, and delete ones that are stale or wrong. Keep decisions, conventions and lessons. Reply with what you changed.`);
+  }
+  /** a turn reads a note or two it can see (C1: "used" is the last read) */
+  private readNotes(agentId: string) {
+    const mine = this.notesFor(agentId); if (!mine.length || !this.memory.on) return;
+    const name = this.nameOf(agentId);
+    // (the useful ones are read often, the stale ones hardly ever: picked in proportion to their reads)
+    const total = mine.reduce((x, n) => x + n.reads + 1, 0);
+    for (let k = 0; k < 2; k++) { let r = Math.random() * total; const n = mine.find((x) => (r -= x.reads + 1) < 0) ?? mine[0]; n.accessed = this.now; n.accessedBy = name; n.reads++; }
+  }
+  // ---- networks (C7, C8)
+  /** C8: pausing a network: each member stops its running turn and takes no new one; messages wait until resumed */
+  setNetworkPaused(id: string, paused: boolean) {
+    const n = this.networks.find((x) => x.id === id); if (!n) return;
+    n.paused = paused;
+    for (const m of n.members) if (paused) this.pause(m); else if (!this.networks.some((x) => x.paused && x.members.includes(m))) this.resume(m);
+    this.changed();
+  }
+  // ---- model settings (C9)
+  private configs = new Map<string, AgentConfig>();
+  config(id: string): AgentConfig {
+    let c = this.configs.get(id);
+    if (!c) { const a = this.F.agents.find((x) => x.id === id); const claude = a?.harness !== "codex"; c = { model: claude ? "claude-opus-5-5" : "gpt-5.5-codex", effort: claude ? "high" : "medium", fast: false, sub: "auto", pinned: false }; this.configs.set(id, c); }
+    return c;
+  }
+  configure(ids: string[], change: Partial<AgentConfig>) {
+    for (const id of ids) Object.assign(this.config(id), change);
+    const what = Object.entries(change).map(([k, v]) => `${k} ${v}`).join(", ");
+    if (!("pinned" in change)) void this.act("ops.record-signed", { op: "configure agents", subject: `${ids.length} agents`, statement: `Set ${what} for ${ids.map((i) => this.nameOf(i)).join(", ")}`, keyId: "page", sig: "pilot-demo" }).catch(() => {});
+    this.changed();
+  }
+  /** the logins an agent can be put on: its provider's, across its pools */
+  loginsFor(provider: "Claude" | "Codex") { return this.usage.logins.filter((l) => l.provider === provider).map((l) => ({ id: `${l.sub}:${l.label}`, label: `${l.plan} · ${l.label}` })); }
+  loginLabel(sub: string) { return sub === "auto" ? "Auto" : this.usage.logins.find((l) => `${l.sub}:${l.label}` === sub)?.label ?? sub; }
   addNetwork(name: string, members: string[], rule: Network["rule"], coordinator?: string) { this.networks.push({ id: `n${this.networks.length + 1}`, name, members, rule, coordinator }); this.changed(); }
   removeNetwork(id: string) { this.networks = this.networks.filter((n) => n.id !== id); this.changed(); }
   setNetworkMembers(id: string, members: string[]) { const n = this.networks.find((x) => x.id === id); if (n) { n.members = members; this.changed(); } }
@@ -251,7 +355,7 @@ export class FleetBackend {
   resolve(id: string, action: "restart" | "dismiss") {
     const r = this.records.find((x) => x.id === id); if (!r) return;
     r.state = "done";
-    if (action === "restart") void this.act("ops.record-signed", { op: "restart job", subject: r.title.replace(/^.*'(.+)'.*$/, "$1"), statement: `Restart ${r.title}`, keyId: "page", sig: "" }).catch(() => {});
+    if (action === "restart") void this.act("ops.record-signed", { op: "restart job", subject: r.title.replace(/^.*'(.+)'.*$/, "$1"), statement: `Restart ${r.title}`, keyId: "page", sig: "pilot-demo" }).catch(() => {});
     this.changed();
   }
   agent(id: string) { const a = this.F.agents.find((x) => x.id === id); return a ? this.agentView(a) : undefined; }
@@ -271,6 +375,7 @@ export class FleetBackend {
 
   // ---- acting (each an op of the fleet; errors are shown by the shell)
   scenario(name: string) {
+    if (name === "sagebrush-dev") return void import("./big").then((m) => m.sagebrushDev(this)).catch(this.fail);
     if (name === "job-dies") return this.jobDies();
     if (name === "policy-block") return this.policyBlock();
     if (name === "normal") for (const r of this.records) r.state = "done";

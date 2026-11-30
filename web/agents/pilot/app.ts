@@ -1,6 +1,8 @@
 // The agent-hosts pilot (ux/agents-pilot): the page shell, on the contract-shaped mock fleet (mock/, through
 // fleet-adapter.ts). Every screen has its own URL (A2):
-//   /hosts                       hosts, agents, subscriptions, Needs you, messages between agents
+// Every path is under /agents/ (C6: the pages are part of the Sagebrush site); a path without it is redirected.
+//   /agents/hosts                hosts, agents, subscriptions, Needs you, messages between agents
+//   /agents/all                  every agent in one filterable table, with bulk changes (C9)
 //   /hosts/<agent>[/<tab>]       the same, with that agent's pane open (tabs: chat, log, usage, sensors, memory, settings)
 //   /chat/<agent>[/<tab>]        agents in a sidebar, the agent filling the page
 //   /search?q=...                search across every agent's chat, messages and logs (client side: A10)
@@ -9,7 +11,7 @@
 // The layout is drawn once per route; the clock's ticks only refresh the regions whose content changed, so scroll
 // positions, open menus, focus and the chat pane are never disturbed (A3, A6, A8).
 import type { Mock, Agent, Host, Permissions } from "./stub";
-import { FleetBackend, type ExtraHost, type ExtraPool, type Sensor } from "./fleet-adapter";
+import { FleetBackend, MODELS, EFFORTS, type AgentConfig, type ExtraHost, type ExtraPool, type Sensor } from "./fleet-adapter";
 import { mountChat } from "./chat/index";
 import { initTimeago, timeagoHtml, refreshTimes } from "./timeago";
 import { Usage, METRIC, fmt, type Metric, type Provider, type UsageRow } from "./usage";
@@ -30,12 +32,15 @@ type Tab = "chat" | "log" | "usage" | "sensors" | "memory" | "settings";
 const TABS: Tab[] = ["chat", "log", "usage", "sensors", "memory", "settings"];
 type Range = "24h" | "7d" | "30d";
 type By = "agent" | "model" | "host" | "subscription";
-type Route = { view: "hosts" | "chat" | "search" | "usage" | "audit" | "memory" | "networks" | "policy"; agent?: string; tab: Tab; q?: string; t?: number; range?: Range; by?: By; m?: Metric };
+type Route = { view: "hosts" | "all" | "chat" | "search" | "usage" | "audit" | "memory" | "networks" | "policy"; agent?: string; tab: Tab; q?: string; t?: number; range?: Range; by?: By; m?: Metric };
+const VIEWS = ["hosts", "all", "chat", "search", "usage", "audit", "memory", "networks", "policy"];
+const ROOT = "/agents";
 let route: Route = parse();
 function parse(): Route {
   const parts = location.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  if (parts[0] === "agents") parts.shift();
   const q = new URLSearchParams(location.search), hash = new URLSearchParams(location.hash.slice(1));
-  const view = (["hosts", "chat", "search", "usage", "audit", "memory", "networks", "policy"].includes(parts[0]) ? parts[0] : "hosts") as Route["view"];
+  const view = (VIEWS.includes(parts[0]) ? parts[0] : "hosts") as Route["view"];
   const tab = (TABS.includes(parts[2] as Tab) ? parts[2] : "chat") as Tab;
   const pick = <T extends string>(v: string | null, ok: readonly T[], d: T) => (ok.includes(v as T) ? (v as T) : d);
   return { view, agent: parts[1], tab, q: q.get("q") ?? undefined, t: hash.get("t") ? Number(hash.get("t")) : undefined,
@@ -44,10 +49,11 @@ function parse(): Route {
 const agentByName = (n?: string) => { if (!n) return undefined; const r = B.resolveName(n); return r ? B.agent(r.id) : undefined; };
 function href(r: Partial<Route>) {
   const v = r.view ?? "hosts";
-  if (v === "search") return `/search?q=${encodeURIComponent(r.q ?? "")}`;
-  if (v === "usage") return `/usage?range=${r.range ?? "24h"}&by=${r.by ?? "agent"}&m=${r.m ?? "output"}`;
-  if ((v === "hosts" || v === "chat") && r.agent) return `/${v}/${encodeURIComponent(r.agent)}${r.tab && r.tab !== "chat" ? `/${r.tab}` : ""}${r.t ? `#t=${r.t}` : ""}`;
-  return `/${v}`;
+  if (v === "search") return `${ROOT}/search?q=${encodeURIComponent(r.q ?? "")}`;
+  if (v === "all" && r.q) return `${ROOT}/all?q=${encodeURIComponent(r.q)}`;
+  if (v === "usage") return `${ROOT}/usage?range=${r.range ?? "24h"}&by=${r.by ?? "agent"}&m=${r.m ?? "output"}`;
+  if ((v === "hosts" || v === "chat") && r.agent) return `${ROOT}/${v}/${encodeURIComponent(r.agent)}${r.tab && r.tab !== "chat" ? `/${r.tab}` : ""}${r.t ? `#t=${r.t}` : ""}`;
+  return `${ROOT}/${v}`;
 }
 function go(r: Partial<Route>, replace = false) {
   const url = href(r);
@@ -79,7 +85,20 @@ const REGIONS: Record<string, () => string> = {
   pools: () => B.pools.map(poolCard).join(""),
   today: () => { const u = Usage.total(B.usageNow().rowsIn(B.now, DAY)); return `<div><b>${u.turns}</b> turns · <b>${fmt(u.output)}</b> output · <b>${fmt(u.input + u.cacheRead + u.cacheWrite)}</b> input</div><div class="muted">by ${B.agents.filter((a) => a.status !== "archived").length} agents, the last 24 hours · <a href="${href({ view: "usage" })}" data-nav>Usage</a></div>`; },
   usagebody: () => usageBody(),
-  agents: () => { const shown = B.agents.filter((a) => showArchived || a.status !== "archived"); return shown.map(agentRow).join("") || `<tr><td colspan=4 class="muted">No agents yet. Start one.</td></tr>`; },
+  memstate: () => memState(),
+  allbulk: () => allBulk(),
+  alllist: () => allList(),
+  memlimits: () => memLimits(),
+  memlist: () => memList(),
+  nets: () => netCards(),
+  // (C12: at most 15 here, every agent on /agents/all: the ones that need you, then pinned ones, then by name; rows
+  //  don't move as agents start and finish turns)
+  agents: () => {
+    const all = B.agents.filter((a) => showArchived || a.status !== "archived");
+    const rank = (a: Agent) => (a.status === "needs-approval" || a.status === "blocked" ? 0 : B.config(a.id).pinned ? 1 : 2);
+    const shown = all.slice().sort((x, y) => rank(x) - rank(y) || x.name.localeCompare(y.name)).slice(0, 15);
+    return shown.map(agentRow).join("") + (all.length > shown.length ? `<tr><td colspan=4><a href="${href({ view: "all" })}" data-nav>All ${all.length} agents</a> <span class="muted">· here: the ones that need you, then pinned ones, then by name</span></td></tr>` : "") || `<tr><td colspan=4 class="muted">No agents yet. Start one.</td></tr>`;
+  },
   needsCount: () => { const n = needsCount(); return n ? `<span class="badge">${n}</span>` : ""; },
   needs: () => needs(),
   teams: () => B.teams.map(teamCard).join(""),
@@ -99,7 +118,7 @@ function hostCard(h: Host) {
     <div class="row"><span class="dot ${h.status}"></span><b>${esc(h.name)}</b><span class="muted">${h.kind === "vm" ? "VM" : "computer"}</span></div>
     <div class="muted">${h.status === "offline" ? `offline · last seen ${ta(h.lastSeen)}` : `${esc(h.os)} · ${agents.length} agent${agents.length === 1 ? "" : "s"}`}</div>
     ${x.fingerprint ? `<div class="muted small" title="The host certificate's fingerprint: check it matches the host">key ${esc(x.fingerprint.slice(0, 23))}</div>` : ""}
-    <div class="links">${agents.map((a) => `<a href="${href({ view: "hosts", agent: a.name })}" data-nav><span class="dot ${a.status}"></span>${esc(a.name)}</a>`).join("")}</div>
+    <div class="links">${agents.slice(0, 8).map((a) => `<a href="${href({ view: "hosts", agent: a.name })}" data-nav><span class="dot ${a.status}"></span>${esc(a.name)}</a>`).join("")}${agents.length > 8 ? `<a href="${href({ view: "all", q: h.name })}" data-nav class="muted">all ${agents.length}…</a>` : ""}</div>
   </div>`;
 }
 const WINDOW: Record<string, string> = { "5h": "5-hour", day: "daily", week: "weekly", month: "monthly" };
@@ -145,7 +164,7 @@ function needs() {
   const out: string[] = [];
   for (const r of B.records.filter((x) => x.state === "open"))
     out.push(`<div class="appr ${r.kind}"><b>${r.kind === "job-died" ? "⚠ Job died" : "⛔ Blocked by policy"}</b> · ${ta(r.t)}<div>${esc(r.title)}</div><div class="muted">${esc(r.detail)}</div>
-      <div class="row">${r.kind === "job-died" ? `<button class="small primary" data-rec="${r.id}:restart">Restart job (signed)</button>` : `<a href="/policy" data-nav>See the team policy</a>`}<button class="small" data-rec="${r.id}:dismiss">Dismiss</button>${r.agentId ? `<a href="${href({ view: "hosts", agent: B.agent(r.agentId)?.name })}" data-nav>open ${esc(B.agent(r.agentId)?.name ?? "agent")}</a>` : ""}</div></div>`);
+      <div class="row">${r.kind === "job-died" ? `<button class="small primary" data-rec="${r.id}:restart">Restart job (signed)</button>` : `<a href="${href({ view: "policy" })}" data-nav>See the team policy</a>`}<button class="small" data-rec="${r.id}:dismiss">Dismiss</button>${r.agentId ? `<a href="${href({ view: "hosts", agent: B.agent(r.agentId)?.name })}" data-nav>open ${esc(B.agent(r.agentId)?.name ?? "agent")}</a>` : ""}</div></div>`);
   for (const a of B.agents) {
     if (a.status === "blocked") out.push(`<div class="appr bad"><b>${esc(a.name)}</b> is blocked: ${esc(a.blocked ?? "")} <a href="${href({ view: "hosts", agent: a.name })}" data-nav>open</a></div>`);
     for (const e of a.thread.entries) if (e.kind === "turn" && !e.outcome) for (const k of Object.keys(e.attention)) {
@@ -161,8 +180,13 @@ function messages(limit = 8) {
   const who = (n: string) => `<a href="${href({ view: "hosts", agent: n })}" data-nav>${esc(n)}</a>`;
   return between.slice(0, limit).map((m) => `<div class="msgrow one"><span class="who">${who(m.from)} → ${who(m.to)}</span> <span class="subj" title="${esc(m.text)}">${esc(m.text.split("\n")[0])}</span> ${ta(m.t)}</div>`).join("");
 }
+// (C12: with dozens of agents the sidebar filters and folds by host; the open agent's host stays open)
+let sideQ = "";
+const sideShut = new Set<string>();
 function sidebar() {
-  return B.hosts.map((h) => { const as = B.agents.filter((a) => a.hostId === h.id && (showArchived || a.status !== "archived")); return as.length ? `<div class="side-h"><span class="dot ${h.status}"></span>${esc(h.name)}</div>${as.map((a) => `<a href="${href({ view: "chat", agent: a.name, tab: route.tab })}" data-nav class="side-a ${route.agent === a.name ? "sel" : ""}"><span class="dot ${a.status}"></span>${esc(a.name)}<span class="muted">${STATUS_WORD[a.status]}</span></a>`).join("")}` : ""; }).join("");
+  const q = sideQ.trim().toLowerCase();
+  return B.hosts.map((h) => { const all = B.agents.filter((a) => a.hostId === h.id && (showArchived || a.status !== "archived")), as = q ? all.filter((a) => a.name.includes(q)) : all, shut = !q && sideShut.has(h.id) && !as.some((a) => a.name === route.agent);
+    return as.length ? `<button type="button" class="side-h" data-side-host="${h.id}"><span class="caret">${shut ? "▸" : "▾"}</span><span class="dot ${h.status}"></span>${esc(h.name)}<span class="muted">${as.length}</span></button>${shut ? "" : as.map((a) => `<a href="${href({ view: "chat", agent: a.name, tab: route.tab })}" data-nav class="side-a ${route.agent === a.name ? "sel" : ""}"><span class="dot ${a.status}"></span>${esc(a.name)}<span class="muted">${STATUS_WORD[a.status]}</span></a>`).join("")}` : ""; }).join("") || `<div class="muted pad">No agent matches.</div>`;
 }
 
 // ---- an agent's pane
@@ -172,7 +196,7 @@ function paneHead() {
   const h = B.host(a.hostId), dead = a.status === "stopped" || a.status === "archived";
   return `<span class="dot ${a.status}"></span><b>${esc(a.name)}</b><span class="st ${a.status}">${STATUS_WORD[a.status]}</span><span class="muted">${a.provider} on ${esc(h?.name ?? "")}</span><span class="spacer"></span>
     ${a.status === "stopped" ? `<button class="small" data-act="restart:${a.id}">Restart</button><button class="small" data-act="archive:${a.id}">Archive</button>` : dead || route.tab === "chat" ? "" : `<button class="small" data-act="stop:${a.id}">Stop</button>`}
-    ${route.view === "hosts" ? `<a class="btn small" href="/hosts" data-nav title="Close">✕</a>` : ""}`;
+    ${route.view === "hosts" ? `<a class="btn small" href="${href({ view: "hosts" })}" data-nav title="Close">✕</a>` : ""}`;
 }
 function banner() {
   const a = cur(); if (!a) return "";
@@ -211,11 +235,18 @@ function tabBody() {
       <button class="small primary" data-sensor-add="${a.id}">+ Add a sensor</button></div>`;
   }
   if (route.tab === "memory") {
-    const own = B.memory.notes.filter((n) => n.namespace === "global" || n.namespace === "project" || n.namespace === "lessons" || n.name.startsWith(`agent/${a.name}/`));
-    return `<div class="pad"><div class="row"><span class="st ${B.memory.on ? "idle" : ""}">${B.memory.on ? "On" : "Off"}</span><span class="muted">${esc(a.name)} sees ${own.length} notes: global, project, lessons and its own (agent/${esc(a.name)}/).</span><a href="/memory" data-nav>All memory</a></div>
-      ${own.map((n) => `<div class="note"><b>${esc(n.name)}</b> <span class="muted">${esc(n.description)} · ${kb(n.size)} · ${ta(n.updated)} by ${esc(n.by)}</span></div>`).join("")}</div>`;
+    const own = B.notesFor(a.id).sort((x, y) => y.accessed - x.accessed);
+    return `<div class="pad"><div class="row"><span class="st ${B.memory.on ? "idle" : ""}">${B.memory.on ? "On" : "Off"}</span><span class="muted">${esc(a.name)} sees ${own.length} notes: global, its host's namespaces and its own (agent/${esc(a.name)}/), most recently used first.</span><a href="${href({ view: "memory" })}" data-nav>All memory</a></div>
+      ${own.slice(0, 100).map((n) => `<div class="note"><b>${esc(n.name)}</b> <span class="muted">${esc(n.description)} · used ${ta(n.accessed)} by ${esc(n.accessedBy)} · ${kb(n.size)}</span></div>`).join("")}</div>`;
   }
   return "";
+}
+function cfgFields(a: Agent) {
+  const c = B.config(a.id);
+  return `<label>Model <select data-cfg="model:${a.id}">${MODELS[a.provider].map((m) => `<option ${c.model === m ? "selected" : ""}>${m}</option>`).join("")}</select></label>
+    <label>Reasoning effort <select data-cfg="effort:${a.id}">${EFFORTS.map((e) => `<option ${c.effort === e ? "selected" : ""}>${e}</option>`).join("")}</select></label>
+    <label>Fast mode <select data-cfg="fast:${a.id}"><option value="0">off</option><option value="1" ${c.fast ? "selected" : ""}>on</option></select></label>
+    <label>Subscription <select data-cfg="sub:${a.id}"><option value="auto">Auto: any ${a.provider} login with room</option>${B.loginsFor(a.provider).map((l) => `<option value="${esc(l.id)}" ${c.sub === l.id ? "selected" : ""}>${esc(l.label)}</option>`).join("")}</select></label>`;
 }
 function settingsForm(a: Agent) {
   const h = B.host(a.hostId);
@@ -223,9 +254,10 @@ function settingsForm(a: Agent) {
   const earlier = B.earlierNames(a.id);
   return `<div class="settings">
     <form class="rename" data-rename="${a.id}"><label>Name <span class="row"><input name="n" value="${esc(a.name)}" spellcheck="false" autocomplete="off"><button class="small">Rename</button></span></label>
-      <div class="muted small">Unique in your account; 3 to 40 lowercase letters, digits and hyphens. It's the agent's URL: /chat/${esc(a.name)}.${earlier.length ? ` Earlier names still lead here until another agent takes them: ${earlier.map(esc).join(", ")}.` : ""}</div><div class="err" data-rename-err></div></form>
+      <div class="muted small">Unique in your account; 3 to 40 lowercase letters, digits and hyphens. It's the agent's URL: ${ROOT}/chat/${esc(a.name)}.${earlier.length ? ` Earlier names still lead here until another agent takes them: ${earlier.map(esc).join(", ")}.` : ""}</div><div class="err" data-rename-err></div></form>
+    <div class="grid2">${cfgFields(a)}</div>
     <label>Permissions <select data-perm="${a.id}">${(["ask", "edits", "trusted"] as Permissions[]).map((p) => `<option value="${p}" ${a.permissions === p ? "selected" : ""}>${p === "ask" ? "Ask before every change" : p === "edits" ? "May edit files, asks before commands" : "Trusted: may edit and run"}</option>`).join("")}</select></label>
-    <fieldset><legend>Agent networks</legend>${nets.map((n) => `<label class="inline"><input type="checkbox" data-net="${n.id}:${a.id}" ${n.members.includes(a.id) ? "checked" : ""}> ${esc(n.name)} <span class="muted">(${n.members.length} agents${n.rule === "via-coordinator" ? ", through its coordinator" : ""})</span></label>`).join("")}<a href="/networks" data-nav class="small">Manage networks</a></fieldset>
+    <fieldset><legend>Agent networks</legend>${nets.map((n) => `<label class="inline"><input type="checkbox" data-net="${n.id}:${a.id}" ${n.members.includes(a.id) ? "checked" : ""}> ${esc(n.name)} <span class="muted">(${n.members.length} agents${n.rule === "via-coordinator" ? `, a star through ${esc(B.agent(n.coordinator ?? "")?.name ?? "its hub")}` : ", everyone with everyone"})</span></label>`).join("")}<a href="${href({ view: "networks" })}" data-nav class="small">Manage networks</a></fieldset>
     <div class="muted">Host: ${esc(h?.name ?? "")} · Pool: ${B.pool(a.poolId)?.provider} · Started ${ta(a.created)}</div></div>`;
 }
 
@@ -233,7 +265,7 @@ function settingsForm(a: Agent) {
 function top() {
   const v = route.view === "chat" ? "chat" : route.view === "hosts" ? "hosts" : "", a = cur();
   return `<header class="top">
-    <a class="brand" href="/hosts" data-nav><img src="/favicon.svg" alt="" width="20" height="20"> Sagebrush <b>Agents</b></a><span class="pill">pilot · simulated</span>
+    <a class="brand" href="${href({ view: "hosts" })}" data-nav><img src="/favicon.svg" alt="" width="20" height="20"> Sagebrush <b>Agents</b></a><span class="pill">pilot · simulated</span>
     <div class="seg" role="tablist" aria-label="Layout">
       <a href="${href({ view: "hosts", agent: a?.name, tab: route.tab })}" data-nav class="${v === "hosts" ? "on" : ""}">Hosts</a>
       <a href="${href({ view: "chat", agent: a?.name ?? B.agents[0]?.name, tab: route.tab })}" data-nav class="${v === "chat" ? "on" : ""}">Chat</a>
@@ -241,10 +273,11 @@ function top() {
     <form class="search" id="searchform"><input id="q" type="search" placeholder="Search chats, messages and logs  ( / )" value="${esc(route.view === "search" ? route.q ?? "" : "")}"></form>
     <div class="spacer"></div>
     <span data-region="signing"></span>
+    <a href="${href({ view: "all" })}" data-nav class="btn ${route.view === "all" ? "on" : ""}">All agents</a>
     <a href="${href({ view: "usage" })}" data-nav class="btn ${route.view === "usage" ? "on" : ""}">Usage</a>
-    <a href="/memory" data-nav class="btn ${route.view === "memory" ? "on" : ""}">Memory</a>
-    <a href="/networks" data-nav class="btn ${route.view === "networks" ? "on" : ""}">Networks</a>
-    <a href="/audit" data-nav class="btn ${route.view === "audit" ? "on" : ""}">Audit</a>
+    <a href="${href({ view: "memory" })}" data-nav class="btn ${route.view === "memory" ? "on" : ""}">Memory</a>
+    <a href="${href({ view: "networks" })}" data-nav class="btn ${route.view === "networks" ? "on" : ""}">Networks</a>
+    <a href="${href({ view: "audit" })}" data-nav class="btn ${route.view === "audit" ? "on" : ""}">Audit</a>
     <div class="clock" title="Simulated time: speed it up to watch long flows">🕒 <span data-region="clock"></span>
       <select id="speed">${[0, 1, 5, 20].map((s) => `<option value="${s}" ${B.speed === s ? "selected" : ""}>${s === 0 ? "paused" : s + "×"}</option>`).join("")}</select></div>
     <div class="menu"><button id="scen">Scenarios ▾</button><div class="drop" id="scenmenu" hidden>
@@ -268,14 +301,14 @@ function hostsView() {
     <div class="split" data-split="left" title="Drag to resize"></div>
     <section class="col main">
       <div class="sechead"><h2>Needs you <span data-region="needsCount"></span></h2></div><div data-region="needs"></div>
-      <div class="sechead"><h2>Agents</h2><label class="muted"><input type="checkbox" id="arch" ${showArchived ? "checked" : ""}> show archived</label><button class="small primary" id="new">+ Start an agent</button></div>
-      <table class="agents clickable"><thead><tr><th>Agent</th><th>Status</th><th class="num">Last 24 hours</th><th></th></tr></thead><tbody data-region="agents"></tbody></table>
+      <div class="sechead"><h2>Agents</h2><label class="muted check"><input type="checkbox" id="arch" ${showArchived ? "checked" : ""}> show archived</label><button class="small primary" id="new">+ Start an agent</button></div>
+      <table class="agents clickable fixed"><colgroup><col style="width:38%"><col><col class="c24" style="width:130px"><col style="width:150px"></colgroup><thead><tr><th>Agent</th><th>Status</th><th class="num">Last 24 hours</th><th></th></tr></thead><tbody data-region="agents"></tbody></table>
       <div data-region="teams"></div>
       <div class="sechead"><h2>Messages between agents</h2></div><div data-region="msgs"></div>
     </section></main>${cur() ? `<div class="split" data-split="pane" title="Drag to resize"></div>${paneShell()}` : ""}</div>`;
 }
 function chatView() {
-  return `<main class="chatlayout"><nav class="side"><button class="primary wide" id="new">+ Start an agent</button><div data-region="side"></div><button class="wide" id="pair">+ Pair a host</button></nav><div class="split" data-split="left" title="Drag to resize"></div>${paneShell()}</main>`;
+  return `<main class="chatlayout"><nav class="side"><button class="primary wide" id="new">+ Start an agent</button><input id="sideq" type="search" placeholder="Filter agents" value="${esc(sideQ)}" autocomplete="off"><div data-region="side"></div><button class="wide" id="pair">+ Pair a host</button></nav><div class="split" data-split="left" title="Drag to resize"></div>${paneShell()}</main>`;
 }
 function searchView() {
   const q = (route.q ?? "").trim(), ql = q.toLowerCase();
@@ -326,7 +359,14 @@ function usageView() {
     <div class="row controls">${seg(route.range!, { "24h": "24 hours", "7d": "7 days", "30d": "30 days" }, (v) => ({ range: v }))}<span class="muted">by</span>${seg(route.by!, BY, (v) => ({ by: v }))}<span class="muted">showing</span>${seg(route.m!, METRIC, (v) => ({ m: v }))}</div>
     <div data-region="usagebody"></div></main>`;
 }
+// (30 days of 70 agents is ~50,000 turns: the page is computed again at most every 2 seconds)
+let usageMemo = { key: "", html: "" };
 function usageBody() {
+  const key = `${route.range}|${route.by}|${route.m}|${Math.floor(Date.now() / 2000)}`;
+  if (usageMemo.key !== key) usageMemo = { key, html: usageBodyNow() };
+  return usageMemo.html;
+}
+function usageBodyNow() {
   const U = B.usageNow(), R = RANGE[route.range!], rows = U.rowsIn(B.now, R.ms), by = route.by!, m = route.m!, g = groupOf(by);
   const line = (label: string, t: ReturnType<typeof Usage.total>, cls = "") => `<tr class="${cls}"><td>${label}</td><td class="num">${t.turns.toLocaleString()}</td><td class="num">${fmt(t.output)}</td><td class="num">${fmt(t.input)}</td><td class="num">${fmt(t.cacheRead)}</td><td class="num">${fmt(t.cacheWrite)}</td></tr>`;
   const head = (first: string, extra = "") => `<tr><th>${first}</th>${extra}${(["turns", "output", "input", "cacheRead", "cacheWrite"] as Metric[]).map((k) => `<th class="num ${k === m ? "on" : ""}"><a href="${href({ view: "usage", range: route.range, by, m: k })}" data-nav title="Sort and chart by ${METRIC[k].toLowerCase()}">${METRIC[k]}</a></th>`).join("")}</tr>`;
@@ -378,24 +418,243 @@ function fillAudit() {
   const q = ((document.getElementById("af") as HTMLInputElement)?.value ?? "").toLowerCase(), el = document.getElementById("al"); if (!el) return;
   el.innerHTML = `<table class="agents"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>On</th><th>Detail</th></tr></thead><tbody>${B.audit.filter((x) => !q || JSON.stringify(x).toLowerCase().includes(q)).slice(0, 300).map((x) => `<tr><td>${ta(x.t)}</td><td>${esc(x.actor)}</td><td>${esc(x.action)}</td><td>${esc(x.target)}</td><td class="muted">${esc(x.detail ?? "")}</td></tr>`).join("")}</tbody></table>`;
 }
-function memoryView() {
-  const m = B.memory, total = m.notes.reduce((s, n) => s + n.size, 0);
-  const byNs = (ns: string) => m.notes.filter((n) => n.namespace === ns);
-  return `<main class="page"><h1>Agent memory</h1>
-    <p class="muted">Agent memory lets Claude and Codex keep short notes across sessions. Global notes are seen by every agent; notes in a namespace only on the hosts you attach it to; each agent also has its own notes.</p>
-    <div class="row"><span class="st ${m.on ? "idle" : ""}">${m.on ? "On" : "Off"}</span><span class="muted">${m.notes.length} notes · ${kb(total)}</span>
-      <button class="small" data-mem="toggle">${m.on ? "Turn off" : "Turn on"}</button><button class="small" data-mem="export">Export</button><button class="small danger" data-mem="delete-all">Delete all notes</button></div>
-    ${m.namespaces.map((ns) => `<details class="ns" open><summary><b>${esc(ns.name)}</b> <span class="muted">${byNs(ns.name).length} note${byNs(ns.name).length === 1 ? "" : "s"} · attached to ${esc(ns.attached.join(", "))}</span></summary>
-      ${byNs(ns.name).map((n) => `<div class="note row"><div><b>${esc(n.name)}</b><div class="muted">${esc(n.description)}</div></div><span class="spacer"></span><span class="muted small">${kb(n.size)} · ${ta(n.updated)} by ${esc(n.by)}</span><button class="small" data-note-del="${esc(n.name)}">Delete</button></div>`).join("") || `<div class="muted pad">No notes.</div>`}</details>`).join("")}
-  </main>`;
+// ---- every agent (C9): one table (or cards) with what you'd otherwise open each agent to see, filtered, grouped,
+// sorted, and changed several at a time
+let allQ = "", allGroup: "none" | "host" | "model" | "subscription" | "status" | "network" = "none", allSort: "recent" | "name" | "output" | "status" = "name", allCards = false;
+const allSel = new Set<string>();
+function allView() {
+  if (route.q !== undefined) allQ = route.q;
+  const opt = <T extends string>(id: string, cur: T, o: Record<T, string>) => `<select id="${id}">${(Object.keys(o) as T[]).map((k) => `<option value="${k}" ${cur === k ? "selected" : ""}>${o[k]}</option>`).join("")}</select>`;
+  return `<main class="page full"><h1>Agents</h1>
+    <div class="row controls"><input id="allq" type="search" placeholder="Filter: name, host, model, status, subscription, network" value="${esc(allQ)}" autocomplete="off">
+      <label class="muted check">group ${opt("allgroup", allGroup, { none: "none", host: "by host", model: "by model", subscription: "by subscription", status: "by status", network: "by network" })}</label>
+      <label class="muted check">sort ${opt("allsort", allSort, { recent: "last turn", name: "name", output: "output, 24 h", status: "status" })}</label>
+      <div class="seg"><button type="button" data-allview="list" class="${allCards ? "" : "on"}">List</button><button type="button" data-allview="cards" class="${allCards ? "on" : ""}">Cards</button></div>
+      <button class="small primary" id="new">+ Start an agent</button></div>
+    <div data-region="allbulk"></div><div data-region="alllist"></div></main>`;
 }
+type Row = { a: Agent; c: AgentConfig; last?: number; out: number; turns: number; host: string; sub: string; nets: string[] };
+function allRows(): Row[] {
+  const U = B.usageNow(), q = allQ.trim().toLowerCase();
+  const rows = B.agents.filter((a) => showArchived || a.status !== "archived").map((a) => {
+    const c = B.config(a.id), d = Usage.total(U.rowsIn(B.now, DAY, a.id)), last = Math.max(U.lastTurn(a.id) ?? 0, ...turnsOf(a).map((t) => t.started)) || undefined;
+    return { a, c, last, out: d.output, turns: d.turns, host: B.host(a.hostId)?.name ?? "", sub: B.loginLabel(c.sub), nets: B.networks.filter((n) => n.members.includes(a.id)).map((n) => n.name) };
+  }).filter((r) => !q || [r.a.name, r.host, r.c.model, r.a.status, STATUS_WORD[r.a.status], r.sub, r.a.provider, ...r.nets].join(" ").toLowerCase().includes(q));
+  const by: Record<typeof allSort, (x: Row, y: Row) => number> = { recent: (x, y) => (y.last ?? 0) - (x.last ?? 0), name: (x, y) => x.a.name.localeCompare(y.a.name), output: (x, y) => y.out - x.out, status: (x, y) => x.a.status.localeCompare(y.a.status) || x.a.name.localeCompare(y.a.name) };
+  return rows.sort(by[allSort]);
+}
+function allList() {
+  const rows = allRows(), pinned = rows.filter((r) => r.c.pinned), rest = rows.filter((r) => !r.c.pinned);
+  const key = (r: Row): string[] => allGroup === "host" ? [r.host] : allGroup === "model" ? [r.c.model] : allGroup === "subscription" ? [`${r.a.provider}: ${r.sub}`] : allGroup === "status" ? [STATUS_WORD[r.a.status]] : allGroup === "network" ? (r.nets.length ? r.nets : ["no network"]) : [""];
+  const groups = new Map<string, Row[]>(); for (const r of rest) for (const k of key(r)) groups.set(k, [...(groups.get(k) ?? []), r]);
+  const sections: [string, Row[]][] = [...(pinned.length ? [["Pinned", pinned] as [string, Row[]]] : []), ...[...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => [k || (pinned.length ? "Others" : ""), v] as [string, Row[]])];
+  const allOn = rows.length > 0 && rows.every((r) => allSel.has(r.a.id));
+  const head = `<tr><th class="ck"><input type="checkbox" data-allsel="*" ${allOn ? "checked" : ""} title="Select every agent shown"></th><th>Agent</th><th>Status</th><th>Last turn</th><th>Model</th><th>Effort</th><th>Fast</th><th>Subscription</th><th class="num">Output, 24 h</th><th class="num">Turns</th><th></th></tr>`;
+  const row = (r: Row) => `<tr data-go="${href({ view: "chat", agent: r.a.name })}" class="${allSel.has(r.a.id) ? "sel" : ""}"><td class="ck"><input type="checkbox" data-allsel="${r.a.id}" ${allSel.has(r.a.id) ? "checked" : ""}></td>
+    <td><span class="dot ${r.a.status}"></span> <b>${esc(r.a.name)}</b><div class="muted">${r.a.provider} on ${esc(r.host)}</div></td><td><span class="st ${r.a.status}">${STATUS_WORD[r.a.status]}</span></td>
+    <td>${r.last ? ta(r.last) : `<span class="muted">never</span>`}</td><td>${esc(r.c.model)}</td><td>${r.c.effort}</td><td>${r.c.fast ? "fast" : `<span class="muted">no</span>`}</td><td>${esc(r.sub)}</td>
+    <td class="num">${fmt(r.out)}</td><td class="num">${r.turns}</td><td><button type="button" class="pin ${r.c.pinned ? "on" : ""}" data-pin="${r.a.id}" title="${r.c.pinned ? "Unpin" : "Pin to the top"}">📌</button></td></tr>`;
+  const card = (r: Row) => `<div class="acard ${allSel.has(r.a.id) ? "sel" : ""}" data-go="${href({ view: "chat", agent: r.a.name })}"><div class="row"><input type="checkbox" data-allsel="${r.a.id}" ${allSel.has(r.a.id) ? "checked" : ""}><span class="dot ${r.a.status}"></span><b>${esc(r.a.name)}</b><span class="spacer"></span><button type="button" class="pin ${r.c.pinned ? "on" : ""}" data-pin="${r.a.id}">📌</button></div>
+    <div class="muted">${r.a.provider} on ${esc(r.host)} · <span class="st ${r.a.status}">${STATUS_WORD[r.a.status]}</span></div><div class="small">${esc(r.c.model)} · ${r.c.effort}${r.c.fast ? " · fast" : ""} · ${esc(r.sub)}</div>
+    <div class="row muted small">${r.last ? ta(r.last) : "never"}<span class="spacer"></span>${fmt(r.out)} output, 24 h</div></div>`;
+  return `<div class="muted small pad">${rows.length} agent${rows.length === 1 ? "" : "s"}${allQ ? ` matching “${esc(allQ)}”` : ""}</div>` + sections.map(([k, rs]) =>
+    `${k ? `<div class="sechead"><h2>${esc(k)} <span class="muted">${rs.length}</span></h2></div>` : ""}${allCards ? `<div class="acards">${rs.map(card).join("")}</div>` : `<table class="agents clickable all fixed"><colgroup><col style="width:34px"><col style="width:17%"><col style="width:9%"><col style="width:13%"><col style="width:13%"><col style="width:6%"><col style="width:5%"><col style="width:12%"><col style="width:9%"><col style="width:6%"><col style="width:40px"></colgroup><thead>${head}</thead><tbody>${rs.map(row).join("")}</tbody></table>`}`).join("");
+}
+function allBulk() {
+  const ids = [...allSel].filter((id) => B.agent(id)); if (!ids.length) return "";
+  const prov = new Set(ids.map((id) => B.agent(id)!.provider));
+  const models = [...prov].flatMap((p) => MODELS[p].map((m) => `<option value="${m}">${m}</option>`)).join("");
+  const subs = [...prov].flatMap((p) => B.loginsFor(p).map((l) => `<option value="${esc(l.id)}">${p}: ${esc(l.label)}</option>`)).join("");
+  return `<div class="bulk"><b>${ids.length} selected</b><button class="small" data-bulk="clear">Clear</button><span class="sep"></span>
+    <label class="check">Model <select data-bulkset="model"><option value="">…</option>${models}</select></label>
+    <label class="check">Effort <select data-bulkset="effort"><option value="">…</option>${EFFORTS.map((e) => `<option>${e}</option>`).join("")}</select></label>
+    <label class="check">Fast <select data-bulkset="fast"><option value="">…</option><option value="1">on</option><option value="0">off</option></select></label>
+    <label class="check">Subscription <select data-bulkset="sub"><option value="">…</option><option value="auto">Auto</option>${subs}</select></label><span class="sep"></span>
+    <button class="small" data-bulk="pin">Pin</button><button class="small" data-bulk="unpin">Unpin</button><button class="small" data-bulk="restart">Restart</button><button class="small" data-bulk="stop">Stop</button></div>`;
+}
+function bulkSet(field: string, value: string) {
+  const ids = [...allSel].filter((id) => B.agent(id)); if (!ids.length || !value) return;
+  // (a model or a login belongs to one provider: it's set on that provider's agents, and the others are left as they are)
+  const fits = (id: string) => { const p = B.agent(id)!.provider; return field === "model" ? (MODELS[p] as readonly string[]).includes(value) : field === "sub" ? value === "auto" || B.loginsFor(p).some((l) => l.id === value) : true; };
+  const ok = ids.filter(fits), change: Partial<AgentConfig> = field === "fast" ? { fast: value === "1" } : field === "effort" ? { effort: value as AgentConfig["effort"] } : field === "model" ? { model: value } : { sub: value };
+  B.configure(ok, change);
+  toast(`Set ${field === "sub" ? "subscription" : field} for ${ok.length} agent${ok.length === 1 ? "" : "s"}${ok.length < ids.length ? `; ${ids.length - ok.length} of another provider left as they are` : ""}`);
+}
+
+// ---- memory (C1-C5): searchable, sorted by use, cleaned up by age or by an agent, imported and exported, with its limits
+let memQ = "", memSort: "name" | "used" | "unused" | "size" = "name";
+const memClosed = new Set<string>(), memAll = new Set<string>(), memOpen = new Set<string>();
+const bytes = (n: number) => (n >= 2 ** 30 ? `${(n / 2 ** 30).toFixed(n >= 10 * 2 ** 30 ? 0 : 1)} GB` : n >= 2 ** 20 ? `${(n / 2 ** 20).toFixed(1)} MB` : kb(n));
+function memoryView() {
+  return `<main class="page wide"><h1>Agent memory</h1>
+    <p class="muted">Agents keep short notes across sessions. Global notes are seen by every agent; a namespace's notes on the hosts you attach it to; each agent also has its own. Each turn an agent sees an index of note names and descriptions, and reads a note in full only when it needs it.</p>
+    <div class="row controls"><span data-region="memstate"></span><span class="spacer"></span>
+      <button class="small" data-mem="consolidate" title="An agent that can read the notes merges duplicates and prunes stale ones">Ask an agent to tidy up…</button>
+      <button class="small" data-mem="cleanup">Delete unused notes…</button>
+      <button class="small" data-mem="import">Import…</button><button class="small" data-mem="export">Export</button></div>
+    <div data-region="memlimits"></div>
+    <div class="row controls"><input id="memq" type="search" placeholder="Search names, descriptions and text" value="${esc(memQ)}" autocomplete="off">
+      <label class="muted check">sort <select id="memsort">${Object.entries({ name: "by name", used: "most recently used", unused: "least recently used", size: "largest" }).map(([k, v]) => `<option value="${k}" ${memSort === k ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>
+    <div data-region="memlist"></div></main>`;
+}
+function memState() {
+  const m = B.memory, total = m.notes.reduce((x, n) => x + n.size, 0);
+  return `<span class="st ${m.on ? "idle" : ""}">${m.on ? "On" : "Off"}</span> <button class="small" data-mem="toggle">${m.on ? "Turn off" : "Turn on"}</button> <span class="muted">${m.notes.length.toLocaleString()} notes · ${bytes(total)}</span>`;
+}
+function memLimits() {
+  const m = B.memory, L = m.limits, total = m.notes.reduce((x, n) => x + n.size, 0);
+  const meter = (used: number, cap: number) => `<div class="bar ${used / cap > 0.9 ? "full" : ""}"><span style="width:${Math.min(100, (used / cap) * 100).toFixed(1)}%"></span></div>`;
+  const perAgent = new Map<string, number>(); for (const n of m.notes) if (n.namespace === "agent") { const a = n.name.split("/")[1]; perAgent.set(a, (perAgent.get(a) ?? 0) + 1); }
+  const biggest = [...perAgent.entries()].sort((a, b) => b[1] - a[1])[0];
+  const rows = m.namespaces.filter((ns) => ns.name !== "agent").map((ns) => { const c = m.notes.filter((n) => n.namespace === ns.name).length; return `<tr><td>${esc(ns.name)} <span class="muted">(${esc(ns.attached.join(", "))})</span></td><td class="num">${c.toLocaleString()} of ${L.perNamespaceNotes.toLocaleString()}</td><td>${meter(c, L.perNamespaceNotes)}</td></tr>`; }).join("");
+  return `<section class="card"><div class="row"><b>Limits</b><span class="muted">set for this account; storage is part of the membership, billed per GB</span><span class="spacer"></span><button class="small" data-mem="limits">Change…</button></div>
+    <table class="sum"><tbody>
+      <tr><td>All notes</td><td class="num">${bytes(total)} of ${bytes(L.totalBytes)}</td><td>${meter(total, L.totalBytes)}</td></tr>
+      ${rows}
+      <tr><td>Each agent's own notes <span class="muted">(most: ${biggest ? `${esc(biggest[0])}, ${biggest[1]}` : "none"})</span></td><td class="num">up to ${L.perAgentNotes.toLocaleString()}</td><td>${meter(biggest?.[1] ?? 0, L.perAgentNotes)}</td></tr>
+      <tr><td>One note</td><td class="num">up to ${bytes(L.noteBytes)}</td><td></td></tr>
+      <tr><td>Index in each turn</td><td class="num">${L.titlesPerTurn} names and descriptions</td><td class="muted small">about ${(L.titlesPerTurn * 40).toLocaleString()} tokens a turn, however many notes there are</td></tr>
+    </tbody></table></section>`;
+}
+function noteRow(n: import("./fleet-adapter").MemoryNote, q = "") {
+  const hl = (x: string) => (q ? esc(x).replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (k) => `<mark>${k}</mark>`) : esc(x));
+  const open = memOpen.has(n.name), hit = q && !n.name.toLowerCase().includes(q) && !n.description.toLowerCase().includes(q) ? n.body : "";
+  const snip = hit ? (() => { const i = hit.toLowerCase().indexOf(q); return (i > 40 ? "…" : "") + hit.slice(Math.max(0, i - 40), i + q.length + 80) + "…"; })() : "";
+  return `<div class="note"><div class="row"><div class="grow"><button type="button" class="linkish" data-note-open="${esc(n.name)}"><b>${hl(n.name)}</b></button><div class="muted">${hl(n.description)}</div>${snip ? `<div class="snip small">${hl(snip)}</div>` : ""}</div>
+      <div class="muted small meta" title="Made ${new Date(n.created).toLocaleString()}">used ${ta(n.accessed)} by ${esc(n.accessedBy)} · ${n.reads} reads<br>changed ${ta(n.updated)} by ${esc(n.by)} · ${kb(n.size)}</div>
+      <button class="small quiet" data-note-del="${esc(n.name)}" title="Delete this note">Delete…</button></div>
+    ${open ? `<pre class="notebody">${hl(n.body)}</pre>` : ""}</div>`;
+}
+function memList() {
+  const m = B.memory, q = memQ.trim().toLowerCase();
+  const sort = (xs: typeof m.notes) => xs.slice().sort((a, b) => memSort === "used" ? b.accessed - a.accessed : memSort === "unused" ? a.accessed - b.accessed : memSort === "size" ? b.size - a.size : a.name.localeCompare(b.name));
+  if (q) {
+    const hits = sort(m.notes.filter((n) => `${n.name}\n${n.description}\n${n.body}`.toLowerCase().includes(q)));
+    return `<div class="muted pad">${hits.length} note${hits.length === 1 ? "" : "s"} match “${esc(memQ)}”</div>${hits.slice(0, 200).map((n) => noteRow(n, q)).join("")}`;
+  }
+  return m.namespaces.map((ns) => {
+    const xs = sort(m.notes.filter((n) => n.namespace === ns.name)), all = memAll.has(ns.name), shown = all ? xs : xs.slice(0, 40);
+    return `<details class="ns" data-ns="${esc(ns.name)}" ${memClosed.has(ns.name) ? "" : "open"}><summary><b>${esc(ns.name)}</b> <span class="muted">${xs.length} note${xs.length === 1 ? "" : "s"} · ${esc(ns.attached.join(", "))}</span></summary>
+      ${shown.map((n) => noteRow(n)).join("") || `<div class="muted pad">No notes.</div>`}${xs.length > shown.length ? `<button class="small" data-mem-all="${esc(ns.name)}">Show all ${xs.length}</button>` : ""}</details>`;
+  }).join("");
+}
+function memExport(notes = B.memory.notes, file = "agent-memory.json") {
+  const blob = new Blob([JSON.stringify(notes, null, 2)], { type: "application/json" }); const u = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement("a"), { href: u, download: file }); a.click(); URL.revokeObjectURL(u);
+}
+function noteDeleteDialog(name: string) {
+  const n = B.memory.notes.find((x) => x.name === name); if (!n) return;
+  dialog("Delete this note?", `<p><b>${esc(n.name)}</b><br><span class="muted">${esc(n.description)}</span></p>
+    <p class="muted">Last used ${ta(n.accessed)} by ${esc(n.accessedBy)} (${n.reads} reads). Deleting it can't be undone; agents that relied on it lose it.</p>
+    <div class="row"><button class="danger" id="nd-yes">Delete</button><button id="nd-exp">Export it first</button><button id="nd-no">Cancel</button></div>`, (box, close) => {
+    $("#nd-yes", box).onclick = () => { B.deleteNote(name); close(); toast(`Deleted ${name}`); };
+    $("#nd-exp", box).onclick = () => memExport([n], `${name.replace(/\//g, "_")}.json`);
+    $("#nd-no", box).onclick = close;
+  });
+}
+function cleanupDialog() {
+  dialog("Delete unused notes", `<form id="cu"><label>Notes not used in the last <span class="row"><input name="w" type="number" min="1" value="8" style="width:80px"> weeks</span></label>
+    <label>In <select name="ns"><option value="">every namespace</option>${B.memory.namespaces.map((ns) => `<option>${esc(ns.name)}</option>`).join("")}</select></label>
+    <div id="cu-prev"></div><div class="row"><button class="danger" id="cu-go">Delete</button><button type="button" id="cu-exp">Export them first</button><button type="button" id="cu-no">Cancel</button></div></form>`, (box, close) => {
+    const f = $("#cu", box) as HTMLFormElement;
+    const pick = () => { const w = Math.max(1, Number((f.elements.namedItem("w") as HTMLInputElement).value) || 1), ns = (f.elements.namedItem("ns") as HTMLSelectElement).value; return B.memory.notes.filter((n) => n.accessed < B.now - w * 7 * 86_400_000 && (!ns || n.namespace === ns)).sort((a, b) => a.accessed - b.accessed); };
+    const show = () => { const xs = pick(); $("#cu-prev", box).innerHTML = `<p class="muted">${xs.length} note${xs.length === 1 ? "" : "s"}, ${kb(xs.reduce((x, n) => x + n.size, 0))}:</p><div class="cu-list">${xs.slice(0, 50).map((n) => `<div class="small"><b>${esc(n.name)}</b> <span class="muted">used ${ta(n.accessed)}</span></div>`).join("")}${xs.length > 50 ? `<div class="muted small">and ${xs.length - 50} more</div>` : ""}</div>`; ($("#cu-go", box) as HTMLButtonElement).disabled = !xs.length; $("#cu-go", box).textContent = `Delete ${xs.length} note${xs.length === 1 ? "" : "s"}`; };
+    f.addEventListener("input", show); show();
+    $("#cu-exp", box).onclick = () => memExport(pick(), "unused-notes.json");
+    $("#cu-no", box).onclick = close;
+    f.onsubmit = (e) => { e.preventDefault(); const xs = pick(); if (!xs.length) return; B.deleteNotes(xs.map((n) => n.name)); close(); toast(`Deleted ${xs.length} unused notes`); };
+  });
+}
+function consolidateDialog() {
+  const nss = B.memory.namespaces.filter((ns) => ns.name !== "agent");
+  dialog("Ask an agent to tidy up", `<form id="co"><p class="muted">An agent that can read the notes is better placed than a person to tell what's still worth keeping: it merges notes on one topic, updates stale ones and deletes wrong ones, then says what it changed.</p>
+    <label>Notes in <select name="ns">${nss.map((ns) => `<option>${esc(ns.name)}</option>`).join("")}</select></label>
+    <label>Agent <select name="a"></select></label><div class="row"><button class="primary">Ask</button><button type="button" id="co-no">Cancel</button></div></form>`, (box, close) => {
+    const f = $("#co", box) as HTMLFormElement, ns = f.elements.namedItem("ns") as HTMLSelectElement, ag = f.elements.namedItem("a") as HTMLSelectElement;
+    const fill = () => { const can = B.agents.filter((a) => a.status !== "archived" && B.notesFor(a.id).some((n) => n.namespace === ns.value)); ag.innerHTML = can.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("") || `<option value="">no agent can read these</option>`; };
+    ns.onchange = fill; fill();
+    $("#co-no", box).onclick = close;
+    f.onsubmit = (e) => { e.preventDefault(); if (!ag.value) return; B.askToConsolidate(ag.value, ns.value); close(); const a = B.agent(ag.value); toast(`Asked ${a?.name}: its reply will be in its chat`); };
+  });
+}
+function importDialog() {
+  dialog("Import notes", `<form id="im"><label>A file exported from here (JSON) <input type="file" name="f" accept=".json,application/json"></label><div id="im-prev" class="muted"></div>
+    <fieldset><legend>A note with the same name</legend>${(["skip", "replace", "copy"] as const).map((k, i) => `<label class="inline"><input type="radio" name="clash" value="${k}" ${i ? "" : "checked"}> ${k === "skip" ? "keep the one here" : k === "replace" ? "replace it" : "keep both (the import gets a new name)"}</label>`).join("")}</fieldset>
+    <div class="row"><button class="primary" id="im-go" disabled>Import</button><button type="button" id="im-no">Cancel</button></div></form>`, (box, close) => {
+    const f = $("#im", box) as HTMLFormElement; let notes: Partial<import("./fleet-adapter").MemoryNote>[] = [];
+    (f.elements.namedItem("f") as HTMLInputElement).onchange = async (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0]; if (!file) return;
+      try { const x = JSON.parse(await file.text()); notes = Array.isArray(x) ? x : []; } catch { notes = []; }
+      const clash = notes.filter((n) => B.memory.notes.some((y) => y.name === n?.name)).length;
+      $("#im-prev", box).textContent = notes.length ? `${notes.length} notes: ${notes.length - clash} new, ${clash} with a name already here.` : "That file has no notes in it.";
+      ($("#im-go", box) as HTMLButtonElement).disabled = !notes.length;
+    };
+    $("#im-no", box).onclick = close;
+    f.onsubmit = (e) => { e.preventDefault(); const r = B.importNotes(notes, (f.querySelector("input[name=clash]:checked") as HTMLInputElement).value as "skip"); close(); toast(`Imported: ${r.added} added, ${r.replaced} replaced, ${r.skipped} skipped`); };
+  });
+}
+function limitsDialog() {
+  const L = B.memory.limits;
+  dialog("Memory limits", `<form id="ml"><p class="muted">Storage is billed per GB, so these can be large. What costs an agent context is the index it sees each turn, not how many notes there are.</p>
+    <label>All notes, GB <input name="totalBytes" type="number" min="1" value="${L.totalBytes / 2 ** 30}"></label>
+    <label>Notes per namespace <input name="perNamespaceNotes" type="number" min="1" value="${L.perNamespaceNotes}"></label>
+    <label>Notes per agent (its own) <input name="perAgentNotes" type="number" min="1" value="${L.perAgentNotes}"></label>
+    <label>One note, KB <input name="noteBytes" type="number" min="1" value="${L.noteBytes / 1024}"></label>
+    <label>Index each turn, note names <input name="titlesPerTurn" type="number" min="0" value="${L.titlesPerTurn}"></label>
+    <div class="row"><button class="primary">Save</button><button type="button" id="ml-no">Cancel</button></div></form>`, (box, close) => {
+    const f = $("#ml", box) as HTMLFormElement, v = (n: string) => Math.max(0, Number((f.elements.namedItem(n) as HTMLInputElement).value) || 0);
+    $("#ml-no", box).onclick = close;
+    f.onsubmit = (e) => { e.preventDefault(); B.setMemoryLimits({ totalBytes: v("totalBytes") * 2 ** 30, perNamespaceNotes: v("perNamespaceNotes"), perAgentNotes: v("perAgentNotes"), noteBytes: v("noteBytes") * 1024, titlesPerTurn: v("titlesPerTurn") }); close(); };
+  });
+}
+
+// ---- networks (C7, C8): a picture of each network, its edges weighted by the messages they carried; a pause per network
+let netRange: "24h" | "7d" | "all" = "7d";
 function networksView() {
-  const name = (id: string) => B.agent(id)?.name ?? id;
-  return `<main class="page"><h1>Agent networks</h1>
-    <p class="muted">A network is who may message whom. Agents in a network can reach each other directly (on one host over its local bus, across hosts through the relay); "through its coordinator" means members talk to the coordinator, who passes work on.</p>
-    ${B.networks.map((n) => `<div class="card"><div class="row"><b>${esc(n.name)}</b><span class="muted">${n.members.length} agents · ${n.rule === "all" ? "everyone may message everyone" : `through its coordinator, ${esc(name(n.coordinator ?? ""))}`}</span><span class="spacer"></span>${n.name === "default" ? "" : `<button class="small" data-net-del="${n.id}">Remove</button>`}</div>
-      <div class="links">${n.members.map((id) => `<a href="${href({ view: "hosts", agent: name(id) })}" data-nav><span class="dot ${B.agent(id)?.status ?? ""}"></span>${esc(name(id))}</a>`).join("")}</div></div>`).join("")}
-    <button class="small primary" id="net-new">+ New network</button></main>`;
+  return `<main class="page wide"><h1>Agent networks</h1>
+    <p class="muted">A network is who may message whom: everyone with everyone (a swarm, a complete graph), or members with a hub only (a coordinator and its workers, a star). On one host messages go over its local bus, across hosts through the relay.</p>
+    <div class="row controls"><span class="muted">messages in</span><div class="seg">${(["24h", "7d", "all"] as const).map((r) => `<button type="button" data-netrange="${r}" class="${netRange === r ? "on" : ""}">${r === "24h" ? "24 hours" : r === "7d" ? "7 days" : "all time"}</button>`).join("")}</div><span class="spacer"></span><button class="small primary" id="net-new">+ New network</button></div>
+    <div data-region="nets" class="nets"></div></main>`;
+}
+function netCards() {
+  const t0 = netRange === "all" ? 0 : B.now - (netRange === "24h" ? 1 : 7) * 86_400_000, msgs = B.messages.filter((m) => m.t >= t0 && m.from !== "you");
+  return B.networks.map((n) => {
+    const ids = n.members.filter((id) => B.agent(id)), names = new Map(ids.map((id) => [B.agent(id)!.name, id])), count = new Map<string, number>();
+    for (const m of msgs) { const a = m.from, b = m.to; if (!names.has(a) || !names.has(b)) continue; const k = a < b ? `${a}|${b}` : `${b}|${a}`; count.set(k, (count.get(k) ?? 0) + 1); }
+    const total = [...count.values()].reduce((x, y) => x + y, 0), waiting = B.messages.filter((m) => m.state === "queued" && names.has(m.to) && names.has(m.from)).length;
+    const hub = n.rule === "via-coordinator" ? n.coordinator : undefined;
+    return `<section class="card net ${n.paused ? "paused" : ""}"><div class="row"><b>${esc(n.name)}</b><span class="pill2">${hub ? "star" : "complete"}</span><span class="spacer"></span>
+        <button class="small ${n.paused ? "primary" : ""}" data-net-pause="${n.id}" title="${n.paused ? "Members take turns again; waiting messages are delivered" : "Every member stops its running turn and takes no new one; messages wait"}">${n.paused ? "Resume" : "Pause"}</button>${n.name === "default" ? "" : `<button class="small quiet" data-net-del="${n.id}">Remove</button>`}</div>
+      <div class="muted">${ids.length} agents · ${hub ? `through ${esc(B.agent(hub)?.name ?? "?")}` : "everyone with everyone"} · ${total.toLocaleString()} messages</div>
+      ${n.paused ? `<div class="banner warn">Paused: members stopped their running turns and take no new ones. ${waiting} message${waiting === 1 ? "" : "s"} waiting.</div>` : ""}
+      ${netGraph(ids, hub, count)}</section>`;
+  }).join("") || `<div class="muted">No networks.</div>`;
+}
+/** the network as Sagebrush's notebooks draw a graph: round vertices, straight edges; an edge's width and label are its messages */
+function netGraph(ids: string[], hub: string | undefined, count: Map<string, number>) {
+  const n = ids.length; if (!n) return "";
+  const W = 760, Hh = n <= 4 ? 260 : n > 24 ? 640 : 460, cx = W / 2, cy = Hh / 2, longest = Math.max(...ids.map((id) => B.agent(id)!.name.length)), R = Math.min(cx, cy) - longest * 6.6 - 24, pos = new Map<string, [number, number]>();
+  const ring = hub ? ids.filter((x) => x !== hub) : ids;
+  ring.forEach((id, i) => { const a = -Math.PI / 2 + (2 * Math.PI * i) / ring.length; pos.set(id, [cx + R * Math.cos(a), cy + R * Math.sin(a)]); });
+  if (hub) pos.set(hub, [cx, cy]);
+  const name = (id: string) => B.agent(id)!.name, max = Math.max(1, ...count.values());
+  const pairs: [string, string][] = [];
+  if (hub) for (const id of ring) pairs.push([hub, id]); else for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) pairs.push([ids[i], ids[j]]);
+  const key = (a: string, b: string) => { const x = name(a), y = name(b); return x < y ? `${x}|${y}` : `${y}|${x}`; };
+  // (a big complete graph draws only the edges that carried messages; the busiest few are labelled)
+  const labelled = new Set([...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, n > 12 ? 8 : 40).map(([k]) => k));
+  const edges = pairs.map(([a, b]) => { const c = count.get(key(a, b)) ?? 0; if (!c && !hub && n > 12) return ""; const [x1, y1] = pos.get(a)!, [x2, y2] = pos.get(b)!, w = c ? 0.8 + 3.2 * Math.sqrt(c / max) : 0.7;
+    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c ? "#2f5d50" : "#c9c3b6"}" stroke-opacity="${c ? 0.75 : 0.6}" stroke-width="${w.toFixed(1)}"><title>${esc(name(a))} ↔ ${esc(name(b))}: ${c} message${c === 1 ? "" : "s"}</title></line>${c && labelled.has(key(a, b)) ? `<text x="${((x1 + x2) / 2).toFixed(1)}" y="${((y1 + y2) / 2 - 3).toFixed(1)}" class="elab">${c}</text>` : ""}`; }).join("");
+  const r = n > 30 ? 9 : n > 14 ? 12 : 16;
+  // (names point outward from the circle, so even 50 of them don't overlap)
+  const label = (id: string, x: number, y: number) => {
+    if (id === hub) return `<text x="${x.toFixed(1)}" y="${(y + r + 20).toFixed(1)}" text-anchor="middle" class="vlab hub">${esc(name(id))}</text>`;
+    const ang = Math.atan2(y - cy, x - cx), deg = (ang * 180) / Math.PI, left = Math.cos(ang) < 0, lx = x + (r + 5) * Math.cos(ang), ly = y + (r + 5) * Math.sin(ang);
+    return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" dy="3.5" text-anchor="${left ? "end" : "start"}" transform="rotate(${(left ? deg + 180 : deg).toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)})" class="vlab">${esc(name(id))}</text>`;
+  };
+  const verts = ids.map((id) => { const [x, y] = pos.get(id)!, a = B.agent(id)!;
+    return `<a href="${href({ view: "hosts", agent: a.name })}" data-nav><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${id === hub ? r + 6 : r}" class="v ${a.status}"><title>${esc(a.name)}: ${esc(STATUS_WORD[a.status])}. Click to open.</title></circle>${label(id, x, y)}</a>`; }).join("");
+  return `<svg class="netg" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Network graph">${edges}${verts}</svg>`;
 }
 function policyView() {
   return `<main class="page"><h1>Team policy</h1><p class="muted">The rules the host enforces for every agent of the team (design). A rule marked fixed can't be waived from the page.</p>
@@ -437,8 +696,8 @@ function draw() {
   if (a && route.agent && route.agent !== a.name) return go({ view: route.view, agent: a.name, tab: route.tab, t: route.t }, true);
   const key = `${route.view}|${route.agent ?? ""}|${route.tab}|${route.q ?? ""}|${route.t ?? ""}`;
   detachChat(); // (not disposed: re-placed below with its scroll position)
-  document.title = `${a ? a.name + " · " : ""}${{ hosts: "Hosts", chat: "Chat", search: "Search", usage: "Usage", audit: "Audit", memory: "Memory", networks: "Networks", policy: "Policy" }[route.view]} · Sagebrush Agents`;
-  const body = route.view === "hosts" ? hostsView() : route.view === "chat" ? chatView() : route.view === "search" ? searchView() : route.view === "usage" ? usageView() : route.view === "audit" ? auditView() : route.view === "memory" ? memoryView() : route.view === "networks" ? networksView() : policyView();
+  document.title = `${a ? a.name + " · " : ""}${{ hosts: "Hosts", chat: "Chat", search: "Search", all: "All agents", usage: "Usage", audit: "Audit", memory: "Memory", networks: "Networks", policy: "Policy" }[route.view]} · Sagebrush Agents`;
+  const body = route.view === "hosts" ? hostsView() : route.view === "chat" ? chatView() : route.view === "search" ? searchView() : route.view === "all" ? allView() : route.view === "usage" ? usageView() : route.view === "audit" ? auditView() : route.view === "memory" ? memoryView() : route.view === "networks" ? networksView() : policyView();
   $("#app").innerHTML = top() + body + `<div id="toast" class="toast" hidden></div>`;
   cache.clear();
   drawnKey = key;
@@ -457,7 +716,6 @@ B.on(() => {
     pending = false;
     refresh();
     if (route.view === "audit" && document.activeElement?.id !== "af") fillAudit();
-    if ((route.view === "memory" || route.view === "networks") && !document.querySelector("dialog[open]")) { const html = route.view === "memory" ? memoryView() : networksView(); const m = $("main.page"); if (m && m.outerHTML.length !== html.length) { m.outerHTML = html; refreshTimes(); } }
   });
 });
 // ---- B2: the dividers drag (the left column, and the agent pane on the hosts page); widths kept in this browser
@@ -569,12 +827,19 @@ function sensorDialog(agentId: string) {
 }
 function networkDialog() {
   dialog("New agent network", `<form id="nf"><label>Name <input name="name" value="reviewers" required></label>
-    <fieldset><legend>Members</legend>${B.agents.map((a) => `<label class="inline"><input type="checkbox" name="m" value="${a.id}"> ${esc(a.name)}</label>`).join("")}</fieldset>
-    <label>Who may message whom <select name="rule"><option value="all">Everyone may message everyone</option><option value="via-coordinator">Through a coordinator</option></select></label>
+    <label>Who may message whom <select name="rule"><option value="all">Everyone with everyone (a swarm: complete graph)</option><option value="via-coordinator">Members with a hub only (a coordinator: star)</option></select></label>
+    <label id="nf-hub" hidden>Hub <select name="hub">${B.agents.filter((a) => a.status !== "archived").map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
+    <fieldset class="scrolly"><legend>Members</legend>${B.agents.filter((a) => a.status !== "archived").map((a) => `<label class="inline"><input type="checkbox" name="m" value="${a.id}"> ${esc(a.name)}</label>`).join("")}</fieldset>
     <div class="row"><button class="primary">Create</button><button type="button" id="nfc">Cancel</button></div></form>`, (box, close) => {
-    const f = $("#nf", box) as HTMLFormElement;
+    const f = $("#nf", box) as HTMLFormElement, rule = f.elements.namedItem("rule") as HTMLSelectElement, hub = f.elements.namedItem("hub") as HTMLSelectElement;
+    rule.onchange = () => { $("#nf-hub", box).hidden = rule.value !== "via-coordinator"; };
     $("#nfc", box).onclick = close;
-    f.onsubmit = (e) => { e.preventDefault(); const ms = Array.from(f.querySelectorAll<HTMLInputElement>("input[name=m]:checked")).map((x) => x.value); B.addNetwork((f.elements.namedItem("name") as HTMLInputElement).value, ms, (f.elements.namedItem("rule") as HTMLSelectElement).value as "all", ms[0]); close(); };
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const ms = Array.from(f.querySelectorAll<HTMLInputElement>("input[name=m]:checked")).map((x) => x.value), star = rule.value === "via-coordinator";
+      if (star && !ms.includes(hub.value)) ms.unshift(hub.value);
+      B.addNetwork((f.elements.namedItem("name") as HTMLInputElement).value, ms, rule.value as "all", star ? hub.value : undefined); close();
+    };
   });
 }
 
@@ -584,11 +849,32 @@ document.addEventListener("click", (ev) => {
   if (t.closest(".chat-host")) return;
   const nav = t.closest("a[data-nav]") as HTMLAnchorElement | null;
   if (nav && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); history.pushState(null, "", nav.getAttribute("href")!); route = parse(); return draw(); }
+  const sel = t.closest<HTMLInputElement>("input[data-allsel]");
+  if (sel) {
+    const ids = sel.dataset.allsel === "*" ? allRows().map((r) => r.a.id) : [sel.dataset.allsel!];
+    for (const id of ids) if (sel.checked) allSel.add(id); else allSel.delete(id);
+    setRegion("alllist", allList()); setRegion("allbulk", allBulk()); return;
+  }
+  const pin = t.closest<HTMLElement>("[data-pin]");
+  if (pin) { B.configure([pin.dataset.pin!], { pinned: !B.config(pin.dataset.pin!).pinned }); return; }
+  const av = t.closest<HTMLElement>("[data-allview]");
+  if (av) { allCards = av.dataset.allview === "cards"; document.querySelectorAll<HTMLElement>("[data-allview]").forEach((b) => b.classList.toggle("on", b === av)); setRegion("alllist", allList()); return; }
+  const bk = t.closest<HTMLElement>("[data-bulk]");
+  if (bk) {
+    const ids = [...allSel].filter((id) => B.agent(id)), op = bk.dataset.bulk;
+    if (op === "clear") allSel.clear();
+    else if (op === "pin" || op === "unpin") B.configure(ids, { pinned: op === "pin" });
+    else if (op === "stop" && confirm(`Stop ${ids.length} agents? Their running turns are interrupted.`)) for (const id of ids) B.stop(id);
+    else if (op === "restart") for (const id of ids) B.restart(id);
+    setRegion("alllist", allList()); setRegion("allbulk", allBulk()); return;
+  }
+  const sh = t.closest<HTMLElement>("[data-side-host]");
+  if (sh) { const id = sh.dataset.sideHost!; if (sideShut.has(id)) sideShut.delete(id); else sideShut.add(id); setRegion("side", sidebar()); return; }
   const rowGo = t.closest("[data-go]") as HTMLElement | null;
   const la = t.closest<HTMLElement>("[data-logall]");
   if (la) { logAll = la.dataset.logall!; const el = document.querySelector<HTMLElement>(".tabbody"), h0 = el?.scrollHeight ?? 0; refresh(); if (el) el.scrollTop += el.scrollHeight - h0; return; }
-  if (rowGo && !t.closest("button")) { ev.preventDefault(); history.pushState(null, "", rowGo.dataset.go!); route = parse(); return draw(); }
-  const el = t.closest("[data-act],[data-answer],[data-login],[data-scen],[data-rec],[data-copy],[data-sensor-add],[data-sensor-del],[data-mem],[data-note-del],[data-net-del],#pair,#new,#scen,#net-new") as HTMLElement | null;
+  if (rowGo && !t.closest("button,input,select,label")) { ev.preventDefault(); history.pushState(null, "", rowGo.dataset.go!); route = parse(); return draw(); }
+  const el = t.closest("[data-act],[data-answer],[data-login],[data-scen],[data-rec],[data-copy],[data-sensor-add],[data-sensor-del],[data-mem],[data-mem-all],[data-note-del],[data-note-open],[data-net-del],[data-net-pause],[data-netrange],#pair,#new,#scen,#net-new") as HTMLElement | null;
   if (!el) { if (!t.closest(".menu")) { const m = document.getElementById("scenmenu"); if (m) m.hidden = true; } return; }
   const d = el.dataset;
   if (d.copy !== undefined) { void navigator.clipboard?.writeText(d.copy).then(() => { el.textContent = "Copied"; setTimeout(() => (el.textContent = "Copy"), 1200); }, () => toast("Copy failed: select and copy instead")); return; }
@@ -599,7 +885,7 @@ document.addEventListener("click", (ev) => {
   else if (d.login) { B.renewLogin(d.login); toast("Signed in again: the subscription's agents go on."); }
   else if (d.scen) {
     $("#scenmenu").hidden = true;
-    if (d.scen === "reset") return location.assign("/hosts");
+    if (d.scen === "reset") return location.assign(href({ view: "hosts" }));
     B.scenario(d.scen);
     if (d.scen === "team") setTimeout(() => { const tm = B.teams[0]; if (tm) go({ view: "hosts", agent: B.agent(tm.coordinator)?.name }); }, 300);
   }
@@ -607,9 +893,16 @@ document.addEventListener("click", (ev) => {
   else if (d.sensorAdd) sensorDialog(d.sensorAdd);
   else if (d.sensorDel) B.removeSensor(d.sensorDel);
   else if (d.mem === "toggle") B.setMemoryOn(!B.memory.on);
-  else if (d.mem === "export") { const blob = new Blob([JSON.stringify(B.memory.notes, null, 2)], { type: "application/json" }); const u = URL.createObjectURL(blob); const a = Object.assign(document.createElement("a"), { href: u, download: "agent-memory.json" }); a.click(); URL.revokeObjectURL(u); }
-  else if (d.mem === "delete-all") { if (confirm(`Delete all ${B.memory.notes.length} notes? This can't be undone.`)) B.deleteAllNotes(); }
-  else if (d.noteDel) B.deleteNote(d.noteDel);
+  else if (d.mem === "export") memExport();
+  else if (d.mem === "cleanup") cleanupDialog();
+  else if (d.mem === "consolidate") consolidateDialog();
+  else if (d.mem === "import") importDialog();
+  else if (d.mem === "limits") limitsDialog();
+  else if (d.memAll) { memAll.add(d.memAll); setRegion("memlist", memList()); }
+  else if (d.noteOpen) { if (memOpen.has(d.noteOpen)) memOpen.delete(d.noteOpen); else memOpen.add(d.noteOpen); setRegion("memlist", memList()); }
+  else if (d.noteDel) noteDeleteDialog(d.noteDel);
+  else if (d.netPause) { const n = B.networks.find((x) => x.id === d.netPause); if (n) { B.setNetworkPaused(n.id, !n.paused); toast(n.paused ? `Paused ${n.name}: its members stop, and messages wait` : `Resumed ${n.name}`); } }
+  else if (d.netrange) { netRange = d.netrange as typeof netRange; document.querySelectorAll<HTMLElement>("[data-netrange]").forEach((b) => b.classList.toggle("on", b.dataset.netrange === netRange)); setRegion("nets", netCards()); }
   else if (d.netDel) B.removeNetwork(d.netDel);
   else if (el.id === "pair") pairDialog();
   else if (el.id === "new") newAgentDialog();
@@ -620,10 +913,22 @@ document.addEventListener("change", (ev) => {
   const t = ev.target as HTMLInputElement;
   if (t.id === "speed") B.speed = Number(t.value);
   else if (t.id === "arch") { showArchived = t.checked; refresh(); }
+  else if (t.dataset.bulkset) { bulkSet(t.dataset.bulkset, t.value); t.value = ""; }
+  else if (t.dataset.cfg) { const [k, id] = t.dataset.cfg.split(":"); B.configure([id], k === "fast" ? { fast: t.value === "1" } : { [k]: t.value } as Partial<AgentConfig>); toast(`${B.agent(id)?.name}: ${k === "sub" ? "subscription" : k} set`); }
+  else if (t.id === "allgroup" || t.id === "allsort") { if (t.id === "allgroup") allGroup = t.value as typeof allGroup; else allSort = t.value as typeof allSort; setRegion("alllist", allList()); }
+  else if (t.id === "memsort") { memSort = t.value as typeof memSort; setRegion("memlist", memList()); }
   else if (t.dataset.perm) B.setPermissions(t.dataset.perm, t.value as Permissions);
   else if (t.dataset.net) { const [nid, aid] = t.dataset.net.split(":"); const n = B.networks.find((x) => x.id === nid); if (n) B.setNetworkMembers(nid, t.checked ? [...n.members, aid] : n.members.filter((m) => m !== aid)); }
 });
-document.addEventListener("input", (ev) => { if ((ev.target as HTMLElement).id === "af") fillAudit(); });
+document.addEventListener("input", (ev) => {
+  const id = (ev.target as HTMLElement).id;
+  if (id === "af") fillAudit();
+  else if (id === "allq") { allQ = (ev.target as HTMLInputElement).value; history.replaceState(null, "", href({ view: "all", q: allQ || undefined })); setRegion("alllist", allList()); }
+  else if (id === "sideq") { sideQ = (ev.target as HTMLInputElement).value; setRegion("side", sidebar()); }
+  else if (id === "memq") { memQ = (ev.target as HTMLInputElement).value; setRegion("memlist", memList()); }
+});
+// (C2: a namespace closed stays closed: its state is kept here, not in the redrawn list)
+document.addEventListener("toggle", (ev) => { const d = ev.target as HTMLElement; if (d.matches?.("details.ns[data-ns]")) { if ((d as HTMLDetailsElement).open) memClosed.delete(d.dataset.ns!); else memClosed.add(d.dataset.ns!); cache.set("memlist", memList()); } }, true);
 document.addEventListener("submit", (ev) => {
   const rf = (ev.target as HTMLElement).closest("form[data-rename]") as HTMLFormElement | null;
   if (rf) {
@@ -642,7 +947,8 @@ document.addEventListener("keydown", (ev) => {
   const typing = /INPUT|TEXTAREA|SELECT/.test((ev.target as HTMLElement).tagName);
   if (ev.key === "/" && !typing) { ev.preventDefault(); ($("#q") as HTMLInputElement)?.focus(); }
 });
-if (location.pathname === "/" || location.pathname === "/index.html") history.replaceState(null, "", "/hosts");
+// (the old paths, before /agents/: the same screen under it)
+if (!location.pathname.startsWith(ROOT + "/")) history.replaceState(null, "", location.pathname === "/" || location.pathname === "/index.html" || location.pathname === ROOT ? href({ view: "hosts" }) : ROOT + location.pathname + location.search + location.hash);
 route = parse();
 draw();
 (window as unknown as { pilot: FleetBackend; pilotGo: typeof go }).pilot = B;
