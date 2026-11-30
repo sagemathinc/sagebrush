@@ -106,3 +106,21 @@ r("removing a replaced legend", removed_old)
 def cla():
     fig, ax = plt.subplots(); ax.plot([0, 1], label="a"); ax.legend(); ax.cla(); return ax.get_legend()
 r("cla", cla)
+
+
+# patch handles as Rectangles (an unattached patch too), a patch's label set after it was added, a title 0
+def h1():
+    fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, fill=False, label="R")); h = ax.legend().legend_handles[0]
+    return type(h).__name__, h.get_fill()
+r("patch handle", h1)
+def h1b():
+    fig, ax = plt.subplots(); p = Rectangle((0, 0), 1, 1); leg = ax.legend([p], ["R"]); return [t.get_text() for t in leg.get_texts()]
+r("unattached patch", h1b)
+def h3():
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, label="old")); p.set_label("new")
+    a = [t.get_text() for t in ax.legend().get_texts()]; b = [t.get_text() for t in ax.legend(handles=[p]).get_texts()]
+    return a, b
+r("set_label", h3)
+def h5():
+    fig, ax = plt.subplots(); ax.plot([0, 1], label="a"); leg = ax.legend(); leg.set_title(0); return leg.get_title().get_text()
+r("set_title(0)", h5)

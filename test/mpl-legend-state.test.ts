@@ -71,3 +71,24 @@ fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.axhline(.965,
 fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.bar([.06, .96], [.29, .025], width=.04, bottom=.7, label="Tall and short bars"); ax.legend(loc="best"); print(corner(fig))`]);
   assert.equal(out, "upper right\nlower left\nupper right\n");
 });
+
+test("patch swatches after setters and loc='best' around log bars and polygons, as matplotlib's", () => {
+  // (matplotlib 3.11.2: the swatch edge at the alpha of the legend's moment; a black edge for an unfilled patch whose
+  // edge is set to None; upper left beside a tall bar on a log axis; upper right beside a polygon at the left)
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+def swatch(fig):
+    g = fig._svg().split('class="sb-legend"')[1]
+    return dict(re.findall(r'([a-z-]+)="([^"]+)"', re.search(r'width="22" height="10"([^>]*)/>', g).group(1)))
+def corner(fig):
+    s = fig._svg()
+    x, y, w, h = (float(v) for v in re.search(r'class="sb-legend"><rect x="([-\\d.]+)" y="([-\\d.]+)" width="([\\d.]+)" height="([\\d.]+)"', s).groups())
+    L, T, W, H = (float(v) for v in re.search(r'<rect x="([\\d.]+)" y="([\\d.]+)" width="([\\d.]+)" height="([\\d.]+)" fill="none"', s).groups())
+    return ("upper" if y < T + H / 3 else "lower" if y + h > T + 2 * H / 3 else "center") + " " + ("left" if x < L + W / 3 else "right" if x + w > L + 2 * W / 3 else "center")
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="blue", edgecolor="red", label="R")); p.set_alpha(.25); ax.legend(); p.set_alpha(.75); print(swatch(fig)["stroke"], swatch(fig)["stroke-opacity"])
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, fill=False, edgecolor="red", label="R")); p.set_edgecolor(None); ax.legend(); print(swatch(fig)["stroke"])
+fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_yscale("log"); ax.set_ylim(1, 100); ax.bar([.96], [99], width=.04, label="L"); ax.legend(loc="best"); print(corner(fig))
+fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.fill([.65, .65, .99], [.8, .99, .8], label="L"); ax.legend(loc="best"); print(corner(fig))`]);
+  assert.equal(out, "red 0.25\nblack\nupper left\nupper right\n");
+});

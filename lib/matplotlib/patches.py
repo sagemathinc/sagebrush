@@ -44,6 +44,11 @@ class Patch:
 
     def set_label(self, s):
         self._label = s
+        # (the shape drawn takes it too, for a legend made after, as matplotlib's)
+        if getattr(self, "_prim", None) is not None:
+            o = self._prim.options
+            o["label_given"] = None if s is None else str(s)
+            o["label"] = None if s is None or str(s).startswith("_") else str(s)
 
     def _drawn(self):
         # (the shape add_patch drew, whose options the setters change too: the patch as drawn, as matplotlib's)
@@ -60,8 +65,11 @@ class Patch:
         if self._drawn() is not None:
             from _graphics import to_color
             o = self._drawn().options
-            if c is None:
+            if c is None and self._fill:
                 o.pop("edgecolor", None)
+            elif c is None:  # (a shape not filled keeps an edge: black, as add_patch gives it)
+                o["edgecolor"] = to_color("black")
+                o.setdefault("thickness", float(self._lw) if self._lw is not None else 1.0)
             else:
                 o["edgecolor"] = to_color(c)
                 o.setdefault("thickness", float(self._lw) if self._lw is not None else 1.0)

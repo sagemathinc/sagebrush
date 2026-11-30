@@ -1754,13 +1754,28 @@ class Panel:
                 verts += [q for q in pts if q is not None]
                 if isinstance(p, Line):
                     segs += [(a, b) for a, b in zip(pts, pts[1:]) if a is not None and b is not None]
-            elif isinstance(p, Rects):
-                # (each bar its own box, as matplotlib's patches)
-                for x, y, w_, h_ in p.rects:
-                    a, c = P.map(x, y, clamp=False), P.map(x + w_, y + h_, clamp=False)
+            elif isinstance(p, Rects) or (isinstance(p, Polygon) and p.options.get("box_patch")):
+                # (each bar, and each rectangle patch, its own box, as matplotlib's; a corner outside a log axis's
+                # domain at the box's edge)
+                rects = p.rects if isinstance(p, Rects) else [(b[0], b[2], b[1] - b[0], b[3] - b[2]) for b in [p.bbox()] if b]
+                def at(x, y):
+                    # (a corner at or below 0 on a log axis: at that axis's low edge)
+                    if P.xlog and x <= 0:
+                        x = min(P.xlo, P.xhi)
+                    if P.ylog and y <= 0:
+                        y = min(P.ylo, P.yhi)
+                    return P.map(x, y, clamp=True)
+                for x, y, w_, h_ in rects:
+                    a, c = at(x, y), at(x + w_, y + h_)
                     if a is not None and c is not None:
                         boxes.append((min(a[0], c[0]), min(a[1], c[1]), max(a[0], c[0]), max(a[1], c[1])))
-            elif isinstance(p, (Polygon, Patches)):
+            elif isinstance(p, Polygon):
+                # (another patch: its outline, vertices and edges, as matplotlib's path of it)
+                pts = [P.map(x, y, clamp=False) for x, y in zip(p.xs, p.ys)]
+                pts = [q for q in pts if q is not None]
+                verts += pts
+                segs += list(zip(pts, pts[1:] + pts[:1]))
+            elif isinstance(p, Patches):
                 b = p.bbox()
                 if b is not None:
                     a, c = P.map(b[0], b[2], clamp=False), P.map(b[1], b[3], clamp=False)
@@ -1879,9 +1894,11 @@ class Panel:
                 # (a swatch's outline, if its entry asks for one or the patch has an edge; a patch not filled, none)
                 ec = to_color(p.options.get("legend_edge") or (p.options.get("edgecolor") if p.kind == "polygon" else None))
                 fc = "none" if p.kind == "polygon" and p.options.get("fill") is False else c
+                al = p.options.get("alpha")
                 out.append('<rect x="%s" y="%s" width="22" height="10" fill="%s"%s%s/>' % (
-                    _fmt(lx + 7), _fmt(cy - 5), fc, ' fill-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else "",
-                    ' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt(p.options.get("thickness", 1))) if ec else ""))
+                    _fmt(lx + 7), _fmt(cy - 5), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
+                    (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt(p.options.get("thickness", 1)))
+                     + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")) if ec else ""))
             out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="11">%s</text>' % (_fmt(lx + 35), _fmt(cy), mk.svg(s, 11) if mk else _rich(s)))
         out.append("</g>")
         return "".join(out)

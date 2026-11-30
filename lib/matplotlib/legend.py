@@ -45,7 +45,7 @@ class Legend:
 
     def set_title(self, title, prop=None):
         """Set the title ('' or None for none)."""
-        self._title = str(title) if title else None
+        self._title = None if title is None or title == "" else str(title)
 
     def get_visible(self):
         return self._visible

@@ -247,15 +247,46 @@ def _snapshot(p):
 
 
 def _handle_artist(p):
-    """the artist for a primitive a legend shows, as its legend_handles lists it"""
-    return Line2D(p) if p.kind == "line" else _Artist(p, {"axline": "lines.Line2D"}.get(p.kind, "patches.Rectangle"))
+    """the artist for a primitive a legend shows, as its legend_handles lists it: a Line2D for a line, a Rectangle
+    with the shape's face, edge, fill and alpha for a patch, as matplotlib's legend handles"""
+    if p.kind == "line":
+        return Line2D(p)
+    if p.kind == "polygon":
+        from matplotlib.patches import Rectangle as _PRect
+        o = p.options
+        r = _PRect((0, 0), 1, 1, facecolor=o.get("color"), edgecolor=o.get("edgecolor"), fill=o.get("fill", True),
+                   alpha=o.get("alpha"), label=o.get("label_given", o.get("label")))
+        r._prim = p
+        return r
+    return _Artist(p, {"axline": "lines.Line2D"}.get(p.kind, "patches.Rectangle"))
+
+
+def _patch_prim(p, face_default):
+    """the filled polygon a matplotlib.patches shape draws, as add_patch draws it: its face (face_default without
+    one), no edge unless one is given or it isn't filled (then black)"""
+    from matplotlib.patches import Rectangle as _PRect
+    vs = p.get_verts()
+    face = to_color(p._face) if p._face is not None else face_default
+    edge = to_color(p._edge) if p._edge is not None else (to_color("black") if not p._fill else None)
+    lab = p._label
+    opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label_given": lab,
+            "label": None if lab is None or str(lab).startswith("_") else str(lab),
+            # (a rectangle counts as its box for loc='best', another shape as its outline, as matplotlib's)
+            "box_patch": isinstance(p, _PRect)}
+    if edge is not None:
+        opts["edgecolor"] = edge
+        opts["thickness"] = float(p._lw) if p._lw is not None else 1.0
+    return Polygon([v[0] for v in vs], [v[1] for v in vs], **opts)
 
 
 def _handle_prim(h):
-    """The primitive a legend handle (what plot, bar, axhline... returned) draws"""
+    """The primitive a legend handle (what plot, bar, axhline... returned) draws; a patch not added to an Axes the
+    shape it would draw, as matplotlib's legend takes it"""
     if isinstance(h, ErrorbarContainer):
         h = h[0] if h[0] is not None else (h[2][0] if h[2] else None)
     p = getattr(h, "_prim", None)
+    if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
+        p = _patch_prim(h, "#1f77b4")
     if p is None:
         raise NotImplementedError("legend handles of type %s are not supported by sagebrush's matplotlib" % type(h).__name__)
     return p
@@ -666,14 +697,7 @@ class Axes:
             sage: print(ax.add_patch(Circle((1, 1), 0.5, fill=False)))
             Circle(xy=(1, 1), radius=0.5)
         """
-        vs = p.get_verts()
-        face = to_color(p._face) if p._face is not None else self._cycle()[0]
-        edge = to_color(p._edge) if p._edge is not None else (to_color("black") if not p._fill else None)
-        opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label": p._label}
-        if edge is not None:
-            opts["edgecolor"] = edge
-            opts["thickness"] = float(p._lw) if p._lw is not None else 1.0
-        p._prim = self._add(Polygon([v[0] for v in vs], [v[1] for v in vs], **opts))
+        p._prim = self._add(_patch_prim(p, self._cycle()[0]))
         p.axes = self
         return p
 
