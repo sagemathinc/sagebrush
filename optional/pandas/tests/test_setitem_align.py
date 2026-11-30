@@ -728,3 +728,12 @@ t("array-block.str-category-series", dstr, I(([0, 2], [0]), Series(["b"], index=
 t("empty.loc-row-no-columns-category-series", d1i, L((0, []), Series(["b"], index=["x"], dtype="category")))
 t("mask-where.3d-tuple-one-row-object", so, lambda o: o.__setitem__([False, False, True], (((8,),), ((7,),), ((6,),))))
 t("mask-where.3d-empty-bool", lambda: Series([True, False, True]), lambda o: o.__setitem__([True] * 3, [[[]], [[]], [[]]]))
+# a category Series set into other columns: its values (the categories at the codes), with a plain Series' rules
+cs = lambda v, **k: Series(v, dtype="category", **k)
+t("category-value.str-iloc-slice", lambda: Series(["a", "b", "c"]), I(slice(0, 2), cs(["b", "a"])))
+t("category-value.int8-loc", lambda: Series([1, 2, 3]).astype("int8"), L([0, 1], cs([8, 9])))
+t("category-value.int64-bools", s3, lambda o: o.__setitem__(slice(None), cs([True, False, True])))
+t("category-value.object-mask-missing", so, lambda o: o.__setitem__(np.array(TF), cs([8, 9])))
+t("category-value.frame-str-loc", dstr, L(([0, 2], ["x"]), cs(["b", "a"])))
+t("category-value.label-same-index", s3, L(0, cs([7, 8, 9])))
+t("series-value.label-same-index-str", lambda: Series(["a", "b", "c"]), L(0, Series(["x", "y", "z"])))

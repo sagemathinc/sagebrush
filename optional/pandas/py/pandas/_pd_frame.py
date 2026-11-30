@@ -11,7 +11,7 @@ from ._pd_errors import unsupported_name
 from ._pd_column import Column, column_from, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
-from ._pd_series import Series, _astype, _broadcast, _unbox_0d, _align_rhs, _shown, _value_dtype, _grown_index, _is_2d_bool, _mask_2d_positions, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
+from ._pd_series import Series, _materialised, _astype, _broadcast, _unbox_0d, _align_rhs, _shown, _value_dtype, _grown_index, _is_2d_bool, _mask_2d_positions, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, export_as, is_int_target, take_positions
 from ._pd_datetime import DT, to_us
 from .errors import _INPLACE, inplace_given
@@ -1554,6 +1554,16 @@ class DataFrame(object):
             plan = [(j, [value] * nr, None, False) for j in cols]
         else:
             vals = value.tolist() if isinstance(value, (Series, np.ndarray, Index)) else list(value)
+            if via in ("loc", "iloc") and (tiled or nc == 1 and nr == len(vals) and not rs) and not \
+                    (isinstance(value, (list, tuple)) and vals and all(isinstance(v, (list, tuple)) for v in vals)):
+                # (a category Series set as an array: its values, checked against the columns' dtypes)
+                tc = [self._pd_cols[j] for j in cols]
+                if _is_category_series(value) and via == "iloc" and cs and full and \
+                        any(c.dtype in INTS for c in tc):
+                    # (an integer column replaced whole by .iloc: pandas' TypeError for a category's array)
+                    raise TypeError("Invalid value '%s' for dtype '%s'" % (value.tolist(), tc[0].dtype))
+                value = _materialised(value, tc, cast=not (via == "loc" and not full))
+                vals = value.tolist() if isinstance(value, (Series, np.ndarray, Index)) else list(value)
             if tiled:
                 plan = [(j, vals, _shown(value), False) for j in cols]
             elif vals and all(isinstance(v, (list, tuple)) for v in vals):

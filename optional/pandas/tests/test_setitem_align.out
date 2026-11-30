@@ -1858,3 +1858,17 @@ True
 ('ok', ([0, 1, 2], [1, 2, 8], 'object'), [])
 == mask-where.3d-empty-bool
 ("TypeError: Invalid value '[]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== category-value.str-iloc-slice
+('ok', ([0, 1, 2], ['b', 'a', 'c'], 'str'), [])
+== category-value.int8-loc
+('ok', ([0, 1, 2], [8, 9, 3], 'int8'), [])
+== category-value.int64-bools
+('ok', ([0, 1, 2], [1, 0, 1], 'int64'), [])
+== category-value.object-mask-missing
+('ok', ([0, 1, 2], [8, 2, nan], 'object'), [])
+== category-value.frame-str-loc
+('ok', ((3, 1), [0, 1, 2], ['x'], [['b', 'b', nan]], ['str']), [])
+== category-value.label-same-index
+('ValueError: setting an array element with a sequence.', ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== series-value.label-same-index-str
+('ValueError: setting an array element with a sequence.', ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])

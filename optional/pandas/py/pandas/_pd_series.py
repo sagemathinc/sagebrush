@@ -753,6 +753,7 @@ class Series(object):
         if isinstance(value, Series) and X.is_bool_key(key):
             # (s[mask] = a Series: pandas' where, the Series aligned on all of this one's labels)
             value = _align_where(value, self._pd_index)._pd_take(positions)
+            value = _materialised(value, [self._pd_col], where=True)
         elif X.is_bool_key(key) and isinstance(value, (list, tuple, range, np.ndarray)) and \
                 (not isinstance(value, np.ndarray) or value.ndim == 1) and len(value) == len(self):
             # (a mask's list-like value as long as the Series goes through pandas' where: as an array, of which the
@@ -799,6 +800,12 @@ class Series(object):
         shown, listed: as prepare_set takes them (by default from value);
         scalar: a scalar key, at which an Index is one value."""
         value = _unbox_0d(value)
+        if isinstance(value, Series):
+            from . import _pd_category as CT
+            if scalar and isinstance(value._pd_col, CT.CatColumn) and not isinstance(self._pd_col, CT.CatColumn):
+                # (a category Series at one label: pandas' ValueError for its array)
+                raise ValueError("setting an array element with a sequence.")
+            value = _materialised(value, [self._pd_col], len(value) == len(positions))
         one = scalar and isinstance(value, Index)
         # (an Index at one label is one value, which an object Series holds)
         values = [value] * len(positions) if one else _broadcast(value, len(positions))
@@ -844,6 +851,12 @@ class Series(object):
         if not positions:
             return []
         if scalar:
+            if isinstance(value, Series) and len(self) != 1 and value.index.equals(self._pd_index):
+                # (labels equal to this Series': pandas takes the value's array as it is, which one label doesn't
+                # hold, after refusing an array the column doesn't hold, its TypeError: tried on a copy)
+                trial = Series._pd_new(self._pd_col.copy(), self._pd_index, self._pd_name)
+                trial._pd_set_positions(list(range(len(self))), value)
+                raise ValueError("setting an array element with a sequence.")
             ser = _align_rhs(value, self._pd_index)
             return ser._pd_col.value(positions[0])
         return _align_rhs(value, self._pd_index._pd_take(positions))
@@ -1318,6 +1331,54 @@ def _align_where(value, target):
         raise ValueError("cannot reindex on an axis with duplicate labels")
     positions = get_indexer(value.index, target, rule=False)
     return Series._pd_new(_filled_take(value._pd_col, positions), target, value._pd_name)
+
+
+def _materialised(value, target_cols, check=True, where=False, cast=True):
+    """A category Series set into columns none of which is a category, as
+    pandas takes it: its values, the categories taken at the codes (numpy's
+    array of them: missing values, where a code is -1, make integers
+    floats), checked against each target column's dtype first. An integer
+    column takes no missing value, and integers (or bools) that fit it (cast: as they
+    are, else as int64 values); a str column only string categories; a bool
+    column none (pandas fails with an AssertionError, a TypeError here).
+    where (s[mask] = value): an object column takes the values as objects,
+    integers kept. check=False (a value of another length than the
+    positions, which pandas' length check refuses first): no dtype checks.
+    Other values are returned as they were."""
+    from . import _pd_category as CT
+    if not (isinstance(value, Series) and isinstance(value._pd_col, CT.CatColumn)) or \
+            any(isinstance(c, CT.CatColumn) for c in target_cols):
+        return value
+    col = value._pd_col
+    vals = col.tolist()
+    cats = col.dtype.categories.tolist()
+    missing = bool((col._pd_codes < 0).any())
+    shown = "[%s]" % ", ".join("NaN" if is_missing(v) else repr(v) for v in vals)
+    dts = [c.dtype for c in target_cols]
+    for d in dts if check else ():
+        if d == "bool" or d in INTS and missing:
+            raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, d))
+        if d is STR and not (cats and all(isinstance(c, str) for c in cats)):
+            raise TypeError("Invalid value for dtype 'str'. Value should be a string or missing value (or array of "
+                            "those).")
+    if where and any(d == "object" for d in dts):
+        plain = column_from(vals, "object")
+    elif not cats:
+        plain = column_from(vals, "float64")
+    else:
+        plain = col.decoded()
+        ints = [d for d in dts if d in INTS]
+        if cast and ints and plain.dtype == "bool":
+            # (bools are integers to an integer column)
+            plain = _astype(plain, "int64")
+        if check and cast and ints and plain.dtype in INTS and len(set(ints)) == 1 and ints[0] != plain.dtype:
+            # (an integer column takes integer categories that fit it, as pandas' np_can_hold_element)
+            info = np.iinfo(ints[0])
+            if all(info.min <= v <= info.max for v in vals):
+                plain = _astype(plain, ints[0])
+            else:
+                raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, ints[0]))
+    return Series._pd_new(plain, value._pd_index, value._pd_name)
 
 
 def _where_values(value, positions, dtype):
