@@ -583,6 +583,25 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const before = await snapshot();
   const plusOne = await as(h.account, "/api/fleet/v1/chain", { method: "POST", body: await core.seal("sb.device-chain.v1", h.sN, { ...h.body("genesis", { device: { id: h.nId, alg: "ed25519", key: core.b64(h.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(h.R.raw) } }), auth_time_ms: now - 499 }, h.N), reauth: now - 500 });
   ok(plusOne.status === 401 && errorOf(plusOne) === "stale_auth" && (await snapshot()) === before, "R4: auth_time_ms = reauth_ms + 1: stale_auth, nothing written", plusOne.json);
+  // (R6: not only a genesis: an append to an initialized fleet, under a session never re-authenticated or a stale one)
+  const k = await fleetOf().init();
+  ok((await k.post(await k.genesisBytes())).status === 200, "R6 setup: a fleet with its genesis");
+  const policy = async () => k.entry("policy", { policy: { require_native_for_widening: true } });
+  for (const [why, reauth] of [["never re-authenticated", "null"], ["re-authenticated more than AUTH_MS ago", now - W.AUTH_MS - 60_000]]) {
+    const b6 = await snapshot();
+    const r6 = await k.post(await policy(), k.account, reauth);
+    ok(r6.status === 401 && errorOf(r6) === "stale_auth" && (await snapshot()) === b6, `R6: a policy entry appended to an initialized fleet by a session ${why}: stale_auth, nothing written`, r6.json);
+  }
+  ok((await k.post(await policy())).status === 200, "R6: the same policy entry under a fresh re-authentication: appended");
+  // (R7: an entry with no auth_time_ms is bad_form, not a stale_auth from comparing undefined)
+  const m = await fleetOf().init();
+  const noTime = { ...m.body("genesis", { device: { id: m.nId, alg: "ed25519", key: core.b64(m.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(m.R.raw) } }) };
+  delete noTime.auth_time_ms;
+  let bytes7;
+  try { bytes7 = await core.seal("sb.device-chain.v1", m.sN, noTime, m.N); } catch { bytes7 = core.enc(core.canonText({ v: 1, type: "sb.device-chain.v1", signer: m.sN, body: noTime, sig: "AAAA" })); }
+  const b7 = await snapshot();
+  const r7 = await as(m.account, "/api/fleet/v1/chain", { method: "POST", body: bytes7, reauth: now });
+  ok(r7.status === 400 && errorOf(r7) === "bad_form" && (await snapshot()) === b7, "R7: an entry without auth_time_ms: bad_form, nothing written", r7.json);
 }
 
 await mf.dispose();
