@@ -7101,6 +7101,16 @@
   "class": "none",
   "owner": "python (@sagebrush-python)",
   "reason": "CPython's own C-long conversion message (OverflowError: Python int too large to convert to C long), as its C _abc's _abc_init raises for an __abc_tpflags__ outside a C long; matches CPython 3.14.10; not a Sagebrush limit."
+  },
+ "lib/_pydatetime.py :: date._add_days :: if 0 < ordinal <= _MAXORDINAL: #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "CPython date and datetime representable range"
+ },
+ "lib/_pydatetime.py :: datetime._add_delta :: if 0 < ordinal <= _MAXORDINAL: #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "CPython date and datetime representable range"
  },
  "lib/_pyjs_digest.py :: _compare_digest :: raise TypeError(\"unsupported operand types(s) or combination of types: '%s' and '%s'\" #0": {
   "class": "none",
