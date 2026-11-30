@@ -49,10 +49,11 @@ export const ROUTES = {
 
 /**
  * Each route's answer is read up to its cap, counted as it streams in: a longer one is refused (limit) before it is held
- * whole. /chain and /grants pages are CHAIN_PAGE_BYTES and /hosts is FLEET_HOSTS_BYTES (reads r4); /fleet, /state and
+ * whole. /chain pages are CHAIN_PAGE_BYTES, /grants pages the Worker's LINEAGE_PAGE_BYTES (one 1 MB grant escaped), and /hosts
+ * is FLEET_HOSTS_BYTES (reads r4); /fleet, /state and
  * /ops get caps of their own, well above what their shapes need.
  */
-export const CAPS = { fleet: 4096, chain: 1_048_576, hosts: 1_048_576, grants: 1_048_576, state: 262_144, ops: 65_536, fixtures: 8_388_608 } as const;
+export const CAPS = { fleet: 4096, chain: 1_048_576, hosts: 1_048_576, grants: 2_000_066, state: 262_144, ops: 65_536, fixtures: 8_388_608 } as const;
 /** At most this many hosts in a fleet, grants in a page and ops in a list (reads r4): more is refused, never cut. */
 export const HOSTS_MAX = 64, GRANTS_MAX = 16, OPS_MAX = 64;
 
