@@ -27,6 +27,11 @@ const expected = {
 7 failed slice freed 98
 7 repeat count first OverflowError MemoryError BufferError [1, 2]
 7 empty repeat count OverflowError None
+7 index repeat count None True BufferError OverflowError BufferError [1, 2]
+7 index repeat released True [1, 2, 1, 2] [] [1, 2, 1, 2]
+7 insert checks first TypeError OverflowError TypeError BufferError [1, 2]
+7 frombytes checks first TypeError TypeError ValueError BufferError [1, 2]
+7 insert released [1, 3, 2] TypeError TypeError [1, 3, 2]
 ` },
   8: { name: "live iteration", output: `8 iterator type memory_iterator True
 8 live 120 121 99 StopIteration

@@ -99,6 +99,37 @@ def exports():
         print('7 empty repeat count', result(imul, a, 1 << 63), result(imul, a, 2))
 
 
+
+    class Count:
+        def __init__(self, value):
+            self.value = value
+
+        def __index__(self):
+            return self.value
+
+
+    a = array('i', [1, 2])
+    b = a
+    with memoryview(a):
+        print('7 index repeat count', result(imul, a, Count(1)), a is b,
+              result(imul, a, Count(2)), result(imul, a, Count(1 << 63)),
+              result(imul, a, Count(0)), a.tolist())
+    a *= Count(2)
+    print('7 index repeat released', a is b, a.tolist(), (a * Count(0)).tolist(),
+          (Count(1) * a).tolist())
+    a = array('i', [1, 2])
+    with memoryview(a):
+        print('7 insert checks first', result(a.insert, '1', 3),
+              result(a.insert, 1 << 63, 3), result(a.insert, 0, 'x'),
+              result(a.insert, Count(0), 3), a.tolist())
+        print('7 frombytes checks first', result(a.frombytes, a),
+              result(a.frombytes, array('h', [1, 2])),
+              result(a.frombytes, b'abc'), result(a.frombytes, b'abcd'), a.tolist())
+    a.insert(Count(-1), 3)
+    print('7 insert released', a.tolist(), result(a.frombytes, a),
+          result(a.insert, 1.0, 3), a.tolist())
+
+
 def iteration():
     # #8: iteration sees writes, also through a reversed typed view.
     a = bytearray(b'abc')

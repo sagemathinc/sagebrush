@@ -4,6 +4,7 @@
 
 import { T, PyBytes, NotImplemented, raise, typeName, tuple, typeOf, table, checkResizable } from "./object";
 import * as O from "./ops";
+import { ssizeArg } from "./argconv";
 import { repr } from "./format";
 import * as Ty from "./types";
 import { newBuiltinModule } from "./modules";
@@ -208,9 +209,16 @@ newBuiltinModule("array", (m) => {
     r.n += src.length;
     return r;
   });
+  // (the repeat count of __mul__, __rmul__ and __imul__: any index,
+  // converted once and index-sized, else OverflowError, as CPython's slot
+  // wrapper; no __index__ NotImplemented, so the other operand is tried)
+  const repeatCount = (k: any): O.Count | undefined => (O.isPyInt(k) || Ty.lookupDunder(k, "__index__") !== undefined ? O.ssizeCount(k) : undefined);
   const repeat = (r: PyArray, k: any) => {
-    if (!O.isPyInt(k)) return NotImplemented;
-    const times = Math.max(0, Number(k));
+    const c = repeatCount(k);
+    return c === undefined ? NotImplemented : repeatN(r, c);
+  };
+  const repeatN = (r: PyArray, c: O.Count) => {
+    const times = Number(c);
     const out = new PyArray(r.tc, r.n * times);
     for (let t = 0; t < times; t++) out.a.set(r.a.subarray(0, r.n) as any, t * r.n);
     out.n = r.n * times;
@@ -219,15 +227,15 @@ newBuiltinModule("array", (m) => {
   M("__mul__", repeat);
   M("__rmul__", repeat);
   M("__imul__", (r: PyArray, k: any) => {
-    if (!O.isPyInt(k)) return NotImplemented;
     // (the count index-sized first, else OverflowError, even for an empty
     // array, then a size past Py_ssize_t a MemoryError, both before the
     // export check, as CPython's slot wrapper and array_inplace_repeat)
-    const c = O.ssizeCount(k);
+    const c = repeatCount(k);
+    if (c === undefined) return NotImplemented;
     if (r.n === 0 || c === 1) return r;
     if (BigInt(r.n * r.itemsize) * BigInt(c) > 9223372036854775807n) raise(T.MemoryError);
     checkResizable(r);
-    const x = repeat(r, k);
+    const x = repeatN(r, c);
     r.a = x.a;
     r.n = x.n;
     return r;
@@ -249,7 +257,14 @@ newBuiltinModule("array", (m) => {
     for (const v of vals) r.push(v);
     return null;
   });
-  M("frombytes", (r: PyArray, b: any) => (r.frombytes(O.bufferOf(b) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(b)}'`)), null));
+  M("frombytes", (r: PyArray, b: any) => {
+    const bytes = O.bufferOf(b) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(b)}'`);
+    // (an array of wider items is refused before any resize, as CPython's
+    // check of the buffer's itemsize)
+    if (b instanceof PyArray && b.itemsize !== 1) raise(T.TypeError, "a bytes-like object is required");
+    r.frombytes(bytes);
+    return null;
+  });
   M("tobytes", (r: PyArray) => new PyBytes(r.bytes().slice()));
   M("fromunicode", (r: PyArray, s: string) => {
     if (r.tc !== "u") raise(T.ValueError, "fromunicode() may only be called on unicode type arrays");
@@ -261,8 +276,11 @@ newBuiltinModule("array", (m) => {
     return r.items().join("");
   });
   M("insert", (r: PyArray, i: any, v: any) => {
+    // (the position an index, index-sized, then the value converted, both
+    // before the resize, as CPython's argument conversion and ins1)
+    const k = ssizeArg(i);
     const x = r.conv(v);
-    let j = Number(i);
+    let j = Number(k);
     if (j < 0) j = Math.max(0, j + r.n);
     j = Math.min(j, r.n);
     r.reserve(r.n + 1);
