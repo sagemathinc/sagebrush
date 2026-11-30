@@ -176,6 +176,12 @@ class IntegerModRing_:
             return "Finite Field of size %d" % self._n
         return "Ring of integers modulo %d" % self._n
 
+    def __eq__(self, other):
+        return isinstance(other, IntegerModRing_) and (self._n, self._is_gf) == (other._n, other._is_gf)
+
+    def __hash__(self):
+        return hash((self._n, self._is_gf))
+
     def _latex_(self):
         return "\\Bold{F}_{%d}" % self._n if self._is_gf else "\\ZZ/%d\\ZZ" % self._n
 
@@ -476,7 +482,12 @@ class IntegerModRing_:
             sage: GF(23).multiplicative_generator(), Integers(18).multiplicative_generator()
             (5, 11)
         """
-        return _elt(self, int(primitive_root(self._n)))
+        if self._n == 1:
+            raise ArithmeticError
+        try:
+            return _elt(self, int(primitive_root(self._n)))
+        except ValueError:
+            raise ValueError("multiplicative group of this ring is not cyclic") from None
 
     def primitive_element(self):
         """A generator of the multiplicative group of the prime field GF(p) (the least one, as
@@ -523,12 +534,12 @@ def IntegerModRing(n=0, is_field=False, category=None):
         sage: IntegerModRing(15), Zmod(15) is Integers(15)
         (Ring of integers modulo 15, True)
     """
-    n = int(n)
-    if n <= 0:
-        raise NotImplementedError("Integers(0) (= ZZ) and negative moduli are not available here")
+    n = int(_Integer(n))
+    if n == 0:
+        return _sa().ZZ
     key = ("Z", n)
     if key not in _RINGS:
-        _RINGS[key] = IntegerModRing_(n)
+        _RINGS[key] = IntegerModRing_(abs(n))
     return _RINGS[key]
 
 
@@ -734,6 +745,11 @@ class IntegerMod:
         """
         return _Integer(self._v)
 
+    def _reduce_modulo(self, n):
+        if self._parent._n % n:
+            raise ArithmeticError("reduction modulo %s not defined" % n)
+        return self._v % n
+
     def lift_centered(self):
         """The representative in (-n/2, n/2].
 
@@ -812,11 +828,14 @@ class IntegerMod:
         return None
 
     def _coerce_pair(self, b, op, rev=False):
-        """(ring, a, b) for a binary operation, the smaller modulus winning."""
+        """(ring, a, b) for a binary operation in the common quotient."""
         refuse_inexact(self, b, op, rev)
-        if isinstance(b, IntegerMod) and b._parent is not self._parent and self._parent._n % b._parent._n == 0:
-            R = b._parent
-            return R, self._v % R._n, b._v
+        if isinstance(b, IntegerMod) and b._parent is not self._parent:
+            na, nb = self._parent._n, b._parent._n
+            if na % nb == 0:
+                return b._parent, self._v % nb, b._v
+            if nb % na and (n := _m.gcd(na, nb)) > 1:
+                return Zmod(n), self._v % n, b._v % n
         v = self._other(b, op)
         if v is None:
             return None
@@ -856,6 +875,8 @@ class IntegerMod:
 
     def __rmul__(self, b):
         refuse_inexact(self, b, "*", True)
+        if isinstance(b, _F):
+            _no_coercion("*", b, self)
         return self.__mul__(b)
 
     def _inverse_value(self, v, n):
@@ -937,7 +958,8 @@ class IntegerMod:
                 return self._v == b._v % na
             if na % nb == 0:
                 return self._v % nb == b._v
-            return False
+            n = _m.gcd(na, nb)
+            return n > 1 and self._v % n == b._v % n
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:
@@ -1012,8 +1034,9 @@ class IntegerMod:
                                    for p, e in _factor_int(self._parent._n))
 
     def sqrt(self, extend=True, all=False):
-        """A square root (the least, as an integer); all=True: all of them,
-        sorted.
+        """A square root, adjoining one when needed if extend=True.
+
+        With all=True, return the sorted roots in the original ring.
 
         EXAMPLES::
 
@@ -1024,7 +1047,15 @@ class IntegerMod:
         if all:
             return [_elt(self._parent, r) for r in roots]
         if not roots:
-            raise ValueError("self must be a square")
+            if not extend:
+                raise ValueError("self must be a square")
+            name = "sqrt%d" % self._v
+            if not self._parent.is_field():
+                from _sage_frac import QuotientRing_
+                R = self._parent["x"]
+                return QuotientRing_(R, R.gen() ** 2 - self, name).gen()
+            p = self._parent._n
+            return GF(p * p, name, modulus=[-self._v, 0, 1]).gen()
         return _elt(self._parent, roots[0])
 
     square_root = sqrt
@@ -1079,9 +1110,11 @@ class IntegerMod:
             raise ValueError("no nth root")
         return rs[0]
 
-    def log(self, b=None):
+    def log(self, b=None, order=None, check=False):
         """The discrete logarithm: k with b^k = self (b default: the
         multiplicative generator).
+
+        If check=True, verify that order is the order of b.
 
         EXAMPLES::
 
@@ -1093,10 +1126,17 @@ class IntegerMod:
             ValueError: no logarithm of 3 found to base 6 modulo 7
         """
         n = self._parent._n
+        if not self.is_unit():
+            raise ValueError("logarithm of %s is not defined since it is not a unit modulo %d" % (self, n))
         if b is None:
             b = self._parent.multiplicative_generator()
         b = self._parent(b)
-        k = _dlog(self._v, b._v, n, _order_mod(b._v, n), lambda x, y: x * y % n, 1)
+        if not b.is_unit():
+            raise ValueError("logarithm with base %s is not defined since it is not a unit modulo %d" % (b, n))
+        actual_order = _order_mod(b._v, n)
+        if check and order != actual_order:
+            raise ValueError("base does not have the provided order")
+        k = _dlog(self._v, b._v, n, actual_order, lambda x, y: x * y % n, 1 % n)
         if k is None:
             raise ValueError("no logarithm of %s found to base %s modulo %d" % (self, b, n))
         return _Integer(k)
@@ -1347,6 +1387,8 @@ def _sqrt_mod_prime_power(a, p, e):
         v += 1
     if v % 2:
         return [], 1
+    # Divide a and the square of each root by p^v. The reduced congruence
+    # has a unit right-hand side, so lifting never has a singular odd derivative.
     scale = p ** (v // 2)
     e -= v
     q = p ** e
@@ -1419,15 +1461,19 @@ def primitive_root(n, check=True):
         sage: primitive_root(23), primitive_root(18), primitive_root(2), primitive_root(40487^2)
         (5, 11, 1, 10)
     """
-    n = int(n)
+    n = abs(int(_Integer(n)))
     if n in (1, 2):
         return _Integer(n - 1 if n == 2 else 0)
     if n == 4:
         return _Integer(3)
-    f = _factor_int(n)
+    f = _factor_int(n) if n else []
     odd = [(p, e) for p, e in f if p != 2]
     twos = [e for p, e in f if p == 2]
     if len(odd) != 1 or (twos and twos[0] > 1):
+        if not check:
+            from _sage_numfun import PariError
+            detail = "n = %d" % n if n else "argument = 0"
+            raise PariError("domain error in znprimroot: " + detail)
         raise ValueError("no primitive root")
     p, e = odd[0]
     pk = p ** e
@@ -1439,6 +1485,15 @@ def primitive_root(n, check=True):
     if twos:
         g = g if g % 2 else g + pk
     return _Integer(g)
+
+
+def quadratic_residues(n):
+    """The sorted distinct squares modulo n, including zero."""
+    n = abs(int(n))
+    if n == 0:
+        raise ZeroDivisionError("integer modulo by zero")
+    _check_residue_list(n, n // 2 + 1, "The list of quadratic residues")
+    return sorted({_Integer(x * x % n) for x in range(n // 2 + 1)})
 
 
 # ------------------------------------------------------------------ polynomials over F_p (ints)
