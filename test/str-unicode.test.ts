@@ -18,3 +18,13 @@ test("casing a string whose worst-case output would not fit but whose result doe
   const got = execFileSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "-c", code], { encoding: "utf8", timeout: 120000 });
   assert.equal(got, "17000000 201 201\n");
 });
+
+// (the second review: a large two-byte string the host maps unchanged was built chunk by chunk and could exhaust
+// the heap; the host maps such a string at once, in one flat string, as the base did)
+test("lowercasing, uppercasing and capitalizing a large string the host maps whole, under a small heap: CPython's result", () => {
+  for (const mode of ["lower", "upper", "capitalize"]) {
+    const code = `out = getattr("\\u4e00" * 21_500_000, "${mode}")()\nprint(len(out), ord(out[0]), ord(out[-1]))`;
+    const got = execFileSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "-c", code], { encoding: "utf8", timeout: 120000 });
+    assert.equal(got, "21500000 19968 19968\n", mode);
+  }
+});

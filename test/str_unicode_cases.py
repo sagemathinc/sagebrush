@@ -68,3 +68,7 @@ for check in (lambda: str.isalpha(1), lambda: "abc".title(None), lambda: str.swa
         print("argument-error", type(error).__name__)
     else:
         print("argument-error", "returned")
+
+# whole strings the host maps at once, and strings with a character it doesn't (both paths)
+for text in ("éa一Ⅰ", "ÉA一ⅰ", "ßéa", "ΑΣ ΑΣΑ", "ǆa", "ǅÉ", "ﬀé", "aͅ", "İé", "\U0001e922é", "ΣΑ", "aΣ!", "ŉé"):
+    row("host-paths", (text.upper(), text.lower(), text.capitalize(), (text * 3).capitalize(), (text * 3).lower()))

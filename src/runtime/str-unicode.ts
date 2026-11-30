@@ -64,10 +64,31 @@ function followedByCased(s: string, i: number): boolean {
 }
 
 type Mapping = Case | "capitalize" | "swapcase";
+// The characters whose Python mapping isn't the host's own (the overrides, Unicode 17 assignments, and the final
+// sigma's context): a string without any is mapped by the host at once, in one flat string, as before
+const cls = (keys: Iterable<string>) => [...keys].map((c) => `\\u{${c.codePointAt(0)!.toString(16)}}`).join("");
+let special: Record<"upper" | "lower", RegExp> | undefined;
+function hostMaps(s: string, mode: "upper" | "lower"): boolean {
+  special ??= {
+    upper: new RegExp(`[${cls(Data.UPPER_OVERRIDES.keys())}]|${Data.AFTER_UNICODE_16.source}`, "u"),
+    lower: new RegExp(`[${cls(Data.LOWER_OVERRIDES.keys())}\\u03a3]|${Data.AFTER_UNICODE_16.source}`, "u"),
+  };
+  return /^[\x00-\x7f]*$/.test(s) || !special[mode].test(s);
+}
+
 export function mapCase(s: string, mode: Mapping): string {
-  if (/^[\x00-\x7f]*$/.test(s) && (mode === "upper" || mode === "lower")) {
+  if ((mode === "upper" || mode === "lower") && hostMaps(s, mode)) {
     admitHeap(s.length, "string casing");
     return mode === "upper" ? s.toUpperCase() : s.toLowerCase();
+  }
+  if (mode === "capitalize" && s.length > 2) {
+    // (the first character by its title mapping, the rest lowercased by the host when it can be)
+    const first = String.fromCodePoint(s.codePointAt(0)!), rest = s.slice(first.length);
+    if (hostMaps(rest, "lower")) {
+      const head = mapCase(first, "capitalize");
+      allocStr(head.length + rest.length);
+      return head + mapCase(rest, "lower");
+    }
   }
   // (the output admitted as it grows, chunk by chunk: a worst-case estimate
   // up front would refuse results that fit)
