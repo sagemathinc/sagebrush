@@ -592,6 +592,8 @@ for c in ("no", "safe", "unsafe"):
     show("concat stack vstack hstack casting %s owns" % c, lambda: (own(np.concatenate([t, t], axis=1, casting=c)), own(np.stack([t, t], axis=1, casting=c)),
                                                                     own(np.vstack([t, t], casting=c)), own(np.hstack([t, t], casting=c))))
 show("concat dtype owns", lambda: (own(np.concatenate([t, t], axis=1, dtype=float)), own(np.concatenate([f3, f3], axis=2, dtype=float))))
+for dt in (object, "U1"):
+    show("concat hstack partition %s transposed owns" % dt, lambda: (lambda a: [(r.tolist(), own(r)) for r in (np.concatenate([a, a], axis=np.int64(1)), np.hstack([a, a], dtype=a.dtype), np.partition(a, 0))])(np.array([[3, 1], [4, 2]], dtype=dt).T))
 # (take's writeback with two failing values: the first in out's memory order named; a string source of 3 or 5
 # characters goes through NumPy's buffer of 128, so none before a failure in its first 128 is written)
 show("take out writeback two bad reversed", after(lambda y: np.take(["bad_c", "bad_r", "3"], [0, 1, 2], out=y), np.zeros(3, int)[::-1]))

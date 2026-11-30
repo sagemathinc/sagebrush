@@ -5808,7 +5808,7 @@ newBuiltinModule("_numpy", (m) => {
   // (lib/numpy's: a view over a copy no one else holds, made the owner of
   // that copy's data, as NumPy's asfortranarray result is)
   fn("_own", (a: any) => {
-    if (!(a instanceof NDArray)) raise(T.TypeError, "_own: an ndarray is required");
+    if (!(a instanceof NDArray || a instanceof StrArray || a instanceof ObjArray)) raise(T.TypeError, "_own: an ndarray is required");
     a.base = null;
     return a;
   });
