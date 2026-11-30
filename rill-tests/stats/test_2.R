@@ -149,3 +149,5 @@ summary()
 quote(a/b); quote(1/3 - 2^-52); quote(a %% b); quote(a %/% b); quote(a %in% b); quote((a + b)/c)
 #-- audit-witnesses
 quantile(c(0, 1), .5, names = FALSE, type = 1); median(1:3); var(1:3); sd(1:3); quantile(1, 0)
+#-- quantile-digits-infinite
+quantile(1:3, digits = Inf)

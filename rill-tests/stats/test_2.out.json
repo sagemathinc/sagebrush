@@ -419,6 +419,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 0\n[1] 2\n[1] 1\n[1] 1\n0% \n 1 \n"
+  },
+  {
+   "id": "quantile-digits-infinite",
+   "status": 0,
+   "stderr": "Warning message:\nIn formatC(x, format = \"fg\", width = 1, digits = digits) :\n  'digits' reduced to 50\n",
+   "stdout": "  0%  25%  50%  75% 100% \n 1.0  1.5  2.0  2.5  3.0 \n"
   }
  ],
  "file": "rill-tests/stats/test_2.R",

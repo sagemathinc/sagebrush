@@ -326,8 +326,12 @@ def quantile(sess, call, args):
     names = True if names is MISSING else _flag(names, "quantile(names =)")
     digits = _arg(args, "digits")
     digits = 7 if digits is MISSING else _number(digits, "quantile(digits =)")
-    if names and probs and not (digits == int(digits) and 1 <= digits <= 50):
-        raise NotSupported("quantile(digits =) other than 1 to 50")
+    if names and probs and digits > 50:
+        # (formatC's limit, R 4.5.3: quantile(1:3, digits = Inf) names with 50 digits and warns)
+        sess.warn("'digits' reduced to 50", _inner('formatC(x, format = "fg", width = 1, digits = digits)'))
+        digits = 50
+    if names and probs and not (digits == int(digits) and digits >= 1):
+        raise NotSupported("quantile(digits =) other than a whole number from 1")
     if x.type == "complex":
         raise NotSupported("quantile() of complex numbers")
     rtype = "character" if x.type == "character" else "double"
