@@ -1899,6 +1899,7 @@
   "cd6784b42e0936c4": {"decl":"src/runtime/object.ts :: dunderFn","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
   "6c5d75c3edc4ffe7": {"decl":"src/runtime/object.ts :: dunderOf","class":"allocates","via":"src/runtime/object.ts :: dunderFn"},
   "f6c6fedc0b0e7bb9": {"decl":"src/runtime/object.ts :: effectiveNew","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
+  "db250a64b33a4e07": {"decl":"src/runtime/object.ts :: end","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
   "4ee562e1313a991f": {"decl":"src/runtime/object.ts :: genericGetattr","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
   "7ff7455bdc07f4e8": {"decl":"src/runtime/object.ts :: getattr","class":"allocates","via":"web/lib-lazy.ts :: get"},
   "ff4261013357f3ad": {"decl":"src/runtime/object.ts :: globalsDict","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},

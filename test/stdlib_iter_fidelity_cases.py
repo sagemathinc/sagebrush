@@ -420,3 +420,101 @@ class ODHooks(OrderedDict):
 o = ODHooks(a=1, b=2)
 show("OrderedDict views past subclass hooks", lambda: ("a" in o.keys(), "z" in o.keys(), ("a", 1) in o.items(), ("a", 2) in o.items(),
                                                        1 in o.values(), 99 in o.values(), len(o.keys()), len(o.values()), len(o.items())))
+
+
+# move_to_end: the dict's one lookup, so a key its own __eq__ deletes is not found (KeyError), and the end compared as
+# it is after the key's __hash__ ran
+class Alias:
+    def __init__(self, d=None):
+        self.d = d
+
+    def __hash__(self):
+        return 7
+
+    def __eq__(self, other):
+        if self.d is not None:
+            del self.d[self]
+            self.d = None
+            return True
+        return NotImplemented
+
+
+def move_deleted(last):
+    stored = Alias()
+    o = OrderedDict([(stored, 1), ("b", 2)])
+    stored.d = o
+    show(f"move_to_end of a key its __eq__ deletes, last={last}", lambda: o.move_to_end(Alias(), last))
+    return len(o), list(o), stored in o
+
+
+show("move_to_end of a key its __eq__ deletes: after", lambda: (move_deleted(True), move_deleted(False)))
+
+
+class HashMoves(str):
+    od = None
+
+    def __hash__(self):
+        if HashMoves.od is not None:
+            o, HashMoves.od = HashMoves.od, None
+            o.move_to_end("a")
+        return str.__hash__(self)
+
+    def __eq__(self, other):
+        return str.__eq__(self, other)
+
+
+def move_hash_moves():
+    o = OrderedDict.fromkeys("abc")
+    HashMoves.od = o
+    o.move_to_end(HashMoves("c"))
+    return "".join(o)
+
+
+show("move_to_end: the end as it is after the key's __hash__", move_hash_moves)
+
+
+# values() membership: the values iterated in order, as they are when reached, each compared with ==
+class SetsB:
+    def __eq__(self, other):
+        o["b"] = 99
+        return False
+
+
+o = OrderedDict(a=SetsB(), b=2)
+show("OrderedDict values membership reads each value when reached", lambda: (2 in o.values(), 99 in o.values()))
+
+
+# this module's own move_to_end without the runtime (as CPython runs it in some tests): the same moves, no unrelated
+# key compared, the exact end key not looked up
+def module_od():
+    try:
+        import _pyjs_types  # noqa: F401
+        return OrderedDict
+    except ImportError:
+        import importlib.util
+        import os
+        spec = importlib.util.spec_from_file_location("_lib_collections", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "collections", "__init__.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.OrderedDict
+
+
+def module_moves():
+    OD = module_od()
+    a, b = RaisingEq(1), RaisingEq(2)
+    o = OD([(a, "a"), (b, "b")])
+    out = []
+    for args in ((b,), (a, False), (a,), (b, False), (b,)):
+        try:
+            out.append((o.move_to_end(*args), list(o.values())))
+        except BaseException as e:
+            out.append(type(e).__name__)
+    o = OD([(2, "b"), (1, "a")])
+    o.move_to_end(1.0, False)
+    o.move_to_end(2.0)
+    it = iter(o)
+    o.move_to_end(2)
+    return out, list(o), pulls(it, 1)
+
+
+show("move_to_end of this module without the runtime", module_moves)

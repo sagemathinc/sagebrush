@@ -639,7 +639,12 @@ class _odict_values(_odict_view, _collections_abc.ValuesView):
     __slots__ = ()
 
     def __contains__(self, value):
-        return value in dict.values(self._mapping)
+        # (the values iterated in order, each compared with ==, as CPython's sequence search over odict_values,
+        # which has no sq_contains)
+        for v in self:
+            if v is value or v == value:
+                return True
+        return False
 
     def __iter__(self):
         return _odict_iterator(self._mapping, iter(dict.values(self._mapping)))
@@ -686,29 +691,27 @@ class OrderedDict(dict):
         # (a key that moves is a mutation its iterators see, as CPython's
         # od_state; one at that end already is not moved)
         # (last read once, as CPython's "p" argument; the key found in the dict itself, never through a subclass's
-        # __contains__: the end entry's key itself, else one lookup by hash, the entry found compared with the end
-        # one by identity, so no other key is compared with it, as CPython's _odict_find_node; the entry moved with
-        # its stored key: move_to_end(1.0) keeps the key 1. All of it the runtime's dict_move_to_end; under CPython,
-        # which runs this module in some tests, by the stored key found)
+        # __contains__: the end entry's key itself, else the dict's one lookup, the entry found compared with the end
+        # one by identity, so no other key is compared with it, as CPython's OrderedDict_move_to_end_impl; the entry
+        # moved with its stored key: move_to_end(1.0) keeps the key 1. All of it the runtime's dict_move_to_end;
+        # under CPython, which runs this module in some tests, a pop and the stored key found by identity)
         last = bool(last)
         try:
             from _pyjs_types import dict_move_to_end
         except ImportError:
-            if not dict.__contains__(self, key):
-                raise KeyError(key)
-            end = next(dict.__reversed__(self) if last else dict.__iter__(self))
-            stored = next(k for k in dict.__iter__(self) if k is key or k == key)
-            if stored is end:
+            keys = list(dict.__iter__(self))
+            if keys and keys[-1 if last else 0] is key:
                 return
             value = dict.pop(self, key)
-            if last:
-                dict.__setitem__(self, stored, value)
-            else:
-                items = list(dict.items(self))
+            left = set(map(id, dict.__iter__(self)))
+            stored = next(k for k in keys if id(k) not in left)
+            items = [] if last else list(dict.items(self))
+            if not last:
                 dict.clear(self)
-                dict.__setitem__(self, stored, value)
-                for k, v in items:
-                    dict.__setitem__(self, k, v)
+            dict.__setitem__(self, stored, value)
+            dict.update(self, items)
+            if stored is keys[-1 if last else 0]:
+                return
         else:
             moved = dict_move_to_end(self, key, last)
             if moved == 0:

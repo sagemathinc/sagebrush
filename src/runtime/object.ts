@@ -1930,15 +1930,18 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
 }
 
 // OrderedDict.move_to_end's move: the entry of key k, its stored key kept, to the end (or the front). 0 if there is
-// no such key, 1 if it moved, 2 if it is at that end already (as CPython's: the end entry's key k itself is found
-// with no hash; otherwise one lookup, its key's hash made once, and the entry found compared by identity with the end
-// one, so no other key is compared with k).
+// no such key, 1 if it moved, 2 if it is at that end already. As CPython's OrderedDict_move_to_end_impl: the end
+// entry's key k itself is found with no hash; otherwise one lookup (dictGet's, its key's hash made once), an entry
+// deleted by a key's __eq__ meanwhile not found, and the entry found compared by identity with the end one as it is
+// after the lookup, so no other key is compared with k.
 export function dictMoveToEnd(d: PyDict, k: any, last: boolean): number {
+  const end = (): any => {
+    let e: any;
+    for (e of d.$m.keys()) if (!last) break;
+    return e;
+  };
   if (d.$m.size === 0) return 0;
-  let end: any;
-  if (last) for (const m of d.$m.keys()) end = m;
-  else end = d.$m.keys().next().value;
-  if (dictKeyOf(d, end) === k) return 2;
+  if (dictKeyOf(d, end()) === k) return 2;
   let mk: any;
   if (typeof k === "string") mk = d.$m.has(k) ? k : undefined;
   else {
@@ -1951,8 +1954,8 @@ export function dictMoveToEnd(d: PyDict, k: any, last: boolean): number {
       if (mk === undefined && p === undefined) mk = numAlias(d, k, h);
     }
   }
-  if (mk === undefined) return 0;
-  if (mk === end) return 2;
+  if (mk === undefined || !d.$m.has(mk)) return 0;
+  if (mk === end()) return 2;
   const v = d.$m.get(mk);
   if (d.$it !== null) beforeDelete(d.$it);
   if (last) {
