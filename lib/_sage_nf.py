@@ -190,17 +190,21 @@ def _rational_text(x):
         sage: from _sage_nf import _rational_text  # sagebrush only
         sage: [str(_rational_text(t)) for t in ['7/3', ' 7.0', '1e3']]  # sagebrush only
         ['7/3', '7', '1000']
-        sage: try:  # sagebrush only
-        ....:     _rational_text('1e100000000000000')
-        ....: except MemoryError as e:
-        ....:     print(type(e).__name__, e.allowance_for)
+        sage: for t in ['1e100000000000000', '1e100_000_000_000_000', '1_0e100_000_000_000_000']:  # sagebrush only
+        ....:     try:
+        ....:         _rational_text(t)
+        ....:     except MemoryError as e:
+        ....:         print(type(e).__name__, e.allowance_for)
+        SagebrushMemoryError one number
+        SagebrushMemoryError one number
         SagebrushMemoryError one number
     """
     v = _text_integer(x)
     if v is not None:
         return v
     import re
-    m = re.fullmatch(r"\s*[+-]?(\d*)(?:\.(\d*))?[eE]([+-]?\d+)\s*", x)
+    # (matched without the digit underscores Fraction also takes: '1e1_000')
+    m = re.fullmatch(r"\s*[+-]?(\d*)(?:\.(\d*))?[eE]([+-]?\d+)\s*", x.replace("_", ""))
     if m:
         # (about (|exponent| + digits) log2(10) bits, against a quarter of
         # the memory figure, before Fraction makes 10^exponent)
