@@ -51,6 +51,13 @@
    "new": "(all=, divide=, over=, under=, invalid=)",
    "reason": "NumPy's own seterr signature (NumPy 2.5): all, divide, over, under and invalid, each a keyword NumPy also takes positionally; an unknown keyword is refused with NumPy's TypeError. The recorded (**kw) took and ignored any keyword, when seterr was a no-op; it now keeps the error modes (#2149: the float-to-integer cast's 'invalid' warning). Every call NumPy accepts keeps its meaning.",
    "pr": 2158
+  },
+  {
+   "name": "numpy.loadtxt",
+   "old": "(fname, dtype=, comments=, delimiter=, skiprows=, usecols=, unpack=, ndmin=)",
+   "new": "(fname, dtype=, comments=, delimiter=, converters=, skiprows=, usecols=, unpack=, ndmin=, encoding=, max_rows=, *, quotechar=, like=)",
+   "reason": "NumPy's own loadtxt signature (NumPy 2.5.1), with converters before skiprows. The recorded order was Sagebrush's deviation from NumPy's, as genfromtxt's was. Only a positional fifth argument changes meaning: loadtxt(f, float, '#', ',', 1) passed skiprows=1 here, while in NumPy (and now here) that slot is converters. Every call NumPy accepts keeps NumPy's meaning (B156).",
+   "pr": 2695
   }
  ]
 }

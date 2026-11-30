@@ -236,7 +236,11 @@ function parseComplex(s: string): PyComplex {
   let m = new RegExp(`^([+-]?${num})$`, "i").exec(t);
   if (m) return new PyComplex(parseF(m[1]), 0);
   m = new RegExp(`^([+-]?${num})?([+-])(${num})?[jJ]$`, "i").exec(t);
-  if (m) return new PyComplex(m[1] ? parseF(m[1]) : 0, (m[2] === "-" ? -1 : 1) * (m[3] ? parseF(m[3]) : 1));
+  if (m) {
+    // (a negation, which sets a NaN's sign bit as CPython's parse does; a product by -1 may not)
+    const im = m[3] ? parseF(m[3]) : 1;
+    return new PyComplex(m[1] ? parseF(m[1]) : 0, m[2] === "-" ? -im : im);
+  }
   m = new RegExp(`^([+-]?${num})?[jJ]$`, "i").exec(t);
   if (m) {
     const v = m[1] === undefined || m[1] === "+" ? 1 : m[1] === "-" ? -1 : parseF(m[1]);
@@ -247,7 +251,7 @@ function parseComplex(s: string): PyComplex {
 function parseF(s: string): number {
   const l = s.toLowerCase().replace(/^\+/, "");
   if (/^-?inf(inity)?$/.test(l)) return l.startsWith("-") ? -Infinity : Infinity;
-  if (/^-?nan$/.test(l)) return NaN;
+  if (/^-?nan$/.test(l)) return l.startsWith("-") ? -NaN : NaN;
   return parseFloat(l);
 }
 

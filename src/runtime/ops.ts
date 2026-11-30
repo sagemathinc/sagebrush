@@ -2482,7 +2482,8 @@ export function sliceIndices(s: PySlice, len: number): [number, number, number] 
 }
 
 export function seqIndex(i: any, len: number, what: string): number {
-  return seqIndexIn(seqIndexRaw(i, what), len, what);
+  // (CPython's list assignment: "list assignment index out of range", but "list indices must be ..." for its type)
+  return seqIndexIn(seqIndexRaw(i, what === "list assignment" ? "list" : what), len, what);
 }
 // seqIndex in two steps: the index converted (a user __index__ called, once), then range-checked against a
 // length read after it, as CPython's PyNumber_AsSsize_t and then the bounds check do
@@ -2676,7 +2677,7 @@ function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
 export function arrSet(o: any[], k: any, v: any): void {
   if (typeof k === "number" && k >= 0 && k < o.length && isInt(k)) o[k] = v;
   else if (k instanceof PySlice) setSlice(o, k, v);
-  else o[seqIndex(k, o.length, "list")] = v;
+  else o[seqIndex(k, o.length, "list assignment")] = v;
 }
 
 export function setitem(o: any, k: any, v: any): void {
@@ -2696,7 +2697,7 @@ export function setitem(o: any, k: any, v: any): void {
       return;
     }
     if (k instanceof PySlice) return setSlice(o, k, v);
-    o[seqIndex(k, o.length, "list")] = v;
+    o[seqIndex(k, o.length, "list assignment")] = v;
     return;
   }
   if (o instanceof PyDict && o.$cls === T.dict) {
@@ -2803,7 +2804,7 @@ export function arrDel(o: any[], k: any): void {
       }
       return;
     }
-    o.splice(seqIndex(k, o.length, "list"), 1);
+    o.splice(seqIndex(k, o.length, "list assignment"), 1);
     return;
   }
 }

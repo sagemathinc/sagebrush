@@ -1836,7 +1836,8 @@ getset(int, "denominator", () => 1);
 function parseFloatLiteral(s: string): number | undefined {
   const t = stripAscii(asciiNumeral(s)).toLowerCase().replace(/(?<=\d)_(?=\d)/g, "");
   if (/^[+-]?(inf|infinity)$/.test(t)) return t[0] === "-" ? -Infinity : Infinity;
-  if (/^[+-]?nan$/.test(t)) return NaN;
+  // (CPython's float('-nan') has its sign bit set: the negation sets it)
+  if (/^[+-]?nan$/.test(t)) return t[0] === "-" ? -NaN : NaN;
   if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/.test(t)) return undefined;
   return parseFloat(t);
 }
@@ -3873,6 +3874,18 @@ getset(object, "__dict__", (o) => {
           }
           // (a bytes object past Py_ssize_t's limit: CPython's _PyBytes_FromSize)
           if (Cls === PyBytes && kinds[0] === "i" && name !== "split" && name !== "rsplit" && out[0] !== undefined && BigInt(out[0]) > 2n ** 63n - 34n) raise(T.OverflowError, "byte string is too large");
+          // (bytes' line breaks are \n, \r and \r\n only: str's also has \v, \f, \x1c-\x1e and \x85)
+          if (name === "splitlines") {
+            const s: string = latin(self), keep = O.truth(out[0] ?? false), parts: string[] = [];
+            const re = /\r\n|\r|\n/g;
+            let last = 0, mm: RegExpExecArray | null;
+            while ((mm = re.exec(s)) !== null) {
+              parts.push(s.slice(last, keep ? re.lastIndex : mm.index));
+              last = re.lastIndex;
+            }
+            if (last < s.length) parts.push(s.slice(last));
+            return back(parts, Cls);
+          }
           const r = f(latin(self), ...out);
           if (Cls === PyBytes && typeof r === "string" && r.length === self.n && /strip|just|center|zfill|remove/.test(name)) return self;
           return back(r, Cls);

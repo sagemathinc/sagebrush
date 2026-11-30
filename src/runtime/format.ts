@@ -824,7 +824,13 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
     if (v instanceof PrimBox && isPyInt(v.$v)) return BigInt(v.$v);
     // (an exact float; a float subclass's own __index__ or __int__ is used, as
     // mainformatlong's PyNumber_Index / PyNumber_Long)
-    if (!needIndex && fv(v) !== undefined && !(v instanceof PrimBox)) return BigInt(Math.trunc(fv(v)!));
+    // (int(x)'s errors for a NaN or an infinity, as CPython's)
+    if (!needIndex && fv(v) !== undefined && !(v instanceof PrimBox)) {
+      const x = fv(v)!;
+      if (x !== x) raise(T.ValueError, "cannot convert float NaN to integer");
+      if (!Number.isFinite(x)) raise(T.OverflowError, "cannot convert float infinity to integer");
+      return BigInt(Math.trunc(x));
+    }
     // (%o %x %X %c: PyNumber_Index; %d %i %u: PyNumber_Long, __int__ before __index__)
     for (const name of needIndex ? ["__index__"] : ["__int__", "__index__"]) {
       // (special()'s per-class cache: a miss, __int__ before __index__, is not an MRO walk)
