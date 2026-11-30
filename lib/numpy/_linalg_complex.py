@@ -389,8 +389,8 @@ def lstsq(a, b, rcond):
     eps = _np.finfo(_np.float64).eps
     if rcond is None:
         rcond = eps * max(m, n)
-    # (LAPACK's: a cutoff of 0 or less, or of 1 or more, is machine precision)
-    if not 0 < rcond < 1:
+    # (LAPACK's: a cutoff of 0 or less, or of 1 or more, is machine precision; a NaN one drops nothing)
+    if rcond <= 0 or rcond >= 1:
         rcond = eps
     # (LAPACK's SVD fails on a matrix with an infinity or a NaN; NumPy reports that)
     if not _np.all(_np.isfinite(a)):
@@ -413,17 +413,23 @@ def lstsq(a, b, rcond):
         R = _np.stack([c for c, _ in cols], axis=1)
     u, s, vh = svd(M, full_matrices=False)
     sv = s[::2] if cplx else s
-    keep = sv > rcond * (sv.max() if sv.size else 0.0)
+    # (dropped where at most the cutoff, as LAPACK's dlalsd: a NaN cutoff keeps all; a zero matrix has rank 0
+    # and x 0 whatever b, as dgelsd's)
+    keep = ~(sv <= rcond * (sv.max() if sv.size else 0.0)) if _np.any(M) else _np.zeros(sv.shape, dtype=bool)
     rank = _np.int32(_np.sum(keep))
     if cplx:
         keep = _np.repeat(keep, 2)
+        # (each pair's members equal in exact arithmetic: both divided by the pair's larger, so that a member
+        # lost to rounding (computed as 0) doesn't divide by 0)
+        s = _np.repeat(s[::2], 2)
     c = u.T @ R
-    # (u^H b times 1/s for the singular values kept; divided by those whose 1/s overflows, subnormal ones)
-    sk = _np.where(keep, s, 1.0)
+    # (u^H b times 1/s for the singular values kept; divided by those whose 1/s overflows, subnormal ones; a kept
+    # zero (a NaN cutoff) leaves its entry as it is, as LAPACK's dlascl refuses to divide by it)
+    sk = _np.where(keep & (s != 0), s, 1.0)
     inv = 1.0 / sk
     y = _np.where(keep[:, None], _np.where(_np.isfinite(inv)[:, None], c * inv[:, None], c / sk[:, None]), 0.0)
     # (a right-hand side with an infinity or a NaN: its x and residual NaN, as LAPACK's)
-    bad = ~_np.all(_np.isfinite(R), axis=0)
+    bad = ~_np.all(_np.isfinite(R), axis=0) & _np.any(M)
     if cb and not cplx:
         bad = _np.concatenate([bad[:k] | bad[k:]] * 2)
     ts = [0] * c.shape[1]
@@ -457,6 +463,14 @@ def lstsq(a, b, rcond):
             rj = _ldexp(R[:, j], -t) - M @ x[:, j] if t <= 0 else None
             if rj is None or not _np.all(_np.isfinite(rj)):
                 rj, t = R[:, j] - u @ c[:, j], 0
+            elif cplx:
+                # (an entry of b - a x within its rounding error, about eps (|b| + |a| |x|), can swamp a small
+                # residual (1e200 - 9 (1e200 / 9)): there b - u u^H b where that is smaller, as LAPACK's residual
+                # comes from u^H b)
+                bj = _ldexp(R[:, j], -t)
+                noise = (M.shape[1] + 2) * eps * (_np.abs(bj) + _np.abs(M) @ _np.abs(x[:, j]))
+                rp = bj - u @ _ldexp(c[:, j], -t)
+                rj = _np.where((_np.abs(rj) <= noise) & (_np.abs(rp) < _np.abs(rj)), rp, rj)
             big = float(_np.max(_np.abs(rj))) if m else 0.0
             e = _math.frexp(big)[1] if 0 < big < float("inf") else 0
             rj = _ldexp(rj, -e)
