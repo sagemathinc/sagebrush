@@ -46,7 +46,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   const agent = () => B.agent(agentId);
   el.classList.add("pc");
   el.innerHTML = `<div class="pc-stream" tabindex="0" aria-live="polite"></div>
-    <button class="pc-newer" hidden>↓ New activity</button>
+    <button class="pc-newer" hidden>↓ Latest</button>
     <div class="pc-queue" hidden></div>
     <div class="pc-acts"></div>
     <form class="pc-compose"><textarea rows="2" aria-label="Message"></textarea><button class="primary">Send</button><button type="button" class="pc-queue-btn" hidden>Queue</button></form>
@@ -62,8 +62,24 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   const drawn = new Map<string, { sig: string; node: HTMLElement }>();
   const expanded = new Set<string>(); // message ids shown whole
   const atBottom = () => stream.scrollTop + stream.clientHeight >= stream.scrollHeight - 40;
-  newer.onclick = () => { stream.scrollTop = stream.scrollHeight; newer.hidden = true; };
-  stream.addEventListener("scroll", () => { if (atBottom()) newer.hidden = true; });
+  // (B1: away from the bottom there's always a way back to it, "New activity" when something came meanwhile)
+  const showNewer = (fresh = false) => { if (atBottom()) { newer.hidden = true; newer.textContent = "↓ Latest"; return; } if (fresh) newer.textContent = "↓ New activity"; newer.hidden = false; };
+  newer.onclick = () => { firstKey = null; render(); stream.scrollTop = stream.scrollHeight; showNewer(); };
+  stream.addEventListener("scroll", () => showNewer());
+  // (B3: a long thread draws only its last PAGE items, and more on asking; while the person reads higher up, the
+  //  window holds its first item, so nothing shifts under them)
+  const PAGE = 60;
+  let firstKey: string | null = null;
+  const more = document.createElement("button");
+  more.type = "button"; more.className = "pc-more small"; more.hidden = true;
+  more.onclick = () => {
+    const h0 = stream.scrollHeight, t0 = stream.scrollTop, a = agent(); if (!a) return;
+    const all = items(a), i = Math.max(0, all.findIndex((x) => x.key === firstKey));
+    firstKey = all[Math.max(0, i - PAGE)]?.key ?? null;
+    render();
+    stream.scrollTop = t0 + (stream.scrollHeight - h0);
+  };
+  stream.append(more);
 
   // (the thread in its own order; a message or a receipt after the entry it came during: never between a person's
   //  message and the turn answering it, never inside a turn)
@@ -102,8 +118,14 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   function render() {
     const a = agent();
     if (!a) { stream.innerHTML = `<div class="pc-empty">This agent is gone.</div>`; return; }
-    const bottom = atBottom(), list = items(a);
-    let prev: HTMLElement | null = null, grew = false;
+    const bottom = atBottom(), all = items(a);
+    let start = firstKey ? all.findIndex((x) => x.key === firstKey) : -1;
+    if (start < 0 || (bottom && all.length - start > 3 * PAGE)) start = Math.max(0, all.length - PAGE);
+    firstKey = all[start]?.key ?? null;
+    const list = all.slice(start);
+    more.hidden = start === 0;
+    more.textContent = `Show earlier (${start} more)`;
+    let prev: HTMLElement = more, grew = false;
     const keep = new Set(list.map((i) => i.key));
     for (const [k, d] of drawn) if (!keep.has(k)) { d.node.remove(); drawn.delete(k); }
     for (const it of list) {
@@ -116,14 +138,15 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
         grew = true;
       }
       // (in order: after the one before it)
-      const want = prev ? prev.nextSibling : stream.firstChild;
+      const want: ChildNode | null = prev.nextSibling;
       if (want !== d.node) stream.insertBefore(d.node, want);
       prev = d.node;
     }
     const empty = stream.querySelector(".pc-empty");
     if (list.length) empty?.remove();
-    else if (!empty) stream.innerHTML = `<div class="pc-empty">No turns yet. Write to ${esc(a.name)} below.</div>`;
-    if (grew) { if (bottom) stream.scrollTop = stream.scrollHeight; else newer.hidden = false; }
+    else if (!empty) stream.insertAdjacentHTML("beforeend", `<div class="pc-empty">No turns yet. Write to ${esc(a.name)} below.</div>`);
+    if (grew && bottom) stream.scrollTop = stream.scrollHeight;
+    showNewer(grew && !bottom);
     controls(a);
   }
   // (a turn's fingerprint: whatever its node shows)
@@ -218,7 +241,6 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
       <button class="small" data-pc="pause">${isPaused ? "Resume" : "Pause"}</button>
       ${wider ? `<button class="small" data-pc="widen" title="${esc(PERM_WORD[wider])}">Widen</button>` : ""}
       ${a.permissions !== "ask" ? `<button class="small" data-pc="revoke" title="Back to: ${esc(PERM_WORD.ask)}">Revoke</button>` : ""}
-      <button class="small" data-pc="msg">Message an agent</button>
       <button class="small pc-danger" data-pc="stop">Stop</button>`;
     const q = queues.get(a.id) ?? [];
     queueEl.hidden = !q.length;
@@ -252,7 +274,6 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     else if (op === "pause") void signed(a, "Resume the agent", ["it takes new turns again, starting with anything queued"], () => B.resume(a.id));
     else if (op === "widen" && WIDER[a.permissions]) void signed(a, "Widen permissions", [`${PERM_WORD[a.permissions]} → ${PERM_WORD[WIDER[a.permissions]!]}`], () => B.setPermissions(a.id, WIDER[a.permissions]!));
     else if (op === "revoke") void signed(a, "Revoke permissions", [`${PERM_WORD[a.permissions]} → ${PERM_WORD.ask}`, "open requests are denied"], () => { for (const e of a.thread.entries) if (e.kind === "turn" && !e.outcome) for (const x of Object.values(e.attention)) if (x.state === "open") B.answer(a.id, x.id, false); B.setPermissions(a.id, "ask"); });
-    else if (op === "msg") composeToAgent(a);
   });
   queueEl.addEventListener("click", (ev) => {
     const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-unq]");
@@ -261,29 +282,6 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     q.splice(Number(b.dataset.unq), 1);
     render();
   });
-  function composeToAgent(a: Agent) {
-    const others = B.agents.filter((x) => x.id !== a.id && x.status !== "archived");
-    if (!others.length) { hint.textContent = "No other agent to write to."; return; }
-    const box = document.createElement("form");
-    box.className = "pc-sheet";
-    box.innerHTML = `<div class="pc-sheet-card"><h4>Message from ${esc(a.name)}</h4>
-      <label>To <select>${others.map((x) => `<option>${esc(x.name)}</option>`).join("")}</select></label>
-      <label>Text <textarea rows="3" placeholder="e.g. I changed src/parser.ts; rebase before your next commit"></textarea></label>
-      <div class="pc-small">Sent on ${esc(a.name)}'s behalf: the other agent sees it as from ${esc(a.name)}, and the audit trail says you sent it.</div>
-      <div class="row"><button class="primary small">Send</button><button type="button" class="small pc-cancel">Cancel</button></div></div>`;
-    el.append(box);
-    box.querySelector("textarea")!.focus();
-    box.querySelector(".pc-cancel")!.addEventListener("click", () => box.remove());
-    box.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      const to = box.querySelector("select")!.value, t = box.querySelector("textarea")!.value.trim();
-      if (!t) return;
-      B.postMessage(a.name, to, t);
-      B.log("you", "sent on behalf of", a.name, `to ${to}`);
-      box.remove();
-      render();
-    });
-  }
   function submit(queue = false) {
     const a = agent(), t = text.value.trim();
     if (!a || !t) return;

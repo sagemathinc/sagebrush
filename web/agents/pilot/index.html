@@ -34,9 +34,8 @@
   .drop button:hover { background: var(--bg); }
   .drop .h { font-size: 11px; text-transform: uppercase; color: var(--muted); padding: 6px 8px 2px; }
   .fleetwrap { display: grid; grid-template-columns: 1fr; height: calc(100vh - 49px); }
-  .fleetwrap.with-pane { grid-template-columns: 1fr minmax(420px, 42%); }
+  .fleetwrap.with-pane { grid-template-columns: minmax(0, 1fr) 5px var(--pane, 42%); }
   .fleet { display: grid; grid-template-columns: 260px 1fr 260px; gap: 14px; padding: 14px; overflow: auto; align-content: start; }
-  .with-pane .fleet { grid-template-columns: 240px 1fr; }
   .with-pane .fleet .pools { grid-column: 1; }
   .col { min-width: 0; }
   .sechead { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; }
@@ -97,8 +96,8 @@
   .pane .usage + table { margin: 0 14px; width: calc(100% - 28px); }
   .settings { padding: 14px; display: grid; gap: 12px; }
   .settings label, .dlg label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
-  .chatlayout { display: grid; grid-template-columns: 250px 1fr; height: calc(100vh - 49px); }
-  .side { background: #fff; border-right: 1px solid var(--line); padding: 10px; overflow: auto; }
+  .chatlayout { display: grid; grid-template-columns: var(--left, 250px) 5px minmax(0, 1fr); height: calc(100vh - 49px); }
+  .side { background: #fff; padding: 10px; overflow: auto; }
   .side-h { font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
   .side-a { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 8px; text-decoration: none; color: inherit; }
   .side-a .muted { margin-left: auto; }
@@ -142,14 +141,13 @@
   .seg a.on, .seg button.on { background: var(--acc); color: #fff; }
   .brand { display: flex; align-items: center; gap: 6px; text-decoration: none; color: inherit; }
   .fleetwrap { height: calc(100vh - 49px); }
-  .fleet { display: grid; grid-template-columns: 280px 1fr; gap: 0; padding: 0; overflow: hidden; height: 100%; }
-  .with-pane .fleet { grid-template-columns: 250px 1fr; }
+  .fleet { display: grid; grid-template-columns: var(--left, 280px) 5px minmax(0, 1fr); gap: 0; padding: 0; overflow: hidden; height: 100%; }
   .fleet .col { overflow: auto; height: 100%; padding: 12px 14px; }
-  .fleet .col.left { border-right: 1px solid var(--line); background: #faf9f5; }
+  .fleet .col.left { background: #faf9f5; }
   .with-pane .fleet .pools { grid-column: auto; }
   .links { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; }
   .links a { text-decoration: none; color: var(--acc); font-size: 13px; }
-  .lim { display: flex; justify-content: space-between; font-size: 12px; margin-top: 4px; }
+  .lim { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: 12px; margin-top: 4px; white-space: normal; }
   table.clickable tbody tr { cursor: pointer; }
   .msgrow.one { display: flex; gap: 8px; align-items: baseline; white-space: nowrap; }
   .msgrow.one .subj { flex: 1; overflow: hidden; text-overflow: ellipsis; color: #3a372f; }
@@ -218,6 +216,12 @@
   .outlook td .bar { width: 140px; }
   .bar.full span { background: var(--bad); }
   .outl { font-size: 13px; margin: 4px 0; }
+  /* B2: dividers */
+  .split { background: var(--line); cursor: col-resize; position: relative; z-index: 2; touch-action: none; }
+  .split::after { content: ""; position: absolute; inset: 0 -4px; }
+  .split:hover, .split.drag { background: var(--acc); }
+  body.dragging { cursor: col-resize; user-select: none; }
+  .fleetwrap.with-pane .pane { border-left: 0; }
 </style>
 </head>
 <body>

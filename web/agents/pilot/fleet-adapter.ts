@@ -36,28 +36,41 @@ export class FleetBackend {
   pairings: Pairing[] = [];
   constructor() {
     this.fleet = createMockFleet();
-    for (const a of this.fleet.agents) this.replay(a.id);
+    for (const a of this.F.agents) this.replay(a.id);
     this.fleet.subscribe((e) => {
+      this.snap.clear();
       if (e.type === "turn") {
         const t = this.thread(e.agent);
         if (e.event.type === "turn_usage") this.turnUsage(e.agent, e.event.usage, t);
         apply(t, e.event, this.fleet.clock.now());
         // (a live turn says whose it is: the view labels it with its host)
         const turn = t.entries.find((x) => x.kind === "turn" && x.turn_id === e.event.turn_id);
-        if (turn && turn.kind === "turn" && !turn.agent) turn.agent = this.fleet.agents.find((x) => x.id === e.agent)?.name;
+        if (turn && turn.kind === "turn" && !turn.agent) turn.agent = this.F.agents.find((x) => x.id === e.agent)?.name;
         // (a file an agent edits, for the team card)
         if (e.event.type === "tool_call_started" && /edit|write/.test(e.event.tool)) {
-          const by = this.fleet.agents.find((x) => x.id === e.agent);
+          const by = this.F.agents.find((x) => x.id === e.agent);
           if (by) this.files.unshift({ t: this.fleet.clock.now(), team: this.teamOf(by.id) ?? "", path: e.event.summary ?? e.event.name ?? "?", by: by.name, lines: 0 });
         }
       }
       if (e.type === "scenario" && e.name === "team") this.at(50, () => this.noteTeam());
-      if (e.type === "pairing") this.pairings = this.fleet.pairings;
+      if (e.type === "pairing") this.pairings = this.F.pairings;
       this.changed();
     });
   }
+  // (the mock's getters copy its whole state on every read: read once per change, then share. Every change is an event.)
+  private snap = new Map<string, unknown>();
+  private once<T>(k: string, f: () => T): T { if (!this.snap.has(k)) this.snap.set(k, f()); return this.snap.get(k) as T; }
+  private readonly F = (() => {
+    const self = this, fl = () => this.fleet;
+    return {
+      get agents() { return self.once("agents", () => fl().agents); }, get hosts() { return self.once("hosts", () => fl().hosts); },
+      get pools() { return self.once("pools", () => fl().pools); }, get messages() { return self.once("messages", () => fl().messages); },
+      get audit() { return self.once("audit", () => fl().audit); }, get approvals() { return self.once("approvals", () => fl().approvals); },
+      get pairings() { return self.once("pairings", () => fl().pairings); }, logs: (id: string) => self.once(`logs:${id}`, () => fl().logs(id)),
+    };
+  })();
   private at(ms: number, fn: () => void) { setTimeout(fn, ms); }
-  private changed() { for (const f of this.listeners) f(); }
+  private changed() { this.snap.clear(); for (const f of this.listeners) f(); }
   on(fn: () => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   onError(fn: (m: string) => void) { this.errorFns.add(fn); }
   private fail = (e: unknown) => { const m = (e as { message?: string })?.message ?? String(e); for (const f of this.errorFns) f(m); };
@@ -72,13 +85,13 @@ export class FleetBackend {
 
   // ---- reading, in the shell's shapes
   get hosts(): ExtraHost[] {
-    return this.fleet.hosts.map((h: FHost) => ({
+    return this.once("hostviews", () => this.F.hosts.map((h: FHost) => ({
       id: h.id, name: h.name, kind: h.kind === "vm" ? "vm" : "computer", os: h.os, status: h.state === "online" ? "online" : "offline",
       cpus: 0, memGiB: 0, load: 0, lastSeen: h.lastSeen, paired: h.pairedAt, fingerprint: h.fingerprint, maxAgents: h.maxAgents, agentCount: h.agents.length,
-    }));
+    })));
   }
   get pools(): ExtraPool[] {
-    return this.fleet.pools.map((p: FPool) => ({
+    return this.F.pools.map((p: FPool) => ({
       id: p.sub, provider: HARNESS[p.harness], plan: p.label, seats: p.profiles.filter((x) => x.state !== "retired").length, state: p.state as PoolState,
       resetAt: Math.min(...p.profiles.map((x) => x.resetsAt)), spentUsd: 0, capUsd: 0,
       // (both CLIs report a 5-hour and a weekly window per login; usage.ts keeps them until the mock's Profile does)
@@ -86,29 +99,30 @@ export class FleetBackend {
         limits: l ? [{ window: "week" as const, used: l.week.used, resetsAt: l.week.resetsAt }, { window: "5h" as const, used: l.five.used, resetsAt: l.five.resetsAt }] : [] }; }),
     }));
   }
-  get agents(): ExtraAgent[] { return this.fleet.agents.map((a) => this.agentView(a)); }
-  private agentView(a: FAgent): ExtraAgent {
+  get agents(): ExtraAgent[] { return this.once("views", () => this.F.agents.map((a) => this.agentView(a))); }
+  private agentView(a: FAgent): ExtraAgent { return this.once(`view:${a.id}`, () => this.agentViewOf(a)); }
+  private agentViewOf(a: FAgent): ExtraAgent {
     const thread = this.thread(a.id);
     const last = thread.entries[thread.entries.length - 1];
     const asking = !!last && last.kind === "turn" && !last.outcome && Object.values(last.attention).some((x) => x.state === "open");
     const status: AgentStatus = a.state === "archived" ? "archived" : a.state === "stopped" ? "stopped" : a.state === "paused" ? "paused" : a.state === "provisioned" ? "starting"
       : a.state === "start_failed" || (a.reason && a.state !== "running") ? "blocked" : asking ? "needs-approval" : a.state === "running" || a.state === "stopping" ? "working" : "idle";
-    const lastLog = this.fleet.logs(a.id).at(-1);
+    const lastLog = this.F.logs(a.id).at(-1);
     return {
       id: a.id, name: this.nameOf(a.id), provider: HARNESS[a.harness], model: MODEL[a.harness], hostId: a.host, poolId: a.pool, status, blocked: a.reason ? REASON[a.reason] ?? a.reason : undefined,
       task: "", permissions: PERM_IN[a.permissions.mode] ?? "ask", thread, costUsd: a.usage.costToday, tokensIn: a.usage.inputTokens, tokensOut: a.usage.outputTokens,
-      turns: a.usage.turns, turnLimit: 0, created: a.createdAt, log: this.fleet.logs(a.id).map((l) => ({ t: l.at, line: `${l.level === "info" ? "" : l.level + ": "}${l.text}` })),
+      turns: a.usage.turns, turnLimit: 0, created: a.createdAt, log: this.F.logs(a.id).map((l) => ({ t: l.at, line: `${l.level === "info" ? "" : l.level + ": "}${l.text}` })),
       activity: status === "working" ? lastLog?.text ?? "working" : status === "needs-approval" ? "waiting for you" : status === "blocked" ? `blocked: ${REASON[a.reason ?? ""] ?? a.reason}` : status,
       team: this.teamOf(a.id), reason: a.reason,
     };
   }
   get messages(): (Message & { state?: string; waitReason?: string })[] {
     const name = (id: string) => this.nameOf(id);
-    return this.fleet.messages.slice().reverse().map((m) => ({ id: String(m.seq), t: m.at, from: m.from.kind === "human" ? "you" : this.nameOf(m.from.id), to: name(m.to), text: m.body, via: m.route, state: m.state, waitReason: m.waitReason }));
+    return this.once("msgviews", () => this.F.messages.slice().reverse().map((m) => ({ id: String(m.seq), t: m.at, from: m.from.kind === "human" ? "you" : this.nameOf(m.from.id), to: name(m.to), text: m.body, via: m.route, state: m.state, waitReason: m.waitReason })));
   }
-  get audit(): AuditEntry[] { return this.fleet.audit.slice().reverse().map((x) => ({ t: x.at, actor: x.by.name, action: x.op + (x.signed ? " (signed)" : ""), target: x.subject, detail: x.receipt ? `${x.detail} · key ${x.receipt.keyId}` : x.detail })); }
+  get audit(): AuditEntry[] { return this.F.audit.slice().reverse().map((x) => ({ t: x.at, actor: x.by.name, action: x.op + (x.signed ? " (signed)" : ""), target: x.subject, detail: x.receipt ? `${x.detail} · key ${x.receipt.keyId}` : x.detail })); }
   /** signed ops waiting for "confirm on your device" */
-  get signing() { return this.fleet.approvals.filter((x) => x.state === "awaiting-device"); }
+  get signing() { return this.F.approvals.filter((x) => x.state === "awaiting-device"); }
   get scenarios() { return [...this.fleet.scenarios.filter((x) => x.name !== "turn-limit"), { name: "job-dies", label: "A background service dies (Needs you)" }, { name: "policy-block", label: "A policy blocks an agent's read" }]; }
   /** Team records the person should see (design: the host's records feed "Needs you"): a supervised job that died, a
    *  policy that blocked an agent. Page-side here until the mock models them. */
@@ -129,13 +143,13 @@ export class FleetBackend {
   static readonly RESERVED = new Set(["hosts", "chat", "search", "audit", "memory", "networks", "policy", "new", "settings", "you", "all"]);
   private names = new Map<string, string>(); // agent id -> its current name, where renamed here
   private earlier: { name: string; id: string; at: number }[] = []; // earlier names that still redirect
-  nameOf(id: string) { return this.names.get(id) ?? this.fleet.agents.find((a) => a.id === id)?.name ?? id; }
+  nameOf(id: string) { return this.names.get(id) ?? this.F.agents.find((a) => a.id === id)?.name ?? id; }
   /** why a name can't be used (null: it can): 3-40 of a-z, 0-9 and single hyphens, starting with a letter, not ending
    *  with a hyphen; not a reserved word; not another agent's current name */
   nameProblem(n: string, forId?: string): string | null {
     if (!/^[a-z][a-z0-9-]{1,38}[a-z0-9]$/.test(n) || n.includes("--")) return "Use 3 to 40 lowercase letters, digits and single hyphens, starting with a letter.";
     if (FleetBackend.RESERVED.has(n)) return `"${n}" is reserved.`;
-    const other = this.fleet.agents.find((a) => a.id !== forId && this.nameOf(a.id) === n);
+    const other = this.F.agents.find((a) => a.id !== forId && this.nameOf(a.id) === n);
     if (other) return `Another agent is already named ${n}.`;
     return null;
   }
@@ -155,17 +169,17 @@ export class FleetBackend {
   earlierNames(id: string) { return this.earlier.filter((e) => e.id === id).map((e) => e.name); }
   /** the agent a URL names: its current name, or an earlier one (redirected) */
   resolveName(n: string): { id: string; redirected: boolean } | undefined {
-    const cur = this.fleet.agents.find((a) => this.nameOf(a.id) === n); if (cur) return { id: cur.id, redirected: false };
+    const cur = this.F.agents.find((a) => this.nameOf(a.id) === n); if (cur) return { id: cur.id, redirected: false };
     const old = this.earlier.find((e) => e.name === n); if (old) return { id: old.id, redirected: true };
-    const byId = this.fleet.agents.find((a) => a.id === n); if (byId) return { id: byId.id, redirected: true };
+    const byId = this.F.agents.find((a) => a.id === n); if (byId) return { id: byId.id, redirected: true };
     return undefined;
   }
 
   // ---- usage (usage.ts): tokens per turn, limits per login
   readonly usage = new Usage();
   private rowOf(id: string): Omit<UsageRow, "t" | "output" | "input" | "cacheRead" | "cacheWrite"> | undefined {
-    const a = this.fleet.agents.find((x) => x.id === id); if (!a) return;
-    return { agent: a.id, name: this.nameOf(a.id), model: MODEL[a.harness], provider: HARNESS[a.harness], host: this.fleet.hosts.find((h) => h.id === a.host)?.name ?? "", sub: a.pool };
+    const a = this.F.agents.find((x) => x.id === id); if (!a) return;
+    return { agent: a.id, name: this.nameOf(a.id), model: MODEL[a.harness], provider: HARNESS[a.harness], host: this.F.hosts.find((h) => h.id === a.host)?.name ?? "", sub: a.pool };
   }
   private turnUsage(id: string, u: { input_tokens: number; output_tokens: number }, t: Thread) {
     const base = this.rowOf(id); if (!base) return;
@@ -177,13 +191,13 @@ export class FleetBackend {
   }
   /** the usage history of the demo, and each login's limits */
   private seedUsage() {
-    const now = this.now, rows = this.fleet.agents.map((a) => this.rowOf(a.id)!), byH = (n: Provider) => this.fleet.pools.find((p) => HARNESS[p.harness] === n)?.sub ?? "";
-    const host = this.fleet.hosts[1]?.name ?? this.fleet.hosts[0]?.name ?? "";
+    const now = this.now, rows = this.F.agents.map((a) => this.rowOf(a.id)!), byH = (n: Provider) => this.F.pools.find((p) => HARNESS[p.harness] === n)?.sub ?? "";
+    const host = this.F.hosts[1]?.name ?? this.F.hosts[0]?.name ?? "";
     const gone = (name: string, provider: Provider, model: string, from: number, to: number) => ({ agent: `gone-${name}`, name, model, provider, host, sub: byH(provider), from, to });
     this.usage.seedHistory(now, rows, [gone("release-notes", "Claude", "claude-sonnet-5-5", 30, 12), gone("perf-audit", "Claude", "claude-opus-5-5", 20, 5), gone("dep-bumper", "Codex", "gpt-5.5-codex", 9, 2)]);
     // (weekly: one login nearly full and resetting in 3 hours, so the outlook shows what a reset loses)
     const seed: Record<string, [number, number, number]> = { "Claude:login 1": [0.62, 2.1, 0.21], "Claude:login 2": [0.97, 0.125, 0.3], "Codex:login 1": [0.35, 5.2, 0.12] };
-    for (const p of this.fleet.pools) for (const x of p.profiles) {
+    for (const p of this.F.pools) for (const x of p.profiles) {
       const provider = HARNESS[p.harness], [used, days, gain] = seed[`${provider}:${x.label}`] ?? [0.3, 4, 0.1];
       const l: Login = { sub: p.sub, label: x.label, provider, plan: p.label, week: { used, resetsAt: now + days * 86_400_000 }, five: { used: x.util5h, resetsAt: x.resetsAt }, samples: [] };
       for (let k = 0; k <= 24; k++) l.samples.push([now - (24 - k) * 3_600_000, used - gain * (1 - k / 24)]);
@@ -203,7 +217,7 @@ export class FleetBackend {
   seed() {
     if (this.seeded) return; this.seeded = true;
     this.seedUsage();
-    const now = this.now, ag = this.fleet.agents;
+    const now = this.now, ag = this.F.agents;
     const by = (n: string) => ag.find((a) => a.name === n)?.id ?? ag[0]?.id ?? "";
     this.sensors = [
       { id: "s1", agent: by("docs-writer"), kind: "ci", title: "CI on PR #2470", detail: "when every check has finished", state: "active", created: now - 3.6e6 },
@@ -240,14 +254,14 @@ export class FleetBackend {
     if (action === "restart") void this.act("ops.record-signed", { op: "restart job", subject: r.title.replace(/^.*'(.+)'.*$/, "$1"), statement: `Restart ${r.title}`, keyId: "page", sig: "" }).catch(() => {});
     this.changed();
   }
-  agent(id: string) { const a = this.fleet.agents.find((x) => x.id === id); return a ? this.agentView(a) : undefined; }
+  agent(id: string) { const a = this.F.agents.find((x) => x.id === id); return a ? this.agentView(a) : undefined; }
   host(id: string) { return this.hosts.find((h) => h.id === id); }
   pool(id: string) { return this.pools.find((p) => p.id === id); }
-  seatsUsed(poolId: string) { return this.fleet.agents.filter((a) => a.pool === poolId && !["stopped", "archived"].includes(a.state)).length; }
+  seatsUsed(poolId: string) { return this.F.agents.filter((a) => a.pool === poolId && !["stopped", "archived"].includes(a.state)).length; }
   private teamOf(id: string) { return this.teams.find((t) => t.members.includes(id))?.id; }
   private noteTeam() {
     // (the fleet's team scenario: the agents it started on one host; the shell shows them as a team)
-    const named = this.fleet.agents.filter((a) => /coordinator|implementer|tester/.test(a.name) && a.state !== "archived");
+    const named = this.F.agents.filter((a) => /coordinator|implementer|tester/.test(a.name) && a.state !== "archived");
     if (!named.length || this.teams.length) return;
     const coord = named.find((a) => /coordinator/.test(a.name)) ?? named[0];
     this.teams.push({ id: "team-1", name: "team", hostId: coord.host, dir: "~/work/project", coordinator: coord.id, members: named.map((a) => a.id), started: this.now });
@@ -263,15 +277,15 @@ export class FleetBackend {
     this.fleet.scenario(name);
   }
   private jobDies() {
-    const host = this.fleet.hosts.find((h) => h.kind === "vm") ?? this.fleet.hosts[0];
-    const owner = this.fleet.agents.find((a) => a.host === host.id && !["stopped", "archived"].includes(a.state));
+    const host = this.F.hosts.find((h) => h.kind === "vm") ?? this.F.hosts[0];
+    const owner = this.F.agents.find((a) => a.host === host.id && !["stopped", "archived"].includes(a.state));
     this.records.unshift({ id: `r${this.records.length + 1}`, kind: "job-died", t: this.now, agentId: owner?.id,
       title: `Background job 'dev-server' (npm run dev) exited with code 137 on ${host.name}`,
       detail: `Out of memory after 2 h 14 min (the team's jobs: 3 running, 11.2 of 12 GiB). Started by ${owner?.name ?? "an agent"}; its last lines: "webpack: compiled 1,204 modules", "FATAL ERROR: Reached heap limit".` , state: "open" });
     this.changed();
   }
   private policyBlock() {
-    const a = this.fleet.agents.find((x) => /tester|implementer/.test(x.name) && !["stopped", "archived"].includes(x.state)) ?? this.fleet.agents.find((x) => !["stopped", "archived"].includes(x.state));
+    const a = this.F.agents.find((x) => /tester|implementer/.test(x.name) && !["stopped", "archived"].includes(x.state)) ?? this.F.agents.find((x) => !["stopped", "archived"].includes(x.state));
     if (!a) return this.fail({ message: "Start an agent first." });
     const t = this.thread(a.id), turn = `policy-${this.records.length + 1}`, now = this.now;
     let seq = t.applied_seq;

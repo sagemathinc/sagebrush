@@ -3,6 +3,8 @@
 export const CSS = `
 .pc { display: flex; flex-direction: column; min-height: 0; flex: 1; position: relative; }
 .pc-stream { flex: 1; overflow: auto; padding: 12px 14px; min-height: 0; }
+.pc-more { display: block; margin: 0 auto 10px; }
+.pc-more[hidden] { display: none; }
 .pc-empty { color: var(--muted, #6b6458); padding: 24px 4px; }
 .pc-newer { position: absolute; left: 50%; transform: translateX(-50%); bottom: 132px; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.12); z-index: 3; }
 .pc-small { font-size: 12px; color: var(--muted, #6b6458); }

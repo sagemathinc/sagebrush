@@ -90,7 +90,7 @@ const REGIONS: Record<string, () => string> = {
   tabbody: () => tabBody(),
 };
 function refresh() { for (const [k, f] of Object.entries(REGIONS)) if (document.querySelector(`[data-region="${k}"]`)) setRegion(k, f()); }
-let showArchived = false;
+let showArchived = false, logAll = "";
 
 // ---- hosts view parts
 function hostCard(h: Host) {
@@ -188,7 +188,9 @@ function tabBody() {
   if (route.tab === "chat" || route.tab === "settings") return "";
   if (route.tab === "log") {
     const turns = turnsOf(a), t0 = route.t, end = t0 ? turns.find((x) => x.started === t0)?.finished ?? Infinity : 0;
-    return a.log.map((l) => `<div class="logl ${t0 && l.t >= t0 && l.t <= end ? "hit" : ""}" data-lt="${l.t}">${ta(l.t)}  ${esc(l.line)}</div>`).join("") || `<div class="muted">Nothing logged yet.</div>`;
+    // (the last 400 lines, or from the turn asked for; all on asking: a long run's log is thousands of lines)
+    const from = logAll === a.id ? 0 : Math.max(0, Math.min(a.log.length - 400, t0 ? a.log.findIndex((l) => l.t >= t0) : Infinity));
+    return (from ? `<button class="small" data-logall="${a.id}">Show the ${from} earlier lines</button>` : "") + (a.log.slice(from).map((l) => `<div class="logl ${t0 && l.t >= t0 && l.t <= end ? "hit" : ""}" data-lt="${l.t}">${ta(l.t)}  ${esc(l.line)}</div>`).join("") || `<div class="muted">Nothing logged yet.</div>`);
   }
   if (route.tab === "usage") {
     const U = B.usageNow(), mine = U.rowsIn(B.now, 30 * DAY, a.id), day = Usage.total(U.rowsIn(B.now, DAY, a.id));
@@ -263,16 +265,17 @@ function hostsView() {
       <div class="sechead"><h2>Subscriptions</h2></div><div data-region="pools"></div>
       <div class="sechead"><h2>Today</h2></div><div class="card" data-region="today"></div>
     </section>
+    <div class="split" data-split="left" title="Drag to resize"></div>
     <section class="col main">
       <div class="sechead"><h2>Needs you <span data-region="needsCount"></span></h2></div><div data-region="needs"></div>
       <div class="sechead"><h2>Agents</h2><label class="muted"><input type="checkbox" id="arch" ${showArchived ? "checked" : ""}> show archived</label><button class="small primary" id="new">+ Start an agent</button></div>
       <table class="agents clickable"><thead><tr><th>Agent</th><th>Status</th><th class="num">Last 24 hours</th><th></th></tr></thead><tbody data-region="agents"></tbody></table>
       <div data-region="teams"></div>
       <div class="sechead"><h2>Messages between agents</h2></div><div data-region="msgs"></div>
-    </section></main>${cur() ? paneShell() : ""}</div>`;
+    </section></main>${cur() ? `<div class="split" data-split="pane" title="Drag to resize"></div>${paneShell()}` : ""}</div>`;
 }
 function chatView() {
-  return `<main class="chatlayout"><nav class="side"><button class="primary wide" id="new">+ Start an agent</button><div data-region="side"></div><button class="wide" id="pair">+ Pair a host</button></nav>${paneShell()}</main>`;
+  return `<main class="chatlayout"><nav class="side"><button class="primary wide" id="new">+ Start an agent</button><div data-region="side"></div><button class="wide" id="pair">+ Pair a host</button></nav><div class="split" data-split="left" title="Drag to resize"></div>${paneShell()}</main>`;
 }
 function searchView() {
   const q = (route.q ?? "").trim(), ql = q.toLowerCase();
@@ -299,7 +302,7 @@ const RANGE: Record<Range, { ms: number; bucket: number; label: string; per: str
   "24h": { ms: DAY, bucket: HOUR, label: "24 hours", per: "per hour" }, "7d": { ms: 7 * DAY, bucket: 6 * HOUR, label: "7 days", per: "per 6 hours" }, "30d": { ms: 30 * DAY, bucket: DAY, label: "30 days", per: "per day" } };
 const BY: Record<By, string> = { agent: "Agent", model: "Model", host: "Host", subscription: "Subscription" };
 const COLORS = ["#2f5d50", "#c9772e", "#5b7fb8", "#a4508b", "#7a9a3a", "#b9b2a4"];
-const when = (t: number) => `${new Date(t).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })} (${ta(t)})`;
+const when = (t: number) => `<span title="${new Date(t).toLocaleString()}">${new Date(t).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}</span>`;
 const kpi = (v: string | number, label: string) => `<div class="kpi"><b>${v}</b><span>${label}</span></div>`;
 const rowName = (r: UsageRow) => (B.isGone(r.agent) ? r.name : B.nameOf(r.agent));
 const groupOf = (by: By) => (r: UsageRow) => by === "agent" ? rowName(r) : by === "model" ? r.model : by === "host" ? r.host : `${r.provider}: ${B.pool(r.sub)?.plan ?? r.sub}`;
@@ -399,17 +402,29 @@ function policyView() {
     <table class="agents"><thead><tr><th>Scope</th><th>Rule</th><th>Effect</th></tr></thead><tbody>${B.policy.map((p) => `<tr><td>${p.scope}</td><td>${esc(p.rule)}${p.why ? `<div class="muted">${esc(p.why)}</div>` : ""}</td><td><span class="st ${p.effect === "deny" ? "blocked" : p.effect === "ask" ? "needs-approval" : "idle"}">${p.effect}${p.waivable === false ? " · fixed" : ""}</span></td></tr>`).join("")}</tbody></table></main>`;
 }
 
-// ---- the chat pane (chat/): mounted once per agent, never moved
-let mounted: { id: string; pane: { dispose(): void }; host: HTMLElement } | null = null;
+// ---- the chat pane (chat/): mounted once per agent and kept while that agent is open, on any tab and in either
+// layout (B3: no second render of a long thread); a redraw detaches it and puts it back where it was scrolled (B5)
+let mounted: { id: string; pane: { dispose(): void }; host: HTMLElement; top: number; bottom: boolean } | null = null;
+function detachChat() {
+  if (!mounted || !mounted.host.isConnected) return;
+  const s = mounted.host.querySelector<HTMLElement>(".pc-stream");
+  if (s) { mounted.top = s.scrollTop; mounted.bottom = s.scrollHeight - s.scrollTop - s.clientHeight < 40; }
+  mounted.host.remove();
+}
 function placeChat() {
   const slot = document.getElementById("chat-slot"), a = cur();
-  if (!slot || !a) { if (mounted) { mounted.pane.dispose(); mounted = null; } return; }
-  if (mounted && mounted.id === a.id) { slot.append(mounted.host); return; }
-  mounted?.pane.dispose();
-  const host = document.createElement("div");
-  host.className = "chat-host";
-  slot.append(host);
-  mounted = { id: a.id, host, pane: mountChat(host, a.id, B as unknown as Mock) };
+  if (!a || (mounted && mounted.id !== a.id)) { mounted?.pane.dispose(); mounted = null; }
+  if (!slot || !a) return;
+  if (!mounted) {
+    const host = document.createElement("div");
+    host.className = "chat-host";
+    slot.append(host);
+    mounted = { id: a.id, host, pane: mountChat(host, a.id, B as unknown as Mock), top: 0, bottom: true };
+    return;
+  }
+  slot.append(mounted.host);
+  const s = mounted.host.querySelector<HTMLElement>(".pc-stream");
+  if (s) s.scrollTop = mounted.bottom ? s.scrollHeight : mounted.top;
 }
 
 // ---- draw: the layout for the route, then every region
@@ -421,8 +436,7 @@ function draw() {
   // (an earlier name, or an id: the URL is replaced by the agent's current name)
   if (a && route.agent && route.agent !== a.name) return go({ view: route.view, agent: a.name, tab: route.tab, t: route.t }, true);
   const key = `${route.view}|${route.agent ?? ""}|${route.tab}|${route.q ?? ""}|${route.t ?? ""}`;
-  const keepChat = mounted && route.tab === "chat" && a?.id === mounted.id ? mounted.host : null;
-  if (keepChat) keepChat.remove(); // (detached, not disposed: re-placed below with its scroll position)
+  detachChat(); // (not disposed: re-placed below with its scroll position)
   document.title = `${a ? a.name + " · " : ""}${{ hosts: "Hosts", chat: "Chat", search: "Search", usage: "Usage", audit: "Audit", memory: "Memory", networks: "Networks", policy: "Policy" }[route.view]} · Sagebrush Agents`;
   const body = route.view === "hosts" ? hostsView() : route.view === "chat" ? chatView() : route.view === "search" ? searchView() : route.view === "usage" ? usageView() : route.view === "audit" ? auditView() : route.view === "memory" ? memoryView() : route.view === "networks" ? networksView() : policyView();
   $("#app").innerHTML = top() + body + `<div id="toast" class="toast" hidden></div>`;
@@ -445,6 +459,22 @@ B.on(() => {
     if (route.view === "audit" && document.activeElement?.id !== "af") fillAudit();
     if ((route.view === "memory" || route.view === "networks") && !document.querySelector("dialog[open]")) { const html = route.view === "memory" ? memoryView() : networksView(); const m = $("main.page"); if (m && m.outerHTML.length !== html.length) { m.outerHTML = html; refreshTimes(); } }
   });
+});
+// ---- B2: the dividers drag (the left column, and the agent pane on the hosts page); widths kept in this browser
+const SPLIT = { left: { key: "pilot-split-left", min: 180, max: 520 }, pane: { key: "pilot-split-pane", min: 360, max: 1400 } } as const;
+for (const [k, v] of Object.entries(SPLIT)) { const w = localStorage.getItem(v.key); if (w) document.documentElement.style.setProperty(`--${k}`, `${w}px`); }
+document.addEventListener("pointerdown", (ev) => {
+  const h = (ev.target as HTMLElement).closest<HTMLElement>("[data-split]"); if (!h) return;
+  ev.preventDefault();
+  const k = h.dataset.split as keyof typeof SPLIT, box = h.parentElement!.getBoundingClientRect();
+  h.setPointerCapture(ev.pointerId); h.classList.add("drag"); document.body.classList.add("dragging");
+  const move = (e: PointerEvent) => {
+    const raw = k === "left" ? e.clientX - box.left : box.right - e.clientX;
+    const w = Math.round(Math.max(SPLIT[k].min, Math.min(SPLIT[k].max, raw, box.width - 360)));
+    document.documentElement.style.setProperty(`--${k}`, `${w}px`); localStorage.setItem(SPLIT[k].key, String(w));
+  };
+  const up = () => { h.removeEventListener("pointermove", move); h.classList.remove("drag"); document.body.classList.remove("dragging"); };
+  h.addEventListener("pointermove", move); h.addEventListener("pointerup", up, { once: true }); h.addEventListener("pointercancel", up, { once: true });
 });
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 function toast(s: string) { const t = document.getElementById("toast"); if (!t) return; t.textContent = s; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 3500); }
@@ -555,6 +585,8 @@ document.addEventListener("click", (ev) => {
   const nav = t.closest("a[data-nav]") as HTMLAnchorElement | null;
   if (nav && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); history.pushState(null, "", nav.getAttribute("href")!); route = parse(); return draw(); }
   const rowGo = t.closest("[data-go]") as HTMLElement | null;
+  const la = t.closest<HTMLElement>("[data-logall]");
+  if (la) { logAll = la.dataset.logall!; const el = document.querySelector<HTMLElement>(".tabbody"), h0 = el?.scrollHeight ?? 0; refresh(); if (el) el.scrollTop += el.scrollHeight - h0; return; }
   if (rowGo && !t.closest("button")) { ev.preventDefault(); history.pushState(null, "", rowGo.dataset.go!); route = parse(); return draw(); }
   const el = t.closest("[data-act],[data-answer],[data-login],[data-scen],[data-rec],[data-copy],[data-sensor-add],[data-sensor-del],[data-mem],[data-note-del],[data-net-del],#pair,#new,#scen,#net-new") as HTMLElement | null;
   if (!el) { if (!t.closest(".menu")) { const m = document.getElementById("scenmenu"); if (m) m.hidden = true; } return; }
