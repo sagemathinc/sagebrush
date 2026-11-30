@@ -88,3 +88,11 @@ True
 (('bool', [True, False]), 2, 0)
 == na-check.markers one-short
 ('refused', 0, 0)
+== mask.markers least
+194
+== mask.markers least as one marker's
+True
+== mask.markers at-least
+('ok', [1.5, nan], 0)
+== mask.markers one-short
+('refused', [1.5, 2.0], 0)

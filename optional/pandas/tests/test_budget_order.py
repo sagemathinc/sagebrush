@@ -20,7 +20,7 @@
 import numpy as np
 import pandas as pd
 from pandas._pd_column import Column
-from pandas._pd_csv import STR, _Budget, _cast_index, _index_column, _mangle, _range_or_index
+from pandas._pd_csv import STR, _Budget, _Builder, _cast_index, _index_column, _mangle, _range_or_index
 from _cases import case
 
 
@@ -296,3 +296,38 @@ case("na-check.markers least", lambda: NL)
 case("na-check.markers least as one marker's", lambda: NL == na_least([2.0]))
 case("na-check.markers at-least", lambda: na_check_at([True, False], "bool", MARKERS, NL))
 case("na-check.markers one-short", lambda: na_check_at([True, False], "bool", MARKERS, NL - 1))
+
+
+# a float column's missing-value check (_Builder._masked) makes nothing in proportion to the markers either (an
+# eighth review's follow-up): 1,024 markers against a two-value float column, one of them a marker.  The least budget
+# holds the values as a list of Python floats (64 + 64 bytes), the list of hits (64) and the mask (2), 194 bytes, the
+# same as for one marker; one byte less is refused with the values unchanged and nothing left charged.
+def mask_at(na_f, limit):
+    arr = np.array([1.5, 2.0])
+    b = _Budget(limit)
+    try:
+        _Builder(b, None, 0, frozenset(na_f))._masked(Column("float64", arr))
+        out = "ok"
+    except Exception as e:
+        if not refused(e):
+            raise
+        out = "refused"
+    return out, arr.tolist(), b.used
+
+
+def mask_least(na_f):
+    lo, hi = 0, 1 << 20
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if mask_at(na_f, mid)[0] == "refused":
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+
+ML = mask_least(MARKERS)
+case("mask.markers least", lambda: ML)
+case("mask.markers least as one marker's", lambda: ML == mask_least([2.0]))
+case("mask.markers at-least", lambda: mask_at(MARKERS, ML))
+case("mask.markers one-short", lambda: mask_at(MARKERS, ML - 1))

@@ -730,11 +730,21 @@ class _Builder(object):
     def _masked(self, col):
         # (a float column's values equal to a numeric missing-value marker are missing, as pandas' float parser:
         # na_values=['0'] makes '-0' and '0.0' NaN)
+        # (each value looked up in the markers' set itself, as isin's set lookup was (NaN never equal): nothing made
+        # in proportion to the markers.  Charged before they are made: the values as a list of Python floats, the
+        # list of hits and the mask, returned after the values are set)
         if self.na_f and col.dtype == "float64":
             arr = col._pd_values
-            hit = np.isin(arr, np.array(sorted(self.na_f), dtype=np.float64))
-            if hit.any():
-                arr[hit] = np.nan
+            n = len(arr)
+            tmp = 2 * _list_charge(n) + 32 * n + n
+            self.budget.charge(tmp, "a column's missing-value check")
+            try:
+                hit = np.array([v in self.na_f for v in arr.tolist()], dtype=np.bool_)
+                if hit.any():
+                    arr[hit] = np.nan
+            finally:
+                hit = None
+                self.budget.release(tmp)
         return col
 
     def _finish_inferred(self):
