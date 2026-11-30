@@ -294,14 +294,15 @@ def _present(v):
     return v
 
 
-def _values(v, n, pos=None):
-    """a, b := e: e's first n values (Magma's words, at the :=, when it has fewer)."""
+def _values(v, n, pos=None, skip=()):
+    """a, b := e: e's first n values (Magma's words, at the :=, when it has
+    fewer); a value assigned to _ (its index in skip) is never refused."""
     m = len(v) if isinstance(v, Multi) else 1
     if m < n:
         raise MagmaError("Expected to assign %d value(s) but only computed %d value(s)" % (n, m), ":=", False, pos)
     if isinstance(v, Multi):
-        for x in v[:n]:
-            if isinstance(x, _IsoNotModelled):
+        for k, x in enumerate(v[:n]):
+            if isinstance(x, _IsoNotModelled) and k not in skip:
                 x._refuse()  # (a value Sagebrush doesn't model: refused at the :=)
         return list(v[:n])
     return [v]
@@ -7565,7 +7566,14 @@ def _ffp_resultant(f, g):
     lc(b)^(deg a - deg r) Res(b, r) with r = a mod b, admitted before it
     starts (each step a division of the running degrees)."""
     R = next(a.R for a in (f, g) if isinstance(a, _MFFPoly))
-    a, b = R._lift(f), R._lift(g)
+    def lift(x):
+        p = R._lift(x)
+        if p is None and _is_ff(x):
+            # (an element of a subfield: embedded, as Magma's; one with no
+            # embedding is Magma's error)
+            p = R.P([R.F._magma_coerce(x)])
+        return p
+    a, b = lift(f), lift(g)
     if a is None or b is None:
         raise _bad_types("Resultant", (f, g))
     F = a.base_ring()
@@ -11248,6 +11256,9 @@ def Generators(V):
     """The unit vectors of a full vector space, as a set (Magma lists them
     in an order of its own: a set of two or more is not printed)."""
     if isinstance(V, _MSubspace):
+        if V.ff:
+            # (a set of vectors over a finite field isn't modelled)
+            raise MagmaError("Generators of a subspace over a finite field is not supported yet", "'Generators'")
         return MSet(V._basis(), "set", V)
     if not isinstance(V, _MVectorSpace):
         raise MagmaError("Generators of a %s is not supported yet" % _type_of(V), "'Generators'")
@@ -11262,8 +11273,8 @@ def Zero(R):
         return _qelt(0)
     if isinstance(R, _MVectorSpace):
         return R._vector([0] * R.n)
-    if isinstance(R, _MSubspace) and not R.ff:
-        return R._vec([0] * R.n)
+    if isinstance(R, _MSubspace):
+        return R._vec([R.base.K(0) if R.ff else 0] * R.n)
     if isinstance(R, int) and not isinstance(R, bool):
         raise _bad_types("Zero", (R,))
     raise MagmaError("Zero of a %s is not supported yet" % _type_of(R), "'Zero'")
@@ -11451,6 +11462,8 @@ class _MFFMatSpace:
 
 
 class _MFFVecSpace:
+    _magma_block = True  # (printed on a line of its own after other values, as Magma's)
+
     def __init__(self, F, n):
         self.F, self.n = F, n
 
@@ -11642,30 +11655,63 @@ class _MSubspace:
         return self._reduce(list(x))
 
     def _magma_coerce(self, x):
-        if self.ff:
-            raise MagmaError("coercion into a subspace over a finite field is not supported yet", "'!'", True)
-        v = self.A._magma_coerce(x)
-        if not self._reduce(list(v)):
+        v = _ffvec_coerce(self.A, x) if self.ff else self.A._magma_coerce(x)
+        if not self._reduce(v.v if self.ff else list(v)):
             rhs = "[%s]" % _ext_type(x[0]) if isinstance(x, MSeq) and len(x) else _ext_type(x)
             raise MagmaError("Result is not in the given structure\nLHS: %s\nRHS: %s" % (self._cat(), rhs), "'!'", False)
-        return self._vec(list(v))
+        return self._vec(v.v if self.ff else list(v))
 
 
 class _MInclusion(MMap):
     """Kernel's second value: the inclusion of the subspace into its full
     space, printed as Magma prints it (no rule)."""
 
-    def __init__(self, S):
-        MMap.__init__(self, S, S.A)
+    def __init__(self, S, V):
+        MMap.__init__(self, S, V)
 
     def __repr__(self):
         return "Mapping from: %s to %s" % (_struct_name(self.dom), _struct_name(self.cod))
 
     def __call__(self, x):
-        S = self.dom
-        if not ((isinstance(x, _MFFVec) if S.ff else isinstance(x, _MVector)) and S._magma_contains(x)):
-            raise MagmaError("Could not coerce into map's domain", "map application")
-        return _MFFVec(S.base, x.v) if S.ff else _MVector(list(x), S.base)
+        # (a vector is in its domain or not, Magma's "Could not coerce into
+        # map's domain"; anything else is coerced into its full space first
+        # (0, a sequence), and then not in it "Element is not in the domain
+        # of the map", as Magma's)
+        S, V = self.dom, self.cod
+        ff = isinstance(V, _MFFVecSpace)
+        if isinstance(x, (_MFFVec, _MVector)):
+            ok = (isinstance(x, _MFFVec) and ff and x.F is V.F and len(x.v) == V.n) or (
+                isinstance(x, _MVector) and not ff and x._base is V.base and len(x) == V.n)
+            if not ok or (isinstance(S, _MSubspace) and not S._reduce(x.v if ff else list(x))):
+                raise MagmaError("Could not coerce into map's domain", "map application")
+            v = x
+        else:
+            try:
+                v = _ffvec_coerce(V, x) if ff else V._magma_coerce(x)
+            except MagmaError:
+                raise MagmaError("Could not coerce into map's domain", "map application")
+            if isinstance(S, _MSubspace) and not S._reduce(v.v if ff else list(v)):
+                raise MagmaError("Element is not in the domain of the map", "map application")
+        return _MFFVec(V.F, v.v) if ff else _MVector(list(v), V.base)
+
+
+def _ffvec_coerce(V, x):
+    """V!x for V a full vector space over a finite field: 0, a vector of V's
+    field and degree, or a sequence of V's degree whose elements go into
+    the field (integers, the field's elements)."""
+    F = V.F
+    if isinstance(x, int) and not isinstance(x, bool) and x == 0:
+        return _MFFVec(F, [F.K(0)] * V.n)
+    if isinstance(x, _MFFVec):
+        if x.F is not F or len(x.v) != V.n:
+            raise MagmaError("Arguments are not compatible", "'!'", True)
+        return _MFFVec(F, x.v)
+    if isinstance(x, (MSeq, MRange)):
+        n = x.size() if isinstance(x, MRange) else len(x)
+        if n != V.n:
+            raise MagmaError("Sequence argument length (%d) should be %d to be coerced into a matrix or vector" % (n, V.n), "'!'", True)
+        return _MFFVec(F, [F._magma_coerce(e) for e in x])
+    raise MagmaError("Illegal coercion", "'!'", True)
 
 
 def _subspace_eq(a, b, op, pos):
@@ -12229,7 +12275,11 @@ def Kernel(A):
         K = _MSubspace(_MVectorSpace(A._base, A.nrows()), [[int(x) if A._base is _sa.ZZ else _Fraction(x) for x in r] for r in B._rows])
     else:
         raise MagmaError("Kernel of a %s is not supported yet" % _type_of(A), "'Kernel'")
-    return _multi([K, _MInclusion(K)], show=1)
+    if K._full():
+        K = K.A  # (all of it: the full space itself, as Magma's)
+    if A.nrows() == A.ncols():
+        return K  # (of a square matrix one value, Magma's)
+    return _multi([K, _MInclusion(K, K.A if isinstance(K, _MSubspace) else K)], show=1)
 
 
 NullSpace = Nullspace = Kernel

@@ -22,3 +22,7 @@ print Resultant(2*t^4+t+3, 4*t^3+2*t^2+1), Resultant(4*t^3+2*t^2+1, 2*t^4+t+3);
 G<u> := PolynomialRing(GF(7));
 print Resultant(u^5+3*u+1, u^4+6*u^2+2);
 print Resultant(t, GF(5)!2);
+// the transformation discarded: never refused
+A := Matrix(Rationals(),2,2,[1,2,2,4]); E, _ := EchelonForm(A); print E;
+// a subfield's element, embedded
+G<a> := GF(4); H<b> := GF(16); P<x> := PolynomialRing(H); print Resultant(x, a), Resultant(a, x^2+1);

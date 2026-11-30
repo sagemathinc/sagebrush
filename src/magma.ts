@@ -1074,7 +1074,9 @@ class Parser {
       return;
     }
     const tmp = this.fresh();
-    this.emit(`${tmp} = _m._values(${this.all(e.code)}, ${lhs.length}, (${op.line}, ${op.col}))`);
+    // (the values assigned to _: never refused, E, _ := EchelonForm(A))
+    const skip = lhs.flatMap((t, k) => (t.py === "_m_discard" ? [k] : []));
+    this.emit(`${tmp} = _m._values(${this.all(e.code)}, ${lhs.length}, (${op.line}, ${op.col})${skip.length ? `, (${skip.join(", ")},)` : ""})`);
     lhs.forEach((t, k) => {
       if (t.py === "_m_discard") return;
       if (t.kind === "gens") return this.nameGens(t, `${tmp}[${k}]`);

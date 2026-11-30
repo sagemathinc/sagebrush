@@ -37,3 +37,18 @@ print Parent(G.1 + G.2) eq G;
 K![1,0,0];
 _, g := Kernel(Matrix(Integers(),3,2,[1,2,2,4,3,6]));
 g(V.1);
+// of a square matrix one value; all of the space: the full space itself
+K, f := Kernel(Matrix(Integers(),2,2,[1,2,2,4]));
+K := Kernel(Matrix(Integers(),2,2,[1,2,2,4])); print K;
+K, f := Kernel(Matrix(GF(5),2,1,[0,0])); print K; print f; print Type(K), Dimension(K), K eq Codomain(f), Domain(f) eq Codomain(f);
+K, f := Kernel(Matrix(Integers(),2,1,[0,0])); print K; print f;
+K, f := Kernel(Matrix(Rationals(),2,1,[0,0])); print K;
+K := Kernel(Matrix(Integers(),2,2,[0,0,0,0])); print K; print Type(K);
+// over GF(p): coercion into it, its zero; the map coerces first
+K, f := Kernel(Matrix(GF(5),3,1,[1,2,3])); print K![1,0,3], Zero(K), K!0;
+print f(0); print f([1,0,3]); print Parent(f([1,0,3]));
+f(Matrix(GF(5),1,2,[1,0])[1]);
+K![1,0,0];
+K, f := Kernel(Matrix(Integers(),3,1,[1,2,3])); print f(0); print f([1,1,-1]);
+f([1,0,0]);
+K, f := Kernel(Matrix(GF(5),2,1,[1,2])); print 7, Codomain(f);

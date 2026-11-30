@@ -87,3 +87,44 @@ RHS: [RngIntElt]
     ^
 Runtime error in map application: Could not coerce into map's domain
 
+
+>> K, f := Kernel(Matrix(Integers(),2,2,[1,2,2,4]));
+        ^
+Runtime error in :=: Expected to assign 2 value(s) but only computed 1 value(s)
+RSpace of degree 2, dimension 1 over Integer Ring
+Echelonized basis:
+( 2 -1)
+Full Vector space of degree 2 over GF(5)
+Mapping from: ModTupFld: K to ModTupFld: K
+ModTupFld 2 true true
+Full RSpace of degree 2 over Integer Ring
+Mapping from: ModTupRng: K to ModTupRng: K
+Full Vector space of degree 2 over Rational Field
+Full RSpace of degree 2 over Integer Ring
+ModTupRng
+(1 0 3)
+(0 0 0)
+(0 0 0)
+(0 0 0)
+(1 0 3)
+Full Vector space of degree 3 over GF(5)
+
+>> f(Matrix(GF(5),1,2,[1,0])[1]);
+    ^
+Runtime error in map application: Could not coerce into map's domain
+
+
+>> K![1,0,0];
+    ^
+Runtime error in '!': Result is not in the given structure
+LHS: ModTupFld
+RHS: [RngIntElt]
+(0 0 0)
+( 1  1 -1)
+
+>> f([1,0,0]);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+7 
+Full Vector space of degree 2 over GF(5)
