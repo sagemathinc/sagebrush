@@ -175,3 +175,14 @@ for F in [RDF, CDF]:
     probe("solve-SR-empty-%s" % F, lambda: matrix(F, 0, 2).solve_right(matrix(SR, 0, 1)).dimensions())
     for (m, n) in [(0, 0), (1, 0), (0, 1)]:
         probe("norm-empty-%s-%d-%d" % (F, m, n), lambda: [attempt(lambda: matrix(F, m, n).norm(q)) for q in [2, -2, 1, -1, Infinity, -Infinity, "frob"]])
+# least squares: right-hand sides whose small components are fitted exactly, or near the doubles' largest
+# (numpy's lstsq where it is finite, else a wider exponent range); flint's and mpmath's order of tiny
+# eigenvalues (the diagonal's); an LU pivot with both parts subnormal (its column unscaled)
+for F in [RDF, CDF]:
+    A, B = matrix(F, [[1, 0], [0, 1], [0, 0]]), matrix(F, [[1e280, 1e-150], [1e-150, 1e280], [0, 0]])
+    probe("lstsq-small-components-%s" % F, lambda: [["%.6e" % float(x.real()) for x in r] for r in A.solve_right(B).rows()])
+    probe("lstsq-small-components-left-%s" % F, lambda: [["%.6e" % float(x.real()) for x in r] for r in A.transpose().solve_left(B.transpose()).rows()])
+    probe("lstsq-near-largest-%s" % F, lambda: ["%.6e" % float(x.real()) for x in matrix(F, [[2], [2]]).solve_right(vector(F, [1.5e308, 1.5e308]))])
+for alg in ["flint", "mpmath"]:
+    probe("RR-eig-order-tiny-" + alg, lambda: matrix(RR, [[RR("1e300"), 0, 0], [0, RR("2e-30"), 0], [0, 0, RR("1e-30")]]).eigenvalues(algorithm=alg))
+probe("LU-CDF-subnormal-parts", lambda: (lambda P, L, U: (L[1, 0], U[1, 1]))(*matrix(CDF, [[CDF(1.7e-308, 1.7e-308), 1], [1.7e-308, 2]]).LU()))

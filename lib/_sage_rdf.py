@@ -1326,12 +1326,34 @@ def _solve_array(a, b):
 def _lstsq(a, b):
     """The minimum-norm least squares solution of the real a x = b, as
     SciPy's lstsq (singular values not above eps times the largest count
-    as 0): x = V (U^T b / s) from the SVD of a scaled by a power of 2, with
-    b itself unscaled (U's entries are at most 1), and each column of
-    U^T b / s brought to entries of about 1 before V multiplies it: no
-    right-hand side of entries of mixed sizes overflows or vanishes
-    (numpy.linalg.lstsq scales b with a, and [[1e-300], [0]] x =
-    [1e-300, 1e300] overflowed; b scaled per column lost its 1e-300)."""
+    as 0): numpy.linalg.lstsq's (which scales b with a), and where that
+    isn't finite (its intermediates past the doubles' range: [[1e-300],
+    [0]] x = [1e-300, 1e300], or [[2], [2]] x = [1.5e308, 1.5e308]) the
+    same solution V (U^T b / s) in a wider exponent range (_lstsq_wide)."""
+    np = _np()
+    x = np.linalg.lstsq(a, b, rcond=np.finfo(float).eps)[0]
+    if bool(np.isfinite(x).all()):
+        return x
+    return _lstsq_wide(a, b)
+
+
+def _wide_dot(row, vec):
+    """sum row[i] vec[i], vec's entries pairs (m, e) for m 2^e, as such a
+    pair: each sum scaled by its largest term's power of 2, so nothing
+    overflows and only terms below 2^-1074 of the largest are lost."""
+    import math
+    terms = [(r * m, e) for r, (m, e) in zip(row, vec) if r and m]
+    if not terms:
+        return 0.0, 0
+    top = max(e + math.frexp(t)[1] for t, e in terms)
+    return math.fsum(math.ldexp(t, e - top) for t, e in terms), top
+
+
+def _lstsq_wide(a, b):
+    """V (U^T b / s) from the SVD of a scaled by a power of 2, each sum
+    carried with its own power of 2 (_wide_dot): neither a right-hand side
+    of entries of mixed sizes nor one near the doubles' largest loses a
+    component or overflows before the solution itself does."""
     import math
     np = _np()
     ea = _exponent(a)
@@ -1340,17 +1362,24 @@ def _lstsq(a, b):
     u, s, vh = np.linalg.svd(_ldexp(a, -ea), full_matrices=False)
     s = s.tolist()
     keep = [i for i, t in enumerate(s) if t > np.finfo(float).eps * s[0]]
-    c = (u[:, keep].T @ b).tolist()
-    v = vh[keep, :].T
-    cols = []
-    for j in range(b.shape[1]):
-        y = [c[k][j] * (1.0 / s[i]) for k, i in enumerate(keep)]
-        ey = max((math.frexp(t)[1] for t in y if t), default=None)
-        if ey is None:
-            cols.append(np.zeros((a.shape[1], 1)))
-        else:
-            cols.append(_ldexp(v @ np.array([[math.ldexp(t, -ey)] for t in y]), ey - ea))
-    return np.hstack(cols)
+    U = u[:, keep].T.tolist()
+    V = vh[keep, :].T.tolist()
+    out = []
+    for col in b.T.tolist():
+        bv = [math.frexp(t) for t in col]
+        y = []
+        for k, i in enumerate(keep):
+            m, e = _wide_dot(U[k], bv)
+            y.append((m / s[i], e))
+        xs = []
+        for row in V:
+            m, e = _wide_dot(row, y)
+            try:
+                xs.append(math.ldexp(m, e - ea))
+            except OverflowError:
+                xs.append(math.copysign(float("inf"), m))
+        out.append(xs)
+    return np.array(out).T.reshape((a.shape[1], b.shape[1]))
 
 
 def _exponent(a):
@@ -2050,7 +2079,8 @@ def _generic_eigenvalues(M, extend=True, algorithm=None):
             # entries of about 1, whose tiny eigenvalues are 0 there: each
             # exact root matched to the nearest of them in turn)
             a, e = _scaled_array(M._rows, M._base)
-            return _matched(roots, [C(z.real, z.imag) * C(2) ** e for z in _lapack_order(_eig(_np(), a)[0])], C)
+            return _matched(roots, [C(z.real, z.imag) * C(2) ** e for z in _lapack_order(_eig(_np(), a)[0])], C,
+                            abs(C(2) ** (e - 45)), [C(M._rows[i][i]) for i in range(n)])
         real, cplx = _sorted_spectrum(roots)
         return [C(x) for x in real] + [C(z) for z in cplx]
     np = _np()
@@ -2080,13 +2110,23 @@ def _lapack_order(w):
     return w
 
 
-def _matched(roots, approx, C):
+def _matched(roots, approx, C, res, diag):
     """The exact roots, in C, in the order of their approximations approx:
-    for each of these in turn the nearest root not yet taken."""
+    for each of these in turn the nearest root not yet taken; among roots
+    the approximation can't tell apart (within res of the nearest: those
+    the scaling to doubles made 0, diag(1e300, 2e-30, 1e-30)'s), the one
+    nearest, relatively, to the earliest diagonal entry diag first (the
+    QR iterations' order on a triangular matrix)."""
     left = [C(z) for z in roots]
+
+    def place(r):
+        return min(range(len(diag)), key=lambda i: (abs(diag[i] - r) / abs(r) if r else abs(diag[i]), i)) if diag else 0
     out = []
     for t in approx:
-        i = min(range(len(left)), key=lambda j: abs(left[j] - t))
+        d = [abs(z - t) for z in left]
+        best = min(d)
+        ties = [j for j in range(len(left)) if d[j] <= best + res]
+        i = min(ties, key=lambda j: (place(left[j]), d[j]))
         out.append(left.pop(i))
     return out + left
 
@@ -2463,7 +2503,11 @@ def _dd_LU(M):
         if p != j:
             a[[j, p]] = a[[p, j]]
             perm[j], perm[p] = perm[p], perm[j]
-        if abs(complex(a[j, j])) >= 2.2250738585072014e-308 and j + 1 < m:
+        # (scaled by the pivot's inverse when a part of it is normal, as
+        # OpenBLAS's getf2 tests each part: t + t*I with t = 1.7e-308 leaves
+        # its column unscaled, though its modulus is normal)
+        z = complex(a[j, j])
+        if max(abs(z.real), abs(z.imag)) >= 2.2250738585072014e-308 and j + 1 < m:
             a[j + 1:, j] = a[j + 1:, j] * (1 / a[j, j])
         if j + 1 < m and j + 1 < n:
             a[j + 1:, j + 1:] = a[j + 1:, j + 1:] - np.outer(a[j + 1:, j], a[j, j + 1:])
