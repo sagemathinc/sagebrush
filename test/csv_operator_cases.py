@@ -568,3 +568,23 @@ class NoIaddByteArray(bytearray):
 show("iconcat(bytearray subclass, bytes)", lambda: operator.iconcat(NoIaddByteArray(b"a"), b"b"))
 show("iconcat(bytearray subclass, 1)", lambda: operator.iconcat(NoIaddByteArray(b"a"), 1))
 show("iconcat(bytearray subclass, exporter)", lambda: operator.iconcat(NoIaddByteArray(b"a"), StridedExporter()))
+
+
+# iconcat on a list subclass whose __iadd__ is list's own, aliased: still list's in-place concat, the target itself
+class AliasIaddList(list):
+    __iadd__ = list.__iadd__
+
+
+class ItemlessIterable:
+    def __iter__(self):
+        return iter([2])
+
+
+def iconcat_alias(rhs):
+    a = AliasIaddList([1])
+    r = operator.iconcat(a, rhs)
+    return r is a, type(r).__name__, r, a
+
+
+show("iconcat(list subclass aliasing list.__iadd__, list)", lambda: iconcat_alias([2]))
+show("iconcat(list subclass aliasing list.__iadd__, iterable)", lambda: iconcat_alias(ItemlessIterable()))

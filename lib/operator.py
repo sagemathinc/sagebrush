@@ -387,9 +387,11 @@ def iconcat(a, b):
         raise TypeError(msg)
     for base in (list, bytearray, tuple, str, bytes):
         if issubclass(t, base):
-            if base in (list, bytearray) and _owner(t, '__iadd__') is base:
+            # (the slot is the builtin's while the type's MRO finds the builtin's own method, a subclass's alias of it
+            # (__iadd__ = list.__iadd__) too, as CPython's slot inheritance keeps the C function for its own wrapper)
+            if base in (list, bytearray) and _lookup(t, '__iadd__') is _lookup(base, '__iadd__'):
                 return base.__iadd__(a, b)
-            if _owner(t, '__add__') is _owner(base, '__add__'):
+            if _lookup(t, '__add__') is _lookup(base, '__add__'):
                 return _concat(base, a, b)
             break
     if not _is_sequence(type(b)):
@@ -399,18 +401,22 @@ def iconcat(a, b):
     return a
 
 
-def _owner(t, name):
-    # (the class of t's MRO whose own dict has name, as CPython's _PyType_Lookup: never a metaclass's attribute, and
-    # the metaclass's own attribute hooks never consulted)
+_MISSING = object()
+
+
+def _lookup(t, name):
+    # (the raw attribute of t's MRO, from the first class whose own dict has name, as CPython's _PyType_Lookup: never a
+    # metaclass's attribute, and the metaclass's own attribute hooks never consulted)
     for c in type.__dict__['__mro__'].__get__(t):
-        if name in type.__dict__['__dict__'].__get__(c):
-            return c
-    return None
+        d = type.__dict__['__dict__'].__get__(c)
+        if name in d:
+            return d[name]
+    return _MISSING
 
 
 def _is_sequence(t):
     # (PySequence_Check: the type's item slot, a dict's excepted)
-    return _owner(t, '__getitem__') is not None and not issubclass(t, dict)
+    return _lookup(t, '__getitem__') is not _MISSING and not issubclass(t, dict)
 
 
 def _concat(base, a, b):
