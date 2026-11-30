@@ -1177,6 +1177,11 @@ function protocolSeq(x: any): boolean {
 }
 // (an operand that makes a binary operation's result an array: an ndarray, a
 // list, or an object with the protocol)
+// (an object with the protocol, alone or in lists no deeper than the dimension limit)
+function protocolWithin(x: any, depth: number): boolean {
+  if (hasArrayProtocol(x)) return true;
+  return Array.isArray(x) && depth < MAX_DIMS && x.some((it: any) => protocolWithin(it, depth + 1));
+}
 function isArrayLike(v: any): boolean {
   return v instanceof NDArray || Array.isArray(v) || hasArrayProtocol(v);
 }
@@ -5944,6 +5949,15 @@ newBuiltinModule("_numpy", (m) => {
     // then copyto)
     // (the dtype argument resolved once, as NumPy reads it once)
     const pre = dtype !== null ? empty(shapeArg(shape), toDtype(dtype)) : null, dto = pre?.dt ?? null;
+    // (into int64/uint64, objects with __array__, alone or in lists, made arrays first with no dtype asked, as
+    // copyto converts the value; the exact path below then sees arrays)
+    if (dto !== null && isWide(dto) && protocolWithin(value, 0)) {
+      try {
+        value = viaArrayProtocol(value, null, undefined);
+      } catch (e) {
+        if (e !== STRS && e !== OBJS) throw e;
+      }
+    }
     let own = false;
     // (an int subclass by its own __int__ if it overrides int's, as copyto converts it: into a C long, NumPy's
     // OverflowError past one, else cast; one whose value is past int64 and uint64 is an object, as NumPy discovers

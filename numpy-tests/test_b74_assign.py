@@ -705,3 +705,23 @@ class DtypeSpec:
 
 full(2, [-1, 2], dtype=DtypeSpec())
 print("  dtype reads", DtypeSpec.reads)
+
+
+# (np.full calls a fill value's __array__ with no dtype, as copyto converts it, also into int64 after a dtype spec's
+# one read)
+class FillHook:
+    def __array__(self, dtype=None, copy=None):
+        return np.array([3, 4]) if dtype is None else np.array([7, 8], dtype="int64")
+
+
+class WideSpec:
+    reads = 0
+
+    @property
+    def dtype(self):
+        WideSpec.reads += 1
+        return np.dtype("int64") if WideSpec.reads <= 1 else np.dtype("float64")
+
+
+full(2, FillHook(), dtype=WideSpec())
+full(2, FillHook(), dtype="int64")
