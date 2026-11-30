@@ -15,7 +15,9 @@ export type QuestionSet = {
 };
 
 const esc = (s: string) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const same = (a?: Question, b?: Question) => !!a && !!b && JSON.stringify([a.header, a.text, a.kind, a.options, a.other]) === JSON.stringify([b.header, b.text, b.kind, b.options, b.other]);
+// (the backend's rule, so both mean the same: a question changed if its text, kind or option labels did; a new
+//  header, description or recommendation alone doesn't make an answer stale)
+const same = (a?: Question, b?: Question) => !!a && !!b && JSON.stringify([a.text, a.kind, a.options.map((o) => o.label)]) === JSON.stringify([b.text, b.kind, b.options.map((o) => o.label)]);
 
 /** what changed for each question between the revision the person last saw (or answered) and now */
 export function changes(set: QuestionSet, since: number) {
