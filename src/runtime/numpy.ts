@@ -2122,14 +2122,16 @@ function asType32(x: NDArray): NDArray {
 // 'over' mode)
 // (raised at once, before anything is computed or written, never deferred past an out= store: NumPy converts the
 // operands before its loop runs)
+// (inside an operation that names its conversions (castLabel: ufunc.at's "at", a reduction's "reduce"), by that
+// name, and deferred with that operation's error, which NumPy raises after its loop has written the result)
 function castOverflow(): void {
   const scalar = fpScalar, defer = fpDefer, label = fpLabel;
   fpScalar = false;
-  fpDefer = 0;
+  if (castLabel === "cast") fpDefer = 0;
   fpLabel = null;
   try {
     fpFlags = FPE_OVERFLOW;
-    fpReport("cast");
+    fpReport(castLabel);
   } finally {
     fpScalar = scalar;
     fpDefer = defer;
@@ -2137,6 +2139,14 @@ function castOverflow(): void {
   }
 }
 
+// a.astype(dtype), any array's (np.astype)
+function astypeAny(a: any, dtype: any): any {
+  if (a instanceof ObjArray) return objAstype(a, dtype);
+  if ((a instanceof NDArray || a instanceof StrArray) && objSpec(dtype)) return toObj(a);
+  if (a instanceof StrArray) return strAstype(a, dtype);
+  const sd = strSpec(dtype);
+  return sd !== null ? numToStr(asarray(a), sd) : copy(asarray(a), toDtype(dtype));
+}
 // A 0-d operand as complex64 (each part rounded to the float32 nearest)
 function asComplex64(x: NDArray): NDArray {
   const r = empty([], D.complex64);
@@ -6465,12 +6475,21 @@ newBuiltinModule("_numpy", (m) => {
     }
     return new Obj.PyBytes(view);
   });
-  fn("astype", (a: any, dtype: any) => {
-    if (a instanceof ObjArray) return objAstype(a, dtype);
-    if ((a instanceof NDArray || a instanceof StrArray) && objSpec(dtype)) return toObj(a);
-    if (a instanceof StrArray) return strAstype(a, dtype);
-    const sd = strSpec(dtype);
-    return sd !== null ? numToStr(asarray(a), sd) : copy(asarray(a), toDtype(dtype));
+  fn("astype", astypeAny);
+  // (a ufunc's operand, or ufunc.at's result, cast to a numeric dtype: astype's, and float64 or complex128 values past
+  // float32's range NumPy's "overflow encountered in cast" (castLabel's), once; astype itself doesn't report it yet)
+  fn("cast_checked", (a: any, dtype: any) => {
+    const r = astypeAny(a, dtype), x = a, dt = r instanceof NDArray ? r.dt : null;
+    if ((dt === D.float32 || dt === D.complex64) && x instanceof NDArray && (x.dt === D.float64 || x.dt === D.complex128)) {
+      const w = x.dt.cplx ? 2 : 1, c = x.isC() ? x : copy(x), xd = c.data, o = c.offset * w;
+      for (let k = 0; k < x.size * w; k++) {
+        if (isFinN(xd[o + k]) && !isFinN(Math.fround(xd[o + k]))) {
+          castOverflow();
+          break;
+        }
+      }
+    }
+    return r;
   });
   fn("nonzero", (a: any) => tuple(nonzero(asarray(a))));
   fn("matmul", (a: any, b: any) => matmul(a, b));
@@ -6682,8 +6701,14 @@ newBuiltinModule("_numpy", (m) => {
   fn("format_float", (x: any) => positional(toNum(x), printopts.precision, true));
   // (a float32 scalar's repr and str: f32Text)
   fn("format_f32", (x: any) => f32Text(toNum(x)));
-  // (a complex64 scalar's parts: each the float32 nearest)
-  fn("f32_pair", (re: any, im: any) => tuple([O.mkfloat(Math.fround(toNum(re))), O.mkfloat(Math.fround(toNum(im)))]));
+  // (a complex64 scalar's parts: each the float32 nearest, a finite part past float32's range NumPy's overflow in
+  // cast, under np.errstate's 'over' mode; and its str, numStr's)
+  fn("f32_pair", (re: any, im: any) => {
+    const [x, y] = [toNum(re), toNum(im)], [r, i] = [Math.fround(x), Math.fround(y)];
+    if ((isFinN(x) && !isFinN(r)) || (isFinN(y) && !isFinN(i))) castOverflow();
+    return tuple([O.mkfloat(r), O.mkfloat(i)]);
+  });
+  fn("c64_text", (re: any, im: any) => numStr(D.complex64, [toNum(re), toNum(im)], 0));
   fn("from_flat", (data: any, shape: any, dtype: any) => {
     // a Python list of numbers -> array (fast path for lib code)
     const sh = shapeArg(shape);

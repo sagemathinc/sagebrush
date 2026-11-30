@@ -366,3 +366,72 @@ for s in ["np.zeros((-2 ** 53 - 1, 0))", "np.zeros((-2 ** 64, 0))", "np.zeros((-
           "np.divide(np.float32(1), 2 ** 1100)", "np.add(np.float64(1), 2 ** 1100)", "np.float32(1) + 2 ** 1100",
           "np.less(np.float32(1), 2 ** 1100)", "np.add(np.complex64(1), 2 ** 1100)"]:
     show(s, lambda: eval(s))
+
+# 17. third review: ufunc.at's operand as NumPy discovers it (a Python int int64, or uint64, not a's dtype), the loop in
+# the promoted dtype, its integer products exact past 2**53, its floating-point errors named "at" and raised after a is
+# written; exact sums into a narrower out and from a 0-d initial; a float out beside an integer dtype=; a conversion
+# overflow in an array cast (raised before out is written) and in complex64(); empty bitwise reductions' TypeError and
+# OverflowError; same_value's integer range; copy=False with an unsized string dtype; einsum's broadcast length 1
+
+
+def at_err(op, d, x, b, mode="warn", ix=(0,)):
+    a = A(d, x)
+    try:
+        with np.errstate(over=mode, invalid=mode):
+            getattr(np, op).at(a, list(ix), *([] if b is None else [b]))
+    except FloatingPointError as e:
+        return ("FloatingPointError", str(e), a)
+    return a
+
+
+for args in [("divide", "u1", [2], -1), ("equal", "u1", [0], 256), ("less", "i1", [5], 300), ("subtract", "u1", [2], 3),
+             ("multiply", "i4", [M], np.int64(2 ** 31 + 1)), ("multiply", "u4", [2], 2 ** 64 - 1),
+             ("multiply", "i8", [3], 2 ** 40), ("add", "?", [True], 1), ("add", "u1", [2], 2 ** 64),
+             ("add", "f4", [1], 1e40), ("multiply", "f4", [0], 1e40), ("multiply", "f4", [1e38], 10.0),
+             ("add", "c8", [1], 1e40), ("add", "i8", [2], 2 ** 63), ("add", "f4", [1], 1e40, "raise"),
+             ("multiply", "f4", [1e38], 10.0, "raise"), ("multiply", "f4", [0], 1e40, "raise"),
+             ("add", "i2", [3, 5], A("i2", [1, 2, 3]), "warn", (0, 1, 0)), ("negative", "i2", [3, 5], None, "warn", (0, 0, 1))]:
+    show("at3 %r" % (args,), lambda: at_err(*args))
+show("sum out i4 exact", lambda: np.sum(A("i8", [2 ** 53, 1]), out=np.empty((), "i4")))
+show("sum out u2 exact initial", lambda: np.sum(A("i8", [2 ** 53, 1]), out=np.empty((), "u2"), initial=2 ** 40 + 7))
+show("sum out i4 axis", lambda: np.sum(A("i8", [[2 ** 53, 1], [3, 2 ** 52]]), axis=1, out=np.empty(2, "i4")))
+show("add.reduce 0-d initial", lambda: np.add.reduce(A("i8", [2 ** 53, 1]), initial=np.array(-2 ** 53)))
+show("sum int64 scalar initial", lambda: np.sum(A("i8", [2 ** 53, 1]), initial=np.int64(-2 ** 53)))
+show("sum dtype i8 out f8 initial", lambda: np.sum(A("i8", [1, 2]), dtype="i8", out=np.empty((), "f8"), initial=1.5))
+show("sum dtype f8 initial", lambda: np.sum(A("i8", [1, 2]), dtype="f8", initial=1.5))
+
+
+def cast_raise(f):
+    out = A("c8", [7 + 8j])
+    try:
+        with np.errstate(over="raise"):
+            f(out)
+    except FloatingPointError as e:
+        return ("FloatingPointError", str(e), out)
+    return out
+
+
+show("c8 array cast overflow raise", lambda: cast_raise(lambda o: np.add(A("c8", [1 + 2j]), A("f8", [1e40]), dtype="c8", out=o)))
+show("f4 array cast overflow raise", lambda: cast_raise(lambda o: np.add(A("f4", [1]), A("f8", [1e40]), dtype="f4")))
+show("c8 array cast overflow", lambda: np.add(A("c8", [1 + 2j]), A("f8", [1e40, 1]), dtype="c8"))
+show("f4 ufunc cast overflow", lambda: np.multiply(A("f8", [1e40, -1e300, inf, 1]), np.float32(1), dtype="f4"))
+show("c8 ufunc cast overflow", lambda: np.add(A("c16", [complex(1, 1e40)]), 0, dtype="c8"))
+show("complex64 overflow raise", lambda: cast_raise(lambda o: np.complex64(1e40)))
+show("complex64 overflow imag raise", lambda: cast_raise(lambda o: np.complex64(1, -1e40)))
+show("complex64 overflow", lambda: np.complex64(1e40))
+for s in ["np.bitwise_and.reduce(A('i1', []), initial=128)", "np.bitwise_or.reduce(A('u1', []), initial=-1)",
+          "np.bitwise_or.reduce(A('i1', []), initial=np.int64(300))", "np.bitwise_and.reduce(np.zeros((0, 2), 'i1'), initial=128)",
+          "np.bitwise_and.reduce(A('f8', []), initial=3)", "np.bitwise_xor.reduce(A('f8', []), initial=3, dtype='i8')",
+          "np.bitwise_and.reduce(A('i1', []), initial=128, dtype='i8')", "np.bitwise_or.reduce(A('u1', []), initial=1.5)",
+          "np.bitwise_and.reduce(A('?', []), initial=2)", "np.add.reduce(A('i1', []), initial=128)",
+          "A('i8', [-1]).astype('u8', casting='same_value')", "A('i1', [-1]).astype('u8', casting='same_value')",
+          "A('i8', [2 ** 60]).astype('u8', casting='same_value')", "A('i8', [300]).astype('u1', casting='same_value')",
+          "A('?', [True]).astype('u8', casting='same_value')",
+          "np.einsum('ij,j->i', A('i4', [[1, 2], [3, 4]]), A('i4', [5]))", "np.einsum('ij,j->i', A('f8', [[1, 2], [3, 4]]), A('f8', [5]))",
+          "np.einsum('i,i', A('i8', [1, 2]), A('i8', [5]))", "np.einsum('i,i->i', A('i8', [1]), A('i8', [5, 6]))"]:
+    show(s, lambda: eval(s))
+a4 = A("U4", ["a"])
+show("astype U copy=False is a", lambda: a4.astype("U", copy=False) is a4)
+show("astype U copy=False safe is a", lambda: a4.astype("U", copy=False, casting="safe") is a4)
+show("astype U copy=True is a", lambda: a4.astype("U") is a4)
+show("astype i8 U copy=False", lambda: A("i8", [1, 2]).astype("U", copy=False))
