@@ -1,0 +1,77 @@
+01 reverse arc [1, 0]
+02 parallel dictionary ((2, 2, [None, None], [0, 2, 2, 0]), [(0, 1, None)])
+03 adjacency counts 2
+04 weighted unit 1
+05 incidence 2
+05 directed incidence [(0, 1, None), (1, 2, None)]
+06 Seidel 0
+06 Seidel edge 1
+07 vertices and edges 3
+08 mixed containers None
+09 same display (1, 1)
+10 equal numeric labels NotImplementedError
+11 edge filter []
+11 incoming only []
+12 edge label False
+12 matching label True
+13 positions {0: (0, 0)}
+14 unweighted equality True
+14 weighted flag False
+14 weighted labels False
+15 weighted Laplacian [1/2, -1/2, -1/2, 1/2]
+16 directed Laplacian [0, -1, 0, 1]
+16 out-degree [1, -1, 0, 0]
+17 wheel [1, 3, 6]
+18 grid 0
+19 empty word (1, [('', '', '0'), ('', '', '1')])
+20 integer words [0]
+20 integer transitions [(0, 0, None), (0, 1, None), (1, 2, None), (1, 3, None), (2, 0, None), (2, 1, None), (3, 2, None), (3, 3, None)]
+21 forbidden loop ValueError
+22 immutable TypeError
+23 negative order ValueError
+24 unknown format ValueError
+25 oversized edge ValueError
+26 automatic endpoint 1
+26 both endpoints [(0, 1, None)]
+27 graph6 1
+27 graph6 triangle [(0, 1, None), (0, 2, None), (1, 2, None)]
+28 rule 1
+29 numeric name '7: Graph on 2 vertices'
+30 missing weight ValueError
+30 default weight [0, 2, 2, 0]
+31 chromatic number 3
+31 even cycle 2
+32 clique number 2
+32 complete graph 4
+33 automorphism group 10
+33 graph snapshot (8, 2)
+34 missing endpoint ValueError
+34 absent source ValueError
+35 weight callback 2
+36 Bellman-Ford [0, 1]
+36 negative cycle ValueError
+37 single source {0: [0]}
+37 cutoff {0: [0], 1: [0, 1]}
+38 disconnected label ValueError
+39 finite ring TypeError
+39 direct edge 2
+40 NaN ValueError
+41 rational distance ('0.3333333333333333', 'float')
+02 metadata (True, False)
+03 finite-field adjacency count 2
+05 empty directed column 0
+10 float inserted first 3
+20 multi-digit alphabet True
+22 immutable copy True
+33 action [('a', 'b', 'c'), ('c', 'b', 'a')]
+33 orbits [[0, 2], [1]]
+36 signed length -1
+38 disconnected negative 1
+40 disconnected NaN 1
+40 sole edge nan
+19 integer empty word [(0, 0, None), (0, 0, None)]
+27 sparse6 parallel loop [(0, 0, None), (0, 1, None), (0, 1, None)]
+27 dig6 [(0, 1, None)]
+36 rational Bellman-Ford length ('1/3', 'Rational')
+36 reachable negative ValueError
+41 competing integer costs [0, 1, 2]
