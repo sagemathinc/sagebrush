@@ -8080,7 +8080,11 @@
   "owner": "finite fields + configuration",
   "row": "inv-2"
  },
- "lib/_sage_graph.py :: GenericGraph.weighted_adjacency_matrix :: raise NotImplementedError(\"don't know how to represent weights for a multigraph\") #0": {
+ "lib/_sage_graph.py :: GenericGraph._weighted_adjacency :: raise NotImplementedError(\"don't know how to represent weights for a multigraph\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: GenericGraph.relabel :: raise NotImplementedError(\"Non injective relabeling\") #0": {
   "class": "coverage",
   "owner": "Sage graphs"
  },
@@ -8114,6 +8118,10 @@
    }
   },
   "explained": true,
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _normalized_laplacian :: raise NotImplementedError(\"normalized Laplacian needs square roots outside %s\" % base) from None #0": {
+  "class": "coverage",
   "owner": "Sage graphs"
  },
  "lib/_sage_graph.py :: _weighted_orientation :: p = _sa().MixedIntegerLinearProgram(maximization=False) #0": {
