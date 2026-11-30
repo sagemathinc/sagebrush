@@ -7728,6 +7728,36 @@
   "class": "3",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ff.py :: _guard_residue_list :: cap = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: _guard_residue_list :: if need > cap: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: _guard_residue_list :: raise _memguard.memory_guard(what, need, cap, \"this result\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage"
+ },
  "lib/_sage_ff_inexact.py :: refuse :: TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in t over Finite Field of size 7' and 'Real Field with 53 bits of precision' #0": {
   "class": "none",
   "owner": "inexact numbers with Zmod, finite fields and number fields (@sagebrush-sage2)",

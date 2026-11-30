@@ -2686,6 +2686,11 @@ def is_square(n):
         sage: is_square(144), is_square(145), is_square(9/4)
         (True, False, True)
     """
+    # Integer.is_square calls this function on both runtimes.
+    if not isinstance(n, int):
+        method = getattr(n, "is_square", None)
+        if method is not None:
+            return method()
     if isinstance(n, _Fraction) and n.denominator != 1:
         return is_square(n.numerator) and is_square(n.denominator)
     n = int(n)

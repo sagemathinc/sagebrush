@@ -1008,7 +1008,7 @@ class IntegerMod:
             sage: GF(7)(2).is_square(), GF(7)(3).is_square(), Mod(4, 15).is_square()
             (True, False, True)
         """
-        return bool(_sqrt_mod_all(self._v, self._parent._n, first=True))
+        return _sqrt_mod_classes(self._v, self._parent._n) is not None
 
     def sqrt(self, extend=True, all=False):
         """A square root (the least, as an integer); all=True: all of them,
@@ -1019,7 +1019,7 @@ class IntegerMod:
             sage: GF(7)(2).sqrt(), GF(13)(10).sqrt(all=True), Mod(4, 15).sqrt()
             (3, [6, 7], 2)
         """
-        roots = _sqrt_mod_all(self._v, self._parent._n)
+        roots = _sqrt_mod_all(self._v, self._parent._n, first=not all)
         if all:
             return [_elt(self._parent, r) for r in roots]
         if not roots:
@@ -1335,57 +1335,76 @@ def _sqrt_mod_prime(a, p):
     return sorted({r, p - r})
 
 
-def _sqrt_mod_all(a, n, first=False):
-    """All square roots of a modulo n (sorted), via the prime powers and CRT."""
-    a %= n
-    if n == 1:
-        return [0]
-    if n < 2000:
-        rs = [x for x in range(n) if x * x % n == a]
-        return rs[:1] if first else rs
+def _guard_residue_list(count, n, what):
+    """Admit a result and its working copies against the process heap."""
+    import _capacity
+    import _memguard
+    cap = _capacity.heap_figure() // 4
+    need = count * (150 + 2 * n.bit_length() // 5)
+    if need > cap:
+        raise _memguard.memory_guard(what, need, cap, "this result")
+
+
+def _sqrt_mod_classes(a, n):
+    """Local square-root classes with their periods, or None if insoluble.
+
+    For v_p(a) = 2s < e, write x = p^s y and solve the unit equation
+    y^2 = a/p^(2s) modulo p^(e-2s). Each solution gives one class of
+    x modulo p^(e-s), including every singular lift. For a = 0 modulo
+    p^e there is just the class of zero modulo p^ceil(e/2).
+    """
     parts = []
     for p, e in _factor_int(n):
-        pe = p ** e
-        if pe < 2000 or p == 2:
-            rs = [x for x in range(pe) if x * x % pe == a % pe] if pe < 10 ** 6 else None
-            if rs is None:
-                raise NotImplementedError("square roots modulo large powers of 2")
-        else:
-            rs = _sqrt_mod_prime(a, p)
-            for k in range(1, e):
-                pk1 = p ** (k + 1)
-                new = set()
-                for r in rs:
-                    if (r * r - a) % pk1 == 0:
-                        new.add(r)
-                        continue
-                    if r % p == 0:
-                        # a divisible by p: lift by brute force over the digit
-                        for t in range(p):
-                            s_ = r + t * p ** k
-                            if (s_ * s_ - a) % pk1 == 0:
-                                new.add(s_ % pk1)
-                        continue
-                    inv = pow(2 * r, -1, p)
-                    t = (-(r * r - a) // p ** k * inv) % p
-                    new.add((r + t * p ** k) % pk1)
-                    new.add((pk1 - (r + t * p ** k) % pk1) % pk1)
-                rs = sorted(x for x in new if (x * x - a) % pk1 == 0)
-        if not rs:
-            return []
-        parts.append((rs, pe))
+        u = a % (p ** e)
+        if not u:
+            parts.append(([0], p ** ((e + 1) // 2)))
+            continue
+        v = 0
+        while u % p == 0:
+            v += 1
+            u //= p
+        if v % 2:
+            return None
+        roots = _sqrt_mod_prime(u, p)
+        power = p
+        for _ in range(1, e - v):
+            if p == 2:
+                # Both lifts are roots, or neither is. For units there
+                # are at most four roots at each level.
+                roots = [r for r in roots for r in (r, r + power)
+                         if (r * r - u) % (2 * power) == 0]
+            else:
+                # The derivative of a unit root is invertible at odd p.
+                roots = [r + power * (((u - r * r) // power) * pow(2 * r, -1, p) % p)
+                         for r in roots]
+            if not roots:
+                break
+            power *= p
+        if not roots:
+            return None
+        scale = p ** (v // 2)
+        parts.append(([scale * r for r in roots], scale * power))
+    return parts
+
+
+def _sqrt_mod_all(a, n, first=False):
+    """Square roots of a modulo n, sorted, or just the least root."""
+    parts = _sqrt_mod_classes(a, n)
+    if parts is None:
+        return []
+    period = _m.prod(m for _, m in parts)
+    count = _m.prod(len(rs) for rs, _ in parts)
+    _guard_residue_list(count if first else count * (n // period), n, "The square roots")
     out = [0]
     M = 1
-    for rs, pe in parts:
-        new = []
-        for x in out:
-            for r in rs:
-                t = (r - x) * pow(M, -1, pe) % pe
-                new.append(x + M * t)
-        out = new
-        M *= pe
-    out = sorted(x % n for x in out)
-    return out[:1] if first else out
+    for rs, m in parts:
+        inv = pow(M, -1, m)
+        out = [x + M * ((r - x) * inv % m) for x in out for r in rs]
+        M *= m
+    if first:
+        return [min(out)]
+    out.sort()
+    return [r + offset for offset in range(0, n, period) for r in out]
 
 
 def primitive_root(n, check=True):
