@@ -1427,6 +1427,65 @@ class Polynomial:
             return Polynomial(self._ring, g)
         return Polynomial(self._qq_ring(), g).monic()
 
+    def xgcd(self, other):
+        """The extended GCD of two polynomials.
+
+        Over ZZ, the monic QQ Bézout identity must be integral.
+        """
+        o = self._coerce(other)
+        if o is None:
+            raise TypeError("xgcd requires polynomials in the same variable")
+        over_zz = self._ring._base is ZZ and o._ring._base is ZZ
+        R = self._qq_ring()
+        r0, r1 = R(self), R(o)
+        s0, s1 = R(1), R(0)
+        t0, t1 = R(0), R(1)
+        while r1:
+            q, r = r0.quo_rem(r1)
+            r0, r1 = r1, r
+            s0, s1 = s1, s0 - q * s1
+            t0, t1 = t1, t0 - q * t1
+        if r0:
+            inv = _F(1) / _F(r0.leading_coefficient())
+            r0, s0, t0 = r0 * inv, s0 * inv, t0 * inv
+        if over_zz:
+            # This identity is canonical over QQ. Over ZZ it is usable
+            # when the monic GCD and both cofactors are already integral.
+            if any(_F(c).denominator != 1 for f in (r0, s0, t0) for c in f._c):
+                raise NotImplementedError("xgcd over ZZ: nonintegral Bézout identity")
+            R = self._ring
+            return R(r0), R(s0), R(t0)
+        return r0, s0, t0
+
+    def inverse_mod(self, modulus):
+        """The inverse of this polynomial modulo modulus."""
+        if isinstance(modulus, int) and self._ring._base is ZZ:
+            if modulus in (1, -1):
+                return self._ring(0)
+            if self.degree() <= 0:
+                return self._ring(_sa().inverse_mod(self[0], modulus))
+            if modulus == 0:
+                raise ArithmeticError("element is non-invertible")
+            raise NotImplementedError("inverse_mod over ZZ: coefficientwise polynomial inversion")
+        m = self._qq_ring()(modulus) if isinstance(modulus, _F) else self._coerce(modulus)
+        if m is None:
+            raise TypeError("inverse_mod requires a polynomial modulus")
+        R = self._qq_ring()
+        g, s, _ = R(self).xgcd(R(m))
+        if g.degree() != 0:
+            raise ArithmeticError("element is non-invertible")
+        s = s % R(m) if m else s
+        if self._ring._base is ZZ and m._ring._base is ZZ:
+            if m and abs(m.leading_coefficient()) != 1:
+                raise NotImplementedError("inverse_mod over ZZ: nonunit leading coefficient of modulus")
+            try:
+                s = self._ring(s)
+            except TypeError:
+                raise ArithmeticError("element is non-invertible") from None
+            if m and (self * s - 1) % m:
+                raise ArithmeticError("element is non-invertible")
+        return s
+
     def lcm(self, other):
         """The least common multiple.
 

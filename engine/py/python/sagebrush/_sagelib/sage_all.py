@@ -38,7 +38,7 @@ __all__ = [
     "PolynomialRing", "polygen", "parent",
     "is_prime", "is_prime_power", "is_square", "is_squarefree", "next_prime", "previous_prime", "nth_prime",
     "prime_range", "prime_powers", "primes", "primes_first_n", "prime_pi", "divisors", "number_of_divisors",
-    "sigma", "euler_phi", "moebius", "gcd", "lcm", "xgcd", "inverse_mod", "power_mod", "crt",
+    "sigma", "euler_phi", "moebius", "gcd", "lcm", "xgcd", "inverse_mod", "power_mod", "crt", "CRT", "CRT_list", "cyclotomic_polynomial", "solve_mod",
     "prime_divisors", "prime_factors", "random_prime", "Primes", "randrange", "choice", "sample",
     "kronecker_symbol", "kronecker", "legendre_symbol", "jacobi_symbol",
     "binomial", "factorial", "fibonacci", "catalan_number",
@@ -3098,14 +3098,30 @@ def inverse_mod(a, m):
         sage: inverse_mod(3, -7), inverse_mod(5, -1)
         (5, 0)
     """
-    if isinstance(a, int) and isinstance(m, int):
-        if abs(m) == 1:
-            return 0
-        try:
-            return pow(a, -1, abs(m))
-        except ValueError:
-            raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m)) from None
-    return pow(a, -1, m)
+    from _sage_ff import IntegerMod
+    if isinstance(a, IntegerMod):
+        # A Sage modulus is passed to the element's ideal inversion. A
+        # native Python integer instead selects inversion of the lift in ZZ.
+        if hasattr(m, "parent"):
+            if m == 1:
+                return a.parent().one()
+            if isinstance(m, int):
+                raise TypeError("argument of type 'sage.rings.integer.Integer' is not iterable")
+            if isinstance(m, Rational) and a.is_unit():
+                return ~a
+            raise NotImplementedError("inverse_mod: unsupported ideal for a residue")
+        a = a.lift()
+    if not isinstance(a, (int, _Fraction)) and hasattr(a, "inverse_mod"):
+        return a.inverse_mod(m)
+    a, m = Integer(a), Integer(m)
+    if abs(m) == 1:
+        return Integer(0)
+    if m == 0 and abs(a) == 1:
+        return a
+    try:
+        return Integer(pow(int(a), -1, abs(int(m))))
+    except ValueError:
+        raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m)) from None
 
 
 def power_mod(a, k, m):
@@ -3116,7 +3132,51 @@ def power_mod(a, k, m):
         sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
         (1, 5)
     """
-    return pow(a, k, m)
+    from _sage_ff import IntegerMod, Polynomial_ff
+    if not m:
+        raise ZeroDivisionError("modulus must be nonzero")
+    k = Integer(k)
+    if isinstance(m, IntegerMod) and isinstance(a, int):
+        a = m.parent()(a)
+    if isinstance(a, IntegerMod):
+        b = a._reduce_mod(m)
+        if k >= 0 or m == 1:
+            return b ** k
+        a = inverse_mod(b, m)
+        return a if k == -1 else power_mod(a, -k, m)
+    if isinstance(a, Polynomial_ff) and isinstance(m, _Fraction):
+        raise TypeError("no common canonical parent for objects with parents: '%s' and 'Rational Field'" % a.parent())
+    if isinstance(a, _Polynomial) and isinstance(m, _Fraction):
+        a = a.change_ring(QQ)
+    if isinstance(a, (int, _Fraction)) and isinstance(m, (int, _Fraction)):
+        plain = type(a) is int and type(m) is int and not hasattr(a, "parent")
+        m = int(Integer(m))
+        if m == 1 or k == 0:
+            if plain:
+                raise AttributeError("'int' object has no attribute 'parent'")
+            return Integer(m != 1)
+        a = (QQ(a) if isinstance(a, _Fraction) else a) % m
+        if k < 0:
+            a = inverse_mod(a, m)
+            if k == -1:
+                return a
+            k = -k
+        r = pow(int(a), int(k), m)
+        return r if plain else Integer(r)
+    b = a % m
+    if k < 0:
+        b = inverse_mod(b, m)
+        if k == -1:
+            return b
+        k = -k
+    r = parent(b)(1) % m
+    while k:
+        if k & 1:
+            r = (r * b) % m
+        k >>= 1
+        if k:
+            b = (b * b) % m
+    return r
 
 
 def _kronecker_int(x):
@@ -3232,44 +3292,218 @@ def crt(a, b, m=None, n=None):
         262
     """
     if m is None:
-        rs, ms = list(a), list(b)
-        if len(rs) != len(ms):
-            raise ValueError("arguments to CRT must be lists of the same length")
+        return CRT_list(a, b)
+    return _crt_pair(a, b, m, n)[0]
+
+
+CRT = crt
+
+
+def _crt_pair(a, b, m, n):
+    polynomials = [v for v in (a, b, m, n) if isinstance(v, _Polynomial)]
+    if polynomials and (any(_poly_like(v) or isinstance(v, _Fraction) for v in (m, n))
+                        or any(v.parent().base_ring() is QQ for v in polynomials)):
+        R = polynomials[0].parent()
+        if any(v.variable_name() != R.variable_name() for v in polynomials):
+            raise TypeError("crt requires polynomials in the same variable")
+        if any(isinstance(v, _Fraction) for v in (a, b, m, n)) or any(
+                v.parent().base_ring() is QQ for v in polynomials):
+            R = polynomials[0]._qq_ring()
+        a, b, m, n = R(a), R(b), R(m), R(n)
+    g, s, _ = xgcd(m, n)
+    delta = b - a
+    if isinstance(delta, _Fraction):
+        delta = QQ(delta)
+    if isinstance(delta, _Polynomial) and isinstance(g, int):
+        q, r = delta // g, delta % g
     else:
-        rs, ms = [a, b], [m, n]
-    if not all(isinstance(v, int) for v in rs + ms):
-        x, M = 0, 1
-        for r, mi in zip(rs, ms):
-            g, s, _ = xgcd(M, mi)
-            if (r - x) % g:
-                raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (M, mi, x, r))
-            x += M * ((r - x) // g * s % (mi // g))
-            M = M * mi // g
-            x %= M
-        return x
-    # (integers, as Sage: from the first congruence as given, each next one
-    # combined with the moduli by their absolute values, the solution in
-    # 0, ..., lcm - 1 (crt(1, 2, -3, 5) is 7); two zero moduli are a
-    # division by zero, an incompatible pair "no solution" (naming the
-    # moduli and residues so far), then a zero modulus a modulo by zero,
-    # CORR-BCC-1)
-    if not rs:
-        return 0
-    x, M = rs[0], ms[0]
-    for r, mi in zip(rs[1:], ms[1:]):
-        A, B = abs(M), abs(mi)
-        g = _math.gcd(A, B)
-        if g == 0:
+        if not g and isinstance(g, int):
             raise ZeroDivisionError("Integer division by zero")
-        if (r - x) % g:
-            raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (M, mi, x, r))
-        if A == 0 or B == 0:
-            raise ZeroDivisionError("Integer modulo by zero")
-        _, s, _ = xgcd(A, B)
-        x += A * ((r - x) // g * s % (B // g))
-        M = A * B // g
-        x %= M
-    return x
+        q, r = divmod(delta, g)
+    if r:
+        raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (m, n, a, b))
+    modulus = lcm(m, n)
+    if isinstance(modulus, int) and not modulus:
+        raise ZeroDivisionError("Integer modulo by zero")
+    result = (a + q * s * m) % modulus
+    if isinstance(result, int):
+        result = Integer(result)
+    return result, modulus
+
+
+def CRT_list(values, moduli=None):
+    """Combine a list of congruences, or a list of residues with moduli."""
+    from _sage_ff import IntegerMod, Mod
+    if not isinstance(values, list) or (moduli is not None and not isinstance(moduli, list)):
+        raise ValueError("arguments to CRT_list should be lists")
+    residue_result = moduli is None
+    if residue_result:
+        if not all(isinstance(v, IntegerMod) for v in values):
+            raise TypeError("if one argument is given, it should be a list of IntegerMod")
+        if not values:
+            return Mod(0, 1)
+        if len(values) == 1:
+            return values[0]
+        pairs = [(v.lift(), v.modulus()) for v in values]
+    else:
+        if len(values) != len(moduli):
+            raise ValueError("arguments to CRT_list should be lists of the same length")
+        if not values:
+            return Integer(0)
+        pairs = list(zip(values, moduli))
+    # Combine adjacent pairs before moving to the next level of the tree.
+    while len(pairs) > 1:
+        merged = []
+        for i in range(0, len(pairs) - 1, 2):
+            a, m = pairs[i]
+            b, n = pairs[i + 1]
+            merged.append(_crt_pair(a, b, m, n))
+        if len(pairs) % 2:
+            merged.append(pairs[-1])
+        pairs = merged
+    a, m = pairs[0]
+    return Mod(a, m) if residue_result else a
+
+
+def cyclotomic_polynomial(n, var='x'):
+    """The n-th cyclotomic polynomial over ZZ in the given variable."""
+    if not isinstance(var, str):
+        if _poly_like(var) or (isinstance(var, _Expr) and var.is_symbol()):
+            var = str(var)
+        else:
+            raise TypeError("cyclotomic_polynomial: expected a variable name or generator")
+    if not var:
+        raise ValueError("variable name must be nonempty")
+    return ZZ[var].cyclotomic_polynomial(n)
+
+
+def _guard_modular_memory(what, need, snapshot=None):
+    from _memguard import memory_guard
+    from _capacity import capacity, effective_guard_bytes
+    if snapshot is None:
+        record = capacity()
+        snapshot = effective_guard_bytes(record), record
+    budget, record = snapshot
+    if budget is None or need > budget:
+        raise memory_guard(what, need, budget, "this computation", record=record,
+                           unmeasured="no memory figure" if budget is None else None)
+    return snapshot
+
+
+def _modular_expression(expression, modulus, indices):
+    from _sage_expr import _py_number
+    if expression.is_symbol():
+        index = indices[expression._names()[0]]
+        return lambda point: point[index]
+    op, *args = expression._op()
+    if op in ("add", "mul"):
+        function, identity = (_operator.add, 0) if op == "add" else (_operator.mul, 1)
+        terms = [_modular_expression(_Expr(t), modulus, indices) for t in args]
+
+        def evaluate(x):
+            value = identity
+            for term in terms:
+                value = function(value, term(x)) % modulus
+            return value
+
+        return evaluate
+    if op == "pow":
+        exponent = _py_number(args[1])
+        if isinstance(exponent, int) and exponent >= 0:
+            base = _modular_expression(_Expr(args[0]), modulus, indices)
+            return lambda x: pow(base(x), int(exponent), modulus)
+        raise TypeError("fraction must have unit denominator")
+    value = _py_number(expression._s)
+    if isinstance(value, int):
+        residue = int(value) % modulus
+    elif isinstance(value, Rational):
+        from _sage_ff import Mod
+        residue = int(Mod(value, modulus))
+    else:
+        raise TypeError("self must be a numeric expression")
+    return lambda x: residue
+
+
+def _modular_offsets(modulus, step, arity):
+    """Cartesian product of the lift offsets, without storing each axis."""
+    point = [0] * arity
+    while True:
+        yield tuple(point)
+        for i in range(arity - 1, -1, -1):
+            point[i] += step
+            if point[i] < modulus:
+                break
+            point[i] = 0
+        else:
+            return
+
+
+def solve_mod(eqns, modulus, solution_dict=False):
+    """Solve polynomial congruences in symbolic variables.
+
+    Solutions are lifted through prime powers, then combined by CRT.
+    """
+    from _sage_ff import IntegerModRing
+    modulus = int(Integer(modulus))
+    if modulus <= 0:
+        raise ValueError("the modulus must be a positive integer")
+    equations = list(eqns) if isinstance(eqns, (tuple, list)) else [eqns]
+    normalized = []
+    names = set()
+    for eq in equations:
+        if not isinstance(eq, _Expr):
+            eq.lhs()  # the diagnostic for a non-symbolic input
+        names.update(eq._names())
+        op = eq._op()[0]
+        if op == "rel:Eq":
+            eq = eq.lhs() - eq.rhs()
+        elif op.startswith("rel:") and modulus != 1:
+            raise ValueError("Unable to represent as a polynomial")
+        normalized.append(eq)
+    names = sorted(names)
+    R = IntegerModRing(modulus)
+    if modulus == 1:
+        if solution_dict:
+            return [{_expr(name): R(0) for name in names}]
+        return [tuple(R(0) for name in names)]
+    indices = {name: i for i, name in enumerate(names)}
+    if not names:
+        valid = all(_modular_expression(eq, modulus, indices)(()) == 0 for eq in normalized)
+        return [({} if solution_dict else ())] if valid else []
+
+    what = "Solutions of a polynomial congruence modulo %s" % modulus
+    slot_bytes = 384 + len(names) * (96 + (modulus.bit_length() + 7) // 8)
+    snapshot = _guard_modular_memory(what, slot_bytes)
+    origin = (0,) * len(names)
+    solutions, combined_modulus = [origin], 1
+    for prime, exponent in factor(modulus):
+        p = int(prime)
+        roots, power = [origin], 1
+        for _ in range(exponent):
+            next_power = power * p
+            tests = [_modular_expression(eq, next_power, indices) for eq in normalized]
+            lifted = []
+            for offset in _modular_offsets(next_power, power, len(names)):
+                for root in roots:
+                    candidate = tuple(a + b for a, b in zip(offset, root))
+                    if all(test(candidate) == 0 for test in tests):
+                        need = slot_bytes * (len(lifted) + 1 + len(roots) + len(solutions))
+                        if need > snapshot[0]:
+                            _guard_modular_memory(what, need, snapshot)
+                        lifted.append(candidate)
+            if not lifted:
+                return []
+            roots, power = lifted, next_power
+        _guard_modular_memory(what, slot_bytes * (len(solutions) * len(roots) + len(solutions) + len(roots)), snapshot)
+        inv = int(inverse_mod(combined_modulus, power))
+        solutions = [tuple(a + combined_modulus * ((b - a) * inv % power) for a, b in zip(u, v))
+                     for u in solutions for v in roots]
+        combined_modulus *= power
+    _guard_modular_memory(what, 2 * slot_bytes * len(solutions), snapshot)
+    if solution_dict:
+        variables = tuple(_expr(name) for name in names)
+        return [{v: R(a) for v, a in zip(variables, point)} for point in solutions]
+    return [tuple(R(a) for a in point) for point in solutions]
 
 
 def binomial(n, k):
