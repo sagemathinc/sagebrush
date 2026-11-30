@@ -50,10 +50,21 @@ function d1Of(sqlite) {
     },
   };
 }
-const stmtsOf = (src) => src.replace(/--[^\n]*/g, "").split(";").map((x) => x.trim()).filter(Boolean);
+/** A migration's statements: split on ";", except inside a trigger's BEGIN ... END (migration 0015 has one). */
+function statementsOfSql(src) {
+  const out = []; let cur = "", depth = 0;
+  for (const part of src.replace(/--[^\n]*/g, "").split(";")) {
+    cur = cur ? `${cur};${part}` : part;
+    depth += (part.match(/\bBEGIN\b/gi) ?? []).length;
+    if (/^\s*END\s*$/i.test(part)) depth--;
+    if (depth === 0) { if (cur.trim()) out.push(cur.trim()); cur = ""; }
+  }
+  return out;
+}
+const stmtsOf = statementsOfSql;
 function freshDb() {
   const sqlite = new DatabaseSync(":memory:");
-  for (const m of ["0001_fleet_leases.sql", "0014_fleet_lease_nonces_by_created.sql"])
+  for (const m of ["0001_fleet_leases.sql", "0014_fleet_lease_nonces_by_created.sql", "0015_fleet_lease_nonce_floor.sql"])
     for (const x of stmtsOf(readFileSync(join(here, "migrations", m), "utf8"))) sqlite.exec(x);
   return sqlite;
 }
@@ -117,7 +128,7 @@ const T0 = 1_800_000_000_000;
   const db = d1Of(sqlite);
   const BACKLOG = PER * AGENTS;
   sqlite.exec("BEGIN");
-  const put = sqlite.prepare("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms) VALUES (?, ?, ?, 'ok', ?)");
+  const put = sqlite.prepare("INSERT INTO lease_nonces (host, nonce, lease_id, decided, created_ms, v) VALUES (?, ?, ?, 'ok', ?, 2)");
   for (let k = 0; k < BACKLOG; k++) put.run(agents[k % AGENTS].h.host, nonceOf(1e9 + k), core.newId(), T0 - LEASE_NONCE_KEEP_MS - 1 - k);
   sqlite.exec("COMMIT");
   const older = sqlite.prepare("SELECT COUNT(*) AS n FROM lease_nonces WHERE created_ms < ?");
