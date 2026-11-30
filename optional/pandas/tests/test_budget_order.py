@@ -14,7 +14,8 @@
 #     its charge (a fourth review's finding);
 #   - the index's numeric missing-value check (_index_column): no label read and
 #     no float or mask array made before its charge (a fifth review's finding),
-#     the markers' float array charged with it (a sixth review's finding).
+#     the markers' float array charged with it (a sixth review's finding), and the
+#     markers' sorted list too (a seventh review's finding).
 # The oracle has no budget, so this test's .out is Sagebrush's.
 import numpy as np
 import pandas as pd
@@ -271,9 +272,10 @@ for kind, values, na_f in (("bool", [True, False], [2.0]), ("bool", [True, False
     case("na-check.enough %s %r" % (kind, na_f), lambda: na_check_at(values, kind, na_f, 1 << 20)[0::2])
 
 
-# the markers' float array is charged with the check: 1,024 numeric markers against a two-label boolean index (a
-# sixth review's finding).  The least budget that admits the check holds the markers' 8,192 bytes, the index's floats
-# (16) and two masks (2 + 2); one byte less is refused with nothing read or left charged.  (With room, two reads:
+# the markers' sorted list and float array are charged with the check: 1,024 numeric markers against a two-label
+# boolean index (the sixth and seventh reviews' findings).  The least budget that admits the check holds the markers'
+# sorted list (9,264 bytes, a grown list's), their floats (8,192), the index's floats (16) and two masks (2 + 2), 17,476
+# bytes; one byte less is refused with nothing read or left charged.  (With room, two reads:
 # the check's float copy and this test's own view of the result.)
 MARKERS = [float(k) for k in range(2, 1026)]
 
