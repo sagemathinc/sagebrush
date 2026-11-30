@@ -7254,7 +7254,7 @@
 "arcsinh":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1}]},
 "arctan":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1}]},
 "arctanh":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1}]},
-"as_integer_ratio":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1}]},
+"as_integer_ratio":{"kind":"function","since":1,"params":"opaque"},
 "asin":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1}]},
 "atan":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1}]},
 "ceil":{"kind":"function","since":1,"params":[{"default":false,"kind":"pos","name":"self","since":1}]},
