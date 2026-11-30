@@ -1,4 +1,4 @@
-// The SIZE packet for one built download (web/cloud/design selfhost-package-design.md r2 section 7, a reviewer's conditions as
+// The SIZE packet for one built download (design selfhost-package-design.md r2 section 7, a reviewer's conditions as
 // the coordinator scoped them): bound to the commits, the release, the target, Bun's and zstd's versions, the artifact's
 // and its MANIFEST.json's digests and the CI run; the compressed and extracted bytes; group totals; the top files;
 // duplicate hashes (listed); the compiled binary beside a same-Bun empty-entry baseline; and the startup figures the

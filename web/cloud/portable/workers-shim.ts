@@ -100,7 +100,7 @@ export function registerWorkersShim(): void {
     }
   }
   (globalThis as { Response: typeof Response }).Response = WorkersResponse as typeof Response;
-  // (the Cache API's default cache, which the site uses only for atlas pages: one that keeps nothing (web/cloud/design r2: the
+  // (the Cache API's default cache, which the site uses only for atlas pages: one that keeps nothing (design r2: the
   // baseline; a bounded cache only if measurement asks for one))
   // (`put` is given a clone of a response being served: its body is cancelled at once, so the unread branch of the tee
   // never buffers the file)

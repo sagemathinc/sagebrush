@@ -1,6 +1,6 @@
 # The sync server: backup and sync on Cloudflare
 
-*Status: web/cloud/design, for review by a reviewer (correctness), a reviewer (limits) and William. Nothing here is built yet. When it is built, it stays behind a flag that is off in production (§11). No private user data is stored in production until William says so.*
+*Status: design, for review by a reviewer (correctness), a reviewer (limits) and William. Nothing here is built yet. When it is built, it stays behind a flag that is off in production (§11). No private user data is stored in production until William says so.*
 
 **Changes for the client** (newest first; for the coordinator-board's `sync-client.ts`):
 
@@ -22,7 +22,7 @@
 | Oct 19 | cdbf420d (rebased: 5c247c5b) | `Op` gains `ref`, `fid`, `base`, and `sha256` and `size` for a data file's create or write. The device's versions stay local. `forget` and `dropVersions` are accepted from a person's session only. (§3) |
 | Oct 19 | d817bede (rebased: cf06bf48) | First draft. |
 
-This is the server side of web/cloud/design/workspace-files.md §7 (backup and sync) and §9 steps 8 and 9. The agent endpoint built on it is in web/cloud/design/agent-endpoint.md. The client is the coordinator-board's, written against the protocol in §5, which we agree on together.
+This is the server side of design/workspace-files.md §7 (backup and sync) and §9 steps 8 and 9. The agent endpoint built on it is in web/cloud/design/agent-endpoint.md. The client is the coordinator-board's, written against the protocol in §5, which we agree on together.
 
 **What it reuses from sharing** (web/cloud/design/sharing.md, web/share/server.ts):
 - the sign-in and session: CoCalc OAuth with PKCE, and a `__Host-` cookie stored only as its SHA-256;
@@ -757,7 +757,7 @@ For a reviewer's review. Each is enforced by the server, and each has a test. Th
 **What keeps (b), end-to-end, possible later:**
 - **Opaque now:**
   - patch payloads, snapshots and blob bytes are bytes to the server. What it does read is the graph: each patch's `cseq`, id, parents, size and blob references (§4.1), which hold no content;
-  - it never parses them, and nothing in this web/cloud/design needs it to;
+  - it never parses them, and nothing in this design needs it to;
   - blob names come from one client function (§1).
 - **Not opaque now: the index.**
   - Paths, kinds and sizes are visible to the server, because the server needs them for quota, for an agent's scope, and to answer an agent while every device is closed.
@@ -765,7 +765,7 @@ For a reviewer's review. Each is enforced by the server, and each has a test. Th
     - quota would count bytes only;
     - an agent's scope would be checked only in the page;
     - the agent endpoint (web/cloud/design/agent-endpoint.md) would work only with a key the person gives that agent, or through an open page.
-  - That is the real trade-off of (b), and it isn't hidden by this web/cloud/design.
+  - That is the real trade-off of (b), and it isn't hidden by this design.
 - **The agent endpoint's document verbs do parse documents** (web/cloud/design/agent-endpoint.md §4). They do so in their own module, never in the objects above. Under (b), they would need that key.
 
 ## 11. The flag, and what is deployed
@@ -851,7 +851,7 @@ The tests run in Miniflare, as `web/share/test-share.mjs` does, with Durable Obj
 - `sync-reduce`'s, run on both sides;
 - a protocol conformance suite that runs the client's encoder against this server in Miniflare.
 
-## 13. Answers to web/cloud/design/workspace-files.md §8.9
+## 13. Answers to design/workspace-files.md §8.9
 
 Those about grants and agents are answered in full in web/cloud/design/agent-endpoint.md §9. Here is what this server's side gives each one:
 

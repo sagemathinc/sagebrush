@@ -14,7 +14,7 @@ Measured on November 15, 2026, with the bench and server in this directory. Thes
 - **One step:** a fresh server and data directory, 15 s of warm-up, then three 20 s intervals.
 - **Passing:** the worst interval's p99 acknowledgement latency is at most 250 ms, with no errors and no closed sockets. Each step was run once. For a K-process step, the p99 that decides is the largest of the K servers' worst-interval p99s, not a percentile pooled over the box, which is conservative.
 - **One process:** one server, driven by `bench/run.ts`.
-- **K processes:** K independent servers on the same disk at the same time, each with its own data directory and a K-th of the users. They share nothing: no common sign-in, router or port. That makes this an approximation of one box sharded by owner, not a measured web/cloud/design.
+- **K processes:** K independent servers on the same disk at the same time, each with its own data directory and a K-th of the users. They share nothing: no common sign-in, router or port. That makes this an approximation of one box sharded by owner, not a measured design.
 - **Where the load ran:** on the same VM as the servers. Each server's `run.ts` drives it with 1 to 6 load processes.
 
 ## How many users pass

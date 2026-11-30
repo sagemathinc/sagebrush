@@ -1,5 +1,5 @@
 // The dev site's entry (dev.sagebrush.space, `--mode dev`): the production
-// entry (./index.ts) with sync on (web/cloud/sync, design/sync-server.md), which
+// entry (./index.ts) with sync on (web/cloud/sync, web/cloud/design/sync-server.md), which
 // production neither imports nor exports.  Sync answers first: /api/sync/,
 // and its part of /auth/logout and /api/admin/ (sign-out's revoke, a purge's
 // sync part), before sharing's; then the production entry answers as it does

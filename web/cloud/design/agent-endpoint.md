@@ -1,8 +1,8 @@
 # The agent endpoint: agents in a synced workspace
 
-*Status: web/cloud/design, for review by a reviewer (correctness), a reviewer (limits) and William. Not built yet. When built, it stays behind the sync service's flag, which is off in production (web/cloud/design/sync-server.md §11).*
+*Status: design, for review by a reviewer (correctness), a reviewer (limits) and William. Not built yet. When built, it stays behind the sync service's flag, which is off in production (web/cloud/design/sync-server.md §11).*
 
-This is web/cloud/design/workspace-files.md §8.2's third surface, "Anywhere, with sync", together with §8.4's grants and access log. With it, a person's own agent (Claude Code or The audit on any computer, or an agent in a cocalc.ai project) can work in their workspace through the workspace API's verbs while every device of theirs is closed. It is built on the sync server (web/cloud/design/sync-server.md), and the account object holds everything here.
+This is design/workspace-files.md §8.2's third surface, "Anywhere, with sync", together with §8.4's grants and access log. With it, a person's own agent (Claude Code or another coding agent on any computer, or an agent in a cocalc.ai project) can work in their workspace through the workspace API's verbs while every device of theirs is closed. It is built on the sync server (web/cloud/design/sync-server.md), and the account object holds everything here.
 
 **What it is not:**
 - **It runs no code.** A run is relayed to an open page of the person's, and happens there in the runner (§6). With no page open, a run is refused.
@@ -185,7 +185,7 @@ Each needs either a scope granted beforehand, or the person's confirmation at th
   - **the code is the agent's own** (§8.3, "code that agent wrote"): the cell's or note's current input was last changed by a patch authored by this grant's agent, and its SHA-256 is `code_sha256`. Code that another person or agent last changed is not this agent's to run. The agent can rewrite it, which makes it the agent's own, credited to it and visible in TimeTravel;
   - the run happens in the runner, never in the fallback worker (§8.3, danger 2). If the runner isn't available, it is refused with `runner_unavailable`.
 - **The person sees it:** a running indicator naming the agent, with Stop, and an entry in the conversation or the document's history.
-- **The result** is the run's outputs, bounded as the page bounds them (web/cloud/design/security.md rules 1-4). It goes back through the account object to the agent, and is logged with the code's hash.
+- **The result** is the run's outputs, bounded as the page bounds them (design/security.md rules 1-4). It goes back through the account object to the agent, and is logged with the code's hash.
 - **Revoking reaches a running run** (§8.9 question 3):
   - turning off `run_code`, or revoking the grant, sends `{t: "grant", id, run_code: false}` or `{t: "revoked", grant}` to every page of the account;
   - a page stops that grant's runs at once, by the runner's Stop;
@@ -221,7 +221,7 @@ For a reviewer. Every limit is per grant, inside the account's own limits (web/c
 - **It is the person's data.** It is deleted with their synced data, by "Delete my synced data" and by the purge (web/cloud/design/sync-server.md §7). Sagebrush's operators have no view of it.
 - **"Undo this agent's changes"** uses TimeTravel's attribution, which every op and patch carries (§4), not the log. The log says what an agent asked for, and the history what it changed.
 
-## 9. Answers to web/cloud/design/workspace-files.md §8.9
+## 9. Answers to design/workspace-files.md §8.9
 
 1. **How tokens are issued, stored and rotated.**
    - Issued by the person on sagebrush.space, by pairing or from the grant dialog (§2).
@@ -239,7 +239,7 @@ For a reviewer. Every limit is per grant, inside the account's own limits (web/c
      - A mutation that allows the fallback must fail the test.
      - This is client work (the coordinator-board and the coordinator-python), and is listed for them.
    - **Is anything missing from the list of what reaches outside?** One thing is: **a document the agent writes can call out when the person opens it,** if anything in it loads from the network (a Markdown image, a link that prefetches, a board picture by URL). That would turn private content into a request to the agent's server, with the person's IP address, and data in the URL.
-     - The rule that closes it: what a document shows loads nothing from other sites (web/cloud/design/security.md rule 3, and the CSP's `img-src`).
+     - The rule that closes it: what a document shows loads nothing from other sites (design/security.md rule 3, and the CSP's `img-src`).
      - It must cover everything an agent can write, including chat messages and board notes, and it is tested for agent-written content in particular.
      - Links the person clicks are the person's action, and are shown as links to other sites.
    - **The boundary "code that agent wrote"** is enforced as "the current input was last changed by this agent's patch" (§6). Code an agent copied from a shared document into its own edit counts as its own. That can't be told apart, and it is the agent's responsibility, inside its grant. What stays enforced:

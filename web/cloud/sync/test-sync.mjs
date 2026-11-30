@@ -1,5 +1,5 @@
 // ci: web-sync.10 order=10
-// Tests for the sync service (web/cloud/sync/, design/sync-server.md), in
+// Tests for the sync service (web/cloud/sync/, web/cloud/design/sync-server.md), in
 // Miniflare with real Durable Objects (SQLite), D1 and R2.
 //
 //   node web/cloud/sync/test-sync.mjs

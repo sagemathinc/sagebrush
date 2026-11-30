@@ -1,7 +1,7 @@
 // An upper bound for sharding one box by owner: K independent portable servers (processes), each with its own data
 // directory and its own N/K users, on the same disk, at the same time.  It shares nothing a real sharded server would
 // share (sign-in and sharing's database, one listening port, a router), so it is labelled an approximation, never a
-// measured web/cloud/design.  Prints each shard's summary and the aggregate: batches/s summed, and the worst shard's p99, which
+// measured design.  Prints each shard's summary and the aggregate: batches/s summed, and the worst shard's p99, which
 // is at least the p99 of all the users together, so the pass rule applied to it is conservative.  Fails (exit 1) if
 // any shard's step fails or the users don't add up.
 //   bun web/cloud/portable/bench/sharded.ts --dir /mnt/nvme/sh --shards 4 --users 400 --profile heavy [--duration 60]

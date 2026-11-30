@@ -48,7 +48,7 @@ export interface SyncServerOptions {
    */
   auth?: { mode: "builtin"; origin: string };
   /**
-   * The whole site, as sagebrush.space serves it (a self-hosted site, web/cloud/design selfhost-package-design.md): its public
+   * The whole site, as sagebrush.space serves it (a self-hosted site, design selfhost-package-design.md): its public
    * origin, its static assets (assets.ts) answered first as Cloudflare's asset worker does, then the site Worker's own
    * entry (web/cloud/site/src/prod.ts) for everything else, under built-in sign-in; and the files origin (web/cloud/files, user
    * content) on a listener of its own, on a different hostname.  Unset: sync and sharing only (the tests, the bench).

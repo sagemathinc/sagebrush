@@ -1,4 +1,4 @@
-// The files origin's isolation in a real browser (a reviewer's primary witness, web/cloud/design r2 1a): headless Chromium signs in on
+// The files origin's isolation in a real browser (a reviewer's primary witness, design r2 1a): headless Chromium signs in on
 // http://site.localhost through the site's own forms (its cookie jar holds the real __Host- session cookie), then
 // reaches the files origin, http://files.localhost, by navigation and by a credentialed fetch from the site's page.
 // The files listener's own log shows what arrived: no Cookie header, ever.  And the reason hostnames, not ports, are

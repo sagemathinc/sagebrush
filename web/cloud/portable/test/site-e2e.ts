@@ -1,4 +1,4 @@
-// The whole site on the portable server (web/cloud/design selfhost-package-design.md r2, a reviewer's invariants 1c), over real HTTP
+// The whole site on the portable server (design selfhost-package-design.md r2, a reviewer's invariants 1c), over real HTTP
 // on two hostnames, site.localhost and files.localhost:
 //   - each listener answers only its own host (421 otherwise), with no fallback either way;
 //   - the files Worker never receives a Cookie or Authorization header, whatever is sent;

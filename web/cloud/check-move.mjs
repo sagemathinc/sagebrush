@@ -76,7 +76,22 @@ const mapped = (p) => { if (shared.has(p) || anchors.has(p)) return p; for (cons
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const PATH = new RegExp(`(?<!core's )(?<![\\w/.-])(${[...moves, ...maps].map(([f]) => esc(f)).join("|")})(?![\\w-])((?:/[\\w.@*{},-]+)*)`, "g");
 // (a sentence's closing dots after a path stay outside it, as the move writes them)
-const mapText = (a, b) => { const w = a + b, c = w.replace(/[./]+$/, ""); return mapped(c) + w.slice(c.length); };
+// A text path maps only as a path: a bare directory name with no "/" in it ("design") is a word unless a path follows it, and a
+// path the cloud commit hasn't but core has (core's own note, seen through the overlay) names core's file and stays.
+let oldPaths = null;
+const atCommit = (p) => {
+  if (!oldPaths) {
+    oldPaths = new Set();
+    for (const f of git("ls-tree", "-r", "-z", "--name-only", commit).toString().split("\0").filter(Boolean)) for (let q = f; q && !oldPaths.has(q); q = posix.dirname(q) === "." ? "" : posix.dirname(q)) oldPaths.add(q);
+  }
+  return oldPaths.has(p);
+};
+const mapText = (a, b) => {
+  const w = a + b, c = w.replace(/[./]+$/, "");
+  if (!b && !a.includes("/")) return w;
+  if (!/[*{}]/.test(c) && !atCommit(c) && existsSync(c)) return w;
+  return mapped(c) + w.slice(c.length);
+};
 const REL = /(["'`])\.{1,2}(?:\/[^"'`\s]*)?\1/g;
 const normOld = (line) => line.replace(PATH, (_, a, b) => mapText(a, b)).replace(/(?<![\w$.])([\w$]+(?:\.[\w$]+)*)\.dispatch[A-Z]\w*\(/g, "dispatch($1, ").replace(REL, "$1<rel>$1");
 const normNew = (line) => line.replace(/(?<![\w$.])([\w$]+(?:\.[\w$]+)*)\.dispatch[A-Z]\w*\(/g, "dispatch($1, ").replace(REL, "$1<rel>$1");

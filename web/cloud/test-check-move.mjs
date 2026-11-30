@@ -124,6 +124,22 @@ try {
   r = run3({ "web/cloud/x/c.ts": goodC, "web/cloud/x/e.mjs": goodE, "web/cloud/x/g.ts": 'import { z } from "../z.ts";\nexport const g = z + 1;\n' }, ["--allow", join(root, "a3.json")]);
   ok(r.status === 1 && /g\.ts:1: .*resolves to web\/cloud\/z\.ts/.test(r.stdout), `an edited file's line kept as it was, now resolving elsewhere: a difference, named (${r.stdout.trim().split("\n").slice(-2).join(" | ")})`);
 
+  // (a shared file under a mapped directory, not only under a moved one)
+  writeFileSync(join(root, "shared-y.json"), JSON.stringify(["web/y/d.ts"]));
+  r = run3({ "web/cloud/x/c.ts": goodC, "web/cloud/x/e.mjs": goodE }, ["--shared", join(root, "shared-y.json")]);
+  ok(r.status !== 2, `a shared file under a mapped directory: accepted (exit ${r.status})`);
+
+  // (text paths map only as paths: a bare top-level directory name is a word, and a path only core has names core's file)
+  put("cloud", { "notes/n.md": "Status: notes, for review.\nSee notes/n.md and notes/core.md.\n" }); git(cloud, "add", "-A"); git(cloud, "commit", "-qm", "c4");
+  const sha4 = git(cloud, "rev-parse", "HEAD").trim();
+  const run4 = (text) => { rmSync(join(root, "core", "web"), { recursive: true, force: true }); put("core", { ...NEW, "web/cloud/x/c.ts": goodC, "web/cloud/x/e.mjs": goodE, "web/cloud/x/g.ts": goodG, "notes/core.md": "core's\n", "web/cloud/notes/n.md": text }); return spawnSync(process.execPath, [script, cloud, sha4, "--move", "web/x=web/cloud/x", "--move", "notes=web/cloud/notes", "--map", "web/y=web/cloud/y", "--anchor", join(root, "anchors.json")], { cwd: core, encoding: "utf8" }); };
+  r = run4("Status: notes, for review.\nSee web/cloud/notes/n.md and notes/core.md.\n");
+  ok(r.status === 0, `a moved note's path mapped, the bare word and core's note kept: equal (${r.stdout.trim()})`);
+  r = run4("Status: web/cloud/notes, for review.\nSee web/cloud/notes/n.md and notes/core.md.\n");
+  ok(r.status === 1 && /n\.md:1:/.test(r.stdout), "the bare word mapped as a path: a difference");
+  r = run4("Status: notes, for review.\nSee web/cloud/notes/n.md and web/cloud/notes/core.md.\n");
+  ok(r.status === 1 && /n\.md:2:/.test(r.stdout), "a path only core has, mapped to the moved directory: a difference");
+
   r = spawnSync(process.execPath, [script, cloud, sha, "web/x"], { cwd: core, encoding: "utf8" });
   ok(r.status === 2, "usage: exit 2");
 } finally {
