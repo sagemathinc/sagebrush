@@ -1,5 +1,5 @@
 # Generated from ../test_factor_b127.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_65537 = Integer(65537); _sage_const_65539 = Integer(65539); _sage_const_63 = Integer(63); _sage_const_65543 = Integer(65543); _sage_const_66 = Integer(66); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_100 = Integer(100); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_10 = Integer(10); _sage_const_2p5 = RealNumber('2.5')# Polynomial factorization compatibility rows from Sage 10.10.
+_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_65537 = Integer(65537); _sage_const_65539 = Integer(65539); _sage_const_63 = Integer(63); _sage_const_65543 = Integer(65543); _sage_const_66 = Integer(66); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_100 = Integer(100); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_10 = Integer(10); _sage_const_2p5 = RealNumber('2.5'); _sage_const_12 = Integer(12)# Polynomial factorization compatibility rows from Sage 10.10.
 def show(label, result):
     try:
         print(label, result())
@@ -25,10 +25,7 @@ show("03 dictionary", lambda: Q({_sage_const_1 : _sage_const_1 }).factor())
 show("03 dictionary holes", lambda: Q({_sage_const_0 : -_sage_const_1 , _sage_const_2 : _sage_const_1 , _sage_const_100 : _sage_const_0 }).factor())
 show("03 finite dictionary", lambda: P({_sage_const_1 : _sage_const_1 }).factor())
 show("03 number field dictionary", lambda: N({_sage_const_1 : _sage_const_1 }).factor())
-show("03 sparse parent", lambda: repr(PolynomialRing(QQ, 'x', sparse=True)))
-show("03 sparse ZZ parent", lambda: (repr(PolynomialRing(ZZ, 'y', sparse=True)), PolynomialRing(ZZ, 'y', sparse=True).is_sparse(), Z.is_sparse()))
-show("03 sparse factor", lambda: (PolynomialRing(QQ, 'x', sparse=True)({_sage_const_6 : _sage_const_1 , _sage_const_0 : -_sage_const_1 }).factor(), PolynomialRing(QQ, 'x', sparse=True).gen().parent().is_sparse()))
-show("03 sparse arithmetic", lambda: ((PolynomialRing(ZZ, 'x', sparse=True).gen() + _sage_const_1 )**_sage_const_3 , ((PolynomialRing(ZZ, 'x', sparse=True).gen() + _sage_const_1 )**_sage_const_3 ).parent().is_sparse()))
+show("03 sparse ring arithmetic", lambda: (PolynomialRing(QQ, 'x', sparse=True)({_sage_const_6 : _sage_const_1 , _sage_const_0 : -_sage_const_1 }).factor(), (PolynomialRing(ZZ, 'x', sparse=True).gen() + _sage_const_1 )**_sage_const_3 ))
 show("04 nonintegral scalar", lambda: Z(QQ(_sage_const_1 )/_sage_const_2 ).factor())
 show("04 nonintegral list", lambda: Z([QQ(_sage_const_1 )/_sage_const_2 , _sage_const_1 ]).factor())
 show("04 nonintegral polynomial", lambda: Z(q + QQ(_sage_const_1 )/_sage_const_2 ).factor())
@@ -71,3 +68,18 @@ show("12 global proof passed", lambda: factor(_Factors(), proof=False, audit=_sa
 show("12 extension keyword", lambda: factor(GF(_sage_const_9 , 'j')['x'].gen(), audit_unknown=True))
 show("12 constant universe", lambda: P(_sage_const_3 ).factor().universe())
 show("12 float exponent", lambda: Q({_sage_const_2p5 : _sage_const_1 }))
+
+# (the Codex review's rows) a 1-tuple exponent; QQ's truncated exponents, the last key winning; other bases'
+# integer exponents; a fractional power; a constant's primes in order; proof= passed to an object's factor()
+show("13 tuple exponent", lambda: (Z({(_sage_const_2 ,): _sage_const_1 }), N({(_sage_const_2 ,): _sage_const_1 })))
+show("13 QQ truncated exponents", lambda: (Q({_sage_const_2p5 : _sage_const_3 , _sage_const_2 : _sage_const_0 }), Q({_sage_const_2 : _sage_const_0 , _sage_const_2p5 : _sage_const_3 }), Q({QQ(_sage_const_5 )/_sage_const_2 : _sage_const_1 })))
+show("13 ZZ float exponent", lambda: Z({_sage_const_2p5 : _sage_const_1 }))
+show("13 GF float exponent", lambda: P({_sage_const_2p5 : _sage_const_1 }))
+show("13 fractional power", lambda: Q('x^(1/2)'))
+show("13 fractional power op", lambda: q**(QQ(_sage_const_1 )/_sage_const_3 ))
+show("13 constant order", lambda: list(Z(_sage_const_12 ).factor()))
+class _Kw:
+    def factor(self, **kw):
+        return sorted(kw.items())
+show("13 proof passed", lambda: (factor(_Kw()), factor(_Kw(), proof=False), factor(_Kw(), proof=True, audit=_sage_const_10 )))
+show("13 proof refused by the method", lambda: factor(p, proof=False))

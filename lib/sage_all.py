@@ -2546,8 +2546,12 @@ def factor(n, proof=None, **kwds):
     if isinstance(n, _Polynomial) and n.base_ring() is ZZ and not kwds:
         return n._factor(proof)
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
-        # (with keywords, proof= goes along too, as Sage passes it)
-        F = n.factor(proof=proof, **kwds) if kwds else n.factor()
+        # (proof= goes along, as Sage passes it; a factor() that doesn't take
+        # it is called without it, as Sage does)
+        try:
+            F = n.factor(proof=proof, **kwds)
+        except TypeError:
+            F = n.factor(**kwds)
         if proof:
             # the integer factors (a polynomial's content, ...) proven prime
             for p, _ in F:

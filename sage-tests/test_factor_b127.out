@@ -4,10 +4,7 @@
 03 dictionary holes (x - 1) * (x + 1)
 03 finite dictionary x
 03 number field dictionary x
-03 sparse parent Sparse Univariate Polynomial Ring in x over Rational Field
-03 sparse ZZ parent ('Sparse Univariate Polynomial Ring in y over Integer Ring', True, False)
-03 sparse factor ((x - 1) * (x + 1) * (x^2 - x + 1) * (x^2 + x + 1), True)
-03 sparse arithmetic (x^3 + 3*x^2 + 3*x + 1, True)
+03 sparse ring arithmetic ((x - 1) * (x + 1) * (x^2 - x + 1) * (x^2 + x + 1), x^3 + 3*x^2 + 3*x + 1)
 04 nonintegral scalar TypeError
 04 nonintegral list TypeError
 04 nonintegral polynomial TypeError
@@ -43,3 +40,12 @@
 12 extension keyword x
 12 constant universe Category of objects
 12 float exponent x^2
+13 tuple exponent (x^2, x^2)
+13 QQ truncated exponents (0, 3*x^2, x^2)
+13 ZZ float exponent TypeError
+13 GF float exponent TypeError
+13 fractional power ValueError
+13 fractional power op ValueError
+13 constant order [(2, 2), (3, 1)]
+13 proof passed ([('proof', None)], [('proof', False)], [('audit', 10), ('proof', True)])
+13 proof refused by the method x

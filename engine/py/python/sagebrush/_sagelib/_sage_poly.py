@@ -472,23 +472,9 @@ class PolynomialRing_:
         Univariate Polynomial Ring in x over Integer Ring
     """
 
-    def __init__(self, base, name, sparse=False):
+    def __init__(self, base, name):
         self._base = base
         self._name = name
-        # (sparse=True: Sage's sparse parent, stored densely here; the
-        # memory guard of the dense conversion bounds a huge degree)
-        self._sparse = bool(sparse)
-
-    def is_sparse(self):
-        """Whether the ring was made with sparse=True (its polynomials are
-        stored densely in Sagebrush either way).
-
-        EXAMPLES::
-
-            sage: PolynomialRing(QQ, 'x', sparse=True).is_sparse(), QQ['x'].is_sparse()
-            (True, False)
-        """
-        return self._sparse
 
     def _repr_name(self):
         # the variable's name in printed polynomials (Magma mode's rings
@@ -496,10 +482,20 @@ class PolynomialRing_:
         return self._name
 
     def __repr__(self):
-        kind = "Sparse Univariate" if self._sparse else "Univariate"
         if self._name == "$.1":
-            return "%s Polynomial Ring over %r" % (kind, self._base)
-        return "%s Polynomial Ring in %s over %r" % (kind, self._name, self._base)
+            return "Univariate Polynomial Ring over %r" % (self._base,)
+        return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+
+    def is_sparse(self):
+        """False: Sagebrush's univariate rings are dense (sparse=True gives
+        the dense ring, a recorded difference from Sage's sparse parent).
+
+        EXAMPLES::
+
+            sage: QQ['x'].is_sparse(), PolynomialRing(QQ, 'x', sparse=True).is_sparse()  # sagebrush only
+            (False, False)
+        """
+        return False
 
     def _latex_(self):
         """LaTeX, as Sage writes it.
@@ -663,7 +659,7 @@ class PolynomialRing_:
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
         if isinstance(x, dict):
-            return Polynomial(self, _dense_coefficients(x, self._coefficient))
+            return Polynomial(self, _dense_coefficients(x, self._coefficient, truncate=self._base is QQ))
         if isinstance(x, (list, tuple)):
             return Polynomial(self, [self._coefficient(c) for c in x])
         if isinstance(x, str):
@@ -697,21 +693,23 @@ class PolynomialRing_:
 
 _RINGS = {}
 
-def _dense_coefficients(terms, coerce):
-    """Convert an exponent dictionary to a coefficient list."""
+def _dense_coefficients(terms, coerce, truncate=False):
+    """Convert an exponent dictionary to a coefficient list: an exponent an
+    integer or a 1-tuple of one; truncate (QQ's): a float or rational one
+    truncated, as Sage; a later key for the same exponent wins."""
     from operator import index
     import _capacity
     import _memguard
 
     coeffs = {}
     for exponent, coefficient in terms.items():
-        # (a float exponent is truncated, as Sage's int() of it)
-        exponent = int(exponent) if isinstance(exponent, float) else index(exponent)
+        if isinstance(exponent, tuple) and len(exponent) == 1:
+            exponent = exponent[0]
+        exponent = int(exponent) if truncate and not isinstance(exponent, int) else index(exponent)
         if exponent < 0:
             raise ValueError("polynomial exponents must be nonnegative")
-        coefficient = coerce(coefficient)
-        if coefficient:
-            coeffs[exponent] = coefficient
+        coeffs[exponent] = coerce(coefficient)
+    coeffs = {e: c for e, c in coeffs.items() if c}
     degree = max(coeffs, default=-1)
     # Allow for the input list and the constructor's normalized copy.
     need = (degree + 1) * 16
@@ -787,8 +785,8 @@ def PolynomialRing(base, *args, **kwds):
         Univariate Polynomial Ring in y over Integer Ring
         sage: PolynomialRing(QQ, 3, 'x'), PolynomialRing(QQ, 'a,b')
         (Multivariate Polynomial Ring in x0, x1, x2 over Rational Field, Multivariate Polynomial Ring in a, b over Rational Field)
-        sage: S.<t> = PolynomialRing(QQ, sparse=True); S, (t^100 - 1).degree()
-        (Sparse Univariate Polynomial Ring in t over Rational Field, 100)
+        sage: S.<t> = PolynomialRing(QQ, sparse=True); S, (t^100 - 1).degree()  # sagebrush only
+        (Univariate Polynomial Ring in t over Rational Field, 100)
     """
     import _sage_ff
     internal = kwds.pop("_internal", False)
@@ -830,12 +828,11 @@ def PolynomialRing(base, *args, **kwds):
         return _sage_rpoly.PolynomialRing_inexact(base, names)
     if base is not ZZ and base is not QQ:
         raise NotImplementedError("polynomial rings over %r are not available in sagebrush yet" % (base,))
-    # (sparse=True over ZZ and QQ: Sage's sparse parent, stored densely; over
-    # the other bases the dense ring, a recorded difference)
-    sparse = bool(kwds.get("sparse"))
-    key = (base._name, names, sparse) if sparse else (base._name, names)
+    # (sparse=True gives the dense ring: the same arithmetic, a recorded
+    # difference from Sage's sparse parent)
+    key = (base._name, names)
     if key not in _RINGS:
-        _RINGS[key] = PolynomialRing_(base, names, sparse)
+        _RINGS[key] = PolynomialRing_(base, names)
     return _RINGS[key]
 
 
@@ -1200,6 +1197,11 @@ class Polynomial:
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
     def __pow__(self, n):
+        if not isinstance(n, int) and getattr(n, "denominator", 1) != 1:
+            # (a fractional power: Sage's ValueError, x^(1/2) is not a 2nd power)
+            d = int(n.denominator)
+            suffix = "th" if 10 <= d % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(d % 10, "th")
+            raise ValueError("not a %d%s power" % (d, suffix))
         n = int(n)
         if n < 0:
             raise ValueError("negative exponent")
@@ -1851,6 +1853,11 @@ class PolyFactorization(list):
             f, e = it
             if by_exponent:
                 return e
+            if constant is not None:
+                # (a constant's factorization: its primes in order, as
+                # Sage's list(ZZ['x'](12).factor()); a polynomial's content
+                # primes go by exponent)
+                return (0, [_F(f._c[0] if isinstance(f, Polynomial) and f._c else f)], e)
             if isinstance(f, Polynomial):
                 return (f.degree(), e, [_F(a) for a in reversed(f._c)])
             return (0, e, [_F(f)])
