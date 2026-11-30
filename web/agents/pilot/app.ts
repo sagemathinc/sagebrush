@@ -204,11 +204,13 @@ function sidebar() {
 
 // ---- an agent's pane
 const cur = () => agentByName(route.agent);
+/** a turn is running (William: Stop only then, on every tab, in the header whose height never changes) */
+const running = (a: Agent) => a.status === "working" || a.status === "needs-approval" || a.status === "starting";
 function paneHead() {
   const a = cur(); if (!a) return "";
   const h = B.host(a.hostId), dead = a.status === "stopped" || a.status === "archived";
   return `<span class="dot ${a.status}"></span><b>${esc(a.name)}</b><span class="st ${a.status}">${STATUS_WORD[a.status]}</span><span class="muted">${a.provider} on ${esc(h?.name ?? "")}</span><span class="spacer"></span>
-    ${a.status === "stopped" ? `<button class="small" data-act="restart:${a.id}">Restart</button><button class="small" data-act="archive:${a.id}">Archive</button>` : dead || route.tab === "chat" ? "" : `<button class="small" data-act="stop:${a.id}">Stop</button>`}
+    ${a.status === "stopped" ? `<button class="small" data-act="restart:${a.id}">Restart</button><button class="small" data-act="archive:${a.id}">Archive</button>` : !dead && running(a) ? `<button class="small pc-danger" data-act="stop:${a.id}" title="Interrupt the running turn">Stop</button>` : ""}
     ${route.view === "hosts" ? `<a class="btn small" href="${href({ view: "hosts" })}" data-nav title="Close">✕</a>` : ""}`;
 }
 function banner() {
@@ -799,7 +801,7 @@ function placeChat() {
     const host = document.createElement("div");
     host.className = "chat-host";
     slot.append(host);
-    mounted = { id: a.id, host, pane: mountChat(host, a.id, B as unknown as Mock), top: 0, bottom: true };
+    mounted = { id: a.id, host, pane: mountChat(host, a.id, B as unknown as Mock, { actions: false }), top: 0, bottom: true };
     return;
   }
   slot.append(mounted.host);
@@ -1047,7 +1049,7 @@ document.addEventListener("click", (ev) => {
   if (d.act) {
     const [op, id] = d.act.split(":"), a = B.agent(id), n = esc(a?.name ?? "the agent");
     if (op === "restart") B.restart(id);
-    else if (op === "stop") confirmDialog(`Stop ${a?.name}?`, `<p>${n}'s running turn is interrupted and it takes no new ones. You can restart it later; nothing is deleted.</p>`, "Stop", () => B.stop(id));
+    else if (op === "stop") confirmDialog(`Stop ${a?.name}?`, `<p>${n}'s running turn is interrupted and it takes no new ones until you write to it or restart it. Nothing is deleted.</p>`, "Stop", () => B.stop(id));
     else confirmDialog(`Archive ${a?.name}?`, `<p>${n} is stopped for good and its chat becomes read-only. Its history and usage stay; it's hidden unless you show archived agents.</p>`, "Archive", () => B.archive(id));
   }
   else if (d.answer) { const [id, att, ok] = d.answer.split(":"); B.answer(id, att, ok === "1"); }

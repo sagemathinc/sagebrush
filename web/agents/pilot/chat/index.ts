@@ -41,7 +41,7 @@ const drafts = new Map<string, string>(); // the composer's unsent text
 
 type Item = { key: string; t: number; sig: string; node: () => HTMLElement };
 
-export function mountChat(el: HTMLElement, agentId: string, backend: PilotBackend, opts: { mode?: "turns" | "log" } = {}): { dispose(): void } {
+export function mountChat(el: HTMLElement, agentId: string, backend: PilotBackend, opts: { mode?: "turns" | "log"; actions?: boolean } = {}): { dispose(): void } {
   if (!document.getElementById("pc-style")) {
     const s = document.createElement("style");
     s.id = "pc-style";
@@ -301,7 +301,8 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     const pausing = !!(a as Agent & { pauseAfter?: true }).pauseAfter;
     const dead = a.status === "stopped" || a.status === "archived", isPaused = a.status === "paused" || pausing;
     const wider = WIDER[a.permissions];
-    acts.innerHTML = dead ? "" : `<span class="pc-small">${esc(PERM_WORD[a.permissions])}</span><span class="pc-sp"></span>
+    // (the shell has no action row here: Stop is in its header while a turn runs, permissions are in Settings)
+    acts.innerHTML = dead || opts.actions === false ? "" : `<span class="pc-small">${esc(PERM_WORD[a.permissions])}</span><span class="pc-sp"></span>
       <button class="small" data-pc="pause">${isPaused ? "Resume" : "Pause"}</button>
       ${wider ? `<button class="small" data-pc="widen" title="${esc(PERM_WORD[wider])}">Widen</button>` : ""}
       ${a.permissions !== "ask" ? `<button class="small" data-pc="revoke" title="Back to: ${esc(PERM_WORD.ask)}">Revoke</button>` : ""}

@@ -82,7 +82,9 @@
   .msgrow { padding: 4px 0; border-bottom: 1px solid #f0eee8; }
   .pane { background: #fff; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; height: 100%; }
   .pane.empty { align-items: center; justify-content: center; }
-  .panehead { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .panehead { display: flex; align-items: center; gap: 8px; padding: 0 14px; height: 46px; box-sizing: border-box; flex: none; border-bottom: 1px solid var(--line); overflow: hidden; }
+  .panehead button, .panehead .btn { padding: 2px 9px; line-height: 20px; font-size: 13px; }
+  .pc-danger { color: #b3261e; border-color: #e2b9b0; }
   .banner { padding: 8px 14px; background: var(--code); font-size: 13px; }
   .banner.bad { background: #fbe7e3; color: var(--bad); }
   .banner.warn { background: #fff1cc; color: var(--warn); }
@@ -288,7 +290,7 @@
   .needs-pill { background: #fff1cc; color: #9a5b00; border: 1px solid #f0d48a; border-radius: 14px; padding: 3px 12px; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
   .needs-pill:hover { background: #ffe6a6; }
   /* F1: the top bar fits with the needs-you mark: the page links are compact, the label goes on narrow windows */
-  .top { gap: 6px; padding: 6px 12px; overflow: hidden; }
+  .top { gap: 6px; padding: 6px 12px; }
   .top > a.btn, .top .menu > button { padding: 4px 9px; font-size: 13px; }
   .top .clock { font-size: 13px; }
   .search { flex: 1 1 120px; min-width: 90px; }
