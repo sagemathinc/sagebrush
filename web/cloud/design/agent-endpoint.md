@@ -293,7 +293,7 @@ In Miniflare, with the sync server's harness:
   - a pairing is used once, by the holder of its secret only, and a wrong code fails 5 times and then the pairing ends.
 - **Scope:**
   - `/Algebra` doesn't cover `/Algebra2`;
-  - `../../..`, `.`, `//` and other spellings normalize to the same path, or are refused;
+  - `..`, `.`, `//` and other spellings normalize to the same path, or are refused;
   - a rename out of scope is refused;
   - Trash shows only what came from the scope.
 - **Person-only verbs** (emptying Trash, clearing a history, dropping versions, granting, deleting synced data) are refused for every grant.

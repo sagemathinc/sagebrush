@@ -3,6 +3,7 @@
 // two throwaway git repositories: a "cloud" one with web/x/ at a commit, and a "core" one with web/cloud/x/.
 //   node web/cloud/test-check-move.mjs
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -139,6 +140,25 @@ try {
   ok(r.status === 1 && /n\.md:1:/.test(r.stdout), "the bare word mapped as a path: a difference");
   r = run4("Status: notes, for review.\nSee web/cloud/notes/n.md and web/cloud/notes/core.md.\n");
   ok(r.status === 1 && /n\.md:2:/.test(r.stdout), "a path only core has, mapped to the moved directory: a difference");
+
+  // (a bare ".." is a path part or a word, never rewritten: p === ".." becoming "../.." would drop a traversal guard;
+  // a whole-file rewrite is listed by its reviewed text's sha256)
+  put("cloud", { "web/x/g.ts": 'import { z } from "../z.ts";\nexport const g = z;\n', "web/x/dots.ts": 'export const bad = (p) => p === "." || p === "..";\n', "web/x/h.sh": "echo one\n" }); git(cloud, "add", "-A"); git(cloud, "commit", "-qm", "c5");
+  const sha5 = git(cloud, "rev-parse", "HEAD").trim();
+  const run5 = (files, extra = []) => { rmSync(join(root, "core", "web"), { recursive: true, force: true }); put("core", { ...NEW, "web/cloud/x/c.ts": goodC, "web/cloud/x/e.mjs": goodE, "web/cloud/x/g.ts": goodG, "web/cloud/x/h.sh": "echo one\n", "web/cloud/notes/n.md": "x\n", ...files }); rmSync(join(root, "core", "web", "cloud", "notes"), { recursive: true, force: true }); return spawnSync(process.execPath, [script, cloud, sha5, "--move", "web/x=web/cloud/x", "--map", "web/y=web/cloud/y", "--anchor", join(root, "anchors.json"), ...extra], { cwd: core, encoding: "utf8" }); };
+  r = run5({ "web/cloud/x/dots.ts": 'export const bad = (p) => p === "." || p === "..";\n' });
+  ok(r.status === 0, `a bare ".." kept: equal (${r.stdout.trim().split("\n").pop()})`);
+  r = run5({ "web/cloud/x/dots.ts": 'export const bad = (p) => p === "." || p === "../..";\n' });
+  ok(r.status === 1 && /dots\.ts:1: a bare "\.\." became "\.\.\/\.\."/.test(r.stdout), "a bare \"..\" rewritten to \"../..\": a difference, named");
+  writeFileSync(join(root, "a5.json"), JSON.stringify([{ file: "web/cloud/x/dots.ts", from: 'export const bad = (p) => p === "." || p === "..";', to: 'export const bad = (p) => p === "." || p === "../..";' }]));
+  r = run5({ "web/cloud/x/dots.ts": 'export const bad = (p) => p === "." || p === "../..";\n' }, ["--allow", join(root, "a5.json")]);
+  ok(r.status === 0, "the same pair listed: equal");
+  const H2 = "echo one\necho two\n";
+  writeFileSync(join(root, "a6.json"), JSON.stringify([{ file: "web/cloud/x/h.sh", rewritten: createHash("sha256").update(H2).digest("hex") }]));
+  r = run5({ "web/cloud/x/dots.ts": 'export const bad = (p) => p === "." || p === "..";\n', "web/cloud/x/h.sh": H2 }, ["--allow", join(root, "a6.json")]);
+  ok(r.status === 0 && /1 rewritten files/.test(r.stdout), `a whole-file rewrite listed by its sha256: equal (${r.stdout.trim().split("\n").pop()})`);
+  r = run5({ "web/cloud/x/dots.ts": 'export const bad = (p) => p === "." || p === "..";\n', "web/cloud/x/h.sh": H2 + "echo three\n" }, ["--allow", join(root, "a6.json")]);
+  ok(r.status === 1 && /h\.sh: listed as rewritten, but its text isn't the reviewed one/.test(r.stdout), "a rewritten file whose text changed since: a difference");
 
   r = spawnSync(process.execPath, [script, cloud, sha, "web/x"], { cwd: core, encoding: "utf8" });
   ok(r.status === 2, "usage: exit 2");

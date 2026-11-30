@@ -18,7 +18,7 @@ export interface AssetsConfig { htmlHandling: "auto-trailing-slash" | "none"; no
 
 /**
  * The file a decoded asset path names under `root`, or null.  Refused: a NUL, a backslash, a `%` (a path decoded once
- * that still holds an escape: a second decoding is never done), a `.` or `../..` component, an empty component (`//`, which
+ * that still holds an escape: a second decoding is never done), a `.` or `..` component, an empty component (`//`, which
  * also covers host-absolute forms), anything not starting with `/`; then the joined path must be the root or lie under
  * root + separator (never a bare string prefix), and no component from the root down may be a symlink.
  */
@@ -26,7 +26,7 @@ export function resolveConfined(root: string, decoded: string): string | null {
   if (!decoded.startsWith("/") || /[\0\\%]/.test(decoded)) return null;
   const parts = decoded.slice(1).split("/");
   // (a trailing "/" names a directory, which is never a file here)
-  for (const p of parts) if (p === "" || p === "." || p === "../..") return null;
+  for (const p of parts) if (p === "" || p === "." || p === "..") return null;
   const base = resolve(root);
   const full = resolve(base, ...parts);
   if (full !== base && !full.startsWith(base + sep)) return null;

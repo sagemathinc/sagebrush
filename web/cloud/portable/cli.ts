@@ -304,7 +304,7 @@ async function admin(argv: string[]) {
 /** The installed release's shared files: --share, or share/ beside the binary's bin/ (the artifact's layout) */
 function shareDir(argv: string[]): string {
   const given = arg(argv, "share") ?? process.env.SAGEBRUSH_SHARE;
-  const dir = resolve(given ?? join(dirname(process.execPath), "../..", "share"));
+  const dir = resolve(given ?? join(dirname(process.execPath), "..", "share"));
   if (!existsSync(join(dir, "site-manifest.json"))) die(`no site files at ${dir} (site-manifest.json): run the installed binary, or pass --share DIR`);
   return dir;
 }
@@ -406,9 +406,9 @@ async function serve(argv: string[]) {
 
 /** The installed download's provenance (its MANIFEST.json, as assemble.ts writes it), or nulls from a source checkout */
 function installed(): { assets?: { n: number; cloud: string; core: string; engine?: string }; server?: { cloud: string; core: string } } {
-  const share = resolve(process.env.SAGEBRUSH_SHARE ?? join(dirname(process.execPath), "../..", "share"));
+  const share = resolve(process.env.SAGEBRUSH_SHARE ?? join(dirname(process.execPath), "..", "share"));
   try {
-    return JSON.parse(readFileSync(join(share, "../..", "MANIFEST.json"), "utf8"));
+    return JSON.parse(readFileSync(join(share, "..", "MANIFEST.json"), "utf8"));
   } catch {
     return {};
   }
@@ -585,8 +585,8 @@ async function check(argv: string[]) {
     console.log(`note daily jobs: last attempt ${job?.last_attempt_day || "never"} (${t(job?.last_attempt_at)}), last success ${t(job?.last_success_at)}${job?.last_error ? `, last error: ${job.last_error}` : ""}`);
     db.close();
   } else console.log("note no database yet (init makes it)");
-  const share = resolve(arg(argv, "share") ?? process.env.SAGEBRUSH_SHARE ?? join(dirname(process.execPath), "../..", "share"));
-  const manifestFile = join(share, "../..", "MANIFEST.json");
+  const share = resolve(arg(argv, "share") ?? process.env.SAGEBRUSH_SHARE ?? join(dirname(process.execPath), "..", "share"));
+  const manifestFile = join(share, "..", "MANIFEST.json");
   if (existsSync(manifestFile)) {
     const m = JSON.parse(readFileSync(manifestFile, "utf8")) as { files: Record<string, { sha256: string; size: number }> };
     const root = dirname(manifestFile);
