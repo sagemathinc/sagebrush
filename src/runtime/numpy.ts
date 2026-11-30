@@ -732,28 +732,40 @@ let fpFlags = 0;
 let divideMode = "warn", overMode = "warn";
 // (a Python operator on NumPy scalars: NumPy's scalar math names its operation "scalar multiply" ...)
 let fpScalar = false;
-// (a ufunc with out=: NumPy writes out before its FloatingPointError, so the error waits in fpPending until lib/numpy
-// has stored the result (fpDefer counts the nested calls that defer it))
-let fpDefer = 0, fpPending: string | null = null;
-// (the name a ufunc computed by another's loop gives its warnings: float_power's, computed by power's)
-let fpLabel: string | null = null;
+// (a ufunc with out=: NumPy writes out before it warns or raises, so its warnings and FloatingPointError wait in
+// fpPending (each once, in order; nothing after an error) until lib/numpy has stored the result (fpDefer counts the
+// nested calls that defer them): fpFlush)
+let fpDefer = 0, fpPending: [string, boolean][] = [];
+// (the names a ufunc's loop gives its warnings, outermost first: a reduction's "reduce" (whose loop is another
+// ufunc's call), float_power's (computed by power's); the outermost names them)
+const fpLabels: string[] = [];
 function fpReport(label: string): void {
   const flags = fpFlags;
   fpFlags = 0;
-  if (flags === 0) return;
-  const name = (fpScalar ? "scalar " : "") + (fpLabel ?? label);
+  if (flags !== 0) fpEmit(flags, (fpScalar ? "scalar " : "") + (fpLabels[0] ?? label));
+}
+// (one RuntimeWarning, or FloatingPointError, per flag, as np.errstate's modes say; now: not deferred, as a cast of an
+// operand before the loop, which leaves out as it was)
+function fpEmit(flags: number, name: string, now = false): void {
   const kinds: [number, string, string, string][] = [[FPE_DIVIDE, divideMode, "divide", "divide by zero encountered in"],
     [FPE_OVERFLOW, overMode, "over", "overflow encountered in"], [FPE_INVALID, invalidMode, "invalid", "invalid value encountered in"]];
   for (const [bit, mode, kind, msg] of kinds) {
     if (!(flags & bit) || mode === "ignore") continue;
-    if (mode === "raise") {
-      if (fpDefer === 0) raise(T.FloatingPointError, `${msg} ${name}`);
-      fpPending ??= `${msg} ${name}`;
-      return;
-    }
-    if (mode !== "warn") raise(T.NotImplementedError, `np.errstate: ${kind}=${JSON.stringify(mode)} is not supported yet`);
-    Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [`${msg} ${name}`, T.RuntimeWarning, 2]);
+    if (mode !== "warn" && mode !== "raise") raise(T.NotImplementedError, `np.errstate: ${kind}=${JSON.stringify(mode)} is not supported yet`);
+    const text = `${msg} ${name}`;
+    if (fpDefer > 0 && !now) {
+      if (!fpPending.some((p) => p[1] || p[0] === text)) fpPending.push([text, mode === "raise"]);
+    } else if (mode === "raise") raise(T.FloatingPointError, text);
+    else fpWarn(text);
+    if (mode === "raise") return;
   }
+}
+const fpWarn = (text: string) => Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [text, T.RuntimeWarning, 2]);
+// (the deferred warnings given and error raised, or with discard dropped)
+function fpFlush(discard = false): void {
+  const p = fpPending;
+  fpPending = [];
+  if (!discard) for (const [text, err] of p) err ? raise(T.FloatingPointError, text) : fpWarn(text);
 }
 // (the name NumPy's warnings give a binary operation: its ufunc's)
 const ufuncLabel = (op: string): string => (op === "true_divide" ? "divide" : op);
@@ -945,12 +957,13 @@ function fill(out: NDArray, x: any) {
 // dtype's range; with int64 or uint64, one a double holds exactly:
 // Sagebrush's are doubles. A comparison takes any int, exactly: bigCompare)
 const I64MIN = -(2n ** 63n), I64MAX = 2n ** 63n - 1n, U64MAX = 2n ** 64n - 1n;
-// An integer scalar's bitwise operator or shift (op; "invert" with y undefined), where an int64 or uint64 scalar holds a
-// value past 2**53, which the arrays don't hold exactly: computed exactly on the Python ints in the result's dtype, as
-// NumPy's loops (a count outside 0 .. bits - 1 shifts everything out: shiftLoop), and wrapped to it; int64 with uint64
-// (or a float) NumPy's TypeError, a Python int outside the dtype its OverflowError. undefined for other operands
+// An integer scalar's bitwise operator or shift (op; "invert" with y undefined), with an int64 or uint64 scalar (whose
+// value or result can pass 2**53, which the arrays don't hold exactly: ~np.uint64(0)) or a Python int past 2**53:
+// computed exactly on the Python ints in the result's dtype, as NumPy's loops (a count outside 0 .. bits - 1 shifts
+// everything out: shiftLoop), and wrapped to it; int64 with uint64 (or a float) NumPy's TypeError, a Python int outside
+// the dtype its OverflowError. undefined for other operands
 function wideBits(op: string, x: any, y?: any): any {
-  const wide = (v: any) => v instanceof Obj.PrimBox && typeof v.$v === "bigint" && isWide(typeDtypes.get(Obj.typeOf(v)) ?? D.float64) && !Number.isSafeInteger(Number(v.$v));
+  const wide = (v: any) => (v instanceof Obj.PrimBox && isWide(typeDtypes.get(Obj.typeOf(v)) ?? D.float64)) || (typeof v === "bigint" && !Number.isSafeInteger(Number(v)));
   if (!wide(x) && !(y !== undefined && wide(y))) return undefined;
   // (an integer scalar's dtype and value, a Python int's (or bool's) dtype null; null for another operand)
   const parts = (v: any): [DType | null, bigint] | null => {
@@ -964,7 +977,13 @@ function wideBits(op: string, x: any, y?: any): any {
   if ((!px || !py) && !real(x) && !real(y)) return undefined;
   const dt = px && py ? (px[0] && py[0] ? promote(px[0], py[0]) : (px[0] ?? py[0])!) : D.float64;
   if (!dt.isInt) raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
-  for (const [d, v] of [px!, py!]) if (d === null) checkWeakRange(dt, { kind: "i", v: Number(v), dt: null, big: v });
+  // (the Python int's range checked exactly: its message prints it whole)
+  for (const [d, v] of [px!, py!]) {
+    if (d !== null) continue;
+    cLongRange(dt, v);
+    const rg = RANGE[dt.name];
+    if ((rg && (v < BigInt(rg[0]) || v > BigInt(rg[1]))) || (dt.kind === "u" && v < 0n)) raise(T.OverflowError, `Python integer ${v} out of bounds for ${dt.name}`);
+  }
   const a = px![1], b = py![1], bits = dt.itemsize * 8, nb = BigInt(bits);
   const v = op === "invert" ? ~a : op === "left_shift" ? (b >= 0n && b < nb ? a << b : 0n)
     : op === "right_shift" ? (b >= 0n && b < nb ? a >> b : a < 0n ? -1n : 0n) : op === "bitwise_and" ? a & b : op === "bitwise_or" ? a | b : a ^ b;
@@ -1918,14 +1937,8 @@ function gclog32(a: number, b: number): [number, number] {
 }
 function gcexp32(x: number, y: number): [number, number] {
   if (!isFinN(x) || !isFinN(y)) return gcexp(x, y);
-  const t = 88;
-  let [s, c] = Math.abs(y) > FLT_MIN ? [R32(CR.sin(y)), R32(CR.cos(y))] : [y, 1];
-  for (let k = 0; k < 2 && x > t; k++) {
-    const et = R32(glibcExp(t));
-    x = R32(x - t);
-    s = fmul32(s, et), c = fmul32(c, et);
-  }
-  if (x > t) return [fmul32(FLT_MAX, c), fmul32(FLT_MAX, s)];
+  const [s, c] = Math.abs(y) > FLT_MIN ? [R32(CR.sin(y)), R32(CR.cos(y))] : [y, 1];
+  if (x > 88) return gscaled(x, s, c, false, true);
   const e = R32(glibcExp(x));
   return [fmul32(e, c), fmul32(e, s)];
 }
@@ -2105,9 +2118,9 @@ const POW_ONE: Record<string, (x: number, y: number) => number> = {
 // from those for -1, 0.5 and 2 (about one element in 1,000): the kernel's
 // name for them, else "power" (float32: "power float32", glibc's powf, which
 // NumPy's float32 loop calls, not pow rounded to float)
-function powerExponent(ct: DType, b: NDArray): string {
+function powerExponent(ct: DType, b: NDArray | null): string {
   const general = ct === D.float32 ? "power float32" : "power";
-  if ((ct !== D.float64 && ct !== D.float32) || b.size !== 1) return general;
+  if ((ct !== D.float64 && ct !== D.float32) || !b || b.size !== 1) return general;
   // (the exponent as the loop's type holds it: a float32 loop's is the
   // float32 nearest, so 0.500000001 is 0.5 there, as NumPy casts it first)
   const e = ct === D.float32 ? Math.fround(Number(b.data[b.offset])) : Number(b.data[b.offset]);
@@ -2205,7 +2218,8 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   // with 0.1 compares float32 values)
   if (ct === D.float32) for (const W of [A, B]) if (W.weak && W.arr.dt !== D.float32) W.arr = asType32(W.arr);
   const a = A.arr, b = B.arr;
-  const kop = op === "power" ? powerExponent(ct, b) : op; // the kernel
+  // (the kernel; float_power's loop is pow's for every exponent, as NumPy's: float_power(-inf, 0.5) is inf, not sqrt's NaN)
+  const kop = op === "power" ? powerExponent(ct, fpLabels.includes("float_power") ? null : b) : op;
   const shape = broadcastShapes(a.shape, b.shape);
   if (tryOut && (rt !== out!.dt || out!.offset !== 0 || !out!.isC() || shape.length !== out!.ndim || shape.some((v, i) => v !== out!.shape[i]))) return undefined;
   // fast paths: real dtypes whose arithmetic needs no wrapping or truncation
@@ -2247,6 +2261,9 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
     // round it: (2e19 + 2e19j) ** 2 overflows to nan + inf j, (2e38 + 2e38j) / itself is nan + 0j; add and subtract
     // round once, as computed), a Python scalar operand first converted to complex64, as NumPy's
     const R = Math.fround, g = op === "multiply" ? cmul32 : op === "true_divide" ? cdiv32 : fc0;
+    // (that conversion past float32's range: NumPy's 'overflow encountered in cast', given before the loop, so an
+    // error leaves out as it was)
+    if (f32 && [a, b].some((W) => W.dt.ctor === Float64Array && Array.prototype.some.call(W.data, (v: number) => isFinN(v) && !isFinN(R(v))))) fpEmit(FPE_OVERFLOW, "cast", true);
     const fc = !f32 ? fc0 : op === "power" ? (p: number, q: number, u: number, v: number) => cpow(R(p), R(q), R(u), R(v), true)
       : (p: number, q: number, u: number, v: number) => g(R(p), R(q), R(u), R(v));
     loop2(shape, sa, a.offset, sb, b.offset, (p, q, k) => {
@@ -2373,24 +2390,27 @@ const isInfN = (v: number) => v === Infinity || v === -Infinity;
 const isFinN = (v: number) => v - v === 0;
 // (glibc's sincos, or for a tiny |x| x and 1, as its complex functions take them)
 const gsincos = (x: number): [number, number] => (Math.abs(x) > DBL_MIN ? [CR.sin(x), CR.cos(x)] : [x, 1]);
-// (e^x (c + s i) for x > 709 (halved: e^x (c + s i) / 2): e^709 split off once or twice first, as glibc's)
-function gscaled(x: number, s: number, c: number, half: boolean): [number, number] {
-  const et = glibcExp(T709);
-  x -= T709;
-  s = fmul(s, half ? et / 2 : et), c = fmul(c, half ? et / 2 : et);
-  if (x > T709) {
-    x -= T709;
-    s = fmul(s, et), c = fmul(c, et);
+// (e^x (c + s i) for x > 709 (halved: e^x (c + s i) / 2): e^709 split off once or twice first, as glibc's; f32: its
+// float forms (cexpf, csinf, ccoshf) for complex64, x > 88 and e^88 split off, each operation rounded to float32, where
+// a result can overflow that double's rounding would keep finite (cexpf(88.7262 + 0.0823j) is inf + 2.8e37j))
+function gscaled(x: number, s: number, c: number, half: boolean, f32 = false): [number, number] {
+  const t = f32 ? 88 : T709, r = f32 ? R32 : (v: number) => v, mul = f32 ? fmul32 : fmul, et = r(glibcExp(t));
+  s = r(s), c = r(c), x = r(x - t);
+  s = mul(s, half ? et / 2 : et), c = mul(c, half ? et / 2 : et);
+  if (x > t) {
+    x = r(x - t);
+    s = mul(s, et), c = mul(c, et);
   }
-  if (x > T709) return [fmul(DBL_MAX, c), fmul(DBL_MAX, s)];
-  const e = glibcExp(x);
-  return [fmul(e, c), fmul(e, s)];
+  if (x > t) return [mul(f32 ? FLT_MAX : DBL_MAX, c), mul(f32 ? FLT_MAX : DBL_MAX, s)];
+  const e = r(glibcExp(x));
+  return [mul(e, c), mul(e, s)];
 }
-function gcexp(x: number, y: number): [number, number] {
+// (f32: complex64's, cexpf's scaling: gscaled)
+function gcexp(x: number, y: number, f32 = false): [number, number] {
   if (isFinN(x)) {
     if (isFinN(y)) {
       const [s, c] = gsincos(y);
-      if (x > T709) return gscaled(x, s, c, false);
+      if (x > (f32 ? 88 : T709)) return gscaled(x, s, c, false, f32);
       const e = glibcExp(x);
       return [fmul(e, c), fmul(e, s)];
     }
@@ -2433,11 +2453,11 @@ function gcsinh(x0: number, y: number): [number, number] {
   }
   return [NaN, y === 0 ? y : NaN];
 }
-function gccosh(x: number, y: number): [number, number] {
+function gccosh(x: number, y: number, f32 = false): [number, number] {
   if (isFinN(x)) {
     if (isFinN(y)) {
       const [s, c] = gsincos(y);
-      if (Math.abs(x) > T709) return gscaled(Math.abs(x), x < 0 ? -s : s, c, true);
+      if (Math.abs(x) > (f32 ? 88 : T709)) return gscaled(Math.abs(x), x < 0 ? -s : s, c, true, f32);
       return [fmul(FD.cosh(x), c), fmul(FD.sinh(x), s)];
     }
     return [fadd(y, -y), x === 0 ? 0 : NaN];
@@ -2452,13 +2472,13 @@ function gccosh(x: number, y: number): [number, number] {
   }
   return [NaN, y === 0 ? y : NaN];
 }
-function gcsin(x0: number, y: number): [number, number] {
+function gcsin(x0: number, y: number, f32 = false): [number, number] {
   const neg = x0 < 0 || Object.is(x0, -0), x = Math.abs(x0);
   if (isFinN(y)) {
     if (isFinN(x)) {
       const [s0, c0] = x > DBL_MIN ? [CR.sin(x), CR.cos(x)] : [x, 1], s = neg ? -s0 : s0;
       // (e^|y| (sin x + i cos x) / 2, cos x's sign y's)
-      if (Math.abs(y) > T709) return gscaled(Math.abs(y), y < 0 ? -c0 : c0, s, true);
+      if (Math.abs(y) > (f32 ? 88 : T709)) return gscaled(Math.abs(y), y < 0 ? -c0 : c0, s, true, f32);
       return [fmul(FD.cosh(y), s), fmul(FD.sinh(y), c0)];
     }
     if (y === 0) return [fadd(x, -x), y];
@@ -2657,11 +2677,14 @@ function unaryRaw(op: string, x: any): any {
     if (a.dt === D.complex64 && (op === "sinh" || op === "cosh" || op === "tan" || op === "tanh")) {
       raise(T.NotImplementedError, `np.${op} of complex64 (NumPy computes it in single precision, glibc's c${op}f) is not supported yet`);
     }
-    // (the floating-point flags the loop raises, fpReport; a complex64 result past float32's range an overflow too)
+    // (the floating-point flags the loop raises, fpReport; a complex64 result past float32's range an overflow too;
+    // complex64's exp, sin and cos past |x| = 88 scaled as glibc's float functions scale them: gscaled)
     fpFlags = 0;
     const f32 = rt === D.complex64;
+    const fz = !f32 ? fc : op === "exp" ? (p: number, q: number) => gcexp(p, q, true) : op === "sin" ? (p: number, q: number) => gcsin(p, q, true)
+      : op === "cos" ? (p: number, q: number) => gccosh(-q, p, true) : fc;
     loop1(a.shape, a.strides, a.offset, (p, k) => {
-      const r = fc(ad[2 * p], ad[2 * p + 1]);
+      const r = fz(ad[2 * p], ad[2 * p + 1]);
       if (rt.cplx) {
         od[2 * k] = r[0];
         od[2 * k + 1] = r[1];
@@ -5539,43 +5562,57 @@ newBuiltinModule("_numpy", (m) => {
   fn("_set_invalid_mode", (mode: any) => ((invalidMode = String(mode)), null));
   // (its 'divide' and 'over' modes, for the loops that keep floating-point flags: fpReport)
   fn("_set_fp_modes", (divide: any, over: any) => ((divideMode = String(divide)), (overMode = String(over)), null));
+  // (a name pushed for the warnings of the loops it calls (fpLabels), which wait until it is popped (None), to be given
+  // once each, as NumPy's one loop gives them: fpPending)
   fn("_fp_label", (name: any) => {
-    const old = fpLabel;
-    fpLabel = name === null || name === undefined ? null : String(name);
-    return old;
-  });
-  // (on: defer a FloatingPointError (fpPending); off: end one deferral, giving the pending error's message, or None,
-  // when the outermost ends)
-  fn("_fp_defer", (on: any) => {
-    if (on) {
+    if (name !== null && name !== undefined) {
+      fpLabels.push(String(name));
       fpDefer++;
-      return null;
+    } else {
+      fpLabels.pop();
+      if (--fpDefer <= 0) {
+        fpDefer = 0;
+        fpFlush();
+      }
     }
-    fpDefer = Math.max(0, fpDefer - 1);
-    if (fpDefer > 0) return null;
-    const msg = fpPending;
-    fpPending = null;
-    return msg;
+    return null;
   });
-  // (f(*args) with np.errstate's FloatingPointError deferred (fpPending) until it returns, then raised after the
-  // result is written into out (an array; None: none), as NumPy writes a reduction's or accumulation's out first)
+  // (True: defer the warnings and FloatingPointError (fpPending); False: end one deferral, the outermost giving them
+  // (fpFlush); None: end one, the outermost dropping them, as when the call raised)
+  fn("_fp_defer", (on: any) => {
+    if (on) fpDefer++;
+    else if (--fpDefer <= 0) {
+      fpDefer = 0;
+      fpFlush(on === null || on === undefined);
+    }
+    return null;
+  });
+  // (f(*args) with np.errstate's warnings and FloatingPointError deferred (fpPending) until it returns, then given after
+  // the result is written into out (an array; None: none), as NumPy writes a reduction's or accumulation's out first)
   fn("_fp_deferred", (f: any, args: any, out: any = null) => {
     fpDefer++;
-    let r: any, msg: string | null = null;
+    let r: any;
     try {
       r = Obj.callObj(f, [...args]);
-    } finally {
-      if (--fpDefer === 0) [msg, fpPending] = [fpPending, null];
+    } catch (e) {
+      if (--fpDefer === 0) fpFlush(true);
+      throw e;
     }
-    if (msg === null) return r;
+    if (--fpDefer > 0 || fpPending.length === 0) return r;
     if (out instanceof NDArray) {
+      // (a cast's warnings not given here: lib/numpy's store gives them; a result out can't take leaves out as it is)
+      const mode = invalidMode;
+      invalidMode = "ignore";
       try {
         assign(out, asarray(r));
       } catch (e) {
-        // (a result out can't take: out left as it is, the FloatingPointError raised)
+        // (out left as it is)
+      } finally {
+        invalidMode = mode;
       }
     }
-    return raise(T.FloatingPointError, msg);
+    fpFlush();
+    return r;
   });
   // (the name a cast's warning gives its operation; returns the one it replaces)
   fn("_cast_label", (name: any) => {
@@ -6091,6 +6128,8 @@ newBuiltinModule("_numpy", (m) => {
     if (isO(y)) return OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse();
     const wb = op.startsWith("bitwise") || op.endsWith("_shift") ? wideBits(op, x, y) : undefined;
     if (wb !== undefined) return wb;
+    // (an int64 or uint64 array shifted by a Python int past 2**53 its dtype holds: shifted out, as by any count past 63)
+    if (op.endsWith("_shift") && x instanceof NDArray && isWide(x.dt) && typeof y === "bigint" && y > 0n && y <= (x.dt === D.uint64 ? U64MAX : I64MAX)) y = 64;
     // two real scalars (np.float64(1.5) + 2 ...): compute directly
     if (!(x instanceof NDArray) && !(y instanceof NDArray)) {
       // (a string array: its comparisons, a flipped one for a string on the left; else refused)

@@ -296,3 +296,71 @@ show("logical_xor.reduce one", lambda: np.logical_xor.reduce(np.array([3], np.in
 show("float_power out=(None,)", lambda: np.float_power(1 + 2j, 2, out=(None,)))
 show("power out=(None,)", lambda: np.power(1 + 2j, 2, out=(None,)))
 show("add out=(array,)", lambda: np.add(np.array([1.0]), 2, out=(np.zeros(1),)))
+# (review of the fifth round) float_power's loop is pow's for every exponent: no sqrt for 0.5
+show("float_power half", lambda: (np.float_power(-inf, 0.5), np.float_power(-0.0, 0.5), np.float_power(np.array([-inf, -0.0, 4.0], np.float32), 0.5)))
+show("float_power exponents", lambda: np.float_power(np.array([-inf, -0.0, 0.0, 3.0]), np.array([0.5])))
+# (complex64 exp, sin and cos past 88: glibc's float functions' scaling, which can overflow where double's rounding
+# would stay finite)
+show("complex64 exp overflow", lambda: np.exp(np.complex64(88.72622680664062 + 0.08226699382066727j)))
+show("complex64 exp overflow array", lambda: np.exp(np.array([88.72622680664062 + 0.08226699382066727j, 88.7 + 3j, 177.4 + 1j, 89 - 2j], np.complex64)))
+show("complex64 sin cos overflow", lambda: (np.sin(np.array([0.08226699382066727 + 88.72622680664062j, 1 - 177.4j], np.complex64)),
+                                            np.cos(np.array([0.08226699382066727 - 88.72622680664062j, -2 + 89j], np.complex64))))
+# (wide integer scalars' bitwise operators, whatever their values; a shift by a count past 2**53)
+show("uint64 invert", lambda: (~np.uint64(0), np.invert(np.uint64(7)), ~np.int64(5)))
+show("uint64 shifts", lambda: (np.uint64(1) << 2**53 + 1, np.int64(-5) >> 2**53 + 1, np.uint64(1) << np.uint64(63), np.int64(1) << 63))
+show("uint64 & -1", lambda: np.uint64(5) & -1)
+show("int8 & big", lambda: np.int8(5) & 2**53 + 1)
+show("array shift past 2**53", lambda: (np.left_shift(np.array([1], np.uint64), 2**53 + 1), np.right_shift(np.array([-4], np.int64), 2**53 + 1)))
+# (the generic reductions take where= and initial (in the loop's dtype), and resolve their loop as NumPy's)
+r2 = np.array([2.0, 3.0])
+m2 = np.array([[2.0, 3.0], [5.0, 7.0]])
+# (not power's or arctan2's float64 reductions: their AVX-512 loops drop elements, NUMPY.md)
+for u in (np.float_power, np.heaviside, np.subtract, np.true_divide):
+    n = u.__name__
+    show(n + ".reduce where initial", lambda: u.reduce(r2, initial=4.0, where=[False, True]))
+    show(n + ".reduce where no initial", lambda: u.reduce(r2, where=[False, True]))
+    show(n + ".reduce where 2d", lambda: (u.reduce(m2, axis=0, where=[[False, True], [True, True]], initial=4.0),
+                                          u.reduce(m2, axis=1, where=[[False, True], [True, True]], initial=4.0, keepdims=True)))
+    show(n + ".reduce where broadcast", lambda: u.reduce(m2, axis=0, where=[False, True], initial=4.0))
+    show(n + ".reduce where none", lambda: u.reduce(r2, where=[False, False], initial=4.0))
+    show(n + ".reduce initial int", lambda: u.reduce(np.array([2, 3]), initial=2.5))
+    show(n + ".reduce out int16", lambda: [u.reduce(np.arange(2, 2 + k).astype(np.int16), out=np.array(0, np.int16)) for k in (1, 2, 3)])
+show("float_power.reduce dtype float32", lambda: np.float_power.reduce([2.0], dtype=np.float32))
+show("float_power.reduce out float32", lambda: np.float_power.reduce(np.array([2.0, 3.0], np.float32), out=np.array(0, np.float32)))
+show("logical_or.reduce out bool", lambda: np.logical_or.reduce(np.array([1, 0]), out=np.array(False)))
+# (an out of the wrong shape refused before computing: out untouched, no floating-point error)
+for tag, f, shape in (("cumprod", lambda o: np.cumprod([complex(inf, 0), 1, 1], out=o), (2,)),
+                      ("prod", lambda o: np.prod([complex(inf, 0)], out=o), (2,)),
+                      ("prod axis", lambda o: np.prod(np.array([[complex(inf, 0)], [1]]), axis=0, out=o), (2,))):
+    o = np.full(shape, 42 + 0j)
+    with np.errstate(invalid="raise"):
+        show("wrong out " + tag, lambda: f(o))
+    print("wrong out untouched", tag, "|", o.tolist())
+# (warnings as errors: out written first, as NumPy's)
+for tag, f in (("multiply", lambda o: np.multiply([complex(inf, 0)], 1, out=o)),
+               ("multiply.reduce", lambda o: np.multiply.reduce(np.array([[complex(inf, 0)], [1]]), axis=0, out=o))):
+    o = np.array([42 + 0j])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        try:
+            f(o)
+            print("warning error", tag, "| none")
+        except RuntimeWarning as e:
+            print("warning error", tag, "|", e, [(repr(complex(v).real), repr(complex(v).imag)) for v in o])
+# (a reduction's warnings named "reduce" (an accumulation's "accumulate"), once each, initial= or not)
+z3 = np.array([complex(inf, 0)] * 3)
+show("multiply.reduce initial warning", lambda: np.multiply.reduce([complex(inf, 0)], initial=1 + 0j))
+show("multiply.reduce initial 3", lambda: np.multiply.reduce(z3, initial=1 + 0j))
+show("multiply.reduce initial where", lambda: np.multiply.reduce(z3, initial=1 + 0j, where=[True, False, True]))
+show("subtract.reduce warning", lambda: np.subtract.reduce(z3))
+show("subtract.accumulate warning", lambda: np.subtract.accumulate(z3))
+show("power.reduce warning", lambda: np.power.reduce(np.array([0j, -1 + 0j, 2 + 0j])))
+show("float_power.reduce warning", lambda: np.float_power.reduce(np.array([0j, -1 + 0j, 2 + 0j])))
+show("divide.reduce initial warnings", lambda: np.divide.reduce(np.array([0j, 0j]), initial=1 + 0j))
+# (complex64 with a Python complex past float32's range: the conversion's overflow, before the loop)
+show("complex64 * big complex", lambda: (np.multiply(np.complex64(2), 1e40j), np.complex64(2) * 1e40j))
+show("complex64 array + big complex", lambda: np.add(np.array([2], np.complex64), 1e40 + 0j))
+o9 = np.array(42 + 0j, np.complex64)
+with np.errstate(over="raise", invalid="ignore"):
+    show("complex64 power cast raise", lambda: np.power(np.complex64(2), 1e40j, out=o9))
+print("complex64 power cast raise out |", repr(complex(o9).real), repr(complex(o9).imag))

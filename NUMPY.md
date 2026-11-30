@@ -168,6 +168,12 @@ complex64 arrays, computed in single precision: where one product overflows,
 overflow warning in fused NumPy, and `nan+infj` with an invalid warning too
 here, in unfused NumPy and in NumPy's scalar math everywhere.
 
+On x86-64 CPUs with AVX-512 (its SVML loops), NumPy's float64 `power` and
+`arctan2` reductions lose elements: `np.power.reduce([4., 5., 7.])` is `16384.0`
+there (`4 ** 7`) and `1.1805916207174113e+21` (`(4 ** 5) ** 7`) elsewhere, as
+`np.arctan2.reduce([2.5, 2., 3.])` is `arctan2(2.5, 3.)` there. Sagebrush
+computes each step in order, as NumPy without those loops does.
+
 ## Speed
 
 Measured in Node against NumPy (C, OpenBLAS) on the same machine:
