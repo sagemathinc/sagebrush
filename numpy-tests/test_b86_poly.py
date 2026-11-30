@@ -220,3 +220,33 @@ for bb in ([1, np.inf, 2], [1, np.nan, 2], [1, 1j * np.inf, 2]):
 print(r(np.linalg.lstsq([[1j, 1j], [1e-16j, -1e-16j]], [0j, 1e-16j], rcond=1e-16 / 10)[0]))
 print(np.linalg.lstsq([[9j], [0j]], [1e200j, 1j])[1], np.linalg.lstsq([[9.], [0.]], [1e200j, 1j])[1], np.linalg.lstsq([[0j], [0j]], [1j, np.inf])[:3], np.linalg.lstsq([[0.], [0.]], [1., np.nan])[:3])
 print(np.linalg.lstsq(np.diag([1 + 0j, 1e-18]), [1 + 0j, 1e-18], rcond=np.nan)[:3], np.linalg.lstsq(np.diag([1., 1e-18]), [1., 1e-18], rcond=np.nan)[:3])
+# (review 5: a pair member lost to rounding signed as the pair's other member, so that x isn't reversed; an
+# inconsistent system whose residual lies at b's rounding level isn't reported as a perfect fit (the minimum,
+# about 2.1e30, isn't computable from b's rounding: NumPy 5.2e30, Sagebrush 2.9e30); a NaN cutoff's kept zero
+# singular value: the residual from the orthogonal transformation, as LAPACK's)
+print(r(np.linalg.lstsq([[1j, -2j], [1e-17j, 3e-17j]], [0j, 1e-17j], rcond=1e-19)[0]))
+res = np.linalg.lstsq([[6 + 6j], [7 + 7j]], [6 * 2.**100 * 1j, 7 * (2.**100 + 2.**48) * 1j])[1]
+print(res.shape, bool(1e30 < res[0] < 1e31))
+
+
+def quiet(f):
+    # (OpenBLAS's xerbla prints LAPACK's illegal-value message (dlascl's, for a zero singular value at a NaN cutoff)
+    # to the C stdout: kept out of the compared output)
+    import sys
+    if sys.implementation.name != "cpython":
+        return f()
+    import ctypes, os
+    sys.stdout.flush()
+    fd, nul = os.dup(1), os.open(os.devnull, os.O_WRONLY)
+    os.dup2(nul, 1)
+    try:
+        return f()
+    finally:
+        ctypes.CDLL(None).fflush(None)
+        os.dup2(fd, 1)
+        os.close(fd)
+        os.close(nul)
+
+
+for aa, bb in (([[1., 1.], [0., 0.], [0., 0.]], [1., 2., 3.]), ([[1., 0.], [0., 0.], [0., 0.]], [1., 1., 1.]), ([[1j, 1j], [0j, 0j], [0j, 0j]], [1j, 2, 3j])):
+    print(quiet(lambda: np.linalg.lstsq(aa, bb, rcond=np.nan))[1:3])

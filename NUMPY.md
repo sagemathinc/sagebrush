@@ -136,8 +136,9 @@ pass, and CI runs them.
   their modules' functions), imported when first used, as NumPy imports it.
   Complex companion matrices take `np.linalg.eigvals`' complex path (LAPACK's
   `zlahqr` algorithm, in Python), and complex least squares an equivalent
-  real problem. The eigenvalues (and roots) come in `zlahqr`'s order; where
-  two converge in the same step, rounding (NumPy's BLAS) can swap them. An `lstsq` solution beyond float64's range comes out as
+  real problem. The eigenvalues (and roots) come in `zlahqr`'s order; near a
+  tie, rounding (NumPy's BLAS) can change which eigenvalue deflates first, and
+  with it the order of the rest. An `lstsq` solution beyond float64's range comes out as
   ±inf or a signed zero, where LAPACK's order of operations may give NaN
   or +0 instead.
 - **`np.testing`.**

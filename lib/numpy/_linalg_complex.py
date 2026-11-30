@@ -370,6 +370,26 @@ def _colldexp(x, ks):
     return _np.stack([_ldexp(x[:, j], kj) for j, kj in enumerate(ks)], axis=1)
 
 
+def _ssq(r, t):
+    """(q, k): the sum of the squares of r * 2^t as q * 2^k, r brought near 1 first, so that neither over- nor
+    underflows"""
+    big = float(_np.max(_np.abs(r))) if r.size else 0.0
+    e = _math.frexp(big)[1] if 0 < big < float("inf") else 0
+    r = _ldexp(r, -e)
+    return float(_np.sum(r * r)), 2 * (e + t)
+
+
+def _qrtail(M, R):
+    """for each column b of R, (r, t): r * 2^t the part of Q^T b below M's rows, Q from the Householder QR of
+    [M, R], as LAPACK's dgelsd's residual (its sum of squares b's distance from M's range); each column brought
+    near 1 first (exact), so that the QR neither over- nor underflows; a column with an infinity or a NaN (whose
+    residual is NaN) zeroed, so that it doesn't reach the others"""
+    A = _np.concatenate([M, _np.where(_np.all(_np.isfinite(R), axis=0), R, 0.0)], axis=1)
+    es = [_math.frexp(float(_np.max(_np.abs(A[:, j]))))[1] for j in range(A.shape[1])]
+    T = _np.linalg.qr(_colldexp(A, [-e for e in es]), mode="r")[M.shape[1]:, M.shape[1]:]
+    return [(T[:, j], es[M.shape[1] + j]) for j in range(R.shape[1])]
+
+
 def lstsq(a, b, rcond):
     """numpy.linalg.lstsq, as LAPACK's dgelsd and zgelsd. A complex a is solved as the real problem
     [[Re a, -Im a], [Im a, Re a]] [Re x; Im x] = [Re b; Im b], whose singular values are a's, each twice, kept or
@@ -422,6 +442,17 @@ def lstsq(a, b, rcond):
         # (each pair's members equal in exact arithmetic: both divided by the pair's larger, so that a member
         # lost to rounding (computed as 0) doesn't divide by 0)
         s = _np.repeat(s[::2], 2)
+        # (and a member's vectors (u', v') signed as J u, J v, J: [p; q] -> [-q; p], which M commutes with: for
+        # a computed pair (u, s, v) and (u', s', v') u'.J u and v'.J v have the same sign, unless s' is lost to
+        # rounding, when u' and v' come with independent signs; there v' negated)
+        hm, hn = u.shape[0] // 2, vh.shape[1] // 2
+        u0, u1, v0, v1 = u[:, ::2], u[:, 1::2], vh[::2].T, vh[1::2].T
+        du = _np.sum(u1[hm:] * u0[:hm] - u1[:hm] * u0[hm:], axis=0)
+        dv = _np.sum(v1[hn:] * v0[:hn] - v1[:hn] * v0[hn:], axis=0)
+        flip = _np.repeat((du * dv < 0) & (_np.abs(du) > 0.5) & (_np.abs(dv) > 0.5), 2)
+        flip[::2] = False
+        if _np.any(flip):
+            vh = _np.where(flip[:, None], -vh, vh)
     c = u.T @ R
     # (u^H b times 1/s for the singular values kept; divided by those whose 1/s overflows, subnormal ones; a kept
     # zero (a NaN cutoff) leaves its entry as it is, as LAPACK's dlascl refuses to divide by it)
@@ -457,24 +488,30 @@ def lstsq(a, b, rcond):
         # (b - a x, in the scale x was computed in (b's column scaled by 2^-t too); where that isn't finite, or x
         # overflowed, b's part outside a's range, which x doesn't enter. Its sum of squares with each column
         # brought near 1 first, so that neither the squares nor the scales over- or underflow)
-        rr = []
+        rr, qt, zkept = [], None, bool(_np.any(keep & (s == 0)))
         for j in range(R.shape[1]):
             t = ts[j]
             rj = _ldexp(R[:, j], -t) - M @ x[:, j] if t <= 0 else None
-            if rj is None or not _np.all(_np.isfinite(rj)):
+            if zkept:
+                # (a kept zero singular value (a NaN cutoff): LAPACK's residual, from its orthogonal transformation)
+                qt = qt or _qrtail(M, R)
+                rj, t = qt[j]
+            elif rj is None or not _np.all(_np.isfinite(rj)):
                 rj, t = R[:, j] - u @ c[:, j], 0
             elif cb:
-                # (an entry of b - a x within its rounding error, about eps (|b| + |a| |x|), can swamp a small
-                # residual (1e200 - 9 (1e200 / 9)): there b - u u^H b where that is smaller, as LAPACK's residual
-                # comes from u^H b)
+                # (entries of b - a x within their rounding error, about eps (|b| + |a| |x|), can swamp a small
+                # residual (1e200 - 9 (1e200 / 9)): where they make up most of its sum of squares, LAPACK's
+                # residual, the part of Q^T b below a's rows (Q from a Householder QR of a), if that is smaller)
                 bj = _ldexp(R[:, j], -t)
-                noise = (M.shape[1] + 2) * eps * (_np.abs(bj) + _np.abs(M) @ _np.abs(x[:, j]))
-                rp = bj - u @ _ldexp(c[:, j], -t)
-                rj = _np.where((_np.abs(rj) <= noise) & (_np.abs(rp) < _np.abs(rj)), rp, rj)
-            big = float(_np.max(_np.abs(rj))) if m else 0.0
-            e = _math.frexp(big)[1] if 0 < big < float("inf") else 0
-            rj = _ldexp(rj, -e)
-            rr.append(_np.nan if bad[j] else _ldexp(float(_np.sum(rj * rj)), 2 * (e + t - kr[j])))
+                noise = _np.abs(rj) <= (M.shape[1] + 2) * eps * (_np.abs(bj) + _np.abs(M) @ _np.abs(x[:, j]))
+                s1, s0 = _ssq(rj, t), _ssq(_np.where(noise, rj, 0.0), t)
+                if 2 * _ldexp(s0[0], s0[1] - s1[1]) > s1[0]:
+                    qt = qt or _qrtail(M, R)
+                    s2 = _ssq(*qt[j])
+                    if _ldexp(s2[0], s2[1] - s1[1]) < s1[0]:
+                        rj, t = qt[j]
+            s1 = _ssq(rj, t)
+            rr.append(_np.nan if bad[j] else _ldexp(s1[0], s1[1] - 2 * kr[j]))
         rr = _np.array(rr, dtype=_np.float64)
         resid = rr[:k] + rr[k:] if cb and not cplx else rr
     else:
