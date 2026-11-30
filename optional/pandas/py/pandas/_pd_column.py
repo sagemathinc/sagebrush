@@ -162,7 +162,19 @@ def _holdable_float_in_int64(v):
         raise ValueError("Invalid integer data type 'O'.")
 
 
-def prepare_set(col, positions, values, shown=None, upcast_missing=False, listed=False, full=False):
+def _safe_int_cast(src, d):
+    # (numpy's safe cast between integer dtypes: an array pandas sets into a smaller integer column as it is)
+    if src == d:
+        return True
+    if src not in INTS or d not in INTS:
+        return False
+    ss, ds = np.dtype(src), np.dtype(d)
+    if src.startswith("u") == d.startswith("u"):
+        return ss.itemsize <= ds.itemsize
+    return src.startswith("u") and ss.itemsize < ds.itemsize
+
+
+def prepare_set(col, positions, values, shown=None, upcast_missing=False, listed=False, full=False, vdtype=None):
     """Check that values (a list, one per position) can be set at positions
     in col, with pandas 3.1's rules, without changing col; returns what
     commit_set needs. A missing value turns an integer column into a new
@@ -177,12 +189,18 @@ def prepare_set(col, positions, values, shown=None, upcast_missing=False, listed
     if listed and d in INTS and any(is_missing(v) or isinstance(v, (float, np.floating)) for v in values):
         # (a list's floats make numpy a float array, which pandas sets into no integer column)
         raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, d))
+    if full and d in FLOATS and any(v is None for v in values):
+        # (a frame column set whole takes no None into a float column)
+        raise TypeError("Invalid value '%s' for dtype '%s'" % (shown if shown is not None else values[0], d))
     if full and d in INTS and any(is_missing(v) for v in values):
         # (a frame column set whole (a slice of all its rows) takes no missing value, pandas' in-place setting)
         raise TypeError("Invalid value '%s' for dtype '%s'" % (shown if shown is not None else values[0], d))
     if d in INTS and (upcast_missing or any(is_missing(v) for v in values)):
         col = Column("float64", col._pd_values.astype("float64"))
         d = "float64"
+    if d in SMALL_INTS and (listed or (vdtype is not None and not _safe_int_cast(vdtype, d))):
+        # (a list (numpy's int64 or float64 array) or an array of a wider dtype goes into no smaller integer column)
+        raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, d))
     try:
         if d == "int64":
             for v in values:
@@ -214,12 +232,12 @@ def commit_set(prepared):
     return col
 
 
-def set_values(col, positions, values, shown=None, upcast_missing=False, listed=False):
+def set_values(col, positions, values, shown=None, upcast_missing=False, listed=False, vdtype=None):
     """Set values (a list, one per position) at positions in col, in place,
     with pandas 3.1's rules; returns the column, a new float64 one when a
     missing value goes into an integer column. Nothing is written unless
     every value can be."""
-    return commit_set(prepare_set(col, positions, values, shown, upcast_missing, listed))
+    return commit_set(prepare_set(col, positions, values, shown, upcast_missing, listed, False, vdtype))
 
 
 def _fits_int(d, v):
@@ -265,6 +283,12 @@ def enlarge_column(col, v):
         return column_from(old + [float("nan")], "float64"), None
     elif d in INTS and _fits_int(d, v):
         return Column(d, np.array(old + [int(v)], dtype=d)), None
+    elif d == "object" and old and not all(isinstance(x, str) or is_missing(x) for x in old + [v]):
+        # (an object column holds any value as given; of strings and missing values only, it becomes str, as pandas'
+        # inference of the appended values makes it)
+        return Column("object", old + [v]), None
+    elif d == "object" and old:
+        return column_from(old + [v]), None
     elif d in FLOATS and is_missing(v):
         return column_from(old + [float("nan")], d), None
     elif d == "float32" and _number_beyond_float32(v):

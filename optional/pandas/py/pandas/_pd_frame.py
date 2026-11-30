@@ -11,7 +11,7 @@ from ._pd_errors import unsupported_name
 from ._pd_column import Column, column_from, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
-from ._pd_series import Series, _astype, _broadcast, _unbox_0d, _align_rhs, _shown, _grown_index, _is_2d_bool, _mask_2d_positions, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
+from ._pd_series import Series, _astype, _broadcast, _unbox_0d, _align_rhs, _shown, _value_dtype, _grown_index, _is_2d_bool, _mask_2d_positions, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, export_as, is_int_target, take_positions
 from ._pd_datetime import DT, to_us
 from .errors import _INPLACE, inplace_given
@@ -246,7 +246,10 @@ class DataFrame(object):
             self._pd_init([], _empty_columns() if columns is None else columns if isinstance(columns, Index) else ensure_index(columns),
                           default_index(0) if index is None else index if isinstance(index, Index) else ensure_index(index))
             if columns is not None:
-                self._pd_cols = [column_from([], want) for _ in range(len(self._pd_columns))]
+                # (each column all missing on the rows given: object unless a dtype is)
+                n = len(self._pd_index)
+                self._pd_cols = [column_from([float("nan")] * n if n else [], want) if want else Column("object", [float("nan")] * n)
+                                 for _ in range(len(self._pd_columns))]
             return
         if all(isinstance(r, dict) for r in rows):
             keys = {}
@@ -1311,7 +1314,13 @@ class DataFrame(object):
             # (pandas fills the True cells of one block in order, and refuses a list for several blocks)
             raise _unsupported("DataFrame%s[2-D bool array] = a list-like (pandas' result depends on its internal "
                                "blocks)" % ("" if via == "[]" else ".iloc"))
-        if via != "[]":
+        if via != "[]" and len(self._pd_cols) == 1:
+            # (one column is always one block: its True cells set (pandas' TypeError for a value it can't hold), a
+            # missing value it can't hold numpy's IndexError)
+            d = self._pd_cols[0].dtype
+            if is_missing(value) and not (d in FLOATS and isinstance(value, float)):
+                raise IndexError("too many indices for array: array is 1-dimensional, but 2 were indexed")
+        elif via != "[]":
             # (pandas sets through numpy into the True cells of a frame it holds as one block that can hold the value,
             # and raises numpy's IndexError otherwise: always for columns of several dtypes, and for a value the
             # dtype can't hold; for columns of one dtype that can, the result depends on how pandas holds them, so it
@@ -1434,8 +1443,10 @@ class DataFrame(object):
                 raise ValueError("Must have equal len keys and value when setting with an iterable")
         done = []
         try:
+            vdt = _value_dtype(value) if not _is_scalar(value) else None
             for j, vs, shown, listed in plan:
-                done.append((j, prepare_set(self._pd_cols[j], rows, vs, shown, False, listed, full)))
+                done.append((j, prepare_set(self._pd_cols[j], rows, vs, shown, False, listed, full,
+                                            vdt if shown is not None and not listed else None)))
         except NotImplementedError:
             raise
         except Exception:

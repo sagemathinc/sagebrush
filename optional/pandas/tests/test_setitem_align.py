@@ -399,3 +399,41 @@ for i, (k, v) in enumerate([([True, False], Series([9], index=[False])), ([True,
     t("where-align.%d" % i, s12, B(k, v))
 t("where-align.mask-other-labels", s12, lambda s: s.__setitem__(s > 1, Series([9], index=["z"])))
 t("where-align.mask-positional-labels", s12, lambda s: s.__setitem__(s > 0, Series([9])))
+
+# a frame column set whole takes no None into a float column (NaN it does); pandas' column-by-column setting
+t("full.row-list-none", dxy, L(slice(None), [8, None]))
+t("full.row-list-nan", dxy, L(slice(None), [8, np.nan]))
+t("full.rows-list-none", dxy, L(["a", "b"], [8, None]))
+t("full.float-none", dxy, L((slice(None), "y"), None))
+t("full.float-none-some-rows", dxy, L((["a"], "y"), None))
+t("full.str-none", lambda: DataFrame({"y": [4.0, 5.0], "s": ["p", "q"]}), L((slice(None), "s"), None))
+t("full.series-none", lambda: Series([4.0, 5.0]), I(slice(None), None))
+t("full.float-none-bool-frame", lambda: DataFrame({"b": [True, False], "y": [1.0, 2.0]}), L((slice(None), "y"), None))
+# a smaller integer column takes an array of its own (or a safely cast) dtype, never a list
+d8 = lambda: DataFrame({"x": [1, 2, 3]}).astype("int8")
+t("small-int.frame-list", d8, L(([0, 1], "x"), [8, 7]))
+t("small-int.frame-int8-array", d8, L(([0, 1], "x"), np.array([8, 7], dtype="int8")))
+t("small-int.frame-int64-array", d8, L(([0, 1], "x"), np.array([8, 7])))
+t("small-int.frame-series", d8, L(([0, 1], "x"), Series([8, 7])))
+t("small-int.frame-cell", d8, L((0, "x"), 8))
+t("small-int.series-list-int8", lambda: Series([1, 2, 3]).astype("int8"), I([0, 1], [8, 7]))
+t("small-int.series-list-int32", lambda: Series([1, 2, 3]).astype("int32"), I([0, 1], [8, 7]))
+t("small-int.series-tuple-uint8", lambda: Series([1, 2, 3]).astype("uint8"), I([0, 1], (8, 7)))
+t("small-int.float32-list", lambda: Series([1, 2, 3]).astype("float32"), I([0, 1], [8.5, 7]))
+# .iloc positions mixing bools and ints: the bools are 0 and 1
+t("positions.bool-and-int", lambda: Series([10, 20]), I([True, 1], 55))
+t("positions.false-and-int", lambda: Series([10, 20]), I([False, 1], 55))
+t("positions.numpy-bool-and-int", lambda: Series([10, 20]), I([np.True_, 0], 55))
+t("positions.int-and-str", lambda: Series([10, 20]), I([1, "a"], 55))
+# .iloc[2-D mask] on one column (one block, always): its True cells
+t("mask2d.iloc-one-column", lambda: DataFrame({"x": [1, 2]}), I(np.array([[True], [False]]), 9))
+t("mask2d.iloc-one-float-column-nan", lambda: DataFrame({"x": [1.0, 2]}), I(np.array([[True], [False]]), np.nan))
+t("mask2d.iloc-one-int-column-nan", lambda: DataFrame({"x": [1, 2]}), I(np.array([[True], [False]]), np.nan))
+t("mask2d.iloc-one-int-column-float", lambda: DataFrame({"x": [1, 2]}), I(np.array([[True], [False]]), 2.5))
+# enlarging an object Series keeps it object, unless it holds only strings (and missing values)
+for i, (old, v) in enumerate([([1, 2], 3), ([1, 2], 3.5), ([1, 2], "a"), ([1, 2], None), ([1, 2], True), (["a", "b"], "c"),
+                              ([1, "a"], "c"), (["a", None], "c"), (["a", "b"], None), (["a", "b"], 3), ([1.5], "x"),
+                              ([True], "x"), (["a"], np.nan)]):
+    t("object-enlarge.%d" % i, lambda old=old: Series(old, dtype=object), L(len(old), v))
+t("object-enlarge.empty", lambda: Series([], dtype=object), L(0, 3))
+t("object-enlarge.frame-row", lambda: DataFrame({"a": Series([1, 2], dtype=object), "b": [1, 2]}), L(2, [3, 4]))

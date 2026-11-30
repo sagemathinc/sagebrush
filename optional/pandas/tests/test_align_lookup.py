@@ -347,3 +347,41 @@ c10 = pd.Index(["x"], name="cols")
 for nm, mk in [("dicts", lambda: pd.DataFrame([{"x": 1}], columns=c10)), ("lists", lambda: pd.DataFrame([[1]], columns=c10)),
                ("array", lambda: pd.DataFrame(np.array([[1]]), columns=c10)), ("empty", lambda: pd.DataFrame([], columns=c10))]:
     case("columns-index.%s" % nm, lambda mk=mk: (lambda d: (d.columns is c10, d.columns.name))(mk()))
+# a union of object indexes: one None, then NaN and NaT where only one side has them
+case("union-missing.none-both", lambda: (lambda d: (d.index.tolist(), d["p"].tolist(), d["q"].tolist()))(pd.DataFrame({"p": pd.Series([1, 2, 3], index=pd.Index([None, pd.NaT, "a"], dtype=object)), "q": pd.Series([10, 11, 12], index=pd.Index([None, np.nan, "b"], dtype=object))})))
+case("union-missing.none-both-add", lambda: (lambda r: (r.index.tolist(), r.tolist()))(pd.Series([1, 2, 3], index=pd.Index([None, pd.NaT, "a"], dtype=object)).add(pd.Series([10, 11, 12], index=pd.Index([None, np.nan, "b"], dtype=object)), fill_value=0)))
+# DataFrame([], index=, columns=): all missing cells, object unless a dtype is given
+st6 = lambda d: (d.index.tolist(), d.columns.tolist(), [d[c].tolist() for c in d.columns], [str(t) for t in d.dtypes])
+case("empty-list.cell", lambda: pd.DataFrame([], index=["r"], columns=pd.Index(["x"], name="cols")).iloc[0, 0])
+case("empty-list.columns", lambda: st6(pd.DataFrame([], index=["r"], columns=["x"])))
+case("empty-list.no-columns", lambda: st6(pd.DataFrame([], index=["r", "s"])))
+case("empty-list.no-index", lambda: st6(pd.DataFrame([], columns=["x"])))
+case("empty-list.dtype", lambda: st6(pd.DataFrame([], index=["r"], columns=["x"], dtype="float64")))
+case("empty-dict.columns", lambda: st6(pd.DataFrame({}, index=["r"], columns=["x"])))
+# .loc reads take no Python bool as a slice bound (numpy bools and setting do)
+for nm, mk, k in [("int", lambda: pd.Series([10, 20]), slice(False, True)), ("int-start", lambda: pd.Series([10, 20]), slice(0, True)),
+                  ("float", lambda: pd.Series([10, 20], index=[1.0, 2.0]), slice(False, True)),
+                  ("str", lambda: pd.Series([10, 20], index=["a", "b"]), slice(False, True)),
+                  ("bool", lambda: pd.Series([10, 20], index=[False, True]), slice(False, True)),
+                  ("bool-index-ints", lambda: pd.Series([10, 20], index=[False, True]), slice(0, 1)),
+                  ("numpy-bools", lambda: pd.Series([10, 20]), slice(np.False_, np.True_)),
+                  ("object", lambda: pd.Series([10, 20], index=pd.Index([0, "a"], dtype=object)), slice(False, "a"))]:
+    case("bool-slice.%s" % nm, lambda mk=mk, k=k: mk().loc[k].tolist())
+case("bool-slice.frame", lambda: pd.DataFrame({"a": [1, 2]}).loc[False:True])
+case("bool-slice.set", lambda: (lambda s: (s.loc.__setitem__(slice(False, True), 5), s.tolist())[1])(pd.Series([10, 20])))
+# a DatetimeIndex finds NaT at NaT (reindexing, aligning and looking up)
+sdt = lambda: pd.Series([10, 20], index=pd.DatetimeIndex(["2020-01-01", pd.NaT]))
+case("datetime-nat.frame-same", lambda: pd.DataFrame({"x": sdt()}, index=pd.DatetimeIndex(["2020-01-01", pd.NaT]))["x"].tolist())
+case("datetime-nat.frame-reordered", lambda: pd.DataFrame({"x": sdt()}, index=pd.DatetimeIndex([pd.NaT, "2020-01-01"]))["x"].tolist())
+case("datetime-nat.reindex", lambda: pd.Series(sdt(), index=pd.DatetimeIndex([pd.NaT])).tolist())
+case("datetime-nat.loc", lambda: sdt().loc[pd.NaT])
+case("datetime-nat.add", lambda: (lambda r: (r.index.tolist(), r.tolist()))(sdt().add(pd.Series([1], index=pd.DatetimeIndex([pd.NaT])), fill_value=0)))
+case("datetime-nat.object-target", lambda: pd.Series(sdt(), index=pd.Index([pd.NaT], dtype=object)).tolist())
+case("datetime-nat.none-nan-target", lambda: pd.Series(sdt(), index=pd.Index([None, np.nan], dtype=object)).tolist())
+# an object target's strings are no times (a str target's are parsed)
+sd2 = lambda: pd.Series([10, 20], index=pd.DatetimeIndex(["2020-01-01", "2020-01-02"]))
+case("datetime-str.object-target", lambda: pd.DataFrame({"x": sd2()}, index=pd.Index([pd.Timestamp("2020-01-01"), "2020-01-01"], dtype=object))["x"].tolist())
+case("datetime-str.object-target-reordered", lambda: pd.Series(sd2(), index=pd.Index(["2020-01-02", pd.Timestamp("2020-01-01")], dtype=object)).tolist())
+case("datetime-str.str-target", lambda: pd.Series(sd2(), index=["2020-01-02"]).tolist())
+case("datetime-str.loc", lambda: sd2().loc["2020-01-02"])
+case("datetime-str.loc-list", lambda: sd2().loc[["2020-01-02"]].tolist())

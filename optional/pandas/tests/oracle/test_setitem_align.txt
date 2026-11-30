@@ -652,3 +652,83 @@ True
 ('ok', ([0, 1], [1.0, nan], 'float64'), [])
 == where-align.mask-positional-labels
 ('ok', ([0, 1], [9.0, nan], 'float64'), [])
+== full.row-list-none
+("TypeError: Invalid value 'None' for dtype 'float64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[8, 8], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.row-list-nan
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[8, 8], [nan, nan]], ['int64', 'float64']), [])
+== full.rows-list-none
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[8, 8], [nan, nan]], ['int64', 'float64']), [])
+== full.float-none
+("TypeError: Invalid value 'None' for dtype 'float64'", ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [4.0, 5.0]], ['int64', 'float64']), [])
+== full.float-none-some-rows
+('ok', ((2, 2), ['a', 'b'], ['x', 'y'], [[2, 3], [nan, 5.0]], ['int64', 'float64']), [])
+== full.str-none
+('ok', ((2, 2), [0, 1], ['y', 's'], [[4.0, 5.0], [nan, nan]], ['float64', 'str']), [])
+== full.series-none
+('ok', ([0, 1], [nan, nan], 'float64'), [])
+== full.float-none-bool-frame
+("TypeError: Invalid value 'None' for dtype 'float64'", ((2, 2), [0, 1], ['b', 'y'], [[True, False], [1.0, 2.0]], ['bool', 'float64']), [])
+== small-int.frame-list
+("TypeError: Invalid value '[8, 7]' for dtype 'int8'", ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int8']), [])
+== small-int.frame-int8-array
+('ok', ((3, 1), [0, 1, 2], ['x'], [[8, 7, 3]], ['int8']), [])
+== small-int.frame-int64-array
+("TypeError: Invalid value '[8 7]' for dtype 'int8'", ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int8']), [])
+== small-int.frame-series
+("TypeError: Invalid value '[8 7]' for dtype 'int8'", ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int8']), [])
+== small-int.frame-cell
+('ok', ((3, 1), [0, 1, 2], ['x'], [[8, 2, 3]], ['int8']), [])
+== small-int.series-list-int8
+("TypeError: Invalid value '[8, 7]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== small-int.series-list-int32
+("TypeError: Invalid value '[8, 7]' for dtype 'int32'", ([0, 1, 2], [1, 2, 3], 'int32'), [])
+== small-int.series-tuple-uint8
+("TypeError: Invalid value '(8, 7)' for dtype 'uint8'", ([0, 1, 2], [1, 2, 3], 'uint8'), [])
+== small-int.float32-list
+('ok', ([0, 1, 2], [8.5, 7.0, 3.0], 'float32'), [])
+== positions.bool-and-int
+('ok', ([0, 1], [10, 55], 'int64'), [])
+== positions.false-and-int
+('ok', ([0, 1], [55, 55], 'int64'), [])
+== positions.numpy-bool-and-int
+('ok', ([0, 1], [55, 55], 'int64'), [])
+== positions.int-and-str
+('IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices', ([0, 1], [10, 20], 'int64'), [])
+== mask2d.iloc-one-column
+('ok', ((2, 1), [0, 1], ['x'], [[9, 2]], ['int64']), [])
+== mask2d.iloc-one-float-column-nan
+('ok', ((2, 1), [0, 1], ['x'], [[nan, 2.0]], ['float64']), [])
+== mask2d.iloc-one-int-column-nan
+('IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed', ((2, 1), [0, 1], ['x'], [[1, 2]], ['int64']), [])
+== mask2d.iloc-one-int-column-float
+("TypeError: Invalid value '2.5' for dtype 'int64'", ((2, 1), [0, 1], ['x'], [[1, 2]], ['int64']), [])
+== object-enlarge.0
+('ok', ([0, 1, 2], [1, 2, 3], 'object'), [])
+== object-enlarge.1
+('ok', ([0, 1, 2], [1, 2, 3.5], 'object'), [])
+== object-enlarge.2
+('ok', ([0, 1, 2], [1, 2, 'a'], 'object'), [])
+== object-enlarge.3
+('ok', ([0, 1, 2], [1, 2, None], 'object'), [])
+== object-enlarge.4
+('ok', ([0, 1, 2], [1, 2, True], 'object'), [])
+== object-enlarge.5
+('ok', ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== object-enlarge.6
+('ok', ([0, 1, 2], [1, 'a', 'c'], 'object'), [])
+== object-enlarge.7
+('ok', ([0, 1, 2], ['a', nan, 'c'], 'str'), [])
+== object-enlarge.8
+('ok', ([0, 1, 2], ['a', 'b', nan], 'str'), [])
+== object-enlarge.9
+('ok', ([0, 1, 2], ['a', 'b', 3], 'object'), [])
+== object-enlarge.10
+('ok', ([0, 1], [1.5, 'x'], 'object'), [])
+== object-enlarge.11
+('ok', ([0, 1], [True, 'x'], 'object'), [])
+== object-enlarge.12
+('ok', ([0, 1], ['a', nan], 'str'), [])
+== object-enlarge.empty
+('ok', ([0], [3], 'int64'), [])
+== object-enlarge.frame-row
+('ok', ((3, 2), [0, 1, 2], ['a', 'b'], [[1, 2, 3], [1, 2, 4]], ['object', 'int64']), [])

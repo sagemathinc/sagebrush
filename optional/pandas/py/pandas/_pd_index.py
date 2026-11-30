@@ -317,6 +317,9 @@ def from_key(us):
 
 def _label_us(label):
     from ._pd_datetime import Timestamp as _T
+    if label is NaT:
+        # (NaT is the label NaT, as pandas' engine finds it)
+        return NAT_INT
     if isinstance(label, str):
         t = _T(label)
         if t is NaT:
