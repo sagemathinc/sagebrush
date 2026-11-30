@@ -118,6 +118,9 @@ def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0)):
         xa = np.where(top, 0, arr)
         low = xa < 0
     idx = np.where(low | top, 0, xa).astype(np.int64)
+    # (an index at N that isn't above the table (a complex value at N with a negative imaginary part): matplotlib's
+    # "under" color, entry N of its table, the first color)
+    idx = np.where(idx >= n, 0, idx)
     idx = np.where(top, max(n - 1, 0), idx)
     idx = np.where(bad, len(lut) - 1, idx)
     if bytes:
@@ -169,18 +172,25 @@ class ListedColormap(Colormap):
             # before the first lookup is used so; a string or colors N cycled are the list made from them)
             cs = self.colors
             if isinstance(cs, str):
-                # (one color string: matplotlib's to_rgba_array of it, one color, or its ValueError)
-                try:
-                    to_rgba(cs)
-                except ValueError:
-                    raise ValueError("%r is not a valid color value." % cs) from None
-                cs = [cs]
+                # (one color string: matplotlib's to_rgba_array of it, one color ('none' none at all), or its
+                # ValueError)
+                if cs.lower() == "none":
+                    cs = []
+                else:
+                    try:
+                        to_rgba(cs)
+                    except ValueError:
+                        raise ValueError("%r is not a valid color value." % cs) from None
+                    cs = [cs]
             else:
                 cs = cs.tolist() if hasattr(cs, "tolist") else list(cs)
+                # (one RGB or RGBA tuple, or such a 1-D array: one color, as matplotlib's to_rgba_array)
+                if len(cs) in (3, 4) and all(isinstance(v, _Real) and not isinstance(v, bool) for v in cs):
+                    cs = [tuple(cs)]
             rgba = [to_rgba(c if isinstance(c, str) or not _iterable(c) else tuple(c)) for c in cs]
             # (into the table of the N colors the map was made with: one color fills it, another number is numpy's
             # broadcasting error, as matplotlib's _init)
-            if len(rgba) == 1:
+            if len(rgba) == 1 and self.N:
                 rgba = rgba * self.N
             elif len(rgba) != self.N:
                 raise ValueError("could not broadcast input array from shape (%d,4) into shape (%d,4)" % (len(rgba), self.N))

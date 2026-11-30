@@ -110,3 +110,23 @@ show("complex floats", lambda: ListedColormap(['red', 'blue'])(np.array([0.2, 0.
 show("complex scalar", lambda: ListedColormap(['red', 'blue'])(np.complex128(1)))
 show("float32 bin 5/6 of 6", lambda: ListedColormap(['red', 'blue'] * 3)(np.float32(5 / 6), bytes=True))
 show("float32 bins of 3", lambda: ListedColormap(['red', 'blue', 'green'])(np.array([1 / 3, 2 / 3], dtype=np.float32), bytes=True))
+
+
+# a complex index at N below the table (the "under" color); one RGB(A) tuple or 1-D array as the colors; 'none'
+show("complex 2-1j", lambda: ListedColormap(['red', 'blue'])(np.array([2 - 1j]), bytes=True))
+show("complex 2+0j, 2+1j", lambda: ListedColormap(['red', 'blue'])(np.array([2 + 0j, 2 + 1j, 1 - 1j]), bytes=True))
+def rgb():
+    m = ListedColormap(['red', 'blue']); m.colors = (0.0, 1.0, 0.0); return m([0, 1], bytes=True)
+show("rgb tuple", rgb)
+def rgba_arr():
+    m = ListedColormap(['red', 'blue']); m.colors = np.array([0.0, 0.0, 1.0, 0.5]); return m([0, 1], bytes=True)
+show("rgba 1-d array", rgba_arr)
+def none():
+    m = ListedColormap(['red', 'blue']); m.colors = 'none'; return m([0, 1], bytes=True)
+show("none", none)
+def one_list():
+    m = ListedColormap(['red', 'blue']); m.colors = [(0.0, 1.0, 0.0)]; return m([0, 1], bytes=True)
+show("one tuple in a list", one_list)
+def names3():
+    m = ListedColormap(['red', 'blue', 'green']); m.colors = ('red', 'red', 'blue'); return m([0, 1, 2], bytes=True)
+show("three names tuple", names3)
