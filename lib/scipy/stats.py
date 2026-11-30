@@ -633,6 +633,11 @@ def _f_logpdf_main(z, n, m, old):
             big = 0.5 * (n * z) * (1 + n / m)
         else:
             big = _math.exp(_math.log(a + b) + lu)
+        if n == 2:
+            # (F(2, m): a log(n/m) - log B(1, m/2) = log(2/m) + log(m/2) = 0 exactly, so log f = -(1 + m/2) log1p(u),
+            # with (1 + m/2) u = z (1 + 2/m) where u is below 1e-300: no Stirling remainder of 3e-20 for -5e-324
+            # (F(2, 1600) at z = 5e-324), nor a log B that rounds for m/2 below 15 m/2's size)
+            return -(z * (1 + q)) if u < 1e-300 else -big
         if b >= 15 and b >= 100 * a:
             # (m/2 far above n/2: a log(n/m) - log B(a, b) = a log a - log Gamma(a) + D, D = log Gamma(a + b)
             # - log Gamma(b) - a log b, by Stirling's series with its large terms cancelled analytically:
@@ -864,7 +869,12 @@ def _f_logpdf_tiny(z, n, m, bound=False):
     if u > 1:
         r = 1 / u if u < _INF else _math.exp(-lu)
         lw = -_math.log1p(r)
-        t = (hi, lo, a * lw, -b * (_math.log1p(u) if u < _INF else lu - lw))
+        aw = a * lw
+        if r < 1e-300 and _TINY <= m / z < _INF:
+            # (a log w = -a/u = -(a/n)(m/z), its parts doubles, not a times a subnormal 1/u or exp(-log u), whose
+            # error is log u's times 709: F(1e308, 1e-250) at z = 2e-250, 175 ulps)
+            aw = -(a / n) * (m / z)
+        t = (hi, lo, aw, -b * (_math.log1p(u) if u < _INF else lu - lw))
         return (_fsum(t), _bound(hi + lo, *t[2:])) if bound else _fsum(t)
     l1 = _math.log1p(u)
     big = b * l1 if u >= 1e-300 or b == 0 else _math.exp(_math.log(b) + lu)

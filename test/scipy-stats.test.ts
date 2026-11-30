@@ -219,6 +219,8 @@ test("scipy.special.rgamma, the gamma and beta quantiles at subnormal probabilit
     ["st.f.logpdf(5e-324, 2.0, 1e+20)", "-5e-324", "7.91e-323"],
     ["st.f.logpdf(1e-300, 2.0, 1e+150)", "-1e-300", "2.65e-315"],
     ["st.f.logpdf(1e-300, 2.0, 1e+20)", "-1e-300", "2.65e-315"],
+    // (m/2 between 15 and 1e3, where a Stirling remainder of 3e-20 once gave the wrong sign)
+    ["st.f.logpdf(5e-324, 2, 1600)", "-5e-324", "7.91e-323"],
     // (a degree of freedom below 2^-1021, whose half rounds, or is 0 at 5e-324: log B(n/2, m/2) from the dofs
     // themselves, never an error that discards the array, SciPy's -inf or the earlier nan)
     ["st.f.logpdf([1, 1], [2, 2], [2, 5e-324])[0]", "-1.3862943611198906", "4e-15"],
@@ -227,6 +229,8 @@ test("scipy.special.rgamma, the gamma and beta quantiles at subnormal probabilit
     ["st.f.logpdf(1.5, 1.5e-323, 1e+300)", "-744.4400719213812", "2.98e-12"],
     ["st.f.logpdf(5e-324, 4.4e-308, 5e-324)", "-0.6931471805599454", "4e-15"],
     ["st.f.logpdf(1e-300, 3e-308, 0.5)", "-18.0152156358442", "7.21e-14"],
+    // (n z/m past the doubles with a tiny m: a/u as (a/n)(m/z), not from a subnormal 1/u or exp(-log u))
+    ["st.f.logpdf(2e-250, 1e308, 1e-250)", "-1.6362943611198906", "6.55e-15"],
     // (a subnormal root: the correctly rounded subnormal, exactly; F's ppf through a subnormal w is limited by w's
     // step, here 100 x 5e-324, so within half that step: SciPy's and the earlier 9.88e-321, never 1.0375e-320)
     ["st.f.ppf(5e-324, 2, 0.99)", "5e-324", "0"],
@@ -270,7 +274,7 @@ print(json.dumps([repr(float(eval(c))) for c in ${JSON.stringify(cases.map((c) =
     if (!(Number.isFinite(t) && t !== 0 ? Math.abs(v - t) <= Number(bound) : v === t)) bad.push(`${expr}: ${got[i]} vs mpmath ${truth}`);
   });
   assert.deepEqual(bad, []);
-  assert.equal(cases.length, 73);
+  assert.equal(cases.length, 75);
 });
 
 test("scipy.stats and scipy.special rows tracked in #2585 and #2591: no further from mpmath than pinned, in ulps", () => {
