@@ -52,7 +52,8 @@ export function makeEditor(o: { value?: string; placeholder?: string; onChange?:
   // (formatted text pasted, from this page or any other: its Markdown, at the cursor)
   const pasteHtml = (ev: ClipboardEvent) => {
     const html = ev.clipboardData?.getData("text/html"); if (!html || ev.clipboardData?.files.length) return false;
-    const md = htmlToMarkdown(Object.assign(document.createElement("div"), { innerHTML: html.replace(/<!--[\s\S]*?-->/g, "") }));
+    // (parsed in an inert document: nothing in pasted HTML loads or runs, not even an <img onerror>)
+    const md = htmlToMarkdown(new DOMParser().parseFromString(html, "text/html").body);
     if (!md) return false;
     ev.preventDefault(); ev.stopPropagation();
     const ta = ed.field;

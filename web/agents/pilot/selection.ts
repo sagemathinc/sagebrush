@@ -11,6 +11,8 @@ export function htmlToMarkdown(root: Node): string {
   const out = walk(root, { list: [] }).replace(/^[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
   return out;
 }
+// (a node's children as a fragment of copies: walked again without touching the page or parsing any HTML)
+const fragmentOf = (el: Element) => { const f = document.createDocumentFragment(); for (const k of Array.from(el.childNodes)) f.append(k.cloneNode(true)); return f; };
 type Ctx = { list: ("ul" | "ol")[]; n?: number[] };
 function walk(node: Node, c: Ctx): string {
   if (node.nodeType === 3) return (node.textContent ?? "").replace(/\s+/g, " ");
@@ -30,7 +32,7 @@ function walk(node: Node, c: Ctx): string {
     case "pre": { const code = el.querySelector("code"), lang = code?.getAttribute("data-lang") ?? (code?.className.match(/language-(\S+)/)?.[1] ?? ""); return `\n\n\`\`\`${lang}\n${(el.textContent ?? "").replace(/\n$/, "")}\n\`\`\`\n\n`; }
     case "a": { const k = kids().trim(), h = el.getAttribute("href") ?? ""; return h && !h.startsWith("#") && k ? `[${k}](${h})` : k; }
     case "img": { const src = el.getAttribute("src") ?? ""; return src ? `![${el.getAttribute("alt") ?? ""}](${src})` : ""; }
-    case "blockquote": return `\n\n${htmlToMarkdown(Object.assign(document.createElement("div"), { innerHTML: (el as HTMLElement).innerHTML })).split("\n").map((l) => `> ${l}`).join("\n")}\n\n`;
+    case "blockquote": return `\n\n${htmlToMarkdown(fragmentOf(el)).split("\n").map((l) => `> ${l}`).join("\n")}\n\n`;
     case "ul": case "ol": {
       const inner: Ctx = { list: [...c.list, tag], n: [...(c.n ?? []), Number(el.getAttribute("start") ?? 1) - 1] };
       return `\n\n${Array.from(el.children).filter((x) => x.tagName === "LI").map((li) => walk(li, inner)).join("")}\n\n`;
