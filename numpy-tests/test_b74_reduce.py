@@ -413,6 +413,19 @@ with_out("amin initial 9 where [Flag, True] out", lambda o: np.amin([2.0, 3.0], 
 show("nanmin initial 9 where [Flag, True]", lambda: np.nanmin(A([2.0, 3.0]), initial=9, where=[Flag(), True]))
 with_out("all where [Flag, True] out", lambda o: np.all([0, 1], where=[Flag(), True], out=o), A(True))
 with_out("any where [Flag, False] out", lambda o: np.any([1, 0], where=[Flag(), False], out=o), A(False))
+
+
+class FailOnce:  # (bool() raises on its first call only: the error stands, the mask isn't converted again)
+    n = 0
+
+    def __bool__(self):
+        self.n += 1
+        if self.n == 1:
+            raise RuntimeError("mask conversion failed")
+        return True
+
+
+with_out("add.reduce initial 1 where [FailOnce, True] out", lambda o: np.add.reduce([2, 3], initial=1, where=[FailOnce(), True], out=o), A(99))
 print("== an extremum over axis=() from -0.0: NumPy's iterator buffers whole inner rows, up to 8192 elements, when that")
 print("   costs no more, and walks the operand row by row otherwise (the positions of -0.0 in the iterator's order)")
 for shape, n in [((171, 99), 99), ((3, 8198), 8196), ((3, 200, 102), 100), ((3, 29), 29)]:

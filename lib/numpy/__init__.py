@@ -1261,8 +1261,7 @@ class ufunc:
                     r = r[()]
             return r
         if dtype is None and self._op in ("add", "multiply") and a.dtype.kind in "biu" and a.dtype.itemsize < 8:
-            # (add and multiply reduce bools and small ints in the default integer, as sum does (B74): int8 [127, 127]
-            # from 1 is int64 255)
+            # (bools and small ints reduced in the default integer, as sum's (B74): int8 [127, 127] from 1 is 255)
             a = a.astype(uint64 if a.dtype.kind == "u" else int64)
         # (the loop's dtype from the operand's (B74); the start initial in it, or the identity, or the first element)
         if a.dtype.kind == "O" and initial is None and where is not True:
@@ -1783,11 +1782,19 @@ def _where_mask(a, where, axis):
     return broadcast_to(w, a.shape)
 
 
+class _BadWhere:  # (a mask that failed to convert: its error raised where it's refused, B74)
+    def __init__(self, e):
+        self.e = e
+
+    def __bool__(self):
+        raise self.e
+
+
 def _where_once(where):
     try:  # (truth values taken once, as NumPy's; a bad mask refused later, B74)
         return where if where is True or isinstance(where, ndarray) else _where_mask(None, where, None)
-    except Exception:
-        return where
+    except Exception as e:
+        return _BadWhere(e)
 
 
 def _count(a, axis):
@@ -1828,8 +1835,7 @@ def _no_identity(a, axis, where, name):
 def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     _high_out(out)
     if out is not None:
-        # (NumPy's sum into out is add.reduce's (B74): out's shape checked first, the loop resolved from out's dtype
-        # and the input's (float32 into a float64 out adds in float64))
+        # (NumPy's sum into out is add.reduce's (B74): a float32 sum into a float64 out adds in float64)
         return add.reduce(a, axis, dtype, out, keepdims, initial, where)
     a = asarray(a)
     if initial is None:
@@ -2098,8 +2104,7 @@ def _out_like(a, axis, keepdims, out):
 
 
 def _in_loop(a, out):
-    # (a reduction into out of the loop's dtype, which the operand's is not: NumPy's buffer holds the operand converted
-    # to it, contiguous, and its loop reduces that (B74))
+    # (into an out of another loop dtype: NumPy's buffer holds the operand converted to it, contiguous, B74)
     a = asarray(a)
     if isinstance(out, ndarray) and a.dtype.kind in "biuf" and out.dtype.kind in "biuf" and not _backwards(a):
         loop = result_type(a.dtype, out.dtype)
@@ -2150,8 +2155,7 @@ def _into_two_steps(a, axis, out, keepdims, is_max, first, loop=None):
     if a.dtype != loop and loop.kind in "biu":
         a = a.astype(loop)  # (each element narrowed before it is compared, as NumPy's)
     if len(red) == 1 and loop.kind == "f" and a.dtype != loop and not _backwards(a) and _out_like(a, axis, keepdims, out):
-        # (one axis of an operand converted: out's value read back, then the rest converted, as NumPy's buffer holds
-        # them, one run, B74)
+        # (out's value read back, then the rest converted, one run, as NumPy's buffer holds them, B74)
         sl = [slice(None)] * a.ndim
         sl[red[0]] = slice(1, None)
         run = concatenate([acc, a[tuple(sl)].astype(loop)], axis=red[0])
