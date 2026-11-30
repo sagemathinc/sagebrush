@@ -8,6 +8,7 @@ import warnings
 
 import numpy as np
 
+from .. import _sk_limits
 from ..exceptions import UndefinedMetricWarning
 from ..utils._sk_param import (ARRAY_LIKE, BOOLEAN, NAN, NONE, SPARSE, instance_of, real_interval, real_options,
                                str_options, validate)
@@ -116,6 +117,10 @@ def confusion_matrix(y_true, y_pred, *, labels=None, sample_weight=None, normali
         y_type, unique_labels_, y_true, y_pred, sample_weight = _check_targets(y_true, y_pred, sample_weight)
     else:
         y_type, unique_labels_, y_true, y_pred, _ = _check_targets(y_true, y_pred)
+        # (an empty sample_weight for targets that aren't: refused, as scipy's coo_matrix refuses it in
+        # scikit-learn's, never a matrix of no samples)
+        if y_true.shape[0] > 0:
+            raise ValueError("all index and data arrays must have the same length")
 
     if y_type not in ("binary", "multiclass"):
         raise ValueError("%s is not supported" % y_type)
@@ -128,11 +133,15 @@ def confusion_matrix(y_true, y_pred, *, labels=None, sample_weight=None, normali
         if n_labels == 0:
             raise ValueError("'labels' should contain at least one label.")
         elif y_true.size == 0:
+            _sk_limits.budget(_sk_limits.MATRIX_CELLS, n_labels * n_labels,
+                              "confusion_matrix's %d x %d matrix" % (n_labels, n_labels))
             return np.zeros((n_labels, n_labels), dtype=int)
         elif not np.any(np.isin(y_true, labels)):  # (no label in common: np.intersect1d is empty)
             raise ValueError("At least one label specified must be in y_true")
 
     n_labels = labels.size
+    _sk_limits.budget(_sk_limits.MATRIX_CELLS, n_labels * n_labels,
+                      "confusion_matrix's %d x %d matrix" % (n_labels, n_labels))
     need_index_conversion = not (
         labels.dtype.kind in {"i", "u", "b"}
         and np.all(labels == np.arange(n_labels))

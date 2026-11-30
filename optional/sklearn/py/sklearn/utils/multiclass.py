@@ -18,6 +18,10 @@ def _sk_label_values(y):
     # (a pandas Series of text as a str array: scikit-learn's is an object array, which Sagebrush's numpy doesn't
     # have; the labels and everything computed from them are the same)
     if _sk_series(y) and str(y.dtype) in _SK_TEXT:
+        # (with missing values, an object array, as scikit-learn's, so that its NaN checks see them: a str array
+        # would hold the text "nan", a class of its own)
+        if bool(y.isna().any()):
+            return np.array(y.tolist(), dtype=object)
         return np.asarray(y.tolist())
     return y
 
@@ -206,6 +210,9 @@ def type_of_target(y, input_name="", raise_unknown=False):
     if not min(y.shape):
         if y.ndim == 1:
             return "binary"
+        return _raise_or_return()
+    # (an object array whose first value isn't a string, [None] or [obj_1], not ["label_1"])
+    if y.dtype.kind == "O" and not isinstance(first_row_or_val, str):
         return _raise_or_return()
 
     if y.ndim == 2 and y.shape[1] > 1:

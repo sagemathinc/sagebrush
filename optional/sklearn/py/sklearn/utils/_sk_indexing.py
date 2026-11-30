@@ -7,6 +7,7 @@ import numpy as np
 
 from ._sk_extmath import _approximate_mode
 from ._sk_param import check_int_at_least
+from .. import _sk_limits
 from .multiclass import _sk_label_values
 from .validation import _check_sample_weight, check_array, check_consistent_length, check_random_state
 
@@ -143,6 +144,10 @@ def resample(*arrays, replace=True, n_samples=None, random_state=None, stratify=
             % (max_n_samples, n_samples)
         )
     check_consistent_length(*arrays)
+    # (with replace=True, n_samples may be more than the input has: its indices and the arrays drawn are that long)
+    if max_n_samples > n_samples:
+        _sk_limits.budget(_sk_limits.RESAMPLE_SAMPLES, max_n_samples,
+                          "resample's %d samples from %d" % (max_n_samples, n_samples))
     if sample_weight is not None and not replace:
         raise NotImplementedError("Resampling with sample_weight is only implemented for replace=True.")
     if sample_weight is not None and stratify is not None:

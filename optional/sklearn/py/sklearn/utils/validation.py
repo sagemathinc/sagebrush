@@ -50,6 +50,10 @@ def _assert_all_finite(X, allow_nan=False, msg_dtype=None, estimator_name=None, 
     if get_config()["assume_finite"]:
         return
     X = np.asarray(X)
+    # (object data: only NaN is looked for, as scikit-learn's _object_dtype_isnan, X != X)
+    if X.dtype.kind == "O" and not allow_nan:
+        if bool(np.any(X != X)):
+            raise ValueError("Input contains NaN")
     if X.dtype.kind not in "fc":
         return
     has_inf = bool(np.any(np.isinf(X)))
@@ -181,7 +185,7 @@ _SK_TEXT = ("str", "string", "object")
 
 
 def _sk_text_refused(what):
-    # (Sagebrush's numpy has no object dtype, so text data can't become the object array sklearn makes of it)
+    # (pandas text data, which scikit-learn makes an object array of: not in the subset yet)
     raise NotImplementedError(
         "sklearn.utils.check_array of %s with text is not in Sagebrush's sklearn 0.x subset" % what)
 
@@ -239,8 +243,8 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True, dtype="
         dtype_orig = array.dtype
 
     if dtype_numeric:
-        # (sklearn converts object data to float64 here; Sagebrush's numpy has no object dtype)
-        dtype = None
+        # (an object array, as scikit-learn's: converted to float64)
+        dtype = np.float64 if dtype_orig is not None and dtype_orig.kind == "O" else None
 
     if isinstance(dtype, (list, tuple)):
         if dtype_orig is not None and dtype_orig in dtype:
@@ -395,6 +399,8 @@ def _check_y(y, multi_output=False, y_numeric=False, estimator=None):
         y = column_or_1d(y, warn=True)
         _assert_all_finite(y, input_name="y", estimator_name=estimator_name)
         _ensure_no_complex_data(y)
+    if y_numeric and y.dtype.kind == "O":
+        y = y.astype(np.float64)
     return y
 
 

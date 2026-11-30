@@ -11,6 +11,7 @@ from math import ceil, floor
 
 import numpy as np
 
+from .. import _sk_limits
 from ..utils._sk_extmath import _approximate_mode
 from ..utils._sk_indexing import _safe_indexing
 from ..utils._sk_param import ARRAY_LIKE, BOOLEAN, NONE, validate
@@ -184,6 +185,8 @@ class StratifiedKFold(_BaseKFold):
                 UserWarning,
             )
 
+        _sk_limits.budget(_sk_limits.MATRIX_CELLS, self.n_splits * n_classes,
+                          "StratifiedKFold's %d splits x %d classes allocation" % (self.n_splits, n_classes))
         y_order = np.sort(y_encoded)
         allocation = np.asarray(
             [np.bincount(y_order[i:: self.n_splits], minlength=n_classes) for i in range(self.n_splits)]

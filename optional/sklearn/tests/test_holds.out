@@ -1,0 +1,52 @@
+== object-numeric
+('float64', (1, 2), [[1.0, 2.0]])
+== object-numbers
+('float64', (2, 2), [[1.0, 2.5], [3.0, 4.0]])
+== object-nan-numeric
+!! ValueError: Input contains NaN.
+== object-nan-allowed
+('float64', (1, 2), [[1.0, nan]])
+== object-kept
+('object', (1, 2), [['a', 'b']])
+== object-kept-nan
+!! ValueError: Input contains NaN
+== object-text-numeric
+!! ValueError: could not convert string to float: 'a'
+== y-numeric-object
+[('int64', (2, 1), [[1], [2]]), ('float64', (2,), [1.0, 2.0])]
+== y-object-kept
+('object', (2,), ['a', 'b'])
+== finite-object-nan
+!! ValueError: Input contains NaN
+== finite-object-nan-allowed
+None
+== finite-object-text
+None
+== type_of_target [None]
+'unknown'
+== type_of_target [None, None]
+'unknown'
+== type_of_target array([1, 'a'], dtype=object)
+'unknown'
+== type_of_target array(['a', 'b'], dtype=object)
+'binary'
+== type_of_target array(['a', 'b', 'c'], dtype=object)
+'multiclass'
+== type_of_target-raise
+!! ValueError: Unknown label type for data: array([None], dtype=object)
+== cm-weight-empty-int
+!! ValueError: all index and data arrays must have the same length
+== cm-weight-empty-list
+!! ValueError: all index and data arrays must have the same length
+== cm-weight-short
+!! ValueError: Found input variables with inconsistent numbers of samples: [3, 3, 2]
+== cm-weight-ok
+[[1, 0], [3, 2]]
+== tts-stratify-nan
+!! ValueError: Input contains NaN
+== sss-nan
+!! ValueError: Input contains NaN
+== resample-stratify-nan
+!! ValueError: Input contains NaN
+== tts-stratify-text
+[[1, 2], [3, 0]]

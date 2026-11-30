@@ -56,7 +56,8 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            every key (ff.work, ff.conway_work, ff.embed_max, ff.root_bits,
            poly.work, nf.relation_rounds, nf.certify_norm_max,
            nf.certify_index_max, padic.kedlaya_work, matlab.lu_work,
-           pandas.decoded_bytes) is
+           pandas.decoded_bytes, sklearn.matrix_cells,
+           sklearn.resample_samples) is
            "unlimited" by default: set finite values to opt in to work
            limits (grading, shared compute); memory guards always apply;
            invalid limits end the run with status 2 before it starts

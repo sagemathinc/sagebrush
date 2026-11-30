@@ -7,6 +7,7 @@ import numbers
 
 import numpy as np
 
+from . import _sk_limits
 from ._sk_missing import missing as _sk_missing
 from .base import BaseEstimator, ClassifierMixin, MultiOutputMixin, RegressorMixin, _fit_context
 from .utils._sk_param import Interval, StrOptions
@@ -101,6 +102,8 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
             class_prior_ = [class_prior_]
         if self._strategy == "stratified":
             _sk_stratified_refused()
+        _sk_limits.budget(_sk_limits.MATRIX_CELLS, n_samples * self.n_outputs_,
+                          "DummyClassifier.predict's %d x %d predictions" % (n_samples, self.n_outputs_))
 
         if self._strategy in ("most_frequent", "prior"):
             y = np.tile([classes_[k][class_prior_[k].argmax()] for k in range(self.n_outputs_)], [n_samples, 1])
@@ -132,6 +135,9 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
             classes_ = [classes_]
             class_prior_ = [class_prior_]
             constant = [constant]
+        n_columns = sum(int(n) for n in n_classes_)
+        _sk_limits.budget(_sk_limits.MATRIX_CELLS, n_samples * n_columns,
+                          "DummyClassifier.predict_proba's %d samples x %d classes" % (n_samples, n_columns))
 
         P = []
         for k in range(self.n_outputs_):
@@ -256,6 +262,8 @@ class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         """Perform regression on test vectors X."""
         check_is_fitted(self)
         n_samples = _num_samples(X)
+        _sk_limits.budget(_sk_limits.MATRIX_CELLS, n_samples * self.n_outputs_,
+                          "DummyRegressor.predict's %d x %d predictions" % (n_samples, self.n_outputs_))
 
         y = np.full((n_samples, self.n_outputs_), self.constant_, dtype=np.array(self.constant_).dtype)
         y_std = np.zeros((n_samples, self.n_outputs_))
