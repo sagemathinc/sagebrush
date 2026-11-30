@@ -1,0 +1,12 @@
+{
+ "engine/classgroup/tests/ecm_before_siqs.rs ::  :: use sagebrush_classgroup::nf::siqs::{MAX_BITS, MIN_BITS, WHAT}; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "a test of the ECM curves run before the quadratic sieve (ECM_BEFORE_SIQS): the sieve's range (siqs::MIN_BITS to MAX_BITS) in an import and an assertion; routing only, the test itself refuses nothing"
+ },
+ "engine/classgroup/tests/ecm_before_siqs.rs :: the_curves_run_ahead_of_the_sieve :: assert!((MIN_BITS..=MAX_BITS).contains(&bits)); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "a test of the ECM curves run before the quadratic sieve (ECM_BEFORE_SIQS): the sieve's range (siqs::MIN_BITS to MAX_BITS) in an import and an assertion; routing only, the test itself refuses nothing"
+ }
+}
