@@ -112,7 +112,7 @@ class _Slider(Control):
         """
         if self.values is not None:
             return {"kind": "slider", "min": 0, "max": len(self.values) - 1, "step": 1, "value": self.default,
-                    "labels": [_label(v) for v in self.values]}
+                    "labels": getattr(self, "spec_labels", None) or [_label(v) for v in self.values]}
         return {"kind": "slider", "min": float(self.vmin), "max": float(self.vmax), "step": float(self.step),
                 "value": float(self.default), "ints": self.ints}
 
@@ -544,8 +544,15 @@ class _Interact:
         """
         # (a text control is an argument when it is Sage's text_control;
         # before any change, each control's own default)
-        kwargs = {name: c.convert(values[name]) if name in values else c._initial()
-                  for name, c in self.controls.items() if c.kind != "text" or isinstance(c, fixed) or getattr(c, "_passed", False)}
+        try:
+            kwargs = {name: c.convert(values[name]) if name in values else c._initial()
+                      for name, c in self.controls.items() if c.kind != "text" or isinstance(c, fixed) or getattr(c, "_passed", False)}
+        except Exception as err:
+            # (a control's value that can't be made, as an empty input box:
+            # its error shown, and the function not run, as in Sage)
+            import traceback
+            traceback.print_exception(err)
+            return
         args = [kwargs.pop(name) for name in self.positional if name in kwargs]
         try:
             result = self.f(*args, **kwargs)

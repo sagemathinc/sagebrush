@@ -22,11 +22,24 @@ def _is_rational(v):
     return isinstance(v, Fraction) and not isinstance(v, int)
 
 
-def _is_rr(v):
-    # (an element of RR made by a computation, RR(0) or sqrt(2.0): its
-    # values stay in RR; a literal such as 0.1 is a float, as in Sage)
+def _field_of(ends):
+    """The field a slider's values are in, as Sage's: ("field", F) when an
+    end is a real of RR or RealField(p) (a decimal literal too) or a
+    symbolic constant such as e, F that real's field or RR; ("float", None)
+    for a Python float; ("rational", None) for a rational; else ("int",
+    None)."""
     import _sage_lang
-    return isinstance(v, _sage_lang.RealNumber) and not isinstance(v, _sage_lang._RealLiteral)
+    for t in ends:
+        if type(t).__name__ in ("RealNumberMP", "_RealLiteralMP"):
+            return "field", t.parent()
+    for t in ends:
+        if isinstance(t, _sage_lang.RealNumber) or type(t).__name__ == "Expression":
+            return "field", _sage_lang._RealField()
+    if any(isinstance(t, float) for t in ends):
+        return "float", None
+    if any(_is_rational(t) for t in ends):
+        return "rational", None
+    return "int", None
 
 
 def _rr(v):
@@ -61,10 +74,11 @@ class _slider:
     # (the methods of _interact.slider)
     """slider(vmin, vmax=None, step_size=None, default=None, label=None) or
     slider(list_of_values), as Sage's: integer endpoints give exact
-    integers; an element of RR gives elements of RR; a decimal literal or a
-    float gives floats (step 0.1 when none is given); a rational, the
-    values from vmin by step_size, exact.  The default is clamped to the
-    range (an integer slider truncates it); slider(n) runs from n to 100.
+    integers; a real (RR, RealField(p), a decimal literal, a constant such
+    as e) gives elements of its field; a Python float gives floats (step 0.1
+    when none is given); a rational, the values from vmin by step_size,
+    exact.  The default is clamped to the range (an integer slider truncates
+    it); slider(n) runs from n to 100.  A list's pairs are (label, value).
 
     EXAMPLES::
 
@@ -72,10 +86,10 @@ class _slider:
         slider(ints=True, max=10.0, min=0.0, step=1.0, value=5.0)
         sage: s.default, slider(0, 1, 1, 2)._initial(), slider(0, 2, 1, 1.5)._initial()  # sagebrush only
         (5, 1, 1)
-        sage: slider(RR(0), RR(1))._initial().parent(), slider(0, 1, 1/4)._initial()  # sagebrush only
-        (Real Field with 53 bits of precision, 1/2)
-        sage: slider([1, 2, 4, 8], default=3)._initial()  # sagebrush only
-        2
+        sage: slider(0.0, 1.0)._initial().parent(), slider(0, 1, 1/4)._initial(), slider(0, 1, 1/10, float(1))._initial()  # sagebrush only
+        (Real Field with 53 bits of precision, 1/2, 1)
+        sage: slider([1, 2, 4, 8], default=3)._initial(), slider([("A", 7), ("B", 8)])._initial()  # sagebrush only
+        (2, 7)
         sage: slider(1, 0)  # sagebrush only
         Traceback (most recent call last):
         ...
@@ -85,24 +99,19 @@ class _slider:
     def __init__(self, vmin, vmax=None, step_size=None, default=None, label=None, display_value=True):
         from fractions import Fraction
         Control.__init__(self, default, label)
-        self._rr = False
+        self._field = None
         self.ints = False
         if vmax is None and not isinstance(vmin, (int, float, Fraction)):
-            # (a list of values: the default's index, or the nearest one's)
-            self.values = list(vmin)
+            # (a list of values, pairs (label, value): the default's index,
+            # or the nearest one's)
+            self.values, self.spec_labels = _options(vmin, True)
+            if not self.values:
+                raise TraitError("options must be nonempty")
             self.default = _nearest(self.values, default)
             return
         if vmax is None:
             vmax = 100
-        ends = (vmin, vmax, step_size)
-        if any(_is_rr(t) for t in ends):
-            mode = "rr"
-        elif any(isinstance(t, float) for t in ends):
-            mode = "float"
-        elif any(_is_rational(t) for t in ends):
-            mode = "rational"
-        else:
-            mode = "int"
+        mode, F = _field_of((vmin, vmax, step_size))
         if mode == "rational":
             if not step_size:
                 raise ValueError("step argument must not be zero")
@@ -118,8 +127,10 @@ class _slider:
             elif not lo <= default <= hi:
                 raise ValueError("value must be between min and max (min=%s, value=%s, max=%s)" % (vmin, default, vmax))
             else:
-                # (the last value at or below the default)
-                self.default = int((QQ(default) - lo) // st) if not isinstance(default, float) else int((float(default) - float(lo)) // float(st))
+                # (the last value at or below the default, exactly: a float
+                # default is its exact binary value, so 1.0 reaches 1)
+                d = QQ(Fraction(float(default))) if isinstance(default, float) else QQ(default)
+                self.default = int((d - lo) // st)
             return
         if vmin > vmax:
             raise TraitError("setting min > max")
@@ -131,7 +142,7 @@ class _slider:
             d = int(vmin) if default is None else int(default)
             self.default = min(max(d, int(vmin)), int(vmax))
         else:
-            self._rr = mode == "rr"
+            self._field = F
             self.step = 0.1 if step_size is None else float(step_size)
             d = float(vmin) if default is None else float(default)
             self.default = min(max(d, float(vmin)), float(vmax))
@@ -139,47 +150,62 @@ class _slider:
     def _initial(self):
         if self.values is not None:
             return self.values[self.default] if self.values else None
-        return _rr(self.default) if self._rr else self.default
+        return self._field(self.default) if self._field is not None else self.default
 
     def convert(self, v):
-        """The argument value for a value from the page.
+        """The argument value for a value from the page (an integer slider's
+        unchanged value its exact default, which the page's numbers can't
+        hold past 2^53).
 
         EXAMPLES::
 
             sage: slider(0, 10, 2).convert(4), slider(RR(0), 1).convert(0.5)  # sagebrush only
             (4, 0.500000000000000)
+            sage: slider(2^53 + 1, 2^53 + 4).convert(float(2^53 + 1))  # sagebrush only
+            9007199254740993
         """
-        if self.values is None and self._rr:
-            return _rr(float(v))
+        if self.values is None and self._field is not None:
+            return self._field(float(v))
+        if self.values is None and self.ints and float(v) == float(self.default):
+            return self.default
         return _Slider.convert(self, v)
+
+
+def _quartile(a, b, q):
+    # (a + q (b - a) / 4, truncated toward zero as Sage's: range_slider(-3, 0)
+    # starts at (-2, 0))
+    from fractions import Fraction
+    return int(Fraction(a) + Fraction(q * (b - a), 4))
 
 
 class _range_slider:
     # (the methods of _interact.range_slider)
     """range_slider(vmin, vmax, step_size=None, default=None, label=None),
-    as Sage's: two values, by default the quartiles of the range; the
-    values' parents as slider's (exact integers, RR or floats).
+    as Sage's: two values, by default the quartiles of the range (truncated
+    toward zero), a default clamped to the range; the values' parents as
+    slider's.
 
     EXAMPLES::
 
-        sage: range_slider(0, 4)._initial(), range_slider(0, 10)._initial(), range_slider(0.0, 1.0)._initial()  # sagebrush only
-        ((1, 3), (2, 7), (0.25, 0.75))
+        sage: range_slider(0, 4)._initial(), range_slider(-3, 0)._initial(), range_slider(0.0, 1.0)._initial()  # sagebrush only
+        ((1, 3), (-2, 0), (0.250000000000000, 0.750000000000000))
+        sage: range_slider(0, 10, default=(-2, 12))._initial()  # sagebrush only
+        (0, 10)
         sage: range_slider(0, 10, 1, (2, 5))  # sagebrush only
         range_slider(ints=True, max=10.0, min=0.0, step=1.0, value=[2.0, 5.0])
     """
 
     def __init__(self, vmin, vmax, step_size=None, default=None, label=None):
         Control.__init__(self, None, label)
-        ends = (vmin, vmax, step_size)
-        rr = any(_is_rr(t) for t in ends)
-        fl = rr or any(isinstance(t, float) for t in ends)
-        if not fl and any(_is_rational(t) for t in ends):
+        mode, F = _field_of((vmin, vmax, step_size))
+        if mode == "rational":
             raise NotImplementedError("range_slider does not support rational numbers")
         if vmin > vmax:
             raise TraitError("setting min > max")
         self.values = None
         self.vmin, self.vmax = vmin, vmax
-        self.ints, self._rr = not fl, rr
+        self.ints = mode == "int"
+        self._field = F
         if default is not None:
             d = tuple(default)
             if len(d) != 2:
@@ -188,18 +214,24 @@ class _range_slider:
         if self.ints:
             self.step = 1 if step_size is None else int(step_size)
             a, b = int(vmin), int(vmax)
-            self.default = (a + (b - a) // 4, a + 3 * (b - a) // 4) if default is None else (int(d[0]), int(d[1]))
+            lo, hi = (_quartile(a, b, 1), _quartile(a, b, 3)) if default is None else (int(d[0]), int(d[1]))
         else:
             self.step = 0.1 if step_size is None else float(step_size)
             a, b = float(vmin), float(vmax)
-            self.default = (a + (b - a) / 4, a + 3 * (b - a) / 4) if default is None else (float(d[0]), float(d[1]))
+            lo, hi = (a + (b - a) / 4, a + 3 * (b - a) / 4) if default is None else (float(d[0]), float(d[1]))
+        if lo > hi:
+            raise TraitError("setting lower > upper")
+        self.default = (min(max(lo, a), b), min(max(hi, a), b))
 
     def _initial(self):
-        return tuple(_rr(v) for v in self.default) if self._rr else self.default
+        return tuple(self._field(v) for v in self.default) if self._field is not None else self.default
 
     def convert(self, v):
-        if self._rr:
-            return (_rr(float(v[0])), _rr(float(v[1])))
+        if self._field is not None:
+            return (self._field(float(v[0])), self._field(float(v[1])))
+        if self.ints:
+            # (an unchanged end is its exact default)
+            return tuple(d if float(x) == float(d) else int(round(float(x))) for x, d in zip(v, self.default))
         return _RangeSlider.convert(self, v)
 
 
@@ -277,8 +309,12 @@ class _input_box:
     def convert(self, v):
         if self.type is str or (self.type is None and isinstance(self.default, str)):
             return v
-        if v.strip() == "":
-            return None
+        # (the text without the blanks around it, as Sage evaluates it:
+        # ' [2..4] ' is [2, 3, 4]; an empty box is Sage's SyntaxError, and
+        # the callback is not run)
+        v = v.strip()
+        if v == "":
+            raise SyntaxError("invalid syntax")
         import sys
         import sage_all
         # (a copy of the session's names: in Sage mode a session too, so a Sage name not used yet loads, _sage_lazy)
@@ -307,6 +343,9 @@ class Color(tuple):
         elif isinstance(r, str):
             from _graphics import CSS_COLORS
             h = r if r.startswith("#") else CSS_COLORS.get(r.lower())
+            if h is not None and len(h) == 4:
+                # (#f00 is #ff0000)
+                h = "#" + "".join(ch * 2 for ch in h[1:])
             if h is None or len(h) != 7:
                 raise ValueError("unknown color %r" % (r,))
             rgb = tuple(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
@@ -319,6 +358,23 @@ class Color(tuple):
 
     def rgb(self):
         return tuple(self)
+
+    def hsv(self):
+        """(hue, saturation, value), as Sage's Color.hsv().
+
+        EXAMPLES::
+
+            sage: from _sage_interact import Color  # sagebrush only
+            sage: Color('#f00').hsv(), Color(1, 0.5, 0).hsv()  # sagebrush only
+            ((0.0, 1.0, 1.0), (0.08333333333333333, 1.0, 1.0))
+        """
+        import colorsys
+        return colorsys.rgb_to_hsv(*self)
+
+    def hls(self):
+        """(hue, lightness, saturation), as Sage's Color.hls()."""
+        import colorsys
+        return colorsys.rgb_to_hls(*self)
 
     def html_color(self):
         # (each channel truncated to 0..255, as Sage's)
@@ -351,8 +407,17 @@ def _control(name, default, initial=None):
     A slider starts there only if it is a number: a parameter whose default is
     the abbreviation itself (def f(n=(0, 10))) starts in the middle."""
     c = _abbreviate(default)
+    if isinstance(default, (Control, fixed)):
+        # (an explicit control keeps its own default, as Sage's: slider(0,
+        # 10, 2) with def f(x=9) starts at 0)
+        return c
     if isinstance(initial, (int, float)) and not isinstance(initial, bool) and isinstance(c, slider) and c.values is None:
-        c.default = initial
+        # (clamped to the slider's range, as Sage's: def f(x=20) with
+        # (0, 10, 2) starts at 10)
+        if c.ints:
+            c.default = min(max(int(initial), int(c.vmin)), int(c.vmax))
+        else:
+            c.default = min(max(float(initial), float(c.vmin)), float(c.vmax))
     elif initial is not None and isinstance(c, selector) and initial in c.values:
         c.default = c.values.index(initial)
     return c
@@ -381,6 +446,15 @@ def _abbreviate(default):
         return default
     if isinstance(default, bool):
         return checkbox(default)
+    if isinstance(default, tuple) and not default:
+        raise ValueError("() cannot be transformed to a widget")
+    if isinstance(default, tuple) and len(default) == 2 and isinstance(default[0], str):
+        # (label, abbreviation), as Sage's: ('number', (0, 10)) is a slider
+        # labelled 'number', ('a', 'b') a text box 'b' labelled 'a'
+        c = _abbreviate(default[1])
+        if isinstance(c, Control):
+            c.label = default[0]
+        return c
     if isinstance(default, tuple) and default and all(isinstance(v, (int, float, Fraction)) and not isinstance(v, bool) for v in default):
         if len(default) not in (2, 3):
             raise ValueError("%r cannot be transformed to a widget" % (default,))

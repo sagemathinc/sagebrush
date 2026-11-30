@@ -63,3 +63,27 @@ except MemoryError as e:
   // (a list subclass is its text: the repr's brackets charged, 65536 at the limit)
   assert.equal(out, ["65535", LIMIT, "65535 65535", LIMIT, "65536", LIMIT, LIMIT].join("\n") + "\n");
 });
+
+test("the text shown is what is charged: IPython's form, a lone value, a vector's LaTeX, show()'s separators", () => {
+  const out = cli("--sage", "-c", `
+import _display_budget as B, _pyjs_pretty
+from _sage_expr import Typeset
+def at(limit, f):
+    B.LIMITS['chars'] = limit
+    try:
+        return len(f())
+    except MemoryError:
+        return 'refused'
+n = len(_pyjs_pretty.text([print]))
+print(n, at(n, lambda: _pyjs_pretty.text([print])), at(n - 1, lambda: _pyjs_pretty.text([print])))
+print(at(5, lambda: _pyjs_pretty.text([int])), at(4, lambda: _pyjs_pretty.text([int])))
+print(at(8, lambda: _pyjs_pretty.text('abcdef')), at(7, lambda: _pyjs_pretty.text('abcdef')))
+print(at(22, lambda: latex(vector([123, 456]))), at(21, lambda: latex(vector([123, 456]))))
+print(at(9, lambda: Typeset(1, 2)._repr_latex_()), at(8, lambda: Typeset(1, 2)._repr_latex_()))
+print(at(12, lambda: ''.join(Typeset(1, 2)._repr_mimebundle_()[k] for k in ('text/latex', 'text/plain'))), at(11, lambda: Typeset(1, 2)._repr_mimebundle_()))
+`);
+  const lines = out.trim().split("\n");
+  const n = Number(lines[0].split(" ")[0]);
+  assert.equal(lines[0], `${n} ${n} refused`);
+  assert.deepEqual(lines.slice(1), ["5 refused", "8 refused", "22 refused", "9 refused", "12 refused"]);
+});

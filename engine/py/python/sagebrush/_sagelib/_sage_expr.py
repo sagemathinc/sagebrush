@@ -1672,8 +1672,9 @@ class Typeset:
     def _repr_latex_(self):
         with _display_budget.display():
             parts = [latex(o) for o in self._objs]
-            # (the $$ around it and each " \\ " between: their exact length)
-            _charge(1, 4 + 4 * max(0, len(parts) - 1), "a _latex_")
+            # (the $$ around it and each " \\ " between, 3 characters: their
+            # exact length)
+            _charge(1, 4 + 3 * max(0, len(parts) - 1), "a _latex_")
             return "$$" + " \\ ".join(parts) + "$$"
 
     def _plain(self):
@@ -6514,8 +6515,13 @@ class _Latex:
         if isinstance(v, _LatexExpr):
             return _charged(str(v))
         if hasattr(v, "_latex_"):
-            # (its result as text, as before: a _latex_ may return 7)
-            return _charged(str(v._latex_()), "a _latex_")
+            # (its result as text, as before: a _latex_ may return 7; what its
+            # own latex() calls already charged is not charged again, so a
+            # vector's LaTeX costs its exact length)
+            before = _display_budget._spent[1]
+            t = str(v._latex_())
+            _charge(1, max(0, len(t) - (_display_budget._spent[1] - before)), "a _latex_")
+            return t
         if isinstance(v, str):
             return _latex_text(v)
         if isinstance(v, _Fraction):

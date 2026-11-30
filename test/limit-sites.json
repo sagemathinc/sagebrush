@@ -7537,6 +7537,16 @@
   "owner": "Sage kernel",
   "reason": "a complex value past the doubles: CC's numbers are doubles in Sagebrush, so it is refused rather than given as NaN (an unsupported case, not a cap)"
  },
+ "lib/_sage_expr.py :: _Latex._of :: _charge(1, max(0, len(t) - (_display_budget._spent[1] - before)), \"a _latex_\") #0": {
+  "class": "none",
+  "owner": "visualization/display",
+  "reason": "charges a _latex_'s result less what its own latex() calls charged (the limit is _display_budget's, class 1)"
+ },
+ "lib/_sage_expr.py :: _Latex._of :: before = _display_budget._spent[1] #0": {
+  "class": "none",
+  "owner": "visualization/display",
+  "reason": "reads the display budget's spent count, so a _latex_'s own latex() calls are not charged twice (the limit is _display_budget's, class 1)"
+ },
  "lib/_sage_expr.py :: _assume_simplify :: \"\"\"The assumptions' simplifications, applied through e (Maxima's simplify #0": {
   "class": "none",
   "owner": "Sage kernel (@sagebrush-sage2)",
@@ -8260,6 +8270,16 @@
   "owner": "interact (Sage layer)",
   "reason": "a rational slider's values (about 200 bytes each), admitted against a quarter of the memory figure before the list is made"
  },
+ "lib/_sage_interact.py :: _control :: c.default = min(max(float(initial), float(c.vmin)), float(c.vmax)) #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax and the display budget's spent count (no limit of their own)"
+ },
+ "lib/_sage_interact.py :: _control :: c.default = min(max(int(initial), int(c.vmin)), int(c.vmax)) #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax and the display budget's spent count (no limit of their own)"
+ },
  "lib/_sage_interact.py :: _range_slider :: \"\"\"range_slider(vmin, vmax, step_size=None, default=None, label=None), #0": {
   "class": "none",
   "owner": "interact (Sage layer)",
@@ -8285,15 +8305,15 @@
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
  },
- "lib/_sage_interact.py :: _range_slider.__init__ :: ends = (vmin, vmax, step_size) #0": {
-  "class": "none",
-  "owner": "interact (Sage layer)",
-  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
- },
  "lib/_sage_interact.py :: _range_slider.__init__ :: if vmin > vmax: #0": {
   "class": "none",
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_sage_interact.py :: _range_slider.__init__ :: mode, F = _field_of((vmin, vmax, step_size)) #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax and the display budget's spent count (no limit of their own)"
  },
  "lib/_sage_interact.py :: _range_slider.__init__ :: raise NotImplementedError(\"range_slider does not support rational numbers\") #0": {
   "class": "none",
@@ -8330,11 +8350,6 @@
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
  },
- "lib/_sage_interact.py :: _slider.__init__ :: ends = (vmin, vmax, step_size) #0": {
-  "class": "none",
-  "owner": "interact (Sage layer)",
-  "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
- },
  "lib/_sage_interact.py :: _slider.__init__ :: if vmax is None and not isinstance(vmin, (int, float, Fraction)): #0": {
   "class": "none",
   "owner": "interact (Sage layer)",
@@ -8354,6 +8369,11 @@
   "class": "none",
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_sage_interact.py :: _slider.__init__ :: mode, F = _field_of((vmin, vmax, step_size)) #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "slider endpoints named vmin/vmax and the display budget's spent count (no limit of their own)"
  },
  "lib/_sage_interact.py :: _slider.__init__ :: raise TraitError(\"setting min > max\") #0": {
   "class": "none",

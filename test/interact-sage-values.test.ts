@@ -62,7 +62,7 @@ test("Sage's slider: parents kept, defaults clamped, the values of a rational st
     "0.000000000000000 Real Field with 53 bits of precision",
     "0.000000000000000 Real Field with 53 bits of precision",
     "1 1 1",
-    "2 0 0.55 3",
+    "2 0 0.550000000000000 3",
     "TraitError: setting min > max",
     "4 1/3 1/4 1/4",
     "ValueError: value must be between min and max (min=0, value=5, max=1)",
@@ -105,7 +105,7 @@ test("Sage's range_slider, selector, text_control and color_selector", () => {
     "color_selector((0.5, 0.25, 1)).spec()['value'], color_selector('seagreen').spec()['value']",
     "val(lambda: color_selector('nosuch'))",
   ]), [
-    "(1, 3) (2, 7) (2, 6) (1, 1) (0.25, 0.75)",
+    "(1, 3) (2, 7) (2, 6) (1, 1) (0.250000000000000, 0.750000000000000)",
     "(0.250000000000000, 0.750000000000000)",
     "TraitError: The 'value' trait of an IntRangeSlider instance requires 2 elements, but a value of (0, 1, 2) <class 'tuple'> was specified.",
     "NotImplementedError: range_slider does not support rational numbers",
@@ -117,6 +117,56 @@ test("Sage's range_slider, selector, text_control and color_selector", () => {
     "#7f3fff #2e8b57",
     "ValueError: unknown color 'nosuch'",
   ]);
+});
+
+test("Sage's controls after the review: exact edits, range defaults, real fields, labelled tuples, list pairs, input text, colors", () => {
+  assert.deepEqual(run([
+    "val(lambda: slider(2**53 + 1, 2**53 + 4), float(2**53 + 1))",
+    "val(lambda: range_slider(0, 10, default=(-2, 12))), val(lambda: range_slider(-3, 0)), val(lambda: range_slider(-7, -1))",
+    "val(lambda: range_slider(0, 10, default=(8, 2)))",
+    "val(lambda: slider(0.0, 1.0)), parent(LOG[-1]), val(lambda: slider(RealField(100)(1), RealField(100)(2))), parent(LOG[-1])",
+    "val(lambda: slider(e, pi)), parent(LOG[-1]), val(lambda: slider(float(0), float(1)))",
+    "val(lambda: slider(0, 1, 1/10, float(1.0))), val(lambda: slider(0, 1, 1/4, 0.45))",
+    "val(lambda: input_box(5), ' [2..4] '), val(lambda: input_box(5), '  7')",
+    "val(lambda: input_box(5), '')",
+    "val(lambda: ('a', 'b')), val(lambda: ('number', (0, 10))), val(lambda: ('number', slider(0, 10, 1, 3))), val(lambda: ('pick', [1, 2, 3]))",
+    "val(lambda: ())",
+    "val(lambda: color_selector('#f00')), LOG[-1].hsv(), LOG[-1].hls()",
+    "val(lambda: slider([('A', 7), ('B', 8)])), val(lambda: slider([(1, 2), (3, 4)]))",
+    "val(lambda: slider([]))",
+  ]), [
+    "9007199254740993 9007199254740993",
+    "(0, 10) (-2, 0) (-5, -2)",
+    "TraitError: setting lower > upper",
+    "0.000000000000000 Real Field with 53 bits of precision 1.0000000000000000000000000000 Real Field with 100 bits of precision",
+    "2.71828182845905 Real Field with 53 bits of precision 0.0",
+    "1 1/4",
+    "5 [2, 3, 4] 5 7",
+    "SyntaxError: invalid syntax",
+    "'b' 5 3 1",
+    "ValueError: () cannot be transformed to a widget",
+    "RGB color (1.0, 0.0, 0.0) (0.0, 1.0, 1.0) (0.0, 0.5, 1.0)",
+    "7 2",
+    "TraitError: options must be nonempty",
+  ]);
+});
+
+test("a function's default sets an abbreviation's start (clamped), not an explicit control's", () => {
+  const out = cli("--sage", "-c", `
+def f20(x=20): print('f20', x)
+interact(f20, x=(0, 10, 2))
+def fk(*, x=20): print('fk', x)
+interact(fk, x=(0, 10, 2))
+def f7(x=7): print('f7', x)
+interact(f7, x=(0, 10, 2))
+def f9(x=9): print('f9', x)
+interact(f9, x=slider(0, 10, 2))
+def f3(x=3): print('f3', x)
+interact(f3, x=selector([1, 2, 3]))
+interact(f3, x=[1, 2, 3])
+`);
+  // (Sage 10.10: 10, 10, 7, 0, 1, 3)
+  assert.equal(out, "f20 10\nfk 10\nf7 7\nf9 0\nf3 1\nf3 3\n");
 });
 
 test("interact's arguments: positional-only by position, a required one without a control refused at setup", () => {
