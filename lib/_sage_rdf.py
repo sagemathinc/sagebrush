@@ -1335,7 +1335,7 @@ def _lstsq(a, b):
     within 2^53 of the doubles' smallest normal, a component may be lost
     ([[1e300, 0], [0, 1e285], [0, 0]] x = [0, 1e-30, 0] gave 0 for
     1e-315), and the wide solution's components are taken where numpy's
-    differ from them (only where it scaled down: an unscaled b loses nothing)."""
+    differ from them."""
     import math
     np = _np()
     x = np.linalg.lstsq(a, b, rcond=np.finfo(float).eps)[0]
@@ -1344,7 +1344,7 @@ def _lstsq(a, b):
     big = float(np.max(np.abs(a))) if a.size else 0.0
     k = 0 if big == 0 or 2.0 ** -500 < big < 2.0 ** 500 else -math.frexp(big)[1]
     small = [abs(t) for r in b.tolist() for t in r if t]
-    if k < 0 and small and min(small) < 2.0 ** (-969 - k):
+    if small and min(small) < 2.0 ** (-969 - k):
         w = _lstsq_wide(a, b)
         x = np.where(np.abs(x - w) <= 2.0 ** -40 * np.abs(w), x, w)
     return x

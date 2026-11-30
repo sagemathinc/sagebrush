@@ -221,3 +221,9 @@ for F in [RDF, CDF]:
 inf, nan = float("inf"), float("nan")
 for z in [[[CDF(inf, nan)]], [[CDF(nan, inf)]], [[CDF(-inf, nan), 1], [0, 1]], [[CDF(inf, 0), CDF(nan, 0)]]]:
     probe("norm-2-CDF-inf-nan-%s" % z, lambda: [attempt(lambda: matrix(CDF, z).norm(q)) for q in [2, -2]])
+# a subnormal right-hand side numpy's lstsq leaves unscaled (a's entries 2^-499): the solution 2^-575 is kept
+for F in [RDF, CDF]:
+    A = matrix(F, [[0], [2^-499], [2^-499], [2^-499], [2^-499]])
+    b = vector(F, [0] + [F(2^-1074)] * 4)
+    probe("lstsq-subnormal-b-%s" % F, lambda: ["%.6e" % float(x.real()) for x in A.solve_right(b)])
+    probe("lstsq-subnormal-b-left-%s" % F, lambda: ["%.6e" % float(x.real()) for x in A.transpose().solve_left(b)])
