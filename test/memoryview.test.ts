@@ -89,3 +89,12 @@ for (const [item, { name, output }] of Object.entries(expected)) {
     assert.equal(actual.stdout, output);
   });
 }
+
+// (a review's HOLD: equality copied both views' items whole before comparing, and a 1 MiB view exhausted a small
+// heap; items are compared one at a time, as CPython's unpack_cmp)
+test("comparing a large memoryview with itself under a small heap: CPython's result", () => {
+  const code = 'm = memoryview(bytes(1 << 20)).cast("c")\nprint(len(m), m.format)\nprint(m == m)\nprint("completed")';
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "-c", code], { encoding: "utf8", timeout: 300000 });
+  assert.equal(r.stdout, "1048576 c\nTrue\ncompleted\n", r.stderr);
+  assert.equal(r.status, 0);
+});
