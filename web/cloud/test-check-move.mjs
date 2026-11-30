@@ -145,7 +145,7 @@ try {
   // a whole-file rewrite is listed by its reviewed text's sha256)
   put("cloud", { "web/x/g.ts": 'import { z } from "../z.ts";\nexport const g = z;\n', "web/x/dots.ts": 'export const bad = (p) => p === "." || p === "..";\n', "web/x/h.sh": "echo one\n" }); git(cloud, "add", "-A"); git(cloud, "commit", "-qm", "c5");
   const sha5 = git(cloud, "rev-parse", "HEAD").trim();
-  const run5 = (files, extra = []) => { rmSync(join(root, "core", "web"), { recursive: true, force: true }); put("core", { ...NEW, "web/cloud/x/c.ts": goodC, "web/cloud/x/e.mjs": goodE, "web/cloud/x/g.ts": goodG, "web/cloud/x/h.sh": "echo one\n", "web/cloud/notes/n.md": "x\n", ...files }); rmSync(join(root, "core", "web", "cloud", "notes"), { recursive: true, force: true }); return spawnSync(process.execPath, [script, cloud, sha5, "--move", "web/x=web/cloud/x", "--map", "web/y=web/cloud/y", "--anchor", join(root, "anchors.json"), ...extra], { cwd: core, encoding: "utf8" }); };
+  const run5 = (files, extra = []) => { rmSync(join(root, "core", "web"), { recursive: true, force: true }); put("core", { ...NEW, "web/cloud/x/c.ts": goodC, "web/cloud/x/e.mjs": goodE, "web/cloud/x/g.ts": goodG, "web/cloud/x/h.sh": "echo one\n", ...files }); return spawnSync(process.execPath, [script, cloud, sha5, "--move", "web/x=web/cloud/x", "--map", "web/y=web/cloud/y", "--anchor", join(root, "anchors.json"), ...extra], { cwd: core, encoding: "utf8" }); };
   r = run5({ "web/cloud/x/dots.ts": 'export const bad = (p) => p === "." || p === "..";\n' });
   ok(r.status === 0, `a bare ".." kept: equal (${r.stdout.trim().split("\n").pop()})`);
   r = run5({ "web/cloud/x/dots.ts": 'export const bad = (p) => p === "." || p === "../..";\n' });
