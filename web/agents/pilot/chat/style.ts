@@ -49,7 +49,7 @@ export const CSS = `
 .pc-who:hover { text-decoration: underline; }
 .pc-subj { border: 0; background: none; padding: 0; text-align: left; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; color: inherit; }
 .pc-msg.open .pc-subj { white-space: normal; font-weight: 600; }
-.pc-time { font-size: 12px; color: var(--muted, #6b6458); flex: none; cursor: pointer; }
+.pc-line time.ta { font-size: 12px; color: var(--muted, #6b6458); flex: none; cursor: pointer; }
 .pc-meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; font-size: 12px; color: var(--muted, #6b6458); margin: 6px 0 2px; }
 .pc-meta dt { font-weight: 600; }
 .pc-meta dd { margin: 0; }

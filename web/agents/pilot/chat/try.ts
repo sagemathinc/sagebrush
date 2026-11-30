@@ -2,8 +2,10 @@
 // drives it in Chromium; `bun chat/test-chat.mjs --serve` serves it to look at).
 import { Mock } from "../stub";
 import { mountChat } from "./index";
+import { initTimeago } from "../timeago";
 
 const B = new Mock();
+initTimeago(() => B.now);
 const pick = document.getElementById("agent") as HTMLSelectElement;
 const box = document.getElementById("pane")!;
 let pane: { dispose(): void } | null = null;

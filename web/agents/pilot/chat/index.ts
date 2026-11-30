@@ -12,6 +12,7 @@ import { turnNode, userNode } from "../../../workspace/agent-chat/view";
 import type { Turn, UserEntry } from "../../../workspace/agent-chat/events";
 import { CSS } from "./style";
 import { deviceKey, sign, type Receipt } from "./sign";
+import { timeagoHtml } from "../timeago";
 
 /** The backend's surface the pane uses: the stub's (Mock), and, where the backend has them (mock/ via the shell's
  *  adapter), steering into a running turn, a message's delivery state and the page's signed ops recorded. */
@@ -24,12 +25,6 @@ type MsgState = { state?: "queued" | "delivered" | "acked"; waitReason?: string 
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const md = (s: string) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
-// (a time as "2 min ago", the date and time on hover; a click switches every time in the pane between the two)
-let absolute = localStorage.getItem("pilot-time-abs") === "1";
-const when = (t: number) => `<time class="pc-time" datetime="${new Date(t).toISOString()}" title="${new Date(t).toLocaleString()}">${absolute ? hhmm(t) : ago(t)}</time>`;
-let clockNow = () => Date.now();
-const ago = (t: number) => { const s = Math.max(0, Math.round((clockNow() - t) / 1000)); return s < 45 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
-const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
 const PERM_WORD: Record<Permissions, string> = { ask: "asks before every change", edits: "may edit files, asks before commands", trusted: "trusted: may edit and run" };
 const WIDER: Record<Permissions, Permissions | null> = { ask: "edits", edits: "trusted", trusted: null };
 
@@ -48,7 +43,6 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     document.head.append(s);
   }
   const B = backend;
-  clockNow = () => B.now;
   const agent = () => B.agent(agentId);
   el.classList.add("pc");
   el.innerHTML = `<div class="pc-stream" tabindex="0" aria-live="polite"></div>
@@ -68,12 +62,6 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   const drawn = new Map<string, { sig: string; node: HTMLElement }>();
   const expanded = new Set<string>(); // message ids shown whole
   const atBottom = () => stream.scrollTop + stream.clientHeight >= stream.scrollHeight - 40;
-  stream.addEventListener("click", (ev) => {
-    if (!(ev.target as HTMLElement).closest("time.pc-time")) return;
-    absolute = !absolute;
-    localStorage.setItem("pilot-time-abs", absolute ? "1" : "0");
-    render();
-  });
   newer.onclick = () => { stream.scrollTop = stream.scrollHeight; newer.hidden = true; };
   stream.addEventListener("scroll", () => { if (atBottom()) newer.hidden = true; });
 
@@ -136,8 +124,6 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     if (list.length) empty?.remove();
     else if (!empty) stream.innerHTML = `<div class="pc-empty">No turns yet. Write to ${esc(a.name)} below.</div>`;
     if (grew) { if (bottom) stream.scrollTop = stream.scrollHeight; else newer.hidden = false; }
-    // (times as they are now: relative ones move with the clock)
-    for (const t of stream.querySelectorAll<HTMLTimeElement>("time.pc-time")) { const v = Date.parse(t.dateTime); const txt = absolute ? hhmm(v) : ago(v); if (t.textContent !== txt) t.textContent = txt; }
     controls(a);
   }
   // (a turn's fingerprint: whatever its node shows)
@@ -172,7 +158,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     div.className = `pc-msg ${inbound ? "in" : "out"}${open ? " open" : ""}${ms.state === "queued" ? " waiting" : ""}`;
     const name = peer ? `<button type="button" class="pc-who" data-agent="${esc(peer.id)}" title="Open ${esc(other)}'s chat">${esc(other)}</button>` : `<b>${esc(other)}</b>`;
     div.innerHTML = `<div class="pc-line"><span class="pc-dir" title="${inbound ? "from" : "to"}">${inbound ? "⇠" : "⇢"}</span>${name}
-        <button type="button" class="pc-subj" aria-expanded="${open}">${esc(first)}${long && !open ? " …" : ""}</button>${ms.state === "queued" ? `<span class="pc-state q">waiting</span>` : ""}${when(m.t)}</div>
+        <button type="button" class="pc-subj" aria-expanded="${open}">${esc(first)}${long && !open ? " …" : ""}</button>${ms.state === "queued" ? `<span class="pc-state q">waiting</span>` : ""}${timeagoHtml(m.t)}</div>
       ${open ? `${long ? `<div class="pc-msg-body">${md(m.text)}</div>` : ""}<dl class="pc-meta">
         <dt>${inbound ? "From" : "To"}</dt><dd>${esc(other)}${peer ? ` · ${esc(peer.provider)} agent on ${esc(host?.name ?? "?")}` : ""}</dd>
         <dt>Route</dt><dd>${m.via === "local" ? "local bus (same host)" : "relay (across hosts)"}</dd>
@@ -194,7 +180,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   function receiptView(r: Receipt): HTMLElement {
     const div = document.createElement("div");
     div.className = `pc-receipt ${r.outcome}`;
-    div.innerHTML = `<span class="pc-seal">${r.outcome === "signed" ? "✔" : "✕"}</span><div><b>${esc(r.title)}</b> <span class="pc-small">${r.outcome === "signed" ? "signed by you" : "not signed"} · ${when(r.t)}</span>
+    div.innerHTML = `<span class="pc-seal">${r.outcome === "signed" ? "✔" : "✕"}</span><div><b>${esc(r.title)}</b> <span class="pc-small">${r.outcome === "signed" ? "signed by you" : "not signed"} · ${timeagoHtml(r.t)}</span>
       ${r.outcome === "signed" ? `<details><summary>What was signed</summary><pre>${esc(r.statement)}</pre><div class="pc-small">key ${esc(r.keyId)} · signature ${esc(r.sig.slice(0, 24))}… · verified ✓</div></details>` : ""}</div>`;
     return div;
   }
