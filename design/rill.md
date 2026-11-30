@@ -518,3 +518,17 @@ From the spike report, refined by this design:
 | D (dplyr with tibble printing) | 3–4 agent-weeks |
 
 Each phase ends with its held-out score reported, and with no known corpus difference left unexplained in `KNOWN.json`.
+
+## 14. Documented deviations from R
+
+R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single source of truth: Rill matches what it prints, including results that look odd but are deterministic (for example `pexp(0.5, rate = -Inf)` is `-Inf`). The one exception is where R's own numeric result is inexact. There Rill is more accurate than R (correctly rounded for the conversions below), and the corpus records the difference as a `KNOWN.json` row of class `r-inexact`, with the witness in its reason.
+
+| Area | Example | R 4.5.3 | Rill |
+|---|---|---|---|
+| Decimal literals and `as.numeric` | `2.374371854141803e175 == 0x1.7fffffffffffep582` | `TRUE` (parsed to a neighbouring double) | `FALSE` (correctly rounded) |
+| `as.character` at 15 significant digits | `as.character(8.0383074817840944e-11)` | `"8.0383074817841e-11"` | `"8.03830748178409e-11"` |
+| Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(.999999999999999, 1e6, .9)` | `902336` | `902335` |
+
+In the last row, R's tail probability at the jump is 1 ulp from a high-precision (200-bit) reference value (`0x1.fffffffffffe6p-1` against `...fe7`), and that is enough for its quantile search to land one step away; the other named cases in #2630 are 1 to 143 ulps off. Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference (this example is correctly rounded), so a quantile exactly at a jump may differ from R's by one step.
+
+Environment differences are not deviations. Where the corpus oracle and another R build disagree because of the platform, as in case mapping through different glibc versions, Rill follows the oracle. Locale-sensitive checks state the glibc version they ran on.

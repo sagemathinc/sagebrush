@@ -70,6 +70,14 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:Im": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:Re": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:[": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -150,7 +158,15 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:dbinom": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:det": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dexp": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -158,11 +174,23 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:dnorm": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:double": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:dpois": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:droplevels": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dunif": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -318,11 +346,51 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:pbinom": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pexp": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pnorm": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:ppois": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:print": {
    "decision": "internal",
    "why": "writes to the session's output only"
   },
   "builtin:prod": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:punif": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qbinom": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qexp": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qnorm": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qpois": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qunif": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -535,6 +603,10 @@
    "why": "a constant R value"
   },
   "builtin:%in%": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:%o%": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },

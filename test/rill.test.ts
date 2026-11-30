@@ -242,6 +242,7 @@ s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse("x <- 1:50")[0])
 s.evaluate(parse("y <- 51:100")[0])
 s.evaluate(parse("z <- x + 0.5")[0])
+s.evaluate(parse("zc <- complex(real = x, imaginary = z)")[0])
 s.evaluate(parse("w <- c(a = z)")[0])
 s.evaluate(parse("j <- 50:1")[0])
 s.evaluate(parse("t10 <- 1:10")[0])
@@ -261,6 +262,7 @@ s.evaluate(parse("mx <- matrix(x, 5)")[0])
 s.evaluate(parse('mn <- matrix(x, 5, dimnames = list(c("a", "b", "c", "d", "e"), NULL))')[0])
 s.evaluate(parse("sp <- matrix(c(4, 1, 0, 1, 3, 1, 0, 1, 2), 3)")[0])
 s.evaluate(parse('dn <- matrix(1:9, 3, dimnames = list(c("a", "b", "c"), c("a", "b", "c")))')[0])
+s.evaluate(parse("ff <- factor(x)")[0])
 s.evaluate(parse("lx <- x > 25")[0])
 s.evaluate(parse("xa <- x")[0])
 s.evaluate(parse("xb <- x")[0])
@@ -373,6 +375,25 @@ cases = {
   "diag(sp)": 3 * 64,
   # (a named diagonal: the values and their names, reserved before the names are compared)
   "diag(dn)": 3 * 32 + 3 * 136,
+  # (#2607's follow-up) the distributions: the result and each argument's copy as floats, reserved before any
+  # copy (a default argument is one value)
+  "dnorm(z)": (50 + 50 + 1 + 1) * 64,
+  "pnorm(x, y)": (50 + 50 + 50 + 1) * 64,
+  "qexp(z)": (50 + 50 + 1) * 64,
+  # (outer's "*": the product matrix, its whole peak; another FUN holds both extended operands' reservation while
+  # FUN admits its own against what is left, a peak in two steps this one-reservation pin doesn't describe)
+  "outer(x, y)": 2500 * 64,
+  # (the binomial and Poisson: the same reservation; their tails are summed as they are made, so hold nothing)
+  "pbinom(x, 60, 0.5)": (50 + 50 + 1 + 1) * 64,
+  "dpois(x, y)": (50 + 50 + 50) * 64,
+  # (Re and Im: the doubles they return)
+  "Im(x)": 50 * 64,
+  # (complex sum and mean: the one result; their parts are streamed, nothing proportional to the input held)
+  "sum(zc)": 128,
+  "mean(zc)": 128,
+  "qpois(z / 51, y)": (50 + 50 + 50) * 64,
+  # (a factor rate: R's NA of the factor's length, made inside the same reservation)
+  "dexp(z, rate = ff)": (50 + 50 + 50) * 64,
   "diag(3)": 9 * 64,
   "diag(x)": 2500 * 32,
   # the vector operations and replacement, one case for each branch: the result and its names, and the copies

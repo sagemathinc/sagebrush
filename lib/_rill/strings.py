@@ -664,8 +664,9 @@ def format_(sess, call, args):
         # (a factor formats as its labels, left-justified like strings, its names kept: R 4.5.3)
         nm = _names(x)
         x = RVector("character", labels_of(x), {"names": nm} if nm is not None else None)
+    width_e = 0
     if x.type == "double":
-        kind, d = fmt.real_layout(x.data)
+        (kind, d), width_e = fmt._layout(x.data)
         if kind == "f":
             d = max(d, nsmall)
         raw = lambda e: fmt.format_real1(e, (kind, d))
@@ -680,7 +681,9 @@ def format_(sess, call, args):
     n = len(x.data)
     # (the common width, measured one element at a time: every string is padded to it)
     cols = _columns if x.type == "character" else len
-    w = width
+    # (a scientific layout pads to its field, a sign and a 3-digit exponent included even when no one element has
+    # both: R 4.5.3, format(c(-1, 1e-100)) is " -1e+00" " 1e-100")
+    w = max(width, width_e) if x.type == "double" and kind == "e" else width
     for e in x.data:
         w = max(w, cols(raw(e)))
     left = x.type == "character"
