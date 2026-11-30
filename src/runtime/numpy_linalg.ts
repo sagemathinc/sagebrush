@@ -1878,13 +1878,19 @@ newBuiltinModule("_nplinalg", (m) => {
   // reflection's NaN's), the other NaN; any other 2 x 2 NaN factors. Elsewhere NumPy's factors are NaN in places,
   // or it raises: LinAlgError, as before (B112)
   fn("svd_inf", (a: NDArray, full: any, uv: any) => {
+    // U is r x ur and V^T vr x c: the full factors only where they are asked for (the reduced ones of a 1 x n
+    // are 1 x 1 and 1 x n, not n x n: B112). Admitted before anything is allocated: mat's two copies, the
+    // factors and the outputs
+    const [r0, c0] = dims(a), k0 = Math.min(r0, c0);
+    const ur = full ? r0 : k0, vr = full ? c0 : k0;
+    work(2 * r0 * c0 + 2 * k0 + (uv ? 2 * (r0 * ur + vr * c0) : 0), "svd");
     const [A, r, c] = mat(a);
     const k = Math.min(r, c), S = new Float64Array(k).fill(NaN);
     if (!uv) return out(S, [k]);
     const inf = (i: number, j: number) => !(A[i * c + j] - A[i * c + j] === 0);
     let off = false;
     for (let i = 0; i < r && !off; i++) for (let j = 0; j < c && !off; j++) off = i !== j && inf(i, j);
-    const U = new Float64Array(r * r), V = new Float64Array(c * c);
+    const U = new Float64Array(r * ur), V = new Float64Array(vr * c);
     if (!off) {
       if (k > 25 || (r < c && c < Math.floor((r * 11) / 6)) || (k >= 3 && inf(0, 0))) linalgError("SVD did not converge");
       const z = Array.from({ length: k }, (_, i) => !inf(i, i)), p = Array.from({ length: k }, (_, i) => i);
@@ -1895,9 +1901,9 @@ newBuiltinModule("_nplinalg", (m) => {
         [z[j], z[e]] = [z[e], z[j]];
         [p[j], p[e]] = [p[e], p[j]];
       }
-      for (let i = k; i < r; i++) U[i * r + i] = 1;
-      for (let i = k; i < c; i++) V[i * c + i] = 1;
-      p.forEach((src, t) => (U[src * r + t] = V[t * c + src] = 1));
+      if (full) for (let i = k; i < r; i++) U[i * r + i] = 1;
+      if (full) for (let i = k; i < c; i++) V[i * c + i] = 1;
+      p.forEach((src, t) => (U[src * ur + t] = V[t * c + src] = 1));
       if (k === 1) U[0] = -1;
     } else if (r === 2 && c === 2) {
       U.fill(NaN);
@@ -1910,10 +1916,7 @@ newBuiltinModule("_nplinalg", (m) => {
       U.fill(NaN);
       V[0] = 1;
     } else linalgError("SVD did not converge");
-    if (full) return tuple([out(U, [r, r]), out(S, [k]), out(V, [c, c])]);
-    const Uk = new Float64Array(r * k);
-    for (let i = 0; i < r; i++) for (let j = 0; j < k; j++) Uk[i * k + j] = U[i * r + j];
-    return tuple([out(Uk, [r, k]), out(S, [k]), out(V.subarray(0, k * c), [k, c])]);
+    return tuple([out(U, [r, ur]), out(S, [k]), out(V, [vr, c])]);
   });
   fn("wasm_fma", () => wasmFusedFMA());
   fn("det", (a: NDArray) => {

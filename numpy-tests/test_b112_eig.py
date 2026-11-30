@@ -220,6 +220,12 @@ for A in ([[0, 0], [inf, 0]], [[inf, 0], [inf, 0]], [[1, 2], [inf, 3]], [[0, inf
         u, s, vh = L.svd(A, full_matrices=fm)
         print("svd inf off", A.tolist(), fm, s.tolist(), u.tolist(), vh.tolist())
     print("pinv inf off", L.pinv(A).tolist())
+# the reduced factors of a long row or column with an Inf: 1 x 1 and 1 x n (n x 1 and 1 x 1), never an n x n
+for A in (np.zeros((1, 50000)), np.zeros((50000, 1))):
+    A.flat[-1] = inf
+    u, s, vh = L.svd(A, full_matrices=False)
+    print("svd inf long", A.shape, u.shape, s.tolist(), vh.shape, u.ravel()[:3].tolist(), vh.ravel()[:3].tolist(),
+          int(np.isnan(u).sum()), int(np.isnan(vh).sum()))
 # where dbdsqr doesn't converge on the scaled matrix (an Inf first, from 3 x 3), LinAlgError, and pinv's
 for A in (np.diag([inf, 1, inf]), np.diag([inf, 0, 0, inf]), np.array([[inf, 1, 0], [0, 1, 0], [0, 0, inf]])):
     run("svd inf", lambda: L.svd(A))
