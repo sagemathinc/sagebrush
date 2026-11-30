@@ -778,16 +778,25 @@ const RETURNS: Record<string, [any[], string]> = {
   // (and a JSON text, as this library's IPython.display.JSON gives)
   "application/json": [[T.list, T.dict, T.str], "(<class 'list'>, <class 'dict'>)"],
 };
-// (warned through Python's warnings, as IPython warns it: its filters apply (an "error" filter raises it))
-function formatterWarning(text: string): void {
+// (warned through Python's warnings, as IPython warns it: its filters apply (an "error" filter raises it). Its text
+//  names the object, by IPython's _safe_repr, so a "default" filter tells two objects' warnings apart)
+function formatterWarning(mime: string, r: any, said: string, v: any): void {
+  let obj: string;
+  try {
+    obj = F.repr(v);
+  } catch (e) {
+    if (!Obj.isinstance(e, T.Exception)) throw e;
+    obj = `un-repr-able object (${F.repr(e)})`;
+  }
   B.stdout.flush();
+  const text = `${mime} formatter returned invalid type ${F.repr(Obj.typeOf(r))} (expected ${said}) for object: ${obj}`;
   Obj.callObj(Obj.getattr(M.importModule("IPython.core.formatters"), "_warn"), [text]);
   B.stderr.flush();
 }
-function returnOk(mime: string, r: any): boolean {
+function returnOk(mime: string, r: any, v: any): boolean {
   const [types, said] = RETURNS[mime] ?? [[], ""];
   if (r === null || types.some((t: any) => Obj.isinstance(r, t))) return true;
-  formatterWarning(`${mime} formatter returned invalid type ${F.repr(Obj.typeOf(r))} (expected ${said})`);
+  formatterWarning(mime, r, said, v);
   return false;
 }
 function base64(b: Uint8Array): string {
@@ -869,7 +878,7 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
     if (r instanceof Obj.PyDict) {
       for (const k of O.toArray(r)) put(String(k), O.getitem(r, k));
     } else if (r !== FAILED && r !== null) {
-      formatterWarning(`application/x-mimebundle formatter returned invalid type ${F.repr(Obj.typeOf(r))} (expected (<class 'dict'>, <class 'tuple'>))`);
+      formatterWarning("application/x-mimebundle", r, "(<class 'dict'>, <class 'tuple'>)", v);
     }
   }
   // (what _repr_mimebundle_ gave, even text/plain alone, is a display: BUNDLED)
@@ -895,7 +904,7 @@ export function mimeBundle(v: any, plain = false): Record<string, string> | null
       m = metadataOf(md);
       r = data;
     }
-    if (!returnOk(mime, r)) continue;
+    if (!returnOk(mime, r, v)) continue;
     if (m) meta[mime] = m;
     put(mime, r);
   }

@@ -148,6 +148,14 @@ test("the lookup, the call's arguments, what it returns and text/plain are isola
   const own = await run(mod("IPython\\.core\\.formatters"));
   assert.equal(own.out, "CONTINUED []\n", "a filter for IPython.core.formatters");
   assert.deepEqual(own.shown, [{ "text/plain": "PLAIN", "text/markdown": "**KEEP**" }]);
+  // (the text names the object, as IPython's: a "default" filter, which says a text once, says each object's)
+  const two = await run(`from IPython.display import display\nimport warnings\nclass C:\n    def __init__(self, name): self.name = name\n    def __repr__(self): return self.name\n    def _repr_html_(self): return 42\n    def _repr_markdown_(self): return '**KEEP**'\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('always')\n    warnings.filterwarnings('default', module=r'^IPython\\.core\\.formatters$')\n    display(C('FIRST'))\n    display(C('SECOND'))\nprint([str(x.message).rsplit(': ', 1)[1] for x in w])`);
+  assert.equal(two.out, "['FIRST', 'SECOND']\n", "each object's warning said");
+  assert.deepEqual(two.shown, [{ "text/plain": "FIRST", "text/markdown": "**KEEP**" }, { "text/plain": "SECOND", "text/markdown": "**KEEP**" }]);
+  // (an object whose repr raises: named as IPython's _safe_repr names it)
+  const unrepr = await run(cls(`    def __repr__(self): raise ValueError('NOREPR')\n    def _repr_html_(self): return 42\n    def _repr_markdown_(self): return '**KEEP**'`));
+  assert.match(unrepr.err, /FormatterWarning: text\/html formatter returned invalid type <class 'int'> \(expected <class 'str'>\) for object: un-repr-able object \(ValueError\('NOREPR'\)\)/);
+  assert.deepEqual(unrepr.shown, [{ "text/markdown": "**KEEP**" }]);
   // (_ipython_display_ raising: said, and the value then shown by its formatters)
   const ipd = await run(cls(`    def _ipython_display_(self): raise ValueError('IPYTHON')\n    def _repr_html_(self): return '<b>KEEP</b>'`));
   assert.match(ipd.err, /ValueError: IPYTHON/);
