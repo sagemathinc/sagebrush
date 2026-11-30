@@ -377,22 +377,54 @@ def iand(a, b):
 
 def iconcat(a, b):
     "Same as a += b, for a and b sequences."
-    if not hasattr(a, '__getitem__'):
-        msg = "'%s' object can't be concatenated" % type(a).__name__
-        raise TypeError(msg)
-    # Sagebrush: as CPython's PySequence_InPlaceConcat, a builtin sequence's own slots first: its in-place concat
-    # while its type keeps that __iadd__, else its concat while its type keeps that __add__ (a subclass's own
-    # __iadd__ is not that slot)
+    # Sagebrush: as CPython's PySequence_InPlaceConcat, everything read from the operands' types (an instance
+    # attribute is not a slot): a builtin sequence's own in-place concat while its type keeps that __iadd__, else
+    # its concat while its type keeps that __add__ (a subclass's own __iadd__ is not that slot); otherwise, both
+    # operands sequences, the in-place add
     t = type(a)
+    if not _is_sequence(t):
+        msg = "'%s' object can't be concatenated" % t.__name__
+        raise TypeError(msg)
     for base in (list, bytearray, tuple, str, bytes):
         if issubclass(t, base):
-            if base in (list, bytearray) and getattr(t, '__iadd__') is getattr(base, '__iadd__'):
-                return getattr(base, '__iadd__')(a, b)
-            if getattr(t, '__add__') is getattr(base, '__add__'):
-                return getattr(base, '__add__')(a, b)
+            if base in (list, bytearray) and getattr(t, '__iadd__', None) is getattr(base, '__iadd__', None):
+                return _list_extend(a, b) if base is list else bytearray.__iadd__(a, b)
+            if getattr(t, '__add__', None) is getattr(base, '__add__', None):
+                return _concat(base, a, b)
             break
+    if not _is_sequence(type(b)):
+        msg = "'%s' object can't be concatenated" % t.__name__
+        raise TypeError(msg)
     a += b
     return a
+
+
+def _is_sequence(t):
+    # (PySequence_Check: the type's item slot, a dict's excepted)
+    return hasattr(t, '__getitem__') and not issubclass(t, dict)
+
+
+def _list_extend(a, b):
+    # (list_extend: an exact list or tuple, or the list itself, copied at once; anything else, a list subclass too, by
+    # its iterator after its length hint, each item appended as it comes)
+    if type(b) is list or type(b) is tuple or b is a:
+        list.extend(a, tuple(b))
+        return a
+    it = iter(b)
+    length_hint(b)
+    for item in it:
+        list.append(a, item)
+    return a
+
+
+def _concat(base, a, b):
+    # (the builtin's concat: a new exact str, tuple or bytes, never the right operand's __radd__)
+    if base is bytes:
+        return b"".join((a, b))
+    r = base.__add__(a, b)
+    if r is NotImplemented:
+        raise TypeError('can only concatenate %s (not "%s") to %s' % (base.__name__, type(b).__name__, base.__name__))
+    return r
 
 def ifloordiv(a, b):
     "Same as a //= b."

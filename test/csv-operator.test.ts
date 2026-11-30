@@ -11,3 +11,10 @@ test("csv's writer and operator's functions are CPython 3.14's: rows, numbers, a
   const w = want.split("\n"), g = got.split("\n");
   for (let i = 0; i < Math.max(w.length, g.length); i++) assert.equal(g[i], w[i], `${name} line ${i + 1}`);
 });
+
+test("_operator imported before operator: its functions and getter classes, as CPython's", () => {
+  const name = "operator_import_order_cases.py";
+  const want = execFileSync("python3", [TEST + name], { encoding: "utf8" });
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", TEST + name], { encoding: "utf8" });
+  assert.equal(got, want);
+});

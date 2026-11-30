@@ -1009,15 +1009,27 @@ export function iadd(a: any, b: any): any {
       const r = special(b, "__radd__")(b, a);
       if (r !== NotImplemented) return r;
     }
-    // (a list or tuple subclass by its iterator, its own __iter__ too)
+    // (a list or tuple subclass by its iterator, its own __iter__ too, after its length hint, whose errors are raised
+    // before anything is taken, as list_extend's PyObject_LengthHint)
     // (polled before the next item is taken, as forEach: a Stop loses no item)
     const it = iter(b);
+    lengthHint(b);
     for (let n = 1; ; n++) {
       if ((n & 1023) === 0) pollInterrupt();
       const v = it.$next();
       if (v === DONE) return a;
       a.push(v);
     }
+  }
+  // (bytearray += x as CPython's: bytearray has no number slots, so the right operand's __radd__ comes first, then
+  // bytearray's in-place concat)
+  if (a instanceof PyByteArray && nativeSeqMethod(a, "__iadd__")) {
+    const tb = typeOf(b);
+    if (tb !== typeOf(a) && lookupType(tb, "__radd__") !== undefined) {
+      const r = special(b, "__radd__")(b, a);
+      if (r !== NotImplemented) return r;
+    }
+    return special(a, "__iadd__")(a, b);
   }
   return inplace(a, b, "add", "__iadd__");
 }

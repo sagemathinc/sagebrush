@@ -8,6 +8,8 @@ pure-Python function, the same code, made one (_pyjs_types.as_builtin); the
 classes (attrgetter, itemgetter, methodcaller) stay operator.py's."""
 __all__ = ["index"]
 
+import sys as _sys
+
 import _pyjs_types
 
 
@@ -18,9 +20,11 @@ def index(a):
     # int (a strict subclass is deprecated, and becomes its exact int value)
     # (Sagebrush's numpy.bool is an int subclass that NumPy's is not, and
     # marks itself as no index, with its C type's name)
-    # (the real type, never an advertised __class__; the marker only on the runtime's own numpy types)
+    # (the real type, never an advertised __class__; the marker only on the runtime's own numpy.bool, found by
+    # identity: nothing read through another class's metaclass)
     t = type(a)
-    not_index = getattr(t, "_pyjs_not_an_index", None) if t.__module__ == "numpy" else None
+    np = _sys.modules.get("numpy")
+    not_index = t._pyjs_not_an_index if np is not None and t is np.__dict__.get("bool") else None
     if issubclass(t, int) and not not_index:
         return int.__pos__(a)
     # (the special method as CPython's _PyObject_LookupSpecial: the raw
@@ -45,6 +49,17 @@ def __getattr__(name):
     if name == "_compare_digest":
         from _pyjs_digest import _compare_digest
         return _compare_digest
+    # (imported before operator: its functions and getter classes made once operator is, as CPython's _operator
+    # always has them; operator then takes the builtins as in the usual order)
+    import sys
+    if "operator" not in sys.modules and not name.startswith("__"):
+        import operator
+        _builtins_of_operator()
+        _getters_of_operator()
+        for n in __all__:
+            setattr(operator, n, globals()[n])
+        if name in globals():
+            return globals()[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

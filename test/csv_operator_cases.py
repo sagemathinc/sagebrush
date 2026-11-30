@@ -220,3 +220,147 @@ show("index of an advertised int", lambda: operator.index(Advertised()))
 show("index of a class with the marker name", lambda: operator.index(Marked()))
 show("index(True)", lambda: operator.index(True))
 show("index(1.5)", lambda: operator.index(1.5))
+
+# (the review's holds) iconcat: builtin sequences' own concat and its errors; the operands' types, not instance
+# attributes; a list target extended through the right operand's iterator, item by item
+show("iconcat(bytes, bytes)", lambda: operator.iconcat(b"a", b"b"))
+show("iconcat(bytes, memoryview)", lambda: operator.iconcat(b"a", memoryview(b"bc")))
+show("iconcat(bytes, str)", lambda: operator.iconcat(b"a", "b"))
+show("iconcat(tuple, list)", lambda: operator.iconcat((1,), [2]))
+show("iconcat(str, list)", lambda: operator.iconcat("a", [2]))
+show("iconcat(dict, dict)", lambda: operator.iconcat({}, {}))
+
+
+class HideItem(list):
+    def __getattribute__(self, name):
+        if name == "__getitem__":
+            raise AttributeError(name)
+        return object.__getattribute__(self, name)
+
+
+show("iconcat(list subclass hiding __getitem__)", lambda: operator.iconcat(HideItem([1]), [2]))
+
+
+class InstanceItem:
+    def __init__(self):
+        self.__getitem__ = lambda i: i
+
+    def __iadd__(self, other):
+        return "fake"
+
+
+show("iconcat(instance __getitem__ only)", lambda: operator.iconcat(InstanceItem(), [2]))
+
+
+class Yields9(list):
+    def __iter__(self):
+        return iter([9])
+
+
+class YieldsThenFails(list):
+    def __iter__(self):
+        yield 2
+        raise ValueError("midway")
+
+
+t1 = [1]
+show("iconcat([1], list subclass yielding 9)", lambda: (operator.iconcat(t1, Yields9([2])), t1))
+t2 = [1]
+show("iconcat([1], fails midway)", lambda: operator.iconcat(t2, YieldsThenFails([2])))
+show("target after the failure", lambda: t2)
+t3 = [1, 2]
+show("iconcat(l, l)", lambda: operator.iconcat(t3, t3))
+
+
+# list += takes the length hint's errors first
+class BadLen:
+    def __iter__(self):
+        return iter([2])
+
+    def __len__(self):
+        raise ValueError("bad length")
+
+
+class NegHint:
+    def __iter__(self):
+        return iter([2])
+
+    def __length_hint__(self):
+        return -1
+
+
+for rhs in (BadLen, NegHint):
+    tgt = [1]
+
+    def go():
+        global tgt
+        tgt += rhs()
+
+    show(f"[1] += {rhs.__name__}()", go)
+    show(f"target after {rhs.__name__}", lambda: tgt)
+    t4 = [1]
+    show(f"iconcat([1], {rhs.__name__}())", lambda: operator.iconcat(t4, rhs()))
+    show(f"iconcat target after {rhs.__name__}", lambda: t4)
+
+
+# bytearray +=: the right operand's __radd__ first; buffers as CPython's; itself
+class RaddRef:
+    def __radd__(self, other):
+        return "reflected"
+
+
+class Exporter:
+    def __buffer__(self, flags):
+        return memoryview(b"buf")
+
+
+def iadd_ba(rhs, start=b"a"):
+    a = bytearray(start)
+    a += rhs
+    return a
+
+
+show("bytearray += __radd__", lambda: iadd_ba(RaddRef()))
+show("bytearray.__iadd__(__radd__)", lambda: bytearray(b"a").__iadd__(RaddRef()))
+show("bytearray += strided memoryview", lambda: iadd_ba(memoryview(b"abcd")[::2]))
+show("bytearray += __buffer__ exporter", lambda: iadd_ba(Exporter()))
+show("bytearray += array", lambda: iadd_ba(__import__("array").array("b", [104, 105])))
+
+
+def self_add(start):
+    a = bytearray(start)
+    a += a
+    return a
+
+
+show("bytearray += itself", lambda: self_add(b"a"))
+show("empty bytearray += itself", lambda: self_add(b""))
+show("iconcat(bytearray, strided)", lambda: operator.iconcat(bytearray(b"a"), memoryview(b"abcd")[::2]))
+
+
+# index never reads a metaclass's attributes
+class RaisingModuleMeta(type):
+    def __getattribute__(cls, name):
+        if name == "__module__":
+            raise RuntimeError("module lookup")
+        return super().__getattribute__(name)
+
+
+class IndexedByMeta(metaclass=RaisingModuleMeta):
+    def __index__(self):
+        return 17
+
+
+show("index with a metaclass raising on __module__", lambda: operator.index(IndexedByMeta()))
+
+
+class PlainSeq:
+    def __getitem__(self, i):
+        raise IndexError
+
+    def __iadd__(self, other):
+        return "added"
+
+
+show("iconcat(a sequence, a sequence)", lambda: operator.iconcat(PlainSeq(), PlainSeq()))
+show("iconcat(a sequence, 1)", lambda: operator.iconcat(PlainSeq(), 1))
