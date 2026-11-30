@@ -196,14 +196,31 @@ def _cgroups():
         if kind == "v2":
             lim = _read(b[0] + "/memory.max")
             if lim is not None and lim.strip() != "max":
-                n, used = _int(lim), _int(_read(b[0] + "/memory.current") or "")
+                n, used = _int(lim), _less_cache(_int(_read(b[0] + "/memory.current") or ""), b[0], "inactive_file")
                 if n is not None:
                     out.append((a, n, used))
         else:
             n = _int(_read(b[0] + "/memory.limit_in_bytes") or "")
             if n is not None and n < _NO_CEILING:
-                out.append((a, n, _int(_read(b[0] + "/memory.usage_in_bytes") or "")))
+                out.append((a, n, _less_cache(_int(_read(b[0] + "/memory.usage_in_bytes") or ""), b[0], "total_inactive_file")))
     return out
+
+
+def _less_cache(used, d, key):
+    """A cgroup's usage less the inactive file pages of its memory.stat (key:
+    inactive_file for v2, total_inactive_file for v1's hierarchical usage),
+    as the engine's ledger measures it (engine/ledger/src/measure.rs, #2770):
+    page cache the kernel reclaims before refusing an allocation is not use;
+    shmem (tmpfs) and active_file stay counted.  The usage as it is when the
+    stat or the key can't be read; None stays None."""
+    if used is None:
+        return None
+    for line in (_read(d + "/memory.stat") or "").splitlines():
+        k, _, v = line.partition(" ")
+        if k == key:
+            c = _int(v)
+            return used - min(c, used) if c is not None else used
+    return used
 
 
 _resource_mod = 0  # (0: not tried yet; None: there is none)

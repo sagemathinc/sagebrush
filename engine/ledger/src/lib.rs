@@ -11,7 +11,8 @@
 //!
 //!   with O the gross outstanding obligations and L the live estimate:
 //!   natively max(U, R_res), U the binding rows' own usage (cgroup
-//!   memory.current, VmSize, VmData; for the physical row the process's
+//!   memory.current less its inactive file pages, measure.rs; VmSize,
+//!   VmData; for the physical row the process's
 //!   RssAnon + VmSwap, plus the machine-availability check
 //!   O + x <= MemAvailable - reserve); in WebAssembly
 //!   max(committed pages, B_w + R_res) (C r12 §3).
