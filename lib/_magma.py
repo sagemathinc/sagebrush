@@ -4498,9 +4498,14 @@ def _empty_identity(op, s, pos):
     raise unsupported()
 
 
-def _gen(R, i):
+def _gen(R, i, pos=None):
     if hasattr(R, "_magma_gen"):
-        return R._magma_gen(i)
+        try:
+            return R._magma_gen(i)
+        except MagmaError as e:
+            if e.pos is None and e.where == "'.'":
+                e.pos = pos  # (at the ., as Magma shows it)
+            raise
     if not callable(getattr(R, "gen", None)):
         # (not a Python AttributeError)
         raise MagmaError("generators of this structure (its .i) are not supported yet")

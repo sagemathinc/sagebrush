@@ -1662,8 +1662,8 @@ class Parser {
         // (S[i, j]: its own helper, as S[<i, j>], a tuple index, is refused)
         e = idx.length === 1 ? `_m._index(${e}, ${idx[0]}, ${at})` : `_m._index_multi(${e}, [${idx.join(", ")}], ${at})`;
       } else if (this.at(".") && this.peek(1).t === "num") {
-        this.next();
-        e = `_m._gen(${e}, ${this.next().v})`;
+        const dot = this.next();
+        e = `_m._gen(${e}, ${this.next().v}, (${dot.line}, ${dot.col}))`;
       } else if (this.at("`")) {
         const f = this.field() as { code: string; line: number; col: number };
         e = `_m._getattr(${e}, ${f.code}, (${f.line}, ${f.col}))`;

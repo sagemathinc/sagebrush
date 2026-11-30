@@ -152,13 +152,13 @@ ModTupFldElt true
 Runtime error in 'in': Bad argument types
 
 
->> print Vector(GF(7),[1,2]) in K;
-                             ^
+>> print Matrix(GF(7),1,2,[1,2])[1] in K;
+                                    ^
 Runtime error in 'in': Arguments are not compatible
 
 
->> print Vector(GF(5),[1,2,3]) in K;
-                               ^
+>> print Matrix(GF(5),1,3,[1,2,3])[1] in K;
+                                      ^
 Runtime error in 'in': Arguments are not compatible
 
 
@@ -168,19 +168,19 @@ Runtime error in '!': Sequence argument length (1) should be 2 to be coerced
 into a matrix or vector
 
 
->> K!Vector(GF(7),[1,2]);
+>> K!Matrix(GF(7),1,2,[1,2])[1];
     ^
 Runtime error in '!': Cannot coerce element from source coefficent ring into the
 destination coefficient ring
 
 
->> K!Vector(GF(5),[1,2,3]);
+>> K!Matrix(GF(5),1,3,[1,2,3])[1];
     ^
 Runtime error in '!': Arguments have incompatible degrees
 LHS: ModTupFld
 RHS: ModTupFldElt
 
->> K!Vector(GF(7),[1,2,3]);
+>> K!Matrix(GF(7),1,3,[1,2,3])[1];
     ^
 Runtime error in '!': Arguments have incompatible degrees
 LHS: ModTupFld
@@ -193,13 +193,13 @@ Runtime error in '.': Argument 2 (0) should be in the range [1 .. 2]
 
 Finite field of size 5
 
->> K2!Vector(GF(7),[1,2,3]);
+>> K2!Matrix(GF(7),1,3,[1,2,3])[1];
      ^
 Runtime error in '!': Cannot coerce element from source coefficent ring into the
 destination coefficient ring
 
 
->> K2!Vector(GF(5),[1,2]);
+>> K2!Matrix(GF(5),1,2,[1,2])[1];
      ^
 Runtime error in '!': Arguments have incompatible degrees
 LHS: ModTupFld
@@ -232,7 +232,7 @@ Runtime error in map application: Could not coerce into map's domain
 
 true
 
->> f(Vector(GF(7),[1,2,3]));
+>> f(Matrix(GF(7),1,3,[1,2,3])[1]);
     ^
 Runtime error in map application: Could not coerce into map's domain
 
