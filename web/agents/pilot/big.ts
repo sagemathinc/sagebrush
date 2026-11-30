@@ -5,7 +5,7 @@
 import type { FleetBackend } from "./fleet-adapter";
 import type { Login } from "./usage";
 
-const DEV = ["numeric", "python", "matlab", "r", "sage", "magma", "latex", "sync", "ui", "gpu", "cloud", "auth", "docs", "tests", "size", "queue", "engine", "linalg", "plot", "notebook", "cli", "site", "mac", "classroom"];
+const DEV = ["numeric", "python", "matlab", "r", "sage", "magma", "latex", "sync", "ui", "gpu", "hosting", "auth", "docs", "tests", "size", "queue", "engine", "linalg", "plot", "notebook", "cli", "site", "mac", "classroom"];
 const HUNT = ["parser", "numerics", "printing", "coercion", "linalg", "sync", "auth", "sandbox", "notebook", "latex", "regex", "unicode", "dates", "perf"];
 const TASKS = ["take B142: matrix rank over GF(p) disagrees with the oracle", "rebase onto master and rerun the size check", "review #2731 (TESTS lane)", "port the remaining numpy.linalg edge cases", "write the docs page for the new usage view", "bisect the flaky sync test", "check the oracle on 200 random cases"];
 const DONE = ["done: all 214 cases agree with the oracle", "done: PR is up, CI green", "blocked: the oracle VM is down", "done: 3 findings, posted on the PR", "done: rebased, no conflicts"];
