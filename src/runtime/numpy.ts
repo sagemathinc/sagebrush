@@ -6614,8 +6614,10 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("astype", astypeAny);
   // (a ufunc's operand, or ufunc.at's result, cast to a numeric dtype: astype's, and float64 or complex128 values past
-  // float32's range NumPy's "overflow encountered in cast" (castLabel's), once; astype itself doesn't report it yet)
+  // float32's range NumPy's "overflow encountered in cast" (castLabel's), once; astype itself doesn't report it yet;
+  // an array already of dtype is given back as it is, as np.complex64(a) gives it)
   fn("cast_checked", (a: any, dtype: any) => {
+    if (a instanceof NDArray && !objSpec(dtype) && strSpec(dtype) === null && a.dt === toDtype(dtype)) return a;
     const r = astypeAny(a, dtype), x = a, dt = r instanceof NDArray ? r.dt : null;
     if ((dt === D.float32 || dt === D.complex64) && x instanceof NDArray && (x.dt === D.float64 || x.dt === D.complex128)) {
       const w = x.dt.cplx ? 2 : 1, c = x.isC() ? x : copy(x), xd = c.data, o = c.offset * w;

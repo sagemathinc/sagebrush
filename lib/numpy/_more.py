@@ -107,7 +107,8 @@ def empty_reduce(uf, a, initial, idt):
 
 def _empty_init(uf, a, initial, idt):
     """an empty reduction's start and loop dtype: a bitwise loop's is a's own integer dtype (a float's NumPy's
-    TypeError), initial converted to an int (a float truncated, as NumPy's) and outside it NumPy's OverflowError"""
+    TypeError), initial converted to an int (a float truncated, as NumPy's) and outside it NumPy's OverflowError; a NumPy
+    scalar into an unsigned loop cast as C casts it"""
     op = uf._op
     if idt is None and a.dtype.kind in "biu":
         if op in _BITS:
@@ -125,8 +126,12 @@ def _empty_init(uf, a, initial, idt):
             # (all ones for and: -1, or the unsigned maximum, or True)
             initial = 0 if op != "bitwise_and" else (True if idt.kind == "b" else
                                                      2 ** (8 * idt.itemsize) - 1 if idt.kind == "u" else -1)
+        elif idt.kind == "u" and isinstance(initial, (np.integer, np.floating)):
+            initial = np.full((), initial, idt)[()]  # (a NumPy scalar into an unsigned loop: the C cast, wrapped)
         elif idt.kind != "b" and isinstance(initial, (int, float, np.integer, np.floating)):
             initial = int(initial)
+            if not -2 ** 63 <= initial < 2 ** (64 if idt.kind == "u" and idt.itemsize > 2 else 63):  # (NumPy's C type)
+                raise OverflowError("Python int too large to convert to C long")
             info = np.iinfo(idt)
             if not info.min <= initial <= info.max:
                 raise OverflowError("Python integer %d out of bounds for %s" % (initial, idt.name))
@@ -145,6 +150,8 @@ def int_reduce_out(uf, a, axis, dt, out, keepdims, initial, where):
         return np.sum(a, axis, dt, out, keepdims, initial, where) if dt.kind in "iu" else None
     if a.size or dt.kind not in "biu":
         return None
+    if where is not True:
+        np._where_mask(a, where, axis)  # (a mask that doesn't broadcast: NumPy's ValueError, out untouched)
     v, _ = _empty_init(uf, a, None if initial is np._NoValue else initial, dt)
     bits = 8 * out.itemsize
     v = int(v) & ((1 << bits) - 1)

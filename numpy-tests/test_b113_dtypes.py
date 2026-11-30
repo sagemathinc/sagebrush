@@ -499,3 +499,45 @@ for order in ["k", None, "a", "c", "K"]:
 show("astype f copy=False is a", lambda: a5.astype("i4", casting="no", order="f", copy=False) is a5)
 show("multiply f4 empty weak", lambda: np.multiply(np.zeros(0, "f4"), 1e40))
 show("add c8 empty weak", lambda: np.add(np.zeros((2, 0), "c8"), 1e40j))
+
+
+# 19. fifth review: an operand cast first when it is small (8192 elements of its own or fewer) even where it is
+# broadcast past NumPy's buffer, an empty bitwise reduction's mask checked, a NumPy scalar initial into an unsigned loop
+# cast as C casts it, one cast warning under an all-false mask, complex64 of a complex64 array the array itself
+def bcast(mode, b, where=True, n=8193):
+    out = np.full(n, 7 + 8j, "c8")
+    try:
+        with np.errstate(over=mode):
+            np.add(np.full(n, 1 + 2j, "c8"), b, dtype="c8", out=out, where=where)
+    except FloatingPointError as e:
+        return ("FloatingPointError", str(e), out[0], out[-1])
+    return (out[0], out[-1])
+
+
+for mode in ("raise", "warn"):
+    show("c8 cast broadcast (1,) %s" % mode, lambda: bcast(mode, A("f8", [1e40])))
+    show("c8 cast broadcast 0-d %s" % mode, lambda: bcast(mode, A("f8", 1e40)))
+    show("c8 cast 8193 masked %s" % mode, lambda: bcast(mode, np.full(8193, 1e40), np.ones(8193, bool)))
+    show("c8 cast small masked %s" % mode, lambda: bcast(mode, A("f8", [1e40, 1, 1]), [True, False, True], 3))
+    show("c8 cast (1,) all-false %s" % mode, lambda: bcast(mode, 1e40, [False], 1))
+    show("c8 cast weak masked %s" % mode, lambda: bcast(mode, 1e40, [True, False], 2))
+def bad_where(o):
+    try:
+        np.bitwise_and.reduce(A("i1", []), where=[True, False], out=o)
+    except ValueError:  # (NumPy's text names out's shape too: backlog)
+        return "ValueError"
+
+
+show("bitwise_and.reduce empty bad where out", lambda: fill_out("i4", 7, bad_where))
+show("bitwise_or.reduce empty where out", lambda: fill_out("i4", 7, lambda o: np.bitwise_or.reduce(
+    A("i1", []), where=[], out=o)))
+for d in ("u1", "u2", "u4", "i1", "i8"):
+    for init in ("np.float64(-1.1)", "np.float64(300.0)", "np.float32(-1.5)", "np.int64(-1)", "np.int16(-300)",
+                 "np.float64(1e30)", "np.float64(nan)", "-1.1", "-1", "2 ** 63", "2 ** 64 - 1", "2 ** 70", "True"):
+        s = "np.bitwise_and.reduce(A(%r, []), initial=%s)" % (d, init)
+        show(s, lambda: eval(s))
+show("bitwise_xor.reduce empty u1 out i4 float64 initial", lambda: fill_out("i4", 7, lambda o: np.bitwise_xor.reduce(
+    A("u1", []), initial=np.float64(-1.1), out=o)))
+c5 = A("c8", [1 + 2j])
+show("complex64 of c8 array is it", lambda: np.complex64(c5) is c5)
+show("complex64 of c8 0-d array", lambda: np.complex64(A("c8", 1 + 2j)))
