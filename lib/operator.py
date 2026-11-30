@@ -238,6 +238,22 @@ def call(obj, /, *args, **kwargs):
 
 # Generalized Lookup Objects **************************************************#
 
+# Sagebrush: the getters' repr inside itself is CPython's Py_ReprEnter form, "operator.itemgetter(...)", not a
+# RecursionError
+_repr_running = set()
+
+
+def _guarded_repr(self, body):
+    key = id(self)
+    if key in _repr_running:
+        return '%s.%s(...)' % (self.__class__.__module__, self.__class__.__name__)
+    _repr_running.add(key)
+    try:
+        return body()
+    finally:
+        _repr_running.discard(key)
+
+
 class attrgetter:
     """
     Return a callable object that fetches the given attribute(s) from its operand.
@@ -253,7 +269,8 @@ class attrgetter:
             if not isinstance(attr, str):
                 raise TypeError('attribute name must be a string')
             self._attrs = (attr,)
-            names = attr.split('.')
+            # Sagebrush: split as CPython's C attrgetter, never a str subclass's own split()
+            names = str.split(attr, '.')
             def func(obj):
                 for name in names:
                     obj = getattr(obj, name)
@@ -270,9 +287,9 @@ class attrgetter:
         return self._call(obj)
 
     def __repr__(self):
-        return '%s.%s(%s)' % (self.__class__.__module__,
-                              self.__class__.__qualname__,
-                              ', '.join(map(repr, self._attrs)))
+        return _guarded_repr(self, lambda: '%s.%s(%s)' % (self.__class__.__module__,
+                                                          self.__class__.__qualname__,
+                                                          ', '.join(map(repr, self._attrs))))
 
     def __reduce__(self):
         return self.__class__, self._attrs
@@ -301,9 +318,9 @@ class itemgetter:
         return self._call(obj)
 
     def __repr__(self):
-        return '%s.%s(%s)' % (self.__class__.__module__,
-                              self.__class__.__name__,
-                              ', '.join(map(repr, self._items)))
+        return _guarded_repr(self, lambda: '%s.%s(%s)' % (self.__class__.__module__,
+                                                          self.__class__.__name__,
+                                                          ', '.join(map(repr, self._items))))
 
     def __reduce__(self):
         return self.__class__, self._items
@@ -328,6 +345,9 @@ class methodcaller:
         return getattr(obj, self._name)(*self._args, **self._kwargs)
 
     def __repr__(self):
+        return _guarded_repr(self, self._repr)
+
+    def _repr(self):
         args = [repr(self._name)]
         args.extend(map(repr, self._args))
         args.extend('%s=%r' % (k, v) for k, v in self._kwargs.items())
@@ -357,11 +377,61 @@ def iand(a, b):
 
 def iconcat(a, b):
     "Same as a += b, for a and b sequences."
-    if not hasattr(a, '__getitem__'):
-        msg = "'%s' object can't be concatenated" % type(a).__name__
+    # Sagebrush: as CPython's PySequence_InPlaceConcat, everything read from the operands' types (an instance
+    # attribute is not a slot): a builtin sequence's own in-place concat while its type keeps that __iadd__, else
+    # its concat while its type keeps that __add__ (a subclass's own __iadd__ is not that slot); otherwise, both
+    # operands sequences, the in-place add
+    t = type(a)
+    if not _is_sequence(t):
+        msg = "'%s' object can't be concatenated" % t.__name__
+        raise TypeError(msg)
+    for base in (list, bytearray, tuple, str, bytes):
+        if issubclass(t, base):
+            # (the slot is the builtin's while the type's MRO finds the builtin's own method, a subclass's alias of it
+            # (__iadd__ = list.__iadd__) too, as CPython's slot inheritance keeps the C function for its own wrapper)
+            if base in (list, bytearray) and _lookup(t, '__iadd__') is _lookup(base, '__iadd__'):
+                return base.__iadd__(a, b)
+            if _lookup(t, '__add__') is _lookup(base, '__add__'):
+                return _concat(base, a, b)
+            break
+    if not _is_sequence(type(b)):
+        msg = "'%s' object can't be concatenated" % t.__name__
         raise TypeError(msg)
     a += b
     return a
+
+
+_MISSING = object()
+
+
+def _lookup(t, name):
+    # (the raw attribute of t's MRO, from the first class whose own dict has name, as CPython's _PyType_Lookup: never a
+    # metaclass's attribute, and the metaclass's own attribute hooks never consulted)
+    for c in type.__dict__['__mro__'].__get__(t):
+        d = type.__dict__['__dict__'].__get__(c)
+        if name in d:
+            return d[name]
+    return _MISSING
+
+
+def _is_sequence(t):
+    # (PySequence_Check: the type's item slot, a dict's excepted)
+    return _lookup(t, '__getitem__') is not _MISSING and not issubclass(t, dict)
+
+
+def _concat(base, a, b):
+    # (the builtin's concat: a new exact str, tuple, bytes or bytearray, never the right operand's __radd__)
+    if base is bytes:
+        return b"".join((a, b))
+    if base is bytearray:
+        # (bytearray_concat: a new exact bytearray of a's bytes, then b's buffer, else its TypeError)
+        r = bytearray(a)
+        bytearray.__iadd__(r, b)
+        return r
+    r = base.__add__(a, b)
+    if r is NotImplemented:
+        raise TypeError('can only concatenate %s (not "%s") to %s' % (base.__name__, type(b).__name__, base.__name__))
+    return r
 
 def ifloordiv(a, b):
     "Same as a //= b."

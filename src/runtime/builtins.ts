@@ -474,8 +474,14 @@ function issubclassImpl(c: any, spec: any): boolean {
 hooks.isinstance = isinstanceImpl;
 hooks.issubclass = issubclassImpl;
 
-function hasattrImpl(o: any, name: string): boolean {
-  if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
+// (an attribute name a str, a str subclass's instance too, by its value, as CPython's)
+const nameOf = (n: any): string => {
+  const v = typeof n === "string" ? n : isinstance(n, T.str) ? unbox(n) : undefined;
+  if (typeof v !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(n)}'`);
+  return v;
+};
+function hasattrImpl(o: any, name: any): boolean {
+  name = nameOf(name);
   try {
     getattr(o, name);
     return true;
@@ -485,7 +491,7 @@ function hasattrImpl(o: any, name: string): boolean {
   }
 }
 function getattrImpl(o: any, name: any, dflt: any = undefined): any {
-  if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
+  name = nameOf(name);
   if (dflt === undefined) return getattr(o, name);
   try {
     return getattr(o, name);
@@ -648,10 +654,7 @@ define("isinstance", isinstanceImpl);
 define("issubclass", issubclassImpl);
 define("hasattr", hasattrImpl);
 define("getattr", getattrImpl, [2, 3]);
-const attrName = (n: any) => {
-  if (typeof n !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(n)}'`);
-  return n;
-};
+const attrName = (n: any) => nameOf(n);
 define("setattr", (o: any, n: string, v: any) => (setattr(o, attrName(n), v), null));
 define("delattr", (o: any, n: string) => (delattr(o, attrName(n)), null));
 define("iter", iterImpl, [1, 2]);

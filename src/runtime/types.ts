@@ -2714,8 +2714,9 @@ method(list, "append", (a: any[], x: any) => {
   a.push(x);
   return null;
 });
+// (list.extend and list.__iadd__ are CPython's list_extend, never a subclass's __iadd__ or the operand's __radd__)
 method(list, "extend", (a: any[], x: any) => {
-  O.iadd(a, x);
+  O.listExtend(a, x);
   return null;
 });
 method(list, "insert", (a: any[], i: any, x: any) => {
@@ -2802,10 +2803,7 @@ seqOps(list, false);
 seqOps(tupleType, true);
 method(list, "__setitem__", (a: any[], k: any, v: any) => (O.arrSet(a, k, v), null));
 method(list, "__delitem__", (a: any[], k: any) => (O.arrDel(a, k), null));
-method(list, "__iadd__", (a: any[], b: any) => {
-  for (const v of O.toArray(b)) a.push(v);
-  return a;
-});
+method(list, "__iadd__", (a: any[], b: any) => O.listExtend(a, b));
 // (in place, as CPython's list_inplace_repeat: the count through __index__,
 // so an alias sees it; [1] *= Index() made a new list)
 method(list, "__imul__", (a: any[], n: any) => O.listInplaceRepeat(a, n, true));
@@ -3548,6 +3546,62 @@ method(bytearray, "extend", (b: PyByteArray, x: any) => {
   b.n += add.length;
   return null;
 });
+// (a Python exception, which CPython reports or converts; never a KeyboardInterrupt, a Stop whose flag is already
+// consumed, so the Stop is never lost, nor a runtime fault or limit, no Python exception)
+const isPyError = (e: any): boolean => e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt);
+// A Python-level exporter's buffer (PEP 688), as PyObject_GetBuffer's PyBUF_SIMPLE: its __buffer__(0), which must
+// give a C-contiguous memoryview; with the release, PyBuffer_Release's __release_buffer__, for after its use
+function exportedView(exporter: any): [Uint8Array, () => void] {
+  const view = O.lookupSpecial(exporter, "__buffer__")(exporter, 0);
+  if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
+  const contiguous = O.bufferViewOf(view);
+  if (contiguous === undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+  const release = () => {
+    if (lookupType(typeOf(exporter), "__release_buffer__") === undefined) return;
+    // (an exception from __release_buffer__ is CPython's unraisable one: reported there, the result kept; Sagebrush
+    // has no unraisable hook, so a Python exception from it is dropped)
+    try {
+      O.lookupSpecial(exporter, "__release_buffer__")(exporter, view);
+    } catch (e) {
+      if (!isPyError(e)) throw e;
+    }
+  };
+  return [contiguous, release];
+}
+const hasBufferHook = (exporter: any): boolean => lookupType(typeOf(exporter), "__buffer__") !== undefined;
+// (bytearray += x in place, as CPython's bytearray_iconcat: x a C-contiguous buffer (a Python exporter's too, released
+// after the bytes are appended), any failure to get it a TypeError; x the bytearray itself is an export of it during
+// the resize; the same object back)
+method(bytearray, "__iadd__", (b: PyByteArray, x: any) => {
+  const append = (add: Uint8Array): PyByteArray => {
+    if (add.length === 0) return b;
+    if (x === b) raise(T.BufferError, "Existing exports of data: object cannot be re-sized");
+    const copy = add.slice();
+    checkResizable(b);
+    grow(b, copy.length);
+    b.a.set(copy, b.n);
+    b.n += copy.length;
+    return b;
+  };
+  const cantConcat = () => raise(T.TypeError, `can't concat ${typeName(x)} to ${typeName(b)}`);
+  if (typeof x === "string" || x instanceof StrLayout) return cantConcat();
+  if (x instanceof PyBytes) return append(x.a.subarray(0, x.n));
+  const own = O.bufferViewOf(x);
+  if (own !== undefined) return append(own);
+  if (O.bufferOf(x) !== undefined || !hasBufferHook(x)) return cantConcat();
+  let exported: [Uint8Array, () => void];
+  try {
+    exported = exportedView(x);
+  } catch (e) {
+    if (!isPyError(e)) throw e;
+    return cantConcat();
+  }
+  try {
+    return append(exported[0]);
+  } finally {
+    exported[1]();
+  }
+});
 method(bytearray, "pop", (b: PyByteArray) => {
   if (b.n === 0) raise(T.IndexError, "pop from empty bytearray");
   checkResizable(b);
@@ -4209,23 +4263,9 @@ getset(object, "__dict__", (o) => {
       let buf: Uint8Array | undefined = s instanceof PyBytes ? s.a.subarray(0, s.n) : O.bufferViewOf(s);
       if (buf === undefined && O.bufferOf(s) !== undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
       if (buf === undefined && lookupType(typeOf(s), "__buffer__") !== undefined) {
-        const exporter = s;
-        const view = O.lookupSpecial(exporter, "__buffer__")(exporter, 0);
-        if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
-        buf = O.bufferViewOf(view);
-        if (buf === undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
-        buf = buf.slice();
-        // (an exception from __release_buffer__ is CPython's unraisable one: reported there, the result kept)
-        if (lookupType(typeOf(exporter), "__release_buffer__") !== undefined) {
-          try {
-            O.lookupSpecial(exporter, "__release_buffer__")(exporter, view);
-          } catch (e) {
-            // (Sagebrush has no unraisable hook: a Python exception from it lets the result stand, as CPython's; but a
-            // KeyboardInterrupt, a Stop whose flag is already consumed, goes on, so the Stop is never lost (CPython
-            // would report it as unraisable), and a runtime fault or limit, no Python exception, is never hidden)
-            if (e === null || typeof e !== "object" || !isinstance(e, T.BaseException) || isinstance(e, T.KeyboardInterrupt)) throw e;
-          }
-        }
+        const [view, release] = exportedView(s);
+        buf = view.slice();
+        release();
       }
       if (buf === undefined) raise(T.TypeError, `fromhex() argument must be str or bytes-like, not ${typeName(s)}`);
       let t = "";
