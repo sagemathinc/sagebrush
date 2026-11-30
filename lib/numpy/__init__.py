@@ -2562,15 +2562,16 @@ def _reshape(a, shape, order="C", copy=None):
     # PyArray_CopyConverter does, never taken by its truth)
     if isinstance(copy, str):
         raise ValueError("strings are not allowed for 'copy' keyword. Use True/False/None instead.")
-    # (an array as the shape is a sequence of sizes, as a list is)
-    return _np.reshape(a, shape if isinstance(shape, ndarray) else _shape(shape), o, 0 if copy is None else 1 if copy else 2)
+    return _np.reshape(a, shape, o, 0 if copy is None else 1 if copy else 2)
 
 
-def reshape(a, shape=None, order="C", *, newshape=None, copy=None):
-    return _reshape(asarray(a), shape if shape is not None else newshape, order, copy)
+def reshape(a, /, shape, order="C", *, copy=None):
+    return _reshape(asarray(a), shape, order, copy)
 
 
 def _m_reshape(self, *shape, order="C", copy=None):
+    if not shape:
+        raise TypeError("reshape() takes exactly 1 argument (0 given)")
     return _reshape(self, shape[0] if len(shape) == 1 else shape, order, copy)
 
 
@@ -2675,42 +2676,36 @@ def atleast_3d(*arys):
     return res[0] if len(res) == 1 else res
 
 
-def concatenate(arrays, axis=0, out=None, dtype=None):
-    # (each as given: a Python number stays one, which doesn't promote with strings)
-    r = _np.concatenate(list(arrays), axis)
-    if dtype is not None:
-        r = r.astype(dtype)
-    return _out(r, out)
+def _mp():
+    # (numpy/_manip.py: these functions' bodies, loaded on first use, outside the startup bundle)
+    import numpy._manip as m
+    return m
+
+
+def concatenate(arrays, axis=0, out=None, dtype=None, *, casting="same_kind"):
+    return _mp().concatenate(arrays, axis, out, dtype, casting)
 
 
 concat = concatenate
 
 
-def stack(arrays, axis=0, out=None):
-    arrs = [asarray(a) for a in arrays]
-    if not arrs:
-        raise ValueError("need at least one array to stack")
-    for a in arrs:
-        if a.shape != arrs[0].shape:
-            raise ValueError("all input arrays must have the same shape")
-    ax = _normalize_axis_index(axis, arrs[0].ndim + 1)
-    return concatenate([expand_dims(a, ax) for a in arrs], axis=ax)
+def stack(arrays, axis=0, out=None, *, dtype=None, casting="same_kind"):
+    return _mp().stack(arrays, axis, out, dtype, casting)
 
 
-def vstack(tup, *, dtype=None):
-    return concatenate([atleast_2d(a) for a in tup], axis=0, dtype=dtype)
+def vstack(tup, *, dtype=None, casting="same_kind"):
+    return _mp().vstack(tup, dtype, casting)
 
 
 row_stack = _removed_alias(vstack, "row_stack", "np.vstack")
 
 
-def hstack(tup, *, dtype=None):
-    arrs = [atleast_1d(a) for a in tup]
-    return concatenate(arrs, axis=0 if arrs[0].ndim == 1 else 1, dtype=dtype)
+def hstack(tup, *, dtype=None, casting="same_kind"):
+    return _mp().hstack(tup, dtype, casting)
 
 
 def dstack(tup):
-    return concatenate([atleast_3d(a) for a in tup], axis=2)
+    return _mp().dstack(tup)
 
 
 def column_stack(tup):
@@ -2722,49 +2717,39 @@ def column_stack(tup):
 
 
 def array_split(ary, indices_or_sections, axis=0):
-    a = asarray(ary)
-    n = a.shape[axis]
-    if isinstance(indices_or_sections, int):
-        k = indices_or_sections
-        each, extra = divmod(n, k)
-        bounds = [0]
-        for i in range(k):
-            bounds.append(bounds[-1] + each + (1 if i < extra else 0))
-    else:
-        bounds = [0] + list(indices_or_sections) + [n]
-    res = []
-    for lo, hi in zip(bounds[:-1], bounds[1:]):
-        idx = [slice(None)] * a.ndim
-        idx[axis] = slice(lo, hi)
-        res.append(a[tuple(idx)])
-    return res
+    return _mp().array_split(ary, indices_or_sections, axis)
 
 
 def split(ary, indices_or_sections, axis=0):
-    if isinstance(indices_or_sections, int) and asarray(ary).shape[axis] % indices_or_sections:
-        raise ValueError("array split does not result in an equal division")
-    return array_split(ary, indices_or_sections, axis)
+    return _mp().split(ary, indices_or_sections, axis)
 
 
-def hsplit(ary, n):
-    return split(ary, n, axis=1 if asarray(ary).ndim > 1 else 0)
+def hsplit(ary, indices_or_sections):
+    return _mp().hsplit(ary, indices_or_sections)
 
 
-def vsplit(ary, n):
-    return split(ary, n, axis=0)
+def vsplit(ary, indices_or_sections):
+    return _mp().vsplit(ary, indices_or_sections)
 
 
-def take(a, indices, axis=None):
-    a = asarray(a)
-    ind = asarray(indices)
-    # (a scalar index takes one element, a scalar or a smaller array, as NumPy's)
-    if ind.ndim == 0 and ind.dtype.kind in "iu":
-        ind = ind.item()
-    if axis is None:
-        return a.ravel()[ind]
-    idx = [slice(None)] * a.ndim
-    idx[_normalize_axis_index(_operator.index(axis), a.ndim)] = ind  # (a float in index's own words, as NumPy's C take)
-    return a[tuple(idx)]
+def dsplit(ary, indices_or_sections):
+    return _mp().dsplit(ary, indices_or_sections)
+
+
+def take(a, indices, axis=None, out=None, mode="raise"):
+    return _mp().take(a, indices, axis, out, mode)
+
+
+def put(a, ind, v, mode="raise"):
+    return _mp().put(a, ind, v, mode)
+
+
+def take_along_axis(arr, indices, axis=-1):
+    return _mp().take_along_axis(arr, indices, axis)
+
+
+def put_along_axis(arr, indices, values, axis):
+    return _mp().put_along_axis(arr, indices, values, axis)
 
 
 def repeat(a, repeats, axis=None):
@@ -3039,17 +3024,20 @@ def argwhere(a):
     return stack(nz, axis=1) if nz else zeros((0, 0), int64)
 
 
-def _stable(kind, stable):
-    # (a stable sort asked for: only an object array's default sort differs from it, NumPy's introsort)
-    return bool(stable) or kind in ("stable", "mergesort")
+def sort(a, axis=-1, kind=None, order=None, *, stable=None, descending=_NoValue):
+    return _mp().sort(a, axis, kind, order, stable, descending)
 
 
-def sort(a, axis=-1, kind=None, order=None, *, stable=None):
-    return _np.sort(asarray(a), axis, _stable(kind, stable))
+def argsort(a, axis=-1, kind=None, order=None, *, stable=None, descending=_NoValue):
+    return _mp().argsort(a, axis, kind, order, stable, descending)
 
 
-def argsort(a, axis=-1, kind=None, order=None, *, stable=None):
-    return _np.argsort(asarray(a), axis, _stable(kind, stable))
+def partition(a, kth, axis=-1, kind="introselect", order=None):
+    return _mp().partition(a, kth, axis, kind, order)
+
+
+def argpartition(a, kth, axis=-1, kind="introselect", order=None):
+    return _mp().argpartition(a, kth, axis, kind, order)
 
 
 def lexsort(keys, axis=-1):
@@ -3059,18 +3047,7 @@ def lexsort(keys, axis=-1):
 
 
 def searchsorted(a, v, side="left", sorter=None):
-    import bisect
-    a = asarray(a)
-    # (a sorted 1-D array, as NumPy's; any other depth refused in its words)
-    if a.ndim != 1:
-        raise ValueError("object of too small depth for desired array" if a.ndim == 0 else "object too deep for desired array")
-    a = a.tolist()
-    if sorter is not None:
-        a = [a[i] for i in asarray(sorter).tolist()]
-    f = bisect.bisect_left if side == "left" else bisect.bisect_right
-    vv = asarray(v)
-    res = [f(a, x) for x in vv.ravel().tolist()]
-    return array(res, dtype=int64).reshape(vv.shape) if vv.ndim else int64(res[0])
+    return _mp().searchsorted(a, v, side, sorter)
 
 
 def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
@@ -3115,10 +3092,10 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
         if ar.ndim != 1:
             return _unique_axis(ar, ax, return_index, return_inverse, return_counts)
     if not (return_index or return_inverse or return_counts) and asarray(ar).dtype.kind != "c":
-        return _np.unique1d(ar)
+        return _np.unique1d(ar, equal_nan)
     a = asarray(ar).ravel()
-    # (as NumPy's: a stable sort when the first indices are asked for, its default sort otherwise)
-    order = argsort(a, kind="stable" if return_index else None)
+    # (a stable sort: each value's first occurrence kept, -0.0 or 0.0 as it comes first, NumPy's)
+    order = argsort(a, kind="stable")
     s = a[order]
     if s.size == 0:
         flags = zeros(0, bool_)
@@ -4088,10 +4065,8 @@ def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
     return _np.astype(self, dtype)
 
 
-def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):
-    if not self.flags.writeable:
-        raise ValueError("sort array is read-only")
-    self[...] = sort(self, axis, kind, stable=stable)
+def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None, descending=None):
+    return _mp().m_sort(self, axis, kind, order, stable, descending)
 
 
 def _m_round(self, decimals=0, out=None):
@@ -4131,7 +4106,11 @@ def _m_repeat(self, repeats, axis=None):
 
 
 def _m_take(self, indices, axis=None, out=None, mode="raise"):
-    return take(self, indices, axis)
+    return _mp().m_take(self, indices, axis, out, mode)
+
+
+def _m_put(self, indices, values, mode="raise"):
+    return _mp().m_put(self, indices, values, mode)
 
 
 def _m_ptp(self, axis=None, out=None, keepdims=False):
@@ -4195,8 +4174,8 @@ def _m_any(self, axis=None, out=None, keepdims=False, *, where=True):
     return any(self, axis, out, keepdims)
 
 
-def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None):
-    return argsort(self, axis, kind, stable=stable)
+def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None, descending=None):
+    return argsort(self, axis, kind, order, stable=stable, descending=descending)
 
 
 def _m_flatten(self, order="C"):
@@ -4350,11 +4329,11 @@ def _m_tobytes(self, order="C"):
 
 
 def _m_argpartition(self, kth, axis=-1, kind="introselect", order=None):
-    return argsort(self, axis)
+    return _mp().m_argpartition(self, kth, axis, kind, order)
 
 
 def _m_partition(self, kth, axis=-1, kind="introselect", order=None):
-    self[...] = sort(self, axis)
+    return _mp().m_partition(self, kth, axis, kind, order)
 
 
 for _name, _f in list(globals().items()):

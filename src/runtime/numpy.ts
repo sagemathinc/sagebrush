@@ -1297,7 +1297,9 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
         shape.push(1);
         strides.push(0);
       } else if (k instanceof O.PySlice) {
-        const [start, step, n] = O.sliceIndices(k, a.shape[d]);
+        let [start, step, n] = O.sliceIndices(k, a.shape[d]);
+        // (an empty slice as NumPy's view takes it: from 0, step 1, whatever it said)
+        if (n <= 0) [start, step, n] = [0, 1, 0];
         off += start * a.strides[d];
         shape.push(n);
         strides.push(a.strides[d] * step);
@@ -3963,7 +3965,7 @@ function argsortInts(a: NDArray): NDArray | null {
   return out;
 }
 
-function sortAxis(a: NDArray, axis: number, arg: boolean): NDArray {
+function sortAxis(a: NDArray, axis: number, arg: boolean, stable = false): NDArray {
   // (every path's outputs and scratch, at most: two copies of a (contiguous,
   // and the result moved back), the output (int64 for argsort), and per
   // element float64 values, an index and WebAssembly's sort buffers: 40
@@ -3990,6 +3992,12 @@ function sortAxis(a: NDArray, axis: number, arg: boolean): NDArray {
     if (n > 1) for (let base = 0; base < out.size; base += n) {
       const row = out.data.subarray(base, base + n);
       if (!(f64 && wasmSort(row as Float64Array))) row.sort();
+      // (-0 and 0 are equal keys: a stable sort leaves them in their input order, where the numeric sorts put -0
+      // first; the run of zeros rewritten with the row's own zeros, in order)
+      if (stable && a.dt.kind === "f") {
+        let z = row.indexOf(0);
+        if (z >= 0) for (let i = 0; i < n; i++) if (t.data[t.offset + base + i] === 0) row[z++] = t.data[t.offset + base + i];
+      }
     }
     const order = a.shape.map((_, i) => i).filter((i) => i !== axis);
     const inv = new Array(a.ndim);
@@ -4454,12 +4462,7 @@ function strWhere(c: NDArray, x: any, y: any): StrArray {
   return out;
 }
 function strConcat(arrs: StrArray[], axis: number): StrArray {
-  const nd = arrs[0].ndim;
-  if (nd === 0) raise(T.ValueError, "zero-dimensional arrays cannot be concatenated");
-  const ax = normAxis(axis, nd);
-  for (const a of arrs.slice(1)) if (a.ndim !== nd) raise(T.ValueError, `all the input array dimensions except for the concatenation axis must match exactly, but along dimension 0, the array at index 0 has ${nd} dimension(s) and the array at index 1 has ${a.ndim} dimension(s)`);
-  const shape = arrs[0].shape.slice();
-  shape[ax] = arrs.reduce((s, a) => s + a.shape[ax], 0);
+  const [shape, ax] = concatShape(arrs.map((a) => a.shape), axis);
   const out = strEmpty(shape, strDtype(Math.max(...arrs.map((a) => a.dt.n))));
   let at = 0;
   for (const a of arrs) {
@@ -5036,12 +5039,7 @@ function objWhere(c: NDArray, x: any, y: any): ObjArray {
 }
 function objConcat(arrs: any[], axis: number): ObjArray {
   const os = arrs.map(objOperand);
-  const nd = os[0].ndim;
-  if (nd === 0) raise(T.ValueError, "zero-dimensional arrays cannot be concatenated");
-  const ax = normAxis(axis, nd);
-  for (const a of os.slice(1)) if (a.ndim !== nd) raise(T.ValueError, `all the input array dimensions except for the concatenation axis must match exactly, but along dimension 0, the array at index 0 has ${nd} dimension(s) and the array at index 1 has ${a.ndim} dimension(s)`);
-  const shape = os[0].shape.slice();
-  shape[ax] = os.reduce((s, a) => s + a.shape[ax], 0);
+  const [shape, ax] = concatShape(os.map((a) => a.shape), axis);
   const out = objEmpty(shape);
   let at = 0;
   for (const a of os) {
@@ -5380,7 +5378,7 @@ newBuiltinModule("_numpy", (m) => {
   M("reshape", (a: NDArray, ...s: any[]) => rs(a, shapeArg(s.length === 1 ? s[0] : tuple(s))));
   M("ravel", (a: NDArray) => rs(a, [a.size]));
   M("flatten", (a: NDArray) => cp(rs(a, [a.size])));
-  M("transpose", (a: NDArray, ...axes: any[]) => tr(a, axes.length === 0 || (axes.length === 1 && axes[0] === null) ? null : shapeArg(axes.length === 1 ? axes[0] : tuple(axes))));
+  M("transpose", (a: NDArray, ...axes: any[]) => tr(a, axes.length === 0 || (axes.length === 1 && axes[0] === null) ? null : intpArg(axes.length === 1 ? axes[0] : tuple(axes))));
   M("swapaxes", (a: NDArray, x: any, y: any) => {
     const order = a.shape.map((_, i) => i);
     const i = normAxis(Number(x), a.ndim, "axis1"), j = normAxis(Number(y), a.ndim, "axis2");
@@ -5400,6 +5398,16 @@ newBuiltinModule("_numpy", (m) => {
     if (Array.isArray(s)) return s.map((x: any) => intNum(x));
     if (s instanceof NDArray) return tolist(ravel(s)).map((x: any) => intNum(x));
     return [intNum(s)];
+  };
+  // (reshape's shape and transpose's axes, as NumPy's PyArray_IntpConverter reads them: a bool is no integer)
+  const intpArg = (s: any): number[] => {
+    if (typeName(s) === "bool") raise(T.TypeError, `expected a sequence of integers or a single integer, got '${F.str(s)}'`);
+    // (an array of rank two or more: its elements are arrays, none an index)
+    if (s instanceof NDArray && s.ndim > 1 && s.shape[0] > 0) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
+    if ((Array.isArray(s) && s.some((x: any) => typeName(x) === "bool")) || (s instanceof NDArray && s.dt.kind === "b")) raise(T.TypeError, "an integer is required");
+    // (an array's elements are its NumPy scalars, a float one no index)
+    if (s instanceof NDArray && !s.dt.isInt && s.size) raise(T.TypeError, `'numpy.${s.dt.name}' object cannot be interpreted as an integer`);
+    return shapeArg(s);
   };
   const conj = (a: NDArray) => {
     if (!a.dt.cplx) return copy(a);
@@ -5686,11 +5694,13 @@ newBuiltinModule("_numpy", (m) => {
   fn("cumprod", (a: any, axis: any = null, dtype: any = null) => cumulative(asarray(a), opt(axis), true, opt(dtype)));
   fn("reshape", (a: any, shape: any, order: any = "C", copyMode: any = 0) => {
     const o = String(order), c = Number(copyMode);
-    if (a instanceof StrArray) return strView(reshapeNp(N(a), shapeArg(shape), o, c, (x) => N(strCopy(strView(x)))));
-    if (a instanceof ObjArray) return objView(reshapeNp(NO(a), shapeArg(shape), o, c, (x) => NO(objCopy(objView(x)))));
-    return reshapeNp(asarray(a), shapeArg(shape), o, c);
+    // (None: the array's own shape, as NumPy's)
+    const sh = shape === null ? a.shape.slice() : intpArg(shape);
+    if (a instanceof StrArray) return strView(reshapeNp(N(a), sh, o, c, (x) => N(strCopy(strView(x)))));
+    if (a instanceof ObjArray) return objView(reshapeNp(NO(a), sh, o, c, (x) => NO(objCopy(objView(x)))));
+    return reshapeNp(asarray(a), sh, o, c);
   });
-  fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : shapeArg(axes)));
+  fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : intpArg(axes)));
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
   fn("copy", (a: any) => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) : copy(asarray(a))));
   // raw bytes in and out (little-endian, or '>' dtypes byte-swapped)
@@ -5776,6 +5786,11 @@ newBuiltinModule("_numpy", (m) => {
     if (axis === null) return concat(arrs.map(ravel), 0);
     return concat(arrs, intNum(axis));
   });
+  // (lib/numpy's concatenate with out=, dtype= or a weak scalar: the joined shape and axis, NumPy's checks)
+  fn("_concat_shape", (shapes: any, axis: any) => {
+    const [shape, ax] = concatShape(O.toArray(shapes).map(shapeArg), intNum(axis));
+    return tuple([tuple(shape), ax]);
+  });
   fn("broadcast_to", (a: any, shape: any) => {
     if (a instanceof StrArray) {
       const sh = shapeArg(shape);
@@ -5824,10 +5839,10 @@ newBuiltinModule("_numpy", (m) => {
     if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable));
     if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, false) : strSort(a, normAxis(intNum(axis), a.ndim), false);
     const x = asarray(a);
-    if (axis === null) return sortAxis(ravel(x), 0, false);
+    if (axis === null) return sortAxis(ravel(x), 0, false, O.truth(stable));
     // (the axis read as an index: a list or tuple is NumPy's TypeError, #1944; a float in sort's own words)
     if (typeName(axis) === "float") raise(T.TypeError, "integer argument expected, got float");
-    return sortAxis(x, normAxis(intNum(axis), x.ndim), false);
+    return sortAxis(x, normAxis(intNum(axis), x.ndim), false, O.truth(stable));
   });
   fn("argsort", (a: any, axis: any = -1, stable: any = false) => {
     if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, true, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable));
@@ -5850,8 +5865,75 @@ newBuiltinModule("_numpy", (m) => {
     for (const w of weak) r = r ? weakType(r, w) : scalarDtype(w);
     return r ?? D.float64;
   });
+  // (np.searchsorted's search, lib/numpy's: a and v already of one dtype, as NumPy's binsearch and argbinsearch
+  // (numpy/_core/src/npysort/binsearch.cpp, BSD-3-Clause, see NOTICE.md): NumPy's order (NaN last, complex values
+  // by real part then imaginary, a string by code points, an object by its <); a sorter's entries checked as the
+  // search reads them. Numbers: every key bisected together, the interval halved from n each round, its first
+  // middle read (and checked) even with no keys; a string or object: each key searched from the last one's bounds)
+  fn("_searchsorted", (a: any, v: any, right: any, sorter: any = null) => {
+    const vals = (x: any): any[] => {
+      const r: any[] = [];
+      const d = x.data, c = x instanceof NDArray && x.dt.cplx;
+      loop1(x.shape, x.strides, x.offset, (p) => r.push(c ? [d[2 * p], d[2 * p + 1]] : d[p]));
+      return r;
+    };
+    const A = vals(a), V = vals(v), n = A.length;
+    const nan = (x: number) => x !== x;
+    const less: (x: any, y: any) => boolean = a instanceof StrArray ? (x, y) => cpCompare(x, y) < 0
+      : a instanceof ObjArray ? objLess
+      : a.dt.cplx ? ([xr, xi], [yr, yi]) => (xr < yr ? !nan(xi) || nan(yi) : xr > yr ? nan(yi) && !nan(xi) : xr === yr || (nan(xr) && nan(yr)) ? xi < yi || (nan(yi) && !nan(xi)) : nan(yr))
+      : (x, y) => x < y || (nan(y) && !nan(x));
+    const cmp = O.truth(right) ? (x: any, y: any) => !less(y, x) : less;
+    const perm = sorter === null ? null : vals(sorter);
+    const out = empty(v.shape, D.int64);
+    if (a instanceof NDArray) {
+      const at = (i: number) => {
+        if (!perm) return A[i];
+        const j = perm[i];
+        if (j < 0 || j >= n) raise(T.ValueError, "Sorter index out of range.");
+        return A[j];
+      };
+      const m = V.length, base = new Array<number>(m).fill(0);
+      if (n > 0) {
+        let len = n, half = len >> 1;
+        len -= half;
+        const mid = at(half);
+        for (let k = 0; k < m; k++) if (cmp(mid, V[k])) base[k] = half;
+        while (len > 1) {
+          half = len >> 1;
+          len -= half;
+          for (let k = 0; k < m; k++) if (cmp(at(base[k] + half), V[k])) base[k] += half;
+        }
+        for (let k = 0; k < m; k++) if (cmp(at(base[k]), V[k])) base[k] += 1;
+      }
+      for (let k = 0; k < m; k++) out.data[k] = base[k];
+      return out;
+    }
+    let lo = 0, hi = n, last = V[0];
+    for (let k = 0; k < V.length; k++) {
+      const key = V[k];
+      if (cmp(last, key)) hi = n;
+      else {
+        lo = 0;
+        hi = hi < n ? hi + 1 : n;
+      }
+      last = key;
+      while (lo < hi) {
+        const mid = lo + ((hi - lo) >> 1);
+        let j = mid;
+        if (perm) {
+          j = perm[mid];
+          if (j < 0 || j >= n) raise(T.ValueError, "Sorter index out of range.");
+        }
+        if (cmp(A[j], key)) lo = mid + 1;
+        else hi = mid;
+      }
+      out.data[k] = lo;
+    }
+    return out;
+  });
   // sorted distinct values of a real array (np.unique without extras)
-  fn("unique1d", (x: any) => {
+  fn("unique1d", (x: any, equalNan: any = true) => {
     if (x instanceof ObjArray) return objUnique(x);
     if (strArg(x)) return strUnique(strOperand(x));
     const a = asarray(x);
@@ -5859,12 +5941,23 @@ newBuiltinModule("_numpy", (m) => {
     if (!(s.data instanceof Float64Array && wasmSort(s.data))) s.data.sort();
     const d = s.data, n = d.length;
     let m = 0;
+    // (NaNs one value with equal_nan, NumPy's default; each its own without)
+    const nanEq = O.truth(equalNan);
     for (let i = 0; i < n; i++) {
       const v = d[i];
-      if (m === 0 || !(v === d[m - 1] || (v !== v && d[m - 1] !== d[m - 1]))) d[m++] = v;
+      if (m === 0 || !(v === d[m - 1] || (nanEq && v !== v && d[m - 1] !== d[m - 1]))) d[m++] = v;
     }
     const out = empty([m], a.dt);
     out.data.set(d.subarray(0, m));
+    // (the zero kept is the first one in the input, -0.0 or 0.0, as NumPy's: the sort put every -0.0 first)
+    const z = out.data.indexOf(0);
+    if (z >= 0 && a.dt.kind === "f") {
+      let first: number | null = null;
+      loop1(a.shape, a.strides, a.offset, (p) => {
+        if (first === null && a.data[p] === 0) first = a.data[p];
+      });
+      out.data[z] = first!;
+    }
     return out;
   });
   // histogram counts with uniform bins, as NumPy (then a correction at the edges)
@@ -5965,18 +6058,27 @@ newBuiltinModule("_numpy", (m) => {
   });
 });
 
+// (the joined shape and axis, as NumPy's PyArray_ConcatenateArrays checks them, input by input: each of the first's
+// rank, and each dimension but the axis equal to the first's, never broadcast)
+function concatShape(shapes: number[][], axis: number): [number[], number] {
+  const nd = shapes[0].length;
+  if (nd === 0) raise(T.ValueError, "zero-dimensional arrays cannot be concatenated");
+  const ax = normAxis(axis, nd), shape = shapes[0].slice();
+  for (let i = 1; i < shapes.length; i++) {
+    const s = shapes[i];
+    if (s.length !== nd) raise(T.ValueError, `all the input arrays must have same number of dimensions, but the array at index 0 has ${nd} dimension(s) and the array at index ${i} has ${s.length} dimension(s)`);
+    for (let d = 0; d < nd; d++) {
+      if (d === ax) shape[d] += s[d];
+      else if (s[d] !== shape[d]) raise(T.ValueError, `all the input array dimensions except for the concatenation axis must match exactly, but along dimension ${d}, the array at index 0 has size ${shape[d]} and the array at index ${i} has size ${s[d]}`);
+    }
+  }
+  return [shape, ax];
+}
 function concat(arrs: NDArray[], axis: number): NDArray {
   if (arrs.length === 0) raise(T.ValueError, "need at least one array to concatenate");
-  const nd = arrs[0].ndim;
-  if (nd === 0) raise(T.ValueError, "zero-dimensional arrays cannot be concatenated");
-  const ax = normAxis(axis, nd);
+  const [shape, ax] = concatShape(arrs.map((a) => a.shape), axis);
   let dt = arrs[0].dt;
-  for (const a of arrs.slice(1)) {
-    if (a.ndim !== nd) raise(T.ValueError, `all the input array dimensions except for the concatenation axis must match exactly, but along dimension 0, the array at index 0 has ${nd} dimension(s) and the array at index 1 has ${a.ndim} dimension(s)`);
-    dt = promote(dt, a.dt);
-  }
-  const shape = arrs[0].shape.slice();
-  shape[ax] = arrs.reduce((s, a) => s + a.shape[ax], 0);
+  for (const a of arrs.slice(1)) dt = promote(dt, a.dt);
   const out = empty(shape, dt);
   let at = 0;
   for (const a of arrs) {
