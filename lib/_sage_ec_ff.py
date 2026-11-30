@@ -337,9 +337,9 @@ def _exact_integer(x):
 
 def _zero_scalar(Q):
     """Whether Q is a scalar Sage takes as the identity in point
-    arithmetic: the integer 0, or a Python float 0.0 (Sage's P + float(0)
+    arithmetic: the integer 0 (False too), or a Python float 0.0 (Sage's P + float(0)
     is P; an RR element is refused)."""
-    return (isinstance(Q, int) and not isinstance(Q, bool) and Q == 0) or (type(Q) is float and Q == 0.0)
+    return (isinstance(Q, int) and Q == 0) or (type(Q) is float and Q == 0.0)
 
 
 def point_set(E):
