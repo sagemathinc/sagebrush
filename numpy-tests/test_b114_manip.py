@@ -339,10 +339,12 @@ def parts(p, kth, axis=-1):
     # and the same after; compared as text, so NaN equals NaN)
     p = np.moveaxis(np.asarray(p), axis, -1)
     s = np.sort(p, axis=-1)
+    same = lambda x, y: repr(x.tolist()) == repr(y.tolist())
     ok, lo = True, 0
-    for k in sorted(set(int(k) for k in np.atleast_1d(kth))) + [p.shape[-1]]:
-        ok = ok and repr(np.sort(p[..., lo:k], axis=-1).tolist()) == repr(s[..., lo:k].tolist())
-        lo = k
+    for k in sorted(set(int(k) for k in np.atleast_1d(kth))):
+        ok = ok and same(np.sort(p[..., lo:k], axis=-1), s[..., lo:k]) and same(p[..., k], s[..., k])
+        lo = k + 1
+    ok = ok and same(np.sort(p[..., lo:], axis=-1), s[..., lo:])
     return ok, s.tolist()
 
 
@@ -358,6 +360,9 @@ show("partition kth array", parted(lambda: np.partition(v, np.array([1, 2])), [1
 show("partition axis 0", parted(lambda: np.partition([[2, 1], [0, 3]], 1, axis=0), 1, 0))
 show("partition None", parted(lambda: np.partition([[2, 1], [0, 3]], 1, axis=None), 1))
 show("partition nan", parted(lambda: np.partition([n, 1.0, 3.0, 2.0], 2), 2))
+# (the check itself: a wrong kth element, or a wrong part, is caught)
+print("parts catches a wrong pivot:", not parts([1.0, 2.0, n, 3.0], 2)[0], not parts([1.0, 3.0, 2.0, n], 1)[0],
+      not parts([2.0, 1.0, 3.0, 4.0], [0, 2])[0], parts([1.0, 2.0, 3.0, n], 2)[0])
 show("argpartition", lambda: parts(np.array([2, 1])[np.argpartition([2, 1], 0)], 0))
 show("argpartition kths", lambda: parts(v[np.argpartition(v, [0, 2])], [0, 2]))
 show("argpartition None", lambda: parts(np.array([2, 1, 0, 3])[np.argpartition([[2, 1], [0, 3]], 1, axis=None)], 1))
@@ -464,3 +469,83 @@ show("transpose float array", lambda: np.transpose([[1, 2]], np.array([1.0, 0.0]
 show("concat casting bytes", lambda: np.concatenate([[1]], casting=b"safe"))
 show("concat casting bad bytes", lambda: np.concatenate([[1]], casting=b"x"))
 show("concat casting upper", lambda: np.concatenate([[1]], casting="SAFE"))
+
+# review r0400
+show("concat weak int U", lambda: np.concatenate([12], axis=None, dtype="U"))
+show("concat weak int U safe", lambda: np.concatenate([12], axis=None, dtype="U", casting="safe"))
+show("concat weak int U2 safe", lambda: np.concatenate([12], axis=None, dtype="U2", casting="safe"))
+show("concat weak int U2 same_kind", lambda: np.concatenate([12], axis=None, dtype="U2"))
+show("concat weak int U no", lambda: np.concatenate([12], axis=None, dtype="U", casting="no"))
+show("concat weak float U and array", lambda: np.concatenate([1.5, np.array([12])], axis=None, dtype="U"))
+show("concat weak complex U", lambda: np.concatenate([1j], axis=None, dtype="U"))
+show("concat weak int object no", lambda: np.concatenate([12], axis=None, dtype=object, casting="no"))
+show("concat weak float object safe", lambda: np.concatenate([1.5, 2], axis=None, dtype=object, casting="safe"))
+show("concat weak int bool safe", lambda: np.concatenate([1], axis=None, dtype=bool, casting="safe"))
+for c in ["safe", "same_kind", "unsafe"]:
+    show("concat object to U3 " + c, lambda: np.concatenate([np.array([1], dtype=object)], dtype="U3", casting=c))
+    show("concat object to int " + c, lambda: np.concatenate([np.array([1], dtype=object)], dtype=int, casting=c))
+show("concat U to object safe", lambda: np.concatenate([np.array(["1"])], dtype=object, casting="safe"))
+show("concat int to object equiv", lambda: np.concatenate([np.array([1])], dtype=object, casting="equiv"))
+for src, ind, o in [([1, 2], [1, 0], ["x", "x"]), ([1, 2], [5], ["x"]), (["10", "20"], [1, 0], [0, 0]),
+                    (["1", "2"], [5], [0]), (["1a", "20"], [1, 0], [0, 0]), (["ab", "c"], [1, 0], ["x", "y"])]:
+    show("take out %r %r %r" % (src, ind, o), after(lambda y: np.take(np.array(src), ind, out=y), np.array(o)))
+show("take out object", after(lambda y: np.take([1, 2], [1, 0], out=y), np.array(["x", "4"], dtype=object)))
+show("take out from object", after(lambda y: np.take(np.array([1, 2], dtype=object), [1, 0], out=y), np.array(["3", "4"])))
+show("take out from object int", after(lambda y: np.take(np.array([1, 2], dtype=object), [1, 0], out=y), np.array([0, 0])))
+show("take out nan", after(lambda y: np.take([1, 2], [1, 0], out=y), np.array([n, 1.0])))
+show("take out 2-d", after(lambda y: np.take([[1, 2]], [1, 0], axis=1, out=y), np.array([["a", "b"]])))
+show("take out 0-d", after(lambda y: np.take(np.array(["1", "2"]), 1, out=y), np.array(0)))
+show("take out method", after(lambda y: np.array(["7", "8"]).take([1], out=y), np.array([0])))
+show("method sort axis None", after(lambda y: y.sort(axis=None), np.array([1, 3, 2])))
+show("method sort axis None descending", after(lambda y: y.sort(axis=None, descending=True), np.array([1, 3, 2])))
+show("method sort axis str kind", after(lambda y: y.sort(axis="a", kind="bad"), np.array([1, 3, 2])))
+show("method sort axis 5 kind", after(lambda y: y.sort(axis=5, kind="bad"), np.array([1, 3, 2])))
+show("method sort axis float descending", after(lambda y: y.sort(axis=1.0, descending=True), np.array([1, 3, 2])))
+show("method sort axis True", after(lambda y: y.sort(axis=True), np.array([[2, 1]])))
+show("argsort axis True descending", lambda: np.argsort([[2, 1]], axis=True, descending=True))
+show("argsort axis True", lambda: np.argsort([[2, 1]], axis=True))
+show("argsort axis True kind", lambda: np.argsort([[2, 1]], axis=True, kind="bad"))
+show("argsort axis float descending", lambda: np.argsort([[2, 1]], axis=1.0, descending=True))
+show("argsort axis 2**40", lambda: np.argsort([[2, 1]], axis=2 ** 40))
+show("argsort axis np.int8 descending", lambda: np.argsort([[2, 1]], axis=np.int8(1), descending=True))
+show("method argsort axis True", lambda: np.array([[2, 1]]).argsort(axis=True, descending=True))
+show("sort axis True descending", lambda: np.sort([[2, 1]], axis=True, descending=True))
+show("reshape 2-d array", lambda: np.reshape(np.arange(6), np.array([[2, 3]])))
+show("reshape 2-d bool array", lambda: np.reshape(np.arange(1), np.array([[True]])))
+show("reshape (0, 1) array", lambda: np.reshape(np.arange(6), np.zeros((0, 1), int)))
+show("method reshape 2-d array", lambda: np.arange(6).reshape(np.array([[2, 3]])))
+show("transpose 2-d array", lambda: np.transpose([[1, 2]], np.array([[1, 0]])))
+show("method transpose 2-d array", lambda: np.array([[1, 2]]).transpose(np.array([[1, 0]])))
+t = np.arange(6).reshape(2, 3).T
+f3 = np.asfortranarray(np.arange(24).reshape(2, 3, 4))
+show("stack dtype strides", lambda: np.stack([t, t], axis=1, dtype=np.float32).strides)
+show("concat dtype strides axis 1", lambda: np.concatenate([t, t], axis=1, dtype=float).strides)
+show("concat dtype strides axis 0", lambda: np.concatenate([t, t], axis=0, dtype=float).strides)
+show("concat dtype strides mixed", lambda: np.concatenate([t, t.copy()], axis=0, dtype=float).strides)
+show("concat dtype strides F 3-d", lambda: (np.concatenate([f3, f3], axis=1, dtype=float).strides, np.concatenate([f3, f3], axis=1, dtype=float).tolist() == np.concatenate([f3, f3], axis=1).tolist()))
+show("concat casting strides", lambda: np.concatenate([t, t], axis=1, casting="unsafe", dtype=np.int32).strides)
+show("partition strides", lambda: (np.partition(t, 0).strides, parts(np.partition(t, 0), 0)))
+show("partition strides axis 0", lambda: (np.partition(t, 1, axis=0).strides, parts(np.partition(t, 1, axis=0), 1, 0)))
+show("partition strides F 3-d", lambda: (np.partition(f3, 2).strides, parts(np.partition(f3, 2), 2)))
+show("partition strides sliced", lambda: np.partition(np.arange(12).reshape(3, 4)[:, ::2], 0).strides)
+show("partition strides transposed 3-d", lambda: np.partition(np.arange(24).reshape(2, 3, 4).transpose(1, 0, 2), 0).strides)
+for sr in [[2, 3], [0, 2], [2, 0], [-5, 0], [0, -5], [1, 1]]:
+    show("searchsorted empty keys sorter %r" % (sr,), lambda: np.searchsorted([1, 2], np.array([], int), sorter=sr))
+show("searchsorted empty keys sorter n=1", lambda: np.searchsorted([1], np.array([], int), sorter=[3]))
+show("searchsorted empty keys sorter n=3", lambda: np.searchsorted([1, 2, 3], np.array([], int), sorter=[0, 5, 1]))
+show("searchsorted empty a sorter", lambda: np.searchsorted([], np.array([], int), sorter=np.array([], int)))
+show("searchsorted empty keys str sorter", lambda: np.searchsorted(["a", "b"], np.array([], "U1"), sorter=[0, 2]))
+grid = []
+for seed in range(60):
+    x = [(seed * 7919 + i * 104729) % 13 for i in range(1 + seed % 9)]
+    w = [(seed * 31 + i * 17) % 15 - 1 for i in range(seed % 5)]
+    sr = [((seed * 13 + i * 5) % (len(x) + 2)) - 1 for i in range(len(x))]
+    for side in ("left", "right"):
+        for so in (None, sr):
+            try:
+                grid.append(np.searchsorted(x, w, side=side, sorter=so).tolist())
+            except ValueError as e:
+                grid.append(str(e))
+print("searchsorted unsorted grid:", grid)
+show("concat int U no", lambda: np.concatenate([np.array([1])], dtype="U", casting="no"))
+show("concat float U equiv", lambda: np.concatenate([np.array([1.5])], dtype="U", casting="equiv"))

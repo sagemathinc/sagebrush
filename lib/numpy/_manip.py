@@ -88,6 +88,13 @@ def m_take(self, indices, axis=None, out=None, mode="raise"):
             raise ValueError("output array does not match result of ndarray.take")
         if not out.flags.writeable:
             raise ValueError("WRITEBACKIFCOPY base is read-only")
+        if out.dtype != a.dtype:
+            # (NumPy takes into a copy of out in the array's dtype, then writes it back: out's values are cast to that
+            # dtype first, so one that can't be ('x' into int64) is an error before any index is checked)
+            if not _can_cast(a.dtype, out.dtype, "same_kind"):
+                _warnings.warn("Implicit casting of output to a different kind is deprecated. In a future version, this "
+                               "will result in an error. (Deprecated NumPy 2.5)", DeprecationWarning, stacklevel=3)
+            out.astype(a.dtype)
     size = 1
     for k in shape:
         size *= k
@@ -108,11 +115,33 @@ def m_take(self, indices, axis=None, out=None, mode="raise"):
         r = a[(slice(None),) * ax + (flat,)].reshape(shape)
     if out is None:
         return r[()] if r.ndim == 0 else r
-    if not _can_cast(a.dtype, out.dtype, "same_kind"):
-        _warnings.warn("Implicit casting of output to a different kind is deprecated. In a future version, this will "
-                       "result in an error. (Deprecated NumPy 2.5)", DeprecationWarning, stacklevel=3)
-    np._store(out, r, "cast")
+    if out.dtype != a.dtype:
+        _write_back(out, r)
+    else:
+        np._store(out, r, "cast")
     return out
+
+
+def _write_back(out, r):
+    # (r cast into out's dtype as NumPy's writeback casts it, element by element in C order: the elements before
+    # one that can't be cast ('1a' into int64) are written, then its error raised)
+    try:
+        v = r.astype(out.dtype)
+    except (ValueError, TypeError, OverflowError) as e:
+        err = e
+        flat = r.reshape(-1)
+        lo, hi = 0, flat.size  # (the longest prefix that casts: lo casts, hi doesn't)
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            try:
+                flat[:mid].astype(out.dtype)
+                lo = mid
+            except (ValueError, TypeError, OverflowError):
+                hi = mid
+        if lo:
+            m_put(out, np.arange(lo), flat[:lo].astype(out.dtype))
+        raise err
+    np._store(out, v, "cast")
 
 
 def take(a, indices, axis=None, out=None, mode="raise"):
@@ -212,13 +241,14 @@ def _can_cast(src, dst, casting):
     if casting in ("no", "equiv"):
         return False
     sk, dk = src.kind, dst.kind
+    # (anything becomes an object safely; an object becomes nothing else but unsafely, a string neither)
+    if "O" in (sk, dk):
+        return dk == "O"
     if "U" in (sk, dk):
         if dk != "U":
             return False
         need = src.itemsize // 4 if sk == "U" else _STRLEN.get(sk, _STRLEN.get(sk + str(src.itemsize), 0))
         return casting == "same_kind" or dst.itemsize == 0 or need <= dst.itemsize // 4
-    if "O" in (sk, dk):
-        return dk == "O"
     if casting == "same_kind" and (_KIND[sk] < _KIND[dk] or sk == dk or (sk, dk) == ("u", "i")):
         return True
     return _np.result_type(src, dst) == dst
@@ -291,10 +321,15 @@ def concatenate(arrays, axis=0, out=None, dtype=None, casting="same_kind"):
     parts, at = [], 0
     for i, x in enumerate(arrs):
         # (a weak Python number casts by its kind, whatever the rule but unsafe: an int into any number but bool, a
-        # float into a float or complex, a complex into a complex; its value is wrapped, as NumPy's)
-        ok = (casting == "unsafe" or target.kind in _WEAK[type(items[i])]) if weak and weak[i] else _can_cast(x.dtype, target, casting)
+        # float into a float or complex, a complex into a complex, any into an object; its value is wrapped, as
+        # NumPy's can_cast_pyscalar_scalar_to. Into a string, as its default dtype (int64, float64, complex128) casts)
+        if weak and weak[i]:
+            ok = casting == "unsafe" or target.kind in _WEAK[type(items[i])] + "O" or (target.kind == "U" and _can_cast(x.dtype, target, casting))
+        else:
+            ok = _can_cast(x.dtype, target, casting)
         if not ok:
-            raise _cast_error(x.dtype, target, casting, scalar[i])
+            # (an unsized string target named as the input's cast sizes it, <U21 for int64)
+            raise _cast_error(x.dtype, x.astype(target).dtype if target.kind == "U" and not target.itemsize else target, casting, scalar[i])
         if out is None:
             parts.append(x.astype(target))
             continue
@@ -303,7 +338,49 @@ def concatenate(arrays, axis=0, out=None, dtype=None, casting="same_kind"):
         n = x.shape[ax]
         np._store(out[(slice(None),) * ax + (slice(at, at + n),)], x.astype(target), "cast")
         at += n
-    return out if out is not None else _np.concatenate(parts, ax)
+    return out if out is not None else _laid_out(_np.concatenate(parts, ax), _multi_perm(arrs))
+
+
+def _multi_perm(arrs):
+    # (PyArray_CreateMultiSortedStridePerm: the axes from the largest stride to the smallest, as every input's strides
+    # agree, an axis of length 1 in an input no evidence, an ambiguous pair left in order; a new array is laid out so)
+    perm = list(range(arrs[0].ndim))
+    for i0 in range(1, len(perm)):
+        ipos, j0 = i0, perm[i0]
+        for i1 in range(i0 - 1, -1, -1):
+            j1, ambig, swap = perm[i1], True, False
+            for x in arrs:
+                if x.shape[j0] != 1 and x.shape[j1] != 1:
+                    if abs(x.strides[j0]) <= abs(x.strides[j1]):
+                        swap = False
+                    elif ambig:
+                        swap = True
+                    ambig = False
+            if not ambig:
+                if not swap:
+                    break
+                ipos = i1
+        perm[ipos + 1:i0 + 1] = perm[ipos:i0]
+        perm[ipos] = j0
+    return perm
+
+
+def _laid_out(r, perm):
+    # (r's values in a new array whose axes are laid out in perm's order, the last the fastest)
+    if perm == sorted(perm):
+        return r
+    o = np.empty(tuple(r.shape[d] for d in perm), r.dtype).transpose([perm.index(d) for d in range(len(perm))])
+    o[...] = r
+    return o
+
+
+def _copy_k(a):
+    # (a.copy(order="K"), as PyArray_NewLikeArray lays it out: C order when a is C-contiguous, F order when it is
+    # F-contiguous, else its axes by decreasing stride, ties in order)
+    if a.flags.c_contiguous or a.ndim < 2:
+        return np.array(a)
+    perm = list(range(a.ndim))[::-1] if a.flags.f_contiguous else sorted(range(a.ndim), key=lambda d: -abs(a.strides[d]))
+    return _laid_out(a, perm) if perm != sorted(perm) else np.array(a)
 
 
 def _stack_seq(arrays):
@@ -462,7 +539,9 @@ def sort(a, axis=-1, kind=None, order=None, stable=None, descending=None):
 
 
 def argsort(a, axis=-1, kind=None, order=None, stable=None, descending=None):
+    # (the axis read first, as PyArray_AxisConverter reads it: None, or an integer but not a bool)
     a = np.asarray(a)
+    axis = _axis_arg(axis)
     stable, descending = _sort_flags(kind, order, stable, descending)
     if not descending:
         return _np.argsort(a, axis, stable)
@@ -473,9 +552,13 @@ def argsort(a, axis=-1, kind=None, order=None, stable=None, descending=None):
 
 
 def m_sort(self, axis=-1, kind=None, order=None, stable=None, descending=None):
+    # (the axis read first, as an int (PyArray_PythonPyIntFromInt): the method has no axis=None; checked against the
+    # shape after the kind)
+    if isinstance(axis, float):
+        raise TypeError("integer argument expected, got float")
+    axis = _op.index(axis)
     stable, descending = _sort_flags(kind, order, stable, descending)
-    if axis is not None:
-        _index(axis, self.ndim)
+    _index(axis, self.ndim)
     if not self.flags.writeable:
         raise ValueError("sort array is read-only")
     self[...] = sort(self, axis, stable=stable or None, descending=descending or None)
@@ -545,10 +628,11 @@ def m_argpartition(self, kth, axis=-1, kind="introselect", order=None):
 
 
 def partition(a, kth, axis=-1, kind="introselect", order=None):
+    # (a copy laid out as the array is, NumPy's copy(order="K"))
     if axis is None:
         a, axis = np.asarray(a).flatten(), -1
     else:
-        a = np.array(a)
+        a = _copy_k(np.asarray(a))
     m_partition(a, kth, axis, kind, order)
     return a
 

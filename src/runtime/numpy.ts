@@ -5402,6 +5402,8 @@ newBuiltinModule("_numpy", (m) => {
   // (reshape's shape and transpose's axes, as NumPy's PyArray_IntpConverter reads them: a bool is no integer)
   const intpArg = (s: any): number[] => {
     if (typeName(s) === "bool") raise(T.TypeError, `expected a sequence of integers or a single integer, got '${F.str(s)}'`);
+    // (an array of rank two or more: its elements are arrays, none an index)
+    if (s instanceof NDArray && s.ndim > 1 && s.shape[0] > 0) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
     if ((Array.isArray(s) && s.some((x: any) => typeName(x) === "bool")) || (s instanceof NDArray && s.dt.kind === "b")) raise(T.TypeError, "an integer is required");
     // (an array's elements are its NumPy scalars, a float one no index)
     if (s instanceof NDArray && !s.dt.isInt && s.size) raise(T.TypeError, `'numpy.${s.dt.name}' object cannot be interpreted as an integer`);
@@ -5865,8 +5867,9 @@ newBuiltinModule("_numpy", (m) => {
   });
   // (np.searchsorted's search, lib/numpy's: a and v already of one dtype, as NumPy's binsearch and argbinsearch
   // (numpy/_core/src/npysort/binsearch.cpp, BSD-3-Clause, see NOTICE.md): NumPy's order (NaN last, complex values
-  // by real part then imaginary, a string by code points, an object by its <); each key searched from the last
-  // one's bounds, and a sorter's entries checked as the search reads them)
+  // by real part then imaginary, a string by code points, an object by its <); a sorter's entries checked as the
+  // search reads them. Numbers: every key bisected together, the interval halved from n each round, its first
+  // middle read (and checked) even with no keys; a string or object: each key searched from the last one's bounds)
   fn("_searchsorted", (a: any, v: any, right: any, sorter: any = null) => {
     const vals = (x: any): any[] => {
       const r: any[] = [];
@@ -5883,6 +5886,29 @@ newBuiltinModule("_numpy", (m) => {
     const cmp = O.truth(right) ? (x: any, y: any) => !less(y, x) : less;
     const perm = sorter === null ? null : vals(sorter);
     const out = empty(v.shape, D.int64);
+    if (a instanceof NDArray) {
+      const at = (i: number) => {
+        if (!perm) return A[i];
+        const j = perm[i];
+        if (j < 0 || j >= n) raise(T.ValueError, "Sorter index out of range.");
+        return A[j];
+      };
+      const m = V.length, base = new Array<number>(m).fill(0);
+      if (n > 0) {
+        let len = n, half = len >> 1;
+        len -= half;
+        const mid = at(half);
+        for (let k = 0; k < m; k++) if (cmp(mid, V[k])) base[k] = half;
+        while (len > 1) {
+          half = len >> 1;
+          len -= half;
+          for (let k = 0; k < m; k++) if (cmp(at(base[k] + half), V[k])) base[k] += half;
+        }
+        for (let k = 0; k < m; k++) if (cmp(at(base[k]), V[k])) base[k] += 1;
+      }
+      for (let k = 0; k < m; k++) out.data[k] = base[k];
+      return out;
+    }
     let lo = 0, hi = n, last = V[0];
     for (let k = 0; k < V.length; k++) {
       const key = V[k];
