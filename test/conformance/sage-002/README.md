@@ -29,10 +29,12 @@ The test runs the built CLI in Sage mode, validates complete ordered JSON rows, 
 
 ```sh
 python3 test/conformance/sage-002/generate.py
-python3 test/conformance/sage-002/record.py --sage-python sage -python
+# A tiny launcher preserves options belonging to the Sage command:
+printf '%s\n' '#!/bin/sh' 'exec sage -python "$@"' > reference-python.sh
+python3 test/conformance/sage-002/record.py --sage-python sh reference-python.sh
 ```
 
-`--sage-python` accepts an executable command that runs Python with real Sage available. The recorder checks the public `sage.version.version` metadata is exactly `10.10`, executes `oracle-input.py`, and records stdout. It rejects stderr, missing IDs and unexpected top-level reference refusals. `generate.py` produces inputs only; `session.py` uses public mathematical APIs only. Golden outputs are extracted solely from actual real-reference execution. The exact source, raw JSON stdout, version, UTC time, platform and input/output SHA-256 are included. A second reference execution verifies byte-identical observations.
+`--sage-python` accepts an executable command that runs Python with real Sage available. Put launcher options such as `-python` inside the wrapper, so argparse does not treat them as recorder options. The recorder checks the public `sage.version.version` metadata is exactly `10.10`, executes `oracle-input.py`, and records stdout. It rejects stderr, missing IDs and unexpected top-level reference refusals. `generate.py` produces inputs only; `session.py` uses public mathematical APIs only. Golden outputs are extracted solely from actual real-reference execution. The exact source, raw JSON stdout, version, UTC time, platform and input/output SHA-256 are included. A second reference execution verifies byte-identical observations.
 
 At the recorded base, 130 cases match and 20 are KNOWN: 36 integral-valued left/right solve-vector subcalls return ZZ instead of QQ. All 120 kernel observations, 200 consistent-solve defining equations and 160 inconsistent-solve refusals agree; matrix right-hand-side parents also agree.
 
