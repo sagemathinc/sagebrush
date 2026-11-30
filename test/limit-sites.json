@@ -7097,6 +7097,16 @@
   "owner": "raster/image I/O",
   "row": "inv-31"
  },
+ "lib/_pydatetime.py :: date._add_days :: if 0 < ordinal <= _MAXORDINAL: #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "CPython date and datetime representable range"
+ },
+ "lib/_pydatetime.py :: datetime._add_delta :: if 0 < ordinal <= _MAXORDINAL: #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "CPython date and datetime representable range"
+ },
  "lib/_pyjs_digest.py :: _compare_digest :: raise TypeError(\"unsupported operand types(s) or combination of types: '%s' and '%s'\" #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
@@ -13682,6 +13692,11 @@
   "class": "coverage",
   "owner": "python",
   "reason": "Named refusal for the unsupported 'w' array typecode."
+  },
+ "src/runtime/builtins.ts :: roundImpl :: if (!Number.isFinite(r)) raise(T.OverflowError, \"rounded value too large to represent\"); #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "CPython OverflowError for a rounded value outside the binary64 range."
  },
  "src/runtime/engine.ts ::  :: import { newBuiltinModule, heapLimit } from \"./modules\"; #0": {
   "class": "none",

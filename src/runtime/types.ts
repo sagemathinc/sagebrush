@@ -4195,6 +4195,8 @@ getset(object, "__dict__", (o) => {
 // and reflected dispatch with subclasses behave as in CPython.
 {
   const isNum = (x: any) => O.isPyInt(x) || O.isPyFloat(x);
+  const bits = [["and", O.and], ["or", O.or], ["xor", O.xor]] as const;
+  const intValue = (x: any) => typeof x === "boolean" ? +x : x;
   const numDunders = (cls: PyType, ok: (x: any) => boolean, intOnly: boolean) => {
     const bin = (name: string, f: (a: any, b: any) => any) => {
       method(cls, `__${name}__`, (a: any, b: any) => ((b = unbox(b)), ok(b) ? f(unbox(a), b) : NotImplemented));
@@ -4207,32 +4209,28 @@ getset(object, "__dict__", (o) => {
     bin("floordiv", O.floordiv);
     bin("mod", O.mod);
     bin("divmod", O.divmod);
-    // (a modulus: ints only, int's NotImplemented for another, float's
-    // CPython's TypeError; it recursed through the float's own __pow__,
-    // astra3 A13)
+    // Float's slot refuses a modulus before looking at the other operand.
     method(cls, "__pow__", (a: any, b: any, m: any = null) => {
+      if (m !== null && !intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       b = unbox(b);
       if (!ok(b)) return NotImplemented;
       if (m === null) return O.pow(unbox(a), b);
-      if (!intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       m = unbox(m);
       return O.isPyInt(m) ? O.pow(unbox(a), b, m) : NotImplemented;
     });
     method(cls, "__rpow__", (a: any, b: any, m: any = null) => {
+      if (m !== null && !intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       b = unbox(b);
       if (!ok(b)) return NotImplemented;
       if (m === null) return O.pow(b, unbox(a));
-      if (!intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
       m = unbox(m);
       return O.isPyInt(m) ? O.pow(b, unbox(a), m) : NotImplemented;
     });
     if (intOnly) {
       bin("lshift", O.lshift);
       bin("rshift", O.rshift);
-      bin("and", O.and);
-      bin("or", O.or);
-      bin("xor", O.xor);
-      method(cls, "__invert__", (a: any) => O.invert(unbox(a)));
+      for (const [name, f] of bits) bin(name, (a, b) => f(intValue(a), b));
+      method(cls, "__invert__", (a: any) => O.invert(intValue(unbox(a))));
     }
     // (int's take only ints, float's ints and floats: int.__eq__(1, 1.0) is
     // NotImplemented, as CPython's long_richcompare; astra3 A01)
@@ -4246,6 +4244,11 @@ getset(object, "__dict__", (o) => {
   };
   numDunders(int, O.isPyInt, true);
   numDunders(float, isNum, false);
+  for (const [name, f] of bits) {
+    method(T.bool, `__${name}__`, (a: any, b: any) => ((b = unbox(b)), O.isPyInt(b) ? f(a, b) : NotImplemented));
+    method(T.bool, `__r${name}__`, (a: any, b: any) => ((b = unbox(b)), O.isPyInt(b) ? f(b, a) : NotImplemented));
+  }
+  method(T.bool, "__invert__", (a: any) => O.invert(a));
   method(S, "__ne__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? s !== x : NotImplemented));
   method(S, "__le__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? O.strCmp(s, x) <= 0 : NotImplemented));
   method(S, "__gt__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? O.strCmp(s, x) > 0 : NotImplemented));
