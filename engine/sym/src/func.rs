@@ -982,18 +982,25 @@ pub fn erf(x: f64) -> f64 {
     if x < 0.0 {
         return -erf(-x);
     }
+    // (erf(0) is 0, of 0's sign: the series below never met its stopping test
+    // there, 0 < 1e-17 * 0, and n(erf(arg(e))) ran forever, past Stop)
+    if x == 0.0 {
+        return x;
+    }
     if x < 2.5 {
-        // Taylor series
+        // Taylor series: under 60 terms for x < 2.5; at most 200, each a poll
+        // of Stop
         let mut sum = x;
         let mut term = x;
         let x2 = x * x;
         let mut n = 0.0;
-        loop {
+        for _ in 0..200 {
+            sagebrush_interrupt::check();
             n += 1.0;
             term *= -x2 / n;
             let t = term / (2.0 * n + 1.0);
             sum += t;
-            if t.abs() < 1e-17 * sum.abs() {
+            if t.abs() <= 1e-17 * sum.abs() {
                 break;
             }
         }
