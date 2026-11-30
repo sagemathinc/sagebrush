@@ -82,14 +82,10 @@ def _square(a):
 
 
 def _prep(name, arrays):
-    """(the arrays as float64, the result dtype), as NumPy's linalg: its
-    _commonType gives float32 results only when every array is float32 (or
-    complex64), any other array (an integer or bool one too) float64, and
-    refuses float16 and long double; the computation is float64 either way
-    ('d->d' loops, the result cast after). Then the gufunc's 'same_kind' input
-    casts: a string or object array is refused with NumPy's UFuncTypeError
-    (nothing is converted from text). (Sagebrush can't make float16, long
-    double, bytes or datetime arrays yet, nor run complex linear algebra.)"""
+    """(the arrays as float64, the result dtype), as NumPy's _commonType:
+    float32 only when every array is float32 (or complex64), float16 and long
+    double refused; computed in float64, cast after. A string or object array:
+    the gufunc's UFuncTypeError"""
     single = True
     conv = False
     for a in arrays:
@@ -303,6 +299,7 @@ def _kernels():
 
 
 class _Result(tuple):
+    __slots__ = ()
     _fields = ()
 
     def __new__(cls, *values):
@@ -312,6 +309,11 @@ class _Result(tuple):
         if name in self._fields:
             return self[self._fields.index(name)]
         raise AttributeError(name)
+
+    def __setattr__(self, name, value):
+        if name in self._fields:
+            raise AttributeError("can't set attribute")
+        tuple.__setattr__(self, name, value)
 
     def __repr__(self):
         return "%s(%s)" % (type(self).__name__, ", ".join("%s=%r" % (f, v) for f, v in zip(self._fields, self)))
@@ -351,7 +353,11 @@ class QRResult(_Result):
 
 
 class SlogdetResult(_Result):
+    __slots__ = ()
     _fields = ("sign", "logabsdet")
+
+    def __new__(cls, sign, logabsdet):
+        return tuple.__new__(cls, (sign, logabsdet))
 
 
 def _eig(a, balance=True):

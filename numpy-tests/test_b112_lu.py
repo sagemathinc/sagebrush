@@ -57,15 +57,16 @@ for t in range(600):
     if t % 3 == 1:
         M = M / 4
     bound = float(np.prod(np.sqrt(np.sum(M * M, axis=1))))
-    # (solve: refused with NumPy's message, or a vector that solves the system or has blown up past 1e8 through
-    # the tiny pivot; det: at rounding level)
+    # (solve: refused with NumPy's message, or a finite vector, no larger than a rounding-level pivot makes it
+    # (1e20), with a backward error at rounding level: M @ x - 1 within 1e-12 of |M| |x|; det: at rounding level)
+    # (and the same LU's verdict in both: solve refuses exactly where det is 0)
+    d = L.det(M)
     try:
         x = L.solve(M, np.ones(n))
-        ok = x.shape == (n,) and (not np.all(np.isfinite(x)) or float(np.max(np.abs(x))) > 1e8 or
-                                  float(np.max(np.abs(M @ x - 1))) <= 1e-6 * (1 + float(np.max(np.abs(M))) * float(np.max(np.abs(x)))))
+        big = float(np.max(np.abs(x))) if x.shape == (n,) and np.all(np.isfinite(x)) else inf
+        ok = d != 0 and big <= 1e20 and float(np.max(np.abs(M @ x - 1))) <= 1e-12 * (1 + float(np.max(np.abs(M))) * big * n)
     except L.LinAlgError as e:
-        ok = str(e) == "Singular matrix"
-    d = L.det(M)
+        ok = d == 0 and str(e) == "Singular matrix"
     verdicts.append("s" if ok and abs(d) <= 1e-12 * bound else "x")
 print("refused or at rounding level", "".join(verdicts))
 
@@ -266,3 +267,48 @@ show("exact subnormal det", raising(lambda: L.det([[2, 0], [2.0 ** -1022, 1]])))
 show("exact subnormal slogdet", raising(lambda: L.slogdet([[2, 0], [2.0 ** -1022, 1]])))
 show("make short", lambda: type(s)._make([1]))
 show("replace unknown", lambda: s._replace(foo=0))
+
+# (third review) every product and sum of the factorization notes its exceptions (an underflowing product in the
+# update, an overflowing one masked by a NaN after it); the pivot's reciprocal only where there are rows below;
+# SlogdetResult's constructor and read-only fields as NumPy's named tuple
+for n in (2, 33, 34, 256):
+    A = np.eye(n)
+    A[:2, :2] = [[1, 2.0 ** -600], [2.0 ** -600, 1]]
+    show("update underflow det %d" % n, raising(lambda: L.det(A)))
+    show("update underflow slogdet %d" % n, raising(lambda: L.slogdet(A)))
+for n in (1, 2, 3, 34):
+    D = np.diag([1e308] + [1.0] * (n - 1))
+    show("reciprocal underflow det %d" % n, raising(lambda: L.det(D)))
+    show("reciprocal underflow slogdet %d" % n, raising(lambda: L.slogdet(D)))
+    show("reciprocal last det %d" % n, raising(lambda: L.det(D[::-1, ::-1])))
+show("masked overflow det", raising(lambda: L.det([[nan, 1e308], [1e308, inf]])))
+show("masked overflow slogdet", raising(lambda: L.slogdet([[nan, 1e308], [1e308, inf]])))
+show("masked overflow warn", lambda: L.det([[nan, 1e308], [1e308, inf]]))
+show("subnormal multiplier", raising(lambda: L.det([[-7, inf], [1e-310, 5e-324]])))
+
+
+def warning(f):
+    def g():
+        with np.errstate(all="warn"):
+            return f()
+    return g
+
+
+show("subnormal multiplier warn", warning(lambda: L.det([[-7, 1], [1e-310, 5e-324]])))
+show("masked overflow all warn", warning(lambda: L.slogdet([[nan, 1e308], [1e308, inf]])))
+show("update underflow warn", warning(lambda: L.det([[1, 2.0 ** -600], [2.0 ** -600, 1]])))
+show("result one field", lambda: type(s)(1))
+show("result three fields", lambda: type(s)(1, 2, 3))
+show("result keywords", lambda: type(s)(sign=1, logabsdet=2))
+show("result mixed", lambda: type(s)(1, logabsdet=2))
+show("result twice", lambda: type(s)(1, sign=2))
+show("result unknown keyword", lambda: type(s)(1, 2, foo=3))
+show("result no fields", lambda: type(s)())
+
+
+def assign():
+    s.sign = 2
+
+
+show("result assign", assign)
+print("result unchanged", s)

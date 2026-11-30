@@ -9,7 +9,7 @@ import { join } from "node:path";
 // the last pivot rounds differently: one side gets an exact zero pivot (LinAlgError('Singular matrix'), det 0), the
 // other a tiny nonzero one (a solution). Of 3,000 rank-deficient integer matrices (n = 2..8), these 14 (all n = 8)
 // are the ones where the verdicts differ; none of 1,000 nonsingular ones (n <= 33) is called singular by either.
-// numpy: NumPy 2.5's verdict (scipy-openblas 0.3.34, Haswell kernels); ours: Sagebrush's, held here so that a
+// numpy: NumPy 2.5's verdict (scipy-openblas 0.3.33, Haswell kernels); ours: Sagebrush's, held here so that a
 // change in it is seen. The default path and the one without WebAssembly agree (both run this LU).
 const CLI = join(__dirname, "..", "src", "cli.js");
 const ROWS: { A: number[][]; numpy: string; ours: string }[] = [
@@ -47,5 +47,39 @@ for (const env of [{}, { SAGEBRUSH_NO_WASM: "1" }]) {
     assert.deepEqual(out.trim().split("\n"), ROWS.map((r) => `${r.ours} ${r.ours === "singular" ? "True" : "False"}`));
     // (each row is a known difference: NumPy's verdict is the other one)
     for (const r of ROWS) assert.notEqual(r.numpy, r.ours);
+  });
+}
+
+// Known differences: 'NaN pivot differs from OpenBLAS's idamax' (B112). Where a column of the elimination holds a
+// NaN, NumPy's pivot is what OpenBLAS's idamax kernel answers: its SSE2 max reductions pass NaNs over or return them
+// depending on where the NaNs fall among the SIMD lanes and on the column's length (the first block below, n = 16,
+// has a NaN third pivot in NumPy; the same block in eye(8) or smaller gets -inf, as here). Sagebrush takes the first
+// largest |a|, passing NaNs over unless the first element is one (src/runtime/numpy_linalg.ts getf2), and does not
+// emulate the kernel, so on such matrices det's and slogdet's values (their warnings agree) and solve's NaN pattern
+// can differ. numpy: NumPy 2.5's det, slogdet and the first solve components (scipy-openblas 0.3.33, the same on its
+// Haswell and SkylakeX kernels); ours: Sagebrush's, held here so that a change in them is seen.
+const NAN_ROWS: { n: number; block: string; numpy: string; ours: string }[] = [
+  { n: 16, block: "[[0, 1e-310, 1], [1, 0, 1], [0, 1, inf]]", numpy: "nan -1.0 nan [nan, nan, nan]", ours: "-inf -1.0 inf [nan, nan, -0.0]" },
+  { n: 34, block: "[[0, 1e-310, 1], [1, 0, 1], [0, 1, inf]]", numpy: "nan 1.0 nan [nan, nan, nan]", ours: "-inf -1.0 inf [nan, nan, -0.0]" },
+  { n: 33, block: "[[0, 0], [1e-310, inf]]", numpy: "nan -1.0 nan [nan, nan]", ours: "nan 1.0 nan [nan, -0.0]" },
+];
+
+for (const env of [{}, { SAGEBRUSH_NO_WASM: "1" }]) {
+  test(`NaN pivot differs from OpenBLAS's idamax: the known rows keep Sagebrush's results${"SAGEBRUSH_NO_WASM" in env ? " (no WebAssembly)" : ""}`, () => {
+    const code = [
+      "import warnings, numpy as np",
+      "warnings.simplefilter('ignore')",
+      "inf = np.inf",
+      ...NAN_ROWS.map((r) => `rows_${r.n} = (${r.n}, ${r.block})`),
+      `for n, blk in [${NAN_ROWS.map((r) => `rows_${r.n}`).join(", ")}]:`,
+      "    A = np.eye(n)",
+      "    k = len(blk)",
+      "    A[:k, :k] = blk",
+      "    s, l = np.linalg.slogdet(A)",
+      "    print(repr(float(np.linalg.det(A))), repr(float(s)), repr(float(l)), [float(v) for v in np.linalg.solve(A, np.ones(n))[:k]])",
+    ].join("\n");
+    const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8", env: { ...process.env, ...env } });
+    assert.deepEqual(out.trim().split("\n"), NAN_ROWS.map((r) => r.ours));
+    for (const r of NAN_ROWS) assert.notEqual(r.numpy, r.ours);
   });
 }

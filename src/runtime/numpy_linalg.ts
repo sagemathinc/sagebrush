@@ -77,10 +77,11 @@ function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number
     wide = !(x <= 2.5822498780869086e120) || (x !== 0 && x < 3.872591914849318e-121);
   }
   const N = nd && !wide ? luNd(v0, n, null, 0, what) : null;
-  // (engine/nd factors only finite matrices; factors with an Inf, a NaN or a tiny pivot are recomputed by lu())
-  if (N && !luOdd(N.diag, n, 1)) return { sign: N.sign, d: N.diag, s: 1, fpe: 0, singular: N.singular };
+  // (engine/nd factors only finite matrices; factors with an Inf, a NaN or a tiny pivot, or where an exception could
+  // be missed (luTiny), are recomputed by lu())
+  if (N && !luOdd(N.diag, n, 1) && !N.tiny) return { sign: N.sign, d: N.diag, s: 1, fpe: 0, singular: N.singular };
   const [A] = mat(a);
-  const L = lu(A, n, !wide);
+  const L = lu(A, n, !wide, true);
   const finiteIn = allFinite(A);
   let fpe = L.fpe ?? 0;
   // (an Inf in the factors of a finite matrix: overflow; a NaN in A or in its factors: invalid)
@@ -173,16 +174,46 @@ function nrm2(x: Float64Array, off: number, n: number, stride: number): number {
 export const LU_GETF2_MAX = 33;
 const DBL_MIN = 2.2250738585072014e-308;
 
-// Whether the product (or quotient, q = x / y) v of nonzero x and y, a tiny result, was rounded: to 0 always; else
-// the same operation 2^600 up, in the normal range, gives the exact result unless it was (x86 raises underflow only for an inexact
-// tiny result: 2^-1022 * 0.5 is exact)
-const UP = 2 ** 600;
+// Whether the product v (or the quotient q = x / y) of nonzero finite x and y, a tiny result, was rounded (x86 raises
+// underflow only for an inexact tiny result: 2^-1022 * 0.5 is exact): to 0 always; else exactProduct decides
 function inexactProduct(x: number, y: number, v: number): boolean {
-  return v === 0 || (x * UP) * y !== v * UP;
+  return v === 0 || !exactProduct(x, y, v);
 }
 function inexactQuotient(x: number, y: number, q: number): boolean {
-  return q === 0 || (x * UP) / y !== q * UP;
+  return q === 0 || !exactProduct(q, y, x);
 }
+
+// x * 2^k, exactly (in steps that stay in range, for an x whose result is a normal number)
+function scale2(x: number, k: number): number {
+  for (; k > 1000; k -= 1000) x *= 2 ** 1000;
+  for (; k < -1000; k += 1000) x *= 2 ** -1000;
+  return x * 2 ** k;
+}
+
+// Whether v is exactly x * y (nonzero finite x, y, v): both scaled by powers of two to about 1 (exact), their product
+// and its rounding error by Dekker's two-product (no fused multiply-add needed), then v compared at that scale
+function exactProduct(x: number, y: number, v: number): boolean {
+  const kx = -Math.floor(Math.log2(Math.abs(x))), ky = -Math.floor(Math.log2(Math.abs(y)));
+  const a = scale2(x, kx), b = scale2(y, ky), p = a * b;
+  const ca = 134217729 * a, ah = ca - (ca - a), al = a - ah;
+  const cb = 134217729 * b, bh = cb - (cb - b), bl = b - bh;
+  const e = ((ah * bh - p) + ah * bl + al * bh) + al * bl;
+  return e === 0 && scale2(v, kx + ky) === p;
+}
+
+// The floating-point exceptions (bits: 1 overflow, 2 underflow, 4 invalid) of m = x * y and of s = x + y, as x86's
+// arithmetic raises them: a NaN from non-NaN operands (0 * Inf, Inf - Inf), invalid; an Inf from finite ones,
+// overflow; an inexact tiny product, underflow (a sum's tiny result is exact)
+function mulFpe(x: number, y: number, m: number): number {
+  if (m !== m) return x === x && y === y ? 4 : 0;
+  if (m - m !== 0) return x - x === 0 && y - y === 0 ? 1 : 0;
+  return x !== 0 && y !== 0 && inexactProduct(x, y, m) ? 2 : 0;
+}
+function addFpe(x: number, y: number, s: number): number {
+  if (s !== s) return x === x && y === y ? 4 : 0;
+  return x - x === 0 && y - y === 0 ? 1 : 0;
+}
+const DBL_MAX = Number.MAX_VALUE;
 
 function allFinite(x: Float64Array): boolean {
   for (let i = 0; i < x.length; i++) if (x[i] - x[i] !== 0) return false;
@@ -194,14 +225,19 @@ function allFinite(x: Float64Array): boolean {
 // 4, 2, 1), in plain double arithmetic: column j updated by the interchanges so far, its U part by dot products with
 // L's rows, its L part by one matrix-vector product, then the pivot (the first largest |a|) and the scaling by its
 // reciprocal. Nothing is skipped for a zero multiplier, so an Inf or NaN reaches what LAPACK's arithmetic reaches.
-// As OpenBLAS: a zero pivot is recorded and its column left as it is; a NaN pivot is neither swapped nor divided by;
-// an infinite one zeroes its column (its reciprocal is 0, and OpenBLAS's scal by 0 stores zeros). Below LAPACK's
-// safe minimum the column is divided by the pivot, as LAPACK's dgetf2 does (OpenBLAS's getf2 leaves that column
-// unswapped and unscaled; not followed).
-function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean; fpe?: number } {
+// As OpenBLAS: a zero pivot is recorded and its column left as it is; a NaN pivot, or a nonzero one below LAPACK's
+// safe minimum, is neither swapped nor divided by (its interchange is still recorded); an infinite one zeroes its
+// column (its reciprocal is 0, and OpenBLAS's scal by 0 stores zeros); the reciprocal is computed only where there
+// are rows below (so det([[1e308]]) raises no underflow, det(diag([1e308, 1])) does).
+// The pivot search: the first largest |a|, NaNs passed over unless the first element is one. OpenBLAS's idamax
+// kernel (SSE2 max reductions) answers otherwise for some columns holding a NaN: its choice depends on where the
+// NaNs fall among its SIMD lanes and on the column's length (in eye(n) with [[0,1e-310,1],[1,0,1],[0,1,inf]] in its
+// corner, NumPy's third pivot is -inf for n <= 8, a NaN from n = 16), which is not emulated, so results there can
+// differ from NumPy's (test/numpy-b112-lu-known.test.ts holds such rows).
+function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean } {
   const a = Float64Array.from(A);
-  const ipiv = new Int32Array(n), col = new Float64Array(n);
-  let singular = false, fpe = 0;
+  const ipiv = new Int32Array(n);
+  let singular = false;
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < j; i++) {
       const p = ipiv[i];
@@ -211,7 +247,6 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
         a[p * n + j] = t;
       }
     }
-    for (let i = 0; i < n; i++) col[i] = a[i * n + j];
     // U's column j above the diagonal: b[i] -= L[i, 0:i] . b[0:i] (ddot, non-unit stride: two partial sums)
     for (let i = 1; i < j; i++) {
       let t1 = 0, t2 = 0, k = 0;
@@ -254,13 +289,116 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
         a[ro + j] -= t;
       }
     }
-    // (an Inf made from finite terms: overflow, which det and slogdet report)
-    for (let r = 0; r < n; r++) {
-      const v = a[r * n + j];
-      if ((v === Infinity || v === -Infinity) && col[r] - col[r] === 0) {
-        let fin = true;
-        for (let c = 0, e = Math.min(r, j); c < e && fin; c++) fin = a[r * n + c] - a[r * n + c] === 0 && a[c * n + j] - a[c * n + j] === 0;
-        if (fin) fpe |= 1;
+    let p = j, big = Math.abs(a[j * n + j]);
+    for (let i = j + 1; i < n; i++) {
+      const v = Math.abs(a[i * n + j]);
+      if (v > big) {
+        big = v;
+        p = i;
+      }
+    }
+    ipiv[j] = p;
+    const t = a[p * n + j];
+    if (t === 0) {
+      singular = true;
+      continue;
+    }
+    if (!(Math.abs(t) >= DBL_MIN)) continue;
+    if (p !== j) {
+      for (let c = 0; c <= j; c++) {
+        const u = a[j * n + c];
+        a[j * n + c] = a[p * n + c];
+        a[p * n + c] = u;
+      }
+    }
+    if (j + 1 === n) continue;
+    const r = 1 / t;
+    if (r === 0) for (let i = j + 1; i < n; i++) a[i * n + j] = 0;
+    else for (let i = j + 1; i < n; i++) a[i * n + j] *= r;
+  }
+  return { lu: a, ...lupiv(ipiv, n), singular };
+}
+
+// The pivots ipiv (row j interchanged with row ipiv[j], in order) as the permutation and its sign
+function lupiv(ipiv: Int32Array, n: number): { piv: number[]; sign: number } {
+  const piv = Array.from({ length: n }, (_, i) => i);
+  let sign = 1;
+  for (let j = 0; j < n; j++) {
+    const p = ipiv[j];
+    if (p !== j) {
+      [piv[j], piv[p]] = [piv[p], piv[j]];
+      sign = -sign;
+    }
+  }
+  return { piv, sign };
+}
+
+// getf2 with every multiplication and addition noting its floating-point exceptions (mulFpe, addFpe), the same values;
+// det and slogdet report them (solve and inv don't look at them)
+function getf2Fpe(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean; fpe: number } {
+  const a = Float64Array.from(A);
+  const ipiv = new Int32Array(n);
+  let singular = false, fpe = 0;
+  // (a product and a sum, their exceptions noted; the values are the plain ones)
+  const mul = (x: number, y: number) => {
+    const m = x * y;
+    if (!(Math.abs(m) >= DBL_MIN && Math.abs(m) <= DBL_MAX) && (m !== 0 || (x !== 0 && y !== 0 && x === x && y === y))) fpe |= mulFpe(x, y, m);
+    return m;
+  };
+  const add = (x: number, y: number) => {
+    const s = x + y;
+    if (!(Math.abs(s) <= DBL_MAX)) fpe |= addFpe(x, y, s);
+    return s;
+  };
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < j; i++) {
+      const p = ipiv[i];
+      if (p !== i) {
+        const t = a[i * n + j];
+        a[i * n + j] = a[p * n + j];
+        a[p * n + j] = t;
+      }
+    }
+    // U's column j above the diagonal: b[i] -= L[i, 0:i] . b[0:i] (ddot, non-unit stride: two partial sums)
+    for (let i = 1; i < j; i++) {
+      let t1 = 0, t2 = 0, k = 0;
+      const n1 = i & -4, ri = i * n;
+      for (; k < n1; k += 4) {
+        const m1 = mul(a[k * n + j], a[ri + k]), m2 = mul(a[(k + 1) * n + j], a[ri + k + 1]);
+        const m3 = mul(a[(k + 2) * n + j], a[ri + k + 2]), m4 = mul(a[(k + 3) * n + j], a[ri + k + 3]);
+        t1 = add(t1, add(m1, m3));
+        t2 = add(t2, add(m2, m4));
+      }
+      for (; k < i; k++) t1 = add(t1, mul(a[k * n + j], a[ri + k]));
+      a[ri + j] = add(a[ri + j], -add(t1, t2));
+    }
+    // b[j:n] -= A[j:n, 0:j] b[0:j] (dgemv_n's grouping: rows in blocks of 4, columns in groups of 4, 2, 1; the last
+    // n mod 4 rows each by one running sum)
+    if (j > 0) {
+      const m = n - j, mm = m - (m & 3), r1 = j + mm;
+      // (column group by column group, each row's updates in the kernel's order)
+      let c = 0;
+      for (; c + 4 <= j; c += 4) {
+        const x0 = a[c * n + j], x1 = a[(c + 1) * n + j], x2 = a[(c + 2) * n + j], x3 = a[(c + 3) * n + j];
+        for (let r = j; r < r1; r++) {
+          const ro = r * n;
+          a[ro + j] = add(a[ro + j], -add(add(mul(a[ro + c], x0), mul(a[ro + c + 2], x2)), add(mul(a[ro + c + 1], x1), mul(a[ro + c + 3], x3))));
+        }
+      }
+      if (j & 2) {
+        const x0 = a[c * n + j], x1 = a[(c + 1) * n + j];
+        for (let r = j; r < r1; r++) a[r * n + j] = add(a[r * n + j], -add(mul(a[r * n + c], x0), mul(a[r * n + c + 1], x1)));
+        c += 2;
+      }
+      if (j & 1) {
+        const x0 = a[c * n + j];
+        for (let r = j; r < r1; r++) a[r * n + j] = add(a[r * n + j], -mul(a[r * n + c], x0));
+      }
+      for (let r = j + mm; r < n; r++) {
+        const ro = r * n;
+        let t = 0;
+        for (let c = 0; c < j; c++) t = add(t, mul(a[ro + c], a[c * n + j]));
+        a[ro + j] = add(a[ro + j], -t);
       }
     }
     let p = j, big = Math.abs(a[j * n + j]);
@@ -277,8 +415,6 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
       singular = true;
       continue;
     }
-    // (a NaN pivot, or one below the safe minimum: neither swapped nor scaled by, as OpenBLAS's getf2 does; the
-    // interchange is still recorded, and applied to the later columns and to B)
     if (!(Math.abs(t) >= DBL_MIN)) continue;
     if (p !== j) {
       for (let c = 0; c <= j; c++) {
@@ -287,38 +423,44 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
         a[p * n + c] = u;
       }
     }
+    if (j + 1 === n) continue;
     const r = 1 / t;
     if (r === 0) for (let i = j + 1; i < n; i++) a[i * n + j] = 0;
     else {
       if (Math.abs(r) < DBL_MIN && inexactQuotient(1, t, r)) fpe |= 2;
-      for (let i = j + 1; i < n; i++) {
-        const v = a[i * n + j], w = v * r;
-        a[i * n + j] = w;
-        if (v - v === 0 && v !== 0) {
-          if (w - w !== 0) fpe |= 1;
-          else if (Math.abs(w) < DBL_MIN && inexactProduct(v, r, w)) fpe |= 2;
-        }
-      }
+      for (let i = j + 1; i < n; i++) a[i * n + j] = mul(a[i * n + j], r);
     }
   }
-  const piv = Array.from({ length: n }, (_, i) => i);
-  let sign = 1;
-  for (let j = 0; j < n; j++) {
-    const p = ipiv[j];
-    if (p !== j) {
-      [piv[j], piv[p]] = [piv[p], piv[j]];
-      sign = -sign;
-    }
-  }
-  return { lu: a, piv, sign, singular, fpe };
+  return { lu: a, ...lupiv(ipiv, n), singular, fpe };
 }
 
-function lu(A: Float64Array, n: number, kernels = true): { lu: Float64Array; piv: number[]; sign: number; singular: boolean; fpe?: number } {
-  if (n <= LU_GETF2_MAX) return getf2(A, n);
+// Whether a factorization's elements (all of them) could hide an underflow or an overflow of NumPy's arithmetic from
+// the kernels (which don't note exceptions) for a finite matrix with entries in [2^-400, 2^400] (or 0): a nonzero
+// factor below 2^-511 (a product of two factors, every product of the elimination, can then be tiny) or past 2^1021
+// (a pivot whose reciprocal is tiny); an Inf or NaN is luOdd's
+function luTiny(x: Float64Array): boolean {
+  for (let i = 0; i < x.length; i++) {
+    const v = Math.abs(x[i]);
+    if ((v !== 0 && v < 1.4916681462400413e-154) || v > 2.247116418577895e307) return true;
+  }
+  return false;
+}
+
+// With fpe true (det and slogdet), the exceptions of NumPy's arithmetic noted (mulFpe, addFpe): the plain getf2's
+// and the WebAssembly kernel's factors are used only where luTiny says none can be missed (kernels true: a finite
+// matrix whose entries are in [2^-400, 2^400] or 0)
+function lu(A: Float64Array, n: number, kernels = true, fpe0 = false): { lu: Float64Array; piv: number[]; sign: number; singular: boolean; fpe?: number } {
+  if (n <= LU_GETF2_MAX) {
+    if (!fpe0) return getf2(A, n);
+    // (for a finite matrix with entries in [2^-400, 2^400] or 0 (kernels true), factors that luTiny passes and with
+    // no Inf or NaN show that no exception was raised: the plain getf2's are taken)
+    const L = kernels ? getf2(A, n) : null;
+    return L && allFinite(L.lu) && !luTiny(L.lu) ? { ...L, fpe: 0 } : getf2Fpe(A, n);
+  }
   // (the WebAssembly kernel skips a zero multiplier, which an Inf or NaN must not be, and divides by a pivot below
   // the safe minimum: for those (an Inf or NaN in A, or made in the factors, or such a pivot), the loop below)
   const w = kernels && allFinite(A) ? wasmLU(A, n) : null;
-  if (w && !luOdd(w.lu, n, n + 1)) return w;
+  if (w && !luOdd(w.lu, n, n + 1) && !(fpe0 && luTiny(w.lu))) return w;
   const a = Float64Array.from(A);
   const piv = Array.from({ length: n }, (_, i) => i);
   let sign = 1, singular = false, fpe = 0;
@@ -349,8 +491,10 @@ function lu(A: Float64Array, n: number, kernels = true): { lu: Float64Array; piv
     let finite = true;
     for (let j = k + 1; j < n && finite; j++) finite = a[k * n + j] - a[k * n + j] === 0;
     const inf = normal && 1 / d === 0;
-    // (and the exceptions det and slogdet report: a multiplier past the range or rounded below it, an Inf made from
-    // finite terms)
+    // (and the exceptions det and slogdet report, as getf2's: the pivot's reciprocal (OpenBLAS's panels scale by it,
+    // where there are rows below) rounded below the range, a multiplier past it or rounded below it, every product
+    // and sum of the update)
+    if (fpe0 && normal && !inf && k + 1 < n && Math.abs(1 / d) < DBL_MIN && inexactQuotient(1, d, 1 / d)) fpe |= 2;
     for (let i = k + 1; i < n; i++) {
       const e = a[i * n + k];
       const f = inf ? (a[i * n + k] = 0) : normal ? (a[i * n + k] /= d) : e;
@@ -359,12 +503,14 @@ function lu(A: Float64Array, n: number, kernels = true): { lu: Float64Array; piv
         else if (Math.abs(f) < DBL_MIN && inexactQuotient(e, d, f)) fpe |= 2;
       }
       if (f === 0 && finite) continue;
-      const fin = f - f === 0;
-      for (let j = k + 1; j < n; j++) {
-        const o = a[i * n + j], v = o - f * a[k * n + j];
-        a[i * n + j] = v;
-        if (v - v !== 0 && fin && o - o === 0 && a[k * n + j] - a[k * n + j] === 0 && v === v) fpe |= 1;
-      }
+      if (fpe0) {
+        for (let j = k + 1; j < n; j++) {
+          const u = a[k * n + j], m = f * u, o = a[i * n + j], v = o - m;
+          a[i * n + j] = v;
+          if (!(Math.abs(m) >= DBL_MIN && Math.abs(m) <= DBL_MAX) && (m !== 0 || (f !== 0 && u !== 0 && f === f && u === u))) fpe |= mulFpe(f, u, m);
+          if (!(Math.abs(v) <= DBL_MAX)) fpe |= addFpe(o, m, v);
+        }
+      } else for (let j = k + 1; j < n; j++) a[i * n + j] -= f * a[k * n + j];
     }
   }
   return { lu: a, piv, sign, singular, fpe };
