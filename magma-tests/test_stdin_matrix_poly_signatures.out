@@ -81,6 +81,20 @@ Argument types given: RngUPolElt[FldFin]
     <t + 2, 1>,
     <t + 3, 1>
 ]
+[
+    <t + 2, 1>,
+    <t + 3, 1>
+]
+[
+    <t + 2, 1>,
+    <t + 3, 1>
+]
+
+>> Factorization(t^2+1 : Al := "gks");
+                ^
+Runtime error in 'Factorization': Bad value for parameter 'Al' (gks)
+Argument types given: RngUPolElt[FldFin]
+
 
 >> Factorization(12 : Al := "Default");
                 ^

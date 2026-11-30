@@ -7148,7 +7148,7 @@ def _factorization_al(n, *, Al=None, Proof=None):
             raise _param_undefined("Factorization", "Al", (n,))
         if not isinstance(n, _MFFPoly):
             raise MagmaError("Invalid parameter lhs 'Al'", "'Factorization'")
-        if Al not in ("Default", "BerlekampSmall"):
+        if Al not in ("Default", "BerlekampSmall", "BerlekampLarge", "GKS"):
             raise MagmaError("Bad value for parameter 'Al' (%s)\nArgument types given: %s" % (Al, _ext_type(n)),
                              "'Factorization'")
     if Proof is not None and poly:

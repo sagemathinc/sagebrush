@@ -26,6 +26,8 @@ Roots(x-1 : Max := 1/1);
 Factorization(x+1 : Al := "Default");
 Factorization(t^2+1 : Al := "Nonsense");
 print Factorization(t^2+1 : Al := "BerlekampSmall");
+print Factorization(t^2+1 : Al := "BerlekampLarge"), Factorization(t^2+1 : Al := "GKS");
+Factorization(t^2+1 : Al := "gks");
 Factorization(12 : Al := "Default");
 print Factorization(12 : Proof := false);
 Factorization(12 : Proof := 1);
