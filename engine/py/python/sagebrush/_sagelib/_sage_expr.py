@@ -4054,8 +4054,8 @@ def log(v, b=None, base=None):
         if b is not None:
             raise TypeError("log() got both b and base")
         b = base
-    from _sage_ff import FiniteFieldElement, IntegerMod
-    if isinstance(v, (IntegerMod, FiniteFieldElement)):
+    ff = _sys.modules.get("_sage_ff")
+    if ff is not None and isinstance(v, (ff.IntegerMod, ff.FiniteFieldElement)):
         return v.log() if b is None else v.log(b)
     if b is None:
         return _log1(v)

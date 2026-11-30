@@ -1,0 +1,64 @@
+04 prime field all [1, 2]
+04 nonidentity square [4, 3]
+04 extension field all [1, b + 1, 2, 2*b + 2]
+04 cube [2, 14, 3]
+04 mixed exponent [6, 7]
+05 large exponent one 1
+05 large exponent one all [12]
+06 zeroth roots [a, a + 1, 1]
+06 zeroth roots none []
+06 zeroth root one 1
+07 fractional exponent TypeError
+07 integral rational exponent a + 1
+08 extension option 2
+08 exponent by keyword 2
+08 extension refusal NotImplementedError
+08 extension options by position [2]
+08 unknown algorithm ValueError
+09 quadratic extension sqrt2
+09 quadratic relation True
+09 composite quadratic extension sqrt3
+09 composite quadratic relation True
+09 composite extension parent Univariate Quotient Polynomial Ring in sqrt3 over Ring of integers modulo 8 with modulus x^2 + 5
+09 prime shortcut and extension NotImplementedError
+09 all extensions NotImplementedError
+09 default all extensions NotImplementedError
+09 large base-ring roots only []
+09 nonsquare default all []
+09 extension field refusal NotImplementedError
+11 top-level sqrt [1, 2]
+11 top-level no extension []
+11 integer roots [2, -2]
+12 nonunit argument ValueError
+12 nonunit base ValueError
+13 trivial ring 0
+14 zero base ArithmeticError
+14 zero argument ArithmeticError
+14 small field zero 0
+15 required base TypeError
+15 checked order 1
+15 incorrect order ValueError
+15 unchecked order 2
+16 constant base 2
+16 nonconstant base TypeError
+17 zero order ArithmeticError
+18 default field 1
+18 default modulus x^24 + x^16 + x^15 + x^14 + x^13 + x^10 + x^9 + x^7 + x^5 + x^3 + 1
+19 explicit backend ArithmeticError
+19 default backend still distinct 0
+20 coefficient list too long ValueError
+20 exact coefficient count a
+21 zero factorization ArithmeticError
+21 zero roots ArithmeticError
+22 proof option (x + 1) * (x + 2)
+23 roots in integers [(0, 1)]
+23 roots after coefficient lift []
+23 roots in a different field [(6, 2)]
+24 composite roots [1, 3]
+24 composite root lifting [1, 5, 3, 7]
+24 composite CRT [5, 1, 11, 7]
+24 zero polynomial composite [0, 1, 2, 3]
+24 composite root multiplicities NotImplementedError
+25 roots algorithm option [(4, 1), (1, 1)]
+26 alias type True
+26 sqrt type False

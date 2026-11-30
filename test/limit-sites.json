@@ -7706,18 +7706,132 @@
   "owner": "finite fields + configuration",
   "row": "inv-1"
  },
- "lib/_sage_ff.py :: IntegerMod.nth_root :: raise NotImplementedError(\"nth_root for large moduli\") #1": {
+ "lib/_sage_ff.py :: FiniteFieldElement.nth_root :: raise NotImplementedError() #0": {
   "class": "coverage",
-  "owner": "Sage finite rings",
-  "reason": "all k-th roots for k = 0 list every nonzero residue: for a modulus of 10^6 or more that list is refused (unsupported), as the k > 0 search's; a single root needs no list"
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: FiniteFieldElement.sqrt :: raise NotImplementedError() #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: GF :: raise NotImplementedError(\"the %r implementation for a prime field\" % impl) #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: IntegerMod.nth_root :: raise NotImplementedError() #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: IntegerMod.sqrt :: raise NotImplementedError(\"Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.roots :: raise NotImplementedError(\"root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  },
  "lib/_sage_ff.py :: Polynomial_ff.splitting_field :: most EMBED_MAX elements (ff.embed_max, unlimited by default) checked on #0": {
   "class": "none",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ff.py :: _composite_poly_roots :: S.charge(budget, len(roots) * max(1, len(coeffs)), refuse) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: _composite_poly_roots :: budget = [S.WORK] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: _composite_poly_roots :: refuse = lambda: NotImplementedError(\"polynomial roots over a composite residue ring (work)\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: _conway :: budget: None (a fresh CONWAY_WORK), or a #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Documents which existing work policy supplies the budget."
+ },
+ "lib/_sage_ff.py :: _conway_search :: _conway_charge(budget, 3163 * w, p, n) #1": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: _conway_search :: _conway_charge(budget, expo, p, n) #1": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: _conway_search :: _conway_charge(budget, n, p, n) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: _conway_search :: if (budget is None or budget[0] == _limits.UNLIMITED) and not modulus.bit_count() % 2: #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage"
+ },
  "lib/_sage_ff.py :: _ff_bounded :: return lambda: NotImplementedError(\"%s of elements of %r and %r is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, A, B, _ffsub().embed_max_text(), _ffsub().work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _ff_nth_root :: S.charge(budget, (work + (d if all else 0)) * S.mn(p, degree), _ff_work(\"nth_root\", x)) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: _ff_nth_root :: budget = [S.WORK] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff.py :: _ff_nth_root :: st, r = S.root(x, abs(k), budget, #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
  },
  "lib/_sage_ff.py :: _ff_subfields :: (the limits review LIMIT-PR53-1). A proper subfield is named as Sage names it #0": {
   "class": "none",

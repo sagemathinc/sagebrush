@@ -4860,6 +4860,23 @@ class QuotientRing_:
         return self(1)
 
 
+class _QuadraticQuotient(QuotientRing_):
+    def __repr__(self):
+        return "Univariate Quotient Polynomial Ring in %s over %r with modulus %s" % (
+            self._show._names[0], self.base_ring(), self._I.gen(0))
+
+
+def _quadratic_quotient_root(base, value, name):
+    """The root of x^2 - value in its monic quotient over a residue ring."""
+    R = MPolynomialRing_(base, ("x",), TermOrder("degrevlex", 1))
+    I = R.ideal(R.gen() ** 2 - R(value))
+    # A single monic polynomial is already a Groebner basis for its ideal,
+    # also when coefficients lie in a composite residue ring.
+    I._gb = I.gens()
+    I._gb_proven = True
+    return _QuadraticQuotient(R, I, (name,)).gen()
+
+
 class QuotientRingElement:
     """An element of R/I, kept in normal form modulo I."""
 
