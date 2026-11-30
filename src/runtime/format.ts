@@ -309,7 +309,8 @@ function byteChunk(c: number, q: number): string {
   return String.fromCharCode(c);
 }
 
-export function bytesRepr(a: ArrayLike<number>): string {
+// (array: a bytearray's, which escapes ' whichever quote it chose, as CPython's bytearray_repr)
+export function bytesRepr(a: ArrayLike<number>, array = false): string {
   let hasSingle = false, hasDouble = false;
   for (let i = 0; i < a.length; i++) {
     if (a[i] === 39) hasSingle = true;
@@ -317,7 +318,7 @@ export function bytesRepr(a: ArrayLike<number>): string {
   }
   const q = hasSingle && !hasDouble ? '"' : "'";
   let out = "b" + q;
-  for (let i = 0; i < a.length; i++) out += byteChunk(a[i], q.charCodeAt(0));
+  for (let i = 0; i < a.length; i++) out += array && a[i] === 39 ? "\\'" : byteChunk(a[i], q.charCodeAt(0));
   return out + q;
 }
 
@@ -392,7 +393,7 @@ export function repr(x: any): string {
   if (x === null) return "None";
   if (x instanceof FloatBox) return floatRepr(x.v);
   if (x instanceof PyBytes) {
-    const r = bytesRepr(x.a.subarray(0, x.n));
+    const r = bytesRepr(x.a.subarray(0, x.n), x instanceof PyByteArray);
     // (a bytearray subclass's repr has its own name, as CPython's: B(b'xy'))
     return x instanceof PyByteArray ? `${typeOf(x).$name}(${r})` : r;
   }
