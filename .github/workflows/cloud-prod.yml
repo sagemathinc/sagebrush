@@ -36,12 +36,12 @@ jobs:
     outputs:
       dev_run: ${{ steps.run.outputs.dev_run }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: master
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24.21.0"
       - name: the commit is on master's first-parent line, and has its release n
@@ -58,7 +58,7 @@ jobs:
           REPO: ${{ github.repository }}
           COMMIT: ${{ inputs.commit }}
         run: echo "dev_run=$(node web/cloud/deploy/dev-evidence.mjs --discover "$COMMIT")" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-${{ steps.run.outputs.dev_run }}
           run-id: ${{ steps.run.outputs.dev_run }}
@@ -79,7 +79,7 @@ jobs:
           node web/cloud/deploy/prod.mjs order "$R"
           node web/cloud/deploy/gates.mjs compat https://sagebrush.space --artifact "$R"
           node web/cloud/deploy/engine-check.mjs https://sagebrush.space "$R/engine/$E/manifest.json" --present
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: prod-release-${{ github.run_id }}
           path: ${{ runner.temp }}/release
@@ -99,14 +99,14 @@ jobs:
     env:
       PROD_MESSAGE: cloud-prod run ${{ github.run_id }} attempt ${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.commit }}
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24.21.0"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: prod-release-${{ github.run_id }}
           path: ${{ runner.temp }}/release
