@@ -339,6 +339,8 @@ class Graphics(_InlineFigure):
             Traceback (most recent call last):
             ...
             ValueError: Expand the range of the independent variable to allow two multiples of your tick locator (option `ticks`).
+            sage: len(_ticks(1.5469044133444833e-48, -1.025982731756525e-28, -1.0259827317565247e-28, G, 0))  # sagebrush only
+            8193
             sage: try:  # sagebrush only
             ....:     _ticks(1e-300, 0, 1, G, 0)
             ....: except MemoryError as e:
@@ -418,11 +420,12 @@ def _ticks(spec, lo, hi, g, axis):
     if need > allowance:
         import _memguard
         raise _memguard.memory_guard("%d ticks" % count, need, allowance, "one list")
-    # (the loop polls Stop at its back edge, as every Python loop does)
+    # (exactly the admitted count of multiples: far from 0, consecutive k can
+    # round to one product, so a test of k * step against b would run past it;
+    # the loop polls Stop at its back edge, as every Python loop does)
     out = []
-    while k * step <= b + 1e-9 * step:
-        out.append(k * step)
-        k += 1
+    for i in range(count):
+        out.append((k + i) * step)
     return out
 
 
