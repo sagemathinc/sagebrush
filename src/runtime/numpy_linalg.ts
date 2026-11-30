@@ -249,6 +249,7 @@ function allFinite(x: Float64Array): boolean {
 function getf2(A: Float64Array, n: number, seq = false): { lu: Float64Array; piv: number[]; sign: number; singular: boolean } {
   const a = Float64Array.from(A);
   const ipiv = new Int32Array(n);
+  const fin = new Float64Array(seq ? n : 0), redo = new Uint8Array(seq ? n : 0);
   let singular = false;
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < j; i++) {
@@ -277,14 +278,22 @@ function getf2(A: Float64Array, n: number, seq = false): { lu: Float64Array; piv
     // n mod 4 rows each by one running sum)
     if (j > 0) {
       const m = n - j, mm = m - (m & 3), r1 = j + mm;
-      // (column group by column group, each row's updates in the kernel's order)
+      // (column group by column group, each row's updates in the kernel's order; with seq, a row a group of which
+      // sums to an Inf or NaN gets A[r, j] - colSum over all of 0:j where that sum is finite)
+      if (seq) for (let r = j; r < r1; r++) fin[r] = a[r * n + j];
       let c = 0;
       for (; c + 4 <= j; c += 4) {
         const x0 = a[c * n + j], x1 = a[(c + 1) * n + j], x2 = a[(c + 2) * n + j], x3 = a[(c + 3) * n + j];
         for (let r = j; r < r1; r++) {
           const ro = r * n, t = a[ro + c] * x0 + a[ro + c + 2] * x2 + (a[ro + c + 1] * x1 + a[ro + c + 3] * x3);
-          const u = seq && !(Math.abs(t) <= DBL_MAX) ? colSum(a, n, ro, j, c, c + 4) : t;
-          a[ro + j] -= Math.abs(u) <= DBL_MAX ? u : t;
+          if (seq && !redo[r] && !(Math.abs(t) <= DBL_MAX)) {
+            const u = colSum(a, n, ro, j, 0, j);
+            if (Math.abs(u) <= DBL_MAX) {
+              redo[r] = 1;
+              fin[r] -= u;
+            }
+          }
+          a[ro + j] -= t;
         }
       }
       if (j & 2) {
@@ -295,6 +304,12 @@ function getf2(A: Float64Array, n: number, seq = false): { lu: Float64Array; piv
       if (j & 1) {
         const x0 = a[c * n + j];
         for (let r = j; r < r1; r++) a[r * n + j] -= a[r * n + c] * x0;
+      }
+      if (seq) {
+        for (let r = j; r < r1; r++) {
+          if (redo[r]) a[r * n + j] = fin[r];
+          redo[r] = 0;
+        }
       }
       for (let r = j + mm; r < n; r++) {
         const ro = r * n;
@@ -336,7 +351,9 @@ function getf2(A: Float64Array, n: number, seq = false): { lu: Float64Array; piv
 // (getf2's seq, above LU_GETF2_MAX: where its grouping of a sum is an Inf or NaN and the sum in column order, as
 // getrf's matrix products take a panel's updates of the later columns, is finite, the latter: in eye(34) with
 // A[30, 0:4] = 1, A[0:4, 30] = [1e308, -1e308, 1e308, -1e308] and A[30, 30] = 1e308, NumPy's U[30, 30] is 1e308,
-// the grouping's (1e308 + 1e308) + (-1e308 - 1e308) a NaN.) The sum over c in [c0, c1) of A[r, c] A[c, j], ro = r n
+// the grouping's (1e308 + 1e308) + (-1e308 - 1e308) a NaN. Below the diagonal the whole row's sum, not the group's:
+// with A[30, 13:18] = 1, A[13:18, 30] = [1e308, -1e308, 1e308, -1e308, 1] and A[30, 30] = 0, U[30, 30] is -1, the
+// two groups' sums 1e308 and -1e308 + 1 losing the 1.) The sum over c in [c0, c1) of A[r, c] A[c, j], ro = r n
 function colSum(a: Float64Array, n: number, ro: number, j: number, c0: number, c1: number): number {
   let t = 0;
   for (let c = c0; c < c1; c++) t += a[ro + c] * a[c * n + j];
@@ -362,6 +379,7 @@ function lupiv(ipiv: Int32Array, n: number): { piv: number[]; sign: number } {
 function getf2Fpe(A: Float64Array, n: number, seq = false): { lu: Float64Array; piv: number[]; sign: number; singular: boolean; fpe: number } {
   const a = Float64Array.from(A);
   const ipiv = new Int32Array(n);
+  const fin = new Float64Array(seq ? n : 0), redo = new Uint8Array(seq ? n : 0);
   let singular = false, fpe = 0;
   // (a product and a sum, their exceptions noted; the values are the plain ones)
   const mul = (x: number, y: number) => {
@@ -430,26 +448,39 @@ function getf2Fpe(A: Float64Array, n: number, seq = false): { lu: Float64Array; 
     if (j > 0) {
       const m = n - j, mm = m - (m & 3), r1 = j + mm;
       // (column group by column group, each row's updates in the kernel's order)
+      // (with seq, as getf2's: such a row's later groups skipped, then A[r, j] - the column-order sum, noted)
+      if (seq) for (let r = j; r < r1; r++) fin[r] = a[r * n + j];
       let c = 0;
       for (; c + 4 <= j; c += 4) {
         const x0 = a[c * n + j], x1 = a[(c + 1) * n + j], x2 = a[(c + 2) * n + j], x3 = a[(c + 3) * n + j];
         for (let r = j; r < r1; r++) {
+          if (seq && redo[r]) continue;
           const ro = r * n, y0 = a[ro + c], y1 = a[ro + c + 1], y2 = a[ro + c + 2], y3 = a[ro + c + 3];
           const m0 = y0 * x0, m1 = y1 * x1, m2 = y2 * x2, m3 = y3 * x3, t = m0 + m2 + (m1 + m3), v = a[ro + j] - t;
           const ok = (Math.abs(m0) > DBL_MIN || y0 === 0 || x0 === 0) && (Math.abs(m1) > DBL_MIN || y1 === 0 || x1 === 0);
           if (ok && (Math.abs(m2) > DBL_MIN || y2 === 0 || x2 === 0) && (Math.abs(m3) > DBL_MIN || y3 === 0 || x3 === 0) && Math.abs(v) <= DBL_MAX) a[ro + j] = v;
-          else if (seq && !(Math.abs(t) <= DBL_MAX) && Math.abs(colSum(a, n, ro, j, c, c + 4)) <= DBL_MAX) a[ro + j] = add(a[ro + j], -add(add(add(mul(y0, x0), mul(y1, x1)), mul(y2, x2)), mul(y3, x3)));
+          else if (seq && !(Math.abs(t) <= DBL_MAX) && Math.abs(colSum(a, n, ro, j, 0, j)) <= DBL_MAX) redo[r] = 1;
           else a[ro + j] = add(a[ro + j], -add(add(mul(y0, x0), mul(y2, x2)), add(mul(y1, x1), mul(y3, x3))));
         }
       }
       if (j & 2) {
         const x0 = a[c * n + j], x1 = a[(c + 1) * n + j];
-        for (let r = j; r < r1; r++) a[r * n + j] = add(a[r * n + j], -add(mul(a[r * n + c], x0), mul(a[r * n + c + 1], x1)));
+        for (let r = j; r < r1; r++) if (!(seq && redo[r])) a[r * n + j] = add(a[r * n + j], -add(mul(a[r * n + c], x0), mul(a[r * n + c + 1], x1)));
         c += 2;
       }
       if (j & 1) {
         const x0 = a[c * n + j];
-        for (let r = j; r < r1; r++) a[r * n + j] = add(a[r * n + j], -mul(a[r * n + c], x0));
+        for (let r = j; r < r1; r++) if (!(seq && redo[r])) a[r * n + j] = add(a[r * n + j], -mul(a[r * n + c], x0));
+      }
+      if (seq) {
+        for (let r = j; r < r1; r++) {
+          if (!redo[r]) continue;
+          const ro = r * n;
+          let t = 0;
+          for (let k = 0; k < j; k++) t = add(t, mul(a[ro + k], a[k * n + j]));
+          a[ro + j] = add(fin[r], -t);
+          redo[r] = 0;
+        }
       }
       for (let r = j + mm; r < n; r++) {
         const ro = r * n;

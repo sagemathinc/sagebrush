@@ -376,3 +376,10 @@ class Custom(type(s2)):
 class Plain(type(s2)):
     pass
 print("subclass field defaults", Custom._field_defaults, Plain._field_defaults is type(s2)._field_defaults)
+
+# (seventh review) the cancelling updates across two of getf2's 4-column groups: the column-order sum of the whole row
+A = np.eye(34)
+A[30, 30], A[30, 13:18], A[13:18, 30] = 0, 1, [1e308, -1e308, 1e308, -1e308, 1]
+b = np.zeros(34)
+b[30] = -1
+show("cancelling updates across groups", lambda: (L.det(A), L.slogdet(A)[1], L.solve(A, b)[30], L.inv(A)[30, 30]))
