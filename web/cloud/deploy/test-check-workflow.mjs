@@ -1,0 +1,228 @@
+// ci: web-sync.11 order=40
+// check-workflow.mjs on the real workflow (clean), and on one-line mutations of it, each of which it must refuse for
+// its own reason.
+//   node --test web/cloud/deploy/test-check-workflow.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { check, checkTokenScript, runnerPolicy, RUNNER_ALLOWED } from "./check-workflow.mjs";
+import { enabledFrom } from "../auto-dev/flag.mjs";
+
+const real = readFileSync(new URL("../../../.github/workflows/cloud-dev.yml", import.meta.url), "utf8");
+// (the switch at this commit: the schedule is on exactly when it is)
+const ENABLED = enabledFrom(readFileSync(new URL("./auto-dev.config.json", import.meta.url), "utf8"));
+const SCHED_ON = '  schedule:\n    - cron: "*/15 * * * *"', SCHED_OFF = '  # schedule:\n  #   - cron: "*/15 * * * *"';
+const once = (a, b) => {
+  assert.equal(real.split(a).length, 2, `the mutation's anchor isn't in the workflow exactly once: ${a}`);
+  return real.replace(a, b);
+};
+const refuses = (text, re) => {
+  const p = check(text);
+  assert.ok(p.some((x) => re.test(x)), `expected ${re}, got ${JSON.stringify(p)}`);
+};
+
+test("the real workflow is clean", () => {
+  assert.deepEqual(check(real, { enabled: ENABLED }), []);
+  assert.ok(real.includes(ENABLED ? SCHED_ON : SCHED_OFF), "the schedule matches the switch");
+});
+test("an action by tag, a checkout keeping credentials, a cache: refused", () => {
+  refuses(real.replace("actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4", "actions/setup-node@v4"), /isn't pinned/);
+  refuses(real.replace(/(  build:[\s\S]*?          fetch-depth: 0\n)          persist-credentials: false\n/, "$1"), /job build: 1 checkouts, 0 with persist-credentials/);
+  refuses(real.replace(/(  build:[\s\S]*?)          fetch-depth: 0\n/, "$1"), /job build checks out without fetch-depth: 0/);
+  refuses(once('          bun-version: "1.4.4"\n', '          bun-version: "1.4.4"\n          cache: true\n'), /a cache/);
+});
+test("a secret in another job, in a job's env, or in a script: refused", () => {
+  refuses(once("          RESUME: ${{ inputs.resume }}\n        run: |\n          CHECKOUT_HEAD=", "          RESUME: ${{ inputs.resume }}\n          X: ${{ secrets.BUMP_APP_KEY }}\n        run: |\n          CHECKOUT_HEAD="), /secret BUMP_APP_KEY in job plan/);
+  refuses(once("    timeout-minutes: 40\n    environment: dev\n", "    timeout-minutes: 40\n    environment: dev\n    env:\n      T: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n"), /isn't a step's env entry/);
+  refuses(once("          umask 077\n          S=$(mktemp", "          umask 077\n          echo ${{ secrets.SESSION_KEY }}\n          S=$(mktemp"), /secret inside a run: script/);
+});
+test("an environment on another job, the schedule on, no permissions, an untrusted trigger: refused", () => {
+  refuses(once("  build:\n    needs: plan\n", "  build:\n    needs: plan\n    environment: dev\n"), /job build's environment is dev/);
+  // (one source of truth: the schedule on exactly when web/cloud/deploy/auto-dev.config.json is)
+  const on = real.includes(SCHED_ON) ? real : real.replace(SCHED_OFF, SCHED_ON), off = real.includes(SCHED_OFF) ? real : real.replace(SCHED_ON, SCHED_OFF);
+  assert.ok(on !== off);
+  assert.deepEqual(check(on, { enabled: true }), []);
+  assert.deepEqual(check(off, { enabled: false }), []);
+  assert.ok(check(on, { enabled: false }).some((x) => /the schedule is on, but the switch is off/.test(x)));
+  assert.ok(check(off, { enabled: true }).some((x) => /the switch is on .*, but the schedule is off/.test(x)));
+  for (const e of ["true", 1, undefined]) assert.ok(check(on, { enabled: e }).length, String(e));
+  refuses(once("permissions: {}\n\nconcurrency", "permissions: write-all\n\nconcurrency"), /permissions aren't \{\}/);
+  refuses(once("  workflow_dispatch:\n", "  pull_request_target:\n  workflow_dispatch:\n"), /pull_request_target/);
+  refuses(once("  cancel-in-progress: false\n", "  cancel-in-progress: true\n"), /concurrency/);
+});
+test("deploy's npm ci with install scripts, an input inside a script: refused", () => {
+  const t = real.split("  deploy:\n")[1];
+  assert.ok(t.includes("npm ci --ignore-scripts"));
+  refuses(real.replace(/(  deploy:\n[\s\S]*?)npm ci --ignore-scripts/, "$1npm ci"), /without --ignore-scripts/);
+  refuses(once('        run: node web/cloud/auto-dev/outputs.mjs "$RUNNER_TEMP/decision.json" >> "$GITHUB_OUTPUT"', '        run: echo ${{ inputs.mode }} && node web/cloud/auto-dev/outputs.mjs "$RUNNER_TEMP/decision.json" >> "$GITHUB_OUTPUT"'), /input expression inside a run/);
+});
+
+test("a job checking out this repository without contents: read (G-R3-1): refused", () => {
+  refuses(real.replace(/(  build:[\s\S]*?    permissions:\n)      contents: read\n/, "$1      actions: read\n"), /job build checks out this repository/);
+  refuses(real.replace(/(  record-stop:[\s\S]*?    permissions:\n)      contents: read\n/, "$1"), /job record-stop checks out this repository/);
+});
+test("a deploy-mode test that doesn't take a schedule event (G-R3-2): refused", () => {
+  refuses(once("    if: (github.event_name == 'schedule' || inputs.mode == 'deploy') && needs.plan.outputs.deploy_action == 'stop'", "    if: inputs.mode == 'deploy' && needs.plan.outputs.deploy_action == 'stop'"), /don't also take a schedule event/);
+});
+
+test("deploy's npm ci without --ignore-scripts, as a one-line run: too", () => {
+  refuses(once("        run: |\n          echo npm-ci > \"$RUNNER_TEMP/step\"\n          cd web/cloud/site && npm ci --ignore-scripts\n", "        run: cd web/cloud/site && npm ci\n"), /without --ignore-scripts/);
+});
+
+test("r3: an R2 credential or the engine publisher anywhere: refused; the engine-present check and the prior state before cf deploy; the recovery on failure or cancel", () => {
+  refuses(once("          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n        run: node web/cloud/deploy/token-check.mjs", "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}\n        run: node web/cloud/deploy/token-check.mjs"), /R2 credential or the engine publisher|secret R2_SECRET_ACCESS_KEY/);
+  refuses(once("          echo npm-ci > \"$RUNNER_TEMP/step\"\n", "          node web/cloud/deploy/publish-engine.mjs x\n          echo npm-ci > \"$RUNNER_TEMP/step\"\n"), /engine publisher/);
+  const PRESENT = '          node web/cloud/deploy/engine-check.mjs https://dev.sagebrush.space "$RUNNER_TEMP/release/engine/$E/manifest.json" --present\n';
+  refuses(once(PRESENT, ""), /--present|engine-present/);
+  refuses(once('          node web/cloud/deploy/dev-state.mjs prior "$RUNNER_TEMP/plan/decision.json" "$RUNNER_TEMP/prior.json"\n', ""), /prior/);
+  refuses(once("        if: failure() || cancelled()\n", "        if: failure()\n"), /recovery step doesn't run on failure\(\) \|\| cancelled\(\)/);
+  refuses(once('            node web/cloud/deploy/dev-state.mjs recover "$RUNNER_TEMP/prior.json" "$RUNNER_TEMP/after.json" "$OUT" || true\n', ""), /no recovery/);
+  // (SEC's H1, H2: the write-ahead attempt before cf deploy; cf deploy with this run's own message, exactly)
+  refuses(once('          node web/cloud/deploy/attempt.mjs start "$RUNNER_TEMP/plan/decision.json" "$RUNNER_TEMP/prior.json" "$RUNNER_TEMP/attempt.json"\n', ""), /no write-ahead attempt record/);
+  refuses(once(' --message "$AUTO_DEV_MESSAGE")', ")"), /doesn't carry this run's message/);
+  refuses(once("      AUTO_DEV_MESSAGE: auto-dev run ${{ github.run_id }} attempt ${{ github.run_attempt }}\n", "      AUTO_DEV_MESSAGE: auto-dev run 1 attempt 1\n"), /isn't exactly this run's/);
+  // (a failed record after a good deploy is never rolled back: r3 §6)
+  assert.match(real, /if \[ "\$STEP" = record-success \]; then\n[^\n]*\n {12}printf '%s\\n' '\{"outcome":"unknown","deployed":"true","halt":true,/);
+});
+
+test("the release upload without hidden files: refused", () => {
+  refuses(real.replace(/\n {10}include-hidden-files: true\n/, "\n"), /keep hidden files/);
+});
+
+test("token-check: exactly its one command; another command, a block, a secret elsewhere: refused", () => {
+  refuses(once("        run: node web/cloud/deploy/token-check.mjs\n", "        run: node web/cloud/deploy/token-check.mjs && curl -X POST https://example.com\n"), /job token-check runs/);
+  refuses(once("        run: node web/cloud/deploy/token-check.mjs\n", "        run: |\n          node web/cloud/deploy/token-check.mjs\n"), /job token-check/);
+  refuses(once("          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n        run: node web/cloud/deploy/token-check.mjs", "          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          PURGE_KEY: ${{ secrets.PURGE_KEY }}\n        run: node web/cloud/deploy/token-check.mjs"), /secret PURGE_KEY in job token-check/);
+  refuses(real.replace(/(\n  token-check:\n[\s\S]*?)    environment: dev\n/, "$1"), /job token-check's environment is undefined/);
+});
+test("token-check.mjs reads only: GET; a write verb, an S3 client or an R2 credential: refused", () => {
+  const src = readFileSync(new URL("./token-check.mjs", import.meta.url), "utf8");
+  assert.deepEqual(checkTokenScript(src), []);
+  assert.ok(checkTokenScript(src.replace('method: "GET"', 'method: "POST"')).length);
+  // (a method that isn't GET, though not a write verb: only the GET-only rule catches it)
+  assert.match(checkTokenScript(src.replace('method: "GET"', 'method: "OPTIONS"')).join(), /not GET only/);
+  assert.match(checkTokenScript(src + '\nimport { makeS3 } from "./s3.mjs";\n').join(), /S3 client or an R2 credential/);
+  assert.match(checkTokenScript(src + "\nconst k = process.env.R2_ACCESS_KEY_ID;\n").join(), /S3 client or an R2 credential/);
+  assert.ok(checkTokenScript(src + '\nfetch(u, { method: "DELETE" });\n').length);
+});
+
+test("plan in token-check mode (N-TC-1): refused", () => {
+  refuses(once("    if: inputs.mode != 'token-check'\n", ""), /job plan runs in token-check mode/);
+});
+
+// (census r3 §6, the coordinator's ruling; a review's T-1 static row: MB3-wire)
+const GATE_STEP = "      - name: the compat gate (the artifact's release n against the DEV site's public C, logged; before anything is deployed)\n        run: |\n          echo compat-gate > \"$RUNNER_TEMP/step\"\n          node web/cloud/deploy/gates.mjs compat https://dev.sagebrush.space --artifact \"$RUNNER_TEMP/release\"\n";
+test("the compat gate's step: removed, skippable by if: or continue-on-error, or after the publish: refused", () => {
+  refuses(once(GATE_STEP, ""), /compat gate exactly once/);
+  refuses(once(GATE_STEP, GATE_STEP.replace("        run: |\n", "        continue-on-error: true\n        run: |\n")), /can be skipped/);
+  refuses(once(GATE_STEP, GATE_STEP.replace("        run: |\n", "        if: false\n        run: |\n")), /can be skipped/);
+  const AFTER = "      - name: the deployed engine, the smoke checks, the served release and stamp, and the secret names\n";
+  const moved = once(GATE_STEP, "").replace(AFTER, GATE_STEP + AFTER);
+  refuses(moved, /doesn't run before/);
+});
+
+// ---- the runner policy (SEC's H1/H2 on #195): only the allowed jobs leave GitHub's hosted image, holding nothing
+const selfhost = readFileSync(new URL("../../../.github/workflows/cloud-selfhost.yml", import.meta.url), "utf8");
+const VAR = "    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}";
+const SELF = "    runs-on: [self-hosted, sagebrush-cloud-private]";
+// (a job's block: from its two-space name to the next one)
+// (searched below jobs: only, so a trigger of the same name (on: push:) is never taken for the job)
+const jobOf = (text, j) => { const at = text.indexOf("\njobs:\n"); assert.ok(at >= 0); const m = new RegExp(`\\n  ${j}:\\n(?:(?:    .*|      .*|)\\n)*?(?=  [A-Za-z0-9_-]+:\\n|$)`).exec(text.slice(at)); assert.ok(m, j); return m[0]; };
+const inJob = (text, j, f) => { const at = text.indexOf("\njobs:\n"), b = jobOf(text, j); return text.slice(0, at) + text.slice(at).replace(b, f(b)); };
+const runsTo = (to) => (b) => b.replace(/\n    runs-on: .*\n/, `\n${to}\n`);
+test("runner policy: the real workflows are clean; the allowed jobs use the variable, every other job a fixed ubuntu image", () => {
+  assert.deepEqual(runnerPolicy(real, RUNNER_ALLOWED["cloud-dev.yml"]), []);
+  assert.deepEqual(runnerPolicy(selfhost, RUNNER_ALLOWED["cloud-selfhost.yml"]), []);
+  for (const [text, file] of [[real, "cloud-dev.yml"], [selfhost, "cloud-selfhost.yml"]]) {
+    for (const j of RUNNER_ALLOWED[file]) assert.ok(jobOf(text, j).includes(`\n${VAR}\n`), `${file} ${j}`);
+  }
+});
+test("runner policy: a protected job moved to the variable or the self-hosted label is refused (auto-dev and selfhost-artifact)", () => {
+  for (const [text, file, jobs] of [[real, "cloud-dev.yml", ["deploy", "token-check", "record-stop"]], [selfhost, "cloud-selfhost.yml", ["build", "docker", "push"]]]) {
+    for (const j of jobs) for (const to of [VAR, SELF]) {
+      const p = runnerPolicy(inJob(text, j, runsTo(to)), RUNNER_ALLOWED[file]);
+      assert.ok(p.some((x) => x.startsWith(`job ${j} runs on `)), `${file} ${j} -> ${to.trim()}: ${JSON.stringify(p)}`);
+    }
+  }
+  // (through check() and the CLI's own call too, for auto-dev)
+  assert.ok(check(inJob(real, "record-stop", runsTo(VAR)), { enabled: ENABLED }).some((x) => x.startsWith("job record-stop runs on ")));
+});
+test("runner policy (H1): comments change nothing: a reviewer's record-stop mutant, with commented write permissions, is refused", () => {
+  // (the mutant: record-stop moved, and each of its write permissions carrying an inline comment)
+  const commented = (b) => b.replace(/\n      (deployments|issues): write\n/g, "\n      $1: write  # the halt records\n");
+  for (const to of [VAR, SELF]) {
+    const text = inJob(real, "record-stop", (b) => commented(runsTo(to)(b)));
+    assert.ok(/write {2}# the halt records/.test(jobOf(text, "record-stop")), "the mutant carries the comments");
+    assert.ok(runnerPolicy(text, RUNNER_ALLOWED["cloud-dev.yml"]).some((x) => x.startsWith("job record-stop runs on ")), to);
+    assert.ok(check(text, { enabled: ENABLED }).length > 0, `check() refuses it too: ${to}`);
+  }
+});
+test("runner policy: an allowed job that holds anything is refused, however it is written", () => {
+  const A = RUNNER_ALLOWED["cloud-dev.yml"];
+  const perm = (line) => (b) => b.replace(/\n    permissions:\n/, `\n    permissions:\n      ${line}\n`);
+  for (const line of ["contents: write", "contents: write # a comment", "deployments:   write", "id-token: write", "contents: 'write'", "contents: ${{ 'write' }}"]) {
+    assert.ok(runnerPolicy(inJob(real, "plan", perm(line)), A).some((x) => /job plan runs off the hosted image with a permission/.test(x)), line);
+  }
+  for (const inline of ["write-all", "write-all # x", "{ contents: write }"]) {
+    const t = inJob(real, "plan", (b) => b.replace(/\n    permissions:\n(?:      .*\n)+/, `\n    permissions: ${inline}\n`));
+    assert.ok(runnerPolicy(t, A).some((x) => /job plan runs off the hosted image with permissions:/.test(x)), inline);
+  }
+  assert.ok(runnerPolicy(inJob(real, "rehearse", (b) => b.replace(/\n    permissions:\n(?:      .*\n)+/, "\n")), A).some((x) => /rehearse runs off the hosted image without stating its permissions/.test(x)));
+  assert.ok(runnerPolicy(inJob(real, "build", (b) => b.replace(/\n    timeout-minutes:/, "\n    environment: dev\n    timeout-minutes:")), A).some((x) => /build runs off the hosted image with an environment/.test(x)));
+  assert.ok(runnerPolicy(inJob(real, "build", (b) => b.replace(/\n    steps:\n/, "\n    steps:\n      - env:\n          T: ${{ secrets.SESSION_KEY }}\n        run: true\n")), A).some((x) => /build runs off the hosted image and names a secret/.test(x)));
+  const S = RUNNER_ALLOWED["cloud-selfhost.yml"];
+  for (const cmd of ["sudo tee -a /etc/hosts", "docker load -i x", "echo ok && sudo true"]) {
+    assert.ok(runnerPolicy(inJob(selfhost, "compare", (b) => b.replace(/\n    steps:\n/, `\n    steps:\n      - run: ${cmd}\n`)), S).some((x) => /compare runs off the hosted image and uses sudo, docker/.test(x)), cmd);
+  }
+  assert.ok(runnerPolicy(inJob(selfhost, "compare", (b) => b.replace(/\n    steps:\n/, "\n    container: node:24\n    steps:\n")), S).some((x) => /a service or a container/.test(x)));
+  // (two runs-on lines, or a list: never taken as hosted)
+  assert.ok(runnerPolicy(inJob(real, "deploy", (b) => b.replace(/\n    runs-on: .*\n/, "\n    runs-on: ubuntu-24.04\n    runs-on: [self-hosted]\n")), A).some((x) => /deploy has 2 runs-on lines/.test(x)));
+  assert.ok(runnerPolicy(inJob(real, "deploy", (b) => b.replace(/\n    runs-on: .*\n/, "\n    runs-on:\n      - self-hosted\n")), A).some((x) => x.startsWith("job deploy runs on a list")));
+});
+test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml job moved off the hosted image exits 1", () => {
+  // (a copy of web/cloud/{deploy,auto-dev} and the two workflows, so the CLI reads the moved file from where it always
+  // reads it)
+  const root = mkdtempSync(join(tmpdir(), "cloud-dev-lint-"));
+  try {
+    cpSync(fileURLToPath(new URL(".", import.meta.url)), join(root, "web/cloud/deploy"), { recursive: true });
+    cpSync(fileURLToPath(new URL("../auto-dev/", import.meta.url)), join(root, "web/cloud/auto-dev"), { recursive: true });
+    mkdirSync(join(root, ".github/workflows"), { recursive: true });
+    writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
+    const lint = (text) => {
+      writeFileSync(join(root, ".github/workflows/cloud-selfhost.yml"), text);
+      return spawnSync(process.execPath, [join(root, "web/cloud/deploy/check-workflow.mjs")], { encoding: "utf8" });
+    };
+    const clean = lint(selfhost);
+    assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+    for (const j of ["build", "docker", "push"]) for (const to of [VAR, SELF]) {
+      const r = lint(inJob(selfhost, j, runsTo(to)));
+      assert.equal(r.status, 1, `${j} -> ${to.trim()}: ${r.stdout}${r.stderr}`);
+      assert.ok(r.stdout.includes(`FAIL cloud-selfhost.yml: job ${j} runs on `), r.stdout);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the sync probe: the plan's probe output, and the deploy step that runs the probe and canary only on it, after verify", () => {
+  // (the plan job maps its outputs step's probe; outputs.mjs writes it, yes only for a deploy acknowledging a sync change)
+  assert.match(real, /\n      probe: \$\{\{ steps\.out\.outputs\.probe \}\}\n/);
+  assert.match(real, /\n          ACK_SYNC: \$\{\{ inputs\.ack_sync \}\}\n/);
+  const at = real.indexOf("      - name: the DEV size probe and purge canary");
+  assert.ok(at > 0, "the probe step is in the workflow");
+  const step = real.slice(at, real.indexOf("\n      - ", at + 1));
+  assert.match(step, /\n        if: needs\.plan\.outputs\.probe == 'yes'\n/);
+  assert.match(step, /\n        timeout-minutes: 10\n/);
+  assert.match(step, /\n          DEV_AUTH_TOKEN: \$\{\{ secrets\.DEV_AUTH_TOKEN \}\}\n/);
+  assert.match(step, /node web\/cloud\/sync\/dev-dbsize-probe\.mjs\n[^\n]*node web\/cloud\/sync\/dev-purge-canary\.mjs/);
+  // (in the deploy job, after verify and before the record: a failure is recovered as a failed post-deploy check)
+  const verify = real.indexOf("dev-state.mjs verify"), record = real.indexOf("      - name: record the deploy (the next baseline)");
+  assert.ok(verify > 0 && verify < at && at < record, "verify, then the probe, then the record");
+  // (the records' upload never fails the job: a failed upload after a passing probe must not roll back a good deploy)
+  const up = real.slice(real.indexOf("\n", at + step.length), record);
+  assert.match(up, /actions\/upload-artifact@[0-9a-f]{40}[^\n]*\n        if: always\(\) && needs\.plan\.outputs\.probe == 'yes'\n        continue-on-error: true\n/);
+});

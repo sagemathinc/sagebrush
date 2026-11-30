@@ -1,107 +1,89 @@
-# web/cloud/deploy: the automatic DEV deploy
+# web/cloud/deploy: the hosted service's deploys
 
-The workflow `.github/workflows/auto-dev.yml` (its header says what each mode does) uses these scripts to build,
-check and deploy DEV.  The `dev-site` deployment records in this repository say what DEV is now: the
-newest **success** record is the baseline.  A stop is recorded as a failure and never becomes a baseline.
+Three workflows use these scripts (each one's header says what its modes do):
+
+- `.github/workflows/cloud-dev.yml`: the automatic DEV deploy of master's head.
+- `.github/workflows/cloud-prod.yml`: William's PROD promotion of a commit DEV runs.
+- `.github/workflows/cloud-selfhost.yml`: the self-hosted server's download.
+
+The `dev-site` deployment records in this repository say what DEV is now: the newest **success** record is the
+baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-site` records do the same for PROD.
+
+## The release n (force reload)
+
+- **A commit's own n.** Every master commit has its own release n: `release-id.mjs derive` gives
+  64 + the number of commits on master's first-parent line after the anchor (e27cb731, master's first commit with
+  the hosted service in it).  master moves only through the merge queue and is never rewritten, so n only grows,
+  and DEV and PROD agree on it.
+- **It fails closed.** derive refuses on a shallow clone (it would miscount), and on a commit whose first-parent
+  line doesn't reach the anchor.
+- **The registry.** `web/cloud/sync/releases.json` is frozen: the cloud repository's releases n1..n63, its sha256
+  pinned (`check-releases.mjs`).  A build bundles the registry the sync server checks releases against (only the
+  Worker's bundle; no file a browser downloads carries it), with `release-id.mjs registry`:
+  - the frozen list, then {n, core} for every first-parent commit from the anchor to the commit built;
+  - pruned below the compat floor C that DEV serves;
+  - so every release a deploy ever served, from C on, stays registered.
+- **Never back.** A deploy never goes back.  DEV (`gates.mjs`) and PROD (`prod.mjs order`) refuse an n below the
+  last deployed one, and an equal n for another commit.  A rollback is a revert on master, deployed forward.
 
 ## The rules (dev-auto-deploy r3)
 
-- **One switch.**  `scripts/auto-dev.config.json` at main: `{"enabled": true}` turns on the bump's automatic merge and
-  the scheduled deploy.  Anything else is off.  Off, a bump that would merge waits for a person, and a schedule event
-  deploys nothing; a person's dispatch (mode `deploy`) still deploys.
-- **Every DEV deploy goes through this workflow.**  Its one concurrency group, `auto-dev`, never cancelling, is the
-  lock: two DEV deploys never overlap.  The supervised script deploys PROD only.  A dispatch can be replaced by a
-  newer one while it waits in the queue: look at the run that actually ran, never assume.
-- **No engine is ever published here.**  The workflow holds no R2 credential.  Before deploying, it checks with no
-  credential that the artifact's engine is already published (`engine-check.mjs --present`, through the DEV site's
-  own routes).  If it isn't, the cycle stops (`auto-blocked:engine-unpublished`) until a person publishes it by the
-  supervised path.
-- **What DEV runs is written down first.**  `dev-state.mjs prior` reads the Worker's deployed version (the DEV token),
-  the served n and the stamp, and refuses unless they are the baseline's: a version this workflow didn't make is never
-  overwritten.
-- **The outcome is read back, never assumed.**  After `cf deploy`, whatever it exited, `dev-state.mjs after` reads the
-  deployed version again.  On any failure or cancellation, `dev-state.mjs recover`:
-  - nothing deployed: nothing to do; the failure is recorded, and the next commit is tried as usual;
-  - this run's own version live: rolled back to the prior version, then the restore is verified (the version id, the
-    old served n and stamp, the smoke checks);
-  - any other version live, or one that can't be read: left alone.
-  Every outcome but "nothing deployed" **halts** the automation (a failure record with `halt: true`) until a person
-  clears it.  A rollback restores the Worker's code and configuration only, never what the failed version wrote.
-- **Clearing a halt.**  Read the open issue labelled `auto-dev` (the one place every stop, failure and halt is
-  noted).  Look at DEV, then dispatch the workflow, mode `deploy`, with `resume` checked.  A job killed by its timeout
-  records nothing: the next cycle's prior-state check then finds DEV isn't the baseline and stops.
+- **One switch.** `web/cloud/deploy/auto-dev.config.json` at master's head: `{"enabled": true}` turns on the scheduled
+  deploy.  Anything else is off.  The workflow's schedule is on exactly when the switch is (`check-workflow.mjs`
+  holds the two together): turning it on is one reviewed change of both.  Off, a person's dispatch (mode `deploy`)
+  still deploys.
+- **The candidate.** Master's head M, once its push run of `ci` is green on its first attempt, with the hosted
+  jobs and the lti jobs among them (`plan.mjs`, read from the API, never from an event's payload), and its wasm pins
+  its own build.
+- **Every DEV deploy goes through cloud-dev.yml.** Its one concurrency group, `cloud-dev`, never cancelling, is the
+  lock.
+- **Secrets and code.** The build job holds no secret and has no environment.  The deploy job (Environment `dev`) runs
+  only these scripts on the built artifact, and installs the cf CLI from the site's lockfile with `--ignore-scripts`.
+- **No engine is ever published here.** The workflows hold no R2 credential.  Before deploying, a check with no
+  credential confirms the artifact's engine is already published (`engine-check.mjs --present`).
+- **What DEV runs is written down first.** `dev-state.mjs prior` reads the Worker's deployed version, the served n and
+  the stamp, and refuses unless they are the baseline's: a version this workflow didn't make is never overwritten.
+- **The outcome is read back, never assumed.** On any failure or cancellation after `cf deploy`, `dev-state.mjs
+  recover` rolls back only this run's own version, verifies the restore, and halts the automation until a person
+  clears it (dispatch mode `deploy` with `resume`, after reading the open issue labelled `auto-dev`).
+- **D1 stays manual.** A new migration file stops the cycle.  Apply it to DEV by hand, then dispatch mode `deploy`
+  with `migrations_applied` set to exactly those files: `[{"name": "<full path>", "sha256": "<hex>"}]`.  A changed
+  or removed file is never acknowledged.
+- **Drift.** A change since the baseline to what shapes a deploy stops the cycle for a person: the deploy machinery,
+  the workflows, CODEOWNERS, any cloudflare.config.ts, migrations or lockfile (`gates.mjs`, `DRIFT`).  After review,
+  dispatch mode `deploy` with `ack_drift` set to exactly the files the stop listed, and `resume`.
+- **The sync protocol.** A change under `web/sync-protocol` or to `web/workspace/paths.ts` since the baseline's core
+  (Markdown aside) stops the cycle for the DEV size probe and purge canary.  After reading it, dispatch mode
+  `deploy` with `ack_sync` set to exactly the files the stop listed.
+- **History.** The baseline must be on M's first-parent line, and still derive its recorded n.  Otherwise master's
+  history changed, and the cycle stops for a person.
 - **A secret set by hand** (`cf workers secrets`, `wrangler secret put`) makes a new Worker version, so the next
-  cycle's prior-state check stops the same way.  Record a new seed (below) at the baseline's commit before the next
-  dispatch.
-- **D1 stays manual.**  Any new, changed or removed migration file (by full path and sha256, both migration
-  directories of core at core.lock) stops the cycle:
-  - a new file: apply it to DEV by hand, then dispatch mode `deploy` with `migrations_applied` set to exactly those
-    files, as JSON: `[{"name": "web/cloud/share/migrations/0017_x.sql", "sha256": "<hex>"}]`;
-  - a changed or removed file: never acknowledged by that input.  Undo the change in core, or bring D1 to the intended
-    state by hand and write a new seed (below).
-- **Core's sync change.**  A change under core's `web/sync-protocol` or `web/workspace/paths.ts` since the baseline
-  (Markdown there aside) stops the cycle for the DEV size probe and purge canary, which need a deployed version.  After
-  reading the change, dispatch mode `deploy` with `ack_sync` set to exactly the files the stop listed (its decision's
-  `sync`), as JSON: `["web/sync-protocol/protocol.ts"]`.  The deploy then runs `web/cloud/sync/dev-dbsize-probe.mjs` and
-  `web/cloud/sync/dev-purge-canary.mjs` on the version it deployed and verified, with DEV's token, and keeps their records as
-  the run's `sync-probe-<run>` artifact.  A failure of either is a failed post-deploy check: the version is rolled back
-  and the automation halts.
-- **PROD promotion** reads DEV's evidence from GitHub itself, never from a payload: `dev-evidence.mjs <cloud> <core>
-  [<downloaded artifact>]`.
+  cycle's prior-state check stops: don't.  The workflow writes DEV's four secrets on every deploy.
+- **PROD.** cloud-prod.yml promotes the very artifact DEV's deploy built and verified.  `dev-evidence.mjs` checks it
+  from GitHub itself, never from a payload.  Then come the order rule, the compat gate against PROD's floors, and the
+  engine already published for PROD.  It deploys in Environment `prod` (William the required reviewer) and checks that
+  PROD serves the artifact's n and stamp.  There is no automatic rollback: a failure is recorded and noted, and
+  William decides.
 
-## The seed
+## The seed (once)
 
-The first baseline, or a fresh one after D1 was fixed by hand: `seed.mjs` writes a `dev-site` success record of what
-DEV provably serves now (cloud on main, its core.lock, the served n and stamp of that release), with every migration
-file at that core as applied.  Writing it states that D1 on DEV holds exactly those.
+sagebrush's first `dev-site` record says what DEV runs when its deploy moves here from the cloud repository.
+`seed.mjs` writes it once.  It refuses if any `dev-site` record exists.  Before writing, it checks mechanically:
+
+- the named commit is on master's first-parent line;
+- its web/cloud/{sync,files,site,fund} is the moved cloud tree (check-move with the move's recorded arguments);
+- the cloud repository changed nothing but its bump after the move;
+- DEV serves that repository's last release.
+
+The record's `cloud` (the drift baseline) is that sagebrush commit.  Its `core` (the sync gate's baseline) is the
+core commit DEV really runs, so the first cycle sees every sync change since.
 
 ```sh
-git fetch origin main && git checkout --detach origin/main     # a clone of this repository
-REPO=sagemathinc/sagebrush-cloud-private GH_CLI=1 \
-  node web/cloud/deploy/seed.mjs <cloud-sha> <core-clone> "<who decided, and why>"
+# first: the cloud repository's auto-dev switched off, its queued and running cycles cancelled, DEV's state confirmed
+git checkout --detach <cloud-sha>          # a full clone of sagebrush, at the commit to name
+REPO=sagemathinc/sagebrush GH_CLI=1 MOVE_SCRUB=<the moves' scrub rules> \
+  node web/cloud/deploy/seed.mjs <cloud-sha> <core-sha> <cloud-repository-clone> "<who decided, and why>"
 # read the record it prints, then the same command with --write
 ```
 
-## Re-baseline after a machinery-only merge
-
-The deploy's drift gate (`gates.mjs`, `DRIFT`) stops on any change to the auto-dev machinery since the baseline:
-the workflow, `web/cloud/deploy/` and `web/cloud/auto-dev/`.  The command also accepts the two lint scripts
-(`scripts/{check,test-check}-auto-dev-workflow.mjs`) and the switch (`scripts/auto-dev.config.json`).  They aren't in
-`DRIFT`, because they never run in a deploy: a change to them alone doesn't stop the gate, but it may come with one
-that does.  The switch decides whether the schedule deploys, never what is deployed, so the PR that turns the automatic
-deploy on (the switch, the schedule's line in the workflow, its test) is re-baselined, not deployed.  After a reviewed, merged change to
-the machinery **only**, DEV's deployed content is still the new main's.  A person may record that as a re-baseline.
-The workflow never does it.  It is the person's call, and it is recorded with their note.
-
-```sh
-git fetch origin main && git checkout --detach origin/main     # a clone of this repository holding both commits
-REPO=sagemathinc/sagebrush-cloud-private GH_CLI=1 \
-  node web/cloud/deploy/rebaseline.mjs <target-sha> "<who decided, and why: e.g. the coordinator: #65 is machinery only>"
-# read the record it prints, then the same command with --write
-```
-
-- **Without `--write`** it only prints the record it would write.
-- **With `--write`** it writes one `dev-site` record at the target, state `success`, with the payload:
-  - `seed: true`, `run_id: "rebaseline"`;
-  - the baseline's `core`, `n`, `engine`, `worker_version`, `stamp` and `migrations_applied`;
-  - `from` (the old baseline's commit), `drift` (the files that changed) and `note`;
-  - `next_deploy`: the changed files that shape what the next deploy builds, checks, publishes or holds.  The dry run
-    lists these separately.  DEV doesn't run them yet: they take effect only at the next real deploy, so that deploy
-    is their first use and is supervised as such.
-- **It refuses** (and writes nothing) when:
-  - the target isn't on main, or doesn't descend from the baseline;
-  - there is no success record, or the target already is the baseline;
-  - the baseline record has no engine;
-  - the note is under 10 characters;
-  - core.lock differs from the baseline's (that needs a deploy);
-  - the migrations differ (that needs D1 by hand, then a deploy);
-  - any changed file is outside the machinery (that needs a deploy);
-  - nothing changed.
-- **The token** is the person's own (`deployments: write` on this repository), used through their own `gh` (`GH_CLI=1`, `gh-cli.mjs`), so no token is ever in the environment.  The workflow's App token can't
-  read or write records, and never needs to.
-- **The migrations and the drift** are computed with the same git reads the plan's gates use (`gitOps` in
-  `web/cloud/auto-dev/bump-plan.mjs`).  Rename detection is off, so a file moved out of web/ counts as its removal there
-  (and also as its arrival).
-
-The next deploy cycle then measures drift from the target, so the stop for that machinery change is gone.  A
-target that is already handled (the newest record) is skipped.
+Then a plan-only dispatch shows the seed as the baseline and the switch off; the supervised first deploy follows.

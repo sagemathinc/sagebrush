@@ -1,32 +1,38 @@
-// Whether the scheduled cycle deploys cloud main's head M to DEV (plan-auto-dev-deploy r2 §1.4, with a review's N2).
+// Whether the scheduled cycle deploys master's head M to DEV (plan-auto-dev-deploy r2 §1.4, with a review's N2; since
+// the hosted service moved into sagebrush, one repository: a record's cloud and core are both a sagebrush commit).
 //   baselineOf(records) -> the newest SUCCESS record (a deploy by this workflow, or the seed), or null
-//   decideDeploy({ main, ci, records, migrations, drift, syncChanged, enabled, event, ack, ackDrift, ackSync, resume }) ->
-//     { action: "deploy" | "skip" | "stop", reason, drift?, sync?, probe? }: enabled, the switch (scripts/auto-dev.config.json
-//     at main); event, the run's; ack, ackDrift, ackSync and resume, a person's dispatch inputs (migrations_applied,
-//     ack_drift, ack_sync, resume): see haltOf, ackRefusal, driftAckRefusal and syncAckRefusal below.  A drift stop
-//     carries the drifted files, all of them, as `drift`; a sync stop, and a deploy that acknowledges one, the changed
-//     sync files as `sync`, and that deploy `probe: true`: the deploy job runs the DEV size probe and purge canary on it.
-// main: M; ci: { green, wait, reason } for main's push runs at M (as the selector judges them); records: the `dev-site`
-// deployment records, newest first ({ cloud, core, state, seed, migrations_applied }); migrations: the migration
-// files of M's core.lock ([{ name, sha256 }], core's web/share/migrations and web/cloud/share/migrations, merged); drift: the files changed between the baseline's cloud commit
-// and M; syncChanged: the core files under web/sync-protocol or web/workspace/paths.ts changed between the baseline's
-// core and M's core.lock (a Markdown file there is documentation, read by nothing that runs, so it never needs the probe:
-// docOnly below).
+//   decideDeploy({ main, n, history, ci, records, migrations, drift, syncChanged, enabled, event, ack, ackDrift, ackSync,
+//     resume }) -> { action: "deploy" | "skip" | "stop", reason, drift?, sync?, probe? }: enabled, the switch
+//     (web/cloud/deploy/auto-dev.config.json at M); event, the run's; ack, ackDrift, ackSync and resume, a person's
+//     dispatch inputs (migrations_applied, ack_drift, ack_sync, resume): see haltOf, ackRefusal, driftAckRefusal and
+//     syncAckRefusal below.  A drift stop carries the drifted files, all of them, as `drift`; a sync stop, and a deploy
+//     that acknowledges one, the changed sync files as `sync`, and that deploy `probe: true`: the deploy job runs the DEV
+//     size probe and purge canary on it.
+// main: M, master's head; n: M's release n (release-id.mjs derive); history: { ok, reason }, whether the records still
+// hold on master (plan.mjs); ci: { green, wait, reason } for master's push run at M; records: the `dev-site` deployment
+// records, newest first ({ cloud, core, n, state, seed, migrations_applied }); migrations: the migration files at M
+// ([{ name, sha256 }], web/share/migrations and web/cloud/share/migrations, merged); drift: the files changed between the
+// baseline's cloud commit and M; syncChanged: the files under web/sync-protocol or web/workspace/paths.ts changed
+// between the baseline's core commit and M (a Markdown file there is documentation, read by nothing that runs, so it
+// never needs the probe: docOnly below).  The seed's core is the core DEV really ran (cloud's last core.lock), so the
+// first cycle's sync gate sees every change since.
 //   skip: nothing to do this cycle (CI not green yet, or M already handled: deployed, or stopped and recorded).
 //   stop: recorded once (a `dev-site` failure record with the reason), then waits for a person: never retried.
-// A stop or a failed deploy is never a baseline: gates 4-6 compare with the newest success only.
+// A stop or a failed deploy is never a baseline: the gates compare with the newest success only.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 
 export const DRIFT = [
-  /^web\/sync\/(?:doc|charge)\.ts$/,
-  /^web\/sync\/(?:dev-dbsize-probe\.mjs|dev-probe\.ts|dev-purge-canary\.mjs|size-fixture\.mts)$/,
+  /^web\/cloud\/sync\/(?:doc|charge)\.ts$/,
+  /^web\/cloud\/sync\/(?:dev-dbsize-probe\.mjs|dev-probe\.ts|dev-purge-canary\.mjs|size-fixture\.mts)$/,
   /(?:^|\/)migrations\//,
-  /^web\/[^/]+\/cloudflare\.config\.ts$/,
+  /^web\/cloud\/[^/]+\/cloudflare\.config\.ts$/,
   /(?:^|\/)package(?:-lock)?\.json$/,
-  /^\.github\/workflows\/auto-dev\.yml$/,
-  /^scripts\/(?:deploy|auto-bump)\//,
+  /^pnpm-lock\.yaml$/,
+  /^\.github\/workflows\/cloud-[^/]+\.yml$/,
+  /^\.github\/CODEOWNERS$/,
+  /^web\/cloud\/(?:deploy|auto-dev)\//,
 ];
 const SHA = /^[0-9a-f]{40}$/;
 // (documentation in the sync paths: a Markdown file, which no build or runtime reads)
@@ -95,18 +101,24 @@ export function syncAckRefusal(ack, changed) {
   return null;
 }
 
-export function decideDeploy({ main, ci, records, migrations, drift, syncChanged, enabled = false, event = "schedule", ack = null, ackDrift = null, ackSync = null, resume = false }) {
-  if (!SHA.test(main ?? "")) return { action: "stop", reason: `main's head isn't a commit: ${JSON.stringify(main)}` };
+export function decideDeploy({ main, n = null, history = null, ci, records, migrations, drift, syncChanged, enabled = false, event = "schedule", ack = null, ackDrift = null, ackSync = null, resume = false }) {
+  if (!SHA.test(main ?? "")) return { action: "stop", reason: `master's head isn't a commit: ${JSON.stringify(main)}` };
   // (a person's dispatch deploys whatever the switch says; the schedule only with it on)
   const person = event === "workflow_dispatch";
-  if (!person && enabled !== true) return { action: "skip", reason: "the automatic deploy is off (scripts/auto-dev.config.json)" };
-  if (!ci?.green) return { action: "skip", reason: `main's CI at ${main.slice(0, 8)}: ${ci?.reason ?? "not green"}` };
+  if (!person && enabled !== true) return { action: "skip", reason: "the automatic deploy is off (web/cloud/deploy/auto-dev.config.json)" };
+  if (!ci?.green) return { action: "skip", reason: `master's CI at ${main.slice(0, 8)}: ${ci?.reason ?? "not green"}` };
   const halt = haltOf(records);
   if (halt && !(person && resume === true)) return { action: "skip", reason: `halted since run ${halt.run_id ?? "?"} (${halt.outcome ?? halt.reason ?? "unknown"}): a person clears it (dispatch deploy with resume)` };
   const newest = (records ?? [])[0];
   if (newest && newest.cloud === main && !(person && resume === true)) return { action: "skip", reason: `${main.slice(0, 8)} was already handled (${newest.state}${newest.reason ? `: ${newest.reason}` : ""})` };
   const base = baselineOf(records);
   if (!base) return { action: "stop", reason: "no baseline: record the seed (the current DEV) first" };
+  // (the release order: n is per commit, so a deploy never goes below what DEV serves; an equal n only for the same
+  // commit, a retry. A rollback rolls forward: revert on master and deploy the new head.  The recorded history must
+  // still hold: the baseline on master's first-parent line, and its n still its commit's)
+  if (history?.ok !== true) return { action: "stop", reason: `master's history doesn't hold the records: ${history?.reason ?? "unknown"}` };
+  if (!Number.isSafeInteger(n) || n < 1) return { action: "stop", reason: `no release n for ${main.slice(0, 8)}: ${JSON.stringify(n)}` };
+  if (Number.isSafeInteger(base.n) && (n < base.n || (n === base.n && base.cloud !== main))) return { action: "stop", reason: `release n ${n} isn't above DEV's n ${base.n} (${base.cloud.slice(0, 8)}): a deploy never goes back; revert on master and deploy the new head` };
   const want = new Set((migrations ?? []).map(key)), have = new Set(base.migrations_applied.map(key));
   const pending = [...want].filter((m) => !have.has(m)), gone = [...have].filter((m) => !want.has(m));
   let acknowledged = false;
@@ -123,7 +135,7 @@ export function decideDeploy({ main, ci, records, migrations, drift, syncChanged
   const syncCode = (syncChanged ?? []).filter((f) => !docOnly(f));
   if (syncCode.length) {
     const why = person && ackSync !== null ? syncAckRefusal(ackSync, syncCode) : null;
-    if (!(person && ackSync !== null) || why) return { action: "stop", reason: `core changed ${syncCode.slice(0, 5).join(", ")}${syncCode.length > 5 ? ", ..." : ""}: the DEV size probe and purge canary are needed${why ? `: ${why}` : ""}`, sync: syncCode };
+    if (!(person && ackSync !== null) || why) return { action: "stop", reason: `the sync protocol changed ${syncCode.slice(0, 5).join(", ")}${syncCode.length > 5 ? ", ..." : ""}: the DEV size probe and purge canary are needed${why ? `: ${why}` : ""}`, sync: syncCode };
   }
   const probe = syncCode.length > 0;
   return { ...(probe ? { probe: true, sync: syncCode } : {}), action: "deploy", reason: `deploy ${main.slice(0, 8)} over the baseline ${base.cloud.slice(0, 8)}${base.seed ? " (the seed)" : ""}${acknowledged ? `, with ${pending.length} migration(s) acknowledged as applied` : ""}${drifted.length ? `, with ${drifted.length} drifted file(s) acknowledged` : ""}${halt ? ", resuming after the halt" : ""}${probe ? `, with ${syncCode.length} sync file(s) acknowledged: the DEV size probe and purge canary run after it` : ""}` };
@@ -163,7 +175,7 @@ export function checkCompat({ release, floors }) {
 
 /**
  * The deploy procedure's compat gate (census r3 §6; the coordinator's ruling): the served site's public floors read and
- * logged, then the release checked against C.  Run by auto-dev.yml's deploy job before anything is published or
+ * logged, then the release checked against C.  Run by cloud-dev.yml's deploy job before anything is published or
  * deployed, and by the supervised DEV/PROD deploy script.  Answers { code, line }: 0 PASS; 1 REFUSE (n < C, or the floors
  * couldn't be read: any non-200, a 404 included, a malformed body, unreachable); 64 usage.  There is no automatic
  * exemption for a 404: a pre-PR-A Worker's first deploy is a supervised step, recorded by hand.

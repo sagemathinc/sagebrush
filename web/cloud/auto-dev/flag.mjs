@@ -1,8 +1,8 @@
-// The automatic DEV deploy's one switch, scripts/auto-dev.config.json at main: {"enabled": true} turns on the
-// automatic merge of a bump PR and the scheduled deploy; anything else (false, a missing file, any other shape) is
-// off.  A person's dispatch (mode deploy) deploys whatever the switch says, and never merges a bump with it off.
-//   enabledAt(show, main) -> boolean: show(rev, path) is gitOps's (bump-plan.mjs), read at main, the commit deciding
-export const FLAG = "scripts/auto-dev.config.json";
+// The automatic DEV deploy's one switch, web/cloud/deploy/auto-dev.config.json at master's head: {"enabled": true}
+// turns on the scheduled deploy; anything else (false, a missing file, any other shape) is
+// off.  A person's dispatch (mode deploy) deploys whatever the switch says.
+//   enabledAt(show, main) -> boolean: show(rev, path) is gitOps's (git.mjs), read at M, the commit deciding
+export const FLAG = "web/cloud/deploy/auto-dev.config.json";
 
 export function enabledFrom(text) {
   try {

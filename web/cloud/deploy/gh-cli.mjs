@@ -3,7 +3,7 @@
 //   ghCliFetch()                     GET only (dev-evidence.mjs: the promotion's reads)
 //   ghCliFetch({ records: true })    GET, and the two writes a person's `dev-site` record needs, nothing else: POST
 //                                    /repos/<o>/<r>/deployments and POST /repos/<o>/<r>/deployments/<id>/statuses
-//                                    (seed.mjs, rebaseline.mjs)
+//                                    (seed.mjs)
 // The answer's body and its HTTP status (gh's own "(HTTP nnn)" on a failure); api.github.com only.
 import { spawnSync } from "node:child_process";
 
