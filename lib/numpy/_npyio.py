@@ -39,6 +39,7 @@ def _like(name, func, like, args, kwargs):
     f = getattr(type(like), "__array_function__", None)
     if f is None:
         raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
+    func = getattr(np, name, func)
     r = f(like, func, (type(like),), args, kwargs)
     if r is NotImplemented:
         raise TypeError("no implementation found for 'numpy.%s' on types that implement __array_function__: [%r]" % (name, type(like)))
@@ -120,14 +121,16 @@ _EOF_GZ = "Compressed file ended before the end-of-stream marker was reached"
 
 
 def _gunzip(data):
-    """The members of a gzip file, as CPython's gzip reader reads them, with its errors."""
+    """The decompressed bytes of a gzip file's members, as CPython's gzip
+    reader produces them, in pieces: an error (gzip's own) is raised where a
+    reader reaches it, so one past what is read is never raised."""
     import struct
     import zlib
-    out, pos, n = [], 0, len(data)
+    pos, n = 0, len(data)
     while True:
         magic = data[pos:pos + 2]
         if magic == b"":
-            break
+            return
         if magic != b"\x1f\x8b":
             raise BadGzipFile("Not a gzipped file (%r)" % magic)
         if pos + 10 > n:
@@ -151,25 +154,122 @@ def _gunzip(data):
             if pos > n:
                 raise EOFError(_EOF_GZ)
         d = zlib.decompressobj(-15)
-        part = d.decompress(data[pos:])
-        if not d.eof:
+        crc, size = 0, 0
+        while not d.eof:
+            if pos >= n:
+                raise EOFError(_EOF_GZ)
+            piece = data[pos:pos + 65536]
+            out = d.decompress(piece)
+            pos += len(piece) - len(d.unused_data)
+            if out:
+                crc = zlib.crc32(out, crc)
+                size += len(out)
+                yield out
+        if pos + 8 > n:
             raise EOFError(_EOF_GZ)
-        rest = d.unused_data
-        pos = n - len(rest)
-        if len(rest) < 8:
-            raise EOFError(_EOF_GZ)
-        crc, size = struct.unpack("<II", rest[:8])
-        mine = zlib.crc32(part) & 0xFFFFFFFF
-        if crc != mine:
-            raise BadGzipFile("CRC check failed %s != %s" % (hex(crc), hex(mine)))
-        if size != len(part) & 0xFFFFFFFF:
+        want, wsize = struct.unpack("<II", data[pos:pos + 8])
+        if want != crc & 0xFFFFFFFF:
+            raise BadGzipFile("CRC check failed %s != %s" % (hex(want), hex(crc & 0xFFFFFFFF)))
+        if wsize != size & 0xFFFFFFFF:
             raise BadGzipFile("Incorrect length of data produced")
-        out.append(part)
         pos += 8
         # (zero padding between members is skipped)
         while pos < n and data[pos] == 0:
             pos += 1
-    return b"".join(out)
+
+
+class _LazyText:
+    """A text file read as Python's TextIOWrapper reads one (universal
+    newlines), decoding its bytes only as far as they are read, so that an
+    undecodable byte or a broken gzip member past what is read isn't an error."""
+    # (encodings decoded block by block; any other is decoded whole, at the first read)
+    _BLOCKWISE = {"utf-8", "utf8", "utf_8", "latin-1", "latin1", "iso-8859-1", "iso8859-1", "ascii", "us-ascii", "cp1252", "utf-8-sig", "utf_8_sig"}
+
+    def __init__(self, blocks, encoding):
+        self.blocks = blocks
+        self.encoding = encoding or "utf-8"
+        self.text, self.at, self.cr, self.done = "", 0, False, False
+        self.carry, self.first = b"", True
+        self.whole = self.encoding.lower() not in self._BLOCKWISE
+
+    def _more(self):
+        if self.done:
+            return False
+        if self.whole:
+            raw = b"".join(self.blocks)
+            text = raw.decode(self.encoding)
+            self.done = True
+        else:
+            block = next(self.blocks, None)
+            enc = self.encoding
+            if not self.first and enc.lower().replace("_", "-") == "utf-8-sig":
+                enc = "utf-8"
+            self.first = False
+            if block is None:
+                raw, self.carry = self.carry, b""
+                self.done = True
+                text = raw.decode(enc)
+            else:
+                raw, self.carry = self.carry + block, b""
+                try:
+                    text = raw.decode(enc)
+                except UnicodeDecodeError as e:
+                    # (a character cut at the block's end: decoded with the next block)
+                    if e.start < len(raw) - 3 or e.reason != "unexpected end of data":
+                        raise
+                    text, self.carry = raw[:e.start].decode(enc), raw[e.start:]
+        if self.cr:
+            text = "\r" + text
+            self.cr = False
+        if not self.done and text.endswith("\r"):
+            text, self.cr = text[:-1], True
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+        self.text = self.text[self.at:] + text
+        self.at = 0
+        return True
+
+    def read(self, size=-1):
+        if size is None or size < 0:
+            while self._more():
+                pass
+            out, self.text, self.at = self.text[self.at:], "", 0
+            return out
+        while len(self.text) - self.at < size and self._more():
+            pass
+        out = self.text[self.at:self.at + size]
+        self.at += len(out)
+        return out
+
+    def readline(self):
+        while True:
+            k = self.text.find("\n", self.at)
+            if k >= 0:
+                out = self.text[self.at:k + 1]
+                self.at = k + 1
+                return out
+            if not self._more():
+                out = self.text[self.at:]
+                self.at = len(self.text)
+                return out
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        line = self.readline()
+        if not line:
+            raise StopIteration
+        return line
+
+    def close(self):
+        self.done = True
+
+
+def _raw_blocks(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    for k in range(0, len(data), 8192):
+        yield data[k:k + 8192]
 
 
 def _gzip(data):
@@ -187,7 +287,11 @@ class _GzipText:
         self.name, self.encoding, self.parts = name, encoding or "utf-8", []
 
     def write(self, s):
-        self.parts.append(s.encode(self.encoding))
+        enc = self.encoding
+        if self.parts:
+            # (a byte order mark only at the start, as gzip.open's text wrapper writes)
+            enc = {"utf-8-sig": "utf-8", "utf-16": "utf-16-le", "utf-32": "utf-32-le"}.get(enc.lower().replace("_", "-"), enc)
+        self.parts.append(s.encode(enc))
 
     def close(self):
         with open(self.name, "wb") as f:
@@ -218,10 +322,10 @@ def _open(path, mode, encoding=None):
             return _GzipText(found, encoding)
         with open(found, "rb") as f:
             data = f.read()
-        return io.StringIO(_gunzip(data).decode(encoding or "utf-8"), newline=None)
+        return _LazyText(_gunzip(data), encoding)
     if "w" in mode:
         return open(found, "w", encoding=encoding)
-    return open(found, "r", encoding=encoding, newline=None)
+    return _LazyText(_raw_blocks(found), encoding)
 
 
 def _refuse_zip(path):
@@ -577,12 +681,13 @@ def _control(obj, name):
 
 
 def _chunks(data, filelike, encoding):
-    # a file's text, one buffer; an iterable's items, a line each
+    # a file's text in NumPy's chunks of 2**14 characters, read as needed; an iterable's items, a line each
     if filelike:
-        text = data.read()
-        if text:
+        while True:
+            text = data.read(1 << 14)
+            if not text:
+                return
             yield text, False
-        return
     for line in data:
         if isinstance(line, bytes):
             line = line.decode(encoding or "utf-8")
@@ -688,6 +793,13 @@ def _load(data, delimiter, comment, quote, usecols, skiplines, max_rows, convert
             break
     if not rows:
         return np.empty((0, ncols if ncols != -1 else 1), dtype=dtype)
+    if dtype.kind == "O":
+        # (each field one element, whatever a converter made of it: a tuple too)
+        out = np.empty((len(rows), ncols), dtype=object)
+        for i, row in enumerate(rows):
+            for j, v in enumerate(row):
+                out[i, j] = v
+        return out
     return np.array(rows, dtype=dtype)
 
 
@@ -701,8 +813,13 @@ def _pack(value, dtype):
     if isinstance(value, str) and dtype.kind in "biufc":
         # (NumPy's numeric setitem of text: Python's own parse of it)
         value = {"b": bool, "i": int, "u": int, "f": float, "c": complex}[dtype.kind](value)
+    if dtype.kind in "iu" and type(value) is int:
+        # (an integer the dtype can't hold: NumPy's OverflowError, which the reader reports as a conversion error)
+        _int_bounds([(value,)], dtype)
     one = np.empty(1, dtype=dtype)
     one[0] = value
+    if dtype.kind in "fc" and isinstance(value, (int, float, complex)):
+        _overflow_warning(one, [value], dtype)
     return one[0]
 
 
@@ -785,7 +902,7 @@ def _read(fname, *, delimiter=',', comment='#', quote='"', imaginary_unit='j', u
     arr = _ensure_ndmin(arr, ndmin)
     if arr.shape:
         if arr.shape[0] == 0:
-            warnings.warn(f'loadtxt: input contained no data: "{fname}"', category=UserWarning, stacklevel=3)
+            warnings.warn(f'loadtxt: input contained no data: "{fname}"', category=UserWarning, stacklevel=4)
     if refuse:
         raise refuse
     if unpack:
@@ -1147,7 +1264,7 @@ def _overflow_warning(output, data, dtype):
             over = o if over is None else over | o
         # (one warning for each element, as NumPy's element by element cast)
         for _ in range(int(np.count_nonzero(over))):
-            warnings.warn("overflow encountered in cast", RuntimeWarning, stacklevel=3)
+            warnings.warn("overflow encountered in cast", RuntimeWarning, stacklevel=4)
 
 
 @_public
@@ -1230,7 +1347,7 @@ def genfromtxt(fname, dtype=float, comments='#', delimiter=None, skip_header=0, 
         except StopIteration:
             first_line = ''
             first_values = []
-            warnings.warn(f'genfromtxt: Empty input file: "{fname}"', stacklevel=2)
+            warnings.warn(f'genfromtxt: Empty input file: "{fname}"', stacklevel=3)
         if usecols is not None:
             try:
                 usecols = [_.strip() for _ in usecols.split(",")]
@@ -1400,7 +1517,7 @@ def genfromtxt(fname, dtype=float, comments='#', delimiter=None, skip_header=0, 
             if invalid_raise:
                 raise ValueError(errmsg)
             else:
-                warnings.warn(errmsg, ConversionWarning, stacklevel=2)
+                warnings.warn(errmsg, ConversionWarning, stacklevel=3)
     if skip_footer > 0:
         rows = rows[:-skip_footer]
     if loose:
@@ -1683,6 +1800,58 @@ def _scan_int(b, i, n, bits, signed):
     return _wrap(v, bits, signed), j
 
 
+def _ftolf(b, i, n):
+    """NumPyOS_ascii_ftolf, fromfile's scan of a float: read_numberlike_string's
+    longest float-like text (consumed), then strtod of it; None at the end of
+    the file, _NOREAD when nothing parses."""
+    if i >= n:
+        return None, i
+    k = p = _skip_cspace(b, i, n)
+
+    def word(p, rest):
+        for ch in rest:
+            if p < n and b[p].lower() == ch:
+                p += 1
+            else:
+                return p, False
+        return p, True
+    if p < n and b[p] in "+-":
+        p += 1
+    if p < n and b[p] in "nN":
+        p, whole = word(p + 1, "an")
+        if whole and p < n and b[p] == "(":
+            p += 1
+            while p < n and (b[p] < "\x80" and b[p].isalnum() or b[p] == "_"):
+                p += 1
+            if p < n and b[p] == ")":
+                p += 1
+    elif p < n and b[p] in "iI":
+        p, _ = word(p + 1, "nfinity")
+    else:
+        while p < n and "0" <= b[p] <= "9":
+            p += 1
+        ok = True
+        if p < n and b[p] == ".":
+            p += 1
+            q = p
+            while p < n and "0" <= b[p] <= "9":
+                p += 1
+            ok = p > q
+        if ok and p < n and b[p] in "eE":
+            p += 1
+            if p < n and b[p] in "+-":
+                p += 1
+            while p < n and "0" <= b[p] <= "9":
+                p += 1
+    token = b[k:p]
+    if not token:
+        return _NOREAD, p
+    v, j = _strtod(token, 0, len(token))
+    if j == 0:
+        return _NOREAD, p
+    return v, p
+
+
 def _element_reader(dtype, scan):
     """(read(b, i, n) -> (value, end)) for a dtype: the C fromstr (or, scan=True, fromfile's scanf) function."""
     k = dtype.kind
@@ -1691,17 +1860,27 @@ def _element_reader(dtype, scan):
         if scan:
             return lambda b, i, n: _scan_int(b, i, n, bits, signed)
         return lambda b, i, n: _fromstr_int(b, i, n, bits, signed)
-    if scan and k in "bfc":
-        # (the scanf of a float: None at the end, False for no number)
-        read = _element_reader(dtype, False)
-
-        def scanned(b, i, n):
-            k = _skip_cspace(b, i, n)
-            if k >= n:
-                return None, k
-            v, j = read(b, k, n)
-            return (_NOREAD, j) if j == k else (v, j)
-        return scanned
+    if scan and k == "f":
+        return _ftolf
+    if scan and k == "b":
+        def scan_bool(b, i, n):
+            v, j = _ftolf(b, i, n)
+            return (v if v is None or v is _NOREAD else v != 0), j
+        return scan_bool
+    if scan and k == "c":
+        def scan_complex(b, i, n):
+            re_, j = _ftolf(b, i, n)
+            if re_ is None or re_ is _NOREAD:
+                return re_, j
+            if j < n and b[j] in "+-":
+                im, k = _ftolf(b, j, n)
+                if im is not None and im is not _NOREAD and k < n and b[k] == "j":
+                    return complex(re_, im), k + 1
+                return complex(re_, 0.0), j
+            if j < n and b[j] == "j":
+                return complex(0.0, re_), j + 1
+            return complex(re_, 0.0), j
+        return scan_complex
     if k == "b":
         def boolean(b, i, n):
             v, j = _strtod(b, i, n)
@@ -1801,9 +1980,11 @@ def _from_text(b, dtype, count, sep, scan):
             if count == len(values):
                 status = -1
             break
-    if status == -2:
-        raise ValueError("string or file could not be read to its end due to unmatched data")
-    return values, i
+    # (the caller raises for unmatched data, after the file's position is set, as NumPy's)
+    return values, i, status == -2
+
+
+_UNMATCHED = "string or file could not be read to its end due to unmatched data"
 
 
 def _array(values, dtype, size):
@@ -1854,7 +2035,9 @@ def fromstring(string, dtype=None, count=-1, sep='', *, like=None):
         raise ValueError("zero-valued itemsize")
     if _element_reader(dtype, False) is None:
         raise ValueError("don't know how to read character strings with that array type")
-    values, _ = _from_text(b, dtype, count, sep.encode("utf-8"), False)
+    values, _, bad = _from_text(b, dtype, count, sep.encode("utf-8"), False)
+    if bad:
+        raise ValueError(_UNMATCHED)
     if refuse:
         raise refuse
     # (count past the data: NumPy leaves the rest of the array uninitialized; here, as np.empty's, zeros)
@@ -1866,9 +2049,29 @@ def _given(names, values, defaults):
     return {k: v for k, v, d in zip(names, values, defaults) if not (v is d or (type(v) is type(d) and v == d))}
 
 
-def _check_sep(sep, name):
+def _check_sep(sep, name, k=4):
+    # (NumPy's "s" argument conversion: a str, as a C string, with no NUL)
     if not isinstance(sep, str):
-        raise TypeError("%s() argument 4 must be str, not %s" % (name, "None" if sep is None else type(sep).__name__))
+        raise TypeError("%s() argument %d must be str, not %s" % (name, k, "None" if sep is None else type(sep).__name__))
+    if "\x00" in sep:
+        raise ValueError("embedded null character")
+
+
+_ASCII_CODECS = {"utf-8", "utf8", "utf_8", "ascii", "us-ascii", "latin-1", "latin1", "iso-8859-1", "iso8859-1", "cp1252"}
+
+
+def _text_handle(f):
+    """A file opened in text mode, whose raw bytes NumPy reads and writes past its encoding."""
+    try:
+        import _pyjs_open
+    except ImportError:
+        return False
+    return isinstance(f, _pyjs_open.TextFile)
+
+
+def _text_refused(what):
+    return NotImplementedError("%s on a file opened in text mode, at a position or with an encoding where its raw bytes "
+                               "aren't its text, is not supported by sagebrush's numpy yet: open the file in binary mode" % what)
 
 
 def _real_file(f, write):
@@ -1921,6 +2124,13 @@ def fromfile(file, dtype=None, count=-1, sep='', offset=0, *, like=None):
         raise TypeError("'offset' argument only permitted for binary files")
     own = isinstance(file, (str, bytes))
     f = open(file, "rb") if own else _real_file(file, False)
+    text = None
+    if not own and _text_handle(f):
+        # (NumPy reads the file's bytes, not its decoded text: read from the start of a file opened for reading)
+        if f.tell() != 0 or "+" in f.mode or "r" not in f.mode:
+            raise _text_refused("np.fromfile")
+        with open(f.name, "rb") as g:
+            text, f = f, io.BytesIO(g.read())
     try:
         if offset:
             f.seek(offset, 1)
@@ -1954,18 +2164,26 @@ def fromfile(file, dtype=None, count=-1, sep='', offset=0, *, like=None):
             raise ValueError("Unable to read character files of that array type")
         start = f.tell()
         data = _read_bytes(f)
-        values, end = _from_text(data, dt, count, sep.encode("utf-8"), True)
+        values, end, bad = _from_text(data, dt, count, sep.encode("utf-8"), True)
         f.seek(start + end)
+        if bad:
+            raise ValueError(_UNMATCHED)
         if refuse:
             raise refuse
         return _array(values, dt, len(values))
     finally:
         if own:
             f.close()
+        elif text is not None:
+            # (the text file left after the bytes read)
+            done = f.getvalue()[:f.tell()].decode(text.encoding, "replace")
+            text.seek(len(done.replace("\r\n", "\n").replace("\r", "\n")))
 
 
 def tofile(a, fid, sep='', format='%s'):
     """ndarray.tofile: the array's elements in C order, as binary data (sep='') or as text."""
+    _check_sep(sep, "tofile", 2)
+    _check_sep(format, "tofile", 3)
     if isinstance(fid, os.PathLike):
         fid = os.fspath(fid)
     own = isinstance(fid, (str, bytes))
@@ -1974,11 +2192,14 @@ def tofile(a, fid, sep='', format='%s'):
         f.flush()
     write = f.write
     if not own and isinstance(f, io.StringIO):
-        def write(data, _w=f.write):
+        # (NumPy writes the bytes past the file's encoding: the same text only for ASCII in an ASCII-compatible encoding)
+        def write(data, _w=f.write, enc=getattr(f, "encoding", None) or "utf-8"):
             try:
                 text = data.decode("ascii")
             except UnicodeDecodeError:
-                raise NotImplementedError("ndarray.tofile: binary data to a file opened in text mode (open it with 'wb')") from None
+                text = None
+            if text is None or enc.lower() not in _ASCII_CODECS:
+                raise _text_refused("ndarray.tofile")
             _w(text)
     try:
         if sep == "":

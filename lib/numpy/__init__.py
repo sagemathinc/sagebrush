@@ -4385,18 +4385,43 @@ _np.install("__round__", _round_dunder)
 
 # ------------------------------------------------------------------ text and binary files: numpy/_npyio.py, imported on first use
 
-_IO = ("loadtxt", "genfromtxt", "savetxt", "fromstring", "fromfile")
+# (the names themselves defined here, so that `from numpy import *` binds them; their code is numpy/_npyio.py's)
+def loadtxt(fname, dtype=float, comments="#", delimiter=None, converters=None, skiprows=0, usecols=None,
+            unpack=False, ndmin=0, encoding=None, max_rows=None, *, quotechar=None, like=None):
+    """Load data from a text file, as NumPy's loadtxt."""
+    from numpy._npyio import loadtxt as f
+    return f(fname, dtype, comments, delimiter, converters, skiprows, usecols, unpack, ndmin, encoding, max_rows,
+             quotechar=quotechar, like=like)
 
 
-def __getattr__(name):
-    if name in _IO:
-        from numpy import _npyio
-        return getattr(_npyio, name)
-    raise AttributeError("module 'numpy' has no attribute %r" % (name,))
+def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, skip_footer=0, converters=None,
+               missing_values=None, filling_values=None, usecols=None, names=None, excludelist=None,
+               deletechars=" !#$%&'()*+,-./:;<=>?@[\\]^{|}~", replace_space="_", autostrip=False,
+               case_sensitive=True, defaultfmt="f%i", unpack=None, usemask=False, loose=True, invalid_raise=True,
+               max_rows=None, encoding=None, *, ndmin=0, like=None):
+    """Load data from a text file, with missing values handled as specified, as NumPy's genfromtxt."""
+    from numpy._npyio import genfromtxt as f
+    return f(fname, dtype, comments, delimiter, skip_header, skip_footer, converters, missing_values, filling_values,
+             usecols, names, excludelist, deletechars, replace_space, autostrip, case_sensitive, defaultfmt, unpack,
+             usemask, loose, invalid_raise, max_rows, encoding, ndmin=ndmin, like=like)
 
 
-def __dir__():
-    return sorted(set(globals()) | set(_IO))
+def savetxt(fname, X, fmt="%.18e", delimiter=" ", newline="\n", header="", footer="", comments="# ", encoding=None):
+    """Save an array to a text file, as NumPy's savetxt (a .gz name: gzip-compressed)."""
+    from numpy._npyio import savetxt as f
+    return f(fname, X, fmt, delimiter, newline, header, footer, comments, encoding)
+
+
+def fromstring(string, dtype=None, count=-1, sep="", *, like=None):
+    """A 1-d array of the numbers in a string, separated by sep, as NumPy's fromstring."""
+    from numpy._npyio import fromstring as f
+    return f(string, dtype, count, sep, like=like)
+
+
+def fromfile(file, dtype=None, count=-1, sep="", offset=0, *, like=None):
+    """An array from a file's binary data (sep='') or its text, as NumPy's fromfile."""
+    from numpy._npyio import fromfile as f
+    return f(file, dtype, count, sep, offset, like=like)
 
 
 def _m_tofile(self, fid, /, sep="", format="%s"):

@@ -289,3 +289,72 @@ show("41i", lambda: G("1,\n2,", delimiter=",", dtype=None))
 show("42a", lambda: np.loadtxt(path("bad.gz", b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff3\xe4\x02\x00R\xfcQg\x02\x00\x00\x00")))
 show("42b", lambda: np.loadtxt(path("short.gz", b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff3\xe4\x02\x00")))
 show("42c", lambda: np.loadtxt(path("plain.gz", b"1\n")))
+# the review's cases: arguments checked before a file is touched, converters' results, raw file bytes,
+# fromfile's float scan and position, reading only as far as max_rows, one byte order mark, star imports
+keep = path("keep.bin", b"keep")
+show("50a", lambda: np.array([1, 2], dtype="u1").tofile(keep, sep=1))
+show("50b", lambda: np.array([1, 2], dtype="u1").tofile(keep, sep=",", format=1))
+show("50c", lambda: np.array([1, 2], dtype="u1").tofile(keep, sep="\x00"))
+show("50d", lambda: raw("keep.bin"))
+show("51a", lambda: L("x", dtype="int8", converters=lambda s: 128))
+show("51b", lambda: L("x", dtype="uint8", converters=lambda s: -1))
+show("51c", lambda: L("x", dtype="int8", converters=lambda s: 7.9))
+show("51d", lambda: L("x", dtype="float32", converters=lambda s: 1e40))
+show("52a", lambda: L("a b\nc d", dtype=object, converters=lambda s: (s, len(s))))
+
+
+def from_text_handle():
+    with open(path("crlf.bin", b"A\r\nB"), "r") as f:
+        return np.fromfile(f, dtype="u1", count=2), f.tell()
+
+
+show("53a", from_text_handle)
+
+
+def to_text_handle():
+    with open(path("th.txt"), "w") as f:
+        f.write("ab")
+        np.array([1, 2], dtype="u1").tofile(f)
+    return raw("th.txt")
+
+
+show("53b", to_text_handle)
+show("54a", lambda: np.fromfile(path("s1.txt", b"1e,3"), sep=","))
+show("54b", lambda: np.fromfile(path("s2.txt", b"j,3"), dtype=complex, sep=","))
+show("54c", lambda: np.fromfile(path("s3.txt", b"1 2 3j 4+5j"), dtype=complex, sep=" "))
+show("54d", lambda: np.fromfile(path("s4.txt", b"inf,-nan,.,3"), sep=","))
+
+
+def position_after_error(dtype):
+    with open(path("s5.txt", b"1,x,3"), "rb") as f:
+        try:
+            np.fromfile(f, sep=",", dtype=dtype)
+        except ValueError as e:
+            return str(e), f.tell(), f.read()
+
+
+show("55a", lambda: position_after_error(float))
+show("55b", lambda: position_after_error(int))
+import struct as _struct  # noqa: E402
+import zlib as _zlib  # noqa: E402
+
+
+def gz_member(d):
+    c = _zlib.compress(d)
+    return b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff" + c[2:-4] + _struct.pack("<II", _zlib.crc32(d), len(d))
+
+
+broken = path("broken.gz", gz_member(b"1\n" * 16384) + gz_member(b"2\n")[:-8])
+bad_utf8 = path("bad.txt", b"1\n" * 25001 + b"\xff\n")
+for k, f in enumerate((np.loadtxt, np.genfromtxt)):
+    show("56%d" % k, lambda: (f(broken, max_rows=1), f(bad_utf8, max_rows=1)))
+    show("57%d" % k, lambda: f(broken))
+    show("58%d" % k, lambda: f(bad_utf8))
+show("59a", lambda: (np.savetxt(path("sig.gz"), [1, 2], header="header", fmt="%d", encoding="utf-8-sig"), _zlib.decompress(raw("sig.gz"), 31)))
+show("59b", lambda: (np.savetxt(path("u16.gz"), [1, 2], header="h", fmt="%d", encoding="utf-16"), _zlib.decompress(raw("u16.gz"), 31)))
+show("59c", lambda: np.loadtxt(path("u16.txt", "1 2\n3 4\n".encode("utf-16")), encoding="utf-16"))
+star = {}
+exec("from numpy import *", star)
+show("60a", lambda: [n in star for n in ("loadtxt", "genfromtxt", "savetxt", "fromstring", "fromfile")])
+show("61a", lambda: np.fromstring("1\x002", sep="\x00"))
+show("61b", lambda: np.fromfile(path("one.txt"), sep="a\x00"))
