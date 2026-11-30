@@ -3282,7 +3282,14 @@ def binomial(n, k):
     """
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
-    if isinstance(n, int) and n >= 0 and k >= 0:
+    if isinstance(k, str) and not _real_kind(n):
+        # (integer text for k, as Sage reads it: binomial(3, '2') is 3; a
+        # real n refuses text, below)
+        try:
+            k = int(k.strip())
+        except ValueError:
+            raise TypeError("unable to convert %r to an integer" % (k,))
+    if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:
         return _math.comb(n, k)
     return _binom_general(n, k)
 
@@ -3315,11 +3322,12 @@ def _binom_general(n, k):
             raise TypeError("cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring")
         par = getattr(n, "parent", None)
         one = par()(1) if callable(par) else 1.0
-        if isinstance(k, int) and k == 0:
-            # (one of n's field, a NaN n too, as Sage's binomial(NaN, 0))
-            return one
         if n in (float("inf"), float("-inf")):
             raise ValueError("cannot convert NaN or infinity to Pari float")
+        if isinstance(k, int) and k == 0:
+            # (one of n's field, a NaN n too, as Sage's binomial(NaN, 0); an
+            # infinite n is refused above, as Sage refuses it)
+            return one
         kq = _Fraction(k)
         if kq.denominator != 1:
             # (the complement d = n - k, in n's field: binomial(n, d); with
