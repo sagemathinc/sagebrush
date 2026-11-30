@@ -50,22 +50,22 @@ jobs:
     steps:
       - name: each run's temp dir is the runner's
         run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
           fetch-depth: 0
           path: cloud
           persist-credentials: false
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24.21.0"
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
       - name: the release build (the deploys' own)
@@ -100,7 +100,7 @@ jobs:
           cp "$RUNNER_TEMP"/x/sagebrush-server-n*-linux-x64/MANIFEST.json "$RUNNER_TEMP/out/MANIFEST.json"
           zstd --version > "$RUNNER_TEMP/out/zstd-version.txt"
           rm -rf "$RUNNER_TEMP/x"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: selfhost-${{ matrix.copy }}-${{ github.run_id }}
           path: ${{ runner.temp }}/out
@@ -114,22 +114,22 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: selfhost-a-${{ github.run_id }}
           path: ${{ runner.temp }}/a
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: selfhost-b-${{ github.run_id }}
           path: ${{ runner.temp }}/b
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
           path: cloud
           persist-credentials: false
       - name: two independent builds, byte for byte (fails on any difference; the report names every differing file)
         run: bash cloud/web/cloud/portable/build/compare.sh "$RUNNER_TEMP/a" "$RUNNER_TEMP/b" "$RUNNER_TEMP/compare.txt"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         # (the evidence kept whether the downloads matched or not)
         if: always()
         with:
@@ -142,25 +142,25 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: selfhost-a-${{ github.run_id }}
           path: ${{ runner.temp }}/a
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
           path: cloud
           persist-credentials: false
       - name: the image, built from copy a's download (checked inside the build), smoke-tested and saved
         run: bash cloud/web/cloud/portable/docker/ci-smoke.sh "$RUNNER_TEMP/a" "$RUNNER_TEMP/docker" "$RUNNER_TEMP/image.tar"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         # (the smoke test's checks and logs, kept whether it passed or not)
         if: always()
         with:
           name: selfhost-docker-${{ github.run_id }}
           path: ${{ runner.temp }}/docker
           retention-days: 30
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         # (the tested image's bytes, for the push job: only where that job can run)
         if: github.event_name != 'pull_request'
         with:
@@ -191,12 +191,12 @@ jobs:
           now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
           if [ "$now" = "$GITHUB_SHA" ]; then echo "current=true" >> "$GITHUB_OUTPUT"
           else echo "current=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, not $GITHUB_SHA: nothing published"; fi
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: steps.head.outputs.current == 'true'
         with:
           name: selfhost-image-${{ github.run_id }}
           path: ${{ runner.temp }}/image
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: steps.head.outputs.current == 'true'
         with:
           name: selfhost-docker-${{ github.run_id }}
