@@ -2473,6 +2473,7 @@ def _text_after(text, raw, pos):
     if "\r" in content:
         # (newline= given: the text as decoded)
         text.seek(len(done))
+        _strict_rest(text, raw, pos)
         return
     head = done.replace("\r\n", "\n").replace("\r", "\n")
     if done.endswith("\r"):
@@ -2481,6 +2482,32 @@ def _text_after(text, raw, pos):
             rest = whole[len(done):].replace("\r\n", "\n").replace("\r", "\n")
             io.StringIO.__init__(text, head + rest)
     text.seek(len(head))
+    _strict_rest(text, raw, pos)
+
+
+def _strict_rest(text, raw, pos):
+    """A strict text file left at a byte inside a character (or a byte order
+    mark): CPython's next read decodes from that byte and raises, as here
+    until the next seek."""
+    codec = _codec(text.encoding)
+    if codec in ("utf_16", "utf_32"):
+        return
+    try:
+        raw[pos:].decode("utf-8" if pos and codec == "utf_8_sig" else text.encoding)
+        return
+    except UnicodeDecodeError as e:
+        err = (e.encoding, e.object, e.start, e.end, e.reason)
+    cls = type(text)
+
+    def readcheck():
+        cls._readcheck(text)
+        raise UnicodeDecodeError(*err)
+
+    def seek(*args):
+        del text._readcheck, text.seek
+        return cls.seek(text, *args)
+    text._readcheck = readcheck
+    text.seek = seek
 
 
 def tofile(a, fid, sep='', format='%s'):

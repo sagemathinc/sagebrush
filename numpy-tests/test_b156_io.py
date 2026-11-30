@@ -678,3 +678,19 @@ def after_raw_bad_write():
 
 
 show("91", after_raw_bad_write)
+
+
+# 92: a strict text file left inside a character (or a byte order mark) by fromfile: the next read raises, until a seek
+def strict_rest(data, n, **k):
+    with open(path("th9.txt", data), "r", **k) as f:
+        a = np.fromfile(f, dtype="u1", count=n)
+        try:
+            r = f.read()
+        except UnicodeDecodeError as e:
+            r = "UnicodeDecodeError: %s" % e
+        f.seek(0)
+        return a, r, f.read()
+
+
+for k, (data, n, enc) in enumerate([(b"\xef\xbb\xbfAB", 1, "utf-8-sig"), (b"\xef\xbb\xbfAB", 3, "utf-8-sig"), (b"A\xc3\xa9B", 2, "utf-8"), (b"A\xc3\xa9B", 3, "utf-8")]):
+    show("92%d" % k, lambda: strict_rest(data, n, encoding=enc))
