@@ -46,6 +46,9 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
 - **The outcome is read back, never assumed.** On any failure or cancellation after `cf deploy`, `dev-state.mjs
   recover` rolls back only this run's own version, verifies the restore, and halts the automation until a person
   clears it (dispatch mode `deploy` with `resume`, after reading the open issue labelled `auto-dev`).
+- **The files path, every deploy.** After the deploy's own checks, `dev-files-probe.mjs` signs in as DEV's synthetic
+  test account, uploads one small file, and fetches it through its signed URL from the files Worker. A difference
+  between the two Workers' `SYNC_URL_KEY` fails it, and the deploy is recovered like any failed check.
 - **D1 stays manual.** A new migration file stops the cycle.  Apply it to DEV by hand, then dispatch mode `deploy`
   with `migrations_applied` set to exactly those files: `[{"name": "<full path>", "sha256": "<hex>"}]`.  A changed
   or removed file is never acknowledged.

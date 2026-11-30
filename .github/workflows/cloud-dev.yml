@@ -283,6 +283,14 @@ jobs:
           node web/cloud/deploy/engine-check.mjs https://dev.sagebrush.space "$RUNNER_TEMP/release/engine/$E/manifest.json"
           bash web/cloud/deploy/smoke-dev.sh --removed
           node web/cloud/deploy/dev-state.mjs verify "$RUNNER_TEMP/plan/decision.json" "$RUNNER_TEMP/release" "$RUNNER_TEMP/after.json"
+      # (as DEV's synthetic test account: one file up, its signed URL, its bytes from the files Worker, so the two Workers'
+      # SYNC_URL_KEY agree; a failure is a failed post-deploy check: recover rolls it back and halts)
+      - name: a synced file's signed URL, served by the files Worker
+        env:
+          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
+        run: |
+          echo files-probe > "$RUNNER_TEMP/step"
+          node web/cloud/deploy/dev-files-probe.mjs
       # (a sync-protocol change, acknowledged by a person's ack_sync: the DEV size probe and purge canary, each once, on the
       # version this run deployed and verified; a failure is a failed post-deploy check: recover rolls it back and halts)
       - name: the DEV size probe and purge canary (only for an acknowledged sync-protocol change)

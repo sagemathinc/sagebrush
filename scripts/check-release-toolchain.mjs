@@ -139,6 +139,8 @@ export const STEP_REVIEWED = {
     "the cloud-dev.yml deploy, DEV's state after: [ -f ], node deploy/dev-state.mjs after (Cloudflare's API, read only), writing $RUNNER_TEMP/after.json",
   "8da806a057ae28bb0f910871056bc9443c199ef79a52ad57db5cbd4e9bf29fed":
     "the cloud-dev.yml deploy, the post-deploy checks: echo to $RUNNER_TEMP/step, sleep, jq in $( ), node deploy/engine-check.mjs, bash deploy/smoke-dev.sh (curl GETs of DEV), node deploy/dev-state.mjs verify",
+  "ad90fcc80b4b82db81d584a1c29a801a7a87ca3d616baab583751408a3f97b56":
+    "the cloud-dev.yml deploy, the files probe: echo to $RUNNER_TEMP/step, node deploy/dev-files-probe.mjs (as DEV's test account: one small file up to DEV, its signed URL fetched from DEV's files Worker; imports only node:)",
   "30d1e3d9f1ded9befe36c85faaa3b8185fba4e8736d010d389ad6891576ce44c":
     "the cloud-dev.yml deploy, the size probe and purge canary: echo to $RUNNER_TEMP/step, jq in $( ), mkdir under $RUNNER_TEMP, node sync/dev-dbsize-probe.mjs and dev-purge-canary.mjs (against DEV), writing $RUNNER_TEMP/probe",
   "7a80c942d8407128f7bde9850b4c22f2027e7fc5276ee247fb096552d9b0941d":
@@ -199,7 +201,7 @@ export const ENV_REVIEWED = {
   DEV_RUN: "the cloud-prod.yml: DEV's deploy run that built the artifact, read by its own steps",
   CLOUDFLARE_API_TOKEN: "the cf CLI's and dev-state.mjs's Cloudflare credential (the Environment's Worker token)",
   CLOUDFLARE_ACCOUNT_ID: "the cf CLI's and dev-state.mjs's Cloudflare account",
-  DEV_AUTH_TOKEN: "a DEV Worker secret: write-secrets.mjs puts it in cf's --secrets-file; the DEV size probe and purge canary sign in with it",
+  DEV_AUTH_TOKEN: "a DEV Worker secret: write-secrets.mjs puts it in cf's --secrets-file; the DEV size probe, purge canary and files probe sign in with it",
   SESSION_KEY: "a DEV Worker secret, read by write-secrets.mjs",
   SYNC_ACCOUNTS: "a DEV Worker secret, read by write-secrets.mjs",
   SYNC_URL_KEY: "a DEV Worker secret, read by write-secrets.mjs",
