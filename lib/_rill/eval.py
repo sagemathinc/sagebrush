@@ -19,6 +19,23 @@ NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(
 # A1.3 evaluates these (closures and control flow); A1.1 says so
 LATER = {"function": "A1.3", "if": "A1.3", "for": "A1.3", "while": "A1.3", "repeat": "A1.3",
          "break": "A1.3", "next": "A1.3"}
+# builtins written in R as closures, whose arguments R evaluates as their body asks for them, in their formals'
+# order (R 4.5.3: outer(Y = {cat("Y"); 2}, X = {cat("X"); 1}) prints XY), and which take an empty argument as
+# missing (outer(1, 2, ) multiplies)
+FORMAL_ORDER = {"outer"}
+EMPTY_ARGS = {"[", "outer"}
+# builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
+# unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
+# lookup's error)
+LAZY_DOTS = {"outer"}
+
+
+class LazyArg:
+    """An argument passed to a builtin unevaluated (LAZY_DOTS): its expression, evaluated by the builtin."""
+    __slots__ = ("expr",)
+
+    def __init__(self, expr):
+        self.expr = expr
 
 
 class RError(Exception):
@@ -38,6 +55,20 @@ class NotSupported(Exception):
     def __init__(self, what):
         Exception.__init__(self, what)
         self.what = what
+
+
+# (the datasets package's names, also on R 4.5.3's search path and locked, recorded from R as a black box:
+# ls("package:datasets"); r_names.NAMES has the other attached packages')
+DATASETS = frozenset("""AirPassengers BJsales BJsales.lead BOD CO2 ChickWeight DNase EuStockMarkets Formaldehyde
+HairEyeColor Harman23.cor Harman74.cor Indometh InsectSprays JohnsonJohnson LakeHuron LifeCycleSavings Loblolly Nile
+Orange OrchardSprays PlantGrowth Puromycin Seatbelts Theoph Titanic ToothGrowth UCBAdmissions UKDriverDeaths UKgas
+USAccDeaths USArrests USJudgeRatings USPersonalExpenditure UScitiesD VADeaths WWWusage WorldPhones ability.cov airmiles
+airquality anscombe attenu attitude austres beaver1 beaver2 cars chickwts co2 crimtab discoveries esoph euro euro.cross
+eurodist faithful fdeaths freeny freeny.x freeny.y gait infert iris iris3 islands ldeaths lh longley lynx mdeaths
+morley mtcars nhtemp nottem npk occupationalStatus penguins penguins_raw precip presidents pressure quakes randu rivers
+rock sleep stack.loss stack.x stackloss state.abb state.area state.center state.division state.name state.region
+state.x77 sunspot.m2014 sunspot.month sunspot.year sunspots swiss treering trees uspop volcano warpbreaks
+women""".split())
 
 
 def _later(name):
@@ -65,6 +96,17 @@ class Session:
 
     def warn(self, message, call=None):
         self.warnings.append((call, message))
+
+    def _superassign_check(self, name):
+        """x <<- v at top level searches the global environment's parents (the attached packages and base), never
+        the global environment itself: a name bound there is locked, R 4.5.3's "cannot change value of locked
+        binding for 'pi'" (sum <- 2; sum <<- 3 too); any other name is assigned in the global environment.  A
+        name starting with "." may be one of base's internals, which Rill doesn't list: refused."""
+        from .r_names import NAMES
+        if name in NAMES or name in DATASETS or name in self.values or name in self.builtins:
+            raise RError("cannot change value of locked binding for '%s'" % name)
+        if name.startswith("."):
+            raise NotSupported("<<- to a name starting with '.'")
 
     # ---------------------------------------------------------------- lookup
 
@@ -116,12 +158,16 @@ class Session:
                 k = konts.pop()
                 kind = k[0]
                 if kind == "args":
-                    _, e, f, done, i, plan = k
-                    done.append((e.args[i - 1][0], val))
-                    if i < len(e.args):
-                        konts.append(("args", e, f, done, i + 1, plan))
-                        expr, mode = self._arg(e, i), "eval"
+                    _, e, f, done, i, plan, order = k
+                    if val is MISSING and f is self.builtins.get(":"):
+                        raise RError("argument %d is empty" % i, e)
+                    done.append((e.args[order[i - 1]][0], val))
+                    if i < len(order):
+                        konts.append(("args", e, f, done, i + 1, plan, order))
+                        expr, mode = self._arg(e, order[i]), "eval"
                         continue
+                    if order != list(range(len(e.args))):
+                        done = _in_call_order(e, order, done)
                     val = self._apply(f, e, _named(done, plan))
                 elif kind == "dollar":
                     # (x$name: only x is evaluated; the name is the field's, never a variable)
@@ -137,6 +183,8 @@ class Session:
                     self.visible = False
                 elif kind == "assign":
                     _, e, name, superassign = k
+                    if superassign:
+                        self._superassign_check(name)
                     self.globals[name] = val
                     self.visible = False
                 elif kind == "paren":
@@ -303,8 +351,11 @@ class Session:
             return "eval", args[0][1], None
         # (a call's shape is checked before any argument is evaluated, so neither R's matching error nor a
         # refusal follows an argument's effect: design §9, rill-tests/args/)
+        # (`:` evaluates its arguments in order and stops at an empty one, then checks their count: R 4.5.3,
+        # `:`(cat("A"), , 3) prints A and is "argument 2 is empty"; the builtin and the "args" step do both)
+        colon = name == ":" and f is self.builtins.get(":")
         for _, v in args:
-            if v is MISSING and name != "[":
+            if v is MISSING and name not in EMPTY_ARGS and not colon:
                 raise NotSupported("an empty argument")
         sig = self.formals.get(name)
         plan = None
@@ -323,8 +374,17 @@ class Session:
             raise
         if not args:
             return "return", None, self._apply_now(f, e, [], konts)
-        konts.append(("args", e, f, [], 1, plan))
-        return "eval", self._arg(e, 0), None
+        order = list(range(len(args)))
+        if name in FORMAL_ORDER and plan is not None:
+            fs = list(getattr(sig, "formals", ()))
+            at = lambda j: fs.index(plan[j]) if plan[j] in fs else (fs.index("...") if "..." in fs else len(fs))
+            order.sort(key=lambda j: (at(j), j))
+        if name in LAZY_DOTS and plan is not None:
+            order = [j for j in order if plan[j] is not None]
+            if not order:
+                return "return", None, self._apply_now(f, e, _named(_in_call_order(e, [], []), plan), konts)
+        konts.append(("args", e, f, [], 1, plan, order))
+        return "eval", self._arg(e, order[0]), None
 
     def _apply_now(self, f, e, done, konts):
         v = self._apply(f, e, done)
@@ -383,6 +443,12 @@ def _as_method(e, err):
     if err.call is e:
         err.call = _method_call(e, frames[-1])
     err.frames = frames
+
+
+def _in_call_order(e, order, done):
+    """The arguments evaluated in `order`, back in the call's order, those not evaluated as LazyArg."""
+    at = {j: n for n, j in enumerate(order)}
+    return [done[at[j]] if j in at else (e.args[j][0], LazyArg(e.args[j][1])) for j in range(len(e.args))]
 
 
 def _named(done, plan):
