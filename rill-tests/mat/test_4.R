@@ -72,3 +72,33 @@ f <- factor(c(x = "a")); f %% 1:3
 print(c(1+1i, 10+10i)); print(c(1+0i, NaN+NaN*1i)); print(c(1.5+2i, 100-0.25i)); print(c(-2e-01-4e-01i, 2e+299+4e+299i)); x <- c(1+1i, NA, 10+10i); x
 #-- brace-deparse
 quote({1; 2}); quote(if (a) {b})
+#-- outer-star-dots-after-operands
+outer(X = {cat("X"); 1}, Y = {cat("Y"); 2}, "*", 3)
+#-- outer-star-dots-missing-operand
+outer(unknownX, 2, "*", 3)
+#-- outer-fun-lookup-before-dots
+outer(1, 1, "nosuch", bad = unknownExtra)
+#-- outer-dots-missing
+outer(1, 1, "paste", unknownExtra)
+#-- outer-unused-argument
+outer(1, 1, "dnorm", foo = 3)
+#-- outer-unused-argument-value
+outer(1, 1, "dnorm", foo = cat("x"))
+#-- outer-factor-result
+outer(1, c(1, 2), "factor"); is.factor(outer(1, c(1, 2), "factor")); is.ordered(outer(1, c(2, 1), "ordered"))
+#-- outer-closure-frame
+outer(0, numeric(0), "rep_len")
+#-- outer-op-frame
+NULL %o% 1
+#-- outer-null-result
+outer(NULL, 1, "rep")
+#-- factor-ordered-mixed
+x <- ordered("b") + factor("a"); as.integer(x); factor("a") * ordered("b")
+#-- factor-malformed-print
+factor("a") + ordered("a")
+#-- factor-malformed-as-character
+as.character(factor("a") + ordered("a"))
+#-- complex-compare-empty
+numeric(0) < complex(0); outer(c(1L, 2L), complex(0), "<")
+#-- brace-deparse-nested
+quote({1; {2; 3}}); quote(function(x) {x; {y}})

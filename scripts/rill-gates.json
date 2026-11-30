@@ -558,10 +558,6 @@
    "decision": "refused",
    "why": "options() listing every option, an unnamed argument, or any option but digits and scipen, refused before any argument is evaluated"
   },
-  "preflight:outer": {
-   "decision": "internal",
-   "why": "reads the call's own arguments before evaluating them: no host effect"
-  },
   "preflight:print": {
    "decision": "refused",
    "why": "print() without x refused before any argument is evaluated (R reaches print.default's digits first, through dispatch Rill doesn't have yet)"

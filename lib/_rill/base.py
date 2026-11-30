@@ -321,6 +321,13 @@ def _factor_ops(sess, call, op, vs):
     """Arithmetic on a factor, as R's Ops.factor (Ops.ordered) answers it: a warning and NA, as long as the
     longest operand (R 4.5.3: factor(c("a", "b")) + 1 is NA NA, with "'+' not meaningful for factors")."""
     kinds = [_factor_kind(v) for v in vs]
+    if len(vs) == 2 and None not in kinds and kinds[0] != kinds[1]:
+        # (a factor against an ordered one: R 4.5.3 finds two Ops methods, warns without a call and does the
+        # arithmetic on the codes, keeping the first operand's attributes: factor("a") * ordered("b") is factor a)
+        methods = ['"Ops.%s"' % k for k in kinds]
+        sess.warn('Incompatible methods (%s, %s) for "%s"' % (methods[0], methods[1], op))
+        r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
+        return RVector(r.type, r.data, dict(vs[0].attrs))
     if "ordered" in kinds and "factor" not in kinds:
         method, msg = "Ops.ordered", "'%s' is not meaningful for ordered factors" % op
     else:
@@ -492,7 +499,8 @@ def compare(sess, call, args):
     x, y = _vec(args[0][1]), _vec(args[1][1])
     _check_attrs(x, y)
     t = max(x.type, y.type, key=RANK.get)
-    if t == "complex" and op not in ("==", "!="):
+    if t == "complex" and op not in ("==", "!=") and x.data and y.data:
+        # (not for an empty operand, R 4.5.3: numeric(0) < complex(0) is logical(0))
         raise RError("invalid comparison with complex values", call)
     if t == "logical":
         t = "integer"
@@ -799,7 +807,28 @@ def print_value(sess, v, digits=None):
 
 
 def _print_factor(sess, v, opts):
-    labels = factors.labels_of(v)
+    try:
+        labels = factors.labels_of(v)
+    except RError as err:
+        # (R's print reaches it through print.factor, its stack shortened on Rscript's "Calls:" line)
+        err.frames = ["<Anonymous> ... print.factor", "as.character", "as.character.factor"]
+        raise
+    if "dim" in v.attrs:
+        # (a factor with a dim, outer(1, 1:2, "factor"): its labels as an unquoted character matrix, then its
+        # levels, R 4.5.3)
+        from .mat import dims, print_matrix
+        if dims(v) is None:
+            raise NotSupported("printing a factor array")
+        attrs = {k: a for k, a in v.attrs.items() if k in ("dim", "dimnames")}
+        m = RVector("character", ["<NA>" if s is None else s for s in labels], attrs)
+        line = "Levels: " + (" < " if "ordered" in v.attrs["class"].data else " ").join(
+            fmt.escape_string(l, "") for l in factors.levels_of(v))
+        if fmt.width(line) > opts.width:
+            raise NotSupported("printing a factor whose levels are wider than the line")
+        with _print_reservation(m):
+            print_matrix(m, sess.write_out, opts, quote=False)
+        sess.write_out(line + "\n")
+        return
     names = v.attrs.get("names")
     # (the labels as strings, laid out as a character vector of them would be: its own reservation)
     with _print_reservation(RVector("character", ["<NA>" if s is None else s for s in labels],
@@ -1066,17 +1095,10 @@ def _preflight_options(call, plan):
             raise NotSupported("options(%s =)" % name)
 
 
-def _preflight_outer(call, plan):
-    """outer()'s check before its arguments are evaluated (mat.py, which outer loads anyway)."""
-    from .mat import preflight_outer
-    preflight_outer(call, plan)
-
-
 PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print}
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
-PREFLIGHT["outer"] = _preflight_outer
 
 # ---------------------------------------------------------------- matrices and distributions
 # (mat.py and dist.py, each imported at its first call: Rill's start doesn't carry them, design §6.1's rill-more

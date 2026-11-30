@@ -215,6 +215,96 @@
    "status": 0,
    "stderr": "",
    "stdout": "{\n    1\n    2\n}\nif (a) {\n    b\n}\n"
+  },
+  {
+   "id": "outer-star-dots-after-operands",
+   "status": 1,
+   "stderr": "Error in outer(X = { : using ... with FUN = \"*\" is an error\nExecution halted\n",
+   "stdout": "XY"
+  },
+  {
+   "id": "outer-star-dots-missing-operand",
+   "status": 1,
+   "stderr": "Error: object 'unknownX' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-fun-lookup-before-dots",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuch' of mode 'function' was not found\nCalls: outer -> match.fun -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-dots-missing",
+   "status": 1,
+   "stderr": "Error: object 'unknownExtra' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-unused-argument",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : unused argument (foo = 3)\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-unused-argument-value",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : unused argument (foo = NULL)\nCalls: outer\nExecution halted\n",
+   "stdout": "x"
+  },
+  {
+   "id": "outer-factor-result",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] 1    1   \nLevels: 1 2\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "outer-closure-frame",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : invalid 'length.out' value\nCalls: outer -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-op-frame",
+   "status": 1,
+   "stderr": "Error in tcrossprod(as.vector(X), as.vector(Y)) : \n  requires numeric/complex matrix/vector arguments\nCalls: %o% -> outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-null-result",
+   "status": 1,
+   "stderr": "Error in dim(robj) <- c(dX, dY) : attempt to set an attribute on NULL\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "factor-ordered-mixed",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"+\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \n",
+   "stdout": "[1] 2\n[1] a\nLevels: a\n"
+  },
+  {
+   "id": "factor-malformed-print",
+   "status": 1,
+   "stderr": "Error in as.character.factor(x) : malformed factor\nCalls: <Anonymous> ... print.factor -> as.character -> as.character.factor\nIn addition: Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"+\" \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "factor-malformed-as-character",
+   "status": 1,
+   "stderr": "Error in as.character.factor(factor(\"a\") + ordered(\"a\")) : \n  malformed factor\nCalls: as.character -> as.character.factor\nIn addition: Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"+\" \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "complex-compare-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\n    \n[1,]\n[2,]\n"
+  },
+  {
+   "id": "brace-deparse-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "{\n    1\n    {\n        2\n        3\n    }\n}\nfunction(x) {\n    x\n    {\n        y\n    }\n}\n"
   }
  ],
  "file": "rill-tests/mat/test_4.R",

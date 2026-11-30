@@ -24,6 +24,18 @@ LATER = {"function": "A1.3", "if": "A1.3", "for": "A1.3", "while": "A1.3", "repe
 # missing (outer(1, 2, ) multiplies)
 FORMAL_ORDER = {"outer"}
 EMPTY_ARGS = {"[", "outer"}
+# builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
+# unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
+# lookup's error)
+LAZY_DOTS = {"outer"}
+
+
+class LazyArg:
+    """An argument passed to a builtin unevaluated (LAZY_DOTS): its expression, evaluated by the builtin."""
+    __slots__ = ("expr",)
+
+    def __init__(self, expr):
+        self.expr = expr
 
 
 class RError(Exception):
@@ -150,14 +162,12 @@ class Session:
                     if val is MISSING and f is self.builtins.get(":"):
                         raise RError("argument %d is empty" % i, e)
                     done.append((e.args[order[i - 1]][0], val))
-                    if i < len(e.args):
+                    if i < len(order):
                         konts.append(("args", e, f, done, i + 1, plan, order))
                         expr, mode = self._arg(e, order[i]), "eval"
                         continue
-                    if order is not None and order != list(range(len(order))):
-                        # (back in the call's order, as the builtin reads them)
-                        at = {j: n for n, j in enumerate(order)}
-                        done = [done[at[j]] for j in range(len(order))]
+                    if order != list(range(len(e.args))):
+                        done = _in_call_order(e, order, done)
                     val = self._apply(f, e, _named(done, plan))
                 elif kind == "dollar":
                     # (x$name: only x is evaluated; the name is the field's, never a variable)
@@ -369,6 +379,10 @@ class Session:
             fs = list(getattr(sig, "formals", ()))
             at = lambda j: fs.index(plan[j]) if plan[j] in fs else (fs.index("...") if "..." in fs else len(fs))
             order.sort(key=lambda j: (at(j), j))
+        if name in LAZY_DOTS and plan is not None:
+            order = [j for j in order if plan[j] is not None]
+            if not order:
+                return "return", None, self._apply_now(f, e, _named(_in_call_order(e, [], []), plan), konts)
         konts.append(("args", e, f, [], 1, plan, order))
         return "eval", self._arg(e, order[0]), None
 
@@ -429,6 +443,12 @@ def _as_method(e, err):
     if err.call is e:
         err.call = _method_call(e, frames[-1])
     err.frames = frames
+
+
+def _in_call_order(e, order, done):
+    """The arguments evaluated in `order`, back in the call's order, those not evaluated as LazyArg."""
+    at = {j: n for n, j in enumerate(order)}
+    return [done[at[j]] if j in at else (e.args[j][0], LazyArg(e.args[j][1])) for j in range(len(e.args))]
 
 
 def _named(done, plan):

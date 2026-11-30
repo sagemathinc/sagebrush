@@ -352,6 +352,7 @@ def _operand(e, tight=False):
 DEPARSE_CUTOFF = 60
 BREAK = object()       # a place deparse may break a line
 NEWLINE = object()  # (a line break deparse always makes: inside braces)
+INDENT, DEDENT = object(), object()  # (a brace block's lines one level deeper)
 
 
 def _pieces(e):
@@ -360,7 +361,7 @@ def _pieces(e):
     stack = [e]
     while stack:
         x = stack.pop()
-        if isinstance(x, str) or x is BREAK or x is NEWLINE:
+        if isinstance(x, str) or x is BREAK or x is NEWLINE or x is INDENT or x is DEDENT:
             out.append(x)
             continue
         parts = _expand(x)
@@ -402,10 +403,10 @@ def _expand(e):
             return [args[0][1], f] + _arg_parts(args[1:]) + ["]" if f == "[" else "]]"]
         if f == "{":
             # (a brace block on its own lines, R 4.5.3: the error header of if (c) { ... } is "if (c) {")
-            parts = ["{"]
+            parts = ["{", INDENT]
             for _, v in args:
-                parts += [NEWLINE, "    ", v]
-            return parts + [NEWLINE, "}"]
+                parts += [NEWLINE, v]
+            return parts + [DEDENT, NEWLINE, "}"]
         if f == "if" and n in (2, 3):
             parts = ["if (", args[0][1], ") ", args[1][1]]
             return parts + ([" else ", args[2][1]] if n == 3 else [])
@@ -437,12 +438,16 @@ def deparse_lines(e, cutoff=DEPARSE_CUTOFF, first_only=False):
     """e's deparse as lines, broken as R breaks them (continuation lines indented by four spaces)."""
     lines, cur = [], []
     width = 0
+    level = 0
     for p in _pieces(e):
+        if p is INDENT or p is DEDENT:
+            level += 1 if p is INDENT else -1
+            continue
         if p is NEWLINE:
             lines.append("".join(cur))
             if first_only:
                 return lines
-            cur, width = [], 0
+            cur, width = ["    " * level], 4 * level
             continue
         if p is BREAK:
             if width > cutoff:

@@ -655,19 +655,10 @@ def diag(sess, call, args):
 OPERATORS = ("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|")
 
 
-def preflight_outer(call, plan):
-    """outer()'s extra arguments with its default FUN, "*": R's error before any argument is evaluated."""
-    fun = [call.args[j][1] for j in range(len(call.args)) if plan[j] == "FUN"]
-    star = not fun or fun[0] is MISSING or (isinstance(fun[0], RVector) and fun[0].type == "character" and
-                                            fun[0].data == ["*"])
-    if star and any(plan[j] is None for j in range(len(call.args))):
-        raise RError('using ... with FUN = "*" is an error', call)
-
-
 def _in_outer(err):
-    """An error from inside outer() lists it on Rscript's "Calls:" line."""
-    if err.frames is None:
-        err.frames = ["outer"]
+    """An error from inside outer() lists it first on Rscript's "Calls:" line."""
+    if not err.frames or err.frames[0] != "outer":
+        err.frames = ["outer"] + (err.frames or [])
     return err
 
 
@@ -711,10 +702,6 @@ def outer(sess, call, args):
     name = _match_fun(sess, fun)
     f = sess.function(name, call)
     fun_call = Lang(sym("FUN"), [(None, sym("X")), (None, sym("Y")), (None, sym("..."))])
-    if name in OPERATORS and extra:
-        raise _in_outer(RError("operator needs one or two arguments", fun_call))
-    if name == ":" and extra:
-        raise _in_outer(RError("%d arguments passed to ':' which requires 2" % (2 + len(extra)), fun_call))
     # (X repeated as a whole, Y element by element; a factor stays one, names don't survive)
     keep = lambda v: {k: a for k, a in v.attrs.items() if k != "names"} if v.attrs else None
     # (both extended operands are held while FUN runs, so their reservation stays open around FUN's own)
@@ -725,22 +712,36 @@ def outer(sess, call, args):
 
 
 def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
-    """FUN(X, Y, ...) on the extended operands, under R's error and warning calls; its result as outer's."""
+    """FUN(X, Y, ...) on the extended operands, as R calls it: the extra arguments, unevaluated until now
+    (eval.LAZY_DOTS), evaluated first, then a function's arguments matched (an unused one the error) and an
+    operator's count checked; errors and warnings under FUN(X, Y, ...), "Calls: outer -> FUN" from
+    inside a closure; the result's own attributes kept under its new dim."""
+    from .args import Closure
     if x is NULL:
         xr = NULL if not nx * ny else xr
     if y is NULL:
         yr = NULL if not nx * ny else yr
-    actual = [(None, xr), (None, yr)] + extra
     sig = sess.formals.get(name)
+    closure = isinstance(sig, Closure)
+    # (the extra arguments, evaluated now, after FUN is found; an unused one is reported by its value, R 4.5.3:
+    # outer(1, 1, "dnorm", foo = cat("x")) prints x, then "unused argument (foo = NULL)")
+    extra = [(n, sess.evaluate(v.expr)) for n, v in extra]
+    plan = None
     if sig is not None:
         from .args import match
-        from .eval import _named
-        probe = Lang(sym(name), [(None, sym("X")), (None, sym("Y"))] + [(n, sym("...")) for n, _ in extra])
+        probe = Lang(sym(name), [(None, sym("X")), (None, sym("Y"))] + extra)
         try:
             plan = match(probe, sig, name)
         except RError as err:
             err.call = fun_call
             raise _in_outer(err)
+    if name in OPERATORS and extra:
+        raise _in_outer(RError("operator needs one or two arguments", fun_call))
+    if name == ":" and extra:
+        raise _in_outer(RError("%d arguments passed to ':' which requires 2" % (2 + len(extra)), fun_call))
+    actual = [(None, xr), (None, yr)] + extra
+    if plan is not None:
+        from .eval import _named
         actual = _named(actual, plan)
     # (applied as the function itself, which may read its own name, but reported under FUN(X, Y, ...), the call
     # R makes, its warnings without a call at top level included)
@@ -751,18 +752,35 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     except RError as err:
         if err.call is as_call or err.call is None:
             err.call = fun_call
+        if closure:
+            err.frames = ["FUN"] + (err.frames or [])
         raise _in_outer(err)
     finally:
         sess.warnings[seen:] = [(fun_call if c is None or c is as_call else c, m) for c, m in sess.warnings[seen:]]
-    if not isinstance(r, RVector) or len(r.data) != nx * ny:
-        if isinstance(r, RVector) or r is NULL:
-            got = 0 if r is NULL else len(r.data)
-            dim_call = Lang(sym("<-"), [(None, Lang(sym("dim"), [(None, sym("robj"))])),
-                                        (None, Lang(sym("c"), [(None, sym("dX")), (None, sym("dY"))]))])
-            raise _in_outer(RError("dims [product %d] do not match the length of object [%d]" % (nx * ny, got),
-                                   dim_call))
+    dim_call = Lang(sym("<-"), [(None, Lang(sym("dim"), [(None, sym("robj"))])),
+                                (None, Lang(sym("c"), [(None, sym("dX")), (None, sym("dY"))]))])
+    if r is NULL:
+        raise _in_outer(RError("attempt to set an attribute on NULL", dim_call))
+    if not isinstance(r, RVector):
         raise NotSupported("outer() whose FUN returns this kind of value")
-    return _outer_result(r.type, r.data, nx, ny, xn, yn)
+    if len(r.data) != nx * ny:
+        raise _in_outer(RError("dims [product %d] do not match the length of object [%d]" % (nx * ny, len(r.data)),
+                               dim_call))
+    out = _outer_result(r.type, r.data, nx, ny, xn, yn)
+    if r.attrs:
+        # (the result's other attributes stay, R 4.5.3: outer(1, 1:2, "factor") is a factor; its names don't)
+        kept = {k: v for k, v in r.attrs.items() if k not in ("names", "dim", "dimnames")}
+        out.attrs = dict(kept, **out.attrs)
+    return out
+
+
+def _outer_op(sess, call, args):
+    """X %o% Y: outer(X, Y), its errors listing %o% before outer on Rscript's "Calls:" line."""
+    try:
+        return outer(sess, call, [("X", args[0][1]), ("Y", args[1][1])])
+    except RError as err:
+        err.frames = ["%o%"] + (err.frames or [])
+        raise
 
 
 def _names_of(v):
@@ -869,18 +887,18 @@ ENTRIES = {
     "diag": diag,
     "outer": outer,
     # (X %o% Y is outer(X, Y))
-    "%o%": lambda sess, call, args: outer(sess, call, [("X", args[0][1]), ("Y", args[1][1])]),
+    "%o%": lambda sess, call, args: _outer_op(sess, call, args),
 }
 
 
 # ---------------------------------------------------------------- printing
 
-def _column_strings(x, nr, nc, opts):
+def _column_strings(x, nr, nc, opts, quote=True):
     t, v = x.type, x.data
     cols = []
     for j in range(nc):
         col = RVector(t, v[j * nr:(j + 1) * nr])
-        cols.append(fmt.format_elements(col, True, opts))
+        cols.append(fmt.format_elements(col, quote, opts))
     return cols
 
 
@@ -919,7 +937,7 @@ def print_need(x):
     return n + nr + nc, total + heads + nr * rw + 2 * laid_out
 
 
-def print_matrix(x, write, opts):
+def print_matrix(x, write, opts, quote=True):
     """A matrix as R prints it: each column formatted on its own, under its name or [,j]; rows labelled by their
     names (left-justified) or [i,] (right-justified); columns wrapped to opts.width."""
     nr, nc = dims(x)
@@ -936,7 +954,7 @@ def print_matrix(x, write, opts):
         rw = len("[%d,]" % nr)
         rlab = [("[%d,]" % (i + 1)).rjust(rw) for i in range(nr)]
     heads = [("<NA>" if s is None else s) for s in cn.data] if cn is not None else ["[,%d]" % (j + 1) for j in range(nc)]
-    cols = _column_strings(x, nr, nc, opts)
+    cols = _column_strings(x, nr, nc, opts, quote)
     # (an empty column is as wide as its name, a complex one at least 2, the "+" and "i" of R's complex layout:
     # R 4.5.3, outer(complex(), c(a = 1), "+"))
     empty = 2 if x.type == "complex" and nr == 0 else 0
