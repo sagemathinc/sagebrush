@@ -119,13 +119,16 @@ class _SageModule(types.ModuleType):
         if name == "__all__":
             # asked for by `from sage.x import *` only: every public name of
             # the Sage layer, so the whole layer is imported then, not before
-            self.__all__ = _star_names()
+            # (the root package has no name sage, as Sage's: its star import
+            # leaves it out)
+            self.__all__ = [n for n in _star_names() if n != "sage" or self.__name__ != "sage"]
             return self.__all__
         if name.startswith("__"):
             raise AttributeError(name)
-        if name == "sage" and self.__name__ == "sage.all":
+        if name == "sage" and self.__name__ != "sage":
             # sage_all adds this to __all__ when it starts with the shim installed;
-            # only sage.all has it (from sage import sage is an ImportError, as Sage's).
+            # every module but the root has it (from sage import sage is an
+            # ImportError, as Sage's; star imports of the others take it).
             return __import__("sage")
         if (name.islower() and name != "all" and self.__name__ in _PREFER_SUBMODULE
                 and _child_exists(self.__name__, name)):

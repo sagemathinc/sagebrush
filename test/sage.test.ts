@@ -89,6 +89,11 @@ try:
     exec("from sage import sage as m", {})
 except ImportError as e:
     print(type(e).__name__, e.name, e.name_from)
+from sage.rings import sage as rings_sage
+ns_int, ns_root = {}, {}
+exec("from sage.rings.integer import *", ns_int)
+exec("from sage import *", ns_root)
+print(rings_sage is sys.modules["sage"], ns_int["Integer"](17) + 1, "sage" in ns_root)
 
 import sage.logic.propcalc as propcalc
 print(hasattr(propcalc, "formula"), hasattr(propcalc, "solve"))
@@ -120,6 +125,7 @@ except NotImplementedError as e:
     // (Sage 10.10's namespace packages are modules too; only sage.all has the root's name)
     "sage.ext_data True sage.ext_data.gap",
     "ImportError sage sage",
+    "True 18 False",
     "False False",
     "ImportError sage.logic.propcalc formula True False",
     "True False",
