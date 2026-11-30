@@ -9,7 +9,7 @@ interface Observation { out: string; warning: string | null; timed: boolean }
 interface Case {
   name: string;
   module?: string;
-  steps: ({ write: string } | { code: string; refusal?: Pick<Observation, "out" | "warning"> })[];
+  steps: ({ write: string } | { code: string; refusal?: Pick<Observation, "out" | "warning">; notes?: number })[];
   expected: Observation[];
 }
 
@@ -23,12 +23,16 @@ for (const row of cases) test(`IPython magics ${row.name}`, async () => {
   const messages: any[] = [];
   const session = notebookSession((msg: any) => messages.push(msg), { captureStreams: true });
   let id = 0;
-  const run = async (code: string) => {
+  const run = async (code: string, notes = 0) => {
     const n = ++id;
     await session.handle({ id: n, code });
     const stream = (name: string) => messages.filter((msg) => msg.id === n && msg.stream === name)
       .map((msg) => msg.text).join("");
-    const err = stream("stderr");
+    // Sagebrush's note on a class it leaves alone (IPython has none), counted by the step.
+    const note = /^\[autoreload of [\w.]+: .*\]\n/gm;
+    const all = stream("stderr");
+    assert.equal(all.match(note)?.length ?? 0, notes, `${code}\n${all}`);
+    const err = all.replace(note, "");
     const out = stream("stdout");
     assert.equal(!!messages.find((msg) => msg.id === n && msg.done)?.error, false, `${code}\n${err}`);
     const warning = err.match(/^(\w*Error)(?::.*)?$/m)?.[1] ?? null;
@@ -50,7 +54,7 @@ for (const row of cases) test(`IPython magics ${row.name}`, async () => {
       } else {
         // Changed inheritance is refused before the new module can be committed.
         const expected = { ...row.expected[checked++], ...step.refusal };
-        assert.deepEqual(await run(step.code), expected, step.code);
+        assert.deepEqual(await run(step.code, step.notes), expected, step.code);
       }
     }
     assert.equal(checked, row.expected.length);

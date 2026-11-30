@@ -158,6 +158,136 @@
       ]
     },
     {
+      "name": "13 keep an unchanged base of a refused class",
+      "module": "b154_kept_base",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "version = 1\nclass A:\n    def text(self): return str(super())\nclass B(A):\n    def value(self): return 1\n"
+        },
+        {
+          "code": "import b154_kept_base as m\nheld = m.B()"
+        },
+        {
+          "write": "version = 2\nclass A:\n    def text(self): return str(super())\nclass B(A):\n    def value(self): return 2\n"
+        },
+        {
+          "code": "print(m.version, held.value(), m.B().value())",
+          "notes": 1
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2 2\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 refuse a base change of a refused class",
+      "module": "b154_refused_bases",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "version = 1\nclass A:\n    def value(self): return 1\nclass B:\n    def value(self): return 2\nclass C(A):\n    def value(self): return super().value()\n"
+        },
+        {
+          "code": "import b154_refused_bases as m\nheld = m.C()"
+        },
+        {
+          "write": "version = 2\nclass A:\n    def value(self): return 1\nclass B:\n    def value(self): return 2\nclass C(B):\n    def value(self): return super().value()\n"
+        },
+        {
+          "code": "print(m.version, held.value(), m.C().value(), isinstance(held, m.C), issubclass(m.C, m.B))",
+          "refusal": {
+            "out": "1 1 1 True False\n",
+            "warning": "NotImplementedError"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2 2 True True\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 edit a base after adding a subclass",
+      "module": "b154_new_subclass",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "version = 1\nclass A:\n    def value(self): return 1\n"
+        },
+        {
+          "code": "import b154_new_subclass as m"
+        },
+        {
+          "write": "version = 2\nclass A:\n    def value(self): return 2\nclass B(A): pass\n"
+        },
+        {
+          "code": "print(m.version, m.A().value(), m.B().value())"
+        },
+        {
+          "write": "version = 3\nclass A:\n    def value(self): return 3\nclass B(A): pass\n"
+        },
+        {
+          "code": "print(m.version, m.A().value())"
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2 2\n",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "3 3\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
       "name": "14 return a timed expression",
       "steps": [
         {

@@ -382,11 +382,13 @@ _IMPORT_ATTRS = ("__name__", "__file__", "__package__", "__path__", "__spec__",
 def _class_updates(mod, old, report, notes, functions):
     """Plan class updates before mutating any existing class."""
     classes = []
+    changed = []
     for k, before in old.items():
         after = mod.__dict__.get(k)
         if (after is before or not isinstance(before, type) or not isinstance(after, type)
                 or getattr(after, "__module__", None) != mod.__name__):
             continue
+        changed.append((k, before, after))
         why = _refusal(mod, k, after, report)
         if why:
             notes.append("%s: its existing instances keep the old methods, and %s.%s is the new class"
@@ -396,12 +398,23 @@ def _class_updates(mod, old, report, notes, functions):
             classes.append((k, before, after))
             functions[id(after)] = (after, before)
 
-    # A base redefined by this same reload still resolves to the class we keep.
+    # A base redefined by this same reload still resolves to the class we keep,
+    # and a class of this module stands for the class statement of its name
+    # (as IPython's, an unchanged base line is no change: a refused class's
+    # new version, or an earlier reload's, is still that base). Refused
+    # classes are checked too, since their new class is the one published.
     kept = {id(after): before for _, before, after in classes}
-    for k, before, after in classes:
-        old_bases = before.__bases__
-        new_bases = tuple(kept.get(id(base), base) for base in after.__bases__)
-        if len(old_bases) != len(new_bases) or any(a is not b for a, b in zip(old_bases, new_bases)):
+
+    def same(a, b):
+        b = kept.get(id(b), b)
+        return a is b or (isinstance(a, type) and isinstance(b, type)
+                          and getattr(a, "__module__", None) == mod.__name__
+                          and getattr(b, "__module__", None) == mod.__name__
+                          and getattr(a, "__qualname__", None) == getattr(b, "__qualname__", None))
+
+    for k, before, after in changed:
+        old_bases, new_bases = before.__bases__, after.__bases__
+        if len(old_bases) != len(new_bases) or not all(same(a, b) for a, b in zip(old_bases, new_bases)):
             raise NotImplementedError("%%autoreload cannot change the bases of %s.%s" % (mod.__name__, k))
     return classes
 
