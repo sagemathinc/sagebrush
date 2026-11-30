@@ -170,9 +170,10 @@ these, not any one machine's:
   computes `ar*br - ai*bi` and `ar*bi + ai*br` unfused everywhere, complex64's in float32, values and
   floating-point warnings both. On FMA hardware NumPy then differs in the last bit of some finite products (about
   half of them for random operands), at overflow (for `z = np.complex64(1e20 + 1e20j)`, `np.multiply(z, z)` is
-  `-inf+infj` there and `nan+infj`, with 'invalid' too, here), and in its warnings where an operand has a NaN part:
-  for example `np.multiply(1j, complex(inf, nan))` is silent there and warns `invalid value encountered in multiply`
-  here, as does `(inf+infj) * (1+nanj)` the other way round. NumPy's reductions (`prod`), long accumulations and
+  `-inf+infj` with only an overflow warning there, and `nan+infj`, with 'invalid' too, here, as in unfused NumPy and
+  in NumPy's scalar math everywhere; likewise `x * x` for a complex64 array `x` of `2e19+2e19j`), and in its
+  warnings where an operand has a NaN part: for example `np.multiply(1j, complex(inf, nan))` is silent there and
+  warns `invalid value encountered in multiply` here, as does `(inf+infj) * (1+nanj)` the other way round. NumPy's reductions (`prod`), long accumulations and
   scalar math are unfused, and agree. A 2-element complex `cumprod` goes through the fused loop in NumPy, so it can
   differ in the same way. `test/numpy-b113-dispatch.test.ts` pins Sagebrush's values.
 - **fmax and fmin of 0.0 and -0.0, elementwise and reduced.** NumPy's sign depends on its vector width: the first operand in a

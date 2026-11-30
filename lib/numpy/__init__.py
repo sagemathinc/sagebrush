@@ -162,48 +162,6 @@ def _binop(name, rev=False):
     return f
 
 
-def _bitop(name, rev=False):
-    """an integer scalar's bitwise operator: the ufunc (_binop), or for an int64 or uint64 value past 2**53, which the
-    runtime's arrays don't hold exactly, the same exactly on the Python ints, wrapped to the result's dtype"""
-    g = _binop(name, rev)
-
-    def f(self, other):
-        try:
-            return g(self, other)
-        except NotImplementedError:
-            if isinstance(other, ndarray) or not isinstance(other, int):
-                raise
-            if not isinstance(other, generic):
-                # (a Python int takes the scalar's dtype, NumPy's OverflowError outside its range)
-                info = iinfo(type(self))
-                if not info.min <= other <= info.max:
-                    raise OverflowError("Python integer %d out of bounds for %s" % (other, dtype(type(self)).name))
-            a, b = (other, self) if rev else (self, other)
-            dt = result_type(a, b)
-            bits = dt.itemsize * 8
-            ia, ib = int(a), int(b)
-            if name == "left_shift":
-                v = ia << ib if 0 <= ib < bits else 0
-            elif name == "right_shift":
-                v = ia >> ib if 0 <= ib < bits else (-1 if ia < 0 else 0)
-            else:
-                v = {"bitwise_and": ia & ib, "bitwise_or": ia | ib, "bitwise_xor": ia ^ ib}[name]
-            v &= (1 << bits) - 1
-            if dt.kind == "i" and v >= 1 << (bits - 1):
-                v -= 1 << bits
-            return dt.type(v)
-    f.__name__ = name
-    return f
-
-
-def _bitinvert(self):
-    try:
-        return _np.u_invert(self)
-    except NotImplementedError:
-        bits = self.dtype.itemsize * 8
-        return type(self)(~int(self) if self.dtype.kind == "i" else ~int(self) & ((1 << bits) - 1))
-
-
 def _unop(name):
     def f(self):
         return getattr(_np, "u_" + name)(self)
@@ -327,9 +285,9 @@ for _name in _INT_NAMES:
     # not int's on the Python values)
     for _py, _op in (("and", "bitwise_and"), ("or", "bitwise_or"), ("xor", "bitwise_xor"), ("lshift", "left_shift"),
                      ("rshift", "right_shift")):
-        setattr(_cls, "__%s__" % _py, _bitop(_op))
-        setattr(_cls, "__r%s__" % _py, _bitop(_op, True))
-    _cls.__invert__ = _bitinvert
+        setattr(_cls, "__%s__" % _py, _binop(_op))
+        setattr(_cls, "__r%s__" % _py, _binop(_op, True))
+    _cls.__invert__ = _unop("invert")
     _g[_name] = _cls
 
 
@@ -1006,7 +964,9 @@ class ufunc:
         return "<ufunc '%s'>" % self.__name__
 
     def __call__(self, *args, out=None, **kw):
-        # (with out=, a FloatingPointError np.errstate's 'raise' gives comes after out is written, as NumPy's)
+        # (out=(x,) is out=x; with out=, np.errstate's FloatingPointError comes after out is written, as NumPy's)
+        if type(out) is tuple and len(out) == 1:
+            out = out[0]
         if out is None and len(args) == self.nin:
             return self._call(*args, **kw)
         _np._fp_defer(True)
@@ -1234,7 +1194,7 @@ class ufunc:
                                     _dtype_of(dtype))
                 if r is not None:
                     return r
-            _store(out, self.reduce(a, axis, dtype, None, keepdims, initial, where), "reduce")
+            _store(out, _np._fp_deferred(self.reduce, (a, axis, dtype, None, keepdims, initial, where), out), "reduce")
             return out
         if initial is _NoValue:
             initial = None
@@ -1316,8 +1276,8 @@ class ufunc:
                 return acc[()]
         else:
             acc = a[0] if initial is None else self(initial, a[0])
-            if a.shape[0] == 1 and isinstance(acc, ndarray):
-                acc = acc.copy()  # (a view of the input otherwise: the result is new, CORR-904-1)
+            if a.shape[0] == 1 and initial is None:
+                acc = acc.astype(self._acc_loop(a.dtype, a.dtype))  # (in the loop's dtype, a new array, CORR-904-1)
             for i in range(1, a.shape[0]):
                 acc = self(acc, a[i])
         if keepdims:
@@ -1345,7 +1305,7 @@ class ufunc:
             # (a logical ufunc's loop is bool whatever out's dtype: its own, the results converted into out)
             dt_in = (dtype if dtype is not None else None if self._op in ("logical_or", "logical_and", "logical_xor")
                      else self._acc_loop(out.dtype, asarray(a).dtype))
-            r = asarray(self.accumulate(a, axis, dt_in))
+            r = asarray(_np._fp_deferred(self.accumulate, (a, axis, dt_in), out))
             if r.shape != out.shape:
                 raise ValueError("provided out is the wrong size for the accumulation.")
             _store(out, r, "cast")
@@ -1485,6 +1445,9 @@ class _FloatPower(ufunc):
             return ufunc._call(self, *args, dtype=dtype, **kw)
         finally:
             _np._fp_label(old)
+
+    def _acc_loop(self, dt1, dt2):
+        return result_type(dt1, dt2, float64)
 
 
 _FloatPower.__name__ = _FloatPower.__qualname__ = "ufunc"  # (NumPy's type of it: type(np.float_power).__name__)
@@ -1863,7 +1826,8 @@ def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, w
     # (where=, #1944: the mask checked here, then the runtime's product folds the kept elements only, from the identity
     # or initial, in the order NumPy's iterator takes for the input, the result and the mask)
     m = None if where is True else _where_mask(a, where, axis)
-    r = _np.prod(a, axis, keepdims, dtype, initial, m, first)
+    # (np.errstate's FloatingPointError after out is written, as NumPy's: _fp_deferred)
+    r = _np._fp_deferred(_np.prod, (a, axis, keepdims, dtype, initial, m, first), out)
     return _out(r, out, "reduce")
 
 

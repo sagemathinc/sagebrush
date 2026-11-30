@@ -974,6 +974,33 @@ function fill(out: NDArray, x: any) {
 // dtype's range; with int64 or uint64, one a double holds exactly:
 // Sagebrush's are doubles. A comparison takes any int, exactly: bigCompare)
 const I64MIN = -(2n ** 63n), I64MAX = 2n ** 63n - 1n, U64MAX = 2n ** 64n - 1n;
+// An integer scalar's bitwise operator or shift (op; "invert" with y undefined), where an int64 or uint64 scalar holds a
+// value past 2**53, which the arrays don't hold exactly: computed exactly on the Python ints in the result's dtype, as
+// NumPy's loops (a count outside 0 .. bits - 1 shifts everything out: shiftLoop), and wrapped to it; int64 with uint64
+// (or a float) NumPy's TypeError, a Python int outside the dtype its OverflowError. undefined for other operands
+function wideBits(op: string, x: any, y?: any): any {
+  const wide = (v: any) => v instanceof Obj.PrimBox && typeof v.$v === "bigint" && isWide(typeDtypes.get(Obj.typeOf(v)) ?? D.float64) && !Number.isSafeInteger(Number(v.$v));
+  if (!wide(x) && !(y !== undefined && wide(y))) return undefined;
+  // (an integer scalar's dtype and value, a Python int's (or bool's) dtype null; null for another operand)
+  const parts = (v: any): [DType | null, bigint] | null => {
+    if (typeof v === "number" || typeof v === "bigint") return Number.isInteger(v) || typeof v === "bigint" ? [null, BigInt(v)] : null;
+    if (typeof v === "boolean") return [null, BigInt(+v)];
+    const dt = v instanceof Obj.PrimBox ? typeDtypes.get(Obj.typeOf(v)) : undefined;
+    return dt && (dt.isInt || dt.kind === "b") ? [dt, BigInt(v.$v)] : null;
+  };
+  const px = parts(x), py = y === undefined ? px : parts(y);
+  const real = (v: any) => v instanceof Obj.FloatBox || (v instanceof Obj.PrimBox && typeDtypes.get(Obj.typeOf(v))?.kind === "f");
+  if ((!px || !py) && !real(x) && !real(y)) return undefined;
+  const dt = px && py ? (px[0] && py[0] ? promote(px[0], py[0]) : (px[0] ?? py[0])!) : D.float64;
+  if (!dt.isInt) raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
+  for (const [d, v] of [px!, py!]) if (d === null) checkWeakRange(dt, { kind: "i", v: Number(v), dt: null, big: v });
+  const a = px![1], b = py![1], bits = dt.itemsize * 8, nb = BigInt(bits);
+  const v = op === "invert" ? ~a : op === "left_shift" ? (b >= 0n && b < nb ? a << b : 0n)
+    : op === "right_shift" ? (b >= 0n && b < nb ? a >> b : a < 0n ? -1n : 0n) : op === "bitwise_and" ? a & b : op === "bitwise_or" ? a | b : a ^ b;
+  const o = new scalarCtors[dt.name].$ctor();
+  o.$v = O.normBig(dt.kind === "i" ? BigInt.asIntN(bits, v) : BigInt.asUintN(bits, v));
+  return o;
+}
 function checkWeak(dt: DType, w: Weak) {
   checkWeakRange(dt, w);
   if (isWide(dt) && w.inexact) wideRefuse(dt);
@@ -1879,10 +1906,54 @@ function cpow(a: number, b: number, c: number, d: number, f32 = false): [number,
     return c < 0 ? div(1, 0, rr, ri) : [rr, ri];
   }
   // (other exponents: NumPy calls the C library's cpow, glibc's on Linux: cexp(b * clog(a)), the product C's complex
-  // multiplication (libgcc's __muldc3))
-  const [lr, li] = gclog(a, b);
-  const [pr, pi] = muldc3(c, d, lr, li);
-  return gcexp(pr, pi);
+  // multiplication (libgcc's __muldc3); complex64's cpowf in single precision, clogf, __mulsc3 and cexpf, so b * log(a)
+  // can overflow there ((16 + 0j) ** 3e38j is nan + nan j, 'overflow' and 'invalid'))
+  const [lr, li] = f32 ? gclog32(a, b) : gclog(a, b);
+  const [pr, pi] = muldc3(c, d, lr, li, f32);
+  return f32 ? gcexp32(pr, pi) : gcexp(pr, pi);
+}
+// glibc's clogf and cexpf (the float forms of s_clog_template.c and s_cexp_template.c) for finite operands: each
+// operation rounded to float32, glibc's float functions (logf, log1pf, hypotf, atan2f, expf, sincosf) taken as the
+// float32 nearest the double result, which they are but for a rare last bit; other operands as clog's and cexp's
+const FLT_MAX = 3.4028234663852886e38, FLT_MIN = 1.1754943508222875e-38, FLT_EPS = 2 ** -23, R32 = Math.fround;
+function gclog32(a: number, b: number): [number, number] {
+  if (!isFinN(a) || !isFinN(b)) return gclog(a, b);
+  let x = Math.abs(a), y = Math.abs(b), scale = 0;
+  if (x < y) [x, y] = [y, x];
+  if (x > FLT_MAX / 2) {
+    scale = -1;
+    x /= 2;
+    y = y >= FLT_MIN * 2 ? y / 2 : 0;
+  } else if (x < FLT_MIN && y < FLT_MIN) {
+    scale = 24;
+    x *= 2 ** 24;
+    y *= 2 ** 24;
+  }
+  const log1p = (v: number) => R32(glibcLog1p(v)) / 2;
+  let re: number;
+  if (x === 1 && scale === 0) re = log1p(R32(y * y));
+  else if (x > 1 && x < 2 && y < 1 && scale === 0) {
+    let d2m1 = R32(R32(x - 1) * R32(x + 1));
+    if (y >= FLT_EPS) d2m1 = R32(d2m1 + R32(y * y));
+    re = log1p(d2m1);
+  } else if (x < 1 && x >= 0.5 && y < FLT_EPS / 2 && scale === 0) re = log1p(R32(R32(x - 1) * R32(x + 1)));
+  // (glibc's __x2y2m1f: exactly in double, then rounded)
+  else if (x < 1 && x >= 0.5 && scale === 0 && R32(R32(x * x) + R32(y * y)) >= 0.5) re = log1p(R32((x - 1) * (x + 1) + y * y));
+  else re = R32(R32(glibcLog(R32(CR.hypot(x, y)))) - R32(scale * R32(Math.LN2)));
+  return [re, R32(CR.atan2(b, a))];
+}
+function gcexp32(x: number, y: number): [number, number] {
+  if (!isFinN(x) || !isFinN(y)) return gcexp(x, y);
+  const t = 88;
+  let [s, c] = Math.abs(y) > FLT_MIN ? [R32(CR.sin(y)), R32(CR.cos(y))] : [y, 1];
+  for (let k = 0; k < 2 && x > t; k++) {
+    const et = R32(glibcExp(t));
+    x = R32(x - t);
+    s = fmul32(s, et), c = fmul32(c, et);
+  }
+  if (x > t) return [fmul32(FLT_MAX, c), fmul32(FLT_MAX, s)];
+  const e = R32(glibcExp(x));
+  return [fmul32(e, c), fmul32(e, s)];
 }
 // glibc's clog (math/s_clog_template.c) of a nonzero z: log |z| through log1p(|z|^2 - 1) / 2 near the unit circle
 // (|z|^2 - 1 exactly summed there, glibc's __x2y2m1), and for an infinite part inf, a NaN part NaN (both parts)
@@ -1928,9 +1999,11 @@ function x2y2m1(x: number, y: number): number {
 }
 // (a + b i) (c + d i) as C's complex multiplication, libgcc's __muldc3: the product as written, and where both parts
 // come out NaN, the infinities a NaN hid recovered (C99 Annex G); with the flags the products raise
-function muldc3(a: number, b: number, c: number, d: number): [number, number] {
-  const ac = fmul(a, c), bd = fmul(b, d), ad = fmul(a, d), bc = fmul(b, c);
-  let x = fsub(ac, bd), y = fadd(ad, bc);
+// (f32: libgcc's __mulsc3, each operation rounded to float32)
+function muldc3(a: number, b: number, c: number, d: number, f32 = false): [number, number] {
+  const [mul, add, sub] = f32 ? [fmul32, fadd32, fsub32] : [fmul, fadd, fsub];
+  const ac = mul(a, c), bd = mul(b, d), ad = mul(a, d), bc = mul(b, c);
+  let x = sub(ac, bd), y = add(ad, bc);
   if (x !== x && y !== y) {
     const isInf = (v: number) => v === Infinity || v === -Infinity;
     const box = (v: number) => withSign(isInf(v) ? 1 : 0, signBit(v));
@@ -1949,8 +2022,8 @@ function muldc3(a: number, b: number, c: number, d: number): [number, number] {
       recalc = true;
     }
     if (recalc) {
-      x = fmul(Infinity, fsub(fmul(a, c), fmul(b, d)));
-      y = fmul(Infinity, fadd(fmul(a, d), fmul(b, c)));
+      x = mul(Infinity, sub(mul(a, c), mul(b, d)));
+      y = mul(Infinity, add(mul(a, d), mul(b, c)));
     }
   }
   return [x, y];
@@ -2272,15 +2345,20 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const contigOut = res.isC() && oo === 0;
   if (ct.cplx) {
     // (complex64 arithmetic in float32, as NumPy's loops: each operation rounded, its overflow and underflow
-    // float32's, multiply unfused (cmul32); power's integer exponents by npy_cpowf's products and quotient in float32,
-    // its general case the C library's cpowf, whose bits differ: computed in double, rounded)
+    // float32's, multiply and divide unfused (C32: cmul32, cdiv32); power by npy_cpowf's products and quotient, or
+    // glibc's cpowf, in float32: cpow)
     const fc0 = ct === D.complex64 && Object.hasOwn(C32, op) ? C32[op] : spec.c;
     if (!fc0) return raise(T.TypeError, `ufunc '${ufuncLabel(op)}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
     // (the floating-point flags the loop raises, fpReport; a complex64 result past float32's range an overflow too)
     fpFlags = 0;
     const f32 = rt === D.complex64;
-    const fc = f32 && op === "power" ? (p: number, q: number, u: number, v: number) => cpow(p, q, u, v, true) : fc0;
+    // (a complex64 result: the single-precision loop (C32, or cpow's f32 form), so (2e19 + 2e19j) ** 2 overflows to
+    // nan + inf j and (2e38 + 2e38j) / itself is nan + 0j, each operand, a Python scalar's too, first converted to
+    // complex64, as NumPy's)
+    const R = Math.fround, g = f32 && Object.hasOwn(C32, op) ? C32[op] : fc0;
+    const fc = !f32 ? fc0 : op === "power" ? (p: number, q: number, u: number, v: number) => cpow(R(p), R(q), R(u), R(v), true)
+      : (p: number, q: number, u: number, v: number) => g!(R(p), R(q), R(u), R(v));
     loop2(shape, sa, a.offset, sb, b.offset, (p, q, k) => {
       const r = fc!(ac ? ad[2 * p] : ad[p], ac ? ad[2 * p + 1] : 0, bc ? bd[2 * q] : bd[q], bc ? bd[2 * q + 1] : 0);
       if (rt.cplx) {
@@ -5700,6 +5778,26 @@ newBuiltinModule("_numpy", (m) => {
     fpPending = null;
     return msg;
   });
+  // (f(*args) with np.errstate's FloatingPointError deferred (fpPending) until it returns, then raised after the
+  // result is written into out (an array; None: none), as NumPy writes a reduction's or accumulation's out first)
+  fn("_fp_deferred", (f: any, args: any, out: any = null) => {
+    fpDefer++;
+    let r: any, msg: string | null = null;
+    try {
+      r = Obj.callObj(f, [...args]);
+    } finally {
+      if (--fpDefer === 0) [msg, fpPending] = [fpPending, null];
+    }
+    if (msg === null) return r;
+    if (out instanceof NDArray) {
+      try {
+        assign(out, asarray(r));
+      } catch (e) {
+        // (a result out can't take: out left as it is, the FloatingPointError raised)
+      }
+    }
+    return raise(T.FloatingPointError, msg);
+  });
   // (the name a cast's warning gives its operation; returns the one it replaces)
   fn("_cast_label", (name: any) => {
     const old = castLabel;
@@ -6213,6 +6311,8 @@ newBuiltinModule("_numpy", (m) => {
   // (a comparison ufunc of an object array: each pair by Python's operator, as the operators; any other refuses)
   for (const op of Object.keys(BIN)) fn("u_" + op, (x: any, y: any) => (isO(x) ? (OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse()) : isO(y) ? (OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse()) : binary(op, x, y)));
   for (const op of Object.keys(UN)) fn("u_" + op, (x: any) => {
+    const wb = op === "invert" ? wideBits(op, x) : undefined;
+    if (wb !== undefined) return wb;
     const r = unary(op, x);
     return x instanceof NDArray ? r : r.ndim === 0 ? pyScalarOf(r.dt, r.data, 0) : r;
   });
@@ -6221,6 +6321,8 @@ newBuiltinModule("_numpy", (m) => {
     // (an object array: a comparison pair by pair by Python's operator; any other ufunc refused)
     if (isO(x)) return OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse();
     if (isO(y)) return OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse();
+    const wb = op.startsWith("bitwise") || op.endsWith("_shift") ? wideBits(op, x, y) : undefined;
+    if (wb !== undefined) return wb;
     // two real scalars (np.float64(1.5) + 2 ...): compute directly
     if (!(x instanceof NDArray) && !(y instanceof NDArray)) {
       // (a string array: its comparisons, a flipped one for a string on the left; else refused)
