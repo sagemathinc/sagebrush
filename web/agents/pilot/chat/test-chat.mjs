@@ -102,6 +102,19 @@ try {
   await ev("document.querySelector('.pc-newer').click()");
   await sleep(1500);
   check(await ev("(() => { const s = document.querySelector('.pc-stream'); return s.scrollTop + s.clientHeight >= s.scrollHeight - 40; })()"), "at the bottom again: it follows");
+  // (a long thread: the last 60 items drawn, "Show earlier" draws more above without moving what the reader sees)
+  await ev("(() => { const b = pilot.agents[1]; for (let i = 0; i < 130; i++) b.thread.entries.push({ kind: 'user', id: 'bulk' + i, text: 'note ' + i, mode: 'note', time: pilot.now - (200 - i) * 1000 }); const s = document.getElementById('agent'); s.value = b.id; s.onchange(); })()");
+  check(await until("document.querySelectorAll('.pc-stream .user').length <= 61 && !document.querySelector('.pc-more').hidden"), "a long thread: only its last items drawn, Show earlier offered", await ev("document.querySelectorAll('.pc-stream .user').length"));
+  await ev("(() => { const s = document.querySelector('.pc-stream'); s.scrollTop = 0; })()");
+  // (the first drawn item: where it is on screen before and after)
+  const where = "(() => { const s = document.querySelector('.pc-stream'); const el = [...s.querySelectorAll('.user')].find(e => e.textContent.startsWith(window.__first)); return Math.round(el.getBoundingClientRect().top - s.getBoundingClientRect().top); })()";
+  await ev("window.__first = document.querySelector('.pc-stream .user').textContent.split('Note')[0]");
+  const y0 = await ev(where);
+  await ev("document.querySelector('.pc-more').click()");
+  await sleep(300);
+  const y1 = await ev(where);
+  check(await ev("document.querySelectorAll('.pc-stream .user').length > 61") && Math.abs(y1 - y0) <= 2, "Show earlier draws more above, the reader's place kept", { y0, y1 });
+  await ev("(() => { const s = document.getElementById('agent'); s.value = pilot.agents[0].id; s.onchange(); })()");
   // (Pause, signed: the turn finishes, then it waits; what is written meanwhile is queued; Resume sends it)
   await until("pilot.agents[0].status === 'idle' || pilot.agents[0].status === 'working'", 30000);
   await ev("document.querySelector('[data-pc=\"pause\"]').click()");

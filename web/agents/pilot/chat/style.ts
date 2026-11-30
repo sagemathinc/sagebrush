@@ -12,15 +12,10 @@ export const CSS = `
 .pc-msg { font-size: 13px; border: 1px solid var(--line, #e2dfd6); border-radius: 10px; padding: 8px 12px; margin: 10px 0; background: #fbfaf7; }
 .pc-msg.in { border-left: 3px solid #6a5acd; }
 .pc-msg.out { border-left: 3px solid #9aa3a0; margin-left: 32px; }
-.pc-msg-head { font-size: 13px; }
 .pc-dir { color: #6a5acd; font-weight: 600; }
 .pc-msg.out .pc-dir { color: #6b6458; }
-.pc-prov { font-size: 12px; color: var(--muted, #6b6458); margin-left: 4px; }
 .pc-msg-body p { margin: 4px 0; }
-.pc-msg-foot { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted, #6b6458); }
-.pc-msg-foot button { margin-left: auto; }
-.pc-replybox { margin-top: 6px; display: grid; gap: 6px; }
-.pc-replybox textarea, .pc-sheet textarea, .pc-sheet select { width: 100%; box-sizing: border-box; }
+.pc-sheet textarea, .pc-sheet select { width: 100%; box-sizing: border-box; }
 .pc-receipt { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; margin: 8px 0; padding: 6px 10px; border-radius: 10px; background: #eef5f1; border: 1px solid #cfe3d7; }
 .pc-receipt.declined, .pc-receipt.refused { background: #f6f4ef; border-color: var(--line, #e2dfd6); }
 .pc-seal { font-weight: 700; color: #2e7d32; }
@@ -44,7 +39,7 @@ export const CSS = `
 .pc-sheet-card { background: #fff; border-radius: 14px 14px 0 0; padding: 14px 16px; width: 100%; max-width: 560px; display: grid; gap: 8px; box-shadow: 0 -6px 24px rgba(0,0,0,.15); }
 .pc-sheet-card h4 { margin: 0; font-size: 15px; }
 .pc-sheet-card label { display: grid; gap: 4px; font-size: 13px; color: var(--muted, #6b6458); }
-.pc-sheet .row, .pc-replybox .row { display: flex; gap: 8px; }
+.pc-sheet .row { display: flex; gap: 8px; }
 .pc-msg { padding: 4px 10px; margin: 6px 0; }
 .pc-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .pc-who { border: 0; background: none; padding: 0; color: var(--acc, #2f5d50); font-weight: 600; cursor: pointer; flex: none; }
@@ -56,4 +51,6 @@ export const CSS = `
 .pc-meta dt { font-weight: 600; }
 .pc-meta dd { margin: 0; }
 .pc-msg.waiting { border-style: dashed; }
-`
+.pc-more { display: block; margin: 0 auto 10px; }
+.pc-more[hidden] { display: none; }
+`;
