@@ -104,7 +104,8 @@ def _runs_invalid(a, axis, where, dtype=None, out=None):
     t = np.dtype(dtype) if dtype is not None else a.dtype if out is None else np.result_type(a.dtype, out.dtype)
     if t.kind not in "fc":
         return False
-    if t != a.dtype:  # (cast laid out as a is, as the sum has already given any warning)
+    cast = t != a.dtype
+    if cast:  # (cast laid out as a is, as the sum has already given any warning)
         perm = sorted(range(a.ndim), key=lambda i: -abs(a.strides[i]))
         with np.errstate(all="ignore"), warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -121,11 +122,15 @@ def _runs_invalid(a, axis, where, dtype=None, out=None):
         if nxt not in red or a.strides[nxt] != a.strides[prev] * a.shape[prev]:
             break
         run.append(nxt)
-    if where is True:
+    if where is True and not cast:
         return _new_nan(np.sum(a, axis=tuple(run)))
     perm = [i for i in range(nd) if i not in run] + run[::-1]
     x = a.transpose(perm).reshape(-1, int(np.prod([a.shape[i] for i in run])))
     m = np.broadcast_to(np.asarray(where, dtype=bool), a.shape).transpose(perm).reshape(x.shape)
+    if cast and x.shape[1] > 8192:  # (a cast loop is buffered: each run is cut every 8192 elements, NumPy's bufsize)
+        b = -(-x.shape[1] // 8192) * 8192
+        x = np.concatenate([x, np.zeros((x.shape[0], b - x.shape[1]), x.dtype)], 1).reshape(-1, 8192)
+        m = np.concatenate([m, np.zeros((m.shape[0], b - m.shape[1]), bool)], 1).reshape(-1, 8192)
     k, n = x.shape
     keep = np.zeros((k, n + 1), bool)  # (a False after each run ends the stretch there)
     keep[:, :n] = m

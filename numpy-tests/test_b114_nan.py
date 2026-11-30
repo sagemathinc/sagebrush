@@ -479,3 +479,7 @@ for mode in ("raise", "warn"):
         a = np.array([complex(n, n), p], np.complex64)
         show("v3d " + mode, lambda: np.nan_to_num(a, copy=False, nan=[1e40, 5.], posinf=1e40))
         print("v3d", mode, a.tolist())
+
+# seventh review round: a cast (buffered) NaN-seeded sum's runs are cut at NumPy's 8192-element buffer
+show("w1a", raising_quiet(lambda: np.nansum(np.array([0.] * 8191 + [1e40, -1e40, n]), dtype=np.float32, initial=n,
+                                            where=[True] * 8193 + [False])))
