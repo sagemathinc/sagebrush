@@ -34,10 +34,10 @@ impl RelationSearch {
             let rel: Relation = idx.iter().map(|&i| (i, field.factor_base[i].e as i64)).collect();
             let mut rel = rel;
             rel.sort();
-            let logs: Vec<f64> = std::iter::repeat_n((p as f64).ln(), field.embeddings.r1 + field.embeddings.r2).collect();
-            if rel.iter().all(|&(i, _)| i < field.generator_count) && self.seen.admit(&rel, &logs) {
+            let x: Vec<BigInt> = field.order.one().into_iter().map(|c| c * p).collect();
+            if rel.iter().all(|&(i, _)| i < field.generator_count) && self.seen.admit(&rel, &x, |a, b| torsion_multiple(&field.order, &field.embeddings, a, b)) {
                 self.relations.push(rel);
-                self.elements.push(field.order.one().into_iter().map(|c| c * p).collect());
+                self.elements.push(x);
             }
         }
         relations_from(field, one, 4 * n + 40, &mut self.seen, &mut self.relations, &mut self.elements, &mut self.rng);

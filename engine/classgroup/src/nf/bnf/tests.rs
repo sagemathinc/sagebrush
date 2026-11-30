@@ -325,21 +325,46 @@ fn certificate_rejects_index_two_and_twice_h() {
     }
 }
 
-/// Repeats of a factorization (Seen): off at first; once on, an element that is a root of unity times one kept
-/// (equal log embeddings) is refused, one that differs by a unit is kept, up to the cap.
+/// Repeats of a factorization (Seen): off at first; once on, an element that is a root of unity times one kept is
+/// refused, one that differs by a unit of infinite order is kept, up to the cap.
 #[test]
 fn repeats_keep_unit_multiples_only() {
     let rel: Relation = vec![(0, 2)];
+    let e = |c: i64| vec![BigInt::from(c)];
+    // a stand-in test: "torsion" = equal up to sign
+    let torsion = |a: &[BigInt], b: &[BigInt]| a[0] == b[0] || a[0] == -b[0].clone();
     let mut seen = Seen::new();
-    assert!(seen.admit(&rel, &[1.0, 2.0, -3.0]));
-    assert!(!seen.admit(&rel, &[1.5, 1.5, -3.0]), "a repeat before the search stalls");
+    assert!(seen.admit(&rel, &e(3), torsion));
+    assert!(!seen.admit(&rel, &e(5), torsion), "a repeat before the search stalls");
     seen.repeats = 3;
-    assert!(!seen.admit(&rel, &[1.0, 2.0, -3.0]), "a root of unity times the element kept");
-    assert!(!seen.admit(&rel, &[1.0 + 1e-9, 2.0, -3.0 - 1e-9]), "the same, to rounding");
-    assert!(seen.admit(&rel, &[1.5, 1.5, -3.0]), "a unit times the element kept");
-    assert!(seen.admit(&rel, &[0.5, 2.5, -3.0]));
-    assert!(!seen.admit(&rel, &[2.5, 0.5, -3.0]), "past the cap");
-    assert!(seen.admit(&vec![(1, 1)], &[1.0, 2.0, -3.0]), "another factorization");
+    assert!(!seen.admit(&rel, &e(-3), torsion), "a root of unity times the element kept");
+    assert!(seen.admit(&rel, &e(5), torsion), "a unit times the element kept");
+    assert!(seen.admit(&rel, &e(7), torsion));
+    assert!(!seen.admit(&rel, &e(11), torsion), "past the cap");
+    assert!(seen.admit(&vec![(1, 1)], &e(3), torsion), "another factorization");
+}
+
+/// torsion_multiple in Q(zeta_5), exactly: zeta^3 y and -zeta y are torsion multiples of y, (1 + zeta) y (a unit
+/// of infinite order) and 2 y are not, for y with 100-bit coordinates, where log embeddings in floating point lose
+/// the difference to cancellation (Codex review of #2617: on Phi_25, five of ten repeats of one factorization
+/// were roots of unity times earlier ones).
+#[test]
+fn torsion_multiples_exactly() {
+    let f: Vec<BigInt> = [1, 1, 1, 1, 1].iter().map(|&c: &i64| BigInt::from(c)).collect();
+    let order = Order::equation_order(&f);
+    let emb = Embeddings::new(&order).unwrap();
+    let big = BigInt::from(1u64 << 50) * BigInt::from(1u64 << 50);
+    let y: Vec<BigInt> = vec![&big + 7, &big * 3, -(&big * 2) + 1, BigInt::from(5)];
+    let zeta: Vec<BigInt> = [0, 1, 0, 0].iter().map(|&c: &i64| BigInt::from(c)).collect();
+    let z3 = order.mul(&zeta, &order.mul(&zeta, &zeta));
+    let one_plus_zeta: Vec<BigInt> = [1, 1, 0, 0].iter().map(|&c: &i64| BigInt::from(c)).collect();
+    let minus_zeta: Vec<BigInt> = zeta.iter().map(|c| -c.clone()).collect();
+    assert!(torsion_multiple(&order, &emb, &order.mul(&z3, &y), &y));
+    assert!(torsion_multiple(&order, &emb, &order.mul(&minus_zeta, &y), &y));
+    assert!(torsion_multiple(&order, &emb, &y, &y));
+    assert!(!torsion_multiple(&order, &emb, &order.mul(&one_plus_zeta, &y), &y));
+    let two_y: Vec<BigInt> = y.iter().map(|c| c * 2u32).collect();
+    assert!(!torsion_multiple(&order, &emb, &two_y, &y));
 }
 
 /// Phi_25: a factor base of one generator gives 7 distinct factorizations for a unit rank of 9, and the rounds

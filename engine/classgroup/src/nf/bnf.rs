@@ -317,13 +317,12 @@ fn relations_from(field: &Field, ib: &ZMat, budget: usize, seen: &mut Seen, rels
     relations_weighted(field, ib, budget, &[], seen, rels, elems, rng)
 }
 
-/// The relations kept, by exponent vector, with the log embeddings log |sigma_j(x)| of their elements.  A vector
-/// is kept once until the search stalls; then up to `repeats` times, for elements that are not a root of unity
-/// times one kept (their log embeddings differ): two elements with one factorization differ by a unit, and a
-/// factor base with few generators has few vectors (Codex EN14-p3 F2: Phi_25's one generator gave 7 vectors
-/// for a unit rank of 9, and the rounds repeated without end).
+/// The relations kept, by exponent vector, with their elements.  A vector is kept once until the search stalls;
+/// then up to `repeats` times, for elements that are not a root of unity times one kept: two elements with one
+/// factorization differ by a unit, and a factor base with few generators has few vectors (Codex EN14-p3 F2:
+/// Phi_25's one generator gave 7 vectors for a unit rank of 9, and the rounds repeated without end).
 pub(super) struct Seen {
-    vectors: HashMap<Relation, Vec<Vec<f64>>>,
+    vectors: HashMap<Relation, Vec<Vec<BigInt>>>,
     pub repeats: usize,
 }
 
@@ -332,18 +331,50 @@ impl Seen {
         Seen { vectors: HashMap::new(), repeats: 1 }
     }
 
-    /// Whether to keep an element with factorization `rel` and log embeddings `logs`.
-    pub fn admit(&mut self, rel: &Relation, logs: &[f64]) -> bool {
+    /// Whether to keep the element `x` with factorization `rel`; `torsion_multiple(x, y)` tells whether x is a
+    /// root of unity times y (an element kept with the same factorization).
+    pub fn admit(&mut self, rel: &Relation, x: &[BigInt], torsion_multiple: impl Fn(&[BigInt], &[BigInt]) -> bool) -> bool {
         let Some(kept) = self.vectors.get_mut(rel) else {
-            self.vectors.insert(rel.clone(), vec![logs.to_vec()]);
+            self.vectors.insert(rel.clone(), vec![x.to_vec()]);
             return true;
         };
-        if kept.len() >= self.repeats || kept.iter().any(|w| w.iter().zip(logs).all(|(a, b)| (a - b).abs() <= 1e-6 * (1.0 + a.abs()))) {
+        if kept.len() >= self.repeats || kept.iter().any(|y| torsion_multiple(x, y)) {
             return false;
         }
-        kept.push(logs.to_vec());
+        kept.push(x.to_vec());
         true
     }
+}
+
+/// Whether x = zeta y for a root of unity zeta, given x and y with one factorization (so x / y is a unit).  The
+/// unit q = x / y is formed exactly; T2(q) = sum over all n embeddings of |sigma(q)|^2 is n for a root of unity
+/// and more for any other unit, so q is ruled out past n + 1/2, and otherwise decided exactly by q^k = 1 for some
+/// k <= 2 n^2 (a root of unity of order m in a field of degree n has phi(m) <= n, and phi(m) >= sqrt(m / 2)).
+/// (Codex review of #2617: comparing the log embeddings of x and y in floating point lost the difference to
+/// cancellation, and torsion multiples took the repeat slots.)
+pub(super) fn torsion_multiple(order: &Order, embeddings: &Embeddings, x: &[BigInt], y: &[BigInt]) -> bool {
+    let n = order.n;
+    // q y = x: x = q M with M's rows y w_i
+    let xq: Vec<BigRational> = x.iter().map(|c| BigRational::from_integer(c.clone())).collect();
+    let q = vec_mat(&xq, &inverse(&to_q(&order.mul_matrix(y))));
+    if q.iter().any(|c| !c.is_integer()) {
+        return false;
+    }
+    let q: Vec<BigInt> = q.into_iter().map(|c| c.to_integer()).collect();
+    let r1 = embeddings.r1;
+    let t2: f64 = embeddings.sigma(&q).iter().enumerate().map(|(j, (re, im))| if j < r1 { re * re } else { 2.0 * (re * re + im * im) }).sum();
+    if !(t2 <= n as f64 + 0.5) {
+        return false;
+    }
+    let one = order.one();
+    let mut power = q.clone();
+    for _ in 0..2 * n * n {
+        if power == one {
+            return true;
+        }
+        power = order.mul(&power, &q);
+    }
+    false
 }
 
 /// relations_from, reducing for the weighted form with log-weights s:
@@ -396,8 +427,7 @@ fn relations_weighted(field: &Field, ib: &ZMat, budget: usize, s_log: &[f64], se
             if rel.is_empty() || rel.iter().any(|&(i, _)| i >= field.generator_count) {
                 continue;
             }
-            let logs: Vec<f64> = sg.iter().enumerate().map(|(j, (re, im))| if j < field.embeddings.r1 { re.abs().max(1e-300).ln() } else { 0.5 * (re * re + im * im).max(1e-300).ln() }).collect();
-            if !seen.admit(&rel, &logs) {
+            if !seen.admit(&rel, &x, |a, b| torsion_multiple(&field.order, &field.embeddings, a, b)) {
                 continue;
             }
             rels.push(rel);
