@@ -32,6 +32,11 @@ const expected = {
 7 insert checks first TypeError OverflowError TypeError BufferError [1, 2]
 7 frombytes checks first TypeError TypeError ValueError BufferError [1, 2]
 7 insert released [1, 3, 2] TypeError TypeError [1, 3, 2]
+7 reflected repeat reflected reflected [1, 2]
+7 declined reflection [1, 2, 1, 2] BufferError [1, 2]
+7 array as count TypeError [1, 2, 1, 2]
+7 huge count of empty array('i') array('i') array('i') MemoryError
+7 direct repeat TypeError TypeError TypeError [1, 2, 1, 2]
 ` },
   8: { name: "live iteration", output: `8 iterator type memory_iterator True
 8 live 120 121 99 StopIteration

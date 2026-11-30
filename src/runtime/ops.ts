@@ -306,6 +306,8 @@ function seqBase(x: any): PyType | undefined {
   if (Array.isArray(x)) return (x as any).$t ? T.tuple : T.list;
   if (x instanceof PyByteArray) return T.bytearray;
   if (x instanceof PyBytes) return T.bytes;
+  // (array.array's: its sq_repeat and sq_inplace_repeat likewise)
+  if (arrayHooks.cls !== null && x instanceof arrayHooks.cls) return (T as any).$arrayType;
   return undefined;
 }
 function nativeSeqMethod(x: any, name: string): boolean {
@@ -363,6 +365,7 @@ function seqRepeat(seq: any, n: any): any {
   if (seq instanceof PrimBox) seq = seq.$v;
   if (typeof seq === "string") return strRepeat(seq, c);
   if (Array.isArray(seq)) return repeatArray(seq, c);
+  if (arrayHooks.cls !== null && seq instanceof arrayHooks.cls) return arrayHooks.repeat(seq, c);
   return repeatBytes(seq, c);
 }
 export function binaryDunder(a: any, b: any, op: string): any {
@@ -384,11 +387,10 @@ export function binaryDunder(a: any, b: any, op: string): any {
   if (op === "add" && nativeSeqMethod(a, "__add__")) {
     const base = seqBase(a)!;
     if (base === T.bytes || base === T.bytearray) raise(T.TypeError, `can't concat ${tb.$name} to ${ta.$name}`);
+    // (array.array's, likewise, if its type keeps array's __add__)
+    if (base === (T as any).$arrayType) raise(T.TypeError, `can only append array (not "${tb.$name}") to array`);
     raise(T.TypeError, `can only concatenate ${base.$name} (not "${tb.$name}") to ${base.$name}`);
   }
-  // (array.array's, likewise, if its type keeps array's __add__)
-  const arrayType = (T as any).$arrayType;
-  if (op === "add" && arrayType !== undefined && lookupType(ta, "__add__") === lookupType(arrayType, "__add__")) raise(T.TypeError, `can only append array (not "${tb.$name}") to array`);
   raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${ta.$name}' and '${tb.$name}'`);
 }
 // The numeric part of a binary operator: the methods, in CPython's order,
@@ -1048,7 +1050,7 @@ export function bytearrayInplaceRepeat(b: PyByteArray, n: any, direct = false): 
 // x *= n as CPython's PyNumber_InPlaceMultiply: an __imul__ of x's own
 // (not a builtin sequence's), then the numeric multiply (a list
 // subclass's own __mul__, CORR-970-1, the right operand's __rmul__,
-// CORR-72B-2), then list's or bytearray's in-place repeat, else a
+// CORR-72B-2), then list's, bytearray's or array's in-place repeat, else a
 // sequence's repeat, of
 // the left operand, else of the right one
 export function imul(a: any, b: any): any {
@@ -1066,6 +1068,7 @@ export function imul(a: any, b: any): any {
   if (r !== NotImplemented) return r;
   if (Array.isArray(a) && (a as any).$t !== true && nativeSeqMethod(a, "__imul__")) return listInplaceRepeat(a, b);
   if (a instanceof PyByteArray && nativeSeqMethod(a, "__imul__")) return bytearrayInplaceRepeat(a, b);
+  if (arrayHooks.cls !== null && a instanceof arrayHooks.cls && nativeSeqMethod(a, "__imul__")) return arrayHooks.irepeat(a, seqCount(b));
   if (seqRepeats(a)) return seqRepeat(a, b);
   if (seqRepeats(b)) return seqRepeat(b, a);
   raise(T.TypeError, `unsupported operand type(s) for *=: '${typeOf(a).$name}' and '${typeOf(b).$name}'`);
@@ -2545,7 +2548,7 @@ export function dictGetitem(o: PyDict, k: any): any {
 }
 // complex.ts: a negative float to a fractional power is complex.
 export const complexHooks: { pow: (x: number, y: number) => any } = { pow: () => raise(T.ValueError, "math domain error") };
-export const arrayHooks: { cls: any; get: any; set: any } = { cls: null, get: null, set: null };
+export const arrayHooks: { cls: any; get: any; set: any; repeat: any; irepeat: any } = { cls: null, get: null, set: null, repeat: null, irepeat: null };
 
 // The bytes of an object supporting the buffer protocol (bytes, bytearray,
 // array.array, memoryview), or undefined.

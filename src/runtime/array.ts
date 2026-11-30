@@ -135,6 +135,31 @@ export function arraySetitem(o: PyArray, k: any, v: any): void {
   o.a[O.seqIndex(k, o.n, "array assignment")] = o.conv(v);
 }
 
+// a * n as CPython's array_repeat, the count already converted: nothing
+// to repeat or no copies an empty array at once (no loop over the count),
+// a size past Py_ssize_t a MemoryError before anything is made
+export function arrayRepeat(r: PyArray, c: O.Count): PyArray {
+  if (r.n === 0 || c <= 0) return new PyArray(r.tc);
+  if (BigInt(r.n * r.itemsize) * BigInt(c) > 9223372036854775807n) raise(T.MemoryError);
+  const times = Number(c);
+  const out = new PyArray(r.tc, r.n * times);
+  for (let t = 0; t < times; t++) out.a.set(r.a.subarray(0, r.n) as any, t * r.n);
+  out.n = r.n * times;
+  return out;
+}
+// a *= n as CPython's array_inplace_repeat: an empty array or one copy
+// unchanged, a size past Py_ssize_t a MemoryError, both before the export
+// check, then the resize
+export function arrayInplaceRepeat(r: PyArray, c: O.Count): PyArray {
+  if (r.n === 0 || c === 1) return r;
+  if (BigInt(r.n * r.itemsize) * BigInt(c) > 9223372036854775807n) raise(T.MemoryError);
+  checkResizable(r);
+  const x = arrayRepeat(r, c);
+  r.a = x.a;
+  r.n = x.n;
+  return r;
+}
+
 export function arrayDelitem(o: PyArray, k: any): void {
   if (k instanceof O.PySlice) {
     const [start, step, n] = O.sliceIndices(k, o.n);
@@ -209,37 +234,12 @@ newBuiltinModule("array", (m) => {
     r.n += src.length;
     return r;
   });
-  // (the repeat count of __mul__, __rmul__ and __imul__: any index,
-  // converted once and index-sized, else OverflowError, as CPython's slot
-  // wrapper; no __index__ NotImplemented, so the other operand is tried)
-  const repeatCount = (k: any): O.Count | undefined => (O.isPyInt(k) || Ty.lookupDunder(k, "__index__") !== undefined ? O.ssizeCount(k) : undefined);
-  const repeat = (r: PyArray, k: any) => {
-    const c = repeatCount(k);
-    return c === undefined ? NotImplemented : repeatN(r, c);
-  };
-  const repeatN = (r: PyArray, c: O.Count) => {
-    const times = Number(c);
-    const out = new PyArray(r.tc, r.n * times);
-    for (let t = 0; t < times; t++) out.a.set(r.a.subarray(0, r.n) as any, t * r.n);
-    out.n = r.n * times;
-    return out;
-  };
-  M("__mul__", repeat);
-  M("__rmul__", repeat);
-  M("__imul__", (r: PyArray, k: any) => {
-    // (the count index-sized first, else OverflowError, even for an empty
-    // array, then a size past Py_ssize_t a MemoryError, both before the
-    // export check, as CPython's slot wrapper and array_inplace_repeat)
-    const c = repeatCount(k);
-    if (c === undefined) return NotImplemented;
-    if (r.n === 0 || c === 1) return r;
-    if (BigInt(r.n * r.itemsize) * BigInt(c) > 9223372036854775807n) raise(T.MemoryError);
-    checkResizable(r);
-    const x = repeatN(r, c);
-    r.a = x.a;
-    r.n = x.n;
-    return r;
-  });
+  // (called directly, the count an index, else TypeError, never
+  // NotImplemented, as CPython's wrapper of its sq_repeat; the operators
+  // go through O.mul and O.imul, which try the numeric methods first)
+  M("__mul__", (r: PyArray, k: any) => arrayRepeat(r, O.ssizeCount(k)));
+  M("__rmul__", (r: PyArray, k: any) => arrayRepeat(r, O.ssizeCount(k)));
+  M("__imul__", (r: PyArray, k: any) => arrayInplaceRepeat(r, O.ssizeCount(k)));
   M("__repr__", (r: PyArray) => {
     const name = typeOf(r) === A ? "array" : typeOf(r).$name;
     return r.n === 0 ? `${name}('${r.tc}')` : `${name}('${r.tc}', ${r.tc === "u" ? repr(r.items().join("")) : repr(r.items())})`;

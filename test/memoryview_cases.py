@@ -130,6 +130,45 @@ def exports():
           result(a.insert, 1.0, 3), a.tolist())
 
 
+    class Reflected(Count):
+        def __rmul__(self, other):
+            return 'reflected'
+
+
+    class Declined(Count):
+        def __rmul__(self, other):
+            return NotImplemented
+
+
+    def imul_result(a, n):
+        a *= n
+        return a
+
+
+    a = array('i', [1, 2])
+    with memoryview(a):
+        print('7 reflected repeat', result(lambda: a * Reflected(2)),
+              result(imul_result, a, Reflected(2)), a.tolist())
+        print('7 declined reflection', result(lambda: (a * Declined(2)).tolist()),
+              result(imul, a, Declined(2)), a.tolist())
+
+
+    class IndexedArray(array):
+        def __index__(self):
+            return 2
+
+
+    print('7 array as count', result(lambda: IndexedArray('i', [3]) * array('i', [1, 2])),
+          (array('i', [1, 2]) * IndexedArray('i', [3])).tolist())
+    huge = Count((1 << 63) - 1)
+    a = array('i')
+    print('7 huge count of empty', array('i') * huge, huge * array('i'),
+          imul_result(a, huge), result(lambda: array('i', [1]) * huge))
+    a = array('i', [1, 2])
+    print('7 direct repeat', result(a.__mul__, None), result(a.__rmul__, None),
+          result(a.__imul__, None), a.__mul__(Count(2)).tolist())
+
+
 def iteration():
     # #8: iteration sees writes, also through a reversed typed view.
     a = bytearray(b'abc')
