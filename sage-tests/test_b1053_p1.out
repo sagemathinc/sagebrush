@@ -20,6 +20,7 @@
 5 sparse labels 'zero'
 5 frozen labels 'ten'
 5 nonnumeric labels 2
+5 mixed frozen labels 'four'
 6 add to immutable TypeError
 6 unchanged order 1
 6 mutable override None

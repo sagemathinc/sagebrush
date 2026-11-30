@@ -1540,8 +1540,10 @@ class DiGraph(GenericGraph):
                     _check_allocation("Vertex ordering for an undirected conversion", len(vertices) * 4 * _SLOT_BYTES,
                                       _allocation_allowance(), "vertex ordering")
                     if self._immutable:
+                        # Static graphs keep the partially sorted vertex
+                        # list when labels cannot all be compared.
                         try:
-                            vertices = sorted(vertices)
+                            vertices.sort()
                         except TypeError:
                             pass
                         order = {w: i for i, w in enumerate(vertices)}

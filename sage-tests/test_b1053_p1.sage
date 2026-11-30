@@ -36,6 +36,8 @@ edges = [(10,0,'ten'),(0,10,'zero')]
 row('5 sparse labels', lambda: DiGraph(edges).to_undirected().edge_label(0,10))
 row('5 frozen labels', lambda: DiGraph(edges, immutable=True).to_undirected().edge_label(0,10))
 row('5 nonnumeric labels', lambda: DiGraph([('b','a',1),('a','b',2)]).to_undirected().edge_label('a','b'))
+edges = [(4,0,'four'),(0,4,'zero'),(4,3,None),(4,'z',None)]
+row('5 mixed frozen labels', lambda: DiGraph(edges, immutable=True).to_undirected().edge_label(0,4))
 
 H = Graph(1, immutable=True).to_directed()
 row('6 add to immutable', lambda: H.add_vertex(1))
