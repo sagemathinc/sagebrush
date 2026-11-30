@@ -506,4 +506,19 @@ fn modular_kernels_poll_the_host_by_work() {
     let many_polls = hooks::coarse();
     hooks::reset();
     assert!(many_polls >= many / POLL_PRODUCTS - 1, "64 small products: {} host polls for {} products", many_polls, many);
+    // (and within one row: a row of 3.5 x POLL_PRODUCTS products, one row
+    // only, polls at least 3 times while it runs, never once after it;
+    // astra's SEC review of #2753)
+    let long = rnd(7 * POLL_PRODUCTS as usize / 2);
+    hooks::reset();
+    fmul(&Budget::unlimited(), &[3], &long, p).unwrap();
+    let row_polls = hooks::coarse();
+    hooks::reset();
+    let mut top = long.clone();
+    top.push(1); // (one more coefficient: a quotient of one row)
+    fdivrem(&Budget::unlimited(), &top, &long, p).unwrap();
+    let div_row_polls = hooks::coarse();
+    hooks::reset();
+    assert!(row_polls >= 3, "fmul: {} host polls in one row of {} products", row_polls, long.len());
+    assert!(div_row_polls >= 3, "fdivrem: {} host polls in one row of {} products", div_row_polls, long.len());
 }
