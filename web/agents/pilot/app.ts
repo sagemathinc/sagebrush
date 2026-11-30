@@ -36,7 +36,7 @@ function parse(): Route {
   const tab = (TABS.includes(parts[2] as Tab) ? parts[2] : "chat") as Tab;
   return { view, agent: parts[1], tab, q: q.get("q") ?? undefined, t: hash.get("t") ? Number(hash.get("t")) : undefined };
 }
-const agentByName = (n?: string) => (n ? B.agents.find((a) => a.name === n) ?? B.agents.find((a) => a.id === n) : undefined);
+const agentByName = (n?: string) => { if (!n) return undefined; const r = B.resolveName(n); return r ? B.agent(r.id) : undefined; };
 function href(r: Partial<Route>) {
   const v = r.view ?? "hosts";
   if (v === "search") return `/search?q=${encodeURIComponent(r.q ?? "")}`;
@@ -205,7 +205,10 @@ function tabBody() {
 function settingsForm(a: Agent) {
   const x = a as ExtraAgent, h = B.host(a.hostId);
   const nets = B.networks;
+  const earlier = B.earlierNames(a.id);
   return `<div class="settings">
+    <form class="rename" data-rename="${a.id}"><label>Name <span class="row"><input name="n" value="${esc(a.name)}" spellcheck="false" autocomplete="off"><button class="small">Rename</button></span></label>
+      <div class="muted small">Unique in your account; 3 to 40 lowercase letters, digits and hyphens. It's the agent's URL: /chat/${esc(a.name)}.${earlier.length ? ` Earlier names still lead here until another agent takes them: ${earlier.map(esc).join(", ")}.` : ""}</div><div class="err" data-rename-err></div></form>
     <label>Permissions <select data-perm="${a.id}">${(["ask", "edits", "trusted"] as Permissions[]).map((p) => `<option value="${p}" ${a.permissions === p ? "selected" : ""}>${p === "ask" ? "Ask before every change" : p === "edits" ? "May edit files, asks before commands" : "Trusted: may edit and run"}</option>`).join("")}</select></label>
     <label>Daily budget, API-equivalent dollars (0: none) <input type="number" min="0" step="1" value="${x.budgetPerDay ?? 0}" data-limit="${a.id}"></label>
     <fieldset><legend>Agent networks</legend>${nets.map((n) => `<label class="inline"><input type="checkbox" data-net="${n.id}:${a.id}" ${n.members.includes(a.id) ? "checked" : ""}> ${esc(n.name)} <span class="muted">(${n.members.length} agents${n.rule === "via-coordinator" ? ", through its coordinator" : ""})</span></label>`).join("")}<a href="/networks" data-nav class="small">Manage networks</a></fieldset>
@@ -327,6 +330,8 @@ function draw() {
   const a = cur();
   if ((route.view === "chat" || (route.view === "hosts" && route.agent)) && !a && B.agents.length && route.agent) return go({ view: route.view, agent: B.agents[0].name }, true);
   if (route.view === "chat" && !route.agent && B.agents.length) return go({ view: "chat", agent: B.agents[0].name }, true);
+  // (an earlier name, or an id: the URL is replaced by the agent's current name)
+  if (a && route.agent && route.agent !== a.name) return go({ view: route.view, agent: a.name, tab: route.tab, t: route.t }, true);
   const key = `${route.view}|${route.agent ?? ""}|${route.tab}|${route.q ?? ""}|${route.t ?? ""}`;
   const keepChat = mounted && route.tab === "chat" && a?.id === mounted.id ? mounted.host : null;
   if (keepChat) keepChat.remove(); // (detached, not disposed: re-placed below with its scroll position)
@@ -403,7 +408,7 @@ function newAgentDialog() {
   const hosts = B.hosts;
   dialog("Start an agent", `<form id="na">
     <label>Agent <select name="provider"><option>Claude</option><option>Codex</option></select></label>
-    <label>Name <input name="name" placeholder="e.g. release-notes"></label>
+    <label>Name <input name="name" placeholder="e.g. release-notes" spellcheck="false" autocomplete="off"><span class="muted small">Unique in your account; lowercase letters, digits and hyphens. It's the agent's URL.</span></label>
     <label>Host <select name="host">${hosts.map((h) => `<option value="${h.id}">${esc(h.name)}${h.status === "offline" ? " (offline)" : ""}</option>`).join("")}</select></label>
     <label>Subscription <select name="pool">${B.pools.map((p) => `<option value="${p.id}" data-provider="${p.provider}">${p.provider}: ${esc(p.plan)} (${B.seatsUsed(p.id)}/${p.seats} logins in use${p.state !== "ok" ? ", " + (p.state === "exhausted" ? "limit reached" : "sign-in expired") : ""})</option>`).join("")}</select></label>
     <label>Task <textarea name="task" rows="3" placeholder="What should it do? e.g. Fix the failing parser tests"></textarea></label>
@@ -502,6 +507,15 @@ document.addEventListener("change", (ev) => {
 });
 document.addEventListener("input", (ev) => { if ((ev.target as HTMLElement).id === "af") fillAudit(); });
 document.addEventListener("submit", (ev) => {
+  const rf = (ev.target as HTMLElement).closest("form[data-rename]") as HTMLFormElement | null;
+  if (rf) {
+    ev.preventDefault();
+    const id = rf.dataset.rename!, n = (rf.elements.namedItem("n") as HTMLInputElement).value.trim();
+    const err = B.rename(id, n);
+    if (err) { (rf.querySelector("[data-rename-err]") as HTMLElement).textContent = err; return; }
+    toast(`Renamed to ${n}`);
+    return go({ view: route.view, agent: n, tab: "settings" }, true);
+  }
   if ((ev.target as HTMLElement).id !== "searchform") return;
   ev.preventDefault();
   go({ view: "search", q: ($("#q") as HTMLInputElement).value });

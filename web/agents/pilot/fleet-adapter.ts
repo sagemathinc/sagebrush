@@ -96,7 +96,7 @@ export class FleetBackend {
       : a.state === "start_failed" || (a.reason && a.state !== "running") ? "blocked" : asking ? "needs-approval" : a.state === "running" || a.state === "stopping" ? "working" : "idle";
     const lastLog = this.fleet.logs(a.id).at(-1);
     return {
-      id: a.id, name: a.name, provider: HARNESS[a.harness], model: MODEL[a.harness], hostId: a.host, poolId: a.pool, status, blocked: a.reason ? REASON[a.reason] ?? a.reason : undefined,
+      id: a.id, name: this.nameOf(a.id), provider: HARNESS[a.harness], model: MODEL[a.harness], hostId: a.host, poolId: a.pool, status, blocked: a.reason ? REASON[a.reason] ?? a.reason : undefined,
       task: "", permissions: PERM_IN[a.permissions.mode] ?? "ask", thread, costUsd: a.usage.costToday, tokensIn: a.usage.inputTokens, tokensOut: a.usage.outputTokens,
       turns: a.usage.turns, turnLimit: 0, created: a.createdAt, log: this.fleet.logs(a.id).map((l) => ({ t: l.at, line: `${l.level === "info" ? "" : l.level + ": "}${l.text}` })),
       activity: status === "working" ? lastLog?.text ?? "working" : status === "needs-approval" ? "waiting for you" : status === "blocked" ? `blocked: ${REASON[a.reason ?? ""] ?? a.reason}` : status,
@@ -104,8 +104,8 @@ export class FleetBackend {
     };
   }
   get messages(): (Message & { state?: string; waitReason?: string })[] {
-    const name = (id: string) => this.fleet.agents.find((a) => a.id === id)?.name ?? id;
-    return this.fleet.messages.slice().reverse().map((m) => ({ id: String(m.seq), t: m.at, from: m.from.kind === "human" ? "you" : m.from.name, to: name(m.to), text: m.body, via: m.route, state: m.state, waitReason: m.waitReason }));
+    const name = (id: string) => this.nameOf(id);
+    return this.fleet.messages.slice().reverse().map((m) => ({ id: String(m.seq), t: m.at, from: m.from.kind === "human" ? "you" : this.nameOf(m.from.id), to: name(m.to), text: m.body, via: m.route, state: m.state, waitReason: m.waitReason }));
   }
   get audit(): AuditEntry[] { return this.fleet.audit.slice().reverse().map((x) => ({ t: x.at, actor: x.by.name, action: x.op + (x.signed ? " (signed)" : ""), target: x.subject, detail: x.receipt ? `${x.detail} · key ${x.receipt.keyId}` : x.detail })); }
   /** signed ops waiting for "confirm on your device" */
@@ -124,6 +124,44 @@ export class FleetBackend {
     { scope: "tools", rule: "shell, git, package managers, the test runner", effect: "allow" },
     { scope: "tools", rule: "the Sage / R oracle", effect: "allow", why: "as a service: it runs code and returns results" },
   ];
+  // ---- names (William, Nov 30: agents are named in URLs; a name is unique in the account, follows simple rules, can
+  //  be changed, and the last 5 earlier names redirect to the agent until another agent takes them). Page-side until
+  //  the mock has agent.rename.
+  static readonly RESERVED = new Set(["hosts", "chat", "search", "audit", "memory", "networks", "policy", "new", "settings", "you", "all"]);
+  private names = new Map<string, string>(); // agent id -> its current name, where renamed here
+  private earlier: { name: string; id: string; at: number }[] = []; // earlier names that still redirect
+  nameOf(id: string) { return this.names.get(id) ?? this.fleet.agents.find((a) => a.id === id)?.name ?? id; }
+  /** why a name can't be used (null: it can): 3-40 of a-z, 0-9 and single hyphens, starting with a letter, not ending
+   *  with a hyphen; not a reserved word; not another agent's current name */
+  nameProblem(n: string, forId?: string): string | null {
+    if (!/^[a-z][a-z0-9-]{1,38}[a-z0-9]$/.test(n) || n.includes("--")) return "Use 3 to 40 lowercase letters, digits and single hyphens, starting with a letter.";
+    if (FleetBackend.RESERVED.has(n)) return `"${n}" is reserved.`;
+    const other = this.fleet.agents.find((a) => a.id !== forId && this.nameOf(a.id) === n);
+    if (other) return `Another agent is already named ${n}.`;
+    return null;
+  }
+  rename(id: string, n: string): string | null {
+    const p = this.nameProblem(n, id); if (p) return p;
+    const old = this.nameOf(id); if (old === n) return null;
+    // (a name taken now stops redirecting to whoever had it; each agent keeps its last 5 names)
+    this.earlier = this.earlier.filter((e) => e.name !== n);
+    this.earlier.unshift({ name: old, id, at: this.now });
+    const mine = this.earlier.filter((e) => e.id === id);
+    if (mine.length > 5) { const drop = new Set(mine.slice(5)); this.earlier = this.earlier.filter((e) => !drop.has(e)); }
+    this.names.set(id, n);
+    void this.act("ops.record-signed", { op: "rename agent", subject: n, statement: `Rename ${old} to ${n}`, keyId: "page", sig: "" }).catch(() => {});
+    this.changed();
+    return null;
+  }
+  earlierNames(id: string) { return this.earlier.filter((e) => e.id === id).map((e) => e.name); }
+  /** the agent a URL names: its current name, or an earlier one (redirected) */
+  resolveName(n: string): { id: string; redirected: boolean } | undefined {
+    const cur = this.fleet.agents.find((a) => this.nameOf(a.id) === n); if (cur) return { id: cur.id, redirected: false };
+    const old = this.earlier.find((e) => e.name === n); if (old) return { id: old.id, redirected: true };
+    const byId = this.fleet.agents.find((a) => a.id === n); if (byId) return { id: byId.id, redirected: true };
+    return undefined;
+  }
+
   // ---- sensors, memory, networks (A13; page-side, the mock's field names)
   sensors: Sensor[] = [];
   memory = { on: true, notes: [] as MemoryNote[], namespaces: [] as { name: string; attached: string[] }[] };
@@ -226,6 +264,7 @@ export class FleetBackend {
   async approvePair(code: string) { return this.act("pair.approve", { code }); }
   cancelPair(code: string) { void this.act("pair.cancel", { code }).catch(() => {}); }
   async startAgent(o: { name: string; provider: "Claude" | "Codex"; hostId: string; poolId: string; task: string; permissions: Permissions; turnLimit: number }): Promise<string | ExtraAgent> {
+    if (o.name) { const p = this.nameProblem(o.name); if (p) return p; }
     try {
       const a = (await this.fleet.act("agent.start", { host: o.hostId, harness: o.provider.toLowerCase(), name: o.name || undefined, pool: o.poolId, budgetPerDay: o.turnLimit > 0 ? o.turnLimit / USD_PER_SHARE : null })) as FAgent;
       if (o.permissions !== "ask") void this.act("agent.set-permissions", { agent: a.id, mode: PERM_OUT[o.permissions] }).catch(() => {});
@@ -246,8 +285,8 @@ export class FleetBackend {
   /** the API-equivalent cost of a turn's tokens (the CLI reports it per turn; here from the tokens) */
   turnCost(provider: "Claude" | "Codex", inT: number, outT: number) { const p = PRICE[provider]; return (inT * p.in + outT * p.out) / 1e6; }
   postMessage(from: string, to: string, text: string) {
-    const id = (n: string) => this.fleet.agents.find((a) => a.name === n)?.id ?? n;
-    if (from === "you") { const t = this.fleet.agents.find((a) => a.name === to); if (t) this.send(t.id, text); return; }
+    const id = (n: string) => this.resolveName(n)?.id ?? n;
+    if (from === "you") { const t = this.resolveName(to); if (t) this.send(t.id, text); return; }
     void this.act("message.post", { from: id(from), to: id(to), body: text }).catch(() => {});
   }
   /** the fleet delivers into a running turn (agent.send mode "steer"); the pane offers "Steer now" */
