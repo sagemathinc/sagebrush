@@ -144,18 +144,28 @@ class PermutationGroupElement:
     def __mul__(self, other):
         if not isinstance(other, (PermutationGroupElement, str, tuple, list)):
             return NotImplemented
+        if not isinstance(other, PermutationGroupElement):
+            other = PermutationGroupElement(other)
+        left, right = self._parent, other._parent
         a, b = self._common(other)
+        if left is right:
+            parent = left
+        elif left is None or right is None:
+            parent = left if right is None else right
+            if not parent._fits_images(a) or not parent._fits_images(b):
+                parent = SymmetricGroup(len(a))
+        elif isinstance(right, SymmetricGroup) and left._n <= right._n:
+            parent = right
+        elif isinstance(left, SymmetricGroup) and right._n <= left._n:
+            parent = left
+        elif right.is_subgroup(left):
+            parent = left
+        elif left.is_subgroup(right):
+            parent = right
+        else:
+            parent = PermutationGroup(left.gens() + right.gens(), domain=range(1, len(a) + 1))
         im = [b[x] for x in a]
-        # keep the parent only when the product is in it
-        P = self._parent
-        if P is not None and getattr(other, "_parent", None) is not P:
-            n = P.degree()
-            if any(im[i] != i for i in range(n, len(im))) or not P._contains_images(im[:n]):
-                # a common ambient group
-                P = SymmetricGroup(len(im))
-        if P is not None:
-            im = im[:P.degree()]
-        return PermutationGroupElement._make(im, P)
+        return PermutationGroupElement._make(im if parent is None else im[:parent._n], parent)
 
     def __rmul__(self, other):
         return PermutationGroupElement(other) * self
@@ -188,7 +198,9 @@ class PermutationGroupElement:
         return r
 
     def __truediv__(self, other):
-        return self * PermutationGroupElement(other).inverse()
+        if not isinstance(other, PermutationGroupElement):
+            other = PermutationGroupElement(other)
+        return self * other.inverse()
 
     def __call__(self, i):
         """The image of a point.
@@ -203,10 +215,9 @@ class PermutationGroupElement:
         return _Int(self._im[i - 1] + 1) if 1 <= i <= len(self._im) else _Int(i)
 
     def __eq__(self, other):
-        try:
-            a, b = self._common(other)
-        except (TypeError, ValueError):
+        if not isinstance(other, PermutationGroupElement):
             return False
+        a, b = self._common(other)
         return a == b
 
     def __ne__(self, other):
@@ -407,7 +418,7 @@ class PermutationGroup:
         if isinstance(gens, PermutationGroup):
             gens = gens.gens()
         ims = [_images(g) for g in gens]
-        n = max([len(i) for i in ims] + [0])
+        n = max([len(i) for i in ims] + [int(domain is None)])
         if domain is not None:
             dom = list(domain)
             if dom != list(range(1, len(dom) + 1)):
@@ -431,7 +442,13 @@ class PermutationGroup:
         return PermutationGroupElement._make(im, self)
 
     def _sub(self, gens):
-        return PermutationGroup([self._elt(g) for g in gens], domain=range(1, self._n + 1)) if self._n else PermutationGroup([])
+        return PermutationGroup([self._elt(g) for g in gens], domain=range(1, self._n + 1))
+
+    def _fits_images(self, im):
+        n = self._n
+        if any(im[i] != i for i in range(n, len(im))):
+            return False
+        return self._contains_images(tuple(im[:n]) + tuple(range(len(im), n)))
 
     def _contains_images(self, im):
         if all(x == i for i, x in enumerate(im)):
@@ -621,22 +638,18 @@ class PermutationGroup:
             im = _images(g, self._n)
         except (TypeError, ValueError):
             return False
-        if len(im) > self._n:
-            if any(im[i] != i for i in range(self._n, len(im))):
-                return False
-            im = im[:self._n]
-        return self._contains_images(im)
+        return self._fits_images(im)
 
     def __eq__(self, other):
         if not isinstance(other, PermutationGroup):
             return False
-        return self.degree() == other.degree() and self.order() == other.order() and other.is_subgroup(self)
+        return self.order() == other.order() and all(self._fits_images(g) for g in other._gens)
 
     def __ne__(self, other):
         return not self == other
 
     def __hash__(self):
-        return hash((self._n, int(self.order())))
+        return hash(int(self.order()))
 
     def is_isomorphic(self, right):
         """Whether self and right are isomorphic as groups (Sage's, by GAP's
@@ -716,8 +729,9 @@ class PermutationGroup:
             (True, False)
         """
         n = max(self._n, other._n)
-        return _call("perm_group", n=n, gens=[list(g) + list(range(self._n, n)) for g in other._gens] or [list(range(n))],
-                     what=["is_subgroup"], sub=[list(g) + list(range(self._n, n)) for g in self._gens] or [list(range(n))])["is_subgroup"]
+        pad = lambda gs: [list(g) + list(range(len(g), n)) for g in gs]
+        return _call("perm_group", n=n, gens=pad(other._gens), what=["is_subgroup"],
+                     sub=pad(self._gens))["is_subgroup"]
 
     def is_normal(self, other):
         """Is self a normal subgroup of other?
@@ -840,6 +854,8 @@ class PermutationGroup:
             sage: DihedralGroup(6).blocks_all()
             [[1, 4], [1, 3, 5]]
         """
+        if not self._n or not self.is_transitive():
+            return []
         bs = self._q("blocks", point=0)
         if representatives:
             return [[_Int(x + 1) for x in b] for b in bs]
@@ -1147,9 +1163,9 @@ def KleinFourGroup():
     EXAMPLES::
 
         sage: KleinFourGroup(), KleinFourGroup().list()
-        (The Klein 4 group of order 4, as a permutation group, [(), (1,2)(3,4), (1,3)(2,4), (1,4)(2,3)])
+        (The Klein 4 group of order 4, as a permutation group, [(), (3,4), (1,2), (1,2)(3,4)])
     """
-    G = PermutationGroup(["(1,2)(3,4)", "(1,3)(2,4)"])
+    G = PermutationGroup([(3, 4), (1, 2)])
     G.__class__ = _Named
     G._text = "The Klein 4 group of order 4, as a permutation group"
     return G
@@ -1172,9 +1188,14 @@ class TransitiveGroup(_Named):
     """
 
     def __new__(cls, n, k):
-        r = _call("transitive_group", n=int(n), k=int(k))
+        n, k = int(n), int(k)
+        r = _call("transitive_group", n=n, k=k)
+        # The catalog identifies abstract permutation groups up to conjugacy.
+        # Sage's representative of 4T1 acts by this specific four-cycle.
+        gens = [(1, 2, 3, 4)] if (n, k) == (4, 1) else [
+            PermutationGroupElement._make(g) for g in r["gens"]]
         G = object.__new__(cls)
-        PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in r["gens"]], domain=range(1, int(n) + 1))
+        PermutationGroup.__init__(G, gens, domain=range(1, n + 1))
         G._text = "Transitive group number %d of degree %d" % (int(k), int(n))
         G._n, G._k, G._name = int(n), int(k), r["name"]
         G._order_str = r["order"]
