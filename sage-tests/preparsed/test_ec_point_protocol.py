@@ -1,5 +1,5 @@
 # Generated from ../test_ec_point_protocol.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_3 = Integer(3); _sage_const_101 = Integer(101); _sage_const_6 = Integer(6); _sage_const_2p0 = RealNumber('2.0'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_100 = Integer(100)# Elliptic-curve points as Sage's group elements: truth value, parent, the
+_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_3 = Integer(3); _sage_const_101 = Integer(101); _sage_const_6 = Integer(6); _sage_const_2p0 = RealNumber('2.0'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_100 = Integer(100); _sage_const_20000 = Integer(20000)# Elliptic-curve points as Sage's group elements: truth value, parent, the
 # integer 0 as the identity in sums and differences, torsion-group
 # elements and their zero, a rational curve's base ring, and the Frobenius
 # polynomial and point counts over extensions from the trace, against Sage.
@@ -106,3 +106,6 @@ print(F5.count_points('0x2'), F5.count_points(b'2'), F5.count_points('_2'), TD([
 for n in ['0 x2', '2/1', RR('inf'), RR('nan'), RR('-inf'), RealField(_sage_const_100 )('inf'), RDF('inf'), RDF('nan')]:
     show(lambda: F5.count_points(n))
 print([hasattr(gd, n) for n in ['curve', 'height', 'xy', 'has_finite_order', 'order', 'element', 'parent', 'is_zero']], [hasattr(p, n) for n in ['curve', 'height', 'xy', 'has_finite_order']])
+# a long blank text is read in one pass
+for f in [lambda: F5.count_points(' ' * _sage_const_20000  + '!'), lambda: F5.count_points(' ' * _sage_const_20000  + '2'), lambda: TD([' ' * _sage_const_20000  + '!'])]:
+    show(f)

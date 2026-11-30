@@ -105,3 +105,6 @@ print(F5.count_points('0x2'), F5.count_points(b'2'), F5.count_points('_2'), TD([
 for n in ['0 x2', '2/1', RR('inf'), RR('nan'), RR('-inf'), RealField(100)('inf'), RDF('inf'), RDF('nan')]:
     show(lambda: F5.count_points(n))
 print([hasattr(gd, n) for n in ['curve', 'height', 'xy', 'has_finite_order', 'order', 'element', 'parent', 'is_zero']], [hasattr(p, n) for n in ['curve', 'height', 'xy', 'has_finite_order']])
+# a long blank text is read in one pass
+for f in [lambda: F5.count_points(' ' * 20000 + '!'), lambda: F5.count_points(' ' * 20000 + '2'), lambda: TD([' ' * 20000 + '!'])]:
+    show(f)

@@ -73,3 +73,6 @@ TypeError
 OverflowError
 ValueError
 [False, False, False, False, True, True, True, True] [True, True, True, True]
+TypeError
+[9, 27]
+TypeError

@@ -340,20 +340,32 @@ def _zz_text(x):
     other text: up to a NUL, underscores dropped anywhere, a sign, then
     decimal digits or digits after a base prefix ('0x2', '0b10', '0o2'),
     ASCII blanks ignored after the sign and among the digits."""
-    import re
     if isinstance(x, (bytes, bytearray)):
         try:
             x = bytes(x).decode("ascii")
         except UnicodeDecodeError:
             return None
-    m = re.fullmatch(r"[ \t\n\r\f\v]*([+-]?)[ \t\n\r\f\v]*(0[xXbBoO])?([0-9a-zA-Z \t\n\r\f\v]*)", x.split("\0")[0].replace("_", ""))
-    if m is None:
+    # (one pass, never a regular expression: three runs of blanks that touch
+    # backtrack in cubic time on a long blank text)
+    s = x.split("\0")[0].replace("_", "")
+    blank = " \t\n\r\f\v"
+    i, n = 0, len(s)
+    while i < n and s[i] in blank:
+        i += 1
+    sign = ""
+    if i < n and s[i] in "+-":
+        sign, i = s[i], i + 1
+        while i < n and s[i] in blank:
+            i += 1
+    base = 10
+    if s[i:i + 2] in ("0x", "0X", "0b", "0B", "0o", "0O"):
+        base, i = {"x": 16, "b": 2, "o": 8}[s[i + 1].lower()], i + 2
+    digits = "".join(c for c in s[i:] if c not in blank)
+    ok = "0123456789abcdefghijklmnopqrstuvwxyz"[:base]
+    ok += ok.upper()
+    if not digits or any(c not in ok for c in digits):
         return None
-    base = {None: 10, "x": 16, "b": 2, "o": 8}[m.group(2) and m.group(2)[1].lower()]
-    digits = re.sub(r"[ \t\n\r\f\v]", "", m.group(3))
-    if not digits or any(int(c, 36) >= base for c in digits):
-        return None
-    return int(m.group(1) + digits, base)
+    return int(sign + digits, base)
 
 
 def _zero_scalar(Q):
@@ -849,7 +861,9 @@ class EllipticCurve_finite_field:
         # (an exact integer, as in Sage: True, QQ(2), 2.0 and '2' are 1, 2,
         # 2, 2, and text is read as ZZ reads it, '0x2' too; an infinite or
         # NaN float is int()'s error, and an RR one refused, as in Sage)
-        if isinstance(n, float) and (n != n or n in (float("inf"), float("-inf"))):
+        if (type(n) is float or type(n).__name__ == "RealDoubleElement") and (n != n or n in (float("inf"), float("-inf"))):
+            # (a Python float's or RDF's; RR's reals are float subclasses
+            # too, and refused below)
             int(n)
         if isinstance(n, (str, bytes, bytearray)):
             v = _zz_text(n)
