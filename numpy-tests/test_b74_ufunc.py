@@ -345,3 +345,69 @@ with np.errstate(all="raise"):
               'np.divide(np.array([1.]), 0., out=o, casting="unsafe")']:
         o = np.array([9], "int32")
         show(s, lambda: eval(s), o)
+
+print("== fourth review: string comparisons under a strict casting rule, masked reductions of a 0-d operand or over a tuple")
+print("   of axes, an integer initial= outside the loop's range, reduceat's out= and dtype=, clip's loop, a cast's overflow")
+print("   into a comparison's signature, an out sharing the mask's storage")
+for c in ["no", "equiv", "safe"]:
+    show("equal U %s" % c, lambda: np.equal(np.array(["a"]), np.array(["a"]), casting=c))
+    show("less U %s" % c, lambda: np.less(np.array(["a"]), np.array(["abc"]), casting=c))
+    show("equal U str %s" % c, lambda: np.equal(np.array(["a"]), "a", casting=c))
+show("equal U out", lambda: np.equal(np.array(["a"]), np.array(["b"]), casting="no", out=np.array([True])))
+b2 = [[18, 24], [12, 9]]
+for s in ['np.logical_and.reduce(np.array(True), where=np.array(True))', 'np.logical_or.reduce(np.array(False), where=np.array(False))',
+          'np.bitwise_or.reduce(np.array(5), where=np.array(True))', 'np.gcd.reduce(np.array(6), where=np.array(True))',
+          'np.gcd.reduce(np.array(6), axis=None, where=np.array(False))', 'np.logical_and.reduce(np.array(True), axis=(), where=np.array(True))',
+          'np.logical_and.reduce(np.array(True), where=np.array(True), keepdims=True)',
+          'np.logical_and.reduce(np.array(True), axis=None, where=False, keepdims=True)',
+          'np.gcd.reduce(b2, axis=(0, 1), where=[[True, True], [True, True]])',
+          'np.gcd.reduce(b2, axis=(0, 1), where=[[True, False], [True, True]], keepdims=True)',
+          'np.gcd.reduce(b2, axis=(1, 0), where=[[True, False], [False, True]])', 'np.gcd.reduce(b2, axis=(), where=[[True, False], [False, True]])',
+          'np.bitwise_or.reduce(np.ones((2, 0, 3), int), axis=(0, 1))', 'np.bitwise_or.reduce(np.ones((2, 0, 3), int), axis=(0, 2), keepdims=True)',
+          'np.gcd.reduce(np.ones((2, 3, 4), int) * 6, axis=(0, 2), where=np.ones((3, 1), bool))', 'np.hypot.reduce(np.ones((2, 0)), axis=(0, 1))',
+          'np.gcd.reduce(np.arange(6).reshape(2, 3), axis=(0, 0), where=[True, False, True])',
+          'np.gcd.reduce(np.array([6, 18], "int16"), initial=40000, where=[False, True])',
+          'np.gcd.reduce(np.array([6, 18], "int16"), initial=-40000, where=[False, True])',
+          'np.gcd.reduce(np.array([], "int16"), initial=40000)', 'np.bitwise_and.reduce(np.array([6], "uint8"), initial=-1, where=[True])',
+          'np.bitwise_or.reduce(np.array([6], "uint8"), initial=256, where=[True])',
+          'np.gcd.reduce(np.array([6, 18], "int16"), initial=np.int64(40000), where=[False, True])',
+          'np.gcd.reduce(np.array([6, 18], "int16"), initial=4.5, where=[False, True])',
+          'np.gcd.reduce(np.array([6, 18], "int16"), initial=True, where=[False, True])',
+          'np.logical_or.reduce(np.array([6, 18], "int16"), initial=40000, where=[False, True])',
+          'np.add.reduceat([1.6, 1.6], [0], dtype="int64")', 'np.add.reduceat([1.6, 1.6, 2.5], [0, 2], dtype="int8")',
+          'np.multiply.reduceat([1.6, 2.6], [0], dtype="int64")', 'np.add.reduceat(np.array([-1.5, 2]), [0], dtype="uint8")',
+          'np.logical_and.reduceat([1.5, 0.5], [0], dtype=bool)',
+          'np.clip(np.array([0], "int8"), 128, 200., where=[True])', 'np.clip(np.array([0], "int8"), 128, 200.)',
+          'np.clip(np.array([0], "int8"), 128, 200)', 'np.clip(np.array([1], "int8"), np.int16(0), 2.5)', 'np.clip(3, np.int8(1), 2)',
+          'np.clip(np.array([1], "int8"), 1j, 2)', 'np.clip(np.float32(1), 0, 2.)', 'np.clip([1, 5], 0, 2.5)',
+          'np.clip(np.array([1], "int8"), 0, 2, signature="hhh->h")', 'np.clip(np.array([1], "int8"), 0, 2, dtype="int16")',
+          'np.clip(np.array([1.5]), 0, 2, dtype="int16")', 'np.clip(np.array([1], "int8"), 0, 2, signature=(None, None, None, "int16"))',
+          'np.clip(np.array([1], "int8"), 0, None, signature="hh->h")', 'np.clip(np.array([1], "int8"), 0, 2.5, dtype="int16")',
+          'np.clip(np.array([1], "int8"), 0, 2, dtype="int16", casting="no")', 'np.clip(np.array([1], "int8"), np.array(0), 2, dtype="float32")',
+          'np.clip(np.array([1.5]), 0, 2, dtype="int16", casting="unsafe")', 'np.clip(5, 0, 2, dtype="int16")',
+          'np.clip(np.array([1], "int8"), 0, 2, signature="hfh->h")', 'np.clip(np.array([1], "int8"), 0, 2, signature=("h", "h", "h", "h"))',
+          'np.clip(np.array([1], "int8"), 0, 2, dtype="int16", out=np.zeros(1, "int8"))']:
+    show(s, lambda: eval(s))
+for s, o in [('np.divide.reduceat([1, 2], [0], out=o)', np.array([9], "int64")), ('np.add.reduceat([1, 2], [0], out=o)', np.array([9, 8])),
+             ('np.add.reduceat([1, 2, 3], [0, 2], out=o)', np.array([9, 8, 7])), ('np.add.reduceat([1, 2, 3], [0, 2], out=o)', np.array([9])),
+             ('np.add.reduceat(np.ones((2, 2), int), [0], axis=1, out=o)', np.zeros((2, 3), int)),
+             ('np.add.reduceat([[1, 2], [3, 4]], [0], axis=0, out=o)', np.zeros((2, 2), int)),
+             ('np.add.reduceat([1, 2, 3], [0], out=o[::-1])', np.zeros(2, int)),
+             ('np.add.reduceat([1.6, 2.6, 3], [0, 2], out=o, dtype="int64")', np.zeros(2)),
+             ('np.equal.reduceat([True, False], [0], out=o)', np.zeros(1, bool)), ('np.logical_and.reduceat([1, 2], [0], out=o)', np.zeros(1, int)),
+             ('np.add.reduceat([1.5, 2], [0], out=o)', np.array([9], "int64")), ('np.true_divide.reduceat([1., 2], [0], out=o)', np.array([9], "int64")),
+             ('np.arctan2.reduceat([1, 2], [0], out=o)', np.array([9], "int64")), ('np.add.reduceat([1, 2], [0], out=o, dtype="float64")', np.array([9], "int64")),
+             ('np.add.reduceat(np.array([1, 2], "int64"), [0], out=o)', np.array([9], "uint8"))]:
+    show(s, lambda: eval(s), o)
+with np.errstate(over="raise"):
+    for s in ['np.isfinite(np.array([1e300]), signature="f->?", out=o)', 'np.isfinite(np.array([1e30]), signature="f->?", out=o)',
+              'np.less(np.array([1e300]), 1., signature="ff->?", out=o)', 'np.less(np.array([1e30]), 1., signature="ff->?", out=o)',
+              'np.isfinite(np.array([np.inf]), signature="f->?", out=o)', 'np.signbit(np.array([1e300]), signature="f->?", out=o)']:
+        o = np.array([True])
+        show(s, lambda: eval(s), o)
+    show("isfinite cast, no out", lambda: np.isfinite(np.array([1e300]), signature="f->?"))
+with np.errstate(divide="raise"):
+    for s in ['np.floor_divide([1, 1], 0, out=m[:], where=m, casting="unsafe")', 'np.floor_divide([1, 1], 0, out=m, where=m, casting="unsafe")',
+              'np.floor_divide([1, 1], 0, out=m[::-1], where=m, casting="unsafe")']:
+        m = np.array([True, False])
+        show(s, lambda: eval(s), m)

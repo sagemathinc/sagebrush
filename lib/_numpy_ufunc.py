@@ -19,12 +19,19 @@ def reduce(uf, a, axis, dt, keepdims, initial, where):
     if start is None and m is not None:
         raise ValueError("reduction operation '%s' does not have an identity, so to use a where mask one has to "
                          "specify 'initial'" % uf.__name__)
-    nd = a.ndim
-    if axis is None:
-        a, axis = a.ravel(), 0
-        m = None if m is None else m.ravel()
-    a = np.moveaxis(a, axis, 0)
-    m = None if m is None else np.moveaxis(m, axis, 0)
+    # (the reduced axes, a tuple or none (a 0-d operand's) too, as one leading axis: none is one of length 1)
+    axes = np._reduce_axes(a, axis)
+    shape = a.shape
+    keep = tuple(1 if i in axes else d for i, d in enumerate(shape))
+    rest = tuple(d for i, d in enumerate(shape) if i not in axes)
+    n = 1
+    for i in axes:
+        n *= shape[i]
+    if axes:
+        a = np.moveaxis(a, axes, tuple(range(len(axes))))
+        m = None if m is None else np.moveaxis(m, axes, tuple(range(len(axes))))
+    a = a.reshape((n,) + rest)
+    m = None if m is None else m.reshape((n,) + rest)
     if a.shape[0] == 0 and start is None:
         raise ValueError("zero-size array to reduction operation %s which has no identity" % uf.__name__)
     if dt is None:
@@ -34,7 +41,12 @@ def reduce(uf, a, axis, dt, keepdims, initial, where):
     if start is None:
         acc, first = a[0].astype(dt), 1
     else:
-        # (the start converted to dt as NumPy converts it: bitwise_and's -1 is 255 in uint8)
+        # (the start converted to dt as NumPy converts it: bitwise_and's -1 is 255 in uint8; but an integer initial=
+        # outside an integer dt's range NumPy's OverflowError)
+        if initial is not None and dt.kind in "iu" and isinstance(initial, (int, np.integer)) and not isinstance(initial, bool):
+            info = np.iinfo(dt)
+            if not info.min <= int(initial) <= info.max:
+                raise OverflowError("Python integer %d out of bounds for %s" % (int(initial), dt.name))
         acc, first = np.broadcast_to(np.asarray(start).astype(dt), a.shape[1:]).copy(), 0
     for i in range(first, a.shape[0]):
         if m is None:
@@ -42,7 +54,7 @@ def reduce(uf, a, axis, dt, keepdims, initial, where):
         else:
             uf(acc, a[i], out=acc, where=m[i])
     if keepdims:
-        return acc.reshape((1,) * nd) if a.ndim == 1 else np.expand_dims(acc, axis)
+        acc = acc.reshape(keep)
     return acc[()] if acc.ndim == 0 else acc
 
 
@@ -68,8 +80,9 @@ def reduceat(uf, array, indices, axis, dtype, out):
     if out is not None:
         out = np._one_out(out)
         if dtype is None:
-            # (into out, the loop both the input's and out's dtypes convert to, as reduce's)
-            dtype = np.result_type(a.dtype, out.dtype)
+            # (into out, the loop NumPy resolves for out's dtype and the input's: divide's of two ints float64, its
+            # result cast into out; none, bitwise_or's into a float out, its TypeError)
+            dtype = uf._acc_loop(out.dtype, a.dtype)
     idx = [int(i) for i in idx.tolist()]
     for i in idx:
         if not 0 <= i < n:
@@ -89,7 +102,9 @@ def reduceat(uf, array, indices, axis, dtype, out):
         if uf._op not in ("add", "multiply"):
             dtype = uf._acc_loop(a.dtype, a.dtype)
     else:
-        uf._loop(dtype)
+        dtype = uf._loop(dtype)
+        if a.dtype != dtype and uf._op not in np._BOOL_OUT:
+            a = a.astype(dtype)  # (the input cast to dtype first, as the reduction's own conversion: 1.6 is 1 in int64)
 
     def red(i, j):
         # (as NumPy's loop: a sum is the first element plus the pairwise sum of the rest, each lane's in its own
@@ -112,12 +127,40 @@ def reduceat(uf, array, indices, axis, dtype, out):
         shape[ax] = 0
         r = np.zeros(shape, dtype)
     if out is not None:
-        if out.shape != r.shape:
-            if a.ndim != 1:
-                raise NotImplementedError("%s.reduceat into an out of another shape: NumPy's refusal not supported yet" % uf.__name__)
+        tgt = out
+        if out.shape != r.shape and len(idx) == 1 and out.ndim == a.ndim and all(
+                d == e or i == ax and d >= 1 for i, (d, e) in enumerate(zip(out.shape, r.shape))):
+            # (NumPy's loop: a single index broadcasts along out's axis, but only out's first element there is written)
+            key = [slice(None)] * out.ndim
+            key[ax] = slice(0, 1)
+            tgt = out[tuple(key)]
+        elif out.shape != r.shape:
             st = np._shape_text
+            if a.ndim != 1 or out.ndim > 1:
+                raise NotImplementedError("%s.reduceat into an out of another shape: NumPy's refusal not supported yet" % uf.__name__)
+            if out.ndim == 1 and out.shape[0] < len(idx):
+                raise ValueError("non-broadcastable output operand with shape %s [remapped to %s] doesn't match the "
+                                 "broadcast shape %s" % (st(out.shape), st(out.shape), st(r.shape)))
             raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
                              "%s->%s %s->() %s->%s " % (st(out.shape), st(out.shape), st(a.shape), st(r.shape), st(r.shape)))
-        np._store(out, r, "reduceat")
+        np._store(tgt, r, "reduceat")
         return out
     return r
+
+
+def clip(a, lo, hi, kw, casting):
+    """np.clip's dtype= or sig=/signature=: the loop's one type, each operand cast to it under the casting rule as the
+    clip ufunc's (a Python scalar weak, its range checked); a signature of several types NumPy's TypeError"""
+    sig = kw.get("sig", kw.get("signature"))
+    if "dtype" in kw:
+        types = {np._dtype_of(kw["dtype"])}
+    elif isinstance(sig, str):
+        types = {np._type_code(c) for c in sig.replace("->", "")}
+    else:
+        types = {np._type_code(t) if t in np._TYPECODES else np._dtype_of(t) for t in sig if t is not None}
+    name = "clip" if lo is not None and hi is not None else "maximum" if lo is not None else "minimum"
+    if len(types) != 1:
+        raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % name)
+    t = types.pop()
+    done = iter(np.ufunc(name, 2)._admit([x for x in (a, lo, hi) if x is not None], t, casting))
+    return [None if x is None else (lambda y, d: y if y.dtype == d else y.astype(d))(*next(done)) for x in (a, lo, hi)]

@@ -1031,8 +1031,7 @@ class ufunc:
         return "<ufunc '%s'>" % self.__name__
 
     def _signature(self, kw, dtype):
-        """sig= or signature=, NumPy's fixed loop types, as a list of a dtype or None per operand (inputs, then the
-        output), refused in NumPy's words; None for none"""
+        """sig= or signature=: a dtype or None per operand (inputs, then the output), or None for none"""
         if "sig" in kw and "signature" in kw:
             raise TypeError("cannot specify both 'sig' and 'signature'")
         if "sig" not in kw and "signature" not in kw:
@@ -1058,9 +1057,8 @@ class ufunc:
         return None if _builtins.all(t is None for t in fixed) else fixed
 
     def _sig_loop(self, fixed, args):
-        """The loop a signature fixes, as NumPy resolves it: (the inputs' dtype, the output's), the output's None for
-        the operation's own; NumPy's TypeError where it has none. An input type fixes the others' (the operands'
-        promotion with it must give it), an output type alone the inputs' (a comparison's bool fixes nothing)"""
+        """The loop a signature fixes: (the inputs' dtype, the output's or None), NumPy's TypeError where none. An
+        input type fixes the others' (their promotion must give it), an output type alone the inputs'"""
         ins, o = fixed[:self.nin], fixed[self.nin]
         given = {t for t in ins if t is not None}
         if len(given) > 1:
@@ -1099,10 +1097,11 @@ class ufunc:
         return t, own
 
     def _in_cast(self, args, casting):
-        """The inputs against the loop NumPy resolves for them, under a casting rule stricter than same_kind (which the
-        resolved loop always meets): each input's dtype must cast to the loop's, a Python int, float or complex
-        excepted (weak, it is of the loop's dtype), refused in NumPy's words, before anything is computed"""
+        """Each input against the loop resolved for them, under 'no', 'equiv' or 'safe', a weak Python scalar
+        excepted, refused in NumPy's words before anything is computed"""
         op = self._op
+        if _builtins.any(isinstance(x, str) or asarray(x).dtype.kind in "OSU" for x in args):
+            return  # (a string or object loop: as under same_kind)
         if op in _BOOL_OUT:
             if self.nin == 1:
                 # (signbit's loops are float16's, float32's and float64's: an integer or bool input is cast to the first
@@ -1143,12 +1142,11 @@ class ufunc:
             out = out[0]
         if out is None and where is True and dtype is _NoValue and not kw or "raise" not in _err.values():
             return self._call(args, out, dtype, where, casting, kw)
-        # (under np.errstate's "raise", a call with out=, where= or a loop type is checked here: an input's cast first,
-        # then the loop's errors after its result is stored, as NumPy's loop writes out before it reads the
-        # floating-point flags, and a lane where= leaves out is not computed)
-        # (the operands and mask as they were, for the check: out may be one of them)
-        # (an out that is the mask is written through a copy, as NumPy's overlap makes it: on an error, untouched)
-        snap = tuple(x.copy() if isinstance(x, ndarray) else x for x in args) + (where is out,)
+        # (under errstate's "raise", with out=, where= or a loop type: checked here, input casts first, the loop's
+        # errors after the store, on the operands and mask as they were; an out sharing the mask's base is written
+        # through a copy, as NumPy's overlap makes it: on an error, untouched)
+        w, o = (x if getattr(x, "base", None) is None else x.base for x in (where, out))
+        snap = tuple(x.copy() if isinstance(x, ndarray) else x for x in args) + (isinstance(o, ndarray) and w is o,)
         if isinstance(where, ndarray):
             where = where.copy()
         old = _np._fp_suspend(True)
@@ -1176,6 +1174,9 @@ class ufunc:
                 pairs = self._admit(args, t, casting)
                 _out_cast(self.__name__, own or _dtype_of("bool"), out, casting)
                 r = asarray(self._apply_cast(pairs))
+                if check and t == float32:
+                    # (an input's overflowing cast to the loop's float32, raised before the store)
+                    _np._fp_check("cast", *check[:2] if self.nin == 2 else (check[0], None), zeros(r.shape, t), None, None, 1)
                 return self._finish(r if own is None else r.astype(own), out, where, args, check)
             if t is not None:
                 dtype = t
@@ -1236,14 +1237,13 @@ class ufunc:
         return self._finish(r, out, where, args, check)
 
     def _finish(self, r, out, where, args, check):
-        """The result r, where= lanes kept from out, written into out if given; else a 0-d result as a scalar, as
-        NumPy's ufuncs give it. Under np.errstate's "raise", checked here when __call__ deferred it (check: the operands
-        as they were), after the store"""
+        """r, where= lanes kept from out, written into out if given, else a 0-d result as a scalar; checked when
+        __call__ deferred it (check: the operands as they were)"""
         full = r
         check = check if where is not False else None
         tgt = out.copy() if check and check[-1] else out
         def fp(phase):
-            # (the lanes the loop computes: out's shape, where= unmasked; phase 1 the input casts, 2 the loop, as out holds it)
+            # (phase 1 the input casts, 2 the loop, as out holds it)
             _np._fp_check(self._op, check[0], check[1] if self.nin == 2 else None,
                           full if out is None else broadcast_to(full, out.shape), None if where is True else where, tgt, phase)
         if check:
@@ -1738,11 +1738,13 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
         where = _ufunc_where(where, [x for x in (a, a_min, a_max) if x is not None], out)
     # (strings refused: NumPy has no clip loop for them, even with no bounds)
     r = _np.numeric(a)
-    # (the loop's dtype, every operand's but a Python scalar's, before either bound: a weak bound converted to it, not
-    # to the operand's)
-    strong = [x for x in (a_min, a_max) if x is not None and not _is_weak(x)]
-    if strong and not _is_weak(a):
-        r = asarray(r).astype(result_type(r, *strong), copy=False)
+    if "dtype" in kw or "sig" in kw or "signature" in kw:
+        import _numpy_ufunc
+        r, a_min, a_max = _numpy_ufunc.clip(r, a_min, a_max, kw, casting)
+    # (the loop's dtype: the operand's, an array's, and the bounds', a Python scalar weak)
+    bounds = [x if _is_weak(x) else asarray(x) for x in (a_min, a_max) if x is not None]
+    r = asarray(r)
+    r = r.astype(result_type(r, *bounds), copy=False)
     if a_min is not None:
         r = maximum(r, a_min)
     if a_max is not None:
