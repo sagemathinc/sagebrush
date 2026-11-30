@@ -435,3 +435,67 @@ show("astype U copy=False is a", lambda: a4.astype("U", copy=False) is a4)
 show("astype U copy=False safe is a", lambda: a4.astype("U", copy=False, casting="safe") is a4)
 show("astype U copy=True is a", lambda: a4.astype("U") is a4)
 show("astype i8 U copy=False", lambda: A("i8", [1, 2]).astype("U", copy=False))
+
+
+# (the fourth review's cases: initial with a float out, a sum into a narrower out by add.reduce, a NumPy-integer or
+# 0-d initial wrapped to the dtype, ufunc.at's Python int in a float loop and its one warning, an operand cast past
+# NumPy's buffer of 8192 elements, complex64 of a float64 array, empty bitwise reductions' float initial and narrower
+# out, a negative dimension before one past 2**53, astype's order in either case or None)
+def fill_out(d, v, f):
+    o = np.full((), v, d)
+    r = f(o)
+    return (r, o)
+
+
+show("sum initial out f4", lambda: fill_out("f4", 7, lambda o: np.sum(A("i8", [1, 2]), dtype="i8", initial=3, out=o)))
+show("add.reduce out i4 exact", lambda: fill_out("i4", 7, lambda o: np.add.reduce(A("i8", [2 ** 53, 1]), out=o)))
+show("add.reduce out u2 initial", lambda: fill_out("u2", 7, lambda o: np.add.reduce(A("i8", [2 ** 53, 1]), out=o, initial=5)))
+for s in ["np.add.reduce(A('u1', [1, 2]), dtype='u1', initial=np.int64(-1))",
+          "np.add.reduce(A('u1', [1, 2]), dtype='u1', initial=np.array(-1))",
+          "np.add.reduce(A('u1', [1, 2]), dtype='u1', initial=-1)", "np.sum(A('u1', [1, 2]), dtype='u1', initial=np.int64(300))",
+          "np.sum(A('u1', [1, 2]), dtype='u1', initial=np.float64(-1.0))", "np.sum(A('i1', [1, 2]), dtype='i1', initial=np.int16(-200))",
+          "np.sum(A('u1', [1, 2]), dtype='u1', initial=300)",
+          "np.bitwise_and.reduce(A('i1', []), initial=128.1)", "np.bitwise_and.reduce(A('i1', []), initial=127.9)",
+          "np.bitwise_and.reduce(A('i1', []), initial=-128.5)", "np.bitwise_and.reduce(A('i1', []), initial=np.float64(-129.0))",
+          "np.bitwise_or.reduce(A('u1', []), initial=nan)",
+          "np.zeros((2 ** 53 + 1, -1))", "np.empty((-1, 2 ** 53 + 1))", "np.ones([2 ** 53 + 1, 0, -2])"]:
+    show(s, lambda: eval(s))
+for op, d, init in [("bitwise_and", "u4", None), ("bitwise_and", "u4", 2 ** 40 + 5), ("bitwise_or", "i2", 2 ** 63 - 1),
+                    ("bitwise_xor", "u1", None)]:
+    show("empty %s u8 out %s %r" % (op, d, init), lambda: fill_out(d, 7, lambda o: getattr(np, op).reduce(
+        A("u8", []), out=o, **({} if init is None else {"initial": init}))))
+show("bitwise_and.reduce u8 out u4", lambda: fill_out("u4", 7, lambda o: np.bitwise_and.reduce(A("i8", [-1, -1]), out=o)))
+for d, b in [("i4", 2 ** 64 - 1), ("i4", 2 ** 63), ("f4", 2 ** 64 - 1), ("i8", 2 ** 64 - 1)]:
+    show("multiply.at %s %r" % (d, b), lambda: at_err("multiply", d, [2], b))
+show("multiply f4 weak where", lambda: np.multiply(A("f4", [1, 2]), 1e40, where=[False, True], out=np.zeros(2, "f4")))
+show("multiply.at f4 1e38 twice", lambda: at_err("multiply", "f4", [1e38, 1e38], 10.0, "warn", (0, 1)))
+show("add.at f4 1e40 twice raise", lambda: at_err("add", "f4", [1, 1], 1e40, "raise", (0, 1)))
+
+
+def buffered(n, mode):
+    x = np.ones(n, "f8")
+    x[-1] = 1e40
+    out = np.full(n, 7 + 8j, "c8")
+    try:
+        with np.errstate(over=mode):
+            np.add(np.full(n, 1 + 2j, "c8"), x, dtype="c8", out=out)
+    except FloatingPointError as e:
+        return ("FloatingPointError", str(e), out[0], out[-1])
+    return (out[0], out[-1])
+
+
+for n in (3, 8192, 8193):
+    for mode in ("raise", "warn"):
+        show("c8 cast %d %s" % (n, mode), lambda: buffered(n, mode))
+show("c8 cast 8193 no out", lambda: np.add(np.full(8193, 1 + 2j, "c8"), np.full(8193, 1e40), dtype="c8")[-1])
+show("complex64 f8 array overflow raise", lambda: cast_raise(lambda o: np.complex64(A("f8", 1e40))))
+show("complex64 f8 array overflow", lambda: np.complex64(A("f8", 1e40)))
+show("complex64 f8 1-d array overflow", lambda: np.complex64(A("f8", [1e40, 1])))
+show("complex64 c16 array overflow", lambda: np.complex64(A("c16", [complex(1, -1e40)])))
+show("complex64 f8 array", lambda: np.complex64(A("f8", [0.1])))
+a5 = A("i4", [1, 2])
+for order in ["k", None, "a", "c", "K"]:
+    show("astype no %r copy=False is a" % (order,), lambda: a5.astype("i4", casting="no", order=order, copy=False) is a5)
+show("astype f copy=False is a", lambda: a5.astype("i4", casting="no", order="f", copy=False) is a5)
+show("multiply f4 empty weak", lambda: np.multiply(np.zeros(0, "f4"), 1e40))
+show("add c8 empty weak", lambda: np.add(np.zeros((2, 0), "c8"), 1e40j))

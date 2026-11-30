@@ -14636,7 +14636,7 @@
   "owner": "NumPy shim",
   "reason": "NumPy's own semantics, not a Sagebrush cap: a Python int past the largest double in a float loop raises NumPy's OverflowError (int too large to convert to float), and a dimension outside int64 NumPy's ValueError (Maximum allowed dimension exceeded); no size, memory or work bound"
  },
- "src/runtime/numpy.ts :: dimNum :: if (typeof b === \"bigint\" && b > 0n && BigInt(v) !== b) raise(T.NotImplementedError, `an array dimension of ${b}: dimensions past 2**53 are not supported yet`); #0": {
+ "src/runtime/numpy.ts :: dimNum :: raise(T.NotImplementedError, `an array dimension of ${b}: dimensions past 2**53 are not supported yet`); #0": {
   "class": "coverage",
   "owner": "python",
   "reason": "an array dimension past 2**53, which a double can't hold exactly (NumPy refuses to allocate such an array anyway, for want of memory), refused with NotImplementedError rather than rounded"
@@ -14840,6 +14840,11 @@
   "class": "none",
   "owner": "python",
   "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
+ },
+ "src/runtime/numpy.ts :: shapeArg :: raise(T.NotImplementedError, `an array dimension of ${huge}: dimensions past 2**53 are not supported yet`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "a new array's dimension past 2**53, which a double can't hold exactly, refused with NotImplementedError rather than rounded, after a negative dimension's ValueError as NumPy orders them"
  },
  "src/runtime/numpy.ts :: sp :: const T709 = 709, DBL_MIN = 2.2250738585072014e-308, DBL_MAX = Number.MAX_VALUE; #0": {
   "class": "none",

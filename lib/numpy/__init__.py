@@ -359,8 +359,9 @@ class complex64(complex, complexfloating):
 
     def __new__(cls, real=0, imag=None):
         if imag is None and isinstance(real, (list, tuple, ndarray)):
-            # (a 0-d array: its element, a scalar, as NumPy's)
-            return asarray(real, complex64)[()] if isinstance(real, ndarray) and real.ndim == 0 else asarray(real, complex64)
+            # (a 0-d array: its element, a scalar, as NumPy's; cast with its overflow)
+            r = _np.cast_checked(real, complex64) if isinstance(real, ndarray) else asarray(real, complex64)
+            return r[()] if r.ndim == 0 else r
         z = complex("nan+nanj") if imag is None and real is None else complex(real) if imag is None else complex(real, imag)
         return complex.__new__(cls, *_np.f32_pair(z.real, z.imag))
 
@@ -1016,7 +1017,7 @@ class ufunc:
         weak = _builtins.any(isinstance(x, ndarray) for x in args)
         def dummy(x):
             if weak and isinstance(x, (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex)) and not isinstance(x, generic):
-                return x
+                return x if isinstance(x, _builtins.int) else 0.0 if isinstance(x, _builtins.float) else 0j  # (no overflow)
             return empty((0,), asarray(x).dtype)
         return asarray(self._apply([dummy(x) for x in args])).dtype
 
@@ -1107,23 +1108,11 @@ class ufunc:
         """The ufunc of (array, dtype) pairs, each array cast to its dtype:
         one already of its dtype is used as it is, and a cast is made a
         block at a time, written into one result, so no full-size cast
-        copy is kept (HARD-7A1-1)"""
+        copy is kept (HARD-7A1-1): numpy._more"""
         if _builtins.all(x.dtype == t for x, t in pairs):
             return self._apply([x for x, _ in pairs])
-        shape = broadcast_shapes(*[x.shape for x, _ in pairs])
-        n = 1
-        for d in shape:
-            n *= d
-        if n <= _CAST_BLOCK:
-            return self._apply([x if x.dtype == t else _np.cast_checked(x, t) for x, t in pairs])
-        views = [broadcast_to(x, shape) for x, _ in pairs]
-        res = None
-        for idx in _blocks(shape, _CAST_BLOCK):
-            r = asarray(self._apply([v[idx] if v.dtype == t else _np.cast_checked(v[idx], t) for v, (_, t) in zip(views, pairs)]))
-            if res is None:
-                res = empty(shape, r.dtype)
-            res[idx] = r
-        return res
+        from numpy._more import apply_cast
+        return apply_cast(self, pairs)
 
     def reduce(self, a, axis=0, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
         # (an explicit initial=None leaves the reduction without an identity, refused as NumPy refuses it; omitted, the
@@ -1141,6 +1130,11 @@ class ufunc:
                     self._loop(dtype)
                 except TypeError:
                     dtype = self._acc_loop(out.dtype, asarray(a).dtype)
+            if self._op in ("add", "bitwise_and", "bitwise_or", "bitwise_xor") and asarray(a).dtype.kind in "biu" and out.dtype.kind in "iu":
+                from numpy._more import int_reduce_out
+                r = int_reduce_out(self, asarray(a), axis, _dtype_of(dtype), out, keepdims, initial, where)
+                if r is not None:
+                    return r
             if self._op in ("maximum", "minimum", "fmax", "fmin") and initial in (None, _NoValue) and where is True:
                 r = _into_two_steps(a, axis, out, keepdims, self._op in ("maximum", "fmax"), self._op in ("fmax", "fmin"),
                                     _dtype_of(dtype))
@@ -1721,17 +1715,19 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
     if a.dtype.kind in "biu" and (_np_dtype(dtype).kind in "iu" if dtype is not None else
                                   not isinstance(o, ndarray) or o.dtype.kind in "iu"):
         rt = _np_dtype(dtype) if dtype is not None else _np_dtype("u8" if a.dtype.kind == "u" else "i8")
-        if isinstance(initial, (float, ndarray, integer)):
-            v = asarray(initial)
-            # (an integer scalar or 0-d array as its int; a float cast to the integer dtype, as NumPy casts initial:
-            # truncated)
-            if v.ndim == 0 and (v.dtype.kind in "biu" or (v.dtype.kind == "f" and _math.isfinite(v[()]))):
-                initial = int(v[()])
         bits = 8 * rt.itemsize
         lo, hi = (-(1 << (bits - 1)), 1 << (bits - 1)) if rt.kind == "i" else (0, 1 << bits)
+        if isinstance(initial, (float, ndarray, integer)):
+            v = asarray(initial)
+            # (an integer scalar or 0-d array as its int, a float truncated, as NumPy converts initial: wrapped to an
+            # unsigned dtype, outside a signed one NumPy's OverflowError)
+            if v.ndim == 0 and (v.dtype.kind in "biu" or (v.dtype.kind == "f" and _math.isfinite(v[()]))):
+                initial = int(v[()])
+                if rt.kind == "u" and -2 ** 63 <= initial < 2 ** 64:
+                    initial %= 1 << bits
         if type(initial) in (int, _builtins.bool) and lo <= initial < hi:
             init = int(initial)
-        if isinstance(o, ndarray) and o.itemsize < rt.itemsize:
+        if isinstance(o, ndarray) and o.dtype.kind in "iu" and o.itemsize < rt.itemsize:
             # (summed in out's narrower integer dtype, initial with it: congruent to the loop's exact sum modulo out's
             # width, which the cast into out keeps, past 2**53 too)
             dtype, bits = o.dtype, 8 * o.itemsize

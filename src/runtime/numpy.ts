@@ -5931,7 +5931,7 @@ newBuiltinModule("_numpy", (m) => {
   for (const k of Object.keys(D)) m["dtype_" + k] = D[k];
 
   // ndarray
-  const A = Ty.builtinTypeFor("ndarray", NDArray, "numpy", (shape: any, dtype: any = null) => empty(shapeArg(shape), toDtype(dtype ?? null)));
+  const A = Ty.builtinTypeFor("ndarray", NDArray, "numpy", (shape: any, dtype: any = null) => empty(shapeArg(shape, true), toDtype(dtype ?? null)));
   const M = (name: string, f: any, s: Obj.Signature | null = null) => Ty.method(A, name, f, s);
   Ty.bindClass(StrArray, A);
   Ty.bindClass(ObjArray, A);
@@ -6175,19 +6175,29 @@ newBuiltinModule("_numpy", (m) => {
 
   // (a dimension past what a double holds exactly is refused, never rounded (NumPy's npy_intp holds up to 2**63 - 1;
   // past that NumPy's ValueError))
-  const dimNum = (x: any): number => {
+  // (big: given one past 2**53, for the caller to refuse)
+  const dimNum = (x: any, big?: (b: bigint) => void): number => {
     const v = intNum(x);
     if (Number.isSafeInteger(v)) return v;
     const b = Obj.unbox(x);
     if (typeof b === "bigint" && (b > I64MAX || b < I64MIN)) raise(T.ValueError, "Maximum allowed dimension exceeded");
     // (a negative one stays negative, refused as such where a dimension is made)
-    if (typeof b === "bigint" && b > 0n && BigInt(v) !== b) raise(T.NotImplementedError, `an array dimension of ${b}: dimensions past 2**53 are not supported yet`);
+    if (typeof b === "bigint" && b > 0n && BigInt(v) !== b) {
+      if (big) return big(b), v;
+      raise(T.NotImplementedError, `an array dimension of ${b}: dimensions past 2**53 are not supported yet`);
+    }
     return v;
   };
-  const shapeArg = (s: any): number[] => {
-    if (Array.isArray(s)) return s.map((x: any) => dimNum(x));
-    if (s instanceof NDArray) return tolist(ravel(s)).map((x: any) => dimNum(x));
-    return [dimNum(s)];
+  // (make: a new array's shape, a negative dimension refused before one past 2**53, as NumPy's)
+  const shapeArg = (s: any, make = false): number[] => {
+    const xs = Array.isArray(s) ? s : s instanceof NDArray ? tolist(ravel(s)) : [s];
+    let huge: bigint | null = null;
+    const dims = xs.map((x: any) => dimNum(x, make ? (b) => (huge ??= b) : undefined));
+    if (huge !== null) {
+      if (dims.some((d: number) => d < 0)) raise(T.ValueError, "negative dimensions are not allowed");
+      raise(T.NotImplementedError, `an array dimension of ${huge}: dimensions past 2**53 are not supported yet`);
+    }
+    return dims;
   };
   const conj = (a: NDArray) => {
     if (!a.dt.cplx) return copy(a);
@@ -6219,20 +6229,20 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("empty", (shape: any, dtype: any = null) => {
     // (an object array's elements start as None, as NumPy's)
-    if (objSpec(dtype)) return objEmpty(shapeArg(shape));
+    if (objSpec(dtype)) return objEmpty(shapeArg(shape, true));
     const sd = strSpec(dtype);
-    return sd !== null ? strFull(shapeArg(shape), "", sd.n ? sd : strDtype(1)) : empty(shapeArg(shape), toDtype(dtype));
+    return sd !== null ? strFull(shapeArg(shape, true), "", sd.n ? sd : strDtype(1)) : empty(shapeArg(shape, true), toDtype(dtype));
   });
   fn("zeros", (shape: any, dtype: any = null) => {
-    if (objSpec(dtype)) return objFull(shapeArg(shape), 0);
+    if (objSpec(dtype)) return objFull(shapeArg(shape, true), 0);
     const sd = strSpec(dtype);
-    return sd !== null ? strFull(shapeArg(shape), "", sd.n ? sd : strDtype(1)) : empty(shapeArg(shape), toDtype(dtype));
+    return sd !== null ? strFull(shapeArg(shape, true), "", sd.n ? sd : strDtype(1)) : empty(shapeArg(shape, true), toDtype(dtype));
   });
   fn("ones", (shape: any, dtype: any = null) => {
-    if (objSpec(dtype)) return objFull(shapeArg(shape), 1);
+    if (objSpec(dtype)) return objFull(shapeArg(shape, true), 1);
     const sd = strSpec(dtype);
-    if (sd !== null) return strFull(shapeArg(shape), "1", sd.n ? sd : strDtype(1));
-    const a = empty(shapeArg(shape), toDtype(dtype));
+    if (sd !== null) return strFull(shapeArg(shape, true), "1", sd.n ? sd : strDtype(1));
+    const a = empty(shapeArg(shape, true), toDtype(dtype));
     if (a.dt.cplx) for (let k = 0; k < a.size; k++) a.data[2 * k] = 1;
     else a.data.fill(1);
     return a;
@@ -6240,31 +6250,31 @@ newBuiltinModule("_numpy", (m) => {
   fn("full", (shape: any, value: any, dtype: any = null) => {
     // (an object dtype, or a value no number or string is, such as None: every element that value)
     // (or a Python int past both int64 and uint64, an object array's, as NumPy discovers it)
-    if (objSpec(dtype) || (dtype === null && !anyArray(value) && !isSeq(value) && (pyScalar(value) === null || pyIntPastWide(pyScalar(value))) && !strLike(value))) return objFull(shapeArg(shape), value);
+    if (objSpec(dtype) || (dtype === null && !anyArray(value) && !isSeq(value) && (pyScalar(value) === null || pyIntPastWide(pyScalar(value))) && !strLike(value))) return objFull(shapeArg(shape, true), value);
     // (a sequence whose discovered dtype is object, such as [None, 1]: that object array, broadcast)
     if (dtype === null && isSeq(value) && !strLike(value)) {
       const r: any = fromPy(value, null, undefined, true);
-      if (r instanceof ObjArray) return objFull(shapeArg(shape), r);
+      if (r instanceof ObjArray) return objFull(shapeArg(shape, true), r);
     }
     const sd = dtype !== null ? strSpec(dtype) : null;
-    if (sd !== null || (dtype === null && strArg(value))) return strFull(shapeArg(shape), value, sd);
+    if (sd !== null || (dtype === null && strArg(value))) return strFull(shapeArg(shape, true), value, sd);
     if (strArg(value)) {
       // (strings into a numeric dtype: parsed, as NumPy's np.full(2, '5', dtype=int))
-      const a = empty(shapeArg(shape), toDtype(dtype));
+      const a = empty(shapeArg(shape, true), toDtype(dtype));
       assign(a, strFromPy(value, dtype) as NDArray);
       return a;
     }
     // (a Python value into int64/uint64 converted once, by the admission; a float one cast, as NumPy's copyto
     // (casting='unsafe') casts it, #2149)
     if (dtype !== null && ((isWide(toDtype(dtype)) && !(value instanceof NDArray) && !isPyFloat(value)) || noneInto(toDtype(dtype), value))) {
-      const a = empty(shapeArg(shape), toDtype(dtype));
+      const a = empty(shapeArg(shape, true), toDtype(dtype));
       assign(a, fromPy(value, a.dt));
       return a;
     }
     const v = operand(value);
     // (a Python int discovered as an array's element is: uint64 past int64, #2031)
     const dt = dtype !== null ? toDtype(dtype) : v.weak ? pyIntDtype(v.weak) : v.arr.dt;
-    const a = empty(shapeArg(shape), dt);
+    const a = empty(shapeArg(shape, true), dt);
     assign(a, isWide(dt) && !(value instanceof NDArray) && !isPyFloat(value) ? fromPy(value, dt) : v.arr);
     return a;
   });
@@ -6607,7 +6617,7 @@ newBuiltinModule("_numpy", (m) => {
     v.ro = true;
     return v;
   });
-  fn("broadcast_shapes", (...shapes: any[]) => tuple(broadcastShapes(...shapes.map(shapeArg))));
+  fn("broadcast_shapes", (...shapes: any[]) => tuple(broadcastShapes(...shapes.map((s) => shapeArg(s)))));
   // (lib/numpy's: a view over a copy no one else holds, made the owner of
   // that copy's data, as NumPy's asfortranarray result is)
   fn("_own", (a: any) => {

@@ -1,5 +1,5 @@
-"""numpy's less used edges, imported at their first use, not with numpy (its start stays small): ufunc.at, a reduction
-of an empty axis, and astype's casting rules."""
+"""numpy's less used edges, imported at their first use, not with numpy (its start stays small): ufunc.at, a ufunc's
+operands cast to its dtype=, a reduction of an empty axis or into a narrower integer out, and astype's casting rules."""
 import numpy as np
 import _numpy as _rt
 from numpy import ndarray, asarray, dtype
@@ -64,7 +64,10 @@ def ufunc_at(uf, a, indices, b):
             a[i] = v - (1 << bits) if kind == "i" and v >> (bits - 1) else v
         return
     if ys is None and b is not None:
-        ys = np.broadcast_to(asarray(b), (len(idx),))  # (a Python int: an array of its dtype)
+        # (a Python int: an array of its dtype, or the float64 it converts to for a float loop (2**64 - 1, uint64, with
+        # int32))
+        f = np.result_type(a.dtype, bdt).kind in "fc"
+        ys = np.broadcast_to(asarray(float(b) if f else b), (len(idx),))
     # (the label defers the warnings, merged by name, and the error until the loop has written a)
     old = _rt._cast_label("at")
     _rt._fp_label("at")
@@ -77,10 +80,41 @@ def ufunc_at(uf, a, indices, b):
         _rt._fp_label(None)
 
 
+def apply_cast(uf, pairs):
+    """ufunc._apply_cast's casts: a block of np._CAST_BLOCK elements at a time; past NumPy's buffer of 8192 elements,
+    cast in its buffered loop, an overflow named by the ufunc, after out is written; up to it, cast first, "cast",
+    nothing written"""
+    shape = np.broadcast_shapes(*[x.shape for x, _ in pairs])
+    n = 1
+    for d in shape:
+        n *= d
+    old = _rt._cast_label("cast")
+    _rt._cast_label(uf.__name__ if n > 8192 else old)
+    try:
+        if n <= np._CAST_BLOCK:
+            return uf._apply([x if x.dtype == t else _rt.cast_checked(x, t) for x, t in pairs])
+        views = [np.broadcast_to(x, shape) for x, _ in pairs]
+        res = None
+        for idx in np._blocks(shape, np._CAST_BLOCK):
+            r = asarray(uf._apply([v[idx] if v.dtype == t else _rt.cast_checked(v[idx], t) for v, (_, t) in zip(views, pairs)]))
+            if res is None:
+                res = np.empty(shape, r.dtype)
+            res[idx] = r
+        return res
+    finally:
+        _rt._cast_label(old)
+
+
 def empty_reduce(uf, a, initial, idt):
     """uf.reduce over a's empty first axis: initial, or the ufunc's identity, in the loop's dtype idt (None: from a's)
-    for each of the other axes; a bitwise loop's is a's own integer dtype (a float's NumPy's TypeError), an int initial
-    outside it NumPy's OverflowError"""
+    for each of the other axes"""
+    initial, idt = _empty_init(uf, a, initial, idt)
+    return np.full(a.shape[1:], initial, dtype=idt)
+
+
+def _empty_init(uf, a, initial, idt):
+    """an empty reduction's start and loop dtype: a bitwise loop's is a's own integer dtype (a float's NumPy's
+    TypeError), initial converted to an int (a float truncated, as NumPy's) and outside it NumPy's OverflowError"""
     op = uf._op
     if idt is None and a.dtype.kind in "biu":
         if op in _BITS:
@@ -98,15 +132,31 @@ def empty_reduce(uf, a, initial, idt):
             # (all ones for and: -1, or the unsigned maximum, or True)
             initial = 0 if op != "bitwise_and" else (True if idt.kind == "b" else
                                                      2 ** (8 * idt.itemsize) - 1 if idt.kind == "u" else -1)
-        elif idt.kind != "b" and isinstance(initial, (int, np.integer)):
+        elif idt.kind != "b" and isinstance(initial, (int, float, np.integer, np.floating)):
+            initial = int(initial)
             info = np.iinfo(idt)
-            if not info.min <= int(initial) <= info.max:
-                raise OverflowError("Python integer %d out of bounds for %s" % (int(initial), idt.name))
+            if not info.min <= initial <= info.max:
+                raise OverflowError("Python integer %d out of bounds for %s" % (initial, idt.name))
     elif initial is None:
         initial = {"add": 0, "multiply": 1}.get(op)
         if initial is None:
             raise ValueError("zero-size array to reduction operation %s which has no identity" % uf.__name__)
-    return np.full(a.shape[1:], initial, dtype=idt)
+    return initial, idt
+
+
+def int_reduce_out(uf, a, axis, dt, out, keepdims, initial, where):
+    """uf.reduce(a, ..., out=out) of an integer a into an integer out, in the loop dt: add's as np.sum's, exact and in
+    out's width; an empty bitwise reduction's initial or identity checked in dt, then wrapped to out's width as the
+    cast into out (all ones in uint64, which Sagebrush's arrays don't hold, is out's all ones); else None"""
+    if uf._op == "add":
+        return np.sum(a, axis, dt, out, keepdims, initial, where) if dt.kind in "iu" else None
+    if a.size or dt.kind not in "biu":
+        return None
+    v, _ = _empty_init(uf, a, None if initial is np._NoValue else initial, dt)
+    bits = 8 * out.itemsize
+    v = int(v) & ((1 << bits) - 1)
+    out[...] = v - (1 << bits) if out.dtype.kind == "i" and v >> (bits - 1) else v
+    return out
 
 
 # (the C type names NumPy's casts name a dtype by in their errors)
@@ -135,6 +185,8 @@ def astype(self, dtype_, order, casting, copy):
     if casting != "unsafe" and not (casting == "same_value" and src.kind in "biufc" and dt.kind in "biufc"):
         if not _can_astype(src, dt, casting):
             raise TypeError("Cannot cast array data from %r to %r according to the rule %r" % (src, dt, casting))
+    # (order in either case, None as 'K')
+    order = "K" if order is None else order.upper() if isinstance(order, str) else order
     if not copy and dt == src and (order in ("K", "A") or (order == "C" and self.flags.c_contiguous)
                                    or (order == "F" and self.flags.f_contiguous)):
         return self
