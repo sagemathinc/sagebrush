@@ -5,6 +5,7 @@
 // every question's own answer.
 import { BlockEditor } from "../../board/blocks";
 import { render as markdown } from "../../markdown";
+import { htmlToMarkdown } from "./selection";
 
 const ENTER_KEY = "pilot-enter-sends";
 export const enterSends = () => localStorage.getItem(ENTER_KEY) === "1";
@@ -48,7 +49,18 @@ export function makeEditor(o: { value?: string; placeholder?: string; onChange?:
       o.onChange?.(ed.value);
     }
   };
-  el.addEventListener("paste", (ev) => void take((ev as ClipboardEvent).clipboardData?.files, ev), true);
+  // (formatted text pasted, from this page or any other: its Markdown, at the cursor)
+  const pasteHtml = (ev: ClipboardEvent) => {
+    const html = ev.clipboardData?.getData("text/html"); if (!html || ev.clipboardData?.files.length) return false;
+    const md = htmlToMarkdown(Object.assign(document.createElement("div"), { innerHTML: html.replace(/<!--[\s\S]*?-->/g, "") }));
+    if (!md) return false;
+    ev.preventDefault(); ev.stopPropagation();
+    const ta = ed.field;
+    if (ta) { ta.focus(); document.execCommand("insertText", false, md); }
+    else { const v = ed.value; ed.value = v + (v && !v.endsWith("\n") ? "\n\n" : "") + md; o.onChange?.(ed.value); }
+    return true;
+  };
+  el.addEventListener("paste", (ev) => { if (!pasteHtml(ev as ClipboardEvent)) void take((ev as ClipboardEvent).clipboardData?.files, ev); }, true);
   el.addEventListener("dragover", (ev) => { if (Array.from((ev as DragEvent).dataTransfer?.items ?? []).some((i) => i.kind === "file")) ev.preventDefault(); });
   el.addEventListener("drop", (ev) => void take((ev as DragEvent).dataTransfer?.files, ev), true);
   if (o.minRows) el.style.minHeight = `${o.minRows * 1.5}em`;

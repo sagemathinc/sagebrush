@@ -20,10 +20,11 @@ export function artifactBody(a: { kind: string; body: string; lang?: string }, m
 }
 
 /** The viewer: a large sheet over the page; `list` is the agent's artifacts (the tabs), `open` the one shown */
-export function openArtifactViewer(o: { list: () => ArtRef[]; open: string; md: (s: string) => string; timeago: (t: number) => string; onClose?: () => void }) {
+export function openArtifactViewer(o: { agent?: string; list: () => ArtRef[]; open: string; md: (s: string) => string; timeago: (t: number) => string; onClose?: () => void }) {
   document.querySelector("dialog.artv")?.remove();
   const d = document.createElement("dialog");
   d.className = "artv";
+  if (o.agent) d.dataset.agent = o.agent; // (whose composer a quote from it goes to)
   let cur = o.open, ver = -1, compare = false, full = false;
   const draw = () => {
     const list = o.list(), r = list.find((x) => x.a.id === cur) ?? list[0]; if (!r) return d.close();

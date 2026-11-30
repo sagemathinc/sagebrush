@@ -71,6 +71,14 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   form.querySelector(".pc-box")!.append(box.el);
   const text = { get value() { return box.value; }, set value(v: string) { box.value = v; }, focus: () => box.focus(), setSelectionRange: (_a: number, _b: number) => {} };
   (form as HTMLFormElement & { pcSet?: (v: string) => void }).pcSet = (v) => { box.value = v; drafts.set(agentId, v); };
+  // (Quote and Reply from the selection bar: the quote goes at the end of what's being written; Reply leaves the cursor
+  //  on a new line under it)
+  const onQuote = (e: Event) => {
+    const d = (e as CustomEvent).detail ?? {}; if (d.agent && d.agent !== agentId) return;
+    const v = box.value.replace(/\s+$/, ""), next = `${v ? v + "\n\n" : ""}${d.text}\n${d.reply ? "\n" : ""}`;
+    box.value = next; drafts.set(agentId, next); box.focus();
+  };
+  window.addEventListener("pilot:quote", onQuote);
   const hint = el.querySelector<HTMLElement>(".pc-hint")!, queueBtn = form.querySelector<HTMLButtonElement>(".pc-queue-btn")!;
   // (two views of one history, the choice kept per agent in this browser: the chat log, and Turns, an inbox of turns)
   // (only a click is remembered, so a default never sticks; the key is new since the default changed, so choices
@@ -419,6 +427,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     dispose() {
       off();
       reader?.dispose();
+      window.removeEventListener("pilot:quote", onQuote);
       el.classList.remove("pc");
       el.innerHTML = "";
     },

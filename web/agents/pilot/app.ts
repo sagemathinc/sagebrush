@@ -15,12 +15,13 @@ import { FleetBackend, MODELS, EFFORTS, type AgentConfig, type ExtraHost, type E
 import { mountChat } from "./chat/index";
 import { enterSends, setEnterSends, md as richMd } from "./editor";
 import { openArtifactViewer, ARTIFACT_CSS, artifactBody } from "./artifacts";
+import { initSelectionTools, SELECTION_CSS } from "./selection";
 import { artifactIcon, artifactLabel } from "../../workspace/agent-chat/view";
 import { initTimeago, timeagoHtml, refreshTimes } from "./timeago";
 import { Usage, METRIC, fmt, type Metric, type Provider, type UsageRow } from "./usage";
 
 const B = new FleetBackend();
-document.head.append(Object.assign(document.createElement("style"), { textContent: ARTIFACT_CSS }));
+document.head.append(Object.assign(document.createElement("style"), { textContent: ARTIFACT_CSS + SELECTION_CSS }));
 B.seed();
 initTimeago(() => B.now);
 B.onError((m) => toast(m));
@@ -621,8 +622,20 @@ function artifactsView() {
     <div class="row controls"><input id="artq" type="search" placeholder="Filter: title, agent, path, kind" value="${esc(artQ)}" autocomplete="off"></div><div data-region="arts"></div></main>`;
 }
 function openArtifact(agent: string, id: string) {
-  artViewer = openArtifactViewer({ list: () => B.artifactsOf(agent), open: id, md: richMd, timeago: ta, onClose: () => { artViewer = null; } });
+  artViewer = openArtifactViewer({ agent, list: () => B.artifactsOf(agent), open: id, md: richMd, timeago: ta, onClose: () => { artViewer = null; } });
 }
+// (selected Markdown: Reply and Quote go to the composer of the agent it came from, opening its chat if needed)
+initSelectionTools({
+  agentOf: (zone) => (zone.closest("dialog.artv") as HTMLElement | null)?.dataset.agent ?? cur()?.id,
+  quote: (agent, text, reply) => {
+    const id = agent ?? cur()?.id; if (!id) return;
+    const a = B.agent(id); if (!a) return;
+    const send = () => window.dispatchEvent(new CustomEvent("pilot:quote", { detail: { agent: id, text, reply } }));
+    document.querySelector<HTMLDialogElement>("dialog.artv")?.close();
+    if (mounted?.id === id && route.tab === "chat") send();
+    else { go({ view: route.view === "hosts" ? "hosts" : "chat", agent: a.name, tab: "chat" }); requestAnimationFrame(send); }
+  },
+});
 window.addEventListener("pilot:open-artifact", (e) => { const d = (e as CustomEvent).detail ?? {}; if (d.agent && d.id) openArtifact(d.agent, d.id); });
 void artifactBody;
 
