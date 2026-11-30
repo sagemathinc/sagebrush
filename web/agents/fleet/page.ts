@@ -98,7 +98,8 @@ const T = {
   confirmYou: "Confirm it's you",
   copy: "Copy",
   copied: "Copied",
-  otherSession: "This entry was made for another login than this page's, so the fleet service will refuse it. Copy this page's line into the app and make the entry again.",
+  otherSession: "This entry was made for another login than this page's, so it can't be submitted here. Copy this page's line into the app and make the entry again.",
+  loginChanged: "Your login changed since this entry was checked (another account, or a newer login). Nothing was sent. Check it again.",
   destination: "Goes to",
 } as const;
 
@@ -303,9 +304,12 @@ function sessionCard(aud: string, s: Session | null) {
     : [note(T.sessionStale, "warn"), el("a", { href: `/auth/login?reauth=1&return=${back}`, id: "reauth", textContent: T.confirmYou })];
   return el("div", { className: "card", id: "session" }, el("h2", { textContent: T.session }), note(T.account(s.account)), ...body);
 }
-async function submitView(l: Loaded) {
+async function submitView(l: Loaded, ticket: { n: number; key: string }) {
   const aud = await src.audience();
   const sess = await src.session().catch(() => null);
+  await testHold("session");
+  // (drawn only if the person is still on this view)
+  if (!fresh.current(ticket)) return;
   const box = el("textarea", { id: "entry-line", rows: 4, autocomplete: "off", spellcheck: false, ariaLabel: T.submit });
   const check = el("button", { type: "button", id: "entry-check", textContent: T.check });
   const out = el("div", { id: "entry-out" });
@@ -316,7 +320,11 @@ async function submitView(l: Loaded) {
     out.replaceChildren(); say(T.checking);
     let s: Submittable;
     try { s = await checkEntry(readLine(box.value), aud, mineOf(l), src.now()); } catch (e) { return say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn"); }
-    say(sess && sess.reauthMs !== s.authTime ? T.otherSession : "", "warn");
+    // (an entry goes only to the account and login it was made for: anything else is refused here, and the service
+    //  compares the same two with the session of the posting request itself)
+    if (!sess || sess.reauthMs === null || sess.reauthMs !== s.authTime) return say(sess ? T.otherSession : T.signIn, "warn");
+    const expect = { account: sess.account, reauthMs: sess.reauthMs };
+    say("");
     const send = el("button", { type: "button", id: "entry-send", textContent: T.send });
     send.onclick = async () => {
       send.disabled = check.disabled = true; say(T.sending);
@@ -326,17 +334,26 @@ async function submitView(l: Loaded) {
         loaded = null;
         const again = await checkEntry(s.bytes, aud, mineOf(await (loaded = load())), src.now());
         if (again.op !== s.op || (again.op === "lease-key" && s.op === "lease-key" && again.seq !== s.seq)) throw new NotSubmittable("changed");
-        const r = await src.postEntry(s.bytes);
+        // (the login read again at the click: the same account at the same re-authentication, or nothing is sent)
+        const now = await src.session().catch(() => null);
+        if (!now || now.account !== expect.account || now.reauthMs !== expect.reauthMs) throw new NotSubmittable("login_changed");
+        const r = await src.postEntry(s.bytes, expect);
         loaded = null;
         out.replaceChildren(); box.value = "";
         say(T.done(r.seq));
       } catch (e) {
-        say(e instanceof ServiceError ? (e.code === "stale_auth" ? T.why.stale_auth : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : whyText(codeOf(e)), "warn");
+        say(e instanceof ServiceError ? (e.code === "stale_auth" ? T.why.stale_auth : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : e instanceof NotSubmittable && e.code === "login_changed" ? T.loginChanged : whyText(codeOf(e)), "warn");
         send.disabled = check.disabled = false;
       }
     };
     out.replaceChildren(summary(s), ...(sess ? [row(T.destination, T.account(sess.account))] : []), send);
   };
+  // (the login line goes when its login stops being recent: the card is drawn again then, as stale, if the person is
+  //  still here. The time left is the service's own clock difference, run on this page's timer)
+  if (sess && recent(sess)) {
+    const left = sess.reauthMs! + sess.freshMs - 30_000 - sess.nowMs;
+    setTimeout(() => { if (fresh.current(ticket)) document.querySelector("#session")?.replaceWith(sessionCard(aud, { ...sess, nowMs: sess.reauthMs! + sess.freshMs })); }, Math.max(0, left));
+  }
   draw(tabs("submit", l.kind === "ok" || l.kind === "fork"), sessionCard(aud, sess), el("div", { className: "card" }, el("h2", { textContent: T.submit }), note(T.submitHelp), box, el("div", {}, check)), out, msg);
 }
 
@@ -459,7 +476,7 @@ async function route() {
   const l = await (loaded ??= load());
   if (!fresh.current(ticket)) return;
   if (l.kind === "error") return draw(note(l.text, "warn"));
-  if (hash === "submit") return void submitView(l);
+  if (hash === "submit") return void submitView(l, ticket);
   if (l.kind === "no-fleet") return draw(tabs("device", false), note(T.noFleet));
   if (id !== null) return hostView(l, id, ticket);
   if (hash === "hosts") return hostsView(l);

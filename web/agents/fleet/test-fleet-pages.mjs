@@ -29,8 +29,8 @@ const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c
   ok(fd === "deviceKey,resetDevice", "S-3: from fleet-device only deviceKey (read) and resetDevice (the one write)", fd);
   const writes = files.flatMap(([f, s]) => (s.match(/method:\s*"(?!GET")[A-Z]+"|localStorage\.setItem|indexedDB\.|\.put\(|\.delete\(/g) ?? []).map((m) => `${f}: ${m}`));
   // (the one POST: get()'s, taken only by postEntry, to the chain route)
-  const posts = [...files[1][1].matchAll(/\bget\(f,[^;\n]*\bbytes\)/g)].map((m) => m[0]);
-  ok(writes.join() === 'client.ts: method: "POST"' && posts.join() === "get(f, ROUTES.chain, CAPS.posted, bytes)", "S-4: one POST (an entry, to the chain route), otherwise only GET; no storage write of their own", { writes, posts });
+  const posts = [...files[1][1].matchAll(/\bget\(f,[^;\n]*\bbytes, expect\)/g)].map((m) => m[0]);
+  ok(writes.join() === 'client.ts: method: "POST"' && posts.join() === "get(f, ROUTES.chain, CAPS.posted, bytes, expect)", "S-4: one POST (an entry, to the chain route), otherwise only GET; no storage write of their own", { writes, posts });
 }
 // ---- the mock gate's truth table (§4)
 {
@@ -406,7 +406,36 @@ try {
     r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
     ok(r.entry && !/another login/.test(r.msg) && (await P.ev(`document.querySelector("#entry-out").innerText`)).includes("acct-1"), "U-11: an entry signed with this sign-in: no warning, and where it goes is shown", r);
     r = await paste(P, line((await genesis({ at: NOW - 120_000 })).g));
-    ok(r.entry && /another login/.test(r.msg), "U-12: an entry signed with another sign-in: shown, with the warning that the service will refuse it", r);
+    ok(!r.entry && /another login/.test(r.msg), "U-12: an entry made for another login: refused here, nothing to submit", r);
+    // (the login changes between Check and Submit: another account, or a newer login of the same one: nothing is sent)
+    for (const [sess, what] of [[{ account: "acct-2", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 }, "another account at the same instant"], [{ account: "acct-1", reauth_ms: NOW - 30_000, now_ms: NOW, fresh_ms: 300_000 }, "a newer login of the same account"]]) {
+      await P.ev(`(window.__fleetSession = undefined, true)`);
+      r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+      await P.ev(`(window.__fleetSession = ${JSON.stringify(sess)}, true)`);
+      m = await send(P);
+      ok(/login changed/.test(m) && (await posted(P)).length === 0, `U-14: the login changed before Submit (${what}): nothing sent`, { m, r });
+    }
+    await P.ev(`(window.__fleetSession = undefined, true)`);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+    m = await send(P);
+    const sentFor = await P.ev(`window.__fleetPostedFor`);
+    ok(/Submitted/.test(m) && JSON.stringify(sentFor) === JSON.stringify([{ account: "acct-1", reauthMs: NOW - 60_000 }]), "U-15: the POST carries the account and login the person confirmed, for the service to compare", sentFor);
+    // (the login line goes when the login stops being recent, while the page stays open)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 269_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session-line")`);
+    await P.until(`!document.querySelector("#session-line") && !!document.querySelector("#reauth")`, 10000).catch(() => {});
+    ok(await P.ev(`!document.querySelector("#session-line") && !!document.querySelector("#reauth")`), "U-16: the login line ages out on the open page, leaving only \"Confirm it's you\"");
+    // (a late session answer never draws Submit over the view the person moved to)
+    fixtures = { fleet: f1.fleet, aud: F.aud, now_ms: NOW, chain: [dec(f1.g)], hosts: [], grants: {}, state: {}, ops: {} };
+    P = await fresh();
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__fleetRelease = null; window.__fleetHold = (what) => what === "session" ? new Promise((r) => { window.__fleetRelease = r; }) : Promise.resolve();` });
+    await open(P, site + "?fixtures=1#submit", `typeof window.__fleetRelease === "function"`);
+    await P.ev(`(location.hash = "#hosts", true)`);
+    await P.until(`/No hosts are paired/.test(document.querySelector("#fleet").innerText)`, 10000);
+    await P.ev(`(window.__fleetRelease(), true)`);
+    await new Promise((r) => setTimeout(r, 500));
+    ok(await P.ev(`!document.querySelector("#entry-line") && /No hosts are paired/.test(document.querySelector("#fleet").innerText)`), "U-17: a held session answer, released after moving to Hosts, draws nothing");
     for (const [reauth, what] of [[null, "never re-authenticated"], [NOW - 280_000, "re-authenticated 4 min 40 s ago (inside the window, past the margin)"]]) {
       fixtures = { ...fixtures, session: { account: "acct-1", reauth_ms: reauth, now_ms: NOW, fresh_ms: 300_000 } };
       P = await fresh();

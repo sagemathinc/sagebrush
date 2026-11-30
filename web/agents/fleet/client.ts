@@ -36,11 +36,17 @@ export interface Source {
   audience(): Promise<string>;
   /** The person's session: their account, when they last re-authenticated (null: never), and the freshness window. */
   session(): Promise<Session>;
-  /** Post one device-chain entry, its exact bytes: the seq it took, or a ServiceError. */
-  postEntry(bytes: Uint8Array): Promise<{ seq: number }>;
+  /** Post one device-chain entry, its exact bytes, for the account and login the person confirmed: the service writes
+   *  it only if the session it resolves for this very request is that account at that re-authentication (refused
+   *  otherwise). The seq it took, or a ServiceError. */
+  postEntry(bytes: Uint8Array, expect: Expect): Promise<{ seq: number }>;
 }
 
 /** The service refused or failed: its reason code (§5.4), or "unavailable" when it didn't answer in its shape. */
+/** What the person confirmed an entry for: the account and the login (its reauth_ms) the page showed. */
+export type Expect = Readonly<{ account: string; reauthMs: number }>;
+/** The headers that carry it to the service, which compares them with the session it resolves for the same request. */
+export const EXPECT_HEADERS = { account: "x-fleet-expect-account", reauth: "x-fleet-expect-reauth-ms" } as const;
 export type Session = Readonly<{ account: string; reauthMs: number | null; nowMs: number; freshMs: number }>;
 const sessionOf = (v: unknown): Session | null => {
   const ms = (x: unknown) => typeof x === "number" && Number.isSafeInteger(x) && x >= 0;
@@ -86,13 +92,13 @@ export function sourceKind(url: URL): "service" | "fixtures" {
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-async function get(f: Fetch, path: string, cap: number, post?: Uint8Array): Promise<{ status: number; bytes: Uint8Array }> {
+async function get(f: Fetch, path: string, cap: number, post?: Uint8Array, expect?: Expect): Promise<{ status: number; bytes: Uint8Array }> {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), READ_MS);
   let r: Response;
   try {
     r = await f(path, post
-      ? { method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error", signal: ac.signal, headers: { accept: "application/json", "content-type": "application/json" }, body: post as BodyInit }
+      ? { method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error", signal: ac.signal, headers: { accept: "application/json", "content-type": "application/json", [EXPECT_HEADERS.account]: expect!.account, [EXPECT_HEADERS.reauth]: String(expect!.reauthMs) }, body: post as BodyInit }
       : { method: "GET", credentials: "same-origin", cache: "no-store", redirect: "error", signal: ac.signal, headers: { accept: "application/json" } });
   } catch {
     clearTimeout(t);
@@ -216,8 +222,8 @@ export function serviceSource(readPage: (bytes: Uint8Array, after: number) => Ch
       if (!s) throw new ServiceError("unavailable", r.status);
       return s;
     },
-    async postEntry(bytes) {
-      const r = await get(f, ROUTES.chain, CAPS.posted, bytes);
+    async postEntry(bytes, expect) {
+      const r = await get(f, ROUTES.chain, CAPS.posted, bytes, expect);
       if (r.status !== 200) throw refusal(r.status, r.bytes);
       const v = json(r.bytes);
       if (!isRec(v) || !(typeof v.seq === "number" && Number.isSafeInteger(v.seq) && v.seq >= 0)) throw new ServiceError("unavailable", r.status);
@@ -260,11 +266,13 @@ export function fixtureSource(f: Fetch = (i, o) => fetch(i, o)): Source {
     async ops(host) { const v = await load(); return isRec(v.ops) && Object.hasOwn(v.ops, host) ? opsOf(v.ops[host]) : null; },
     now: () => (clockFn ? clockFn() : now > 0 ? now : Date.now()),
     async audience() { const v = await load(); return str(v.aud) ? v.aud : ""; },
-    async session() { const v = await load(); const s = sessionOf(v.session ?? { account: "fixture-account", reauth_ms: v.now_ms, now_ms: v.now_ms, fresh_ms: 300_000 }); if (!s) throw new ServiceError("unavailable", 200); return s; },
+    // (a loopback test may change the session meanwhile: window.__fleetSession)
+    async session() { const v = await load(); const s = sessionOf((window as unknown as { __fleetSession?: unknown }).__fleetSession ?? v.session ?? { account: "fixture-account", reauth_ms: v.now_ms, now_ms: v.now_ms, fresh_ms: 300_000 }); if (!s) throw new ServiceError("unavailable", 200); return s; },
     // (the fixtures take a post only to show what the page sent: window.__fleetPosted, on the loopback test page)
-    async postEntry(bytes) {
-      const w = window as unknown as { __fleetPosted?: Uint8Array[]; __fleetPostAnswer?: { status: number; body: unknown } };
+    async postEntry(bytes, expect) {
+      const w = window as unknown as { __fleetPosted?: Uint8Array[]; __fleetPostedFor?: Expect[]; __fleetPostAnswer?: { status: number; body: unknown } };
       (w.__fleetPosted ??= []).push(bytes.slice());
+      (w.__fleetPostedFor ??= []).push({ ...expect });
       const a = w.__fleetPostAnswer ?? { status: 200, body: { seq: 0 } };
       if (a.status !== 200) throw refusal(a.status, new TextEncoder().encode(JSON.stringify(a.body)));
       return a.body as { seq: number };
