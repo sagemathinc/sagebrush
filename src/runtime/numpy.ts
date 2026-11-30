@@ -614,6 +614,9 @@ function bstrides(a: NDArray, shape: number[]): number[] {
     else if (n === 1) out[k + d] = 0;
     else raise(T.ValueError, `operands could not be broadcast together with shapes ${shapeStr(a.shape)} ${shapeStr(shape)} `);
   }
+  // (a stride kept exactly (keepExact) stays exact through the broadcast)
+  const ex: bigint[] | undefined = (a.strides as any).exact;
+  if (ex !== undefined) return fromExact(out.map((_, j) => (j < k || out[j] === 0 ? 0n : ex[j - k])));
   return out;
 }
 function broadcastShapes(...shapes: number[][]): number[] {
@@ -1429,21 +1432,22 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
     const shape: number[] = [], strides: number[] = [];
     // (each stride's source axis and step, -1 a new axis: the strides recomputed exactly, in BigInt, where one is
     // past 2**53, exStrides)
-    const axes: number[] = [], steps: number[] = [];
+    const axes: number[] = [], steps: bigint[] = [];
     let off = a.offset, d = 0;
     for (const k of items) {
       if (k === null) {
         shape.push(1);
         strides.push(0);
         axes.push(-1);
-        steps.push(0);
+        steps.push(0n);
       } else if (k instanceof O.PySlice) {
-        const [start, step, n] = a.shape[d] > Number.MAX_SAFE_INTEGER ? longSlice(k, a.shape[d], a.strides[d]) : O.sliceIndices(k, a.shape[d]);
+        // (a long axis, or a step a double may not hold, read exactly: longSlice; its exact step for the strides)
+        const [start, step, n, stepEx]: [number, number, number, bigint | null] = longSliceNeeded(k, a.shape[d]) ? longSlice(k, a.shape[d], a.strides[d]) : [...O.sliceIndices(k, a.shape[d]), null];
         off += start * a.strides[d];
         shape.push(n);
         strides.push(a.strides[d] * step);
         axes.push(d);
-        steps.push(step);
+        steps.push(stepEx ?? BigInt(step));
         d++;
       } else {
         const i = a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, a.strides[d]) : intIndex(k, a.shape[d], d);
@@ -1455,12 +1459,14 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
       shape.push(a.shape[d]);
       strides.push(a.strides[d]);
       axes.push(d);
-      steps.push(1);
+      steps.push(1n);
     }
     let st = strides;
-    if ((a.strides as any).exact !== undefined || strides.some((v) => Math.abs(v) > Number.MAX_SAFE_INTEGER)) {
+    const SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+    if ((a.strides as any).exact !== undefined || strides.some((v) => Math.abs(v) > Number.MAX_SAFE_INTEGER) || steps.some((v) => v > SAFE || v < -SAFE)) {
+      // (NumPy's intp product, wrapping past 64 bits as its C arithmetic does)
       const srcEx = exStrides(a);
-      if (srcEx !== null) st = fromExact(axes.map((ax, j) => (ax < 0 ? 0n : srcEx[ax] * BigInt(steps[j]))));
+      if (srcEx !== null) st = fromExact(axes.map((ax, j) => (ax < 0 ? 0n : BigInt.asIntN(64, srcEx[ax] * steps[j]))));
     }
     return { view: viewOf(new NDArray(a.dt, a.data, shape, st, off, a.base ?? a), a) };
   }
@@ -1473,7 +1479,8 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
   for (const k of items) {
     if (k === null) ents.push({ axis: -1, kind: "new" });
     else if (k instanceof O.PySlice) {
-      const [start, step, n] = O.sliceIndices(k, a.shape[d]);
+      // (a long axis's slice exactly, longSlice: its start 0 where the axis is broadcast)
+      const [start, step, n] = a.shape[d] > Number.MAX_SAFE_INTEGER ? longSlice(k, a.shape[d], a.strides[d]) : O.sliceIndices(k, a.shape[d]);
       ents.push({ axis: d, kind: "slice", n, start, step });
       d++;
     } else if (k instanceof NDArray && k.dt.kind === "b") {
@@ -1487,7 +1494,7 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
       ents.push({ axis: d, kind: "adv", idx: k });
       d++;
     } else {
-      ents.push({ axis: d, kind: "adv", idx: fromPy(intIndex(k, a.shape[d], d)) });
+      ents.push({ axis: d, kind: "adv", idx: fromPy(a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, a.strides[d]) : intIndex(k, a.shape[d], d)) });
       d++;
     }
   }
@@ -1556,17 +1563,28 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
   return { shape, offsets };
 }
 
-// (a slice and an index of an axis longer than 2**53, exactly: a length or a step a double doesn't hold refused, never
+// (a slice and an index of an axis longer than 2**53, exactly: a length or a start a double doesn't hold refused, never
 // rounded; a start or an index is returned as what it moves the offset by over the axis's stride, 0 for a broadcast
-// axis, so the start itself is never rounded)
-function longSlice(k: any, len: number, stride: number): [number, number, number] {
-  const [start, stop, step] = O.sliceLongIndices(k, BigInt(len));
+// axis, so the start itself is never rounded. The step is clamped to +-intp, as PySlice_Unpack's, and returned also
+// exactly, for the strides: as a double it is only multiplied into a stride whose exact value is recomputed)
+function longSlice(k: any, len: number, stride: number): [number, number, number, bigint] {
+  const [start, stop, step0] = O.sliceLongIndices(k, BigInt(len));
+  const step = step0 > INTP_MAX ? INTP_MAX : step0 < -INTP_MAX ? -INTP_MAX : step0;
   let n = 0n;
   if (step > 0n ? start < stop : start > stop) n = (stop - start - (step > 0n ? 1n : -1n)) / step + 1n;
-  return [stride === 0 ? 0 : shapeNums([start])[0], shapeNums([step])[0], shapeNums([n])[0]];
+  return [stride === 0 ? 0 : shapeNums([start])[0], Number(step), shapeNums([n])[0], step];
 }
+// (a slice read by longSlice: a long axis, or a step that is not a plain safe integer, so possibly past 2**53)
+const longSliceNeeded = (k: any, len: number): boolean =>
+  len > Number.MAX_SAFE_INTEGER || !(k.step === null || k.step === undefined || (typeof k.step === "number" && Number.isSafeInteger(k.step)));
 function longIndex(k: any, n: number, axis: number, stride: number): number {
   if (typeof k === "boolean") raise(T.IndexError, "boolean scalar indices are not supported");
+  // (an index that is no integer, a float say: NumPy's IndexError, as intIndex's)
+  if (!isIntLike(k)) {
+    const f = Ty.lookupDunder(k, "__index__");
+    if (f === undefined) raise(T.IndexError, "only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices");
+    k = f(k);
+  }
   let i = BigInt(O.index(k));
   const N = BigInt(n);
   if (i < 0n) i += N;
@@ -5380,10 +5398,11 @@ newBuiltinModule("_numpy", (m) => {
   Ty.getset(A, "strides", (a: NDArray) => {
     const ex: bigint[] | undefined = (a.strides as any).exact, isz = BigInt(a.dt.itemsize);
     return tuple(a.strides.map((s, i) => {
-      if (Number.isSafeInteger(s)) return O.normBig(BigInt(s) * isz);
-      if (ex !== undefined) return O.normBig(ex[i] * isz);
+      // (bytes in intp, wrapping past 64 bits, as NumPy's)
+      if (Number.isSafeInteger(s)) return O.normBig(BigInt.asIntN(64, BigInt(s) * isz));
+      if (ex !== undefined) return O.normBig(BigInt.asIntN(64, ex[i] * isz));
       if (ROUNDED_STRIDES.has(a.data)) raise(T.NotImplementedError, "a stride past 2**53, which a double may not hold exactly, is not supported yet (the int64 storage project, #2637)");
-      return O.normBig(BigInt(s) * isz);
+      return O.normBig(BigInt.asIntN(64, BigInt(s) * isz));
     }));
   });
   Ty.getset(A, "T", (a: NDArray) => tr(a, null));

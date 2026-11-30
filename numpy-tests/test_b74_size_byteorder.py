@@ -269,3 +269,19 @@ for value in (["abc"], np.str_("abc"), np.array(["ab"]), "abcd"):
 # a shape array's length checked before its elements
 for s in (np.ones(65, dtype=bool), np.ones(65), np.ones((65, 2), int), np.ones(64, dtype=bool)):
     show(("empty", s.dtype.name, s.shape), lambda: np.empty(s, "i1").shape)
+
+# exact strides through broadcast_to; a step past 2**53 on any axis, exactly; strides wrapping past intp, as NumPy's
+show("broadcast_to exact strides", lambda: np.broadcast_to(a, (2, 0, d, d)).strides)
+show("broadcast_to exact strides T", lambda: np.broadcast_to(a.T, (3, d, d, 0)).strides)
+for step in (2**53 + 1, -2**53 - 1, 2**63, 2**70, -2**70):
+    show(("long step short axis", step), lambda: np.arange(4, dtype="i1")[::step].strides)
+    show(("long step short axis f8", step), lambda: (np.arange(4.0)[::step].tolist(), np.arange(4.0)[::step].strides))
+    show(("long step long axis", step), lambda: (v[::step].tolist(), v[::step].strides))
+show("stride wraps", lambda: np.empty(0, "i1").reshape(0, 4, 2**59)[:, ::17, :].strides)
+show("stride wraps f8", lambda: np.empty(0, "f8").reshape(0, 4, 2**56)[:, ::17, :].strides)
+# a long axis under mixed (advanced) indexing; a long axis's invalid index
+show("long mixed slice", lambda: v[:, None][2**53:2**53 + 1, [0]].tolist())
+show("long mixed index", lambda: v[:, None][2**53 + 1, [0]].tolist())
+show("long mixed index out", lambda: v[:, None][2**53 + 2, [0]].tolist())
+for key in (1.5, "a", np.float64(2.0)):
+    show(("long index invalid", repr(key)), lambda: v[key])
