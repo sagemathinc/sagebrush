@@ -15,7 +15,7 @@ def extension(cap, field=False, name="a"):
 L = extension(3)
 a = L.gen()
 probe("1 float", lambda: (K(float("0.2")), K(RR("0.2")).valuation(), K(float(0.1) + float(0.2))))
-probe("1 high precision real", lambda: K(RealField(20000)(QQ(1)/5)))
+probe("1 high precision real", lambda: K(RealField(16000)(QQ(1)/5)))
 probe("1 ring float", lambda: R(float("0.2")))
 probe("1 nonfinite", lambda: K(float("inf")))
 probe("2 rational", lambda: (QQ(R(-1)), QQ(R(QQ(1)/2)), QQ(K(-QQ(1)/5)), QQ(R(24)), QQ(K(0, -1))))

@@ -8927,6 +8927,11 @@
   "owner": "p-adic linear algebra",
   "row": "inv-9"
  },
+ "lib/_sage_padic.py :: Qp :: NotImplementedError: ... #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "a doctest's expected-exception line"
+ },
  "lib/_sage_padic.py :: Qp :: return _factory(p, prec, True, type, print_mode, print_pos, print_alphabet, print_max_terms, label) #0": {
   "class": "none",
   "owner": "p-adics",

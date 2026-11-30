@@ -1,5 +1,5 @@
 # Generated from ../test_padic_b84.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p2 = RealNumber('0.2'); _sage_const_20000 = Integer(20000); _sage_const_1 = Integer(1); _sage_const_24 = Integer(24); _sage_const_0 = Integer(0); _sage_const_20 = Integer(20); _sage_const_4 = Integer(4); _sage_const_6 = Integer(6); _sage_const_26 = Integer(26); _sage_const_25 = Integer(25); _sage_const_7 = Integer(7); _sage_const_11 = Integer(11); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_10 = Integer(10)# Sage 10.10 regression rows for capped-relative p-adics.
+_sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_0p1 = RealNumber('0.1'); _sage_const_0p2 = RealNumber('0.2'); _sage_const_16000 = Integer(16000); _sage_const_1 = Integer(1); _sage_const_24 = Integer(24); _sage_const_0 = Integer(0); _sage_const_20 = Integer(20); _sage_const_4 = Integer(4); _sage_const_6 = Integer(6); _sage_const_26 = Integer(26); _sage_const_25 = Integer(25); _sage_const_7 = Integer(7); _sage_const_11 = Integer(11); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_10 = Integer(10)# Sage 10.10 regression rows for capped-relative p-adics.
 def probe(label, expression):
     try:
         result = expression()
@@ -16,7 +16,7 @@ def extension(cap, field=False, name="a"):
 L = extension(_sage_const_3 )
 a = L.gen()
 probe("1 float", lambda: (K(float("0.2")), K(RR("0.2")).valuation(), K(float(_sage_const_0p1 ) + float(_sage_const_0p2 ))))
-probe("1 high precision real", lambda: K(RealField(_sage_const_20000 )(QQ(_sage_const_1 )/_sage_const_5 )))
+probe("1 high precision real", lambda: K(RealField(_sage_const_16000 )(QQ(_sage_const_1 )/_sage_const_5 )))
 probe("1 ring float", lambda: R(float("0.2")))
 probe("1 nonfinite", lambda: K(float("inf")))
 probe("2 rational", lambda: (QQ(R(-_sage_const_1 )), QQ(R(QQ(_sage_const_1 )/_sage_const_2 )), QQ(K(-QQ(_sage_const_1 )/_sage_const_5 )), QQ(R(_sage_const_24 )), QQ(K(_sage_const_0 , -_sage_const_1 ))))

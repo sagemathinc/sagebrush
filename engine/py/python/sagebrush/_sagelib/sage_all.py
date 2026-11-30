@@ -1644,9 +1644,9 @@ def _simplest_rational(x, what="divmod with a real number", literal=False, admit
     else:
         p, rnd = 53, "RNDN"
     if p > _SIMPLEST_MAX_PREC:
-        # (unless the caller admits the conversion against the memory)
-        if admit is None:
-            raise NotImplementedError("%s of more than %d bits of precision is not implemented" % (what, _SIMPLEST_MAX_PREC))
+        # (the continued fraction's work grows as the square of the bits: the
+        # precision is bounded on every path, the admitted p-adic one too)
+        raise NotImplementedError("%s of more than %d bits of precision is not implemented" % (what, _SIMPLEST_MAX_PREC))
     lit = None
     if literal and rnd == "RNDN":
         # (checked first: an integral value must not slip past them,

@@ -96,6 +96,17 @@ def Qp(p, prec=20, type="capped-rel", print_mode=None, names=None, print_pos=Non
         4*5^-1 + 2 + 2*5 + 2*5^2 + 2*5^3 + 2*5^4 + O(5^5)
         sage: K(2/25).valuation(), K(2/25).unit_part()
         (-2, 2 + O(5^6))
+
+    A real converts as the simplest rational that rounds to it, up to 16384
+    bits of precision (the search's work grows as the square of the bits;
+    Sage converts more)::
+
+        sage: Qp(5, 3)(RealField(16000)(QQ(1)/5))
+        5^-1 + O(5^2)
+        sage: Qp(5, 3)(RealField(16385)(QQ(1)/5))  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: ...
     """
     return _factory(p, prec, True, type, print_mode, print_pos, print_alphabet, print_max_terms, label)
 
