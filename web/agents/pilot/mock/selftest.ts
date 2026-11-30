@@ -116,5 +116,26 @@ ok(["host", "agent", "turn", "message", "approval", "audit", "pool", "log", "pai
   f.setMessagePolicy(null);
 }
 
+// a held message stays held across the deferred wake after a turn (finish), with an allowed control that does go
+{
+  const g = createMockFleet({ manual: true }), [x, y] = g.agents;
+  const step = async (ms: number) => { for (let i = 0; i < ms / 100; i++) { g.clock.advance(100); await Promise.resolve(); } };
+  const done = async <T>(p: Promise<T>) => { let r: T | undefined; p.then((v) => (r = v), () => {}); await step(2000); return r as T; };
+  await done(g.act("agent.set-permissions", { agent: y.id, mode: "allow-all", signedBy: "page" }));
+  let allow = false;
+  g.setMessagePolicy(() => allow);
+  await done(g.act("agent.send", { agent: y.id, text: "Tidy the README", mode: "queue" }));
+  await done(g.act("message.post", { from: x.id, to: y.id, body: "held" }));
+  await step(100_000);
+  const held = g.messages.find((m) => m.body === "held")!;
+  ok(held.state === "queued" && held.waitReason === "no_network", "a held message stays held after the turn ends and its wake comes", held);
+  allow = true;
+  await done(g.act("agent.send", { agent: y.id, text: "Another pass", mode: "queue" }));
+  await done(g.act("message.post", { from: x.id, to: y.id, body: "allowed" }));
+  await step(100_000);
+  const went = g.messages.find((m) => m.body === "allowed")!;
+  ok(went.state !== "queued", "control: an allowed message queued behind a turn is delivered by the wake", went);
+}
+
 console.log(`${n - fails}/${n} passed`);
 if (fails) process.exit(1);

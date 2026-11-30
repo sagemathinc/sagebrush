@@ -304,7 +304,7 @@ export class FleetBackend {
     const entry = (e: unknown) => obj(e) && (e.kind === "user" ? str(e.text) && num(e.time)
       : e.kind === "turn" && str(e.turn_id) && num(e.started) && Array.isArray(e.parts) && e.parts.every(part) && obj(e.tools) && Object.values(e.tools).every((t) => obj(t) && str(t.tool)));
     const msg = (m: unknown) => obj(m) && str(m.from) && str(m.to) && str(m.text) && num(m.t);
-    if (!file || (file as { format?: unknown }).format !== "sagebrush-chat-export" || !Array.isArray(file.entries) || !file.entries.every(entry) || !(file.messages ?? []).every(msg)) return "That file isn't a Sagebrush chat export.";
+    if (!file || (file as { format?: unknown }).format !== "sagebrush-chat-export" || !Array.isArray(file.entries) || !file.entries.every(entry) || !(file.messages === undefined || (Array.isArray(file.messages) && file.messages.every(msg)))) return "That file isn't a Sagebrush chat export.";
     this.chatStore.archives.unshift({ id: `ar${Date.now().toString(36)}`, agent: String(file.agent ?? "unknown"), exported: String(file.exported ?? ""), imported: this.now, bytes,
       entries: file.entries as ChatArchive["entries"], messages: (file.messages ?? []) as ChatArchive["messages"] });
     this.changed();

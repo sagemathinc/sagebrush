@@ -128,7 +128,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
     log(a, outcome === "completed" ? "info" : "warn", `turn ${l.turn} ${outcome}${code ? ` (${code})` : ""}`);
     changed.agent(ag);
     // (the next queued message wakes it, after the 30 s wake spacing)
-    const next = messages.find((m) => m.to === a && m.state === "queued");
+    const next = nextFor(a);
     // (only if, when it fires, no other turn has started and the message is still waiting: one turn at a time)
     if (next && ag.state === "idle") at(30_000, () => { if (live.has(a) || agent(a).state !== "idle" || next.state !== "queued") return; try { start(a, next); } catch { /* stays queued */ } });
   };
@@ -189,6 +189,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
   };
   const start = (a: string, m: Message) => {
     const ag = agent(a);
+    if (!deliverable(m)) { m.waitReason = "no_network"; emit({ type: "message", message: { ...m } }); return; }
     canRun(ag);
     const turn = id("t");
     const t = team.get(a);
@@ -205,6 +206,10 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
   // (who may message whom among agents: the page's networks, set with setMessagePolicy; a message outside them waits,
   //  undelivered, with waitReason "no_network". A person's messages always go.)
   let allowRoute: ((from: string, to: string) => boolean) | null = null;
+  // (one rule for every delivery, now or later (a wake after a turn, a resume, a host back): a message between agents
+  //  goes only while the policy allows its route)
+  const deliverable = (m: Message) => m.from.kind !== "agent" || !allowRoute || allowRoute(m.from.id, m.to);
+  const nextFor = (a: string) => messages.find((m) => m.to === a && m.state === "queued" && deliverable(m));
   const post = (from: Message["from"], to: string, body: string, inReplyTo?: number, mode: "steer" | "queue" = "steer") => {
     const ag = agent(to);
     if (from.kind === "agent" && allowRoute && !allowRoute(from.id, to)) {
@@ -341,7 +346,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
     "agent.pause": async ({ agent: a }) => { const ag = agent(a); await signed("pause", ag.name, `pause ${ag.name}`); if (live.has(a)) finish(a, "interrupted", "stopped"); ag.state = "paused"; changed.agent(ag); return null; },
     "agent.resume": async ({ agent: a }) => {
       const ag = agent(a); await signed("resume", ag.name, `resume ${ag.name}`); ag.state = "idle"; delete ag.reason; changed.agent(ag);
-      const m = messages.find((x) => x.to === a && x.state === "queued");
+      const m = nextFor(a);
       if (m) { delete m.waitReason; try { start(a, m); } catch { /* still waits */ } }
       return null;
     },
@@ -377,7 +382,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
         const ag = agent(a);
         if (!online && live.has(a)) finish(a, "error", "host_offline");
         if (!online && ag.state !== "archived") { ag.reason = "host_offline"; changed.agent(ag); }
-        if (online && ag.reason === "host_offline") { delete ag.reason; changed.agent(ag); const m = messages.find((x) => x.to === a && x.state === "queued"); if (m) at(1000, () => { try { start(a, m); } catch { /* still waits */ } }); }
+        if (online && ag.reason === "host_offline") { delete ag.reason; changed.agent(ag); const m = nextFor(a); if (m) at(1000, () => { try { start(a, m); } catch { /* still waits */ } }); }
       }
       record({ kind: "service", name: "fleet service" }, online ? "host.online" : "host.offline", hh.name, online ? "lease renewals resumed" : "no lease renewal for 10 minutes", false);
       return null;
