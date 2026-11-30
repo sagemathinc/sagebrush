@@ -954,7 +954,7 @@ class ufunc:
             if self._op not in _BOOL_OUT:
                 pairs = self._admit(args, dt, casting)
                 _out_cast(self.__name__, dt, out, casting)
-                _np._cast_over(dt, where is not True and self.__name__, *src)
+                _np._cast_over(dt, where is not True and (self.__name__, where), *src)
                 r = self._apply_cast(pairs)
             else:
                 _out_cast(self.__name__, _dtype_of("bool"), out, casting)
@@ -1204,31 +1204,32 @@ class ufunc:
         return acc
 
     def accumulate(self, a, axis=0, dtype=None, out=None):
-        if asarray(a).ndim == 0:
+        a = asarray(a)
+        if a.ndim == 0:
             raise TypeError("cannot accumulate on a scalar")
         if out is not None:
             # (computed in dtype if given, else in the loop both the input's and out's dtypes convert to, as NumPy's: a
             # float array into an int out accumulates in float, each result cast into out; an invalid conversion
             # warns "... in cast", then "... in accumulate")
             out = _one_out(out)
-            if self._op in _BOOL_OUT and self._op not in ("logical_or", "logical_and", "logical_xor") and asarray(a).dtype.kind != "b":
+            if self._op in _BOOL_OUT and self._op not in ("logical_or", "logical_and", "logical_xor") and a.dtype.kind != "b":
                 # (a comparison's bool output is not its operands' dtype: NumPy's refusal, out untouched)
                 # (NumPy's: into a bool out, no loop of (bool, the input's dtype); into another, none of its dtype)
                 if out.dtype.kind != "b":
                     raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
                 raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s, %s) -> None"
-                                      % (self.__name__, _dtype_class(out.dtype), _dtype_class(asarray(a).dtype)))
-            # (the loop NumPy resolves from out's dtype and the input's, nothing computed)
-            dt_in = (dtype if dtype is not None else None if self._op in ("logical_or", "logical_and", "logical_xor")
-                     else self._acc_loop(out.dtype, asarray(a).dtype))
-            if asarray(a).shape != out.shape:  # (before computing)
+                                      % (self.__name__, _dtype_class(out.dtype), _dtype_class(a.dtype)))
+            # (as NumPy's: the axis, the loop, out's size, the cast)
+            _np._axis_0d(axis, a.ndim)
+            dt_in = (self._loop(dtype) if dtype is not None else None if self._op in ("logical_or", "logical_and", "logical_xor")
+                     else self._acc_loop(out.dtype, a.dtype))
+            if a.shape != out.shape:
                 raise ValueError("provided out is the wrong size for the accumulation.")
             _np._cast_over(dt_in, None, a)
             r = asarray(_np._fp_deferred(self.accumulate, (a, axis, dt_in), out))
             _store(out, r, "cast")
             _store(out, r, "accumulate")
             return out
-        a = asarray(a)
         if dtype is not None:
             dt = self._loop(dtype)
             if a.dtype != dt:
@@ -1339,13 +1340,12 @@ acosh, asinh, atanh = arccosh, arcsinh, arctanh
 class _FloatPower(ufunc):
     """np.float_power: power in float64 or complex128 (for a complex operand)"""
 
-    def _call(self, *args, dtype=None, **kw):
+    def _call(self, *args, **kw):
         for k in kw:
-            if k not in ("out", "where", "casting", "order", "subok", "sig", "signature"):
+            if k not in ("out", "where", "casting", "order", "subok", "sig", "signature", "dtype"):
                 raise TypeError("float_power() got an unexpected keyword argument '%s'" % k)
         s = [kw.pop(k) for k in ("sig", "signature") if k in kw]
-        if s:
-            dtype = _np._ufunc_sig("float_power", 2, dtype, *s)
+        dtype = _np._ufunc_sig("float_power", 2, "dtype" in kw or None, *s) if s else kw.pop("dtype", None)
         if dtype is None:
             cplx = _builtins.any(isinstance(v, _builtins.complex) or not isinstance(v, (_builtins.int, _builtins.float))
                                  and asarray(v).dtype.kind == "c" for v in args[:2])

@@ -14646,6 +14646,11 @@
   "owner": "python",
   "reason": "np.errstate modes and complex64 functions not in sagebrush's numpy yet (a 'call', 'print' or 'log' mode; complex64 sinh, cosh, tan and tanh, which NumPy computes with glibc's single-precision functions) refuse with NotImplementedError rather than compute something else"
  },
+ "src/runtime/numpy.ts :: fpReport :: const FP_CLEARS = new Set([\"absolute\", \"negative\", \"sign\", \"maximum\", \"minimum\", \"fmax\", \"fmin\"]); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: 'maximum', the ufunc's name in the set of NumPy's float32 loops that clear the floating-point flags"
+ },
  "src/runtime/numpy.ts :: gclog :: if (x > DBL_MAX / 2) { #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -14666,10 +14671,10 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: I64MAX, the int64 range, past which NumPy's item index raises OverflowError (C long)"
  },
- "src/runtime/numpy.ts :: key :: return i === 0 || i === -1 ? null : normAxis(i, 0); #0": {
+ "src/runtime/numpy.ts :: key :: return +nd ? normAxis(i, +nd) : i === 0 || i === -1 ? null : normAxis(i, 0); #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; it refuses an axis out of bounds for a 0-d operand of a ufunc reduction, NumPy's AxisError"
+  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; it refuses an axis out of bounds for a 0-d operand of a ufunc reduction, or for an accumulation's operand, NumPy's AxisError"
  },
  "src/runtime/numpy.ts :: minmax :: : isMax ? (x: number, y: number) => (x !== x || y !== y ? NaN : x > y ? x : y) : (x: number, y: number) => (x !== x || y !== y ? NaN : x < y ? x : y); #0": {
   "class": "none",

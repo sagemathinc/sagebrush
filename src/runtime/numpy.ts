@@ -746,6 +746,8 @@ function fpReport(label: string): void {
 }
 // (one RuntimeWarning, or FloatingPointError, per flag, as np.errstate's modes say; now: not deferred, as a cast of an
 // operand before the loop, which leaves out as it was)
+// (NumPy's float32 loops that clear the floating-point flags when they run: a cast's overflow in a masked call is dropped)
+const FP_CLEARS = new Set(["absolute", "negative", "sign", "maximum", "minimum", "fmax", "fmin"]);
 function fpEmit(flags: number, name: string, now = false): void {
   if (fpDefer > 0 && !now) {
     fpPending.set(name, (fpPending.get(name) ?? 0) | flags);
@@ -5601,22 +5603,29 @@ newBuiltinModule("_numpy", (m) => {
   // range NumPy's 'overflow encountered in cast', given now, so an error leaves out as it was; a complex value cast to
   // float32 keeps only its real part. With name, a masked call's (where= an array): its array operands are cast in its
   // loop, every lane, NumPy's overflow then named for the ufunc (name) and given after out is written; its scalars and
-  // 0-d arrays before, as without a mask)
+  // 0-d arrays before, as without a mask. Masked: name is (name, where), the operands' shapes and where's checked first;
+  // a loop that clears the flags (absolute, maximum, ...) drops that overflow once a lane is computed)
   fn("_cast_over", (dt: any, name: any, ...xs: any[]) => {
     const t = toDtype(dt);
     if (t !== D.float32 && t !== D.complex64) return null;
+    const masked = Array.isArray(name), w = masked ? asarray(name[1]) : null;
+    if (masked) name = name[0];
     let inLoop = false;
+    const arrs: NDArray[] = [];
+    for (const x of xs) {
+      // (an operand that isn't a numeric array, an object array say, is converted by the loop: not here)
+      try {
+        const a = x instanceof NDArray ? x : anyArray(x) ? null : asarray(x);
+        if (a instanceof NDArray) arrs.push(a);
+      } catch {
+        continue;
+      }
+    }
     for (const pass of [0, 1]) {
-      for (const x of xs) {
-        // (an operand that isn't a numeric array, an object array say, is converted by the loop: not here)
-        let a: any = x;
-        try {
-          if (!(x instanceof NDArray)) a = anyArray(x) ? null : asarray(x);
-        } catch {
-          continue;
-        }
-        if (!(a instanceof NDArray) || a.dt.ctor !== Float64Array || !(a.dt.kind === "f" || a.dt.cplx)) continue;
-        if (+(typeof name === "string" && a.ndim > 0) !== pass) continue;
+      if (pass && masked && w instanceof NDArray) broadcastShapes(...arrs.map((a) => a.shape), w.shape);
+      for (const a of arrs) {
+        if (a.dt.ctor !== Float64Array || !(a.dt.kind === "f" || a.dt.cplx)) continue;
+        if (+(masked && a.ndim > 0) !== pass) continue;
         const c = a.dt.cplx ? 2 : 1, n = t === D.complex64 ? c : 1, d = a.data;
         let over = false;
         loop1(a.shape, a.strides, a.offset, (p) => {
@@ -5625,6 +5634,11 @@ newBuiltinModule("_numpy", (m) => {
         if (over && !pass) return fpEmit(FPE_OVERFLOW, "cast", true), null;
         inLoop ||= over;
       }
+    }
+    if (inLoop && w instanceof NDArray && FP_CLEARS.has(String(name))) {
+      let lane = false;
+      loop1(w.shape, w.strides, w.offset, (p) => (lane ||= !!w.data[p]));
+      if (lane) return null;
     }
     if (inLoop) fpEmit(FPE_OVERFLOW, fpLabels[0] ?? String(name));
     return null;
@@ -5646,6 +5660,7 @@ newBuiltinModule("_numpy", (m) => {
     } else if (sig.length !== n + 1) raise(T.ValueError, `a type-tuple must be specified of length ${n + 1} for ufunc '${name}'`);
     // (a type Sagebrush doesn't know, like 'i', is not a loop's)
     const key = (p: any) => {
+      if (anyArray(p)) raise(T.TypeError, "Cannot construct a dtype from an array");
       try {
         return toDtype(p).name;
       } catch {
@@ -5657,12 +5672,14 @@ newBuiltinModule("_numpy", (m) => {
     return fixed.size ? [...fixed][0] : null;
   });
   // (a ufunc reduction's axis for a 0-d operand, as NumPy's: 0 or -1 is no axis (None), as () is; a bool or another int
-  // refused (NumPy's TypeError, its AxisError); None or another tuple stays)
-  fn("_axis_0d", (axis: any) => {
+  // refused (NumPy's TypeError, its AxisError); None or another tuple stays. With nd, an accumulation's axis checked
+  // for nd dimensions)
+  fn("_axis_0d", (axis: any, nd: any = 0) => {
+    if (+nd > 1 && (axis === null || axis === undefined)) raise(T.ValueError, "accumulate does not allow multiple axes");
     if (axis === null || axis === undefined || Array.isArray(axis)) return axis?.length === 0 && typeName(axis) === "tuple" ? null : axis ?? null;
     if (typeof Obj.unbox(axis) === "boolean" || typeDtypes.get(Obj.typeOf(axis)) === D.bool) raise(T.TypeError, "an integer is required");
     const i = Number(O.index(axis));
-    return i === 0 || i === -1 ? null : normAxis(i, 0);
+    return +nd ? normAxis(i, +nd) : i === 0 || i === -1 ? null : normAxis(i, 0);
   });
   // (a name pushed for the warnings of the loops it calls (fpLabels), which wait until it is popped (None), to be given
   // once each, as NumPy's one loop gives them: fpPending)
