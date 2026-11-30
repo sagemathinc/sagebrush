@@ -1,0 +1,123 @@
+"""numpy's ufunc methods that few programs use, loaded the first time one is called (not by numpy's import, so not in
+the start's bundle): ufunc.reduceat, and ufunc.reduce's masked or empty reductions of the ufuncs without a runtime
+reduction of their own (gcd, the bitwise and logical ones, hypot ...)."""
+
+import numpy as np
+
+# (each ufunc's identity, as NumPy's reduce starts from it: a where= mask's or an empty reduction's result; the others
+# have none, and those reductions need initial=)
+_IDENTITY = {"add": 0, "multiply": 1, "gcd": 0, "bitwise_or": 0, "bitwise_xor": 0, "bitwise_and": -1,
+             "logical_or": False, "logical_and": True, "logical_xor": False, "hypot": 0}
+
+
+def reduce(uf, a, axis, dt, keepdims, initial, where):
+    """uf.reduce(a, axis) with a where= mask or over an empty axis, as NumPy's: from initial or the ufunc's identity
+    (refused in NumPy's words without either), each element the mask keeps taken in order, in dt (the loop's dtype if
+    None)"""
+    m = None if where is True else np._where_mask(a, where, axis)
+    start = initial if initial is not None else _IDENTITY.get(uf._op)
+    if start is None and m is not None:
+        raise ValueError("reduction operation '%s' does not have an identity, so to use a where mask one has to "
+                         "specify 'initial'" % uf.__name__)
+    nd = a.ndim
+    if axis is None:
+        a, axis = a.ravel(), 0
+        m = None if m is None else m.ravel()
+    a = np.moveaxis(a, axis, 0)
+    m = None if m is None else np.moveaxis(m, axis, 0)
+    if a.shape[0] == 0 and start is None:
+        raise ValueError("zero-size array to reduction operation %s which has no identity" % uf.__name__)
+    if dt is None:
+        # (add's and multiply's promote small ints, as their reductions do; another's is the loop for two of a's dtype)
+        dt = (np.asarray(uf.reduce(a.ravel()[:0])).dtype if uf._op in ("add", "multiply")
+              else uf._acc_loop(a.dtype, a.dtype))
+    if start is None:
+        acc, first = a[0].astype(dt), 1
+    else:
+        # (the start converted to dt as NumPy converts it: bitwise_and's -1 is 255 in uint8)
+        acc, first = np.broadcast_to(np.asarray(start).astype(dt), a.shape[1:]).copy(), 0
+    for i in range(first, a.shape[0]):
+        if m is None:
+            acc = np.asarray(uf(acc, a[i]))
+        else:
+            uf(acc, a[i], out=acc, where=m[i])
+    if keepdims:
+        return acc.reshape((1,) * nd) if a.ndim == 1 else np.expand_dims(acc, axis)
+    return acc[()] if acc.ndim == 0 else acc
+
+
+def reduceat(uf, array, indices, axis, dtype, out):
+    """uf.reduceat: the reduction over each slice indices[i]:indices[i+1] along axis (the last one to the end; an index
+    not below the next one gives its own element), as NumPy's loop makes it"""
+    if uf.nin != 2:
+        raise ValueError("reduceat only supported for binary functions")
+    a = np.asarray(array)
+    if a.ndim == 0:
+        raise TypeError("cannot reduceat on a scalar")
+    if isinstance(indices, np.ndarray) and not np._cast_rule(indices.dtype, np.dtype("int64"), "safe"):
+        # (an index array is converted under 'safe', as NumPy's; a list by its values)
+        raise TypeError("Cannot cast array data from %r to dtype('int64') according to the rule 'safe'" % (indices.dtype,))
+    idx = np.asarray(indices)
+    if idx.ndim == 0:
+        raise ValueError("object of too small depth for desired array")
+    if idx.ndim > 1:
+        raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum "
+                         "number of dimension of 1.")
+    ax = np._normalize_axis_index(axis, a.ndim)
+    n = a.shape[ax]
+    if out is not None:
+        out = np._one_out(out)
+        if dtype is None:
+            # (into out, the loop both the input's and out's dtypes convert to, as reduce's)
+            dtype = np.result_type(a.dtype, out.dtype)
+    idx = [int(i) for i in idx.tolist()]
+    for i in idx:
+        if not 0 <= i < n:
+            raise IndexError("index %d out-of-bounds in %s.reduceat [0, %d)" % (i, uf.__name__, n))
+
+    def seg(i, j):
+        key = [slice(None)] * a.ndim
+        key[ax] = slice(i, j)
+        return a[tuple(key)]
+    if dtype is None:
+        # (the reduction's loop, resolved from the dtypes, an empty input's too: add and multiply's promote small ints,
+        # as reduce's; another's is accumulate's, its TypeError where it has none)
+        try:
+            dtype = np.asarray(uf.reduce(seg(0, 1 if n else 0), axis=ax)).dtype
+        except ValueError:
+            dtype = a.dtype
+        if uf._op not in ("add", "multiply"):
+            dtype = uf._acc_loop(a.dtype, a.dtype)
+    else:
+        uf._loop(dtype)
+
+    def red(i, j):
+        # (as NumPy's loop: a sum is the first element plus the pairwise sum of the rest, each lane's in its own
+        # element order, a reversed view's too; another reduction element after element, its accumulation's last)
+        if uf._op == "add" and j - i > 1:
+            rest = np.ascontiguousarray(np.moveaxis(seg(i + 1, j), ax, -1))
+            s = np.sum(rest, axis=-1, dtype=dtype, keepdims=True)
+            if s.dtype.kind == "f":
+                # (the pairwise sum starts from -0.0, np.sum from its identity 0.0: they differ only where every
+                # element is -0.0)
+                s = np.where(np.all((rest == 0) & np.signbit(rest), axis=-1, keepdims=True), s.dtype.type(-0.0), s)
+            return np.add(seg(i, i + 1), np.moveaxis(s, -1, ax), dtype=dtype)
+        return np.take(uf.accumulate(seg(i, j), ax, dtype), [-1], axis=ax)
+    parts = [red(i, idx[k + 1] if k + 1 < len(idx) and idx[k + 1] > i else i + 1 if k + 1 < len(idx) else n)
+             for k, i in enumerate(idx)]
+    if parts:
+        r = np.concatenate(parts, axis=ax)
+    else:
+        shape = list(a.shape)
+        shape[ax] = 0
+        r = np.zeros(shape, dtype)
+    if out is not None:
+        if out.shape != r.shape:
+            if a.ndim != 1:
+                raise NotImplementedError("%s.reduceat into an out of another shape: NumPy's refusal not supported yet" % uf.__name__)
+            st = np._shape_text
+            raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
+                             "%s->%s %s->() %s->%s " % (st(out.shape), st(out.shape), st(a.shape), st(r.shape), st(r.shape)))
+        np._store(out, r, "reduceat")
+        return out
+    return r

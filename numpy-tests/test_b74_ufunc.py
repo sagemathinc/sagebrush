@@ -300,3 +300,48 @@ for m in [dict(divide="raise"), {}]:
     mm = np.array([True, False])
     with np.errstate(**m):
         show("%r floor_divide into its mask" % (m,), lambda: np.floor_divide([1, 1], 0, out=mm, where=mm, casting="unsafe"), mm)
+
+print("== third review follow-ups")
+# (lcm exact in its integer type, wrapping as NumPy's; reduceat's sum each lane's first element plus the pairwise sum of
+# the rest in element order, a reversed view's too, and its loop resolved for an empty input; clip's bounds promoted
+# before either is applied; gcd's identity and a masked generic reduction; signbit's float loops under 'no'; where's
+# representable wide ints)
+for s in ['np.lcm(np.int32(2147483647), np.int32(2147483645))', 'np.lcm(np.array([2147483647], "int32"), np.array([2147483645], "int32"))',
+          'np.lcm.reduceat(np.array([2147483647, 2147483645], "int32"), [0])', 'np.lcm(np.array([200], "uint8"), np.array([3], "uint8"))',
+          'np.lcm(np.array([-128], "int8"), np.array([3], "int8"))', 'np.lcm(np.array([-2**63]), np.array([1]))',
+          'np.lcm(np.array([65535], "uint16"), np.array([65534], "uint16"))', 'np.lcm(np.array([-2**31], "int32"), np.array([3], "int32"))',
+          'np.add.reduceat(np.array([1e20, 1, -1e20, 2, 3, -4, 5], "float32")[::-1], [0])',
+          'np.add.reduceat(np.array([1e20, 1, -1e20, 2, 3, -4, 5])[::-1], [0, 3])',
+          'np.add.reduceat(np.array([[1e20, 1, -1e20], [2, 3, -4]], "float32")[:, ::-1], [0], axis=1)',
+          'np.signbit(np.add.reduceat(np.array([-0., -0., -0.]), [0]))', 'np.signbit(np.add.reduceat(np.array([-0., -0., 0., -0.]), [0, 1]))',
+          'np.divide.reduceat(np.array([], "int8"), [])', 'np.bitwise_or.reduceat(np.array([], "int8"), [], dtype="float32")',
+          'np.subtract.reduceat(np.array([], "bool"), [])', 'np.arctan2.reduceat(np.array([], "int16"), [])',
+          'np.clip(np.array([0.], "float32"), 16777217, np.float64(2e7), where=[True])', 'np.clip(np.array([0.], "float32"), 16777217, np.float64(2e7))',
+          'np.clip([1, 5], 0, 2, out=(None,), where=[True, True])', 'np.clip([1, 5], 0, 2, out=(None,))', 'np.clip(5, np.float32(0), np.float32(2))',
+          'np.clip(np.array([1, 2], "uint8"), np.int8(-1), 1)', 'np.clip(np.array([1.5], "float32"), np.int64(0), 1)',
+          'np.gcd.reduce(np.array([18, 24, 12], "int16"), where=[False, True, False])', 'np.gcd.reduce(np.array([], "int16"))',
+          'np.gcd.reduce(np.zeros((0, 2), "int8"))', 'np.gcd.reduce(np.array([18, 24, 12], "int16"), where=[False, True, True], initial=8)',
+          'np.gcd.reduce(np.array([[18, 24], [12, 9]]), axis=0, where=[True, False])', 'np.lcm.reduce(np.array([4, 6]), where=[True, False])',
+          'np.bitwise_or.reduce(np.array([1, 2, 4]), where=[True, False, True])', 'np.bitwise_and.reduce(np.array([], "uint8"))',
+          'np.logical_or.reduce(np.array([0, 1, 0]), where=[True, False, True])', 'np.hypot.reduce(np.array([3., 4, 12]), where=[True, False, True])',
+          'np.subtract.reduce(np.array([1, 2, 4]), where=[True, False, True])', 'np.multiply.reduce(np.zeros((0, 2), "float32"), initial=2)',
+          'np.signbit(np.int32(-2), casting="no")', 'np.signbit(np.int8(-2), casting="no")', 'np.signbit(np.array([True]), casting="equiv")',
+          'np.signbit(np.array([2], "uint16"), casting="equiv")', 'np.signbit(np.array([2], "int64"), casting="safe")', 'np.signbit(-2., casting="no")',
+          'np.where([True], np.array([1]), 2**62)', 'np.where([True], np.array([1], "int64"), -2**63)',
+          'np.where([False], np.array([1], "uint64"), 2**63)', 'np.where(True, 1, 2**62)']:
+    show(s, lambda: eval(s))
+# (np.errstate's "raise": an input's cast raises before out is written, the loop's errors after, a finite result that
+# overflows into out's dtype the loop's overflow)
+for s in ['np.exp(np.array([1000.]), out=o)', 'np.multiply(np.array([1.], "float32"), 1e50, out=o)', 'np.exp(np.array([100.]), out=o)',
+          'np.add(np.array([1e300]), np.array([1.]), dtype=np.float32, out=o)', 'np.divide(np.array([1.]), np.array([0.]), out=o)',
+          'np.sqrt(np.array([-1.]), out=o)', 'np.multiply(np.array([1.], "float32"), np.array([1e50]), out=o)',
+          'np.exp(np.array([1000.]), out=o, where=[True])', 'np.add(np.array([1.]), 1e50, out=o, dtype="float64")']:
+    o = np.array([9.], "float32")
+    with np.errstate(all="raise"):
+        show(s, lambda: eval(s), o)
+with np.errstate(all="raise"):
+    show("dtype= cast, no out", lambda: np.add(np.array([1e300]), np.array([1.]), dtype=np.float32))
+    for s in ['np.multiply(np.array([1e300]), 1e10, out=o, casting="unsafe")', 'np.multiply(np.array([np.nan]), 1., out=o, casting="unsafe")',
+              'np.divide(np.array([1.]), 0., out=o, casting="unsafe")']:
+        o = np.array([9], "int32")
+        show(s, lambda: eval(s), o)

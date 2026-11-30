@@ -383,6 +383,13 @@ function dgcd(a: number, b: number): number {
   while (b) [a, b] = [b, a % b];
   return a;
 }
+// (NumPy's lcm in an integer type of at most 32 bits: |a| / gcd * |b| in that type, wrapping; past the safe range the
+// product exactly modulo 2**32, which the store wraps further to the type's width. int64 and uint64 go to BIG_OPS)
+function dlcm(a: number, b: number): number {
+  if (a === 0 || b === 0) return 0;
+  const q = Math.abs(a) / dgcd(a, b), r = q * Math.abs(b);
+  return Number.isSafeInteger(r) ? r : Number(BigInt.asUintN(32, BigInt(q) * BigInt(Math.abs(b))));
+}
 const BIG_OPS: Record<string, (a: bigint, b: bigint) => bigint> = {
   add: (a, b) => a + b,
   subtract: (a, b) => a - b,
@@ -747,7 +754,10 @@ function fpValues(a: NDArray, shape: number[], dt: DType = D.float64): ArrayLike
 }
 // NumPy's floating-point errors of op's loop on ins giving res, in its order (divide, overflow, invalid), the first
 // whose mode is "raise" raised; a lane mask leaves out is not checked. A complex loop is not checked.
-function fpCheck(op: string, ins: NDArray[], res: NDArray, mask: NDArray | null): void {
+// (phase 1: the inputs' casts to a float32 loop, NumPy's "overflow encountered in cast", raised before anything is
+// stored; phase 2: the loop's errors, after the store, judged on stored (out=, as written) if given: a finite result
+// that overflows into a float32 out is the loop's overflow, one an integer out can't hold its invalid value)
+function fpCheck(op: string, ins: NDArray[], res: NDArray, mask: NDArray | null, stored: NDArray | null = null, phase = 3): void {
   if (res.dt.cplx || ins.some((a) => a.dt.cplx) || res.size === 0) return;
   // (a where= mask may broadcast the result further, the lanes NumPy's loop computes)
   const shape = mask ? broadcastShapes(res.shape, mask.shape) : res.shape;
@@ -761,17 +771,27 @@ function fpCheck(op: string, ins: NDArray[], res: NDArray, mask: NDArray | null)
     for (const x of xs)
       for (let k = 0; k < x.length; k++) {
         const v = Math.fround(x[k]);
-        if (v !== x[k] && !Number.isFinite(v) && Number.isFinite(x[k]) && fpMode.over === "raise") raise(T.FloatingPointError, "overflow encountered in cast");
+        if (v !== x[k] && !Number.isFinite(v) && Number.isFinite(x[k]) && fpMode.over === "raise" && phase & 1) raise(T.FloatingPointError, "overflow encountered in cast");
         x[k] = v;
       }
   }
+  if (!(phase & 2)) return;
   const mv = mask ? fpValues(mask, shape, D.bool) : null;
   const x0 = xs[0], x1 = xs.length > 1 ? xs[1] : null;
+  const toInt = stored && stored.dt.isInt ? stored.dt : null;
+  const sv = stored && stored.dt.kind === "f" && isFloat ? fpValues(stored, shape) : rv;
   let divide = false, over = false, invalid = false;
   if (isFloat) {
     for (let k = 0; k < n; k++) {
-      const r = rv[k];
-      if (Number.isFinite(r) || (mv && !mv[k])) continue;
+      if (mv && !mv[k]) continue;
+      if (toInt) {
+        castInvalid = false;
+        floatToInt(toInt, rv[k]);
+        invalid ||= castInvalid;
+        castInvalid = false;
+      }
+      const r = sv[k];
+      if (Number.isFinite(r)) continue;
       const x = x0[k], y = x1 ? x1[k] : 0;
       if (r !== r) {
         if (x === x && y === y) invalid = true;
@@ -1773,7 +1793,7 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   multiply: { f: (x, y) => x * y, c: (a, b, c, d) => [a * c - b * d, a * d + b * c] },
   true_divide: { f: (x, y) => x / y, out: "float", c: cdiv },
   gcd: { f: dgcd },
-  lcm: { f: (x, y) => (x === 0 || y === 0 ? 0 : Math.abs(x * y) / dgcd(x, y)) },
+  lcm: { f: dlcm },
   floor_divide: { f: (x, y) => fdivmod(x, y)[0], int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
   remainder: { f: (x, y) => fdivmod(x, y)[1], int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
   power: { f: glibcPow, c: cpow, int: ipow },
@@ -5240,10 +5260,10 @@ newBuiltinModule("_numpy", (m) => {
     fpSuspended = on === true;
     return old;
   });
-  fn("_fp_check", (op: string, x: any, y: any, res: any, mask: any) => {
+  fn("_fp_check", (op: string, x: any, y: any, res: any, mask: any, stored: any = null, phase: any = 3) => {
     if (!fpRaise) return null;
     const ins = y === null ? [operand(x).arr] : [operand(x).arr, operand(y).arr];
-    fpCheck(op, ins, operand(res).arr, mask === null ? null : operand(mask).arr);
+    fpCheck(op, ins, operand(res).arr, mask === null ? null : operand(mask).arr, stored === null ? null : operand(stored).arr, Number(phase));
     return null;
   });
   // (the name a cast's warning gives its operation; returns the one it replaces)

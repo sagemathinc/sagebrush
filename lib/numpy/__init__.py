@@ -1105,6 +1105,12 @@ class ufunc:
         op = self._op
         if op in _BOOL_OUT:
             if self.nin == 1:
+                # (signbit's loops are float16's, float32's and float64's: an integer or bool input is cast to the first
+                # it reaches safely, which only 'no' and 'equiv' refuse)
+                src = asarray(args[0]).dtype
+                if op == "signbit" and src.kind in "biu" and casting in ("no", "equiv"):
+                    raise _UFuncTypeError("Cannot cast ufunc 'signbit' input from %r to dtype('float%d') with casting rule '%s'"
+                                          % (src, 16 if src.itemsize < 2 else 32 if src.itemsize == 2 else 64, casting))
                 return
             dt = maximum._result_dtype(args)  # (the comparison's loop: the operands' promotion)
         else:
@@ -1135,12 +1141,16 @@ class ufunc:
                 raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (self.__name__, self.nin, self.nin + 1, len(args)))
         if isinstance(out, tuple) and len(out) == 1:
             out = out[0]
-        if out is None and where is True or "raise" not in (_err["divide"], _err["over"], _err["invalid"]):
+        if out is None and where is True and dtype is _NoValue and not kw or "raise" not in _err.values():
             return self._call(args, out, dtype, where, casting, kw)
-        # (under np.errstate's "raise", a call with out= or where= is checked after its result is stored, as NumPy's
-        # loop writes out before it reads the floating-point flags, and a lane where= leaves out is not computed)
-        # (the operands as they were, for the check: out may be one of them)
-        snap = tuple(x.copy() if isinstance(x, ndarray) else x for x in args)
+        # (under np.errstate's "raise", a call with out=, where= or a loop type is checked here: an input's cast first,
+        # then the loop's errors after its result is stored, as NumPy's loop writes out before it reads the
+        # floating-point flags, and a lane where= leaves out is not computed)
+        # (the operands and mask as they were, for the check: out may be one of them)
+        # (an out that is the mask is written through a copy, as NumPy's overlap makes it: on an error, untouched)
+        snap = tuple(x.copy() if isinstance(x, ndarray) else x for x in args) + (where is out,)
+        if isinstance(where, ndarray):
+            where = where.copy()
         old = _np._fp_suspend(True)
         try:
             r = self._call(args, out, dtype, where, casting, kw, snap)
@@ -1230,21 +1240,30 @@ class ufunc:
         NumPy's ufuncs give it. Under np.errstate's "raise", checked here when __call__ deferred it (check: the operands
         as they were), after the store"""
         full = r
-        def fp():
-            # (the lanes the loop computes: out's shape, where= unmasked)
+        check = check if where is not False else None
+        tgt = out.copy() if check and check[-1] else out
+        def fp(phase):
+            # (the lanes the loop computes: out's shape, where= unmasked; phase 1 the input casts, 2 the loop, as out holds it)
             _np._fp_check(self._op, check[0], check[1] if self.nin == 2 else None,
-                          full if out is None else broadcast_to(full, out.shape), None if where is True else where)
-        if check is not None and where is not False and out is not None and out.dtype != asarray(full).dtype:
-            # (a result cast into out is buffered: NumPy raises before writing it)
-            fp()
-            check = None
+                          full if out is None else broadcast_to(full, out.shape), None if where is True else where, tgt, phase)
+        if check:
+            fp(1)
         if where is not True:
             r = _np.where3(where, r, out if out is not None else r)
         if out is not None:
-            _store(out, r, self.__name__)
+            # (a cast's invalid value is the loop's, raised after its divide by zero and overflow)
+            quiet = check and _err["invalid"] == "raise"
+            if quiet:
+                _np._set_invalid_mode("ignore")
+            try:
+                _store(tgt, r, self.__name__)
+            finally:
+                _np._set_invalid_mode(_err["invalid"])
             r = out
-        if check is not None and where is not False:
-            fp()
+        if check:
+            fp(2)
+        if tgt is not out:
+            out[...] = tgt
         if out is not None:
             return out
         return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
@@ -1417,7 +1436,7 @@ class ufunc:
             # needs, fmax having no identity (nanmax's ValueError, as NumPy's); an unmasked lane of NaN only gives
             # initial)
             return (nanmax if self._op == "fmax" else nanmin)(a, axis=axis, keepdims=keepdims, where=where, initial=initial)
-        if self._op in quick and (initial is None or masked) and not (dtype is not None and _wraps_in(self._op, dt)):
+        if self._op in quick and (initial is None and where is True or masked) and not (dtype is not None and _wraps_in(self._op, dt)):
             # (a sum without an identity starts from its first element: a product's 1 changes nothing; a where= mask
             # goes to the functions that take it, #2088)
             kw = {"initial": None} if first and self._op == "add" else {}
@@ -1436,91 +1455,26 @@ class ufunc:
                 if r.ndim == 0:
                     r = r[()]
             return r
+        if where is not True or 0 in a.shape:
+            # (a mask, or an empty axis: from initial or the identity, in _numpy_ufunc)
+            import _numpy_ufunc
+            return _numpy_ufunc.reduce(self, a, axis, dt if dtype is not None else None, keepdims, initial, where)
         nd = a.ndim
         if axis is None:
             a, axis = a.ravel(), 0
         a = moveaxis(a, axis, 0)
-        if a.shape[0] == 0:
-            # (the identity, or initial, in dtype, for each of the other axes)
-            ident = initial if initial is not None else {"add": 0, "multiply": 1}.get(self._op)
-            if ident is None:
-                raise ValueError("zero-size array to reduction operation %s which has no identity" % self.__name__)
-            acc = full(a.shape[1:], ident, dtype=dt if dtype is not None else None)
-            if acc.ndim == 0 and not keepdims:
-                return acc[()]
-        else:
-            acc = a[0] if initial is None else self(initial, a[0])
-            if a.shape[0] == 1 and isinstance(acc, ndarray):
-                acc = acc.copy()  # (a view of the input otherwise: the result is new, CORR-904-1)
-            for i in range(1, a.shape[0]):
-                acc = self(acc, a[i])
+        acc = a[0] if initial is None else self(initial, a[0])
+        if a.shape[0] == 1 and isinstance(acc, ndarray):
+            acc = acc.copy()  # (a view of the input otherwise: the result is new, CORR-904-1)
+        for i in range(1, a.shape[0]):
+            acc = self(acc, a[i])
         if keepdims:
             acc = asarray(acc).reshape((1,) * nd) if a.ndim == 1 else expand_dims(acc, axis)
         return acc
 
     def reduceat(self, array, indices, axis=0, dtype=None, out=None):
-        """The reduction over each slice indices[i]:indices[i+1] along axis (the last one to the end; an index not
-        below the next one gives its own element), as NumPy's, each reduction as reduce makes it"""
-        if self.nin != 2:
-            raise ValueError("reduceat only supported for binary functions")
-        a = asarray(array)
-        if a.ndim == 0:
-            raise TypeError("cannot reduceat on a scalar")
-        if isinstance(indices, ndarray) and not _cast_rule(indices.dtype, _dtype_of("int64"), "safe"):
-            # (an index array is converted under 'safe', as NumPy's; a list by its values)
-            raise TypeError("Cannot cast array data from %r to dtype('int64') according to the rule 'safe'" % (indices.dtype,))
-        idx = asarray(indices)
-        if idx.ndim == 0:
-            raise ValueError("object of too small depth for desired array")
-        if idx.ndim > 1:
-            raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum "
-                             "number of dimension of 1.")
-        ax = _normalize_axis_index(axis, a.ndim)
-        n = a.shape[ax]
-        if out is not None:
-            out = _one_out(out)
-            if dtype is None:
-                # (into out, the loop both the input's and out's dtypes convert to, as reduce's)
-                dtype = result_type(a.dtype, out.dtype)
-        idx = [int(i) for i in idx.tolist()]
-        for i in idx:
-            if not 0 <= i < n:
-                raise IndexError("index %d out-of-bounds in %s.reduceat [0, %d)" % (i, self.__name__, n))
-        def seg(i, j):
-            key = [slice(None)] * a.ndim
-            key[ax] = slice(i, j)
-            return a[tuple(key)]
-        if dtype is None:
-            # (the reduction's loop: add and multiply's promote small ints, as reduce's; another's is accumulate's)
-            try:
-                dtype = asarray(self.reduce(seg(0, 1 if n else 0), axis=ax)).dtype
-            except ValueError:
-                dtype = a.dtype
-            if self._op not in ("add", "multiply") and n:
-                dtype = self._acc_loop(a.dtype, a.dtype)
-        def red(i, j):
-            # (as NumPy's loop: a sum is the first element plus the pairwise sum of the rest; another reduction element
-            # after element, its accumulation's last)
-            if self._op == "add" and j - i > 1:
-                return add(seg(i, i + 1), sum(seg(i + 1, j), axis=ax, dtype=dtype, keepdims=True, initial=None), dtype=dtype)
-            return take(self.accumulate(seg(i, j), ax, dtype), [-1], axis=ax)
-        parts = [red(i, idx[k + 1] if k + 1 < len(idx) and idx[k + 1] > i else i + 1 if k + 1 < len(idx) else n) for k, i in enumerate(idx)]
-        if parts:
-            r = concatenate(parts, axis=ax)
-        else:
-            shape = list(a.shape)
-            shape[ax] = 0
-            r = zeros(shape, dtype)
-        if out is not None:
-            if out.shape != r.shape:
-                if a.ndim != 1:
-                    raise NotImplementedError("%s.reduceat into an out of another shape: NumPy's refusal not supported yet" % self.__name__)
-                raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
-                                 "%s->%s %s->() %s->%s " % (_shape_text(out.shape), _shape_text(out.shape),
-                                                             _shape_text(a.shape), _shape_text(r.shape), _shape_text(r.shape)))
-            _store(out, r, "reduceat")
-            return out
-        return r
+        import _numpy_ufunc
+        return _numpy_ufunc.reduceat(self, array, indices, axis, dtype, out)
 
     def accumulate(self, a, axis=0, dtype=None, out=None):
         if asarray(a).ndim == 0:
@@ -1777,13 +1731,18 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
     if casting not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
     if isinstance(out, tuple):
-        out = _one_out(out)
+        out = None if out == (None,) else _one_out(out)
     # (where= as the clip ufunc's, checked before computing: a lane it leaves out keeps out's element)
     where = kw.get("where", True)
     if where is not True:
         where = _ufunc_where(where, [x for x in (a, a_min, a_max) if x is not None], out)
     # (strings refused: NumPy has no clip loop for them, even with no bounds)
     r = _np.numeric(a)
+    # (the loop's dtype, every operand's but a Python scalar's, before either bound: a weak bound converted to it, not
+    # to the operand's)
+    strong = [x for x in (a_min, a_max) if x is not None and not _is_weak(x)]
+    if strong and not _is_weak(a):
+        r = asarray(r).astype(result_type(r, *strong), copy=False)
     if a_min is not None:
         r = maximum(r, a_min)
     if a_max is not None:
@@ -3398,8 +3357,8 @@ def where(condition, x=None, y=None):
         for v in ints:
             if not iinfo(dt).min <= v <= iinfo(dt).max:
                 raise OverflowError("Python integer %d out of bounds for %s" % (v, dt.name))
-            if dt.itemsize == 8 and not -2 ** 53 <= v <= 2 ** 53:
-                # (an int64 or uint64 array holds doubles here: refused, never rounded)
+            if dt.itemsize == 8 and v + 0.0 != v:
+                # (an int64 or uint64 array holds doubles here: a value no double holds refused, never rounded)
                 raise NotImplementedError("%s values beyond 2**53 are not supported yet" % dt.name)
     return _np.where3(asarray(condition, bool_), x, y)
 
