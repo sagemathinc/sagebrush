@@ -2671,9 +2671,11 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
     // LIMIT-PR56-1; the parts are views, not copies)
     admitWork(outN * (2 * (8 + 8) + 16), "sum");
     const re = realPart(a), im = imagPart(a);
-    const s = maskedStart, r = sum(re, axis, keepdims, null, first, mask, true);
+    // (into another complex dtype: each part converted to its precision as read, as NumPy's buffer converts it, B74)
+    const pt = rt.cplx && rt !== a.dt ? (rt === D.complex64 ? D.float32 : D.float64) : null;
+    const s = maskedStart, r = sum(re, axis, keepdims, pt, first, mask, true, pt !== null);
     maskedStart = maskedStartIm;
-    const i = sum(im, axis, keepdims, null, first, mask, true);
+    const i = sum(im, axis, keepdims, pt, first, mask, true, pt !== null);
     maskedStart = s;
     return combineComplex(r, i, rt.cplx ? rt : a.dt);
   }
@@ -2962,16 +2964,27 @@ function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boole
     if (!md || md[mask!.offset]) od[0] = SB(od[0], d[a.offset]); // (one element folded into initial: the scalar loop's tail)
     return out;
   }
-  if (!K.length && !md && run.length < R.length) {
+  const agree = (x: number[]) => iterAxisOrder(nd, [x]).filter((i) => R.includes(i) || K.includes(i)).join() === perm.join();
+  if (!K.length && run.length < R.length && (!md || agree(mst))) {
     // (a whole reduction that doesn't coalesce: NumPy's buffer holds its elements in the iterator's order, a stride-1
-    // run 8192 at a time, from initial or the first element)
+    // run 8192 at a time, from initial or the first element; masked, each run of kept elements in it, where the mask
+    // is laid out as the operand or broadcast (B74))
     const N = prod(R.map((i) => a.shape[i])), ord = [...perm].reverse();
-    admitWork(N * 8, "the reduction");
-    const buf = new Float64Array(N);
+    admitWork(N * 9, "the reduction");
+    const buf = new Float64Array(N), bm = md ? new Uint8Array(N) : null;
     loop1(ord.map((i) => a.shape[i]), ord.map((i) => st[i]), a.offset, (p, k) => (buf[k] = d[p]));
+    if (bm) loop1(ord.map((i) => a.shape[i]), ord.map((i) => mst[i]), mask!.offset, (q, k) => (bm[k] = md![q] ? 1 : 0));
     d = buf;
     let r = init ?? buf[0];
-    for (let c = init === null ? 1 : 0; c < N; c += 8192) r = contig(r, c, Math.min(8192, N - c));
+    for (let c = init === null ? 1 : 0; c < N; c += 8192) {
+      const e = c + Math.min(8192, N - c);
+      if (!bm) r = contig(r, c, e - c);
+      else
+        for (let i = c, j; i < e; i = j) {
+          for (j = i + 1; bm[i] && j < e && bm[j]; ) j++;
+          if (bm[i]) r = contig(r, i, j - i);
+        }
+    }
     od[0] = r;
     return out;
   }
@@ -5853,8 +5866,11 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {
     [maskedStart, maskedStartIm] = opt(start) === null ? [0, 0] : toC(start);
+    const x = asarray(a);
+    // (a start without a mask: every element kept, a mask of one True broadcast, so the masked sum adds each run to it)
+    const md = opt(mask) !== null ? asarray(mask) : opt(start) === null ? null : new NDArray(D.bool, [1], x.shape.slice(), x.shape.map(() => 0));
     try {
-      return sum(asarray(a), opt(axis), !!keepdims, opt(dtype), !!first, opt(mask) === null ? null : asarray(mask));
+      return sum(x, opt(axis), !!keepdims, opt(dtype), !!first, md);
     } finally {
       maskedStart = maskedStartIm = 0;
     }

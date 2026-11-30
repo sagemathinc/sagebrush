@@ -817,6 +817,8 @@ def _reduce_out_check(name, a, axis, keepdims, out, where=True):
         if out.ndim != 0:
             raise ValueError("output parameter for reduction operation %s has the wrong number of dimensions: Found %d "
                              "but expected 0%s" % (name, out.ndim, " (must match the operand's when keepdims=True)" if keepdims else ""))
+        if where is not True:
+            _where_mask(a, where, None)  # (then the mask, before initial is converted)
         return
     if not _builtins.all(isinstance(x, (int, integer)) and -nd <= x < nd for x in given) \
             or len({x % nd for x in given}) != len(given):
@@ -1212,8 +1214,8 @@ class ufunc:
                     a = _cast_k(a, dt) if self._op in ("maximum", "minimum", "fmax", "fmin") else a.astype(dt)
                 finally:
                     _np._cast_label(old)
-        if self._op in ("logical_and", "logical_or", "logical_xor") and a.dtype.kind == "c":
-            a = a != 0  # (a complex operand by its truth, as NumPy's complex loop reads it)
+        if self._op in ("logical_and", "logical_or", "logical_xor") and a.dtype.kind in "cU":
+            a = a != a.dtype.type()  # (a complex or string operand by its truth, as NumPy's loops read it)
         if self._op in _BOOL_OUT and self._op not in ("logical_and", "logical_or", "logical_xor") and a.dtype.kind != "b":
             # (a comparison's reduction needs its output in its operand's dtype: only bools have that loop, B74)
             raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
@@ -1826,45 +1828,19 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
         _no_identity(a, axis, where, "add")
     # (where=: the runtime's masked sum, #2088: each run of kept elements summed as NumPy's masked loop sums it)
     m = None if where is True else _where_mask(a, where, axis)
-    # (without an identity, each sum starts from its first element, as NumPy's)
-    r = _np.sum(a, axis, keepdims, dtype, initial is None, m)
     if initial is not None and initial is not _NoValue:
         # (initial converted to the sum's dtype, as NumPy's reduction starts from it (B74): an int sum's initial of
-        # 0.5 is 0, and it wraps in the sum's integer dtype)
-        r = asarray(r)
-        ini = _pack(initial, r.dtype)
-        red = [i for i in _reduce_axes(a, axis) if a.shape[i] > 1]
-        live = [i for i in range(a.ndim) if a.shape[i] > 1]
-        if r.dtype.kind in "fc" and red and _builtins.min(live, key=lambda i: _builtins.abs(a.strides[i])) not in red:
-            # (reduced over outer axes, NumPy's sum adds slice by slice to initial, in memory order (B74): from
-            # initial, not initial added at the end)
-            order = sorted(red, key=lambda i: -_builtins.abs(a.strides[i]))
-            n = 1
-            for i in order:
-                n *= a.shape[i]
-            x = moveaxis(a, order, tuple(range(len(order))))
-            rest = x.shape[len(order):]
-            x = x.reshape((n,) + rest)
-            mm = None if m is None else moveaxis(m, order, tuple(range(len(order)))).reshape((n,) + rest)
-            acc = full(rest, ini, r.dtype)
-            for i in range(n):
-                xi = x[i].astype(r.dtype)
-                acc = acc + xi if mm is None else _np.where3(mm[i], acc + xi, acc)
-            r = acc.reshape(r.shape)
-            return r[()] if r.ndim == 0 else r
-        if m is not None and r.dtype.kind in "fc":
-            # (NumPy's masked loop adds each run of kept elements to initial, B74)
-            r = asarray(_np.sum(a, axis, keepdims, dtype, False, m, ini))
-            return r[()] if r.ndim == 0 else r
-        if r.dtype.kind == "f" and ini == 0 and signbit(ini):
-            # (a start of -0.0 keeps a sum of -0.0s -0.0, and an empty one, as NumPy's sum adds them to it: the
-            # runtime's sum, from +0, has lost that sign)
-            neg = signbit(a) & (a == 0)
-            r = _np.where3(_np.all(neg if m is None else neg | ~m, axis, keepdims), ini, r)
-        r = r + ini
-        if r.ndim == 0:
-            r = r[()]
-    return r
+        # 0.5 is 0, and it wraps in the sum's integer dtype; a float sum adds each run of kept elements to it, in the
+        # order NumPy's iterator takes for the input and the mask, as the runtime's masked sum does)
+        rt = _dtype_of(dtype) if dtype is not None else a.dtype
+        if rt.kind in "fc":
+            r = asarray(_np.sum(a, axis, keepdims, dtype, False, m, _pack(initial, rt)))
+        else:
+            r = asarray(_np.sum(a, axis, keepdims, dtype, False, m))
+            r = r + _pack(initial, r.dtype)
+        return r[()] if r.ndim == 0 else r
+    # (without an identity, each sum starts from its first element, as NumPy's)
+    return _np.sum(a, axis, keepdims, dtype, initial is None, m)
 
 
 def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
