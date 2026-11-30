@@ -9,6 +9,7 @@ def row(label, fn):
 
 P = Permutation([3,1,2,5,4,6])
 row('7 descents', lambda: (P.descents(from_zero=True), P.descents()))
+row('7 empty final descent', lambda: Permutation([]).descents(final_descent=True))
 row('8 cycles', lambda: (P.cycle_tuples(use_min=False), P.cycle_tuples(singletons=False, use_min=False)))
 row('9 cycle string', lambda: (Permutation([1]).cycle_string(singletons=True), P.cycle_string(singletons=True)))
 row('10 empty set', lambda: Set([]).an_element())
@@ -50,6 +51,7 @@ row('20 prime self extension', lambda: GF(2).over(GF(2)).characteristic())
 row('21 relative one', lambda: GF(4).over(GF(2)).one())
 row('21 relative zero', lambda: GF(4).over(GF(2)).zero())
 row('22 homset element', lambda: Hom(GF(2),GF(4)).an_element().codomain() is GF(4))
+row('22 empty homset', lambda: Hom(GF(4),GF(8)).an_element())
 
 R = PowerSeriesRing(ZZ,'t')
 u = vector(R,[1])
@@ -65,6 +67,8 @@ row('27 positive infinity ratio', lambda: RR('+infinity').as_integer_ratio())
 row('27 negative infinity ratio', lambda: RR('-infinity').as_integer_ratio())
 row('27 nan ratio', lambda: RR('NaN').as_integer_ratio())
 row('27 finite ratio', lambda: RR('0.5').as_integer_ratio())
+for s in ('0.5', '1e400'):
+    row('27 ratio entry types', lambda: tuple(type(a).__name__ for a in RR(s).as_integer_ratio()))
 
 from sage.misc.cachefunc import CachedFunction
 def cache_rows():

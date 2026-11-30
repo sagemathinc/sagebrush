@@ -94,6 +94,7 @@ class GenericGraph:
         self._weighted = weighted
         self._pos = None
         self._immutable = False
+        self._deleted_vertices = False
         self._init_data(data, name, weighted)
         self._immutable = bool(immutable)
 
@@ -928,6 +929,7 @@ class GenericGraph:
             self._adj, self._in = H._adj, H._in
             self._deleted_vertices = False
             return None
+        H._immutable = self._immutable
         return H
 
 
@@ -1570,6 +1572,7 @@ class DiGraph(GenericGraph):
             D.add_vertex(v)
         for u, v, l in self.edges(sort=False):
             D.add_edge(v, u, l)
+        D._immutable = self._immutable
         return D
 
     def strongly_connected_components(self):

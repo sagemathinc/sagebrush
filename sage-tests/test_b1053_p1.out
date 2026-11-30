@@ -24,3 +24,4 @@
 6 unchanged order 1
 6 mutable override None
 6 frozen directed copy True
+6 frozen relabel and reverse (True, True)

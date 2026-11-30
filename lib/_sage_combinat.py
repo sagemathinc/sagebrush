@@ -437,6 +437,9 @@ class EmptySetError(ValueError):
     """An element was requested from an empty set."""
 
 
+EmptySetError.__module__ = "sage.categories.sets_cat"
+
+
 class Set_object_enumerated:
     """A finite set, as Sage's Set([...]).
 
@@ -767,7 +770,7 @@ class Permutation:
         indices = range(1, len(l)) if index_set is None else index_set
         offset = int(bool(from_zero))
         out = [_Z(i - offset) for i in indices if (l[i - 1] > l[i]) != bool(positive)]
-        if final_descent and l:
+        if final_descent:
             out.append(_Z(len(l) - offset))
         return out
 

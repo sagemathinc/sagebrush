@@ -3290,7 +3290,7 @@ class FiniteFieldHomset:
         from _sage_combinat import EmptySetError
         maps = self.list()
         if not maps:
-            raise EmptySetError("empty set")
+            raise EmptySetError("no homomorphisms from %r to %r" % (self._domain, self._codomain))
         return maps[0]
 
     def __iter__(self):
