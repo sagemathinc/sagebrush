@@ -787,13 +787,13 @@ class Series(object):
             # (s[mask] = a Series: pandas' where, the Series aligned on all of this one's labels)
             value = _align_where(value, self._pd_index)._pd_take(positions)
         elif X.is_bool_key(key) and isinstance(value, (list, tuple, range, np.ndarray)) and \
-                np.ndim(value) == 1 and len(value) == len(self):
+                (not isinstance(value, np.ndarray) or value.ndim == 1) and len(value) == len(self):
             # (a mask's list-like value as long as the Series goes through pandas' where: as an array, of which the
             # masked values are set; a shorter one is set as a list, as by .loc)
             if not positions:
                 return
             value, shown, listed = _where_values(value, positions, self._pd_col.dtype)
-        self._pd_set_positions(positions, value, shown=shown, listed=listed)
+        self._pd_set_positions(positions, value, shown=shown, listed=listed, scalar=scalar)
 
     def _pd_set_labels(self, key, value):
         try:
@@ -801,7 +801,7 @@ class Series(object):
         except KeyError:
             self._pd_enlarge(key, value)
             return
-        self._pd_set_positions(positions, value)
+        self._pd_set_positions(positions, value, scalar=scalar)
 
     def _pd_enlarge(self, label, value):
         from . import _pd_category as CT
@@ -822,14 +822,17 @@ class Series(object):
             from .errors import Pandas4Warning
             warnings.warn(msg, Pandas4Warning, stacklevel=4)
 
-    def _pd_set_positions(self, positions, value, upcast_missing=False, shown=None, listed=None):
+    def _pd_set_positions(self, positions, value, upcast_missing=False, shown=None, listed=None, scalar=False):
         """Set value at positions: a scalar for each, or a list-like with one
         value per position. upcast_missing (.loc and .iloc): a missing scalar
         makes an integer column float64 even when no position is selected;
-        shown, listed: as prepare_set takes them (by default from value)."""
+        shown, listed: as prepare_set takes them (by default from value);
+        scalar: a scalar key, at which an Index is one value."""
         value = _unbox_0d(value)
-        values = _broadcast(value, len(positions))
-        if shown is None and not _is_scalar(value):
+        one = scalar and isinstance(value, Index)
+        # (an Index at one label is one value, which an object Series holds)
+        values = [value] * len(positions) if one else _broadcast(value, len(positions))
+        if shown is None and not _is_scalar(value) and not one:
             shown = _shown(value)
         upcast = upcast_missing and _is_scalar(value) and is_missing(value)
         if upcast and value is NaT and self._pd_col.dtype in INTS:
@@ -837,7 +840,8 @@ class Series(object):
             raise TypeError("Invalid value 'NaT' for dtype '%s'" % (self._pd_col.dtype,))
         if listed is None:
             listed = isinstance(value, (list, tuple))
-        self._pd_col = set_values(self._pd_col, positions, values, shown, upcast, listed, _value_dtype(value))
+        vdtype = None if one else _value_dtype(value)
+        self._pd_col = set_values(self._pd_col, positions, values, shown, upcast, listed, vdtype)
 
     def _pd_set_loc(self, key, value):
         """s.loc[key] = value (pandas' rules for the key and for a Series or
@@ -858,7 +862,7 @@ class Series(object):
                 self._pd_col = set_values(self._pd_col, positions, [value if isinstance(value, Series) else Series(value)])
                 return
             value = self._pd_aligned_value(positions, scalar, value)
-        self._pd_set_positions(positions, value, True)
+        self._pd_set_positions(positions, value, True, scalar=scalar)
 
     def _pd_aligned_value(self, positions, scalar, value):
         # (pandas' _align_series: the value's labels matched to the ones set; nothing set when no label is)
@@ -1346,24 +1350,56 @@ def _align_where(value, target):
 def _where_values(value, positions, dtype):
     """s[mask] = a list-like as long as s, as pandas' where takes it: the
     value as numpy's array (a list of numbers int64 or float64, of strings
-    pandas' str array, else an object array), its values at positions;
+    pandas' str array, of lists numpy's object array of them (tuples where
+    they make a 2-D array), else an object array), its values at positions;
     returns them with pandas' message form and whether they are a list."""
+    numeric = dtype in INTS or dtype in FLOATS
     if isinstance(value, np.ndarray):
         sel = value[np.asarray(positions, dtype=np.int64)]
+        if value.dtype.kind == "O" and (numeric or dtype == "bool"):
+            # (an object array: no numeric column holds it, a bool column only its bools)
+            vals = sel.tolist()
+            if numeric or not all(isinstance(v, (bool, np.bool_)) for v in vals):
+                if all(isinstance(v, str) for v in value.tolist()):
+                    shown = _str_array_shown(vals)
+                else:
+                    shown = _object_array_shown(vals)
+                raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, dtype))
         return sel, None, False
     vals = list(value)
+    if any(isinstance(v, (list, tuple)) for v in vals):
+        # (lists in the list: numpy's object array of them, as pandas' asarray_tuplesafe makes it)
+        try:
+            flat = np.ndim(vals) >= 2
+        except ValueError:
+            flat = False
+        sel = [tuple(vals[p]) if flat else vals[p] for p in positions]
+        shown = _object_array_shown(sel)
+        if numeric or dtype == "bool":
+            raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, dtype))
+        return sel, shown, False
     if all(isinstance(v, (bool, np.bool_, int, float, np.integer, np.floating)) for v in vals) and \
             all(-2**63 <= v < 2**63 for v in vals if isinstance(v, int)):
         return np.array(vals)[np.asarray(positions, dtype=np.int64)], None, False
     sel = [vals[p] for p in positions]
     if all(isinstance(v, str) for v in vals):
-        shown = "<StringArray>\n[%s]\nLength: %d, dtype: str" % (", ".join(repr(v) for v in sel), len(sel))
-        return sel, shown, False
-    shown = "[%s]" % " ".join(str(v) for v in sel)
-    if dtype in INTS or dtype in FLOATS or dtype == "bool":
+        return sel, _str_array_shown(sel), False
+    shown = _object_array_shown(sel)
+    if numeric or dtype == "bool":
         # (numpy's object array, which pandas sets into no numeric or bool column)
         raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, dtype))
     return sel, shown, False
+
+
+def _str_array_shown(vals):
+    # (pandas' str array, as its message shows it)
+    return "<StringArray>\n[%s]\nLength: %d, dtype: str" % (", ".join(repr(v) for v in vals), len(vals))
+
+
+def _object_array_shown(vals):
+    # (numpy's object array of vals, as str shows it)
+    return "[%s]" % " ".join(repr(v) if isinstance(v, str) else "list(%r)" % (v,) if isinstance(v, list) else str(v)
+                             for v in vals)
 
 
 def _value_dtype(value):
@@ -1405,7 +1441,8 @@ def _broadcast(value, n):
         vals = value.tolist()
     elif isinstance(value, CT.Categorical):
         raise CT.refuse("setting values from a Categorical")
-    elif isinstance(value, np.ndarray):
+    elif isinstance(value, (np.ndarray, Index)):
+        # (an Index is a list-like value, as its array)
         vals = value.tolist()
     elif isinstance(value, (list, tuple, range)):
         vals = list(value)
@@ -1506,7 +1543,7 @@ class _SeriesILoc(object):
         if isinstance(value, dict):
             # (a dict is aligned on the labels even by .iloc, as pandas does; a Series isn't)
             value = s._pd_aligned_value(positions, scalar, value)
-        s._pd_set_positions(positions, value, True)
+        s._pd_set_positions(positions, value, True, scalar=scalar)
 
 
 class _SeriesLoc(object):

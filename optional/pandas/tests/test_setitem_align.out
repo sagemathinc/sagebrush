@@ -1204,3 +1204,357 @@ True
 ("TypeError: Invalid value '[600   6]' for dtype 'uint8'", ([0, 1, 2], [1, 2, 3], 'uint8'), [])
 == array-hold.uint8-list
 ("TypeError: Invalid value '[8, 6]' for dtype 'uint8'", ([0, 1, 2], [1, 2, 3], 'uint8'), [])
+== empty.iloc-float-array-column-beyond
+('IndexError', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.iloc-float-array-cell-list
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.iloc-float-array-columns-list
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 2), ['a', 'b', 'c'], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.iloc-float-array-all-columns-list
+('ok', ((3, 2), ['a', 'b', 'c'], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.iloc-float-array-cell-series
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 2), ['a', 'b', 'c'], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.iloc-float-array-str
+('ok', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== empty.iloc-float-array-str-list
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== empty.loc-mask-rows-str-series
+('ok', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== empty.loc-mask-rows-str-dict
+('ok', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== iloc-one-series.str
+('KeyError: 0', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== empty.loc-row-no-columns-one-column-series-1
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-row-no-columns-several-dtypes-series-1
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.loc-row-no-columns-one-column-series-2
+('ValueError: setting an array element with a sequence.', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-row-no-columns-several-dtypes-series-2
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.loc-row-no-columns-one-column-series-0
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-row-no-columns-several-dtypes-series-0
+('ok', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.loc-row-no-columns-one-column-mask-series-1
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-row-no-columns-several-dtypes-mask-series-1
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.loc-row-no-columns-one-column-dict-1
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-row-no-columns-several-dtypes-dict-1
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.loc-row-no-columns-one-column-dict-2
+('ValueError: setting an array element with a sequence.', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-row-no-columns-several-dtypes-dict-2
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== iloc-one-series.one-block-label-a
+('ok', ((3, 1), [0, 1, 2], ['x'], [[8, 8, 8]], ['int64']), [])
+== iloc-one-series.one-block-rows
+('ok', ((3, 1), [0, 1, 2], ['x'], [[8, 8, 3]], ['int64']), [])
+== iloc-one-series.one-block-label-0
+('ok', ((3, 1), [0, 1, 2], ['x'], [[8, 8, 8]], ['int64']), [])
+== iloc-one-series.one-block-holds-float
+('KeyError: 0', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== iloc-one-series.one-block-holds-exact-float
+('ok', ((3, 1), [0, 1, 2], ['x'], [[2, 2, 2]], ['int64']), [])
+== iloc-one-series.one-block-holds-bool
+('KeyError: 0', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== iloc-one-series.one-block-holds-nan
+('KeyError: 0', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== iloc-one-series.one-block-holds-float-label-0
+("TypeError: Invalid value '1.5' for dtype 'int64'", ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== iloc-one-series.one-block-holds-str
+('KeyError: 0', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== iloc-one-series.one-block-float-column
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1.5, 1.5, 1.5]], ['float64']), [])
+== iloc-one-series.one-block-bool-column
+('KeyError: 0', ((3, 1), [0, 1, 2], ['x'], [[True, False, True]], ['bool']), [])
+== value-2d.rows-mismatch-one-dtype
+('ValueError: setting an array element with a sequence.', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 3, 5], [2, 4, 6]], ['int64', 'int64']), [])
+== value-2d.rows-mismatch-cell-one-dtype
+('ValueError: setting an array element with a sequence.', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 3, 5], [2, 4, 6]], ['int64', 'int64']), [])
+== value-2d.rows-mismatch-several-dtypes
+('ValueError: setting an array element with a sequence.', ((3, 2), ['a', 'b', 'c'], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== value-2d.rows-mismatch-cell-several-dtypes
+('ValueError: setting an array element with a sequence.', ((3, 2), ['a', 'b', 'c'], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== value-2d.rows-mismatch-one-column
+('ValueError: setting an array element with a sequence.', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== value-2d.rows-mismatch-cell-one-column
+('ValueError: setting an array element with a sequence.', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== value-2d.rows-mismatch-loc
+('ValueError: setting an array element with a sequence.', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 3, 5], [2, 4, 6]], ['int64', 'int64']), [])
+== mask-where.object-ints-int64
+("TypeError: Invalid value '[8 6]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.object-ints-int64-all-true
+("TypeError: Invalid value '[8 7 6]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.object-ints-float64
+("TypeError: Invalid value '[8 6]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.object-ints-float64-all-true
+("TypeError: Invalid value '[8 7 6]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.object-ints-bool
+("TypeError: Invalid value '[8 6]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.object-ints-bool-all-true
+("TypeError: Invalid value '[8 7 6]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.object-ints-str
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.object-ints-str-all-true
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.object-ints-object
+('ok', ([0, 1, 2], [8, 2, 6], 'object'), [])
+== mask-where.object-ints-object-all-true
+('ok', ([0, 1, 2], [8, 7, 6], 'object'), [])
+== mask-where.object-floats-int64
+("TypeError: Invalid value '[8.5 6.0]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.object-floats-int64-all-true
+("TypeError: Invalid value '[8.5 7.0 6.0]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.object-floats-float64
+("TypeError: Invalid value '[8.5 6.0]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.object-floats-float64-all-true
+("TypeError: Invalid value '[8.5 7.0 6.0]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.object-floats-bool
+("TypeError: Invalid value '[8.5 6.0]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.object-floats-bool-all-true
+("TypeError: Invalid value '[8.5 7.0 6.0]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.object-floats-str
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.object-floats-str-all-true
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.object-floats-object
+('ok', ([0, 1, 2], [8.5, 2, 6.0], 'object'), [])
+== mask-where.object-floats-object-all-true
+('ok', ([0, 1, 2], [8.5, 7.0, 6.0], 'object'), [])
+== mask-where.object-mixed-int64
+("TypeError: Invalid value '[8 6]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.object-mixed-int64-all-true
+("TypeError: Invalid value '[8 'x' 6]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.object-mixed-float64
+("TypeError: Invalid value '[8 6]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.object-mixed-float64-all-true
+("TypeError: Invalid value '[8 'x' 6]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.object-mixed-bool
+("TypeError: Invalid value '[8 6]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.object-mixed-bool-all-true
+("TypeError: Invalid value '[8 'x' 6]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.object-mixed-str
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.object-mixed-str-all-true
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.object-mixed-object
+('ok', ([0, 1, 2], [8, 2, 6], 'object'), [])
+== mask-where.object-mixed-object-all-true
+('ok', ([0, 1, 2], [8, 'x', 6], 'object'), [])
+== mask-where.object-strs-int64
+("TypeError: Invalid value '<StringArray>\n['x', 'z']\nLength: 2, dtype: str' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.object-strs-int64-all-true
+("TypeError: Invalid value '<StringArray>\n['x', 'y', 'z']\nLength: 3, dtype: str' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.object-strs-float64
+("TypeError: Invalid value '<StringArray>\n['x', 'z']\nLength: 2, dtype: str' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.object-strs-float64-all-true
+("TypeError: Invalid value '<StringArray>\n['x', 'y', 'z']\nLength: 3, dtype: str' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.object-strs-bool
+("TypeError: Invalid value '<StringArray>\n['x', 'z']\nLength: 2, dtype: str' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.object-strs-bool-all-true
+("TypeError: Invalid value '<StringArray>\n['x', 'y', 'z']\nLength: 3, dtype: str' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.object-strs-str
+('ok', ([0, 1, 2], ['x', 'b', 'z'], 'str'), [])
+== mask-where.object-strs-str-all-true
+('ok', ([0, 1, 2], ['x', 'y', 'z'], 'str'), [])
+== mask-where.object-strs-object
+('ok', ([0, 1, 2], ['x', 2, 'z'], 'object'), [])
+== mask-where.object-strs-object-all-true
+('ok', ([0, 1, 2], ['x', 'y', 'z'], 'object'), [])
+== mask-where.object-bools-int64
+("TypeError: Invalid value '[True True]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.object-bools-int64-all-true
+("TypeError: Invalid value '[True 'x' True]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.object-bools-float64
+("TypeError: Invalid value '[True True]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.object-bools-float64-all-true
+("TypeError: Invalid value '[True 'x' True]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.object-bools-bool
+('ok', ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.object-bools-bool-all-true
+("TypeError: Invalid value '[True 'x' True]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.object-bools-str
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.object-bools-str-all-true
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.object-bools-object
+('ok', ([0, 1, 2], [True, 2, True], 'object'), [])
+== mask-where.object-bools-object-all-true
+('ok', ([0, 1, 2], [True, 'x', True], 'object'), [])
+== mask-where.object-none-int64
+("TypeError: Invalid value '[1 3]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.object-none-int64-all-true
+("TypeError: Invalid value '[1 None 3]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.object-none-float64
+("TypeError: Invalid value '[1 3]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.object-none-float64-all-true
+("TypeError: Invalid value '[1 None 3]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.object-none-bool
+("TypeError: Invalid value '[1 3]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.object-none-bool-all-true
+("TypeError: Invalid value '[1 None 3]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.object-none-str
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.object-none-str-all-true
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.object-none-object
+('ok', ([0, 1, 2], [1, 2, 3], 'object'), [])
+== mask-where.object-none-object-all-true
+('ok', ([0, 1, 2], [1, None, 3], 'object'), [])
+== mask-where.ragged-int64
+("TypeError: Invalid value '[list([]) list([6, 5])]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.ragged-int64-all-true
+("TypeError: Invalid value '[list([]) list([7]) list([6, 5])]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.ragged-float64
+("TypeError: Invalid value '[list([]) list([6, 5])]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.ragged-float64-all-true
+("TypeError: Invalid value '[list([]) list([7]) list([6, 5])]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.ragged-bool
+("TypeError: Invalid value '[list([]) list([6, 5])]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.ragged-bool-all-true
+("TypeError: Invalid value '[list([]) list([7]) list([6, 5])]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.ragged-str
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.ragged-str-all-true
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.ragged-object
+('ok', ([0, 1, 2], [[], 2, [6, 5]], 'object'), [])
+== mask-where.ragged-object-all-true
+('ok', ([0, 1, 2], [[], [7], [6, 5]], 'object'), [])
+== mask-where.lists-int64
+("TypeError: Invalid value '[(1, 2) (5, 6)]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.lists-int64-all-true
+("TypeError: Invalid value '[(1, 2) (3, 4) (5, 6)]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.lists-float64
+("TypeError: Invalid value '[(1, 2) (5, 6)]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.lists-float64-all-true
+("TypeError: Invalid value '[(1, 2) (3, 4) (5, 6)]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.lists-bool
+("TypeError: Invalid value '[(1, 2) (5, 6)]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.lists-bool-all-true
+("TypeError: Invalid value '[(1, 2) (3, 4) (5, 6)]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.lists-str
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.lists-str-all-true
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.lists-object
+('ok', ([0, 1, 2], [(1, 2), 2, (5, 6)], 'object'), [])
+== mask-where.lists-object-all-true
+('ok', ([0, 1, 2], [(1, 2), (3, 4), (5, 6)], 'object'), [])
+== mask-where.nested-int64
+("TypeError: Invalid value '[(1, 2) 4]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.nested-int64-all-true
+("TypeError: Invalid value '[(1, 2) list([3]) 4]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.nested-float64
+("TypeError: Invalid value '[(1, 2) 4]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.nested-float64-all-true
+("TypeError: Invalid value '[(1, 2) list([3]) 4]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.nested-bool
+("TypeError: Invalid value '[(1, 2) 4]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.nested-bool-all-true
+("TypeError: Invalid value '[(1, 2) list([3]) 4]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== mask-where.nested-str
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.nested-str-all-true
+("TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).", ([0, 1, 2], ['a', 'b', 'c'], 'str'), [])
+== mask-where.nested-object
+('ok', ([0, 1, 2], [(1, 2), 2, 4], 'object'), [])
+== mask-where.nested-object-all-true
+('ok', ([0, 1, 2], [(1, 2), [3], 4], 'object'), [])
+== index-value.float32-inexact
+("TypeError: Invalid value '[0.1 6. ]' for dtype 'float32'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float32'), [])
+== index-value.float32-inexact-iloc
+("TypeError: Invalid value '[0.1 6. ]' for dtype 'float32'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float32'), [])
+== index-value.float32-exact
+('ok', ([0, 1, 2], [0.5, 6.0, 3.0], 'float32'), [])
+== index-value.float32-exact-iloc
+('ok', ([0, 1, 2], [0.5, 6.0, 3.0], 'float32'), [])
+== index-value.float32-ints
+('ok', ([0, 1, 2], [8.0, 7.0, 3.0], 'float32'), [])
+== index-value.float32-ints-iloc
+('ok', ([0, 1, 2], [8.0, 7.0, 3.0], 'float32'), [])
+== index-value.int64-inexact
+("TypeError: Invalid value '[0.1 6. ]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== index-value.int64-inexact-iloc
+("TypeError: Invalid value '[0.1 6. ]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== index-value.int64-exact
+("TypeError: Invalid value '[0.5 6. ]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== index-value.int64-exact-iloc
+("TypeError: Invalid value '[0.5 6. ]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== index-value.int64-ints
+('ok', ([0, 1, 2], [8, 7, 3], 'int64'), [])
+== index-value.int64-ints-iloc
+('ok', ([0, 1, 2], [8, 7, 3], 'int64'), [])
+== index-value.object-inexact
+('ok', ([0, 1, 2], [0.1, 6.0, 3], 'object'), [])
+== index-value.object-inexact-iloc
+('ok', ([0, 1, 2], [0.1, 6.0, 3], 'object'), [])
+== index-value.object-exact
+('ok', ([0, 1, 2], [0.5, 6.0, 3], 'object'), [])
+== index-value.object-exact-iloc
+('ok', ([0, 1, 2], [0.5, 6.0, 3], 'object'), [])
+== index-value.object-ints
+('ok', ([0, 1, 2], [8, 7, 3], 'object'), [])
+== index-value.object-ints-iloc
+('ok', ([0, 1, 2], [8, 7, 3], 'object'), [])
+== index-value.object-one-label
+('ok', ([0, 1, 2], [Index([8, 7], dtype='int64'), 'a', 3], 'object'), [])
+== empty.loc-mask-rows-holds-int-strs
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-mask-rows-holds-int-ints
+('ValueError: setting an array element with a sequence.', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-mask-rows-holds-int-floats
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-mask-rows-holds-int-nan
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-mask-rows-holds-int-bools
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-mask-rows-holds-int-dict-str
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-mask-rows-holds-int-dict-int
+('ValueError: setting an array element with a sequence.', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-mask-rows-holds-float-strs
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1.0, 2.0, 3.0]], ['float64']), [])
+== empty.loc-mask-rows-holds-float-ints
+('ValueError: setting an array element with a sequence.', ((3, 1), [0, 1, 2], ['x'], [[1.0, 2.0, 3.0]], ['float64']), [])
+== empty.loc-mask-rows-holds-float-floats
+('ValueError: setting an array element with a sequence.', ((3, 1), [0, 1, 2], ['x'], [[1.0, 2.0, 3.0]], ['float64']), [])
+== empty.loc-mask-rows-holds-float-nan
+('ValueError: setting an array element with a sequence.', ((3, 1), [0, 1, 2], ['x'], [[1.0, 2.0, 3.0]], ['float64']), [])
+== empty.loc-mask-rows-holds-float-bools
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1.0, 2.0, 3.0]], ['float64']), [])
+== empty.loc-mask-rows-holds-float-dict-str
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1.0, 2.0, 3.0]], ['float64']), [])
+== empty.loc-mask-rows-holds-float-dict-int
+('ValueError: setting an array element with a sequence.', ((3, 1), [0, 1, 2], ['x'], [[1.0, 2.0, 3.0]], ['float64']), [])
+== empty.loc-mask-rows-holds-bool-strs
+('ok', ((3, 1), [0, 1, 2], ['x'], [[True, False, True]], ['bool']), [])
+== empty.loc-mask-rows-holds-bool-ints
+('ok', ((3, 1), [0, 1, 2], ['x'], [[True, False, True]], ['bool']), [])
+== empty.loc-mask-rows-holds-bool-floats
+('ok', ((3, 1), [0, 1, 2], ['x'], [[True, False, True]], ['bool']), [])
+== empty.loc-mask-rows-holds-bool-nan
+('ok', ((3, 1), [0, 1, 2], ['x'], [[True, False, True]], ['bool']), [])
+== empty.loc-mask-rows-holds-bool-bools
+('ValueError: setting an array element with a sequence.', ((3, 1), [0, 1, 2], ['x'], [[True, False, True]], ['bool']), [])
+== empty.loc-mask-rows-holds-bool-dict-str
+('ok', ((3, 1), [0, 1, 2], ['x'], [[True, False, True]], ['bool']), [])
+== empty.loc-mask-rows-holds-bool-dict-int
+('ok', ((3, 1), [0, 1, 2], ['x'], [[True, False, True]], ['bool']), [])
+== empty.loc-mask-rows-holds-one-dtype-strs
+('ok', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4, 5, 6]], ['int64', 'int64']), [])
+== empty.loc-mask-rows-holds-one-dtype-ints
+('ValueError: setting an array element with a sequence.', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4, 5, 6]], ['int64', 'int64']), [])
+== empty.loc-mask-rows-holds-one-dtype-floats
+('ok', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4, 5, 6]], ['int64', 'int64']), [])
+== empty.loc-mask-rows-holds-one-dtype-nan
+('ok', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4, 5, 6]], ['int64', 'int64']), [])
+== empty.loc-mask-rows-holds-one-dtype-bools
+('ok', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4, 5, 6]], ['int64', 'int64']), [])
+== empty.loc-mask-rows-holds-one-dtype-dict-str
+('ok', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4, 5, 6]], ['int64', 'int64']), [])
+== empty.loc-mask-rows-holds-one-dtype-dict-int
+('ValueError: setting an array element with a sequence.', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4, 5, 6]], ['int64', 'int64']), [])
