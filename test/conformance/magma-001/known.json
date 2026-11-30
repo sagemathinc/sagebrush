@@ -1,0 +1,85 @@
+{
+  "base": "177d860e9153b515379ae1d466eeb804f10254e6",
+  "cases": {
+    "M001-eval-zz-c0-zero": {
+      "actual": "RngIntElt 0",
+      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
+    },
+    "M001-eval-zz-c0-one": {
+      "actual": "RngIntElt 0",
+      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
+    },
+    "M001-eval-zz-c0-generator": {
+      "actual": "RngIntElt 0",
+      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
+    },
+    "M001-eval-zz-c0-quadratic": {
+      "actual": "RngIntElt 0",
+      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
+    },
+    "M001-eval-qq-c0-zero": {
+      "actual": "FldRatElt 0",
+      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
+    },
+    "M001-eval-qq-c0-one": {
+      "actual": "FldRatElt 0",
+      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
+    },
+    "M001-eval-qq-c0-generator": {
+      "actual": "FldRatElt 0",
+      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
+    },
+    "M001-eval-qq-c0-quadratic": {
+      "actual": "FldRatElt 0",
+      "reason": "Zero-polynomial evaluation loses its polynomial parent over ZZ/QQ"
+    },
+    "M001-poly-f5-deriv0": {
+      "actual": "[ 4, 1 ]\n[ 4, 4, 1, 1 ]\n\n>> print Resultant(f,g);\n   ^\nRuntime error in 'Resultant': Resultant of a polynomial over a finite field (or \nits ring) is not supported yet\n\n\n>> print Discriminant(f);\n   ^\nRuntime error in 'Discriminant': Discriminant of a polynomial over a finite \nfield (or its ring) is not supported yet",
+      "reason": "Finite-field polynomial Resultant and Discriminant explicitly refuse"
+    },
+    "M001-poly-f5-deriv1": {
+      "actual": "[ 1 ]\n[ 3, 4, 4, 4 ]\n\n>> print Resultant(f,g);\n   ^\nRuntime error in 'Resultant': Resultant of a polynomial over a finite field (or \nits ring) is not supported yet\n\n\n>> print Discriminant(f);\n   ^\nRuntime error in 'Discriminant': Discriminant of a polynomial over a finite \nfield (or its ring) is not supported yet",
+      "reason": "Finite-field polynomial Resultant and Discriminant explicitly refuse"
+    },
+    "M001-poly-f5-deriv2": {
+      "actual": "[ 4, 1 ]\n[ 1, 2, 2 ]\n\n>> print Resultant(f,g);\n   ^\nRuntime error in 'Resultant': Resultant of a polynomial over a finite field (or \nits ring) is not supported yet\n\n\n>> print Discriminant(f);\n   ^\nRuntime error in 'Discriminant': Discriminant of a polynomial over a finite \nfield (or its ring) is not supported yet",
+      "reason": "Finite-field polynomial Resultant and Discriminant explicitly refuse"
+    },
+    "M001-poly-f5-deriv3": {
+      "actual": "[ 1 ]\n[ 3, 2 ]\n\n>> print Resultant(f,g);\n   ^\nRuntime error in 'Resultant': Resultant of a polynomial over a finite field (or \nits ring) is not supported yet\n\n\n>> print Discriminant(f);\n   ^\nRuntime error in 'Discriminant': Discriminant of a polynomial over a finite \nfield (or its ring) is not supported yet",
+      "reason": "Finite-field polynomial Resultant and Discriminant explicitly refuse"
+    },
+    "M001-poly-f5-deriv4": {
+      "actual": "[ 4, 1 ]\n[]\n\n>> print Resultant(f,g);\n   ^\nRuntime error in 'Resultant': Resultant of a polynomial over a finite field (or \nits ring) is not supported yet\n\n\n>> print Discriminant(f);\n   ^\nRuntime error in 'Discriminant': Discriminant of a polynomial over a finite \nfield (or its ring) is not supported yet",
+      "reason": "Finite-field polynomial Resultant and Discriminant explicitly refuse"
+    },
+    "M001-poly-f5-deriv5": {
+      "actual": "[ 1 ]\n[]\n\n>> print Resultant(f,g);\n   ^\nRuntime error in 'Resultant': Resultant of a polynomial over a finite field (or \nits ring) is not supported yet\n\n\n>> print Discriminant(f);\n   ^\nRuntime error in 'Discriminant': Discriminant of a polynomial over a finite \nfield (or its ring) is not supported yet",
+      "reason": "Finite-field polynomial Resultant and Discriminant explicitly refuse"
+    },
+    "M001-poly-f9-deriv0": {
+      "actual": "[ 1, 1, 1 ]\n[ 2, 0, 0, 1 ]\n\n>> print Resultant(f,g);\n   ^\nRuntime error in 'Resultant': Resultant of a polynomial over a finite field (or \nits ring) is not supported yet\n\n\n>> print Discriminant(f);\n   ^\nRuntime error in 'Discriminant': Discriminant of a polynomial over a finite \nfield (or its ring) is not supported yet",
+      "reason": "Finite-field polynomial Resultant and Discriminant explicitly refuse"
+    },
+    "M001-poly-f9-deriv1": {
+      "actual": "[ 1 ]\n[ 1, 1, 0, 1 ]\n\n>> print Resultant(f,g);\n   ^\nRuntime error in 'Resultant': Resultant of a polynomial over a finite field (or \nits ring) is not supported yet\n\n\n>> print Discriminant(f);\n   ^\nRuntime error in 'Discriminant': Discriminant of a polynomial over a finite \nfield (or its ring) is not supported yet",
+      "reason": "Finite-field polynomial Resultant and Discriminant explicitly refuse"
+    },
+    "M001-poly-f9-deriv2": {
+      "actual": "[ 1, 1, 1 ]\n[ 1, 0, 0, 2 ]\n\n>> print Resultant(f,g);\n   ^\nRuntime error in 'Resultant': Resultant of a polynomial over a finite field (or \nits ring) is not supported yet\n\n\n>> print Discriminant(f);\n   ^\nRuntime error in 'Discriminant': Discriminant of a polynomial over a finite \nfield (or its ring) is not supported yet",
+      "reason": "Finite-field polynomial Resultant and Discriminant explicitly refuse"
+    },
+    "M001-poly-f9-deriv3": {
+      "actual": "[ 1 ]\n[]\n\n>> print Resultant(f,g);\n   ^\nRuntime error in 'Resultant': Resultant of a polynomial over a finite field (or \nits ring) is not supported yet\n\n\n>> print Discriminant(f);\n   ^\nRuntime error in 'Discriminant': Discriminant of a polynomial over a finite \nfield (or its ring) is not supported yet",
+      "reason": "Finite-field polynomial Resultant and Discriminant explicitly refuse"
+    },
+    "M001-poly-f9-deriv4": {
+      "actual": "[ 1, 1, 1 ]\n[]\n\n>> print Resultant(f,g);\n   ^\nRuntime error in 'Resultant': Resultant of a polynomial over a finite field (or \nits ring) is not supported yet\n\n\n>> print Discriminant(f);\n   ^\nRuntime error in 'Discriminant': Discriminant of a polynomial over a finite \nfield (or its ring) is not supported yet",
+      "reason": "Finite-field polynomial Resultant and Discriminant explicitly refuse"
+    },
+    "M001-poly-f9-deriv5": {
+      "actual": "[ 1 ]\n[]\n\n>> print Resultant(f,g);\n   ^\nRuntime error in 'Resultant': Resultant of a polynomial over a finite field (or \nits ring) is not supported yet\n\n\n>> print Discriminant(f);\n   ^\nRuntime error in 'Discriminant': Discriminant of a polynomial over a finite \nfield (or its ring) is not supported yet",
+      "reason": "Finite-field polynomial Resultant and Discriminant explicitly refuse"
+    }
+  }
+}

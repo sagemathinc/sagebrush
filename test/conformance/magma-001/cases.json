@@ -1,0 +1,922 @@
+[
+  {
+    "id": "M001-eval-zz-c0-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(0); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c0-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(0); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c0-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(0); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c0-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(0); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c0-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(0); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c1-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(1); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c1-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(1); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c1-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(1); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c1-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(1); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c1-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(1); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c-1-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(-1); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c-1-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(-1); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c-1-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(-1); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c-1-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(-1); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c-1-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(-1); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c2-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(2); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c2-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(2); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c2-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(2); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c2-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(2); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c2-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(2); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c7-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(7); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c7-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(7); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c7-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(7); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c7-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(7); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-zz-c7-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Integers());\nf := R!(7); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c0-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(0); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c0-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(0); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c0-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(0); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c0-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(0); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c0-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(0); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c1-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(1); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c1-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(1); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c1-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(1); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c1-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(1); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c1-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(1); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c-1-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(-1); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c-1-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(-1); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c-1-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(-1); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c-1-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(-1); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c-1-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(-1); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c2-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(2); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c2-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(2); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c2-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(2); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c2-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(2); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c2-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(2); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c7-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(7); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c7-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(7); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c7-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(7); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c7-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(7); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-qq-c7-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := R!(7); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c0-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(0); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c0-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(0); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c0-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(0); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c0-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(0); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c0-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(0); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c1-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(1); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c1-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(1); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c1-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(1); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c1-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(1); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c1-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(1); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c-1-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(-1); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c-1-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(-1); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c-1-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(-1); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c-1-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(-1); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c-1-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(-1); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c2-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(2); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c2-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(2); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c2-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(2); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c2-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(2); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c2-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(2); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c7-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(7); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c7-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(7); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c7-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(7); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c7-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(7); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f5-c7-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := R!(7); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c0-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(0); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c0-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(0); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c0-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(0); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c0-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(0); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c0-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(0); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c1-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(1); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c1-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(1); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c1-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(1); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c1-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(1); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c1-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(1); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c-1-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(-1); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c-1-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(-1); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c-1-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(-1); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c-1-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(-1); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c-1-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(-1); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c2-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(2); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c2-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(2); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c2-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(2); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c2-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(2); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c2-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(2); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c7-zero",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(7); v := Evaluate(f, R!0);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c7-one",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(7); v := Evaluate(f, R!1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c7-generator",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(7); v := Evaluate(f, x);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c7-quadratic",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(7); v := Evaluate(f, x^2+x+1);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-eval-f9-c7-integer",
+    "family": "constant-evaluation",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := R!(7); v := Evaluate(f, 3);\nif Type(v) eq RngUPolElt then print Type(v), Parent(v) eq R, v; else print Type(v), v; end if;"
+  },
+  {
+    "id": "M001-ff-p2-d2-e0",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,2);\nu := a^0+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d2-e1",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,2);\nu := a^1+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d2-e2",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,2);\nu := a^2+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d2-e3",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,2);\nu := a^3+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d2-e4",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,2);\nu := a^4+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d2-e5",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,2);\nu := a^5+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d2-e6",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,2);\nu := a^6+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d2-e7",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,2);\nu := a^7+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d2-e8",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,2);\nu := a^8+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d2-e9",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,2);\nu := a^9+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d3-e0",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,3);\nu := a^0+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d3-e1",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,3);\nu := a^1+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d3-e2",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,3);\nu := a^2+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d3-e3",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,3);\nu := a^3+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d3-e4",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,3);\nu := a^4+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d3-e5",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,3);\nu := a^5+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d3-e6",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,3);\nu := a^6+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d3-e7",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,3);\nu := a^7+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d3-e8",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,3);\nu := a^8+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d3-e9",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,3);\nu := a^9+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d4-e0",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,4);\nu := a^0+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d4-e1",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,4);\nu := a^1+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d4-e2",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,4);\nu := a^2+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d4-e3",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,4);\nu := a^3+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d4-e4",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,4);\nu := a^4+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d4-e5",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,4);\nu := a^5+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d4-e6",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,4);\nu := a^6+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d4-e7",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,4);\nu := a^7+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d4-e8",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,4);\nu := a^8+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p2-d4-e9",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(2,4);\nu := a^9+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d2-e0",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,2);\nu := a^0+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d2-e1",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,2);\nu := a^1+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d2-e2",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,2);\nu := a^2+F!(2);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d2-e3",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,2);\nu := a^3+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d2-e4",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,2);\nu := a^4+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d2-e5",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,2);\nu := a^5+F!(2);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d2-e6",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,2);\nu := a^6+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d2-e7",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,2);\nu := a^7+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d2-e8",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,2);\nu := a^8+F!(2);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d2-e9",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,2);\nu := a^9+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d3-e0",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,3);\nu := a^0+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d3-e1",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,3);\nu := a^1+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d3-e2",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,3);\nu := a^2+F!(2);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d3-e3",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,3);\nu := a^3+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d3-e4",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,3);\nu := a^4+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d3-e5",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,3);\nu := a^5+F!(2);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d3-e6",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,3);\nu := a^6+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d3-e7",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,3);\nu := a^7+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d3-e8",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,3);\nu := a^8+F!(2);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p3-d3-e9",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(3,3);\nu := a^9+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p5-d2-e0",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(5,2);\nu := a^0+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p5-d2-e1",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(5,2);\nu := a^1+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p5-d2-e2",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(5,2);\nu := a^2+F!(2);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p5-d2-e3",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(5,2);\nu := a^3+F!(3);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p5-d2-e4",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(5,2);\nu := a^4+F!(4);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p5-d2-e5",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(5,2);\nu := a^5+F!(0);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p5-d2-e6",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(5,2);\nu := a^6+F!(1);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p5-d2-e7",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(5,2);\nu := a^7+F!(2);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p5-d2-e8",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(5,2);\nu := a^8+F!(3);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-ff-p5-d2-e9",
+    "family": "finite-field-invariants",
+    "source": "F<a> := GF(5,2);\nu := a^9+F!(4);\nprint Trace(u), Norm(u), Coefficients(MinimalPolynomial(u)), Coefficients(CharacteristicPolynomial(u));"
+  },
+  {
+    "id": "M001-poly-zz-deriv0",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(Integers());\nf := (x-1)^1*(x^2+(-6)*x+1); g := (x-1)*(x+2);\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 0));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-zz-deriv1",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(Integers());\nf := (x-1)^2*(x^2+(2)*x+1); g := x^2+x+2;\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 1));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-zz-deriv2",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(Integers());\nf := (x-1)^3*(x^2+(4)*x+1); g := (x-1)*(x+2);\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 2));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-zz-deriv3",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(Integers());\nf := (x-1)^4*(x^2+(-3)*x+1); g := x^2+x+2;\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 3));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-zz-deriv4",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(Integers());\nf := (x-1)^5*(x^2+(1)*x+1); g := (x-1)*(x+2);\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 4));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-zz-deriv5",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(Integers());\nf := (x-1)^6*(x^2+(-4)*x+1); g := x^2+x+2;\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 5));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-qq-deriv0",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := (x-1)^1*(x^2+(4)*x+1); g := (x-1)*(x+2);\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 0));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-qq-deriv1",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := (x-1)^2*(x^2+(-5)*x+1); g := x^2+x+2;\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 1));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-qq-deriv2",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := (x-1)^3*(x^2+(3)*x+1); g := (x-1)*(x+2);\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 2));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-qq-deriv3",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := (x-1)^4*(x^2+(-1)*x+1); g := x^2+x+2;\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 3));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-qq-deriv4",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := (x-1)^5*(x^2+(-3)*x+1); g := (x-1)*(x+2);\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 4));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-qq-deriv5",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(Rationals());\nf := (x-1)^6*(x^2+(-3)*x+1); g := x^2+x+2;\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 5));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-f5-deriv0",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := (x-1)^1*(x^2+(2)*x+1); g := (x-1)*(x+2);\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 0));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-f5-deriv1",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := (x-1)^2*(x^2+(0)*x+1); g := x^2+x+2;\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 1));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-f5-deriv2",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := (x-1)^3*(x^2+(4)*x+1); g := (x-1)*(x+2);\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 2));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-f5-deriv3",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := (x-1)^4*(x^2+(-4)*x+1); g := x^2+x+2;\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 3));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-f5-deriv4",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := (x-1)^5*(x^2+(1)*x+1); g := (x-1)*(x+2);\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 4));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-f5-deriv5",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(GF(5));\nf := (x-1)^6*(x^2+(-5)*x+1); g := x^2+x+2;\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 5));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-f9-deriv0",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := (x-1)^1*(x^2+(1)*x+1); g := (x-1)*(x+2);\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 0));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-f9-deriv1",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := (x-1)^2*(x^2+(0)*x+1); g := x^2+x+2;\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 1));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-f9-deriv2",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := (x-1)^3*(x^2+(7)*x+1); g := (x-1)*(x+2);\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 2));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-f9-deriv3",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := (x-1)^4*(x^2+(-6)*x+1); g := x^2+x+2;\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 3));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-f9-deriv4",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := (x-1)^5*(x^2+(0)*x+1); g := (x-1)*(x+2);\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 4));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  },
+  {
+    "id": "M001-poly-f9-deriv5",
+    "family": "repeated-factor-polynomials",
+    "source": "R<x> := PolynomialRing(GF(3,2));\nf := (x-1)^6*(x^2+(7)*x+1); g := x^2+x+2;\nprint Coefficients(GCD(f,g));\nprint Coefficients(Derivative(f, 5));\nprint Resultant(f,g);\nprint Discriminant(f);"
+  }
+]
