@@ -691,6 +691,8 @@ class Subsets:
         Subsets of {1, 2, 3, 4} of size 2
         sage: S.cardinality()
         6
+        sage: Subsets({'c', 'a', 'b'}, 1).list()  # sagebrush only
+        [{'a'}, {'b'}, {'c'}]
     """
 
     def __init__(self, s, k=None, submultiset=False):
@@ -698,8 +700,15 @@ class Subsets:
             raise NotImplementedError("Subsets(..., submultiset=True) is not implemented in sagebrush yet")
         if _is_int(s):
             s = range(1, _nonneg(s) + 1)
-        self._elts = tuple(dict.fromkeys(s))
-        self._set = _set(self._elts)
+        # (an ordered input keeps its first-occurrence order, as Sage's; a
+        # Python set or frozenset is sorted, since its own order follows
+        # string hashing, which changes from run to run)
+        if isinstance(s, (set, frozenset)):
+            self._set = _set(s)
+            self._elts = tuple(self._set._sorted())
+        else:
+            self._elts = tuple(dict.fromkeys(s))
+            self._set = _set(self._elts)
         self._k = None if k is None else _nonneg(k, "k")
 
     def __repr__(self):
