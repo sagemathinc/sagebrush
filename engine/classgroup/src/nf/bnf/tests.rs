@@ -354,7 +354,7 @@ fn torsion_multiples_exactly() {
     let order = Order::equation_order(&f);
     let emb = Embeddings::new(&order).unwrap();
     let big = BigInt::from(1u64 << 50) * BigInt::from(1u64 << 50);
-    let y: Vec<BigInt> = vec![&big + 7, &big * 3, -(&big * 2) + 1, BigInt::from(5)];
+    let y: Vec<BigInt> = vec![&big + BigInt::from(7), &big * BigInt::from(3), BigInt::from(1) - &big * BigInt::from(2), BigInt::from(5)];
     let zeta: Vec<BigInt> = [0, 1, 0, 0].iter().map(|&c: &i64| BigInt::from(c)).collect();
     let z3 = order.mul(&zeta, &order.mul(&zeta, &zeta));
     let one_plus_zeta: Vec<BigInt> = [1, 1, 0, 0].iter().map(|&c: &i64| BigInt::from(c)).collect();
