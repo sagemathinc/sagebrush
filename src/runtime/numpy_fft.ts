@@ -8,7 +8,7 @@
 import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { wasmFFT, wasmRfftRows } from "./kernels";
-import { admitWork, ARRAY_LIMITS, NDArray, isBoolScalar, ObjArray, OBJ_DT } from "./numpy";
+import { admitWork, ARRAY_LIMITS, NDArray, isBoolScalar, ObjArray, objEmpty } from "./numpy";
 import * as O from "./ops";
 import * as Ty from "./types";
 import * as FD from "./fdlibm";
@@ -544,7 +544,15 @@ function fastRows(src: Float64Array, so: number, dst: Float64Array, dO: number, 
       complexRows(z, 0, R, n, false);
       for (let r = 0; r < R; r++) dst.set(z.subarray(2 * r * n, 2 * (r * n + H)), 2 * (dO + r * H));
     }
-    if (fct !== 1) for (let i = 2 * dO; i < 2 * (dO + R * H); i++) dst[i] *= fct;
+    // (the zero frequency's imaginary part, and the Nyquist frequency's for n even, stay 0, as pocketfft leaves
+    //  them: not multiplied, so an infinite or negative fct gives 0 there, not nan or -0)
+    if (fct !== 1) {
+      for (let i = 2 * dO; i < 2 * (dO + R * H); i++) dst[i] *= fct;
+      for (let r = 0; r < R; r++) {
+        dst[2 * (dO + r * H) + 1] = 0;
+        if (n % 2 === 0) dst[2 * (dO + r * H + H - 1) + 1] = 0;
+      }
+    }
     return;
   }
   // (the Hermitian-symmetric spectrum rebuilt, and transformed as a complex sequence)
@@ -590,7 +598,14 @@ newBuiltinModule("_npfft", (m) => {
   // float subclass's own __float__)
   m.fct = Obj.builtin((n: any, ortho: any, f4: any) => {
     const r = f4 ? Math.fround : (x: number) => x;
-    const v = n instanceof NDArray ? Ty.asDouble(n)! : Obj.isinstance(n, Obj.T.int) ? Number(Ty.intCall(n)) : O.fv(Ty.floatCall(n))!;
+    let v: number;
+    if (n instanceof NDArray) v = Ty.asDouble(n)!;
+    else if (Obj.isinstance(n, Obj.T.int)) {
+      // (past int64, NumPy's OverflowError, as its conversion to an int64 array refuses it)
+      const i = Ty.intCall(n);
+      if (typeof i === "bigint" && (i > 2n ** 63n - 1n || i < -(2n ** 63n))) Obj.raise(Obj.T.OverflowError, "Python int too large to convert to C long");
+      v = Number(i);
+    } else v = O.fv(Ty.floatCall(n))!;
     return O.mkfloat(r(1 / (ortho ? r(Math.sqrt(r(v))) : r(v))));
   }, "fct");
   // An object array's conjugate as NumPy's conjugate ufunc computes it (hfft and ihfft, lib/numpy/fft.py): each
@@ -599,13 +614,10 @@ newBuiltinModule("_npfft", (m) => {
   // NumPy's: axes by decreasing |stride|, C order among equal ones, an axis of negative stride not reversed. A new
   // C-ordered object array of x's shape
   m.conj = Obj.builtin((x: ObjArray) => {
-    const sh = x.shape, nd = sh.length, st = x.strides, cs: number[] = new Array(nd);
+    const sh = x.shape, nd = sh.length, st = x.strides;
     const ax = [...sh.keys()].sort((i, j) => Math.abs(st[j]) - Math.abs(st[i]) || i - j);
-    for (let d = nd - 1, s = 1; d >= 0; d--) {
-      cs[d] = s;
-      s *= sh[d];
-    }
-    const out = new Array(x.size), idx: number[] = new Array(nd).fill(0);
+    // (the result admitted, as any object array, before any conjugate() is called)
+    const res = objEmpty(sh), out = res.data, cs = res.strides, idx: number[] = new Array(nd).fill(0);
     for (let k = 0; k < out.length; k++) {
       let src = x.offset, dst = 0;
       for (let d = 0; d < nd; d++) {
@@ -630,7 +642,7 @@ newBuiltinModule("_npfft", (m) => {
         idx[ax[i]] = 0;
       }
     }
-    return new ObjArray(OBJ_DT, out, sh.slice(), cs);
+    return res;
   }, "conj");
   // out=(o,) as numpy.fft's gufunc takes it (lib/numpy/fft.py, axis within o): o's length m along axis gives the
   // transform's length n, returned (m, or 2m-2 and 2m-1 for rfft_n_even and rfft_n_odd); its other dimensions are the

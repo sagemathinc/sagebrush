@@ -39,3 +39,28 @@ test("a transform of length 0 from out: one row is NumPy's error, more give o ba
   const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim();
   assert.equal(out, "zero-length FFT requested\nzero-length FFT requested\nTrue\nTrue");
 });
+
+// hfft of an object array: the conjugate's result is admitted as any object array is, before any element's
+// conjugate() is called (NumPy has no such limit; with it lowered to one element, MemoryError and no call made)
+test("hfft's object conjugate is admitted before conjugate() is called (elements lowered to 1)", async () => {
+  const np = require("../src/runtime/numpy");
+  const { notebookSession } = require("../src/notebook-session");
+  const msgs: any[] = [];
+  const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
+  await s.ready;
+  let id = 0;
+  const run = async (code: string) => {
+    const n = ++id;
+    await s.handle({ id: n, code });
+    return msgs.filter((m) => m.id === n && m.stream).map((m) => m.text).join("");
+  };
+  await run("import numpy as np\nseen = []\nclass C:\n    def conjugate(self):\n        seen.append(1)\n        return 0\na = np.array([C(), C()], object)");
+  const saved = { ...np.ARRAY_LIMITS };
+  try {
+    np.ARRAY_LIMITS.elements = 1;
+    const out = await run("try:\n    np.fft.hfft(a)\nexcept MemoryError:\n    print('refused', len(seen))");
+    assert.equal(out, "refused 0\n");
+  } finally {
+    Object.assign(np.ARRAY_LIMITS, saved);
+  }
+});

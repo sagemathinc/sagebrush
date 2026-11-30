@@ -363,6 +363,24 @@ for n3 in [np.float32(3), np.array(3, np.float32), np.array([3], np.float32)]:
         show("fft n=float32 3 " + nm + " out", np.fft.fft([1., 2., 3.], n=n3, norm=nm, out=np.empty(3, complex)))
 show("fft f32 n=float64(3) forward out", np.fft.fft(np.array([1., 2., 3.], np.float32), n=np.float64(3), norm="forward", out=np.empty(3, complex)))
 
+
+def int_as(v, n=2):
+    # (an int subclass whose __int__ gives v: past int64, NumPy's OverflowError for the factor; 0, an infinite one)
+    class N(int):
+        def __int__(self):
+            return v
+    return N(n)
+
+
+for v in [2**63, -2**63 - 1, 2**63 - 1]:
+    for nm in ["forward", "ortho"]:
+        t(f"fft n=int_as({v}) {nm}", lambda: np.fft.fft([1., 2.], n=int_as(v), norm=nm))
+# (an infinite or negative factor: rfft's zero and Nyquist frequencies keep an imaginary part of +0, as pocketfft's; not nan or -0)
+for v in [0, -1]:
+    for dt in ["f8", "f4"]:
+        exact(f"rfft {dt} n=int_as({v}) forward", np.fft.rfft(np.array([1., 2.], dt), n=int_as(v), norm="forward"))
+        t(f"rfft {dt} n=int_as({v}, 3) forward", lambda: np.fft.rfft(np.array([1., 2., 3., 4.], dt), n=int_as(v, 3), norm="forward"))
+
 # helpers
 t("fftfreq device gpu", lambda: np.fft.fftfreq(1, device="gpu"))
 t("rfftfreq device gpu", lambda: np.fft.rfftfreq(4, device="gpu"))
