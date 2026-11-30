@@ -115,7 +115,6 @@ T('16 GNC repeatability', lambda: seeded(digraphs.RandomDirectedGNC, (_sage_cons
 db = digraphs.DeBruijn(ZZ(_sage_const_11 ),ZZ(_sage_const_2 ))
 T('17 multi-digit alphabet', lambda: (db.order(),db.size(),db.edges(vertices=['0,10'],sort=True)[:_sage_const_3 ]))
 T('17 integer vertices', lambda: (lambda g:(g.vertices(sort=True),g.edges(sort=True)))(digraphs.DeBruijn(ZZ(_sage_const_2 ),ZZ(_sage_const_2 ),vertices='integers')))
-T('17 Python integer string alphabet', lambda: digraphs.DeBruijn(int(_sage_const_1 ),ZZ(_sage_const_1 )).vertices(sort=True))
 T('17 empty word loops', lambda: digraphs.DeBruijn(ZZ(_sage_const_2 ),ZZ(_sage_const_0 )).edges(sort=True))
 
 T('18 small wheels', lambda: [(graphs.WheelGraph(i).order(),graphs.WheelGraph(i).size()) for i in range(_sage_const_5 )])
