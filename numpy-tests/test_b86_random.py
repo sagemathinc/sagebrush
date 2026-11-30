@@ -395,3 +395,29 @@ case("g.binomial n 2**63", g0, lambda g: g.binomial([2**63], 0.3))
 case("g.binomial p NaN array", g0, lambda g: g.binomial([5, 6], [0.3, np.nan]))
 case("g.binomial (2,1) (2,)", g0, lambda g: g.binomial([[3], [4]], [0.5, 0.2]))
 case("g.binomial size larger", g0, lambda g: g.binomial([5, 6], 0.3, size=(3,)))
+
+# review 4: a refused call leaves the stream as it was; set_state's has_gauss a C int; wide choice; bytes
+case("g.binomial 65 dims", g0, lambda g: g.binomial(5, .5, size=(1,) * 65))
+case("r.binomial 65 dims", r0, lambda r: r.binomial(5, .5, size=(1,) * 65))
+case("g.binomial 33 dims", g0, lambda g: g.binomial(5, .5, size=(1,) * 33))
+case("g.integers array 65 dims", g0, lambda g: g.integers([1, 2], 5, size=(1,) * 65))
+case("g.choice noreplace 65 dims", g0, lambda g: g.choice(2**54, size=(1,) * 65, replace=False))
+_st = R(0)
+_st.standard_normal()
+_st = _st.get_state()
+for hg, ga, pos in [(2**31, 17.0, _st[2]), (2**64, 17.0, _st[2]), (-1, 17.0, _st[2]), (1.5, 17.0, _st[2]), ("1", 17.0, _st[2]),
+                    (np.int64(2), 17.0, _st[2]), (1 + 0j, 17.0, _st[2]), (b"1", 17.0, _st[2]), (None, 17.0, _st[2]),
+                    (float("nan"), 17.0, _st[2]), (2**31 - 1, 17.0, _st[2]), (-2**31 - 1, 17.0, _st[2]), ("y", "x", _st[2]),
+                    (0, 2**2000, _st[2]), (0, 17.0, 2**31), (0, 17.0, "3"), (0, 17.0, 3.7), (0, 17.0, None), (0, 17.0, 2**63)]:
+    r = R(0)
+    r.set_state(_st)
+    plain("r.set_state has_gauss %r gauss %r pos %r" % (hg, ga, pos), lambda: r.set_state(("MT19937", _st[1], pos, hg, ga)))
+    print("  state", r.get_state()[2:], "| normal", repr(r.standard_normal()), "| next", repr(r.random()))
+for n, size in [(2**54, None), (2**53 + 5, None), (2**63 - 1, None), (2**64, None), (np.int64(2**53 + 5), None),
+                (np.array(2**54), None), (2**53, 3), (2**54, 0), (2**40, 2), (10, (2, 2)), (2.5, None), ("abc", None), (True, None)]:
+    case("g.choice %r size %r noreplace" % (n, size), g0, lambda g: g.choice(n, size=size, replace=False))
+case("g.choice axis 1 noreplace", g0, lambda g: g.choice(np.arange(6).reshape(2, 3), size=2, replace=False, axis=1))
+for L in [-1, -2, -3, -5, -6, -7, -9, 0, 3, 5, 3.0, 3.7, -3.5, True, np.int8(3), np.float32(2.5), np.array(3), 2**63,
+          -2**63 - 1, float("nan"), float("inf"), 1 + 0j, b"3", "3", None, 1e300]:
+    case("g.bytes %r" % (L,), g0, lambda g: g.bytes(L))
+    case("r.bytes %r" % (L,), r0, lambda r: r.bytes(L))

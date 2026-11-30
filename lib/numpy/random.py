@@ -352,7 +352,7 @@ class RandomState:
         gauss = st.get("gauss", 0.0)
         if isinstance(gauss, (str, bytes, complex)) or not isinstance(gauss, (int, float, _np.number)):
             raise TypeError("must be real number, not %s" % type(gauss).__name__)
-        _r.set_gauss(self._g, int(st.get("has_gauss", 0)), float(gauss))
+        _r.set_gauss(self._g, st.get("has_gauss", 0), float(gauss))
         key, words = st["state"]["key"], []
         try:
             for i in range(624):
@@ -363,7 +363,7 @@ class RandomState:
                 words.append(v)
         finally:
             _r.set_key(self._g, words)
-        _r.set_pos(self._g, _cint(st["state"]["pos"]))
+        _r.set_pos(self._g, st["state"]["pos"])
 
     def random_sample(self, size=None):
         return _r.doubles(self._g, _size(size))
@@ -505,9 +505,7 @@ class RandomState:
         return a[idx]
 
     def bytes(self, length):
-        # (NumPy's: 32-bit words, little-endian, cut to length)
-        n = _nwords(length)
-        return self.randint(0, 4294967296, size=n, dtype=_np.uint32).astype("<u4").tobytes()[:length]
+        return _r.bytes(self._g, length)
 
 
 def _cint(v):
@@ -515,13 +513,6 @@ def _cint(v):
     if v is None or isinstance(v, (str, bytes, complex)):
         raise TypeError("an integer is required")
     return int(v)
-
-
-def _nwords(length):
-    # (the 32-bit words of bytes(length): (length - 1) / 4 + 1 in C's division, truncating toward zero, so one word
-    # for lengths 0, -1 and -2; the bytes are then cut as Python's [:length])
-    m = _operator.index(length) - 1
-    return (m // 4 if m >= 0 else -(-m // 4)) + 1
 
 
 def _swaps(x, n, js):
@@ -881,12 +872,12 @@ class Generator:
 
     def choice(self, a, size=None, replace=True, p=None, axis=0, shuffle=True):
         # (NumPy's Generator.choice, step by step)
-        pop = _np.asarray(a)
-        # (a 0-d a is an integer population size, as NumPy's)
-        whole = pop.ndim == 0
+        pop = a if _scalar(a) else _np.asarray(a)
+        # (a 0-d a is an integer population size, as NumPy's, a Python int never made an array)
+        whole = _scalar(pop)
         if whole:
             try:
-                n = _operator.index(pop.item())
+                n = _operator.index(pop.item() if isinstance(pop, _np.ndarray) else pop)
             except TypeError:
                 raise ValueError("a must be a sequence or an integer, not %s" % type(a)) from None
             if n <= 0 and _drawn(size):
@@ -913,8 +904,7 @@ class Generator:
             if p is not None:
                 idx = _weighted_noreplace(lambda m: self.random((m,)), p, k, size)
             else:
-                idx = _np.array(_r.choice_noreplace(self._g, n, k, shuffle), dtype=_np.int64)
-                idx = idx.reshape(_size(size)) if size is not None else idx[0]
+                idx = _r.choice_noreplace(self._g, n, k, shuffle, _size(size))
         if whole:
             # (the draws are the population's elements, never made as an array; one draw
             # is a Python int, as NumPy's)
@@ -924,9 +914,7 @@ class Generator:
         return pop.take(idx, axis=axis % pop.ndim)
 
     def bytes(self, length):
-        # (NumPy's: 32-bit words, little-endian, cut to length)
-        n = _nwords(length)
-        return self.integers(0, 4294967296, size=n, dtype=_np.uint32).astype("<u4").tobytes()[:length]
+        return _r.bytes(self._g, length)
 
 
 def default_rng(seed=None):

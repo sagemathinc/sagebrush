@@ -8,7 +8,7 @@
 import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
-import { NDArray, empty, toDtype } from "./numpy";
+import { NDArray, empty, toDtype, admitArray, admitWork } from "./numpy";
 import { glibcLog as crlog, glibcExp, glibcLog1p, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
@@ -22,7 +22,7 @@ const M128 = (1n << 128n) - 1n;
 class MT19937 {
   key = new Uint32Array(624);
   pos = 624;
-  hasGauss = false;
+  hasGauss = 0; // (a C int, as NumPy's: set_state keeps the value given, get_state returns it)
   gauss = 0;
   seed(s: number) {
     let seed = s >>> 0;
@@ -31,7 +31,7 @@ class MT19937 {
       seed = (Math.imul(1812433253, seed ^ (seed >>> 30)) + i + 1) >>> 0;
     }
     this.pos = 624;
-    this.hasGauss = false;
+    this.hasGauss = 0;
     this.gauss = 0;
   }
   // init_by_array, for array seeds
@@ -59,7 +59,7 @@ class MT19937 {
     }
     k[0] = 0x80000000;
     this.pos = 624;
-    this.hasGauss = false;
+    this.hasGauss = 0;
   }
   private gen() {
     const k = this.key;
@@ -187,7 +187,7 @@ type Gen = MT19937 | PCG64;
 
 function legacyGauss(g: MT19937): number {
   if (g.hasGauss) {
-    g.hasGauss = false;
+    g.hasGauss = 0;
     const t = g.gauss;
     g.gauss = 0;
     return t;
@@ -200,7 +200,7 @@ function legacyGauss(g: MT19937): number {
   } while (r2 >= 1.0 || r2 === 0.0);
   const f = Math.sqrt((-2.0 * crlog(r2)) / r2);
   g.gauss = f * x1;
-  g.hasGauss = true;
+  g.hasGauss = 1;
   return f * x2;
 }
 
@@ -570,6 +570,36 @@ function binomials(g: Gen, ns: any[], ps: any[], legacy: boolean): number[] {
   return out;
 }
 
+// A C integer as Cython converts one (RandomState.set_state's has_gauss and position, bytes' length): through int(), so
+// a float truncates, a str, bytes, complex or None refused; then within a C long, and for a C int within 32 bits, each
+// with CPython's words
+function cint(v: any, int32: boolean): bigint {
+  if (v === null || v === undefined || [T.str, T.bytes, T.bytearray, T.complex].some((t) => Obj.isinstance(v, t))) raise(T.TypeError, "an integer is required");
+  const b = BigInt(Obj.callObj(T.int, [v]));
+  if (b >= 2n ** 63n || b < -(2n ** 63n)) raise(T.OverflowError, "Python int too large to convert to C long");
+  if (int32 && (b >= 2n ** 31n || b < -(2n ** 31n))) raise(T.OverflowError, "value too large to convert to int");
+  return b;
+}
+
+// Generator.choice(replace=False) of a population of n, past 2**53 too: Floyd's algorithm on exact integers (the
+// draws' indices bigints), a Set for the values taken (the result does not depend on how they are stored), then the
+// shuffle, as numpy/random/_generator.pyx
+function floydWide(g: Gen, N: bigint, k: number, shuffle: boolean): (number | bigint)[] {
+  const taken = new Set<bigint>(), idx: (number | bigint)[] = [];
+  for (let j = N - BigInt(k); j < N; j++) {
+    const val = BigInt(bounded64(g, j, true)), v = taken.has(val) ? j : val;
+    taken.add(v);
+    idx.push(v);
+  }
+  if (shuffle) {
+    for (let i = k - 1; i >= 1; i--) {
+      const j = lemireBounded(g, i);
+      [idx[i], idx[j]] = [idx[j], idx[i]];
+    }
+  }
+  return idx.map((v) => (Number.isSafeInteger(Number(v)) ? Number(v) : v));
+}
+
 // ------------------------------------------------------------------ the module
 
 newBuiltinModule("_nprandom", (m) => {
@@ -581,10 +611,10 @@ newBuiltinModule("_nprandom", (m) => {
     if (g instanceof MT19937) {
       // (the key a copy, as the PCG words are: the generator changes only when every chunk is made, so a fill that
       //  falls back to JavaScript starts from the generator as it was)
-      const key = Uint32Array.from(g.key), meta = Float64Array.of(g.pos, g.hasGauss ? 1 : 0, g.gauss);
+      const key = Uint32Array.from(g.key), meta = Float64Array.of(g.pos, g.hasGauss, g.gauss);
       if (!inChunks(a.data, (out) => wasmRandom("mt", key, meta, dist, out, lo, rng, RANDOM_TABLES))) return false;
       g.key.set(key);
-      [g.pos, g.hasGauss, g.gauss] = [meta[0], meta[1] !== 0, meta[2]];
+      [g.pos, g.hasGauss, g.gauss] = [meta[0], meta[1], meta[2]];
       return true;
     }
     const words = BigUint64Array.of(g.state & M64, g.state >> 64n, g.inc & M64, g.inc >> 64n);
@@ -635,9 +665,11 @@ newBuiltinModule("_nprandom", (m) => {
   fn("binomial", (g: Gen, n: any, p: any, size: any, legacy: any) => {
     const sh = shape(size);
     if (sh === null) return binomial(g, binomN(BigInt(n)), O.fv(p) ?? Number(p), !!legacy);
-    const cnt = sh.reduce((a, b) => a * b, 1), vals = binomials(g, new Array(cnt).fill(n), new Array(cnt).fill(p), !!legacy);
-    let k = 0;
-    return fill(size, "int64", () => vals[k++]);
+    // (the array made first: a shape NumPy refuses, more than 64 dimensions say, refuses before any draw)
+    const a = empty(sh, toDtype("int64")), cnt = a.data.length;
+    const vals = binomials(g, new Array(cnt).fill(n), new Array(cnt).fill(p), !!legacy);
+    for (let i = 0; i < cnt; i++) a.data[i] = vals[i];
+    return a;
   });
   // one draw per (n, p) pair, in order, exactly (a list of numbers), refused as binomial's
   fn("binomial_each", (g: Gen, ns: any, ps: any, legacy: any) => binomials(g, ns, ps, !!legacy));
@@ -645,6 +677,8 @@ newBuiltinModule("_nprandom", (m) => {
   // right-aligned, a length-1 axis repeated), as NumPy's multi-iterator walks them
   fn("bidx", (s: any, full: any, n: any) => {
     const S = s.map(Number), F = full.map(Number), N = Number(n), off = F.length - S.length;
+    // (a broadcast past NumPy's 64 dimensions refused here, before any draw, as NumPy's multi-iterator refuses it)
+    if (F.length > 64) raise(T.ValueError, `maximum supported dimension for an ndarray is currently 64, found ${F.length}`);
     const ctr = new Array(F.length).fill(0), st = new Array(F.length).fill(0), out: number[] = [];
     for (let d = S.length - 1, m = 1; d >= 0; m *= S[d], d--) st[d + off] = S[d] === 1 ? 0 : m;
     for (let k = 0, at = 0; k < N; k++) {
@@ -699,9 +733,28 @@ newBuiltinModule("_nprandom", (m) => {
     return js;
   });
   // Generator.choice(replace=False): Floyd's algorithm (or a tail shuffle for
-  // large populations), then a shuffle, as numpy/random/_generator.pyx
-  fn("choice_noreplace", (g: Gen, popSize: any, size: any, shuffle: any) => {
-    const N = Number(popSize), k = Number(size);
+  // large populations), then a shuffle, as numpy/random/_generator.pyx.  The population an int64 (OverflowError past
+  // it, before any draw); the result for shape null one index, exactly (a Python int past 2**53), else an int64
+  // array of that shape, refused with the generator put back where an index is past what its doubles hold; the
+  // array made after the draws, as NumPy reshapes its flat result (a shape it refuses there has drawn, as NumPy's)
+  fn("choice_noreplace", (g: Gen, popSize: any, size: any, shuffle: any, shp: any) => {
+    const NB = BigInt(popSize), k = Number(size), sh = shape(shp);
+    if (NB >= 2n ** 63n) raise(T.OverflowError, "Python int too large to convert to C long");
+    // (the working memory admitted first: the tail shuffle's arange of the population, NumPy's MemoryError past what
+    // there is, or Floyd's result and set; the wide path never takes the tail, which no memory holds past 2**53)
+    const tail = NB > 10000n && BigInt(k) > NB / (shuffle ? 50n : 20n);
+    admitWork(tail ? 8 * Number(NB) : 24 * k, "choice");
+    const back = snapshot(g), idx: (number | bigint)[] = NB > 2n ** 53n ? floydWide(g, NB, k, !!shuffle) : choiceIdx(g, Number(NB), k, !!shuffle);
+    if (sh === null) return idx[0];
+    if (idx.some((v) => typeof v === "bigint" && BigInt(Number(v)) !== v)) {
+      back();
+      raise(T.NotImplementedError, "int64 values beyond 2**53 are not supported yet");
+    }
+    const a = empty(sh, toDtype("int64"));
+    for (let i = 0; i < idx.length; i++) a.data[i] = Number(idx[i]);
+    return a;
+  });
+  const choiceIdx = (g: Gen, N: number, k: number, shuffle: boolean): number[] => {
     const lem = (i: number) => lemireBounded(g, i);
     let idx: number[];
     // (NumPy's heuristic: a tail shuffle past 10000 when more than a 50th of the population is taken, or a 20th
@@ -741,6 +794,19 @@ newBuiltinModule("_nprandom", (m) => {
       }
     }
     return idx;
+  };
+  // bytes(length) as NumPy's RandomState.bytes and Generator.bytes: (length - 1) / 4 + 1 32-bit words (C's division,
+  // truncating toward zero, length a C long through int()), each next_uint32 (the uint32 draw of the full range),
+  // little-endian, cut as Python's [:length]; the words' array admitted before any draw (NumPy's errors for a negative
+  // count or one past memory)
+  fn("bytes", (g: Gen, length: any) => {
+    const L = cint(length, false), m = L - 1n, n = (m >= 0n ? m / 4n : -(-m / 4n)) + 1n;
+    if (n < 0n) raise(T.ValueError, "negative dimensions are not allowed");
+    admitArray([n], toDtype("uint32"));
+    const N = Number(n), buf = new Uint8Array(4 * N), dv = new DataView(buf.buffer);
+    for (let i = 0; i < N; i++) dv.setUint32(4 * i, g.next32(), true);
+    const end = L < 0n ? Math.max(0, 4 * N + Number(L)) : Math.min(4 * N, Number(L));
+    return new Obj.PyBytes(buf.slice(0, end));
   });
   fn("gauss_polar", (g: Gen, size: any) => {
     // Generator's normals are not NumPy's (NumPy uses a ziggurat); same distribution
@@ -764,10 +830,11 @@ newBuiltinModule("_nprandom", (m) => {
   });
   fn("zig_normal", (g: PCG64, size: any) => fill(size, "float64", () => zigNormal(g), g, 6));
   fn("zig_exponential", (g: PCG64, size: any) => fill(size, "float64", () => zigExponential(g), g, 7));
-  fn("get_state", (g: MT19937) => [Array.from(g.key), g.pos, g.hasGauss ? 1 : 0, g.gauss]);
+  fn("get_state", (g: MT19937) => [Array.from(g.key), g.pos, g.hasGauss, g.gauss]);
   // RandomState.set_state in NumPy's steps: the Gaussian cache, the key's first words, the position
+  // (has_gauss a C int, converted before either is set, as NumPy 2.5.1)
   fn("set_gauss", (g: MT19937, hasGauss: any, gauss: any) => {
-    g.hasGauss = !!Number(hasGauss);
+    g.hasGauss = Number(cint(hasGauss, true));
     g.gauss = O.fv(gauss) ?? Number(gauss);
     return null;
   });
@@ -775,12 +842,9 @@ newBuiltinModule("_nprandom", (m) => {
     g.key.set(key.map(Number));
     return null;
   });
-  // (the position as Cython's C int: through a C long first, each with CPython's words; then unchecked, as NumPy 2.5.1)
+  // (the position as Cython's C int; then unchecked, as NumPy 2.5.1)
   fn("set_pos", (g: MT19937, pos: any) => {
-    const b = BigInt(pos);
-    if (b >= 2n ** 63n || b < -(2n ** 63n)) raise(T.OverflowError, "Python int too large to convert to C long");
-    if (b >= 2n ** 31n || b < -(2n ** 31n)) raise(T.OverflowError, "value too large to convert to int");
-    g.pos = Number(b);
+    g.pos = Number(cint(pos, true));
     return null;
   });
   fn("next32", (g: Gen) => g.next32());
