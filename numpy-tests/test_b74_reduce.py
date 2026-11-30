@@ -391,3 +391,34 @@ show("prod int mask initial str", lambda: np.prod([2, 3], where=A([1, 0]), initi
 with_out("amax int mask 2-d mask out", lambda o: np.amax([2, 3], out=o, where=A([[1, 0]])), A(99))
 with_out("nanmin int mask out wrong ndim", lambda o: np.nanmin([[2, 3], [4, 5]], out=o, where=A([1, 0])), A([99, 99]))
 show("bitwise_or.reduce float bad mask initial list", lambda: np.bitwise_or.reduce([2.0, 3.0], where=A([True, False, True]), initial=[1, 2]))
+print("== a where= list's truth values taken once (a Flag is true on its first call only)")
+
+
+class Flag:
+    def __init__(self):
+        self.n = 0
+
+    def __bool__(self):
+        self.n += 1
+        return self.n == 1
+
+
+show("add.reduce initial 1 where [Flag, True]", lambda: np.add.reduce([2, 3], initial=1, where=[Flag(), True]))
+show("maximum.reduce initial 1 where [True, Flag]", lambda: np.maximum.reduce([2.0, 3.0], initial=1, where=[True, Flag()]))
+with_out("subtract.reduce initial 1 where [Flag, True] out", lambda o: np.subtract.reduce([2, 3], initial=1, where=[Flag(), True], out=o), A(99))
+with_out("sum where [Flag, True] out", lambda o: np.sum([2, 3], where=[Flag(), True], out=o), A(99))
+with_out("prod initial 1 where [Flag, True] out", lambda o: np.prod([2, 3], initial=1, where=[Flag(), True], out=o), A(99))
+with_out("amin initial 9 where [Flag, True] out", lambda o: np.amin([2.0, 3.0], initial=9, where=[Flag(), True], out=o), A(99.0))
+show("nanmin initial 9 where [Flag, True]", lambda: np.nanmin(A([2.0, 3.0]), initial=9, where=[Flag(), True]))
+with_out("all where [Flag, True] out", lambda o: np.all([0, 1], where=[Flag(), True], out=o), A(True))
+with_out("any where [Flag, False] out", lambda o: np.any([1, 0], where=[Flag(), False], out=o), A(False))
+print("== an extremum over axis=() from -0.0: NumPy's iterator buffers whole inner rows, up to 8192 elements, when that")
+print("   costs no more, and walks the operand row by row otherwise (the positions of -0.0 in the iterator's order)")
+for shape, n in [((171, 99), 99), ((3, 8198), 8196), ((3, 200, 102), 100), ((3, 29), 29)]:
+    Zb = np.zeros(shape)[..., :n:2]
+    Zb = Zb.transpose(tuple(range(Zb.ndim))[::-1])
+    for u in [np.nanmin, np.nanmax, np.fmin.reduce]:
+        for w in [True, A(True)]:
+            r = u(Zb, axis=(), initial=-0.0, where=w)
+            print("%s zeros %s[..., :%d:2].T axis () initial -0.0%s ->" % (u.__name__, shape, n, "" if w is True else " where 0-d True"),
+                  np.flatnonzero(np.signbit(r).transpose(tuple(range(r.ndim))[::-1])).tolist())

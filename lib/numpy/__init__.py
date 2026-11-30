@@ -832,8 +832,9 @@ def _reduce_out_check(name, a, axis, keepdims, out, where=True):
                          % (name, out.ndim, want, " (must match the operand's when keepdims=True)" if keepdims else ""))
     kept = list(range(nd)) if keepdims else [i for i in range(nd) if i not in axes]
     pairs = [(o, a.shape[k]) for o, k in zip(out.shape, kept)]
+    deep = where is not True and asarray(where).ndim > nd  # (refused after out's shape)
     try:  # (a where= mask not broadcast to the operand too)
-        bad = where is not True and broadcast_shapes(asarray(where).shape, a.shape) != a.shape
+        bad = where is not True and not deep and broadcast_shapes(asarray(where).shape, a.shape) != a.shape
     except ValueError:
         bad = True
     if bad or _builtins.any(o != d and o != 1 and d != 1 for o, d in pairs):
@@ -846,6 +847,8 @@ def _reduce_out_check(name, a, axis, keepdims, out, where=True):
         raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: %s->(%s%s) %s %s"
                          % (_shape_text(out.shape), ",".join(rem), "," if len(rem) == 1 == full else "", _shape_text(a.shape),
                             "" if where is True else _shape_text(asarray(where).shape) + " "))
+    if deep:
+        raise ValueError("input operand has more dimensions than allowed by the axis remapping")
     # (an operand's dimension of 1 is not stretched to a longer one of out's: its iterator refuses to broadcast it)
     if _builtins.any(d == 1 and o != 1 and not (keepdims and k in axes) for (o, d), k in zip(pairs, kept)):
         grown = list(a.shape)
@@ -1134,25 +1137,25 @@ class ufunc:
     def reduce(self, a, axis=0, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
         # (an explicit initial=None leaves the reduction without an identity, refused as NumPy refuses it; omitted, the
         # ufunc's own identity serves)
+        where = _where_once(where)
         first = initial is None
         if first:
             _no_identity(asarray(a), axis, where, self.__name__)
         if out is not None:
             out = _one_out(out)
-            # (into out, checked as NumPy's iterator checks it; computed in the loop for out's and the input's dtypes,
-            # no small ints promoted: int8 into an int64 out adds in int64)
+            # (into out, in the loop for out's and the input's dtypes: int8 into an int64 out adds in int64)
             if dtype is not None:
                 self._loop(dtype)  # (a loop the ufunc doesn't have refused first, as NumPy's)
             elif isinstance(out, ndarray) and self._op in _BOOL_OUT and self._op not in ("logical_and", "logical_or", "logical_xor") \
                     and asarray(a).dtype.kind != "b":
-                # (a comparison's bool output is not its operands' dtype: NumPy's refusal, out untouched, B74)
+                # (a comparison's bool output: NumPy's refusal, B74)
                 raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s, %s) -> None"
                                       % (self.__name__, _dtype_class(bool_), _dtype_class(asarray(a).dtype)))
             elif isinstance(out, ndarray) and self._op in ("logical_and", "logical_or", "logical_xor"):
-                # (a logical ufunc's loop is bool whatever out's dtype: the results converted into out, B74)
+                # (a logical ufunc's loop is bool, B74)
                 dtype = bool_
             elif isinstance(out, ndarray):
-                # (the loop for out's and the input's dtypes first: none is NumPy's TypeError, before out's shape, B74)
+                # (the loop for out's and the input's dtypes first, B74)
                 try:
                     dtype = self._acc_loop(out.dtype, asarray(a).dtype)
                 except NotImplementedError:
@@ -1165,7 +1168,8 @@ class ufunc:
             if dtype is None:
                 dtype = self._acc_loop(out.dtype, asarray(a).dtype)
             if initial is not None and initial is not _NoValue:
-                # (initial converted to the loop's dtype, cast into out and read back, as NumPy's, B74)
+                _reduce_axes(asarray(a), axis)  # (initial converted to the loop's dtype after the axes are checked,
+                # cast into out and read back, as NumPy's, B74)
                 initial = asarray(_pack(initial, dtype)).astype(out.dtype)[()]
             none = initial is None or initial is _NoValue
             if self._op in ("maximum", "minimum", "fmax", "fmin") and none and where is True:
@@ -1174,8 +1178,7 @@ class ufunc:
                 if r is not None:
                     return r
             elif self.identity is None and none and where is True:
-                # (any other reduction without an identity: NumPy's two steps too, its loop the ufunc's for out's and
-                # the input's dtypes (B74): subtract of float32 [1.25, -2.75] into an int16 out is 1 - -2.75, 3)
+                # (any other reduction without an identity: NumPy's two steps too, B74)
                 r = self._two_steps(a, axis, out, keepdims, _dtype_of(dtype))
                 if r is not None:
                     return r
@@ -1192,7 +1195,7 @@ class ufunc:
         quick = {"add": sum, "multiply": prod, "maximum": amax, "minimum": amin, "logical_and": all,
                  "logical_or": any}
         masked = where is not True and self._op in ("add", "multiply", "maximum", "minimum")
-        # (a where= mask of logical_or or logical_and without initial: any's or all's, which take it (B74))
+        # (logical_or's or logical_and's mask without initial: any's or all's, B74)
         lmasked = where is not True and initial is None and self._op in ("logical_and", "logical_or") and a.dtype.kind != "O"
         # (a float sum or product in uint64 goes to sum or prod with its dtype, which keep a negative element congruent
         # modulo 2**64 and wrap once at the end, as NumPy's arithmetic does: no whole-array cast first)
@@ -1262,15 +1265,14 @@ class ufunc:
             # (add and multiply reduce bools and small ints in the default integer, as sum does (B74): int8 [127, 127]
             # from 1 is int64 255)
             a = a.astype(uint64 if a.dtype.kind == "u" else int64)
-        # (the loop's dtype as NumPy resolves it from the operand's (B74); the reduction starts from initial converted
-        # to it, or else from the ufunc's identity, or else from its first element)
+        # (the loop's dtype from the operand's (B74); the start initial in it, or the identity, or the first element)
         if a.dtype.kind == "O" and initial is None and where is not True:
             _no_identity(a, axis, where, self.__name__)  # (an object reduction has no identity, B74)
         L = self._acc_loop(a.dtype, a.dtype)
         if L == uint64 and self._op == "bitwise_and" and initial is None and not first:
             # (its identity 2**64 - 1, beyond the runtime's uint64s: in int64, whose -1 it is)
             return asarray(self.reduce(a.astype(int64), axis, None, None, keepdims, _NoValue, where)).astype(uint64)[()]
-        # (a where= mask, checked before initial (B74): a lane it leaves out takes no part; it needs a start)
+        # (a where= mask, before initial (B74): a lane it leaves out takes no part)
         m = None if where is True else _where_mask(a, where, axis)
         if initial is not None:
             start = _pack(initial, L)
@@ -1782,6 +1784,11 @@ def _where_mask(a, where, axis):
     return broadcast_to(w, a.shape)
 
 
+def _where_once(where):
+    # (each truth value taken once, as NumPy's, B74)
+    return where if where is True or isinstance(where, ndarray) else _where_mask(None, where, None)
+
+
 def _count(a, axis):
     n = 1
     for ax in _axes(a, axis):
@@ -2165,6 +2172,7 @@ def _into_two_steps(a, axis, out, keepdims, is_max, first, loop=None):
 
 def _amaxmin(a, axis, out, keepdims, initial, where, is_max):
     # (amax's and amin's)
+    where = _where_once(where)
     _high_out(out)
     if out is not None and initial is not None and not _backwards(a):
         # (into out from initial: the loop resolved from out's dtype, initial converted to it, B74)
@@ -2234,9 +2242,9 @@ def ptp(a, axis=None, out=None, keepdims=False):
 
 
 def _logical_where(a, axis, out, keepdims, where, fill):
-    # (all's (fill True) or any's: out checked; where= (B74), the mask checked as a reduction's, then a lane it leaves
-    # out given the identity, True for all, False for any, which changes nothing)
+    # (all's (fill True) or any's, B74: a lane where= leaves out given the identity)
     _high_out(out)
+    where = _where_once(where)
     out = _reduction_out("logical_and" if fill else "logical_or", a, axis, keepdims, out, where)
     a = asarray(a)
     if where is not True:
@@ -2327,6 +2335,7 @@ def _nan_minmax(a, axis, out, keepdims, initial, where, is_max):
     # (NumPy's nanmax/nanmin reduce with fmax/fmin, the names in their errors; a where mask needs initial first)
     # (the runtime's first-wins fold skips a NaN element itself; only a complex array is filled first)
     name = "fmax" if is_max else "fmin"
+    where = _where_once(where)
     if isinstance(a, ndarray) and a.dtype.kind != "O":
         out = None if out is None else _one_out(out)  # (fmax's reduce takes out= by keyword: a tuple of one too)
     else:

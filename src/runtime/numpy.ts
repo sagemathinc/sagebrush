@@ -2966,23 +2966,51 @@ function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boole
     return out;
   }
   const agree = (x: number[]) => iterAxisOrder(nd, [x]).filter((i) => R.includes(i) || K.includes(i)).join() === perm.join();
-  if (!R.length && run.length < K.length && (!md || agree(mst))) {
-    // (no axis reduced (axis=()), the kept ones not one run: NumPy's buffer holds the elements in the iterator's order,
-    // 8192 at a time, each run of them (of kept ones, masked) folded into out as a contiguous row (B74))
+  // (no axis reduced (axis=()), the kept ones not one run: buffered or not as NumPy's iterator chooses (its
+  // npyiter_find_buffering_setup, the axes that chain for every operand merged first: a core of the inner ones,
+  // buffered where an operand doesn't chain over it and the cost (1 + the operands buffered) / min(size, 8192) is no
+  // worse); unbuffered, each row below, as before (B74))
+  const ops = md ? [st, mst] : [st], dn: number[] = [], ds: number[][] = ops.map(() => []), one = ops.map(() => 1);
+  for (const i of R.length ? [] : perm) {
+    const t = dn.length - 1;
+    if (t >= 0 && ops.every((x, o) => ds[o][t] * dn[t] === x[i])) dn[t] *= a.shape[i];
+    else {
+      dn.push(a.shape[i]);
+      ops.forEach((x, o) => ds[o].push(x[i]));
+    }
+  }
+  let size = dn[0] ?? 1, cost = 1, bDim = 0, bCost = 1, bSize = size, bCore = 1;
+  for (let k = 1; k < dn.length && !(size >= 8192 && cost > 1); k++) {
+    ops.forEach((_, o) => {
+      if (one[o] !== k) return;
+      if (ds[o][k - 1] * dn[k - 1] === ds[o][k]) one[o]++;
+      else cost++;
+    });
+    const core = size;
+    size *= dn[k];
+    if (cost * bSize <= bCost * (size > 8192 && cost > 1 ? 8192 : size)) [bCost, bCore, bSize, bDim] = [cost, core, size, k];
+  }
+  if (!R.length && run.length < K.length && one.some((x) => x <= bDim)) {
+    // (buffered: the elements in the iterator's order, in chunks of whole cores up to 8192, none past the outer axis's
+    // end, each run of them (of kept ones, masked) folded into out as a row: contiguous, or read by its own stride where
+    // the operand chains (only the mask buffered))
     const N = prod(K.map((i) => a.shape[i])), ord = [...perm].reverse(), sh = ord.map((i) => a.shape[i]);
+    const blk = bCore * dn[bDim], chunk = bSize > 8192 ? bCore * Math.floor(8192 / bCore) : bSize;
     admitWork(N * 17, "the reduction");
     const buf = new Float64Array(N), at: number[] = new Array(N), bm = md ? new Uint8Array(N) : null;
-    loop1(sh, ord.map((i) => st[i]), a.offset, (p, k) => (buf[k] = d[p]));
+    const own = one[0] > bDim, s0 = own ? ds[0][0] : 1;
+    loop1(sh, ord.map((i) => st[i]), a.offset, (p, k) => (buf[k] = own ? p : d[p]));
     loop1(sh, ord.map((i) => ost[i]), 0, (q, k) => (at[k] = q));
     if (bm) loop1(sh, ord.map((i) => mst[i]), mask!.offset, (q, k) => (bm[k] = md![q] ? 1 : 0));
-    d = buf;
-    for (let c = 0; c < N; c += 8192) {
-      const e = Math.min(c + 8192, N);
-      for (let i = c, j = c; i < e; i = j) {
-        for (j = i + 1; (!bm || bm[i]) && j < e && (!bm || bm[j]); ) j++;
-        if (!bm || bm[i]) bin(od, 0, at, i, j - i, 1, i);
+    if (!own) d = buf;
+    for (let b = 0; b < N; b += blk)
+      for (let c = b; c < b + blk; c += chunk) {
+        const e = Math.min(c + chunk, b + blk);
+        for (let i = c, j = c; i < e; i = j) {
+          for (j = i + 1; (!bm || bm[i]) && j < e && (!bm || bm[j]); ) j++;
+          if (!bm || bm[i]) bin(od, 0, at, own ? buf[i] : i, j - i, s0, i);
+        }
       }
-    }
     return out;
   }
   if (!K.length && run.length < R.length && (!md || agree(mst))) {
