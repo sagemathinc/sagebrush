@@ -293,13 +293,15 @@ class MIPVariable:
     """
 
     def __init__(self, p, vtype, nonnegative, name):
-        self._p, self._type, self._nonneg, self._name = p, vtype, nonnegative, name
+        self._p, self._type, self._name = p, vtype, name
+        self._lo = 0 if nonnegative or vtype == "binary" else None
+        self._hi = 1 if vtype == "binary" else None
         self._dict = {}
 
     def __getitem__(self, key):
         if key not in self._dict:
-            i = self._p._new_var(self._type, 0 if (self._nonneg or self._type == "binary") else None,
-                                 1 if self._type == "binary" else None,
+            lo, hi = (0, 1) if self._type == "binary" else (self._lo, self._hi)
+            i = self._p._new_var(self._type, lo, hi,
                                  ("%s[%s]" % (self._name, _keystr(key))) if self._name else None)
             self._dict[key] = LinearFunction({i: 1})
         return self._dict[key]
@@ -307,8 +309,10 @@ class MIPVariable:
     def __repr__(self):
         kind = {"binary": "binary", "integer": "integer", "real": "real"}[self._type]
         s = "MIPVariable%s with %d %s component%s" % (" " + self._name if self._name else "", len(self._dict), kind, "" if len(self._dict) == 1 else "s")
-        if self._nonneg and self._type != "binary":
+        if self._lo == 0 and self._type != "binary":
             s += ", >= 0"
+        if self._hi == 1 and self._type != "binary":
+            s += ", <= 1"
         return s
 
     def keys(self):
@@ -601,8 +605,7 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_binary(x[0]); p.is_binary(x[0])
             True
         """
-        for i in self._indices_of(v):
-            self._types[i], self._lo[i], self._hi[i] = "binary", 0, 1
+        self._set_type(v, "binary")
 
     def set_integer(self, v):
         """Make variables integer.
@@ -612,8 +615,7 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(); p.set_integer(x[0]); p.is_integer(x[0])
             True
         """
-        for i in self._indices_of(v):
-            self._types[i] = "integer"
+        self._set_type(v, "integer")
 
     def set_real(self, v):
         """Make variables real.
@@ -623,13 +625,26 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(integer=True); p.set_real(x[0]); p.is_real(x[0])
             True
         """
-        for i in self._indices_of(v):
-            self._types[i] = "real"
+        self._set_type(v, "real")
 
-    def _indices_of(self, v):
+    def _set_type(self, v, kind):
         if isinstance(v, MIPVariable):
-            return [self._index(f) for f in v.values()]
-        return [self._index(v)]
+            # Preserve the initial bounds for future nonbinary columns.
+            v._type = kind
+            if v._p is not self and v:
+                raise KeyError(next(iter(v.values())))
+            indices = [self._index(f) for f in v.values()]
+        else:
+            indices = [self._index(v)]
+        for i in indices:
+            self._types[i] = kind
+            if kind == "binary":
+                self._lo[i], self._hi[i] = 0, 1
+            elif kind == "real":
+                self._lo[i] = 0
+
+    def _column_is_binary(self, i):
+        return self._types[i] != "real" and self._lo[i] == 0 and self._hi[i] == 1
 
     def is_binary(self, v):
         """Whether the variable is binary.
@@ -639,7 +654,7 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(binary=True); p.is_binary(x[0])
             True
         """
-        return self._types[self._index(v)] == "binary"
+        return self._column_is_binary(self._index(v))
 
     def is_integer(self, v):
         """Whether the variable is integer.
@@ -649,7 +664,8 @@ class MixedIntegerLinearProgram:
             sage: p = MixedIntegerLinearProgram(); x = p.new_variable(integer=True); p.is_integer(x[0])
             True
         """
-        return self._types[self._index(v)] == "integer"
+        i = self._index(v)
+        return self._types[i] != "real" and not self._column_is_binary(i)
 
     def is_real(self, v):
         """Whether the variable is real (continuous).

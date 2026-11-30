@@ -1,0 +1,8 @@
+empty to binary 0 MIPVariable with 0 binary components (True, False, False, 0.0, 1.0)
+fractional binary MIPSolverException GLPK: Problem has no feasible solution
+to binary (True, False, False, 0.0, 1.0) (True, False, False, 0.0, 1.0)
+to integer (True, False, False, 0.0, 1.0) (False, True, False, 0.0, None)
+to real (False, False, True, 0.0, 1.0) (False, False, True, 0.0, 9.0) (False, False, True, 0.0, None)
+initial binary bounds MIPVariable with 0 integer components, >= 0, <= 1 (True, False, False, 0.0, 1.0)
+fractional real 0.5 0.5
+foreign family KeyError (False, False, True, None, None) (True, False, False, 0.0, 1.0)
