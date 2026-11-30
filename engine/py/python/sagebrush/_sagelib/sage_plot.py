@@ -7,6 +7,7 @@ notebook and save to .svg files.
 """
 
 import math
+from _graphics import _raw_float
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, render_svg, render_frame,
                        render_animation, adaptive_sample, show as _show, save_svg, save_figure, TAB10, describe_svg)
 
@@ -1081,7 +1082,7 @@ def _point2(q):
         if len(q) != 2:
             raise ValueError("too many values to unpack (expected 2, got %d)" % len(q)) if len(q) > 2 else \
                 ValueError("not enough values to unpack (expected 2, got %d)" % len(q))
-        return float(q[0]), float(q[1])
+        return _raw_float(q[0]), _raw_float(q[1])
     z = complex(q)
     return z.real, z.imag
 
@@ -1185,6 +1186,12 @@ def point(points, **options):
 
         sage: point((1, 2)), point([(0, 0), (1, 1)], size=30)
         (Graphics object consisting of 1 graphics primitive, Graphics object consisting of 1 graphics primitive)
+
+    A coordinate past the doubles' range is an infinity of its sign, as in
+    Sage's data (and isn't drawn)::
+
+        sage: list(point([(10^400, 1), (2, 3)])[0].xdata), list(polygon([(-10^400, 0), (1, 1), (0, 1)])[0].xdata)
+        ([inf, 2.0], [-inf, 1.0, 0.0])
     """
     if not isinstance(points, (tuple, list)):
         # (an iterator read once: zip(xs, ys))
