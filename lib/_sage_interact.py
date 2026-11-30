@@ -477,5 +477,3 @@ def _abbreviate(default):
     if isinstance(default, (list, dict)):
         return selector(default, _label_first=True)
     return input_box(default)
-
-
