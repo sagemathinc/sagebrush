@@ -23,7 +23,11 @@ Bun.serve({
   port,
   async fetch(req) {
     let p = new URL(req.url).pathname;
-    if (p === "/") { await build(); p = "/index.html"; } // (a reload rebuilds: the demo tracks the working tree)
+    if (p === "/") {
+      // (a reload rebuilds: the demo tracks the working tree; a failed build is shown, never a hang)
+      try { await build(); } catch (e) { return new Response(`<pre>The pilot didn't build:\n${String((e as Error).stack ?? e).replace(/</g, "&lt;")}</pre>`, { status: 500, headers: { "content-type": "text/html" } }); }
+      p = "/index.html";
+    }
     const f = Bun.file(join(out, p.replace(/^\/+/, "").replace(/\.\.+/g, "")));
     return (await f.exists()) ? new Response(f) : new Response("not found", { status: 404 });
   },
