@@ -7057,6 +7057,8 @@ def _factorization(n):
                 continue
             if g.degree() == 0:
                 continue
+            if R._base is _sp.ZZ and g.leading_coefficient() < 0:
+                g = -g  # (a positive leading coefficient, as Magma's factors over Z)
             out.append(MTuple([g, e]))
         if R._base is _sp.QQ:
             # monic factors over Q, the leading coefficient apart
@@ -7064,7 +7066,16 @@ def _factorization(n):
         # by degree, then the coefficients from the top (Magma's order)
         out.sort(key=lambda t: (t[0].degree(), list(reversed(t[0].list()))))
         consts = [MTuple([R(p), e]) for p, e in sorted(consts)]
-        return _multi([MSeq(consts + out), _m_num(n.leading_coefficient())], show=1)
+        lc = n.leading_coefficient()
+        if R._base is _sp.ZZ:
+            # (over Z the content's primes are among the factors: the unit is
+            # the sign, as Magma's: Factorization(2*x+1) is [<2*x+1, 1>], 1)
+            u = 1 if lc > 0 else -1
+        elif R._base is _sp.QQ:
+            u = _qelt(lc)  # (the leading coefficient, a FldRatElt, as Magma's)
+        else:
+            u = _m_num(lc)
+        return _multi([MSeq(consts + out), u], show=1)
     if isinstance(n, bool) or not isinstance(n, (int, _Fraction)) or not _Fraction(n).denominator == 1:
         raise _bad_types("Factorization", [n])
     if n == 0:
