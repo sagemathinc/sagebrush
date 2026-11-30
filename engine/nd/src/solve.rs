@@ -448,6 +448,52 @@ mod tests {
         assert_eq!((rep.structure, rep.status, rep.rcond), (Structure::General, Status::Solved, 0.0), "{rep:?}");
     }
 
+    /// Audit B157's MATLAB-mode witnesses, through the public solve, on every kernel:
+    /// - #3: diag(2^-1074, 1) \ [2^-1074, 1] is [1, 1] with rcond 2^-1074 and the nearly-singular status (it was
+    ///   rcond 0, Solved); the largest f64 alone has rcond 1 (it was Inf);
+    /// - #2: [[1, 0, 1], [0, 1, 1], [1, 1, 6]] \ h [1, 1, 1] (h = 2^1023) is [5h/4, 5h/4, -h/4] by Cholesky, rcond
+    ///   1/14 (it was [NaN, +Inf, -Inf] and Solved);
+    /// - #5: [[1, 1], [0, 0]] \ [1, 0] (upper) and [[0, 0], [1, 1]] \ [0, 1] (lower) are [NaN, NaN], singular at
+    ///   their zero diagonal (they were [1, 0] and [0, 1]);
+    /// - #1: the order-65 overflowing LU update gives the last unit vector, Solved.
+    #[test]
+    fn the_audits_witnesses_in_matlab_mode() {
+        let h = 2f64.powi(1023);
+        let t = 5e-324;
+        for k in kernels() {
+            let (x, rep, _) = run(k, &[t, 0.0, 0.0, 1.0], &[t, 1.0], 2, 1);
+            assert_eq!((x[0], x[1]), (1.0, 1.0));
+            assert_eq!((rep.structure, rep.status, rep.rcond), (Structure::Diagonal, Status::NearlySingular, t), "{rep:?}");
+            let (x, rep, _) = run(k, &[f64::MAX], &[f64::MAX], 1, 1);
+            assert_eq!((x[0], rep.status, rep.rcond), (1.0, Status::Solved, 1.0), "{rep:?}");
+            let a = [1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 6.0];
+            let (x, rep, _) = run(k, &a, &[h, h, h], 3, 1);
+            assert_eq!(x, vec![1.25 * h, 1.25 * h, -0.25 * h], "{}", k.name());
+            assert_eq!((rep.structure, rep.status), (Structure::Spd, Status::Solved));
+            assert!((rep.rcond - 1.0 / 14.0).abs() <= 1e-15, "{rep:?}");
+            let (x, rep, _) = run(k, &[1.0, 0.0, 1.0, 0.0], &[1.0, 0.0], 2, 1);
+            assert!(x.iter().all(|v| v.is_nan()), "{}: {x:?}", k.name());
+            assert_eq!((rep.structure, rep.status, rep.rcond), (Structure::Upper, Status::Singular(1), 0.0));
+            let (x, rep, _) = run(k, &[0.0, 1.0, 0.0, 1.0], &[0.0, 1.0], 2, 1);
+            assert!(x.iter().all(|v| v.is_nan()), "{}: {x:?}", k.name());
+            assert_eq!((rep.structure, rep.status), (Structure::Lower, Status::Singular(0)));
+            let n = 65;
+            let mut a = vec![0.0; n * n];
+            for i in 0..n {
+                a[i + i * n] = 1.0;
+            }
+            a[n - 1] = 1.0;
+            a[(n - 1) + n] = 1.0;
+            a[(n - 1) * n] = h;
+            a[1 + (n - 1) * n] = h;
+            a[(n - 1) + (n - 1) * n] = h;
+            let b = a[(n - 1) * n..].to_vec();
+            let (x, rep, _) = run(k, &a, &b, n, 1);
+            assert_eq!((rep.structure, rep.status), (Structure::General, Status::Solved), "{rep:?}");
+            assert!(x[..n - 1].iter().all(|&v| v == 0.0) && x[n - 1] == 1.0, "{}: {:?}", k.name(), &x[..3]);
+        }
+    }
+
     /// rcond exactly eps is not "nearly singular" (0 < rcond < eps, strictly; grader G2): diag(1, eps) has
     /// ||A^-1||_1 = 1/eps = 2^52 exactly, so rcond = 2^-52 = eps exactly.
     #[test]
