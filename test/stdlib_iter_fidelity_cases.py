@@ -247,3 +247,73 @@ class DU(defaultdict):
 
 show("DE([1]) + deque([2])", lambda: DE([1]) + deque([2]))
 show("{'a': 1} | DU(int, b=2)", lambda: (lambda r: (type(r).__name__, dict(r), r.default_factory))({"a": 1} | DU(int, b=2)))
+
+
+def pulls(it, k):
+    out = []
+    for _ in range(k):
+        try:
+            out.append(repr(next(it)))
+        except BaseException as e:
+            out.append("!" + type(e).__name__)
+    return out
+
+
+# OrderedDict views see a key moved before their first pull, both ways
+for view in ("keys", "values", "items"):
+    for rev in (False, True):
+        o = OrderedDict.fromkeys("abc")
+        v = getattr(o, view)()
+        it = reversed(v) if rev else iter(v)
+        o.move_to_end("b", last=rev)
+        show(f"OrderedDict {view}() {'reversed' if rev else 'forward'}, a key moved before a pull", lambda: pulls(it, 2))
+
+
+# move_to_end and the views read the dict itself, never a subclass's __contains__ or __getitem__
+class ODNoContains(OrderedDict):
+    def __contains__(self, key):
+        return False
+
+
+class OD99(OrderedDict):
+    def __getitem__(self, key):
+        return 99
+
+
+o = ODNoContains.fromkeys("abc")
+show("move_to_end past a subclass's __contains__", lambda: (o.move_to_end("a"), list(o)))
+o = OD99(a=1, b=2)
+show("OrderedDict views past a subclass's __getitem__", lambda: (list(o.values()), list(o.items()), list(reversed(o.values())), list(reversed(o.items()))))
+
+
+# deque *: the count read before the copy is made; repr by iterating, a subclass's __iter__ too
+log = []
+
+
+class DLog(deque):
+    def __init__(self, *a):
+        log.append("init")
+        super().__init__(*a)
+
+
+class Two:
+    def __index__(self):
+        log.append("index")
+        return 2
+
+
+d = DLog([1])
+log = []
+show("deque subclass * order", lambda: (d * Two(), log))
+log = []
+show("deque subclass rmul order", lambda: (Two() * d, log))
+show("deque * non-int", lambda: deque([1]) * 1.5)
+show("deque * huge", lambda: deque([1]) * 2**64)
+
+
+class DIter(deque):
+    def __iter__(self):
+        return iter([8, 9])
+
+
+show("deque subclass repr by its __iter__", lambda: (repr(DIter([1, 2])), repr(DIter([1], 3))))

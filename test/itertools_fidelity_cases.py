@@ -434,3 +434,21 @@ for n in (sys.maxsize, 2**60):
             return "MemoryError"
     show(f"next(batched([1], {n}))", go)
 show("batched([1], sys.maxsize) made", lambda: type(batched([1], sys.maxsize)).__name__)
+
+
+# count's int start and step read by value: no subclass's __int__ or __eq__
+class I9(int):
+    def __int__(self):
+        return 9
+
+
+class EqOne(int):
+    def __eq__(self, other):
+        return True
+
+    __hash__ = int.__hash__
+
+
+show("count of an int subclass with __int__", lambda: (pulls(count(I9(2)), 3), repr(count(I9(2)))))
+show("count by an int subclass equal to everything", lambda: (pulls(count(2, EqOne(5)), 3), repr(count(2, EqOne(5)))))
+show("count by an int subclass of value 1", lambda: (pulls(count(I9(2), EqOne(1)), 3), repr(count(2, EqOne(1)))))

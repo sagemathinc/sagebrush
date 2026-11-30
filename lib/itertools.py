@@ -71,8 +71,14 @@ class count:
         if not _is_number(start) or not _is_number(step):
             raise TypeError("a number is required")
         self = object.__new__(cls)
-        self._fast = isinstance(start, int) and -9223372036854775808 <= start <= _SSIZE_HI and isinstance(step, int) and step == 1
-        self._cnt = int(start) if self._fast else start
+        # (an int start and step read by value, as CPython's PyLong_AsSsize_t and PyLong_AsLong: no subclass's
+        # __int__, __index__ or __eq__ runs)
+        fast = isinstance(start, int) and isinstance(step, int)
+        if fast:
+            cnt = int.__index__(start)
+            fast = -9223372036854775808 <= cnt <= _SSIZE_HI and int.__index__(step) == 1
+        self._fast = fast
+        self._cnt = cnt if fast else start
         self._step = step
         return self
 
@@ -86,7 +92,7 @@ class count:
 
     def __repr__(self):
         name = type(self).__name__
-        if self._fast or (isinstance(self._step, int) and self._step == 1):
+        if self._fast or (isinstance(self._step, int) and int.__index__(self._step) == 1):
             return "%s(%r)" % (name, self._cnt)
         return "%s(%r, %r)" % (name, self._cnt, self._step)
 
