@@ -15165,6 +15165,11 @@
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
   "reason": "the decision-tree kernel's footprint bound B = min(4 GiB, ARRAY_LIMITS.bytes, the engine's E), retired debt included (fails closed on an inexact sum): MemoryError through memoryGuard before anything is made (design note sklearn-trees r3 section 6)"
  },
+ "src/runtime/types.ts :: expand :: if (depth >= 1) raise(T.ValueError, \"Max string recursion exceeded\"); #0": {
+  "class": "none",
+  "owner": "python runtime",
+  "reason": "CPython's own limit on nested replacement fields in a format spec (two levels), not a resource bound"
+ },
  "src/runtime/types.ts :: flush :: if (size > MAX_STR) raise(T.MemoryError); #0": {
   "class": "2",
   "owner": "pyjs containers/runtime memory",

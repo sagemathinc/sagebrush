@@ -231,6 +231,11 @@ class float32(float, floating):
     def __str__(self):
         return _np.format_f32(float(self))
 
+    # (NumPy's generic.__format__: the value as a Python float, formatted, an
+    # empty spec too: f"{np.float32(1e7)}" is '10000000.0', not its str)
+    def __format__(self, spec):
+        return format(float(self), spec)
+
 
 class float16(floating):
     """Half precision: not supported yet (NumPy stores it in binary16)."""

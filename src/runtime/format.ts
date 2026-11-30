@@ -3,6 +3,7 @@
 import { T, markRaised, FloatBox, PyDict, typeOf, lookupType, raise, isType, dictKeyOf, dictGet, hooks, Ellipsis, NotImplemented, PyBytes, PyByteArray, StrLayout, PrimBox, typeName, isinstance, toPyExc } from "./object";
 import { PySet, setItems, isPyInt, fv, lookupSpecial, specialOf, intResult, floatResult, bigToFloat, strFormatOpHook, id, index, normBig, PySlice, pollInterrupt, bitLengthSmallCopies, bitLengthSmallCopiesSigned } from "./ops";
 import { admitHeap } from "./heap";
+import * as AC from "./argconv";
 import * as FD from "./fdlibm";
 import * as SP from "./strpos";
 
@@ -245,6 +246,9 @@ export function formatExp(x: number, p: number, upper = false, alt = false): str
 
 function formatGeneral(x: number, p: number, upper: boolean, alt: boolean, noneType: boolean): string {
   if (p === 0) p = 1;
+  // (a double's exact decimal expansion has at most 767 significant digits: past 800, without '#', the digits
+  // beyond are zeros that are dropped, and the notation is the same, so a huge precision costs nothing)
+  if (!alt && p > 800) p = 800;
   const [, k] = sciDigits(x, p - 1);
   let s: string;
   // (the omitted type switches to exponent notation one digit sooner than 'g', as CPython's ADD_DOT_0: at k >= p - 1)
@@ -528,13 +532,40 @@ interface Spec {
   // (Python 3.14's grouping of the fraction's digits: ',' or '_' after the precision)
   frac: string;
   type: string;
+  // (a sign written in the spec, '-' too: refused where CPython refuses any, for str and 'c')
+  explicitSign?: boolean;
+}
+
+// (a run of decimal digits, Unicode ones too (CPython's Py_UNICODE_TODECIMAL), as its value: each digit's value is
+// its distance from the start of its run of ten)
+// (Unicode 16's decimal digits, CPython 3.14's: the engine's, but for Unicode 17's U+11DE0..U+11DE9, as types.ts's ND)
+const ND_ONE = "(?![\\u{11DE0}-\\u{11DE9}])\\p{Nd}";
+export const ND_RUN = new RegExp(`^(?:${ND_ONE})+$`, "u");
+
+export function decimalValue(ds: string): number {
+  return Number(decimalInt(ds));
+}
+
+// (the same as a Python int, exact: a str.format index or key)
+export function decimalInt(ds: string): any {
+  let v = 0n;
+  for (const c of ds) {
+    const k = c.codePointAt(0)!;
+    let z = k;
+    if (k >= 48 && k <= 57) z = 48;
+    else while (/\p{Nd}/u.test(String.fromCodePoint(z - 1))) z--;
+    v = v * 10n + BigInt((k - z) % 10);
+    if (v > 0x7fffffffffffffffn) raise(T.ValueError, "Too many decimal digits in format string");
+  }
+  return normBig(v);
 }
 
 // (tn: the type named in an invalid spec's error, as CPython 3.14's; the grouping checked against the
 // presentation type, or the object's default one, as its parse_internal_render_format_spec checks it: ',' with
 // decimal and float types only, '_' with those and b, o, x, X)
+const SPEC = new RegExp(`^(?:(.)?([<>=^]))?([-+ ])?(z)?(#)?(0)?((?:${ND_ONE})+)?([,_])?(?:\\.((?:${ND_ONE})*)([,_])?)?([bcdeEfFgGnosxX%])?$`, "su");
 function parseSpec(spec: string, tn: string): Spec {
-  const m = /^(?:(.)?([<>=^]))?([-+ ])?(z)?(#)?(0)?(\d+)?([,_])?(?:\.(\d*)([,_])?)?([bcdeEfFgGnosxX%])?$/su.exec(spec);
+  const m = SPEC.exec(spec);
   if (m === null) raise(T.ValueError, `Invalid format specifier '${spec}' for object of type '${tn}'`);
   if (m[9] === "" && m[10] === undefined) raise(T.ValueError, "Format specifier missing precision");
   const t = m[11] ?? (tn === "str" ? "s" : tn === "int" || tn === "bool" ? "d" : "");
@@ -547,20 +578,35 @@ function parseSpec(spec: string, tn: string): Spec {
     z: !!m[4],
     alt: !!m[5],
     zero: !!m[6],
-    width: m[7] ? parseInt(m[7]) : 0,
+    width: m[7] ? decimalValue(m[7]) : 0,
     grouping: m[8] ?? "",
-    precision: m[9] ? parseInt(m[9]) : -1,
+    precision: m[9] ? decimalValue(m[9]) : -1,
     frac: m[10] ?? "",
     type: m[11] ?? "",
+    explicitSign: !!m[3],
   };
 }
 
 // Zero padding with a grouping separator pads the digits themselves, so the
-// zeros get separators too ('{:07,}'.format(0) == '000,000').
-function zeroGroup(digits: string, sep: string, n: number, need: number): string {
-  let g = group(digits, sep, n);
-  while (g.length < need) g = group((digits = "0" + digits), sep, n);
-  return g;
+// zeros get separators too ('{:07,}'.format(0) == '000,000'): the fewest digits
+// whose grouped length reaches the width, found by count, then grouped once
+// (around: the sign, prefix and fraction written beside the digits)
+function zeroGroup(digits: string, sep: string, n: number, need: number, around: number): string {
+  // (a width past the longest string refused first, as a str's padding is (allocStr): past 2**53 the count below
+  // could not advance)
+  AC.allocStr(need + around);
+  // (L(d) = d + floor((d - 1) / n) grows by 1 or 2 a step: start just below the width's share of digits)
+  let d = Math.max(digits.length, need - Math.ceil(need / (n + 1)) - 1);
+  while (d + Math.floor((d - 1) / n) < need) d++;
+  // (then the result's own length, which can pass the width by one where a separator would lead
+  // ('{:04,}'.format(0) == '0,000'): refused at the same limit)
+  AC.allocStr(d + Math.floor((d - 1) / n) + around);
+  // (the groups the digits reach grouped, the zeros before them repeated whole: one piece per group would not fit
+  // the heap near the longest string)
+  const k = Math.ceil(digits.length / n) * n;
+  if (d <= k) return group(digits.padStart(d, "0"), sep, n);
+  const r = d - k;
+  return (r % n ? "0".repeat(r % n) + sep : "") + ("0".repeat(n) + sep).repeat(Math.floor(r / n)) + group(digits.padStart(k, "0"), sep, n);
 }
 
 // (the fraction's digits in a float's body grouped in threes from the point, as Python 3.14's: up to an exponent
@@ -579,7 +625,8 @@ function group(digits: string, sep: string, n: number): string {
 
 function pad(body: string, sign: string, s: Spec, defaultAlign: string): string {
   const align = s.align || defaultAlign;
-  const len = [...body].length + sign.length;
+  // (counted in place: the body can be near the longest string)
+  const len = SP.cpLen(body) + sign.length;
   if (len >= s.width) return sign + body;
   const fill = s.fill.repeat(s.width - len);
   // (the fill meets the body: no lone surrogates joined, SP.glue)
@@ -626,7 +673,7 @@ function formatInt(v: bigint, s: Spec): string {
     case "x": digits = (neg ? -v : v).toString(16); prefix = "0x"; break;
     case "X": digits = (neg ? -v : v).toString(16).toUpperCase(); prefix = "0X"; break;
     case "c":
-      if (s.sign !== "-" || s.alt) raise(T.ValueError, `${s.alt && s.sign === "-" ? "Alternate form (#)" : "Sign"} not allowed with integer format specifier 'c'`);
+      if (s.explicitSign || s.alt) raise(T.ValueError, `${s.alt && !s.explicitSign ? "Alternate form (#)" : "Sign"} not allowed with integer format specifier 'c'`);
       if (v > LONG_MAX || v < -LONG_MAX - 1n) raise(T.OverflowError, "Python int too large to convert to C long");
       if (neg || v >= 0x110000n) raise(T.OverflowError, "%c arg not in range(0x110000)");
       return pad(String.fromCodePoint(Number(v)), "", s, ">");
@@ -636,7 +683,8 @@ function formatInt(v: bigint, s: Spec): string {
   }
   const sign = signOf(neg, s) + (s.alt ? prefix : "");
   const gn = s.type === "" || s.type === "d" || s.type === "n" ? 3 : 4;
-  digits = s.grouping && s.zero && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length) : group(digits, s.grouping, gn);
+  // (zero fill with '=' alignment, written or by the 0 flag: the padding zeros grouped too, as CPython's)
+  digits = s.grouping && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length, sign.length) : group(digits, s.grouping, gn);
   return pad(digits, sign, s, ">");
 }
 
@@ -650,6 +698,8 @@ function floatBody(x: number, s: Spec, tn: string, complex = false): [boolean, s
   const a = Math.abs(x);
   const p = s.precision;
   if (!(complex ? "eEfFgGn" : "eEfFgGn%").includes(s.type)) raise(T.ValueError, `Unknown format code '${s.type}' for object of type '${tn}'`);
+  // (CPython 3.14.10's: a precision past INT_MAX - 1024 refused, before anything is allocated)
+  if (p > 2147482623) raise(T.ValueError, "precision too big");
   let body: string;
   if (!Number.isFinite(a)) {
     body = a !== a ? "nan" : "inf";
@@ -678,8 +728,11 @@ function floatBody(x: number, s: Spec, tn: string, complex = false): [boolean, s
       break;
     }
     default:
-      if (!complex) body = p < 0 ? floatRepr(a) : formatGeneral(a, p, false, s.alt, true);
-      else if (p >= 0) body = formatGeneral(a, p, false, s.alt, false);
+      if (!complex) {
+        body = p < 0 ? floatRepr(a) : formatGeneral(a, p, false, s.alt, true);
+        // ('#' with neither type nor precision: repr's digits, a decimal point always, '1.e+20')
+        if (p < 0 && s.alt && Number.isFinite(a) && !body.includes(".")) body = body.replace(/(?=e)|$/, ".");
+      } else if (p >= 0) body = formatGeneral(a, p, false, s.alt, false);
       else {
         body = floatRepr(a).replace(/\.0(?=e|$)/, "");
         if (s.alt && !body.includes(".")) body = body.replace(/(?=e)|$/, ".");
@@ -687,7 +740,8 @@ function floatBody(x: number, s: Spec, tn: string, complex = false): [boolean, s
   }
   if (s.type === "F" || s.type === "E" || s.type === "G") body = body.toUpperCase();
   // (z: a negative value that shows as zero is shown as zero)
-  const negZero = s.z && neg && !/[1-9]/.test(body.replace(/e.*$/i, ""));
+  // (only a body of digits, all zero: inf% has none, and stays negative)
+  const negZero = s.z && neg && /\d/.test(body) && !/[1-9]/.test(body.replace(/e.*$/i, ""));
   return [neg && !negZero, body];
 }
 
@@ -698,7 +752,7 @@ function formatFloat(x: number, s: Spec): string {
     const [ip] = body.split(/(?=[.eE%])/, 2);
     const signLen = signOf(neg, s).length;
     const rest = body.slice(ip.length);
-    body = (s.zero && s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length) : group(ip, s.grouping, 3)) + rest;
+    body = (s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length, signLen + rest.length) : group(ip, s.grouping, 3)) + rest;
   }
   return pad(body, signOf(neg, s), s, ">");
 }
@@ -736,7 +790,8 @@ export function format(v: any, specArg: string): string {
     if (spec === "") return v;
     const s = parseSpec(spec, "str");
     if (s.type !== "" && s.type !== "s") raise(T.ValueError, `Unknown format code '${s.type}' for object of type 'str'`);
-    if (s.sign !== "-" && spec.match(/[-+ ]/)) raise(T.ValueError, "Sign not allowed in string format specifier");
+    if (s.explicitSign) raise(T.ValueError, "Sign not allowed in string format specifier");
+    if (s.z) raise(T.ValueError, "Negative zero coercion (z) not allowed in string format specifier");
     if (s.alt) raise(T.ValueError, "Alternate form (#) not allowed in string format specifier");
     if (s.grouping) raise(T.ValueError, "Cannot specify ',' with 's'.");
     if (s.align === "=") {
@@ -758,6 +813,8 @@ export function format(v: any, specArg: string): string {
   const f = lookupSpecial(v, "__format__");
   if (f !== undefined) {
     const r = f(v, specArg);
+    // (a str subclass's instance too, by its payload here; the builtin format() keeps it: formatObj)
+    if (r instanceof StrLayout) return r.$v as string;
     if (typeof r !== "string") raise(T.TypeError, "__format__ must return a str");
     return r;
   }
@@ -765,21 +822,73 @@ export function format(v: any, specArg: string): string {
   return str(v);
 }
 
-// f"{x!r:>10}"
-// An f-string's pieces, joined without joining lone surrogates (CORR-C4D-1).
-export function fcat(...parts: string[]): string {
-  return SP.joinChecked(parts, "");
+// The builtin format(v, spec): format()'s result, but a __format__'s str subclass result kept as returned (str's own
+// __format__ returns a str subclass's instance itself where it pads and cuts nothing, as CPython's)
+export function formatObj(v: any, spec: any): any {
+  if ((typeof v === "object" || typeof v === "function") && v !== null && !(v instanceof FloatBox) && !isPyInt(v)) {
+    const f = lookupSpecial(v, "__format__");
+    if (f !== undefined) {
+      const r = f(v, spec);
+      if (typeof r === "string" || r instanceof StrLayout) return r;
+      raise(T.TypeError, "__format__ must return a str");
+    }
+  }
+  return format(v, spec instanceof StrLayout ? (spec.$v as string) : spec);
 }
 
-export function fmt(v: any, conv: string | null, spec: string): string {
-  if (conv === "r") v = repr(v);
-  else if (conv === "s") v = str(v);
-  else if (conv === "a") v = repr(v).replace(/[^\x00-\x7f]/gu, (c) => {
+// f"{x!r:>10}"
+// An f-string's pieces, joined without joining lone surrogates (CORR-C4D-1).
+export function fcat(...parts: any[]): string {
+  return SP.joinChecked(parts.map((p) => (p instanceof StrLayout ? p.$v : p)), "");
+}
+
+// ascii(x): repr(x), its non-ASCII code points escaped
+export function ascii(x: any): string {
+  return asciiEscape(repr(x));
+}
+function asciiEscape(s: string): string {
+  return s.replace(/[^\x00-\x7f]/gu, (c) => {
     const n = c.codePointAt(0)!;
     return n <= 0xff ? "\\x" + n.toString(16).padStart(2, "0") : n <= 0xffff ? "\\u" + n.toString(16).padStart(4, "0") : "\\U" + n.toString(16).padStart(8, "0");
   });
+}
+
+// (an f-string's field: its format result, a str subclass's instance kept as the builtin format() keeps it, which an
+// f-string of that one field gives, as CPython's FORMAT_WITH_SPEC; fcat joins the payloads)
+export function fmt(v: any, conv: string | null, spec: any): any {
+  if (conv !== null) v = convert(v, conv);
   else if (spec === "" && typeof v === "string") return v;
-  return format(v, spec);
+  return formatObj(v, spec);
+}
+
+// A replacement field's conversion, as CPython's do_conversion: !r and !s their hook's result as returned (a str
+// subclass's instance kept, so its own __format__ formats it), !a that result if it is all ASCII, else the escaped
+// text; a builtin value's as repr(), str() and ascii() give it
+export function convert(v: any, conv: string): any {
+  if (conv !== "r" && conv !== "s" && conv !== "a") raise(T.ValueError, `Unknown conversion specifier ${conv}`);
+  // (a str subclass's instance too: !s calls its class's own __str__, as CPython's PyObject_Str)
+  if ((typeof v === "object" || typeof v === "function") && v !== null && !(v instanceof FloatBox)) {
+    // (object's own __str__ is the repr, its result as returned; only a hook a class defines can return a str
+    // subclass's instance: a builtin type's is repr()'s and str()'s, which know its forms)
+    const t = typeOf(v);
+    const name = conv === "s" && lookupType(t, "__str__") !== lookupType(T.object, "__str__") ? "__str__" : "__repr__";
+    const hook = lookupType(t, name);
+    const f = hook === undefined || hook === null || (typeof hook === "function" && hook.$builtinMethod === true) ? undefined : lookupSpecial(v, name);
+    if (f !== undefined) {
+      const r = f(v);
+      if (r instanceof StrLayout) return conv === "a" && /[^\x00-\x7f]/.test(r.$v as string) ? asciiEscape(r.$v as string) : r;
+      if (typeof r !== "string") raise(T.TypeError, `${name} returned non-string (type ${typeName(r)})`);
+      return conv === "a" ? asciiEscape(r) : r;
+    }
+  }
+  return conv === "r" ? repr(v) : conv === "s" ? str(v) : ascii(v);
+}
+
+// str(v) as CPython's format_obj writes it for an empty spec: a str subclass's instance that a class's own __str__
+// returns kept when nonempty, as the writer hands back the one string it was given; an empty one is ''
+export function strOfSelf(v: any): any {
+  const o = convert(v, "s");
+  return typeof o === "string" || o.$v !== "" ? o : "";
 }
 
 // ------------------------------------------------------------------ str % args
@@ -938,7 +1047,8 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
             body = Buffer.from(r.a.subarray(0, r.n)).toString("latin1");
           }
         } else if (type === "b") raise(T.ValueError, `unsupported format character 'b' (0x62) at index ${i - 1}`);
-        else body = type === "s" ? str(v) : type === "r" && !bytesMode ? repr(v) : fmt(v, "a", "");
+        // (%a, and bytes' %r: ascii(v)'s text, as CPython's PyObject_ASCII; no __format__ is called)
+        else body = type === "s" ? str(v) : type === "r" && !bytesMode ? repr(v) : ascii(v);
         if (precision >= 0) body = [...body].slice(0, precision).join("");
         body = padW(body, false);
         break;
