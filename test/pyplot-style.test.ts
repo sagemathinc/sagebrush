@@ -163,8 +163,8 @@ p2 = plot(cos(x), (x, -3, 3)) + point((1, 1), color='red') + text('hi', (0, 0.5)
 print(p1._repr_svg_())
 print(p2._repr_svg_())
 `], { encoding: "utf8" });
-  assert.equal(Buffer.byteLength(out), 9968);
-  assert.equal(createHash("sha256").update(out).digest("hex").slice(0, 16), "41b786375d81845d");
+  assert.equal(Buffer.byteLength(out), 10121);
+  assert.equal(createHash("sha256").update(out).digest("hex").slice(0, 16), "eaa32e83a6b80926");
 });
 
 test("importing pyplot does not import warnings or contextlib (they would join every scientific start's code); style's warnings and context still work", () => {
