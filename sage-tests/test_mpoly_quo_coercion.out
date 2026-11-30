@@ -1,0 +1,23 @@
+other characteristic zero (False, False, False, False) ('TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError')
+other characteristic one (False, False, False, False) ('TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError')
+rational one (False, False, False, False) ('TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError')
+rational half (False, False, False, False) ('TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError')
+string (False, False, False, False) ('TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError')
+float (False, False, False, False) ('TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError')
+infinity (False, False, False, False) ('TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError')
+symbolic one (False, False, False, False) ('TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError')
+same field (False, True, True, False) (xbar + 1, xbar + 1, xbar + 1, xbar + 1, xbar, xbar)
+modular multiple (False, True, True, False) (xbar + 1, xbar + 1, xbar + 1, xbar + 1, xbar, xbar)
+integer (False, True, True, False) (xbar + 1, xbar + 1, xbar + 1, xbar + 1, xbar, xbar)
+boolean (False, True, True, False) (xbar + 1, xbar + 1, xbar + 1, xbar + 1, xbar, xbar)
+cover generator (False, False, False, True) (0, 0, 0, 0, xbar, xbar)
+integer polynomial (False, False, False, True) (0, 0, 0, 0, xbar, xbar)
+foreign variables (False, False, False, False) ('TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError')
+foreign coefficients (False, False, False, False) ('TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError')
+explicit conversions 1 1 1
+extension xbar + z xbar + z xbar + z xbar + z z*xbar z*xbar True True
+extension one True True True
+extension xbar + w xbar + w xbar + w xbar + w w*xbar w*xbar True True
+extension one True True True
+extension names X + z
+extension polynomial xbar + ybar
