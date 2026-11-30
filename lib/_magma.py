@@ -1784,7 +1784,8 @@ def _index(s, i, pos=None):
                 out.append(s[j - 1])
             while out and out[-1] is _UNDEF:
                 out.pop()
-            return _carry(_keep_wit(MSeq(out, universe), s), s)
+            # (one emptied keeps its elements' sample: [x][1..0] is over x's ring)
+            return _carry(_keep_wit(MSeq(out, universe, None if out else getattr(s, "sample", None)), s), s)
         # (any index of an untyped empty sequence is "not defined"; a typed
         # one's is out of its range)
         _read_index(s.size() if isinstance(s, MRange) else len(s), i, pos, isinstance(s, (MSeq, list)) and getattr(s, "universe", None) is None)
@@ -12232,6 +12233,7 @@ _M1 = lambda a: (len(a) == 1 and isinstance(a[0], _MFFMat)) or (None if any(isin
 # ("Bad argument types"), None if Magma has one Sagebrush doesn't (refused
 # in words).  An intrinsic not listed refuses them in words.
 _FF_SIGS = {
+    "Universe": lambda a: (len(a) == 1 and isinstance(a[0], _MPolyFact)) or None,
     "Degree": _P1, "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1,
     "Factorization": _P1, "Factorisation": _P1,
     "Coefficient": lambda a: len(a) == 2 and isinstance(a[0], _MFFPoly) and _int(a[1]),

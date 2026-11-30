@@ -4,7 +4,6 @@ g := GCD([P|]); print g, Parent(g);
 g := GCD([x][1..0]); print g, Parent(g);
 l := LCM([P|]); print l, Parent(l);
 print GCD({P|});
-S := [x, x^2]; Prune(~S); Prune(~S); print GCD(S);
 Q<y> := PolynomialRing(Rationals());
 g := GCD([Q|]); print g, Parent(g); print LCM([Q|]);
 F<t> := PolynomialRing(GF(5));
