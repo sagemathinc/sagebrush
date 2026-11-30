@@ -1188,8 +1188,9 @@ class AxLine(Primitive):
         # (its value is in the data limits along its own axis only, as
         # matplotlib's: the other axis is the panel's)
         v = self.value
-        # (a value or span not finite: no data, as matplotlib's path of NaN or infinite points)
-        if not (math.isfinite(v) and all(math.isfinite(f) for f in self.span)):
+        # (a value not finite, or a span with neither end finite: no data, as matplotlib's path of NaN or infinite
+        # points; one finite end keeps its point)
+        if not (math.isfinite(v) and any(math.isfinite(f) for f in self.span)):
             return None
         return (v, v, None, None) if self.vertical else (None, None, v, v)
 
@@ -1708,8 +1709,10 @@ class Panel:
         prims = self._data_prims()
         nonfinite = mpl and any(isinstance(p, (Line, Points, Rects, Polygon, Patches, Segments)) and p.bbox() is None
                                 for p in prims)
-        nf = [nonfinite or (mpl and any(isinstance(p, AxLine) and p.vertical == (a == "x") and p.bbox() is None
-                                        and p.options.get("autoscale_request") for p in prims)) for a in ("x", "y")]
+        # (an inverted axis is a view set: data without a finite value keeps it, as matplotlib's mutated viewLim)
+        nf = [(nonfinite or (mpl and any(isinstance(p, AxLine) and p.vertical == (a == "x") and p.bbox() is None
+                                         and p.options.get("autoscale_request") for p in prims)))
+              and not o.get(a + "invert") for a in ("x", "y")]
         if mx:
             xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx, nf[0])
         if my:

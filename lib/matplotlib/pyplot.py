@@ -244,7 +244,8 @@ def _lim_args(axis, lo, hi, kw):
     emit)."""
     from numbers import Real
     names = ("left", "right", "xmin", "xmax") if axis == "x" else ("bottom", "top", "ymin", "ymax")
-    if hi is None and lo is not None and not isinstance(lo, (str, bytes)) and hasattr(lo, "__iter__"):
+    if hi is None and lo is not None and not isinstance(lo, (str, bytes)) and hasattr(lo, "__iter__") \
+            and getattr(lo, "ndim", 1) != 0:
         # (any pair: a tuple, an array, a range, a generator, as matplotlib's)
         lo, hi = tuple(lo)
     kw = dict(kw)
@@ -438,13 +439,24 @@ class Axes:
                 continue
             for ax in self._group(a):
                 ax.__dict__["_mfrom_" + a] = self
-                v = ax._opts.get("_" + a + "view")
-                if v is None:
-                    continue
-                if finite or self._has_data(a) or tuple(sorted(v)) == (0.0, 1.0) or ax._opts.get("_" + a + "view_auto"):
+                if finite:
                     ax._opts.pop("_" + a + "view", None)
                     ax._opts.pop("_" + a + "view_auto", None)
+                else:
+                    ax._drop_unheld_view(a)
         return p
+
+    def _drop_unheld_view(self, a):
+        # (autoscaling asked for without a finite value: a view held goes when other data has a value on the axis,
+        # or when it is the initial one (0 to 1, not inverted) or only autoscaling made it; a view set or inverted
+        # stays, as matplotlib's mutated viewLim)
+        v = self._opts.get("_" + a + "view")
+        if v is None:
+            return
+        initial = tuple(sorted(v)) == (0.0, 1.0) and not self._opts.get(a + "invert")
+        if self._has_data(a) or initial or self._opts.get("_" + a + "view_auto"):
+            self._opts.pop("_" + a + "view", None)
+            self._opts.pop("_" + a + "view_auto", None)
 
     def _has_data(self, a):
         """whether any artist of the Axes sharing the a axis has a finite value on it"""
@@ -893,6 +905,8 @@ class Axes:
         a = "x" if vertical else "y"
         view = self.get_xlim() if vertical else self.get_ylim()
         inside = min(view) <= float(v) <= max(view)
+        # (each sharing Axes' own view, before the line is added: one set with emit=False stays its own)
+        before = {id(ax): (ax.get_xlim() if vertical else ax.get_ylim()) for ax in self._group(a)}
         # (outside, an infinite value too: autoscaling asked for, even without a finite value; NaN asks nothing)
         p.options["autoscale_request"] = not inside and not math.isnan(float(v))
         art = _AxLine2D(self._add(p, vertical, not vertical))
@@ -900,10 +914,10 @@ class Axes:
             if ax._opts.get("_" + a + "fixed") or ax._opts.get(a + "min") is not None or ax._opts.get(a + "max") is not None:
                 continue
             if inside:
-                ax._opts["_" + a + "view"] = view
-            elif p.options["autoscale_request"]:
-                ax._opts.pop("_" + a + "view", None)
-                ax._opts.pop("_" + a + "view_auto", None)
+                own = before[id(ax)]
+                ax._opts["_" + a + "view"] = (min(own), max(own))
+            elif p.options["autoscale_request"] and p.bbox() is None:
+                ax._drop_unheld_view(a)
         return art
 
     def text(self, x, y, s, fontsize=10, color=None, ha="left", va="baseline", rotation=0, transform=None, **kw):
@@ -1283,11 +1297,17 @@ class Axes:
         return bool(hi < lo)
 
     def get_xlim(self):
+        # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
+        self._opts.pop("_xview_auto", None)
+        self._opts.pop("_yview_auto", None)
         p = self._panel()
         r = p.ranges(500, 400)
         return (r[0], r[1])
 
     def get_ylim(self):
+        # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
+        self._opts.pop("_xview_auto", None)
+        self._opts.pop("_yview_auto", None)
         p = self._panel()
         r = p.ranges(500, 400)
         return (r[2], r[3])
