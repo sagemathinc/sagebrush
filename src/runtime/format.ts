@@ -580,14 +580,23 @@ function parseSpec(spec: string, tn: string): Spec {
 // Zero padding with a grouping separator pads the digits themselves, so the
 // zeros get separators too ('{:07,}'.format(0) == '000,000'): the fewest digits
 // whose grouped length reaches the width, found by count, then grouped once
-function zeroGroup(digits: string, sep: string, n: number, need: number): string {
+// (around: the sign, prefix and fraction written beside the digits)
+function zeroGroup(digits: string, sep: string, n: number, need: number, around: number): string {
   // (a width past the longest string refused first, as a str's padding is (allocStr): past 2**53 the count below
   // could not advance)
-  AC.allocStr(need);
+  AC.allocStr(need + around);
   // (L(d) = d + floor((d - 1) / n) grows by 1 or 2 a step: start just below the width's share of digits)
   let d = Math.max(digits.length, need - Math.ceil(need / (n + 1)) - 1);
   while (d + Math.floor((d - 1) / n) < need) d++;
-  return group(digits.padStart(d, "0"), sep, n);
+  // (then the result's own length, which can pass the width by one where a separator would lead
+  // ('{:04,}'.format(0) == '0,000'): refused at the same limit)
+  AC.allocStr(d + Math.floor((d - 1) / n) + around);
+  // (the groups the digits reach grouped, the zeros before them repeated whole: one piece per group would not fit
+  // the heap near the longest string)
+  const k = Math.ceil(digits.length / n) * n;
+  if (d <= k) return group(digits.padStart(d, "0"), sep, n);
+  const r = d - k;
+  return (r % n ? "0".repeat(r % n) + sep : "") + ("0".repeat(n) + sep).repeat(Math.floor(r / n)) + group(digits.padStart(k, "0"), sep, n);
 }
 
 // (the fraction's digits in a float's body grouped in threes from the point, as Python 3.14's: up to an exponent
@@ -606,7 +615,8 @@ function group(digits: string, sep: string, n: number): string {
 
 function pad(body: string, sign: string, s: Spec, defaultAlign: string): string {
   const align = s.align || defaultAlign;
-  const len = [...body].length + sign.length;
+  // (counted in place: the body can be near the longest string)
+  const len = SP.cpLen(body) + sign.length;
   if (len >= s.width) return sign + body;
   const fill = s.fill.repeat(s.width - len);
   // (the fill meets the body: no lone surrogates joined, SP.glue)
@@ -664,7 +674,7 @@ function formatInt(v: bigint, s: Spec): string {
   const sign = signOf(neg, s) + (s.alt ? prefix : "");
   const gn = s.type === "" || s.type === "d" || s.type === "n" ? 3 : 4;
   // (zero fill with '=' alignment, written or by the 0 flag: the padding zeros grouped too, as CPython's)
-  digits = s.grouping && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length) : group(digits, s.grouping, gn);
+  digits = s.grouping && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length, sign.length) : group(digits, s.grouping, gn);
   return pad(digits, sign, s, ">");
 }
 
@@ -732,7 +742,7 @@ function formatFloat(x: number, s: Spec): string {
     const [ip] = body.split(/(?=[.eE%])/, 2);
     const signLen = signOf(neg, s).length;
     const rest = body.slice(ip.length);
-    body = (s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length) : group(ip, s.grouping, 3)) + rest;
+    body = (s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length, signLen + rest.length) : group(ip, s.grouping, 3)) + rest;
   }
   return pad(body, signOf(neg, s), s, ">");
 }

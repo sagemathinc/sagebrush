@@ -24,3 +24,13 @@ test("an oversized grouped zero fill is refused up front", () => {
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", py], { encoding: "utf8", timeout: 30000 });
   assert.equal(got, "MemoryError\n".repeat(8));
 });
+
+// At the longest string itself: a width equal to the limit is refused when its grouped zeros come out one longer
+// (a separator would lead: CPython gives 536870889 characters), and the longest that fits is built
+test("a grouped zero fill at the longest string's length", () => {
+  const py = "for v, s in ((0, '0=536870888,'), (0.0, '0=536870888,.3f')):\n" +
+    "    try:\n        format(v, s)\n    except MemoryError:\n        print('MemoryError')\n" +
+    "print(len(format(0, '0=536870887,')), len(format(0.0, '0=536870887,.3f')))\n";
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", py], { encoding: "utf8", timeout: 60000 });
+  assert.equal(got, "MemoryError\nMemoryError\n536870887 536870887\n");
+});

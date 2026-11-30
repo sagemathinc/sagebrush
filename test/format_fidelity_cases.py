@@ -30,6 +30,13 @@ for v in (0.5, 12.5, -123.25):
     for w in range(1, 13):
         fm(v, f"0{w},.1f")
         fm(v, f"0={w}_.0f")
+# the zeros before the digits' own groups: whole groups, a partial one first
+for v in (10 ** 30, -98765432101234, 0xabcdef123):
+    for w in range(30, 48, 3):
+        fm(v, f"0={w},")
+        fm(v, f"0{w}_x")
+        fm(v, f"0=+{w}_b")
+fm(-1234567.125, "0=31,.3f")
 # a wide zero padding with grouping: linear time
 for s in ("065536,d", "0=65536_", "0200001,", "0=99999_x"):
     show(f"len(format(0, {s!r}))", lambda: len(format(0, s)))
