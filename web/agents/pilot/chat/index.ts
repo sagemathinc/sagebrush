@@ -14,6 +14,7 @@ import { CSS } from "./style";
 import { deviceKey, sign, type Receipt } from "./sign";
 import { timeagoHtml } from "../timeago";
 import { mountReader, READER_CSS } from "./reader";
+import { makeEditor, md as renderMd, sendKeyHint, EDITOR_CSS } from "../editor";
 import { questionCard, QUESTION_CSS, type Questions } from "../questions";
 
 /** The backend's surface the pane uses: the stub's (Mock), and, where the backend has them (mock/ via the shell's
@@ -31,7 +32,8 @@ export type PilotBackend = Mock & {
 type MsgState = { state?: "queued" | "delivered" | "acked"; waitReason?: string };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const md = (s: string) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
+// (Markdown as Sagebrush renders it, pictures the person attached included)
+const md = (s: string) => renderMd(s);
 const PERM_WORD: Record<Permissions, string> = { ask: "asks before every change", edits: "may edit files, asks before commands", trusted: "trusted: may edit and run" };
 const WIDER: Record<Permissions, Permissions | null> = { ask: "edits", edits: "trusted", trusted: null };
 
@@ -46,7 +48,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   if (!document.getElementById("pc-style")) {
     const s = document.createElement("style");
     s.id = "pc-style";
-    s.textContent = CSS + READER_CSS + QUESTION_CSS;
+    s.textContent = CSS + READER_CSS + QUESTION_CSS + EDITOR_CSS;
     document.head.append(s);
   }
   const B = backend;
@@ -59,13 +61,17 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     <button class="pc-newer" hidden>↓ Latest</button>
     <div class="pc-queue" hidden></div>
     <div class="pc-acts"></div>
-    <form class="pc-compose"><textarea rows="2" aria-label="Message"></textarea><button class="primary">Send</button><button type="button" class="pc-queue-btn" hidden>Queue</button></form>
+    <form class="pc-compose"><div class="pc-box"></div><button class="primary">Send</button><button type="button" class="pc-queue-btn" hidden>Queue</button></form>
     <div class="pc-hint"></div>`;
   const stream = el.querySelector<HTMLElement>(".pc-stream")!, newer = el.querySelector<HTMLButtonElement>(".pc-newer")!;
   const queueEl = el.querySelector<HTMLElement>(".pc-queue")!, acts = el.querySelector<HTMLElement>(".pc-acts")!;
-  const form = el.querySelector<HTMLFormElement>(".pc-compose")!, text = form.querySelector("textarea")!, sendBtn = form.querySelector("button")!;
+  const form = el.querySelector<HTMLFormElement>(".pc-compose")!, sendBtn = form.querySelector("button")!;
+  // (G3: Sagebrush's Markdown editor, its keys and pictures; text keeps the old textarea's value/focus surface)
+  const box = makeEditor({ value: drafts.get(agentId) ?? "", placeholder: `Message ${backend.agent(agentId)?.name ?? "the agent"}…`, onChange: (v) => drafts.set(agentId, v), onSend: () => submit(), onQueue: () => submit(true) });
+  form.querySelector(".pc-box")!.append(box.el);
+  const text = { get value() { return box.value; }, set value(v: string) { box.value = v; }, focus: () => box.focus(), setSelectionRange: (_a: number, _b: number) => {} };
+  (form as HTMLFormElement & { pcSet?: (v: string) => void }).pcSet = (v) => { box.value = v; drafts.set(agentId, v); };
   const hint = el.querySelector<HTMLElement>(".pc-hint")!, queueBtn = form.querySelector<HTMLButtonElement>(".pc-queue-btn")!;
-  text.value = drafts.get(agentId) ?? "";
   // (two views of one history, the choice kept per agent in this browser: the chat log, and Turns, an inbox of turns)
   // (only a click is remembered, so a default never sticks; the key is new since the default changed, so choices
   //  made for the old default don't linger)
@@ -88,7 +94,6 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     if (m === "log") stream.scrollTop = stream.scrollHeight;
   };
   el.querySelector(".pc-mode")!.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-mode]"); if (b) setMode(b.dataset.mode as "turns" | "log", true); });
-  text.oninput = () => drafts.set(agentId, text.value);
 
   // ---- the stream: entries, messages and receipts in time order; only what changed is drawn again
   const drawn = new Map<string, { sig: string; node: HTMLElement }>();
@@ -330,7 +335,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
       : pausing ? "Pausing: it finishes this turn, then waits; what you write is queued until you resume."
       : a.status === "paused" ? "Paused: what you write is queued and sent when you resume."
       : steer ? "It's working: Steer now writes into this turn; Queue waits for it to end."
-      : busy ? `It's working: what you write now is queued and sent when this turn ends.` : "Enter sends · Shift+Enter for a new line";
+      : busy ? `It's working: what you write now is queued and sent when this turn ends.` : sendKeyHint();
     // (the queue drains itself: the next message as soon as the agent is idle and not paused)
     if (a.status === "idle" && q.length && !isPaused) {
       const next = q.shift()!;
@@ -385,7 +390,6 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   }
   form.addEventListener("submit", (ev) => { ev.preventDefault(); submit(); });
   queueBtn.addEventListener("click", () => submit(true));
-  text.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(); } });
 
   void deviceKey(); // (made once, before the first signature is asked for)
   let pending = false;

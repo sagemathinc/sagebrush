@@ -13,6 +13,7 @@
 import type { Mock, Agent, Host, Permissions } from "./stub";
 import { FleetBackend, MODELS, EFFORTS, type AgentConfig, type ExtraHost, type ExtraPool, type Sensor } from "./fleet-adapter";
 import { mountChat } from "./chat/index";
+import { enterSends, setEnterSends } from "./editor";
 import { initTimeago, timeagoHtml, refreshTimes } from "./timeago";
 import { Usage, METRIC, fmt, type Metric, type Provider, type UsageRow } from "./usage";
 
@@ -271,6 +272,7 @@ function settingsForm(a: Agent) {
     <form class="rename" data-rename="${a.id}"><label>Name <span class="row"><input name="n" value="${esc(a.name)}" spellcheck="false" autocomplete="off"><button class="small">Rename</button></span></label>
       <div class="muted small">Unique in your account; 3 to 40 lowercase letters, digits and hyphens. It's the agent's URL: ${ROOT}/chat/${esc(a.name)}.${earlier.length ? ` Earlier names still lead here until another agent takes them: ${earlier.map(esc).join(", ")}.` : ""}</div><div class="err" data-rename-err></div></form>
     <div class="grid2">${cfgFields(a)}</div>
+    <label class="inline"><input type="checkbox" data-entersends ${enterSends() ? "checked" : ""}> Enter sends, Shift+Enter for a new line (as in claude.ai). Off: Shift+Enter sends, as in Sagebrush's notebooks. This browser, every agent.</label>
     <label>Permissions <select data-perm="${a.id}">${(["ask", "edits", "trusted"] as Permissions[]).map((p) => `<option value="${p}" ${a.permissions === p ? "selected" : ""}>${p === "ask" ? "Ask before every change" : p === "edits" ? "May edit files, asks before commands" : "Trusted: may edit and run"}</option>`).join("")}</select></label>
     <fieldset><legend>Agent networks</legend>${nets.map((n) => `<label class="inline"><input type="checkbox" data-net="${n.id}:${a.id}" ${n.members.includes(a.id) ? "checked" : ""}> ${esc(n.name)} <span class="muted">(${n.members.length} agents${n.rule === "via-coordinator" ? `, a star through ${esc(B.agent(n.coordinator ?? "")?.name ?? "its hub")}` : ", everyone with everyone"})</span></label>`).join("")}<a href="${href({ view: "networks" })}" data-nav class="small">Manage networks</a></fieldset>
     <div class="muted">Host: ${esc(h?.name ?? "")} · Pool: ${B.pool(a.poolId)?.provider} · Started ${ta(a.created)}</div></div>`;
@@ -875,7 +877,7 @@ function dialog(title: string, inner: string, onMount: (box: HTMLElement, close:
 }
 /** E1: every remove, stop and archive asks first, saying what is lost; the button says the action */
 function confirmDialog(title: string, body: string, ok: string, onOk: () => void, opts: { typeToConfirm?: string } = {}) {
-  dialog(title, `<div class="confirm">${body}${opts.typeToConfirm ? `<label>Type <b>${esc(opts.typeToConfirm)}</b> to confirm <input id="cf-type" autocomplete="off" spellcheck="false"></label>` : ""}
+  dialog(title, `<div class="confirm">${body}${opts.typeToConfirm ? `<div class="cf-type"><label for="cf-type">Type <b>${esc(opts.typeToConfirm)}</b> to confirm</label><input id="cf-type" autocomplete="off" spellcheck="false"></div>` : ""}
     <div class="row"><button class="danger" id="cf-ok" ${opts.typeToConfirm ? "disabled" : ""}>${esc(ok)}</button><button id="cf-no">Cancel</button></div></div>`, (box, close) => {
     const okBtn = $("#cf-ok", box) as HTMLButtonElement;
     if (opts.typeToConfirm) ($("#cf-type", box) as HTMLInputElement).oninput = (e) => { okBtn.disabled = (e.target as HTMLInputElement).value.trim() !== opts.typeToConfirm; };
@@ -1084,6 +1086,7 @@ document.addEventListener("change", (ev) => {
   const t = ev.target as HTMLInputElement;
   if (t.id === "speed") B.speed = Number(t.value);
   else if (t.id === "arch") { showArchived = t.checked; refresh(); }
+  else if (t.dataset.entersends !== undefined) { setEnterSends(t.checked); toast(t.checked ? "Enter sends now; Shift+Enter makes a new line" : "Shift+Enter sends now; Enter makes a new line"); }
   else if (t.dataset.bulkset) { bulkSet(t.dataset.bulkset, t.value); t.value = ""; }
   else if (t.dataset.cfg) { const [k, id] = t.dataset.cfg.split(":"); B.configure([id], k === "fast" ? { fast: t.value === "1" } : { [k]: t.value } as Partial<AgentConfig>); toast(`${B.agent(id)?.name}: ${k === "sub" ? "subscription" : k} set`); }
   else if (t.id === "allgroup" || t.id === "allsort") { if (t.id === "allgroup") allGroup = t.value as typeof allGroup; else allSort = t.value as typeof allSort; setRegion("alllist", allList()); }

@@ -15,7 +15,7 @@ Bq.answerQuestions = (id) => {
   const s = Bq.questions.sets.find((x) => x.id === id), t = Bq.questions.answer(id);
   if (!s || !t) return false;
   const refused = B.send(s.agent, t);
-  if (typeof refused === "string") { s.state = "open"; s.answer = undefined; Bq.emit(); return refused; }
+  if (typeof refused === "string") { Bq.questions.unanswer(s.id); return refused; }
   return true;
 };
 Bq.declineQuestions = (id) => { const s = Bq.questions.sets.find((x) => x.id === id), t = Bq.questions.decline(id); if (s && t) B.send(s.agent, t); };

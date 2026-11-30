@@ -303,7 +303,13 @@ export class FleetBackend {
   // ---- questions the agents ask the person (F1; questions.ts)
   readonly questions = new Questions(() => this.now, () => this.changed());
   /** the person's answers go to the agent as a message (its next turn takes them, or the running one if it waits) */
-  answerQuestions(id: string) { const s = this.questions.sets.find((x) => x.id === id), text = this.questions.answer(id); if (s && text) this.send(s.agent, text); return !!text; }
+  answerQuestions(id: string): boolean | string {
+    const s = this.questions.sets.find((x) => x.id === id), text = this.questions.answer(id); if (!s || !text) return false;
+    // (a message the agent can't take now, archived or its host gone, leaves the set open with the drafts, and says why)
+    const a = this.agent(s.agent);
+    if (!a || a.status === "archived") { this.questions.unanswer(id); return `${a?.name ?? "The agent"} is archived: it can't take answers.`; }
+    this.send(s.agent, text); return true;
+  }
   declineQuestions(id: string) { const s = this.questions.sets.find((x) => x.id === id), text = this.questions.decline(id); if (s && text) this.send(s.agent, text); }
   /** the demo: an agent asks three questions, then revises the first (saying why) and drops the third */
   private questionsDemo(agentName = "docs-writer") {

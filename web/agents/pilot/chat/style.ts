@@ -29,8 +29,9 @@ export const CSS = `
 .pc-state.q { background: #fff1cc; color: #9a5b00; }
 .pc-state.d, .pc-state.a { background: #e6f4e4; color: #2e7d32; }
 .pc-danger { color: #b3261e; border-color: #e2b9b0; }
-.pc-compose { display: flex; gap: 8px; padding: 8px 12px 4px; }
-.pc-compose textarea { flex: 1; resize: vertical; min-height: 40px; }
+.pc-compose { display: flex; gap: 8px; padding: 8px 12px 4px; align-items: flex-end; }
+.pc-box { flex: 1; min-width: 0; border: 1px solid #d5d1c4; background: #fff; border-radius: 12px; padding: 6px 10px; box-shadow: 0 1px 6px #0000000d; }
+.pc-box:focus-within { border-color: #b5b0a0; }
 .pc-compose[hidden] { display: none; }
 .pc-hint { font-size: 12px; color: var(--muted, #6b6458); padding: 0 12px 8px; min-height: 16px; }
 .pc-sheet { position: absolute; inset: 0; background: rgba(31,29,26,.35); display: flex; align-items: flex-end; justify-content: center; z-index: 6; }

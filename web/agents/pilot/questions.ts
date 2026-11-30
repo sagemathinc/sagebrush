@@ -14,6 +14,7 @@ export type QuestionSet = {
   answer?: { revision: number; at: number; values: Record<string, QAnswer> };
 };
 
+import { makeEditor, type Editor } from "./editor";
 const esc = (s: string) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // (the backend's rule, so both mean the same: a question changed if its text, kind or option labels did; a new
 //  header, description or recommendation alone doesn't make an answer stale)
@@ -70,6 +71,8 @@ export class Questions {
     this.changed();
     return `Answers to "${s.title}" (revision ${s.revision}):\n` + s.questions.map((q) => `- ${q.header}: ${[...values[q.id].choice, values[q.id].text.trim()].filter(Boolean).join("; ")}`).join("\n");
   }
+  /** the answer couldn't be delivered (the agent refused the message): the set is open again, drafts kept */
+  unanswer(id: string) { const s = this.sets.find((x) => x.id === id); if (!s || s.state !== "answered") return; s.state = "open"; s.answer = undefined; s.updated = this.now(); this.changed(); }
   decline(id: string) { const s = this.sets.find((x) => x.id === id); if (!s) return null; s.state = "declined"; s.updated = this.now(); this.changed(); return `I declined to answer "${s.title}".`; }
 }
 
@@ -95,26 +98,35 @@ export function questionCard(Q: Questions, s: QuestionSet, opts: { compact?: boo
     const stale = a && a.revision < s.revision && !Q.unchangedSince(s, q.id, a.revision);
     const given = s.answer?.values[q.id];
     const opt = (o: QOption) => `<label class="qopt"><input type="${q.kind === "multi" ? "checkbox" : "radio"}" name="${esc(s.id)}:${esc(q.id)}" value="${esc(o.label)}" ${a?.choice.includes(o.label) ? "checked" : ""} ${s.state !== "open" ? "disabled" : ""}><span><b>${esc(o.label)}</b>${o.recommended ? ` <span class="qtag rec">recommended</span>` : ""}${o.description ? `<span class="qdesc">${esc(o.description)}</span>` : ""}</span></label>`;
-    return `<fieldset class="q ${c === "changed" && (s.revision > seen || reopened) ? "chg" : ""}" data-q="${esc(q.id)}"><legend>${i + 1}. ${esc(q.header)}${c !== "same" && s.revision > 1 && (s.revision > seen || reopened) ? ` <span class="qtag">${c}</span>` : ""}</legend>
+    return `<section class="q ${c === "changed" && (s.revision > seen || reopened) ? "chg" : ""}" data-q="${esc(q.id)}"><div class="qh">${i + 1}. ${esc(q.header)}${c !== "same" && s.revision > 1 && (s.revision > seen || reopened) ? ` <span class="qtag">${c}</span>` : ""}</div>
       <div class="qtext">${opts.md(q.text)}</div>
       ${c === "changed" && was && (s.revision > seen || reopened) ? `<details class="qwas"><summary>What it said before</summary><div class="qtext">${opts.md(was.text)}</div>${was.options.length ? `<div class="qdesc">Options were: ${was.options.map((o) => esc(o.label)).join(", ")}</div>` : ""}</details>` : ""}
       ${q.options.map(opt).join("")}
-      ${q.other || !q.options.length ? `<textarea rows="${q.options.length ? 1 : 3}" placeholder="${q.options.length ? "Other, or say more" : "Your answer"}" ${s.state !== "open" ? "disabled" : ""}>${esc(a?.text ?? "")}</textarea>` : ""}
+      ${s.state === "open" ? `<div class="qbox" data-qbox="${esc(q.id)}"></div>` : ""}
       ${stale ? `<div class="qwarn">You answered an earlier version of this question; check your answer against the new one.</div>` : ""}
       ${given && s.state === "open" && reopened ? `<div class="qdesc">You answered revision ${s.answer!.revision}: ${esc([...given.choice, given.text].filter(Boolean).join("; "))}</div>` : ""}
-      ${given && s.state === "answered" ? `<div class="qgiven">Your answer: ${esc([...given.choice, given.text].filter(Boolean).join("; "))}</div>` : ""}</fieldset>`;
+      ${given && s.state === "answered" ? `<div class="qgiven">Your answer: ${esc([...given.choice, given.text].filter(Boolean).join("; "))}</div>` : ""}</section>`;
   }).join("");
   const removed = s.state === "open" && (s.revision > seen || reopened) && ch.removed.length ? `<div class="qnote w">Removed in revision ${s.revision}: ${ch.removed.map((q) => esc(q.header)).join(", ")}</div>` : "";
   const ready = Q.ready(s);
   div.innerHTML = `${head}${banner}${removed}${body}${s.state === "open" ? `<div class="row"><button class="small primary" data-qsend ${ready ? "" : "disabled"}>${reopened ? "Send the new answers" : "Send answers"}</button><button class="small" data-qdecline>Decline</button><span class="qmeta">${ready ? "" : "Answer every question to send."}</span></div>`
     : s.state === "answered" ? `<div class="qmeta">Sent ${opts.timeago(s.answer!.at)}, answering revision ${s.answer!.revision}.</div>` : s.state === "declined" ? `<div class="qmeta">Declined.</div>` : ""}`;
-  const read = (fs: HTMLElement): QAnswer => ({ choice: Array.from(fs.querySelectorAll<HTMLInputElement>("input:checked")).map((x) => x.value), text: fs.querySelector("textarea")?.value ?? "" });
-  div.addEventListener("input", (ev) => {
-    const fs = (ev.target as HTMLElement).closest<HTMLElement>("fieldset[data-q]"); if (!fs) return;
+  // (G2: every question has its own answer box, Sagebrush's Markdown editor with pictures, whatever its options: an
+  //  agent can always make sense of words)
+  const boxes = new Map<string, Editor>();
+  const read = (fs: HTMLElement): QAnswer => ({ choice: Array.from(fs.querySelectorAll<HTMLInputElement>("input:checked")).map((x) => x.value), text: boxes.get(fs.dataset.q!)?.value ?? "" });
+  const update = (fs: HTMLElement) => {
     Q.draft(s.id, fs.dataset.q!, read(fs));
     fs.querySelector(".qwarn")?.remove();
     const b = div.querySelector<HTMLButtonElement>("[data-qsend]"); if (b) { const r = Q.ready(s); b.disabled = !r; const m = b.parentElement!.querySelector(".qmeta"); if (m) m.textContent = r ? "" : "Answer every question to send."; }
-  });
+  };
+  for (const q of s.questions) {
+    const slot = div.querySelector<HTMLElement>(`[data-qbox="${CSS.escape(q.id)}"]`); if (!slot) continue;
+    const fs = slot.closest<HTMLElement>("section[data-q]")!;
+    const ed = makeEditor({ value: d[q.id]?.text ?? "", placeholder: q.options.length ? "Say more, or answer in your own words (optional)" : "Your answer", minRows: q.options.length ? 1 : 3, onChange: () => update(fs), onSend: () => { if (Q.ready(s)) opts.onSend(s.id); } });
+    boxes.set(q.id, ed); slot.append(ed.el);
+  }
+  div.addEventListener("change", (ev) => { const fs = (ev.target as HTMLElement).closest<HTMLElement>("section[data-q]"); if (fs) update(fs); });
   div.querySelector("[data-qsend]")?.addEventListener("click", () => opts.onSend(s.id));
   div.querySelector("[data-qdecline]")?.addEventListener("click", () => opts.onDecline(s.id));
   // (what the person saw: the changes stay marked until they've looked at this revision once and moved on)
@@ -129,9 +141,11 @@ export const QUESTION_CSS = `
 .qmeta { color: var(--muted, #6b6458); font-size: 12px; }
 .qnote { background: #fff1cc; color: #7a4a00; border-radius: 8px; padding: 5px 8px; margin: 6px 0; }
 .qnote.w { background: #f0eee8; color: #4d483f; }
-.qcard fieldset.q { border: 1px solid var(--line, #e2dfd6); border-radius: 8px; margin: 8px 0; padding: 6px 10px 8px; background: #fff; }
-.qcard fieldset.q.chg { border-color: #e0a92e; box-shadow: 0 0 0 2px #fff1cc; }
-.qcard legend { font-weight: 600; padding: 0 4px; }
+.qcard section.q { border: 1px solid var(--line, #e2dfd6); border-radius: 8px; margin: 8px 0; padding: 8px 12px 10px; background: #fff; }
+.qcard section.q.chg { border-color: #e0a92e; box-shadow: 0 0 0 2px #fff1cc; }
+.qcard .qh { font-weight: 600; margin-bottom: 4px; }
+.qbox { border: 1px solid var(--line, #e2dfd6); border-radius: 8px; padding: 4px 8px; margin-top: 6px; background: #fff; }
+.qbox:focus-within { border-color: #b5b0a0; }
 .qtext p { margin: 2px 0 6px; }
 .qopt { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; cursor: pointer; }
 .qopt input { margin-top: 3px; }

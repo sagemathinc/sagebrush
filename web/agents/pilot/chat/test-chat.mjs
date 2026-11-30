@@ -59,9 +59,9 @@ try {
   check(await ev("pilot.audit.some(x => /^signed: Allow once/.test(x.action) && /sig /.test(x.detail))"), "…and the signature in the audit trail");
   check(await until("pilot.agents[0].status === 'idle'", 30000), "the turn finishes");
   // (a message written while it works is queued, then sent when the turn ends)
-  await ev("(() => { const t = document.querySelector('.pc-compose textarea'); t.value = 'Also check the docs folder'; document.querySelector('.pc-compose').requestSubmit(); })()");
+  await ev("(() => { const f = document.querySelector('.pc-compose'); f.pcSet('Also check the docs folder'); f.requestSubmit(); })()");
   await until("pilot.agents[0].status === 'working'");
-  await ev("(() => { const t = document.querySelector('.pc-compose textarea'); t.value = 'And the changelog'; document.querySelector('.pc-compose').requestSubmit(); })()");
+  await ev("(() => { const f = document.querySelector('.pc-compose'); f.pcSet('And the changelog'); f.requestSubmit(); })()");
   check(await ev("document.querySelector('.pc-queue')?.textContent.includes('And the changelog')"), "written while it works: queued", await ev("document.querySelector('.pc-hint').textContent"));
   // (Allow always on the next prompt: permissions widen to trusted)
   check(await until("!!document.querySelector('.pc-stream .attention.open [data-approve=\"turn\"]')", 30000), "the next prompt");
@@ -92,7 +92,7 @@ try {
   check(await until(`document.querySelector('.pc-msg.in time').textContent !== ${JSON.stringify(rel)} && /\\d:\\d\\d/.test(document.querySelector('.pc-msg.in time').textContent)`), "a click on a time shows clock times", rel);
   await ev("document.querySelector('.pc-msg.in time').click()");
   // (scrolled up while the agent writes: the pane keeps its place and offers New activity; at the bottom it follows)
-  await ev("(() => { const t = document.querySelector('.pc-compose textarea'); t.value = 'One more pass over the docs'; document.querySelector('.pc-compose').requestSubmit(); })()");
+  await ev("(() => { const f = document.querySelector('.pc-compose'); f.pcSet('One more pass over the docs'); f.requestSubmit(); })()");
   await until("pilot.agents[0].status === 'working'");
   await ev("document.querySelector('.pc-stream').scrollTop = 40");
   const tops = [];
@@ -121,7 +121,7 @@ try {
   await until("!!document.querySelector('.pc-go')");
   await ev("document.querySelector('.pc-go').click()");
   check(await until("pilot.agents[0].status === 'paused'", 30000), "a signed Pause pauses it (after its turn)");
-  await ev("(() => { const t = document.querySelector('.pc-compose textarea'); t.value = 'After the pause'; document.querySelector('.pc-compose').requestSubmit(); })()");
+  await ev("(() => { const f = document.querySelector('.pc-compose'); f.pcSet('After the pause'); f.requestSubmit(); })()");
   check(await until("document.querySelector('.pc-queue')?.textContent.includes('After the pause') && /Paused/.test(document.querySelector('.pc-hint').textContent)"), "…what is written while paused is queued");
   check(await until("document.querySelector('[data-pc=\"pause\"]').textContent === 'Resume'"), "…and the button offers Resume");
   await ev("document.querySelector('[data-pc=\"pause\"]').click()");
