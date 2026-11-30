@@ -76,8 +76,9 @@ for (const env of [{ PAGE: 'skipped' }, { APP: 'failure' }, { WASM_CHANGES: 'ski
 console.log('PASS: required workflow triggers and aggregate failure/skip guards');
 
 // The size gate's excuse (design/size-gate.md, "Track pulls" and "Accepted growth"): the track-pull label, on a pull
-// request's labels or, in the queue, on the queued pull request's; or a member's comment "size-accepted <sha>" naming
-// exactly the head this run measures (the pull request's head, or the queued pull request's, read with gh), never the
+// request's labels or, in the queue, on the queued pull request's; or a comment "size-accepted <sha>" by a user with
+// write, maintain or admin permission on the repository (the collaborators permission API, stubbed by STUB_PERMS),
+// naming exactly the head this run measures (the pull request's head, or the queued pull request's, read with gh), never the
 // size-accepted label, which a new push would carry over (#2315).  gh is stubbed: it answers each api call from a
 // fixture, through the step's own --jq filter, so the author filter is the step's.  The real step's script runs.
 {
@@ -89,8 +90,12 @@ console.log('PASS: required workflow triggers and aggregate failure/skip guards'
   writeFileSync(join(stub, 'gh'), `#!/bin/sh
 path=""; jqf="."
 while [ $# -gt 0 ]; do case "$1" in api|--paginate) ;; --jq) shift; jqf="$1" ;; *) path="$1" ;; esac; shift; done
+[ -n "$STUB_LOG" ] && printf '%s\n' "$path" >> "$STUB_LOG"
 case "$path" in *"$STUB_FAIL") [ -n "$STUB_FAIL" ] && exit 1 ;; esac
-case "$path" in */labels) data="$STUB_LABELS" ;; */comments) data="$STUB_COMMENTS" ;; */pulls/*) data="$STUB_PULL" ;; */git/ref/heads/master) data="$STUB_REF" ;; *) exit 1 ;; esac
+case "$path" in */labels) data="$STUB_LABELS" ;; */comments) data="$STUB_COMMENTS" ;; */pulls/*) data="$STUB_PULL" ;; */git/ref/heads/master) data="$STUB_REF" ;;
+  */collaborators/*/permission) login=\${path%/permission}; login=\${login##*/}
+    data=$(printf '%s' "$STUB_PERMS" | jq -c --arg l "$login" 'if has($l) then {permission: .[$l]} else error("no such user") end') || exit 1 ;;
+  *) exit 1 ;; esac
 printf '%s' "$data" | jq -rc "$jqf"
 `, { mode: 0o755 });
   // (git merge-tree --write-tree BASE HEAD: STUB_MERGED, or fails if unset; git rev-parse SHA^{tree}: STUB_TREE)
@@ -106,7 +111,7 @@ esac
   const run = (env) => {
     const out = join(stub, 'out');
     writeFileSync(out, '');
-    const r = spawnSync('bash', ['-e', '-c', step.run], { encoding: 'utf8', env: { PATH: `${stub}:${process.env.PATH}`, GITHUB_OUTPUT: out, GITHUB_REPOSITORY: 'sagemathinc/sagebrush', ...env } });
+    const r = spawnSync('bash', ['-e', '-c', step.run], { encoding: 'utf8', env: { PATH: `${stub}:${process.env.PATH}`, GITHUB_OUTPUT: out, GITHUB_REPOSITORY: 'sagemathinc/sagebrush', STUB_PERMS: PERMS, ...env } });
     return { status: r.status, out: readFileSync(out, 'utf8').trim(), stderr: r.stderr + r.stdout };
   };
   const pull = (env) => {
@@ -121,7 +126,11 @@ esac
   // (and alone in its group: its base is master's head)
   const QUEUED = { QUEUE_BASE: 'a'.repeat(40), QUEUE_TARGET: 'refs/heads/master', STUB_REF: JSON.stringify({ object: { sha: 'a'.repeat(40) } }), GITHUB_SHA: 'b'.repeat(40), STUB_MERGED: TREE, STUB_TREE: TREE };
   const label = (names) => names.map((name) => ({ name }));
-  const comments = (...cs) => JSON.stringify(cs.map(([body, author_association = 'MEMBER']) => ({ body, author_association })));
+  // (the commenters' repository permissions, as the API's permission field reads them: maintain reads as write; a login
+  // missing here is a lookup that fails)
+  const PERMS = JSON.stringify({ member: 'write', owner: 'admin', maintainer: 'write', 'collab-write': 'write', reader: 'read', triager: 'read',
+    'collab-read': 'read', outsider: 'none', 'github-actions[bot]': 'write' });
+  const comments = (...cs) => JSON.stringify(cs.map(([body, login = 'member']) => ({ body, user: { login } })));
   // (both ways at once: a pull request's run, and the queue's run of that pull request)
   const both = (labels, cs, want, what) => {
     assert.equal(pull({ EVENT: 'pull_request', LABELS: JSON.stringify(labels, null, 2), PR_NUMBER: '1697', PR_HEAD: HEAD, STUB_COMMENTS: cs }), `pull=${want}`, `a pull request: ${what}`);
@@ -135,19 +144,35 @@ esac
   // the size-accepted label alone, the stale case of #2315: enforced
   both(['size-accepted'], '[]', false, 'the size-accepted label, no comment');
   both(['size-accepted'], comments([`size-accepted ${OLD}`]), false, 'the label and an acceptance of an earlier head');
-  // a member's comment naming this head: accepted (trailing whitespace allowed, nothing else)
-  both([], comments([`size-accepted ${HEAD}`]), true, 'a member accepted this head');
+  // a comment naming this head by a user with write, maintain or admin permission: accepted (trailing whitespace
+  // allowed, nothing else)
+  both([], comments([`size-accepted ${HEAD}`]), true, 'a writer accepted this head');
   both([], comments(['looks fine'], [`size-accepted ${HEAD}\n`]), true, 'one of several comments, with a trailing newline');
-  both([], comments([`size-accepted ${HEAD}`, 'OWNER']), true, 'the owner accepted this head');
+  both([], comments([`size-accepted ${HEAD}`, 'owner']), true, 'an admin accepted this head');
+  both([], comments([`size-accepted ${HEAD}`, 'maintainer']), true, 'a maintainer accepted this head');
+  both([], comments([`size-accepted ${HEAD}`, 'collab-write']), true, 'an outside collaborator with write permission');
+  both([], comments([`size-accepted ${HEAD}`, 'reader'], [`size-accepted ${HEAD}`, 'unknown'], [`size-accepted ${HEAD}`]), true, 'a reader, a failed lookup, then a writer');
   // and every near miss is enforced
   for (const [cs, what] of [
-    [comments([`size-accepted ${HEAD}`, 'NONE']), 'a non-member'], [comments([`size-accepted ${HEAD}`, 'CONTRIBUTOR']), 'a contributor'],
-    [comments([`size-accepted ${HEAD}`, 'COLLABORATOR']), 'an outside collaborator'],
+    [comments([`size-accepted ${HEAD}`, 'outsider']), 'no permission'], [comments([`size-accepted ${HEAD}`, 'reader']), 'read permission'],
+    [comments([`size-accepted ${HEAD}`, 'triager']), 'triage permission'], [comments([`size-accepted ${HEAD}`, 'collab-read']), 'an outside collaborator who reads'],
+    [comments([`size-accepted ${HEAD}`, 'unknown']), "a commenter whose permission can't be read"],
+    [comments([`size-accepted ${HEAD}`, 'github-actions[bot]']), 'a bot'], [comments([`size-accepted ${HEAD}`, 'a b']), 'a malformed login'],
+    [comments([`size-accepted ${HEAD}`, '-member']), 'a login with a leading hyphen'],
     [comments([`size-accepted ${OLD}`]), 'another head'], [comments([`size-accepted ${HEAD.slice(0, 12)}`]), 'a short sha'],
     [comments([`size-accepted ${HEAD.toUpperCase()}`]), 'an upper-case sha'], [comments([`size-accepted ${HEAD} please`]), 'text after it'],
     [comments([`I think size-accepted ${HEAD}`]), 'text before it'], [comments([` size-accepted ${HEAD}`]), 'a leading space'],
     [comments([`size-accepted  ${HEAD}`]), 'two spaces'], [comments([`> size-accepted ${HEAD}`]), 'a quote of it']])
     both([], cs, false, what);
+  // a login that isn't one never reaches the API path (a bot's [bot], a space, a leading hyphen)
+  {
+    const log = join(stub, 'calls');
+    for (const login of ['github-actions[bot]', 'a b', '-member', 'x/../y']) {
+      writeFileSync(log, '');
+      assert.equal(pull({ EVENT: 'pull_request', LABELS: '[]', PR_NUMBER: '1697', PR_HEAD: HEAD, STUB_LOG: log, STUB_COMMENTS: comments([`size-accepted ${HEAD}`, login]) }), 'pull=false', `a login ${JSON.stringify(login)}`);
+      assert.ok(!readFileSync(log, 'utf8').includes('/collaborators/'), `no permission lookup for ${JSON.stringify(login)}`);
+    }
+  }
   // a cumulative group: the entry is built on an earlier entry, not on master's head, so its acceptance would cover the
   // earlier entry's growth too: enforced (a size-accepted pull request merges alone)
   {
