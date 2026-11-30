@@ -209,3 +209,15 @@ for F in [RDF, CDF]:
     want = [RDF(1e-310)] * 2 if sys.implementation.name == "pyjs" else [Infinity] * 2
     assert got == want, ("KNOWN row cond-negative-subnormal changed: it needs re-review", F, got)
     probe("cond-negative-subnormal-KNOWN-%s" % F, lambda: "as recorded")
+# a fitted component past the cancellation of b's large entries (2^200 - 2^200 + 2^-950), next to a tiny entry
+# in a zero row: unscaled (a's entries 1) and scaled down by numpy's lstsq (a's entries 2^600)
+for F in [RDF, CDF]:
+    for s, bb in [(0, [0, 2^200, -2^200, 0, 2^-950, 2^-1000]), (600, [0, 2^1020, -2^1020, 0, 2^-60, 2^-1000])]:
+        A = matrix(F, [[0], [2^s], [2^s], [2^s], [2^s], [0]])
+        b = vector(F, [F(t) for t in bb])
+        probe("lstsq-cancelled-%d-%s" % (s, F), lambda: ["%.6e" % float(x.real()) for x in A.solve_right(b)])
+        probe("lstsq-cancelled-left-%d-%s" % (s, F), lambda: ["%.6e" % float(x.real()) for x in A.transpose().solve_left(b)])
+# CDF's 2-norms: an entry of NaN modulus raises, an infinite one with a NaN part is NaN
+inf, nan = float("inf"), float("nan")
+for z in [[[CDF(inf, nan)]], [[CDF(nan, inf)]], [[CDF(-inf, nan), 1], [0, 1]], [[CDF(inf, 0), CDF(nan, 0)]]]:
+    probe("norm-2-CDF-inf-nan-%s" % z, lambda: [attempt(lambda: matrix(CDF, z).norm(q)) for q in [2, -2]])

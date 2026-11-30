@@ -1335,7 +1335,7 @@ def _lstsq(a, b):
     within 2^53 of the doubles' smallest normal, a component may be lost
     ([[1e300, 0], [0, 1e285], [0, 0]] x = [0, 1e-30, 0] gave 0 for
     1e-315), and the wide solution's components are taken where numpy's
-    differ from them."""
+    differ from them (only where it scaled down: an unscaled b loses nothing)."""
     import math
     np = _np()
     x = np.linalg.lstsq(a, b, rcond=np.finfo(float).eps)[0]
@@ -1344,7 +1344,7 @@ def _lstsq(a, b):
     big = float(np.max(np.abs(a))) if a.size else 0.0
     k = 0 if big == 0 or 2.0 ** -500 < big < 2.0 ** 500 else -math.frexp(big)[1]
     small = [abs(t) for r in b.tolist() for t in r if t]
-    if small and min(small) < 2.0 ** (-969 - k):
+    if k < 0 and small and min(small) < 2.0 ** (-969 - k):
         w = _lstsq_wide(a, b)
         x = np.where(np.abs(x - w) <= 2.0 ** -40 * np.abs(w), x, w)
     return x
@@ -1353,13 +1353,19 @@ def _lstsq(a, b):
 def _wide_dot(row, vec):
     """sum row[i] vec[i], vec's entries pairs (m, e) for m 2^e, as such a
     pair: each sum scaled by its largest term's power of 2, so nothing
-    overflows and only terms below 2^-1074 of the largest are lost."""
+    overflows; where a term is too far below the largest for that (the
+    2^-950 of 2^200 - 2^200 + 2^-950), the exact sum, rounded once."""
     import math
-    terms = [(r * m, e) for r, (m, e) in zip(row, vec) if r and m]
+    terms = [(r * m, e + math.frexp(r * m)[1]) for r, (m, e) in zip(row, vec) if r and m]
     if not terms:
         return 0.0, 0
-    top = max(e + math.frexp(t)[1] for t, e in terms)
-    return math.fsum(math.ldexp(t, e - top) for t, e in terms), top
+    top, low = max(e for t, e in terms), min(e for t, e in terms)
+    if low > top - 1021:
+        return math.fsum(math.ldexp(t, e - math.frexp(t)[1] - top) for t, e in terms), top
+    from fractions import Fraction
+    s = sum(int(math.ldexp(math.frexp(t)[0], 53)) << (e - low) for t, e in terms)
+    n = abs(s).bit_length()
+    return (float(Fraction(s, 1 << n)), n + low - 53) if s else (0.0, 0)
 
 
 def _lstsq_wide(a, b):
@@ -2632,8 +2638,8 @@ def _dd_norm(M, p=2):
             raise ValueError("zero-size array to reduction operation minimum which has no identity")
         return RDF(0.0)
     if (q == 2 or q == -2) and _cx(a) and not bool(np.isfinite(a).all()):
-        # (Sage's (LAPACK's): a NaN entry is the SVD's nonconvergence, an infinite one NaN)
-        if bool(np.isnan(a).any()):
+        # (Sage's (LAPACK's): an entry of NaN modulus is the SVD's nonconvergence, an infinite one (inf + NaN i too) NaN)
+        if bool(np.isnan(np.abs(a)).any()):
             raise np.linalg.LinAlgError("SVD did not converge")
         return RDF(float("nan"))
     if (q == 2 or q == -2) and (_cx(a) or bool(np.isfinite(a).all())):

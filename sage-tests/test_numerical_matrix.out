@@ -156,3 +156,15 @@ RR-eig-order-tiny-repeated-flint | ValueError unable to isolate the eigenvalues 
 RR-eig-order-tiny-repeated-mpmath | [1.00000000000000e300, 2.00000000000000e-30, 1.00000000000000e-30, 2.00000000000000e-30]
 cond-negative-subnormal-KNOWN-Real Double Field | 'as recorded'
 cond-negative-subnormal-KNOWN-Complex Double Field | 'as recorded'
+lstsq-cancelled-0-Real Double Field | ['2.626904e-287']
+lstsq-cancelled-left-0-Real Double Field | ['2.626904e-287']
+lstsq-cancelled-600-Real Double Field | ['5.225681e-200']
+lstsq-cancelled-left-600-Real Double Field | ['5.225681e-200']
+lstsq-cancelled-0-Complex Double Field | ['2.626904e-287']
+lstsq-cancelled-left-0-Complex Double Field | ['2.626904e-287']
+lstsq-cancelled-600-Complex Double Field | ['5.225681e-200']
+lstsq-cancelled-left-600-Complex Double Field | ['5.225681e-200']
+norm-2-CDF-inf-nan-[[+infinity + NaN*I]] | [NaN, NaN]
+norm-2-CDF-inf-nan-[[NaN + +infinity*I]] | [NaN, NaN]
+norm-2-CDF-inf-nan-[[-infinity + NaN*I, 1], [0, 1]] | [NaN, NaN]
+norm-2-CDF-inf-nan-[[+infinity, NaN]] | ['LinAlgError', 'LinAlgError']
