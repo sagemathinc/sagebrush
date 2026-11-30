@@ -202,7 +202,9 @@ def keep_positions(index, labels, errors):
         ld = labels._pd_column().dtype
         as_str, as_dt = ld is STR, ld is DT
     else:
-        as_str = any(isinstance(v, str) for v in labs) and all(isinstance(v, str) or is_missing(v) for v in labs)
+        # (NaT is no missing value of a str Index: with strings the labels are an object one)
+        as_str = any(isinstance(v, str) for v in labs) and \
+            all(isinstance(v, str) or (is_missing(v) and v is not NaT) for v in labs)
         as_dt = any(v is NaT or isinstance(v, (Timestamp, datetime.datetime)) for v in labs) and \
             all(v is NaT or isinstance(v, (Timestamp, datetime.datetime)) or is_missing(v) for v in labs)
     if d == "object" and not as_str and not as_dt and unique and len(labs) == len(index) and _equivalent(index.tolist(), labs):

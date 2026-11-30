@@ -500,3 +500,61 @@ RangeIndex(start=0, stop=30, step=30)
 ((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
 == review2.agg-no-groups
 [('int8', []), ('float32', []), ('int64', []), ('bool', [])]
+== review3.drop-nat-str
+[([10, 20], [None, nan]), ([20], [nan]), ([10, 30], [None, NaT]), "KeyError: '[NaT] not found in axis'", ([2], [None])]
+== review3.groupby-key.copy-shallow
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.copy-deep
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.loc-mask
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.loc-array-mask
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.loc-series-mask
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.iloc-mask
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.iloc-list
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.loc-labels
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.series-labels
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.series-loc-labels
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.series-take
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.astype-same
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.astype-float
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.rename
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.head
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.frame-mask
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.frame-slice
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.frame-columns
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.frame-copy-shallow
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.frame-copy-deep
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.frame-loc-labels
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review3.groupby-key.view-set
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 3], [20, 40]], ['int64', 'int64'])
+== review3.groupby-key.frame-set
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[3, 2], [30, 30]], ['int64', 'int64'])
+== review3.dummies-recode
+[([[False, False, True]], [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), ([[False, False, True], [False, False, True]], [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")])]
+== review3.category-recode
+[(([1, 0, 1, 0], [0, 1], [1, 0, 1, 0]), []), (([nan], [1, 0], [-1]), [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), (([1, 0], [0, 1], [1, 0]), []), ((['1', 1], [1, '1'], [1, 0]), []), (([nan, nan], [True, False], [-1, -1]), [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), (([nan, nan], [1, 0], [-1, -1]), [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), (([False, True], [False, True], [0, 1]), []), (([nan, nan], [True, False], [-1, -1]), [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), (([True, 'a'], [True, 'a'], [0, 1]), []), (([2, 1], [1, 2], [1, 0]), []), (([nan, 'a', nan], ['a', 'c'], [-1, 0, -1]), [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), (([nan, nan, nan], [0, 1], [-1, -1, -1]), [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), (([nan, nan], [0, 1], [-1, -1]), [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), (([nan, nan], [0, 1], [-1, -1]), [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")])]
+== review3.concat-nat-none
+[((2, 2), [NaT, None], 'object', 'Index', [0, 1], None, [[10, 10], [nan, 20.0]], ['int64', 'float64']), ((2, 2), [None, NaT], 'object', 'Index', [0, 1], None, [[20.0, nan], [10, 10]], ['float64', 'int64']), ((2, 2), [NaT, nan], 'object', 'Index', [0, 1], None, [[10, 10], [nan, 30.0]], ['int64', 'float64'])]
+== review3.datetime-object-target
+[[nan], [nan], [11], [11, 11], [nan, nan], [10, 11], [10, 11], [10.0, nan], [11, 10], [nan, nan], [11, 11, 11], [11.0, nan], [10.0, nan], [11, 11, 10], [nan, nan]]
+== review3.object-union-times
+[[((2, 2), [NaT, NaT], 'DatetimeIndex', [0, 1], None, [[1, 1], [nan, nan]], ['int64', 'float64']), ((2, 2), [NaT, NaT], 'DatetimeIndex', ['a', 'b'], None, [[1, 1], [nan, nan]], ['int64', 'float64'])], [((2, 2), [Timestamp('2020-01-01 00:00:00'), NaT], 'DatetimeIndex', [0, 1], None, [[1.0, nan], [nan, nan]], ['float64', 'float64']), ((2, 2), [Timestamp('2020-01-01 00:00:00'), NaT], 'DatetimeIndex', ['a', 'b'], None, [[1.0, nan], [nan, nan]], ['float64', 'float64'])], [((2, 2), [NaT, NaT], 'DatetimeIndex', [0, 1], None, [[1, 1], [nan, nan]], ['int64', 'float64']), ((2, 2), [NaT, NaT], 'DatetimeIndex', ['a', 'b'], None, [[1, 1], [nan, nan]], ['int64', 'float64'])], [((2, 2), [NaT, 'x'], 'Index', [0, 1], None, [[1.0, nan], [nan, 2.0]], ['float64', 'float64']), ((2, 2), ['x', NaT], 'Index', ['a', 'b'], None, [[nan, 1.0], [2.0, nan]], ['float64', 'float64'])], [((2, 2), [Timestamp('2020-01-01 00:00:00'), NaT], 'DatetimeIndex', [0, 1], None, [[1.0, nan], [nan, 2.0]], ['float64', 'float64']), ((2, 2), [Timestamp('2020-01-01 00:00:00'), NaT], 'DatetimeIndex', ['a', 'b'], None, [[1.0, nan], [nan, 2.0]], ['float64', 'float64'])], [((1, 2), [None], 'Index', [0, 1], None, [[1], [2]], ['int64', 'int64']), ((1, 2), [None], 'Index', ['a', 'b'], None, [[1], [2]], ['int64', 'int64'])]]

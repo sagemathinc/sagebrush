@@ -30,7 +30,7 @@ import math
 import numpy as np
 
 from ._pd_errors import unsupported_name
-from ._pd_column import Column, column_from
+from ._pd_column import Column, column_from, view_root
 from ._pd_dtypes import STR, INTS, FLOATS, is_missing
 from ._pd_datetime import DT
 from ._pd_index import Index, default_index
@@ -853,7 +853,8 @@ def _in_frame(obj, by):
     if isinstance(p, list):
         return []
     col = obj._pd_cols[p]
-    if origin[0]() is not col or origin[1]() is not by._pd_col:
+    # (the key's root and the column's the same: either may be a view of the other, or both of a third frame's)
+    if origin[0]() is not view_root(col) or origin[1]() is not by._pd_col:
         return []
     # (a view no longer: the key or the column set since, pandas' copy on write)
     if col.dtype != by._pd_col.dtype or not _same_values(col.tolist(), by._pd_col.tolist()):

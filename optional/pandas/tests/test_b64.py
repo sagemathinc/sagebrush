@@ -300,3 +300,84 @@ for _how in ("iloc-all", "slice-all", "take-all", "failed-set"):
     case("review2.groupby-key.%s" % _how, lambda how=_how: _gb2(how))
 case("review2.agg-no-groups", lambda: [(lambda r: (str(r.dtype), r.tolist()))(Series([1, 2]).astype(dt).groupby([N, N]).agg(lambda s: s.sum()))
                                        for dt in ("int8", "float32", "int64", "bool")])
+
+# --- third review --------------------------------------------------------------
+# drop: NaT is no missing value of a str Index, so with strings the targets are an object Index
+case("review3.drop-nat-str", lambda: [_try(lambda f=f: (lambda r: (r.tolist(), r.index.tolist()))(f())) for f in (
+    lambda: Series([10, 20, 30, 40], index=Index([None, N, pd.NaT, "x"], dtype=object)).drop([pd.NaT, "x"]),
+    lambda: Series([10, 20, 30, 40], index=Index([None, N, pd.NaT, "x"], dtype=object)).drop([pd.NaT, None, "x"]),
+    lambda: Series([10, 20, 30, 40], index=Index([None, N, pd.NaT, "x"], dtype=object)).drop([None, "x"]),
+    lambda: Series([1, 2], index=["x", N]).drop([pd.NaT, "x"]),
+    lambda: DataFrame([[1, 2, 3]], columns=Index(["x", None, pd.NaT], dtype=object)).drop(columns=[pd.NaT, "x"]).T[0])])
+
+# groupby: a key sharing the frame column's values in pandas (a shallow copy, all the rows in order, not a list of
+# labels) leaves the column out; a set copy or a reindexed one doesn't
+_M = [True, True, True]
+_GB3 = {
+    "copy-shallow": lambda d: (d.k.copy(deep=False), d), "copy-deep": lambda d: (d.k.copy(), d),
+    "loc-mask": lambda d: (d.loc[_M, "k"], d), "loc-array-mask": lambda d: (d.loc[np.array(_M), "k"], d),
+    "loc-series-mask": lambda d: (d.loc[Series(_M), "k"], d), "iloc-mask": lambda d: (d.iloc[_M, 0], d),
+    "iloc-list": lambda d: (d.iloc[[0, 1, 2], 0], d), "loc-labels": lambda d: (d.loc[[0, 1, 2], "k"], d),
+    "series-labels": lambda d: (d.k[[0, 1, 2]], d), "series-loc-labels": lambda d: (d.k.loc[[0, 1, 2]], d),
+    "series-take": lambda d: (d.k.take([0, 1, 2]), d), "astype-same": lambda d: (d.k.astype("int64"), d),
+    "astype-float": lambda d: (d.k.astype("float64"), d), "rename": lambda d: (d.k.rename("k"), d),
+    "head": lambda d: (d.k.head(3), d), "frame-mask": lambda d: (d[_M].k, d), "frame-slice": lambda d: (d[:].k, d),
+    "frame-columns": lambda d: (d[["k", "v"]]["k"], d), "frame-copy-shallow": lambda d: (d.k, d.copy(deep=False)),
+    "frame-copy-deep": lambda d: (d.k, d.copy()), "frame-loc-labels": lambda d: (d.loc[[0, 1, 2]].k, d),
+}
+
+
+def _gb3(how):
+    d = DataFrame({"k": [1, 1, 2], "v": [10, 20, 30]})
+    if how == "view-set":
+        d2 = d[_M]
+        d2.loc[0, "k"] = 2
+        k, obj = d2.k, d
+    elif how == "frame-set":
+        k = d[_M].k
+        d.loc[0, "k"] = 2
+        obj = d
+    else:
+        k, obj = _GB3[how](d)
+    return state(obj.groupby(k, as_index=False).sum())
+
+
+for _how in list(_GB3) + ["view-set", "frame-set"]:
+    case("review3.groupby-key.%s" % _how, lambda how=_how: _gb3(how))
+
+# categories: bools never meet numbers (pandas' get_indexer), a list's missing values dropped first; a category
+# column recodes through its categories (equal ones keep the codes, an equal dtype the column)
+case("review3.dummies-recode", lambda: [warned(lambda f=f: pd.get_dummies(f(), prefix="q", dummy_na=True).values.tolist()) for f in (
+    lambda: Series([True], dtype="category").astype(K([0, 1])), lambda: Series([N, True], dtype=K([0, 1])))])
+case("review3.category-recode", lambda: [warned(lambda f=f: (lambda r: (r.tolist(), r.cat.categories.tolist(), r.cat.codes.tolist()))(f()))
+                                         for f in (
+    lambda: Series([True, False, 1.0, 0], dtype=K([0, 1])), lambda: Series([True], dtype="category").astype(K([1, 0])),
+    lambda: Series([1.0, 0.0], dtype="category").astype(K([0, 1])), lambda: Series(["1", 1], dtype="category").astype(K([1, "1"])),
+    lambda: Series([1, 0], dtype=K([True, False])), lambda: Series([True, False], dtype="category").astype(K([1, 0])),
+    lambda: Series([0, 1], dtype="category").astype(K([False, True])), lambda: Series([1, N], dtype="category").astype(K([True, False])),
+    lambda: Series([True, "a"], dtype="category").astype(K([1, "a"])), lambda: Series([2, 1], dtype="category").astype(K([2, 1])),
+    lambda: Series(["b", "a", None], dtype="category").astype(K(["a", "c"], ordered=True)),
+    lambda: Series([True, N, False], dtype=K([0, 1])), lambda: Series([None, True], dtype=K([0, 1])),
+    lambda: Series(pd.Categorical([N, True], categories=[0, 1])))])
+
+# concat: a DatetimeIndex looks up an object target of times, NaT and missing values as times (each missing value
+# NaT), of strings and missing values parsed, else as objects; a union of such object labels is a DatetimeIndex
+_T = pd.Timestamp("2020-01-01")
+case("review3.concat-nat-none", lambda: [state(C(p, axis=1)) for p in (
+    [Series([10], index=pd.DatetimeIndex([pd.NaT])), Series([20], index=Index([None], dtype=object))],
+    [Series([20], index=Index([None], dtype=object)), Series([10], index=pd.DatetimeIndex([pd.NaT]))],
+    [Series([10], index=pd.DatetimeIndex([pd.NaT])), Series([30], index=Index([N], dtype=object))])])
+case("review3.datetime-object-target", lambda: [
+    Series(Series([10, 11], index=pd.DatetimeIndex([_T, pd.NaT])), index=Index(lab, dtype=object)).tolist() for lab in (
+        [None], [N], [pd.NaT], [pd.NaT, N], [None, None], [_T, None], [_T, N], [_T, "2020-01-01"], [None, "2020-01-01"],
+        [N, None], [pd.NaT, None, N], [pd.NaT, "x"], [_T, 1], [None, pd.NaT, _T], ["2020-01-01", "x"])])
+_UNIONS = (([pd.NaT], [None]), ([_T], [None]), ([pd.NaT], [N]), ([pd.NaT], ["x"]), ([_T], [pd.NaT]), ([None], [N]))
+
+
+def _union3(a, b):
+    # (not the index's dtype: pandas' unit for labels that are all NaT is seconds, Sagebrush's always microseconds)
+    x, y = Series([1], index=Index(a, dtype=object)), Series([2], index=Index(b, dtype=object))
+    return [(lambda st: st[:2] + st[3:])(state(r)) for r in (C([x, y], axis=1), DataFrame({"a": x, "b": y}))]
+
+
+case("review3.object-union-times", lambda: [_union3(a, b) for a, b in _UNIONS])

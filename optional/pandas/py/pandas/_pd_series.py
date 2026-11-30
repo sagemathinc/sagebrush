@@ -247,7 +247,8 @@ class Series(object):
         raise ValueError("The truth value of a Series is ambiguous. Use a.empty, a.item(), a.any() or a.all().")
 
     def copy(self, deep=True):
-        return Series._pd_new(self._pd_col.copy(), self._pd_index.copy(), self._pd_name)
+        out = Series._pd_new(self._pd_col.copy(), self._pd_index.copy(), self._pd_name)
+        return out if deep else self._pd_view_to(out)
 
     def head(self, n=5):
         return self._pd_take(_head_positions(len(self), n))
@@ -308,7 +309,8 @@ class Series(object):
             raise _unsupported("Series.take(**kwargs)")
         if axis not in (0, "index", "rows"):
             raise ValueError("No axis named %s for object type Series" % (axis,))
-        return self._pd_take(take_positions(indices, len(self)))
+        positions = take_positions(indices, len(self))
+        return self._pd_select(positions, False)
 
     # --- comparisons ---------------------------------------------------------
 
@@ -722,18 +724,24 @@ class Series(object):
             return Series._pd_new(self._pd_col.copy(), index, self._pd_name)
         return Series._pd_new(_filled_take(self._pd_col, positions), index, self._pd_name)
 
-    def _pd_select(self, positions, scalar):
+    def _pd_select(self, positions, scalar, view=True):
+        # (view: False for a list of labels, which pandas reindexes by)
         if scalar:
             return self._pd_col.value(positions[0])
         out = self._pd_take(positions)
+        if view and len(positions) == len(self) and all(p == i for i, p in enumerate(positions)):
+            # (a slice of all the rows, a mask of all True, or a take of them in order, is a view in pandas)
+            self._pd_view_to(out)
+        return out
+
+    def _pd_view_to(self, out):
+        # (out shares this Series' values in pandas (a shallow copy, a selection of all its rows in order): a view of a
+        # frame's column stays one, see _pd_groupby._in_frame)
         try:
             origin = self._pd_origin
         except AttributeError:
             origin = None
-        if origin is not None and origin[1]() is self._pd_col and len(positions) == len(self) and \
-                all(p == i for i, p in enumerate(positions)):
-            # (a slice of all the rows, or a take of them in order, is a view in pandas: a view of a frame's column
-            # stays one)
+        if origin is not None and origin[1]() is self._pd_col:
             import weakref
             out._pd_origin = (origin[0], weakref.ref(out._pd_col))
         return out
@@ -752,7 +760,8 @@ class Series(object):
 
     def __getitem__(self, key):
         key = X.apply_if_callable(key, self)
-        return self._pd_select(*self._pd_getitem_positions(key))
+        positions, scalar = self._pd_getitem_positions(key)
+        return self._pd_select(positions, scalar, view=not (X.is_list_like(key) and not X.is_bool_key(key)))
 
     def __setitem__(self, key, value):
         self._pd_setitem(key, value)
@@ -931,7 +940,7 @@ class Series(object):
         if inplace:
             self._pd_index, self._pd_name = out._pd_index, out._pd_name
             return None
-        return out
+        return self._pd_view_to(out)
 
     def reset_index(self, level=None, *, drop=False, name=RS.NO_VALUE, inplace=_INPLACE, allow_duplicates=False):
         """drop=True: the values with a new RangeIndex; else a DataFrame of
@@ -999,7 +1008,9 @@ class Series(object):
         """A copy as dtype (see _pd_column.astype_column)."""
         if errors != "raise" or isinstance(dtype, dict):
             raise _unsupported("Series.astype(errors=, a dict)")
-        return Series._pd_new(astype_column(self._pd_col, dtype), self._pd_index.copy(), self._pd_name)
+        out = Series._pd_new(astype_column(self._pd_col, dtype), self._pd_index.copy(), self._pd_name)
+        # (to its own dtype: a shallow copy in pandas, copy= or not)
+        return self._pd_view_to(out) if out._pd_col.dtype == self._pd_col.dtype else out
 
     def sort_values(self, *, axis=0, ascending=True, inplace=_INPLACE, kind="quicksort", na_position="last",
                     ignore_index=False, key=None):
@@ -1469,7 +1480,9 @@ class _SeriesLoc(object):
 
     def __getitem__(self, key):
         s = self._pd_obj
-        return s._pd_select(*X.loc_positions(s._pd_index, X.apply_if_callable(key, s), read=True))
+        key = X.apply_if_callable(key, s)
+        positions, scalar = X.loc_positions(s._pd_index, key, read=True)
+        return s._pd_select(positions, scalar, view=not (X.is_list_like(key) and not X.is_bool_key(key)))
 
     def __setitem__(self, key, value):
         self._pd_obj._pd_set_loc(key, value)

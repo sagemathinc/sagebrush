@@ -90,6 +90,41 @@ def _lookup(index):
     return index._pd_positions if isinstance(index, DatetimeIndex) else index._pd_lookup
 
 
+_NO_TIME = object()
+
+
+def _is_time(v):
+    from ._pd_datetime import Timestamp
+    import datetime
+    return v is NaT or isinstance(v, (Timestamp, datetime.datetime))
+
+
+def _all_times(labs):
+    # (pd.array's inference of object labels: times and NaT, with missing values, at least one time or NaT)
+    present = [v for v in labs if v is NaT or not is_missing(v)]
+    return bool(present) and all(_is_time(v) for v in present)
+
+
+def _datetime_target(labs):
+    """An object target's labels as a DatetimeIndex looks them up: pandas'
+    _maybe_cast_listlike_indexer, which infers the target as pd.array does.
+    Times and NaT with missing values (at least one time or NaT) are times,
+    the missing values NaT; strings with missing values (at least one string)
+    are parsed, all of them or none; else the labels compare as objects (only
+    a time or NaT can match: _NO_TIME for the others)."""
+    from ._pd_datetime import Timestamp
+    miss = lambda v: v is not NaT and is_missing(v)  # noqa: E731
+    if _all_times(labs):
+        return [NaT if miss(v) else v for v in labs]
+    present = [v for v in labs if not miss(v)]
+    if present and all(isinstance(v, str) for v in present):
+        try:
+            return [NaT if miss(v) else Timestamp(v) for v in labs]
+        except (ValueError, TypeError):
+            pass
+    return [v if _is_time(v) else _NO_TIME for v in labs]
+
+
 def get_indexer(index, labels, rule=True):
     """Each label's position in index (a list for a repeated label), -1 where
     it has none; with rule, pandas' _should_compare first (a bool target and a
@@ -101,11 +136,11 @@ def get_indexer(index, labels, rule=True):
     look = _lookup(index)
     obj = _dtype(index) == "object"
     _, _, DatetimeIndex = _ns()
-    # (an object target's strings are no times: pandas parses a str target against a DatetimeIndex, not an object one)
-    no_parse = isinstance(index, DatetimeIndex) and _dtype(tgt) == "object"
+    if isinstance(index, DatetimeIndex) and _dtype(tgt) == "object":
+        labs = _datetime_target(labs)
     out = []
     for lab in labs:
-        if no_parse and isinstance(lab, str):
+        if lab is _NO_TIME:
             out.append(-1)
             continue
         if lab is None and not obj:
@@ -655,7 +690,14 @@ def union_indexes(indexes, sort=True, report=False):
             hits = get_indexer(known, tgt)
             diff = _unique([v for v, k in zip(other, hits) if k == -1], obj)
             labels = seen + diff
-            out = _make(sort_values(labels, dtype) if sort else labels, dtype, None)
+            labels = sort_values(labels, dtype) if sort else labels
+            if obj and _all_times(labels):
+                # (pandas' union infers its labels again: times and NaT with missing values are a DatetimeIndex, each
+                # missing value NaT)
+                _, _, DatetimeIndex = _ns()
+                out = DatetimeIndex([NaT if is_missing(v) else v for v in labels])
+            else:
+                out = _make(labels, dtype, None)
         names = [ix.name for ix in indexes]
         name = names[0] if all(n == names[0] for n in names[1:]) else None
         out = _renamed(out, name)
