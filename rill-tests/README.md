@@ -10,4 +10,6 @@ Rill is Sagebrush's R mode (the design: `design/rill.md`). This directory holds 
 
 **Oracle bumps.** A new R version re-records everything (`run.py --regen --all`), in one PR that shows the diff.
 
+**Dataset values.** With the local oracle configured, `python3 rill-tests/check-datasets.py` checks the stored data frames against R 4.5.3's default and full-precision `dput()` bytes.
+
 **Clean room.** R is used only by calling functions and recording what they print. No R source is read, and no function's code is printed.
