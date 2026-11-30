@@ -20,14 +20,14 @@ from .access import (as_character, as_complex, as_double, as_integer, as_logical
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
 from .assign import names_assign, subassign, subassign2
-from .strings import (LETTERS, MONTH_NAME, format_, formatC, letters, nchar, paste, paste0, sprintf, substr, tolower,
-                      toupper)
+from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
+                      sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
                      unique, which, which_max, which_min)
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import NULL, Lang, RList, RVector, cplx_na, cplx_of, cplx_parts, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -89,7 +89,9 @@ def _dbl_to_str(e):
 
 def coerce_elt(e, frm, to):
     if e is None:
-        return None
+        # (a missing number is complex NA with imaginary part 0, R 4.5.3: c(NA, 1i) shows complex(real=NA,
+        # imaginary=0) under dput)
+        return cplx_of(None, 0.0) if to == "complex" and frm in ("logical", "integer", "double") else None
     if frm == to:
         return e
     if to == "character":
@@ -100,7 +102,9 @@ def coerce_elt(e, frm, to):
         if frm == "double":
             return _dbl_to_str(e)
         if frm == "complex":
-            # (each part at 15 significant digits: R 4.5.3, "0.333333333333333+0i", "1e+15-0.5i")
+            # (each part at 15 significant digits: R 4.5.3, "0.333333333333333+0i", "1e+15-0.5i"; NA if a part is)
+            if cplx_na(e):
+                return None
             im = e.imag
             sign = "-" if im < 0 else "+"
             return _dbl_to_str(e.real) + sign + _dbl_to_str(abs(im)) + "i"
@@ -170,6 +174,8 @@ def _dbl_op(op, a, b):
             return 0.0 if b > 0 else math.inf  # (R 4.5.3: a zero base has no sign here, (-0)^1 being 0 and (-0)^-1 Inf)
         if a == -math.inf and b < 0:
             return 0.0  # ((-Inf)^-1 is 0, not -0)
+        if b == 2:
+            return a * a  # (R 4.5.3: x^2 is exactly x*x, 96.03^2 == 96.03*96.03; any other power is pow's)
         try:
             return math.pow(a, b)
         except OverflowError:
@@ -317,7 +323,7 @@ def arith(sess, call, args):
     if x.type == "character" or y.type == "character":
         raise RError("non-numeric argument to binary operator", call)
     if x.type == "complex" or y.type == "complex":
-        if op in ("%%", "%/%"):
+        if op in ("%%", "%/%") and x.data and y.data:
             raise RError("unimplemented complex operation")  # (R names no call here: rill-tests/print/)
         rtype = "complex"
     elif op in ("/", "^") or x.type == "double" or y.type == "double":
@@ -331,8 +337,7 @@ def arith(sess, call, args):
         if rtype == "complex":
             xd, yd = coerce(x, "complex"), coerce(y, "complex")
             for i in range(n):
-                a, b = xd[i % nx], yd[i % ny]
-                out[i] = None if a is None or b is None else _cplx_op(op, a, b)
+                out[i] = _cplx_op(op, xd[i % nx], yd[i % ny])
         elif rtype == "integer":
             flags = [False]
             xd = [None if e is None else int(e) for e in x.data]
@@ -345,11 +350,13 @@ def arith(sess, call, args):
         else:
             xd = [as_double_scalar(e, x.type) for e in x.data]
             yd = [as_double_scalar(e, y.type) for e in y.data]
-            # (a missing value against another, R 4.5.3 on x86-64: for + - * / %/% the left one decides, so NaN + NA
-            # is NaN and NA + NaN is NA, but NaN + or * an NA that was integer is NA (a logical one isn't), while
-            # NaN - / %/% NA_integer_ stay NaN; ^ the right one, NaN^NA being NA and NA^NaN NaN; %% gives NA, but NaN
-            # for NA %% 0)
+            # (a missing value against another, R 4.5.3 on x86-64: for - / %/% the left one decides, so NaN - NA is
+            # NaN and NA - NaN is NA; + the left one too when y is a single value but the right one when y is longer
+            # (NA + c(NaN, NaN) is NaN NaN), * the right one only when y is longer and the lengths differ; an NA that
+            # was integer is NA on the left, and on the right only when both are single values; ^ the right one,
+            # NaN^NA being NA and NA^NaN NaN; %% gives NA, but NaN for NA %% 0)
             y_real_na = y.type in ("double", "logical")
+            right = ny > 1 and (op == "+" or (op == "*" and nx != ny))
             lost = 0
             for i in range(n):
                 a, b = xd[i % nx], yd[i % ny]
@@ -360,8 +367,16 @@ def arith(sess, call, args):
                         out[i] = math.nan if a is None and b == 0 else None
                     elif op == "^":
                         out[i] = math.nan if b is not None and b != b else None
+                    elif op in "+*":
+                        if a is None:
+                            out[i] = math.nan if right and b != b and x.type != "integer" else None
+                        elif a != a:
+                            na = (right and y_real_na) or (not y_real_na and n == 1 and nx == 1)
+                            out[i] = None if na else math.nan
+                        else:
+                            out[i] = None
                     else:
-                        out[i] = math.nan if a is not None and a != a and (y_real_na or op not in "+*") else None
+                        out[i] = math.nan if a is not None and a != a else None
                 else:
                     out[i] = _dbl_op(op, a, b)
                     if op == "%%" and b != 0 and abs(a / b) > _TWO63 and not math.isinf(a / b):
@@ -374,63 +389,10 @@ def arith(sess, call, args):
 
 
 def _cplx_op(op, a, b):
-    """R's complex arithmetic (R 4.5.3, rill-tests/print/): division by zero gives each part's own quotient
-    ((1+2i)/0 is Inf+Infi, 0i/0 NaN+NaNi), and a power with an integral exponent is repeated multiplication."""
-    if op == "+":
-        return a + b
-    if op == "-":
-        return a - b
-    if op == "*":
-        return a * b
-    if op == "/":
-        if b == 0:
-            return complex(_dbl_op("/", a.real, 0.0), _dbl_op("/", a.imag, 0.0))
-        return a / b
-    # ^
-    if b.imag == 0 and math.isfinite(b.real) and b.real == int(b.real) and abs(b.real) <= 65536:
-        k, r, base = int(abs(b.real)), complex(1.0, 0.0), a
-        while k:
-            if k & 1:
-                r *= base
-            base *= base
-            k >>= 1
-        return r if b.real >= 0 else (complex(1.0, 0.0) / r if r != 0 else complex(math.inf, 0.0))
-    if a == 0:
-        return complex(0.0, 0.0)
-    if not (math.isfinite(b.real) and math.isfinite(b.imag)):
-        return _cpow_c(a, b)
-    try:
-        return a ** b
-    except OverflowError:
-        return _cpow_c(a, b)
-
-
-def _cpow_c(a, b):
-    """C's cpow, cexp(b * clog(a)), where Python's complex power has no answer: an infinite exponent or an
-    overflowing result.  The product is the plain one, so Inf * 0 is NaN, and cexp follows C's rules for its
-    infinite and NaN arguments (R 4.5.3: (1+1i)^Inf is Inf+NaNi, (2+0i)^-Inf is 0+0i)."""
-    lr, li = math.log(abs(a)), math.atan2(a.imag, a.real)
-    x = b.real * lr - b.imag * li
-    y = b.real * li + b.imag * lr
-    if x != x:
-        return complex(math.nan, 0.0 if y == 0 else math.nan)
-    if math.isinf(x):
-        if x < 0:
-            return complex(0.0, 0.0)
-        if y != y or math.isinf(y):
-            return complex(math.inf, math.nan)
-        if y == 0:
-            return complex(math.inf, y)
-        return complex(math.inf * math.cos(y), math.inf * math.sin(y))
-    if y != y or math.isinf(y):
-        return complex(math.nan, math.nan)
-    try:
-        m = math.exp(x)
-    except OverflowError:
-        m = math.inf
-    if y == 0:
-        return complex(m, y)
-    return complex(m * math.cos(y), m * math.sin(y))
+    """R's complex arithmetic, in cplx.py (rill-more): + and - by parts, * / ^ as R 4.5.3 computes them, a part
+    that is NA staying NA (1i + complex(real = NA, imaginary = 1) is NA with imaginary part 2)."""
+    from . import cplx
+    return cplx.op(op, a, b)
 
 
 def unary(sess, call, op, x):
@@ -441,7 +403,9 @@ def unary(sess, call, op, x):
     with mem.reserve(len(x.data), rtype, (len(x.data), rtype)):
         data = coerce(x, rtype)
         if op == "-":
-            data = [None if e is None else -e for e in data]
+            neg = lambda p: None if p is None else -p
+            # (a complex part that is NA stays NA: -complex(real = NA, imaginary = 2) is NA-2i)
+            data = [None if e is None else cplx_of(*map(neg, cplx_parts(e))) if cplx_na(e) else -e for e in data]
         return RVector(rtype, list(data), _result_attrs(len(x.data), x))
 
 
@@ -524,34 +488,70 @@ def logic(sess, call, args):
 
 # ---------------------------------------------------------------- : and c
 
-def _colon_end(v, call, sess):
-    v = _vec(v)
-    if not v.data:
-        raise NotSupported("a zero-length argument of ':'")
-    if len(v.data) > 1:
-        sess.warn("numerical expression has %d elements: only the first used" % len(v.data), call)
+def _colon_len(v):
+    """An end's length as R counts it for `:` (a call counts its function: quote(a + b) has 3)."""
+    if v is NULL:
+        return 0
+    if isinstance(v, (RVector, RList)):
+        return len(v.data)
+    if isinstance(v, Lang):
+        return 1 + len(v.args)
+    return 1
+
+
+def _colon_end(v, sess):
+    """One end of `:` as a double, or None for NA: the first element of a vector, a string read as R reads a
+    number, a complex number's real part (R 4.5.3: 0i:0 is 0, 1i:3 warns), and NA for any other operand."""
+    if not isinstance(v, RVector):
+        return None  # (R 4.5.3: quote(a):1 and list(1):3 are "NA/NaN argument")
     e = v.data[0]
+    if e is None:
+        return None
     if v.type == "character":
-        try:
-            return float(e) if e is not None else None
-        except ValueError:
+        from .access import _parse_number
+        x = _parse_number(e)
+        if x is False:
             sess.warn("NAs introduced by coercion")
             return None
-    return as_double_scalar(e, v.type)
+        return x
+    if v.type == "complex":
+        if e.real != e.real or e.imag != e.imag:
+            return None  # (R 4.5.3: a NaN part is "NA/NaN argument", with no warning)
+        if e.imag != 0:
+            sess.warn("imaginary parts discarded in coercion")
+        return e.real
+    if v.type in ("logical", "integer", "double"):
+        return as_double_scalar(e, v.type)
+    raise NotSupported("this operand type of ':'")
 
 
 def colon(sess, call, args):
-    a = _colon_end(args[0][1], call, sess)
-    b = _colon_end(args[1][1], call, sess)
+    if len(args) != 2:
+        raise RError("%d argument%s passed to ':' which requires 2" % (len(args), "" if len(args) == 1 else "s"), call)
+    x, y = args[0][1], args[1][1]
+    from .factors import is_factor
+    if is_factor(x) and is_factor(y):
+        raise NotSupported("':' of two factors (their interaction)")
+    # (R 4.5.3 checks both lengths before reading either end: 1i:integer(0) is "argument of length 0" with no
+    # warning, and c(1, 2):c(1, 2, 3) warns once, naming the first long end)
+    nx, ny = _colon_len(x), _colon_len(y)
+    if nx == 0 or ny == 0:
+        raise RError("argument of length 0", call)  # (NULL:1, integer(0):1, list():1)
+    if nx > 1 or ny > 1:
+        sess.warn("numerical expression has %d elements: only the first used" % (nx if nx > 1 else ny), call)
+    a = _colon_end(x, sess)
+    b = _colon_end(y, sess)
     if a is None or b is None or a != a or b != b:
         raise RError("NA/NaN argument", call)
-    if math.isinf(a) or math.isinf(b):
-        raise RError("result would be too long a vector", call)
     span = abs(b - a)
-    # (R 4.5.3: -1e308:1e308 and 0:(2^52 - 1) are "result would be too long a vector")
-    if math.isinf(span) or span + COLON_FUZZ >= COLON_LONG - 1:
+    if span != span:
+        raise RError("negative length vectors are not allowed")  # (R 4.5.3: Inf:Inf, no call)
+    # (the count is |to - from| + 1 plus single precision's epsilon, summed in that order and truncated: fitted to
+    # R 4.5.3's boundary, 0:0.9999998807907103 is 0 1; a count of 2^52 or more, or an infinite one, is too long)
+    count = span + 1.0 + COLON_FUZZ
+    if count >= COLON_LONG:
         raise RError("result would be too long a vector", call)
-    n = int(math.floor(span + COLON_FUZZ)) + 1
+    n = int(count)
     step = 1 if b >= a else -1
     last = a + step * (n - 1)
     as_int = a == int(a) and -INT_MAX <= a <= INT_MAX and -INT_MAX <= last <= INT_MAX
@@ -650,19 +650,71 @@ def print_(sess, call, args):
     for name, a in args:
         if name == "x":
             v = a
-        elif name == "digits":
-            digits = _digits_option(a, call)
+        elif name == "digits" and a is not NULL:
+            # (print(digits = NULL) is the default; other values are read as.integer reads their first element,
+            # under print.default, which R's print dispatches to: "invalid printing digits 0", R 4.5.3)
+            method = Lang(sym("print.default"), call.args)
+            d, warning = _digits_integer(a)
+            if d is None or not 1 <= d <= 22:
+                if warning:
+                    raise NotSupported("print(digits =) with a value that warns and is invalid")
+                e = RError("invalid printing digits %d" % (-2147483648 if d is None else d), method)
+                e.frames = ("print", "print.default")
+                raise e
+            if warning:
+                sess.warn(warning, method)
+            digits = d
     print_value(sess, v, digits)
     sess.visible = False
     return v
 
 
-def _digits_option(a, call):
-    """A digits value, as options(digits =) and print(digits =) check it (R 4.5.3, rill-tests/args/)."""
-    d = as_double_scalar(a.data[0], a.type) if isinstance(a, RVector) and len(a.data) == 1 and a.type != "character" else None
-    if d is None or d != d or not 1 <= d <= 22:
+def _digits_integer(a):
+    """as.integer(a)[1] for a digits value, R 4.5.3: (the integer, None for NA; the warning it gives, or None).
+    A string is read as a number; a complex value's real part, with R's warning when the imaginary part isn't 0;
+    a factor's code; anything else (a list, an empty vector) is NA."""
+    if not isinstance(a, RVector) or not a.data or a.type not in ("logical", "integer", "double", "character", "complex"):
+        return None, None
+    e, warning = a.data[0], None
+    if e is None:
+        return None, None
+    if a.type == "character":
+        from .access import _parse_number
+        e = _parse_number(e)
+        if e is False:
+            return None, "NAs introduced by coercion"
+        if e is None:
+            return None, None
+    elif a.type == "complex":
+        if e.real != e.real or e.imag != e.imag:
+            return None, None  # (a NaN part is NA: digits = complex(real = 3, imaginary = NaN) is invalid)
+        if e.imag != 0:
+            warning = "imaginary parts discarded in coercion"
+        e = e.real
+    elif a.type == "logical":
+        e = 1 if e else 0
+    if e != e:
+        return None, warning
+    if math.isinf(e) or abs(e) >= 2147483648:
+        return None, "NAs introduced by coercion to integer range"
+    return int(e), warning
+
+
+def _digits_option(a, call, sess=None):
+    """options(digits =)'s value (R 4.5.3, rill-tests/args/): as.integer reads its first element, which must be
+    1 to 22; NULL is "option 'digits' cannot be deleted"."""
+    if a is NULL:
+        raise RError("option 'digits' cannot be deleted", call)
+    d, warning = _digits_integer(a)
+    if d is None or not 1 <= d <= 22:
+        if warning:
+            raise NotSupported("options(digits =) with a value that warns and is invalid")
         raise RError("invalid 'digits' parameter, allowed 1...22", call)
-    return int(d)
+    if warning:
+        if sess is None:
+            raise NotSupported("options(digits =) with a value that warns")
+        sess.warn(warning, call)
+    return d
 
 
 def print_value(sess, v, digits=None):
@@ -955,24 +1007,53 @@ PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
 
-# ---------------------------------------------------------------- matrices
-# (mat.py, imported at the first call: Rill's start doesn't carry it, design §6.1's rill-more group)
+# ---------------------------------------------------------------- matrices, distributions and complex parts
+# (mat.py, dist.py and cplx.py, each imported at its first call: Rill's start doesn't carry them, design §6.1's
+# rill-more group)
 
-def _from_mat(name):
-    """The builtin `name` of mat.py, which is imported at its first call."""
+def _lazy(module, name):
+    """The builtin `name` of mat.py, dist.py or cplx.py, the module imported at its first call."""
     def run(sess, call, args):
-        from .mat import ENTRIES
+        if module == "mat":
+            from .mat import ENTRIES
+        elif module == "cplx":
+            from .cplx import ENTRIES
+        else:
+            from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
     return run
 
 
-matrix_ = _from_mat("matrix")
-t_ = _from_mat("t")
-matprod_ = _from_mat("%*%")
-crossprod_ = _from_mat("crossprod")
-tcrossprod_ = _from_mat("tcrossprod")
-cbind_ = _from_mat("cbind")
-rbind_ = _from_mat("rbind")
+matrix_ = _lazy("mat", "matrix")
+t_ = _lazy("mat", "t")
+matprod_ = _lazy("mat", "%*%")
+crossprod_ = _lazy("mat", "crossprod")
+tcrossprod_ = _lazy("mat", "tcrossprod")
+cbind_ = _lazy("mat", "cbind")
+rbind_ = _lazy("mat", "rbind")
+solve_ = _lazy("mat", "solve")
+det_ = _lazy("mat", "det")
+chol_ = _lazy("mat", "chol")
+chol2inv_ = _lazy("mat", "chol2inv")
+diag_ = _lazy("mat", "diag")
+outer_ = _lazy("mat", "outer")
+Re_ = _lazy("cplx", "Re")
+Im_ = _lazy("cplx", "Im")
+dnorm_ = _lazy("dist", "dnorm")
+pnorm_ = _lazy("dist", "pnorm")
+qnorm_ = _lazy("dist", "qnorm")
+dunif_ = _lazy("dist", "dunif")
+punif_ = _lazy("dist", "punif")
+qunif_ = _lazy("dist", "qunif")
+dexp_ = _lazy("dist", "dexp")
+pexp_ = _lazy("dist", "pexp")
+qexp_ = _lazy("dist", "qexp")
+dbinom_ = _lazy("dist", "dbinom")
+pbinom_ = _lazy("dist", "pbinom")
+qbinom_ = _lazy("dist", "qbinom")
+dpois_ = _lazy("dist", "dpois")
+ppois_ = _lazy("dist", "ppois")
+qpois_ = _lazy("dist", "qpois")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -1026,6 +1107,10 @@ FORMALS = {
     "toupper": Closure("x", required=("x",)),
     "tolower": Closure("x", required=("x",)),
     "substr": Closure("x", "start", "stop", required=("x", "start", "stop")),
+    "substring": Closure("text", "first", "last", required=("text", "first")),
+    "trimws": Closure("x", "which", "whitespace", required=("x",)),
+    "startsWith": Closure("x", "prefix", required=("x", "prefix")),
+    "endsWith": Closure("x", "suffix", required=("x", "suffix")),
     "sprintf": Closure("fmt", DOTS, required=("fmt",)),
     "format": Closure("x", "trim", "digits", "nsmall", "justify", "width", "na.encode", "scientific", "big.mark",
                       "big.interval", "small.mark", "small.interval", "decimal.mark", "zero.print", "drop0trailing",
@@ -1052,9 +1137,32 @@ FORMALS = {
     "tcrossprod": Closure("x", "y", required=("x",)),
     "cbind": Closure(DOTS, "deparse.level"),
     "rbind": Closure(DOTS, "deparse.level"),
+    "solve": Closure("a", "b", DOTS, required=("a",)),
+    "det": Closure("x", DOTS, required=("x",)),
+    "chol": Closure("x", DOTS, required=("x",)),
+    "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
+    "diag": Closure("x", "nrow", "ncol", "names"),
+    "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
+    "dnorm": Closure("x", "mean", "sd", "log", required=("x",)),
+    "pnorm": Closure("q", "mean", "sd", "lower.tail", "log.p", required=("q",)),
+    "qnorm": Closure("p", "mean", "sd", "lower.tail", "log.p", required=("p",)),
+    "dunif": Closure("x", "min", "max", "log", required=("x",)),
+    "punif": Closure("q", "min", "max", "lower.tail", "log.p", required=("q",)),
+    "qunif": Closure("p", "min", "max", "lower.tail", "log.p", required=("p",)),
+    "dexp": Closure("x", "rate", "log", required=("x",)),
+    "pexp": Closure("q", "rate", "lower.tail", "log.p", required=("q",)),
+    "qexp": Closure("p", "rate", "lower.tail", "log.p", required=("p",)),
+    "dbinom": Closure("x", "size", "prob", "log", required=("x", "size", "prob")),
+    "pbinom": Closure("q", "size", "prob", "lower.tail", "log.p", required=("q", "size", "prob")),
+    "qbinom": Closure("p", "size", "prob", "lower.tail", "log.p", required=("p", "size", "prob")),
+    "dpois": Closure("x", "lambda", "log", required=("x", "lambda")),
+    "ppois": Closure("q", "lambda", "lower.tail", "log.p", required=("q", "lambda")),
+    "qpois": Closure("p", "lambda", "lower.tail", "log.p", required=("p", "lambda")),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
+FORMALS["Re"] = Primitive("z")
+FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
            "is.nan", "is.finite", "is.infinite"):
     FORMALS[_f] = Primitive("x")
@@ -1094,6 +1202,8 @@ BUILTINS["is.logical"] = is_logical
 BUILTINS["is.integer"] = is_integer
 BUILTINS["is.double"] = is_double
 BUILTINS["is.complex"] = is_complex
+BUILTINS["Re"] = Re_
+BUILTINS["Im"] = Im_
 BUILTINS["is.null"] = is_null
 BUILTINS["is.na"] = is_na
 BUILTINS["is.nan"] = is_nan
@@ -1109,6 +1219,27 @@ BUILTINS["crossprod"] = crossprod_
 BUILTINS["tcrossprod"] = tcrossprod_
 BUILTINS["cbind"] = cbind_
 BUILTINS["rbind"] = rbind_
+BUILTINS["solve"] = solve_
+BUILTINS["det"] = det_
+BUILTINS["chol"] = chol_
+BUILTINS["chol2inv"] = chol2inv_
+BUILTINS["diag"] = diag_
+BUILTINS["outer"] = outer_
+BUILTINS["dnorm"] = dnorm_
+BUILTINS["pnorm"] = pnorm_
+BUILTINS["qnorm"] = qnorm_
+BUILTINS["dunif"] = dunif_
+BUILTINS["punif"] = punif_
+BUILTINS["qunif"] = qunif_
+BUILTINS["dexp"] = dexp_
+BUILTINS["pexp"] = pexp_
+BUILTINS["qexp"] = qexp_
+BUILTINS["dbinom"] = dbinom_
+BUILTINS["pbinom"] = pbinom_
+BUILTINS["qbinom"] = qbinom_
+BUILTINS["dpois"] = dpois_
+BUILTINS["ppois"] = ppois_
+BUILTINS["qpois"] = qpois_
 # A3: factors (factors.py)
 BUILTINS["factor"] = factor
 BUILTINS["ordered"] = ordered
@@ -1133,6 +1264,10 @@ BUILTINS["nchar"] = nchar
 BUILTINS["toupper"] = toupper
 BUILTINS["tolower"] = tolower
 BUILTINS["substr"] = substr
+BUILTINS["substring"] = substring
+BUILTINS["trimws"] = trimws
+BUILTINS["startsWith"] = startsWith
+BUILTINS["endsWith"] = endsWith
 BUILTINS["sprintf"] = sprintf
 BUILTINS["format"] = format_
 BUILTINS["formatC"] = formatC
@@ -1183,9 +1318,12 @@ BUILTINS["order"] = order
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
 METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default"), "diff": ("diff", "diff.default"),
-           "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default")}
+           "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
+           "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
+           "chol": ("chol", "chol.default")}
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
 VALUES["letters"] = letters
 VALUES["LETTERS"] = LETTERS
 VALUES["month.name"] = MONTH_NAME
+VALUES["month.abb"] = MONTH_ABB

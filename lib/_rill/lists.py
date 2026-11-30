@@ -205,7 +205,8 @@ def unlist_(sess, call, args):
     leaves, total, top, any_name, chars = _leaves(x)
     if not leaves:
         return NULL
-    named = use_names and any_name
+    # (an empty result has no names, even under tags: names(unlist(list(a = integer(0)))) is NULL, R 4.5.3)
+    named = use_names and any_name and total > 0
     # (the result, a coerced copy of the largest leaf, and the names with their characters: the whole peak, first)
     widest = max(len(v.data) for _, v in leaves)
     from .base import NAME_CHAR_BYTES, coerce

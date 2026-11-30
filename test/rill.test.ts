@@ -242,6 +242,7 @@ s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse("x <- 1:50")[0])
 s.evaluate(parse("y <- 51:100")[0])
 s.evaluate(parse("z <- x + 0.5")[0])
+s.evaluate(parse("zc <- complex(real = x, imaginary = z)")[0])
 s.evaluate(parse("w <- c(a = z)")[0])
 s.evaluate(parse("j <- 50:1")[0])
 s.evaluate(parse("t10 <- 1:10")[0])
@@ -256,8 +257,12 @@ s.evaluate(parse("lz <- list(z, z, z)")[0])
 s.evaluate(parse('ch <- c("b", "a")')[0])
 s.evaluate(parse("cz <- complex(real = z, imaginary = 1)")[0])
 s.evaluate(parse("e0 <- integer(0)")[0])
+s.evaluate(parse('fx <- factor(rep(c("a", "b"), 25))')[0])
 s.evaluate(parse("mx <- matrix(x, 5)")[0])
 s.evaluate(parse('mn <- matrix(x, 5, dimnames = list(c("a", "b", "c", "d", "e"), NULL))')[0])
+s.evaluate(parse("sp <- matrix(c(4, 1, 0, 1, 3, 1, 0, 1, 2), 3)")[0])
+s.evaluate(parse('dn <- matrix(1:9, 3, dimnames = list(c("a", "b", "c"), c("a", "b", "c")))')[0])
+s.evaluate(parse("ff <- factor(x)")[0])
 s.evaluate(parse("lx <- x > 25")[0])
 s.evaluate(parse("xa <- x")[0])
 s.evaluate(parse("xb <- x")[0])
@@ -329,6 +334,10 @@ cases = {
   "rep(e0, length.out = 50)": 50 * 32,
   "rep_len(x, 75)": 75 * 32,
   "rev(w)": 50 * 64 + 50 * 136,
+  # (B04) a factor's levels and class, copied: its 2 levels and "factor"
+  "rep(fx, 2)": 100 * 32 + 3 * 136,
+  "rep_len(fx, 75)": 75 * 32 + 3 * 136,
+  "rev(fx)": 50 * 32 + 3 * 136,
   "sum(x)": 64,
   "sum(z)": 64,
   "sum(cz)": 128,
@@ -356,6 +365,34 @@ cases = {
   "print(mx)": 65 * 136 + 50 * 24 + 41 + 5 * 4 + 2 * (6 * (4 * 10 + 10 * 25 + 10)),
   # (row names: each up to ten times its one character, so the label width is 10)
   "print(mn)": 65 * 136 + 50 * 24 + 41 + 5 * 10 + 2 * (6 * (10 * 10 + 10 * 25 + 10)),
+  # solve, det, chol, chol2inv and diag on a 3 x 3 matrix: the result and every array copy (solve: a, its inverse
+  # and b's array; det: a and the factorization's copy; chol: three n x n working copies; chol2inv: the block,
+  # R's inverse and its array)
+  "solve(sp)": 9 * 64 * 4,
+  "det(sp)": 64 + 9 * 64 * 2,
+  "chol(sp)": 9 * 64 * 4,
+  "chol2inv(sp)": 9 * 64 * 4,
+  "diag(sp)": 3 * 64,
+  # (a named diagonal: the values and their names, reserved before the names are compared)
+  "diag(dn)": 3 * 32 + 3 * 136,
+  # (#2607's follow-up) the distributions: the result and each argument's copy as floats, reserved before any
+  # copy (a default argument is one value)
+  "dnorm(z)": (50 + 50 + 1 + 1) * 64,
+  "pnorm(x, y)": (50 + 50 + 50 + 1) * 64,
+  "qexp(z)": (50 + 50 + 1) * 64,
+  # (the binomial and Poisson: the same reservation; their tails are summed as they are made, so hold nothing)
+  "pbinom(x, 60, 0.5)": (50 + 50 + 1 + 1) * 64,
+  "dpois(x, y)": (50 + 50 + 50) * 64,
+  # (Re and Im: the doubles they return)
+  "Im(x)": 50 * 64,
+  # (complex sum and mean: the one result; their parts are streamed, nothing proportional to the input held)
+  "sum(zc)": 128,
+  "mean(zc)": 128,
+  "qpois(z / 51, y)": (50 + 50 + 50) * 64,
+  # (a factor rate: R's NA of the factor's length, made inside the same reservation)
+  "dexp(z, rate = ff)": (50 + 50 + 50) * 64,
+  "diag(3)": 9 * 64,
+  "diag(x)": 2500 * 32,
   # the vector operations and replacement, one case for each branch: the result and its names, and the copies
   # each holds while it works (the next difference, coerced operands and the table's index, positions and sort
   # keys); a replacement's target keeps its size, so both runs reserve the same
@@ -1022,7 +1059,7 @@ from _rill.eval import Session
 from _rill.parse import parse
 import _memguard
 s = Session(lambda t: None, lambda t: None)
-for src in ('x <- c(a = "ab", b = "cd")', "t3 <- 1:3", "y <- c(1, 10, 100)", "z <- c(1.5, 2)"):
+for src in ('x <- c(a = "ab", b = "cd")', "t3 <- 1:3", "y <- c(1, 10, 100)", "z <- c(1.5, 2)", 'w <- c(" a ", "b  ")'):
     s.evaluate(parse(src)[0])
 mem.SMALL_BYTES = 0
 cases = {
@@ -1041,6 +1078,10 @@ cases = {
   "format(y, width = 1000)": 3 * 136 + 4 * (3000 + 1000),
   'formatC(z, format = "f", digits = 1)': 2 * 136 + 4 * (6 + 3),
   'formatC(z, width = 1000)': 2 * 136 + 4 * (2000 + 1000),
+  # (substring and trimws build slices of their strings: the characters, and the longest again while it is joined)
+  "substring(x, 2)": 2 * 136 + 4 * (2 + 1),
+  "trimws(w)": 2 * 136 + 4 * (2 + 1),
+  'startsWith(x, "a")': 2 * 8,
 }
 peak = [0]
 real_enter = mem.Reservation.__enter__
