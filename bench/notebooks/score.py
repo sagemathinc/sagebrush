@@ -359,10 +359,15 @@ NOT_RUN = re.compile(r"^Not run: cell \d+, which this cell depends on", re.M)
 
 
 def page_error(outputs):
-    """The exception a cell raised on the page, from what it wrote to stderr: (ename, evalue), or None.  A traceback's
-    exception line, or a syntax error's (which has no traceback); a reactive notebook's "Not run: ..." is ("NotRun", ...)."""
+    """The exception a cell raised on the page, from its traceback: (ename, evalue), or None.  The traceback is in its
+    error output (Python and Sage cells save their error as Jupyter does) or what it wrote to stderr (a kernel that
+    doesn't mark its errors): its exception line, or a syntax error's (which has no traceback); else the error's own
+    ename and evalue.  A reactive notebook's "Not run: ..." is ("NotRun", ...)."""
+    err = next((o for o in outputs if o.get("output_type") == "error"), None)
     text = "".join(cell_source({"source": o.get("text", "")}) for o in outputs
                    if o.get("output_type") == "stream" and o.get("name") == "stderr")
+    if err is not None:
+        text += "\n".join(str(l) for l in err.get("traceback") or []) + "\n"
     if NOT_RUN.search(text):
         return ("NotRun", NOT_RUN.search(text).group(0))
     at = text.rfind("Traceback (most recent call last):")
@@ -371,6 +376,8 @@ def page_error(outputs):
             m = EXC_LINE.match(line)
             if m:
                 return (m.group(1).split(".")[-1], m.group(2) or "")
+    if err is not None:
+        return (str(err.get("ename") or "").split(".")[-1], str(err.get("evalue") or ""))
     return None
 
 

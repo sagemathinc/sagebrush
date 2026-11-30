@@ -21,7 +21,7 @@ const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 
 let failures = 0, count = 0;
 const ok = (c, what, detail) => { count++; if (!c) { failures++; console.log("FAIL", what, detail === undefined ? "" : JSON.stringify(detail).slice(0, 300)); } };
-const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0015_fleet_lease_nonce_floor.sql"];
+const MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0015_fleet_lease_nonce_floor.sql"];
 /** A migration's statements: split on ";", except inside a trigger's BEGIN ... END (migration 0015 has one). */
 function statementsOfSql(src) {
   const out = []; let cur = "", depth = 0;
@@ -41,18 +41,18 @@ const ID = "abcdefghijklmnopqrstuvwxy2", B43 = "A".repeat(42) + "w", B22 = "A".r
 const TABLES = {
   fleet_hosts: { row: { host: ID, fleet: ID, sign_key: B43, fingerprint: B43, revoked: 0 }, text: { host: "id", fleet: "id", sign_key: "b43", fingerprint: "b43" } },
   fleet_agents: { row: { agent: ID, fleet: ID, host: ID, entry_gen: 1, revoked: 0, entry: B43 }, text: { agent: "id", fleet: "id", host: "id", entry: "b43" } },
-  fleet_chain_entries: { row: { fleet: ID, seq: 0, bytes: "{}" }, text: { fleet: "id", bytes: { min: 1, max: 65536 } } },
+  fleet_chain_entries: { row: { fleet: ID, seq: 0, bytes: "{}" }, text: { fleet: "id", bytes: { min: 1, max: 9000 } } },
   lease_pending: { row: { agent: ID, from_host: ID, to_host: ID, transfer: B43, acked: 0 }, text: { agent: "id", from_host: "id", to_host: "id", transfer: "b43" } },
   lease_nonces: { row: { host: ID, nonce: B22, lease_id: ID, decided: "ok", created_ms: 0, v: 2 }, text: { host: "id", nonce: "b22", lease_id: "id", decided: "enum" } },
   lease_clock: { row: { agent: ID, host: ID, expires_at: 0, lease_id: ID, gen: 1, request: B43 }, text: { agent: "id", host: "id", lease_id: "id", request: "b43" } },
   fleet_bucket_hits: { row: { key: "lease-src:198.51.100.7", t: 0, id: ID }, text: { key: { min: 1, max: 200 }, id: "id" } },
   fleet_chain_hashes: { row: { fleet: ID, seq: 0, hash: B43 }, text: { fleet: "id", hash: "b43" } },
-  fleet_host_certs: { row: { fleet: ID, host: ID, cert: B43, bytes: "{}" }, text: { fleet: "id", host: "id", cert: "b43", bytes: { min: 1, max: 65536 } } },
-  fleet_revocations: { row: { fleet: ID, kind: "host", id: ID, bytes: "{}" }, text: { fleet: "id", kind: "enum", id: "id", bytes: { min: 1, max: 65536 } } },
+  fleet_host_certs: { row: { fleet: ID, host: ID, cert: B43, bytes: "{}" }, text: { fleet: "id", host: "id", cert: "b43", bytes: { min: 1, max: 1000000 } } },
+  fleet_revocations: { row: { fleet: ID, kind: "host", id: ID, bytes: "{}" }, text: { fleet: "id", kind: "enum", id: "id", bytes: { min: 1, max: 1000000 } } },
   fleet_accounts: { row: { fleet: ID, account: "acct_1-x" }, text: { fleet: "id", account: { min: 1, max: 64, ascii: true } } },
-  fleet_grants: { row: { fleet: ID, host: ID, gen: 1, hash: B43, bytes: "{}" }, text: { fleet: "id", host: "id", hash: "b43", bytes: { min: 1, max: 65536 } } },
+  fleet_grants: { row: { fleet: ID, host: ID, gen: 1, hash: B43, bytes: "{}" }, text: { fleet: "id", host: "id", hash: "b43", bytes: { min: 1, max: 1000000 } } },
   fleet_transfers: { row: { fleet: ID, nonce: B22, agent: ID, from_host: ID, from_gen: 1, to_host: ID, gen: 1, transfer: B43, receipt: "{}", applied_ms: 0 },
-    text: { fleet: "id", nonce: "b22", agent: "id", from_host: "id", to_host: "id", transfer: "b43", receipt: { min: 1, max: 65536 } } },
+    text: { fleet: "id", nonce: "b22", agent: "id", from_host: "id", to_host: "id", transfer: "b43", receipt: { min: 1, max: 1000000 } } },
   fleet_transfer_results: { row: { fleet: ID, request_key: B43, grant_hash: B43, transfers: B43, result: "[]" },
     text: { fleet: "id", request_key: { min: 43, max: 2815, ascii: true }, grant_hash: "b43", transfers: { min: 43, max: 2815, ascii: true }, result: { min: 2, max: 1048576 } } },
   fleet_retired_agents: { row: { fleet: ID, agent: ID }, text: { fleet: "id", agent: "id" } },

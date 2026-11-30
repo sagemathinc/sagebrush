@@ -159,7 +159,7 @@ test("the lookup, the call's arguments, what it returns and text/plain are isola
   // (the object's repr made in IPython.core.formatters, as IPython's _safe_repr: a warning __repr__ gives is that
   //  module's, and the exception it raises is still being handled while its own repr is made)
   const fromRepr = await run(`from IPython.display import display\nimport warnings\nclass C:\n    def __repr__(self):\n        warnings.warn('repr diagnostic', stacklevel=2)\n        return 'WARN_REPR'\n    def _repr_html_(self): return 42\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('ignore')\n    warnings.filterwarnings('always', category=FormatterWarning)\n    warnings.filterwarnings('always', module=r'^IPython\\.display$')\n    display(C())\nprint([x.category.__name__ for x in w])`.replace("import warnings", () => "import warnings\nfrom IPython.core.formatters import FormatterWarning"));
-  assert.equal(fromRepr.out, "['FormatterWarning']\n", "the repr's warning is IPython.core.formatters'");
+  assert.equal(fromRepr.out, "WARN_REPR\n['FormatterWarning']\n", "the repr's warning is IPython.core.formatters'");
   const active = await run(`import sys\nclass E(Exception):\n    def __repr__(self): return 'EXC_ACTIVE' if sys.exc_info()[1] is self else 'EXC_INACTIVE'\n` + cls(`    def __repr__(self): raise E()\n    def _repr_html_(self): return 42\n    def _repr_markdown_(self): return '**KEEP**'`));
   assert.match(active.err, /for object: un-repr-able object \(EXC_ACTIVE\)/);
   // (_ipython_display_ raising: said, and the value then shown by its formatters)
