@@ -261,8 +261,7 @@ def _refusal(mod, k, after, report):
     does not use the __class__ cell.  Else why not."""
     if report is None:
         return "its source does not parse here"
-    if not (after.__name__ == k and getattr(after, "__qualname__", None) == k
-            and getattr(after, "__module__", None) == mod.__name__ and k in report):
+    if not (_tied(after, k, mod) and k in report):
         return ("class %s cannot be tied to a class statement of %s (its name, qualified name or module differ), "
                 "so Sagebrush does not move its methods" % (k, mod.__name__))
     if not report[k]:
@@ -381,18 +380,60 @@ _IMPORT_ATTRS = ("__name__", "__file__", "__package__", "__path__", "__spec__",
                  "__loader__", "__cached__", "__builtins__")
 
 
+def _tied(c, k, mod):
+    """Whether class c is bound by its own top-level name k of mod (its name,
+    qualified name and module), as a class statement's class is."""
+    return (isinstance(c, type) and c.__name__ == k and getattr(c, "__qualname__", None) == k
+            and getattr(c, "__module__", None) == mod.__name__)
+
+
+# (the versions of each class across reloads, as a union-find: id -> (class,
+# parent); a class and the class a reload maps it to share a root)
+_versions = {}
+
+
+def _version(versions, c):
+    while id(c) in versions and versions[id(c)][1] is not c:
+        c = versions[id(c)][1]
+    return c
+
+
+def _class_map(mod, old):
+    """[(name, old class, new class)]: the reload's own map from the module's
+    old classes to their new versions, by the module's names. As IPython's
+    superreload, only the module's own classes (its __module__) are mapped.
+    A class bound by its own name (as a class statement binds it) maps to the
+    class that name binds now if that is bound by its own name too, whatever
+    other names (aliases) bind; any other class maps only if every name that
+    bound it now binds the same class. Otherwise it is not mapped."""
+    ns = mod.__dict__
+    names = {}
+    for k, v in old.items():
+        names.setdefault(id(v), []).append(k)
+    out = []
+    for k, before in old.items():
+        after = ns.get(k)
+        if (after is before or not isinstance(before, type) or not isinstance(after, type)
+                or getattr(before, "__module__", None) != mod.__name__
+                or getattr(after, "__module__", None) != mod.__name__):
+            continue
+        own = before.__name__
+        if old.get(own) is before and _tied(before, own, mod):
+            if k == own and _tied(after, k, mod):
+                out.append((k, before, after))
+        elif all(ns.get(n) is after for n in names[id(before)]) and k == names[id(before)][0]:
+            out.append((k, before, after))
+    return out
+
+
 def _class_updates(mod, old, report, notes, functions):
     """Plan class updates before mutating any existing class."""
     classes = []
-    changed = []
     for k, before in old.items():
         after = mod.__dict__.get(k)
         if (after is before or not isinstance(before, type) or not isinstance(after, type)
                 or getattr(after, "__module__", None) != mod.__name__):
             continue
-        # (a name rebound to another class, as an alias, is not a change of bases)
-        if getattr(before, "__qualname__", None) == getattr(after, "__qualname__", None):
-            changed.append((k, before, after))
         why = _refusal(mod, k, after, report)
         if why:
             notes.append("%s: its existing instances keep the old methods, and %s.%s is the new class"
@@ -402,26 +443,23 @@ def _class_updates(mod, old, report, notes, functions):
             classes.append((k, before, after))
             functions[id(after)] = (after, before)
 
-    # As IPython's, an unchanged base line is no change: the new base is the
-    # old one, or what a module name bound to the old one is bound to now
-    # (a class this reload redefines, kept or refused), or a top-level class
-    # of the same module and name (an earlier reload's version, or one a
-    # dependency's reload published). Refused classes are checked too, since
-    # their new class is the one published.
-    ns = mod.__dict__
-
-    def same(a, b):
-        if a is b or any(v is b and old.get(n) is a for n, v in ns.items()):
-            return True
-        name = getattr(a, "__qualname__", None)
-        return (isinstance(a, type) and isinstance(b, type) and isinstance(name, str) and "." not in name
-                and getattr(b, "__qualname__", None) == name
-                and getattr(a, "__module__", None) == getattr(b, "__module__", None))
-
-    for k, before, after in changed:
+    # An unchanged base line is no change: each new base must be the old base
+    # or a version of it, by this reload's class map and earlier reloads' (of
+    # this module or of one it imports). A base no map ties to the old one
+    # (a class held only in a container, say) counts as a change. Refused
+    # classes are checked too, since their new class is the one published.
+    versions = dict(_versions)
+    mapped = _class_map(mod, old)
+    for k, before, after in mapped:
+        a, b = _version(versions, before), _version(versions, after)
+        if a is not b:
+            versions[id(b)] = (b, a)
+    for k, before, after in mapped:
         old_bases, new_bases = before.__bases__, after.__bases__
-        if len(old_bases) != len(new_bases) or not all(same(a, b) for a, b in zip(old_bases, new_bases)):
+        if len(old_bases) != len(new_bases) or not all(
+                a is b or _version(versions, a) is _version(versions, b) for a, b in zip(old_bases, new_bases)):
             raise NotImplementedError("%%autoreload cannot change the bases of %s.%s" % (mod.__name__, k))
+    _versions.update(versions)
     return classes
 
 

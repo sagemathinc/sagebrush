@@ -493,6 +493,348 @@
       ]
     },
     {
+      "name": "13 refuse an unchanged base held only in a list",
+      "module": "b154_list_base",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "version = 1\ndef make():\n    class Base: pass\n    return Base\nbases = [make()]\nclass Child(bases[0]):\n    def value(self): return 1\n"
+        },
+        {
+          "code": "import b154_list_base as m\nheld = m.Child()"
+        },
+        {
+          "write": "version = 2\ndef make():\n    class Base: pass\n    return Base\nbases = [make()]\nclass Child(bases[0]):\n    def value(self): return 2\n"
+        },
+        {
+          "code": "print(m.version, held.value(), m.Child().value())",
+          "refusal": {
+            "out": "1 1 1\n",
+            "warning": "NotImplementedError"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2 2\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 rebind an alias between same-named classes",
+      "module": "b154_made_alias",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "version = 1\nclass Left:\n    def value(self): return 1\nclass Right:\n    def value(self): return 2\ndef make(parent):\n    class Made(parent): pass\n    return Made\nA = make(Left)\nB = make(Right)\nAlias = A\n"
+        },
+        {
+          "code": "import b154_made_alias as m"
+        },
+        {
+          "write": "version = 2\nclass Left:\n    def value(self): return 1\nclass Right:\n    def value(self): return 2\ndef make(parent):\n    class Made(parent): pass\n    return Made\nA = make(Left)\nB = make(Right)\nAlias = B\n"
+        },
+        {
+          "code": "print(m.version, m.Alias().value(), m.Alias is m.B)",
+          "notes": 3
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2 True\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 refuse a base change beside an imported alias rebinding",
+      "module": "b154_alias_child",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "class Left:\n    def value(self): return 1\nclass Right:\n    def value(self): return 2\n",
+          "file": "b154_alias_lr"
+        },
+        {
+          "write": "version = 1\nfrom b154_alias_lr import Left, Right\nAlias = Left\nclass Child(Left): pass\n"
+        },
+        {
+          "code": "import b154_alias_child as m\nheld = m.Child()"
+        },
+        {
+          "write": "version = 2\nfrom b154_alias_lr import Left, Right\nAlias = Right\nclass Child(Right): pass\n"
+        },
+        {
+          "code": "print(m.version, held.value(), m.Child().value(), m.Child.__bases__[0] is m.Right)",
+          "refusal": {
+            "out": "1 1 1 False\n",
+            "warning": "NotImplementedError"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2 2 True\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 refuse a base change beside an alias rebinding",
+      "module": "b154_alias_own",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "version = 1\nclass Left:\n    def value(self): return 1\nclass Right:\n    def value(self): return 2\nAlias = Left\nclass Child(Left): pass\n"
+        },
+        {
+          "code": "import b154_alias_own as m\nheld = m.Child()"
+        },
+        {
+          "write": "version = 2\nclass Left:\n    def value(self): return 1\nclass Right:\n    def value(self): return 2\nAlias = Right\nclass Child(Right): pass\n"
+        },
+        {
+          "code": "print(m.version, held.value(), m.Child().value(), m.Child.__bases__[0] is m.Right)",
+          "refusal": {
+            "out": "1 1 1 False\n",
+            "warning": "NotImplementedError"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2 2 True\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 refuse a switch between same-named classes of a dependency",
+      "module": "b154_two_child",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "class Base:\n    def value(self): return 1\nLeft = Base\nclass Base:\n    def value(self): return 2\nRight = Base\n",
+          "file": "b154_two_dep"
+        },
+        {
+          "write": "version = 1\nimport b154_two_dep as dep\nclass Child(dep.Left): pass\n"
+        },
+        {
+          "code": "import b154_two_child as m\nheld = m.Child()"
+        },
+        {
+          "write": "version = 2\nimport b154_two_dep as dep\nclass Child(dep.Right): pass\n"
+        },
+        {
+          "code": "print(m.version, held.value(), m.Child().value(), m.Child.__bases__[0] is m.dep.Right)",
+          "refusal": {
+            "out": "1 1 1 False\n",
+            "warning": "NotImplementedError"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2 2 True\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 keep an unchanged base when an alias of it is rebound",
+      "module": "b154_alias_kept",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "version = 1\nclass Left:\n    def value(self): return 1\nclass Right:\n    def value(self): return 2\nAlias = Left\nclass Child(Left): pass\n"
+        },
+        {
+          "code": "import b154_alias_kept as m\nheld = m.Child()"
+        },
+        {
+          "write": "version = 2\nclass Left:\n    def value(self): return 1\nclass Right:\n    def value(self): return 2\nAlias = Right\nclass Child(Left): pass\n"
+        },
+        {
+          "code": "print(m.version, held.value(), m.Child().value(), m.Child.__bases__[0] is m.Left)",
+          "notes": 1
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 1 1 True\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 refuse a base switched by an import rebinding",
+      "module": "b154_import_child",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "class Left:\n    def value(self): return 1\nclass Right:\n    def value(self): return 2\n",
+          "file": "b154_import_lr"
+        },
+        {
+          "write": "version = 1\nfrom b154_import_lr import Left as Base\nclass Child(Base): pass\n"
+        },
+        {
+          "code": "import b154_import_child as m\nheld = m.Child()"
+        },
+        {
+          "write": "version = 2\nfrom b154_import_lr import Right as Base\nclass Child(Base): pass\n"
+        },
+        {
+          "code": "print(m.version, held.value(), m.Child().value(), m.Child.__bases__[0] is m.Base)",
+          "refusal": {
+            "out": "1 1 1 True\n",
+            "warning": "NotImplementedError"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2 2 True\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 refuse a base whose names now bind different classes",
+      "module": "b154_split_names",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "version = 1\ndef make(n):\n    class Made:\n        def value(self): return n\n    return Made\nY = make(1)\nX = Y\nclass Child(Y): pass\n"
+        },
+        {
+          "code": "import b154_split_names as m\nheld = m.Child()"
+        },
+        {
+          "write": "version = 2\ndef make(n):\n    class Made:\n        def value(self): return n\n    return Made\nX = make(1)\nY = make(2)\nclass Child(Y): pass\n"
+        },
+        {
+          "code": "print(m.version, held.value(), m.Child().value(), m.Child.__bases__[0] is m.Y)",
+          "refusal": {
+            "out": "1 1 1 True\n",
+            "warning": "NotImplementedError"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2 2 True\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
       "name": "14 return a timed expression",
       "steps": [
         {
