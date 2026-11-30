@@ -24,7 +24,10 @@ print((m < a, m <= a, m > a, m >= a))
 `);
   const [isInt, integerLeft, rationalLeft] = out.trim().split("\n");
   assert.equal(isInt, "True", "Integer is no longer int: M1b has landed; fix the Integer-left comparison and update this test");
-  // the deviation: Sage 10.10 gives (False, False, True, True) for n on the left
+  // the deviation: Sage 10.10 gives (False, False, True, True) for n on the left, so once
+  // M1b lands this row is "(False, False, True, True) (True, True, False, False)"
+  // (design/integer.md's five: (ZZ(26) < a, ZZ(26) > a, a < ZZ(26), a > ZZ(26), ZZ(26) == a)
+  // is (False, True, False, True, False) in Sage 10.10)
   assert.equal(integerLeft, "(True, True, False, False) (True, True, False, False)");
   // a Rational on the left already follows Sage
   assert.equal(rationalLeft, "(False, False, True, True)");
