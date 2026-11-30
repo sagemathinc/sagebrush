@@ -101,7 +101,7 @@ test("Sage's range_slider, selector, text_control and color_selector", () => {
     "val(lambda: selector([1], default=2))",
     "val(lambda: text_control('hello'))",
     "val(lambda: color_selector('red'), '#00ff00')",
-    "val(lambda: color_selector()), val(lambda: color_selector('green')), val(lambda: color_selector(__import__('_interact').Color(0.1, 0.2, 0.3)))",
+    "val(lambda: color_selector()), val(lambda: color_selector('green')), val(lambda: color_selector(__import__('_sage_interact').Color(0.1, 0.2, 0.3)))",
     "color_selector((0.5, 0.25, 1)).spec()['value'], color_selector('seagreen').spec()['value']",
     "val(lambda: color_selector('nosuch'))",
   ]), [

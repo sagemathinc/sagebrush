@@ -517,8 +517,9 @@ if "_sage_shim" in _sys0.modules and _sys0.modules["_sage_shim"]._INSTALLED:
     import sage
     __all__.append("sage")
 
-from _interact import (interact, slider, range_slider, selector, checkbox, input_box,
-                       color_selector, text_control)
+from _interact import interact, checkbox
+# (Sage's controls, with Sage's rules: their module is loaded at their first use)
+_lazy_import("_sage_interact", ["slider", "range_slider", "selector", "input_box", "color_selector", "text_control"], globals())
 
 
 # ------------------------------------------------------------------ Rational
