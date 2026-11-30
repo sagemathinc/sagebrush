@@ -934,6 +934,7 @@ function gebd2(a: Float64Array, M: number, N: number) {
   const d = new Float64Array(N), e = new Float64Array(Math.max(0, N - 1));
   const tq = new Float64Array(N), tp = new Float64Array(Math.max(0, N - 1));
   for (let i = 0; i < N; i++) {
+    pollInterrupt();
     const ii = i * M + i;
     tq[i] = larfg(a, ii, ii + 1, M - i - 1, 1);
     d[i] = a[ii];
@@ -1001,6 +1002,7 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
   if (m >= n && m >= mnthr) {
     // (dgeqrf, dormqr: R's upper triangle, n x n)
     for (let j = 0; j < n; j++) {
+      pollInterrupt();
       const dj = j * m + j, t = larfg(a, dj, dj + 1, m - j - 1, 1);
       if (j < n - 1) larfLeft(a, dj, 1, m - j, t, a, m, j, j + 1, n);
       larfLeft(a, dj, 1, m - j, t, b, mx, j, 0, k);
@@ -1017,6 +1019,7 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
     if (n >= mnthr) {
       lqTau = new Float64Array(m);
       for (let j = 0; j < m; j++) {
+        pollInterrupt();
         const dj = j * n + j;
         lqTau[j] = larfg(at, dj, dj + 1, n - j - 1, 1);
         if (j < m - 1) larfLeft(at, dj, 1, n - j, lqTau[j], at, n, j, j + 1, m);

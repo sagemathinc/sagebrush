@@ -426,13 +426,13 @@ def lstsq(a, b, rcond=None):
         raise _np._UFuncTypeError("Cannot cast ufunc 'lstsq' input 2 from %r to dtype('float64') with casting rule "
                                   "'same_kind'" % (r.dtype,))
     res = [_L.gelsd(a, B, c) for c in r.astype(_np.float64).ravel().tolist()]
-    x, resid, s = (_np.array([t[i] for t in res]).reshape(r.shape + res[0][i].shape) for i in (0, 1, 3))
     rank = _np.array([t[2] for t in res], dtype=_np.int32).reshape(r.shape)[()]
+    # (several cutoffs, or none: NumPy's ambiguous truth value)
+    full = not (rank != n or m <= n)
+    x, resid, s = (_np.array([t[i] for t in res]).reshape(r.shape + res[0][i].shape) for i in (0, 1, 3))
     if is_1d:
         x = x[..., 0]
-    if rank != n or m <= n:
-        resid = _np.zeros(0)
-    return x.astype(rt), resid.astype(rt), rank, s.astype(rt)
+    return x.astype(rt), (resid if full else _np.zeros(0)).astype(rt), rank, s.astype(rt)
 
 
 def _fp_error(kind, what):
