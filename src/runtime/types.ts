@@ -9,6 +9,7 @@ import {
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
   dunderFn, dunderOf, setSlotMemberProto,
+  callDescrHook, callDescrGet,
 } from "./object";
 import * as O from "./ops";
 import * as UC from "./unicodecs";
@@ -983,11 +984,21 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   // __slots__, as CPython's type_new: its names, mangled, become member
   // descriptors; the instances have no __dict__ unless a slot or a base
   // gives them one
+  const best = bestBase(bases);
   let slotNames: string[] | null = null, slotDict = false;
   if (ns.has("__slots__")) {
     const sv = ns.get("__slots__");
     const items = typeof unbox(sv) === "string" ? [sv] : O.toArray(sv);
-    const baseDict = bases.some((b: any) => b.$heap === true && b.$noDict !== true);
+    // (nonempty __slots__ on a variable-size builtin base, as CPython's type_new: its TypeError, before any item is
+    // looked at; a library class that emulates a C type's extra fields, time.struct_time's, says so with
+    // __sagebrush_native_slots__, taken out of the namespace here)
+    // (the marker honoured only in the library's own time module, while the library runs it; any slot counts,
+    // __dict__ and __weakref__ too)
+    const nativeSlots = ns.has("__sagebrush_native_slots__") && (module === "time" || module === "_pytime") && nativeSlotsOK.depth > 0;
+    ns.delete("__sagebrush_native_slots__");
+    const solid0 = solidBase(best);
+    if (items.length && !nativeSlots && (solid0 === T.int || solid0 === T.tuple || solid0 === T.bytes)) raise(T.TypeError, `nonempty __slots__ not supported for subtype of '${best.$name}'`);
+    const baseDict = bases.some(givesDict);
     slotNames = [];
     for (const it of items) {
       const n = unbox(it);
@@ -1007,9 +1018,11 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   }
   const cls = objectType(name, bases.length ? bases : [object], ns, module);
   (cls as any).$heap = true;
+  (cls as any).$bestBase = best;
   if (slotNames !== null) {
     for (const n of slotNames) ns.set(n, new PyMember(cls, n));
-    if (!slotDict && bases.every((b: any) => b.$heap !== true || b.$noDict === true)) (cls as any).$noDict = true;
+    if (!slotDict && !bases.some(givesDict)) (cls as any).$noDict = true;
+    if (slotNames.length) (cls as any).$slotLayout = true;
   }
   if (cell !== undefined) cell.v = cls;
   if (dcell !== undefined) classDictHooks.bind!(dcell, cls);
@@ -1019,15 +1032,68 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   // __set_name__ hooks see the original namespace even if one changes it.
   for (const [k, v] of [...ns]) {
     if (v !== null && typeof v === "object") {
-      const sn = dunderOf(lookupType(typeOf(v), "__set_name__"));
-      if (sn !== undefined) sn(v, cls, k);
+      const sn = lookupType(typeOf(v), "__set_name__");
+      if (sn !== undefined) callDescrHook(sn, v, [cls, k]);
     }
   }
-  const parent = cls.$mro[1];
-  const isub = parent !== undefined ? lookupType(parent, "__init_subclass__") : undefined;
-  if (isub instanceof PyClassMethod) callKw(isub.f, [cls], [...kw.keys()], [...kw.values()]);
-  else if (kw.size) raise(T.TypeError, `${name}.__init_subclass__() takes no keyword arguments`);
+  // (super(cls, cls).__init_subclass__(**kw), as CPython's init_subclass: the first class after cls in its MRO that
+  // defines it, bound as super binds it (a classmethod to cls, a staticmethod's function, a descriptor's __get__
+  // with no instance, a callable object as it is); object's own takes no keywords)
+  let isub: any = undefined, isubOwner: any = undefined;
+  for (const c of cls.$mro.slice(1)) {
+    if (c.$dict.has("__init_subclass__")) {
+      isub = c.$dict.get("__init_subclass__");
+      isubOwner = c;
+      break;
+    }
+  }
+  const kwNames = [...kw.keys()], kwValues = [...kw.values()];
+  if (isub === undefined || isubOwner === object) {
+    if (kw.size) raise(T.TypeError, `${cls.$qualname ?? name}.__init_subclass__() takes no keyword arguments`);
+  } else if (isub instanceof PyClassMethod) callKw(isub.f, [cls], kwNames, kwValues);
+  // (a plain function: one set on the class after it was made, as a class body's def is a classmethod already; super
+  // passes it no instance, as CPython's)
+  else if (typeof isub === "function") callKw(isub, [], kwNames, kwValues);
+  else {
+    const g = isub !== null && typeof isub === "object" ? lookupType(typeOf(isub), "__get__") : undefined;
+    callKw(g !== undefined ? callDescrGet(g, isub, null, cls) : isub, [], kwNames, kwValues);
+  }
   return cls;
+}
+
+// (the time module's factory running lib/_pytime.py: only then is __sagebrush_native_slots__ honoured, so a user's
+// class naming the time module can't claim it)
+export const nativeSlotsOK = { depth: 0 };
+// (CPython's best_base: the base whose solid base is the most derived of all the bases'; several whose layouts can't
+// be one, its TypeError, only where a slotted class is involved, the builtin bases' own checks being elsewhere)
+function bestBase(bases: any[]): any {
+  if (!bases.length) return object;
+  const solids = bases.map(solidBase);
+  const slotted = solids.some((c: any) => c.$slotLayout === true);
+  let best = bases[0], winner = solids[0];
+  for (let i = 1; i < bases.length; i++) {
+    const c = solids[i];
+    if (winner.$mro.includes(c)) continue;
+    if (c.$mro.includes(winner)) {
+      winner = c;
+      best = bases[i];
+    } else if (slotted) raise(T.TypeError, "multiple bases have instance lay-out conflict");
+  }
+  return best;
+}
+// (a base whose instances carry a dict: a class without __slots__ of its own (or with __dict__ in them), or a builtin
+// exception type, whose instances keep their attributes)
+function givesDict(b: any): boolean {
+  return b.$heap === true ? b.$noDict !== true : b.$mro.includes(T.BaseException);
+}
+// (CPython's solid_base: the nearest class along the best bases that adds an instance layout, a class with slots of
+// its own, else the builtin base; the builtin exceptions share BaseException's)
+function solidBase(c: any): any {
+  while (c.$heap === true) {
+    if (c.$slotLayout === true) return c;
+    c = c.$bestBase ?? c.$bases[0] ?? object;
+  }
+  return c.$mro.includes(T.BaseException) ? T.BaseException : c;
 }
 
 // ------------------------------------------------------------------ exceptions
@@ -1947,18 +2013,39 @@ export function encode(s: string, encoding: any = "utf-8", errors: any = "strict
   return UC.encodeStr(s, encoding, errors);
 }
 
-const isWs = (c: string) => /[\s\x1c-\x1f\x85]/.test(c);
+// (Python's whitespace, str.isspace's: JS's \s also has U+FEFF, which Python's hasn't)
+const WS = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+const isWs = (c: string) => WS.test(c);
 // Argument checks shared by str methods ("must be str, not int").
+// (a str subclass's instance by its payload)
 function needStr(x: any, what = "must be str"): string {
+  if (x instanceof StrLayout) return x.$v as string;
   if (typeof x !== "string") raise(T.TypeError, `${what}, not ${typeName(x)}`);
   return x;
 }
+// (by code points, as CPython's: a supplementary character is one, never half of one; chars a str or a str
+// subclass's payload)
 function stripChars(s: string, chars: any, left: boolean, right: boolean): string {
+  if (chars instanceof StrLayout) chars = chars.$v;
   if (chars !== null && chars !== undefined && typeof chars !== "string") raise(T.TypeError, `${left && right ? "strip" : left ? "lstrip" : "rstrip"} arg must be None or str`);
   let i = 0, j = s.length;
-  const drop = chars === null || chars === undefined ? isWs : (c: string) => chars.includes(c);
-  if (left) while (i < j && drop(s[i])) i++;
-  if (right) while (j > i && drop(s[j - 1])) j--;
+  const set = chars === null || chars === undefined ? null : new Set(Array.from(chars as string));
+  const drop = (c: string) => (set === null ? isWs(c) : set.has(c));
+  const pairAt = (k: number) => k + 1 < j && /[\ud800-\udbff]/.test(s[k]) && /[\udc00-\udfff]/.test(s[k + 1]);
+  if (left) {
+    while (i < j) {
+      const w = pairAt(i) ? 2 : 1;
+      if (!drop(s.slice(i, i + w))) break;
+      i += w;
+    }
+  }
+  if (right) {
+    while (j > i) {
+      const w = j - 2 >= i && /[\ud800-\udbff]/.test(s[j - 2]) && /[\udc00-\udfff]/.test(s[j - 1]) ? 2 : 1;
+      if (!drop(s.slice(j - w, j))) break;
+      j -= w;
+    }
+  }
   return s.slice(i, j);
 }
 function splitWhitespace(s: string, maxsplit: number): string[] {
@@ -2026,6 +2113,7 @@ method(S, "join", (sep: string, items: any) => {
 method(S, "split", (s: string, sep: any = null, maxsplit: any = -1) => {
   const m = Number(AC.ssizeArg(maxsplit));
   if (sep === null) return splitWhitespace(s, m);
+  if (sep instanceof StrLayout) sep = sep.$v;
   if (typeof sep !== "string") raise(T.TypeError, `must be str or None, not ${typeName(sep)}`);
   if (sep === "") raise(T.ValueError, "empty separator");
   const parts = SP.split(s, sep);
@@ -2035,7 +2123,7 @@ method(S, "split", (s: string, sep: any = null, maxsplit: any = -1) => {
 method(S, "rsplit", (s: string, sep: any = null, maxsplit: any = -1) => {
   const m = Number(AC.ssizeArg(maxsplit));
   if (sep === null) return m < 0 ? splitWhitespace(s, -1) : rsplitWhitespace(s, m);
-  needStr(sep, "must be str or None");
+  sep = needStr(sep, "must be str or None");
   if (sep === "") raise(T.ValueError, "empty separator");
   const parts = SP.split(s, sep);
   if (m >= 0 && parts.length > m + 1) return [parts.slice(0, parts.length - m).join(sep), ...parts.slice(parts.length - m)];
@@ -2058,8 +2146,8 @@ method(S, "strip", (s: string, chars: any = null) => stripChars(s, chars, true, 
 method(S, "lstrip", (s: string, chars: any = null) => stripChars(s, chars, true, false));
 method(S, "rstrip", (s: string, chars: any = null) => stripChars(s, chars, false, true));
 method(S, "replace", (s: string, a: string, b: string, count: any = -1) => {
-  needStr(a, "replace() argument 1 must be str");
-  needStr(b, "replace() argument 2 must be str");
+  a = needStr(a, "replace() argument 1 must be str");
+  b = needStr(b, "replace() argument 2 must be str");
   let c = Number(AC.ssizeArg(count));
   // (matches on code-point boundaries, and no lone surrogates joined: SP)
   if (c < 0 && a !== "") return SP.joinChecked(SP.split(s, a), b);
@@ -2109,7 +2197,8 @@ method(S, "rindex", (s: string, sub: string, start: any = undefined, end: any = 
 method(S, "count", (s: string, sub: any, start: any = undefined, end: any = undefined) => {
   sub = AC.strArg("count", "argument 1", sub);
   const [a, b] = clampRange(s, start, end);
-  if (a > s.length) return 0;
+  // (an interval that ends before it starts holds nothing, the empty string neither, as CPython's)
+  if (a > s.length || b < a) return 0;
   const t = s.slice(a, b);
   return sub === "" ? SP.cpLen(t) + 1 : SP.split(t, sub).length - 1;
 });
@@ -2132,7 +2221,7 @@ function affix(s: string, x: any, start: any, end: any, ends: boolean): boolean 
   return affixAt(s, x, a, b, ends);
 }
 function affixAt(s: string, x: string, a: number, b: number, ends: boolean): boolean {
-  if (a > s.length) return false;
+  if (a > s.length || b < a) return false;
   const t = s.slice(a, b);
   return ends ? t.endsWith(x) && SP.onBoundaries(t, t.length - x.length, x.length) : t.startsWith(x) && SP.onBoundaries(t, 0, x.length);
 }
@@ -2339,15 +2428,18 @@ S.$dict.set("maketrans", new PyStaticMethod(pyfn((...a: any[]) => {
   }
   return d;
 }, "maketrans")));
-method(S, "partition", (s: string, sep: string) => {
-  if (needStr(sep) === "") raise(T.ValueError, "empty separator");
+// (searched by the separator's payload; the separator itself, a str subclass's instance too, in the result, as CPython's)
+method(S, "partition", (s: string, sepArg: any) => {
+  const sep = needStr(sepArg);
+  if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.indexOf(s, sep, 0);
-  return i < 0 ? tuple([s, "", ""]) : tuple([s.slice(0, i), sep, s.slice(i + sep.length)]);
+  return i < 0 ? tuple([s, "", ""]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
-method(S, "rpartition", (s: string, sep: string) => {
-  if (needStr(sep) === "") raise(T.ValueError, "empty separator");
+method(S, "rpartition", (s: string, sepArg: any) => {
+  const sep = needStr(sepArg);
+  if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.lastIndexOf(s, sep, s.length);
-  return i < 0 ? tuple(["", "", s]) : tuple([s.slice(0, i), sep, s.slice(i + sep.length)]);
+  return i < 0 ? tuple(["", "", s]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
 // (a str argument only: astra3 A09)
 method(S, "removeprefix", (s: string, p: any) => ((p = AC.strArg("removeprefix", "argument", p)), s.startsWith(p) && SP.onBoundaries(s, 0, p.length) ? s.slice(p.length) : s));
@@ -3528,12 +3620,18 @@ method(T.reversed, "__length_hint__", (it: ReversedIter) => {
 });
 
 // `gen.throw(E)`, `gen.throw(E, v)`, `gen.throw(e)`.
+// generator.throw(typ, val) as CPython's _gen_throw normalizes it: a class with no value (or None) instantiated
+// bare, with a tuple called with its items, with an instance of it that instance, else called with the value; an
+// instance with no separate value (or None) as it is, with one CPython's TypeError
 export function throwable(e: any, v: any): any {
   if (isType(e)) {
     if (!e.$mro.includes(T.BaseException)) raise(T.TypeError, "exceptions must be classes or instances deriving from BaseException, not type");
-    return v === undefined || v === null ? e() : isinstance(v, e) ? v : e(v);
+    if (v === undefined || v === null) return e();
+    if (isinstance(v, e)) return v;
+    return isinstance(v, T.tuple) ? callObj(e, [...v]) : e(v);
   }
   if (e === null || typeof e !== "object" || !isinstance(e, T.BaseException)) raise(T.TypeError, `exceptions must be classes or instances deriving from BaseException, not ${typeName(e)}`);
+  if (v !== undefined && v !== null) raise(T.TypeError, "instance exception may not have a separate value");
   return e;
 }
 
@@ -3546,10 +3644,12 @@ const genResult = (r: IteratorResult<any>) => {
 method(generator, "__iter__", (g: Generator) => g);
 method(generator, "__next__", (g: Generator) => genResult(O.genStep(g, false, undefined)));
 method(generator, "send", (g: Generator, v: any) => genResult(O.genStep(g, false, v)));
-method(generator, "throw", (g: any, e: any, v: any = undefined) => {
+method(generator, "throw", (g: any, e: any, v: any = undefined, tb: any = undefined) => {
   let x: any;
-  const args = v === undefined ? [e] : [e, v];
+  const args = v === undefined ? [e] : tb === undefined ? [e, v] : [e, v, tb];
   try {
+    // (a third argument other than None: CPython's TypeError, checked first; no Sagebrush object is a traceback)
+    if (tb !== undefined && tb !== null) raise(T.TypeError, "throw() third argument must be a traceback object");
     x = throwable(e, v);
   } catch (err: any) {
     // Invalid here, but a delegate's throw() may accept it: send a TypeError
@@ -3572,6 +3672,7 @@ method(generator, "throw", (g: any, e: any, v: any = undefined) => {
 method(generator, "close", (g: any) => {
   if (!g.$started) {
     g.$started = true;
+    g.$finished = true;
     g.return(undefined);
     return null;
   }
@@ -3589,7 +3690,7 @@ method(generator, "close", (g: any) => {
   if (!r.done) raise(T.RuntimeError, "generator ignored GeneratorExit");
   return r.value ?? null;
 });
-getset(generator, "gi_running", () => false);
+getset(generator, "gi_running", (g: any) => g.$running === true);
 getset(generator, "__name__", (g: any) => g.$fn?.__name__ ?? "<genexpr>");
 getset(generator, "__qualname__", (g: any) => g.$fn?.__qualname__ ?? "<genexpr>");
 method(generator, "__repr__", (g: any) => `<generator object ${g.$fn?.__qualname__ ?? "<genexpr>"} at 0x${O.id(g).toString(16)}>`);

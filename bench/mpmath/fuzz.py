@@ -373,6 +373,117 @@ def correctly_rounded(x, y):
     return CR_ID
 
 
+# Where the core's directed power is on the true value's side and mpmath 1.3.0's is not (#2411: mpf_pow
+# rounds log s in the result's direction, which a negative t turns around), a mismatch passes only if the
+# core's value is the certified directed rounding of s^t and the reference's is not.  The certificate:
+# exp(t log s) at wp bits, widened by a bound on its error, (|t log s| + 2) 2^(8 - wp) relative, far above
+# mpmath's own error at wp bits; its two ends rounded to the case's precision and direction must agree, else
+# wp doubles, at most four times.  An exact power never separates from its ends: never certified, so it
+# stays a mismatch, as does every case whose certificate doesn't come.
+POW_ID = "mpmath-pow-directed-side"
+
+
+def pow_rounded(s, t, prec, rnd):
+    """the directed rounding of s^t (s > 0, both finite mpf tuples) at prec, certified, or None"""
+    import mpmath
+    from mpmath.libmp import mpf_exp, mpf_log, mpf_mul, mpf_pos
+    keep = mpmath.mp.prec
+    try:
+        # (the bits of |t log s|'s integer part: an absolute error in it is a relative one in the result)
+        mpmath.mp.prec = 64
+        mag = int(abs(mpmath.mpf(t) * mpmath.log(mpmath.mpf(s)))) + 1
+        wp = prec + 64 + mag.bit_length() + 32
+        for _ in range(5):
+            mpmath.mp.prec = wp
+            # (log and the product on the exact operands, each rounded once at wp: an operand converted to
+            # wp bits first would carry an error of |t| 2^-wp in t log s, which the bound doesn't cover)
+            L = mpmath.mpf(mpf_mul(t, mpf_log(s, wp), wp))
+            v = mpmath.mpf(mpf_exp(L._mpf_, wp))
+            m = (abs(L) + 2) * mpmath.mpf(2) ** (8 - wp)
+            a, b = mpf_pos((v * (1 - m))._mpf_, prec, rnd), mpf_pos((v * (1 + m))._mpf_, prec, rnd)
+            if a == b:
+                return a
+            wp *= 2
+        return None
+    finally:
+        mpmath.mp.prec = keep
+
+
+def pow_directed(x, y):
+    """POW_ID if the core's mpf_pow value (y) is the certified directed rounding of s^t and the reference's
+    (x) is not, else None"""
+    import re
+    from mpmath.libmp import round_up, round_floor, round_down, round_ceiling
+    px, py = x.split("\t", 2), y.split("\t", 2)
+    if len(px) != 3 or len(py) != 3 or px[:2] != py[:2]:
+        return None
+    case = px[1].split()
+    if len(case) != 5 or case[0] != "mpf_pow" or not case[3].isdigit():
+        return None
+    rnd = {"u": round_up, "f": round_floor, "d": round_down, "c": round_ceiling}.get(case[4])
+    T = r"^\(([01]),([0-9a-f]+),(-?\d+),(\d+)\)$"
+    tup = lambda t: (lambda m: m and (int(m[1]), int(m[2], 16), int(m[3]), int(m[4])))(re.match(T, t))
+    s, t, ref, got = tup(case[1]), tup(case[2]), tup(px[2]), tup(py[2])
+    # (finite arguments, a positive base and two finite results; an infinity or a nan matches no tuple)
+    if rnd is None or not (s and t and ref and got) or s[0] != 0 or s[1] == 0 or ref == got:
+        return None
+    want = pow_rounded(s, t, int(case[3]), rnd)
+    return POW_ID if want is not None and got == want else None
+
+
+def selftest_pow():
+    """pow_directed()'s own rows: 0 if all hold"""
+    S, T = "(0,24e9c1a36f5cacad323890121b8563107c2c8f1379c5eabd,9,190)", "(1,3e836e34a75d,-35,46)"
+    REF, CORE = "(0,3,-396647,2)", "(0,1,-396497,1)"
+    rows = [
+        # (case, reference value, core value, the rule's verdict)
+        # (the fuzz case 7911: s^t is 2^-396497.116; rounded up at 2 bits, 2^-396497)
+        ("mpf_pow %s %s 2 u" % (S, T), REF, CORE, POW_ID),
+        ("mpf_pow %s %s 2 c" % (S, T), REF, CORE, POW_ID),
+        # (rounded down it is 3 2^-396499: the core's up value is then wrong)
+        ("mpf_pow %s %s 2 d" % (S, T), REF, CORE, None),
+        ("mpf_pow %s %s 2 d" % (S, T), REF, "(0,3,-396499,2)", POW_ID),
+        # (one unit above the right value, a value on the right side but not the rounding, nearest, and a match)
+        ("mpf_pow %s %s 2 u" % (S, T), REF, "(0,5,-396496,3)", None),
+        ("mpf_pow %s %s 2 u" % (S, T), REF, "(0,3,-396496,2)", None),
+        ("mpf_pow %s %s 2 n" % (S, T), REF, CORE, None),
+        ("mpf_pow %s %s 2 u" % (S, T), CORE, CORE, None),
+        # ((3^100)^(-2/7 at 53 bits) rounded up at 53 bits: mpmath 1.3.0 is 1.6e-18 below the true value)
+        ("mpf_pow (0,%x,0,159) (1,%x,-53,52) 53 u" % (3 ** 100, 2573485501354569), "(0,%x,-98,53)" % 0x1a452e06e6b9cf,
+         "(0,%x,-94,49)" % 0x1a452e06e6b9d, POW_ID),
+        ("mpf_pow (0,%x,0,159) (1,%x,-53,52) 53 u" % (3 ** 100, 2573485501354569), "(0,%x,-94,49)" % 0x1a452e06e6b9d,
+         "(0,%x,-98,53)" % 0x1a452e06e6b9cf, None),
+        # (a base with more bits than the working precision near 1, and a large t: 1 + 2^-118 + 2^-160 to the
+        # 2^120, rounded up at 53 bits; with the base rounded to wp first, a value 6988 units low was certified)
+        ("mpf_pow (0,%x,-160,161) (0,1,120,1) 53 u" % ((1 << 160) + (1 << 42) + 1), "(0,%x,-47,53)" % 7684006504512089,
+         "(0,%x,-47,53)" % 7684006504519077, POW_ID),
+        ("mpf_pow (0,%x,-160,161) (0,1,120,1) 53 u" % ((1 << 160) + (1 << 42) + 1), "(0,%x,-47,53)" % 7684006504519077,
+         "(0,%x,-47,53)" % 7684006504512089, None),
+        # (an exact power, 2^-28 to the 201/4 = 2^-1407: never certified, so never passed)
+        ("mpf_pow (0,1,-28,1) (0,c9,-2,8) 53 u", "(0,1,-1406,1)", "(0,1,-1407,1)", None),
+        # (and the reverse: the exact power as the reference, a value one unit above it as the core; with no
+        # error bound the widened ends would round alike and certify that value)
+        ("mpf_pow (0,1,-28,1) (0,c9,-2,8) 53 u", "(0,1,-1407,1)", "(0,%x,-1459,53)" % 4503599627370497, None),
+        # (a negative base, a zero base and another operation are outside the rule)
+        ("mpf_pow (1,3,0,2) (0,1,-1,1) 53 u", REF, CORE, None),
+        ("mpf_pow (0,0,0,0) (0,1,-1,1) 53 u", REF, CORE, None),
+        ("mpf_exp %s 2 u" % S, REF, CORE, None),
+    ]
+    bad = 0
+    for case, ref, core, want in rows:
+        got = pow_directed("7\t%s\t%s" % (case, ref), "7\t%s\t%s" % (case, core))
+        if got != want:
+            bad += 1
+            print("selftest pow: %s, ref %s, core %s: %r, want %r" % (case, ref, core, got, want))
+    # (an exact power is never certified: its true value is a representable end of every widened interval)
+    from mpmath.libmp import round_up
+    if pow_rounded((0, 1, -28, 1), (0, 201, -2, 8), 53, round_up) is not None:
+        bad += 1
+        print("selftest pow: the exact power 2^-1407 was certified")
+    print("selftest pow: %d rows, %d wrong" % (len(rows) + 1, bad))
+    return 1 if bad else 0
+
+
 def selftest_cr():
     """correctly_rounded()'s own rows: 0 if all hold"""
     ONE, ULP9 = "(0,1,0,1)", "(0,201,-9,10)"
@@ -436,7 +547,7 @@ def diff(a, b, show=20):
     bad, passed = [], {}
     for x, y in zip(la, lb):
         if x != y:
-            r = exempt(x, y) or correctly_rounded(x, y)
+            r = exempt(x, y) or correctly_rounded(x, y) or pow_directed(x, y)
             if r is None:
                 bad.append((x, y))
             else:
@@ -447,6 +558,8 @@ def diff(a, b, show=20):
     for r in sorted(passed):
         if r == CR_ID:
             print("correctly rounded where mpmath 1.3.0 is not (mpmath/mpmath#1251): %d" % passed[r])
+        elif r == POW_ID:
+            print("a directed power on the true value's side where mpmath 1.3.0's is not (#2411): %d" % passed[r])
         else:
             print("1.4.1 special values (exempt-141.json) %s: %d" % (r, passed[r]))
     print("cases %d / %d, mismatches %d" % (len(la), len(lb), len(bad) + abs(len(la) - len(lb))))
@@ -461,7 +574,7 @@ if __name__ == "__main__":
     elif a[:1] == ["diff"]:
         sys.exit(diff(a[1], a[2]))
     elif a[:1] == ["selftest"]:
-        sys.exit(selftest() | selftest_cr())
+        sys.exit(selftest() | selftest_cr() | selftest_pow())
     else:
         print(__doc__)
         sys.exit(2)

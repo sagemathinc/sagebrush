@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, PrimBox, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
 import { consumeCtrlC } from "./interrupt";
@@ -816,8 +816,10 @@ function powSlow(a: any, b: any): any {
   return binaryDunder(a, b, "pow");
 }
 function floatPow(x: number, y: number): any {
-  if (x === 0 && y < 0) raise(T.ZeroDivisionError, "zero to a negative power");
-  if (x < 0 && !isInt(y) && Number.isFinite(y)) return complexHooks.pow(x, y);
+  // (a finite negative power: zero to -inf is inf, as CPython's float_pow)
+  if (x === 0 && y < 0 && Number.isFinite(y)) raise(T.ZeroDivisionError, "zero to a negative power");
+  // (a finite negative base only: -inf to a fractional power is inf or 0.0, a float, as CPython's float_pow)
+  if (x < 0 && Number.isFinite(x) && !isInt(y) && Number.isFinite(y)) return complexHooks.pow(x, y);
   const r = glibcPow(x, y); // (glibc's, in every engine: Math.pow is the platform's)
   if (!Number.isFinite(r) && Number.isFinite(x) && Number.isFinite(y)) raise(T.OverflowError, "(34, 'Numerical result out of range')");
   return mkfloat(r);
@@ -1297,6 +1299,8 @@ export function arrContains(c: any[], x: any): boolean {
 export function contains(c: any, x: any): boolean {
   if (Array.isArray(c) && ((c as any).$cls === undefined || layoutPlain((c as any).$cls))) return arrContains(c, x);
   if (typeof c === "string") {
+    // (a str subclass's instance by its payload)
+    if (x instanceof StrLayout) x = x.$v;
     if (typeof x !== "string") raise(T.TypeError, `'in <string>' requires string as left operand, not ${typeName(x)}`);
     return SP.indexOf(c, x, 0) >= 0;
   }
@@ -1941,7 +1945,7 @@ export class BytesIter {
 export class GenIter {
   constructor(public g: Generator) {}
   $next(): any {
-    const r = genStep(this.g, false, undefined);
+    const r = genStep(this.g, false, null);
     return r.done ? DONE : r.value;
   }
 }
@@ -1953,6 +1957,12 @@ export const closing: { e: any } = { e: null };
 // StopIteration escaping the body becomes RuntimeError (PEP 479), re-entry is
 // a ValueError, and a just-started generator only accepts None.
 export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any> {
+  // (a body that can run: started and not finished; an exception thrown into a new or finished generator comes
+  // back as it is, its StopIteration never PEP 479's RuntimeError, as CPython's)
+  const live = g.$started === true && g.$finished !== true;
+  // (a step into a generator that is running, a re-entrant next() from its own body: refused before anything about
+  // it changes, so the running step's state stays its own)
+  if (g.$running === true) raise(T.ValueError, "generator already executing");
   if (g.$started !== true) {
     if (!isThrow && arg !== undefined && arg !== null) raise(T.TypeError, "can't send non-None value to a just-started generator");
     g.$started = true;
@@ -1962,13 +1972,15 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
   const base = handledExceptions.length;
   if (g.$exc !== undefined) resumeOwn(g);
   let paused = false;
+  g.$running = true;
   try {
-    const r = isThrow ? thrown(g, arg) : g.next(arg);
+    // (next() resumes the paused yield with None, as CPython's: `sent = yield 1` is None, never undefined)
+    const r = isThrow ? thrown(g, arg) : g.next(arg === undefined ? null : arg);
     if (r.done && r.value === undefined) r.value = null;
     paused = !r.done;
     return r;
   } catch (e: any) {
-    if (isExc(e, T.StopIteration)) {
+    if (isExc(e, T.StopIteration) && (live || !isThrow)) {
       hooks.genRaised(e);
       const err = markRaised(T.RuntimeError(g.$async ? "coroutine raised StopIteration" : "generator raised StopIteration"));
       err.__cause__ = e;
@@ -1977,6 +1989,8 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
     if (e instanceof TypeError && /already running|is executing/.test(e.message)) raise(T.ValueError, "generator already executing");
     throw e;
   } finally {
+    g.$running = false;
+    if (!paused) g.$finished = true;
     if (handledExceptions.length > base) {
       const own = handledExceptions.splice(base);
       if (paused) g.$exc = own;
