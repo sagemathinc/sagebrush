@@ -12,6 +12,7 @@ import {
   callDescrHook, callDescrGet,
 } from "./object";
 import * as O from "./ops";
+import { timsort } from "./listsort";
 import * as UC from "./unicodecs";
 import * as AC from "./argconv";
 import { repr, str, defaultRepr, dictRepr, setRepr, format, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
@@ -2594,16 +2595,8 @@ export function strFormat(s: string, args: any[], kw: any): string {
 
 // ------------------------------------------------------------------ list, tuple
 
-// (anything but an exact list or tuple is copied through its iterator, its
-// own __iter__ if it has one, after which its length hint is asked, as
-// CPython's list_extend does)
-const list = builtinType("list", [object], (x: any = undefined) => {
-  if (x === undefined) return [];
-  if (Array.isArray(x) && (typeOf(x) === list || typeOf(x) === tupleType)) return O.toArray(x);
-  const it = O.iter(x);
-  O.lengthHint(x);
-  return O.toArray(it);
-});
+// (listOf: through its iterator, then its length hint)
+const list = builtinType("list", [object], (x: any = undefined) => (x === undefined ? [] : listOf(x)));
 // (tuple(x) is x itself only for an exact tuple: a subclass's instance is
 // copied into a new exact tuple through its iterator, its own __iter__ if
 // it has one, as CPython's tuple_new does)
@@ -2611,22 +2604,114 @@ const tupleType = builtinType("tuple", [object], (x: any = undefined) =>
   x === undefined ? tuple([]) : Array.isArray(x) && (x as any).$t === true && typeOf(x) === tupleType ? x : tuple(O.toArray(Array.isArray(x) ? O.iter(x) : x)),
 );
 
-// Stable sort using only `<`, like CPython.  reverse=True keeps equal
-// elements in their original order (reverse, sort, reverse).
+// list.sort as CPython 3.14's listsort: reverse read as a truth value once (sorted()'s and sort()'s argument
+// parsing); the list empty while it sorts, so a key or a comparison sees [] and a mutation of the list is its
+// ValueError at the end (a list left with items; CPython's also catches an append undone, by its allocation); the
+// keys made in order, then reversed with the items for reverse=True; CPython's timsort (listsort.ts), so the same
+// comparisons in the same order: an inconsistent or partial order gives CPython's result, and a comparison that
+// raises leaves the items where CPython's merges leave them (reversed back for reverse=True).
 export function sortList(a: any[], key: any, reverse: any): void {
-  const n = a.length;
-  let keys = a;
-  if (key !== null && key !== undefined) keys = a.map((v) => callObj(key, [v]));
-  const idx = Array.from({ length: n }, (_, i) => i);
-  if (O.truth(reverse)) idx.reverse();
-  let cmp: (i: number, j: number) => number;
-  if (keys.every((k) => typeof k === "number")) cmp = (i, j) => (keys[i] < keys[j] ? -1 : keys[j] < keys[i] ? 1 : 0);
-  else if (keys.every((k) => typeof k === "string")) cmp = (i, j) => Math.sign(O.strCmp(keys[i], keys[j]));
-  else cmp = (i, j) => (O.truth(O.lt(keys[i], keys[j])) ? -1 : O.truth(O.lt(keys[j], keys[i])) ? 1 : 0);
-  idx.sort(cmp);
-  if (O.truth(reverse)) idx.reverse();
-  const vals = idx.map((i) => a[i]);
-  for (let i = 0; i < n; i++) a[i] = vals[i];
+  const rev = O.truth(reverse);
+  const items = a.slice();
+  a.length = 0;
+  let keys = items;
+  try {
+    if (key !== null && key !== undefined) {
+      keys = new Array(items.length);
+      for (let i = 0; i < items.length; i++) keys[i] = callObj(key, [items[i]]);
+    }
+  } catch (e) {
+    a.length = 0;
+    for (const v of items) a.push(v);
+    throw e;
+  }
+  if (rev) {
+    if (keys !== items) keys.reverse();
+    items.reverse();
+  }
+  const lt = sortCompare(keys);
+  let failed = false;
+  try {
+    timsort(keys, keys === items ? null : items, lt);
+  } catch (e) {
+    failed = true;
+    throw e;
+  } finally {
+    const modified = a.length !== 0;
+    if (rev) items.reverse();
+    a.length = 0;
+    for (const v of items) a.push(v);
+    if (modified && !failed) raise(T.ValueError, "list modified during sort");
+  }
+}
+
+// The comparison CPython's listsort picks from its keys' types (unsafe_*_compare): all of one type, that type's
+// own __lt__ called directly, a NotImplemented from it then the full comparison (unsafe_object_compare); all
+// non-empty exact tuples, the tuples' (unsafe_tuple_compare: the first item that differs by ==, at index 0 compared
+// the way the first items' types choose); else the full comparison (safe_object_compare). Numbers and strs, whose
+// `<` is the same either way, directly.
+function sortCompare(keys: any[]): (x: any, y: any) => boolean {
+  const safe = (x: any, y: any) => O.truth(O.lt(x, y));
+  if (keys.length === 0) return safe;
+  if (keys.every((k) => typeof k === "number")) return (x, y) => x < y;
+  if (keys.every((k) => typeof k === "string")) return (x, y) => O.strCmp(x, y) < 0;
+  const isTup = (k: any) => Array.isArray(k) && (k as any).$t === true && typeOf(k) === tupleType && k.length > 0;
+  const inTuples = keys.every(isTup);
+  const firsts = inTuples ? keys.map((k) => k[0]) : keys;
+  const t = typeOf(firsts[0]);
+  const sameType = firsts.every((k) => typeOf(k) === t);
+  let byType: (x: any, y: any) => boolean = safe;
+  if (sameType && t !== tupleType && lookupType(t, "__lt__") !== undefined) {
+    // (__lt__ looked up again whenever the type has changed, a descriptor's bound at each call, as CPython's
+    // slot_tp_richcompare finds the current one: one replaced mid-sort is the one called next; none, or a
+    // NotImplemented, then the full comparison)
+    // (an item whose class has changed since: still called directly when its type's tp_richcompare is the keys'
+    // one, two Python classes' alike, as unsafe_object_compare checks the slot, not the type)
+    const rc = richcompareOf(t);
+    const direct = (x: any, y: any, f: any) => {
+      const r = f === undefined ? NotImplemented : f(x, y);
+      return r === NotImplemented ? safe(x, y) : O.truth(r);
+    };
+    let ver = -1, f: any;
+    byType = (x, y) => {
+      const tx = typeOf(x);
+      if (tx !== t) return richcompareOf(tx) === rc ? direct(x, y, O.lookupSpecial(x, "__lt__")) : safe(x, y);
+      if (t.$ver !== ver) {
+        ver = t.$ver;
+        f = O.lookupSpecial(x, "__lt__");
+      }
+      return direct(x, y, f);
+    };
+  }
+  if (!inTuples) return byType;
+  return (x: any, y: any) => {
+    const n = Math.min(x.length, y.length);
+    let i = 0;
+    while (i < n && O.eqBool(x[i], y[i])) i++;
+    if (i >= n) return x.length < y.length;
+    return i === 0 ? byType(x[0], y[0]) : safe(x[i], y[i]);
+  };
+}
+
+// A type's tp_richcompare as CPython's slot inheritance gives it: one shared function (slot_tp_richcompare) for
+// every class with a Python-level comparison method in its MRO, else the builtin one found as its __lt__
+const SLOT_RICHCOMPARE = {};
+const COMPARISONS = ["__lt__", "__le__", "__eq__", "__ne__", "__gt__", "__ge__"];
+function richcompareOf(t: any): any {
+  for (const name of COMPARISONS) {
+    const c = t.$mro.find((c: any) => c.$dict?.has(name));
+    if (c !== undefined && c.$ctor !== null) return SLOT_RICHCOMPARE;
+  }
+  return lookupType(t, "__lt__");
+}
+
+// list(x): anything but an exact list or tuple copied through its iterator, its own __iter__ if it has one, after
+// which its length hint is asked, as CPython's list_extend does (sorted()'s PySequence_List too)
+export function listOf(x: any): any[] {
+  if (Array.isArray(x) && (typeOf(x) === list || typeOf(x) === tupleType)) return O.toArray(x);
+  const it = O.iter(x);
+  O.lengthHint(x);
+  return O.toArray(it);
 }
 
 method(list, "append", (a: any[], x: any) => {
@@ -3351,12 +3436,85 @@ for (const bt of [bytesType, bytearray]) {
   method(bt, "__iter__", (b: PyBytes) => new O.BytesIter(b));
   method(bt, "__getitem__", (b: PyBytes, k: any) => O.getitem(b, k));
   method(bt, "__repr__", (b: PyBytes) => repr(b));
-  method(bt, "__eq__", (b: PyBytes, o: any) => (o instanceof PyBytes ? O.eq(b, o) : NotImplemented));
   method(bt, "count", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).filter((v) => v === Number(x)).length : decode(b, "latin1").split(decode(x, "latin1")).length - 1));
   method(bt, "find", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).indexOf(Number(x)) : decode(b, "latin1").indexOf(decode(x, "latin1"))));
   method(bt, "startswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").startsWith(decode(x, "latin1")));
   method(bt, "endswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").endsWith(decode(x, "latin1")));
   method(bt, "join", (b: PyBytes, items: any) => new (bt === bytesType ? PyBytes : PyByteArray)(encode(O.toArray(items).map((x: PyBytes) => decode(x, "latin1")).join(decode(b, "latin1")), "latin1").a));
+}
+// A buffer as PyObject_GetBuffer(PyBUF_SIMPLE) gives one, for a comparison, with its release: a Python-level
+// exporter's (PEP 688, a bytes, bytearray or str subclass's own too) through its __buffer__(0), a view that isn't a
+// contiguous memoryview refused with no release, as slot_bf_getbuffer; else contiguous (a strided or released
+// memoryview: none); any failure none, its error cleared, as bytearray_richcompare clears it
+const NO_RELEASE = () => {};
+// (a Python exception from __release_buffer__ is CPython's unraisable one: reported there, the result kept; a
+// KeyboardInterrupt, a Stop, and a runtime fault or limit go on, as bytes.fromhex's)
+const keptThroughRelease = (e: any) => e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt);
+function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
+  if (lookupType(typeOf(s), "__buffer__") === undefined) {
+    // (a bytearray's export held until released, as bytearray_getbuffer counts it: not re-sized meanwhile)
+    if (s instanceof PyByteArray) {
+      s.$exports++;
+      return [s.a.subarray(0, s.n), () => void s.$exports--];
+    }
+    if (s instanceof PyBytes) return [s.a.subarray(0, s.n), NO_RELEASE];
+    const v = O.bufferViewOf(s);
+    return v === undefined ? undefined : [v, NO_RELEASE];
+  }
+  let view: any;
+  try {
+    view = O.lookupSpecial(s, "__buffer__")(s, 0);
+  } catch (e) {
+    if (!keptThroughRelease(e)) throw e;
+    return undefined;
+  }
+  const buf = typeOf(view) === T.memoryview ? O.bufferViewOf(view) : undefined;
+  if (buf === undefined) return undefined;
+  const release = () => {
+    if (lookupType(typeOf(s), "__release_buffer__") === undefined) return;
+    try {
+      O.lookupSpecial(s, "__release_buffer__")(s, view);
+    } catch (e) {
+      if (!keptThroughRelease(e)) throw e;
+    }
+  };
+  return [buf, release];
+}
+// (PyObject_CheckBuffer: an exporter at all, one whose export would be refused, a strided or released memoryview,
+// included)
+const isBuffer = (s: any): boolean =>
+  s instanceof PyBytes || isinstance(s, T.memoryview) || lookupType(typeOf(s), "__buffer__") !== undefined || O.bufferOf(s) !== undefined;
+
+// bytes' comparisons, as CPython's bytes_richcompare: a bytes (a subclass's instance too) against a bytes, else
+// NotImplemented; bytearray's, as bytearray_richcompare: against any buffer (a str subclass's __buffer__ too). The
+// contents compared here, so a subclass's own override is reached by the reflected dispatch (richCompare), not
+// bypassed.
+const bytesOrder = (x: Uint8Array, y: Uint8Array): number => {
+  const n = Math.min(x.length, y.length);
+  for (let i = 0; i < n; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
+};
+for (const [op, test] of [["__eq__", (c: number) => c === 0], ["__ne__", (c: number) => c !== 0], ["__lt__", (c: number) => c < 0],
+  ["__le__", (c: number) => c <= 0], ["__gt__", (c: number) => c > 0], ["__ge__", (c: number) => c >= 0]] as const) {
+  method(bytesType, op, (b: PyBytes, o: any) => (o instanceof PyBytes && !(o instanceof PyByteArray) ? test(bytesOrder(b.a.subarray(0, b.n), o.a.subarray(0, o.n))) : NotImplemented));
+  method(bytearray, op, (b: PyBytes, o: any) => {
+    // (no hook runs for an operand that is no buffer at all, as PyObject_CheckBuffer is asked first)
+    if (!isBuffer(o)) return NotImplemented;
+    // (both buffers taken, self's first, compared, then released in that order: a release hook sees the result made)
+    const x = simpleBuffer(b);
+    if (x === undefined) return NotImplemented;
+    let y: [Uint8Array, () => void] | undefined;
+    try {
+      y = simpleBuffer(o);
+      return y === undefined ? NotImplemented : test(bytesOrder(x[0], y[0]));
+    } finally {
+      try {
+        x[1]();
+      } finally {
+        if (y !== undefined) y[1]();
+      }
+    }
+  });
 }
 method(bytesType, "__hash__", (b: PyBytes) => O.hashAny(decode(b, "latin1")) ^ 0x5bd1e995);
 method(bytesType, "__getnewargs__", (b: PyBytes) => tuple([new PyBytes(b.a.slice(0, b.n))]));
