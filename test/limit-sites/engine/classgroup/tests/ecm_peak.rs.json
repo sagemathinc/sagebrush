@@ -1,0 +1,12 @@
+{
+ "engine/classgroup/tests/ecm_peak.rs ::  :: use sagebrush_classgroup::nf::ecm::{ecm_curves, DOUBLING_TABLE_MAX, STAGE2_D}; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "a test of the estimate's memory bounds for ECM against measured peaks: DOUBLING_TABLE_MAX, the doubling levels' prime-table bound, in an import and in the size of the table measured; a table size only, the test refuses nothing"
+ },
+ "engine/classgroup/tests/ecm_peak.rs :: the_table_bound_covers_the_doubling_levels_table :: table(DOUBLING_TABLE_MAX + STAGE2_D); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "a test of the estimate's memory bounds for ECM against measured peaks: DOUBLING_TABLE_MAX, the doubling levels' prime-table bound, in an import and in the size of the table measured; a table size only, the test refuses nothing"
+ }
+}
