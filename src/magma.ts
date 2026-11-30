@@ -246,7 +246,7 @@ export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coerci
   "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm " +
   "Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
   "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Determinant Factorization Factorisation " +
-  "Gcd GCD GreatestCommonDivisor Lcm LCM LeastCommonMultiple Modexp IsPrime NextPrime PreviousPrime Valuation").split(" "));
+  "Gcd GCD GreatestCommonDivisor Lcm LCM LeastCommonMultiple Modexp IsPrime NextPrime PreviousPrime Valuation Matrix").split(" "));
 /** The Magma name of a Python name made by pyName. */
 const magmaName = (py: string) => (py.endsWith("_") && pyName(py.slice(0, -1)) === py ? py.slice(0, -1) : py);
 
