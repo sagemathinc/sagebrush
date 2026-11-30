@@ -1143,10 +1143,12 @@ class ufunc:
         if out is None and where is True and dtype is _NoValue and not kw or "raise" not in _err.values():
             return self._call(args, out, dtype, where, casting, kw)
         # (under errstate's "raise", with out=, where= or a loop type: checked here, input casts first, the loop's
-        # errors after the store, on the operands and mask as they were; an out sharing the mask's base is written
-        # through a copy, as NumPy's overlap makes it: on an error, untouched)
-        w, o = (x if getattr(x, "base", None) is None else x.base for x in (where, out))
-        snap = tuple(x.copy() if isinstance(x, ndarray) else x for x in args) + (isinstance(o, ndarray) and w is o,)
+        # errors after the store, on the operands and mask as they were; an out overlapping the mask via a copy)
+        o = isinstance(out, ndarray) and isinstance(where, ndarray)
+        if o:
+            import _numpy_ufunc
+            o = _numpy_ufunc.overlap(where, out)
+        snap = tuple(x.copy() if isinstance(x, ndarray) else x for x in args) + (o,)
         if isinstance(where, ndarray):
             where = where.copy()
         old = _np._fp_suspend(True)
@@ -1174,8 +1176,8 @@ class ufunc:
                 pairs = self._admit(args, t, casting)
                 _out_cast(self.__name__, own or _dtype_of("bool"), out, casting)
                 r = asarray(self._apply_cast(pairs))
-                if check and t == float32:
-                    # (an input's overflowing cast to the loop's float32, raised before the store)
+                if check and t == float32 and where is True:
+                    # (an input's float32 cast overflowing, unmasked, as NumPy's)
                     _np._fp_check("cast", *check[:2] if self.nin == 2 else (check[0], None), zeros(r.shape, t), None, None, 1)
                 return self._finish(r if own is None else r.astype(own), out, where, args, check)
             if t is not None:

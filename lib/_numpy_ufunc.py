@@ -8,6 +8,9 @@ import numpy as np
 # have none, and those reductions need initial=)
 _IDENTITY = {"add": 0, "multiply": 1, "gcd": 0, "bitwise_or": 0, "bitwise_xor": 0, "bitwise_and": -1,
              "logical_or": False, "logical_and": True, "logical_xor": False, "hypot": 0}
+# (the ufuncs NumPy marks reorderable, which alone reduce over several axes at once: lcm not among them)
+_REORDERABLE = {"add", "multiply", "maximum", "minimum", "fmax", "fmin", "hypot", "gcd", "bitwise_and", "bitwise_or",
+                "bitwise_xor", "logical_and", "logical_or", "logical_xor", "logaddexp", "logaddexp2"}
 
 
 def reduce(uf, a, axis, dt, keepdims, initial, where):
@@ -21,6 +24,8 @@ def reduce(uf, a, axis, dt, keepdims, initial, where):
                          "specify 'initial'" % uf.__name__)
     # (the reduced axes, a tuple or none (a 0-d operand's) too, as one leading axis: none is one of length 1)
     axes = np._reduce_axes(a, axis)
+    if len(axes) > 1 and uf._op not in _REORDERABLE:
+        raise ValueError("reduction operation '%s' is not reorderable, so at most one axis may be specified" % uf.__name__)
     shape = a.shape
     keep = tuple(1 if i in axes else d for i, d in enumerate(shape))
     rest = tuple(d for i, d in enumerate(shape) if i not in axes)
@@ -128,11 +133,13 @@ def reduceat(uf, array, indices, axis, dtype, out):
         r = np.zeros(shape, dtype)
     if out is not None:
         tgt = out
-        if out.shape != r.shape and len(idx) == 1 and out.ndim == a.ndim and all(
-                d == e or i == ax and d >= 1 for i, (d, e) in enumerate(zip(out.shape, r.shape))):
-            # (NumPy's loop: a single index broadcasts along out's axis, but only out's first element there is written)
+        if out.shape != r.shape and out.ndim == a.ndim and all(
+                d == e or (i == ax and len(idx) == 1 and d >= 1) or (i != ax and e == 1)
+                for i, (d, e) in enumerate(zip(out.shape, r.shape))):
+            # (NumPy's loop: the input's other axes of length 1 broadcast to out's; a single index along out's axis
+            # too, but only out's first element there is written)
             key = [slice(None)] * out.ndim
-            key[ax] = slice(0, 1)
+            key[ax] = slice(0, 1 if len(idx) == 1 else None)
             tgt = out[tuple(key)]
         elif out.shape != r.shape:
             st = np._shape_text
@@ -151,16 +158,32 @@ def reduceat(uf, array, indices, axis, dtype, out):
 def clip(a, lo, hi, kw, casting):
     """np.clip's dtype= or sig=/signature=: the loop's one type, each operand cast to it under the casting rule as the
     clip ufunc's (a Python scalar weak, its range checked); a signature of several types NumPy's TypeError"""
-    sig = kw.get("sig", kw.get("signature"))
-    if "dtype" in kw:
-        types = {np._dtype_of(kw["dtype"])}
-    elif isinstance(sig, str):
-        types = {np._type_code(c) for c in sig.replace("->", "")}
-    else:
-        types = {np._type_code(t) if t in np._TYPECODES else np._dtype_of(t) for t in sig if t is not None}
     name = "clip" if lo is not None and hi is not None else "maximum" if lo is not None else "minimum"
+    # (the signature read as that ufunc's, clip's of three inputs: its length and refusals NumPy's; dtype=None none)
+    dt = kw.get("dtype", np._NoValue)
+    kw = {k: tuple(np._TYPECODES.get(t, t) if isinstance(t, str) else t for t in v) if k in ("sig", "signature")
+          and isinstance(v, tuple) else v for k, v in kw.items()}  # (a tuple's type codes too, as NumPy's)
+    fixed = np.ufunc(name, 3 if name == "clip" else 2)._signature(kw, dt)
+    if fixed is None and (dt is None or dt is np._NoValue):
+        return [a, lo, hi]
+    types = {np._dtype_of(dt)} if fixed is None else {t for t in fixed if t is not None}
     if len(types) != 1:
         raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % name)
     t = types.pop()
     done = iter(np.ufunc(name, 2)._admit([x for x in (a, lo, hi) if x is not None], t, casting))
     return [None if x is None else (lambda y, d: y if y.dtype == d else y.astype(d))(*next(done)) for x in (a, lo, hi)]
+
+
+def overlap(where, out):
+    """Whether out and the where= mask share an element, as NumPy's overlap check finds it: for views of one array,
+    out's elements flipped (then restored) and the mask watched; True for such an out that isn't bool or writeable"""
+    if (where if where.base is None else where.base) is not (out if out.base is None else out.base):
+        return False
+    if out.dtype.kind != "b" or not out.flags.writeable:
+        return True
+    before, saved = where.copy(), out.copy()
+    try:
+        out[...] = ~saved
+        return bool((where != before).any())
+    finally:
+        out[...] = saved

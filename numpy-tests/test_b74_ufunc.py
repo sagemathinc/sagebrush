@@ -411,3 +411,46 @@ with np.errstate(divide="raise"):
               'np.floor_divide([1, 1], 0, out=m[::-1], where=m, casting="unsafe")']:
         m = np.array([True, False])
         show(s, lambda: eval(s), m)
+
+print("== fifth review: clip's dtype=None and its signature's length, masked reductions of a non-reorderable ufunc over")
+print("   several axes, reduceat into an out the input broadcasts to, a masked lane's cast, disjoint views as out and mask")
+a8 = np.array([1], "int8")
+for kw in [dict(dtype=None), dict(dtype=None, signature="hhh->h"), dict(sig=None), dict(signature=None), dict(signature=5),
+           dict(signature="hh->h"), dict(signature="hhh->hh"), dict(signature="hh"), dict(signature="h"), dict(signature=("h", "h", "h")),
+           dict(signature=("int16",)), dict(signature=("int16", None, None, None)), dict(signature="hhd->h"),
+           dict(sig="hhh->h", signature="hhh->h")]:
+    show("clip %r" % (kw,), lambda: np.clip(a8, 0, 2, **kw))
+    show("clip lo %r" % (kw,), lambda: np.clip(a8, 0, None, **kw))
+show("clip lo hh->h", lambda: np.clip(a8, 0, None, signature="hh->h"))
+show("clip lo tuple 3", lambda: np.clip(a8, None, 2, signature=("h", "h", "h")))
+show("clip dtype=None float bound", lambda: np.clip(a8, 0, 2.5, dtype=None))
+W = np.ones((2, 2), bool)
+for n in ["add", "subtract", "multiply", "divide", "floor_divide", "power", "remainder", "maximum", "fmin", "hypot", "arctan2",
+          "gcd", "lcm", "bitwise_xor", "logical_and", "left_shift", "copysign", "logaddexp"]:
+    for ax in [(0, 1), (1, 0), (), (1,)]:
+        show("%s.reduce masked %r" % (n, ax), lambda: getattr(np, n).reduce(np.arange(1, 5).reshape(2, 2), axis=ax, initial=1, where=W))
+show("subtract.reduce review", lambda: np.subtract.reduce([[1, 2], [3, 4]], axis=(0, 1), initial=10, where=[[True, True], [True, True]]))
+for ashape, idx, ax, oshape in [((2, 1), [0], 0, (1, 2)), ((2, 1), [0], 0, (2, 2)), ((2, 1), [0], 0, (1, 3)), ((2, 1), [0], 0, (3, 2)),
+                                ((2, 1), [0, 1], 0, (2, 2)), ((1, 2), [0], 1, (2, 1)), ((1, 2), [0], 1, (2, 2)), ((1, 2), [0], 1, (3, 2)),
+                                ((1, 2), [0, 1], 1, (3, 2)), ((3, 1), [0, 2], 0, (2, 2)), ((2, 2), [0], 1, (2, 2))]:
+    o = np.full(oshape, 9)
+    show("add.reduceat %r %r axis=%d out %r" % (ashape, idx, ax, oshape),
+         lambda: np.add.reduceat(np.arange(1, 1 + int(np.prod(ashape))).reshape(ashape), idx, axis=ax, out=o), o)
+with np.errstate(over="raise"):
+    for w in [[False, True], [True, True], [True, False], True]:
+        o = np.array([True, True])
+        show("isfinite cast where=%r" % (w,), lambda: np.isfinite(np.array([1e300]), signature="f->?", where=w, out=o), o)
+        o = np.array([True, True])
+        show("less cast where=%r" % (w,), lambda: np.less(np.array([1e300, 1.]), 2., signature="ff->?", where=w, out=o), o)
+with np.errstate(divide="raise"):
+    for lab, mk in [("disjoint", lambda m: (m[:2], m[2:])), ("disjoint rev", lambda m: (m[2:], m[:2])),
+                    ("interleaved", lambda m: (m[::2], m[1::2])), ("same elements", lambda m: (m[:2], m[:2])),
+                    ("partial", lambda m: (m[1:3], m[2:])), ("reversed", lambda m: (m[:2], m[1::-1]))]:
+        m = np.array([True, True, True, True])
+        o, w = mk(m)
+        show("floor_divide out/where %s" % lab, lambda: np.floor_divide([1, 1], [0, 0], out=o, where=w, casting="unsafe"), m)
+    for lab, mk in [("rows", lambda m: (m[0], m[1])), ("cols", lambda m: (m[:, 0], m[:, 1])), ("col and row", lambda m: (m[:, 0], m[1])),
+                    ("row and T row", lambda m: (m[0], m.T[0]))]:
+        m = np.ones((2, 2), bool)
+        o, w = mk(m)
+        show("floor_divide out/where %s" % lab, lambda: np.floor_divide([1, 1], [0, 0], out=o, where=w, casting="unsafe"), m)
