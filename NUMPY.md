@@ -10,7 +10,10 @@ Status (2026-10-05): built, following the recommendation below. The core is
 promotion, ufuncs, reductions, indexing, shapes, printing, random, linalg,
 fft, polynomials, printing options and float formatting. `python3
 numpy-tests/run.py` runs each one under CPython with the real NumPy (2.5.1)
-and under sagebrush, and requires the output to be **byte-identical**. All 33
+and under sagebrush, and requires the output to be **byte-identical**. The reference NumPy always runs with
+`NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR"` (set by `run.py`, as in CI), so its expected output
+comes from its X86_V3 (AVX2) loops on every machine: its AVX-512 loops sum in another order and drop elements in
+`power`/`arctan2` reductions ([numpy/numpy#33528](https://github.com/numpy/numpy/issues/33528)). All 33
 pass, and CI runs them.
 
 - **Printing:** `repr`/`str` port NumPy's `arrayprint` rules (dragon4
