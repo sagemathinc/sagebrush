@@ -192,6 +192,12 @@ try:
     identity_case("original partial", "functools", DeprecationWarning, made_partial)
 finally:
     functools.partial = original_partial
+# (functools imported again, a new module and class: its partial's call has no frame either)
+del sys.modules["functools"]
+import functools as functools_again
+sys.modules["functools"] = functools
+reimported = functools_again.partial(operator.index, ToIndex())
+identity_case("reimported partial", "functools", DeprecationWarning, reimported)
 warn_line = getattr(getattr(w.warn, "__code__", None), "co_firstlineno", 1)
 collision = "\n" * (warn_line - 1) + "def collide():\n    w.warn('collision')\n"
 exec(compile(collision, w.__file__, "exec"), globals())

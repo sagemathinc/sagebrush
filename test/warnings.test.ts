@@ -94,3 +94,34 @@ test("warnings: a startup warning option imports the standard module, not one be
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test("warnings: a _functools.py beside the program leaves functools.partial's call frameless", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "warning-"));
+  try {
+    writeFileSync(join(cwd, "_functools.py"), "MARK = 1\n");
+    const program = [
+      "import functools, operator, warnings",
+      "class IntSub(int): pass",
+      "class X:",
+      "    def __index__(self): return IntSub(7)",
+      "with warnings.catch_warnings(record=True, action='always') as log:",
+      "    warnings.filterwarnings('error', category=DeprecationWarning, module='^functools$')",
+      "    try:",
+      "        print(functools.partial(operator.index, X())())",
+      "    except DeprecationWarning:",
+      "        print('raised')",
+      "print([item.category.__name__ for item in log])",
+    ].join("\n");
+    const opts = { cwd, encoding: "utf8", env: { ...process.env, PYTHONWARNINGS: "" } } as const;
+    const want = spawnSync("python3", ["-c", program], opts);
+    const got = spawnSync(process.execPath, [cli, "-c", program], opts);
+    assert.ifError(want.error);
+    assert.ifError(got.error);
+    assert.equal(want.status, 0, want.stderr);
+    assert.equal(want.stdout.replace(/\r\n/g, "\n"), "7\n['DeprecationWarning']\n");
+    assert.equal(got.stdout.replace(/\r\n/g, "\n"), want.stdout.replace(/\r\n/g, "\n"));
+    assert.equal(got.status, 0, got.stderr);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});

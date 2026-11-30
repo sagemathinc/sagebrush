@@ -1714,6 +1714,16 @@ function standsForC(f: any): void {
   if (lines === undefined) cFunctions.set(ns, (lines = new Set()));
   lines.add(f.$line);
 }
+// (a library file just run as a module, `path` its path in lib/: functools.py's own class partial, whose __call__
+// stands for C, as CPython's partial is _functools' C type.  Marked by the loader from that run's own namespace, so
+// each run of the file, a re-import too, marks its own class, and no file on sys.path, a _functools.py included,
+// takes part)
+export function libraryModuleRan(m: any, path: string | null): void {
+  if (path !== "functools.py") return;
+  const cls = m.partial;
+  const call = isType(cls) ? lookupType(cls, "__call__") : undefined;
+  if (typeof call === "function" && call.$globals !== undefined && ownNamespace(call.$globals) === ownNamespace(m)) standsForC(call);
+}
 
 // A type's attribute as CPython's _PyType_Lookup finds it: from the type's
 // own MRO and dicts, raw, with no descriptor, metaclass property or
