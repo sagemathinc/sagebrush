@@ -1768,17 +1768,20 @@ class time:
     # Pickle support.
 
     def _getstate(self, protocol=3):
-        us2, us3 = divmod(self._microsecond, 256)
+        # Sagebrush: as C _datetime, the stored fields (also hashed by
+        # __hash__), not a subclass's __getattribute__.
+        us2, us3 = divmod(_stored(self, '_microsecond'), 256)
         us1, us2 = divmod(us2, 256)
-        h = self._hour
-        if self._fold and protocol > 3:
+        h = _stored(self, '_hour')
+        if _stored(self, '_fold') and protocol > 3:
             h += 128
-        basestate = bytes([h, self._minute, self._second,
+        basestate = bytes([h, _stored(self, '_minute'), _stored(self, '_second'),
                            us1, us2, us3])
-        if self._tzinfo is None:
+        tz = _stored(self, '_tzinfo')
+        if tz is None:
             return (basestate,)
         else:
-            return (basestate, self._tzinfo)
+            return (basestate, tz)
 
     def __setstate(self, string, tzinfo):
         if tzinfo is not None and not isinstance(tzinfo, _tzinfo_class):
@@ -2467,19 +2470,22 @@ class datetime(date):
     # Pickle support.
 
     def _getstate(self, protocol=3):
-        yhi, ylo = divmod(self._year, 256)
-        us2, us3 = divmod(self._microsecond, 256)
+        # Sagebrush: as C _datetime, the stored fields (also hashed by
+        # __hash__), not a subclass's __getattribute__.
+        yhi, ylo = divmod(_stored(self, '_year'), 256)
+        us2, us3 = divmod(_stored(self, '_microsecond'), 256)
         us1, us2 = divmod(us2, 256)
-        m = self._month
-        if self._fold and protocol > 3:
+        m = _stored(self, '_month')
+        if _stored(self, '_fold') and protocol > 3:
             m += 128
-        basestate = bytes([yhi, ylo, m, self._day,
-                           self._hour, self._minute, self._second,
-                           us1, us2, us3])
-        if self._tzinfo is None:
+        basestate = bytes([yhi, ylo, m, _stored(self, '_day'),
+                           _stored(self, '_hour'), _stored(self, '_minute'),
+                           _stored(self, '_second'), us1, us2, us3])
+        tz = _stored(self, '_tzinfo')
+        if tz is None:
             return (basestate,)
         else:
-            return (basestate, self._tzinfo)
+            return (basestate, tz)
 
     def __setstate(self, string, tzinfo):
         if tzinfo is not None and not isinstance(tzinfo, _tzinfo_class):

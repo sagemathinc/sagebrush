@@ -194,6 +194,23 @@ class StateForbidden(datetime):
         return timedelta(0)
 
 
+class HiddenStateSlots(datetime):
+    def __getattribute__(self, name):
+        if name.startswith('_') and name not in ('__class__', '_hashcode'):
+            forbidden()
+        return object.__getattribute__(self, name)
+
+    def _getstate(self, protocol=3):
+        return datetime(2024, 1, 2).__reduce_ex__(protocol)[1]
+
+
+class HiddenClockSlots(time):
+    def __getattribute__(self, name):
+        if name.startswith('_') and name not in ('__class__', '_hashcode'):
+            forbidden()
+        return object.__getattribute__(self, name)
+
+
 def utc_cases():
     show('1 cancellation', lambda: timedelta(seconds=1, milliseconds=-999.9985))
     show('1 large mixed units', lambda: timedelta(seconds=1e12, minutes=1e-8))
@@ -305,6 +322,8 @@ def utc_cases():
                                       hash(t) == hash(time(2, 4, 5, 6, UTC)),
                                       datetime.combine(date(2024, 1, 2), t).isoformat()))
     show('9 naive hash without _getstate', lambda: hash(StateForbidden(2024, 1, 2)) == hash(datetime(2024, 1, 2)))
+    show('10 naive datetime hash stored fields', lambda: hash(HiddenStateSlots(2024, 1, 2)) == hash(datetime(2024, 1, 2)))
+    show('10 naive time hash stored fields', lambda: hash(HiddenClockSlots(3, 4, 5, 6)) == hash(time(3, 4, 5, 6)))
     show('8 timetuple override', lambda: CustomTuple(2024, 1, 1, microsecond=123).strftime('%Y|%F|%H|%f'))
 
 
