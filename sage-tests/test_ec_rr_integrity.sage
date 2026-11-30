@@ -132,5 +132,6 @@ for v in ['1.3', '0.7', '2.9', '1.1', '3.3', '5.7']:
         except TypeError:
             r.append('no')
     print(v, r)
+# (the number of primitives: the samples' vertices are the plotting core's)
 t = RR(2)**-201
-print([len(p.xdata) for p in EllipticCurve(RR, [-t*t, 0]).plot(-t, t, randomize=False, plot_points=5, adaptive_recursion=0)])
+print(len(EllipticCurve(RR, [-t*t, 0]).plot(-t, t, randomize=False, plot_points=5, adaptive_recursion=0)))
