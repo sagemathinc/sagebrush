@@ -35,7 +35,19 @@ def _with_limits(fn, args):
 
 def call(fn, **args):
     args = _with_limits(fn, args)
-    r = _json.loads(_native.call(_json.dumps(dict(fn=fn, **args))))
+    return unwrap_reply(_json.loads(_native.call(_json.dumps(dict(fn=fn, **args)))))
+
+
+def unwrap_reply(r):
+    """A reply's value, or its error raised, for every reply shape the
+    engine sends: the memory ledger's refusal ("memory") as the memory
+    guards' MemoryError (_memguard.engine_refusal), a failed proved
+    invariant ("error" flagged "internal") as RuntimeError, any other
+    "error" as ValueError, else the "ok" value (lib/sagebrush/_engine.py's
+    unwrap_reply, the WebAssembly side's)."""
+    if "memory" in r:
+        import _memguard
+        raise _memguard.engine_refusal(r["memory"])
     if "error" in r:
         if r.get("internal"):
             # a failed proved invariant (an engine bug), never a resource
