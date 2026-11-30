@@ -233,9 +233,16 @@ class _LazyText:
                 raw = raw[size:]
             elif bom in (b"\xfe\xff", b"\x00\x00\xfe\xff"):
                 order, raw = "be", raw[size:]
-            elif len(raw) >= size:
-                # (Python 3.14's stream decoders need the mark; data shorter than a code unit is truncated data)
-                raise UnicodeDecodeError(self.codec.replace("_", "-"), raw, 0, size, "Stream does not start with BOM")
+            else:
+                # (Python 3.14's stream decoders: the piece decoded little-endian first, so its own errors come first,
+                # then the missing mark refused once a code unit is decoded)
+                name = self.codec
+                self.codec += "_le"
+                text, rest = self._unit_decode(raw, last)
+                if len(raw) - len(rest) >= size:
+                    raise UnicodeDecodeError(name.replace("_", "-"), raw, 0, size, "Stream does not start with BOM")
+                self.codec = name
+                return text, rest
             self.codec += "_" + order
         enc = self.codec.replace("_", "-")
         if last:
@@ -871,8 +878,23 @@ def _pack(value, dtype):
     # (a converter's result stored as an element of dtype, NumPy's PyArray_Pack)
     if dtype.kind == "O":
         return value
-    if dtype.kind != "b" and (isinstance(value, (list, tuple)) or (isinstance(value, np.ndarray) and value.ndim)):
-        # (a sequence is not an element: NumPy's error, which the reader reports as a conversion error)
+    if isinstance(value, (list, tuple)):
+        # (a sequence is an element only as the number its type makes of it, which NumPy's setitem asks for first:
+        # __int__ or __index__ for an int, __float__ or __index__ for a float, __complex__ too for a complex, and
+        # its truth for a bool)
+        t = type(value)
+        if dtype.kind == "b":
+            value = bool(value)
+        elif dtype.kind in "iu" and (hasattr(t, "__int__") or hasattr(t, "__index__")):
+            value = int(value)
+        elif dtype.kind == "f" and (hasattr(t, "__float__") or hasattr(t, "__index__")):
+            value = float(value)
+        elif dtype.kind == "c" and (hasattr(t, "__complex__") or hasattr(t, "__float__") or hasattr(t, "__index__")):
+            value = complex(value)
+        else:
+            # (otherwise NumPy's error, which the reader reports as a conversion error)
+            raise ValueError("setting an array element with a sequence.")
+    if dtype.kind != "b" and isinstance(value, np.ndarray) and value.ndim:
         raise ValueError("setting an array element with a sequence.")
     if dtype.kind in "iuf" and isinstance(value, complex):
         if not isinstance(value, np.generic):
@@ -2333,8 +2355,9 @@ def _byte_position(text, raw):
     if k == 0:
         return 0
     content = text.getvalue()
+    errors = text.errors
     try:
-        whole = raw.decode(text.encoding)
+        whole = raw.decode(text.encoding, errors)
     except UnicodeDecodeError:
         return None
     i = k
@@ -2355,8 +2378,34 @@ def _byte_position(text, raw):
         if i >= len(whole):
             return None
         raise OverflowError("int too big to convert")
-    head = whole[:i].encode(text.encoding)
-    return len(head) if raw.startswith(head) else None
+    if errors == "strict":
+        head = whole[:i].encode(text.encoding)
+        return len(head) if raw.startswith(head) else None
+    if errors not in ("replace", "backslashreplace", "surrogateescape") or _codec(text.encoding) in ("utf_16", "utf_32", "utf_8_sig"):
+        # (an error handler that drops bytes, or a byte order mark: the byte isn't known)
+        return None
+    # (a handler that decodes any bytes: the longest prefix decoding to the text read, which takes in a character's
+    # bytes up to its last, as a decoder's; a prefix's decoded length only grows with it)
+    lo, hi = 0, len(raw)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if len(raw[:mid].decode(text.encoding, errors)) <= i:
+            lo = mid
+        else:
+            hi = mid - 1
+    if raw[:lo].decode(text.encoding, errors) != whole[:i]:
+        # (inside a replacement of several characters: CPython's cookie then has characters to skip)
+        raise OverflowError("int too big to convert")
+    for j in range(lo - 1, max(lo - 4, -1), -1):
+        # (the prefix ending in a character's first bytes, which a decoder holds until the next byte shows them
+        # invalid: a cookie with the decoder's state too)
+        try:
+            raw[j:lo].decode(text.encoding)
+            break
+        except UnicodeDecodeError as e:
+            if e.start == 0 and e.reason == "unexpected end of data":
+                raise OverflowError("int too big to convert")
+    return lo
 
 
 def _text_after(text, raw, pos):
@@ -2365,8 +2414,19 @@ def _text_after(text, raw, pos):
     its decoded text (newlines translated unless newline= was given), so a
     position between a \\r and a \\n leaves the \\n to be read next, as a
     TextIOWrapper does: the text is decoded on both sides of it."""
-    done = raw[:pos].decode(text.encoding, "replace")
+    done = raw[:pos].decode(text.encoding, "replace" if text.errors == "strict" else text.errors)
     content = text.getvalue()
+    if text.errors != "strict":
+        # (a handler that decodes any bytes: the rest decoded from the byte reached, as the next read's decoder
+        # starts there, so a character's bytes cut there are replaced on their own)
+        rest = raw[pos:].decode(text.encoding, text.errors)
+        if "\r" not in content:
+            done, rest = (s.replace("\r\n", "\n").replace("\r", "\n") for s in (done, rest))
+        nl = text._readnl
+        io.StringIO.__init__(text, done + rest)
+        text._readnl = nl
+        text.seek(len(done))
+        return
     if "\r" in content:
         # (newline= given: the text as decoded)
         text.seek(len(done))
@@ -2446,9 +2506,48 @@ def _text_write(f, data):
     with open(f.name, "ab") as g:
         g.write(data)
     f._append = True
-    nl = f._readnl
+    _raw_tail(f)
     f._reset()
-    # (later text is appended, its newlines written as before: written at a position past the empty buffer's
-    # end, it is still the buffer's text)
-    f._readnl = nl
-    f.seek(os.path.getsize(f.name))
+
+
+def _raw_tail(f):
+    """A text file with bytes written past its buffer, as _text_write writes
+    them: appended to from then on, its position the file's size after each
+    flush (CPython's tell()) and its newlines written as before.  A seek
+    elsewhere, in a file not opened for appending, reads the file back as its
+    text, where later writes overwrite it; refused where its bytes aren't
+    text in its encoding."""
+    cls, nl = type(f), f._readnl
+
+    def reset():
+        io.StringIO.__init__(f, "")
+        f._readnl = nl
+        # (written at a position past the empty buffer's end, text is still the buffer's)
+        cls.seek(f, os.path.getsize(f.name))
+
+    def seek(pos, whence=0):
+        f.flush()
+        end = cls.tell(f)
+        if whence in (1, 2) and pos == 0:
+            return cls.seek(f, end)
+        if whence != 0 or not isinstance(pos, int) or pos < 0 or pos >= end:
+            return cls.seek(f, pos, whence)
+        with open(f.name, "rb") as g:
+            raw = g.read()
+        try:
+            whole = raw.decode(f.encoding, f.errors)
+            head = raw[:pos].decode(f.encoding, f.errors) if pos else ""
+            same = whole.encode(f.encoding, f.errors) == raw and (not pos or head.encode(f.encoding, f.errors) == raw[:pos])
+        except UnicodeError:
+            same = False
+        if not same:
+            raise _text_refused("A seek after ndarray.tofile")
+        del f.seek, f._reset
+        f._append = False
+        io.StringIO.__init__(f, whole)
+        f._readnl = nl
+        return cls.seek(f, len(head))
+
+    f._reset = reset
+    if "a" not in f.mode:
+        f.seek = seek

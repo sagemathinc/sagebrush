@@ -531,3 +531,84 @@ for k, (enc, e2) in enumerate((("utf-16", "utf-16-le"), ("utf-32", "utf-32-le"),
 for k, (c, d, q) in enumerate(((",", ",", '"'), (",", ",", ","), ("#", ",", ","), (" ", None, '"'), ("#", None, " "), (" ", None, " "),
                                ("\xa0", None, '"'))):
     show("80%d" % k, lambda: np.loadtxt(io.StringIO("1"), comments=c, delimiter=d, quotechar=q))
+# 81: a text handle after tofile's raw bytes: overwritten after a seek back, its position the file's size after a
+# flush, its newlines kept
+def after_raw(steps, **k):
+    p = path("th5.txt")
+    f = open(p, "w", **k)
+    out = []
+    for s in steps:
+        if s == "flush":
+            f.flush()
+            out.append(f.tell())
+        elif isinstance(s, tuple) and s[0] == "seek":
+            out.append(f.seek(*s[1:]))
+        elif isinstance(s, tuple):
+            np.array(s[0]).tofile(f, sep=s[1])
+        else:
+            f.write(s)
+    out.append(f.tell())
+    f.close()
+    return raw("th5.txt"), tuple(out)
+
+
+show("81a", lambda: after_raw([([1, 2], "é"), ("seek", 0), "X", "flush"], encoding="utf-8"))
+show("81b", lambda: after_raw([([1, 2], "é"), "z", "flush", "w"], encoding="utf-8"))
+show("81c", lambda: after_raw([([1, 2], "\n"), "x\n", "flush", "y\n"], encoding="utf-8", newline="\r\n"))
+show("81d", lambda: after_raw([([1, 2], "é"), ("seek", 0, 2), "Z"], encoding="utf-8"))
+show("81e", lambda: after_raw(["ab", ([1, 2], "é"), ("seek", 0), "X"], encoding="utf-8"))
+show("81f", lambda: after_raw([([1, 2], "é"), ("seek", 0), "X", (np.array([3], dtype="i8"), "")], encoding="utf-8"))
+show("81g", lambda: after_raw([([1, 2], "é"), ("seek", 0, 1), ("seek", 4), "X"], encoding="utf-8"))
+show("81h", lambda: exact_or_refused(lambda: after_raw([(np.array([255], dtype="u1"), ""), ("seek", 0), "X"], encoding="utf-8"),
+                                     (b"X", (0, 1))))
+# 82: a converter's sequence whose type makes a number of it is that number
+class IntTuple(tuple):
+    def __int__(self):
+        return 7
+
+
+class FloatTuple(tuple):
+    def __float__(self):
+        return 2.5
+
+
+class IndexTuple(tuple):
+    def __index__(self):
+        return 3
+
+
+class ComplexTuple(tuple):
+    def __complex__(self):
+        return 1 + 2j
+
+
+class IntList(list):
+    def __int__(self):
+        return 7
+
+
+for k, (dt, v) in enumerate([("i1", IntTuple((1,))), ("u1", IntTuple((1, 2))), ("f8", IntTuple((1,))), ("f8", FloatTuple((1,))),
+                             ("i1", FloatTuple((1,))), ("c16", FloatTuple(())), ("f4", IndexTuple((1,))), ("u1", IndexTuple((1,))),
+                             ("c16", ComplexTuple((1,))), ("f8", ComplexTuple((1,))), ("i1", IntList([1])), ("?", IntTuple(())),
+                             ("?", (1, 2)), ("?", [])]):
+    show("82%s" % "abcdefghijklmn"[k], lambda: L("x", dtype=dt, converters=lambda s: v))
+# 83: fromfile after a text handle's read with an error handler: the byte its text was read to
+for k, (data, pre, errors) in enumerate([(b"AB\xffCD", 1, "replace"), (b"AB\xffCD", 3, "replace"), (b"A\xe2\x82BCD", 2, "replace"),
+                                         (b"A\xe2\x82BCD", 1, "replace"), (b"AB\xffCD", 1, "surrogateescape"),
+                                         (b"AB\xffCD", 3, "backslashreplace"), (b"A\r\nB\xffCD", 2, "replace"),
+                                         (b"A\xe2\x82\r\nBCD", 1, "replace")]):
+    show("83%d" % k, lambda: from_text_handle_after(data, pre, count=1, errors=errors))
+# 84: utf-16 and utf-32 without a byte order mark: the data's own decoding error first
+def decode_error(f):
+    try:
+        return f()
+    except UnicodeDecodeError as e:
+        return "UnicodeDecodeError", e.encoding, e.start, e.end, e.reason
+
+
+for k, data in enumerate((b"\x00\xdc", b"1\x00\x00\xdc", b"\x00\xd81\x00", b"1\x00", b"\x00", b"\x00\xd8", b"1\x00\x00\xd8",
+                          b"\x00\x00\x11\x00", b"1\x00" * 5000 + b"\x00\xdc")):
+    for enc in ("utf-16", "utf-32"):
+        p = path("nobom-%d-%s.txt" % (k, enc), data)
+        show("84%d %s" % (k, enc), lambda: (decode_error(lambda: np.loadtxt(p, encoding=enc, dtype=str)),
+                                           decode_error(lambda: np.genfromtxt(p, encoding=enc, dtype=str))))
