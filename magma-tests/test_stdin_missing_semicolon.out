@@ -1,0 +1,16 @@
+
+>> 34;
+   ^
+User error: bad syntax
+
+>> x;
+   ^
+User error: Identifier 'x' has not been declared or assigned
+6
+
+>> 4;
+   ^
+User error: bad syntax
+1234
+
+User error: syntax error at end of input
