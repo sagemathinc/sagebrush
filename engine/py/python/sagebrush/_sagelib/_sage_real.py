@@ -4820,11 +4820,29 @@ class RealIntervalElement:
         return self._F_._mk(lo, hi)
 
     def _exp_point(self, q):
+        """An enclosure of e^q for a rational q, admitted first.
+
+        EXAMPLES::
+
+            sage: RIF(0)._exp_point(QQ(1))  # sagebrush only
+            2.71828182845904524?
+            sage: import _capacity; saved_hf = _capacity.heap_figure  # sagebrush only
+            sage: _capacity.heap_figure = lambda: 4 * 10^6  # sagebrush only
+            sage: try:  # sagebrush only
+            ....:     RIF(0)._exp_point(QQ(5 * 10^5))
+            ....: except MemoryError as e:
+            ....:     print(str(e).splitlines()[1].split(" needs")[0])
+            Enclosing an exponential
+            sage: _capacity.heap_figure = saved_hf; _capacity.heap_figure is saved_hf  # sagebrush only
+            True
+        """
         from _capacity import heap_figure
         from _memguard import memory_guard
         # A rational endpoint needs a numerator or denominator of about
-        # |q|/log(2) bits, plus the field precision.
-        need = math.ceil(abs(q) / 4) + self._F_._prec
+        # |q|/log(2) bits, plus the field precision; the squarings hold
+        # several such numbers at once: measured, about 2 bytes per unit of
+        # |q| (202 MB at |q| = 10^8, 1212 MB at 6*10^8), so 3 are admitted.
+        need = 3 * math.ceil(abs(q)) + self._F_._prec
         limit = heap_figure() // 4
         if need > limit:
             raise memory_guard("Enclosing an exponential", need, limit, "one interval computation")
