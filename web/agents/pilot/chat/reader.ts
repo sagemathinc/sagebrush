@@ -105,6 +105,7 @@ function startNode(m: Msg): HTMLElement {
 export function mountReader(host: HTMLElement, ctx: ReaderCtx) {
   ctxRef = ctx;
   let st = load(ctx.agentId), view: View = (localStorage.getItem(VIEW_KEY) as View) || "foryou", showArchived = false;
+  const parts = new Map<string, { sig: string; node: HTMLElement }>(); // the open item's drawn parts
   let sel: string | null = null, held: string | null = null, detailSig = "", listHtml = "", narrowOpen = false, full = false, items: Item[] = [];
   const save = () => localStorage.setItem(`pilot-reader:${ctx.agentId}`, JSON.stringify(st));
   host.classList.add("rd");
@@ -226,23 +227,37 @@ export function mountReader(host: HTMLElement, ctx: ReaderCtx) {
       listEl.innerHTML = html; listHtml = html;
       if (top > 0) listEl.scrollTop = top + (listEl.scrollHeight - h0);
     }
-    // ---- the open item (redrawn only when it changed)
+    // ---- the open item: its toolbar, subject and parts each redrawn only when they changed, so a streaming turn
+    //  replaces the turn alone (as the log does), never the message that started it or the toolbar
     const i = items.find((x) => x.id === sel);
-    const sig = i ? `${i.id}|${i.sig}|${starred(i)}|${isArch(i)}|${isRead(i)}|${full}|${narrow}|${v.findIndex((x) => x.id === i.id)}/${v.length}|${ctx.viewSig()}` : "none";
-    if (sig === detailSig) return;
-    detailSig = sig;
-    if (!i) { detail.innerHTML = `<div class="rd-empty">${items.length ? "Choose an item." : ""}</div>`; return; }
-    const k = v.findIndex((x) => x.id === i.id), keep = detail.scrollTop, same = detail.dataset.id === i.id;
-    detail.dataset.id = i.id;
-    detail.innerHTML = `<div class="rd-tools">${narrow ? `<button class="small" data-rd="back">← List</button>` : ""}<button class="small" data-rd="newer" ${k <= 0 ? "disabled" : ""}>Newer</button><button class="small" data-rd="older" ${k < 0 || k >= v.length - 1 ? "disabled" : ""}>Older</button>
+    if (!i) { if (detailSig !== "none") { detailSig = "none"; parts.clear(); delete detail.dataset.id; detail.innerHTML = `<div class="rd-empty">${items.length ? "Choose an item." : ""}</div>`; } return; }
+    const k = v.findIndex((x) => x.id === i.id);
+    if (detail.dataset.id !== i.id) {
+      detail.dataset.id = i.id; parts.clear(); detailSig = "";
+      detail.innerHTML = `<div class="rd-tools"></div><h2 class="rd-h"></h2><div class="rd-body"></div>`;
+      detail.scrollTop = 0;
+    }
+    const tools = `${narrow ? `<button class="small" data-rd="back">← List</button>` : ""}<button class="small" data-rd="newer" ${k <= 0 ? "disabled" : ""}>Newer</button><button class="small" data-rd="older" ${k < 0 || k >= v.length - 1 ? "disabled" : ""}>Older</button>
       <button class="small" data-rd="star">${starred(i) ? "★ Unstar" : "☆ Star"}</button><button class="small" data-rd="archive">${isArch(i) ? "Move to inbox" : "Archive"}</button><button class="small" data-rd="unread">Mark unread</button>
-      <button class="small" data-rd="full">${full ? "Exit full screen" : "Full screen"}</button>${full && k >= 0 ? `<span class="rd-count">${k + 1} of ${v.length}</span>` : ""}</div>
-      <h2 class="rd-h">${esc(i.subject)}</h2><div class="rd-body"></div>`;
-    const body = detail.querySelector(".rd-body")!;
-    if (i.start) body.append(i.start.kind === "user" ? ctx.userNode(i.start.u) : startNode(i.start.m));
-    if (i.turn) body.append(ctx.turnNode(a, i.turn));
-    for (const x of i.extra) body.append(x.node());
-    if (same) detail.scrollTop = keep; else detail.scrollTop = 0;
+      <button class="small" data-rd="full">${full ? "Exit full screen" : "Full screen"}</button>${full && k >= 0 ? `<span class="rd-count">${k + 1} of ${v.length}</span>` : ""}`;
+    const toolsEl = detail.querySelector<HTMLElement>(".rd-tools")!, h = detail.querySelector<HTMLElement>(".rd-h")!;
+    if (detailSig !== tools) { toolsEl.innerHTML = tools; detailSig = tools; }
+    if (h.textContent !== i.subject) h.textContent = i.subject;
+    const t = i.turn, vs = ctx.viewSig();
+    const want: [string, string, () => HTMLElement][] = [];
+    if (i.start) { const st0 = i.start; want.push(["start", st0.kind === "user" ? st0.u.mode : `${st0.m.state ?? ""}${st0.m.waitReason ?? ""}`, () => (st0.kind === "user" ? ctx.userNode(st0.u) : startNode(st0.m))]); }
+    if (t) want.push(["turn", `${t.parts.length}|${t.state}|${t.outcome ?? ""}|${t.usage?.output_tokens ?? ""}|${Object.values(t.tools).map((x) => x.status + x.output.length).join(",")}|${Object.values(t.attention).map((x) => x.state).join(",")}|${t.parts.map((p) => ("text" in p ? (p as { text: string }).text.length : 0)).join(",")}`, () => ctx.turnNode(a, t)]);
+    for (const x of i.extra) want.push([x.key, vs, x.node]);
+    const body = detail.querySelector<HTMLElement>(".rd-body")!, keep = new Set(want.map((w) => w[0]));
+    for (const [key, d] of parts) if (!keep.has(key)) { d.node.remove(); parts.delete(key); }
+    let prev: Element | null = null;
+    for (const [key, sig, make] of want) {
+      let d = parts.get(key);
+      if (!d || d.sig !== sig) { const node = make(); if (d) d.node.replaceWith(node); d = { sig, node }; parts.set(key, d); }
+      const at: Element | null = prev ? prev.nextElementSibling : body.firstElementChild;
+      if (at !== d.node) body.insertBefore(d.node, at);
+      prev = d.node;
+    }
   }
   return {
     render,
