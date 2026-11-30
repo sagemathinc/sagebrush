@@ -68,6 +68,33 @@ for T in (bytes, bytearray):
         show(f"{T.__name__} splitlines flipping keepends {s!r}", lambda: (T(s).splitlines(flag), flag.calls))
     show(f"{T.__name__} splitlines keepends 2", lambda: T(b"x\ny").splitlines(2))
     show(f"{T.__name__} splitlines keepends []", lambda: T(b"x\ny").splitlines([]))
+# a keepends with no __bool__: its truth from __len__, the length through the index protocol (as CPython's
+# slot_sq_length; the length's own __bool__ never called), an int subclass its own value, a negative length a ValueError
+class Idx:
+    def __init__(self, v):
+        self.v = v
+    def __index__(self):
+        return self.v
+    def __bool__(self):
+        raise ValueError("wrong callback")
+    def __repr__(self):
+        return f"Idx({self.v})"
+class IntSub(int):
+    def __bool__(self):
+        raise ValueError("wrong callback")
+    def __repr__(self):
+        return f"IntSub({int(self)})"
+class Sized:
+    def __init__(self, n):
+        self.n = n
+    def __len__(self):
+        return self.n
+for T in (bytes, bytearray):
+    for n in (Idx(0), Idx(1), IntSub(0), IntSub(2), -1, 1.0):
+        for s in (b"abc", b"x\ny\n"):
+            show(f"{T.__name__} splitlines sized keepends {n!r} {s!r}", lambda: T(s).splitlines(keepends=Sized(n)))
+for n in (Idx(0), Idx(1), IntSub(0), IntSub(2), -1, 1.0):
+    show(f"truth sized {n!r}", lambda: (bool(Sized(n)), not Sized(n), "y" if Sized(n) else "n"))
 # excess positional arguments: TypeError, as CPython's, before any is converted
 for T in (bytes, bytearray):
     o = T(b" a b \n")
