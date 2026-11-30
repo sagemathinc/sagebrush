@@ -254,10 +254,8 @@ M("__eq__", (m: PyMemoryView, o: any) => {
   if (m.released || (o instanceof PyMemoryView && o.released)) return m === o;
   if (!(o instanceof PyMemoryView || o instanceof PyArray || o instanceof PyBytes)) return NotImplemented;
   if (m.n !== o.n) return false;
-  for (let i = 0; i < m.n; i++) {
-    if (!O.eqBool(m.get(i), o instanceof PyBytes ? o.a[i] : o.get(i))) return false;
-  }
-  return true;
+  // (items unpacked fresh, compared by value alone, as CPython's unpack_cmp: a NaN is never equal)
+  return O.seqCmp(m.items(), o instanceof PyBytes ? Array.from(o.a.subarray(0, o.n)) : o.items(), "__eq__", false);
 });
 M("__ne__", (m: PyMemoryView, o: any) => {
   const r = MV.$dict.get("__eq__")(m, o);
