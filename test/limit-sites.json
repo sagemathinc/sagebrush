@@ -14541,6 +14541,11 @@
   "owner": "python (@sagebrush-python)",
   "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
  },
+ "src/runtime/numpy.ts :: binary :: for (const w of [A.weak, B.weak]) if (w && w.kind === \"i\" && w.big !== undefined && !Number.isFinite(w.v) && (ct.kind === \"f\" || ct.kind === \"c\" || floatOut)) raise(T.OverflowError, \"int too large to convert to float\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's own semantics, not a Sagebrush cap: a Python int past the largest double in a float loop raises NumPy's OverflowError (int too large to convert to float), and a dimension outside int64 NumPy's ValueError (Maximum allowed dimension exceeded); no size, memory or work bound"
+ },
  "src/runtime/numpy.ts :: cLongRange :: const MINMAX_OPS: Record<string, boolean> = { maximum: true, minimum: true, fmax: true, fmin: true }; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -14571,15 +14576,15 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum/fmax/fmin loops (NumPy's ordering of complex numbers), not a limit"
  },
- "src/runtime/numpy.ts :: cmaxmin :: maximum: { f: (x, y) => (x !== x || y !== y ? NaN : Math.max(x, y)), c: cmaxmin(true, false) }, #0": {
+ "src/runtime/numpy.ts :: cmaxmin :: maximum: { f: (x, y) => (x !== x || y !== y ? NaN : x > y ? x : y), c: cmaxmin(true, false) }, #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum/fmax/fmin loops (NumPy's ordering of complex numbers), not a limit"
+  "reason": "matched text that refuses nothing of a cap: the names maximum/minimum (NumPy's loops, NaN-propagating with the sign of zero kept), maxAbs (the largest magnitude, which decides whether an integer matmul is exact in doubles) and an axis list; not a limit"
  },
- "src/runtime/numpy.ts :: cmaxmin :: minimum: { f: (x, y) => (x !== x || y !== y ? NaN : Math.min(x, y)), c: cmaxmin(false, false) }, #0": {
+ "src/runtime/numpy.ts :: cmaxmin :: minimum: { f: (x, y) => (x !== x || y !== y ? NaN : x < y ? x : y), c: cmaxmin(false, false) }, #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum/fmax/fmin loops (NumPy's ordering of complex numbers), not a limit"
+  "reason": "matched text that refuses nothing of a cap: the names maximum/minimum (NumPy's loops, NaN-propagating with the sign of zero kept), maxAbs (the largest magnitude, which decides whether an integer matmul is exact in doubles) and an axis list; not a limit"
  },
  "src/runtime/numpy.ts :: conj :: if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`); #0": {
   "class": "none",
@@ -14625,6 +14630,16 @@
   "class": "coverage",
   "owner": "python",
   "reason": "object arrays: operations not in sagebrush's numpy yet (arithmetic, ufuncs, an inner array cut off by the result's shape) refuse with NotImplementedError rather than compute something else"
+ },
+ "src/runtime/numpy.ts :: dimNum :: if (typeof b === \"bigint\" && (b > I64MAX || b < I64MIN)) raise(T.ValueError, \"Maximum allowed dimension exceeded\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's own semantics, not a Sagebrush cap: a Python int past the largest double in a float loop raises NumPy's OverflowError (int too large to convert to float), and a dimension outside int64 NumPy's ValueError (Maximum allowed dimension exceeded); no size, memory or work bound"
+ },
+ "src/runtime/numpy.ts :: dimNum :: raise(T.NotImplementedError, `an array dimension of ${b}: dimensions past 2**53 are not supported yet`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "an array dimension past 2**53, which a double can't hold exactly (NumPy refuses to allocate such an array anyway, for want of memory), refused with NotImplementedError rather than rounded"
  },
  "src/runtime/numpy.ts :: discover :: if (depth + s.length > MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",
@@ -14675,6 +14690,16 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; it refuses an axis out of bounds for a 0-d operand of a ufunc reduction, or for an accumulation's operand, NumPy's AxisError"
+ },
+ "src/runtime/numpy.ts :: matmul :: const exactInDouble = ct.isInt && maxAbs(A) * maxAbs(B) * m <= 2 ** 52; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the names maximum/minimum (NumPy's loops, NaN-propagating with the sign of zero kept), maxAbs (the largest magnitude, which decides whether an integer matmul is exact in doubles) and an axis list; not a limit"
+ },
+ "src/runtime/numpy.ts :: maxAbs :: function maxAbs(a: NDArray): number { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the names maximum/minimum (NumPy's loops, NaN-propagating with the sign of zero kept), maxAbs (the largest magnitude, which decides whether an integer matmul is exact in doubles) and an axis list; not a limit"
  },
  "src/runtime/numpy.ts :: minmax :: : isMax ? (x: number, y: number) => (x !== x || y !== y ? NaN : x > y ? x : y) : (x: number, y: number) => (x !== x || y !== y ? NaN : x < y ? x : y); #0": {
   "class": "none",
@@ -14730,6 +14755,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: notIndex :: for (const w of [wa, wb]) if (w.kind === \"i\" && w.big !== undefined && !Number.isFinite(w.v)) raise(T.OverflowError, \"int too large to convert to float\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's own semantics, not a Sagebrush cap: a Python int past the largest double in a float loop raises NumPy's OverflowError (int too large to convert to float), and a dimension outside int64 NumPy's ValueError (Maximum allowed dimension exceeded); no size, memory or work bound"
  },
  "src/runtime/numpy.ts :: notIndex :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable)); #0": {
   "class": "none",
@@ -14821,6 +14851,11 @@
   "owner": "python",
   "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
  },
+ "src/runtime/numpy.ts :: shapeArg :: raise(T.NotImplementedError, `an array dimension of ${huge}: dimensions past 2**53 are not supported yet`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "a new array's dimension past 2**53, which a double can't hold exactly, refused with NotImplementedError rather than rounded, after a negative dimension's ValueError as NumPy orders them"
+ },
  "src/runtime/numpy.ts :: sp :: const T709 = 709, DBL_MIN = 2.2250738585072014e-308, DBL_MAX = Number.MAX_VALUE; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -14875,6 +14910,11 @@
   "class": "3",
   "owner": "NumPy shim",
   "row": "src-11"
+ },
+ "src/runtime/numpy.ts :: wideSum :: const ax = axes === null ? a.shape.map((_, i) => i) : [...new Set(axes.map((x) => normAxis(x, nd)))]; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the names maximum/minimum (NumPy's loops, NaN-propagating with the sign of zero kept), maxAbs (the largest magnitude, which decides whether an integer matmul is exact in doubles) and an axis list; not a limit"
  },
  "src/runtime/numpy_fft.ts :: cacheBound :: const cacheBound = () => Math.min(fftCacheMax, ARRAY_LIMITS.bytes); #0": {
   "class": "none",

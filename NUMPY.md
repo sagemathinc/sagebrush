@@ -58,6 +58,15 @@ pass, and CI runs them.
   the fused multiply-adds of glibc's x86-64 FMA build. It agrees with glibc on
   every one of 200,000 test inputs each, and Python's `math.log`/`math.exp`
   use it too, so they match CPython.
+- **Complex and 32-bit arithmetic as NumPy's loops are written:** complex64 `add`, `subtract`, `multiply`,
+  `divide`, `square`, `reciprocal`, `sign`, `power` (integer exponents) and `prod` run in float32 (each operation
+  rounded, one implementation for all of them), a Python scalar operand first cast to complex64, and complex64
+  scalars hold float32 parts (`.real` is a float32). Complex `multiply` and `square` are unfused (see
+  "Dispatch-dependent differences"). int32 and uint32 products (`multiply`, `square`, `power`, `matmul`, `dot`) wrap
+  modulo $2^{32}$, and narrow integer powers square repeatedly in the dtype; an integer `matmul` whose products and
+  sums all stay below $2^{53}$ in magnitude takes the float GEMM, exactly. int64 sums and matrix products are exact
+  past $2^{53}$ on the way; only a result a double can't hold is refused. Of 0.0 and -0.0, `maximum` and `minimum`
+  give the second operand, as NumPy does everywhere.
 - **Not bit-for-bit, to rounding error only:**
   - `sinh`, `cosh`, `tanh`, `expm1`, `log10` and `cbrt`
     (`src/runtime/fdlibm.ts`). `sin`, `cos`, `tan`, `arcsin`, `arccos`,
@@ -153,20 +162,29 @@ pass, and CI runs them.
 
 ### Dispatch-dependent differences
 
-NumPy's elementwise complex multiply loop is fused (multiply-adds) on x86-64
-CPUs with FMA (its X86_V3 dispatch) and unfused elsewhere. Sagebrush computes
-`ar*br - ai*bi` and `ar*bi + ai*br` unfused everywhere, values and floating-point
-warnings both. On FMA hardware NumPy then differs in the last bit of some
-finite products, and in its warnings where an operand has a NaN part: for
-example `np.multiply(1j, complex(inf, nan))` is silent there and warns
-`invalid value encountered in multiply` here, as does `(inf+infj) * (1+nanj)`
-the other way round. NumPy's reductions (`prod`), long accumulations and scalar
-math are unfused, and agree. A 2-element complex `cumprod` goes through the
-fused loop in NumPy, so it can differ in the same way. The same holds for
-complex64 arrays, computed in single precision: where one product overflows,
-`x * x` for a complex64 array `x` of `2e19+2e19j` is `-inf+infj` with only an
-overflow warning in fused NumPy, and `nan+infj` with an invalid warning too
-here, in unfused NumPy and in NumPy's scalar math everywhere.
+Some NumPy results depend on its build and on the CPU its loops dispatch to. Sagebrush gives one fixed result for
+these, not any one machine's:
+
+- **Complex multiply and square.** NumPy's elementwise complex multiply loop (and `square`) is fused on x86-64
+  CPUs with FMA (its X86_V3 dispatch: `fma(a, c, -(b d))` and `fma(a, d, b c)`) and unfused elsewhere. Sagebrush
+  computes `ar*br - ai*bi` and `ar*bi + ai*br` unfused everywhere, complex64's in float32, values and
+  floating-point warnings both. On FMA hardware NumPy then differs in the last bit of some finite products (about
+  half of them for random operands), at overflow (for `z = np.complex64(1e20 + 1e20j)`, `np.multiply(z, z)` is
+  `-inf+infj` with only an overflow warning there, and `nan+infj`, with 'invalid' too, here, as in unfused NumPy and
+  in NumPy's scalar math everywhere; likewise `x * x` for a complex64 array `x` of `2e19+2e19j`), and in its
+  warnings where an operand has a NaN part: for example `np.multiply(1j, complex(inf, nan))` is silent there and
+  warns `invalid value encountered in multiply` here, as does `(inf+infj) * (1+nanj)` the other way round. NumPy's reductions (`prod`), long accumulations and
+  scalar math are unfused, and agree. A 2-element complex `cumprod` goes through the fused loop in NumPy, so it can
+  differ in the same way. `test/numpy-b113-dispatch.test.ts` pins Sagebrush's values.
+- **fmax and fmin of 0.0 and -0.0, elementwise and reduced.** NumPy's sign depends on its vector width: the first operand in a
+  loop's scalar tail, the second in its vector body (on AVX2, float32 arrays of 8 or more elements and float64 of
+  4 or more take the second for most elements), and so does `fmax.reduce`'s (the first of equal zeros for a short
+  array, +0.0 for `[-0.0] + [0.0] * 128`). Sagebrush gives `Math.max`'s and `Math.min`'s (+0.0 for fmax, -0.0 for
+  fmin) in both.
+- **A float cast to uint32 out of range** (NaN, -inf, below $-2^{63}$, or past $2^{32}$): NumPy's vectorized loop
+  gives the elements of each 4-element block of a contiguous array other values than its scalar tail (NaN gives
+  2147483648 there, 0 in the tail); Sagebrush gives every element the per-element result (see the float-to-integer
+  casts above).
 
 On x86-64 CPUs with AVX-512 (its SVML loops), NumPy's float64 `power` and
 `arctan2` reductions lose elements: `np.power.reduce([4., 5., 7.])` is `16384.0`
