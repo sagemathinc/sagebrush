@@ -315,7 +315,18 @@
    "sagebrush_s_last": 2.2589696723613665e-15,
    "sagebrush_residual": 8.602325267042627,
    "residual_check": false,
-   "reason": "KNOWN: exactly rank-deficient; the leftover singular value is near eps*max(s), at the cutoff 2^-53*max(s), so which side it lands on depends on the Householder updates' BLAS summation order; keeping it makes the residual larger than NumPy's (and than x = 0's): residual check not met"
+   "reason": "KNOWN: exactly rank-deficient; the leftover singular value is near eps*max(s), at the cutoff 2^-53*max(s), so which side it lands on depends on the Householder updates' BLAS summation order; keeping it makes the residual larger than NumPy's (and than x = 0's): residual check not met",
+   "pinned": {
+    "rank": 2,
+    "direction": [
+     1,
+     -1
+    ],
+    "min_component": 100000000000000.0,
+    "residual": 8.602325267042627,
+    "residual_rtol": 0.01,
+    "note": "Sagebrush keeps the noise direction: asserted by test_b112_known.py under Sagebrush (rank 2, |x . [1, -1]/sqrt(2)| > 1e14, exact residual within 1% of 8.60); NumPy's recorded rank and residual asserted under NumPy. Any change: re-review this KNOWN row"
+   }
   }
  ]
 }
