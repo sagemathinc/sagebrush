@@ -92,3 +92,4 @@ for t in [('1.0', _sage_const_2 ), ('2/1', _sage_const_3 )]:
 print(CyclotomicField('0x3'), CyclotomicField('011'), CyclotomicField('0b11'), len(K.primes_above(_sage_const_21 , degree='0x1')))
 print([R.smallest_integer() for R in K.primes_above('7/3')], len(K.primes_above('0x15')), len(K.primes_above(' 21 ')), len(K.primes_above('7.0')))
 print(len((P**_sage_const_1 ).factor()), list((P**_sage_const_1 ).factor()) == [(P, _sage_const_1 )], list((Q**_sage_const_2 ).factor()) == [(Q, _sage_const_2 )])
+print(len(K.primes_above('1e3')), [R.smallest_integer() for R in K.primes_above('1e3')], len(K.primes_above('7.0e0')))

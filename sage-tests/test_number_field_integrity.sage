@@ -91,3 +91,4 @@ for t in [('1.0', 2), ('2/1', 3)]:
 print(CyclotomicField('0x3'), CyclotomicField('011'), CyclotomicField('0b11'), len(K.primes_above(21, degree='0x1')))
 print([R.smallest_integer() for R in K.primes_above('7/3')], len(K.primes_above('0x15')), len(K.primes_above(' 21 ')), len(K.primes_above('7.0')))
 print(len((P**1).factor()), list((P**1).factor()) == [(P, 1)], list((Q**2).factor()) == [(Q, 2)])
+print(len(K.primes_above('1e3')), [R.smallest_integer() for R in K.primes_above('1e3')], len(K.primes_above('7.0e0')))
