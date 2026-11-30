@@ -335,6 +335,27 @@ def _exact_integer(x):
     return None
 
 
+def _zz_text(x):
+    """The integer that text (or bytes) x writes as ZZ reads it, None for
+    other text: up to a NUL, underscores dropped anywhere, a sign, then
+    decimal digits or digits after a base prefix ('0x2', '0b10', '0o2'),
+    ASCII blanks ignored after the sign and among the digits."""
+    import re
+    if isinstance(x, (bytes, bytearray)):
+        try:
+            x = bytes(x).decode("ascii")
+        except UnicodeDecodeError:
+            return None
+    m = re.fullmatch(r"[ \t\n\r\f\v]*([+-]?)[ \t\n\r\f\v]*(0[xXbBoO])?([0-9a-zA-Z \t\n\r\f\v]*)", x.split("\0")[0].replace("_", ""))
+    if m is None:
+        return None
+    base = {None: 10, "x": 16, "b": 2, "o": 8}[m.group(2) and m.group(2)[1].lower()]
+    digits = re.sub(r"[ \t\n\r\f\v]", "", m.group(3))
+    if not digits or any(int(c, 36) >= base for c in digits):
+        return None
+    return int(m.group(1) + digits, base)
+
+
 def _zero_scalar(Q):
     """Whether Q is a scalar Sage takes as the identity in point
     arithmetic: the integer 0 (False too), or a Python float 0.0 (Sage's P + float(0)
@@ -826,15 +847,17 @@ class EllipticCurve_finite_field:
             (9, [9, 27, 108])
         """
         # (an exact integer, as in Sage: True, QQ(2), 2.0 and '2' are 1, 2,
-        # 2, 2; an infinite or NaN float is int()'s error, as in Sage)
+        # 2, 2, and text is read as ZZ reads it, '0x2' too; an infinite or
+        # NaN float is int()'s error, and an RR one refused, as in Sage)
         if isinstance(n, float) and (n != n or n in (float("inf"), float("-inf"))):
             int(n)
-        if isinstance(n, str):
+        if isinstance(n, (str, bytes, bytearray)):
+            v = _zz_text(n)
+        else:
             try:
-                n = int(n.strip())
-            except ValueError:
-                raise TypeError("n must be a positive integer")
-        v = _exact_integer(n)
+                v = _exact_integer(n)
+            except (OverflowError, ValueError):
+                v = None
         if v is None:
             raise TypeError("n must be a positive integer")
         if v < 1:

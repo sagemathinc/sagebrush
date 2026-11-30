@@ -92,3 +92,16 @@ for f in [lambda: P + float(1), lambda: P - 0.0, lambda: g.curve(), lambda: g.he
 print(F5.count_points("2"), F5.count_points(2.0))
 for n in [float("inf"), float("nan"), "2.5"]:
     show(lambda: F5.count_points(n))
+# conversion onto the curve asked; a torsion element ordered against the
+# point it equals as points; membership as Sage answers it; integer text as
+# ZZ reads it; the torsion element's missing attributes; RR's infinities
+D = EllipticCurve('11a1'); D2 = EllipticCurve(D.a_invariants()); p = D(5, 5)
+TD = D.torsion_subgroup(); gd = TD.gen(0); U = EllipticCurve('37a1').torsion_subgroup(); E37 = EllipticCurve('37a1')
+print(D2(p).curve() is D2, D(gd).curve() is D, D2(gd) == p, D(p) == p)
+print((gd == p, gd < p, gd >= p, gd > p, gd <= p, p < gd, p >= gd), (2*gd < p, p < 2*gd, gd < 2*gd))
+print((E37(0) in U, E37(0) in TD, False in TD, QQ(0) in TD, 0.0 in TD, True in TD, 1 in TD, '0' in TD, None in TD))
+print((D(0) in U, U(0) in U, U(0) in TD, gd in U, [] in U, [0] in TD, [] in TD, ['0x2'] in TD, [1/2] in TD, E37(0, 0) in TD, 2*p in TD))
+print(F5.count_points('0x2'), F5.count_points(b'2'), F5.count_points('_2'), TD(['0x2']), TD([b'2']), TD(['0o2']))
+for n in ['0 x2', '2/1', RR('inf'), RR('nan'), RR('-inf'), RealField(100)('inf')]:
+    show(lambda: F5.count_points(n))
+print([hasattr(gd, n) for n in ['curve', 'height', 'xy', 'has_finite_order', 'order', 'element', 'parent', 'is_zero']], [hasattr(p, n) for n in ['curve', 'height', 'xy', 'has_finite_order']])

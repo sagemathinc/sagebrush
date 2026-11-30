@@ -59,3 +59,15 @@ AttributeError
 OverflowError
 ValueError
 TypeError
+True True True True
+(True, False, True, False, True, False, True) (False, True, True)
+(False, True, True, True, True, False, False, False, False)
+(True, True, False, False, True, True, False, True, False, False, True)
+[9, 27] [9, 27] [9, 27] (16 : -61 : 1) (16 : -61 : 1) (16 : -61 : 1)
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[False, False, False, False, True, True, True, True] [True, True, True, True]

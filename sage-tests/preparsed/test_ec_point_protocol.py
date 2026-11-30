@@ -1,5 +1,5 @@
 # Generated from ../test_ec_point_protocol.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_3 = Integer(3); _sage_const_101 = Integer(101); _sage_const_6 = Integer(6); _sage_const_2p0 = RealNumber('2.0'); _sage_const_0p0 = RealNumber('0.0')# Elliptic-curve points as Sage's group elements: truth value, parent, the
+_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_3 = Integer(3); _sage_const_101 = Integer(101); _sage_const_6 = Integer(6); _sage_const_2p0 = RealNumber('2.0'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_100 = Integer(100)# Elliptic-curve points as Sage's group elements: truth value, parent, the
 # integer 0 as the identity in sums and differences, torsion-group
 # elements and their zero, a rational curve's base ring, and the Frobenius
 # polynomial and point counts over extensions from the trace, against Sage.
@@ -93,3 +93,16 @@ for f in [lambda: P + float(_sage_const_1 ), lambda: P - _sage_const_0p0 , lambd
 print(F5.count_points("2"), F5.count_points(_sage_const_2p0 ))
 for n in [float("inf"), float("nan"), "2.5"]:
     show(lambda: F5.count_points(n))
+# conversion onto the curve asked; a torsion element ordered against the
+# point it equals as points; membership as Sage answers it; integer text as
+# ZZ reads it; the torsion element's missing attributes; RR's infinities
+D = EllipticCurve('11a1'); D2 = EllipticCurve(D.a_invariants()); p = D(_sage_const_5 , _sage_const_5 )
+TD = D.torsion_subgroup(); gd = TD.gen(_sage_const_0 ); U = EllipticCurve('37a1').torsion_subgroup(); E37 = EllipticCurve('37a1')
+print(D2(p).curve() is D2, D(gd).curve() is D, D2(gd) == p, D(p) == p)
+print((gd == p, gd < p, gd >= p, gd > p, gd <= p, p < gd, p >= gd), (_sage_const_2 *gd < p, p < _sage_const_2 *gd, gd < _sage_const_2 *gd))
+print((E37(_sage_const_0 ) in U, E37(_sage_const_0 ) in TD, False in TD, QQ(_sage_const_0 ) in TD, _sage_const_0p0  in TD, True in TD, _sage_const_1  in TD, '0' in TD, None in TD))
+print((D(_sage_const_0 ) in U, U(_sage_const_0 ) in U, U(_sage_const_0 ) in TD, gd in U, [] in U, [_sage_const_0 ] in TD, [] in TD, ['0x2'] in TD, [_sage_const_1 /_sage_const_2 ] in TD, E37(_sage_const_0 , _sage_const_0 ) in TD, _sage_const_2 *p in TD))
+print(F5.count_points('0x2'), F5.count_points(b'2'), F5.count_points('_2'), TD(['0x2']), TD([b'2']), TD(['0o2']))
+for n in ['0 x2', '2/1', RR('inf'), RR('nan'), RR('-inf'), RealField(_sage_const_100 )('inf')]:
+    show(lambda: F5.count_points(n))
+print([hasattr(gd, n) for n in ['curve', 'height', 'xy', 'has_finite_order', 'order', 'element', 'parent', 'is_zero']], [hasattr(p, n) for n in ['curve', 'height', 'xy', 'has_finite_order']])
