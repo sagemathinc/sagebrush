@@ -391,6 +391,7 @@ class Axes:
         for a in ("x", "y"):
             for ax in self._group(a):
                 ax._opts.pop("_" + a + "view", None)
+                ax.__dict__["_mfrom_" + a] = self
         return p
 
     # ------------------------------------------------------------ sharing
@@ -415,6 +416,8 @@ class Axes:
                 group.append(ax)
         for ax in group:
             ax._shared[a] = group
+            # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
+            ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
         other._sync(a)
 
@@ -431,7 +434,7 @@ class Axes:
         Axes sharing it."""
         for ax in self._group(a):
             if ax is not self:
-                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view", "_" + a + "fixed"):
+                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view"):
                     if k in self._opts:
                         ax._opts[k] = self._opts[k]
                     else:
@@ -444,6 +447,11 @@ class Axes:
         group = self._group(a)
         prims = [p for ax in group for p in ax._prims if not p.options.get("hidden")]
         oo = {k: v for k, v in o.items() if k not in (a + "min", a + "max", a + "invert", "aspect_ratio", "fit_aspect")}
+        # (the margins of the Axes that last asked the group to autoscale: its data's, or its autoscale(tight=True)'s)
+        src = self.__dict__.get("_mfrom_" + a)
+        if src is not None and src is not self and src in group:
+            oo[a + "margin"] = src._opts.get(a + "margin")
+            oo["margins"] = src._opts.get("margins", o.get("margins", 0.05))
         bars = "_bars" if a == "y" else "_barsh"
         if any(ax._opts.get(bars) for ax in group) and oo.get(a + "scale") != "log":
             bb = Panel(prims).data_bbox()
@@ -1105,9 +1113,14 @@ class Axes:
             view = self.get_xlim() if a == "x" else self.get_ylim()
             lo = view[0] if lo is None else lo
             hi = view[1] if hi is None else hi
-        # (limits set: the axis no longer autoscales, as matplotlib's set_xlim, unless auto=True; an image keeps them)
-        if (lo is not None or hi is not None) and not auto:
-            self._opts["_" + a + "fixed"] = True
+        # (limits set: the axis no longer autoscales, as matplotlib's set_xlim (auto False, the default), nor do the
+        # Axes sharing it; auto=True autoscales again, auto=None leaves each as it was; an image keeps fixed limits)
+        if lo is not None or hi is not None:
+            for ax in self._group(a):
+                if auto:
+                    ax._opts.pop("_" + a + "fixed", None)
+                elif auto is not None:
+                    ax._opts["_" + a + "fixed"] = True
         if lo is not None:
             self._opts[a + "min"] = lo
         if hi is not None:
