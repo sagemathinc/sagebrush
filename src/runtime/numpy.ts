@@ -1559,6 +1559,8 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
     if (ax.kind === "block") shape.push(...bshape);
     else shape.push(ax.ent.kind === "new" ? 1 : ax.ent.n!);
   }
+  // (an output with no elements reads no offset: its axes, long ones too, are never walked; the indices were bounded)
+  if (prod(shape) === 0) return { shape, offsets: [] };
   const offsets = new Array(prod(shape));
   let k = 0;
   const walk = (i: number, off: number, bpos: number) => {

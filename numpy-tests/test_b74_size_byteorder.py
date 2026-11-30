@@ -297,3 +297,10 @@ show("long array index 2-d", lambda: np.broadcast_to(np.int8(3), (2, 2**53 + 4))
 for key in (slice(4, 4, 2**53 + 1), slice(4, 4, 3), slice(3, 1, 2), slice(1, 3, -2**60), slice(0, 0, -1)):
     show(("empty slice strides", repr(key)), lambda: np.arange(4, dtype="i1")[key].strides)
 show("empty slice strides 3-d", lambda: np.arange(24, dtype="i2").reshape(2, 3, 4)[None, 5:1, ..., 3:None:-2].strides)
+# an advanced index whose output has no elements: its axes, long ones too, never walked; its indices still bounded
+e3 = np.empty(0, "i1").reshape(2**53 + 4, 1000, 0)
+show("empty advanced long", lambda: e3[np.broadcast_to(np.int64(-1), (2**21,))].shape)
+show("empty advanced long out", lambda: e3[np.array([0, 2**53 + 4])].shape)
+show("empty advanced long slice", lambda: np.empty(0, "i1").reshape(2**54, 0, 1)[2**53 + 1::2, :, [0]].shape)
+show("empty advanced slice out", lambda: np.empty(0, "i1").reshape(2**54, 0, 1)[2**53 + 1::2, :, [1]].shape)
+show("empty advanced short", lambda: (np.empty((3, 0))[[2, -3]].shape, np.empty((0, 3))[:, [1, -1]].shape))
