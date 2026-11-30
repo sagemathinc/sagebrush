@@ -24,6 +24,11 @@ type MsgState = { state?: "queued" | "delivered" | "acked"; waitReason?: string 
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const md = (s: string) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
+// (a time as "2 min ago", the date and time on hover; a click switches every time in the pane between the two)
+let absolute = localStorage.getItem("pilot-time-abs") === "1";
+const when = (t: number) => `<time class="pc-time" datetime="${new Date(t).toISOString()}" title="${new Date(t).toLocaleString()}">${absolute ? hhmm(t) : ago(t)}</time>`;
+let clockNow = () => Date.now();
+const ago = (t: number) => { const s = Math.max(0, Math.round((clockNow() - t) / 1000)); return s < 45 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
 const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
 const PERM_WORD: Record<Permissions, string> = { ask: "asks before every change", edits: "may edit files, asks before commands", trusted: "trusted: may edit and run" };
 const WIDER: Record<Permissions, Permissions | null> = { ask: "edits", edits: "trusted", trusted: null };
@@ -43,6 +48,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     document.head.append(s);
   }
   const B = backend;
+  clockNow = () => B.now;
   const agent = () => B.agent(agentId);
   el.classList.add("pc");
   el.innerHTML = `<div class="pc-stream" tabindex="0" aria-live="polite"></div>
@@ -60,8 +66,14 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
 
   // ---- the stream: entries, messages and receipts in time order; only what changed is drawn again
   const drawn = new Map<string, { sig: string; node: HTMLElement }>();
-  const replying = new Set<string>(); // message ids with an open reply box
+  const expanded = new Set<string>(); // message ids shown whole
   const atBottom = () => stream.scrollTop + stream.clientHeight >= stream.scrollHeight - 40;
+  stream.addEventListener("click", (ev) => {
+    if (!(ev.target as HTMLElement).closest("time.pc-time")) return;
+    absolute = !absolute;
+    localStorage.setItem("pilot-time-abs", absolute ? "1" : "0");
+    render();
+  });
   newer.onclick = () => { stream.scrollTop = stream.scrollHeight; newer.hidden = true; };
   stream.addEventListener("scroll", () => { if (atBottom()) newer.hidden = true; });
 
@@ -83,7 +95,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
       const st = (m as Message & MsgState).state ?? "";
       // (what the person wrote to this agent, when the backend carries it as a message: the person's own bubble)
       if (m.from === "you" && m.to === a.name) extra.push({ key: "m:" + m.id, t: m.t, sig: st, node: () => personView(a, m as Message & MsgState) });
-      else extra.push({ key: "m:" + m.id, t: m.t, sig: (replying.has(m.id) ? "r" : "") + st, node: () => messageView(a, m) });
+      else extra.push({ key: "m:" + m.id, t: m.t, sig: (expanded.has(m.id) ? "o" : "") + st, node: () => messageView(a, m) });
     }
     for (const r of receipts.get(a.id) ?? []) extra.push({ key: "s:" + r.id, t: r.t, sig: "", node: () => receiptView(r) });
     extra.sort((x, y) => x.t - y.t);
@@ -124,6 +136,8 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     if (list.length) empty?.remove();
     else if (!empty) stream.innerHTML = `<div class="pc-empty">No turns yet. Write to ${esc(a.name)} below.</div>`;
     if (grew) { if (bottom) stream.scrollTop = stream.scrollHeight; else newer.hidden = false; }
+    // (times as they are now: relative ones move with the clock)
+    for (const t of stream.querySelectorAll<HTMLTimeElement>("time.pc-time")) { const v = Date.parse(t.dateTime); const txt = absolute ? hhmm(v) : ago(v); if (t.textContent !== txt) t.textContent = txt; }
     controls(a);
   }
   // (a turn's fingerprint: whatever its node shows)
@@ -147,48 +161,40 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   }
 
   // ---- a message between agents: who sent it, from where, by which route, and a reply
+  // (one line: who, the subject (its first line) and when; a click opens the whole text and where it went; the other
+  //  agent's name opens that agent's own chat, where the person can write to it)
   function messageView(a: Agent, m: Message): HTMLElement {
-    const inbound = m.to === a.name, other = inbound ? m.from : m.to;
+    const inbound = m.to === a.name, other = inbound ? m.from : m.to, ms = m as Message & MsgState;
     const peer = B.agents.find((x) => x.name === other), host = peer ? B.host(peer.hostId) : undefined;
+    const first = m.text.split("\n").find((l) => l.trim()) ?? "", long = m.text.trim() !== first.trim();
+    const open = expanded.has(m.id);
     const div = document.createElement("div");
-    div.className = `pc-msg ${inbound ? "in" : "out"}`;
-    div.innerHTML = `<div class="pc-msg-head"><span class="pc-dir">${inbound ? "⇠ from" : "⇢ to"}</span> <b>${esc(other)}</b>
-        <span class="pc-prov">${peer ? `${esc(peer.provider)} agent on ${esc(host?.name ?? "?")}` : other === "you" ? "you" : "not an agent of this fleet"} · ${m.via === "local" ? "local bus (same host)" : "relay (across hosts)"} · ${hhmm(m.t)}</span></div>
-      <div class="pc-msg-body">${md(m.text)}</div>
-      <div class="pc-msg-foot">${deliveryLine(a, m as Message & MsgState, inbound)}
-        ${inbound && peer ? `<button class="small pc-reply">Reply as you</button>` : ""}</div>
-      ${replying.has(m.id) ? `<form class="pc-replybox"><textarea rows="2" placeholder="Reply to ${esc(other)}…"></textarea><div class="row"><button class="small primary">Send reply</button><button type="button" class="small pc-cancel">Cancel</button></div><div class="pc-small">Sent to ${esc(other)} as from you, not from ${esc(a.name)}.</div></form>` : ""}`;
-    div.querySelector<HTMLButtonElement>(".pc-reply")?.addEventListener("click", () => { replying.add(m.id); render(); div.isConnected && stream.querySelector<HTMLTextAreaElement>(`.pc-replybox textarea`)?.focus(); });
-    div.querySelector<HTMLButtonElement>(".pc-cancel")?.addEventListener("click", () => { replying.delete(m.id); render(); });
-    div.querySelector<HTMLFormElement>(".pc-replybox")?.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      const t = div.querySelector<HTMLTextAreaElement>(".pc-replybox textarea")!.value.trim();
-      if (!t) return;
-      B.postMessage("you", other, t);
-      replying.delete(m.id);
-      render();
-    });
+    div.className = `pc-msg ${inbound ? "in" : "out"}${open ? " open" : ""}${ms.state === "queued" ? " waiting" : ""}`;
+    const name = peer ? `<button type="button" class="pc-who" data-agent="${esc(peer.id)}" title="Open ${esc(other)}'s chat">${esc(other)}</button>` : `<b>${esc(other)}</b>`;
+    div.innerHTML = `<div class="pc-line"><span class="pc-dir" title="${inbound ? "from" : "to"}">${inbound ? "⇠" : "⇢"}</span>${name}
+        <button type="button" class="pc-subj" aria-expanded="${open}">${esc(first)}${long && !open ? " …" : ""}</button>${ms.state === "queued" ? `<span class="pc-state q">waiting</span>` : ""}${when(m.t)}</div>
+      ${open ? `${long ? `<div class="pc-msg-body">${md(m.text)}</div>` : ""}<dl class="pc-meta">
+        <dt>${inbound ? "From" : "To"}</dt><dd>${esc(other)}${peer ? ` · ${esc(peer.provider)} agent on ${esc(host?.name ?? "?")}` : ""}</dd>
+        <dt>Route</dt><dd>${m.via === "local" ? "local bus (same host)" : "relay (across hosts)"}</dd>
+        <dt>State</dt><dd>${ms.state === "queued" ? `waiting${ms.waitReason ? `: ${esc(ms.waitReason.replace(/_/g, " "))}` : ""}` : ms.state === "delivered" ? "delivered into the turn" : ms.state === "acked" ? "recorded by the host" : "sent"}</dd>
+        <dt>Sent</dt><dd>${new Date(m.t).toLocaleString()} (${new Date(m.t).toISOString()})</dd>
+        <dt>Id</dt><dd><code>${esc(m.id)}</code></dd></dl>` : ""}`;
+    div.querySelector<HTMLButtonElement>(".pc-subj")!.addEventListener("click", () => { if (expanded.has(m.id)) expanded.delete(m.id); else expanded.add(m.id); render(); });
+    div.querySelector<HTMLButtonElement>(".pc-who")?.addEventListener("click", () => window.dispatchEvent(new CustomEvent("pilot:open-agent", { detail: { id: peer!.id } })));
     return div;
   }
   function personView(a: Agent, m: Message & MsgState): HTMLElement {
     const div = document.createElement("div");
     div.className = "user sent pc-person";
-    const tag = m.state === "queued" ? `Waiting${m.waitReason ? `: ${esc(m.waitReason.replace(/_/g, " "))}` : ""}` : m.state === "delivered" ? `Delivered into ${esc(a.name)}'s turn` : m.state === "acked" ? `Recorded by ${esc(a.name)}'s host` : "";
+    // (only while it waits: once delivered there's nothing to say)
+    const tag = m.state === "queued" ? `Waiting${m.waitReason ? `: ${esc(m.waitReason.replace(/_/g, " "))}` : ""}` : "";
     div.innerHTML = `<div class="bubble board-text">${md(m.text)}</div>${tag ? `<div class="tag">${tag}</div>` : ""}`;
     return div;
-  }
-  // (what became of a message: the backend's state when it has one, else what the stub does)
-  function deliveryLine(a: Agent, m: Message & MsgState, inbound: boolean) {
-    const who = inbound ? a.name : m.to;
-    if (m.state === "queued") return `<span class="pc-state q">Waiting</span> for ${esc(who)}${m.waitReason ? `: ${esc(m.waitReason.replace(/_/g, " "))}` : ""}`;
-    if (m.state === "delivered") return `<span class="pc-state d">Delivered</span> into ${esc(who)}'s turn`;
-    if (m.state === "acked") return `<span class="pc-state a">Recorded</span> by ${esc(who)}'s host`;
-    return inbound ? `Delivered to ${esc(a.name)}: it reads it at its next turn.` : `Sent by ${esc(a.name)}.`;
   }
   function receiptView(r: Receipt): HTMLElement {
     const div = document.createElement("div");
     div.className = `pc-receipt ${r.outcome}`;
-    div.innerHTML = `<span class="pc-seal">${r.outcome === "signed" ? "✔" : "✕"}</span><div><b>${esc(r.title)}</b> <span class="pc-small">${r.outcome === "signed" ? "signed by you" : "not signed"} · ${hhmm(r.t)}</span>
+    div.innerHTML = `<span class="pc-seal">${r.outcome === "signed" ? "✔" : "✕"}</span><div><b>${esc(r.title)}</b> <span class="pc-small">${r.outcome === "signed" ? "signed by you" : "not signed"} · ${when(r.t)}</span>
       ${r.outcome === "signed" ? `<details><summary>What was signed</summary><pre>${esc(r.statement)}</pre><div class="pc-small">key ${esc(r.keyId)} · signature ${esc(r.sig.slice(0, 24))}… · verified ✓</div></details>` : ""}</div>`;
     return div;
   }

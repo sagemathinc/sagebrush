@@ -71,19 +71,37 @@ try {
   await ev("document.querySelector('.pc-go').click()");
   check(await until("pilot.agents[0].permissions === 'trusted'"), "…and they do");
   check(await until("pilot.agents[0].thread.entries.some(e => e.kind === 'user' && e.text === 'And the changelog')", 30000), "the queued message is sent when the turn ends");
-  // (a message from another agent: who, where from, by which route; a reply goes as from you)
-  await ev("pilot.postMessage('test-fixer', 'docs-writer', 'I renamed parse() to parseList(); update the README example')");
+  // (a message from another agent: one line (who, its first line, when); a click shows all of it and where it went; the
+  //  other agent's name opens that agent's chat)
+  await ev("pilot.postMessage('test-fixer', 'docs-writer', 'I renamed parse() to parseList()\\n\\nPlease update the README example and the two snippets in docs/usage.md.')");
   check(await until("!!document.querySelector('.pc-msg.in')"), "a message from another agent is shown");
-  const prov = await ev("document.querySelector('.pc-msg.in .pc-msg-head').textContent");
-  check(/from\s+test-fixer/.test(prov) && /Codex agent on build-vm-1/.test(prov) && /relay \(across hosts\)/.test(prov), "…with its provenance (another host: the relay)", prov);
-  // (a backend that says a message's state: shown as it says it)
-  await ev("(() => { const m = pilot.messages.find(x => x.from === 'test-fixer'); m.state = 'queued'; m.waitReason = 'host_offline'; remount(); })()");
-  check(await until("/Waiting\\s+for docs-writer: host offline/.test(document.querySelector('.pc-msg.in .pc-msg-foot').textContent)"), "a message's backend state shown (waiting, and why)", await ev("document.querySelector('.pc-msg.in .pc-msg-foot')?.textContent"));
+  const line = await ev("document.querySelector('.pc-msg.in .pc-line').textContent.replace(/\\s+/g, ' ').trim()");
+  check(/test-fixer/.test(line) && /I renamed parse\(\) to parseList\(\) …/.test(line) && /(just now|min ago)/.test(line) && !/docs\/usage/.test(line), "…as one line: who, the subject, when", line);
+  check(await ev("!document.querySelector('.pc-msg.in .pc-reply') && !/Delivered|Recorded/.test(document.querySelector('.pc-msg.in').textContent)"), "…no Reply button, no delivery line");
+  await ev("document.querySelector('.pc-msg.in .pc-subj').click()");
+  check(await until("/docs\\/usage\\.md/.test(document.querySelector('.pc-msg.in .pc-msg-body')?.textContent ?? '') && /relay \\(across hosts\\)/.test(document.querySelector('.pc-msg.in .pc-meta').textContent)"), "a click shows the whole text, its route and ids");
+  await ev("(() => { const m = pilot.messages.find(x => x.from === 'test-fixer'); m.state = 'queued'; m.waitReason = 'host_offline'; remount(); document.querySelector('.pc-msg.in .pc-subj').click(); })()");
+  check(await until("/waiting: host offline/.test(document.querySelector('.pc-msg.in .pc-meta')?.textContent ?? '') && !!document.querySelector('.pc-msg.in .pc-state.q')"), "a backend's waiting state: a mark on the line, the reason inside");
   await ev("(() => { const m = pilot.messages.find(x => x.from === 'test-fixer'); delete m.state; delete m.waitReason; remount(); })()");
-  await ev("document.querySelector('.pc-msg.in .pc-reply').click()");
-  check(await until("!!document.querySelector('.pc-replybox textarea')"), "Reply opens a reply box");
-  await ev("(() => { document.querySelector('.pc-replybox textarea').value = 'Thanks, will do'; document.querySelector('.pc-replybox').requestSubmit(); })()");
-  check(await until("pilot.messages.some(m => m.from === 'you' && m.to === 'test-fixer' && m.text === 'Thanks, will do')"), "…sent to the other agent as from you");
+  await ev("window.__opened = null; window.addEventListener('pilot:open-agent', (e) => { window.__opened = e.detail.id; })");
+  await ev("document.querySelector('.pc-msg.in .pc-who').click()");
+  check(await ev("window.__opened === pilot.agents.find(a => a.name === 'test-fixer').id"), "the sender's name asks the shell to open that agent's chat");
+  // (times: relative; a click shows them as clock times everywhere, and back)
+  const rel = await ev("document.querySelector('.pc-msg.in time').textContent");
+  await ev("document.querySelector('.pc-msg.in time').click()");
+  check(await until(`document.querySelector('.pc-msg.in time').textContent !== ${JSON.stringify(rel)} && /\\d:\\d\\d/.test(document.querySelector('.pc-msg.in time').textContent)`), "a click on a time shows clock times", rel);
+  await ev("document.querySelector('.pc-msg.in time').click()");
+  // (scrolled up while the agent writes: the pane keeps its place and offers New activity; at the bottom it follows)
+  await ev("(() => { const t = document.querySelector('.pc-compose textarea'); t.value = 'One more pass over the docs'; document.querySelector('.pc-compose').requestSubmit(); })()");
+  await until("pilot.agents[0].status === 'working'");
+  await ev("document.querySelector('.pc-stream').scrollTop = 40");
+  const tops = [];
+  for (let i = 0; i < 12; i++) { await sleep(250); tops.push(await ev("document.querySelector('.pc-stream').scrollTop")); }
+  check(tops.every((x) => x === 40), "scrolled up: the place kept while the turn streams", tops);
+  check(await until("!document.querySelector('.pc-newer').hidden"), "…and New activity offered");
+  await ev("document.querySelector('.pc-newer').click()");
+  await sleep(1500);
+  check(await ev("(() => { const s = document.querySelector('.pc-stream'); return s.scrollTop + s.clientHeight >= s.scrollHeight - 40; })()"), "at the bottom again: it follows");
   // (Pause, signed: the turn finishes, then it waits; what is written meanwhile is queued; Resume sends it)
   await until("pilot.agents[0].status === 'idle' || pilot.agents[0].status === 'working'", 30000);
   await ev("document.querySelector('[data-pc=\"pause\"]').click()");
