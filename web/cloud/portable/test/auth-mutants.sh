@@ -1,20 +1,25 @@
 #!/bin/bash
 # Mutation checks for built-in sign-in (web/cloud/portable/auth/): each mutant weakens one rule, and the test named beside it
-# must then FAIL.  Applied to a private copy of the checkout (never the checkout itself).
+# must then FAIL.  Applied to a private copy of web/cloud/portable/ (never the checkout itself).
 #   web/cloud/portable/test/auth-mutants.sh <empty run dir>
 set -uo pipefail
-checkout=$(cd "$(dirname "$0")/../../.." && pwd)
+checkout=$(cd "$(dirname "$0")/../../../.." && pwd)
 run=${1:?run dir}
 mkdir -p "$run"
 here=$(mktemp -d)
 trap 'rm -rf "$here"' EXIT
-(cd "$checkout" && tar -cf - --exclude=node_modules scripts web core.lock) | tar -xf - -C "$here"
+# (the copy: web/cloud/portable/ copied whole, its node_modules linked back; everything else in the checkout linked,
+#  level by level, so imports out of portable reach the checkout's files unchanged)
+link_but() { local d=$1 keep=$2 e; mkdir -p "$here/$d"; for e in "$checkout/$d"/* "$checkout/$d"/.[!.]*; do [ -e "$e" ] && [ "$(basename "$e")" != "$keep" ] && ln -s "$e" "$here/$d/$(basename "$e")"; done; }
+link_but . web; link_but web cloud; link_but web/cloud portable
+(cd "$checkout/web/cloud" && tar -cf - --exclude=node_modules portable) | tar -xf - -C "$here/web/cloud"
+ln -s "$checkout/web/cloud/portable/node_modules" "$here/web/cloud/portable/node_modules"
 (cd "$checkout" && git ls-files -z | head -c0; true)
 failures=0
 mutant() {
   local name=$1 test=$2 file=$3 from=$4 to=$5
-  rm -rf "$here/web/portable/auth" && cp -a "$checkout/web/portable/auth" "$here/web/portable/auth"
-  cp "$checkout/web/portable/sync-server.ts" "$here/web/portable/sync-server.ts"
+  rm -rf "$here/web/cloud/portable/auth" && cp -a "$checkout/web/cloud/portable/auth" "$here/web/cloud/portable/auth"
+  cp "$checkout/web/cloud/portable/sync-server.ts" "$here/web/cloud/portable/sync-server.ts"
   python3 - "$here/$file" "$from" "$to" <<'EOF' || { echo "MUTANT $name: pattern not found"; failures=$((failures+1)); return; }
 import sys
 p, a, b = sys.argv[1:]
@@ -27,7 +32,7 @@ open(p, "w").write(s)
 EOF
   rm -rf "$run/$name.dir"
   # (each run bounded: a mutant that makes a test hang counts as killed only through a failure, never a kill by hand)
-  if (cd "$here" && SAGEBRUSH_OVERLAY=worktree timeout 900 scripts/with-core.sh -- bun "web/cloud/portable/test/$test" "$run/$name.dir" >"$run/$name.log" 2>&1); then
+  if (cd "$here" && timeout 900 bun "web/cloud/portable/test/$test" "$run/$name.dir" >"$run/$name.log" 2>&1); then
     echo "MUTANT $name: SURVIVED ($test passed)"; failures=$((failures+1))
   else
     echo "MUTANT $name: killed ($(grep -c '^FAIL' "$run/$name.log") failing checks in $test)"

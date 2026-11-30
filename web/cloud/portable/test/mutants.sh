@@ -1,19 +1,24 @@
 #!/bin/bash
 # Mutation checks for the portable runtime: each mutant weakens one rule in
 # actor.ts or runtime.ts, and the scenario named beside it must then FAIL.
-# Mutants are applied to a private copy of the checkout (scripts/, web/ and
-# core.lock in a temporary directory), never to the checkout itself, so a run
+# Mutants are applied to a private copy of web/cloud/portable/ (in a temporary
+# directory that links the rest of the checkout), never to the checkout itself, so a run
 # can't disturb, or be disturbed by, anything else using the checkout.  The
 # copy's source is restored (and its mtime renewed) after every mutant.
 #   web/cloud/portable/test/mutants.sh <empty run dir>
 set -uo pipefail
-checkout=$(cd "$(dirname "$0")/../../.." && pwd)
+checkout=$(cd "$(dirname "$0")/../../../.." && pwd)
 run=${1:?run dir}
 here=$(mktemp -d)
 # (the test S3 server lives in the checkout's tools/, which the copy leaves out)
 export SAGEBRUSH_TEST_S3_BIN=${SAGEBRUSH_TEST_S3_BIN:-$checkout/tools/seaweedfs-4.53/bin/weed}
-(cd "$checkout" && tar -cf - --exclude=node_modules scripts web core.lock) | tar -xf - -C "$here"
-src=$here/web/portable/actor.ts
+# (the copy: web/cloud/portable/ copied whole, its node_modules linked back; everything else in the checkout linked,
+#  level by level, so imports out of portable reach the checkout's files unchanged)
+link_but() { local d=$1 keep=$2 e; mkdir -p "$here/$d"; for e in "$checkout/$d"/* "$checkout/$d"/.[!.]*; do [ -e "$e" ] && [ "$(basename "$e")" != "$keep" ] && ln -s "$e" "$here/$d/$(basename "$e")"; done; }
+link_but . web; link_but web cloud; link_but web/cloud portable
+(cd "$checkout/web/cloud" && tar -cf - --exclude=node_modules portable) | tar -xf - -C "$here/web/cloud"
+ln -s "$checkout/web/cloud/portable/node_modules" "$here/web/cloud/portable/node_modules"
+src=$here/web/cloud/portable/actor.ts
 orig=$(mktemp)
 cp "$src" "$orig"
 restore() { cp "$orig" "$src"; touch "$src"; }
@@ -32,7 +37,7 @@ EOF
   rm -rf "$run/$name"
   local test=durability.ts
   case $scenarios in contract:*) test=contract.ts; scenarios=${scenarios#contract:} ;; alarms:*) test=alarms.ts; scenarios=${scenarios#alarms:} ;; e2e) test=sync-e2e.ts; scenarios= ;; alarm-index) test=alarm-index.ts; scenarios= ;; r2:*) test=r2-contract.ts; scenarios=${scenarios#r2:} ;; esac
-  if (cd "$here" && SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/$test "$run/$name" "$scenarios" >"$run/$name.log" 2>&1); then
+  if (cd "$here" && bun web/cloud/portable/test/$test "$run/$name" "$scenarios" >"$run/$name.log" 2>&1); then
     echo "MUTANT $name: SURVIVED ($scenarios passed)"; failures=$((failures+1))
   else
     echo "MUTANT $name: killed ($(grep -m1 -oE '^error: .{0,140}' "$run/$name.log"))"
@@ -77,7 +82,7 @@ mutant result-left-waiting contract:awaiting '    this.txn?.awaiting.add(ev);' '
 mutant fetch-not-gated contract:outbound '        c.actor.beforeOutbound(c.gen, what);' '        void what;'
 mutant widen-not-before-commit alarms:create '        this.opts.onAlarm!(alarmAt, "widen");' '        void alarmAt;'
 restore
-src=$here/web/portable/runtime.ts
+src=$here/web/cloud/portable/runtime.ts
 cp "$src" "$orig"
 mutant index-not-widened alarm-index '  private widenAlarm(cls: string, name: string, at: number | null): void {
     if (at === null) return;' '  private widenAlarm(cls: string, name: string, at: number | null): void {
@@ -92,12 +97,12 @@ mutant stub-not-gated contract:outbound '      caller?.beforeOutbound(what);
       const actor = await this.get(cls, name);' '      const actor = await this.get(cls, name);'
 # (the server entry)
 restore
-src=$here/web/portable/sync-server.ts
+src=$here/web/cloud/portable/sync-server.ts
 cp "$src" "$orig"
 mutant share-before-sync e2e '  const coreRoutes = async (req: Request) => (await sync.handleSync(req, workerEnv as never, ctx as never)) ?? (await share.handleShare(req, workerEnv as never, ctx as never));' '  const coreRoutes = async (req: Request) => (await share.handleShare(req, workerEnv as never, ctx as never)) ?? (await sync.handleSync(req, workerEnv as never, ctx as never));'
 # (the R2 adapters)
 restore
-src=$here/web/portable/r2-s3.ts
+src=$here/web/cloud/portable/r2-s3.ts
 cp "$src" "$orig"
 mutant s3-sha-not-checked r2:s3 'if (opts.sha256 !== undefined && opts.sha256.toLowerCase() !== actual) throw new R2ChecksumError(key);' 'void actual;'
 mutant s3-cursor-dropped r2:s3 'if (opts.cursor) query["continuation-token"] = opts.cursor;' 'void opts.cursor;'
@@ -107,7 +112,7 @@ mutant s3-failed-precondition-is-null r2:s3 '    if (r.status === 412 || r.statu
       await r.arrayBuffer();
       return null;'
 restore
-src=$here/web/portable/r2-disk.ts
+src=$here/web/cloud/portable/r2-disk.ts
 cp "$src" "$orig"
 mutant disk-sha-not-checked r2:disk 'if (opts.sha256 !== undefined && opts.sha256.toLowerCase() !== createHash("sha256").update(bytes).digest("hex")) throw new R2ChecksumError(key);' 'void createHash;'
 mutant disk-range-ignored r2:disk '      return new PortableR2ObjectBody(this.object(r, rg), file.slice(rg.offset, rg.offset + rg.length).stream());' '      return new PortableR2ObjectBody(this.object(r, rg), file.stream());'
