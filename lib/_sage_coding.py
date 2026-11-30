@@ -35,34 +35,45 @@ def _frozen(M):
     return M
 
 
-def _elements(F):
-    """The elements of F in the order of their integer representation
-    (0, 1, ..., and over GF(p^k) the polynomials in the multiplicative
-    generator, as Sage orders codewords: GF(9) with modulus x^2 + 1 counts in
-    its generator, not in a, which is no primitive element there)."""
-    q = int(F.order())
+def _index_generator(F):
+    """The power basis Sage uses to index codewords over an extension field."""
+    z = F.gen()
+    if z.multiplicative_order() == F.order() - 1:
+        return z
     p = int(F.characteristic())
-    if q == p:
-        return [F(i) for i in range(p)]
-    z = F.multiplicative_generator() if hasattr(F, "multiplicative_generator") else F.gen()
-    k = 0
-    while p ** k < q:
-        k += 1
-    out = []
-    for i in range(q):
-        e = F(0)
-        t, pw = i, F(1)
-        for _ in range(k):
-            e = e + F(t % p) * pw
-            t //= p
-            pw = pw * z
-        out.append(e)
-    return out
+    if p == 3 and F.degree() == 2:
+        # The only irreducible quadratic over GF(3) with a nonprimitive root
+        # is x^2 + 1. Sage 10.10 chooses -z - 1 as its primitive element.
+        return -z - 1
+    raise NotImplementedError("Sage codeword order for this nonprimitive field modulus is not supported")
+
+
+def _digit_element(F, digits, p, z):
+    if z is None:
+        return F(digits)
+    e, power = F(0), F(1)
+    while digits:
+        digits, c = divmod(digits, p)
+        e += c * power
+        if digits:
+            power *= z
+    return e
+
+
+def _elements(F, ordered=False):
+    """All elements, in codeword indexing order when requested."""
+    from _sage_ffmat import _admit_vector
+    q, p = int(F.order()), int(F.characteristic())
+    _admit_vector(F, q)
+    z = None
+    if q != p:
+        z = _index_generator(F) if ordered else F.multiplicative_generator()
+    return [_digit_element(F, i, p, z) for i in range(q)]
 
 
 def _messages(F, k):
     """All vectors of F^k, the first coordinate varying fastest."""
-    els = _elements(F)
+    els = _elements(F, ordered=True) if k else ()
     for t in itertools.product(els, repeat=k):
         yield list(reversed(t))
 
@@ -818,11 +829,14 @@ class AbstractLinearCode(AbstractCode):
         top = q ** k - 1
         if not 0 <= i <= top:
             raise IndexError("The value of the index 'i' (=%d) must be between 0 and 'q^k -1' (=%d), inclusive, where 'q' is the size of the base field and 'k' is the dimension of the code." % (i, top))
-        els = _elements(F)
+        p = int(F.characteristic())
+        z = None
         m = []
         for _ in range(k):
             i, d = divmod(i, q)
-            m.append(els[d])
+            if d >= p and z is None:
+                z = _index_generator(F)
+            m.append(_digit_element(F, d, p, z))
         return _vector(F, _vector(F, m) * G)
 
     def cardinality(self):

@@ -1,9 +1,14 @@
 # Generated from ../test_coding_contracts.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_7 = Integer(7); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_9 = Integer(9); _sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_6 = Integer(6); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_12 = Integer(12); _sage_const_49 = Integer(49); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_140 = Integer(140)# Coding theory as Sage 10.10: Reed-Solomon evaluation points, information-set decoding intervals, systematic
+_sage_const_0 = Integer(0); _sage_const_7 = Integer(7); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_9 = Integer(9); _sage_const_3 = Integer(3); _sage_const_1 = Integer(1); _sage_const_6 = Integer(6); _sage_const_4 = Integer(4); _sage_const_12 = Integer(12); _sage_const_49 = Integer(49); _sage_const_10 = Integer(10); _sage_const_100 = Integer(100); _sage_const_140 = Integer(140)# Coding theory as Sage 10.10: Reed-Solomon evaluation points, information-set decoding intervals, systematic
 # positions, the GRS field and equality, immutable matrices, the distance hint, Guruswami-Sudan list decoding
 # and its parameters, codeword order over GF(p^k) (default field), zero-dimensional random codes.
+import sys
+sys.tracebacklimit = _sage_const_0
+
 F7 = GF(_sage_const_7 ); F5 = GF(_sage_const_5 ); F2 = GF(_sage_const_2 )
 F9 = GF(_sage_const_9 , 'a'); a = F9.gen()
+t = polygen(GF(_sage_const_3 ))
+K9 = GF(_sage_const_9 , 'b', modulus=t**_sage_const_2  + _sage_const_1 )
 def full(F, n): return LinearCode(identity_matrix(F, n))
 def set00(M):
     M[_sage_const_0 , _sage_const_0 ] = int(_sage_const_0 )
@@ -15,6 +20,7 @@ C61 = codes.GeneralizedReedSolomonCode([F7(i) for i in range(_sage_const_6 )], _
 C62 = codes.GeneralizedReedSolomonCode([F7(i) for i in range(_sage_const_6 )], _sage_const_2 )
 rows = [
     ("RS(7,3,2) encode (0,1)", lambda: codes.ReedSolomonCode(F7, _sage_const_3 , _sage_const_2 ).encode(vector(F7, (_sage_const_0 , _sage_const_1 )))),
+    ("RS(7,3,2,4) encode (0,1)", lambda: codes.ReedSolomonCode(F7, _sage_const_3 , _sage_const_2 , F7(_sage_const_4 )).encode(vector(F7, (_sage_const_0 , _sage_const_1 )))),
     ("RS(7,3,2) points", lambda: codes.ReedSolomonCode(F7, _sage_const_3 , _sage_const_2 ).evaluation_points()),
     ("RS(7,3,2,4) points", lambda: codes.ReedSolomonCode(F7, _sage_const_3 , _sage_const_2 , F7(_sage_const_4 )).evaluation_points()),
     ("RS(7,3,2,2) points", lambda: codes.ReedSolomonCode(F7, _sage_const_3 , _sage_const_2 , F7(_sage_const_2 )).evaluation_points()),
@@ -81,6 +87,8 @@ rows = [
     ("GRS == order", lambda: codes.GeneralizedReedSolomonCode([F5(_sage_const_0 ), _sage_const_1 ], _sage_const_1 ) == codes.GeneralizedReedSolomonCode([F5(_sage_const_1 ), _sage_const_0 ], _sage_const_1 )),
     ("GRS == LinearCode", lambda: codes.GeneralizedReedSolomonCode([F5(_sage_const_0 ), _sage_const_1 ], _sage_const_1 , [_sage_const_2 , _sage_const_2 ]) == LinearCode(codes.GeneralizedReedSolomonCode([F5(_sage_const_0 ), _sage_const_1 ], _sage_const_1 , [_sage_const_2 , _sage_const_2 ]).generator_matrix())),
     ("GF(9) full[3]", lambda: full(F9, _sage_const_1 )[_sage_const_3 ]),
+    ("GF(9) nonprimitive full[3]", lambda: full(K9, _sage_const_1 )[_sage_const_3 ]),
+    ("GF(9) nonprimitive full list", lambda: list(full(K9, _sage_const_1 ))),
     ("GF(9) full list", lambda: list(full(F9, _sage_const_1 ))),
     ("GF(9) [1,a][5]", lambda: LinearCode(matrix(F9, [[_sage_const_1 , a]]))[_sage_const_5 ]),
     ("GF(4) full list", lambda: list(full(GF(_sage_const_4 , 'b'), _sage_const_1 ))),
