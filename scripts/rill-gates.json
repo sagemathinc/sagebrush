@@ -677,6 +677,42 @@
   "import:itertools": {
    "decision": "internal",
    "why": "iteration over R values only (chain, islice, repeat: building results without copies)"
+  },
+  "builtin:Im": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:Re": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dbinom": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dpois": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pbinom": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:ppois": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qbinom": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qpois": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:%o%": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   }
  }
 }

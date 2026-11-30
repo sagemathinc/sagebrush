@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, Sym, RVector
+from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, Sym, RVector, cplx_na, cplx_parts
 
 
 class Options:
@@ -105,16 +105,23 @@ def format_real(vals, digits=None, scipen=None):
 
 def format_complex(vals, opts=DEFAULT):
     """R's complex layout: the real parts in one layout, the imaginary parts (by magnitude) in another."""
-    re_layout = real_layout([None if z is None else z.real for z in vals], opts.digits, opts.scipen)
-    im_layout = real_layout([None if z is None else abs(z.imag) for z in vals], opts.digits, opts.scipen)
+    # (an element with a part missing prints as NA, R 4.5.3: complex(real = NA, imaginary = 1))
+    vals = [None if cplx_na(z) else z for z in vals]
+    re_layout, re_w = _layout([None if z is None else z.real for z in vals], opts.digits, opts.scipen)
+    im_layout, im_w = _layout([None if z is None else abs(z.imag) for z in vals], opts.digits, opts.scipen)
+    # (each part padded to the group's widest, R 4.5.3: c(1+1i, 10+10i) prints " 1+ 1i" "10+10i")
+    parts = [None if z is None else (format_real1(z.real, re_layout), format_real1(abs(z.imag), im_layout))
+             for z in vals]
+    # (a scientific layout's field, which keeps a place for a sign: c(-2e-01-4e-01i, 2e+299+4e+299i))
+    wr = max([len(p[0]) for p in parts if p is not None] + [re_w if re_layout[0] == "e" else 0])
+    wi = max([len(p[1]) for p in parts if p is not None] + [im_w if im_layout[0] == "e" else 0])
     out = []
-    for z in vals:
+    for z, p in zip(vals, parts):
         if z is None:
             out.append("NA")
             continue
-        im = z.imag
-        sign = "-" if im < 0 else "+"  # (R: a negative zero prints +0i)
-        out.append(format_real1(z.real, re_layout) + sign + format_real1(abs(im), im_layout) + "i")
+        sign = "-" if z.imag < 0 else "+"  # (R: a negative zero prints +0i)
+        out.append(p[0].rjust(wr) + sign + p[1].rjust(wi) + "i")
     return out
 
 
@@ -259,8 +266,9 @@ def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
 
 def _print_named(strs, names, write, opts):
     """A named vector: rows of names over rows of values, every column the widest name or value, right-justified,
-    each followed by a space; as many columns as fit in `width`."""
-    shown = ["<NA>" if nm is None else nm for nm in names]
+    each followed by a space; as many columns as fit in `width`.  Names are escaped as print() escapes a string,
+    without quotes (R 4.5.3: a name "\n" prints as \n, a backslash as \\)."""
+    shown = ["<NA>" if nm is None else escape_string(nm, "") for nm in names]
     w = 0
     for s in strs:
         w = max(w, width(s))
@@ -279,7 +287,7 @@ BINARY_SPACED = {"+", "-", "*", "/", "<-", "<<-", "=", "==", "!=", "<", ">", "<=
 BINARY_TIGHT = {"^", ":", "$", "@", "::", ":::"}
 UNARY = {"-", "+", "!", "~"}
 RESERVED = {"if", "else", "repeat", "while", "function", "for", "next", "break", "TRUE", "FALSE",
-            "NULL", "Inf", "NaN", "NA", "NA_integer_", "NA_real_", "NA_character_", "in"}
+            "NULL", "Inf", "NaN", "NA", "NA_integer_", "NA_real_", "NA_character_", "NA_complex_", "in"}
 
 
 def syntactic(name):
@@ -327,16 +335,21 @@ def deparse_constant(v):
     if v.type == "complex":
         # (each part at 15 digits, R 4.5.3: 0+2i; parenthesized as an operator's operand, _operand)
         if x is None:
-            return "complex(real=NA, imaginary=0)"
+            return "NA_complex_"
+        if x.real != x.real or x.imag != x.imag:
+            # (a part NA or NaN: R 4.5.3 writes complex(real=NA, imaginary=1), complex(real=1, imaginary=NaN))
+            part = lambda e: "NA" if e is None else deparse_number(e)
+            return "complex(real=%s, imaginary=%s)" % tuple(part(e) for e in cplx_parts(x))
         im = x.imag
         sign = "-" if im < 0 else "+"
         return deparse_number(x.real) + sign + deparse_number(abs(im)) + "i"
     return None
 
 
-def _operand(e):
-    """An operator's operand: a complex constant in parentheses, as R deparses 1 + (0+2i) and -(0+2i)."""
-    if isinstance(e, RVector) and e.type == "complex" and len(e.data) == 1 and e.data[0] is not None and not e.attrs:
+def _operand(e, tight=False):
+    """An operator's operand: a complex constant in parentheses, as R deparses 1 + (0+2i) and -(0+2i); NA_complex_
+    only as a unary or tight operator's operand (R 4.5.3: -(NA_complex_), (NA_complex_):1, NA_complex_ - 1)."""
+    if isinstance(e, RVector) and e.type == "complex" and len(e.data) == 1 and not e.attrs and (e.data[0] is not None or tight):
         return "(" + deparse_constant(e) + ")"
     return e
 
@@ -345,6 +358,8 @@ def _operand(e):
 # first line of its deparse, rill-tests/core/test_2.R)
 DEPARSE_CUTOFF = 60
 BREAK = object()       # a place deparse may break a line
+NEWLINE = object()  # (a line break deparse always makes: inside braces)
+INDENT, DEDENT = object(), object()  # (a brace block's lines one level deeper)
 
 
 def _pieces(e):
@@ -353,7 +368,7 @@ def _pieces(e):
     stack = [e]
     while stack:
         x = stack.pop()
-        if isinstance(x, str) or x is BREAK:
+        if isinstance(x, str) or x is BREAK or x is NEWLINE or x is INDENT or x is DEDENT:
             out.append(x)
             continue
         parts = _expand(x)
@@ -386,13 +401,19 @@ def _expand(e):
             if f in BINARY_SPACED or (f.startswith("%") and f.endswith("%") and len(f) > 1):
                 return [_operand(a), " %s " % f, BREAK, _operand(b)]
             if f in BINARY_TIGHT:
-                return [_operand(a), f, _operand(b)]
+                return [_operand(a, True), f, _operand(b, True)]
         if n == 1 and args[0][0] is None and f in UNARY:
-            return [f, _operand(args[0][1])]
+            return [f, _operand(args[0][1], True)]
         if f == "(" and n == 1:
             return ["(", args[0][1], ")"]
         if f in ("[", "[[") and n >= 1:
             return [args[0][1], f] + _arg_parts(args[1:]) + ["]" if f == "[" else "]]"]
+        if f == "{":
+            # (a brace block on its own lines, R 4.5.3: the error header of if (c) { ... } is "if (c) {")
+            parts = ["{", INDENT]
+            for _, v in args:
+                parts += [NEWLINE, v]
+            return parts + [DEDENT, NEWLINE, "}"]
         if f == "if" and n in (2, 3):
             parts = ["if (", args[0][1], ") ", args[1][1]]
             return parts + ([" else ", args[2][1]] if n == 3 else [])
@@ -424,7 +445,17 @@ def deparse_lines(e, cutoff=DEPARSE_CUTOFF, first_only=False):
     """e's deparse as lines, broken as R breaks them (continuation lines indented by four spaces)."""
     lines, cur = [], []
     width = 0
+    level = 0
     for p in _pieces(e):
+        if p is INDENT or p is DEDENT:
+            level += 1 if p is INDENT else -1
+            continue
+        if p is NEWLINE:
+            lines.append("".join(cur))
+            if first_only:
+                return lines
+            cur, width = ["    " * level], 4 * level
+            continue
         if p is BREAK:
             if width > cutoff:
                 lines.append("".join(cur))
