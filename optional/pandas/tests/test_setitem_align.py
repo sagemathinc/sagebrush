@@ -516,3 +516,96 @@ for i, (old, v) in enumerate([([np.nan, None], np.nan), ([np.nan, None], None), 
                               ([T0], T1), ([T0], None), ([T0], pd.NaT), ([None], T1), ([pd.NaT], T1), ([T0], "a"), ([T0], 1),
                               ([1], np.nan)]):
     t("object-infer.%d" % i, lambda old=old: Series(old, dtype=object), L(len(old), v))
+# s[mask] = a list-like as long as the Series: pandas' where, of which the masked values are set (numpy's array of the
+# list: ints int64, numbers float64, strings pandas' str array, else an object array no numeric or bool column takes)
+mk8 = lambda: Series([1, 2, 3]).astype("int8")
+TF = [True, False, True]
+for nm, mk, v in [("int64-ints", s3, [8, 7, 6]), ("int64-floats-fraction-unmasked", s3, [8, 2.5, 6]),
+                  ("int64-float-array", s3, np.array([8, 2.5, 6])), ("int64-none", s3, [8, None, 6]),
+                  ("int64-nan-unmasked", s3, [8.0, np.nan, 6.0]), ("int8-ints", mk8, [8, 7, 6]),
+                  ("int8-int8-array", mk8, np.array([8, 7, 6], dtype="int8")), ("int8-int16-array", mk8, np.array([8, 700, 6], dtype="int16")),
+                  ("float-none", lambda: Series([1.0, 2.0, 3.0]), [8, None, 6]), ("float-strings", lambda: Series([1.0, 2.0, 3.0]), ["x", "y", "z"]),
+                  ("str-mixed", lambda: Series(["a", "b", "c"]), ["x", 1, "z"]), ("str-strings", lambda: Series(["a", "b", "c"]), ["x", "y", "z"]),
+                  ("int64-tuple", s3, (8, 7, 6)), ("int64-range", s3, range(3)), ("int64-beyond", s3, [8, 2 ** 70, 6]),
+                  ("bool-mixed", lambda: Series([True, False, True]), [False, 1, False]),
+                  ("object-none", lambda: Series([1, 2, 3], dtype=object), [8, None, 6])]:
+    t("mask-where.%s" % nm, mk, B(TF, v))
+t("mask-where.int8-all-true", mk8, B([True, True, True], [8, 7, 6]))
+t("mask-where.int8-all-true-array", mk8, B([True, True, True], np.array([8, 7, 6])))
+t("mask-where.int8-bool-series-mask", mk8, B(Series(TF), [8, 7, 6]))
+t("mask-where.int64-all-false", s3, B([False, False, False], [8, 7, 6]))
+t("mask-where.int8-all-false", mk8, B([False, False, False], [8, 7, 6]))
+t("mask-where.int8-short", mk8, B(TF, [8, 7]))
+# a value's dtype decides what an integer column takes: an Index as its array, a list of numpy integers as their dtype
+d8x = lambda: DataFrame({"x": [1, 2, 3]}).astype("int8")
+t("value-dtype.frame-int64-index", d8x, L(([0, 1], "x"), Index([8, 7])))
+t("value-dtype.frame-int8-scalars", d8x, L(([0, 1], "x"), [np.int8(8), np.int8(7)]))
+t("value-dtype.frame-int8-and-int", d8x, L(([0, 1], "x"), [np.int8(8), 7]))
+t("value-dtype.frame-float-index-fraction", lambda: DataFrame({"x": [1, 2, 3]}), L(([0, 1], "x"), Index([8.5, 7])))
+t("value-dtype.frame-str-index-into-float", lambda: DataFrame({"x": [1.0, 2.0, 3.0]}), L(([0, 1], "x"), Index(["a", "b"])))
+t("value-dtype.series-int64-index", mk8, L([0, 1], Index([8, 7])))
+t("value-dtype.series-int8-scalars", mk8, L([0, 1], [np.int8(8), np.int8(7)]))
+t("value-dtype.series-empty-mask-series", s3, L([False, False, False], Series([8, 7], index=[1, 0])))
+# a 2-D array of one column at one column label: a frame of one block (one column) raises (TypeError for all its rows,
+# numpy's ValueError otherwise); a frame of columns of several dtypes takes it; a (1, 1) array is broadcast to a list
+a21 = np.array([[8], [7]], dtype="int8")
+t("value-2d.int8-one-column", d8x, L(([0, 1], "x"), a21))
+t("value-2d.int8-list-of-lists", d8x, L(([0, 1], "x"), [[8], [7]]))
+t("value-2d.int8-column-list", d8x, L(([0, 1], ["x"]), a21))
+t("value-2d.int8-several-dtypes", lambda: DataFrame({"x": [1, 2, 3], "y": [1.0, 2.0, 3.0]}).astype({"x": "int8"}), L(([0, 1], "x"), a21))
+t("value-2d.int64", lambda: DataFrame({"x": [1, 2, 3]}), L(([0, 1], "x"), np.array([[8], [7]])))
+t("value-2d.float", lambda: DataFrame({"x": [1.0, 2.0, 3.0]}), L(([0, 1], "x"), np.array([[8.0], [7.0]])))
+t("value-2d.all-rows", lambda: DataFrame({"x": [1, 2, 3]}), L((slice(None), "x"), np.array([[8], [7], [6]])))
+t("value-2d.all-rows-several-dtypes", lambda: DataFrame({"x": [1, 2, 3], "y": [1.0, 2.0, 3.0]}), L((slice(None), "x"), np.array([[8], [7], [6]])))
+t("value-2d.str", lambda: DataFrame({"x": ["a", "b", "c"]}), L(([0, 1], "x"), np.array([["p"], ["q"]])))
+t("value-2d.bool", lambda: DataFrame({"x": [True, False, True]}), L(([0, 1], "x"), np.array([[False], [True]])))
+t("value-2d.slice-rows", lambda: DataFrame({"x": [1, 2, 3]}), L((slice(0, 1), "x"), np.array([[8], [7]])))
+t("value-2d.mask-rows", lambda: DataFrame({"x": [1, 2, 3]}), L(([True, True, False], "x"), np.array([[8], [7]])))
+t("value-2d.one-one-list", lambda: DataFrame({"x": [1, 2, 3]}), L(([0], "x"), np.array([[8]])))
+t("value-2d.one-one-cell", lambda: DataFrame({"x": [1, 2, 3]}), L((0, "x"), np.array([[8]])))
+t("value-2d.iloc", lambda: DataFrame({"x": [1, 2, 3]}), I(([0, 1], 0), np.array([[8], [7]])))
+# .iloc with a one-value Series broadcast down the rows: its value at the label 0 (pandas' KeyError where it has none)
+dmx = lambda: DataFrame({"x": [1, 2, 3], "y": [4.0, 5.0, 6.0]}, index=["a", "b", "c"])
+t("iloc-one-series.label-a", dmx, I((slice(None), [0]), Series([8], index=["a"])))
+t("iloc-one-series.label-0", dmx, I((slice(None), [0]), Series([8], index=[0])))
+t("iloc-one-series.list", dmx, I((slice(None), [0]), [8]))
+t("iloc-one-series.rows-list", dmx, I(([0, 1, 2], [0]), Series([8], index=["a"])))
+t("iloc-one-series.scalar-column", dmx, I((slice(None), 0), Series([8], index=["a"])))
+t("iloc-one-series.whole", dmx, I((slice(None), [0]), Series([8, 7, 6], index=["a", "b", "c"])))
+# nothing selected: an empty float array sets nothing in a frame of several dtypes (numpy's IndexError for one column
+# and for a Series); an empty Index sets nothing; with a Series or dict value, pandas' length checks
+d1 = lambda: DataFrame({"x": [1.0, 2.0, 3.0]}, index=["a", "b", "c"])
+ef = np.array([], dtype=float)
+t("empty.iloc-float-array", dmx, I(ef, 55))
+t("empty.iloc-float-array-cell", dmx, I((ef, 0), 55))
+t("empty.iloc-float-array-columns", dmx, I((slice(None), ef), 55))
+t("empty.iloc-float-array-one-column", d1, I(ef, 55))
+t("empty.iloc-float-array-series", s3, I(ef, 55))
+t("empty.iloc-object-index", dmx, I(Index([], dtype=object), 55))
+t("empty.iloc-object-index-series", s3, I(Index([], dtype=object), 55))
+F3 = [False, False, False]
+for nm, v in [("series-2", Series([8, 7], index=["b", "a"])), ("series-3", Series([8, 7, 6], index=["b", "a", "c"])),
+              ("series-1", Series([8], index=["b"])), ("series-0", Series([], dtype=float)),
+              ("series-4", Series([8, 7, 6, 5], index=["b", "a", "c", "d"])), ("dict-2", {"b": 8, "a": 7})]:
+    t("empty.loc-mask-column-%s" % nm, dmx, L((F3, "x"), v))
+    t("empty.loc-mask-columns-%s" % nm, dmx, L((F3, ["x"]), v))
+    t("empty.loc-mask-rows-%s" % nm, dmx, L(F3, v))
+    if nm != "series-0":
+        t("empty.loc-mask-rows-one-column-%s" % nm, d1, L(F3, v))
+t("empty.loc-list-column", dmx, L(([], "x"), Series([8, 7], index=["b", "a"])))
+t("empty.iloc-mask-dict", dmx, I((F3, 0), {"b": 8, "a": 7}))
+t("empty.loc-row-no-columns", dmx, L(("a", [False, False]), Series([8, 7], index=["y", "x"])))
+# a float column takes an integer array, or a float array of a larger item, only as its floats hold it exactly (a list
+# by .loc value by value); an unsigned column takes a signed array (not a list) whose values fit
+f32 = lambda: Series([1, 2, 3], dtype="float32")
+u8 = lambda: Series([1, 2, 3]).astype("uint8")
+for nm, mk, v in [("float32-floats", f32, [0.5, 0.1, 0.25]), ("float32-float-array", f32, np.array([0.5, 0.1, 0.25])),
+                  ("float32-ints", f32, [2 ** 24 + 1, 1, 2]), ("uint8-negative-unmasked", u8, [8, -1, 6]),
+                  ("uint8-beyond", u8, [8, 1, 600]), ("int64-bools", s3, [True, False, True]), ("bool-ints", lambda: Series([True, False, True]), [1, 0, 1])]:
+    t("mask-where.%s" % nm, mk, B(TF, v))
+    t("mask-where.%s-all-true" % nm, mk, B([True, True, True], v))
+for nm, mk, v in [("float32-exact-array", f32, np.array([0.5, 0.25])), ("float32-inexact-array", f32, np.array([0.1, 0.25])),
+                  ("float32-inexact-list", f32, [0.1, 0.25]), ("uint8-int64-array", u8, np.array([8, 6])),
+                  ("uint8-int64-array-negative", u8, np.array([-1, 6])), ("uint8-int64-array-beyond", u8, np.array([600, 6])),
+                  ("uint8-list", u8, [8, 6])]:
+    t("array-hold.%s" % nm, mk, L([0, 1], v))

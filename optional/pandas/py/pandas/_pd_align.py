@@ -368,6 +368,20 @@ def _merge(lv, rv):
     return out + lv[i:] + rv[j:]
 
 
+def _infer_numeric(labels):
+    """pandas' Index._with_infer of an object join's labels (no missing ones
+    here): ints int64, ints and floats float64, bools bool, else object."""
+    if not labels:
+        return "object"
+    if all(_is_bool_value(v) for v in labels):
+        return "bool"
+    if all(_is_int_value(v) and -2**63 <= v < 2**63 for v in labels):
+        return "int64"
+    if all(_is_int_value(v) and -2**63 <= v < 2**63 or _is_float_value(v) for v in labels):
+        return "float64"
+    return "object"
+
+
 def _shallow(this, labels, dtype, name):
     """The union's labels as an index of this' kind: after a RangeIndex, a
     RangeIndex where integer labels are evenly spaced (one label: this' step)."""
@@ -485,7 +499,7 @@ def join_outer(left, right):
                     return left
                 if _same_order(merged, that.tolist()):
                     return _renamed(that, left.name)
-                return _make(merged, dtype, left.name)
+                return _make(merged, _infer_numeric(merged) if dtype == "object" else dtype, left.name)
         elif isinstance(this, RangeIndex) and (isinstance(that, RangeIndex) or dtype == "int64"):
             return _renamed(union(this, that, None), left.name)
     if same_labels(this, that) and _monotonic(this):
@@ -679,7 +693,7 @@ def union_indexes(indexes, sort=True, report=False):
             # (pandas appends the others into an Index that infers its dtype again: object ints are int64 there, which
             # an object index of bools then never matches)
             other = [v for ix in inds[1:] for v in ix.tolist()]
-            tgt = other
+            tgt = as_target(other)
             if obj and any(is_missing(v) for v in other) and not all(
                     isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_)) or
                     v is None for v in other):
@@ -688,15 +702,20 @@ def union_indexes(indexes, sort=True, report=False):
                 from ._pd_column import Column
                 tgt = Index(Column("object", list(other)))
             hits = get_indexer(known, tgt)
-            diff = _unique([v for v, k in zip(other, hits) if k == -1], obj)
+            # (the new labels as that Index holds them: [1, None] are 1.0 and NaN there)
+            diff = _unique([v for v, k in zip(tgt.tolist(), hits) if k == -1], obj)
             labels = seen + diff
-            labels = sort_values(labels, dtype) if sort else labels
             if obj and _all_times(labels):
                 # (pandas' union infers its labels again: times and NaT with missing values are a DatetimeIndex, each
                 # missing value NaT)
+                labels = sort_values(labels, dtype) if sort else labels
                 _, _, DatetimeIndex = _ns()
                 out = DatetimeIndex([NaT if is_missing(v) else v for v in labels])
             else:
+                if obj and diff:
+                    # (pandas appends them to the first's labels into an Index that infers its dtype again)
+                    dtype = _dtype(as_target(labels))
+                labels = sort_values(labels, dtype) if sort else labels
                 out = _make(labels, dtype, None)
         names = [ix.name for ix in indexes]
         name = names[0] if all(n == names[0] for n in names[1:]) else None

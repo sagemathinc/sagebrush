@@ -1452,6 +1452,36 @@ class DataFrame(object):
         raise _unsupported("setting a dict or Series value with labels missing from it into a frame whose columns "
                            "are all %s (pandas' result depends on its internal blocks)" % (d,))
 
+    def _pd_one_block(self, what, guess=None):
+        """Whether pandas holds this frame as one block, where its setting
+        differs from setting column by column: True for one column, False for
+        columns of several dtypes; columns of one dtype may be either (pandas
+        joins them only when it consolidates), so what is refused, or guess
+        given (the answer Sagebrush gave before it told the cases apart)."""
+        if len(self._pd_cols) == 1:
+            return True
+        if len(set(str(c.dtype) for c in self._pd_cols)) > 1:
+            return False
+        if guess is not None:
+            return guess
+        raise _unsupported("%s of a frame whose columns are all %s (pandas' result depends on its internal blocks)"
+                           % (what, self._pd_cols[0].dtype))
+
+    def _pd_refuse_2d_column(self, j, value, full):
+        # (a 2-D array of one column set at one column label: pandas sets it through numpy into a frame held as one
+        # numpy block, which raises (its TypeError for all the rows, numpy's ValueError otherwise), and column by
+        # column into a frame of several blocks, which takes it; columns of several dtypes are several blocks,
+        # columns of one dtype may be either, so that case is refused)
+        from ._pd_category import CatColumn
+        d = self._pd_cols[j].dtype
+        if d is STR or isinstance(self._pd_cols[j], CatColumn):
+            return
+        if not self._pd_one_block("setting a 2-D array at one column label"):
+            return
+        if full:
+            raise TypeError("Invalid value '%s' for dtype '%s'" % (value, d))
+        raise ValueError("setting an array element with a sequence.")
+
     def _pd_set(self, rows, cols, value, rs=False, cs=False, via=None, full=False):
         """Set the cells rows x cols (rs, cs: a scalar key on that axis) with
         pandas 3.1's rules: value a scalar, a list per row (one column), a
@@ -1467,13 +1497,19 @@ class DataFrame(object):
         tiled = False
         if isinstance(value, dict) and via in ("loc", "iloc") or isinstance(value, Series) and via == "loc":
             aligned, tiled = self._pd_align_value(rows, rs, cols, cs, value)
-            if not nr or not nc:
-                # (nothing selected: pandas sets nothing, whatever the value's own values)
+            if tiled and (not nr or not nc):
+                # (lists or slices on both axes, nothing selected: the value reindexed on no labels, nothing set)
                 return
+            # (otherwise with nothing selected on the axis it is aligned on, the value as it is: pandas' length checks
+            # below decide)
             if not cs:
                 # (pandas sets one column by itself, never through its block)
                 self._pd_refuse_block_upcast(value, aligned)
             value = aligned
+        if cs and isinstance(value, np.ndarray) and value.ndim == 2 and value.shape[1] == 1 and \
+                (rs or value.shape[0] != 1):
+            # (numpy broadcasts a (1, 1) array to a list of rows)
+            self._pd_refuse_2d_column(cols[0], value, full)
         plan = []  # (column position, values, shown, listed): prepare_set's arguments
         if _is_scalar(value):
             plan = [(j, [value] * nr, None, False) for j in cols]
@@ -1491,6 +1527,13 @@ class DataFrame(object):
                 plan = [(cols[0], vals, _shown(value), isinstance(value, (list, tuple)))]
             elif nc == 1 and nr != 0 and nr != len(vals):
                 if len(vals) == 1 and not cs:
+                    if isinstance(value, Series):
+                        # (pandas takes a one-value Series' value at the label 0, its KeyError where it has none)
+                        try:
+                            p = value.index.get_loc(0)
+                        except (KeyError, TypeError):
+                            raise KeyError(0) from None
+                        vals = [value._pd_col.value(p)]
                     plan = [(cols[0], vals * nr, None, False)]
                 else:
                     raise ValueError("Must have equal len keys and value when setting with an iterable")
@@ -1670,6 +1713,11 @@ class _FrameILoc(object):
             return
         _refuse_2d_in_tuple(key)
         rk, ck = _split(key)
+        if any(isinstance(k, np.ndarray) and k.dtype.kind == "f" and k.shape == (0,) for k in (rk, ck)) and \
+                len(f._pd_cols) and not f._pd_one_block("DataFrame.iloc[empty float array] = value", False):
+            # (an empty float array sets nothing in a frame of several blocks, column by column; numpy's IndexError
+            # (below) for one block; columns of one dtype taken as several blocks)
+            return
         rows, rs = X.iloc_positions(rk, len(f), setting=True)
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1, setting=True)
         f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "iloc", full=isinstance(rk, slice) and _all_rows(rows, len(f)))
@@ -1713,4 +1761,9 @@ class _FrameLoc(object):
             raise _unsupported("DataFrame.loc[new_label, columns] = value")
         rows, rs = X.loc_positions(f._pd_index, rk)
         cols, cs = X.loc_positions(f._pd_columns, ck)
+        if not isinstance(key, tuple) and not rows and isinstance(value, (Series, dict)) and len(value) and \
+                len(f._pd_cols) and f._pd_one_block("DataFrame.loc[rows] = a Series or dict, no row selected,", True):
+            # (no row selected: one block takes the value reindexed on no labels as numpy does, raising its ValueError;
+            # several blocks set nothing; columns of one dtype taken as one block)
+            raise ValueError("setting an array element with a sequence.")
         f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "loc", full=isinstance(rk, slice) and _all_rows(rows, len(f)))

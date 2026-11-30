@@ -403,3 +403,21 @@ for nm, dt in [("int64", "int64"), ("int8", "int8"), ("int", int), ("uint16", "u
     case("empty-list.dtype-%s" % nm, lambda dt=dt: st6(pd.DataFrame([], index=["r"], columns=["x"], dtype=dt)))
     case("empty-dict.dtype-%s" % nm, lambda dt=dt: st6(pd.DataFrame({}, index=["r"], columns=["x"], dtype=dt)))
 case("empty-list.dtype-int64-no-rows", lambda: st6(pd.DataFrame([], columns=["x"], dtype="int64")))
+# a dict of Series: the others' labels appended into an Index that infers its dtype again ([1, None]: 1.0 and NaN,
+# which no None label matches; ints, floats and NaN: float64; strings and missing values: str)
+ufr = lambda **kw: (lambda d: (d.index.tolist(), str(d.index.dtype), [d[c].tolist() for c in d.columns]))(pd.DataFrame(kw))
+case("union-infer.bool-object-none", lambda: ufr(x=S([False, True]), y=S(pd.Index([1, None], dtype=object), [8, 9])))
+case("union-infer.object-ints-none", lambda: ufr(x=S(pd.Index([1, 2], dtype=object)), y=S(pd.Index([2, None], dtype=object), [8, 9])))
+case("union-infer.object-str-missing", lambda: ufr(x=S(pd.Index(["a", None], dtype=object)), y=S(pd.Index([np.nan, "a"], dtype=object), [8, 9])))
+case("union-infer.bool-object-bools", lambda: ufr(x=S([False, True]), y=S(pd.Index([True, None], dtype=object), [8, 9])))
+# outer joins: labels merged from an object index infer their dtype again (pandas' _with_infer), unless one side's
+# labels are the result
+jfr = lambda a, b: (lambda r: (r.index.tolist(), str(r.index.dtype), r.tolist()))(a.add(b, fill_value=0))
+case("join-infer.int-object-bool", lambda: jfr(S([1, 2]), S(pd.Index([0, True], dtype=object), [10, 11])))
+case("join-infer.object-bool-int", lambda: jfr(S(pd.Index([0, True], dtype=object), [10, 11]), S([1, 2])))
+case("join-infer.int-object-bool.get-loc-false", lambda: S([1, 2]).add(S(pd.Index([0, True], dtype=object), [10, 11]), fill_value=0).index.get_loc(False))
+case("join-infer.float-object-ints", lambda: jfr(S([1.5, 2.0]), S(pd.Index([0, 1], dtype=object))))
+case("join-infer.object-object-ints", lambda: jfr(S(pd.Index([0, 1], dtype=object)), S(pd.Index([2, 3], dtype=object))))
+case("join-infer.object-object-bools", lambda: jfr(S(pd.Index([True], dtype=object)), S(pd.Index([False], dtype=object))))
+case("join-infer.int-object-subset", lambda: jfr(S([0, 1, 2]), S(pd.Index([0, 1], dtype=object))))
+case("join-infer.int-object-strings", lambda: jfr(S([1, 2]), S(pd.Index(["a", "b"], dtype=object))))

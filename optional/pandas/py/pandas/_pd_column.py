@@ -163,7 +163,7 @@ def _holdable_float_in_int64(v):
         raise ValueError("Invalid integer data type 'O'.")
 
 
-def _int_array_upcast(d, src, values):
+def _int_array_upcast(d, src, values, array=True):
     """pandas' np_can_hold_element for an array (or a Series' values) of
     dtype src set into the integer column d: raises its TypeError where d
     can't hold it; True where the column becomes float64 instead (a float
@@ -174,6 +174,11 @@ def _int_array_upcast(d, src, values):
             raise TypeError
         return any(is_missing(v) or not _fits_int(d, v) for v in values)
     if src in INTS:
+        if d.startswith("u") and not src.startswith("u") and array:
+            # (a signed array (not a list) into an unsigned column: its values as they are, when they fit)
+            if any(not _fits_int(d, int(v)) for v in values):
+                raise TypeError
+            return False
         if d.startswith("u") and not src.startswith("u") and any(int(v) < 0 for v in values):
             raise TypeError
         if np.dtype(d).itemsize < np.dtype(src).itemsize:
@@ -210,10 +215,13 @@ def prepare_set(col, positions, values, shown=None, upcast_missing=False, listed
     if listed:
         # (a list of integers is numpy's int64 array)
         src = "int64" if all(isinstance(v, (int, np.integer)) and not isinstance(v, (bool, np.bool_)) for v in values) else None
+        if src and values and all(isinstance(v, np.integer) for v in values):
+            # (numpy's array of numpy integers has their common dtype: a list of int8 values is an int8 array)
+            src = str(np.result_type(*[v.dtype for v in values]))
     if d in INTS and src is not None and values:
         # (an array or a Series is held as pandas' np_can_hold_element decides)
         try:
-            upcast = _int_array_upcast(d, src, values)
+            upcast = _int_array_upcast(d, src, values, not listed)
         except TypeError:
             raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, d)) from None
         if src in INTS and src.startswith("u") and not d.startswith("u"):
@@ -221,6 +229,13 @@ def prepare_set(col, positions, values, shown=None, upcast_missing=False, listed
             # column's range around)
             top = 1 << (8 * np.dtype(d).itemsize)
             values = [int(v) - top if int(v) >= top // 2 else v for v in values]
+    if d in FLOATS and not listed and vdtype is not None and values and \
+            (vdtype in INTS or vdtype in FLOATS and np.dtype(vdtype).itemsize > np.dtype(d).itemsize):
+        # (an integer array, or a float array of a larger item, only as the column's floats hold it exactly: pandas'
+        # np_can_hold_element)
+        for v in values:
+            if not is_missing(v) and float(np.array([v], dtype=d)[0]) != v:
+                raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, d))
     if d in INTS and (upcast or upcast_missing or any(is_missing(v) for v in values)) and not any(v is NaT for v in values):
         # (NaT makes no integer column float64: pandas' TypeError, below)
         col = Column("float64", col._pd_values.astype("float64"))
