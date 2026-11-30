@@ -421,3 +421,41 @@ for L in [-1, -2, -3, -5, -6, -7, -9, 0, 3, 5, 3.0, 3.7, -3.5, True, np.int8(3),
           -2**63 - 1, float("nan"), float("inf"), 1 + 0j, b"3", "3", None, 1e300]:
     case("g.bytes %r" % (L,), g0, lambda g: g.bytes(L))
     case("r.bytes %r" % (L,), r0, lambda r: r.bytes(L))
+
+# review 5: choice draws before it refuses a shape, as NumPy reshapes its draws; a tuple shuffled refuses at the first
+# swap; text scalar bounds; 0-d real parameters give Python floats; 33-D broadcast draws refused
+for s in [(-1, -1), (-1, -1, 2), (-2, -1), 2.0, [2.0], (2, 0.5), (1,) * 65, (1,) * 33]:
+    case("g.choice noreplace size %r" % (s,), g0, lambda g: g.choice(5, s, replace=False))
+    case("g.choice noreplace big size %r" % (s,), g0, lambda g: g.choice(20000, s, replace=False))
+    case("g.choice noreplace p size %r" % (s,), g0, lambda g: g.choice(5, s, replace=False, p=[.2] * 5))
+    case("r.choice noreplace size %r" % (s,), r0, lambda r: r.choice(5, s, replace=False))
+for t in [(1, 2), (1,), (), "ab", [1, 2, 3]]:
+    case("g.shuffle %r" % (t,), g0, lambda g: g.shuffle(t))
+    case("r.shuffle %r" % (t,), r0, lambda r: r.shuffle(t))
+for dt in [np.uint8, np.int16, np.int32, np.int64, np.uint64, bool]:
+    case("g.integers text %s" % np.dtype(dt).name, g0, lambda g: g.integers("2", "3", dtype=dt))
+    case("g.integers bytes %s" % np.dtype(dt).name, g0, lambda g: g.integers(b"0", "1", dtype=dt))
+    case("r.randint text %s" % np.dtype(dt).name, r0, lambda r: r.randint("2", "3", dtype=dt))
+    case("g.integers 33 dims %s" % np.dtype(dt).name, g0, lambda g: g.integers(0, [5], size=(1,) * 33, dtype=dt))
+    case("g.integers 32 dims %s" % np.dtype(dt).name, g0, lambda g: g.integers(0, [5], size=(1,) * 32, dtype=dt))
+    case("r.randint 33 dims %s" % np.dtype(dt).name, r0, lambda r: r.randint(np.zeros((1,) * 33, int), 5, dtype=dt))
+case("g.binomial 33 dims array", g0, lambda g: g.binomial([5], [.5], size=(1,) * 33))
+case("r.binomial 33 dims array", r0, lambda r: r.binomial(5, np.full((1,) * 33, .5)))
+
+
+class Half:
+    def __float__(self):
+        return 0.5
+
+    def __mul__(self, y):
+        return 0.5 * y
+
+    __rmul__ = __mul__
+
+
+for name in ["normal", "exponential"]:
+    case("g.%s scale object" % name, g0, lambda g: getattr(g, name)(scale=Half()))
+    case("r.%s scale object" % name, r0, lambda r: getattr(r, name)(scale=Half()))
+    case("g.%s scale object size" % name, g0, lambda g: getattr(g, name)(scale=Half(), size=2))
+case("g.uniform low object", g0, lambda g: g.uniform(Half(), 1))
+case("r.gamma object", r0, lambda r: r.gamma(Half(), Half()))

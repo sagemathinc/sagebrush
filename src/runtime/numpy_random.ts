@@ -679,6 +679,8 @@ newBuiltinModule("_nprandom", (m) => {
     const S = s.map(Number), F = full.map(Number), N = Number(n), off = F.length - S.length;
     // (a broadcast past NumPy's 64 dimensions refused here, before any draw, as NumPy's multi-iterator refuses it)
     if (F.length > 64) raise(T.ValueError, `maximum supported dimension for an ndarray is currently 64, found ${F.length}`);
+    // (and past the 32 of the legacy multi-iterator that NumPy's broadcast draws walk)
+    if (F.length > 32) raise(T.RuntimeError, `this function only supports up to 32 dimensions but the array has ${F.length}.`);
     const ctr = new Array(F.length).fill(0), st = new Array(F.length).fill(0), out: number[] = [];
     for (let d = S.length - 1, m = 1; d >= 0; m *= S[d], d--) st[d + off] = S[d] === 1 ? 0 : m;
     for (let k = 0, at = 0; k < N; k++) {

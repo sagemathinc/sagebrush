@@ -175,8 +175,8 @@ def _binomial(g, n, p, size, legacy):
 
 
 def _scalar(x):
-    # (a 0-d bound, seen without making an array of it, which a Python int past 2**53 would refuse)
-    return isinstance(x, (int, float, _np.generic)) or (isinstance(x, _np.ndarray) and x.ndim == 0)
+    # (0-d as np.asarray makes it, a list not made an array, which an int past 2**53 would refuse)
+    return isinstance(x, (int, float, _np.generic)) or not isinstance(x, (list, tuple)) and _np.ndim(x) == 0
 
 
 def _int_values(x):
@@ -240,10 +240,8 @@ def _rand_int(g, low, high, size, dt, lemire, closed):
         if shape is None:
             return dt.type(r)
         return r if r.dtype == dt else r.astype(dt)
-    # (array bounds, as NumPy's _rand_<type>_broadcast: checked on their values (the 64-bit types' after the cast to
-    # integers), cast (floats truncated), then one draw per element of the broadcast in C order, the 8- and 16-bit
-    # and bool buffer shared; the range and offset wrap modulo the type's width, as C's unsigned arithmetic, so
-    # fractional bounds that truncate to an empty range draw over the whole type)
+    # (array bounds, as NumPy's _rand_<type>_broadcast: checked, cast (floats truncated), one draw per element of
+    # the broadcast in C order; range and offset wrap modulo the type's width, as C's unsigned arithmetic)
     if bits == 64:
         # (the 64-bit types: checked as integers, Python's, without int64 arrays, which hold doubles)
         (ls, lv), (hs, hv) = _int_values(low), _int_values(high)
@@ -491,9 +489,7 @@ class RandomState:
             if p is not None:
                 idx = _weighted_noreplace(self.rand, p, size, shape)
             else:
-                idx = self.permutation(pop_size)[:size]
-                if shape is not None:
-                    idx = idx.reshape(_size(shape))
+                idx = _shaped(self.permutation(pop_size)[:size], shape)
         if shape is None and isinstance(idx, _np.ndarray):
             idx = idx.item(0)
         if a.ndim == 0:
@@ -518,14 +514,19 @@ def _cint(v):
 def _swaps(x, n, js):
     # (Fisher-Yates: x[i] and x[j] exchanged for i = n - 1 down to 1)
     for i, j in zip(range(n - 1, 0, -1), js):
-        if i == j:
-            continue
         if isinstance(x, _np.ndarray) and x.ndim > 1:
             tmp = x[j].copy()
             x[j] = x[i]
             x[i] = tmp
         else:
             x[i], x[j] = x[j], x[i]
+
+
+def _shaped(a, size):
+    # (NumPy's a.shape = size, after draws: negative lengths as reshape's)
+    if isinstance(size, (tuple, list)) and any(_operator.index(d) < 0 for d in size):
+        return a.reshape(size)
+    return a if size is None else a.reshape(_size(size))
 
 
 def _weighted_noreplace(rand, p, size, shape):
@@ -888,7 +889,7 @@ class Generator:
                 raise ValueError("a cannot be empty unless no samples are taken")
         if p is not None:
             p = _check_p(p, n, False)
-        k = 1 if size is None else int(_np.prod(_np.asarray(size)))
+        k = 1 if size is None else int(_np.prod(size, dtype=_np.intp))
         if replace:
             if p is not None:
                 cdf = _np.cumsum(p)
@@ -904,7 +905,7 @@ class Generator:
             if p is not None:
                 idx = _weighted_noreplace(lambda m: self.random((m,)), p, k, size)
             else:
-                idx = _r.choice_noreplace(self._g, n, k, shuffle, _size(size))
+                idx = _shaped(_r.choice_noreplace(self._g, n, k, shuffle, size if size is None else [k]), size)
         if whole:
             # (the draws are the population's elements, never made as an array; one draw
             # is a Python int, as NumPy's)
