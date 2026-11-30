@@ -151,15 +151,44 @@ def _monic_model(c):
 
 
 
-def _integer_literal(x):
-    """Text as Sage's Integer reads it (an integer literal: '21', ' 3'); any
-    other text ('3.0', '1/1') is refused.  Anything else is returned."""
-    if isinstance(x, str):
+def _text_integer(x):
+    """The integer text (or bytes) x writes, as Sage's Integer reads it:
+    decimal with leading zeros or underscores, or with a base prefix
+    ('0x3', '0b11'), blanks around it; None for other text ('3.0', '1/1')."""
+    if isinstance(x, (bytes, bytearray)):
         try:
-            return int(x)
+            x = bytes(x).decode("ascii")
+        except UnicodeDecodeError:
+            return None
+    for base in (10, 0):
+        try:
+            return int(x.strip(), base)
         except ValueError:
+            pass
+    return None
+
+
+def _integer_literal(x):
+    """Text as Sage's Integer reads it (an integer literal: '21', ' 3',
+    '0x3', b'3'); any other text ('3.0', '1/1') is refused.  Anything else
+    is returned."""
+    if isinstance(x, (str, bytes)):
+        v = _text_integer(x)
+        if v is None:
             raise TypeError("unable to convert %r to an integer" % (x,))
+        return v
     return x
+
+
+def _rational_text(x):
+    """Text as Sage's QQ reads it ('7/3', '7.0', '0x15'); refused otherwise."""
+    v = _text_integer(x)
+    if v is not None:
+        return v
+    try:
+        return _F(x.strip())
+    except (ValueError, ZeroDivisionError):
+        raise TypeError("unable to convert %r to a rational" % (x,))
 
 
 def _exact_int(x, what):
@@ -286,7 +315,9 @@ class NumberField_absolute:
             ok = len(x) == 2
             if ok:
                 try:
-                    num, den = (_F(v) for v in x)
+                    # (integer text as Sage reads it: '0x2' and b'2' are 2;
+                    # '1.0' and '2/1' are refused)
+                    num, den = (_F(_integer_literal(v)) for v in x)
                 except (TypeError, ValueError, OverflowError):
                     ok = False
             if not ok or num.denominator != 1 or den.denominator != 1 or den == 0:
@@ -345,6 +376,10 @@ class NumberField_absolute:
             return x._K is self
         if isinstance(x, (int, _F)):
             return True
+        if isinstance(x, complex) or "Complex" in type(x).__name__:
+            # (no complex value is a member, as in Sage, a real-valued one
+            # too: ComplexField(100)(1, 1) and CC(0.5) are not in K)
+            return False
         from _sage_poly import Polynomial
         if isinstance(x, Polynomial):
             # (a constant polynomial over QQ, as Sage's K(x) == x)
@@ -910,7 +945,7 @@ class NumberField_absolute:
             if d.denominator != 1:
                 raise TypeError("no conversion of this rational to integer")
             degree = int(d)
-        q0 = _F(_integer_literal(p))
+        q0 = _F(_rational_text(p) if isinstance(p, str) else p)
         if q0 == 0:
             raise ArithmeticError("the zero ideal has no prime factors")
         ells = sorted({l for m in (abs(q0.numerator), q0.denominator) if m > 1 for l, _ in _sa().factor(m)})
@@ -1273,6 +1308,10 @@ class NumberFieldElement:
             # common parent, as Sage answers)
             if e == e and e not in (float("inf"), float("-inf")) and e == int(e):
                 raise NotImplementedError("non-integral exponents not supported")
+            if getattr(self._K, "_emb", None) is not None or getattr(self._K, "_cyclotomic_order", None) is not None:
+                # (Sage gives a complex value through the embedding,
+                # CyclotomicField(4).gen()^RR(0.5); not available here yet)
+                raise NotImplementedError("a non-integral real power of an element of an embedded number field (a complex value) is not available in Sagebrush yet")
             raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self._K, _sa().parent(e)))
         q = _F(e) if not isinstance(e, int) else None
         if q is not None and q.denominator != 1:
@@ -1651,6 +1690,37 @@ class NumberFieldIdeal:
             return other == self
         return isinstance(other, NumberFieldIdeal) and other._K is self._K and other._n == self._n
 
+    def __pow__(self, e):
+        """(n)^e for an integer e >= 0 (True is 1), the ideal (n^e), as in
+        Sage: (P^2)^2 for a ramified P.  A rational exponent is refused, as
+        in Sage; a negative one, a fractional ideal, is not available here.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2); I = K.ideal(2)
+            sage: I^2, (I^2).norm(), I^True == I, I^0
+            (Fractional ideal (4), 16, True, Fractional ideal (1))
+        """
+        if not isinstance(e, int):
+            raise TypeError("unsupported operand parent(s) for ^: 'Monoid of ideals of %s' and 'Monoid of ideals of %s'" % (self._K, self._K))
+        e = int(e)
+        if e < 0:
+            raise NotImplementedError("a fractional ideal (a negative power of %r) is not available in Sagebrush yet" % (self,))
+        _ideal_power_admit(self._n, e)
+        return NumberFieldIdeal(self._K, self._n ** e)
+
+    def absolute_norm(self):
+        """The absolute norm, as norm() (over QQ).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: NumberField(x^2 - 2, 'a').ideal(2).absolute_norm()
+            4
+        """
+        return self.norm()
+
     def __hash__(self):
         return hash(("ideal", self._n))
 
@@ -1831,6 +1901,7 @@ class PrimeIdeal:
         if e == 0:
             return NumberFieldIdeal(self._K, 1)
         if e > 0 and e % self._e == 0 and len(self._K.primes_above(self._p)) == 1:
+            _ideal_power_admit(self._p, e // self._e)
             return NumberFieldIdeal(self._K, self._p ** (e // self._e))
         return PrimeIdealPower(self, e)
 
@@ -1870,7 +1941,9 @@ class PrimeIdealPower:
         return self._K
 
     def norm(self):
-        return _sa().QQ(self._P.norm()) ** self._k
+        n = int(self._P.norm())
+        _ideal_power_admit(n, abs(self._k))
+        return _sa().QQ(n) ** self._k
 
     absolute_norm = norm
 
@@ -1895,6 +1968,16 @@ class PrimeIdealPower:
 
     def __hash__(self):
         return hash(frozenset(_ideal_factors(self).items()))
+
+
+def _ideal_power_admit(n, e):
+    """Admit (n)^e's generator, about e log2(n) bits, against a quarter of
+    the memory figure, before it is computed."""
+    import _capacity
+    import _memguard
+    need, limit = (e * max(1, n.bit_length()) + 7) // 8, _capacity.heap_figure() // 4
+    if need > limit:
+        raise _memguard.memory_guard("The ideal (%d)^%d" % (n, e), need, limit, "one ideal")
 
 
 class IdealFactorization(list):

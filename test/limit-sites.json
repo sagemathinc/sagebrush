@@ -8839,10 +8839,25 @@
   "owner": "number fields",
   "reason": "Sage's symbolic value of a non-integral power through the field's embedding is not implemented; refused explicitly"
  },
+ "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"a non-integral real power of an element of an embedded number field (a complex value) is not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "a negative power of a rational ideal (a fractional ideal), and a non-integral real power in an embedded field (a complex value): not available yet (Sage has them)"
+ },
  "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
   "class": "none",
   "owner": "number fields",
   "reason": "Sage's own refusals (a non-integral exponent, an ideal to a rational power) and Sage's NumberField keyword names: they refuse a type or a domain, not a size"
+ },
+ "lib/_sage_nf.py :: NumberFieldIdeal.__pow__ :: raise NotImplementedError(\"a fractional ideal (a negative power of %r) is not available in Sagebrush yet\" % (self,)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "a negative power of a rational ideal (a fractional ideal), and a non-integral real power in an embedded field (a complex value): not available yet (Sage has them)"
+ },
+ "lib/_sage_nf.py :: NumberFieldIdeal.__pow__ :: raise TypeError(\"unsupported operand parent(s) for ^: 'Monoid of ideals of %s' and 'Monoid of ideals of %s'\" % (self._K, self._K)) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Sage's own TypeError for a non-integer ideal exponent (its message)"
  },
  "lib/_sage_nf.py :: NumberField_absolute.class_group :: By default it has no limit on M or that index bound; the opt-in #0": {
   "class": "3",
@@ -8866,6 +8881,36 @@
   "class": "none",
   "owner": "number fields",
   "reason": "Sage's own refusals (a non-integral exponent, an ideal to a rational power) and Sage's NumberField keyword names: they refuse a type or a domain, not a size"
+ },
+ "lib/_sage_nf.py :: _ideal_power_admit :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "number fields",
+  "reason": "an ideal power's generator n^e (about e log2(n) bits), admitted against a quarter of the memory figure before it is computed"
+ },
+ "lib/_sage_nf.py :: _ideal_power_admit :: need, limit = (e * max(1, n.bit_length()) + 7) // 8, _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "number fields",
+  "reason": "an ideal power's generator n^e (about e log2(n) bits), admitted against a quarter of the memory figure before it is computed"
+ },
+ "lib/_sage_nf.py :: _ideal_power_admit :: raise _memguard.memory_guard(\"The ideal (%d)^%d\" % (n, e), need, limit, \"one ideal\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "number fields",
+  "reason": "an ideal power's generator n^e (about e log2(n) bits), admitted against a quarter of the memory figure before it is computed"
  },
  "lib/_sage_numfun.py :: prime_pi_plot :: \"\"\"A plot of prime_pi(x) for xmin <= x <= xmax: a step line, with the #0": {
   "class": "none",

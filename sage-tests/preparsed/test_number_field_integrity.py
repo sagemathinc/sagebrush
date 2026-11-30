@@ -80,3 +80,15 @@ show(lambda: a**_sage_const_2p5 )
 print(CyclotomicField('3'), CyclotomicField(' 3'), len(K.primes_above(_sage_const_21 , degree='1')), len(K.primes_above('21')))
 show(lambda: CyclotomicField('3.0'))
 show(lambda: K.primes_above(_sage_const_21 , degree='1/1'))
+
+# powers of rational ideals and of prime-ideal powers, True as 1, absolute
+# norms; no complex value is a member; integer text as Sage reads it in
+# tuples, orders and degrees, rational text for primes_above
+print(((P**_sage_const_2 )**_sage_const_2 ).norm(), (Q**_sage_const_2 )**True == Q**_sage_const_2 , (P**_sage_const_2 ).absolute_norm(), (Q**_sage_const_2 )**_sage_const_3  == Q**_sage_const_6 , ((Q**_sage_const_2 )**_sage_const_2 ).norm(), (Q**_sage_const_2 ).absolute_norm(), (P**_sage_const_2 )**_sage_const_0 )
+print([v in C for v in [ComplexField(_sage_const_100 )(_sage_const_1 , _sage_const_1 ), ComplexField(_sage_const_100 )(_sage_const_1 , _sage_const_0 ), CC(_sage_const_0p5 ), CC(_sage_const_0p5 , _sage_const_1 ), CDF(_sage_const_0p5 )]])
+print(C(('0x2', _sage_const_3 )), C(('2', '3')), C((' 2', _sage_const_3 )), C((b'2', _sage_const_3 )))
+for t in [('1.0', _sage_const_2 ), ('2/1', _sage_const_3 )]:
+    show(lambda: C(t))
+print(CyclotomicField('0x3'), CyclotomicField('011'), CyclotomicField('0b11'), len(K.primes_above(_sage_const_21 , degree='0x1')))
+print([R.smallest_integer() for R in K.primes_above('7/3')], len(K.primes_above('0x15')), len(K.primes_above(' 21 ')), len(K.primes_above('7.0')))
+print(len((P**_sage_const_1 ).factor()), list((P**_sage_const_1 ).factor()) == [(P, _sage_const_1 )], list((Q**_sage_const_2 ).factor()) == [(Q, _sage_const_2 )])

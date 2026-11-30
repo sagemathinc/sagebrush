@@ -79,3 +79,15 @@ show(lambda: a^2.5)
 print(CyclotomicField('3'), CyclotomicField(' 3'), len(K.primes_above(21, degree='1')), len(K.primes_above('21')))
 show(lambda: CyclotomicField('3.0'))
 show(lambda: K.primes_above(21, degree='1/1'))
+
+# powers of rational ideals and of prime-ideal powers, True as 1, absolute
+# norms; no complex value is a member; integer text as Sage reads it in
+# tuples, orders and degrees, rational text for primes_above
+print(((P**2)**2).norm(), (Q**2)**True == Q**2, (P**2).absolute_norm(), (Q**2)**3 == Q**6, ((Q**2)**2).norm(), (Q**2).absolute_norm(), (P**2)**0)
+print([v in C for v in [ComplexField(100)(1, 1), ComplexField(100)(1, 0), CC(0.5), CC(0.5, 1), CDF(0.5)]])
+print(C(('0x2', 3)), C(('2', '3')), C((' 2', 3)), C((b'2', 3)))
+for t in [('1.0', 2), ('2/1', 3)]:
+    show(lambda: C(t))
+print(CyclotomicField('0x3'), CyclotomicField('011'), CyclotomicField('0b11'), len(K.primes_above(21, degree='0x1')))
+print([R.smallest_integer() for R in K.primes_above('7/3')], len(K.primes_above('0x15')), len(K.primes_above(' 21 ')), len(K.primes_above('7.0')))
+print(len((P**1).factor()), list((P**1).factor()) == [(P, 1)], list((Q**2).factor()) == [(Q, 2)])
