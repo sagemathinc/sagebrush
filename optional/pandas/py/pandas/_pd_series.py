@@ -749,21 +749,18 @@ class Series(object):
             self._pd_set_labels(key, value)
             return
         positions, scalar = self._pd_getitem_positions(key)
-        shown = None
+        shown = listed = None
         if isinstance(value, Series) and X.is_bool_key(key):
             # (s[mask] = a Series: pandas' where, the Series aligned on all of this one's labels)
             value = _align_where(value, self._pd_index)._pd_take(positions)
-        # (a mask's list value as long as the Series goes through pandas' where, as an array: its missing values make
-        # an integer column float64; a shorter one is set as a list, as by .loc)
-        whole = X.is_bool_key(key) and isinstance(value, (list, tuple)) and len(value) == len(self)
-        if whole and value and \
-                all(isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_)) for v in value):
-            # (where's message shows a list of numbers as the array it makes)
-            shown = str(np.array(list(value)))
-        elif whole and any(v is None for v in value):
-            # (None makes it numpy's object array, which no numeric column holds)
-            shown, whole = "[%s]" % " ".join(str(v) for v in value), False
-        self._pd_set_positions(positions, value, shown=shown, listed=False if whole else None)
+        elif X.is_bool_key(key) and isinstance(value, (list, tuple, range, np.ndarray)) and \
+                np.ndim(value) == 1 and len(value) == len(self):
+            # (a mask's list-like value as long as the Series goes through pandas' where: as an array, of which the
+            # masked values are set; a shorter one is set as a list, as by .loc)
+            if not positions:
+                return
+            value, shown, listed = _where_values(value, positions, self._pd_col.dtype)
+        self._pd_set_positions(positions, value, shown=shown, listed=listed)
 
     def _pd_set_labels(self, key, value):
         try:
@@ -1311,6 +1308,29 @@ def _align_where(value, target):
     return Series._pd_new(_filled_take(value._pd_col, positions), target, value._pd_name)
 
 
+def _where_values(value, positions, dtype):
+    """s[mask] = a list-like as long as s, as pandas' where takes it: the
+    value as numpy's array (a list of numbers int64 or float64, of strings
+    pandas' str array, else an object array), its values at positions;
+    returns them with pandas' message form and whether they are a list."""
+    if isinstance(value, np.ndarray):
+        sel = value[np.asarray(positions, dtype=np.int64)]
+        return sel, None, False
+    vals = list(value)
+    if all(isinstance(v, (bool, np.bool_, int, float, np.integer, np.floating)) for v in vals) and \
+            all(-2**63 <= v < 2**63 for v in vals if isinstance(v, int)):
+        return np.array(vals)[np.asarray(positions, dtype=np.int64)], None, False
+    sel = [vals[p] for p in positions]
+    if all(isinstance(v, str) for v in vals):
+        shown = "<StringArray>\n[%s]\nLength: %d, dtype: str" % (", ".join(repr(v) for v in sel), len(sel))
+        return sel, shown, False
+    shown = "[%s]" % " ".join(str(v) for v in sel)
+    if dtype in INTS or dtype in FLOATS or dtype == "bool":
+        # (numpy's object array, which pandas sets into no numeric or bool column)
+        raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, dtype))
+    return sel, shown, False
+
+
 def _value_dtype(value):
     """The dtype of an array or Series value (None for others), which
     decides whether a smaller integer column takes it as it is."""
@@ -1318,6 +1338,8 @@ def _value_dtype(value):
         return str(value.dtype)
     if isinstance(value, Series) and isinstance(value._pd_col.dtype, str):
         return value._pd_col.dtype
+    if isinstance(value, Index) and isinstance(value._pd_column().dtype, str):
+        return value._pd_column().dtype
     return None
 
 
@@ -1329,6 +1351,13 @@ def _shown(value):
         return str(value)
     if isinstance(value, Series) and isinstance(value._pd_col._pd_values, np.ndarray) and value._pd_col.dtype is not DT:
         return str(value._pd_col._pd_values)
+    if isinstance(value, Index):
+        col = value._pd_column()
+        if col.dtype is STR:
+            vals = col.tolist()
+            return "<StringArray>\n[%s]\nLength: %d, dtype: str" % (", ".join(repr(v) for v in vals), len(vals))
+        if isinstance(col._pd_values, np.ndarray) and col.dtype is not DT:
+            return str(col._pd_values)
     return None
 
 

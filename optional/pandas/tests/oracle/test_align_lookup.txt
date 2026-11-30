@@ -1477,3 +1477,27 @@ np.int64(20)
 (['r'], ['x'], [[nan]], ['float64'])
 == empty-list.dtype-int64-no-rows
 ([], ['x'], [[]], ['int64'])
+== union-infer.bool-object-none
+([False, True, 1.0, nan], 'object', [[1.0, 2.0, 2.0, nan], [nan, 8.0, 8.0, nan]])
+== union-infer.object-ints-none
+([1.0, 2.0, nan], 'float64', [[1.0, 2.0, nan], [nan, 8.0, nan]])
+== union-infer.object-str-missing
+(['a', nan, nan], 'str', [[1.0, nan, nan], [9, 8, 8]])
+== union-infer.bool-object-bools
+([False, True, None], 'object', [[1.0, 2.0, nan], [nan, 8.0, 9.0]])
+== join-infer.int-object-bool
+([0, 1, 2], 'int64', [10.0, 12.0, 2.0])
+== join-infer.object-bool-int
+([0, True, 2], 'object', [10.0, 12.0, 2.0])
+== join-infer.int-object-bool.get-loc-false
+!! KeyError: False
+== join-infer.float-object-ints
+([0.0, 1.0, 1.5, 2.0], 'float64', [1.0, 2.0, 1.0, 2.0])
+== join-infer.object-object-ints
+([0, 1, 2, 3], 'int64', [1.0, 2.0, 1.0, 2.0])
+== join-infer.object-object-bools
+([False, True], 'bool', [1.0, 1.0])
+== join-infer.int-object-subset
+([0, 1, 2], 'int64', [2.0, 4.0, 3.0])
+== join-infer.int-object-strings
+([1, 2, 'a', 'b'], 'object', [1.0, 2.0, 1.0, 2.0])

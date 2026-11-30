@@ -177,9 +177,12 @@ def _float_positions_error(key):
     Index, Series = _ns()
     if isinstance(key, np.ndarray) and key.dtype.kind == "f":
         raise IndexError("arrays used as indices must be of integer (or boolean) type")
+    vals = key.tolist() if isinstance(key, (np.ndarray, Index, Series)) else list(key)
+    if not vals:
+        # (an empty Index or Series is an integer array to pandas' setting)
+        return
     obj = (isinstance(key, Index) and key._pd_column().dtype == "object") or \
         (isinstance(key, Series) and key._pd_col.dtype == "object")
-    vals = key.tolist() if isinstance(key, (np.ndarray, Index, Series)) else list(key)
     if obj or any(not _is_int(k) and not isinstance(k, (bool, np.bool_)) for k in vals):
         raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or "
                          "boolean arrays are valid indices")
