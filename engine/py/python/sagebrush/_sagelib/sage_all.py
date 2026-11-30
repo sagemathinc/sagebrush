@@ -2327,18 +2327,28 @@ prime_factors = prime_divisors
 
 
 
+def _padic_left(a, b):
+    """a compared with b, a p-adic element (by its class, not its class's
+    name), with a on the left: -1, 0 or 1; None when b is no p-adic or a
+    is not its scalar.  (The p-adics are a class only once loaded.)"""
+    m = _sys_limit.modules.get("_sage_padic")
+    if m is not None and type(b) is m.pAdicCappedRelativeElement:
+        return b._cmp_scalar_left(a)
+    return None
+
+
 def _rational_cmp(name, op):
     # a rational on the left of a p-adic comparison: Sage answers by the
     # operand order at unequal precisions, so the p-adic is asked with the
-    # rational first (an Integer is Python's int here, and stays reflected
-    # until it is a type of its own: design/integer.md, M1b)
+    # rational first (in pyjs an Integer is Python's int, and stays
+    # reflected until it is a type of its own: design/integer.md, M1b;
+    # CPython's Integer asks the same way, _sage_lang)
     base = getattr(_Fraction, name)
 
     def f(self, b):
-        if type(b).__name__ == "pAdicCappedRelativeElement":
-            c = b._cmp_scalar_left(self)
-            if c is not None:
-                return op(c, 0)
+        c = _padic_left(self, b)
+        if c is not None:
+            return op(c, 0)
         return base(self, b)
     f.__name__ = name
     return f

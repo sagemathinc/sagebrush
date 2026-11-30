@@ -55,3 +55,6 @@ for (p, ca, cb, x, y) in [(5, 7, 2, 1, 6), (2, 6, 3, 3, 7), (3, 5, 2, 4, 13), (5
 a = Zp(5, 6)(2, absprec=2)
 for n in [QQ(7)/2, QQ(1)/3, QQ(-26)/7, QQ(2)/1]:
     print(n, (n < a, n <= a, n > a, n >= a), (a < n, a <= n, a > n, a >= n))
+# a class named as the p-adics are is not one: its reflected order answers
+C = type("pAdicCappedRelativeElement", (), {"__gt__": lambda self, other: True, "__lt__": lambda self, other: True})
+print(QQ(1)/2 < C(), ZZ(1) < C(), QQ(1)/2 > C())

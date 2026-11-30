@@ -56,3 +56,6 @@ for (p, ca, cb, x, y) in [(_sage_const_5 , _sage_const_7 , _sage_const_2 , _sage
 a = Zp(_sage_const_5 , _sage_const_6 )(_sage_const_2 , absprec=_sage_const_2 )
 for n in [QQ(_sage_const_7 )/_sage_const_2 , QQ(_sage_const_1 )/_sage_const_3 , QQ(-_sage_const_26 )/_sage_const_7 , QQ(_sage_const_2 )/_sage_const_1 ]:
     print(n, (n < a, n <= a, n > a, n >= a), (a < n, a <= n, a > n, a >= n))
+# a class named as the p-adics are is not one: its reflected order answers
+C = type("pAdicCappedRelativeElement", (), {"__gt__": lambda self, other: True, "__lt__": lambda self, other: True})
+print(QQ(_sage_const_1 )/_sage_const_2  < C(), ZZ(_sage_const_1 ) < C(), QQ(_sage_const_1 )/_sage_const_2  > C())
