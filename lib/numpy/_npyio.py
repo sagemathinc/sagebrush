@@ -178,19 +178,72 @@ def _gunzip(data):
             pos += 1
 
 
+_ALIASES = {
+    "u8": "utf_8", "utf": "utf_8", "utf8": "utf_8", "cp65001": "utf_8", "utf8_ucs2": "utf_8", "utf8_ucs4": "utf_8",
+    "u16": "utf_16", "utf16": "utf_16", "utf_16le": "utf_16_le", "utf_16be": "utf_16_be",
+    "unicodelittleunmarked": "utf_16_le", "unicodebigunmarked": "utf_16_be",
+    "u32": "utf_32", "utf32": "utf_32", "utf_32le": "utf_32_le", "utf_32be": "utf_32_be",
+    "latin": "latin_1", "latin1": "latin_1", "l1": "latin_1", "iso8859": "latin_1", "iso8859_1": "latin_1",
+    "iso_8859_1": "latin_1", "8859": "latin_1", "cp819": "latin_1", "ibm819": "latin_1",
+    "us": "ascii", "us_ascii": "ascii", "646": "ascii", "cp367": "ascii", "ibm367": "ascii",
+    "windows_1252": "cp1252", "1252": "cp1252"}
+
+
+def _codec(encoding):
+    """The codec's name (codecs.lookup's, for the codecs read or written in
+    pieces here): 'UTF16' and 'utf-16' are utf_16; another name normalized."""
+    n = re.sub(r"[^0-9a-z.]+", "_", encoding.lower()).strip("_")
+    return _ALIASES.get(n, n)
+
+
 class _LazyText:
     """A text file read as Python's TextIOWrapper reads one (universal
     newlines), decoding its bytes only as far as they are read, so that an
     undecodable byte or a broken gzip member past what is read isn't an error."""
-    # (encodings decoded block by block; any other is decoded whole, at the first read)
-    _BLOCKWISE = {"utf-8", "utf8", "utf_8", "latin-1", "latin1", "iso-8859-1", "iso8859-1", "ascii", "us-ascii", "cp1252", "utf-8-sig", "utf_8_sig"}
+    # (encodings decoded block by block, 8192 bytes at a time as TextIOWrapper's; any other is decoded whole, at the
+    # first read)
+    _BLOCKWISE = {"utf_8", "latin_1", "ascii", "cp1252", "utf_8_sig"}
+    # (fixed width ones, by their code unit's size; utf-16 and utf-32 without a byte order mark are little-endian)
+    _UNITS = {"utf_16": 2, "utf_16_le": 2, "utf_16_be": 2, "utf_32": 4, "utf_32_le": 4, "utf_32_be": 4}
 
     def __init__(self, blocks, encoding):
-        self.blocks = blocks
+        self.blocks = self._pieces(blocks)
         self.encoding = encoding or "utf-8"
         self.text, self.at, self.cr, self.done = "", 0, False, False
         self.carry, self.first = b"", True
-        self.whole = self.encoding.lower() not in self._BLOCKWISE
+        self.codec = _codec(self.encoding)
+        self.whole = self.codec not in self._BLOCKWISE and self.codec not in self._UNITS
+
+    @staticmethod
+    def _pieces(blocks):
+        for block in blocks:
+            for k in range(0, len(block), 8192):
+                yield block[k:k + 8192]
+
+    def _unit_decode(self, raw, last):
+        # (UTF-16 or UTF-32 in pieces: whole code units, a high surrogate kept for the next piece; a BOM read at the
+        # start chooses the byte order, as the utf-16 and utf-32 codecs' own)
+        size = self._UNITS[self.codec]
+        if self.codec in ("utf_16", "utf_32"):
+            if len(raw) < size and not last:
+                return "", raw
+            bom = raw[:size]
+            order = "le"
+            if bom in (b"\xff\xfe", b"\xff\xfe\x00\x00"):
+                raw = raw[size:]
+            elif bom in (b"\xfe\xff", b"\x00\x00\xfe\xff"):
+                order, raw = "be", raw[size:]
+            self.codec += "_" + order
+        enc = self.codec.replace("_", "-")
+        if last:
+            return raw.decode(enc), b""
+        cut = len(raw) - len(raw) % size
+        if size == 2 and cut:
+            hi = raw[cut - 2:cut]
+            unit = hi[1] if enc.endswith("le") else hi[0]
+            if 0xD8 <= unit <= 0xDB:
+                cut -= 2
+        return raw[:cut].decode(enc), raw[cut:]
 
     def _more(self):
         if self.done:
@@ -199,10 +252,16 @@ class _LazyText:
             raw = b"".join(self.blocks)
             text = raw.decode(self.encoding)
             self.done = True
+        elif self.codec in self._UNITS:
+            block = next(self.blocks, None)
+            if block is None:
+                self.done = True
+            raw, self.carry = self.carry + (block or b""), b""
+            text, self.carry = self._unit_decode(raw, block is None)
         else:
             block = next(self.blocks, None)
             enc = self.encoding
-            if not self.first and enc.lower().replace("_", "-") == "utf-8-sig":
+            if not self.first and self.codec == "utf_8_sig":
                 enc = "utf-8"
             self.first = False
             if block is None:
@@ -290,7 +349,7 @@ class _GzipText:
         enc = self.encoding
         if self.parts:
             # (a byte order mark only at the start, as gzip.open's text wrapper writes)
-            enc = {"utf-8-sig": "utf-8", "utf-16": "utf-16-le", "utf-32": "utf-32-le"}.get(enc.lower().replace("_", "-"), enc)
+            enc = {"utf_8_sig": "utf-8", "utf_16": "utf-16-le", "utf_32": "utf-32-le"}.get(_codec(enc), enc)
         self.parts.append(s.encode(enc))
 
     def close(self):
@@ -813,8 +872,16 @@ def _pack(value, dtype):
     if isinstance(value, str) and dtype.kind in "biufc":
         # (NumPy's numeric setitem of text: Python's own parse of it)
         value = {"b": bool, "i": int, "u": int, "f": float, "c": complex}[dtype.kind](value)
-    if dtype.kind in "iu" and type(value) is int:
-        # (an integer the dtype can't hold: NumPy's OverflowError, which the reader reports as a conversion error)
+    if dtype.kind == "U" and isinstance(value, bytes):
+        # (NumPy's str setitem of bytes: decoded as ASCII)
+        value = value.decode("ascii")
+    if dtype.kind in "iu" and not isinstance(value, np.ndarray) and not (dtype.kind == "u" and isinstance(value, np.generic)):
+        # (NumPy's integer setitem: the value as a Python int (int(), so an int
+        # subclass, __index__, __int__, a float truncated, a NumPy scalar for a
+        # signed dtype), then NumPy's OverflowError for one the dtype can't hold,
+        # which the reader reports as a conversion error; NumPy scalars into an
+        # unsigned dtype are a C cast, which wraps)
+        value = int(value)
         _int_bounds([(value,)], dtype)
     one = np.empty(1, dtype=dtype)
     one[0] = value
@@ -898,6 +965,12 @@ def _read(fname, *, delimiter=',', comment='#', quote='"', imaginary_unit='j', u
         arr = _load(data, delimiter, comment, quote, usecols, skiplines, max_rows, converters, dtype, encoding, filelike, byte_converters,
                     ('>' + orig[1:]) if refuse else None)
         if flexible:
+            if converters is not None:
+                # (a converter's bytes are text decoded as ASCII, as NumPy's str setitem)
+                for i in range(arr.shape[0]):
+                    for j in range(arr.shape[1]):
+                        if isinstance(arr[i, j], bytes):
+                            arr[i, j] = arr[i, j].decode("ascii")
             arr = arr.astype(read_dtype)
     arr = _ensure_ndmin(arr, ndmin)
     if arr.shape:
@@ -1089,6 +1162,11 @@ class StringConverter:
 
     @classmethod
     def _getdtype(cls, val):
+        # (np.array(val).dtype: an object that is no number, text or array, a converter's own class say, is object,
+        # even with __index__ or __float__)
+        if not (val is None or isinstance(val, (bool, int, float, complex, str, bytes, np.generic, np.ndarray, list, tuple))
+                or hasattr(val, "__array__") or hasattr(val, "__array_interface__")):
+            return np.dtype(object)
         return np.array(val).dtype
 
     @classmethod
@@ -1776,6 +1854,14 @@ def _wrap(v, bits, signed):
 _NOREAD = object()  # (a scanf that read no number: a matching failure)
 
 
+class _Pushed:
+    """A value read with an invalid character pushed back after it (CDOUBLE_scan's
+    ungetc('a')): no separator can follow it."""
+
+    def __init__(self, value):
+        self.value = value
+
+
 def _scan_int(b, i, n, bits, signed):
     # glibc's scanf %d / %u: strtol or strtoul (a sign either way), clamped at 64 bits, then the C cast
     k = _skip_cspace(b, i, n)
@@ -1869,17 +1955,22 @@ def _element_reader(dtype, scan):
         return scan_bool
     if scan and k == "c":
         def scan_complex(b, i, n):
+            # (CDOUBLE_scan: the real part, then a peek at the next character, whether the real part read or not)
             re_, j = _ftolf(b, i, n)
-            if re_ is None or re_ is _NOREAD:
-                return re_, j
+            if re_ is None:
+                return None, j
+            ok = re_ is not _NOREAD
             if j < n and b[j] in "+-":
                 im, k = _ftolf(b, j, n)
                 if im is not None and im is not _NOREAD and k < n and b[k] == "j":
-                    return complex(re_, im), k + 1
-                return complex(re_, 0.0), j
+                    return (complex(re_, im) if ok else _NOREAD), k + 1
+                # (the character after it read, and an invalid one pushed back in its place: the file's position is
+                # after the imaginary part's text, or one before the end at the end; no separator follows)
+                end = k if k < n else n - 1
+                return (_Pushed(complex(re_, 0.0)) if ok else _NOREAD), end
             if j < n and b[j] == "j":
-                return complex(0.0, re_), j + 1
-            return complex(re_, 0.0), j
+                return (complex(0.0, re_) if ok else _NOREAD), j + 1
+            return (complex(re_, 0.0) if ok else _NOREAD), j
         return scan_complex
     if k == "b":
         def boolean(b, i, n):
@@ -1960,7 +2051,14 @@ def _from_text(b, dtype, count, sep, scan):
                 status = -1
                 break
             if v is _NOREAD:
+                # (what the scan consumed stays consumed: a sign, whitespace)
+                i = j
                 status = -2
+                break
+            if type(v) is _Pushed:
+                values.append(v.value)
+                i = j
+                status = -1 if count == len(values) else -2
                 break
         else:
             if i >= n:
@@ -2012,12 +2110,17 @@ def fromstring(string, dtype=None, count=-1, sep='', *, like=None):
         array([1, 2])
     """
     # (the arguments converted first, then like=, as NumPy's argument parser does)
+    # (NumPy's "s#" conversion: a str or bytes; another buffer, even a read-only memoryview, is refused)
     if isinstance(string, str):
         b = string.encode("utf-8")
-    elif isinstance(string, (bytes, bytearray, memoryview)):
+    elif isinstance(string, bytes):
         b = bytes(string)
     else:
-        raise TypeError("a bytes-like object is required, not '%s'" % (type(string).__name__,))
+        try:
+            memoryview(string)
+        except TypeError:
+            raise TypeError("a bytes-like object is required, not '%s'" % (type(string).__name__,)) from None
+        raise TypeError("fromstring() argument 1 must be read-only bytes-like object, not %s" % (_qualname(type(string)),))
     given = (dtype, count, sep)
     dtype, refuse = _native(dtype)
     dtype = np.dtype(float if dtype is None else dtype)
@@ -2044,6 +2147,12 @@ def fromstring(string, dtype=None, count=-1, sep='', *, like=None):
     return _array(values, dtype, len(values) if count < 0 else count)
 
 
+def _qualname(t):
+    # (a C type's tp_name, as CPython's argument errors show it: "array.array", "numpy.ndarray", "bytearray")
+    m = getattr(t, "__module__", "builtins")
+    return m + "." + t.__name__ if m in ("array", "mmap", "numpy") else t.__name__
+
+
 def _given(names, values, defaults):
     # (the keywords a C function's like= dispatch passes on: those given; here, those not at their defaults)
     return {k: v for k, v, d in zip(names, values, defaults) if not (v is d or (type(v) is type(d) and v == d))}
@@ -2057,7 +2166,15 @@ def _check_sep(sep, name, k=4):
         raise ValueError("embedded null character")
 
 
-_ASCII_CODECS = {"utf-8", "utf8", "utf_8", "ascii", "us-ascii", "latin-1", "latin1", "iso-8859-1", "iso8859-1", "cp1252"}
+_ASCII_CODECS = {"utf_8", "ascii", "latin_1", "cp1252"}
+
+
+def _is_ascii(data):
+    try:
+        data.decode("ascii")
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 def _text_handle(f):
@@ -2123,6 +2240,8 @@ def fromfile(file, dtype=None, count=-1, sep='', offset=0, *, like=None):
     if offset != 0 and sep != "":
         raise TypeError("'offset' argument only permitted for binary files")
     own = isinstance(file, (str, bytes))
+    if isinstance(file, bytes):
+        file = os.fsdecode(file)
     f = open(file, "rb") if own else _real_file(file, False)
     text = None
     if not own and _text_handle(f):
@@ -2157,8 +2276,9 @@ def fromfile(file, dtype=None, count=-1, sep='', offset=0, *, like=None):
             if refuse:
                 raise refuse
             if dt.kind == "U":
-                # (UCS4 code units, NUL padded)
-                return np.array([data[k * size:(k + 1) * size].decode("utf-32-le").rstrip("\x00") for k in range(n)], dtype=dt)
+                # (UCS4 code units, NUL padded; a lone surrogate is kept, as NumPy's; a unit past U+10FFFF is an
+                # error here (NumPy's is a SystemError))
+                return np.array([data[k * size:(k + 1) * size].decode("utf-32-le", "surrogatepass").rstrip("\x00") for k in range(n)], dtype=dt)
             return np.frombuffer(data[:n * size], dtype=dt).copy()
         if dt.kind not in "biufc":
             raise ValueError("Unable to read character files of that array type")
@@ -2175,9 +2295,28 @@ def fromfile(file, dtype=None, count=-1, sep='', offset=0, *, like=None):
         if own:
             f.close()
         elif text is not None:
-            # (the text file left after the bytes read)
-            done = f.getvalue()[:f.tell()].decode(text.encoding, "replace")
-            text.seek(len(done.replace("\r\n", "\n").replace("\r", "\n")))
+            _text_after(text, f.getvalue(), f.tell())
+
+
+def _text_after(text, raw, pos):
+    """A text file read as bytes left after its first pos bytes, as NumPy's
+    seek of the file to the position it read to.  Sagebrush's text file is
+    its decoded text (newlines translated unless newline= was given), so a
+    position between a \\r and a \\n leaves the \\n to be read next, as a
+    TextIOWrapper does: the text is decoded on both sides of it."""
+    done = raw[:pos].decode(text.encoding, "replace")
+    content = text.getvalue()
+    if "\r" in content:
+        # (newline= given: the text as decoded)
+        text.seek(len(done))
+        return
+    head = done.replace("\r\n", "\n").replace("\r", "\n")
+    if done.endswith("\r"):
+        whole = raw.decode(text.encoding, "replace")
+        if whole.startswith(done) and whole[len(done):len(done) + 1] == "\n":
+            rest = whole[len(done):].replace("\r\n", "\n").replace("\r", "\n")
+            io.StringIO.__init__(text, head + rest)
+    text.seek(len(head))
 
 
 def tofile(a, fid, sep='', format='%s'):
@@ -2187,20 +2326,27 @@ def tofile(a, fid, sep='', format='%s'):
     if isinstance(fid, os.PathLike):
         fid = os.fspath(fid)
     own = isinstance(fid, (str, bytes))
+    if isinstance(fid, bytes):
+        fid = os.fsdecode(fid)
     f = open(fid, "wb") if own else _real_file(fid, True)
-    if not own and hasattr(f, "flush"):
-        f.flush()
-    write = f.write
-    if not own and isinstance(f, io.StringIO):
-        # (NumPy writes the bytes past the file's encoding: the same text only for ASCII in an ASCII-compatible encoding)
-        def write(data, _w=f.write, enc=getattr(f, "encoding", None) or "utf-8"):
-            try:
-                text = data.decode("ascii")
-            except UnicodeDecodeError:
-                text = None
-            if text is None or enc.lower() not in _ASCII_CODECS:
+    text = None
+    if not own and _text_handle(f):
+        # (NumPy writes the bytes past the file's encoding: ASCII text in an ASCII-compatible encoding is the same
+        # text; other bytes are written after the file's text, which a file written to its end allows: the file is
+        # then appended to, as its later text goes after them)
+        if _codec(f.encoding or "utf-8") in _ASCII_CODECS and (sep != "" or a.dtype.kind == "O" or _is_ascii(a.tobytes(order="C"))):
+            def write(data, _w=f.write):
+                _w(data.decode("ascii"))
+        else:
+            if "+" in f.mode or "r" in f.mode or f.tell() != len(f.getvalue()):
                 raise _text_refused("ndarray.tofile")
-            _w(text)
+            text, parts = f, []
+            write = parts.append
+        f.flush()
+    else:
+        if not own and hasattr(f, "flush"):
+            f.flush()
+        write = f.write
     try:
         if sep == "":
             if a.dtype.kind == "O":
@@ -2220,3 +2366,9 @@ def tofile(a, fid, sep='', format='%s'):
     finally:
         if own:
             f.close()
+        elif text is not None:
+            with open(text.name, "ab") as g:
+                g.write(b"".join(parts))
+            if not text._append:
+                text._append = True
+                text._reset()

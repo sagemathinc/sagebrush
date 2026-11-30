@@ -358,3 +358,109 @@ exec("from numpy import *", star)
 show("60a", lambda: [n in star for n in ("loadtxt", "genfromtxt", "savetxt", "fromstring", "fromfile")])
 show("61a", lambda: np.fromstring("1\x002", sep="\x00"))
 show("61b", lambda: np.fromfile(path("one.txt"), sep="a\x00"))
+# the third review's cases: integer setitem of a converter's result, decoding in pieces (one gzip member, UTF-16),
+# BOM aliases, the position after a scan error, text handles, fromstring's argument, byte-string names, str setitem
+# of bytes, a converter's object result in genfromtxt, a lone surrogate
+
+
+class MyInt(int):
+    pass
+
+
+class Index:
+    def __init__(self, v):
+        self.v = v
+
+    def __index__(self):
+        return self.v
+
+
+class IntOnly:
+    def __int__(self):
+        return 128
+
+
+for k, (dt, v) in enumerate([("int8", MyInt(128)), ("int8", Index(128)), ("int8", IntOnly()), ("int8", np.int16(300)),
+                             ("int8", np.int16(-128)), ("uint8", np.int16(-1)), ("uint8", np.float64(256)), ("uint8", MyInt(-1)),
+                             ("int8", MyInt(5)), ("int8", 300.0), ("int64", np.uint64(2**64 - 1)), ("int8", Index(-3))]):
+    show("62%s" % "abcdefghijkl"[k], lambda: L("x", dtype=dt, converters=lambda s: v))
+
+
+def err_type(f):
+    try:
+        return f()
+    except Exception as e:
+        return type(e).__name__
+
+
+one_gz = path("one.gz", gz_member(b"1\n" * 25001 + b"\xff\n"))
+u16_odd = path("u16odd.txt", ("1\n" * 25001).encode("utf-16") + b"\x00")
+for k, f in enumerate((np.loadtxt, np.genfromtxt)):
+    show("63%d" % k, lambda: (f(one_gz, max_rows=1), f(u16_odd, max_rows=1, encoding="utf-16"), f(u16_odd, max_rows=1, encoding="UTF16")))
+    show("64%d" % k, lambda: (err_type(lambda: f(one_gz)), err_type(lambda: f(u16_odd, encoding="utf-16"))))
+pair = "a" * 4094 + "\U0001F600\n" + "b" * 3 + "\n"
+for k, enc in enumerate(("utf-16", "utf-16-le", "utf-16-be", "utf-32", "UTF_32BE", "u16")):
+    show("65%d" % k, lambda: [(len(s), ord(s[-1])) for s in np.loadtxt(path("pair%d.txt" % k, pair.encode(enc)), dtype=str, encoding=enc).tolist()])
+show("65z", lambda: np.loadtxt(path("be.txt", b"\xfe\xff\x001\x00 \x002"), encoding="utf-16"))
+show("66a", lambda: (np.savetxt(path("U16.gz"), [1, 2], header="header", fmt="%d", encoding="UTF16"), _zlib.decompress(raw("U16.gz"), 31)))
+show("66b", lambda: (np.savetxt(path("U32.gz"), [1], fmt="%d", encoding="utf_32"), _zlib.decompress(raw("U32.gz"), 31)))
+
+
+def scan_position(data, dtype, **k):
+    with open(path("s6.txt", data), "rb") as f:
+        try:
+            r = np.fromfile(f, sep=",", dtype=dtype, **k)
+        except ValueError as e:
+            r = str(e)
+        return r, f.tell(), f.read()
+
+
+for k, (data, dt) in enumerate([(b"1+2,3", complex), (b"1,  -q", float), (b"1+", complex), (b"1+q", complex), (b"1-2x,3", complex),
+                                (b"1,+", float), (b"1, -q", int), (b"1,-", int), (b"1, -q", bool), (b"1, -", complex), (b"1,j", complex),
+                                (b"1,+-2j,3", complex), (b"1,1.e", float)]):
+    show("67%s" % "abcdefghijklm"[k], lambda: scan_position(data, dt))
+show("67n", lambda: scan_position(b"1+2,3", complex, count=1))
+show("67o", lambda: scan_position(b"1+2", complex, count=1))
+
+
+def from_text_handle_rest(data, newline=None):
+    with open(path("crlf2.bin", data), "r", newline=newline) as f:
+        return np.fromfile(f, dtype="u1", count=2), f.tell(), f.read()
+
+
+show("68a", lambda: from_text_handle_rest(b"A\r\nB"))
+show("68b", lambda: from_text_handle_rest(b"AB\r\nC"))
+show("68c", lambda: from_text_handle_rest(b"A\r\nB", newline=""))
+
+
+def to_text_handle_raw(enc, text=""):
+    with open(path("th2.txt"), "w", encoding=enc) as f:
+        f.write(text)
+        np.array([1, 2]).tofile(f, sep=",")
+        f.write("x")
+    return raw("th2.txt")
+
+
+show("68d", lambda: to_text_handle_raw("utf-16-le"))
+show("68e", lambda: to_text_handle_raw("utf-16-le", "ab"))
+show("68f", lambda: to_text_handle_raw("utf-8", "ab"))
+import array as _array  # noqa: E402
+for k, s in enumerate((bytearray(b"1 2"), memoryview(b"1 2"), _array.array("b", b"1 2"), 5)):
+    show("69%d" % k, lambda: np.fromstring(s, sep=" "))
+bname = path("bname.bin", b"\x07").encode()
+show("70a", lambda: np.fromfile(bname, dtype="u1"))
+show("70b", lambda: (np.array([7, 8], dtype="u1").tofile(path("bname2.bin").encode()), raw("bname2.bin")))
+show("70c", lambda: (np.array([7, 8], dtype="u1").tofile(path("bname3.bin").encode(), sep=","), raw("bname3.bin")))
+for k, (dt, v) in enumerate([("U3", b"abc"), ("U2", b"abc"), ("U", b"abc"), ("U3", b"\xffbc"), ("U3", 12)]):
+    show("71%d" % k, lambda: L("x", dtype=dt, converters=lambda s: v))
+
+
+class Marker:
+    def __index__(self):
+        return 1
+
+
+show("72a", lambda: (lambda r: (r.dtype, r.shape, type(r.item()).__name__))(G("1", dtype="u1", converters={0: lambda s: Marker()})))
+show("72b", lambda: (lambda r: (r.dtype, r.shape, type(r.item()).__name__))(G("1", dtype=None, converters={0: lambda s: Marker()})))
+show("73a", lambda: np.fromfile(path("sur.bin", b"\x00\xd8\x00\x00"), dtype="U1"))
+show("73b", lambda: np.fromfile(path("sur2.bin", b"a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00a\x00\x00\x00"), dtype="U2"))
