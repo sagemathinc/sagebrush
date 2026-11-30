@@ -46,15 +46,49 @@ def _vec(v):
 
 def _check_attrs(*vs):
     for v in vs:
-        if v.attrs and set(v.attrs) != {"names"}:
-            raise NotSupported("operands with attributes other than names")
+        if v.attrs and not set(v.attrs) <= {"names", "dim", "dimnames"}:
+            raise NotSupported("operands with attributes other than names, dim and dimnames")
+
+
+def _dim(v):
+    return v.attrs.get("dim") if v.attrs else None
+
+
+def _conform(x, y, call):
+    """R's rule for a binary operator's arrays (R 4.5.3, rill-tests/arith/test_3.R): two arrays need equal dims
+    ("non-conformable arrays"); with one array, a vector longer than it is an error naming no call (unless the
+    array is empty), and a shorter one recycles."""
+    xd, yd = _dim(x), _dim(y)
+    if xd is not None and yd is not None:
+        if list(xd.data) != list(yd.data):
+            raise RError("non-conformable arrays", call)
+    elif xd is not None or yd is not None:
+        a, v = (x, y) if xd is not None else (y, x)
+        if a.data and len(v.data) > len(a.data):
+            raise RError("dims [product %d] do not match the length of object [%d]" % (len(a.data), len(v.data)))
 
 
 def _result_attrs(n, x, y=None):
-    """The names an operator's result keeps (R 4.5.3, rill-tests/access/): the longer operand's, or the first's
-    when they are as long; none where that operand has none."""
+    """The attributes an operator's result keeps (R 4.5.3, rill-tests/access/ and arith/test_3.R).
+    - A unary operator keeps all of its operand's.
+    - With an array among the operands: its dim, from an array as long as the result (none if the result is
+      shorter, as m + numeric(0) is), and the first array's dimnames, or the second's; never names.
+    - Else the names of the longer operand, or of the first when they are as long; none where it has none."""
+    if y is None:
+        return dict(x.attrs) if x.attrs else None
+    arrays = [v for v in (x, y) if _dim(v) is not None]
+    if arrays:
+        whole = [v for v in arrays if len(v.data) == n]
+        if not whole:
+            return None
+        attrs = {"dim": whole[0].attrs["dim"]}
+        for v in whole:
+            if "dimnames" in v.attrs:
+                attrs["dimnames"] = v.attrs["dimnames"]
+                break
+        return attrs
     for v in (x, y):
-        if v is not None and len(v.data) == n and v.attrs:
+        if len(v.data) == n and v.attrs:
             return {"names": v.attrs["names"]}
     return None
 
@@ -322,6 +356,7 @@ def arith(sess, call, args):
     _check_attrs(x, y)
     if x.type == "character" or y.type == "character":
         raise RError("non-numeric argument to binary operator", call)
+    _conform(x, y, call)
     if x.type == "complex" or y.type == "complex":
         if op in ("%%", "%/%") and x.data and y.data:
             raise RError("unimplemented complex operation")  # (R names no call here: rill-tests/print/)
@@ -427,6 +462,7 @@ def compare(sess, call, args):
     op = call.fn.name
     x, y = _vec(args[0][1]), _vec(args[1][1])
     _check_attrs(x, y)
+    _conform(x, y, call)
     t = max(x.type, y.type, key=RANK.get)
     if t == "complex" and op not in ("==", "!="):
         raise RError("invalid comparison with complex values", call)
@@ -472,6 +508,7 @@ def logic(sess, call, args):
     for v in (x, y):
         if v.type not in ("logical", "integer", "double"):
             raise RError("operations are possible only for numeric, logical or complex types", call)
+    _conform(x, y, call)
     n = _lengths(x, y, call, sess)
     with mem.reserve(n, "logical", (len(x.data), "logical"), (len(y.data), "logical")):
         xd, yd = _logical_data(x), _logical_data(y)
