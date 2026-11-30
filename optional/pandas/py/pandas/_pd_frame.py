@@ -1651,9 +1651,9 @@ class DataFrame(object):
         can_hold_element); one block that holds it is set through it (a copy,
         on write). Columns of one dtype taken as one block."""
         from ._pd_category import CatColumn
-        if not len(self) or len(self._pd_cols) == 1 and (self._pd_cols[0].dtype is STR or
-                                                          isinstance(self._pd_cols[0], CatColumn)):
-            # (an extension array holds any value)
+        if not len(self) or not self._pd_cols or len(self._pd_cols) == 1 and (self._pd_cols[0].dtype is STR or
+                                                                              isinstance(self._pd_cols[0], CatColumn)):
+            # (an extension array holds any value; no column, nothing to set)
             return False
         if not self._pd_one_block("setting no row", True):
             return True

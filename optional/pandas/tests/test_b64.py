@@ -520,3 +520,28 @@ _GB5T = {
 }
 for _how in _GB5T:
     case("review5.groupby-key-tuple.%s" % _how, lambda how=_how: _gb4(_GB5T[how]))
+
+# (review 6) setting no row of a frame with no column leaves it as it is
+def _set6(how):
+    d = DataFrame(index=[0, 1, 2])
+    how(d)
+    return state(d)
+
+
+_SET6 = {"loc-list": _L([]), "iloc-array": _I(np.array([], dtype=np.int64)), "loc-list-none": _L([], None)}
+for _how in _SET6:
+    case("review6.no-column-no-row.%s" % _how, lambda how=_how: _set6(_SET6[how]))
+
+# (review 6) take's positions cast to integers first: floats and strings of negative integers make a copy too
+_GB6T = {
+    "series-tuple-float": lambda d: d.k.take((-3., -2., -1.)),
+    "series-tuple-str": lambda d: d.k.take(("-3", "-2", "-1")),
+    "series-list-float": lambda d: d.k.take([-3., -2., -1.]),
+    "series-array-float": lambda d: d.k.take(np.array([-3., -2., -1.])),
+    "frame-tuple-float": lambda d: d.take((-3., -2., -1.)).k, "frame-list-str": lambda d: d.take(["-3", "-2", "-1"]).k,
+    "series-truncated-to-zero": lambda d: d.k.take((-0.5, 1, 2)),
+    "series-str-range": lambda d: d.k.take(("0", "1", "2")),
+    "series-float-range": lambda d: d.k.take((0., 1., 2.)),
+}
+for _how in _GB6T:
+    case("review6.groupby-key-take-cast.%s" % _how, lambda how=_how: _gb4(_GB6T[how]))

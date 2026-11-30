@@ -682,3 +682,27 @@ RangeIndex(start=0, stop=30, step=30)
 ((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
 == review5.groupby-key-tuple.series-take-mixed
 ((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review6.no-column-no-row.loc-list
+((3, 0), [0, 1, 2], 'int64', 'Index', [], None, [], [])
+== review6.no-column-no-row.iloc-array
+((3, 0), [0, 1, 2], 'int64', 'Index', [], None, [], [])
+== review6.no-column-no-row.loc-list-none
+((3, 0), [0, 1, 2], 'int64', 'Index', [], None, [], [])
+== review6.groupby-key-take-cast.series-tuple-float
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review6.groupby-key-take-cast.series-tuple-str
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review6.groupby-key-take-cast.series-list-float
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review6.groupby-key-take-cast.series-array-float
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review6.groupby-key-take-cast.frame-tuple-float
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review6.groupby-key-take-cast.frame-list-str
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[2, 2], [30, 30]], ['int64', 'int64'])
+== review6.groupby-key-take-cast.series-truncated-to-zero
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review6.groupby-key-take-cast.series-str-range
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review6.groupby-key-take-cast.series-float-range
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
