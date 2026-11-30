@@ -17,7 +17,8 @@ async function session() {
     const n = ++id;
     await s.handle({ id: n, code });
     const of = (stream: string) => msgs.filter((m) => m.id === n && m.stream === stream).map((m) => m.text).join("");
-    return { out: of("stdout"), err: of("stderr"), shown: msgs.filter((m) => m.id === n && m.display).map((m) => JSON.parse(JSON.stringify(m.display))) };
+    const seq = msgs.filter((m) => m.id === n && (m.stream || m.display)).map((m) => (m.display ? "display" : `${m.stream}:${m.text}`));
+    return { out: of("stdout"), err: of("stderr"), shown: msgs.filter((m) => m.id === n && m.display).map((m) => JSON.parse(JSON.stringify(m.display))), seq };
   };
 }
 
@@ -158,8 +159,16 @@ test("the lookup, the call's arguments, what it returns and text/plain are isola
   assert.deepEqual(unrepr.shown, [{ "text/markdown": "**KEEP**" }]);
   // (the object's repr made in IPython.core.formatters, as IPython's _safe_repr: a warning __repr__ gives is that
   //  module's, and the exception it raises is still being handled while its own repr is made)
-  const fromRepr = await run(`from IPython.display import display\nimport warnings\nclass C:\n    def __repr__(self):\n        warnings.warn('repr diagnostic', stacklevel=2)\n        return 'WARN_REPR'\n    def _repr_html_(self): return 42\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('ignore')\n    warnings.filterwarnings('always', category=FormatterWarning)\n    warnings.filterwarnings('always', module=r'^IPython\\.display$')\n    display(C())\nprint([x.category.__name__ for x in w])`.replace("import warnings", () => "import warnings\nfrom IPython.core.formatters import FormatterWarning"));
+  const fromReprCode = `from IPython.display import display\nimport warnings\nclass C:\n    def __repr__(self):\n        warnings.warn('repr diagnostic', stacklevel=2)\n        return 'WARN_REPR'\n    def _repr_html_(self): return 42\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('ignore')\n    warnings.filterwarnings('always', category=FormatterWarning)\n    warnings.filterwarnings('always', module=r'^IPython\\.display$')\n    display(C())\nprint([x.category.__name__ for x in w])`.replace("import warnings", () => "import warnings\nfrom IPython.core.formatters import FormatterWarning");
+  const fromRepr = await run(fromReprCode);
   assert.equal(fromRepr.out, "WARN_REPR\n['FormatterWarning']\n", "the repr's warning is IPython.core.formatters'");
+  // (IPython's frames above the repr: a warning it gives at a stacklevel of up to 5 is still IPython.core.formatters')
+  const deep = await run(fromReprCode.replace("stacklevel=2", "stacklevel=4"));
+  assert.equal(deep.out, "WARN_REPR\n['FormatterWarning']\n", "stacklevel=4 is IPython.core.formatters' too");
+  // (what the repr prints goes out before the warning, as IPython's kernel streams it)
+  const order = await run(`print('BEGIN')\nclass C:\n    def __repr__(self):\n        print('REPR_STDOUT')\n        return 'PLAIN'\n    def _repr_html_(self): return 42\n    def _repr_markdown_(self): return '**KEEP**'\nfrom IPython.display import display\ndisplay(C())`);
+  const at = (t: string) => order.seq.findIndex((x: string) => x.includes(t));
+  assert.ok(at("BEGIN") < at("REPR_STDOUT") && at("REPR_STDOUT") < at("FormatterWarning") && at("FormatterWarning") < order.seq.indexOf("display"), order.seq.join(" | "));
   const active = await run(`import sys\nclass E(Exception):\n    def __repr__(self): return 'EXC_ACTIVE' if sys.exc_info()[1] is self else 'EXC_INACTIVE'\n` + cls(`    def __repr__(self): raise E()\n    def _repr_html_(self): return 42\n    def _repr_markdown_(self): return '**KEEP**'`));
   assert.match(active.err, /for object: un-repr-able object \(EXC_ACTIVE\)/);
   // (_ipython_display_ raising: said, and the value then shown by its formatters)

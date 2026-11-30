@@ -1,6 +1,7 @@
 """IPython.core.formatters: its FormatterWarning, which a display formatter's return of the wrong type is warned with
 (src/runtime/index.ts returnOk), through warnings, so its filters apply as IPython's do."""
 
+import sys
 import warnings
 
 
@@ -16,9 +17,22 @@ def _safe_repr(obj):
         return "un-repr-able object (%r)" % e
 
 
+def _check_return(format_type, r, expected, obj):
+    # (as IPython's BaseFormatter._check_return: the text, the object's repr made here; what the repr printed goes out
+    # before the warning, as IPython's kernel streams it)
+    text = ("%s formatter returned invalid type %s (expected %s) for object: %s"
+            % (format_type, type(r), expected, _safe_repr(obj)))
+    sys.stdout.flush()
+    warnings.warn(text, FormatterWarning)
+
+
+def _call(format_type, r, expected, obj):
+    # (BaseFormatter.__call__'s frame, which calls _check_return)
+    _check_return(format_type, r, expected, obj)
+
+
 def _warn(format_type, r, expected, obj):
-    # (from this module, as IPython's formatters warn: a filter naming IPython.core.formatters applies, and one naming
-    # the module that called display() does not; the object's repr is made here too, so a warning its __repr__ gives
-    # is this module's as well)
-    warnings.warn("%s formatter returned invalid type %s (expected %s) for object: %s"
-                  % (format_type, type(r), expected, _safe_repr(obj)), FormatterWarning)
+    # (DisplayFormatter.format's frame: from this module, as IPython's formatters warn, so a filter naming
+    # IPython.core.formatters applies and one naming the module that called display() does not; a warning the object's
+    # __repr__ gives finds IPython's frames above it, this module's to a stacklevel of 5)
+    _call(format_type, r, expected, obj)
