@@ -285,3 +285,15 @@ show("long mixed index", lambda: v[:, None][2**53 + 1, [0]].tolist())
 show("long mixed index out", lambda: v[:, None][2**53 + 2, [0]].tolist())
 for key in (1.5, "a", np.float64(2.0)):
     show(("long index invalid", repr(key)), lambda: v[key])
+# an empty view of a long axis indexed past 2**53 (no offset is read from it); an array index on a long axis, negative
+# too, exactly; an empty slice's strides (NumPy's step 1), a long step's too
+z = np.empty(0, "i1").reshape(0, 2**54)
+show("empty long index", lambda: z[:, 2**53 + 1].shape)
+show("empty long slice", lambda: (z[:, 2**53 + 1:2**53 + 5].shape, z[:, 2**53 + 1:2**53 + 9:2].strides))
+show("empty long array index", lambda: z[:, [5, -1]].shape)
+u = np.broadcast_to(np.int8(7), (2**53 + 4,))
+show("long array index", lambda: (u[[-1]].tolist(), u[None, :][:, [-1]].tolist(), u[np.array([-1, 5, 2**53 + 2])].tolist()))
+show("long array index 2-d", lambda: np.broadcast_to(np.int8(3), (2, 2**53 + 4))[:, [-1, 0, -2**53 - 4]].tolist())
+for key in (slice(4, 4, 2**53 + 1), slice(4, 4, 3), slice(3, 1, 2), slice(1, 3, -2**60), slice(0, 0, -1)):
+    show(("empty slice strides", repr(key)), lambda: np.arange(4, dtype="i1")[key].strides)
+show("empty slice strides 3-d", lambda: np.arange(24, dtype="i2").reshape(2, 3, 4)[None, 5:1, ..., 3:None:-2].strides)

@@ -1434,6 +1434,9 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
     // past 2**53, exStrides)
     const axes: number[] = [], steps: bigint[] = [];
     let off = a.offset, d = 0;
+    // (an array with no elements: no offset is ever read, so a long axis's start or index moves it by nothing, never
+    // refused as a dimension a double doesn't hold)
+    const empty0 = a.size === 0;
     for (const k of items) {
       if (k === null) {
         shape.push(1);
@@ -1442,7 +1445,9 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
         steps.push(0n);
       } else if (k instanceof O.PySlice) {
         // (a long axis, or a step a double may not hold, read exactly: longSlice; its exact step for the strides)
-        const [start, step, n, stepEx]: [number, number, number, bigint | null] = longSliceNeeded(k, a.shape[d]) ? longSlice(k, a.shape[d], a.strides[d]) : [...O.sliceIndices(k, a.shape[d]), null];
+        let [start, step, n, stepEx]: [number, number, number, bigint | null] = longSliceNeeded(k, a.shape[d]) ? longSlice(k, a.shape[d], empty0 ? 0 : a.strides[d]) : [...O.sliceIndices(k, a.shape[d]), null];
+        // (an empty slice's step is 1 and its start 0, as NumPy's get_view_from_index sets them: its stride the axis's)
+        if (n === 0) [start, step, stepEx] = [0, 1, 1n];
         off += start * a.strides[d];
         shape.push(n);
         strides.push(a.strides[d] * step);
@@ -1450,7 +1455,7 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
         steps.push(stepEx ?? BigInt(step));
         d++;
       } else {
-        const i = a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, a.strides[d]) : intIndex(k, a.shape[d], d);
+        const i = a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, empty0 ? 0 : a.strides[d]) : intIndex(k, a.shape[d], d);
         off += i * a.strides[d];
         d++;
       }
@@ -1476,11 +1481,13 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
   type Ent = { axis: number; kind: "slice" | "adv" | "new"; n?: number; stride?: number; start?: number; step?: number; idx?: NDArray };
   const ents: Ent[] = [];
   let d = 0;
+  // (no offset is read from an array with no elements: a long axis's start or index moves it by nothing)
+  const empty0 = a.size === 0;
   for (const k of items) {
     if (k === null) ents.push({ axis: -1, kind: "new" });
     else if (k instanceof O.PySlice) {
       // (a long axis's slice exactly, longSlice: its start 0 where the axis is broadcast)
-      const [start, step, n] = a.shape[d] > Number.MAX_SAFE_INTEGER ? longSlice(k, a.shape[d], a.strides[d]) : O.sliceIndices(k, a.shape[d]);
+      const [start, step, n] = a.shape[d] > Number.MAX_SAFE_INTEGER ? longSlice(k, a.shape[d], empty0 ? 0 : a.strides[d]) : O.sliceIndices(k, a.shape[d]);
       ents.push({ axis: d, kind: "slice", n, start, step });
       d++;
     } else if (k instanceof NDArray && k.dt.kind === "b") {
@@ -1494,7 +1501,7 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
       ents.push({ axis: d, kind: "adv", idx: k });
       d++;
     } else {
-      ents.push({ axis: d, kind: "adv", idx: fromPy(a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, a.strides[d]) : intIndex(k, a.shape[d], d)) });
+      ents.push({ axis: d, kind: "adv", idx: fromPy(a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, empty0 ? 0 : a.strides[d]) : intIndex(k, a.shape[d], d)) });
       d++;
     }
   }
@@ -1510,6 +1517,18 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
     const s = bstrides(e.idx!, bshape);
     const out = new Array(bsize);
     const n = a.shape[e.axis];
+    // (an axis longer than 2**53: each index wrapped and bounded exactly, in BigInt, as longIndex's, and what it moves
+    // the offset by, nothing over a broadcast axis or in an array with no elements)
+    if (n > Number.MAX_SAFE_INTEGER) {
+      const N = BigInt(n), st = empty0 ? 0 : a.strides[e.axis];
+      loop1(bshape, s, e.idx!.offset, (p, k) => {
+        let v = BigInt(e.idx!.data[p]);
+        if (v < 0n) v += N;
+        if (v < 0n || v >= N) raise(T.IndexError, `index ${e.idx!.data[p]} is out of bounds for axis ${e.axis} with size ${dimStr(n)}`);
+        out[k] = st === 0 ? 0 : shapeNums([v])[0] * st;
+      });
+      return out;
+    }
     loop1(bshape, s, e.idx!.offset, (p, k) => {
       let v = e.idx!.data[p];
       if (v < 0) v += n;
