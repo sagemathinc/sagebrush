@@ -801,6 +801,11 @@ class Series(object):
         values = [value] * len(positions) if one else _broadcast(value, len(positions))
         if shown is None and not _is_scalar(value) and not one:
             shown = _shown(value)
+        d = self._pd_col.dtype
+        if isinstance(value, Index) and not one and value._pd_column().dtype == "object" and \
+                (d in INTS or d in FLOATS or d == "bool" and not all(isinstance(v, (bool, np.bool_)) for v in values)):
+            # (an object Index is numpy's object array, which no numeric column holds, a bool column only its bools)
+            raise TypeError("Invalid value '%s' for dtype '%s'" % (_object_array_shown(values), d))
         upcast = upcast_missing and _is_scalar(value) and is_missing(value)
         if upcast and value is NaT and self._pd_col.dtype in INTS:
             # (NaT goes into no integer column, even at no position)
@@ -1332,13 +1337,23 @@ def _where_values(value, positions, dtype):
                 raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, dtype))
         return sel, None, False
     vals = list(value)
-    if any(isinstance(v, (list, tuple)) for v in vals):
-        # (lists in the list: numpy's object array of them, as pandas' asarray_tuplesafe makes it)
+    if any(isinstance(v, (list, tuple, range, np.ndarray)) for v in vals):
+        # (lists in the list: numpy's object array of them, as pandas' asarray_tuplesafe makes it, each a tuple where
+        # they make a 2-D array; where they make more dimensions numpy's array, which pandas' where takes flattened)
         try:
-            flat = np.ndim(vals) >= 2
-        except ValueError:
-            flat = False
-        sel = [tuple(vals[p]) if flat else vals[p] for p in positions]
+            arr = np.asarray(vals)
+            nd = arr.ndim
+        except (ValueError, TypeError):
+            nd = 1
+        if nd >= 3:
+            if dtype is STR and arr.dtype.kind == "U":
+                # (pandas' str array takes the strings through numpy's masked setting, which refuses them)
+                raise TypeError("NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input "
+                                "has %d dimensions" % nd)
+            sel, shown, listed = _where_values(arr.ravel(), positions, dtype)
+            # (pandas' message shows the masked rows of numpy's array as they are)
+            return sel, str(arr[np.asarray(positions, dtype=np.int64)]), listed
+        sel = [tuple(vals[p]) if nd == 2 else vals[p] for p in positions]
         shown = _object_array_shown(sel)
         if numeric or dtype == "bool":
             raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, dtype))

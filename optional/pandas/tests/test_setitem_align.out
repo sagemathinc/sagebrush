@@ -1558,3 +1558,295 @@ True
 ('ok', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4, 5, 6]], ['int64', 'int64']), [])
 == empty.loc-mask-rows-holds-one-dtype-dict-int
 ('ValueError: setting an array element with a sequence.', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4, 5, 6]], ['int64', 'int64']), [])
+== index-value.object-int64-int-none
+("TypeError: Invalid value '[8 None]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== index-value.object-int64-int-none-iloc
+("TypeError: Invalid value '[8 None]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== index-value.object-int64-ints
+("TypeError: Invalid value '[8 9]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== index-value.object-int64-ints-iloc
+("TypeError: Invalid value '[8 9]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== index-value.object-int64-bools
+("TypeError: Invalid value '[True False]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== index-value.object-int64-bools-iloc
+("TypeError: Invalid value '[True False]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== index-value.object-float64-int-none
+("TypeError: Invalid value '[8 None]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== index-value.object-float64-int-none-iloc
+("TypeError: Invalid value '[8 None]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== index-value.object-float64-ints
+("TypeError: Invalid value '[8 9]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== index-value.object-float64-ints-iloc
+("TypeError: Invalid value '[8 9]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== index-value.object-float64-bools
+("TypeError: Invalid value '[True False]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== index-value.object-float64-bools-iloc
+("TypeError: Invalid value '[True False]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== index-value.object-bool-int-none
+("TypeError: Invalid value '[8 None]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== index-value.object-bool-int-none-iloc
+("TypeError: Invalid value '[8 None]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== index-value.object-bool-ints
+("TypeError: Invalid value '[8 9]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== index-value.object-bool-ints-iloc
+("TypeError: Invalid value '[8 9]' for dtype 'bool'", ([0, 1, 2], [True, False, True], 'bool'), [])
+== index-value.object-bool-bools
+('ok', ([0, 1, 2], [True, False, True], 'bool'), [])
+== index-value.object-bool-bools-iloc
+('ok', ([0, 1, 2], [True, False, True], 'bool'), [])
+== index-value.object-object-int-none
+('ok', ([0, 1, 2], [8, None, 3], 'object'), [])
+== index-value.object-object-int-none-iloc
+('ok', ([0, 1, 2], [8, None, 3], 'object'), [])
+== index-value.object-object-ints
+('ok', ([0, 1, 2], [8, 9, 3], 'object'), [])
+== index-value.object-object-ints-iloc
+('ok', ([0, 1, 2], [8, 9, 3], 'object'), [])
+== index-value.object-object-bools
+('ok', ([0, 1, 2], [True, False, 3], 'object'), [])
+== index-value.object-object-bools-iloc
+('ok', ([0, 1, 2], [True, False, 3], 'object'), [])
+== iloc-one-series.object-int-label-a
+('KeyError: 0', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== iloc-one-series.object-int-label-0
+('ok', ((3, 1), [0, 1, 2], ['x'], [[8, 8, 8]], ['int64']), [])
+== iloc-one-series.object-int-bool-label-a
+('KeyError: 0', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== iloc-one-series.object-float-label-a
+('KeyError: 0', ((3, 1), [0, 1, 2], ['x'], [[1.0, 2.0, 3.0]], ['float64']), [])
+== iloc-one-series.object-float-label-0
+('ok', ((3, 1), [0, 1, 2], ['x'], [[8.0, 8.0, 8.0]], ['float64']), [])
+== iloc-one-series.object-float-bool-label-a
+('KeyError: 0', ((3, 1), [0, 1, 2], ['x'], [[1.0, 2.0, 3.0]], ['float64']), [])
+== iloc-one-series.object-bool-label-a
+('KeyError: 0', ((3, 1), [0, 1, 2], ['x'], [[True, False, True]], ['bool']), [])
+== iloc-one-series.object-bool-label-0
+("TypeError: Invalid value '8' for dtype 'bool'", ((3, 1), [0, 1, 2], ['x'], [[True, False, True]], ['bool']), [])
+== iloc-one-series.object-bool-bool-label-a
+('ok', ((3, 1), [0, 1, 2], ['x'], [[True, True, True]], ['bool']), [])
+== empty.loc-row-no-columns-one-column-holds-str
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-row-no-columns-one-column-holds-str-2
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-row-no-columns-one-column-holds-float
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-row-no-columns-one-column-holds-dict-str
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.loc-row-no-columns-one-column-holds-object
+('ValueError: Must have equal len keys and value when setting with an iterable', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.no-columns-one-column-iloc-float-array
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.no-columns-one-column-iloc-int-array
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.no-columns-one-column-iloc-list
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.no-columns-one-column-iloc-slice
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.no-columns-one-column-loc-list
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.no-columns-one-column-loc-series
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.no-columns-one-column-loc-no-rows
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.no-columns-one-column-loc-mask
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.no-columns-str-iloc-float-array
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== empty.no-columns-str-iloc-int-array
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== empty.no-columns-str-iloc-list
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== empty.no-columns-str-iloc-slice
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== empty.no-columns-str-loc-list
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== empty.no-columns-str-loc-series
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== empty.no-columns-str-loc-no-rows
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== empty.no-columns-str-loc-mask
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== empty.no-columns-several-dtypes-iloc-float-array
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.no-columns-several-dtypes-iloc-int-array
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.no-columns-several-dtypes-iloc-list
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.no-columns-several-dtypes-iloc-slice
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.no-columns-several-dtypes-loc-list
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.no-columns-several-dtypes-loc-series
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.no-columns-several-dtypes-loc-no-rows
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.no-columns-several-dtypes-loc-mask
+('ValueError: cannot reshape array of size 0 into shape (0,newaxis)', ((3, 2), [0, 1, 2], ['x', 'y'], [[1, 2, 3], [4.0, 5.0, 6.0]], ['int64', 'float64']), [])
+== empty.iloc-rows-dict-one-column
+('ValueError: setting an array element with a sequence.', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.iloc-rows-dict-one-column-str
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.iloc-float-array-one-block-cell-empty-list
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.iloc-float-array-one-block-cell-str-list
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.iloc-float-array-one-block-cell-dict-str
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.iloc-float-array-one-block-cell-int-list
+('IndexError: arrays used as indices must be of integer (or boolean) type', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.iloc-float-array-one-block-rows-empty-list
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.iloc-float-array-one-block-rows-str-list
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.iloc-float-array-one-block-rows-dict-str
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.iloc-float-array-one-block-rows-int-list
+('IndexError: arrays used as indices must be of integer (or boolean) type', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.iloc-float-array-one-block-columns-empty-list
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.iloc-float-array-one-block-columns-str-list
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.iloc-float-array-one-block-columns-dict-str
+('ok', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== empty.iloc-float-array-one-block-columns-int-list
+('IndexError: arrays used as indices must be of integer (or boolean) type', ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int64']), [])
+== array-block.str-str-series
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-str-series-slice
+('ValueError: cannot set using a slice indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-str-series-label-0
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-str-series-label-0-slice
+('ValueError: cannot set using a slice indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-nan-series
+('ok', ((3, 1), [0, 1, 2], ['x'], [[nan, 'b', nan]], ['str']), [])
+== array-block.str-nan-series-slice
+('ok', ((3, 1), [0, 1, 2], ['x'], [[nan, nan, nan]], ['str']), [])
+== array-block.str-nan-series-label-a
+('KeyError: 0', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-nan-series-label-a-slice
+('KeyError: 0', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-str-list
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-str-list-slice
+('ValueError: cannot set using a slice indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-nan-list
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-nan-list-slice
+('ValueError: cannot set using a slice indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-str-array
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-str-array-slice
+('ValueError: cannot set using a slice indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-empty-float-array
+('ok', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-empty-int-array
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.category-str-series
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-str-series-slice
+('ValueError: cannot set using a slice indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-str-series-label-0
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-str-series-label-0-slice
+('ValueError: cannot set using a slice indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-nan-series
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-nan-series-slice
+('ValueError: cannot set using a slice indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-nan-series-label-a
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-nan-series-label-a-slice
+('ValueError: cannot set using a slice indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-str-list
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-str-list-slice
+('ValueError: cannot set using a slice indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-nan-list
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-nan-list-slice
+('ValueError: cannot set using a slice indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-str-array
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-str-array-slice
+('ValueError: cannot set using a slice indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-empty-float-array
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.category-empty-int-array
+('ValueError: cannot set using a list-like indexer with a different length than the value', ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'a']], ['category']), [])
+== array-block.str-int-series
+("TypeError: Invalid value '8' for dtype 'str'. Value should be a string or missing value, got 'int64' instead.", ((3, 1), [0, 1, 2], ['x'], [['a', 'b', 'c']], ['str']), [])
+== array-block.str-several-columns
+('ok', ((3, 2), [0, 1, 2], ['x', 'y'], [['b', 'b', 'b'], [1, 2, 3]], ['str', 'int64']), [])
+== mask-where.3d-int64
+('ok', ([0, 1, 2], [8, 2, 6], 'int64'), [])
+== mask-where.3d-int64-all-true
+('ok', ([0, 1, 2], [8, 7, 6], 'int64'), [])
+== mask-where.3d-float64
+('ok', ([0, 1, 2], [8.0, 2.0, 6.0], 'float64'), [])
+== mask-where.3d-float64-all-true
+('ok', ([0, 1, 2], [8.0, 7.0, 6.0], 'float64'), [])
+== mask-where.3d-object
+('ok', ([0, 1, 2], [8, 2, 6], 'object'), [])
+== mask-where.3d-object-all-true
+('ok', ([0, 1, 2], [8, 7, 6], 'object'), [])
+== mask-where.3d-pairs-int64
+('ok', ([0, 1, 2], [8, 2, 7], 'int64'), [])
+== mask-where.3d-pairs-int64-all-true
+('ok', ([0, 1, 2], [8, 9, 7], 'int64'), [])
+== mask-where.3d-pairs-float64
+('ok', ([0, 1, 2], [8.0, 2.0, 7.0], 'float64'), [])
+== mask-where.3d-pairs-float64-all-true
+('ok', ([0, 1, 2], [8.0, 9.0, 7.0], 'float64'), [])
+== mask-where.3d-pairs-object
+('ok', ([0, 1, 2], [8, 2, 7], 'object'), [])
+== mask-where.3d-pairs-object-all-true
+('ok', ([0, 1, 2], [8, 9, 7], 'object'), [])
+== mask-where.3d-floats-int64
+("TypeError: Invalid value '[[[8.5]]\n\n [[6. ]]]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.3d-floats-int64-all-true
+("TypeError: Invalid value '[[[8.5]]\n\n [[7. ]]\n\n [[6. ]]]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.3d-floats-float64
+('ok', ([0, 1, 2], [8.5, 2.0, 6.0], 'float64'), [])
+== mask-where.3d-floats-float64-all-true
+('ok', ([0, 1, 2], [8.5, 7.0, 6.0], 'float64'), [])
+== mask-where.3d-floats-object
+('ok', ([0, 1, 2], [8.5, 2, 6.0], 'object'), [])
+== mask-where.3d-floats-object-all-true
+('ok', ([0, 1, 2], [8.5, 7.0, 6.0], 'object'), [])
+== mask-where.ranges-int64
+("TypeError: Invalid value '[(0, 1) (0, 1)]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.ranges-int64-all-true
+("TypeError: Invalid value '[(0, 1) (0, 1) (0, 1)]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.ranges-float64
+("TypeError: Invalid value '[(0, 1) (0, 1)]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.ranges-float64-all-true
+("TypeError: Invalid value '[(0, 1) (0, 1) (0, 1)]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.ranges-object
+('ok', ([0, 1, 2], [(0, 1), 2, (0, 1)], 'object'), [])
+== mask-where.ranges-object-all-true
+('ok', ([0, 1, 2], [(0, 1), (0, 1), (0, 1)], 'object'), [])
+== mask-where.ranges-ragged-int64
+("TypeError: Invalid value '[range(0, 2) range(0, 1)]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.ranges-ragged-int64-all-true
+("TypeError: Invalid value '[range(0, 2) range(0, 3) range(0, 1)]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.ranges-ragged-float64
+("TypeError: Invalid value '[range(0, 2) range(0, 1)]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.ranges-ragged-float64-all-true
+("TypeError: Invalid value '[range(0, 2) range(0, 3) range(0, 1)]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.ranges-ragged-object
+('ok', ([0, 1, 2], [range(0, 2), 2, range(0, 1)], 'object'), [])
+== mask-where.ranges-ragged-object-all-true
+('ok', ([0, 1, 2], [range(0, 2), range(0, 3), range(0, 1)], 'object'), [])
+== mask-where.ranges-mixed-int64
+("TypeError: Invalid value '[(0, 1) (5, 6)]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.ranges-mixed-int64-all-true
+("TypeError: Invalid value '[(0, 1) (3, 4) (5, 6)]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-where.ranges-mixed-float64
+("TypeError: Invalid value '[(0, 1) (5, 6)]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.ranges-mixed-float64-all-true
+("TypeError: Invalid value '[(0, 1) (3, 4) (5, 6)]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-where.ranges-mixed-object
+('ok', ([0, 1, 2], [(0, 1), 2, (5, 6)], 'object'), [])
+== mask-where.ranges-mixed-object-all-true
+('ok', ([0, 1, 2], [(0, 1), (3, 4), (5, 6)], 'object'), [])
