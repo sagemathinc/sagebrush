@@ -21,7 +21,6 @@ except ImportError:
     # (CPython tools importing this library: their C functions have no frames)
     def _stands_for_c(f):
         return f
-_partial_call = None
 
 
 class WarningMessage:
@@ -127,7 +126,6 @@ def warn(message, category=None, stacklevel=1, source=None, *, skip_file_prefixe
         # CPython tools can also import this library when they add lib/ to sys.path.
         # (the runtime's frames are the Python ones, as CPython's stacklevel counts them: a function standing for
         # a C one, _stands_for_c's, has none)
-        _mark_partial()
         frame = sys._getframe(1) if _warning_frame is None else _warning_frame()
         skip_internal = frame is not None and not _is_internal(frame.f_code.co_filename)
         while stacklevel > 1 and frame is not None:
@@ -157,17 +155,6 @@ def warn(message, category=None, stacklevel=1, source=None, *, skip_file_prefixe
 
 def _is_internal(filename):
     return "importlib" in filename and "_bootstrap" in filename
-
-
-def _mark_partial():
-    # (functools.partial is a C type in CPython, and its call has no frame; Sagebrush's is functools.py's own
-    # Python class, whose __call__ stands for C once functools is imported)
-    global _partial_call
-    functools = sys.modules.get("functools")
-    call = getattr(getattr(functools, "partial", None), "__call__", None)
-    if call is not _partial_call and getattr(call, "__qualname__", None) == "partial.__call__" \
-            and getattr(getattr(call, "__code__", None), "co_filename", None) == getattr(functools, "__file__", None):
-        _partial_call = _stands_for_c(call)
 
 
 def warn_explicit(message, category, filename, lineno, module=_OMITTED, registry=None, module_globals=None, source=None):

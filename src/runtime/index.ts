@@ -1059,6 +1059,8 @@ export interface ScriptInfo {
   // its code and its functions' $globals hold it strongly; once none is left
   // it may be collected, as a dead exec's or cell's namespace should be)
   globals?: WeakRef<any>;
+  // (a module's own code, execModule's: where its functions were defined, as against an exec run in its namespace)
+  module?: boolean;
 }
 export const scripts = new Map<string, ScriptInfo>();
 
@@ -1354,12 +1356,18 @@ for (const f of [getframe, getframemodulename]) f.__module__ = "sys";
 M.sysExtras._getframe = getframe;
 M.sysExtras._getframemodulename = getframemodulename;
 // The frame a warning starts from: its caller's, with the frames of Python functions standing for C ones
-// (M.cFunctions: warnings.warn's own, lib/_operator.py's) dropped from the chain, f_back too, as CPython's
-// stacklevel counts Python frames and a C function has none. Keep the warning path independent of the
-// replaceable sys._getframe attribute.
+// (M.cFunctions: warnings.warn's own, lib/_operator.py's, functools.partial's __call__) dropped from the chain,
+// f_back too, as CPython's stacklevel counts Python frames and a C function has none. A frame is one by its
+// function's identity: its module's own code (never an exec's or another module's, whatever its filename), in
+// that module's namespace, at the def line. Keep the warning path independent of the replaceable sys._getframe
+// attribute.
+const standsForC = (f: Frame): boolean => {
+  const ns = f.info.module ? f.info.globals?.deref() : undefined;
+  return ns !== undefined && f.first !== undefined && M.cFunctions.get(M.ownNamespace(ns))?.has(f.first) === true;
+};
 M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => {
   const c = capture("_getframe");
-  const keep = c.frames.map((f) => !M.cFunctions.has(`${f.file}:${f.first}`));
+  const keep = c.frames.map((f) => !standsForC(f));
   const python: Capture = { frames: c.frames.filter((_, i) => keep[i]), globals: c.globals.filter((_, i) => keep[i]), complete: c.complete, made: [] };
   // (the helper's own caller, warnings.warn, is the first frame: dropped as standing for C, or else skipped here)
   return frameIn("_getframe", python, keep[0] ? 1 : 0);

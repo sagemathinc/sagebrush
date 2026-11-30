@@ -1,6 +1,6 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
-import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc } from "./object";
+import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
@@ -1700,12 +1700,19 @@ newBuiltinModule("math", (m) => {
 
 // ------------------------------------------------------------------ __future__
 
-// The Python functions standing for CPython's C functions (lib/_operator.py's, warnings.warn's), by their
-// code's file and def line, as a frame knows its function: CPython has no frames for them, so the frame a
-// warning is attributed to skips theirs (index.ts, sys._sagebrush_warning_frame)
-export const cFunctions = new Set<string>();
+// The Python functions standing for CPython's C functions (lib/_operator.py's, warnings.warn's, functools.partial's
+// __call__): CPython has no frames for them, so the frame a warning is attributed to skips theirs (index.ts,
+// sys._sagebrush_warning_frame).  Each is kept by its own identity, as a frame can know its function: the namespace
+// it was defined in (its module's, one object per module run) and its def line there; a frame matches only if it
+// runs that module's own code (ScriptInfo.module), so no other code, of whatever filename or line, is one
+export const cFunctions = new WeakMap<object, Set<number>>();
+export const ownNamespace = (ns: any): any => ns[NS_GLOBALS] ?? ns;
 function standsForC(f: any): void {
-  if (typeof f === "function" && typeof f.$line === "number") cFunctions.add(`${unbox(getattr(getattr(f, "__code__"), "co_filename"))}:${f.$line}`);
+  if (typeof f !== "function" || typeof f.$line !== "number" || f.$globals === undefined) return;
+  const ns = ownNamespace(f.$globals);
+  let lines = cFunctions.get(ns);
+  if (lines === undefined) cFunctions.set(ns, (lines = new Set()));
+  lines.add(f.$line);
 }
 
 // A type's attribute as CPython's _PyType_Lookup finds it: from the type's

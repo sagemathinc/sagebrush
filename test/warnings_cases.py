@@ -167,6 +167,42 @@ for label, module, call in c_calls:
             outcome = "DeprecationWarning"
         print("c frames", label, outcome, [(item.category.__name__, item.filename, item.lineno) for item in log])
 
+# Those functions are themselves: rebinding functools.partial changes nothing, and other code with a stand-in's
+# filename and def line (compiled in __main__, or exec'd in the warnings namespace) keeps its frame.
+class PartialProbe:
+    def __getattribute__(self, name):
+        if name == "__call__":
+            raise ValueError("unexpected partial introspection")
+        return object.__getattribute__(self, name)
+
+def identity_case(label, module, category, call):
+    with w.catch_warnings(record=True, action="always") as log:
+        w.filterwarnings("error", category=category, module="^%s$" % module)
+        try:
+            outcome = call()
+        except Exception as exc:
+            outcome = type(exc).__name__
+        print("identity", label, outcome, [(item.category.__name__, str(item.message), item.filename, item.lineno) for item in log])
+
+original_partial = functools.partial
+made_partial = functools.partial(operator.index, ToIndex())
+functools.partial = PartialProbe()
+try:
+    identity_case("rebound partial", "__main__", DeprecationWarning, lambda: w.warn("direct"))
+    identity_case("original partial", "functools", DeprecationWarning, made_partial)
+finally:
+    functools.partial = original_partial
+warn_line = getattr(getattr(w.warn, "__code__", None), "co_firstlineno", 1)
+collision = "\n" * (warn_line - 1) + "def collide():\n    w.warn('collision')\n"
+exec(compile(collision, w.__file__, "exec"), globals())
+other = {"__name__": "other_module", "collide": collide}
+exec(compile("def call_collide():\n    return collide()\n", "other.py", "exec"), other)
+identity_case("collision in __main__", "__main__", UserWarning, other["call_collide"])
+warnings_globals = getattr(w.warn, "__globals__", vars(w))
+exec(compile(collision.replace("w.warn", "warn"), w.__file__, "exec"), warnings_globals)
+other["collide"] = warnings_globals.pop("collide")
+identity_case("collision in warnings", "warnings", UserWarning, other["call_collide"])
+
 class LyingPrefixes(tuple):
     def __len__(self):
         return 1
