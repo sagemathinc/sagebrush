@@ -134,10 +134,10 @@ def reduceat(uf, array, indices, axis, dtype, out):
     if out is not None:
         tgt = out
         if out.shape != r.shape and out.ndim == a.ndim and all(
-                d == e or (i == ax and len(idx) == 1 and d >= 1) or (i != ax and e == 1)
+                d == e or (i == ax and len(idx) == 1) or (i != ax and e == 1)
                 for i, (d, e) in enumerate(zip(out.shape, r.shape))):
-            # (NumPy's loop: the input's other axes of length 1 broadcast to out's; a single index along out's axis
-            # too, but only out's first element there is written)
+            # (NumPy's loop: the input's other axes of length 1 broadcast to out's, of length 0 too; a single index
+            # along out's axis too, but only out's first element there is written, none for an empty out)
             key = [slice(None)] * out.ndim
             key[ax] = slice(0, 1 if len(idx) == 1 else None)
             tgt = out[tuple(key)]
@@ -158,20 +158,30 @@ def reduceat(uf, array, indices, axis, dtype, out):
 def clip(a, lo, hi, kw, casting):
     """np.clip's dtype= or sig=/signature=: the loop's one type, each operand cast to it under the casting rule as the
     clip ufunc's (a Python scalar weak, its range checked); a signature of several types NumPy's TypeError"""
-    name = "clip" if lo is not None and hi is not None else "maximum" if lo is not None else "minimum"
-    # (the signature read as that ufunc's, clip's of three inputs: its length and refusals NumPy's; dtype=None none)
+    name = ("clip" if hi is not None else "maximum") if lo is not None else "minimum" if hi is not None else "positive"
+    # (the signature read as that ufunc's, clip's of three inputs, positive's of one with no bound: its length and
+    # refusals NumPy's; dtype=None none)
     dt = kw.get("dtype", np._NoValue)
     kw = {k: tuple(np._TYPECODES.get(t, t) if isinstance(t, str) else t for t in v) if k in ("sig", "signature")
           and isinstance(v, tuple) else v for k, v in kw.items()}  # (a tuple's type codes too, as NumPy's)
-    fixed = np.ufunc(name, 3 if name == "clip" else 2)._signature(kw, dt)
+    n = {"clip": 3, "positive": 1}.get(name, 2)
+    fixed = np.ufunc(name, n)._signature(kw, dt)
     if fixed is None and (dt is None or dt is np._NoValue):
         return [a, lo, hi]
     types = {np._dtype_of(dt)} if fixed is None else {t for t in fixed if t is not None}
     if len(types) != 1:
         raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % name)
     t = types.pop()
-    done = iter(np.ufunc(name, 2)._admit([x for x in (a, lo, hi) if x is not None], t, casting))
+    done = iter(np.ufunc(name, min(n, 2))._admit([x for x in (a, lo, hi) if x is not None], t, casting))
     return [None if x is None else (lambda y, d: y if y.dtype == d else y.astype(d))(*next(done)) for x in (a, lo, hi)]
+
+
+def cast_ins(where, ins):
+    """The inputs (x, y; y None for a unary) whose float32 cast overflowing raises, as NumPy's: every one unmasked; under
+    a where= mask a 0-d one's alone (cast before the loop: an array's lanes masked or not, the loop raises none)"""
+    if where is not True:
+        ins = tuple(x if np.ndim(x) == 0 else 0.0 for x in ins)
+    return ins + (None,) * (2 - len(ins))
 
 
 def overlap(where, out):

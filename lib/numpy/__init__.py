@@ -1176,9 +1176,9 @@ class ufunc:
                 pairs = self._admit(args, t, casting)
                 _out_cast(self.__name__, own or _dtype_of("bool"), out, casting)
                 r = asarray(self._apply_cast(pairs))
-                if check and t == float32 and where is True:
-                    # (an input's float32 cast overflowing, unmasked, as NumPy's)
-                    _np._fp_check("cast", *check[:2] if self.nin == 2 else (check[0], None), zeros(r.shape, t), None, None, 1)
+                if check and t == float32:
+                    import _numpy_ufunc  # (an input's float32 cast overflowing, as NumPy's)
+                    _np._fp_check("cast", *_numpy_ufunc.cast_ins(where, check[:self.nin]), zeros(r.shape, t), None, None, 1)
                 return self._finish(r if own is None else r.astype(own), out, where, args, check)
             if t is not None:
                 dtype = t

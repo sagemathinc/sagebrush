@@ -454,3 +454,25 @@ with np.errstate(divide="raise"):
         m = np.ones((2, 2), bool)
         o, w = mk(m)
         show("floor_divide out/where %s" % lab, lambda: np.floor_divide([1, 1], [0, 0], out=o, where=w, casting="unsafe"), m)
+
+print("== sixth review: clip with no bound and a signature (positive's), a 0-d input's masked cast, reduceat into an empty out")
+a16 = np.array([1], "int16")
+for kw in [dict(signature="h->h"), dict(sig="h->h"), dict(signature="hh->h"), dict(signature="hhh->h"), dict(signature="d->d"),
+           dict(signature="h->d"), dict(signature="f"), dict(signature=("h", "h")), dict(signature=(None, None)), dict(signature="b->b"),
+           dict(dtype="float64"), dict(dtype=None), dict(signature="h->h", casting="no"), dict(signature="l->l", casting="no"), dict(signature=5)]:
+    show("clip no bound %r" % (kw,), lambda: np.clip(a16, None, None, **kw))
+with np.errstate(over="raise"):
+    for x in [1e300, np.array(1e300), np.array([1e300, 1.]), np.array([1., 1e300])]:
+        for w in [[True, False], [False, True], True, np.array(True)]:
+            o = np.array([True, True])
+            show("isfinite cast %r where=%r" % (x, w), lambda: np.isfinite(x, signature="f->?", where=w, out=o), o)
+            o = np.array([True, True])
+            show("less cast %r where=%r" % (x, w), lambda: np.less(x, 2., signature="ff->?", where=w, out=o), o)
+            o = np.array([True, True])
+            show("less cast y %r where=%r" % (x, w), lambda: np.less(2., x, signature="ff->?", where=w, out=o), o)
+for ashape, idx, ax, oshape in [((2, 1), [0], 0, (0, 2)), ((2, 1), [0], 0, (0, 1)), ((2, 1), [0], 0, (1, 0)), ((2, 1), [0], 0, (0, 0)),
+                                ((2, 2), [0], 0, (0, 2)), ((2, 1), [0, 1], 0, (2, 0)), ((1, 2), [0], 1, (0, 3)), ((1, 2), [0], 1, (3, 0)),
+                                ((2, 0), [0], 0, (3, 0)), ((2, 1), [1], 0, (0, 2))]:
+    o = np.full(oshape, 9)
+    show("add.reduceat %r %r axis=%d empty out %r" % (ashape, idx, ax, oshape),
+         lambda: np.add.reduceat(np.arange(1, 1 + int(np.prod(ashape))).reshape(ashape), idx, axis=ax, out=o), o)
