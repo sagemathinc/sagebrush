@@ -64,30 +64,68 @@ function followedByCased(s: string, i: number): boolean {
 }
 
 type Mapping = Case | "capitalize" | "swapcase";
-// The characters whose Python mapping isn't the host's own (the overrides, Unicode 17 assignments, and the final
-// sigma's context): a string without any is mapped by the host at once, in one flat string, as before
+// The characters whose Python mapping may not be the host's own: the overrides, Unicode 17 assignments, and for
+// lower the sigma (the host's final-sigma context reads its own Unicode) and U+0130, the one character whose
+// lowercase is longer, so that every other character keeps its place in the host's result
 const cls = (keys: Iterable<string>) => [...keys].map((c) => `\\u{${c.codePointAt(0)!.toString(16)}}`).join("");
 let special: Record<"upper" | "lower", RegExp> | undefined;
-function hostMaps(s: string, mode: "upper" | "lower"): boolean {
+
+// Like followedByCased, backwards from just before s[i]: as CPython's final-sigma rule
+function precededByCased(s: string, i: number): boolean {
+  let n = 0;
+  while (i > 0) {
+    const j = i > 1 && (s.charCodeAt(i - 1) & 0xfc00) === 0xdc00 && (s.charCodeAt(i - 2) & 0xfc00) === 0xd800 ? i - 2 : i - 1;
+    const prev = String.fromCodePoint(s.codePointAt(j)!);
+    if (!caseIgnorable(prev)) return caseOf(prev) !== undefined;
+    i -= prev.length;
+    if ((++n & 4095) === 0) pollInterrupt();
+  }
+  return false;
+}
+
+// s mapped by the host at once, in one flat string, as the base did, when from s[from] on that is Python's mapping
+// (the host maps each special character of s as Python does, and each sigma by Python's final-sigma context), or
+// else undefined. (Only the special characters are checked, in place, so the peak is the host's own result.)
+function hostCase(s: string, mode: "upper" | "lower", from = 0): string | undefined {
+  admitHeap(s.length, "string casing");
+  const host = (c: string) => mode === "upper" ? c.toUpperCase() : c.toLowerCase();
+  // (the host copies even a string it leaves unchanged: one with no character it changes is its own result)
+  const out = (mode === "upper" ? /\p{CWU}/u : /\p{CWL}/u).test(s) ? host(s) : s;
+  if (/^[\x00-\x7f]*$/.test(s)) return out;
   special ??= {
-    upper: new RegExp(`[${cls(Data.UPPER_OVERRIDES.keys())}]|${Data.AFTER_UNICODE_16.source}`, "u"),
-    lower: new RegExp(`[${cls(Data.LOWER_OVERRIDES.keys())}\\u03a3]|${Data.AFTER_UNICODE_16.source}`, "u"),
+    upper: new RegExp(`[${cls(Data.UPPER_OVERRIDES.keys())}]|${Data.AFTER_UNICODE_16.source}`, "gu"),
+    lower: new RegExp(`[${cls(Data.LOWER_OVERRIDES.keys())}\\u03a3\\u0130]|${Data.AFTER_UNICODE_16.source}`, "gu"),
   };
-  return /^[\x00-\x7f]*$/.test(s) || !special[mode].test(s);
+  // (in lower, shift is where s[i] is in out, less i; the first from units are mapped without context)
+  const re = special[mode];
+  let shift = from && host(s.slice(0, from)).length - from, n = 0;
+  re.lastIndex = from;
+  for (let m = re.exec(s); m !== null; m = re.exec(s)) {
+    const c = m[0], i = m.index;
+    const sigma = c === "\u03a3" && mode === "lower";
+    const want = sigma ? (precededByCased(s, i) && !followedByCased(s, i + 1) ? "ς" : "σ") : Data.AFTER_UNICODE_16.test(c) ? c :
+      (mode === "upper" ? Data.UPPER_OVERRIDES : Data.LOWER_OVERRIDES).get(c) ?? host(c);
+    if (sigma ? out[i + shift] !== want : host(c) !== want) return;
+    if (mode === "lower") shift += want.length - c.length;
+    if ((++n & 4095) === 0) pollInterrupt();
+  }
+  return out;
 }
 
 export function mapCase(s: string, mode: Mapping): string {
-  if ((mode === "upper" || mode === "lower") && hostMaps(s, mode)) {
-    admitHeap(s.length, "string casing");
-    return mode === "upper" ? s.toUpperCase() : s.toLowerCase();
+  if (mode === "upper" || mode === "lower") {
+    const out = hostCase(s, mode);
+    if (out !== undefined) return out;
   }
   if (mode === "capitalize" && s.length > 2) {
-    // (the first character by its title mapping, the rest lowercased by the host when it can be)
-    const first = String.fromCodePoint(s.codePointAt(0)!), rest = s.slice(first.length);
-    if (hostMaps(rest, "lower")) {
-      const head = mapCase(first, "capitalize");
-      allocStr(head.length + rest.length);
-      return head + mapCase(rest, "lower");
+    // (the first character by its title mapping, the rest lowercased by the host when it can be, in s's context; an
+    // uncased first character, say, is its own title and lowercase, and the host's result is then the answer, uncopied)
+    const first = String.fromCodePoint(s.codePointAt(0)!), lowered = hostCase(s, "lower", first.length);
+    if (lowered !== undefined) {
+      const head = mapCase(first, "capitalize"), low = first.toLowerCase();
+      if (head === low) return lowered;
+      allocStr(head.length + lowered.length - low.length);
+      return head + lowered.slice(low.length);
     }
   }
   // (the output admitted as it grows, chunk by chunk: a worst-case estimate

@@ -72,3 +72,11 @@ for check in (lambda: str.isalpha(1), lambda: "abc".title(None), lambda: str.swa
 # whole strings the host maps at once, and strings with a character it doesn't (both paths)
 for text in ("éa一Ⅰ", "ÉA一ⅰ", "ßéa", "ΑΣ ΑΣΑ", "ǆa", "ǅÉ", "ﬀé", "aͅ", "İé", "\U0001e922é", "ΣΑ", "aΣ!", "ŉé"):
     row("host-paths", (text.upper(), text.lower(), text.capitalize(), (text * 3).capitalize(), (text * 3).lower()))
+
+# a sigma checked in place in the host's result: after U+0130, whose lowercase is longer, after the first
+# character capitalize maps itself, and next to characters whose case the host may not know
+row("sigma-in-place", ("İAΣ".lower(), "AİΣ b".lower(), "İΣ".capitalize(), "İΣΣa".capitalize(),
+                       "Aİ\u0345Σ".lower(), ("İ" * 3 + "ΣaΣ ʕΣ Σ").lower(), "ΣΣ".capitalize(),
+                       "x\U00010400Σ".lower(), "aΣ\u0897".lower(), ("AΣ" + "\u4e00" * 5).capitalize(),
+                       "\U00010d50Σ".lower(), "\ua7ceΣ".lower(), "A\u1acfΣ".capitalize(), "İσΣʕ".lower(),
+                       "İσΣʕ".capitalize(), "1İσΣʕ".capitalize(), "1aΣ".capitalize()))

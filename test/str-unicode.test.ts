@@ -28,3 +28,15 @@ test("lowercasing, uppercasing and capitalizing a large string the host maps who
     assert.equal(got, "21500000 19968 19968\n", mode);
   }
 });
+
+// (the third review: a string with a capital sigma was cased character by character, and with a large string held
+// alongside, the heap ran out; now the host maps it at once and only its sigmas are checked, in place)
+test("lowercasing and capitalizing a large string with a final sigma while another large string is held, under a small heap: CPython's result", () => {
+  const held = 'retained = "y" * 45_000_000\ncheck = hash(retained)\n', text = '"A\\u03a3" + "\\u4e00" * 12_000_000';
+  const show = "print(len(out), ord(out[0]), ord(out[1]), ord(out[-1]), len(retained), check == hash(retained))\nprint(\"continued\")";
+  for (const [call, want] of [[`(${text}).lower()`, "12000002 97 962"], [`getattr(${text}, "capitalize")()`, "12000002 65 962"]]) {
+    const code = `${held}out = ${call}\n${show}`;
+    const got = execFileSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "-c", code], { encoding: "utf8", timeout: 120000 });
+    assert.equal(got, `${want} 19968 45000000 True\ncontinued\n`, call);
+  }
+});
