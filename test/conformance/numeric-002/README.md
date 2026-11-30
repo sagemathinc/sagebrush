@@ -1,6 +1,6 @@
 # SciPy exact combinatorics: conformance batch 002
 
-86 cases of exact combinations, factorials, permutations, repetition, negative and boundary arguments, and exact-mode domain errors.
+88 cases of exact combinations, factorials, permutations, repetition, negative and boundary arguments, and exact-mode domain errors.
 
 The expected outputs were recorded by executing real SciPy 1.18.1 on CPython 3.14.10
 with NumPy 2.5.1. SciPy is pinned by `.github/requirements-ci.txt`; pandas is
@@ -24,7 +24,9 @@ node --test dist/test/conformance-numeric-002.test.js
 Known current differences are TODO annotations in the Node harness, with exact
 observations in `KNOWN.json`. Every TODO still executes and asserts the real
 reference answer. A known test starting to pass appears as an unexpected pass
-in TAP and its TODO should be removed with the fix. New failures remain red.
+in TAP and its TODO should be removed with the fix. A TODO applies only while the
+replay matches the recorded observation exactly: any other result for a known
+case is a new failure and stays red.
 
 Re-record in an isolated environment with the exact reference version, NumPy
 2.5.1 and threadpoolctl, from this directory:
@@ -33,6 +35,10 @@ Re-record in an isolated environment with the exact reference version, NumPy
 OPENBLAS_CORETYPE=Haswell OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
 NPY_DISABLE_CPU_FEATURES='X86_V4 AVX512_ICL AVX512_SPR' python3 record.py
 ```
+
+`record.py` writes the recording environment's path as `<venv>/` and the host
+name as `<recording host>` in `provenance.json`; keep these placeholders if the
+metadata is ever edited by hand (public-text check).
 
 The recorder requires Haswell OpenBLAS and no enabled AVX-512 dispatch group.
 NumPy 2.5.1 also reports physical CPU features in its raw map: the dispatch

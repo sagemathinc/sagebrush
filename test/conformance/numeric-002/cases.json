@@ -514,5 +514,17 @@
     "family": "exact-errors",
     "setup": "",
     "expr": "special.perm([3,4],2,exact=True)"
+  },
+  {
+    "id": "SP1181-factorial-exact-009",
+    "family": "factorial-exact",
+    "setup": "",
+    "expr": "special.factorial(1600,exact=True)"
+  },
+  {
+    "id": "SP1181-comb-exact-dict-001",
+    "family": "comb-exact",
+    "setup": "",
+    "expr": "{'ways': special.comb(5,2,exact=True)}"
   }
 ]

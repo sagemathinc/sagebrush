@@ -51,5 +51,9 @@ provenance = {
     'comparison': 'Exact dtype, shape, integer/string/bool values, IEEE binary64 component bits, exception class/message/phase, ordered warning class/message. NaN payloads canonicalized; signed zero preserved. No tolerance.',
     'clean_room': 'CLEAN-ROOM: no reference source read.',
 }
-(root / 'provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
+# Public metadata: the recording environment's path and the host name become placeholders.
+text = json.dumps(provenance, indent=2) + '\n'
+text = text.replace(sys.prefix.rstrip('/') + '/', '<venv>/')
+text = text.replace("node='%s'" % platform.node(), "node='<recording host>'")
+(root / 'provenance.json').write_text(text)
 print(json.dumps({'version': reference.__version__, 'cases': len(cases), 'sha256': provenance['sha256']}))

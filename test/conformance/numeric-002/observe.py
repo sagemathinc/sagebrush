@@ -7,6 +7,11 @@ import warnings
 import numpy as np
 import scipy.special as special
 
+# Exact integers are compared in full: lift CPython's int-to-str digit limit
+# (exact factorials pass 4300 digits). Runtimes without the limit skip this.
+if hasattr(sys, 'set_int_max_str_digits'):
+    sys.set_int_max_str_digits(0)
+
 
 def value(v):
     if isinstance(v, np.dtype):
@@ -27,6 +32,8 @@ def value(v):
         return {'complex': [value(float(v.real)), value(float(v.imag))]}
     if isinstance(v, str):
         return {'str': v}
+    if isinstance(v, dict):
+        return {'dict': [[value(k), value(v[k])] for k in v]}
     if isinstance(v, (list, tuple)):
         return {'sequence': type(v).__name__, 'items': [value(x) for x in v]}
     raise TypeError('observer does not encode ' + type(v).__name__)
