@@ -470,3 +470,42 @@ for mode in ("raise", "warn"):
             o8 = np.array([42 + 0j], np.complex64)
             show("%s complex64 out %s" % (n, mode), lambda: getattr(np, n)(b8, dtype=np.complex64, out=o8))
             print("%s complex64 out %s o |" % (n, mode), [(repr(v.real), repr(v.imag)) for v in o8.tolist()])
+# (review r0950: a masked absolute's loop clears the cast's overflow once a lane is computed; the shapes checked before
+# a masked cast; an accumulation's axis, then its loop, then out's size, before the cast; float_power's signature with
+# an explicit dtype=None or an array entry refused)
+with np.errstate(over="raise"):
+    for n in ("absolute", "negative", "maximum", "fmin", "sign"):
+        for wm in ([True], [False]):
+            o9 = np.array([99.], np.float32)
+            show("%s masked float32 clears %r" % (n, wm), lambda: getattr(np, n)(
+                *[np.array([1e40 + 3j if n == "absolute" else 1e40])] * getattr(np, n).nin, dtype=np.float32,
+                casting="unsafe", where=wm, out=o9))
+            print("%s masked float32 clears %r o |" % (n, wm), o9.tolist())
+    show("add masked float32 shapes", lambda: np.add([0., 1., 2.], [1e40, 1.], dtype=np.float32, where=[False], out=None))
+    for ax in (1, -2, 1.0, True, None):
+        o9 = np.array([42 + 0j], np.complex64)
+        show("cumprod complex64 axis %r" % (ax,), lambda: np.multiply.accumulate(np.array([1e40 + 0j]), axis=ax,
+                                                                                 dtype=np.complex64, out=o9))
+        print("cumprod complex64 axis %r o |" % (ax,), [(repr(v.real), repr(v.imag)) for v in o9.tolist()])
+    show("cumprod axis before out size", lambda: np.cumprod(np.array([[1.]]), axis=2, out=np.zeros(3)))
+    show("accumulate axis None 2-d", lambda: np.add.accumulate(np.array([[1., 2.]]), axis=None, out=np.zeros((1, 2))))
+    o9 = np.array([42.], np.float32)
+    show("float_power.accumulate float32", lambda: np.float_power.accumulate(np.array([1e40]), dtype=np.float32, out=o9))
+    show("float_power.accumulate float32 out size", lambda: np.float_power.accumulate(np.array([1e40]), dtype=np.float32,
+                                                                                       out=np.zeros(2, np.float32)))
+    print("float_power.accumulate float32 o |", o9.tolist())
+for kw in ({"sig": "dd->d", "dtype": None}, {"signature": None, "dtype": None},
+           {"signature": (np.array(0.), None, None)}, {"signature": (None, np.array([0.]), None)},
+           {"signature": (np.float64(0), None, None)}):
+    show("float_power %r" % (kw,), lambda: np.float_power(2, 3, **kw))
+# (KNOWN: whether NumPy's float32 tanh loop clears a masked call's cast overflow depends on its SIMD dispatch (it does
+# with AVX2, not on the baseline); Sagebrush keeps the overflow, as the baseline loop does)
+import sys
+
+with np.errstate(over="raise"):
+    try:
+        np.tanh(np.array([1e40]), dtype=np.float32, where=[True], out=np.zeros(1, np.float32))
+        r9 = "no error"
+    except FloatingPointError:
+        r9 = "overflow"
+print("tanh masked float32 KNOWN |", r9 == "overflow" if sys.implementation.name == "pyjs" else r9 in ("overflow", "no error"))
