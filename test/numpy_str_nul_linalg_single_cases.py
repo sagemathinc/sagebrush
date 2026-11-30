@@ -169,3 +169,18 @@ for i, col in enumerate(([2, 3], [1, 1], [3, 4], [1, 2, 2], [7, 1, 5], [0.5, 1.2
     c = np.array(col, dtype=f4)
     show(f"pinv column {i}", lambda: L.pinv(c[:, None]))
     show(f"pinv row {i}", lambda: L.pinv(c[None, :]))
+# (the review's holds) a stack of right-hand sides with a single matrix, an empty stack too; one rtol per matrix of a
+# stack; cond past float32's range is inf, not NaN, unless the matrix has a NaN
+for bsh in ((0, 2, 1), (3, 2, 1), (2, 0, 2, 2)):
+    for dt in (f4, np.float64):
+        show(f"solve eye(2) {dt.__name__}, b {bsh}", lambda: L.solve(np.eye(2, dtype=dt), np.ones(bsh, dtype=dt)))
+st = np.array([np.diag([10, 7]), np.diag([20, 10])], dtype=f4)
+for kw in ("rtol", "rcond"):
+    for r_ in (np.array([0.9, 0.1], dtype=f4), np.array([0.9, 0.1]), [0.1, 0.9]):
+        show(f"pinv stack {kw}={r_!r}", lambda: L.pinv(st, **{kw: r_}))
+big = np.array([[3e38, 3e38], [3e38, -3e38]], dtype=f4)
+for p_ in (None, 2, -2):
+    show(f"cond float32 past range p={p_}", lambda: L.cond(big, p_))
+    show(f"cond float32 past range stacked p={p_}", lambda: L.cond(np.array([big, np.eye(2, dtype=f4)]), p_))
+for p_ in (1, np.inf):
+    show(f"cond with a NaN p={p_}", lambda: L.cond(np.array([[np.nan, 1], [1, 1]], dtype=f4), p_))

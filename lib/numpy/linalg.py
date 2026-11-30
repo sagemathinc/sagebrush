@@ -159,7 +159,8 @@ def _solve(a, b):
     if b.ndim == 0:
         raise ValueError("solve: Input operand 1 does not have enough dimensions (has 0, gufunc core with signature "
                          "(m,m),(m,n)->(m,n) requires 2)")
-    if a.ndim == 2:
+    # (a stack of right-hand sides, an empty one too, broadcasts a single matrix as the gufunc does)
+    if a.ndim == 2 and b.ndim <= 2:
         return _L.solve(a, b)
     m = a.shape[-1]
     # (b's core dimension checked even for an empty stack, as NumPy's gufunc checks it; the stack's count given,
@@ -389,7 +390,8 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=None):
     # precision, then vh^T (s u^T))
     single = _single(a0)
     u, s, vh = svd(a0 if single else a, full_matrices=False)
-    cutoff = _np.asarray(rtol) * _np.max(s, axis=-1, keepdims=True)
+    # (one rtol per matrix of a stack: rtol[..., newaxis], as NumPy's)
+    cutoff = _np.asarray(rtol)[..., None] * _np.max(s, axis=-1, keepdims=True)
     large = s > cutoff
     sinv = _np.where(large, 1 / _np.where(large, s, 1), 0).astype(s.dtype)
     v, w = _np.swapaxes(vh, -1, -2), sinv[..., :, None] * _np.swapaxes(u, -1, -2)
@@ -528,8 +530,17 @@ def _cond(x, p=None):
     xr = x0 if _single(x0) else x
     if p is None or p in (2, -2):
         s = svd(xr, compute_uv=False)
-        return s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
-    return norm(xr, p, axis=(-2, -1)) * norm(_inv(x), p, axis=(-2, -1))
+        r = s[..., 0] / s[..., -1] if p != -2 else s[..., -1] / s[..., 0]
+    else:
+        r = norm(xr, p, axis=(-2, -1)) * norm(_inv(x), p, axis=(-2, -1))
+    # (a NaN is inf unless the matrix itself has a NaN, as NumPy's: float32 singular values past its range are inf,
+    # and inf / inf is such a NaN)
+    nan = _np.asarray(_np.isnan(r)) & ~_np.asarray(_np.isnan(x).any(axis=(-2, -1)))
+    if _np.any(nan):
+        r = _np.where(nan, _np.inf, r).astype(_np.asarray(r).dtype)
+        if r.ndim == 0:
+            r = r[()]
+    return r
 
 
 def multi_dot(arrays, *, out=None):
