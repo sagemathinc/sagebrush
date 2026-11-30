@@ -5798,7 +5798,7 @@ def _type_name(x):
         return "FldQuadElt" if getattr(x.parent(), "_quadratic", False) else "FldNumElt"
     if isinstance(x, _MVector):
         return "ModTupFldElt" if x._base is _sa.QQ else "ModTupRngElt"
-    if isinstance(x, (_MVectorSpace, _MSubspace)):
+    if isinstance(x, (_MVectorSpace, _MSubspace, _MFFVecSpace)):
         return x._cat()
     if isinstance(x, _MResElt):
         return "RngIntResElt"
@@ -11469,6 +11469,15 @@ class _MFFVecSpace:
 
     def __repr__(self):
         return "Full Vector space of degree %d over %s" % (self.n, _gf_name(self.F))
+
+    def _cat(self):
+        return "ModTupFld"
+
+    def _magma_dimension(self):
+        return self.n
+
+    def _magma_degree(self):
+        return self.n
 
     def _magma_eq(self, o, op):
         if isinstance(o, _MFFVecSpace):
