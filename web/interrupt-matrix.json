@@ -109,6 +109,27 @@
    "status": "case"
   },
   {
+   "id": "E2d",
+   "transport": "engineCall:dlog",
+   "owner": "number theory",
+   "mode": "sage",
+   "s0": 48,
+   "smin": 36,
+   "smax": 66,
+   "grow": {
+    "kind": "log",
+    "c": 0.35
+   },
+   "setup": "q = next_prime(2**S)\nc = 2\nwhile not is_prime(c * q + 1):\n    c += 2\np = c * q + 1\ng = Mod(2, p)**c\nhs = [Mod(k, p)**c for k in range(3, 11)]",
+   "target": "_r = [h.log(g) for h in hs]",
+   "probe": "assert (Mod(4, 2000000000123)**5).log(Mod(4, 2000000000123)) == 5",
+   "hosts": [
+    "cli",
+    "prompt"
+   ],
+   "status": "case"
+  },
+  {
    "id": "E3a",
    "transport": "engineCall:mat_rank",
    "owner": "linear algebra (ff matrices)",
