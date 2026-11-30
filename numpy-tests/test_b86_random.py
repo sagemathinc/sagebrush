@@ -340,3 +340,58 @@ case("g.choice range size noreplace", g0, lambda g: g.choice(8, range(2, 4), rep
 case("g.choice range size", g0, lambda g: g.choice(8, range(2, 4)))
 case("r.choice range size noreplace", r0, lambda r: r.choice(8, range(2, 4), replace=False))
 case("g.choice range size weighted", g0, lambda g: g.choice(8, range(1, 3), replace=False, p=[.125] * 8))
+# (review 3: the position as a C int; array bounds or parameters with a size smaller than their broadcast take its
+# first elements; text scalars refused; NaN narrow bounds as NumPy's cast makes them; big-endian dtype strings refused;
+# exact binomial draws for an n past 2**53)
+for name, pos in [("2**31", 2**31), ("-2**31-1", -2**31 - 1), ("2**64", 2**64), ("1e10", 1e10), ("np.uint64(2**63)", np.uint64(2**63)),
+                  ("5.9", 5.9), ("np.int64(3)", np.int64(3))]:
+    print("set_state pos", name, state_after(("MT19937", R(0).get_state()[1], pos, 0, 0.0)))
+for dt in [np.int64, np.uint8, np.int32, np.uint64, np.int16, bool]:
+    case("g.integers bounds first of broadcast %s" % np.dtype(dt), g0, lambda g: g.integers([1, 0], [2, 1], size=(1,), dtype=dt))
+case("g.integers size (1,)", g0, lambda g: g.integers([1, 2], 5, size=(1,)))
+case("g.integers size (2, 1)", g0, lambda g: g.integers([1, 2], 5, size=(2, 1)))
+case("g.integers size (1, 3)", g0, lambda g: g.integers([[1], [2]], [5, 6, 7], size=(1, 3)))
+case("g.integers size ()", g0, lambda g: g.integers([1, 2], 5, size=()))
+case("g.integers late low >= high", g0, lambda g: g.integers([1, 9], 5, size=(1,)))
+case("g.integers bounds mismatch", g0, lambda g: g.integers([1, 2], [3, 4, 5], size=(1,)))
+case("g.integers bounds mismatch int8", g0, lambda g: g.integers([1, 2], [3, 4, 5], size=(1,), dtype=np.int8))
+case("g.integers size mismatch", g0, lambda g: g.integers([1, 2], 5, size=(3,)))
+case("g.integers (3,1) (2,) size (4,)", g0, lambda g: g.integers([[1], [2], [3]], [10, 20], size=(4,)))
+case("r.randint size (1,)", r0, lambda r: r.randint([1, 2], 5, size=(1,)))
+case("r.randint int16 size (3, 2)", r0, lambda r: r.randint([1, 2], [3, 40], size=(3, 2), dtype=np.int16))
+case("g.integers fractional int8", g0, lambda g: g.integers([-1.5, 2.7], [3.2, 4.9], dtype=np.int8))
+import warnings
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    for dt in [np.uint8, np.int16, np.int32, np.uint16, bool]:
+        case("g.integers NaN high %s" % np.dtype(dt), g0, lambda g: g.integers([0.0, 1.5], [np.nan, 2.0], dtype=dt))
+    case("g.integers NaN low uint8", g0, lambda g: g.integers([np.nan, 1.5], [3.0, 2.0], dtype=np.uint8))
+    case("g.integers NaN high endpoint", g0, lambda g: g.integers([0.0, 1.5], [np.nan, 2.0], dtype=np.uint8, endpoint=True))
+    case("r.randint NaN high uint8", r0, lambda r: r.randint([0.0, 1.5], [np.nan, 2.0], dtype=np.uint8))
+for dt in [">f8", ">f4", ">i8", "<f8", "=f8"]:
+    case("g.random dtype %s" % dt, g0, lambda g: g.random(2, dtype=dt))
+case("g.standard_normal dtype >f8", g0, lambda g: g.standard_normal(2, dtype=">f8"))
+case("g.standard_exponential dtype >f8 inv", g0, lambda g: g.standard_exponential(2, dtype=">f8", method="inv"))
+for name, f in [("normal('3', '2')", lambda g: g.normal("3", "2")), ("normal('3')", lambda g: g.normal("3")),
+                ("normal(0, '2')", lambda g: g.normal(0, "2")), ("uniform('0', '2')", lambda g: g.uniform("0", "2")),
+                ("exponential('2')", lambda g: g.exponential("2")), ("normal(['3'], 2)", lambda g: g.normal(["3"], 2)),
+                ("poisson('3')", lambda g: g.poisson("3")), ("binomial(3, '0.5')", lambda g: g.binomial(3, "0.5")),
+                ("normal(b'3', 2)", lambda g: g.normal(b"3", 2)), ("normal(np.str_('3'), 2)", lambda g: g.normal(np.str_("3"), 2)),
+                ("normal(None, 2)", lambda g: g.normal(None, 2)), ("binomial('3', 0.5)", lambda g: g.binomial("3", 0.5)),
+                ("binomial(None, 0.5)", lambda g: g.binomial(None, 0.5)), ("normal([1.0, 2.0], '2')", lambda g: g.normal([1.0, 2.0], "2")),
+                ("binomial([5, 6], '0.5')", lambda g: g.binomial([5, 6], "0.5")), ("exponential(None)", lambda g: g.exponential(None))]:
+    case("g." + name, g0, f)
+for name, f in [("normal('3', '2')", lambda r: r.normal("3", "2")), ("uniform('0', 2)", lambda r: r.uniform("0", 2)),
+                ("exponential('2')", lambda r: r.exponential("2")), ("gamma('3')", lambda r: r.gamma("3")),
+                ("gamma([1.0, 2.0], '2')", lambda r: r.gamma([1.0, 2.0], "2")), ("uniform(['1', '2'], 3)", lambda r: r.uniform(["1", "2"], 3))]:
+    case("r." + name, r0, f)
+case("g.binomial wide n p 0", g0, lambda g: g.binomial(2**53 + 1, [0.0, 0.0]))
+case("r.binomial wide n p 0", r0, lambda r: r.binomial(2**53 + 1, [0.0, 0.0]))
+case("g.binomial wide n p 0.5", g0, lambda g: g.binomial(2**53 + 1, [0.5, 0.25]))
+case("g.binomial wide n size", g0, lambda g: g.binomial(2**53 + 1, 0.5, size=2))
+case("g.binomial wide n 2**53+2", g0, lambda g: g.binomial(2**53 + 2, [1.0]))
+case("g.binomial wide list n", g0, lambda g: g.binomial([2**53 + 1, 3], [0.0, 0.5]))
+case("g.binomial n 2**63", g0, lambda g: g.binomial([2**63], 0.3))
+case("g.binomial p NaN array", g0, lambda g: g.binomial([5, 6], [0.3, np.nan]))
+case("g.binomial (2,1) (2,)", g0, lambda g: g.binomial([[3], [4]], [0.5, 0.2]))
+case("g.binomial size larger", g0, lambda g: g.binomial([5, 6], 0.3, size=(3,)))

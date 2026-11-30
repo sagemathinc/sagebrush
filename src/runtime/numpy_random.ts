@@ -542,6 +542,34 @@ function binomial(g: Gen, N: BinomN, p: number, legacy: boolean): number | bigin
   return Number.isSafeInteger(d) ? d : r;
 }
 
+// A generator's state, to put back when a call refuses after drawing: a failure leaves the stream as it was, as NumPy's
+type Snap = () => void;
+function snapshot(g: Gen): Snap {
+  if (g instanceof MT19937) {
+    const key = Uint32Array.from(g.key), { pos, hasGauss, gauss } = g;
+    return () => {
+      g.key.set(key);
+      Object.assign(g, { pos, hasGauss, gauss });
+    };
+  }
+  const { state, inc, hasU32, u32 } = g;
+  return () => Object.assign(g, { state, inc, hasU32, u32 });
+}
+// (binomial draws made exactly; one an int64 array can't hold (they are doubles, exact to 2**53) refuses the call,
+// the generator put back first)
+function binomials(g: Gen, ns: any[], ps: any[], legacy: boolean): number[] {
+  const back = snapshot(g), out: number[] = [];
+  for (let i = 0; i < ns.length; i++) {
+    const v = binomial(g, binomN(BigInt(ns[i])), O.fv(ps[i]) ?? Number(ps[i]), legacy);
+    if (typeof v === "bigint" && BigInt(Number(v)) !== v) {
+      back();
+      raise(T.NotImplementedError, "int64 values beyond 2**53 are not supported yet");
+    }
+    out.push(Number(v));
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ the module
 
 newBuiltinModule("_nprandom", (m) => {
@@ -605,9 +633,30 @@ newBuiltinModule("_nprandom", (m) => {
   // (n an int64, exactly; a scalar result exactly, a Python int; with a size, n below 2**53, where every draw is a
   // double (numpy.random draws past that one by one, into int64 storage's own admission))
   fn("binomial", (g: Gen, n: any, p: any, size: any, legacy: any) => {
-    const N = binomN(BigInt(n)), pp = O.fv(p) ?? Number(p), leg = !!legacy;
-    if (shape(size) === null) return binomial(g, N, pp, leg);
-    return fill(size, "int64", () => binomial(g, N, pp, leg) as number);
+    const sh = shape(size);
+    if (sh === null) return binomial(g, binomN(BigInt(n)), O.fv(p) ?? Number(p), !!legacy);
+    const cnt = sh.reduce((a, b) => a * b, 1), vals = binomials(g, new Array(cnt).fill(n), new Array(cnt).fill(p), !!legacy);
+    let k = 0;
+    return fill(size, "int64", () => vals[k++]);
+  });
+  // one draw per (n, p) pair, in order, exactly (a list of numbers), refused as binomial's
+  fn("binomial_each", (g: Gen, ns: any, ps: any, legacy: any) => binomials(g, ns, ps, !!legacy));
+  // The flat indices, into an array of shape s, of the first n elements of the broadcast to shape full in C order (s
+  // right-aligned, a length-1 axis repeated), as NumPy's multi-iterator walks them
+  fn("bidx", (s: any, full: any, n: any) => {
+    const S = s.map(Number), F = full.map(Number), N = Number(n), off = F.length - S.length;
+    const ctr = new Array(F.length).fill(0), st = new Array(F.length).fill(0), out: number[] = [];
+    for (let d = S.length - 1, m = 1; d >= 0; m *= S[d], d--) st[d + off] = S[d] === 1 ? 0 : m;
+    for (let k = 0, at = 0; k < N; k++) {
+      out.push(at);
+      for (let d = F.length - 1; d >= 0; d--) {
+        at += st[d];
+        if (++ctr[d] < F[d]) break;
+        at -= st[d] * F[d];
+        ctr[d] = 0;
+      }
+    }
+    return out;
   });
   // Integers in [low, low + rng] (inclusive), as NumPy's random_bounded_<type>_fill: the legacy masked method or
   // Lemire's, on draws of `bits` (1 for bool, 8, 16, 32 or 64) as NumPy's dtype makes them.  A scalar draw is exact
@@ -726,8 +775,12 @@ newBuiltinModule("_nprandom", (m) => {
     g.key.set(key.map(Number));
     return null;
   });
+  // (the position as Cython's C int: through a C long first, each with CPython's words; then unchecked, as NumPy 2.5.1)
   fn("set_pos", (g: MT19937, pos: any) => {
-    g.pos = Number(pos);
+    const b = BigInt(pos);
+    if (b >= 2n ** 63n || b < -(2n ** 63n)) raise(T.OverflowError, "Python int too large to convert to C long");
+    if (b >= 2n ** 31n || b < -(2n ** 31n)) raise(T.OverflowError, "value too large to convert to int");
+    g.pos = Number(b);
     return null;
   });
   fn("next32", (g: Gen) => g.next32());

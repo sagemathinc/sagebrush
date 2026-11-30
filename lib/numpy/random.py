@@ -93,10 +93,21 @@ def _bsize(size, *params):
     return size
 
 
-def _f(x):
-    # (a parameter as NumPy's distributions read it: a scalar through float(), as PyFloat_AsDouble; an array as
-    # float64, so the arithmetic is double's whatever x's type)
-    return float(x) if _scalar(x) else _np.asarray(x, float)
+def _f(*xs):
+    # (NumPy's: all 0-d, each through PyFloat_AsDouble; else each as float64)
+    if all(_scalar(x) or _text(x) for x in xs):
+        return [_real(x) for x in xs]
+    return [_np.asarray(x, float) for x in xs]
+
+
+def _text(x):
+    return x is None or isinstance(x, (str, bytes))
+
+
+def _real(x):
+    if _text(x):
+        raise TypeError("must be real number, not " + ("numpy." if isinstance(x, _np.generic) else "") + type(x).__name__)
+    return float(x)
 
 
 def _nonneg(x, name):
@@ -112,8 +123,8 @@ _POISSON_LAM_MAX = float(2**63 - 1) - _math.sqrt(float(2**63 - 1)) * 10
 
 def _poisson(g, lam, size):
     # (NumPy's CONS_POISSON: a scalar's NaN or sign first; an array's size first, which NaN fails too)
-    if not _np.shape(lam):
-        lv = float(lam)
+    if _text(lam) or not _np.shape(lam):
+        lv = _real(lam)
         if not lv >= 0:
             raise ValueError("lam < 0 or lam is NaN")
         if lv > _POISSON_LAM_MAX:
@@ -132,44 +143,35 @@ def _poisson(g, lam, size):
 def _binomial(g, n, p, size, legacy):
     """NumPy's binomial draws (random_binomial: inversion, or BTPE when n min(p, 1 - p) > 30): p converted, then n,
     then p checked, then n"""
-    pa = _np.asarray(p, float)
-    # (n as NumPy's PyArray_FROM_OTF(n, NPY_INT64) makes it: an array cast safely, else each value through int)
+    pa = 0.0 if _text(p) else _np.asarray(p, float)
+    # (n as NumPy's PyArray_FROM_OTF(n, NPY_INT64), exactly: an array cast safely, else each value through int)
     if isinstance(n, _np.ndarray):
         if not _np.can_cast(n.dtype, _np.int64):
             raise TypeError("Cannot cast array data from %r to dtype('int64') according to the rule 'safe'" % n.dtype)
-        na = n.astype(_np.int64)
-    elif _scalar(n):
-        na = int(n)
-        if na > 2**63 - 1 or na < -2**63:
-            raise OverflowError("Python int too large to convert to C long")
+        ns, nv = n.shape, n.astype(_np.int64).ravel().tolist()
+    elif _scalar(n) or _text(n):
+        ns, nv = (), [_cint(int(n) if n is None else n)]
     else:
-        na = _np.array(n, dtype=_np.int64)
-    scalar = (isinstance(na, int) or not na.ndim) and not pa.ndim
-    if scalar:
-        p = float(p)
+        ns, nv = _int_values(n)
+    if any(v > 2**63 - 1 or v < -2**63 for v in nv):
+        raise OverflowError("Python int too large to convert to C long")
+    if not ns and not _np.ndim(pa):
+        p = _real(p)
         if not 0 <= p <= 1:
             raise ValueError("p < 0, p > 1 or p is NaN")
-        n = int(na)
-        if n < 0:
+        if nv[0] < 0:
             raise ValueError("n < 0")
         # (n kept as its Python int: exact past 2**53, as NumPy's int64 n, the draws too)
-        if size is None or n < 2**53:
-            return _r.binomial(g, n, p, _size(size), legacy)
-        # (n past 2**53 with a size: drawn one by one, each exactly, kept only where an int64 array holds it
-        # (they are doubles), else refused, never rounded)
-        shape = tuple(_size(size))
-        return _np.array([_r.binomial(g, n, p, None, legacy) for _ in range(_math.prod(shape))],
-                         dtype=_np.int64).reshape(shape)
+        return _r.binomial(g, nv[0], p, _size(size), legacy)
+    pa = _np.asarray(p, float)
     if _np.any(pa < 0) or _np.any(pa > 1) or _np.any(_np.isnan(pa)):
-        raise ValueError("p < 0, p > 1 or p is NaN")
-    na = _np.asarray(na)
-    if _np.any(na < 0):
+        raise ValueError("p < 0, p > 1 or p contains NaNs")
+    if any(v < 0 for v in nv):
         raise ValueError("n < 0")
-    shape = tuple(_size(_bsize(size, pa, na)))  # (NumPy's order: p, then n)
-    nb = _np.broadcast_to(na, shape).ravel().tolist()
-    pb = _np.broadcast_to(pa, shape).ravel().tolist()
-    return _np.array([_r.binomial(g, int(a), float(b), None, legacy) for a, b in zip(nb, pb)],
-                     dtype=_np.int64).reshape(shape)
+    shape = tuple(_size(_bsize(size, pa, _np.empty(ns, bool))))  # (NumPy's order: p, then n)
+    k = _math.prod(shape)
+    return _np.array(_r.binomial_each(g, _bvalues(nv, ns, shape, k), _np.broadcast_to(pa, shape).ravel().tolist(),
+                                      legacy), dtype=_np.int64).reshape(shape)
 
 
 def _scalar(x):
@@ -186,23 +188,17 @@ def _int_values(x):
 
 
 def _bshape(ls, hs, shape):
-    # (the draw's shape: the bounds' broadcast, or size, which they must broadcast to)
-    if shape is None:
-        return _np.broadcast_shapes(ls, hs)
-    out = tuple(shape)
+    # (the draw's shape, and the bounds' broadcast with it)
+    out = _np.broadcast_shapes(ls, hs) if shape is None else tuple(shape)
     try:
-        _np.broadcast_shapes(ls, hs, out)
+        return out, _np.broadcast_shapes(ls, hs, out)
     except ValueError:
         raise _broadcast_error([ls, hs, out]) from None
-    return out
 
 
-def _bvalues(v, s, out):
-    # (values of shape s broadcast to out, in C order)
-    if not s:
-        return v * _math.prod(out)
-    idx = _np.broadcast_to(_np.arange(len(v)).reshape(s), out).ravel().tolist()
-    return [v[i] for i in idx]
+def _bvalues(v, s, full, n):
+    # (the first n values of shape s broadcast to full, in C order, as NumPy's multi-iterator)
+    return [v[i] for i in _r.bidx(list(s), list(full), n)]
 
 
 def _bits(dt):
@@ -255,10 +251,10 @@ def _rand_int(g, low, high, size, dt, lemire, closed):
             raise ValueError("low is out of bounds for %s" % dt.name)
         if any(v > (ub if closed else ub + 1) for v in hv):
             raise ValueError("high is out of bounds for %s" % dt.name)
-        out = _bshape(ls, hs, shape)
-        lows, highs = _bvalues(lv, ls, out), _bvalues(hv, hs, out)
-        if any(a > b if closed else a >= b for a, b in zip(lows, highs)):
-            raise ValueError(_bounds_error(closed, any(lows)))
+        bs = (_np.zeros(ls, bool) & _np.zeros(hs, bool)).shape
+        k = _math.prod(bs)
+        if any(a > b if closed else a >= b for a, b in zip(_bvalues(lv, ls, bs, k), _bvalues(hv, hs, bs, k))):
+            raise ValueError(_bounds_error(closed, any(lv)))
     else:
         la, ha = _np.asarray(low), _np.asarray(high)
         if _np.any(la < lb):
@@ -267,9 +263,12 @@ def _rand_int(g, low, high, size, dt, lemire, closed):
             raise ValueError("high is out of bounds for %s" % dt.name)
         if _np.any(la > ha) if closed else _np.any(la >= ha):
             raise ValueError(_bounds_error(closed, la))
-        out = _bshape(la.shape, ha.shape, shape)
-        lows = [int(v) for v in _np.broadcast_to(la, out).ravel().tolist()]
-        highs = [int(v) for v in _np.broadcast_to(ha, out).ravel().tolist()]
+        # (then forced to the next wider type, a NaN as that cast makes it)
+        up = "uint8" if bits == 1 else "%sint%d" % ("" if dt.kind == "i" else "u", 2 * bits)
+        (ls, lv), (hs, hv) = [(a.shape, a.astype(up).ravel().tolist()) for a in (la, ha)]
+    out, full = _bshape(ls, hs, shape)
+    k = _math.prod(out)
+    lows, highs = _bvalues(lv, ls, full, k), _bvalues(hv, hs, full, k)
     highs = [b - (not closed) for b in highs]
     width = 8 if bits == 1 else bits
     mod = 1 << width
@@ -293,6 +292,7 @@ def _rand_int(g, low, high, size, dt, lemire, closed):
 def _gamma(g, shape, scale, size):
     # (NumPy's legacy gamma: shape, then scale, checked; array parameters drawn element by element in C order of
     # their broadcast shape, each scale * standard_gamma(shape))
+    shape, scale = _f(shape, scale)
     _nonneg(shape, "shape")
     _nonneg(scale, "scale")
     size = _bsize(size, shape, scale)
@@ -380,14 +380,14 @@ class RandomState:
         return _r.legacy_gauss(self._g, _size(size))
 
     def normal(self, loc=0.0, scale=1.0, size=None):
-        loc, scale = _f(loc), _f(scale)
+        loc, scale = _f(loc, scale)
         _nonneg(scale, "scale")
         size = _bsize(size, loc, scale)
         return loc + scale * _r.legacy_gauss(self._g, _size(size))
 
     def uniform(self, low=0.0, high=1.0, size=None):
         # (NumPy's: low and high as doubles, high - low finite, low + (high - low) u)
-        low, high = _f(low), _f(high)
+        low, high = _f(low, high)
         rng = high - low
         if not _np.all(_np.isfinite(rng)):
             raise OverflowError("Range exceeds valid bounds")
@@ -398,7 +398,7 @@ class RandomState:
         return _r.legacy_exponential(self._g, _size(size))
 
     def exponential(self, scale=1.0, size=None):
-        scale = _f(scale)
+        scale, = _f(scale)
         _nonneg(scale, "scale")
         size = _bsize(size, scale)
         return scale * _r.legacy_exponential(self._g, _size(size))
@@ -642,8 +642,9 @@ def _fill(draw, size, dtype, out, name, f32=None):
     """NumPy's double_fill and float_fill: dtype float64 drawn by draw, float32 by f32 (None: not implemented, its
     stream being NumPy's float ziggurat), out checked first and then filled in its memory order"""
     dt = _np.dtype(dtype)
-    if dt != _np.float64 and dt != _np.float32:
-        raise TypeError("Unsupported dtype %r for %s" % (dt, name))
+    if dt != _np.float64 and dt != _np.float32 or _nonnative(dtype):
+        raise TypeError("Unsupported dtype %s for %s" % ("dtype('>%s%d')" % (dt.kind, dt.itemsize) if _nonnative(dtype)
+                                                          else repr(dt), name))
     if dt == _np.float32:
         if f32 is None:
             raise NotImplementedError("only dtype=float64 is implemented for this distribution")
@@ -783,7 +784,7 @@ class Generator:
     def uniform(self, low=0.0, high=1.0, size=None):
         # (NumPy's: low and high as doubles, high - low finite and not negative (its sign bit), low + (high - low) u)
         scalar = _scalar(low) and _scalar(high)
-        low, high = _f(low), _f(high)
+        low, high = _f(low, high)
         rng = high - low
         if not _np.all(_np.isfinite(rng)):
             raise OverflowError("high - low range exceeds valid bounds" if scalar else "Range exceeds valid bounds")
@@ -795,7 +796,7 @@ class Generator:
         return _fill(lambda sh: _r.zig_normal(self._g, sh), size, dtype, out, "standard_normal")
 
     def normal(self, loc=0.0, scale=1.0, size=None):
-        loc, scale = _f(loc), _f(scale)
+        loc, scale = _f(loc, scale)
         _nonneg(scale, "scale")
         size = _bsize(size, loc, scale)
         return loc + scale * _r.zig_normal(self._g, _size(size))
@@ -807,7 +808,7 @@ class Generator:
         return _fill(lambda sh: _r.inv_exponential(self._g, sh), size, dtype, out, "standard_exponential")
 
     def exponential(self, scale=1.0, size=None):
-        scale = _f(scale)
+        scale, = _f(scale)
         _nonneg(scale, "scale")
         size = _bsize(size, scale)
         return scale * _r.zig_exponential(self._g, _size(size))

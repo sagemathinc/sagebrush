@@ -80,7 +80,8 @@ test("scipy.stats.bootstrap: SciPy's resamples exactly, its intervals and standa
   assert.deepEqual(bad, []);
 });
 
-test("numpy.random binomial: an array draw past 2**53 refused, never rounded (Sagebrush's int64 arrays are doubles)", () => {
+test("numpy.random binomial: an array draw past 2**53 refused, never rounded (Sagebrush's int64 arrays are doubles), the stream left as it was", () => {
+  // (NumPy returns these draws exactly; the next draws are NumPy's after the call that came before the refused one)
   const out = execFileSync(process.execPath, [CLI, "-c", `
 import numpy as np
 rs = np.random.RandomState(48)
@@ -89,6 +90,15 @@ try:
     rs.binomial(2**53 + 3, 1.0, size=2)
 except NotImplementedError as e:
     print("refused:", e)
+print(repr(rs.random()))
+g = np.random.default_rng(0)
+for f in [lambda: g.binomial(2**53 + 1, [0.0, 1.0]), lambda: g.binomial(2**53 + 1, 1.0, size=2)]:
+    try:
+        f()
+    except NotImplementedError as e:
+        print("refused:", e, repr(g.random()))
+    g = np.random.default_rng(0)
 `], { encoding: "utf8" });
-  assert.equal(out, "[1092, 1158]\nrefused: int64 values beyond 2**53 are not supported yet\n");
+  const no = "refused: int64 values beyond 2**53 are not supported yet";
+  assert.equal(out, `[1092, 1158]\n${no}\n0.7920342606554294\n${no} 0.6369616873214543\n${no} 0.6369616873214543\n`);
 });
