@@ -2038,13 +2038,11 @@ def _generic_eigenvalues(M, extend=True, algorithm=None):
     C = _sa().ComplexField(64 if pari else int(M._base.precision()))
     if M.is_square() and M.nrows() == 0:
         return []
-    wide, E = _exponents(M._rows, cx) if M.is_square() else (False, 0)
     n = M.nrows()
-    if M.is_square() and (cx or wide or mp):
+    route, b, base = _eigen_charge(M, pari) if M.is_square() else ("lapack", 0, 0)
+    if route == "exact":
         # (and over CC and ComplexField(p): LAPACK's complex eigenvalues aren't in sagebrush's numpy)
         what = "the eigenvalues of a %d x %d matrix %s" % (n, n, "over %r" % (M._base,) if cx or mp else "whose entries span more than the doubles' range")
-        b = _bit_bound(M._base, E)
-        base = _spectrum_work(n, b, cx)
         _spectrum_admit(base, what)
         roots = _exact_spectrum(M._rows, cx, b, what, base)
         if not pari and not cx:
@@ -2056,14 +2054,14 @@ def _generic_eigenvalues(M, extend=True, algorithm=None):
         real, cplx = _sorted_spectrum(roots)
         return [C(x) for x in real] + [C(z) for z in cplx]
     np = _np()
-    if pari and M.is_square() and n > 1 and _repeated_mod_p(M._rows):
-        b = _bit_bound(M._base, E)
-        base = _spectrum_work(n, b)
-        if base + _yun_work(n, b) <= _limits_value():
-            what = "the eigenvalues of a %d x %d matrix with repeated eigenvalues" % (n, n)
-            real, cplx = _sorted_spectrum(_exact_spectrum(M._rows, False, b, what, base))
-            return [C(x) for x in real] + [C(z) for z in cplx]
+    # (the detector, and the exact route with Yun's step after it, only
+    # when all three are admitted together, before any of them: else
+    # LAPACK's, as without them)
     a, e = _scaled_array(M._rows, M._base)
+    if route == "repeated" and _within_limit(base + _yun_work(n, b)) and _repeated_mod_p(a):
+        what = "the eigenvalues of a %d x %d matrix with repeated eigenvalues" % (n, n)
+        real, cplx = _sorted_spectrum(_exact_spectrum(M._rows, False, b, what, base))
+        return [C(x) for x in real] + [C(z) for z in cplx]
     w = _lapack_order(_eig(np, a)[0]) if not pari else [complex(x) for x in _eig(np, a)[0].tolist()]
     if not pari:
         return [C(z.real, z.imag) * C(2) ** e for z in w]
@@ -2103,12 +2101,58 @@ def _pari_finite(rows, cx):
                     raise ValueError("cannot convert NaN or infinity to Pari float")
 
 
-def _limits_value():
-    """The limit matrix.charpoly_work: the exact route for a repeated root
-    over RR is taken only within it (past it LAPACK's eigenvalues, as
-    without the route), never refused."""
+def _eigen_charge(M, pari=True):
+    """(route, b, work) for the eigenvalues of the square matrix M over RR,
+    CC or RealField(p), from its shape and exponents (_exponents) before
+    any other work: "exact" (entries spanning more than the doubles keep,
+    a complex field, or more than 53 bits: _exact_spectrum, whose work is
+    _spectrum_work, Yun's step charged in it on top), "repeated" (RR by
+    default: the detector _repeated_mod_p, then the exact route when it
+    finds a repeated root; work its _repeated_work and _spectrum_work, Yun's
+    charged on top) or "lapack" (no charge); b bounds the entries' bits.
+    The production charge, which bench/sage-charpoly-work calibrates."""
+    cx = _is_complex_base(M._base)
+    n = M.nrows()
+    wide, E = _exponents(M._rows, cx)
+    b = _bit_bound(M._base, E)
+    if cx or wide or int(M._base.precision()) > 53:
+        return "exact", b, _spectrum_work(n, b, cx)
+    if pari and n > 1:
+        return "repeated", b, _repeated_work(n, b) + _spectrum_work(n, b)
+    return "lapack", b, 0
+
+
+def _sv_charge(M):
+    """(route, bits, work, wide) for the singular values of M over RR, CC
+    or RealField(p), as _eigen_charge: "exact" (_square_work and
+    _spectrum_work of A*A^H, whose entries have at most bits bits) or
+    "lapack"; wide when the entries span more than the doubles keep."""
+    R = M._base
+    m, n = M.nrows(), M.ncols()
+    cx = _is_complex_base(R)
+    wide, E = _exponents(M._rows, cx) if m else (False, 0)
+    if not m or (not wide and int(R.precision()) <= 53):
+        return "lapack", 0, 0, wide
+    bh = _square_bits(R, cx, E, n)
+    return "exact", bh, _square_work(m, n, R, cx) + _spectrum_work(m, bh, cx), wide
+
+
+def _repeated_work(n, b):
+    """An upper bound on the work of _repeated_mod_p for n rows of entries
+    of at most b bits, in the units of _spectrum_work
+    (bench/sage-charpoly-work): each entry read exactly and reduced
+    (64 (1 + b / 64) a piece), the scalar steps of the Hessenberg
+    reduction, recurrence and gcd (64 n^2), and n^3 integer operations in
+    vector steps."""
+    return _CALL_WORK + 64 * n * n * (1 + b // 64) + 64 * n * n + n ** 3
+
+
+def _within_limit(work):
+    """Whether work is within the limit matrix.charpoly_work: the
+    repeated-root route over RR is taken only then (past it LAPACK's
+    eigenvalues, as without the route), never refused."""
     import _limits
-    return _limits.finalize()["matrix.charpoly_work"]
+    return work <= _limits.finalize()["matrix.charpoly_work"]
 
 
 # a prime below 2^20, for _repeated_mod_p: products of two residues and sums
@@ -2116,27 +2160,28 @@ def _limits_value():
 _Q = 1048573
 
 
-def _repeated_mod_p(rows):
+def _repeated_mod_p(a):
     """Whether the exact characteristic polynomial of the real square
-    matrix rows may have a repeated root: False when it is squarefree
-    modulo the prime _Q (then it is squarefree over QQ), from its
-    reduction modulo _Q (the matrix's exact entries, dyadic, times a power
-    of 2: integers), by a Hessenberg reduction and Hessenberg's recurrence
-    there in 64-bit integers: about n^3 integer operations in n vector
-    steps, and n^2 scalar ones.  True when it can't tell (a rare unlucky
-    prime: then the exact route decides)."""
+    array a (an RR matrix scaled by a power of 2, _scaled_array: its
+    entries exactly, the span of their sizes below 2^500) may have a
+    repeated root: False when it is squarefree modulo the prime _Q (then
+    it is squarefree over QQ), from its reduction modulo _Q (a's entries
+    times a power of 2: integers), by a Hessenberg reduction and
+    Hessenberg's recurrence there in 64-bit integers: about n^3 integer
+    operations in n vector steps, and n^2 scalar ones.  True when it can't
+    tell (a rare unlucky prime: then the exact route decides)."""
+    import math
     np = _np()
     p = _Q
-    A = [[_exact(x, False) for x in r] for r in rows]
-    n = len(A)
-    k = max((t.denominator.bit_length() - 1 for r in A for t in r), default=0)
-
-    H = np.array([[t.numerator * pow(2, k - t.denominator.bit_length() + 1, p) % p for t in r] for r in A], dtype=np.int64)
+    parts = [[math.frexp(x) for x in r] for r in a.tolist()]
+    n = len(parts)
+    k = max((53 - ex for r in parts for m, ex in r if m), default=0)
+    H = np.array([[int(m * 2.0 ** 53) * pow(2, k - 53 + ex, p) % p for m, ex in r] for r in parts], dtype=np.int64)
     for j in range(n - 2):
-        nz = [i for i in range(j + 1, n) if int(H[i, j])]
+        nz = np.nonzero(H[j + 1:, j])[0].tolist()
         if not nz:
             continue
-        r = nz[0]
+        r = j + 1 + nz[0]
         if r != j + 1:
             H[[r, j + 1], :] = H[[j + 1, r], :]
             H[:, [r, j + 1]] = H[:, [j + 1, r]]
@@ -2293,9 +2338,9 @@ def _generic_singular_values(M):
     if not m:
         return []
     cx = _is_complex_base(R)
-    wide, E = _exponents(rows, cx)
     # (over a field of more than 53 bits the doubles would round the entries: the exact route)
-    if not wide and int(R.precision()) <= 53:
+    route, bh, base, wide = _sv_charge(M)
+    if route == "lapack":
         if not n:
             return [R64.zero()] * m
         a, e = _scaled_array(rows, R)
@@ -2306,8 +2351,6 @@ def _generic_singular_values(M):
     # (admitted from A's shape and exponents, before A*A^H is formed: its
     # entries have exponents at most 2 E + log2(n) + 1, at 64 bits)
     what = "the singular values of a %d x %d matrix %s" % (m, n, "whose entries span more than the doubles' range" if wide else "over %r" % (R,))
-    bh = _square_bits(R, cx, E, n)
-    base = _square_work(m, n, R, cx) + _spectrum_work(m, bh, cx)
     _spectrum_admit(base, what)
     _sage_ffmat._admit_size(R, m, m)  # (A*A^H's size before it is built)
     w = [R64(z.real()) for z in _exact_spectrum(_hermitian_square(rows, R, cx), cx, bh, what, base)]
@@ -2317,10 +2360,12 @@ def _generic_singular_values(M):
 def _square_work(m, n, R, cx):
     """The work of reading A's m n entries exactly and of _hermitian_square:
     m^2 n products in the field at its precision p (4 real ones for a
-    complex field), each about 64 (1 + p / 64)^2 units of _spectrum_work
-    (bench/sage-charpoly-work)."""
+    complex field), each about 64 (1 + p / 64)^2 units of _spectrum_work,
+    and each entry's reading (the exponent scan's and the exact one's)
+    320 (1 + p / 64)^2 more (bench/sage-charpoly-work: a 1 x 8192 RR matrix
+    took 2.1 us a unit at 64 a piece)."""
     w = 1 + int(R.precision()) // 64
-    return 64 * w * w * (4 if cx else 1) * (m * m * n + m * n)
+    return 64 * w * w * (4 if cx else 1) * (m * m * n + m * n) + 320 * w * w * m * n
 
 
 def _square_bits(R, cx, E, n):

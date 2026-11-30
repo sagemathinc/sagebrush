@@ -388,7 +388,7 @@ test("matrix.charpoly_work: RR eigenvalues and singular values of entries spanni
   const out = run(["--limits", lim, "--sage", "-c", src]).stdout.trim().split("\n");
   assert.deepEqual(out, [
     "the eigenvalues of a 11 x 11 matrix whose entries span more than the doubles' range is beyond the limit matrix.charpoly_work (estimated work 853619117 > 10000000)",
-    "the singular values of a 11 x 11 matrix whose entries span more than the doubles' range is beyond the limit matrix.charpoly_work (estimated work 3265025334 > 10000000)",
+    "the singular values of a 11 x 11 matrix whose entries span more than the doubles' range is beyond the limit matrix.charpoly_work (estimated work 3265064054 > 10000000)",
     "[-1.00000000000000002e-100, 1.00000000000000001e310]",
     "20",
   ]);
@@ -442,6 +442,32 @@ test("matrix.charpoly_work: a repeated RR eigenvalue takes the exact route only 
   assert.deepEqual(run(["--sage", "-c", src]).stdout.trim().split("\n"), ["[True] 4", "computed"]);
   const small = run(["--limits", file("charpoly-repeated.json", '{"matrix.charpoly_work": 10000}'), "--sage", "-c", src]);
   assert.deepEqual(small.stdout.trim().split("\n"), ["[False] 4", "NotImplementedError"], small.stderr);
+});
+
+test("matrix.charpoly_work: the repeated-root detector is admitted with the exact route and Yun's step before it runs; one unit below the charge never reaches it", () => {
+  // (the mutant: _repeated_mod_p raises if it is reached; the charge is the production one, _eigen_charge's
+  // detector + spectrum work and Yun's step on top; at the charge it is reached, below it and at the
+  // smallest limit LAPACK's eigenvalues answer)
+  const src = "import _sage_rdf as S\n" +
+    "def boom(*a, **k): raise AssertionError('detector reached')\n" +
+    "S._repeated_mod_p = boom\n" +
+    "for A in (identity_matrix(RR, 2), matrix(RR, [[0, 0, 0, -1], [1, 0, 0, 4], [0, 1, 0, -6], [0, 0, 1, 4]])):\n" +
+    " route, b, base = S._eigen_charge(A)\n" +
+    " print(route, base + S._yun_work(A.nrows(), b))\n" +
+    " try: print(len(A.eigenvalues()))\n" +
+    " except AssertionError as e: print(e)\n";
+  const at = (limit: number) => run(["--limits", file("detector-" + limit + ".json", `{"matrix.charpoly_work": ${limit}}`), "--sage", "-c", src]).stdout.trim().split("\n");
+  const charges = at(10000).filter((l) => l.startsWith("repeated ")).map((l) => Number(l.split(" ")[1]));
+  assert.equal(charges.length, 2);
+  assert.deepEqual(at(10000), [`repeated ${charges[0]}`, "2", `repeated ${charges[1]}`, "4"]);
+  for (const [i, c] of charges.entries()) {
+    const n = i === 0 ? "2" : "4";
+    const below = at(c - 1), exact = at(c);
+    assert.equal(below[2 * i + 1], n, below.join("\n"));
+    assert.equal(exact[2 * i + 1], "detector reached", exact.join("\n"));
+  }
+  // (pinned: the 2 x 2 identity's charge from its shape and exponents)
+  assert.equal(charges[0], 207816);
 });
 
 test("sagebrush.limit: unlimited by default (infinity)", () => {

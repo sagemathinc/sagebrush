@@ -1,9 +1,14 @@
 """Calibration of matrix.charpoly_work (lib/_sage_rdf.py: _spectrum_work,
-_square_work): the whole exact route's time against its charge, for
-eigenvalues and singular values over RR and CC, over the number of rows m,
-the columns n and the entries' binary exponents (their exact bit sizes),
-dense matrices whose characteristic polynomial's coefficients grow to about
-n b bits.
+_square_work, _repeated_work, _yun_work): the whole call's time against the
+charge production admits for it (_eigen_charge and _sv_charge, the same
+functions the routes call, so complex fields are priced with cx=True, and
+Yun's step on top where it runs), for eigenvalues and singular values over
+RR, CC, RealField(p) and ComplexField(p), over the number of rows m, the
+columns n and the entries' binary exponents (their exact bit sizes), dense
+matrices whose characteristic polynomial's coefficients grow to about n b
+bits; and over RR in the doubles' range, the repeated-root detector
+(_repeated_work), alone (squarefree: then LAPACK, whose time is counted
+too) and followed by the exact route with Yun's step (two equal blocks).
 
     node dist/src/cli.js --sage bench/sage-charpoly-work/run.py GROUP
 
@@ -24,10 +29,13 @@ def entries(rng, count, E, F):
     out = []
     for i in range(count):
         k = -E // 2 if i == 0 else (E // 2 if i == 1 else rng.randint(-E // 2, E // 2))
-        if F is CC:
-            x = RR(rng.uniform(0.5, 1)) * RR(2) ** k * rng.choice([-1, 1])
-            y = RR(rng.uniform(0.5, 1)) * RR(2) ** rng.randint(-E // 2, E // 2)
-            x = CC(x, y)
+        if S._is_complex_base(F):
+            # (full mantissas at F's precision, real and imaginary parts)
+            p = int(F.precision())
+            Rr = RealField(p)
+            x = (Rr(rng.getrandbits(p) | (1 << (p - 1))) / Rr(2) ** p) * Rr(2) ** k * rng.choice([-1, 1])
+            y = (Rr(rng.getrandbits(p) | (1 << (p - 1))) / Rr(2) ** p) * Rr(2) ** rng.randint(-E // 2, E // 2)
+            x = F(x, y)
         else:
             # (a full mantissa at F's precision)
             p = int(F.precision())
@@ -48,21 +56,24 @@ def case(kind, F, m, n, E, seed):
                              for i in range(m) for j in range(m)])
     else:
         A = matrix(F, m, n, entries(rng, m * n, E, F))
-    cx = F is CC
-    wide, e = S._exponents(A._rows, cx)
+    cx = S._is_complex_base(F)
     if kind.startswith("eig"):
-        units = S._spectrum_work(m, S._bit_bound(F, e)) + (S._yun_work(m, S._bit_bound(F, e)) if kind == "eig-repeated" else 0)
+        # (production's charge: the route's admitted work, and Yun's step on
+        # top where it runs: always admitted with the repeated-root route)
+        route, b, units = S._eigen_charge(A)
+        if route == "repeated" or kind == "eig-repeated":
+            units += S._yun_work(m, b)
         t = time.time()
         A.eigenvalues()
     else:
-        bh = S._square_bits(F, cx, e, n)
-        units = S._square_work(m, n, F, cx) + S._spectrum_work(m, bh)
+        route, bh, units, wide = S._sv_charge(A)
         t = time.time()
         A.singular_values()
     dt = time.time() - t
-    exact = wide or (cx and kind.startswith("eig")) or F.precision() > 53
-    print(json.dumps({"kind": kind, "field": "CC" if cx else ("RR" if F is RR else "R%d" % F.precision()), "m": m, "n": n, "E": E, "exact_route": exact,
-                      "units": units, "seconds": round(dt, 4), "us_per_unit": round(dt / units * 1e6, 4)}))
+    exact = route != "lapack"
+    field = ("CC" if F is CC else "C%d" % F.precision()) if cx else ("RR" if F is RR else "R%d" % F.precision())
+    print(json.dumps({"kind": kind, "field": field, "m": m, "n": n, "E": E, "route": route, "exact_route": exact,
+                      "units": units, "seconds": round(dt, 4), "us_per_unit": round(dt / units * 1e6, 4) if units else None}))
     sys.stdout.flush()
 
 
@@ -82,9 +93,23 @@ GROUPS = {
     # RealField(p) precision decades (more than 53 bits: always the exact route)
     "eig-prec": [("eig", RealField(p), k, k, E) for p in (100, 500, 2000, 10000) for k in (3, 6) for E in (8, 600)],
     "svd-prec": [("svd", RealField(p), m, n, E) for p in (53, 100, 500, 2000, 10000) for m in (2, 4) for n in (4, 64) for E in (8, 600)],
+    # ComplexField(p) precision decades (always the exact route for eigenvalues; singular values past 53 bits
+    # or past the doubles' range), _polished's Newton steps and A*A^H at the field's precision
+    "eig-cprec": [("eig", ComplexField(p), k, k, E) for p in (53, 100, 500, 2000, 10000) for k in (3, 6) for E in (8, 600)],
+    "svd-cprec": [("svd", ComplexField(p), m, n, E) for p in (53, 100, 500, 2000, 10000) for m in (2, 4) for n in (4, 64) for E in (8, 600)],
+    # RR in the doubles' range by default: the repeated-root detector, then LAPACK (squarefree) or the exact
+    # route with Yun's step (two equal dense blocks)
+    "eig-rr-detector": [("eig", RR, k, k, E) for k in (2, 5, 10, 20, 50, 100, 200) for E in (8, 300)],
+    "eig-rr-detector-repeated": [("eig-repeated", RR, k, k, E) for k in (2, 4, 6, 8, 10) for E in (8, 300)],
 }
 
-# (a warm-up call first: the first one's imports aren't the route's work)
+# (warm-up calls first, one on each route: the first one's imports aren't the route's work)
 matrix(RR, [[RR(2) ** 600, 0], [0, 1]]).eigenvalues()
+matrix(RR, [[2, 1], [0, 3]]).eigenvalues()
+matrix(RR, [[2, 0], [0, 2]]).eigenvalues()
+matrix(CC, [[1, 2], [3, 4]]).eigenvalues()
+matrix(RR, [[RR(2) ** 600, 1], [0, 1]]).singular_values()
+matrix(RealField(100), [[1, 2], [3, 4]]).singular_values()
+matrix(ComplexField(100), [[1, 2], [3, 4]]).singular_values()
 for i, c in enumerate(GROUPS[sys.argv[1]]):
     case(*c, seed=1000 * i + 7)

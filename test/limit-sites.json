@@ -9124,7 +9124,7 @@
   "owner": "Sage numerical matrices",
   "reason": "the exact characteristic-polynomial route's work, admitted as one cumulative charge before any of it against the opt-in limit matrix.charpoly_work (unlimited by default), refused past a finite one"
  },
- "lib/_sage_rdf.py :: _generic_eigenvalues :: if base + _yun_work(n, b) <= _limits_value(): #0": {
+ "lib/_sage_rdf.py :: _generic_eigenvalues :: if route == \"repeated\" and _within_limit(base + _yun_work(n, b)) and _repeated_mod_p(a): #0": {
   "class": "3",
   "disposition": {
    "3": {
@@ -9132,7 +9132,7 @@
    }
   },
   "owner": "Sage numerical matrices",
-  "reason": "the exact route for a repeated RR eigenvalue, taken only when its priced work (Yun's included) is within the opt-in limit matrix.charpoly_work (unlimited by default); past a finite one LAPACK's eigenvalues as before, never a refusal"
+  "reason": "the RR repeated-root route's pre-check: detector (_repeated_work), exact spectrum and Yun's step admitted together against the opt-in limit matrix.charpoly_work before any of them; past a finite one LAPACK's eigenvalues as before, never a refusal"
  },
  "lib/_sage_rdf.py :: _generic_eigenvalues :: raise NotImplementedError(\"eigenvalues with algorithm=%r over %r are not available in sagebrush yet\" % (algorithm, M._base)) #0": {
   "class": "coverage",
@@ -9148,46 +9148,6 @@
   },
   "owner": "Sage numerical matrices",
   "reason": "the exact characteristic-polynomial route's work, charged against the opt-in limit matrix.charpoly_work (unlimited by default) and refused past a finite one"
- },
- "lib/_sage_rdf.py :: _limits_value :: \"\"\"The limit matrix.charpoly_work: the exact route for a repeated root #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "matrix.charpoly_work"
-   }
-  },
-  "owner": "Sage numerical matrices",
-  "reason": "the exact route for a repeated RR eigenvalue, taken only when its priced work (Yun's included) is within the opt-in limit matrix.charpoly_work (unlimited by default); past a finite one LAPACK's eigenvalues as before, never a refusal"
- },
- "lib/_sage_rdf.py :: _limits_value :: def _limits_value(): #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "matrix.charpoly_work"
-   }
-  },
-  "owner": "Sage numerical matrices",
-  "reason": "the exact route for a repeated RR eigenvalue, taken only when its priced work (Yun's included) is within the opt-in limit matrix.charpoly_work (unlimited by default); past a finite one LAPACK's eigenvalues as before, never a refusal"
- },
- "lib/_sage_rdf.py :: _limits_value :: import _limits #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "matrix.charpoly_work"
-   }
-  },
-  "owner": "Sage numerical matrices",
-  "reason": "the exact route for a repeated RR eigenvalue, taken only when its priced work (Yun's included) is within the opt-in limit matrix.charpoly_work (unlimited by default); past a finite one LAPACK's eigenvalues as before, never a refusal"
- },
- "lib/_sage_rdf.py :: _limits_value :: return _limits.finalize()[\"matrix.charpoly_work\"] #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "matrix.charpoly_work"
-   }
-  },
-  "owner": "Sage numerical matrices",
-  "reason": "the exact route for a repeated RR eigenvalue, taken only when its priced work (Yun's included) is within the opt-in limit matrix.charpoly_work (unlimited by default); past a finite one LAPACK's eigenvalues as before, never a refusal"
  },
  "lib/_sage_rdf.py :: _solve_field :: except NotImplementedError: #0": {
   "class": "none",
@@ -9253,6 +9213,46 @@
   },
   "owner": "Sage numerical matrices",
   "reason": "the refusal past a finite matrix.charpoly_work (opt-in; unlimited by default)"
+ },
+ "lib/_sage_rdf.py :: _within_limit :: \"\"\"Whether work is within the limit matrix.charpoly_work: the #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "matrix.charpoly_work"
+   }
+  },
+  "owner": "Sage numerical matrices",
+  "reason": "the RR repeated-root route's pre-check: detector (_repeated_work), exact spectrum and Yun's step admitted together against the opt-in limit matrix.charpoly_work before any of them; past a finite one LAPACK's eigenvalues as before, never a refusal"
+ },
+ "lib/_sage_rdf.py :: _within_limit :: def _within_limit(work): #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "matrix.charpoly_work"
+   }
+  },
+  "owner": "Sage numerical matrices",
+  "reason": "the RR repeated-root route's pre-check: detector (_repeated_work), exact spectrum and Yun's step admitted together against the opt-in limit matrix.charpoly_work before any of them; past a finite one LAPACK's eigenvalues as before, never a refusal"
+ },
+ "lib/_sage_rdf.py :: _within_limit :: import _limits #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "matrix.charpoly_work"
+   }
+  },
+  "owner": "Sage numerical matrices",
+  "reason": "the RR repeated-root route's pre-check: detector (_repeated_work), exact spectrum and Yun's step admitted together against the opt-in limit matrix.charpoly_work before any of them; past a finite one LAPACK's eigenvalues as before, never a refusal"
+ },
+ "lib/_sage_rdf.py :: _within_limit :: return work <= _limits.finalize()[\"matrix.charpoly_work\"] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "matrix.charpoly_work"
+   }
+  },
+  "owner": "Sage numerical matrices",
+  "reason": "the RR repeated-root route's pre-check: detector (_repeated_work), exact spectrum and Yun's step admitted together against the opt-in limit matrix.charpoly_work before any of them; past a finite one LAPACK's eigenvalues as before, never a refusal"
  },
  "lib/_sage_real.py ::  :: _CPOW_SCALE_MAX = 512 #0": {
   "class": "2+3",
