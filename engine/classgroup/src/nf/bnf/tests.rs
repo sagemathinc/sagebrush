@@ -380,3 +380,30 @@ fn phi_25_units_from_repeated_factorizations() {
     assert_eq!(b.w, 50);
     assert!(b.certified);
 }
+
+/// Cyclotomic fields with no prime ideal below the default factor-base bound
+/// (Codex EN14-p3: a remainder by zero in the relation search), against
+/// PARI 2.17.1's bnfinit (h = 1, the regulator, the discriminant): Phi_33
+/// (the audit's witness) and Phi_44, about 10 s each in a debug build;
+/// Phi_35 (degree 24, about 30 s) is the ignored row below.
+fn check_cyclotomic(f: &[i64], d: &str, reg: f64) {
+    let f: Vec<BigInt> = f.iter().map(|&c| BigInt::from(c)).collect();
+    let (b, _) = bnfinit(&f).unwrap();
+    assert_eq!(b.disc, d.parse::<BigInt>().unwrap(), "{:?}", f);
+    assert_eq!(b.group.h, BigInt::from(1), "{:?}", f);
+    assert!(b.group.cyc.is_empty(), "{:?}", f);
+    assert!((b.regulator - reg).abs() < 1e-9 * reg, "{:?}: {} vs {}", f, b.regulator, reg);
+    assert!(b.certified, "{:?} not certified", f);
+}
+
+#[test]
+fn a_factor_base_without_generators_is_enlarged() {
+    check_cyclotomic(&[1, -1, 0, 1, -1, 0, 1, -1, 0, 1, -1, 1, 0, -1, 1, 0, -1, 1, 0, -1, 1], "328307557444402776721569", 62791.3897583551);
+    check_cyclotomic(&[1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1, 0, 1], "5829995856912430117421056", 140601.245383176);
+}
+
+#[test]
+#[ignore = "degree 24: about 30 s in a debug build; cargo test -- --ignored"]
+fn a_factor_base_without_generators_is_enlarged_degree_24() {
+    check_cyclotomic(&[1, -1, 0, 0, 0, 1, -1, 1, -1, 0, 1, -1, 1, -1, 1, 0, -1, 1, -1, 1, 0, 0, 0, -1, 1], "304383340063522342681884765625", 1695832.80062118);
+}
