@@ -459,3 +459,56 @@ for name in ["normal", "exponential"]:
     case("g.%s scale object size" % name, g0, lambda g: getattr(g, name)(scale=Half(), size=2))
 case("g.uniform low object", g0, lambda g: g.uniform(Half(), 1))
 case("r.gamma object", r0, lambda r: r.gamma(Half(), Half()))
+
+
+# review 6: a 0-d array provider read as NumPy's np.array(a) reads it (its __index__ ignored), as a population and as
+# a bound; a shape array with two unknown lengths; each length of a shape read twice, as NumPy reads it; the bounds of
+# 33-D integer draws checked first (int64) or in the 32-D walk (uint64)
+class Arr5:
+    def __array__(self, dtype=None, copy=None):
+        return np.array(5)
+
+
+class Arr5Index2(Arr5):
+    def __index__(self):
+        return 2
+
+
+class Index3:
+    def __index__(self):
+        return 3
+
+
+class Counter:
+    def __init__(self):
+        self.n = 0
+
+    def __index__(self):
+        self.n += 1
+        return self.n
+
+
+for a in [Arr5(), Arr5Index2(), Index3()]:
+    name = type(a).__name__
+    case("g.choice %s noreplace" % name, g0, lambda g: g.choice(a, 2, replace=False))
+    case("g.choice %s" % name, g0, lambda g: g.choice(a, 2))
+    case("g.choice %s one" % name, g0, lambda g: g.choice(a))
+    for dt in [np.uint8, np.int16, np.int64, np.uint64, bool]:
+        case("g.integers %s %s" % (name, np.dtype(dt).name), g0, lambda g: g.integers(0, a, dtype=dt))
+        case("r.randint %s %s" % (name, np.dtype(dt).name), r0, lambda r: r.randint(0, a, dtype=dt))
+for s in [np.array([-1, -1]), np.array([-1, 2]), np.array([2, 2]), np.array(2), [[2]], np.array([[1, 2]])]:
+    case("g.choice noreplace size array %r" % (s.tolist() if isinstance(s, np.ndarray) else s,), g0,
+         lambda g: g.choice(8, s, replace=False))
+for mk, rs in [(lambda c: (c,), [False, True]), (lambda c: c, [False, True]), (lambda c: (2, c), [False]),
+               (lambda c: (c, c), [False])]:
+    for replace in rs:
+        c = Counter()
+        case("g.choice counted size %r %s" % (mk("c"), replace), g0, lambda g: g.choice(8, mk(c), replace=replace))
+        print("  __index__ calls", c.n)
+for dt in [np.int64, np.uint64, np.uint8, np.int32]:
+    for lo, hi in [(5, 3), (5, 9), (np.full((1,) * 33, 5), 3)]:
+        b = np.full((1,) * 33, hi) if np.ndim(lo) == 0 else hi
+        name = "%s %s %s" % (np.dtype(dt).name, np.ndim(lo), hi)
+        case("g.integers 33-D bounds %s" % name, g0, lambda g: g.integers(lo, b, dtype=dt))
+        case("g.integers 33-D bounds endpoint %s" % name, g0, lambda g: g.integers(lo, b, dtype=dt, endpoint=True))
+    case("r.randint 33-D bounds %s" % np.dtype(dt).name, r0, lambda r: r.randint(5, np.full((1,) * 33, 3), dtype=dt))

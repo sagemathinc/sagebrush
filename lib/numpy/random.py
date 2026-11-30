@@ -20,16 +20,16 @@ __all__ = ["seed", "rand", "randn", "random", "random_sample", "ranf", "sample",
            "choice", "shuffle", "permutation", "RandomState", "Generator", "default_rng", "get_state", "set_state"]
 
 
-def _dim(d):
-    # (one dimension of a shape, as NumPy reads it: through __index__, so a NumPy integer is an int; a bool or a
-    # float is refused)
+def _dim(d, neg=0):
+    # (a shape's length as NumPy reads it, through __index__, a bool or a float refused; neg: a negative one kept)
     if isinstance(d, (bool, _np.bool_)):
         raise TypeError("an integer is required")
     if isinstance(d, _np.ndarray) and d.ndim:
         raise TypeError("only integer scalar arrays can be converted to a scalar index")
     if isinstance(d, _np.generic) and not isinstance(d, _np.integer):
         raise TypeError("'numpy.%s' object cannot be interpreted as an integer" % type(d).__name__)
-    return _nonneg_dim(_operator.index(d))
+    n = _operator.index(d)
+    return n if neg and n < 0 else _nonneg_dim(n)
 
 
 def _nonneg_dim(n):
@@ -44,8 +44,7 @@ def _nonneg_dim(n):
 
 
 def _size(size):
-    """A draw's size as NumPy's np.empty(size) reads it: an integer (through __index__), else a sequence of them (an
-    array too)."""
+    # (a draw's size as np.empty(size) reads it: an integer, else a sequence of them, an array too)
     if size is None:
         return None
     # (__index__ read once, as NumPy reads it)
@@ -82,8 +81,7 @@ def _broadcast_error(shapes):
 
 
 def _bsize(size, *params):
-    """The draw size for array parameters: one draw per element of their
-    broadcast shape when size is None; otherwise they must broadcast to size."""
+    # (array parameters: a draw per element of their broadcast, else they must broadcast to size)
     shapes = [_np.shape(q) for q in params]
     if size is None:
         return _np.broadcast_shapes(*shapes) if any(shapes) else None
@@ -141,8 +139,7 @@ def _poisson(g, lam, size):
 
 
 def _binomial(g, n, p, size, legacy):
-    """NumPy's binomial draws (random_binomial: inversion, or BTPE when n min(p, 1 - p) > 30): p converted, then n,
-    then p checked, then n"""
+    # (NumPy's random_binomial, inversion or BTPE: p converted, then n, then p checked, then n)
     pa = 0.0 if _text(p) else _np.asarray(p, float)
     # (n as NumPy's PyArray_FROM_OTF(n, NPY_INT64), exactly: an array cast safely, else each value through int)
     if isinstance(n, _np.ndarray):
@@ -179,10 +176,15 @@ def _scalar(x):
     return isinstance(x, (int, float, _np.generic)) or not isinstance(x, (list, tuple)) and _np.ndim(x) == 0
 
 
+def _int0(x):
+    # (NumPy's int(np.asarray(x)))
+    return int(_np.asarray(x) if hasattr(x, "__array__") else x)
+
+
 def _int_values(x):
-    # (a bound's shape and its values as Python ints, truncated, a scalar never made an array)
+    # (a bound's shape and its values as Python ints, truncated)
     if _scalar(x):
-        return (), [int(x)]
+        return (), [_int0(x)]
     a = x if isinstance(x, _np.ndarray) else _np.asarray(x, dtype=object)
     return a.shape, [int(v) for v in a.ravel().tolist()]
 
@@ -196,9 +198,9 @@ def _bshape(ls, hs, shape):
         raise _broadcast_error([ls, hs, out]) from None
 
 
-def _bvalues(v, s, full, n):
+def _bvalues(v, s, full, n, *c):
     # (the first n values of shape s broadcast to full, in C order, as NumPy's multi-iterator)
-    return [v[i] for i in _r.bidx(list(s), list(full), n)]
+    return [v[i] for i in _r.bidx(list(s), list(full), n, *c)]
 
 
 def _bits(dt):
@@ -219,15 +221,14 @@ def _bounds_error(closed, low):
 
 
 def _rand_int(g, low, high, size, dt, lemire, closed):
-    """NumPy's _rand_<type> (_bounded_integers.pyx): integers in [low, high) (closed: [low, high]) of dtype dt, the
-    legacy masked method or Lemire's (the Generator's), on NumPy's draws for the dtype's width"""
+    # (NumPy's _rand_<type>: integers in [low, high) (closed: [low, high]) of dtype dt, masked or Lemire's)
     shape = _size(size)
     if shape is not None and _math.prod(shape) == 0:
         return _np.empty(tuple(shape), dt)
     bits = _bits(dt)
     lb, ub = (0, 1) if bits == 1 else (int(_np.iinfo(dt).min), int(_np.iinfo(dt).max))
     if _scalar(low) and _scalar(high):
-        lo, hi = int(low), int(high)
+        lo, hi = _int0(low), _int0(high)
         if not closed:
             hi -= 1
         if lo < lb:
@@ -251,7 +252,9 @@ def _rand_int(g, low, high, size, dt, lemire, closed):
             raise ValueError("high is out of bounds for %s" % dt.name)
         bs = (_np.zeros(ls, bool) & _np.zeros(hs, bool)).shape
         k = _math.prod(bs)
-        if any(a > b if closed else a >= b for a, b in zip(_bvalues(lv, ls, bs, k), _bvalues(hv, hs, bs, k))):
+        # (uint64's checked in NumPy's walk of at most 32 dimensions)
+        u = dt.kind == "u"
+        if any(a > b if closed else a >= b for a, b in zip(_bvalues(lv, ls, bs, k, u), _bvalues(hv, hs, bs, k, u))):
             raise ValueError(_bounds_error(closed, any(lv)))
     else:
         la, ha = _np.asarray(low), _np.asarray(high)
@@ -523,9 +526,9 @@ def _swaps(x, n, js):
 
 
 def _shaped(a, size):
-    # (NumPy's a.shape = size, after draws: negative lengths as reshape's)
-    if isinstance(size, (tuple, list)) and any(_operator.index(d) < 0 for d in size):
-        return a.reshape(size)
+    # (NumPy's a.shape = size: each length read once, negatives as reshape refuses them)
+    if isinstance(size, (tuple, list)) or isinstance(size, _np.ndarray) and size.ndim:
+        return a.reshape([_dim(d, 1) for d in size])
     return a if size is None else a.reshape(_size(size))
 
 
@@ -631,8 +634,8 @@ def _check_output(out, dt, size):
 
 
 def _fill(draw, size, dtype, out, name, f32=None):
-    """NumPy's double_fill and float_fill: dtype float64 drawn by draw, float32 by f32 (None: not implemented, its
-    stream being NumPy's float ziggurat), out checked first and then filled in its memory order"""
+    # (NumPy's double_fill, float_fill: float64 by draw, float32 by f32 (None: not implemented), out checked, then
+    # filled in its memory order)
     dt = _np.dtype(dtype)
     if dt != _np.float64 and dt != _np.float32 or _nonnative(dtype):
         raise TypeError("Unsupported dtype %s for %s" % ("dtype('>%s%d')" % (dt.kind, dt.itemsize) if _nonnative(dtype)
@@ -878,7 +881,7 @@ class Generator:
         whole = _scalar(pop)
         if whole:
             try:
-                n = _operator.index(pop.item() if isinstance(pop, _np.ndarray) else pop)
+                n = _operator.index(_np.asarray(pop).item() if hasattr(pop, "__array__") else pop)
             except TypeError:
                 raise ValueError("a must be a sequence or an integer, not %s" % type(a)) from None
             if n <= 0 and _drawn(size):
@@ -889,7 +892,7 @@ class Generator:
                 raise ValueError("a cannot be empty unless no samples are taken")
         if p is not None:
             p = _check_p(p, n, False)
-        k = 1 if size is None else int(_np.prod(size, dtype=_np.intp))
+        k = 1 if size is None else int(_np.prod(_r.once(size), dtype=_np.intp))
         if replace:
             if p is not None:
                 cdf = _np.cumsum(p)

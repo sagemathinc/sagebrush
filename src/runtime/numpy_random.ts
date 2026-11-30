@@ -673,14 +673,20 @@ newBuiltinModule("_nprandom", (m) => {
   });
   // one draw per (n, p) pair, in order, exactly (a list of numbers), refused as binomial's
   fn("binomial_each", (g: Gen, ns: any, ps: any, legacy: any) => binomials(g, ns, ps, !!legacy));
+  // A size for np.prod, an object's __index__ read once (np.prod reads it twice), anything else as it is
+  fn("once", (x: any) => {
+    const f = (d: any) => (d instanceof NDArray || O.lookupSpecial(d, "__index__") === undefined ? d : O.index(d));
+    return Array.isArray(x) ? x.map(f) : f(x);
+  });
   // The flat indices, into an array of shape s, of the first n elements of the broadcast to shape full in C order (s
-  // right-aligned, a length-1 axis repeated), as NumPy's multi-iterator walks them
-  fn("bidx", (s: any, full: any, n: any) => {
+  // right-aligned, a length-1 axis repeated), as NumPy's multi-iterator walks them; walk = 0 for a bounds check,
+  // which NumPy's ufuncs make past 32 dimensions
+  fn("bidx", (s: any, full: any, n: any, walk: any = 1) => {
     const S = s.map(Number), F = full.map(Number), N = Number(n), off = F.length - S.length;
     // (a broadcast past NumPy's 64 dimensions refused here, before any draw, as NumPy's multi-iterator refuses it)
     if (F.length > 64) raise(T.ValueError, `maximum supported dimension for an ndarray is currently 64, found ${F.length}`);
     // (and past the 32 of the legacy multi-iterator that NumPy's broadcast draws walk)
-    if (F.length > 32) raise(T.RuntimeError, `this function only supports up to 32 dimensions but the array has ${F.length}.`);
+    if (F.length > 32 && Number(walk)) raise(T.RuntimeError, `this function only supports up to 32 dimensions but the array has ${F.length}.`);
     const ctr = new Array(F.length).fill(0), st = new Array(F.length).fill(0), out: number[] = [];
     for (let d = S.length - 1, m = 1; d >= 0; m *= S[d], d--) st[d + off] = S[d] === 1 ? 0 : m;
     for (let k = 0, at = 0; k < N; k++) {
