@@ -246,7 +246,7 @@ function allFinite(x: Float64Array): boolean {
 // NaNs fall among its SIMD lanes and on the column's length (in eye(n) with [[0,1e-310,1],[1,0,1],[0,1,inf]] in its
 // corner, NumPy's third pivot is -inf for n <= 8, a NaN from n = 16), which is not emulated, so results there can
 // differ from NumPy's (test/numpy-b112-lu-known.test.ts holds such rows).
-function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean } {
+function getf2(A: Float64Array, n: number, seq = false): { lu: Float64Array; piv: number[]; sign: number; singular: boolean } {
   const a = Float64Array.from(A);
   const ipiv = new Int32Array(n);
   let singular = false;
@@ -270,7 +270,8 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
         t2 += m2 + m4;
       }
       for (; k < i; k++) t1 += a[k * n + j] * a[ri + k];
-      a[ri + j] -= t1 + t2;
+      const t = t1 + t2, u = seq && !(Math.abs(t) <= DBL_MAX) ? colSum(a, n, ri, j, 0, i) : t;
+      a[ri + j] -= Math.abs(u) <= DBL_MAX ? u : t;
     }
     // b[j:n] -= A[j:n, 0:j] b[0:j] (dgemv_n's grouping: rows in blocks of 4, columns in groups of 4, 2, 1; the last
     // n mod 4 rows each by one running sum)
@@ -281,8 +282,9 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
       for (; c + 4 <= j; c += 4) {
         const x0 = a[c * n + j], x1 = a[(c + 1) * n + j], x2 = a[(c + 2) * n + j], x3 = a[(c + 3) * n + j];
         for (let r = j; r < r1; r++) {
-          const ro = r * n;
-          a[ro + j] -= a[ro + c] * x0 + a[ro + c + 2] * x2 + (a[ro + c + 1] * x1 + a[ro + c + 3] * x3);
+          const ro = r * n, t = a[ro + c] * x0 + a[ro + c + 2] * x2 + (a[ro + c + 1] * x1 + a[ro + c + 3] * x3);
+          const u = seq && !(Math.abs(t) <= DBL_MAX) ? colSum(a, n, ro, j, c, c + 4) : t;
+          a[ro + j] -= Math.abs(u) <= DBL_MAX ? u : t;
         }
       }
       if (j & 2) {
@@ -331,6 +333,16 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
   return { lu: a, ...lupiv(ipiv, n), singular };
 }
 
+// (getf2's seq, above LU_GETF2_MAX: where its grouping of a sum is an Inf or NaN and the sum in column order, as
+// getrf's matrix products take a panel's updates of the later columns, is finite, the latter: in eye(34) with
+// A[30, 0:4] = 1, A[0:4, 30] = [1e308, -1e308, 1e308, -1e308] and A[30, 30] = 1e308, NumPy's U[30, 30] is 1e308,
+// the grouping's (1e308 + 1e308) + (-1e308 - 1e308) a NaN.) The sum over c in [c0, c1) of A[r, c] A[c, j], ro = r n
+function colSum(a: Float64Array, n: number, ro: number, j: number, c0: number, c1: number): number {
+  let t = 0;
+  for (let c = c0; c < c1; c++) t += a[ro + c] * a[c * n + j];
+  return t;
+}
+
 // The pivots ipiv (row j interchanged with row ipiv[j], in order) as the permutation and its sign
 function lupiv(ipiv: Int32Array, n: number): { piv: number[]; sign: number } {
   const piv = Array.from({ length: n }, (_, i) => i);
@@ -347,7 +359,7 @@ function lupiv(ipiv: Int32Array, n: number): { piv: number[]; sign: number } {
 
 // getf2 with every multiplication and addition noting its floating-point exceptions (mulFpe, addFpe), the same values;
 // det and slogdet report them (solve and inv don't look at them)
-function getf2Fpe(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean; fpe: number } {
+function getf2Fpe(A: Float64Array, n: number, seq = false): { lu: Float64Array; piv: number[]; sign: number; singular: boolean; fpe: number } {
   const a = Float64Array.from(A);
   const ipiv = new Int32Array(n);
   let singular = false, fpe = 0;
@@ -397,6 +409,12 @@ function getf2Fpe(A: Float64Array, n: number): { lu: Float64Array; piv: number[]
         a[ri + j] = v;
         continue;
       }
+      if (seq && !(Math.abs(t1 + t2) <= DBL_MAX) && Math.abs(colSum(a, n, ri, j, 0, i)) <= DBL_MAX) {
+        let t = 0;
+        for (k = 0; k < i; k++) t = add(t, mul(a[k * n + j], a[ri + k]));
+        a[ri + j] = add(a[ri + j], -t);
+        continue;
+      }
       t1 = t2 = k = 0;
       for (; k < n1; k += 4) {
         const m1 = mul(a[k * n + j], a[ri + k]), m2 = mul(a[(k + 1) * n + j], a[ri + k + 1]);
@@ -417,9 +435,10 @@ function getf2Fpe(A: Float64Array, n: number): { lu: Float64Array; piv: number[]
         const x0 = a[c * n + j], x1 = a[(c + 1) * n + j], x2 = a[(c + 2) * n + j], x3 = a[(c + 3) * n + j];
         for (let r = j; r < r1; r++) {
           const ro = r * n, y0 = a[ro + c], y1 = a[ro + c + 1], y2 = a[ro + c + 2], y3 = a[ro + c + 3];
-          const m0 = y0 * x0, m1 = y1 * x1, m2 = y2 * x2, m3 = y3 * x3, v = a[ro + j] - (m0 + m2 + (m1 + m3));
+          const m0 = y0 * x0, m1 = y1 * x1, m2 = y2 * x2, m3 = y3 * x3, t = m0 + m2 + (m1 + m3), v = a[ro + j] - t;
           const ok = (Math.abs(m0) > DBL_MIN || y0 === 0 || x0 === 0) && (Math.abs(m1) > DBL_MIN || y1 === 0 || x1 === 0);
           if (ok && (Math.abs(m2) > DBL_MIN || y2 === 0 || x2 === 0) && (Math.abs(m3) > DBL_MIN || y3 === 0 || x3 === 0) && Math.abs(v) <= DBL_MAX) a[ro + j] = v;
+          else if (seq && !(Math.abs(t) <= DBL_MAX) && Math.abs(colSum(a, n, ro, j, c, c + 4)) <= DBL_MAX) a[ro + j] = add(a[ro + j], -add(add(add(mul(y0, x0), mul(y1, x1)), mul(y2, x2)), mul(y3, x3)));
           else a[ro + j] = add(a[ro + j], -add(add(mul(y0, x0), mul(y2, x2)), add(mul(y1, x1), mul(y3, x3))));
         }
       }
@@ -499,11 +518,12 @@ function lu(A: Float64Array, n: number, kernels = true, fpe0 = false): { lu: Flo
   // the safe minimum: for those (an Inf or NaN in A, or made in the factors, or such a pivot), getf2's left-looking
   // order, which OpenBLAS's getrf runs on each panel of columns: a column's updates summed before they are subtracted
   // (eye(65) with [[-4,-14,4],[5,-1,5],[1,-15,9]] in its corner, its third row the sum of the others, and 2^-1023
-  // last: NumPy's U[2,2] is 0, the right-looking order leaves 8.9e-16), multipliers scaled by the pivot's reciprocal
+  // last: NumPy's U[2,2] is 0, the right-looking order leaves 8.9e-16; a grouped sum that is an Inf or NaN in column
+  // order where that is finite, as colSum says), multipliers scaled by the pivot's reciprocal
   // (eye(256) with [[1e308, 1], [1e308, 1]] in its corner: NumPy's det is 1.1e292), and the same pivot rules)
   const w = kernels && allFinite(A) ? wasmLU(A, n) : null;
   if (w && !luOdd(w.lu, n, n + 1) && !(fpe0 && luTiny(w.lu))) return w;
-  return fpe0 ? getf2Fpe(A, n) : getf2(A, n);
+  return fpe0 ? getf2Fpe(A, n, true) : getf2(A, n, true);
 }
 
 // Whether factors (every s-th element of d, n of them: U's diagonal) or a whole factorization hold what the

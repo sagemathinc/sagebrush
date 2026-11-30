@@ -356,3 +356,23 @@ q = L.qr([[1.0]])
 s2 = L.slogdet([[1.0]])
 s2._field_defaults["sign"] = 7
 print("field defaults per class", q._field_defaults, type(q)._field_defaults is type(s2)._field_defaults)
+
+# (sixth review) above n = 33, where getf2's grouping of a sum is an Inf or NaN and the sum in column order (getrf's
+# matrix products) is finite, the loop takes the latter: 1e308 - 1e308 + 1e308 - 1e308 is 0, below the diagonal and
+# above it; a subclass of a result type keeps the _field_defaults it declares, one that declares none its base's
+for above in (False, True):
+    A = np.eye(34)
+    A[30, :4] = 1
+    A[:4, 31 if above else 30] = [1e308, -1e308, 1e308, -1e308]
+    A[31 if above else 30, 31 if above else 30] = 1e308
+    b = np.zeros(34)
+    b[30] = 1e308
+    show("cancelling updates det %s" % above, lambda: L.det(A))
+    show("cancelling updates slogdet %s" % above, lambda: L.slogdet(A))
+    show("cancelling updates solve %s" % above, lambda: L.solve(A, b)[29:32])
+    show("cancelling updates inv %s" % above, lambda: L.inv(A)[30, 29:32])
+class Custom(type(s2)):
+    _field_defaults = {"sign": 0}
+class Plain(type(s2)):
+    pass
+print("subclass field defaults", Custom._field_defaults, Plain._field_defaults is type(s2)._field_defaults)

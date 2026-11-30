@@ -318,9 +318,8 @@ class _Result(tuple):
     def __repr__(self):
         return "%s(%s)" % (type(self).__name__, ", ".join("%s=%r" % (f, v) for f, v in zip(self._fields, self)))
 
-    # (a named tuple's methods)
     def __init_subclass__(cls):
-        cls._field_defaults = {}
+        if cls.__base__ is _Result: cls._field_defaults = {}
 
     def __getnewargs__(self):
         return tuple(self)
