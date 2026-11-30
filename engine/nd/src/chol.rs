@@ -17,7 +17,7 @@
 
 use crate::cond::dot;
 use crate::gemm::{scratch_len, span, Kernel, Mat};
-use crate::lu::{trsm_upper, Refused, TRSM_NARROW, TRSM_SMALL};
+use crate::lu::{nonfinite, trsm_upper, Refused, TRSM_NARROW, TRSM_SMALL};
 
 /// At or below this many columns, the Cholesky factorization is unblocked (dpotf2); above it, recursive.
 pub const POTRF_SMALL: usize = 64;
@@ -219,6 +219,15 @@ pub fn potrf(kern: Kernel, a: &mut [f64], n: usize, lda: usize, work: &mut [f64]
 
 /// X = A^-1 B from [`potrf`]'s R of the n x n A: B (n x r, leading dimension `ldb`) is overwritten by X:
 /// R' Y = B, then R X = Y (dpotrs).
+///
+/// The forward substitution forms each dot product before subtracting it, so it can overflow where the exact
+/// solution is representable (A = [[1, 0, 1], [0, 1, 1], [1, 1, 6]], b = h [1, 1, 1], h = 2^1023: the dot h + h).
+/// B is kept (in the work's spare n r elements: the solves use at most n n + n r of it), and a column of X with an
+/// Inf or NaN out of a finite R and a finite column of B is solved again from that column scaled by a power of two
+/// 2^-e, then multiplied by 2^e (dpotrs's arithmetic on b / 2^e, what LAPACK's scaled solvers do): e starts where
+/// no |b| times n can overflow and grows until the solve is finite. Where the true solution isn't representable,
+/// that unscaling gives its +-Inf. Elements the unscaled solve got finite keep its values (the scaled B can have
+/// lost small entries to underflow).
 #[allow(clippy::too_many_arguments)]
 pub fn potrs(kern: Kernel, rf: &[f64], n: usize, lda: usize, b: &mut [f64], r: usize, ldb: usize, work: &mut [f64]) -> Result<(), Refused> {
     match (span(n, n, lda), span(n, r, ldb)) {
@@ -233,9 +242,66 @@ pub fn potrs(kern: Kernel, rf: &[f64], n: usize, lda: usize, b: &mut [f64], r: u
         return Ok(());
     }
     let (scratch, tmp) = work.split_at_mut(scratch_len());
+    let spare = tmp.len() - n * r;
+    let (tmp, keep) = tmp.split_at_mut(spare);
+    for j in 0..r {
+        keep[j * n..(j + 1) * n].copy_from_slice(&b[j * ldb..j * ldb + n]);
+    }
     trsm_upper_t(kern, rf, lda, n, b, ldb, r, tmp, scratch);
     trsm_upper(kern, rf, lda, n, b, ldb, r, tmp, scratch);
+    if (0..r).map(|j| nonfinite(&b[j * ldb..j * ldb + n])).sum::<f64>() != 0.0 {
+        rescale_columns(kern, rf, lda, n, b, r, ldb, keep, tmp, scratch);
+    }
     Ok(())
+}
+
+/// [`potrs`]'s rare path: each column of X (`b`) with an Inf or NaN whose column of B (`keep`, n x r dense) is
+/// finite is solved again from B's column times 2^-e, then multiplied by 2^e; only if R's triangle is finite.
+#[allow(clippy::too_many_arguments)]
+#[cold]
+fn rescale_columns(kern: Kernel, rf: &[f64], lda: usize, n: usize, b: &mut [f64], r: usize, ldb: usize, keep: &[f64], tmp: &mut [f64], scratch: &mut [f64]) {
+    use crate::scale::{ilogb, ldexp};
+    if (0..n).map(|j| nonfinite(&rf[j * lda..j * lda + j + 1])).sum::<f64>() != 0.0 {
+        return;
+    }
+    let lg = (usize::BITS - n.leading_zeros()) as i32;
+    // (the unscaled solve's column, kept: n of tmp's n n + n r, the one-column solves needing at most n n / 4 + n)
+    let (tmp, plain) = tmp.split_at_mut(tmp.len() - n);
+    for j in 0..r {
+        let (x, b0) = (&mut b[j * ldb..j * ldb + n], &keep[j * n..(j + 1) * n]);
+        if nonfinite(x) == 0.0 || nonfinite(b0) != 0.0 {
+            continue;
+        }
+        let Some(eb) = ilogb(b0.iter().fold(0.0f64, |m, v| m.max(v.abs()))) else { continue };
+        plain.copy_from_slice(x);
+        let mut e = (eb + lg + 2 - 1021).max(1);
+        loop {
+            for (xi, &bi) in x.iter_mut().zip(b0) {
+                *xi = ldexp(bi, -e);
+            }
+            trsm_upper_t(kern, rf, lda, n, x, ldb, 1, tmp, scratch);
+            trsm_upper(kern, rf, lda, n, x, ldb, 1, tmp, scratch);
+            if nonfinite(x) == 0.0 {
+                x.iter_mut().for_each(|v| *v = ldexp(*v, e));
+                break;
+            }
+            if e > eb + 1100 {
+                // (B's column has underflowed away: the unscaled solve's result stands)
+                x.copy_from_slice(plain);
+                break;
+            }
+            e += e.max(64);
+        }
+        // Each element the unscaled solve left finite keeps its value: none of its arithmetic met an Inf or a NaN
+        // (R's diagonal is finite and nonzero, and an Inf or NaN reaching a sum makes it Inf or NaN), so it is the
+        // unscaled dpotrs's, while the scaled B can have lost small entries to underflow (blockdiag(25/64, 1, ...)
+        // \ [h, t, 0, 0], t = 2^-1074: [+Inf, t, 0, 0], as dpotrs gives it, not [+Inf, 0, 0, 0]).
+        for (xi, &pi) in x.iter_mut().zip(plain.iter()) {
+            if pi.is_finite() {
+                *xi = pi;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -467,6 +533,67 @@ pub(crate) mod tests {
                     assert!(res / (an * xn + bn) <= 10.0 * n as f64 * U, "{} n={n}", k.name());
                 }
             }
+        }
+    }
+
+    /// The forward substitution's overflow (audit B157 #2): R = I with R[0, n-1] = R[1, n-1] = 1 and R[n-1, n-1] =
+    /// 2 (A = R'R; at n = 3, A = [[1, 0, 1], [0, 1, 1], [1, 1, 6]]), and B's rows 0, 1 and n-1 = h = 2^1023 (zeros
+    /// elsewhere), r columns. The exact X has rows 0 and 1 = 5h/4, row n-1 = -h/4 and zeros between (the
+    /// reference dpotrs's, and OpenBLAS's on B / 2 restored); it was [NaN, +Inf, ..., -Inf]. potrf factors A to R
+    /// exactly. The sizes and right-hand side counts of the audit, through the direct and recursive solves, on
+    /// every kernel; a finite column beside them keeps its bits.
+    #[test]
+    fn a_forward_substitution_overflow_is_solved_by_scaling_b() {
+        let h = 2f64.powi(1023);
+        for k in kernels() {
+            for (n, r) in [(3usize, 1usize), (3, 5), (64, 5), (65, 1), (65, 4), (65, 5), (129, 7)] {
+                let mut rr = vec![0.0; n * n];
+                for i in 0..n {
+                    rr[i + i * n] = 1.0;
+                }
+                rr[(n - 1) * n] = 1.0;
+                rr[1 + (n - 1) * n] = 1.0;
+                rr[(n - 1) + (n - 1) * n] = 2.0;
+                let mut a = vec![0.0; n * n];
+                for j in 0..n {
+                    for i in 0..n {
+                        a[i + j * n] = (0..n).map(|p| rr[p + i * n] * rr[p + j * n]).sum();
+                    }
+                }
+                let (f, info) = factor(k, &a, n, n);
+                assert_eq!(info, None);
+                for j in 0..n {
+                    assert_eq!(&f[j * n..j * n + j + 1], &rr[j * n..j * n + j + 1], "{} n={n}: R exactly", k.name());
+                }
+                let mut b = vec![0.0; n * r];
+                for j in 0..r {
+                    for i in [0, 1, n - 1] {
+                        b[i + j * n] = h;
+                    }
+                }
+                // (a last, ordinary column: unaffected by the rare path)
+                b.extend((0..n).map(|i| i as f64));
+                let mut x = b.clone();
+                let mut work = vec![0.0; potrs_work_len(n, r + 1).unwrap()];
+                potrs(k, &f, n, n, &mut x, r + 1, n, &mut work).unwrap();
+                for j in 0..r {
+                    let c = &x[j * n..(j + 1) * n];
+                    assert_eq!((c[0], c[1], c[n - 1]), (1.25 * h, 1.25 * h, -0.25 * h), "{} n={n} r={r} column {j}", k.name());
+                    assert!(c[2..n - 1].iter().all(|&v| v == 0.0), "{} n={n}", k.name());
+                }
+                let mut y = b[r * n..].to_vec();
+                let mut w1 = vec![0.0; potrs_work_len(n, 1).unwrap()];
+                potrs(k, &f, n, n, &mut y, 1, n, &mut w1).unwrap();
+                if n <= TRSM_SMALL || r < TRSM_NARROW {
+                    assert!(y.iter().zip(&x[r * n..]).all(|(p, q)| p.to_bits() == q.to_bits()), "{} n={n}: the finite column", k.name());
+                }
+            }
+            // a true overflow: R = diag(2^-5) and b = [h, 1]: x = [h 2^10, 2^10], whose first isn't representable
+            let f = [2f64.powi(-5), 0.0, 0.0, 2f64.powi(-5)];
+            let mut x = [h, 1.0];
+            let mut work = vec![0.0; potrs_work_len(2, 1).unwrap()];
+            potrs(k, &f, 2, 2, &mut x, 1, 2, &mut work).unwrap();
+            assert_eq!(x, [f64::INFINITY, 1024.0]);
         }
     }
 

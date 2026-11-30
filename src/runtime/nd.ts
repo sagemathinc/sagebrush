@@ -242,9 +242,13 @@ function reserve(bytes: number): void {
 /** The Cholesky factor of the n x n real symmetric A (row-major float64; only
  *  its lower triangle and diagonal are read): L, row-major and lower
  *  triangular with A = L L^T (its strict upper part 0), or the 1-based column
- *  at which A is not positive definite. Only when useNd(). A RangeError if the
- *  module's memory can't hold A and the work. */
-export function ndCholesky(A: Float64Array, n: number): Float64Array | number {
+ *  at which A is not positive definite; or null when that column's pivot is a
+ *  NaN (nd_potrf refuses a NaN pivot, as LAPACK's dpotrf does, but NumPy's
+ *  rule passes it: the caller's loop then computes NumPy's factor; the NaN
+ *  may come from the input or be made by the factorization, an Inf's
+ *  Inf - Inf). Only when useNd(). A RangeError if the module's memory can't
+ *  hold A and the work. */
+export function ndCholesky(A: Float64Array, n: number): Float64Array | number | null {
   // A's row-major lower triangle is the column-major upper triangle that
   // nd_potrf reads, and the R it writes there (A = R'R) read row-major is L =
   // R'. The layout: the descriptor at the base (the host's floor, or above the thread pool), then the arena (A,
@@ -259,7 +263,11 @@ export function ndCholesky(A: Float64Array, n: number): Float64Array | number {
   f64.set(A.subarray(0, n * n), a / 8);
   u32.set([a, work, report, n, Math.max(n, 1), wl, lo, hi], desc / 4);
   if (ex!.nd_potrf(desc) !== 1) throw new Error("the numerics module refused a Cholesky layout");
-  if (u32[report / 4] !== 1) return u32[report / 4 + 1];
+  if (u32[report / 4] !== 1) {
+    // (the failed pivot is stored as computed, at (col, col): A's lda is n)
+    const col = u32[report / 4 + 1], pivot = f64[a / 8 + (col - 1) * (n + 1)];
+    return pivot !== pivot ? null : col;
+  }
   const L = f64.slice(a / 8, a / 8 + n * n);
   for (let i = 0; i < n; i++) L.fill(0, i * n + i + 1, (i + 1) * n);
   return L;

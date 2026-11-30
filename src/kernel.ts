@@ -609,10 +609,11 @@ export function kernelWorker(mode: Mode) {
       if (v !== null && !currentSilent) {
         // (IPython's output history: _, __, ___, _N and Out: src/magic-syntax.ts)
         R.callObj(R.builtins.__pyjs_record_output__, currentCount === null ? [v] : [v, currentCount]);
-        const b = mimeBundle(v) ?? {};
-        b["text/plain"] ??= R.displayText(v);
+        // (text/plain in IPython's order among the formatters, mimeBundle; none if its __repr__ raised (said): then
+        //  no result, as IPython publishes none for an empty bundle)
+        const b = mimeBundle(v, true) ?? { "text/plain": R.displayText(v) };
         flush();
-        if (current !== null) port.postMessage({ id: current, result: b, metadata: bundleMetadata(b) });
+        if (current !== null && Object.keys(b).length) port.postMessage({ id: current, result: b, metadata: bundleMetadata(b) });
         sayNote();
       }
       return null;

@@ -36,8 +36,9 @@ if [ -f build/cli/pyjs.cjs ]; then
   for pair in _pyjs_docsearch:docs-index.json _python_docsearch:docs-index-python.json; do
     mod=${pair%%:*}; out=$DEST/_sagelib/${pair#*:}
     # (no links to the source: this index is committed, so no commit of its
-    # own can be in it; lib/_catalog.py source_ref)
-    SAGEBRUSH_SOURCE_REF= node build/cli/pyjs.cjs -m $mod --index > "$index"
+    # own can be in it; lib/_catalog.py source_ref; one entry per line, so
+    # that git merges changes to different docstrings: docs-index-lines.mjs)
+    SAGEBRUSH_SOURCE_REF= node build/cli/pyjs.cjs -m $mod --index | node scripts/docs-index-lines.mjs > "$index"
     if [ "$1" = "--check" ]; then
       cmp -s "$index" $out || { echo "out of date: $out (run scripts/sync-python-package.sh)"; bad=1; }
     else

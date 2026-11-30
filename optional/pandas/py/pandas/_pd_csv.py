@@ -62,6 +62,7 @@ _LINE_RE = re.compile(r"\r\n|\r|\n")
 _LINE_END_RE = re.compile(r"(\r\n|\r|\n)")
 
 _I64_MIN, _I64_MAX = -(2 ** 63), 2 ** 63 - 1
+_U64_MAX = 2 ** 64 - 1
 _EXACT = 2 ** 53
 
 _SUPPORTED = frozenset(["sep", "header", "names", "index_col", "usecols", "na_values",
@@ -157,9 +158,16 @@ class _Builder(object):
     'int', 'float', 'bool' or 'str'; or a forced dtype."""
 
     __slots__ = ("state", "n", "nums", "cap", "charged", "raw", "widen_at", "lst", "lcap",
-                 "lcharged", "has_na", "na_before", "budget", "forced", "j", "big", "chunks")
+                 "lcharged", "has_na", "na_before", "budget", "forced", "j", "big", "chunks", "cast", "na_f", "fl")
 
-    def __init__(self, budget, forced, j):
+    def __init__(self, budget, forced, j, na_f=frozenset()):
+        # (a forced int64 or float64 column is inferred, then cast as pandas does: '1.0' is the int 1, 'TRUE' the
+        # float 1.0, and '1_000' pandas' refusal)
+        self.cast = forced if forced in ("int64", "float64") else None
+        if self.cast is not None:
+            forced = None
+        self.na_f = na_f        # (the numeric missing-value markers, as floats: a float column's equal values are NaN)
+        self.fl = False         # (a float's text seen, not an integer's: pandas parses the column as floats)
         self.state = "empty" if forced is None else "forced"
         self.n = 0
         self.nums = None        # array('q') or array('d')
@@ -242,14 +250,21 @@ class _Builder(object):
             if na:
                 self._num_append(float("nan"))
             elif _FLOAT_RE.fullmatch(text):
+                if not self.fl and _INT_RE.fullmatch(text) and not _I64_MIN <= int(text) <= _I64_MAX:
+                    # (integers and missing values so far: pandas' uint64 or object, as when it comes first)
+                    self._big_int(text)
+                    return
                 self._add_float(text)
             else:
                 self._to_str()
                 self._list_append(self._new_str(text))
             return
         if st == "str":
-            if self.big is not None and not na and not _FLOAT_RE.fullmatch(text):
-                self.big = None
+            if self.big is not None and not na:
+                if not _FLOAT_RE.fullmatch(text):
+                    self.big = None
+                elif not self.fl and not _INT_RE.fullmatch(text):
+                    self.fl = True
             self._list_append(float("nan") if na else self._new_str(text))
             return
         if st == "bool":
@@ -276,6 +291,9 @@ class _Builder(object):
             self.state = "int"
             self.nums = array.array("q")
             self.add(text, na)
+        elif _INT_RE.fullmatch(text) and not _I64_MIN <= int(text) <= _I64_MAX:
+            # (an integer outside int64 after missing values: pandas' uint64 or object, as when it comes first)
+            self._big_int(text)
         elif _INT_RE.fullmatch(text) or _FLOAT_RE.fullmatch(text):
             self._start_float_after_na()
             self._add_float(text)
@@ -301,6 +319,8 @@ class _Builder(object):
         self._list_append(self._new_str(text))
 
     def _add_float(self, text):
+        if not self.fl and not _INT_RE.fullmatch(text):
+            self.fl = True
         v = float(text)
         if repr(v) != text:
             self._keep_raw(self.n, text)
@@ -451,9 +471,17 @@ class _Builder(object):
         elif st == "float" or st == "empty":
             joined = "\n".join(texts)
             if joined.count("\n") == len(texts) - 1 and _FLOATS_RE.fullmatch(joined):
+                ints = not self.fl and _INTS_RE.fullmatch(joined)
+                if ints and not (_I64_MIN <= min(map(int, texts)) and max(map(int, texts)) <= _I64_MAX):
+                    # (an integer outside int64 among integers and missing values: value by value, _big_int)
+                    for t in texts:
+                        self.add(t, False)
+                    return
                 vals = list(map(float, texts))
                 if st == "empty":
                     self._start_float_after_na()
+                if not self.fl and not ints:
+                    self.fl = True
                 self._keep_chunk(joined, "\n".join(map(repr, vals)) == joined)
                 self._num_extend(vals)
                 return
@@ -510,7 +538,90 @@ class _Builder(object):
 
     def finish(self):
         """The column; charges the output and the one conversion copy,
-        then releases the builder."""
+        then releases the builder; a forced int64 or float64 cast as pandas
+        casts the inferred column."""
+        if self.cast is None or self.n == 0:
+            return self._finish_inferred()
+        d, j = self.cast, self.j
+        if self.state == "str" and self.big is not None:
+            # (integers outside int64: pandas' uint64, a float64 column's floats, or its int64 refusal)
+            if d == "int64":
+                # (pandas: a float's text makes the column float64, a negative or wider integer overflows int64 and
+                # uint64, and uint64 has no missing value)
+                if self.fl:
+                    raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
+                if self.big.startswith("-") or int(self.big) > _U64_MAX:
+                    raise OverflowError("Overflow")
+                if any(isinstance(v, float) for v in self.lst):
+                    raise ValueError("Cannot convert to numerical dtype")
+                raise ValueError("cannot safely convert passed user dtype of int64 for uint64 dtyped data in column %d" % j)
+            vals = [v if isinstance(v, float) else float(v) for v in self.lst]
+            self.lst = None
+            return self._masked(Column("float64", np.array(vals, dtype=np.float64)))
+        raw, chunks = self.raw, self.chunks
+        col = self._finish_inferred()
+        dt, v = col.dtype, col._pd_values
+        if dt == d:
+            if d == "float64" and self.widen_at:
+                _negative_zeros(v[:self.widen_at], raw, chunks)
+            return self._masked(col) if d == "float64" else col
+        if dt in ("int64", "bool") and d == "float64":
+            arr = np.asarray(v).astype(np.float64)
+            if dt == "int64":
+                # (an integer's float is its text's, except a zero's sign: '-0' is -0.0, as pandas' float parser)
+                _negative_zeros(arr, raw, chunks)
+                return self._masked(Column("float64", arr))
+            # (a boolean's 1.0 or 0.0 is not a parsed float: no numeric marker matches it, as pandas')
+            return Column("float64", arr)
+        if dt == "bool":
+            return Column("int64", np.asarray(v).astype(np.int64))
+        if dt == "float64":
+            arr = np.asarray(v)
+            # (pandas parses integers and missing values as int64, refusing the missing ones; a column with a
+            # float's text as float64, its values equal to a numeric marker missing, then cast: a missing value
+            # can't be)
+            if not self.fl:
+                if np.isnan(arr).any():
+                    raise ValueError("Integer column has NA values in column %d" % j)
+            else:
+                self._masked(col)
+                if np.isnan(arr).any():
+                    raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
+            if not (np.all(arr == np.floor(arr)) and np.all((arr >= -2.0 ** 63) & (arr < 2.0 ** 63))):
+                raise ValueError("cannot safely convert passed user dtype of int64 for float64 dtyped data in column %d" % j)
+            return Column("int64", arr.astype(np.int64))
+        if dt == "object":
+            # (bools with missing values)
+            if d == "int64":
+                raise ValueError("cannot safely convert passed user dtype of int64 for <class 'numpy.bool'> dtyped "
+                                 "data in column %d due to NA values" % j)
+            return Column("float64", np.array([x if isinstance(x, float) else float(x) for x in v], dtype=np.float64))
+        # (text: each value converted as Python does, the first failure its error; values that all convert are
+        # still pandas' refusal, strings not being equal to numbers)
+        for x in v:
+            if isinstance(x, float):
+                if d == "int64" and x != x:
+                    raise ValueError("cannot convert float NaN to integer")
+                continue
+            try:
+                (int if d == "int64" else float)(x)
+            except ValueError:
+                if d == "int64":
+                    raise ValueError("invalid literal for int() with base 10: %r" % x) from None
+                raise ValueError("could not convert string to float: %r" % x) from None
+        raise ValueError("cannot safely convert passed user dtype of %s for object dtyped data in column %d" % (d, j))
+
+    def _masked(self, col):
+        # (a float column's values equal to a numeric missing-value marker are missing, as pandas' float parser:
+        # na_values=['0'] makes '-0' and '0.0' NaN)
+        if self.na_f and col.dtype == "float64":
+            arr = col._pd_values
+            hit = np.isin(arr, np.array(sorted(self.na_f), dtype=np.float64))
+            if hit.any():
+                arr[hit] = np.nan
+        return col
+
+    def _finish_inferred(self):
         st, n, b = self.state, self.n, self.budget
         if n == 0:
             return Column("object", [])
@@ -526,6 +637,17 @@ class _Builder(object):
             self.nums = None
             b.release(self.charged + 8 * n)
             self.charged = 0
+            if st == "float" and self.cast is None:
+                # (pandas parses a column of integers and missing values as int64, then makes it float64: its
+                # missing values match by text alone, and '-0' is 0.0; a column with a float's text is parsed as
+                # floats: '-0' is -0.0, an integer's too, and a value equal to a numeric marker is missing)
+                arr = col._pd_values
+                if not self.fl:
+                    arr[arr == 0] = 0.0
+                    return col
+                if self.widen_at:
+                    _negative_zeros(arr[:self.widen_at], self.raw, self.chunks)
+                return self._masked(col)
             return col
         if st == "bool":
             if self.has_na:
@@ -691,7 +813,9 @@ class _Reader(object):
             self.line += 1
             nums.append(self.line)
             if q in line:
-                rows.append(self._quoted(line))
+                r = self._quoted(line)
+                # (one field from a line with a quote: "" is an empty record, not a blank line, as pandas')
+                rows.append(_QuotedRow(r) if len(r) == 1 else r)
             else:
                 r = line.split(sep)
                 if len(line) > _FIELD_CAP:
@@ -809,8 +933,13 @@ def _check_fields(fields):
             raise ValueError("read_csv: a field is longer than %d characters, Sagebrush's field cap" % _FIELD_CAP)
 
 
+class _QuotedRow(list):
+    """A one-field row read from a quoted line: never a blank line."""
+    __slots__ = ()
+
+
 def _is_blank_row(r):
-    return len(r) == 1 and not r[0].strip(" \t")
+    return len(r) == 1 and not isinstance(r, _QuotedRow) and not r[0].strip(" \t")
 
 
 # --- read_csv --------------------------------------------------------------
@@ -824,13 +953,18 @@ def _digits(k):
     return n
 
 
-def _mangle(labels, budget):
+def _mangle(labels, budget, renamed=None):
     """The header's labels, an empty one named 'Unnamed: i' and a repeated
-    one 'x.1', 'x.2', ... as pandas does.  Every growth is preflighted
-    (daybreak3's #626 finding): the output list's slots first, then each new
-    label string before it is made and each entry of the names seen before
-    it is added; a refusal returns everything charged here.  The seen names'
-    entries are returned at the end, the output's stay (the labels are kept)."""
+    one 'x.1', 'x.2', ... as pandas 3.1's mangle_dupe_names: the named
+    columns first, then the unnamed, and a candidate already among the
+    labels skipped, so a,a,a.1 is a, a.2, a.1 and ,Unnamed: 0 is
+    Unnamed: 0.1, Unnamed: 0.  Every growth is preflighted (the review's
+    #626 finding): the output list's slots first, then each new label
+    string before it is made and each entry of the names seen before it is
+    added; a refusal returns everything charged here.  The seen names'
+    entries are returned at the end, the output's stay (the labels are kept).
+    With renamed (a dict), each renamed position's label before it, charged
+    and kept: a dict dtype's entry for it is the renamed column's too."""
     charged = 0
     seen_charge = 0
     try:
@@ -838,40 +972,61 @@ def _mangle(labels, budget):
         budget.charge(c, "the column labels")
         charged += c
         out = []
-        seen = {}
+        unnamed = []
         for i, lab in enumerate(labels):
             if lab == "" or lab is None:
                 c = _string_charge(9 + _digits(i))
                 budget.charge(c, "a column label")
                 charged += c
                 lab = "Unnamed: %d" % i
-            if lab in seen:
-                k = seen[lab]
-                while True:
+                unnamed.append(i)
+            out.append(lab)
+        # (the labels as they stand, with their multiplicities: pandas' `col in names`; and pandas' counts)
+        c = _RAW_ENTRY * len(out)
+        budget.charge(c, "the column labels")
+        charged += c
+        seen_charge += c
+        present = {}
+        for lab in out:
+            present[lab] = present.get(lab, 0) + 1
+        counts = {}
+        first = set(unnamed)
+        for i in [i for i in range(len(out)) if i not in first] + unnamed:
+            lab = out[i]
+            k = counts.get(lab, 0)
+            new = lab
+            if k > 0:
+                while k > 0:
+                    counts[lab] = k + 1
                     c = _string_charge(len(lab) + 1 + _digits(k))
                     budget.charge(c, "a column label")
                     charged += c
                     new = "%s.%d" % (lab, k)
-                    if new not in seen:
-                        break
-                    # (a name already taken: dropped, its reference first,
-                    # then its charge; daybreak3's r2 note)
-                    new = None
-                    budget.release(c)
-                    charged -= c
-                    k += 1
+                    if new in present:
+                        k += 1
+                    else:
+                        k = counts.get(new, 0)
+                    if k > 0:
+                        # (a name already taken: dropped, its reference first,
+                        # then its charge; the r2 review's note)
+                        new = None
+                        budget.release(c)
+                        charged -= c
+                if present[lab] == 1:
+                    del present[lab]
+                else:
+                    present[lab] -= 1
+                present[new] = present.get(new, 0) + 1
+                if renamed is not None:
+                    budget.charge(_RAW_ENTRY, "the column labels")
+                    charged += _RAW_ENTRY
+                    renamed[i] = lab
+                out[i] = new
+            if new not in counts:
                 budget.charge(_RAW_ENTRY, "the column labels")
                 charged += _RAW_ENTRY
                 seen_charge += _RAW_ENTRY
-                seen[lab] = k + 1
-                seen[new] = 1
-                lab = new
-            else:
-                budget.charge(_RAW_ENTRY, "the column labels")
-                charged += _RAW_ENTRY
-                seen_charge += _RAW_ENTRY
-                seen[lab] = 1
-            out.append(lab)
+            counts[new] = k + 1
     except BaseException:
         budget.release(charged)
         raise
@@ -911,8 +1066,16 @@ def read_csv(filepath_or_buffer, *, sep=",", header="infer", names=None, index_c
         names = list(names)
         if len(set(names)) != len(names):
             raise ValueError("Duplicate names are not allowed.")
-    if nrows is not None and (not isinstance(nrows, int) or nrows < 0):
-        raise ValueError("'nrows' must be an integer >=0")
+    if nrows is not None:
+        # (pandas' validate_integer: an integral float is its int (int(inf) is Python's OverflowError, int(nan) its
+        # ValueError), a bool or any other non-integer is refused)
+        if isinstance(nrows, (float, np.floating)):
+            if int(nrows) != nrows:
+                raise ValueError("'nrows' must be an integer >=0")
+            nrows = int(nrows)
+        if isinstance(nrows, (bool, np.bool_)) or not isinstance(nrows, (int, np.integer)) or nrows < 0:
+            raise ValueError("'nrows' must be an integer >=0")
+        nrows = int(nrows)
     if skiprows is None:
         skip = frozenset()
         skip_n = 0
@@ -925,9 +1088,9 @@ def read_csv(filepath_or_buffer, *, sep=",", header="infer", names=None, index_c
     na = set(_DEFAULT_NA) if keep_default_na else set()
     if na_values is not None:
         if isinstance(na_values, str):
-            na.add(na_values)
+            na.update(_na_texts([na_values]))
         elif isinstance(na_values, (list, tuple, set)):
-            na.update(str(v) for v in na_values)
+            na.update(_na_texts(na_values))
         else:
             raise _unsupported("na_values of type %s" % type(na_values).__name__)
     if index_col is not None and index_col is not False and (isinstance(index_col, bool) or not isinstance(index_col, (int, str))):
@@ -958,6 +1121,10 @@ def _range_or_index(col, name):
         step = int(v[1]) - int(v[0])
         if step != 0 and all(int(v[i + 1]) - int(v[i]) == step for i in range(n - 1)):
             return RangeIndex(int(v[0]), int(v[n - 1]) + step, step, name=name)
+    if col.dtype == "object" and any(isinstance(x, bool) for x in col._pd_values):
+        # (bools with missing labels: pandas' index conversion makes them float64, True 1.0)
+        if all(isinstance(x, bool) or x != x for x in col._pd_values):
+            col = Column("float64", np.array([float(x) for x in col._pd_values], dtype=np.float64))
     index = Index(None, name=name)
     index._pd_col = col
     return index
@@ -982,15 +1149,16 @@ class _Rows(object):
         self.rows = []
         self.nums = []
         self.pos = 0
+        self.records = 0       # (records read: skiprows counts them, a quoted newline inside one included, as pandas)
 
     def _filter(self, rows, nums):
         skip, skip_n = self.skip, self.skip_n
-        if skip_n and nums[0] - 1 < skip_n:
-            keep = [i for i, n in enumerate(nums) if n - 1 >= skip_n]
-            rows, nums = [rows[i] for i in keep], [nums[i] for i in keep]
-        if skip:
-            keep = [i for i, n in enumerate(nums) if (n - 1) not in skip]
-            rows, nums = [rows[i] for i in keep], [nums[i] for i in keep]
+        first = self.records
+        self.records += len(rows)
+        if (skip_n and first < skip_n) or skip:
+            keep = [i for i in range(len(rows)) if first + i >= skip_n and (first + i) not in skip]
+            if len(keep) != len(rows):
+                rows, nums = [rows[i] for i in keep], [nums[i] for i in keep]
         if rows and min(map(len, rows)) == 1:
             keep = [i for i, r in enumerate(rows) if not _is_blank_row(r)]
             if len(keep) != len(rows):
@@ -1022,10 +1190,59 @@ class _Rows(object):
         return r, n
 
 
+def _negative_zeros(arr, raw, chunks):
+    # (the zeros among arr whose original text is negative made -0.0)
+    zeros = set(np.flatnonzero(arr == 0).tolist())
+    if not zeros:
+        return
+    for pos, text in (raw or {}).items():
+        if pos in zeros and text.strip().startswith("-"):
+            arr[pos] = -0.0
+    for start, joined in chunks or ():
+        for k, text in enumerate(joined.split("\n")):
+            if start + k in zeros and text.strip().startswith("-"):
+                arr[start + k] = -0.0
+
+
+def _na_texts(values):
+    # (pandas' _stringify_na_values: each marker's str, and an integral number's integer and float texts too:
+    # na_values=[0.0] makes '0' missing, na_values=['-0'] '0' and '0.0'; and a number's int() text, so that
+    # na_values=[1.5] makes '1' missing, as pandas 3.1)
+    for x in values:
+        yield str(x)
+        try:
+            v = float(x)
+            if v == int(v):
+                yield "%d.0" % int(v)
+                yield "%d" % int(v)
+        except (ValueError, OverflowError, TypeError):
+            pass
+        try:
+            yield "%d" % int(x)
+        except (ValueError, OverflowError, TypeError):
+            pass
+
+
+def _na_floats(na):
+    # (the missing-value markers that are numbers, as floats; NaN itself left out)
+    for t in na:
+        if _INT_RE.fullmatch(t) or _FLOAT_RE.fullmatch(t):
+            v = float(t)
+            if v == v:
+                yield v
+
+
+def _empty_column(d):
+    if d is None or d is STR or d == "object":
+        return Column("object" if d is None else d, [])
+    return Column(d, np.array([], dtype=d))
+
+
 def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, skip, skip_n, budget):
     src = _Rows(reader, skip, skip_n)
 
     # the header
+    renamed = {} if isinstance(dtype, dict) else None
     first = fline = None
     if header is not None:
         seen = 0
@@ -1039,7 +1256,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             if header and seen:
                 raise ParserError("Passed header=%d but only %d lines in file" % (header, seen))
             raise EmptyDataError("No columns to parse from file")
-        labels = list(names) if names is not None else _mangle(hdr, budget)
+        labels = list(names) if names is not None else _mangle(hdr, budget, renamed)
     else:
         first, fline = src.next_row()
         if first is None:
@@ -1070,17 +1287,22 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             raise _unsupported("usecols mixing names and positions")
     kept_labels = [labels[j] for j in keep]
 
-    def forced_for(j):
+    def forced_for(j, carry=True):
         if dtype is None:
             return None
         if isinstance(dtype, dict):
+            # (a renamed column takes its original label's dtype unless its own name has one, as pandas' when rows
+            # are read; its frame of no rows doesn't carry it)
             lab = labels[j]
+            if carry and lab not in dtype and j in renamed:
+                lab = renamed[j]
             if lab in dtype:
                 return _parsed_dtype(resolve_dtype(dtype[lab]))
             return None
         return _parsed_dtype(resolve_dtype(dtype))
 
-    builders = [_Builder(budget, forced_for(j), j) for j in keep]
+    na_f = frozenset(_na_floats(na))
+    builders = [_Builder(budget, forced_for(j), j, na_f) for j in keep]
     count = 0
     all_cols = keep == list(range(width))
 
@@ -1123,8 +1345,12 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
 
     cols = [b.finish() for b in builders]
     builders = None
+    if not keep:
+        # (no columns kept: no rows either, as pandas': usecols=[] is (0, 0))
+        count = 0
     if count == 0:
-        cols = [Column("object", []) for _ in keep]
+        # (no rows: each column empty, of its forced dtype if it has one, else object, as pandas')
+        cols = [_empty_column(forced_for(j, False)) for j in keep]
 
     index = default_index(count)
     if index_col is not None:

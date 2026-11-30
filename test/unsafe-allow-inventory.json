@@ -20,7 +20,6 @@
    "interrupt",
    "modsym",
    "mp",
-   "mpoly",
    "nd",
    "poly",
    "raster",
@@ -446,37 +445,37 @@
    "file": "engine/mpoly/examples/kern.rs",
    "item": "fn run_i64",
    "hash": "a709747922f8cc686d9803422a2980f418e8394016883713ca0cc0e9fa53b800",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-mpoly (deps: bigint, arith, poly, interrupt, par) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and its unchecked indexing is into numeric accumulator slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; its arguments are concrete numeric slices and integers, and its unchecked indexing is into numeric accumulator slices."
   },
   {
    "file": "engine/mpoly/examples/kern.rs",
    "item": "fn run_i128",
    "hash": "7d1e14ea6a9933d8116eecfc344f8a6d36cfa9423100a40a84f6e843783056fc",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-mpoly (deps: bigint, arith, poly, interrupt, par) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and its unchecked indexing is into numeric accumulator slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; its arguments are concrete numeric slices and integers, and its unchecked indexing is into numeric accumulator slices."
   },
   {
    "file": "engine/mpoly/examples/kern.rs",
    "item": "fn run_split",
    "hash": "877e029447fff72b714c6693937981ebbd63650aaad986ef40aa57d39f96978c",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-mpoly (deps: bigint, arith, poly, interrupt, par) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and its unchecked indexing is into numeric accumulator slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; its arguments are concrete numeric slices and integers, and its unchecked indexing is into numeric accumulator slices."
   },
   {
    "file": "engine/mpoly/examples/kern.rs",
    "item": "fn run_f64",
    "hash": "ad4ec7d323a17310df7fc9cc970a85d27579f51bbafe93cb3edae12a0e7d290f",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-mpoly (deps: bigint, arith, poly, interrupt, par) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and its unchecked indexing is into numeric accumulator slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; its arguments are concrete numeric slices and integers, and its unchecked indexing is into numeric accumulator slices."
   },
   {
    "file": "engine/mpoly/src/lib.rs",
    "item": "impl W3 > fn addmul",
    "hash": "ae8665ed4ed5275c90772013b452e43c423cee629dc4c12475274be606a399af",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-mpoly (deps: bigint, arith, poly, interrupt, par) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and its unchecked indexing is into numeric accumulator slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; its arguments are concrete numeric slices and integers, and its unchecked indexing is into numeric accumulator slices."
   },
   {
    "file": "engine/mpoly/src/lib.rs",
    "item": "impl<'a, F : Fn ( u64) -> u64 + Sync> DenseJob<'a, F> > fn run_with",
    "hash": "a6f37fec84df5806997a27c6f49028b1e6f280ae964bd43ba6cd7fdc5aa6bf03",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-mpoly (deps: bigint, arith, poly, interrupt, par) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and its unchecked indexing is into numeric accumulator slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; it is generic only over Accum (a crate-private trait implemented for i64, i128 and Acc) and a tail Fn(u64) -> u64 called outside the unchecked block, and its unchecked indexing is into numeric accumulator slices."
   },
   {
    "file": "engine/mpoly/tests/frames_alloc.rs",
