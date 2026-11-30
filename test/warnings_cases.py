@@ -123,6 +123,22 @@ for action in (None, "always"):
         int(ToInt())
         print("builtin caller", action, [(item.category.__name__, item.filename, item.lineno) for item in log])
 
+import operator
+
+class ToIndex:
+    def __index__(self):
+        return IntSub(3)
+
+for action in (None, "always", "main error"):
+    with w.catch_warnings(record=True, action=None if action is None else "always") as log:
+        if action == "main error":
+            w.filterwarnings("error", category=DeprecationWarning, module=r"^__main__$")
+        try:
+            outcome = operator.index(ToIndex())
+        except DeprecationWarning:
+            outcome = "DeprecationWarning"
+        print("operator.index caller", action, outcome, [(item.category.__name__, item.filename, item.lineno) for item in log])
+
 class LyingPrefixes(tuple):
     def __len__(self):
         return 1

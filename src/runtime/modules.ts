@@ -1719,7 +1719,9 @@ newBuiltinModule("_pyjs_types", (m) => {
   }, "lookup");
   // (a hook's int result checked as everywhere else, O.intResult: an int; a
   // strict subclass's value with the DeprecationWarning; else TypeError)
-  m.int_result = builtin((what: any, r: any) => O.intResult(String(what), r), "int_result");
+  // (its caller is a lib function standing for a C one, lib/_operator.py's index: the warning
+  // belongs to that function's caller, as CPython's PyNumber_Index warns from C)
+  m.int_result = builtin((what: any, r: any) => O.intResult(String(what), r, 2), "int_result");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
   // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are)
   m.as_builtin = builtin((f: any, module: any) => {
