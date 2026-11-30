@@ -301,6 +301,68 @@ class Conj:
 t("hfft object conjugate raises", lambda: np.fft.hfft(np.array([Conj(True), Conj(True)], object)))
 t("hfft object conjugate", lambda: np.fft.hfft(np.array([Conj(False), Conj(False)], object)))
 
+
+class ConjList:
+    # (a list from conjugate() is one object element: irfft's TypeError, no reshape)
+    def conjugate(self):
+        return [1, 2]
+
+
+class ConjAt:
+    # (records the order NumPy's conjugate ufunc visits the elements in, which decides the error raised)
+    def __init__(self, k, seen):
+        self.k, self.seen = k, seen
+
+    def conjugate(self):
+        self.seen.append(self.k)
+        if self.k in (1, 2):
+            raise RuntimeError(f"conjugate({self.k})")
+        return 0
+
+
+class NoConj:
+    conjugate = 5
+
+
+def conj_order(view):
+    seen = []
+    a = np.array([[ConjAt(0, seen), ConjAt(1, seen)], [ConjAt(2, seen), ConjAt(3, seen)]], object)
+    t("hfft object order", lambda: np.fft.hfft(view(a)))
+    print("seen", seen)
+
+
+t("hfft object str", lambda: np.fft.hfft(np.array(["1", "2"], object)))
+t("hfft object conjugate not callable", lambda: np.fft.hfft(np.array([NoConj(), NoConj()], object)))
+t("hfft object conjugate list", lambda: np.fft.hfft(np.array([ConjList(), ConjList()], object)))
+conj_order(lambda a: a)
+conj_order(lambda a: a.T)
+conj_order(lambda a: a[:, ::-1])
+conj_order(lambda a: a[::-1].T)
+
+
+class IntOne(int):
+    # (NumPy converts an int subclass by its __int__: the norm's factor here; rfft's length from n_out, by n's parity)
+    def __int__(self):
+        return 1
+
+
+class FloatOne(float):
+    def __float__(self):
+        return 1.0
+
+
+t("rfft n=IntOne(4)", lambda: np.fft.rfft([1., 2., 3., 4.], n=IntOne(4)))
+t("rfft n=IntOne(5)", lambda: np.fft.rfft([1., 2., 3., 4., 5.], n=IntOne(5)))
+t("rfft n=IntOne(4) forward", lambda: np.fft.rfft([1., 2., 3., 4.], n=IntOne(4), norm="forward"))
+t("irfft n=IntOne(4)", lambda: np.fft.irfft([1., 2., 3., 4.], n=IntOne(4)))
+t("fft f32 n=IntOne(4) ortho", lambda: np.fft.fft(np.array([1., 2., 3., 4.], np.float32), n=IntOne(4), norm="ortho"))
+t("fft n=FloatOne(4.0) forward out", lambda: np.fft.fft([1., 2., 3., 4.], n=FloatOne(4.0), norm="forward", out=np.empty(4, complex)))
+# (a float32 length: the factor in the array's precision, double here, whatever n's type; 2.00000006 if not)
+for n3 in [np.float32(3), np.array(3, np.float32), np.array([3], np.float32)]:
+    for nm in ["forward", "ortho"]:
+        show("fft n=float32 3 " + nm + " out", np.fft.fft([1., 2., 3.], n=n3, norm=nm, out=np.empty(3, complex)))
+show("fft f32 n=float64(3) forward out", np.fft.fft(np.array([1., 2., 3.], np.float32), n=np.float64(3), norm="forward", out=np.empty(3, complex)))
+
 # helpers
 t("fftfreq device gpu", lambda: np.fft.fftfreq(1, device="gpu"))
 t("rfftfreq device gpu", lambda: np.fft.rfftfreq(4, device="gpu"))

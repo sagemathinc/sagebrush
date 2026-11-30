@@ -2,7 +2,6 @@
 warnings here, the transforms in src/runtime/numpy_fft.ts (pocketfft's own arithmetic, numpy_pocketfft.ts, for
 single precision and for inf and nan; elsewhere transforms that agree with it to rounding)."""
 
-import math as _math
 import operator as _operator
 import warnings as _warnings
 import numpy as _np
@@ -21,10 +20,6 @@ def _swap_direction(norm):
         return _SWAP_DIRECTION_MAP[norm]
     except KeyError:
         raise ValueError(f'Invalid norm value {norm}; should be "backward", "ortho" or "forward".') from None
-
-
-def _f32(x):
-    return float(_np.float32(x))
 
 
 def _real_kind(a):
@@ -59,10 +54,8 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
     rk = _real_kind(a)
     if norm is None or norm == "backward":
         fct = None
-    elif norm == "ortho":
-        fct = _f32(1.0 / _f32(_math.sqrt(_f32(n)))) if rk == "f4" else 1.0 / _math.sqrt(n)
-    elif norm == "forward":
-        fct = _f32(1.0 / _f32(n)) if rk == "f4" else 1.0 / n
+    elif norm == "ortho" or norm == "forward":
+        fct = _npfft.fct(n, norm == "ortho", rk == "f4")
     else:
         # (NumPy 2.5.1's words here, with no space after the comma)
         raise ValueError(f'Invalid norm value {norm}; should be "backward","ortho" or "forward".')
@@ -91,9 +84,9 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
         # (as the ufunc takes its arguments, before it picks a loop)
         _np._out_writeable(o)
     else:
-        # (NumPy's empty_like takes n_out)
+        # (NumPy's empty_like takes n_out; rfft's loop takes its length from n_out, by n's parity)
         n_out = _npfft.length(n_out)
-        n = int(n) if kind == 1 else n_out
+        n = n_out * 2 - 1 - (name == "rfft_n_even") if kind == 1 else n_out
     # (no loop for an object array, nor for a complex array into rfft)
     if rk == "O" or (kind == 1 and a.dtype.kind == "c"):
         raise TypeError(f"ufunc '{name}" + _NO_LOOP)
@@ -184,8 +177,7 @@ def ihfft(a, n=None, axis=-1, norm=None, out=None):
 
 def _conj(x):
     # (an object's own conjugate())
-    return _np.array([v.conjugate() for v in x.ravel()], object).reshape(x.shape) if x.dtype.kind == "O" else \
-        _np.conjugate(x)
+    return _npfft.conj(x) if x.dtype.kind == "O" else _np.conjugate(x)
 
 
 def _take_shape(shape, axes):

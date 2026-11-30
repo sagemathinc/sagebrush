@@ -8,7 +8,7 @@
 import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { wasmFFT, wasmRfftRows } from "./kernels";
-import { admitWork, ARRAY_LIMITS, NDArray, isBoolScalar } from "./numpy";
+import { admitWork, ARRAY_LIMITS, NDArray, isBoolScalar, ObjArray, OBJ_DT } from "./numpy";
 import * as O from "./ops";
 import * as Ty from "./types";
 import * as FD from "./fdlibm";
@@ -584,6 +584,54 @@ newBuiltinModule("_npfft", (m) => {
       Number(n), Number(kind), !!fwd, fct === null ? 1 : Ty.asDouble(fct)!, Number(prec));
     return null;
   }, "exec");
+  // The normalization factor of length n, as NumPy's reciprocal(n) ("forward") or reciprocal(sqrt(n)) ("ortho")
+  // computes it in the transform's precision (f4: float32, each step rounded), n converted as NumPy converts it into
+  // an array: an int subclass by its int() (its own __int__), an array by its value, anything else by float() (a
+  // float subclass's own __float__)
+  m.fct = Obj.builtin((n: any, ortho: any, f4: any) => {
+    const r = f4 ? Math.fround : (x: number) => x;
+    const v = n instanceof NDArray ? Ty.asDouble(n)! : Obj.isinstance(n, Obj.T.int) ? Number(Ty.intCall(n)) : O.fv(Ty.floatCall(n))!;
+    return O.mkfloat(r(1 / (ortho ? r(Math.sqrt(r(v))) : r(v))));
+  }, "fct");
+  // An object array's conjugate as NumPy's conjugate ufunc computes it (hfft and ihfft, lib/numpy/fft.py): each
+  // element's own conjugate(), whatever it returns (a list too); without a callable one, a TypeError in NumPy's words
+  // (the attribute lookup's error its __cause__). In NumPy's iteration order, so that the element that fails first is
+  // NumPy's: axes by decreasing |stride|, C order among equal ones, an axis of negative stride not reversed. A new
+  // C-ordered object array of x's shape
+  m.conj = Obj.builtin((x: ObjArray) => {
+    const sh = x.shape, nd = sh.length, st = x.strides, cs: number[] = new Array(nd);
+    const ax = [...sh.keys()].sort((i, j) => Math.abs(st[j]) - Math.abs(st[i]) || i - j);
+    for (let d = nd - 1, s = 1; d >= 0; d--) {
+      cs[d] = s;
+      s *= sh[d];
+    }
+    const out = new Array(x.size), idx: number[] = new Array(nd).fill(0);
+    for (let k = 0; k < out.length; k++) {
+      let src = x.offset, dst = 0;
+      for (let d = 0; d < nd; d++) {
+        src += idx[d] * st[d];
+        dst += idx[d] * cs[d];
+      }
+      const v = x.data[src];
+      let f: any, cause: any;
+      try {
+        f = Obj.getattr(v, "conjugate");
+      } catch (e) {
+        if (!Obj.isinstance(e, Obj.T.BaseException)) throw e;
+        cause = e;
+      }
+      if (cause !== undefined || (typeof f !== "function" && Obj.lookupType(Obj.typeOf(f), "__call__") === undefined)) {
+        const e = Obj.newException(Obj.T.TypeError, [`loop of ufunc does not support argument 0 of type ${Obj.typeName(v)} which has no callable conjugate method`]);
+        throw cause !== undefined ? Obj.raiseExc(e, cause) : e;
+      }
+      out[dst] = Obj.callObj(f, []);
+      for (let i = nd - 1; i >= 0; i--) {
+        if (++idx[ax[i]] < sh[ax[i]]) break;
+        idx[ax[i]] = 0;
+      }
+    }
+    return new ObjArray(OBJ_DT, out, sh.slice(), cs);
+  }, "conj");
   // out=(o,) as numpy.fft's gufunc takes it (lib/numpy/fft.py, axis within o): o's length m along axis gives the
   // transform's length n, returned (m, or 2m-2 and 2m-1 for rfft_n_even and rfft_n_odd); its other dimensions are the
   // loop's, a's broadcast to them, else refused in the words of NumPy's iterator, which shows each operand's
