@@ -4506,6 +4506,11 @@
   "owner": "symbolic engine",
   "reason": "a test calling the limit function (a mathematical limit): refuses nothing"
  },
+ "engine/sym/tests/runaway_stop.rs :: n_of_erf_answers :: \"n\\u{1f}F3:sgn1{M2{F3:erf1{F3:arg1{ce}}}{F4:@max2{n1/2;}{F4:@max2{f0;}{n0/1;}}}}\", #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (Stop and runaway cases)",
+  "reason": "a fuzz request string in a test that contains @max (Sage's max_symbolic), not a limit"
+ },
  "engine/sym/tests/stage2_interrupt.rs ::  :: use sagebrush_poly::{Budget, Limits}; #0": {
   "class": "none",
   "owner": "polynomial factorization (@sagebrush-sage2)"
