@@ -124,6 +124,32 @@ def is_bool_key(key):
     return _bool_values(key) is not None
 
 
+def has_negative(key):
+    """Whether key is a list-like of integer positions with a negative one:
+    pandas' take is a view only for positions 0, 1, ..., n - 1 as given
+    (is_range_indexer), so [-3, -2, -1] is a copy, as a tuple (take's), and
+    as positions take casts to integers first ((-3., -2., -1.), ("-3", ...))."""
+    if not (is_list_like(key) or isinstance(key, tuple)) or is_bool_key(key) or isinstance(key, (dict, set)):
+        return False
+    try:
+        vals = list(key)
+    except TypeError:
+        return False
+    return any(not isinstance(v, (bool, np.bool_)) and _cast_negative(v) for v in vals)
+
+
+def _cast_negative(v):
+    # (whether v is negative as numpy casts it to an integer position: a float truncated, a string of an integer read)
+    if isinstance(v, (int, np.integer)):
+        return v < 0
+    if isinstance(v, (float, np.floating, str)):
+        try:
+            return int(v) < 0
+        except (ValueError, OverflowError):
+            return False
+    return False
+
+
 def mask_positions(key, n, index=None, what="Item", frame_key=False):
     """The positions a bool mask selects; a Series mask with other labels is
     aligned on index first (pandas' check_bool_indexer: IndexingError where

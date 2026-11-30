@@ -23,7 +23,8 @@ import numpy as np
 from ._pd_dtypes import STR, INTS, FLOATS, is_missing
 from ._pd_datetime import DT, NaT
 
-__all__ = ["check_scalar", "get_indexer", "join_outer", "union_indexes", "reindex_positions", "same_labels"]
+__all__ = ["check_scalar", "get_indexer", "join_outer", "union_indexes", "reindex_positions", "same_labels", "intersection",
+           "safe_sort_index", "combined_axis"]
 
 
 def _ns():
@@ -89,6 +90,41 @@ def _lookup(index):
     return index._pd_positions if isinstance(index, DatetimeIndex) else index._pd_lookup
 
 
+_NO_TIME = object()
+
+
+def _is_time(v):
+    from ._pd_datetime import Timestamp
+    import datetime
+    return v is NaT or isinstance(v, (Timestamp, datetime.datetime))
+
+
+def _all_times(labs):
+    # (pd.array's inference of object labels: times and NaT, with missing values, at least one time or NaT)
+    present = [v for v in labs if v is NaT or not is_missing(v)]
+    return bool(present) and all(_is_time(v) for v in present)
+
+
+def _datetime_target(labs):
+    """An object target's labels as a DatetimeIndex looks them up: pandas'
+    _maybe_cast_listlike_indexer, which infers the target as pd.array does.
+    Times and NaT with missing values (at least one time or NaT) are times,
+    the missing values NaT; strings with missing values (at least one string)
+    are parsed, all of them or none; else the labels compare as objects (only
+    a time or NaT can match: _NO_TIME for the others)."""
+    from ._pd_datetime import Timestamp
+    miss = lambda v: v is not NaT and is_missing(v)  # noqa: E731
+    if _all_times(labs):
+        return [NaT if miss(v) else v for v in labs]
+    present = [v for v in labs if not miss(v)]
+    if present and all(isinstance(v, str) for v in present):
+        try:
+            return [NaT if miss(v) else Timestamp(v) for v in labs]
+        except (ValueError, TypeError):
+            pass
+    return [v if _is_time(v) else _NO_TIME for v in labs]
+
+
 def get_indexer(index, labels, rule=True):
     """Each label's position in index (a list for a repeated label), -1 where
     it has none; with rule, pandas' _should_compare first (a bool target and a
@@ -100,11 +136,12 @@ def get_indexer(index, labels, rule=True):
     look = _lookup(index)
     obj = _dtype(index) == "object"
     _, _, DatetimeIndex = _ns()
-    # (an object target's strings are no times: pandas parses a str target against a DatetimeIndex, not an object one)
-    no_parse = isinstance(index, DatetimeIndex) and _dtype(tgt) == "object"
+    if isinstance(index, DatetimeIndex) and (_dtype(tgt) == "object" or _dtype(tgt) is STR):
+        # (a str target too: pandas parses its strings all at once, so one that isn't a time leaves all unmatched)
+        labs = _datetime_target(labs)
     out = []
     for lab in labs:
-        if no_parse and isinstance(lab, str):
+        if lab is _NO_TIME:
             out.append(-1)
             continue
         if lab is None and not obj:
@@ -139,6 +176,27 @@ def same_labels(a, b):
         except Exception:
             return False
     return True
+
+
+def index_equals(a, b):
+    """pandas' Index.equals as concat's other axis uses it: same_labels, and
+    also a DatetimeIndex and an object Index whose labels pandas infers as
+    times (times and NaT with missing values) where they are equal as times,
+    each missing value NaT ([t, None] equals DatetimeIndex([t, NaT])). Only
+    with a time among them: pandas' maybe_convert_objects leaves labels all
+    NaT or missing as objects, so [NaT, None] equals no DatetimeIndex."""
+    _, _, DatetimeIndex = _ns()
+    if isinstance(a, DatetimeIndex) == isinstance(b, DatetimeIndex) or len(a) != len(b):
+        return same_labels(a, b)
+    d, o = (a, b) if isinstance(a, DatetimeIndex) else (b, a)
+    labs = o.tolist()
+    if _dtype(o) == "object" and all(is_missing(v) for v in labs):
+        return not labs
+    if same_labels(a, b):
+        return True
+    if _dtype(o) != "object" or not _all_times(labs):
+        return False
+    return same_labels(d, DatetimeIndex([NaT if is_missing(v) else v for v in labs]))
 
 
 def reindex_positions(source, target):
@@ -491,17 +549,160 @@ def _same_order(a, b):
     return len(a) == len(b) and all(x is y or x == y for x, y in zip(a, b))
 
 
-def union_indexes(indexes):
+def _empty_of(index, name):
+    # (index[:0]: a RangeIndex keeps its start and step)
+    _, RangeIndex, _ = _ns()
+    if isinstance(index, RangeIndex):
+        r = range(index.start, index.stop, index.step)[:0]
+        return RangeIndex(r.start, r.stop, r.step, name=name)
+    return _renamed(index._pd_take([]), name)
+
+
+def _range_intersection(a, b, name):
+    # (pandas' RangeIndex._intersection: the common labels of two ranges, a range)
+    _, RangeIndex, _ = _ns()
+    ra, rb = range(a.start, a.stop, a.step), range(b.start, b.stop, b.step)
+    first = ra[::-1] if ra.step < 0 else ra
+    second = rb[::-1] if rb.step < 0 else rb
+    low, high = max(first.start, second.start), min(first.stop, second.stop)
+    out = range(0, 0)
+    if high > low:
+        # (pandas' linear Diophantine solution: the common labels' step, and the first one at or above low)
+        g, s, _ = _extended_gcd(first.step, second.step)
+        if (first.start - second.start) % g == 0:
+            tmp_start = first.start + (second.start - first.start) * first.step // g * s
+            step = first.step * second.step // g
+            # (pandas' min_fitting_element)
+            no_steps = -(-(low - tmp_start) // abs(step))
+            out = range(tmp_start + abs(step) * no_steps, high, step)
+            if (ra.step < 0 and rb.step < 0) is not (out.step < 0):
+                out = out[::-1]
+    return RangeIndex(out.start, out.stop, out.step, name=name)
+
+
+def _extended_gcd(a, b):
+    # (pandas' RangeIndex._extended_gcd: gcd, and s, t with a*s + b*t == gcd)
+    s, old_s = 0, 1
+    t, old_t = 1, 0
+    r, old_r = b, a
+    while r:
+        quotient = old_r // r
+        old_r, r = r, old_r - quotient * r
+        old_s, s = s, old_s - quotient * s
+        old_t, t = t, old_t - quotient * t
+    return old_r, old_s, old_t
+
+
+def intersection(this, that, sort=False):
+    """pandas' Index.intersection(that, sort)."""
+    name = _name(this, that)
+    _, RangeIndex, _ = _ns()
+    if index_equals(this, that):
+        out = this if this.is_unique else _make(_unique(this.tolist(), _dtype(this) == "object"), _dtype(this), None)
+        out = _renamed(out, name)
+        if sort is True:
+            out = _make(sort_values(out.tolist(), _dtype(out)), _dtype(out), name)
+        return out
+    if not len(this) or not len(that):
+        dtype = _union_dtype(this, that)
+        if _dtype(this) == dtype:
+            return _empty_of(this if not len(this) else that, name)
+        return _make([], dtype, name)
+    if not comparable(this, that):
+        return _make([], "object", name)
+    if _dtype(this) != _dtype(that):
+        dtype = _union_dtype(this, that)
+        return intersection(_cast(this, dtype), _cast(that, dtype), sort)
+    if isinstance(this, RangeIndex) and isinstance(that, RangeIndex):
+        return _range_intersection(this, that, name)
+    dtype = _dtype(this)
+    if _libjoin(this) and _libjoin(that):
+        # (pandas' inner_indexer of two increasing indexes: the common labels, once each; where two labels don't
+        # compare, pandas falls back to get_indexer)
+        lv, rv = this.tolist(), that.tolist()
+        out, i, j = [], 0, 0
+        try:
+            while i < len(lv) and j < len(rv):
+                if lv[i] == rv[j]:
+                    if not out or not (out[-1] == lv[i]):
+                        out.append(lv[i])
+                    i += 1
+                elif lv[i] < rv[j]:
+                    i += 1
+                else:
+                    j += 1
+        except TypeError:
+            out = None
+        if out is not None:
+            return _make(out, dtype, name)
+    obj = dtype == "object"
+    left = _unique(this.tolist(), obj)
+    hits = get_indexer(_make(left, dtype, None), _make(_unique(that.tolist(), obj), dtype, None))
+    taken = [k for k in hits if k != -1]
+    if sort is not True:
+        taken.sort()
+    labels = [left[k] for k in taken]
+    if sort is not False:
+        labels = _maybe_try_sort(labels, dtype, sort)
+    return _shallow(this, labels, dtype, name)
+
+
+def safe_sort_index(index):
+    """pandas' safe_sort_index: index sorted by safe_sort (its dtype and name
+    kept), as it is where increasing or where its labels don't sort."""
+    if _monotonic(index):
+        return index
+    dtype = _dtype(index)
+    try:
+        labels = safe_sort(index.tolist(), dtype)
+    except (TypeError, NotImplementedError):
+        return index
+    if dtype in FLOATS or dtype in INTS:
+        _, RangeIndex, _ = _ns()
+        if isinstance(index, RangeIndex):
+            return _shallow(index, labels, dtype, index.name)
+    return _make(labels, dtype, index.name)
+
+
+def combined_axis(indexes, intersect, sort):
+    """pandas' get_objs_combined_axis, the other axis of concat: the distinct
+    index objects' intersection (intersect) or union (pandas' union_indexes
+    with sort=False), then sorted by safe_sort_index where sort; and whether
+    all the indexes are equal (then the objects aren't reindexed)."""
+    distinct, ids = [], set()
+    for ix in indexes:
+        if id(ix) not in ids:
+            ids.add(id(ix))
+            distinct.append(ix)
+    if len(distinct) == 1:
+        out, all_equal = distinct[0], True
+    elif intersect:
+        out = distinct[0]
+        for ix in distinct[1:]:
+            out = intersection(out, ix)
+        all_equal = False
+    else:
+        # (sort="dti": all DatetimeIndex, concat's default, united with sort=None as pandas 3.1 does)
+        out, all_equal = union_indexes(distinct, sort=sort == "dti", report=True)
+    if sort is True:
+        out = safe_sort_index(out)
+        all_equal = False
+    return out, all_equal
+
+
+def union_indexes(indexes, sort=True, report=False):
     """The row labels of DataFrame(dict of Series) (pandas' union_indexes with
     sort=True): all equal, the first; all plain Index objects, the first's
     distinct labels then the others' new ones, sorted (TypeError where they
-    don't compare); otherwise one Index.union after another."""
+    don't compare); otherwise one Index.union after another. With report,
+    also whether all are equal."""
     Index, _, _ = _ns()
     first = indexes[0]
     if len(indexes) == 1:
-        return first
+        return (first, True) if report else first
     if all(type(ix) is Index for ix in indexes):
-        if all(same_labels(ix, first) for ix in indexes[1:]):
+        equal = all(same_labels(ix, first) for ix in indexes[1:])
+        if equal:
             out = first
         else:
             dtype = _dtype(first)
@@ -526,17 +727,28 @@ def union_indexes(indexes):
             hits = get_indexer(known, tgt)
             # (the new labels as that Index holds them: [1, None] are 1.0 and NaN there)
             diff = _unique([v for v, k in zip(tgt.tolist(), hits) if k == -1], obj)
-            if obj and diff:
-                # (pandas appends them to the first's labels into an Index that infers its dtype again)
-                dtype = _dtype(as_target(seen + diff))
-            out = _make(sort_values(seen + diff, dtype), dtype, None)
+            labels = seen + diff
+            if obj and diff and _all_times(labels):
+                # (pandas appends the new labels to the first's into an Index that infers its labels again: times and
+                # NaT with missing values are a DatetimeIndex, each missing value NaT; with no new labels the first's
+                # distinct labels stay as they are)
+                labels = sort_values(labels, dtype) if sort else labels
+                _, _, DatetimeIndex = _ns()
+                out = DatetimeIndex([NaT if is_missing(v) else v for v in labels])
+            else:
+                if obj and diff:
+                    # (pandas appends them to the first's labels into an Index that infers its dtype again)
+                    dtype = _dtype(as_target(labels))
+                labels = sort_values(labels, dtype) if sort else labels
+                out = _make(labels, dtype, None)
         names = [ix.name for ix in indexes]
         name = names[0] if all(n == names[0] for n in names[1:]) else None
-        return _renamed(out, name)
+        out = _renamed(out, name)
+        return (out, equal) if report else out
     out = first
     for ix in indexes[1:]:
-        out = union(out, ix, None)
-    return out
+        out = union(out, ix, None if sort else False)
+    return (out, False) if report else out
 
 
 def _unique(vals, obj=False):

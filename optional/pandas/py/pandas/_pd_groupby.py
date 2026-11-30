@@ -30,7 +30,7 @@ import math
 import numpy as np
 
 from ._pd_errors import unsupported_name
-from ._pd_column import Column, column_from
+from ._pd_column import Column, column_from, view_root
 from ._pd_dtypes import STR, INTS, FLOATS, is_missing
 from ._pd_datetime import DT
 from ._pd_index import Index, default_index
@@ -177,8 +177,11 @@ def _segments(col, groups, op, min_count, block_nan):
         return Column("float64", np.array(res, dtype=np.float64))
     if op == "sum":
         if min_count > 0 and any(len(p) < min_count for p in groups.positions):
+            # (pandas' min_count: NaN for a group of fewer values, an integer or bool sum becoming float64, a float
+            # one keeping its dtype)
             vals = [float(r) if len(p) >= min_count else float("nan") for r, p in zip(res, groups.positions)]
-            return Column("float64", np.array(vals, dtype=np.float64))
+            out = d if d in FLOATS else "float64"
+            return Column(out, np.array(vals, dtype=out))
         if d in INTS or d == "bool":
             return _int_sum_column(col, [int(r) for r in res])
         return Column(d, np.array([float(r) for r in res], dtype=d))
@@ -314,6 +317,8 @@ def reduce_groups(col, groups, op, owner, min_count=0, block_nan=None, ddof=1, s
         miss = col.isna().tolist()
         return Column("int64", np.array([sum(1 for i in p if not miss[i]) for p in pos], dtype=np.int64))
     if d is DT:
+        if op == "sum":
+            raise TypeError("datetime64 type does not support operation 'sum'")
         raise _unsupported("%s.%s of a datetime64[us] column" % (owner, op))
     if d in FLOATS or (op == "mean" and (d in INTS or d == "bool")):
         f32 = d == "float32"
@@ -335,7 +340,12 @@ def reduce_groups(col, groups, op, owner, min_count=0, block_nan=None, ddof=1, s
     if d in INTS or d == "bool":
         values = col._pd_values.tolist()
         if op == "sum":
-            return _int_sum_column(col, [sum(int(values[i]) for i in p) for p in pos])
+            sums = [_wrapped(sum(int(values[i]) for i in p), d) for p in pos]
+            if min_count > 0 and any(len(p) < min_count for p in pos):
+                # (pandas' _call_cython_op: an integer result with a group below min_count becomes float64, NaN there)
+                return Column("float64", np.array([float(x) if len(p) >= min_count else float("nan")
+                                                   for x, p in zip(sums, pos)], dtype=np.float64))
+            return _int_sum_column(col, sums)
         res = [(min if op == "min" else max)(values[i] for i in p) for p in pos]
         return Column(d, np.array(res, dtype=d))
     # (str and object: Python values, missing ones skipped)
@@ -349,17 +359,31 @@ def reduce_groups(col, groups, op, owner, min_count=0, block_nan=None, ddof=1, s
         present = [values[i] for i in p if not is_missing(values[i])]
         if op == "sum":
             if d is STR:
-                res.append("".join(present))
+                total = "".join(present)
             elif not present:
-                res.append(0)
+                total = 0
             else:
                 total = present[0]
                 for v in present[1:]:
                     total = total + v
-                res.append(total)
+            # (pandas' min_count, applied after the sum: a str column's NaN, an object one's None)
+            res.append(total if len(present) >= min_count else (float("nan") if d is STR else None))
         else:
-            res.append((min(present) if op == "min" else max(present)) if present else float("nan"))
-    return Column(d, res) if d is STR else column_from(res)
+            try:
+                res.append((min(present) if op == "min" else max(present)) if present else float("nan"))
+            except TypeError as err:
+                if d is STR:
+                    raise
+                # (pandas' _agg_py_fallback: the error's kind, its own message)
+                raise type(err)("agg function failed [how->%s,dtype->object]" % op) from err
+    if d is STR:
+        return Column(d, res)
+    if op == "sum":
+        # (pandas' object group_sum: an object column, Python's sums)
+        return Column("object", res)
+    # (pandas' _agg_py_fallback: the results inferred, then an object column again, except strings: str)
+    out = column_from(res)
+    return out if out.dtype is STR else Column("object", out.tolist())
 
 
 def _numeric(col):
@@ -440,8 +464,7 @@ class SeriesGroupBy(_GroupBy):
         g = self._pd_groups
         s = self._pd_obj
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.name, s.name if name is None else name], tupleize_cols=False),
-                                     default_index(len(g.keys)))
+            return _with_key(g, Index([s.name if name is None else name], tupleize_cols=False), [col])
         return Series._pd_new(col, g.index(), s.name if name is None else name)
 
     def _pd_reduce(self, op, min_count=0):
@@ -453,9 +476,11 @@ class SeriesGroupBy(_GroupBy):
         out = []
         for p in self._pd_groups.positions:
             out.append(func(Series._pd_new(s._pd_col.take(p), s._pd_index._pd_take(p), s.name)))
-        return column_from(out)
+        return _pointwise(s._pd_col, out)
 
     def size(self):
+        if not self._pd_as_index:
+            return _size_frame(self._pd_groups)
         return self._pd_reduce("size")
 
     def count(self):
@@ -518,6 +543,8 @@ class SeriesGroupBy(_GroupBy):
             raise _unsupported("SeriesGroupBy.agg(a dict)")
         else:
             f = self._pd_agg_one(func)
+            if f == "size":
+                return self.size()
             if isinstance(f, str):
                 return self._pd_reduce(f)
             return self._pd_result(self._pd_apply(f))
@@ -574,8 +601,7 @@ class DataFrameGroupBy(_GroupBy):
         f = self._pd_obj
         labels = f.columns._pd_take(js)
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.name] + labels.tolist(), tupleize_cols=False),
-                                     default_index(len(g.keys)))
+            return _with_key(g, labels, cols)
         return DataFrame._pd_new(cols, labels, g.index())
 
     def _pd_reduce(self, op, numeric_only=False, min_count=0):
@@ -599,7 +625,7 @@ class DataFrameGroupBy(_GroupBy):
         g = self._pd_groups
         col = Column("int64", np.array([len(p) for p in g.positions], dtype=np.int64))
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.name, "size"], tupleize_cols=False), default_index(len(g.keys)))
+            return _size_frame(g)
         return Series._pd_new(col, g.index(), None)
 
     def count(self):
@@ -681,6 +707,9 @@ class DataFrameGroupBy(_GroupBy):
         if isinstance(func, (list, tuple)):
             raise _unsupported("DataFrameGroupBy.agg(a list) (MultiIndex columns)")
         one = self._pd_agg_one(func)
+        if one == "size":
+            # (pandas' agg('size') is size(): a Series)
+            return self.size()
         if isinstance(one, str):
             return self._pd_reduce(one)
         js = list(self._pd_cols)
@@ -697,8 +726,60 @@ class DataFrameGroupBy(_GroupBy):
         from ._pd_frame import DataFrame
         g = self._pd_groups
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.name] + names, tupleize_cols=False), default_index(len(g.keys)))
+            return _with_key(g, Index(names, tupleize_cols=False), cols)
         return DataFrame._pd_new(cols, Index(names), g.index())
+
+
+def _with_key(g, labels, cols):
+    """The result of an as_index=False groupby: pandas' _insert_inaxis_grouper,
+    the key's column first, named 'index' when the key has no name, unless
+    the result already has a column of that name."""
+    from ._pd_frame import DataFrame
+    name = "index" if g.name is None else g.name
+    if name not in labels:
+        labels = Index([name] + labels.tolist(), tupleize_cols=False)
+        cols = [g.key_col.take(g.keys)] + cols
+    return DataFrame._pd_new(cols, labels, default_index(len(g.keys)))
+
+
+def _size_frame(g):
+    # (pandas' size with as_index=False: the sizes named 'size', then reset_index)
+    from ._pd_frame import DataFrame
+    name = "index" if g.name is None else g.name
+    if name == "size":
+        raise ValueError("cannot insert size, already exists")
+    col = Column("int64", np.array([len(p) for p in g.positions], dtype=np.int64))
+    return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([name, "size"], tupleize_cols=False), default_index(len(g.keys)))
+
+
+def _wrapped(total, d):
+    # (pandas sums integers in int64, or uint64 for unsigned ones: a sum beyond wraps around, as numpy's)
+    if d.startswith("u"):
+        return total % 2 ** 64
+    if d == "bool":
+        return total
+    return (total + 2 ** 63) % 2 ** 64 - 2 ** 63
+
+
+def _pointwise(src, values):
+    """A function's results per group as pandas' agg_series casts them
+    (_cast_pointwise_result): inferred, then an integer result back in the
+    column's integer dtype and a float one in its float dtype where every
+    value fits (int8 stays int8)."""
+    if not values:
+        # (no group: _from_scalars of nothing is the column's own dtype)
+        return src.take([])
+    out = column_from(values)
+    d = src.dtype
+    if out.dtype != d and len(out) and ((d in INTS and out.dtype in INTS) or (d == "float32" and out.dtype in FLOATS)):
+        v = out._pd_values
+        cast = v.astype(d)
+        if d in INTS:
+            if (cast.astype(v.dtype) == v).all():
+                return Column(d, cast)
+        elif _fits32(v.tolist()):
+            return Column(d, cast)
+    return out
 
 
 def _column_of(self, func):
@@ -730,7 +811,7 @@ def _key_column(obj, by, level, owner):
     if isinstance(by, Series):
         if len(by) != n or not by.index.equals(obj.index):
             raise _unsupported("%s by a Series with other labels" % owner)
-        return by._pd_col, by.name, []
+        return by._pd_col, by.name, _in_frame(obj, by)
     if isinstance(by, (list, np.ndarray)):
         if len(by) != n:
             raise _unsupported("%s by several keys (a MultiIndex)" % owner)
@@ -740,6 +821,9 @@ def _key_column(obj, by, level, owner):
     from ._pd_frame import DataFrame
     if isinstance(obj, DataFrame):
         if by in obj.columns:
+            if by is not None and obj.index.name is not None and by == obj.index.name:
+                # (pandas' _check_label_or_level_ambiguity)
+                raise ValueError("'%s' is both an index level and a column label, which is ambiguous." % (by,))
             p = obj.columns._pd_positions(by)
             if isinstance(p, list):
                 raise ValueError("Grouper for '%s' not 1-dimensional" % (by,))
@@ -749,6 +833,37 @@ def _key_column(obj, by, level, owner):
     elif obj.index.name is not None and by == obj.index.name:
         return obj.index._pd_column(), by, []
     raise KeyError(by)
+
+
+def _in_frame(obj, by):
+    """The column positions a Series key takes out of a frame's aggregation:
+    pandas' is_in_obj, the key being that frame's own column of its name
+    (df.groupby(df['k'])), not a copy of it."""
+    from ._pd_frame import DataFrame
+    try:
+        origin = by._pd_origin
+    except AttributeError:
+        return []
+    if origin is None or not isinstance(obj, DataFrame) or by.name not in obj.columns:
+        return []
+    try:
+        p = obj.columns._pd_positions(by.name)
+    except (KeyError, TypeError):
+        return []
+    if isinstance(p, list):
+        return []
+    col = obj._pd_cols[p]
+    # (the key's root and the column's the same: either may be a view of the other, or both of a third frame's)
+    if origin[0]() is not view_root(col) or origin[1]() is not by._pd_col:
+        return []
+    # (a view no longer: the key or the column set since, pandas' copy on write)
+    if col.dtype != by._pd_col.dtype or not _same_values(col.tolist(), by._pd_col.tolist()):
+        return []
+    return [p]
+
+
+def _same_values(a, b):
+    return len(a) == len(b) and all(x is y or x == y or (is_missing(x) and is_missing(y)) for x, y in zip(a, b))
 
 
 def _label_in_frame(obj, label):

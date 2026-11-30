@@ -228,8 +228,6 @@
 !! NotImplementedError: pandas.concat(a dict, keys=, levels=, names=) (a MultiIndex) is not in Sagebrush's pandas 0.x subset
 == reshape.concat-dict
 !! NotImplementedError: pandas.concat(a dict, keys=, levels=, names=) (a MultiIndex) is not in Sagebrush's pandas 0.x subset
-== reshape.concat-repeated-column
-!! NotImplementedError: pandas.concat of frames with a repeated column label is not in Sagebrush's pandas 0.x subset
 == reshape.concat-union_categories
 !! NotImplementedError: pandas.concat(union_categories=) is not in Sagebrush's pandas 0.x subset
 == reshape.drop-level
@@ -304,8 +302,6 @@
 !! NotImplementedError: pandas.groupby sum of uint8 beyond its range (pandas gives uint64) is not in Sagebrush's pandas 0.x subset
 == groupby.uint8-sum-beyond-sorted
 !! NotImplementedError: pandas.groupby sum of uint8 beyond its range (pandas gives uint64) is not in Sagebrush's pandas 0.x subset
-== groupby.datetime-sum
-!! NotImplementedError: pandas.SeriesGroupBy.sum of a datetime64[us] column is not in Sagebrush's pandas 0.x subset
 == groupby.level-other
 !! NotImplementedError: pandas.DataFrame.groupby(level=) other than the index itself is not in Sagebrush's pandas 0.x subset
 == groupby.std-engine
@@ -454,6 +450,14 @@
 !! NotImplementedError: pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.below-int64
 !! NotImplementedError: pandas.read_csv: the integer -9223372036854775809 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.wide-after-na '1\nNA\n18446744073709551615'
+!! NotImplementedError: pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.wide-after-na '1\nNA\n-9223372036854775809'
+!! NotImplementedError: pandas.read_csv: the integer -9223372036854775809 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.wide-after-na 'NA\n1\n18446744073709551615'
+!! NotImplementedError: pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.wide-after-na '1\nNA\n18446744073709551615\n1.5'
+!! NotImplementedError: pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.int64-beyond-2-53
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
 == csv.skip_blank_lines

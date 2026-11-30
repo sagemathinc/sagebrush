@@ -181,7 +181,7 @@ def sorted_unique(values):
             return seen
 
 
-def encode(values, dtype=None):
+def encode(values, dtype=None, source=None):
     """A CatColumn of values (a list), with dtype's categories, or the
     distinct values present, sorted."""
     from ._pd_index import Index
@@ -191,9 +191,51 @@ def encode(values, dtype=None):
         cats = Index(sorted_unique(values), tupleize_cols=False) if values else Index([], dtype=object)
         if cats.dtype == "object" and not len(cats):
             cats = Index([], dtype=object)
+    if dtype is not None and cats is not None and isinstance(dtype, CategoricalDtype) and dtype.categories is not None \
+            and values:
+        # (pandas' _get_codes_for_values: the categories' get_indexer, which never matches bools against numbers)
+        from ._pd_align import get_indexer
+        if source == "object":
+            # (values of an object column are an object target: pandas compares any of them)
+            from ._pd_column import Column
+            found = get_indexer(cats, Index(Column("object", list(values)), tupleize_cols=False))
+        else:
+            # (a list's values infer without its missing ones, as pandas' Categorical drops them first: [NaN, True] is
+            # a bool target)
+            present = [v for v in values if not is_missing(v)]
+            it = iter(get_indexer(cats, present) if present else [])
+            found = [-1 if is_missing(v) else next(it) for v in values]
+        codes = [-1 if is_missing(v) or not isinstance(k, int) else k for v, k in zip(values, found)]
+        _warn_lost(any(k < 0 and not is_missing(v) for v, k in zip(values, codes)))
+        return CatColumn(CategoricalDtype(cats, ordered), np.array(codes, dtype=_codes_dtype(len(cats))))
     lookup = dict((v, i) for i, v in enumerate(cats.tolist()))
     codes = np.array([-1 if is_missing(v) else lookup.get(v, -1) for v in values], dtype=_codes_dtype(len(cats)))
     return CatColumn(CategoricalDtype(cats, ordered), codes)
+
+
+def _warn_lost(lost):
+    if lost:
+        import warnings
+        from .errors import Pandas4Warning
+        warnings.warn("Constructing a Categorical with a dtype and values containing non-null entries not in that "
+                      "dtype's categories is deprecated and will raise in a future version.", Pandas4Warning,
+                      stacklevel=5)
+
+
+def _recode(col, dtype):
+    """A category column on dtype's categories: pandas' recode_for_categories,
+    the codes kept where the categories equal the old ones (Index.equals: a
+    bool equals 0 or 1), else the new categories' get_indexer of the old ones
+    (bools never meet numbers)."""
+    from ._pd_align import get_indexer, same_labels
+    new, old = dtype.categories, col.dtype.categories
+    codes = col._pd_codes
+    if len(codes) and not same_labels(new, old):
+        to = [k if isinstance(k, int) else -1 for k in get_indexer(new, old)]
+        recoded = [-1 if c < 0 else to[c] for c in codes.tolist()]
+        _warn_lost(any(r < 0 <= c for c, r in zip(codes.tolist(), recoded)))
+        codes = np.array(recoded, dtype=np.int64)
+    return CatColumn(CategoricalDtype(new, dtype.ordered), np.array(codes, dtype=_codes_dtype(len(new))))
 
 
 def column_to_category(col, dtype=None):
@@ -202,14 +244,18 @@ def column_to_category(col, dtype=None):
             if isinstance(dtype, CategoricalDtype) and dtype.ordered != col.dtype.ordered:
                 return CatColumn(CategoricalDtype(col.dtype.categories, dtype.ordered), col._pd_codes.copy())
             return col.copy()
-        return encode(col.tolist(), dtype)
+        if dtype == col.dtype and dtype.categories.dtype == col.dtype.categories.dtype:
+            # (pandas' astype to an equal dtype (categories of one dtype, the same as a set when unordered): the column
+            # as it is)
+            return col.copy()
+        return _recode(col, dtype)
     if col.dtype == "float32" or col.dtype in SMALL_INTS:
         # (pandas keeps the column's own dtype for the categories, which the subset's Index doesn't hold)
         raise refuse("astype('category') of %s %s column" % ("an" if col.dtype[0] in "aeiou" else "a", col.dtype))
     from ._pd_datetime import DT
     if col.dtype is DT:
         raise refuse("astype('category') of a datetime64[us] column")
-    return encode(col.tolist(), dtype if isinstance(dtype, CategoricalDtype) else None)
+    return encode(col.tolist(), dtype if isinstance(dtype, CategoricalDtype) else None, source=col.dtype)
 
 
 # --- printing --------------------------------------------------------------------

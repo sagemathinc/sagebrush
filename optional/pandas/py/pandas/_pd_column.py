@@ -29,7 +29,8 @@ class Column(object):
     """A dtype ('int64', 'float64', 'bool', STR or 'object') and its values
     (a numpy array or a list), of one length."""
 
-    __slots__ = ("_pd_dtype", "_pd_values")
+    # (_pd_base: a weak reference to the frame column this one is a view of, see view_root)
+    __slots__ = ("_pd_dtype", "_pd_values", "_pd_base", "__weakref__")
 
     def __init__(self, dtype, values):
         self._pd_dtype = dtype
@@ -267,7 +268,9 @@ def commit_set(prepared):
     else:
         for p, v in zip(positions, held):
             vals[p] = v
-    return col
+    # (a new column object over the values: a column set is a view no longer, nor the root of any, as pandas' copy on
+    # write copies a block another object references; see view_root and _pd_groupby._in_frame)
+    return Column(col._pd_dtype, vals)
 
 
 def set_values(col, positions, values, shown=None, upcast_missing=False, listed=False, vdtype=None):
@@ -362,6 +365,27 @@ def _as_values(data):
     if isinstance(data, (list, tuple, range)):
         return list(data)
     raise NotImplementedError("pandas: data of type %s is not in Sagebrush's pandas 0.x subset" % type(data).__name__)
+
+
+def view_root(col):
+    """The frame column col is a view of, else col itself. Pandas' shallow
+    copies and selections of all the rows in order (df[mask of all True],
+    df[[labels]], .iloc[[0, 1, ...]], copy(deep=False)) share their source's
+    block references, which groupby's is_in_obj reads (_pd_groupby._in_frame);
+    Sagebrush copies the values and keeps that root."""
+    try:
+        ref = col._pd_base
+    except AttributeError:
+        return col
+    root = ref() if ref is not None else None
+    return col if root is None else root
+
+
+def mark_views(new_cols, old_cols):
+    """Each of new_cols a view of the matching one of old_cols (its root)."""
+    import weakref
+    for n, o in zip(new_cols, old_cols):
+        n._pd_base = weakref.ref(view_root(o))
 
 
 def column_from(data, dtype=None):

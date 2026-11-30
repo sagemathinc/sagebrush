@@ -8,7 +8,7 @@ derived from a frame is an eager copy (Copy-on-Write, r7 §C3).
 import numpy as np
 
 from ._pd_errors import unsupported_name
-from ._pd_column import Column, column_from, set_values
+from ._pd_column import Column, column_from, set_values, view_root, mark_views
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _materialised, _astype, _broadcast, _unbox_0d, _align_rhs, _shown, _value_dtype, _grown_index, _is_2d_bool, _mask_2d_positions, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
@@ -82,6 +82,23 @@ def _column_of(values, dtype):
     if dtype is DT:
         return Column(DT, np.array([to_us(v) for v in values], dtype=np.int64))
     return Column(dtype, list(values))
+
+
+def _mark_view(s, col):
+    # (pandas' df[label] is a view of the frame's column: groupby by it leaves the column out, until either is set;
+    # see _pd_groupby._in_frame)
+    import weakref
+    s._pd_origin = (weakref.ref(view_root(col)), weakref.ref(s._pd_col))
+
+
+def _in_order(rows, n):
+    # (all n rows in order: a selection pandas makes a view of, see view_root)
+    return len(rows) == n and all(p == i for i, p in enumerate(rows))
+
+
+def _label_list(key):
+    # (a list of labels (not a mask) for .loc or []: pandas reindexes, never a view)
+    return X.is_list_like(key) and not X.is_bool_key(key)
 
 
 def _missing_column(n, want):
@@ -416,7 +433,10 @@ class DataFrame(object):
         raise ValueError("The truth value of a DataFrame is ambiguous. Use a.empty, a.item(), a.any() or a.all().")
 
     def copy(self, deep=True):
-        return DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
+        out = DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
+        if not deep:
+            mark_views(out._pd_cols, self._pd_cols)
+        return out
 
     def head(self, n=5):
         return self._pd_take_rows(_head_positions(len(self), n))
@@ -503,7 +523,8 @@ class DataFrame(object):
         if kwargs:
             raise _unsupported("DataFrame.take(**kwargs)")
         if axis in (0, "index", "rows"):
-            return self._pd_take_rows(take_positions(indices, len(self)))
+            rows = take_positions(indices, len(self))
+            return self._pd_view_rows(self._pd_take_rows(rows), rows, view=not X.has_negative(indices))
         if axis in (1, "columns"):
             return self._pd_take_cols(take_positions(indices, len(self._pd_cols)))
         raise ValueError("No axis named %s for object type DataFrame" % (axis,))
@@ -517,7 +538,17 @@ class DataFrame(object):
         return DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
 
     def _pd_take_cols(self, positions):
-        return DataFrame._pd_new([self._pd_cols[j].copy() for j in positions], self._pd_columns._pd_take(positions), self._pd_index.copy())
+        # (columns with all the rows: views of these in pandas, see view_root)
+        out = DataFrame._pd_new([self._pd_cols[j].copy() for j in positions], self._pd_columns._pd_take(positions), self._pd_index.copy())
+        mark_views(out._pd_cols, [self._pd_cols[j] for j in positions])
+        return out
+
+    def _pd_view_rows(self, out, rows, cols=None, view=True):
+        # (out, of this frame's rows at rows (and its columns at cols): views of its columns where they are all the
+        # rows in order and the key wasn't a list of labels, as pandas)
+        if view and _in_order(rows, len(self)):
+            mark_views(out._pd_cols, [self._pd_cols[j] for j in (range(len(self._pd_cols)) if cols is None else cols)])
+        return out
 
     def _pd_row_series(self, i, cols=None):
         js = list(range(len(self._pd_cols))) if cols is None else cols
@@ -528,15 +559,22 @@ class DataFrame(object):
         d = _common_dtype(sel)
         return Series._pd_new(_column_of(_row_values(sel, i, d), d), self._pd_columns._pd_take(js), self._pd_index[i])
 
-    def _pd_select(self, rows, rscalar, cols, cscalar):
+    def _pd_select(self, rows, rscalar, cols, cscalar, view=True):
+        # (view: False for a list of row labels, which pandas reindexes by)
         if rscalar and cscalar:
             return self._pd_cols[cols[0]].value(rows[0])
         if cscalar:
             s = self._pd_column_series(cols[0])
-            return s._pd_take(rows)
+            out = s._pd_take(rows)
+            if view and _in_order(rows, len(self)):
+                # (.loc[:, label], .loc[mask of all True, label] and .iloc[[0, 1, ...], j]: all the rows in order, a
+                # view of the column, as df[label])
+                _mark_view(out, self._pd_cols[cols[0]])
+            return out
         if rscalar:
             return self._pd_row_series(rows[0], cols)
-        return DataFrame._pd_new([self._pd_cols[j].take(rows) for j in cols], self._pd_columns._pd_take(cols), self._pd_index._pd_take(rows))
+        out = DataFrame._pd_new([self._pd_cols[j].take(rows) for j in cols], self._pd_columns._pd_take(cols), self._pd_index._pd_take(rows))
+        return self._pd_view_rows(out, rows, cols, view)
 
     def _pd_col_positions(self, key):
         """Columns for df[key] with a label or a list of labels."""
@@ -554,15 +592,18 @@ class DataFrame(object):
             raise _unsupported("DataFrame[DataFrame] (where)")
         if isinstance(key, slice):
             rows = X.getitem_slice_positions(self._pd_index, key)
-            return self._pd_take_rows(rows)
+            return self._pd_view_rows(self._pd_take_rows(rows), rows)
         if _is_2d_bool(key):
             # (the row of each True coordinate, as pandas reads df[2-D mask])
             return self._pd_take_rows(_mask_2d_positions(key, len(self)))
         if X.is_bool_key(key):
-            return self._pd_take_rows(X.mask_positions(key, len(self), self._pd_index, frame_key=True))
+            rows = X.mask_positions(key, len(self), self._pd_index, frame_key=True)
+            return self._pd_view_rows(self._pd_take_rows(rows), rows)
         cols, scalar = self._pd_col_positions(key)
         if scalar:
-            return self._pd_column_series(cols[0])
+            s = self._pd_column_series(cols[0])
+            _mark_view(s, self._pd_cols[cols[0]])
+            return s
         return self._pd_take_cols(cols)
 
     # --- time series (design-pandas-xlsx-timeseries PR A) --------------------
@@ -740,7 +781,8 @@ class DataFrame(object):
             if name in labels:
                 raise ValueError("cannot insert %s, already exists" % (name,))
             cols = [self._pd_index._pd_column().copy()] + cols
-            columns = Index([name] + labels, tupleize_cols=False)
+            # (pandas inserts the label: the columns keep their name)
+            columns = Index([name] + labels, tupleize_cols=False, name=self._pd_columns.name)
         else:
             columns = self._pd_columns.copy()
         out = DataFrame._pd_new(cols, columns, default_index(len(self)))
@@ -1503,7 +1545,7 @@ class DataFrame(object):
             raise TypeError("Invalid value '%s' for dtype '%s'" % (value, d))
         raise ValueError("setting an array element with a sequence.")
 
-    def _pd_set(self, rows, cols, value, rs=False, cs=False, via=None, full=False, sliced=False):
+    def _pd_set(self, rows, cols, value, rs=False, cs=False, via=None, full=False, null=False, sliced=False):
         """Set the cells rows x cols (rs, cs: a scalar key on that axis; sliced:
         rows given by a slice, for pandas' messages) with
         pandas 3.1's rules: value a scalar, a list per row (one column), a
@@ -1511,7 +1553,8 @@ class DataFrame(object):
         or by .loc a Series, aligned on the labels first. Each column's
         values are checked before any is written: a refusal leaves the frame
         as it was, and pandas' own error (raised column by column) leaves
-        the columns before it set, as pandas does."""
+        the columns before it set, as pandas does. null: no row selected by
+        an array or an empty slice (see _pd_null_setter)."""
         from ._pd_column import prepare_set, commit_set
         nr, nc = len(rows), len(cols)
         if isinstance(value, DataFrame):
@@ -1613,8 +1656,35 @@ class DataFrame(object):
             for j, prepared in done:
                 self._pd_cols[j] = commit_set(prepared)
             raise
+        if null and self._pd_null_setter(value):
+            return
         for j, prepared in done:
             self._pd_cols[j] = commit_set(prepared)
+
+    def _pd_null_setter(self, value):
+        """Whether pandas sets no row column by column, where its null setter
+        (_setitem_single_column) sets nothing and copies nothing (so a
+        groupby key that is a view of a column stays one): in a frame of
+        several blocks, or of one block that can't hold the value (pandas'
+        can_hold_element); one block that holds it is set through it (a copy,
+        on write). Columns of one dtype taken as one block."""
+        from ._pd_category import CatColumn
+        if not len(self) or not self._pd_cols or len(self._pd_cols) == 1 and (self._pd_cols[0].dtype is STR or
+                                                                              isinstance(self._pd_cols[0], CatColumn)):
+            # (an extension array holds any value; no column, nothing to set)
+            return False
+        if not self._pd_one_block("setting no row", True):
+            return True
+        if _is_scalar(value):
+            vals = [value]
+        elif isinstance(value, (Series, np.ndarray, Index)):
+            vals = value.tolist()
+        else:
+            vals = list(value)
+        try:
+            return not self._pd_holds(0, 0, vals, value)
+        except NotImplementedError:
+            return False
 
     def _pd_enlarge_row(self, label, value):
         """df.loc[new_label] = value: append a row (a dict or Series aligned
@@ -1762,7 +1832,7 @@ class _FrameILoc(object):
         # (a column out of bounds says numpy's message only after a scalar row, as pandas: df.iloc[0, 5];
         # after a slice or a list it is pandas' own: df.iloc[:, 5])
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0, labels=f._pd_columns)
-        return f._pd_select(rows, rs, cols, cs)
+        return f._pd_select(rows, rs, cols, cs, view=not X.has_negative(rk))
 
     def __setitem__(self, key, value):
         f = self._pd_obj
@@ -1786,8 +1856,11 @@ class _FrameILoc(object):
                 f._pd_holds(0, 0, _own_values(value), value):
             # (as by .loc: one block that holds the dict's values takes it reindexed on no labels as numpy does)
             raise ValueError("setting an array element with a sequence.")
+        # (pandas' null setter: no row from an array (a list stays one) or a slice whose bounds are equal)
+        null = not rs and not rows and (isinstance(rk, slice) and rk.start is not None and rk.start == rk.stop or
+                                        isinstance(rk, (np.ndarray, Index, Series)) and not X.is_bool_key(rk))
         f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "iloc", full=isinstance(rk, slice) and _all_rows(rows, len(f)),
-                  sliced=isinstance(rk, slice))
+                  null=null, sliced=isinstance(rk, slice))
 
 
 def _empty_float(key):
@@ -1825,7 +1898,7 @@ class _FrameLoc(object):
         rk, ck = _split(key)
         rows, rs = X.loc_positions(f._pd_index, rk, read=True)
         cols, cs = X.loc_positions(f._pd_columns, ck, "columns", read=True)
-        return f._pd_select(rows, rs, cols, cs)
+        return f._pd_select(rows, rs, cols, cs, view=not _label_list(rk))
 
     def __setitem__(self, key, value):
         f = self._pd_obj
@@ -1858,5 +1931,8 @@ class _FrameLoc(object):
             # raising its ValueError; several blocks (or one that doesn't hold them) set nothing; columns of one dtype
             # taken as one block)
             raise ValueError("setting an array element with a sequence.")
+        # (pandas' null setter: no row from labels (an array to pandas) or a label slice whose positions are equal)
+        null = not rs and not rows and (rows._pd_range.start == rows._pd_range.stop if isinstance(rows, X.Run) else
+                                        not isinstance(rk, slice) and not X.is_bool_key(rk))
         f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "loc", full=isinstance(rk, slice) and _all_rows(rows, len(f)),
-                  sliced=isinstance(rk, slice))
+                  null=null, sliced=isinstance(rk, slice))

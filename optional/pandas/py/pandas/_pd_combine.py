@@ -33,11 +33,32 @@ def join_dtype(dtypes, gap):
     return d
 
 
-def join_columns(parts):
+_BLOCK = INTS + FLOATS + ("bool", "object")
+
+
+def _uniform(dtypes):
+    # (pandas' _is_uniform_join_units, frames' columns end to end: numpy columns, each of the first's dtype or an
+    # integer or bool one, are joined by np.concatenate's promotion: int64 then bool is int64, bool then float64
+    # goes through find_common_type, object)
+    d0 = dtypes[0]
+    if d0 not in _BLOCK or not all(d in _BLOCK and (d == d0 or d in INTS or d == "bool") for d in dtypes):
+        return None
+    if "object" in dtypes:
+        return "object"
+    return str(np.result_type(*dtypes))
+
+
+def join_columns(parts, frames=False):
     """One column of parts end to end: each part a Column, or an int (that
-    many missing values, for an object that hasn't the column)."""
-    gap = any(not isinstance(p, Column) and p > 0 for p in parts)
-    d = join_dtype([p.dtype for p in parts if isinstance(p, Column)], gap)
+    many missing values, for an object that hasn't the column); frames: the
+    columns of frames (pandas' concatenate_managers), else of Series."""
+    gap = any(not isinstance(p, Column) for p in parts)
+    dtypes = [p.dtype for p in parts if isinstance(p, Column)]
+    d = _uniform(dtypes) if frames and not gap and dtypes else None
+    # (a frame without the column is a block of missing values even where it has no rows; a Series has none)
+    gap = any(not isinstance(p, Column) and (frames or p > 0) for p in parts)
+    if d is None:
+        d = join_dtype(dtypes, gap)
     if d in INTS or d in FLOATS or d == "bool":
         arrays = [p._pd_values.astype(d) if isinstance(p, Column) else np.full(p, np.nan, dtype=d) for p in parts if not isinstance(p, int) or p]
         return Column(d, np.concatenate(arrays) if arrays else np.array([], dtype=d))
@@ -164,20 +185,113 @@ def _keys(index):
 def keep_positions(index, labels, errors):
     """The positions drop keeps: all but those of labels (a label or a list
     of them; every position of a repeated one). A label the index hasn't
-    raises pandas' KeyError unless errors='ignore'."""
+    raises pandas' KeyError unless errors='ignore': None and NaN are distinct
+    labels in an object index; a str index holds NaN, never None or NaT."""
+    from ._pd_dtypes import STR, is_missing
+    from ._pd_datetime import NaT, Timestamp
+    from ._pd_index import DatetimeIndex
+    import datetime
     labs = list(labels) if X.is_list_like(labels) else [labels]
+    d = index._pd_column().dtype
+    unique = index.is_unique
+    # (pandas makes the labels an Index: strings and missing values are a str one, their missing values NaN; times
+    # and missing values a datetime one, its missing values NaT)
+    from ._pd_index import Index
+    if isinstance(labels, Index) and unique:
+        # (an Index given is the target as it is, its dtype kept; a repeated axis makes it an object array first, which
+        # its check for missing labels infers again as a list)
+        ld = labels._pd_column().dtype
+        as_str, as_dt = ld is STR, ld is DT
+    else:
+        # (NaT is no missing value of a str Index: with strings the labels are an object one)
+        as_str = any(isinstance(v, str) for v in labs) and \
+            all(isinstance(v, str) or (is_missing(v) and v is not NaT) for v in labs)
+        as_dt = any(v is NaT or isinstance(v, (Timestamp, datetime.datetime)) for v in labs) and \
+            all(v is NaT or isinstance(v, (Timestamp, datetime.datetime)) or is_missing(v) for v in labs)
+    if d == "object" and not as_str and not as_dt and unique and len(labs) == len(index) and _equivalent(index.tolist(), labs):
+        # (pandas' get_indexer: a target equal to the index is all of it)
+        return []
+    numeric = d in INTS or d in FLOATS
+    is_bool = lambda v: isinstance(v, (bool, np.bool_))  # noqa: E731
+    is_num = lambda v: isinstance(v, (int, float, complex, np.number)) and not is_bool(v)  # noqa: E731
+    if not isinstance(labels, (Index, np.ndarray)) and X.is_list_like(labels) and \
+            any(is_bool(v) for v in labs) and any(is_num(v) for v in labs) and \
+            all(is_bool(v) or is_num(v) for v in labs) and \
+            not any(type(v) is int and not -2 ** 63 <= v < 2 ** 64 for v in labs):
+        # (pandas makes a list a numpy array first: bools among numbers are numbers there, 1.0, 1 or 1+0j; an int
+        # beyond int64 and uint64 makes it an object array, where they stay bools)
+        to = complex if any(isinstance(v, (complex, np.complexfloating)) for v in labs) else \
+            float if any(isinstance(v, (float, np.floating)) for v in labs) else int
+        labs = [to(v) if is_bool(v) else v for v in labs]
+    # (pandas' _should_compare: a bool target never meets a numeric index; a numeric target meets a bool index only
+    # where it repeats labels, through get_indexer_non_unique)
+    never = bool(labs) and ((numeric and all(is_bool(v) for v in labs)) or
+                            (unique and d == "bool" and all(is_num(v) for v in labs)))
+    look_up = index._pd_positions if isinstance(index, DatetimeIndex) else index._pd_lookup
     gone = set()
     missing = []
-    for lab in labs:
+    def find(look, check):
+        if (check and never) or (d != "object" and d is not DT and is_missing(look) and
+                                 not isinstance(look, (float, np.floating))):
+            # (a None or NaT label in an index that isn't object: never there)
+            return None
         try:
-            p = index._pd_positions(lab)
-        except KeyError:
+            p = look_up(look)
+        except (KeyError, TypeError):
+            return None
+        return p if isinstance(p, list) else [p]
+
+    for lab in labs:
+        look = NaT if as_dt and is_missing(lab) else float("nan") if as_str and is_missing(lab) else lab
+        p = find(look, True)
+        if p is None:
             missing.append(lab)
-            continue
-        gone.update(p if isinstance(p, list) else [p])
+        if not unique:
+            # (a repeated axis drops by isin of the labels as given; only the check for missing ones takes them as an Index)
+            # (isin: a str index's missing values match any missing label; a datetime index's NaT any missing label
+            # among labels that infer as times)
+            na = float("nan") if d is STR else NaT if d is DT and as_dt else None
+            p = find(na if na is not None and is_missing(lab) else lab, False)
+        if p is not None:
+            gone.update(p)
     if missing and errors != "ignore":
+        if not unique:
+            # (pandas' non-unique axis: all the labels, as numpy shows an object array)
+            raise KeyError("%s not found in axis" % _object_array_str(labs))
         raise KeyError("%r not found in axis" % (missing,))
     return [i for i in range(len(index)) if i not in gone]
+
+
+def _equivalent(a, b):
+    # (pandas' array_equivalent_object: equal values, None matching NaN, NaT only NaT)
+    from ._pd_dtypes import is_missing
+    from ._pd_datetime import NaT
+    for x, y in zip(a, b):
+        if is_missing(x) or is_missing(y):
+            if not (is_missing(x) and is_missing(y)) or ((x is NaT) != (y is NaT)):
+                return False
+            continue
+        try:
+            if not (x == y):
+                return False
+        except Exception:
+            return False
+    return True
+
+
+def _object_array_str(values):
+    # (str() of a numpy object array: the values' reprs, wrapped at 75 characters)
+    lines, line = [], "["
+    for i, v in enumerate(values):
+        w = repr(v)
+        sep = "" if line in ("[", " ") else " "
+        limit = 74 if i == len(values) - 1 else 75
+        if sep and len(line) + 1 + len(w) > limit:
+            lines.append(line)
+            line = " " + w
+        else:
+            line += sep + w
+    return "\n".join(lines + [line + "]"])
 
 
 def kept_index(index, positions):
