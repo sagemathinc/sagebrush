@@ -1474,16 +1474,49 @@ class DataFrame(object):
     def _pd_holds(self, j, row, vals, value):
         """Whether column j holds the values vals (of the list-like value) as
         they are, pandas' can_hold_element: no missing value in an integer
-        column, else as prepare_set takes them."""
+        column, no object array in a numeric one (a bool one: of bools), else as
+        prepare_set takes them."""
         from ._pd_column import prepare_set
         col = self._pd_cols[j]
         if col.dtype in INTS and any(is_missing(v) for v in vals):
+            return False
+        if _value_dtype(value) == "object" and (col.dtype in INTS or col.dtype in FLOATS or
+                                                col.dtype == "bool" and not all(isinstance(v, (bool, np.bool_)) for v in vals)):
+            # (an object array goes into no numeric block, into a bool one only of bools)
             return False
         try:
             prepare_set(col, [row] * len(vals), vals, _shown(value), False, False, False, _value_dtype(value))
         except (TypeError, ValueError):
             return False
         return True
+
+    def _pd_holds_whole(self, value):
+        """Whether this frame's one block (column 0's dtype) holds value, a
+        scalar or the values of a list-like, of which it has at least one."""
+        vals = [value] if _is_scalar(value) else _own_values(value)
+        return bool(vals) and self._pd_holds(0, 0, vals, value)
+
+    def _pd_array_block_holds(self, value, vals):
+        """Whether this frame is one str or category column whose array holds
+        the list-like value (vals its values), pandas' can_hold_element: a
+        category any value, a str array strings and missing values, not as
+        numbers (a Series or array of NaN is a float one)."""
+        from ._pd_category import CatColumn
+        if len(self._pd_cols) != 1 or isinstance(value, dict):
+            return False
+        col = self._pd_cols[0]
+        if isinstance(col, CatColumn):
+            return True
+        if col.dtype is not STR:
+            return False
+        vd = _value_dtype(value)
+        if isinstance(value, Series) and value._pd_col.dtype is STR or \
+                isinstance(value, Index) and value._pd_column().dtype is STR or vd is not None and vd.startswith("<U"):
+            return True
+        if vd is not None and vd != "object":
+            return False
+        return all(isinstance(v, str) or is_missing(v) for v in vals) and \
+            (vd == "object" or isinstance(value, (list, tuple)))
 
     def _pd_refuse_2d_column(self, j, value, full, nr):
         # (a 2-D array of one column set at one column label: pandas sets it through numpy into a frame held as one
@@ -1504,8 +1537,9 @@ class DataFrame(object):
             raise TypeError("Invalid value '%s' for dtype '%s'" % (value, d))
         raise ValueError("setting an array element with a sequence.")
 
-    def _pd_set(self, rows, cols, value, rs=False, cs=False, via=None, full=False, null=False):
-        """Set the cells rows x cols (rs, cs: a scalar key on that axis) with
+    def _pd_set(self, rows, cols, value, rs=False, cs=False, via=None, full=False, null=False, sliced=False):
+        """Set the cells rows x cols (rs, cs: a scalar key on that axis; sliced:
+        rows given by a slice, for pandas' messages) with
         pandas 3.1's rules: value a scalar, a list per row (one column), a
         value per column (repeated down the rows), or a list of rows; a dict,
         or by .loc a Series, aligned on the labels first. Each column's
@@ -1520,15 +1554,21 @@ class DataFrame(object):
         tiled = False
         if isinstance(value, dict) and via in ("loc", "iloc") or isinstance(value, Series) and via == "loc":
             aligned, tiled = self._pd_align_value(rows, rs, cols, cs, value)
-            if tiled and (not nr or not nc):
-                # (lists or slices on both axes, nothing selected: the value reindexed on no labels, nothing set)
+            if tiled and not nc:
+                # (lists or slices on both axes, no column: pandas reshapes the value's no values to its rows, numpy's
+                # ValueError)
+                raise ValueError("cannot reshape array of size 0 into shape (0,newaxis)")
+            if tiled and not nr:
+                # (lists or slices on both axes, no row: the value reindexed on no labels, nothing set)
                 return
             if rs and not nc:
                 # (one row, no column: the value as it is for no cells; numpy broadcasts one value (or none) to them in
                 # a frame of one block, column by column pandas' length check takes none; columns of one dtype taken as
                 # several blocks, as before)
                 n = len(value)
-                if self._pd_one_block("DataFrame.loc[row, no columns] = a Series or dict", False):
+                if self._pd_one_block("DataFrame.loc[row, no columns] = a Series or dict", False) and \
+                        self._pd_holds(0, 0, _own_values(value), value):
+                    # (a block that holds the value's values; else column by column)
                     if n > 1:
                         raise ValueError("setting an array element with a sequence.")
                 elif n:
@@ -1557,16 +1597,18 @@ class DataFrame(object):
                              not isinstance(value, np.ndarray)) for k, j in enumerate(cols)]
                 else:
                     raise ValueError("Must have equal len keys and value when setting with an iterable")
+            elif nc == 1 and nr != len(vals) and not rs and self._pd_array_block_holds(value, vals):
+                # (a frame of one str or category column is one block of pandas' own array, which checks the length of
+                # a value it holds)
+                raise ValueError("cannot set using a %s indexer with a different length than the value"
+                                 % ("slice" if sliced else "list-like"))
             elif nc == 1 and nr == len(vals) and not rs:
                 plan = [(cols[0], vals, _shown(value), isinstance(value, (list, tuple)))]
             elif nc == 1 and nr != 0 and nr != len(vals):
                 if len(vals) == 1 and not cs:
-                    holds = isinstance(value, Series) and self._pd_holds(cols[0], rows[0], vals, value)
-                    if holds and self._pd_cols[cols[0]].dtype is STR and len(self._pd_cols) == 1:
-                        # (pandas' str array, a block of its own that holds the value, refuses it whole)
-                        raise ValueError("Must have equal len keys and value when setting with an iterable")
-                    if isinstance(value, Series) and not (holds and self._pd_one_block(
-                            "DataFrame.iloc[rows, [column]] = a one-value Series", True)):
+                    if isinstance(value, Series) and not (self._pd_one_block(
+                            "DataFrame.iloc[rows, [column]] = a one-value Series", True) and
+                            self._pd_holds(cols[0], rows[0], vals, value)):
                         # (column by column, pandas takes a one-value Series' value at the label 0, its KeyError where
                         # it has none; numpy broadcasts it in a frame of one block that holds it; columns of one dtype
                         # taken as one block)
@@ -1781,23 +1823,37 @@ class _FrameILoc(object):
             return
         _refuse_2d_in_tuple(key)
         rk, ck = _split(key)
-        if any(_empty_float(k) for k in (rk, ck)) and \
-                len(f._pd_cols) and not f._pd_one_block("DataFrame.iloc[empty float array] = value", False):
+        if any(_empty_float(k) for k in (rk, ck)) and len(f._pd_cols) and not (
+                f._pd_one_block("DataFrame.iloc[empty float array] = value", False) and
+                not (isinstance(value, dict) and _empty_float(ck)) and f._pd_holds_whole(_unbox_0d(value))):
             # (an empty float array selects nothing in a frame of several blocks, column by column, as an empty integer
-            # array: the other key and the value are still checked; numpy's IndexError (below) for one block; columns
-            # of one dtype taken as several blocks)
+            # array: the other key and the value are still checked; numpy's IndexError (below) for one block that holds
+            # the value (not one with no values, nor a dict for no columns, which pandas reshapes first); columns of one
+            # dtype taken as several blocks)
             rk, ck = [np.array([], dtype=np.int64) if _empty_float(k) else k for k in (rk, ck)]
         rows, rs = X.iloc_positions(rk, len(f), setting=True)
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1, setting=True)
+        if not isinstance(key, tuple) and not rows and not rs and isinstance(value, dict) and len(value) and \
+                len(f._pd_cols) and f._pd_one_block("DataFrame.iloc[rows] = a dict, no row selected,", True) and \
+                f._pd_holds(0, 0, _own_values(value), value):
+            # (as by .loc: one block that holds the dict's values takes it reindexed on no labels as numpy does)
+            raise ValueError("setting an array element with a sequence.")
         # (pandas' null setter: no row from an array (a list stays one) or a slice whose bounds are equal)
         null = not rs and not rows and (isinstance(rk, slice) and rk.start is not None and rk.start == rk.stop or
                                         isinstance(rk, (np.ndarray, Index, Series)) and not X.is_bool_key(rk))
         f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "iloc", full=isinstance(rk, slice) and _all_rows(rows, len(f)),
-                  null=null)
+                  null=null, sliced=isinstance(rk, slice))
 
 
 def _empty_float(key):
     return isinstance(key, np.ndarray) and key.dtype.kind == "f" and key.shape == (0,)
+
+
+def _own_values(value):
+    # (a dict's values, or a list-like's)
+    if isinstance(value, dict):
+        return list(value.values())
+    return value.tolist() if isinstance(value, (Series, np.ndarray, Index)) else list(value)
 
 
 class _FrameLoc(object):
@@ -1849,4 +1905,4 @@ class _FrameLoc(object):
         null = not rs and not rows and (rows._pd_range.start == rows._pd_range.stop if isinstance(rows, X.Run) else
                                         not isinstance(rk, slice) and not X.is_bool_key(rk))
         f._pd_set(rows, cols, _unbox_0d(value), rs, cs, "loc", full=isinstance(rk, slice) and _all_rows(rows, len(f)),
-                  null=null)
+                  null=null, sliced=isinstance(rk, slice))

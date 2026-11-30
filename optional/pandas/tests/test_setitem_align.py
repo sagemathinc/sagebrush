@@ -672,3 +672,53 @@ for nm, mk in [("int", d1i), ("float", lambda: DataFrame({"x": [1.0, 2.0, 3.0]})
     for vn, v in [("strs", Series(["p", "q"])), ("ints", Series([8, 7])), ("floats", Series([1.5, 7.0])), ("nan", Series([np.nan, 1.0])),
                   ("bools", Series([True, False])), ("dict-str", {"x": "p"}), ("dict-int", {"x": 8})]:
         t("empty.loc-mask-rows-holds-%s-%s" % (nm, vn), mk, L(F3, v))
+# an object Index is numpy's object array: no numeric column holds it, a bool column only its bools
+for nm, mk in [("int64", s3), ("float64", lambda: Series([1.0, 2.0, 3.0])), ("bool", lambda: Series([True, False, True])),
+               ("object", lambda: Series([1, "a", 3], dtype=object))]:
+    for vn, v in [("int-none", pd.Index([8, None], dtype=object)), ("ints", pd.Index([8, 9], dtype=object)),
+                  ("bools", pd.Index([True, False], dtype=object))]:
+        t("index-value.object-%s-%s" % (nm, vn), mk, L([0, 1], v))
+        t("index-value.object-%s-%s-iloc" % (nm, vn), mk, I([0, 1], v))
+# a one-value object Series by .iloc: no numeric block holds it (column by column, its value at the label 0)
+for nm, mk in [("int", d1i), ("float", lambda: DataFrame({"x": [1.0, 2.0, 3.0]})), ("bool", lambda: DataFrame({"x": [True, False, True]}))]:
+    for vn, v in [("label-a", Series([8], index=["a"], dtype=object)), ("label-0", Series([8], index=[0], dtype=object)),
+                  ("bool-label-a", Series([True], index=["a"], dtype=object))]:
+        t("iloc-one-series.object-%s-%s" % (nm, vn), mk, I((slice(None), [0]), v))
+# one row and no column: one block takes a value only where it holds it, else pandas' length check
+for nm, v in [("str", Series(["b"], index=["x"])), ("str-2", Series(["b", "c"], index=["x", "y"])), ("float", Series([1.5], index=["x"])),
+              ("dict-str", {"x": "b"}), ("object", Series([8], index=["x"], dtype=object))]:
+    t("empty.loc-row-no-columns-one-column-holds-%s" % nm, d1i, L((0, []), v))
+# lists or slices on both axes, no column selected: a dict (or by .loc a Series) is reshaped to the rows, numpy's ValueError
+for fn, mk in [("one-column", d1i), ("str", dstr), ("several-dtypes", lambda: DataFrame({"x": [1, 2, 3], "y": [4.0, 5.0, 6.0]}))]:
+    for kn, f in [("iloc-float-array", I(([0, 1], ef), {"x": 7})), ("iloc-int-array", I(([0, 1], np.array([], dtype=np.int64)), {"x": 7})),
+                  ("iloc-list", I(([0, 1], []), {"x": "p"})), ("iloc-slice", I((slice(None), []), {})),
+                  ("loc-list", L(([0, 1], []), {"x": 7})), ("loc-series", L(([0, 1], []), Series([7], index=["x"]))),
+                  ("loc-no-rows", L(([], []), {"x": 7})), ("loc-mask", L(([True, True, False], []), Series([7, 8], index=[0, 1])))]:
+        t("empty.no-columns-%s-%s" % (fn, kn), mk, f)
+t("empty.iloc-rows-dict-one-column", d1i, I(np.array([], dtype=np.int64), {"x": 7}))
+t("empty.iloc-rows-dict-one-column-str", d1i, I(np.array([], dtype=np.int64), {"x": "p"}))
+# an empty float array in a frame of one block: numpy's IndexError only for a value the block holds (none for no values)
+for kn, k in [("cell", (ef, 0)), ("rows", ef), ("columns", (ef, [0]))]:
+    for vn, v in [("empty-list", []), ("str-list", ["p"]), ("dict-str", {"x": "p"}), ("int-list", [7])]:
+        t("empty.iloc-float-array-one-block-%s-%s" % (kn, vn), d1i, I(k, v))
+# a frame of one str or category column: pandas' array checks the length of a value it holds (a category any value; a
+# str array strings and missing values, not a float Series or array)
+dcat = lambda: DataFrame({"x": Series(["a", "b", "a"], dtype="category")})
+for fn, mk in [("str", dstr), ("category", dcat)]:
+    for vn, v in [("str-series", Series(["b"], index=["a"])), ("str-series-label-0", Series(["b"], index=[0])),
+                  ("nan-series", Series([np.nan], index=[0])), ("nan-series-label-a", Series([np.nan], index=["a"])),
+                  ("str-list", ["p"]), ("nan-list", [np.nan]), ("str-array", np.array(["p"]))]:
+        t("array-block.%s-%s" % (fn, vn), mk, I(([0, 2], [0]), v))
+        t("array-block.%s-%s-slice" % (fn, vn), mk, I((slice(None), [0]), v))
+    t("array-block.%s-empty-float-array" % fn, mk, I((ef, [0]), [7]))
+    t("array-block.%s-empty-int-array" % fn, mk, I((np.array([], dtype=np.int64), [0]), ["p"]))
+t("array-block.str-int-series", dstr, I(([0, 2], [0]), Series([8], index=[0])))
+t("array-block.str-several-columns", lambda: DataFrame({"x": ["a", "b", "c"], "y": [1, 2, 3]}), I(([0, 2], [0]), Series(["b"], index=[0])))
+# s[mask] = a list as long as s whose elements make an array of more dimensions: pandas' where takes it flattened; ranges
+# and arrays in the list are list-likes too
+for nm, v in [("3d", lambda: [[[8]], [[7]], [[6]]]), ("3d-pairs", lambda: [[[8, 9]], [[7, 1]], [[6, 2]]]), ("3d-floats", lambda: [[[8.5]], [[7.0]], [[6.0]]]),
+              ("ranges", lambda: [range(2)] * 3), ("ranges-ragged", lambda: [range(2), range(3), range(1)]),
+              ("ranges-mixed", lambda: [range(2), [3, 4], (5, 6)])]:
+    for mn, mk in [("int64", s3), ("float64", lambda: Series([1.0, 2.0, 3.0])), ("object", so)]:
+        t("mask-where.%s-%s" % (nm, mn), mk, lambda o, v=v: o.__setitem__(TF, v()))
+        t("mask-where.%s-%s-all-true" % (nm, mn), mk, lambda o, v=v: o.__setitem__([True, True, True], v()))
