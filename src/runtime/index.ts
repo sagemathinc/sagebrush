@@ -778,19 +778,12 @@ const RETURNS: Record<string, [any[], string]> = {
   // (and a JSON text, as this library's IPython.display.JSON gives)
   "application/json": [[T.list, T.dict, T.str], "(<class 'list'>, <class 'dict'>)"],
 };
-// (warned through Python's warnings, as IPython warns it: its filters apply (an "error" filter raises it). Its text
-//  names the object, by IPython's _safe_repr, so a "default" filter tells two objects' warnings apart)
+// (warned through Python's warnings, as IPython warns it: its filters apply (an "error" filter raises it). Its text,
+//  made in IPython.core.formatters as IPython's is, names the object by IPython's _safe_repr, so a "default" filter
+//  tells two objects' warnings apart)
 function formatterWarning(mime: string, r: any, said: string, v: any): void {
-  let obj: string;
-  try {
-    obj = F.repr(v);
-  } catch (e) {
-    if (!Obj.isinstance(e, T.Exception)) throw e;
-    obj = `un-repr-able object (${F.repr(e)})`;
-  }
   B.stdout.flush();
-  const text = `${mime} formatter returned invalid type ${F.repr(Obj.typeOf(r))} (expected ${said}) for object: ${obj}`;
-  Obj.callObj(Obj.getattr(M.importModule("IPython.core.formatters"), "_warn"), [text]);
+  Obj.callObj(Obj.getattr(M.importModule("IPython.core.formatters"), "_warn"), [mime, r, said, v]);
   B.stderr.flush();
 }
 function returnOk(mime: string, r: any, v: any): boolean {
