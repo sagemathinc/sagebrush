@@ -1346,6 +1346,9 @@ frames is a RuntimeError rather than None (see sys._getframe).`;
 for (const f of [getframe, getframemodulename]) f.__module__ = "sys";
 M.sysExtras._getframe = getframe;
 M.sysExtras._getframemodulename = getframemodulename;
+// warnings.warn's own frame is one level above its Python caller. Keep the
+// warning path independent of the replaceable sys._getframe attribute.
+M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => frameAt("_getframe", 1), "_sagebrush_warning_frame");
 
 // The frames of a handled exception's traceback, as CPython's: from the
 // frame that caught it (excEnter records which function that was) to where

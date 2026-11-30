@@ -447,6 +447,11 @@ export { heapLimit } from "./heap";
 export const sysExtras: Record<string, any> = Object.create(null);
 newBuiltinModule("sys", (m) => {
   m.argv = [];
+  let warningsEnv: string | undefined;
+  try {
+    if (typeof process !== "undefined" && !isConfined()) warningsEnv = process.env?.PYTHONWARNINGS;
+  } catch {} // (a host without environment access)
+  m._sagebrush_warnoptions = warningsEnv ? [...new Set(warningsEnv.split(",").filter((s) => s !== ""))] : [];
   m.version = "3.14.0 (pyjs-spike)";
   m.hash_info = Ty.structseq("sys.hash_info", ["width", "modulus", "inf", "nan", "imag", "algorithm", "hash_bits", "seed_bits", "cutoff"], [64, 2305843009213693951n, 314159, 0, 1000003, "siphash13", 64, 128, 0]);
   // (default_max_str_digits: Sagebrush's default, 0, where CPython's is

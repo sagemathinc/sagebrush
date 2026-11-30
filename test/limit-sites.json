@@ -11008,6 +11008,22 @@
   "owner": "python (@sagebrush-python)",
   "reason": "CPython 3.14's Lib/uuid.py, copied unchanged: MAX and _UINT_128_MAX are the UUID value domain (the all-ones UUID, 2**128 - 1), and the 0 <= int <= _UINT_128_MAX checks are CPython's ValueError for an integer that isn't a 128-bit UUID; no size, memory or work bound"
  },
+ "lib/warnings.py ::  :: (\"ignore\", None, ResourceWarning, None, 0), #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/warnings.py :: _action :: if not -sys.maxsize - 1 <= line <= sys.maxsize: #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/warnings.py :: _setoption :: raise _OptionError(\"too many fields (max 5): %r\" % option) #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/warnings.py :: warn :: if not -sys.maxsize - 1 <= stacklevel <= sys.maxsize: #0": {
+  "class": "none",
+  "owner": "python"
+ },
  "lib/yfinance.py ::  :: _MESSAGE = \"Yahoo Finance data isn't available in Sagebrush: automated Yahoo access is unsupported\" #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
