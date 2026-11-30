@@ -149,6 +149,9 @@ try {
   const selId = () => ev("document.querySelector('.rd-item.sel')?.dataset.rdId");
   const first = await selId(); await key("j"); const second = await selId();
   check(first && second && first !== second, "…j opens the older one", { first, second });
+  check(await ev("document.querySelectorAll('.pc-reader [data-rd-view]').length === 2 && !!document.querySelector('[data-rd-view=all]') && !!document.querySelector('[data-rd-view=starred]')"), "…two views only: All and Starred (priority is a label, never a filter)");
+  await ev("document.querySelector('.rd-detail').focus()"); await key("ArrowUp"); const up = await selId(); await key("ArrowDown"); const down = await selId();
+  check(up === first && down === second, "…↑ and ↓ page like k and j, even with the open turn focused", { first, second, up, down });
   await key("s"); check(await until("!!document.querySelector('.rd-item.sel .rd-star')"), "…s stars it");
   await key("m"); check(await until("document.querySelector('.rd-item.sel').classList.contains('unread')"), "…m marks it unread, and it stays unread while open");
   await key("y"); check(await until(`!document.querySelector('[data-rd-id=${J(second)}]') && !!document.querySelector('.rd-item.sel')`), "…y archives it, and the next opens");

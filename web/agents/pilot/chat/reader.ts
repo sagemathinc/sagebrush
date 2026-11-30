@@ -1,7 +1,7 @@
 // The pane's turn view (William, Nov 30: "an email-style turn based view", as in CoCalc's chat reader): the agent's
 // history as an inbox, one item per turn: what started it (the person, another agent, a sensor), the agent's reply,
 // and whatever came in while it ran. Newest first, with a subject and a priority each, read when opened, starred,
-// archived, filtered (For you, All, Low priority, Starred), paged with Newer and Older or the keys j/k, u, y, m, s, f.
+// archived, shown all or starred only (William, Nov 30: priority is a label, never a filter), paged with Newer and Older or the keys j/k, u, y, m, s, f.
 // Read, starred and archived are the person's own, kept in this browser per agent (the product keeps them per account).
 //   const r = mountReader(el, ctx);  r.render() on every change;  r.dispose()
 import type { Agent, Message } from "../stub";
@@ -26,7 +26,7 @@ export type ReaderCtx = {
 type Priority = "high" | "normal" | "low";
 type Start = { kind: "user"; u: UserEntry; t: number } | { kind: "msg"; m: Msg; t: number };
 type Item = { id: string; first: number; last: number; start?: Start; turn?: Turn; extra: { t: number; key: string; node: () => HTMLElement }[]; from: string; subject: string; priority: Priority; running: boolean; waiting: boolean; sig: string };
-type View = "foryou" | "all" | "low" | "starred";
+type View = "all" | "starred";
 type State = { r: Record<string, number>; u: string[]; a: Record<string, number>; aw: number; ax: string[]; s: string[] };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -104,7 +104,7 @@ function startNode(m: Msg): HTMLElement {
 
 export function mountReader(host: HTMLElement, ctx: ReaderCtx) {
   ctxRef = ctx;
-  let st = load(ctx.agentId), view: View = (localStorage.getItem(VIEW_KEY) as View) || "foryou", showArchived = false;
+  let st = load(ctx.agentId), view: View = localStorage.getItem(VIEW_KEY) === "starred" ? "starred" : "all", showArchived = false;
   const parts = new Map<string, { sig: string; node: HTMLElement }>(); // the open item's drawn parts
   let sel: string | null = null, held: string | null = null, detailSig = "", listHtml = "", narrowOpen = false, full = false, items: Item[] = [];
   const save = () => localStorage.setItem(`pilot-reader:${ctx.agentId}`, JSON.stringify(st));
@@ -118,7 +118,7 @@ export function mountReader(host: HTMLElement, ctx: ReaderCtx) {
   const isRead = (i: Item) => !st.u.includes(i.id) && st.r[i.id] === i.last;
   const isArch = (i: Item) => st.a[i.id] === i.last || (i.last <= st.aw && !st.ax.includes(i.id) && !i.running);
   const starred = (i: Item) => st.s.includes(i.id);
-  const visible = () => items.filter((i) => (view === "starred" ? starred(i) : (showArchived || !isArch(i)) && (view === "all" || (view === "low" ? i.priority === "low" : i.priority !== "low"))));
+  const visible = () => items.filter((i) => (view === "starred" ? starred(i) : showArchived || !isArch(i)));
   const markRead = (i: Item) => { if (isRead(i) || document.visibilityState !== "visible") return; st.r[i.id] = i.last; st.u = st.u.filter((x) => x !== i.id); save(); };
   const open = (id: string | null) => { sel = id; held = null; narrowOpen = !!id; const i = items.find((x) => x.id === id); if (i) markRead(i); render(); detail.focus({ preventScroll: true }); listEl.querySelector(`[data-rd-id="${CSS.escape(id ?? "")}"]`)?.scrollIntoView({ block: "nearest" }); };
   const step = (d: number) => { const v = visible(), k = v.findIndex((x) => x.id === sel); const n = v[k < 0 ? 0 : Math.max(0, Math.min(v.length - 1, k + d))]; if (n) open(n.id); };
@@ -166,7 +166,6 @@ export function mountReader(host: HTMLElement, ctx: ReaderCtx) {
     if (k === "Escape" && host.querySelector(".rd-about")) { host.querySelector(".rd-about")!.remove(); return; }
     const what = map[k]; if (!what) return;
     // (the arrow keys scroll the open turn when it has focus; j and k always page)
-    if ((k === "ArrowDown" || k === "ArrowUp") && document.activeElement === detail) return;
     ev.preventDefault(); ev.stopPropagation(); act(what);
   };
   document.addEventListener("keydown", onKey, true);
@@ -188,7 +187,7 @@ export function mountReader(host: HTMLElement, ctx: ReaderCtx) {
     d.className = "rd-about";
     d.innerHTML = `<div class="rd-about-card"><h4>Turns</h4>
       <p>The agent's history as an inbox: each thing that started a turn (you, another agent, a sensor), with the agent's reply and whatever came in while it ran, is one item, newest at the top.</p>
-      <p><b>For you</b>: high and normal priority; <b>Low priority</b>: turns another agent, a sensor or a schedule started ("fyi"); <b>All</b>; <b>Starred</b>, archived or not. High ("for you") means the agent is waiting for you, or said it needs you. The agent can set an item's subject and priority itself.</p>
+      <p><b>All</b> shows every item; <b>Starred</b> only the starred ones, archived or not. Each item is labelled "for you" when the agent waits on you or said it needs you, and "fyi" when another agent, a sensor or a schedule started it; the agent can set its own subject and priority.</p>
       <p>Unread items are bold. Opening one reads it; a new reply makes it unread again. Archive clears it from the inbox until something new comes; Archive all is a clean slate, except running turns.</p>
       <table class="rd-keys">${[["j or ↓", "older"], ["k or ↑", "newer"], ["u", "next unread"], ["y", "archive or unarchive"], ["m", "mark unread"], ["s", "star"], ["f", "full screen (Esc leaves)"], ["?", "this"]].map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join("")}</table>
       <div class="rd-row"><button class="small" data-rd-close>Close</button></div></div>`;
@@ -206,10 +205,9 @@ export function mountReader(host: HTMLElement, ctx: ReaderCtx) {
     if (open0 && held !== open0.id && (!narrow || narrowOpen)) markRead(open0);
     const v = visible(), cur = items.find((x) => x.id === sel);
     if (!cur && !narrow && v.length) { sel = (v.find((x) => !isRead(x)) ?? v[0]).id; const n = items.find((x) => x.id === sel)!; markRead(n); }
-    const forYouUnread = items.filter((i) => i.priority !== "low" && !isRead(i) && !isArch(i)).length, archUnread = items.filter((i) => i.priority !== "low" && !isRead(i) && isArch(i)).length;
-    host.querySelector(".rd-unread")!.textContent = forYouUnread ? `${forYouUnread} unread${archUnread ? ` (${archUnread} archived)` : ""}` : "No unread messages";
-    const lowUnread = items.filter((i) => i.priority === "low" && !isRead(i) && !isArch(i)).length;
-    const views: [View, string][] = [["foryou", `For you${forYouUnread ? ` (${forYouUnread})` : ""}`], ["all", "All"], ["low", `Low priority${lowUnread ? ` (${lowUnread})` : ""}`], ["starred", `Starred${st.s.length ? ` (${st.s.length})` : ""}`]];
+    const unreadN = items.filter((i) => !isRead(i) && !isArch(i)).length, archUnread = items.filter((i) => !isRead(i) && isArch(i)).length;
+    host.querySelector(".rd-unread")!.textContent = unreadN ? `${unreadN} unread${archUnread ? ` (${archUnread} archived)` : ""}` : "No unread messages";
+    const views: [View, string][] = [["all", `All${unreadN ? ` (${unreadN} unread)` : ""}`], ["starred", `Starred${st.s.length ? ` (${st.s.length})` : ""}`]];
     const vh = views.map(([k, l]) => `<button type="button" data-rd-view="${k}" class="${view === k ? "on" : ""}">${l}</button>`).join("");
     const ve = host.querySelector(".rd-views")!; if (ve.innerHTML !== vh) ve.innerHTML = vh;
     host.classList.toggle("rd-detail-open", narrow && narrowOpen && !!cur);
@@ -221,7 +219,7 @@ export function mountReader(host: HTMLElement, ctx: ReaderCtx) {
         <div class="rd-l1">${unread ? `<span class="rd-dot"></span>` : ""}<span class="rd-from">${esc(i.from)}</span>${starred(i) ? `<span class="rd-star">★</span>` : ""}${i.waiting ? `<span class="rd-tag hi">${i.turn ? "needs you" : "waiting"}</span>` : i.priority === "high" ? `<span class="rd-tag hi">for you</span>` : i.priority === "low" ? `<span class="rd-tag lo">fyi</span>` : ""}${i.running && !i.waiting ? `<span class="rd-tag run">working…</span>` : ""}<span class="rd-sp"></span>${timeagoHtml(i.last)}</div>
         <div class="rd-subj">${esc(i.subject)}</div></div>`;
     }).join("") + (v.length > shown.length ? `<div class="rd-more">and ${v.length - shown.length} older</div>` : "")
-      || `<div class="rd-empty">${view === "starred" ? "No starred items. Star one with s." : view === "low" ? "Nothing low priority." : items.length ? "Nothing here: everything is read and archived." : "No turns yet."}</div>`;
+      || `<div class="rd-empty">${view === "starred" ? "No starred items. Star one with s." : items.length ? "Nothing here: everything is read and archived." : "No turns yet."}</div>`;
     if (html !== listHtml) {
       const top = listEl.scrollTop, h0 = listEl.scrollHeight;
       listEl.innerHTML = html; listHtml = html;

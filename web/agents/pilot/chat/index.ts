@@ -51,7 +51,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   const B = backend;
   const agent = () => B.agent(agentId);
   el.classList.add("pc");
-  el.innerHTML = `<div class="pc-mode"><span class="pc-small">Show</span><div class="rd-views"><button type="button" data-mode="turns" title="One item per turn, like an inbox">✉ Turns</button><button type="button" data-mode="log" title="Everything in order">Chat log</button></div></div>
+  el.innerHTML = `<div class="pc-mode"><span class="pc-small">Show</span><div class="rd-views"><button type="button" data-mode="log" title="Everything in order">Chat log</button><button type="button" data-mode="turns" title="One item per turn, like an inbox">✉ Turns</button></div></div>
     <div class="pc-qbar" hidden></div><div class="pc-qpanel" hidden></div>
     <div class="pc-reader"></div>
     <div class="pc-stream" tabindex="0" aria-live="polite"></div>
@@ -65,13 +65,15 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   const form = el.querySelector<HTMLFormElement>(".pc-compose")!, text = form.querySelector("textarea")!, sendBtn = form.querySelector("button")!;
   const hint = el.querySelector<HTMLElement>(".pc-hint")!, queueBtn = form.querySelector<HTMLButtonElement>(".pc-queue-btn")!;
   text.value = drafts.get(agentId) ?? "";
-  // (two views of one history, the choice kept per agent in this browser: Turns, an inbox of turns, and the chat log)
-  const MODE_KEY = `pilot-chat-mode:${agentId}`;
-  let mode: "turns" | "log" = (localStorage.getItem(MODE_KEY) as "turns" | "log") || opts.mode || "turns";
+  // (two views of one history, the choice kept per agent in this browser: the chat log, and Turns, an inbox of turns)
+  // (only a click is remembered, so a default never sticks; the key is new since the default changed, so choices
+  //  made for the old default don't linger)
+  const MODE_KEY = `pilot-chat-view:${agentId}`;
+  let mode: "turns" | "log" = (localStorage.getItem(MODE_KEY) as "turns" | "log") || opts.mode || "log"; // (F2: the chat log until the person chooses Turns: what most people expect)
   const readerEl = el.querySelector<HTMLElement>(".pc-reader")!;
   let reader: ReturnType<typeof mountReader> | null = null;
-  const setMode = (m: "turns" | "log") => {
-    mode = m; localStorage.setItem(MODE_KEY, m);
+  const setMode = (m: "turns" | "log", chosen = false) => {
+    mode = m; if (chosen) localStorage.setItem(MODE_KEY, m);
     el.querySelectorAll<HTMLElement>("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
     stream.hidden = m !== "log"; readerEl.hidden = m !== "turns"; if (m === "turns") newer.hidden = true;
     if (m === "turns" && !reader) reader = mountReader(readerEl, {
@@ -84,7 +86,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     render();
     if (m === "log") stream.scrollTop = stream.scrollHeight;
   };
-  el.querySelector(".pc-mode")!.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-mode]"); if (b) setMode(b.dataset.mode as "turns" | "log"); });
+  el.querySelector(".pc-mode")!.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-mode]"); if (b) setMode(b.dataset.mode as "turns" | "log", true); });
   text.oninput = () => drafts.set(agentId, text.value);
 
   // ---- the stream: entries, messages and receipts in time order; only what changed is drawn again
