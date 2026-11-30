@@ -3,7 +3,7 @@
 // own op (act). Errors come back as { code, message } and are shown as they are; signed ops show "confirm on your
 // device" while the fleet's approval is pending. Turns are the fleet's TurnEvents, applied to a Thread per agent.
 import { createMockFleet } from "./mock/index";
-import type { MockFleet, Agent as FAgent, Host as FHost, Pool as FPool, Pairing } from "./mock/types";
+import type { MockFleet, Agent as FAgent, Host as FHost, Pool as FPool, NeedsYou, Pairing, QuestionSet } from "./mock/types";
 import { apply, newThread, type Thread } from "../../workspace/agent-chat/events";
 import { Questions, type Question } from "./questions";
 import type { ArtRef, ArtVersion } from "./artifacts";
@@ -85,7 +85,8 @@ export class FleetBackend {
       get agents() { return self.once("agents", () => fl().agents); }, get hosts() { return self.once("hosts", () => fl().hosts); },
       get pools() { return self.once("pools", () => fl().pools); }, get messages() { return self.once("messages", () => fl().messages); },
       get audit() { return self.once("audit", () => fl().audit); }, get approvals() { return self.once("approvals", () => fl().approvals); },
-      get pairings() { return self.once("pairings", () => fl().pairings); }, logs: (id: string) => self.once(`logs:${id}`, () => fl().logs(id)),
+      get pairings() { return self.once("pairings", () => fl().pairings); },
+      get questions() { return self.once("questions", () => fl().questions); }, get records() { return self.once("records", () => fl().records); }, logs: (id: string) => self.once(`logs:${id}`, () => fl().logs(id)),
     };
   })();
   private at(ms: number, fn: () => void) { setTimeout(fn, ms); }
@@ -100,6 +101,8 @@ export class FleetBackend {
     else if (e.type === "message") drop((k) => k === "messages" || k === "msgviews");
     else if (e.type === "audit") drop((k) => k === "audit");
     else if (e.type === "approval") drop((k) => k === "approvals");
+    else if (e.type === "question") drop((k) => k === "questions" || views(k));
+    else if (e.type === "record") drop((k) => k === "records");
     else this.snap.clear();
   }
   on(fn: () => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -158,9 +161,9 @@ export class FleetBackend {
   /** signed ops waiting for "confirm on your device" */
   get signing() { return this.F.approvals.filter((x) => x.state === "awaiting-device"); }
   get scenarios() { return [...this.fleet.scenarios.filter((x) => x.name !== "turn-limit"), { name: "sagebrush-dev", label: "Sagebrush dev: 70 agents on 6 hosts, stars and swarms, heavy traffic" }, { name: "questions", label: "An agent asks questions, then revises one and drops another" }, { name: "job-dies", label: "A background service dies (Needs you)" }, { name: "policy-block", label: "A policy blocks an agent's read" }]; }
-  /** Team records the person should see (design: the host's records feed "Needs you"): a supervised job that died, a
-   *  policy that blocked an agent. Page-side here until the mock models them. */
-  records: { id: string; kind: "job-died" | "policy-block"; t: number; agentId?: string; title: string; detail: string; state: "open" | "done" }[] = [];
+  /** the host's own Needs-you records: a supervised service that died, a policy that blocked an agent (questions,
+   *  permissions, hosts and pools show from their own state) */
+  get records(): NeedsYou[] { return this.F.records.filter((r) => r.kind === "service" || r.kind === "policy"); }
   /** the team's policy (design: per-path and per-tool rules on the host; the oracle as a black-box service) */
   readonly policy = [
     { scope: "files", rule: "read and write inside the project directory", effect: "allow" },
@@ -353,16 +356,24 @@ export class FleetBackend {
     if (name === "test-fixer" && n % 2 === 1) return this.putArtifact(agent, turnId, { id: "fix", kind: "code", title: "test/parse.test.ts", path: "test/parse.test.ts", lang: "ts", body: `import { parse } from "../src/parse";\n\ntest("trims fields", () => {\n  expect(parse(" a , b ")).toEqual(["a", "b"]);\n});\n\ntest("keeps quoted spaces", () => {\n  expect(parse('" a ",b')).toEqual(['" a "', "b"]);\n});\n` });
   }
   // ---- questions the agents ask the person (F1; questions.ts)
-  readonly questions = new Questions(() => this.now, () => this.changed());
-  /** the person's answers go to the agent as a message (its next turn takes them, or the running one if it waits) */
-  answerQuestions(id: string): boolean | string {
-    const s = this.questions.sets.find((x) => x.id === id), text = this.questions.answer(id); if (!s || !text) return false;
-    // (a message the agent can't take now, archived or its host gone, leaves the set open with the drafts, and says why)
-    const a = this.agent(s.agent);
-    if (!a || a.status === "archived") { this.questions.unanswer(id); return `${a?.name ?? "The agent"} is archived: it can't take answers.`; }
-    this.send(s.agent, text); return true;
+  readonly questions = new Questions(this.F);
+  /** the person's answers (signed): the fleet sends them to the agent as a message, naming the revision. Refused (the
+   *  agent archived, the questions changed meanwhile), the set stays open with the drafts, and the reason is returned. */
+  async answerQuestions(id: string): Promise<boolean | string> {
+    const s = this.questions.sets.find((x) => x.id === id); if (!s || !this.questions.ready(s)) return false;
+    try { await this.fleet.act("question.answer", { set: id, revision: s.revision, values: this.questions.values(s), signedBy: "page" }); }
+    catch (e) { return (e as { message?: string }).message ?? String(e); }
+    this.questions.drafts.delete(id); return true;
   }
-  declineQuestions(id: string) { const s = this.questions.sets.find((x) => x.id === id), text = this.questions.decline(id); if (s && text) this.send(s.agent, text); }
+  declineQuestions(id: string) { void this.act("question.decline", { set: id }).catch(() => {}); }
+  /** a one-click approval: its one answer, signed */
+  async approve(id: string, choice: string): Promise<boolean | string> {
+    const s = this.questions.sets.find((x) => x.id === id); if (!s?.approval) return false;
+    try { await this.fleet.act("question.answer", { set: id, revision: s.revision, values: { [s.questions[0].id]: { choice: [choice], text: "" } }, signedBy: "page" }); return true; }
+    catch (e) { return (e as { message?: string }).message ?? String(e); }
+  }
+  /** an agent asks (the agent's own op; the page drives it for the scenarios) */
+  ask(agent: string, title: string, questions: Question[], blocking = false): Promise<QuestionSet> { return this.act("question.ask", { agent, title, questions, blocking }) as Promise<QuestionSet>; }
   /** the demo: an agent asks three questions, then revises the first (saying why) and drops the third */
   private questionsDemo(agentName = "docs-writer") {
     const a = this.F.agents.find((x) => this.nameOf(x.id) === agentName) ?? this.F.agents[0]; if (!a) return;
@@ -370,12 +381,14 @@ export class FleetBackend {
     const q1 = Q("audience", "Who is the README for?", "I'm rewriting the README. Who should it speak to first?", "single", [{ label: "New users", description: "install, first steps", recommended: true }, { label: "Contributors", description: "build, test, conventions" }, { label: "Both, in two sections" }]);
     const q2 = Q("links", "Broken links", "12 links are broken. Shall I fix the ones I can and remove the rest?", "single", [{ label: "Fix or remove", recommended: true }, { label: "Fix only; list the rest for me" }]);
     const q3 = Q("badges", "Badges", "Which badges should the top of the README show?", "multi", [{ label: "CI status" }, { label: "License" }, { label: "npm version" }, { label: "Coverage" }], false);
-    const set = this.questions.ask(a.id, "README rewrite: 3 questions", [q1, q2, q3]);
-    const t0 = this.now;
+    void this.ask(a.id, "README rewrite: 3 questions", [q1, q2, q3]).then((set) => this.reviseLater(set.id, q1, q2, q3)).catch(() => {});
+  }
+  private reviseLater(id: string, q1: Question, q2: Question, q3: Question) {
+    const t0 = this.now, revise = (questions: Question[], note: string) => void this.act("question.revise", { set: id, questions, note }).catch(() => {});
     const tick = setInterval(() => {
-      const s = this.questions.sets.find((x) => x.id === set.id); if (!s || s.state === "withdrawn") return clearInterval(tick);
-      if (s.revision === 1 && this.now - t0 > 40_000) this.questions.revise(s.id, [{ ...q1, text: "I'm rewriting the README. Who should it speak to first? (The docs site now has its own contributor guide, so the README can point there.)", options: [{ label: "New users", description: "install, first steps; contributors get a link to the guide", recommended: true }, { label: "Both, in two sections" }] }, q2, q3], "the docs site has a contributor guide now, so I dropped the \"Contributors\" option");
-      else if (s.revision === 2 && this.now - t0 > 80_000) { this.questions.revise(s.id, s.questions.filter((q) => q.id !== "badges"), "no need to ask about badges: CONTRIBUTING.md already fixes them"); clearInterval(tick); }
+      const s = this.questions.sets.find((x) => x.id === id); if (!s || s.state === "withdrawn") return clearInterval(tick);
+      if (s.revision === 1 && this.now - t0 > 40_000) revise( [{ ...q1, text: "I'm rewriting the README. Who should it speak to first? (The docs site now has its own contributor guide, so the README can point there.)", options: [{ label: "New users", description: "install, first steps; contributors get a link to the guide", recommended: true }, { label: "Both, in two sections" }] }, q2, q3], "the docs site has a contributor guide now, so I dropped the \"Contributors\" option");
+      else if (s.revision === 2 && this.now - t0 > 80_000) { revise(s.questions.filter((q) => q.id !== "badges"), "no need to ask about badges: CONTRIBUTING.md already fixes them"); clearInterval(tick); }
     }, 500);
   }
   /** what the shell shows: the clock moves the windows on */
@@ -507,9 +520,9 @@ export class FleetBackend {
 
   resolve(id: string, action: "restart" | "dismiss") {
     const r = this.records.find((x) => x.id === id); if (!r) return;
-    r.state = "done";
-    if (action === "restart") void this.act("ops.record-signed", { op: "restart job", subject: r.title.replace(/^.*'(.+)'.*$/, "$1"), statement: `Restart ${r.title}`, keyId: "page", sig: "pilot-demo" }).catch(() => {});
-    this.changed();
+    void this.opPage("record.resolve", { id, action }).then(() => {
+      if (action === "restart") return this.act("ops.record-signed", { op: "restart service", subject: r.title.replace(/^.*'(.+)'.*$/, "$1"), statement: `Restart ${r.title}`, keyId: "page", sig: "pilot-demo" });
+    }).catch(() => {});
   }
   agent(id: string) { const a = this.F.agents.find((x) => x.id === id); return a ? this.agentView(a) : undefined; }
   host(id: string) { return this.hosts.find((h) => h.id === id); }
@@ -532,16 +545,14 @@ export class FleetBackend {
     if (name === "job-dies") return this.jobDies();
     if (name === "questions") return this.questionsDemo();
     if (name === "policy-block") return this.policyBlock();
-    if (name === "normal") for (const r of this.records) r.state = "done";
     this.fleet.scenario(name);
   }
   private jobDies() {
     const host = this.F.hosts.find((h) => h.kind === "vm") ?? this.F.hosts[0];
     const owner = this.F.agents.find((a) => a.host === host.id && !["stopped", "archived"].includes(a.state));
-    this.records.unshift({ id: `r${this.records.length + 1}`, kind: "job-died", t: this.now, agentId: owner?.id,
+    void this.act("record.open", { kind: "service", host: host.id, ...(owner ? { agent: owner.id } : {}),
       title: `Background job 'dev-server' (npm run dev) exited with code 137 on ${host.name}`,
-      detail: `Out of memory after 2 h 14 min (the team's jobs: 3 running, 11.2 of 12 GiB). Started by ${owner?.name ?? "an agent"}; its last lines: "webpack: compiled 1,204 modules", "FATAL ERROR: Reached heap limit".` , state: "open" });
-    this.changed();
+      detail: `Out of memory after 2 h 14 min (the team's jobs: 3 running, 11.2 of 12 GiB). Started by ${owner?.name ?? "an agent"}; its last lines: "webpack: compiled 1,204 modules", "FATAL ERROR: Reached heap limit".` }).catch(() => {});
   }
   private policyBlock() {
     const a = this.F.agents.find((x) => /tester|implementer/.test(x.name) && !["stopped", "archived"].includes(x.state)) ?? this.F.agents.find((x) => !["stopped", "archived"].includes(x.state));
@@ -562,8 +573,8 @@ export class FleetBackend {
     ev({ type: "turn_finished", outcome: "completed" });
     t.applied_seq = seq0; // (the page's own events don't move the fleet's numbering: its next event still applies)
     const tt = t.entries.find((e) => e.kind === "turn" && e.turn_id === turn); if (tt && tt.kind === "turn") tt.agent = a.name;
-    this.records.unshift({ id: `r${this.records.length + 1}`, kind: "policy-block", t: now, agentId: a.id, title: `${a.name} was blocked from reading vendor/sage-src/matrix/matrix2.pyx`,
-      detail: "Rule: clean room (Sage, R and Magma source are black boxes). This rule can't be waived from here; the agent switched to the oracle.", state: "open" });
+    void this.act("record.open", { kind: "policy", agent: a.id, title: `${a.name} was blocked from reading vendor/sage-src/matrix/matrix2.pyx`,
+      detail: "Rule: clean room (Sage, R and Magma source are black boxes). This rule can't be waived from here; the agent switched to the oracle." }).catch(() => {});
     this.changed();
   }
   async newPairCode(kind: "computer" | "vm") { const p = (await this.act("pair.start", { kind: kind === "vm" ? "vm" : "this-computer" })) as Pairing; return { code: p.code, command: p.command }; }

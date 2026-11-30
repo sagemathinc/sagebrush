@@ -80,9 +80,9 @@ export async function sagebrushDev(B: FleetBackend) {
   }
   for (const n of names) M.notes.push({ name: `agent/${n}/state`, description: `What ${n} is waiting on, and how to resume`, namespace: "agent", size: 1500, created: now - 20 * D, updated: now - Math.random() * 3 * D, by: n, accessed: now - Math.random() * D, accessedBy: n, reads: 40, body: "Working state." });
   // ---- two agents wait on the person's answers (F1)
-  B.questions.ask(dev[4], "Sage coercion: which way for mixed Integer and Python int?", [
+  void B.ask(dev[4], "Sage coercion: which way for mixed Integer and Python int?", [
     { id: "rule", header: "Mixed arithmetic", text: "`Integer(3) + 4` in sage mode: which type should the result be?", kind: "single", options: [{ label: "Integer", recommended: true, description: "what Sage does" }, { label: "Python int" }], other: true }]);
-  B.questions.ask(lean[2], "Lean: two choices before the field lemmas", [
+  void B.ask(lean[2], "Lean: two choices before the field lemmas", [
     { id: "axioms", header: "Classical axioms", text: "May the field lemmas use `Classical.choice`?", kind: "single", options: [{ label: "Yes, standard axioms are fine", recommended: true }, { label: "No, keep it constructive" }], other: false },
     { id: "scope", header: "Which fields first", text: "Which should I formalize first?", kind: "multi", options: [{ label: "Finite fields" }, { label: "Number fields" }, { label: "p-adic fields" }], other: true }], true);
   B.touched();
