@@ -114,6 +114,48 @@
       "stderr": ""
     },
     {
+      "item": 1,
+      "id": "sage_module_getattr_not_main",
+      "oracle": "Sage 10.10",
+      "module": "def __getattr__(name):\n    if name == 'probe_missing':\n        return 'from test module'\n    raise AttributeError(name)\ndef f():\n    '''\n    sage: import __main__; hasattr(__main__, 'probe_missing')\n    False\n    '''\n",
+      "results": [
+        {
+          "got": "False\n",
+          "error": null,
+          "ok": true
+        }
+      ],
+      "stderr": ""
+    },
+    {
+      "item": 1,
+      "id": "sage_module_dir_not_main",
+      "oracle": "Sage 10.10",
+      "module": "def __dir__():\n    return ['probe_only']\ndef f():\n    '''\n    sage: import __main__; 'probe_only' in dir(__main__)\n    False\n    '''\n",
+      "results": [
+        {
+          "got": "False\n",
+          "error": null,
+          "ok": true
+        }
+      ],
+      "stderr": ""
+    },
+    {
+      "item": 1,
+      "id": "sage_module_builtins_display",
+      "oracle": "Sage 10.10",
+      "module": "__builtins__ = {'len': len}\ndef f():\n    '''\n    sage: len([])\n    0\n    '''\n",
+      "results": [
+        {
+          "got": "0\n",
+          "error": null,
+          "ok": true
+        }
+      ],
+      "stderr": ""
+    },
+    {
       "item": 2,
       "id": "wrong_exception_type",
       "oracle": "CPython 3.14.10",

@@ -451,6 +451,10 @@ def check(ex, got, err):
 
 # ------------------------------------------------------------------ running
 
+# Module names a Sage session keeps as its own (namespace machinery).
+_SESSION_NAMES = frozenset(("__name__", "__builtins__", "__getattr__", "__dir__"))
+
+
 def _fresh(sage, globs):
     ns = type(sys)("__main__")
     if sage:
@@ -458,9 +462,10 @@ def _fresh(sage, globs):
         session(ns.__dict__)
         if globs is not None:
             # (as Sage 10.10: the module's names, dunder names like __all__
-            # included, shadow Sage's, and the session's __name__ stays
-            # __main__)
-            ns.__dict__.update((k, v) for k, v in globs.items() if k != "__name__")
+            # included, shadow Sage's; the session's __name__ stays __main__,
+            # a module __builtins__ does not stop expression display, and the
+            # module's __getattr__ and __dir__ are not hooks of __main__)
+            ns.__dict__.update((k, v) for k, v in globs.items() if k not in _SESSION_NAMES)
     elif globs is not None:
         ns.__dict__.update(globs)
     return ns
