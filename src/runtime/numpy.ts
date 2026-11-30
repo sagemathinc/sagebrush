@@ -275,6 +275,8 @@ export class NDArray {
     return this.shape.length;
   }
   isC(): boolean {
+    // an empty array is contiguous whatever its strides, as NumPy's flags
+    if (this.size === 0) return true;
     let want = 1;
     for (let d = this.shape.length - 1; d >= 0; d--) {
       if (this.shape[d] !== 1 && this.strides[d] !== want) return false;
