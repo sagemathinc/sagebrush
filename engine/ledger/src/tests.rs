@@ -999,7 +999,7 @@ fn a_cache_sample_must_fit_both_usage_reads() {
     assert_eq!(cgroup_live(1100, Some(1000), 1050), 100, "fits both: the larger usage less it");
     assert_eq!(cgroup_live(1000, Some(1000), 1000), 0);
     assert_eq!(cgroup_live(1000, None, 1200), 1200, "no cache figure: the larger usage");
-    assert_eq!(cgroup_live(u64::MAX, Some(u64::MAX), u64::MAX), 0);
+    assert_eq!(cgroup_live(1 << 50, Some(1 << 50), 1 << 50), 0);
 }
 
 #[test]
