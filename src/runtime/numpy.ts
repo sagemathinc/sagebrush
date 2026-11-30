@@ -271,6 +271,8 @@ export class NDArray {
     return this.shape.length;
   }
   isC(): boolean {
+    // an empty array is contiguous whatever its strides, as NumPy's flags
+    if (this.size === 0) return true;
     let want = 1;
     for (let d = this.shape.length - 1; d >= 0; d--) {
       if (this.shape[d] !== 1 && this.strides[d] !== want) return false;
@@ -4182,7 +4184,14 @@ function cpCut(s: string, n: number): string {
 }
 // (an element as stored: at most n code points, trailing NULs dropped, as
 // NumPy's fixed-width storage reads back)
-const strStore = (s: string, n: number): string => cpCut(s, n).replace(/\0+$/, "");
+const strStore = (s: string, n: number): string => stripNuls(cpCut(s, n));
+// (trailing NULs dropped by a scan from the end: linear, where a /\0+$/
+// regex backtracks quadratically over NULs that a non-NUL follows)
+function stripNuls(s: string): string {
+  let e = s.length;
+  while (e > 0 && s.charCodeAt(e - 1) === 0) e--;
+  return e === s.length ? s : s.slice(0, e);
+}
 // (the code points where the strings first differ: a valid pair is one
 // code point, a lone surrogate itself; from one unit earlier when the common
 // prefix ends in a high surrogate that a low one after it makes a pair in
@@ -4387,7 +4396,8 @@ const STR_CMP: Record<string, (c: number) => boolean> = {
 function strCompare(op: string, a: StrArray, o: any, ufunc = false): NDArray {
   let b: StrArray | null = null, other: number[] = [];
   if (o instanceof StrArray) b = o;
-  else if (strLike(o)) b = new StrArray(strDtype(Math.max(1, cpLen(Obj.unbox(o)))), [Obj.unbox(o)], [], []);
+  // (a scalar as an element is stored: trailing NULs dropped, embedded ones kept, as NumPy compares it)
+  else if (strLike(o)) b = new StrArray(strDtype(Math.max(1, cpLen(Obj.unbox(o)))), [stripNuls(String(Obj.unbox(o)))], [], []);
   else if (isSeq(o)) {
     const r = fromPy(o, null, undefined, true) as any;
     if (r instanceof StrArray) b = r;
