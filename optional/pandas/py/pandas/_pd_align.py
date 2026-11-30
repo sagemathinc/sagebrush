@@ -100,8 +100,14 @@ def get_indexer(index, labels, rule=True):
         return [-1] * len(labs)
     look = _lookup(index)
     obj = _dtype(index) == "object"
+    _, _, DatetimeIndex = _ns()
+    # (an object target's strings are no times: pandas parses a str target against a DatetimeIndex, not an object one)
+    no_parse = isinstance(index, DatetimeIndex) and _dtype(tgt) == "object"
     out = []
     for lab in labs:
+        if no_parse and isinstance(lab, str):
+            out.append(-1)
+            continue
         if lab is None and not obj:
             # (pandas' get_indexer: None is no label of a float, str or other typed index, though get_loc finds NaN)
             out.append(-1)
@@ -638,7 +644,12 @@ def union_indexes(indexes, sort=True, report=False):
             # (pandas appends the others into an Index that infers its dtype again: object ints are int64 there, which
             # an object index of bools then never matches)
             other = [v for ix in inds[1:] for v in ix.tolist()]
-            hits = get_indexer(known, other)
+            if obj and any(is_missing(v) for v in other):
+                # (None, NaN and NaT among them stay three labels: an object target, not one inferred again)
+                from ._pd_column import Column
+                hits = get_indexer(known, Index(Column("object", list(other))))
+            else:
+                hits = get_indexer(known, other)
             diff = _unique([v for v, k in zip(other, hits) if k == -1], obj)
             labels = seen + diff
             out = _make(sort_values(labels, dtype) if sort else labels, dtype, None)

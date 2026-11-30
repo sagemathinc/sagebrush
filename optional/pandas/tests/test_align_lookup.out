@@ -1345,3 +1345,63 @@ True
 (True, 'cols')
 == columns-index.empty
 (True, 'cols')
+== union-missing.none-both
+(['a', 'b', None, NaT, nan], [3.0, nan, 1.0, 2.0, nan], [nan, 12.0, 10.0, nan, 11.0])
+== union-missing.none-both-add
+(['a', 'b', None, NaT, nan], [3.0, 12.0, 11.0, 2.0, 11.0])
+== empty-list.cell
+nan
+== empty-list.columns
+(['r'], ['x'], [[nan]], ['object'])
+== empty-list.no-columns
+(['r', 's'], [], [], [])
+== empty-list.no-index
+([], ['x'], [[]], ['object'])
+== empty-list.dtype
+(['r'], ['x'], [[nan]], ['float64'])
+== empty-dict.columns
+(['r'], ['x'], [[nan]], ['object'])
+== bool-slice.int
+!! TypeError: slice(False, True, None): boolean values can not be used in a slice
+== bool-slice.int-start
+!! TypeError: slice(0, True, None): boolean values can not be used in a slice
+== bool-slice.float
+!! TypeError: slice(False, True, None): boolean values can not be used in a slice
+== bool-slice.str
+!! TypeError: slice(False, True, None): boolean values can not be used in a slice
+== bool-slice.bool
+!! TypeError: slice(False, True, None): boolean values can not be used in a slice
+== bool-slice.bool-index-ints
+[10, 20]
+== bool-slice.numpy-bools
+[10, 20]
+== bool-slice.object
+!! TypeError: slice(False, 'a', None): boolean values can not be used in a slice
+== bool-slice.frame
+!! TypeError: slice(False, True, None): boolean values can not be used in a slice
+== bool-slice.set
+[5, 5]
+== datetime-nat.frame-same
+[10, 20]
+== datetime-nat.frame-reordered
+[20, 10]
+== datetime-nat.reindex
+[20]
+== datetime-nat.loc
+np.int64(20)
+== datetime-nat.add
+([Timestamp('2020-01-01 00:00:00'), NaT], [10.0, 21.0])
+== datetime-nat.object-target
+[20]
+== datetime-nat.none-nan-target
+[nan, nan]
+== datetime-str.object-target
+[10.0, nan]
+== datetime-str.object-target-reordered
+[nan, 10.0]
+== datetime-str.str-target
+[20]
+== datetime-str.loc
+np.int64(20)
+== datetime-str.loc-list
+[20]

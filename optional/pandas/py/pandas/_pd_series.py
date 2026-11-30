@@ -816,7 +816,7 @@ class Series(object):
         upcast = upcast_missing and _is_scalar(value) and is_missing(value)
         if listed is None:
             listed = isinstance(value, (list, tuple))
-        self._pd_col = set_values(self._pd_col, positions, values, shown, upcast, listed)
+        self._pd_col = set_values(self._pd_col, positions, values, shown, upcast, listed, _value_dtype(value))
 
     def _pd_set_loc(self, key, value):
         """s.loc[key] = value (pandas' rules for the key and for a Series or
@@ -1318,6 +1318,16 @@ def _align_where(value, target):
         raise ValueError("cannot reindex on an axis with duplicate labels")
     positions = get_indexer(value.index, target, rule=False)
     return Series._pd_new(_filled_take(value._pd_col, positions), target, value._pd_name)
+
+
+def _value_dtype(value):
+    """The dtype of an array or Series value (None for others), which
+    decides whether a smaller integer column takes it as it is."""
+    if isinstance(value, np.ndarray):
+        return str(value.dtype)
+    if isinstance(value, Series) and isinstance(value._pd_col.dtype, str):
+        return value._pd_col.dtype
+    return None
 
 
 def _shown(value):

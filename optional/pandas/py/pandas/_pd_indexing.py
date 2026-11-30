@@ -147,7 +147,7 @@ def _float_positions_error(key):
     obj = (isinstance(key, Index) and key._pd_column().dtype == "object") or \
         (isinstance(key, Series) and key._pd_col.dtype == "object")
     vals = key.tolist() if isinstance(key, (np.ndarray, Index, Series)) else list(key)
-    if obj or any(not _is_int(k) for k in vals):
+    if obj or any(not _is_int(k) and not isinstance(k, (bool, np.bool_)) for k in vals):
         raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or "
                          "boolean arrays are valid indices")
 
@@ -383,6 +383,9 @@ def loc_positions(index, key, axis_name="index", read=False):
     if m2 is not None:
         return m2, False
     if isinstance(key, slice):
+        if read and any(isinstance(b, bool) for b in (key.start, key.stop, key.step)):
+            # (pandas' .loc reads take no Python bool as a slice bound, whatever the index; setting does)
+            raise TypeError("%s: boolean values can not be used in a slice" % (key,))
         return label_slice_positions(index, key), False
     if is_bool_key(key):
         return mask_positions(key, len(index), index, what="loc"), False
