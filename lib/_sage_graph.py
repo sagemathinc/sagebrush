@@ -50,6 +50,16 @@ def _sq_shape(n):
     _shape(n, n)
 
 
+def _parallel_labels(values):
+    # Unlabelled copies come first, then labelled edges from newest to oldest.
+    for label in values:
+        if label is None:
+            yield label
+    for label in reversed(values):
+        if label is not None:
+            yield label
+
+
 def _symmetric(matrix):
     return all(matrix[i, j] == matrix[j, i] for i in range(matrix.nrows()) for j in range(i))
 
@@ -467,10 +477,11 @@ class GenericGraph:
             return
         labels = nbrs[v]
         if label is None:
-            labels.pop()
+            index = next((i for i, value in enumerate(labels) if value is None), -1)
+            labels.pop(index)
         else:
-            for i, old in enumerate(labels):
-                if old == label:
+            for i in reversed(range(len(labels))):
+                if labels[i] == label:
                     labels.pop(i)
                     break
         if labels:
@@ -649,7 +660,7 @@ class GenericGraph:
                 a, b = u, v
                 if not self._directed and sort_vertices:
                     a, b = _sorted((u, v))
-                for label in values:
+                for label in (_parallel_labels(values) if self._multi else values):
                     out.append((a, b, label) if labels else (a, b))
             seen.add(u)
         if sort:
@@ -699,7 +710,7 @@ class GenericGraph:
             'a'
         """
         values = self._adj[u][v]
-        return list(values) if self._multi else values[0]
+        return list(_parallel_labels(values)) if self._multi else values[0]
 
     def edges_incident(self, vertices=None, labels=True, sort=False):
         """The edges at the given vertex (or vertices): those of edges() that
@@ -861,6 +872,10 @@ class GenericGraph:
             [ 0 -1  2 -1]
             [-1  0 -1  2]
         """
+        # The second positional argument in Sage selects the degree direction.
+        # Continue accepting a vertex ordering in that position as well.
+        if isinstance(vertices, bool):
+            indegree, vertices = vertices, None
         if weighted is None:
             weighted = self._weighted
         A = self.weighted_adjacency_matrix(vertices=vertices) if weighted else self.adjacency_matrix(vertices=vertices)
@@ -881,10 +896,21 @@ class GenericGraph:
         """
         out = {}
         for v in self.vertices(sort=True):
-            if edge_labels:
-                out[v] = {w: (list(self._adj[v][w]) if multiple_edges else self._adj[v][w][0]) for w in _sorted(self._adj[v])}
-            else:
-                out[v] = _sorted(self._adj[v])
+            row = {} if edge_labels else []
+            for w in _sorted(self._adj[v]):
+                labels = self._adj[v][w]
+                if multiple_edges:
+                    labels = list(_parallel_labels(labels))
+                    if not self._directed and w == v:
+                        labels = labels + labels
+                if edge_labels:
+                    if multiple_edges:
+                        row[w] = labels
+                    else:
+                        row[w] = next((value for value in labels if value is not None), None)
+                else:
+                    row.extend([w] * (len(labels) if multiple_edges else 1))
+            out[v] = row
         return out
 
     def _path_weights(self, weight_function, check_weight, exact):
@@ -1241,7 +1267,7 @@ class GenericGraph:
             raise RuntimeError("cannot set a single label on parallel edges")
         self._adj[u][v][0] = label
 
-    def automorphism_group(self, order=False, return_group=True, orbits=False):
+    def automorphism_group(self, *, order=False, return_group=True, orbits=False):
         """The permutation group preserving adjacency and edge multiplicities.
 
         EXAMPLES::
