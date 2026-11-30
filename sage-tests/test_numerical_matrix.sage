@@ -186,3 +186,26 @@ for F in [RDF, CDF]:
 for alg in ["flint", "mpmath"]:
     probe("RR-eig-order-tiny-" + alg, lambda: matrix(RR, [[RR("1e300"), 0, 0], [0, RR("2e-30"), 0], [0, 0, RR("1e-30")]]).eigenvalues(algorithm=alg))
 probe("LU-CDF-subnormal-parts", lambda: (lambda P, L, U: (L[1, 0], U[1, 1]))(*matrix(CDF, [[CDF(1.7e-308, 1.7e-308), 1], [1.7e-308, 2]]).LU()))
+# a fitted component that numpy's scaling of b with a underflowed (1e-315); repeated tiny eigenvalues
+# (mpmath: the diagonal's order, each entry once; flint: Sage's ValueError, its balls can't be isolated);
+# singular values past the doubles' largest (+Infinity, not an OverflowError); CDF's 2-norms of an
+# infinite entry (NaN, as Sage's LAPACK)
+for F in [RDF, CDF]:
+    A = matrix(F, [[1e300, 0], [0, 1e285], [0, 0]])
+    probe("lstsq-subnormal-component-%s" % F, lambda: ["%.6e" % float(x.real()) for x in A.solve_right(vector(F, [0, 1e-30, 0]))])
+    probe("lstsq-subnormal-component-left-%s" % F, lambda: ["%.6e" % float(x.real()) for x in A.transpose().solve_left(vector(F, [0, 1e-30, 0]))])
+    probe("cond-past-largest-%s" % F, lambda: [matrix(F, [[1e308, 1e308], [1e308, 1e308]]).condition(p) for p in ["sv", 2, -2]])
+probe("norm-2-CDF-infinite", lambda: [attempt(lambda: matrix(CDF, [[float("inf")]]).norm(q)) for q in [2, -2]])
+for alg in ["flint", "mpmath"]:
+    probe("RR-eig-order-tiny-repeated-" + alg, lambda: matrix(RR, [[RR("1e300"), 0, 0, 0], [0, RR("2e-30"), 0, 0], [0, 0, RR("1e-30"), 0], [0, 0, 0, RR("2e-30")]]).eigenvalues(algorithm=alg))
+# KNOWN row (asserted on each side): condition(-1) and condition(-Infinity) of diag(1e-310, 1). Sage's +Infinity
+# comes from OpenBLAS's triangular solve, which multiplies by the overflowed reciprocal of the pivot (0 * inf =
+# NaN in A^-1, which NumPy's cond reads as infinity); the inverse's columns are exactly diag(inf, 1), whose
+# smallest column (row) sum is 1, and Sagebrush gives 1e-310, the product of the two norms.
+import sys
+for F in [RDF, CDF]:
+    D = matrix(F, [[1e-310, 0], [0, 1]])
+    got = [D.condition(-1), D.condition(-Infinity)]
+    want = [RDF(1e-310)] * 2 if sys.implementation.name == "pyjs" else [Infinity] * 2
+    assert got == want, ("KNOWN row cond-negative-subnormal changed: it needs re-review", F, got)
+    probe("cond-negative-subnormal-KNOWN-%s" % F, lambda: "as recorded")

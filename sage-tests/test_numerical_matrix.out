@@ -145,3 +145,14 @@ lstsq-near-largest-Complex Double Field | ['7.500000e+307']
 RR-eig-order-tiny-flint | [1.00000000000000e300, 2.00000000000000e-30, 1.00000000000000e-30]
 RR-eig-order-tiny-mpmath | [1.00000000000000e300, 2.00000000000000e-30, 1.00000000000000e-30]
 LU-CDF-subnormal-parts | (1.6999999999999997e-308, 2.0)
+lstsq-subnormal-component-Real Double Field | ['0.000000e+00', '1.000000e-315']
+lstsq-subnormal-component-left-Real Double Field | ['0.000000e+00', '1.000000e-315']
+cond-past-largest-Real Double Field | [+Infinity, +Infinity, 0.0]
+lstsq-subnormal-component-Complex Double Field | ['0.000000e+00', '1.000000e-315']
+lstsq-subnormal-component-left-Complex Double Field | ['0.000000e+00', '1.000000e-315']
+cond-past-largest-Complex Double Field | [+Infinity, +Infinity, 0.0]
+norm-2-CDF-infinite | [NaN, NaN]
+RR-eig-order-tiny-repeated-flint | ValueError unable to isolate the eigenvalues (multiple eigenvalues?)
+RR-eig-order-tiny-repeated-mpmath | [1.00000000000000e300, 2.00000000000000e-30, 1.00000000000000e-30, 2.00000000000000e-30]
+cond-negative-subnormal-KNOWN-Real Double Field | 'as recorded'
+cond-negative-subnormal-KNOWN-Complex Double Field | 'as recorded'

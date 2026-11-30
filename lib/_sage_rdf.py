@@ -1329,12 +1329,25 @@ def _lstsq(a, b):
     as 0): numpy.linalg.lstsq's (which scales b with a), and where that
     isn't finite (its intermediates past the doubles' range: [[1e-300],
     [0]] x = [1e-300, 1e300], or [[2], [2]] x = [1.5e308, 1.5e308]) the
-    same solution V (U^T b / s) in a wider exponent range (_lstsq_wide)."""
+    same solution V (U^T b / s) in a wider exponent range (_lstsq_wide).
+    numpy's lstsq scales a and b by 2^k (a's largest entry near 1) when
+    that entry is outside (2^-500, 2^500): where this brings an entry of b
+    within 2^53 of the doubles' smallest normal, a component may be lost
+    ([[1e300, 0], [0, 1e285], [0, 0]] x = [0, 1e-30, 0] gave 0 for
+    1e-315), and the wide solution's components are taken where numpy's
+    differ from them."""
+    import math
     np = _np()
     x = np.linalg.lstsq(a, b, rcond=np.finfo(float).eps)[0]
-    if bool(np.isfinite(x).all()):
-        return x
-    return _lstsq_wide(a, b)
+    if not bool(np.isfinite(x).all()):
+        return _lstsq_wide(a, b)
+    big = float(np.max(np.abs(a))) if a.size else 0.0
+    k = 0 if big == 0 or 2.0 ** -500 < big < 2.0 ** 500 else -math.frexp(big)[1]
+    small = [abs(t) for r in b.tolist() for t in r if t]
+    if small and min(small) < 2.0 ** (-969 - k):
+        w = _lstsq_wide(a, b)
+        x = np.where(np.abs(x - w) <= 2.0 ** -40 * np.abs(w), x, w)
+    return x
 
 
 def _wide_dot(row, vec):
@@ -1408,7 +1421,6 @@ def _svals(a):
     relative accuracy, where they are above the bound on the
     bidiagonalization's rounding (else, as [1, 2, 3; 4, 5, 6; 7, 8, 9]'s
     0, the kernel's); the others are the kernel's."""
-    import math
     np = _np()
     e = _embed(a) if _cx(a) else a
     s = np.linalg.svd(e, compute_uv=False).tolist()
@@ -1416,8 +1428,18 @@ def _svals(a):
     if s and s[0] > 0 and s[-1] <= thr:
         k = _exponent(e)
         t, err = _bidiagonal_svals(_ldexp(e, -k))  # (for entries of about 1)
-        s = [math.ldexp(y, k) if x <= thr and y > 4 * err else x for x, y in zip(s, t)]
+        # (a value past the doubles' range, the 2e308 of [[1e308, 1e308], [1e308, 1e308]], as the kernel's +inf)
+        s = [_ldexp_inf(y, k) if x <= thr and y > 4 * err else x for x, y in zip(s, t)]
     return s[::2] if _cx(a) else s
+
+
+def _ldexp_inf(y, k):
+    """y 2^k, +-inf past the doubles' range (math.ldexp's OverflowError)."""
+    import math
+    try:
+        return math.ldexp(y, k)
+    except OverflowError:
+        return math.copysign(float("inf"), y)
 
 
 def _householder(x):
@@ -1991,7 +2013,7 @@ def _poly_roots(c, real, C):
     return roots
 
 
-def _exact_spectrum(rows, cx, b, what, base):
+def _exact_spectrum(rows, cx, b, what, base, isolate=False):
     """The eigenvalues of the square matrix rows (over RR, CC or
     RealField(p)), from its characteristic polynomial computed exactly from
     the entries' exact values, its squarefree factors' roots by Laguerre's
@@ -2012,6 +2034,9 @@ def _exact_spectrum(rows, cx, b, what, base):
     else:
         _spectrum_admit(base + _yun_work(len(rows), b), what + " (with repeated eigenvalues)")
         parts = _squarefree(c)
+    # (isolate: a repeated root is flint's ValueError, its eigenvalue balls can't be told apart)
+    if isolate and any(m > 1 for f, m in parts):
+        raise ValueError("unable to isolate the eigenvalues (multiple eigenvalues?)")
     for f, m in parts:
         sizes = [abs(t.re) + abs(t.im) if cx else abs(t) for t in f if t]
         span = max(abs(t.numerator.bit_length() - t.denominator.bit_length()) for t in sizes) if sizes else 0
@@ -2073,7 +2098,7 @@ def _generic_eigenvalues(M, extend=True, algorithm=None):
         # (and over CC and ComplexField(p): LAPACK's complex eigenvalues aren't in sagebrush's numpy)
         what = "the eigenvalues of a %d x %d matrix %s" % (n, n, "over %r" % (M._base,) if cx or mp else "whose entries span more than the doubles' range")
         _spectrum_admit(base, what)
-        roots = _exact_spectrum(M._rows, cx, b, what, base)
+        roots = _exact_spectrum(M._rows, cx, b, what, base, isolate=not pari and not cx and algorithm == "flint")
         if not pari and not cx:
             # (flint's and mpmath's order: LAPACK's, of the matrix scaled to
             # entries of about 1, whose tiny eigenvalues are 0 there: each
@@ -2115,18 +2140,23 @@ def _matched(roots, approx, C, res, diag):
     for each of these in turn the nearest root not yet taken; among roots
     the approximation can't tell apart (within res of the nearest: those
     the scaling to doubles made 0, diag(1e300, 2e-30, 1e-30)'s), the one
-    nearest, relatively, to the earliest diagonal entry diag first (the
-    QR iterations' order on a triangular matrix)."""
+    nearest, relatively, to the earliest diagonal entry diag not yet taken
+    first (the QR iterations' order on a triangular matrix: each entry
+    gives one root, so diag(1e300, 2e-30, 1e-30, 2e-30)'s repeated 2e-30
+    is placed at its second and fourth entries)."""
     left = [C(z) for z in roots]
+    free = list(range(len(diag)))
 
     def place(r):
-        return min(range(len(diag)), key=lambda i: (abs(diag[i] - r) / abs(r) if r else abs(diag[i]), i)) if diag else 0
+        return min(free, key=lambda i: (abs(diag[i] - r) / abs(r) if r else abs(diag[i]), i)) if free else 0
     out = []
     for t in approx:
         d = [abs(z - t) for z in left]
         best = min(d)
         ties = [j for j in range(len(left)) if d[j] <= best + res]
         i = min(ties, key=lambda j: (place(left[j]), d[j]))
+        if free:
+            free.remove(place(left[i]))
         out.append(left.pop(i))
     return out + left
 
@@ -2601,6 +2631,11 @@ def _dd_norm(M, p=2):
         if q == -2 or (q == -1 and not n) or (q == -float("inf") and not m):
             raise ValueError("zero-size array to reduction operation minimum which has no identity")
         return RDF(0.0)
+    if (q == 2 or q == -2) and _cx(a) and not bool(np.isfinite(a).all()):
+        # (Sage's (LAPACK's): a NaN entry is the SVD's nonconvergence, an infinite one NaN)
+        if bool(np.isnan(a).any()):
+            raise np.linalg.LinAlgError("SVD did not converge")
+        return RDF(float("nan"))
     if (q == 2 or q == -2) and (_cx(a) or bool(np.isfinite(a).all())):
         # (the singular values of _svals: the smallest of [[1e100, 1e100], [0, 1]] is 0.707, not 0)
         s = _svals(a)
