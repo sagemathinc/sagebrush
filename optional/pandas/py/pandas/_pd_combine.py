@@ -196,9 +196,15 @@ def keep_positions(index, labels, errors):
     unique = index.is_unique
     # (pandas makes the labels an Index: strings and missing values are a str one, their missing values NaN; times
     # and missing values a datetime one, its missing values NaT)
-    as_str = any(isinstance(v, str) for v in labs) and all(isinstance(v, str) or is_missing(v) for v in labs)
-    as_dt = any(v is NaT or isinstance(v, (Timestamp, datetime.datetime)) for v in labs) and \
-        all(v is NaT or isinstance(v, (Timestamp, datetime.datetime)) or is_missing(v) for v in labs)
+    from ._pd_index import Index
+    if isinstance(labels, Index):
+        # (an Index given is the target as it is, its dtype kept)
+        ld = labels._pd_column().dtype
+        as_str, as_dt = ld is STR, ld is DT
+    else:
+        as_str = any(isinstance(v, str) for v in labs) and all(isinstance(v, str) or is_missing(v) for v in labs)
+        as_dt = any(v is NaT or isinstance(v, (Timestamp, datetime.datetime)) for v in labs) and \
+            all(v is NaT or isinstance(v, (Timestamp, datetime.datetime)) or is_missing(v) for v in labs)
     if d == "object" and not as_str and not as_dt and unique and len(labs) == len(index) and _equivalent(index.tolist(), labs):
         # (pandas' get_indexer: a target equal to the index is all of it)
         return []

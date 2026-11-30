@@ -502,3 +502,19 @@ RangeIndex(start=0, stop=30, step=30)
 [[None, nan], [None, nan], "KeyError: '[nan, NaT] not found in axis'", [None], [None, nan], [None], [nan]]
 == review.drop-ignore
 [[nan, nan, 1.0], [nan, nan, 1.0], [nan, nan], [nan, nan], [1.0], [nan, nan, 1.0], [1.0], [1, 1, 2], [1, 1, 2], [2], [2], [1, 1, 2], [1, 1, 2], [1, 1, 2], [True, True, False], [True, True, False], [False], [False], [True, True, False], [True, True, False], [True, True, False], ['a', 'a'], ['a', 'a'], ['a', 'a', nan], ['a', 'a', nan], ['a', 'a'], [], ['a', 'a'], [nan, nan, nan], [nan, nan, nan], [nan, nan, nan], [nan, nan, nan], [], [nan, nan, nan], []]
+== review2.min_count-wraps
+[[-9223372036854775808, 1], [-9.223372036854776e+18, nan]]
+== review2.drop-index-target
+[[None], [None, nan]]
+== review2.category-object-source
+[([True, False, False], []), ([True, nan], [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")]), ([nan], [('Pandas4Warning', "Constructing a Categorical with a dtype and values containing non-null entries not in that dtype's categories is deprecated and will raise in a future version.")])]
+== review2.groupby-key.iloc-all
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review2.groupby-key.slice-all
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review2.groupby-key.take-all
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review2.groupby-key.failed-set
+((2, 2), [0, 1], 'int64', 'RangeIndex', ['k', 'v'], None, [[1, 2], [30, 30]], ['int64', 'int64'])
+== review2.agg-no-groups
+[('int8', []), ('float32', []), ('int64', []), ('bool', [])]

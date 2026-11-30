@@ -181,7 +181,7 @@ def sorted_unique(values):
             return seen
 
 
-def encode(values, dtype=None, recode=False):
+def encode(values, dtype=None, recode=False, source=None):
     """A CatColumn of values (a list), with dtype's categories, or the
     distinct values present, sorted; recode: values of a category column
     (pandas' recode_for_categories, a True matching a category 1)."""
@@ -200,7 +200,13 @@ def encode(values, dtype=None, recode=False):
             codes = [-1 if is_missing(v) else lookup.get(v, -1) for v in values]
         else:
             from ._pd_align import get_indexer
-            found = get_indexer(cats, values)
+            # (values of an object column are an object target: pandas compares any of them; a list's values infer)
+            target = values
+            if source == "object":
+                from ._pd_index import Index
+                from ._pd_column import Column
+                target = Index(Column("object", list(values)), tupleize_cols=False)
+            found = get_indexer(cats, target)
             codes = [-1 if is_missing(v) or not isinstance(k, int) else k for v, k in zip(values, found)]
         if any(k < 0 and not is_missing(v) for v, k in zip(values, codes)):
             import warnings
@@ -227,7 +233,7 @@ def column_to_category(col, dtype=None):
     from ._pd_datetime import DT
     if col.dtype is DT:
         raise refuse("astype('category') of a datetime64[us] column")
-    return encode(col.tolist(), dtype if isinstance(dtype, CategoricalDtype) else None)
+    return encode(col.tolist(), dtype if isinstance(dtype, CategoricalDtype) else None, source=col.dtype)
 
 
 # --- printing --------------------------------------------------------------------

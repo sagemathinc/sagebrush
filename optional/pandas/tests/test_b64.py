@@ -267,3 +267,36 @@ case("review.drop-missing", lambda: [_try(lambda ix=ix, lab=lab: Series(range(le
 case("review.drop-ignore", lambda: [_try(lambda ix=ix, lab=lab: Series(range(3), index=ix).drop(lab, errors="ignore").index.tolist())
                                     for ix in ([N, N, 1.0], [1, 1, 2], [True, True, False], ["a", "a", N], [N, None, None])
                                     for lab in ([None], [pd.NaT], [True], [1], [N], ["a", None], [N, pd.NaT])])
+
+# --- second review's cases ------------------------------------------------------------------
+case("review2.min_count-wraps", lambda: [Series([2 ** 52, 1] + [2 ** 52] * 2047).groupby([0, 1] + [0] * 2047).sum(min_count=m).tolist()
+                                         for m in (0, 2)])
+case("review2.drop-index-target", lambda: [Series(range(3), index=Index([None, N, pd.NaT], dtype=object)).drop(lab).index.tolist()
+                                           for lab in (Index([N, pd.NaT], dtype=object), [N, pd.NaT])])
+case("review2.category-object-source", lambda: [warned(lambda f=f: f()) for f in (
+    lambda: pd.get_dummies(Series([1], dtype=object).astype(K([True, False])), prefix="q", dummy_na=True).iloc[0].tolist(),
+    lambda: Series([1, "x"], dtype=object).astype(K([True, False])).tolist(),
+    lambda: Series([1]).astype(K([True, False])).tolist())])
+
+
+def _gb2(how):
+    d = DataFrame({"k": [1, 1, 2], "v": [10, 20, 30]})
+    if how == "iloc-all":
+        k = d.k.iloc[:]
+    elif how == "slice-all":
+        k = d.k[:]
+    elif how == "take-all":
+        k = d.k.iloc[[0, 1, 2]]
+    else:
+        k = d.k
+        try:
+            k.iloc[10] = 2
+        except IndexError:
+            pass
+    return state(d.groupby(k, as_index=False).sum())
+
+
+for _how in ("iloc-all", "slice-all", "take-all", "failed-set"):
+    case("review2.groupby-key.%s" % _how, lambda how=_how: _gb2(how))
+case("review2.agg-no-groups", lambda: [(lambda r: (str(r.dtype), r.tolist()))(Series([1, 2]).astype(dt).groupby([N, N]).agg(lambda s: s.sum()))
+                                       for dt in ("int8", "float32", "int64", "bool")])

@@ -340,7 +340,7 @@ def reduce_groups(col, groups, op, owner, min_count=0, block_nan=None, ddof=1, s
     if d in INTS or d == "bool":
         values = col._pd_values.tolist()
         if op == "sum":
-            sums = [sum(int(values[i]) for i in p) for p in pos]
+            sums = [_wrapped(sum(int(values[i]) for i in p), d) for p in pos]
             if min_count > 0 and any(len(p) < min_count for p in pos):
                 # (pandas' _call_cython_op: an integer result with a group below min_count becomes float64, NaN there)
                 return Column("float64", np.array([float(x) if len(p) >= min_count else float("nan")
@@ -752,11 +752,23 @@ def _size_frame(g):
     return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([name, "size"], tupleize_cols=False), default_index(len(g.keys)))
 
 
+def _wrapped(total, d):
+    # (pandas sums integers in int64, or uint64 for unsigned ones: a sum beyond wraps around, as numpy's)
+    if d.startswith("u"):
+        return total % 2 ** 64
+    if d == "bool":
+        return total
+    return (total + 2 ** 63) % 2 ** 64 - 2 ** 63
+
+
 def _pointwise(src, values):
     """A function's results per group as pandas' agg_series casts them
     (_cast_pointwise_result): inferred, then an integer result back in the
     column's integer dtype and a float one in its float dtype where every
     value fits (int8 stays int8)."""
+    if not values:
+        # (no group: _from_scalars of nothing is the column's own dtype)
+        return src.take([])
     out = column_from(values)
     d = src.dtype
     if out.dtype != d and len(out) and ((d in INTS and out.dtype in INTS) or (d == "float32" and out.dtype in FLOATS)):

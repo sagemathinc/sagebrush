@@ -725,7 +725,18 @@ class Series(object):
     def _pd_select(self, positions, scalar):
         if scalar:
             return self._pd_col.value(positions[0])
-        return self._pd_take(positions)
+        out = self._pd_take(positions)
+        try:
+            origin = self._pd_origin
+        except AttributeError:
+            origin = None
+        if origin is not None and origin[1]() is self._pd_col and len(positions) == len(self) and \
+                all(p == i for i, p in enumerate(positions)):
+            # (a slice of all the rows, or a take of them in order, is a view in pandas: a view of a frame's column
+            # stays one)
+            import weakref
+            out._pd_origin = (origin[0], weakref.ref(out._pd_col))
+        return out
 
     def _pd_getitem_positions(self, key):
         if isinstance(key, slice):
@@ -744,8 +755,11 @@ class Series(object):
         return self._pd_select(*self._pd_getitem_positions(key))
 
     def __setitem__(self, key, value):
-        # (a view of a frame's column is one no longer once set, pandas' copy on write)
+        self._pd_setitem(key, value)
+        # (a view of a frame's column is one no longer once set, pandas' copy on write; a failed setting copies nothing)
         self._pd_origin = None
+
+    def _pd_setitem(self, key, value):
         if _is_2d_bool(key):
             raise ValueError("Array conditional must be same shape as self")
         if X.is_scalar_key(key):
@@ -1414,8 +1428,11 @@ class _SeriesILoc(object):
         return s._pd_select(*X.iloc_positions(k, len(s), labels=s._pd_index))
 
     def __setitem__(self, key, value):
+        self._pd_set(key, value)
+        self._pd_obj._pd_origin = None
+
+    def _pd_set(self, key, value):
         s = self._pd_obj
-        s._pd_origin = None
         value = _unbox_0d(value)
         if isinstance(key, np.ndarray) and key.ndim > 1:
             raise ValueError("Cannot set values with ndim > 1")
@@ -1437,8 +1454,8 @@ class _SeriesLoc(object):
         return s._pd_select(*X.loc_positions(s._pd_index, X.apply_if_callable(key, s), read=True))
 
     def __setitem__(self, key, value):
-        self._pd_obj._pd_origin = None
         self._pd_obj._pd_set_loc(key, value)
+        self._pd_obj._pd_origin = None
 
 
 def diff_column(col, periods):
