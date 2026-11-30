@@ -154,6 +154,9 @@ try {
   await key("y"); check(await until(`!document.querySelector('[data-rd-id=${J(second)}]') && !!document.querySelector('.rd-item.sel')`), "…y archives it, and the next opens");
   await ev("document.querySelector('[data-rd-view=starred]').click()"); check(await until("document.querySelectorAll('.rd-item').length === 1"), "…Starred shows the starred one, archived or not");
   await ev("document.querySelector('[data-rd-view=all]').click()");
+  await key("f"); const f0 = await selId(); await key("j");
+  check(await until(`document.querySelector('.rd-full') && document.querySelector('.rd-item.sel')?.dataset.rdId !== ${J(f0)}`), "…f is full screen, and the keys still page there");
+  await key("Escape"); check(await until("!document.querySelector('.rd-full')"), "…Esc leaves full screen");
   await ev("document.querySelector('[data-mode=log]').click()"); check(await until("!document.querySelector('.pc-stream').hidden && document.querySelector('.pc-reader').hidden"), "the chat log again, one click");
   const shot = await send("Page.captureScreenshot", { format: "png" });
   if (shot?.data && process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from(shot.data, "base64"));

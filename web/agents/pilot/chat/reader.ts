@@ -13,7 +13,7 @@ export type ReaderCtx = {
   agentId: string;
   agent(): Agent | undefined;
   messages(): Msg[];
-  receipts(): { id: string; t: number }[];
+  receipts(): { id: string; t: number; title?: string }[];
   turnNode(a: Agent, t: Turn): HTMLElement;
   messageNode(a: Agent, m: Message, open: boolean): HTMLElement;
   personNode(a: Agent, m: Msg): HTMLElement;
@@ -47,7 +47,7 @@ export function firstLine(text: string, max = 120): string {
 }
 
 /** the items: each turn with what started it and what came in while it ran; a message no turn answered is its own */
-export function readerItems(a: Agent, msgs: Msg[], receipts: { id: string; t: number }[]): Item[] {
+export function readerItems(a: Agent, msgs: Msg[], receipts: { id: string; t: number; title?: string }[]): Item[] {
   const turns = a.thread.entries.filter((e) => e.kind === "turn") as Turn[];
   const starts: Start[] = [
     ...(a.thread.entries.filter((e) => e.kind === "user") as UserEntry[]).map((u) => ({ kind: "user" as const, u, t: u.time })),
@@ -76,6 +76,12 @@ export function readerItems(a: Agent, msgs: Msg[], receipts: { id: string; t: nu
       priority: asking ? "high" : meta?.priority ?? (machine ? "low" : "normal"),
       sig: `${t.parts.length}|${t.state}|${t.outcome ?? ""}|${Object.values(t.tools).map((x) => x.status + x.output.length).join(",")}|${Object.values(t.attention).map((x) => x.state).join(",")}|${t.parts.map((p) => ("text" in p ? (p as { text: string }).text.length : 0)).join(",")}|${extra.map((x) => x.key).join(",")}` });
   }
+  const placed = new Set(items.flatMap((i) => i.extra.map((x) => x.key)));
+  for (const m of msgs) if (m.from === a.name && !placed.has(`m:${m.id}`))
+    items.push({ id: `o:${m.id}`, first: m.t, last: m.t, extra: [{ t: m.t, key: `m:${m.id}`, node: () => ctxRef.messageNode(a, m, true) }], running: false, waiting: m.state === "queued",
+      from: `${a.name} to ${m.to}`, subject: firstLine(m.text) || "(no text)", priority: "low", sig: m.state ?? "" });
+  for (const r of receipts) if (!placed.has(`s:${r.id}`))
+    items.push({ id: `s:${r.id}`, first: r.t, last: r.t, extra: [{ t: r.t, key: `s:${r.id}`, node: () => ctxRef.receiptNode(r.id) }], running: false, waiting: false, from: "You", subject: r.title || "Signed action", priority: "normal", sig: "" });
   for (const s of starts) if (!used.has(s)) {
     const text = s.kind === "user" ? s.u.text : s.m.text, machine = s.kind === "msg" && s.m.from !== "you";
     items.push({ id: s.kind === "user" ? `u:${s.u.id}` : `m:${s.m.id}`, first: s.t, last: s.t, start: s, extra: [], running: false, waiting: s.kind === "msg" && s.m.state === "queued",
@@ -153,7 +159,7 @@ export function mountReader(host: HTMLElement, ctx: ReaderCtx) {
   host.addEventListener("change", (ev) => { const t = ev.target as HTMLInputElement; if (t.dataset.rd === "showarch") { showArchived = t.checked; render(); } });
   // (keys, as in CoCalc's reader; not while typing, not with a modifier, only while this view is on screen)
   const onKey = (ev: KeyboardEvent) => {
-    if (!host.isConnected || host.offsetParent === null || ev.ctrlKey || ev.metaKey || ev.altKey || /INPUT|TEXTAREA|SELECT/.test((ev.target as HTMLElement).tagName) || document.querySelector("dialog[open]")) return;
+    if (!host.isConnected || !host.getClientRects().length || ev.ctrlKey || ev.metaKey || ev.altKey || /INPUT|TEXTAREA|SELECT/.test((ev.target as HTMLElement).tagName) || document.querySelector("dialog[open]")) return;
     const k = ev.key, map: Record<string, string> = { j: "older", ArrowDown: "older", k: "newer", ArrowUp: "newer", u: "nextunread", y: "archive", m: "unread", s: "star", f: "full", "?": "about" };
     if (k === "Escape" && full) { act("full"); ev.preventDefault(); return; }
     if (k === "Escape" && host.querySelector(".rd-about")) { host.querySelector(".rd-about")!.remove(); return; }
@@ -190,6 +196,7 @@ export function mountReader(host: HTMLElement, ctx: ReaderCtx) {
   }
 
   function render() {
+    ctxRef = ctx;
     const a = ctx.agent(); if (!a) return;
     items = readerItems(a, ctx.messages(), ctx.receipts());
     const narrow = host.classList.contains("rd-narrow");

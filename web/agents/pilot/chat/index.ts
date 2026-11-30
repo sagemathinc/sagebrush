@@ -140,7 +140,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   }
   function render() {
     const a = agent();
-    if (!a) { stream.innerHTML = `<div class="pc-empty">This agent is gone.</div>`; return; }
+    if (!a) { stream.innerHTML = `<div class="pc-empty">This agent is gone.</div>`; stream.hidden = false; readerEl.hidden = true; return; }
     if (mode === "turns") { reader?.render(); controls(a); return; }
     const bottom = atBottom(), all = items(a);
     let start = firstKey ? all.findIndex((x) => x.key === firstKey) : -1;
