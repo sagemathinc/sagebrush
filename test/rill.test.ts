@@ -412,9 +412,10 @@ cases = {
   "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 136,
   "order(z)": 50 * 32 * 2 + 50 * 64,
   "order(x, y)": 50 * 32 * 2 + 50 * 32 * 2,
-  # (strings: the sort keys are the strings' collation keys, held as character elements)
-  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136,
-  "order(ch)": 2 * 32 * 2 + 2 * 136,
+  # (strings: the sort keys are the strings' collation keys, held as character elements, and the keys' own
+  # characters, collate.key_bytes: 6 bytes each of 3 a character and 2 separators, a 64-byte header)
+  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136 + 2 * (6 * 5 + 64),
+  "order(ch)": 2 * 32 * 2 + 2 * 136 + 2 * (6 * 5 + 64),
   "xa[j] <- 0L": 50 * 32 + 50 * 32 + 32,
   "xa[[3]] <- 7L": 50 * 32 + 50 * 32 + 32,
   'wa["a1"] <- 1': 51 * 64 + 50 * 32 + 64 + 51 * 32 + 51 * 136,

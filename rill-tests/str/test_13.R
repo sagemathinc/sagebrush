@@ -94,3 +94,13 @@ x <- c("Ss", "AE", "iJA", "ĲA", "oEa", "ss", "œa", "AEA", "Æa", "oea", "sSA",
   "AEa", "Oe", "SSa", "aeA", "SsA", "sS", "ŒA", "IJA", "aEA", "ssA", "Ij", "OEA", "œA", "oE", "ae", "oEA",
   "ÆA", "Œa", "SSA", "IjA")
 cat(sort(x), sep = '\n'); cat('\n')
+#-- compare-whitespace-controls
+"\t" < "a"; "\n" <= "\n"; "\v" >= "\v"; "\t" < " "; "\t" < "\n"; "\r" > "\f"; "a\tb" < "a b"; "\t" < "_"
+#-- compare-ignored-controls
+"a\001b" < "ab"; "ab" < "a\001b"; "a\001" < "a"; "\001" < ""; "" < "\037"; "\177" < "a"; "a\033b" > "a"
+#-- sort-controls
+x <- c("a", "\ta", "\t", " ", "b", "a\t", "\na", "\001", ""); order(x); sort(c("b\001", "b", "a\001", "\001a"))
+#-- sort-order-long-strings
+x <- paste0(rep("a", 2000L), collapse = ""); length(sort(rep(x, 2000L))); length(order(rep(x, 2000L))); y <- c(paste0(rep("b", 3000L), collapse = ""), paste0(rep("a", 3000L), collapse = "")); order(y)
+#-- factor-levels-controls
+levels(factor(c("b", "\ta", "a", "\na"))); max(c("\t", " ", "a"))

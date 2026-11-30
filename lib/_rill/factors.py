@@ -114,7 +114,9 @@ def factor(sess, call, args, force_ordered=False):
         ordered = "ordered" in _class(x) if o is MISSING else _flag(o, "ordered =")
     if _arg(args, "nmax") is not MISSING:
         raise NotSupported("factor(nmax =)")
-    with mem.reserve(n, "integer", (n, "character"), (n, "character")):
+    # (the codes, the values as strings, the levels, and the levels' collation keys at most one a value)
+    with mem.reserve(n, "integer", (n, "character"), (n, "character"),
+                     extra_bytes=collate.key_bytes(x.data) if x.type == "character" else 0):
         values = _strings(x, "factor()")
         lv = _arg(args, "levels")
         if lv is MISSING:

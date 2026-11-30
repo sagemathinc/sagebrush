@@ -125,6 +125,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "ae\naE\nAe\nAE\næ\nÆ\naea\naeA\naEa\naEA\nAea\nAeA\nAEa\nAEA\næa\næA\nÆa\nÆA\nij\niJ\nĳ\nIj\nIJ\nĲ\nija\nijA\niJa\niJA\nĳa\nĳA\nIja\nIjA\nIJa\nIJA\nĲa\nĲA\noe\noE\nOe\nOE\nœ\nŒ\noea\noeA\noEa\noEA\nOea\nOeA\nOEa\nOEA\nœa\nœA\nŒa\nŒA\nss\nsS\nSs\nSS\nß\nssa\nssA\nsSa\nsSA\nSsa\nSsA\nSSa\nSSA\nßa\nßA\n\n"
+  },
+  {
+   "id": "compare-whitespace-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "compare-ignored-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "sort-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8 9 3 2 7 4 1 6 5\n[1] \"a\\001\" \"\\001a\" \"b\\001\" \"b\"    \n"
+  },
+  {
+   "id": "sort-order-long-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2000\n[1] 2000\n[1] 2 1\n"
+  },
+  {
+   "id": "factor-levels-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\\ta\" \"\\na\" \"a\"   \"b\"  \n[1] \"a\"\n"
   }
  ],
  "file": "rill-tests/str/test_13.R",

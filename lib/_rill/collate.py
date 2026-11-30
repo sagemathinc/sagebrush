@@ -4,22 +4,25 @@ observed by sorting printable ASCII and the Latin letters U+00C0..U+017F, alone,
 
 A string's key compares at three levels, each over the whole string before the next:
 
-- primary, character by character: space, then the punctuation and symbols in the order below, then the digits,
-  then the letters a..z, an accented letter as its base letter; ı, ŋ, ĸ, ŧ and þ are letters of their own, right
-  after i, n, q, t and z; æ, œ and ß are "ae", "oe" and "ss", and ĳ is "ij" (a shorter string that begins a longer
-  one first);
+- primary, character by character: tab, newline, vertical tab, form feed, return and space, then the
+  punctuation and symbols in the order below, then the digits, then the letters a..z, an accented letter as its
+  base letter; ı, ŋ, ĸ, ŧ and þ are letters of their own, right after i, n, q, t and z; æ, œ and ß are "ae", "oe"
+  and "ss", and ĳ is "ij" (a shorter string that begins a longer one first);
 - secondary, character by character: no accent, then the accents in the order below (æ and œ have one past
   every accent, ß one between the cedilla and ſ's);
 - tertiary, character by character: lowercase, then ĳ's, then uppercase, then Ĳ's.
 
-Other text (other symbols and scripts, combining accents, control characters) is ordered by rules Rill doesn't
-model yet, and is refused.
+The other control characters are ignored.  Other text (other symbols and scripts, combining accents) is ordered
+by rules Rill doesn't model yet, and is refused.
 """
 
 from .eval import NotSupported
 
-# the printable ASCII characters that aren't letters, in the oracle's order (R 4.5.3: sort() of each as a string)
-_ORDER = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789"
+# the ASCII characters that aren't letters, in the oracle's order (R 4.5.3: sort() of each as a string): the
+# whitespace controls tab, newline, vertical tab, form feed and return before the space; the other controls are
+# ignored altogether ("a\001b" neither < nor > "ab")
+_ORDER = "\t\n\v\f\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789"
+_IGNORED = frozenset(chr(c) for c in list(range(1, 9)) + list(range(14, 32)) + [127])
 _PRIMARY = {c: k for k, c in enumerate(_ORDER)}
 for _k, _c in enumerate("abcdefghijklmnopqrstuvwxyz"):
     _PRIMARY[_c] = len(_ORDER) + 2 * _k
@@ -44,26 +47,50 @@ _EXPANDS = {"æ": ("ae", _LIGATURE, 0), "Æ": ("ae", _LIGATURE, 2), "œ": ("oe",
             "Œ": ("oe", _LIGATURE, 2), "ß": ("ss", _SHARP, 0), "ĳ": ("ij", 0, 1), "Ĳ": ("ij", 0, 3)}
 
 
+def _weights(c):
+    """c's weights at the three levels, each a string of one character per weight (weight + 1, so that a NUL is
+    below every weight), or None for a character Rill doesn't order."""
+    if c in _IGNORED:
+        return "", "", ""
+    if c in _EXPANDS:
+        letters, acc, case = _EXPANDS[c]
+        return ("".join(chr(_PRIMARY[b] + 1) for b in letters), chr(acc + 1) + "\1" * (len(letters) - 1),
+                chr(case + 1) * len(letters))
+    lc = c.lower() if c.isupper() and (c.isascii() or c in "ŊŦÞ") else c
+    if lc in _PRIMARY:
+        w, acc = _PRIMARY[lc], 0
+    elif c in _LETTER:
+        w, acc = _LETTER[c]
+    else:
+        return None
+    return chr(w + 1), chr(acc + 1), chr(3 if c.isupper() else 1)
+
+
+# str.translate's tables, one a level, and the characters Rill orders (each translated to nothing)
+_LEVELS, _KNOWN = ({}, {}, {}), {}
+for _c in [chr(_k) for _k in range(1, 128)] + list(_LETTER) + list(_EXPANDS) + list("ıŋĸŧþŊŦÞ"):
+    _w = _weights(_c)
+    if _w is not None:
+        _KNOWN[ord(_c)] = None
+        for _table, _x in zip(_LEVELS, _w):
+            _table[ord(_c)] = _x
+
+
 def key(s):
-    """A sort key for s: its (primary, secondary, tertiary) weights."""
-    p, a, t = [], [], []
-    for c in s:
-        if c in _EXPANDS:
-            letters, acc, case = _EXPANDS[c]
-            for k, b in enumerate(letters):
-                p.append(_PRIMARY[b])
-                a.append(acc if k == 0 else 0)
-                t.append(case)
-            continue
-        lc = c.lower() if c.isupper() and (c.isascii() or c in "ŊŦÞ") else c
-        if lc in _PRIMARY:
-            p.append(_PRIMARY[lc])
-            a.append(0)
-        elif c in _LETTER:
-            w, acc = _LETTER[c]
-            p.append(w)
-            a.append(acc)
-        else:
-            raise NotSupported("ordering strings with characters other than printable ASCII and Latin letters")
-        t.append(2 if c.isupper() else 0)
-    return tuple(p), tuple(a), tuple(t)
+    """A sort key for s: its primary, secondary and tertiary weights, each level a string of one character per
+    weight (3 characters a character of s, 6 for an expansion), the levels joined by NULs."""
+    if s.translate(_KNOWN):
+        raise NotSupported("ordering strings with characters other than printable ASCII and Latin letters")
+    return "\0".join(s.translate(table) for table in _LEVELS)
+
+
+def key_bytes(strings):
+    """The bytes the keys of strings hold at once (a sort's keys, reserved with it): 6 a key character (measured on
+    the CLI's engine, Node 24.21.0: sorting 4000 strings of 2000 characters grows the peak by about 28 KB a key of
+    6002 characters over sorting 1000, 4.7 bytes a character), 3 key characters a character of s (6 for an
+    expansion), 2 separators and a string's header."""
+    total = 0
+    for s in strings:
+        if s is not None:
+            total += 6 * (3 * len(s) + 2 + 3 * sum(s.count(c) for c in _EXPANDS if c in s)) + 64
+    return total

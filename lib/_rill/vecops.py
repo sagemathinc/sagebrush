@@ -516,6 +516,14 @@ def _sort_key(t):
     return lambda e: e
 
 
+def _key_bytes(x):
+    """The bytes a sort's keys of x hold besides its elements: strings' collation keys (collate.key_bytes)."""
+    if x.type != "character":
+        return 0
+    from .collate import key_bytes
+    return key_bytes(x.data)
+
+
 def _order_of(x, decreasing):
     """Positions of x's non-NA elements in order (stable, decreasing too), then its NA positions."""
     key = _sort_key(x.type)
@@ -546,7 +554,8 @@ def sort(sess, call, args):
     nm = _names(x)
     n = len(x.data)
     # (the whole peak: the result and its names, the positions, and the sort keys)
-    with mem.reserve(n, x.type, (n, "integer"), (n, x.type), *([(n, "character")] if nm is not None else [])):
+    with mem.reserve(n, x.type, (n, "integer"), (n, x.type), *([(n, "character")] if nm is not None else []),
+                     extra_bytes=_key_bytes(x)):
         good, bad = _order_of(x, decreasing)
         if not keep_na:
             bad = []
@@ -607,7 +616,7 @@ def order(sess, call, args):
         raise RError("argument lengths differ", call)
     if len(vs) == 1:
         # (the result, the positions and the sort keys; NA last, first or dropped)
-        with mem.reserve(n, "integer", (n, "integer"), (n, vs[0].type)):
+        with mem.reserve(n, "integer", (n, "integer"), (n, vs[0].type), extra_bytes=_key_bytes(vs[0])):
             good, bad = _order_of(vs[0], decreasing)
             parts = {"last": (good, bad), "first": (bad, good), "drop": (good,)}[na_where]
             return RVector("integer", [k + 1 for k in itertools.chain(*parts)])
@@ -615,6 +624,7 @@ def order(sess, call, args):
         raise NotSupported("order() of several keys with NA")
     fs = [_sort_key(v.type) for v in vs]
     # (the result, the sorted positions and one key per key vector for each element)
-    with mem.reserve(n, "integer", (n, "integer"), *[(n, v.type) for v in vs]):
+    with mem.reserve(n, "integer", (n, "integer"), *[(n, v.type) for v in vs],
+                     extra_bytes=sum(_key_bytes(v) for v in vs)):
         idx = sorted(range(n), key=lambda k: tuple(f(v.data[k]) for f, v in zip(fs, vs)), reverse=decreasing)
         return RVector("integer", [k + 1 for k in idx])
