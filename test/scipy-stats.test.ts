@@ -234,6 +234,9 @@ test("scipy.special.rgamma, the gamma and beta quantiles at subnormal probabilit
     ["st.f.logpdf(1.001, 1e+15, 1e+15)", "-124875093.62500018", "5e-07"],
     ["st.f.pdf(0.9999999999999999, 2e+35, 2e+35)", "1.3276251999365848e-117", "1.43e-129"],
     ["st.f.logpdf(0.999, 1e+20, 3e+20)", "-18765637314635.188", "0.0751"],
+    // (moderate dofs near z = 1, where SciPy's terms (62) and the 1/u form's (25) cancel to 0.14: the formula of the
+    // smallest rounding bound, not 8e-15 off)
+    ["st.f.logpdf(0.999999999991342, 67.3775467138399, 22.35712241823141)", "0.13671865028327185", "4e-15"],
   ];
   const got: string[] = JSON.parse(py(`
 import json
@@ -248,5 +251,5 @@ print(json.dumps([repr(float(eval(c))) for c in ${JSON.stringify(cases.map((c) =
     if (!(Number.isFinite(t) && t !== 0 ? Math.abs(v - t) <= Number(bound) : v === t)) bad.push(`${expr}: ${got[i]} vs mpmath ${truth}`);
   });
   assert.deepEqual(bad, []);
-  assert.equal(cases.length, 62);
+  assert.equal(cases.length, 63);
 });

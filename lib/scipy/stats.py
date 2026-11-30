@@ -602,6 +602,9 @@ def _f_logpdf(z, n, m, old):
             mu = _special._stirling_mu
             return (0.5 * _math.log(a / s * b) - 0.5 * _math.log(2 * _math.pi) + a * _special._log1pmx(e1)
                     + b * _special._log1pmx(e2) - (mu(a) + mu(b) - mu(s)) - _math.log(z))
+    if w is not None:
+        # (n/m and u normal doubles: the formula of the smallest rounding bound, _f_logpdf_best)
+        return _f_logpdf_best(z, a, b, q, u, lu, old)
     if u <= 1:
         if w is not None:
             return old
@@ -619,23 +622,8 @@ def _f_logpdf(z, n, m, old):
             # - log Gamma(b) - a log b, by Stirling's series with its large terms cancelled analytically:
             # D = (a - 1/2) log1p(t) + a g(t) - (mu(b) - mu(a + b)), t = a/b, g(t) = (log1p(t) - t)/t, so that no
             # term of a's size cancels (F(2, m) is -(m/2 + 1) log1p(2x/m) to its last bit at x = 5e-324))
-            import _special
-            mu = _special._stirling_mu
-            if max(a, 1.0) / b < 1e-3:
-                # (b far above a and 1: D's asymptotic series, sum_k (-1)^(k+1) (B_(k+1)(a) - B_(k+1)) / (k (k + 1) b^k)
-                # (Bernoulli polynomials; DLMF 5.11.13 and 24.2.3), its terms to k = 5 each with the factor a (a - 1),
-                # so that D is 0 exactly at a = 1, where log Gamma(b + 1) - log Gamma(b) = log b)
-                # (in ratios that stay small: t = a/b, v = (a - 1)/b, w = (2a - 1)/b, so no coefficient overflows)
-                t, v, w = a / b, (a - 1) / b, (2 * a - 1) / b
-                q, q2 = t * v - 1 / (3 * b * b), t * v - 1 / (2 * b * b)
-                d = a * v * (0.5 - w / 12 + t * v / 12 - w * q / 40 + t * v * q2 / 30)
-            else:
-                t = a / b
-                g = _special._log1pmx(t) / t if t > 1e-4 else t * (-1 / 2 + t * (1 / 3 + t * (-1 / 4 + t * (1 / 5 - t / 6))))
-                dmu = mu(b) - mu(a + b) if b < 1e10 else t / (12 * (a + b))
-                d = (a - 0.5) * _math.log1p(t) + a * g - dmu
-            head = (a * _math.log(a) - _math.lgamma(a) if a < 15
-                    else 0.5 * _math.log(a) - 0.5 * _math.log(2 * _math.pi) + a - mu(a))
+            d = _lgamma_shift(a, b)
+            head = _f_head(a)
             return head + d + (a - 1) * _math.log(z) - big
         if exact_u:
             # (a log(n/m) + (a - 1) log z as a log u - log z, u a double: no a log z to cancel)
@@ -643,6 +631,135 @@ def _f_logpdf(z, n, m, old):
         return a * (_math.log(n) - _math.log(m)) + (a - 1) * _math.log(z) - big - _special_betaln(a, b)
     r = 1 / u if u < _INF else _math.exp(-lu)
     return -(a + b) * _math.log1p(r) - b * lu - _special_betaln(a, b) - _math.log(z)
+
+
+def _f_logpdf_best(z, a, b, q, u, lu, old):
+    """log f for q = n/m and u = q z normal doubles, by whichever of these formulas has the smallest rounding
+    bound, each bound eps times the sum of its terms' sizes (log B's counted twice, its own error a unit or two of
+    its size) and its arguments' propagated roundings, SciPy's formula (old) kept where its bound is within
+    the tolerance (_F_KEEP) or no other's is below an eighth of its (_F_SWITCH): at F(67.4, 22.4) near z = 1
+    SciPy's terms are 62 and the 1/u form's 25, for a value 0.14, where DiDonato and Morris's form's are 1.
+    - for a, b >= 2, DiDonato and Morris's form (_f_logpdf_dm);
+    - for u <= 1, SciPy's formula (old), and the same with a log(n/m) + (a - 1) log z as a log u - log z, so that
+      no a log z cancels;
+    - for u > 1, from 1/u: -(a + b) log1p(1/u) - b log u - log B - log z;
+    - for u <= 1, b >= 15 and b >= 100 a, b far above a: a log a - log Gamma(a) + D(a, b) + (a - 1) log z
+      - (a + b) log1p(u), D(a, b) = log Gamma(a + b) - log Gamma(b) - a log b (_lgamma_shift), as for n/m out of
+      the doubles, with a + a log z as a log(e z) (_f_head);
+    - for u > 1, a >= 15 and a >= 100 b, a far above b: -(a + b) log1p(1/u) + b log b - log Gamma(b) - (b + 1)
+      log z + D(b, a), where -b log u - log B's large terms, b log a, cancel analytically (u = a z/b), with
+      b - b log z as b log(e/z)"""
+    lz = _math.log(z)
+    lb = _special_betaln(a, b)
+    l1 = _math.log1p(u)
+    size = abs(a * _math.log(q)) + abs((a - 1) * lz) + abs((a + b) * l1) + 2 * abs(lb)
+    # (old is inf or nan where SciPy's n z/m overflows though u = (n/m) z doesn't: then not a candidate)
+    finite = abs(old) < _INF
+    if finite and size <= _F_KEEP * max(1.0, abs(old)):
+        return old
+    cands = [(size, old)] if finite else []
+    if min(a, b) >= 2:
+        cands.append(_f_logpdf_dm(z, a, b, q, u)[::-1])
+    if u <= 1:
+        cands.append((abs(a * lu) + abs(lz) + abs((a + b) * l1) + 2 * abs(lb), a * lu - lz - (a + b) * l1 - lb))
+        if b >= 15 and b >= 100 * a:
+            d, head = _lgamma_shift(a, b), _f_head(a, z, 1)
+            cands.append((abs(head) + abs(d) + abs(lz) + abs((a + b) * l1), _math.fsum((head, d, -lz, -(a + b) * l1))))
+    else:
+        t1 = (a + b) * _math.log1p(1 / u)
+        cands.append((abs(t1) + abs(b * lu) + 2 * abs(lb) + abs(lz), -t1 - b * lu - lb - lz))
+        if a >= 15 and a >= 100 * b:
+            d, head = _lgamma_shift(b, a), _f_head(b, z, -1)
+            cands.append((abs(t1) + abs(head) + abs(lz) + abs(d), _math.fsum((-t1, head, -lz, d))))
+    best = min(cands, key=lambda c: c[0])
+    if finite and best[0] * _F_SWITCH >= size:
+        return old
+    return best[1]
+
+
+# (SciPy's formula is kept where its bound is at most this many eps of max(1, |log f|), the 4e-15 tolerance, or
+# where no other formula's bound is below 1/_F_SWITCH of its: bounds within a small factor of each other say
+# nothing of which value is closer, and a switch there moved values by a unit or two either way)
+_F_KEEP = 18
+_F_SWITCH = 8
+
+
+def _f_head(a, z=None, sign=0):
+    """a log a - log Gamma(a), by Stirling's series from 15: 1/2 log a - 1/2 log(2 pi) + a - mu(a); with z, plus
+    sign a log z, where for a >= 15 a + sign a log z is a log(e z) or a log(e/z), one log of a product, so that a
+    huge a's two large terms round once"""
+    import _special
+    if a < 15:
+        h = a * _math.log(a) - _math.lgamma(a)
+        return h if z is None else h + sign * a * _math.log(z)
+    if z is None:
+        return 0.5 * _math.log(a) - 0.5 * _math.log(2 * _math.pi) + a - _special._stirling_mu(a)
+    rest = 0.5 * _math.log(a) - 0.5 * _math.log(2 * _math.pi) - _special._stirling_mu(a)
+    ez = _math.e * z if sign > 0 else _math.e / z
+    big = a * _math.log(ez) if _TINY <= ez < _INF else a + sign * a * _math.log(z)
+    return big + rest
+
+
+def _lgamma_shift(a, b):
+    """D = log Gamma(a + b) - log Gamma(b) - a log b for b >= 15 and b >= 100 a, by Stirling's series with its large
+    terms cancelled analytically: D = (a - 1/2) log1p(t) + a g(t) - (mu(b) - mu(a + b)), t = a/b, g(t) = (log1p(t) -
+    t)/t, so that no term of a's size cancels"""
+    import _special
+    mu = _special._stirling_mu
+    if max(a, 1.0) / b < 1e-3:
+        # (b far above a and 1: D's asymptotic series, sum_k (-1)^(k+1) (B_(k+1)(a) - B_(k+1)) / (k (k + 1) b^k)
+        # (Bernoulli polynomials; DLMF 5.11.13 and 24.2.3), its terms to k = 5 each with the factor a (a - 1),
+        # so that D is 0 exactly at a = 1, where log Gamma(b + 1) - log Gamma(b) = log b)
+        # (in ratios that stay small: t = a/b, v = (a - 1)/b, w = (2a - 1)/b, so no coefficient overflows)
+        t, v, w = a / b, (a - 1) / b, (2 * a - 1) / b
+        q, q2 = t * v - 1 / (3 * b * b), t * v - 1 / (2 * b * b)
+        return a * v * (0.5 - w / 12 + t * v / 12 - w * q / 40 + t * v * q2 / 30)
+    t = a / b
+    g = _special._log1pmx(t) / t if t > 1e-4 else t * (-1 / 2 + t * (1 / 3 + t * (-1 / 4 + t * (1 / 5 - t / 6))))
+    dmu = mu(b) - mu(a + b) if b < 1e10 else t / (12 * (a + b))
+    return (a - 0.5) * _math.log1p(t) + a * g - dmu
+
+
+def _f_logpdf_dm(z, a, b, q, u):
+    """(log f, the sum of its terms' sizes and its arguments' propagated roundings, over eps) by DiDonato and
+    Morris's form, log(ab/(a+b))/2 - log(2 pi)/2 +
+    a (log1p(e1) - e1) + b (log1p(e2) - e2) - (mu(a) + mu(b) - mu(a + b)) - log z, e1 = (z - 1)/(u + 1), e2 = -q e1,
+    for a, b >= 2 and q = n/m, u = q z normal doubles"""
+    import _special
+    e1 = (z - 1) / (u + 1)
+    e2 = -q * e1
+    if not (e1 > -1 and e2 > -1):
+        return _NAN, _INF
+    s = a + b
+    # (e1, e2 a few roundings each, log1pmx's slope -e/(1 + e): a e1^2/(1 + e1) and b e2^2/(1 + e2) more, large where w
+    # is far below or above the mean, where 1 + e1 = w/x0 is formed by cancellation)
+    prop = 4 * (a * e1 * e1 / (1 + e1) + b * e2 * e2 / (1 + e2))
+    terms = (0.5 * _math.log(a / s * b), -0.5 * _math.log(2 * _math.pi), a * _special._log1pmx(e1),
+             b * _special._log1pmx(e2), -(_stirling_mu_ext(a) + _stirling_mu_ext(b) - _stirling_mu_ext(s)),
+             -_math.log(z))
+    return (terms[0] + terms[1] + terms[2] + terms[3] + terms[4] + terms[5]), _math.fsum(abs(t) for t in terms) + prop
+
+
+def _stirling_mu_ext(x):
+    """log Gamma(x) - ((x - 1/2) log x - x + log(2 pi)/2) for x >= 2: Stirling's series (_stirling_mu) from 15, below
+    by mu(y) = mu(y + 1) + g(y), g(y) = (y + 1/2) log1p(1/y) - 1 = sum_{j >= 2} (-1)^j (j - 1)/(2 j (j + 1)) y^-j, the
+    series summed (t = 1/y <= 1/2), so that no term of the size of log Gamma cancels"""
+    import _special
+    if x >= 15:
+        return _special._stirling_mu(x)
+    k = int(_math.ceil(15 - x))
+    total = _special._stirling_mu(x + k)
+    for i in range(k):
+        t = 1 / (x + i)
+        tj, g = t * t, 0.0
+        for j in range(2, 200):
+            term = (j - 1) / (2 * j * (j + 1)) * tj
+            g += term if j % 2 == 0 else -term
+            if term < 1e-18 * g:
+                break
+            tj *= t
+        total += g
+    return total
 
 
 def _f_logpdf_tiny(z, n, m):
