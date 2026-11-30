@@ -59,7 +59,8 @@ function start(m: Boot) {
   ctlWords = c;
   let ex: any;
   try {
-    ex = new WebAssembly.Instance(m.module, { env: { memory: m.memory } }).exports;
+    // (sb.poll: a helper never stops on its own; the caller takes a Stop between jobs, src/runtime/nd.ts)
+    ex = new WebAssembly.Instance(m.module, { env: { memory: m.memory }, sb: { poll: () => 0 } }).exports;
     ex.__stack_pointer.value = m.stackTop;
   } catch (e) {
     return refuse(`the pool's helper could not start: ${String((e as Error)?.message ?? e)}`);

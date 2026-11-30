@@ -170,6 +170,10 @@ pub unsafe extern "C" fn vsincos(x: *const f64, y: *mut f64, n: usize, tab: *con
     let t = Tab(tab);
     let mut left = 0;
     for i in 0..n {
+        // (Stop polled every 2^16 elements)
+        if i & 0xffff == 0xffff && crate::stop() {
+            return left as i32;
+        }
         let v = *x.add(i);
         let av = f64x2_extract_lane::<0>(f64x2_abs(f64x2_splat(v)));
         let r = if !(av < 1647099.3291652855) {

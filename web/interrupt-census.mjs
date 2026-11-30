@@ -44,7 +44,8 @@ export function census() {
   const runtime = readdirSync(join(ROOT, "src/runtime")).filter((f) => f.endsWith(".ts")).sort();
   const wasmModules = runtime
     .filter((f) => /WebAssembly\.(instantiate|Module|Instance)/.test(read(`src/runtime/${f}`)))
-    .map((f) => ({ module: f, reads_interrupt: /\bINTR\b|interrupted/.test(read(`src/runtime/${f}`)) }));
+    // (the flag read directly, or through interrupt.ts's ctrlCPending/consumeCtrlC, as the kernels' sb.poll import reads it)
+    .map((f) => ({ module: f, reads_interrupt: /\bINTR\b|interrupted|ctrlCPending|consumeCtrlC/.test(read(`src/runtime/${f}`)) }));
   const pollSites = Object.fromEntries(
     runtime.map((f) => [f, (read(`src/runtime/${f}`).match(/pollInterrupt|INTR\[0\]/g) ?? []).length]).filter(([, n]) => n > 0),
   );

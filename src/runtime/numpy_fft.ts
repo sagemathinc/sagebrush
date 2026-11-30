@@ -8,6 +8,7 @@ import { newBuiltinModule } from "./modules";
 import { wasmFFT, wasmRfftRows } from "./kernels";
 import { admitWork, ARRAY_LIMITS } from "./numpy";
 import * as FD from "./fdlibm";
+import { pollInterrupt } from "./ops";
 
 // cos/sin of 2 pi/3, 4 pi/3, 2 pi/5, 4 pi/5, for the WebAssembly kernels
 // (the same values stockhamI computes)
@@ -78,6 +79,8 @@ function table(n: number) {
   return cached("t" + n, 12 * n, () => {
     const c = new Float64Array(n >> 1), s = new Float64Array(n >> 1);
     for (let k = 0; k < n >> 1; k++) {
+      // (Stop, every 2^16 entries: an interrupted table is never cached, cached() keeping only one made)
+      if ((k & 0xffff) === 0xffff) pollInterrupt();
       [c[k], s[k]] = cs2pi(k, n);
     }
     const rev = new Uint32Array(n);
@@ -107,6 +110,7 @@ function fft2(re: Float64Array, im: Float64Array, inverse: boolean) {
   }
   const sgn = inverse ? 1 : -1;
   for (let len = 2; len <= n; len <<= 1) {
+    pollInterrupt(); // (Stop, once a stage)
     const half = len >> 1, step = n / len;
     for (let i = 0; i < n; i += len) {
       for (let k = 0, t = 0; k < half; k++, t += step) {
@@ -130,6 +134,7 @@ function chirp(n: number, inverse: boolean) {
     const sg = inverse ? 1 : -1;
     const cr = new Float64Array(n), ci = new Float64Array(n);
     for (let k = 0; k < n; k++) {
+      if ((k & 0xffff) === 0xffff) pollInterrupt();
       const t = (Math.PI * ((k * k) % (2 * n))) / n;
       cr[k] = FD.cos(t);
       ci[k] = sg * FD.sin(t);
@@ -167,6 +172,7 @@ function twiddle(n: number) {
   return cached("w" + n, 16 * n, () => {
     const c = new Float64Array(n), s = new Float64Array(n);
     for (let k = 0; k < n; k++) {
+      if ((k & 0xffff) === 0xffff) pollInterrupt();
       [c[k], s[k]] = cs2pi(k, n);
     }
     return { c, s };
@@ -181,6 +187,7 @@ function stockhamI(x: Float64Array, N: number, factors: number[], inverse: boole
   const vr = new Float64Array(16), vi = new Float64Array(16), wr = new Float64Array(16), wi = new Float64Array(16);
   let Ns = 1;
   for (const R of factors) {
+    pollInterrupt(); // (Stop, once a stage)
     const stride = N / R, blocks = stride / Ns, step = N / (Ns * R);
     const S2 = 2 * stride, N2 = 2 * Ns;
     if (R === 4) {
@@ -396,6 +403,7 @@ newBuiltinModule("_npfft", (m) => {
     if (f && wasmRfftRows(d, data.offset, R, N, od, 2 * out.offset, f, twiddle(N / 2), twiddle(N), RADIX_CONSTS)) return null;
     const re = new Float64Array(H), im = new Float64Array(H);
     for (let r = 0; r < R; r++) {
+      pollInterrupt();
       rfftEven(d, data.offset + r * N, N, re, im);
       for (let k = 0; k < H; k++) {
         od[2 * (r * H + k)] = re[k];
@@ -412,6 +420,7 @@ newBuiltinModule("_npfft", (m) => {
     const f = factorize(N);
     if (f && N > 1) {
       for (let r = 0; r < R; r++) {
+        pollInterrupt();
         const base = 2 * (data.offset + r * N);
         stockhamI(d.subarray(base, base + 2 * N), N, f, !!inverse);
       }
@@ -419,6 +428,7 @@ newBuiltinModule("_npfft", (m) => {
     }
     const re = new Float64Array(N), im = new Float64Array(N);
     for (let r = 0; r < R; r++) {
+      pollInterrupt();
       const base = 2 * (data.offset + r * N);
       for (let k = 0; k < N; k++) {
         re[k] = d[base + 2 * k];

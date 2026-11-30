@@ -5,7 +5,7 @@
 //! stored transposed, so that those walks are contiguous and the
 //! elementwise ones run two lanes at a time.
 
-use crate::{abs, axpy, axpy_neg, dot4, hypot, jsmax, ld, sqrt, st};
+use crate::{abs, axpy, axpy_neg, dot4, hypot, jsmax, ld, sqrt, st, Poll};
 use core::arch::wasm32::*;
 
 /// Euclidean norm of x[0..n], scaled to avoid overflow (nrm2 in the TS).
@@ -83,7 +83,11 @@ unsafe fn swap(x: *mut f64, y: *mut f64, len: usize) {
 #[no_mangle]
 pub unsafe extern "C" fn dgeqr(c: *mut f64, m: usize, n: usize, v: *mut f64, beta: *mut f64, q: *mut f64, qc: usize) {
     let k = if m < n { m } else { n };
+    let mut poll = Poll::new();
     for j in 0..k {
+        if poll.tick(3 * m + 1) {
+            return;
+        }
         let cj = c.add(j * m);
         let norm = nrm2(cj.add(j), m - j);
         let vj = v.add(j * m);
@@ -106,6 +110,9 @@ pub unsafe extern "C" fn dgeqr(c: *mut f64, m: usize, n: usize, v: *mut f64, bet
         let vv = dot4(vj.add(j), vj.add(j), m - j);
         let b = if vv == 0.0 { 0.0 } else { 2.0 / vv };
         for col in j..n {
+            if poll.tick(2 * (m - j) + 1) {
+                return;
+            }
             let cc = c.add(col * m);
             let mut sum = dot4(vj.add(j), cc.add(j), m - j);
             sum *= b;
@@ -114,6 +121,9 @@ pub unsafe extern "C" fn dgeqr(c: *mut f64, m: usize, n: usize, v: *mut f64, bet
         *beta.add(j) = b;
     }
     for col in 0..qc {
+        if poll.tick(m + 1) {
+            return;
+        }
         let qq = q.add(col * m);
         for i in 0..m {
             *qq.add(i) = 0.0;
@@ -128,6 +138,9 @@ pub unsafe extern "C" fn dgeqr(c: *mut f64, m: usize, n: usize, v: *mut f64, bet
             continue;
         }
         for col in 0..qc {
+            if poll.tick(2 * (m - j) + 1) {
+                return;
+            }
             let qq = q.add(col * m);
             let mut sum = dot4(vj.add(j), qq.add(j), m - j);
             if sum == 0.0 {
@@ -145,12 +158,16 @@ pub unsafe extern "C" fn dgeqr(c: *mut f64, m: usize, n: usize, v: *mut f64, bet
 /// increasing order.  As qrQtb() in the TS.
 #[no_mangle]
 pub unsafe extern "C" fn dqtb(v: *const f64, beta: *const f64, m: usize, k: usize, b: *mut f64, nb: usize) {
+    let mut poll = Poll::new();
     for j in 0..k {
         let (vj, bj) = (v.add(j * m), *beta.add(j));
         if bj == 0.0 {
             continue;
         }
         for col in 0..nb {
+            if poll.tick(2 * (m - j) + 1) {
+                return;
+            }
             let bb = b.add(col * m);
             let mut sum = dot4(vj.add(j), bb.add(j), m - j);
             if sum == 0.0 {
@@ -190,7 +207,11 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
         e!(j) = 0.0;
     }
     // Householder reduction to tridiagonal form
+    let mut poll = Poll::new();
     for i in (1..n).rev() {
+        if poll.tick(3 * i + 1) {
+            return 0;
+        }
         let mut scale = 0.0;
         let mut h = 0.0;
         for k in 0..i {
@@ -220,6 +241,9 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
                 e!(j) = 0.0;
             }
             for j in 0..i {
+                if poll.tick(2 * (i - j) + 1) {
+                    return 0;
+                }
                 f = d!(j);
                 v!(j, i) = f;
                 g = e!(j) + v!(j, j) * f;
@@ -238,6 +262,9 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
             let hh = f / (h + h);
             axpy_neg(e, d, hh, i);
             for j in 0..i {
+                if poll.tick(2 * (i - j) + 1) {
+                    return 0;
+                }
                 f = d!(j);
                 g = e!(j);
                 // V[k][j] -= f e[k] + g d[k], k = j..i-1
@@ -260,6 +287,9 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
     }
     // accumulate the transformations
     for i in 0..n - 1 {
+        if poll.tick(2 * (i + 1)) {
+            return 0;
+        }
         v!(n - 1, i) = v!(i, i);
         v!(i, i) = 1.0;
         let h = d!(i + 1);
@@ -269,6 +299,9 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
                 d!(k) = *ci.add(k) / h;
             }
             for j in 0..=i {
+                if poll.tick(2 * (i + 1)) {
+                    return 0;
+                }
                 let cj = w.add(j * n);
                 let mut g = 0.0;
                 for k in 0..=i {
@@ -296,6 +329,9 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
     let mut tst1 = 0.0;
     let eps = f64::EPSILON;
     for l in 0..n {
+        if poll.tick(n + 1) {
+            return 0;
+        }
         tst1 = jsmax(tst1, abs(d!(l)) + abs(e!(l)));
         let mut m = l;
         while m < n {
@@ -310,6 +346,9 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
                 iter += 1;
                 if iter > 300 {
                     return 1;
+                }
+                if poll.tick(n + 1) {
+                    return 0;
                 }
                 let mut g = d!(l);
                 let mut p = (d!(l + 1) - g) / (2.0 * e!(l));
@@ -333,6 +372,9 @@ pub unsafe extern "C" fn dsyev(w: *mut f64, n: usize, d: *mut f64, e: *mut f64) 
                 let mut s = 0.0;
                 let mut s2 = 0.0;
                 for i in (l..m).rev() {
+                    if poll.tick(3 * n + 1) {
+                        return 0;
+                    }
                     c3 = c2;
                     c2 = c;
                     s2 = s;
@@ -421,7 +463,11 @@ pub unsafe extern "C" fn dgeev(hm: *mut f64, n: usize, w: *mut f64, d: *mut f64,
             *e.add($i)
         };
     }
+    let mut poll = Poll::new();
     for i in 0..n {
+        if poll.tick(n + 1) {
+            return 0;
+        }
         for j in 0..n {
             v!(i, j) = if i == j { 1.0 } else { 0.0 };
         }
@@ -433,6 +479,9 @@ pub unsafe extern "C" fn dgeev(hm: *mut f64, n: usize, w: *mut f64, d: *mut f64,
     let high = n - 1;
     // reduce to Hessenberg form (orthes)
     for m in low + 1..high {
+        if poll.tick(3 * n) {
+            return 0;
+        }
         let mut scale = 0.0;
         for i in m..=high {
             scale += abs(h!(i, m - 1));
@@ -457,15 +506,24 @@ pub unsafe extern "C" fn dgeev(hm: *mut f64, n: usize, w: *mut f64, d: *mut f64,
                 *fj.add(j) = 0.0;
             }
             for i in (m..=high).rev() {
+                if poll.tick(cnt + 1) {
+                    return 0;
+                }
                 axpy(fj, hm.add(i * n + m), o!(i), cnt);
             }
             for j in 0..cnt {
                 *fj.add(j) /= hh;
             }
             for i in m..=high {
+                if poll.tick(cnt + 1) {
+                    return 0;
+                }
                 axpy_neg(hm.add(i * n + m), fj, o!(i), cnt);
             }
             for i in 0..=high {
+                if poll.tick(2 * (high - m + 1)) {
+                    return 0;
+                }
                 let mut f = 0.0;
                 for j in (m..=high).rev() {
                     f += o!(j) * h!(i, j);
@@ -483,6 +541,9 @@ pub unsafe extern "C" fn dgeev(hm: *mut f64, n: usize, w: *mut f64, d: *mut f64,
                 o!(i) = h!(i, m - 1);
             }
             for j in m..=high {
+                if poll.tick(2 * (high - m + 1)) {
+                    return 0;
+                }
                 let col = w.add(j * n);
                 let mut g = 0.0;
                 for i in m..=high {
@@ -504,6 +565,9 @@ pub unsafe extern "C" fn dgeev(hm: *mut f64, n: usize, w: *mut f64, d: *mut f64,
     let (mut t, mut wv, mut x, mut y): (f64, f64, f64, f64) = (0.0, 0.0, 0.0, 0.0);
     let mut norm = 0.0;
     for i in 0..n {
+        if poll.tick(n + 1) {
+            return 0;
+        }
         let j0 = if i > 0 { i - 1 } else { 0 };
         for j in j0..n {
             norm += abs(h!(i, j));
@@ -533,6 +597,9 @@ pub unsafe extern "C" fn dgeev(hm: *mut f64, n: usize, w: *mut f64, d: *mut f64,
         };
     }
     while big_n >= low {
+        if poll.tick(4 * n) {
+            return 0;
+        }
         let nb = big_n;
         let mut l = nb;
         while l > low {
@@ -689,6 +756,9 @@ pub unsafe extern "C" fn dgeev(hm: *mut f64, n: usize, w: *mut f64, d: *mut f64,
             }
             let mut k = m;
             while k <= nb - 1 {
+                if poll.tick(4 * n) {
+                    return 0;
+                }
                 let notlast = k != nb - 1;
                 if k != m {
                     p = H!(k, k - 1);
@@ -793,6 +863,9 @@ pub unsafe extern "C" fn dgeev(hm: *mut f64, n: usize, w: *mut f64, d: *mut f64,
                 H!(nb, nb) = 1.0;
                 let mut i = nb - 1;
                 while i >= 0 {
+                    if poll.tick(2 * (nb - i) as usize + 2) {
+                        return 0;
+                    }
                     wv = H!(i, i) - p;
                     r = 0.0;
                     for j in l..=nb {
@@ -836,6 +909,9 @@ pub unsafe extern "C" fn dgeev(hm: *mut f64, n: usize, w: *mut f64, d: *mut f64,
                 H!(nb, nb) = 1.0;
                 let mut i = nb - 2;
                 while i >= 0 {
+                    if poll.tick(4 * (nb - i) as usize + 4) {
+                        return 0;
+                    }
                     let mut ra = 0.0;
                     let mut sa = 0.0;
                     for j in l..=nb {
@@ -895,6 +971,9 @@ pub unsafe extern "C" fn dgeev(hm: *mut f64, n: usize, w: *mut f64, d: *mut f64,
             }
             let kmax = if j < hi - 1 { j } else { hi - 1 };
             for k in lo..=kmax {
+                if poll.tick(hi - lo + 1) {
+                    return 0;
+                }
                 axpy(tmp.add(lo), w.add(k * n + lo), h!(k, j), hi - lo);
             }
             for i in lo..hi {
@@ -959,7 +1038,11 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
         *v.add(i) = 0.0;
     }
     let kmax = if nct > nrt { nct } else { nrt };
+    let mut poll = Poll::new();
     for k in 0..kmax {
+        if poll.tick(3 * m + n) {
+            return 0;
+        }
         let ak = col(a, m, k);
         if k < nct {
             S!(k) = nrm2(ak.add(k), m - k);
@@ -976,6 +1059,9 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
             S!(k) = -S!(k);
         }
         for j in k + 1..n {
+            if poll.tick(2 * (m - k) + 1) {
+                return 0;
+            }
             if k < nct && S!(k) != 0.0 {
                 let aj = col(a, m, j);
                 let mut t = 0.0;
@@ -1010,9 +1096,15 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
                     *work.add(i) = 0.0;
                 }
                 for j in k + 1..n {
+                    if poll.tick(m - k) {
+                        return 0;
+                    }
                     axpy(work.add(k + 1), col(a, m, j).add(k + 1), E!(j), m - k - 1);
                 }
                 for j in k + 1..n {
+                    if poll.tick(m - k) {
+                        return 0;
+                    }
                     let t = -E!(j) / E!(k + 1);
                     axpy(col(a, m, j).add(k + 1), work.add(k + 1), t, m - k - 1);
                 }
@@ -1040,9 +1132,15 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
         U!(j, j) = 1.0;
     }
     for k in (0..nct).rev() {
+        if poll.tick(m + 1) {
+            return 0;
+        }
         let uk = col(u, m, k);
         if S!(k) != 0.0 {
             for j in k + 1..nu {
+                if poll.tick(2 * (m - k) + 1) {
+                    return 0;
+                }
                 let uj = col(u, m, j);
                 let mut t = 0.0;
                 for i in k..m {
@@ -1068,9 +1166,15 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
         }
     }
     for k in (0..n).rev() {
+        if poll.tick(n + 1) {
+            return 0;
+        }
         if k < nrt && E!(k) != 0.0 {
             let vk = col(v, n, k);
             for j in k + 1..nu {
+                if poll.tick(2 * (n - k)) {
+                    return 0;
+                }
                 let vj = col(v, n, j);
                 let mut t = 0.0;
                 for i in k + 1..n {
@@ -1090,6 +1194,9 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
     let tiny = f64::from_bits(((1023 - 966) as u64) << 52);
     let mut iter = 0usize;
     while p > 0 {
+        if poll.tick(2 * p + 1) {
+            return 0;
+        }
         let pi = p as isize;
         let mut k: isize = pi - 2;
         while k >= -1 {
@@ -1140,6 +1247,9 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
             E!(p - 2) = 0.0;
             let mut j = p - 2;
             loop {
+                if poll.tick(2 * n + 1) {
+                    return 0;
+                }
                 let t = hypot(S!(j), f);
                 let cs = S!(j) / t;
                 let sn = f / t;
@@ -1158,6 +1268,9 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
             let mut f = E!(k - 1);
             E!(k - 1) = 0.0;
             for j in k..p {
+                if poll.tick(2 * m + 1) {
+                    return 0;
+                }
                 let t = hypot(S!(j), f);
                 let cs = S!(j) / t;
                 let sn = f / t;
@@ -1186,6 +1299,9 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
             let mut f = (sk + sp) * (sk - sp) + shift;
             let mut g = sk * ek;
             for j in k..p - 1 {
+                if poll.tick(2 * (n + m) + 1) {
+                    return 0;
+                }
                 let mut t = hypot(f, g);
                 let mut cs = f / t;
                 let mut sn = g / t;
@@ -1219,6 +1335,9 @@ pub unsafe extern "C" fn dgesvd(a: *mut f64, m: usize, n: usize, u: *mut f64, v:
                 }
             }
             while k < pp {
+                if poll.tick(n + m + 1) {
+                    return 0;
+                }
                 if S!(k) >= S!(k + 1) {
                     break;
                 }

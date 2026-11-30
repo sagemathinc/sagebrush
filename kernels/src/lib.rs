@@ -9,7 +9,8 @@
 //! Every kernel performs exactly the floating-point operations of the
 //! JavaScript code it replaces, in the same order (two lanes at a time, no
 //! fused multiply-add), so results are bit-for-bit the same with or without
-//! WebAssembly.
+//! WebAssembly.  Long kernels poll the host's Stop (stop(), below) in their
+//! outer loops and return early, outputs unspecified, when it is pending.
 #![no_std]
 
 use core::arch::wasm32::*;
@@ -24,6 +25,39 @@ mod sort;
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
     core::arch::wasm32::unreachable()
+}
+
+#[link(wasm_import_module = "sb")]
+extern "C" {
+    fn poll() -> i32;
+}
+/// Whether a Stop is pending: the host reads the interrupt word (without consuming it) and remembers that it said
+/// yes; a kernel seeing true returns at once, its outputs unspecified, and the host raises KeyboardInterrupt
+/// before reading any of them.
+#[inline(always)]
+pub(crate) fn stop() -> bool {
+    unsafe { poll() != 0 }
+}
+
+/// The work done since the last stop() (multiply-adds or element moves,
+/// roughly): the host is asked once per 2^22 of them, a few milliseconds,
+/// so that small calls never ask.
+pub(crate) struct Poll(usize);
+impl Poll {
+    #[inline(always)]
+    pub(crate) fn new() -> Poll {
+        Poll(0)
+    }
+    /// `work` more done: whether a Stop is pending
+    #[inline(always)]
+    pub(crate) fn tick(&mut self, work: usize) -> bool {
+        self.0 = self.0.saturating_add(work);
+        if self.0 < 1 << 22 {
+            return false;
+        }
+        self.0 = 0;
+        stop()
+    }
 }
 
 #[inline(always)]
@@ -75,8 +109,12 @@ pub(crate) fn hypot(a: f64, b: f64) -> f64 {
 /// Each element of C sums its k products in order, starting from 0.
 #[no_mangle]
 pub unsafe extern "C" fn dgemm(a: *const f64, b: *const f64, c: *mut f64, m: usize, n: usize, k: usize, bp: *mut f64) {
+    let mut poll = Poll::new();
     let mut j = 0;
     while j + 4 <= n {
+        if poll.tick(4 * k + 1) {
+            return;
+        }
         // pack the k x 4 panel of B contiguously
         for kk in 0..k {
             let src = b.add(kk * n + j);
@@ -85,6 +123,9 @@ pub unsafe extern "C" fn dgemm(a: *const f64, b: *const f64, c: *mut f64, m: usi
         }
         let mut i = 0;
         while i + 4 <= m {
+            if poll.tick(16 * k + 16) {
+                return;
+            }
             let (mut c00, mut c01, mut c10, mut c11) = (f64x2_splat(0.0), f64x2_splat(0.0), f64x2_splat(0.0), f64x2_splat(0.0));
             let (mut c20, mut c21, mut c30, mut c31) = (f64x2_splat(0.0), f64x2_splat(0.0), f64x2_splat(0.0), f64x2_splat(0.0));
             let (r0, r1, r2, r3) = (a.add(i * k), a.add((i + 1) * k), a.add((i + 2) * k), a.add((i + 3) * k));
@@ -115,6 +156,9 @@ pub unsafe extern "C" fn dgemm(a: *const f64, b: *const f64, c: *mut f64, m: usi
             i += 4;
         }
         while i < m {
+            if poll.tick(4 * k + 4) {
+                return;
+            }
             let r = a.add(i * k);
             let (mut c0, mut c1) = (f64x2_splat(0.0), f64x2_splat(0.0));
             for kk in 0..k {
@@ -131,6 +175,9 @@ pub unsafe extern "C" fn dgemm(a: *const f64, b: *const f64, c: *mut f64, m: usi
     // remaining columns, scalar
     while j < n {
         for i in 0..m {
+            if poll.tick(k + 1) {
+                return;
+            }
             let mut s = 0.0;
             for kk in 0..k {
                 s += *a.add(i * k + kk) * *b.add(kk * n + j);
@@ -167,8 +214,12 @@ pub(crate) unsafe fn dot4(x: *const f64, y: *const f64, n: usize) -> f64 {
 #[no_mangle]
 pub unsafe extern "C" fn transpose(src: *const f64, rows: usize, cols: usize, dst: *mut f64) {
     const B: usize = 32;
+    let mut poll = Poll::new();
     let mut i0 = 0;
     while i0 < rows {
+        if poll.tick(B * cols + 1) {
+            return;
+        }
         let i1 = if i0 + B < rows { i0 + B } else { rows };
         let mut j0 = 0;
         while j0 < cols {
@@ -223,7 +274,11 @@ pub unsafe extern "C" fn dgetrf(a: *mut f64, n: usize, piv: *mut i32) -> i32 {
     }
     let mut sign = 1i32;
     let mut singular = false;
+    let mut poll = Poll::new();
     for k in 0..n {
+        if poll.tick(2 * n) {
+            return sign;
+        }
         let mut p = k;
         let mut big = (*a.add(k * n + k)).abs();
         for i in k + 1..n {
@@ -251,6 +306,9 @@ pub unsafe extern "C" fn dgetrf(a: *mut f64, n: usize, piv: *mut i32) -> i32 {
         }
         let rowk = a.add(k * n + k + 1);
         for i in k + 1..n {
+            if poll.tick(n - k) {
+                return sign;
+            }
             let f = *a.add(i * n + k) / d;
             *a.add(i * n + k) = f;
             if f == 0.0 {
@@ -270,8 +328,12 @@ pub unsafe extern "C" fn dgetrf(a: *mut f64, n: usize, piv: *mut i32) -> i32 {
 /// permuted by piv; overwritten with the solution, as sagebrush's luSolve().
 #[no_mangle]
 pub unsafe extern "C" fn dgetrs(lu: *const f64, n: usize, x: *mut f64, m: usize) {
+    let mut poll = Poll::new();
     for k in 0..n {
         for i in k + 1..n {
+            if poll.tick(m + 1) {
+                return;
+            }
             let f = *lu.add(i * n + k);
             if f != 0.0 {
                 axpy_neg(x.add(i * m), x.add(k * m), f, m);
@@ -279,12 +341,18 @@ pub unsafe extern "C" fn dgetrs(lu: *const f64, n: usize, x: *mut f64, m: usize)
         }
     }
     for k in (0..n).rev() {
+        if poll.tick(m + 1) {
+            return;
+        }
         let d = *lu.add(k * n + k);
         let row = x.add(k * m);
         for j in 0..m {
             *row.add(j) /= d;
         }
         for i in 0..k {
+            if poll.tick(m + 1) {
+                return;
+            }
             let f = *lu.add(i * n + k);
             if f != 0.0 {
                 axpy_neg(x.add(i * m), row, f, m);

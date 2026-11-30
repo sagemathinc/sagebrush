@@ -94,8 +94,11 @@ def add(transport, name):
 for tr in ("engineCall", "symCall", "mpCall"):
     for n in T[tr]:
         add(tr, n)
+# (modules that read the flag for some of their calls only: engine/nd's GEMM polls between its row panels, but its
+# LU and Cholesky are one call each until the module's own sb.poll import lands (engine/nd, EN11d's PR B))
+PARTIAL = {"nd.ts"}
 for m in T["wasmModules"]:
-    if not m["reads_interrupt"] and f"wasm:{m['module']}" not in covered:
+    if (not m["reads_interrupt"] or m["module"] in PARTIAL) and f"wasm:{m['module']}" not in covered:
         # (engine/nd's module, src/runtime/nd.ts: cholesky's blocked kernel (CHOL-1), one call per matrix, no poll yet;
         # and its thread pool's helpers, nd-helper.ts: one GEMM share per job)
         fam, owner = {"kernels.ts": ("P3f NumPy kernels", "numerics (python)"), "nd.ts": ("numerics-core engine/nd", "numerics-core"), "nd-helper.ts": ("numerics-core engine/nd", "numerics-core")}.get(m["module"], ("E13g raster", "board/plot"))

@@ -4,6 +4,7 @@
 //! the radix-3/5 constants come from the TS (Math.cos/sin), so results are
 //! the same bits.
 
+use crate::{stop, Poll};
 use core::arch::wasm32::*;
 
 #[inline(always)]
@@ -54,6 +55,9 @@ pub unsafe extern "C" fn fft_stockham(
     let mut ns = 1usize;
     let mut vv = [f64x2_splat(0.0); 16];
     let mut ww = [(f64x2_splat(0.0), f64x2_splat(0.0)); 16];
+    // (polled per stage and twiddle index jm, and every 2^15 butterflies
+    // within one jm in the first stages, where a jm covers the whole array)
+    let mut poll = Poll::new();
     for fi in 0..nf {
         let r = *factors.add(fi) as usize;
         let stride = n / r;
@@ -64,11 +68,17 @@ pub unsafe extern "C" fn fft_stockham(
         let w = |t: usize| tw(*tc.add(t), sg * *ts.add(t));
         if r == 4 {
             for jm in 0..ns {
+                if poll.tick(4 * blocks + 1) {
+                    return 0;
+                }
                 let t1 = jm * step;
                 let (w1, w2, w3) = (w(t1), w(2 * t1), w(3 * t1));
                 let mut src = 2 * jm;
                 let mut dst = 2 * jm;
-                for _ in 0..blocks {
+                for bi in 0..blocks {
+                    if bi & 0x7fff == 0x7fff && stop() {
+                        return 0;
+                    }
                     let x0 = ld(xx.add(src));
                     let x1 = cmul(ld(xx.add(src + s2)), w1);
                     let x2 = cmul(ld(xx.add(src + 2 * s2)), w2);
@@ -85,10 +95,16 @@ pub unsafe extern "C" fn fft_stockham(
             }
         } else if r == 2 {
             for jm in 0..ns {
+                if poll.tick(2 * blocks + 1) {
+                    return 0;
+                }
                 let w1 = w(jm * step);
                 let mut src = 2 * jm;
                 let mut dst = 2 * jm;
-                for _ in 0..blocks {
+                for bi in 0..blocks {
+                    if bi & 0x7fff == 0x7fff && stop() {
+                        return 0;
+                    }
                     let x1 = cmul(ld(xx.add(src + s2)), w1);
                     let x0 = ld(xx.add(src));
                     st(yy.add(dst), f64x2_add(x0, x1));
@@ -102,12 +118,18 @@ pub unsafe extern "C" fn fft_stockham(
             let (c1, sn1, c2, sn2) = (f64x2_splat(*c), f64x2_splat(*c.add(1)), f64x2_splat(*c.add(2)), f64x2_splat(*c.add(3)));
             let half = f64x2_splat(0.5);
             for jm in 0..ns {
+                if poll.tick(r * blocks + 1) {
+                    return 0;
+                }
                 for k in 1..r {
                     ww[k] = w(k * jm * step);
                 }
                 let mut src = 2 * jm;
                 let mut dst = 2 * jm;
-                for _ in 0..blocks {
+                for bi in 0..blocks {
+                    if bi & 0x7fff == 0x7fff && stop() {
+                        return 0;
+                    }
                     let x0 = ld(xx.add(src));
                     for k in 1..r {
                         vv[k] = cmul(ld(xx.add(src + k * s2)), ww[k]);
@@ -142,12 +164,18 @@ pub unsafe extern "C" fn fft_stockham(
         } else {
             let stn = n / r;
             for jm in 0..ns {
+                if poll.tick(r * r * blocks + 1) {
+                    return 0;
+                }
                 for k in 1..r {
                     ww[k] = w(k * jm * step);
                 }
                 let mut src = 2 * jm;
                 let mut dst = 2 * jm;
-                for _ in 0..blocks {
+                for bi in 0..blocks {
+                    if bi & 0x7fff == 0x7fff && stop() {
+                        return 0;
+                    }
                     vv[0] = ld(xx.add(src));
                     for k in 1..r {
                         vv[k] = cmul(ld(xx.add(src + k * s2)), ww[k]);
@@ -196,7 +224,11 @@ pub unsafe extern "C" fn rfft_rows(
     consts: *const f64,
 ) {
     let h = n / 2;
+    let mut poll = Poll::new();
     for row in 0..rows {
+        if poll.tick(n * (nf + 2) + 1) {
+            return;
+        }
         let src = data.add(row * n);
         for i in 0..n {
             *z.add(i) = *src.add(i);

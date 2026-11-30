@@ -14566,6 +14566,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum fold (NumPy's ordering of complex numbers), not a limit"
  },
+ "src/runtime/numpy.ts :: big :: const SAFE = BigInt(Number.MAX_SAFE_INTEGER), last = b0 + BigInt(Math.max(N - 1, 0)) * bs; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "arange's fast path for wide integer dtypes: when every value, the step and i * step are safe integers (up to 2**53 - 1), they are exact as doubles; past that the exact BigInt loop runs. A choice of exact method, it refuses nothing"
+ },
  "src/runtime/numpy.ts :: big :: if (m <= Number.MAX_SAFE_INTEGER) return 16; #0": {
   "class": "none",
   "owner": "python",

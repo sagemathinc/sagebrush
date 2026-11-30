@@ -788,7 +788,10 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
     if (depth >= MAX_DIMS) nestedTooDeep();
     const items = seqItems(x);
     setDim(shape, depth, items.length);
-    for (const it of items) discover(it, depth + 1, shape, kinds, shapeOnly);
+    for (let i = 0; i < items.length; i++) {
+      if ((i & 0xffff) === 0xffff) O.pollInterrupt();
+      discover(items[i], depth + 1, shape, kinds, shapeOnly);
+    }
     if (items.length === 0 && shape.length === depth + 1) return;
     return;
   }
@@ -872,7 +875,8 @@ function fill(out: NDArray, x: any) {
       d[2 * k] = c[0];
       d[2 * k + 1] = c[1];
     } else d[k] = castNum(dt, toNum(v, dt));
-    k++;
+    // (Stop, every 2^16 elements: a long list's conversion, as np.vectorize's result)
+    if ((++k & 0xffff) === 0) O.pollInterrupt();
   };
   put(x);
 }
@@ -1226,7 +1230,10 @@ export function tolist(a: NDArray): any {
   if (a.ndim === 0) return pyPlain(a.dt, a.data, a.offset);
   const rec = (d: number, off: number): any[] => {
     const out = new Array(a.shape[d]);
-    for (let i = 0; i < a.shape[d]; i++) out[i] = d === a.ndim - 1 ? pyPlain(a.dt, a.data, off + i * a.strides[d]) : rec(d + 1, off + i * a.strides[d]);
+    for (let i = 0; i < a.shape[d]; i++) {
+      if ((i & 0xffff) === 0xffff) O.pollInterrupt(); // (Stop, every 2^16 elements)
+      out[i] = d === a.ndim - 1 ? pyPlain(a.dt, a.data, off + i * a.strides[d]) : rec(d + 1, off + i * a.strides[d]);
+    }
     return out;
   };
   return rec(0, a.offset);
@@ -3218,10 +3225,11 @@ function matmul(x: any, y: any): any {
   const Bb = bstrides(new NDArray(B.dt, B.data, B.shape.slice(0, -2), B.strides.slice(0, -2), B.offset), batch);
   const as0 = A.strides[A.ndim - 2], as1 = A.strides[A.ndim - 1], bs0 = B.strides[B.ndim - 2], bs1 = B.strides[B.ndim - 1];
   const ad = A.data, bd = B.data, od = out.data;
-  // (int64: each product and partial sum checked and wrapped, in order)
+  // (int64: each product and partial sum checked and wrapped, in order; Stop polled once a row)
   if (isWide(ct)) {
     loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
-      for (let i = 0; i < n; i++)
+      for (let i = 0; i < n; i++) {
+        O.pollInterrupt();
         for (let j = 0; j < p; j++) {
           let sum = 0;
           for (let k = 0; k < m; k++) {
@@ -3231,6 +3239,7 @@ function matmul(x: any, y: any): any {
           }
           od[bk * n * p + i * p + j] = sum;
         }
+      }
     });
     return squeezeMatmul(out, a, b, ct);
   }
@@ -3291,6 +3300,8 @@ function matmul(x: any, y: any): any {
     const ob = bk * n * p;
     let i = 0;
     for (; i + 3 < n; i += 4) {
+      // (Stop, once a block of four rows)
+      O.pollInterrupt();
       r0.fill(0);
       r1.fill(0);
       r2.fill(0);
@@ -3315,6 +3326,7 @@ function matmul(x: any, y: any): any {
       store(ob, i + 3, r3);
     }
     for (; i < n; i++) {
+      O.pollInterrupt();
       r0.fill(0);
       for (let k = 0; k < m; k++) {
         const aik = ad[pa + i * as0 + k * as1];
@@ -5514,7 +5526,22 @@ newBuiltinModule("_numpy", (m) => {
       admitArray([nb < 0n ? 0n : nb], dt);
       const N = Number(nb < 0n ? 0n : nb);
       const out = empty([N], dt);
-      for (let i = 0; i < N; i++) out.data[i] = admitWide(b0 + BigInt(i) * bs, dt);
+      const SAFE = BigInt(Number.MAX_SAFE_INTEGER), last = b0 + BigInt(Math.max(N - 1, 0)) * bs;
+      const abs = (v: bigint) => (v < 0n ? -v : v);
+      if (abs(b0) <= SAFE && abs(last) <= SAFE && abs(last - b0) <= SAFE && (N <= 1 || abs(bs) <= SAFE) && (dt.kind !== "u" || (b0 >= 0n && last >= 0n))) {
+        // (every value, the step and i * step safe integers: the same values in doubles, exactly; Stop every 2^16.
+        // One value needs no step: arange(0, 1, 10**400) is [0])
+        const x0 = Number(b0), d = N > 1 ? Number(bs) : 0;
+        for (let i = 0; i < N; i++) {
+          if ((i & 0xffff) === 0xffff) O.pollInterrupt();
+          out.data[i] = x0 + i * d + 0;
+        }
+        return out;
+      }
+      for (let i = 0; i < N; i++) {
+        if ((i & 0xffff) === 0xffff) O.pollInterrupt();
+        out.data[i] = admitWide(b0 + BigInt(i) * bs, dt);
+      }
       return out;
     }
     // (the values as NumPy's: the first two set from start and start + step,
@@ -5544,7 +5571,10 @@ newBuiltinModule("_numpy", (m) => {
       } else if (isWide(dt)) {
         // (int64 and uint64: exact, and refused past what the store holds)
         const b0 = BigInt(x0), del = BigInt(x1) - b0;
-        for (let i = 2; i < n; i++) d[i] = admitWide(b0 + BigInt(i) * del, dt);
+        for (let i = 2; i < n; i++) {
+          if ((i & 0xffff) === 0xffff) O.pollInterrupt();
+          d[i] = admitWide(b0 + BigInt(i) * del, dt);
+        }
       } else {
         // (a narrower integer: delta and each value wrap to the type, as C's store)
         const wrap = new (dt.ctor as any)(1);
