@@ -162,7 +162,11 @@ example `np.multiply(1j, complex(inf, nan))` is silent there and warns
 `invalid value encountered in multiply` here, as does `(inf+infj) * (1+nanj)`
 the other way round. NumPy's reductions (`prod`), long accumulations and scalar
 math are unfused, and agree. A 2-element complex `cumprod` goes through the
-fused loop in NumPy, so it can differ in the same way.
+fused loop in NumPy, so it can differ in the same way. The same holds for
+complex64 arrays, computed in single precision: where one product overflows,
+`x * x` for a complex64 array `x` of `2e19+2e19j` is `-inf+infj` with only an
+overflow warning in fused NumPy, and `nan+infj` with an invalid warning too
+here, in unfused NumPy and in NumPy's scalar math everywhere.
 
 ## Speed
 

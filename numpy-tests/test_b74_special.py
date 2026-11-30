@@ -254,3 +254,45 @@ for z in grid:
         if z == z and w == w:
             show("multiply (%r, %r) (%r, %r)" % (z.real, z.imag, w.real, w.imag), lambda: np.multiply(np.complex128(z), np.complex128(w)))
         show("scalar * (%r, %r) (%r, %r)" % (z.real, z.imag, w.real, w.imag), lambda: np.complex128(z) * np.complex128(w))
+# (review of the third round) int64 with uint64: no bitwise loop, whatever the values; past 2**53 too
+show("int64 past 2**53 & uint64", lambda: np.int64(2**60 + 1) & np.uint64(1))
+show("uint64 past 2**53 << int64", lambda: np.uint64(2**60 + 1) << np.int64(1))
+show("uint64 past 2**63 & int8", lambda: np.uint64(2**63 + 1) & np.int8(1))
+show("int8 & uint64 past 2**53", lambda: np.int8(3) & np.uint64(2**60))
+show("int64 past 2**53 & float", lambda: np.int64(2**60 + 1) & 1.0)
+show("int64 past 2**53 ufunc", lambda: np.bitwise_and(np.int64(2**60 + 1), np.int64(3)))
+show("int64 past 2**53 ops", lambda: (np.int64(2**60 + 1) ^ np.int32(1), np.uint64(2**64 - 1) >> np.uint8(70), np.int64(-2**62 - 3) >> 64,
+                                      7 << np.int64(2**60), ~np.uint64(2**63 + 5), np.invert(np.int64(-2**63))))
+# (complex64's power, multiply and divide in single precision: an intermediate past float32's range)
+show("complex64 power intermediate overflow", lambda: np.power(np.complex64(16), np.complex64(complex(0, 3e38))))
+show("complex64 power array", lambda: np.power(np.array([16, 2 + 1j], np.complex64), np.array([3e38j, 0.5 + 0.25j], np.complex64)))
+show("complex64 scalar multiply overflow", lambda: x64 * x64)
+a38 = np.array([2e38 + 2e38j, 3 - 4j], dtype=np.complex64)
+show("complex64 divide overflow", lambda: np.divide(a38, a38[::-1]))
+show("complex64 divide itself", lambda: np.divide(a38, a38))
+show("complex64 scalar divide", lambda: a38[0] / a38[0])
+show("complex64 divide python complex", lambda: np.divide(np.array([1 + 1j], np.complex64), 0.1 + 0.3j))
+# (a complex product's out= written before np.errstate's FloatingPointError: prod, reduce, cumprod, accumulate)
+for tag, shape, f in (("prod", (), lambda o: np.prod(a1, out=o)), ("multiply.reduce", (), lambda o: np.multiply.reduce(a1, out=o)),
+                      ("cumprod", (2,), lambda o: np.cumprod(np.array([complex(inf, 0), 1]), out=o)),
+                      ("multiply.accumulate", (2,), lambda o: np.multiply.accumulate(np.array([complex(inf, 0), 1]), out=o))):
+    o = np.full(shape, 42 + 0j)
+    with np.errstate(invalid="raise"):
+        try:
+            f(o)
+            print("out then raise", tag, "| no error")
+        except FloatingPointError as e:
+            print("out then raise", tag, "|", e, [(repr(complex(v).real), repr(complex(v).imag)) for v in o.ravel()])
+# (a one-element reduction in the loop's dtype)
+i16 = np.array([2], dtype=np.int16)
+show("float_power.reduce one", lambda: np.float_power.reduce(i16))
+show("heaviside.reduce one", lambda: np.heaviside.reduce(i16))
+show("true_divide.reduce one", lambda: np.true_divide.reduce(i16))
+show("arctan2.reduce one", lambda: np.arctan2.reduce(np.array([[1], [2]], np.int16), axis=1))
+show("float_power.reduce complex64 one", lambda: np.float_power.reduce(np.array([1 + 1j], np.complex64)))
+show("float_power.accumulate", lambda: np.float_power.accumulate(np.array([2, 3], np.int16)))
+show("logical_xor.reduce one", lambda: np.logical_xor.reduce(np.array([3], np.int16)))
+# (out= a tuple of one)
+show("float_power out=(None,)", lambda: np.float_power(1 + 2j, 2, out=(None,)))
+show("power out=(None,)", lambda: np.power(1 + 2j, 2, out=(None,)))
+show("add out=(array,)", lambda: np.add(np.array([1.0]), 2, out=(np.zeros(1),)))
