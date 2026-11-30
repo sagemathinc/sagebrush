@@ -372,9 +372,32 @@ function getf2Fpe(A: Float64Array, n: number): { lu: Float64Array; piv: number[]
       }
     }
     // U's column j above the diagonal: b[i] -= L[i, 0:i] . b[0:i] (ddot, non-unit stride: two partial sums)
+    // (each dot product, and each row's update below, plainly first; where a product is tiny (not 0 from a zero
+    // operand) or the result is an Inf or NaN (which an Inf or NaN product or sum makes), again with every operation
+    // checked, to the same values)
     for (let i = 1; i < j; i++) {
-      let t1 = 0, t2 = 0, k = 0;
+      let t1 = 0, t2 = 0, k = 0, ok = true;
       const n1 = i & -4, ri = i * n;
+      for (; k < n1; k += 4) {
+        const u0 = a[k * n + j], u1 = a[(k + 1) * n + j], u2 = a[(k + 2) * n + j], u3 = a[(k + 3) * n + j];
+        const l0 = a[ri + k], l1 = a[ri + k + 1], l2 = a[ri + k + 2], l3 = a[ri + k + 3];
+        const m1 = u0 * l0, m2 = u1 * l1, m3 = u2 * l2, m4 = u3 * l3;
+        ok = ok && (Math.abs(m1) > DBL_MIN || u0 === 0 || l0 === 0) && (Math.abs(m2) > DBL_MIN || u1 === 0 || l1 === 0);
+        ok = ok && (Math.abs(m3) > DBL_MIN || u2 === 0 || l2 === 0) && (Math.abs(m4) > DBL_MIN || u3 === 0 || l3 === 0);
+        t1 += m1 + m3;
+        t2 += m2 + m4;
+      }
+      for (; k < i; k++) {
+        const u = a[k * n + j], l = a[ri + k], m = u * l;
+        ok = ok && (Math.abs(m) > DBL_MIN || u === 0 || l === 0);
+        t1 += m;
+      }
+      const v = a[ri + j] - (t1 + t2);
+      if (ok && Math.abs(v) <= DBL_MAX) {
+        a[ri + j] = v;
+        continue;
+      }
+      t1 = t2 = k = 0;
       for (; k < n1; k += 4) {
         const m1 = mul(a[k * n + j], a[ri + k]), m2 = mul(a[(k + 1) * n + j], a[ri + k + 1]);
         const m3 = mul(a[(k + 2) * n + j], a[ri + k + 2]), m4 = mul(a[(k + 3) * n + j], a[ri + k + 3]);
@@ -393,8 +416,11 @@ function getf2Fpe(A: Float64Array, n: number): { lu: Float64Array; piv: number[]
       for (; c + 4 <= j; c += 4) {
         const x0 = a[c * n + j], x1 = a[(c + 1) * n + j], x2 = a[(c + 2) * n + j], x3 = a[(c + 3) * n + j];
         for (let r = j; r < r1; r++) {
-          const ro = r * n;
-          a[ro + j] = add(a[ro + j], -add(add(mul(a[ro + c], x0), mul(a[ro + c + 2], x2)), add(mul(a[ro + c + 1], x1), mul(a[ro + c + 3], x3))));
+          const ro = r * n, y0 = a[ro + c], y1 = a[ro + c + 1], y2 = a[ro + c + 2], y3 = a[ro + c + 3];
+          const m0 = y0 * x0, m1 = y1 * x1, m2 = y2 * x2, m3 = y3 * x3, v = a[ro + j] - (m0 + m2 + (m1 + m3));
+          const ok = (Math.abs(m0) > DBL_MIN || y0 === 0 || x0 === 0) && (Math.abs(m1) > DBL_MIN || y1 === 0 || x1 === 0);
+          if (ok && (Math.abs(m2) > DBL_MIN || y2 === 0 || x2 === 0) && (Math.abs(m3) > DBL_MIN || y3 === 0 || x3 === 0) && Math.abs(v) <= DBL_MAX) a[ro + j] = v;
+          else a[ro + j] = add(a[ro + j], -add(add(mul(y0, x0), mul(y2, x2)), add(mul(y1, x1), mul(y3, x3))));
         }
       }
       if (j & 2) {
@@ -470,60 +496,14 @@ function lu(A: Float64Array, n: number, kernels = true, fpe0 = false): { lu: Flo
     return L && allFinite(L.lu) && !luTiny(L.lu) ? { ...L, fpe: 0 } : getf2Fpe(A, n);
   }
   // (the WebAssembly kernel skips a zero multiplier, which an Inf or NaN must not be, and divides by a pivot below
-  // the safe minimum: for those (an Inf or NaN in A, or made in the factors, or such a pivot), the loop below)
+  // the safe minimum: for those (an Inf or NaN in A, or made in the factors, or such a pivot), getf2's left-looking
+  // order, which OpenBLAS's getrf runs on each panel of columns: a column's updates summed before they are subtracted
+  // (eye(65) with [[-4,-14,4],[5,-1,5],[1,-15,9]] in its corner, its third row the sum of the others, and 2^-1023
+  // last: NumPy's U[2,2] is 0, the right-looking order leaves 8.9e-16), multipliers scaled by the pivot's reciprocal
+  // (eye(256) with [[1e308, 1], [1e308, 1]] in its corner: NumPy's det is 1.1e292), and the same pivot rules)
   const w = kernels && allFinite(A) ? wasmLU(A, n) : null;
   if (w && !luOdd(w.lu, n, n + 1) && !(fpe0 && luTiny(w.lu))) return w;
-  const a = Float64Array.from(A);
-  const piv = Array.from({ length: n }, (_, i) => i);
-  let sign = 1, singular = false, fpe = 0;
-  for (let k = 0; k < n; k++) {
-    let p = k, big = Math.abs(a[k * n + k]);
-    for (let i = k + 1; i < n; i++) {
-      const v = Math.abs(a[i * n + k]);
-      if (v > big) {
-        big = v;
-        p = i;
-      }
-    }
-    const d = a[p * n + k];
-    if (d === 0) {
-      singular = true;
-      continue;
-    }
-    // (as getf2: a NaN pivot or one below the safe minimum is not swapped into place (its interchange is recorded and
-    // applied to the later columns) and its column is not scaled; an infinite one's multipliers are 0)
-    const normal = Math.abs(d) >= DBL_MIN;
-    if (p !== k) {
-      for (let j = normal ? 0 : k + 1; j < n; j++) [a[k * n + j], a[p * n + j]] = [a[p * n + j], a[k * n + j]];
-      [piv[k], piv[p]] = [piv[p], piv[k]];
-      sign = -sign;
-    }
-    // (a zero multiplier's row is skipped only where row k is finite: there it changes nothing, while 0 * Inf
-    // and 0 * NaN are NaN, as in LAPACK's update)
-    let finite = true;
-    for (let j = k + 1; j < n && finite; j++) finite = a[k * n + j] - a[k * n + j] === 0;
-    const inf = normal && 1 / d === 0, rd = 1 / d;
-    // (a normal pivot's multipliers are the entries times its reciprocal, as OpenBLAS's getf2 and engine/nd scale
-    // them (eye(256) with [[1e308, 1], [1e308, 1]] in its corner: 1e308 * (1 / 1e308) is not 1, and NumPy's det is
-    // 1.1e292); and the exceptions det and slogdet report, as getf2's: the reciprocal (computed where there are rows
-    // below) rounded below the range, a multiplier past it or rounded below it, every product and sum of the update)
-    if (fpe0 && normal && !inf && k + 1 < n && Math.abs(rd) <= DBL_MIN && underQuotient(1, d, rd)) fpe |= 2;
-    for (let i = k + 1; i < n; i++) {
-      const e = a[i * n + k];
-      const f = inf ? (a[i * n + k] = 0) : normal ? (a[i * n + k] = e * rd) : e;
-      if (fpe0 && normal && !inf && !(Math.abs(f) > DBL_MIN && Math.abs(f) <= DBL_MAX) && (f !== 0 || (e !== 0 && e === e))) fpe |= mulFpe(e, rd, f);
-      if (f === 0 && finite) continue;
-      if (fpe0) {
-        for (let j = k + 1; j < n; j++) {
-          const u = a[k * n + j], m = f * u, o = a[i * n + j], v = o - m;
-          a[i * n + j] = v;
-          if (!(Math.abs(m) > DBL_MIN && Math.abs(m) <= DBL_MAX) && (m !== 0 || (f !== 0 && u !== 0 && f === f && u === u))) fpe |= mulFpe(f, u, m);
-          if (!(Math.abs(v) <= DBL_MAX)) fpe |= addFpe(o, m, v);
-        }
-      } else for (let j = k + 1; j < n; j++) a[i * n + j] -= f * a[k * n + j];
-    }
-  }
-  return { lu: a, piv, sign, singular, fpe };
+  return fpe0 ? getf2Fpe(A, n) : getf2(A, n);
 }
 
 // Whether factors (every s-th element of d, n of them: U's diagonal) or a whole factorization hold what the

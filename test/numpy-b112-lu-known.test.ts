@@ -83,3 +83,49 @@ for (const env of [{}, { SAGEBRUSH_NO_WASM: "1" }]) {
     for (const r of NAN_ROWS) assert.notEqual(r.numpy, r.ours);
   });
 }
+
+// Known differences: 'singular-verdict differs from OpenBLAS's panels' (B112). Above n = 33 the matrices the kernels
+// hand to the loop (an Inf or NaN, or a pivot below the safe minimum) take getf2's left-looking order on all columns,
+// while OpenBLAS's getrf runs it on panels of columns (their widths depend on the CPU's kernels) and updates the
+// later ones by matrix products, so on some exactly singular matrices the pivot that is 0 in exact arithmetic rounds
+// differently. This one (eye(65) plus the entries below and 2^-1023 last, rank 64 in exact arithmetic) is singular
+// here (det 0); NumPy 2.5's det is a tiny nonzero (-3.15e-316 on its Haswell kernels, the opposite sign on
+// SkylakeX) and its solve returns NaNs.
+const PANEL_ENTRIES: number[][] = [
+  [0, 10, 1], [0, 16, -1], [0, 24, -2], [1, 46, 2], [2, 45, -2], [2, 54, 1], [3, 10, -1], [3, 35, -2], [4, 12, 2],
+  [4, 62, -2], [5, 17, -2], [5, 61, 1], [6, 7, 2], [6, 10, -2], [6, 22, -2], [6, 27, -1], [6, 54, -1], [7, 31, -2],
+  [7, 48, 2], [7, 49, -2], [8, 14, 1], [8, 39, 2], [8, 55, -1], [9, 16, -2], [9, 40, 2], [9, 48, -2], [10, 16, 1],
+  [10, 31, 2], [10, 41, -1], [10, 58, 2], [10, 59, 2], [11, 17, -1], [12, 42, 1], [13, 46, 1], [13, 47, 2], [14, 26,
+  2], [14, 28, -1], [14, 53, -1], [15, 22, -2], [15, 24, -1], [15, 25, 1], [15, 48, -2], [15, 61, 1], [16, 22, -1],
+  [16, 41, 1], [18, 22, -1], [18, 30, 2], [19, 35, 1], [20, 33, -2], [20, 50, 2], [20, 51, 2], [21, 53, 2], [21, 60,
+  1], [23, 48, -1], [25, 26, -1], [25, 28, -1], [25, 54, 2], [26, 48, 1], [26, 59, -2], [27, 35, -2], [27, 54, -1],
+  [28, 29, -2], [28, 64, -1], [29, 32, -1], [30, 61, 2], [31, 40, 1], [31, 52, -1], [32, 41, -1], [33, 34, -1], [33,
+  56, 2], [34, 59, 1], [37, 38, 2], [37, 47, -1], [38, 43, 2], [39, 64, 1], [40, 40, 3], [40, 41, 9], [40, 42, 11],
+  [40, 43, 6], [40, 44, -13], [40, 45, 7], [41, 40, -18], [41, 41, -15], [41, 42, -7], [41, 43, -17], [41, 44, -13],
+  [41, 45, -3], [41, 50, 2], [41, 56, 1], [42, 40, 19], [42, 41, -19], [42, 42, 15], [42, 43, -17], [42, 44, -20],
+  [42, 45, -19], [43, 40, -19], [43, 41, -4], [43, 42, 15], [43, 43, -5], [43, 44, 8], [43, 45, 8], [43, 54, 1],
+  [44, 40, 9], [44, 41, -19], [44, 42, 19], [44, 43, 10], [44, 44, -4], [44, 45, 2], [45, 40, -92], [45, 41, -76],
+  [45, 42, -35], [45, 43, -47], [45, 44, 24], [45, 45, -1], [46, 49, 1], [47, 55, -2], [48, 52, 1], [48, 57, -1],
+  [48, 58, 1], [55, 58, -2], [55, 64, 2], [56, 58, -1]
+];
+
+for (const env of [{}, { SAGEBRUSH_NO_WASM: "1" }]) {
+  test(`singular-verdict differs from OpenBLAS's panels: the known row keeps Sagebrush's verdict${"SAGEBRUSH_NO_WASM" in env ? " (no WebAssembly)" : ""}`, () => {
+    const code = [
+      "import json, numpy as np",
+      "A = np.eye(65)",
+      `for i, j, v in json.loads(${JSON.stringify(JSON.stringify(PANEL_ENTRIES))}):`,
+      "    A[i, j] = v",
+      "A[64, 64] = 2.0 ** -1023",
+      "try:",
+      "    np.linalg.solve(A, np.ones(65))",
+      "    v = 'solution'",
+      "except np.linalg.LinAlgError as e:",
+      "    v = str(e)",
+      "print(v, np.linalg.det(A) == 0)",
+    ].join("\n");
+    const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8", env: { ...process.env, ...env } });
+    // (NumPy's: "solution False")
+    assert.equal(out.trim(), "Singular matrix True");
+  });
+}

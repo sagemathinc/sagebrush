@@ -340,3 +340,19 @@ show("result copy", lambda: copy.copy(s))
 show("result deepcopy", lambda: copy.deepcopy(s))
 show("result pickle", lambda: pickle.loads(pickle.dumps(s)))
 print("result field defaults", s._field_defaults)
+
+# (fifth review) the larger matrices' loop sums a column's updates before subtracting them, as getf2 (OpenBLAS's
+# panels): an exactly singular corner (row 3 the sum of rows 1 and 2) with a tiny last pivot, which sends the matrix
+# to the loop, is singular; each result type has its own _field_defaults
+for n in (34, 65, 256):
+    A = np.eye(n)
+    A[:3, :3] = [[-4, -14, 4], [5, -1, 5], [1, -15, 9]]
+    A[-1, -1] = 2.0 ** -1023
+    show("singular corner det %d" % n, ignoring(lambda: L.det(A)))
+    show("singular corner slogdet %d" % n, ignoring(lambda: L.slogdet(A)))
+    show("singular corner solve %d" % n, ignoring(lambda: L.solve(A, np.ones(n))[:3]))
+    show("singular corner inv %d" % n, ignoring(lambda: L.inv(A)[0, :3]))
+q = L.qr([[1.0]])
+s2 = L.slogdet([[1.0]])
+s2._field_defaults["sign"] = 7
+print("field defaults per class", q._field_defaults, type(q)._field_defaults is type(s2)._field_defaults)
