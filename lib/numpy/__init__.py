@@ -1111,6 +1111,10 @@ class ufunc:
                     a = a.astype(dt)
                 finally:
                     _np._cast_label(old)
+        k = a.dtype.kind
+        if initial is not None and k in "biufc":
+            initial = _initial_in(initial, dt if dtype is not None else (uint64 if k == "u" else int64)
+                                  if k in "biu" and self._op in ("add", "multiply") else a.dtype)
         if where is not True and self._op in ("fmax", "fmin"):
             # (a masked fmax or fmin: nanmax's or nanmin's, a NaN skipped as fmax skips it, from initial, which a mask
             # needs, fmax having no identity (nanmax's ValueError, as NumPy's); an unmasked lane of NaN only gives
@@ -1119,7 +1123,7 @@ class ufunc:
         if self._op in quick and (initial is None or masked) and not (dtype is not None and _wraps_in(self._op, dt)):
             # (a sum without an identity starts from its first element: a product's 1 changes nothing; a where= mask
             # goes to the functions that take it, #2088)
-            kw = {"initial": None} if first and self._op == "add" else {}
+            kw = {"initial": None} if first and self._op in ("add", "multiply") else {}
             if congruent:
                 kw["dtype"] = dt
             if masked:
@@ -1424,17 +1428,6 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
     return _out(r, out, name)
 
 
-def nan_to_num(x, copy=True, nan=0.0, posinf=None, neginf=None):
-    x = asarray(x).copy()
-    if x.dtype.kind != "f":
-        return x
-    big = finfo(x.dtype).max
-    x[isnan(x)] = nan
-    x[isposinf(x)] = big if posinf is None else posinf
-    x[isneginf(x)] = -big if neginf is None else neginf
-    return x
-
-
 def isposinf(x):
     return logical_and(isinf(x), greater(x, 0))
 
@@ -1627,6 +1620,14 @@ def _no_identity(a, axis, where, name):
         raise ValueError("zero-size array to reduction operation %s which has no identity" % name)
 
 
+def _initial_in(initial, dt):
+    # (initial in the loop's dtype (int64 for a bool or int sum), as NumPy's; a sequence refused)
+    v = array(initial, dtype=dt)
+    if v.ndim:
+        raise ValueError("setting an array element with a sequence.")
+    return v[()]
+
+
 def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     a = asarray(a)
     if initial is None:
@@ -1636,7 +1637,7 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
     # (without an identity, each sum starts from its first element, as NumPy's)
     r = _np.sum(a, axis, keepdims, dtype, initial is None, m)
     if initial is not None and initial is not _NoValue:
-        r = r + initial
+        r = add(r, _initial_in(initial, asarray(r).dtype))
     return _out(r, out, "reduce")
 
 
@@ -1646,7 +1647,8 @@ def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, w
     if initial is None:
         _no_identity(a, axis, where, "multiply")
     if initial is _NoValue:
-        initial = None
+        # (a complex product from 1: 1 * (1+infj) is nan+infj)
+        initial = 1 if "c" in (a.dtype.kind, _dtype_of(dtype).kind if dtype is not None else "") else None
     # (where=, #1944: the mask checked here, then the runtime's product folds the kept elements only, from the identity
     # or initial, in the order NumPy's iterator takes for the input, the result and the mask)
     m = None if where is True else _where_mask(a, where, axis)
@@ -1676,7 +1678,7 @@ def _root(r):
                                   "'same_kind'" % (loop, r.dtype.name))
         r[...] = sqrt(r)
         return r
-    return r.dtype.type(sqrt(r))
+    return _nanf()._root1(r) if r.dtype.itemsize == 1 else r.dtype.type(sqrt(r))
 
 
 def _iter_order(nd, strides):
@@ -1795,14 +1797,18 @@ def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=Tru
     n = _count(a, axis)
     if dtype is None and a.dtype.kind in "biu":
         dtype = float64
-    arrmean = asarray(_np.sum(a, axis, True, dtype)) / n
+    arrmean = asarray(_np.sum(a, axis, True, dtype))
+    # (an int or bool dtype keeps the mean and variance in it (in out's if given), as NumPy's)
+    ik = arrmean.dtype.kind in "biu"
+    arrmean = _divided(arrmean, n) if ik else arrmean / n
     if axis is None and dtype is None and not keepdims:
         r = _np.sqdev_sum(a, arrmean.ravel()[0])  # no temporaries, the same bits
         if r is not None:
             return _out(float64(r) / _builtins.max(n - ddof, 0), out, "reduce")
     x = _sq_dev(a, arrmean, False)  # (laid out as NumPy lays them out, #2088)
     r = _np.sum(x, axis, keepdims, dtype)
-    return _out(r / _builtins.max(n - ddof, 0), out, "reduce")
+    n = _builtins.max(n - ddof, 0)
+    return _divided(_out(r, out, "reduce"), n) if ik else _out(r / n, out, "reduce")
 
 
 def std(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=True, mean=None, correction=None):
@@ -1812,7 +1818,7 @@ def std(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=Tru
     if out is not None:
         # (as NumPy's _std: the variance into out, then its root there, refused for an integer out, #2250)
         return _root(var(a, axis, dtype, out, ddof, keepdims, correction=correction))
-    return sqrt(var(a, axis, dtype, None, ddof, keepdims, correction=correction))
+    return _root(var(a, axis, dtype, None, ddof, keepdims, correction=correction))
 
 
 def _minmax(a, axis, keepdims, initial, mask, is_max, first=False):
@@ -1990,152 +1996,74 @@ def count_nonzero(a, axis=None, *, keepdims=False):
     return sum(a != 0, axis=axis, keepdims=keepdims)
 
 
-def _nanfill(a, value):
-    a = asarray(a)
-    if a.dtype.kind not in "fc":
-        return a
-    return where(isnan(a), value, a)
+def _nanf():
+    # (the nan-functions (numpy/_nanfunctions.py), loaded on first use)
+    from numpy import _nanfunctions
+    return _nanfunctions
 
 
-def _replace_nan(a, value):
-    # (NumPy's: a float or complex array copied with value at each NaN, and where its NaNs were; any other as it is,
-    # with no mask)
-    a = asarray(a)
-    if a.dtype.kind not in "fc":
-        return a, None
-    mask = isnan(a)
-    # (the copy keeps the operand's layout (order K), which the masked sums over it walk)
-    order = _iter_order(a.ndim, [a.strides])[::-1]
-    back = [order.index(i) for i in range(a.ndim)]
-    return where(mask.transpose(order), value, a.transpose(order)).astype(a.dtype).transpose(back), mask
-
-
-def _inexact_args(dtype, out):
-    # (NumPy's nanmean/nanvar refusals for a float or complex operand)
-    if dtype is not None and _np_dtype(dtype).kind not in "fc":
-        raise TypeError("If a is inexact, then dtype must be inexact")
-    if out is not None and out.dtype.kind not in "fc":
-        raise TypeError("If a is inexact, then out must be inexact")
+def nan_to_num(x, copy=True, nan=0.0, posinf=None, neginf=None):
+    return _nanf().nan_to_num(x, copy, nan, posinf, neginf)
 
 
 def nansum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
-    if out is not None:
-        # (NumPy's np.sum into out is add.reduce's: in the loop the input's and out's dtypes convert to)
-        return add.reduce(_replace_nan(a, 0)[0], axis, dtype, out, keepdims, initial, where)
-    return sum(_replace_nan(a, 0)[0], axis, dtype, out, keepdims, initial, where)
+    return _nanf().nansum(a, axis, dtype, out, keepdims, initial, where)
 
 
 def nanprod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
-    return prod(_replace_nan(a, 1)[0], axis, dtype, out, keepdims, initial, where)
+    return _nanf().nanprod(a, axis, dtype, out, keepdims, initial, where)
 
 
-def _nan_minmax(a, axis, out, keepdims, initial, where, is_max):
-    # (NumPy's nanmax/nanmin reduce with fmax/fmin, the names in their errors; a where mask needs initial first)
-    # (the runtime's first-wins fold skips a NaN element itself; only a complex array is filled first)
-    name = "fmax" if is_max else "fmin"
-    if where is not True:
-        _where_mask(asarray(a), where, axis)  # (checked first, as NumPy's reductions check it, #2088)
-    if initial is None and where is not True:
-        raise ValueError("reduction operation '%s' does not have an identity, so to use a where mask one has to "
-                         "specify 'initial'" % name)
-    a = asarray(a)
-    # (a complex array's NaNs are skipped by the runtime's complex fold too, so an all-NaN slice stays NaN)
-    if initial is None:
-        if a.size == 0 and _count(a, axis) == 0:
-            raise ValueError("zero-size array to reduction operation %s which has no identity" % name)
-        if out is not None:
-            r = _into_two_steps(a, axis, out, keepdims, is_max, True)
-            if r is not None:
-                return r
-        r = (_np.amax if is_max else _np.amin)(a, axis, keepdims, None, True)
-        return r if out is None else _out(r, out, "reduce")
-    return _out(_minmax(a, axis, keepdims, initial, where, is_max, True), out, "reduce")
+def nancumsum(a, axis=None, dtype=None, out=None):
+    return _nanf().nancumsum(a, axis, dtype, out)
+
+
+def nancumprod(a, axis=None, dtype=None, out=None):
+    return _nanf().nancumprod(a, axis, dtype, out)
 
 
 def nanmax(a, axis=None, out=None, keepdims=False, initial=None, where=True):
-    return _nan_minmax(a, axis, out, keepdims, initial, where, True)
+    return _nanf().nanmax(a, axis, out, keepdims, initial, where)
 
 
 def nanmin(a, axis=None, out=None, keepdims=False, initial=None, where=True):
-    return _nan_minmax(a, axis, out, keepdims, initial, where, False)
+    return _nanf().nanmin(a, axis, out, keepdims, initial, where)
+
+
+def nanargmax(a, axis=None, out=None, *, keepdims=_NoValue):
+    return _nanf().nanargmax(a, axis, out, keepdims=keepdims)
+
+
+def nanargmin(a, axis=None, out=None, *, keepdims=_NoValue):
+    return _nanf().nanargmin(a, axis, out, keepdims=keepdims)
 
 
 def nanmean(a, axis=None, dtype=None, out=None, keepdims=False, *, where=True):
-    # (as NumPy's: no NaN to skip in another dtype, its mean; otherwise the NaNs as 0, the others (kept by where=,
-    # #2088) counted (intp) and summed (into out if given), and the sum divided there)
-    arr, isn = _replace_nan(a, 0)
-    if isn is None:
-        return mean(arr, axis, dtype, out, keepdims, where=where)
-    _inexact_args(dtype, out)
-    n = sum(~isn, axis, intp, None, keepdims, where=where)
-    # (into out as NumPy's sum into out, add.reduce: in the loop the input's and out's dtypes convert to)
-    tot = add.reduce(arr, axis, dtype, out, keepdims, where=where) if out is not None else \
-        sum(arr, axis, dtype, None, keepdims, where=where)
-    return _divided(tot, n)
+    return _nanf().nanmean(a, axis, dtype, out, keepdims, where=where)
 
 
 def nanvar(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=True, mean=_NoValue,
            correction=_NoValue):
-    # (as NumPy's: no NaN to skip in another dtype, its var; otherwise the NaNs as 0, the others (kept by where=,
-    # #2088) counted, their mean (unless given), each deviation from it in the operand's dtype (a NaN's 0), the kept
-    # ones' squares summed (into out if given) and divided by the count less ddof: NaN where that is not above 0)
-    arr, isn = _replace_nan(a, 0)
-    if isn is None:
-        return var(arr, axis, dtype, out, ddof, keepdims, where=where, mean=None if mean is _NoValue else mean,
-                   correction=None if correction is _NoValue else correction)
-    _inexact_args(dtype, out)
-    if correction is not _NoValue:
-        if ddof != 0:
-            raise ValueError("ddof and correction can't be provided simultaneously.")
-        ddof = correction
-    n = sum(~isn, axis, intp, None, True, where=where)
-    avg = _divided(sum(arr, axis, dtype, None, True, where=where), n) if mean is _NoValue else mean
-    # (NumPy's copy of the operand keeps its layout (order K), and the deviations and squares are made in it: computed
-    # here in that order, so that the masked sum walks them as NumPy's does)
-    order = _iter_order(arr.ndim, [asarray(a).strides])[::-1]
-    back = [order.index(i) for i in range(arr.ndim)]
-    # (a given Python number stays a weak scalar in the subtraction)
-    weak = type(avg) in (int, float, complex)
-    x = asarray(arr.transpose(order) - (avg if weak else broadcast_to(avg, arr.shape).transpose(order))).astype(arr.dtype)
-    x = _np.where3(isn.transpose(order), zeros((), x.dtype), x)  # (the parameter where hides the function)
-    x = ((x * x.conj()).real if x.dtype.kind == "c" else x * x).transpose(back)
-    r = add.reduce(x, axis, dtype, out, keepdims, where=where) if out is not None else \
-        sum(x, axis, dtype, None, keepdims, where=where)
-    if ndim(r) < n.ndim:
-        n = n.squeeze(axis)
-        n = n[()] if n.ndim == 0 else n
-    dof = n - ddof
-    r = _divided(r, dof)
-    bad = dof <= 0
-    if _builtins.bool(any(bad)):
-        if isinstance(r, ndarray):
-            r[...] = _np.where3(bad, nan, r)  # (a 0-d out too, which a boolean index doesn't take)
-        else:
-            r = r.dtype.type(nan)
-    return r
+    return _nanf().nanvar(a, axis, dtype, out, ddof, keepdims, where=where, mean=mean, correction=correction)
 
 
 def nanstd(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=True, mean=_NoValue,
            correction=_NoValue):
-    # (the variance (into out if given), then its root there, as NumPy's)
-    return _root(nanvar(a, axis, dtype, out, ddof, keepdims, where=where, mean=mean, correction=correction))
+    return _nanf().nanstd(a, axis, dtype, out, ddof, keepdims, where=where, mean=mean, correction=correction)
 
 
-def _all_nan_refused(a, axis):
-    # (as NumPy's: a slice of NaNs alone has no position to give)
-    a = asarray(a)
-    if a.dtype.kind in "fc" and a.size and any(all(isnan(a), axis=axis)):
-        raise ValueError("All-NaN slice encountered")
+def nanmedian(a, axis=None, out=None, overwrite_input=False, keepdims=False):
+    return _nanf().nanmedian(a, axis, out, overwrite_input, keepdims)
 
 
-def nanargmax(a, axis=None):
-    _all_nan_refused(a, axis)
-    return argmax(_nanfill(a, -inf), axis)
+def nanquantile(a, q, axis=None, out=None, overwrite_input=False, method="linear", keepdims=_NoValue, *,
+                weights=None):
+    return _nanf().nanquantile(a, q, axis, out, overwrite_input, method, keepdims, weights=weights)
 
 
-def nanargmin(a, axis=None):
-    _all_nan_refused(a, axis)
-    return argmin(_nanfill(a, inf), axis)
+def nanpercentile(a, q, axis=None, out=None, overwrite_input=False, method="linear", keepdims=_NoValue, *,
+                  weights=None):
+    return _nanf().nanpercentile(a, q, axis, out, overwrite_input, method, keepdims, weights=weights)
 
 
 def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
@@ -2226,40 +2154,6 @@ def _median_out(a, axis, out, keepdims):
     if ix is not Ellipsis:
         out[ix] = tgt
     return out
-
-
-def nanmedian(a, axis=None, out=None, overwrite_input=False, keepdims=False):
-    a = asarray(a)
-    if a.size == 0:
-        # (NumPy's: an empty array's is nanmean's, given the axis argument as it came)
-        return nanmean(a, axis, out=out, keepdims=keepdims)
-    # (the axes as NumPy's _ureduce reads them, once (an iterator is used up), as median's: one or several, moved last
-    # and taken as one)
-    axes = axis = None if axis is None else _normalize_axis_tuple(axis, a.ndim)
-    ix = Ellipsis if out is None else _keepdims_out_index(out, a.ndim, axis, keepdims)
-    if axis is None:
-        r = median(a.ravel()[~isnan(a.ravel())])
-    else:
-        r = apply_along_axis(lambda v: median(v[~isnan(v)]), -1, _axes_last(a, axes))
-    if out is not None:
-        # (as NumPy writes it, out[...] = result, refused by assignment's own rule and words when the result doesn't
-        # broadcast to out's shape)
-        r, t = asarray(r), asarray(out[ix]).shape
-        rs = r.shape
-        while len(rs) > len(t) and rs[0] == 1:
-            rs = rs[1:]  # (assignment drops the value's leading dimensions of 1)
-        try:
-            fits = len(rs) <= len(t) and broadcast_shapes(rs, t) == t
-        except ValueError:
-            fits = False
-        if not fits:
-            raise ValueError("could not broadcast input array from shape %s into shape %s" % (_shape_text(r.shape), _shape_text(t)))
-        out[ix] = r.reshape(rs)
-        return out
-    if keepdims:
-        r = asarray(r).reshape((1,) * a.ndim) if axis is None else expand_dims(r, axes)
-    r = asarray(r)
-    return r if r.ndim else r[()]
 
 
 def quantile(a, q, axis=None, out=None, overwrite_input=False, method="linear", keepdims=False):
