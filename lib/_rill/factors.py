@@ -14,7 +14,7 @@ import math
 
 from . import collate, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RVector
+from .values import MISSING, NULL, Lang, RVector, sym
 
 
 def is_factor(v):
@@ -31,8 +31,13 @@ def levels_of(f):
 
 
 def labels_of(f):
-    """A factor's values as strings (None where NA): each code's level."""
+    """A factor's values as strings (None where NA): each code's level.  Codes that aren't integers within the
+    levels (arithmetic on a factor and an ordered one makes them) are R's "malformed factor"."""
     lev = levels_of(f)
+    if f.type != "integer" or any(c is not None and not 1 <= c <= len(lev) for c in f.data):
+        err = RError("malformed factor", Lang(sym("as.character.factor"), [(None, sym("x"))]))
+        err.frames = ["as.character", "as.character.factor"]
+        raise err
     return [None if c is None else lev[c - 1] for c in f.data]
 
 

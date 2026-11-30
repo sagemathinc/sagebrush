@@ -86,11 +86,6 @@
    "reason": "lists: options()'s value printed (A1.6)",
    "sha256": "e996e7bc861af8a4c5b1ec3140fc965f8d8093f19fde737a6826e2bebf0dd3c2"
   },
-  "rill-tests/arith/test_2.R#known-na-nan-vector-order": {
-   "class": "loop-order",
-   "reason": "NaN against NA in vector + and *: R picks the NaN or the NA by operand lengths and types, not by the scalar rule (the left one) that Rill keeps",
-   "sha256": "70d96e09b77aa3a67d977321920ff0a16a3923eedc7a7bf991efd39ecc8cc670"
-  },
   "rill-tests/arith/test_2.R#mod-loss-of-accuracy-per-element": {
    "class": "not-implemented",
    "reason": "several warnings in one statement (A1.4)",
@@ -106,10 +101,20 @@
    "reason": "R parses 2.374371854141803e175 to a neighbouring double; Rill rounds it correctly (documented deviation, design/rill.md section 14)",
    "sha256": "b56cd55a44f29dbafa614ec1295b7a1d14b7fd2d750051704429d782d80ba2b3"
   },
+  "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
+   "class": "not-implemented",
+   "reason": "complex division with a subnormal part, whose rounding R doesn't document and the black-box fit doesn't reach yet (A1.6)",
+   "sha256": "1a42f653b512d6a6396868032b295da9bf35e0b5c956b5947718159eafb994b0"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-libm-17-digits": {
+   "class": "libm-rounding",
+   "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
+   "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
+  },
   "rill-tests/core/test_1.R#colon-chr-bad": {
    "class": "not-implemented",
-   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
-   "sha256": "0e1ace60880761d57c6bdaa37f08c8f4675223cf4f19bfc22b399ca7a04c0cc7"
+   "reason": "several warnings in one statement, after an error (A1.4)",
+   "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
   },
   "rill-tests/core/test_2.R#cat-file-effect": {
    "class": "not-implemented",
@@ -306,20 +311,20 @@
    "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
    "sha256": "86c917c7f11a6262cf3df507c1d4f23c0a43e3884104af7108397fe0b1b115ff"
   },
-  "rill-tests/mat/test_2.R#mat2-42": {
-   "class": "not-implemented",
-   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
-   "sha256": "cf43a8264d646201bc676e3907ab3f43da55de53c8b7cf365d7f2e2a2f7fdc81"
-  },
   "rill-tests/mat/test_3.R#mat3-21": {
    "class": "not-implemented",
    "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",
    "sha256": "7d10d490939720a44e221af7ea1501d34e428d158fd0d904946f67e35a31940c"
   },
-  "rill-tests/mat/test_3.R#mat3-33": {
+  "rill-tests/mat/test_4.R#outer-function-value-refused": {
    "class": "not-implemented",
-   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
-   "sha256": "afc7bd40229583bd8891cadf492de552238e97a26e64fba51aaa145d94ac58bf"
+   "reason": "a function as a value (outer's FUN = paste), which comes with closures (A1.3)",
+   "sha256": "1796aa4547d0e4061831d201cb543368199f5c2c719ab84b8fcbcceb0e734c77"
+  },
+  "rill-tests/mat/test_4.R#outer-matrix-refused": {
+   "class": "not-implemented",
+   "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
+   "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
   },
   "rill-tests/parse/test_1.R#arg-empty-name": {
    "class": "not-implemented",
@@ -559,12 +564,12 @@
   "rill-tests/str/test_5.R#format-nsmall-inf-error": {
    "class": "not-implemented",
    "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "1ca4342e51bbafa94d7439a2feaa579a166996b09b5833210e05b753b7bfb3ee"
+   "sha256": "5472d6bbf48eca8cb787b73951d8fb57aa0c233fadd74fefe0cb0e634642af9f"
   },
   "rill-tests/str/test_5.R#format-nsmall-minus-inf-error": {
    "class": "not-implemented",
    "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "a22357bcdc638d0c4a9ca1de5fde51ef5053a7eac7af0e3a2b88e2c17091b8ff"
+   "sha256": "4a39f52d61f7f5ff5fc527640465cc0ca5121ec6ac7b76c0f80a251ad509cee7"
   },
   "rill-tests/str/test_5.R#format-nsmall-na-error": {
    "class": "not-implemented",
@@ -585,11 +590,6 @@
    "class": "not-implemented",
    "reason": "two warnings from one statement: Rill's core prints one per statement for now (A3: the core's warnings)",
    "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
-  },
-  "rill-tests/vec/test_3.R#complex-na-part-sum": {
-   "class": "not-implemented",
-   "reason": "complex numbers keep NA and NaN apart in each part, which Rill's complex elements don't yet (A1.6)",
-   "sha256": "180525b53100d6c407a8e8438877e069881edd8ffb84c5e983992adc476f9444"
   }
  }
 }

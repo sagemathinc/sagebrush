@@ -49,7 +49,7 @@ LOWEST = 0
 KEYWORD_CONSTANTS = {
     "TRUE": lambda: lgl([True]), "FALSE": lambda: lgl([False]), "NA": lambda: lgl([None]),
     "NA_integer_": lambda: int_([None]), "NA_real_": lambda: dbl([None]),
-    "NA_character_": lambda: chr_([None]), "Inf": lambda: dbl([float("inf")]),
+    "NA_character_": lambda: chr_([None]), "NA_complex_": lambda: cplx([None]), "Inf": lambda: dbl([float("inf")]),
     "NaN": lambda: dbl([float("nan")]),
 }
 
