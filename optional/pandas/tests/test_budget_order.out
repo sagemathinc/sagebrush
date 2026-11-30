@@ -64,3 +64,19 @@
 ('refused', 0, 0, 0)
 == cast.enough str object
 (['1', '2'], 3, 0)
+== na-check.zero bool [2.0]
+('refused', 0, 0)
+== na-check.enough bool [2.0]
+(('bool', [True, False]), 0)
+== na-check.zero bool [0.0]
+('refused', 0, 0)
+== na-check.enough bool [0.0]
+(('bool', [True, True]), 2)
+== na-check.zero int64 [5.0]
+('refused', 0, 0)
+== na-check.enough int64 [5.0]
+(('int64', [1, 2]), 0)
+== na-check.zero float64 [2.0]
+('refused', 0, 0)
+== na-check.enough float64 [2.0]
+(('float64', [1.5, nan]), 16)

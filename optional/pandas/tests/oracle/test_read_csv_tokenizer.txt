@@ -219,3 +219,23 @@ option display.max_colwidth 50
 !! ParserError: Error tokenizing data. C error: EOF inside string starting at row 2
 == line.eof-row-unclosed
 !! ParserError: Error tokenizing data. C error: EOF inside string starting at row 1
+== skip.blank-quote-bom-reads-1
+((1, 1), ['str'], ['\ufeffx'], [['b']], [0])
+== skip.blank-quote-bom-implicit-reads-1
+((1, 1), ['str'], ['\ufeff'], [['2']], ['1'])
+== skip.blank-quote-bom-reads-2
+((1, 1), ['str'], ['\ufeffx'], [['b']], [0])
+== skip.blank-quote-bom-implicit-reads-2
+((1, 1), ['str'], ['\ufeff'], [['2']], ['1'])
+== skip.sep-quote
+((1, 1), ['str'], ['b'], [['a1']], [0])
+== skip.sep-quote-reads-1
+((1, 1), ['str'], ['b'], [['a1']], [0])
+== skip.sep-quote-open
+!! EmptyDataError: No columns to parse from file
+== skip.sep-quote-bom-reads-3
+((2, 2), ['str', 'float64'], ['Unnamed: 0', 'x11'], [['a', '\ufeff \ta'], [nan, nan]], [0, 1])
+== same.bom-reads-1
+((0, 1), ['str'], ['\nx'], [[]], [])
+== same.bom-skipped-reads-1
+((0, 2), ['object', 'object'], ['\nbb', '"'], [[], []], [])

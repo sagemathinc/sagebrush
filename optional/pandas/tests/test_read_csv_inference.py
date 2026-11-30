@@ -367,3 +367,18 @@ for first, rest, last in (("99999999999999999999", "", "3"), ("99999999999999999
                           ("10000000000000000000", "", "3"), ("10000000000000000000", "5", "3"), ("10000000000000000000", "5", "x")):
     case("dropped field wide int blocks %r %r %r" % (first, rest, last),
          lambda: tail(io.StringIO(H + "1" + "," * W + first + "\n" + ("1" + "," * W + rest + "\n" if rest else "1\n") * (B - 1) + "1" + "," * W + last + "\n"), index_col=False))
+# a quoted blank among numbers is text (a chunk's numbers are matched field by field); a boolean index read as object
+# and cast by a later positional entry is never a numeric marker's missing value; a dropped field's wide integer warns
+# when its last block is all missing
+for text in ('a\n1\n2\n" "\n', 'a\n1.5\n2\n" "\n', 'a\n1\n"\t"\n2\n', 'a\n" "\n1\n', 'a\n1\n" "\nNA\n'):
+    case("quoted blank %r" % text, lambda: res(text))
+for text, kw in (("a,b\nFalse,2\nTrue,3\n", {"dtype": {"a": "object", -2: "int64"}, "na_values": [0]}),
+                 ("a,b\nFalse,2\n,3\n", {"dtype": {"a": "object", -2: "float64"}, "na_values": [0]}),
+                 ("a,b\nFalse,2\nTRUE,3\n", {"dtype": {"a": "object", -2: "bool"}, "na_values": [0]}),
+                 ("a,b\nFalse,2\nTrue,3\n", {"dtype": "object", "na_values": [0]}),
+                 ("a,b\n00,2\n1,3\n", {"dtype": "object", "na_values": [0]}),
+                 ("a,b\nFalse,2\nTrue,3\n", {"dtype": {-2: "int64"}, "na_values": [0]})):
+    case("object bool index na %r %r" % (text, kw), lambda: res(text, index_col=0, **kw))
+for first in ("9223372036854775808", "-9223372036854775809", "99999999999999999999999"):
+    case("dropped field wide int blocks empty last %r" % first,
+         lambda: tail(io.StringIO(H + "1" + "," * W + first + "\n" + "1\n" * (B - 1) + "1" + "," * W + "\n"), index_col=False))

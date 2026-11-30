@@ -11,12 +11,14 @@
 #     made; at the least budget that admits it, the result, and one byte less
 #     refused with nothing left charged;
 #   - the index cast by a dict dtype (_cast_index): no label read or copied before
-#     its charge (a fourth review's finding).
+#     its charge (a fourth review's finding);
+#   - the index's numeric missing-value check (_index_column): no label read and
+#     no float or mask array made before its charge (a fifth review's finding).
 # The oracle has no budget, so this test's .out is Sagebrush's.
 import numpy as np
 import pandas as pd
 from pandas._pd_column import Column
-from pandas._pd_csv import STR, _Budget, _cast_index, _mangle, _range_or_index
+from pandas._pd_csv import STR, _Budget, _cast_index, _index_column, _mangle, _range_or_index
 from _cases import case
 
 
@@ -219,3 +221,50 @@ for kind, values, d in (("int64", [9, 1234567890123456], STR), ("int64", [1, 2],
                         (STR, ["1", "2"], "float64"), (STR, ["1", ""], "bool"), (STR, ["1", "2"], "object")):
     case("cast.zero %s %s" % (kind, d), lambda: cast_at(values, kind, d, 0))
     case("cast.enough %s %s" % (kind, d), lambda: cast_at(values, kind, d, 1 << 20)[:3])
+
+
+# the index's numeric missing-value check: a boolean, integer or float index column whose storage records each read;
+# at zero headroom nothing is read before the refusal, and with room the check's arrays are all returned
+class Array(object):
+    def __init__(self, values, dtype):
+        self.a = np.array(values, dtype=dtype)
+        self.reads = 0
+
+    def __len__(self):
+        return len(self.a)
+
+    def __array__(self, dtype=None, copy=None):
+        self.reads += 1
+        return self.a if dtype is None else self.a.astype(dtype)
+
+    def astype(self, dtype):
+        self.reads += 1
+        return self.a.astype(dtype)
+
+    @property
+    def dtype(self):
+        return self.a.dtype
+
+    def copy(self):
+        self.reads += 1
+        return self.a.copy()
+
+
+def na_check_at(values, kind, na_f, limit):
+    st = Array(values, kind)
+    col = Column(kind, st)
+    b = _Budget(limit)
+    try:
+        out = _index_column(col, True, frozenset(na_f), b)
+        out = (out.dtype, np.asarray(out._pd_values).tolist())
+    except Exception as e:
+        if not refused(e):
+            raise
+        out = "refused"
+    return out, st.reads, b.used
+
+
+for kind, values, na_f in (("bool", [True, False], [2.0]), ("bool", [True, False], [0.0]), ("int64", [1, 2], [5.0]),
+                           ("float64", [1.5, 2.0], [2.0])):
+    case("na-check.zero %s %r" % (kind, na_f), lambda: na_check_at(values, kind, na_f, 0))
+    case("na-check.enough %s %r" % (kind, na_f), lambda: na_check_at(values, kind, na_f, 1 << 20)[0::2])

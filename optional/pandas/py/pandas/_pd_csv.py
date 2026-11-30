@@ -86,8 +86,12 @@ _FLOAT = (r"(?:" + _WS + r"[+-]?(?:[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(
           + r"|[+-]?(?:inf|infinity))")
 _INT_RE = re.compile(_INT)
 _FLOAT_RE = re.compile(_FLOAT, re.I)
-_INTS_RE = re.compile(_INT + r"(?:\n" + _INT + r")*")
-_FLOATS_RE = re.compile(_FLOAT + r"(?:\n" + _FLOAT + r")*", re.I)
+# (a chunk's texts joined by line ends, none inside a text: around a joined number, no line end, else a blank text
+# between two numbers would be read as their spaces)
+_INT_J = _INT.replace(_WS, r"[ \t\v\f\r]*")
+_FLOAT_J = _FLOAT.replace(_WS, r"[ \t\v\f\r]*")
+_INTS_RE = re.compile(_INT_J + r"(?:\n" + _INT_J + r")*")
+_FLOATS_RE = re.compile(_FLOAT_J + r"(?:\n" + _FLOAT_J + r")*", re.I)
 _LINE_RE = re.compile(r"\r\n|\r|\n")
 _LINE_END_RE = re.compile(r"(\r\n|\r|\n)")
 
@@ -888,6 +892,7 @@ class _Reader(object):
         # (WHITESPACE_LINE), 6 a field's start after sep, 1 in a field, 2 in a quoted one, 3 a quote in it,
         # 4 after a record's \r)
         q, sep, st = self.q, self.sep, self.lead
+        skipped = self._skipped(0)   # (a skipped line has no WHITESPACE_LINE: its quote opens only at a field's start)
         blanks = False   # (blanks of the line in this read: WHITESPACE_LINE backs up to them, not past the read)
         for c in s:
             if st == 4:
@@ -908,19 +913,25 @@ class _Reader(object):
             if c == "\r":
                 # (a skipped line's \r ends it at once: SKIP_LINE counts the line, then EAT_CRNL_NOP; so does a
                 # blank line's, START_RECORD's or WHITESPACE_LINE's \r)
-                if st == 0 or st == 5 or self._skipped(0):
+                if st == 0 or st == 5 or skipped:
                     self.lead = -1
                     return
                 st = 4
                 continue
-            if (st == 0 or st == 5) and (c == " " or c == "\t") and c != sep:
+            if (st == 0 or st == 5) and (c == " " or c == "\t") and c != sep and not skipped:
                 st = 5
                 blanks = True
                 continue
             if st == 5:
                 # (the field begins at the blanks in this read, a quote then a character of it; with none, at c)
                 st = 1 if blanks else 0
-            st = 6 if c == sep else (2 if (st == 0 or st == 6) and c == q else 1)
+            if st == 0 and skipped:
+                # (a skipped line's first character: a quote opens a quoted field, anything else, sep too, is in a
+                # field, as skip_this_line's branch of START_RECORD)
+                st = 2 if c == q else 1
+                continue
+            # (a field's start checks the quote before sep, as tokenizer.c: sep may be the quote character)
+            st = 2 if (st == 0 or st == 6) and c == q else (6 if c == sep else 1)
         self.lead = st
 
     def _refill(self):
@@ -1037,7 +1048,9 @@ class _Reader(object):
                         nums.append(rec + 1)
                 continue
             else:
-                r = None if same else self._match(line)
+                # (a skipped line's first character is in a field, sep too, so a quote after it is no field's start:
+                # the state machine's)
+                r = None if same or (skipped and line.startswith(sep)) else self._match(line)
             if r is not None:
                 self.rec = rec + 1
                 pos = nxt
@@ -1638,17 +1651,26 @@ def _index_column(col, convert=True, na_f=None, budget=None):
             b.release(tmp)
     if na_f and col.dtype in ("int64", "float64", "bool"):
         arr = col._pd_values
+        # (the check's arrays charged before they are made: a boolean's floats and one scratch mask, returned after
+        # the check; the mask, returned when the index is made)
+        tmp = (8 * n if col.dtype == "bool" else 0) + n
+        b.charge(tmp + n, "the index's missing-value check")
         hit = np.isin(arr.astype(np.float64) if col.dtype == "bool" else arr, np.array(sorted(na_f), dtype=np.float64))
-        if hit.any():
-            if col.dtype == "bool":
-                b.charge(n, "the index's missing values")
-                arr = arr.copy()
-                arr[hit] = True
-                return Column("bool", arr)
-            b.charge(8 * n, "the index's missing values")
-            arr = _f64(arr)
-            arr[hit] = np.nan
-            col = Column("float64", arr)
+        b.release(tmp)
+        try:
+            if hit.any():
+                if col.dtype == "bool":
+                    b.charge(n, "the index's missing values")
+                    arr = arr.copy()
+                    arr[hit] = True
+                    return Column("bool", arr)
+                b.charge(8 * n, "the index's missing values")
+                arr = _f64(arr)
+                arr[hit] = np.nan
+                col = Column("float64", arr)
+        finally:
+            hit = None
+            b.release(n)
     return col
 
 
@@ -1902,6 +1924,12 @@ def _reinfer(col, budget, na, na_f):
             if isinstance(x, str) and arr[i] == 0 and x.strip().startswith("-"):
                 arr[i] = -0.0
     return out
+
+
+def _reinferred_na_f(col, na_f):
+    """The numeric missing-value markers for an index column _reinfer made: pandas' maybe_convert_numeric masks a
+    number equal to one, but booleans come after it (maybe_convert_bool), so a boolean is never masked."""
+    return None if col.dtype in ("bool", "object") else na_f
 
 
 class _BigBlock(object):
@@ -2204,7 +2232,9 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
                 # dtypes differ and join into object, as for any column: probed, uint64 with int64 is silent, with
                 # str it warns, object with int64 warns, with str it is silent)
                 dts = set("object" if c.dtype is STR else c.dtype for c in parts)
-                col, mix = parts[-1], len(dts) > 1 and not dts <= {"int64", "uint64", "float64"}
+                # (the joined column holds the integers: never all missing, so the dropped field warns)
+                col = next(c for c in parts if isinstance(c, _BigBlock))
+                mix = len(dts) > 1 and not dts <= {"int64", "uint64", "float64"}
             else:
                 col, mix = _join_blocks(parts, budget)
             cols.append(col)
@@ -2302,9 +2332,11 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             icol = _empty_column(empty_dt(name))
         del kept_labels[k]
     if leading or index_col is not None:
+        idx_na_f = na_f
         if scalar == "object" and count and not leading:
             # (pandas converts the index column itself: '1' is the integer 1 when dtype='object')
             icol = _reinfer(icol, budget, na, na_f)
+            idx_na_f = _reinferred_na_f(icol, na_f)
         # (an explicit index column's numbers equal to a numeric missing-value marker are missing, an integer's
         # too, as pandas' index conversion; an implicit index isn't converted)
         if leading:
@@ -2317,8 +2349,9 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
                 # (an index of strings read as object, cast to a non-string dtype: pandas' index conversion infers
                 # it again first, so '000' is 0 (False as bool); strings left are its object-to-int refusal)
                 icol = _reinfer(icol, budget, na, na_f)
+                idx_na_f = _reinferred_na_f(icol, na_f)
                 obj = icol.dtype is STR
-            icol = _index_column(icol, not (scalar == "object" and count), na_f, budget)
+            icol = _index_column(icol, not (scalar == "object" and count), idx_na_f, budget)
             if cast is not None and count:
                 if obj and cast == "int64":
                     # (pandas' maybe_cast_to_integer_array: numpy's astype calls int() on each value, its error first

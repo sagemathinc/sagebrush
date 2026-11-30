@@ -142,3 +142,16 @@ case("line.cr", lambda: rc('a\n"x\ry"\r1,2\r'))
 case("line.eof-row", lambda: rc('a\n"x\ny"\n"\n'))
 case("line.eof-row-after-blank", lambda: rc('a\n\n"\n'))
 case("line.eof-row-unclosed", lambda: rc('a\n"x\n'))
+
+# a skipped line has no blank-line rule, and its first character (sep too) is in a field, so a quote after it opens
+# nothing: its line end ends a line, and a BOM starting a read after it is kept; with sep the quote character, a field's
+# start checks the quote first
+for k in (1, 2):
+    case("skip.blank-quote-bom-reads-%d" % k, lambda: rk(' "a\r﻿x\nb\n', k, skiprows=[0], dtype="str"))
+    case("skip.blank-quote-bom-implicit-reads-%d" % k, lambda: rk(' "a\r﻿\n1,2\n', k, skiprows=[0], dtype="str"))
+case("skip.sep-quote", lambda: rc(',", ,"\n,"a ,\n\nb\na1', skiprows=[0]))
+case("skip.sep-quote-reads-1", lambda: rk(',", ,"\n,"a ,\n\nb\na1', 1, skiprows=[0]))
+case("skip.sep-quote-open", lambda: rc('.5,\n,",",\n,1.5\n', skiprows=2))
+case("skip.sep-quote-bom-reads-3", lambda: rk(',"﻿,\n,x11\na\r﻿ \ta', 3, skiprows=1))
+case("same.bom-reads-1", lambda: rk(',\n,﻿x\n', 1, sep=",", quotechar=",", dtype="str"))
+case("same.bom-skipped-reads-1", lambda: rk('\t,\n﻿b,b,"\n', 1, skiprows=[1], sep=",", quotechar=","))
