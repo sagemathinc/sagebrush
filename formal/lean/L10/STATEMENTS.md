@@ -1,6 +1,6 @@
 # L10 — exact delayed-reduction batch limits
 
-Source: master `1a5eeb979502b4cd70f93507da1ded97fbc36233`. The master tip was obtained from the GitHub commits/master API before the survey and statement review. This packet resumes that approved job after project interruptions; it does not claim this old pin is the tip at packaging time. Raw API response and archive/source bindings are included.
+Source: master `1a5eeb979502b4cd70f93507da1ded97fbc36233`. The master tip was obtained from the GitHub commits/master API before the survey and statement review. This packet resumes that approved job after project interruptions; it does not claim this old pin is the tip at packaging time. The raw API response is retained with the original acceptance packet. This source publication records the commit, Rust module hashes and accepted archive digest in SOURCE_CHECK.json.
 
 Statement review: CLEAR before proof authoring. The reviewed clarifications are included below.
 
