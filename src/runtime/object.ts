@@ -1929,9 +1929,16 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
   return d.$m.delete(e);
 }
 
-// OrderedDict.move_to_end's move: the entry of key k, its stored key kept, to the end (or the front); false if
-// there is no such key. (Its key's hash made once, as a lookup's.)
-export function dictMoveToEnd(d: PyDict, k: any, last: boolean): boolean {
+// OrderedDict.move_to_end's move: the entry of key k, its stored key kept, to the end (or the front). 0 if there is
+// no such key, 1 if it moved, 2 if it is at that end already (as CPython's: the end entry's key k itself is found
+// with no hash; otherwise one lookup, its key's hash made once, and the entry found compared by identity with the end
+// one, so no other key is compared with k).
+export function dictMoveToEnd(d: PyDict, k: any, last: boolean): number {
+  if (d.$m.size === 0) return 0;
+  let end: any;
+  if (last) for (const m of d.$m.keys()) end = m;
+  else end = d.$m.keys().next().value;
+  if (dictKeyOf(d, end) === k) return 2;
   let mk: any;
   if (typeof k === "string") mk = d.$m.has(k) ? k : undefined;
   else {
@@ -1944,7 +1951,8 @@ export function dictMoveToEnd(d: PyDict, k: any, last: boolean): boolean {
       if (mk === undefined && p === undefined) mk = numAlias(d, k, h);
     }
   }
-  if (mk === undefined) return false;
+  if (mk === undefined) return 0;
+  if (mk === end) return 2;
   const v = d.$m.get(mk);
   if (d.$it !== null) beforeDelete(d.$it);
   if (last) {
@@ -1957,7 +1965,7 @@ export function dictMoveToEnd(d: PyDict, k: any, last: boolean): boolean {
     for (const [m, w] of rest) d.$m.set(m, w);
   }
   d.$nidx = null;
-  return true;
+  return 1;
 }
 
 // Convert a Map key back to the Python key object.

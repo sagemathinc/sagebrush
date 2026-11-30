@@ -564,8 +564,17 @@ def _iskeyword(s):
 _collections_abc.MutableSequence.register(deque)
 
 
+def _od_state(od):
+    # (an OrderedDict's mutation count, read and bumped past a subclass's __getattribute__ and __setattr__, as
+    # CPython's od_state field)
+    try:
+        return object.__getattribute__(od, "_od_state")
+    except AttributeError:
+        return 0
+
+
 def _od_bump(od):
-    od._od_state = getattr(od, "_od_state", 0) + 1
+    object.__setattr__(od, "_od_state", _od_state(od) + 1)
 
 
 class _odict_iterator:
@@ -577,7 +586,7 @@ class _odict_iterator:
     def __init__(self, od, it):
         self._od = od
         self._it = it
-        self._state = getattr(od, "_od_state", 0)
+        self._state = _od_state(od)
 
     def __iter__(self):
         return self
@@ -586,7 +595,7 @@ class _odict_iterator:
         od = self._od
         if od is None:
             raise StopIteration
-        if getattr(od, "_od_state", 0) != self._state:
+        if _od_state(od) != self._state:
             self._od = None
             raise RuntimeError("OrderedDict mutated during iteration")
         try:
@@ -595,8 +604,7 @@ class _odict_iterator:
             self._od = None
             raise
 
-    def __length_hint__(self):
-        return 0 if self._od is None else len(self._od)
+    # (no __length_hint__, so length_hint() of it is 0, as CPython's odictiter, which has none)
 
 
 _odict_iterator.__name__ = _odict_iterator.__qualname__ = "odict_iterator"
@@ -605,8 +613,20 @@ _odict_iterator.__name__ = _odict_iterator.__qualname__ = "odict_iterator"
 # (an OrderedDict's views iterate through its own iterators, made when asked for, so they see its moves from then on,
 # even before a first pull; values and items as the dict holds them, never through a subclass's __getitem__, as
 # CPython's odict views and odictiter)
-class _odict_keys(_collections_abc.KeysView):
+class _odict_view:
+    # (the view's size and membership the dict's own, never a subclass's __len__, __contains__ or __getitem__, as
+    # CPython's odict views, which are dict views)
     __slots__ = ()
+
+    def __len__(self):
+        return dict.__len__(self._mapping)
+
+
+class _odict_keys(_odict_view, _collections_abc.KeysView):
+    __slots__ = ()
+
+    def __contains__(self, key):
+        return dict.__contains__(self._mapping, key)
 
     def __iter__(self):
         return _odict_iterator(self._mapping, dict.__iter__(self._mapping))
@@ -615,8 +635,11 @@ class _odict_keys(_collections_abc.KeysView):
         return _odict_iterator(self._mapping, dict.__reversed__(self._mapping))
 
 
-class _odict_values(_collections_abc.ValuesView):
+class _odict_values(_odict_view, _collections_abc.ValuesView):
     __slots__ = ()
+
+    def __contains__(self, value):
+        return value in dict.values(self._mapping)
 
     def __iter__(self):
         return _odict_iterator(self._mapping, iter(dict.values(self._mapping)))
@@ -625,8 +648,11 @@ class _odict_values(_collections_abc.ValuesView):
         return _odict_iterator(self._mapping, reversed(dict.values(self._mapping)))
 
 
-class _odict_items(_collections_abc.ItemsView):
+class _odict_items(_odict_view, _collections_abc.ItemsView):
     __slots__ = ()
+
+    def __contains__(self, item):
+        return item in dict.items(self._mapping)
 
     def __iter__(self):
         return _odict_iterator(self._mapping, iter(dict.items(self._mapping)))
@@ -659,18 +685,21 @@ class OrderedDict(dict):
     def move_to_end(self, key, last=True):
         # (a key that moves is a mutation its iterators see, as CPython's
         # od_state; one at that end already is not moved)
-        # (found in the dict itself, never through a subclass's __contains__, as CPython's _odict_find_node)
-        if not dict.__contains__(self, key):
-            raise KeyError(key)
-        end = next(dict.__reversed__(self) if last else dict.__iter__(self))
-        if end is key or end == key:
-            return
-        # (the entry moved with its stored key, as CPython's: move_to_end(1.0) keeps the key 1; under CPython, which
-        # runs this module in some tests, by the stored key found)
+        # (last read once, as CPython's "p" argument; the key found in the dict itself, never through a subclass's
+        # __contains__: the end entry's key itself, else one lookup by hash, the entry found compared with the end
+        # one by identity, so no other key is compared with it, as CPython's _odict_find_node; the entry moved with
+        # its stored key: move_to_end(1.0) keeps the key 1. All of it the runtime's dict_move_to_end; under CPython,
+        # which runs this module in some tests, by the stored key found)
+        last = bool(last)
         try:
             from _pyjs_types import dict_move_to_end
         except ImportError:
+            if not dict.__contains__(self, key):
+                raise KeyError(key)
+            end = next(dict.__reversed__(self) if last else dict.__iter__(self))
             stored = next(k for k in dict.__iter__(self) if k is key or k == key)
+            if stored is end:
+                return
             value = dict.pop(self, key)
             if last:
                 dict.__setitem__(self, stored, value)
@@ -681,7 +710,11 @@ class OrderedDict(dict):
                 for k, v in items:
                     dict.__setitem__(self, k, v)
         else:
-            dict_move_to_end(self, key, last)
+            moved = dict_move_to_end(self, key, last)
+            if moved == 0:
+                raise KeyError(key)
+            if moved == 2:
+                return
         _od_bump(self)
 
     def __iter__(self):

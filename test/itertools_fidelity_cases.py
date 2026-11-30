@@ -452,3 +452,19 @@ class EqOne(int):
 show("count of an int subclass with __int__", lambda: (pulls(count(I9(2)), 3), repr(count(I9(2)))))
 show("count by an int subclass equal to everything", lambda: (pulls(count(2, EqOne(5)), 3), repr(count(2, EqOne(5)))))
 show("count by an int subclass of value 1", lambda: (pulls(count(I9(2), EqOne(1)), 3), repr(count(2, EqOne(1)))))
+
+
+# count at Py_ssize_t's top: on by + of its step, a subclass's __radd__ too, as CPython's slow mode
+import sys
+
+
+class RAdd(int):
+    def __radd__(self, other):
+        return -9
+
+
+show("count from sys.maxsize by an int subclass with __radd__", lambda: (pulls(count(sys.maxsize, RAdd(1)), 3), repr(count(sys.maxsize, RAdd(1)))))
+c = count(sys.maxsize - 1, RAdd(1))
+show("count to sys.maxsize by an int subclass with __radd__", lambda: (pulls(c, 4), repr(c)))
+c = count(sys.maxsize)
+show("count past sys.maxsize", lambda: (pulls(c, 3), repr(c)))

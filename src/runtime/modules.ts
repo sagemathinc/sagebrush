@@ -1706,7 +1706,7 @@ newBuiltinModule("_pyjs_types", (m) => {
     (tp as any).$tpName = name;
     return null;
   }, "c_name");
-  // (OrderedDict.move_to_end's move, its stored key kept: object.ts dictMoveToEnd; False when the key is absent)
+  // (OrderedDict.move_to_end's move, its stored key kept: object.ts dictMoveToEnd; 0 absent, 1 moved, 2 at that end)
   m.dict_move_to_end = builtin((d: any, k: any, last: any) => {
     if (!(d instanceof PyDict)) raise(T.TypeError, "dict_move_to_end(dict, key, last)");
     return dictMoveToEnd(d, k, O.truth(last));

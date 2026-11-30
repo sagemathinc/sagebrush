@@ -87,7 +87,13 @@ class count:
 
     def __next__(self):
         r = self._cnt
-        self._cnt = r + 1 if self._fast else r + self._step
+        if self._fast and r != _SSIZE_HI:
+            self._cnt = r + 1
+        else:
+            # (at Py_ssize_t's top the fast mode goes on by + of its step, a subclass's __radd__ too, as CPython's
+            # count_nextlong)
+            self._cnt = r + self._step
+            self._fast = False
         return r
 
     def __repr__(self):

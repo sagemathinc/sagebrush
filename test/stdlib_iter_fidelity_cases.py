@@ -317,3 +317,106 @@ class DIter(deque):
 
 
 show("deque subclass repr by its __iter__", lambda: (repr(DIter([1, 2])), repr(DIter([1], 3))))
+
+
+# an OrderedDict's iterators, its views' too, have no length hint: length_hint() is 0, before and after a pull
+def hints(make):
+    o = OrderedDict(a=1, b=2)
+    it = make(o)
+    before = operator.length_hint(it)
+    next(it)
+    return before, operator.length_hint(it)
+
+
+for label, make in (("iter", iter), ("reversed", reversed), ("keys", lambda o: iter(o.keys())), ("values", lambda o: iter(o.values())),
+                    ("items", lambda o: iter(o.items())), ("reversed items", lambda o: reversed(o.items()))):
+    show(f"OrderedDict {label} iterator length_hint", lambda: hints(make))
+
+
+# move_to_end: one lookup in the dict, the entry found compared with the end one by identity (no other key's __eq__),
+# last read once, the mutation count kept past a subclass's __setattr__
+class RaisingEq:
+    def __init__(self, h):
+        self.h = h
+
+    def __hash__(self):
+        return self.h
+
+    def __eq__(self, other):
+        raise ValueError("eq")
+
+
+def move_raising_eq(last):
+    a, b = RaisingEq(1), RaisingEq(2)
+    o = OrderedDict([(a, "a"), (b, "b")])
+    show(f"move_to_end past a raising __eq__, last={last}", lambda: (o.move_to_end(a if last else b, last), list(o.values())))
+    show(f"move_to_end past a raising __eq__ at that end, last={last}", lambda: (o.move_to_end(a if last else b, last), list(o.values())))
+
+
+move_raising_eq(True)
+move_raising_eq(False)
+
+
+class Flip:
+    calls = 0
+
+    def __bool__(self):
+        Flip.calls += 1
+        return Flip.calls == 1
+
+
+def flip_move():
+    o = OrderedDict.fromkeys("abc")
+    Flip.calls = 0
+    o.move_to_end("b", Flip())
+    return "".join(o), Flip.calls
+
+
+show("move_to_end reads last once", flip_move)
+
+
+class NoSetattr(OrderedDict):
+    def __setattr__(self, name, value):
+        raise AttributeError(name)
+
+
+def move_no_setattr():
+    o = NoSetattr(a=1, b=2)
+    it = iter(o)
+    r = o.move_to_end("a")
+    return r, pulls(it, 1), list(o)
+
+
+show("move_to_end past a subclass's __setattr__", move_no_setattr)
+
+
+def move_at_end():
+    o = OrderedDict.fromkeys("abc")
+    it = iter(o)
+    o.move_to_end("c")
+    o.move_to_end("a", last=False)
+    return pulls(it, 4)
+
+
+show("move_to_end of a key at that end already: no mutation", move_at_end)
+show("move_to_end of a missing key", lambda: OrderedDict(a=1).move_to_end("z"))
+show("move_to_end of an unhashable key", lambda: OrderedDict(a=1).move_to_end([]))
+show("move_to_end of an unhashable key, empty", lambda: OrderedDict().move_to_end([]))
+show("move_to_end(1.0) keeps the key 1, front", lambda: (lambda o: (o.move_to_end(1.0, False), list(o)))(OrderedDict([(2, "b"), (1, "a")])))
+
+
+# OrderedDict views: size and membership the dict's own, past a subclass's __contains__, __getitem__ and __len__
+class ODHooks(OrderedDict):
+    def __contains__(self, key):
+        return False
+
+    def __getitem__(self, key):
+        return 99
+
+    def __len__(self):
+        return 99
+
+
+o = ODHooks(a=1, b=2)
+show("OrderedDict views past subclass hooks", lambda: ("a" in o.keys(), "z" in o.keys(), ("a", 1) in o.items(), ("a", 2) in o.items(),
+                                                       1 in o.values(), 99 in o.values(), len(o.keys()), len(o.values()), len(o.items())))
