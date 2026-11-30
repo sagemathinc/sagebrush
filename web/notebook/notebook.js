@@ -518,7 +518,7 @@ export function createNotebook(root, opts = {}) {
     // were: every MIME type, metadata, errors and execution counts (the
     // page shows only some of them)
     const L = box?.sbLoaded;
-    if (L && box.children.length === L.els.length && L.els.every((e, i) => box.children[i] === e) && box.textContent === L.text) {
+    if (L && box.children.length === L.els.length && L.els.every((e, i) => box.children[i] === e) && writtenText(box) === L.text) {
       return JSON.parse(L.json);
     }
     const outs = [];
@@ -560,9 +560,14 @@ export function createNotebook(root, opts = {}) {
     return outs;
   }
   const joinText = (t) => (Array.isArray(t) ? t.join("") : t ?? "");
+  // (the text the notebook writes into a cell's output in place: a stream is appended to the last <pre> (appendText),
+  //  so a loaded box can change without a new child. Rendered output (Markdown, LaTeX, a figure) is drawn once from its
+  //  bundle; KaTeX typesetting it later rewrites its text, which is not a change to the output and must not make the
+  //  loaded outputs be rebuilt from the page's partial bundles, losing their other MIME types, metadata and counts)
+  const writtenText = (box) => [...box.children].map((e) => (e.tagName === "PRE" ? e.textContent : "")).join("\u0000");
   function loadOutputs(box, outs) {
     loadOutputsInto(box, outs);
-    if (box) box.sbLoaded = { json: JSON.stringify(outs ?? []), els: [...box.children], text: box.textContent };
+    if (box) box.sbLoaded = { json: JSON.stringify(outs ?? []), els: [...box.children], text: writtenText(box) };
   }
   function loadOutputsInto(box, outs) {
     for (const o of outs ?? []) {
@@ -1054,6 +1059,13 @@ export function createNotebook(root, opts = {}) {
     if (!viaWave) clear();
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
     cell.ranText = code;
+    // (a blank cell runs nothing and isn't counted, as in Jupyter: its output cleared, no execution count; not in the
+    // reactive notebook or a remote wave, whose runs the engine plans)
+    if (!code.trim() && !reactive() && !viaWave) {
+      clear();
+      cell.n.textContent = "[ ]";
+      return Promise.resolve({ ok: true, ms: 0 });
+    }
     if (!kernel) {
       clear();
       appendText(cell.out, "(no kernel: this notebook cannot run code)\n", true);
