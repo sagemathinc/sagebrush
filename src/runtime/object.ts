@@ -1929,6 +1929,48 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
   return d.$m.delete(e);
 }
 
+// OrderedDict.move_to_end's move: the entry of key k, its stored key kept, to the end (or the front). 0 if there is
+// no such key, 1 if it moved, 2 if it is at that end already. As CPython's OrderedDict_move_to_end_impl: the end
+// entry's key k itself is found with no hash; otherwise one lookup (dictGet's, its key's hash made once), an entry
+// deleted by a key's __eq__ meanwhile not found, and the entry found compared by identity with the end one as it is
+// after the lookup, so no other key is compared with k.
+export function dictMoveToEnd(d: PyDict, k: any, last: boolean): number {
+  const end = (): any => {
+    let e: any;
+    for (e of d.$m.keys()) if (!last) break;
+    return e;
+  };
+  if (d.$m.size === 0) return 0;
+  if (dictKeyOf(d, end()) === k) return 2;
+  let mk: any;
+  if (typeof k === "string") mk = d.$m.has(k) ? k : undefined;
+  else {
+    strOnly(d, k);
+    const p = primitiveKey(k);
+    if (p !== undefined && d.$m.has(p)) mk = p;
+    else if (p === undefined || (typeof p !== "string" && p !== null && d.$buckets !== null)) {
+      const h = keyHash(d, k);
+      mk = d.$buckets === null ? undefined : bucketEntry(d, k, false, h);
+      if (mk === undefined && p === undefined) mk = numAlias(d, k, h);
+    }
+  }
+  if (mk === undefined || !d.$m.has(mk)) return 0;
+  if (mk === end()) return 2;
+  const v = d.$m.get(mk);
+  if (d.$it !== null) beforeDelete(d.$it);
+  if (last) {
+    d.$m.delete(mk);
+    d.$m.set(mk, v);
+  } else {
+    const rest = [...d.$m].filter(([m]) => m !== mk);
+    d.$m.clear();
+    d.$m.set(mk, v);
+    for (const [m, w] of rest) d.$m.set(m, w);
+  }
+  d.$nidx = null;
+  return 1;
+}
+
 // Convert a Map key back to the Python key object.
 export function dictKeyOf(d: PyDict, mk: any): any {
   if (mk !== null && typeof mk === "object") return mk.k;

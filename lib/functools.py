@@ -235,7 +235,7 @@ except ImportError:
 
 _initial_missing = object()
 
-def reduce(function, sequence, initial=_initial_missing):
+def _reduce(function, iterable, initial=_initial_missing):
     """
     reduce(function, iterable, /[, initial]) -> value
 
@@ -249,7 +249,12 @@ def reduce(function, sequence, initial=_initial_missing):
     calculates ((((1 + 2) + 3) + 4) + 5).
     """
 
-    it = iter(sequence)
+    # (as CPython's C reduce: function and iterable positional only, the
+    # iterator taken once and pulled with next(), never iter() again)
+    try:
+        it = iter(iterable)
+    except TypeError:
+        raise TypeError("reduce() arg 2 must support iteration") from None
 
     if initial is _initial_missing:
         try:
@@ -260,10 +265,12 @@ def reduce(function, sequence, initial=_initial_missing):
     else:
         value = initial
 
-    for element in it:
+    while True:
+        try:
+            element = next(it)
+        except StopIteration:
+            return value
         value = function(value, element)
-
-    return value
 
 
 ################################################################################
@@ -520,6 +527,22 @@ def _unwrap_partialmethod(func):
 
 _CacheInfo = namedtuple("CacheInfo", ["hits", "misses", "maxsize", "currsize"])
 
+class _HashedSeq(list):
+    """ This class guarantees that hash() will be called no more than once
+        per element.  This is important because the lru_cache() will hash
+        the key multiple times on a cache miss.
+
+    """
+
+    __slots__ = 'hashvalue'
+
+    def __init__(self, tup, hash=hash):
+        self[:] = tup
+        self.hashvalue = hash(tup)
+
+    def __hash__(self):
+        return self.hashvalue
+
 def _make_key(args, kwds, typed,
              kwd_mark = (object(),),
              fasttypes = {int, str},
@@ -549,7 +572,8 @@ def _make_key(args, kwds, typed,
             key += tuple(type(v) for v in kwds.values())
     elif len(key) == 1 and type(key[0]) in fasttypes:
         return key[0]
-    return key
+    # (hashed once, as CPython's: a lookup, the store and an eviction reuse it)
+    return _HashedSeq(key)
 
 def lru_cache(maxsize=128, typed=False):
     """Least-recently-used cache decorator.
@@ -599,6 +623,16 @@ def lru_cache(maxsize=128, typed=False):
     return decorating_function
 
 def _lru_cache_wrapper(user_function, maxsize, typed, _CacheInfo):
+    # (as CPython's C wrapper: a callable, a maxsize in Py_ssize_t's range
+    # reported as an int, typed read as a truth value once)
+    if not callable(user_function):
+        raise TypeError("the first argument must be callable")
+    if maxsize is not None:
+        # (its value read directly, never an int subclass's __int__)
+        maxsize = int.__index__(maxsize)
+        if maxsize > 9223372036854775807:
+            raise OverflowError("Python int too large to convert to C ssize_t")
+    typed = bool(typed)
     # Constants shared by all lru cache instances:
     sentinel = object()          # unique object used to signal cache misses
     make_key = _make_key         # build a key from the function arguments
@@ -1137,30 +1171,26 @@ class cached_property:
 
     __class_getitem__ = classmethod(GenericAlias)
 
-def _warn_python_reduce_kwargs(py_reduce):
-    @wraps(py_reduce)
-    def wrapper(*args, **kwargs):
-        if 'function' in kwargs or 'sequence' in kwargs:
-            import os
-            import warnings
-            warnings.warn(
-                'Calling functools.reduce with keyword arguments '
-                '"function" or "sequence" '
-                'is deprecated in Python 3.14 and will be '
-                'forbidden in Python 3.16.',
-                DeprecationWarning,
-                skip_file_prefixes=(os.path.dirname(__file__),))
-        return py_reduce(*args, **kwargs)
-    return wrapper
+def reduce(*args, **kwargs):
+    """
+    reduce(function, iterable, /[, initial]) -> value
 
-reduce = _warn_python_reduce_kwargs(reduce)
-del _warn_python_reduce_kwargs
+    Apply a function of two arguments cumulatively to the items of an iterable, from left to right.
 
-# The import of the C accelerated version of reduce() has been moved
-# here due to gh-121676. In Python 3.16, _warn_python_reduce_kwargs()
-# should be removed and the import block should be moved back right
-# after the definition of reduce().
-try:
-    from _functools import reduce
-except ImportError:
-    pass
+    This effectively reduces the iterable to a single value.  If initial is present,
+    it is placed before the items of the iterable in the calculation, and serves as
+    a default when the iterable is empty.
+
+    For example, reduce(lambda x, y: x+y, [1, 2, 3, 4, 5])
+    calculates ((((1 + 2) + 3) + 4) + 5).
+    """
+    # (as CPython's C reduce: function and iterable by position only, initial
+    # by position or name; the signature the recorded Core API has)
+    for k in kwargs:
+        if k != "initial":
+            raise TypeError("reduce() got an unexpected keyword argument '%s'" % k)
+    if len(args) < 2:
+        raise TypeError("reduce() takes at least 2 positional arguments (%d given)" % len(args))
+    if len(args) > 3 or (len(args) == 3 and kwargs):
+        raise TypeError("reduce() takes at most 3 arguments (%d given)" % (len(args) + len(kwargs)))
+    return _reduce(*args, **kwargs)

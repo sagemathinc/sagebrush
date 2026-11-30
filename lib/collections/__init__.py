@@ -128,6 +128,9 @@ def _same(item, x):
     return item is x or bool(item == x)
 
 
+_deque_repr_running = set()
+
+
 class deque:
     """Two stacks: _l holds the left part reversed, _r the right part, so
     both ends and indexing are O(1) (amortized). _state counts the
@@ -140,6 +143,11 @@ class deque:
         if maxlen is not None:
             if not isinstance(maxlen, int):
                 raise TypeError("an integer is required")
+            # (a Py_ssize_t, as CPython's PyLong_AsSsize_t: its value read directly, never an int subclass's
+            # __int__; past its range an OverflowError, either sign)
+            maxlen = int.__index__(maxlen)
+            if not -9223372036854775808 <= maxlen <= 9223372036854775807:
+                raise OverflowError("Python int too large to convert to C ssize_t")
             if maxlen < 0:
                 raise ValueError("maxlen must be non-negative")
         # (as CPython's deque_init: a new deque's count starts at 0; a deque
@@ -186,9 +194,21 @@ class deque:
         return _deque_reverse_iterator._make(self)
 
     def __repr__(self):
-        if self._maxlen is None:
-            return "deque(%r)" % (self._items(),)
-        return "deque(%r, maxlen=%d)" % (self._items(), self._maxlen)
+        # (named by its type, a subclass's too; a deque inside itself is
+        # [...], as CPython's Py_ReprEnter)
+        key = id(self)
+        if key in _deque_repr_running:
+            return "[...]"
+        _deque_repr_running.add(key)
+        try:
+            # (its items listed by iterating it, a subclass's __iter__ too, as CPython's PySequence_List)
+            name = type(self).__name__
+            items = list(self)
+            if self._maxlen is None:
+                return "%s(%r)" % (name, items)
+            return "%s(%r, maxlen=%d)" % (name, items, self._maxlen)
+        finally:
+            _deque_repr_running.discard(key)
 
     def __eq__(self, other):
         if not isinstance(other, deque):
@@ -316,7 +336,12 @@ class deque:
         self._r = []
 
     def copy(self):
-        return deque(self, self._maxlen)
+        # (a subclass's copy made by its type, given the deque and any maxlen,
+        # as CPython's deque_copy)
+        t = type(self)
+        if t is deque:
+            return deque(self, self._maxlen)
+        return t(self) if self._maxlen is None else t(self, self._maxlen)
 
     __copy__ = copy
 
@@ -385,7 +410,7 @@ class deque:
         if not isinstance(other, deque):
             raise TypeError('can only concatenate deque (not "%s") to deque' % type(other).__name__)
         d = deque.copy(self)
-        d.extend(other)
+        deque.extend(d, other)
         return d
 
     def __iadd__(self, other):
@@ -393,9 +418,13 @@ class deque:
         return self
 
     def __mul__(self, n):
-        d = deque((), self._maxlen)
-        d.extend(self._items() * n)
-        return d
+        # (a copy, a subclass's by its type, repeated in place, as CPython's; the count read first, through its
+        # type's __index__, as CPython's sequence repeat, before the copy is made)
+        if not any("__index__" in _tdict(c) for c in _mro(type(n))):
+            raise TypeError("can't multiply sequence by non-int of type '%s'" % type(n).__name__)
+        n = _ssize(n)
+        d = deque.copy(self)
+        return deque.__imul__(d, n)
 
     __rmul__ = __mul__
 
@@ -535,7 +564,117 @@ def _iskeyword(s):
 _collections_abc.MutableSequence.register(deque)
 
 
+def _od_state(od):
+    # (an OrderedDict's mutation count, read and bumped past a subclass's __getattribute__ and __setattr__, as
+    # CPython's od_state field)
+    try:
+        return object.__getattribute__(od, "_od_state")
+    except AttributeError:
+        return 0
+
+
+def _od_bump(od):
+    object.__setattr__(od, "_od_state", _od_state(od) + 1)
+
+
+class _odict_iterator:
+    # (an OrderedDict's keys in order, its moves seen: once one moved,
+    # CPython's RuntimeError, and the iterator is done; a change of size is
+    # the dict iterator's own RuntimeError)
+    __slots__ = ("_od", "_it", "_state")
+
+    def __init__(self, od, it):
+        self._od = od
+        self._it = it
+        self._state = _od_state(od)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        od = self._od
+        if od is None:
+            raise StopIteration
+        if _od_state(od) != self._state:
+            self._od = None
+            raise RuntimeError("OrderedDict mutated during iteration")
+        try:
+            return next(self._it)
+        except BaseException:
+            self._od = None
+            raise
+
+    # (no __length_hint__, so length_hint() of it is 0, as CPython's odictiter, which has none)
+
+
+_odict_iterator.__name__ = _odict_iterator.__qualname__ = "odict_iterator"
+
+
+# (an OrderedDict's views iterate through its own iterators, made when asked for, so they see its moves from then on,
+# even before a first pull; values and items as the dict holds them, never through a subclass's __getitem__, as
+# CPython's odict views and odictiter)
+class _odict_view:
+    # (the view's size and membership the dict's own, never a subclass's __len__, __contains__ or __getitem__, as
+    # CPython's odict views, which are dict views)
+    __slots__ = ()
+
+    def __len__(self):
+        return dict.__len__(self._mapping)
+
+
+class _odict_keys(_odict_view, _collections_abc.KeysView):
+    __slots__ = ()
+
+    def __contains__(self, key):
+        return dict.__contains__(self._mapping, key)
+
+    def __iter__(self):
+        return _odict_iterator(self._mapping, dict.__iter__(self._mapping))
+
+    def __reversed__(self):
+        return _odict_iterator(self._mapping, dict.__reversed__(self._mapping))
+
+
+class _odict_values(_odict_view, _collections_abc.ValuesView):
+    __slots__ = ()
+
+    def __contains__(self, value):
+        # (the values iterated in order, each compared with ==, as CPython's sequence search over odict_values,
+        # which has no sq_contains)
+        for v in self:
+            if v is value or v == value:
+                return True
+        return False
+
+    def __iter__(self):
+        return _odict_iterator(self._mapping, iter(dict.values(self._mapping)))
+
+    def __reversed__(self):
+        return _odict_iterator(self._mapping, reversed(dict.values(self._mapping)))
+
+
+class _odict_items(_odict_view, _collections_abc.ItemsView):
+    __slots__ = ()
+
+    def __contains__(self, item):
+        return item in dict.items(self._mapping)
+
+    def __iter__(self):
+        return _odict_iterator(self._mapping, iter(dict.items(self._mapping)))
+
+    def __reversed__(self):
+        return _odict_iterator(self._mapping, reversed(dict.items(self._mapping)))
+
+
+for _c, _n in ((_odict_keys, "odict_keys"), (_odict_values, "odict_values"), (_odict_items, "odict_items")):
+    _c.__name__ = _c.__qualname__ = _n
+del _c, _n
+
+
 class OrderedDict(dict):
+    # (its iterators' mutation count kept in a slot, out of its __dict__)
+    __slots__ = ("__dict__", "_od_state")
+
     def __repr__(self):
         if not self:
             return "%s()" % (self.__class__.__name__,)
@@ -549,15 +688,52 @@ class OrderedDict(dict):
         return key, value
 
     def move_to_end(self, key, last=True):
-        value = dict.pop(self, key)
-        if last:
-            dict.__setitem__(self, key, value)
+        # (a key that moves is a mutation its iterators see, as CPython's
+        # od_state; one at that end already is not moved)
+        # (last read once, as CPython's "p" argument; the key found in the dict itself, never through a subclass's
+        # __contains__: the end entry's key itself, else the dict's one lookup, the entry found compared with the end
+        # one by identity, so no other key is compared with it, as CPython's OrderedDict_move_to_end_impl; the entry
+        # moved with its stored key: move_to_end(1.0) keeps the key 1. All of it the runtime's dict_move_to_end;
+        # under CPython, which runs this module in some tests, a pop and the stored key found by identity)
+        last = bool(last)
+        try:
+            from _pyjs_types import dict_move_to_end
+        except ImportError:
+            keys = list(dict.__iter__(self))
+            if keys and keys[-1 if last else 0] is key:
+                return
+            value = dict.pop(self, key)
+            left = set(map(id, dict.__iter__(self)))
+            stored = next(k for k in keys if id(k) not in left)
+            items = [] if last else list(dict.items(self))
+            if not last:
+                dict.clear(self)
+            dict.__setitem__(self, stored, value)
+            dict.update(self, items)
+            if stored is keys[-1 if last else 0]:
+                return
         else:
-            items = list(self.items())
-            dict.clear(self)
-            dict.__setitem__(self, key, value)
-            for k, v in items:
-                dict.__setitem__(self, k, v)
+            moved = dict_move_to_end(self, key, last)
+            if moved == 0:
+                raise KeyError(key)
+            if moved == 2:
+                return
+        _od_bump(self)
+
+    def __iter__(self):
+        return _odict_iterator(self, dict.__iter__(self))
+
+    def __reversed__(self):
+        return _odict_iterator(self, dict.__reversed__(self))
+
+    def keys(self):
+        return _odict_keys(self)
+
+    def values(self):
+        return _odict_values(self)
+
+    def items(self):
+        return _odict_items(self)
 
     def __eq__(self, other):
         if isinstance(other, OrderedDict):
@@ -622,6 +798,15 @@ class defaultdict(dict):
             return NotImplemented
         new = self.copy()
         new.update(other)
+        return new
+
+    def __ror__(self, other):
+        # (a defaultdict of this one's type and factory, the other's items
+        # first, as CPython's defdict_or)
+        if not isinstance(other, dict):
+            return NotImplemented
+        new = self.__class__(self.default_factory, other)
+        dict.update(new, self)
         return new
 
 
