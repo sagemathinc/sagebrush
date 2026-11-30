@@ -627,7 +627,12 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
             ctrls[name] = make(name, controls[name], defaults.get(name))
         elif name in defaults:
             ctrls[name] = make(name, defaults[name], None)
-    for name, d in list(defaults.items()) + list(controls.items()):
+    # (a control given to interact first, with the parameter's own default as
+    # its start, a keyword-only one too; then the remaining defaults)
+    for name, d in controls.items():
+        if name not in ctrls:
+            ctrls[name] = make(name, d, defaults.get(name))
+    for name, d in defaults.items():
         if name not in ctrls:
             ctrls[name] = make(name, d, None)
     positional, required = _binding(f)
