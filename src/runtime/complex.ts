@@ -400,7 +400,8 @@ Ty.subclassable(complexType, PyComplex, ["re", "im"]);
   });
   M("__hash__", (a: any) => {
     const [r, i] = toC(a)!;
-    const h = BigInt(O.hashAny(O.mkfloat(r))) + 1000003n * BigInt(O.hashAny(O.mkfloat(i)));
+    // (the parts' exact hashes: hashAny's are doubles, which round past 2**53)
+    const h = BigInt(O.hashExact(O.mkfloat(r))) + 1000003n * BigInt(O.hashExact(O.mkfloat(i)));
     let x = BigInt.asIntN(64, h);
     if (x === -1n) x = -2n;
     return O.normBig(x);

@@ -126,6 +126,19 @@ pass, and CI runs them.
   complex eigenvectors normalized as LAPACK does), `svd` (one-sided Jacobi),
   `pinv`, `lstsq`, `matrix_rank`, `norm`, `cond`, `matrix_power`, and stacked
   (batched) inputs.
+  - `lstsq` is a port of LAPACK's `dgelsd`. Where an exactly or nearly
+    rank-deficient matrix's smallest singular value is computed as a rounding
+    residue near eps·max(s), which side of the cutoff it lands on depends on
+    BLAS order, in NumPy and here. Nearly: the 6×2 with equal columns moved
+    one ulp apart, whose true 3.06e-16 is below the cutoff and below both
+    sides' rounding (NumPy 8.7e-16, rank 1; here 2.34e-15, rank 2). Those rows
+    are KNOWN rows (`numpy-tests/b112_known.json`), asserted per side. A
+    residual tie-break for them was tried and dropped: a genuine small
+    singular value can't be told from rounding noise by its size.
+  - One documented difference: for `I + 10·N` (31×31, N the shift) at `rcond=1e-30`, NumPy's
+    `dgelsd` reports a smallest singular value of 3.06e-28, about 309× the
+    true 9.9e-31, and so returns rank 31. Sagebrush's value is correct to
+    1e-14, and its rank is 30.
 - **`fft`:** `fft`/`ifft`/`rfft`/`irfft`/`fft2`/`fftn`, ..., with norms,
   `out=`, `fftfreq` and `fftshift`. float32 and complex64 arrays give
   complex64 (float32 from `irfft`), in single precision where NumPy's float32
