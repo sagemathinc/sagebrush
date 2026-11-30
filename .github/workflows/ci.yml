@@ -752,6 +752,8 @@ jobs:
         run: |
           (cd web/site && npm ci --silent)
           (cd web/test-workers && npm ci --silent)
+          # (the hosted site's own install and core's generated site files, as the cloud repository's overlaid web/site had them)
+          if [ "${{ startsWith(matrix.shard, 'hosted-') }}" = true ]; then node web/cloud/prepare-site.mjs && (cd web/cloud/site && npm ci --silent); fi
       - name: sharing and sync (web-sync.1, about 3 min)
         if: matrix.shard == 'core'
         run: |
@@ -816,6 +818,27 @@ jobs:
         if: matrix.shard == 'lti-b'
         timeout-minutes: 20
         run: node scripts/web-tests.mjs run web-sync.9
+      # (the hosted sync server, site and files Worker, MS-RSL: the cloud repository's four jobs (cloud, cloud-site,
+      # cloud-ui, cloud-tiered), one shard each)
+      # (the sync allow-list logic, web/sync/env.ts, is one file for both servers: the hosted one imports it)
+      - name: the hosted sync server's suites, and its wire check (web-sync.10)
+        if: matrix.shard == 'hosted-sync'
+        timeout-minutes: 30
+        run: |
+          node scripts/web-tests.mjs run web-sync.10
+          node web/cloud/sync/check-wire.mjs
+      - name: the hosted site's sharing, admin page, active users and remotes' allow-list (web-sync.11)
+        if: matrix.shard == 'hosted-site'
+        timeout-minutes: 20
+        run: node scripts/web-tests.mjs run web-sync.11
+      - name: the hosted site's production checks, the client and status browser suites and the floors (web-sync.12)
+        if: matrix.shard == 'hosted-ui'
+        timeout-minutes: 30
+        run: node scripts/web-tests.mjs run web-sync.12
+      - name: the hosted sync server's tiered store, agents and index (web-sync.13)
+        if: matrix.shard == 'hosted-tiered'
+        timeout-minutes: 20
+        run: node scripts/web-tests.mjs run web-sync.13
 
   # "Export all current files (.zip)" (E1): its browser test.  The scale test's CI pass, the controls (each rule
   # undone in a copy of the chunk, its named check failing) and the campaign check run in the long tier (export-controls).
