@@ -9721,6 +9721,16 @@
   "owner": "python (@sagebrush-python)",
   "reason": "refuses nothing: CHAR_MAX is the C locale's 'no value' constant (127) in lib/_locale.py and CPython's unchanged locale.py; _locale's docstring text; calendar.weekday's MINYEAR..MAXYEAR test (CPython's unchanged calendar.py) only maps an out-of-range year into the 400-year cycle"
  },
+ "lib/codecs.py :: __getattr__ :: raise NotImplementedError(\"codecs.escape_decode is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "Named refusals for unsupported pickle capabilities."
+ },
+ "lib/copyreg.py :: _typing_union_unavailable :: raise NotImplementedError(\"pickle reducers backed by typing.Union are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "Named refusals for unsupported pickle capabilities."
+ },
  "lib/csv.py ::  :: \"field_size_limit\", \"reader\", \"writer\", #0": {
   "class": "none",
   "owner": "csv (@sagebrush-sage2)",
@@ -10285,6 +10295,16 @@
   "class": "none",
   "owner": "python (@sagebrush-python)",
   "reason": "refuses nothing: CHAR_MAX is the C locale's 'no value' constant (127) in lib/_locale.py and CPython's unchanged locale.py; _locale's docstring text; calendar.weekday's MINYEAR..MAXYEAR test (CPython's unchanged calendar.py) only maps an out-of-range year into the 400-year cycle"
+ },
+ "lib/pickle.py :: _Pickler.__init__ :: if not -maxsize - 1 <= protocol <= maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython converts the protocol argument to a signed long before interpreting it."
+ },
+ "lib/pickle.py :: __getattr__ :: raise NotImplementedError(\"pickle.PickleBuffer is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "Named refusals for unsupported pickle capabilities."
  },
  "lib/pyexpat.py ::  :: (\"XML_AT_MAX_AMP\", 100), (\"XML_AT_ACT_THRES\", 67108864)] #0": {
   "class": "1",

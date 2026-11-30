@@ -2,7 +2,7 @@
 // matching JS typed array (64-bit codes in BigInt64Array/BigUint64Array), so
 // values are exact and the bytes are available for the buffer protocol.
 
-import { T, PyBytes, NotImplemented, raise, typeName, tuple, typeOf, table } from "./object";
+import { T, PyBytes, PyByteArray, NotImplemented, raise, typeName, tuple, typeOf, table, builtin, callObj, getattr, hasInstanceDict, isType } from "./object";
 import * as O from "./ops";
 import { repr } from "./format";
 import * as Ty from "./types";
@@ -288,7 +288,37 @@ newBuiltinModule("array", (m) => {
   });
   M("buffer_info", (r: PyArray) => tuple([O.id(r), r.n]));
   M("__copy__", (r: PyArray) => arrayGetitem(r, new O.PySlice(null, null, null)));
+  M("__deepcopy__", (r: PyArray, _memo: any) => arrayGetitem(r, new O.PySlice(null, null, null)));
+  // CPython's machine format codes. Typed array storage is little endian.
+  const nativeFormat: Record<string, number> = table({ B: 0, b: 1, H: 2, h: 4, I: 6, i: 8, L: 10, Q: 10, l: 12, q: 12, f: 14, d: 16, u: 20 });
+  const formatTypes = ["B", "b", "H", "H", "h", "h", "I", "I", "i", "i", "Q", "Q", "q", "q", "f", "f", "d", "d"];
+  const allocate = (cls: any, tc: string, data: any): PyArray => callObj(getattr(A, "__new__"), [cls, tc, data]);
+  const reconstruct = builtin((cls: any, tc: any, format: any, data: any) => {
+    if (!isType(cls) || !cls.$mro.includes(A)) raise(T.TypeError, "expected an array type");
+    if (typeof tc !== "string" || !(tc in nativeFormat)) raise(T.ValueError, "invalid array typecode");
+    const code = Number(O.index(format));
+    if (code < 0 || code > 21) raise(T.ValueError, "invalid array machine format code");
+    if (!(data instanceof PyBytes) || data instanceof PyByteArray) raise(T.TypeError, "expected bytes");
+    if (nativeFormat[tc] === code) return allocate(cls, tc, data);
+    if (code >= 18) {
+      const width = code < 20 ? 16 : 32;
+      if (data.n % (width / 8)) raise(T.ValueError, "bytes length is not a multiple of item size");
+      const text = callObj(getattr(data, "decode"), [`utf-${width}-${code % 2 ? "be" : "le"}`]);
+      return allocate(cls, tc, text);
+    }
+    const result = allocate(cls, formatTypes[code], data);
+    if (code >= 2 && code % 2) callObj(getattr(A, "byteswap"), [result]);
+    return code < 14 || result.tc === tc ? result : allocate(cls, tc, result.items());
+  }, "_array_reconstructor");
+  reconstruct.__module__ = "array";
+  M("__reduce_ex__", (r: PyArray, proto: any) => {
+    if (!typeOf(proto).$mro.includes(T.int)) raise(T.TypeError, "__reduce_ex__ argument should be an integer");
+    const cls = typeOf(r), state = hasInstanceDict(r) ? getattr(r, "__dict__") : null;
+    if (O.index(proto) < 3) return tuple([cls, tuple([r.tc, r.items()]), state]);
+    return tuple([m._array_reconstructor, tuple([cls, r.tc, nativeFormat[r.tc], new PyBytes(r.bytes().slice())]), state]);
+  });
   m.array = A;
   m.ArrayType = A;
+  m._array_reconstructor = reconstruct;
   m.typecodes = "bBuhHiIlLqQfd";
 });
