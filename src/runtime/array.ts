@@ -220,7 +220,12 @@ newBuiltinModule("array", (m) => {
   M("__rmul__", repeat);
   M("__imul__", (r: PyArray, k: any) => {
     if (!O.isPyInt(k)) return NotImplemented;
-    if (r.n === 0 || Number(k) === 1) return r;
+    // (the count index-sized first, else OverflowError, even for an empty
+    // array, then a size past Py_ssize_t a MemoryError, both before the
+    // export check, as CPython's slot wrapper and array_inplace_repeat)
+    const c = O.ssizeCount(k);
+    if (r.n === 0 || c === 1) return r;
+    if (BigInt(r.n * r.itemsize) * BigInt(c) > 9223372036854775807n) raise(T.MemoryError);
     checkResizable(r);
     const x = repeat(r, k);
     r.a = x.a;

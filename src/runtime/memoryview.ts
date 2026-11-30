@@ -6,6 +6,7 @@ import * as O from "./ops";
 import * as Ty from "./types";
 import { PyArray, SIZES } from "./array";
 import { builtins } from "./builtins";
+import { fromHalf } from "./struct";
 
 const FORMATS: Record<string, number> = table({ ...SIZES, c: 1, "?": 1, n: 8, N: 8, P: 8, e: 2 });
 const SSIZE_MAX = (1n << 63n) - 1n;
@@ -105,6 +106,8 @@ export class PyMemoryView {
       case "L": case "Q": case "N": case "P": return O.normBig(dv.getBigUint64(o, true));
       case "f": return O.mkfloat(dv.getFloat32(o, true));
       case "d": return O.mkfloat(dv.getFloat64(o, true));
+      // (a half float read as struct's 'e', as CPython's unpack of it)
+      case "e": return O.mkfloat(fromHalf(dv.getUint16(o, true)));
     }
     raise(T.NotImplementedError, `memoryview: format ${this.fmt} not supported`);
   }

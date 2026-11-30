@@ -90,6 +90,13 @@ def exports():
     print('7 failed slice', result(lambda: m[::0]))
     m.release()
     print('7 failed slice freed', a.pop())
+    a = array('i', [1, 2])
+    with memoryview(a):
+        print('7 repeat count first', result(imul, a, 1 << 63),
+              result(imul, a, 1 << 62), result(imul, a, -(1 << 63)), a.tolist())
+    a = array('i')
+    with memoryview(a):
+        print('7 empty repeat count', result(imul, a, 1 << 63), result(imul, a, 2))
 
 
 def iteration():
@@ -117,6 +124,11 @@ def iteration():
     print('8 retained', result(a.pop), next(it), result(next, it))
     m.release()
     print('8 released exporter', a.pop())
+    a = bytearray(b'\x00\x38\x00\x3c')
+    m = memoryview(a).cast('e')
+    it = iter(m)
+    a[:2] = b'\x00\x40'
+    print('8 half', next(it), next(it), m.tolist())
 
 
 def copies():
@@ -159,6 +171,8 @@ def comparison():
     print('10 released operands', m == other, other == m, m != other)
     m.release()
     print('10 released identity', m == m, m != m, m == other)
+    m = memoryview(b'\x00\x7e\x00\x3c').cast('e')
+    print('10 half nan', m == m, m != m, m[1:] == m[1:], m[1:] == array('d', [1.0]))
 
 
 def hashing():

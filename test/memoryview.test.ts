@@ -25,6 +25,8 @@ const expected = {
 7 slice freed 99
 7 failed slice ValueError
 7 failed slice freed 98
+7 repeat count first OverflowError MemoryError BufferError [1, 2]
+7 empty repeat count OverflowError None
 ` },
   8: { name: "live iteration", output: `8 iterator type memory_iterator True
 8 live 120 121 99 StopIteration
@@ -33,6 +35,7 @@ const expected = {
 8 released ValueError ValueError ValueError
 8 retained BufferError 97 StopIteration
 8 released exporter 97
+8 half 2.0 1.0 [2.0, 1.0]
 ` },
   9: { name: "bit-preserving slice assignment", output: `9 float32 0100807f2301c07f
 9 reverse overlap 2301c07f0100807f
@@ -46,6 +49,7 @@ const expected = {
 10 ordinary True False True True
 10 released operands False False True
 10 released identity True False False
+10 half nan False True True True
 ` },
   11: { name: "hashability and cached hashes", output: `11 mutable bytes ValueError TypeError
 11 mutable array TypeError

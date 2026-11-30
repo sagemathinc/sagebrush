@@ -205,7 +205,7 @@ function toHalf(x: number): number {
   if (mant & 0x1000 && (mant & 0xfff || h & 1)) h++;
   return h;
 }
-function fromHalf(h: number): number {
+export function fromHalf(h: number): number {
   const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 0x1f, m = h & 0x3ff;
   if (e === 0) return s * m * 2 ** -24;
   if (e === 31) return m ? NaN : s * Infinity;
