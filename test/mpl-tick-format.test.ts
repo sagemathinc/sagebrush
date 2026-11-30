@@ -51,3 +51,30 @@ print([t.get_text() for t in ax.get_xticklabels()], re.findall(r'<text[^>]*text-
   // (matplotlib 3.11.2's labels and get_offset(); Python's own round gives ...801e-257)
   assert.equal(out, "['−8.583', '−8.583', '−5.477'] ['1e−269−1.404004802e−257']\n");
 });
+
+test("an x offset text is drawn inside the figure, below the tick labels; a colorbar's right-aligned at its top right", () => {
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+from matplotlib.cm import ScalarMappable
+from matplotlib.colors import Normalize
+H = 480
+for span in ([0, 1e-10], [1e9, 1e9 + .1]):
+    fig, ax = plt.subplots(); ax.plot(span, [0, 1]); s = fig._svg()
+    o = [m for m in re.findall(r'<text x="[\\d.]+" y="([\\d.]+)" text-anchor="end">([^<]*)</text>', s) if "e" in m[1]]
+    ticks = [float(y) for y in re.findall(r'<text x="[\\d.]+" y="([\\d.]+)" text-anchor="middle">', s)]
+    print(o[0][1], float(o[0][0]) + 4 <= H, float(o[0][0]) > max(ticks))
+fig, ax = plt.subplots(); fig.colorbar(ScalarMappable(norm=Normalize(1e9, 1e9 + .1)), ax=ax)
+print(re.findall(r'text-anchor="(end|start)">\\+1e9<', fig._svg()))`]);
+  // (matplotlib 3.11.2 shows 1e-10 and +1e9 below the tick labels, and right-aligns a colorbar's +1e9)
+  assert.equal(out, "1e−10 True True\n+1e9 True True\n['end']\n");
+});
+
+test("fixed ticks near the largest and smallest doubles are labelled as matplotlib's, not an OverflowError", () => {
+  // (matplotlib 3.11.2: 1.1 and 1.2 with the offset 1e308; two zeros with 312 decimals)
+  const out = run(["-c", `import matplotlib.pyplot as plt
+fig, ax = plt.subplots(); ax.set_xticks([1.1e308, 1.2e308]); ax.set_xlim(1.05e308, 1.25e308)
+print([t.get_text() for t in ax.get_xticklabels()], "1e308" in fig._svg())
+fig, ax = plt.subplots(); ax.set_xticks([0., 1e-308]); ax.set_xlim(1, 2)
+print([len(t.get_text()) for t in ax.get_xticklabels()], len(fig._svg()) > 0)`]);
+  assert.equal(out, "['1.1', '1.2'] True\n[314, 314] True\n");
+});

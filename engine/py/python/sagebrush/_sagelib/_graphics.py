@@ -1294,36 +1294,56 @@ def _mpl_decade_greater(x):
 
 def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
     """matplotlib's autoscaling of a log axis from its positive data limits: LogLocator.nonsingular (no positive
-    data 1 to 10; a single value the decades around it), then the margins in log10 space, not past a positive
-    sticky value (with a margin); margins past the doubles 1 to 10, as matplotlib's"""
+    data 1 to 10; a single value the decades around it, the data's smallest where the decade below underflows),
+    then the margins in log10 space, not past a positive sticky value (with a margin); a range still not finite 1
+    to 10, and equal limits the decades around them with the identical-limits warning, as matplotlib's"""
+    import warnings
+
+    def once(k, message, category):
+        # (warned: the set of warnings given, by key, until the data or scale changes)
+        if warned is None or k not in warned:
+            warnings.warn(message, category, stacklevel=3)
+            if warned is not None:
+                warned.add(k)
     if lo is None or hi is None:
         lo, hi = 1.0, 10.0
-    elif lo == hi:
+    minpos = lo  # (the smallest positive value: LogLocator's minpos)
+    if lo == hi:
         lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi)
-    minpos = lo
+    if lo <= 0:  # (the decade below a tiny value underflowing: the value itself)
+        lo = minpos
     # (sticky values only with a margin, as matplotlib's autoscale_view collects them)
     lob, hib = _mpl_sticky_bounds(lo, hi, [v for v in stickies if v > 0] if margin else ())
     if margin:
-        # (matplotlib's LogTransform there and back: log10, then exp(v ln 10), its inverse for base 10)
+        # (matplotlib's LogTransform there and back: log10, then exp(v ln 10), its inverse for base 10; past the
+        # doubles numpy's exp is inf, with its warning)
         lt, ht = math.log10(lo), math.log10(hi)
         d = (ht - lt) * margin
-        try:
-            lo, hi = math.exp((lt - d) * math.log(10.0)), math.exp((ht + d) * math.log(10.0))
-        except OverflowError:
-            # (numpy's exp is inf there, with its warning; LogLocator.view_limits makes a range not finite 1 to 10)
-            # (warned: the set of warnings given, by key, until the data or scale changes)
-            if warned is None or key not in warned:
-                import warnings
-                warnings.warn("overflow encountered in exp", RuntimeWarning, stacklevel=2)
-                if warned is not None:
-                    warned.add(key)
-            return 1.0, 10.0
+
+        def exp10(v):
+            try:
+                return math.exp(v * math.log(10.0))
+            except OverflowError:
+                once(key, "overflow encountered in exp", RuntimeWarning)
+                return math.inf
+        lo, hi = exp10(lt - d), exp10(ht + d)
         if lo <= 0:  # (exp underflowing to 0: LogLocator.nonsingular's smallest positive value)
             lo = minpos
     if lob is not None:
         lo = max(lo, lob)
     if hib is not None:
         hi = min(hi, hib)
+    if not (math.isfinite(lo) and math.isfinite(hi)):
+        # (LogLocator.view_limits: a range not finite is 1 to 10)
+        return 1.0, 10.0
+    if lo == hi:
+        # (LogLocator.view_limits' nonsingular, the decades around them; then, if they are still equal, set_xlim's
+        # identical-limits warning and its nonsingular again, as matplotlib's autoscale_view goes)
+        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi)
+        if lo == hi:
+            once(key[:1] + " identical", "Attempting to set identical low and high %slims makes transformation "
+                 "singular; automatically expanding." % key[:1], UserWarning)
+            lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi)
     return lo, hi
 
 
@@ -1443,9 +1463,20 @@ def _frange(a, b):
     return out
 
 
+def _p10(e):
+    """10.0 ** e as numpy's power gives it: inf past the doubles (Python's raises), 0 below them"""
+    try:
+        return 10.0 ** e
+    except OverflowError:
+        return math.inf
+
+
 def _np_round(v, d):
-    # (numpy.round of a float to d >= 0 decimals: rint(v * 10**d) / 10**d; Python's round of a float is rint)
-    p = 10.0 ** d
+    # (numpy.round of a float to d >= 0 decimals: rint(v * 10**d) / 10**d; Python's round of a float is rint; a
+    # scale past the doubles gives numpy's NaN (inf / inf, or 0 * inf))
+    p = _p10(d)
+    if not math.isfinite(p):
+        return math.nan
     return round(v * p) / p
 
 
@@ -1479,15 +1510,15 @@ def _mpl_scalar_format(vals, vmin=None, vmax=None):
             sign = math.copysign(1, lmin)
             oom_max = float(math.ceil(math.log10(abs_max)))
             oom = oom_max
-            while abs_min // 10 ** oom == abs_max // 10 ** oom and oom > -400:
+            while abs_min // _p10(oom) == abs_max // _p10(oom) and oom > -400:
                 oom -= 1
             oom += 1
-            if (abs_max - abs_min) / 10 ** oom <= 1e-2:
+            if (abs_max - abs_min) / _p10(oom) <= 1e-2:
                 oom = oom_max
-                while not (abs_max // 10 ** oom - abs_min // 10 ** oom > 1) and oom > -400:
+                while not (abs_max // _p10(oom) - abs_min // _p10(oom) > 1) and oom > -400:
                     oom -= 1
                 oom += 1
-            offset = sign * (abs_max // 10 ** oom) * 10 ** oom if abs_max // 10 ** oom >= 10 ** 3 else 0.0
+            offset = sign * (abs_max // _p10(oom)) * _p10(oom) if abs_max // _p10(oom) >= 10 ** 3 else 0.0
     # (_set_order_of_magnitude, limits (-5, 6))
     order = 0
     if inview:
@@ -1509,7 +1540,7 @@ def _mpl_scalar_format(vals, vmin=None, vmax=None):
         scaled = scaled[:-2]
     r_oom = int(math.floor(math.log10(rng)))
     sig = max(0, 3 - r_oom)
-    thresh = 1e-3 * 10 ** r_oom
+    thresh = 1e-3 * _p10(r_oom)
     while sig >= 0:
         if max(abs(v - _np_round(v, sig)) for v in scaled) < thresh:
             sig -= 1
@@ -1654,6 +1685,9 @@ class Panel:
                 # (data, none of it positive: matplotlib's warning, once until the data or scale changes)
                 warned = o.get("log_warned")
                 for a, log, vals, h in (("x", xlog, xs, had[0]), ("y", ylog, ys, had[1])):
+                    # (only when the axis autoscales: limits set, or a shared axis's, give no warning)
+                    if o.get(a + "min") is not None or o.get(a + "max") is not None:
+                        continue
                     if log and h and not vals and (warned is None or a not in warned):
                         import warnings
                         warnings.warn("Data has no positive values, and therefore cannot be log-scaled.", UserWarning, stacklevel=2)
@@ -1799,6 +1833,12 @@ class Panel:
         bottom = (ts * 1.75 + (ls * 1.3 + 4 if xlabel else 6)) if show_axes else 8
         right = 14
         guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
+        if show_axes and not xlabel and o.get("tick_format") == "matplotlib":
+            # (an x offset text ('1e-10', '+1e9') is drawn below the tick labels: room for it as for an x label)
+            self.ticks(guess[0], guess[1], guess[4], o.get("xticks"), o.get("xticklabels"), 5)
+            if getattr(self, "_offset_text", {}).get("x") and o.get("xtick_labels") is not False:
+                bottom = ts * 1.75 + ls * 1.3 + 4
+                guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
         yt = self.ticks(guess[2], guess[3], guess[5], o.get("yticks"), o.get("yticklabels"), max(3, int(h / 70)), "y")
         lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
         left = (lw + (ls + 6 if ylabel else 0)) if show_axes else 8
@@ -1972,11 +2012,11 @@ class Panel:
         if offs.get("x") and o.get("xtick_labels") is not False:
             labels.append('<text x="%s" y="%s" text-anchor="end">%s</text>' % (
                 _fmt(P.left + P.w), _fmt(P.top + P.h + ts * 2.9), offs["x"]))
-        # (ticks on the right, as a colorbar's: the y one above the axis's top right, left-aligned, as matplotlib's
-        # offset text position 'right')
+        # (ticks on the right, as a colorbar's: the y one above the axis's top right, right-aligned there, as
+        # matplotlib's offset text position 'right')
         if offs.get("y") and o.get("ytick_labels") is not False:
-            ylabels.append('<text x="%s" y="%s" text-anchor="start">%s</text>' % (
-                _fmt(P.left + P.w if right_y else P.left), _fmt(P.top - ts * 0.4), offs["y"]))
+            ylabels.append('<text x="%s" y="%s" text-anchor="%s">%s</text>' % (
+                _fmt(P.left + P.w if right_y else P.left), _fmt(P.top - ts * 0.4), "end" if right_y else "start", offs["y"]))
         xc, yc = o.get("xtick_color"), o.get("ytick_color")
         if xc is None and yc is None:
             # (both the page's text color: one path and one group, as always)
