@@ -248,11 +248,34 @@ def pct_name(p, digits):
     mant, ex = ("%.*e" % (digits - 1, abs(v))).split("e")
     ex = int(ex)
     ds = mant.replace(".", "").rstrip("0") or "0"
+    if ex + 1 > digits:
+        # (an integer part longer than digits is kept whole: 25.5 at one digit is 26, R 4.5.3)
+        return ("-" if v < 0 else "") + "%.0f" % abs(v) + "%"
     if ex >= 0:
         s = ds + "0" * (ex + 1 - len(ds)) if len(ds) <= ex + 1 else ds[:ex + 1] + "." + ds[ex + 1:]
     else:
         s = "0." + "0" * (-ex - 1) + ds
     return ("-" if v < 0 else "") + s + "%"
+
+
+def _digits(sess, v, call):
+    """quantile's digits, read only for names (R 4.5.3's checks, then formatC's limit of 50 with its warning, and
+    its whole number)."""
+    def stop(text):
+        err = RError("%s is not TRUE" % text, call)
+        err.frames = ("quantile", "quantile.default", "stopifnot")
+        return err
+    if not isinstance(v, RVector) or v.type not in ("integer", "double") or _is_factor(v):
+        raise stop("is.numeric(digits)")
+    if len(v.data) != 1:
+        raise NotSupported("quantile(digits =) other than one number")
+    d = v.data[0]
+    if _missing(d) or d < 1:
+        raise stop("digits >= 1")
+    if d > 50:
+        sess.warn("'digits' reduced to 50", _inner('formatC(x, format = "fg", width = 1, digits = digits)'))
+        return 50
+    return int(d)
 
 
 def _type(v, call):
@@ -325,13 +348,7 @@ def quantile(sess, call, args):
     names = _arg(args, "names")
     names = True if names is MISSING else _flag(names, "quantile(names =)")
     digits = _arg(args, "digits")
-    digits = 7 if digits is MISSING else _number(digits, "quantile(digits =)")
-    if names and probs and digits > 50:
-        # (formatC's limit, R 4.5.3: quantile(1:3, digits = Inf) names with 50 digits and warns)
-        sess.warn("'digits' reduced to 50", _inner('formatC(x, format = "fg", width = 1, digits = digits)'))
-        digits = 50
-    if names and probs and not (digits == int(digits) and digits >= 1):
-        raise NotSupported("quantile(digits =) other than a whole number from 1")
+    digits = 7 if digits is MISSING or not (names and probs) else _digits(sess, digits, mcall)
     if x.type == "complex":
         raise NotSupported("quantile() of complex numbers")
     rtype = "character" if x.type == "character" else "double"

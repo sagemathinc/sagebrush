@@ -425,6 +425,42 @@
    "status": 0,
    "stderr": "Warning message:\nIn formatC(x, format = \"fg\", width = 1, digits = digits) :\n  'digits' reduced to 50\n",
    "stdout": "  0%  25%  50%  75% 100% \n 1.0  1.5  2.0  2.5  3.0 \n"
+  },
+  {
+   "id": "quantile-digits-below-one",
+   "status": 1,
+   "stderr": "Error in quantile.default(1:3, digits = -Inf) : digits >= 1 is not TRUE\nCalls: quantile -> quantile.default -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-digits-na-probs",
+   "status": 1,
+   "stderr": "Error in quantile.default(1:3, c(NA, NaN, 1/3), digits = -Inf) : \n  digits >= 1 is not TRUE\nCalls: quantile -> quantile.default -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-digits-nan",
+   "status": 1,
+   "stderr": "Error in quantile.default(1:3, 0.5, digits = NaN) : \n  digits >= 1 is not TRUE\nCalls: quantile -> quantile.default -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-digits-string",
+   "status": 1,
+   "stderr": "Error in quantile.default(1:3, 0.5, digits = \"2\") : \n  is.numeric(digits) is not TRUE\nCalls: quantile -> quantile.default -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-digits-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\nnumeric(0)\n33.33333% \n 1.666667 \n                    33.33333% \n       NA       NaN  1.666667 \n"
+  },
+  {
+   "id": "quantile-names-few-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  0%  25%  50%  75% 100% \n 1.0  1.5  2.0  2.5  3.0 \n[1] \"26%\"  \"100%\" \"33%\"  \"5%\"   \"12%\"  \"100%\" \"1%\"  \n[1] \"26%\"  \"1.2%\"\n50% \n  2 \n"
   }
  ],
  "file": "rill-tests/stats/test_2.R",

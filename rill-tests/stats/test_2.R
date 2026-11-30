@@ -151,3 +151,15 @@ quote(a/b); quote(1/3 - 2^-52); quote(a %% b); quote(a %/% b); quote(a %in% b); 
 quantile(c(0, 1), .5, names = FALSE, type = 1); median(1:3); var(1:3); sd(1:3); quantile(1, 0)
 #-- quantile-digits-infinite
 quantile(1:3, digits = Inf)
+#-- quantile-digits-below-one
+quantile(1:3, digits = -Inf)
+#-- quantile-digits-na-probs
+quantile(1:3, c(NA, NaN, 1/3), digits = -Inf)
+#-- quantile-digits-nan
+quantile(1:3, 0.5, digits = NaN)
+#-- quantile-digits-string
+quantile(1:3, 0.5, digits = "2")
+#-- quantile-digits-unused
+quantile(1:3, 0.5, names = FALSE, digits = 0); quantile(1:3, numeric(0), digits = 0); quantile(1:3, 1/3); quantile(1:3, c(NA, NaN, 1/3))
+#-- quantile-names-few-digits
+quantile(1:3, digits = 1); names(quantile(1:3, c(0.255, 0.995, 0.333, 0.05, 0.125, 0.9995, 0.0123), digits = 1)); names(quantile(1:3, c(0.255, 0.0123), digits = 2)); quantile(1:3, 0.5, digits = 2.5)
