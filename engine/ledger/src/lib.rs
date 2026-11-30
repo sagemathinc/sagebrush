@@ -11,7 +11,8 @@
 //!
 //!   with O the gross outstanding obligations and L the live estimate:
 //!   natively max(U, R_res), U the binding rows' own usage (cgroup
-//!   memory.current, VmSize, VmData; for the physical row the process's
+//!   memory.current less its inactive file pages, measure.rs; VmSize,
+//!   VmData; for the physical row the process's
 //!   RssAnon + VmSwap, plus the machine-availability check
 //!   O + x <= MemAvailable - reserve); in WebAssembly
 //!   max(committed pages, B_w + R_res) (C r12 §3).
@@ -941,6 +942,25 @@ pub mod hooks {
         let c = FAKE_COMMITTED.load(Relaxed);
         assert_ne!(c, u64::MAX, "no fake pages");
         FAKE_COMMITTED.store(c + bytes, Relaxed);
+    }
+
+    /// Files to write between a cgroup row's reads: (stage, path, text),
+    /// stage 1 after the first usage read, 2 after the stat read (a cache
+    /// that grows or shrinks mid-measure).
+    pub(crate) static BETWEEN_READS: Mutex<Vec<(u8, String, String)>> = Mutex::new(Vec::new());
+
+    /// Write these files at that stage of every cgroup row's next reads
+    /// (empty: none).
+    pub fn set_between_reads(script: Vec<(u8, String, String)>) {
+        *BETWEEN_READS.lock().unwrap() = script;
+    }
+
+    pub(crate) fn run_between_reads(stage: u8) {
+        for (s, path, text) in BETWEEN_READS.lock().unwrap().iter() {
+            if *s == stage {
+                std::fs::write(path, text).unwrap();
+            }
+        }
     }
 
     pub(crate) fn fake_committed() -> Option<u64> {
