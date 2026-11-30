@@ -1854,6 +1854,11 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         "is_prime" => Ok(json!(sagebrush_classgroup::api::is_prime(&big1(v.get("n"))?))),
         // ---- Sage's bernoulli from its crossover: the shared table (engine/bigint exact.rs), admitted ----
         "bernoulli" => bernoulli_op(v),
+        // the x in [0, q) with g^x = h modulo the prime p, g of prime order q
+        "dlog" => {
+            let (h, g, p, q) = (big1(v.get("h"))?, big1(v.get("g"))?, big1(v.get("p"))?, big1(v.get("q"))?);
+            Ok(json!(sagebrush_classgroup::api::dlog(&h, &g, &p, &q)?.to_string()))
+        }
         "nf_data" => {
             let d = typed(sagebrush_classgroup::api::nf_data(&bigs(v.get("f"))?))?;
             Ok(json!({ "degree": d.degree, "r1": d.r1, "r2": d.r2, "disc": d.disc.to_string(), "index": d.index.to_string(),

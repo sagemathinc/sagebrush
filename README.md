@@ -124,8 +124,9 @@ PARI's `quadclassunit`, which does not certify:
     |d| = 10^20 (6x at 10^32-10^36), quartics from about 10^33 (3.6x at
     10^41). Quintics and sextics are 5-122x slower at every size tested.
     Rerun: `sagebrush bench nf --large`.
-- **Integer algorithms:** factoring (Pollard rho, ECM and the quadratic sieve), the Hermite and
-  Smith normal forms, exact LLL, and complex roots to any precision.
+- **Integer algorithms:** factoring (Pollard rho, ECM and the quadratic sieve), discrete
+  logarithms modulo a prime (Pohlig-Hellman, with baby-step giant-step and Pollard rho), the
+  Hermite and Smith normal forms, exact LLL, and complex roots to any precision.
 
 **Exact linear algebra and polynomial arithmetic** (`engine/arith`,
 MIT/Apache, clean-room; the layer FLINT provides for Sage; see
