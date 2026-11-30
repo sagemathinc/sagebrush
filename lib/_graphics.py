@@ -130,6 +130,17 @@ DASHES = {"-": None, "solid": None, "--": "6,4", "dashed": "6,4", ":": "1.5,3",
 
 # ------------------------------------------------------------------ numbers
 
+def _raw_float(v):
+    """v as a float for a primitive's data, an integer past the doubles'
+    range as an infinity of its sign (as Sage's xdata records it)."""
+    if v is None:
+        return None
+    try:
+        return float(v)
+    except OverflowError:
+        return math.inf if v > 0 else -math.inf
+
+
 def _finite(v):
     try:
         v = float(v)
@@ -686,7 +697,7 @@ class Points(Primitive):
         super().__init__(**options)
         # (the coordinates as given, infinities kept, as Sage's xdata and
         # ydata; drawn without the non-finite ones)
-        self._xdata, self._ydata = [None if x is None else float(x) for x in xs], [None if y is None else float(y) for y in ys]
+        self._xdata, self._ydata = [_raw_float(x) for x in xs], [_raw_float(y) for y in ys]
         self.xs = [_finite(x) for x in self._xdata]
         self.ys = [_finite(y) for y in self._ydata]
 
@@ -820,7 +831,7 @@ class Polygon(Primitive):
         super().__init__(**options)
         # (the coordinates as given, infinities kept, as Sage's xdata and
         # ydata; drawn without the non-finite ones)
-        self._xdata, self._ydata = [None if x is None else float(x) for x in xs], [None if y is None else float(y) for y in ys]
+        self._xdata, self._ydata = [_raw_float(x) for x in xs], [_raw_float(y) for y in ys]
         self.xs = [_finite(x) for x in self._xdata]
         self.ys = [_finite(y) for y in self._ydata]
 

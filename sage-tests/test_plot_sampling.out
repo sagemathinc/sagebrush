@@ -180,3 +180,4 @@ axes_labels one | ERR ValueError | l must have length 2
 aspect 0 in a sum | ('automatic', 0)
 parametric log aspect | ('automatic', 'automatic', 1.0)
 numpy complex values | [[0.0, 0.5, 1.0]]
+huge coordinates | ([inf, 2.0], [-inf, 1.0, 0.0], [inf, 2.0], [-inf, 2.0])
