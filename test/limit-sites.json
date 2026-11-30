@@ -5899,10 +5899,10 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
- "lib/_magma.py ::  :: _FF_PARAMS = {\"Factorization\": {\"Al\"}, \"Factorisation\": {\"Al\"}, \"Roots\": {\"Max\"}, \"Determinant\": {\"Divisor\", \"Proof\"}, #0": {
+ "lib/_magma.py ::  :: _FF_PARAMS = {\"Factorization\": {\"Al\", \"Proof\"}, \"Factorisation\": {\"Al\", \"Proof\"}, \"Roots\": {\"Max\"}, \"Determinant\": {\"Divisor\", \"Proof\"}, #0": {
   "class": "none",
   "owner": "Magma compatibility",
-  "reason": "Magma's Max parameter of Roots and its value range (Magma 2.18's own check and error), not a Sagebrush limit"
+  "reason": "Magma's Max parameter of Roots (Max := 0: none asked for) and the parameters admitted by the finite-field guard; Magma's names, not Sagebrush limits"
  },
  "lib/_magma.py ::  :: _FF_POWERS_MAX = 2 ** 20 #0": {
   "class": "3",
@@ -6038,6 +6038,11 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "Magma's Max parameter of Roots (a name, not a resource bound)"
+ },
+ "lib/_magma.py :: Roots :: if Max == 0 and R is None and isinstance(f, (_MFFPoly, _sp.Polynomial)) and (f.p._c if isinstance(f, _MFFPoly) else not f.is_zero()): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots (Max := 0: none asked for) and the parameters admitted by the finite-field guard; Magma's names, not Sagebrush limits"
  },
  "lib/_magma.py :: Roots :: if Max is not None and not 0 <= Max < 2 ** 30: #0": {
   "class": "none",

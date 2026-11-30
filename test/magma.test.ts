@@ -1479,6 +1479,18 @@ test("a collection made from one over a field stays over that field when integer
   assert.match(u, /^Rational Field\nFinite field of size 7\nFinite field of size 7\nend\n$/, u);
 });
 
+test("Valuation of polynomials over the integers and over the rationals together is refused in words, never Magma 2.18's non-valuations (Codex on #2642)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "Z<t> := PolynomialRing(Integers()); P<x> := PolynomialRing(Rationals());\n" +
+    "Valuation(x^4+1, t^2);\nValuation(t^2, x);\nValuation(x^2+2*x+1, t+1);\nValuation(x^2, Z!2);\nValuation(x^2, x);\n\"end\";\n";
+  const out = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8" }).stdout as string;
+  const said = "Valuation of polynomials over the integers and over the rationals together is not supported yet";
+  assert.equal(out.replace(/\s+/g, " ").split(said).length - 1, 4, out);
+  assert.ok(out.endsWith("2\nend\n"), out);
+  assert.doesNotMatch(out, /TypeError|Traceback/);
+});
+
 test("GCD, GreatestCommonDivisor, LCM, LeastCommonMultiple, XGCD and ExtendedGreatestCommonDivisor name themselves in their errors; Xgcd takes integers or polynomials", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
@@ -1936,6 +1948,16 @@ test("a matrix's entry A[i, j] is read and assigned as Magma does, also of a mat
   assert.ok(out.includes("[1 2]\n[3 4]\n"), out);  // (unchanged by the refused writes)
   // (an entry is one number: it printed the whole matrix before)
   assert.match(out, /\n-5\nend\n$/);
+});
+
+test("Matrix with a flat range of the wrong length says so in Magma's words, never listing it (Codex on #2692)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "Matrix(Integers(), 1, 1, [1..2^63]);\nMatrix(Rationals(), 1, 1, [1..2^63]);\nMatrix(GF(5), 1, 1, [1..2^63]);\n\"end\";\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.signal, null, r.stdout);
+  assert.equal(r.stdout.split("Runtime error in 'Matrix': Sequence should have length 1").length - 1, 3, r.stdout);
+  assert.doesNotMatch(r.stdout, /OverflowError|Traceback/);
 });
 
 test("every intrinsic goes through the argument guard, and help still shows its own signature", () => {

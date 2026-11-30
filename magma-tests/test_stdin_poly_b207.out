@@ -67,3 +67,28 @@ Runtime error in '^': Argument 1 (1073741824) is too large
                             ^
 Runtime error in '^': Argument 1 (100000000000000000000) is too large
 
+1
+1
+
+>> print (F!0)^(-2^30);
+              ^
+Runtime error in '^': Argument 1 (-1073741824) is too large
+
+
+>> print (P!1)^(-(2^30-1));
+              ^
+Runtime error in '^': Argument 2 (-1073741823) should be >= 0
+
+
+>> print (x+1)^(-1);
+              ^
+Runtime error in '^': Argument 2 (-1) should be >= 0
+
+
+>> print (F.1+1)^(-1);
+                ^
+Runtime error in '^': Argument 2 (-1) should be >= 0
+
+0
+1
+false true

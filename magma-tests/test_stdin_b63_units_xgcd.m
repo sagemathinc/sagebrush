@@ -36,8 +36,9 @@ g, s, u := Xgcd(x, 1/2); print g, s, u;
 g, s, u := Xgcd(1/2, x); print g, s, u;
 g, s, u := Xgcd(t, x); print g, s, u, Type(g);
 Xgcd(t, 1/2);
-print Valuation(t^2, x), Valuation(t^4, x^2), Valuation(2*t^2, P!2);
-print Valuation(x^2, t), Valuation(x^2, t^2);
 print Valuation(4*t^2, Z!2), Valuation(4*t^2, Z!4), Valuation(12*t^2, Z!6), Valuation(-8*t, Z!(-2));
 print Valuation(t^2, Z!3), Valuation(Z!8, Z!2);
 print Valuation(x^2, P!0), Valuation(P!3, P!0);
+// a polynomial by a number, and the long Xgcd name's error position
+Valuation(4*t^2, 2);
+ExtendedGreatestCommonDivisor(t, t+1);
