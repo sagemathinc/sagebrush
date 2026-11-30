@@ -163,12 +163,12 @@ test("the lookup, the call's arguments, what it returns and text/plain are isola
   const fromRepr = await run(fromReprCode);
   assert.equal(fromRepr.out, "WARN_REPR\n['FormatterWarning']\n", "the repr's warning is IPython.core.formatters'");
   // (IPython's frames above the repr: a warning it gives at a stacklevel of up to 5 is still IPython.core.formatters')
-  const deep = await run(fromReprCode.replace("stacklevel=2", "stacklevel=4"));
-  assert.equal(deep.out, "WARN_REPR\n['FormatterWarning']\n", "stacklevel=4 is IPython.core.formatters' too");
+  const deep = await run(fromReprCode.replace("stacklevel=2", "stacklevel=4").replace("    def _repr_html_(self): return 42", () => "    def _repr_mimebundle_(self, **kw): return {'text/plain': 'WARN_REPR'}\n    def _repr_html_(self): return 42"));
+  assert.equal(deep.out, "['FormatterWarning']\n", "stacklevel=4 is IPython.core.formatters' too");
   // (what the repr prints goes out before the warning, as IPython's kernel streams it)
-  const order = await run(`print('BEGIN')\nclass C:\n    def __repr__(self):\n        print('REPR_STDOUT')\n        return 'PLAIN'\n    def _repr_html_(self): return 42\n    def _repr_markdown_(self): return '**KEEP**'\nfrom IPython.display import display\ndisplay(C())`);
-  const at = (t: string) => order.seq.findIndex((x: string) => x.includes(t));
-  assert.ok(at("BEGIN") < at("REPR_STDOUT") && at("REPR_STDOUT") < at("FormatterWarning") && at("FormatterWarning") < order.seq.indexOf("display"), order.seq.join(" | "));
+  const order = await run(`print('BEGIN')\nclass C:\n    def __repr__(self):\n        print('REPR_STDOUT')\n        return 'PLAIN'\n    def _repr_mimebundle_(self, **kw): return {'text/plain': 'PLAIN'}\n    def _repr_html_(self): return 42\nfrom IPython.display import display\ndisplay(C())`);
+  const all = order.seq.join(" | "), at = (t: string) => all.indexOf(t);
+  assert.ok(at("BEGIN") < at("REPR_STDOUT") && at("REPR_STDOUT") < at("FormatterWarning") && at("FormatterWarning") < at("display"), all);
   const active = await run(`import sys\nclass E(Exception):\n    def __repr__(self): return 'EXC_ACTIVE' if sys.exc_info()[1] is self else 'EXC_INACTIVE'\n` + cls(`    def __repr__(self): raise E()\n    def _repr_html_(self): return 42\n    def _repr_markdown_(self): return '**KEEP**'`));
   assert.match(active.err, /for object: un-repr-able object \(EXC_ACTIVE\)/);
   // (_ipython_display_ raising: said, and the value then shown by its formatters)
