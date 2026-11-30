@@ -13994,13 +13994,13 @@
  },
  "src/runtime/format.ts :: specNumber :: if (ascii.length > SSIZE_MAX.length || (ascii.length === SSIZE_MAX.length && ascii > SSIZE_MAX)) { #0": {
   "class": "none",
-  "owner": "python",
-  "reason": "CPython parses a format width or precision as Py_ssize_t and raises ValueError outside that type's range."
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a format spec's width or precision is a Py_ssize_t, ValueError past its range, as CPython's get_integer (Too many decimal digits in format string)"
  },
  "src/runtime/format.ts :: str :: const SSIZE_MAX = \"9223372036854775807\"; #0": {
   "class": "none",
-  "owner": "python",
-  "reason": "CPython parses a format width or precision as Py_ssize_t and raises ValueError outside that type's range."
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a format spec's width or precision is a Py_ssize_t, ValueError past its range, as CPython's get_integer (Too many decimal digits in format string)"
  },
  "src/runtime/format.ts :: strReprPrefix :: export function strReprPrefix(s: string, max: number, single: boolean, double: boolean): string { #0": {
   "class": "2",
