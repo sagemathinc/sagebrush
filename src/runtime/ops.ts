@@ -2065,8 +2065,9 @@ export function delegateTo(g: any): any {
 export const lastStop: { e: any } = { e: null };
 
 // Any object implementing __next__.
-// (its __next__ looked up again when its class has changed since, as CPython's slot_tp_iternext finds the
-// current one: a __next__ replaced mid-iteration is the one called next)
+// (its __next__ looked up again when its class has changed since, or it has another class, as CPython's
+// slot_tp_iternext finds the current one: a __next__ replaced mid-iteration is the one called next, one deleted
+// CPython's AttributeError)
 export class ProtoIter {
   nx: any;
   t: any;
@@ -2079,11 +2080,13 @@ export class ProtoIter {
     this.nx = typeof f === "function" ? dunderFn(f) : f;
   }
   $next(): any {
-    const t = this.t;
-    if (t.$ver !== this.ver) {
+    const t = typeOf(this.o);
+    if (t !== this.t || t.$ver !== this.ver) {
+      this.t = t;
       this.ver = t.$ver;
       const f = lookupType(t, "__next__");
-      if (f !== undefined) this.nx = typeof f === "function" ? dunderFn(f) : f;
+      if (f === undefined) raise(T.AttributeError, "__next__");
+      this.nx = typeof f === "function" ? dunderFn(f) : f;
     }
     try {
       return this.nx(this.o);

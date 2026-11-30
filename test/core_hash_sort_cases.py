@@ -479,3 +479,164 @@ class SelfIter:
 
 
 show("sorted(an iterator whose hint changes __next__)", lambda: sorted(SelfIter()))
+
+
+# __lt__ looked up at each comparison: one replaced mid-sort is the one called next
+class Swap:
+    calls = []
+
+    def __init__(self, v):
+        self.v = v
+
+    def asc(self, o):
+        Swap.calls.append("asc")
+        Swap.__lt__ = Swap.desc
+        return self.v < o.v
+
+    def desc(self, o):
+        Swap.calls.append("desc")
+        return self.v > o.v
+
+    def __repr__(self):
+        return str(self.v)
+
+
+Swap.__lt__, Swap.calls = Swap.asc, []
+show("sort with a replaced __lt__", lambda: (sorted([Swap(3), Swap(1), Swap(2)]), Swap.calls))
+Swap.__lt__, Swap.calls = Swap.asc, []
+show("sort tuples with a replaced __lt__", lambda: ([t[0] for t in sorted([(Swap(3),), (Swap(1),), (Swap(2),)])], Swap.calls))
+
+
+# a NotImplemented from an __lt__ a descriptor supplies: called directly, then the full comparison
+class LtDescr:
+    def __get__(self, obj, cls):
+        def lt(o):
+            NID.calls.append("lt")
+            obj.n += 1
+            return NotImplemented if obj.n == 1 else obj.v < o.v
+        return lt
+
+
+class NID:
+    calls = []
+    __lt__ = LtDescr()
+
+    def __init__(self, v):
+        self.v = v
+        self.n = 0
+
+    def __gt__(self, o):
+        NID.calls.append("gt")
+        return False
+
+    def __repr__(self):
+        return str(self.v)
+
+
+NID.calls = []
+show("sort with a descriptor's NotImplemented first", lambda: (sorted([NID(2), NID(1)]), NID.calls))
+NID.calls = []
+show("sort tuples with a descriptor's NotImplemented first", lambda: ([t[0] for t in sorted([(NID(2),), (NID(1),)])], NID.calls))
+
+
+# bytearray's buffers compared before either is released; a release hook's exception leaves the result
+class ReleaseWrites:
+    def __init__(self, left):
+        self.left = left
+
+    def __buffer__(self, flags):
+        return memoryview(b"b")
+
+    def __release_buffer__(self, view):
+        self.left[0] = 122
+
+
+left = bytearray(b"a")
+show("bytearray(b'a') < exporter whose release writes", lambda: (left < ReleaseWrites(left), left))
+
+
+class ReleaseRaises:
+    def __buffer__(self, flags):
+        return memoryview(b"b")
+
+    def __release_buffer__(self, view):
+        raise LookupError("release")
+
+
+show("bytearray(b'a') < exporter whose release raises", lambda: bytearray(b"a") < ReleaseRaises())
+
+
+# a strided export refused before any release
+class StridedExport:
+    log = []
+
+    def __buffer__(self, flags):
+        StridedExport.log.append("buffer")
+        return memoryview(b"bxc")[::2]
+
+    def __release_buffer__(self, view):
+        StridedExport.log.append("release")
+
+
+show("bytearray(b'a') < strided export", lambda: (bytearray(b"a") < StridedExport(), StridedExport.log))
+print("strided export log |", StridedExport.log)
+
+
+# a bytes, bytearray or str subclass's own __buffer__, on either side
+for base, init in ((bytearray, b"a"), (bytes, b"a"), (str, "a")):
+    class Sub(base):
+        def __buffer__(self, flags):
+            return memoryview(b"z")
+    show(f"bytearray(b'b') < {base.__name__} subclass with __buffer__", lambda: bytearray(b"b") < Sub(init))
+    show(f"bytearray(b'z') == {base.__name__} subclass with __buffer__", lambda: bytearray(b"z") == Sub(init))
+
+
+class BA(bytearray):
+    def __buffer__(self, flags):
+        return memoryview(b"z")
+
+
+show("bytearray subclass with __buffer__ < bytearray(b'b')", lambda: BA(b"a") < bytearray(b"b"))
+show("bytearray subclass with __buffer__ == bytearray(b'z')", lambda: BA(b"a") == bytearray(b"z"))
+
+
+# sorted()'s length hint switching the iterator's class, or deleting its __next__: the current one, or AttributeError
+class YieldsOne:
+    def __next__(self):
+        self.__class__ = Done
+        return 1
+
+
+class Done:
+    def __next__(self):
+        raise StopIteration
+
+
+class SwitchesClass:
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        raise LookupError("old __next__")
+
+    def __length_hint__(self):
+        self.__class__ = YieldsOne
+        return 1
+
+
+show("sorted(an iterator whose hint switches its class)", lambda: sorted(SwitchesClass()))
+
+
+class DeletesNext:
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        raise StopIteration
+
+    def __length_hint__(self):
+        del DeletesNext.__next__
+        return 1
+
+
+show("sorted(an iterator whose hint deletes __next__)", lambda: sorted(DeletesNext()))

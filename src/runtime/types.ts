@@ -2630,16 +2630,20 @@ function sortCompare(keys: any[]): (x: any, y: any) => boolean {
   const t = typeOf(firsts[0]);
   const sameType = firsts.every((k) => typeOf(k) === t);
   let byType: (x: any, y: any) => boolean = safe;
-  if (sameType && t !== tupleType) {
-    const f = lookupType(t, "__lt__");
-    if (typeof f === "function") {
-      const call = dunderFn(f);
-      byType = (x, y) => {
-        if (typeOf(x) !== t) return safe(x, y);
-        const r = call(x, y);
-        return r === NotImplemented ? safe(x, y) : O.truth(r);
-      };
-    }
+  if (sameType && t !== tupleType && lookupType(t, "__lt__") !== undefined) {
+    // (__lt__ looked up again whenever the type has changed, a descriptor's bound at each call, as CPython's
+    // slot_tp_richcompare finds the current one: one replaced mid-sort is the one called next; none, or a
+    // NotImplemented, then the full comparison)
+    let ver = -1, f: any;
+    byType = (x, y) => {
+      if (typeOf(x) !== t) return safe(x, y);
+      if (t.$ver !== ver) {
+        ver = t.$ver;
+        f = O.lookupSpecial(x, "__lt__");
+      }
+      const r = f === undefined ? NotImplemented : f(x, y);
+      return r === NotImplemented ? safe(x, y) : O.truth(r);
+    };
   }
   if (!inTuples) return byType;
   return (x: any, y: any) => {
@@ -3388,30 +3392,44 @@ for (const bt of [bytesType, bytearray]) {
   method(bt, "endswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").endsWith(decode(x, "latin1")));
   method(bt, "join", (b: PyBytes, items: any) => new (bt === bytesType ? PyBytes : PyByteArray)(encode(O.toArray(items).map((x: PyBytes) => decode(x, "latin1")).join(decode(b, "latin1")), "latin1").a));
 }
-// A buffer as PyObject_GetBuffer(PyBUF_SIMPLE) gives one, for a comparison: contiguous (a strided or released
-// memoryview: none), a Python-level exporter's (PEP 688) through its __buffer__(0), released after with
-// __release_buffer__; any failure is none, its error cleared, as bytearray_richcompare clears it
-function simpleBuffer(s: any): Uint8Array | undefined {
-  if (s instanceof PyBytes) return s.a.subarray(0, s.n);
-  const v = O.bufferViewOf(s);
-  if (v !== undefined) return v;
+// A buffer as PyObject_GetBuffer(PyBUF_SIMPLE) gives one, for a comparison, with its release: a Python-level
+// exporter's (PEP 688, a bytes, bytearray or str subclass's own too) through its __buffer__(0), a view that isn't a
+// contiguous memoryview refused with no release, as slot_bf_getbuffer; else contiguous (a strided or released
+// memoryview: none); any failure none, its error cleared, as bytearray_richcompare clears it
+const NO_RELEASE = () => {};
+// (a Python exception from __release_buffer__ is CPython's unraisable one: reported there, the result kept; a
+// KeyboardInterrupt, a Stop, and a runtime fault or limit go on, as bytes.fromhex's)
+const keptThroughRelease = (e: any) => e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt);
+function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
+  if (lookupType(typeOf(s), "__buffer__") === undefined) {
+    if (s instanceof PyBytes) return [s.a.subarray(0, s.n), NO_RELEASE];
+    const v = O.bufferViewOf(s);
+    return v === undefined ? undefined : [v, NO_RELEASE];
+  }
+  let view: any;
   try {
-    // (a buffer that isn't simple, a strided view, or one released: none)
-    if (O.bufferOf(s) !== undefined || lookupType(typeOf(s), "__buffer__") === undefined) return undefined;
-    const view = O.lookupSpecial(s, "__buffer__")(s, 0);
-    if (typeOf(view) !== T.memoryview) return undefined;
-    const buf = O.bufferViewOf(view)?.slice();
-    if (lookupType(typeOf(s), "__release_buffer__") !== undefined) O.lookupSpecial(s, "__release_buffer__")(s, view);
-    return buf;
+    view = O.lookupSpecial(s, "__buffer__")(s, 0);
   } catch (e) {
-    if (e === null || typeof e !== "object" || !isinstance(e, T.BaseException) || isinstance(e, T.KeyboardInterrupt)) throw e;
+    if (!keptThroughRelease(e)) throw e;
     return undefined;
   }
+  const buf = typeOf(view) === T.memoryview ? O.bufferViewOf(view) : undefined;
+  if (buf === undefined) return undefined;
+  const release = () => {
+    if (lookupType(typeOf(s), "__release_buffer__") === undefined) return;
+    try {
+      O.lookupSpecial(s, "__release_buffer__")(s, view);
+    } catch (e) {
+      if (!keptThroughRelease(e)) throw e;
+    }
+  };
+  return [buf, release];
 }
 
 // bytes' comparisons, as CPython's bytes_richcompare: a bytes (a subclass's instance too) against a bytes, else
-// NotImplemented; bytearray's, as bytearray_richcompare: against any buffer but a str. The contents compared here,
-// so a subclass's own override is reached by the reflected dispatch (richCompare), not bypassed.
+// NotImplemented; bytearray's, as bytearray_richcompare: against any buffer (a str subclass's __buffer__ too). The
+// contents compared here, so a subclass's own override is reached by the reflected dispatch (richCompare), not
+// bypassed.
 const bytesOrder = (x: Uint8Array, y: Uint8Array): number => {
   const n = Math.min(x.length, y.length);
   for (let i = 0; i < n; i++) if (x[i] !== y[i]) return x[i] - y[i];
@@ -3421,9 +3439,18 @@ for (const [op, test] of [["__eq__", (c: number) => c === 0], ["__ne__", (c: num
   ["__le__", (c: number) => c <= 0], ["__gt__", (c: number) => c > 0], ["__ge__", (c: number) => c >= 0]] as const) {
   method(bytesType, op, (b: PyBytes, o: any) => (o instanceof PyBytes && !(o instanceof PyByteArray) ? test(bytesOrder(b.a.subarray(0, b.n), o.a.subarray(0, o.n))) : NotImplemented));
   method(bytearray, op, (b: PyBytes, o: any) => {
-    if (typeof o === "string" || o instanceof StrLayout) return NotImplemented;
+    // (both buffers taken, self's first, compared, then released in that order: a release hook sees the result made)
+    const x = simpleBuffer(b);
+    if (x === undefined) return NotImplemented;
     const y = simpleBuffer(o);
-    return y === undefined ? NotImplemented : test(bytesOrder(b.a.subarray(0, b.n), y));
+    if (y === undefined) {
+      x[1]();
+      return NotImplemented;
+    }
+    const r = test(bytesOrder(x[0], y[0]));
+    x[1]();
+    y[1]();
+    return r;
   });
 }
 method(bytesType, "__hash__", (b: PyBytes) => O.hashAny(decode(b, "latin1")) ^ 0x5bd1e995);
