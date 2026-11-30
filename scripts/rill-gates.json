@@ -70,6 +70,14 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:Im": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:Re": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:[": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
