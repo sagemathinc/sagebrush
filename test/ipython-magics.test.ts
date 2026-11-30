@@ -9,7 +9,7 @@ interface Observation { out: string; warning: string | null; timed: boolean }
 interface Case {
   name: string;
   module?: string;
-  steps: ({ write: string } | { code: string; refusal?: Pick<Observation, "out" | "warning">; notes?: number })[];
+  steps: ({ write: string; file?: string } | { code: string; refusal?: Pick<Observation, "out" | "warning">; notes?: number })[];
   expected: Observation[];
 }
 
@@ -47,7 +47,8 @@ for (const row of cases) test(`IPython magics ${row.name}`, async () => {
     let checked = 0;
     for (const step of row.steps) {
       if ("write" in step) {
-        const path = join(dir, `${row.module}.py`);
+        // (a step may write another module of the row, as a dependency)
+        const path = join(dir, `${step.file ?? row.module}.py`);
         writeFileSync(path, step.write);
         when += 17;
         utimesSync(path, when, when);
@@ -60,7 +61,9 @@ for (const row of cases) test(`IPython magics ${row.name}`, async () => {
     assert.equal(checked, row.expected.length);
   } finally {
     try {
-      if (row.module) await run(`%unload_ext autoreload\nsys.path.remove(${JSON.stringify(dir)})\nsys.modules.pop(${JSON.stringify(row.module)}, None)\npass`);
+      const names = new Set(row.steps.map((step) => "write" in step ? step.file ?? row.module : row.module));
+      const pops = [...names].map((name) => `sys.modules.pop(${JSON.stringify(name)}, None)\n`).join("");
+      if (row.module) await run(`%unload_ext autoreload\nsys.path.remove(${JSON.stringify(dir)})\n${pops}pass`);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -343,6 +343,8 @@ def _reload(mod, path):
     # Keep the import machinery's bindings, including a package's path.
     ns.clear()
     ns.update((k, old[k]) for k in _IMPORT_ATTRS if k in old)
+    # (as a fresh module's: None until the source's docstring sets it)
+    ns["__doc__"] = None
     try:
         exec(code, ns)
     except BaseException:
@@ -388,7 +390,9 @@ def _class_updates(mod, old, report, notes, functions):
         if (after is before or not isinstance(before, type) or not isinstance(after, type)
                 or getattr(after, "__module__", None) != mod.__name__):
             continue
-        changed.append((k, before, after))
+        # (a name rebound to another class, as an alias, is not a change of bases)
+        if getattr(before, "__qualname__", None) == getattr(after, "__qualname__", None):
+            changed.append((k, before, after))
         why = _refusal(mod, k, after, report)
         if why:
             notes.append("%s: its existing instances keep the old methods, and %s.%s is the new class"
@@ -398,19 +402,21 @@ def _class_updates(mod, old, report, notes, functions):
             classes.append((k, before, after))
             functions[id(after)] = (after, before)
 
-    # A base redefined by this same reload still resolves to the class we keep,
-    # and a class of this module stands for the class statement of its name
-    # (as IPython's, an unchanged base line is no change: a refused class's
-    # new version, or an earlier reload's, is still that base). Refused
-    # classes are checked too, since their new class is the one published.
-    kept = {id(after): before for _, before, after in classes}
+    # As IPython's, an unchanged base line is no change: the new base is the
+    # old one, or what a module name bound to the old one is bound to now
+    # (a class this reload redefines, kept or refused), or a top-level class
+    # of the same module and name (an earlier reload's version, or one a
+    # dependency's reload published). Refused classes are checked too, since
+    # their new class is the one published.
+    ns = mod.__dict__
 
     def same(a, b):
-        b = kept.get(id(b), b)
-        return a is b or (isinstance(a, type) and isinstance(b, type)
-                          and getattr(a, "__module__", None) == mod.__name__
-                          and getattr(b, "__module__", None) == mod.__name__
-                          and getattr(a, "__qualname__", None) == getattr(b, "__qualname__", None))
+        if a is b or any(v is b and old.get(n) is a for n, v in ns.items()):
+            return True
+        name = getattr(a, "__qualname__", None)
+        return (isinstance(a, type) and isinstance(b, type) and isinstance(name, str) and "." not in name
+                and getattr(b, "__qualname__", None) == name
+                and getattr(a, "__module__", None) == getattr(b, "__module__", None))
 
     for k, before, after in changed:
         old_bases, new_bases = before.__bases__, after.__bases__

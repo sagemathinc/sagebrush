@@ -116,6 +116,44 @@
       ]
     },
     {
+      "name": "12 keep a module's __doc__",
+      "module": "b154_doc",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "x = 1\n"
+        },
+        {
+          "code": "import b154_doc as m"
+        },
+        {
+          "write": "x = 2\n"
+        },
+        {
+          "code": "print(m.x, hasattr(m, '__doc__'))"
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 True\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
       "name": "13 refuse incompatible bases before commit",
       "module": "b154_bases",
       "steps": [
@@ -282,6 +320,173 @@
         },
         {
           "out": "3 3\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 rebind a class alias",
+      "module": "b154_alias",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "version = 1\nclass Left:\n    def value(self): return 1\nclass Right:\n    def value(self): return 2\nclass A(Left): pass\nclass B(Right): pass\nAlias = A\n"
+        },
+        {
+          "code": "import b154_alias as m"
+        },
+        {
+          "write": "version = 2\nclass Left:\n    def value(self): return 1\nclass Right:\n    def value(self): return 2\nclass A(Left): pass\nclass B(Right): pass\nAlias = B\n"
+        },
+        {
+          "code": "print(m.version, m.Alias().value())",
+          "notes": 1
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 refuse a base change between same-named classes",
+      "module": "b154_made_bases",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "version = 1\ndef make(n):\n    class Base:\n        def value(self): return n\n    return Base\nA = make(1)\nB = make(2)\nclass C(A): pass\n"
+        },
+        {
+          "code": "import b154_made_bases as m\nheld = m.C()"
+        },
+        {
+          "write": "version = 2\ndef make(n):\n    class Base:\n        def value(self): return n\n    return Base\nA = make(1)\nB = make(2)\nclass C(B): pass\n"
+        },
+        {
+          "code": "print(m.version, held.value(), m.C().value(), m.C.__bases__[0] is m.B)",
+          "refusal": {
+            "out": "1 1 1 False\n",
+            "warning": "NotImplementedError"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2 2 True\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 keep an unchanged base made by a function",
+      "module": "b154_made_base",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "version = 1\ndef make(n):\n    class Base:\n        def value(self): return n\n    return Base\nA = make(1)\nclass C(A):\n    def twice(self): return 2 * self.value()\n"
+        },
+        {
+          "code": "import b154_made_base as m\nheld = m.C()"
+        },
+        {
+          "write": "version = 2\ndef make(n):\n    class Base:\n        def value(self): return n\n    return Base\nA = make(1)\nclass C(A):\n    def twice(self): return 3 * self.value()\n"
+        },
+        {
+          "code": "print(m.version, held.twice(), m.C().twice())",
+          "notes": 1
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 3 3\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "13 edit a subclass of a reloaded dependency's class",
+      "module": "b154_dep_child",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "class Base:\n    def text(self): return str(super())\n",
+          "file": "b154_dep_base"
+        },
+        {
+          "write": "from b154_dep_base import Base\nclass Child(Base):\n    def value(self): return 1\n"
+        },
+        {
+          "code": "import b154_dep_base\nimport b154_dep_child as m\nheld = m.Child()"
+        },
+        {
+          "write": "class Base:\n    def text(self): return repr(super())\n",
+          "file": "b154_dep_base"
+        },
+        {
+          "write": "from b154_dep_base import Base\nclass Child(Base):\n    def value(self): return 2\n"
+        },
+        {
+          "code": "print(held.value(), m.Child().value())",
+          "notes": 1
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 2\n",
           "warning": null,
           "timed": false
         }
