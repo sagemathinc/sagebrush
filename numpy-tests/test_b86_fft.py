@@ -251,6 +251,30 @@ for name, f in [("fft", np.fft.fft), ("ifft", np.fft.ifft), ("rfft", np.fft.rfft
         f(np.ones(4), norm="bad")
     except ValueError as e:
         print(name, "norm bad", str(e).startswith("Invalid norm value bad; should be \"backward\","))
+# (lengths given as NumPy scalars and arrays: the norm's factor from n as it is; the output length as empty_like
+# takes a shape, so no bool, nor an array of one or more dimensions, except where out= gives it)
+t("ifft n=array(2)", lambda: np.fft.ifft([1., 2.], n=np.array(2)))
+t("fftn s=(array(2),) forward", lambda: np.fft.fftn([1., 2.], s=(np.array(2),), axes=(0,), norm="forward"))
+t("fft n=float32(2) forward out", lambda: np.fft.fft([1., 2.], n=np.float32(2), norm="forward", out=np.empty(2, complex)))
+t("ifft n=array(2.0) out", lambda: np.fft.ifft([1., 2.], n=np.array(2.0), out=np.empty(2, complex)))
+t("fft n=array([2]) forward out", lambda: np.fft.fft([1., 2.], n=np.array([2]), norm="forward", out=np.empty(2, complex)))
+t("rfft n=array(3) ortho", lambda: np.fft.rfft([1., 2., 3.], n=np.array(3), norm="ortho"))
+t("irfft n=array(4) forward", lambda: np.fft.irfft([1., 2., 3.], n=np.array(4), norm="forward"))
+t("hfft n=int16(4)", lambda: np.fft.hfft([1., 2., 3.], n=np.int16(4)))
+t("rfft f32 n=uint8(3) forward", lambda: np.fft.rfft(np.array([1., 2., 3.], np.float32), n=np.uint8(3), norm="forward"))
+t("rfft n=bool_(True)", lambda: np.fft.rfft([1, 2], n=np.bool_(True)))
+t("rfft n=True", lambda: np.fft.rfft([1., 2.], n=True))
+t("ihfft n=bool_(True)", lambda: np.fft.ihfft([1., 2.], n=np.bool_(True)))
+t("fft n=bool_(True)", lambda: np.fft.fft([1., 2.], n=np.bool_(True)))
+t("fft n=True", lambda: np.fft.fft([1., 2.], n=True))
+t("irfft n=bool_(True)", lambda: np.fft.irfft([1., 2.], n=np.bool_(True)))
+t("ifft n=array([2])", lambda: np.fft.ifft([1., 2.], n=np.array([2])))
+t("rfft n=array([3])", lambda: np.fft.rfft([1., 2., 3.], n=np.array([3])))
+t("ifftn s=array([[2]])", lambda: np.fft.ifftn([1., 2.], s=np.array([[2]]), axes=(0,)))
+# (out=(None,), or a 0-d out: the gufunc's signature, (m),()->(n) for the inverse transforms)
+for name in ["fft", "ifft", "rfft", "irfft", "hfft", "ihfft"]:
+    t(name + " out (None,)", lambda: getattr(np.fft, name)([1., 2.], out=(None,)))
+    t(name + " out (0-d,)", lambda: getattr(np.fft, name)([1., 2.], out=(np.empty((), complex),)))
 
 # input types
 t("rfft complex", lambda: np.fft.rfft([1j]))
@@ -261,6 +285,21 @@ t("irfft object", lambda: np.fft.irfft(np.array([1, 2], dtype=object)))
 t("hfft object", lambda: np.fft.hfft(np.array([1, 2], dtype=object)))
 t("hfft object complex", lambda: np.fft.hfft(np.array([1j, 2], dtype=object), n=3))
 t("hfft object n=0", lambda: np.fft.hfft(np.array([1, 2], dtype=object), n=0))
+
+
+class Conj:
+    # (hfft conjugates first, each object by its own conjugate())
+    def __init__(self, fail):
+        self.fail = fail
+
+    def conjugate(self):
+        if self.fail:
+            raise RuntimeError("called conjugate")
+        return 1 + 2j
+
+
+t("hfft object conjugate raises", lambda: np.fft.hfft(np.array([Conj(True), Conj(True)], object)))
+t("hfft object conjugate", lambda: np.fft.hfft(np.array([Conj(False), Conj(False)], object)))
 
 # helpers
 t("fftfreq device gpu", lambda: np.fft.fftfreq(1, device="gpu"))

@@ -85,15 +85,15 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
             o = out[0]
             if o is None:
                 raise ValueError(f"{name}: Output operand 0 has core dimension 0 unspecified, with gufunc signature "
-                                 "(n),()->(m)")
+                                 + ("(n),()->(m)" if is_forward else "(m),()->(n)"))
         if not isinstance(o, _np.ndarray):
             raise TypeError("return arrays must be of ArrayType")
         # (as the ufunc takes its arguments, before it picks a loop)
         _np._out_writeable(o)
     else:
-        # (NumPy's empty_like refuses a float length)
-        n = _operator.index(n)
-        n_out = _operator.index(n_out)
+        # (NumPy's empty_like takes n_out)
+        n_out = _npfft.length(n_out)
+        n = int(n) if kind == 1 else n_out
     # (no loop for an object array, nor for a complex array into rfft)
     if rk == "O" or (kind == 1 and a.dtype.kind == "c"):
         raise TypeError(f"ufunc '{name}" + _NO_LOOP)
@@ -166,8 +166,7 @@ def hfft(a, n=None, axis=-1, norm=None, out=None):
     if n is None:
         n = (a.shape[axis] - 1) * 2
     new_norm = _swap_direction(norm)
-    # (an object array: irfft's TypeError)
-    return irfft(a if a.dtype.kind == "O" else _np.conjugate(a), n, axis, norm=new_norm, out=out)
+    return irfft(_conj(a), n, axis, norm=new_norm, out=out)
 
 
 def ihfft(a, n=None, axis=-1, norm=None, out=None):
@@ -179,10 +178,14 @@ def ihfft(a, n=None, axis=-1, norm=None, out=None):
     k = out.dtype.kind
     if k == "U":
         raise TypeError("ufunc 'conjugate" + _NO_LOOP)
-    # (an object's own conjugate())
-    out[...] = _np.array([v.conjugate() for v in out.ravel()], object).reshape(out.shape) if k == "O" else \
-        _np.conjugate(out)
+    out[...] = _conj(out)
     return out
+
+
+def _conj(x):
+    # (an object's own conjugate())
+    return _np.array([v.conjugate() for v in x.ravel()], object).reshape(x.shape) if x.dtype.kind == "O" else \
+        _np.conjugate(x)
 
 
 def _take_shape(shape, axes):

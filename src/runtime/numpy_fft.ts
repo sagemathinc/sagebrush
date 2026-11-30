@@ -8,7 +8,9 @@
 import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { wasmFFT, wasmRfftRows } from "./kernels";
-import { admitWork, ARRAY_LIMITS } from "./numpy";
+import { admitWork, ARRAY_LIMITS, NDArray, isBoolScalar } from "./numpy";
+import * as O from "./ops";
+import * as Ty from "./types";
 import * as FD from "./fdlibm";
 import * as PF from "./numpy_pocketfft";
 
@@ -576,10 +578,10 @@ newBuiltinModule("_npfft", (m) => {
   // numpy.fft's transforms (lib/numpy/fft.py): src and dst contiguous (complex128 or float64), rows x nin -> rows
   // x n points (kind 0 complex, 1 real forward, 2 real inverse), each times fct (None: "backward", 1), in precision
   // prec (execRows)
+  // (fct: a float, or NumPy's reciprocal of a length given as a NumPy scalar or array, which convert as float() does)
   m.exec = Obj.builtin((src: any, dst: any, rows: any, nin: any, n: any, kind: any, fwd: any, fct: any, prec: any) => {
     execRows(src.data as Float64Array, src.offset, dst.data as Float64Array, dst.offset, Number(rows), Number(nin),
-      Number(n), Number(kind), !!fwd, fct === null ? 1 : fct instanceof Obj.FloatBox ? fct.v : Number(fct),
-      Number(prec));
+      Number(n), Number(kind), !!fwd, fct === null ? 1 : Ty.asDouble(fct)!, Number(prec));
     return null;
   }, "exec");
   // out=(o,) as numpy.fft's gufunc takes it (lib/numpy/fft.py, axis within o): o's length m along axis gives the
@@ -593,8 +595,9 @@ newBuiltinModule("_npfft", (m) => {
   // as -1 or -2 and crashes the interpreter: here as its fft for m = 0.)
   m.out_dims = Obj.builtin((name: any, a: any, o: any, axis: any) => {
     const ax = Number(axis), os: number[] = o.shape, as: number[] = a.shape;
+    const sig = name === "ifft" || name === "irfft" ? "(m),()->(n)" : "(n),()->(m)";
     if (os.length < 1)
-      Obj.raise(Obj.T.ValueError, `${name}: Output operand 0 does not have enough dimensions (has 0, gufunc core with signature (n),()->(m) requires 1)`);
+      Obj.raise(Obj.T.ValueError, `${name}: Output operand 0 does not have enough dimensions (has 0, gufunc core with signature ${sig} requires 1)`);
     const nOut = os[ax], other = os.filter((_, i) => i !== ax), mine = as.filter((_, i) => i !== ax);
     const fmt = (sh: (number | string)[]) => "(" + sh.join(",") + ")";
     const L = Math.max(other.length, mine.length), b: number[] = [];
@@ -613,4 +616,11 @@ newBuiltinModule("_npfft", (m) => {
     if (other.reduce((p, d) => p * d, 1) === 1) Obj.raise(Obj.T.RuntimeError, "zero-length FFT requested");
     return null;
   }, "out_dims");
+  // A transform's output length as NumPy's empty_like takes it in a shape (PyArray_PyIntAsIntp): a bool refused, an
+  // array of one or more dimensions too (whatever its size); else operator.index's integer
+  m.length = Obj.builtin((v: any) => {
+    if (isBoolScalar(v)) Obj.raise(Obj.T.TypeError, "an integer is required");
+    if (v instanceof NDArray && v.ndim > 0) Obj.raise(Obj.T.TypeError, "only integer scalar arrays can be converted to a scalar index");
+    return O.index(v);
+  }, "length");
 });
