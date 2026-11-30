@@ -3585,11 +3585,11 @@ class EllipticCurvePoint:
             0.686667083305587
         """
         import _sage_ec as _ec
-        from sage_all import RR
+        from sage_all import QQ, RR
         m = self._E.minimal_model()
         P = m._to_min(self)
         if _ec.point_order(m._a, P):
-            return RR(0)
+            return QQ(0)
         return RR(_ec.canonical_height(m._a, P, self._E._bad()))
 
 

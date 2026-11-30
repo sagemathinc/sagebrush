@@ -20,8 +20,10 @@ row('2 one error', lambda: D.decode_to_code(vector(F, [2, 3, 0, 5, 6])))
 row('2 one message', lambda: D.decode_to_message(vector(F, [2, 3, 0, 5, 6])))
 
 E = EllipticCurve([0, 1])
-for P in (E(-1,0), E(0,1), E(2,3), E(0), EllipticCurve('37a1')(0,0)):
-    row('3 order and zero height', lambda: (P.order(), P.height() == 0))
+for P in (E(-1,0), E(0,1), E(2,3), E(0)):
+    row('3 order and height', lambda: (P.order(), P.height(), P.height().parent() is QQ))
+P = EllipticCurve('37a1')(0,0)
+row('3 nontorsion height', lambda: (P.order(), P.height() > 0, P.height().parent() is RR))
 
 for K in (GF(4), GF(8), GF(9)):
     row('4 self modulus', lambda: K.over(K).modulus())

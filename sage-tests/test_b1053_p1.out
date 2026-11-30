@@ -4,11 +4,11 @@
 2 zero codeword [(0, 0, 0, 0, 0)]
 2 one error [(2, 3, 4, 5, 6)]
 2 one message [x + 1]
-3 order and zero height (2, True)
-3 order and zero height (3, True)
-3 order and zero height (6, True)
-3 order and zero height (1, True)
-3 order and zero height (+Infinity, False)
+3 order and height (2, 0, True)
+3 order and height (3, 0, True)
+3 order and height (6, 0, True)
+3 order and height (1, 0, True)
+3 nontorsion height (+Infinity, True, True)
 4 self modulus x^2 + x + 1
 4 self modulus x^3 + x + 1
 4 self modulus x^2 + 2*x + 2
