@@ -120,6 +120,7 @@ function otherItems(o: any): [string, any[]] | undefined {
 }
 
 const MV = Ty.builtinTypeFor("memoryview", PyMemoryView, "builtins", make);
+(MV as any).$collFlag = "seq"; // (Py_TPFLAGS_SEQUENCE, finishType)
 const M = (name: string, f: any) => Ty.method(MV, name, f);
 M("__len__", (m: PyMemoryView) => (m.raw(), m.n));
 M("__getitem__", (m: PyMemoryView, k: any) => {

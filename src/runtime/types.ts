@@ -205,6 +205,7 @@ export const mappingproxy = builtinType("mappingproxy", [object], (m: any) => {
   return new MappingProxy(m);
 });
 bindClass(MappingProxy, mappingproxy);
+(mappingproxy as any).$collFlag = "map"; // (Py_TPFLAGS_MAPPING, finishType)
 const viaMapping = (name: string) => (p: MappingProxy, ...a: any[]) => callObj(getattr(p.m, name), a);
 method(mappingproxy, "__getitem__", (p: MappingProxy, k: any) => O.getitem(p.m, k));
 method(mappingproxy, "__contains__", (p: MappingProxy, k: any) => O.contains(p.m, k));
@@ -2589,20 +2590,24 @@ export function strFormat(s: string, args: any[], kw: any): string {
 
 // (anything but an exact list or tuple is copied through its iterator, its
 // own __iter__ if it has one, after which its length hint is asked, as
-// CPython's list_extend does)
-const list = builtinType("list", [object], (x: any = undefined) => {
-  if (x === undefined) return [];
+// CPython's list_extend does; PySequence_List too, which object_new's abstract
+// names take through hooks.toList)
+function listFrom(x: any): any[] {
   if (Array.isArray(x) && (typeOf(x) === list || typeOf(x) === tupleType)) return O.toArray(x);
   const it = O.iter(x);
   O.lengthHint(x);
   return O.toArray(it);
-});
+}
+hooks.toList = listFrom;
+const list = builtinType("list", [object], (x: any = undefined) => (x === undefined ? [] : listFrom(x)));
+(list as any).$collFlag = "seq"; // (Py_TPFLAGS_SEQUENCE, finishType)
 // (tuple(x) is x itself only for an exact tuple: a subclass's instance is
 // copied into a new exact tuple through its iterator, its own __iter__ if
 // it has one, as CPython's tuple_new does)
 const tupleType = builtinType("tuple", [object], (x: any = undefined) =>
   x === undefined ? tuple([]) : Array.isArray(x) && (x as any).$t === true && typeOf(x) === tupleType ? x : tuple(O.toArray(Array.isArray(x) ? O.iter(x) : x)),
 );
+(tupleType as any).$collFlag = "seq";
 
 // Stable sort using only `<`, like CPython.  reverse=True keeps equal
 // elements in their original order (reverse, sort, reverse).
@@ -2741,6 +2746,7 @@ function dictCall(x: any = undefined): PyDict {
   return d;
 }
 const dict = builtinType("dict", [object], dictCall);
+(dict as any).$collFlag = "map"; // (Py_TPFLAGS_MAPPING, finishType)
 dict.$kw = (pos, names, values) => {
   if (pos.length > 1) raise(T.TypeError, `dict expected at most 1 argument, got ${pos.length}`);
   const d = dictCall(pos[0]);
@@ -3084,6 +3090,7 @@ const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
   __hash__: (r) => O.hashAny(tuple([O.normBig(r.length), O.normBig(r.start), O.normBig(r.step)])),
 };
 const range = builtinType("range", [object], makeRange);
+(range as any).$collFlag = "seq";
 bindClass(PyRange, range);
 bindClass(PyBigRange, range);
 getset(range, "start", (r) => (typeof r.start === "bigint" ? O.normBig(r.start) : r.start));

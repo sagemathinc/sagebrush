@@ -1671,7 +1671,6 @@ export const objectNe = markPy(function __ne__(self: any, other: any) {
 hooks.hash = hashAny;
 hooks.special = special;
 hooks.eq = eqBool;
-hooks.toList = (x: any) => toArray(x);
 
 // ------------------------------------------------------------------ iteration
 //

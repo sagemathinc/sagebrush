@@ -1726,7 +1726,7 @@ newBuiltinModule("_pyjs_types", (m) => {
   // (whether a class is abstract, CPython's Py_TPFLAGS_IS_ABSTRACT: set by the truth its __abstractmethods__ had when
   // assigned, for inspect.isabstract)
   m.is_abstract = builtin((tp: any) => isType(tp) && (tp as any).$abstract === true, "is_abstract");
-  // (a class's own mark, 32 or 64, else 0)
+  // (a class's mark, 32 or 64, its own or taken from its MRO when made (object.ts's finishType), else 0)
   m.collection_flag = builtin((tp: any) => (isType(tp) ? ((tp as any).$collFlag === "seq" ? 32 : (tp as any).$collFlag === "map" ? 64 : 0) : 0), "collection_flag");
   // (found, value): (False, None) when no class in the MRO has it
   m.lookup = builtin((tp: any, name: any) => {

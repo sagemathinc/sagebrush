@@ -497,6 +497,157 @@ show("list[a tuple subclass].__args__ is it", lambda: (list[ts].__args__ is ts, 
 show("list[a tuple].__args__ is it", lambda: list[args].__args__ is args)
 
 
+
+# object.__new__'s order: extra arguments refused before the abstract names are read
+class ConsumedMarker:
+    def __bool__(self):
+        return True
+
+    def __iter__(self):
+        raise ValueError("marker consumed")
+
+
+class Consumed:
+    pass
+
+
+class ConsumedInit:
+    def __init__(self, *a):
+        pass
+
+
+Consumed.__abstractmethods__ = ConsumedMarker()
+ConsumedInit.__abstractmethods__ = ConsumedMarker()
+show("an abstract class called with an argument", lambda: Consumed(1))
+show("an abstract class called with a keyword", lambda: Consumed(a=1))
+show("object.__new__ of an abstract class with an argument", lambda: object.__new__(Consumed, 1))
+show("an abstract class with __init__ called with an argument", lambda: ConsumedInit(1))
+show("object.__new__ of an abstract class with __init__", lambda: object.__new__(ConsumedInit, 1))
+
+
+# the abstract names copied as list() copies them, the length asked
+class LengthMarker:
+    def __bool__(self):
+        return True
+
+    def __iter__(self):
+        yield "f"
+
+    def __len__(self):
+        raise ValueError("marker length")
+
+
+class Lengthed:
+    pass
+
+
+Lengthed.__abstractmethods__ = LengthMarker()
+show("a marker whose __len__ raises", lambda: Lengthed())
+
+
+# the ABC subclass check takes a class by its real type
+class HookTrue(abc.ABC):
+    @classmethod
+    def __subclasshook__(cls, C):
+        return True
+
+
+show("issubclass(an instance posing as a class, an ABC)", lambda: issubclass(PosingAsClass(), HookTrue))
+
+
+# a class's mark taken from its MRO when made
+class ListBase(list):
+    pass
+
+
+class LeftList(ListBase):
+    pass
+
+
+class RightList(ListBase):
+    pass
+
+
+cabc.Mapping.register(RightList)
+
+
+class DiamondList(LeftList, RightList):
+    pass
+
+
+show("a diamond of lists, one side a Mapping", lambda: (matches(RightList()), matches(DiamondList())))
+
+
+class ListMeta(list, metaclass=abc.ABCMeta):
+    pass
+
+
+class RegisteredWithList:
+    pass
+
+
+ListMeta.register(RegisteredWithList)
+show("registered with a list ABC", lambda: matches(RegisteredWithList()))
+
+
+class SeqParent(cabc.Sequence):
+    def __len__(self):
+        return 0
+
+    def __getitem__(self, i):
+        raise IndexError
+
+
+class InheritsSeq(SeqParent):
+    pass
+
+
+class InheritsSeqChild(InheritsSeq):
+    pass
+
+
+cabc.Mapping.register(InheritsSeqChild)
+
+
+class OtherSeq(cabc.Sequence):
+    pass
+
+
+OtherSeq.register(InheritsSeq)
+show("a sequence registered again, its child a Mapping", lambda: (matches(InheritsSeq()), matches(InheritsSeqChild())))
+
+
+# __abc_tpflags__: an exact int, a C long, not both marks
+def tpflags(flags):
+    def make():
+        class Flagged(metaclass=abc.ABCMeta):
+            __abc_tpflags__ = flags
+
+            def __len__(self):
+                return 0
+
+            def __getitem__(self, i):
+                raise IndexError
+
+        return (matches(Flagged()), "__abc_tpflags__" in Flagged.__dict__)
+
+    return make
+
+
+class AndMapping(int):
+    def __and__(self, other):
+        return 64
+
+
+show("__abc_tpflags__ both marks", tpflags(32 | 64))
+show("__abc_tpflags__ beyond a C long", tpflags((1 << 500) | 32))
+show("__abc_tpflags__ 2**63", tpflags(1 << 63))
+show("__abc_tpflags__ an int subclass", tpflags(AndMapping(0)))
+show("__abc_tpflags__ True", tpflags(True))
+show("__abc_tpflags__ -1", tpflags(-1))
+show("__abc_tpflags__ 32", tpflags(32))
+show("__abc_tpflags__ 64", tpflags(64))
+
 # the builtin buffers are Buffers whatever becomes of the registry
 class NotBuffer(bytes):
     __buffer__ = None

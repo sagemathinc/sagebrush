@@ -78,6 +78,10 @@ function finishType(cls: PyType, name: string, bases: PyType[], dict: Map<string
   // own implementation fields, so they are not exposed as Python attributes)
   for (const b of cls.$mro) if (b !== cls && b.$impl) for (const f of b.$impl) (cls.$impl ??= new Set()).add(f);
   for (const b of bases) b.$subclasses.push(cls);
+  // (the Sequence or Mapping mark, "seq" or "map", CPython's Py_TPFLAGS_SEQUENCE / MAPPING: taken when the class is
+  // made from the first class of its MRO that has one, as inherit_patma_flags; only ABCMeta changes it later)
+  const marked = cls.$mro.find((b) => b !== cls && (b as any).$collFlag !== undefined);
+  if (marked !== undefined) (cls as any).$collFlag = (marked as any).$collFlag;
   refreshFlags(cls);
 }
 
@@ -542,7 +546,7 @@ export function constructPlain(cls: PyType, args: any[]): any {
   } else {
     // (only object's own __new__ refuses an abstract class; a builtin base's allocator, list's, doesn't, as CPython's
     // object_new and list's tp_new)
-    if (c.abs) abstractCheck(cls);
+    if (c.abs) abstractCheck(cls, args.length > 0 && init === objectInit);
     o = new cls.$ctor!();
   }
   if (init === objectInit) {
@@ -594,7 +598,7 @@ export function constructPlainKw(cls: PyType, pos: any[], names: string[], value
     const t = typeOf(o);
     if (t !== cls) ({ init, nw, sub } = subclassInit(t));
   } else {
-    if (raw === objectNew) abstractCheck(cls);
+    if (raw === objectNew) abstractCheck(cls, pos.length + names.length > 0 && init === objectInit);
     o = new cls.$ctor!();
   }
   if (init === objectInit) {
@@ -610,9 +614,11 @@ export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
   return null;
 }, "__init__");
 // (an abstract class, one whose own __abstractmethods__ is set and true (type's getset sets $abstract), is not
-// instantiated, as CPython's object_new: Py_TPFLAGS_IS_ABSTRACT)
-export function abstractCheck(cls: PyType): void {
+// instantiated, as CPython's object_new: Py_TPFLAGS_IS_ABSTRACT; `excess`, arguments object_new refuses (its class's
+// __new__ not object's own, or its __init__ object's), refused first, as object_new's order)
+export function abstractCheck(cls: PyType, excess: boolean): void {
   if ((cls as any).$abstract !== true) return;
+  if (excess) noArgs(cls, null);
   // (the names listed, sorted and joined, an exception from any of those steps propagating, as CPython's object_new)
   const am = cls.$dict.get("__abstractmethods__");
   if (am === undefined) raise(T.AttributeError, "__abstractmethods__");
@@ -629,7 +635,7 @@ export const objectNew = pyfn(function __new__(cls: PyType, ...args: any[]) {
   if (cls === undefined) raise(T.TypeError, "object.__new__(): not enough arguments");
   if (!isType(cls)) raise(T.TypeError, `object.__new__(X): X is not a type object (${typeName(cls)})`);
   if (cls.$ctor === null) raise(T.TypeError, `object.__new__(${cls.$name}) is not safe, use ${cls.$name}.__new__()`);
-  abstractCheck(cls);
+  if ((cls as any).$abstract === true) abstractCheck(cls, args.length > 0 && (tpNew(cls) !== objectNew || dunderOf(lookupType(cls, "__init__")) === objectInit));
   return new cls.$ctor();
 }, "__new__");
 objectNew.$static = true; // (a builtin __new__ is static: never bound to an instance, as CPython's)

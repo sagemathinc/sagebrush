@@ -711,35 +711,15 @@ const abcOf = () => {
   }
   return abcs;
 };
-// (the runtime's own isinstance and issubclass, which no rebinding of the
-// builtins reaches; the types by identity, which no class's name or module
-// imitates)
-let seqTypes: Set<any> | null = null, notSeqTypes: Set<any> | null = null, mapTypes: Set<any> | null = null;
+// (the mark the subject's real type has, Py_TPFLAGS_SEQUENCE or MAPPING: the builtins' own, taken at a class's
+// making from its MRO, or given by ABCMeta, object.ts's finishType; kept however the registry is cleared later)
 const isSequence = (s: any): boolean => {
-  seqTypes ??= new Set([T.list, T.tuple, T.range, T.memoryview]);
-  // (array.array, once its module has made it: array.ts)
-  if ((T as any).$arrayType !== undefined) seqTypes.add((T as any).$arrayType);
-  notSeqTypes ??= new Set([T.str, T.bytes, T.bytearray]);
-  const t = typeOf(s);
-  for (const c of t.$mro) {
-    if (seqTypes.has(c)) return true;
-    if (notSeqTypes.has(c)) return false;
-    // (a class ABCMeta marked: Sequence's subclasses and those registered with it, a mark kept however the
-    // registry is cleared later, as CPython's tp_flags)
-    if ((c as any).$collFlag !== undefined) return (c as any).$collFlag === "seq";
-  }
   abcOf();
-  return false;
+  return (typeOf(s) as any).$collFlag === "seq";
 };
 const isMapping = (s: any): boolean => {
-  mapTypes ??= new Set([T.dict, Ty.mappingproxy]);
-  const t = typeOf(s);
-  for (const c of t.$mro) {
-    if (mapTypes.has(c)) return true;
-    if ((c as any).$collFlag !== undefined) return (c as any).$collFlag === "map";
-  }
   abcOf();
-  return false;
+  return (typeOf(s) as any).$collFlag === "map";
 };
 // the values a fixed-length or starred sequence pattern takes, by iterating
 // the subject (CPython's UNPACK_SEQUENCE and UNPACK_EX; an exact list or

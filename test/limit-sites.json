@@ -7097,6 +7097,11 @@
   "owner": "raster/image I/O",
   "row": "inv-31"
  },
+ "lib/_py_abc.py :: ABCMeta.__new__ :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython's own C-long conversion message (OverflowError: Python int too large to convert to C long), as its C _abc's _abc_init raises for an __abc_tpflags__ outside a C long; matches CPython 3.14.10; not a Sagebrush limit."
+ },
  "lib/_pyjs_digest.py :: _compare_digest :: raise TypeError(\"unsupported operand types(s) or combination of types: '%s' and '%s'\" #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",

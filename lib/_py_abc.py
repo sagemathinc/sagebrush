@@ -1,6 +1,6 @@
 # CPython 3.14's Lib/_py_abc.py, changed to behave as its C _abc module (Modules/_abc.c), which is what CPython
 # runs (PSF License; see cdn/LICENSE-CPython.txt): the abstract names read from the class's __dict__ after
-# __init_subclass__, register() takes a class by its real type, a direct registration answers without caching, the
+# __init_subclass__, register() and the subclass check take a class by its real type, a direct registration answers without caching, the
 # nominal check reads the real MRO by identity (not a metaclass's __mro__ or __eq__), the subclass hook's result must be a bool or NotImplemented, and
 # the Sequence/Mapping marks for match statements (__abc_tpflags__, given by register() to the class and its
 # subclasses) stay when the registry is cleared.
@@ -18,6 +18,11 @@ except ImportError:  # (CPython itself, which keeps its own flags)
         return 0
 
 _COLLECTION_FLAGS = (1 << 5) | (1 << 6)  # Py_TPFLAGS_SEQUENCE, Py_TPFLAGS_MAPPING
+
+
+def _is_class(x):
+    # (a class by its real type, never its __class__, as _abc's PyType_Check)
+    return issubclass(type(x), type)
 
 
 def get_cache_token():
@@ -71,12 +76,16 @@ class ABCMeta(type):
         cls._abc_negative_cache = WeakSet()
         cls._abc_negative_cache_version = ABCMeta._abc_invalidation_counter
         # (a class asking for the Sequence or Mapping mark, which then leaves its
-        # namespace, as _abc_init)
+        # namespace, as _abc_init: an exact int only, a C long, not both marks)
         if "__abc_tpflags__" in cls.__dict__:
             flags = cls.__dict__["__abc_tpflags__"]
-            if isinstance(flags, int):
-                _set_collection_flag(cls, flags & _COLLECTION_FLAGS)
             delattr(cls, "__abc_tpflags__")
+            if type(flags) is int:
+                if not -(1 << 63) <= flags < (1 << 63):
+                    raise OverflowError("Python int too large to convert to C long")
+                if flags & _COLLECTION_FLAGS == _COLLECTION_FLAGS:
+                    raise TypeError("__abc_tpflags__ cannot be both Py_TPFLAGS_SEQUENCE and Py_TPFLAGS_MAPPING")
+                _set_collection_flag(cls, flags & _COLLECTION_FLAGS)
         return cls
 
     def register(cls, subclass):
@@ -84,8 +93,7 @@ class ABCMeta(type):
 
         Returns the subclass, to allow usage as a class decorator.
         """
-        # (a class by its real type, never its __class__, as _abc's PyType_Check)
-        if not issubclass(type(subclass), type):
+        if not _is_class(subclass):
             raise TypeError("Can only register classes")
         if issubclass(subclass, cls):
             return subclass  # Already a subclass
@@ -96,13 +104,11 @@ class ABCMeta(type):
             raise RuntimeError("Refusing to create an inheritance cycle")
         cls._abc_registry.add(subclass)
         ABCMeta._abc_invalidation_counter += 1  # Invalidate negative cache
-        # (the registering class's Sequence or Mapping mark, its own or inherited,
-        # given to the new virtual subclass and its subclasses)
-        for c in _mro(cls):
-            flag = _collection_flag(c)
-            if flag:
-                _set_collection_flag(subclass, flag, True)
-                break
+        # (the registering class's Sequence or Mapping mark, its own or taken from
+        # its bases when made, given to the new virtual subclass and its subclasses)
+        flag = _collection_flag(cls)
+        if flag:
+            _set_collection_flag(subclass, flag, True)
         return subclass
 
     def _dump_registry(cls, file=None):
@@ -150,7 +156,7 @@ class ABCMeta(type):
 
     def __subclasscheck__(cls, subclass):
         """Override for issubclass(subclass, cls)."""
-        if not isinstance(subclass, type):
+        if not _is_class(subclass):
             raise TypeError('issubclass() arg 1 must be a class')
         # Check cache
         if subclass in cls._abc_cache:
