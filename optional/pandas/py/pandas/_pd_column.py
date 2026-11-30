@@ -18,7 +18,7 @@ and never with a caller's array.
 import numpy as np
 
 from ._pd_dtypes import STR, SMALL_INTS, INTS, FLOATS, StringDtype, infer, is_missing, resolve_dtype
-from ._pd_datetime import DT, NAT_INT, from_us, as_us, is_time, to_us
+from ._pd_datetime import DT, NAT_INT, NaT, from_us, as_us, is_time, to_us
 
 __all__ = ["Column", "column_from", "astype_column"]
 
@@ -162,16 +162,25 @@ def _holdable_float_in_int64(v):
         raise ValueError("Invalid integer data type 'O'.")
 
 
-def _safe_int_cast(src, d):
-    # (numpy's safe cast between integer dtypes: an array pandas sets into a smaller integer column as it is)
-    if src == d:
-        return True
-    if src not in INTS or d not in INTS:
+def _int_array_upcast(d, src, values):
+    """pandas' np_can_hold_element for an array (or a Series' values) of
+    dtype src set into the integer column d: raises its TypeError where d
+    can't hold it; True where the column becomes float64 instead (a float
+    array of int64 integers and missing values that d can't hold as they
+    are, pandas' has_only_ints_or_nan)."""
+    if src in FLOATS:
+        if any(not is_missing(v) and not _fits_int("int64", v) for v in values):
+            raise TypeError
+        return any(is_missing(v) or not _fits_int(d, v) for v in values)
+    if src in INTS:
+        if d.startswith("u") and not src.startswith("u") and any(int(v) < 0 for v in values):
+            raise TypeError
+        if np.dtype(d).itemsize < np.dtype(src).itemsize:
+            raise TypeError
         return False
-    ss, ds = np.dtype(src), np.dtype(d)
-    if src.startswith("u") == d.startswith("u"):
-        return ss.itemsize <= ds.itemsize
-    return src.startswith("u") and ss.itemsize < ds.itemsize
+    if src == "bool":
+        raise TypeError
+    return False
 
 
 def prepare_set(col, positions, values, shown=None, upcast_missing=False, listed=False, full=False, vdtype=None):
@@ -189,18 +198,32 @@ def prepare_set(col, positions, values, shown=None, upcast_missing=False, listed
     if listed and d in INTS and any(is_missing(v) or isinstance(v, (float, np.floating)) for v in values):
         # (a list's floats make numpy a float array, which pandas sets into no integer column)
         raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, d))
-    if full and d in FLOATS and any(v is None for v in values):
-        # (a frame column set whole takes no None into a float column)
+    if (full or listed) and d in FLOATS and any(v is None for v in values):
+        # (a frame column set whole, or a list (numpy's object array), takes no None into a float column)
         raise TypeError("Invalid value '%s' for dtype '%s'" % (shown if shown is not None else values[0], d))
     if full and d in INTS and any(is_missing(v) for v in values):
         # (a frame column set whole (a slice of all its rows) takes no missing value, pandas' in-place setting)
         raise TypeError("Invalid value '%s' for dtype '%s'" % (shown if shown is not None else values[0], d))
-    if d in INTS and (upcast_missing or any(is_missing(v) for v in values)):
+    upcast = False
+    src = vdtype
+    if listed:
+        # (a list of integers is numpy's int64 array)
+        src = "int64" if all(isinstance(v, (int, np.integer)) and not isinstance(v, (bool, np.bool_)) for v in values) else None
+    if d in INTS and src is not None and values:
+        # (an array or a Series is held as pandas' np_can_hold_element decides)
+        try:
+            upcast = _int_array_upcast(d, src, values)
+        except TypeError:
+            raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, d)) from None
+        if src in INTS and src.startswith("u") and not d.startswith("u"):
+            # (an unsigned array into a signed column of its size: pandas lets numpy's cast wrap a value beyond the
+            # column's range around)
+            top = 1 << (8 * np.dtype(d).itemsize)
+            values = [int(v) - top if int(v) >= top // 2 else v for v in values]
+    if d in INTS and (upcast or upcast_missing or any(is_missing(v) for v in values)) and not any(v is NaT for v in values):
+        # (NaT makes no integer column float64: pandas' TypeError, below)
         col = Column("float64", col._pd_values.astype("float64"))
         d = "float64"
-    if d in SMALL_INTS and (listed or (vdtype is not None and not _safe_int_cast(vdtype, d))):
-        # (a list (numpy's int64 or float64 array) or an array of a wider dtype goes into no smaller integer column)
-        raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, d))
     try:
         if d == "int64":
             for v in values:
@@ -283,12 +306,18 @@ def enlarge_column(col, v):
         return column_from(old + [float("nan")], "float64"), None
     elif d in INTS and _fits_int(d, v):
         return Column(d, np.array(old + [int(v)], dtype=d)), None
-    elif d == "object" and old and not all(isinstance(x, str) or is_missing(x) for x in old + [v]):
-        # (an object column holds any value as given; of strings and missing values only, it becomes str, as pandas'
-        # inference of the appended values makes it)
-        return Column("object", old + [v]), None
     elif d == "object" and old:
-        return column_from(old + [v]), None
+        # (an object column holds any value as given, missing values too; pandas infers the appended values again as
+        # it does an object array's (maybe_infer_to_datetimelike): of strings and missing values, str; of times and
+        # missing values, datetime64)
+        both = old + [v]
+        if all(is_missing(x) for x in both):
+            return Column("object", both), None
+        if all(isinstance(x, str) or is_missing(x) for x in both):
+            return column_from(both), None
+        if all(is_time(x) or is_missing(x) for x in both):
+            return column_from(both, DT), None
+        return Column("object", both), None
     elif d in FLOATS and is_missing(v):
         return column_from(old + [float("nan")], d), None
     elif d == "float32" and _number_beyond_float32(v):

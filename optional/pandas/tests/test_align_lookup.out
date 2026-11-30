@@ -1405,3 +1405,57 @@ np.int64(20)
 np.int64(20)
 == datetime-str.loc-list
 [20]
+== na-mask.loc-series
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.bracket-series
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.iloc-series
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.loc-index
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.bracket-index
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.iloc-index
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.loc-array
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.bracket-array
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.iloc-array
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.loc-list
+[10, 20]
+== na-mask.bracket-list
+[10, 20]
+== na-mask.iloc-list
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.loc-index-nan
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.bracket-index-nan
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.iloc-index-nan
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.frame-bracket
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== na-mask.frame-loc
+!! ValueError: Cannot mask with non-boolean array containing NA / NaN values
+== union-missing.bool-float
+([False, True, 1.0, nan], [1.0, 2.0, 2.0, nan], [nan, 10.0, 10.0, 11.0])
+== empty-list.dtype-int64
+(['r'], ['x'], [[nan]], ['float64'])
+== empty-dict.dtype-int64
+(['r'], ['x'], [[nan]], ['float64'])
+== empty-list.dtype-int8
+(['r'], ['x'], [[nan]], ['float64'])
+== empty-dict.dtype-int8
+(['r'], ['x'], [[nan]], ['float64'])
+== empty-list.dtype-int
+(['r'], ['x'], [[nan]], ['float64'])
+== empty-dict.dtype-int
+(['r'], ['x'], [[nan]], ['float64'])
+== empty-list.dtype-uint16
+(['r'], ['x'], [[nan]], ['float64'])
+== empty-dict.dtype-uint16
+(['r'], ['x'], [[nan]], ['float64'])
+== empty-list.dtype-int64-no-rows
+([], ['x'], [[]], ['int64'])

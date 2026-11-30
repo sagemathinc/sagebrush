@@ -437,3 +437,82 @@ for i, (old, v) in enumerate([([1, 2], 3), ([1, 2], 3.5), ([1, 2], "a"), ([1, 2]
     t("object-enlarge.%d" % i, lambda old=old: Series(old, dtype=object), L(len(old), v))
 t("object-enlarge.empty", lambda: Series([], dtype=object), L(0, 3))
 t("object-enlarge.frame-row", lambda: DataFrame({"a": Series([1, 2], dtype=object), "b": [1, 2]}), L(2, [3, 4]))
+# a mask of bools and missing values (an object Series, Index or array): pandas' ValueError, nothing set (.iloc: numpy's
+# IndexError); a list of them is labels to [] and .loc
+sbn = lambda: Series([10, 20], index=Index([True, None], dtype=object))
+for nm, mk in [("series", lambda: Series([True, None], dtype=object)), ("index", lambda: Index([True, None], dtype=object)),
+               ("array", lambda: np.array([True, None], dtype=object)), ("list", lambda: [True, None]),
+               ("series-nan", lambda: Series([True, np.nan], dtype=object)), ("all-none", lambda: Series([None, None], dtype=object))]:
+    t("na-mask.loc-%s" % nm, sbn, lambda o, mk=mk: o.loc.__setitem__(mk(), 99))
+    t("na-mask.bracket-%s" % nm, sbn, lambda o, mk=mk: o.__setitem__(mk(), 99))
+    t("na-mask.iloc-%s" % nm, sbn, lambda o, mk=mk: o.iloc.__setitem__(mk(), 99))
+t("na-mask.frame-loc", lambda: DataFrame({"x": [10, 20]}), L((Index([True, None], dtype=object), "x"), 99))
+# a Python bool that isn't a label: pandas' KeyError, never a new label (a numpy bool is one; an object index's 1 is True)
+for nm, mk in [("range", s12), ("str", s_ab), ("bool", lambda: Series([1, 2], index=[False, False])),
+               ("empty", lambda: Series([], dtype="int64")), ("object-one", lambda: Series([1, 2], index=Index(["a", 1], dtype=object)))]:
+    t("bool-label.loc-%s" % nm, mk, L(True, 9))
+    t("bool-label.bracket-%s" % nm, mk, B(False, 9))
+t("bool-label.numpy", s12, L(np.True_, 9))
+dx = lambda: DataFrame({"x": [10, 20]})
+t("bool-label.frame-row", dx, L(True, 9))
+t("bool-label.frame-cell", dx, L((True, "x"), 9))
+t("bool-label.frame-cell-new-column", dx, L((True, "y"), 9))
+t("bool-label.frame-column", dx, L((slice(None), True), 9))
+t("bool-label.frame-cell-column", dx, L((0, True), 9))
+t("bool-label.frame-bracket-column", dx, B(True, 9))
+# an integer column takes an array as pandas' np_can_hold_element does: an integer array of no larger an item (an
+# unsigned column: no negative value), a float array of integers it holds (else float64 when they are int64's, NaN too),
+# never a list of a smaller integer column, and a mask's list shorter than the Series as a list
+s8 = lambda: Series([1, 2, 3]).astype("int8")
+for nm, v in [("int16-array", np.array([8, 7], dtype="int16")), ("float-array", np.array([8.0, 7.0])),
+              ("float32-array", np.array([8.0, 7.0], dtype="float32")), ("float-array-fraction", np.array([8.5, 7.0])),
+              ("float-array-beyond", np.array([300.0, 7.0])), ("float-array-nan", np.array([np.nan, 7.0])),
+              ("bool-array", np.array([True, False])), ("uint8-array", np.array([200, 7], dtype="uint8")),
+              ("int64-series", Series([8, 7])), ("float-series", Series([8.0, 7.0])), ("int8-series", Series([8, 7]).astype("int8"))]:
+    t("int-array.loc-%s" % nm, s8, L([0, 1], v))
+    t("int-array.mask-%s" % nm, s8, B([True, True, False], v))
+t("int-array.uint8-from-int8", lambda: Series([1, 2, 3]).astype("uint8"), L([0, 1], np.array([1, 7], dtype="int8")))
+t("int-array.uint8-from-negative-int8", lambda: Series([1, 2, 3]).astype("uint8"), L([0, 1], np.array([-1, 7], dtype="int8")))
+t("int-array.uint16-from-int8", lambda: Series([1, 2, 3]).astype("uint16"), L([0, 1], np.array([1, 7], dtype="int8")))
+t("int-array.int64-float-beyond", s3, L([0, 1], np.array([1e20, 7.0])))
+t("int-array.int64-float-fraction", s3, L([0, 1], np.array([8.5, 7.0])))
+t("int-array.mask-series-missing-labels", s8, B([True, False, False], Series([8], index=[0]).astype("int8")))
+t("int-array.mask-int64-series-missing-labels", s8, B([True, True, False], Series([8, 7], index=[0, 1])))
+t("int-array.mask-int64-series-all-labels", s8, B([True, True, False], Series([8, 7, 0])))
+t("int-array.mask-series-nan-set", s8, B([True, True, True], Series([8, 7], index=[0, 1])))
+t("int-array.frame-float-array", d8, L(([0, 1], "x"), np.array([8.0, 7.0])))
+t("int-array.frame-float-array-fraction", d8, L(([0, 1], "x"), np.array([8.5, 7.0])))
+for dt in ["int64", "int8", "float64"]:
+    mk = lambda dt=dt: Series([1, 2, 3]).astype(dt)
+    t("mask-list.%s-ints" % dt, mk, B([True, True, False], [8, 7]))
+    t("mask-list.%s-floats" % dt, mk, B([True, True, False], [8.0, 7.0]))
+    t("mask-list.%s-none" % dt, mk, B([True, True, False], [8, None]))
+    t("mask-list.%s-nan" % dt, mk, B([True, True, False], [8, np.nan]))
+    t("mask-list.%s-whole-floats" % dt, mk, B([True, True, True], [8.0, 7.0, 0.0]))
+    t("mask-list.%s-whole-nan" % dt, mk, B([True, True, True], [8.0, np.nan, 0.0]))
+    t("mask-list.%s-whole-none" % dt, mk, B([True, True, True], [8, None, 0]))
+# a list with None (numpy's object array) goes into no float column, by any setter
+dfx = lambda: DataFrame({"x": [4.0, 5.0, 6.0]})
+t("list-none.frame-rows", dfx, L(([0, 1], "x"), [8, None]))
+t("list-none.frame-iloc", dfx, I(([0, 1], 0), [8, None]))
+t("list-none.frame-row-labels", lambda: DataFrame({"x": [1.0, 2.0]}), L([0, 1], [8, None]))
+t("list-none.frame-rows-2d", lambda: DataFrame({"x": [1.0, 2.0], "y": [1, 2]}), L(([0, 1], ["x", "y"]), [[8, 1], [None, 2]]))
+t("list-none.series-loc", lambda: Series([1.0, 2.0, 3.0]), L([0, 1], [8, None]))
+t("list-none.series-iloc-tuple", lambda: Series([1.0, 2.0, 3.0]).astype("float32"), I([0, 1], (8, None)))
+t("list-none.series-nan", lambda: Series([1.0, 2.0, 3.0]), L([0, 1], [8, np.nan]))
+# .iloc[2-D mask] on one column: numpy's IndexError for None or NaN into a numeric column that can't hold it, and for
+# any value a str column holds; an object column takes anything
+m21 = np.array([[True], [False]])
+for nm, mk in [("object", lambda: DataFrame({"x": Series(["a", 2], dtype=object)})), ("str", lambda: DataFrame({"x": ["a", "c"]})),
+               ("float", lambda: DataFrame({"x": [1.0, 2.0]})), ("int", lambda: DataFrame({"x": [1, 2]})),
+               ("bool", lambda: DataFrame({"x": [True, False]})),
+               ("datetime", lambda: DataFrame({"x": pd.to_datetime(["2020-01-01", "2020-01-02"])}))]:
+    for vn, v in [("none", None), ("nan", np.nan), ("nat", pd.NaT), ("str", "b"), ("int", 5)]:
+        t("mask2d-one.%s-%s" % (nm, vn), mk, I(m21, v))
+# enlarging an object Series: pandas infers the values again as an object array's (missing values only: object as given;
+# strings and missing values: str; times and missing values: datetime64)
+T0, T1 = pd.Timestamp("2020-01-01"), pd.Timestamp("2020-01-02")
+for i, (old, v) in enumerate([([np.nan, None], np.nan), ([np.nan, None], None), ([None], None), (["a"], None),
+                              ([T0], T1), ([T0], None), ([T0], pd.NaT), ([None], T1), ([pd.NaT], T1), ([T0], "a"), ([T0], 1),
+                              ([1], np.nan)]):
+    t("object-infer.%d" % i, lambda old=old: Series(old, dtype=object), L(len(old), v))
