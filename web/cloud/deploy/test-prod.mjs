@@ -58,3 +58,17 @@ test("prod failure record: a failed record after a verified deploy says PROD run
   const run = (step) => JSON.parse(spawnSync(process.execPath, [new URL("./prod.mjs", import.meta.url).pathname, "failure", "a".repeat(40), step, "x"], { encoding: "utf8" }).stdout).deployed;
   assert.deepEqual(["record-success", "cf-deploy-site", "cf-deploy-files", "verify", "check-artifact", "npm-ci"].map(run), ["true", "unknown", "unknown", "unknown", "false", "false"]);
 });
+test("engine-check's CLI: DEV's site, or PROD's only with --present (cloud-prod.yml's evidence job); any other site refused", () => {
+  const cli = (site, flag) => spawnSync(process.execPath, [new URL("./engine-check.mjs", import.meta.url).pathname, site, "/nonexistent/manifest.json", ...(flag ? [flag] : [])], { encoding: "utf8" });
+  const refused = (r) => r.status === 1 && /this check is for the DEV site/.test(r.stderr);
+  assert.equal(refused(cli("https://sagebrush.space")), true);
+  assert.equal(refused(cli("https://evil.example", "--present")), true);
+  assert.equal(refused(cli("https://sagebrush.space.evil.example", "--present")), true);
+  // (accepted: it gets as far as reading the manifest, which isn't there)
+  for (const [site, flag] of [["https://sagebrush.space", "--present"], ["https://dev.sagebrush.space", "--present"], ["https://dev.sagebrush.space"]]) {
+    const r = cli(site, flag);
+    assert.notEqual(r.status, 0);
+    assert.equal(/this check is for the DEV site/.test(r.stderr), false, `${site} ${flag}: ${r.stderr}`);
+    assert.match(r.stderr, /ENOENT/);
+  }
+});
