@@ -1,0 +1,544 @@
+{
+ "note": "numpy.linalg.lstsq's KNOWN rows (B86): systems whose minimum-norm solution x lies beyond float64's range (or underflows below it). NumPy 2.5.1 (LAPACK dgelsd) returns NaN or +0 there, from LAPACK's order of operations; Sagebrush returns +-inf or a signed zero, with the sign of the true value, and does not emulate LAPACK's operation order. Inputs, NumPy's output and Sagebrush's are float.hex strings; rows are the 582-case B86 review grid's indices (numpy default_rng(5)). test_b86_lstsq_known.py pins Sagebrush's output exactly: a change there means these rows need re-review.",
+ "rows": [
+  {
+   "row": 54,
+   "a": [
+    [
+     "-0x0.00311ba98ca12p-1022",
+     "-0x0.0052156f53fc2p-1022",
+     "-0x0.0149c2a3846d7p-1022"
+    ],
+    [
+     "0x0.0173f0bc14340p-1022",
+     "-0x0.000ba82f8b27cp-1022",
+     "0x0.0015fb9496f44p-1022"
+    ]
+   ],
+   "b": [
+    "0x1.d11056d7e03c4p+494",
+    "-0x1.70daf0f896deep+499"
+   ],
+   "b_shape": [
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "nan",
+    "nan",
+    "nan"
+   ],
+   "sagebrush_x": [
+    "-inf",
+    "inf",
+    "inf"
+   ]
+  },
+  {
+   "row": 55,
+   "a": [
+    [
+     "-0x0.00311ba98ca12p-1022",
+     "-0x0.0052156f53fc2p-1022",
+     "-0x0.0149c2a3846d7p-1022"
+    ],
+    [
+     "0x0.0173f0bc14340p-1022",
+     "-0x0.000ba82f8b27cp-1022",
+     "0x0.0015fb9496f44p-1022"
+    ]
+   ],
+   "b": [
+    "0x1.d11056d7e03c4p+494",
+    "0x1.96e26cfb4ebabp+162",
+    "-0x1.70daf0f896deep+499",
+    "-0x1.42b62887339ffp+167"
+   ],
+   "b_shape": [
+    2,
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "nan",
+    "nan",
+    "nan",
+    "nan",
+    "nan",
+    "nan"
+   ],
+   "sagebrush_x": [
+    "-inf",
+    "-inf",
+    "inf",
+    "inf",
+    "inf",
+    "inf"
+   ]
+  },
+  {
+   "row": 66,
+   "a": [
+    [
+     "0x0.014ed852140cep-1022",
+     "0x0.0183cc2fe866cp-1022",
+     "0x0.00d966b6933bbp-1022"
+    ],
+    [
+     "-0x0.0196969e2c400p-1022",
+     "-0x0.004ec139662f4p-1022",
+     "-0x0.007005932b79cp-1022"
+    ]
+   ],
+   "b": [
+    "-0x1.28095278488b5p+997",
+    "-0x1.62a6b5b2df71dp+995"
+   ],
+   "b_shape": [
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "nan",
+    "nan",
+    "nan"
+   ],
+   "sagebrush_x": [
+    "inf",
+    "-inf",
+    "-inf"
+   ]
+  },
+  {
+   "row": 67,
+   "a": [
+    [
+     "0x0.014ed852140cep-1022",
+     "0x0.0183cc2fe866cp-1022",
+     "0x0.00d966b6933bbp-1022"
+    ],
+    [
+     "-0x0.0196969e2c400p-1022",
+     "-0x0.004ec139662f4p-1022",
+     "-0x0.007005932b79cp-1022"
+    ]
+   ],
+   "b": [
+    "-0x1.28095278488b5p+997",
+    "-0x1.030099ae76898p+665",
+    "-0x1.62a6b5b2df71dp+995",
+    "-0x1.3648d17b84e9ap+663"
+   ],
+   "b_shape": [
+    2,
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "nan",
+    "nan",
+    "nan",
+    "nan",
+    "nan",
+    "nan"
+   ],
+   "sagebrush_x": [
+    "inf",
+    "inf",
+    "-inf",
+    "-inf",
+    "-inf",
+    "-inf"
+   ]
+  },
+  {
+   "row": 126,
+   "a": [
+    [
+     "0x1.321b10d30fec2p-998",
+     "-0x1.7eab4bd54ea2dp-997",
+     "-0x1.34880fc669227p-1001"
+    ],
+    [
+     "0x1.2d8f77ee5aa14p-996",
+     "0x1.72c262c1ec17cp-998",
+     "0x1.4660bf02c5019p-1001"
+    ]
+   ],
+   "b": [
+    "0x1.48be08eccee6dp+494",
+    "0x1.c9389fee6099fp+497"
+   ],
+   "b_shape": [
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "nan",
+    "nan",
+    "nan"
+   ],
+   "sagebrush_x": [
+    "inf",
+    "inf",
+    "inf"
+   ]
+  },
+  {
+   "row": 127,
+   "a": [
+    [
+     "0x1.321b10d30fec2p-998",
+     "-0x1.7eab4bd54ea2dp-997",
+     "-0x1.34880fc669227p-1001"
+    ],
+    [
+     "0x1.2d8f77ee5aa14p-996",
+     "0x1.72c262c1ec17cp-998",
+     "0x1.4660bf02c5019p-1001"
+    ]
+   ],
+   "b": [
+    "0x1.48be08eccee6dp+494",
+    "0x1.1f9de39c17781p+162",
+    "0x1.c9389fee6099fp+497",
+    "0x1.9005e02e9ba34p+165"
+   ],
+   "b_shape": [
+    2,
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "nan",
+    "nan",
+    "nan",
+    "nan",
+    "nan",
+    "nan"
+   ],
+   "sagebrush_x": [
+    "inf",
+    "inf",
+    "inf",
+    "inf",
+    "inf",
+    "inf"
+   ]
+  },
+  {
+   "row": 138,
+   "a": [
+    [
+     "0x1.3dd90c872e23bp-1002",
+     "-0x1.f36195c558ca9p-998",
+     "-0x1.6a64c8969cd05p-998"
+    ],
+    [
+     "0x1.970444280b97fp-997",
+     "0x1.7efafa3936a74p-997",
+     "0x1.6850d2473756dp-1000"
+    ]
+   ],
+   "b": [
+    "-0x1.f4ffe82e7a966p+996",
+    "0x1.e038b40ad55b4p+995"
+   ],
+   "b_shape": [
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "nan",
+    "nan",
+    "nan"
+   ],
+   "sagebrush_x": [
+    "-inf",
+    "inf",
+    "inf"
+   ]
+  },
+  {
+   "row": 139,
+   "a": [
+    [
+     "0x1.3dd90c872e23bp-1002",
+     "-0x1.f36195c558ca9p-998",
+     "-0x1.6a64c8969cd05p-998"
+    ],
+    [
+     "0x1.970444280b97fp-997",
+     "0x1.7efafa3936a74p-997",
+     "0x1.6850d2473756dp-1000"
+    ]
+   ],
+   "b": [
+    "-0x1.f4ffe82e7a966p+996",
+    "-0x1.b65321539669bp+664",
+    "0x1.e038b40ad55b4p+995",
+    "0x1.a4255b7b44750p+663"
+   ],
+   "b_shape": [
+    2,
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "nan",
+    "nan",
+    "nan",
+    "nan",
+    "nan",
+    "nan"
+   ],
+   "sagebrush_x": [
+    "-inf",
+    "-inf",
+    "inf",
+    "inf",
+    "inf",
+    "inf"
+   ]
+  },
+  {
+   "row": 198,
+   "a": [
+    [
+     "0x1.9fb37aa7904aap-665",
+     "0x1.b7661e7067eacp-669",
+     "-0x1.98eb4cd5a6e12p-666"
+    ],
+    [
+     "0x1.8f8b72daa597fp-665",
+     "0x1.237ac05c3613dp-668",
+     "0x1.8a566942d0d39p-665"
+    ]
+   ],
+   "b": [
+    "0x1.b75396a7def12p+498",
+    "0x1.437578b9d97cep+496"
+   ],
+   "b_shape": [
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "nan",
+    "nan",
+    "nan"
+   ],
+   "sagebrush_x": [
+    "inf",
+    "inf",
+    "-inf"
+   ]
+  },
+  {
+   "row": 199,
+   "a": [
+    [
+     "0x1.9fb37aa7904aap-665",
+     "0x1.b7661e7067eacp-669",
+     "-0x1.98eb4cd5a6e12p-666"
+    ],
+    [
+     "0x1.8f8b72daa597fp-665",
+     "0x1.237ac05c3613dp-668",
+     "0x1.8a566942d0d39p-665"
+    ]
+   ],
+   "b": [
+    "0x1.b75396a7def12p+498",
+    "0x1.805ded0027c0ep+166",
+    "0x1.437578b9d97cep+496",
+    "0x1.1afe87f5f6938p+164"
+   ],
+   "b_shape": [
+    2,
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "nan",
+    "0x1.588726a7ad8a7p+830",
+    "nan",
+    "0x1.53c61566729cep+826",
+    "nan",
+    "-0x1.032e52b05cf63p+830"
+   ],
+   "sagebrush_x": [
+    "inf",
+    "0x1.588726a7ad8acp+830",
+    "inf",
+    "0x1.53c61566729d4p+826",
+    "-inf",
+    "-0x1.032e52b05cf65p+830"
+   ]
+  },
+  {
+   "row": 210,
+   "a": [
+    [
+     "-0x1.66c3706b75c37p-667",
+     "-0x1.27d6d0e9a1dc2p-665",
+     "0x1.f82c0fcb6a483p-665"
+    ],
+    [
+     "0x1.471c639211b9bp-664",
+     "-0x1.7ac5c78ca7ed2p-667",
+     "0x1.42e9dad916834p-676"
+    ]
+   ],
+   "b": [
+    "-0x1.6314f0f3d6f6cp+997",
+    "-0x1.7614143c08d23p+995"
+   ],
+   "b_shape": [
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "nan",
+    "nan",
+    "nan"
+   ],
+   "sagebrush_x": [
+    "-inf",
+    "inf",
+    "-inf"
+   ]
+  },
+  {
+   "row": 211,
+   "a": [
+    [
+     "-0x1.66c3706b75c37p-667",
+     "-0x1.27d6d0e9a1dc2p-665",
+     "0x1.f82c0fcb6a483p-665"
+    ],
+    [
+     "0x1.471c639211b9bp-664",
+     "-0x1.7ac5c78ca7ed2p-667",
+     "0x1.42e9dad916834p-676"
+    ]
+   ],
+   "b": [
+    "-0x1.6314f0f3d6f6cp+997",
+    "-0x1.36a942840bf30p+665",
+    "-0x1.7614143c08d23p+995",
+    "-0x1.474805408e33ep+663"
+   ],
+   "b_shape": [
+    2,
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "nan",
+    "nan",
+    "nan",
+    "nan",
+    "nan",
+    "nan"
+   ],
+   "sagebrush_x": [
+    "-inf",
+    "-inf",
+    "inf",
+    "inf",
+    "-inf",
+    "-inf"
+   ]
+  },
+  {
+   "row": 378,
+   "a": [
+    [
+     "-0x1.37856e7158eaap+331",
+     "-0x1.4ab05ac9a34bep+332",
+     "-0x1.36d8b4945e89dp+331"
+    ],
+    [
+     "0x1.4276c4da87f92p+332",
+     "0x1.3d1c4a5ee480cp+331",
+     "0x1.a10cd731be12dp+332"
+    ]
+   ],
+   "b": [
+    "0x1.bfece1fc607c1p-997",
+    "0x1.7844680734749p-998"
+   ],
+   "b_shape": [
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "0x0.0p+0",
+    "0x0.0p+0",
+    "0x0.0p+0"
+   ],
+   "sagebrush_x": [
+    "0x0.0p+0",
+    "-0x0.0p+0",
+    "0x0.0p+0"
+   ]
+  },
+  {
+   "row": 379,
+   "a": [
+    [
+     "-0x1.37856e7158eaap+331",
+     "-0x1.4ab05ac9a34bep+332",
+     "-0x1.36d8b4945e89dp+331"
+    ],
+    [
+     "0x1.4276c4da87f92p+332",
+     "0x1.3d1c4a5ee480cp+331",
+     "0x1.a10cd731be12dp+332"
+    ]
+   ],
+   "b": [
+    "0x1.bfece1fc607c1p-997",
+    "0x1.0000000000000p+0",
+    "0x1.7844680734749p-998",
+    "0x1.0000000000000p+0"
+   ],
+   "b_shape": [
+    2,
+    2
+   ],
+   "rank": 2,
+   "resid": [],
+   "numpy_x": [
+    "0x0.0p+0",
+    "0x1.a302ff3ff9644p-334",
+    "0x0.0p+0",
+    "-0x1.58f24a129ea3fp-332",
+    "0x0.0p+0",
+    "0x1.9e941d4490d84p-333"
+   ],
+   "sagebrush_x": [
+    "0x0.0p+0",
+    "0x1.a302ff3ff963cp-334",
+    "-0x0.0p+0",
+    "-0x1.58f24a129ea3cp-332",
+    "0x0.0p+0",
+    "0x1.9e941d4490d7fp-333"
+   ]
+  }
+ ]
+}
