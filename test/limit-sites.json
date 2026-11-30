@@ -10710,6 +10710,11 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
+ "lib/sage_all.py :: _admit_power_mod :: except (AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a base ring that cannot say whether it is finite is treated as infinite, so power_mod admits the result's size instead; it limits nothing"
+ },
  "lib/sage_all.py :: _admit_prime_sieve :: \"of the end, fit its heap\" % (name, start, stop, cap)) #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"

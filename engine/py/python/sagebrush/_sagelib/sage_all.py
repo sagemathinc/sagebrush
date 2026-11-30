@@ -3169,6 +3169,8 @@ def power_mod(a, k, m):
         if k == -1:
             return b
         k = -k
+    if k >= 2:
+        _admit_power_mod(b, k, m)
     r = parent(b)(1) % m
     while k:
         if k & 1:
@@ -3178,6 +3180,57 @@ def power_mod(a, k, m):
             b = (b * b) % m
     return r
 
+
+def _admit_power_mod(b, k, m):
+    """Admit power_mod's square-and-multiply for a residue b, exponent k >= 2
+    and modulus m before it runs.  A polynomial modulus over a finite base
+    bounds every intermediate value; otherwise the result's size is bounded
+    above (a scalar modulus reduces only the coefficients, so the degree is
+    deg(b) k; over ZZ or QQ a polynomial modulus bounds the degree but not
+    the coefficients, which gain at most the bits of b, m and the degree a
+    product) and admitted against memory.  Other operands are refused.
+
+    EXAMPLES::
+
+        sage: R.<x> = ZZ[]; F.<p> = GF(7)[]
+        sage: power_mod(p + 1, 2^40, p^2 + 1), power_mod(x + 1, 2^12, 7).degree(), power_mod(x + 2, 2^12, x^2 + 1).degree()
+        (4, 4096, 1)
+        sage: def refused(f):  # sagebrush only
+        ....:     try:
+        ....:         f()
+        ....:     except MemoryError as e:
+        ....:         return str(e).splitlines()[1].split(" needs")[0]
+        sage: refused(lambda: power_mod(x + 1, 2^40, 7)), refused(lambda: power_mod(x + 2, 2^40, x^2 + 1))  # sagebrush only
+        ('power_mod with exponent 1099511627776', 'power_mod with exponent 1099511627776')
+    """
+    from _sage_ff import Polynomial_ff
+    polys = (_Polynomial, Polynomial_ff)
+    if not isinstance(b, polys):
+        raise TypeError("power_mod is not supported for %s modulo %s" % (parent(b), parent(m)))
+    try:
+        finite = bool(b.base_ring().is_finite())
+    except (AttributeError, NotImplementedError):
+        finite = False
+    def bits(p):
+        out = 1
+        for c in p.list():
+            c = QQ(c)
+            out = max(out, abs(int(c.numerator())).bit_length() + int(c.denominator()).bit_length())
+        return out
+    rational = b.base_ring() in (ZZ, QQ)
+    if isinstance(m, polys) and m.degree() >= 1:
+        if finite:
+            return
+        if not rational:
+            raise TypeError("power_mod is not supported for %s modulo %s" % (parent(b), parent(m)))
+        n = m.degree()
+        need = n * ((k * (bits(b) + bits(m) + n.bit_length()) + 7) // 8 + 16)
+    else:
+        if not (finite or rational):
+            raise TypeError("power_mod is not supported for %s modulo %s" % (parent(b), parent(m)))
+        width = 8 if finite else (abs(int(QQ(m).numerator())).bit_length() + 7) // 8
+        need = (max(b.degree(), 0) * k + 1) * (width + 16)
+    _guard_modular_memory("power_mod with exponent %d" % k, need)
 
 def _kronecker_int(x):
     import operator
