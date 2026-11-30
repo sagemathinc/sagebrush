@@ -406,8 +406,6 @@
 !! NotImplementedError: pandas.read_csv(usecols with an implicit index column (a first row with more fields than the header)) is not in Sagebrush's pandas 0.x subset
 == csv.implicit-index-label-dtype
 !! NotImplementedError: pandas.read_csv(a dict dtype by label with an implicit index column not first (index_col=1)) is not in Sagebrush's pandas 0.x subset
-== csv.dropped-field-wide-int-blocks
-!! NotImplementedError: pandas.read_csv(a dropped field (index_col=False) with integers outside int64, over more than one block of rows) is not in Sagebrush's pandas 0.x subset
 == csv.usecols-negative
 !! NotImplementedError: pandas.read_csv(usecols with a negative position) is not in Sagebrush's pandas 0.x subset
 == csv.usecols-past-labels

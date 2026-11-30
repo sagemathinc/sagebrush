@@ -363,3 +363,7 @@ for text, kw in (("a\n1,00.0\n", dict(na_values=[0], dtype="float64")), ("a\n1,0
     case("dropped field missing %r %r" % (text, kw), lambda: res(text, index_col=False, **kw))
 for first, last in (("True", "x"), ("x", "True"), ("True", "x\nNA"), ("True", "False"), ("True", "1")):
     case("blocks bool na %r %r" % (first, last), lambda: tail(io.StringIO(H + first + "\n" + "NA\n" * (B - 1) + last + "\n"), usecols=["c0"]))
+for first, rest, last in (("99999999999999999999", "", "3"), ("99999999999999999999", "", "x"), ("-99999999999999999999", "", "3"),
+                          ("10000000000000000000", "", "3"), ("10000000000000000000", "5", "3"), ("10000000000000000000", "5", "x")):
+    case("dropped field wide int blocks %r %r %r" % (first, rest, last),
+         lambda: tail(io.StringIO(H + "1" + "," * W + first + "\n" + ("1" + "," * W + rest + "\n" if rest else "1\n") * (B - 1) + "1" + "," * W + last + "\n"), index_col=False))

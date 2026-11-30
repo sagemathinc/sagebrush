@@ -1904,10 +1904,25 @@ def _reinfer(col, budget, na, na_f):
     return out
 
 
+class _BigBlock(object):
+    """A dropped field's block of integers outside int64, not built: pandas' parser dtype for it, uint64 when every
+    value is a non-negative integer and none is missing, else object."""
+
+    def __init__(self, dtype):
+        self.dtype = dtype
+
+
+def _big_block(b):
+    lst = b.lst or []
+    neg = any(isinstance(v, str) and v.strip().startswith("-") for v in lst)
+    na = any(not isinstance(v, str) for v in lst)
+    return _BigBlock("object" if b.bigs & 6 or b.fl or neg or na else "uint64")
+
+
 def _missing_or_empty(col):
     """Whether every value of a dropped field's converted column is missing or '' (pandas' _check_data_length, on
-    the parser's arrays: strings are an object array there); None is a column of integers outside int64."""
-    if col is None:
+    the parser's arrays: strings are an object array there); a _BigBlock has integers, never all missing."""
+    if isinstance(col, _BigBlock):
         return False
     v = col._pd_values
     if isinstance(v, np.ndarray):
@@ -2093,7 +2108,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
 
     def finish_all(bs):
         # (a dropped field's column that Sagebrush can't build (pandas' uint64 or object) is dropped all the same:
-        # None, values that aren't missing)
+        # its parser dtype alone is kept, for the warnings)
         out = []
         for i, b in enumerate(bs):
             if i < len(bs) - len(extra):
@@ -2102,7 +2117,7 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
                 try:
                     out.append(b.finish())
                 except NotImplementedError:
-                    out.append(None)
+                    out.append(_big_block(b))
         return out
 
     builders = new_builders()
@@ -2183,11 +2198,15 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         mixed = []
         for k in range(len(blocks[0])):
             parts = [blk[k] for blk in blocks]
-            if None in parts:
-                # (a dropped field's blocks, one of integers outside int64: pandas joins uint64 or object blocks)
-                raise _unsupported("a dropped field (index_col=False) with integers outside int64, over more than "
-                                   "one block of rows")
-            col, mix = _join_blocks(parts, budget)
+            if any(isinstance(c, _BigBlock) for c in parts):
+                # (a dropped field's blocks, one of integers outside int64 that Sagebrush doesn't build: pandas'
+                # parser makes it uint64 (non-negative, none missing) or object, and warns when the blocks' numpy
+                # dtypes differ and join into object, as for any column: probed, uint64 with int64 is silent, with
+                # str it warns, object with int64 warns, with str it is silent)
+                dts = set("object" if c.dtype is STR else c.dtype for c in parts)
+                col, mix = parts[-1], len(dts) > 1 and not dts <= {"int64", "uint64", "float64"}
+            else:
+                col, mix = _join_blocks(parts, budget)
             cols.append(col)
             # (a dropped field's mixed blocks warn too, by its position)
             if mix:
