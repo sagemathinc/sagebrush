@@ -120,9 +120,13 @@ class _Lexer:
             self.line_start = self.src.rindex("\n", i, j) + 1
 
     def where(self, k):
-        """The (line, column) of src[k], columns from 1."""
+        """The (line, column) of src[k], columns from 1, a tab moving to the next column after a multiple of 8 (R
+        4.5.3: "<tab>\\x00"'s NUL error is at column 12)."""
         nl = self.src.rfind("\n", 0, k)
-        return self.src.count("\n", 0, k) + 1, k - (nl + 1) + 1
+        col = 1
+        for j in range(nl + 1, k):
+            col = (col + 7) // 8 * 8 + 1 if self.src[j] == "\t" else col + 1
+        return self.src.count("\n", 0, k) + 1, col
 
     def eof(self, incomplete=False):
         n = len(self.src)
@@ -373,7 +377,8 @@ def _escape(src, j, backtick=False, low=False):
         return k, chr(v) if v < 0x80 else v, "x", None
     if e in "uU":
         if backtick:
-            return j + 1, None, None, ("\\%s sequences not supported inside backticks" % ("uxxxx" if e == "u" else "Uxxxxxxxx"), j)
+            what = "uxxxx" if e == "u" else "Uxxxxxxxx"
+            return j + 1, None, None, ("\\%s sequences not supported inside backticks" % what, j)
         lim = 4 if e == "u" else 8
         k = j + 1
         braced = k < n and src[k] == "{"
@@ -393,7 +398,7 @@ def _escape(src, j, backtick=False, low=False):
             return k, None, None, ("invalid \\%s{%s} value %s" % (e, "x" * lim, digits), k)
         if v == 0:
             return end, None, None, ("nul character not allowed", end - 1)
-        if 0xD800 <= v <= 0xDBFF and src.startswith("\\", end) and end + 1 < n and src[end + 1] in "uU":
+        if 0xD800 <= v <= 0xDBFF and not low and src.startswith("\\", end) and end + 1 < n and src[end + 1] in "uU":
             # (a high surrogate escape right before a low one is the pair's character: R 4.5.3, "\uD83D\uDE00" is
             # U+1F600, in either escape form)
             k2, w, _, err = _escape(src, end + 1, low=True)
@@ -404,6 +409,10 @@ def _escape(src, j, backtick=False, low=False):
             from .eval import NotSupported
             return k, None, None, (NotSupported("an unpaired surrogate escape"), j)
         return end, chr(v), "u", None
+    if not e.isascii():
+        # (R quotes the escape's first byte alone, which a Rill string can't hold: R 4.5.3, `a\é` names \ and 0xC3)
+        from .eval import NotSupported
+        return j + 1, None, None, (NotSupported("the error for an unrecognized escape of a non-ASCII character"), j)
     return j + 1, None, None, ("'\\%s' is an unrecognized escape in character string" % e, j)
 
 

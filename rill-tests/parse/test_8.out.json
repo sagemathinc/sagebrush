@@ -233,6 +233,42 @@
    "status": 0,
    "stderr": "",
    "stdout": "a\\tb \\001 \n   1    2 \na\\nb    c \n \"u\"  \"v\" \n"
+  },
+  {
+   "id": "nul-after-tab-column-error",
+   "status": 1,
+   "stderr": "Error: nul character not allowed (<input>:1:12)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "octal-limit-after-leading-tab-error",
+   "status": 1,
+   "stderr": "Error: \\400 exceeds maximum allowed octal value \\377 (<input>:1:13)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "nul-after-two-tabs-column-error",
+   "status": 1,
+   "stderr": "Error: nul character not allowed (<input>:1:18)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "backtick-octal-limit-after-tab-error",
+   "status": 1,
+   "stderr": "Error: \\400 exceeds maximum allowed octal value \\377 (<input>:1:20)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "nul-after-multibyte-column-error",
+   "status": 1,
+   "stderr": "Error: nul character not allowed (<input>:1:6)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "nul-after-astral-column-error",
+   "status": 1,
+   "stderr": "Error: nul character not allowed (<input>:1:4)\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/parse/test_8.R",

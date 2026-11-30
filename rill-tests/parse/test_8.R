@@ -80,3 +80,15 @@ x <- c(`a\nb`=1); x; `a\nb` <- 1; `a\nb` + 1
 x <- c(1, 2, 3); names(x) <- c("a\nb", "a\\b", "a\"b"); x
 #-- names-print-escaped-tab-control
 x <- c(1, 2); names(x) <- c("a\tb", "\x01"); x; y <- c("u", "v"); names(y) <- c("a\nb", "c"); y
+#-- nul-after-tab-column-error
+"	\x00"
+#-- octal-limit-after-leading-tab-error
+	"\400"
+#-- nul-after-two-tabs-column-error
+"ab	c	\0"
+#-- backtick-octal-limit-after-tab-error
+names(c(`	\400`=1))
+#-- nul-after-multibyte-column-error
+"é\x00"
+#-- nul-after-astral-column-error
+"😀\0"
