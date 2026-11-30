@@ -1,0 +1,10 @@
+entry points True False solve sage.sat.boolean_polynomials
+empty ('StopIteration', '')
+scalar ('TypeError', 'Cannot determine ring.')
+finite field ('TypeError', 'Cannot determine ring.')
+univariate ('TypeError', 'Cannot determine ring.')
+symbolic ('TypeError', 'Cannot determine ring.')
+zero solutions ('AssertionError', '')
+empty targets ('ValueError', 'Cannot determine ring from provided information.')
+propcalc lookup False False
+propcalc from import ImportError

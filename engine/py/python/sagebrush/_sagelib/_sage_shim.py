@@ -1,8 +1,9 @@
 """Sage's module paths for code written for Sage: `from sage.modular.dims
 import dimension_cusp_forms`, `import sage.all`, `from sage.rings.integer
 import Integer` ...  The Sage 10.10 module paths are views of Sagebrush's
-public names (sage_all, then the Sage-layer modules). A name Sagebrush lacks
-is an ImportError on import, as for a missing name in Sage.
+public names (sage_all, then the Sage-layer modules). Modules with
+module-specific exports are scoped to those exports. A missing name is an
+ImportError on import, as in Sage.
 
 A name is looked up in the name index (_sage_names): only the module that
 supplies it is imported, not every Sage-layer module.  `from sage.x import *`
@@ -32,6 +33,33 @@ _PREFER_SUBMODULE = {"sage"} | {"sage." + p for p in (
 
 # modules whose `import *` gives only these names (as in Sage)
 _EXPLICIT = {"sage.manifolds.operators": ["grad", "div", "curl", "laplacian"]}
+
+
+def _solve_boolean_polynomials(F, converter=None, solver=None, n=1, target_variables=None, **kwds):
+    """Validate a polynomial SAT input before refusing the unavailable solver."""
+    assert n > 0
+    if not len(F):
+        raise StopIteration
+    parent = next(iter(F)).parent()
+    from _sage_mpoly import MPolynomialRing_
+    ring = parent
+    if target_variables is not None:
+        try:
+            ring = next(iter(target_variables)).parent()
+        except StopIteration:
+            raise ValueError("Cannot determine ring from provided information.") from None
+    if not isinstance(ring, MPolynomialRing_):
+        raise TypeError("Cannot determine ring.")
+    assert parent == ring
+    raise NotImplementedError("Boolean polynomial SAT solving is not available in sagebrush")
+
+
+_solve_boolean_polynomials.__name__ = _solve_boolean_polynomials.__qualname__ = "solve"
+_solve_boolean_polynomials.__module__ = "sage.sat.boolean_polynomials"
+
+# The symbolic solver is not the SAT solver or a propositional-calculus export.
+_SCOPED_EXPORTS = {"sage.sat.boolean_polynomials": {"solve": _solve_boolean_polynomials},
+                   "sage.logic.propcalc": {}}
 
 
 def _source_of(name):
@@ -143,12 +171,18 @@ class _Finder:
                                          submodule_search_locations=[] if is_package else None)
 
     def create_module(self, spec):
+        if spec.name in _SCOPED_EXPORTS:
+            return types.ModuleType(spec.name)
         m = _SageModule(spec.name)
         if spec.submodule_search_locations is not None:
             m.__path__ = spec.submodule_search_locations
         return m
 
     def exec_module(self, module):
+        exports = _SCOPED_EXPORTS.get(module.__name__)
+        if exports is not None:
+            module.__dict__.update(exports)
+            module.__all__ = list(exports)
         # `from sage.x import *` gives every public name of the Sage layer
         # (__getattr__ computes __all__ when it is asked for)
         if module.__name__ in _EXPLICIT:
