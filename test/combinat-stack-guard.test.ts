@@ -46,7 +46,14 @@ test("binomial's reflection is admitted against the memory figure", () => {
     "    print(type(e).__name__, e.allowance_for, e.limit_bytes)\n" +
     "_capacity.heap_figure = lambda: 4 * 10**6\n" +
     "print(binomial(RR(-2**12 - 1), 2**25))\n" +
-    "_capacity.heap_figure = old\n");
+    "_capacity.heap_figure = old\n" +
+    "for a in [(RR(-65537), 2**24), (RR(-65537), 2**30)]:\n" +
+    "    try:\n" +
+    "        print(binomial(*a))\n" +
+    "    except NotImplementedError as e:\n" +
+    "        print(type(e).__name__, 'not available' in str(e))\n");
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout.trim(), "SagebrushMemoryError one number 4000\n1.04405639050952e17806");
+  // (and by work: the exact value past about 2^20 bits is refused as not
+  // available; just under the bound it is computed, Sage's value)
+  assert.equal(r.stdout.trim(), "SagebrushMemoryError one number 4000\n1.04405639050952e17806\n1.11815272761397e186341\nNotImplementedError True");
 });

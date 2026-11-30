@@ -3365,6 +3365,11 @@ def _binom_general(n, k):
                 if need > limit:
                     import _memguard
                     raise _memguard.memory_guard("binomial(%d, %d)" % (k - ni - 1, m), need, limit, "one number")
+                if need > 1 << 17:
+                    # (and by work: one exact comb() past about 2^20 bits
+                    # takes seconds to minutes in a single call, deaf to
+                    # Stop, for one real)
+                    raise NotImplementedError("binomial(n, k) for a negative integral n with -n - 1 = %d and k = %d is not available in Sagebrush yet (its exact value has about %d bits)" % (m, k, need * 8))
                 return one * ((-1) ** (k & 1) * _math.comb(k - ni - 1, m))
         if k > 1 << 24:
             # (a product of more than 2^24 factors: through RR's Gamma

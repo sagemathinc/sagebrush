@@ -10679,6 +10679,11 @@
   "owner": "combinatorics",
   "reason": "binomial's exact reflection for a negative integral real n (about m log2((k + m) / m) bits for m = -n - 1), admitted against a quarter of the memory figure before the integer is made"
  },
+ "lib/sage_all.py :: _binom_general :: raise NotImplementedError(\"binomial(n, k) for a negative integral n with -n - 1 = %d and k = %d is not available in Sagebrush yet (its exact value has about %d bits)\" % (m, k, need * 8)) #0": {
+  "class": "coverage",
+  "owner": "combinatorics",
+  "reason": "binomial(n, k)'s exact reflection for a negative integral real n past about 2^20 bits: one comb() call that long ignores Stop, refused as not available, not a cap on the answer"
+ },
  "lib/sage_all.py :: _binom_general :: raise NotImplementedError(\"binomial(n, k) with %s n and k > 2^24 is not available in Sagebrush yet (n in RR is)\" % (\"an RDF\" if _real_kind(n) == \"rdf\" else \"a float\")) #0": {
   "class": "coverage",
   "owner": "combinatorics",
