@@ -13,7 +13,6 @@
     "ci",
     "conformance",
     "engine-clippy",
-    "engine-cpython",
     "engine-language",
     "engine-modes",
     "engine-node",
