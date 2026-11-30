@@ -342,6 +342,11 @@ test("gates: a success record by anyone but the workflow (or a seed by its write
   assert.deepEqual(baselineOf([forged, seed]), seed);
   assert.equal(baselineOf([{ ...forged, seed: true }, seed]), seed, "a seed by another writer");
   assert.equal(baselineOf([{ ...forged, creator: "github-actions[bot]" }, seed]).cloud, "f".repeat(40));
+  // (a seed counts only as the oldest record: one written after a workflow record, by the seed's own writer, is ignored)
+  const dep = { ...forged, cloud: "c".repeat(40), creator: "github-actions[bot]" };
+  const late = { ...seed, cloud: "d".repeat(40) };
+  assert.equal(baselineOf([late, dep, seed]).cloud, "c".repeat(40), "a later seed isn't a baseline");
+  assert.equal(baselineOf([late, seed]), seed, "nor a second seed");
 });
 test("gates: master's history not holding the records (a baseline off M's first-parent line, or its n changed) stops", () => {
   assert.match(go({ history: { ok: false, reason: "the baseline bbbbbbbb isn't on aaaaaaaa's first-parent line" } }).reason, /history doesn't hold the records: the baseline/);

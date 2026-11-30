@@ -38,12 +38,14 @@ const SHA = /^[0-9a-f]{40}$/;
 // (documentation in the sync paths: a Markdown file, which no build or runtime reads)
 export const docOnly = (f) => typeof f === "string" && /\.md$/i.test(f);
 
-// (who may write a baseline: this repository's workflows (the GITHUB_TOKEN's bot), and a person's one seed; anyone
-// with write could make a deployment, so a success record by anyone else is never a baseline)
+// (who may write a baseline: this repository's workflows (the GITHUB_TOKEN's bot), and a person's one seed, which is
+// the OLDEST record, with nothing of any creator before it; anyone with write could make a deployment, so a success
+// record by anyone else, or a later "seed", is never a baseline)
 export const WORKFLOW_CREATOR = "github-actions[bot]";
 export const SEED_CREATORS = ["williamstein", "wstein-agents"];
 export function baselineOf(records) {
-  return (records ?? []).find((r) => r.attempt !== true && r.state === "success" && SHA.test(r.cloud ?? "") && SHA.test(r.core ?? "") && Array.isArray(r.migrations_applied) && (r.creator === WORKFLOW_CREATOR || (r.seed === true && SEED_CREATORS.includes(r.creator)))) ?? null;
+  const list = records ?? [];
+  return list.find((r, i) => r.attempt !== true && r.state === "success" && SHA.test(r.cloud ?? "") && SHA.test(r.core ?? "") && Array.isArray(r.migrations_applied) && (r.creator === WORKFLOW_CREATOR || (r.seed === true && SEED_CREATORS.includes(r.creator) && i === list.length - 1))) ?? null;
 }
 
 const key = (m) => `${m.name} ${m.sha256}`;
