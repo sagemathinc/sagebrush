@@ -306,7 +306,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     const q = queues.get(agentId) ?? [], i = Number(b.dataset.unq), t = q[i];
     if (text.value.trim() && !confirm("Remove this queued message? The box has text, so it can't go back there.")) return;
     q.splice(i, 1);
-    if (!text.value.trim() && t) { text.value = t; drafts.set(agentId, t); hint.textContent = "Removed from the queue: it's back in the box."; }
+    if (!text.value.trim() && t) { text.value = t; drafts.set(agentId, t); hint.textContent = "Removed from the queue: it's back in the box."; text.focus(); text.setSelectionRange(t.length, t.length); }
     render();
   });
   function submit(queue = false) {
