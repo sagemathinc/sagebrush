@@ -462,7 +462,19 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // (the head this save is merged with, taken before its first try: a refused version stays in the session until
     // its rebuild, so a retry's head would be this save's own value)
     const heads = before?.heads ?? this.history.heads(), under = before?.under ?? this.kind.fromRecords(this.history.committed());
+    const content = (d) => canonical(this.kind.versionedOf(d));
+    // (a document its own records can't hold (a part with no id, or two with one: records are kept by id) can't be kept
+    // by any version: refused as such, before the merge, rather than by the merge's check below on every try)
+    if (content(this.kind.withValue(doc, this.kind.toRecords(doc))) !== content(doc)) return { refused: "a part of it has no id, or two share one, so it can't be kept as it is" };
     const next = this.history.mergedWith(doc, base), merged = this.withValue(doc, next);
+    // (the merge held to its own rule, by content (the kind's versioned value as canonical JSON, as hashOf hashes it) and
+    // not by the kind's record compare: with nothing from elsewhere since `base` (the head's value is the base's), what it
+    // keeps is exactly the document saved. So a record compare that misses a change (nested keys left out of it) refuses
+    // the save, with nothing written, rather than keeping the old value and answering saved. Compared synchronously: no
+    // await may come between the merge and its commit, or another device's patch stored meanwhile would be committed
+    // under, and reverted by, this stale merge)
+    if (!base?.noVersions && content(under) === content(base) && content(merged) !== content(doc))
+      return { refused: "the history would have kept another value than this save's: nothing was written" };
     const intent = { srev: doc.baseRev ?? null, value: this.textOf(merged) };
     this.patches.intent = intent;
     let env;
