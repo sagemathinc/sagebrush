@@ -170,6 +170,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:df": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:diag": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -187,6 +191,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:droplevels": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dt": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -354,6 +362,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:pf": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:pnorm": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -370,6 +382,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:pt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:punif": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -382,11 +398,19 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:qf": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:qnorm": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
   "builtin:qpois": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qt": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -615,6 +639,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:[[<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:abs": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },

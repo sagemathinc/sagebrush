@@ -18,7 +18,7 @@ import sys
 import _memguard
 
 from . import mem
-from .eval import NotSupported, RError, Session
+from .eval import NotSupported, RError, Session, _T_F_DISTRIBUTIONS
 from .parse import ParseError, Parser
 
 # "Error in <call> : <message>" stays on one line up to this many characters (R 4.5.3,
@@ -42,18 +42,29 @@ def _error_text(message, call, frames=None):
     return text
 
 
-def _warning_lines(warnings):
-    """R's report of a statement's warnings (A1.1: one warning; A1.4 the rest)."""
+def _warning_line(call, message, prefix=""):
     from . import fmt
-    if len(warnings) > 1:
-        raise NotSupported("several warnings in one statement")
-    call, message = warnings[0]
     if call is None:
-        return "Warning message:\n%s \n" % message
-    head = "In %s : " % fmt.deparse_call_line(call)
+        return prefix + message + " \n"
+    head = prefix + "In %s : " % fmt.deparse_call_line(call)
     if len(head) + len(message) > WARNING_LINE:
-        return "Warning message:\n%s\n  %s\n" % (head.rstrip(), message)
-    return "Warning message:\n%s%s\n" % (head, message)
+        return head.rstrip() + "\n  " + message + "\n"
+    return head + message + "\n"
+
+
+def _warning_lines(warnings):
+    call, message = warnings[0]
+    if len(warnings) == 1:
+        return "Warning message:\n" + _warning_line(call, message)
+    # Central t/F calls can warn during flag coercion and then report invalid numeric elements.
+    if not all(c is not None and getattr(c.fn, "name", None) in _T_F_DISTRIBUTIONS for c, _ in warnings):
+        raise NotSupported("several warnings in one statement")
+    if len(warnings) >= 50:
+        return "There were 50 or more warnings (use warnings() to see the first 50)\n"
+    if len(warnings) > 10:
+        return "There were %d warnings (use warnings() to see them)\n" % len(warnings)
+    return "Warning messages:\n" + "".join(
+        _warning_line(c, message, "%d: " % i) for i, (c, message) in enumerate(warnings, 1))
 
 
 def _not_supported(what):
