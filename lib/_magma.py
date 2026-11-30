@@ -12191,7 +12191,8 @@ _M1 = lambda a: (len(a) == 1 and isinstance(a[0], _MFFMat)) or (None if any(isin
 # ("Bad argument types"), None if Magma has one Sagebrush doesn't (refused
 # in words).  An intrinsic not listed refuses them in words.
 _FF_SIGS = {
-    "Degree": _P1, "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1,
+    "Dimension": lambda a: (len(a) == 1 and isinstance(a[0], _MFFVecSpace)) or None,
+    "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1,
     "Factorization": _P1, "Factorisation": _P1,
     "Coefficient": lambda a: len(a) == 2 and isinstance(a[0], _MFFPoly) and _int(a[1]),
     "Derivative": lambda a: 1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _int(a[1])),
