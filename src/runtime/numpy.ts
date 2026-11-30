@@ -5820,13 +5820,14 @@ newBuiltinModule("_numpy", (m) => {
   // value cast to float32 keeps only its real part, each operand's warning its own. An array operand NumPy casts in its
   // loop: in a masked call's (where= an array: masked is (where, out)) every one, every lane; otherwise, in order, from
   // the first one cast that is past 1-D or past NumPy's buffer (8192 elements of its own). Its overflow is named for the
-  // ufunc (name) and given after out is written; scalars and 0-d arrays are cast before.
-  // Masked: the shapes of the operands, out and where checked first, as NumPy's; a loop that clears the flags
-  // (absolute, maximum, ...) drops that overflow once a lane is computed)
+  // ufunc (name) and given after out is written, and only when the loop computes an element; scalars and 0-d arrays
+  // are cast before. masked is (where, out), where True when the call isn't masked. Masked: the shapes of the operands,
+  // out and where checked first, as NumPy's; otherwise out's shape is checked after the 0-d casts and before the
+  // others. A loop that clears the flags (absolute, maximum, ...) drops the loop's overflow once a lane is computed)
   fn("_cast_over", (dt: any, name: any, masked: any, ...xs: any[]) => {
     const t = toDtype(dt);
     if (t !== D.float32 && t !== D.complex64) return null;
-    const w = Array.isArray(masked) ? asarray(masked[0]) : null;
+    const w = Array.isArray(masked) && masked[0] !== true ? asarray(masked[0]) : null;
     const o = Array.isArray(masked) && masked[1] instanceof NDArray ? masked[1] : null;
     let inLoop = false;
     const arrs: NDArray[] = [];
@@ -5839,29 +5840,40 @@ newBuiltinModule("_numpy", (m) => {
         continue;
       }
     }
-    if (w instanceof NDArray) {
-      const b = broadcastShapes(...arrs.map((a) => a.shape), ...(o ? [o.shape] : []), w.shape);
+    const outShape = (b: number[]) => {
       if (o && (o.ndim !== b.length || o.shape.some((n, i) => n !== b[i])))
         raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(o.shape)} doesn't match the broadcast shape ${shapeStr(b)}`);
-    }
+    };
+    if (w instanceof NDArray) outShape(broadcastShapes(...arrs.map((a) => a.shape), ...(o ? [o.shape] : []), w.shape));
+    // (not masked: the loop's shape, or null when the operands don't broadcast, refused later as before)
+    let b: number[] | null = null;
+    if (!w)
+      try {
+        b = broadcastShapes(...arrs.map((a) => a.shape), ...(o ? [o.shape] : []));
+      } catch {
+        b = null;
+      }
     let late = !!w;
     const inL = arrs.map((a) => typeof name === "string" && a.ndim > 0 && (late ||= a.dt !== t && (a.ndim > 1 || a.size > 8192)));
-    for (const pass of [0, 1]) {
+    // (pass 0: 0-d operands; 1: those cast before the loop; 2: those cast in it, none when the loop is empty)
+    for (const pass of [0, 1, 2]) {
+      if (pass === 1 && b) outShape(b);
+      if (pass === 2 && b && b.includes(0)) break;
       for (const [k, a] of arrs.entries()) {
         if (a.dt.ctor !== Float64Array || !(a.dt.kind === "f" || a.dt.cplx)) continue;
-        if (+inL[k] !== pass) continue;
+        if ((inL[k] ? 2 : a.ndim ? 1 : 0) !== pass) continue;
         const c = a.dt.cplx ? 2 : 1, n = t === D.complex64 ? c : 1, d = a.data;
         let over = false;
         loop1(a.shape, a.strides, a.offset, (p) => {
           for (let i = 0; i < n; i++) if (isFinN(d[c * p + i]) && !isFinN(Math.fround(d[c * p + i]))) over = true;
         });
-        if (over && !pass) castOverflow();
+        if (over && pass < 2) castOverflow();
         else inLoop ||= over;
       }
     }
-    if (inLoop && w instanceof NDArray && FP_CLEARS.has(String(name))) {
-      let lane = false;
-      loop1(w.shape, w.strides, w.offset, (p) => (lane ||= !!w.data[p]));
+    if (inLoop && FP_CLEARS.has(String(name))) {
+      let lane = !w;
+      if (w instanceof NDArray) loop1(w.shape, w.strides, w.offset, (p) => (lane ||= !!w.data[p]));
       if (lane) return null;
     }
     if (inLoop) fpEmit(FPE_OVERFLOW, fpLabels[0] ?? String(name));

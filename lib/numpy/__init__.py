@@ -987,7 +987,7 @@ class ufunc:
             if self._op not in _BOOL_OUT:
                 pairs = self._admit(args, dt, casting)
                 _out_cast(self.__name__, dt, out, casting)
-                _np._cast_over(dt, self.__name__, where is not True and (where, out), *src)
+                _np._cast_over(dt, self.__name__, (where, out), *src)
                 r = self._apply_cast(pairs)
             else:
                 _out_cast(self.__name__, _dtype_of("bool"), out, casting)

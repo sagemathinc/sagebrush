@@ -572,3 +572,15 @@ for mode in ("raise", "warn"):
     show("cast i4 (2,3) then f8 (3,) f4 %s" % mode, lambda: cast_first(
         mode, np.ones((2, 3), "i4"), np.full(3, 1e40), (2, 3), "f4"))
     show("cast (3,) and (3,) %s" % mode, lambda: cast_first(mode, np.full(3, 1e40), np.full(3, 1e40), 3))
+
+
+# 21. seventh review: a uint64 seed past 2**63 into an empty bitwise reduction (no int64 detour); unmasked, a loop that
+# clears the flags drops its in-loop cast overflow, out's shape is checked before the loop's casts, and an empty loop
+# casts nothing in it
+for seed in (np.float64(2 ** 63 + 2048), np.uint64(2 ** 63 + 2048)):
+    show("bitwise_and.reduce empty u8 loop u4 out seed %r" % (seed,), lambda: fill_out("u4", 7, lambda o: np.bitwise_and.reduce(
+        A("u1", []), dtype="u8", initial=seed, out=o)))
+show("maximum f4 0-d and (1,1) warn", lambda: np.maximum(A("f8", 1e40), A("f8", [[1e40]]), dtype="f4", out=np.zeros((1, 1), "f4")))
+for mode in ("raise", "warn"):
+    show("add c8 (1,1) out (1,) %s" % mode, lambda: cast_first(mode, A("f8", [[1e40]]), A("c8", [1]), 1))
+show("add c8 empty out warn", lambda: np.add(A("f8", 1e40), A("f8", [[1e40]]), dtype="c8", out=np.empty((0, 1), "c8")))
