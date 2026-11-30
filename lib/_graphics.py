@@ -684,18 +684,21 @@ class Points(Primitive):
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
-        self.xs = [_finite(x) for x in xs]
-        self.ys = [_finite(y) for y in ys]
+        # (the coordinates as given, infinities kept, as Sage's xdata and
+        # ydata; drawn without the non-finite ones)
+        self._xdata, self._ydata = [None if x is None else float(x) for x in xs], [None if y is None else float(y) for y in ys]
+        self.xs = [_finite(x) for x in self._xdata]
+        self.ys = [_finite(y) for y in self._ydata]
 
     @property
     def xdata(self):
         """The x coordinates (Sage's xdata)."""
-        return self.xs
+        return self._xdata
 
     @property
     def ydata(self):
         """The y coordinates (Sage's ydata)."""
-        return self.ys
+        return self._ydata
 
     def bbox(self):
         return _bbox(self.xs, self.ys)
@@ -815,18 +818,21 @@ class Polygon(Primitive):
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
-        self.xs = [_finite(x) for x in xs]
-        self.ys = [_finite(y) for y in ys]
+        # (the coordinates as given, infinities kept, as Sage's xdata and
+        # ydata; drawn without the non-finite ones)
+        self._xdata, self._ydata = [None if x is None else float(x) for x in xs], [None if y is None else float(y) for y in ys]
+        self.xs = [_finite(x) for x in self._xdata]
+        self.ys = [_finite(y) for y in self._ydata]
 
     @property
     def xdata(self):
         """The x coordinates (Sage's xdata)."""
-        return self.xs
+        return self._xdata
 
     @property
     def ydata(self):
         """The y coordinates (Sage's ydata)."""
-        return self.ys
+        return self._ydata
 
     def bbox(self):
         return _bbox(self.xs, self.ys)

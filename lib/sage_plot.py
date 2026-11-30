@@ -82,9 +82,12 @@ class Graphics(_InlineFigure):
         g._options.update(other._options)
         # (what the setters set isn't carried into a sum, as Sage's)
         # (as Sage: the larger of the aspect ratios given, a float)
-        ars = [float(a) for a in (self.aspect_ratio(), other.aspect_ratio()) if a not in (None, "automatic")]
+        # (an aspect ratio of 0 counts as none given, as Sage's sum)
+        ars = [float(a) for a in (self.aspect_ratio(), other.aspect_ratio()) if a not in (None, "automatic") and a]
         if ars:
             g._options["aspect_ratio"] = max(ars)
+        else:
+            g._options.pop("aspect_ratio", None)
         return g
 
     def __radd__(self, other):
@@ -136,6 +139,11 @@ class Graphics(_InlineFigure):
         """
         if l is None:
             return self._getters.get("axes_labels")
+        # (as Sage: a list or tuple of two)
+        if not isinstance(l, (list, tuple)):
+            raise TypeError("l must be a list or tuple")
+        if len(l) != 2:
+            raise ValueError("l must have length 2")
         self._options["axes_labels"] = self._getters["axes_labels"] = tuple(l)
 
     def axes(self, show=None):
@@ -234,8 +242,10 @@ class Graphics(_InlineFigure):
         bb = Panel(self._primitives).data_bbox()
         lines = [q._minmax() for q in self._primitives if isinstance(q, Line)]
         if any(lines):
-            # (a line's extent is Sage's, its infinities and NaNs included)
-            boxes = [b for b in lines if b] + [q.bbox() for q in self._primitives if not isinstance(q, Line) and q.bbox()]
+            # (a line's extent is Sage's, its infinities and NaNs included;
+            # the primitives' extents are combined in their order, as Sage's
+            # min and max are)
+            boxes = [b for b in ((q._minmax() if isinstance(q, Line) else q.bbox()) for q in self._primitives) if b]
             bb = tuple(f(v for v in (b[i] for b in boxes) if v is not None) for i, f in enumerate((min, max, min, max)))
         if not bb:
             # (as Sage: an empty Graphics is -1..1, integers)
@@ -457,8 +467,12 @@ def _plot_raw(f, t):
     """f(t) as a float; a complex value fails (TypeError), as Sage's
     plot of a function with complex values draws nothing."""
     y = f(t)
-    if isinstance(y, complex):
+    # (Python's complex only: NumPy's complex scalars convert by their real
+    # part, as Sage's plot takes them)
+    if type(y) is complex:
         raise TypeError("unable to convert %r to float" % (y,))
+    if isinstance(y, complex):
+        y = y.real  # (NumPy's float() of a complex scalar: its real part)
     return float(y)
 
 
@@ -600,6 +614,21 @@ def _pieces(data, exclude, poles=False):
     return [c for c in out if c]
 
 
+def _equation_roots(eq):
+    """An exclude= equation's real solutions, as floats."""
+    import sage_all
+    vs = eq.variables() if hasattr(eq, "variables") else ()
+    if not vs:
+        return [float(eq.rhs())]
+    out = []
+    for sol in sage_all.solve(eq, vs[0]):
+        try:
+            out.append(float(sol.rhs()))
+        except (TypeError, ValueError):
+            continue  # (a complex solution: no cut)
+    return out
+
+
 def _sampled(f, a, b, p, log=False, y_of=None):
     """plot()'s samples of f over [a, b] with the options p (popped): the
     points where f is finite, [(t, x, y)], and the t to split the curve at
@@ -614,8 +643,9 @@ def _sampled(f, a, b, p, log=False, y_of=None):
     if exclude is None:
         exclude = []
     elif hasattr(exclude, "rhs") and hasattr(exclude, "lhs"):
-        # (an equation x == e: its right side, as Sage)
-        exclude = [float(exclude.rhs())]
+        # (an equation: its real solutions in its variable, as Sage's
+        # exclude=2*x == 1 cuts at 1/2)
+        exclude = _equation_roots(exclude)
     elif isinstance(exclude, (list, tuple)):
         exclude = [float(e) for e in exclude]
     else:
@@ -630,13 +660,14 @@ def _sampled(f, a, b, p, log=False, y_of=None):
         g = lambda t: f(math.exp(t))
         a, b = math.log(a), math.log(b)
         extra = [math.log(v) for v in extra if v > 0]
-        exclude = []
+        # (and the excluded values compared with log t, as Sage's: exclude=[2]
+        # on (1, 100) cuts between log t = 0.74 and 2.3)
     data = _sample(g, a, b, n, tolerance, recursion, randomize, extra)
     bad = [t for t, y in data if y is None]
     good = [(t, math.exp(t) if log else t, y) for t, y in data if y is not None]
     if y_of is not None:
         good = [(t, x, float(y_of(t))) for t, _, x in good]
-    return good, bad + exclude
+    return good, bad + exclude, set(extra)
 
 
 def _range(args, kw):
@@ -773,20 +804,21 @@ def plot(f, *args, **options):
         # (Sage samples nothing over a reversed range)
         return Graphics([], **gopts)
     fn = _callable(f)
-    good, cuts = _sampled(fn, a, b, p, log=gopts.get("scale") in ("semilogx", "loglog"))
+    good, cuts, extra = _sampled(fn, a, b, p, log=gopts.get("scale") in ("semilogx", "loglog"))
     pieces = _pieces(good, cuts, p.pop("detect_poles", False))
     fill = p.pop("fill", None)
     fillcolor = p.pop("fillcolor", None)
     fillalpha = p.pop("fillalpha", 0.5)
     lo = _line_options(p)
     prims = []
-    if fill not in (None, False) and good:
+    if fill is not None and fill is not False and good:
         # (Sage's fill: the samples, from the base at the first x to the base
-        # at the last; with a function, its values back along the samples)
+        # at the last; with a function, its values back along the samples but
+        # an excluded point's two neighbours; fill=0 is the zero line)
         pts = [(x, y) for _, x, y in good]
         if callable(fill) or hasattr(fill, "_fast_callable"):
             fb = _callable(fill)
-            poly = [(x, float(fb(x))) for x, _ in pts][::-1] + pts
+            poly = [(x, float(fb(x))) for t, x, _ in good if t not in extra][::-1] + pts
         else:
             ys = [y for _, y in pts]
             base = 0.0 if fill in (True, "axis") else min(ys) if fill == "min" else max(ys) if fill == "max" else float(fill)
@@ -835,19 +867,21 @@ def parametric_plot(funcs, *args, **options):
     fx, fy = (_callable(f) for f in funcs)
     # (sampled as Sage does: the first function refined, the second taken at
     # its samples)
-    good, cuts = _sampled(fx, a, b, p, y_of=fy)
+    good, cuts, _ = _sampled(fx, a, b, p, y_of=fy)
     p.pop("detect_poles", None)
     fill = p.pop("fill", None)
     fillcolor = p.pop("fillcolor", None)
     fillalpha = p.pop("fillalpha", 0.5)
     lo = _line_options(p)
     prims = []
-    if fill not in (None, False) and good:
+    if fill is not None and fill is not False and good:
         # (the region the curve encloses)
         prims.append(Polygon([q[1] for q in good], [q[2] for q in good], color=fillcolor or lo["color"], alpha=fillalpha))
     prims += _piece_lines(_pieces(good, cuts), lo)
-    # (Sage's parametric plots have aspect ratio 1.0, W42)
-    gopts.setdefault("aspect_ratio", 1.0)
+    # (Sage's parametric plots have aspect ratio 1.0, W42; with one log axis
+    # it is 'automatic', as Sage's)
+    if gopts.get("scale") not in ("semilogx", "semilogy"):
+        gopts.setdefault("aspect_ratio", 1.0)
     return Graphics(prims, **gopts)
 
 
@@ -869,7 +903,7 @@ def polar_plot(r, *args, **options):
     fr = _callable(r)
     # (the angle sampled in log t on the 'semilogx' and 'loglog' scales, as
     # Sage's polar plots: a parametric plot's stays linear)
-    good, cuts = _sampled(fr, a, b, p, log=gopts.get("scale") in ("semilogx", "loglog"))
+    good, cuts, _ = _sampled(fr, a, b, p, log=gopts.get("scale") in ("semilogx", "loglog"))
     p.pop("detect_poles", None)
     good = [(t, rv * math.cos(th), rv * math.sin(th)) for t, th, rv in good]
     fill = p.pop("fill", None)
@@ -877,9 +911,11 @@ def polar_plot(r, *args, **options):
     fillalpha = p.pop("fillalpha", 0.5)
     lo = _line_options(p)
     prims = []
-    if fill not in (None, False) and good:
-        # (the region the curve encloses, as Sage's polar fill)
-        prims.append(Polygon([q[1] for q in good], [q[2] for q in good], color=fillcolor or lo["color"], alpha=fillalpha))
+    if fill is not None and fill is not False and good:
+        # (as Sage's polar fill: the origin, r = 0 at each sample, then the
+        # curve)
+        poly = [(0.0, 0.0)] * len(good) + [(q[1], q[2]) for q in good]
+        prims.append(Polygon([q[0] for q in poly], [q[1] for q in poly], color=fillcolor or lo["color"], alpha=fillalpha))
     prims += _piece_lines(_pieces(good, cuts), lo)
     gopts.setdefault("aspect_ratio", 1.0)
     return Graphics(prims, **gopts)
@@ -894,14 +930,14 @@ def _pairs(data, joined=False):
     if type(data).__module__ == "numpy":
         data = data.tolist()
     data = list(data)
-    if data and not isinstance(data[0], (tuple, list)):
+    if data and not _seq(data[0]):
         try:
             return [(i, _real(y)) for i, y in enumerate(data)]
         except (TypeError, ValueError):
             pass
     out = []
     for q in data:
-        if isinstance(q, (tuple, list)):
+        if _seq(q):
             out.append(tuple(q))
         else:
             z = complex(q)
@@ -924,7 +960,7 @@ def _real(y):
 def _point2(q):
     """A point (x, y) of a 2D line: a pair (a longer one is Python's
     unpacking ValueError, as Sage's), or a number z as (re z, im z)."""
-    if isinstance(q, (tuple, list)):
+    if _seq(q):
         if len(q) != 2:
             raise ValueError("too many values to unpack (expected 2, got %d)" % len(q)) if len(q) > 2 else \
                 ValueError("not enough values to unpack (expected 2, got %d)" % len(q))
@@ -940,8 +976,13 @@ def _listed(points):
     return list(points)
 
 
+def _seq(q):
+    """Whether q is a coordinate sequence (a tuple, list or NumPy row)."""
+    return hasattr(q, "__len__") and hasattr(q, "__getitem__") and not isinstance(q, (str, bytes, dict))
+
+
 def _is3d(pts):
-    return bool(pts) and isinstance(pts[0], (tuple, list)) and len(pts[0]) == 3
+    return bool(pts) and _seq(pts[0]) and len(pts[0]) == 3
 
 
 def list_plot(data, plotjoined=False, **options):
@@ -1124,7 +1165,7 @@ def polygon(points, **options):
         sage: 'width="95.5" height="460"' in line([(0, 0), (1, 20)], aspect_ratio=1)._svg()  # sagebrush only
         True
     """
-    pts = list(points)
+    pts = _listed(points)
     if _is3d(pts):
         from sage_plot3d import polygon3d
         return polygon3d(pts, **options)

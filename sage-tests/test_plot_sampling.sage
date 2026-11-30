@@ -194,3 +194,27 @@ def retry(t):
 show("end retry kept", lambda: pieces(plot(retry, (0, 1), **K)))
 show("complex values", lambda: (len(plot(lambda t: complex(t, 0), (0, 1), **K)), len(plot(lambda t: complex(t, 1e-20), (0, 1), **K))))
 show("complex constant", lambda: (pieces(plot(complex(2, 0), (0, 1), **K)), len(plot(complex(2, 1), (0, 1), **K))))
+
+# (the Codex review's second round) a polar fill's origin; an equation's roots as exclusions; exclusions on a log
+# scale; fill=0 and a fill function's baseline; space-curve ranges; NumPy coordinate rows; infinities in points and
+# polygons; extents combined in order; axes_labels' arguments; aspect ratios; NumPy complex values
+for n in [2, 3]:
+    show("polar fill n%d" % n, lambda: pieces(polar_plot(1, (0, pi/2), fill=True, plot_points=n, adaptive_recursion=0, randomize=False)))
+show("exclude 2x == 1", lambda: xs(plot(ident, (0, 1), exclude=2*x == 1, **K)))
+show("exclude x^2 == 1", lambda: xs(plot(ident, (-2, 2), exclude=x^2 == 1, plot_points=5, adaptive_recursion=0, randomize=False)))
+show("semilogx exclude [2]", lambda: xs(plot(ident, (1, 100), plot_points=5, adaptive_recursion=0, randomize=False, exclude=[2], scale='semilogx')))
+show("fill 0", lambda: [p.__class__.__name__ for p in plot(ident, (0, 1), fill=0, **K)])
+show("fill function exclude", lambda: pieces(plot(ident, (0, 1), fill=lambda t: -t, exclude=[.5], **K))[0])
+show("space curve equal ends", lambda: parametric_plot((x, x, x), (x, 0, 0)))
+show("space curve reversed", lambda: parametric_plot((x, x, x), (x, 1, 0)))
+show("numpy rows", lambda: (xs(line([np.array([1, 2]), np.array([3, 4])])), [r6(p.xdata) for p in list_plot([np.array([1, 2]), np.array([3, 4])])]))
+show("polygon numpy triples", lambda: type(polygon(np.array([[0, 0, 0], [1, 1, 1], [0, 0, 1]]))).__name__ in ('IndexFaceSet', 'Graphics3d'))
+show("infinite point and polygon", lambda: (list(point([(0, 1), (2, float('inf'))])[0].ydata), list(polygon([(0, 1), (2, float('inf')), (3, 4)])[0].ydata)))
+show("extent point then nan line", lambda: sorted((point([(5, 4)]) + line([(0, float('nan')), (2, 1)])).get_minmax_data().items()))
+show("extent nan line then point", lambda: sorted((line([(0, float('nan')), (2, 1)]) + point([(5, 4)])).get_minmax_data().items()))
+gl = Graphics()
+show("axes_labels string", lambda: gl.axes_labels('xy'))
+show("axes_labels one", lambda: gl.axes_labels(['x']))
+show("aspect 0 in a sum", lambda: ((line([], aspect_ratio=0) + line([])).aspect_ratio(), line([(0, 0)], aspect_ratio=0).aspect_ratio()))
+show("parametric log aspect", lambda: tuple(parametric_plot((ident, ident), (1, 10), scale=sc).aspect_ratio() for sc in ('semilogx', 'semilogy', 'loglog')))
+show("numpy complex values", lambda: xs(plot(lambda t: np.complex128(t), (0, 1), plot_points=3, adaptive_recursion=2, randomize=False)))

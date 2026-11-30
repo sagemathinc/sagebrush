@@ -161,3 +161,22 @@ exclude scalar | ERR ValueError | exclude needs to be a list of numbers or an eq
 end retry kept | [('Line', [0.005, 0.5, 1.0], [inf, 0.5, 1.0])]
 complex values | (0, 0)
 complex constant | ([('Line', [0.0, 0.5, 1.0], [2.0, 2.0, 2.0])], 0)
+polar fill n2 | [('Polygon', [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]), ('Line', [1.0, 0.0], [0.0, 1.0])]
+polar fill n3 | [('Polygon', [0.0, 0.0, 0.0, 1.0, 0.707107, 0.0], [0.0, 0.0, 0.0, 0.0, 0.707107, 1.0]), ('Line', [1.0, 0.707107, 0.0], [0.0, 0.707107, 1.0])]
+exclude 2x == 1 | [[0.0], [0.501, 1.0]]
+exclude x^2 == 1 | [[-2.0], [-0.996, 0.0], [1.004, 2.0]]
+semilogx exclude [2] | [[1.0, 1.901, 2.099], [31.622777, 100.0]]
+fill 0 | ['Polygon', 'Line']
+fill function exclude | ('Polygon', [1.0, 0.5, 0.0, 0.0, 0.499, 0.5, 0.501, 1.0], [-1.0, -0.5, -0.0, 0.0, 0.499, 0.5, 0.501, 1.0])
+space curve equal ends | ERR ValueError | plot start point and end point must be different
+space curve reversed | ERR ValueError | there must be at least 2 points
+numpy rows | ([[1.0, 3.0]], [[1.0, 3.0]])
+polygon numpy triples | True
+infinite point and polygon | ([1.0, inf], [1.0, inf, 4.0])
+extent point then nan line | [('xmax', 5.0), ('xmin', 0.0), ('ymax', 5.0), ('ymin', 3.0)]
+extent nan line then point | [('xmax', 5.0), ('xmin', 0.0), ('ymax', 1), ('ymin', -1)]
+axes_labels string | ERR TypeError | l must be a list or tuple
+axes_labels one | ERR ValueError | l must have length 2
+aspect 0 in a sum | ('automatic', 0)
+parametric log aspect | ('automatic', 'automatic', 1.0)
+numpy complex values | [[0.0, 0.5, 1.0]]
