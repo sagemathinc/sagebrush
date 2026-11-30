@@ -34,14 +34,14 @@ test("seed: the commits: not full shas, off master's first-parent line, or a cor
 test("seed: the tree: a failed check-move, or no move checked, refuses; the cloud repository changed nothing but its bump after the move", () => {
   assert.match(why({ moved: ["web/cloud/site/src/index.ts:3: a difference"] }), /check-move: web\/cloud\/site\/src\/index\.ts:3/);
   assert.match(why({ moved: undefined }), /no move checked/);
-  assert.match(why({ cloudTail: ["core.lock", "web/sync/doc.ts"] }), /changed more than its bump after e6d5c00c: web\/sync\/doc\.ts/);
+  assert.match(why({ cloudTail: ["core.lock", "web/sync/doc.ts"] }), /changed more than its bump after 41bfded3: web\/sync\/doc\.ts/);
   assert.match(why({ cloudTail: undefined }), /changed more than its bump/);
   assert.deepEqual(CLOUD_TAIL, ["core.lock", "web/sync/releases.json", ".github/workflows/auto-dev.yml", "scripts/check-auto-dev-workflow.mjs", "scripts/test-check-auto-dev-workflow.mjs", "scripts/deploy/token-check.mjs", "scripts/deploy/test-deploy.mjs"]);
   // (the deploy's files-key check, ported here, is the cloud repository's deploy machinery: passes; anything of the
   //  site's still refuses)
   assert.equal(planSeed({ ...ok, cloudTail: ["core.lock", "scripts/deploy/token-check.mjs", ".github/workflows/auto-dev.yml"] }).ok, true);
-  assert.match(why({ cloudTail: ["scripts/deploy/token-check.mjs", "web/files/src/index.ts"] }), /changed more than its bump after e6d5c00c: web\/files\/src\/index\.ts/);
-  assert.equal(MOVED, "e6d5c00c823a55f3241fb6567601cb1dcb7d6c09");
+  assert.match(why({ cloudTail: ["scripts/deploy/token-check.mjs", "web/files/src/index.ts"] }), /changed more than its bump after 41bfded3: web\/files\/src\/index\.ts/);
+  assert.equal(MOVED, "41bfded31c0b35d2a7f55b1bffe0583e427683da");
   assert.equal(MOVES.length, 1);
   assert.ok(MOVES[0].includes("--allow") && MOVES[0].includes("web/cloud/moves/sync-files-site.allow.json"), "the move's recorded arguments, its listed edits with them");
 });

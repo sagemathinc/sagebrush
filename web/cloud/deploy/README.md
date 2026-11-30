@@ -74,8 +74,10 @@ sagebrush's first `dev-site` record says what DEV runs when its deploy moves her
 `seed.mjs` writes it once.  It refuses if any `dev-site` record exists.  Before writing, it checks mechanically:
 
 - the named commit is on master's first-parent line;
-- its web/cloud/{sync,files,site,fund} is the moved cloud tree (check-move with the move's recorded arguments);
-- the cloud repository changed nothing but its bump after the move;
+- its web/cloud/{sync,files,site,fund} is the cloud repository's tree at `MOVED` (check-move with the move's recorded
+  arguments).  The move copied e6d5c00c, and the cloud repository's later site changes were ported after it, so
+  `MOVED` is 41bfded and `<cloud-sha>` is the merge of that port;
+- the cloud repository changed nothing after `MOVED` but its bump and its deploy's files-key check (`CLOUD_TAIL`);
 - DEV serves that repository's last release.
 
 The record's `cloud` (the drift baseline) is that sagebrush commit.  Its `core` (the sync gate's baseline) is the

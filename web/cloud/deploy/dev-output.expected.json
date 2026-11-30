@@ -201,6 +201,15 @@
    "LINUX_ASSETS": {
     "type": "r2",
     "name": "sagebrush-linux-dev"
+   },
+   "FLEET_DB": {
+    "type": "d1",
+    "name": "sagebrush-fleet-dev",
+    "id": "d98bf41f-98d0-471c-889e-d00e6bd41adf"
+   },
+   "FLEET_AUD": {
+    "type": "text",
+    "value": "https://dev.sagebrush.space"
    }
   },
   "exports": {

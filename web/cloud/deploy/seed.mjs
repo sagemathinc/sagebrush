@@ -14,7 +14,7 @@
 // sees every sync change since.  It checks, mechanically:
 //   - cloud is on master's first-parent line, and core is an ancestor of it;
 //   - <cloud-sha>'s web/cloud/{sync,files,site,fund} (what DEV's site Worker is built from) is the moved cloud tree:
-//     check-move, with the move's recorded arguments, against the cloud repository at MOVED (the commit it copied),
+//     check-move, with the move's recorded arguments, against the cloud repository at MOVED (the commit it matches),
 //     passes.  (web/cloud/lti, moved earlier and changed since in sagebrush, isn't checked here: the person reviews
 //     its difference from the cloud repository's before the supervised first deploy);
 //   - the cloud repository changed nothing after MOVED but core.lock and its registry (and its deploy's files-key check,
@@ -32,8 +32,10 @@ import { readRecords, writeRecord } from "./records.mjs";
 import { siteState } from "./dev-state.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
-// (the cloud repository's commit the move copied, and the move's recorded arguments: web/cloud/moves/)
-export const MOVED = "e6d5c00c823a55f3241fb6567601cb1dcb7d6c09";
+// (the cloud repository's commit the hosted service's tree here matches, and the move's recorded arguments:
+// web/cloud/moves/.  The move copied e6d5c00c; its later changes to DEV's site config and registry were ported after it,
+// so the tree is the cloud repository's main at 41bfded)
+export const MOVED = "41bfded31c0b35d2a7f55b1bffe0583e427683da";
 export const MOVES = [
   ["--move", "web/sync=web/cloud/sync", "--move", "web/files=web/cloud/files", "--move", "web/site=web/cloud/site", "--move", "web/fund=web/cloud/fund", "--map", "design=web/cloud/design", "--shared", "web/cloud/moves/sync-files-site.shared.json", "--anchor", "web/cloud/moves/sync-files-site.anchors.json", "--allow", "web/cloud/moves/sync-files-site.allow.json"],
 ];
