@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, PrimBox, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
 import { consumeCtrlC } from "./interrupt";
@@ -816,8 +816,10 @@ function powSlow(a: any, b: any): any {
   return binaryDunder(a, b, "pow");
 }
 function floatPow(x: number, y: number): any {
-  if (x === 0 && y < 0) raise(T.ZeroDivisionError, "zero to a negative power");
-  if (x < 0 && !isInt(y) && Number.isFinite(y)) return complexHooks.pow(x, y);
+  // (a finite negative power: zero to -inf is inf, as CPython's float_pow)
+  if (x === 0 && y < 0 && Number.isFinite(y)) raise(T.ZeroDivisionError, "zero to a negative power");
+  // (a finite negative base only: -inf to a fractional power is inf or 0.0, a float, as CPython's float_pow)
+  if (x < 0 && Number.isFinite(x) && !isInt(y) && Number.isFinite(y)) return complexHooks.pow(x, y);
   const r = glibcPow(x, y); // (glibc's, in every engine: Math.pow is the platform's)
   if (!Number.isFinite(r) && Number.isFinite(x) && Number.isFinite(y)) raise(T.OverflowError, "(34, 'Numerical result out of range')");
   return mkfloat(r);
@@ -1331,6 +1333,8 @@ export function arrContains(c: any[], x: any): boolean {
 export function contains(c: any, x: any): boolean {
   if (Array.isArray(c) && ((c as any).$cls === undefined || layoutPlain((c as any).$cls))) return arrContains(c, x);
   if (typeof c === "string") {
+    // (a str subclass's instance by its payload)
+    if (x instanceof StrLayout) x = x.$v;
     if (typeof x !== "string") raise(T.TypeError, `'in <string>' requires string as left operand, not ${typeName(x)}`);
     return SP.indexOf(c, x, 0) >= 0;
   }
@@ -1975,7 +1979,7 @@ export class BytesIter {
 export class GenIter {
   constructor(public g: Generator) {}
   $next(): any {
-    const r = genStep(this.g, false, undefined);
+    const r = genStep(this.g, false, null);
     return r.done ? DONE : r.value;
   }
 }
@@ -2004,7 +2008,8 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
   let paused = false;
   g.$running = true;
   try {
-    const r = isThrow ? thrown(g, arg) : g.next(arg);
+    // (next() resumes the paused yield with None, as CPython's: `sent = yield 1` is None, never undefined)
+    const r = isThrow ? thrown(g, arg) : g.next(arg === undefined ? null : arg);
     if (r.done && r.value === undefined) r.value = null;
     paused = !r.done;
     return r;
