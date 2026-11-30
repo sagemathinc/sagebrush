@@ -18,11 +18,13 @@ def _safe_repr(obj):
 
 
 def _check_return(format_type, r, expected, obj):
-    # (as IPython's BaseFormatter._check_return: the text, the object's repr made here; what the repr printed goes out
-    # before the warning, as IPython's kernel streams it)
+    # (as IPython's BaseFormatter._check_return: the text, the object's repr made here; what the repr printed to the
+    # session's own stdout goes out before the warning, as IPython's kernel streams it; a stdout the caller replaced is
+    # left alone)
     text = ("%s formatter returned invalid type %s (expected %s) for object: %s"
             % (format_type, type(r), expected, _safe_repr(obj)))
-    sys.stdout.flush()
+    if sys.stdout is sys.__stdout__:
+        sys.stdout.flush()
     warnings.warn(text, FormatterWarning)
 
 

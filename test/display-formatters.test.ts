@@ -162,13 +162,21 @@ test("the lookup, the call's arguments, what it returns and text/plain are isola
   const fromReprCode = `from IPython.display import display\nimport warnings\nclass C:\n    def __repr__(self):\n        warnings.warn('repr diagnostic', stacklevel=2)\n        return 'WARN_REPR'\n    def _repr_html_(self): return 42\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('ignore')\n    warnings.filterwarnings('always', category=FormatterWarning)\n    warnings.filterwarnings('always', module=r'^IPython\\.display$')\n    display(C())\nprint([x.category.__name__ for x in w])`.replace("import warnings", () => "import warnings\nfrom IPython.core.formatters import FormatterWarning");
   const fromRepr = await run(fromReprCode);
   assert.equal(fromRepr.out, "WARN_REPR\n['FormatterWarning']\n", "the repr's warning is IPython.core.formatters'");
+  // (a stdout the caller replaced isn't flushed by the warning, as IPython's: its pending text stays pending)
+  const redirected = await run(`import io, sys, warnings\nraw = io.BytesIO()\nw = io.TextIOWrapper(io.BufferedWriter(raw))\nfrom IPython.core.formatters import FormatterWarning\nfrom IPython.display import display\nclass C:\n    def __repr__(self): return 'PLAIN'\n    def _repr_html_(self): return 42\nold, sys.stdout = sys.stdout, w\ntry:\n    print('pending')\n    with warnings.catch_warnings():\n        warnings.simplefilter('error', FormatterWarning)\n        try:\n            display(C())\n        except FormatterWarning:\n            pass\n    before = raw.getvalue()\n    w.flush()\n    after = raw.getvalue()\nfinally:\n    sys.stdout = old\nprint(before, after)`);
+  assert.equal(redirected.out, "b'' b'pending\\n'\n", redirected.err);
   // (IPython's frames above the repr: a warning it gives at a stacklevel of up to 5 is still IPython.core.formatters')
   const deep = await run(fromReprCode.replace("stacklevel=2", "stacklevel=4").replace("    def _repr_html_(self): return 42", () => "    def _repr_mimebundle_(self, **kw): return {'text/plain': 'WARN_REPR'}\n    def _repr_html_(self): return 42"));
   assert.equal(deep.out, "['FormatterWarning']\n", "stacklevel=4 is IPython.core.formatters' too");
   // (what the repr prints goes out before the warning, as IPython's kernel streams it)
   const order = await run(`print('BEGIN')\nclass C:\n    def __repr__(self):\n        print('REPR_STDOUT')\n        return 'PLAIN'\n    def _repr_mimebundle_(self, **kw): return {'text/plain': 'PLAIN'}\n    def _repr_html_(self): return 42\nfrom IPython.display import display\ndisplay(C())`);
-  const all = order.seq.join(" | "), at = (t: string) => all.indexOf(t);
-  assert.ok(at("BEGIN") < at("REPR_STDOUT") && at("REPR_STDOUT") < at("FormatterWarning") && at("FormatterWarning") < at("display"), all);
+  // (exactly: stdout's BEGIN and REPR_STDOUT, then the warning on stderr, then the display, nothing between)
+  const kinds = order.seq.map((x: string) => (x === "display" ? "display" : x.slice(0, x.indexOf(":"))));
+  const firstErr = kinds.indexOf("stderr"), firstShow = kinds.indexOf("display");
+  assert.equal(order.seq.slice(0, firstErr).map((x: string) => x.slice(x.indexOf(":") + 1)).join(""), "BEGIN\nREPR_STDOUT\n", order.seq.join(" | "));
+  assert.ok(kinds.slice(0, firstErr).every((k: string) => k === "stdout") && firstErr >= 1, order.seq.join(" | "));
+  assert.match(order.seq.slice(firstErr, firstShow).join(""), /^stderr:.*FormatterWarning/, order.seq.join(" | "));
+  assert.ok(kinds.slice(firstErr, firstShow).every((k: string) => k === "stderr") && firstShow === kinds.length - 1, order.seq.join(" | "));
   const active = await run(`import sys\nclass E(Exception):\n    def __repr__(self): return 'EXC_ACTIVE' if sys.exc_info()[1] is self else 'EXC_INACTIVE'\n` + cls(`    def __repr__(self): raise E()\n    def _repr_html_(self): return 42\n    def _repr_markdown_(self): return '**KEEP**'`));
   assert.match(active.err, /for object: un-repr-able object \(EXC_ACTIVE\)/);
   // (_ipython_display_ raising: said, and the value then shown by its formatters)
