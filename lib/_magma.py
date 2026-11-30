@@ -484,6 +484,20 @@ class _MIntFact(MSeq):
         return _MIntFact(t)
 
 
+def _fact_ok(F):
+    """Whether F, an integer's factorization changed in place (Append(~F,
+    x), F[i] := x), is still one, as Magma has it (checked against Magma
+    2.18): pairs <p, e>, p at least 2 and increasing, e at least 1 (p's
+    primality isn't checked: F[1] := <4, 1> keeps it).  Else it is a
+    sequence (SeqEnum): Append(~F, <3, 1>) to [<2, 2>, <3, 1>]."""
+    last = 1
+    for t in F:
+        if not (isinstance(t, MTuple) and len(t) == 2 and _int(t[0]) and _int(t[1])) or t[0] <= last or t[1] < 1:
+            return False
+        last = t[0]
+    return True
+
+
 class MRange:
     """[a..b by c]: an arithmetic progression, printed [ a .. b by c ]."""
 
@@ -1764,7 +1778,10 @@ def _index(s, i, pos=None):
             return _carry(_keep_wit(MSeq(out, universe), s), s)
         # (any index of an untyped empty sequence is "not defined"; a typed
         # one's is out of its range)
-        _read_index(s.size() if isinstance(s, MRange) else len(s), i, pos, isinstance(s, (MSeq, list)) and getattr(s, "universe", None) is None)
+        # (an empty factorization's index is out of its range, as Magma's:
+        # Factorization(1)[1])
+        _read_index(s.size() if isinstance(s, MRange) else len(s), i, pos,
+                    isinstance(s, (MSeq, list)) and getattr(s, "universe", None) is None and not isinstance(s, _MIntFact))
         v = s[i - 1]
         if v is _UNDEF:
             raise MagmaError("Sequence element %d not defined" % i, "'[]'", True, pos)
@@ -5759,7 +5776,7 @@ class _Cat(str):
 
 # Categories bound as names (RngIntElt, SeqEnum, ...), for Type(x) eq
 # RngIntElt and record formats such as recformat< n : RngIntElt >.
-_CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum SetEnum SetIndx SetMulti Tup "
+_CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntEltFact SetEnum SetIndx SetMulti Tup "
                "List Rec RecFrmt RngUPolElt RngUPol RngInt FldRat Map FldFin FldFinElt "
                # (and those of signatures: ISA(AlgMatElt, MtrxS))
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
@@ -5870,7 +5887,7 @@ def _type(x):
         return "FldReElt"
     if isinstance(x, str):
         return "MonStgElt"
-    if isinstance(x, _MIntFact):
+    if isinstance(x, _MIntFact) and _fact_ok(x):
         return "RngIntEltFact"
     if isinstance(x, (MSeq, MRange)):
         return "SeqEnum"
@@ -6006,7 +6023,7 @@ _ISA_UP = {t: frozenset(s.split()) for t, s in {
     "GrpPermElt": "", "GrpPerm": "Str",
     "CrvEll": "CrvPln Crv Sch Str", "CrvPln": "Crv Sch Str",
     "BoolElt": "", "MonStgElt": "", "Tup": "", "List": "", "Rec": "", "Cat": "", "RecFrmt": "",
-    "SeqEnum": "Str", "SetEnum": "Str", "SetIndx": "Str", "SetMulti": "Str", "Map": "Str",
+    "SeqEnum": "Str", "RngIntEltFact": "SeqEnum Str", "SetEnum": "Str", "SetIndx": "Str", "SetMulti": "Str", "Map": "Str",
     "RngInt": "Rng Str", "FldRat": "Fld Rng Str", "FldRe": "Fld Rng Str", "FldFin": "Fld Rng Str",
     "FldNum": "FldAlg Fld Rng Str", "FldQuad": "FldNum FldAlg Fld Rng Str", "FldFunRat": "Fld Rng Str",
     "RngOrd": "Rng Str", "RngQuad": "RngOrd Rng Str", "RngUPol": "Rng Str",
@@ -7661,14 +7678,17 @@ def PrimeDivisors(n):
     return MSeq(p for p, _ in _sa.factor(abs(n)))
 
 
-def Divisors(n):
-    if isinstance(n, _MIntFact):
+def Divisors(*args):
+    if len(args) != 1:
+        raise _bad_types("Divisors", args, _located("Divisors"))  # (Divisors(6, 3): Magma's)
+    n = args[0]
+    if isinstance(n, _MIntFact) and _fact_ok(n):
         # (the divisors of the number factored, from its prime powers)
         ds = [1]
         for p, e in n:
             ds = [d * p ** k for d in ds for k in range(e + 1)]
         return MSeq(sorted(ds))
-    if isinstance(n, (MSeq, MSet, MTuple)):
+    if isinstance(n, (MSeq, MRange, MSet, MTuple)):
         raise _bad_types("Divisors", (n,), _located("Divisors"))
     if _int_arg("Divisors", n) < 1:
         raise MagmaError("Argument 1 (%d) should be >= 1" % n, "'Divisors'", True, _located("Divisors"))

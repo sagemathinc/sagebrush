@@ -24,3 +24,16 @@ print Divisors(12);
 Divisors(0);
 Divisors(-4);
 print Divisors(Factorization(-4));
+// Codex review of #2693: the type's name, changes in place, ranges, an empty one's index, arity
+F := Factorization(12);
+print Type(F) eq RngIntEltFact, ISA(Type(F), SeqEnum), ISA(RngIntEltFact, Str);
+G := Append(F, <5,1>); print Type(G), Divisors(G);
+G := Append(F, <3,1>); print Type(G);
+Divisors(G);
+H := Factorization(12); Append(~H, <3,1>); print Type(H);
+H := Factorization(12); H[1] := <4,1>; print Type(H), Divisors(H);
+H := Factorization(12); Insert(~H, 3, <5,1>); print Type(H);
+print Type(Reverse(F)), Type(F cat Factorization(5));
+Divisors([1..3]);
+Factorization(1)[1];
+Divisors(6, 3);
