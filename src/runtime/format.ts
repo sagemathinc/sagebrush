@@ -840,7 +840,8 @@ export function fmt(v: any, conv: string | null, spec: any): any {
 // text; a builtin value's as repr(), str() and ascii() give it
 export function convert(v: any, conv: string): any {
   if (conv !== "r" && conv !== "s" && conv !== "a") raise(T.ValueError, `Unknown conversion specifier ${conv}`);
-  if ((typeof v === "object" || typeof v === "function") && v !== null && !(v instanceof FloatBox) && !(v instanceof StrLayout && conv === "s")) {
+  // (a str subclass's instance too: !s calls its class's own __str__, as CPython's PyObject_Str)
+  if ((typeof v === "object" || typeof v === "function") && v !== null && !(v instanceof FloatBox)) {
     // (object's own __str__ is the repr, its result as returned; only a hook a class defines can return a str
     // subclass's instance: a builtin type's is repr()'s and str()'s, which know its forms)
     const t = typeOf(v);
@@ -855,6 +856,13 @@ export function convert(v: any, conv: string): any {
     }
   }
   return conv === "r" ? repr(v) : conv === "s" ? str(v) : ascii(v);
+}
+
+// str(v) as CPython's format_obj writes it for an empty spec: a str subclass's instance that a class's own __str__
+// returns kept when nonempty, as the writer hands back the one string it was given; an empty one is ''
+export function strOfSelf(v: any): any {
+  const o = convert(v, "s");
+  return typeof o === "string" || o.$v !== "" ? o : "";
 }
 
 // ------------------------------------------------------------------ str % args
@@ -1013,7 +1021,8 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
             body = Buffer.from(r.a.subarray(0, r.n)).toString("latin1");
           }
         } else if (type === "b") raise(T.ValueError, `unsupported format character 'b' (0x62) at index ${i - 1}`);
-        else body = type === "s" ? str(v) : type === "r" && !bytesMode ? repr(v) : fmt(v, "a", "");
+        // (%a, and bytes' %r: ascii(v)'s text, as CPython's PyObject_ASCII; no __format__ is called)
+        else body = type === "s" ? str(v) : type === "r" && !bytesMode ? repr(v) : ascii(v);
         if (precision >= 0) body = [...body].slice(0, precision).join("");
         body = padW(body, false);
         break;

@@ -299,3 +299,86 @@ for f in ("{!r}", "{!s}", "{!a}", "{!r:>30}"):
     show(f"{f!r}.format(ValueError('x'))", lambda: f.format(ValueError("x")))
 show("f'{len!r}'", lambda: f"{len!r}")
 show("f'{None!r} {...!r} {NotImplemented!s}'", lambda: f"{None!r} {...!r} {NotImplemented!s}")
+# '%a', and bytes' '%r', write ascii()'s text: no __format__ is called on a str subclass's instance the repr returns
+show("'z%a' % R()", lambda: "z%a" % R())
+show("'%a|' % R()", lambda: "%a|" % R())
+show("b'%r' % R()", lambda: b"%r" % R())
+show("b'z%r|' % R()", lambda: b"z%r|" % R())
+
+
+# a str subclass's own __str__: an empty spec is str(self), and !s calls it, its str subclass result kept
+class SOver(str):
+    def __str__(self):
+        return "override"
+
+
+class SConv(str):
+    def __str__(self):
+        return Conv("ascii")
+
+
+class SEmpty(str):
+    def __str__(self):
+        return Text("")
+
+
+for v in (SOver("payload"), SConv("payload"), SEmpty("payload")):
+    n = type(v).__name__
+    show(f"format({n})", lambda: format(v))
+    show(f"format({n}, '>9')", lambda: format(v, ">9"))
+    show(f"str.__format__({n}, '')", lambda: str.__format__(v, ""))
+    show(f"f'{{{n}}}'", lambda: f"{v}")
+    show(f"f'{{{n}!s}}'", lambda: f"{v!s}")
+    show(f"f'<{{{n}}}>'", lambda: f"<{v}>")
+    for f in ("{}", "{!s}", "{!s:>10}", "a{}", "a{!s:>10}", "{!r}"):
+        show(f"{f!r}.format({n})", lambda: f.format(v))
+
+
+# int's and float's empty spec: str(self), a str subclass's instance it returns kept
+class TextI(int):
+    def __str__(self):
+        return Text("custom int")
+
+
+class TextF(float):
+    def __str__(self):
+        return Text("custom float")
+
+
+class EmptyI(int):
+    def __str__(self):
+        return Text("")
+
+
+for v in (TextI(7), TextF(7.5), EmptyI(7)):
+    n = type(v).__name__
+    t = int if isinstance(v, int) else float
+    show(f"{t.__name__}.__format__({n}, '')", lambda: t.__format__(v, ""))
+    show(f"format({n})", lambda: format(v))
+    show(f"format({n}, '>12')", lambda: format(v, ">12"))
+    show(f"f'{{{n}}}'", lambda: f"{v}")
+    show(f"'{{}}'.format({n})", lambda: "{}".format(v))
+
+
+# a str subclass's instance as the spec: formatted as its payload
+class FloatI(int):
+    def __float__(self):
+        return 1.25
+
+
+class StrX:
+    def __str__(self):
+        return "x"
+
+
+for n, v in (("StrX()", StrX()), ("FloatI(3)", FloatI(3)), ("2.5", 2.5), ("7", 7), ("'ab'", "ab"), ("TextI(7)", TextI(7))):
+    for s in ("", ".2f", ">4", "e"):
+        show(f"format({n}, Text({s!r}))", lambda: format(v, Text(s)))
+show("object.__format__(StrX(), Text(''))", lambda: object.__format__(StrX(), Text("")))
+show("format(object(), Text('x'))", lambda: format(object(), Text("x")))
+# the conversion is the one character after '!', a brace too: the lookup comes first
+for f in ("{0!{}", "{0!}}", "{0!}", "{0!{:>3}", "{0!r}}", "{0!}x}", "{!{}", "{0!", "{0!:}", "{0!!}", "{0[!]!{}", "{0!\U0001d7d8}"):
+    show(f"{f!r}.format()", lambda: f.format())
+    show(f"{f!r}.format(1)", lambda: f.format(1))
+show("'{key!{}'.format_map({})", lambda: "{key!{}".format_map({}))
+show("'{key!{}'.format_map({'key': 1})", lambda: "{key!{}".format_map({"key": 1}))

@@ -14,7 +14,7 @@ import {
 import * as O from "./ops";
 import * as UC from "./unicodecs";
 import * as AC from "./argconv";
-import { repr, str, ascii, decimalInt, formatObj, convert, ND_RUN, defaultRepr, dictRepr, setRepr, format, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
+import { repr, str, ascii, decimalInt, formatObj, convert, strOfSelf, ND_RUN, defaultRepr, dictRepr, setRepr, format, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
 export function method(cls: PyType, name: string, f: any, s: Signature | null = null) {
@@ -85,7 +85,9 @@ object.$dict.set("__hash__", O.objectHash);
 for (const n of ["__lt__", "__le__", "__gt__", "__ge__"]) object.$dict.set(n, pyfn((_a: any, _b: any) => NotImplemented, n));
 method(object, "__repr__", (self: any) => defaultRepr(self));
 method(object, "__str__", (self: any) => repr(self));
-method(object, "__format__", (self: any, spec: string) => {
+// (a str subclass's instance as the spec by its payload: format(X(), Text('')) is str(X()), as CPython's)
+method(object, "__format__", (self: any, spec: any) => {
+  spec = unbox(spec);
   if (spec !== "") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`);
   return str(self);
 });
@@ -1761,12 +1763,12 @@ method(int, "__int__", exactInt);
 method(int, "__float__", (x: any) => O.mkfloat(O.fv(x)!));
 method(int, "__repr__", (x: any) => repr(unbox(x)));
 method(int, "__hash__", (x: any) => O.hashExact(unbox(x)));
-// (an int subclass's instance given directly, int.__format__(I(7), ''): str(self), its own __str__, as CPython's
-// empty spec; else by its value; a spec not a str is CPython's TypeError)
-function numberFormat(x: any, spec: any): string {
+// (an int subclass's instance given directly, int.__format__(I(7), ''): str(self), its own __str__, a str subclass's
+// instance it returns kept, as CPython's empty spec; else by its value; a spec not a str is CPython's TypeError)
+function numberFormat(x: any, spec: any): any {
   const sp = unbox(spec);
   if (typeof sp !== "string") raise(T.TypeError, `__format__() argument must be str, not ${typeName(spec)}`);
-  return x instanceof PrimBox && sp === "" ? str(x) : format(unbox(x), sp);
+  return x instanceof PrimBox && sp === "" ? strOfSelf(x) : format(unbox(x), sp);
 }
 method(int, "__format__", (x: any, spec: any) => numberFormat(x, spec));
 int.$dict.get("__format__").$keepsBox = true;
@@ -2486,8 +2488,10 @@ method(S, "__repr__", (s: string) => repr(s));
 method(S, "__format__", (s: any, spec: any) => {
   const v = unbox(s), sp = unbox(spec);
   if (typeof sp !== "string") raise(T.TypeError, `__format__() argument must be str, not ${typeName(spec)}`);
+  // (an empty spec on a str subclass's instance: str(self), its class's own __str__ too, as CPython's format_obj)
+  if (s instanceof StrLayout && sp === "") return strOfSelf(s);
   const r = format(v, sp);
-  return s instanceof StrLayout && sp !== "" && r !== "" && r === v ? s : r;
+  return s instanceof StrLayout && r !== "" && r === v ? s : r;
 });
 // (its self a str subclass's instance as given, not by its value: selfChecked)
 S.$dict.get("__format__").$keepsBox = true;
@@ -2550,9 +2554,14 @@ export function strFormat(s: string, args: any[] | null, kw: any): any {
           if (inName && t[j] === "[") {
             while (j < t.length && t[j] !== "]") j++;
             if (j === t.length) break;
+          } else if (inName && level === 1 && t[j] === "!") {
+            // (the conversion is the one character after '!', a brace too, as CPython's parse_field: '{0!{}' is
+            // field 0 with conversion '{', an IndexError before the conversion is checked)
+            inName = false;
+            if (j + 1 < t.length) j += String.fromCodePoint(t.codePointAt(j + 1)!).length;
           } else if (t[j] === "{") level++;
           else if (t[j] === "}") level--;
-          else if (level === 1 && (t[j] === ":" || t[j] === "!")) inName = false;
+          else if (level === 1 && t[j] === ":") inName = false;
           j++;
         }
         if (level > 0) raise(T.ValueError, "expected '}' before end of string");
@@ -4157,9 +4166,11 @@ hooks.primProxy = (base: PyType): PyType => {
   if (base === int) {
     const f0 = d.get("__format__");
     d.set("__format__", unboxing(f0));
-    const fmtW = pyfn((self: any, spec: string) => {
+    const fmtW = pyfn((self: any, spec: any) => {
       const fl = lookupType(typeOf(self), "__float__");
-      if (typeof spec === "string" && /[eEfFgG%]$/.test(spec) && fl !== undefined && (fl === null || fl.$unboxing !== true)) return format(O.specialOf(self, fl, "__float__")(self), spec);
+      // (a str subclass's instance as the spec by its payload, as CPython's)
+      const sp = unbox(spec);
+      if (typeof sp === "string" && /[eEfFgG%]$/.test(sp) && fl !== undefined && (fl === null || fl.$unboxing !== true)) return format(O.specialOf(self, fl, "__float__")(self), sp);
       return f0(unbox(self), spec);
     }, "__format__");
     (fmtW as any).$builtinMethod = true;
@@ -4168,10 +4179,11 @@ hooks.primProxy = (base: PyType): PyType => {
     (fmtW as any).$orig = f0.$orig;
     d.set("__format__", fmtW);
   }
-  // (int's and float's __format__ with an empty spec is str(self), a subclass's __str__ too, as CPython's)
+  // (int's and float's __format__ with an empty spec is str(self), a subclass's __str__ too, a str subclass's
+  // instance it returns kept, as CPython's)
   if (base === int || base === float) {
     const f0 = d.get("__format__");
-    const fmtW = pyfn((self: any, spec: any) => (unbox(spec) === "" ? str(self) : f0(self, spec)), "__format__");
+    const fmtW = pyfn((self: any, spec: any) => (unbox(spec) === "" ? strOfSelf(self) : f0(self, spec)), "__format__");
     (fmtW as any).$builtinMethod = true;
     (fmtW as any).$owner = base;
     (fmtW as any).$unboxing = true;
