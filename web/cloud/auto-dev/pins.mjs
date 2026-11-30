@@ -5,7 +5,7 @@
 // one (scripts/core-wasm.mjs --release).  Core's rule is read as DATA at that commit, never run here (the plan holds
 // the bump App's token): its SOURCE_PATHS literal and its "wasm-source v1" tag.  A rule this can't read is pending,
 // with the reason, so a change of core's rule stops the bump rather than passing it.  So is a commit with no
-// wasm/pins.json, as core's own pinsState has it (it reads the file): every descendant of a core.lock has one.
+// wasm/pins.json, as core's own pinsState has it (it reads the file): every commit since the pins has one.
 //   pinsStateAt(git, rev) -> { state: "current" | "pending", reason? }
 //   git: { show(rev, path) (throws when absent), revParse(spec) ("-" when absent) }
 import { createHash } from "node:crypto";

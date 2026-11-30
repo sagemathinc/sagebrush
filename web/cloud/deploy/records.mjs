@@ -5,9 +5,12 @@
 //   readRecords(gh, repo) -> { records, complete }   (newest first; each { id, cloud, core, state, seed, ... })
 //   writeRecord(gh, repo, { ref, payload, state, description, logUrl }) -> id
 export const ENV = "dev-site";
+// (PROD's records, written by cloud-prod.yml: the same shape, their own environment name)
+export const ENVS = ["dev-site", "prod-site"];
 
-export async function readRecords(gh, repo, { maxPages = 2 } = {}) {
-  const { items, complete } = await gh.list(`/repos/${repo}/deployments?environment=${ENV}`, null, { maxPages });
+export async function readRecords(gh, repo, { maxPages = 2, env = ENV } = {}) {
+  if (!ENVS.includes(env)) throw new Error(`records are kept in ${ENVS.join(" or ")}, not ${env}`);
+  const { items, complete } = await gh.list(`/repos/${repo}/deployments?environment=${env}`, null, { maxPages });
   const records = [];
   for (const d of items) {
     const st = await gh.get(`/repos/${repo}/deployments/${d.id}/statuses?per_page=1`);
@@ -18,9 +21,10 @@ export async function readRecords(gh, repo, { maxPages = 2 } = {}) {
   return { records, complete };
 }
 
-export async function writeRecord(gh, repo, { ref, payload, state, description, logUrl }) {
+export async function writeRecord(gh, repo, { ref, payload, state, description, logUrl, env = ENV }) {
+  if (!ENVS.includes(env)) throw new Error(`records are kept in ${ENVS.join(" or ")}, not ${env}`);
   if (!["success", "failure"].includes(state)) throw new Error(`a record's state is success or failure, not ${state}`);
-  const d = await gh.send("POST", `/repos/${repo}/deployments`, { ref, environment: ENV, auto_merge: false, required_contexts: [], payload, transient_environment: false, production_environment: false, description: String(description).slice(0, 140) });
+  const d = await gh.send("POST", `/repos/${repo}/deployments`, { ref, environment: env, auto_merge: false, required_contexts: [], payload, transient_environment: false, production_environment: false, description: String(description).slice(0, 140) });
   if (d.status !== 201) throw new Error(`no deployment record (${d.status})`);
   const s = await gh.send("POST", `/repos/${repo}/deployments/${d.data.id}/statuses`, { state, description: String(description).slice(0, 140), log_url: logUrl });
   if (s.status !== 201) throw new Error(`no status on record ${d.data.id} (${s.status})`);

@@ -1,3 +1,4 @@
+// ci: web-sync.11 order=44
 // DEV's state around a deploy and the recovery (dev-state.mjs), the engine's presence before it (engine-check.mjs),
 // and the one auto-dev issue (issue.mjs), on a fake Cloudflare API and a fake site: no network, no credential.
 //   node --test web/cloud/deploy/test-dev-state.mjs
@@ -336,7 +337,7 @@ test("issue: comments on the oldest open auto-dev issue, else opens one; never a
 // ---- the PROD promotion's DEV evidence (dev-evidence.mjs): authoritative status and the artifact, never the payload's word
 import { evidence, discover, WORKFLOW, BOT } from "./dev-evidence.mjs";
 {
-  const REPO = "o/cloud", C = "1".repeat(40), K = "2".repeat(40), E = "0123456789abcdef0123";
+  const REPO = "o/cloud", C = "1".repeat(40), K = C, E = "0123456789abcdef0123";
   const ENGMAN = Buffer.from(JSON.stringify({ id: E, files: {} }));
   const art = (o = {}) => {
     const dir = mkdtempSync(pjoin(tmpdir(), "ev-"));
@@ -353,10 +354,9 @@ import { evidence, discover, WORKFLOW, BOT } from "./dev-evidence.mjs";
   const world = (o = {}) => {
     const deps = o.deps ?? [{ id: 5, sha: C, environment: "dev-site", creator: { login: BOT }, payload: { run_id: 77, manifest_sha256: o.msha ?? "0".repeat(64), state: "success" } }];
     const statuses = { 5: "success", ...(o.statuses ?? {}) };
-    const run = { path: WORKFLOW, repository: { full_name: REPO }, head_repository: { full_name: REPO }, head_branch: "main", head_sha: C, event: "schedule", status: "completed", conclusion: "success", ...(o.run ?? {}) };
+    const run = { path: WORKFLOW, repository: { full_name: REPO }, head_repository: { full_name: REPO }, head_branch: "master", head_sha: C, event: "schedule", status: "completed", conclusion: "success", ...(o.run ?? {}) };
     return {
       get: async (path) => {
-        if (path.startsWith(`/repos/${REPO}/contents/core.lock`)) return { content: Buffer.from(`${o.lock ?? K}\n`).toString("base64"), encoding: "base64" };
         const s = /\/deployments\/(\d+)\/statuses/.exec(path);
         if (s) return [{ state: statuses[s[1]] }];
         if (path === `/repos/${REPO}/actions/runs/77`) return run;
@@ -370,7 +370,7 @@ import { evidence, discover, WORKFLOW, BOT } from "./dev-evidence.mjs";
     };
   };
   const ev = (o = {}, a = art(o)) => evidence({ gh: world({ msha: a.msha, ...o }), repo: REPO, cloud: C, core: K, artifact: a.dir, engine: E, engineManifest: a.prodMan, ...(o.extra ?? {}) });
-  test("evidence: the workflow's own successful deployment, its run green on main at the cloud commit, core.lock, the artifact and the PROD engine: ok", async () => {
+  test("evidence: the workflow's own successful deployment, its run green on master at the commit (core and cloud one commit), the artifact and the PROD engine: ok", async () => {
     assert.deepEqual(await ev(), { ok: true, run: "77", deployment: 5 });
   });
   test("evidence (H3): each authoritative fact refuses on its own; the payload's own state never counts", async () => {
@@ -378,9 +378,9 @@ import { evidence, discover, WORKFLOW, BOT } from "./dev-evidence.mjs";
       [{ statuses: { 5: "failure" } }, /no successful dev-site deployment/],
       [{ deps: [{ id: 5, sha: C, environment: "dev-site", creator: { login: "someone" }, payload: { run_id: 77, state: "success" } }] }, /no successful/],
       [{ deps: [{ id: 5, sha: C, environment: "dev-site", creator: { login: BOT }, payload: { attempt: true, run_id: 77 } }] }, /no successful/],
-      [{ lock: "3".repeat(40) }, /core\.lock/],
-      [{ run: { path: ".github/workflows/other.yml" } }, /not \.github\/workflows\/auto-dev\.yml/],
-      [{ run: { head_branch: "feature" } }, /not main/],
+      [{ extra: { core: "3".repeat(40) } }, /isn't the cloud commit/],
+      [{ run: { path: ".github/workflows/other.yml" } }, /not \.github\/workflows\/cloud-dev\.yml/],
+      [{ run: { head_branch: "feature" } }, /not master/],
       [{ run: { head_sha: "9".repeat(40) } }, /not the cloud commit/],
       [{ run: { conclusion: "failure" } }, /not completed\/success/],
       [{ run: { event: "pull_request" } }, /pull_request event/],
@@ -417,30 +417,6 @@ import { evidence, discover, WORKFLOW, BOT } from "./dev-evidence.mjs";
     await assert.rejects(discover({ gh: world({ statuses: { 5: "failure" } }), repo: REPO, cloud: C }), /no successful/);
   });
 }
-
-// ---- a person's seed (seed.mjs): only for what DEV provably serves
-import { planSeed } from "./seed.mjs";
-test("seed: DEV serving that cloud commit's release, core.lock matching, on main: the record; anything else refused", () => {
-  const C = "1".repeat(40), K = "2".repeat(40);
-  const base = { cloud: C, core: K, lockAtCloud: `${K}\n`, onMain: true, registry: [{ n: 36, core: "3".repeat(40) }, { n: 37, core: K }], served: 37, stamp: null, migrations: [{ name: "web/share/migrations/0001_init.sql", sha256: "a".repeat(64) }], note: "the coordinator: the go-live seed" };
-  const ok = planSeed(base);
-  assert.equal(ok.ok, true);
-  assert.deepEqual([ok.payload.seed, ok.payload.n, ok.payload.stamp, ok.payload.cloud, ok.payload.core], [true, 37, false, C, K]);
-  assert.equal(planSeed({ ...base, stamp: { core: K, n: 37 } }).payload.stamp, true);
-  for (const [o, re] of [
-    [{ onMain: false }, /isn't on main/],
-    [{ lockAtCloud: `${C}\n` }, /core\.lock/],
-    [{ served: 36 }, /serves n36, not n37/],
-    [{ registry: [] }, /no entry/],
-    [{ stamp: { core: C, n: 37 } }, /stamp/],
-    [{ migrations: [{ name: "0001_init.sql", sha256: "a".repeat(64) }] }, /full path/],
-    [{ note: "short" }, /note/],
-  ]) {
-    const r = planSeed({ ...base, ...o });
-    assert.equal(r.ok, false, String(re));
-    assert.ok(r.problems.some((x) => re.test(x)), `${re}: ${r.problems}`);
-  }
-});
 
 import { ghCliFetch } from "./dev-evidence.mjs";
 test("evidence's gh transport: GET only, GitHub's API only, the status from gh's own message", async () => {

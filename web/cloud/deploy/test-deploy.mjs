@@ -1,3 +1,4 @@
+// ci: web-sync.11 order=43
 // The automatic DEV deploy's offline parts: the S3 signer (AWS's published example), the engine publisher against
 // a fake bucket, the artifact's manifest, the DEV Worker-config check, the deploy gates and the log scan.
 //   node --test web/cloud/deploy/test-deploy.mjs
@@ -15,9 +16,7 @@ import { baselineOf, decideDeploy } from "./gates.mjs";
 import { readRecords } from "./records.mjs";
 import { hits, needles } from "./scan-log.mjs";
 import { runChecks } from "./token-check.mjs";
-import { planRebaseline, DEPLOY_OUTPUT } from "./rebaseline.mjs";
-import { gitOps } from "../auto-dev/bump-plan.mjs";
-import { factsFromGit } from "../auto-dev/body.mjs";
+import { gitOps } from "../auto-dev/git.mjs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -288,9 +287,9 @@ test("output: stripDomains removes exactly domains, and only from the DEV domain
 // ---- the deploy gates (a review's N2: a stop is never a baseline)
 const M = "a".repeat(40), B0 = "b".repeat(40), CO = "d".repeat(40);
 const MIG = [{ name: "0001_init.sql", sha256: "1".repeat(64) }];
-const seed = { cloud: B0, core: CO, state: "success", seed: true, migrations_applied: MIG };
+const seed = { cloud: B0, core: CO, n: 63, state: "success", seed: true, migrations_applied: MIG };
 const green = { green: true };
-const go = (o = {}) => decideDeploy({ main: M, ci: green, records: [seed], migrations: MIG, drift: [], syncChanged: [], enabled: true, ...o });
+const go = (o = {}) => decideDeploy({ main: M, n: 70, history: { ok: true }, ci: green, records: [seed], migrations: MIG, drift: [], syncChanged: [], enabled: true, ...o });
 test("gates: a new green main over the seed deploys", () => {
   assert.equal(go().action, "deploy");
 });
@@ -311,10 +310,10 @@ test("gates: a new, changed or removed migration stops", () => {
   assert.match(go({ migrations: [] }).reason, /D1/);
 });
 test("gates: drift in doc.ts, charge.ts, the probe, migrations, config, manifests or the credentialed surface stops", () => {
-  for (const f of ["web/cloud/sync/doc.ts", "web/cloud/sync/charge.ts", "web/cloud/sync/dev-probe.ts", "web/cloud/sync/dev-purge-canary.mjs", "web/share/migrations/0006.sql", "web/cloud/site/cloudflare.config.ts", "web/cloud/site/package-lock.json", ".github/workflows/auto-dev.yml", "web/cloud/deploy/s3.mjs", "web/cloud/auto-dev/select.mjs"]) {
+  for (const f of ["web/cloud/sync/doc.ts", "web/cloud/sync/charge.ts", "web/cloud/sync/dev-probe.ts", "web/cloud/sync/dev-purge-canary.mjs", "web/share/migrations/0006.sql", "web/cloud/site/cloudflare.config.ts", "web/cloud/site/package-lock.json", "package-lock.json", "pnpm-lock.yaml", ".github/workflows/cloud-dev.yml", ".github/workflows/cloud-prod.yml", ".github/CODEOWNERS", "web/cloud/deploy/s3.mjs", "web/cloud/deploy/auto-dev.config.json", "web/cloud/auto-dev/plan.mjs"]) {
     assert.equal(go({ drift: [f] }).action, "stop", f);
   }
-  assert.equal(go({ drift: ["web/share/server.ts", "README.md", "core.lock"] }).action, "deploy");
+  assert.equal(go({ drift: ["web/share/server.ts", "README.md", "web/cloud/sync/server.ts", ".github/workflows/ci.yml"] }).action, "deploy");
 });
 test("gates: a core sync-protocol change stops for the probe", () => {
   assert.match(go({ syncChanged: ["web/sync-protocol/protocol.ts"] }).reason, /probe/);
@@ -323,10 +322,23 @@ test("gates: a core sync-protocol change stops for the probe", () => {
   assert.equal(go({ syncChanged: ["web/sync-protocol/NOTES.MD", "web/sync-protocol/a/b.md"] }).action, "deploy");
   const mixed = go({ syncChanged: ["web/sync-protocol/README.md", "web/workspace/paths.ts"] });
   assert.equal(mixed.action, "stop");
-  assert.match(mixed.reason, /core changed web\/workspace\/paths\.ts: /);
+  assert.match(mixed.reason, /the sync protocol changed web\/workspace\/paths\.ts: /);
   // (not a file name: a missing clone's sentinel still stops; a name only ending in "md" is code)
   assert.equal(go({ syncChanged: ["(core commits missing from the clone)"] }).action, "stop");
   assert.equal(go({ syncChanged: ["web/sync-protocol/cmd"] }).action, "stop");
+});
+test("gates: the release order: n above the baseline's deploys; below it, or equal for another commit, stops; no n stops", () => {
+  assert.equal(go({ n: 64 }).action, "deploy");
+  assert.match(go({ n: 63 }).reason, /isn't above DEV's n 63/);
+  assert.match(go({ n: 50 }).reason, /a deploy never goes back/);
+  const dep = { cloud: "c".repeat(40), core: "c".repeat(40), n: 80, state: "success", migrations_applied: MIG };
+  assert.match(go({ records: [dep, seed], n: 80 }).reason, /isn't above DEV's n 80/);
+  assert.equal(go({ records: [dep, seed], n: 81 }).action, "deploy");
+  for (const n of [null, 0, -1, 1.5, "70"]) assert.match(go({ n }).reason, /no release n/, String(n));
+});
+test("gates: master's history not holding the records (a baseline off M's first-parent line, or its n changed) stops", () => {
+  assert.match(go({ history: { ok: false, reason: "the baseline bbbbbbbb isn't on aaaaaaaa's first-parent line" } }).reason, /history doesn't hold the records: the baseline/);
+  assert.equal(go({ history: undefined }).action, "stop", "no history given is no history held");
 });
 test("gates: the switch: the schedule deploys only with it on; a person's dispatch whatever it says", () => {
   for (const enabled of [false, undefined, "true"]) assert.match(go({ enabled }).reason, /automatic deploy is off/, String(enabled));
@@ -400,7 +412,7 @@ test("ack_drift: a person's dispatch deploys past drift only acknowledging exact
   // (drift acknowledged doesn't pass the other gates: a migration still needs its own acknowledgment, and core's sync
   // change its own stop)
   assert.match(by({ ackDrift: D, migrations: [...MIG, { name: "web/share/migrations/9999_x.sql", sha256: "4".repeat(64) }] }).reason, /D1: migration files differ/);
-  assert.match(by({ ackDrift: D, syncChanged: ["web/sync-protocol/x.ts"] }).reason, /core changed/);
+  assert.match(by({ ackDrift: D, syncChanged: ["web/sync-protocol/x.ts"] }).reason, /the sync protocol changed/);
   // (and nothing drifted: an ack_drift input changes nothing)
   assert.equal(go({ event: "workflow_dispatch", ackDrift: D }).action, "deploy");
   assert.doesNotMatch(go({ event: "workflow_dispatch", ackDrift: D }).reason, /drifted/);
@@ -448,191 +460,6 @@ test("ack_sync: a person's dispatch deploys past core's sync change only acknowl
     assert.equal(r.action, "deploy", JSON.stringify(sc));
     assert.equal(r.probe, undefined);
     assert.doesNotMatch(r.reason, /sync file/);
-  }
-});
-
-// ---- a person's re-baseline after a machinery-only change (rebaseline.mjs)
-const T = "c".repeat(40);
-const rb = (o = {}) => planRebaseline({ base: { ...seed, engine: "7b88dff446fe93b0f4e6" }, target: T, changed: [".github/workflows/auto-dev.yml", "web/cloud/deploy/gates.mjs", "web/cloud/auto-dev/plan.mjs", "scripts/check-auto-dev-workflow.mjs", "scripts/test-check-auto-dev-workflow.mjs"], coreAtTarget: CO, migrationsAtTarget: MIG, note: "the coordinator: #65 is machinery only", ...o });
-const refusedFor = (o, re) => {
-  const r = rb(o);
-  assert.equal(r.ok, false);
-  assert.equal(r.payload, null);
-  assert.equal(r.problems.length, 1, JSON.stringify(r.problems));
-  assert.match(r.problems[0], re);
-};
-test("rebaseline: machinery-only drift records a success at the target, with the note, the drift and the baseline's content", () => {
-  const r = rb();
-  assert.deepEqual(r.problems, []);
-  assert.deepEqual(r.payload, { seed: true, cloud: T, core: CO, engine: "7b88dff446fe93b0f4e6", migrations_applied: MIG, run_id: "rebaseline", from: B0, drift: rb().payload.drift, next_deploy: [".github/workflows/auto-dev.yml"], note: "the coordinator: #65 is machinery only" });
-  // (and the deploy gates take it as the baseline: the next main over it deploys; the target itself was handled)
-  const rec = { ...r.payload, state: "success" };
-  assert.deepEqual(baselineOf([rec, seed]), rec);
-  assert.equal(go({ records: [rec, seed] }).action, "deploy");
-  assert.equal(go({ main: T, records: [rec, seed] }).action, "skip");
-});
-test("rebaseline: the switch (scripts/auto-dev.config.json) is machinery: alone, and as the enabling PR changes it; with web/ beside it, still refused", () => {
-  for (const changed of [["scripts/auto-dev.config.json"], [".github/workflows/auto-dev.yml", "web/cloud/auto-dev/test-auto-bump.mjs", "scripts/auto-dev.config.json"]]) {
-    const r = rb({ changed });
-    assert.deepEqual(r.problems, [], JSON.stringify(changed));
-    assert.deepEqual(r.payload.drift, changed);
-    // (the switch shapes no deploy's output: only auto-dev.yml is listed as taking effect at the next real deploy)
-    assert.deepEqual(r.payload.next_deploy, changed.filter((f) => f === ".github/workflows/auto-dev.yml"));
-  }
-  refusedFor({ changed: ["scripts/auto-dev.config.json", "web/cloud/site/src/index.ts"] }, /changed outside the auto-dev machinery \(that needs a deploy\): web\/site\/src\/index\.ts$/);
-  refusedFor({ changed: [".github/workflows/auto-dev.yml", "scripts/auto-dev.config.json", "web/cloud/sync/doc.ts"] }, /outside the auto-dev machinery \(that needs a deploy\): web\/sync\/doc\.ts$/);
-  // (only that exact file: a neighbour named like it is not the switch)
-  refusedFor({ changed: ["scripts/auto-dev.config.json.bak"] }, /outside the auto-dev machinery/);
-  refusedFor({ changed: ["scripts/x/auto-dev.config.json"] }, /outside the auto-dev machinery/);
-});
-test("rebaseline: each refusal for its own reason", () => {
-  refusedFor({ base: null, coreAtTarget: undefined }, /no success record/);
-  refusedFor({ target: "c".repeat(39) }, /isn't a commit/);
-  refusedFor({ target: B0 }, /already the baseline/);
-  refusedFor({ note: "   ok      " }, /a note of at least 10/);
-  refusedFor({ note: undefined }, /a note of at least 10/);
-  refusedFor({ coreAtTarget: "e".repeat(40) }, /core\.lock differs/);
-  refusedFor({ migrationsAtTarget: [...MIG, { name: "0002_x.sql", sha256: "2".repeat(64) }] }, /migrations differ/);
-  refusedFor({ migrationsAtTarget: [{ ...MIG[0], sha256: "3".repeat(64) }] }, /migrations differ/);
-  for (const f of ["web/cloud/site/src/app.ts", "web/cloud/sync/doc.ts", "core.lock", "README.md", ".github/workflows/ci.yml", "scripts/check-ci-workflow.mjs", "scripts/deployx/a.mjs", "web/share/migrations/0002_x.sql"]) {
-    refusedFor({ changed: [".github/workflows/auto-dev.yml", f] }, /outside the auto-dev machinery/);
-  }
-  refusedFor({ changed: [] }, /nothing changed/);
-  refusedFor({ base: { ...seed } }, /no engine/);
-  refusedFor({ base: { ...seed, engine: "" } }, /no engine/);
-});
-test("rebaseline: the files that shape the next deploy are listed apart (G-RB-2)", () => {
-  const changed = [".github/workflows/auto-dev.yml", "web/cloud/deploy/build-release.sh", "web/cloud/deploy/worker-config.mjs", "web/cloud/deploy/dev-output.expected.json", "web/cloud/deploy/fixtures/dev-output/a.json", "web/cloud/deploy/gates.mjs", "web/cloud/deploy/README.md", "web/cloud/auto-dev/plan.mjs", "scripts/check-auto-dev-workflow.mjs"];
-  assert.deepEqual(rb({ changed }).payload.next_deploy, changed.slice(0, 5));
-  assert.deepEqual(rb({ changed: ["web/cloud/deploy/README.md"] }).payload.next_deploy, []);
-  for (const f of ["build-release.sh", "worker-config.mjs", "make-artifact.mjs", "artifact.mjs", "check-artifact.mjs", "payload.mjs", "publish-engine.mjs", "s3.mjs", "write-secrets.mjs", "engine-check.mjs", "smoke-dev.sh", "dev-output.expected.json"]) {
-    assert.ok(DEPLOY_OUTPUT.some((re) => re.test(`web/cloud/deploy/${f}`)), f);
-  }
-});
-test("renames list both paths (G-RB-1, AD-RB-1): a move out of web/ is refused; a renamed DRIFT path stops; the overlay sees it", () => {
-  const repo = mkdtempSync(join(tmpdir(), "renames-"));
-  try {
-    const git = (...a) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8" }).trim();
-    git("init", "-q", "-b", "main");
-    mkdirSync(join(repo, "web/cloud/site"), { recursive: true });
-    mkdirSync(join(repo, "web/cloud/sync"), { recursive: true });
-    mkdirSync(join(repo, "web/cloud/deploy"), { recursive: true });
-    writeFileSync(join(repo, "web/cloud/site/cloudflare.config.ts"), "export default { name: 'sagebrush-site-dev', routes: [] };\n".repeat(4));
-    writeFileSync(join(repo, "web/cloud/sync/doc.ts"), "export const doc = 1;\n".repeat(8));
-    mkdirSync(join(repo, "web/share/migrations"), { recursive: true });
-    writeFileSync(join(repo, "web/share/migrations/0001_init.sql"), "create table t (x integer);\n".repeat(4));
-    git("add", "-A"); git("commit", "-qm", "base");
-    const a = git("rev-parse", "HEAD");
-    git("mv", "web/cloud/site/cloudflare.config.ts", "web/cloud/deploy/moved-config.ts");
-    git("commit", "-qm", "move"); const b = git("rev-parse", "HEAD");
-    git("mv", "web/cloud/sync/doc.ts", "web/cloud/sync/doc2.ts");
-    git("commit", "-qm", "rename"); const c = git("rev-parse", "HEAD");
-    // (git itself would see renames here: the control)
-    assert.equal(git("diff", "--name-only", a, b), "web/cloud/deploy/moved-config.ts");
-    const ops = gitOps(repo);
-    assert.deepEqual(ops.diffNames(a, b, []).sort(), ["web/cloud/deploy/moved-config.ts", "web/cloud/site/cloudflare.config.ts"]);
-    const r = rb({ changed: ops.diffNames(a, b, []) });
-    assert.equal(r.ok, false);
-    assert.match(r.problems.join(), /outside the auto-dev machinery[^\n]*web\/site\/cloudflare\.config\.ts/);
-    assert.deepEqual(ops.diffNames(b, c, []).sort(), ["web/cloud/sync/doc.ts", "web/cloud/sync/doc2.ts"]);
-    assert.equal(go({ drift: ops.diffNames(b, c, []) }).action, "stop");
-    assert.match(go({ drift: ops.diffNames(b, c, []) }).reason, /web\/sync\/doc\.ts/);
-    assert.deepEqual(factsFromGit(repo, a, b).protected, ["web/cloud/site/cloudflare.config.ts"]);
-    // (the bump body's migrations list, over the whole tree: a migration moved out of migrations/ is still listed)
-    mkdirSync(join(repo, "web/share/old"));
-    git("mv", "web/share/migrations/0001_init.sql", "web/share/old/0001_init.sql");
-    git("commit", "-qm", "move a migration"); const d = git("rev-parse", "HEAD");
-    assert.deepEqual(factsFromGit(repo, c, d).migrations, ["web/share/migrations/0001_init.sql"]);
-  } finally {
-    rmSync(repo, { recursive: true, force: true });
-  }
-});
-
-test("rebaseline CLI: a dry run writes nothing; --write writes the one record; a web/ change or a target off main: refused", () => {
-  const dir = mkdtempSync(join(tmpdir(), "rebaseline-"));
-  try {
-    const repo = join(dir, "repo");
-    // (the migrations are core's, at the target's core.lock: a core clone with them, given as CORE_CLONE)
-    const coreRepo = join(dir, "core");
-    mkdirSync(join(coreRepo, "web/share/migrations"), { recursive: true });
-    const cgit = (...a) => execFileSync("git", ["-C", coreRepo, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8" }).trim();
-    cgit("init", "-q");
-    writeFileSync(join(coreRepo, "web/share/migrations/0001_init.sql"), "create table t (x);\n");
-    cgit("add", "-A"); cgit("commit", "-qm", "core");
-    const CORE = cgit("rev-parse", "HEAD");
-    mkdirSync(join(repo, "web/cloud/deploy"), { recursive: true });
-    const git = (...a) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8" }).trim();
-    git("init", "-q", "-b", "main");
-    writeFileSync(join(repo, "core.lock"), CORE + "\n");
-    writeFileSync(join(repo, "web/cloud/deploy/x.mjs"), "1\n");
-    mkdirSync(join(repo, "web/cloud/site"), { recursive: true });
-    writeFileSync(join(repo, "web/cloud/site/cloudflare.config.ts"), "export default { name: 'sagebrush-site-dev', routes: [] };\n".repeat(4));
-    git("add", "-A"); git("commit", "-qm", "base");
-    const base = git("rev-parse", "HEAD");
-    writeFileSync(join(repo, "web/cloud/deploy/x.mjs"), "2\n");
-    git("commit", "-qam", "machinery"); const target = git("rev-parse", "HEAD");
-    writeFileSync(join(repo, "web/cloud/site/a.ts"), "x\n");
-    git("add", "-A"); git("commit", "-qm", "web"); const web = git("rev-parse", "HEAD");
-    git("checkout", "-q", "-b", "side", target);
-    git("mv", "web/cloud/site/cloudflare.config.ts", "web/cloud/deploy/moved-config.ts");
-    git("commit", "-qm", "move"); const moved = git("rev-parse", "HEAD");
-    const mig = [{ name: "web/share/migrations/0001_init.sql", sha256: createHash("sha256").update("create table t (x);\n").digest("hex") }];
-    // (a fake GitHub: the compare, one success record at base, and the two POSTs, logged)
-    const log = join(dir, "posts.jsonl"), fake = join(dir, "fake.mjs");
-    writeFileSync(fake, `import { appendFileSync } from "node:fs";
-const P = ${JSON.stringify({ seed: true, cloud: base, core: CORE, engine: "e1", migrations_applied: mig })};
-const j = (status, data) => new Response(JSON.stringify(data), { status });
-globalThis.fetch = async (url, o = {}) => {
-  const u = new URL(url);
-  if (o.method !== "GET") { appendFileSync(${JSON.stringify(log)}, JSON.stringify({ method: o.method, path: u.pathname, body: JSON.parse(o.body) }) + "\\n"); return j(201, { id: 42 }); }
-  if (u.pathname.includes("/compare/")) return j(200, { status: u.pathname.includes(process.env.OFF_MAIN ?? "-") ? "diverged" : "ahead" });
-  if (u.pathname.endsWith("/deployments")) return j(200, [{ id: 7, created_at: "t", payload: P }]);
-  if (u.pathname.endsWith("/deployments/7/statuses")) return j(200, [{ state: "success" }]);
-  return j(404, {});
-};
-`);
-    const cli = fileURLToPath(new URL("./rebaseline.mjs", import.meta.url));
-    const run = (args, env = {}) => {
-      try { return { code: 0, out: execFileSync(process.execPath, ["--import", pathToFileURL(fake).href, cli, ...args], { cwd: repo, encoding: "utf8", stdio: "pipe", env: { ...process.env, REPO: "o/r", GITHUB_TOKEN: "x", CORE_CLONE: coreRepo, ...env } }) }; }
-      catch (e) { return { code: e.status, out: `${e.stdout}${e.stderr}` }; }
-    };
-    const posts = () => { try { return readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
-    // (no core clone, or one without the target's core.lock: refused before anything is decided)
-    let r = run([target, "@person: machinery only, #99"], { CORE_CLONE: "" });
-    assert.notEqual(r.code, 0);
-    assert.match(r.out, /CORE_CLONE must be a clone of public sagebrush with core/);
-    r = run([target, "@person: machinery only, #99"], { CORE_CLONE: repo });
-    assert.notEqual(r.code, 0);
-    assert.match(r.out, /CORE_CLONE must be a clone of public sagebrush with core/);
-    r = run([target, "@person: machinery only, #99"]);
-    assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /a dry run/);
-    assert.match(r.out, /no changed file shapes the next deploy/);
-    assert.equal(posts().length, 0);
-    r = run([web, "@person: machinery only, #99"]);
-    assert.notEqual(r.code, 0);
-    assert.match(r.out, /outside the auto-dev machinery[^\n]*web\/site\/a\.ts/);
-    r = run([moved, "@person: machinery only, #99", "--write"]);
-    assert.notEqual(r.code, 0);
-    assert.match(r.out, /outside the auto-dev machinery[^\n]*web\/site\/cloudflare\.config\.ts/);
-    const orphan = git("commit-tree", `${target}^{tree}`, "-m", "unrelated");
-    r = run([orphan, "@person: machinery only, #99", "--write"]);
-    assert.notEqual(r.code, 0);
-    assert.match(r.out, /doesn't descend from the baseline/);
-    r = run([target, "@person: machinery only, #99", "--write"], { OFF_MAIN: target });
-    assert.notEqual(r.code, 0);
-    assert.match(r.out, /isn't on main/);
-    assert.equal(posts().length, 0);
-    r = run([target, "@person: machinery only, #99", "--write"]);
-    assert.equal(r.code, 0, r.out);
-    const p = posts();
-    assert.deepEqual(p.map((x) => `${x.method} ${x.path}`), ["POST /repos/o/r/deployments", "POST /repos/o/r/deployments/42/statuses"]);
-    assert.equal(p[0].body.ref, target);
-    assert.equal(p[0].body.environment, "dev-site");
-    assert.deepEqual(p[0].body.payload, { seed: true, cloud: target, core: CORE, engine: "e1", migrations_applied: mig, run_id: "rebaseline", from: base, drift: ["web/cloud/deploy/x.mjs"], next_deploy: [], note: "@person: machinery only, #99" });
-    assert.equal(p[1].body.state, "success");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -715,21 +542,68 @@ test("token-check: a PROD script that answers 200 (or anything but 401/403) fail
 });
 
 // ---- the served release (force-reload cloud PR A census r3 §5, §8 Q-A3: MB1a-k; a reviewer's construction)
-import { select as selectRelease, append as appendRelease, verify as verifyRelease, releaseLine } from "./release-id.mjs";
+import { derive as deriveRelease, registry as releaseRegistry, append as appendRelease, verify as verifyRelease, releaseLine, ANCHOR, ANCHOR_N, FROZEN_SHA256 } from "./release-id.mjs";
 import { checkCompat, readFloors, compatGate, artifactRelease } from "./gates.mjs";
 {
   const C1 = "1".repeat(40), C2 = "2".repeat(40);
   const reg = JSON.stringify([{ n: 1, core: C1 }, { n: 2, core: C2 }]);
   const BID = 'export const BUILD = "abc";\n';
-  test("release: select: core.lock listed exactly once gives its n", () => assert.equal(selectRelease(reg, C2), 2));
-  test("release: select refuses a core missing from the registry (MB1a)", () => assert.throws(() => selectRelease(reg, "3".repeat(40)), /listed 0 times/));
-  test("release: select refuses a duplicate pair (MB1b)", () => assert.throws(() => selectRelease(JSON.stringify([{ n: 1, core: C1 }, { n: 2, core: C1 }]), C1), /registered twice|listed 2 times/));
-  test("release: select refuses a malformed or wrong-sha registry (MB1c)", () => {
-    assert.throws(() => selectRelease("not json", C1), /isn't JSON/);
-    assert.throws(() => selectRelease(JSON.stringify([{ n: 1, core: "x" }]), C1), /40 lowercase hex/);
-    assert.throws(() => selectRelease(reg, "zz"), /40-hex/);
+  // (the release n of a commit: ANCHOR_N plus its first-parent distance from the anchor, on a synthetic master)
+  test("release: derive counts master's first-parent line from the anchor; a side branch's commits, a merge's second parent, a shallow clone or an off-line anchor: refused", () => {
+    assert.equal(ANCHOR, "e27cb7314b7eb10f225c9402b6be5d572aa5c0b1");
+    assert.equal(ANCHOR_N, 64, "the frozen registry ends at n63: the anchor is 64");
+    const committed = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "sync", "releases.json"));
+    assert.equal(createHash("sha256").update(committed).digest("hex"), FROZEN_SHA256, "web/cloud/sync/releases.json is the frozen registry");
+    assert.deepEqual(JSON.parse(committed).at(-1), { n: 63, core: "177d860e9153b515379ae1d466eeb804f10254e6" });
+    const d = mkdtempSync(join(tmpdir(), "derive-"));
+    try {
+      const g = (...a) => execFileSync("git", ["-C", d, "-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { encoding: "utf8" }).trim();
+      g("init", "-q", "-b", "master");
+      const commit = (m) => { g("commit", "-q", "--allow-empty", "-m", m); return g("rev-parse", "HEAD"); };
+      commit("before");
+      const A = commit("anchor"), A1 = commit("one"), A2 = commit("two");
+      const n = (m, anchor = A) => deriveRelease(d, m, { anchor, anchorN: 64 });
+      assert.deepEqual([n(A), n(A1), n(A2)], [64, 65, 66]);
+      // (a side branch merged into master: the merge counts once; the side's own commits are on no first-parent line from master)
+      g("checkout", "-q", "-b", "side", A1);
+      const S1 = commit("side one"), S2 = commit("side two");
+      g("checkout", "-q", "master");
+      g("merge", "-q", "--no-ff", "-m", "merge side", "side");
+      const MG = g("rev-parse", "HEAD");
+      assert.equal(n(MG), 67, "a merge commit on master counts once");
+      // (a side branch's own commit has its own first-parent line through the anchor: its n says nothing about master,
+      // which is why only master's head is ever built for a deploy, and the plan checks the baseline is on M's line)
+      assert.equal(n(S2), 67);
+      assert.throws(() => n(MG, S1), /isn't on .*first-parent line/, "an anchor on a side branch merged in");
+      assert.throws(() => n("0".repeat(40)), /isn't in the clone/);
+      assert.throws(() => n("x"), /not a commit/);
+      // (the registry a build bundles: the frozen list as committed, then one entry per first-parent commit from the
+      // anchor, the merge once and the side branch's commits never; a frozen list that changed is refused)
+      const frozen = "[\n" + [1, 2, 3].map((k) => `  {"n": ${k}, "core": "${String(k).repeat(40)}"}`).join(",\n") + "\n]\n";
+      const fsha = createHash("sha256").update(frozen).digest("hex");
+      const reg = JSON.parse(releaseRegistry(d, MG, frozen, { floor: 0, anchor: A, anchorN: 4, frozenSha: fsha }));
+      assert.deepEqual(reg.map((e) => [e.n, e.core]), [[1, "1".repeat(40)], [2, "2".repeat(40)], [3, "3".repeat(40)], [4, A], [5, A1], [6, A2], [7, MG]]);
+      assert.ok(releaseRegistry(d, MG, frozen, { floor: 0, anchor: A, anchorN: 4, frozenSha: fsha }).startsWith(frozen.slice(0, -3)), "the frozen entries byte for byte");
+      assert.throws(() => releaseRegistry(d, MG, frozen.replace('"n": 3', '"n": 4'), { floor: 0, anchor: A, anchorN: 4, frozenSha: fsha }), /isn't the frozen registry/);
+      assert.throws(() => releaseRegistry(d, MG, frozen, { floor: 0, anchor: A, anchorN: 5, frozenSha: fsha }), /isn't n1\.\.n4/);
+      // (pruned below the compat floor C: kept from C on, the served n always the last; C above it, or no C, refused)
+      const at = (floor) => JSON.parse(releaseRegistry(d, MG, frozen, { floor, anchor: A, anchorN: 4, frozenSha: fsha })).map((e) => e.n);
+      assert.deepEqual(at(0), [1, 2, 3, 4, 5, 6, 7]);
+      assert.deepEqual(at(1), [1, 2, 3, 4, 5, 6, 7]);
+      assert.deepEqual(at(3), [3, 4, 5, 6, 7]);
+      assert.deepEqual(at(6), [6, 7]);
+      assert.deepEqual(at(7), [7], "C at the served n: only it");
+      for (const C of [0, 2, 5, 7]) assert.ok(at(C).includes(7) && at(C).every((k) => k >= C) && at(C).length === 7 - Math.max(C, 1) + 1, `C ${C}: nothing at or above C dropped`);
+      assert.throws(() => at(8), /below the compat floor C 8/);
+      for (const bad of [undefined, -1, 1.5, "3"]) assert.throws(() => at(bad), /isn't a natural number/, String(bad));
+      // (a shallow clone would miscount: refused before counting)
+      const sh = d + "-shallow";
+      execFileSync("git", ["clone", "-q", "--depth", "2", `file://${d}`, sh]);
+      try { assert.throws(() => deriveRelease(sh, MG, { anchor: A, anchorN: 64 }), /shallow/); } finally { rmSync(sh, { recursive: true, force: true }); }
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
   });
-  test("release: select refuses n 0 (MB1d)", () => assert.throws(() => selectRelease(JSON.stringify([{ n: 0, core: C1 }]), C1), /not 1/));
   test("release: append needs exactly one BUILD (MB1e, MB1f)", () => {
     assert.throws(() => appendRelease("", 1, C1), /exactly one BUILD/);
     assert.throws(() => appendRelease(BID + BID, 1, C1), /exactly one BUILD/);
@@ -744,17 +618,17 @@ import { checkCompat, readFloors, compatGate, artifactRelease } from "./gates.mj
     assert.throws(() => verifyRelease(appendRelease(BID, 1, C1), 2, C2), /isn't exactly/);
     assert.throws(() => verifyRelease(appendRelease(BID, 2, C2) + releaseLine(2, C2) + "\n", 2, C2), /exactly one RELEASE/);
   });
-  test("release: build-release.sh selects, appends and READS BACK the served release, after web/build.ts and before cf build (MB1j)", () => {
+  test("release: build-release.sh derives, appends and READS BACK the served release, after web/build.ts and before cf build (MB1j)", () => {
     const sh = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "build-release.sh"), "utf8");
     const at = (re) => { const m = re.exec(sh); return m ? m.index : -1; };
-    const sel = at(/release-id\.mjs" select /), web = at(/\nbun web\/build\.ts/), app = at(/release-id\.mjs" append /), ver = at(/release-id\.mjs" verify /), cf = at(/\ncfbuild web\/site --mode dev/);
+    const sel = at(/release-id\.mjs derive \. "\$SHA"/), web = at(/\nbun web\/build\.ts/), app = at(/release-id\.mjs append /), ver = at(/release-id\.mjs verify /), cf = at(/\ncfbuild web\/cloud\/site --mode dev/);
     assert.ok(sel > 0 && web > sel && app > web && ver > app && cf > ver, JSON.stringify({ sel, web, app, ver, cf }));
     assert.match(sh, /export SB_RELEASE SB_CORE/);
   });
   test("build: core's wasm modules are fetched and held to their pins, the pins this core's own build (core-wasm.mjs --release, failing the build), before core's own build", () => {
     const sh = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "build-release.sh"), "utf8");
     const at = (re) => { const m = re.exec(sh); return m ? m.index : -1; };
-    const wasm = at(/\nnode "\$CLOUD\/scripts\/core-wasm\.mjs" "\$CORE" --release \|\| die /), install = at(/\npnpm install --frozen-lockfile\n/);
+    const wasm = at(/\nnode web\/cloud\/deploy\/core-wasm\.mjs \. --release \|\| die /), install = at(/\npnpm install --frozen-lockfile\n/);
     assert.ok(wasm > 0 && install > wasm, JSON.stringify({ wasm, install }));
   });
   // (the compat gate, census r3 §6: n >= C; the served site's floors read with no credential; anything but a 200 with
@@ -868,7 +742,7 @@ test("rate-limit namespaces: within each mode, every one the site, files and sup
     else if (m.index > envEnd && m.index < prodEnd) byMode.prod.push(m[1]);
     else assert.fail(`the site config binds namespace ${m[1]} outside both env branches`);
   }
-  for (const f of ["web/cloud/files/cloudflare.config.ts", "web/support/cloudflare.config.ts"]) {
+  for (const f of ["web/cloud/files/cloudflare.config.ts", "web/cloud/support/cloudflare.config.ts"]) {
     const t = readFileSync(join(root, f), "utf8");
     const both = [...t.matchAll(/namespace: dev \? "(\d+)" : "(\d+)"/g)];
     assert.ok(both.length >= 1 && [...t.matchAll(/namespace:/g)].length === both.length, `${f}: every namespace is a dev/production pair`);
@@ -918,7 +792,7 @@ test("REMOTE_TIERS: the DEV config's tiers, dev-output.expected.json's and the f
 });
 
 test("gitOps(core).migrations: core's two migration directories at a commit, merged by name; a name in both refused", async () => {
-  const { gitOps } = await import("../auto-dev/bump-plan.mjs");
+  const { gitOps } = await import("../auto-dev/git.mjs");
   const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
@@ -954,12 +828,12 @@ test("gitOps(core).migrations: core's two migration directories at a commit, mer
   }
 });
 
-// ---- the release build's core wasm (scripts/core-wasm.mjs --release): a core whose pins are another source's build
+// ---- the release build's core wasm (web/cloud/deploy/core-wasm.mjs --release): a core whose pins are another source's build
 // is refused before anything is fetched; one whose pins are its own passes that check.  A tiny core checkout with
 // core's pinsState rule (its shape: sourceOf over SOURCE_PATHS at HEAD, against pins.json's source).
 test("core-wasm --release: pending pins are refused before any fetch; pins of this source pass the check", async () => {
   const { spawnSync } = await import("node:child_process");
-  const here = dirname(new URL(import.meta.url).pathname), script = join(here, "..", "core-wasm.mjs");
+  const here = dirname(new URL(import.meta.url).pathname), script = join(here, "core-wasm.mjs");
   const core = mkdtempSync(join(tmpdir(), "sb-corewasm-"));
   const git = (...a) => spawnSync("git", ["-C", core, ...a], { encoding: "utf8" });
   try {
@@ -998,8 +872,8 @@ test("core-wasm --release: pending pins are refused before any fetch; pins of th
     assert.match(current.stderr, /wasm-fetch\.mjs failed/);
     // (the release build calls it so: every core-wasm.mjs call in build-release.sh has --release)
     const calls = readFileSync(join(here, "build-release.sh"), "utf8").split("\n").filter((l) => /core-wasm\.mjs/.test(l) && !/^\s*#/.test(l));
-    assert.ok(calls.length >= 1 && calls.every((l) => /core-wasm\.mjs"? "\$CORE" --release\b/.test(l)), "build-release.sh runs core-wasm.mjs with --release: " + JSON.stringify(calls));
-    // (without --release, as with-core.sh calls it: no pins check, as before)
+    assert.ok(calls.length >= 1 && calls.every((l) => /core-wasm\.mjs \. --release\b/.test(l)), "build-release.sh runs core-wasm.mjs with --release: " + JSON.stringify(calls));
+    // (without --release: no pins check)
     pinsWith("0".repeat(64));
     assert.doesNotMatch(run().stderr, /pins are pending/);
   } finally {

@@ -2,9 +2,9 @@
 // r3 §3), from authoritative sources only, never from a deployment payload's word:
 //   - a `dev-site` deployment at the cloud commit (its sha), created by this repository's workflow token
 //     (github-actions[bot]), whose LATEST status, read from the statuses API, is success;
-//   - the run its payload names: .github/workflows/auto-dev.yml on main in this repository, a schedule or dispatch,
+//   - the run its payload names: .github/workflows/cloud-dev.yml on master in this repository, a schedule or dispatch,
 //     completed with conclusion success, read from the Actions API, and at the same cloud commit;
-//   - core.lock at the cloud commit, read from the contents API, is exactly the core commit;
+//   - the core commit is the cloud commit itself (one repository since the hosted service moved into sagebrush);
 //   - the run's head_sha is exactly the cloud commit;
 //   - that run's release artifact, REQUIRED and downloaded from that run (the caller: `gh run download`): its MANIFEST
 //     names the same cloud, core and run, its sha256 is the one the deployment recorded, and its engine is the PROD
@@ -29,7 +29,7 @@ import { ghCliFetch } from "./gh-cli.mjs";
 export { ghCliFetch };
 
 const SHA = /^[0-9a-f]{40}$/;
-export const WORKFLOW = ".github/workflows/auto-dev.yml";
+export const WORKFLOW = ".github/workflows/cloud-dev.yml";
 export const BOT = "github-actions[bot]";
 
 /** The workflow's successful dev-site deployment at the cloud commit: { deployment, runId, manifestSha } or null. */
@@ -61,16 +61,14 @@ export async function evidence({ gh, repo, cloud, core, artifact, engine, engine
   if (!SHA.test(cloud ?? "") || !SHA.test(core ?? "")) return { ok: false, reasons: ["cloud and core must be full commits"] };
   if (!artifact) return { ok: false, reasons: ["the DEV run's downloaded artifact is required: discovery alone is never evidence"] };
   if (!/^[0-9a-f]{20}$/.test(engine ?? "") || !engineManifest) return { ok: false, reasons: ["the PROD build's engine id and its manifest are required"] };
-  const lock = await gh.get(`/repos/${repo}/contents/core.lock?ref=${cloud}`);
-  const lockText = Buffer.from(lock.content ?? "", lock.encoding === "base64" ? "base64" : "utf8").toString("utf8");
-  if (lockText !== `${core}\n`) reasons.push(`core.lock at ${cloud.slice(0, 8)} isn't ${core.slice(0, 8)}`);
+  if (core !== cloud) reasons.push(`core ${core.slice(0, 8)} isn't the cloud commit ${cloud.slice(0, 8)}: one repository has one commit`);
   let found;
   try { found = await findDeployment(gh, repo, cloud); } catch (e) { return { ok: false, reasons: [e.message] }; }
   if (!found) return { ok: false, reasons: [...reasons, `no successful dev-site deployment of ${cloud.slice(0, 8)} by the workflow (${BOT})`] };
   const run = await gh.get(`/repos/${repo}/actions/runs/${found.runId}`);
   if (run.path !== WORKFLOW) reasons.push(`run ${found.runId} is ${run.path}, not ${WORKFLOW}`);
   if (run.repository?.full_name !== repo || run.head_repository?.full_name !== repo) reasons.push(`run ${found.runId} isn't this repository's own`);
-  if (run.head_branch !== "main") reasons.push(`run ${found.runId} ran on ${run.head_branch}, not main`);
+  if (run.head_branch !== "master") reasons.push(`run ${found.runId} ran on ${run.head_branch}, not master`);
   if (!["schedule", "workflow_dispatch"].includes(run.event)) reasons.push(`run ${found.runId} was a ${run.event} event`);
   if (run.status !== "completed" || run.conclusion !== "success") reasons.push(`run ${found.runId} is ${run.status}/${run.conclusion}, not completed/success`);
   if (run.head_sha !== cloud) reasons.push(`run ${found.runId} ran at ${String(run.head_sha).slice(0, 8)}, not the cloud commit ${cloud.slice(0, 8)}`);

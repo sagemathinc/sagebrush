@@ -1,34 +1,35 @@
-// One cycle's decision (plan-auto-dev-deploy r2 §1, r3), made with no secret: what to do with the open bump PR,
-// whether to open one, and whether to deploy cloud main's head to DEV.  Reads only: the GitHub API (this repo and
-// public sagebrush) and git (a full clone of public core; this repo's history).  Every list is read to its end or
-// the cycle waits (a review's N3).
-//   planCycle({ gh, core, cloud, repo, app, checkoutHead }) -> decision: bump-plan.mjs's planBumpCycle, plus the deploy
-//   part (D), which reads the dev-site records
-//   node web/cloud/auto-dev/plan.mjs <core-clone> <cloud-clone> > decision.json
-//     (env GITHUB_TOKEN, REPO, BUMP_APP_LOGIN; CHECKOUT_HEAD: the commit these scripts are, which must be main's head)
-// core / cloud: gitOps (bump-plan.mjs).
+// One cycle's decision (plan-auto-dev-deploy r2 §1.4, r3; since the hosted service moved into sagebrush, one
+// repository and no core.lock to bump), made with no secret: whether to deploy master's head M to DEV.  Reads only:
+// the GitHub API (this repository) and git (a full clone of it).  Every list is read to its end or the cycle waits.
+//   planCycle({ gh, git, repo, checkoutHead, nOf, inputs }) -> decision: { repo, main, lock, enabled, deploy }
+//     (main: M; lock: M again, the commit the build checks out; nOf(commit): its release n, release-id.mjs derive)
+//   node web/cloud/auto-dev/plan.mjs <clone> > decision.json
+//     (env GITHUB_TOKEN, REPO; CHECKOUT_HEAD: the commit these scripts are, which must be master's head)
 import { fileURLToPath } from "node:url";
-import { SHA } from "./select.mjs";
-import { SYNC_PATHS } from "./body.mjs";
 import { makeGitHub } from "./github.mjs";
-import { planBumpCycle, gitOps, CORE } from "./bump-plan.mjs";
+import { gitOps, SHA, SYNC_PATHS } from "./git.mjs";
+import { enabledAt } from "./flag.mjs";
+import { pinsStateAt } from "./pins.mjs";
 import { decideDeploy, baselineOf } from "../deploy/gates.mjs";
 import { readRecords } from "../deploy/records.mjs";
+import { derive } from "../deploy/release-id.mjs";
 
-export { gitOps, CORE };
-export const REQUIRED_CLOUD_JOBS = ["cloud", "cloud-lti"];
+// (master's push run of `ci` at M, and the jobs the hosted service needs in it)
+export const CI_WORKFLOW = "ci";
+export const REQUIRED_JOBS = ["web-sync (hosted-sync)", "web-sync (hosted-site)", "web-sync (hosted-ui)", "web-sync (hosted-tiered)", "web-sync (hosted-portable)", "web-sync (lti)", "web-sync (lti-b)"];
 
-// every run of name at sha (as listed) green on its first attempt, with its attempt-1 jobs green: { green } | { wait } | { red }
-async function runsGreen(gh, repo, runs, name, required) {
-  const mine = runs.filter((r) => r.name === name);
-  if (!mine.length) return { wait: true, reason: `no ${name} run yet` };
+// every `ci` run at M, read from the API: a push to master, its first attempt, completed green, and each required job
+// green: { green } | { wait } | { red }.  Nothing here comes from an event payload a pull request could set.
+export async function ciGreen(gh, repo, runs, main) {
+  const mine = runs.filter((r) => r.name === CI_WORKFLOW && r.event === "push" && r.head_branch === "master" && r.head_sha === main);
+  if (!mine.length) return { wait: true, reason: `no push run of ${CI_WORKFLOW} at ${main.slice(0, 8)} yet` };
   for (const r of mine) {
-    if (r.run_attempt !== 1) return { red: true, reason: `${name} run ${r.id} was re-run (attempt ${r.run_attempt})` };
-    if (r.status !== "completed") return { wait: true, reason: `${name} run ${r.id} is ${r.status}` };
-    if (r.conclusion !== "success") return { red: true, reason: `${name} run ${r.id} concluded ${r.conclusion}` };
+    if (r.run_attempt !== 1) return { red: true, reason: `${CI_WORKFLOW} run ${r.id} was re-run (attempt ${r.run_attempt})` };
+    if (r.status !== "completed") return { wait: true, reason: `${CI_WORKFLOW} run ${r.id} is ${r.status}` };
+    if (r.conclusion !== "success") return { red: true, reason: `${CI_WORKFLOW} run ${r.id} concluded ${r.conclusion}` };
     const { items: jobs, complete } = await gh.list(`/repos/${repo}/actions/runs/${r.id}/attempts/1/jobs`, "jobs");
     if (!complete) return { wait: true, reason: `run ${r.id}'s jobs weren't all read` };
-    for (const j of required) {
+    for (const j of REQUIRED_JOBS) {
       const js = jobs.filter((x) => x.name === j);
       if (js.length !== 1 || js[0].conclusion !== "success") return { red: true, reason: `run ${r.id}: job ${j} ${js.length === 1 ? js[0].conclusion : `x${js.length}`}` };
     }
@@ -44,40 +45,59 @@ export function inputsFrom(env) {
   return { event: env.EVENT ?? "schedule", ack: json(env.ACK), ackDrift: json(env.ACK_DRIFT), ackSync: json(env.ACK_SYNC), resume: env.RESUME === "true" };
 }
 
-export async function planCycle({ gh, core, cloud, repo, app, checkoutHead, inputs = { event: "schedule", ack: null, ackDrift: null, ackSync: null, resume: false } }) {
-  const out = await planBumpCycle({ gh, core, cloud, repo, app, checkoutHead });
-  const { main, lock } = out;
+// Whether master's history still holds the baseline: on M's first-parent line, and (unless it is the seed, whose n is
+// the frozen registry's) still deriving its recorded n.  { ok } | { ok: false, reason }
+export function historyOf(git, base, main, nOf) {
+  if (!base) return { ok: true };
+  if (!git.has(base.cloud)) return { ok: false, reason: `the baseline ${base.cloud.slice(0, 8)} isn't in the clone` };
+  if (!git.isFirstParentAncestor(base.cloud, main)) return { ok: false, reason: `the baseline ${base.cloud.slice(0, 8)} isn't on ${main.slice(0, 8)}'s first-parent line` };
+  if (base.seed) return { ok: true };
+  let n;
+  try { n = nOf(base.cloud); } catch (e) { return { ok: false, reason: `the baseline's n: ${e.message}` }; }
+  if (n !== base.n) return { ok: false, reason: `the baseline ${base.cloud.slice(0, 8)} recorded n ${base.n}, and derives ${n} now` };
+  return { ok: true };
+}
 
-  // ---- D: the DEV deploy of main's head (§1.4).  Only here: bump.mjs re-plans with planBumpCycle, which can't read
-  // the records (the App's token has no deployments scope: run 40968140767 failed on that read, 403)
-  const mainRuns = await gh.list(`/repos/${repo}/actions/runs?head_sha=${main}&event=push&branch=main`, "workflow_runs");
-  const ci = mainRuns.complete ? await runsGreen(gh, repo, mainRuns.items, "ci", REQUIRED_CLOUD_JOBS) : { wait: true, reason: "main's runs weren't all read" };
+export async function planCycle({ gh, git, repo, checkoutHead, nOf, inputs = { event: "schedule", ack: null, ackDrift: null, ackSync: null, resume: false } }) {
+  const main = (await gh.get(`/repos/${repo}/branches/master`)).commit.sha;
+  // (the scripts deciding are master's own; if master moved after the checkout, the next cycle decides)
+  if (checkoutHead !== undefined && checkoutHead !== main) throw new Error(`the checkout is ${String(checkoutHead).slice(0, 8)}, master is ${main.slice(0, 8)}: master moved during this cycle, the next one decides`);
+  if (!git.has(main)) throw new Error(`master ${main.slice(0, 8)} isn't in the clone: fetch first`);
+  // (the switch, at M: off unless web/cloud/deploy/auto-dev.config.json says exactly {"enabled": true}, flag.mjs)
+  const enabled = enabledAt(git.show, main);
+  const out = { repo, main, lock: main, enabled };
+
+  const runs = await gh.list(`/repos/${repo}/actions/runs?head_sha=${main}&event=push&branch=master`, "workflow_runs");
+  let ci = runs.complete ? await ciGreen(gh, repo, runs.items, main) : { wait: true, reason: "master's runs weren't all read" };
+  // (an engine whose wasm pins aren't its own source's build is never built: core-wasm.mjs --release refuses it)
+  const pins = pinsStateAt(git, main);
+  if (ci.green && pins.state !== "current") ci = { wait: true, reason: `the wasm pins at ${main.slice(0, 8)} are ${pins.state}${pins.reason ? ` (${pins.reason})` : ""}` };
   const { records, complete } = await readRecords(gh, repo);
-  if (!complete) out.deploy = { action: "skip", reason: "the dev-site records weren't all read" };
-  else {
-    const base = baselineOf(records);
-    const coreAtMain = lock;
-    const facts = base ? {
-      migrations: core.migrations(coreAtMain),
-      drift: cloud.diffNames(base.cloud, main, []),
-      syncChanged: core.has(base.core) && core.has(coreAtMain) ? core.diffNames(base.core, coreAtMain, SYNC_PATHS) : ["(core commits missing from the clone)"],
-    } : {};
-    // (whether main's site Worker answers /api/version: the post-deploy check needs the stamp only once it does)
-    let versionRoute = false;
-    try { versionRoute = /\bhandleVersion\(request, BUILD_ID\)/.test(cloud.show(main, "web/cloud/site/src/index.ts")); } catch {}
-    out.deploy = { ...decideDeploy({ main, ci: { green: !!ci.green, reason: ci.reason }, records, ...facts, enabled: out.enabled, event: inputs.event, ack: inputs.ack, ackDrift: inputs.ackDrift ?? null, ackSync: inputs.ackSync ?? null, resume: inputs.resume }), main, core: coreAtMain, migrations: facts.migrations ?? null, versionRoute, baseline: base ? { cloud: base.cloud, core: base.core, seed: !!base.seed, n: Number.isSafeInteger(base.n) ? base.n : null, worker_version: typeof base.worker_version === "string" ? base.worker_version : null, stamp: base.stamp === true } : null };
-  }
+  if (!complete) { out.deploy = { action: "skip", reason: "the dev-site records weren't all read" }; return out; }
+  const base = baselineOf(records);
+  let n = null;
+  try { n = nOf(main); } catch (e) { out.nRefused = e.message; }
+  const facts = base ? {
+    migrations: git.migrations(main),
+    drift: git.has(base.cloud) ? git.diffNames(base.cloud, main, []) : ["(the baseline's commit is missing from the clone)"],
+    syncChanged: git.has(base.core) ? git.diffNames(base.core, main, SYNC_PATHS) : ["(the baseline's core commit is missing from the clone)"],
+  } : {};
+  // (whether M's site Worker answers /api/version: the post-deploy check needs the stamp only once it does)
+  let versionRoute = false;
+  try { versionRoute = /\bhandleVersion\(request, BUILD_ID\)/.test(git.show(main, "web/cloud/site/src/index.ts")); } catch {}
+  const history = historyOf(git, base, main, nOf);
+  out.deploy = { ...decideDeploy({ main, n, history, ci: { green: !!ci.green, reason: ci.reason }, records, ...facts, enabled, event: inputs.event, ack: inputs.ack, ackDrift: inputs.ackDrift ?? null, ackSync: inputs.ackSync ?? null, resume: inputs.resume }), main, core: main, n, migrations: facts.migrations ?? null, versionRoute, baseline: base ? { cloud: base.cloud, core: base.core, seed: !!base.seed, n: Number.isSafeInteger(base.n) ? base.n : null, worker_version: typeof base.worker_version === "string" ? base.worker_version : null, stamp: base.stamp === true } : null };
   return out;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [coreDir, cloudDir] = process.argv.slice(2);
+  const [dir] = process.argv.slice(2);
   try {
-    if (!coreDir || !cloudDir || !process.env.REPO || !process.env.BUMP_APP_LOGIN) throw new Error("usage: REPO=o/r BUMP_APP_LOGIN=x[bot] CHECKOUT_HEAD=<sha> node web/cloud/auto-dev/plan.mjs <core-clone> <cloud-clone>");
-    // (a review's N-R4-1: required, so the G-R3-3 guard can't be skipped by a missing variable)
+    if (!dir || !process.env.REPO) throw new Error("usage: REPO=o/r CHECKOUT_HEAD=<sha> node web/cloud/auto-dev/plan.mjs <clone>");
+    // (required, so the checkout guard can't be skipped by a missing variable)
     if (!SHA.test(process.env.CHECKOUT_HEAD ?? "")) throw new Error("CHECKOUT_HEAD must be the checkout's commit (40 hex digits): the plan decides only for the commit its scripts are");
     const gh = makeGitHub({ token: process.env.GITHUB_TOKEN });
-    const d = await planCycle({ gh, core: gitOps(coreDir), cloud: gitOps(cloudDir), repo: process.env.REPO, app: process.env.BUMP_APP_LOGIN, checkoutHead: process.env.CHECKOUT_HEAD, inputs: inputsFrom(process.env) });
+    const d = await planCycle({ gh, git: gitOps(dir), repo: process.env.REPO, checkoutHead: process.env.CHECKOUT_HEAD, nOf: (m) => derive(dir, m), inputs: inputsFrom(process.env) });
     process.stdout.write(JSON.stringify(d, null, 1) + "\n");
   } catch (e) {
     console.error(`FAILED: ${e.message}`);

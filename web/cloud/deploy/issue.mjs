@@ -6,7 +6,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { makeGitHub } from "../auto-dev/github.mjs";
-import { plain } from "../auto-dev/body.mjs";
+// (a comment's text: no backticks, no @-mentions, no control characters)
+const plain = (s) => String(s).replace(/`/g, "'").replace(/@/g, "@\u200b").replace(/[\u0000-\u001f\u007f]/g, " ");
 
 export const LABEL = "auto-dev";
 

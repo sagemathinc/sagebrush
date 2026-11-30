@@ -6,8 +6,6 @@ const SHA = /^[0-9a-f]{40}$/;
 try {
   const d = JSON.parse(readFileSync(process.argv[2], "utf8"));
   const out = {
-    pr_action: d.pr?.action ?? "none",
-    bump: d.bump ? "yes" : "no",
     deploy_action: d.deploy?.action ?? "none",
     // (the deploy runs the DEV size probe and purge canary: a deploy that acknowledges core's sync change, gates.mjs)
     probe: d.deploy?.action === "deploy" && d.deploy?.probe === true ? "yes" : "no",
@@ -15,7 +13,8 @@ try {
     core: d.lock,
   };
   if (!SHA.test(out.main) || !SHA.test(out.core)) throw new Error("the decision's main or core isn't a commit");
-  if (!/^(none|merge|wait|block|close|supersede|noop)$/.test(out.pr_action) || !/^(none|deploy|skip|stop)$/.test(out.deploy_action)) throw new Error("an unknown action");
+  if (out.main !== out.core) throw new Error("the decision's main and core differ: one repository has one commit");
+  if (!/^(none|deploy|skip|stop)$/.test(out.deploy_action)) throw new Error("an unknown action");
   for (const [k, v] of Object.entries(out)) process.stdout.write(`${k}=${v}\n`);
 } catch (e) {
   console.error(`FAILED: ${e.message}`);
