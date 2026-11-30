@@ -100,6 +100,20 @@
       "stderr": ""
     },
     {
+      "item": 1,
+      "id": "sage_dunder_globals",
+      "oracle": "Sage 10.10",
+      "module": "__all__ = ['f']\ndef f():\n    '''\n    sage: __all__\n    ['f']\n    '''\n",
+      "results": [
+        {
+          "got": "['f']\n",
+          "error": null,
+          "ok": true
+        }
+      ],
+      "stderr": ""
+    },
+    {
       "item": 2,
       "id": "wrong_exception_type",
       "oracle": "CPython 3.14.10",
@@ -264,6 +278,25 @@
       "id": "exception_str_failed",
       "oracle": "CPython 3.14.10",
       "doc": ">>> class E(Exception):\n...     __module__ = 'builtins'\n...     def __str__(self): raise RuntimeError\n>>> raise E()\nTraceback (most recent call last):\n  ...\nE: <exception str() failed>",
+      "results": [
+        {
+          "got": "",
+          "error": null,
+          "ok": true
+        },
+        {
+          "got": "",
+          "error": "E",
+          "ok": true
+        }
+      ],
+      "stderr": ""
+    },
+    {
+      "item": 2,
+      "id": "exception_str_system_exit",
+      "oracle": "CPython 3.14.10",
+      "doc": ">>> class E(Exception):\n...     __module__ = 'builtins'\n...     def __str__(self): raise SystemExit(7)\n>>> raise E()\nTraceback (most recent call last):\n  ...\nE: <exception str() failed>",
       "results": [
         {
           "got": "",
@@ -655,6 +688,13 @@
       "parseError": "ValueError"
     },
     {
+      "item": 6,
+      "id": "invalid_option_after_comment",
+      "oracle": "CPython 3.14.10",
+      "doc": ">>> print('ran') # reason # doctest: +NO_SUCH_OPTION\nran",
+      "parseError": "ValueError"
+    },
+    {
       "item": 7,
       "id": "python_no_ellipsis",
       "oracle": "CPython 3.14.10",
@@ -762,6 +802,14 @@
       "id": "skip_directive",
       "oracle": "CPython 3.14.10",
       "doc": ">>> print('ran') # doctest: +SKIP\nwrong",
+      "results": [],
+      "stderr": ""
+    },
+    {
+      "item": 7,
+      "id": "skip_after_comment",
+      "oracle": "CPython 3.14.10",
+      "doc": ">>> print('ran') # reason # doctest: +SKIP\nwrong",
       "results": [],
       "stderr": ""
     },

@@ -226,13 +226,13 @@ def _flags(src, sage):
         if t:
             flags[t.group(1) + " tol"] = t.group(2)
     else:
-        for comment in _comments("\n".join(src)):
-            m = re.match(r"\s*doctest:\s*(.*)", comment)
-            if m:
-                for option in m.group(1).replace(",", " ").split():
-                    if option[0] not in "+-" or option[1:] not in _OPTIONS:
-                        raise ValueError("invalid doctest option: %r" % option)
-                    flags[option[1:]] = option[0] == "+"
+        # (as CPython's doctest: a directive is found anywhere in the source,
+        # also after other comment text, and runs to the end of its line)
+        for m in re.finditer(r"(?m)#\s*doctest:\s*([^\n'\"]*)$", "\n".join(src) + "\n"):
+            for option in m.group(1).replace(",", " ").split():
+                if option[0] not in "+-" or option[1:] not in _OPTIONS:
+                    raise ValueError("invalid doctest option: %r" % option)
+                flags[option[1:]] = option[0] == "+"
     return flags
 
 
@@ -457,9 +457,10 @@ def _fresh(sage, globs):
         from _sage_lazy import session
         session(ns.__dict__)
         if globs is not None:
-            # (as Sage 10.10: the module's names shadow Sage's, and the
-            # session's __name__ stays __main__)
-            ns.__dict__.update((k, v) for k, v in globs.items() if not (k.startswith("__") and k.endswith("__")))
+            # (as Sage 10.10: the module's names, dunder names like __all__
+            # included, shadow Sage's, and the session's __name__ stays
+            # __main__)
+            ns.__dict__.update((k, v) for k, v in globs.items() if k != "__name__")
     elif globs is not None:
         ns.__dict__.update(globs)
     return ns
@@ -474,9 +475,11 @@ def _display(value):
 
 
 def _safe_string(value, what, func=str):
+    # (as CPython's traceback._safe_string: any exception, even SystemExit,
+    # gives the placeholder)
     try:
         return func(value)
-    except Exception:
+    except BaseException:
         return "<%s %s() failed>" % (what, func.__name__)
 
 
