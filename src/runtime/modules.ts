@@ -1700,6 +1700,14 @@ newBuiltinModule("math", (m) => {
 
 // ------------------------------------------------------------------ __future__
 
+// The Python functions standing for CPython's C functions (lib/_operator.py's, warnings.warn's), by their
+// code's file and def line, as a frame knows its function: CPython has no frames for them, so the frame a
+// warning is attributed to skips theirs (index.ts, sys._sagebrush_warning_frame)
+export const cFunctions = new Set<string>();
+function standsForC(f: any): void {
+  if (typeof f === "function" && typeof f.$line === "number") cFunctions.add(`${unbox(getattr(getattr(f, "__code__"), "co_filename"))}:${f.$line}`);
+}
+
 // A type's attribute as CPython's _PyType_Lookup finds it: from the type's
 // own MRO and dicts, raw, with no descriptor, metaclass property or
 // __getattribute__ consulted (lib/io.py's special-method lookup).
@@ -1719,12 +1727,17 @@ newBuiltinModule("_pyjs_types", (m) => {
   }, "lookup");
   // (a hook's int result checked as everywhere else, O.intResult: an int; a
   // strict subclass's value with the DeprecationWarning; else TypeError)
-  // (its caller is a lib function standing for a C one, lib/_operator.py's index: the warning
-  // belongs to that function's caller, as CPython's PyNumber_Index warns from C)
-  m.int_result = builtin((what: any, r: any) => O.intResult(String(what), r, 2), "int_result");
+  m.int_result = builtin((what: any, r: any) => O.intResult(String(what), r), "int_result");
+  // (a Python function standing for one of CPython's C functions, which has no frame there: the frame a
+  // warning is attributed to is never its, standsForC)
+  m.stands_for_c = builtin((f: any) => {
+    standsForC(f);
+    return f;
+  }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
   // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are)
   m.as_builtin = builtin((f: any, module: any) => {
+    standsForC(f);
     const w: any = (...a: any[]) => callObj(f, a);
     w.$kw = (pos: any[], names: string[], values: any[]) => callKw(f, pos, names, values);
     builtin(w, String(getattr(f, "__name__")));

@@ -1073,6 +1073,7 @@ interface Frame {
   // a def or lambda)
   kind?: string;
   info: ScriptInfo;
+  first?: number; // (the def's line: its function's header, where V8 gives the enclosing position)
 }
 
 // The frames an exception was raised through, outermost first, and whether
@@ -1130,7 +1131,7 @@ function pyFrames(sites: any[]): Frame[] {
     if (kind === "module" || raw === "") name = "<module>";
     const at = cs.getEnclosingLineNumber?.();
     const fn = at === undefined ? `${info.filename}:${name}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
-    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info });
+    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at] });
   }
   return frames.reverse();
 }
@@ -1259,8 +1260,14 @@ function incomplete(fn: string, n: number): never {
 function frameAt(fn: string, depth: any): PyFrame | null {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   const d = Math.max(0, depth === undefined ? 0 : cIntArg(depth));
-  const c = withSites((s) => (isCallSites(s) ? readFrames(s) : null), true);
-  if (c === null) return raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+  return frameIn(fn, capture(fn), d);
+}
+// (the frames here, where they can be verified)
+function capture(fn: string): Capture {
+  if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+  return withSites((s) => (isCallSites(s) ? readFrames(s) : null), true) ?? raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
+}
+function frameIn(fn: string, c: Capture, d: number): PyFrame | null {
   if (d < c.frames.length) return frameOf(c, d);
   if (c.complete) return null;
   return incomplete(fn, c.frames.length);
@@ -1346,9 +1353,17 @@ frames is a RuntimeError rather than None (see sys._getframe).`;
 for (const f of [getframe, getframemodulename]) f.__module__ = "sys";
 M.sysExtras._getframe = getframe;
 M.sysExtras._getframemodulename = getframemodulename;
-// warnings.warn's own frame is one level above its Python caller. Keep the
-// warning path independent of the replaceable sys._getframe attribute.
-M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => frameAt("_getframe", 1), "_sagebrush_warning_frame");
+// The frame a warning starts from: its caller's, with the frames of Python functions standing for C ones
+// (M.cFunctions: warnings.warn's own, lib/_operator.py's) dropped from the chain, f_back too, as CPython's
+// stacklevel counts Python frames and a C function has none. Keep the warning path independent of the
+// replaceable sys._getframe attribute.
+M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => {
+  const c = capture("_getframe");
+  const keep = c.frames.map((f) => !M.cFunctions.has(`${f.file}:${f.first}`));
+  const python: Capture = { frames: c.frames.filter((_, i) => keep[i]), globals: c.globals.filter((_, i) => keep[i]), complete: c.complete, made: [] };
+  // (the helper's own caller, warnings.warn, is the first frame: dropped as standing for C, or else skipped here)
+  return frameIn("_getframe", python, keep[0] ? 1 : 0);
+}, "_sagebrush_warning_frame");
 
 // The frames of a handled exception's traceback, as CPython's: from the
 // frame that caught it (excEnter records which function that was) to where

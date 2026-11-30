@@ -139,6 +139,34 @@ for action in (None, "always", "main error"):
             outcome = "DeprecationWarning"
         print("operator.index caller", action, outcome, [(item.category.__name__, item.filename, item.lineno) for item in log])
 
+# Functions standing for C ones (warnings', operator's, functools.partial's call) have no frames: stacklevel
+# counts Python frames, and a stacklevel 1 warning skips no bootstrap-named frame.
+import functools
+
+def lower_level():
+    w.warn("lower", stacklevel=2)
+
+bootstrap = {"__name__": "bootstrap_like", "operator": operator, "ToIndex": ToIndex}
+exec(compile("def convert():\n    return operator.index(ToIndex())\n", "<importlib _bootstrap probe>", "exec"), bootstrap)
+outer = {"__name__": "probe_outer", "convert": bootstrap["convert"]}
+exec(compile("def call_convert():\n    return convert()\n", "outer.py", "exec"), outer)
+c_calls = []
+c_calls.append(("warn_explicit lineno", "warnings", lambda: w.warn_explicit("explicit", UserWarning, "a.py", ToIndex())))
+c_calls.append(("warn stacklevel", "warnings", lambda: w.warn("level", UserWarning, ToIndex())))
+c_calls.append(("operator.call", "operator", lambda: operator.call(operator.index, ToIndex())))
+c_calls.append(("partial", "functools", lambda: functools.partial(operator.index, ToIndex())()))
+c_calls.append(("bootstrap name", "probe_outer", outer["call_convert"]))
+c_calls.append(("operator.call stacklevel 2", "operator", lambda: operator.call(lower_level)))
+c_calls.append(("partial stacklevel 2", "functools", lambda: functools.partial(lower_level)()))
+for label, module, call in c_calls:
+    with w.catch_warnings(record=True, action="always") as log:
+        w.filterwarnings("error", category=DeprecationWarning, module="^%s$" % module)
+        try:
+            outcome = call()
+        except DeprecationWarning:
+            outcome = "DeprecationWarning"
+        print("c frames", label, outcome, [(item.category.__name__, item.filename, item.lineno) for item in log])
+
 class LyingPrefixes(tuple):
     def __len__(self):
         return 1

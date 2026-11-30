@@ -2388,19 +2388,18 @@ export function shimName(r: any, base: string): string | null {
   return null;
 }
 const resultTypeName = (r: any) => (typeOf(r).$module === "numpy" ? `numpy.${typeName(r)}` : typeName(r));
-export function deprecationWarning(msg: string, stacklevel = 1): void {
+export function deprecationWarning(msg: string): void {
   // (stacklevel 1, as CPython's builtins' PyErr_WarnEx(..., 1): a builtin has no frame of its own, so the
-  // warning belongs to the Python code that called it; 2 from a lib function standing for a C one, whose
-  // own frame CPython doesn't have)
-  callObj(getattr(hooks.importModule("warnings"), "warn"), [msg, T.DeprecationWarning, stacklevel]);
+  // warning belongs to the Python code that called it)
+  callObj(getattr(hooks.importModule("warnings"), "warn"), [msg, T.DeprecationWarning, 1]);
 }
-export function deprecatedSubclass(what: string, r: any, base: string, stacklevel = 1): void {
-  deprecationWarning(`${what} returned non-${base} (type ${resultTypeName(r)}).  The ability to return an instance of a strict subclass of ${base} is deprecated, and may be removed in a future version of Python.`, stacklevel);
+export function deprecatedSubclass(what: string, r: any, base: string): void {
+  deprecationWarning(`${what} returned non-${base} (type ${resultTypeName(r)}).  The ability to return an instance of a strict subclass of ${base} is deprecated, and may be removed in a future version of Python.`);
 }
-export function intResult(what: string, r: any, stacklevel = 1): number | bigint {
+export function intResult(what: string, r: any): number | bigint {
   if ((typeof r === "number" && isInt(r)) || typeof r === "bigint") return r;
   if (typeof r === "boolean" || (r instanceof PrimBox && typeOf(r).$mro.includes(T.int) && shimName(r, "int") === null)) {
-    deprecatedSubclass(what, r, "int", stacklevel);
+    deprecatedSubclass(what, r, "int");
     return typeof r === "boolean" ? +r : r.$v;
   }
   return raise(T.TypeError, `${what} returned non-int (type ${shimName(r, "int") ?? typeName(r)})`);
