@@ -275,16 +275,20 @@ def _conv(F, x):
 
 
 def _admit(n, what):
-    """Refuse, before any coefficient list is built, a dense polynomial of more than the
-    exact polynomials' _MAX_DENSE_COEFFS coefficients (the memory guard's error, at 8 bytes a
-    coefficient, a lower bound), as _sage_poly refuses converting one (examples: the
-    ring's __call__).
+    """Refuse, before any coefficient list is built, a dense polynomial of n coefficients
+    that the memory guard doesn't admit (16 bytes a coefficient, the list and the
+    constructor's copy, as _sage_poly admits converting one; examples: the ring's
+    __call__).
     """
-    import _sage_poly
-    cap = _sage_poly._MAX_DENSE_COEFFS
-    if n > cap:
+    import _capacity
+    need = n * 16
+    limit = _capacity.effective_guard_bytes(_capacity.capacity())
+    if limit is None:
+        # (no capacity record: the memory guards' usual allowance)
+        limit = _capacity.heap_figure() // 4
+    if need > limit:
         import _memguard
-        raise _memguard.memory_guard(what, n * 8, cap * 8, "one polynomial", fixed=True)
+        raise _memguard.memory_guard(what, need, limit, "one polynomial")
 
 
 def _one(B):
@@ -475,20 +479,21 @@ class PolynomialRingInexact:
             t^2 + 1.00000000000000
 
         Growing operations are admitted before their coefficients are built: a shift and a power
-        past the bound, and (with the bound lowered to 11 for the example) a product and a square::
+        past the bound, and (with the memory allowance lowered to 11 coefficients for the example) a product and a square::
 
             sage: def refused(f):  # sagebrush only
             ....:     try:
             ....:         f()
             ....:     except MemoryError as e:
             ....:         return str(e).splitlines()[1].split(" needs")[0]
-            sage: refused(lambda: t.shift(2^20)), refused(lambda: (t + 1)^(2^20))  # sagebrush only
-            ('Shifting a polynomial of degree 1 by 1048576', 'A power of degree 1048576 of a polynomial')
-            sage: import _sage_poly; cap = _sage_poly._MAX_DENSE_COEFFS; _sage_poly._MAX_DENSE_COEFFS = 11  # sagebrush only
+            sage: refused(lambda: t.shift(2^40)), refused(lambda: (t + 1)^(2^40))  # sagebrush only
+            ('Shifting a polynomial of degree 1 by 1099511627776', 'A power of degree 1099511627776 of a polynomial')
+            sage: import _capacity; h, g = _capacity.heap_figure, _capacity.effective_guard_bytes  # sagebrush only
+            sage: _capacity.effective_guard_bytes = lambda c: None; _capacity.heap_figure = lambda: 4 * 16 * 11  # sagebrush only
             sage: f, g = t^5 + 1, t^6 + 1  # sagebrush only
             sage: refused(lambda: f*g), refused(lambda: g*g), f*f  # sagebrush only
             ('A product of polynomials of degrees 5 and 6', 'A square of a polynomial of degree 6', t^10 + 2.00000000000000*t^5 + 1.00000000000000)
-            sage: _sage_poly._MAX_DENSE_COEFFS = cap  # sagebrush only
+            sage: _capacity.heap_figure, _capacity.effective_guard_bytes = h, g  # sagebrush only
         """
         B = self._base
         if isinstance(x, PolynomialInexact):
