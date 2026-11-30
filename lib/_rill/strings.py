@@ -386,7 +386,8 @@ _CONV = re.compile(r"[aAdifeEgGosxX]")
 def _chunks(f):
     """The format f as text and conversions.  R 4.5.3 takes a % to the next conversion letter: "%%" is a percent sign,
     a % with no letter after it is an error naming the rest of f (sprintf("%5%") and sprintf("100%") err), and a
-    conversion with something else before its letter is refused here (R errs for "%q%d" but writes "%5 d" as it is)."""
+    conversion with something else before its letter is refused when reached (R errs for "%q%d" but writes "%5 d"
+    as it is)."""
     out, at = [], 0
     while True:
         j = f.find("%", at)
@@ -403,9 +404,8 @@ def _chunks(f):
             out.append(("bad", f[j:]))
             return out
         m = _SPEC.fullmatch(f[j:c.end()])
-        if m is None:
-            raise NotSupported("sprintf()'s format specification '%s'" % f[j:c.end()])
-        out.append(m)
+        # (refused when reached, as R's errors are: R 4.5.3, sprintf(c("%", "%q%d"), 1L) is the "%" error)
+        out.append(m if m is not None else ("refuse", f[j:c.end()]))
         at = c.end()
 
 # (R 4.5.3's words for a value its conversion doesn't take, by the value's type)
@@ -570,11 +570,12 @@ def sprintf(sess, call, args):
     for v in vals:
         if not isinstance(v, RVector):
             raise NotSupported("sprintf() of this kind of value")
-        if v.type not in _USE:
-            raise NotSupported("sprintf() of %s values" % v.type)
     lens = [len(fmt_v.data)] + [len(v.data) for v in vals]
     if min(lens) == 0:
         return RVector("character", [])
+    for v in vals:
+        if v.type not in _USE:
+            raise NotSupported("sprintf() of %s values" % v.type)
     n = max(lens)
     # (every argument recycles to the longest only if its length divides it: R 4.5.3, sprintf("%d:%d", 1:2, 1:3))
     if any(n % k for k in lens):
@@ -588,7 +589,8 @@ def sprintf(sess, call, args):
         if "*" in f or re.search(r"%\d+\$", f):
             raise NotSupported("sprintf() with * widths or numbered arguments")
         parsed.append(_chunks(f))
-    used = max((sum(1 for p in ps if not isinstance(p, (str, tuple))) for ps in parsed if ps), default=0)
+    used = max((sum(1 for p in ps if not isinstance(p, str) and not (isinstance(p, tuple) and p[0] == "bad"))
+                for ps in parsed if ps), default=0)
     sargs = [_Arg(v) for v in vals]
     first = [True]
 
@@ -601,13 +603,15 @@ def sprintf(sess, call, args):
         for p in ps:
             if isinstance(p, str):
                 out.append(p)
-            elif isinstance(p, tuple):
+            elif isinstance(p, tuple) and p[0] == "bad":
                 raise RError("unrecognised format specification '%s'" % p[1], call)
             else:
                 # (a conversion with no argument left errs when it is reached, after the elements and conversions
                 # before it: R 4.5.3, sprintf(c("%", "%d")) is the "%" error, sprintf("%d %d", "a") the "%d" one)
                 if k == len(sargs):
                     raise RError("too few arguments", call)
+                if isinstance(p, tuple):
+                    raise NotSupported("sprintf()'s format specification '%s'" % p[1])
                 if first[0] and i == 0:
                     sargs[k].convert(sess, call, p.group(0), p.group("conv"))
                 out.extend(sargs[k].pieces(i, p, call))

@@ -43,10 +43,27 @@ def _error_text(message, call, frames=None):
 
 
 def _warning_lines(warnings):
-    """R's report of a statement's warnings (A1.1: one warning; A1.4 the rest)."""
+    """R's report of a statement's warnings: one as "Warning message:", 2 to 10 numbered, each line wrapped 4
+    columns sooner than one alone (R 4.5.3, rill-tests/str/test_12.R), more than 10 counted, from 50 on as "50 or
+    more" (Session.warn keeps 50)."""
     from . import fmt
-    if len(warnings) > 1:
-        raise NotSupported("several warnings in one statement")
+    n = len(warnings)
+    if n >= 50:
+        return "There were 50 or more warnings (use warnings() to see the first 50)\n"
+    if n > 10:
+        return "There were %d warnings (use warnings() to see them)\n" % n
+    if n > 1:
+        out = ["Warning messages:\n"]
+        for k, (call, message) in enumerate(warnings):
+            if call is None:
+                out.append("%d: %s \n" % (k + 1, message))
+                continue
+            head = "In %s : " % fmt.deparse_call_line(call)
+            if len(head) + len(message) > WARNING_LINE - 4:
+                out.append("%d: %s\n  %s\n" % (k + 1, head.rstrip(), message))
+            else:
+                out.append("%d: %s%s\n" % (k + 1, head, message))
+        return "".join(out)
     call, message = warnings[0]
     if call is None:
         return "Warning message:\n%s \n" % message

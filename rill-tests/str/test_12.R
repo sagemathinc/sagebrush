@@ -79,3 +79,17 @@ sprintf(c("%q", "%s"))
 sprintf(c("%", "%d %d"), 1L)
 #-- sprintf-type-error-before-unrecognised
 sprintf("%d %", "a")
+#-- sprintf-unrecognised-before-later-refused
+sprintf(c("%", "%q%d"), 1L)
+#-- sprintf-shortage-before-later-refused
+sprintf("%d %q%d")
+#-- sprintf-coercion-and-unused-warnings
+sprintf("%d", -2147483648, 1)
+#-- sprintf-coercion-warning-before-error
+sprintf("%d %", -2147483648)
+#-- sprintf-zero-length-complex
+sprintf("%d", complex(0)); sprintf("%s", "a", complex(0))
+#-- sprintf-long-unused-warning-truncated
+x <- sprintf(sprintf("%1100s%%d", "x"), 1L, 2L); nchar(x)
+#-- sprintf-unused-warning-at-1000-bytes
+x <- sprintf(sprintf("%964s%%d", "x"), 1L, 2L); x <- sprintf(sprintf("%965s%%d", "x"), 1L, 2L)
