@@ -278,7 +278,10 @@
       ],
       "reference": {
         "stdout": "",
-        "stderr": ""
+        "stderr": "",
+        "written": {
+          "workfile": ""
+        }
       }
     },
     {
@@ -381,7 +384,10 @@
       ],
       "reference": {
         "stdout": "15\n",
-        "stderr": ""
+        "stderr": "",
+        "written": {
+          "workfile": "This is a test\n"
+        }
       },
       "setup": "f = open('workfile', 'w', encoding='utf-8')"
     },
@@ -397,7 +403,10 @@
       ],
       "reference": {
         "stdout": "18\n",
-        "stderr": ""
+        "stderr": "",
+        "written": {
+          "workfile": "('the answer', 42)"
+        }
       },
       "setup": "f = open('workfile', 'w', encoding='utf-8')"
     },
@@ -416,7 +425,10 @@
       ],
       "reference": {
         "stdout": "16\n5\nb'5'\n13\nb'd'\n",
-        "stderr": ""
+        "stderr": "",
+        "written": {
+          "workfile": "0123456789abcdef"
+        }
       },
       "files": {
         "workfile": ""
@@ -446,7 +458,10 @@
       "reference": {
         "status": 0,
         "stdout": "",
-        "stderr": ""
+        "stderr": "",
+        "written": {
+          "workfile": "[1, \"simple\", \"list\"]"
+        }
       },
       "setup": "import json\n\nx = [1, 'simple', 'list']\n\nf = open('workfile', 'w', encoding='utf-8')"
     },

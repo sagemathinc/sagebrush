@@ -12,12 +12,16 @@
       "reference": {
         "status": 0,
         "stdout": "",
-        "stderr": ""
+        "stderr": "",
+        "written": {
+          "tutorial-env/": ""
+        }
       },
       "module": "venv",
       "args": [
         "tutorial-env"
-      ]
+      ],
+      "written_scope": "top-level"
     },
     {
       "id": "12.002",

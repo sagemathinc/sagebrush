@@ -28,9 +28,13 @@ END = '\x1etutorial-end\x1e'
 PS1 = '\x1etutorial-primary\x1e'
 PS2 = '\x1etutorial-continuation\x1e'
 SET_PROMPTS = f"__import__('sys').ps1 = {PS1!r}; __import__('sys').ps2 = {PS2!r}"
-FRAME = re.compile(r'^(?P<prefix>[ |+]*?)  File "[^"\n]+", line \d+[^\n]*\n'
-                   r'(?:(?P=prefix)    [^\n]*\n)*', re.M)
-TRACEBACK = re.compile(r'^(?P<prefix>[ |+]*?)Traceback \(most recent call last\):\n', re.M)
+# One traceback frame's location line; its source and caret lines follow, indented by four more spaces.
+FRAME = re.compile(r'(?P<prefix>[ |+]*?)  File "[^"\n]+", line \d+(?:, in [^\n]+)?\n?')
+TRACEBACK = re.compile(r'(?P<prefix>[ |+]*?)Traceback \(most recent call last\):\n?')
+GROUP_TRACEBACK = re.compile(r'[ |+]*?(?:\+ )?Exception Group Traceback \(most recent call last\):\n?')
+REPEATED = re.compile(r'[ |+]*?  \[Previous line repeated \d+ more times?\]\n?')
+# A syntax error's report: its location and source lines with no Traceback header above them.
+SYNTAX_ERROR = re.compile(r'[ |+]*?(?:SyntaxError|IndentationError|TabError|_IncompleteInputError)\b')
 HEADER = re.compile(r'(?m)^.*?:\d+: ((?:Syntax|Deprecation)Warning: [^\n]+)\n'
                     r'(?:  [^\n]*\n)?')
 ADDRESS = re.compile(r'(<[^<>\n]+ at )0x[0-9a-fA-F]+(?=>)')
@@ -44,7 +48,9 @@ def marker(value):
 
 def transcript(text, prompts):
     if prompts:
-        text = re.sub(r'(?m)^(?:(?:>>> |\.\.\. |C> ))+', '', text)
+        # Only the default prompts are noise. A prompt the case sets (06.013's sys.ps1 = 'C> ')
+        # is counted, so a runtime that ignores the assignment fails.
+        text = re.sub(r'(?m)^(?:>>> |\.\.\. )+', '', text)
     else:
         text = text.replace(PS1, '').replace(PS2, '')
     if START + '\n' not in text or END not in text:
@@ -52,12 +58,102 @@ def transcript(text, prompts):
     return text.split(START + '\n', 1)[1].split(END, 1)[0]
 
 
+def custom_prompts(*texts):
+    # The custom prompts shown, wherever the runtime writes them, then removed.
+    count = 0
+    stripped = []
+    for text in texts:
+        count += sum(len(run) // 3 for run in re.findall(r'(?m)^(?:C> )+', text))
+        stripped.append(re.sub(r'(?m)^(?:C> )+', '', text))
+    return count, stripped
+
+
+def frames(lines, i, kept):
+    # Skip the frame run starting at lines[i]: each location line and the source and caret lines
+    # under it. "[Previous line repeated ...]" lines inside the run are kept.
+    while i < len(lines):
+        frame = FRAME.fullmatch(lines[i])
+        if frame:
+            i += 1
+            while i < len(lines) and lines[i].startswith(frame['prefix'] + '    '):
+                i += 1
+        elif REPEATED.fullmatch(lines[i]):
+            kept.append(lines[i])
+            i += 1
+        else:
+            break
+    return i
+
+
 def diagnostics(text):
     # Preserve exception messages, chaining, group separators and notes. Frame lists
-    # and source indicators differ between a compiled CLI and the reference REPL.
+    # and source indicators differ between a compiled CLI and the reference REPL, so
+    # only real frames are dropped: the run right under a Traceback header, and a syntax
+    # error's location block directly above its SyntaxError line. A note that looks like
+    # a frame (after the exception line) is kept.
     text = HEADER.sub(r'\1\n', text)
-    text = FRAME.sub('', text)
-    return TRACEBACK.sub('', text)
+    lines = text.splitlines(keepends=True)
+    out = []
+    i = 0
+    while i < len(lines):
+        if TRACEBACK.fullmatch(lines[i]):
+            i = frames(lines, i + 1, out)
+            continue
+        if GROUP_TRACEBACK.fullmatch(lines[i]):
+            out.append(lines[i])
+            i = frames(lines, i + 1, out)
+            continue
+        if FRAME.fullmatch(lines[i]):
+            kept = []
+            j = frames(lines, i, kept)
+            if j < len(lines) and not kept and SYNTAX_ERROR.match(lines[j]):
+                i = j
+                continue
+        out.append(lines[i])
+        i += 1
+    return ''.join(out)
+
+
+WRITTEN_SKIP = {'.home', '__pycache__'}
+
+
+def written(root, before, scope=None):
+    # The files a case created or changed (fixtures and its own script excluded when unchanged):
+    # text as text, anything else as <binary>, so an effect that is only a file write is compared.
+    # With scope 'top-level' (a venv), only the new top-level entries' names are recorded.
+    found = {}
+    for path in sorted(root.rglob('*')):
+        rel = path.relative_to(root)
+        if WRITTEN_SKIP & set(rel.parts):
+            continue
+        name = rel.as_posix() + ('/' if path.is_dir() else '')
+        if scope == 'top-level':
+            if len(rel.parts) == 1 and name not in before:
+                found[name] = ''
+            continue
+        if path.is_dir():
+            if name not in before and not any(path.iterdir()):
+                found[name] = ''
+            continue
+        data = path.read_bytes()
+        if before.get(name) == data:
+            continue
+        try:
+            found[name] = data.decode('utf-8')
+        except UnicodeDecodeError:
+            found[name] = '<binary>'
+    return found
+
+
+def snapshot(root):
+    state = {}
+    for path in root.rglob('*'):
+        rel = path.relative_to(root)
+        if WRITTEN_SKIP & set(rel.parts):
+            continue
+        name = rel.as_posix() + ('/' if path.is_dir() else '')
+        state[name] = None if path.is_dir() else path.read_bytes()
+    return state
 
 
 def execute(case, cli, timeout=25):
@@ -105,6 +201,7 @@ def execute(case, cli, timeout=25):
             (root / filename).write_text(f'{setup}\n{source}\n' if setup else source + '\n', encoding='utf-8')
             args = [filename]
         args += case.get('args', [])
+        before = snapshot(root)
         try:
             result = subprocess.run([*cli, *args], cwd=root, env=env, input=stdin, capture_output=True,
                                     text=True, encoding='utf-8', errors='replace', timeout=timeout)
@@ -112,11 +209,16 @@ def execute(case, cli, timeout=25):
             return {'failure': 'timeout'}
         out = result.stdout.replace(work, '<work>')
         err = result.stderr.replace(work, '<work>')
+        files = written(root, before, case.get('written_scope'))
+        extra = {'written': files} if files else {}
         if mode == 'repl':
             stdout, stderr = transcript(out, prompts), transcript(err, prompts)
             if result.returncode not in (0, 1, -signal.SIGINT) or stdout is None or stderr is None:
                 return {'failure': 'incomplete REPL', 'status': result.returncode,
                         'stdout': out, 'stderr': err}
+            if prompts:
+                count, (stdout, stderr) = custom_prompts(stdout, stderr)
+                extra['custom_prompts'] = count
             # Capture setup failures rather than quietly treating an empty or
             # accidentally matching result as coverage.
             setup_err = err.split(START + '\n', 1)[0]
@@ -124,12 +226,41 @@ def execute(case, cli, timeout=25):
             if setup_err.strip():
                 return {'failure': 'REPL setup', 'stderr': diagnostics(setup_err),
                         'stdout': stdout, 'case_stderr': diagnostics(stderr)}
-            return {'stdout': stdout, 'stderr': diagnostics(stderr)}
-        return {'status': result.returncode, 'stdout': out, 'stderr': diagnostics(err)}
+            return {'stdout': stdout, 'stderr': diagnostics(stderr), **extra}
+        return {'status': result.returncode, 'stdout': out, 'stderr': diagnostics(err), **extra}
 
 
 def literals(text):
     return [ast.literal_eval(line) for line in text.splitlines()]
+
+
+def set_display(line):
+    # A set display's element reprs, exactly as printed (so True and 1 differ, and a
+    # repeated element is counted), or None when the line isn't a set display.
+    try:
+        tree = ast.parse(line, mode='eval').body
+    except SyntaxError:
+        return None
+    if not isinstance(tree, ast.Set):
+        return None
+    elements = [ast.get_source_segment(line, element) for element in tree.elts]
+    for element in elements:
+        ast.literal_eval(element)
+    return sorted(elements)
+
+
+def same_sets(a, b):
+    # Line by line: set displays as multisets of exact element reprs, every other line exactly.
+    x, y = a.split('\n'), b.split('\n')
+    if len(x) != len(y):
+        return False
+    for p, q in zip(x, y):
+        if p == q:
+            continue
+        s, t = set_display(p), set_display(q)
+        if s is None or t is None or s != t:
+            return False
+    return True
 
 
 def random_examples(stdout):
@@ -150,7 +281,7 @@ def compare(policy, expected, actual):
         if policy == 'address':
             same = ADDRESS.sub(r'\1<address>', a) == ADDRESS.sub(r'\1<address>', b)
         elif policy == 'set':
-            same = literals(a) == literals(b)
+            same = same_sets(a, b)
         elif policy == 'glob':
             x, y = ast.literal_eval(a), ast.literal_eval(b)
             same = isinstance(x, list) and isinstance(y, list) and sorted(x) == sorted(y)

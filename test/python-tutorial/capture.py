@@ -244,7 +244,7 @@ def configure(rows):
             row['files']['fibo.py'] += '\n' + by_id['06.010']['input'] + '\n'
             row.update(mode='invoke', filename='fibo.py')
         if key == '12.001':
-            row.update(mode='invoke', module='venv', args=['tutorial-env'])
+            row.update(mode='invoke', module='venv', args=['tutorial-env'], written_scope='top-level')
         if key in PACKAGE_IDS and key not in {'06.025', '06.026'}:
             row['files'] = {
                 'sound/__init__.py': '', 'sound/formats/__init__.py': '',

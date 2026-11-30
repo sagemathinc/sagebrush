@@ -16,7 +16,10 @@
       ],
       "reference": {
         "stdout": "'<work>'\n0\n",
-        "stderr": ""
+        "stderr": "",
+        "written": {
+          "accesslogs/today/": ""
+        }
       },
       "compare": "cwd",
       "variation": "The working directory varies by process.",
@@ -50,7 +53,11 @@
       ],
       "reference": {
         "stdout": "'archive.db'\n'installdir'\n",
-        "stderr": ""
+        "stderr": "",
+        "written": {
+          "archive.db": "example\n",
+          "installdir/tool": "example\n"
+        }
       },
       "adaptation": "Illustrative absolute path replaced with a relative name.",
       "files": {
