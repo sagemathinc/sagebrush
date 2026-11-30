@@ -680,9 +680,23 @@ const awaitableIter = (a: AnextAwaitable): any => {
   const w = a.wrapped;
   if (iterableCoro(w)) return w;
   // (__await__ called as a special method: one that is not callable, None say, is its TypeError)
-  const f = O.lookupSpecial(w, "__await__");
-  if (f === undefined) raise(T.TypeError, `'${typeName(w)}' object can't be awaited`);
-  const it = f(w);
+  const raw = lookupType(typeOf(w), "__await__");
+  if (raw === undefined) raise(T.TypeError, `'${typeName(w)}' object can't be awaited`);
+  const get = raw !== null && typeof raw === "object" ? lookupType(typeOf(raw), "__get__") : undefined;
+  let it: any;
+  if (get === undefined) it = O.lookupSpecial(w, "__await__")(w);
+  else {
+    // (a descriptor bound first, as CPython's slot_am_await: an AttributeError from binding it, a property's getter
+    // say, is its own plain AttributeError; any other error goes on, as does one from the call)
+    let bound: any;
+    try {
+      bound = callObj(get, [raw, w, typeOf(w)]);
+    } catch (e: any) {
+      if (isinstance(toPyExc(e), T.AttributeError)) raise(T.AttributeError, `object ${typeName(w)} does not have __await__ method`);
+      throw e;
+    }
+    it = callObj(bound, []);
+  }
   if (typeOf(it) === T.coroutine || iterableCoro(it)) raise(T.TypeError, "__await__() returned a coroutine");
   if (Ty.lookupDunder(it, "__next__") === undefined) raise(T.TypeError, `__await__() returned non-iterator of type '${typeName(it)}'`);
   return it;
@@ -692,7 +706,9 @@ const anextStep = (a: AnextAwaitable, call: (it: any) => any): any => {
   try {
     return call(it);
   } catch (e: any) {
-    if (isinstance(toPyExc(e), T.StopAsyncIteration)) throw O.stopIteration(a.dflt);
+    // (StopIteration(default) for any default, None and a tuple too: args (None,), as CPython's
+    // _PyGen_SetStopIterationValue)
+    if (isinstance(toPyExc(e), T.StopAsyncIteration)) raise(T.StopIteration, a.dflt);
     throw e;
   }
 };

@@ -749,6 +749,63 @@ show("anext default, __await__ returning an iterable coroutine", lambda: anext_m
 show("anext default, __await__ None", lambda: anext_methods(NoneAwait()))
 
 
+# an AttributeError (a subclass too) from binding __await__, a property's getter, is a plain AttributeError; any
+# other error from binding, and any error from the bound callable, goes on as it is (CPython's slot_am_await)
+class AwaitLookupError(AttributeError):
+    pass
+
+
+class GetterFails:
+    @property
+    def __await__(self):
+        raise AwaitLookupError("failed during binding")
+
+
+class GetterLookupError:
+    @property
+    def __await__(self):
+        raise LookupError("failed during binding")
+
+
+def raises_subclass():
+    raise AwaitLookupError("failed in the call")
+
+
+class BoundFails:
+    @property
+    def __await__(self):
+        return raises_subclass
+
+
+def anext_errors(a):
+    out = []
+    for name, args in (("__next__", ()), ("send", (None,)), ("throw", (ValueError,)), ("close", ())):
+        aw = anext(GivesAwait(a), 42)
+        try:
+            out.append(repr(getattr(aw, name)(*args)))
+        except BaseException as e:
+            out.append(f"{name}: {type(e).__name__}({e}) context {e.__context__!r}")
+    return out
+
+
+show("anext default, __await__'s getter raising an AttributeError subclass", lambda: anext_errors(GetterFails()))
+show("anext default, __await__'s getter raising LookupError", lambda: anext_errors(GetterLookupError()))
+show("anext default, the bound __await__ raising an AttributeError subclass", lambda: anext_errors(BoundFails()))
+
+
+# anext(it, default) exhausted: StopIteration(default), its args (default,) for None and a tuple too
+def anext_stop_args(d):
+    try:
+        next(anext(Exhausted(), d))
+    except StopIteration as e:
+        return e.args, e.value
+
+
+show("anext default None exhausted, StopIteration args", lambda: anext_stop_args(None))
+show("anext default () exhausted, StopIteration args", lambda: anext_stop_args(()))
+show("anext default (1, 2) exhausted, StopIteration args", lambda: anext_stop_args((1, 2)))
+
+
 # throw() of a class whose construction gives no exception: that TypeError is what the generator gets (CPython's
 # PyErr_NormalizeException)
 class BadResult(Exception):
