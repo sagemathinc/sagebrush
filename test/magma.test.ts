@@ -1389,8 +1389,8 @@ test("Gcd and Lcm of an empty collection: of the integers 0 and 1, of nothing Ma
   assert.equal(out.split("Runtime error in 'Lcm': Illegal null set/sequence").length - 1, 2, out);
   assert.ok(out.includes("Runtime error in 'Gcd': GCD not defined for field"), out);
   assert.ok(out.includes("Runtime error in 'Lcm': LCM not defined for field"), out);
-  assert.ok(out.replace(/\s+/g, " ").includes("Gcd of an empty collection of polynomials is not supported yet"), out);
-  assert.match(out, /\nend\n$/);
+  // (of polynomials the ring's 0, as Magma's: audit B207)
+  assert.match(out, /\n0\nend\n$/);
 });
 
 test("an empty collection keeps what is known of its universe through copies, conversions and set operations (Gcd, Lcm)", () => {
@@ -1733,9 +1733,11 @@ test("polynomial arithmetic over a finite field is admitted before it computes, 
   const r = run(src);
   assert.equal(r.signal, null, r.stderr);
   const out = r.stdout.replace(/\s+/g, " ");
-  assert.equal((out.match(/a polynomial of degree more than \d+ is not supported yet/g) ?? []).length, 3, r.stdout);
-  // (each of the three refused itself, before the next statement)
-  for (const input of ["(x+1)^100000", "x^(10^20)", "Evaluate(f, f)"]) {
+  assert.equal((out.match(/a polynomial of degree more than \d+ is not supported yet/g) ?? []).length, 2, r.stdout);
+  // (an exponent of 2^30 or more is Magma's own error, a constant's too: audit B207)
+  assert.equal((out.match(/Argument 1 \(100000000000000000000\) is too large/g) ?? []).length, 2, r.stdout);
+  // (each of the two refused itself, before the next statement)
+  for (const input of ["(x+1)^100000", "Evaluate(f, f)"]) {
     const esc = input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     assert.match(out, new RegExp(`>> ${esc};[^>]*a polynomial of degree more than \\d+ is not supported yet`), input + r.stdout);
   }
