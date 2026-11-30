@@ -110,3 +110,16 @@ chi1 = DirichletGroup(1)[0]
 print(chi1(RR(2)), chi1(3), chi1(Mod(3, 5)), chi1(True))
 for a in [1/2, RR(2.5), '3']:
     show(lambda: chi1(a))
+# integer text as Sage reads a level (underscores anywhere, blanks after the
+# sign and among the digits) and as PARI reads an index (blanks anywhere, no
+# underscores, no 0o); modulo 1, RDF's reals and the non-finite are refused
+# (each on a new character: Sage's refuses every real after one refusal)
+print([E.an(t) for t in ['20/10', '0x4/0x2', '0 x2', '2 2', '0b 10', '0x']])
+for t in ['0x_2', '2_0/10', '2_0', '_2', '0o2', '0x2/0', '- ']:
+    refused(lambda: E.an(t))
+print([Gamma0(t).level() for t in [b'0x__B', '0x_B', '_1_1', '1_1_', '1 1', '0x B', '+ 11', '0_xB']], [DirichletGroup(t).modulus() for t in [b'0x__B', '1__1']])
+for t in ['0 xB', '00xB', '0x', '_', '٣', '1e1', '--11', '- 11']:
+    show(lambda: Gamma0(t).level())
+for a in [RDF(2), RR('inf'), RR('-inf'), RR('nan'), RDF('inf'), RealField(100)(2), float(2), RR(-0.0), RR(2)**80]:
+    show(lambda: DirichletGroup(1)[0](a))
+show(lambda: DirichletGroup(5)[1](RDF(2)))

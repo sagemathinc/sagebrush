@@ -201,26 +201,57 @@ def _exact_exponent(n, lam):
 
 
 def _text_int(x, fractions=False):
-    """The integer that text (or bytes) x writes, as Sage reads one: decimal
-    with leading zeros or underscores ('011', '1_1'), or with a base prefix
-    ('0xB', '0b1011', '0o13'), blanks around it; with fractions, also p/q
-    of integral value ('2/1').  None for other text."""
+    """The integer that text (or bytes) x writes, as Sage reads one, None
+    for other text.  As an integer (ZZ's text): the text up to a NUL, with
+    underscores dropped anywhere, a sign, then decimal digits or digits after
+    a base prefix ('0xB', '0b1011', '0o13'), ASCII blanks ignored after the
+    sign and among the digits ('0x__B', '_1_1' and '1 1' are 11, '0 xB' is
+    not an integer).  With fractions, as PARI reads an index: ASCII blanks
+    ignored anywhere, no underscores and no '0o', p/q of integral value
+    ('2/1', '0x4/0x2'), and blank text 0.
+
+    EXAMPLES::
+
+        sage: from _sage_modular import _text_int
+        sage: [_text_int(t) for t in ['0x__B', b'_1_1', '- 1 1', '0 xB', '0x', '1/1', '\u0663']]
+        [11, 11, -11, None, None, None, None]
+        sage: [_text_int(t, fractions=True) for t in ['0x2', '2 2', '20/10', '0x', '0x_2', '2_0/10', '0o2']]
+        [2, 22, 2, 0, None, None, None]
+    """
     if isinstance(x, (bytes, bytearray)):
         try:
             x = bytes(x).decode("ascii")
         except UnicodeDecodeError:
             return None
-    s = x.strip()
-    for base in (10, 0):
-        try:
-            return int(s, base)
-        except ValueError:
-            pass
-    if fractions and s.count("/") == 1:
-        a, b = (_text_int(t) for t in s.split("/"))
-        if a is not None and b and a % b == 0:
-            return a // b
-    return None
+    s = x.split("\0")[0]
+    if fractions:
+        s = _re.sub(r"[ \t\n\r\f\v]", "", s)
+        if not s:
+            return 0
+        m = _re.fullmatch(r"([+-]?(?:0[xX][0-9a-fA-F]*|0[bB][01]*|[0-9]+))(?:/([+-]?(?:0[xX][0-9a-fA-F]*|0[bB][01]*|[0-9]+)))?", s)
+        if m is None:
+            return None
+        a, b = (None if t is None else _pari_int(t) for t in m.groups())
+        if b is None:
+            return a
+        return a // b if b and a % b == 0 else None
+    m = _re.fullmatch(r"[ \t\n\r\f\v]*([+-]?)[ \t\n\r\f\v]*(0[xXbBoO])?([0-9a-zA-Z \t\n\r\f\v]*)", s.replace("_", ""))
+    if m is None:
+        return None
+    base = {None: 10, "x": 16, "b": 2, "o": 8}[m.group(2) and m.group(2)[1].lower()]
+    digits = _re.sub(r"[ \t\n\r\f\v]", "", m.group(3))
+    if not digits or any(int(c, 36) >= base for c in digits):
+        return None
+    return int(m.group(1) + digits, base)
+
+
+def _pari_int(t):
+    # (an integer literal as PARI writes one: '0x' is 0)
+    sign = -1 if t[0] == "-" else 1
+    t = t.lstrip("+-")
+    if t[:2] in ("0x", "0X", "0b", "0B"):
+        return sign * int(t[2:] or "0", 16 if t[1] in "xX" else 2)
+    return sign * int(t)
 
 
 def _level_arg(N, positive):
@@ -267,10 +298,17 @@ def _residue_arg(a, n):
         raise TypeError("unsupported operand parent(s) for %: 'Symbolic Ring' and 'Symbolic Ring'")
     if isinstance(a, str):
         raise TypeError("not all arguments converted during string formatting")
-    if _is_real(a) and n == 1 and _int_value(a) is not None:
-        # (modulo 1 an integral real is a residue, as before: Sage's
-        # DirichletGroup(1)[0](RR(2)) is 1)
-        return 0
+    if type(a).__name__ == "RealDoubleElement":
+        raise TypeError("unsupported operand parent(s) for %: 'Real Double Field' and 'Real Double Field'")
+    if _is_real(a) and n == 1:
+        # (modulo 1 a finite integral real is a residue, as before: Sage's
+        # DirichletGroup(1)[0](RR(2)) is 1; RDF's, and an infinity or NaN,
+        # are refused)
+        try:
+            if _int_value(a) is not None:
+                return 0
+        except (OverflowError, ValueError):
+            pass
     if _is_real(a):
         raise TypeError("list indices must be integers or slices, not sage.rings.real_mpfr.RealNumber")
     m = _residue_modulus(a)
@@ -2936,7 +2974,7 @@ class EllipticCurve_rational_field:
         # integer text is its integer, blank text 0, as Sage reads them, and
         # a residue is refused, as Sage's PARI refuses it)
         if isinstance(n, (str, bytes)):
-            v = 0 if not n.strip() else _text_int(n, fractions=True)
+            v = _text_int(n, fractions=True)
         elif _residue_modulus(n) is not None:
             v = None
         else:

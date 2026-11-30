@@ -103,3 +103,30 @@ refused
 1
 TypeError
 TypeError
+[-2, -2, -2, -2, -2, 0]
+refused
+refused
+refused
+refused
+refused
+refused
+refused
+[11, 11, 11, 11, 11, 11, 11, 11] [11, 11]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+ArithmeticError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+1
+1
+1
+1
+TypeError
