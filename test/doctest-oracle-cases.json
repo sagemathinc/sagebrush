@@ -67,6 +67,39 @@
       "stderr": ""
     },
     {
+      "item": 1,
+      "id": "sage_module_globals",
+      "oracle": "Sage 10.10",
+      "module": "\"\"\"\nsage: answer\n42\n\"\"\"\nanswer = 42\n",
+      "results": [
+        {
+          "got": "42\n",
+          "error": null,
+          "ok": true
+        }
+      ],
+      "stderr": ""
+    },
+    {
+      "item": 1,
+      "id": "sage_globals_shadow",
+      "oracle": "Sage 10.10",
+      "module": "ZZ = 7\ndef f():\n    '''\n    sage: ZZ\n    7\n    sage: print(__name__)\n    __main__\n    '''\n",
+      "results": [
+        {
+          "got": "7\n",
+          "error": null,
+          "ok": true
+        },
+        {
+          "got": "__main__\n",
+          "error": null,
+          "ok": true
+        }
+      ],
+      "stderr": ""
+    },
+    {
       "item": 2,
       "id": "wrong_exception_type",
       "oracle": "CPython 3.14.10",
@@ -146,6 +179,101 @@
           "got": "",
           "error": "ValueError",
           "ok": false
+        }
+      ],
+      "stderr": ""
+    },
+    {
+      "item": 2,
+      "id": "syntaxerror_no_detail",
+      "oracle": "CPython 3.14.10",
+      "doc": ">>> raise SyntaxError()\nTraceback (most recent call last):\n  ...\nSyntaxError: <no detail available>",
+      "results": [
+        {
+          "got": "",
+          "error": "SyntaxError",
+          "ok": true
+        }
+      ],
+      "stderr": ""
+    },
+    {
+      "item": 2,
+      "id": "syntaxerror_filename",
+      "oracle": "CPython 3.14.10",
+      "doc": ">>> raise SyntaxError('m', ('f.py', None, None, None))\nTraceback (most recent call last):\n  ...\nSyntaxError: m (f.py)",
+      "results": [
+        {
+          "got": "",
+          "error": "SyntaxError",
+          "ok": true
+        }
+      ],
+      "stderr": ""
+    },
+    {
+      "item": 2,
+      "id": "notes_none",
+      "oracle": "CPython 3.14.10",
+      "doc": ">>> e = ValueError('a')\n>>> e.__notes__ = None\n>>> raise e\nTraceback (most recent call last):\n  ...\nValueError: a",
+      "results": [
+        {
+          "got": "",
+          "error": null,
+          "ok": true
+        },
+        {
+          "got": "",
+          "error": null,
+          "ok": true
+        },
+        {
+          "got": "",
+          "error": "ValueError",
+          "ok": true
+        }
+      ],
+      "stderr": ""
+    },
+    {
+      "item": 2,
+      "id": "notes_not_sequence",
+      "oracle": "CPython 3.14.10",
+      "doc": ">>> e = ValueError('a')\n>>> e.__notes__ = 'xy'\n>>> raise e\nTraceback (most recent call last):\n  ...\nValueError: a\n'xy'",
+      "results": [
+        {
+          "got": "",
+          "error": null,
+          "ok": true
+        },
+        {
+          "got": "",
+          "error": null,
+          "ok": true
+        },
+        {
+          "got": "",
+          "error": "ValueError",
+          "ok": true
+        }
+      ],
+      "stderr": ""
+    },
+    {
+      "item": 2,
+      "id": "exception_str_failed",
+      "oracle": "CPython 3.14.10",
+      "doc": ">>> class E(Exception):\n...     __module__ = 'builtins'\n...     def __str__(self): raise RuntimeError\n>>> raise E()\nTraceback (most recent call last):\n  ...\nE: <exception str() failed>",
+      "results": [
+        {
+          "got": "",
+          "error": null,
+          "ok": true
+        },
+        {
+          "got": "",
+          "error": "E",
+          "ok": true
         }
       ],
       "stderr": ""
@@ -347,6 +475,25 @@
       "stderr": ""
     },
     {
+      "item": 4,
+      "id": "mixed_prompts",
+      "oracle": "Sage 10.10",
+      "doc": ">>> print('python')\npython\nsage: print('sage')\nsage",
+      "results": [
+        {
+          "got": "python\n",
+          "error": null,
+          "ok": true
+        },
+        {
+          "got": "sage\n",
+          "error": null,
+          "ok": true
+        }
+      ],
+      "stderr": ""
+    },
+    {
       "item": 5,
       "id": "python_stderr_is_not_stdout",
       "oracle": "CPython 3.14.10",
@@ -487,6 +634,27 @@
       "stderr": ""
     },
     {
+      "item": 6,
+      "id": "primary_prompt_space",
+      "oracle": "CPython 3.14.10",
+      "doc": ">>>print(1)\n1",
+      "parseError": "ValueError"
+    },
+    {
+      "item": 6,
+      "id": "invalid_option",
+      "oracle": "CPython 3.14.10",
+      "doc": ">>> print('ran') # doctest: +NO_SUCH_OPTION\nran",
+      "parseError": "ValueError"
+    },
+    {
+      "item": 6,
+      "id": "option_without_example",
+      "oracle": "CPython 3.14.10",
+      "doc": ">>> # doctest: +ELLIPSIS\n>>> 1\n1",
+      "parseError": "ValueError"
+    },
+    {
       "item": 7,
       "id": "python_no_ellipsis",
       "oracle": "CPython 3.14.10",
@@ -587,6 +755,14 @@
           "ok": true
         }
       ],
+      "stderr": ""
+    },
+    {
+      "item": 7,
+      "id": "skip_directive",
+      "oracle": "CPython 3.14.10",
+      "doc": ">>> print('ran') # doctest: +SKIP\nwrong",
+      "results": [],
       "stderr": ""
     },
     {

@@ -207,6 +207,11 @@ class Example:
 
 _MAGNITUDE = r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?"
 
+# (CPython's doctest option names; any other name in a directive is a ValueError)
+_OPTIONS = ("DONT_ACCEPT_TRUE_FOR_1", "DONT_ACCEPT_BLANKLINE", "NORMALIZE_WHITESPACE", "ELLIPSIS", "SKIP",
+            "IGNORE_EXCEPTION_DETAIL", "REPORT_UDIFF", "REPORT_CDIFF", "REPORT_NDIFF", "REPORT_ONLY_FIRST_FAILURE",
+            "FAIL_FAST")
+
 
 def _flags(src, sage):
     re = _re()
@@ -225,8 +230,9 @@ def _flags(src, sage):
             m = re.match(r"\s*doctest:\s*(.*)", comment)
             if m:
                 for option in m.group(1).replace(",", " ").split():
-                    if option[0] in "+-":
-                        flags[option[1:]] = option[0] == "+"
+                    if option[0] not in "+-" or option[1:] not in _OPTIONS:
+                        raise ValueError("invalid doctest option: %r" % option)
+                    flags[option[1:]] = option[0] == "+"
     return flags
 
 
@@ -245,6 +251,9 @@ def examples(doc):
             prompt, cont, sage = "sage:", "....:", True
         elif s.startswith(">>> ") or s == ">>>":
             prompt, cont, sage = ">>>", "...", False
+        elif s.startswith(">>>"):
+            # (as CPython's doctest: a primary prompt must be followed by a blank)
+            raise ValueError("doctest line %d lacks blank after >>>: %r" % (i + 1, s))
         if prompt is None:
             i += 1
             continue
@@ -263,14 +272,19 @@ def examples(doc):
         while i < len(lines):
             t = lines[i]
             ts = t.lstrip(" ")
-            if not ts or ts.startswith(">>>") or (sage and ts.startswith("sage:")):
+            # (either prompt ends the output, so a docstring can mix the two)
+            if not ts or ts.startswith(">>>") or ts.startswith("sage:"):
                 break
             if len(t) - len(ts) < ind:
                 raise ValueError("inconsistent doctest output indentation on line %d" % (i + 1))
             want.append(t[ind:])
             i += 1
+        flags = _flags(src, sage)
         if len(src) > 1 or (src[0].strip() and not src[0].lstrip().startswith("#")):
-            out.append(Example("\n".join(src), "\n".join(want), sage, start, _flags(src, sage)))
+            out.append(Example("\n".join(src), "\n".join(want), sage, start, flags))
+        elif flags and not sage:
+            # (as CPython's doctest: a directive needs an example on its line)
+            raise ValueError("doctest line %d has an option directive with no example" % (start + 1))
     return out
 
 
@@ -442,6 +456,10 @@ def _fresh(sage, globs):
     if sage:
         from _sage_lazy import session
         session(ns.__dict__)
+        if globs is not None:
+            # (as Sage 10.10: the module's names shadow Sage's, and the
+            # session's __name__ stays __main__)
+            ns.__dict__.update((k, v) for k, v in globs.items() if not (k.startswith("__") and k.endswith("__")))
     elif globs is not None:
         ns.__dict__.update(globs)
     return ns
@@ -455,14 +473,36 @@ def _display(value):
         builtins._ = value
 
 
+def _safe_string(value, what, func=str):
+    try:
+        return func(value)
+    except Exception:
+        return "<%s %s() failed>" % (what, func.__name__)
+
+
 def _exception_text(exc):
+    # (as CPython's traceback.format_exception_only, without a SyntaxError's
+    # location lines, which doctest drops)
     cls = type(exc)
     kind = cls.__qualname__
     if cls.__module__ not in ("builtins", "__main__"):
         kind = cls.__module__ + "." + kind
-    message = str(exc.msg) if isinstance(exc, SyntaxError) else str(exc)
-    notes = getattr(exc, "__notes__", ())
-    return kind + (": " + message if message else "") + "\n" + "".join(note + "\n" for note in notes)
+    if isinstance(exc, SyntaxError):
+        suffix = " (%s)" % exc.filename if exc.lineno is None and exc.filename is not None else ""
+        text = "%s: %s%s\n" % (kind, exc.msg or "<no detail available>", suffix)
+    else:
+        message = _safe_string(exc, "exception")
+        text = kind + (": " + message if message else "") + "\n"
+    try:
+        notes = getattr(exc, "__notes__", None)
+    except Exception as e:
+        notes = ["Ignored error getting __notes__: " + _safe_string(e, "__notes__", repr)]
+    from collections.abc import Sequence
+    if isinstance(notes, Sequence) and not isinstance(notes, (str, bytes)):
+        text += "".join(line + "\n" for note in notes for line in _safe_string(note, "note").split("\n"))
+    elif notes is not None:
+        text += _safe_string(notes, "__notes__", repr) + "\n"
+    return text
 
 
 def _run_example(ex, ns):
@@ -515,7 +555,7 @@ def run_docstring(name, doc, long=False, verbose=False, report=None, globs=None)
     ns = {}
     tried, failed = 0, []
     for ex in exs:
-        if ex.flags.get("not tested") or ex.flags.get("optional") or ex.flags.get("known bug"):
+        if ex.flags.get("not tested") or ex.flags.get("optional") or ex.flags.get("known bug") or ex.flags.get("SKIP"):
             continue
         if ex.flags.get("long time") and not long:
             continue
