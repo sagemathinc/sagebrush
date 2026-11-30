@@ -677,7 +677,7 @@ newBuiltinModule("_nprandom", (m) => {
   // with __array__ left to np.prod, which reads it as NumPy's np.prod does (a length in a sequence still __index__)
   fn("once", (x: any) => {
     const f = (d: any) => (d instanceof NDArray || O.lookupSpecial(d, "__index__") === undefined ? d : O.index(d));
-    return Array.isArray(x) ? x.map(f) : O.lookupSpecial(x, "__array__") === undefined ? f(x) : x;
+    return O.lookupSpecial(x, "__array__") !== undefined ? x : Array.isArray(x) ? x.map(f) : f(x);
   });
   // The flat indices, into an array of shape s, of the first n elements of the broadcast to shape full in C order (s
   // right-aligned, a length-1 axis repeated), as NumPy's multi-iterator walks them; walk = 0 for a bounds check,

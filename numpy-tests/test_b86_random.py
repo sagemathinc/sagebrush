@@ -534,3 +534,18 @@ for dt in [np.int64, np.uint64]:
         name = "%s %r %r" % (np.dtype(dt).name, lo, hi)
         case("g.integers 33-D bound %s" % name, g0, lambda g: g.integers(mk(lo), mk(hi), dtype=dt))
         case("r.randint 33-D bound %s" % name, r0, lambda r: r.randint(mk(lo), mk(hi), dtype=dt))
+
+
+# review 8: a list or tuple subclass size with __array__, counted through __array__ (as NumPy's np.prod)
+class List3(list):
+    def __array__(self, dtype=None, copy=None):
+        return np.array([3], dtype=dtype)
+
+
+class Tuple3(tuple):
+    def __array__(self, dtype=None, copy=None):
+        return np.array([3], dtype=dtype)
+
+
+for s in [List3([2]), Tuple3((2,))]:
+    case("g.choice size %s(2) replace=False" % type(s).__name__, g0, lambda g: g.choice(8, s, replace=False))
