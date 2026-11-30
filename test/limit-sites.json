@@ -14681,6 +14681,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: I64MAX, the int64 range, past which NumPy's item index raises OverflowError (C long)"
  },
+ "src/runtime/numpy.ts :: key :: return i === 0 || i === -1 ? null : normAxis(i, 0); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; it refuses an axis out of bounds for a 0-d operand of a ufunc reduction, NumPy's AxisError"
+ },
  "src/runtime/numpy.ts :: matmul :: const exactInDouble = ct.isInt && maxAbs(A) * maxAbs(B) * m <= 2 ** 52; #0": {
   "class": "none",
   "owner": "NumPy shim",

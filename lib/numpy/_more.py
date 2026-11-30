@@ -81,28 +81,21 @@ def ufunc_at(uf, a, indices, b):
 
 
 def apply_cast(uf, pairs):
-    """ufunc._apply_cast's casts: a block of np._CAST_BLOCK elements at a time; past NumPy's buffer of 8192 elements,
-    cast in its buffered loop, an overflow named by the ufunc, after out is written; up to it, cast first, "cast",
-    nothing written"""
+    """ufunc._apply_cast's casts: a block of np._CAST_BLOCK elements at a time (an overflow is the ufunc's _cast_over's)"""
     shape = np.broadcast_shapes(*[x.shape for x, _ in pairs])
     n = 1
     for d in shape:
         n *= d
-    old = _rt._cast_label("cast")
-    _rt._cast_label(uf.__name__ if n > 8192 else old)
-    try:
-        if n <= np._CAST_BLOCK:
-            return uf._apply([x if x.dtype == t else _rt.cast_checked(x, t) for x, t in pairs])
-        views = [np.broadcast_to(x, shape) for x, _ in pairs]
-        res = None
-        for idx in np._blocks(shape, np._CAST_BLOCK):
-            r = asarray(uf._apply([v[idx] if v.dtype == t else _rt.cast_checked(v[idx], t) for v, (_, t) in zip(views, pairs)]))
-            if res is None:
-                res = np.empty(shape, r.dtype)
-            res[idx] = r
-        return res
-    finally:
-        _rt._cast_label(old)
+    if n <= np._CAST_BLOCK:
+        return uf._apply([x if x.dtype == t else x.astype(t) for x, t in pairs])
+    views = [np.broadcast_to(x, shape) for x, _ in pairs]
+    res = None
+    for idx in np._blocks(shape, np._CAST_BLOCK):
+        r = asarray(uf._apply([v[idx] if v.dtype == t else v[idx].astype(t) for v, (_, t) in zip(views, pairs)]))
+        if res is None:
+            res = np.empty(shape, r.dtype)
+        res[idx] = r
+    return res
 
 
 def empty_reduce(uf, a, initial, idt):

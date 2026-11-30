@@ -424,3 +424,49 @@ for k, v in (("dummy", True), ("order", "K"), ("subok", True), ("axes", None), (
 # (complex power: glibc's cpow, whose clog takes glibc's hypot (one ulp above the exact |z| here))
 show("complex power glibc hypot", lambda: np.power(np.complex128(4.547604047326198 + 4.152298160880996j),
                                                    np.complex128(3.8817965056543926 + 1.9657790419364387j)))
+# (a wide shifted value with dtype= is not clamped like a wide count: NumPy's value, or Sagebrush's refusal of int64
+# values past 2**53, as on master)
+try:
+    r_sh = int(np.right_shift(2**53 + 1, 1, dtype=np.int64))
+except NotImplementedError:
+    r_sh = None
+print("right_shift wide value dtype |", r_sh in (2**52, None))
+# (a 0-d operand's reduction: axis 0, -1 or () is no axis; a float or bool axis refused; out checked against the 0-d
+# result before anything is written)
+d0 = np.array(2, np.int16)
+for n in ("subtract", "float_power", "heaviside"):
+    u = getattr(np, n)
+    for ax in (0, -1, (), 1, 0.0, True):
+        show("%s.reduce 0-d axis %r" % (n, ax), lambda: u.reduce(d0, axis=ax))
+    o0 = np.full(2, 99.)
+    show(n + ".reduce 0-d out wrong ndim", lambda: u.reduce(d0, out=o0))
+    print(n + ".reduce 0-d out wrong ndim o |", o0.tolist())
+    o0 = np.full((), 99.)
+    show(n + ".reduce 0-d out", lambda: u.reduce(d0, out=o0))
+    print(n + ".reduce 0-d out o |", o0.tolist())
+# (absolute of complex128 into float32 by unsafe casting: the real part converted, the imaginary part dropped)
+with np.errstate(over="raise"):
+    show("absolute float32 unsafe big imag", lambda: np.absolute(np.array([3 + 1e40j]), dtype=np.float32, casting="unsafe"))
+# (float_power's signature as NumPy parses it; sig= its other name)
+for sig in ("dd->dd", "d", "dd", "", "float64", ("d", "d"), ["d", "d", "d"], None, (None, None, None)):
+    show("float_power signature %r" % (sig,), lambda: np.float_power(2, 3, signature=sig))
+show("float_power sig", lambda: np.float_power(2, 3, sig="dd->d"))
+show("float_power sig and signature", lambda: np.float_power(2, 3, sig="dd->d", signature="dd->d"))
+show("float_power signature and dtype", lambda: np.float_power(2, 3, signature="dd->d", dtype=np.float64))
+# (a masked call's array operand converted to float32 in its loop, every lane: out written, then the overflow named for
+# the ufunc; a scalar converted before, out untouched)
+for mode in ("raise", "warn"):
+    with np.errstate(over=mode):
+        for n in ("heaviside", "add", "power"):
+            for wm in ([False, True], [True, True], [False, False]):
+                o6 = np.array([42., 43.], np.float32)
+                show("%s masked float32 %s %r" % (n, mode, wm),
+                     lambda: getattr(np, n)([0., 1.], np.array([1e40, 1.]), dtype=np.float32, where=wm, out=o6))
+                print("%s masked float32 %s %r o |" % (n, mode, wm), o6.tolist())
+# (cumprod and cumsum narrowing into out: the conversion's overflow before out is written)
+for mode in ("raise", "warn"):
+    with np.errstate(over=mode):
+        for n in ("cumprod", "cumsum"):
+            o8 = np.array([42 + 0j], np.complex64)
+            show("%s complex64 out %s" % (n, mode), lambda: getattr(np, n)(b8, dtype=np.complex64, out=o8))
+            print("%s complex64 out %s o |" % (n, mode), [(repr(v.real), repr(v.imag)) for v in o8.tolist()])
