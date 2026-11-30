@@ -149,7 +149,14 @@ pass, and CI runs them.
 - float16 (half) and longdouble: using them raises NotImplementedError, as
   does a float ufunc that NumPy computes in float16 (of bool, int8 or uint8);
 - `.flat` of a noncontiguous array is a read-only copy (writing through it
-  raises instead of reaching the array).
+  raises instead of reaching the array);
+- `like=` in the text and binary readers (`loadtxt`, `genfromtxt`,
+  `fromstring`, `fromfile` and the others) hands an `__array_function__`
+  override the same values NumPy does, but some arrive as keywords rather
+  than in the positions the caller used: NumPy forwards the call's own
+  arguments, and Sagebrush's wrappers keep NumPy's documented signatures;
+- `ndarray.tofile` takes the file positionally only, as NumPy documents it
+  (`a.tofile(fid, /, sep='', format='%s')`); NumPy also accepts `file=`.
 
 ## Speed
 
