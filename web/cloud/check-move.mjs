@@ -65,7 +65,7 @@ const git = (...a) => execFileSync("git", ["-C", clone, ...a], { encoding: "buff
 
 const commit = git("rev-parse", "--verify", `${sha}^{commit}`).toString().trim();
 const under = (p, d) => p === d || p.startsWith(d + "/");
-for (const s of shared) if (!moves.some(([f]) => under(s, f))) { console.error(`--shared names ${s}, under no moved directory`); process.exit(2); }
+for (const s of shared) if (![...moves, ...maps].some(([f]) => under(s, f))) { console.error(`--shared names ${s}, under no moved or mapped directory`); process.exit(2); }
 
 const allow = allows.flatMap((a) => JSON.parse(readFileSync(a, "utf8")));
 const used = new Array(allow.length).fill(0);

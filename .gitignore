@@ -5,6 +5,8 @@ __pycache__/
 dist/
 pyparse/dist/
 build/
+# (the portable server's build scripts are source: web/cloud/portable/build/)
+!web/cloud/portable/build/
 packages/sagebrush/dist/
 web/app.tmp.js
 dist-test/
