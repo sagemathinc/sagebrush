@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sagebrush Agents · pilot</title>
-<link rel="stylesheet" href="chat.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/chat.css">
 <style>
   :root { --bg: #f7f6f2; --card: #fff; --line: #e2dfd6; --muted: #6b6458; --code: #f0eee8; --bad: #b3261e; --warn: #9a5b00; --ok: #2e7d32; --acc: #2f5d50; }
   * { box-sizing: border-box; }
@@ -123,10 +124,75 @@
   .members { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-bottom: 8px; }
   .member { display: block; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; text-decoration: none; color: inherit; }
   .member:hover { background: #f4f8f6; }
+
+  /* batch A */
+  .top { gap: 8px; flex-wrap: nowrap; white-space: nowrap; }
+  .top .pill { flex: none; }
+  .top .seg { flex: none; }
+  .search { flex: 1 1 160px; min-width: 120px; max-width: 320px; }
+  .search input { width: 100%; }
+  .top .clock { display: flex; align-items: center; gap: 4px; }
+  .menu > button { white-space: nowrap; }
+  .lim { white-space: nowrap; gap: 6px; }
+  a.btn, .seg a { font: inherit; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 5px 12px; text-decoration: none; color: inherit; display: inline-block; }
+  a.btn.on { border-color: var(--acc); color: var(--acc); }
+  a.btn.small { padding: 3px 9px; font-size: 13px; }
+  .seg a { border: 0; border-radius: 0; }
+  .seg a.on, .seg button.on { background: var(--acc); color: #fff; }
+  .brand { display: flex; align-items: center; gap: 6px; text-decoration: none; color: inherit; }
+  .fleetwrap { height: calc(100vh - 49px); }
+  .fleet { display: grid; grid-template-columns: 280px 1fr; gap: 0; padding: 0; overflow: hidden; height: 100%; }
+  .with-pane .fleet { grid-template-columns: 250px 1fr; }
+  .fleet .col { overflow: auto; height: 100%; padding: 12px 14px; }
+  .fleet .col.left { border-right: 1px solid var(--line); background: #faf9f5; }
+  .with-pane .fleet .pools { grid-column: auto; }
+  .links { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; }
+  .links a { text-decoration: none; color: var(--acc); font-size: 13px; }
+  .lim { display: flex; justify-content: space-between; font-size: 12px; margin-top: 4px; }
+  table.clickable tbody tr { cursor: pointer; }
+  .msgrow.one { display: flex; gap: 8px; align-items: baseline; white-space: nowrap; }
+  .msgrow.one .subj { flex: 1; overflow: hidden; text-overflow: ellipsis; color: #3a372f; }
+  .msgrow .who a { font-weight: 600; text-decoration: none; }
+  time.ta { cursor: pointer; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  time.ta:hover { text-decoration: underline dotted; }
+  .pane nav.tabs a { border-bottom: 2px solid transparent; padding: 6px 10px; text-decoration: none; color: inherit; }
+  .pane nav.tabs a.on { border-bottom-color: var(--acc); color: var(--acc); }
+  .tabbody { flex: 1; overflow: auto; min-height: 0; }
+  .tabbody.log { padding: 10px 14px; font: 12px/1.6 ui-monospace, Menlo, monospace; }
+  .logl { white-space: pre-wrap; padding: 0 4px; border-radius: 4px; }
+  .logl.hit { background: #fff1cc; }
+  .pad { padding: 4px 14px 14px; }
+  .card.sensor { margin: 0 0 8px; }
+  .note { padding: 6px 0; border-bottom: 1px solid #f0eee8; gap: 10px; }
+  details.ns { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 10px 0; }
+  details.ns summary { cursor: pointer; }
+  button.danger { color: var(--bad); border-color: #e2b9b0; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  label.inline { display: flex !important; flex-direction: row; gap: 6px; align-items: center; color: inherit !important; }
+  main.page { max-width: 980px; margin: 0 auto; padding: 18px 20px 60px; overflow: auto; height: calc(100vh - 49px); }
+  main.page h1 { font-size: 20px; margin: 4px 0 8px; }
+  a.hit { display: block; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 8px 0; text-decoration: none; color: inherit; }
+  a.hit:hover { border-color: var(--acc); }
+  .snip { font-size: 13px; color: #3a372f; white-space: pre-wrap; }
+  mark { background: #fff1a8; }
+  .dlg-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .dlg-head h3 { margin: 0; }
+  .dlg .x { border: 0; background: none; font-size: 16px; color: var(--muted); }
+  .dlg .step { margin: 12px 0; }
+  .dlg .step label { margin-top: 4px; }
+  .dlg .row { margin-top: 14px; }
+  .cmdrow { display: flex; gap: 8px; align-items: stretch; margin: 6px 0; }
+  .cmdrow pre.cmd { flex: 1; margin: 0; }
+  .code { font-family: ui-monospace, Menlo, monospace; }
+  .demo-note { margin-top: 16px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--muted); }
+  .seg.choice { display: inline-flex; margin-bottom: 6px; }
+  .seg.choice button { border: 0; border-radius: 0; }
+  .seg.choice button[disabled] { color: #aaa; cursor: not-allowed; }
+  .appr.bad { background: #fbf1ee; border-color: #e2b9b0; }
 </style>
 </head>
 <body>
 <div id="app"></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="/app.js"></script>
 </body>
 </html>

@@ -17,13 +17,15 @@ async function build() {
   const chat = style.split("\n").filter((l) => /^\s*(details\.tool|\.(user|turn|msg|tag|tool|out|diff|attention|att-|thinking|bubble|who|who-info|demo|meta|spinner|status|turn-error|avatar))\b/.test(l)).join("\n");
   writeFileSync(join(out, "chat.css"), chat);
   writeFileSync(join(out, "index.html"), readFileSync(join(here, "index.html"), "utf8"));
+  writeFileSync(join(out, "favicon.svg"), readFileSync(join(here, "favicon.svg"), "utf8"));
 }
 await build();
 Bun.serve({
   port,
   async fetch(req) {
     let p = new URL(req.url).pathname;
-    if (p === "/") {
+    // (every screen has its own URL: a path without a file extension is the page, which routes it)
+    if (p === "/" || !/\.[a-z0-9]+$/i.test(p)) {
       // (a reload rebuilds: the demo tracks the working tree; a failed build is shown, never a hang)
       try { await build(); } catch (e) { return new Response(`<pre>The pilot didn't build:\n${String((e as Error).stack ?? e).replace(/</g, "&lt;")}</pre>`, { status: 500, headers: { "content-type": "text/html" } }); }
       p = "/index.html";
