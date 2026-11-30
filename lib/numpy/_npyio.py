@@ -203,7 +203,7 @@ class _LazyText:
     # (encodings decoded block by block, 8192 bytes at a time as TextIOWrapper's; any other is decoded whole, at the
     # first read)
     _BLOCKWISE = {"utf_8", "latin_1", "ascii", "cp1252", "utf_8_sig"}
-    # (fixed width ones, by their code unit's size; utf-16 and utf-32 without a byte order mark are little-endian)
+    # (fixed width ones, by their code unit's size; utf-16 and utf-32 need a byte order mark)
     _UNITS = {"utf_16": 2, "utf_16_le": 2, "utf_16_be": 2, "utf_32": 4, "utf_32_le": 4, "utf_32_be": 4}
 
     def __init__(self, blocks, encoding):
@@ -233,6 +233,9 @@ class _LazyText:
                 raw = raw[size:]
             elif bom in (b"\xfe\xff", b"\x00\x00\xfe\xff"):
                 order, raw = "be", raw[size:]
+            elif len(raw) >= size:
+                # (Python 3.14's stream decoders need the mark; data shorter than a code unit is truncated data)
+                raise UnicodeDecodeError(self.codec.replace("_", "-"), raw, 0, size, "Stream does not start with BOM")
             self.codec += "_" + order
         enc = self.codec.replace("_", "-")
         if last:
@@ -769,20 +772,22 @@ def _load(data, delimiter, comment, quote, usecols, skiplines, max_rows, convert
     delimiter = _control(delimiter, "delimiter")
     comment = _control(comment, "comment")
     quote = _control(quote, "quotechar")
-    # (as NumPy's error_if_matching_control_characters, names and all)
-    second = None
-    if comment is not None:
-        first = "comment"
-        if comment == delimiter:
-            second = "delimiter"
-        elif comment == quote:
-            second = "quotechar"
-    if quote is not None:
-        first = "quotechar"
-        if quote == delimiter:
-            second = "delimiter"
-    if second is not None:
-        raise TypeError(f"The values for control characters '{first}' and '{second}' are incompatible")
+    # (NumPy 2.5's error_if_matching_control_characters, names and order: comment and quotechar, then comment and
+    # delimiter, then quotechar and delimiter, then whitespace against the whitespace delimiter)
+    pair = None
+    if comment is not None and comment == quote:
+        pair = "comment", "quotechar"
+    elif comment is not None and comment == delimiter:
+        pair = "comment", "delimiter"
+    elif quote is not None and quote == delimiter:
+        pair = "quotechar", "delimiter"
+    elif delimiter is None and comment is not None and comment.isspace():
+        # (the whitespace delimiter: any whitespace)
+        pair = "delimiter", "comment"
+    elif delimiter is None and quote is not None and quote.isspace():
+        pair = "delimiter", "quotechar"
+    if pair is not None:
+        raise TypeError("The values for control characters '%s' and '%s' are incompatible" % pair)
     if encoding is not None and not isinstance(encoding, str):
         raise TypeError("encoding must be a unicode string.")
     if usecols is not None:
@@ -866,6 +871,17 @@ def _pack(value, dtype):
     # (a converter's result stored as an element of dtype, NumPy's PyArray_Pack)
     if dtype.kind == "O":
         return value
+    if dtype.kind != "b" and (isinstance(value, (list, tuple)) or (isinstance(value, np.ndarray) and value.ndim)):
+        # (a sequence is not an element: NumPy's error, which the reader reports as a conversion error)
+        raise ValueError("setting an array element with a sequence.")
+    if dtype.kind in "iuf" and isinstance(value, complex):
+        if not isinstance(value, np.generic):
+            # (a Python complex: NumPy's int and float setitem take real numbers only)
+            raise TypeError("must be real number, not complex")
+        if dtype.kind != "u":
+            # (a NumPy complex scalar: its real part, with NumPy's warning; an unsigned dtype's C cast warns itself)
+            warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning, stacklevel=2)
+            value = value.real
     if isinstance(value, bytes) and dtype.kind in "biufc":
         # (NumPy's numeric setitem parses bytes as it does text)
         value = value.decode("latin1")
@@ -1996,7 +2012,8 @@ def _element_reader(dtype, scan):
 
 
 def _clean_sep(sep):
-    # swab_separator: whitespace runs as one ' ' (any whitespace, or none), and ' ' at both ends
+    # swab_separator: whitespace runs as one ' ' (any whitespace, or none), a ' ' in front, and, as NumPy's
+    # (its test is s[-1] == ' '), a second ' ' after a trailing one but none after a separator ending otherwise
     out = []
     if sep and sep[0] not in _C_SPACE:
         out.append(" ")
@@ -2009,7 +2026,7 @@ def _clean_sep(sep):
         else:
             out.append(c)
             skip = False
-    if out and out[-1] != " ":
+    if out and out[-1] == " ":
         out.append(" ")
     return "".join(out)
 
@@ -2048,6 +2065,8 @@ def _from_text(b, dtype, count, sep, scan):
         if scan:
             v, j = read(b, i, n)
             if v is None:
+                # (the end of the file, after the whitespace the scan consumed)
+                i = j
                 status = -1
                 break
             if v is _NOREAD:
@@ -2245,14 +2264,23 @@ def fromfile(file, dtype=None, count=-1, sep='', offset=0, *, like=None):
     f = open(file, "rb") if own else _real_file(file, False)
     text = None
     if not own and _text_handle(f):
-        # (NumPy reads the file's bytes, not its decoded text: read from the start of a file opened for reading)
-        if f.tell() != 0 or "+" in f.mode or "r" not in f.mode:
+        # (NumPy reads the file's bytes, not its decoded text, from the byte its text was read to)
+        if "+" in f.mode or "r" not in f.mode:
             raise _text_refused("np.fromfile")
         with open(f.name, "rb") as g:
-            text, f = f, io.BytesIO(g.read())
+            raw = g.read()
+        pos = _byte_position(f, raw)
+        if pos is None:
+            raise _text_refused("np.fromfile")
+        text, f = f, io.BytesIO(raw)
+        f.seek(pos)
     try:
         if offset:
-            f.seek(offset, 1)
+            # (fseek's: a position before the file's start is an error, and the position is kept)
+            pos = f.tell() + offset
+            if pos < 0:
+                raise OSError(22, "Invalid argument")
+            f.seek(pos)
         if dt.kind == "O":
             raise ValueError("Cannot read into object array")
         if dt.itemsize == 0:
@@ -2298,6 +2326,39 @@ def fromfile(file, dtype=None, count=-1, sep='', offset=0, *, like=None):
             _text_after(text, f.getvalue(), f.tell())
 
 
+def _byte_position(text, raw):
+    """The byte of the file that a text file's position is at (what CPython's
+    TextIOWrapper.tell() answers), or None when its text isn't its bytes decoded."""
+    k = text.tell()
+    if k == 0:
+        return 0
+    content = text.getvalue()
+    try:
+        whole = raw.decode(text.encoding)
+    except UnicodeDecodeError:
+        return None
+    i = k
+    universal = text._readnl == ""
+    if whole != content:
+        # (universal newlines: "\r\n" and "\r" read as "\n")
+        if "\r" in content or whole.replace("\r\n", "\n").replace("\r", "\n") != content:
+            return None
+        universal = True
+        i = j = 0
+        while j < k:
+            i += 2 if whole.startswith("\r\n", i) else 1
+            j += 1
+    if universal and whole[:i].endswith("\r"):
+        # (CPython's tell() just after a "\r" whose "\n" may follow: a cookie with the decoder's state, which
+        # NumPy can't take as a file offset; at the file's end, the state is gone if the text was read with
+        # read() but not with read(n), which can't be told apart here)
+        if i >= len(whole):
+            return None
+        raise OverflowError("int too big to convert")
+    head = whole[:i].encode(text.encoding)
+    return len(head) if raw.startswith(head) else None
+
+
 def _text_after(text, raw, pos):
     """A text file read as bytes left after its first pos bytes, as NumPy's
     seek of the file to the position it read to.  Sagebrush's text file is
@@ -2331,17 +2392,11 @@ def tofile(a, fid, sep='', format='%s'):
     f = open(fid, "wb") if own else _real_file(fid, True)
     text = None
     if not own and _text_handle(f):
-        # (NumPy writes the bytes past the file's encoding: ASCII text in an ASCII-compatible encoding is the same
-        # text; other bytes are written after the file's text, which a file written to its end allows: the file is
-        # then appended to, as its later text goes after them)
-        if _codec(f.encoding or "utf-8") in _ASCII_CODECS and (sep != "" or a.dtype.kind == "O" or _is_ascii(a.tobytes(order="C"))):
-            def write(data, _w=f.write):
-                _w(data.decode("ascii"))
-        else:
-            if "+" in f.mode or "r" in f.mode or f.tell() != len(f.getvalue()):
-                raise _text_refused("ndarray.tofile")
-            text, parts = f, []
-            write = parts.append
+        # (NumPy writes the bytes past the file's text layer: they are gathered, then written by _text_write)
+        if not _at_end(f) and _codec(f.encoding or "utf-8") not in _ASCII_CODECS:
+            raise _text_refused("ndarray.tofile")
+        text, parts = f, []
+        write = parts.append
         f.flush()
     else:
         if not own and hasattr(f, "flush"):
@@ -2367,8 +2422,33 @@ def tofile(a, fid, sep='', format='%s'):
         if own:
             f.close()
         elif text is not None:
-            with open(text.name, "ab") as g:
-                g.write(b"".join(parts))
-            if not text._append:
-                text._append = True
-                text._reset()
+            _text_write(text, b"".join(parts))
+
+
+def _at_end(f):
+    # (a text file only written, at its end, or past it after _text_write)
+    return not ("+" in f.mode or "r" in f.mode or f.tell() < len(f.getvalue()))
+
+
+def _text_write(f, data):
+    """Bytes written to a text file past its text layer, as NumPy's tofile
+    writes them.  ASCII in an ASCII-compatible encoding is the same text, unless
+    the file writes "\\n" as something else; other bytes are written after the
+    file's text, which a file written to its end allows: the file is then
+    appended to, its position at the file's end, as CPython's tell() says."""
+    if not data:
+        return
+    if _codec(f.encoding or "utf-8") in _ASCII_CODECS and _is_ascii(data) and not (b"\n" in data and f._readnl in ("\r", "\r\n")):
+        f.write(data.decode("ascii"))
+        return
+    if not _at_end(f):
+        raise _text_refused("ndarray.tofile")
+    with open(f.name, "ab") as g:
+        g.write(data)
+    f._append = True
+    nl = f._readnl
+    f._reset()
+    # (later text is appended, its newlines written as before: written at a position past the empty buffer's
+    # end, it is still the buffer's text)
+    f._readnl = nl
+    f.seek(os.path.getsize(f.name))

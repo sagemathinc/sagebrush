@@ -154,7 +154,10 @@ pass, and CI runs them.
   `fromstring`, `fromfile` and the others) hands an `__array_function__`
   override the same values NumPy does, but some arrive as keywords rather
   than in the positions the caller used: NumPy forwards the call's own
-  arguments, and Sagebrush's wrappers keep NumPy's documented signatures;
+  arguments, and Sagebrush's wrappers keep NumPy's documented signatures.
+  For the same reason `fromstring` and `fromfile` forward only the
+  arguments that differ from their defaults: one passed explicitly at its
+  default value (`count=-1`, say) is not forwarded, where NumPy's is;
 - `ndarray.tofile` takes the file positionally only, as NumPy documents it
   (`a.tofile(fid, /, sep='', format='%s')`); NumPy also accepts `file=`.
 

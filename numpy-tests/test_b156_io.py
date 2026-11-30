@@ -464,3 +464,70 @@ show("72a", lambda: (lambda r: (r.dtype, r.shape, type(r.item()).__name__))(G("1
 show("72b", lambda: (lambda r: (r.dtype, r.shape, type(r.item()).__name__))(G("1", dtype=None, converters={0: lambda s: Marker()})))
 show("73a", lambda: np.fromfile(path("sur.bin", b"\x00\xd8\x00\x00"), dtype="U1"))
 show("73b", lambda: np.fromfile(path("sur2.bin", b"a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00a\x00\x00\x00"), dtype="U2"))
+# 74: a converter's sequence or Python complex is not an element; a NumPy complex scalar is cast with a warning
+for k, (dt, v) in enumerate([("i1", np.array([128])), ("f8", np.array([1.5])), ("U3", [5]), ("?", np.array([1])), ("f8", 1 + 2j),
+                             ("i1", 1 + 0j), ("c16", 1 + 2j), ("i8", np.complex128(5 + 1j)), ("f4", np.complex128(300)),
+                             ("i1", np.complex128(300)), ("u1", np.complex64(5 + 1j)), ("f8", np.array(1 + 2j))]):
+    show("74%s" % "abcdefghijkl"[k], lambda: L("x", dtype=dt, converters=lambda s: v))
+# 75: the text handles' raw bytes: no newline translation, a separator in UTF-8, the position after them
+def to_text_handle(arr, sep, text="", after="", **k):
+    f = open(path("th3.txt"), "w", **k)
+    f.write(text)
+    np.array(arr).tofile(f, sep=sep)
+    t = f.tell()
+    f.write(after)
+    f.close()
+    return raw("th3.txt"), t
+
+
+show("75a", lambda: to_text_handle([1, 2], "\n", encoding="utf-8", newline="\r\n"))
+show("75b", lambda: to_text_handle([1, 2], "\n", "x\n", "y\n", encoding="utf-8", newline="\r\n"))
+show("75c", lambda: to_text_handle([1, 2], "é", encoding="utf-8"))
+show("75d", lambda: to_text_handle([1, 2], "é", "ab", "z", encoding="utf-8"))
+show("75e", lambda: to_text_handle([1, 2], ",", encoding="utf-16-le"))
+show("75f", lambda: to_text_handle(np.array([10, 66], dtype="u1"), "", encoding="utf-8", newline="\r\n"))
+
+
+def from_text_handle_after(data, pre, count=2, dtype="u1", sep="", **k):
+    with open(path("th4.txt", data), "r", **k) as f:
+        a = f.read(pre)
+        try:
+            r = np.fromfile(f, dtype=dtype, count=count, sep=sep)
+        except OverflowError as e:
+            r = "OverflowError: %s" % e
+        return a, r, f.read()
+
+
+show("76a", lambda: from_text_handle_after(b"ABCD", 1))
+show("76b", lambda: from_text_handle_after(b"A\r\nBCD", 2))
+show("76c", lambda: from_text_handle_after("éBCD".encode(), 1))
+show("76d", lambda: from_text_handle_after(b"1 2 3 4", 2, dtype="i4", sep=" "))
+show("76e", lambda: from_text_handle_after("AB".encode("utf-16"), 1, encoding="utf-16"))
+show("76f", lambda: from_text_handle_after(b"AB\rCDEF", 3))
+show("76g", lambda: from_text_handle_after(b"A\r\nBCDEF", 2, newline=""))
+# 77: an offset before the file's start
+def before_start(off, start):
+    with open(path("off.bin", b"abc"), "rb") as f:
+        f.seek(start)
+        try:
+            r = np.fromfile(f, dtype="u1", count=1, offset=off)
+        except OSError as e:
+            r = "OSError %s" % (e.errno,)
+        return r, f.tell()
+
+
+show("77a", lambda: before_start(-1, 0))
+show("77b", lambda: before_start(-1, 1))
+show("77c", lambda: before_start(-4, 3))
+# 78: a separator's trailing whitespace: NumPy's swab_separator puts none after a separator ending otherwise
+for k, s in enumerate(("1,  ", "1, ", "1 , 2 ", "1,2")):
+    show("78%d" % k, lambda: (np.fromstring(s, dtype="f4", sep=","), np.fromstring(s, dtype="i4", sep=","), scan_position(s.encode(), "f4"),
+                             scan_position(s.encode(), "i4")))
+# 79: utf-16 and utf-32 files need a byte order mark
+for k, (enc, e2) in enumerate((("utf-16", "utf-16-le"), ("utf-32", "utf-32-le"), ("utf-16", "utf-16-be"))):
+    p = path("nobom%d.txt" % k, "1 2\n".encode(e2))
+    show("79%d" % k, lambda: (err_type(lambda: np.loadtxt(p, encoding=enc)), err_type(lambda: np.genfromtxt(p, encoding=enc))))
+# 80: loadtxt's conflicting control characters, named as NumPy names them
+for k, (c, d, q) in enumerate(((",", ",", '"'), (",", ",", ","), ("#", ",", ","), (" ", None, '"'), ("#", None, " "), (" ", None, " "),
+                               ("\xa0", None, '"'))):
+    show("80%d" % k, lambda: np.loadtxt(io.StringIO("1"), comments=c, delimiter=d, quotechar=q))
