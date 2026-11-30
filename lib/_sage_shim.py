@@ -17,7 +17,7 @@ import sys
 import types
 
 _SOURCES = ["sage_all", "_sage_modular", "_sage_ff", "_sage_ffmat", "_sage_qqbar", "_sage_mpoly", "_sage_frac", "_sage_real", "_sage_rdf", "_sage_series", "_sage_graph", "_sage_sandpile", "_sage_lie", "_sage_crystals", "_sage_polyhedra", "_sage_coding", "_sage_manifolds", "_sage_milp", "_sage_poly", "_sage_nf",
-            "_sage_matrix", "_sage_expr", "_sage_lang", "sage_plot", "sage_plot3d", "sage_permgroup"]
+            "_sage_designs", "_sage_matroids", "_sage_matrix", "_sage_expr", "_sage_lang", "sage_plot", "sage_plot3d", "sage_permgroup"]
 
 
 # Sage's packages: their lowercase attributes are subpackages and modules
@@ -26,7 +26,7 @@ _PACKAGES = {"sage"} | {"sage." + p for p in (
     "rings", "rings.polynomial", "rings.finite_rings", "rings.number_field", "rings.padics",
     "modular", "matrix", "combinat", "groups", "schemes", "misc", "graphs", "geometry",
     "calculus", "symbolic", "functions", "plot", "structure", "categories", "arith", "libs",
-    "interfaces", "manifolds", "numerical", "coding", "crypto", "sandpiles", "algebras",
+    "interfaces", "manifolds", "matroids", "numerical", "coding", "crypto", "sandpiles", "algebras",
     "quadratic_forms", "sets", "homology", "topology", "modules", "databases", "lfunctions",
     "dynamics", "probability", "stats", "tensor", "typeset", "repl", "parallel")}
 
