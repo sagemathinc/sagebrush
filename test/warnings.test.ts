@@ -68,3 +68,29 @@ test("warnings: command-line script filenames preserve CPython's spelling", () =
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test("warnings: a startup warning option imports the standard module, not one beside the program", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "warning-"));
+  try {
+    writeFileSync(join(cwd, "warnings.py"), "MARK = 1\n");
+    const program = [
+      "import warnings",
+      "print(hasattr(warnings, 'MARK'))",
+      "try:",
+      "    warnings.warn('probe')",
+      "except UserWarning as exc:",
+      "    print('raised', exc.args)",
+    ].join("\n");
+    const opts = { cwd, encoding: "utf8", env: { ...process.env, PYTHONWARNINGS: "error" } } as const;
+    const want = spawnSync("python3", ["-c", program], opts);
+    const got = spawnSync(process.execPath, [cli, "-c", program], opts);
+    assert.ifError(want.error);
+    assert.ifError(got.error);
+    assert.equal(want.status, 0, want.stderr);
+    assert.equal(want.stdout.replace(/\r\n/g, "\n"), "False\nraised ('probe',)\n");
+    assert.equal(got.stdout.replace(/\r\n/g, "\n"), want.stdout.replace(/\r\n/g, "\n"));
+    assert.equal(got.status, 0, got.stderr);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});

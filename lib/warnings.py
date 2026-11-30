@@ -100,6 +100,9 @@ def warn(message, category=None, stacklevel=1, source=None, *, skip_file_prefixe
         raise OverflowError("stacklevel does not fit in ssize_t")
     if not isinstance(skip_file_prefixes, tuple):
         raise TypeError("skip_file_prefixes must be a tuple of strings")
+    # (the tuple's own items, as CPython's PyTuple_GET_SIZE and PyTuple_GET_ITEM read them: a subclass's
+    # __len__ and __iter__ are not consulted)
+    skip_file_prefixes = tuple.__getitem__(skip_file_prefixes, slice(None))
     if isinstance(message, Warning):
         category = type(message)
     elif category is None:
@@ -181,12 +184,16 @@ def warn_explicit(message, category, filename, lineno, module=_OMITTED, registry
 
 
 def _refresh_registry(registry):
+    # (True when the registry was from an older filters version and is now cleared: as CPython's
+    # already_warned, a cleared registry isn't searched, so an unhashable key isn't looked up there)
     if not isinstance(registry, dict):
         raise TypeError("warning registry must be a dict")
     version = dict.get(registry, "version")
     if type(version) is not int or version != _filters_version:
         dict.clear(registry)
         dict.__setitem__(registry, "version", _filters_version)
+        return True
+    return False
 
 
 def _warn_explicit(message, category, filename, lineno, module, registry, line, source):
@@ -204,8 +211,7 @@ def _warn_explicit(message, category, filename, lineno, module, registry, line, 
 
     key = (text, category, lineno)
     if registry is not None:
-        _refresh_registry(registry)
-        if dict.get(registry, key):
+        if not _refresh_registry(registry) and dict.get(registry, key):
             return
     action = _action(category, text, module, lineno)
     if action == "ignore":
@@ -221,9 +227,8 @@ def _warn_explicit(message, category, filename, lineno, module, registry, line, 
         if action == "once" and registry is None:
             registry = _onceregistry
         if action in ("once", "module") and registry is not None:
-            _refresh_registry(registry)
             key = (text, category)
-            if dict.get(registry, key):
+            if not _refresh_registry(registry) and dict.get(registry, key):
                 return
             dict.__setitem__(registry, key, True)
         elif action not in ("default", "module"):

@@ -110,6 +110,46 @@ with w.catch_warnings(record=True, action="always") as log:
           failure(lambda: w.warn_explicit("bad", UserWarning, "a", 2**31)))
 
 
+# A builtin's deprecation belongs to its Python caller; a tuple subclass's own items are the prefixes.
+class IntSub(int):
+    pass
+
+class ToInt:
+    def __int__(self):
+        return IntSub(3)
+
+for action in (None, "always"):
+    with w.catch_warnings(record=True, action=action) as log:
+        int(ToInt())
+        print("builtin caller", action, [(item.category.__name__, item.filename, item.lineno) for item in log])
+
+class LyingPrefixes(tuple):
+    def __len__(self):
+        return 1
+
+    def __iter__(self):
+        return iter(["<"])
+
+def lying_prefixes():
+    w.warn("prefixes", skip_file_prefixes=LyingPrefixes())
+
+with w.catch_warnings(record=True, action="always") as log:
+    lying_prefixes()
+    print("tuple subclass prefixes", [item.lineno for item in log])
+
+# An unhashable message: a stale registry is cleared, not searched.
+for action in ("always", "ignore", "error"):
+    with w.catch_warnings(record=True, action=action) as log:
+        outcomes = []
+        for _ in range(2):
+            try:
+                w.warn(["probe"])
+                outcomes.append("ok")
+            except Exception as exc:
+                outcomes.append((type(exc).__name__, exc.args if isinstance(exc, Warning) else None))
+        print("unhashable", action, outcomes, len(log))
+
+
 # B110 #10: the original filter input, constructed objects and their sources.
 class Custom(UserWarning):
     def __init__(self, value):
