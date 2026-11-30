@@ -73,7 +73,7 @@ const ACCOUNT = /^[A-Za-z0-9_-]{1,64}$/;
 const COUNT = /^(0|[1-9][0-9]{0,15})$/;
 const STATUS: Readonly<Record<string, number>> = Object.freeze({
   bad_form: 400, bad_audience: 401, bad_signature: 401, unauthenticated: 401, stale_auth: 401, not_granted: 403, device_unknown: 403,
-  device_removed: 403, device_tier: 403, recovery_key_mismatch: 403, not_found: 404, no_fleet: 404, chain_fork: 409, limit: 413, rate: 429,
+  device_removed: 403, device_tier: 403, recovery_key_mismatch: 403, not_found: 404, no_fleet: 404, chain_fork: 409, session_changed: 409, limit: 413, rate: 429,
 });
 const HEADERS = { "content-type": "application/json", "cache-control": "no-store" };
 const json = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: HEADERS });
@@ -99,7 +99,7 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   const core = getCore();
   if (!(await bucket(db, `fleet-read:${s.account}`, PERSON_RATE.limit, PERSON_RATE.windowMs, Date.now(), core.newId())))
     return refusal("rate", { retry_after_s: Math.ceil(PERSON_RATE.windowMs / 1000) });
-  if (write) return append(req, core, db, env.FLEET_AUD, s.account);
+  if (write) return append(req, core, db, env.FLEET_AUD, s.account, s.reauthMs);
   // (the page's re-authentication state: Approve and every signed write need a re-authentication within fresh_ms)
   if (path === SESSION) {
     const r = s.reauthMs;
@@ -131,7 +131,12 @@ async function chain(core: PersonCore, db: D1, fleet: string, url: URL): Promise
 }
 
 /** POST /chain: one entry, appended under this account (a genesis binds the fleet to it, §1). */
-async function append(req: Request, core: PersonCore, db: D1, aud: string, account: string): Promise<Response> {
+async function append(req: Request, core: PersonCore, db: D1, aud: string, account: string, reauthMs: number | null): Promise<Response> {
+  // (the page names the session it signed for: the account and the reauth_ms it read from GET /session. Either missing,
+  //  or not this request's own session, is session_changed before the body is read: another sign-in replaced the one
+  //  the page signed under, in this browser or by another tab)
+  if (reauthMs === null) return refusal("stale_auth");
+  if (req.headers.get("x-fleet-expect-account") !== account || req.headers.get("x-fleet-expect-reauth-ms") !== String(reauthMs)) return refusal("session_changed");
   // (the body is one device-chain entry, so it is capped at that type's maximum, not SIGNED_MAX: a key-heavy 1 MB body
   //  costs about 200 ms to parse, and no valid entry needs more than CHAIN_ENTRY_MAX)
   const max = core.CHAIN_ENTRY_MAX ?? core.SIGNED_MAX;
@@ -139,14 +144,30 @@ async function append(req: Request, core: PersonCore, db: D1, aud: string, accou
   if (body === null) return bare(408);
   if (body.length > max) return refusal("limit");
   try {
-    const fleet = core.parseCanonical(body)?.body?.fleet;
-    if (typeof fleet !== "string" || !core.isId(fleet)) return refusal("bad_form");
-    const r = await appendChainEntry(db, core, { fleet, aud, bytes: body, now: Date.now(), account });
+    const entry = core.parseCanonical(body)?.body as { fleet?: unknown; auth_time_ms?: unknown } | undefined;
+    const fleet = entry?.fleet, authTime = entry?.auth_time_ms;
+    if (typeof fleet !== "string" || !core.isId(fleet) || !Number.isSafeInteger(authTime)) return refusal("bad_form");
+    const now = Date.now();
+    if (!reauthCovers(reauthMs, authTime as number, now)) return refusal("stale_auth");
+    const r = await appendChainEntry(db, core, { fleet, aud, bytes: body, now, account });
     return "ok" in r ? json(200, { seq: r.seq }) : refusal(r.refused);
   } catch (e) {
     const code = (e as { code?: unknown })?.code;
     return typeof code === "string" && Object.hasOwn(STATUS, code) ? refusal(code) : bare(503);
   }
+}
+
+/**
+ * The entry's signed sign-in time IS this session's own re-authentication (re-auth d2 §4): the session has one
+ * (sessions.reauth_ms), it is fresh by the same AUTH_MS window the core applies to the signed value, and the entry's
+ * auth_time_ms is exactly it (the app signs the reauth_ms it reads from GET /session). The core checks only the signed
+ * value, which a device could set to now under a session that last signed in long ago, or under another session; and
+ * exact equality means an entry made for one sign-in can't be posted under another, even of the same account.
+ */
+export function reauthCovers(reauthMs: number | null, authTimeMs: number, now: number): boolean {
+  if (reauthMs === null || !Number.isSafeInteger(reauthMs)) return false;
+  if (!(now - reauthMs <= AUTH_MS && reauthMs <= now + AUTH_MS)) return false;
+  return authTimeMs === reauthMs;
 }
 
 /** GET /hosts: every host of the fleet, its certificate and own first revocation as exact text, its current gen. */

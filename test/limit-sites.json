@@ -1941,17 +1941,17 @@
   "owner": "sagebrush-matlab",
   "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
  },
- "engine/nd/src/cond.rs :: lacn2 :: if x[last] == x[j].abs() || it >= ITMAX { #0": {
+ "engine/nd/src/cond.rs :: lacn2_scaled :: if x[last] == x[j].abs() || it >= ITMAX { #0": {
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd cond.rs: dlacn2's iteration count ITMAX = 5 (LAPACK's and the Python _rcond_estimate's; Higham's estimator converges in a few steps): part of the estimate's definition, refuses and limits no user work"
  },
- "engine/nd/src/cond.rs :: lacn2 :: j = argmax_abs(x); #0": {
+ "engine/nd/src/cond.rs :: lacn2_scaled :: j = argmax_abs(x); #0": {
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd cond.rs: argmax_abs is the index of the largest |x_i| (numpy's argmax, dlacn2's idamax), not a cap; refuses nothing"
  },
- "engine/nd/src/cond.rs :: lacn2 :: let mut j = argmax_abs(x); #0": {
+ "engine/nd/src/cond.rs :: lacn2_scaled :: let mut j = argmax_abs(x); #0": {
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd cond.rs: argmax_abs is the index of the largest |x_i| (numpy's argmax, dlacn2's idamax), not a cap; refuses nothing"
@@ -1960,6 +1960,16 @@
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
+ },
+ "engine/nd/src/cond.rs :: the_diagonal_rcond_is_exact_at_the_ends_of_the_range :: assert_eq!(diagcon(&[-f64::MAX, 0.0, 0.0, t], 2, 2, f64::MAX), 0.0, \"(2^-2098: below the range)\"); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX, 2^-1074) of the diagonal rcond and the MATLAB-mode solve at the ends of the range; refuses no user work"
+ },
+ "engine/nd/src/cond.rs :: the_diagonal_rcond_is_exact_at_the_ends_of_the_range :: assert_eq!(diagcon(&[f64::MAX], 1, 1, f64::MAX), 1.0); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX, 2^-1074) of the diagonal rcond and the MATLAB-mode solve at the ends of the range; refuses no user work"
  },
  "engine/nd/src/cond.rs :: the_tie_and_the_starting_vector :: assert_eq!(ITMAX, 5); #0": {
   "class": "none",
@@ -1970,6 +1980,21 @@
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd test: a deliberately invalid kernel tile (MR near usize::MAX) that the blocking layer must refuse; refuses no user work"
+ },
+ "engine/nd/src/gemm.rs :: blocks :: let blk = Block { a, b, sa, sb, jc, j_begin, nc, ic, mc, pc, kc, ldc, subtract, x_max }; #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: blocks :: let x_max = crate::scale::ldexp(1.0, 1021 - (usize::BITS - nb.leading_zeros()) as i32); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: blocks :: x_max: f64, #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
  },
  "engine/nd/src/gemm.rs :: overflow_and_bad_layouts_are_refused_without_writing :: assert!(!gemm_cols(&a, &b, &mut c, usize::MAX, 0, 4, &mut s)); #0": {
   "class": "none",
@@ -1995,6 +2020,26 @@
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd: overflow controls in tests (usize::MAX layouts that must be refused) and the host's name-buffer size (truncated to fit); none refuses or limits user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: SUMS_AND_C => sums_ok && dst.iter().fold(true, |f, d| f & (d.abs() <= c_max)), #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: let Block { a, b, sa, sb, jc, j_begin, nc, ic, mc, pc, kc, ldc, subtract, x_max } = *blk; #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: let c_max = crate::scale::ldexp(1.0, 1020); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: xs.iter().fold(true, |f, x| f & (x.abs() <= x_max)) #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
  },
  "engine/nd/src/lu.rs :: eta :: .fold(0.0, f64::max) #0": {
   "class": "none",
@@ -2026,6 +2071,16 @@
   "owner": "sagebrush-matlab",
   "reason": "engine/nd tests: deliberately overflowing sizes (u32::MAX, usize::MAX) that must be refused, and wasm32's limits in a test Facts; refuses no user work"
  },
+ "engine/nd/src/scale.rs :: exponents_and_exact_scaling :: assert_eq!(ilogb(f64::MAX), Some(1023)); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX) of the power-of-two scaling helpers; refuses no user work"
+ },
+ "engine/nd/src/scale.rs :: exponents_and_exact_scaling :: assert_eq!(ldexp(f64::MAX, -2000), f64::MAX / 2f64.powi(1000) / 2f64.powi(1000)); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX) of the power-of-two scaling helpers; refuses no user work"
+ },
  "engine/nd/src/solve.rs :: empty_nonfinite_and_refused :: assert!(solve_work_len(mode, usize::MAX, 1).is_none() && solve_work_len(mode, 1 << 33, 1).is_none() && solve_work_len(mode, 4, usize::MAX).is_none()); #0": {
   "class": "none",
   "owner": "sagebrush-matlab",
@@ -2050,6 +2105,11 @@
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
+ },
+ "engine/nd/src/solve.rs :: the_audits_witnesses_in_matlab_mode :: let (x, rep, _) = run(k, &[f64::MAX], &[f64::MAX], 1, 1); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX, 2^-1074) of the diagonal rcond and the MATLAB-mode solve at the ends of the range; refuses no user work"
  },
  "engine/nd/src/wasm.rs :: nd_gemm_part :: max_len: isize::MAX as u64, #0": {
   "class": "none",
@@ -5606,6 +5666,11 @@
   "owner": "matplotlib mathtext (@sagebrush-matlab)",
   "reason": "\"cap\" is TeX's \\cap, the set intersection symbol (∩) in the mathtext tables, not a cap: nothing is refused"
  },
+ "lib/_graphics.py :: Line._minmax :: \"\"\"Sage's extent of the line: Python's min and max of its #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
  "lib/_graphics.py :: _plan_of :: if m == \"svg\" or (m == \"auto\" and _svg_bytes(svg) <= AUTO_SVG_MAX): #0": {
   "class": "1",
   "disposition": {
@@ -7116,6 +7181,16 @@
   "class": "1+2",
   "owner": "raster/image I/O",
   "row": "inv-31"
+ },
+ "lib/_pydatetime.py :: date._add_days :: if 0 < ordinal <= _MAXORDINAL: #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "CPython date and datetime representable range"
+ },
+ "lib/_pydatetime.py :: datetime._add_delta :: if 0 < ordinal <= _MAXORDINAL: #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "CPython date and datetime representable range"
  },
  "lib/_pyjs_digest.py :: _compare_digest :: raise TypeError(\"unsupported operand types(s) or combination of types: '%s' and '%s'\" #0": {
   "class": "none",
@@ -10815,6 +10890,11 @@
   "owner": "Sage graphics (@sagebrush-matlab)",
   "reason": "xmax/ymax are a figure's axis limits (the data's ranges kept for an aspect ratio), not a cap: nothing is refused"
  },
+ "lib/sage_plot.py :: Graphics.get_minmax_data :: bb = tuple(f(v for v in (b[i] for b in boxes) if v is not None) for i, f in enumerate((min, max, min, max))) #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
  "lib/sage_plot.py :: Graphics.get_minmax_data :: return {\"xmin\": -1, \"xmax\": 1, \"ymin\": -1, \"ymax\": 1} #0": {
   "class": "none",
   "owner": "Sage graphics (@sagebrush-matlab)",
@@ -10849,6 +10929,86 @@
   "class": "none",
   "owner": "Sage graphics (@sagebrush-matlab)",
   "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: _admit_samples :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "plotting (plot samples)",
+  "reason": "a plot's samples admitted against heap_figure()//4 as refinement adds them"
+ },
+ "lib/sage_plot.py :: _admit_samples :: need, limit = count * _SAMPLE_BYTES, _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "plotting (plot samples)",
+  "reason": "a plot's samples admitted against heap_figure()//4 as refinement adds them"
+ },
+ "lib/sage_plot.py :: _admit_samples :: raise _memguard.memory_guard(\"%d plot samples\" % count, need, limit, \"one list\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "plotting (plot samples)",
+  "reason": "a plot's samples admitted against heap_figure()//4 as refinement adds them"
+ },
+ "lib/sage_plot.py :: line :: sage: line([(0, 1), (2, float('nan'))]).get_minmax_data() #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: sage: line([(0, float('inf')), (2, float('-inf'))]).get_minmax_data() #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: sage: line([(0, float('nan')), (2, 1)]).get_minmax_data() #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: {'xmax': 2.0, 'xmin': 0.0, 'ymax': 1, 'ymin': -1} #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: {'xmax': 2.0, 'xmin': 0.0, 'ymax': 2.0, 'ymin': 0.0} #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: {'xmax': 2.0, 'xmin': 0.0, 'ymax': inf, 'ymin': -inf} #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: plot :: a, b = float(gopts.pop(\"xmin\", -1)), float(gopts.pop(\"xmax\", 1)) #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: plot :: base = 0.0 if fill in (True, \"axis\") else min(ys) if fill == \"min\" else max(ys) if fill == \"max\" else float(fill) #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: plot :: if (\"xmin\" in options or \"xmax\" in options) and not args: #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: plot :: sage: list(plot(lambda z: z, xmax=2, **K)[0].xdata) #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
  },
  "lib/sage_plot3d.py ::  :: _GC_BUDGET_S = 0.05 # (a pass's work, at most; the next pass goes on from its cursor) #0": {
   "class": "1",
@@ -14523,11 +14683,6 @@
   "owner": "sagebrush-python",
   "reason": "engine/nd's thread pool: min(cores - 1, 8) helpers per product, and the module's bound of 16 participants; they share the machine's cores and change a product's time, never its bits"
  },
- "src/runtime/numpy.ts :: admitArray :: if (bytes > 2n ** 63n - 1n) raise(T.ValueError, \"array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.\"); #0": {
-  "class": "2",
-  "owner": "NumPy shim/runtime memory",
-  "row": "src-10"
- },
  "src/runtime/numpy.ts :: admitArray :: if (n > BigInt(ARRAY_LIMITS.elements) || bytes + BigInt(scratch) > BigInt(ARRAY_LIMITS.bytes)) { #0": {
   "class": "2",
   "owner": "NumPy shim/runtime memory",
@@ -14557,6 +14712,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum fold (NumPy's ordering of complex numbers), not a limit"
+ },
+ "src/runtime/numpy.ts :: arrayTooBig :: if (bytes > INTP_MAX) raise(T.ValueError, \"array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit; moved from admitArray (was class 2, src-10): the memory guard is admitArray's ARRAY_LIMITS line"
  },
  "src/runtime/numpy.ts :: axesArg :: const axes = axis.map((x) => normAxis(axisInt(x), nd)); #0": {
   "class": "none",
@@ -14633,6 +14793,36 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: consumes :: const SAFE = BigInt(Number.MAX_SAFE_INTEGER); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: consumes :: const [start, step, n] = a.shape[d] > Number.MAX_SAFE_INTEGER ? longSlice(k, a.shape[d], empty0 ? 0 : a.strides[d]) : O.sliceIndices(k, a.shape[d]); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: consumes :: const i = a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, empty0 ? 0 : a.strides[d]) : intIndex(k, a.shape[d], d); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: consumes :: ents.push({ axis: d, kind: \"adv\", idx: fromPy(a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, empty0 ? 0 : a.strides[d]) : intIndex(k, a.shape[d], d)) }); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: consumes :: if ((a.strides as any).exact !== undefined || strides.some((v) => Math.abs(v) > Number.MAX_SAFE_INTEGER) || steps.some((v) => v > SAFE || v < -SAFE)) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: consumes :: if (n > Number.MAX_SAFE_INTEGER) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
  "src/runtime/numpy.ts :: consumes :: if (resultDims > MAX_DIMS) raise(T.IndexError, `number of dimensions must be within [0, ${MAX_DIMS}], indexing result would have ${resultDims}`); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -14683,10 +14873,40 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: U64MAX and I64MIN, the uint64 and int64 ranges, past which NumPy discovers a Python int as an object; NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: exStrides :: if (a.strides.some((v) => Math.abs(v) > Number.MAX_SAFE_INTEGER) && ROUNDED_STRIDES.has(a.data)) return null; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact (here: null where a rounded stride's exact value is lost, so the doubles are kept as before)"
+ },
+ "src/runtime/numpy.ts :: fromExact :: if (st.every((v) => Math.abs(v) <= Number.MAX_SAFE_INTEGER)) return st; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: indexIntp :: if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.ValueError, \"Maximum allowed dimension exceeded\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
+ },
  "src/runtime/numpy.ts :: itemIndex :: if (typeof x === \"bigint\" && (x > I64MAX || x < I64MIN)) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: I64MAX, the int64 range, past which NumPy's item index raises OverflowError (C long)"
+ },
+ "src/runtime/numpy.ts :: keepExact :: if (st.every((v) => Math.abs(v) <= Number.MAX_SAFE_INTEGER)) return st; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: longSlice :: const step = step0 > INTP_MAX ? INTP_MAX : step0 < -INTP_MAX ? -INTP_MAX : step0; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: longSliceNeeded :: len > Number.MAX_SAFE_INTEGER || !(k.step === null || k.step === undefined || (typeof k.step === \"number\" && Number.isSafeInteger(k.step))); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
  },
  "src/runtime/numpy.ts :: minmax :: : isMax ? (x: number, y: number) => (x !== x || y !== y ? NaN : x > y ? x : y) : (x: number, y: number) => (x !== x || y !== y ? NaN : x < y ? x : y); #0": {
   "class": "none",
@@ -14718,6 +14938,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: maximum is the reduction's name in NumPy's no-identity ValueError for a max/min over no elements without initial="
  },
+ "src/runtime/numpy.ts :: mismatch :: if (known > INTP_MAX) mismatch(); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
+ },
  "src/runtime/numpy.ts :: mulIn :: if (BigInt(w) !== wb) raise(T.NotImplementedError, `${what}: the ${rt.name} product ${wb} is not exactly representable in Sagebrush's ${rt.name} arrays (doubles) yet`); #0": {
   "class": "3",
   "owner": "NumPy shim",
@@ -14728,6 +14953,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: noCopy :: if (ROUNDED_STRIDES.has(a.data)) raise(T.NotImplementedError, \"a stride past 2**53, which a double may not hold exactly, is not supported yet (the int64 storage project, #2637)\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "an unsupported feature, not a cap: NotImplementedError where Sagebrush's arrays can't represent what NumPy would (a non-native byte order; a dimension or stride past 2**53 that a double doesn't hold exactly, the int64 storage project, #2637), never a wrong or rounded result"
+ },
  "src/runtime/numpy.ts :: normAxis :: function normAxis(ax: number, nd: number, prefix: string | null = null): number { #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -14737,41 +14967,6 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: amax/amin, the max/min reduction's names, registered with initial= and the fmax tie flag"
- },
- "src/runtime/numpy.ts :: notIndex :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
- },
- "src/runtime/numpy.ts :: notIndex :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable)); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
- },
- "src/runtime/numpy.ts :: notIndex :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, true, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable)); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
- },
- "src/runtime/numpy.ts :: notIndex :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, false) : strSort(a, normAxis(intNum(axis), a.ndim), false); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
- },
- "src/runtime/numpy.ts :: notIndex :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, true) : strSort(a, normAxis(intNum(axis), a.ndim), true); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
- },
- "src/runtime/numpy.ts :: notIndex :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944)"
- },
- "src/runtime/numpy.ts :: notIndex :: return sortAxis(x, normAxis(intNum(axis), x.ndim), true); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944)"
  },
  "src/runtime/numpy.ts :: objConcat :: const ax = normAxis(axis, nd); #0": {
   "class": "none",
@@ -14787,6 +14982,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: prod :: const INTP_MAX = 2n ** 63n - 1n; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
  },
  "src/runtime/numpy.ts :: prod :: export const ARRAY_LIMITS = { elements: 2 ** 32, bytes: 2 ** 32 }; #0": {
   "class": "2",
@@ -14828,6 +15028,76 @@
   "owner": "python",
   "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
  },
+ "src/runtime/numpy.ts :: shapeBig :: if (s instanceof NDArray && s.shape[0] > MAX_DIMS) tooManyDims(s.shape[0]); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: shapeBig :: if (xs.length > MAX_DIMS) tooManyDims(xs.length); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: shapeNums :: if (BigInt(n) !== d) raise(T.NotImplementedError, `the dimension ${d} is past 2**53 and not a double's integer: exact 64-bit dimensions are not supported yet (the int64 storage project, #2637)`); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "an unsupported feature, not a cap: NotImplementedError where Sagebrush's arrays can't represent what NumPy would (a non-native byte order; a dimension or stride past 2**53 that a double doesn't hold exactly, the int64 storage project, #2637), never a wrong or rounded result"
+ },
+ "src/runtime/numpy.ts :: ssize :: const dt = x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing itself: a dtype argument read by toDtype, whose own NotImplementedError (float16, longdouble, a non-native byte order) is passed on rather than read as float64; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize"
+ },
+ "src/runtime/numpy.ts :: ssize :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: ssize :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
+ },
+ "src/runtime/numpy.ts :: ssize :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, true, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
+ },
+ "src/runtime/numpy.ts :: ssize :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, false) : strSort(a, normAxis(intNum(axis), a.ndim), false); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: ssize :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, true) : strSort(a, normAxis(intNum(axis), a.ndim), true); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: ssize :: if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: ssize :: if (cnt * BigInt(isz) > INTP_MAX) raise(T.ValueError, \"array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit; frombuffer's count * itemsize, before admitArray"
+ },
+ "src/runtime/numpy.ts :: ssize :: printopts.threshold = Number(threshold); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: set_printoptions's threshold, a print option stored; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize"
+ },
+ "src/runtime/numpy.ts :: ssize :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944)"
+ },
+ "src/runtime/numpy.ts :: ssize :: return sortAxis(x, normAxis(intNum(axis), x.ndim), true); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944)"
+ },
  "src/runtime/numpy.ts :: str :: if (shape.length > MAX_DIMS) tooManyDims(shape.length); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -14843,10 +15113,20 @@
   "owner": "NumPy shim",
   "reason": "string arrays: an operation v1 doesn't have, refused in words (NotImplementedError); not a cap"
  },
+ "src/runtime/numpy.ts :: toDtype :: if (n && !bigEndianOk && x.startsWith(\">\") && D[n] && D[n].itemsize > 1) raise(T.NotImplementedError, `non-native byte order dtype '${x}' is not supported yet`); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "an unsupported feature, not a cap: NotImplementedError where Sagebrush's arrays can't represent what NumPy would (a non-native byte order; a dimension or stride past 2**53 that a double doesn't hold exactly, the int64 storage project, #2637), never a wrong or rounded result"
+ },
  "src/runtime/numpy.ts :: toNum :: if (!(n >= -9223372036854775808 && n < (dt.kind === \"u\" && dt.itemsize >= 4 ? 18446744073709551616 : 9223372036854775808))) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: NumPy's own OverflowError for a Python float past a C long, as int() packs it (#2149)"
+ },
+ "src/runtime/numpy.ts :: tooBig :: if (run > INTP_MAX) raise(T.ValueError, \"iterator is too large\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
  },
  "src/runtime/numpy.ts :: tooDeep :: return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${OBJ_MAXDIMS}.`); #0": {
   "class": "none",
@@ -14897,6 +15177,116 @@
   "class": "none",
   "owner": "pyjs runtime",
   "reason": "engine/nd's shared memory's declared maximum (4 GiB, 1 GiB or 256 MiB, as much as can be reserved), recorded and reported in np.linalg._kernels(); no limit of ours"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: const maxitdivn = maxitr * n; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: const maxitr = 6, tol = Math.max(10, Math.min(100, LS_EPS ** -0.125)) * LS_EPS; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: const thresh = Math.max(tol * sminoa, maxitr * (n * (n * LS_SAFMIN))); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: if (!(n * tol * (smin / smax) <= Math.max(LS_EPS, 0.01 * tol))) { #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: if (iterdivn >= maxitdivn) return false; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: let smax = Math.abs(D(m)), ll = 0, split = false; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: smax = Math.max(smax, abss, abse); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: finish :: if (!(v <= Number.MAX_VALUE)) linalgError(\"SVD did not converge in Linear Least Squares\"); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: lapy2 :: if (z === 0 || w > Number.MAX_VALUE) return w; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lartg :: const safmax = 1 / LS_SAFMIN, rtmin = Math.sqrt(LS_SAFMIN), rtmax = Math.sqrt(safmax / 2); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lartg :: const u = Math.min(safmax, Math.max(LS_SAFMIN, f1, g1)), fs = f / u, gs = g / u; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lartg :: if (f1 > rtmin && f1 < rtmax && g1 > rtmin && g1 < rtmax) { #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: [ssmin, ssmax, clt, crt, slt, srt] = [ha, fa, 1, 1, 0, 0]; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: let ft = f, fa = Math.abs(ft), ht = h, ha = Math.abs(h), pmax = 1; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: let ssmin: number, ssmax: number, clt: number, crt: number, slt: number, srt: number; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: pmax = 2; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: pmax = 3; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: pmax === 1 ? fsign(1, csr) * fsign(1, csl) * fsign(1, f) : pmax === 2 ? fsign(1, snr) * fsign(1, csl) * fsign(1, g) : fsign(1, snr) * fsign(1, snl) * fsign(1, h); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: return [fsign(ssmin, tsign * fsign(1, f) * fsign(1, h)), fsign(ssmax, tsign), snr, csr, snl, csl]; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: ssmax = fa * a; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: ssmax = ga; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: ssmin = ssmax = clt = crt = slt = srt = 0; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
  },
  "src/runtime/object.ts :: engineLimit :: function engineLimit(message: string): string | undefined { #0": {
   "class": "none",
