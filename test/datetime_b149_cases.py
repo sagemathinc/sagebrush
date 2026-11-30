@@ -136,6 +136,31 @@ class SubtractForbidden(datetime):
     __sub__ = __rsub__ = forbidden
 
 
+class OffsetOverride(datetime):
+    def utcoffset(self):
+        return timedelta(microseconds=3)
+
+
+class ReplaceForbidden(datetime):
+    replace = forbidden
+
+
+class OffsetForbidden(tzinfo):
+    utcoffset = forbidden
+
+
+class NoOffset(tzinfo):
+    def utcoffset(self, dt):
+        return None
+
+
+class FoldOneForbidden(tzinfo):
+    def utcoffset(self, dt):
+        if dt.fold:
+            forbidden()
+        return timedelta(microseconds=1)
+
+
 def utc_cases():
     show('1 cancellation', lambda: timedelta(seconds=1, milliseconds=-999.9985))
     show('1 large mixed units', lambda: timedelta(seconds=1e12, minutes=1e-8))
@@ -172,11 +197,23 @@ def utc_cases():
     x = SubtractForbidden(2024, 1, 2, tzinfo=timezone(timedelta(seconds=1)))
     show('2 datetime subclass offset comparison', lambda: (x == z, x < y, y > x))
     show('2 offset subclass fold check', lambda: datetime(2024, 1, 2, tzinfo=ZeroNeverEqual()) == y)
+    x = OffsetOverride(2024, 1, 2, tzinfo=fraction)
+    w = datetime(2024, 1, 2, tzinfo=timezone(timedelta(microseconds=3)))
+    show('2 utcoffset override comparison', lambda: (x == w, x == z, w == z, hash(x) == hash(z), {x: 'hit'}.get(z)))
+    x = ReplaceForbidden(2024, 1, 2, fold=1, tzinfo=timezone(timedelta(hours=1)))
+    w = datetime(2024, 1, 1, 23, tzinfo=UTC)
+    show('2 fold 1 without replace', lambda: (x == w, hash(x) == hash(w)))
+    x = datetime(2024, 1, 2, tzinfo=FoldOneForbidden())
+    show('2 distinct instants skip the fold probe', lambda: (x == y, x != y))
+    show('2 equal instants probe the other fold', lambda: x == z)
 
     x = datetime(2024, 1, 2, tzinfo=DayOffset())
     show('3 day offset to local', lambda: x.astimezone().isoformat())
     show('3 day offset to UTC', lambda: x.astimezone(UTC).isoformat())
     show('3 day offset to its own tzinfo', lambda: x.astimezone(x.tzinfo) is x)
+    for tz in (OffsetForbidden(), NoOffset()):
+        x = datetime(2024, 1, 2, tzinfo=tz)
+        show('3 own tzinfo before utcoffset ' + type(tz).__name__, lambda: x.astimezone(tz) is x)
 
     show('4 date minus datetime', lambda: date(2024, 1, 1) - datetime(2024, 1, 1))
     show('4 subclass minus datetime subclass', lambda: DateFields(2024, 1, 1) - OrdinalDateTime(2024, 1, 1))
@@ -215,6 +252,8 @@ def utc_cases():
     show('8 datetime strftime', lambda: dt.strftime('%Y|%F|%H|%f|%z|%:z|%Z'))
     show('8 time isoformat', lambda: TimeFields(3, 4, 5, 6, Fixed()).isoformat())
     show('8 time strftime', lambda: t.strftime('%H|%f|%z|%:z|%Z'))
+    show('8 date isoformat', lambda: (HiddenDateSlots(2024, 1, 2).isoformat(), str(HiddenDateSlots(2024, 1, 2))))
+    show('8 date strftime', lambda: (HiddenDateSlots(2024, 1, 2).strftime('%Y-%m-%d'), format(HiddenDateSlots(2024, 1, 2), '%F')))
     show('8 timetuple override', lambda: CustomTuple(2024, 1, 1, microsecond=123).strftime('%Y|%F|%H|%f'))
 
 

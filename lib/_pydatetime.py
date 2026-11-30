@@ -570,6 +570,23 @@ def _same_offset(a, b):
         return a is b
     return timedelta._to_microseconds(a) == timedelta._to_microseconds(b)
 
+# Sagebrush: as C _datetime's get_flip_fold_offset, the offset of a copy of
+# dt's stored fields with the other fold, made without calling a subclass's
+# __new__, replace() or utcoffset().
+def _flip_fold_offset(dt):
+    return datetime.utcoffset(_with_fold(dt, not datetime._fold.__get__(dt)))
+
+# Sagebrush: as C _datetime's new_datetime_ex2, a copy of dt's stored fields
+# with the given fold, of dt's type, made without calling its constructor.
+def _with_fold(dt, fold):
+    t = object.__new__(type(dt))
+    for field in (date._year, date._month, date._day, datetime._hour, datetime._minute,
+                  datetime._second, datetime._microsecond, datetime._tzinfo):
+        field.__set__(t, field.__get__(dt))
+    datetime._hashcode.__set__(t, -1)
+    datetime._fold.__set__(t, int(fold))
+    return t
+
 def _check_utc_offset(name, offset):
     assert name in ("utcoffset", "dst")
     if offset is None:
@@ -1138,7 +1155,9 @@ class date:
         - https://www.w3.org/TR/NOTE-datetime
         - https://www.cl.cam.ac.uk/~mgk25/iso-time.html
         """
-        return "%04d-%02d-%02d" % (self._year, self._month, self._day)
+        # Sagebrush: as C _datetime, format the stored date fields.
+        return "%04d-%02d-%02d" % (date._year.__get__(self), date._month.__get__(self),
+                                   date._day.__get__(self))
 
     __str__ = isoformat
 
@@ -1163,8 +1182,9 @@ class date:
 
     def timetuple(self):
         "Return local time tuple compatible with time.localtime()."
-        return _build_struct_time(self._year, self._month, self._day,
-                                  0, 0, 0, -1)
+        # Sagebrush: as C _datetime, use the stored date fields.
+        return _build_struct_time(date._year.__get__(self), date._month.__get__(self),
+                                  date._day.__get__(self), 0, 0, 0, -1)
 
     def toordinal(self):
         """Return proleptic Gregorian ordinal for the year, month and day.
@@ -2149,20 +2169,21 @@ class datetime(date):
             raise TypeError("tzinfo argument must be None or of a tzinfo subclass, "
                             f"not type {type(tz).__name__!r}")
 
-        mytz = self.tzinfo
+        # Sagebrush: as C _datetime, a conversion to the stored tzinfo returns
+        # self before utcoffset() is called; a None offset converts as naive.
+        mytz = datetime._tzinfo.__get__(self)
+        if mytz is not None:
+            if tz is mytz:
+                return self
+            myoffset = mytz.utcoffset(self)
+            # (as C _datetime's call_utcoffset, check the source offset)
+            _check_utc_offset("utcoffset", myoffset)
         if mytz is None:
             mytz = self._local_timezone()
             myoffset = mytz.utcoffset(self)
-        else:
+        elif myoffset is None:
+            mytz = self.replace(tzinfo=None)._local_timezone()
             myoffset = mytz.utcoffset(self)
-            if myoffset is None:
-                mytz = self.replace(tzinfo=None)._local_timezone()
-                myoffset = mytz.utcoffset(self)
-
-        if tz is mytz:
-            return self
-        # Sagebrush: as C _datetime's call_utcoffset, check the source offset.
-        _check_utc_offset("utcoffset", myoffset)
 
         # Sagebrush: as C _datetime, resolve the local destination at the
         # converted UTC instant, after choosing the source offset.
@@ -2329,43 +2350,44 @@ class datetime(date):
 
     def _cmp(self, other, allow_mixed=False):
         assert isinstance(other, datetime)
-        mytz = self._tzinfo
-        ottz = other._tzinfo
-        myoff = otoff = None
-
-        if mytz is ottz:
-            base_compare = True
-        else:
-            myoff = self.utcoffset()
-            otoff = other.utcoffset()
-            # Sagebrush: as C _datetime's delta_cmp, compare the offsets'
-            # stored components, not through a timedelta subclass's methods.
-            # Assume that allow_mixed means that we are called from __eq__
-            if allow_mixed:
-                if not _same_offset(myoff, self.replace(fold=not self.fold).utcoffset()):
-                    return 2
-                if not _same_offset(otoff, other.replace(fold=not other.fold).utcoffset()):
-                    return 2
-            base_compare = _same_offset(myoff, otoff)
-
-        if base_compare:
+        # Sagebrush: as C _datetime's datetime_richcompare: the stored tzinfo
+        # objects, their offsets as C datetime_utcoffset reads them (not a
+        # subclass's utcoffset()), compared by stored components as C
+        # delta_cmp does.
+        if datetime._tzinfo.__get__(self) is datetime._tzinfo.__get__(other):
             return _cmp((self._year, self._month, self._day,
                          self._hour, self._minute, self._second,
                          self._microsecond),
                         (other._year, other._month, other._day,
                          other._hour, other._minute, other._second,
                          other._microsecond))
-        if myoff is None or otoff is None:
+        myoff = datetime.utcoffset(self)
+        otoff = datetime.utcoffset(other)
+        if _same_offset(myoff, otoff):
+            diff = _cmp((self._year, self._month, self._day,
+                         self._hour, self._minute, self._second,
+                         self._microsecond),
+                        (other._year, other._month, other._day,
+                         other._hour, other._minute, other._second,
+                         other._microsecond))
+        elif myoff is None or otoff is None:
             if allow_mixed:
                 return 2 # arbitrary non-zero value
             else:
                 # Sagebrush: as C _datetime
                 raise TypeError("can't compare offset-naive and offset-aware datetimes")
-        # XXX What follows could be done more efficiently...
-        diff = datetime.__sub__(self, other)  # this will take offsets into account
-        if diff.days < 0:
-            return -1
-        return diff and 1 or 0
+        else:
+            delta = datetime.__sub__(self, other)  # this will take offsets into account
+            diff = -1 if delta.days < 0 else (1 if delta else 0)
+        # Assume that allow_mixed means that we are called from __eq__.
+        # (as C _datetime's pep495_eq_exception: equal instants are unequal
+        # if either offset depends on fold; the other fold is probed only then)
+        if allow_mixed and diff == 0:
+            if not _same_offset(_flip_fold_offset(self), myoff):
+                return 2
+            if not _same_offset(_flip_fold_offset(other), otoff):
+                return 2
+        return diff
 
     # Sagebrush: as C _datetime, normalize the sum of the stored components
     # and construct the subclass directly, with fold reset to zero.
@@ -2420,11 +2442,11 @@ class datetime(date):
 
     def __hash__(self):
         if self._hashcode == -1:
-            if self.fold:
-                t = self.replace(fold=0)
-            else:
-                t = self
-            tzoff = t.utcoffset()
+            # Sagebrush: as C _datetime, the offset of the fold-0 copy as C
+            # datetime_utcoffset reads it, not a subclass's replace() or
+            # utcoffset().
+            t = _with_fold(self, 0) if datetime._fold.__get__(self) else self
+            tzoff = datetime.utcoffset(t)
             if tzoff is None:
                 self._hashcode = hash(t._getstate()[0])
             else:

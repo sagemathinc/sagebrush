@@ -25,9 +25,15 @@
 2 offset subclass datetime hash (True, False)
 2 datetime subclass offset comparison (False, True, True)
 2 offset subclass fold check True
+2 utcoffset override comparison (False, True, False, True, 'hit')
+2 fold 1 without replace (True, True)
+2 distinct instants skip the fold probe (False, True)
+2 equal instants probe the other fold raises AssertionError
 3 day offset to local raises ValueError
 3 day offset to UTC raises ValueError
 3 day offset to its own tzinfo True
+3 own tzinfo before utcoffset OffsetForbidden True
+3 own tzinfo before utcoffset NoOffset True
 4 date minus datetime raises TypeError
 4 subclass minus datetime subclass raises TypeError
 4 datetime minus date raises TypeError
@@ -55,6 +61,8 @@
 8 datetime strftime '0099|0099-01-02|03|000006|-000030.000001|-00:00:30.000001|fixed%name'
 8 time isoformat '03:04:05.000006-00:00:30.000001'
 8 time strftime '13|000016|+0000|+00:00|UTC'
+8 date isoformat ('2024-01-02', '2024-01-02')
+8 date strftime ('2024-01-02', '2024-01-02')
 8 timetuple override '0007|0007-02-03|04|000123'
 [America/New_York]
 3 gap fold 0 '2024-03-10T03:30:00.123456-04:00'
