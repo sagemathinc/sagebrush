@@ -7,7 +7,12 @@ R's vector semantics here, and §8.3's ownership rule lives in this module
 only, so every transition can be audited in one place.
 
 NA is None in a vector's data, in every type; a double's NaN is a float
-NaN, distinct from NA, as in R.
+NaN, distinct from NA, as in R.  A complex element with one part missing (R
+4.5.3: complex(real = NA, imaginary = 1), as.complex(NA) whose imaginary part
+is 0) is a PartNA, a complex whose missing part is NaN and named in .na (not a
+NaN payload, which the runtime doesn't keep in every state); with both parts
+missing it is None, R's NA_complex_.  cplx_parts() gives the parts with None
+for a missing one, cplx_of() builds an element back.
 """
 
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -148,3 +153,35 @@ class Placeholder:
 
     def __repr__(self):
         return "Placeholder"
+
+
+# ---------------------------------------------------------------- a complex element's missing parts
+
+class PartNA(complex):
+    """A complex element one of whose parts R holds as NA: that part NaN here, and named in na ("r" or "i")."""
+    __slots__ = ("na",)
+
+
+def cplx_parts(z):
+    """A complex element's two parts, None for a missing one (NA_complex_: both)."""
+    if z is None:
+        return None, None
+    if type(z) is PartNA:
+        return (None if z.na == "r" else z.real), (None if z.na == "i" else z.imag)
+    return z.real, z.imag
+
+
+def cplx_of(x, y):
+    """The complex element of parts x and y, None for a missing one: None, R's NA_complex_, when both are."""
+    if x is None or y is None:
+        if x is None and y is None:
+            return None
+        z = PartNA(float("nan") if x is None else x, float("nan") if y is None else y)
+        z.na = "r" if x is None else "i"
+        return z
+    return complex(x, y)
+
+
+def cplx_na(z):
+    """A complex element R prints, formats and coerces as NA: NA_complex_ or a part that is NA."""
+    return z is None or type(z) is PartNA
