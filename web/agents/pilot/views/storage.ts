@@ -88,7 +88,7 @@ function chatImportDialog() {
 function archiveDialog(id: string) {
   const x = B.chatStore.archives.find((y) => y.id === id); if (!x) return;
   const text = (e: (typeof x.entries)[number]) => e.kind === "user" ? `<div class="bubble">${md(e.text)}</div>` : `<div class="arc-turn"><div class="muted small">${new Date(e.started).toLocaleString()}</div>${e.parts.filter((p) => p.kind === "message").map((p) => md((p as { text: string }).text)).join("")}${Object.values(e.tools).map((t) => `<div class="small"><code>${esc(t.name ?? t.tool)}</code> ${esc(t.summary ?? "")}</div>`).join("")}</div>`;
-  dialog(`${esc(x.agent)} (archive)`, `<div class="arc">${x.entries.slice(-300).map(text).join("") || `<div class="muted">No entries.</div>`}${x.messages.map((m) => `<div class="small"><b>${esc(m.from)} → ${esc(m.to)}</b> ${esc(m.text)}</div>`).join("")}</div>`, () => {});
+  dialog(`${x.agent} (archive)`, `<div class="arc">${x.entries.slice(-300).map(text).join("") || `<div class="muted">No entries.</div>`}${x.messages.map((m) => `<div class="small"><b>${esc(m.from)} → ${esc(m.to)}</b> ${esc(m.text)}</div>`).join("")}</div>`, () => {});
 }
 regions({ stor: () => storageBody() });
 /** the page's clicks (and an imported archive's, from search), asked by app.ts's delegated listener: true when handled */

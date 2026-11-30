@@ -771,6 +771,69 @@
   "web/agents/pilot/chat/sign.ts :: sign :: sheet.innerHTML = `<div class=\"pc-sheet-card\"><h4></h4> #0": {
    "kind": "host",
    "owner": "host"
+  },
+  "web/agents/pilot/app.ts :: fillAudit :: if (html !== auditHtml) { el.innerHTML = html; auditHtml = html; refreshTimes(el); } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/app.ts :: draw :: $(\"#app\").innerHTML = top() + body + `<div id=\"toast\" class=\"toast\" hidden></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/app.ts :: show :: $(\"#pairbody\", box).innerHTML = `<div class=\"step\"><div class=\"muted\">1. Run this on the ${kind === \"vm\" ? \"VM or server\" : \"computer\"}:</div> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/app.ts :: show :: $(\"#pairbody\", box).innerHTML = `<div class=\"step\"><div class=\"muted\">2. The host asked to join. Check that it shows this fingerprint, then approve:</div> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/artifacts.ts :: draw :: d.innerHTML = `<div class=\"artv-head\"><div class=\"artv-tabs\">${list.map((x) => `<button type=\"button\" class=\"${x.a.id === r.a.id ? \"on\" : \"\"}\" data-art=\"${esc(x.a.id)}\" title=\"${esc(x.a.title)}\">${artifactIcon(x.a)} ${esc(x.a.title)}</button>`).join(\"\")}</div> #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/pilot/editor.ts :: pasteHtml :: const md = htmlToMarkdown(new DOMParser().parseFromString(html, \"text/html\").body); #0": {
+   "kind": "none",
+   "owner": "host"
+  },
+  "web/agents/pilot/questions.ts :: questionCard :: div.innerHTML = `${head}${banner}<ol class=\"qlist\">${s.questions.map((q) => `<li>${esc(q.header)}${ch.per.get(q.id) !== \"same\" && s.revision > 1 ? ` <span class=\"qtag\">${ch.per.get(q.id)}</span>` : \"\"}</li>`).join(\"\")}</ol><div class=\"row\"><button class=\"small primary\" data-qopen>Answer</button></div>`; #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/pilot/questions.ts :: opt :: div.innerHTML = `${head}${banner}${removed}${body}${s.state === \"open\" ? `<div class=\"row\"><button class=\"small primary\" data-qsend ${ready ? \"\" : \"disabled\"}>${reopened ? \"Send the new answers\" : \"Send answers\"}</button><button class=\"small\" data-qdecline>Decline</button><span class=\"qmeta\">${ready ? \"\" : \"Answer every question to send.\"}</span></div>` #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/pilot/selection.ts :: initSelectionTools :: bar.innerHTML = `<button type=\"button\" data-sel=\"reply\">Reply</button><button type=\"button\" data-sel=\"quote\">Quote</button><button type=\"button\" data-sel=\"copy\">Copy</button>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/shell.ts :: setRegion :: el.innerHTML = html; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/shell.ts :: dialog :: d.innerHTML = `<div class=\"dlg-head\"><h3>${esc(title)}</h3><button class=\"x\" aria-label=\"Close\">✕</button></div>${inner}`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/views/memory.ts :: show :: const show = () => { const xs = pick(); $(\"#cu-prev\", box).innerHTML = `<p class=\"muted\">${xs.length} note${xs.length === 1 ? \"\" : \"s\"}, ${kb(xs.reduce((x, n) => x + n.size, 0))}:</p><div class=\"cu-list\">${xs.slice(0, 50).map((n) => `<div class=\"small\"><b>${esc(n.name)}</b> <span class=\"muted\">used ${ta(n.accessed)}</span></div>`).join(\"\")}${xs.length > 50 ? `<div class=\"muted small\">and ${xs.length - 50} more</div>` : \"\"}</div>`; ($(\"#cu-go\", box) as HTMLButtonElement).disabled = !xs.length; $(\"#cu-go\", box).textContent = `Delete ${xs.length} note${xs.length === 1 ? \"\" : \"s\"}`; }; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/views/memory.ts :: fill :: const fill = () => { const can = B.agents.filter((a) => a.status !== \"archived\" && B.notesFor(a.id).some((n) => n.namespace === ns.value)); ag.innerHTML = can.map((a) => `<option value=\"${a.id}\">${esc(a.name)}</option>`).join(\"\") || `<option value=\"\">no agent can read these</option>`; }; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/views/storage.ts :: show :: const show = () => { const v = val(), n = B.trimSavings(ids, v.before, v.what); $(\"#tr-prev\", box).innerHTML = `Frees <b>${bytes(n)}</b>.`; ($(\"#tr-go\", box) as HTMLButtonElement).disabled = !n; }; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/views/storage.ts :: chatImportDialog :: $(\"#ci-res\", box).innerHTML = out.join(\"<br>\"); #0": {
+   "kind": "host",
+   "owner": "host"
   }
  }
 }

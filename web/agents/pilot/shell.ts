@@ -87,10 +87,11 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export function toast(s: string) { const t = document.getElementById("toast"); if (!t) return; t.textContent = s; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 3500); }
 
 // ---- dialogs
+// (the title is text, escaped here; the inner markup is the caller's, its data escaped there)
 export function dialog(title: string, inner: string, onMount: (box: HTMLElement, close: () => void) => void) {
   const d = document.createElement("dialog");
   d.className = "dlg";
-  d.innerHTML = `<div class="dlg-head"><h3>${title}</h3><button class="x" aria-label="Close">✕</button></div>${inner}`;
+  d.innerHTML = `<div class="dlg-head"><h3>${esc(title)}</h3><button class="x" aria-label="Close">✕</button></div>${inner}`;
   document.body.append(d);
   const close = () => { d.close(); d.remove(); };
   d.addEventListener("close", () => d.remove());
