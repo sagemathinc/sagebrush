@@ -572,19 +572,19 @@ def _shape(shape):
 
 
 def zeros(shape, dtype=float, order="C", *, like=None):
-    return _np.zeros(_shape(shape), dtype)
+    return _np.zeros(shape, dtype)
 
 
 def ones(shape, dtype=None, order="C", *, like=None):
-    return _np.ones(_shape(shape), dtype)
+    return _np.ones(shape, dtype)
 
 
 def empty(shape, dtype=float, order="C", *, like=None):
-    return _np.empty(_shape(shape), dtype)
+    return _np.empty(shape, dtype)
 
 
 def full(shape, fill_value, dtype=None, order="C", *, like=None):
-    return _np.full(_shape(shape), fill_value, dtype)
+    return _np.full(shape, fill_value, dtype)
 
 
 def zeros_like(a, dtype=None, order="K", subok=True, shape=None):
@@ -2563,11 +2563,13 @@ def _reshape(a, shape, order="C", copy=None):
     if isinstance(copy, str):
         raise ValueError("strings are not allowed for 'copy' keyword. Use True/False/None instead.")
     # (an array as the shape is a sequence of sizes, as a list is)
-    return _np.reshape(a, shape if isinstance(shape, ndarray) else _shape(shape), o, 0 if copy is None else 1 if copy else 2)
+    return _np.reshape(a, a.shape if shape is None else shape, o, 0 if copy is None else 1 if copy else 2)
 
 
-def reshape(a, shape=None, order="C", *, newshape=None, copy=None):
-    return _reshape(asarray(a), shape if shape is not None else newshape, order, copy)
+def reshape(a, shape=_NoValue, order="C", *, newshape=None, copy=None):
+    if shape is _NoValue and newshape is None:
+        raise TypeError("reshape() missing 1 required positional argument: 'shape'")
+    return _reshape(asarray(a), newshape if shape is _NoValue else shape, order, copy)
 
 
 def _m_reshape(self, *shape, order="C", copy=None):
@@ -2905,6 +2907,9 @@ def broadcast_to(array, shape, subok=False):
         raise ValueError("cannot broadcast a non-scalar to a scalar array")
     if _builtins.any(n < 0 for n in target):
         raise ValueError("all elements of broadcast shape must be non-negative")
+    # (the iterator's shape argument read as NumPy reads it: more than 64 dimensions, then one past intp, refused
+    # before the operand is matched against it)
+    target = _np.shape_dims(target)
     if a.ndim > len(target):
         raise ValueError("input operand has more dimensions than allowed by the axis remapping")
     for n, t in zip(a.shape[::-1], target[::-1]):
@@ -2920,14 +2925,18 @@ def broadcast_arrays(*args, subok=False):
 
 
 def broadcast_shapes(*args):
-    shapes = [_shape(s) for s in args]
-    # (NumPy makes an empty array of each shape first)
-    if _builtins.any(n < 0 for s in shapes for n in s):
-        raise ValueError("negative dimensions are not allowed")
+    # (NumPy makes an empty array of each shape first, in turn: its dimensions read, then any negative refused)
+    shapes = []
+    for s in args:
+        s = _np.shape_dims(s)
+        if _builtins.any(n < 0 for n in s):
+            raise ValueError("negative dimensions are not allowed")
+        shapes.append(s)
     # (NumPy's message where shapes don't broadcast, #1908: its broadcast iterator walks the result's dimensions from
     # the first, and in each the arguments in order, and names the first that disagrees and the one that set that
     # dimension's size)
     nd = _builtins.max([len(s) for s in shapes], default=0)
+    out = []
     for i in range(nd):
         size, src = 1, None
         for j, s in enumerate(shapes):
@@ -2939,7 +2948,15 @@ def broadcast_shapes(*args):
             elif s[k] != size:
                 raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg "
                                  "%d with shape %s and arg %d with shape %s." % (src, tuple(shapes[src]), j, tuple(s)))
-    return _np.broadcast_shapes(*shapes)
+        out.append(size)
+    # (then np.broadcast's limit: the result's running product, first to last, past intp before a zero dimension makes
+    # it 0. The dimensions are Python ints, exact past 2**53)
+    run = 1
+    for n in out:
+        run *= n
+        if run > 9223372036854775807:
+            raise ValueError("broadcast dimensions too large.")
+    return tuple(out)
 
 
 def append(arr, values, axis=None):

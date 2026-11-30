@@ -414,6 +414,21 @@ def _qrtail(M, R, cplx):
     return [(_np.concatenate([T[:, j].real, T[:, j].imag]), es[p + j]) for j in range(R.shape[1])]
 
 
+def lstsq_stacked(a, b, r, cs):
+    """numpy.linalg.lstsq for a complex a or b, r the checked rcond array and cs its values as floats: an array
+    rcond broadcast as the gufunc's third input, as the real path's (one solve per cutoff, stacked; several cutoffs
+    or none: NumPy's ambiguous truth value)."""
+    if r.ndim == 0:
+        return lstsq(a, b, cs[0])
+    res = [lstsq(a, b, c) for c in cs]
+    m, n = a.shape
+    rank = _np.array([t[2] for t in res], dtype=_np.int32).reshape(r.shape)
+    full = not (rank != n or m <= n)
+    x, resid, s = (_np.array([t[i] for t in res], dtype=res[0][i].dtype).reshape(r.shape + res[0][i].shape)
+                   for i in (0, 1, 3))
+    return x, resid if full else _np.zeros(0, dtype=s.dtype), rank, s
+
+
 def lstsq(a, b, rcond):
     """numpy.linalg.lstsq, as LAPACK's dgelsd and zgelsd. A complex a is solved as the real problem
     [[Re a, -Im a], [Im a, Re a]] [Re x; Im x] = [Re b; Im b], whose singular values are a's, each twice, kept or
