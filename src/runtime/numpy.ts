@@ -5598,21 +5598,71 @@ newBuiltinModule("_numpy", (m) => {
   // (its 'divide' and 'over' modes, for the loops that keep floating-point flags: fpReport)
   fn("_set_fp_modes", (divide: any, over: any) => ((divideMode = String(divide)), (overMode = String(over)), null));
   // (operands a ufunc converts to its float32 or complex64 loop (dt) before computing: a finite value past float32's
-  // range NumPy's 'overflow encountered in cast', given now, so an error leaves out as it was)
-  fn("_cast_over", (dt: any, ...xs: any[]) => {
+  // range NumPy's 'overflow encountered in cast', given now, so an error leaves out as it was; a complex value cast to
+  // float32 keeps only its real part. With name, a masked call's (where= an array): its array operands are cast in its
+  // loop, every lane, NumPy's overflow then named for the ufunc (name) and given after out is written; its scalars and
+  // 0-d arrays before, as without a mask)
+  fn("_cast_over", (dt: any, name: any, ...xs: any[]) => {
     const t = toDtype(dt);
     if (t !== D.float32 && t !== D.complex64) return null;
-    for (const x of xs) {
-      const a = x instanceof NDArray ? x : asarray(x);
-      if (!(a instanceof NDArray) || a.dt.ctor !== Float64Array || !(a.dt.kind === "f" || a.dt.cplx)) continue;
-      const c = a.dt.cplx ? 2 : 1, d = a.data;
-      let over = false;
-      loop1(a.shape, a.strides, a.offset, (p) => {
-        for (let i = 0; i < c; i++) if (isFinN(d[c * p + i]) && !isFinN(Math.fround(d[c * p + i]))) over = true;
-      });
-      if (over) return fpEmit(FPE_OVERFLOW, "cast", true), null;
+    let inLoop = false;
+    for (const pass of [0, 1]) {
+      for (const x of xs) {
+        // (an operand that isn't a numeric array, an object array say, is converted by the loop: not here)
+        let a: any = x;
+        try {
+          if (!(x instanceof NDArray)) a = anyArray(x) ? null : asarray(x);
+        } catch {
+          continue;
+        }
+        if (!(a instanceof NDArray) || a.dt.ctor !== Float64Array || !(a.dt.kind === "f" || a.dt.cplx)) continue;
+        if (+(typeof name === "string" && a.ndim > 0) !== pass) continue;
+        const c = a.dt.cplx ? 2 : 1, n = t === D.complex64 ? c : 1, d = a.data;
+        let over = false;
+        loop1(a.shape, a.strides, a.offset, (p) => {
+          for (let i = 0; i < n; i++) if (isFinN(d[c * p + i]) && !isFinN(Math.fround(d[c * p + i]))) over = true;
+        });
+        if (over && !pass) return fpEmit(FPE_OVERFLOW, "cast", true), null;
+        inLoop ||= over;
+      }
     }
+    if (inLoop) fpEmit(FPE_OVERFLOW, fpLabels[0] ?? String(name));
     return null;
+  });
+  // (a ufunc's signature= or sig=, as NumPy resolves it for a ufunc whose loops have one type for every operand: a string
+  // like 'dd->d' or a tuple of nin + 1 entries, each None or a type; the loop's type name, or None for no fixed type.
+  // sigs: those given, sig= and signature=, which can't both be, nor with dtype)
+  fn("_ufunc_sig", (name: any, nin: any, dtype: any, ...sigs: any[]) => {
+    if (sigs.length > 1) raise(T.TypeError, "cannot specify both 'sig' and 'signature'");
+    if (dtype !== null && dtype !== undefined) raise(T.TypeError, "cannot specify both 'signature' and 'dtype'");
+    const sig = sigs[0], n = Number(nin), str = typeof sig === "string", tup = Array.isArray(sig) && typeName(sig) === "tuple";
+    if (!str && !tup) raise(T.TypeError, "the signature object to ufunc must be a string or a tuple.");
+    if (sig.length === 1) raise(T.TypeError, "Use `dtype` or  fill the tuple with more than one 'None'.");
+    let parts: any[] = sig;
+    if (str) {
+      const k = sig.indexOf("->");
+      if (k !== n || sig.length !== n + 3) raise(T.ValueError, `a type-string for ${name}, ${n} typecode(s) before and 1 after the -> sign`);
+      parts = [...sig.slice(0, n), sig[n + 2]];
+    } else if (sig.length !== n + 1) raise(T.ValueError, `a type-tuple must be specified of length ${n + 1} for ufunc '${name}'`);
+    // (a type Sagebrush doesn't know, like 'i', is not a loop's)
+    const key = (p: any) => {
+      try {
+        return toDtype(p).name;
+      } catch {
+        return "?";
+      }
+    };
+    const fixed = new Set(parts.filter((p) => p !== null && p !== undefined).map(key));
+    if (fixed.size > 1 || fixed.has("?")) raise(T.TypeError, `No loop matching the specified signature and casting was found for ufunc ${name}`);
+    return fixed.size ? [...fixed][0] : null;
+  });
+  // (a ufunc reduction's axis for a 0-d operand, as NumPy's: 0 or -1 is no axis (None), as () is; a bool or another int
+  // refused (NumPy's TypeError, its AxisError); None or another tuple stays)
+  fn("_axis_0d", (axis: any) => {
+    if (axis === null || axis === undefined || Array.isArray(axis)) return axis?.length === 0 && typeName(axis) === "tuple" ? null : axis ?? null;
+    if (typeof Obj.unbox(axis) === "boolean" || typeDtypes.get(Obj.typeOf(axis)) === D.bool) raise(T.TypeError, "an integer is required");
+    const i = Number(O.index(axis));
+    return i === 0 || i === -1 ? null : normAxis(i, 0);
   });
   // (a name pushed for the warnings of the loops it calls (fpLabels), which wait until it is popped (None), to be given
   // once each, as NumPy's one loop gives them: fpPending)

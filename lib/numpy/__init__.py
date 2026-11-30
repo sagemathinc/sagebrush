@@ -920,6 +920,7 @@ class ufunc:
             where = False  # (NumPy's: None computes no lane, out left as it is)
         if dtype is None:
             args = self._bool_loop(args)
+        src = args
         if where is not True and self._op in _LANE_SAFE:
             # (a lane where= leaves out is not computed: no refusal or warning; an array's given 1)
             m = asarray(where)
@@ -939,8 +940,8 @@ class ufunc:
                                  if isinstance(x, ndarray) and x.dtype.kind == "O" else x for x in args)
                 # (a scalar operand is in every lane: given as 1 only when no lane is computed)
                 none = not m.any()
-                if none:  # (a scalar is cast even so)
-                    _np._cast_over(dt if dtype is not None else self._result_dtype([asarray(x) if isinstance(x, generic) else x for x in args]),
+                if none and dtype is None:  # (a scalar is cast even so)
+                    _np._cast_over(self._result_dtype([asarray(x) if isinstance(x, generic) else x for x in args]), None,
                                    *[x for x in args if not isinstance(x, ndarray)])
                 args = tuple(_np.where3(m, x, array(1, dtype=x.dtype)) if isinstance(x, ndarray)
                              else type(x)(1) if none and isinstance(x, (_builtins.int, _builtins.float, _builtins.complex)) and not isinstance(x, _builtins.bool)
@@ -953,7 +954,7 @@ class ufunc:
             if self._op not in _BOOL_OUT:
                 pairs = self._admit(args, dt, casting)
                 _out_cast(self.__name__, dt, out, casting)
-                _np._cast_over(dt, *args)
+                _np._cast_over(dt, where is not True and self.__name__, *src)
                 r = self._apply_cast(pairs)
             else:
                 _out_cast(self.__name__, _dtype_of("bool"), out, casting)
@@ -1039,7 +1040,7 @@ class ufunc:
                 info = iinfo(dt)
                 if not info.min <= x <= info.max:
                     raise OverflowError("Python integer %d out of bounds for %s" % (x, dt.name))
-                if _builtins.abs(x) > 2**53 and self._op in ("left_shift", "right_shift"):
+                if i and _builtins.abs(x) > 2**53 and self._op in ("left_shift", "right_shift"):
                     x = 64  # (shifts all out, as any count past the width)
             # (one whose kind fits is the loop's dtype, under any casting
             # rule: np.add(1, 1, dtype=np.float32, casting='no') is 2.0)
@@ -1093,8 +1094,9 @@ class ufunc:
         return res
 
     def reduce(self, a, axis=0, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
-        # (an explicit initial=None leaves the reduction without an identity, refused as NumPy refuses it; omitted, the
-        # ufunc's own identity serves)
+        # (initial=None: no identity, refused as NumPy refuses it)
+        if asarray(a).ndim == 0:
+            axis = _np._axis_0d(axis)
         first = initial is None
         if first:
             _no_identity(asarray(a), axis, where, self.__name__)
@@ -1163,8 +1165,6 @@ class ufunc:
                     r = r[()]
             return r
         nd = a.ndim
-        if nd == 0 and axis == 0:
-            axis = None
         # (where=: left-out lanes not computed)
         w = None if where is True else _where_mask(a, where, axis)
         if w is not None and initial is None:
@@ -1223,6 +1223,7 @@ class ufunc:
                      else self._acc_loop(out.dtype, asarray(a).dtype))
             if asarray(a).shape != out.shape:  # (before computing)
                 raise ValueError("provided out is the wrong size for the accumulation.")
+            _np._cast_over(dt_in, None, a)
             r = asarray(_np._fp_deferred(self.accumulate, (a, axis, dt_in), out))
             _store(out, r, "cast")
             _store(out, r, "accumulate")
@@ -1338,13 +1339,13 @@ acosh, asinh, atanh = arccosh, arcsinh, arctanh
 class _FloatPower(ufunc):
     """np.float_power: power in float64 or complex128 (for a complex operand)"""
 
-    def _call(self, *args, dtype=None, signature=None, **kw):
+    def _call(self, *args, dtype=None, **kw):
         for k in kw:
-            if k not in ("out", "where", "casting", "order", "subok"):
+            if k not in ("out", "where", "casting", "order", "subok", "sig", "signature"):
                 raise TypeError("float_power() got an unexpected keyword argument '%s'" % k)
-        if signature is not None:
-            s = {c for c in (signature.replace("->", "") if isinstance(signature, str) else signature) if c}
-            dtype = s.pop() if len(s) == 1 else int8
+        s = [kw.pop(k) for k in ("sig", "signature") if k in kw]
+        if s:
+            dtype = _np._ufunc_sig("float_power", 2, dtype, *s)
         if dtype is None:
             cplx = _builtins.any(isinstance(v, _builtins.complex) or not isinstance(v, (_builtins.int, _builtins.float))
                                  and asarray(v).dtype.kind == "c" for v in args[:2])
