@@ -3561,6 +3561,21 @@
   "class": "none",
   "owner": "polynomial factorization"
  },
+ "engine/poly/src/tests.rs :: modular_kernels_poll_the_host_by_work :: fmul(&Budget::unlimited(), &a, &b, p).unwrap(); #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "a test's unlimited Budget for the kernels whose host polls it counts (engine/poly tests), not a limit"
+ },
+ "engine/poly/src/tests.rs :: modular_kernels_poll_the_host_by_work :: let (q, _) = fdivrem(&Budget::unlimited(), &z, &y, p).unwrap(); #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "a test's unlimited Budget for the kernels whose host polls it counts (engine/poly tests), not a limit"
+ },
+ "engine/poly/src/tests.rs :: modular_kernels_poll_the_host_by_work :: let r = fmul(&Budget::unlimited(), &x, &y, p).unwrap(); #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "a test's unlimited Budget for the kernels whose host polls it counts (engine/poly tests), not a limit"
+ },
  "engine/poly/src/tests.rs :: power_takes_a_u64_exponent :: assert_eq!(power(&Budget::unlimited(), 13, 40).unwrap().v, BigInt::from(13).pow(40)); #0": {
   "class": "none",
   "owner": "polynomial factorization (@sagebrush-sage2)"
