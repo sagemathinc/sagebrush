@@ -33,24 +33,31 @@ def _with_limits(fn, args):
     return args
 
 
+import threading as _threading
+
+_MEMGUARD_LOCK = _threading.Lock()
+
+
 def _memguard_module():
     """_sagelib/_memguard.py as the top-level module _memguard, the name the
     Sage layer imports it by, loaded from its file when the Sage namespace
-    hasn't been (a refusal is typed whatever was imported, B71-F32)."""
+    hasn't been (a refusal is typed whatever was imported, B71-F32).  Loaded
+    once, under a lock, and published in sys.modules only once it has run:
+    a concurrent refusal never sees a half-made module."""
     import sys
     m = sys.modules.get("_memguard")
-    if m is None:
-        import os
-        from importlib import util
-        path = os.path.join(os.path.dirname(__file__), "_sagelib", "_memguard.py")
-        spec = util.spec_from_file_location("_memguard", path)
-        m = util.module_from_spec(spec)
-        sys.modules["_memguard"] = m
-        try:
+    if m is not None:
+        return m
+    with _MEMGUARD_LOCK:
+        m = sys.modules.get("_memguard")
+        if m is None:
+            import os
+            from importlib import util
+            path = os.path.join(os.path.dirname(__file__), "_sagelib", "_memguard.py")
+            spec = util.spec_from_file_location("_memguard", path)
+            m = util.module_from_spec(spec)
             spec.loader.exec_module(m)
-        except BaseException:
-            del sys.modules["_memguard"]
-            raise
+            m = sys.modules.setdefault("_memguard", m)
     return m
 
 

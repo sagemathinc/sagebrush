@@ -76,3 +76,20 @@ TypeError Attempt to coerce non-integral RealNumber to Integer
 TypeError Attempt to coerce non-integral RealNumber to Integer
 TypeError no conversion of this rational to integer
 TypeError no conversion of this rational to integer
+1.0 1.00000000000000 1.62259276829213e32 3.70013809204102
+1.00000000000000 NaN 4.37500000000000 3
+TypeError either m or x-m must be an integer
+TypeError cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
+ValueError cannot convert NaN or infinity to Pari float
+False False
+True True
+True True
+True True
+True True
+False False
+True True True
+ValueError 0 not in alphabet
+aaaaaaaaa...
+,a,a,a,a,...
+a,a,a,bb,...
+aaaaaaaaa...

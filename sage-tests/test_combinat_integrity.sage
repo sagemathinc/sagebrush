@@ -108,3 +108,19 @@ print(CyclicPermutationGroup(3.0), CyclicPermutationGroup(4/2), CyclicPermutatio
 for n in [2.5, 3/2]:
     show(lambda: CyclicPermutationGroup(n))
     show(lambda: DihedralGroup(n))
+
+# binomial with a real n: the complement n - k in n's field and the shorter
+# product; k = 0 is one, a NaN n too; text k refused; supplied domains of
+# text, residues, floats and rationals; an integer alphabet; the repr's
+# comma by the letters shown
+print(binomial(RealField(8)(2048), QQ(1)/2), binomial(RR(2)^54, QQ(1)/2), binomial(RR(2)^54, QQ(3)/2), binomial(RR(10.5), QQ(1)/2))
+print(binomial(RR('NaN'), 0), binomial(RR('NaN'), 1), binomial(RR(3.5), 2.0), binomial(3, '2'))
+for f in [lambda: binomial(RR(100), QQ(1)/2), lambda: binomial(RR(3.5), '2'), lambda: binomial(RR('inf'), 1)]:
+    show(f)
+G = SymmetricGroup(2)
+for d in [['1', '2'], [GF(5)(1), GF(5)(2)], [Mod(1, 7), Mod(2, 7)], [1.0, 2.0], [QQ(1), QQ(2)], [1/2, 2]]:
+    print(G.is_transitive(d), G.is_primitive(d))
+print(Word([2, 3], alphabet=3).is_lyndon(), Word([1, 3], alphabet=3).is_lyndon(), Word([3, 1, 2], alphabet=3)[1:].is_lyndon())
+show(lambda: Word([0, 1], alphabet=3))
+for w in [['a'] * 40 + ['bb'], ['bb'] + ['a'] * 40, ['a'] * 39 + ['bb'] + ['a'], ['a'] * 41]:
+    print(repr(Word(w))[-12:])

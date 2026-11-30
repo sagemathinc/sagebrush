@@ -894,3 +894,19 @@ _src_f32 = (
 _out_f32 = _sp_f32.run([_sys_f32.executable, "-c", _src_f32], capture_output=True, text=True, timeout=120)
 assert _out_f32.stdout.strip() == "SagebrushMemoryError 1105", (_out_f32.stdout, _out_f32.stderr[-2000:])
 print("engine memory refusal, fresh process: ok")
+
+# ...and the same from 24 threads at once: the memory guards' module is
+# loaded once, never seen half-made (a concurrent refusal was AttributeError)
+_src_f32c = _src_f32.replace(
+    "try:\n    e.call('det', m=[[2, 1], [3, 2]])\nexcept MemoryError as x:\n    print(type(x).__name__, x.need_bytes)\n",
+    "import threading\nout = []\n"
+    "def one():\n"
+    "    try:\n        e.call('det', m=[[2, 1], [3, 2]])\n    except BaseException as x:\n"
+    "        out.append((type(x).__name__, getattr(x, 'need_bytes', None)))\n"
+    "ts = [threading.Thread(target=one) for _ in range(24)]\n"
+    "[t.start() for t in ts]\n[t.join() for t in ts]\n"
+    "print(sorted(set(out)), len(out))\n")
+assert _src_f32c != _src_f32
+_out_f32c = _sp_f32.run([_sys_f32.executable, "-c", _src_f32c], capture_output=True, text=True, timeout=120)
+assert _out_f32c.stdout.strip() == "[('SagebrushMemoryError', 1105)] 24", (_out_f32c.stdout, _out_f32c.stderr[-2000:])
+print("engine memory refusal, 24 threads: ok")

@@ -1,5 +1,5 @@
 # Generated from ../test_combinat_integrity.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2p0 = RealNumber('2.0'); _sage_const_4 = Integer(4); _sage_const_0p5 = RealNumber('0.5'); _sage_const_9 = Integer(9); _sage_const_40 = Integer(40); _sage_const_41 = Integer(41); _sage_const_44 = Integer(44); _sage_const_1p5 = RealNumber('1.5'); _sage_const_997 = Integer(997); _sage_const_1000 = Integer(1000); _sage_const_7 = Integer(7); _sage_const_10 = Integer(10); _sage_const_2p5 = RealNumber('2.5'); _sage_const_3p0 = RealNumber('3.0'); _sage_const_21 = Integer(21); _sage_const_1p0 = RealNumber('1.0')# Combinatorics and permutation groups against Sage: Catalan numbers, the
+_sage_const_3 = Integer(3); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2p0 = RealNumber('2.0'); _sage_const_4 = Integer(4); _sage_const_0p5 = RealNumber('0.5'); _sage_const_9 = Integer(9); _sage_const_40 = Integer(40); _sage_const_41 = Integer(41); _sage_const_44 = Integer(44); _sage_const_1p5 = RealNumber('1.5'); _sage_const_997 = Integer(997); _sage_const_1000 = Integer(1000); _sage_const_7 = Integer(7); _sage_const_10 = Integer(10); _sage_const_2p5 = RealNumber('2.5'); _sage_const_3p0 = RealNumber('3.0'); _sage_const_21 = Integer(21); _sage_const_1p0 = RealNumber('1.0'); _sage_const_8 = Integer(8); _sage_const_2048 = Integer(2048); _sage_const_54 = Integer(54); _sage_const_10p5 = RealNumber('10.5'); _sage_const_3p5 = RealNumber('3.5'); _sage_const_100 = Integer(100); _sage_const_39 = Integer(39); _sage_const_12 = Integer(12)# Combinatorics and permutation groups against Sage: Catalan numbers, the
 # order and membership of Subsets, partitions and compositions, words,
 # equality with plain lists and tuples, permutation calls and cycles,
 # enumeration near a thousand parts, tableaux, binomials, and permutation
@@ -109,3 +109,19 @@ print(CyclicPermutationGroup(_sage_const_3p0 ), CyclicPermutationGroup(_sage_con
 for n in [_sage_const_2p5 , _sage_const_3 /_sage_const_2 ]:
     show(lambda: CyclicPermutationGroup(n))
     show(lambda: DihedralGroup(n))
+
+# binomial with a real n: the complement n - k in n's field and the shorter
+# product; k = 0 is one, a NaN n too; text k refused; supplied domains of
+# text, residues, floats and rationals; an integer alphabet; the repr's
+# comma by the letters shown
+print(binomial(RealField(_sage_const_8 )(_sage_const_2048 ), QQ(_sage_const_1 )/_sage_const_2 ), binomial(RR(_sage_const_2 )**_sage_const_54 , QQ(_sage_const_1 )/_sage_const_2 ), binomial(RR(_sage_const_2 )**_sage_const_54 , QQ(_sage_const_3 )/_sage_const_2 ), binomial(RR(_sage_const_10p5 ), QQ(_sage_const_1 )/_sage_const_2 ))
+print(binomial(RR('NaN'), _sage_const_0 ), binomial(RR('NaN'), _sage_const_1 ), binomial(RR(_sage_const_3p5 ), _sage_const_2p0 ), binomial(_sage_const_3 , '2'))
+for f in [lambda: binomial(RR(_sage_const_100 ), QQ(_sage_const_1 )/_sage_const_2 ), lambda: binomial(RR(_sage_const_3p5 ), '2'), lambda: binomial(RR('inf'), _sage_const_1 )]:
+    show(f)
+G = SymmetricGroup(_sage_const_2 )
+for d in [['1', '2'], [GF(_sage_const_5 )(_sage_const_1 ), GF(_sage_const_5 )(_sage_const_2 )], [Mod(_sage_const_1 , _sage_const_7 ), Mod(_sage_const_2 , _sage_const_7 )], [_sage_const_1p0 , _sage_const_2p0 ], [QQ(_sage_const_1 ), QQ(_sage_const_2 )], [_sage_const_1 /_sage_const_2 , _sage_const_2 ]]:
+    print(G.is_transitive(d), G.is_primitive(d))
+print(Word([_sage_const_2 , _sage_const_3 ], alphabet=_sage_const_3 ).is_lyndon(), Word([_sage_const_1 , _sage_const_3 ], alphabet=_sage_const_3 ).is_lyndon(), Word([_sage_const_3 , _sage_const_1 , _sage_const_2 ], alphabet=_sage_const_3 )[_sage_const_1 :].is_lyndon())
+show(lambda: Word([_sage_const_0 , _sage_const_1 ], alphabet=_sage_const_3 ))
+for w in [['a'] * _sage_const_40  + ['bb'], ['bb'] + ['a'] * _sage_const_40 , ['a'] * _sage_const_39  + ['bb'] + ['a'], ['a'] * _sage_const_41 ]:
+    print(repr(Word(w))[-_sage_const_12 :])

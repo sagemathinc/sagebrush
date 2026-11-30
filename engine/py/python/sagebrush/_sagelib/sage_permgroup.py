@@ -47,6 +47,15 @@ def _domain_points(domain):
     from fractions import Fraction
     out = set()
     for x in domain:
+        if isinstance(x, (str, bytes)):
+            # (text is no point, even '1', as in Sage)
+            return None
+        if callable(getattr(x, "lift", None)) and not isinstance(x, int):
+            # (a residue is its lift, as Sage takes GF(5)(1) for 1)
+            try:
+                x = int(x.lift())
+            except (TypeError, ValueError):
+                return None
         try:
             q = Fraction(x) if not isinstance(x, int) else Fraction(int(x))
         except (TypeError, ValueError, OverflowError):

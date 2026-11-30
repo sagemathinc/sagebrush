@@ -172,6 +172,9 @@ class Word:
         self._w = list(letters)
         # (the alphabet in its given order, which orders the letters: with
         # alphabet 'ba', b < a, as in Sage)
+        # (an integer n is the alphabet {1, ..., n}, as Sage's alphabet=3)
+        if isinstance(alphabet, int) and not isinstance(alphabet, bool):
+            alphabet = range(1, alphabet + 1)
         self._alphabet = None if alphabet is None else list(alphabet)
         if alphabet is not None:
             # (every letter in the alphabet, as Sage checks, B71-F27)
@@ -183,7 +186,8 @@ class Word:
     def __repr__(self):
         # (past 40 letters, the first 40 and "...", as Sage prints, B71-F33)
         if len(self._w) > 40:
-            sep = "" if all(len(str(x)) == 1 for x in self._w) else ","
+            # (a comma when one of the letters shown has several characters)
+            sep = "" if all(len(str(x)) == 1 for x in self._w[:40]) else ","
             return "word: " + str(Word(self._w[:40])) + sep + "..."
         return "word: " + str(self)
 

@@ -3310,19 +3310,40 @@ def _binom_general(n, k):
     if _real_kind(n):
         # (a real n: either k or n - k must be an integer, as Sage's
         # binomial(0.5, 1.5) is binomial(0.5, -1) = 0; an infinite n is
-        # refused, B71-F25)
+        # refused, B71-F25; text k too, as Sage refuses it)
+        if isinstance(k, str):
+            raise TypeError("cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring")
+        par = getattr(n, "parent", None)
+        one = par()(1) if callable(par) else 1.0
+        if isinstance(k, int) and k == 0:
+            # (one of n's field, a NaN n too, as Sage's binomial(NaN, 0))
+            return one
         if n in (float("inf"), float("-inf")):
             raise ValueError("cannot convert NaN or infinity to Pari float")
-        kq = _Fraction(k) if not isinstance(k, int) else _Fraction(k)
+        kq = _Fraction(k)
         if kq.denominator != 1:
+            # (the complement d = n - k, in n's field: binomial(n, d); with
+            # e = n - d integral too, the shorter product of the two, as
+            # Sage: binomial(RealField(8)(2048), 1/2) is binomial(n, n) = 1)
             d = n - k
             if d != d or d != int(d):
                 raise TypeError("either m or x-m must be an integer")
-            k = int(d)
+            e = n - d
+            k = int(e) if e == e and e == int(e) and 0 <= int(e) < int(d) else int(d)
+        k = int(k)
+        if k < 0:
+            return one - one
+        if k > 1 << 24:
+            # (a product of more than 2^24 factors: through Gamma instead)
+            return (n + 1).gamma() / ((one * (k + 1)).gamma() * (n - k + 1).gamma())
+        r = one
+        for i in range(k):
+            r = r * (n - i)
+        return r / _math.factorial(k)
     k = int(k)
     if k < 0:
-        return (n - n) if _real_kind(n) else 0
-    r = (n - n + 1) if _real_kind(n) else 1
+        return 0
+    r = 1
     for i in range(k):
         r = r * (n - i)
     if isinstance(r, (int, _Fraction)):
