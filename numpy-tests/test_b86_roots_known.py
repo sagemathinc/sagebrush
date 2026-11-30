@@ -1,5 +1,5 @@
 # numpy.roots' KNOWN row (B86): a degree-11 complex polynomial on which zlahqr's order is decided by rounding
-# (NumPy's BLAS; Sagebrush doesn't emulate it). The iteration deflates a different eigenvalue first, so 9 of the
+# (NumPy's BLAS; Sagebrush doesn't emulate it). The iteration deflates a different eigenvalue first, so 10 of the
 # 11 positions differ; 1-ulp changes to single coefficients give NumPy's order in Sagebrush's port in 4 of 44
 # cases. The roots agree as a set. Both sides print the same lines; each asserts its own recorded order, all 11
 # positions, and exits 1 on a change.
@@ -19,6 +19,7 @@ sagebrush_order = [-1.54461541-1.02484495j, 1.16485937-1.58973759j, -0.97494800+
                    -0.76467900-0.16328592j, 0.11484714-0.88034322j, 0.85645717-0.52482009j, -0.28411657+1.19254205j,
                    0.72198546+1.02198969j, 0.96212235+0.35756185j, 0.27938579+0.72240850j]
 want = sagebrush_order if sagebrush else numpy_order
+print("positions that differ:", sum(abs(z - w) > 1e-6 for z, w in zip(numpy_order, sagebrush_order)))
 if len(r) != len(want) or max(abs(z - w) for z, w in zip(r, want)) > 1e-6:
     side = "Sagebrush" if sagebrush else "NumPy"
     sys.exit("%s's root order changed for the KNOWN row (%r): it needs re-review" % (side, list(r)))

@@ -250,3 +250,10 @@ def quiet(f):
 
 for aa, bb in (([[1., 1.], [0., 0.], [0., 0.]], [1., 2., 3.]), ([[1., 0.], [0., 0.], [0., 0.]], [1., 1., 1.]), ([[1j, 1j], [0j, 0j], [0j, 0j]], [1j, 2, 3j])):
     print(quiet(lambda: np.linalg.lstsq(aa, bb, rcond=np.nan))[1:3])
+# (review 6: LAPACK's QR residual with no column scaled that needn't be, so that b's small entries don't
+# underflow; for a complex a, from the complex QR, whose rows below a's n differ from the real form's where a
+# column of a is 0)
+print(np.linalg.lstsq([[9j], [0j]], [1e200j, 1e-125j])[1:3])
+for aa, bb in (([[1j, 0j], [0j, 0j], [0j, 0j]], [1j, 2, 3]), ([[1 + 1j, 0j], [2 - 1j, 0j], [1j, 0j]], [1, 2j, 3 - 1j])):
+    res = quiet(lambda: np.linalg.lstsq(aa, bb, rcond=np.nan))
+    print(r(res[1]), res[2])

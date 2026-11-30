@@ -379,15 +379,39 @@ def _ssq(r, t):
     return float(_np.sum(r * r)), 2 * (e + t)
 
 
-def _qrtail(M, R):
+def _qrtail(M, R, cplx):
     """for each column b of R, (r, t): r * 2^t the part of Q^T b below M's rows, Q from the Householder QR of
-    [M, R], as LAPACK's dgelsd's residual (its sum of squares b's distance from M's range); each column brought
-    near 1 first (exact), so that the QR neither over- nor underflows; a column with an infinity or a NaN (whose
-    residual is NaN) zeroed, so that it doesn't reach the others"""
+    [M, R], as LAPACK's dgelsd's residual (its sum of squares b's distance from M's range); a column whose largest
+    entry is outside [2^-459, 2^459] (about LAPACK's smlnum and bignum) brought just inside first (exact), so
+    that the QR neither over- nor underflows, and no column scaled that needn't be (so that none of its small
+    entries underflows); a column with an infinity or a NaN (whose residual is NaN) zeroed, so that it doesn't
+    reach the others. For a complex a (M its real form), zgelsd's: the part of Q^H b below a's n rows, Q from the
+    complex Householder QR (zgeqrf's), which differs from the real QR's part below M's 2n rows where a column of a
+    is 0 (a NaN cutoff)"""
     A = _np.concatenate([M, _np.where(_np.all(_np.isfinite(R), axis=0), R, 0.0)], axis=1)
-    es = [_math.frexp(float(_np.max(_np.abs(A[:, j]))))[1] for j in range(A.shape[1])]
-    T = _np.linalg.qr(_colldexp(A, [-e for e in es]), mode="r")[M.shape[1]:, M.shape[1]:]
-    return [(T[:, j], es[M.shape[1] + j]) for j in range(R.shape[1])]
+    es = []
+    for j in range(A.shape[1]):
+        e = _math.frexp(float(_np.max(_np.abs(A[:, j]))))[1] if A.shape[0] else 0
+        es.append(e - 459 if e > 459 else e + 459 if e < -459 else 0)
+    A, p = _colldexp(A, [-e for e in es]), M.shape[1]
+    if not cplx:
+        T = _np.linalg.qr(A, mode="r")[p:, p:]
+        return [(T[:, j], es[p + j]) for j in range(R.shape[1])]
+    hm, hn = M.shape[0] // 2, M.shape[1] // 2
+    Z = _np.concatenate([A[:hm, :hn] + 1j * A[hm:, :hn], A[:hm, p:] + 1j * A[hm:, p:]], axis=1)
+    for j in range(min(hn, hm)):
+        # (zlarfg's reflector H for Z's column j, H^H applied to the columns after it)
+        x = Z[j:, j]
+        al, xn = complex(x[0]), float(_np.sqrt(_np.sum(x[1:].real ** 2 + x[1:].imag ** 2)))
+        if xn == 0 and al.imag == 0:
+            continue
+        beta = -_math.copysign(_math.hypot(_math.hypot(al.real, al.imag), xn), al.real)
+        tau = complex((beta - al.real) / beta, -al.imag / beta)
+        v = _np.concatenate([_np.ones(1, dtype=complex), x[1:] * (1 / (al - beta))])
+        C = Z[j:, j + 1:]
+        Z[j:, j + 1:] = C - tau.conjugate() * _np.outer(v, v.conj() @ C)
+    T = Z[hn:, hn:]
+    return [(_np.concatenate([T[:, j].real, T[:, j].imag]), es[p + j]) for j in range(R.shape[1])]
 
 
 def lstsq(a, b, rcond):
@@ -494,7 +518,7 @@ def lstsq(a, b, rcond):
             rj = _ldexp(R[:, j], -t) - M @ x[:, j] if t <= 0 else None
             if zkept:
                 # (a kept zero singular value (a NaN cutoff): LAPACK's residual, from its orthogonal transformation)
-                qt = qt or _qrtail(M, R)
+                qt = qt or _qrtail(M, R, cplx)
                 rj, t = qt[j]
             elif rj is None or not _np.all(_np.isfinite(rj)):
                 rj, t = R[:, j] - u @ c[:, j], 0
@@ -506,7 +530,7 @@ def lstsq(a, b, rcond):
                 noise = _np.abs(rj) <= (M.shape[1] + 2) * eps * (_np.abs(bj) + _np.abs(M) @ _np.abs(x[:, j]))
                 s1, s0 = _ssq(rj, t), _ssq(_np.where(noise, rj, 0.0), t)
                 if 2 * _ldexp(s0[0], s0[1] - s1[1]) > s1[0]:
-                    qt = qt or _qrtail(M, R)
+                    qt = qt or _qrtail(M, R, cplx)
                     s2 = _ssq(*qt[j])
                     if _ldexp(s2[0], s2[1] - s1[1]) < s1[0]:
                         rj, t = qt[j]
