@@ -1363,7 +1363,15 @@ function truthSlow(x: any): boolean {
     return r;
   }
   f = special(x, "__len__");
-  if (f !== undefined) return truth(f(x));
+  if (f !== undefined) {
+    // (the length as CPython's slot_sq_length takes it: through the index
+    // protocol, an int subclass as its own value, the result's own __bool__
+    // never called; a negative length a ValueError)
+    const r = f(x);
+    const n = isPyInt(r) ? r : index(r);
+    if (n < 0) raise(T.ValueError, "__len__() should return >= 0");
+    return truth(n);
+  }
   return true;
 }
 
