@@ -640,3 +640,118 @@ class DeletesNext:
 
 
 show("sorted(an iterator whose hint deletes __next__)", lambda: sorted(DeletesNext()))
+
+
+# a memoryview's NaN items, unpacked fresh each time: never equal, even two views of one array
+nan_array = array("d", [float("nan")])
+show("memoryview(a) == memoryview(a), a NaN array", lambda: memoryview(nan_array) == memoryview(nan_array))
+show("memoryview(a) != memoryview(a), a NaN array", lambda: memoryview(nan_array) != memoryview(nan_array))
+
+
+# a comparator that changes the items' class: the new class's __lt__ still called directly first
+for keyed in (False, True):
+    calls = []
+
+    class FirstClass:
+        def __init__(self, v):
+            self.v = v
+
+        def __lt__(self, other):
+            calls.append("C.lt")
+            for item in items:
+                item.__class__ = SecondClass
+            return True
+
+    class SecondClass:
+        __init__ = FirstClass.__init__
+        first = True
+
+        def __lt__(self, other):
+            calls.append("D.lt")
+            if SecondClass.first:
+                SecondClass.first = False
+                return NotImplemented
+            return True
+
+        def __gt__(self, other):
+            calls.append("D.gt")
+            raise LookupError("gt")
+
+    items = [FirstClass(v) for v in (1, 2, 3)]
+    work = list(items)
+    show(f"sort, the comparator changes the class (tuple keys {keyed})",
+         lambda: work.sort(key=(lambda x: (x,)) if keyed else None))
+    print("class change order |", [x.v for x in work], calls)
+
+
+# a bytearray against an exporter that resizes it: the bytearray's export is held, so BufferError, then TypeError
+class Resizer:
+    def __buffer__(self, flags):
+        resized.append(122)
+        return memoryview(b"b")
+
+
+resized = bytearray(b"a")
+show("bytearray(b'a') < exporter that appends to it", lambda: resized < Resizer())
+print("resized left |", resized)
+show("bytearray left resizable after", lambda: (resized.append(1), resized))
+
+
+# no buffer hook runs when the other operand is no buffer at all
+class LoggedBA(bytearray):
+    log = []
+
+    def __buffer__(self, flags):
+        LoggedBA.log.append(f"buffer {flags}")
+        return memoryview(b"a")
+
+    def __release_buffer__(self, view):
+        LoggedBA.log.append("release")
+
+
+show("bytearray subclass with hooks < object()", lambda: LoggedBA(b"a") < object())
+show("bytearray subclass with hooks == 1", lambda: LoggedBA(b"a") == 1)
+print("non-buffer log |", LoggedBA.log)
+
+
+# a descriptor installed as __next__ by the length hint: bound at each call
+class NextGetter:
+    gets = 0
+
+    def __get__(self, obj, cls):
+        NextGetter.gets += 1
+
+        def nxt():
+            if obj.done:
+                raise StopIteration
+            obj.done = True
+            return 1
+        return nxt
+
+
+class InstallsNext:
+    done = False
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        raise LookupError("old __next__")
+
+    def __length_hint__(self):
+        InstallsNext.__next__ = NextGetter()
+        return 1
+
+
+show("sorted(an iterator whose hint installs a descriptor __next__)", lambda: (sorted(InstallsNext()), NextGetter.gets))
+
+
+class DescriptorNext:
+    done = False
+    __next__ = NextGetter()
+
+    def __iter__(self):
+        return self
+
+
+show("sorted(an iterator whose __next__ is a descriptor)", lambda: sorted(DescriptorNext()))

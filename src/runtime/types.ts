@@ -2634,15 +2634,22 @@ function sortCompare(keys: any[]): (x: any, y: any) => boolean {
     // (__lt__ looked up again whenever the type has changed, a descriptor's bound at each call, as CPython's
     // slot_tp_richcompare finds the current one: one replaced mid-sort is the one called next; none, or a
     // NotImplemented, then the full comparison)
+    // (an item whose class has changed since: still called directly when its type's tp_richcompare is the keys'
+    // one, two Python classes' alike, as unsafe_object_compare checks the slot, not the type)
+    const rc = richcompareOf(t);
+    const direct = (x: any, y: any, f: any) => {
+      const r = f === undefined ? NotImplemented : f(x, y);
+      return r === NotImplemented ? safe(x, y) : O.truth(r);
+    };
     let ver = -1, f: any;
     byType = (x, y) => {
-      if (typeOf(x) !== t) return safe(x, y);
+      const tx = typeOf(x);
+      if (tx !== t) return richcompareOf(tx) === rc ? direct(x, y, O.lookupSpecial(x, "__lt__")) : safe(x, y);
       if (t.$ver !== ver) {
         ver = t.$ver;
         f = O.lookupSpecial(x, "__lt__");
       }
-      const r = f === undefined ? NotImplemented : f(x, y);
-      return r === NotImplemented ? safe(x, y) : O.truth(r);
+      return direct(x, y, f);
     };
   }
   if (!inTuples) return byType;
@@ -2653,6 +2660,18 @@ function sortCompare(keys: any[]): (x: any, y: any) => boolean {
     if (i >= n) return x.length < y.length;
     return i === 0 ? byType(x[0], y[0]) : safe(x[i], y[i]);
   };
+}
+
+// A type's tp_richcompare as CPython's slot inheritance gives it: one shared function (slot_tp_richcompare) for
+// every class with a Python-level comparison method in its MRO, else the builtin one found as its __lt__
+const SLOT_RICHCOMPARE = {};
+const COMPARISONS = ["__lt__", "__le__", "__eq__", "__ne__", "__gt__", "__ge__"];
+function richcompareOf(t: any): any {
+  for (const name of COMPARISONS) {
+    const c = t.$mro.find((c: any) => c.$dict?.has(name));
+    if (c !== undefined && c.$ctor !== null) return SLOT_RICHCOMPARE;
+  }
+  return lookupType(t, "__lt__");
 }
 
 // list(x): anything but an exact list or tuple copied through its iterator, its own __iter__ if it has one, after
@@ -3402,6 +3421,11 @@ const NO_RELEASE = () => {};
 const keptThroughRelease = (e: any) => e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt);
 function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
   if (lookupType(typeOf(s), "__buffer__") === undefined) {
+    // (a bytearray's export held until released, as bytearray_getbuffer counts it: not re-sized meanwhile)
+    if (s instanceof PyByteArray) {
+      s.$exports++;
+      return [s.a.subarray(0, s.n), () => void s.$exports--];
+    }
     if (s instanceof PyBytes) return [s.a.subarray(0, s.n), NO_RELEASE];
     const v = O.bufferViewOf(s);
     return v === undefined ? undefined : [v, NO_RELEASE];
@@ -3425,6 +3449,10 @@ function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
   };
   return [buf, release];
 }
+// (PyObject_CheckBuffer: an exporter at all, one whose export would be refused, a strided or released memoryview,
+// included)
+const isBuffer = (s: any): boolean =>
+  s instanceof PyBytes || isinstance(s, T.memoryview) || lookupType(typeOf(s), "__buffer__") !== undefined || O.bufferOf(s) !== undefined;
 
 // bytes' comparisons, as CPython's bytes_richcompare: a bytes (a subclass's instance too) against a bytes, else
 // NotImplemented; bytearray's, as bytearray_richcompare: against any buffer (a str subclass's __buffer__ too). The
@@ -3439,18 +3467,22 @@ for (const [op, test] of [["__eq__", (c: number) => c === 0], ["__ne__", (c: num
   ["__le__", (c: number) => c <= 0], ["__gt__", (c: number) => c > 0], ["__ge__", (c: number) => c >= 0]] as const) {
   method(bytesType, op, (b: PyBytes, o: any) => (o instanceof PyBytes && !(o instanceof PyByteArray) ? test(bytesOrder(b.a.subarray(0, b.n), o.a.subarray(0, o.n))) : NotImplemented));
   method(bytearray, op, (b: PyBytes, o: any) => {
+    // (no hook runs for an operand that is no buffer at all, as PyObject_CheckBuffer is asked first)
+    if (!isBuffer(o)) return NotImplemented;
     // (both buffers taken, self's first, compared, then released in that order: a release hook sees the result made)
     const x = simpleBuffer(b);
     if (x === undefined) return NotImplemented;
-    const y = simpleBuffer(o);
-    if (y === undefined) {
-      x[1]();
-      return NotImplemented;
+    let y: [Uint8Array, () => void] | undefined;
+    try {
+      y = simpleBuffer(o);
+      return y === undefined ? NotImplemented : test(bytesOrder(x[0], y[0]));
+    } finally {
+      try {
+        x[1]();
+      } finally {
+        if (y !== undefined) y[1]();
+      }
     }
-    const r = test(bytesOrder(x[0], y[0]));
-    x[1]();
-    y[1]();
-    return r;
   });
 }
 method(bytesType, "__hash__", (b: PyBytes) => O.hashAny(decode(b, "latin1")) ^ 0x5bd1e995);

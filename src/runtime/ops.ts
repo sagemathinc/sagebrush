@@ -2077,7 +2077,7 @@ export class ProtoIter {
     this.ver = this.t.$ver;
     const f = lookupType(this.t, "__next__");
     if (f === undefined) raise(T.TypeError, `iter() returned non-iterator of type '${typeName(o)}'`);
-    this.nx = typeof f === "function" ? dunderFn(f) : f;
+    this.nx = specialOf(o, f, "__next__");
   }
   $next(): any {
     const t = typeOf(this.o);
@@ -2086,7 +2086,7 @@ export class ProtoIter {
       this.ver = t.$ver;
       const f = lookupType(t, "__next__");
       if (f === undefined) raise(T.AttributeError, "__next__");
-      this.nx = typeof f === "function" ? dunderFn(f) : f;
+      this.nx = specialOf(this.o, f, "__next__");
     }
     try {
       return this.nx(this.o);
