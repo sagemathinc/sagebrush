@@ -16,6 +16,13 @@ const INTR_FLUSH = 16, FLUSH_MS = 200;
 // A fast 53-bit hash of a run's output messages (cyrb53, fed incrementally),
 // for TimeTravel replay to check that a replayed run printed the same.
 function hashInit() { return [0xdeadbeef, 0x41c6ce57]; }
+// (the legacy hash (outOld) is over the session's messages as they were cut before a run's value and error were said
+// apart (src/notebook-session.ts tagged): a message that `joins` was cut from the one before only by that, so here
+// it goes on in the hash, without its own head; every other cut, the run's own (a flush, a display), stays)
+function oldStream(r, key, text, joins) {
+  hashAdd(r.hOld, joins && r.oldLast === key ? text : `${key}:${text}`);
+  r.oldLast = key;
+}
 function hashAdd(h, s) {
   let [h1, h2] = h;
   for (let i = 0; i < s.length; i++) {
@@ -373,7 +380,8 @@ export class WorkerKernel {
       if (r) {
         if (m.start) r.t = Date.now(), r.t0 = performance.now();
         const at = m.target != null ? "@" + m.target : "";
-        if (m.stream) { hashStream(r, `${at}stream:${m.stream}`, String(m.text ?? "")); hashAdd(r.hOld, `${at}${m.stream}:${m.text}`); }
+        if (m.stream) { hashStream(r, `${at}stream:${m.stream}`, String(m.text ?? "")); oldStream(r, `${at}${m.stream}`, String(m.text ?? ""), !!m.joins); }
+        else if (m.display || m.interact || m.clear) r.oldLast = null;
         if (m.display) { hashEvent(r, `${at}display`, canon({ data: m.display, metadata: m.metadata && Object.keys(m.metadata).length ? m.metadata : null })); hashAdd(r.hOld, `${at}display:${canonOld(m.display)}`); }
         if (m.interact) { hashEvent(r, `${at}interact`, canon(m.interact)); hashAdd(r.hOld, `${at}interact:${canonOld(m.interact)}`); }
         if (m.clear) { hashEvent(r, `${at}clear`); hashAdd(r.hOld, `${at}clear`); }
@@ -393,9 +401,11 @@ export class WorkerKernel {
         else reply(null);
       }
       if (dest) {
-        // (an empty chunk is nothing written, as the output hash takes it: not drawn, an empty <pre> being visible)
-        if (m.stream && m.text !== "") dest.out(m.text, m.stream === "stderr");
-        if (m.display) dest.display(m.display, m.metadata);
+        // (an empty chunk is nothing written, as the output hash takes it: not drawn, an empty <pre> being visible;
+        //  and what it is, when it is the run's error or value (src/notebook-session.ts): a sink that keeps outputs
+        //  keeps it as Jupyter's error or execute_result; the output hash above is the same either way)
+        if (m.stream && m.text !== "") dest.out(m.text, m.stream === "stderr", m.exception ? { exception: m.exception, mark: m.mark } : m.result ? { result: true, mark: m.mark } : undefined);
+        if (m.display) dest.display(m.display, m.metadata, !!m.result);
         if (m.interact) dest.interact(m.interact);
         if (m.clear) dest.clear();
       }
@@ -484,7 +494,7 @@ export class WorkerKernel {
     this.runs.delete(m.id);
     hashClose(r);
     const rec = { ...r, ms: r.t0 ? performance.now() - r.t0 : m.ms, out: hashEnd(r.h), outv: OUT_HASH_VERSION, outOld: hashEnd(r.hOld) };
-    delete rec.h; delete rec.hOld; delete rec.hOpen; delete rec.t0;
+    delete rec.h; delete rec.hOld; delete rec.oldLast; delete rec.hOpen; delete rec.t0;
     if (m.clock?.length) rec.clock = m.clock;
     if (m.overflow) rec.overflow = true;
     if (m.extra) rec.extra = m.extra;
