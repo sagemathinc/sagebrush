@@ -585,3 +585,21 @@ for c in ("no", "equiv", "safe", "unsafe"):
     show("stack casting %s strides" % c, lambda: (np.stack([t, t], casting=c).strides, np.stack([t, t], axis=1, casting=c).strides, np.stack([t, t], axis=2, casting=c).strides))
     show("vstack hstack casting %s strides" % c, lambda: (np.vstack([t, t], casting=c).strides, np.hstack([t, t], casting=c).strides))
     show("concat casting %s flat" % c, lambda: np.concatenate([t, t], axis=None, casting=c))
+# (a result laid out in NumPy's stride order owns its data, as NumPy's does)
+own = lambda r: (r.flags.owndata, r.base is None, r.strides)
+show("concat np axis owns", lambda: own(np.concatenate([t, t], axis=np.int64(1))))
+for c in ("no", "safe", "unsafe"):
+    show("concat stack vstack hstack casting %s owns" % c, lambda: (own(np.concatenate([t, t], axis=1, casting=c)), own(np.stack([t, t], axis=1, casting=c)),
+                                                                    own(np.vstack([t, t], casting=c)), own(np.hstack([t, t], casting=c))))
+show("concat dtype owns", lambda: (own(np.concatenate([t, t], axis=1, dtype=float)), own(np.concatenate([f3, f3], axis=2, dtype=float))))
+# (take's writeback with two failing values: the first in out's memory order named; a string source of 3 or 5
+# characters goes through NumPy's buffer of 128, so none before a failure in its first 128 is written)
+show("take out writeback two bad reversed", after(lambda y: np.take(["bad_c", "bad_r", "3"], [0, 1, 2], out=y), np.zeros(3, int)[::-1]))
+show("take out writeback two bad", after(lambda y: np.take(["1", "bad", "3", "bad2"], [0, 1, 2, 3], out=y), np.zeros(4, int)))
+long = np.array([str(i % 9 + 1) for i in range(300)], dtype="U3")
+long[200] = "x"
+for name, mk in {"1-d": lambda: np.zeros(300, int), "reversed": lambda: np.zeros(300, int)[::-1]}.items():
+    show("take out writeback U3 long %s" % name, after(lambda y: np.take(long, np.arange(300), out=y).sum(), mk()))
+for name, mk in {"C": lambda: np.zeros((2, 150), int), "rows stepped": lambda: np.zeros((4, 150), int)[::2],
+                 "cols stepped": lambda: np.zeros((2, 300), int)[:, ::2], "F": lambda: np.asfortranarray(np.zeros((2, 150), int))}.items():
+    show("take out writeback U3 2-d %s" % name, lambda: (lambda y: (after(lambda z: np.take(long.reshape(2, 150), np.arange(150), axis=1, out=z), y)()[0], int((y != 0).sum())))(mk()))

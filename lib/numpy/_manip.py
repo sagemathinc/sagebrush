@@ -125,11 +125,13 @@ def m_take(self, indices, axis=None, out=None, mode="raise"):
 def _write_back(out, r):
     # (r cast into out's dtype as NumPy's writeback casts it, element by element in out's memory order (its axes by
     # decreasing stride, a negative stride walked backwards, as PyArray_AssignArray goes): the elements before one
-    # that can't be cast ('1a' into int64) are written, then its error raised)
+    # that can't be cast ('1a' into int64) are written, then its error raised. A source whose itemsize isn't 1, 2, 4, 8
+    # or 16 bytes ('<U3') is cast through a buffer of 128 elements, so only the whole buffers before the failing one
+    # are written, the run counted from the start of the inner loop: out's innermost axes coalesced as NumPy's raw
+    # iterator coalesces them with the C-ordered copy)
     try:
         v = r.astype(out.dtype)
-    except (ValueError, TypeError, OverflowError) as e:
-        err = e
+    except (ValueError, TypeError, OverflowError):
         if out.ndim == 0:
             raise
         perm = sorted(range(out.ndim), key=lambda d: -abs(out.strides[d]))
@@ -144,9 +146,24 @@ def _write_back(out, r):
                 lo = mid
             except (ValueError, TypeError, OverflowError):
                 hi = mid
-        if lo:
-            m_put(out, pos[:lo], flat[:lo].astype(out.dtype))
-        raise err
+        done = lo
+        if r.dtype.itemsize not in (1, 2, 4, 8, 16):
+            csz, c = [1] * out.ndim, 1
+            for d in range(out.ndim - 1, -1, -1):
+                csz[d], c = c, c * out.shape[d]
+            ax = [d for d in reversed(perm) if out.shape[d] != 1]
+            run = out.shape[ax[0]] if ax else 1
+            for d in ax[1:]:
+                sb = -csz[ax[0]] if out.strides[ax[0]] < 0 else csz[ax[0]]
+                if abs(out.strides[ax[0]]) * run != abs(out.strides[d]) or sb * run != (-csz[d] if out.strides[d] < 0 else csz[d]):
+                    break
+                run *= out.shape[d]
+            done = lo - lo % run + (lo % run) // 128 * 128
+        if done:
+            m_put(out, pos[:done], flat[:done].astype(out.dtype))
+        # (the error of the first element that fails in that order)
+        flat[lo:lo + 1].astype(out.dtype)
+        raise
     np._store(out, v, "cast")
 
 
@@ -379,12 +396,13 @@ def _multi_perm(arrs):
 
 
 def _laid_out(r, perm):
-    # (r's values in a new array whose axes are laid out in perm's order, the last the fastest)
+    # (r's values in a new array whose axes are laid out in perm's order, the last the fastest; it owns its data, as
+    # NumPy's result does)
     if perm == sorted(perm):
         return r
     o = np.empty(tuple(r.shape[d] for d in perm), r.dtype).transpose([perm.index(d) for d in range(len(perm))])
     o[...] = r
-    return o
+    return _np._own(o)
 
 
 def _copy_k(a):
