@@ -282,7 +282,7 @@ export const snapshotsTableCharge = (legacy = false): number => Math.ceil(((lega
 export const SNAPSHOT_CADENCE = { batches: 500, bytes: 4 << 20, everyMs: 3_600_000 } as const;
 
 /**
- * The v3 migration's shadow schema (LIMIT-36-1, CORR-36-REV-2): the first pages of the structures its first
+ * The v3 migration's shadow schema (LIMIT-36-1, CORR-36-REV-A-2): the first pages of the structures its first
  * transaction makes (clients_v3, with its key's index on a legacy document; ranges_v3 and its key's index; ranges_id),
  * 5 pages at most, / HEADROOM.  Charged in that transaction, before any row is copied, and kept after the cutover:
  * the old tables' pages stay in the file, free, until later writes reuse them.  Only documents made before v3 (DEV

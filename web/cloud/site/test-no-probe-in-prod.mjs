@@ -54,11 +54,11 @@ for (const name of ["SYNC_DOC_PROBE", "SyncDocProbe", "CF_VERSION_METADATA"]) {
   ok(at.length > 0 && at.every(inside), `the config names ${name} only inside a dev branch (${at.length} mention(s))`);
 }
 
-// the fund ledger's DEV ops route (web/fund/dev-admin.ts) and the ledger itself: DEV only.  Production's import graph
+// the fund ledger's DEV ops route (web/cloud/fund/dev-admin.ts) and the ledger itself: DEV only.  Production's import graph
 // and bundle hold neither; the dev entry's reach the route (the control); and every mention of their bindings, key
 // and class in the config is inside the dev env branch (none until DEV's fund database exists)
-for (const f of ["web/fund/dev-admin.ts", "web/fund/ledger.ts"]) ok(!reached(prod, f), `production's import graph doesn't reach ${f}`);
-ok(reached(dev, "web/fund/dev-admin.ts"), "(control) the dev entry's graph reaches web/fund/dev-admin.ts");
+for (const f of ["web/cloud/fund/dev-admin.ts", "web/cloud/fund/ledger.ts"]) ok(!reached(prod, f), `production's import graph doesn't reach ${f}`);
+ok(reached(dev, "web/cloud/fund/dev-admin.ts"), "(control) the dev entry's graph reaches web/cloud/fund/dev-admin.ts");
 for (const s of ["/api/fund-dev/admin/", "x-fund-signature", "fund_admin_audit"]) {
   ok(!prod.text.includes(s), `production's bundle has no ${JSON.stringify(s)}`);
   ok(dev.text.includes(s), `(control) the dev bundle has ${JSON.stringify(s)}`);

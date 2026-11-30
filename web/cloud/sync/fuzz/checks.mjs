@@ -3,7 +3,7 @@
 //
 // The ledger is independent of any label a message carries. An accepted patch's identity is
 // (account, generation, doc, epoch, seq, id, cseq, sha256 of its envelope, sha256 of its payload;
-// full digests, CORR-44-REV-1), recorded only from acks
+// full digests, CORR-44-REV-A-1), recorded only from acks
 // (tagged with the REQUEST's epoch) and from checkpoint pulls (fuzz.mjs). Every `batches`
 // item, on any socket, is matched against it by id and payload digest. Invariants 3, 4 and 6
 // are checked here as messages arrive; 1, 2 and 5 at quiescence (fuzz.mjs). The definitions
@@ -123,7 +123,7 @@ export class Checker {
   /**
    * Record an identity, or check it against the one recorded: one id, one epoch, seq, cseq, envelope and payload
    * (invariant 3; another epoch is invariant 4). Live observations made before it was known are resolved here, with
-   * the post-clear attachment rule applied to each of them (CORR-44-REV-2).
+   * the post-clear attachment rule applied to each of them (CORR-44-REV-A-2).
    */
   identity(d, k, x, src) {
     const id = x.id;
@@ -181,7 +181,7 @@ export class Checker {
     if (E < hi) this.fail(4, `epoch ${E} items after epoch ${hi} items on the same socket`, { doc: k, sock: sock.id });
     if (E > hi) this.sockEpoch.set(sk, E);
     const c = d.clears.find((c) => c.from === E);
-    // (b) by the label: a socket attached after the clear of E gets no epoch-E item at all (CORR-44-REV-2). "After"
+    // (b) by the label: a socket attached after the clear of E gets no epoch-E item at all (CORR-44-REV-A-2). "After"
     // is by the transcript: the socket's attachedAt is the last line written before its upgrade was requested, so a
     // clear acknowledged at that line or before it was acknowledged before the attach began (<=)
     const retiredBy = d.clears.find((c) => c.from >= E && c.at <= sock.attachedAt);
@@ -253,7 +253,7 @@ export class Checker {
     if (code === "rate" && !(m.detail?.retry_after > 0)) this.fail(6, `${t} refused with rate but no retry_after`, { ...rec, detail: m.detail });
     // (a batch's or a claim's size refusal must be justified by its cap, r3 §5; a batch's also has no new effect: checkpoint)
     if ((code === "limit" || code === "storage_full") && (t === "batch" || t === "doc_claim" || t === "clear")) {
-      // (the request's fresh part, at the refusal: what the server would have charged, CORR-44-REV-3)
+      // (the request's fresh part, at the refusal: what the server would have charged, CORR-44-REV-A-3)
       const d = this.doc(k);
       const es = t === "batch" ? p.m.patches : t === "clear" ? p.m.root.patches : [];
       const body = Buffer.from((t === "clear" ? p.m.root.body : p.m.body) ?? "", "base64");

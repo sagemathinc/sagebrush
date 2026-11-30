@@ -1,6 +1,6 @@
 // A step's deadline that the step itself may extend while it runs: the fuzz picks its action inside the step, so a
 // purge (whose deletion is paged, #43) asks for a longer one once it knows.  within() resets the deadline and only
-// then starts the action, so an extension made before the action's first await holds (LIMIT-46-REV-1).
+// then starts the action, so an extension made before the action's first await holds (LIMIT-46-REV-D-1).
 
 export function stepDeadline(defaultMs) {
   let ms = defaultMs;

@@ -3,7 +3,8 @@
 // repository (CI has no access to it):
 //
 //   node web/cloud/check-move.mjs <cloud-clone> <sha> <from> <to> [--allow <allow.json>] [--emit-allow]
-//   node web/cloud/check-move.mjs <cloud-clone> <sha> --move <from>=<to> ... [--shared <shared.json>] [--scrub <rules.json>] [--allow ...]
+//   node web/cloud/check-move.mjs <cloud-clone> <sha> --move <from>=<to> ... [--map <from>=<to> ...] [--shared <shared.json>]
+//     [--scrub <rules.json>] [--allow <allow.json> ...]
 //   e.g. node web/cloud/check-move.mjs <clone> fed41fb web/support web/cloud/support
 //
 // Several directories may move together (--move, one each), and a cloud file equal to the MIT file at its own path
@@ -18,6 +19,12 @@
 //   - `dispatch(m, ` compares as a call of Miniflare's dispatch method on m (its whole receiver, `R.mf` too),
 //     `m.dispatch<Name>(`, which the move
 //     replaces with core's helper (scripts/test-dispatch-census.mjs; the census keeps the method's name out of this file).
+// --anchor <anchors.json>: paths under a moved directory that references keep naming at their old place (core's copy,
+// e.g. web/site/package.json, which tests resolve their installs from), though the file moved too.
+// --map <from>=<to> names a directory an earlier move took, whose trees aren't compared here: its paths map as a moved
+// directory's do.  Every relative path in a compared line must also resolve, from the new file, to where the move puts
+// the old file's target (a moved or mapped directory's file where it went; a shared or any other file where it is):
+// paths with "${", "*" or only "." and ".." segments are left to the line comparison.  Several --allow files may be given.
 // With --scrub, a JSON {"rules": [[pattern, replacement], ...], "keep": [new paths]}, the cloud side of every file but
 // those kept is first rewritten by the rules (JavaScript patterns, every match): words a public tree doesn't carry, which
 // the move rewrote the same way.  The rules file isn't part of this tree; its reviewers get it with the move.
@@ -26,15 +33,15 @@
 // covers (for the PR's own list, which its reviewers read).  Exit 0: equal; 1: a difference, each one printed; 2: usage.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, posix, relative } from "node:path";
 
-const usage = () => { console.error("usage: check-move.mjs <cloud-clone> <sha> (<from> <to> | --move <from>=<to> ...) [--shared <shared.json>] [--scrub <rules.json>] [--allow <allow.json>] [--emit-allow]"); process.exit(2); };
+const usage = () => { console.error("usage: check-move.mjs <cloud-clone> <sha> (<from> <to> | --move <from>=<to> ...) [--map <from>=<to> ...] [--shared <shared.json>] [--anchor <anchors.json>] [--scrub <rules.json>] [--allow <allow.json> ...] [--emit-allow]"); process.exit(2); };
 const args = process.argv.slice(2);
 const take = (flag) => { const out = []; for (let i; (i = args.indexOf(flag)) >= 0; ) { if (i + 1 >= args.length) usage(); out.push(args.splice(i, 2)[1]); } return out; };
 const ei = args.indexOf("--emit-allow");
 const emit = ei >= 0 && args.splice(ei, 1).length === 1;
-const allows = take("--allow"), shareds = take("--shared"), moveArgs = take("--move"), scrubs = take("--scrub");
-if (allows.length > 1 || shareds.length > 1 || scrubs.length > 1) usage();
+const allows = take("--allow"), shareds = take("--shared"), moveArgs = take("--move"), scrubs = take("--scrub"), mapArgs = take("--map"), anchorArgs = take("--anchor");
+if (shareds.length > 1 || scrubs.length > 1 || anchorArgs.length > 1) usage();
 const strip = (p) => p.replace(/\/+$/, "");
 let clone, sha, moves;
 if (moveArgs.length) {
@@ -47,6 +54,8 @@ if (moveArgs.length) {
   moves = [[strip(args[2]), strip(args[3])]];
 }
 const shared = new Set(shareds.length ? JSON.parse(readFileSync(shareds[0], "utf8")) : []);
+const anchors = new Set(anchorArgs.length ? JSON.parse(readFileSync(anchorArgs[0], "utf8")) : []);
+const maps = mapArgs.map((m) => { const [f, t, ...rest] = m.split("="); if (!f || !t || rest.length) usage(); return [strip(f), strip(t)]; });
 const scrub = scrubs.length ? JSON.parse(readFileSync(scrubs[0], "utf8")) : { rules: [], keep: [] };
 if (!Array.isArray(scrub.rules) || !scrub.rules.every((r) => Array.isArray(r) && r.length === 2 && r.every((x) => typeof x === "string")) || !Array.isArray(scrub.keep ?? [])) usage();
 const scrubRules = scrub.rules.map(([p, r]) => [new RegExp(p, "g"), r]), scrubKeep = new Set(scrub.keep ?? []);
@@ -58,19 +67,33 @@ const commit = git("rev-parse", "--verify", `${sha}^{commit}`).toString().trim()
 const under = (p, d) => p === d || p.startsWith(d + "/");
 for (const s of shared) if (!moves.some(([f]) => under(s, f))) { console.error(`--shared names ${s}, under no moved directory`); process.exit(2); }
 
-const allow = allows.length ? JSON.parse(readFileSync(allows[0], "utf8")) : [];
+const allow = allows.flatMap((a) => JSON.parse(readFileSync(a, "utf8")));
 const used = new Array(allow.length).fill(0);
 const problems = [], unlisted = [];
 
 // (a path as the old layout names it, where the move puts it)
-const mapped = (p) => { if (shared.has(p)) return p; for (const [f, t] of moves) if (under(p, f)) return t + p.slice(f.length); return p; };
+const mapped = (p) => { if (shared.has(p) || anchors.has(p)) return p; for (const [f, t] of [...moves, ...maps]) if (under(p, f)) return t + p.slice(f.length); return p; };
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const PATH = new RegExp(`(?<!core's )(?<![\\w/.-])(${moves.map(([f]) => esc(f)).join("|")})(?![\\w-])((?:/[\\w.@*{},-]+)*)`, "g");
+const PATH = new RegExp(`(?<!core's )(?<![\\w/.-])(${[...moves, ...maps].map(([f]) => esc(f)).join("|")})(?![\\w-])((?:/[\\w.@*{},-]+)*)`, "g");
 // (a sentence's closing dots after a path stay outside it, as the move writes them)
 const mapText = (a, b) => { const w = a + b, c = w.replace(/[./]+$/, ""); return mapped(c) + w.slice(c.length); };
 const REL = /(["'`])\.{1,2}(?:\/[^"'`\s]*)?\1/g;
 const normOld = (line) => line.replace(PATH, (_, a, b) => mapText(a, b)).replace(/(?<![\w$.])([\w$]+(?:\.[\w$]+)*)\.dispatch[A-Z]\w*\(/g, "dispatch($1, ").replace(REL, "$1<rel>$1");
 const normNew = (line) => line.replace(/(?<![\w$.])([\w$]+(?:\.[\w$]+)*)\.dispatch[A-Z]\w*\(/g, "dispatch($1, ").replace(REL, "$1<rel>$1");
+// (each relative path of a compared line pair must resolve, from the new file, to where the move puts the old one's)
+const RELS = /(["'`])(\.{1,2}(?:\/[^"'`\s]*)?)\1/g;
+const rels = (line) => [...line.matchAll(RELS)].map((m) => m[2]);
+const checkable = (r) => !/[$*]/.test(r) && !/^\.{1,2}(?:\/\.{1,2})*\/?$/.test(r);
+const resolves = (oldFile, newFile, a, b) => {
+  const ra = rels(a), rb = rels(b);
+  if (ra.length !== rb.length) return `${ra.length} relative paths at the old line, ${rb.length} here`;
+  for (let k = 0; k < ra.length; k++) {
+    if (!checkable(ra[k]) || !checkable(rb[k])) continue;
+    const want = mapped(posix.normalize(posix.join(posix.dirname(oldFile), ra[k]))), got = posix.normalize(posix.join(posix.dirname(newFile), rb[k]));
+    if (want !== got) return `"${rb[k]}" resolves to ${got}, the move puts "${ra[k]}"'s target at ${want}`;
+  }
+  return null;
+};
 const lead = (lines) => { let k = 0; while (k < lines.length && /^\/\/ ci: /.test(lines[k])) k++; return k; };
 const HELPER = /^import \{ dispatch \} from ["'][./]+miniflare-dispatch\.mjs["'];$/;
 // (the helper's import is dropped only where the move added it: a cloud file that already imported it keeps its line)
@@ -94,12 +117,26 @@ for (const [FROM, TO] of moves) {
 
   for (const f of oldFiles.filter((x) => newFiles.includes(x) && !shared.has(`${FROM}/${x}`))) {
     const a = scrubbed(`${TO}/${f}`, git("show", `${commit}:${FROM}/${f}`)), b = readFileSync(join(TO, f));
-    if (a.equals(b)) continue;
+    if (a.equals(b)) {
+      // (a file the move didn't edit still has its relative paths resolved: unchanged, each must still reach its target)
+      a.toString("utf8").split("\n").forEach((l, i) => { const bad = resolves(`${FROM}/${f}`, `${TO}/${f}`, l, l); if (bad) problems.push(`${TO}/${f}:${i + 1}: ${bad}`); });
+      continue;
+    }
     const a0 = a.toString("utf8").split("\n"), al = a0.slice(lead(a0)), bl = dropNew(b.toString("utf8").split("\n"), al);
     // (line for line after the drops: a move adds and removes no other line, so the counts must agree)
     if (al.length !== bl.length) { problems.push(`${TO}/${f}: ${al.length} lines at ${FROM}, ${bl.length} here (after the headers and the dispatch import)`); continue; }
     for (let i = 0; i < al.length; i++) {
-      if (al[i] === bl[i] || normOld(al[i]) === normNew(bl[i])) continue;
+      if (al[i] === bl[i]) {
+        // (a line kept as it was keeps its relative paths: they must still resolve where the move puts their targets)
+        const bad = resolves(`${FROM}/${f}`, `${TO}/${f}`, al[i], bl[i]);
+        if (bad) problems.push(`${TO}/${f}:${i + 1}: ${bad}`);
+        continue;
+      }
+      if (normOld(al[i]) === normNew(bl[i])) {
+        const bad = resolves(`${FROM}/${f}`, `${TO}/${f}`, al[i], bl[i]);
+        if (bad) problems.push(`${TO}/${f}:${i + 1}: ${bad}`);
+        continue;
+      }
       const k = allow.findIndex((x, j) => !used[j] && x.file === `${TO}/${f}` && x.from === al[i] && x.to === bl[i]);
       if (k >= 0) { used[k]++; continue; }
       problems.push(`${TO}/${f}:${i + 1}:\n  - ${al[i]}\n  + ${bl[i]}`);

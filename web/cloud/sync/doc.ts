@@ -460,7 +460,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     for (let i = 0; i < pages; i++) {
       if (!this.ctx.storage.transactionSync(() => this.recountPage())) continue;
       // (counted: the new totals are the alarm's to report, armed now, so a request refused after this, whose
-      // answer carries no total, still has them reach the account, CORR-38-R3-REV-1)
+      // answer carries no total, still has them reach the account, CORR-38-R3-REV-A-1)
       if (this.get("report_pending")) await this.setAlarmKeepingSockets(Date.now());
       return;
     }
@@ -474,7 +474,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     type St = { charges: string; phase: "batches" | "ranges" | "clients"; after: number | string; acc: number };
     let st = raw ? (JSON.parse(raw) as St) : null;
     // (progress kept under other charges, or before they were kept with it, has their fixed charge in its acc: it is
-    // dropped and the count starts again, once; progress under these charges resumes, CORR-38-REV-1)
+    // dropped and the count starts again, once; progress under these charges resumes, CORR-38-REV-A-1)
     if (st && st.charges !== CHARGES) st = null;
     if (!st) {
       const rows = fenceRows(Number(this.get("fence_rows") ?? NaN) || undefined);
@@ -760,12 +760,12 @@ export class SyncDoc extends DurableObject<SyncEnv> {
   async testV2Schema(): Promise<void> {
     if (testMode(this.env)) this.v2Init = true;
   }
-  /** Tests only: the next v3 migration page throws once, as an unexpected SQL failure would (CORR-36-REV-1). */
+  /** Tests only: the next v3 migration page throws once, as an unexpected SQL failure would (CORR-36-REV-A-1). */
   private failMigratePage = false;
   async testFailNextMigratePage(): Promise<void> {
     if (testMode(this.env)) this.failMigratePage = true;
   }
-  /** Tests only: arm the alarm now, with no request (the migration's own continuation, CORR-36-REV-1). */
+  /** Tests only: arm the alarm now, with no request (the migration's own continuation, CORR-36-REV-A-1). */
   async testArmAlarm(): Promise<void> {
     if (testMode(this.env)) await this.setAlarmKeepingSockets(Date.now());
   }
@@ -869,7 +869,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     for (const t of ["batches", "ranges", "clients", "fenced", "session_fences", "acl", "releases"]) out[t] = this.hasTable(t) ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : 0;
     return out;
   }
-  /** Tests only: `rows` synthetic ranges rows of `ids` 76-character ids each, as large batches leave them (purge's byte bound, LIMIT-43-REV-1). */
+  /** Tests only: `rows` synthetic ranges rows of `ids` 76-character ids each, as large batches leave them (purge's byte bound, LIMIT-43-REV-D-1). */
   async testSeedRanges(a: { rows: number; ids: number }): Promise<void> {
     if (!testMode(this.env) || !this.exists()) return;
     const epoch = this.head().epoch;
@@ -965,7 +965,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
       this.set("owner_hash", a.owner_hash);
       this.set("kind", a.kind);
       this.set("created", Date.now());
-      // (this incarnation's identity: never repeated, whatever the clock says, CORR-43-R2-REV-2)
+      // (this incarnation's identity: never repeated, whatever the clock says, CORR-43-R2-REV-A-2)
       this.set("incarnation", crypto.randomUUID());
       this.set("epoch", 1);
       this.set("head_seq", 0);
@@ -1071,7 +1071,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
   }
 
   /**
-   * Tests only: make this document's recount in progress look as charges "3"'s code left it (CORR-38-REV-1): its
+   * Tests only: make this document's recount in progress look as charges "3"'s code left it (CORR-38-REV-A-1): its
    * progress without a charges version, and its acc with the floors of then (13 and 20 pages exactly).
    */
   /** Tests only: the recount in progress, as kept in meta (its charges version, phase, cursor and acc), or null. */
@@ -2229,7 +2229,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
   private ownerAccount() {
     return this.accountOf(this.get("owner_hash")!);
   }
-  /** The account object of `owner_hash` (a socket carries it, so its close needs no storage: CORR-43-R2-REV-1). */
+  /** The account object of `owner_hash` (a socket carries it, so its close needs no storage: CORR-43-R2-REV-A-1). */
   private accountOf(owner_hash: string) {
     const ns = this.env.SYNC_ACCOUNT!;
     return ns.get(ns.idFromName("acct:" + owner_hash));
@@ -2266,9 +2266,9 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     const no = (status: number, error: string) => Response.json({ error }, { status });
     if (!this.exists() || this.get("deleted")) return no(404, "unknown_doc");
     // (the document this attach is for: made at `born`; redeem's await may outlast its deletion, or its deletion and a
-    // new document of the same name (a new generation), CORR-43-REV-1)
+    // new document of the same name (a new generation), CORR-43-REV-A-1)
     // (its incarnation, and its owner's account object, taken before the await: after it, the storage they come from
-    // may be gone, CORR-43-R2-REV-1 and -2)
+    // may be gone, CORR-43-R2-REV-A-1 and -2)
     const born = this.incarnation();
     const owner = this.ownerAccount();
     const r = await owner.redeem({ nonce, doc: this.get("doc")!, account, session });
@@ -2314,7 +2314,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
         if (!(await this.recheck(ws, att))) return;
         // (the attachment as the recheck left it: its session's end moved, and this message's forward carries the new one)
         att = ws.deserializeAttachment() as SocketAtt;
-        // (deleted meanwhile: its sockets were closed, and this one is ended too, CORR-43-REV-1)
+        // (deleted meanwhile: its sockets were closed, and this one is ended too, CORR-43-REV-A-1)
         if (!this.exists() || this.get("deleted")) return this.end(ws, "this document was deleted");
       }
       if (m.t === "presence") {
@@ -2365,8 +2365,8 @@ export class SyncDoc extends DurableObject<SyncEnv> {
         send(ws, { t: "ack", req, batch: ackBatch(r.ok) });
         // (the others are told only while the batch's epoch is still the current one, and its row is read from the
         // current epoch only: a clear during the forward retired it, and a retired body is no one's to see,
-        // CORR-42-REV-1. Nothing awaits between this check, the read and the sends)
-        // (nor once the document is deleted: its retained rows are no one's to see, CORR-43-REV-1)
+        // CORR-42-REV-A-1. Nothing awaits between this check, the read and the sends)
+        // (nor once the document is deleted: its retained rows are no one's to see, CORR-43-REV-A-1)
         const gone = !this.exists() || !!this.get("deleted");
         const cur = gone ? -1 : this.head().epoch;
         if (!gone && r.ok.new > 0 && r.ok.seq !== undefined && r.ok.head.epoch === cur) {
@@ -2401,7 +2401,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
       p.last = Date.now();
       p.pending = undefined;
       p.timer = undefined;
-      // (a presence queued before the document was deleted isn't relayed after, CORR-43-REV-1)
+      // (a presence queued before the document was deleted isn't relayed after, CORR-43-REV-A-1)
       if (!this.exists() || this.get("deleted")) return;
       for (const o of this.ctx.getWebSockets()) if (o !== ws) send(o, { t: "presence", device, state: st });
     };
@@ -2435,7 +2435,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
       this.end(ws, "this socket's lease ended");
       return false;
     }
-    // (after the awaits: deleted (or gone) meanwhile, nothing more is read, CORR-43-R2-REV-1; then the fence again,
+    // (after the awaits: deleted (or gone) meanwhile, nothing more is read, CORR-43-R2-REV-A-1; then the fence again,
     // since a revoke may have landed meanwhile)
     if (!this.exists() || this.get("deleted")) {
       this.end(ws, "this document was deleted");
@@ -2520,7 +2520,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
   async webSocketClose(ws: WebSocket, code: number) {
     const att = ws.deserializeAttachment() as SocketAtt | null;
     // (the lease back to the owner's account object: named by the socket's own attachment, since a close may come after
-    // the document's storage is gone; a socket attached before 2b-5 falls back to the storage, if any, CORR-43-R2-REV-1)
+    // the document's storage is gone; a socket attached before 2b-5 falls back to the storage, if any, CORR-43-R2-REV-A-1)
     const owner = att?.owner ?? (this.exists() ? this.get("owner_hash") : undefined);
     if (att?.socket && owner) this.ctx.waitUntil(this.accountOf(owner).lease({ socket: att.socket, release: true }).catch(() => {}));
     try {
@@ -2598,7 +2598,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     return { ok: { state: "deleting" } };
   }
   /**
-   * This document's incarnation: a random token its init writes, never repeated (CORR-43-R2-REV-2); a document made
+   * This document's incarnation: a random token its init writes, never repeated (CORR-43-R2-REV-A-2); a document made
    * before it gets one on its first attach.  Deleted and made again under the same name, it has another.
    */
   private incarnation(): string {
@@ -2636,7 +2636,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
         const cols = key.split(", ");
         // (the variable-sized rows count their bytes against the page's RETIRE_BYTES: batches' envelopes and bodies,
         // ranges' ids, as #42's retire step does; the first row always goes, so a page always progresses,
-        // LIMIT-43-REV-1)
+        // LIMIT-43-REV-D-1)
         const sel = t === "batches"
           ? `SELECT seq, length(envs) + length(body) AS b FROM batches ORDER BY seq LIMIT ?`
           : t === "ranges"
@@ -2714,7 +2714,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     if (this.hasTable("meta") && this.get("deleted")) return this.alarmHeld ? undefined : this.purgeAlarm();
     if (!this.exists()) return;
     // (a migration or recount still running answers its own busy, having re-armed the alarm: its next pages follow.
-    // Anything else is unexpected (CORR-36-REV-1): the alarm is re-armed here, and the error rethrown, so the
+    // Anything else is unexpected (CORR-36-REV-A-1): the alarm is re-armed here, and the error rethrown, so the
     // pending work is never stranded on an idle document, and a failure to re-arm propagates too)
     try {
       this.ensureUpgraded();

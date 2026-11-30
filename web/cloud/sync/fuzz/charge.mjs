@@ -1,4 +1,4 @@
-// The admission charge of a request, for justifying size refusals (plan-sync-fuzz r3 §5, CORR-44-REV-3). It is
+// The admission charge of a request, for justifying size refusals (plan-sync-fuzz r3 §5, CORR-44-REV-A-3). It is
 // recomputed from r9 §5.7's tables and its errata as web/cloud/sync/test-sync.mjs does (its rowC, rangeC and clientsC,
 // which that suite checks against the server's own charges), independently of web/cloud/sync/charge.ts.
 //

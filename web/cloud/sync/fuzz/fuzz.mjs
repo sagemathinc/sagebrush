@@ -131,7 +131,7 @@ async function justifyAll() {
       }
       const rc = await world.seam(world.doc(owner, m.doc), "testRecount");
       const doBytes = rc && !rc.absent ? rc.do_bytes : 0;
-      // (r3 §5, CORR-44-REV-3: the request's upper-bound admission charge, from r9 §5.7's tables (charge.mjs), against
+      // (r3 §5, CORR-44-REV-A-3: the request's upper-bound admission charge, from r9 §5.7's tables (charge.mjs), against
       // do_bytes now, which is never below its value at the refusal: the alarm is held between quiescences, so nothing
       // is deleted meanwhile, and commits only add. The only slack is a clients row per client the document knew)
       const charge = rec.t === "batch" ? batchCharge(part.fresh, part.freshBytes, rec.device) : claimCharge(m.client, rec.device, !rc || rc.absent);
@@ -340,7 +340,7 @@ async function quiescence(label) {
   await holdAlarms(true);
   // the probe (r3 §5): one valid edit per device and document must be ACCEPTED, with its identity in the ledger; only a
   // refusal its cap explains excuses it (the capped document at its cap), and an empty outbox proves nothing
-  // (CORR-44-REV-3)
+  // (CORR-44-REV-A-3)
   for (const d of devices) if (!d.detached) for (const [doc] of d.store) {
     d.edit(doc, R.fork(`probe${checker.step}`));
     const probe = d.store.get(doc).outbox.at(-1).id;
@@ -355,7 +355,7 @@ async function quiescence(label) {
 const skipped = [];
 const scenarioDocs = new Map(); // account -> documents a scenario made (in the account's totals, invariant 5)
 /** M1: an accepted P1, a fence, then P1 (a resend) + a fresh P2 under the old fgen: refused whole with `fenced`;
- * P1 stays exactly as it was, P2 is nowhere (a reviewer's CORR-FUZZ-R2-REV-1 witness; B7 commits P2 and must fail). */
+ * P1 stays exactly as it was, P2 is nowhere (a reviewer's CORR-FUZZ-R2-REV-A-1 witness; B7 commits P2 and must fail). */
 async function scenarioM1() {
   const account = accounts[0];
   const [doc] = docsOf.get(account)[0];

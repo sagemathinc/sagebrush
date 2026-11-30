@@ -14,7 +14,7 @@ import { handleSync, type Env as SyncSiteEnv } from "../../sync/server.ts";
 import { handleSizeProbe, type ProbeEnv } from "../../sync/dev-probe.ts";
 import { handleRelayToken, type RelayTokenEnv } from "./relay-token.ts";
 import { handleLinux, type LinuxEnv } from "./linux.ts";
-import { handleFundDevAdmin, type FundDevEnv } from "../../../fund/dev-admin.ts";
+import { handleFundDevAdmin, type FundDevEnv } from "../../fund/dev-admin.ts";
 import site from "./index.ts";
 export { SyncAccount } from "../../sync/account.ts";
 export { SyncDoc } from "../../sync/doc.ts";
@@ -28,7 +28,7 @@ export default {
     // (POST /api/relay/token: a token for the DEV network relay, for verified RELAY_EMAIL_DOMAIN addresses only: ./relay-token.ts;
     // /linux/: Linux in a tab, for the same people: ./linux.ts)
     // (POST /api/fund-dev/admin/<op>: the fund ledger's DEV ops route, signed with FUND_ADMIN_KEY; nothing unless its
-    // key, object and database are bound: web/fund/dev-admin.ts)
+    // key, object and database are bound: web/cloud/fund/dev-admin.ts)
     return (await handleFundDevAdmin(request, env as unknown as FundDevEnv)) ?? (await handleSizeProbe(request, env as unknown as ProbeEnv)) ?? (await handleRelayToken(request, env as unknown as RelayTokenEnv, ctx)) ?? (await handleLinux(request, env as unknown as LinuxEnv, ctx)) ?? (await handleSync(request, env as unknown as SyncSiteEnv, ctx)) ?? site.fetch!(request, e, ctx);
   },
   scheduled: site.scheduled,

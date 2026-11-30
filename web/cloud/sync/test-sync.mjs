@@ -60,7 +60,7 @@ const CW = Array.from({ length: 4 }, (_, i) => `c2b3c2b3-000${i + 1}-4c2b-8c2b-c
 const CP = "c2b4c2b4-0001-4c2b-8c2b-c2b4c2b4c2b1";
 // (2b-5's: a purge of two documents, one held deleting across an account restart)
 const CQ = "c2b5c2b5-0001-4c2b-8c2b-c2b5c2b5c2b1";
-// (#43's fix round: socket work suspended across a document's purge, CORR-43-REV-1)
+// (#43's fix round: socket work suspended across a document's purge, CORR-43-REV-A-1)
 const CT = "c2b5c2b5-0002-4c2b-8c2b-c2b5c2b5c2b2";
 // (2b-6's: the charged outbox, R2 failing and recovering)
 const CR = "c2b6c2b6-0001-4c2b-8c2b-c2b6c2b6c2b1";
@@ -3470,62 +3470,62 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   a = await askR(batch(dv, 1, [[3, pid(300, GV), [pid(200, GV)], "v3"]]));
   rc = await recountOf(docOf(A, dv));
   ok(a?.t === "ack" && !rc.counting && rc.do_bytes === rc.recount, "charges 4: once: the next write is an ordinary one, and the totals stay exact: " + JSON.stringify({ rc, a, closed: s.closed }));
-  // CORR-38-REV-1: a recount charges "3"'s code left in progress (no charges version; its acc holding the floors of
+  // CORR-38-REV-A-1: a recount charges "3"'s code left in progress (no charges version; its acc holding the floors of
   // then) is counted again from the start under "4", once, in both schemas; progress made under "4" survives a restart
   for (const [dp, legacy] of [["c4a1200000ca", false], ["c4a1200000cb", true]]) {
     const what = legacy ? "legacy" : "new", GP = legacy ? "client2cLP" : "client2cNP";
     if (legacy) await docOf(A, dp).testLegacySchema();
     a = await askR(batch(dp, 1, [[1, pid(100, GP), [], "p1"]], { kind: "board" }));
     let dpo = docOf(A, dp);
-    ok((await dpo.testSize())?.legacy === legacy, `CORR-38-REV-1 (${what}): (the ${what} schema)`);
+    ok((await dpo.testSize())?.legacy === legacy, `CORR-38-REV-A-1 (${what}): (the ${what} schema)`);
     await dpo.testSeedLegacy({ n: 1300 });
     await dpo.testForgetChain({ totals: true });
     const p1 = await dpo.testRecountPages({ pages: 1 });
-    ok(p1 === false && (await dpo.testRecountV3()) === true, `CORR-38-REV-1 (${what}): (a recount one page in, as charges 3's code left it)`);
+    ok(p1 === false && (await dpo.testRecountV3()) === true, `CORR-38-REV-A-1 (${what}): (a recount one page in, as charges 3's code left it)`);
     const s0 = await dpo.testRecountState();
     const rev0 = (await recountOf(dpo)).total_rev;
-    ok(s0 && s0.charges === undefined, `CORR-38-REV-1 (${what}): (its progress has no charges version): ` + JSON.stringify(s0));
+    ok(s0 && s0.charges === undefined, `CORR-38-REV-A-1 (${what}): (its progress has no charges version): ` + JSON.stringify(s0));
     // (two pages under "4": the old progress is dropped, the count starts again with the corrected floor)
     await dpo.testRecountPages({ pages: 1 });
     await dpo.testRecountPages({ pages: 1 });
     const s1 = await dpo.testRecountState();
-    ok(s1 && s1.charges === "4", `CORR-38-REV-1 (${what}): the progress is kept under charges 4: ` + JSON.stringify(s1));
+    ok(s1 && s1.charges === "4", `CORR-38-REV-A-1 (${what}): the progress is kept under charges 4: ` + JSON.stringify(s1));
     // (a restart: the progress under "4" is resumed, never started again; the alarm may only have moved it on)
     await dpo.testAbort().catch(() => {});
     dpo = docOf(A, dp);
     const s2 = await dpo.testRecountState();
     const order = ["batches", "ranges", "clients"];
     const atOrPast = (x, y) => order.indexOf(x.phase) > order.indexOf(y.phase) || (x.phase === y.phase && (typeof x.after === "number" ? x.after >= y.after : String(x.after) >= String(y.after)));
-    ok(s2 === null || (s2.charges === "4" && atOrPast(s2, s1)), `CORR-38-REV-1 (${what}): after a restart, the progress under 4 resumes where it was: ` + JSON.stringify({ s1, s2 }));
-    ok(await until(async () => (await docOf(A, dp).testRecountPages({ pages: 1 })) === true, 30_000), `CORR-38-REV-1 (${what}): the count finishes`);
+    ok(s2 === null || (s2.charges === "4" && atOrPast(s2, s1)), `CORR-38-REV-A-1 (${what}): after a restart, the progress under 4 resumes where it was: ` + JSON.stringify({ s1, s2 }));
+    ok(await until(async () => (await docOf(A, dp).testRecountPages({ pages: 1 })) === true, 30_000), `CORR-38-REV-A-1 (${what}): the count finishes`);
     rc = await docOf(A, dp).testRecount();
     ok(rc && !rc.counting && rc.do_bytes === rc.recount && rc.total === rc.do_bytes && rc.total_rev > rev0,
-      `CORR-38-REV-1 (${what}): its totals are exactly its recount under 4, with the corrected floor: ` + JSON.stringify(rc));
+      `CORR-38-REV-A-1 (${what}): its totals are exactly its recount under 4, with the corrected floor: ` + JSON.stringify(rc));
     // (the seam finished the count outside a request, so nothing answered the account: the alarm reports report_pending)
     await docOf(A, dp).testArmAlarm();
-    ok(await until(async () => Number((await acct.inspect({ doc: dp }))?.doc?.bytes) === rc.total), `CORR-38-REV-1 (${what}): the account gets the corrected total`);
+    ok(await until(async () => Number((await acct.inspect({ doc: dp }))?.doc?.bytes) === rc.total), `CORR-38-REV-A-1 (${what}): the account gets the corrected total`);
   }
-  // CORR-38-R3-REV-1: a short recount finished inside a request that is then refused (a batch for an epoch the
+  // CORR-38-R3-REV-A-1: a short recount finished inside a request that is then refused (a batch for an epoch the
   // document isn't at): the answer carries no total, so the alarm armed by the count reports it, with no later request
   for (const [dr, legacy] of [["c4a1200000cc", false], ["c4a1200000cd", true]]) {
     const what = legacy ? "legacy" : "new", GR = legacy ? "client2cLR" : "client2cNR";
     if (legacy) await docOf(A, dr).testLegacySchema();
     a = await askR(batch(dr, 1, [[1, pid(100, GR), [], "r1"]], { kind: "board" }));
     const dro = docOf(A, dr);
-    ok((await dro.testSize())?.legacy === legacy, `CORR-38-R3-REV-1 (${what}): (the ${what} schema)`);
+    ok((await dro.testSize())?.legacy === legacy, `CORR-38-R3-REV-A-1 (${what}): (the ${what} schema)`);
     // (the account holds the document's charges-3 total, told as charges 3's code would have; no alarm is armed for it,
     // since the alarm would count the document again first)
     await dro.testChargesV3({ report: true });
     const r3 = await recountOf(dro);
     // (not when there was no document to recount: that check has already failed, and its NaNs aren't passed on)
     if (r3 !== NO_RECOUNT) await acct.noteTotal({ doc: dr, head: { epoch: 1, seq: 1 }, total: r3.total, total_rev: r3.total_rev });
-    ok(r3.counting && Number((await acct.inspect({ doc: dr }))?.doc?.bytes) === r3.total, `CORR-38-R3-REV-1 (${what}): (the account holds the charges-3 total): ` + JSON.stringify(r3));
+    ok(r3.counting && Number((await acct.inspect({ doc: dr }))?.doc?.bytes) === r3.total, `CORR-38-R3-REV-A-1 (${what}): (the account holds the charges-3 total): ` + JSON.stringify(r3));
     a = await askR(batch(dr, 7, [[2, pid(200, GR), [pid(100, GR)], "r2"]]));
     rc = await recountOf(docOf(A, dr));
     ok(a?.t === "error" && !rc.counting && rc.do_bytes === rc.recount && rc.total === r3.recount && rc.total > r3.total,
-      `CORR-38-R3-REV-1 (${what}): the refused request counted it again, with the corrected floor: ` + JSON.stringify({ a, rc }));
+      `CORR-38-R3-REV-A-1 (${what}): the refused request counted it again, with the corrected floor: ` + JSON.stringify({ a, rc }));
     // (no later request, no test alarm: only the one the count armed)
-    ok(await until(async () => Number((await acct.inspect({ doc: dr }))?.doc?.bytes) === rc.total), `CORR-38-R3-REV-1 (${what}): the account still gets the corrected total`);
+    ok(await until(async () => Number((await acct.inspect({ doc: dr }))?.doc?.bytes) === rc.total), `CORR-38-R3-REV-A-1 (${what}): the account still gets the corrected total`);
   }
   // LIMIT-PR13-1: fences live in the fixed reserve: they never move the totals; past the rows' cap, fail closed
   const df = "c4a1200000c3";
@@ -3973,7 +3973,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     ok(r0.done && z.every((x) => x.databaseSize <= 0.95 * x.do_bytes) && rc0.do_bytes === rc0.recount, "2b-2: an empty v2 document migrates within 0.95 of its charge at every page, the shadow schema's included, and is counted exactly after: " + JSON.stringify(z));
   }
   // (an unexpected failure in a page, with no request after it: the alarm re-arms and rethrows, and the migration
-  // still finishes, CORR-36-REV-1)
+  // still finishes, CORR-36-REV-A-1)
   {
     const doc1 = "a2b2a2b2a2b1", d1 = docNs.get(docNs.idFromName(`doc:${oh}:${doc1}`));
     await d1.testV2Schema();
@@ -4802,7 +4802,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const p1 = await s.ask({ t: "pull", doc, epoch: 1, after: 0 });
     const p2 = await s.ask({ t: "pull", doc, epoch: 2, after: 0 });
     ok(p1?.code === "epoch" && p2?.items?.length === 1, "2b-4: the old epoch's pull answers epoch; the new one's has its root: " + JSON.stringify({ p1: p1?.code, p2: p2?.items?.length }));
-    // ---- CORR-42-REV-1: a document socket's batch committed in epoch 1, its answer held across a clear, and a
+    // ---- CORR-42-REV-A-1: a document socket's batch committed in epoch 1, its answer held across a clear, and a
     // watcher attached after the clear: the answer reaches its sender, and no retired body reaches anyone
     {
       const dw = "c2b4e0000002", dwd = docNs.get(docNs.idFromName(`doc:${hashOf(CP)}:${dw}`));
@@ -4812,7 +4812,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
       const held = pid(310, "clientPW01");
       await dwd.hold({ name: `after:${held}` });
       const pending = d1.ask(batch(dw, 1, [[1, held, [], "OLD-PRIVATE"]]));
-      ok(await until(async () => (await dwd.testRetired())?.rows?.["1"]?.batches === 2), "CORR-42-REV-1: (the socket's batch committed in epoch 1, its answer held)");
+      ok(await until(async () => (await dwd.testRetired())?.rows?.["1"]?.batches === 2), "CORR-42-REV-A-1: (the socket's batch committed in epoch 1, its answer held)");
       // (the alarm held too, so the retired row is still there when the answer comes: the deletion's progress must not
       // be what hides it)
       await dwd.testHoldAlarm({ on: true });
@@ -4820,21 +4820,21 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
       const s2 = await socket(st);
       await hello(s2, dev2);
       const w = await socket(st, SITE, path((await s2.ask({ t: "ticket", doc: dw })).ticket));
-      ok(cw?.t === "ack" && cw.batch.head.epoch === 2 && w.status === 101, "CORR-42-REV-1: (cleared to epoch 2 meanwhile; a watcher attached after the clear) " + JSON.stringify(cw?.batch?.head ?? cw));
+      ok(cw?.t === "ack" && cw.batch.head.epoch === 2 && w.status === 101, "CORR-42-REV-A-1: (cleared to epoch 2 meanwhile; a watcher attached after the clear) " + JSON.stringify(cw?.batch?.head ?? cw));
       const heard = w.next((m) => m.t === "batches");
       await dwd.open({ name: `after:${held}` });
       const ack = await pending;
       const got = await heard;
-      ok(ack?.t === "ack" && ack.batch?.seq === 2 && ack.batch.new === 1, "CORR-42-REV-1: the held answer reaches its sender: its own batch, committed in epoch 1: " + JSON.stringify(ack?.batch ?? ack));
+      ok(ack?.t === "ack" && ack.batch?.seq === 2 && ack.batch.new === 1, "CORR-42-REV-A-1: the held answer reaches its sender: its own batch, committed in epoch 1: " + JSON.stringify(ack?.batch ?? ack));
       const kept = await dwd.testRetired();
-      ok(kept?.rows?.["1"]?.batches === 2, "CORR-42-REV-1: (the retired batch still stored when its answer came) " + JSON.stringify(kept?.rows));
-      ok(got === null && !w.queue.some((m) => m.t === "batches"), "CORR-42-REV-1: …and no retired body reaches the watcher (nor anyone): " + JSON.stringify(got).slice(0, 300));
+      ok(kept?.rows?.["1"]?.batches === 2, "CORR-42-REV-A-1: (the retired batch still stored when its answer came) " + JSON.stringify(kept?.rows));
+      ok(got === null && !w.queue.some((m) => m.t === "batches"), "CORR-42-REV-A-1: …and no retired body reaches the watcher (nor anyone): " + JSON.stringify(got).slice(0, 300));
       await dwd.testHoldAlarm({ on: false });
       // (a current-epoch batch over the same socket still reaches the watcher)
       const live = w.next((m) => m.t === "batches");
       const now2 = await d1.ask({ ...batch(dw, 2, [[2, pid(330, "clientPWR0"), [pid(320, "clientPWR0")], "NEW"]]), fgen: { clientPWR0: 0 }, noClaim: true });
       const lv = await live;
-      ok(now2?.batch?.new === 1 && lv?.epoch === 2 && lv.items?.[0]?.seq === now2.batch.seq && payloads(lv.items[0])[0] === "NEW", "CORR-42-REV-1: a current-epoch batch still reaches the watcher at once: " + JSON.stringify(lv).slice(0, 300));
+      ok(now2?.batch?.new === 1 && lv?.epoch === 2 && lv.items?.[0]?.seq === now2.batch.seq && payloads(lv.items[0])[0] === "NEW", "CORR-42-REV-A-1: a current-epoch batch still reaches the watcher at once: " + JSON.stringify(lv).slice(0, 300));
       for (const x of [d1, s2, w]) x.ws.close();
     }
     s.ws.close();
@@ -4880,7 +4880,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const re = await d.init({ owner_account: own, owner_hash: oh5, doc, kind: "board", fence_rows: 8, expires: later() });
     const fz = await d.fence({ ids: [{ id: "adm2b5", expires: later() }] });
     ok([b, c, pl, re].every((x) => x?.error?.code === "unknown_doc") && JSON.stringify(fz) === "{}", "2b-5: while deleting: batch, claim, pull and init answer unknown_doc, and a fence writes nothing: " + JSON.stringify([b?.error?.code, c?.error?.code, pl?.error?.code, re?.error?.code, fz]));
-    // (and nothing is written: a fence, a session fence, an access change; accepted answers nothing; CORR-43-REV-1's note)
+    // (and nothing is written: a fence, a session fence, an access change; accepted answers nothing; CORR-43-REV-A-1's note)
     const n0 = await d.testCounts();
     await d.fence({ ids: [{ id: "adm2b5-2", expires: later() }] });
     await d.fenceSession({ session: "e".repeat(64), expires: later(), keepOpen: true });
@@ -4956,20 +4956,20 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   }
 }
 
-// ---- #43's fix round (CORR-43-REV-1, LIMIT-43-REV-1): socket work suspended across a document's purge is
+// ---- #43's fix round (CORR-43-REV-A-1, LIMIT-43-REV-D-1): socket work suspended across a document's purge is
 // fenced, and purge pages bound ranges' bytes
 {
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
   const later = () => Date.now() + 60_000;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  // ---- large ranges rows: a page stops on bytes before 1,000 rows, and the next pages finish (LIMIT-43-REV-1)
+  // ---- large ranges rows: a page stops on bytes before 1,000 rows, and the next pages finish (LIMIT-43-REV-D-1)
   {
     const own = "c2b5fefe-0003-4fef-8fef-c2b5fefefe03", oh = hashOf(own), doc = "c2b5d0000009";
     const d = docNs.get(docNs.idFromName(`doc:${oh}:${doc}`));
     await d.testHoldAlarm({ on: true });
     await d.init({ owner_account: own, owner_hash: oh, doc, kind: "board", fence_rows: 8, expires: later() });
     await d.testSeedRanges({ rows: 600, ids: 200 });
-    ok((await d.purge({ expires: later() }))?.ok?.state === "deleting", "LIMIT-43-REV-1: (600 ranges rows of 200 76-character ids each, about 16 KB each; purged: deleting)");
+    ok((await d.purge({ expires: later() }))?.ok?.state === "deleting", "LIMIT-43-REV-D-1: (600 ranges rows of 200 76-character ids each, about 16 KB each; purged: deleting)");
     const left = [600];
     for (let i = 0; i < 10; i++) {
       const pg = await d.testPurgePages({ pages: 1 });
@@ -4978,12 +4978,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
       if (!pg?.more) break;
     }
     const first = left[0] - left[1];
-    ok(first > 0 && first < 600 && first * 200 * 79 <= (8 << 20) + 200 * 79, "LIMIT-43-REV-1: a page stops on the 8 MiB byte bound before 1,000 rows: the first deleted " + first + " of 600 ranges rows: " + JSON.stringify(left));
-    ok(left.at(-1) === 0 && left.length >= 3, "LIMIT-43-REV-1: …and the next pages finish them: " + JSON.stringify(left));
+    ok(first > 0 && first < 600 && first * 200 * 79 <= (8 << 20) + 200 * 79, "LIMIT-43-REV-D-1: a page stops on the 8 MiB byte bound before 1,000 rows: the first deleted " + first + " of 600 ranges rows: " + JSON.stringify(left));
+    ok(left.at(-1) === 0 && left.length >= 3, "LIMIT-43-REV-D-1: …and the next pages finish them: " + JSON.stringify(left));
   }
   // ---- through the sockets
   const st = await signIn(CT);
-  ok((await post(st, "/api/sync/v1/enable", {})).status === 200, "CORR-43-REV-1: (sync on)");
+  ok((await post(st, "/api/sync/v1/enable", {})).status === 200, "CORR-43-REV-A-1: (sync on)");
   const s = await socket(st);
   await hello(s, dev1);
   const acct = acctNs.get(acctNs.idFromName("acct:" + hashOf(CT)));
@@ -4995,19 +4995,19 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const doc = "c2b5f0000001", dd = docNs.get(docNs.idFromName(`doc:${hashOf(CT)}:${doc}`));
     await s.ask(batch(doc, 1, [[1, pid(1, "clientT000"), [], "t"]], { kind: "board" }));
     const c0 = await socket(st, SITE, path(doc, await ticket(doc)));
-    ok(c0.status === 101, "CORR-43-REV-1: (the live control: an attach before the purge)");
+    ok(c0.status === 101, "CORR-43-REV-A-1: (the live control: an attach before the purge)");
     const L0 = await leases();
     const t1 = await ticket(doc);
     await acct.holdRedeem({});
     const pend = socket(st, SITE, path(doc, t1));
-    ok(await until(() => acct.redeemHeld()), "CORR-43-REV-1: (the redemption reached its hold)");
+    ok(await until(() => acct.redeemHeld()), "CORR-43-REV-A-1: (the redemption reached its hold)");
     await dd.testHoldAlarm({ on: true });
-    ok((await dd.purge({ expires: later() }))?.ok?.state === "deleting", "CORR-43-REV-1: (the document purged while the redemption is held: deleting, its pages held)");
+    ok((await dd.purge({ expires: later() }))?.ok?.state === "deleting", "CORR-43-REV-A-1: (the document purged while the redemption is held: deleting, its pages held)");
     await acct.holdRedeem({ release: true });
     const late = await pend;
-    ok(late.status === 404, "CORR-43-REV-1: a redemption that resumes after the purge attaches nothing: 404 (" + late.status + ")");
-    ok(await until(async () => (await leases()) <= L0), "CORR-43-REV-1: …and its lease is released: " + JSON.stringify({ L0, now: await leases() }));
-    ok(await until(() => c0.closed !== null || c0.queue.some((m) => m.t === "revoked")), "CORR-43-REV-1: (the socket attached before the purge was told and closed by it) " + JSON.stringify({ closed: c0.closed, got: c0.queue.map((m) => m.t) }));
+    ok(late.status === 404, "CORR-43-REV-A-1: a redemption that resumes after the purge attaches nothing: 404 (" + late.status + ")");
+    ok(await until(async () => (await leases()) <= L0), "CORR-43-REV-A-1: …and its lease is released: " + JSON.stringify({ L0, now: await leases() }));
+    ok(await until(() => c0.closed !== null || c0.queue.some((m) => m.t === "revoked")), "CORR-43-REV-A-1: (the socket attached before the purge was told and closed by it) " + JSON.stringify({ closed: c0.closed, got: c0.queue.map((m) => m.t) }));
   }
   // (2) a socket batch's answer held across the purge, with a watcher's redemption held across it too: the watcher
   // doesn't attach, and no retained body reaches anyone
@@ -5018,19 +5018,19 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const held = pid(20, "clientT002");
     await dd.hold({ name: `after:${held}` });
     d1.ask(batch(doc, 1, [[1, held, [], "DELETED-BODY"]]));
-    ok(await until(async () => (await dd.testCounts())?.batches === 2), "CORR-43-REV-1: (the socket's batch committed, its answer held)");
+    ok(await until(async () => (await dd.testCounts())?.batches === 2), "CORR-43-REV-A-1: (the socket's batch committed, its answer held)");
     const tw = await ticket(doc);
     await acct.holdRedeem({});
     const pendW = socket(st, SITE, path(doc, tw));
-    ok(await until(() => acct.redeemHeld()), "CORR-43-REV-1: (the redemption reached its hold)");
+    ok(await until(() => acct.redeemHeld()), "CORR-43-REV-A-1: (the redemption reached its hold)");
     await dd.testHoldAlarm({ on: true });
     await dd.purge({ expires: later() });
     await acct.holdRedeem({ release: true });
     const w = await pendW;
     await dd.open({ name: `after:${held}` });
     await sleep(500);
-    ok(w.status === 404 && !(w.queue ?? []).some((m) => m.t === "batches"), "CORR-43-REV-1: the watcher whose redemption resumes after the purge doesn't attach, and no retained body reaches anyone: " + JSON.stringify({ status: w.status, got: (w.queue ?? []).filter((m) => m.t === "batches").length }));
-    ok(await until(() => d1.closed !== null), "CORR-43-REV-1: (the sender's socket was closed by the purge)");
+    ok(w.status === 404 && !(w.queue ?? []).some((m) => m.t === "batches"), "CORR-43-REV-A-1: the watcher whose redemption resumes after the purge doesn't attach, and no retained body reaches anyone: " + JSON.stringify({ status: w.status, got: (w.queue ?? []).filter((m) => m.t === "batches").length }));
+    ok(await until(() => d1.closed !== null), "CORR-43-REV-A-1: (the sender's socket was closed by the purge)");
   }
   // (3) a redemption resuming after deleteAll and a new document of the same name: refused, nothing read from tables gone
   {
@@ -5039,15 +5039,15 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const t3 = await ticket(doc);
     await acct.holdRedeem({});
     const pend = socket(st, SITE, path(doc, t3));
-    ok(await until(() => acct.redeemHeld()), "CORR-43-REV-1: (the redemption reached its hold)");
+    ok(await until(() => acct.redeemHeld()), "CORR-43-REV-A-1: (the redemption reached its hold)");
     await dd.testHoldAlarm({ on: true });
     await dd.purge({ expires: later() });
     const fin = await dd.testPurgePages({ pages: 100, finish: true });
     const re = await dd.init({ owner_account: CT, owner_hash: hashOf(CT), doc, kind: "board", fence_rows: 8, expires: later() });
-    ok(fin?.storage === false && re?.ok?.made === true, "CORR-43-REV-1: (the document deleted to the end, then made again: a new generation of the same name)");
+    ok(fin?.storage === false && re?.ok?.made === true, "CORR-43-REV-A-1: (the document deleted to the end, then made again: a new generation of the same name)");
     await acct.holdRedeem({ release: true });
     const late = await pend;
-    ok(late.status === 404, "CORR-43-REV-1: a redemption from before the deletion, resuming after it and the new document, attaches nothing: 404 (" + late.status + ")");
+    ok(late.status === 404, "CORR-43-REV-A-1: a redemption from before the deletion, resuming after it and the new document, attaches nothing: 404 (" + late.status + ")");
   }
   // (4) a redemption resuming after deleteAll, with no document made again: 404, no exception, the lease released
   {
@@ -5057,15 +5057,15 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const t4 = await ticket(doc);
     await acct.holdRedeem({});
     const pend = socket(st, SITE, path(doc, t4));
-    ok(await until(() => acct.redeemHeld()), "CORR-43-R2-REV-1: (the redemption reached its hold)");
+    ok(await until(() => acct.redeemHeld()), "CORR-43-R2-REV-A-1: (the redemption reached its hold)");
     await dd.testHoldAlarm({ on: true });
     await dd.purge({ expires: later() });
     const fin = await dd.testPurgePages({ pages: 100, finish: true });
-    ok(fin?.storage === false, "CORR-43-R2-REV-1: (deleted to the end, nothing made again)");
+    ok(fin?.storage === false, "CORR-43-R2-REV-A-1: (deleted to the end, nothing made again)");
     await acct.holdRedeem({ release: true });
     const late = await pend;
-    ok(late.status === 404, "CORR-43-R2-REV-1: a redemption resuming after deleteAll, with no document left, answers 404 and throws nothing (" + late.status + ")");
-    ok(await until(async () => (await leases()) <= L0), "CORR-43-R2-REV-1: …and its lease is released to the account: " + JSON.stringify({ L0, now: await leases() }));
+    ok(late.status === 404, "CORR-43-R2-REV-A-1: a redemption resuming after deleteAll, with no document left, answers 404 and throws nothing (" + late.status + ")");
+    ok(await until(async () => (await leases()) <= L0), "CORR-43-R2-REV-A-1: …and its lease is released to the account: " + JSON.stringify({ L0, now: await leases() }));
   }
   // (5) a same-clock remake: the new document's created set to the old one's; the incarnation still tells them apart
   {
@@ -5075,16 +5075,16 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const was = await dd.testSetCreated({ created: 1_800_000_000_000 });
     await acct.holdRedeem({});
     const pend = socket(st, SITE, path(doc, t5));
-    ok(await until(() => acct.redeemHeld()), "CORR-43-R2-REV-2: (the redemption reached its hold)");
+    ok(await until(() => acct.redeemHeld()), "CORR-43-R2-REV-A-2: (the redemption reached its hold)");
     await dd.testHoldAlarm({ on: true });
     await dd.purge({ expires: later() });
     await dd.testPurgePages({ pages: 100, finish: true });
     const re = await dd.init({ owner_account: CT, owner_hash: hashOf(CT), doc, kind: "board", fence_rows: 8, expires: later() });
     const now = await dd.testSetCreated({ created: 1_800_000_000_000 });
-    ok(re?.ok?.made === true && now.created === was.created && now.incarnation !== was.incarnation, "CORR-43-R2-REV-2: (remade with the same created, a new incarnation) " + JSON.stringify({ was, now }));
+    ok(re?.ok?.made === true && now.created === was.created && now.incarnation !== was.incarnation, "CORR-43-R2-REV-A-2: (remade with the same created, a new incarnation) " + JSON.stringify({ was, now }));
     await acct.holdRedeem({ release: true });
     const late = await pend;
-    ok(late.status === 404, "CORR-43-R2-REV-2: a redemption from before the deletion, resuming after a same-clock remake, attaches nothing: 404 (" + late.status + ")");
+    ok(late.status === 404, "CORR-43-R2-REV-A-2: a redemption from before the deletion, resuming after a same-clock remake, attaches nothing: 404 (" + late.status + ")");
   }
 
   s.ws.close();

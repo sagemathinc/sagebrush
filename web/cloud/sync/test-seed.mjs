@@ -290,11 +290,11 @@ const refundsOf = (w, seq) => w.acct.refunds.filter((r) => r.attempt_seq === seq
 {
   const a = { seq: 2 ** 53 - 1, id: "ab".repeat(16), outcome: "appended", settled: true };
   const b = encodeSeedAttempt(a);
-  check("REV-R5 meta.seed_attempt ≤ 32 B", b.length === SEED_ATTEMPT_BYTES && b.length <= 32, String(b.length));
-  check("REV-R5 meta.seed_attempt round-trips", JSON.stringify(decodeSeedAttempt(b)) === JSON.stringify(a));
+  check("REV-D-R5 meta.seed_attempt ≤ 32 B", b.length === SEED_ATTEMPT_BYTES && b.length <= 32, String(b.length));
+  check("REV-D-R5 meta.seed_attempt round-trips", JSON.stringify(decodeSeedAttempt(b)) === JSON.stringify(a));
   for (const o of ["started", "appended", "retired"]) for (const s of [false, true]) {
     const x = { seq: 7, id: "0f".repeat(16), outcome: o, settled: s };
-    check(`REV-R5 round-trip ${o}/${s}`, JSON.stringify(decodeSeedAttempt(encodeSeedAttempt(x))) === JSON.stringify(x));
+    check(`REV-D-R5 round-trip ${o}/${s}`, JSON.stringify(decodeSeedAttempt(encodeSeedAttempt(x))) === JSON.stringify(x));
   }
   let threw = 0;
   for (const bad of [{ seq: 0, id: "00".repeat(16) }, { seq: 1, id: "AB".repeat(16) }, { seq: 1, id: "00" }, { seq: 1.5, id: "00".repeat(16) }])
@@ -303,7 +303,7 @@ const refundsOf = (w, seq) => w.acct.refunds.filter((r) => r.attempt_seq === seq
     } catch {
       threw++;
     }
-  check("REV-R5 bad seq or id is refused at encode", threw === 4);
+  check("REV-D-R5 bad seq or id is refused at encode", threw === 4);
   const corrupt = encodeSeedAttempt({ seq: 1, id: "00".repeat(16), outcome: "started", settled: false });
   corrupt[24] = 9;
   let t2 = false;
@@ -312,7 +312,7 @@ const refundsOf = (w, seq) => w.acct.refunds.filter((r) => r.attempt_seq === seq
   } catch {
     t2 = true;
   }
-  check("REV-R5 a corrupt outcome is refused at decode", t2);
+  check("REV-D-R5 a corrupt outcome is refused at decode", t2);
 }
 
 // The pure rules
@@ -347,22 +347,22 @@ const refundsOf = (w, seq) => w.acct.refunds.filter((r) => r.attempt_seq === seq
   const app = { seq: 5, id, outcome: "appended" };
   const ret = { seq: 5, id, outcome: "retired" };
   const row = (attempt_seq, state, attempt_id = id) => ({ row: { attempt_seq, attempt_id, state } });
-  check("REV-R5-ACK appended acked by its own converted row", settleAcked(app, row(5, "converted")).acked);
-  check("REV-R5-ACK appended NOT acked by a held row (retry)", !settleAcked(app, row(5, "held")).acked);
+  check("REV-A-R5-ACK appended acked by its own converted row", settleAcked(app, row(5, "converted")).acked);
+  check("REV-A-R5-ACK appended NOT acked by a held row (retry)", !settleAcked(app, row(5, "held")).acked);
   const rel = settleAcked(app, row(5, "released"));
-  check("REV-R5-ACK appended NOT acked by released, reported", !rel.acked && !!rel.violation);
+  check("REV-A-R5-ACK appended NOT acked by released, reported", !rel.acked && !!rel.violation);
   const fen = settleAcked(app, row(6, "held"));
-  check("REV-R5-ACK appended NOT acked by a newer seq's row (fenced is not success)", !fen.acked && !!fen.violation);
+  check("REV-A-R5-ACK appended NOT acked by a newer seq's row (fenced is not success)", !fen.acked && !!fen.violation);
   const oid = settleAcked(app, row(5, "converted", "bb".repeat(16)));
-  check("REV-R5-ACK appended NOT acked by another id's converted row", !oid.acked && !!oid.violation);
-  check("REV-R5-ACK appended NOT acked by a lower seq's row", !settleAcked(app, row(4, "converted")).acked);
-  check("REV-R5-ACK appended NOT acked by no row", !settleAcked(app, { row: null }).acked);
-  check("REV-R5-ACK retired acked by its own released row", settleAcked(ret, row(5, "released")).acked);
-  check("REV-R5-ACK retired acked by a newer seq's row (superseded)", settleAcked(ret, row(6, "held")).acked);
+  check("REV-A-R5-ACK appended NOT acked by another id's converted row", !oid.acked && !!oid.violation);
+  check("REV-A-R5-ACK appended NOT acked by a lower seq's row", !settleAcked(app, row(4, "converted")).acked);
+  check("REV-A-R5-ACK appended NOT acked by no row", !settleAcked(app, { row: null }).acked);
+  check("REV-A-R5-ACK retired acked by its own released row", settleAcked(ret, row(5, "released")).acked);
+  check("REV-A-R5-ACK retired acked by a newer seq's row (superseded)", settleAcked(ret, row(6, "held")).acked);
   const rc = settleAcked(ret, row(5, "converted"));
-  check("REV-R5-ACK retired NOT acked by converted, reported", !rc.acked && !!rc.violation);
-  check("REV-R5-ACK retired NOT acked by another id's released row", !settleAcked(ret, row(5, "released", "bb".repeat(16))).acked);
-  check("REV-R5-ACK purged acks both (document gone)", settleAcked(app, { purged: true }).acked && settleAcked(ret, { purged: true }).acked);
+  check("REV-A-R5-ACK retired NOT acked by converted, reported", !rc.acked && !!rc.violation);
+  check("REV-A-R5-ACK retired NOT acked by another id's released row", !settleAcked(ret, row(5, "released", "bb".repeat(16))).acked);
+  check("REV-A-R5-ACK purged acks both (document gone)", settleAcked(app, { purged: true }).acked && settleAcked(ret, { purged: true }).acked);
 }
 
 // The seed's framing (A5 r5 §3 step 3)
@@ -710,17 +710,17 @@ const refundsOf = (w, seq) => w.acct.refunds.filter((r) => r.attempt_seq === seq
     await w.sd.alarm();
   }
   const sends = w.acct.calls.settle - settleCalls0;
-  check("REV-R5-STUCK re-send ≤ 1 a minute (REV-R5)", sends <= 2 * 60 + 1, String(sends));
-  check("REV-R5-STUCK the gate stays closed", !w.sd.acceptsClientBatches());
+  check("REV-A-R5-STUCK re-send ≤ 1 a minute (REV-D-R5)", sends <= 2 * 60 + 1, String(sends));
+  check("REV-A-R5-STUCK the gate stays closed", !w.sd.acceptsClientBatches());
   const stuck = w.host.logs.filter((l) => l.event === "seed_settle_stuck");
-  check("REV-R5-STUCK a stuck gate is reported", stuck.length >= 1 && stuck[0].gate_closed === true && stuck[0].age_ms >= SETTLE_STUCK_MS);
-  check("REV-R5-STUCK reported at most hourly", stuck.length <= 2, String(stuck.length));
-  check("REV-R5-STUCK no refund of committed bytes", w.acct.refunds.length === 0 && w.acct.liveHolds(w.doc) === 1);
+  check("REV-A-R5-STUCK a stuck gate is reported", stuck.length >= 1 && stuck[0].gate_closed === true && stuck[0].age_ms >= SETTLE_STUCK_MS);
+  check("REV-A-R5-STUCK reported at most hourly", stuck.length <= 2, String(stuck.length));
+  check("REV-A-R5-STUCK no refund of committed bytes", w.acct.refunds.length === 0 && w.acct.liveHolds(w.doc) === 1);
   w.acct.settleLost = 0;
   w.advance(SETTLE_RETRY_MS);
   await w.sd.alarm();
-  check("REV-R5-STUCK recovery is logged and opens the gate", w.sd.acceptsClientBatches() && w.host.logs.some((l) => l.event === "seed_settle_recovered"));
-  check("REV-R5-STUCK nextAlarm is null once settled", w.sd.nextAlarm() === null);
+  check("REV-A-R5-STUCK recovery is logged and opens the gate", w.sd.acceptsClientBatches() && w.host.logs.some((l) => l.event === "seed_settle_recovered"));
+  check("REV-A-R5-STUCK nextAlarm is null once settled", w.sd.nextAlarm() === null);
   void start;
 }
 
@@ -733,11 +733,11 @@ const refundsOf = (w, seq) => w.acct.refunds.filter((r) => r.attempt_seq === seq
   w.sd.redeem("student");
   await flush(20);
   const a = w.host.read().attempt;
-  check("REV-R5 the attempt holds its one buffer", w.sd.stats().retainedBytes > 200_000);
+  check("REV-D-R5 the attempt holds its one buffer", w.sd.stats().retainedBytes > 200_000);
   w.advance(SEED_DEADLINE_MS);
   w.sd.tick();
   const o = w.sd.seedOutcome(a.seq, a.id);
-  check("REV-R5 after the deadline: retired, no buffer retained", o.outcome === "retired" && w.sd.stats().retainedBytes === 0 && !("body" in o));
+  check("REV-D-R5 after the deadline: retired, no buffer retained", o.outcome === "retired" && w.sd.stats().retainedBytes === 0 && !("body" in o));
   ans.resolve();
   await flush();
 }
