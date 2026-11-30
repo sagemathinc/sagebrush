@@ -238,7 +238,10 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   let headMemo = { key: "", map: new Map<string, { subject: string; priority: string; waiting: boolean; from: string }>() };
   function heads(a: Agent) {
     const last = a.thread.entries[a.thread.entries.length - 1], msgs = B.messages as (Message & MsgState)[];
-    const key = `${a.thread.entries.length}|${msgs.length}|${last && last.kind === "turn" ? turnSig(last) : ""}|${msgs[0]?.state ?? ""}`;
+    // (every turn not yet over, not only the last entry: a running turn can be followed by what the person wrote into
+    //  it, and its "needs you" still changes)
+    const live = a.thread.entries.filter((e) => e.kind === "turn" && (!(e as Turn).outcome || e === last)).map((e) => turnSig(e as Turn)).join(",");
+    const key = `${a.thread.entries.length}|${msgs.length}|${live}|${msgs[0]?.state ?? ""}`;
     if (headMemo.key !== key) headMemo = { key, map: new Map(readerItems(a, msgs, receipts.get(a.id) ?? []).filter((i) => i.turn).map((i) => [i.turn!.turn_id, { subject: i.subject, priority: i.priority, waiting: i.waiting, from: i.from }])) };
     return headMemo.map;
   }
