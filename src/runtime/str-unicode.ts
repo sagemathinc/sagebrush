@@ -69,10 +69,8 @@ export function mapCase(s: string, mode: Mapping): string {
     admitHeap(s.length, "string casing");
     return mode === "upper" ? s.toUpperCase() : s.toLowerCase();
   }
-  // Unicode 16's full case mappings produce at most three UTF-16 units
-  // per input code point. Admit the output before building it.
-  const maxOutputBytes = 6 * s.length;
-  admitHeap(maxOutputBytes, "string casing");
+  // (the output admitted as it grows, chunk by chunk: a worst-case estimate
+  // up front would refuse results that fit)
   let out = "", i = 0, prevCased = false, beforeSigma = false;
   const pieces: string[] = [];
   const flush = () => {
