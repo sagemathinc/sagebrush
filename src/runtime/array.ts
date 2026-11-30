@@ -2,7 +2,7 @@
 // matching JS typed array (64-bit codes in BigInt64Array/BigUint64Array), so
 // values are exact and the bytes are available for the buffer protocol.
 
-import { T, PyBytes, NotImplemented, raise, typeName, tuple, typeOf, table } from "./object";
+import { T, PyBytes, NotImplemented, raise, typeName, tuple, typeOf, table, checkResizable } from "./object";
 import * as O from "./ops";
 import { repr } from "./format";
 import * as Ty from "./types";
@@ -23,6 +23,7 @@ const BIG = new Set(["l", "L", "q", "Q"]);
 export class PyArray {
   a: TA;
   n = 0;
+  $exports = 0;
   constructor(public tc: string, cap = 0) {
     this.a = new CTORS[tc](Math.max(cap, 4));
   }
@@ -66,6 +67,7 @@ export class PyArray {
     return x;
   }
   reserve(n: number) {
+    if (n !== this.n) checkResizable(this);
     if (n > this.a.length) {
       const b = new CTORS[this.tc](Math.max(n, this.a.length * 2));
       b.set(this.a.subarray(0, this.n) as any);
@@ -114,8 +116,9 @@ export function arraySetitem(o: PyArray, k: any, v: any): void {
   }
   if (k instanceof O.PySlice) {
     if (!(v instanceof PyArray) || v.tc !== o.tc) raise(T.TypeError, `can only assign array (not "${typeName(v)}") to array slice`);
-    const src = v.a.slice(0, v.n);
     const [start, step, n] = O.sliceIndices(k, o.n);
+    if (v.n === 0 || v.n !== n) checkResizable(o);
+    const src = v.a.slice(0, v.n);
     if (step === 1) {
       const tail = o.a.slice(start + n, o.n);
       o.reserve(start + src.length + tail.length);
@@ -132,9 +135,10 @@ export function arraySetitem(o: PyArray, k: any, v: any): void {
 }
 
 export function arrayDelitem(o: PyArray, k: any): void {
-  const items = Array.from(o.a.subarray(0, o.n) as any);
   if (k instanceof O.PySlice) {
     const [start, step, n] = O.sliceIndices(k, o.n);
+    checkResizable(o);
+    const items = Array.from(o.a.subarray(0, o.n) as any);
     const drop = new Set<number>();
     for (let i = 0, j = start; i < n; i++, j += step) drop.add(j);
     const kept = items.filter((_, i) => !drop.has(i));
@@ -143,6 +147,7 @@ export function arrayDelitem(o: PyArray, k: any): void {
     return;
   }
   const j = O.seqIndex(k, o.n, "array assignment");
+  checkResizable(o);
   o.a.copyWithin(j, j + 1, o.n);
   o.n--;
 }
@@ -214,8 +219,10 @@ newBuiltinModule("array", (m) => {
   M("__mul__", repeat);
   M("__rmul__", repeat);
   M("__imul__", (r: PyArray, k: any) => {
+    if (!O.isPyInt(k)) return NotImplemented;
+    if (r.n === 0 || Number(k) === 1) return r;
+    checkResizable(r);
     const x = repeat(r, k);
-    if (x === NotImplemented) return x;
     r.a = x.a;
     r.n = x.n;
     return r;
@@ -232,6 +239,7 @@ newBuiltinModule("array", (m) => {
   });
   M("fromlist", (r: PyArray, l: any) => {
     if (!Array.isArray(l) || (l as any).$t) raise(T.TypeError, "arg must be list");
+    if (l.length !== 0) checkResizable(r);
     const vals = l.map((v: any) => r.conv(v));
     for (const v of vals) r.push(v);
     return null;
@@ -261,6 +269,7 @@ newBuiltinModule("array", (m) => {
   M("pop", (r: PyArray, i: any = -1) => {
     if (r.n === 0) raise(T.IndexError, "pop from empty array");
     const j = O.seqIndex(i, r.n, "pop");
+    checkResizable(r);
     const v = r.get(j);
     r.a.copyWithin(j, j + 1, r.n);
     r.n--;
@@ -269,6 +278,7 @@ newBuiltinModule("array", (m) => {
   M("remove", (r: PyArray, v: any) => {
     const i = r.items().findIndex((x) => O.eqBool(x, v));
     if (i < 0) raise(T.ValueError, "array.remove(x): x not in array");
+    checkResizable(r);
     r.a.copyWithin(i, i + 1, r.n);
     r.n--;
     return null;
