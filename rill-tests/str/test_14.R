@@ -41,3 +41,17 @@ format(1, nsmall = "2"); format(1, width = "3"); format(2.5, nsmall = "1", width
 format(123456, digits = 2, scientific = TRUE); format(0.000123, digits = 1); format(0.000123, digits = 1, scientific = FALSE)
 #-- formatC-width-digits-strings
 formatC(1, width = "2"); formatC(pi, width = "8", digits = 2, format = "f"); formatC(c(1, 22), width = "-4")
+#-- format-scientific-penalty-wraps
+format(1, scientific = 2147483647L); format(1, scientific = 2147483642L); format(1, scientific = 2147483643L); format(1e5, scientific = -2147483647L)
+#-- format-scientific-out-of-range
+options(scipen = 9); format(1e5, scientific = -Inf)
+#-- format-scientific-truncated-and-huge
+format(1e5, scientific = 2.9); format(1e5, scientific = -2.9); format(1e5, scientific = 1e10)
+#-- format-scientific-factor-error
+format(1e5, scientific = factor("2"))
+#-- format-scientific-false-wide
+nchar(format(1e300, scientific = FALSE)); nchar(format(1e-300, scientific = FALSE)); format(1e200, scientific = 100)
+#-- format-nsmall-width-first-element
+format(1, nsmall = c("2", "bogus")); format(1, width = c("3", "bogus")); format(1, nsmall = c(2, 3)); format(1, width = c(3, 9))
+#-- formatC-strings-width-digits-strings
+formatC("abc", width = "5"); formatC("abc", width = 5, digits = "2"); formatC(c("a", "bb"), width = "3", digits = 1)
