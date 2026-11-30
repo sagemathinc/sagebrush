@@ -325,3 +325,109 @@ for mk in [lambda: np.array([None, None], dtype=object), lambda: np.zeros(2)]:
         Flip.n = 0
         setp("flip", mk(), Flip([1, 1]), v)
         print("calls", Flip.n)
+
+
+# (a list that contains itself, set through an advanced index or a view: NumPy's ValueError, nothing written)
+rec = []
+rec.append(rec)
+for dt in ["uint8", "float64"]:
+    for k in [[0], slice(None), np.array([True, False])]:
+        setp("rec " + dt, np.zeros(2, dtype=dt), k, rec)
+        setp("rec [rec] " + dt, np.zeros(2, dtype=dt), k, [rec])
+
+
+# (an object whose __array__ gives a 0-d array, in a sequence: a scalar, packed by the dtype's own conversion of the
+# object (int(), float(), its truth), the method called once; one giving a 1-d array is that array)
+class Arr0:
+    n = 0
+
+    def __repr__(self):
+        return type(self).__name__ + "()"
+
+    def __array__(self, dtype=None, copy=None):
+        Arr0.n += 1
+        return np.array(Arr0.n)
+
+
+class Arr0Int(Arr0):
+    def __int__(self):
+        return 42
+
+    def __float__(self):
+        return 4.5
+
+
+class Arr0Index(Arr0):
+    def __index__(self):
+        return 43
+
+
+class Arr1(Arr0):
+    def __array__(self, dtype=None, copy=None):
+        Arr0.n += 1
+        return np.array([Arr0.n])
+
+
+for dt in ["uint8", "int8", "int64", "float64", "bool", "complex128"]:
+    for cls in [Arr0, Arr0Int, Arr0Index, Arr1]:
+        for k in [slice(None), [0, 1], np.array([True, True])]:
+            Arr0.n = 0
+            setp(dt + " " + cls.__name__, np.zeros(2, dtype=dt), k, [cls(), 8])
+            print("calls", Arr0.n)
+        Arr0.n = 0
+        try:
+            print("array", dt, cls.__name__, np.array([cls(), 8], dtype=dt).tolist())
+        except Exception as e:
+            print("array", dt, cls.__name__, "!!", type(e).__name__, e)
+        print("calls", Arr0.n)
+Arr0.n = 0
+setp("u8 2x2 Arr0", np.zeros((2, 2), dtype="uint8"), slice(None), [[Arr0(), 8], [9, 9]])
+setp("u8 Arr0 alone", np.zeros(2, dtype="uint8"), slice(None), Arr0())
+
+
+# (an object in a sequence set into an integer dtype by int(): its __int__ or __index__, never its __float__; bytes
+# by int() too)
+class OnlyFloat:
+    def __repr__(self):
+        return "OnlyFloat()"
+
+    def __float__(self):
+        return 3.5
+
+
+class OnlyIndex:
+    def __repr__(self):
+        return "OnlyIndex()"
+
+    def __index__(self):
+        return 5
+
+
+class IntOverFloat:
+    def __repr__(self):
+        return "IntOverFloat()"
+
+    def __int__(self):
+        return 7
+
+    def __float__(self):
+        return 3.0
+
+
+class BigInt:
+    def __repr__(self):
+        return "BigInt()"
+
+    def __int__(self):
+        return 300
+
+
+for dt in ["uint8", "int8", "int16", "uint32", "int64", "uint64", "float64"]:
+    # (bytes into int64, uint64 and float64 aren't supported yet)
+    for v in [OnlyFloat(), OnlyIndex(), IntOverFloat(), BigInt(), Fraction(7, 2)] + ([b"7"] if dt in ["uint8", "int8", "int16", "uint32"] else []):
+        for k in [slice(None), [0, 1], np.array([True, True])]:
+            setp(dt + " " + type(v).__name__, np.zeros(2, dtype=dt), k, [v, 1])
+        try:
+            print("array", dt, type(v).__name__, np.array([v, 1], dtype=dt).tolist())
+        except Exception as e:
+            print("array", dt, type(v).__name__, "!!", type(e).__name__, e)

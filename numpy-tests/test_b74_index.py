@@ -112,3 +112,14 @@ for k in [np.array([], bool), np.zeros((0, 2), bool), np.zeros((0, 0), bool), np
         except Exception as e:
             print("set", type(e).__name__, e)
 g(np.arange(2), np.array([], bool))
+# (an integer, or a 0-d integer array, bounded only after every boolean index's shape is checked, as NumPy's)
+for a in [np.empty((2, 0)), np.arange(6).reshape(2, 3)]:
+    for k in [(np.array(5), [True, False]), (5, [True, False]), (5, np.array([True, True])), (-3, [True, False]), (5, [0]), (-1, [True, False, True]),
+              (0, np.array([], bool)), ([0], 5), (5, [[0, 1], [0, 1, 2]])]:
+        g(a, k)
+        d = a.copy()
+        try:
+            d[k] = 7
+            print("set", d.tolist())
+        except Exception as e:
+            print("set", type(e).__name__, e)
