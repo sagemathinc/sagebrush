@@ -91,7 +91,8 @@ Everything the fleet asks of the person is one list of `NeedsYou` records (`flee
 
 A question set's rules (`mock/questions.ts`, both sides use them):
 - An answer is to one revision. It is refused (`stale_revision`) when a question changed since that revision. A question changed if its text, kind or option labels did; a new header, description or recommendation alone doesn't count.
-- Every current question needs an answer (a choice, or words): `bad_form` otherwise.
+- Every current question needs an answer (a choice, or words): `bad_form` otherwise. A choice is one of the question's option labels, without repeats; at most one for a single choice, exactly one for an approval, none for a text question. The person's own words may go with any.
+- What the person signs is what is stored: the answers are checked and copied before signing, and the signed statement binds the set id, the revision and those answers.
 - A set that isn't open takes no answer (`set_closed`), and a withdrawn one takes no revision.
 - A revision that only drops questions leaves an answered set answered. A set a revision opens again keeps its earlier `answer`, which the page offers as drafts.
 - An archived agent's set can't be answered (`archived`); it stays open.

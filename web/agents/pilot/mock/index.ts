@@ -431,10 +431,13 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
       const s = questions.find(String(set)), ag = agent(s.agent);
       if (s.state !== "open") fail("set_closed", `the set is ${s.state}`);
       if (ag.state === "archived") fail("archived", `${ag.name} is archived: it can't take answers`);
-      await signed("answer", ag.name, `answer "${s.title}" (revision ${Number(revision)})`);
+      // (what is signed is what is stored: the answers are checked and copied first, and the statement binds the set,
+      //  its revision and those answers; the caller's object is never read again)
+      const rev = Number(revision), v = questions.canonical(s.id, rev, values);
+      await signed("answer", ag.name, `answer set ${s.id} "${s.title}" revision ${rev}: ${JSON.stringify(v)}`);
       // (the agent may have been archived while the person signed: checked again at commit)
       if (agent(s.agent).state === "archived") fail("archived", `${ag.name} is archived: it can't take answers`);
-      const done = questions.answer(s.id, Number(revision), values);
+      const done = questions.answer(s.id, rev, v);
       post({ kind: "human", id: "you", name: "you" }, ag.id, answerText(done), undefined, "queue");
       return structuredClone(done);
     },

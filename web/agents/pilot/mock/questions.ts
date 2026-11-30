@@ -56,18 +56,28 @@ export class QuestionStore {
     const s = this.find(id); if (s.state === "withdrawn") return s;
     s.state = "withdrawn"; s.note = note; s.updated = this.now(); this.changed(s); return s;
   }
-  /** the person's answers to revision `revision` (every current question answered) */
-  answer(id: string, revision: number, values: Record<string, QAnswer>) {
+  /** the person's answers to revision `revision`, checked and copied: what is signed, and then stored. Every current
+   *  question is answered; a choice is one of its options' labels, at most one for a single choice and exactly one
+   *  for an approval, none for a text question; the person's own words may go with any. */
+  canonical(id: string, revision: number, values: Record<string, QAnswer>): Readonly<Record<string, QAnswer>> {
     const s = this.find(id);
     if (s.state !== "open") fail("set_closed", `the set is ${s.state}`);
     if (!s.questions.every((q) => revision === s.revision || unchangedSince(s, q.id, revision))) fail("stale_revision", `the questions changed since revision ${revision}: read revision ${s.revision} first`);
     const v: Record<string, QAnswer> = {};
     for (const q of s.questions) {
-      const a = values?.[q.id];
-      if (!answered(a)) fail("bad_form", `no answer to "${q.header}"`);
-      v[q.id] = { choice: Array.isArray(a.choice) ? a.choice.map(String) : [], text: String(a.text ?? "") };
+      const a = values?.[q.id], choice = Array.isArray(a?.choice) ? a.choice.map(String) : [], text = typeof a?.text === "string" ? a.text : "";
+      const labels = new Set(q.options.map((o) => o.label));
+      if (choice.some((c) => !labels.has(c)) || new Set(choice).size !== choice.length) fail("bad_form", `"${q.header}": choose among its options`);
+      if ((q.kind === "single" && choice.length > 1) || (q.kind === "text" && choice.length) || (s.approval && choice.length !== 1)) fail("bad_form", `"${q.header}": ${s.approval ? "one choice" : q.kind === "single" ? "at most one choice" : "words, not choices"}`);
+      if (!answered({ choice, text })) fail("bad_form", `no answer to "${q.header}"`);
+      v[q.id] = Object.freeze({ choice: Object.freeze(choice) as string[], text });
     }
-    s.answer = { revision: s.revision, at: this.now(), values: v }; s.state = "answered"; s.updated = this.now();
+    return Object.freeze(v);
+  }
+  /** the person's answers to revision `revision` (canonical() decides what they are) */
+  answer(id: string, revision: number, values: Record<string, QAnswer>) {
+    const v = this.canonical(id, revision, values), s = this.find(id);
+    s.answer = { revision: s.revision, at: this.now(), values: structuredClone(v) as Record<string, QAnswer> }; s.state = "answered"; s.updated = this.now();
     this.changed(s); return s;
   }
   /** the answer couldn't reach the agent: the set is open again */

@@ -231,6 +231,25 @@ ok(["host", "agent", "turn", "message", "approval", "audit", "pool", "log", "pai
   const dup = await done(g.act("question.ask", { agent: x.id, title: "Dup", questions: [Q("a", "A?", ["1"])] }) as Promise<Set>);
   e = await g.act("question.revise", { set: dup.id, questions: [Q("a", "A?", ["1"]), Q("a", "B?", ["2"])] }).catch((q) => q);
   ok(e.code === "bad_form" && g.questions.find((q) => q.id === dup.id)!.revision === 1, "a revision with two questions of one id: refused, nothing changes", e);
+  // (SEC #2827: the answers are copied before signing, and must be among the options)
+  {
+    const s3 = await done(g.act("question.ask", { agent: x.id, title: "Ship it", text: "Ship the release?", approval: true }) as Promise<Set>);
+    for (const bad of [["Approve", "Not now"], ["Ship anyway"], []]) {
+      e = await g.act("question.answer", { set: s3.id, revision: 1, values: { decision: { choice: bad, text: bad.length ? "" : "maybe later" } }, signedBy: "page" }).catch((q) => q);
+      ok(e.code === "bad_form", `an approval answered with ${JSON.stringify(bad)}: refused`, e);
+    }
+    const s4 = await done(g.act("question.ask", { agent: x.id, title: "Pick", questions: [Q("p", "Which?", ["a", "b"]), { id: "w", header: "w", text: "Why?", kind: "text", options: [], other: true }] }) as Promise<Set>);
+    e = await g.act("question.answer", { set: s4.id, revision: 1, values: { p: { choice: ["a", "a"], text: "" }, w: { choice: [], text: "because" } }, signedBy: "page" }).catch((q) => q);
+    ok(e.code === "bad_form", "a repeated choice: refused", e);
+    e = await g.act("question.answer", { set: s4.id, revision: 1, values: { p: { choice: ["a"], text: "" }, w: { choice: ["a"], text: "because" } }, signedBy: "page" }).catch((q) => q);
+    ok(e.code === "bad_form", "a choice for a text question: refused", e);
+    const values = { decision: { choice: ["Approve"], text: "" } };
+    let res: unknown; g.act("question.answer", { set: s3.id, revision: 1, values }).then((r) => (res = r), (z) => (res = z));
+    values.decision.choice[0] = "Not now"; // (changed while the person signs)
+    await step(2000);
+    const stored = g.questions.find((q) => q.id === s3.id)!, signedAp = g.approvals.filter((a) => a.op === "answer").at(-1)!;
+    ok(stored.state === "answered" && stored.answer!.values.decision.choice.join() === "Approve" && /"Approve"/.test(signedAp.summary) && signedAp.summary.includes(s3.id) && g.messages.some((m) => /- Ship it: Approve$/.test(m.body)), "the answer stored and sent is the one signed, not the caller's object changed meanwhile", { res, stored: stored.answer, signedAp });
+  }
   // (TESTS #2827 (2): archived while the person signs the answer: refused at commit, still open, nothing sent)
   {
     const [u] = g.agents.filter((a) => a.state !== "archived");
