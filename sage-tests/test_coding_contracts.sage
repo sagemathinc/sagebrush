@@ -5,7 +5,7 @@ F7 = GF(7); F5 = GF(5); F2 = GF(2)
 F9 = GF(9, 'a'); a = F9.gen()
 def full(F, n): return LinearCode(identity_matrix(F, n))
 def set00(M):
-    M[0, 0] = 0
+    M[0, 0] = int(0)
     return M
 rep3 = LinearCode(matrix(F2, [[1, 1, 1]]))
 ISD = codes.decoders.LinearCodeInformationSetDecoder

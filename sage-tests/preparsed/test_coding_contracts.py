@@ -6,7 +6,7 @@ F7 = GF(_sage_const_7 ); F5 = GF(_sage_const_5 ); F2 = GF(_sage_const_2 )
 F9 = GF(_sage_const_9 , 'a'); a = F9.gen()
 def full(F, n): return LinearCode(identity_matrix(F, n))
 def set00(M):
-    M[_sage_const_0 , _sage_const_0 ] = _sage_const_0 
+    M[_sage_const_0 , _sage_const_0 ] = int(_sage_const_0 )
     return M
 rep3 = LinearCode(matrix(F2, [[_sage_const_1 , _sage_const_1 , _sage_const_1 ]]))
 ISD = codes.decoders.LinearCodeInformationSetDecoder
