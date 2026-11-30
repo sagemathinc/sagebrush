@@ -66,11 +66,18 @@ const LINEAGE_PAGE_BYTES = (() => {
   if (!caps || Number(caps[1].replaceAll("_", "")) !== LINEAGE_PAGE_BYTES) throw new Error("client.ts CAPS.grants isn't LINEAGE_PAGE_BYTES");
 }
 
-async function as(account, path, { method = "GET", body, session, reauth } = {}) {
+async function as(account, path, { method = "GET", body, session, reauth, expect } = {}) {
   const headers = {};
   if (account) headers["x-test-account"] = account;
   if (session) headers["x-test-session"] = session;
   if (reauth !== undefined) headers["x-test-reauth-ms"] = String(reauth);
+  // (a chain POST names the session the page signed for, as the page does: by default this request's own account and
+  //  reauth_ms; `expect` overrides them, and expect: null sends neither)
+  if (method === "POST" && path === "/api/fleet/v1/chain" && expect !== null) {
+    const e = { account, reauth, ...(expect ?? {}) };
+    if (e.account !== undefined && e.account !== null) headers["x-fleet-expect-account"] = String(e.account);
+    if (e.reauth !== undefined && e.reauth !== null && e.reauth !== "null") headers["x-fleet-expect-reauth-ms"] = String(e.reauth);
+  }
   const r = await dispatch(mf, SITE + path, { method, headers, ...(body ? { body } : {}) });
   const bytes = new Uint8Array(await r.arrayBuffer());
   let json = null;
@@ -159,8 +166,9 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
       .bind(sha(token), account, nowS, expires, kind, kind === "local" ? abs : null, kind === "local" ? 86400 : null, kind === "local" ? nowS : null).run();
     return { account, token };
   };
-  const real = async (m, cookie, path, { method = "GET", body } = {}) => {
+  const real = async (m, cookie, path, { method = "GET", body, expect } = {}) => {
     const headers = cookie === null ? {} : { cookie: `__Host-sb_session=${cookie}` };
+    if (expect) { headers["x-fleet-expect-account"] = expect.account; headers["x-fleet-expect-reauth-ms"] = String(expect.reauth); }
     const r = await dispatch(m, SITE + path, { method, headers, ...(body ? { body } : {}) });
     const bytes = new Uint8Array(await r.arrayBuffer());
     let json = null;
@@ -187,11 +195,11 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   // append an entry signed with the live session's re-authentication time, nor can the live one claim a later time)
   const signedAt = async (t) => core.seal("sb.device-chain.v1", f.sN, { ...f.body("genesis", { device: { id: f.nId, alg: "ed25519", key: core.b64(f.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(f.R.raw) } }), auth_time_ms: t }, f.N);
   const fleetRows = async () => (await fdb.prepare("SELECT COUNT(*) AS n FROM fleet_accounts WHERE fleet = ?1").bind(f.fleet).first()).n;
-  const viaOther = await real(live2, other.token, "/api/fleet/v1/chain", { method: "POST", body: await signedAt(reMs) });
+  const viaOther = await real(live2, other.token, "/api/fleet/v1/chain", { method: "POST", body: await signedAt(reMs), expect: { account: live.account, reauth: reMs } });
   ok(viaOther.status === 401 && viaOther.json?.error === "stale_auth" && (await fleetRows()) === 0, "R5: another session of the same account, never re-authenticated, can't append an entry signed with this session's re-authentication time: stale_auth, nothing bound", viaOther);
-  const later = await real(live2, live.token, "/api/fleet/v1/chain", { method: "POST", body: await signedAt(reMs + 1) });
+  const later = await real(live2, live.token, "/api/fleet/v1/chain", { method: "POST", body: await signedAt(reMs + 1), expect: { account: live.account, reauth: reMs } });
   ok(later.status === 401 && later.json?.error === "stale_auth" && (await fleetRows()) === 0, "R5: through the real session, an entry claiming a sign-in 1 ms after the session's re-authentication: stale_auth", later);
-  const g = await real(live2, live.token, "/api/fleet/v1/chain", { method: "POST", body: await signedAt(reMs) });
+  const g = await real(live2, live.token, "/api/fleet/v1/chain", { method: "POST", body: await signedAt(reMs), expect: { account: live.account, reauth: reMs } });
   ok(g.status === 200, "P-1r: a genesis through the real session", g);
   const bound = (await fdb.prepare("SELECT account FROM fleet_accounts WHERE fleet = ?1").bind(f.fleet).all()).results;
   ok(bound.length === 1 && bound[0].account === live.account, "P-1r: the fleet is bound to the session row's account", bound);
@@ -298,7 +306,7 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const stale = await fleetOf(C).init();
   r = await stale.post(await core.seal("sb.device-chain.v1", stale.sN, { ...stale.body("genesis", { device: { id: stale.nId, alg: "ed25519", key: core.b64(stale.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(stale.R.raw) } }), auth_time_ms: NOW - 300_001 }, stale.N));
   ok(errorOf(r) === "stale_auth" && (await snapshot()) === before, "P-3: a genesis with a stale sign-in: stale_auth, no binding", r.json);
-  ok(errorOf(await as(C, "/api/fleet/v1/chain", { method: "POST", body: "not json" })) === "bad_form", "P-3: a body that isn't canonical JSON: bad_form");
+  ok(errorOf(await as(C, "/api/fleet/v1/chain", { method: "POST", body: "not json", reauth: NOW })) === "bad_form", "P-3: a body that isn't canonical JSON: bad_form");
   // a failure at each statement of the genesis batch writes neither the binding nor the entry
   const failing = (i) => ({ prepare: (s) => db.prepare(s), batch: (stmts) => { const b = [...stmts]; b[i] = db.prepare("SELECT json_extract('broken', '$')"); return db.batch(b); } });
   for (let i = 0; i < 4; i++) {
@@ -576,6 +584,21 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   ok(t.r.status === 401 && errorOf(t.r) === "stale_auth" && t.unchanged, "R2: a stale re-authentication under an entry claiming a fresh sign-in now: stale_auth (the core's check of the signed value alone would pass it)", t.r.json);
   t = await tryAt(now - 1000, now - 999);
   ok(t.r.status === 401 && errorOf(t.r) === "stale_auth" && t.unchanged, "R3: auth_time_ms 1 ms before the session's re-authentication (an entry made for an earlier sign-in, the session signed in again since): stale_auth, nothing written", t.r.json);
+  // (R10: the page names the session it signed for, and it must be this request's own: a wrong account, a reauth_ms
+  // other than the session's (the session signed in again since the page read it), or no names at all, is
+  // session_changed before anything is read or written)
+  {
+    const x = await fleetOf().init();
+    const at = now - 700;
+    const g10 = () => core.seal("sb.device-chain.v1", x.sN, { ...x.body("genesis", { device: { id: x.nId, alg: "ed25519", key: core.b64(x.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(x.R.raw) } }), auth_time_ms: at }, x.N);
+    for (const [why, expect] of [["another account named", { account: core.newId(), reauth: at }], ["an older reauth_ms named (the session signed in again since)", { account: x.account, reauth: at - 1 }], ["no names sent", null]]) {
+      const b10 = await snapshot();
+      const r10 = await as(x.account, "/api/fleet/v1/chain", { method: "POST", body: await g10(), reauth: at, expect });
+      ok(r10.status === 409 && errorOf(r10) === "session_changed" && (await snapshot()) === b10, `R10: ${why}: session_changed, nothing written`, r10.json);
+    }
+    const ok10 = await as(x.account, "/api/fleet/v1/chain", { method: "POST", body: await g10(), reauth: at });
+    ok(ok10.status === 200, "R10: the request's own account and reauth_ms named: appended", ok10.json);
+  }
   // (R9: an entry made under account A's sign-in, posted under account B's session that re-authenticated later)
   {
     const a9 = await fleetOf().init(), b9 = core.newId();

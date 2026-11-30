@@ -73,7 +73,7 @@ const ACCOUNT = /^[A-Za-z0-9_-]{1,64}$/;
 const COUNT = /^(0|[1-9][0-9]{0,15})$/;
 const STATUS: Readonly<Record<string, number>> = Object.freeze({
   bad_form: 400, bad_audience: 401, bad_signature: 401, unauthenticated: 401, stale_auth: 401, not_granted: 403, device_unknown: 403,
-  device_removed: 403, device_tier: 403, recovery_key_mismatch: 403, not_found: 404, no_fleet: 404, chain_fork: 409, limit: 413, rate: 429,
+  device_removed: 403, device_tier: 403, recovery_key_mismatch: 403, not_found: 404, no_fleet: 404, chain_fork: 409, session_changed: 409, limit: 413, rate: 429,
 });
 const HEADERS = { "content-type": "application/json", "cache-control": "no-store" };
 const json = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: HEADERS });
@@ -132,6 +132,11 @@ async function chain(core: PersonCore, db: D1, fleet: string, url: URL): Promise
 
 /** POST /chain: one entry, appended under this account (a genesis binds the fleet to it, §1). */
 async function append(req: Request, core: PersonCore, db: D1, aud: string, account: string, reauthMs: number | null): Promise<Response> {
+  // (the page names the session it signed for: the account and the reauth_ms it read from GET /session. Either missing,
+  //  or not this request's own session, is session_changed before the body is read: another sign-in replaced the one
+  //  the page signed under, in this browser or by another tab)
+  if (reauthMs === null) return refusal("stale_auth");
+  if (req.headers.get("x-fleet-expect-account") !== account || req.headers.get("x-fleet-expect-reauth-ms") !== String(reauthMs)) return refusal("session_changed");
   // (the body is one device-chain entry, so it is capped at that type's maximum, not SIGNED_MAX: a key-heavy 1 MB body
   //  costs about 200 ms to parse, and no valid entry needs more than CHAIN_ENTRY_MAX)
   const max = core.CHAIN_ENTRY_MAX ?? core.SIGNED_MAX;
