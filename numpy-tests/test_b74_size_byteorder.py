@@ -39,7 +39,7 @@ def show(label, f):
             print(label, "->", r)
         else:
             print(label, "->", r.shape if r.ndim < 5 else r.ndim, r.size, r.nbytes, type(r.size).__name__)
-    except (ValueError, TypeError, OverflowError, MemoryError, AttributeError) as e:
+    except (ValueError, TypeError, OverflowError, MemoryError, AttributeError, IndexError) as e:
         print(label, type(e).__name__, e)
 
 
@@ -242,3 +242,30 @@ for name, c in (("np.True_", np.True_), ("np.False_", np.False_), ("True", True)
 show("reshape no shape", lambda: np.reshape(np.arange(3)))
 show("reshape None", lambda: np.reshape(np.arange(3), None).shape)
 show("reshape shape=", lambda: np.reshape(np.arange(6), shape=(2, 3)).shape)
+
+# slicing and indexing an axis longer than 2**53, exactly
+v = np.broadcast_to(np.int8(7), (2**53 + 2,))
+for name, key in (("::-1", slice(None, None, -1)), ("2**53:2**53+1", slice(2**53, 2**53 + 1)), ("2**53:", slice(2**53, None)),
+                  (":2**53", slice(None, 2**53)), ("::2", slice(None, None, 2)), ("::3", slice(None, None, 3)), ("1::2", slice(1, None, 2)),
+                  ("-1:", slice(-1, None)), ("-2**53-2:", slice(-2**53 - 2, None)), ("::-2", slice(None, None, -2)),
+                  ("::2**60", slice(None, None, 2**60)), ("4:2**53+1", slice(4, 2**53 + 1)), ("2**53+5:", slice(2**53 + 5, None))):
+    show(("long slice", name), lambda: v[key])
+for i in (2**53 + 1, 2**53, -1, 2**53 + 2, -2**53 - 3, -2**53 - 2):
+    show(("long index", i), lambda: int(v[i]))
+
+# exact strides through views: view(), slices, steps, new axes
+a = np.empty(0, "i1").reshape((0, d, d))
+for name, f in (("view", lambda: a.view()), ("slice", lambda: a[:, :, :]), ("slice ::2", lambda: a[:, ::2, :]),
+                ("newaxis", lambda: a[None]), ("T ::2", lambda: a.T[::2]),
+                ("step 3", lambda: np.empty(0, "i1").reshape((0, 4, 2**53 + 2))[:, ::3, :]),
+                ("step 2**20", lambda: np.empty(0, "i1").reshape((0, 2**40))[:, ::2**20])):
+    show(("view strides", name), lambda: f().strides)
+
+# full: the size limit with the value's own str width
+for value in (["abc"], np.str_("abc"), np.array(["ab"]), "abcd"):
+    for shape in ((0, 2**60 + 1), (0, 2**58)):
+        show(("full str value", str(value), shape), lambda: np.full(shape, value).shape)
+
+# a shape array's length checked before its elements
+for s in (np.ones(65, dtype=bool), np.ones(65), np.ones((65, 2), int), np.ones(64, dtype=bool)):
+    show(("empty", s.dtype.name, s.shape), lambda: np.empty(s, "i1").shape)

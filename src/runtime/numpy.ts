@@ -297,6 +297,22 @@ const cStrides = (shape: number[]): number[] => {
 // double's integers: their exact values, in BigInt, are kept on the strides array (its `exact`) for the strides
 // attribute, which refuses a stride past 2**53 without them, never rounding it. f: Fortran order; skipZero: a
 // dimension of size 0 not multiplied in (NumPy's _array_fill_strides)
+// (an array's strides exactly: their exact values where kept, else the doubles' own integers; null where a stride past
+// 2**53 may have been rounded and its exact value is lost)
+function exStrides(a: NDArray): bigint[] | null {
+  const ex: bigint[] | undefined = (a.strides as any).exact;
+  if (ex !== undefined) return ex;
+  if (a.strides.some((v) => Math.abs(v) > Number.MAX_SAFE_INTEGER) && ROUNDED_STRIDES.has(a.data)) return null;
+  return a.strides.map((v) => BigInt(v));
+}
+// (strides from exact values: the doubles, with the exact values kept where one is past 2**53)
+function fromExact(ex: bigint[]): number[] {
+  const st = ex.map((e) => Number(e));
+  if (st.every((v) => Math.abs(v) <= Number.MAX_SAFE_INTEGER)) return st;
+  (st as any).exact = ex;
+  if (ex.some((e, i) => e !== BigInt(st[i]))) (st as any).rounded = true;
+  return st;
+}
 // (a copy of strides keeping their exact values)
 function keepStrides(st: number[]): number[] {
   const c = st.slice();
@@ -1293,6 +1309,7 @@ function shapeBig(s: any): bigint[] {
     }
   }
   // (an array a sequence of its first axis's elements: each a scalar of its dtype, so a 2-d one's rows are refused)
+  if (s instanceof NDArray && s.shape[0] > MAX_DIMS) tooManyDims(s.shape[0]);
   if (s instanceof NDArray && s.shape[0] > 0) {
     if (s.ndim > 1) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
     if (s.dt === D.bool) raise(T.TypeError, "an integer is required");
@@ -1410,19 +1427,26 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
   if (resultDims > MAX_DIMS) raise(T.IndexError, `number of dimensions must be within [0, ${MAX_DIMS}], indexing result would have ${resultDims}`);
   if (!hasAdv) {
     const shape: number[] = [], strides: number[] = [];
+    // (each stride's source axis and step, -1 a new axis: the strides recomputed exactly, in BigInt, where one is
+    // past 2**53, exStrides)
+    const axes: number[] = [], steps: number[] = [];
     let off = a.offset, d = 0;
     for (const k of items) {
       if (k === null) {
         shape.push(1);
         strides.push(0);
+        axes.push(-1);
+        steps.push(0);
       } else if (k instanceof O.PySlice) {
-        const [start, step, n] = O.sliceIndices(k, a.shape[d]);
+        const [start, step, n] = a.shape[d] > Number.MAX_SAFE_INTEGER ? longSlice(k, a.shape[d], a.strides[d]) : O.sliceIndices(k, a.shape[d]);
         off += start * a.strides[d];
         shape.push(n);
         strides.push(a.strides[d] * step);
+        axes.push(d);
+        steps.push(step);
         d++;
       } else {
-        const i = intIndex(k, a.shape[d], d);
+        const i = a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, a.strides[d]) : intIndex(k, a.shape[d], d);
         off += i * a.strides[d];
         d++;
       }
@@ -1430,8 +1454,15 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
     for (; d < a.ndim; d++) {
       shape.push(a.shape[d]);
       strides.push(a.strides[d]);
+      axes.push(d);
+      steps.push(1);
     }
-    return { view: viewOf(new NDArray(a.dt, a.data, shape, strides, off, a.base ?? a), a) };
+    let st = strides;
+    if ((a.strides as any).exact !== undefined || strides.some((v) => Math.abs(v) > Number.MAX_SAFE_INTEGER)) {
+      const srcEx = exStrides(a);
+      if (srcEx !== null) st = fromExact(axes.map((ax, j) => (ax < 0 ? 0n : srcEx[ax] * BigInt(steps[j]))));
+    }
+    return { view: viewOf(new NDArray(a.dt, a.data, shape, st, off, a.base ?? a), a) };
   }
   // Advanced indexing: integer scalars count as advanced too.  The
   // broadcast index shape goes where the advanced indices are, if they are
@@ -1525,6 +1556,23 @@ function resolveIndex(a: NDArray, key: any): IndexResult {
   return { shape, offsets };
 }
 
+// (a slice and an index of an axis longer than 2**53, exactly: a length or a step a double doesn't hold refused, never
+// rounded; a start or an index is returned as what it moves the offset by over the axis's stride, 0 for a broadcast
+// axis, so the start itself is never rounded)
+function longSlice(k: any, len: number, stride: number): [number, number, number] {
+  const [start, stop, step] = O.sliceLongIndices(k, BigInt(len));
+  let n = 0n;
+  if (step > 0n ? start < stop : start > stop) n = (stop - start - (step > 0n ? 1n : -1n)) / step + 1n;
+  return [stride === 0 ? 0 : shapeNums([start])[0], shapeNums([step])[0], shapeNums([n])[0]];
+}
+function longIndex(k: any, n: number, axis: number, stride: number): number {
+  if (typeof k === "boolean") raise(T.IndexError, "boolean scalar indices are not supported");
+  let i = BigInt(O.index(k));
+  const N = BigInt(n);
+  if (i < 0n) i += N;
+  if (i < 0n || i >= N) raise(T.IndexError, `index ${O.index(k)} is out of bounds for axis ${axis} with size ${dimStr(n)}`);
+  return stride === 0 ? 0 : shapeNums([i])[0];
+}
 function intIndex(k: any, n: number, axis: number): number {
   if (typeof k === "boolean") raise(T.IndexError, "boolean scalar indices are not supported");
   if (!isIntLike(k)) {
@@ -5559,7 +5607,7 @@ newBuiltinModule("_numpy", (m) => {
   M("conj", (a: NDArray) => conj(a));
   M("conjugate", (a: NDArray) => conj(a));
   M("view", (a: NDArray) => {
-    const v = viewOf(new NDArray(a.dt, a.data, a.shape.slice(), a.strides.slice(), a.offset, a.base ?? a), a);
+    const v = viewOf(new NDArray(a.dt, a.data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
     return isS(a) ? strView(v) : isO(a) ? objView(v) : v;
   });
   m.ndarray = A;
@@ -5644,7 +5692,7 @@ newBuiltinModule("_numpy", (m) => {
     }
     // (an unsized str dtype ('U', str) is U1, as NumPy's full: the value cut to one character)
     const sd0 = dtype !== null ? strSpec(dtype) : null, sd = sd0 !== null && !sd0.n ? strDtype(1) : sd0;
-    if (sd !== null || (dtype === null && strArg(value))) return strFull(shapeOf(shape, sd !== null ? sd.itemsize : typeof value === "string" ? 4 * Math.max(1, cpLen(value)) : 4), value, sd);
+    if (sd !== null || (dtype === null && strArg(value))) return strFull(shapeOf(shape, (sd ?? strOperand(value).dt).itemsize), value, sd);
     if (strArg(value)) {
       // (strings into a numeric dtype: parsed, as NumPy's np.full(2, '5', dtype=int))
       const a = emptyOf(shapeBig(shape), toDtype(dtype));

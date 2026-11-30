@@ -86,29 +86,26 @@ except NotImplementedError as e:
   assert.equal(out, "the dimension 9007199254740993 is past 2**53 and not a double's integer: exact 64-bit dimensions are not supported yet (the int64 storage project, #2637)\n");
 });
 
-// More refusals of what a double doesn't hold, where NumPy succeeds: a reshape to a dimension past 2**53 (d * d), a str
-// or object array's shape that passes NumPy's size limit with such a dimension, and a stride past 2**53 whose exact
-// value isn't known (a new axis's view of an array whose strides were rounded: strides a reshape or a new array
-// computes keep their exact values, and a transpose carries them)
-test("reshape, str and object shapes, and strides past 2**53 refused where a double may not hold them", () => {
+// More refusals of what a double doesn't hold, where NumPy succeeds: a reshape to a dimension past 2**53 (d * d), and
+// a str or object array's shape that passes NumPy's size limit with such a dimension. (Strides past 2**53 keep their
+// exact values through reshapes, new arrays, transposes and basic indexing: shown exact.)
+test("reshape, str and object shapes refused where a double doesn't hold a dimension", () => {
   const out = py(`
 import numpy as np
 d = 1000000001
 for f in (lambda: np.broadcast_to(np.array(7, 'int8'), (d, d)).reshape(d * d), lambda: np.empty((0, 2**60 + 1), 'U1'),
-          lambda: np.zeros((2**53 + 1, 0), 'object'), lambda: np.full((0, 2**60 + 1), 'a', 'U1'),
-          lambda: np.zeros(0, 'int8').reshape((0, d, d))[None].strides):
+          lambda: np.zeros((2**53 + 1, 0), 'object'), lambda: np.full((0, 2**60 + 1), 'a', 'U1')):
     try:
         print("made", f())
     except NotImplementedError as e:
         print("NotImplementedError", str(e).split(" is ")[0].split(",")[0])
-print(np.zeros(0, 'int8').reshape((0, d, d)).strides, np.broadcast_to(np.array(7, 'int8'), (d, d)).reshape(-1, d).size)
+print(np.zeros(0, 'int8').reshape((0, d, d))[None].strides, np.zeros(0, 'int8').reshape((0, d, d)).strides, np.broadcast_to(np.array(7, 'int8'), (d, d)).reshape(-1, d).size)
 `);
   assert.equal(out, [
     "NotImplementedError the dimension 1000000002000000001",
     "NotImplementedError the dimension 1152921504606846977",
     "NotImplementedError the dimension 9007199254740993",
     "NotImplementedError the dimension 1152921504606846977",
-    "NotImplementedError a stride past 2**53",
-    "(1000000002000000001, 1000000001, 1) 1000000002000000001",
+    "(0, 1000000002000000001, 1000000001, 1) (1000000002000000001, 1000000001, 1) 1000000002000000001",
   ].map((s) => s + "\n").join(""));
 });
