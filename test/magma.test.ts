@@ -1506,10 +1506,13 @@ test("XGCD of a sequence of more than two integers is refused by its length, bef
   const src = "XGCD([1..10^12]);\nXgcd([6, 10, 15]);\ng, s := XGCD([6, 10]); g, s;\n\"end\";\n";
   const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: 120000 });
   const out = r.stdout as string;
+  // (messages are wrapped at 80 columns, as Magma's are)
+  const flat = out.replace(/\s+/g, " ");
   assert.equal(r.signal, null, "timed out:\n" + out);
-  assert.ok(out.includes("'XGCD': XGCD of a sequence of more than two integers is not supported yet"), out);
-  assert.ok(out.includes("'Xgcd': Xgcd of a sequence of more than two integers is not supported yet"), out);
+  assert.ok(flat.includes("'XGCD': XGCD of a sequence of more than two integers is not supported yet"), out);
+  assert.ok(flat.includes("'Xgcd': Xgcd of a sequence of more than two integers is not supported yet"), out);
   assert.ok(out.includes("2 [ 2, -1 ]\nend\n"), out);
+  assert.doesNotMatch(out, /MemoryError/);
 });
 
 test("the image of a set under a map is over the map's codomain, empty or not (Universe, Gcd)", () => {
