@@ -57,14 +57,17 @@ for t in range(600):
     if t % 3 == 1:
         M = M / 4
     bound = float(np.prod(np.sqrt(np.sum(M * M, axis=1))))
+    # (solve: refused with NumPy's message, or a vector that solves the system or has blown up past 1e8 through
+    # the tiny pivot; det: at rounding level)
     try:
-        L.solve(M, np.ones(n))
-        refused = False
+        x = L.solve(M, np.ones(n))
+        ok = x.shape == (n,) and (not np.all(np.isfinite(x)) or float(np.max(np.abs(x))) > 1e8 or
+                                  float(np.max(np.abs(M @ x - 1))) <= 1e-6 * (1 + float(np.max(np.abs(M))) * float(np.max(np.abs(x)))))
     except L.LinAlgError as e:
-        refused = str(e) == "Singular matrix"
+        ok = str(e) == "Singular matrix"
     d = L.det(M)
-    verdicts.append("s" if (refused or abs(d) <= 1e-12 * bound) and abs(d) <= 1e-12 * bound else "x")
-print("singular or at rounding level", "".join(verdicts))
+    verdicts.append("s" if ok and abs(d) <= 1e-12 * bound else "x")
+print("refused or at rounding level", "".join(verdicts))
 
 # nonsingular integer systems: x * det is an integer vector (Cramer), and det rounds to the exact integer
 out = []
@@ -238,3 +241,28 @@ show("tiny pivot inf", lambda: L.solve([[0, inf], [1e-310, -inf]], [1.0, 1.0]))
 show("tiny pivots", lambda: L.solve([[8e-323, -4e-323], [4e-323, 8e-323]], [4e-323, 8e-323]))
 show("f32 cast underflow", raising(lambda: L.solve(np.float32([[1, 2.0 ** -24], [0, 1]]), np.float32([2.0 ** -126, 2.0 ** -126]))))
 print("slogdet asdict", s._asdict(), s._replace(sign=0), type(s)._make([2.0, 3.0]))
+
+# (second review) a zero U_ii past a skipped tiny pivot: no zero-pivot verdict, so the logs (divide by zero, and
+# invalid for -inf + inf); the kernels' results with a tiny pivot recomputed; exceptions in the larger loop; an exact
+# subnormal multiplier raises no underflow; malformed named-tuple calls
+show("tiny pivot zero diag det", lambda: L.det([[0, 0], [1e-310, inf]]))
+show("tiny pivot zero diag slogdet", lambda: L.slogdet([[0, 0], [1e-310, inf]]))
+show("tiny pivot zero diag det 2", lambda: L.det([[0, 0], [1e-310, 1]]))
+show("tiny pivot zero diag slogdet 2", lambda: L.slogdet([[0, 0], [1e-310, 1.0]]))
+A = np.eye(256)
+A[:2, :2] = [[0, 0], [1e-310, 1]]
+show("tiny pivot 256 solve", lambda: L.solve(A, np.ones(256))[:2])
+show("tiny pivot 256 inv", lambda: L.inv(A)[:2, :2])
+A = np.eye(34)
+A[0, 0], A[1, 0] = 1e308, 1e-300
+show("underflow 34 slogdet", raising(lambda: L.slogdet(A)))
+show("underflow 34 det", raising(lambda: L.det(A)))
+A = np.eye(34)
+A[0, 0] = inf
+A[1:3, 1:3] = [[1e308, 1e308], [-1e308, 1e308]]
+show("overflow 34 det", raising(lambda: L.det(A)))
+show("overflow 34 slogdet", raising(lambda: L.slogdet(A)))
+show("exact subnormal det", raising(lambda: L.det([[2, 0], [2.0 ** -1022, 1]])))
+show("exact subnormal slogdet", raising(lambda: L.slogdet([[2, 0], [2.0 ** -1022, 1]])))
+show("make short", lambda: type(s)._make([1]))
+show("replace unknown", lambda: s._replace(foo=0))

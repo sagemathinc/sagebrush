@@ -115,13 +115,13 @@ def _prep(name, arrays):
     return arrays, (_np.float32 if single else _np.float64)
 
 
-_FPE = (("over", 1, "overflow encountered in %s"), ("under", 2, "underflow encountered in %s"),
+_FPE = (("divide", 8, "divide by zero encountered in %s"), ("over", 1, "overflow encountered in %s"), ("under", 2, "underflow encountered in %s"),
         ("invalid", 4, "invalid value encountered in %s"))
 
 
 def _fpe(flags, op):
     """NumPy's report of the floating-point exceptions an operation raised
-    (bits: 1 overflow, 2 underflow, 4 invalid), as np.errstate says: in
+    (bits: 1 overflow, 2 underflow, 4 invalid, 8 divide), as np.errstate says: in
     NumPy's order, a RuntimeWarning for 'warn' (and the modes Sagebrush
     doesn't support), FloatingPointError for 'raise'"""
     if not flags:
@@ -319,7 +319,10 @@ class _Result(tuple):
     # (a named tuple's methods)
     @classmethod
     def _make(cls, iterable):
-        return cls(*iterable)
+        t = tuple(iterable)
+        if len(t) != len(cls._fields):
+            raise TypeError("Expected %d arguments, got %d" % (len(cls._fields), len(t)))
+        return cls(*t)
 
     def _asdict(self):
         return dict(zip(self._fields, self))
@@ -327,7 +330,7 @@ class _Result(tuple):
     def _replace(self, **kw):
         bad = set(kw) - set(self._fields)
         if bad:
-            raise ValueError("Got unexpected field names: %r" % sorted(bad))
+            raise TypeError("Got unexpected field names: %r" % sorted(bad))
         return type(self)(*[kw.get(f, v) for f, v in zip(self._fields, self)])
 
 

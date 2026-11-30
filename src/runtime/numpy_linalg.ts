@@ -67,12 +67,20 @@ function luNd(A: Float64Array, n: number, B: Float64Array | null, r: number, _wh
 // point exceptions the factorization raises in NumPy's (LAPACK's) arithmetic, which NumPy's det and slogdet report
 // (as np.errstate says): a NaN in the factors (made, or compared as a pivot), "invalid"; an Inf in the factors of a
 // finite matrix, "overflow"
-function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number; d: Float64Array; s: number; fpe: number } {
-  const N = nd ? luNd(view(a), n, null, 0, what) : null;
+function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number; d: Float64Array; s: number; fpe: number; singular: boolean } {
+  // (a matrix with entries past 2^400, nonzero ones below 2^-400, or an Inf or NaN, where the factorization may
+  // overflow or underflow: the loops, which note it, not the kernels)
+  const v0 = view(a);
+  let wide = false;
+  for (let i = 0; i < v0.length && !wide; i++) {
+    const x = Math.abs(v0[i]);
+    wide = !(x <= 2.5822498780869086e120) || (x !== 0 && x < 3.872591914849318e-121);
+  }
+  const N = nd && !wide ? luNd(v0, n, null, 0, what) : null;
   // (engine/nd factors only finite matrices; factors with an Inf, a NaN or a tiny pivot are recomputed by lu())
-  if (N && !luOdd(N.diag, n, 1)) return { sign: N.sign, d: N.diag, s: 1, fpe: 0 };
+  if (N && !luOdd(N.diag, n, 1)) return { sign: N.sign, d: N.diag, s: 1, fpe: 0, singular: N.singular };
   const [A] = mat(a);
-  const L = lu(A, n);
+  const L = lu(A, n, !wide);
   const finiteIn = allFinite(A);
   let fpe = L.fpe ?? 0;
   // (an Inf in the factors of a finite matrix: overflow; a NaN in A or in its factors: invalid)
@@ -82,7 +90,7 @@ function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number
     else if (finiteIn && (v === Infinity || v === -Infinity)) fpe |= 1;
   }
   if (!finiteIn) for (let i = 0; i < A.length; i++) if (A[i] !== A[i]) fpe |= 4;
-  return { sign: L.sign, d: L.lu, s: n + 1, fpe };
+  return { sign: L.sign, d: L.lu, s: n + 1, fpe, singular: L.singular };
 }
 
 function linalgError(msg: string): never {
@@ -164,6 +172,17 @@ function nrm2(x: Float64Array, off: number, n: number, stride: number): number {
 // (and engine/nd's from LU_ND_MIN), as before.
 export const LU_GETF2_MAX = 33;
 const DBL_MIN = 2.2250738585072014e-308;
+
+// Whether the product (or quotient, q = x / y) v of nonzero x and y, a tiny result, was rounded: to 0 always; else
+// the same operation 2^600 up, in the normal range, gives the exact result unless it was (x86 raises underflow only for an inexact
+// tiny result: 2^-1022 * 0.5 is exact)
+const UP = 2 ** 600;
+function inexactProduct(x: number, y: number, v: number): boolean {
+  return v === 0 || (x * UP) * y !== v * UP;
+}
+function inexactQuotient(x: number, y: number, q: number): boolean {
+  return q === 0 || (x * UP) / y !== q * UP;
+}
 
 function allFinite(x: Float64Array): boolean {
   for (let i = 0; i < x.length; i++) if (x[i] - x[i] !== 0) return false;
@@ -271,13 +290,13 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
     const r = 1 / t;
     if (r === 0) for (let i = j + 1; i < n; i++) a[i * n + j] = 0;
     else {
-      if (Math.abs(r) < DBL_MIN) fpe |= 2;
+      if (Math.abs(r) < DBL_MIN && inexactQuotient(1, t, r)) fpe |= 2;
       for (let i = j + 1; i < n; i++) {
         const v = a[i * n + j], w = v * r;
         a[i * n + j] = w;
         if (v - v === 0 && v !== 0) {
           if (w - w !== 0) fpe |= 1;
-          else if (Math.abs(w) < DBL_MIN) fpe |= 2;
+          else if (Math.abs(w) < DBL_MIN && inexactProduct(v, r, w)) fpe |= 2;
         }
       }
     }
@@ -294,15 +313,15 @@ function getf2(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; s
   return { lu: a, piv, sign, singular, fpe };
 }
 
-function lu(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign: number; singular: boolean; fpe?: number } {
+function lu(A: Float64Array, n: number, kernels = true): { lu: Float64Array; piv: number[]; sign: number; singular: boolean; fpe?: number } {
   if (n <= LU_GETF2_MAX) return getf2(A, n);
   // (the WebAssembly kernel skips a zero multiplier, which an Inf or NaN must not be, and divides by a pivot below
   // the safe minimum: for those (an Inf or NaN in A, or made in the factors, or such a pivot), the loop below)
-  const w = allFinite(A) ? wasmLU(A, n) : null;
+  const w = kernels && allFinite(A) ? wasmLU(A, n) : null;
   if (w && !luOdd(w.lu, n, n + 1)) return w;
   const a = Float64Array.from(A);
   const piv = Array.from({ length: n }, (_, i) => i);
-  let sign = 1, singular = false;
+  let sign = 1, singular = false, fpe = 0;
   for (let k = 0; k < n; k++) {
     let p = k, big = Math.abs(a[k * n + k]);
     for (let i = k + 1; i < n; i++) {
@@ -330,13 +349,25 @@ function lu(A: Float64Array, n: number): { lu: Float64Array; piv: number[]; sign
     let finite = true;
     for (let j = k + 1; j < n && finite; j++) finite = a[k * n + j] - a[k * n + j] === 0;
     const inf = normal && 1 / d === 0;
+    // (and the exceptions det and slogdet report: a multiplier past the range or rounded below it, an Inf made from
+    // finite terms)
     for (let i = k + 1; i < n; i++) {
-      const f = inf ? (a[i * n + k] = 0) : normal ? (a[i * n + k] /= d) : a[i * n + k];
+      const e = a[i * n + k];
+      const f = inf ? (a[i * n + k] = 0) : normal ? (a[i * n + k] /= d) : e;
+      if (normal && !inf && e - e === 0 && e !== 0) {
+        if (f - f !== 0) fpe |= 1;
+        else if (Math.abs(f) < DBL_MIN && inexactQuotient(e, d, f)) fpe |= 2;
+      }
       if (f === 0 && finite) continue;
-      for (let j = k + 1; j < n; j++) a[i * n + j] -= f * a[k * n + j];
+      const fin = f - f === 0;
+      for (let j = k + 1; j < n; j++) {
+        const o = a[i * n + j], v = o - f * a[k * n + j];
+        a[i * n + j] = v;
+        if (v - v !== 0 && fin && o - o === 0 && a[k * n + j] - a[k * n + j] === 0 && v === v) fpe |= 1;
+      }
     }
   }
-  return { lu: a, piv, sign, singular };
+  return { lu: a, piv, sign, singular, fpe };
 }
 
 // Whether factors (every s-th element of d, n of them: U's diagonal) or a whole factorization hold what the
@@ -1476,7 +1507,7 @@ newBuiltinModule("_nplinalg", (m) => {
   fn("set_error", (cls: any) => ((globalThis as any).__npLinAlgError = cls, null));
   fn("wasm", () => wasmKernels());
   fn("wasm_fma", () => wasmFusedFMA());
-  // det and slogdet: with flags true, [value, exceptions] (bits 1 overflow, 2 underflow, 4 invalid, of the
+  // det and slogdet: with flags true, [value, exceptions] (bits 1 overflow, 2 underflow, 4 invalid, 8 divide by zero, of the
   // factorization and, for det, of its exp), which lib/numpy's det and slogdet report as NumPy's do
   fn("det", (a: NDArray, flags: any = false) => {
     // (mat's two copies, LU's working copy and WebAssembly's; on engine/nd, A as contiguous float64, A and the
@@ -1489,13 +1520,18 @@ newBuiltinModule("_nplinalg", (m) => {
     let fl = L.fpe;
     const done = (v: number) => (!!flags ? tuple([v, fl]) : v);
     // as numpy/linalg/umath_linalg.cpp: sign * exp(sum of log|u_ii|); 0 after a zero pivot (dgetrf's info)
-    let sign = L.sign, logdet = 0;
-    for (let i = 0; i < r; i++) if (L.d[i * L.s] === 0) return done(0);
+    // (after a zero pivot (dgetrf's info) 0; otherwise, a zero U_ii past a skipped tiny pivot included, the logs:
+    // log 0 divides by zero, and -inf + inf is invalid)
+    if (L.singular) return done(0);
+    let sign = L.sign, logdet = 0, nan = false;
     for (let i = 0; i < r; i++) {
       const v = L.d[i * L.s];
       if (v < 0) sign = -sign;
+      if (v === 0) fl |= 8;
+      if (v !== v) nan = true;
       logdet += glibcLog(Math.abs(v));
     }
+    if (logdet !== logdet && !nan) fl |= 4;
     const v = sign * glibcExp(logdet);
     // (exp's own: past the largest double, overflow; below the smallest normal one, underflow)
     if (Number.isFinite(logdet)) {
@@ -1511,15 +1547,18 @@ newBuiltinModule("_nplinalg", (m) => {
     const nd = r0 >= LU_ND_MIN && useNd();
     work(5 * r0 * c0 + (nd ? ndScratch() : 0), "slogdet");
     const L = detLU(a, r0, nd, "slogdet"), r = r0;
-    const fl = L.fpe;
+    let fl = L.fpe;
     const done = (s: number, l: number) => (!!flags ? tuple([s, l, fl]) : tuple([s, l]));
-    let sign = L.sign, logdet = 0;
-    for (let i = 0; i < r; i++) if (L.d[i * L.s] === 0) return done(0, -Infinity);
+    if (L.singular) return done(0, -Infinity);
+    let sign = L.sign, logdet = 0, nan = false;
     for (let i = 0; i < r; i++) {
       const v = L.d[i * L.s];
       if (v < 0) sign = -sign;
+      if (v === 0) fl |= 8;
+      if (v !== v) nan = true;
       logdet += glibcLog(Math.abs(v));
     }
+    if (logdet !== logdet && !nan) fl |= 4;
     return done(sign, logdet);
   });
   fn("solve", (a: NDArray, b: NDArray) => {
@@ -1538,7 +1577,7 @@ newBuiltinModule("_nplinalg", (m) => {
     const n = r0, br = b2.shape[0], bc = b2.shape[1];
     if (br !== n) raise(T.ValueError, `solve: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature (m,m),(m,n)->(m,n) (size ${br} is different from ${n})`);
     const N0 = nd ? luNd(view(a), n, view(b2), bc, "solve") : null;
-    const N = N0 && (N0.singular || (!luOdd(N0.diag, n, 1) && allFinite(N0.x))) ? N0 : null;
+    const N = N0 && !luOdd(N0.diag, n, 1) && (N0.singular || allFinite(N0.x)) ? N0 : null;
     if (N) {
       if (N.singular) linalgError("Singular matrix");
       return out(N.x, vec ? [n] : [n, bc]);
@@ -1558,7 +1597,7 @@ newBuiltinModule("_nplinalg", (m) => {
     const nd = r0 >= LU_ND_MIN && useNd();
     work(10 * r0 * c0 + (nd ? ndScratch() : 0), "inv");
     const N0 = nd ? luNd(view(a), r0, null, r0, "inv") : null;
-    const N = N0 && (N0.singular || (!luOdd(N0.diag, r0, 1) && allFinite(N0.x))) ? N0 : null;
+    const N = N0 && !luOdd(N0.diag, r0, 1) && (N0.singular || allFinite(N0.x)) ? N0 : null;
     if (N) {
       if (N.singular) linalgError("Singular matrix");
       return out(N.x, [r0, r0]);
