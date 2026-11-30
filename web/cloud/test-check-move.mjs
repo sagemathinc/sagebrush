@@ -149,7 +149,13 @@ try {
   r = run5({ "web/cloud/x/dots.ts": 'export const bad = (p) => p === "." || p === "..";\n' });
   ok(r.status === 0, `a bare ".." kept: equal (${r.stdout.trim().split("\n").pop()})`);
   r = run5({ "web/cloud/x/dots.ts": 'export const bad = (p) => p === "." || p === "../..";\n' });
-  ok(r.status === 1 && /dots\.ts:1: a bare "\.\." became "\.\.\/\.\."/.test(r.stdout), "a bare \"..\" rewritten to \"../..\": a difference, named");
+  ok(r.status === 1 && /dots\.ts:1: a dot-only "\.\." became "\.\.\/\.\."/.test(r.stdout), "a bare \"..\" rewritten to \"../..\": a difference, named");
+  r = run5({ "web/cloud/x/dots.ts": 'export const bad = (p) => p === "./x" || p === "..";\n' });
+  ok(r.status === 1 && /dots\.ts:1: a dot-only "\." became "\.\/x"/.test(r.stdout), "a bare \".\" rewritten, and a dot-only literal only on the old side: a difference");
+  r = run5({ "web/cloud/x/dots.ts": 'export const bad = (p) => p === "." || p === "../../..";\n' });
+  ok(r.status === 1 && /a dot-only "\.\." became "\.\.\/\.\.\/\.\."/.test(r.stdout), "a multi-segment dot-only rewrite: a difference");
+  r = run5({ "web/cloud/x/dots.ts": 'export const bad = (p) => p === "." || p === "..";\n', "web/cloud/x/g.ts": 'import { z } from "..";\nexport const g = z;\n' });
+  ok(r.status === 1 && /g\.ts:1: a dot-only "\.\.\/z\.ts" became "\.\."/.test(r.stdout), "a dot-only literal only on the new side: a difference");
   writeFileSync(join(root, "a5.json"), JSON.stringify([{ file: "web/cloud/x/dots.ts", from: 'export const bad = (p) => p === "." || p === "..";', to: 'export const bad = (p) => p === "." || p === "../..";' }]));
   r = run5({ "web/cloud/x/dots.ts": 'export const bad = (p) => p === "." || p === "../..";\n' }, ["--allow", join(root, "a5.json")]);
   ok(r.status === 0, "the same pair listed: equal");

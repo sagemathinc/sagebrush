@@ -99,15 +99,15 @@ const normNew = (line) => line.replace(/(?<![\w$.])([\w$]+(?:\.[\w$]+)*)\.dispat
 // (each relative path of a compared line pair must resolve, from the new file, to where the move puts the old one's)
 const RELS = /(["'`])(\.{1,2}(?:\/[^"'`\s]*)?)\1/g;
 const rels = (line) => [...line.matchAll(RELS)].map((m) => m[2]);
-const BARE = /^\.{1,2}\/?$/;
+const BARE = /^\.{1,2}(?:\/\.{1,2})*\/?$/;
 const checkable = (r) => !/[$*]/.test(r) && !/^\.{1,2}(?:\/\.{1,2})*\/?$/.test(r);
 const resolves = (oldFile, newFile, a, b) => {
   const ra = rels(a), rb = rels(b);
   if (ra.length !== rb.length) return `${ra.length} relative paths at the old line, ${rb.length} here`;
   for (let k = 0; k < ra.length; k++) {
-    // (a bare "." or "..": a path part or a word (p === "..", join(dirname(process.execPath), "..")), never a path to a
+    // (a dot-only literal, "." "..", "../..": a path part or a word (p === "..", join(dirname(process.execPath), "..")), never a path to a
     // target, so the move never rewrites it; a join from the file's own directory that must change is a listed edit)
-    if ((BARE.test(ra[k]) || BARE.test(rb[k])) && ra[k] !== rb[k]) return `a bare "${ra[k]}" became "${rb[k]}": a path part, never rewritten (list it if it must change)`;
+    if ((BARE.test(ra[k]) || BARE.test(rb[k])) && ra[k] !== rb[k]) return `a dot-only "${ra[k]}" became "${rb[k]}": a path part, never rewritten (list it if it must change)`;
     if (!checkable(ra[k]) || !checkable(rb[k])) continue;
     const want = mapped(posix.normalize(posix.join(posix.dirname(oldFile), ra[k]))), got = posix.normalize(posix.join(posix.dirname(newFile), rb[k]));
     if (want !== got) return `"${rb[k]}" resolves to ${got}, the move puts "${ra[k]}"'s target at ${want}`;

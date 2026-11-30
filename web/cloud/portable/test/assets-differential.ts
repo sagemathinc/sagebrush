@@ -6,7 +6,7 @@
 //   SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/assets-differential.ts <run dir>
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildAssetManifest } from "../asset-manifest.ts";
 import { PortableAssets, resolveConfined } from "../assets.ts";
@@ -128,6 +128,9 @@ for (const p of ["/../outside/secret.txt", "/docs/../../outside/secret.txt", "/.
 mkdirSync(root + "x", { recursive: true });
 writeFileSync(join(root + "x", "a.txt"), "sibling");
 ok(resolveConfined(root, "/../assetsx/a.txt") === null, "a sibling directory sharing the root's prefix is outside");
+// (a ".." component is refused even when the path it makes stays inside the root: the parts check itself, which the
+// prefix check above can't stand in for)
+for (const p of ["/docs/../a.txt", `/../${basename(root)}/a.txt`, "/docs/.."]) ok(resolveConfined(root, p) === null, `resolveConfined refuses ${JSON.stringify(p)}, a ".." inside the root`);
 
 // ---- the handler canonicalizes as Cloudflare's asset worker does, and every path that reaches the file system goes
 // through the confined resolver: followed to the end, //a.txt and /%2fa.txt are /a.txt's own bytes, and an encoded ../

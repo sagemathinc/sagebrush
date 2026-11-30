@@ -11,5 +11,14 @@
  {
   "file": "web/cloud/portable/test/mutants.sh",
   "rewritten": "2170241cd1da3c31c43e4807e9d7cf8410911799f86cd88773be24f7e818d971"
+ },
+ {
+  "file": "web/cloud/portable/build/compile.ts",
+  "from": "const root = resolve(import.meta.dir, \"../../..\");",
+  "to": "const root = resolve(import.meta.dir, \"../../../..\");"
+ },
+ {
+  "file": "web/cloud/portable/test/assets-differential.ts",
+  "rewritten": "818c5e536f30c7b3ad602a4e28a13cfe8d8678a5aef704479711ed8aab87f018"
  }
 ]

@@ -98,5 +98,10 @@
   "file": "web/cloud/fund/test-fund.mjs",
   "from": "  const web = join(here, \"..\");",
   "to": "  const web = join(here, \"../..\");"
+ },
+ {
+  "file": "web/cloud/site/test-no-probe-in-prod.mjs",
+  "from": "const root = join(here, \"../..\");",
+  "to": "const root = join(here, \"../../..\");"
  }
 ]
