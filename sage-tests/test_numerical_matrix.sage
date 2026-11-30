@@ -141,3 +141,37 @@ for p in [100, 500]:
     probe("R%d-singular-values" % p, lambda: (lambda s: (s, s[0].parent()))(matrix(RealField(p), [[1, 2], [3, 4]]).singular_values()))
 probe("C100-eig", lambda: matrix(ComplexField(100), [[ComplexField(100)(0, 1), 1], [0, 2]]).eigenvalues())
 probe("C100-singular-values", lambda: matrix(ComplexField(100), [[ComplexField(100)(0, 1), 1], [0, 2]]).singular_values())
+# a defective companion matrix over RR (a 4-fold eigenvalue 1, from the exact characteristic polynomial, not
+# LAPACK's 1 +- 1e-4 +- 1e-4*I); flint's and mpmath's order; a nonzero real part of a complex eigenvalue
+probe("RR-eig-defective-companion", lambda: matrix(RR, [[0, 0, 0, -1], [1, 0, 0, 4], [0, 1, 0, -6], [0, 0, 1, 4]]).eigenvalues())
+for alg in ["flint", "mpmath"]:
+    probe("RR-eig-order-" + alg, lambda: matrix(RR, [[RR("1e300"), 0], [0, RR("1e-30")]]).eigenvalues(algorithm=alg))
+probe("CC-eig-tiny-real-part", lambda: matrix(CC, [[CC(RR("1e-30"), 1)]]).eigenvalues())
+probe("RR-eig-inf", lambda: matrix(RR, [[RR("inf")]]).eigenvalues())
+probe("CC-eig-inf", lambda: matrix(CC, [[CC(RR("inf"), 1)]]).eigenvalues())
+# least squares with a right-hand side of entries of mixed sizes (the solution 1 for each column)
+for F in [RDF, CDF]:
+    A, B = matrix(F, [[1e-300], [0]]), matrix(F, [[1e-300, 1e-300], [0, 1e300]])
+    probe("lstsq-mixed-rhs-%s" % F, lambda: [[round(float(x.real()), 12) for x in r] for r in A.solve_right(B).rows()])
+    probe("lstsq-mixed-rhs-column-%s" % F, lambda: [round(float(x.real()), 12) for x in A.solve_right(B.column(1))])
+    probe("lstsq-mixed-rhs-left-%s" % F, lambda: [[round(float(x.real()), 12) for x in r] for r in A.transpose().solve_left(B.transpose()).rows()])
+# a small singular value of a graded matrix (0.707..., not 0), its condition number; precision-sensitive
+# complex singular values (1 + 2^-80 in A*A^H over ComplexField(100))
+for F in [RDF, CDF, RR, CC]:
+    probe("sv-graded-%s" % F, lambda: round(float(min(matrix(F, [[1e100, 1e100], [0, 1]]).singular_values())), 12))
+for F in [RDF, CDF]:
+    probe("cond-sv-graded-%s" % F, lambda: "%.10e" % matrix(F, [[1e100, 1e100], [0, 1]]).condition("sv"))
+    probe("norm-minus-2-graded-%s" % F, lambda: round(float(matrix(F, [[1e100, 1e100], [0, 1]]).norm(-2)), 12))
+for p in [100, 500]:
+    K = ComplexField(p)
+    probe("C%d-sv-precision" % p, lambda: (matrix(K, [[1, 0], [1, K(2) ** -40]]).singular_values(), matrix(K, [[1, 0], [1, K(2) ** -40]]).transpose().singular_values()))
+# empty matrices: symbolic right-hand sides keep the solution's shape; norm orders as Sage's NumPy
+def attempt(f):
+    try:
+        return f()
+    except Exception as e:
+        return type(e).__name__
+for F in [RDF, CDF]:
+    probe("solve-SR-empty-%s" % F, lambda: matrix(F, 0, 2).solve_right(matrix(SR, 0, 1)).dimensions())
+    for (m, n) in [(0, 0), (1, 0), (0, 1)]:
+        probe("norm-empty-%s-%d-%d" % (F, m, n), lambda: [attempt(lambda: matrix(F, m, n).norm(q)) for q in [2, -2, 1, -1, Infinity, -Infinity, "frob"]])

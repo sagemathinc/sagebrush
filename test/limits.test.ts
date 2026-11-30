@@ -432,6 +432,18 @@ test("matrix.charpoly_work is one budget for the whole route: repeated eigenvalu
   assert.deepEqual(at(10153864), ["8713864 1440000", "AssertionError Yun reached"]);
 });
 
+test("matrix.charpoly_work: a repeated RR eigenvalue takes the exact route only within the limit; past a finite one LAPACK's eigenvalues, not a refusal", () => {
+  // (the defective companion matrix of (x - 1)^4: exact 1s, as Sage's PARI, unlimited; under the smallest
+  // limit LAPACK's perturbed ones, as before the route; a CC matrix still refuses there)
+  const src = "A = matrix(RR, [[0, 0, 0, -1], [1, 0, 0, 4], [0, 1, 0, -6], [0, 0, 1, 4]])\n" +
+    "print(sorted(set(x.imag() == 0 for x in A.eigenvalues())), len(A.eigenvalues()))\n" +
+    "try: matrix(CC, [[1, 2], [3, 4]]).eigenvalues(); print('computed')\n" +
+    "except NotImplementedError as e: print(type(e).__name__)\n";
+  assert.deepEqual(run(["--sage", "-c", src]).stdout.trim().split("\n"), ["[True] 4", "computed"]);
+  const small = run(["--limits", file("charpoly-repeated.json", '{"matrix.charpoly_work": 10000}'), "--sage", "-c", src]);
+  assert.deepEqual(small.stdout.trim().split("\n"), ["[False] 4", "NotImplementedError"], small.stderr);
+});
+
 test("sagebrush.limit: unlimited by default (infinity)", () => {
   assert.equal(run(["-c", limitShow]).stdout, "inf inf\n");
 });

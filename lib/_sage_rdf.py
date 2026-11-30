@@ -1298,15 +1298,15 @@ def _solve_array(a, b):
     cx = _cx(a) or _cx(b)
     if cx:
         a, b = _embed(a.astype(complex)), np.vstack([b.real, b.imag])
-    square = a.shape[0] == a.shape[1]
+    if a.shape[0] != a.shape[1]:
+        x = _lstsq(a, b)
+        return x[:n] + 1j * x[n:] if cx else x
 
     def solve(a, b):
-        if square:
-            try:
-                return np.linalg.solve(a, b)
-            except np.linalg.LinAlgError:
-                raise np.linalg.LinAlgError(_SINGULAR)
-        return np.linalg.lstsq(a, b, rcond=np.finfo(float).eps)[0]
+        try:
+            return np.linalg.solve(a, b)
+        except np.linalg.LinAlgError:
+            raise np.linalg.LinAlgError(_SINGULAR)
     x = solve(a, b)
     if not bool(np.isfinite(x).all()):
         # (a nonfinite solution of finite input: the kernels' sums of squares
@@ -1321,6 +1321,36 @@ def _solve_array(a, b):
             cols.append(_ldexp(solve(_ldexp(a, -ea), _ldexp(c, -ec)), ec - ea))
         x = np.hstack(cols)
     return x[:n] + 1j * x[n:] if cx else x
+
+
+def _lstsq(a, b):
+    """The minimum-norm least squares solution of the real a x = b, as
+    SciPy's lstsq (singular values not above eps times the largest count
+    as 0): x = V (U^T b / s) from the SVD of a scaled by a power of 2, with
+    b itself unscaled (U's entries are at most 1), and each column of
+    U^T b / s brought to entries of about 1 before V multiplies it: no
+    right-hand side of entries of mixed sizes overflows or vanishes
+    (numpy.linalg.lstsq scales b with a, and [[1e-300], [0]] x =
+    [1e-300, 1e300] overflowed; b scaled per column lost its 1e-300)."""
+    import math
+    np = _np()
+    ea = _exponent(a)
+    if ea is None:
+        return np.zeros((a.shape[1], b.shape[1]))
+    u, s, vh = np.linalg.svd(_ldexp(a, -ea), full_matrices=False)
+    s = s.tolist()
+    keep = [i for i, t in enumerate(s) if t > np.finfo(float).eps * s[0]]
+    c = (u[:, keep].T @ b).tolist()
+    v = vh[keep, :].T
+    cols = []
+    for j in range(b.shape[1]):
+        y = [c[k][j] * (1.0 / s[i]) for k, i in enumerate(keep)]
+        ey = max((math.frexp(t)[1] for t in y if t), default=None)
+        if ey is None:
+            cols.append(np.zeros((a.shape[1], 1)))
+        else:
+            cols.append(_ldexp(v @ np.array([[math.ldexp(t, -ey)] for t in y]), ey - ea))
+    return np.hstack(cols)
 
 
 def _exponent(a):
@@ -1340,11 +1370,97 @@ def _ldexp(a, e):
 
 
 def _svals(a):
-    """The singular values of a, largest first."""
+    """The singular values of a, largest first.  Those the SVD kernel gives
+    at most 2 max(m, n) eps times the largest (where its deflation test,
+    absolute rather than LAPACK's relative one, makes a value 0: the 0.707
+    of [[1e100, 1e100], [0, 1]]) are recomputed by Householder
+    bidiagonalization and bisection on the bidiagonal
+    (_bidiagonal_svals), which, as LAPACK's bidiagonal SVD, keeps their
+    relative accuracy, where they are above the bound on the
+    bidiagonalization's rounding (else, as [1, 2, 3; 4, 5, 6; 7, 8, 9]'s
+    0, the kernel's); the others are the kernel's."""
+    import math
     np = _np()
-    if _cx(a):
-        return np.linalg.svd(_embed(a), compute_uv=False).tolist()[::2]
-    return np.linalg.svd(a, compute_uv=False).tolist()
+    e = _embed(a) if _cx(a) else a
+    s = np.linalg.svd(e, compute_uv=False).tolist()
+    thr = 2 * max(e.shape) * 2.0 ** -52 * s[0] if s else 0.0
+    if s and s[0] > 0 and s[-1] <= thr:
+        k = _exponent(e)
+        t, err = _bidiagonal_svals(_ldexp(e, -k))  # (for entries of about 1)
+        s = [math.ldexp(y, k) if x <= thr and y > 4 * err else x for x, y in zip(s, t)]
+    return s[::2] if _cx(a) else s
+
+
+def _householder(x):
+    """(beta, v, tau) of LAPACK's dlarfg for the real vector x: (I - tau v
+    v^T) x = beta e_1 with v[0] = 1; tau = 0 (no reflection) when x[1:] is
+    0."""
+    import math
+    np = _np()
+    alpha = float(x[0])
+    xnorm = float(np.linalg.norm(x[1:])) if len(x) > 1 else 0.0
+    if xnorm == 0:
+        return alpha, None, 0.0
+    beta = -math.copysign(math.hypot(alpha, xnorm), alpha)
+    v = x / (alpha - beta)
+    v[0] = 1.0
+    return beta, v, (beta - alpha) / beta
+
+
+def _bidiagonal_svals(a):
+    """(the singular values of the real array a (entries at most about 1),
+    largest first, and a bound on the error that rounding in reducing a to
+    B adds to them, 0 when every reflection was the identity): a reduced to an upper bidiagonal B by Householder
+    reflections from the left and the right (as LAPACK's dgebrd; an entry
+    already 0 below the diagonal stays exactly 0), then all of B's singular
+    values at once by bisection on Sturm counts of the Golub-Kahan matrix
+    [[0, B^T], [B, 0]] (zero diagonal; off-diagonals d1, e1, d2, ..., dn),
+    which determine them to high relative accuracy (Demmel and Kahan,
+    1990): at most about 1100 / 32 + 64 counts, each 2 n vector steps.
+    (A reflection of k entries applied to a block S changes S by at most
+    4 k eps ||S||_F through rounding: the sum of these bounds the
+    singular values' error, Weyl's.)"""
+    np = _np()
+    A = np.array(a.T if a.shape[0] < a.shape[1] else a, dtype=float)
+    m, n = A.shape
+    b = []
+    err = 0.0
+    for i in range(n):
+        beta, v, tau = _householder(A[i:, i].copy())
+        b.append(abs(beta))
+        if tau and i + 1 < n:
+            S = A[i:, i + 1:]
+            err += 4 * len(v) * 2.0 ** -52 * float(np.linalg.norm(S))
+            A[i:, i + 1:] = S - tau * np.outer(v, v @ S)
+        if i + 1 < n:
+            beta, v, tau = _householder(A[i, i + 1:].copy())
+            b.append(abs(beta))
+            if tau and i + 1 < m:
+                S = A[i + 1:, i + 1:]
+                err += 4 * len(v) * 2.0 ** -52 * float(np.linalg.norm(S))
+                A[i + 1:, i + 1:] = S - tau * np.outer(S @ v, v)
+    tiny, pivmin = 2.0 ** -1040, 2.0 ** -1022  # (below tiny, 0: mid stays a nonzero double)
+    lo = np.zeros(n)
+    hi = np.full(n, 2 * max(b) * (1 + 2.0 ** -40) + 2.0 ** -1000)
+    # (the i-th smallest singular value is at least x when fewer than n + i
+    # + 1 of the Golub-Kahan matrix's eigenvalues, +-sigma, are below x)
+    target = np.array([float(n + i) for i in range(n)])
+    for _ in range(400):
+        live = (hi - lo > 2.0 ** -53 * hi) & (hi > tiny)
+        if not bool(live.any()):
+            break
+        # (from 0 down by 2^32 at a time, then geometric to a factor of 2, then halving)
+        mid = np.where(lo == 0, hi * 2.0 ** -32, np.where(hi > 2 * lo, np.sqrt(lo) * np.sqrt(hi), (lo + hi) / 2))
+        q = -mid
+        count = (q < 0).astype(float)
+        for t in b[:2 * n - 1]:
+            q = np.where(q == 0, -pivmin, q)
+            q = -mid - t * (t / q)
+            count = count + (q < 0)
+        above = count <= target
+        lo = np.where(live & above, mid, lo)
+        hi = np.where(live & ~above, mid, hi)
+    return sorted((0.0 if h <= tiny else (l + h) / 2 for l, h in zip(lo.tolist(), hi.tolist())), reverse=True), err
 
 
 def _inv_array(a):
@@ -1520,18 +1636,22 @@ def _bit_bound(R, E):
 _CALL_WORK = 10 ** 5
 # Laguerre's iterations per root at most (cubically convergent on a squarefree factor)
 _LAGUERRE_STEPS = 50
+# Newton's steps per root at most when a complex polynomial's roots are polished (_polished), and its error bound's
+_POLISH_STEPS = 4
 
 
-def _spectrum_work(n, b):
+def _spectrum_work(n, b, cx=False):
     """An upper bound on the work of _exact_spectrum for n rows of entries of
     at most b bits (bench/sage-charpoly-work measures it): Berkowitz's n^4
     operations on numbers of at most n b bits, and Laguerre's iterations,
     each n operations at a precision of at most 128 + 2 n b bits (twice
-    the coefficients' range), for each of the n roots; in words of 64 bits;
-    and a call's fixed work."""
+    the coefficients' range), for each of the n roots (over a complex
+    field, cx, and _polished's Newton steps and error bound, each 2 n);
+    in words of 64 bits; and a call's fixed work."""
     w = 1 + n * b // 64
     p = 1 + (128 + 2 * n * b) // 64
-    return _CALL_WORK + n ** 4 * w + _LAGUERRE_STEPS * n * n * p * p
+    steps = _LAGUERRE_STEPS + (2 * (_POLISH_STEPS + 1) if cx else 0)
+    return _CALL_WORK + n ** 4 * w + steps * n * n * p * p
 
 
 class _G(object):
@@ -1769,6 +1889,37 @@ def _laguerre(c, x, C):
     return x
 
 
+def _polished(f, x, C):
+    """(x', err): the root x of the polynomial f (highest degree first, over
+    C) after at most _POLISH_STEPS Newton steps on f, and a bound on its
+    error from rounding: 2 deg u sum |f_i| |x'|^i / |f'(x')|, u C's unit
+    roundoff (infinite when f'(x') is 0)."""
+    R = _sa().RealField(C.prec())
+    ulp = R(2) ** (1 - C.prec())
+    n = len(f) - 1
+    for _ in range(_POLISH_STEPS):
+        b, d = f[0], C.zero()
+        for a in f[1:]:
+            d = d * x + b
+            b = b * x + a
+        if not b or not d:
+            break
+        dx = b / d
+        y = x - dx
+        if y == x or abs(dx) <= abs(x) * ulp:
+            x = y
+            break
+        x = y
+    d, size, ax = C.zero(), R.zero(), abs(x)
+    b = f[0]
+    for a in f[1:]:
+        d = d * x + b
+        b = b * x + a
+    for a in f:
+        size = size * ax + abs(a)
+    return x, (2 * n * ulp * size / abs(d)) if d else R("inf")
+
+
 def _poly_roots(c, real, C):
     """The roots of the squarefree polynomial c (highest degree first, over
     C) by Laguerre's iteration from 0 with deflation, smallest first; for a
@@ -1776,12 +1927,23 @@ def _poly_roots(c, real, C):
     precision is real (imaginary), and complex ones come in conjugate pairs."""
     roots = []
     tiny = _sa().RealField(C.prec())(2) ** (40 - C.prec())
+    f = list(c)
     while len(c) > 1:
         z = _laguerre(c, C.zero(), C)
         if real and abs(z.imag()) <= tiny * abs(z):
             z = C(z.real())
-        if abs(z.real()) <= tiny * abs(z):
+        if real and abs(z.real()) <= tiny * abs(z):
             z = C(0, z.imag())
+        if not real:
+            # (a complex polynomial's root: its real or imaginary part is 0
+            # only within the rounding error bound of the root polished on c
+            # itself, not below a fixed fraction of it: 1e-30 + I is a root
+            # of x - (1e-30 + I))
+            z, err = _polished(f, z, C)
+            if abs(z.real()) <= 8 * err:
+                z = C(0, z.imag())
+            if abs(z.imag()) <= 8 * err:
+                z = C(z.real())
         if real and z.imag():
             # (the pair: deflated by x^2 - 2 Re(z) x + |z|^2)
             roots += [z, z.conjugate()]
@@ -1834,9 +1996,12 @@ def _exact_spectrum(rows, cx, b, what, base):
 def _sorted_spectrum(w):
     """Real ones first and ascending, then the complex ones by the size of
     their imaginary part, then their real part, each pair's negative one
-    first (the order of PARI's roots, for Sage)."""
+    first (the order of PARI's roots, for Sage), compared as rounded to
+    the 64 bits they are returned at (a pair's members, polished apart,
+    differ only past them)."""
+    C64 = _sa().ComplexField(64)
     real = sorted(z.real() for z in w if not z.imag())
-    cplx = sorted((z for z in w if z.imag()), key=lambda z: (abs(z.imag()), z.real(), z.imag()))
+    cplx = sorted((z for z in w if z.imag()), key=lambda z: (abs(C64(z).imag()), C64(z).real(), z.imag()))
     return real, cplx
 
 
@@ -1846,11 +2011,18 @@ def _generic_eigenvalues(M, extend=True, algorithm=None):
     64 bits (in ComplexField(64) whatever extend says), the real ones first
     and ascending, then the complex ones by the size of their imaginary
     part, then their real part, each pair's negative one first; with
-    "flint" or "mpmath" in ComplexField of the field's precision.
-    LAPACK's eigenvalues in doubles, of the matrix scaled by a power of 2;
-    when its entries span more than that keeps (_exponents), over a complex
-    field, or over a field of more than 53 bits (whose entries the doubles
-    would round), from the exact characteristic polynomial
+    "flint" or "mpmath" in ComplexField of the field's precision, in the
+    order of their QR iterations (LAPACK's here; diag(1e300, 1e-30) keeps
+    its diagonal's order).  A nonfinite entry is PARI's ValueError (by
+    default).  LAPACK's eigenvalues in doubles, of the matrix scaled by a
+    power of 2; by default over RR, when the exact characteristic
+    polynomial has a repeated root (_repeated_mod_p: LAPACK made the 4-fold
+    1 of [[0,0,0,-1],[1,0,0,4],[0,1,0,-6],[0,0,1,4]] 1 +- 1e-4 +- 1e-4*I,
+    PARI's are exact 1s) and its work is admitted (else LAPACK's, as
+    before), and when the entries span more than the doubles keep
+    (_exponents), over a complex field, or over a field of more than 53
+    bits (whose entries the doubles would round), from the exact
+    characteristic polynomial
     (_exact_spectrum), within the limit matrix.charpoly_work."""
     mp = int(M._base.precision()) > 53
     if algorithm in ("sage", "pari") or (mp and algorithm in ("flint", "mpmath")):
@@ -1859,31 +2031,154 @@ def _generic_eigenvalues(M, extend=True, algorithm=None):
     if algorithm not in (None, "pari_charpoly", "flint", "mpmath"):
         raise ValueError("algorithm value not recognized")
     cx = _is_complex_base(M._base)
-    C = _sa().ComplexField(64 if algorithm in (None, "pari_charpoly") else int(M._base.precision()))
+    pari = algorithm in (None, "pari_charpoly")
+    if pari:
+        # (PARI's conversion of the matrix, before anything else)
+        _pari_finite(M._rows, cx)
+    C = _sa().ComplexField(64 if pari else int(M._base.precision()))
     if M.is_square() and M.nrows() == 0:
         return []
     wide, E = _exponents(M._rows, cx) if M.is_square() else (False, 0)
+    n = M.nrows()
     if M.is_square() and (cx or wide or mp):
         # (and over CC and ComplexField(p): LAPACK's complex eigenvalues aren't in sagebrush's numpy)
-        n = M.nrows()
         what = "the eigenvalues of a %d x %d matrix %s" % (n, n, "over %r" % (M._base,) if cx or mp else "whose entries span more than the doubles' range")
         b = _bit_bound(M._base, E)
-        base = _spectrum_work(n, b)
+        base = _spectrum_work(n, b, cx)
         _spectrum_admit(base, what)
-        real, cplx = _sorted_spectrum(_exact_spectrum(M._rows, cx, b, what, base))
+        roots = _exact_spectrum(M._rows, cx, b, what, base)
+        if not pari and not cx:
+            # (flint's and mpmath's order: LAPACK's, of the matrix scaled to
+            # entries of about 1, whose tiny eigenvalues are 0 there: each
+            # exact root matched to the nearest of them in turn)
+            a, e = _scaled_array(M._rows, M._base)
+            return _matched(roots, [C(z.real, z.imag) * C(2) ** e for z in _lapack_order(_eig(_np(), a)[0])], C)
+        real, cplx = _sorted_spectrum(roots)
         return [C(x) for x in real] + [C(z) for z in cplx]
     np = _np()
+    if pari and M.is_square() and n > 1 and _repeated_mod_p(M._rows):
+        b = _bit_bound(M._base, E)
+        base = _spectrum_work(n, b)
+        if base + _yun_work(n, b) <= _limits_value():
+            what = "the eigenvalues of a %d x %d matrix with repeated eigenvalues" % (n, n)
+            real, cplx = _sorted_spectrum(_exact_spectrum(M._rows, False, b, what, base))
+            return [C(x) for x in real] + [C(z) for z in cplx]
     a, e = _scaled_array(M._rows, M._base)
-    w = [complex(x) for x in _eig(np, a)[0].tolist()]
-    if algorithm in ("flint", "mpmath"):
-        # (LAPACK's order, each conjugate pair's negative one first, as theirs)
-        for i in range(len(w) - 1):
-            if w[i].imag > 0 and w[i + 1] == w[i].conjugate():
-                w[i], w[i + 1] = w[i + 1], w[i]
+    w = _lapack_order(_eig(np, a)[0]) if not pari else [complex(x) for x in _eig(np, a)[0].tolist()]
+    if not pari:
         return [C(z.real, z.imag) * C(2) ** e for z in w]
     s = C(2) ** e
     real, cplx = _sorted_spectrum([C(z.real, z.imag) for z in w])
     return [C(x) * s for x in real] + [z * s for z in cplx]
+
+
+def _lapack_order(w):
+    """LAPACK's eigenvalues w as complex numbers in its order, each
+    conjugate pair's negative one first (as flint's and mpmath's)."""
+    w = [complex(x) for x in w.tolist()]
+    for i in range(len(w) - 1):
+        if w[i].imag > 0 and w[i + 1] == w[i].conjugate():
+            w[i], w[i + 1] = w[i + 1], w[i]
+    return w
+
+
+def _matched(roots, approx, C):
+    """The exact roots, in C, in the order of their approximations approx:
+    for each of these in turn the nearest root not yet taken."""
+    left = [C(z) for z in roots]
+    out = []
+    for t in approx:
+        i = min(range(len(left)), key=lambda j: abs(left[j] - t))
+        out.append(left.pop(i))
+    return out + left
+
+
+def _pari_finite(rows, cx):
+    """PARI's ValueError for an entry that is infinite or NaN, as Sage's
+    conversion of the matrix to PARI gives it."""
+    for r in rows:
+        for x in r:
+            for t in ((x.real(), x.imag()) if cx else (x,)):
+                if t != t or (t and t == t * 2):
+                    raise ValueError("cannot convert NaN or infinity to Pari float")
+
+
+def _limits_value():
+    """The limit matrix.charpoly_work: the exact route for a repeated root
+    over RR is taken only within it (past it LAPACK's eigenvalues, as
+    without the route), never refused."""
+    import _limits
+    return _limits.finalize()["matrix.charpoly_work"]
+
+
+# a prime below 2^20, for _repeated_mod_p: products of two residues and sums
+# of up to 2^23 of them are exact in 64-bit integers
+_Q = 1048573
+
+
+def _repeated_mod_p(rows):
+    """Whether the exact characteristic polynomial of the real square
+    matrix rows may have a repeated root: False when it is squarefree
+    modulo the prime _Q (then it is squarefree over QQ), from its
+    reduction modulo _Q (the matrix's exact entries, dyadic, times a power
+    of 2: integers), by a Hessenberg reduction and Hessenberg's recurrence
+    there in 64-bit integers: about n^3 integer operations in n vector
+    steps, and n^2 scalar ones.  True when it can't tell (a rare unlucky
+    prime: then the exact route decides)."""
+    np = _np()
+    p = _Q
+    A = [[_exact(x, False) for x in r] for r in rows]
+    n = len(A)
+    k = max((t.denominator.bit_length() - 1 for r in A for t in r), default=0)
+
+    H = np.array([[t.numerator * pow(2, k - t.denominator.bit_length() + 1, p) % p for t in r] for r in A], dtype=np.int64)
+    for j in range(n - 2):
+        nz = [i for i in range(j + 1, n) if int(H[i, j])]
+        if not nz:
+            continue
+        r = nz[0]
+        if r != j + 1:
+            H[[r, j + 1], :] = H[[j + 1, r], :]
+            H[:, [r, j + 1]] = H[:, [j + 1, r]]
+        if j + 2 < n:
+            u = H[j + 2:, j] * pow(int(H[j + 1, j]), p - 2, p) % p
+            # (rows i > j + 1 less u_i times row j + 1; then column j + 1
+            # plus the u_i times column i, the similarity's inverse)
+            H[j + 2:, :] = (H[j + 2:, :] - np.outer(u, H[j + 1, :]) % p) % p
+            H[:, j + 1] = (H[:, j + 1] + (H[:, j + 2:] @ u) % p) % p
+    h = H.tolist()
+    P = np.zeros((n + 1, n + 1), dtype=np.int64)
+    P[0, 0] = 1
+    for m in range(1, n + 1):
+        pm = np.zeros(n + 1, dtype=np.int64)
+        pm[1:] = P[m - 1, :-1]
+        pm = (pm - h[m - 1][m - 1] * P[m - 1]) % p
+        t, cs = 1, []
+        for i in range(1, m):
+            t = t * h[m - i][m - i - 1] % p
+            cs.append(t * h[m - i - 1][m - 1] % p)
+        if cs:
+            idx = [m - i - 1 for i in range(1, m)]
+            pm = (pm - (P[idx].T @ np.array(cs, dtype=np.int64)) % p) % p
+        P[m] = pm
+    f = [int(t) for t in P[n].tolist()]
+    g = [t * i % p for i, t in enumerate(f)][1:]
+    while g and not g[-1]:
+        g.pop()
+    a, b = f, g
+    while b:
+        inv = pow(b[-1], p - 2, p)
+        a = list(a)
+        while len(a) >= len(b):
+            q = a[-1] * inv % p
+            s = len(a) - len(b)
+            for i, t in enumerate(b):
+                a[s + i] = (a[s + i] - q * t) % p
+            a.pop()
+            while a and not a[-1]:
+                a.pop()
+        a, b = b, a
+    return len(a) != 1
 
 
 def _eigenvectors_right(M, *args, **kwds):
@@ -2012,7 +2307,7 @@ def _generic_singular_values(M):
     # entries have exponents at most 2 E + log2(n) + 1, at 64 bits)
     what = "the singular values of a %d x %d matrix %s" % (m, n, "whose entries span more than the doubles' range" if wide else "over %r" % (R,))
     bh = _square_bits(R, cx, E, n)
-    base = _square_work(m, n, R, cx) + _spectrum_work(m, bh)
+    base = _square_work(m, n, R, cx) + _spectrum_work(m, bh, cx)
     _spectrum_admit(base, what)
     _sage_ffmat._admit_size(R, m, m)  # (A*A^H's size before it is built)
     w = [R64(z.real()) for z in _exact_spectrum(_hermitian_square(rows, R, cx), cx, bh, what, base)]
@@ -2031,20 +2326,23 @@ def _square_work(m, n, R, cx):
 def _square_bits(R, cx, E, n):
     """An upper bound on the bits of A*A^H's exact entries from
     _hermitian_square, for A's entries' binary exponents at most E in size:
-    exponents at most 2 E + log2(n) + 1, at R's precision (at 64 bits over
-    a complex field, whose parts are rounded to ComplexField(64))."""
-    return _bit_bound(_sa().RealField(max(64, int(R.precision())) if not cx else 64), 2 * E + n.bit_length() + 1)
+    exponents at most 2 E + log2(n) + 1, at R's precision, and at least 64
+    bits."""
+    return _bit_bound(_sa().RealField(max(64, int(R.precision()))), 2 * E + n.bit_length() + 1)
 
 
 def _hermitian_square(rows, R, cx):
     """A*A^H, computed in the field (a complex one by its real and imaginary
     parts in the real field: its exponent range, as an MPFR complex product
-    has)."""
+    has), its entries in the complex field of at least 64 bits and R's
+    precision (not 64 bits alone: over ComplexField(100), A = [[1, 0],
+    [1, 2^-40]] has the entry 1 + 2^-80 in A*A^H, 1 at 64 bits, and a
+    smallest singular value of 6.4e-13, not 0)."""
     import _sage_ffmat
     H = []
     if cx:
         Rr = _sage_ffmat._real_field(R)
-        C64 = _sa().ComplexField(64)
+        C64 = _sa().ComplexField(max(64, int(R.precision())))
         parts = [[(Rr(x.real()), Rr(x.imag())) for x in r] for r in rows]
         for r in parts:
             row = []
@@ -2205,9 +2503,17 @@ def _dd_norm(M, p=2):
     np = _np()
     q = _p_order(p, "matrix norm")
     a = _array(M)
-    if (q == 2 or q == -2) and _cx(a):
-        if not a.size:
-            return RDF(0.0)
+    if not a.size:
+        # (Sage's NumPy (2.4) on an empty matrix: the largest of no sums,
+        # or of no singular values, is 0; the smallest of none NumPy's
+        # ValueError, for -1 when there are no columns, for -Infinity no
+        # rows, for -2 always)
+        m, n = M.nrows(), M.ncols()
+        if q == -2 or (q == -1 and not n) or (q == -float("inf") and not m):
+            raise ValueError("zero-size array to reduction operation minimum which has no identity")
+        return RDF(0.0)
+    if (q == 2 or q == -2) and (_cx(a) or bool(np.isfinite(a).all())):
+        # (the singular values of _svals: the smallest of [[1e100, 1e100], [0, 1]] is 0.707, not 0)
         s = _svals(a)
         return RDF(s[0] if q == 2 else s[-1])
     return RDF(float(np.linalg.norm(a, q)))
@@ -2368,7 +2674,8 @@ def _solve_right(M, B, check=True, extend=True):
     P = _solve_field(M._base, L)
     if P is _sa().SR:
         # (over the Symbolic Ring, as Sage: its matrices solve there)
-        return _sa().matrix(P, [[P(x) for x in r] for r in M._rows]).solve_right(B)
+        # (of M's shape, also with no rows: matrix(F, 0, 2) solves to 2 x k)
+        return _sa().matrix(P, m, n, [P(x) for r in M._rows for x in r]).solve_right(B)
     _sage_ffmat._admit_size(P, max(m, n), k)
     e = [P(x) for x in B.list()]
     b = [e[i * k:(i + 1) * k] for i in range(m)]

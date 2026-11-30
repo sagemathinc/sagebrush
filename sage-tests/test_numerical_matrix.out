@@ -106,3 +106,33 @@ R500-eig | [(-0.372281323269014330, Complex Field with 64 bits of precision), (5
 R500-singular-values | ([0.365966190626257820, 5.46498570421904265], Real Field with 64 bits of precision)
 C100-eig | [2.00000000000000000, 1.00000000000000000*I]
 C100-singular-values | [0.874032048897642142, 2.28824561127073719]
+RR-eig-defective-companion | [1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000]
+RR-eig-order-flint | [1.00000000000000e300, 1.00000000000000e-30]
+RR-eig-order-mpmath | [1.00000000000000e300, 1.00000000000000e-30]
+CC-eig-tiny-real-part | [1.00000000000000008e-30 + 1.00000000000000000*I]
+RR-eig-inf | ValueError cannot convert NaN or infinity to Pari float
+CC-eig-inf | ValueError cannot convert NaN or infinity to Pari float
+lstsq-mixed-rhs-Real Double Field | [[1.0, 1.0]]
+lstsq-mixed-rhs-column-Real Double Field | [1.0]
+lstsq-mixed-rhs-left-Real Double Field | [[1.0], [1.0]]
+lstsq-mixed-rhs-Complex Double Field | [[1.0, 1.0]]
+lstsq-mixed-rhs-column-Complex Double Field | [1.0]
+lstsq-mixed-rhs-left-Complex Double Field | [[1.0], [1.0]]
+sv-graded-Real Double Field | 0.707106781187
+sv-graded-Complex Double Field | 0.707106781187
+sv-graded-Real Field with 53 bits of precision | 0.707106781187
+sv-graded-Complex Field with 53 bits of precision | 0.707106781187
+cond-sv-graded-Real Double Field | '2.0000000000e+100'
+norm-minus-2-graded-Real Double Field | 0.707106781187
+cond-sv-graded-Complex Double Field | '2.0000000000e+100'
+norm-minus-2-graded-Complex Double Field | 0.707106781187
+C100-sv-precision | ([6.43109871076874264e-13, 1.41421356237309505], [6.43109871076874264e-13, 1.41421356237309505])
+C500-sv-precision | ([6.43109871076874264e-13, 1.41421356237309505], [6.43109871076874264e-13, 1.41421356237309505])
+solve-SR-empty-Real Double Field | (2, 1)
+norm-empty-Real Double Field-0-0 | [0.0, 'ValueError', 0.0, 'ValueError', 0.0, 'ValueError', 0.0]
+norm-empty-Real Double Field-1-0 | [0.0, 'ValueError', 0.0, 'ValueError', 0.0, 0.0, 0.0]
+norm-empty-Real Double Field-0-1 | [0.0, 'ValueError', 0.0, 0.0, 0.0, 'ValueError', 0.0]
+solve-SR-empty-Complex Double Field | (2, 1)
+norm-empty-Complex Double Field-0-0 | [0.0, 'ValueError', 0.0, 'ValueError', 0.0, 'ValueError', 0.0]
+norm-empty-Complex Double Field-1-0 | [0.0, 'ValueError', 0.0, 'ValueError', 0.0, 0.0, 0.0]
+norm-empty-Complex Double Field-0-1 | [0.0, 'ValueError', 0.0, 0.0, 0.0, 'ValueError', 0.0]
