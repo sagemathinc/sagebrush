@@ -33,6 +33,8 @@ export type AgentConfig = { model: string; effort: "low" | "medium" | "high" | "
 export const MODELS = { Claude: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"], Codex: ["gpt-5.5-codex", "gpt-6.1-sol"] } as const;
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type ExtraAgent = Agent & { reason?: string };
+/** an imported chat export, read-only: viewed and searched in the page, never sent back to the agent */
+export type ChatArchive = { id: string; agent: string; exported: string; imported: number; bytes: number; entries: Thread["entries"]; messages: Message[] };
 
 const BODY = "Written by an agent for later turns. The full text is read only when an agent asks for this note; each turn sees its name and description in the memory index.";
 
@@ -235,6 +237,68 @@ export class FleetBackend {
   opPage(op: string, args: Record<string, unknown> = {}) { return this.act(op, { ...args, signedBy: "page" }); }
   /** C12: the large scenario (big.ts) */
   touched() { this.changed(); }
+  // ---- chat history storage (E5): what each agent's history takes, trimmed or deleted by age, exported and imported.
+  //  Sizes are estimated from each turn's report (tool output from what it read, thinking and messages from what it
+  //  wrote) until hosts report the bytes they store. Usage counts are kept whatever is trimmed.
+  readonly chatStore = { cut: new Map<string, { tools: number; thinking: number; deleted: number }>(), policy: { on: false, days: 90, tools: true, thinking: true }, archives: [] as ChatArchive[] };
+  static sizes(r: UsageRow) { return { messages: Math.round(r.output * 0.25 + r.input * 0.4), tools: Math.round(r.cacheRead / 60), thinking: Math.round(r.output * 2) }; }
+  storageOf(agent: string) {
+    const c = this.chatStore.cut.get(agent) ?? { tools: 0, thinking: 0, deleted: 0 }, p = this.chatStore.policy, auto = p.on ? this.now - p.days * 86_400_000 : 0;
+    const s = { turns: 0, oldest: 0, messages: 0, tools: 0, thinking: 0 };
+    for (const r of this.usage.rowsIn(this.now, 400 * 86_400_000, agent)) {
+      if (r.t < c.deleted) continue;
+      const z = FleetBackend.sizes(r); s.turns++; if (!s.oldest) s.oldest = r.t;
+      s.messages += z.messages;
+      if (r.t >= c.tools && !(p.tools && r.t < auto)) s.tools += z.tools;
+      if (r.t >= c.thinking && !(p.thinking && r.t < auto)) s.thinking += z.thinking;
+    }
+    return { ...s, total: s.messages + s.tools + s.thinking };
+  }
+  /** what trimming would save: the tool output and/or thinking of turns before a time */
+  trimSavings(agents: string[], before: number, what: { tools: boolean; thinking: boolean; all?: boolean }) {
+    let n = 0;
+    for (const a of agents) { const c = this.chatStore.cut.get(a) ?? { tools: 0, thinking: 0, deleted: 0 };
+      for (const r of this.usage.rowsIn(before, 400 * 86_400_000, a)) { if (r.t < c.deleted) continue; const z = FleetBackend.sizes(r);
+        if (what.all) n += z.messages + (r.t >= c.tools ? z.tools : 0) + (r.t >= c.thinking ? z.thinking : 0);
+        else { if (what.tools && r.t >= c.tools) n += z.tools; if (what.thinking && r.t >= c.thinking) n += z.thinking; } } }
+    return n;
+  }
+  /** trim (tool output, thinking) or delete everything before a time, for some agents; the live threads too */
+  trimChat(agents: string[], before: number, what: { tools: boolean; thinking: boolean; all?: boolean }) {
+    for (const a of agents) {
+      const c = this.chatStore.cut.get(a) ?? { tools: 0, thinking: 0, deleted: 0 };
+      if (what.all) c.deleted = Math.max(c.deleted, before);
+      if (what.tools || what.all) c.tools = Math.max(c.tools, before);
+      if (what.thinking || what.all) c.thinking = Math.max(c.thinking, before);
+      this.chatStore.cut.set(a, c);
+      const t = this.threads.get(a);
+      if (t) {
+        if (what.all) t.entries = t.entries.filter((e) => (e.kind === "turn" ? e.started : e.time) >= before);
+        for (const e of t.entries) if (e.kind === "turn" && e.started < before) {
+          if (what.tools) for (const x of Object.values(e.tools)) x.output = x.output ? "(output trimmed)" : "";
+          if (what.thinking) e.parts = e.parts.filter((p) => p.kind !== "thinking");
+        }
+      }
+    }
+    const verb = what.all ? "delete chat history" : `trim ${[what.tools && "tool output", what.thinking && "thinking"].filter(Boolean).join(" and ")}`;
+    void this.act("ops.record-signed", { op: verb, subject: `${agents.length} agents`, statement: `${verb} before ${new Date(before).toISOString()} for ${agents.map((x) => this.nameOf(x)).join(", ")}`, keyId: "page", sig: "pilot-demo" }).catch(() => {});
+    this.changed();
+  }
+  /** an agent's history as a file: its thread, its messages, its usage (the product decrypts every stored part) */
+  exportChat(agent: string) {
+    const name = this.nameOf(agent);
+    return { format: "sagebrush-chat-export", version: 1, agent: name, exported: new Date(this.now).toISOString(), entries: this.thread(agent).entries,
+      messages: this.messages.filter((m) => m.from === name || m.to === name), usage: this.usage.rowsIn(this.now, 400 * 86_400_000, agent) };
+  }
+  importChat(file: { agent?: string; exported?: string; entries?: unknown[]; messages?: unknown[] }, bytes: number) {
+    if (!file || !Array.isArray(file.entries)) return "That file isn't a chat export.";
+    this.chatStore.archives.unshift({ id: `ar${Date.now().toString(36)}`, agent: String(file.agent ?? "unknown"), exported: String(file.exported ?? ""), imported: this.now, bytes,
+      entries: file.entries as ChatArchive["entries"], messages: (file.messages ?? []) as ChatArchive["messages"] });
+    this.changed();
+    return null;
+  }
+  removeArchive(id: string) { this.chatStore.archives = this.chatStore.archives.filter((x) => x.id !== id); this.changed(); }
+  setChatPolicy(p: Partial<FleetBackend["chatStore"]["policy"]>) { Object.assign(this.chatStore.policy, p); this.changed(); }
   /** what the shell shows: the clock moves the windows on */
   usageNow() { this.usage.tick(this.now); return this.usage; }
   isGone(agent: string) { return agent.startsWith("gone-"); }

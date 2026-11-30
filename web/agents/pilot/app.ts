@@ -32,8 +32,8 @@ type Tab = "chat" | "log" | "usage" | "sensors" | "memory" | "settings";
 const TABS: Tab[] = ["chat", "log", "usage", "sensors", "memory", "settings"];
 type Range = "24h" | "7d" | "30d";
 type By = "agent" | "model" | "host" | "subscription";
-type Route = { view: "hosts" | "all" | "chat" | "search" | "usage" | "audit" | "memory" | "networks" | "policy"; agent?: string; tab: Tab; q?: string; t?: number; range?: Range; by?: By; m?: Metric };
-const VIEWS = ["hosts", "all", "chat", "search", "usage", "audit", "memory", "networks", "policy"];
+type Route = { view: "hosts" | "all" | "chat" | "search" | "usage" | "storage" | "audit" | "memory" | "networks" | "policy"; agent?: string; tab: Tab; q?: string; t?: number; range?: Range; by?: By; m?: Metric };
+const VIEWS = ["hosts", "all", "chat", "search", "usage", "storage", "audit", "memory", "networks", "policy"];
 const ROOT = "/agents";
 let route: Route = parse();
 function parse(): Route {
@@ -86,6 +86,7 @@ const REGIONS: Record<string, () => string> = {
   today: () => { const u = Usage.total(B.usageNow().rowsIn(B.now, DAY)); return `<div><b>${u.turns}</b> turns · <b>${fmt(u.output)}</b> output · <b>${fmt(u.input + u.cacheRead + u.cacheWrite)}</b> input</div><div class="muted">by ${B.agents.filter((a) => a.status !== "archived").length} agents, the last 24 hours · <a href="${href({ view: "usage" })}" data-nav>Usage</a></div>`; },
   usagebody: () => usageBody(),
   memstate: () => memState(),
+  stor: () => storageBody(),
   allbulk: () => allBulk(),
   alllist: () => allList(),
   memlimits: () => memLimits(),
@@ -275,6 +276,7 @@ function top() {
     <span data-region="signing"></span>
     <a href="${href({ view: "all" })}" data-nav class="btn ${route.view === "all" ? "on" : ""}">All agents</a>
     <a href="${href({ view: "usage" })}" data-nav class="btn ${route.view === "usage" ? "on" : ""}">Usage</a>
+    <a href="${href({ view: "storage" })}" data-nav class="btn ${route.view === "storage" ? "on" : ""}">Storage</a>
     <a href="${href({ view: "memory" })}" data-nav class="btn ${route.view === "memory" ? "on" : ""}">Memory</a>
     <a href="${href({ view: "networks" })}" data-nav class="btn ${route.view === "networks" ? "on" : ""}">Networks</a>
     <a href="${href({ view: "audit" })}" data-nav class="btn ${route.view === "audit" ? "on" : ""}">Audit</a>
@@ -313,7 +315,7 @@ function chatView() {
 function searchView() {
   const q = (route.q ?? "").trim(), ql = q.toLowerCase();
   type Hit = { agent: Agent; t: number; where: string; text: string; go: string };
-  const hits: Hit[] = [];
+  const hits: Hit[] = [], archHits: { x: import("./fleet-adapter").ChatArchive; t: number; text: string }[] = [];
   const snip = (s: string) => { const i = s.toLowerCase().indexOf(ql); const a = Math.max(0, i - 60); return (a ? "…" : "") + s.slice(a, i + q.length + 100) + (i + q.length + 100 < s.length ? "…" : ""); };
   if (q.length >= 2) for (const a of B.agents) {
     for (const e of a.thread.entries) {
@@ -323,11 +325,19 @@ function searchView() {
     }
     for (const l of a.log) if (l.line.toLowerCase().includes(ql)) hits.push({ agent: a, t: l.t, where: "log", text: snip(l.line), go: href({ view: "chat", agent: a.name, tab: "log" }) });
   }
+  // (imported archives are searched too: their hits open the archive)
+  if (q.length >= 2) for (const x of B.chatStore.archives) for (const e of x.entries) {
+    const txt = e.kind === "user" ? e.text : e.parts.filter((p) => p.kind === "message").map((p) => (p as { text: string }).text).join("\n");
+    if (txt.toLowerCase().includes(ql)) archHits.push({ x, t: e.kind === "user" ? e.time : e.started, text: snip(txt) });
+  }
+  if (q.length >= 2) for (const x of B.chatStore.archives) for (const m of x.messages) if (m.text.toLowerCase().includes(ql)) archHits.push({ x, t: m.t, text: snip(`${m.from} → ${m.to}: ${m.text}`) });
   for (const m of B.messages) if (q.length >= 2 && m.text.toLowerCase().includes(ql)) { const a = agentByName(m.to) ?? agentByName(m.from); if (a) hits.push({ agent: a, t: m.t, where: `message ${m.from} → ${m.to}`, text: snip(m.text), go: href({ view: "chat", agent: a.name }) }); }
   hits.sort((x, y) => y.t - x.t);
+  archHits.sort((x, y) => y.t - x.t);
   const hl = (s: string) => esc(s).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/&/g, "&amp;").replace(/</g, "&lt;"), "gi"), (m) => `<mark>${m}</mark>`);
   return `<main class="page"><h1>Search</h1><p class="muted">Searched on this computer only: chats are encrypted on the servers, so the page keeps its own index (planned: SQLite full-text, in the browser). ${q.length < 2 ? "Type at least 2 characters." : `${hits.length} result${hits.length === 1 ? "" : "s"} for “${esc(q)}”.`}</p>
-    ${hits.slice(0, 200).map((h) => `<a class="hit" href="${h.go}" data-nav><div class="row"><b>${esc(h.agent.name)}</b><span class="muted">${esc(h.where)}</span><span class="spacer"></span>${ta(h.t)}</div><div class="snip">${hl(h.text)}</div></a>`).join("")}</main>`;
+    ${hits.slice(0, 200).map((h) => `<a class="hit" href="${h.go}" data-nav><div class="row"><b>${esc(h.agent.name)}</b><span class="muted">${esc(h.where)}</span><span class="spacer"></span>${ta(h.t)}</div><div class="snip">${hl(h.text)}</div></a>`).join("")}
+    ${archHits.length ? `<div class="sechead"><h2>In imported archives</h2></div>${archHits.slice(0, 100).map((h) => `<button type="button" class="hit linkish" data-arch-open="${h.x.id}"><div class="row"><b>${esc(h.x.agent)}</b><span class="muted">archive</span><span class="spacer"></span>${ta(h.t)}</div><div class="snip">${hl(h.text)}</div></button>`).join("")}` : ""}</main>`;
 }
 // ---- usage (usage.ts): tokens by agent, model, host or subscription over time; the subscriptions' weekly limits
 const DAY = 86_400_000, HOUR = 3_600_000;
@@ -412,16 +422,22 @@ function outlookCard(p: Provider) {
 }
 
 function auditView() {
+  auditShown = 200; auditHtml = "";
   return `<main class="page"><h1>Audit trail</h1><input id="af" placeholder="Filter (agent, host, action…)"><div id="al"></div></main>`;
 }
+// (E4: the newest 200 entries, and 200 more on asking; the filter searches every entry)
+let auditShown = 200, auditHtml = "";
 function fillAudit() {
   const q = ((document.getElementById("af") as HTMLInputElement)?.value ?? "").toLowerCase(), el = document.getElementById("al"); if (!el) return;
-  el.innerHTML = `<table class="agents"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>On</th><th>Detail</th></tr></thead><tbody>${B.audit.filter((x) => !q || JSON.stringify(x).toLowerCase().includes(q)).slice(0, 300).map((x) => `<tr><td>${ta(x.t)}</td><td>${esc(x.actor)}</td><td>${esc(x.action)}</td><td>${esc(x.target)}</td><td class="muted">${esc(x.detail ?? "")}</td></tr>`).join("")}</tbody></table>`;
+  const all = B.audit.filter((x) => !q || JSON.stringify(x).toLowerCase().includes(q));
+  const html = `<div class="muted small pad">${all.length.toLocaleString()} entr${all.length === 1 ? "y" : "ies"}${q ? " match" : ""}; showing the newest ${Math.min(auditShown, all.length).toLocaleString()}</div><table class="agents"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>On</th><th>Detail</th></tr></thead><tbody>${all.slice(0, auditShown).map((x) => `<tr><td>${ta(x.t)}</td><td>${esc(x.actor)}</td><td>${esc(x.action)}</td><td>${esc(x.target)}</td><td class="muted">${esc(x.detail ?? "")}</td></tr>`).join("")}</tbody></table>${all.length > auditShown ? `<button class="small" data-audit-more>Show ${Math.min(200, all.length - auditShown)} more</button>` : ""}`;
+  if (html !== auditHtml) { el.innerHTML = html; auditHtml = html; refreshTimes(el); }
 }
 // ---- every agent (C9): one table (or cards) with what you'd otherwise open each agent to see, filtered, grouped,
 // sorted, and changed several at a time
 let allQ = "", allGroup: "none" | "host" | "model" | "subscription" | "status" | "network" = "none", allSort: "recent" | "name" | "output" | "status" = "name", allCards = false;
 const allSel = new Set<string>();
+let allLast: string | null = null;
 function allView() {
   if (route.q !== undefined) allQ = route.q;
   const opt = <T extends string>(id: string, cur: T, o: Record<T, string>) => `<select id="${id}">${(Object.keys(o) as T[]).map((k) => `<option value="${k}" ${cur === k ? "selected" : ""}>${o[k]}</option>`).join("")}</select>`;
@@ -479,6 +495,97 @@ function bulkSet(field: string, value: string) {
   const ok = ids.filter(fits), change: Partial<AgentConfig> = field === "fast" ? { fast: value === "1" } : field === "effort" ? { effort: value as AgentConfig["effort"] } : field === "model" ? { model: value } : { sub: value };
   B.configure(ok, change);
   toast(`Set ${field === "sub" ? "subscription" : field} for ${ok.length} agent${ok.length === 1 ? "" : "s"}${ok.length < ids.length ? `; ${ids.length - ok.length} of another provider left as they are` : ""}`);
+}
+
+// ---- chat history storage (E5): keep everything if you like (it's billed per GB), or trim and delete old parts, with
+// export before and import after
+const storSel = new Set<string>();
+let storLast: string | null = null;
+function storageView() {
+  return `<main class="page wide"><h1>Chat history storage</h1>
+    <p class="muted">Every agent's chat, with its tool calls and output and its thinking, is kept encrypted in your storage, billed per GB. Keep all of it if you like: this page loads the recent part of a chat and fetches older parts only when you scroll back or search. Or trim what has no lasting value (tool output and thinking are most of it), and delete old history, after exporting it if you want a copy.</p>
+    <div data-region="stor"></div></main>`;
+}
+type StorRow = { id: string; name: string; status: string; s: ReturnType<FleetBackend["storageOf"]> };
+function storRows(): StorRow[] {
+  const ids = new Set(B.usage.rows.map((r) => r.agent));
+  for (const a of B.agents) ids.add(a.id);
+  return [...ids].map((id) => { const a = B.agent(id); return { id, name: a?.name ?? B.usage.rows.find((r) => r.agent === id)?.name ?? id, status: a?.status ?? "archived", s: B.storageOf(id) }; }).sort((x, y) => y.s.total - x.s.total);
+}
+let storMemo = { key: "", html: "" };
+function storageBody() {
+  const key = `${Math.floor(Date.now() / 2000)}|${[...storSel].join(",")}|${B.chatStore.archives.length}|${JSON.stringify(B.chatStore.policy)}|${[...B.chatStore.cut.values()].map((c) => c.tools + c.thinking + c.deleted).join(",")}`;
+  if (storMemo.key === key) return storMemo.html;
+  const rows = storRows(), tot = rows.reduce((t, r) => ({ messages: t.messages + r.s.messages, tools: t.tools + r.s.tools, thinking: t.thinking + r.s.thinking }), { messages: 0, tools: 0, thinking: 0 });
+  const all = tot.messages + tot.tools + tot.thinking || 1, P = B.chatStore.policy;
+  const seg = (v: number, c: string, l: string) => `<span style="width:${((v / all) * 100).toFixed(2)}%;background:${c}" title="${l}: ${bytes(v)}"></span>`;
+  const sel = rows.filter((r) => storSel.has(r.id)), allOn = rows.length > 0 && rows.every((r) => storSel.has(r.id));
+  const html = `<section class="card"><div class="row"><b>${bytes(all)}</b><span class="muted">of chat history across ${rows.length} agents</span></div>
+      <div class="stack">${seg(tot.tools, "#c9772e", "Tool calls and output")}${seg(tot.thinking, "#5b7fb8", "Thinking")}${seg(tot.messages, "#2f5d50", "Messages")}</div>
+      <div class="legend"><span><i style="background:#c9772e"></i>tool calls and output ${bytes(tot.tools)}</span><span><i style="background:#5b7fb8"></i>thinking ${bytes(tot.thinking)}</span><span><i style="background:#2f5d50"></i>messages ${bytes(tot.messages)}</span></div></section>
+    <section class="card"><div class="row"><b>Automatic trimming</b><span class="st ${P.on ? "idle" : ""}">${P.on ? "on" : "off: everything is kept"}</span><span class="spacer"></span><button class="small" data-stor="policy">${P.on ? "Change…" : "Turn on…"}</button></div>
+      <div class="muted small">${P.on ? `Turns older than ${P.days} days lose their ${[P.tools && "tool output", P.thinking && "thinking"].filter(Boolean).join(" and ")}; messages are kept.` : "Off by default: nothing is removed unless you choose to."}</div></section>
+    <div class="row controls"><b>${sel.length ? `${sel.length} selected` : "Select agents, or act on all"}</b><span class="spacer"></span>
+      <button class="small" data-stor="export">Export${sel.length ? "" : " all"}…</button><button class="small" data-stor="trim">Trim${sel.length ? "" : " all"}…</button><button class="small" data-stor="delete">Delete old history…</button><button class="small" data-stor="import">Import…</button></div>
+    <table class="agents fixed stor"><colgroup><col style="width:34px"><col style="width:22%"><col><col><col><col><col><col></colgroup>
+      <thead><tr><th class="ck"><input type="checkbox" data-storsel="*" ${allOn ? "checked" : ""}></th><th>Agent</th><th class="num">Turns kept</th><th>Oldest</th><th class="num">Messages</th><th class="num">Tool output</th><th class="num">Thinking</th><th class="num">Total</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr class="${storSel.has(r.id) ? "sel" : ""}"><td class="ck"><input type="checkbox" data-storsel="${esc(r.id)}" ${storSel.has(r.id) ? "checked" : ""}></td><td><span class="dot ${r.status}"></span> ${esc(r.name)}${r.status === "archived" ? ` <span class="muted">(archived)</span>` : ""}</td>
+        <td class="num">${r.s.turns.toLocaleString()}</td><td>${r.s.oldest ? ta(r.s.oldest) : `<span class="muted">none</span>`}</td><td class="num">${bytes(r.s.messages)}</td><td class="num">${bytes(r.s.tools)}</td><td class="num">${bytes(r.s.thinking)}</td><td class="num"><b>${bytes(r.s.total)}</b></td></tr>`).join("")}</tbody></table>
+    <div class="sechead"><h2>Imported archives</h2></div>
+    ${B.chatStore.archives.map((x) => `<div class="card row"><b>${esc(x.agent)}</b><span class="muted">exported ${esc(x.exported.slice(0, 10))} · ${x.entries.length} entries · ${bytes(x.bytes)} · imported ${ta(x.imported)}</span><span class="spacer"></span><button class="small" data-arch-open="${x.id}">Open</button><button class="small quiet" data-arch-del="${x.id}">Remove…</button></div>`).join("") || `<div class="muted pad">None. Import an export to read and search it here again; it stays read-only.</div>`}`;
+  storMemo = { key, html };
+  return html;
+}
+function storTargets() { const sel = [...storSel]; return sel.length ? sel : storRows().map((r) => r.id); }
+const nameFor = (id: string) => B.agent(id)?.name ?? B.usage.rows.find((r) => r.agent === id)?.name ?? id;
+function storExport(ids = storTargets()) {
+  for (const id of ids) { const blob = new Blob([JSON.stringify(B.exportChat(id), null, 1)], { type: "application/json" }), u = URL.createObjectURL(blob);
+    Object.assign(document.createElement("a"), { href: u, download: `chat-${nameFor(id)}-${new Date(B.now).toISOString().slice(0, 10)}.json` }).click(); setTimeout(() => URL.revokeObjectURL(u), 1000); }
+  toast(`Exported ${ids.length} chat${ids.length === 1 ? "" : "s"}`);
+}
+function trimDialog(mode: "trim" | "delete") {
+  const ids = storTargets(), del = mode === "delete";
+  dialog(del ? "Delete old chat history" : "Trim chat history", `<form id="tr"><p class="muted">${ids.length === storRows().length ? "Every agent" : `${ids.length} selected agent${ids.length === 1 ? "" : "s"}`}. ${del ? "Turns older than this are deleted for good: messages, tool output and thinking. Usage counts are kept." : "Turns older than this keep their messages and lose what you choose."}</p>
+    <label>Older than <span class="row"><input name="d" type="number" min="0" value="${del ? 21 : 14}" style="width:90px"> days</span></label>
+    ${del ? "" : `<label class="inline"><input type="checkbox" name="tools" checked> tool calls' output</label><label class="inline"><input type="checkbox" name="thinking" checked> thinking</label>`}
+    <p id="tr-prev"></p><div class="row"><button class="danger" id="tr-go">${del ? "Delete" : "Trim"}</button><button type="button" id="tr-exp">Export them first</button><button type="button" id="tr-no">Cancel</button></div></form>`, (box, close) => {
+    const f = $("#tr", box) as HTMLFormElement, val = () => { const d = Math.max(0, Number((f.elements.namedItem("d") as HTMLInputElement).value) || 0); return { before: B.now - d * 86_400_000, what: del ? { tools: true, thinking: true, all: true } : { tools: (f.elements.namedItem("tools") as HTMLInputElement).checked, thinking: (f.elements.namedItem("thinking") as HTMLInputElement).checked } }; };
+    const show = () => { const v = val(), n = B.trimSavings(ids, v.before, v.what); $("#tr-prev", box).innerHTML = `Frees <b>${bytes(n)}</b>.`; ($("#tr-go", box) as HTMLButtonElement).disabled = !n; };
+    f.addEventListener("input", show); show();
+    $("#tr-exp", box).onclick = () => storExport(ids);
+    $("#tr-no", box).onclick = close;
+    f.onsubmit = (e) => {
+      e.preventDefault(); const v = val(), n = B.trimSavings(ids, v.before, v.what); close();
+      const go = () => { B.trimChat(ids, v.before, v.what); toast(`${del ? "Deleted" : "Trimmed"}: ${bytes(n)} freed`); };
+      if (del) confirmDialog("Delete this history for good?", `<p>${bytes(n)} of chat history from ${ids.length} agent${ids.length === 1 ? "" : "s"}, older than ${new Date(v.before).toLocaleDateString()}. It can't be recovered unless you exported it.</p>`, "Delete", go, { typeToConfirm: "delete" }); else go();
+    };
+  });
+}
+function policyDialog() {
+  const P = B.chatStore.policy;
+  dialog("Automatic trimming", `<form id="po"><label class="inline"><input type="checkbox" name="on" ${P.on ? "checked" : ""}> Trim automatically</label>
+    <label>Turns older than <span class="row"><input name="days" type="number" min="1" value="${P.days}" style="width:90px"> days lose their</span></label>
+    <label class="inline"><input type="checkbox" name="tools" ${P.tools ? "checked" : ""}> tool output</label><label class="inline"><input type="checkbox" name="thinking" ${P.thinking ? "checked" : ""}> thinking</label>
+    <p class="muted small">Messages are always kept. Export first if you may want the rest.</p><div class="row"><button class="primary">Save</button><button type="button" id="po-no">Cancel</button></div></form>`, (box, close) => {
+    const f = $("#po", box) as HTMLFormElement, c = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).checked;
+    $("#po-no", box).onclick = close;
+    f.onsubmit = (e) => { e.preventDefault(); B.setChatPolicy({ on: c("on"), tools: c("tools"), thinking: c("thinking"), days: Math.max(1, Number((f.elements.namedItem("days") as HTMLInputElement).value) || 90) }); close(); };
+  });
+}
+function chatImportDialog() {
+  dialog("Import chat history", `<form id="ci"><label>Exported chat files (JSON) <input type="file" name="f" accept=".json,application/json" multiple></label><p class="muted small">They become read-only archives here: open them, and search them from the search box. Nothing is sent to any agent.</p><div id="ci-res" class="muted"></div><div class="row"><button type="button" id="ci-no">Close</button></div></form>`, (box, close) => {
+    $("#ci-no", box).onclick = close;
+    (($("#ci", box) as HTMLFormElement).elements.namedItem("f") as HTMLInputElement).onchange = async (e) => {
+      const out: string[] = [];
+      for (const file of Array.from((e.target as HTMLInputElement).files ?? [])) { let err: string | null; try { err = B.importChat(JSON.parse(await file.text()), file.size); } catch { err = "not JSON"; } out.push(`${esc(file.name)}: ${err ? esc(err) : "imported"}`); }
+      $("#ci-res", box).innerHTML = out.join("<br>");
+    };
+  });
+}
+function archiveDialog(id: string) {
+  const x = B.chatStore.archives.find((y) => y.id === id); if (!x) return;
+  const text = (e: (typeof x.entries)[number]) => e.kind === "user" ? `<div class="bubble">${md(e.text)}</div>` : `<div class="arc-turn"><div class="muted small">${new Date(e.started).toLocaleString()}</div>${e.parts.filter((p) => p.kind === "message").map((p) => md((p as { text: string }).text)).join("")}${Object.values(e.tools).map((t) => `<div class="small"><code>${esc(t.name ?? t.tool)}</code> ${esc(t.summary ?? "")}</div>`).join("")}</div>`;
+  dialog(`${esc(x.agent)} (archive)`, `<div class="arc">${x.entries.slice(-300).map(text).join("") || `<div class="muted">No entries.</div>`}${x.messages.map((m) => `<div class="small"><b>${esc(m.from)} → ${esc(m.to)}</b> ${esc(m.text)}</div>`).join("")}</div>`, () => {});
 }
 
 // ---- memory (C1-C5): searchable, sorted by use, cleaned up by age or by an agent, imported and exported, with its limits
@@ -609,15 +716,16 @@ function limitsDialog() {
 }
 
 // ---- networks (C7, C8): a picture of each network, its edges weighted by the messages they carried; a pause per network
-let netRange: "24h" | "7d" | "all" = "7d";
+let netRange: "15m" | "1h" | "24h" | "7d" | "all" = "24h";
+const NET_RANGE = { "15m": ["15 minutes", 15 * 60_000], "1h": ["1 hour", 3_600_000], "24h": ["24 hours", 86_400_000], "7d": ["7 days", 7 * 86_400_000], all: ["all time", Infinity] } as const;
 function networksView() {
   return `<main class="page wide"><h1>Agent networks</h1>
     <p class="muted">A network is who may message whom: everyone with everyone (a swarm, a complete graph), or members with a hub only (a coordinator and its workers, a star). On one host messages go over its local bus, across hosts through the relay.</p>
-    <div class="row controls"><span class="muted">messages in</span><div class="seg">${(["24h", "7d", "all"] as const).map((r) => `<button type="button" data-netrange="${r}" class="${netRange === r ? "on" : ""}">${r === "24h" ? "24 hours" : r === "7d" ? "7 days" : "all time"}</button>`).join("")}</div><span class="spacer"></span><button class="small primary" id="net-new">+ New network</button></div>
+    <div class="row controls"><span class="muted">messages in</span><div class="seg">${(Object.keys(NET_RANGE) as (keyof typeof NET_RANGE)[]).map((r) => `<button type="button" data-netrange="${r}" class="${netRange === r ? "on" : ""}">${NET_RANGE[r][0]}</button>`).join("")}</div><span class="spacer"></span><button class="small primary" id="net-new">+ New network</button></div>
     <div data-region="nets" class="nets"></div></main>`;
 }
 function netCards() {
-  const t0 = netRange === "all" ? 0 : B.now - (netRange === "24h" ? 1 : 7) * 86_400_000, msgs = B.messages.filter((m) => m.t >= t0 && m.from !== "you");
+  const t0 = B.now - NET_RANGE[netRange][1], msgs = B.messages.filter((m) => m.t >= t0 && m.from !== "you");
   return B.networks.map((n) => {
     const ids = n.members.filter((id) => B.agent(id)), names = new Map(ids.map((id) => [B.agent(id)!.name, id])), count = new Map<string, number>();
     for (const m of msgs) { const a = m.from, b = m.to; if (!names.has(a) || !names.has(b)) continue; const k = a < b ? `${a}|${b}` : `${b}|${a}`; count.set(k, (count.get(k) ?? 0) + 1); }
@@ -696,8 +804,8 @@ function draw() {
   if (a && route.agent && route.agent !== a.name) return go({ view: route.view, agent: a.name, tab: route.tab, t: route.t }, true);
   const key = `${route.view}|${route.agent ?? ""}|${route.tab}|${route.q ?? ""}|${route.t ?? ""}`;
   detachChat(); // (not disposed: re-placed below with its scroll position)
-  document.title = `${a ? a.name + " · " : ""}${{ hosts: "Hosts", chat: "Chat", search: "Search", all: "All agents", usage: "Usage", audit: "Audit", memory: "Memory", networks: "Networks", policy: "Policy" }[route.view]} · Sagebrush Agents`;
-  const body = route.view === "hosts" ? hostsView() : route.view === "chat" ? chatView() : route.view === "search" ? searchView() : route.view === "all" ? allView() : route.view === "usage" ? usageView() : route.view === "audit" ? auditView() : route.view === "memory" ? memoryView() : route.view === "networks" ? networksView() : policyView();
+  document.title = `${a ? a.name + " · " : ""}${{ hosts: "Hosts", chat: "Chat", search: "Search", all: "All agents", usage: "Usage", storage: "Storage", audit: "Audit", memory: "Memory", networks: "Networks", policy: "Policy" }[route.view]} · Sagebrush Agents`;
+  const body = route.view === "hosts" ? hostsView() : route.view === "chat" ? chatView() : route.view === "search" ? searchView() : route.view === "all" ? allView() : route.view === "usage" ? usageView() : route.view === "storage" ? storageView() : route.view === "audit" ? auditView() : route.view === "memory" ? memoryView() : route.view === "networks" ? networksView() : policyView();
   $("#app").innerHTML = top() + body + `<div id="toast" class="toast" hidden></div>`;
   cache.clear();
   drawnKey = key;
@@ -748,6 +856,17 @@ function dialog(title: string, inner: string, onMount: (box: HTMLElement, close:
   $(".x", d).onclick = close;
   onMount(d, close);
   d.showModal();
+}
+/** E1: every remove, stop and archive asks first, saying what is lost; the button says the action */
+function confirmDialog(title: string, body: string, ok: string, onOk: () => void, opts: { typeToConfirm?: string } = {}) {
+  dialog(title, `<div class="confirm">${body}${opts.typeToConfirm ? `<label>Type <b>${esc(opts.typeToConfirm)}</b> to confirm <input id="cf-type" autocomplete="off" spellcheck="false"></label>` : ""}
+    <div class="row"><button class="danger" id="cf-ok" ${opts.typeToConfirm ? "disabled" : ""}>${esc(ok)}</button><button id="cf-no">Cancel</button></div></div>`, (box, close) => {
+    const okBtn = $("#cf-ok", box) as HTMLButtonElement;
+    if (opts.typeToConfirm) ($("#cf-type", box) as HTMLInputElement).oninput = (e) => { okBtn.disabled = (e.target as HTMLInputElement).value.trim() !== opts.typeToConfirm; };
+    okBtn.onclick = () => { close(); onOk(); };
+    $("#cf-no", box).onclick = close;
+    (opts.typeToConfirm ? $("#cf-type", box) : $("#cf-no", box)).focus();
+  });
 }
 const copyBtn = (text: string, label = "Copy") => `<button type="button" class="small copy" data-copy="${esc(text)}">${label}</button>`;
 function pairDialog() {
@@ -828,8 +947,8 @@ function sensorDialog(agentId: string) {
 function networkDialog() {
   dialog("New agent network", `<form id="nf"><label>Name <input name="name" value="reviewers" required></label>
     <label>Who may message whom <select name="rule"><option value="all">Everyone with everyone (a swarm: complete graph)</option><option value="via-coordinator">Members with a hub only (a coordinator: star)</option></select></label>
-    <label id="nf-hub" hidden>Hub <select name="hub">${B.agents.filter((a) => a.status !== "archived").map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
-    <fieldset class="scrolly"><legend>Members</legend>${B.agents.filter((a) => a.status !== "archived").map((a) => `<label class="inline"><input type="checkbox" name="m" value="${a.id}"> ${esc(a.name)}</label>`).join("")}</fieldset>
+    <label id="nf-hub" hidden>Hub: the agent at the star's center. Members message it and it messages them; members don't message each other here. <select name="hub">${B.agents.filter((a) => a.status !== "archived").map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
+    <fieldset class="scrolly"><legend>Members <span class="muted small">(shift-click selects a range)</span></legend>${B.agents.filter((a) => a.status !== "archived").map((a) => `<label class="inline"><input type="checkbox" name="m" value="${a.id}"> ${esc(a.name)}</label>`).join("")}</fieldset>
     <div class="row"><button class="primary">Create</button><button type="button" id="nfc">Cancel</button></div></form>`, (box, close) => {
     const f = $("#nf", box) as HTMLFormElement, rule = f.elements.namedItem("rule") as HTMLSelectElement, hub = f.elements.namedItem("hub") as HTMLSelectElement;
     rule.onchange = () => { $("#nf-hub", box).hidden = rule.value !== "via-coordinator"; };
@@ -844,6 +963,17 @@ function networkDialog() {
 }
 
 // ---- events (delegated: they survive every redraw)
+// (E2: in a list of checkboxes (a dialog's fieldset), shift-click sets the whole range to the clicked box's state)
+let lastBox: HTMLInputElement | null = null;
+document.addEventListener("click", (ev) => {
+  const b = (ev.target as HTMLElement).closest?.("fieldset input[type=checkbox]") as HTMLInputElement | null; if (!b) return;
+  const fs = b.closest("fieldset")!;
+  if (ev.shiftKey && lastBox && lastBox !== b && lastBox.closest("fieldset") === fs) {
+    const boxes = Array.from(fs.querySelectorAll<HTMLInputElement>("input[type=checkbox]")), i = boxes.indexOf(lastBox), j = boxes.indexOf(b);
+    for (const x of boxes.slice(Math.min(i, j), Math.max(i, j) + 1)) x.checked = b.checked;
+  }
+  lastBox = b;
+}, true);
 document.addEventListener("click", (ev) => {
   const t = ev.target as HTMLElement;
   if (t.closest(".chat-host")) return;
@@ -851,7 +981,10 @@ document.addEventListener("click", (ev) => {
   if (nav && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); history.pushState(null, "", nav.getAttribute("href")!); route = parse(); return draw(); }
   const sel = t.closest<HTMLInputElement>("input[data-allsel]");
   if (sel) {
-    const ids = sel.dataset.allsel === "*" ? allRows().map((r) => r.a.id) : [sel.dataset.allsel!];
+    // (E2: shift-click selects the range from the last box clicked)
+    const order = allRows().map((r) => r.a.id), at = order.indexOf(sel.dataset.allsel!), from = allLast ? order.indexOf(allLast) : -1;
+    const ids = sel.dataset.allsel === "*" ? order : ev.shiftKey && at >= 0 && from >= 0 ? order.slice(Math.min(at, from), Math.max(at, from) + 1) : [sel.dataset.allsel!];
+    if (sel.dataset.allsel !== "*") allLast = sel.dataset.allsel!;
     for (const id of ids) if (sel.checked) allSel.add(id); else allSel.delete(id);
     setRegion("alllist", allList()); setRegion("allbulk", allBulk()); return;
   }
@@ -864,13 +997,30 @@ document.addEventListener("click", (ev) => {
     const ids = [...allSel].filter((id) => B.agent(id)), op = bk.dataset.bulk;
     if (op === "clear") allSel.clear();
     else if (op === "pin" || op === "unpin") B.configure(ids, { pinned: op === "pin" });
-    else if (op === "stop" && confirm(`Stop ${ids.length} agents? Their running turns are interrupted.`)) for (const id of ids) B.stop(id);
+    else if (op === "stop") return confirmDialog(`Stop ${ids.length} agents?`, `<p>Their running turns are interrupted and they take no new ones. You can restart them; nothing is deleted.</p>`, `Stop ${ids.length}`, () => { for (const id of ids) B.stop(id); setRegion("alllist", allList()); });
     else if (op === "restart") for (const id of ids) B.restart(id);
     setRegion("alllist", allList()); setRegion("allbulk", allBulk()); return;
   }
   const sh = t.closest<HTMLElement>("[data-side-host]");
   if (sh) { const id = sh.dataset.sideHost!; if (sideShut.has(id)) sideShut.delete(id); else sideShut.add(id); setRegion("side", sidebar()); return; }
   const rowGo = t.closest("[data-go]") as HTMLElement | null;
+  if (t.closest("[data-audit-more]")) { auditShown += 200; fillAudit(); return; }
+  const ss = t.closest<HTMLInputElement>("input[data-storsel]");
+  if (ss) {
+    const order = storRows().map((r) => r.id), at = order.indexOf(ss.dataset.storsel!), from = storLast ? order.indexOf(storLast) : -1;
+    const ids = ss.dataset.storsel === "*" ? order : ev.shiftKey && at >= 0 && from >= 0 ? order.slice(Math.min(at, from), Math.max(at, from) + 1) : [ss.dataset.storsel!];
+    if (ss.dataset.storsel !== "*") storLast = ss.dataset.storsel!;
+    for (const id of ids) if (ss.checked) storSel.add(id); else storSel.delete(id);
+    setRegion("stor", storageBody()); return;
+  }
+  const sb = t.closest<HTMLElement>("[data-stor],[data-arch-open],[data-arch-del]");
+  if (sb && !sb.closest("dialog")) {
+    const op = sb.dataset.stor;
+    if (op === "export") storExport(); else if (op === "trim") trimDialog("trim"); else if (op === "delete") trimDialog("delete"); else if (op === "import") chatImportDialog(); else if (op === "policy") policyDialog();
+    else if (sb.dataset.archOpen) archiveDialog(sb.dataset.archOpen);
+    else if (sb.dataset.archDel) { const x = B.chatStore.archives.find((y) => y.id === sb.dataset.archDel); if (x) confirmDialog("Remove this archive?", `<p>The imported copy of ${esc(x.agent)}'s chat leaves this page. Your exported file isn't touched.</p>`, "Remove", () => B.removeArchive(x.id)); }
+    return;
+  }
   const la = t.closest<HTMLElement>("[data-logall]");
   if (la) { logAll = la.dataset.logall!; const el = document.querySelector<HTMLElement>(".tabbody"), h0 = el?.scrollHeight ?? 0; refresh(); if (el) el.scrollTop += el.scrollHeight - h0; return; }
   if (rowGo && !t.closest("button,input,select,label")) { ev.preventDefault(); history.pushState(null, "", rowGo.dataset.go!); route = parse(); return draw(); }
@@ -880,7 +1030,12 @@ document.addEventListener("click", (ev) => {
   if (d.copy !== undefined) { void navigator.clipboard?.writeText(d.copy).then(() => { el.textContent = "Copied"; setTimeout(() => (el.textContent = "Copy"), 1200); }, () => toast("Copy failed: select and copy instead")); return; }
   if (el.closest("dialog")) return;
   ev.preventDefault();
-  if (d.act) { const [op, id] = d.act.split(":"); if (op === "stop") B.stop(id); else if (op === "restart") B.restart(id); else B.archive(id); }
+  if (d.act) {
+    const [op, id] = d.act.split(":"), a = B.agent(id), n = esc(a?.name ?? "the agent");
+    if (op === "restart") B.restart(id);
+    else if (op === "stop") confirmDialog(`Stop ${a?.name}?`, `<p>${n}'s running turn is interrupted and it takes no new ones. You can restart it later; nothing is deleted.</p>`, "Stop", () => B.stop(id));
+    else confirmDialog(`Archive ${a?.name}?`, `<p>${n} is stopped for good and its chat becomes read-only. Its history and usage stay; it's hidden unless you show archived agents.</p>`, "Archive", () => B.archive(id));
+  }
   else if (d.answer) { const [id, att, ok] = d.answer.split(":"); B.answer(id, att, ok === "1"); }
   else if (d.login) { B.renewLogin(d.login); toast("Signed in again: the subscription's agents go on."); }
   else if (d.scen) {
@@ -891,7 +1046,7 @@ document.addEventListener("click", (ev) => {
   }
   else if (d.rec) { const [id, action] = d.rec.split(":"); B.resolve(id, action as "restart" | "dismiss"); if (action === "restart") toast("Restarting dev-server (signed)…"); }
   else if (d.sensorAdd) sensorDialog(d.sensorAdd);
-  else if (d.sensorDel) B.removeSensor(d.sensorDel);
+  else if (d.sensorDel) { const x = B.sensors.find((y) => y.id === d.sensorDel); confirmDialog("Remove this sensor?", `<p><b>${esc(x?.title ?? "")}</b>: ${esc(B.agent(x?.agent ?? "")?.name ?? "its agent")} won't be woken by it any more.</p>`, "Remove", () => B.removeSensor(d.sensorDel!)); }
   else if (d.mem === "toggle") B.setMemoryOn(!B.memory.on);
   else if (d.mem === "export") memExport();
   else if (d.mem === "cleanup") cleanupDialog();
@@ -903,7 +1058,7 @@ document.addEventListener("click", (ev) => {
   else if (d.noteDel) noteDeleteDialog(d.noteDel);
   else if (d.netPause) { const n = B.networks.find((x) => x.id === d.netPause); if (n) { B.setNetworkPaused(n.id, !n.paused); toast(n.paused ? `Paused ${n.name}: its members stop, and messages wait` : `Resumed ${n.name}`); } }
   else if (d.netrange) { netRange = d.netrange as typeof netRange; document.querySelectorAll<HTMLElement>("[data-netrange]").forEach((b) => b.classList.toggle("on", b.dataset.netrange === netRange)); setRegion("nets", netCards()); }
-  else if (d.netDel) B.removeNetwork(d.netDel);
+  else if (d.netDel) { const n = B.networks.find((x) => x.id === d.netDel); if (n) confirmDialog(`Remove the network ${n.name}?`, `<p>Its ${n.members.length} agents can no longer message each other through it (agents stay, and so do other networks they're in). Making it again means choosing every member${n.coordinator ? " and its hub" : ""} again.</p>`, "Remove network", () => B.removeNetwork(n.id), { typeToConfirm: n.name }); }
   else if (el.id === "pair") pairDialog();
   else if (el.id === "new") newAgentDialog();
   else if (el.id === "net-new") networkDialog();

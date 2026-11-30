@@ -268,7 +268,7 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
       <button class="small pc-danger" data-pc="stop">Stop</button>`;
     const q = queues.get(a.id) ?? [];
     queueEl.hidden = !q.length;
-    queueEl.innerHTML = q.map((t, i) => `<div class="pc-q"><span class="pc-small">Queued ${i + 1}</span> ${esc(t.length > 140 ? t.slice(0, 140) + "…" : t)} <button class="small" data-unq="${i}">Remove</button></div>`).join("");
+    queueEl.innerHTML = q.map((t, i) => `<div class="pc-q"><span class="pc-small">Queued ${i + 1}</span> ${esc(t.length > 140 ? t.slice(0, 140) + "…" : t)} <button class="small" data-unq="${i}" title="Take it out of the queue, back into the box">Remove</button></div>`).join("");
     const busy = a.status === "working" || a.status === "needs-approval" || a.status === "starting";
     form.hidden = dead;
     const steer = busy && !!B.supportsSteer && a.status === "working";
@@ -302,8 +302,11 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
   queueEl.addEventListener("click", (ev) => {
     const b = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-unq]");
     if (!b) return;
-    const q = queues.get(agentId) ?? [];
-    q.splice(Number(b.dataset.unq), 1);
+    // (E1: a queued message removed isn't lost: it goes back into the box to edit or send, or asks when the box has text)
+    const q = queues.get(agentId) ?? [], i = Number(b.dataset.unq), t = q[i];
+    if (text.value.trim() && !confirm("Remove this queued message? The box has text, so it can't go back there.")) return;
+    q.splice(i, 1);
+    if (!text.value.trim() && t) { text.value = t; drafts.set(agentId, t); hint.textContent = "Removed from the queue: it's back in the box."; }
     render();
   });
   function submit(queue = false) {
