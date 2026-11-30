@@ -242,6 +242,7 @@ s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse("x <- 1:50")[0])
 s.evaluate(parse("y <- 51:100")[0])
 s.evaluate(parse("z <- x + 0.5")[0])
+s.evaluate(parse("zc <- complex(real = x, imaginary = z)")[0])
 s.evaluate(parse("w <- c(a = z)")[0])
 s.evaluate(parse("j <- 50:1")[0])
 s.evaluate(parse("t10 <- 1:10")[0])
@@ -385,6 +386,11 @@ cases = {
   # (the binomial and Poisson: the same reservation; their tails are summed as they are made, so hold nothing)
   "pbinom(x, 60, 0.5)": (50 + 50 + 1 + 1) * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
+  # (Re and Im: the doubles they return)
+  "Im(x)": 50 * 64,
+  # (complex sum and mean: the one result; their parts are streamed, nothing proportional to the input held)
+  "sum(zc)": 128,
+  "mean(zc)": 128,
   "qpois(z / 51, y)": (50 + 50 + 50) * 64,
   # (a factor rate: R's NA of the factor's length, made inside the same reservation)
   "dexp(z, rate = ff)": (50 + 50 + 50) * 64,
