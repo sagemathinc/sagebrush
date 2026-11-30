@@ -13,11 +13,14 @@
 import type { Mock, Agent, Host, Permissions } from "./stub";
 import { FleetBackend, MODELS, EFFORTS, type AgentConfig, type ExtraHost, type ExtraPool, type Sensor } from "./fleet-adapter";
 import { mountChat } from "./chat/index";
-import { enterSends, setEnterSends } from "./editor";
+import { enterSends, setEnterSends, md as richMd } from "./editor";
+import { openArtifactViewer, ARTIFACT_CSS, artifactBody } from "./artifacts";
+import { artifactIcon, artifactLabel } from "../../workspace/agent-chat/view";
 import { initTimeago, timeagoHtml, refreshTimes } from "./timeago";
 import { Usage, METRIC, fmt, type Metric, type Provider, type UsageRow } from "./usage";
 
 const B = new FleetBackend();
+document.head.append(Object.assign(document.createElement("style"), { textContent: ARTIFACT_CSS }));
 B.seed();
 initTimeago(() => B.now);
 B.onError((m) => toast(m));
@@ -29,12 +32,12 @@ const kb = (n: number) => (n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${
 const ta = timeagoHtml;
 
 // ---- routes
-type Tab = "chat" | "log" | "usage" | "sensors" | "memory" | "settings";
-const TABS: Tab[] = ["chat", "log", "usage", "sensors", "memory", "settings"];
+type Tab = "chat" | "log" | "usage" | "artifacts" | "sensors" | "memory" | "settings";
+const TABS: Tab[] = ["chat", "log", "usage", "artifacts", "sensors", "memory", "settings"];
 type Range = "24h" | "7d" | "30d";
 type By = "agent" | "model" | "host" | "subscription";
-type Route = { view: "hosts" | "all" | "chat" | "search" | "usage" | "storage" | "audit" | "memory" | "networks" | "policy"; agent?: string; tab: Tab; q?: string; t?: number; range?: Range; by?: By; m?: Metric };
-const VIEWS = ["hosts", "all", "chat", "search", "usage", "storage", "audit", "memory", "networks", "policy"];
+type Route = { view: "hosts" | "all" | "chat" | "search" | "artifacts" | "usage" | "storage" | "audit" | "memory" | "networks" | "policy"; agent?: string; tab: Tab; q?: string; t?: number; range?: Range; by?: By; m?: Metric };
+const VIEWS = ["hosts", "all", "chat", "search", "artifacts", "usage", "storage", "audit", "memory", "networks", "policy"];
 const ROOT = "/agents";
 let route: Route = parse();
 function parse(): Route {
@@ -87,6 +90,7 @@ const REGIONS: Record<string, () => string> = {
   today: () => { const u = Usage.total(B.usageNow().rowsIn(B.now, DAY)); return `<div><b>${u.turns}</b> turns · <b>${fmt(u.output)}</b> output · <b>${fmt(u.input + u.cacheRead + u.cacheWrite)}</b> input</div><div class="muted">by ${B.agents.filter((a) => a.status !== "archived").length} agents, the last 24 hours · <a href="${href({ view: "usage" })}" data-nav>Usage</a></div>`; },
   usagebody: () => usageBody(),
   memstate: () => memState(),
+  arts: () => artList(B.allArtifacts().filter((r) => !artQ || `${r.a.title} ${r.agentName} ${r.a.path ?? ""} ${r.a.kind}`.toLowerCase().includes(artQ.toLowerCase())), true),
   stor: () => storageBody(),
   allbulk: () => allBulk(),
   alllist: () => allList(),
@@ -244,6 +248,7 @@ function tabBody() {
       <div class="pad"><b class="small">Output per day, the last 30 days</b>${stackChart(mine, 30 * DAY, DAY, () => a.name, "output", 90)}</div>
       <table class="agents clickable"><thead><tr><th>#</th><th>Started</th><th>Took</th><th class="num">Output</th><th class="num">New input</th><th class="num">Cache read</th><th class="num">Cache write</th><th>Tools</th><th>Outcome</th></tr></thead><tbody>${rows || `<tr><td colspan=9 class="muted">No turns in this session yet.</td></tr>`}</tbody></table>`;
   }
+  if (route.tab === "artifacts") return `<div class="pad"><p class="muted small">What ${esc(a.name)} made in its turns, newest change first; each keeps its versions.</p>${artList(B.artifactsOf(a.id), false)}</div>`;
   if (route.tab === "sensors") {
     const mine = B.sensors.filter((s) => s.agent === a.id);
     return `<p class="muted small pad">Sensors wake ${esc(a.name)} when something happens, so it waits without polling.</p>
@@ -292,6 +297,7 @@ function top() {
     <span data-region="needsTop"></span>
     <span data-region="signing"></span>
     <a href="${href({ view: "all" })}" data-nav class="btn ${route.view === "all" ? "on" : ""}">All agents</a>
+    <a href="${href({ view: "artifacts" })}" data-nav class="btn ${route.view === "artifacts" ? "on" : ""}">Artifacts</a>
     <a href="${href({ view: "usage" })}" data-nav class="btn ${route.view === "usage" ? "on" : ""}">Usage</a>
     <a href="${href({ view: "storage" })}" data-nav class="btn ${route.view === "storage" ? "on" : ""}">Storage</a>
     <a href="${href({ view: "memory" })}" data-nav class="btn ${route.view === "memory" ? "on" : ""}">Memory</a>
@@ -605,6 +611,21 @@ function archiveDialog(id: string) {
   dialog(`${esc(x.agent)} (archive)`, `<div class="arc">${x.entries.slice(-300).map(text).join("") || `<div class="muted">No entries.</div>`}${x.messages.map((m) => `<div class="small"><b>${esc(m.from)} → ${esc(m.to)}</b> ${esc(m.text)}</div>`).join("")}</div>`, () => {});
 }
 
+// ---- artifacts: a list (an agent's, or every agent's) and the viewer, opened from a turn's card or a row
+let artQ = "", artViewer: { refresh(): void } | null = null;
+function artList(rows: import("./artifacts").ArtRef[], withAgent: boolean) {
+  return `<div class="artlist">${rows.map((r) => `<div class="art-row" data-artopen="${esc(r.agent)}:${esc(r.a.id)}"><span class="ai">${artifactIcon(r.a)}</span><div class="grow"><b>${esc(r.a.title)}</b><div class="muted small">${artifactLabel(r.a)}${r.a.path ? ` · <code>${esc(r.a.path)}</code>` : ""}${withAgent ? ` · ${esc(r.agentName)}` : ""}${r.versions.length > 1 ? ` · ${r.versions.length} versions` : ""}</div></div><span class="muted small">${r.updated ? ta(r.updated) : ""}</span></div>`).join("") || `<div class="muted pad">No artifacts yet: agents make them as they work (a plan, a report, changes).</div>`}</div>`;
+}
+function artifactsView() {
+  return `<main class="page wide"><h1>Artifacts</h1><p class="muted">Documents, code and changes your agents made in their turns, newest change first. Open one to read it, see its versions and what changed, copy or download it.</p>
+    <div class="row controls"><input id="artq" type="search" placeholder="Filter: title, agent, path, kind" value="${esc(artQ)}" autocomplete="off"></div><div data-region="arts"></div></main>`;
+}
+function openArtifact(agent: string, id: string) {
+  artViewer = openArtifactViewer({ list: () => B.artifactsOf(agent), open: id, md: richMd, timeago: ta, onClose: () => { artViewer = null; } });
+}
+window.addEventListener("pilot:open-artifact", (e) => { const d = (e as CustomEvent).detail ?? {}; if (d.agent && d.id) openArtifact(d.agent, d.id); });
+void artifactBody;
+
 // ---- memory (C1-C5): searchable, sorted by use, cleaned up by age or by an agent, imported and exported, with its limits
 let memQ = "", memSort: "name" | "used" | "unused" | "size" = "name";
 const memClosed = new Set<string>(), memAll = new Set<string>(), memOpen = new Set<string>();
@@ -821,8 +842,8 @@ function draw() {
   if (a && route.agent && route.agent !== a.name) return go({ view: route.view, agent: a.name, tab: route.tab, t: route.t }, true);
   const key = `${route.view}|${route.agent ?? ""}|${route.tab}|${route.q ?? ""}|${route.t ?? ""}`;
   detachChat(); // (not disposed: re-placed below with its scroll position)
-  document.title = `${a ? a.name + " · " : ""}${{ hosts: "Hosts", chat: "Chat", search: "Search", all: "All agents", usage: "Usage", storage: "Storage", audit: "Audit", memory: "Memory", networks: "Networks", policy: "Policy" }[route.view]} · Sagebrush Agents`;
-  const body = route.view === "hosts" ? hostsView() : route.view === "chat" ? chatView() : route.view === "search" ? searchView() : route.view === "all" ? allView() : route.view === "usage" ? usageView() : route.view === "storage" ? storageView() : route.view === "audit" ? auditView() : route.view === "memory" ? memoryView() : route.view === "networks" ? networksView() : policyView();
+  document.title = `${a ? a.name + " · " : ""}${{ hosts: "Hosts", chat: "Chat", search: "Search", artifacts: "Artifacts", all: "All agents", usage: "Usage", storage: "Storage", audit: "Audit", memory: "Memory", networks: "Networks", policy: "Policy" }[route.view]} · Sagebrush Agents`;
+  const body = route.view === "hosts" ? hostsView() : route.view === "chat" ? chatView() : route.view === "search" ? searchView() : route.view === "all" ? allView() : route.view === "usage" ? usageView() : route.view === "storage" ? storageView() : route.view === "artifacts" ? artifactsView() : route.view === "audit" ? auditView() : route.view === "memory" ? memoryView() : route.view === "networks" ? networksView() : policyView();
   $("#app").innerHTML = top() + body + `<div id="toast" class="toast" hidden></div>`;
   cache.clear();
   drawnKey = key;
@@ -837,6 +858,7 @@ function draw() {
 // (a tick: regions only; the memory, networks and search pages and the audit redraw when not being typed into)
 let pending = false;
 B.on(() => {
+  artViewer?.refresh();
   if (pending) return; pending = true;
   requestAnimationFrame(() => {
     pending = false;
@@ -1039,6 +1061,8 @@ document.addEventListener("click", (ev) => {
     else if (sb.dataset.archDel) { const x = B.chatStore.archives.find((y) => y.id === sb.dataset.archDel); if (x) confirmDialog("Remove this archive?", `<p>The imported copy of ${esc(x.agent)}'s chat leaves this page. Your exported file isn't touched.</p>`, "Remove", () => B.removeArchive(x.id)); }
     return;
   }
+  const ao = t.closest<HTMLElement>("[data-artopen]");
+  if (ao) { const [agent, ...rest] = ao.dataset.artopen!.split(":"); openArtifact(agent, rest.join(":")); return; }
   const la = t.closest<HTMLElement>("[data-logall]");
   if (la) { logAll = la.dataset.logall!; const el = document.querySelector<HTMLElement>(".tabbody"), h0 = el?.scrollHeight ?? 0; refresh(); if (el) el.scrollTop += el.scrollHeight - h0; return; }
   if (rowGo && !t.closest("button,input,select,label")) { ev.preventDefault(); history.pushState(null, "", rowGo.dataset.go!); route = parse(); return draw(); }
@@ -1098,6 +1122,7 @@ document.addEventListener("input", (ev) => {
   const id = (ev.target as HTMLElement).id;
   if (id === "af") fillAudit();
   else if (id === "allq") { allQ = (ev.target as HTMLInputElement).value; history.replaceState(null, "", href({ view: "all", q: allQ || undefined })); setRegion("alllist", allList()); }
+  else if (id === "artq") { artQ = (ev.target as HTMLInputElement).value; setRegion("arts", REGIONS.arts()); }
   else if (id === "sideq") { sideQ = (ev.target as HTMLInputElement).value; setRegion("side", sidebar()); }
   else if (id === "memq") { memQ = (ev.target as HTMLInputElement).value; setRegion("memlist", memList()); }
 });

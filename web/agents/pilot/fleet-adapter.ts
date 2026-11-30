@@ -6,6 +6,7 @@ import { createMockFleet } from "./mock/index";
 import type { MockFleet, Agent as FAgent, Host as FHost, Pool as FPool, Pairing } from "./mock/types";
 import { apply, newThread, type Thread } from "../../workspace/agent-chat/events";
 import { Questions, type Question } from "./questions";
+import type { ArtRef, ArtVersion } from "./artifacts";
 import { Usage, type UsageRow, type Login, type Provider } from "./usage";
 import type { Agent, AgentStatus, AuditEntry, FileWrite, Host, Message, Permissions, Pool, PoolState, Team } from "./stub";
 
@@ -57,6 +58,7 @@ export class FleetBackend {
         const t = this.thread(e.agent);
         if (e.event.type === "turn_usage") this.turnUsage(e.agent, e.event.usage, t);
         if (e.event.type === "turn_started") this.readNotes(e.agent);
+        if (e.event.type === "turn_finished" && e.event.outcome === "completed") this.makeArtifact(e.agent, e.event.turn_id, t);
         apply(t, e.event, this.fleet.clock.now());
         // (a live turn says whose it is: the view labels it with its host)
         const turn = t.entries.find((x) => x.kind === "turn" && x.turn_id === e.event.turn_id);
@@ -300,6 +302,40 @@ export class FleetBackend {
   }
   removeArchive(id: string) { this.chatStore.archives = this.chatStore.archives.filter((x) => x.id !== id); this.changed(); }
   setChatPolicy(p: Partial<FleetBackend["chatStore"]["policy"]>) { Object.assign(this.chatStore.policy, p); this.changed(); }
+  // ---- artifacts (what agents make in turns; artifacts.ts): page-side until the mock's scripts emit them. Each id keeps
+  //  its versions, one per turn that revised it.
+  private artVersions = new Map<string, ArtVersion[]>();
+  versionsOf(agent: string, id: string) { return this.artVersions.get(`${agent}:${id}`) ?? []; }
+  /** every agent's artifacts, newest change first (the Artifacts page) */
+  allArtifacts(): ArtRef[] {
+    const out: ArtRef[] = [];
+    for (const a of this.F.agents) for (const x of this.thread(a.id).artifacts) { const vs = this.versionsOf(a.id, x.id); out.push({ agent: a.id, agentName: this.nameOf(a.id), a: x, versions: vs, updated: vs.at(-1)?.at ?? 0 }); }
+    return out.sort((x, y) => y.updated - x.updated);
+  }
+  artifactsOf(agent: string) { return this.allArtifacts().filter((r) => r.agent === agent); }
+  /** an artifact event into the agent's thread (and a new version), without moving the fleet's event numbering */
+  putArtifact(agent: string, turnId: string, art: { id: string; kind: "markdown" | "code" | "diff"; title: string; body: string; lang?: string; path?: string }) {
+    const t = this.thread(agent), s0 = t.applied_seq;
+    apply(t, { type: "artifact", ...art, turn_id: turnId, seq: s0 + 1 } as never, this.now);
+    t.applied_seq = s0;
+    // (a revision is shown in the turn that made it too, not only in the first one)
+    const turn = t.entries.find((e) => e.kind === "turn" && e.turn_id === turnId);
+    if (turn && turn.kind === "turn" && !turn.parts.some((p) => p.kind === "artifact" && p.id === art.id)) turn.parts.push({ kind: "artifact", id: art.id });
+    const k = `${agent}:${art.id}`, vs = this.artVersions.get(k) ?? [];
+    vs.push({ at: this.now, turn: turnId, title: art.title, body: art.body }); this.artVersions.set(k, vs);
+    this.snap.clear();
+  }
+  private artTick = 0;
+  private makeArtifact(agent: string, turnId: string, t: Thread) {
+    const name = this.nameOf(agent), n = ++this.artTick, when = new Date(this.now).toLocaleString();
+    const turns = t.entries.filter((e) => e.kind === "turn").length;
+    const plan = (k: number) => `# Plan: trim whitespace in every CSV field\n\nRevised after turn ${k} (${when}).\n\n## Steps\n\n- [x] Read \`src/parse.ts\` and the failing cases\n- [${k > 1 ? "x" : " "}] Implement the trim in \`parse()\` (implementer)\n- [${k > 2 ? "x" : " "}] Tests for leading, trailing and quoted spaces (tester)\n- [ ] Update the changelog\n\n## Who does what\n\n| Step | Agent | State |\n|---|---|---|\n| parse | implementer | ${k > 1 ? "done" : "working"} |\n| tests | tester | ${k > 2 ? "done" : "waiting"} |\n| docs | coordinator | next |\n`;
+    if (/coordinator|^sagebrush$/.test(name)) return turns <= 3 || turns % 8 === 0 ? this.putArtifact(agent, turnId, { id: "plan", kind: "markdown", title: "PLAN.md", path: "PLAN.md", body: plan(turns) }) : undefined;
+    if (/tester|^hunt-/.test(name) && n % 2 === 0) return this.putArtifact(agent, turnId, { id: "report", kind: "markdown", title: "Test report", body: `# Test report\n\n${when}\n\n| Suite | Passed | Failed |\n|---|---:|---:|\n| parse | ${4 + (n % 3)} | 0 |\n| csv-edge | ${10 + (n % 5)} | ${n % 4 === 0 ? 1 : 0} |\n\n${n % 4 === 0 ? "**One failure:** a quoted field with a trailing tab keeps the tab. Repro:\n\n\`\`\`\nparse('\"a\\t\",b')\n\`\`\`\n" : "All green."}\n` });
+    if (/implementer|^cx-|^dev-/.test(name) && n % 3 === 0) return this.putArtifact(agent, turnId, { id: "patch", kind: "diff", title: "Trim fields in parse()", path: "src/parse.ts", body: "--- a/src/parse.ts\n+++ b/src/parse.ts\n@@ -1,3 +1,5 @@\n export function parse(s: string) {\n-  return s.split(',');\n+  // trim every field; quoted fields keep their inner spaces\n+  return s.split(',').map((x) => (x.startsWith('\"') ? x : x.trim()));\n }\n" });
+    if (name === "docs-writer") return this.putArtifact(agent, turnId, { id: "readme", kind: "markdown", title: "README draft", path: "README.md", body: `# Project\n\nA fast CSV parser. Draft ${turns}, ${when}.\n\n## Install\n\n\`\`\`\nnpm install csv-fast\n\`\`\`\n\n## Use\n\n\`\`\`ts\nimport { parse } from "csv-fast";\nparse("a, b ,c"); // ["a", "b", "c"]\n\`\`\`\n${turns > 1 ? "\n## Contributing\n\nSee the contributor guide on the docs site.\n" : ""}` });
+    if (name === "test-fixer" && n % 2 === 1) return this.putArtifact(agent, turnId, { id: "fix", kind: "code", title: "test/parse.test.ts", path: "test/parse.test.ts", lang: "ts", body: `import { parse } from "../src/parse";\n\ntest("trims fields", () => {\n  expect(parse(" a , b ")).toEqual(["a", "b"]);\n});\n\ntest("keeps quoted spaces", () => {\n  expect(parse('" a ",b')).toEqual(['" a "', "b"]);\n});\n` });
+  }
   // ---- questions the agents ask the person (F1; questions.ts)
   readonly questions = new Questions(() => this.now, () => this.changed());
   /** the person's answers go to the agent as a message (its next turn takes them, or the running one if it waits) */
@@ -485,7 +521,7 @@ export class FleetBackend {
     const a = this.F.agents.find((x) => /tester|implementer/.test(x.name) && !["stopped", "archived"].includes(x.state)) ?? this.F.agents.find((x) => !["stopped", "archived"].includes(x.state));
     if (!a) return this.fail({ message: "Start an agent first." });
     const t = this.thread(a.id), turn = `policy-${this.records.length + 1}`, now = this.now;
-    let seq = t.applied_seq;
+    let seq = t.applied_seq; const seq0 = seq;
     const ev = (d: Record<string, unknown>) => apply(t, { ...d, seq: ++seq, turn_id: turn } as never, now);
     ev({ type: "turn_started" });
     ev({ type: "message_revised", message: "m1", revision: 1 });
@@ -498,6 +534,7 @@ export class FleetBackend {
     ev({ type: "tool_call_started", call: "pb2", tool: "terminal", name: "sh", summary: "oracle sage -c 'M.echelon_form()' < cases.txt" });
     ev({ type: "tool_call_finished", call: "pb2", status: "ok", duration_ms: 2400 });
     ev({ type: "turn_finished", outcome: "completed" });
+    t.applied_seq = seq0; // (the page's own events don't move the fleet's numbering: its next event still applies)
     const tt = t.entries.find((e) => e.kind === "turn" && e.turn_id === turn); if (tt && tt.kind === "turn") tt.agent = a.name;
     this.records.unshift({ id: `r${this.records.length + 1}`, kind: "policy-block", t: now, agentId: a.id, title: `${a.name} was blocked from reading vendor/sage-src/matrix/matrix2.pyx`,
       detail: "Rule: clean room (Sage, R and Magma source are black boxes). This rule can't be waived from here; the agent switched to the oracle.", state: "open" });

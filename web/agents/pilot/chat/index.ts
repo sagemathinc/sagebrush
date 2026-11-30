@@ -249,7 +249,8 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
     const shown: Turn = { ...turn, attention: Object.fromEntries(Object.entries(turn.attention).map(([k, x]) => [k, { ...x, buttons: "three", turn_label: "Allow always", allow: "Allow once" }])) };
     const node = turnNode(a.thread, shown, {
       md,
-      openArtifact() {},
+      // (an artifact card opens the shell's viewer; without a shell, nothing)
+      openArtifact: (id) => window.dispatchEvent(new CustomEvent("pilot:open-artifact", { detail: { agent: agentId, id } })),
       answer: (att, ok) => {
         const x = turn.attention[att];
         const always = ok === "turn", wider = WIDER[a.permissions];
