@@ -90,6 +90,8 @@ Where SciPy's value is wrong and the mathematical one is defined, Sagebrush give
 | `rgamma(171.7)` (Gamma overflows first; 1/Gamma is a subnormal) | 0 | 3.77039886193425e-309, within 1e-321 of 3.7703988619340296e-309 (not correctly rounded); past the subnormals, e.g. `rgamma(180.0)`, both 0 |
 | `y1(x)` for large x (Cephes's y1) | 1.2e-8 relative off at 3.8e8, -6.5e-151 for 7.9e-151 at 1e300 | within a few units in the last place of mpmath's |
 | `betainc` and its inverses near the ends of the unit interval | up to 1.1e-12 off (`betainc(0.5, 0.5, 1 - 1e-9)`) | mpmath's values |
+| `stats.f.logpdf(1, 2, 5e-324)` (a degree of freedom below 2^-1021, whose half rounds or is 0) | -inf | -745.1332191019412, mpmath's |
+| `stats.f.logpdf(1.001, 1e15, 1e15)`, `stats.f.pdf(0.9999999999999999, 2e35, 2e35)` (near the mean, large degrees of freedom) | -124875092.0, 0 | -124875093.62500018, 1.3276251999365848e-117 (mpmath's, within 4e-15 relative of the log's size) |
 
 `poch` of an integer order is the exact product of the double argument's factors, correctly rounded, where it
 is at most 2^22 bits (`_POCH_EXACT_BITS`); past that, and for any other order, Cephes's algorithm as SciPy's,

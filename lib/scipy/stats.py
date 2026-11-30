@@ -565,7 +565,9 @@ def _f_logpdf(z, n, m, old):
     -(n + m)/2 log1p(1/u) - m/2 log u - log B - log z, with log u from logs where u or n/m leaves the
     doubles' normal range, so that n z/m doesn't overflow (B29 F3) and the large terms (n/2) log u don't
     cancel; for u <= 1 SciPy's formula, whose (n/2 - 1) log z keeps a small z's digits, from logs where n/m or u
-    leaves the normal doubles"""
+    leaves the normal doubles.  A degree of freedom below 2^-1021, whose half rounds (or is 0), by _f_logpdf_tiny"""
+    if n < _HALF_EXACT or m < _HALF_EXACT:
+        return _f_logpdf_tiny(z, n, m)
     a, b = n / 2, m / 2
     q = n / m
     u = q * z
@@ -589,8 +591,17 @@ def _f_logpdf(z, n, m, old):
         x0, y0 = a / (a + b), b / (a + b)
         d = w - x0 if w <= 0.5 else y0 - c
         if abs(d) <= 0.5 * min(x0, y0):
-            import _special_ibeta
-            return _special_ibeta._betainc_logpre(a, b, w, c) - _math.log(z)
+            # (_betainc_logpre's form, log(ab/(a+b))/2 - log(2 pi)/2 + a (log1p(e1) - e1) + b (log1p(e2) - e2) - (mu(a)
+            # + mu(b) - mu(a + b)), with e1 = (w - x0)/x0 = (z - 1)/(u + 1) and e2 = (c - y0)/y0 = -(n/m) e1 formed
+            # from z - 1, a double's one rounding, not from the rounded w, whose last bit times a's size would be
+            # the error near z = 1)
+            import _special
+            e1 = (z - 1) / (u + 1)
+            e2 = -q * e1
+            s = a + b
+            mu = _special._stirling_mu
+            return (0.5 * _math.log(a / s * b) - 0.5 * _math.log(2 * _math.pi) + a * _special._log1pmx(e1)
+                    + b * _special._log1pmx(e2) - (mu(a) + mu(b) - mu(s)) - _math.log(z))
     if u <= 1:
         if w is not None:
             return old
@@ -634,7 +645,61 @@ def _f_logpdf(z, n, m, old):
     return -(a + b) * _math.log1p(r) - b * lu - _special_betaln(a, b) - _math.log(z)
 
 
+def _f_logpdf_tiny(z, n, m):
+    """the F density's log at 0 < z < inf for n or m below 2^-1021, where n/2 or m/2 rounds (5e-324/2 is 0): log f =
+    a log w - b log1p(u) - log B(a, b) - log z, a, b = n/2, m/2, u = n z/m, w = u/(1 + u), with log B from n and
+    m themselves: B(a, b) = 1/s + O(1) for the smaller half s, log 2 - log of the smaller dof (the O(1) is psi
+    and Euler's constant, below the doubles' resolution of 1/s where the other dof is at least 1e-150), and
+    for both below 1e-150, B(a, b) = 1/a + 1/b, log 2 + log(n + m) - log n - log m.  The small half's terms are
+    below the rounding of |log B| > 700, so its rounding doesn't matter"""
+    a, b = n / 2, m / 2
+    lu = None
+    # (u by an order whose intermediate is a normal double, so that u keeps its digits; else from the logs)
+    for p, f in ((n * z, lambda p: p / m), (z / m, lambda p: n * p), (n / m, lambda p: p * z)):
+        if _TINY <= p < _INF:
+            u = f(p)
+            if _TINY <= u < _INF:
+                lu = _math.log(u)
+                break
+    if lu is None:
+        lu = _math.log(n) - _math.log(m) + _math.log(z)
+        u = _math.exp(lu) if lu < 709 else _INF
+    # (lw = log w, l1 = log1p(u))
+    if u > 1:
+        r = 1 / u if u < _INF else _math.exp(-lu)
+        lw = -_math.log1p(r)
+        l1 = lu - lw
+    else:
+        l1 = _math.log1p(u)
+        lw = lu - l1
+    # (-log B(a, b) - log z = log X, X = s/(2 z) or n m/(2 (n + m) z), as one log of its mantissas' product plus its
+    # power of 2, so that the large logs of the tiny dof and z don't cancel in rounding (z = 1e-300))
+    if max(n, m) >= 1e-150:
+        hi, lo = _log_ratio((min(n, m),), (z,), -1)
+    else:
+        hi, lo = _log_ratio((n, m), (n + m, z), -1)
+    # (b log1p(u) = b u, from logs, where u underflows: n z/2, up to a few units for n near 2^-1021 and z near
+    # the doubles' top)
+    big = b * l1 if u >= 1e-300 or b == 0 else _math.exp(_math.log(b) + lu)
+    return hi + (lo + (a * lw - big))
+
+
+def _log_ratio(num, den, e):
+    """log(prod num / prod den * 2^e), positive finite doubles, as hi + lo: the mantissas' ratio (near 1, one
+    rounding a factor) and the exponents' sum k, with log 2 in two parts, hi = k log 2's first part (exact) and lo
+    the rest, so a caller adds its small terms to lo before the one rounding of hi + lo"""
+    r, k = 1.0, e
+    for v in num:
+        mv, ev = _math.frexp(v)
+        r, k = r * mv, k + ev
+    for v in den:
+        mv, ev = _math.frexp(v)
+        r, k = r / mv, k - ev
+    return k * 0.6931471803691238, k * 1.9082149292705877e-10 + _math.log(r)
+
+
 _TINY = 2.2250738585072014e-308
+_HALF_EXACT = 4.450147717014403e-308
 
 
 def _special_betaln(a, b):

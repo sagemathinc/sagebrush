@@ -53,7 +53,8 @@ def _tail_root(tail, ltail, slope, target, x, lo, hi):
     stop on the target's plateau, B29 F2): there, where the tail at x is
     below the normal doubles too, the tail is ltail(x), its log formed
     without the value, and the last step at the residual's floor is one more
-    Newton step.  A normal target's iteration is the value's alone"""
+    Newton step (its log slope by _log_slope).  A normal target's iteration is
+    the value's alone"""
     lt = _math.log(target)
     sub_target = target < _TINY
     for _ in range(400):
@@ -68,7 +69,7 @@ def _tail_root(tail, ltail, slope, target, x, lo, hi):
             g = l - lt if l > -_math.inf else -_math.inf
         if abs(g) <= 8 * 2.220446049250313e-16 * max(1.0, abs(lt)):
             if l is not None and l > -_math.inf and g != 0:
-                dl = slope * x * _exp_or_inf(_dtail[0](x) - l)
+                dl = _log_slope(slope, x, l)
                 if dl != 0 and dl == dl and abs(dl) < _math.inf:
                     nx = x * _exp_or_inf(-g / dl)
                     if lo <= nx <= hi:
@@ -86,7 +87,7 @@ def _tail_root(tail, ltail, slope, target, x, lo, hi):
                 if dl != 0 and dl == dl and abs(dl) < _math.inf:
                     nx = x * _exp_or_inf(-g / dl)
         elif l > -_math.inf:
-            dl = slope * x * _exp_or_inf(_dtail[0](x) - l)
+            dl = _log_slope(slope, x, l)
             if dl != 0 and dl == dl and abs(dl) < _math.inf:
                 nx = x * _exp_or_inf(-g / dl)
         if abs(nx - x) <= 4e-16 * x:
@@ -104,6 +105,17 @@ def _tail_root(tail, ltail, slope, target, x, lo, hi):
             return nx
         x = nx
     raise NotCovered("no convergence at target %r" % target)
+
+
+def _log_slope(slope, x, l):
+    """d log tail / d log x = slope x tail'(x) / tail(x) from l = log tail(x): x exp(log tail' - l), or where that
+    factor overflows (a subnormal x, whose tail'/tail is about a/x), exp(log x + log tail' - l), one exponential
+    of the logs"""
+    d = _dtail[0](x)
+    dl = slope * x * _exp_or_inf(d - l)
+    if abs(dl) == _math.inf:
+        dl = slope * _exp_or_inf(_math.log(x) + d - l)
+    return dl
 
 
 _TINY = 2.2250738585072014e-308

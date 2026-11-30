@@ -217,6 +217,23 @@ test("scipy.special.rgamma, the gamma and beta quantiles at subnormal probabilit
     ["st.f.logpdf(5e-324, 2.0, 1e+20)", "-5e-324", "7.91e-323"],
     ["st.f.logpdf(1e-300, 2.0, 1e+150)", "-1e-300", "2.65e-315"],
     ["st.f.logpdf(1e-300, 2.0, 1e+20)", "-1e-300", "2.65e-315"],
+    // (a degree of freedom below 2^-1021, whose half rounds, or is 0 at 5e-324: log B(n/2, m/2) from the dofs
+    // themselves, never an error that discards the array, SciPy's -inf or the earlier nan)
+    ["st.f.logpdf([1, 1], [2, 2], [2, 5e-324])[0]", "-1.3862943611198906", "4e-15"],
+    ["st.f.logpdf([1, 1], [2, 2], [2, 5e-324])[1]", "-745.1332191019412", "2.98e-12"],
+    ["st.f.logpdf(1, 5e-324, 2)", "-745.1332191019412", "2.98e-12"],
+    ["st.f.logpdf(1.5, 1.5e-323, 1e+300)", "-744.4400719213812", "2.98e-12"],
+    ["st.f.logpdf(5e-324, 4.4e-308, 5e-324)", "-0.6931471805599454", "4e-15"],
+    ["st.f.logpdf(1e-300, 3e-308, 0.5)", "-18.0152156358442", "7.21e-14"],
+    // (a subnormal root: the correctly rounded subnormal, exactly; F's ppf through a subnormal w is limited by w's
+    // step, here 100 x 5e-324, so within half that step: SciPy's and the earlier 9.88e-321, never 1.0375e-320)
+    ["st.f.ppf(5e-324, 2, 0.99)", "5e-324", "0"],
+    ["sp.betaincinv(1, 0.495, 5e-324)", "1e-323", "0"],
+    ["st.f.ppf(1e-320, 2, 200)", "1e-320", "2.47e-322"],
+    // (near the mean with large dofs, the deviation from the mean formed from z - 1, not from a rounded n z/(n z + m))
+    ["st.f.logpdf(1.001, 1e+15, 1e+15)", "-124875093.62500018", "5e-07"],
+    ["st.f.pdf(0.9999999999999999, 2e+35, 2e+35)", "1.3276251999365848e-117", "1.43e-129"],
+    ["st.f.logpdf(0.999, 1e+20, 3e+20)", "-18765637314635.188", "0.0751"],
   ];
   const got: string[] = JSON.parse(py(`
 import json
@@ -231,5 +248,5 @@ print(json.dumps([repr(float(eval(c))) for c in ${JSON.stringify(cases.map((c) =
     if (!(Number.isFinite(t) && t !== 0 ? Math.abs(v - t) <= Number(bound) : v === t)) bad.push(`${expr}: ${got[i]} vs mpmath ${truth}`);
   });
   assert.deepEqual(bad, []);
-  assert.equal(cases.length, 50);
+  assert.equal(cases.length, 62);
 });
