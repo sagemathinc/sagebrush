@@ -46,8 +46,11 @@ def unwrap_reply(r):
     "error" as ValueError, else the "ok" value (lib/sagebrush/_engine.py's
     unwrap_reply, the WebAssembly side's)."""
     if "memory" in r:
-        import _memguard
-        raise _memguard.engine_refusal(r["memory"])
+        # (the package's own loader: _memguard is found whether or not
+        # sagebrush.sage, whose finder serves the Sage layer's names, has
+        # been imported)
+        from . import _memguard_module
+        raise _memguard_module().engine_refusal(r["memory"])
     if "error" in r:
         if r.get("internal"):
             # a failed proved invariant (an engine bug), never a resource

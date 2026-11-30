@@ -12,7 +12,11 @@ ValueError of a resource limit or a user error.
   the GF(p) echelon transport, which read r["ok"] and raised KeyError before:
   stubbed, and for real under a stand-in total whose cgroup row is nearly
   full (factor_integer of a 1128-bit n, the CI runner's case: its parse is
-  refused), the same call answering ValueError again with the real total.
+  refused), the same call answering ValueError again with the real total;
+- the same from the core package alone, in a fresh interpreter that imports
+  sagebrush and not sagebrush.sage (whose finder serves the name _memguard):
+  _memguard is not loaded before the refusal, and the refusal is still the
+  memory guards' error, not ModuleNotFoundError.
 
     python engine/py/test_engine_errors.py
 """
@@ -55,7 +59,48 @@ def main():
     except ValueError as e:
         assert "resource limit exceeded" in str(e), e
     memory_refusals()
+    core_only_refusal()
     print("engine errors: ok")
+
+
+CORE_ONLY = r"""
+import json, os, sys, tempfile, time
+import sagebrush
+from sagebrush import _engine
+assert "_memguard" not in sys.modules and "sagebrush.sage" not in sys.modules, sorted(m for m in sys.modules if "memguard" in m or m == "sagebrush.sage")
+m = %r
+real = _engine._native.call
+_engine._native.call = lambda req: json.dumps({"memory": m})
+try:
+    _engine.call("factor_integer", n="15")
+    raise AssertionError("no refusal")
+except MemoryError as e:
+    assert type(e).__name__ == "SagebrushMemoryError" and e.need_bytes == 1445, (type(e), e)
+finally:
+    _engine._native.call = real
+source = sagebrush._capacity_total
+with tempfile.TemporaryDirectory() as d:
+    usage = os.path.join(d, "memory.current")
+    with open(usage, "w") as f:
+        f.write("900000000\n")
+    sagebrush._capacity_total = lambda: (1 << 30, 0, True, [("cgroup", usage, 1 << 30)])
+    time.sleep(0.15)
+    try:
+        sagebrush.nf.factor_integer(%r)
+        raise AssertionError("no memory refusal under the stand-in total")
+    except MemoryError as e:
+        assert type(e).__name__ == "SagebrushMemoryError", type(e)
+    finally:
+        sagebrush._capacity_total = source
+print("core-only refusal: ok")
+"""
+
+
+def core_only_refusal():
+    import subprocess
+    import sys
+    p = subprocess.run([sys.executable, "-c", CORE_ONLY % (MEMORY, BIG)], capture_output=True, text=True, timeout=600)
+    assert p.returncode == 0 and "core-only refusal: ok" in p.stdout, (p.returncode, p.stdout, p.stderr[-2000:])
 
 
 MEMORY = {"what": "a JSON request's parsed form", "row": "native", "need": 1445, "allowance": 3758096384, "live": 1674625024,
