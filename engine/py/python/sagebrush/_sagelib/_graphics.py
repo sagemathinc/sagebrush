@@ -640,7 +640,7 @@ class Line(Primitive):
         """The y coordinates (Sage's Line.ydata)."""
         return self._ydata
 
-    def minmax(self):
+    def _minmax(self):
         """Sage's extent of the line: Python's min and max of its
         coordinates (a NaN is passed over unless it comes first, and an
         infinity counts), or None."""

@@ -5586,10 +5586,10 @@
   "owner": "matplotlib mathtext (@sagebrush-matlab)",
   "reason": "\"cap\" is TeX's \\cap, the set intersection symbol (∩) in the mathtext tables, not a cap: nothing is refused"
  },
- "lib/_graphics.py :: Line.minmax :: \"\"\"Sage's extent of the line: Python's min and max of its #0": {
+ "lib/_graphics.py :: Line._minmax :: \"\"\"Sage's extent of the line: Python's min and max of its #0": {
   "class": "none",
   "owner": "plotting (graphics extent and range keywords)",
-  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
  },
  "lib/_graphics.py :: _plan_of :: if m == \"svg\" or (m == \"auto\" and _svg_bytes(svg) <= AUTO_SVG_MAX): #0": {
   "class": "1",
@@ -10908,10 +10908,30 @@
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
  },
+ "lib/sage_plot.py :: line :: sage: line([(0, float('inf')), (2, float('-inf'))]).get_minmax_data() #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: sage: line([(0, float('nan')), (2, 1)]).get_minmax_data() #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: {'xmax': 2.0, 'xmin': 0.0, 'ymax': 1, 'ymin': -1} #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
  "lib/sage_plot.py :: line :: {'xmax': 2.0, 'xmin': 0.0, 'ymax': 2.0, 'ymin': 0.0} #0": {
   "class": "none",
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: {'xmax': 2.0, 'xmin': 0.0, 'ymax': inf, 'ymin': -inf} #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
  },
  "lib/sage_plot.py :: plot :: a, b = float(gopts.pop(\"xmin\", -1)), float(gopts.pop(\"xmax\", 1)) #0": {
   "class": "none",
