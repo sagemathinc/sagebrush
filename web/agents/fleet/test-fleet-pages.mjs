@@ -125,7 +125,8 @@ try {
     P = await fresh();
     await open(P, site, notLoading);
     ok(/This device list didn't verify \(bad_form\)/.test(await text(P)), "G-5: a chain page not exactly {entries, head}: the core's reader refuses it (bad_form), nothing trusted", await text(P));
-    // (the caps, reads r4: /hosts at most 64 hosts and 1,048,576 bytes, a grants page 1,048,576 bytes; /fleet 4,096)
+    // (the caps, reads r4: /hosts at most 64 hosts and 1,048,576 bytes, a grants page 2,000,066 bytes (CAPS.grants: the
+    //  Worker's 16-grant page of up to 2 x SIGNED_MAX bytes, #2517); /fleet 4,096)
     const padTo = (v, n) => { const t = JSON.stringify(v); return t + " ".repeat(n - new TextEncoder().encode(t).length); };
     const other = (i) => (i.toString(32) + "a".repeat(26)).replace(/[^a-z2-7]/g, "b").slice(0, 25) + "a";
     const rows = (n) => ({ hosts: [hostRow({ ack: null }), ...Array.from({ length: n - 1 }, (_, i) => hostRow({ host: other(i + 1), ack: null, grant_gen: null }))] });
@@ -142,8 +143,9 @@ try {
       const over = await hostsText();
       ok(exact.n === 1 && /sent more than this page reads/.test(over.t) && over.n === 0, `C-2: /hosts of exactly 1,048,576 bytes is read; one byte more is refused (${stream ? "streamed, no declared length" : "declared length"})`, { exact: exact.n, over: over.t });
     }
-    service = { grantsBody: padTo({ grants: [grant], head: 1 }, 1_048_577) };
-    { const P = await fresh(); await open(P, site + "#hosts", `!!document.querySelector("li.host .grant")`); const g = await P.ev(`document.querySelector("li.host .grant").textContent`); ok(g === "its newest grants couldn't be read: not checked", "C-3: a grants page over 1,048,576 bytes isn't read: unresolved", g); }
+    const grantText = async (n) => { service = { grantsBody: padTo({ grants: [grant], head: 1 }, n) }; const P = await fresh(); await open(P, site + "#hosts", `!!document.querySelector("li.host .grant")`); return P.ev(`document.querySelector("li.host .grant").textContent`); };
+    const gExact = await grantText(2_000_066), gOver = await grantText(2_000_067);
+    ok(gExact !== "its newest grants couldn't be read: not checked" && gOver === "its newest grants couldn't be read: not checked", "C-3: a grants page of exactly 2,000,066 bytes is read; one byte more isn't: unresolved", { gExact, gOver });
     service = { fleetBody: padTo({ fleet: F.ids.fleet, aud: F.aud }, 4097) };
     { const P = await fresh(); await open(P, site, notLoading); ok(/sent more than this page reads/.test(await text(P)), "C-4: a /fleet answer over its 4,096-byte cap is refused", await text(P)); }
     service = null;
