@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, PrimBox, StrLayout, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, PrimBox, StrLayout, table, handledExceptions, setContext,
 } from "./object";
 import { glibcPow } from "./libm";
 import { consumeCtrlC } from "./interrupt";
@@ -1976,8 +1976,21 @@ export class GenIter {
   }
 }
 
-// The GeneratorExit being thrown into a generator by close(), if any.
-export const closing: { e: any } = { e: null };
+// The generators running now, innermost last: a `yield from` or `await` records its delegate on the one that
+// runs it ($yf, CPython's yf), until the delegate is done.
+export const runningGens: any[] = [];
+// generator.throw()'s arguments while they go down a chain of delegates: CPython's _gen_throw hands them to each
+// delegate as they are, and only the generator that is not delegating normalizes them (an invalid one is then its
+// TypeError, raised where that generator's step was asked for); throwHooks.normalize is generator.throw's checks.
+export class LazyThrow {
+  constructor(public args: any[]) {}
+}
+export const throwHooks: { normalize: (args: any[]) => any } = { normalize: (args) => args[0] };
+// (GeneratorExit given to throw(), a class or an instance, as CPython's PyErr_GivenExceptionMatches)
+export function isGeneratorExit(x: any): boolean {
+  const e = x instanceof LazyThrow ? x.args[0] : x;
+  return isType(e) ? e.$mro.includes(T.GeneratorExit) : isinstance(e, T.GeneratorExit);
+}
 
 // One step of a generator (next/send, or throw), with Python's rules: a
 // StopIteration escaping the body becomes RuntimeError (PEP 479), re-entry is
@@ -1991,14 +2004,45 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
   if (g.$running === true) raise(T.ValueError, "generator already executing");
   if (g.$started !== true) {
     if (!isThrow && arg !== undefined && arg !== null) raise(T.TypeError, "can't send non-None value to a just-started generator");
-    g.$started = true;
   }
+  // (throw()'s arguments normalized here, where no delegate will take them as they are: an invalid one is raised
+  // to whoever asked for this step, the generator untouched)
+  // (a delegate that is not a generator and has no throw() takes them normalized: CPython's throw_here, in this
+  // generator, so an invalid one is raised to the caller too)
+  // (a GeneratorExit with a delegate: the delegate closed first (gen_close_iter), its error, if any, thrown in
+  // instead; then the arguments normalized, an invalid one raised to the caller)
+  let closeErr: any = undefined;
+  if (arg instanceof LazyThrow) {
+    const yf = g.$yf;
+    if (yf !== undefined && live && isGeneratorExit(arg) && typeof yf.closeNow === "function") {
+      let err: any = undefined;
+      // (closed with this generator executing, as CPython's _gen_throw: a next() of it from the close is refused)
+      g.$running = true;
+      try {
+        yf.closeNow();
+      } catch (e) {
+        err = e;
+      } finally {
+        g.$running = false;
+      }
+      // (an invalid throw raised to the caller here leaves the delegate the generator's, as CPython's: the next
+      // throw() closes it again, or is given to it)
+      arg = err !== undefined ? err : throwHooks.normalize(arg.args);
+      closeErr = err;
+      yf.markClosed();
+    } else if (yf === undefined || !live || (typeof yf.takesRaw === "function" && !yf.takesRaw(arg))) arg = throwHooks.normalize(arg.args);
+  }
+  g.$started = true;
   // The generator's own handled exceptions go above its caller's while it
   // runs, and come off with it when it pauses (CPython's per-frame exc_info).
   const base = handledExceptions.length;
   if (g.$exc !== undefined) resumeOwn(g);
+  // (the delegate close()'s error, thrown in, takes the generator's own handled exception as its context, as
+  // CPython's gen_send_ex2 does with _PyErr_ChainStackItem)
+  if (closeErr !== null && typeof closeErr === "object" && handledExceptions.length > base && isinstance(closeErr, T.BaseException)) setContext(closeErr);
   let paused = false;
   g.$running = true;
+  runningGens.push(g);
   try {
     // (next() resumes the paused yield with None, as CPython's: `sent = yield 1` is None, never undefined)
     const r = isThrow ? thrown(g, arg) : g.next(arg === undefined ? null : arg);
@@ -2015,8 +2059,12 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
     if (e instanceof TypeError && /already running|is executing/.test(e.message)) raise(T.ValueError, "generator already executing");
     throw e;
   } finally {
+    runningGens.pop();
     g.$running = false;
-    if (!paused) g.$finished = true;
+    if (!paused) {
+      g.$finished = true;
+      g.$yf = undefined;
+    }
     if (handledExceptions.length > base) {
       const own = handledExceptions.splice(base);
       if (paused) g.$exc = own;
@@ -2032,7 +2080,7 @@ function resumeOwn(g: any) {
   g.$exc = undefined;
 }
 function thrown(g: any, arg: any): IteratorResult<any> {
-  hooks.excThrown(arg);
+  if (!(arg instanceof LazyThrow)) hooks.excThrown(arg);
   return g.throw(arg);
 }
 // A generator's return(v) (JS's, when the frame delegating to it is
@@ -2056,23 +2104,69 @@ export function genReturn(g: any, v: any): IteratorResult<any> {
 // What a `yield from` or `await` of a generator or coroutine delegates to
 // (JS's yield*): its every step a step of its own frame, through genStep, so
 // it keeps its own handled exceptions however it is resumed (CORR-B7F-1).
+// It is its owner's delegate ($yf) until it is done, or raises; a GeneratorExit thrown in closes it, as CPython's
+// gen_close_iter, then is raised in its owner (the close's own error instead, its RuntimeError for a delegate that
+// ignored it); throw()'s other arguments go down to it as they are.
 class Delegate {
-  constructor(public g: any) {}
+  owner: any;
+  closed = false;
+  constructor(public g: any) {
+    this.owner = runningGens[runningGens.length - 1];
+    if (this.owner !== undefined) this.owner.$yf = this;
+  }
   [Symbol.iterator]() {
     return this;
   }
+  private done(r: IteratorResult<any>) {
+    if (r.done) this.release();
+    return r;
+  }
+  release() {
+    if (this.owner !== undefined && this.owner.$yf === this) this.owner.$yf = undefined;
+  }
   next(v: any) {
-    return genStep(this.g, false, v);
+    try {
+      return this.done(genStep(this.g, false, v));
+    } catch (e) {
+      this.release();
+      throw e;
+    }
+  }
+  // (closed by its owner's step, then marked closed once what was thrown is to go on into the owner)
+  closeNow() {
+    closeGen(this.g);
+  }
+  markClosed() {
+    this.closed = true;
+    this.release();
   }
   throw(e: any) {
-    return genStep(this.g, true, e);
+    try {
+      if (this.closed) throw e;
+      if (isGeneratorExit(e)) {
+        this.closed = true;
+        closeGen(this.g);
+        this.release();
+        throw e instanceof LazyThrow ? throwHooks.normalize(e.args) : e;
+      }
+      return this.done(genStep(this.g, true, e));
+    } catch (err) {
+      this.release();
+      throw err;
+    }
   }
   return(v: any) {
+    this.release();
     return genReturn(this.g, v);
   }
 }
 export function delegateTo(g: any): any {
   return new Delegate(g);
+}
+// generator.close() (types.ts's, through hooks: a coroutine's too), for a delegate being closed
+export const closeHooks: { close: (g: any) => any } = { close: () => null };
+function closeGen(g: any): void {
+  closeHooks.close(g);
 }
 
 // The StopIteration a ProtoIter swallowed most recently, so wrappers such as

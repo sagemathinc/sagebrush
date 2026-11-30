@@ -1459,17 +1459,52 @@ export function captureTraceback(e: any, force = false) {
 }
 
 // `raise X` / `raise X from Y` in compiled code.
+// (as CPython's do_raise: an exception class is called, and must give an instance of BaseException; the cause
+// is an exception class (called the same way), an instance, or None, anything else its TypeError)
+// (do_raise's message names the result's class by its repr, _PyErr_CreateException's by its name)
+const callExcClass = (cls: any, args: any[] = [], byName = false): any => {
+  const v = callObj(cls, args);
+  if (!isinstance(v, T.BaseException)) raise(T.TypeError, `calling ${hooks.repr(cls)} should have returned an instance of BaseException, not ${byName ? typeName(v) : hooks.repr(typeOf(v))}`);
+  return v;
+};
+// (the second call failing: its exception, the TypeError or the class's own, given CPython's note, as
+// get_normalization_failure_note; a failure to add it ignored)
+const normalizationNote = (err: any, cls: any, v: any): void => {
+  if (err === null || typeof err !== "object" || !isinstance(err, T.BaseException)) return;
+  let args: string;
+  try {
+    args = hooks.repr(v);
+  } catch {
+    args = "<unknown>";
+  }
+  try {
+    callObj(getattr(err, "add_note"), [`Normalization failed: type=${cls.$tpName ?? cls.$name} args=${args}`]);
+  } catch {
+    // (ignored, as CPython's)
+  }
+};
 export function raiseExc(x: any, cause?: any): any {
   let e = x;
   if (isType(x)) {
     if (!x.$mro.includes(T.BaseException)) raise(T.TypeError, "exceptions must derive from BaseException");
-    e = x();
+    e = callExcClass(x);
   } else if (!isinstance(x, T.BaseException)) raise(T.TypeError, "exceptions must derive from BaseException");
   if (cause !== undefined) {
-    const c = isType(cause) ? cause() : cause;
-    if (c !== null && !isinstance(c, T.BaseException)) raise(T.TypeError, "exception causes must derive from BaseException");
+    let c = cause;
+    if (isType(cause) && cause.$mro.includes(T.BaseException)) c = callExcClass(cause);
+    else if (c !== null && !isinstance(c, T.BaseException)) raise(T.TypeError, "exception causes must derive from BaseException");
     e.__cause__ = c;
     e.__suppress_context__ = true;
+  }
+  // (a class whose call gave an instance of another class: that instance given to the class again, as CPython's
+  // _PyErr_SetObject, and the new one raised, with no cause of its own)
+  if (isType(x) && !hooks.issubclass(typeOf(e), x)) {
+    try {
+      e = callExcClass(x, [e], true);
+    } catch (err) {
+      normalizationNote(err, x, e);
+      throw err;
+    }
   }
   setContext(e);
   captureTraceback(e, true);
@@ -1571,9 +1606,15 @@ function engineLimit(message: string): string | undefined {
   return ENGINE_LIMITS.find(([re]) => re.test(message))?.[1];
 }
 
+// (as CPython's CHECK_EXC_MATCH: a tuple's every item checked to be an exception class first, a nested tuple too,
+// then matched)
+const excClass = (s: any): boolean => isType(s) && s.$mro.includes(T.BaseException);
 export function excMatch(e: any, spec: any): boolean {
-  if (Array.isArray(spec)) return spec.some((s) => excMatch(e, s));
-  if (!isType(spec) || !spec.$mro.includes(T.BaseException)) raise(T.TypeError, "catching classes that do not inherit from BaseException is not allowed");
+  if (Array.isArray(spec) && (spec as any).$t === true) {
+    if (!spec.every(excClass)) raise(T.TypeError, "catching classes that do not inherit from BaseException is not allowed");
+    return spec.some((s) => isinstance(e, s));
+  }
+  if (!excClass(spec)) raise(T.TypeError, "catching classes that do not inherit from BaseException is not allowed");
   return isinstance(e, spec);
 }
 

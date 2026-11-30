@@ -3,7 +3,7 @@
 import { writeSync, readSync } from "fs";
 import {
   T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, lookupType, isType, raise, builtin, sig, tuple, hooks,
-  isinstance, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
+  isinstance, toPyExc, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox, newException,
 } from "./object";
 import * as O from "./ops";
 import { consumeCtrlC } from "./interrupt";
@@ -656,12 +656,81 @@ define("setattr", (o: any, n: string, v: any) => (setattr(o, attrName(n), v), nu
 define("delattr", (o: any, n: string) => (delattr(o, attrName(n)), null));
 define("iter", iterImpl, [1, 2]);
 // async for / async with (see frontend.ts), and the aiter/anext builtins.
+// (aiter's result must be an async iterator, one with __anext__, as CPython's)
 const aiterImpl = (x: any) => {
+  const f = Ty.lookupDunder(x, "__aiter__");
+  if (f === undefined) raise(T.TypeError, `'${typeName(x)}' object is not an async iterable`);
+  const it = f(x);
+  if (Ty.lookupDunder(it, "__anext__") === undefined) raise(T.TypeError, `aiter() returned not an async iterator of type '${typeName(it)}'`);
+  return it;
+};
+// (anext(it, default): CPython's anext_awaitable, its own awaitable (__await__ is itself): each step taken from the
+// wrapped awaitable's __await__ iterator, asked again at each step, whose errors go on; a StopAsyncIteration from the
+// step is StopIteration(default))
+class AnextAwaitable {
+  constructor(public wrapped: any, public dflt: any) {}
+}
+const anextAwaitable = Ty.builtinTypeFor("anext_awaitable", AnextAwaitable, "builtins", () => raise(T.TypeError, "cannot create 'anext_awaitable' instances"));
+// (the wrapped awaitable's iterator, as CPython's _PyCoro_GetAwaitableIter: a generator marked awaitable is its own,
+// else __await__()'s result, which must be an iterator and not a coroutine)
+// (a generator marked awaitable, @types.coroutine's: CPython's iterable coroutine, gen_is_coroutine)
+const iterableCoro = (x: any): boolean => x !== null && typeof x === "object" && x[Symbol.toStringTag] === "Generator" && x.$awaitable === true;
+const awaitableIter = (a: AnextAwaitable): any => {
+  const w = a.wrapped;
+  if (iterableCoro(w)) return w;
+  // (__await__ called as a special method: one that is not callable, None say, is its TypeError)
+  const raw = lookupType(typeOf(w), "__await__");
+  if (raw === undefined) raise(T.TypeError, `'${typeName(w)}' object can't be awaited`);
+  const get = raw !== null && typeof raw === "object" ? lookupType(typeOf(raw), "__get__") : undefined;
+  let it: any;
+  if (get === undefined) it = O.lookupSpecial(w, "__await__")(w);
+  else {
+    // (a descriptor bound first, as CPython's slot_am_await: an AttributeError from binding it, a property's getter
+    // say, is its own plain AttributeError; any other error goes on, as does one from the call)
+    let bound: any;
+    try {
+      bound = callObj(get, [raw, w, typeOf(w)]);
+    } catch (e: any) {
+      if (isinstance(toPyExc(e), T.AttributeError)) raise(T.AttributeError, `object ${typeName(w)} does not have __await__ method`);
+      throw e;
+    }
+    it = callObj(bound, []);
+  }
+  if (typeOf(it) === T.coroutine || iterableCoro(it)) raise(T.TypeError, "__await__() returned a coroutine");
+  if (Ty.lookupDunder(it, "__next__") === undefined) raise(T.TypeError, `__await__() returned non-iterator of type '${typeName(it)}'`);
+  return it;
+};
+const anextStep = (a: AnextAwaitable, call: (it: any) => any): any => {
+  const it = awaitableIter(a);
+  try {
+    return call(it);
+  } catch (e: any) {
+    // (StopIteration(default) for any default, None and a tuple too: args (None,), as CPython's
+    // _PyGen_SetStopIterationValue; no __context__, the caller's handled exception not chained, as CPython's)
+    if (isinstance(toPyExc(e), T.StopAsyncIteration)) throw newException(T.StopIteration, [a.dflt]);
+    throw e;
+  }
+};
+Ty.method(anextAwaitable, "__await__", (a: AnextAwaitable) => a);
+Ty.method(anextAwaitable, "__iter__", (a: AnextAwaitable) => a);
+Ty.method(anextAwaitable, "__next__", (a: AnextAwaitable) => anextStep(a, (it) => O.lookupSpecial(it, "__next__")(it)));
+Ty.method(anextAwaitable, "send", (a: AnextAwaitable, v: any) => anextStep(a, (it) => callObj(getattr(it, "send"), [v])));
+Ty.method(anextAwaitable, "throw", (a: AnextAwaitable, ...args: any[]) => anextStep(a, (it) => callObj(getattr(it, "throw"), args)));
+Ty.method(anextAwaitable, "close", (a: AnextAwaitable) => anextStep(a, (it) => callObj(getattr(it, "close"), [])));
+const anextImpl = (x: any, d: any = undefined) => {
+  const f = Ty.lookupDunder(x, "__anext__");
+  if (f === undefined) raise(T.TypeError, `'${typeName(x)}' object is not an async iterator`);
+  const aw = f(x);
+  return d === undefined ? aw : new AnextAwaitable(aw, d);
+};
+// (async for's own: its messages, CPython's GET_AITER and GET_ANEXT, the result of __aiter__ checked by the first
+// __anext__)
+const asyncForIter = (x: any) => {
   const f = Ty.lookupDunder(x, "__aiter__");
   if (f === undefined) raise(T.TypeError, `'async for' requires an object with __aiter__ method, got ${typeName(x)}`);
   return f(x);
 };
-const anextImpl = (x: any) => {
+const asyncForNext = (x: any) => {
   const f = Ty.lookupDunder(x, "__anext__");
   if (f === undefined) raise(T.TypeError, `'async for' received an object from __aiter__ that does not implement __anext__: ${typeName(x)}`);
   return f(x);
@@ -831,8 +900,8 @@ export const intrinsics: any = {
   },
   match_true: (..._a: any[]) => true,
   // async for / async with (frontend.ts)
-  aiter: (x: any) => aiterImpl(x),
-  anext: (x: any) => anextImpl(x),
+  aiter: (x: any) => asyncForIter(x),
+  anext: (x: any) => asyncForNext(x),
   aenter: (m: any) => aenterImpl(m),
   aexit: (m: any) => aexitImpl(m),
   type: (x: any) => typeOf(x),
