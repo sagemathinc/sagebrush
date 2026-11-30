@@ -289,6 +289,11 @@
    "kind": "renderer",
    "owner": "renderer"
   },
+  "web/cloud/site/src/linux-client.js :: fit :: const term = new Terminal({ cursorBlink: true, fontSize: 14, fontFamily: \"monospace\", scrollback: 5000 }); #0": {
+   "kind": "rich",
+   "owner": "terminal",
+   "readers": []
+  },
   "web/console.ts ::  :: import css from \"@xterm/xterm/css/xterm.css\" with { type: \"text\" }; #0": {
    "kind": "rich",
    "owner": "terminal",
