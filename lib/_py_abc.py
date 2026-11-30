@@ -19,10 +19,14 @@ except ImportError:  # (CPython itself, which keeps its own flags)
 
 _COLLECTION_FLAGS = (1 << 5) | (1 << 6)  # Py_TPFLAGS_SEQUENCE, Py_TPFLAGS_MAPPING
 
+# (the builtins as they were at import, which no later rebinding in the builtins module reaches, as _abc's
+# PyObject_IsSubclass, PyObject_IsInstance and Py_TYPE)
+_issubclass, _isinstance, _type = issubclass, isinstance, type
+
 
 def _is_class(x):
     # (a class by its real type, never its __class__, as _abc's PyType_Check)
-    return issubclass(type(x), type)
+    return _issubclass(_type(x), _type)
 
 
 def get_cache_token():
@@ -80,7 +84,7 @@ class ABCMeta(type):
         if "__abc_tpflags__" in cls.__dict__:
             flags = cls.__dict__["__abc_tpflags__"]
             delattr(cls, "__abc_tpflags__")
-            if type(flags) is int:
+            if _type(flags) is int:
                 if not -(1 << 63) <= flags < (1 << 63):
                     raise OverflowError("Python int too large to convert to C long")
                 if flags & _COLLECTION_FLAGS == _COLLECTION_FLAGS:
@@ -95,11 +99,11 @@ class ABCMeta(type):
         """
         if not _is_class(subclass):
             raise TypeError("Can only register classes")
-        if issubclass(subclass, cls):
+        if _issubclass(subclass, cls):
             return subclass  # Already a subclass
         # Subtle: test for cycles *after* testing for "already a subclass";
         # this means we allow X.register(X) and interpret it as a no-op.
-        if issubclass(cls, subclass):
+        if _issubclass(cls, subclass):
             # This would create a cycle, which is bad for the algorithm below
             raise RuntimeError("Refusing to create an inheritance cycle")
         cls._abc_registry.add(subclass)
@@ -118,7 +122,7 @@ class ABCMeta(type):
         for name in cls.__dict__:
             if name.startswith("_abc_"):
                 value = getattr(cls, name)
-                if isinstance(value, WeakSet):
+                if _isinstance(value, WeakSet):
                     value = set(value)
                 print(f"{name}: {value!r}", file=file)
 
@@ -138,10 +142,10 @@ class ABCMeta(type):
         try:
             subclass = instance.__class__
         except AttributeError:
-            subclass = type(instance)
+            subclass = _type(instance)
         if subclass in cls._abc_cache:
             return True
-        subtype = type(instance)
+        subtype = _type(instance)
         if subtype is subclass:
             if (cls._abc_negative_cache_version ==
                 ABCMeta._abc_invalidation_counter and
@@ -188,12 +192,12 @@ class ABCMeta(type):
         if subclass in cls._abc_registry:
             return True
         for rcls in list(cls._abc_registry):
-            if issubclass(subclass, rcls):
+            if _issubclass(subclass, rcls):
                 cls._abc_cache.add(subclass)
                 return True
         # Check if it's a subclass of a subclass (recursive)
         for scls in cls.__subclasses__():
-            if issubclass(subclass, scls):
+            if _issubclass(subclass, scls):
                 cls._abc_cache.add(subclass)
                 return True
         # No dice; update negative cache

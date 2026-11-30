@@ -5,6 +5,37 @@
 # keeping its args tuple; the Sequence/Mapping marks for match statements; class-like objects by __bases__; check
 # hooks bound as special methods and asked before the subject is checked.  Values and exception types compared with
 # CPython line for line by abc-isinstance.test.ts
+import sys
+
+
+# the builtins match a sequence or mapping pattern by their own marks, nothing imported (run first, before any match)
+def builtin_patterns():
+    out = []
+    for x in ([], (), ""):
+        match x:
+            case [*_]:
+                out.append(True)
+            case _:
+                out.append(False)
+    match {}:
+        case {}:
+            out.append(True)
+        case _:
+            out.append(False)
+    return out
+
+
+_saved = sys.modules.get("collections.abc", sys)
+sys.modules["collections.abc"] = None
+try:
+    print("builtin patterns with collections.abc unimportable |", builtin_patterns())
+except BaseException as e:
+    print("builtin patterns with collections.abc unimportable | !!", type(e).__name__)
+if _saved is sys:
+    del sys.modules["collections.abc"]
+else:
+    sys.modules["collections.abc"] = _saved
+
 import abc
 import inspect
 import collections.abc as cabc
@@ -647,6 +678,51 @@ show("__abc_tpflags__ True", tpflags(True))
 show("__abc_tpflags__ -1", tpflags(-1))
 show("__abc_tpflags__ 32", tpflags(32))
 show("__abc_tpflags__ 64", tpflags(64))
+
+# an ABC's checks through the original issubclass and isinstance, the builtins module's names rebound
+import builtins
+
+
+class HookTrue(abc.ABC):
+    @classmethod
+    def __subclasshook__(cls, c):
+        return True
+
+
+class Candidate:
+    pass
+
+
+class RegisteredLater:
+    pass
+
+
+class RegisteredBase(abc.ABC):
+    pass
+
+
+_check, _inst, _type = issubclass, isinstance, type
+
+
+def rebound(f):
+    # (the builtins module's issubclass, isinstance and type rebound while f runs; the result shown after)
+    def run():
+        builtins.issubclass = builtins.isinstance = lambda *a: False
+        builtins.type = lambda *a: int
+        try:
+            return f()
+        finally:
+            builtins.issubclass, builtins.isinstance, builtins.type = _check, _inst, _type
+
+    return run
+
+
+show("issubclass(Candidate, HookTrue), builtins rebound", rebound(lambda: _check(Candidate, HookTrue)))
+show("isinstance(Candidate(), HookTrue), builtins rebound", rebound(lambda: _inst(Candidate(), HookTrue)))
+show("register, builtins rebound", rebound(lambda: RegisteredBase.register(RegisteredLater) is RegisteredLater))
+show("a registration, builtins rebound", rebound(lambda: (_check(RegisteredLater, RegisteredBase), _inst(RegisteredLater(), RegisteredBase))))
+show("issubclass(a non-class, HookTrue), builtins rebound", rebound(lambda: _check(Candidate(), HookTrue)))
+
 
 # the builtin buffers are Buffers whatever becomes of the registry
 class NotBuffer(bytes):

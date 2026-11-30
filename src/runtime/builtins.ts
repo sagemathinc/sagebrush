@@ -700,27 +700,13 @@ define("anext", anextImpl, [1, 2]);
 // extracting what a pattern's subpatterns need, as CPython's compiler
 // stages them. Intrinsics (R.$i): no Python name reaches them.
 // A subject is a sequence or a mapping by its real type (not __class__),
-// as CPython's Py_TPFLAGS_SEQUENCE/MAPPING: the builtins that have the flag
-// and their subclasses, and what collections.abc's Sequence and Mapping
-// count by inheritance or register(); str, bytes and bytearray never.
-let abcs: { Sequence: any; Mapping: any } | null = null;
-const abcOf = () => {
-  if (abcs === null) {
-    const m = hooks.importModule("collections.abc");
-    abcs = { Sequence: getattr(m, "Sequence"), Mapping: getattr(m, "Mapping") };
-  }
-  return abcs;
-};
-// (the mark the subject's real type has, Py_TPFLAGS_SEQUENCE or MAPPING: the builtins' own, taken at a class's
-// making from its MRO, or given by ABCMeta, object.ts's finishType; kept however the registry is cleared later)
-const isSequence = (s: any): boolean => {
-  abcOf();
-  return (typeOf(s) as any).$collFlag === "seq";
-};
-const isMapping = (s: any): boolean => {
-  abcOf();
-  return (typeOf(s) as any).$collFlag === "map";
-};
+// as CPython's Py_TPFLAGS_SEQUENCE/MAPPING: the mark the subject's real type
+// has, the builtins' own, taken at a class's making from its MRO, or given
+// by ABCMeta (object.ts's finishType), kept however the registry is cleared
+// later; str, bytes and bytearray never. Nothing is imported, as CPython's
+// MATCH_SEQUENCE and MATCH_MAPPING read only tp_flags.
+const isSequence = (s: any): boolean => (typeOf(s) as any).$collFlag === "seq";
+const isMapping = (s: any): boolean => (typeOf(s) as any).$collFlag === "map";
 // the values a fixed-length or starred sequence pattern takes, by iterating
 // the subject (CPython's UNPACK_SEQUENCE and UNPACK_EX; an exact list or
 // tuple by its items, copied): at most `limit` items, one more than a fixed
