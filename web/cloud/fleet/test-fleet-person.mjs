@@ -45,7 +45,7 @@ const worker = (d1, bindings = { FLEET_AUD: AUD }, src = script) => new Miniflar
 const entry = execFileSync("bun", ["build", join(here, "worker.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const deployed = (d1, bindings = { FLEET_AUD: AUD, AUTH_PROVIDER: "local" }) => worker(d1, bindings, entry);
 const run = async (d, files) => { for (const f of files) for (const stmt of readFileSync(f, "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await d.prepare(stmt).run(); };
-const FLEET_MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql"].map((m) => join(here, "migrations", m));
+const FLEET_MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql"].map((m) => join(here, "migrations", m));
 const mf = worker(["FLEET_DB"]);
 const db = await mf.getD1Database("FLEET_DB");
 await run(db, FLEET_MIGRATIONS);
@@ -55,6 +55,17 @@ const snapshot = async () => JSON.stringify(await Promise.all(["fleet_accounts",
 
 /** A request as the account (null: no session; "none" / "unavailable" / "throw": the session's own answer; `reauth`:
  * the session's re-authentication time, as x-test-reauth-ms). */
+// (person.ts's LINEAGE_PAGE_BYTES, read from its source; the browser's CAPS.grants (web/agents/fleet/client.ts) must be the same)
+const LINEAGE_PAGE_BYTES = (() => {
+  const m = /export const LINEAGE_PAGE_BYTES = 2 \* 1_000_000 \+ 2 \+ 64;/.exec(readFileSync(join(here, "person.ts"), "utf8"));
+  if (!m) throw new Error("person.ts's LINEAGE_PAGE_BYTES changed: update this test");
+  return 2 * 1_000_000 + 2 + 64;
+})();
+{
+  const caps = /grants: ([0-9_]+),/.exec(readFileSync(join(here, "../../agents/fleet/client.ts"), "utf8"));
+  if (!caps || Number(caps[1].replaceAll("_", "")) !== LINEAGE_PAGE_BYTES) throw new Error("client.ts CAPS.grants isn't LINEAGE_PAGE_BYTES");
+}
+
 async function as(account, path, { method = "GET", body, session, reauth } = {}) {
   const headers = {};
   if (account) headers["x-test-account"] = account;
@@ -464,6 +475,27 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const tp = await as(f.account, `/api/fleet/v1/hosts/${k.host}/grants`);
   ok(tp.json.head === top && tp.json.grants.at(-1) === "gtop", "P-8: head at 2^53 - 1 is on the no-cursor page, with no arithmetic", tp.json?.head);
   ok(errorOf(await as(f.account, `/api/fleet/v1/hosts/${core.newId()}/grants`)) === "not_found" && errorOf(await as(f.account, "/api/fleet/v1/hosts/nope/grants")) === "not_found", "P-8: a host not in the fleet, or not an id: not_found");
+  // (SEC H1, #2517: a lineage page has its own bound, LINEAGE_PAGE_BYTES, and is cut by bytes in SQL)
+  // a grant at the store's bound, every byte a quote (each escapes to 2): served alone, where the 1 MiB chain bound 500s
+  const m = await pairOf(f);
+  await exec("INSERT INTO fleet_grants (fleet, host, gen, hash, bytes) VALUES (?1, ?2, 1, ?3, ?4)", f.fleet, m.host, rand(32), '"'.repeat(1000000));
+  const dense = await as(f.account, `/api/fleet/v1/hosts/${m.host}/grants`);
+  ok(dense.status === 200 && dense.json.grants.length === 1 && dense.json.grants[0].length === 1000000 && dense.bytes.length <= LINEAGE_PAGE_BYTES, "P-8: a 1,000,000-byte all-quote grant is served alone, within LINEAGE_PAGE_BYTES", [dense.status, dense.bytes?.length]);
+  // 16 grants at the store's bound: each page holds the two that fit, the cursors walk them all, and nothing is lost
+  const n = await pairOf(f);
+  for (let gen = 1; gen <= 16; gen++) await exec("INSERT INTO fleet_grants (fleet, host, gen, hash, bytes) VALUES (?1, ?2, ?3, ?4, ?5)", f.fleet, n.host, gen, rand(32), String.fromCharCode(96 + gen).repeat(1000000));
+  const big = async (q) => { const x = await as(f.account, `/api/fleet/v1/hosts/${n.host}/grants${q}`); return x.status === 200 && x.bytes.length <= LINEAGE_PAGE_BYTES ? x.json.grants.map((g) => g.charCodeAt(0) - 96) : `status ${x.status}`; };
+  const seen = [];
+  let cursor = "";
+  for (let i = 0; i < 16; i++) {
+    const p = await big(cursor);
+    if (!Array.isArray(p) || p.length === 0) break;
+    ok(p.length <= 2, "P-8: a page of maximal grants holds at most the two that fit", p);
+    seen.unshift(...p);
+    if (p[0] === 1) break;
+    cursor = `?before=${p[0]}`;
+  }
+  ok(JSON.stringify(seen) === JSON.stringify(Array.from({ length: 16 }, (_, i) => i + 1)), "P-8: 16 maximal grants paged newest first: exactly 1-16, none lost or repeated", seen);
 }
 
 // ---- P-9: isolation between two accounts' fleets
