@@ -396,11 +396,12 @@ def isroutine(object):
 
 def isabstract(object):
     """Return true if the object is an abstract base class (ABC)."""
-    # (Sagebrush's types have no __flags__: TPFLAGS_IS_ABSTRACT is the class's own __abstractmethods__ set and
-    # true, which type's __abstractmethods__ reads, never inherited; then CPython's own fallback)
+    # (Sagebrush's types have no __flags__: TPFLAGS_IS_ABSTRACT is the truth the class's own __abstractmethods__
+    # had when assigned, which _pyjs_types.is_abstract reads, never inherited; then CPython's own fallback)
     if not isinstance(object, type):
         return False
-    if getattr(object, '__abstractmethods__', None):
+    from _pyjs_types import is_abstract
+    if is_abstract(object):
         return True
     import abc
     if not issubclass(type(object), abc.ABCMeta):

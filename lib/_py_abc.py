@@ -1,6 +1,7 @@
 # CPython 3.14's Lib/_py_abc.py, changed to behave as its C _abc module (Modules/_abc.c), which is what CPython
-# runs (PSF License; see cdn/LICENSE-CPython.txt): a direct registration answers without caching, the nominal check
-# reads the real MRO (not a metaclass's __mro__), the subclass hook's result must be a bool or NotImplemented, and
+# runs (PSF License; see cdn/LICENSE-CPython.txt): the abstract names read from the class's __dict__ after
+# __init_subclass__, register() takes a class by its real type, a direct registration answers without caching, the
+# nominal check reads the real MRO by identity (not a metaclass's __mro__ or __eq__), the subclass hook's result must be a bool or NotImplemented, and
 # the Sequence/Mapping marks for match statements (__abc_tpflags__, given by register() to the class and its
 # subclasses) stay when the registry is cleared.
 from _weakrefset import WeakSet
@@ -52,11 +53,11 @@ class ABCMeta(type):
 
     def __new__(mcls, name, bases, namespace, /, **kwargs):
         cls = super().__new__(mcls, name, bases, namespace, **kwargs)
-        # Compute set of abstract method names (the class's own namespace, then
-        # the bases' abstract names still abstract here, as _abc's
-        # compute_abstract_methods)
+        # Compute set of abstract method names (the class's own __dict__, as
+        # __init_subclass__ left it, then the bases' abstract names still
+        # abstract here, as _abc's compute_abstract_methods)
         abstracts = {name
-                     for name, value in namespace.items()
+                     for name, value in cls.__dict__.items()
                      if getattr(value, "__isabstractmethod__", False)}
         for base in bases:
             for name in getattr(base, "__abstractmethods__", set()):
@@ -83,7 +84,8 @@ class ABCMeta(type):
 
         Returns the subclass, to allow usage as a class decorator.
         """
-        if not isinstance(subclass, type):
+        # (a class by its real type, never its __class__, as _abc's PyType_Check)
+        if not issubclass(type(subclass), type):
             raise TypeError("Can only register classes")
         if issubclass(subclass, cls):
             return subclass  # Already a subclass
@@ -170,8 +172,9 @@ class ABCMeta(type):
             return False
         if ok is not NotImplemented:
             raise AssertionError("__subclasshook__ must return either False, True, or NotImplemented")
-        # Check if it's a direct subclass (by the real MRO, as PyType_IsSubtype)
-        if cls in _mro(subclass):
+        # Check if it's a direct subclass (by the real MRO and identity, as
+        # PyType_IsSubtype)
+        if any(c is cls for c in _mro(subclass)):
             cls._abc_cache.add(subclass)
             return True
         # Check if it's a subclass of a registered class (recursive); one

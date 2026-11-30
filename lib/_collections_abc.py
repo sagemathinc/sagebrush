@@ -457,14 +457,18 @@ class Buffer(metaclass=ABCMeta):
     @classmethod
     def __subclasshook__(cls, C):
         if cls is Buffer:
-            return _check_methods(C, "__buffer__")
+            # (the builtin buffers count as having __buffer__, which CPython's
+            # have and Sagebrush's don't, so the hook finds them whatever
+            # becomes of the registry, as CPython's)
+            array = sys.modules.get("array")
+            builtin = (bytes, bytearray, memoryview) + ((array.array,) if array is not None else ())
+            for B in C.__mro__:
+                if "__buffer__" in B.__dict__:
+                    return NotImplemented if B.__dict__["__buffer__"] is None else True
+                if any(B is t for t in builtin):
+                    return True
+            return NotImplemented
         return NotImplemented
-
-
-# (the builtin buffers: CPython's have __buffer__, which the hook finds; Sagebrush's are registered)
-Buffer.register(bytes)
-Buffer.register(bytearray)
-Buffer.register(memoryview)
 
 
 class _CallableGenericAlias(GenericAlias):

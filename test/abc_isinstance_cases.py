@@ -351,3 +351,158 @@ show("issubclass(1, SC) with a static hook", lambda: issubclass(1, SC))
 show("issubclass(1, int)", lambda: issubclass(1, int))
 show("issubclass(int, 1)", lambda: issubclass(int, 1))
 show("isinstance(1, 1)", lambda: isinstance(1, 1))
+
+
+# abstract names read from the class's __dict__ after __init_subclass__
+class AddsAbstract(abc.ABC):
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        cls.f = abc.abstractmethod(lambda self: None)
+
+
+class GetsAbstract(AddsAbstract):
+    pass
+
+
+show("abstract added by __init_subclass__", lambda: sorted(GetsAbstract.__abstractmethods__))
+show("abstract added by __init_subclass__, constructed", lambda: type(GetsAbstract()).__name__)
+
+
+class ReplacesAbstract(abc.ABC):
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        cls.f = lambda self: 1
+
+
+class GetsConcrete(ReplacesAbstract):
+    @abc.abstractmethod
+    def f(self):
+        pass
+
+
+show("abstract replaced by __init_subclass__", lambda: sorted(GetsConcrete.__abstractmethods__))
+show("abstract replaced by __init_subclass__, constructed", lambda: type(GetsConcrete()).__name__)
+
+
+# a builtin base's allocator doesn't refuse an abstract class (only object.__new__ does)
+class ListABC(list, abc.ABC):
+    @abc.abstractmethod
+    def foo(self):
+        pass
+
+
+class DictABC(dict, abc.ABC):
+    @abc.abstractmethod
+    def foo(self):
+        pass
+
+
+show("ListABC()", lambda: ListABC())
+show("ListABC([1])", lambda: ListABC([1]))
+show("DictABC(a=1)", lambda: DictABC(a=1))
+
+
+# the abstract marker's own exceptions propagate
+class RaisingMarker:
+    def __bool__(self):
+        return True
+
+    def __iter__(self):
+        raise ValueError("iterating marker")
+
+
+class Marked:
+    pass
+
+
+Marked.__abstractmethods__ = RaisingMarker()
+show("a marker whose iteration raises", lambda: Marked())
+Marked.__abstractmethods__ = [1, 2]
+show("a marker of ints", lambda: Marked())
+Marked.__abstractmethods__ = [1, "a"]
+show("a marker of mixed names", lambda: Marked())
+Marked.__abstractmethods__ = ["b", "a"]
+show("a marker of names", lambda: Marked())
+
+# inspect.isabstract reads the truth the marker had when assigned
+marker = [1]
+Marked.__abstractmethods__ = marker
+marker.clear()
+show("isabstract after the marker emptied", lambda: (inspect.isabstract(Marked), inspect.isabstract(Marked)))
+show("constructed after the marker emptied", lambda: Marked())
+Marked.__abstractmethods__ = marker
+show("isabstract after an empty marker", lambda: inspect.isabstract(Marked))
+
+
+# the nominal check by identity, not a metaclass's __eq__
+class EqMeta(abc.ABCMeta):
+    def __eq__(self, other):
+        return True
+
+    __hash__ = type.__hash__
+
+
+class EqABC(metaclass=EqMeta):
+    pass
+
+
+class Unrelated:
+    pass
+
+
+show("issubclass(Unrelated, EqABC)", lambda: issubclass(Unrelated, EqABC))
+show("isinstance(Unrelated(), EqABC)", lambda: isinstance(Unrelated(), EqABC))
+show("issubclass(EqABC, Buffer)", lambda: issubclass(EqABC, cabc.Buffer))
+
+
+# register() takes a class by its real type, never its __class__
+class AlwaysMeta(abc.ABCMeta):
+    def __subclasscheck__(cls, sub):
+        return True
+
+
+class AlwaysABC(metaclass=AlwaysMeta):
+    pass
+
+
+class PosingAsClass:
+    __class__ = type
+
+
+show("register(an instance posing as a class)", lambda: AlwaysABC.register(PosingAsClass()))
+
+
+# a collection mark switched by a later registration
+class Switched:
+    def __len__(self):
+        return 0
+
+    def __getitem__(self, i):
+        raise IndexError
+
+
+class SwitchedChild(Switched):
+    pass
+
+
+cabc.Mapping.register(Switched)
+show("registered with Mapping", lambda: (matches(Switched()), matches(SwitchedChild())))
+cabc.Sequence.register(Switched)
+show("then with Sequence", lambda: (matches(Switched()), matches(SwitchedChild())))
+cabc.Mapping.register(Switched)
+show("then with Mapping again", lambda: (matches(Switched()), matches(SwitchedChild())))
+
+# a builtin generic's tuple of arguments kept as given
+show("list[a tuple subclass].__args__ is it", lambda: (list[ts].__args__ is ts, dict[ts].__args__ is ts))
+show("list[a tuple].__args__ is it", lambda: list[args].__args__ is args)
+
+
+# the builtin buffers are Buffers whatever becomes of the registry
+class NotBuffer(bytes):
+    __buffer__ = None
+
+
+show("issubclass(NotBuffer, Buffer)", lambda: issubclass(NotBuffer, cabc.Buffer))
+cabc.Buffer._abc_registry_clear()
+cabc.Buffer._abc_caches_clear()
+show("Buffers after the registry and caches cleared", lambda: [issubclass(t, cabc.Buffer) for t in (bytes, bytearray, memoryview, array, str, NotBuffer)])

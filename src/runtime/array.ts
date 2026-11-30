@@ -290,8 +290,9 @@ newBuiltinModule("array", (m) => {
   M("__copy__", (r: PyArray) => arrayGetitem(r, new O.PySlice(null, null, null)));
   m.array = A;
   m.ArrayType = A;
-  // (registered as a MutableSequence and a Buffer, as CPython's array module registers itself at its exec)
+  // (registered as a MutableSequence, as CPython's array module registers itself at its exec; a Buffer by
+  // Buffer's hook, _collections_abc)
   const abc = hooks.importModule("_collections_abc");
-  for (const n of ["MutableSequence", "Buffer"]) callObj(getattr(getattr(abc, n), "register"), [A]);
+  callObj(getattr(getattr(abc, "MutableSequence"), "register"), [A]);
   m.typecodes = "bBuhHiIlLqQfd";
 });
