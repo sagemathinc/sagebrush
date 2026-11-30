@@ -49,6 +49,48 @@ def is_list_like(key):
     return isinstance(key, (list, np.ndarray, Index, Series, range))
 
 
+_NA_MASK = "Cannot mask with non-boolean array containing NA / NaN values"
+
+
+def is_na_mask(vals):
+    """Whether values (an object key's, or a list's) are bools and missing
+    values with at least one missing: pandas' is_bool_indexer refuses such
+    a mask (lib.is_bool_array with skipna)."""
+    return bool(vals) and all(isinstance(k, (bool, np.bool_)) or is_missing(k) for k in vals) and \
+        any(is_missing(k) for k in vals)
+
+
+def refuse_bool_label(label):
+    """A Python bool that isn't a label of the axis it sets: pandas'
+    KeyError rather than a new label (a numpy bool is one)."""
+    if type(label) is bool:
+        raise KeyError("cannot use a single bool to index into setitem")
+
+
+def _na_mask_key(key):
+    # (a list, or an object Series, Index or 1-D array, of bools and missing values with one missing at least; a list
+    # with a bool or None, which numpy makes an object array)
+    Index, Series = _ns()
+    if isinstance(key, list):
+        return is_na_mask(key) and any(k is None or isinstance(k, (bool, np.bool_)) for k in key)
+    if isinstance(key, Series):
+        return key._pd_col.dtype == "object" and is_na_mask(key._pd_col.tolist())
+    if isinstance(key, Index):
+        return key._pd_column().dtype == "object" and is_na_mask(key.tolist())
+    if isinstance(key, np.ndarray):
+        return str(key.dtype) == "object" and key.ndim == 1 and is_na_mask(key.tolist())
+    return False
+
+
+def _object_mask(vals):
+    # (an object key of bools only is a mask, pandas' is_bool_indexer; of bools and missing values its ValueError)
+    if all(isinstance(k, (bool, np.bool_)) for k in vals):
+        return [bool(k) for k in vals]
+    if is_na_mask(vals):
+        raise ValueError(_NA_MASK)
+    return None
+
+
 def _bool_values(key):
     """The mask's values as a list of bool, or None if key isn't a mask."""
     Index, Series = _ns()
@@ -57,30 +99,21 @@ def _bool_values(key):
         if d == "bool":
             return key._pd_col.tolist()
         if d == "object" and len(key):
-            # (an object Series of bools only is a mask too, pandas' is_bool_indexer)
-            vals = key._pd_col.tolist()
-            if all(isinstance(k, (bool, np.bool_)) for k in vals):
-                return [bool(k) for k in vals]
+            return _object_mask(key._pd_col.tolist())
         return None
     if isinstance(key, np.ndarray):
         if str(key.dtype) == "bool":
             return key.tolist()
         if str(key.dtype) == "object" and key.ndim == 1 and len(key):
-            # (an object array of bools only is a mask, pandas' is_bool_indexer)
-            vals = key.tolist()
-            if all(isinstance(k, (bool, np.bool_)) for k in vals):
-                return [bool(k) for k in vals]
+            return _object_mask(key.tolist())
         return None
     if isinstance(key, Index):
-        # (a bool Index is a mask, as pandas takes it, even against bool labels; so is an object one of bools only,
-        # pandas' is_bool_indexer)
+        # (a bool Index is a mask, as pandas takes it, even against bool labels; so is an object one of bools only)
         d = key._pd_column().dtype
         if d == "bool":
             return key.tolist()
         if d == "object" and len(key):
-            vals = key.tolist()
-            if all(isinstance(k, (bool, np.bool_)) for k in vals):
-                return [bool(k) for k in vals]
+            return _object_mask(key.tolist())
         return None
     if isinstance(key, list) and key and all(isinstance(k, (bool, np.bool_)) for k in key):
         return [bool(k) for k in key]
@@ -213,6 +246,15 @@ def iloc_positions(key, n, axis=0, labels=None, setting=False):
         from .errors import IndexingError
         raise IndexingError("Too many indexers")
     refuse_categorical_key(key)
+    if _na_mask_key(key):
+        if not setting:
+            # (bools and missing values, numpy's object array: pandas' .iloc takes it as a mask, and refuses it)
+            raise ValueError(_NA_MASK)
+        # (pandas sets through numpy, which takes an object array as no index)
+        if isinstance(key, np.ndarray):
+            raise IndexError("arrays used as indices must be of integer (or boolean) type")
+        raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or "
+                         "boolean arrays are valid indices")
     if _is_int(key):
         k = int(key)
         if k < -n or k >= n:

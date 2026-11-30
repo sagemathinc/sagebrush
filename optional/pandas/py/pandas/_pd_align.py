@@ -644,12 +644,15 @@ def union_indexes(indexes, sort=True, report=False):
             # (pandas appends the others into an Index that infers its dtype again: object ints are int64 there, which
             # an object index of bools then never matches)
             other = [v for ix in inds[1:] for v in ix.tolist()]
-            if obj and any(is_missing(v) for v in other):
-                # (None, NaN and NaT among them stay three labels: an object target, not one inferred again)
+            tgt = other
+            if obj and any(is_missing(v) for v in other) and not all(
+                    isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_)) or
+                    v is None for v in other):
+                # (pandas' Index._with_infer makes only numbers (None and NaN among them) numeric again: otherwise None,
+                # NaN and NaT among them stay three labels, as given)
                 from ._pd_column import Column
-                hits = get_indexer(known, Index(Column("object", list(other))))
-            else:
-                hits = get_indexer(known, other)
+                tgt = Index(Column("object", list(other)))
+            hits = get_indexer(known, tgt)
             diff = _unique([v for v, k in zip(other, hits) if k == -1], obj)
             labels = seen + diff
             out = _make(sort_values(labels, dtype) if sort else labels, dtype, None)

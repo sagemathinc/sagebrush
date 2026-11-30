@@ -385,3 +385,21 @@ case("datetime-str.object-target-reordered", lambda: pd.Series(sd2(), index=pd.I
 case("datetime-str.str-target", lambda: pd.Series(sd2(), index=["2020-01-02"]).tolist())
 case("datetime-str.loc", lambda: sd2().loc["2020-01-02"])
 case("datetime-str.loc-list", lambda: sd2().loc[["2020-01-02"]].tolist())
+# a mask of bools and missing values (an object Series, Index or array; a list by .iloc): pandas' ValueError
+sbn = lambda: pd.Series([10, 20], index=pd.Index([True, None], dtype=object))
+for nm, mk in [("series", lambda: pd.Series([True, None], dtype=object)), ("index", lambda: pd.Index([True, None], dtype=object)),
+               ("array", lambda: np.array([True, None], dtype=object)), ("list", lambda: [True, None]),
+               ("index-nan", lambda: pd.Index([np.nan, np.nan], dtype=object))]:
+    case("na-mask.loc-%s" % nm, lambda mk=mk: sbn().loc[mk()].tolist())
+    case("na-mask.bracket-%s" % nm, lambda mk=mk: sbn()[mk()].tolist())
+    case("na-mask.iloc-%s" % nm, lambda mk=mk: sbn().iloc[mk()].tolist())
+dbn = lambda: pd.DataFrame({"x": [10, 20]}, index=pd.Index([True, None], dtype=object))
+case("na-mask.frame-bracket", lambda: dbn()[pd.Series([True, None], dtype=object, index=dbn().index)].shape)
+case("na-mask.frame-loc", lambda: dbn().loc[pd.Index([True, None], dtype=object), "x"].tolist())
+# a dict of Series: the others' labels inferred again (floats never match a bool label)
+case("union-missing.bool-float", lambda: (lambda d: (d.index.tolist(), d["p"].tolist(), d["q"].tolist()))(pd.DataFrame({"p": pd.Series([1, 2], index=[False, True]), "q": pd.Series([10, 11], index=[1.0, np.nan])})))
+# DataFrame([] or {}, index=, columns=, dtype=an integer): float64 NaN cells where there are rows (pandas falls back)
+for nm, dt in [("int64", "int64"), ("int8", "int8"), ("int", int), ("uint16", "uint16")]:
+    case("empty-list.dtype-%s" % nm, lambda dt=dt: st6(pd.DataFrame([], index=["r"], columns=["x"], dtype=dt)))
+    case("empty-dict.dtype-%s" % nm, lambda dt=dt: st6(pd.DataFrame({}, index=["r"], columns=["x"], dtype=dt)))
+case("empty-list.dtype-int64-no-rows", lambda: st6(pd.DataFrame([], columns=["x"], dtype="int64")))

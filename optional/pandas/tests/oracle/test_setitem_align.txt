@@ -732,3 +732,281 @@ True
 ('ok', ([0], [3], 'int64'), [])
 == object-enlarge.frame-row
 ('ok', ((3, 2), [0, 1, 2], ['a', 'b'], [[1, 2, 3], [1, 2, 4]], ['object', 'int64']), [])
+== na-mask.loc-series
+('ValueError: Cannot mask with non-boolean array containing NA / NaN values', ([True, None], [10, 20], 'int64'), [])
+== na-mask.bracket-series
+('ValueError: Cannot mask with non-boolean array containing NA / NaN values', ([True, None], [10, 20], 'int64'), [])
+== na-mask.iloc-series
+('IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices', ([True, None], [10, 20], 'int64'), [])
+== na-mask.loc-index
+('ValueError: Cannot mask with non-boolean array containing NA / NaN values', ([True, None], [10, 20], 'int64'), [])
+== na-mask.bracket-index
+('ValueError: Cannot mask with non-boolean array containing NA / NaN values', ([True, None], [10, 20], 'int64'), [])
+== na-mask.iloc-index
+('IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices', ([True, None], [10, 20], 'int64'), [])
+== na-mask.loc-array
+('ValueError: Cannot mask with non-boolean array containing NA / NaN values', ([True, None], [10, 20], 'int64'), [])
+== na-mask.bracket-array
+('ValueError: Cannot mask with non-boolean array containing NA / NaN values', ([True, None], [10, 20], 'int64'), [])
+== na-mask.iloc-array
+('IndexError: arrays used as indices must be of integer (or boolean) type', ([True, None], [10, 20], 'int64'), [])
+== na-mask.loc-list
+('ok', ([True, None], [99, 99], 'int64'), [])
+== na-mask.bracket-list
+('ok', ([True, None], [99, 99], 'int64'), [])
+== na-mask.iloc-list
+('IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices', ([True, None], [10, 20], 'int64'), [])
+== na-mask.loc-series-nan
+('ValueError: Cannot mask with non-boolean array containing NA / NaN values', ([True, None], [10, 20], 'int64'), [])
+== na-mask.bracket-series-nan
+('ValueError: Cannot mask with non-boolean array containing NA / NaN values', ([True, None], [10, 20], 'int64'), [])
+== na-mask.iloc-series-nan
+('IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices', ([True, None], [10, 20], 'int64'), [])
+== na-mask.loc-all-none
+('ValueError: Cannot mask with non-boolean array containing NA / NaN values', ([True, None], [10, 20], 'int64'), [])
+== na-mask.bracket-all-none
+('ValueError: Cannot mask with non-boolean array containing NA / NaN values', ([True, None], [10, 20], 'int64'), [])
+== na-mask.iloc-all-none
+('IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices', ([True, None], [10, 20], 'int64'), [])
+== na-mask.frame-loc
+('ValueError: Cannot mask with non-boolean array containing NA / NaN values', ((2, 1), [0, 1], ['x'], [[10, 20]], ['int64']), [])
+== bool-label.loc-range
+("KeyError: 'cannot use a single bool to index into setitem'", ([0, 1], [1, 2], 'int64'), [])
+== bool-label.bracket-range
+("KeyError: 'cannot use a single bool to index into setitem'", ([0, 1], [1, 2], 'int64'), [])
+== bool-label.loc-str
+("KeyError: 'cannot use a single bool to index into setitem'", (['a', 'b'], [1, 2], 'int64'), [])
+== bool-label.bracket-str
+("KeyError: 'cannot use a single bool to index into setitem'", (['a', 'b'], [1, 2], 'int64'), [])
+== bool-label.loc-bool
+("KeyError: 'cannot use a single bool to index into setitem'", ([False, False], [1, 2], 'int64'), [])
+== bool-label.bracket-bool
+('ok', ([False, False], [9, 9], 'int64'), [])
+== bool-label.loc-empty
+("KeyError: 'cannot use a single bool to index into setitem'", ([], [], 'int64'), [])
+== bool-label.bracket-empty
+("KeyError: 'cannot use a single bool to index into setitem'", ([], [], 'int64'), [])
+== bool-label.loc-object-one
+('ok', (['a', 1], [1, 9], 'int64'), [])
+== bool-label.bracket-object-one
+("KeyError: 'cannot use a single bool to index into setitem'", (['a', 1], [1, 2], 'int64'), [])
+== bool-label.numpy
+('ok', ([0, 1, np.True_], [1, 2, 9], 'int64'), [])
+== bool-label.frame-row
+("KeyError: 'cannot use a single bool to index into setitem'", ((2, 1), [0, 1], ['x'], [[10, 20]], ['int64']), [])
+== bool-label.frame-cell
+("KeyError: 'cannot use a single bool to index into setitem'", ((2, 1), [0, 1], ['x'], [[10, 20]], ['int64']), [])
+== bool-label.frame-cell-new-column
+("KeyError: 'cannot use a single bool to index into setitem'", ((2, 1), [0, 1], ['x'], [[10, 20]], ['int64']), [])
+== bool-label.frame-column
+("KeyError: 'cannot use a single bool to index into setitem'", ((2, 1), [0, 1], ['x'], [[10, 20]], ['int64']), [])
+== bool-label.frame-cell-column
+("KeyError: 'cannot use a single bool to index into setitem'", ((2, 1), [0, 1], ['x'], [[10, 20]], ['int64']), [])
+== bool-label.frame-bracket-column
+('ok', ((2, 2), [0, 1], ['x', True], [[10, 20], [9, 9]], ['int64', 'int64']), [])
+== int-array.loc-int16-array
+("TypeError: Invalid value '[8 7]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== int-array.mask-int16-array
+("TypeError: Invalid value '[8 7]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== int-array.loc-float-array
+('ok', ([0, 1, 2], [8, 7, 3], 'int8'), [])
+== int-array.mask-float-array
+('ok', ([0, 1, 2], [8, 7, 3], 'int8'), [])
+== int-array.loc-float32-array
+('ok', ([0, 1, 2], [8, 7, 3], 'int8'), [])
+== int-array.mask-float32-array
+('ok', ([0, 1, 2], [8, 7, 3], 'int8'), [])
+== int-array.loc-float-array-fraction
+("TypeError: Invalid value '[8.5 7. ]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== int-array.mask-float-array-fraction
+("TypeError: Invalid value '[8.5 7. ]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== int-array.loc-float-array-beyond
+('ok', ([0, 1, 2], [300.0, 7.0, 3.0], 'float64'), [])
+== int-array.mask-float-array-beyond
+('ok', ([0, 1, 2], [300.0, 7.0, 3.0], 'float64'), [])
+== int-array.loc-float-array-nan
+('ok', ([0, 1, 2], [nan, 7.0, 3.0], 'float64'), [])
+== int-array.mask-float-array-nan
+('ok', ([0, 1, 2], [nan, 7.0, 3.0], 'float64'), [])
+== int-array.loc-bool-array
+("TypeError: Invalid value '[ True False]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== int-array.mask-bool-array
+("TypeError: Invalid value '[ True False]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== int-array.loc-uint8-array
+('ok', ([0, 1, 2], [-56, 7, 3], 'int8'), [])
+== int-array.mask-uint8-array
+('ok', ([0, 1, 2], [-56, 7, 3], 'int8'), [])
+== int-array.loc-int64-series
+("TypeError: Invalid value '[8 7]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== int-array.mask-int64-series
+('ok', ([0, 1, 2], [8, 7, 3], 'int8'), [])
+== int-array.loc-float-series
+('ok', ([0, 1, 2], [8, 7, 3], 'int8'), [])
+== int-array.mask-float-series
+('ok', ([0, 1, 2], [8, 7, 3], 'int8'), [])
+== int-array.loc-int8-series
+('ok', ([0, 1, 2], [8, 7, 3], 'int8'), [])
+== int-array.mask-int8-series
+('ok', ([0, 1, 2], [8, 7, 3], 'int8'), [])
+== int-array.uint8-from-int8
+('ok', ([0, 1, 2], [1, 7, 3], 'uint8'), [])
+== int-array.uint8-from-negative-int8
+("TypeError: Invalid value '[-1  7]' for dtype 'uint8'", ([0, 1, 2], [1, 2, 3], 'uint8'), [])
+== int-array.uint16-from-int8
+('ok', ([0, 1, 2], [1, 7, 3], 'uint16'), [])
+== int-array.int64-float-beyond
+("TypeError: Invalid value '[1.e+20 7.e+00]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== int-array.int64-float-fraction
+("TypeError: Invalid value '[8.5 7. ]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== int-array.mask-series-missing-labels
+('ok', ([0, 1, 2], [8, 2, 3], 'int8'), [])
+== int-array.mask-int64-series-missing-labels
+('ok', ([0, 1, 2], [8, 7, 3], 'int8'), [])
+== int-array.mask-int64-series-all-labels
+("TypeError: Invalid value '[8 7]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== int-array.mask-series-nan-set
+('ok', ([0, 1, 2], [8.0, 7.0, nan], 'float64'), [])
+== int-array.frame-float-array
+('ok', ((3, 1), [0, 1, 2], ['x'], [[8, 7, 3]], ['int8']), [])
+== int-array.frame-float-array-fraction
+("TypeError: Invalid value '[8.5 7. ]' for dtype 'int8'", ((3, 1), [0, 1, 2], ['x'], [[1, 2, 3]], ['int8']), [])
+== mask-list.int64-ints
+('ok', ([0, 1, 2], [8, 7, 3], 'int64'), [])
+== mask-list.int64-floats
+("TypeError: Invalid value '[8.0, 7.0]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-list.int64-none
+("TypeError: Invalid value '[8, None]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-list.int64-nan
+("TypeError: Invalid value '[8, nan]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-list.int64-whole-floats
+('ok', ([0, 1, 2], [8, 7, 0], 'int64'), [])
+== mask-list.int64-whole-nan
+('ok', ([0, 1, 2], [8.0, nan, 0.0], 'float64'), [])
+== mask-list.int64-whole-none
+("TypeError: Invalid value '[8 None 0]' for dtype 'int64'", ([0, 1, 2], [1, 2, 3], 'int64'), [])
+== mask-list.int8-ints
+("TypeError: Invalid value '[8, 7]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== mask-list.int8-floats
+("TypeError: Invalid value '[8.0, 7.0]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== mask-list.int8-none
+("TypeError: Invalid value '[8, None]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== mask-list.int8-nan
+("TypeError: Invalid value '[8, nan]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== mask-list.int8-whole-floats
+('ok', ([0, 1, 2], [8, 7, 0], 'int8'), [])
+== mask-list.int8-whole-nan
+('ok', ([0, 1, 2], [8.0, nan, 0.0], 'float64'), [])
+== mask-list.int8-whole-none
+("TypeError: Invalid value '[8 None 0]' for dtype 'int8'", ([0, 1, 2], [1, 2, 3], 'int8'), [])
+== mask-list.float64-ints
+('ok', ([0, 1, 2], [8.0, 7.0, 3.0], 'float64'), [])
+== mask-list.float64-floats
+('ok', ([0, 1, 2], [8.0, 7.0, 3.0], 'float64'), [])
+== mask-list.float64-none
+("TypeError: Invalid value '[8, None]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== mask-list.float64-nan
+('ok', ([0, 1, 2], [8.0, nan, 3.0], 'float64'), [])
+== mask-list.float64-whole-floats
+('ok', ([0, 1, 2], [8.0, 7.0, 0.0], 'float64'), [])
+== mask-list.float64-whole-nan
+('ok', ([0, 1, 2], [8.0, nan, 0.0], 'float64'), [])
+== mask-list.float64-whole-none
+("TypeError: Invalid value '[8 None 0]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== list-none.frame-rows
+("TypeError: Invalid value '[8, None]' for dtype 'float64'", ((3, 1), [0, 1, 2], ['x'], [[4.0, 5.0, 6.0]], ['float64']), [])
+== list-none.frame-iloc
+("TypeError: Invalid value '[8, None]' for dtype 'float64'", ((3, 1), [0, 1, 2], ['x'], [[4.0, 5.0, 6.0]], ['float64']), [])
+== list-none.frame-row-labels
+("TypeError: Invalid value '[8, None]' for dtype 'float64'", ((2, 1), [0, 1], ['x'], [[1.0, 2.0]], ['float64']), [])
+== list-none.frame-rows-2d
+("TypeError: Invalid value '[8, None]' for dtype 'float64'", ((2, 2), [0, 1], ['x', 'y'], [[1.0, 2.0], [1, 2]], ['float64', 'int64']), [])
+== list-none.series-loc
+("TypeError: Invalid value '[8, None]' for dtype 'float64'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float64'), [])
+== list-none.series-iloc-tuple
+("TypeError: Invalid value '(8, None)' for dtype 'float32'", ([0, 1, 2], [1.0, 2.0, 3.0], 'float32'), [])
+== list-none.series-nan
+('ok', ([0, 1, 2], [8.0, nan, 3.0], 'float64'), [])
+== mask2d-one.object-none
+('ok', ((2, 1), [0, 1], ['x'], [[None, 2]], ['object']), [])
+== mask2d-one.object-nan
+('ok', ((2, 1), [0, 1], ['x'], [[nan, 2]], ['object']), [])
+== mask2d-one.object-nat
+('ok', ((2, 1), [0, 1], ['x'], [[NaT, 2]], ['object']), [])
+== mask2d-one.object-str
+('ok', ((2, 1), [0, 1], ['x'], [['b', 2]], ['object']), [])
+== mask2d-one.object-int
+('ok', ((2, 1), [0, 1], ['x'], [[5, 2]], ['object']), [])
+== mask2d-one.str-none
+('IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed', ((2, 1), [0, 1], ['x'], [['a', 'c']], ['str']), [])
+== mask2d-one.str-nan
+('IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed', ((2, 1), [0, 1], ['x'], [['a', 'c']], ['str']), [])
+== mask2d-one.str-nat
+('IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed', ((2, 1), [0, 1], ['x'], [['a', 'c']], ['str']), [])
+== mask2d-one.str-str
+('IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed', ((2, 1), [0, 1], ['x'], [['a', 'c']], ['str']), [])
+== mask2d-one.str-int
+("TypeError: Invalid value '5' for dtype 'str'. Value should be a string or missing value, got 'int' instead.", ((2, 1), [0, 1], ['x'], [['a', 'c']], ['str']), [])
+== mask2d-one.float-none
+('IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed', ((2, 1), [0, 1], ['x'], [[1.0, 2.0]], ['float64']), [])
+== mask2d-one.float-nan
+('ok', ((2, 1), [0, 1], ['x'], [[nan, 2.0]], ['float64']), [])
+== mask2d-one.float-nat
+("TypeError: Invalid value 'NaT' for dtype 'float64'", ((2, 1), [0, 1], ['x'], [[1.0, 2.0]], ['float64']), [])
+== mask2d-one.float-str
+("TypeError: Invalid value 'b' for dtype 'float64'", ((2, 1), [0, 1], ['x'], [[1.0, 2.0]], ['float64']), [])
+== mask2d-one.float-int
+('ok', ((2, 1), [0, 1], ['x'], [[5.0, 2.0]], ['float64']), [])
+== mask2d-one.int-none
+('IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed', ((2, 1), [0, 1], ['x'], [[1, 2]], ['int64']), [])
+== mask2d-one.int-nan
+('IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed', ((2, 1), [0, 1], ['x'], [[1, 2]], ['int64']), [])
+== mask2d-one.int-nat
+("TypeError: Invalid value 'NaT' for dtype 'int64'", ((2, 1), [0, 1], ['x'], [[1, 2]], ['int64']), [])
+== mask2d-one.int-str
+("TypeError: Invalid value 'b' for dtype 'int64'", ((2, 1), [0, 1], ['x'], [[1, 2]], ['int64']), [])
+== mask2d-one.int-int
+('ok', ((2, 1), [0, 1], ['x'], [[5, 2]], ['int64']), [])
+== mask2d-one.bool-none
+("TypeError: Invalid value 'nan' for dtype 'bool'", ((2, 1), [0, 1], ['x'], [[True, False]], ['bool']), [])
+== mask2d-one.bool-nan
+("TypeError: Invalid value 'nan' for dtype 'bool'", ((2, 1), [0, 1], ['x'], [[True, False]], ['bool']), [])
+== mask2d-one.bool-nat
+("TypeError: Invalid value 'NaT' for dtype 'bool'", ((2, 1), [0, 1], ['x'], [[True, False]], ['bool']), [])
+== mask2d-one.bool-str
+("TypeError: Invalid value 'b' for dtype 'bool'", ((2, 1), [0, 1], ['x'], [[True, False]], ['bool']), [])
+== mask2d-one.bool-int
+("TypeError: Invalid value '5' for dtype 'bool'", ((2, 1), [0, 1], ['x'], [[True, False]], ['bool']), [])
+== mask2d-one.datetime-none
+('ok', ((2, 1), [0, 1], ['x'], [[NaT, Timestamp('2020-01-02 00:00:00')]], ['datetime64[us]']), [])
+== mask2d-one.datetime-nan
+('ok', ((2, 1), [0, 1], ['x'], [[NaT, Timestamp('2020-01-02 00:00:00')]], ['datetime64[us]']), [])
+== mask2d-one.datetime-nat
+('ok', ((2, 1), [0, 1], ['x'], [[NaT, Timestamp('2020-01-02 00:00:00')]], ['datetime64[us]']), [])
+== mask2d-one.datetime-str
+("TypeError: Invalid value 'b' for dtype 'datetime64[us]'", ((2, 1), [0, 1], ['x'], [[Timestamp('2020-01-01 00:00:00'), Timestamp('2020-01-02 00:00:00')]], ['datetime64[us]']), [])
+== mask2d-one.datetime-int
+("TypeError: Invalid value '5' for dtype 'datetime64[us]'", ((2, 1), [0, 1], ['x'], [[Timestamp('2020-01-01 00:00:00'), Timestamp('2020-01-02 00:00:00')]], ['datetime64[us]']), [])
+== object-infer.0
+('ok', ([0, 1, 2], [nan, None, nan], 'object'), [])
+== object-infer.1
+('ok', ([0, 1, 2], [nan, None, None], 'object'), [])
+== object-infer.2
+('ok', ([0, 1], [None, None], 'object'), [])
+== object-infer.3
+('ok', ([0, 1], ['a', nan], 'str'), [])
+== object-infer.4
+('ok', ([0, 1], [Timestamp('2020-01-01 00:00:00'), Timestamp('2020-01-02 00:00:00')], 'datetime64[us]'), [])
+== object-infer.5
+('ok', ([0, 1], [Timestamp('2020-01-01 00:00:00'), NaT], 'datetime64[us]'), [])
+== object-infer.6
+('ok', ([0, 1], [Timestamp('2020-01-01 00:00:00'), NaT], 'datetime64[us]'), [])
+== object-infer.7
+('ok', ([0, 1], [NaT, Timestamp('2020-01-02 00:00:00')], 'datetime64[us]'), [])
+== object-infer.8
+('ok', ([0, 1], [NaT, Timestamp('2020-01-02 00:00:00')], 'datetime64[us]'), [])
+== object-infer.9
+('ok', ([0, 1], [Timestamp('2020-01-01 00:00:00'), 'a'], 'object'), [])
+== object-infer.10
+('ok', ([0, 1], [Timestamp('2020-01-01 00:00:00'), 1], 'object'), [])
+== object-infer.11
+('ok', ([0, 1], [1, nan], 'object'), [])

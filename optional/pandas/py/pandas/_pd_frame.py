@@ -91,6 +91,17 @@ def _mark_view(s, col):
     s._pd_origin = (weakref.ref(col), weakref.ref(s._pd_col))
 
 
+def _missing_column(n, want):
+    """A constructor's column without data on n rows: all missing, of the
+    dtype given (float64 for an integer one that can't hold NaN, as pandas
+    falls back), else object."""
+    if not want:
+        return Column("object", [float("nan")] * n)
+    if n and want in INTS:
+        return column_from([float("nan")] * n, "float64")
+    return column_from([float("nan")] * n, want)
+
+
 class DataFrame(object):
     """A two-dimensional table of labelled columns."""
 
@@ -228,7 +239,7 @@ class DataFrame(object):
         cols = []
         for j in slots:
             if j not in vals:
-                cols.append(column_from([float("nan")] * n, want if want else "object"))
+                cols.append(_missing_column(n, want))
                 continue
             v = vals[j]
             if isinstance(v, Series):
@@ -255,8 +266,7 @@ class DataFrame(object):
             if columns is not None:
                 # (each column all missing on the rows given: object unless a dtype is)
                 n = len(self._pd_index)
-                self._pd_cols = [column_from([float("nan")] * n if n else [], want) if want else Column("object", [float("nan")] * n)
-                                 for _ in range(len(self._pd_columns))]
+                self._pd_cols = [_missing_column(n, want) for _ in range(len(self._pd_columns))]
             return
         if all(isinstance(r, dict) for r in rows):
             keys = {}
@@ -1329,10 +1339,17 @@ class DataFrame(object):
             raise _unsupported("DataFrame%s[2-D bool array] = a list-like (pandas' result depends on its internal "
                                "blocks)" % ("" if via == "[]" else ".iloc"))
         if via != "[]" and len(self._pd_cols) == 1:
-            # (one column is always one block: its True cells set (pandas' TypeError for a value it can't hold), a
-            # missing value it can't hold numpy's IndexError)
-            d = self._pd_cols[0].dtype
-            if is_missing(value) and not (d in FLOATS and isinstance(value, float)):
+            # (one column is always one block: its True cells set (pandas' TypeError for a value it can't hold);
+            # numpy's IndexError for None or NaN into a numeric column that can't hold it (the block pandas makes for
+            # it is 1-D), and for any value a str or category column (a 1-D array) can hold)
+            from ._pd_category import CatColumn
+            from ._pd_datetime import NaT
+            c = self._pd_cols[0]
+            d = c.dtype
+            nan_like = is_missing(value) and value is not NaT
+            if (d in INTS or d in FLOATS) and nan_like and not (d in FLOATS and isinstance(value, float)) or \
+                    d is STR and (isinstance(value, str) or is_missing(value)) or \
+                    isinstance(c, CatColumn) and is_missing(value):
                 raise IndexError("too many indices for array: array is 1-dimensional, but 2 were indexed")
         elif via != "[]":
             # (pandas sets through numpy into the True cells of a frame it holds as one block that can hold the value,
@@ -1653,7 +1670,10 @@ class _FrameLoc(object):
         _refuse_2d_in_tuple(key)
         rk, ck = _split(key)
         # (a new column label with all rows: added, as df[label] = value)
+        if X.is_scalar_key(rk) and rk not in f._pd_index:
+            X.refuse_bool_label(rk)
         if X.is_scalar_key(ck) and ck not in f._pd_columns:
+            X.refuse_bool_label(ck)
             if _is_all(rk):
                 f._pd_set_column(ck, _unbox_0d(value))
                 return

@@ -770,13 +770,17 @@ class Series(object):
         if isinstance(value, Series) and X.is_bool_key(key):
             # (s[mask] = a Series: pandas' where, the Series aligned on all of this one's labels)
             value = _align_where(value, self._pd_index)._pd_take(positions)
-        elif X.is_bool_key(key) and isinstance(value, (list, tuple)) and value and \
+        # (a mask's list value as long as the Series goes through pandas' where, as an array: its missing values make
+        # an integer column float64; a shorter one is set as a list, as by .loc)
+        whole = X.is_bool_key(key) and isinstance(value, (list, tuple)) and len(value) == len(self)
+        if whole and value and \
                 all(isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_)) for v in value):
             # (where's message shows a list of numbers as the array it makes)
             shown = str(np.array(list(value)))
-        # (a mask's list value goes through pandas' where, as an array: its missing values make an integer
-        # column float64)
-        self._pd_set_positions(positions, value, shown=shown, listed=False if X.is_bool_key(key) else None)
+        elif whole and any(v is None for v in value):
+            # (None makes it numpy's object array, which no numeric column holds)
+            shown, whole = "[%s]" % " ".join(str(v) for v in value), False
+        self._pd_set_positions(positions, value, shown=shown, listed=False if whole else None)
 
     def _pd_set_labels(self, key, value):
         try:
@@ -789,6 +793,7 @@ class Series(object):
     def _pd_enlarge(self, label, value):
         from . import _pd_category as CT
         from ._pd_column import enlarge_column
+        X.refuse_bool_label(label)
         if isinstance(value, CT.Categorical):
             raise CT.refuse("setting values from a Categorical")
         if isinstance(value, np.ndarray) and value.ndim == 0:
@@ -814,6 +819,9 @@ class Series(object):
         if shown is None and not _is_scalar(value):
             shown = _shown(value)
         upcast = upcast_missing and _is_scalar(value) and is_missing(value)
+        if upcast and value is NaT and self._pd_col.dtype in INTS:
+            # (NaT goes into no integer column, even at no position)
+            raise TypeError("Invalid value 'NaT' for dtype '%s'" % (self._pd_col.dtype,))
         if listed is None:
             listed = isinstance(value, (list, tuple))
         self._pd_col = set_values(self._pd_col, positions, values, shown, upcast, listed, _value_dtype(value))
