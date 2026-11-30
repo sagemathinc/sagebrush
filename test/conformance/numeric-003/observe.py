@@ -9,6 +9,11 @@ import pandas as pd
 
 
 def value(v):
+    if isinstance(v, pd.Series):
+        # Selections keep their dtype, name and index labels: comparing values alone
+        # would let a wrong label or dtype pass.
+        return {'series': str(v.dtype), 'name': value(v.name),
+                'index': value(v.index.tolist()), 'values': value(v.tolist())}
     if isinstance(v, np.dtype):
         return {'dtype': str(v)}
     if isinstance(v, np.ndarray):

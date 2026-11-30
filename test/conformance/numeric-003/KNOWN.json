@@ -35,6 +35,44 @@
       "warnings": []
     }
   },
+  "PD310-frame-006": {
+    "reason": "DataFrame.iloc[row] names the row Series with a NumPy int64 label; pandas 3.1.0 names it with the Python int label.",
+    "observed": {
+      "id": "PD310-frame-006",
+      "value": {
+        "index": {
+          "items": [
+            {
+              "str": "a"
+            },
+            {
+              "str": "b"
+            }
+          ],
+          "sequence": "list"
+        },
+        "name": {
+          "scalar": "int64",
+          "value": {
+            "int": "0"
+          }
+        },
+        "series": "int64",
+        "values": {
+          "items": [
+            {
+              "int": "1"
+            },
+            {
+              "int": "3"
+            }
+          ],
+          "sequence": "list"
+        }
+      },
+      "warnings": []
+    }
+  },
   "PD310-frame-009": {
     "reason": "Series/DataFrame.to_dict is explicitly outside the current optional pandas subset.",
     "observed": {

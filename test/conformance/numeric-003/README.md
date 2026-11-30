@@ -11,8 +11,10 @@ runtime, enabled dispatch groups, environment, recording time and fixture hashes
 
 The observer is identical for recording and replay. NumPy dtype, shape, scalar
 dtype and IEEE binary64 component bits, integers, bools, strings, nested sequences
-and dictionaries, exception class/message/phase and ordered warnings compare
-exactly. Signed zero is preserved; NaN payloads are canonicalized. No tolerance
+and dictionaries, pandas Series (dtype, name, index labels and values),
+exception class/message/phase and ordered warnings compare exactly. Selector
+cases return the raw selection, so a NumPy scalar's dtype and a selection's
+labels are compared, not only its values. Signed zero is preserved; NaN payloads are canonicalized. No tolerance
 is used. Encoder failures abort the harness instead of becoming product xfails.
 
 ```sh
@@ -24,7 +26,9 @@ node --test dist/test/conformance-numeric-003.test.js
 Known current differences are TODO annotations in the Node harness, with exact
 observations in `KNOWN.json`. Every TODO still executes and asserts the real
 reference answer. A known test starting to pass appears as an unexpected pass
-in TAP and its TODO should be removed with the fix. New failures remain red.
+in TAP and its TODO should be removed with the fix. A TODO applies only while the
+replay matches the recorded observation exactly: any other result for a known
+case is a new failure and stays red.
 
 The Sagebrush replay adds the checked-in optional pandas package to `sys.path`.
 The reference recording does **not** add that path: its isolated CPython environment
@@ -39,6 +43,10 @@ Re-record in an isolated environment with the exact reference version, NumPy
 OPENBLAS_CORETYPE=Haswell OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
 NPY_DISABLE_CPU_FEATURES='X86_V4 AVX512_ICL AVX512_SPR' python3 record.py
 ```
+
+`record.py` writes the recording environment's path as `<venv>/` and the host
+name as `<recording host>` in `provenance.json`; keep these placeholders if the
+metadata is ever edited by hand (public-text check).
 
 The recorder requires Haswell OpenBLAS and no enabled AVX-512 dispatch group.
 NumPy 2.5.1 also reports physical CPU features in its raw map: the dispatch
