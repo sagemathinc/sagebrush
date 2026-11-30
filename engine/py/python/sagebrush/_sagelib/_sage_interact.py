@@ -5,8 +5,8 @@ are lib/_interact.py's (ipywidgets' rules); this module is loaded at the
 first Sage interact or control, so the start doesn't carry it.
 """
 
-from _interact import (Control, _Slider, _RangeSlider, _Selector, _InputBox, _ColorSelector,
-                       _TextControl, checkbox, fixed, _label)
+from _interact import (Control, _Slider, _RangeSlider, _InputBox, checkbox, fixed, _label,
+                       slider, selector, input_box)
 
 
 # the error of a control given a value it cannot hold: traitlets', as Sage's
@@ -57,7 +57,8 @@ def _admit_values(n):
         raise _memguard.memory_guard("A slider of %d values" % n, need, limit, "one control's values")
 
 
-class slider(_Slider):
+class _slider:
+    # (the methods of _interact.slider)
     """slider(vmin, vmax=None, step_size=None, default=None, label=None) or
     slider(list_of_values), as Sage's: integer endpoints give exact
     integers; an element of RR gives elements of RR; a decimal literal or a
@@ -153,7 +154,8 @@ class slider(_Slider):
         return _Slider.convert(self, v)
 
 
-class range_slider(_RangeSlider):
+class _range_slider:
+    # (the methods of _interact.range_slider)
     """range_slider(vmin, vmax, step_size=None, default=None, label=None),
     as Sage's: two values, by default the quartiles of the range; the
     values' parents as slider's (exact integers, RR or floats).
@@ -220,7 +222,8 @@ def _options(values, label_first):
     return vals, labels
 
 
-class selector(_Selector):
+class _selector:
+    # (the methods of _interact.selector)
     """selector(values, label=None, default=None, buttons=False), as Sage's:
     a dict maps labels to values, a pair (value, label) labels a value, and
     the argument is the value itself; the first by default, None when there
@@ -256,7 +259,8 @@ class selector(_Selector):
         return None if v is None or not self.values else self.values[int(v)]
 
 
-class input_box(_InputBox):
+class _input_box:
+    # (the methods of _interact.input_box)
     """input_box(default=None, label=None, type=None), as Sage's: the text is
     evaluated as Sage evaluates it (2^3 is 8, 1/3 is exact), then given to
     `type` when there is one (type=int: int(1/3), 0); type=str, or a text
@@ -321,7 +325,8 @@ class Color(tuple):
         return "#%02x%02x%02x" % tuple(max(0, min(255, int(c * 255))) for c in self)
 
 
-class color_selector(_ColorSelector):
+class _color_selector:
+    # (the methods of _interact.color_selector)
     """color_selector(default=(0, 0, 1), label=None), as Sage's: the
     chooser shows the color's HTML form, and the argument is a Color.
 
@@ -338,17 +343,6 @@ class color_selector(_ColorSelector):
 
     def convert(self, v):
         return Color(v)
-
-
-class text_control(_TextControl):
-    """Static text among the controls, as Sage's: its argument is the text.
-
-    EXAMPLES::
-
-        sage: text_control('Choose n'), text_control('hello')._initial()  # sagebrush only
-        (text_control(value='Choose n'), 'hello')
-    """
-    _passed = True
 
 
 def _control(name, default, initial=None):

@@ -389,6 +389,116 @@ def _ipy_abbreviate(default):
     return _InputBox(default)
 
 
+# Sage's controls: their rules are lib/_sage_interact.py's, a module loaded at
+# their first use (so the start doesn't carry it); these classes are their
+# names, signatures and types
+def _si():
+    import _sage_interact
+    return _sage_interact
+
+
+class slider(_Slider):
+    """slider(vmin, vmax=None, step_size=None, default=None, label=None) or
+    slider(list_of_values), as Sage's (lib/_sage_interact.py).
+
+    EXAMPLES::
+
+        sage: slider(0, 10, 1, 5), slider(2^53 + 1, 2^53 + 2)._initial()  # sagebrush only
+        (slider(ints=True, max=10.0, min=0.0, step=1.0, value=5.0), 9007199254740993)
+    """
+
+    def __init__(self, vmin, vmax=None, step_size=None, default=None, label=None, display_value=True):
+        _si()._slider.__init__(self, vmin, vmax, step_size, default, label, display_value)
+
+    def _initial(self):
+        return _si()._slider._initial(self)
+
+    def convert(self, v):
+        return _si()._slider.convert(self, v)
+
+
+class range_slider(_RangeSlider):
+    """range_slider(vmin, vmax, step_size=None, default=None, label=None), as
+    Sage's (lib/_sage_interact.py).
+
+    EXAMPLES::
+
+        sage: range_slider(0, 4)._initial()  # sagebrush only
+        (1, 3)
+    """
+
+    def __init__(self, vmin, vmax, step_size=None, default=None, label=None):
+        _si()._range_slider.__init__(self, vmin, vmax, step_size, default, label)
+
+    def _initial(self):
+        return _si()._range_slider._initial(self)
+
+    def convert(self, v):
+        return _si()._range_slider.convert(self, v)
+
+
+class selector(_Selector):
+    """selector(values, label=None, default=None, buttons=False), as Sage's
+    (lib/_sage_interact.py): the argument is the value itself.
+
+    EXAMPLES::
+
+        sage: selector([(7, 'A')])._initial()  # sagebrush only
+        7
+    """
+
+    def __init__(self, values, label=None, default=None, buttons=False, nrows=None, ncols=None, width=None, _label_first=False):
+        _si()._selector.__init__(self, values, label, default, buttons, nrows, ncols, width, _label_first)
+
+    def _initial(self):
+        return _si()._selector._initial(self)
+
+    def convert(self, v):
+        return _si()._selector.convert(self, v)
+
+
+class input_box(_InputBox):
+    """input_box(default=None, label=None, type=None), as Sage's
+    (lib/_sage_interact.py): the text evaluated as Sage evaluates it.
+
+    EXAMPLES::
+
+        sage: input_box(3).convert('2^3')  # sagebrush only
+        8
+    """
+
+    def convert(self, v):
+        return _si()._input_box.convert(self, v)
+
+
+class color_selector(_ColorSelector):
+    """color_selector(default=(0, 0, 1), label=None), as Sage's
+    (lib/_sage_interact.py): the argument is a Color.
+
+    EXAMPLES::
+
+        sage: color_selector('red')._initial()  # sagebrush only
+        RGB color (1.0, 0.0, 0.0)
+    """
+
+    def __init__(self, default=(0, 0, 1), label=None, widget=None, hide_box=False):
+        _si()._color_selector.__init__(self, default, label, widget, hide_box)
+
+    def convert(self, v):
+        return _si()._color_selector.convert(self, v)
+
+
+class text_control(_TextControl):
+    """Static text among the controls, as Sage's: its argument is the text.
+
+    EXAMPLES::
+
+        sage: text_control('Choose n'), text_control('hello')._initial()  # sagebrush only
+        (text_control(value='Choose n'), 'hello')
+    """
+    _passed = True
+
+
 def _sage_control(name, default, initial=None):
     # (Sage's controls: a module of their own, loaded at the first Sage
     # interact, so the start doesn't carry them)
