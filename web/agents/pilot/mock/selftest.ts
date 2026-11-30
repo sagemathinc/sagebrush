@@ -220,6 +220,27 @@ ok(["host", "agent", "turn", "message", "approval", "audit", "pool", "log", "pai
   ok(page.every((r) => r.state === "open") && page.length === g.records.filter((r) => r.state === "open").length, "query records by state", page.length);
   const au = await g.query("audit", { limit: 3 }) as { seq: number }[], au2 = await g.query("audit", { before: au[2].seq, limit: 3 }) as { seq: number }[];
   ok(au.length === 3 && au[0].seq > au[1].seq && au2[0].seq === au[2].seq - 1, "query audit pages newest first", { au, au2 });
+  // (TESTS #2827 (1): records made in one instant page without a loss)
+  for (const t of ["s1", "s2", "s3"]) await g.act("record.open", { kind: "policy", title: t });
+  const p1 = await g.query("records", { state: "open", limit: 2 }) as { id: string; title: string }[];
+  const p2 = await g.query("records", { state: "open", limit: 2, after: p1[1].id }) as { id: string; title: string }[];
+  ok(p1.map((r) => r.title).join() === "s3,s2" && p2[0]?.title === "s1", "records in one instant: the next page starts after the last one shown", { p1, p2 });
+  e = await g.query("records", { after: "nope" }).catch((q) => q);
+  ok(e.code === "not_found", "a cursor that isn't a record: not_found", e);
+  // (TESTS #2827 (3): a revision with two questions of one id is refused, like an ask)
+  const dup = await done(g.act("question.ask", { agent: x.id, title: "Dup", questions: [Q("a", "A?", ["1"])] }) as Promise<Set>);
+  e = await g.act("question.revise", { set: dup.id, questions: [Q("a", "A?", ["1"]), Q("a", "B?", ["2"])] }).catch((q) => q);
+  ok(e.code === "bad_form" && g.questions.find((q) => q.id === dup.id)!.revision === 1, "a revision with two questions of one id: refused, nothing changes", e);
+  // (TESTS #2827 (2): archived while the person signs the answer: refused at commit, still open, nothing sent)
+  {
+    const [u] = g.agents.filter((a) => a.state !== "archived");
+    const s2 = await done(g.act("question.ask", { agent: u.id, title: "Mid-sign", questions: [Q("m", "Go?", ["yes"])] }) as Promise<Set>);
+    const before = g.messages.length;
+    let res: unknown; g.act("question.answer", { set: s2.id, revision: 1, values: { m: { choice: ["yes"], text: "" } } }).then((v) => (res = v), (z) => (res = z));
+    await g.act("agent.archive", { agent: u.id, signedBy: "page" });
+    await step(2000);
+    ok((res as { code?: string })?.code === "archived" && g.questions.find((q) => q.id === s2.id)!.state === "open" && g.messages.length === before, "archived while the answer was being signed: refused, still open, nothing sent", { res, n: g.messages.length - before });
+  }
   e = await g.query("nope").catch((q) => q);
   ok(e.code === "bad_op", "an unknown query: bad_op", e);
   e = await g.load("nobody").catch((q) => q);

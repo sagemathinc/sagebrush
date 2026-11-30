@@ -18,7 +18,7 @@ const test = createMockFleet({ manual: true });     // tests: test.clock.advance
 | `fleet.turnEvents(agentId)` | that agent's `TurnEvent`s so far (`web/workspace/agent-chat/events.ts`), seq 1, 2, 3...; apply them to a `Thread` with `apply()` |
 | `fleet.logs(agentId)` | the host's log lines for that agent |
 | `fleet.load(agentId)` | resolves once that agent's turn events and logs are here (the real fleet fetches them when the agent's pane opens; the mock has them all) |
-| `fleet.query(name, args)` | big or paged reads the page doesn't keep: `audit` (`{ before?: seq, limit? }`, newest first) and `records` (`{ state?, before?: created, limit? }`); an unknown name rejects `bad_op` |
+| `fleet.query(name, args)` | big or paged reads the page doesn't keep: `audit` (`{ before?: seq, limit? }`, newest first) and `records` (`{ state?, after?: the last record id of the previous page, limit? }`, newest first); an unknown name rejects `bad_op` |
 | `fleet.subscribe(fn)` | every change as a `FleetEvent`; returns an unsubscribe function |
 | `fleet.clock` | `now()`, `speed(x)`, `pause()`, `resume()`, `advance(ms)` (manual clocks) |
 | `fleet.scenarios`, `fleet.scenario(name)` | the error and team scenarios (below) |

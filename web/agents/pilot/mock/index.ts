@@ -432,6 +432,8 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
       if (s.state !== "open") fail("set_closed", `the set is ${s.state}`);
       if (ag.state === "archived") fail("archived", `${ag.name} is archived: it can't take answers`);
       await signed("answer", ag.name, `answer "${s.title}" (revision ${Number(revision)})`);
+      // (the agent may have been archived while the person signed: checked again at commit)
+      if (agent(s.agent).state === "archived") fail("archived", `${ag.name} is archived: it can't take answers`);
       const done = questions.answer(s.id, Number(revision), values);
       post({ kind: "human", id: "you", name: "you" }, ag.id, answerText(done), undefined, "queue");
       return structuredClone(done);
@@ -529,8 +531,10 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
         return structuredClone(audit.filter((e) => e.seq < before).reverse().slice(0, limit));
       }
       if (name === "records") {
-        const before = args.before === undefined ? Infinity : Number(args.before);
-        return structuredClone(records.filter((r) => r.created < before && (!args.state || r.state === args.state)).slice(0, limit));
+        // (the cursor is the last record of the previous page: records made in the same instant are never skipped)
+        const from = args.after === undefined ? 0 : records.findIndex((r) => r.id === args.after) + 1;
+        if (from === 0 && args.after !== undefined) return Promise.reject({ code: "not_found", message: `no record ${args.after}` } satisfies ActError);
+        return structuredClone(records.slice(from).filter((r) => !args.state || r.state === args.state).slice(0, limit));
       }
       return Promise.reject({ code: "bad_op", message: `no query ${name}` } satisfies ActError);
     },

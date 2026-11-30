@@ -13,6 +13,8 @@ const fail = (code: string, message: string): never => { throw new QuestionError
 export const sameQuestion = (a?: Question, b?: Question) => !!a && !!b && JSON.stringify([a.text, a.kind, a.options.map((o) => o.label)]) === JSON.stringify([b.text, b.kind, b.options.map((o) => o.label)]);
 /** question qid of the set is unchanged between revision rev and now */
 export const unchangedSince = (s: QuestionSet, qid: string, rev: number) => sameQuestion(s.history.find((h) => h.revision === rev)?.questions.find((q) => q.id === qid), s.questions.find((q) => q.id === qid));
+// (a set's questions: at least one, each with its own id)
+const checkQuestions = (questions: Question[]) => { if (!Array.isArray(questions) || !questions.length || new Set(questions.map((q) => q?.id)).size !== questions.length) fail("bad_form", "questions with distinct ids are required"); };
 const answered = (v?: QAnswer) => !!v && (v.choice.length > 0 || !!v.text.trim());
 
 /** what the agent is told: every answer, naming the revision they answer */
@@ -29,7 +31,8 @@ export class QuestionStore {
   find(id: string) { return this.sets.find((x) => x.id === id) ?? fail("not_found", `no question set ${id}`); }
   open(agent?: string) { return this.sets.filter((s) => s.state === "open" && (!agent || s.agent === agent)); }
   ask(agent: string, title: string, questions: Question[], blocking = false, approval = false) {
-    if (!title || !Array.isArray(questions) || !questions.length || new Set(questions.map((q) => q.id)).size !== questions.length) fail("bad_form", "a title and questions with distinct ids are required");
+    if (!title) fail("bad_form", "a title is required");
+    checkQuestions(questions);
     const t = this.now(), set: QuestionSet = { id: `q${(++this.n).toString(36).padStart(3, "0")}`, agent, title, blocking, created: t, updated: t, state: "open", revision: 1, questions, history: [{ revision: 1, at: t, note: "", questions }], ...(approval ? { approval: true } : {}) };
     this.sets.push(set); this.changed(set); return set;
   }
@@ -43,7 +46,7 @@ export class QuestionStore {
   revise(id: string, questions: Question[], note: string) {
     const s = this.find(id);
     if (s.state === "withdrawn") fail("set_closed", "the set was withdrawn");
-    if (!Array.isArray(questions) || !questions.length) fail("bad_form", "a revision keeps at least one question (withdraw the set instead)");
+    checkQuestions(questions); // (a revision keeps at least one question: withdraw the set instead)
     s.revision++; s.questions = questions; s.note = note; s.updated = this.now();
     s.history.push({ revision: s.revision, at: s.updated, note, questions });
     if (s.state === "declined" || (s.state === "answered" && s.answer && !questions.every((q) => unchangedSince(s, q.id, s.answer!.revision)))) s.state = "open";

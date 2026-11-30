@@ -220,7 +220,7 @@ export interface MockFleet {
    *  has them all and resolves at once) */
   load(agent: string): Promise<void>;
   /** big or paged reads that aren't kept in the page: "audit" ({ before?: seq, limit? }: newest first) and "records"
-   *  ({ state?, before?: created, limit? }). Rejects { code: "bad_op" } for a name it doesn't serve. */
+   *  ({ state?, after?: the last id of the previous page, limit? }: newest first). Rejects { code: "bad_op" } for a name it doesn't serve. */
   query(name: string, args?: Record<string, unknown>): Promise<unknown>;
   subscribe(fn: (e: FleetEvent) => void): () => void;
   act(op: string, args?: Record<string, unknown>): Promise<unknown>;
