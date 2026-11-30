@@ -16,6 +16,10 @@ row(2, lambda: (divmod(1/1, 1e-20), divmod(1/1, RR('1e-20')), divmod(1/1, -1e-20
 row(3, lambda: (AA(1) == RR(1), RR(1) == AA(1), QQbar(I) == CC(0,1), CC(0,1) == QQbar(I),
                 ComplexField(100)(0,1) == QQbar(I), QQbar(I) != CC(0,2),
                 AA(1/10) == RDF('0.1'), AA(1) != RR('NaN')))
+row(3, lambda: (AA(1/3) == RealField(3)(1/3), AA(1/3) == RealField(3)(3/8),
+                AA(1/3) == RealField(3, rnd='RNDD')(1/3), AA(2).sqrt() == RR(2).sqrt(),
+                AA(1/3) == RDF(1/3), CDF(1/3,1/3) == QQbar(1/3+I/3),
+                AA(1/3) == RealField(3)(AA(1/3)), QQbar(1/3+I/3) == CC(QQbar(1/3+I/3))))
 row(4, lambda: ((AA(-1)*1).parent() is AA, (AA(-1)*1).nth_root(3) == -1,
                 (1*AA(-1)).parent() is AA, (AA(-1)*QQbar(1)).parent() is QQbar))
 row(5, lambda: [round(AA(q)) for q in [1/2, 3/2, 5/2, -1/2, -3/2, -5/2,

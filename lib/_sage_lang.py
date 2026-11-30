@@ -733,6 +733,11 @@ class RealNumber(float):
         from _sage_poly import _norm
         return _norm(Fraction(float(self)))
 
+    def nearby_rational(self, max_error=None, max_denominator=None):
+        """A rational approximation within an error or denominator bound."""
+        from sage_all import _nearby_rational
+        return _nearby_rational(self, max_error, max_denominator)
+
     def prec(self):
         """53.
 

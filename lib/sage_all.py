@@ -1603,6 +1603,33 @@ def _literal_digits(lit):
     return len(s.replace(".", "").lstrip("0"))
 
 
+def _simplest_closed(lo, hi):
+    """The rational of least denominator, then least absolute numerator."""
+    if lo <= 0 <= hi:
+        return QQ(0)
+    if hi < 0:
+        return -_simplest_in(-hi, -lo, True, True)
+    return _simplest_in(lo, hi, True, True)
+
+
+def _nearby_rational(x, max_error=None, max_denominator=None):
+    if (max_error is None) == (max_denominator is None):
+        raise ValueError("Must specify exactly one of max_error or max_denominator in nearby_rational()")
+    q = _real_qq(x)
+    if not q:
+        return q
+    if max_denominator is not None:
+        n = int(ZZ(max_denominator))
+        if n == 0:
+            raise ZeroDivisionError("Integer division by zero")
+        if n < 0:
+            raise ValueError("max_denominator must be positive")
+        r = _Fraction(abs(q)).limit_denominator(n)
+        return _q(-r if q < 0 else r)
+    e = abs(_real_qq(x.parent()(max_error)))
+    return _simplest_closed(q - e, q + e)
+
+
 def _round_to_bits(q, bits):
     """q > 0 rounded to `bits` significant bits, to nearest, ties to even
     (an exact rational)."""
@@ -3769,7 +3796,11 @@ def continued_fraction(x, nterms=20):
         sage: continued_fraction(e)[:24], continued_fraction((1 + sqrt(5))/2)[:4]
         ([2; 1, 2, 1, 1, 4, 1, 1, 6, 1, 1, 8, 1, 1, 10, 1, 1, 12, 1, 1, 14, 1, 1, 16], [1; 1, 2])
     """
+    if isinstance(x, (_ContinuedFraction, _ContinuedFractionReal)):
+        return x
     if isinstance(x, (list, tuple)):
+        if len(x) == 2 and all(isinstance(a, (list, tuple)) for a in x):
+            return _ContinuedFractionPeriodic(*x)
         qs = [_cf_int(a, "an integer quotient") for a in x]
         if not qs:
             raise ValueError("continued fraction can not represent infinity")
@@ -3780,12 +3811,13 @@ def continued_fraction(x, nterms=20):
             qs[-2] += 1
             qs.pop()
         return _ContinuedFraction(qs)
-    if isinstance(x, _Expr):
+    from _sage_qqbar import AlgebraicNumber
+    if isinstance(x, (_Expr, AlgebraicNumber)):
         c = _ContinuedFractionReal(x)
         q = c._rational()
         if q is None:
             return c
-        x = q
+        x = _q(q)
     if isinstance(x, (int, _Fraction)):
         f = _Fraction(x)
         out = []
@@ -3807,17 +3839,14 @@ def continued_fraction(x, nterms=20):
 
 
 # limits of an infinite continued fraction (daybreak2's HARD-1D1-1..3):
-# indices of convergents and slices, quadratic period length, and digits of
+# indices of convergents and slices, and digits of
 # a certified enclosure
 _CF_MAX_INDEX = 100000
-_CF_MAX_PERIOD = 100000
 _CF_MAX_DIGITS = 100000
 # sizes, not just counts (daybreak2's HARD-58E-1): a convergent's numerator
-# or denominator, all the convergents of a slice together, and a quadratic
-# irrational's discriminant (its period states and quotients grow with it)
+# or denominator, and all the convergents of a slice together
 _CF_MAX_BITS = 10**6
 _CF_MAX_TOTAL_BITS = 10**7
-_CF_MAX_DISC_BITS = 20000
 # total work: the bits of every numerator and denominator computed along
 # the way (sqrt(2).convergent(n) does about 0.64 n^2 bit operations)
 _CF_MAX_WORK = 10**9
@@ -3886,7 +3915,8 @@ def _cf_negative_convergent(n, part):
 def _cf_convergent(qs, n):
     """The n-th convergent of the partial quotients qs[0..n]."""
     h0, h1, k0, k1 = 1, qs[0], 0, 1
-    for a in qs[1:n + 1]:
+    for i in range(1, n + 1):
+        a = qs[i]
         h0, h1, k0, k1 = h1, a * h1 + h0, k1, a * k1 + k0
     return _q(_Fraction(h1, k1))
 
@@ -3912,17 +3942,20 @@ class _ContinuedFraction(tuple):
     def __ne__(self, other):
         return not self == other
 
-    __hash__ = tuple.__hash__
+    __hash__ = None
 
     def __getitem__(self, i):
         if isinstance(i, slice):
-            return _ContinuedFraction(tuple.__getitem__(self, i))
+            return continued_fraction(tuple.__getitem__(self, i))
         i = _cf_int(i)
         if i < 0:
             raise ValueError("n (=%d) should be positive" % i)
         return tuple.__getitem__(self, i)
 
     def quotient(self, n):
+        n = _cf_int(n)
+        if n >= len(self):
+            return infinity
         return self[n]
 
     def convergent(self, n):
@@ -3991,31 +4024,25 @@ class _ContinuedFractionReal:
         n = _cf_int(n)
         if n < 0:
             raise IndexError("negative index")
-        if self._err is not None:
-            # the computation failed before: the same refusal again, never a
-            # stale or empty result (CORR-1D1-3: retrying returned None)
-            raise self._err[0](*self._err[1])
-        if self._periodic is None and not self._qs:
-            # the first step: a quadratic irrational sets _periodic (and
-            # yields nothing); anything else yields its first quotient
-            first = self._next()
+        while self._periodic is None and len(self._qs) <= n:
+            q = self._next()
             if self._periodic is None:
-                self._qs.append(first)
+                self._qs.append(q)
         if self._periodic is not None:
             pre, per = self._periodic
             return pre[n] if n < len(pre) else per[(n - len(pre)) % len(per)]
-        while len(self._qs) <= n:
-            self._qs.append(self._next())
         return self._qs[n]
 
     def _next(self):
         # one quotient from the generator; a failure is remembered and
         # raised again on every later request
+        if self._err is not None:
+            raise self._err[0](*self._err[1])
         try:
             return next(self._gen)
         except StopIteration:
             if self._periodic is not None:
-                return None  # the quadratic setup step yields nothing
+                return None
             self._err = (RuntimeError, ("the continued fraction ended unexpectedly",))
             raise RuntimeError("the continued fraction ended unexpectedly")
         except Exception as err:
@@ -4079,13 +4106,16 @@ class _ContinuedFractionReal:
     def _algebraic(self):
         # (the number in AA, its minimal polynomial's coefficients), or None
         if not hasattr(self, "_aa"):
-            if len(self._x._s) > _CF_MAX_EXPR_CHARS:
-                raise NotImplementedError("the continued fraction of an expression of more than %d characters" % _CF_MAX_EXPR_CHARS)
-            from _sage_qqbar import AA
+            if isinstance(self._x, _Expr):
+                if len(self._x._s) > _CF_MAX_EXPR_CHARS:
+                    raise NotImplementedError("the continued fraction of an expression of more than %d characters" % _CF_MAX_EXPR_CHARS)
+            from _sage_qqbar import AA, AlgebraicNumber
             try:
                 a = AA(self._x)
                 self._aa = (a, [_Fraction(c) for c in a.minpoly().list()])
-            except Exception:
+            except (TypeError, ValueError):
+                if isinstance(self._x, AlgebraicNumber):
+                    raise
                 self._aa = None
         return self._aa
 
@@ -4096,11 +4126,64 @@ class _ContinuedFractionReal:
     def _quotients(self):
         t = self._algebraic()
         if t is not None and len(t[1]) == 3:
-            # periodic: quotient(n) indexes it, with no list up to n
-            self._periodic = _cf_quadratic(*t)
+            start = yield from _cf_quadratic(*t)
+            self._periodic = self._qs[:start], self._qs[start:]
+            self._qs.clear()
             return
-            yield
         yield from _cf_enclosed(self._x, t[0] if t is not None else None)
+
+
+class _ContinuedFractionPeriodic(_ContinuedFractionReal):
+    def __init__(self, pre, period):
+        pre = [_cf_int(a, "an integer quotient") for a in pre]
+        period = [_cf_int(a, "an integer quotient") for a in period]
+        if not period:
+            raise IndexError("index out of range")
+        if any(a <= 0 for a in period):
+            raise ValueError("the elements of the period cannot be negative")
+        if any(a <= 0 for a in pre[1:]):
+            raise ValueError("all quotient except the first must be positive")
+        # Find the shortest repeating block using the lengths of matching
+        # prefixes and suffixes, as in the Knuth–Morris–Pratt algorithm.
+        prefix = [0] * len(period)
+        for i in range(1, len(period)):
+            j = prefix[i - 1]
+            while j and period[i] != period[j]:
+                j = prefix[j - 1]
+            prefix[i] = j + (period[i] == period[j])
+        size = len(period) - prefix[-1]
+        if len(period) % size == 0:
+            period = period[:size]
+        offset = 0
+        while pre and pre[-1] == period[offset - 1]:
+            pre.pop()
+            offset = (offset - 1) % len(period)
+        self._periodic = pre, period[offset:] + period[:offset]
+
+    def __repr__(self):
+        pre, period = self._periodic
+        repeat = "(" + ", ".join(map(str, period)) + ")*"
+        if not pre:
+            return "[" + repeat + "]"
+        return "[%d; %s]" % (pre[0], ", ".join([*map(str, pre[1:]), repeat]))
+
+    def value(self):
+        pre, period = self._periodic
+        from _capacity import heap_figure
+        from _memguard import memory_guard
+        # Every matrix coefficient has at most the sum of the bit lengths
+        # of (q + 1), and the discriminant uses products of two coefficients.
+        need = 8 * sum((q + 1).bit_length() for q in period)
+        limit = heap_figure() // 4
+        if need > limit:
+            raise memory_guard("Evaluating a continued fraction period", need, limit, "one continued fraction")
+        a, b, c, d = 1, 0, 0, 1
+        for q in period:
+            a, b, c, d = a * q + b, a, c * q + d, c
+        x = (a - d + sqrt((a - d) ** 2 + 4 * b * c)) / (2 * c)
+        for q in reversed(pre):
+            x = q + 1/x
+        return x
 
 
 class _LazyConvergents:
@@ -4150,7 +4233,7 @@ class _LazyConvergents:
 
 
 def _cf_quadratic(a, m):
-    """(preperiod, period) of the partial quotients of the quadratic
+    """Yield partial quotients and return the offset of the period of the quadratic
     irrational a, a root of
     m[2] t^2 + m[1] t + m[0]: with D = B^2 - 4AC, a = (P + sqrt(D))/Q, and
     a_k = floor((P + sqrt(D))/Q), P' = a_k Q - P, Q' = (D - P'^2)/Q, all in
@@ -4161,29 +4244,27 @@ def _cf_quadratic(a, m):
         den = den * c.denominator // _math.gcd(den, c.denominator)
     C, B, A = (int(c * den) for c in m)
     D = B * B - 4 * A * C
-    if D.bit_length() > _CF_MAX_DISC_BITS:
-        raise NotImplementedError("a quadratic irrational whose discriminant has more than %d bits" % _CF_MAX_DISC_BITS)
     # which root: a is above the midpoint -B/(2A) exactly when it is the
     # (-B + sqrt(D))/(2A) root with A > 0, or the other one with A < 0
     from _sage_qqbar import AA
     above = a > AA(_q(_Fraction(-B, 2 * A)))
     P, Q = (-B, 2 * A) if above == (A > 0) else (B, -2 * A)
     r = _math.isqrt(D)
-    seen, qs = {}, []
+    from _capacity import heap_figure
+    from _memguard import memory_guard
+    limit = heap_figure() // 4
+    seen = {}
     held = 0
     while (P, Q) not in seen:
-        if len(qs) >= _CF_MAX_PERIOD:
-            raise NotImplementedError("a quadratic irrational whose period is longer than %d" % _CF_MAX_PERIOD)
-        held += P.bit_length() + Q.bit_length() + 2
-        if held > _CF_MAX_TOTAL_BITS:
-            raise NotImplementedError("a quadratic irrational whose period states exceed %d bits" % _CF_MAX_TOTAL_BITS)
-        seen[(P, Q)] = len(qs)
+        held += 256 + (P.bit_length() + Q.bit_length() + 7) // 8
+        if held > limit:
+            raise memory_guard("Computing a continued fraction period", held, limit, "one continued fraction")
+        seen[(P, Q)] = len(seen)
         k = (P + r) // Q if Q > 0 else -((P + r) // -Q + 1)
-        qs.append(k)
+        yield k
         P = k * Q - P
         Q = (D - P * P) // Q
-    start = seen[(P, Q)]
-    return qs[:start], qs[start:]
+    return seen[(P, Q)]
 
 
 def _cf_enclosed(x, a):

@@ -985,6 +985,8 @@ class ComplexDoubleElement:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if type(o).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+            return NotImplemented
         v = self._c(o)
         return v is not None and v == self._z
 

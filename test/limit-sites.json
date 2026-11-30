@@ -8193,6 +8193,16 @@
   "owner": "HMF Python API",
   "row": "inv-27"
  },
+ "lib/_sage_lang.py :: RealNumber.nearby_rational :: def nearby_rational(self, max_error=None, max_denominator=None): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/_sage_lang.py :: RealNumber.nearby_rational :: return _nearby_rational(self, max_error, max_denominator) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
  "lib/_sage_matrix.py :: ComplexNumber._from_mp :: raise NotImplementedError(\"complex results beyond the range of doubles are not available in CC\") #0": {
   "class": "coverage",
   "owner": "sage"
@@ -8929,6 +8939,11 @@
   "owner": "Sage compatibility",
   "reason": "the word Maximal (the maximal order's name as Sage prints it), not a limit: nothing is refused"
  },
+ "lib/_sage_nfpoly.py :: Polynomial_nf._field_t :: raise NotImplementedError(\"this polynomial operation over algebraic coefficients is not available in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "The operation needs a supported coefficient ring, isolating interval, or distinguishable embedding."
+ },
  "lib/_sage_numfun.py :: prime_pi_plot :: \"\"\"A plot of prime_pi(x) for xmin <= x <= xmax: a step line, with the #0": {
   "class": "none",
   "owner": "sagebrush-sage2",
@@ -9131,6 +9146,11 @@
   "owner": "univariate polynomials/runtime memory",
   "row": "inv-13"
  },
+ "lib/_sage_poly.py :: _algebraic_extension :: raise NotImplementedError(\"distinct algebraic embeddings have the same display\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "The operation needs a supported coefficient ring, isolating interval, or distinguishable embedding."
+ },
  "lib/_sage_qqbar.py ::  :: _ROUND_MAX_DIGITS = 99995 #0": {
   "class": "3",
   "owner": "algebraic numbers",
@@ -9171,6 +9191,42 @@
   "owner": "algebraic numbers",
   "row": "inv-18"
  },
+ "lib/_sage_qqbar.py :: _AlgebraicField.polynomial_root :: raise NotImplementedError(\"polynomial_root requires a real isolating interval\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "The operation needs a supported coefficient ring, isolating interval, or distinguishable embedding."
+ },
+ "lib/_sage_qqbar.py :: _admit_root_storage :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/_sage_qqbar.py :: _admit_root_storage :: need, limit = n * 4096, heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/_sage_qqbar.py :: _admit_root_storage :: raise memory_guard(\"Constructing %d algebraic roots\" % n, need, limit, \"one root computation\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
  "lib/_sage_real.py ::  :: _CPOW_SCALE_MAX = 512 #0": {
   "class": "2+3",
   "owner": "real/complex arithmetic",
@@ -9186,6 +9242,47 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: RealIntervalElement._exp_point :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/_sage_real.py :: RealIntervalElement._exp_point :: limit = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/_sage_real.py :: RealIntervalElement._exp_point :: raise memory_guard(\"Enclosing an exponential\", need, limit, \"one interval computation\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/_sage_real.py :: RealIntervalElement._exp_point :: threshold = _F(1, 1 << R._prec) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The Taylor series stops when its remainder is smaller than the requested precision."
+ },
+ "lib/_sage_real.py :: RealIntervalElement._exp_point :: while t._hi > threshold: #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The Taylor series stops when its remainder is smaller than the requested precision."
+ },
  "lib/_sage_real.py :: RealNumberMP.__pow__ :: return _ziv_eval(R, fn, limit=4096, overflow=True, exact=exact) #0": {
   "class": "2+3",
   "owner": "real/complex arithmetic",
@@ -9200,6 +9297,16 @@
   "class": "2+3",
   "owner": "real/complex arithmetic",
   "row": "inv-17"
+ },
+ "lib/_sage_real.py :: RealNumberMP.nearby_rational :: def nearby_rational(self, max_error=None, max_denominator=None): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/_sage_real.py :: RealNumberMP.nearby_rational :: return _nearby_rational(self, max_error, max_denominator) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
  },
  "lib/_sage_real.py :: _real_complex_pow :: if _cpow_scale(a, b) >= _CPOW_SCALE_MAX: #0": {
   "class": "2+3",
@@ -10584,22 +10691,12 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py ::  :: _CF_MAX_DISC_BITS = 20000 #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
  "lib/sage_all.py ::  :: _CF_MAX_EXPR_CHARS = 800 #0": {
   "class": "2+3",
   "owner": "continued fractions",
   "row": "inv-16"
  },
  "lib/sage_all.py ::  :: _CF_MAX_INDEX = 100000 #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
- "lib/sage_all.py ::  :: _CF_MAX_PERIOD = 100000 #0": {
   "class": "2+3",
   "owner": "continued fractions",
   "row": "inv-16"
@@ -10638,6 +10735,37 @@
   "class": "3",
   "owner": "real/rational arithmetic",
   "row": "inv-15"
+ },
+ "lib/sage_all.py :: _ContinuedFractionPeriodic.value :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/sage_all.py :: _ContinuedFractionPeriodic.value :: limit = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/sage_all.py :: _ContinuedFractionPeriodic.value :: raise memory_guard(\"Evaluating a continued fraction period\", need, limit, \"one continued fraction\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
  },
  "lib/sage_all.py :: _ContinuedFractionReal :: NotImplementedError: convergent 1000000000 of an infinite continued fraction: the limit is 100000 #0": {
   "class": "2+3",
@@ -10751,35 +10879,36 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
- "lib/sage_all.py :: _cf_quadratic :: if D.bit_length() > _CF_MAX_DISC_BITS: #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
+ "lib/sage_all.py :: _cf_quadratic :: if held > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
  },
- "lib/sage_all.py :: _cf_quadratic :: if held > _CF_MAX_TOTAL_BITS: #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
+ "lib/sage_all.py :: _cf_quadratic :: limit = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
  },
- "lib/sage_all.py :: _cf_quadratic :: if len(qs) >= _CF_MAX_PERIOD: #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
- "lib/sage_all.py :: _cf_quadratic :: raise NotImplementedError(\"a quadratic irrational whose discriminant has more than %d bits\" % _CF_MAX_DISC_BITS) #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
- "lib/sage_all.py :: _cf_quadratic :: raise NotImplementedError(\"a quadratic irrational whose period is longer than %d\" % _CF_MAX_PERIOD) #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
- },
- "lib/sage_all.py :: _cf_quadratic :: raise NotImplementedError(\"a quadratic irrational whose period states exceed %d bits\" % _CF_MAX_TOTAL_BITS) #0": {
-  "class": "2+3",
-  "owner": "continued fractions",
-  "row": "inv-16"
+ "lib/sage_all.py :: _cf_quadratic :: raise memory_guard(\"Computing a continued fraction period\", held, limit, \"one continued fraction\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage",
+  "reason": "The estimated working allocation is checked against a share of the available heap."
  },
  "lib/sage_all.py :: _int_base :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
   "class": "1",
@@ -10803,6 +10932,46 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "load() of a URL or a saved object (.sobj): an unsupported form, not a cap"
+ },
+ "lib/sage_all.py :: _nearby_rational :: def _nearby_rational(x, max_error=None, max_denominator=None): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/sage_all.py :: _nearby_rational :: e = abs(_real_qq(x.parent()(max_error))) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/sage_all.py :: _nearby_rational :: if (max_error is None) == (max_denominator is None): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/sage_all.py :: _nearby_rational :: if max_denominator is not None: #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/sage_all.py :: _nearby_rational :: n = int(ZZ(max_denominator)) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/sage_all.py :: _nearby_rational :: r = _Fraction(abs(q)).limit_denominator(n) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/sage_all.py :: _nearby_rational :: raise ValueError(\"Must specify exactly one of max_error or max_denominator in nearby_rational()\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
+ },
+ "lib/sage_all.py :: _nearby_rational :: raise ValueError(\"max_denominator must be positive\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "The denominator and error bounds specify the requested rational approximation."
  },
  "lib/sage_all.py :: _rational_from_str :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
   "class": "1",

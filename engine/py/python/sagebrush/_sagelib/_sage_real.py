@@ -1507,10 +1507,11 @@ def _to_real(R, x, base=10):
             v = v._re
         return _to_real(R, v)
     if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
-        # correctly rounded from certified balls (a fixed prec + 10 digits
-        # gave wrong digits, 0 or the wrong sign after cancellation)
+        # Certified endpoints, refined when cancellation needs more precision.
         if not x._is_real():
             raise TypeError("unable to convert %r to a real number" % (x,))
+        if rnd == "RNDN":
+            return _to_real(R, x._comparison_midpoint(prec)[0])
         return _to_real(R, x._rounded(lambda v: _to_real(R, v), prec)[0])
     try:
         return _to_real(R, _F(x))
@@ -1658,6 +1659,11 @@ class RealNumberMP:
         """
         from _sage_poly import _norm
         return _norm(self._q())
+
+    def nearby_rational(self, max_error=None, max_denominator=None):
+        """A rational approximation within an error or denominator bound."""
+        from sage_all import _nearby_rational
+        return _nearby_rational(self, max_error, max_denominator)
 
     def is_zero(self):
         """Whether 0.
@@ -3937,7 +3943,7 @@ class ComplexField_:
             return ComplexNumberMP(self, R(v), R(0))
         if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
             # each part correctly rounded, from certified balls
-            re, im = x._rounded(R, self._prec)
+            re, im = x._comparison_midpoint(self._prec)
             return ComplexNumberMP(self, R(re), R(im))
         return ComplexNumberMP(self, R(x), R(0))
 
@@ -4590,6 +4596,8 @@ class RealIntervalField_:
                     r = r * self._tree(a, count, depth + 1)
                 return r
             if op is o.pow and len(args) == 2:
+                if args[0]._s == "ce":
+                    return self._tree(args[1], count, depth + 1).exp()
                 e = _tree_q(args[1])
                 if e is None or e.denominator not in (1, 2) or abs(e.numerator) > 1000:
                     raise _NoTree()
@@ -4600,6 +4608,8 @@ class RealIntervalField_:
                     b = b.sqrt()
                 n = e.numerator
                 return b ** n if n >= 0 else 1 / (b ** -n)
+            if len(args) == 1 and x._op()[0] == "fun:exp":
+                return self._tree(args[0], count, depth + 1).exp()
             if getattr(op, "__name__", None) == "sqrt" and len(args) == 1:
                 b = self._tree(args[0], count, depth + 1)
                 if b._lo < 0:
@@ -4797,6 +4807,45 @@ class RealIntervalElement:
         return self.str()
 
     __str__ = __repr__
+
+    def simplest_rational(self):
+        """The rational of least denominator contained in this interval."""
+        from sage_all import _simplest_closed
+        return _simplest_closed(self._lo, self._hi)
+
+    def exp(self):
+        """An outward enclosure of the exponential, monotone on this interval."""
+        lo = self._exp_point(self._lo)._lo
+        hi = self._exp_point(self._hi)._hi
+        return self._F_._mk(lo, hi)
+
+    def _exp_point(self, q):
+        from _capacity import heap_figure
+        from _memguard import memory_guard
+        # A rational endpoint needs a numerator or denominator of about
+        # |q|/log(2) bits, plus the field precision.
+        need = math.ceil(abs(q) / 4) + self._F_._prec
+        limit = heap_figure() // 4
+        if need > limit:
+            raise memory_guard("Enclosing an exponential", need, limit, "one interval computation")
+        # Reduce |q| to at most 1/2. After the last Taylor term the
+        # remainder is at most that term (successive terms shrink by
+        # at least 1/2). Interval arithmetic rounds each operation out.
+        shifts = max(0, abs(q.numerator).bit_length() - q.denominator.bit_length() + 2) if q else 0
+        p = self._F_._prec
+        R = RealIntervalField(p + shifts + p.bit_length() + 4)
+        x = R(abs(q) / (1 << shifts))
+        s = t = R(1)
+        n = 0
+        threshold = _F(1, 1 << R._prec)
+        while t._hi > threshold:
+            n += 1
+            t = t * x / n
+            s += t
+        s = R._mk(s._lo, s._hi + t._hi)
+        for _ in range(shifts):
+            s *= s
+        return 1 / s if q < 0 else s
 
     def str(self, style=None):
         """The interval as text: style 'question' (2.?) or 'brackets'

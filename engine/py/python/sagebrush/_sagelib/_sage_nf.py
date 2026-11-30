@@ -1951,6 +1951,16 @@ def QuadraticField(D, name="a", names=None, **kwds):
     r = math.isqrt(abs(D))
     root = str(r) if r * r == abs(D) else _interval_repr_sqrt(abs(D))
     emb = root if D > 0 else root + "*I"
+    embedding = kwds.get("embedding", True)
+    if embedding is False and D != -1:
+        emb = None
+    elif embedding is not True and embedding is not False and embedding is not None:
+        part = getattr(embedding, "real" if D > 0 else "imag", embedding)
+        part = part() if callable(part) else part
+        if not (part < 0 or part > 0):
+            raise ValueError("embedding does not distinguish the two quadratic roots")
+        if part < 0:
+            emb = "-" + emb
     return _unique(NumberField_absolute([-D, 0, 1], str(name), emb))
 
 

@@ -1,0 +1,38 @@
+11 ([], [0], [2, -2])
+11 ValueError
+12 TypeError
+12 TypeError
+13 ((True, True, True), (True, False, True))
+14 (0, True)
+15 (2, [1, 1], [True, True])
+16 (41/29, 2/3)
+17 [1, 2, 13, 5]
+18 [1, 8, 1, 1]
+19 (41/29, 70/29, '[1; (2)*]', True)
+20 [2]
+20 ValueError
+20 1
+21 (+Infinity, +Infinity)
+21 IndexError
+22 (1/5, -1/5, 1/5, 1/3)
+23 [1/2, -1/2, 0, 1/2]
+24 []
+24 ValueError
+25 (('Univariate Polynomial Ring in t over Algebraic Real Field', True, True, True), ('Univariate Polynomial Ring in t over Algebraic Field', True, True, True))
+26 (x^2 - 2, True, True)
+26 ValueError
+26 x^2 - 2
+26 ValueError
+27 (I, True, -1, I)
+27 ValueError
+28 (x^2 - 2, True, True, True, 3/5)
+28 ValueError
+29 (x^3 - 1/2*x^2 - 1/2*x + 1/8, x^3 + 1/2*x^2 - 1/2*x - 1/8, True)
+30 (-2, 4, -1/2)
+31 AttributeError
+31 (False, 2)
+32 (1/2, 1/2)
+32 ValueError
+33 (41/29, 1/2)
+34 (0, 0)
+34 ZeroDivisionError
