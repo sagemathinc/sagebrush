@@ -3561,6 +3561,16 @@
   "class": "none",
   "owner": "polynomial factorization"
  },
+ "engine/poly/src/tests.rs :: modular_kernels_poll_the_host_by_work :: fdivrem(&Budget::unlimited(), &top, &long, p).unwrap(); #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "a test's unlimited Budget for the kernels whose host polls it counts (engine/poly tests), not a limit"
+ },
+ "engine/poly/src/tests.rs :: modular_kernels_poll_the_host_by_work :: fmul(&Budget::unlimited(), &[3], &long, p).unwrap(); #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "a test's unlimited Budget for the kernels whose host polls it counts (engine/poly tests), not a limit"
+ },
  "engine/poly/src/tests.rs :: modular_kernels_poll_the_host_by_work :: fmul(&Budget::unlimited(), &a, &b, p).unwrap(); #0": {
   "class": "none",
   "owner": "Magma compatibility",
