@@ -136,3 +136,13 @@ for k in [(5, slice(None, None, 0), [0]), (slice(None, None, 0), 5, [0]), ([0], 
         print("set", d.tolist())
     except Exception as e:
         print("set", type(e).__name__, e)
+# (index arrays that don't broadcast: NumPy's IndexError lists their shapes, not an integer's, nor a 0-d integer array's)
+c = np.arange(24).reshape(2, 3, 4)
+for k in [(0, np.False_, [0, 1]), (np.array(0), np.False_, [0, 1]), (np.int64(0), [0, 1], [0, 1, 2]), ([0, 1], 1, [0, 1, 2]), (np.True_, [0, 1], [0, 1, 2])]:
+    g(c, k)
+    d = c.copy()
+    try:
+        d[k] = 7
+        print("set", d.tolist())
+    except Exception as e:
+        print("set", type(e).__name__, e)

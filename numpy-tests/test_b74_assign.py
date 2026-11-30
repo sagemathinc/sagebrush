@@ -525,3 +525,104 @@ print("  calls", calls)
 for shape, v in [((2, 2), [[1], 2, [[[3]]]]), ((2,), [1, [[2]]]), ((2, 2), [[1], [[[[2]]]]]), ((2,), [[1], [2, 3]])]:
     for k in [slice(None), [0, 1]]:
         setp("ragged", np.zeros(shape), k, v)
+
+
+# (np.full with a dtype checks its shape before converting the value; an int subclass's own __int__ into a C long,
+# NumPy's OverflowError past one, else cast)
+def full(*args, **kw):
+    try:
+        print("full", repr(np.full(*args, **kw)))
+    except Exception as e:
+        print("full", type(e).__name__, e)
+
+
+def own_int(v):
+    class OwnInt(int):
+        def __int__(self):
+            return v
+
+    return OwnInt(1)
+
+
+full((1.5,), 300, dtype="uint8")
+full((1.5,), 2 ** 100, dtype="uint8")
+full((1.5,), own_int(2 ** 100), dtype="uint8")
+for v in [300, -1, 2 ** 63, 2 ** 64, 2 ** 100, -2 ** 63 - 1]:
+    for dt in ["uint8", "int8", "uint32", "int64", "float64", None]:
+        full(2, own_int(v), dtype=dt)
+
+
+# (a list or tuple subclass, or a complex subclass, with its own conversion, set as one element: packed by that
+# conversion, as NumPy packs it; one without it refused)
+class ListInt(list):
+    def __int__(self):
+        return 9
+
+    def __float__(self):
+        return 2.5
+
+
+class TupleInt(tuple):
+    def __int__(self):
+        return 9
+
+
+class ListIndex(list):
+    def __index__(self):
+        return 9
+
+
+class ListComplex(list):
+    def __complex__(self):
+        return 1 + 2j
+
+
+class ComplexOwn(complex):
+    def __int__(self):
+        return 1
+
+    def __float__(self):
+        return 1.5
+
+
+class ComplexBig(complex):
+    def __int__(self):
+        return 300
+
+
+class ComplexIndex(complex):
+    def __index__(self):
+        return 4
+
+
+for v in [ListInt([7]), ListInt([1, 2]), ListInt([]), TupleInt((7,)), ListIndex([7]), ListComplex([7]), ComplexOwn(1, 2), ComplexBig(1, 2), ComplexIndex(1, 2),
+          [ComplexOwn(1, 2)], [ComplexIndex(3, 0)]]:
+    for dt in ["uint8", "int64", "uint64", "float64", "float32", "complex128", "bool"]:
+        for k in [0, slice(None), [0]]:
+            setp(dt + " own", np.zeros(2, dtype=dt), k, v)
+
+
+# (an object with __array__ set into an object array through any index but a full integer one: the method's array,
+# given the object dtype)
+for r in [np.array(5), np.array([1, 2]), np.array([[1, 2]]), np.array([1, 2, 3])]:
+    for k in [np.array(True), np.array(False), slice(None), Ellipsis, [0, 1], 0, np.array([True, False]), (None, np.array(True))]:
+        calls.clear()
+
+        class ObjArr:
+            def __repr__(self):
+                return "ObjArr"
+
+            def __array__(self, dtype=None, copy=None):
+                calls.append(str(dtype))
+                return r
+
+        setp("object proto", np.zeros(2, dtype=object), k, ObjArr())
+        print("  calls", calls)
+
+
+# (an array in the data that doesn't fit its block, set into an object view: the values before it written, as NumPy
+# packs them in place; through an advanced index nothing)
+for shape, k, v in [((2, 2), slice(None), [[5, 6], np.array([[1, 2], [3, 4]])]), ((2, 2), Ellipsis, [[5, 6], np.array([[1, 2], [3, 4]])]),
+                    ((2, 2), [0, 1], [[5, 6], np.array([[1, 2], [3, 4]])]), ((2, 2), slice(None, None, -1), [[5, 6], np.array([[1, 2], [3, 4]])]),
+                    ((2, 2, 2), slice(None), [[[5, 6], [7, 8]], [np.array([1, 2]), np.array([[1, 2], [3, 4]])]])]:
+    setp("object partial", np.zeros(shape, dtype=object), k, v)
