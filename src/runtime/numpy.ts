@@ -5402,7 +5402,9 @@ newBuiltinModule("_numpy", (m) => {
   // (reshape's shape and transpose's axes, as NumPy's PyArray_IntpConverter reads them: a bool is no integer)
   const intpArg = (s: any): number[] => {
     if (typeName(s) === "bool") raise(T.TypeError, `expected a sequence of integers or a single integer, got '${F.str(s)}'`);
-    if (Array.isArray(s) && s.some((x: any) => typeName(x) === "bool")) raise(T.TypeError, "an integer is required");
+    if ((Array.isArray(s) && s.some((x: any) => typeName(x) === "bool")) || (s instanceof NDArray && s.dt.kind === "b")) raise(T.TypeError, "an integer is required");
+    // (an array's elements are its NumPy scalars, a float one no index)
+    if (s instanceof NDArray && !s.dt.isInt && s.size) raise(T.TypeError, `'numpy.${s.dt.name}' object cannot be interpreted as an integer`);
     return shapeArg(s);
   };
   const conj = (a: NDArray) => {
@@ -5921,6 +5923,15 @@ newBuiltinModule("_numpy", (m) => {
     }
     const out = empty([m], a.dt);
     out.data.set(d.subarray(0, m));
+    // (the zero kept is the first one in the input, -0.0 or 0.0, as NumPy's: the sort put every -0.0 first)
+    const z = out.data.indexOf(0);
+    if (z >= 0 && a.dt.kind === "f") {
+      let first: number | null = null;
+      loop1(a.shape, a.strides, a.offset, (p) => {
+        if (first === null && a.data[p] === 0) first = a.data[p];
+      });
+      out.data[z] = first!;
+    }
     return out;
   });
   // histogram counts with uniform bins, as NumPy (then a correction at the edges)

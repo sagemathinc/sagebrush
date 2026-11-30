@@ -10,8 +10,8 @@ import numpy as np
 _index = np._normalize_axis_index
 
 
-def _cast_error(src, dst, casting):
-    return TypeError("Cannot cast array data from %r to %r according to the rule %r" % (src, dst, casting))
+def _cast_error(src, dst, casting, scalar=False):
+    return TypeError("Cannot cast %s from %r to %r according to the rule %r" % ("scalar" if scalar else "array data", src, dst, casting))
 
 
 def _parse(value, what, choices, inexact, default=None):
@@ -88,7 +88,11 @@ def m_take(self, indices, axis=None, out=None, mode="raise"):
             raise ValueError("output array does not match result of ndarray.take")
         if not out.flags.writeable:
             raise ValueError("WRITEBACKIFCOPY base is read-only")
-    if n == 0 and ind.size:
+    size = 1
+    for k in shape:
+        size *= k
+    # (an empty axis refused only when the result has elements: NumPy's check is on the result's size)
+    if n == 0 and size:
         raise IndexError("cannot do a non-empty take from an empty axes.")
     flat = ind.ravel()
     if mode == "raise":
@@ -96,9 +100,12 @@ def m_take(self, indices, axis=None, out=None, mode="raise"):
         # (NumPy's loop checks the indices once per slice before the axis: none, none checked)
         if bad.any() and 0 not in a.shape[:ax]:
             raise IndexError("index %d is out of bounds for axis %d with size %d" % (flat[bad][0], ax, n))
-    elif flat.size:
-        flat = flat % n if mode == "wrap" else np.clip(flat, 0, n - 1)
-    r = a[(slice(None),) * ax + (flat,)].reshape(shape)
+    if not size:
+        r = np.empty(shape, a.dtype)
+    else:
+        if mode != "raise":
+            flat = flat % n if mode == "wrap" else np.clip(flat, 0, n - 1)
+        r = a[(slice(None),) * ax + (flat,)].reshape(shape)
     if out is None:
         return r[()] if r.ndim == 0 else r
     if not _can_cast(a.dtype, out.dtype, "same_kind"):
@@ -192,6 +199,7 @@ def put_along_axis(arr, indices, values, axis):
 
 _CASTINGS = ("no", "equiv", "safe", "same_kind", "unsafe")
 # (the characters a number of each type needs as a string, NumPy's: for a safe cast to a string dtype)
+_WEAK = {int: "iufc", float: "fc", complex: "c"}
 _KIND = {"b": 0, "u": 1, "i": 1, "f": 2, "c": 3}
 _STRLEN = {"b": 5, "i1": 4, "u1": 3, "i2": 6, "u2": 5, "i4": 11, "u4": 10, "i8": 21, "u8": 20, "f": 32, "c": 64}
 
@@ -229,10 +237,13 @@ def concatenate(arrays, axis=0, out=None, dtype=None, casting="same_kind"):
     axis = _axis_arg(axis)
     if dtype is not None:
         dtype = np.dtype(dtype)
-    if not isinstance(casting, str):
+    # (str or bytes, spelled exactly)
+    rule = casting.decode("latin-1") if isinstance(casting, bytes) else casting
+    if not isinstance(rule, str):
         raise TypeError("casting must be str, not %s" % type(casting).__name__)
-    if casting not in _CASTINGS:
+    if rule not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % casting)
+    casting = rule
     if out is not None and not isinstance(out, np.ndarray):
         raise TypeError("'out' must be an array")
     if out is not None and dtype is not None:
@@ -258,8 +269,9 @@ def concatenate(arrays, axis=0, out=None, dtype=None, casting="same_kind"):
         if casting in ("no", "equiv"):
             for x in arrs:
                 if not _can_cast(x.dtype, r.dtype, casting):
-                    raise _cast_error(x.dtype, r.dtype, casting)
+                    raise _cast_error(x.dtype, r.dtype, casting, x.ndim == 0)
         return r
+    scalar = [x.ndim == 0 for x in arrs]
     if axis is None:
         shape, ax = (_b.sum(x.size for x in arrs),), 0
         if out is not None:
@@ -276,20 +288,22 @@ def concatenate(arrays, axis=0, out=None, dtype=None, casting="same_kind"):
             if out.shape != tuple(shape):
                 raise ValueError("Output array is the wrong shape")
     target = out.dtype if out is not None else dtype if dtype is not None else np.result_type(*[x if w else y for x, y, w in zip(items, arrs, weak)])
-    parts = []
+    parts, at = [], 0
     for i, x in enumerate(arrs):
-        if not (weak and weak[i]) and not _can_cast(x.dtype, target, casting):
-            # (the inputs before it are already written into out, as NumPy's)
-            if out is not None and parts:
-                k = _b.sum(p.shape[ax] for p in parts)
-                out[(slice(None),) * ax + (slice(0, k),)] = _np.concatenate(parts, ax)
-            raise _cast_error(x.dtype, target, casting)
-        parts.append(x.astype(target))
-    r = _np.concatenate(parts, ax)
-    if out is None:
-        return r
-    np._store(out, r, "cast")
-    return out
+        # (a weak Python number casts by its kind, whatever the rule but unsafe: an int into any number but bool, a
+        # float into a float or complex, a complex into a complex; its value is wrapped, as NumPy's)
+        ok = (casting == "unsafe" or target.kind in _WEAK[type(items[i])]) if weak and weak[i] else _can_cast(x.dtype, target, casting)
+        if not ok:
+            raise _cast_error(x.dtype, target, casting, scalar[i])
+        if out is None:
+            parts.append(x.astype(target))
+            continue
+        # (each input written into out as it comes, so one that overlaps out reads what the inputs before it wrote, and
+        # an input that can't be cast leaves those before it written, as NumPy's)
+        n = x.shape[ax]
+        np._store(out[(slice(None),) * ax + (slice(at, at + n),)], x.astype(target), "cast")
+        at += n
+    return out if out is not None else _np.concatenate(parts, ax)
 
 
 def _stack_seq(arrays):
@@ -397,6 +411,8 @@ def searchsorted(a, v, side="left", sorter=None):
             raise TypeError("could not parse sorter argument")
         if sorter.dtype.kind not in "iu":
             raise TypeError("sorter must only contain integers")
+        if sorter.dtype.kind == "u" and sorter.dtype.itemsize == 8:
+            raise ValueError("could not parse sorter argument")
         if sorter.size != a.size:
             raise ValueError("sorter.size must equal a.size")
     r = _np._searchsorted(a, v, right, sorter)
@@ -450,8 +466,9 @@ def argsort(a, axis=-1, kind=None, order=None, stable=None, descending=None):
     stable, descending = _sort_flags(kind, order, stable, descending)
     if not descending:
         return _np.argsort(a, axis, stable)
-    if axis is None:
-        a, axis = a.ravel(), 0
+    if axis is None or a.ndim == 0:
+        # (a 0-d array argsorted as its 1-d form, NumPy's)
+        a, axis = a.reshape(-1), 0 if axis is None else axis
     return _desc(a, axis, "argsort")
 
 
@@ -508,7 +525,8 @@ def m_partition(self, kth, axis=-1, kind="introselect", order=None):
     if not self.flags.writeable:
         raise ValueError("partition array is read-only")
     _kth(k, self, axis)
-    self[...] = _np.sort(self, axis, True)
+    if k.size:
+        self[...] = _np.sort(self, axis, True)
 
 
 def m_argpartition(self, kth, axis=-1, kind="introselect", order=None):
@@ -516,12 +534,13 @@ def m_argpartition(self, kth, axis=-1, kind="introselect", order=None):
     a = self
     if axis is None:
         a, axis = self.ravel(), 0
-    elif a.ndim == 0 and axis in (0, -1):
-        return np.zeros(1, np.intp)
     elif a.ndim == 0:
         a = a.reshape(1)
     axis = _index(axis, a.ndim)
     _kth(k, a, axis)
+    if not k.size:
+        # (no kth: nothing moves, each index where it is)
+        return np.zeros(a.shape, np.intp) + np.arange(a.shape[axis]).reshape([-1 if d == axis else 1 for d in range(a.ndim)])
     return _np.argsort(a, axis, True)
 
 

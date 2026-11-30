@@ -335,12 +335,14 @@ show("method sort read-only", lambda: np.broadcast_to(np.array([2, 1]), (2,)).so
 
 # partition
 def parts(p, kth, axis=-1):
-    # (what NumPy promises: each kth element where a sort puts it, nothing larger before it, nothing smaller after)
+    # (what NumPy promises: each kth element where a sort puts it, the elements before it those a sort puts before it,
+    # and the same after; compared as text, so NaN equals NaN)
     p = np.moveaxis(np.asarray(p), axis, -1)
     s = np.sort(p, axis=-1)
-    ok = True
-    for k in np.atleast_1d(kth):
-        ok = ok and bool(np.all(p[..., k] == s[..., k]) and np.all(p[..., :k] <= p[..., k:k + 1]) and np.all(p[..., k + 1:] >= p[..., k:k + 1]))
+    ok, lo = True, 0
+    for k in sorted(set(int(k) for k in np.atleast_1d(kth))) + [p.shape[-1]]:
+        ok = ok and repr(np.sort(p[..., lo:k], axis=-1).tolist()) == repr(s[..., lo:k].tolist())
+        lo = k
     return ok, s.tolist()
 
 
@@ -419,3 +421,46 @@ for name, f in [("reshape(newshape=)", lambda: np.reshape(np.arange(4), newshape
         print(name, f())
     except TypeError as e:
         print(name, "TypeError", e)
+
+# review follow-ups
+for casting in ["no", "safe", "same_kind", "unsafe"]:
+    for v, t in [(1.5, np.int64), (128, np.int8), (2, np.float32), (1j, np.float64), (2, np.bool_), (-1, np.uint8), (True, np.int8)]:
+        show("concat flat %s %r %s" % (casting, v, np.dtype(t)), lambda: np.concatenate([v], axis=None, dtype=t, casting=casting))
+show("concat flat out", lambda: np.concatenate([1.5], axis=None, out=np.zeros(1, int)))
+show("concat flat mixed no", lambda: np.concatenate([np.array([1], np.int8), 1.5], axis=None, casting="no"))
+show("concat flat weak safe", lambda: np.concatenate([np.array([1], np.int8), 300], axis=None, casting="safe"))
+x = np.arange(4).reshape(2, 2)
+show("stack out overlap", after(lambda y: np.stack([y[1], y[0]], out=y), x))
+show("concat out overlap", after(lambda y: np.concatenate([y[2:], y[:2]], out=y), np.arange(4)))
+show("take empty batch", lambda: np.take(np.zeros((0, 2)), [9], axis=1))
+for mode in ["raise", "wrap", "clip"]:
+    show("take (0, 0) " + mode, lambda: np.take(np.zeros((0, 0)), [9], axis=1, mode=mode))
+    show("take (3, 0) " + mode, lambda: np.take(np.zeros((3, 0)), [9], axis=0, mode=mode))
+show("take (0, 0) axis 0", lambda: np.take(np.zeros((0, 0)), [9], axis=0))
+show("partition empty kth", after(lambda y: y.partition(np.array([], dtype=int)), np.array([2, 1, 0])))
+show("argpartition empty kth", lambda: np.argpartition(np.array([2, 1, 0]), np.array([], dtype=int)))
+show("argpartition empty kth 2-d", lambda: np.argpartition(np.array([[2, 1], [0, 3]]), np.array([], dtype=int), axis=0))
+show("argpartition 0-d kth 100", lambda: np.argpartition(np.array(5), 100))
+show("argpartition 0-d kth 0.5", lambda: np.argpartition(np.array(5), 0.5))
+show("argpartition 0-d kth -1", lambda: np.argpartition(np.array(5), -1))
+show("argpartition 0-d axis 1", lambda: np.argpartition(np.array(5), 0, axis=1))
+show("argsort 0-d descending", lambda: np.argsort(np.array(3), descending=True))
+show("argsort 0-d descending axis 1", lambda: np.argsort(np.array(3), axis=1, descending=True))
+show("sort 0-d descending", lambda: np.sort(np.array(3), descending=True))
+for t in [np.uint64, np.uint32, np.int8]:
+    show("sorter %s" % np.dtype(t), lambda: np.searchsorted([10, 20], [9, 12], sorter=np.array([0, 1], t)))
+show("sorter complex", lambda: np.searchsorted([10, 20], [9, 12], sorter=np.array([0, 1j])))
+for u in [[0.0, -0.0, n, n], [-0.0, 0.0], [0.0, -0.0], [1.0, -0.0, 2.0, 0.0], [-0.0, 0.0, n, n]]:
+    show("unique %r" % (u,), lambda: np.unique(u, equal_nan=False))
+    show("unique counts %r" % (u,), lambda: np.unique(u, return_counts=True))
+show("unique float32 zeros", lambda: np.unique(np.array([0.0, -0.0], np.float32)))
+show("unique long zeros", lambda: np.unique(np.resize([3.0, -0.0, 0.0, 1.0, n], 50)))
+show("unique long zeros 2", lambda: np.unique(np.resize([3.0, 0.0, -0.0, 1.0, n], 50)))
+show("unique complex zeros", lambda: np.unique([complex(0, 0), complex(-0.0, 0)]))
+show("reshape bool array", lambda: np.reshape(np.array([1]), np.array([True])))
+show("transpose bool array", lambda: np.transpose([[1, 2]], np.array([True, False])))
+show("reshape float array", lambda: np.reshape(np.array([1]), np.array([1.0])))
+show("transpose float array", lambda: np.transpose([[1, 2]], np.array([1.0, 0.0])))
+show("concat casting bytes", lambda: np.concatenate([[1]], casting=b"safe"))
+show("concat casting bad bytes", lambda: np.concatenate([[1]], casting=b"x"))
+show("concat casting upper", lambda: np.concatenate([[1]], casting="SAFE"))

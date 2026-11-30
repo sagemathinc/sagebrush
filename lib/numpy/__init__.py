@@ -3094,8 +3094,8 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
     if not (return_index or return_inverse or return_counts) and asarray(ar).dtype.kind != "c":
         return _np.unique1d(ar, equal_nan)
     a = asarray(ar).ravel()
-    # (as NumPy's: a stable sort when the first indices are asked for, its default sort otherwise)
-    order = argsort(a, kind="stable" if return_index else None)
+    # (a stable sort: each value's first occurrence kept, -0.0 or 0.0 as it comes first, NumPy's)
+    order = argsort(a, kind="stable")
     s = a[order]
     if s.size == 0:
         flags = zeros(0, bool_)
