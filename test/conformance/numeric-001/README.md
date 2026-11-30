@@ -30,7 +30,9 @@ node --test dist/test/conformance-numeric-001.test.js
 
 Every case, including each known failure, runs and asserts the reference answer.
 `KNOWN.json` supplies Node test TODO annotations for current differences, retaining
-observed actual output for fix triage. Unexpected failures remain red. A TODO
+observed actual output. A TODO applies only while the replay matches that
+recorded observation exactly: any other result for a known case is a new
+failure and stays red. A TODO
 that starts passing is visible as an unexpected pass in TAP; remove that entry
 when adopting its fix. The test never accepts a recorded buggy answer as golden.
 
@@ -41,6 +43,10 @@ To re-record, use an isolated CPython environment with exactly NumPy 2.5.1 and
 OPENBLAS_CORETYPE=Haswell OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
 NPY_DISABLE_CPU_FEATURES='X86_V4 AVX512_ICL AVX512_SPR' python3 record.py
 ```
+
+`record.py` writes the recording environment's path as `<venv>/` and the host
+name as `<recording host>` in `provenance.json`; keep these placeholders if the
+metadata is ever edited by hand (public-text check).
 
 `record.py` refuses a different NumPy version or active AVX-512 dispatch group.
 NumPy 2.5.1's raw feature map also reports physical CPU features: the dispatch
