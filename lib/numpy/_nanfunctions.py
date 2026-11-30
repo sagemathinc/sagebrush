@@ -5,7 +5,9 @@ wrappers that load this module the first time one of them is called.
 Not reproduced: the overflow warnings NumPy's ufuncs give on the way (Sagebrush's arithmetic sets no floating-point
 flags; the 'invalid' ones these functions' own steps would raise are checked here instead), and results that depend
 on how NumPy's compiled loops are built for the CPU: a complex64 product's fused multiply-adds (np.nanvar of complex64
-data can differ from NumPy's in the last place), and the sign of a zero that maximum/minimum keep on a tie."""
+data can differ from NumPy's in the last place), and the sign of a zero that maximum/minimum keep on a tie. Nor what
+overwrite_input=True leaves in a writable input (NumPy: undefined, its partition's order): it is left unchanged here,
+while a read-only one is refused where NumPy would write to it."""
 import warnings
 import numpy as np
 from numpy import _NoValue
@@ -91,8 +93,31 @@ def _initial_nan(initial):
     return initial is not _NoValue and initial is not None and bool(np.any(np.isnan(np.asarray(initial))))
 
 
+def _runs_invalid(a, axis, where):
+    # (add.reduce from a NaN seed: the iterator's inner loop, when it runs along reduced axes (those it can coalesce
+    # with it too), is summed pairwise on its own and then added to the seed, so an invalid sum within one run still
+    # raises the flag; a reduction whose inner loop is along a kept axis adds each element to the seed (NaN) itself.
+    # An element where= leaves out counts as 0 here)
+    nd = a.ndim
+    if nd == 0:
+        return False
+    red = set(range(nd)) if axis is None else set(np._normalize_axis_tuple(axis, nd))
+    if where is not True:
+        a = _copy_k(a)
+        a[...] = np.where(where, a, 0)
+    order = [i for i in np._iter_order(nd, [a.strides]) if a.shape[i] != 1]
+    if not order or order[0] not in red:
+        return False
+    run = [order[0]]
+    for prev, nxt in zip(order, order[1:]):
+        if nxt not in red or a.strides[nxt] != a.strides[prev] * a.shape[prev]:
+            break
+        run.append(nxt)
+    return _new_nan(np.sum(a, axis=tuple(run)))
+
+
 def nan_to_num(x, copy=True, nan=0.0, posinf=None, neginf=None):
-    if copy is False and not isinstance(x, np.ndarray):
+    if copy is not None and not copy and not isinstance(x, np.ndarray):  # (np.array's copy=False, a np.bool_ too)
         raise ValueError("Unable to avoid copy while creating an array as requested.\nIf using `np.array(obj, copy="
                          "False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in "
                          "NumPy 1.x).\nFor more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html"
@@ -186,7 +211,7 @@ def nanargmax(a, axis=None, out=None, *, keepdims=_NoValue):
 def nansum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     a, mask = _replace_nan(a, 0)
     r = _sum(a, axis, dtype, out, _kd(keepdims), initial, where)
-    if mask is not None and not _initial_nan(initial) and _new_nan(r):
+    if mask is not None and (_runs_invalid(a, axis, where) if _initial_nan(initial) else _new_nan(r)):
         _fp_invalid("reduce")
     return r
 
@@ -202,7 +227,10 @@ def nanprod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue
 def _nancum(a, val, f, axis, dtype, out):
     a, mask = _replace_nan(a, val)
     r = f(a, axis=axis, dtype=dtype, out=out)
-    if mask is not None and _new_nan(r):
+    # (an out of another dtype than the loop's (dtype's, else the operand's and out's promoted), float64's into float32
+    # say, is written through a cast that drops the loop's flags: NumPy then raises nothing)
+    lost = out is not None and (np.result_type(a.dtype, out.dtype) if dtype is None else np.dtype(dtype)) != out.dtype
+    if mask is not None and not lost and _new_nan(r):
         _fp_invalid("accumulate")
     return r
 
@@ -362,12 +390,43 @@ def _remove_nan_1d(arr1d, second=None):
     return parts[0], parts[1]
 
 
+def _cdiv(tot, c):
+    # (NumPy's complex division by c+0j (c > 0): (re + im*0)*(1/c), (im - re*0)*(1/c); a real one's true division)
+    if tot.dtype.kind != "c":
+        return np.true_divide(tot, c)
+    scl = 1.0 / np.asarray(c, dtype=tot.real.dtype)
+    re, im = tot.real, tot.imag
+    r = np.empty(tot.shape, tot.dtype)
+    r.real[...] = (re + im * 0.0) * scl
+    r.imag[...] = (im - re * 0.0) * scl
+    return r
+
+
+def _median_mean(lo, hi, odd):
+    # (np.median's mean of the middle value or two, slice by slice: the sum from the identity 0 (so -0.0 alone gives
+    # 0.0), divided by the count 1 or 2 as a scalar; each slice's 'invalid' steps flagged in turn (np.median's warnings,
+    # one slice's after another's))
+    tot = np.where(odd, hi + 0.0, (lo + 0.0) + hi)
+    r = _cdiv(tot, np.where(odd, 1.0, 2.0))
+    sbad = np.isnan(tot) & ~np.isnan(lo) & ~np.isnan(hi)
+    dbad = np.isnan(r) & ~np.isnan(tot)
+    return r, sbad, dbad
+
+
 def _nanmedian1d(arr1d):
     part = _remove_nan_1d(arr1d)[0]
     if part is None:
         _warn("All-NaN slice encountered", 7)
         return arr1d[-1]  # (that NaN itself, a complex one's imaginary part with it)
-    return np.median(part)
+    s = np.sort(part)
+    h = s.size // 2
+    odd = s.size % 2 == 1
+    r, sbad, dbad = _median_mean(s[h - 1 + odd:h + odd], s[h:h + 1], np.array([odd]))
+    if sbad[0]:
+        _fp_invalid("reduce")
+    if dbad[0]:
+        _fp_invalid("scalar divide")
+    return r[0]
 
 
 def _nanmedian_rows(a, axis):
@@ -408,16 +467,25 @@ def _nanmedian_rows(a, axis):
         else:
             r = np.true_divide(tot, 2.0)
     else:
-        s = np.sort(np.where(nan, np.inf, b), axis=1)
-        lo, hi = s[rows, li], s[rows, hi_]
-        # (a mean's sum, from the identity 0, so -0.0 alone gives 0.0)
-        r = np.where(odd, hi + 0.0, np.true_divide((lo + 0.0) + hi, 2.0))
+        # (the NaNs sorted last: a complex one as inf+infj, which no value sorts after)
+        s = np.sort(np.where(nan, complex(np.inf, np.inf) if b.dtype.kind == "c" else np.inf, b), axis=1)
+        r, sbad, dbad = _median_mean(s[rows, li], s[rows, hi_], odd)
     empty = cnt == 0
-    k = int(np.sum(empty))
-    if k:
+    if np.any(empty):
         r[empty] = np.nan if small else b[empty, -1]
-        for _ in range(k):
+    if small:
+        for _ in range(int(np.sum(empty))):
             _warn("All-NaN slice encountered", 6)
+    else:
+        # (apply_along_axis: each slice's warnings in turn)
+        for i in range(b.shape[0]):
+            if empty[i]:
+                _warn("All-NaN slice encountered", 6)
+            else:
+                if sbad[i]:
+                    _fp_invalid("reduce")
+                if dbad[i]:
+                    _fp_invalid("scalar divide")
     return r.reshape(shp)
 
 
@@ -484,11 +552,17 @@ def _lerp_flags(part, q, method, weak_q):
 
 def _weighted_1d(arr, w, q):
     # (NumPy's inverted_cdf with weights: sorted (stably), the weights' cumulative sum in float64 over their total (in
-    # q's float dtype), the first index where it reaches q, a leading 0 as -1 so a zero weight is never picked)
+    # q's float dtype), the first index where it reaches q, a leading 0 as -1 so a zero weight is never picked; a total
+    # of 0, inf or NaN refused, after the division's 'invalid' flag)
     idx = np.argsort(arr, kind="stable")
     arr, w = arr[idx], w.reshape(-1)[idx]
-    cdf = np.cumsum(w, dtype=np.float64)
-    cdf = cdf / cdf[-1]
+    tot = np.cumsum(w, dtype=np.float64)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        cdf = tot / tot[-1]
+    if _new_nan(cdf, tot, tot[-1]):
+        _fp_invalid("divide")
+    if np.isnan(cdf[-1]):
+        raise ValueError("Weights included NaN, inf or were all zero.")
     if q.dtype.kind == "f":
         cdf = cdf.astype(q.dtype)
     if cdf[0] == 0:
@@ -538,25 +612,30 @@ def _nanquantile_rows(a, axis, q, method, weak_q, msg, weights=None):
 
 
 def _read_only(a, axis, kind):
-    # (overwrite_input=True on a read-only array: NumPy's refusal where it would write. A slice taken whole (axis None,
-    # or every axis) or each slice of nanquantile's, or of a long median axis: removing its NaNs writes, a slice with
-    # none is partitioned (but not for weights), a slice of NaNs alone is left; a median along a short axis (the masked
-    # median) always writes)
+    # (overwrite_input=True on a read-only array: NumPy's refusal where it would write. _ureduce's reshape, or a slice
+    # taken whole (axis None, or every axis) by ravel, copies an array it can't view (a transpose, say): the copy is
+    # written then, with no refusal. Each slice of nanquantile's, of a long median axis, or the whole one: removing its
+    # NaNs writes, a slice with none is partitioned (but not for weights), a slice of NaNs alone is left; a median along
+    # a short axis (the masked median) always writes)
     if not isinstance(a, np.ndarray) or a.flags.writeable or a.size == 0:
         return
     nd = a.ndim
     axes = None if axis is None else np._normalize_axis_tuple(axis, nd)
     if axes is None or len(axes) == nd:
-        rows = [a.ravel()]
+        b = a.ravel()
+        if b.flags.writeable:
+            return
+        rows = [b]
     else:
         keep = [i for i in range(nd) if i not in axes]
-        m = 1
-        for i in keep:
-            m *= a.shape[i]
-        b = np.moveaxis(a, keep, list(range(len(keep)))).reshape(m, -1)
-        if kind == "median" and b.shape[1] < 600:
+        b = np.moveaxis(a, keep, list(range(len(keep))))
+        if len(axes) > 1:
+            b = b.reshape(b.shape[:len(keep)] + (-1,))
+            if b.flags.writeable:
+                return
+        if kind == "median" and b.shape[-1] < 600:
             raise ValueError("assignment destination is read-only")
-        rows = list(b)
+        rows = list(b.reshape(-1, b.shape[-1]))
     for r in rows:
         c = np.isnan(r) if r.dtype.kind in "fc" else np.zeros(r.shape, bool)
         if c.all():

@@ -264,3 +264,71 @@ show("r7f", lambda: np.nanmedian(np.array([[n, complex(1, 2.), complex(3, 4.)]],
 show("r7g", lambda: np.nanmedian([[complex(-0., -0.), n]], axis=1))
 show("r8", lambda: np.nan_to_num([n, 2.], nan=np.array([[3., 4.]])))
 show("r8b", lambda: np.nan_to_num([n, 2.], nan=np.array([[3.], [4.]])))
+
+# weighted quantiles refuse a total weight of 0, inf or NaN (after the division's flag); a long median axis's complex
+# mean divides as NumPy's complex division does, slice by slice; overwrite_input on a read-only array that NumPy's
+# ravel or reshape copies; a NaN seed under the pairwise sum; a cumulative sum or product into an out of another dtype
+np.seterr(invalid="warn")  # ("nansum ignore" above left it ignored)
+w0 = dict(method="inverted_cdf", weights=[0., 1., 0.])
+show("s1a", lambda: np.nanquantile([1., n, 3.], .5, **w0))
+show("s1b", lambda: np.nanpercentile([1., n, 3.], 50, **w0))
+show("s1c", raising(lambda: np.nanquantile([1., n, 3.], .5, **w0)))
+show("s1d", lambda: np.nanquantile([[1., n, 3.], [1., 2., 3.]], .5, axis=1, method="inverted_cdf",
+                                   weights=[[0., 1., 0.], [1., 0., 0.]]))
+show("s1e", lambda: np.nanquantile([1., 2., 3.], .5, method="inverted_cdf", weights=[n, 1., 0.]))
+show("s1f", lambda: np.nanquantile([1., 2., 3.], .5, method="inverted_cdf", weights=[np.inf, 1., 0.]))
+show("s1g", lambda: np.nanquantile([1., n, 3.], [.2, .9], method="inverted_cdf", weights=[1., 1., 0.]))
+
+
+def long_row(vals, k=601):
+    a = np.full(k, n, dtype=np.asarray(vals).dtype)
+    a[:len(vals)] = vals
+    return a
+
+
+show("s2a", lambda: np.nanmedian(np.broadcast_to(complex(np.inf, 2.), (1, 601)), axis=1))
+show("s2b", lambda: np.nanmedian(np.broadcast_to(complex(np.inf, 2.), (601,))))
+show("s2c", lambda: np.nanmedian(np.full((2, 600), complex(np.inf, 2.)), axis=1))
+show("s2d", lambda: np.nanmedian(np.stack([long_row([complex(np.inf, 1), complex(1, np.inf)]), long_row([complex(1, -0.)]),
+                                           long_row([complex(np.inf, 2.), complex(n, 1)])]), axis=1))
+show("s2e", lambda: np.nanmedian(np.stack([long_row([np.inf, -np.inf]), long_row([-0.]), long_row([]),
+                                           long_row([1., 2.]), long_row([np.inf, -np.inf, 1.])]), axis=1))
+show("s2f", raising(lambda: np.nanmedian(np.stack([long_row([1., 2.]), long_row([np.inf, -np.inf])]), axis=1)))
+show("s2g", lambda: np.nanmedian(long_row([np.inf, -np.inf])))
+show("s2h", lambda: np.nanmedian(np.array([complex(np.inf, 2.), complex(np.inf, 3.), complex(1, 1)])))
+roa = ro([[4., n, 3.], [1., 2., 5.]])
+ro3 = np.arange(24.).reshape(2, 3, 4)
+ro3[0, 0, 0] = n
+ro3 = ro(ro3)
+show("s3a", lambda: np.nanmedian(ro([[4., n], [1., 2.]]).T, overwrite_input=True))
+show("s3b", lambda: np.nanquantile(ro([[4., n], [1., 2.]]).T, .5, overwrite_input=True))
+show("s3c", lambda: np.nanpercentile(ro([[4., n], [1., 2.]]).T, 50, overwrite_input=True))
+show("s3d", lambda: np.nanmedian(roa.T, axis=0, overwrite_input=True))
+show("s3e", lambda: np.nanmedian(roa, axis=(0, 1), overwrite_input=True))
+show("s3f", lambda: np.nanmedian(roa.T, axis=(0, 1), overwrite_input=True))
+show("s3g", lambda: np.nanmedian(ro3, axis=(0, 2), overwrite_input=True))
+show("s3h", lambda: np.nanmedian(ro3, axis=(1, 2), overwrite_input=True))
+show("s3i", lambda: np.nanquantile(ro3, .5, axis=(2, 0), overwrite_input=True))
+show("s3j", lambda: np.nanquantile(ro3, .5, axis=(1, 2), overwrite_input=True))
+show("s3k", lambda: np.nanpercentile(roa[0, ::2], 50, overwrite_input=True))
+show("s3l", lambda: np.nanquantile(roa.T, .5, overwrite_input=True, method="inverted_cdf", weights=np.ones((3, 2))))
+show("s4a", raising(lambda: np.nansum([n, np.inf, -np.inf], initial=n)))
+show("s4b", raising(lambda: np.nansum(np.array([[n], [np.inf], [-np.inf]]), axis=0, initial=n)))
+show("s4c", raising(lambda: np.nansum(np.array([[n, 1], [np.inf, 1], [-np.inf, 1]]), axis=0, initial=n)))
+show("s4d", raising(lambda: np.nansum(np.asfortranarray(np.array([[n, 1], [np.inf, 1], [-np.inf, 1]])), initial=n)))
+show("s4e", raising(lambda: np.nansum(np.array([[n, np.inf, -np.inf], [1, 1, 1]]).T, initial=n)))
+show("s4f", raising(lambda: np.nanprod([n, 0., np.inf], initial=n)))
+show("s4g", raising(lambda: np.nansum([n, np.inf, -np.inf, 1], initial=n, where=[True, True, True, False])))
+show("s4h", raising(lambda: np.nansum(np.array([n, np.inf, -np.inf], complex), initial=n)))
+show("s5a", lambda: np.nan_to_num([n], copy=np.bool_(False)))
+show("s5b", lambda: np.nan_to_num([n], copy=0))
+show("s5c", lambda: np.nan_to_num(np.array([n]), copy=np.bool_(False)))
+show("s5d", lambda: np.nan_to_num([n], copy=None))
+for odt in (np.float32, np.float64, np.complex64, np.complex128):
+    for idt in (np.float32, np.float64):
+        show("s6 %s %s" % (np.dtype(odt).name, np.dtype(idt).name),
+             raising(lambda: np.nancumsum(np.array([np.inf, -np.inf, n], idt), out=np.full(3, -7., odt))))
+show("s6p", raising(lambda: np.nancumprod([0., np.inf, n], out=np.full(3, -7., np.float32))))
+show("s6d", raising(lambda: np.nancumsum([np.inf, -np.inf, n], dtype=np.float32, out=np.zeros(3))))
+show("s6e", raising(lambda: np.nancumsum([np.inf, -np.inf, n], dtype=np.float32)))
+show("s6f", raising(lambda: np.nancumprod(np.array([[0., np.inf], [n, 1.]]), axis=0, out=np.zeros((2, 2), np.float32))))
