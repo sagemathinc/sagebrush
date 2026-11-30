@@ -97,14 +97,13 @@ def _runs_invalid(a, axis, where):
     # (add.reduce from a NaN seed: the iterator's inner loop, when it runs along reduced axes (those it can coalesce
     # with it too), is summed pairwise on its own and then added to the seed, so an invalid sum within one run still
     # raises the flag; a reduction whose inner loop is along a kept axis adds each element to the seed (NaN) itself.
-    # An element where= leaves out counts as 0 here)
+    # With where=, NumPy's masked loop sums each stretch of kept elements within a run on its own: an element left out
+    # ends one. A stretch's sum is taken in order here (bincount), whose NaN is pairwise summation's but where finite
+    # values overflow to both infinities)
     nd = a.ndim
-    if nd == 0:
+    if nd == 0 or a.size == 0:
         return False
     red = set(range(nd)) if axis is None else set(np._normalize_axis_tuple(axis, nd))
-    if where is not True:
-        a = _copy_k(a)
-        a[...] = np.where(where, a, 0)
     order = [i for i in np._iter_order(nd, [a.strides]) if a.shape[i] != 1]
     if not order or order[0] not in red:
         return False
@@ -113,7 +112,15 @@ def _runs_invalid(a, axis, where):
         if nxt not in red or a.strides[nxt] != a.strides[prev] * a.shape[prev]:
             break
         run.append(nxt)
-    return _new_nan(np.sum(a, axis=tuple(run)))
+    if where is True:
+        return _new_nan(np.sum(a, axis=tuple(run)))
+    perm = [i for i in range(nd) if i not in run] + run[::-1]
+    x = a.transpose(perm).reshape(-1, int(np.prod([a.shape[i] for i in run])))
+    m = np.broadcast_to(np.asarray(where, dtype=bool), a.shape).transpose(perm).reshape(x.shape)
+    brk = ~m
+    brk[:, 0] = True
+    seg = np.cumsum(brk.ravel())
+    return _new_nan(np.bincount(seg, weights=np.where(m, x, 0).ravel()))
 
 
 def nan_to_num(x, copy=True, nan=0.0, posinf=None, neginf=None):
@@ -137,6 +144,8 @@ def nan_to_num(x, copy=True, nan=0.0, posinf=None, neginf=None):
             if np.asarray(v).dtype.kind == "c":
                 raise TypeError("Cannot cast %s from dtype('complex128') to dtype('%s') according to the rule "
                                 "'same_kind'" % ("array data" if isinstance(v, np.ndarray) else "scalar", d.dtype.name))
+            if type(v) is int and not -2**63 <= v < 2**63:
+                v = float(v)  # (as NumPy converts a Python int past int64: 10**400's OverflowError)
             v = np.asarray(v)
             while v.ndim > d.ndim and v.shape[0] == 1:
                 v = v[0]  # (assignment drops the value's leading dimensions of 1)
@@ -208,8 +217,21 @@ def nanargmax(a, axis=None, out=None, *, keepdims=_NoValue):
     return _nanarg(a, axis, out, keepdims, -np.inf, np.argmax)
 
 
+def _str_initial(a, dtype, out, initial):
+    # (a string initial converted as NumPy converts it into the loop's dtype: by Python's float, int or complex)
+    if not isinstance(initial, (str, bytes)) or a.dtype.kind not in "biufc":
+        return initial
+    dt = np.dtype(dtype) if dtype is not None else a.dtype if out is None else np.result_type(a.dtype, out.dtype)
+    if dt.kind == "b" and (dtype is not None or out is not None):
+        return initial  # (a bool sum's or product's loop is int64's)
+    if isinstance(initial, bytes):
+        initial = initial.decode("latin-1")
+    return {"f": float, "c": complex}.get(dt.kind, int)(initial)
+
+
 def nansum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     a, mask = _replace_nan(a, 0)
+    initial = _str_initial(a, dtype, out, initial)
     r = _sum(a, axis, dtype, out, _kd(keepdims), initial, where)
     if mask is not None and (_runs_invalid(a, axis, where) if _initial_nan(initial) else _new_nan(r)):
         _fp_invalid("reduce")
@@ -218,6 +240,10 @@ def nansum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue,
 
 def nanprod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     a, mask = _replace_nan(a, 1, True)
+    initial = _str_initial(a, dtype, out, initial)
+    if dtype is None and out is not None and out.dtype.kind == "c" and a.dtype.kind in "biuf":
+        # (into a complex out: NumPy's complex loop, from the identity 1+0j, so inf * -inf is nan+nanj)
+        dtype = out.dtype
     r = np.prod(a, axis, dtype, out, _kd(keepdims), initial, where)
     if mask is not None and not _initial_nan(initial) and _new_nan(r):
         _fp_invalid("reduce")
@@ -226,6 +252,9 @@ def nanprod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue
 
 def _nancum(a, val, f, axis, dtype, out):
     a, mask = _replace_nan(a, val)
+    if out is not None and dtype is not None and out.dtype.kind == "c" and np.dtype(dtype).kind != "c":
+        # (a complex out read into a real loop: NumPy's cast of it, with its warning, once)
+        warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning, 4)
     r = f(a, axis=axis, dtype=dtype, out=out)
     # (an out of another dtype than the loop's (dtype's, else the operand's and out's promoted), float64's into float32
     # say, is written through a cast that drops the loop's flags: NumPy then raises nothing)
@@ -318,6 +347,17 @@ def nanstd(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=
     return np._root(nanvar(a, axis, dtype, out, ddof, keepdims, where=where, mean=mean, correction=correction))
 
 
+def _root1(r):
+    # (np.std's root of a bool, int8 or uint8 scalar variance: NumPy's sqrt in float16, then back to r's type. Taken in
+    # float32 here: no root of 0..255 is within float16's rounding of the integer above it, so the truncation is the
+    # same. A negative (wrapped) variance: NaN, flagged in sqrt and in the cast, which gives 0)
+    if r < 0:
+        _fp_invalid("sqrt")
+        _fp_invalid("cast")
+        return r.dtype.type(0)
+    return r.dtype.type(np.sqrt(np.float32(r)))
+
+
 def _ureduce(a, func, keepdims, axis, out, **kw):
     # (NumPy's _ureduce: several axes moved last, in their order, and merged, the others kept in theirs; func reduces
     # one axis; the result written into out (at index 0 of each axis keepdims keeps) or given keepdims' dimensions)
@@ -393,7 +433,7 @@ def _remove_nan_1d(arr1d, second=None):
 def _cdiv(tot, c):
     # (NumPy's complex division by c+0j (c > 0): (re + im*0)*(1/c), (im - re*0)*(1/c); a real one's true division)
     if tot.dtype.kind != "c":
-        return np.true_divide(tot, c)
+        return np.true_divide(tot, np.asarray(c, dtype=tot.dtype))  # (a float32 median stays float32)
     scl = 1.0 / np.asarray(c, dtype=tot.real.dtype)
     re, im = tot.real, tot.imag
     r = np.empty(tot.shape, tot.dtype)
@@ -635,15 +675,25 @@ def _read_only(a, axis, kind):
                 return
         if kind == "median" and b.shape[-1] < 600:
             raise ValueError("assignment destination is read-only")
-        rows = list(b.reshape(-1, b.shape[-1]))
+        import itertools
+        rows = [b[ii] for ii in itertools.product(*[range(k) for k in b.shape[:-1]])]
+    # (the slices before the refused one are reduced first: each of NaNs alone warns. A slice with no NaN is partitioned
+    # in its ravel, a copy when it is not contiguous: written, no refusal)
+    seen = 0
     for r in rows:
         c = np.isnan(r) if r.dtype.kind in "fc" else np.zeros(r.shape, bool)
         if c.all():
+            seen += 1
             continue
         if c.any():
-            raise ValueError("assignment destination is read-only")
-        if kind != "weights":
-            raise ValueError("partition array is read-only")
+            msg = "assignment destination is read-only"
+        elif kind != "weights" and not r.ravel().flags.writeable:
+            msg = "partition array is read-only"
+        else:
+            continue
+        for _ in range(seen):
+            _warn("All-NaN slice encountered", 5 if kind == "median" else 6)
+        raise ValueError(msg)
 
 
 def _nanquantile(a, q, weak_q, axis, out, method, keepdims, weights, msg, overwrite_input):

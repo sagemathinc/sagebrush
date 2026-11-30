@@ -332,3 +332,80 @@ show("s6p", raising(lambda: np.nancumprod([0., np.inf, n], out=np.full(3, -7., n
 show("s6d", raising(lambda: np.nancumsum([np.inf, -np.inf, n], dtype=np.float32, out=np.zeros(3))))
 show("s6e", raising(lambda: np.nancumsum([np.inf, -np.inf, n], dtype=np.float32)))
 show("s6f", raising(lambda: np.nancumprod(np.array([[0., np.inf], [n, 1.]]), axis=0, out=np.zeros((2, 2), np.float32))))
+
+# fourth review round: a float32 median's dtype, a seed in the reduction's loop dtype, a masked NaN-seeded sum's
+# stretches, a Python int replacement past int64, integer and bool std/var, a complex product out, a string seed,
+# a cumulative complex out's cast warning, a read-only quantile's earlier slice warnings
+f32 = np.array([1.5, n, 2.25, 4.0], dtype=np.float32)
+show("t1a", lambda: np.nanmedian(f32))
+show("t1b", lambda: np.nanmedian(np.array([1.5, n, 2.25], dtype=np.float32)))
+x32 = np.full(1300, 1.5, np.float32)
+x32[::3] = n
+x32[5] = 2.25
+show("t1c", lambda: np.nanmedian(x32.reshape(1, -1), axis=1))
+i8 = np.array([100, 100], dtype=np.int8)
+show("t2a", lambda: np.add.reduce(i8, initial=np.int64(2)))
+show("t2b", lambda: np.multiply.reduce(i8, initial=np.int64(2)))
+show("t2c", lambda: np.add.reduce(i8, initial=2.5))
+show("t2d", lambda: np.add.reduce(np.array([True, True]), initial=True))
+show("t2e", lambda: np.multiply.reduce(np.array([[3]], np.uint8), initial=2, axis=0))
+show("t2f", lambda: np.maximum.reduce(np.array([1, 2], np.int8), initial=np.int64(5)))
+show("t2g", lambda: np.add.reduce(i8, initial=np.int64(2), dtype=np.int8))
+show("t3a", raising(lambda: np.nansum([np.inf, 1., -np.inf], initial=n, where=[True, False, True])))
+show("t3b", raising(lambda: np.nansum([np.inf, -np.inf, 1.], initial=n, where=[True, True, False])))
+show("t3c", raising(lambda: np.nansum(np.array([[np.inf, 1], [-np.inf, 1]]), initial=n, where=[[True, False], [True, False]])))
+show("t3d", raising(lambda: np.nansum(np.array([[np.inf, -np.inf], [1., 1.]]), axis=1, initial=n, where=[[True], [True]])))
+show("t3e", raising(lambda: np.nansum(np.array([[np.inf, 1], [n, -np.inf]]), initial=n, where=[[True, True], [False, True]])))
+show("t4a", lambda: np.nan_to_num(np.array([n, 1.]), nan=10**20))
+show("t4b", lambda: np.nan_to_num(np.array([n, 1.], np.float32), nan=10**20))
+show("t4c", lambda: np.nan_to_num(np.array([n, 1.]), nan=10**400))
+show("t4d", lambda: np.nan_to_num(np.array([complex(n, np.inf)]), nan=10**20, posinf=2**64))
+show("t5a", lambda: np.nanstd([0, 1, 2], dtype=bool))
+show("t5b", lambda: np.nanstd([0, 1, 2], dtype=np.int8))
+show("t5c", lambda: np.nanstd([0, 1, 200], dtype=np.uint8))
+show("t5d", lambda: np.nanstd([0, 20], dtype=np.int8))
+show("t5e", lambda: np.std([0, 12], dtype=np.int8))
+show("t5f", lambda: np.nanstd([[0, 12], [0, 2]], dtype=np.int8, axis=1))
+for tag, f in (("t5g", lambda o: np.nanvar([0, 1], dtype=np.int16, out=o)),
+               ("t5h", lambda o: np.nanstd([0, 1], dtype=np.int16, out=o)),
+               ("t5i", lambda o: np.var([0., 1.], dtype=np.int16, out=o))):
+    o = np.empty((), np.float64)
+    show(tag, lambda: (f(o) is o, o.tolist()))
+o = np.empty(2, np.float64)
+show("t5j", lambda: (np.nanvar([[0, 1], [1, 4]], axis=1, dtype=np.int16, out=o) is o, o.tolist()))
+o = np.empty((), np.int8)
+show("t5k", lambda: (np.var([0, 3], dtype=np.int16, out=o) is o, o.tolist()))
+for tag, a, kw in (("t6a", [np.inf, -np.inf], {}), ("t6b", [np.inf, n, 2.], {}), ("t6c", [2., 3.], {}),
+                   ("t6d", [np.inf, n, -np.inf], {"where": [True, True, False]}),
+                   ("t6e", [np.inf, -np.inf], {"initial": 2}), ("t6f", np.array([1, 2], np.int8), {})):
+    o = np.empty((), np.complex128)
+    show(tag, lambda: (np.nanprod(a, out=o, **kw) is o, o.tolist()))
+o = np.empty((), np.complex64)
+show("t6g", lambda: (np.nanprod([np.inf, n, -np.inf], out=o) is o, o.tolist()))
+show("t7a", lambda: np.nansum([1., n], initial="2.5"))
+show("t7b", lambda: np.nansum([1, 2], initial="2"))
+show("t7c", lambda: np.nansum([1, 2], initial="2.5"))
+show("t7d", lambda: np.nanprod([1., n], initial="2.5"))
+show("t7e", lambda: np.nansum([1., n], initial="abc"))
+show("t7f", lambda: np.nansum([1., n], initial=b"2.5"))
+show("t7g", lambda: np.nansum([1., n], initial="1+2j", dtype=complex))
+show("t7h", lambda: np.nansum([True], initial="0"))
+show("t7i", lambda: np.nansum(np.array([1., n], np.float32), initial="0.1"))
+for f in (np.nancumsum, np.nancumprod):
+    for dt, odt in ((np.float64, np.complex64), (np.float32, np.complex128), (None, np.complex64), (np.int64, np.complex128)):
+        o = np.zeros(3, odt)
+        show("t8 %s %s %s" % (f.__name__, dt and np.dtype(dt).name, np.dtype(odt).name),
+             lambda: (f([2., n, 3.], dtype=dt, out=o) is o, o.tolist()))
+o = np.zeros((2, 3), np.complex64)
+show("t8b", lambda: (np.nancumprod([[2., n, 3.], [1, 2, 3]], axis=1, dtype=np.float64, out=o) is o, o.tolist()))
+show("t9a", lambda: np.nanquantile(ro([[n, n], [4., 1.]]), .5, axis=1, overwrite_input=True))
+show("t9b", lambda: np.nanquantile(ro([[n, n], [n, n], [4., n]]), .5, axis=1, overwrite_input=True))
+show("t9c", lambda: np.nanpercentile(ro([[n, n], [4., 1.]]), 50, axis=1, overwrite_input=True))
+show("t9d", lambda: np.nanmedian(ro([[n, n], [4., 1.]]), axis=1, overwrite_input=True))
+show("t9e", lambda: np.nanmedian(ro(np.concatenate([np.full((1, 700), n), np.ones((1, 700))])), axis=1, overwrite_input=True))
+show("t9f", lambda: np.nanmedian(ro(np.concatenate([np.full((700, 1), n), np.ones((700, 1))], axis=1)), axis=0,
+                                 overwrite_input=True))
+show("t9g", lambda: np.nanquantile(ro([[n, n], [4., n]]), .5, axis=1, overwrite_input=True, method="inverted_cdf",
+                                   weights=np.ones((2, 2))))
+show("t9h", lambda: np.nanquantile(ro([[n, 4.], [n, 1.]]), .5, axis=0, overwrite_input=True))
+show("t9i", lambda: np.nanquantile(ro([[[n, n], [1., 2.]], [[n, n], [3., n]]]), .5, axis=2, overwrite_input=True))

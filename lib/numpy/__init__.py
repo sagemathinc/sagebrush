@@ -1111,8 +1111,10 @@ class ufunc:
                     a = a.astype(dt)
                 finally:
                     _np._cast_label(old)
-        if initial is not None and a.dtype.kind in "biufc":
-            initial = _initial_in(initial, dt if dtype is not None else a.dtype)
+        k = a.dtype.kind
+        if initial is not None and k in "biufc":
+            initial = _initial_in(initial, dt if dtype is not None else (uint64 if k == "u" else int64)
+                                  if k in "biu" and self._op in ("add", "multiply") else a.dtype)
         if where is not True and self._op in ("fmax", "fmin"):
             # (a masked fmax or fmin: nanmax's or nanmin's, a NaN skipped as fmax skips it, from initial, which a mask
             # needs, fmax having no identity (nanmax's ValueError, as NumPy's); an unmasked lane of NaN only gives
@@ -1619,7 +1621,7 @@ def _no_identity(a, axis, where, name):
 
 
 def _initial_in(initial, dt):
-    # (a reduction's initial in its dtype, as NumPy converts it: -1 is True in a bool sum; a sequence refused)
+    # (initial in the loop's dtype (int64 for a bool or int sum), as NumPy's; a sequence refused)
     v = array(initial, dtype=dt)
     if v.ndim:
         raise ValueError("setting an array element with a sequence.")
@@ -1635,7 +1637,6 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
     # (without an identity, each sum starts from its first element, as NumPy's)
     r = _np.sum(a, axis, keepdims, dtype, initial is None, m)
     if initial is not None and initial is not _NoValue:
-        # (initial in the sum's dtype, as NumPy converts it: -1 is True in a bool sum)
         r = add(r, _initial_in(initial, asarray(r).dtype))
     return _out(r, out, "reduce")
 
@@ -1646,7 +1647,7 @@ def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, w
     if initial is None:
         _no_identity(a, axis, where, "multiply")
     if initial is _NoValue:
-        # (from the identity 1, which a complex product doesn't skip: 1 * (1+infj) is nan+infj, as NumPy's)
+        # (a complex product from 1: 1 * (1+infj) is nan+infj)
         initial = 1 if "c" in (a.dtype.kind, _dtype_of(dtype).kind if dtype is not None else "") else None
     # (where=, #1944: the mask checked here, then the runtime's product folds the kept elements only, from the identity
     # or initial, in the order NumPy's iterator takes for the input, the result and the mask)
@@ -1677,7 +1678,7 @@ def _root(r):
                                   "'same_kind'" % (loop, r.dtype.name))
         r[...] = sqrt(r)
         return r
-    return r.dtype.type(sqrt(r))
+    return _nanf()._root1(r) if r.dtype.itemsize == 1 else r.dtype.type(sqrt(r))
 
 
 def _iter_order(nd, strides):
@@ -1797,7 +1798,7 @@ def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=Tru
     if dtype is None and a.dtype.kind in "biu":
         dtype = float64
     arrmean = asarray(_np.sum(a, axis, True, dtype))
-    # (an integer or bool dtype keeps the mean and the variance in it, as NumPy's true_divide(..., casting='unsafe'))
+    # (an int or bool dtype keeps the mean and variance in it (in out's if given), as NumPy's)
     ik = arrmean.dtype.kind in "biu"
     arrmean = _divided(arrmean, n) if ik else arrmean / n
     if axis is None and dtype is None and not keepdims:
@@ -1807,7 +1808,7 @@ def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=Tru
     x = _sq_dev(a, arrmean, False)  # (laid out as NumPy lays them out, #2088)
     r = _np.sum(x, axis, keepdims, dtype)
     n = _builtins.max(n - ddof, 0)
-    return _out(_divided(r, n) if ik else r / n, out, "reduce")
+    return _divided(_out(r, out, "reduce"), n) if ik else _out(r / n, out, "reduce")
 
 
 def std(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=True, mean=None, correction=None):
@@ -1996,7 +1997,7 @@ def count_nonzero(a, axis=None, *, keepdims=False):
 
 
 def _nanf():
-    # (the NaN-ignoring functions' bodies, NumPy's, in numpy/_nanfunctions.py: loaded on the first call of one)
+    # (the nan-functions (numpy/_nanfunctions.py), loaded on first use)
     from numpy import _nanfunctions
     return _nanfunctions
 
