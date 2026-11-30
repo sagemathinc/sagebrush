@@ -85,6 +85,13 @@ def case_6():
         dest = bytearray(9)
         struct.pack_into(f, dest, 1, x)
         show(lambda: struct.pack(f, *struct.unpack_from(f, dest, 1)).hex())
+    # (a signaling NaN narrowed stays signaling while payload is left; f and e unpack bit for bit)
+    x, = struct.unpack(">d", bytes.fromhex("7ff4000000000000"))
+    show(lambda: (struct.pack(">f", x).hex(), struct.pack(">e", x).hex()))
+    for f, bits in [(">f", "7f800001"), ("<f", "0100c0ff"), (">f", "7fa00000"),
+                    (">e", "7c01"), ("<e", "01fe"), (">e", "7d00")]:
+        x, = struct.unpack(f, bytes.fromhex(bits))
+        show(lambda: (math.isnan(x), struct.pack(f, x).hex(), struct.pack(">d", x).hex()))
 
 
 def case_7():
@@ -96,6 +103,14 @@ def case_7():
     for run in [lambda: format(x), lambda: float.__format__(x, S("")),
                 lambda: f"{x}", lambda: "x{}".format(x),
                 lambda: format(x, "g")]:
+        show(lambda: (type(run()).__name__, run()))
+
+    class T(str):
+        def __str__(self):
+            return "str hook"
+
+    for run in [lambda: format(T("a")), lambda: str.__format__(T("a"), ""),
+                lambda: f"{T('a')}", lambda: format(T("a"), "<3")]:
         show(lambda: (type(run()).__name__, run()))
 
 
@@ -112,6 +127,8 @@ def case_9():
     for spec in [".٠e", "１２.𝟙f", "\0", "6\0", "٠=4,g"]:
         show(lambda: format(1.0, spec))
     show(lambda: format(1j, "\0"))
+    for x, spec in [(1, "\0"), ("a", "\0"), (1, ",\0"), (1, ",é"), (1.0, "é"), (1.0, " ")]:
+        show(lambda: format(x, spec))
 
 
 def case_10():

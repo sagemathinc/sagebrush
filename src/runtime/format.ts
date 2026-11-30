@@ -549,6 +549,13 @@ function specNumber(digits: string | undefined, fallback: number): number {
   return Number(ascii);
 }
 
+// (a presentation type in an error: printable ASCII as it is, any other as \x and its hex code point, as
+// CPython's unknown_presentation_type and invalid_thousands_separator_type)
+function codeText(t: string): string {
+  const c = t.codePointAt(0)!;
+  return c > 32 && c < 128 ? t : `\\x${c.toString(16)}`;
+}
+
 function parseSpec(spec: string, tn: string): Spec {
   const invalid = () => raise(T.ValueError, `Invalid format specifier '${spec}' for object of type '${tn}'`);
   const m = /^(?:(.)?([<>=^]))?([-+ ])?(z)?(#)?(0)?(\p{Nd}+)?([,_])?(?:\.(\p{Nd}*)([,_])?)?(.)?$/su.exec(spec);
@@ -559,7 +566,7 @@ function parseSpec(spec: string, tn: string): Spec {
   const type = m[11] === "\0" && (tn === "float" || tn === "complex") ? "" : m[11];
   if (m[9] === "" && m[10] === undefined) raise(T.ValueError, "Format specifier missing precision");
   const t = type ?? (tn === "str" ? "s" : tn === "int" || tn === "bool" ? "d" : "");
-  if (m[8] && !("defgEG%F".includes(t) || (m[8] === "_" && "boxX".includes(t)))) raise(T.ValueError, `Cannot specify '${m[8]}' with '${t}'.`);
+  if (m[8] && !("defgEG%F\0".includes(t) || (m[8] === "_" && "boxX".includes(t)))) raise(T.ValueError, `Cannot specify '${m[8]}' with '${codeText(t)}'.`);
   if (m[10] && t === "n") raise(T.ValueError, `Cannot specify '${m[10]}' with 'n'.`);
   return {
     fill: m[1] ?? (m[6] ? "0" : " "),
@@ -652,7 +659,7 @@ function formatInt(v: bigint, s: Spec, original: any): string {
     if (!Number.isFinite(x)) raise(T.OverflowError, "int too large to convert to float");
     return formatFloat(x, s);
   }
-  if (!"bcdoxXn".includes(s.type)) raise(T.ValueError, `Unknown format code '${s.type}' for object of type 'int'`);
+  if (!"bcdoxXn".includes(s.type)) raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type 'int'`);
   if (s.precision >= 0) raise(T.ValueError, "Precision not allowed in integer format specifier");
   if (s.z) raise(T.ValueError, "Negative zero coercion (z) not allowed in integer format specifier");
   const neg = v < 0n;
@@ -688,7 +695,7 @@ function floatBody(x: number, s: Spec, tn: string, complex = false): [boolean, s
   const neg = x < 0 || Object.is(x, -0);
   const a = Math.abs(x);
   const p = s.precision;
-  if (!(complex ? "eEfFgGn" : "eEfFgGn%").includes(s.type)) raise(T.ValueError, `Unknown format code '${s.type}' for object of type '${tn}'`);
+  if (!(complex ? "eEfFgGn" : "eEfFgGn%").includes(s.type)) raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type '${tn}'`);
   if (p > 0x7fffffff) raise(T.ValueError, "precision too big");
   let body: string;
   if (!Number.isFinite(a)) {
@@ -776,7 +783,7 @@ export function formatNative(v: any, specArg: any): string | StrLayout {
   const payload = unbox(v);
   if (typeof payload === "string") {
     const s = parseSpec(spec, "str");
-    if (s.type !== "" && s.type !== "s") raise(T.ValueError, `Unknown format code '${s.type}' for object of type 'str'`);
+    if (s.type !== "" && s.type !== "s") raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type 'str'`);
     if (s.sign !== "-" && spec.match(/[-+ ]/)) raise(T.ValueError, "Sign not allowed in string format specifier");
     if (s.alt) raise(T.ValueError, "Alternate form (#) not allowed in string format specifier");
     if (s.grouping) raise(T.ValueError, "Cannot specify ',' with 's'.");

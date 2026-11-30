@@ -47,14 +47,25 @@
     "('float', True, 'fff8123456789abc')",
     "'fff8123456789abc'",
     "('ffc091a2', 'fe04')",
-    "'fff8123456789abc'"
+    "'fff8123456789abc'",
+    "('7fa00000', '7d00')",
+    "(True, '7f800001', '7ff0000020000000')",
+    "(True, '0100c0ff', 'fff8000020000000')",
+    "(True, '7fa00000', '7ff4000000000000')",
+    "(True, '7c01', '7ff0040000000000')",
+    "(True, '01fe', 'fff8040000000000')",
+    "(True, '7d00', '7ff4000000000000')"
   ],
   "7": [
     "('S', 'str hook')",
     "('S', 'str hook')",
     "('S', 'str hook')",
     "('str', 'xstr hook')",
-    "('str', '1')"
+    "('str', '1')",
+    "('str', 'str hook')",
+    "('str', 'str hook')",
+    "('str', 'str hook')",
+    "('str', 'a  ')"
   ],
   "8": [
     "TypeError: format() argument 2 must be str, not int",
@@ -68,7 +79,13 @@
     "'1.0'",
     "'   1.0'",
     "'٠٠٠1'",
-    "'1j'"
+    "'1j'",
+    "ValueError: Unknown format code '\\x0' for object of type 'int'",
+    "ValueError: Unknown format code '\\x0' for object of type 'str'",
+    "ValueError: Unknown format code '\\x0' for object of type 'int'",
+    "ValueError: Cannot specify ',' with '\\xe9'.",
+    "ValueError: Unknown format code '\\xe9' for object of type 'float'",
+    "' 1.0'"
   ],
   "10": [
     "ValueError: Too many decimal digits in format string",

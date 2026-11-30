@@ -4424,7 +4424,7 @@ hooks.primProxy = (base: PyType): PyType => {
   const d = new Map<string, any>();
   for (const [k, v] of base.$dict) {
     if (k === "__new__" || k === "__init__") continue;
-    if (typeof v === "function" && v.$builtinMethod === true) d.set(k, k === "__format__" && base !== S ? v : unboxing(v));
+    if (typeof v === "function" && v.$builtinMethod === true) d.set(k, k === "__format__" ? v : unboxing(v));
     else if (v instanceof GetSet) d.set(k, Object.assign(new GetSet(v.owner, v.name, (o) => v.get(unbox(o)), v.set), { $orig: v }));
   }
   px = { $name: base.$name, $qualname: base.$name, $module: "builtins", $dict: d, $bases: [], $mro: [], $subclasses: [], $ver: 0, $hidden: true } as any;
