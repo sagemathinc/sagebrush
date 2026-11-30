@@ -684,6 +684,93 @@
    "kind": "rich",
    "owner": "phase-5",
    "readers": []
+  },
+  "web/agents/pilot/chat/index.ts :: agent :: el.innerHTML = `<div class=\"pc-mode\"><span class=\"pc-small\">Show</span><div class=\"rd-views\"><button type=\"button\" data-mode=\"log\" title=\"Everything in order\">Chat log</button><button type=\"button\" data-mode=\"turns\" title=\"One item per turn, like an inbox\">✉ Turns</button></div></div> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: questions :: if (shown.length) qbar.innerHTML = `❓ ${esc(a?.name ?? \"\")} ${open.length ? `asks you ${n} question${n === 1 ? \"\" : \"s\"}${open.length > 1 ? ` in ${open.length} sets` : \"\"}${open.some((x) => x.revision > (Q.seen.get(x.id) ?? 1)) ? \" · revised\" : \"\"}` : `· questions you answered or declined`}${noted ? ` <span class=\"pc-qnote\">· ${esc(noted)}</span>` : \"\"}<button class=\"small\">${qShut ? \"Show\" : \"Hide\"}</button>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: render :: if (!a) { stream.innerHTML = `<div class=\"pc-empty\">This agent is gone.</div>`; stream.hidden = false; readerEl.hidden = true; return; } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: render :: else if (!empty) stream.insertAdjacentHTML(\"beforeend\", `<div class=\"pc-empty\">No turns yet. Write to ${esc(a.name)} below.</div>`); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: turnView :: head.innerHTML = `<span class=\"pc-turnsubj\">${esc(h.subject)}</span>${h.waiting ? `<span class=\"rd-tag hi\">needs you</span>` : h.priority === \"high\" ? `<span class=\"rd-tag hi\">for you</span>` : h.priority === \"low\" ? `<span class=\"rd-tag lo\">fyi</span>` : \"\"}`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: messageView :: div.innerHTML = `<div class=\"pc-line\"><span class=\"pc-dir\" title=\"${inbound ? \"from\" : \"to\"}\">${inbound ? \"⇠\" : \"⇢\"}</span>${name} #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/pilot/chat/index.ts :: personView :: div.innerHTML = `<div class=\"bubble board-text\">${md(m.text)}</div>${tag ? `<div class=\"tag\">${tag}</div>` : \"\"}`; #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/pilot/chat/index.ts :: receiptView :: div.innerHTML = `<span class=\"pc-seal\">${r.outcome === \"signed\" ? \"✔\" : \"✕\"}</span><div><b>${esc(r.title)}</b> <span class=\"pc-small\">${r.outcome === \"signed\" ? \"signed by you\" : \"not signed\"} · ${timeagoHtml(r.t)}</span> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: controls :: acts.innerHTML = dead || opts.actions === false ? \"\" : `<span class=\"pc-small\">${esc(PERM_WORD[a.permissions])}</span><span class=\"pc-sp\"></span> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: controls :: queueEl.innerHTML = q.map((t, i) => `<div class=\"pc-q\"><span class=\"pc-small\">Queued ${i + 1}</span> ${esc(t.length > 140 ? t.slice(0, 140) + \"…\" : t)} <button class=\"small\" data-unq=\"${i}\" title=\"Take it out of the queue, back into the box\">Remove</button></div>`).join(\"\"); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/index.ts :: dispose :: el.innerHTML = \"\"; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: startNode :: div.innerHTML = `<div class=\"pc-small\"><b>${esc(m.from)}</b> wrote ${timeagoHtml(m.t)} · ${m.via === \"local\" ? \"local bus\" : \"relay\"}${m.state === \"queued\" ? ` · waiting${m.waitReason ? `: ${esc(m.waitReason.replace(/_/g, \" \"))}` : \"\"}` : \"\"}</div><div class=\"rd-start-body\">${ctxRef.md(m.text)}</div>`; #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/pilot/chat/reader.ts :: save :: host.innerHTML = `<div class=\"rd-bar\"><span class=\"rd-unread\"></span><button class=\"small\" data-rd=\"allread\">Mark all read</button><button class=\"small\" data-rd=\"archiveall\">Archive all</button> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: about :: d.innerHTML = `<div class=\"rd-about-card\"><h4>Turns</h4> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: render :: const ve = host.querySelector(\".rd-views\")!; if (ve.innerHTML !== vh) ve.innerHTML = vh; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: render :: listEl.innerHTML = html; listHtml = html; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: render :: if (!i) { if (detailSig !== \"none\") { detailSig = \"none\"; parts.clear(); delete detail.dataset.id; detail.innerHTML = `<div class=\"rd-empty\">${items.length ? \"Choose an item.\" : \"\"}</div>`; } return; } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: render :: detail.innerHTML = `<div class=\"rd-tools\"></div><h2 class=\"rd-h\"></h2><div class=\"rd-body\"></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: render :: if (detailSig !== tools) { toolsEl.innerHTML = tools; detailSig = tools; } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/reader.ts :: render :: dispose() { document.removeEventListener(\"keydown\", onKey, true); ro.disconnect(); host.classList.remove(\"rd\", \"rd-full\", \"rd-narrow\", \"rd-detail-open\"); host.innerHTML = \"\"; }, #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/pilot/chat/sign.ts :: sign :: sheet.innerHTML = `<div class=\"pc-sheet-card\"><h4></h4> #0": {
+   "kind": "host",
+   "owner": "host"
   }
  }
 }

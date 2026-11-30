@@ -27,11 +27,13 @@ export function sign(host: HTMLElement, title: string, statement: string, now: n
     sheet.className = "pc-sheet";
     sheet.setAttribute("role", "dialog");
     sheet.setAttribute("aria-label", `Sign: ${title}`);
-    sheet.innerHTML = `<div class="pc-sheet-card"><h4>Sign: ${title.replace(/</g, "&lt;")}</h4>
+    sheet.innerHTML = `<div class="pc-sheet-card"><h4></h4>
       <div class="pc-small">You are signing exactly this. The agent's host checks the signature before it acts.</div>
       <pre class="pc-statement"></pre>
       <div class="pc-small pc-key">Device key …</div>
       <div class="row"><button class="primary small pc-go">Sign with this device</button><button class="small pc-no">Cancel</button></div></div>`;
+    // (the title and the statement as text, never markup)
+    sheet.querySelector("h4")!.textContent = `Sign: ${title}`;
     sheet.querySelector(".pc-statement")!.textContent = statement;
     host.append(sheet);
     const go = sheet.querySelector<HTMLButtonElement>(".pc-go")!, no = sheet.querySelector<HTMLButtonElement>(".pc-no")!;

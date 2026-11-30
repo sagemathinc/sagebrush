@@ -54,15 +54,28 @@ export function readerItems(a: Agent, msgs: Msg[], receipts: { id: string; t: nu
     ...msgs.filter((m) => m.to === a.name).map((m) => ({ kind: "msg" as const, m, t: m.t })),
   ].sort((x, y) => x.t - y.t);
   const used = new Set<Start>(), items: Item[] = [];
+  // (one pass in time order, not a scan of everything per turn: the starts not yet taken wait on a stack, newest on
+  //  top; the agent's own messages and the receipts, sorted, are found by binary search)
+  const outs = msgs.filter((m) => m.from === a.name).sort((x, y) => x.t - y.t), recs = [...receipts].sort((x, y) => x.t - y.t);
+  const from = <T extends { t: number }>(xs: T[], t: number) => { let lo = 0, hi = xs.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (xs[mid].t < t) lo = mid + 1; else hi = mid; } return lo; };
+  const waiting: Start[] = [];
+  let k = 0;
+  const startExtra = (s: Start): Item["extra"][number] => (s.kind === "msg" ? { t: s.t, key: `m:${s.m.id}`, node: () => msgNode(s.m) } : { t: s.t, key: `u:${s.u.id}`, node: () => ctxRef.userNode(s.u) });
   for (const [i, t] of turns.entries()) {
     const end = t.finished ?? Infinity, next = turns[i + 1]?.started ?? Infinity;
     // (what started it: the last thing that came in before it began and that no earlier turn answered)
-    const start = starts.filter((s) => !used.has(s) && s.t <= t.started + 50).at(-1);
+    while (k < starts.length && starts[k].t <= t.started + 50) waiting.push(starts[k++]);
+    const start = waiting.pop();
     if (start) used.add(start);
     const extra: Item["extra"] = [];
-    for (const s of starts) if (!used.has(s) && s.t > t.started && s.t <= end) { used.add(s); extra.push(s.kind === "msg" ? { t: s.t, key: `m:${s.m.id}`, node: () => msgNode(s.m) } : { t: s.t, key: `u:${s.u.id}`, node: () => ctxRef.userNode(s.u) }); }
-    for (const m of msgs) if (m.from === a.name && m.t >= t.started && m.t < Math.min(next, end === Infinity ? Infinity : end + 1000)) extra.push({ t: m.t, key: `m:${m.id}`, node: () => ctxRef.messageNode(a, m, true) });
-    for (const r of receipts) if (r.t >= t.started && r.t < next) extra.push({ t: r.t, key: `s:${r.id}`, node: () => ctxRef.receiptNode(r.id) });
+    // (what came in while it ran: the waiting ones after it began, then the rest up to its end)
+    const back: Start[] = [];
+    while (waiting.length && waiting[waiting.length - 1].t > t.started) { const s = waiting.pop()!; if (s.t <= end) { used.add(s); extra.push(startExtra(s)); } else back.push(s); }
+    while (back.length) waiting.push(back.pop()!);
+    while (k < starts.length && starts[k].t <= end) { const s = starts[k++]; used.add(s); extra.push(startExtra(s)); }
+    const until = Math.min(next, end === Infinity ? Infinity : end + 1000);
+    for (let j = from(outs, t.started); j < outs.length && outs[j].t < until; j++) { const m = outs[j]; extra.push({ t: m.t, key: `m:${m.id}`, node: () => ctxRef.messageNode(a, m, true) }); }
+    for (let j = from(recs, t.started); j < recs.length && recs[j].t < next; j++) { const r = recs[j]; extra.push({ t: r.t, key: `s:${r.id}`, node: () => ctxRef.receiptNode(r.id) }); }
     extra.sort((x, y) => x.t - y.t);
     const meta = (t as Turn & { meta?: { subject?: string; priority?: Priority } }).meta;
     const reply = t.parts.filter((p) => p.kind === "message").map((p) => (p as { text: string }).text).reverse().map((x) => firstLine(x)).find(Boolean);
