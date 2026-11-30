@@ -8812,6 +8812,16 @@
   "owner": "p-adics (Sage layer)",
   "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
  },
+ "lib/_sage_padic.py :: pAdicCappedRelativeElement._cmp_scalar_left :: cap = t[0]._prec #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "the common parent's precision cap, read for a comparison with the scalar on the left (no limit)"
+ },
+ "lib/_sage_padic.py :: pAdicCappedRelativeElement._cmp_scalar_left :: return _capped(t[2], cap).cmp(_capped(t[1], cap)) #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "the common parent's precision cap, read for a comparison with the scalar on the left (no limit)"
+ },
  "lib/_sage_padic_lseries.py :: _kd_admit :: cap = total // 4 #0": {
   "class": "2",
   "owner": "p-adic/L-series"
