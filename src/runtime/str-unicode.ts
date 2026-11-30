@@ -1,7 +1,7 @@
 // CPython 3.14 uses Unicode 16. Filter Unicode 17 additions and supplement
 // the properties and mappings missing in the oldest supported Node.
 import * as Data from "./str-unicode-data";
-import { allocStr } from "./argconv";
+import { allocStr, MAX_STR } from "./argconv";
 import { admitHeap } from "./heap";
 import { pollInterrupt } from "./ops";
 
@@ -83,49 +83,86 @@ function precededByCased(s: string, i: number): boolean {
   return false;
 }
 
-// s mapped by the host at once, in one flat string, as the base did, when from s[from] on that is Python's mapping
-// (the host maps each special character of s as Python does, and each sigma by Python's final-sigma context), or
-// else undefined. (Only the special characters are checked, in place, so the peak is the host's own result.)
-function hostCase(s: string, mode: "upper" | "lower", from = 0): string | undefined {
+// (the most units the host's case mapping makes of one, ΐ's uppercase three, and for each code unit whether the host
+// changes it, bit 0, and how many more units it makes, the rest, read from the host at the first string long enough
+// to need it: only U+0130 grows in lower, no astral character's mapping is longer, and a surrogate counts as changed)
+const MAX_GROWTH = 3;
+const growth: Partial<Record<"upper" | "lower", Uint8Array>> = {};
+
+// Whether the host changes some character of t, a string past ASCII. The host's mapping of t is no longer than the
+// longest string the host holds, or MemoryError, before the host is asked (past it the host crashes); Python's result
+// is as long, its special characters mapping one for one.
+function hostChanges(t: string, mode: "upper" | "lower"): boolean {
+  if (t.length * MAX_GROWTH <= MAX_STR) return (mode === "upper" ? /\p{CWU}/u : /\p{CWL}/u).test(t);
+  let more = growth[mode];
+  if (more === undefined) {
+    more = growth[mode] = new Uint8Array(0x10000);
+    for (let u = 0; u < 0x10000; u++) {
+      const c = String.fromCharCode(u), m = mode === "upper" ? c.toUpperCase() : c.toLowerCase();
+      more[u] = (m.length - 1) << 1 | +(m !== c || (u & 0xf800) === 0xd800);
+    }
+  }
+  let n = t.length, changed = 0;
+  for (let i = 0; i < t.length; i++) {
+    const v = more[t.charCodeAt(i)];
+    n += v >> 1;
+    changed |= v;
+    if ((i & 0xfffff) === 0xfffff) pollInterrupt();
+  }
+  allocStr(n);
+  return (changed & 1) === 1;
+}
+
+// s from s[from] on mapped by the host at once, in one flat string, as the base did, when that is Python's mapping
+// (the host maps each special character of s as Python does, and each sigma by Python's final-sigma context, which
+// reads all of s), and whether that is s from s[from] on unchanged, or else undefined. (Only the special characters
+// are checked, in place, so the peak is the host's own result; the first from units are never given to the host, so
+// its result is never longer than Python's.)
+function hostCase(s: string, mode: "upper" | "lower", from = 0): [string, boolean] | undefined {
   admitHeap(s.length, "string casing");
   const host = (c: string) => mode === "upper" ? c.toUpperCase() : c.toLowerCase();
+  const t = from ? s.slice(from) : s, ascii = /^[\x00-\x7f]*$/.test(t);
   // (the host copies even a string it leaves unchanged: one with no character it changes is its own result)
-  const out = (mode === "upper" ? /\p{CWU}/u : /\p{CWL}/u).test(s) ? host(s) : s;
-  if (/^[\x00-\x7f]*$/.test(s)) return out;
+  const changes = ascii ? (mode === "upper" ? /[a-z]/ : /[A-Z]/).test(t) : hostChanges(t, mode), out = changes ? host(t) : t;
+  if (ascii) return [out, !changes];
   special ??= {
     upper: new RegExp(`[${cls(Data.UPPER_OVERRIDES.keys())}]|${Data.AFTER_UNICODE_16.source}`, "gu"),
     lower: new RegExp(`[${cls(Data.LOWER_OVERRIDES.keys())}\\u03a3\\u0130]|${Data.AFTER_UNICODE_16.source}`, "gu"),
   };
-  // (in lower, shift is where s[i] is in out, less i; the first from units are mapped without context)
+  // (in lower, shift is where s[i] is in out, less i; one sigma the host cased otherwise, as the first of the rest
+  // after capitalize's first character, whose context the host doesn't see, is mended in place, at mend)
   const re = special[mode];
-  let shift = from && host(s.slice(0, from)).length - from, n = 0;
+  let shift = -from, n = 0, mend = -1, mended = "";
   re.lastIndex = from;
   for (let m = re.exec(s); m !== null; m = re.exec(s)) {
     const c = m[0], i = m.index;
     const sigma = c === "\u03a3" && mode === "lower";
     const want = sigma ? (precededByCased(s, i) && !followedByCased(s, i + 1) ? "ς" : "σ") : Data.AFTER_UNICODE_16.test(c) ? c :
       (mode === "upper" ? Data.UPPER_OVERRIDES : Data.LOWER_OVERRIDES).get(c) ?? host(c);
-    if (sigma ? out[i + shift] !== want : host(c) !== want) return;
+    if (sigma && out[i + shift] !== want) {
+      if (mend >= 0) return;
+      mend = i + shift, mended = want;
+    } else if (!sigma && host(c) !== want) return;
     if (mode === "lower") shift += want.length - c.length;
     if ((++n & 4095) === 0) pollInterrupt();
   }
-  return out;
+  return mend < 0 ? [out, !changes] : [out.slice(0, mend) + mended + out.slice(mend + 1), false];
 }
 
 export function mapCase(s: string, mode: Mapping): string {
   if (mode === "upper" || mode === "lower") {
     const out = hostCase(s, mode);
-    if (out !== undefined) return out;
+    if (out !== undefined) return out[0];
   }
   if (mode === "capitalize" && s.length > 2) {
-    // (the first character by its title mapping, the rest lowercased by the host when it can be, in s's context; an
-    // uncased first character, say, is its own title and lowercase, and the host's result is then the answer, uncopied)
-    const first = String.fromCodePoint(s.codePointAt(0)!), lowered = hostCase(s, "lower", first.length);
-    if (lowered !== undefined) {
-      const head = mapCase(first, "capitalize"), low = first.toLowerCase();
-      if (head === low) return lowered;
-      allocStr(head.length + lowered.length - low.length);
-      return head + lowered.slice(low.length);
+    // (the first character by its title mapping, and only the rest lowercased by the host when it can be, in s's
+    // context; s itself when neither changes)
+    const first = String.fromCodePoint(s.codePointAt(0)!), tail = hostCase(s, "lower", first.length);
+    if (tail !== undefined) {
+      const head = mapCase(first, "capitalize"), [lowered, same] = tail;
+      if (head === first && same) return s;
+      allocStr(head.length + lowered.length);
+      return head + lowered;
     }
   }
   // (the output admitted as it grows, chunk by chunk: a worst-case estimate

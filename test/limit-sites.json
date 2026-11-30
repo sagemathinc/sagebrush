@@ -14973,12 +14973,12 @@
  },
  "src/runtime/re.ts :: split :: const n = ssize(maxsplit); #0": {
   "class": "none",
-  "owner": "python runtime",
+  "owner": "python (@sagebrush-python)",
   "reason": "refuses nothing beyond CPython: the census matches 'max' in maxsplit, re.split's argument, taken by __index__ as CPython's Py_ssize_t converter takes it"
  },
  "src/runtime/re.ts :: ssize :: if (v > 9223372036854775807n || v < -9223372036854775808n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
   "class": "none",
-  "owner": "python runtime",
+  "owner": "python (@sagebrush-python)",
   "reason": "CPython's own contract, not a Sagebrush cap: re's count, maxsplit, pos and endpos are Py_ssize_t arguments, and an int outside that range is CPython's OverflowError 'Python int too large to convert to C ssize_t'"
  },
  "src/runtime/retired-debt.ts ::  :: const MAX_SAFE = 2 ** 53 - 1; #0": {
@@ -15016,6 +15016,21 @@
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
   "reason": "the decision-tree kernel's footprint bound B = min(4 GiB, ARRAY_LIMITS.bytes, the engine's E), retired debt included (fails closed on an inexact sum): MemoryError through memoryGuard before anything is made (design note sklearn-trees r3 section 6)"
  },
+ "src/runtime/str-unicode.ts ::  :: import { allocStr, MAX_STR } from \"./argconv\"; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a fast-path test that the host's casing, at most three units per unit, fits MAX_STR; past it the exact length goes to allocStr, the shared MemoryError guard"
+ },
+ "src/runtime/str-unicode.ts :: hostChanges :: if (t.length * MAX_GROWTH <= MAX_STR) return (mode === \"upper\" ? /\\p{CWU}/u : /\\p{CWL}/u).test(t); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a fast-path test that the host's casing, at most three units per unit, fits MAX_STR; past it the exact length goes to allocStr, the shared MemoryError guard"
+ },
+ "src/runtime/str-unicode.ts :: precededByCased :: const MAX_GROWTH = 3; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a fast-path test that the host's casing, at most three units per unit, fits MAX_STR; past it the exact length goes to allocStr, the shared MemoryError guard"
+ },
  "src/runtime/types.ts :: flush :: if (size > MAX_STR) raise(T.MemoryError); #0": {
   "class": "2",
   "owner": "pyjs containers/runtime memory",
@@ -15028,7 +15043,7 @@
  },
  "src/runtime/types.ts :: intDoubleOverflow :: raise(T.OverflowError, \"int too large to convert to float\"); #0": {
   "class": "none",
-  "owner": "python runtime",
+  "owner": "python (@sagebrush-python)",
   "reason": "CPython's own semantics, not a Sagebrush cap: from_number of an int past the largest double (int's own conversion) raises this same OverflowError as CPython 3.14's PyLong_AsDouble; no size, memory or work bound (Codex audit P01)"
  },
  "src/runtime/types.ts :: intOfScan :: const m = intDigits.max; #0": {

@@ -80,3 +80,10 @@ row("sigma-in-place", ("İAΣ".lower(), "AİΣ b".lower(), "İΣ".capitalize(), 
                        "x\U00010400Σ".lower(), "aΣ\u0897".lower(), ("AΣ" + "\u4e00" * 5).capitalize(),
                        "\U00010d50Σ".lower(), "\ua7ceΣ".lower(), "A\u1acfΣ".capitalize(), "İσΣʕ".lower(),
                        "İσΣʕ".capitalize(), "1İσΣʕ".capitalize(), "1aΣ".capitalize()))
+
+# capitalize lowercases only the tail with the host, in the whole string's sigma context: a first character whose
+# lowercase or title mapping is longer, one that maps to itself, and a tail the host leaves unchanged
+row("capitalize-tail", (("İ" + "a" * 5).capitalize(), "ΐİΣ".capitalize(), "ǆΑΣ".capitalize(), "一ΑΣ b".capitalize(),
+                        "1ΑΣ".capitalize(), "aİΣ".capitalize(), "ﬃΣ a".capitalize(), "一abc".capitalize(),
+                        "İ一一".capitalize(), "ΣΣ ".capitalize(), "İΣ一".capitalize(), "A'Σ!".capitalize(),
+                        "A'Σ Σ".capitalize(), "A'ΣaΣ".capitalize()))
