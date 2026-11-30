@@ -952,9 +952,14 @@ class AlgebraicNumber:
         if isinstance(o, AlgebraicNumber):
             return o
         try:
-            return _convert(o)
+            c = _convert(o)
         except (TypeError, ValueError, NotImplementedError):
             return None
+        # (a rational number joins an element of AA in AA, as in Sage: 1/AA(2), AA(2) + 1 and 2*AA(2) stay real;
+        # only an element of QQbar itself makes the result one)
+        if type(self) is AlgebraicReal and type(c) is not AlgebraicReal and c._gen is None:
+            return AlgebraicReal(None, list(c._c), c._civ)
+        return c
 
     def _result_type(self, o):
         return AlgebraicReal if type(self) is AlgebraicReal and type(o) is AlgebraicReal else AlgebraicNumber
@@ -1008,6 +1013,16 @@ class AlgebraicNumber:
 
     def __pos__(self):
         return self
+
+    def __invert__(self):
+        """1/self, in the same field.
+
+        EXAMPLES::
+
+            sage: ~AA(4), (~AA(2).sqrt()).parent(), (1/AA(4)).parent(), (AA(2)^-1).parent(), (2*AA(2).sqrt() + 1).parent()
+            (1/4, Algebraic Real Field, Algebraic Real Field, Algebraic Real Field, Algebraic Real Field)
+        """
+        return self._new(None, [_F(1)], _civ_rational(_F(1))) / self
 
     def __pow__(self, e, mod=None):
         e = _F(e) if not isinstance(e, AlgebraicNumber) else e
