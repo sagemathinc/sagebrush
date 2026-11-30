@@ -16,13 +16,13 @@ python test/conformance/sklearn-001/record.py \
   > test/conformance/sklearn-001/golden.json
 ```
 
-Repeat the real recording and compare its `cases` observations exactly before accepting a new golden. Recording timestamps may differ. CI only needs Sagebrush:
+Repeat the real recording and compare its `cases` observations exactly before accepting a new golden. Recording timestamps may differ. Before committing, replace the reference environment's install prefix in `oracle` with `<venv>/` and its host name with `<recording host>`: public text never names local paths or machines. Those metadata fields are not compared. CI only needs Sagebrush:
 
 ```sh
 pnpm run build
 node --test dist/test/conformance-sklearn-001.test.js
 ```
 
-Observed types, array dtypes/shapes, integer and text values, exception classes/messages/phases and ordered warning classes/messages compare exactly. IEEE binary64 leaves are recorded as exact component bits; NaN payloads alone are canonicalized. Each input declares its comparison tolerance: zero for categorical/integer outputs and split indices; rtol=atol=1e-14 for metric arithmetic, 1e-12 for scaler arithmetic, and 1e-11 for direct linear solvers and KMeans. The stored real expected values are never rounded to fit those tolerances. Signed-zero differences are rejected when both values are zero; nonfinite values must match exactly. These tolerances allow arithmetic accumulation-order differences while retaining deterministic discrete properties.
+Observed types, array dtypes/shapes, integer and text values, exception classes/messages/phases and ordered warning classes/messages compare exactly. IEEE binary64 leaves are recorded as exact component bits; NaN payloads alone are canonicalized. Each input declares its comparison tolerance: zero for categorical/integer outputs and split indices; rtol=atol=1e-14 for metric arithmetic, 1e-12 for scaler arithmetic, and 1e-11 for direct linear solvers and KMeans. The stored real expected values are never rounded to fit those tolerances. Signed-zero differences are rejected when both values are zero; nonfinite values must match exactly. These tolerances allow arithmetic accumulation-order differences while retaining deterministic discrete properties. StandardScaler's unweighted sample count (`n_samples_seen_`, recorded as a float64) is a count, not arithmetic: the harness compares it exactly, outside the scaler tolerance.
 
 `KNOWN.json` contains measured current target observations, separate from the real expected answers. A still-failing case is accepted only if its entire observation matches that pinned baseline; another failure is red. Becoming conforming passes with a FIXED diagnostic. Missing rows, failed child processes and serialization errors fail the harness. Known cases retain the real reference assertion for comparison, and should lose their annotation when implemented.

@@ -27,6 +27,13 @@ function equivalent(a: any, b: any, rtol: number, atol: number): boolean {
   if (Array.isArray(a) !== Array.isArray(b)) return false;
   return ka.every(k => equivalent(a[k], b[k], rtol, atol));
 }
+// Counts recorded as floats are not arithmetic: a family's listed result keys compare exactly, outside its tolerance.
+const EXACT_KEYS: Record<string, string[]> = { "standard-scaler": ["n"] };
+function conforms(got: any, want: any, c: Input): boolean {
+  for (const key of EXACT_KEYS[c.family] ?? [])
+    if (!isDeepStrictEqual(got?.value?.[key], want?.value?.[key])) return false;
+  return equivalent(got, want, c.tolerance.rtol, c.tolerance.atol);
+}
 
 test("scikit-learn 1.9.1 deterministic recorded conformance", async t => {
   const inputs = read("cases.json");
@@ -59,7 +66,7 @@ test("scikit-learn 1.9.1 deterministic recorded conformance", async t => {
   let matched = 0, pinned = 0, fixed = 0;
   for (let i=0; i<cases.length; i++) await t.test(cases[i].id, sub => {
     const c = cases[i], got = actual.cases[i], want = golden.cases[i], k = known.cases[c.id];
-    if (equivalent(got, want, c.tolerance.rtol, c.tolerance.atol)) {
+    if (conforms(got, want, c)) {
       matched++; if (k) { fixed++; sub.diagnostic("FIXED: remove KNOWN annotation"); }
     } else if (k) {
       assert.deepEqual(got, k.observed, "KNOWN signature changed; compare against the real oracle");
@@ -82,4 +89,21 @@ test("sklearn observation comparison limits tolerances to finite floating leaves
   assert.equal(equivalent({ integer: "2" }, { integer: "1" }, 1e-12, 1e-12), false);
   assert.equal(equivalent({ scalar: "float32", value: one }, { scalar: "float64", value: one }, 1e-12, 1e-12), false);
   assert.equal(equivalent([one], [one, one], 1e-12, 1e-12), false);
+});
+
+test("sklearn StandardScaler's sample count compares exactly, outside the scaler tolerance", () => {
+  const c = read("cases.json").cases.find((x: Input) => x.id === "SK191-standard-scaler-000") as Input;
+  const want = read("golden.json").cases.find((x: Row) => x.id === c.id);
+  assert.deepEqual(want.value.n, { scalar: "float64", value: { float64: "4008000000000000" } });
+  assert.equal(conforms(structuredClone(want), want, c), true);
+  const count = structuredClone(want);
+  count.value.n.value.float64 = "4008000000001198"; // 3.000000000002, inside rtol 1e-12
+  assert.equal(equivalent(count, want, c.tolerance.rtol, c.tolerance.atol), true);
+  assert.equal(conforms(count, want, c), false);
+  const missing = structuredClone(want);
+  delete missing.value.n;
+  assert.equal(conforms(missing, want, c), false);
+  const mean = structuredClone(want);
+  mean.value.mean.values.values[0].float64 = "4000000000000001"; // one ULP above 2.0: still tolerated arithmetic
+  assert.equal(conforms(mean, want, c), true);
 });
