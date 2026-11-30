@@ -112,6 +112,9 @@ jobs:
       # checked: ci.yml has no paths filter and this job no tier condition)
       - name: every action pinned to a commit (scripts/check-action-pins.mjs, on its fixtures first)
         run: bun scripts/test-check-action-pins.mjs && bun scripts/check-action-pins.mjs
+      # (and the toolchain they install, in every job that can write: an action's commit doesn't pin it)
+      - name: exact toolchain versions in jobs that can write (scripts/check-release-toolchain.mjs, planted cases first)
+        run: bun scripts/test-check-release-toolchain.mjs && bun scripts/check-release-toolchain.mjs
       # (the suites name their jobs in "// ci:" headers, not the workflows: a suite without one, or a target no
       # workflow runs, fails here, in the job every run has)
       - name: test discovery (scripts/web-tests.mjs check)
@@ -545,7 +548,8 @@ jobs:
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     # (pull-requests: read, only to read the track-pull label, the head and the size-accepted comments of the pull
-    # request: a pull request's issue comments are readable with it)
+    # request: a pull request's issue comments are readable with it; a commenter's repository permission is
+    # repository metadata, which every job token can read)
     permissions:
       contents: read
       pull-requests: read
@@ -572,10 +576,12 @@ jobs:
       # the track-pull label the table is still measured and reported, but growth over the
       # backstop doesn't fail it; the merger reads every row. Missing records still fail closed.
       # Accepted growth (the merger's ruling, Nov 23 2026, #1697; bound to a head, Nov 28 2026, after #2315) is the
-      # same excuse for one exact head: a comment by a member of the organization whose whole text is
-      # "size-accepted <the head's 40-hex sha>", read from the API when the job runs (never the event's payload), and
-      # matched against the head this run measures: the pull request's head, or in the queue the queued pull
-      # request's.  A new push needs a new acceptance; the size-accepted label no longer counts.
+      # same excuse for one exact head: a comment whose whole text is "size-accepted <the head's 40-hex sha>", by a
+      # user with write, maintain or admin permission on the repository (read from the collaborators permission API
+      # with the job's token: the comment's author_association reads a private organization member as CONTRIBUTOR,
+      # so it can't tell a member), read from the API when the job runs (never the event's payload), and matched
+      # against the head this run measures: the pull request's head, or in the queue the queued pull request's.  A new
+      # push needs a new acceptance; the size-accepted label no longer counts.
       - name: a track pull?
         id: track
         env:
@@ -596,8 +602,20 @@ jobs:
           accepted() {
             need_gh "the comments of #$1"
             [[ "$2" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::size-gate: #$1's head ($2) isn't a sha"; exit 1; }
-            bodies=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$1/comments" --jq '[.[] | select(.author_association == "OWNER" or .author_association == "MEMBER") | .body]') || { echo "::error::size-gate: reading the comments of #$1 failed"; exit 1; }
-            printf '%s' "$bodies" | jq -s -e --arg want "size-accepted $2" '(add // []) | any(.[]; sub("\\s+$"; "") == $want)' > /dev/null
+            comments=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$1/comments" --jq '[.[] | {login: .user.login, body}]') || { echo "::error::size-gate: reading the comments of #$1 failed"; exit 1; }
+            # (the commenters whose comment is exactly the acceptance of this head; a comment with no user, or a
+            # login that isn't a string, has no commenter: jq -r would print null, a real user's login)
+            logins=$(printf '%s' "$comments" | jq -s -r --arg want "size-accepted $2" '(add // []) | map(select(((.body // "") | sub("\\s+$"; "")) == $want and ((.login | type) == "string")) | .login) | unique | .[]')
+            while IFS= read -r login; do
+              # (a user's login: letters, digits and hyphens, as it goes into the API path; a bot's ends in [bot], so it
+              # never accepts)
+              [[ "$login" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,38})$ ]] || continue
+              # (a lookup that fails is not an acceptance: anyone can comment, and the gate is then enforced)
+              perm=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$login/permission" --jq '.permission') || { echo "::warning::size-gate: $login's permission can't be read: not an acceptance"; continue; }
+              # (maintain reads as write in this field)
+              case "$perm" in admin|write) echo "size accepted by $login ($perm)"; return 0 ;; esac
+            done <<< "$logins"
+            return 1
           }
           if [ "$EVENT" = pull_request ]; then
             if printf '%s' "$LABELS" | jq -e "$track" > /dev/null; then pull=true
@@ -734,6 +752,8 @@ jobs:
         run: |
           (cd web/site && npm ci --silent)
           (cd web/test-workers && npm ci --silent)
+          # (the hosted site's own install and core's generated site files, as the cloud repository's overlaid web/site had them)
+          if [ "${{ startsWith(matrix.shard, 'hosted-') }}" = true ]; then node web/cloud/prepare-site.mjs && (cd web/cloud/site && npm ci --silent); fi
       - name: sharing and sync (web-sync.1, about 3 min)
         if: matrix.shard == 'core'
         run: |
@@ -798,6 +818,27 @@ jobs:
         if: matrix.shard == 'lti-b'
         timeout-minutes: 20
         run: node scripts/web-tests.mjs run web-sync.9
+      # (the hosted sync server, site and files Worker, MS-RSL: the cloud repository's four jobs (cloud, cloud-site,
+      # cloud-ui, cloud-tiered), one shard each)
+      # (the sync allow-list logic, web/sync/env.ts, is one file for both servers: the hosted one imports it)
+      - name: the hosted sync server's suites, and its wire check (web-sync.10)
+        if: matrix.shard == 'hosted-sync'
+        timeout-minutes: 30
+        run: |
+          node scripts/web-tests.mjs run web-sync.10
+          node web/cloud/sync/check-wire.mjs
+      - name: the hosted site's sharing, admin page, active users and remotes' allow-list (web-sync.11)
+        if: matrix.shard == 'hosted-site'
+        timeout-minutes: 20
+        run: node scripts/web-tests.mjs run web-sync.11
+      - name: the hosted site's production checks, the client and status browser suites and the floors (web-sync.12)
+        if: matrix.shard == 'hosted-ui'
+        timeout-minutes: 30
+        run: node scripts/web-tests.mjs run web-sync.12
+      - name: the hosted sync server's tiered store, agents and index (web-sync.13)
+        if: matrix.shard == 'hosted-tiered'
+        timeout-minutes: 20
+        run: node scripts/web-tests.mjs run web-sync.13
 
   # "Export all current files (.zip)" (E1): its browser test.  The scale test's CI pass, the controls (each rule
   # undone in a copy of the chunk, its named check failing) and the campaign check run in the long tier (export-controls).
@@ -1602,6 +1643,12 @@ jobs:
         run: rm -f engine/target/tmp/smith-estimate-rows.txt
       - working-directory: engine
         run: cargo test --workspace --exclude sagebrush-flint --exclude sagebrush-oracle
+      # (the ledger's audit allocator is a test-only feature: its test files are cfg-gated on it,
+      # so the workspace run above runs none of them; each is a binary of its own, the audit's
+      # counters being process-wide)
+      - name: the ledger's audit allocator tests (feature ledger-audit)
+        working-directory: engine
+        run: cargo test -p sagebrush-ledger --features ledger-audit --test alloc --test alloc_moving
       # The report, pass or fail: its rows per corpus and seed in the job summary, the file
       # itself as an artifact.  Report-only: a missing report (the test isn't on this branch)
       # is a line in the summary, never a failure.
@@ -1764,6 +1811,9 @@ jobs:
         run: |
           node scripts/build-engine.mjs
           node scripts/check-engine-module.mjs wasm/sagebrush-engine.wasm
+          # (the fresh build against the pins, bytes and modes, in every run that builds them: a pins-only queue group
+          # runs no engine-wasm, scripts/ci-paths.mjs pin_group; an error only when the pins record this source)
+          node scripts/check-fresh-wasm.mjs
           # (a mismatch with wasm/pins.json: labelled fresh while the pins are pending (they record another source: a
           # change to the engine, before master's pin commit), and every reader uses this build; an error when they record
           # this very source, and on a tag: design/wasm-artifacts.md section 13)
@@ -1814,12 +1864,13 @@ jobs:
   # Master's pin commit (design/wasm-artifacts.md section 13): a pull request never carries a pin, so after a push to
   # master whose pins are pending (they record another source), this job commits wasm/pins.json for this run's build,
   # which wasm-publish has just published and read back.  Only for a push to master in this repository, in the wasm-pins
-  # environment (deployment branches: master), which holds the pins App's key; the App is the one actor master's ruleset
-  # lets push outside the merge queue.  Without the App (vars.SB_PINS_APP_CLIENT_ID unset) the job doesn't run: master's
-  # pins then stay pending, every run builds the modules it reads, and a release refuses the commit.  The commit changes
-  # exactly wasm/pins.json and is a fast-forward of this run's commit, never forced: when master has moved on, nothing is
-  # pushed, and the newer commit's own run pins it.  Its push starts its own CI run, which builds the modules again and
-  # fails unless they equal the pins it now records (scripts/ci-paths.mjs: pin_commit, no test runs again).
+  # environment (deployment branches: master), which holds the pins App's key.  Without the App
+  # (vars.SB_PINS_APP_CLIENT_ID unset) the job doesn't run: master's pins then stay pending, every run builds the modules
+  # it reads, and a release refuses the commit.  The commit changes exactly wasm/pins.json, on this run's commit; it
+  # goes to master only through the merge queue, never pushed there: it is force-pushed to pins/auto, the one pull
+  # request from that branch is opened (or updated), and queued as exactly that commit once its checks pass
+  # (scripts/wasm-pin-commit.mjs).  A direct push would reset every queued group.  The queue's run builds the modules
+  # again and fails unless they equal the pins (scripts/ci-paths.mjs: pin_group, no test runs again).
   wasm-pins:
     needs: [wasm-modules, wasm-publish]
     if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
@@ -1836,9 +1887,11 @@ jobs:
         with:
           client-id: ${{ vars.SB_PINS_APP_CLIENT_ID }}
           private-key: ${{ secrets.SB_PINS_APP_KEY }}
-          # (the token: this repository's contents and nothing else, whatever more the App could grant)
+          # (the token: this repository's contents (pins/auto) and pull requests (the pin's, and its queueing), nothing
+          # else, whatever more the App could grant)
           repositories: sagebrush
           permission-contents: write
+          permission-pull-requests: write
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
@@ -1850,7 +1903,7 @@ jobs:
         with:
           name: wasm-modules-${{ github.sha }}
           path: ${{ runner.temp }}/wasm-modules
-      - name: commit and push this build's pins (a fast-forward of this commit, exactly wasm/pins.json)
+      - name: commit this build's pins (exactly wasm/pins.json) and queue them as a pull request from pins/auto
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           SLUG: ${{ steps.app.outputs.app-slug }}
@@ -2054,7 +2107,11 @@ jobs:
   engine-cpython:
     needs: changes
     if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_cpython == 'true'
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (on GitHub's runners for now, not SB_CI_RUNNER's: under a job container's memory limit the engine's memory guard
+    #  counts the build's reclaimable page cache as live use and refuses requests (test_audit's factor_integer gets a
+    #  memory reply). Back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once the guard's ledger fix that leaves
+    #  reclaimable file pages out of joint mode merges.)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

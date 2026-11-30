@@ -1,6 +1,8 @@
 // The Worker that web/cloud/fleet/test-fleet.mjs runs in Miniflare: the fleet routes on any host. A request may carry
 // x-test-before-issue: the name of one change below, made after the handler's checks and immediately before the lease
-// batch, so a test can move state between the handler's own reads and the batch's re-reads. The person's routes take
+// batch, so a test can move state between the handler's own reads and the batch's re-reads ("stall-<ms>" waits that
+// long instead); x-test-issue-deadline: <ms> shortens the issue deadline; x-test-stall-chain: <ms> waits that long before
+// the handler's chain read (a stall well before the batch). The person's routes take
 // their session from x-test-account / x-test-session, and its re-authentication time from x-test-reauth-ms (ms, or
 // "null"; absent is null) (the deployed mount resolves the real one).
 import { handleFleet, type FleetEnv } from "./server.ts";
@@ -17,7 +19,10 @@ const CHANGES: Record<string, (db: D1) => Promise<unknown>> = {
 export default {
   async fetch(req: Request, env: FleetEnv) {
     const name = req.headers.get("x-test-before-issue");
-    const change = name ? CHANGES[name] : undefined;
+    const stall = name?.match(/^stall-([0-9]{1,6})$/);
+    const change = stall ? () => new Promise((res) => setTimeout(res, Number(stall[1]))) : name ? CHANGES[name] : undefined;
+    const deadline = r(req, "x-test-issue-deadline");
+    const stallChain = r(req, "x-test-stall-chain");
     if (name && !change) return new Response("no such change", { status: 400 });
     // (the person's session, as the mounting Worker would resolve it: x-test-account names the account; x-test-session
     // may say "none", "unavailable" or "throw" instead)
@@ -48,7 +53,7 @@ export default {
       ...(advance !== null && clock !== null ? { beforeClaim: async () => { at = clock + advance; } } : {}),
       ...(seam?.startsWith("wait-after-claim:") ? { afterClaim: () => new Promise<void>((res) => setTimeout(res, Number(seam.slice(17)))) } : {}),
     };
-    return (await handleFleet(req, env, { ...(change ? { beforeIssue: async (db) => { await change(db); } } : {}), pairing }, person)) ?? new Response("not the fleet API", { status: 404 });
+    return (await handleFleet(req, env, { ...(change ? { beforeIssue: async (db) => { await change(db); } } : {}), ...(deadline !== null ? { issueDeadlineMs: deadline } : {}), ...(stallChain !== null ? { beforeChain: () => new Promise<void>((res) => setTimeout(res, stallChain)) } : {}), pairing }, person)) ?? new Response("not the fleet API", { status: 404 });
   },
 };
 
