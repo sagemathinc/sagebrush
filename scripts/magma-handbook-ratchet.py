@@ -32,7 +32,9 @@ seconds of a `time` statement's line.  A cell is
            value, or a printing difference ("layout only" when only spaces
            and line breaks differ);
   timeout  not reached in the time limit.
-An example matches when all its scored cells match.  Its outcome is the
+An example matches when it has a scored cell and all its scored cells
+match (one with none, Magma's two runs differing in every cell, is
+"unscored").  Its outcome is the
 first of wrong, error, refused, timeout among its cells, else match.
 
 Red (exit 1) when an example of test/magma-handbook-expected.txt doesn't
@@ -49,7 +51,7 @@ EXPECTED = os.path.join(ROOT, "test", "magma-handbook-expected.txt")
 CORPUS_SHA256 = "c8c10fdc896e18effea1f246df12db925c0f33618446248f7c9685d5b0a2737d"
 DEFAULT_CORPUS = os.environ.get("SAGEBRUSH_MAGMA_HANDBOOK")
 MARK = re.compile(r"@@CELL@@ (\d+)")
-OUTCOMES = ["match", "refused", "stale", "wrong", "error", "timeout"]
+OUTCOMES = ["match", "refused", "stale", "wrong", "error", "timeout", "unscored"]
 
 # Sagebrush saying it doesn't have something (lib/_magma.py, src/magma.ts);
 # the words may be split over lines (messages wrap at 80 columns, as Magma's)
@@ -175,6 +177,8 @@ def run_case(case, cli, timeout):
     rec["outcome"] = "timeout" if code == "timeout" else next((o for o in ("wrong", "error", "refused", "timeout") if cs[o]), "match")
     if rec["outcome"] == "match" and cs["stale"]:
         rec["outcome"] = from_setup or "error"  # (the earlier examples' failure is the cause)
+    if rec["outcome"] == "match" and not sum(cs.values()):
+        rec["outcome"] = "unscored"  # (no cell to compare: never a match, it could never regress)
     if rec["outcome"] in firsts:
         k, why, ref, g = firsts[rec["outcome"]]
         rec["first"] = {"cell": k, "why": why}
