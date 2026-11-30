@@ -1921,17 +1921,17 @@
   "owner": "sagebrush-matlab",
   "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
  },
- "engine/nd/src/cond.rs :: lacn2 :: if x[last] == x[j].abs() || it >= ITMAX { #0": {
+ "engine/nd/src/cond.rs :: lacn2_scaled :: if x[last] == x[j].abs() || it >= ITMAX { #0": {
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd cond.rs: dlacn2's iteration count ITMAX = 5 (LAPACK's and the Python _rcond_estimate's; Higham's estimator converges in a few steps): part of the estimate's definition, refuses and limits no user work"
  },
- "engine/nd/src/cond.rs :: lacn2 :: j = argmax_abs(x); #0": {
+ "engine/nd/src/cond.rs :: lacn2_scaled :: j = argmax_abs(x); #0": {
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd cond.rs: argmax_abs is the index of the largest |x_i| (numpy's argmax, dlacn2's idamax), not a cap; refuses nothing"
  },
- "engine/nd/src/cond.rs :: lacn2 :: let mut j = argmax_abs(x); #0": {
+ "engine/nd/src/cond.rs :: lacn2_scaled :: let mut j = argmax_abs(x); #0": {
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd cond.rs: argmax_abs is the index of the largest |x_i| (numpy's argmax, dlacn2's idamax), not a cap; refuses nothing"
@@ -1940,6 +1940,16 @@
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
+ },
+ "engine/nd/src/cond.rs :: the_diagonal_rcond_is_exact_at_the_ends_of_the_range :: assert_eq!(diagcon(&[-f64::MAX, 0.0, 0.0, t], 2, 2, f64::MAX), 0.0, \"(2^-2098: below the range)\"); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX, 2^-1074) of the diagonal rcond and the MATLAB-mode solve at the ends of the range; refuses no user work"
+ },
+ "engine/nd/src/cond.rs :: the_diagonal_rcond_is_exact_at_the_ends_of_the_range :: assert_eq!(diagcon(&[f64::MAX], 1, 1, f64::MAX), 1.0); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX, 2^-1074) of the diagonal rcond and the MATLAB-mode solve at the ends of the range; refuses no user work"
  },
  "engine/nd/src/cond.rs :: the_tie_and_the_starting_vector :: assert_eq!(ITMAX, 5); #0": {
   "class": "none",
@@ -1950,6 +1960,21 @@
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd test: a deliberately invalid kernel tile (MR near usize::MAX) that the blocking layer must refuse; refuses no user work"
+ },
+ "engine/nd/src/gemm.rs :: blocks :: let blk = Block { a, b, sa, sb, jc, j_begin, nc, ic, mc, pc, kc, ldc, subtract, x_max }; #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: blocks :: let x_max = crate::scale::ldexp(1.0, 1021 - (usize::BITS - nb.leading_zeros()) as i32); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: blocks :: x_max: f64, #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
  },
  "engine/nd/src/gemm.rs :: overflow_and_bad_layouts_are_refused_without_writing :: assert!(!gemm_cols(&a, &b, &mut c, usize::MAX, 0, 4, &mut s)); #0": {
   "class": "none",
@@ -1975,6 +2000,26 @@
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd: overflow controls in tests (usize::MAX layouts that must be refused) and the host's name-buffer size (truncated to fit); none refuses or limits user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: SUMS_AND_C => sums_ok && dst.iter().fold(true, |f, d| f & (d.abs() <= c_max)), #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: let Block { a, b, sa, sb, jc, j_begin, nc, ic, mc, pc, kc, ldc, subtract, x_max } = *blk; #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: let c_max = crate::scale::ldexp(1.0, 1020); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: xs.iter().fold(true, |f, x| f & (x.abs() <= x_max)) #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
  },
  "engine/nd/src/lu.rs :: eta :: .fold(0.0, f64::max) #0": {
   "class": "none",
@@ -2006,6 +2051,16 @@
   "owner": "sagebrush-matlab",
   "reason": "engine/nd tests: deliberately overflowing sizes (u32::MAX, usize::MAX) that must be refused, and wasm32's limits in a test Facts; refuses no user work"
  },
+ "engine/nd/src/scale.rs :: exponents_and_exact_scaling :: assert_eq!(ilogb(f64::MAX), Some(1023)); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX) of the power-of-two scaling helpers; refuses no user work"
+ },
+ "engine/nd/src/scale.rs :: exponents_and_exact_scaling :: assert_eq!(ldexp(f64::MAX, -2000), f64::MAX / 2f64.powi(1000) / 2f64.powi(1000)); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX) of the power-of-two scaling helpers; refuses no user work"
+ },
  "engine/nd/src/solve.rs :: empty_nonfinite_and_refused :: assert!(solve_work_len(mode, usize::MAX, 1).is_none() && solve_work_len(mode, 1 << 33, 1).is_none() && solve_work_len(mode, 4, usize::MAX).is_none()); #0": {
   "class": "none",
   "owner": "sagebrush-matlab",
@@ -2030,6 +2085,11 @@
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
+ },
+ "engine/nd/src/solve.rs :: the_audits_witnesses_in_matlab_mode :: let (x, rep, _) = run(k, &[f64::MAX], &[f64::MAX], 1, 1); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX, 2^-1074) of the diagonal rcond and the MATLAB-mode solve at the ends of the range; refuses no user work"
  },
  "engine/nd/src/wasm.rs :: nd_gemm_part :: max_len: isize::MAX as u64, #0": {
   "class": "none",
@@ -7096,6 +7156,16 @@
   "class": "1+2",
   "owner": "raster/image I/O",
   "row": "inv-31"
+ },
+ "lib/_pydatetime.py :: date._add_days :: if 0 < ordinal <= _MAXORDINAL: #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "CPython date and datetime representable range"
+ },
+ "lib/_pydatetime.py :: datetime._add_delta :: if 0 < ordinal <= _MAXORDINAL: #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "CPython date and datetime representable range"
  },
  "lib/_pyjs_digest.py :: _compare_digest :: raise TypeError(\"unsupported operand types(s) or combination of types: '%s' and '%s'\" #0": {
   "class": "none",
