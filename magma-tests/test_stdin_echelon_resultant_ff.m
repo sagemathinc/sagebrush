@@ -26,3 +26,7 @@ print Resultant(t, GF(5)!2);
 A := Matrix(Rationals(),2,2,[1,2,2,4]); E, _ := EchelonForm(A); print E;
 // a subfield's element, embedded
 G<a> := GF(4); H<b> := GF(16); P<x> := PolynomialRing(H); print Resultant(x, a), Resultant(a, x^2+1);
+// a scalar of a field with no embedding: Magma's Bad argument types
+P<x> := PolynomialRing(GF(5));
+Resultant(x,GF(7)!2);
+Resultant(GF(7)!2,x);

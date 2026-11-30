@@ -128,3 +128,116 @@ Runtime error in map application: Element is not in the domain of the map
 
 7 
 Full Vector space of degree 2 over GF(5)
+25
+(1 2)
+true
+Finite field of size 5
+[
+    (1 0),
+    (0 1)
+]
+(0 0)
+(1 0)
+(0 1)
+
+>> K.3;
+    ^
+Runtime error in '.': Argument 2 (3) should be in the range [1 .. 2]
+
+(0 0)
+ModTupFldElt true
+
+>> print 3 in K;
+           ^
+Runtime error in 'in': Bad argument types
+
+
+>> print Vector(GF(7),[1,2]) in K;
+                             ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> print Vector(GF(5),[1,2,3]) in K;
+                               ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> K![1];
+    ^
+Runtime error in '!': Sequence argument length (1) should be 2 to be coerced 
+into a matrix or vector
+
+
+>> K!Vector(GF(7),[1,2]);
+    ^
+Runtime error in '!': Cannot coerce element from source coefficent ring into the
+destination coefficient ring
+
+
+>> K!Vector(GF(5),[1,2,3]);
+    ^
+Runtime error in '!': Arguments have incompatible degrees
+LHS: ModTupFld
+RHS: ModTupFldElt
+
+>> K!Vector(GF(7),[1,2,3]);
+    ^
+Runtime error in '!': Arguments have incompatible degrees
+LHS: ModTupFld
+RHS: ModTupFldElt
+(1 2)
+
+>> K.0;
+    ^
+Runtime error in '.': Argument 2 (0) should be in the range [1 .. 2]
+
+Finite field of size 5
+
+>> K2!Vector(GF(7),[1,2,3]);
+     ^
+Runtime error in '!': Cannot coerce element from source coefficent ring into the
+destination coefficient ring
+
+
+>> K2!Vector(GF(5),[1,2]);
+     ^
+Runtime error in '!': Arguments have incompatible degrees
+LHS: ModTupFld
+RHS: ModTupFldElt
+( 2 -1)
+
+>> f(Vector(Integers(),[1,1]));
+    ^
+Runtime error in map application: Could not coerce into map's domain
+
+
+>> f(Vector(Integers(),[1,2,3]));
+    ^
+Runtime error in map application: Could not coerce into map's domain
+
+true ModTupFldElt
+true
+(   1 -1/2)
+true
+( 2 -1)
+
+>> f(Vector(Rationals(),[1/2,-1/4]));
+    ^
+Runtime error in map application: Could not coerce into map's domain
+
+
+>> f(Vector(Rationals(),[1,1]));
+    ^
+Runtime error in map application: Could not coerce into map's domain
+
+true
+
+>> f(Vector(GF(7),[1,2,3]));
+    ^
+Runtime error in map application: Could not coerce into map's domain
+
+
+>> f(Vector(Rationals(),[1,2,3]));
+    ^
+Runtime error in map application: Could not coerce into map's domain
+

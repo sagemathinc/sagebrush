@@ -7571,7 +7571,10 @@ def _ffp_resultant(f, g):
         if p is None and _is_ff(x):
             # (an element of a subfield: embedded, as Magma's; one with no
             # embedding is Magma's error)
-            p = R.P([R.F._magma_coerce(x)])
+            try:
+                p = R.P([R.F._magma_coerce(x)])
+            except MagmaError:
+                return None  # (Magma's Bad argument types)
         return p
     a, b = lift(f), lift(g)
     if a is None or b is None:
@@ -10694,7 +10697,7 @@ def _base_ring(name, x):
         r = zq(x.base_ring())
     elif isinstance(x, _sp.Polynomial):
         r = zq(x.parent().base_ring())
-    elif isinstance(x, (_MFFPolyRing, _MFFMat, _MFFMatSpace)):
+    elif isinstance(x, (_MFFPolyRing, _MFFMat, _MFFMatSpace, _MFFVecSpace)):
         r = x.F
     elif isinstance(x, _MFFPoly):
         r = x.R.F
@@ -10750,8 +10753,9 @@ def Basis(K):
     if isinstance(K, _MVectorSpace):
         # (its unit vectors, in order, as Magma's)
         return MSeq(_unit_vectors("Basis", K), K)
-    if isinstance(K, _MSubspace):
-        # (its echelonized basis, in order, as Magma's)
+    if isinstance(K, (_MSubspace, _MFFVecSpace)):
+        # (its echelonized basis, in order, as Magma's; a full space's its
+        # unit vectors)
         return MSeq(K._basis(), K)
     if isinstance(K, (int, _MSymGroup, _MDihedralGroup)) and not isinstance(K, bool):
         raise _bad_types("Basis", (K,))
@@ -11040,7 +11044,9 @@ class _MVectorSpace:
         R = _QQ if self.base is _sa.QQ else _ZZ
         if isinstance(x, _MVector):
             if x._base is self.base and len(x) == self.n:
-                return x  # (already V's: not copied; vectors are never changed in place)
+                # (already V's: not copied, vectors are never changed in
+                # place; a subspace's vector becomes V's, as Magma's)
+                return x if getattr(x, "_space", None) is None else _MVector(list(x), self.base)
             if len(x) != self.n:
                 raise MagmaError("Arguments have incompatible degrees\nLHS: %s\nRHS: %s" % (self._cat(), _type_name(x)), "'!'", True)
             if self.base is _sa.ZZ and any(_Fraction(a).denominator != 1 for a in x):
@@ -11275,6 +11281,8 @@ def Zero(R):
         return R._vector([0] * R.n)
     if isinstance(R, _MSubspace):
         return R._vec([R.base.K(0) if R.ff else 0] * R.n)
+    if isinstance(R, _MFFVecSpace):
+        return _MFFVec(R.F, [R.F.K(0)] * R.n)
     if isinstance(R, int) and not isinstance(R, bool):
         raise _bad_types("Zero", (R,))
     raise MagmaError("Zero of a %s is not supported yet" % _type_of(R), "'Zero'")
@@ -11478,6 +11486,32 @@ class _MFFVecSpace:
 
     def _magma_degree(self):
         return self.n
+
+    def _magma_card(self):
+        return (self.F.p ** self.F.n) ** self.n
+
+    def _basis(self):
+        return [self._unit(k) for k in range(self.n)]
+
+    def _unit(self, k):
+        return _MFFVec(self.F, [self.F.K(1 if j == k else 0) for j in range(self.n)])
+
+    def _magma_gen(self, i):
+        if isinstance(i, bool) or not isinstance(i, int):
+            raise _bad_types(".", (self, i))
+        if not 1 <= i <= self.n:
+            raise MagmaError("Argument 2 (%d) should be in the range [1 .. %d]" % (i, self.n), "'.'", True)
+        return self._unit(i - 1)
+
+    def _magma_contains(self, x):
+        if not isinstance(x, _MFFVec):
+            raise MagmaError("Bad argument types", "'in'", True)
+        if x.F is not self.F or len(x.v) != self.n:
+            raise MagmaError("Arguments are not compatible", "'in'", True)
+        return True
+
+    def _magma_coerce(self, x):
+        return _ffvec_coerce(self, x)
 
     def _magma_eq(self, o, op):
         if isinstance(o, _MFFVecSpace):
@@ -11688,6 +11722,13 @@ class _MInclusion(MMap):
         # of the map", as Magma's)
         S, V = self.dom, self.cod
         ff = isinstance(V, _MFFVecSpace)
+        if isinstance(x, _MVector) and not ff and x._base is not V.base and len(x) == V.n:
+            # (one over the integers into the rationals', or back when its
+            # entries are integers, as Magma's)
+            try:
+                x = V._magma_coerce(x)
+            except MagmaError:
+                raise MagmaError("Could not coerce into map's domain", "map application")
         if isinstance(x, (_MFFVec, _MVector)):
             ok = (isinstance(x, _MFFVec) and ff and x.F is V.F and len(x.v) == V.n) or (
                 isinstance(x, _MVector) and not ff and x._base is V.base and len(x) == V.n)
@@ -11712,9 +11753,16 @@ def _ffvec_coerce(V, x):
     if isinstance(x, int) and not isinstance(x, bool) and x == 0:
         return _MFFVec(F, [F.K(0)] * V.n)
     if isinstance(x, _MFFVec):
-        if x.F is not F or len(x.v) != V.n:
-            raise MagmaError("Arguments are not compatible", "'!'", True)
-        return _MFFVec(F, x.v)
+        # (its degree, then each entry into V's field, as Magma's: a vector
+        # over GF(25) whose entries are in GF(5) goes into GF(5)'s spaces)
+        if len(x.v) != V.n:
+            raise MagmaError("Arguments have incompatible degrees\nLHS: ModTupFld\nRHS: ModTupFldElt", "'!'", True)
+        if x.F is F:
+            return _MFFVec(F, x.v)
+        try:
+            return _MFFVec(F, [F._magma_coerce(e) for e in x.v])
+        except MagmaError:
+            raise MagmaError("Cannot coerce element from source coefficent ring into the destination coefficient ring", "'!'", True)
     if isinstance(x, (MSeq, MRange)):
         n = x.size() if isinstance(x, MRange) else len(x)
         if n != V.n:
@@ -12220,7 +12268,9 @@ for _n in ("Gcd", "GCD", "GreatestCommonDivisor", "Lcm", "LCM", "LeastCommonMult
 for _n in ("Parent", "Type", "ISA", "Sprint", "Sprintf"):
     _FF_SIGS[_n] = lambda a: True
 for _n in ("BaseRing", "CoefficientRing"):
-    _FF_SIGS[_n] = lambda a: len(a) == 1 and isinstance(a[0], (_MFFPolyRing, _MFFPoly, _MFFMat, _MFFMatSpace))
+    _FF_SIGS[_n] = lambda a: len(a) == 1 and isinstance(a[0], (_MFFPolyRing, _MFFPoly, _MFFMat, _MFFMatSpace, _MFFVecSpace))
+for _n in ("Basis", "Zero"):
+    _FF_SIGS[_n] = lambda a: (len(a) == 1 and isinstance(a[0], _MFFVecSpace)) or None
 for _n in ("Append", "Include", "Exclude", "Insert", "Index", "Position", "Reverse"):
     _FF_SIGS[_n] = _ff_collection
 

@@ -38,3 +38,15 @@ ModMatFldElt AlgMatElt
 [1 2]
 [0 0]
 b^5 b^10
+
+>> Resultant(x,GF(7)!2);
+            ^
+Runtime error in 'Resultant': Bad argument types
+Argument types given: RngUPolElt[FldFin], FldFinElt
+
+
+>> Resultant(GF(7)!2,x);
+            ^
+Runtime error in 'Resultant': Bad argument types
+Argument types given: FldFinElt, RngUPolElt[FldFin]
+
