@@ -25,3 +25,14 @@ print (P!1)^(2^30);
 print (Q!1)^(-2^30);
 print (F!0)^(2^30);
 print Factorization((x-x)^(10^20));
+// Codex review of #2748: ^:= has no bound, negative exponents, chained empty selections, universes compared
+f := P!(-1); f ^:= 2^30; print f;
+g := F!2; g ^:= 2^30; print g;
+print (F!0)^(-2^30);
+print (P!1)^(-(2^30-1));
+print (x+1)^(-1);
+print (F.1+1)^(-1);
+print GCD([x][[]][[]]);
+print LCM([y][1..0][1..0]);
+H<h> := PolynomialRing(GF(25));
+U := Universe(Factorization(H!1)); V := Universe(Factorization(F!1)); print U eq V, U eq U;

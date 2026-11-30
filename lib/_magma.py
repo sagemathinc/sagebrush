@@ -501,7 +501,12 @@ class _MCartProd:
         return _wrap("Cartesian Product<%s>" % ", ".join(_inline(p) for p in self.parts), 0, 0)
 
     def __eq__(self, o):
-        return isinstance(o, _MCartProd) and len(o.parts) == len(self.parts) and all(_eq(a, b) for a, b in zip(o.parts, self.parts))
+        if not isinstance(o, _MCartProd) or len(o.parts) != len(self.parts):
+            return False
+        try:
+            return all(_eq(a, b) for a, b in zip(o.parts, self.parts))
+        except MagmaError:
+            return False  # (of other structures, two finite fields' rings: unequal, as Magma's)
 
     def __hash__(self):
         return hash(len(self.parts))
@@ -1767,7 +1772,7 @@ def _index(s, i, pos=None):
             universe = _selection_universe(s, s) if isinstance(s, (MSeq, MRange)) else None
             if n == 0:
                 if (i.size() if isinstance(i, MRange) else len(i)) == 0:
-                    return _carry(_keep_wit(MSeq([], universe), s), s)
+                    return _carry(_keep_wit(MSeq([], universe, getattr(s, "sample", None)), s), s)
                 if getattr(s, "universe", None) is None and isinstance(s, MSeq):
                     # (only an untyped empty sequence: for an empty range or
                     # an empty sequence with a universe, the selection is
@@ -3251,11 +3256,16 @@ def _pow(a, b, pos=None, op="^"):
         return a * b
     if isinstance(a, _MFunRatElt):
         return _fun_power(a, b, pos)
-    _arith(op, (a, b), pos)
-    if isinstance(a, (_sp.Polynomial, _MFFPoly)) and isinstance(b, int) and not isinstance(b, bool) and abs(b) >= 1 << 30:
+    poly_power = isinstance(a, (_sp.Polynomial, _MFFPoly)) and isinstance(b, int) and not isinstance(b, bool) and op == "^"
+    if poly_power and abs(b) >= 1 << 30:
         # (Magma's bound on a polynomial's exponent, a constant's too, before
-        # its sign: (x-x)^(10^20) is refused, never 0)
+        # its sign and before anything else: (x-x)^(10^20) is refused, never
+        # 0; ^:= has none, as Magma's: f ^:= 2^30 of P!(-1) is 1)
         raise MagmaError("Argument 1 (%d) is too large" % b, "'%s'" % op, True, pos)
+    if poly_power and b < 0:
+        # (never Python's ValueError: Magma's words)
+        raise MagmaError("Argument 2 (%d) should be >= 0" % b, "'%s'" % op, True, pos)
+    _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly):
         return _ffpoly_op("^", a, b, pos)
     if isinstance(a, _FFLIN):
