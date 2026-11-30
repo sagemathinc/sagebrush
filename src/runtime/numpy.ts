@@ -2517,8 +2517,9 @@ function sumType(dt: DType): DType {
 // innermost, each kept element is added in turn. `cast`: a's values are
 // converted to rt as they are read, as NumPy's buffer converts them. The mask
 // may be a plain array (a broadcast True): only md[q] is read.
-// (a masked sum's start: initial, as NumPy's masked loop adds each run to it (B74); else the identity)
-let maskedStart = 0;
+// (a masked sum's start: initial, as NumPy's masked loop adds each run to it (B74); else the identity. A complex
+// one's imaginary part starts the imaginary parts' sum)
+let maskedStart = 0, maskedStartIm = 0;
 function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, rt: DType, fold: (acc: number, x: number) => number, inner?: (d: any, off: number, n: number, st: number) => number, cast = false): NDArray {
   const nd = a.ndim;
   const keep = a.shape.map((_, i) => i).filter((i) => !ax.includes(i));
@@ -2660,7 +2661,9 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
     // (a real operand summed in a complex dtype: each element cast to it, so its real parts summed in the part's
     // precision, as NumPy sums the complex array (its pairwise order), and every imaginary part zero)
     const r = sum(a, axis, keepdims, rt === D.complex64 ? D.float32 : D.float64, first, mask, true, true);
-    return combineComplex(r, r instanceof NDArray ? imagPart(r) : 0, rt);
+    // (the imaginary parts: a masked sum's imaginary start)
+    const im = !(r instanceof NDArray) ? maskedStartIm : maskedStartIm ? binary("add", imagPart(r), maskedStartIm) : imagPart(r);
+    return combineComplex(r, im, rt);
   }
   if (a.dt.cplx) {
     // (the whole complex sum admitted first: the real and imaginary sums,
@@ -2668,7 +2671,10 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
     // LIMIT-PR56-1; the parts are views, not copies)
     admitWork(outN * (2 * (8 + 8) + 16), "sum");
     const re = realPart(a), im = imagPart(a);
-    const r = sum(re, axis, keepdims, null, first, mask, true), i = sum(im, axis, keepdims, null, first, mask, true);
+    const s = maskedStart, r = sum(re, axis, keepdims, null, first, mask, true);
+    maskedStart = maskedStartIm;
+    const i = sum(im, axis, keepdims, null, first, mask, true);
+    maskedStart = s;
     return combineComplex(r, i, rt.cplx ? rt : a.dt);
   }
   // (a float sum of another dtype sums a converted copy: that copy, the
@@ -2855,7 +2861,7 @@ function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boole
   const SA = fm ? (x: number, y: number) => (x !== x ? y : y !== y ? x : better(y, x) ? y : x) : S;
   const SB = fm ? (x: number, y: number) => (x !== x ? y : y !== y ? x : mx(x, y)) : S;
   const fill = isMax ? -Infinity : Infinity;
-  const d = a.data;
+  let d = a.data;
   const lanes = new Float64Array(W);
   const tree = (): number => {
     let l = Array.from(lanes);
@@ -2954,6 +2960,19 @@ function simdMinmax(a: NDArray, axes: number[] | null, isMax: boolean, fm: boole
   }
   if (!order.length) {
     if (!md || md[mask!.offset]) od[0] = SB(od[0], d[a.offset]); // (one element folded into initial: the scalar loop's tail)
+    return out;
+  }
+  if (!K.length && !md && run.length < R.length) {
+    // (a whole reduction that doesn't coalesce: NumPy's buffer holds its elements in the iterator's order, a stride-1
+    // run 8192 at a time, from initial or the first element)
+    const N = prod(R.map((i) => a.shape[i])), ord = [...perm].reverse();
+    admitWork(N * 8, "the reduction");
+    const buf = new Float64Array(N);
+    loop1(ord.map((i) => a.shape[i]), ord.map((i) => st[i]), a.offset, (p, k) => (buf[k] = d[p]));
+    d = buf;
+    let r = init ?? buf[0];
+    for (let c = init === null ? 1 : 0; c < N; c += 8192) r = contig(r, c, Math.min(8192, N - c));
+    od[0] = r;
     return out;
   }
   // (each combination of the outer axes, in the iterator's order: its element's offset and out's)
@@ -5833,11 +5852,11 @@ newBuiltinModule("_numpy", (m) => {
     return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {
-    maskedStart = opt(start) === null ? 0 : toNum(start);
+    [maskedStart, maskedStartIm] = opt(start) === null ? [0, 0] : toC(start);
     try {
       return sum(asarray(a), opt(axis), !!keepdims, opt(dtype), !!first, opt(mask) === null ? null : asarray(mask));
     } finally {
-      maskedStart = 0;
+      maskedStart = maskedStartIm = 0;
     }
   });
   // sum((a - m)**2) over a whole C-contiguous float64 array, or None
@@ -5873,6 +5892,20 @@ newBuiltinModule("_numpy", (m) => {
   });
   // (whether two arrays are views of one buffer: a reduction's out= over its operand, B74)
   fn("same_data", (a: any, b: any) => a instanceof NDArray && b instanceof NDArray && a.data === b.data);
+  // (whether out, of a reduction of a over the axes red, is laid out as NumPy allocates its result: its kept axes in
+  // a's memory order, C-contiguous so, as the reduction models assume (lib/numpy's _out_like, B74))
+  fn("out_like", (x: any, red: any, kd: any, o: any) => {
+    const keepdims = !!kd, a = asarray(x), out = asarray(o), r = O.toArray(red).map(Number);
+    const kept = a.shape.map((_, i) => i).filter((i) => !r.includes(i));
+    if (out.ndim !== (keepdims ? a.ndim : kept.length)) return false;
+    const ost = (i: number) => out.strides[keepdims ? i : kept.indexOf(i)];
+    let want = 1;
+    for (const i of kept.filter((i) => a.shape[i] > 1).sort((p, q) => Math.abs(a.strides[p]) - Math.abs(a.strides[q]) || q - p)) {
+      if (ost(i) !== want) return false;
+      want *= a.shape[i];
+    }
+    return true;
+  });
   fn("amax", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(asarray(a), opt(axis), !!keepdims, true, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
   fn("amin", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(asarray(a), opt(axis), !!keepdims, false, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
   fn("argmax", (a: any, axis: any = null) => argminmax(asarray(a), opt(axis), true));

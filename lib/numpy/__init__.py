@@ -828,13 +828,17 @@ def _reduce_out_check(name, a, axis, keepdims, out, where=True):
                          % (name, out.ndim, want, " (must match the operand's when keepdims=True)" if keepdims else ""))
     kept = list(range(nd)) if keepdims else [i for i in range(nd) if i not in axes]
     pairs = [(o, a.shape[k]) for o, k in zip(out.shape, kept)]
-    if _builtins.any(o != d and o != 1 and d != 1 for o, d in pairs):
+    try:  # (a where= mask not broadcast to the operand too)
+        bad = where is not True and broadcast_shapes(asarray(where).shape, a.shape) != a.shape
+    except ValueError:
+        bad = True
+    if bad or _builtins.any(o != d and o != 1 and d != 1 for o, d in pairs):
         it = iter(out.shape)
         rem = [str(next(it)) if keepdims or i not in axes else "newaxis" for i in range(nd)]
         full = len(rem)
         while rem and rem[0] == "newaxis":
             rem.pop(0)
-        # (a where= mask is an operand too, its shape printed after the input's (B74))
+        # (a where= mask, an operand too, printed after the input (B74))
         raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: %s->(%s%s) %s %s"
                          % (_shape_text(out.shape), ",".join(rem), "," if len(rem) == 1 == full else "", _shape_text(a.shape),
                             "" if where is True else _shape_text(asarray(where).shape) + " "))
@@ -1133,10 +1137,8 @@ class ufunc:
             _no_identity(asarray(a), axis, where, self.__name__)
         if out is not None:
             out = _one_out(out)
-            # (written into out, which must fit the result as NumPy's iterator checks it; computed in the ufunc's loop
-            # for out's dtype and the input's, as NumPy resolves a reduction with out (no promotion of small ints
-            # then): int8 into an int64 out adds in int64, uint8 into a bool out in uint8, int32 into a float32 out
-            # and float64 into an int64 out in float64; then converted into out)
+            # (into out, checked as NumPy's iterator checks it; computed in the loop for out's and the input's dtypes,
+            # no small ints promoted: int8 into an int64 out adds in int64, int32 into a float32 out in float64)
             if dtype is not None:
                 self._loop(dtype)  # (a loop the ufunc doesn't have refused first, as NumPy's)
             elif isinstance(out, ndarray) and self._op in _BOOL_OUT and self._op not in ("logical_and", "logical_or", "logical_xor") \
@@ -1177,7 +1179,7 @@ class ufunc:
                 r = self._two_steps(a, axis, out, keepdims, _dtype_of(dtype))
                 if r is not None:
                     return r
-            # (an extremum into an out laid out otherwise than NumPy would allocate it: not walked as the model walks it)
+            # (an extremum into an out laid out otherwise than NumPy's: not the model's walk)
             _FOLD.append(None if _out_like(a, axis, keepdims, out) else _FOLD[-1] if _FOLD else "binary")
             try:
                 _store(out, self.reduce(a, axis, dtype, None, keepdims, initial, where), "reduce")
@@ -1262,6 +1264,9 @@ class ufunc:
         if a.dtype.kind == "O" and initial is None and where is not True:
             _no_identity(a, axis, where, self.__name__)  # (an object reduction has no identity, B74)
         L = self._acc_loop(a.dtype, a.dtype)
+        if L == uint64 and self._op == "bitwise_and" and initial is None and not first:
+            # (its identity 2**64 - 1, beyond the runtime's uint64s: in int64, whose -1 it is)
+            return asarray(self.reduce(a.astype(int64), axis, None, None, keepdims, _NoValue, where)).astype(uint64)[()]
         if initial is not None:
             start = _pack(initial, L)
         elif not first and self.identity is not None and a.dtype.kind != "O":
@@ -1278,8 +1283,8 @@ class ufunc:
             m = None
         axes = _reduce_axes(a, axis)
         if not axes:
-            # (no axis to reduce (a 0-d operand, axis=()): each element on its own, from the start if there is one)
-            acc = a.copy() if start is None else self(full(a.shape, start, L), a if m is None else _np.where3(m, a, array(1, a.dtype)))
+            # (no axis to reduce (a 0-d operand, axis=()): each element alone, in the loop's dtype, from any start)
+            acc = a.astype(L) if start is None else self(full(a.shape, start, L), a if m is None else _np.where3(m, a, array(1, a.dtype)))
             if m is not None:
                 acc = _np.where3(m, acc, full(a.shape, start, L))
             acc = asarray(acc)
@@ -1847,7 +1852,7 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
                 acc = acc + xi if mm is None else _np.where3(mm[i], acc + xi, acc)
             r = acc.reshape(r.shape)
             return r[()] if r.ndim == 0 else r
-        if m is not None and r.dtype.kind == "f":
+        if m is not None and r.dtype.kind in "fc":
             # (NumPy's masked loop adds each run of kept elements to initial, B74)
             r = asarray(_np.sum(a, axis, keepdims, dtype, False, m, ini))
             return r[()] if r.ndim == 0 else r
@@ -2023,6 +2028,8 @@ def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=Tru
     a = asarray(a)
     _high_out(out)
     if mean is None:
+        if where is True:
+            _count(a, axis)  # (the axis first, as NumPy's _var: a 0-d operand's 0 its AxisError)
         out = _reduction_out("add", a, axis, keepdims, out, where)  # (a given mean's broadcast decides out's shape)
     if where is not True or mean is not None or dtype is not None or out is not None:
         # (a dtype computes in it, as NumPy's _var (B74): int16 var of [0, 2, 3] is int16(2); out holds the sum, then
@@ -2085,8 +2092,7 @@ def _minmax(a, axis, keepdims, initial, mask, is_max, first=False, model=True):
     return (_np.amax if is_max else _np.amin)(a, axis, keepdims, ini, first, model, *(() if mask is True else (a0, mask)))
 
 
-# (extrema reduced inside an out= laid out otherwise than NumPy allocates it: the runtime's fold ("fold"), or
-# fmax/fmin's elementwise loop ("binary"), not the model, B74)
+# (extrema into an out= laid out otherwise than NumPy's: the runtime's fold ("fold") or fmax/fmin's ("binary"), B74)
 _FOLD = []
 
 
@@ -2098,24 +2104,14 @@ def _backwards(a):
 
 
 def _out_like(a, axis, keepdims, out):
-    # (out, if given, laid out as NumPy allocates the result, which the runtime's model assumes, B74)
+    # (out, if given, laid out as NumPy allocates the result, as the runtime's model assumes, B74)
     if not isinstance(out, ndarray):
         return True
     a = asarray(a)
     try:
-        red = set(_reduce_axes(a, axis))
+        return _np.out_like(a, _reduce_axes(a, axis), keepdims, out)
     except Exception:
         return False
-    kept = [i for i in range(a.ndim) if i not in red]
-    if out.ndim != (a.ndim if keepdims else len(kept)):
-        return False
-    ost = {i: out.strides[i if keepdims else j] // out.itemsize for j, i in enumerate(kept)}
-    want = 1
-    for i in sorted((i for i in kept if a.shape[i] > 1), key=lambda i: (_builtins.abs(a.strides[i]), -i)):
-        if ost[i] != want:
-            return False
-        want *= a.shape[i]
-    return True
 
 
 def _in_loop(a, out):
@@ -2168,6 +2164,8 @@ def _into_two_steps(a, axis, out, keepdims, is_max, first, loop=None):
         return out
     op = (fmax if is_max else fmin) if first else (maximum if is_max else minimum)
     acc = out.astype(loop).reshape(shape_k)
+    if a.dtype != loop and loop.kind in "biu":
+        a = a.astype(loop)  # (each element narrowed before it is compared, as NumPy's)
     if len(red) == 1 and loop.kind == "f" and a.dtype != loop and not _backwards(a) and _out_like(a, axis, keepdims, out):
         # (one axis of an operand converted: out's value read back, then the rest converted, as NumPy's buffer holds
         # them, one run, B74)
@@ -2272,7 +2270,7 @@ def _logical_where(a, axis, where, fill):
     if where is True:
         return a
     m = _where_mask(a, where, axis)
-    return _np.where3(m, a if a.dtype.kind == "b" else a.astype(bool_) if a.dtype.kind == "O" else a != 0, array(fill))
+    return _np.where3(m, a.astype(bool_), array(fill))
 
 
 def all(a, axis=None, out=None, keepdims=False, *, where=True):
