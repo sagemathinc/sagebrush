@@ -5,3 +5,4 @@ print("getters first", (hasattr(_operator, "itemgetter"), hasattr(_operator, "at
 import operator
 print("after operator", _operator.itemgetter is operator.itemgetter, type(operator.add).__name__, type(_operator.add).__name__)
 print("the same function", operator.add is _operator.add, operator.iconcat([1], [2]))
+print("its dunder aliases", operator.add is operator.__add__, operator.iconcat is operator.__iconcat__, operator.index is operator.__index__)

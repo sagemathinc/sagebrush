@@ -387,9 +387,9 @@ def iconcat(a, b):
         raise TypeError(msg)
     for base in (list, bytearray, tuple, str, bytes):
         if issubclass(t, base):
-            if base in (list, bytearray) and getattr(t, '__iadd__', None) is getattr(base, '__iadd__', None):
-                return _list_extend(a, b) if base is list else bytearray.__iadd__(a, b)
-            if getattr(t, '__add__', None) is getattr(base, '__add__', None):
+            if base in (list, bytearray) and _owner(t, '__iadd__') is base:
+                return base.__iadd__(a, b)
+            if _owner(t, '__add__') is _owner(base, '__add__'):
                 return _concat(base, a, b)
             break
     if not _is_sequence(type(b)):
@@ -399,28 +399,29 @@ def iconcat(a, b):
     return a
 
 
+def _owner(t, name):
+    # (the class of t's MRO whose own dict has name, as CPython's _PyType_Lookup: never a metaclass's attribute, and
+    # the metaclass's own attribute hooks never consulted)
+    for c in type.__dict__['__mro__'].__get__(t):
+        if name in type.__dict__['__dict__'].__get__(c):
+            return c
+    return None
+
+
 def _is_sequence(t):
     # (PySequence_Check: the type's item slot, a dict's excepted)
-    return hasattr(t, '__getitem__') and not issubclass(t, dict)
-
-
-def _list_extend(a, b):
-    # (list_extend: an exact list or tuple, or the list itself, copied at once; anything else, a list subclass too, by
-    # its iterator after its length hint, each item appended as it comes)
-    if type(b) is list or type(b) is tuple or b is a:
-        list.extend(a, tuple(b))
-        return a
-    it = iter(b)
-    length_hint(b)
-    for item in it:
-        list.append(a, item)
-    return a
+    return _owner(t, '__getitem__') is not None and not issubclass(t, dict)
 
 
 def _concat(base, a, b):
-    # (the builtin's concat: a new exact str, tuple or bytes, never the right operand's __radd__)
+    # (the builtin's concat: a new exact str, tuple, bytes or bytearray, never the right operand's __radd__)
     if base is bytes:
         return b"".join((a, b))
+    if base is bytearray:
+        # (bytearray_concat: a new exact bytearray of a's bytes, then b's buffer, else its TypeError)
+        r = bytearray(a)
+        bytearray.__iadd__(r, b)
+        return r
     r = base.__add__(a, b)
     if r is NotImplemented:
         raise TypeError('can only concatenate %s (not "%s") to %s' % (base.__name__, type(b).__name__, base.__name__))

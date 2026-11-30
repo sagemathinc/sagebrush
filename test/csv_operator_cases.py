@@ -364,3 +364,207 @@ class PlainSeq:
 
 show("iconcat(a sequence, a sequence)", lambda: operator.iconcat(PlainSeq(), PlainSeq()))
 show("iconcat(a sequence, 1)", lambda: operator.iconcat(PlainSeq(), 1))
+
+
+# list_extend in one place: list.extend never takes the operand's __radd__; iconcat on a list takes the iterator's
+# own __next__ (its __iter__ once), copies the list itself, and raises length-hint errors before taking anything
+class RaddIterable:
+    def __iter__(self):
+        return iter([2])
+
+    def __radd__(self, other):
+        return "reflected"
+
+
+class RaddOnly:
+    def __radd__(self, other):
+        return "reflected"
+
+
+def extended(a, b):
+    r = a.extend(b)
+    return r, a
+
+
+show("list.extend(iterable with __radd__)", lambda: extended([1], RaddIterable()))
+show("list.extend(non-iterable with __radd__)", lambda: extended([1], RaddOnly()))
+
+
+class OwnNextIter:
+    def __next__(self):
+        if getattr(self, "done", False):
+            raise StopIteration
+        self.done = True
+        return 9
+
+    def __iter__(self):
+        return iter([99])
+
+
+class GivesOwnNextIter:
+    def __iter__(self):
+        return OwnNextIter()
+
+
+class IterAsNine(list):
+    def __iter__(self):
+        return iter([9])
+
+
+def iconcat_self(a):
+    operator.iconcat(a, a)
+    return list.__repr__(a)
+
+
+def kept_after(f, a):
+    try:
+        f()
+    except Exception as e:
+        return type(e).__name__, a
+    return "no error", a
+
+
+class HintDescriptor:
+    def __get__(self, obj, owner):
+        return lambda: -1
+
+
+class DescriptorHint:
+    __length_hint__ = HintDescriptor()
+
+    def __iter__(self):
+        return iter([2])
+
+
+class HugeHint:
+    def __length_hint__(self):
+        return 1 << 100
+
+    def __iter__(self):
+        return iter([2])
+
+
+show("iconcat(list, iterator's own __next__)", lambda: operator.iconcat([1], GivesOwnNextIter()))
+show("iconcat(list subclass, itself)", lambda: iconcat_self(IterAsNine([1])))
+_hint_list = [1]
+show("iconcat(list, descriptor hint -1)", lambda: kept_after(lambda: operator.iconcat(_hint_list, DescriptorHint()), _hint_list))
+_hint_list2 = [1]
+show("iconcat(list, hint 1 << 100)", lambda: kept_after(lambda: operator.iconcat(_hint_list2, HugeHint()), _hint_list2))
+
+
+# iconcat reads the type's own MRO dicts: a metaclass's __getitem__ is no item slot, a metaclass hiding the type's
+# __getitem__ hides nothing
+class GetitemMeta(type):
+    def __getitem__(cls, i):
+        return 0
+
+
+class MetaGetitemOnly(metaclass=GetitemMeta):
+    def __iadd__(self, other):
+        return "fake-item"
+
+
+class HidingMeta(type):
+    def __getattribute__(cls, name):
+        if name in ("__getitem__", "__iadd__", "__add__"):
+            raise AttributeError(name)
+        return type.__getattribute__(cls, name)
+
+
+class HiddenGetitem(metaclass=HidingMeta):
+    def __getitem__(self, i):
+        return 0
+
+    def __iadd__(self, other):
+        return "real-iadd"
+
+
+show("iconcat(metaclass-only __getitem__)", lambda: operator.iconcat(MetaGetitemOnly(), [2]))
+show("iconcat(__getitem__ hidden by its metaclass)", lambda: operator.iconcat(HiddenGetitem(), [2]))
+
+
+# bytearray += an exporter: released after the bytes are appended; a failure to get its buffer is a TypeError
+_ba_target = bytearray(b"a")
+_ba_seen = []
+
+
+class SeeingExporter:
+    def __buffer__(self, flags):
+        return memoryview(b"b")
+
+    def __release_buffer__(self, view):
+        _ba_seen.append(bytes(_ba_target))
+
+
+def iadd_seen():
+    global _ba_target
+    _ba_target += SeeingExporter()
+    return _ba_target, _ba_seen
+
+
+class RaisingExporter:
+    def __buffer__(self, flags):
+        raise ValueError("no buffer")
+
+
+class StridedExporter:
+    def __buffer__(self, flags):
+        return memoryview(b"abcd")[::2]
+
+
+def iadd_kept(rhs):
+    a = bytearray(b"a")
+    try:
+        a += rhs
+    except Exception as e:
+        return type(e).__name__, a
+    return "no error", a
+
+
+show("bytearray += exporter, released after", iadd_seen)
+show("bytearray += exporter raising ValueError", lambda: iadd_kept(RaisingExporter()))
+show("bytearray += exporter of a strided view", lambda: iadd_kept(StridedExporter()))
+show("iconcat(bytearray, exporter of a strided view)", lambda: operator.iconcat(bytearray(b"a"), StridedExporter()))
+
+
+# index: rebinding numpy.bool doesn't change builtin bools
+import numpy as _np
+
+_np_bool = _np.bool
+_np.bool = bool
+show("index(True) with numpy.bool rebound", lambda: operator.index(True))
+show("index(numpy.bool) with numpy.bool rebound", lambda: operator.index(_np_bool(True)))
+_np.bool = _np_bool
+
+
+# list += takes the right operand's __radd__ only for an exact list and an operand of another type
+class ReflectingList(list):
+    def __radd__(self, other):
+        return "reflected-list"
+
+
+class PlainSubList(list):
+    pass
+
+
+def iadd_list(x, rhs):
+    y = x
+    x += rhs
+    return x, y
+
+
+show("list subclass += same subclass with __radd__", lambda: iadd_list(ReflectingList([1]), ReflectingList([2])))
+show("list subclass += iterable with __radd__", lambda: iadd_list(PlainSubList([1]), RaddIterable()))
+show("list += list subclass with __radd__", lambda: iadd_list([1], ReflectingList([2])))
+show("list += iterable with __radd__", lambda: iadd_list([1], RaddIterable()))
+
+
+# iconcat on a bytearray subclass whose own __iadd__ is no slot: bytearray's concat, a new exact bytearray
+class NoIaddByteArray(bytearray):
+    def __iadd__(self, other):
+        return NotImplemented
+
+
+show("iconcat(bytearray subclass, bytes)", lambda: operator.iconcat(NoIaddByteArray(b"a"), b"b"))
+show("iconcat(bytearray subclass, 1)", lambda: operator.iconcat(NoIaddByteArray(b"a"), 1))
+show("iconcat(bytearray subclass, exporter)", lambda: operator.iconcat(NoIaddByteArray(b"a"), StridedExporter()))
