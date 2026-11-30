@@ -118,13 +118,27 @@ function packInto(L: Layout, dv: DataView, base: number, args: any[]) {
       case "e":
       case "f":
       case "d": {
-        let x = O.fv(v);
+        let value = v;
+        let x = O.fv(value);
         if (x === undefined) {
           const f = Ty.lookupDunder(v, "__float__") ?? Ty.lookupDunder(v, "__index__");
           if (f === undefined) raise(StructError, "required argument is not a float");
-          x = O.fv(f(v))!;
+          value = f(v);
+          x = O.fv(value)!;
         }
-        if (code === "d") dv.setFloat64(o, x, L.little);
+        const bits = O.floatNanBits(value);
+        if (bits !== undefined) {
+          if (code === "d") dv.setBigUint64(o, bits, L.little);
+          else if (code === "f") {
+            const sign = (bits >> 32n) & 0x80000000n;
+            const payload = (bits >> 29n) & 0x7fffffn;
+            dv.setUint32(o, Number(sign | payload | 0x7fc00000n), L.little);
+          } else {
+            const sign = (bits >> 48n) & 0x8000n;
+            const payload = (bits >> 42n) & 0x3ffn;
+            dv.setUint16(o, Number(sign | payload | 0x7e00n), L.little);
+          }
+        } else if (code === "d") dv.setFloat64(o, x, L.little);
         else if (code === "f") {
           if (Number.isFinite(x) && Math.abs(x) > 3.4028235677973366e38) raise(T.OverflowError, "float too large to pack with f format");
           dv.setFloat32(o, x, L.little);
@@ -165,7 +179,7 @@ function unpackFrom(L: Layout, a: Uint8Array, base: number): any[] {
       case "?":
         return a[o] !== 0;
       case "d":
-        return O.mkfloat(dv.getFloat64(o, L.little));
+        return O.floatFromBits(dv.getBigUint64(o, L.little));
       case "f":
         return O.mkfloat(dv.getFloat32(o, L.little));
       case "e":
