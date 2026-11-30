@@ -831,6 +831,21 @@ test("gitOps(core).migrations: core's two migration directories at a commit, mer
     writeFileSync(join(repo, "web/cloud/share/migrations/0003_c.sql"), "c;\n");
     git("add", "-A"); git("commit", "-q", "-m", "y");
     assert.throws(() => gitOps(repo).migrations(git("rev-parse", "HEAD")), /migration 0003_c\.sql is in both web\/share\/migrations and web\/cloud\/share\/migrations/);
+    // (the fleet database's migrations are tracked too, by full path, with their own numbering: a fleet file named like
+    //  a share one is no clash, and a share clash is still refused with the fleet's present)
+    rmSync(join(repo, "web/cloud/share/migrations/0003_c.sql"));
+    mkdirSync(join(repo, "web/cloud/fleet/migrations"), { recursive: true });
+    writeFileSync(join(repo, "web/cloud/fleet/migrations/0001_init.sql"), "f;\n");
+    writeFileSync(join(repo, "web/cloud/fleet/migrations/0002_fleet_x.sql"), "g;\n");
+    git("add", "-A"); git("commit", "-q", "-m", "f");
+    assert.deepEqual(gitOps(repo).migrations(git("rev-parse", "HEAD")), [
+      { name: "web/cloud/fleet/migrations/0001_init.sql", sha256: sha("f;\n") }, { name: "web/cloud/fleet/migrations/0002_fleet_x.sql", sha256: sha("g;\n") },
+      { name: "web/cloud/share/migrations/0002_b.sql", sha256: sha("b;\n") }, { name: "web/cloud/share/migrations/0004_d.sql", sha256: sha("d;\n") },
+      { name: "web/share/migrations/0001_init.sql", sha256: sha("a;\n") }, { name: "web/share/migrations/0003_c.sql", sha256: sha("c;\n") },
+    ]);
+    writeFileSync(join(repo, "web/cloud/share/migrations/0003_c.sql"), "c;\n");
+    git("add", "-A"); git("commit", "-q", "-m", "g");
+    assert.throws(() => gitOps(repo).migrations(git("rev-parse", "HEAD")), /migration 0003_c\.sql is in both web\/share\/migrations and web\/cloud\/share\/migrations/);
     // (a commit before web/cloud existed: core's directory alone, as a core.lock older than the move reads)
     rmSync(join(repo, "web/cloud"), { recursive: true, force: true });
     git("add", "-A"); git("commit", "-q", "-m", "z");
