@@ -1954,9 +1954,10 @@ class PrimeIdealPower:
         return False
 
     def __pow__(self, e):
-        if isinstance(e, bool) or not isinstance(e, int):
+        # (an integer, True too, as Sage's (Q^2)^True)
+        if not isinstance(e, int):
             raise TypeError("unsupported operand parent(s) for ^: 'Monoid of ideals of %s' and '%s'" % (self._K, _sa().parent(e)))
-        return self._P ** (self._k * e)
+        return self._P ** (self._k * int(e))
 
     def __eq__(self, other):
         if not isinstance(other, (NumberFieldIdeal, PrimeIdeal, PrimeIdealPower)) or other._K is not self._K:
