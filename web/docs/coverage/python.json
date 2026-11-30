@@ -5,7 +5,7 @@
       "id": "language",
       "title": "The Python language, built-in types and a tour of the standard library",
       "catalog": {
-        "files": [],
+        "files": ["absent.json"],
         "tags": []
       },
       "suites": [],
