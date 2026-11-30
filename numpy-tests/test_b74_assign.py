@@ -691,3 +691,17 @@ for v in [ListNegZero([1]), ComplexNegZero(1, 2)]:
         a = np.ones(2, dtype=dt)
         setp("negzero", a, 0, v)
         print("  signbit", bool(np.signbit(a[0])))
+
+
+# (np.full reads its dtype argument once: a spec whose dtype property changes after its first read)
+class DtypeSpec:
+    reads = 0
+
+    @property
+    def dtype(self):
+        DtypeSpec.reads += 1
+        return np.dtype("uint8") if DtypeSpec.reads <= 1 else np.dtype("uint64")
+
+
+full(2, [-1, 2], dtype=DtypeSpec())
+print("  dtype reads", DtypeSpec.reads)

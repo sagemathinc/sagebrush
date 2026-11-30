@@ -5942,7 +5942,8 @@ newBuiltinModule("_numpy", (m) => {
     }
     // (with a dtype, the array made before the value is converted, its shape and dtype checked, as NumPy's empty
     // then copyto)
-    const pre = dtype !== null ? empty(shapeArg(shape), toDtype(dtype)) : null;
+    // (the dtype argument resolved once, as NumPy reads it once)
+    const pre = dtype !== null ? empty(shapeArg(shape), toDtype(dtype)) : null, dto = pre?.dt ?? null;
     let own = false;
     // (an int subclass by its own __int__ if it overrides int's, as copyto converts it: into a C long, NumPy's
     // OverflowError past one, else cast; one whose value is past int64 and uint64 is an object, as NumPy discovers
@@ -5951,7 +5952,7 @@ newBuiltinModule("_numpy", (m) => {
       const ownInt = Obj.lookupType(Obj.typeOf(value), "__int__");
       const u: any = Obj.unbox(value), big = typeof u === "bigint" ? u : typeof u === "number" ? BigInt(u) : undefined;
       const past = big !== undefined && (big < I64MIN || big > U64MAX);
-      if (ownInt !== undefined && ownInt !== T.int.$dict.get("__int__") && !(past && dtype !== null && !toDtype(dtype).isInt)) {
+      if (ownInt !== undefined && ownInt !== T.int.$dict.get("__int__") && !(past && dtype !== null && !dto!.isInt)) {
         value = Ty.intCall(value);
         own = true;
         const n = Obj.unbox(value), nb = typeof n === "bigint" ? n : typeof n === "number" ? BigInt(n) : 0n;
@@ -5960,17 +5961,17 @@ newBuiltinModule("_numpy", (m) => {
     }
     // (a Python value into int64/uint64 converted once, by the admission; a float one cast, as NumPy's copyto
     // (casting='unsafe') casts it, #2149)
-    if (dtype !== null && ((isWide(toDtype(dtype)) && !(value instanceof NDArray) && !isPyFloat(value)) || noneInto(toDtype(dtype), value))) {
+    if (dtype !== null && ((isWide(dto!) && !(value instanceof NDArray) && !isPyFloat(value)) || noneInto(dto!, value))) {
       const a = pre!;
       assign(a, fromPy(value, a.dt));
       return a;
     }
     // (a Python int checked against an integer dtype, NumPy 2's OverflowError, as copyto converts it)
     // (an int subclass's instance is cast, as copyto takes it)
-    if (dtype !== null && toDtype(dtype).isInt && ((typeof value === "number" && Number.isInteger(value)) || typeof value === "bigint") && !own) toNum(value, toDtype(dtype));
+    if (dtype !== null && dto!.isInt && ((typeof value === "number" && Number.isInteger(value)) || typeof value === "bigint") && !own) toNum(value, dto!);
     const v = operand(value);
     // (a Python int discovered as an array's element is: uint64 past int64, #2031)
-    const dt = dtype !== null ? toDtype(dtype) : v.weak ? pyIntDtype(v.weak) : v.arr.dt;
+    const dt = dtype !== null ? dto! : v.weak ? pyIntDtype(v.weak) : v.arr.dt;
     const a = pre ?? empty(shapeArg(shape), dt);
     assign(a, isWide(dt) && !(value instanceof NDArray) && !isPyFloat(value) ? fromPy(value, dt) : v.arr);
     return a;
