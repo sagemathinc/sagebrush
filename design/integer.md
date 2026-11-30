@@ -171,7 +171,13 @@ dispatch.
    - `Integer(x)` and `ZZ(x)` return it, and `parent_of` and `parent()` tell Integer from `int`;
    - the 33 exact-type checks;
    - rows: section 1's table, section 2's operator table, B22's X6 rows (the gate's allow file shrinks by those 32
-     rows), and `int`'s Python semantics (`int(2)/int(3)`, `len(l)/int(2)`, `int(7)//2`).
+     rows), and `int`'s Python semantics (`int(2)/int(3)`, `len(l)/int(2)`, `int(7)//2`);
+   - p-adic comparison with an Integer on the left (from #2609; backlog #2764). Sage compares at the same valuation
+     and unequal absolute precisions by operand order, and the left operand is the greater. With
+     `a = Zp(5, 6)(2, absprec=2)`, Sage 10.10 gives `ZZ(26) < a` False, `ZZ(26) > a` True, `a < ZZ(26)` False,
+     `a > ZZ(26)` True and `ZZ(26) == a` False. While Integer is Python's int, Sagebrush gives the p-adic-left answer. Integer gets the
+     comparison hook that Rational has in #2609 (`_cmp_scalar_left` in `_sage_padic`), and
+     `test/padic-scalar-left-m1b.test.ts`, which then fails on purpose, flips to the Sage rows.
 2. **M1b-2**: the census under Sage 10.10 and the generated `lib/_integer_boundary.py`; the Sage-mode compiler's
    conversion at calls and subscripts by that table (`src/`); the generic container default of section 3; and the
    whole-corpus test of section 3.
