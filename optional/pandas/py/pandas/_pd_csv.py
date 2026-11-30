@@ -1651,9 +1651,9 @@ def _index_column(col, convert=True, na_f=None, budget=None):
             b.release(tmp)
     if na_f and col.dtype in ("int64", "float64", "bool"):
         arr = col._pd_values
-        # (the check's arrays charged before they are made: a boolean's floats and one scratch mask, returned after
-        # the check; the mask, returned when the index is made)
-        tmp = (8 * n if col.dtype == "bool" else 0) + n
+        # (the check's arrays charged before they are made: the markers' floats, a boolean's floats and one scratch
+        # mask, returned after the check; the mask, returned when the index is made)
+        tmp = 8 * len(na_f) + (8 * n if col.dtype == "bool" else 0) + n
         b.charge(tmp + n, "the index's missing-value check")
         hit = np.isin(arr.astype(np.float64) if col.dtype == "bool" else arr, np.array(sorted(na_f), dtype=np.float64))
         b.release(tmp)
