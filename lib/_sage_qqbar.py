@@ -1056,6 +1056,17 @@ class AlgebraicNumber:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
+        kind = _sa()._real_kind(o)
+        if kind is not None:
+            if not self._is_real():
+                return False
+            R = o.parent() if kind == "rr" else float
+            return R(self) == o
+        if isinstance(o, complex):
+            return complex(self) == complex(o)
+        from _sage_real import ComplexNumberMP
+        if isinstance(o, ComplexNumberMP):
+            return o.parent()(self) == o
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -1384,11 +1395,12 @@ class AlgebraicNumber:
         return type(self) is not AlgebraicReal or self >= 0
 
     def __round__(self, n=None):
-        if n is not None:
-            return round(float(self), n)
-        # the nearest integer, halves away from 0 (as Sage), exactly
-        h = AlgebraicReal(None, [_F(1, 2)], None)
-        return (self + h).floor() if self >= 0 else -((-self + h).floor())
+        if n is not None and n != 0:
+            return _sa().RDF(round(float(self), n))
+        lo = self.floor()
+        midpoint = AlgebraicReal(None, [_F(2 * lo + 1, 2)], None)
+        cmp = self._cmp(midpoint)
+        return lo + (cmp > 0 or (cmp == 0 and lo % 2 != 0))
 
     def floor(self):
         """The greatest integer at most self (real).

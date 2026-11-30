@@ -1,0 +1,11 @@
+1 (1/18, [0, 10000000000000], 2/5, True)
+2 ((99999999999999990439, 0), (99999999999999997962, 0), (-99999999999999990439, 0))
+3 (True, True, True, True, True, True, True, True)
+4 (True, True, True, True)
+5 [0, 2, 2, 0, -2, -2, 1, 0]
+6 (True, 1/2, 0)
+7 (False, True, True, True)
+8 (3, True, [True, True, True], [0, 1, -1])
+9 [True, False]
+9 [True, False]
+10 (False, False, True, True, True, False)

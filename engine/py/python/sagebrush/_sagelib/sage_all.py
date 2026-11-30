@@ -1714,7 +1714,7 @@ def _to_qq(x):
     if isinstance(x, _Fraction):
         return QQ(x)
     if _real_kind(x) is not None:
-        return _simplest_rational(x)
+        return _simplest_rational(x, literal=True)
     names = [c.__name__ for c in type(x).__mro__]
     if "IntegerMod" in names:
         return Rational._from_coprime_ints(int(x.lift()), 1)
@@ -3796,15 +3796,14 @@ def continued_fraction(x, nterms=20):
             if f == 0:
                 return _ContinuedFraction(out, x)
             f = 1 / f
-    out = []
-    for _ in range(nterms):
-        a = _math.floor(x)
-        out.append(a)
-        x -= a
-        if x < 1e-12:
-            break
-        x = 1 / x
-    return _ContinuedFraction(out)
+    kind = _real_kind(x)
+    if kind is not None:
+        q = _simplest_rational(x, "continued fraction of a real number", literal=True)
+        # A literal's conversion to QQ can use its decimal digits. Only
+        # use that rational if it also rounds to the stored real number.
+        make_real = x.parent() if kind == "rr" else float
+        return continued_fraction(q if make_real(q) == x else _real_qq(x))
+    raise TypeError("unable to compute a continued fraction for %s" % (type(x).__name__,))
 
 
 # limits of an infinite continued fraction (daybreak2's HARD-1D1-1..3):
@@ -3904,7 +3903,16 @@ class _ContinuedFraction(tuple):
         return obj
 
     def __repr__(self):
-        return "[%s]" % (str(self[0]) + ("; " + ", ".join(str(a) for a in self[1:]) if len(self) > 1 else ""))
+        tail = tuple.__getitem__(self, slice(1, None))
+        return "[%s]" % (str(self[0]) + ("; " + ", ".join(str(a) for a in tail) if tail else ""))
+
+    def __eq__(self, other):
+        return isinstance(other, _ContinuedFraction) and tuple.__eq__(self, other)
+
+    def __ne__(self, other):
+        return not self == other
+
+    __hash__ = tuple.__hash__
 
     def __getitem__(self, i):
         if isinstance(i, slice):
