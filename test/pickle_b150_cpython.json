@@ -61,7 +61,11 @@
       "oserror.0.None\t('FileNotFoundError', (2, 'missing'), 'x', None, 'state')",
       "oserror.5.'y'\t('FileNotFoundError', (2, 'missing'), 'x', 'y', 'state')",
       "oserror.5.''\t('FileNotFoundError', (2, 'missing'), 'x', '', 'state')",
-      "oserror.5.None\t('FileNotFoundError', (2, 'missing'), 'x', None, 'state')"
+      "oserror.5.None\t('FileNotFoundError', (2, 'missing'), 'x', None, 'state')",
+      "oserror.reset_filename.0\t(2, 'missing', None, None, 'y')",
+      "oserror.reset_filename.2\t(2, 'missing', None, None, 'y')",
+      "oserror.reset_filename.5\t(2, 'missing', None, None, 'y')",
+      "oserror.none_filename2\t((2, 'missing', 'x', None, None), (2, 'missing'), 'x', None)"
     ],
     "6": [
       "float.0.0\t'0.0'",
@@ -76,11 +80,17 @@
       "float.space\t('error', 'ValueError')",
       "float.underscore\t('error', 'ValueError')",
       "float.non_ascii\t('error', 'ValueError')",
-      "float.overflow\t('error', 'OverflowError')"
+      "float.overflow\t('error', 'OverflowError')",
+      "float.nan_sign\t[-1.0, 1.0, 1.0, -1.0]"
     ],
     "8": [
       "copy\t(True, b'q', False)",
-      "deepcopy\t(True, b'q', False)"
+      "deepcopy\t(True, b'q', False)",
+      "reduce_ex.2147483647\t(<class 'bytearray'>, (b'q',), None)",
+      "reduce_ex.2147483648\t('error', 'OverflowError')",
+      "reduce_ex.-2147483648\t(<class 'bytearray'>, ('q', 'latin-1'), None)",
+      "reduce_ex.-2147483649\t('error', 'OverflowError')",
+      "reduce_ex.281474976710656\t('error', 'OverflowError')"
     ],
     "9": [
       "array.0\t('h', 2, [1, -2, 32767], 'state')",
@@ -90,7 +100,29 @@
       "array.4\t('h', 2, [1, -2, 32767], 'state')",
       "array.5\t('h', 2, [1, -2, 32767], 'state')",
       "array.uint64\t('Q', 8, [0, 18446744073709551615], None)",
-      "array.deepcopy\t('h', 2, [1, -2, 32767], None)"
+      "array.deepcopy\t('h', 2, [1, -2, 32767], None)",
+      "array.snan.f.copy\t'0100807f'",
+      "array.snan.f.deepcopy\t'0100807f'",
+      "array.snan.f.slice\t'0100807f'",
+      "array.snan.f.0\t'0000c07f'",
+      "array.snan.f.1\t'0100c07f'",
+      "array.snan.f.2\t'0100c07f'",
+      "array.snan.f.3\t'0100807f'",
+      "array.snan.f.4\t'0100807f'",
+      "array.snan.f.5\t'0100807f'",
+      "array.snan.d.copy\t'010000000000f07f'",
+      "array.snan.d.deepcopy\t'010000000000f07f'",
+      "array.snan.d.slice\t'010000000000f07f'",
+      "array.snan.d.0\t'000000000000f87f'",
+      "array.snan.d.3\t'010000000000f07f'",
+      "array.snan.d.4\t'010000000000f07f'",
+      "array.snan.d.5\t'010000000000f07f'",
+      "array.w\t('w', 4, ['A'], None)",
+      "array.reduce_ex.281474976710656\t('b', 1, b'\\x01')",
+      "array.reduce_ex.9223372036854775807\t('b', 1, b'\\x01')",
+      "array.reduce_ex.9223372036854775808\t('error', 'OverflowError')",
+      "array.reduce_ex.-9223372036854775808\t([1],)",
+      "array.reduce_ex.-9223372036854775809\t('error', 'OverflowError')"
     ],
     "10": [
       "deque.0\t(3, 0, 1, True, 'state')",
@@ -180,7 +212,11 @@
       "append.4\t([1], ['extend'])",
       "append_fallback.4\t[1, 2]",
       "append.5\t([1], ['extend'])",
-      "append_fallback.5\t[1, 2]"
+      "append_fallback.5\t[1, 2]",
+      "appends.empty_stack\t('error', 'UnpicklingError')",
+      "appends.empty_mark\tNone",
+      "appends.after_list\tNone",
+      "appends.append_empty_stack\t('error', 'UnpicklingError')"
     ]
   },
   "wires": {
@@ -191,7 +227,13 @@
     "array.foreign": "80059546000000000000008c056172726179948c145f61727261795f7265636f6e7374727563746f72949394288c056172726179948c0561727261799493948c016c944b094304fffffffe94749452942e",
     "deque": "80059543000000000000008c085f5f6d61696e5f5f948c0d4465717565537562636c617373949394294b0386945294284b004b016804654e7d948c046e6f7465948c05737461746594738694622e",
     "append": "8005951d000000000000008c085f5f6d61696e5f5f948c064c6f676765649493942952944b01612e",
-    "typing.Union.load": "8005954f000000000000008c095f6f70657261746f72948c076765746974656d9493948c06747970696e67948c05556e696f6e9493948c086275696c74696e73948c03696e7494939468068c037374729493948694869452942e"
+    "typing.Union.load": "8005954f000000000000008c095f6f70657261746f72948c076765746974656d9493948c06747970696e67948c05556e696f6e9493948c086275696c74696e73948c03696e7494939468068c037374729493948694869452942e",
+    "array.w.0": "6361727261790a61727261790a70300a2856770a70310a286c70320a56410a70330a617470340a5270350a2e",
+    "array.w.1": "6361727261790a61727261790a71002858010000007771015d71025801000000417103617471045271052e",
+    "array.w.2": "80026361727261790a61727261790a710058010000007771015d71025801000000417103618671045271052e",
+    "array.w.3": "80036361727261790a5f61727261795f7265636f6e7374727563746f720a7100286361727261790a61727261790a710158010000007771024b1443044100000071037471045271052e",
+    "array.w.4": "80049546000000000000008c056172726179948c145f61727261795f7265636f6e7374727563746f72949394288c056172726179948c0561727261799493948c0177944b1443044100000094749452942e",
+    "array.w.5": "80059546000000000000008c056172726179948c145f61727261795f7265636f6e7374727563746f72949394288c056172726179948c0561727261799493948c0177944b1443044100000094749452942e"
   },
   "reads": {
     "ordered.0": "ordered.0\t(['z', 'a', 'self'], 1, 2, True, 'state')",
@@ -201,6 +243,12 @@
     "array.foreign": "array.foreign\t('i', 4, [-2], None)",
     "deque": "deque\t(3, 0, 1, True, 'state')",
     "append": "append\t([1], ['extend'])",
-    "typing.Union.load": "typing.Union.load\tTrue"
+    "typing.Union.load": "typing.Union.load\tTrue",
+    "array.w.0": "array.w.0\t('w', 4, ['A'], None)",
+    "array.w.1": "array.w.1\t('w', 4, ['A'], None)",
+    "array.w.2": "array.w.2\t('w', 4, ['A'], None)",
+    "array.w.3": "array.w.3\t('w', 4, ['A'], None)",
+    "array.w.4": "array.w.4\t('w', 4, ['A'], None)",
+    "array.w.5": "array.w.5\t('w', 4, ['A'], None)"
   }
 }

@@ -31,6 +31,7 @@ from copyreg import _typing_union_unavailable
 from itertools import batched
 from functools import partial
 from operator import index as _index
+from math import copysign as _copysign
 import sys
 from sys import maxsize
 from struct import pack, unpack
@@ -1450,6 +1451,9 @@ class _Unpickler:
         if text.strip() != text or "_" in text:
             raise ValueError("could not convert string to float")
         value = float(text)
+        if value != value and text.startswith("-"):
+            # (a NaN keeps its sign, as the C reader's strtod)
+            value = _copysign(value, -1.0)
         if abs(value) == float("inf") and text.lstrip("+-").lower() not in ("inf", "infinity"):
             raise OverflowError("FLOAT argument out of range")
         self.append(value)
@@ -1811,6 +1815,10 @@ class _Unpickler:
     dispatch[APPENDS[0]] = load_appends
 
     def _extend(self, items):
+        # (as CPython's do_append: no target below the items is a stack
+        # underflow, even with no items to add)
+        if not self.stack:
+            raise UnpicklingError("unpickling stack underflow")
         if not items:
             return
         list_obj = self.stack[-1]

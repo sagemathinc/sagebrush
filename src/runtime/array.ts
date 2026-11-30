@@ -100,7 +100,10 @@ export function arrayGetitem(o: PyArray, k: any): any {
   if (k instanceof O.PySlice) {
     const [start, step, n] = O.sliceIndices(k, o.n);
     const r = new (Object.getPrototypeOf(o).constructor === PyArray ? PyArray : PyArray)(o.tc, n);
-    for (let i = 0, j = start; i < n; i++, j += step) r.a[i] = o.a[j];
+    // (a contiguous slice copies the stored bytes, as CPython's memcpy, so a
+    // float array's signaling NaNs stay signaling)
+    if (step === 1) r.a.set(o.a.subarray(start, start + n) as any);
+    else for (let i = 0, j = start; i < n; i++, j += step) r.a[i] = o.a[j];
     r.n = n;
     return r;
   }
@@ -147,9 +150,14 @@ export function arrayDelitem(o: PyArray, k: any): void {
   o.n--;
 }
 
+// (CPython 3.13's 'w' typecode, a UCS-4 str array, is a capability gap:
+// refused by name rather than as a bad typecode)
+const wideUnavailable = (): never => raise(T.NotImplementedError, 'array typecode "w" is unavailable');
+
 newBuiltinModule("array", (m) => {
   const make = (tc: any, init: any = undefined) => {
     if (typeof tc !== "string" || tc.length !== 1) raise(T.TypeError, `array() argument 1 must be a unicode character, not ${typeof tc === "string" ? "a string of length " + tc.length : typeName(tc)}`);
+    if (tc === "w") wideUnavailable();
     if (!(tc in SIZES)) raise(T.ValueError, "bad typecode (must be b, B, u, h, H, i, I, l, L, q, Q, f or d)");
     const r = new PyArray(tc);
     if (init !== undefined) {
@@ -295,6 +303,7 @@ newBuiltinModule("array", (m) => {
   const allocate = (cls: any, tc: string, data: any): PyArray => callObj(getattr(A, "__new__"), [cls, tc, data]);
   const reconstruct = builtin((cls: any, tc: any, format: any, data: any) => {
     if (!isType(cls) || !cls.$mro.includes(A)) raise(T.TypeError, "expected an array type");
+    if (tc === "w") wideUnavailable();
     if (typeof tc !== "string" || !(tc in nativeFormat)) raise(T.ValueError, "invalid array typecode");
     const code = Number(O.index(format));
     if (code < 0 || code > 21) raise(T.ValueError, "invalid array machine format code");
@@ -313,8 +322,11 @@ newBuiltinModule("array", (m) => {
   reconstruct.__module__ = "array";
   M("__reduce_ex__", (r: PyArray, proto: any) => {
     if (!typeOf(proto).$mro.includes(T.int)) raise(T.TypeError, "__reduce_ex__ argument should be an integer");
+    // (the protocol is a C long there, as CPython's PyLong_AsLong)
+    const p = O.index(proto);
+    if (p < -(2n ** 63n) || p >= 2n ** 63n) raise(T.OverflowError, "Python int too large to convert to C long");
     const cls = typeOf(r), state = hasInstanceDict(r) ? getattr(r, "__dict__") : null;
-    if (O.index(proto) < 3) return tuple([cls, tuple([r.tc, r.items()]), state]);
+    if (p < 3) return tuple([cls, tuple([r.tc, r.items()]), state]);
     return tuple([m._array_reconstructor, tuple([cls, r.tc, nativeFormat[r.tc], new PyBytes(r.bytes().slice())]), state]);
   });
   m.array = A;

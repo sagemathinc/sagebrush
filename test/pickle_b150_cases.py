@@ -257,6 +257,25 @@ class ForeignArray:
         return _array_reconstructor, (array, "l", 9, b"\xff\xff\xff\xfe")
 
 
+def nan_array(typecode, data):
+    obj = array(typecode)
+    obj.frombytes(bytes.fromhex(data))
+    return obj
+
+
+def reset_filename(protocol):
+    obj = OSError(2, "missing", "x", None, "y")
+    obj.filename = None
+    return roundtrip(obj, protocol).args
+
+
+def none_filename2():
+    obj = OSError(2, "missing", "x")
+    obj.filename2 = None
+    new = roundtrip(obj, 5)
+    return obj.__reduce__()[1], new.args, new.filename, new.filename2
+
+
 def float_value(obj):
     if math.isnan(obj):
         return "nan"
@@ -273,6 +292,7 @@ def wires():
         "deque": (deque_fixture, 5, deque_value),
         "append": (Logged, 5, logged_value),
         "typing.Union.load": (lambda: int | str, 5, lambda x: x == (int | str)),
+        **{f"array.w.{p}": (lambda: array("w", "A"), p, array_value) for p in range(6)},
     }
 
 
@@ -304,6 +324,9 @@ def item(number):
         for p in (0, 5):
             for second in ("y", "", None):
                 row(f"oserror.{p}.{second!r}", lambda: os_error(p, second))
+        for p in (0, 2, 5):
+            row(f"oserror.reset_filename.{p}", lambda: reset_filename(p))
+        row("oserror.none_filename2", none_filename2)
     elif number == "6":
         for value in (0.0, -0.0, 1.234567, float("inf"), -float("inf"), float("nan")):
             row(f"float.{value}", lambda: float_value(roundtrip(value, 0)))
@@ -311,15 +334,28 @@ def item(number):
                            ("blank", b""), ("space", b" 1"), ("underscore", b"1_0"),
                            ("non_ascii", b"\xff"), ("overflow", b"1e309")):
             row("float." + name, lambda: float_value(pickle.loads(b"F" + text + b"\n.")))
+        row("float.nan_sign", lambda: [math.copysign(1.0, pickle.loads(b"F" + text + b"\n."))
+                                       for text in (b"-nan", b"nan", b"+nan", b"-NaN")])
     elif number == "8":
         for clone in (copy.copy, copy.deepcopy):
             data = bytearray(b"q")
             row(clone.__name__, lambda: (lambda new: (type(new) is bytearray, bytes(new), new is data))(clone(data)))
+        for p in (2**31 - 1, 2**31, -2**31, -2**31 - 1, 2**48):
+            row(f"reduce_ex.{p}", lambda: bytearray(b"q").__reduce_ex__(p))
     elif number == "9":
         for p in range(6):
             row(f"array.{p}", lambda: array_value(roundtrip(array_fixture(), p)))
         row("array.uint64", lambda: array_value(roundtrip(array("Q", [0, 2**64 - 1]), 5)))
         row("array.deepcopy", lambda: array_value(copy.deepcopy(array_fixture())))
+        # (signaling NaNs: 'd' at protocols 1 and 2 goes through float objects)
+        for tc, data, protocols in (("f", "0100807f", range(6)), ("d", "010000000000f07f", (0, 3, 4, 5))):
+            for name, clone in (("copy", copy.copy), ("deepcopy", copy.deepcopy), ("slice", lambda x: x[:])):
+                row(f"array.snan.{tc}.{name}", lambda: clone(nan_array(tc, data)).tobytes().hex())
+            for p in protocols:
+                row(f"array.snan.{tc}.{p}", lambda: roundtrip(nan_array(tc, data), p).tobytes().hex())
+        row("array.w", lambda: array_value(array("w", "A")))
+        for p in (2**48, 2**63 - 1, 2**63, -2**63, -2**63 - 1):
+            row(f"array.reduce_ex.{p}", lambda: array("b", [1]).__reduce_ex__(p)[1][1:])
     elif number == "10":
         for p in range(6):
             row(f"deque.{p}", lambda: deque_value(roundtrip(deque_fixture(), p)))
@@ -369,6 +405,9 @@ def item(number):
         for p in range(6):
             row(f"append.{p}", lambda: logged_value(roundtrip(Logged(), p)))
             row(f"append_fallback.{p}", lambda: roundtrip(OnlyAppend(), p).items)
+        for name, data in (("empty_stack", b"(eN."), ("empty_mark", b"(N(eN."),
+                           ("after_list", b"]N(e."), ("append_empty_stack", b"Na.")):
+            row("appends." + name, lambda: pickle.loads(data))
 
 
 if __name__ == "__main__":

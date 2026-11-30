@@ -3992,6 +3992,7 @@ getset(object, "__dict__", (o) => {
   method(T.OSError, "__init__", (self: any, ...args: any[]) => {
     self.args = tuple(args);
     self.errno = self.strerror = self.filename = null;
+    delete self.$filenameGiven;
     if (args.length >= 2 && args.length <= 5) {
       self.errno = args[0];
       self.strerror = args[1];
@@ -4001,6 +4002,9 @@ getset(object, "__dict__", (o) => {
           Object.defineProperty(self, "$written", { value: writtenOf(f), writable: true, configurable: true });
         } else {
           self.filename = f;
+          // (CPython's filename member is then set: None assigned to it later
+          // stays set, unlike a filename never given)
+          Object.defineProperty(self, "$filenameGiven", { value: true, writable: true, configurable: true });
           if (args.length >= 5 && args[4] !== null) Object.defineProperty(self, "$filename2", { value: args[4], writable: true, configurable: true });
           self.args = tuple([args[0], args[1]]);
         }
@@ -4011,8 +4015,10 @@ getset(object, "__dict__", (o) => {
   getset(T.OSError, "filename2", (self: any) => self.$filename2 ?? null, (self: any, v: any) => void Object.defineProperty(self, "$filename2", { value: v, writable: true, configurable: true }));
   method(T.OSError, "__reduce__", (self: any) => {
     let args = self.args;
-    if (args.length === 2 && self.filename !== undefined && self.filename !== null) {
-      args = self.$filename2 === undefined || self.$filename2 === null
+    // (as CPython's OSError_reduce: a set filename, even None, is passed on,
+    // and a set filename2, even None, after it with winerror None)
+    if (args.length === 2 && self.filename !== undefined && (self.$filenameGiven === true || self.filename !== null)) {
+      args = self.$filename2 === undefined
         ? tuple([...args, self.filename])
         : tuple([...args, self.filename, null, self.$filename2]);
     }
@@ -4600,7 +4606,12 @@ T.GenericAlias = genericAliasType;
     return tuple([typeOf(self), tuple(args), state]);
   };
   method(T.bytearray, "__reduce__", (self: PyByteArray) => reduceBytearray(self, 2));
-  method(T.bytearray, "__reduce_ex__", (self: PyByteArray, proto: any = 0) => reduceBytearray(self, O.index(proto)));
+  // (the protocol is a C int there, as CPython's argument clinic "i")
+  method(T.bytearray, "__reduce_ex__", (self: PyByteArray, proto: any = 0) => {
+    const p = O.index(proto);
+    if (p < -(2 ** 31) || p >= 2 ** 31) raise(T.OverflowError, "Python int too large to convert to C int");
+    return reduceBytearray(self, p);
+  });
 
   const reduceNewobj = (self: any) => {
     const cls = typeOf(self);

@@ -19,6 +19,8 @@ const refusals: Record<string, string> = {
   "STRING.escape": "codecs.escape_decode is unavailable",
   "typing.Union": "pickle reducers backed by typing.Union are unavailable",
   "typing.Union.load": "pickle reducers backed by typing.Union are unavailable",
+  "array.w": 'array typecode "w" is unavailable',
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((p) => [`array.w.${p}`, 'array typecode "w" is unavailable'])),
 };
 const expected = (row: string) => {
   const name = row.split("\t", 1)[0];
@@ -27,7 +29,7 @@ const expected = (row: string) => {
 const cross: Record<string, string[]> = {
   "3": ["ordered.0", "ordered.1"],
   "6": ["float"],
-  "9": ["array", "array.foreign"],
+  "9": ["array", "array.foreign", "array.w.0", "array.w.1", "array.w.2", "array.w.3", "array.w.4", "array.w.5"],
   "10": ["deque"],
   "15": ["typing.Union.load"],
   "21": ["append"],
