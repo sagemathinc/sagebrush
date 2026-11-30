@@ -1483,3 +1483,15 @@ np.int64(20)
 ([0, 1, 2], 'int64', [2.0, 4.0, 3.0])
 == join-infer.int-object-strings
 ([1, 2, 'a', 'b'], 'object', [1.0, 2.0, 1.0, 2.0])
+== union-infer.nan-str-none
+(['a', nan], 'str', [[nan, 8.0], [8, 9]])
+== union-infer.none-str-nan
+(['a', nan, nan], 'str', [[nan, nan, nan], [8, 9, 9]])
+== union-infer.nan-ints-none
+([1.0, nan], 'float64', [[nan, 8.0], [8, 9]])
+== union-infer.nan-str-two
+(['a', 'b', nan], 'str', [[nan, 7.0, 8.0], [8.0, nan, nan]])
+== union-infer.nan-str-none-nan
+(['a', nan], 'str', [[nan, 8.0], [8, 7]])
+== union-infer.nan-bool-none
+([True, nan, None], 'object', [[nan, 8.0, nan], [8.0, nan, 9.0]])

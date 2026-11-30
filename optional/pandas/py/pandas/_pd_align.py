@@ -517,9 +517,10 @@ def union_indexes(indexes):
             tgt = as_target(other)
             if obj and any(is_missing(v) for v in other) and not all(
                     isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_)) or
-                    v is None for v in other):
-                # (pandas' Index._with_infer makes only numbers (None and NaN among them) numeric again: otherwise None,
-                # NaN and NaT among them stay three labels, as given)
+                    v is None for v in other) and _dtype(tgt) is not STR:
+                # (pandas' Index._with_infer makes only numbers (None and NaN among them) numeric again, and strings
+                # with missing values a str index (NaN all of them): otherwise None, NaN and NaT among them stay three
+                # labels, as given)
                 from ._pd_column import Column
                 tgt = Index(Column("object", list(other)))
             hits = get_indexer(known, tgt)

@@ -421,3 +421,12 @@ case("join-infer.object-object-ints", lambda: jfr(S(pd.Index([0, 1], dtype=objec
 case("join-infer.object-object-bools", lambda: jfr(S(pd.Index([True], dtype=object)), S(pd.Index([False], dtype=object))))
 case("join-infer.int-object-subset", lambda: jfr(S([0, 1, 2]), S(pd.Index([0, 1], dtype=object))))
 case("join-infer.int-object-strings", lambda: jfr(S([1, 2]), S(pd.Index(["a", "b"], dtype=object))))
+# a dict of Series: the others' labels appended into an Index that infers its dtype again (strings and None: a str index,
+# whose NaN the first's NaN label matches)
+O_ = lambda v: pd.Index(v, dtype=object)
+case("union-infer.nan-str-none", lambda: ufr(x=S(O_([np.nan]), [8]), y=S(O_(["a", None]), [8, 9])))
+case("union-infer.none-str-nan", lambda: ufr(x=S(O_([None]), [8]), y=S(O_(["a", np.nan]), [8, 9])))
+case("union-infer.nan-ints-none", lambda: ufr(x=S(O_([np.nan]), [8]), y=S(O_([1, None]), [8, 9])))
+case("union-infer.nan-str-two", lambda: ufr(x=S(O_([np.nan, "b"]), [8, 7]), y=S(O_(["a", None]), [8, 9])))
+case("union-infer.nan-str-none-nan", lambda: ufr(x=S(O_([np.nan]), [8]), y=S(O_(["a", None, np.nan]), [8, 9, 7])))
+case("union-infer.nan-bool-none", lambda: ufr(x=S(O_([np.nan]), [8]), y=S(O_([True, None]), [8, 9])))

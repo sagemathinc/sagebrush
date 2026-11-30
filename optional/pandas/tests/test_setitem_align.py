@@ -609,3 +609,66 @@ for nm, mk, v in [("float32-exact-array", f32, np.array([0.5, 0.25])), ("float32
                   ("uint8-int64-array-negative", u8, np.array([-1, 6])), ("uint8-int64-array-beyond", u8, np.array([600, 6])),
                   ("uint8-list", u8, [8, 6])]:
     t("array-hold.%s" % nm, mk, L([0, 1], v))
+# an empty float array in a frame of several dtypes selects nothing as an empty integer array: the other key and the
+# value are still checked
+# (the exception's class only: pandas' message "iloc cannot enlarge its target object" isn't Sagebrush's yet)
+case("empty.iloc-float-array-column-beyond", lambda: (lambda r: (r[0].split(":")[0],) + r[1:])(
+    attempt(lambda: DataFrame({"x": [1, 2, 3], "y": [4.0, 5.0, 6.0]}), I((ef, 99), 55))))
+t("empty.iloc-float-array-cell-list", lambda: DataFrame({"x": [1, 2, 3], "y": [4.0, 5.0, 6.0]}), I((ef, 0), [8, 7]))
+t("empty.iloc-float-array-columns-list", dmx, I((ef, [0]), [8, 7]))
+t("empty.iloc-float-array-all-columns-list", dmx, I((ef, slice(None)), [8, 7]))
+t("empty.iloc-float-array-cell-series", dmx, I((ef, 0), Series([1, 2])))
+# a str column is a block of its own, set column by column
+dstr = lambda: DataFrame({"x": ["a", "b", "c"]})
+t("empty.iloc-float-array-str", dstr, I(ef, 55))
+t("empty.iloc-float-array-str-list", dstr, I((ef, slice(None)), [8, 7]))
+t("empty.loc-mask-rows-str-series", dstr, L(F3, Series([8, 7])))
+t("empty.loc-mask-rows-str-dict", dstr, L(F3, {"x": 8}))
+t("iloc-one-series.str", dstr, I((slice(None), [0]), Series([8], index=["a"])))
+# one row and no column: one value (or none) broadcast in a frame of one block; none taken column by column
+for nm, k, v in [("series-1", (0, []), Series([8], index=["x"])), ("series-2", (0, []), Series([8, 7], index=["y", "x"])),
+                 ("series-0", (0, []), Series([], dtype=float)), ("mask-series-1", (0, [False]), Series([8], index=["x"])),
+                 ("dict-1", (0, []), {"x": 8}), ("dict-2", (0, []), {"x": 8, "y": 7})]:
+    t("empty.loc-row-no-columns-one-column-%s" % nm, lambda: DataFrame({"x": [1, 2, 3]}), L(k, v))
+    t("empty.loc-row-no-columns-several-dtypes-%s" % nm, lambda: DataFrame({"x": [1, 2, 3], "y": [4.0, 5.0, 6.0]}),
+      L((k[0], k[1] * 2), v))
+# a one-value Series by .iloc into a frame of one block: numpy broadcasts it
+d1i = lambda: DataFrame({"x": [1, 2, 3]})
+t("iloc-one-series.one-block-label-a", d1i, I((slice(None), [0]), Series([8], index=["a"])))
+t("iloc-one-series.one-block-rows", d1i, I(([0, 1], [0]), Series([8], index=["a"])))
+t("iloc-one-series.one-block-label-0", d1i, I((slice(None), [0]), Series([8], index=[0])))
+# (only where the block holds the value: else column by column, its value at the label 0)
+for nm, v in [("float", Series([1.5], index=["a"])), ("exact-float", Series([2.0], index=["a"])), ("bool", Series([True], index=["a"])),
+              ("nan", Series([np.nan], index=["a"])), ("float-label-0", Series([1.5], index=[0])), ("str", Series(["p"], index=["a"]))]:
+    t("iloc-one-series.one-block-holds-%s" % nm, d1i, I((slice(None), [0]), v))
+t("iloc-one-series.one-block-float-column", lambda: DataFrame({"x": [1.0, 2.0, 3.0]}), I((slice(None), [0]), Series([1.5], index=["a"])))
+t("iloc-one-series.one-block-bool-column", lambda: DataFrame({"x": [True, False, True]}), I((slice(None), [0]), Series([8], index=["a"])))
+# a 2-D array of one column with rows other than the selected ones (nor one): numpy's ValueError in either kind of frame
+d2i = lambda: DataFrame([[1, 2], [3, 4], [5, 6]], columns=["x", "y"])
+for nm, mk in [("one-dtype", d2i), ("several-dtypes", dmx), ("one-column", d1i)]:
+    t("value-2d.rows-mismatch-%s" % nm, mk, I(([0, 1], 0), np.array([[8], [8], [8]])))
+    t("value-2d.rows-mismatch-cell-%s" % nm, mk, I((0, 0), np.array([[8], [7]])))
+t("value-2d.rows-mismatch-loc", d2i, L(([0, 1], "x"), np.array([[8], [8], [8]])))
+# s[mask] = a list-like as long as s: an object array goes into no numeric column (a bool column takes its bools, a str
+# column its strings); lists in the list are numpy's object array of them (tuples where they make a 2-D array)
+so = lambda: Series([1, 2, 3], dtype=object)
+for nm, v in [("object-ints", lambda: np.array([8, 7, 6], dtype=object)), ("object-floats", lambda: np.array([8.5, 7.0, 6.0], dtype=object)),
+              ("object-mixed", lambda: np.array([8, "x", 6], dtype=object)), ("object-strs", lambda: np.array(["x", "y", "z"], dtype=object)),
+              ("object-bools", lambda: np.array([True, "x", True], dtype=object)), ("object-none", lambda: np.array([1, None, 3], dtype=object)),
+              ("ragged", lambda: [[], [7], [6, 5]]), ("lists", lambda: [[1, 2], [3, 4], [5, 6]]), ("nested", lambda: [(1, 2), [3], 4])]:
+    for mn, mk in [("int64", s3), ("float64", lambda: Series([1.0, 2.0, 3.0])), ("bool", lambda: Series([True, False, True])),
+                   ("str", lambda: Series(["a", "b", "c"])), ("object", so)]:
+        t("mask-where.%s-%s" % (nm, mn), mk, lambda o, v=v: o.__setitem__(TF, v()))
+        t("mask-where.%s-%s-all-true" % (nm, mn), mk, lambda o, v=v: o.__setitem__([True, True, True], v()))
+# an Index value is a list-like (at one label, one value)
+for nm, mk in [("float32", f32), ("int64", s3), ("object", lambda: Series([1, "a", 3], dtype=object))]:
+    for vn, v in [("inexact", pd.Index([0.1, 6.0])), ("exact", pd.Index([0.5, 6.0])), ("ints", pd.Index([8, 7]))]:
+        t("index-value.%s-%s" % (nm, vn), mk, L([0, 1], v))
+        t("index-value.%s-%s-iloc" % (nm, vn), mk, I([0, 1], v))
+t("index-value.object-one-label", lambda: Series([1, "a", 3], dtype=object), L(0, pd.Index([8, 7])))
+# no row selected by a mask, a Series or dict value: one block raises only where it holds the value's values
+for nm, mk in [("int", d1i), ("float", lambda: DataFrame({"x": [1.0, 2.0, 3.0]})), ("bool", lambda: DataFrame({"x": [True, False, True]})),
+               ("one-dtype", lambda: DataFrame({"x": [1, 2, 3], "y": [4, 5, 6]}))]:
+    for vn, v in [("strs", Series(["p", "q"])), ("ints", Series([8, 7])), ("floats", Series([1.5, 7.0])), ("nan", Series([np.nan, 1.0])),
+                  ("bools", Series([True, False])), ("dict-str", {"x": "p"}), ("dict-int", {"x": 8})]:
+        t("empty.loc-mask-rows-holds-%s-%s" % (nm, vn), mk, L(F3, v))
