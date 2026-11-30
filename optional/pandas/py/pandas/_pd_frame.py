@@ -1442,6 +1442,12 @@ class DataFrame(object):
                                                 col.dtype == "bool" and not all(isinstance(v, (bool, np.bool_)) for v in vals)):
             # (an object array goes into no numeric block, into a bool one only of bools)
             return False
+        if _is_category_series(value):
+            # (a str array holds a category of strings; another block takes a category's values as an array of its
+            # categories' dtype)
+            if col.dtype is STR:
+                return _str_categories(value)
+            value = Series._pd_new(value._pd_col.decoded(), value._pd_index)
         try:
             prepare_set(col, [row] * len(vals), vals, _shown(value), False, False, False, _value_dtype(value))
         except (TypeError, ValueError):
@@ -1467,6 +1473,8 @@ class DataFrame(object):
             return True
         if col.dtype is not STR:
             return False
+        if _is_category_series(value):
+            return _str_categories(value)
         vd = _value_dtype(value)
         if isinstance(value, Series) and value._pd_col.dtype is STR or \
                 isinstance(value, Index) and value._pd_column().dtype is STR or vd is not None and vd.startswith("<U"):
@@ -1781,6 +1789,18 @@ def _own_values(value):
     if isinstance(value, dict):
         return list(value.values())
     return value.tolist() if isinstance(value, (Series, np.ndarray, Index)) else list(value)
+
+
+def _is_category_series(value):
+    from ._pd_category import CatColumn
+    return isinstance(value, Series) and isinstance(value._pd_col, CatColumn)
+
+
+def _str_categories(value):
+    # (a category Series of string categories, which pandas' str array holds)
+    cats = value._pd_col.dtype.categories
+    cats = [] if cats is None else list(cats)
+    return bool(cats) and all(isinstance(c, str) for c in cats)
 
 
 class _FrameLoc(object):

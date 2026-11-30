@@ -760,6 +760,9 @@ class Series(object):
             if not positions:
                 return
             value, shown, listed = _where_values(value, positions, self._pd_col.dtype)
+            if value is None:
+                # (numpy's putmask of no values: nothing set)
+                return
         self._pd_set_positions(positions, value, shown=shown, listed=listed, scalar=scalar)
 
     def _pd_set_labels(self, key, value):
@@ -1322,7 +1325,8 @@ def _where_values(value, positions, dtype):
     value as numpy's array (a list of numbers int64 or float64, of strings
     pandas' str array, of lists numpy's object array of them (tuples where
     they make a 2-D array), else an object array), its values at positions;
-    returns them with pandas' message form and whether they are a list."""
+    returns them (None where nothing is set) with pandas' message form and
+    whether they are a list."""
     numeric = dtype in INTS or dtype in FLOATS
     if isinstance(value, np.ndarray):
         sel = value[np.asarray(positions, dtype=np.int64)]
@@ -1350,7 +1354,26 @@ def _where_values(value, positions, dtype):
                 # (pandas' str array takes the strings through numpy's masked setting, which refuses them)
                 raise TypeError("NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input "
                                 "has %d dimensions" % nd)
-            sel, shown, listed = _where_values(arr.ravel(), positions, dtype)
+            flat_at = positions
+            if isinstance(value, tuple) and dtype == "object":
+                # (pandas' putmask_without_repeat takes a tuple by its shape, having no ndim: numpy's place (the values
+                # in order) where the masked count is its last length, numpy's putmask where that is 1 or the
+                # Series' length, else its ValueError)
+                last = arr.shape[-1]
+                if len(positions) == last:
+                    flat_at = list(range(last))
+                elif last != 1 and last != len(vals):
+                    raise ValueError("cannot assign mismatch length to masked array")
+            if arr.size == 0:
+                # (numpy's putmask of no values sets nothing; a bool or str column refuses the (float) array first)
+                if dtype is STR:
+                    raise TypeError("Invalid value for dtype 'str'. Value should be a string or missing value (or "
+                                    "array of those).")
+                if dtype == "bool":
+                    raise TypeError("Invalid value '%s' for dtype '%s'" % (arr[np.asarray(positions, dtype=np.int64)],
+                                                                          dtype))
+                return None, None, False
+            sel, shown, listed = _where_values(arr.ravel(), flat_at, dtype)
             # (pandas' message shows the masked rows of numpy's array as they are)
             return sel, str(arr[np.asarray(positions, dtype=np.int64)]), listed
         sel = [tuple(vals[p]) if nd == 2 else vals[p] for p in positions]
