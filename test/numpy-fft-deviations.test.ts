@@ -19,3 +19,23 @@ test("rfft into out=(o,) whose transformed axis has length 0 gives o, as fft and
   const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim();
   assert.equal(out, "True (0, 3)\nTrue (0, 3)\nTrue");
 });
+
+// rfft into out=(o,) with o of length 0 along the axis, a single row: NumPy's rfft crashes; here NumPy's fft's error.
+// And a transform of length 0 in single precision with 2 or 3 rows: NumPy's wheels raise that error (their
+// single-precision loops vectorize from 4 rows, a vector of floats; their double-precision ones from 2, and give o
+// back as here), a build-dependent choice not followed: o is given back as in double precision.
+test("a transform of length 0 from out: one row is NumPy's error, more give o back in either precision", () => {
+  const code = [
+    "import numpy as np",
+    "for f in (np.fft.rfft, np.fft.ihfft):",
+    "    try:",
+    "        f([1.0, 2.0], out=(np.empty(0, complex),))",
+    "    except RuntimeError as e:",
+    "        print(e)",
+    "for rows in (2, 3):",
+    "    o = np.empty((rows, 0), np.complex64)",
+    "    print(np.fft.fft(np.ones((rows, 2), np.complex64), norm='forward', out=(o,)) is o)",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim();
+  assert.equal(out, "zero-length FFT requested\nzero-length FFT requested\nTrue\nTrue");
+});

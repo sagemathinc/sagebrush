@@ -47,18 +47,18 @@ def _real_kind(a):
 
 def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
     """NumPy's _raw_fft: one transform along axis, by its pocketfft ufuncs' rules.  Their loops take complex128 (or
-    float64, for rfft) with a float64 factor, or complex64 (float32) with a float32 factor; a factor of 1 is a Python
-    int, which selects the first.  So a complex64 array (float32 for rfft) is transformed in single precision where
-    the normalization factor is a float32 ("ortho", "forward" for the forward transforms and "backward" for the
-    inverse ones), any other array, or any other norm, in double precision; the result of a float32 or complex64
-    array is complex64 (float32 from irfft) either way."""
+    float64, for rfft) with a float64 factor, or complex64 (float32) with a float32 factor, even 1.0; "backward"'s,
+    a Python int (None here), selects the first.  So a complex64 array (float32 for rfft) is transformed in single
+    precision where the normalization factor is a float32 ("ortho", "forward" for the forward transforms and
+    "backward" for the inverse ones), any other array, or any other norm, in double precision; the result of a
+    float32 or complex64 array is complex64 (float32 from irfft) either way."""
     if n < 1:
         raise ValueError(f"Invalid number of FFT data points ({n}) specified.")
     if not is_forward:
         norm = _swap_direction(norm)
     rk = _real_kind(a)
     if norm is None or norm == "backward":
-        fct = 1
+        fct = None
     elif norm == "ortho":
         fct = _f32(1.0 / _f32(_math.sqrt(_f32(n)))) if rk == "f4" else 1.0 / _math.sqrt(n)
     elif norm == "forward":
@@ -97,7 +97,7 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
     # (no loop for an object array, nor for a complex array into rfft)
     if rk == "O" or (kind == 1 and a.dtype.kind == "c"):
         raise TypeError(f"ufunc '{name}" + _NO_LOOP)
-    single = rk == "f4" and fct != 1 and a.dtype.char == ("f" if kind == 1 else "F")
+    single = rk == "f4" and fct is not None and a.dtype.char == ("f" if kind == 1 else "F")
     other = mine = a.shape[:axis] + a.shape[axis + 1:]
     if out is not None:
         # (to object or str: same_kind)
@@ -106,13 +106,12 @@ def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
                           "same_kind")
         if axis >= o.ndim > 0:
             raise _np.exceptions.AxisError(axis, o.ndim)
-        # (the transform's length from out's, by n's parity for rfft; the norm's from n)
-        n_out = _npfft.out_dims(name, a, o, axis)
-        n = n_out if kind != 1 else 2 * n_out - (2 if name == "rfft_n_even" else 1)
-        other = o.shape[:axis] + o.shape[axis + 1:]
-        if n_out == 0:
-            # (as NumPy's fft and irfft; its rfft crashes, test/numpy-fft-deviations.test.ts)
+        # (the transform's length from out's, by n's parity for rfft; the norm's from n. None: o as it is)
+        n = _npfft.out_dims(name, a, o, axis)
+        if n is None:
             return o
+        n_out = n // 2 + 1 if kind == 1 else n
+        other = o.shape[:axis] + o.shape[axis + 1:]
     src = _np.moveaxis(a, axis, -1)
     if other != mine:
         src = _np.broadcast_to(src, other + (src.shape[-1],))
@@ -167,7 +166,8 @@ def hfft(a, n=None, axis=-1, norm=None, out=None):
     if n is None:
         n = (a.shape[axis] - 1) * 2
     new_norm = _swap_direction(norm)
-    return irfft(_np.conjugate(a), n, axis, norm=new_norm, out=out)
+    # (an object array: irfft's TypeError)
+    return irfft(a if a.dtype.kind == "O" else _np.conjugate(a), n, axis, norm=new_norm, out=out)
 
 
 def ihfft(a, n=None, axis=-1, norm=None, out=None):

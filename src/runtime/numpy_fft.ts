@@ -458,7 +458,17 @@ function execRows(src: Float64Array, so: number, dst: Float64Array, dO: number, 
   const need = 8 * (3 * R * n + 10 * n + 16 * mb) + R;
   cacheRoom(need);
   admitWork(cacheBytes + need, "the FFT");
-  const ex = new Uint8Array(R), big = 2 ** 1020 / n;
+  // (a value past big could overflow a fast transform's partial sums, which reach n times the largest value; with
+  //  Bluestein's algorithm, for a length L with a prime factor past 13 (n/2 for an even real transform), m L (2L-1)
+  //  times, m its power of two, where pocketfft's own transforms may not overflow at all)
+  const L = kind === 1 && n % 2 === 0 ? n / 2 : n;
+  let sc = n;
+  if (L > 1 && factorize(L) === null) {
+    let m = 1;
+    while (m < 2 * L - 1) m *= 2;
+    sc = Math.max(n, m * L * (2 * L - 1));
+  }
+  const ex = new Uint8Array(R), big = 2 ** 1020 / sc;
   let nex = 0;
   for (let r = 0; r < R; r++) {
     let e = prec > 0;
@@ -564,15 +574,23 @@ newBuiltinModule("_npfft", (m) => {
     return null;
   }, "rows");
   // numpy.fft's transforms (lib/numpy/fft.py): src and dst contiguous (complex128 or float64), rows x nin -> rows
-  // x n points (kind 0 complex, 1 real forward, 2 real inverse), each times fct, in precision prec (execRows)
+  // x n points (kind 0 complex, 1 real forward, 2 real inverse), each times fct (None: "backward", 1), in precision
+  // prec (execRows)
   m.exec = Obj.builtin((src: any, dst: any, rows: any, nin: any, n: any, kind: any, fwd: any, fct: any, prec: any) => {
     execRows(src.data as Float64Array, src.offset, dst.data as Float64Array, dst.offset, Number(rows), Number(nin),
-      Number(n), Number(kind), !!fwd, fct instanceof Obj.FloatBox ? fct.v : Number(fct), Number(prec));
+      Number(n), Number(kind), !!fwd, fct === null ? 1 : fct instanceof Obj.FloatBox ? fct.v : Number(fct),
+      Number(prec));
     return null;
   }, "exec");
-  // out=(o,) as numpy.fft's gufunc takes it (lib/numpy/fft.py, axis within o): o's length along axis, returned, is
-  // the transform's; its other dimensions are the loop's, a's broadcast to them, else refused in the words of NumPy's
-  // iterator, which shows each operand's dimensions with the transformed one moved last
+  // out=(o,) as numpy.fft's gufunc takes it (lib/numpy/fft.py, axis within o): o's length m along axis gives the
+  // transform's length n, returned (m, or 2m-2 and 2m-1 for rfft_n_even and rfft_n_odd); its other dimensions are the
+  // loop's, a's broadcast to them, else refused in the words of NumPy's iterator, which shows each operand's
+  // dimensions with the transformed one moved last. For n < 1, None (o given back untouched), or, for a single row,
+  // NumPy's error: its loop asks pocketfft for a plan of length 0. (With 2 rows or more, NumPy's double-precision
+  // loops hand the rows to pocketfft's vectorized transform, which returns at once for no points; its single-precision
+  // ones do that from as many rows as a vector of floats holds, 4 in its wheels, and otherwise ask for the plan too:
+  // a difference that depends on NumPy's build, test/numpy-fft-deviations.test.ts. Its rfft, for m = 0, takes n
+  // as -1 or -2 and crashes the interpreter: here as its fft for m = 0.)
   m.out_dims = Obj.builtin((name: any, a: any, o: any, axis: any) => {
     const ax = Number(axis), os: number[] = o.shape, as: number[] = a.shape;
     if (os.length < 1)
@@ -590,6 +608,9 @@ newBuiltinModule("_npfft", (m) => {
       Obj.raise(Obj.T.ValueError, "output operand requires a reduction along dimension -1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.");
     if (b.some((d, i) => d !== other[i]))
       Obj.raise(Obj.T.ValueError, `non-broadcastable output operand with shape ${fmt(os)} [remapped to ${fmt([nOut, ...other.slice().reverse()])}] doesn't match the broadcast shape ${fmt([...b, nOut])}`);
-    return nOut;
+    const n = name === "rfft_n_even" ? 2 * nOut - 2 : name === "rfft_n_odd" ? 2 * nOut - 1 : nOut;
+    if (n >= 1) return n;
+    if (other.reduce((p, d) => p * d, 1) === 1) Obj.raise(Obj.T.RuntimeError, "zero-length FFT requested");
+    return null;
   }, "out_dims");
 });
