@@ -3,7 +3,7 @@
 // (lib/_rill, fetched as its own lazy group), R prints its own values, variables persist from cell to cell, and a
 // function R has that Sagebrush doesn't implement yet says so on the cell's error output.  With the page's own default
 // (no reactivity set here): an R notebook is not reactive, and its cells are never given to the Python analyzer, so
-// R's own syntax (1L) runs and isn't flagged failed.  Serve web/dist first:
+// R's own syntax (1L) runs and isn't flagged failed; a share link keeps R (m=r).  Serve web/dist first:
 //   bun web/build.ts && bash web/run-tests.sh r-notebook
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -42,7 +42,7 @@ try {
   const cells = [
     { id: "r1", code: "x <- c(4, 8, 15)\nx * 2" },
     { id: "r2", code: "x + 1" },
-    { id: "r3", code: "sd(x)" },
+    { id: "r3", code: "pbirthday(23)" },
     { id: "r4", code: "1L + 2L" },
   ];
   await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells })}), 1)`);
@@ -58,6 +58,17 @@ try {
   await run(3);
   ok(await until(`sagebrush.notebook.cells()[3].out.textContent.includes("[1] 3")`), "R's integer literals run: " + J(await out(3)));
   ok(!(await ev(`sagebrush.notebook.cells()[3].el.classList.contains("error")`)), "and the cell isn't flagged failed");
+  // (a share link keeps the language: m=r, and the link reopens as an R notebook with its cells)
+  await ev("navigator.clipboard.writeText = async () => {}; document.querySelector('[data-f=share]').click()");
+  ok(await until("document.querySelector('#sharedlg').open"), "the Share dialog opens");
+  await ev("document.querySelector('#sharelink').click()");
+  ok(await until("/[#&]m=r&/.test(location.hash)"), "an R notebook's share link says m=r: " + J(await ev("location.hash.slice(0, 40)")));
+  const link = await ev("location.href");
+  await send("Page.navigate", { url: "about:blank" });
+  await send("Page.navigate", { url: link });
+  ok(await until("window.sagebrush && sagebrush.kernel?.ready && document.querySelector('#nbname')?.value === 'Shared notebook'", 90000), "the share link opens");
+  ok((await ev("sagebrush.notebook.mode")) === "r" && (await ev("document.querySelector('#mode').value")) === "r", "…as an R notebook");
+  ok(J(await ev("sagebrush.notebook.cells().map((c) => c.ta.value)")) === J(cells.map((c) => c.code)), "…with its cells");
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {

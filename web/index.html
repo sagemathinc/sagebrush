@@ -3039,7 +3039,8 @@ async function pipe(u8, stream) { return new Uint8Array(await new Response(new B
 async function shareLink() {
   const json = new TextEncoder().encode(JSON.stringify(nb.snapshot().cells.map((c) => (c.type === "markdown" ? { md: c.code } : c.code))));
   const frag = typeof CompressionStream === "function" ? "z=" + enc64(await pipe(json, new CompressionStream("deflate-raw"))) : "c=" + enc64(json);
-  return location.origin + location.pathname + "#" + (isSage() ? "m=sage&" : isMagma() ? "m=magma&" : isMatlab() ? "m=matlab&" : "") + frag;
+  // (the language, unless Python: m=sage, m=magma, m=matlab, m=r; linkMode reads it back)
+  return location.origin + location.pathname + "#" + (nb.mode !== "python" && LINK_MODES.includes(nb.mode) ? `m=${nb.mode}&` : "") + frag;
 }
 async function copyShareLink() {
   const url = await shareLink();
@@ -3748,8 +3749,9 @@ const downloadDialog = createDownloadDialog({
 });
 beforeSwitch.push(async () => downloadDialog.invalidate());
 
-// (a share link's language: its m=, else Python)
-const linkMode = (hash) => (/m=sage/.test(hash) ? "sage" : /m=magma/.test(hash) ? "magma" : /m=matlab/.test(hash) ? "matlab" : "python");
+// (a share link's language: its m=, a whole parameter of the fragment, else Python)
+const LINK_MODES = ["python", "sage", "magma", "matlab", "r"];
+const linkMode = (hash) => { const m = /(?:^#?|&)m=([a-z]+)(?=&|$)/.exec(hash)?.[1]; return LINK_MODES.includes(m) ? m : "python"; };
 async function fromLink(hash) {
   const z = /z=([\w-]+)/.exec(hash), c = /c=([\w-]+)/.exec(hash);
   if (!z && !c) return null;
