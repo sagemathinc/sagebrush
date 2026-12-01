@@ -850,7 +850,13 @@ def _count(k, n):
 def _read_key(k):
     """Matrix retrieval truncates scalar Sage rationals toward zero."""
     if isinstance(k, _F) and isinstance(k, _sa().Rational):
-        return int(k)
+        t = int(k)
+        # (Sage reads the truncated index as a C long, then a C int: its two OverflowErrors)
+        if not -2 ** 63 <= t < 2 ** 63:
+            raise OverflowError("Python int too large to convert to C long")
+        if not -2 ** 31 <= t < 2 ** 31:
+            raise OverflowError("value too large to convert to int")
+        return t
     return k
 
 

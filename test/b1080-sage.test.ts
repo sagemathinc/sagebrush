@@ -75,3 +75,37 @@ python(28, ["--sage"], "from sage.all import *", [
   ["divisors(0)", ["ValueError", "n must be nonzero"]],
   ["divisors(QQ(0))", ["ArithmeticError", "factorization of 0 is not defined"]],
 ]);
+
+// (the review's rows, Sage 10.10)
+const rifWarning = "UserWarning: Testing primality in Real Interval Field with 53 bits of precision, which is a field, hence the result will always be False. Using n.is_prime() instead will silence this warning.";
+python(5, ["--sage"], "from sage.all import *\nK = QuadraticField(2, 'a')\na = K.gen()\nx = polygen(QQ)\nL = NumberField(x^3 - 2, 'b')", [
+  ["is_prime(a)", ["ok", "True"]],
+  ["is_prime(K(3))", ["ok", "True"]],
+  ["is_prime(K(7))", ["ok", "False"]],
+  ["is_prime(K(0))", ["ok", "False"]],
+  ["is_prime(K(1))", ["ok", "False"]],
+  ["is_prime(1 + a)", ["ok", "False"]],
+  ["is_prime(K(1/2))", ["ok", "False"]],
+  ["is_prime(3 + a)", ["ok", "True"]],
+  ["is_prime(L.gen())", ["ok", "True"]],
+  ["is_prime(L(5))", ["ok", "False"]],
+  ["is_prime(RIF(3))", ["ok", "False", rifWarning]],
+  ["is_prime(GF(5)(2))", ["ok", "False", fieldWarning("Finite Field of size 5")]],
+]);
+python(6, ["--sage"], "from sage.all import *\nfrom fractions import Fraction", [
+  ["factorial(SR(ZZ(-3)))", ["ValueError", "factorial only defined for nonnegative integers"]],
+  ["factorial(SR(QQ(3)))", ["ok", "6"]],
+  ["factorial(Fraction('1/2'))", ["TypeError", "cannot coerce arguments: no canonical coercion from <class 'fractions.Fraction'> to Symbolic Ring"]],
+]);
+python(28, ["--sage"], "from sage.all import *\nfrom fractions import Fraction", [
+  ["divisors(Fraction('9/4'))", ["AttributeError", "'sage.rings.rational.Rational' object has no attribute 'divisors'"]],
+  ["divisors(Mod(0,7))", ["TypeError", "unable to factor 0"]],
+  ["divisors(Mod(3,7))", ["TypeError", "unable to factor 3"]],
+  ["divisors(QQ(9)/4)", ["ok", "[1, 3, 9]"]],
+]);
+python(17, ["--sage"], "from sage.all import *\nA = matrix(ZZ, [[7,8],[9,10]])\nB = matrix(GF(5), [[7,8],[9,10]])", [
+  ["A[QQ(2)**100 + QQ(1)/2, 0]", ["OverflowError", "Python int too large to convert to C long"]],
+  ["B[QQ(2)**100 + QQ(1)/2, 0]", ["OverflowError", "Python int too large to convert to C long"]],
+  ["A[QQ(2)**63 - QQ(1)/2, 0]", ["OverflowError", "value too large to convert to int"]],
+  ["A[-QQ(2)**63 - QQ(1)/2, 0]", ["OverflowError", "value too large to convert to int"]],
+]);

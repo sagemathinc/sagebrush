@@ -4610,6 +4610,16 @@ class RealIntervalField_:
     def __repr__(self):
         return "Real Interval Field with %d bits of precision" % self._prec
 
+    def is_field(self, proof=True):
+        """True.
+
+        EXAMPLES::
+
+            sage: RIF.is_field()
+            True
+        """
+        return True
+
     def __eq__(self, o):
         return isinstance(o, RealIntervalField_) and o._prec == self._prec
 

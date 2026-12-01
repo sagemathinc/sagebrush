@@ -2073,6 +2073,39 @@ def _jacobi(a, n):
     return result if n == 1 else 0
 
 
+def _sage_ff_mod():
+    import _sage_ff
+    return _sage_ff
+
+
+def _nf_element_is_prime(K, a):
+    """Whether a number field element generates a prime ideal (Sage's NumberFieldElement.is_prime): 0, units and
+    non-integral elements are not. A prime ideal's norm is p^f, so (a) is prime when |N(a)| is a prime p, and when
+    |N(a)| = p^k only through a prime above p of residue degree k; where primes of smaller degree above p could
+    also make up norm p^k, which needs the valuations of a, it is refused."""
+    if a == 0 or not a.is_integral():
+        return False
+    N = abs(Integer(a.norm()))
+    if N == 1:
+        return False
+    fs = list(factor(N))
+    if len(fs) != 1:
+        return False
+    p, k = fs[0]
+    if k == 1:
+        return True
+    degrees = [P.residue_class_degree() for P in K.primes_above(p)]
+    if k not in degrees:
+        return False
+    # (can primes of degree below k, with repetition, make up degree k? then (a) may be their product)
+    reach = {0}
+    for _ in range(k):
+        reach |= {r + d for r in reach for d in degrees if d < k and r + d <= k}
+    if k in reach:
+        raise NotImplementedError("is_prime of this number field element is not implemented in Sagebrush: its norm %s is also the norm of a product of primes above %s" % (N, p))
+    return True
+
+
 def is_prime(n, proof=None):
     """Whether n is prime: proven below 3.3e24 (Miller-Rabin to the first 13
     prime bases is deterministic there), by BPSW above (no counterexample is
@@ -2103,6 +2136,10 @@ def is_prime(n, proof=None):
         return False
     if not isinstance(n, int) and hasattr(n, "parent"):
         ring = n.parent()
+        if type(ring).__module__ == "_sage_nf":
+            # (a number field's element is prime when its ideal in the maximal order is a prime ideal, as Sage's
+            # NumberFieldElement.is_prime: 0, units and non-integral elements are not)
+            return _nf_element_is_prime(ring, n)
         if getattr(ring, "_is_generic_field", False) or getattr(ring, "is_field", lambda: False)():
             import warnings
             warnings.warn("Testing primality in %s, which is a field, hence the result will always be False. Using n.is_prime() instead will silence this warning." % ring, UserWarning)
@@ -2625,10 +2662,16 @@ def divisors(n):
         sage: divisors(28)
         [1, 2, 4, 7, 14, 28]
     """
+    if type(n) is _Fraction:
+        # (Sage takes a Python Fraction as a rational, which has no divisors method)
+        raise AttributeError("'sage.rings.rational.Rational' object has no attribute 'divisors'")
     if isinstance(n, _Fraction):
         if not n:
             raise ArithmeticError("factorization of 0 is not defined")
         n = n.numerator
+    elif isinstance(n, _sage_ff_mod().IntegerMod):
+        # (an element of Z/nZ isn't factored: Sage 10.10's message)
+        raise TypeError("unable to factor %s" % n)
     elif n == 0:
         raise ValueError("n must be nonzero")
     ds = [1]
@@ -3480,11 +3523,15 @@ def factorial(n):
             value = n.pyobject()
         except TypeError:
             return _symbolic_fun("factorial", n)
-        if isinstance(value, _Fraction) and value.denominator != 1:
+        # (a rational constant, integral or not, goes through gamma below 0 or off the integers: factorial(SR(QQ(-3)))
+        # is Infinity, as Sage's; a negative integer constant is refused)
+        if isinstance(value, _Fraction) and (value.denominator != 1 or value < 0):
             return gamma(n + 1)
-        if isinstance(value, (int, _Fraction)) and value < 0:
+        if isinstance(value, int) and value < 0:
             raise ValueError("factorial only defined for nonnegative integers")
         return _symbolic_fun("factorial", n)
+    if type(n) is _Fraction:
+        raise TypeError("cannot coerce arguments: no canonical coercion from <class 'fractions.Fraction'> to Symbolic Ring")
     if isinstance(n, _Fraction):
         if n.denominator != 1 or n < 0:
             return gamma(n + 1)
